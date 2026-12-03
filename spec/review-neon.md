@@ -17,9 +17,9 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
    Escaping closures can be stored and returned, yet environment storage is declared an "implementation detail" exempt from explicit allocation. This hides an unspecified heap allocation / deallocation model in a zero-hidden-runtime language.
    Proposal: `proposals/fix-language-spec-closures-allocation.md` (applied to `spec/language.md` §4.6, §9.5, §9.6, §11.5, Annex A Q11).
 
-2. **`gc(T)` copyability vs. static `mut` aliasing** (§9.8, §11.4, §10.4)
+2. **[FIXED] `gc(T)` copyability vs. static `mut` aliasing** (§9.8, §11.4, §10.4)
    `gc(T)` is declared non-copyable, defeating shared/cyclic graphs; if made copyable, static `mut` exclusivity becomes unsound without runtime borrow checks.
-   Proposal: `proposals/fix-language-spec-gc-aliasing-copy.md`
+   Proposal: `proposals/fix-language-spec-gc-aliasing-copy.md` (Choice A applied to `spec/language.md` §4.3b, §9.8, §11.4).
 
 3. **`ptr(T)` marked non-copyable** (§9.8, §4.3b, §7.1, `cat.sc`)
    Marking `ptr(T)` non-copyable breaks `cat.sc` (which passes `name: ptr u8` to multiple functions) and breaks `argv[i]` via `Index` (which returns by copy).

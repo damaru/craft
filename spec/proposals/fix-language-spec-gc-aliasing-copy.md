@@ -1,5 +1,6 @@
 # Proposal: Resolve `gc(T)` Copyability vs. Static `mut` Aliasing
 
+Status: **Decided (Choice A)**
 Addresses: `spec/language.md` §4.2, §4.3b, §9.8, §11.4; `spec/borrow-checker.md` §10.4.
 
 ## Problem

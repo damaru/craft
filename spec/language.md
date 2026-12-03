@@ -290,7 +290,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
   }
   ```
 
-  - A payload binding is a copy. A payload whose type is not copyable (an `own`, `gc`, or `ptr` type under the ownership rules of §10) may be matched only with `_`, as in `Shape.Holder(_)` for a variant declared `Holder(own(Chunk))`.
+  - A payload binding is a copy. A payload whose type is not copyable (an `own` or `ptr` type under the ownership rules of §10) may be matched only with `_`, as in `Shape.Holder(_)` for a variant declared `Holder(own(Chunk))`.
   - A `default` arm is required in every `match`, including when every variant is listed (§8.4).
   - The syntax of pattern bindings is still open (H13, Annex B) for everything beyond the form above: guards, alternative patterns, nested patterns, and borrowing bindings.
 - **Lowering.** An enum with a payload lowers to a C struct with a tag member and a union member, and one C struct for each payload variant. The member names are not part of the language. For `Shape`:
@@ -570,7 +570,7 @@ const m: i32 = max(i32, x, y);
 - **Instantiation.** A call is replaced by a block spliced into the caller. Each requirement operation is bound to the function that the unique satisfaction names (rules.md H.4). How instantiation is implemented is an implementation detail that the spec does not fix. The first implementation splices at each call site. A later implementation may share code between calls, for example by monomorphisation, without changing the meaning of a program.
 - **Hygiene.** Identifiers in the body resolve at the definition. Value-parameter locals are fresh, so a call-site name cannot capture them. A call-site name enters only through a syntax parameter and `$`.
 - **Computed type arguments** are allowed, for example `max(ptr(i32), ...)`. They are compared under G.5 (E501, E502).
-- **Copy.** `Copy(T)` is a prelude requirement with no operations. The compiler satisfies it for exactly the copyable types: primitives, and arrays, structs and enums whose parts are all copyable. A type that contains `own`, `gc` or `ptr` is not copyable. User code may not write `satisfy Copy` (rules.md G.4.0).
+- **Copy.** `Copy(T)` is a prelude requirement with no operations. The compiler satisfies it for exactly the copyable types: primitives, `gc(T)`, and arrays, structs and enums whose parts are all copyable. A type that contains `own` or `ptr` is not copyable. User code may not write `satisfy Copy` (rules.md G.4.0).
 - **TBD.** Operators on constrained parameters, where `lt` is written until a requirement can bind `<` (F.2 #7); a spelling for compile-time constant parameters (`const n: u32` is proposed); generic structs (proposed as type constructors, `fn @Vec(T: type) -> type`, with templates kept to expressions).
 - Law, contract, and proof syntax is in §9.9. The rules are in `spec/rules.md`; `spec/proofs.md` is a placeholder.
 
@@ -620,7 +620,7 @@ const c: own(Chunk) = alloc_own(Chunk);
 ### 11.4 Garbage-collected memory
 - `gc(T)` values are allocated only from the designated GC arena.
 - A `gc(T)` value has no `free` and is never `own(T)`. Applying `free` to one is error E012.
-- The aliasing rules of §10.4 apply to `gc(T)` values. The freeing rules do not.
+- `gc(T)` is `Copy`: copying a `gc(T)` handle copies the pointer, enabling shared and cyclic graphs. Because handles may alias at run time, safe code may form only shared borrows (`&g` -> `ref(T)`) of a `gc(T)` value; forming an exclusive borrow (`^g`) directly on `gc(T)` is error E001. Checked mutation of GC-managed data is provided via an interior-mutability cell type in `libsafec` (or `unsafe`). The freeing rules of §10.3 do not apply to `gc(T)`.
 - A borrow of a `gc` object needs no lifetime name, because the collector keeps the object alive while any reachable reference to it exists.
 - Moving an `own(T)` into the collector is an explicit conversion, and it consumes the owner. Converting `gc(T)` back to `own(T)` requires `unsafe`.
 - The GC arena is bound to a collector through a fixed binding interface in libsafec. The first binding is Boehm–Demers–Weiser libgc, linked explicitly. The binding interface is **Library** (libsafec).
