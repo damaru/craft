@@ -35,9 +35,9 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
 
 ### 2. Violations of Design Rule 5 (Strictly Conforming C99)
 
-6. **C99 lowering conformance gaps** (§0.3, §4.1, §4.3, §4.7, §7.1, §11.4, §12.3)
+6. **[FIXED] C99 lowering conformance gaps** (§0.3, §4.1, §4.3, §4.7, §7.1, §11.4, §12.3)
    Wrapping signed arithmetic and signed `>>` rely on C99 UB or implementation-defined behavior; `[0]T` lowers to invalid C99; Boehm GC is non-conforming C99; MMIO in `unsafe` has no `volatile` mechanism.
-   Proposal: `proposals/fix-language-spec-c99-lowering-conformance.md`
+   Proposal: `proposals/fix-language-spec-c99-lowering-conformance.md` (6a: Choice B, 6b: Choice A, 6c: Choice A, 6d applied to `spec/language.md` §0.3, §4.1, §4.3, §11.4, §12.3, §13.1).
 
 7. **FFI struct-by-value ban and unrealistic `cinclude`** (§3.3, §13.3, Design Rule 4)
    Banning structs by value in foreign calls breaks Design Rule 4 for common C APIs. Requiring C headers included by `cinclude` to be valid SafeC excludes virtually all real C headers.

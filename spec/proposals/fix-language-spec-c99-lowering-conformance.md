@@ -1,6 +1,7 @@
 # Proposal: Resolve C99 Lowering Conformance Gaps
 
-Addresses: `spec/language.md` §0.3, §4.1, §4.3, §4.7, §7.1, §11.4, §12.3; `spec/requirements.md` Design Rule 5.
+Status: **Decided (6a: Choice B, 6b: Choice A, 6c: Choice A, 6d: Approved)**
+Addresses: `spec/language.md` §0.3, §4.1, §4.3, §4.7, §7.1, §11.4, §12.3, §13.1; `spec/requirements.md` Design Rule 5.
 
 ## Problem
 

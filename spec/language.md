@@ -22,7 +22,7 @@ Companion documents:
 - **may**: permitted, but not required.
 
 ### 0.3 Lowering target
-Every SafeC program is translated to strictly conforming C99 (design rule 5 of `requirements.md`). The translation needs nothing beyond the C runtime startup (crt). The optional library libsafec is C99 and is linked only by programs that name it. Where this document says a construct lowers to C, the translation preserves the behaviour stated here.
+Every core SafeC program is translated to conforming C99 targeting two's-complement, IEEE-754 C99 implementations (design rule 5 of `requirements.md`). The translation needs nothing beyond the C runtime startup (crt). The optional library libsafec is C99 and is linked only by programs that name it; platform-specific runtime bindings such as the optional Boehm GC binding (§11.4) are outside the strictly-conforming C99 guarantee of core SafeC. Where this document says a construct lowers to C, the translation preserves the behaviour stated here.
 
 ## 1. Lexical structure
 
@@ -178,7 +178,7 @@ foreach([3]i32{1, 2, 3}, (item) => { print(item); });
 | `bool` | `true` or `false` | `bool` from `<stdbool.h>` |
 | `void` | no value; used as a return type and as the pointee of `ptr` | `void` |
 
-- Integer arithmetic wraps modulo 2ⁿ for all eight integer types. Signed overflow is not undefined behaviour.
+- Integer arithmetic wraps modulo 2ⁿ for all eight integer types. Signed overflow is not undefined behaviour; in C99 output, signed wrapping arithmetic and arithmetic right shift lower through unsigned C99 operations with two's-complement conversion so C99 signed overflow UB never occurs.
 - Division and remainder: a divisor that is provably zero, or `MIN / -1` with provable operands, is a compile error; otherwise a zero divisor traps at run time, and `MIN / -1` traps (Q34).
 - The C types `int`, `char`, `long`, `short`, and `unsigned` are not SafeC types. Platform-sized C types are available only as the C-ABI aliases of §13.2.
 - `char` is a primitive that holds one Unicode scalar value: a 32-bit unsigned value that is not a surrogate (`0xD800` to `0xDFFF`) and at most `0x10FFFF`. It lowers to `uint32_t`, and a `char` value is range-checked where it is created from an integer (`as char` traps when out of range). A byte is a `u8`.
@@ -225,7 +225,7 @@ Arrays own their storage. Slices are views that never own.
 - An array owns its elements inline. Its storage lives in the variable or enclosing object that holds it, so an array has no lifetime of its own. Its length is part of its type.
 - The literal form is `[N]T{e1, ..., eK}`. Trailing elements that are not given are zero, except that an element of a type containing `own(T)` must be given; omitting it is a compile error (Q44). Declarations without an initializer follow the same rule for `own(T)` (Q44). The form `[_]T{...}` is not part of the language.
 - Assignment copies an array element by element when the element type is copyable. An array whose element type is move-only is move-only and moves as a whole.
-- In C99 output an array lowers to a struct that contains the C array, so that the struct can be assigned.
+- In C99 output an array lowers to a struct that contains the C array, so that the struct can be assigned. A zero-length array `[0]T` lowers to `typedef struct { uint8_t _dummy; } ...;` (valid C99; its C `sizeof` is 1, §14.3).
 - Multi-dimensional arrays have the C meaning: `[3][4]i32` is an array of 3 arrays of 4 `i32`.
 
 **Slices.**
@@ -624,7 +624,7 @@ const c: own(Chunk) = alloc_own(Chunk);
 - `gc(T)` is `Copy`: copying a `gc(T)` handle copies the pointer, enabling shared and cyclic graphs. Because handles may alias at run time, safe code may form only shared borrows (`&g` -> `ref(T)`) of a `gc(T)` value; forming an exclusive borrow (`^g`) directly on `gc(T)` is error E001. Checked mutation of GC-managed data is provided via an interior-mutability cell type in `libsafec` (or `unsafe`). The freeing rules of §10.3 do not apply to `gc(T)`.
 - A borrow of a `gc` object needs no lifetime name, because the collector keeps the object alive while any reachable reference to it exists.
 - Moving an `own(T)` into the collector is an explicit conversion, and it consumes the owner. Converting `gc(T)` back to `own(T)` requires `unsafe`.
-- The GC arena is bound to a collector through a fixed binding interface in libsafec. The first binding is Boehm–Demers–Weiser libgc, linked explicitly. The binding interface is **Library** (libsafec).
+- The GC arena is bound to a collector through a fixed binding interface in libsafec. The first binding is Boehm–Demers–Weiser libgc, linked explicitly; as a conservative stack-scanning collector, this runtime binding is platform-dependent C outside core SafeC's strictly-conforming C99 guarantee (§0.3). The binding interface is **Library** (libsafec).
 - An allocation in the GC arena outside its rules is error E013.
 
 ### 11.5 Closure environments
@@ -652,7 +652,7 @@ Foreign functions (§13.3) are declared in these forms.
 - Calling `unsafe` functions and foreign functions.
 - Dereferencing raw pointers, including writes through them. A raw pointer may be `null`; dereferencing it is undefined.
 - Converting raw pointers to `own`, borrowed, or `gc` types.
-- `realloc`, intrusive data structures, and access to hardware-mapped memory.
+- `realloc`, intrusive data structures, and access to hardware-mapped memory via `volatile_read(p)` and `volatile_write(p, v)` (§13.1).
 - Reinterpreting memory through a pointer cast. Reading an object through a type that does not match the object is undefined behaviour, as in C.
 
 ### 12.4 Operations never allowed
@@ -671,6 +671,8 @@ The builtin library provides the types of §4 and the allocation operations of �
 | `raw_ptr(s)` | The raw pointer to the first element of a slice or array. For an array, the array decays to a pointer to its first element. For a slice, the result is the slice's pointer field. |
 | `.len` | A read-only field of slices and arrays holding their length. |
 | `swap(a, b)` | Exchanges the values of two exclusive borrows `a: mut(T)` and `b: mut(T)`, allowing owned values to be moved out of structs or arrays by replacing them with another valid value. |
+| `volatile_read(p)` | `unsafe`: reads a `T` from raw pointer `p: ptr(T)` with C99 `volatile` semantics (`*(volatile T *)p`). |
+| `volatile_write(p, v)` | `unsafe`: writes `v: T` to raw pointer `p: ptr(T)` with C99 `volatile` semantics (`*(volatile T *)p = v`). |
 
 Every builtin is a safe function unless its declaration is `unsafe`.
 
