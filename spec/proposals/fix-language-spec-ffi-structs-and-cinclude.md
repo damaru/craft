@@ -1,5 +1,6 @@
 # Proposal: Fix FFI Struct Passing and `cinclude` Semantics
 
+Status: **Decided (7a: Choice A, 7b: Choice A)**
 Addresses: `spec/language.md` §3.1, §3.3, §13.3; `spec/requirements.md` Design Rule 4, REQ-1.
 
 ## Problem

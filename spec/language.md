@@ -126,7 +126,7 @@ Constants are not defined with a string form. Use `const NAME: T = expr;` (§6.4
 - An include file is SafeC source. Its conventional extension is `.sc`, and the extension is part of the name given to `include`: `include("libsafec/io.sc")`. Headers are not a separate language, so no `.h` or `.sh` form exists for SafeC modules.
 - `include(file)` and `include("file")` name SafeC source. The quoted form searches the directory of the including file, then the `-I` directories in the order given, then the system directories. The bare form searches the `-I` directories, then the system directories, as `cinclude` does; a bare name is a path made of identifiers, `/`, `.` and `-`.
 - `cinclude(file)` and `cinclude("file")` name C headers. The bare form searches the `-I` directories, then the system directories. The quoted form searches the directory of the including file first, then `-I`, then the system directories. The header's declarations are read as foreign declarations (§13.3). SafeC source is never included with `cinclude`.
-- A C header may be included only where its declarations are valid SafeC. Declarations that are not valid SafeC are an error; a wrapper in libsafec is the intended route (§13.4).
+- `cinclude` runs a C99 preprocessor and declaration translator on the named C header, mapping C99 types, structs, enums, and function prototypes into SafeC foreign declarations (§13.2, §13.3). C constructs that have no SafeC foreign representation (such as function-like macros or non-standard compiler extensions) are skipped or reported; a wrapper in libsafec handles those cases (§13.4).
 - Search order in short (Q2): quoted form (`include("file.sc")`, `cinclude("file.h")`): the including file's directory, then the `-I` directories, then the system directories. Bare form (`include(file)`, `cinclude(file)`): the `-I` directories, then the system directories.
 - Note: Zig's `@import` names modules from the build graph. It is not adopted here, because it needs a build system, which SafeC does not define.
 
@@ -708,7 +708,7 @@ extern "libc" {
 | `ptr(void)` | `void *` (`void` is the pointee here, §4.1) |
 | `c_int`, `c_long`, and the other `c_*` aliases (§13.2) | the matching C type |
 
-A `ptr(T)` argument is passed as is when its C type matches the parameter. Where the parameter's C type differs (for example a `ptr u8` passed to a `const char *` parameter), the call inserts an explicit C cast. A struct, a slice, or an array cannot be passed to a foreign function; a pointer to its first element is passed instead.
+A `ptr(T)` argument is passed as is when its C type matches the parameter. Where the parameter's C type differs (for example a `ptr u8` passed to a `const char *` parameter), the call inserts an explicit C cast. A C-ABI-compatible `struct` (one whose fields are primitives, C-ABI aliases, raw pointers, or other C-ABI-compatible structs — no `slice`, `str`, or payload `enum`) may be passed and returned by value; the compiler emits its C `struct` definition before the foreign prototype. A slice or an array cannot be passed by value to a foreign function; a pointer to its first element is passed instead.
 
 **Standard headers.** The output includes a C standard header only for a name that the C99 standard library defines, and only the header that declares that name. Names outside the C99 standard library, such as `read`, `write`, `open` and `close`, are declared by their SafeC prototypes and no header is included for them. The output includes no POSIX header.
 
