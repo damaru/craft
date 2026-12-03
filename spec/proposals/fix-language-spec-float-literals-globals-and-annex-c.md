@@ -1,5 +1,6 @@
 # Proposal: Fix Default Float Literal, Global Declarations, and Annex C Drift
 
+Status: **Decided (11a: Choice A, 11b: Choice A, 11c: Approved)**
 Addresses: `spec/language.md` §5, §6.1, §6.4, §15.2 (E503), Annex C.
 
 ## Problem

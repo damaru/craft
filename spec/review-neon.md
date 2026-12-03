@@ -45,23 +45,23 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
 
 ### 3. Pipeline & Metaprogramming Flaws
 
-8. **Impossible linear compilation pipeline and buggy `foreach` example** (§2.2, §3.1, §3.4, §3.5)
+8. **[FIXED] Impossible linear compilation pipeline and buggy `foreach` example** (§2.2, §3.1, §3.4, §3.5)
    Evaluating unscoped/unparsed `fn @` calls (which have no `@` at call sites and take typed ASTs) before parsing (§2.2 steps 3-4) is logically impossible. The `foreach` example in §3.5 has hygiene and double-evaluation bugs.
-   Proposal: `proposals/fix-language-spec-compilation-pipeline-and-macros.md`
+   Proposal: `proposals/fix-language-spec-compilation-pipeline-and-macros.md` (8a: Choice A, 8b applied to `spec/language.md` §2.2, §3.4, §3.5).
 
 ### 4. Proofs, Control Flow, and Spec Drift
 
-9. **Default `--require=proved` gate vs. `while` loops and `v0.x` scope** (§9.7, §15.3)
+9. **[FIXED] Default `--require=proved` gate vs. `while` loops** (§8.5, §9.7, §9.9, §15.3)
    `while` and C-`for` loops fail structural termination and record an assumption, failing the default `--require=proved` build for normal iterative C-style code.
-   Proposal: `proposals/fix-language-spec-proof-gate-and-loops.md`
+   Proposal: `proposals/fix-language-spec-proof-gate-and-loops.md` (Choice A + B applied: default `--require=tested` and optional `decreases(e)` on `while` / C-`for` loops in `spec/language.md` §8.5, §9.7, §9.9, §15.3, Annex A).
 
-10. **Mandatory `default` on exhaustive `match`, `if` stmt/expr split, and `switch` contradiction** (§1.4, §4.3b, §7.7, §8.3, §8.4, Annex C)
+10. **[FIXED] Mandatory `default` on exhaustive `match`, `if` stmt/expr split, and `switch` contradiction** (§1.4, §4.3b, §7.7, §8.3, §8.4, Annex C)
     Requiring `default` on already-exhaustive `match` forces unreachable dead arms. `if` expression (`else` required) vs. `if` statement (`else` optional) is muddled. `switch` is called a non-keyword yet rejected as an error.
-    Proposal: `proposals/fix-language-spec-match-default-and-if-syntax.md`
+    Proposal: `proposals/fix-language-spec-match-default-and-if-syntax.md` (10a: Choice A, 10b, 10c: Choice A applied to `spec/language.md` §1.4, §4.3b, §7.7, §8.3, §8.4, Annex A).
 
-11. **Default `f32` literals, unspecified globals, and Annex C drift** (§5, §6.4, §15.2, Annex C)
+11. **[FIXED] Default `f32` literals, unspecified globals, and Annex C drift** (§5, §6.4, §15.2, Annex C)
     Defaulting float literals to `f32` causes silent precision loss. Top-level `var` and non-constant `const` globals are unspecified despite E503 referencing `var globals`. Annex C disagrees with §6.1 (`let_stmt`) and §4.2 (`ctor_call`).
-    Proposal: `proposals/fix-language-spec-float-literals-globals-and-annex-c.md`
+    Proposal: `proposals/fix-language-spec-float-literals-globals-and-annex-c.md` (11a: Choice A, 11b: Choice A, 11c applied to `spec/language.md` §5, §6.4, Annex A, Annex C).
 
 ## What Works Well
 

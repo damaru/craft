@@ -1,6 +1,7 @@
 # Proposal: Align `--require=proved` Gate with Iterative Loops and Scope
 
-Addresses: `spec/language.md` §9.7, §9.9, §15.3; `spec/rules.md` C.4, C.6, G.4.5.
+Status: **Decided (Choice A + Choice B: default `--require=tested`, optional `decreases(e)` on `while` / C-`for` loops)**
+Addresses: `spec/language.md` §8.5, §9.7, §9.9, §15.3; `spec/rules.md` C.4, C.6, G.4.5.
 
 ## Problem
 

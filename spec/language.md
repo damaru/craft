@@ -41,10 +41,10 @@ Statements end with `;`. A block-bodied statement needs no `;`, except where a f
 ### 1.4 Keywords
 The reserved words are:
 
-`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`
+`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `switch`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`
 
 - `own`, `ref`, `mut`, `ptr`, `gc`, `slice`, `slice_mut`, and `array` are not keywords. They are builtin type constructors (§4.2).
-- `switch`, `case`, and `do` are not keywords. Using `switch` is an error that names `match` (§8.4).
+- `switch` is reserved so that using it produces an error that names `match` (§8.4). `case` and `do` are not keywords.
 - `goto` is a keyword. It is allowed only inside an `unsafe` block (§8.6).
 - `defer`, `use`, `static`, and `sizeof` are reserved and have no meaning yet (see Annex B). `pub` is the visibility keyword (§6.6). `test` is reserved; `by test(D)` uses it as a discharge mode (§9.9), so a later unit-test form needs another name.
 - `requirement`, `satisfy`, `law`, `requires`, `ensures`, `by`, and `old` are contextual words, not reserved words: they are recognised only at the start of an item or after a signature (§9.9). `old` is recognised only in `ensures`. `exists` is a prelude name, not a keyword.
@@ -61,13 +61,12 @@ A translation unit is one source file together with the declarations brought in 
 A translation unit is processed in this order:
 1. Read the source. No text is substituted.
 2. Lex into tokens (§1).
-3. Evaluate compile-time calls in source order (§3.2).
-4. Parse into a syntax tree.
-5. Check types (§4 to §9), including the signatures of requirements and satisfactions (§9.9).
-6. Check ownership and borrows (§10).
-7. Check unsafe boundaries (§12).
-8. Check laws, contracts, satisfactions, and proofs (§9.9).
-9. Lower to C99 and emit.
+3. Parse, resolve names, and expand compile-time calls in an interleaved phase (§3.2, §3.5): parse items, statements, and expressions into a syntax tree; whenever a `when(...)` or a call resolving to a `fn @` in scope is encountered, evaluate it under the interpreter in source order and splice the returned syntax node into the enclosing tree.
+4. Check types (§4 to §9), including the signatures of requirements and satisfactions (§9.9).
+5. Check ownership and borrows (§10).
+6. Check unsafe boundaries (§12).
+7. Check laws, contracts, satisfactions, and proofs (§9.9).
+8. Lower to C99 and emit.
 
 There is no preprocessing phase (REQ-1).
 
@@ -131,7 +130,7 @@ Constants are not defined with a string form. Use `const NAME: T = expr;` (§6.4
 - Note: Zig's `@import` names modules from the build graph. It is not adopted here, because it needs a build system, which SafeC does not define.
 
 ### 3.4 Conditional compilation
-`when` may change how the code after it is parsed. The branch not taken is still lexed, because lexing does not depend on the selected branch.
+`when` operates at item, statement, or expression boundaries and selects which branch enters the syntax tree (so it may change declarations visible to later code). The branch not taken is still lexed, because lexing does not depend on the selected branch.
 
 ### 3.5 Compile-time functions, tokens, and syntax nodes
 
@@ -150,10 +149,13 @@ Constants are not defined with a string form. Use `const NAME: T = expr;` (§6.4
 Example:
 
 ```
-fn @foreach(list: token, block: token) -> token {
+fn @foreach(list: expr, block: expr) -> stmt {
     return quote {
-        for i in 0..$list.len {
-            $block(list[i]);
+        {
+            const _xs = $list;
+            for i in 0.._xs.len {
+                $block(_xs[i]);
+            }
         }
     };
 }
@@ -291,7 +293,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
   ```
 
   - Payload binding mode follows the scrutinee: matching a copyable payload copies it; matching an owned enum by value (`match s`) moves non-copyable (`own`) payloads out and consumes `s`; matching a borrow (`match &s` or `match ^s`) binds payloads as `ref(_, T)` or `mut(_, T)`.
-  - A `default` arm is required in every `match`, including when every variant is listed (§8.4).
+  - A `default` arm is required only when the arms do not exhaust every variant of the enum (§8.4). When every variant is listed, `default` is omitted (writing a redundant `default` emits a warning).
   - The syntax of pattern bindings is still open (H13, Annex B) for everything beyond the form above: guards, alternative patterns, nested patterns, and borrowing bindings.
 - **Lowering.** An enum with a payload lowers to a C struct with a tag member and a union member, and one C struct for each payload variant. The member names are not part of the language. For `Shape`:
 
@@ -344,7 +346,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 ## 5. Literals
 
 - **Integer literals:** `42`, `0xFF`, `0o17`, `0b1010`. Underscores may separate digits. Without a type from context, an integer literal is `i32`. A literal written with a leading `0` and no base letter is decimal (`010` is ten); octal is always written `0o`.
-- **Floating literals:** `1.5`, `1e9`, `2.5e-3`. Without a type from context, a floating literal is `f32`. Write `f64` where precision matters, for example `const x: f64 = 0.1;`.
+- **Floating literals:** `1.5`, `1e9`, `2.5e-3`. Without a type from context, a floating literal is `f64`. Write `f32` explicitly where single precision is wanted, for example `const x: f32 = 0.1;`.
 - **Boolean literals:** `true` and `false`.
 - **Null:** `null`, the null raw pointer (§4.2).
 - **String literals:** `"text"`, of type `str`. Escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, and `\xHH`.
@@ -377,8 +379,11 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 - Closure literals use only the `=>` form. They are not named with `fn`.
 - Parameters are immutable unless declared `var`.
 
-### 6.4 Constants
-At the top level of a unit, `const NAME: T = e;` declares a compile-time constant when the initializer is a compile-time constant expression: an integer, boolean, or `str` value built from literals and other constants. At the top level, `const name = (params) -> R => { ... };` declares a named function (§6.3). A `const` in a block is an immutable binding (§6.1), and its initializer may be any expression of the right type.
+### 6.4 Constants and globals
+At the top level of a unit:
+- `const NAME: T = e;` declares a compile-time constant. Its initializer must be a compile-time constant expression (or a function literal, §6.3); runtime-computed top-level `const` initializers are an error.
+- `var NAME: T = e;` or `var NAME: T;` declares a mutable static-storage global. Its initializer, if given, must be a compile-time constant expression; if omitted, it is zero-initialized (§6.1). A top-level `var` or `const` may not have a type containing `own(T)` (static globals are never dropped). Top-level `var` globals lower directly to C99 static-storage variables with no pre-`main` runtime initialization.
+- A `const` in a block is an immutable local binding (§6.1), and its initializer may be any expression of the right type.
 
 ### 6.5 Type declarations
 `struct` declarations are described in §4.3a. `enum` declarations, plain and with payloads (tagged unions), are described in §4.3b. Enumerations take part in `match` (§8.4). A C-style `union` and type aliases are **TBD**.
@@ -462,7 +467,7 @@ Pointer arithmetic on a raw pointer `ptr(T)` requires `unsafe`, because forming 
 - A capture of a borrow carries that borrow's lifetime (§10.6).
 
 ### 7.7 Conditional expression
-`if` is an expression: `if c { ...; v } else { ...; w }`. `else` is required. Both blocks end in a value of the same type. There is no implicit unit value. A chain is written `else if`. It lowers to a C conditional or to a temporary, and it is part of the core that `judge` evaluates (rules.md D.3).
+In expression position, `if c { ...; v } else { ...; w }` requires an `else` branch, and both blocks end in a value of the same type. There is no implicit unit value. A chain is written `else if`. It lowers to a C conditional or to a temporary, and it is part of the core that `judge` evaluates (rules.md D.3). (For `if` in statement position, where `else` is optional, see §8.3.)
 
 ## 8. Statements and control flow
 
@@ -473,7 +478,7 @@ An expression followed by `;` is evaluated and its value discarded.
 A block `{ ... }` introduces a scope (§6.2).
 
 ### 8.3 `if`
-`if cond { ... } else { ... }`. The condition has type `bool`; any other type is an error. `else if` chains are allowed.
+In statement position, `if cond { ... }` has an optional `else { ... }` or `else if cond { ... }` branch. The condition has type `bool`; any other type is an error. (In expression position, `else` is required; see §7.7.)
 
 ### 8.4 `match`
 `match` is the only multi-way branch. `switch` is not part of the language.
@@ -488,15 +493,16 @@ match value {
 
 - Each arm is a pattern, `=>`, and a block.
 - Patterns may be integer literals, including negative ones such as `-1`, `bool` values, enumeration variants, and tagged-union variants with payload bindings (§4.3b). Other binding patterns, guards, and alternative patterns are **TBD** (H13).
-- A `default` arm is required in every `match`, including when every variant is listed. A `match` without one is an error, and its diagnostic lists any variants that are missing.
-- For an enumeration or tagged union, every variant must be covered, or the diagnostic lists the missing variants. The `default` arm does not replace this check (FR-14.5).
+- A `default` arm is required when the arms do not exhaust the scrutinee's type (for example, integer matches or partial enum matches). For an exhaustive `enum` or `bool` match where every variant/value is listed, `default` is omitted; writing a redundant `default` emits a warning.
+- For an enumeration or tagged union, every variant must be covered (either explicitly or by `default` when intentionally non-exhaustive), or the diagnostic lists the missing variants (FR-14.5).
 - `match` lowers to a C99 `switch` when every pattern is an integer literal or `default`, and to an `if` chain otherwise.
 
 ### 8.5 Loops
-- `while cond { ... }` repeats while `cond` is `true`.
+- `while cond [decreases(e)] { ... }` repeats while `cond` is `true`.
 - `for i in lo..hi { ... }` iterates over the half-open range `lo` to `hi - 1`.
 - `for x in s { ... }` iterates over the elements of a slice or array.
-- `for (init; cond; step) { ... }` is the C-style form.
+- `for (init; cond; step) [decreases(e)] { ... }` is the C-style form.
+- The optional `decreases(e)` clause names a non-negative integer termination measure that strictly decreases on every iteration (§9.7).
 - `for` loops may be generated by compile-time functions (§3.5).
 - `break` and `continue` leave or continue the innermost loop. Labelled `break name` and `continue name` are **TBD**.
 
@@ -551,7 +557,7 @@ Named functions nested inside another function are not part of SafeC. Anonymous 
 A function may take closures as parameters and return an escaping closure (`own((A) -> R)` or `gc((A) -> R)`). Partial application is provided by library functions over closures.
 
 ### 9.7 Recursion
-Recursion is allowed. A function that a proposition or a type argument unfolds, and every proof def, takes the structural termination check of rules.md C.4. A range `for` passes. A `while` or C-style `for` does not, and each law that unfolds such a function records `termination of f` as an assumption (rules.md G.4.2, C.6). All other code is not checked for termination. Compile-time code is bounded by the fuel budget of §3.2.
+Recursion is allowed. A function that a proposition or a type argument unfolds, and every proof def, takes the structural termination check of rules.md C.4. A range `for` passes. A `while` or C-style `for` passes when it carries a verified `decreases(e)` termination measure (§8.5); without one, it does not pass, and each law that unfolds such a function records `termination of f` as an assumption (rules.md G.4.2, C.6). All other code is not checked for termination. Compile-time code is bounded by the fuel budget of §3.2.
 
 ### 9.8 Generic functions and templates
 
@@ -584,7 +590,7 @@ This section lists the forms. The rules are in `spec/rules.md` (parts B to D, G,
 - `prop` is a compile-time type of propositions, built with `eq` and `holds` and by implication `(P, Q) -> R`. The prelude has a dependent pair `exists(x: T, P(x))` (rules.md B.1, G.4.7). A proof is a `fn @` whose result is a `prop`, and it is checked, never run (§3.1).
 - Erasure: propositions and proofs are erased before lowering, and no run-time data holds a proof value. Only the run-time check of a `requires` clause is lowered, as a trap (rules.md G.0 item 3, B.4).
 - Checkers are registered by name and used through `by check(name)`. They return `verdict`, with messages of type `diag`. `lint` is the built-in domain for whole-declaration checkers. There is no `gen` domain, because a checker may not emit code (rules.md G.4.4, FR-20.5).
-- The gate is `--require=LEVEL` with levels `proved`, `tested`, `assumed`; the default is `proved`. `safec --judge` runs `judge`, a second, independent check (rules.md G.4.5, D.3, §15.3).
+- The gate is `--require=LEVEL` with levels `proved`, `tested`, `assumed`; the default is `tested`. `safec --judge` runs `judge`, a second, independent check (rules.md G.4.5, D.3, §15.3).
 
 ## 10. Ownership, borrowing, and lifetimes
 
@@ -787,7 +793,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 
 ### 15.3 Laws, proofs, and the gate
 - A failure of a law, a contract, a satisfaction, or a proof takes a code from the E500 to E599 range. It carries the fields of FR-21.3: the law, the step, the span, the expected and observed terms, the facts and hypotheses in scope, and a suggested fix. The numbers are assigned with the diagnostic catalogue, as for the other groups. A failure by running out of fuel names the function and the steps used (§3.2).
-- The gate is `--require=LEVEL`, with levels `proved`, `tested`, `assumed`, strongest first. The default is `proved`, so a default build rejects `tested` and `assumed` obligations. An obligation is below the gate when its own status or any status in its assumption set is weaker than LEVEL. A status of `open` or `failed` fails at every level (rules.md G.4.5, C.6).
+- The gate is `--require=LEVEL`, with levels `proved`, `tested`, `assumed`, strongest first. The default is `tested`, so a default build accepts `proved` and `tested` obligations and rejects `assumed` ones; `--require=proved` enforces full formal proofs (including `decreases(e)` on iterative loops unfolded by laws). An obligation is below the gate when its own status or any status in its assumption set is weaker than LEVEL. A status of `open` or `failed` fails at every level (rules.md G.4.5, C.6).
 - The exit status is 0 when every obligation meets the gate level, 1 when some obligation fails, is open, or is below the gate level, and 2 for input errors (rules.md D.2).
 - `safec --judge` runs `judge`, a separate program that re-checks the core file. It prints `ALL PROOFS CHECK` when both checkers accept every `by proof` law, and `SOME PROOFS FAIL` otherwise (rules.md D.3). `verdict` is only the result type of a checker; `judge` is the verification program.
 
@@ -836,10 +842,10 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q9 | borrows and lifetimes | `ref` and `mut` constructors; lifetimes are parameters `a: lifetime` |
 | Q10 | closure capture | implicit; an explicit capture list is also allowed |
 | Q11 | closure environment | explicit storage per §11.1: non-escaping stack closures (`&(A) -> R` / `^(A) -> R`) and explicitly allocated escaping closures (`own((A) -> R)` / `gc((A) -> R)`) (§9.5, §11.5) |
-| Q12 | `match` | replaces `switch`; a `default` arm is required |
+| Q12 | `match` | replaces `switch`; a `default` arm is required for non-exhaustive matches and omitted for exhaustive `enum`/`bool` matches |
 | Q13 | integer and float types | fixed-width names replace C's `int` and `char` |
 | Q18 | declarations and FFI | `const` and `var` for bindings (Q31); `=>` for literals; `fn` with `-> R` for named functions; C-ABI aliases in libsafec |
-| Q19 | primitive types | fixed-width integers wrap on overflow; `f32` is the default float literal; `f64` for precision |
+| Q19 | primitive types | fixed-width integers wrap on overflow; `f64` is the default float literal; `f32` is written explicitly |
 | Q20 | compile-time calls | no `@` at the call; `when` for conditionals; a name cannot be both runtime and compile-time. `@` appears only in `fn @` definitions (§1.5), so `include` is `fn @include` and is called `include(...)`; the checker domain is `lint`, with no `@` |
 | Q21 | generics | a compile-time function takes `T: type` as a value and is run, not monomorphised (I19); a template is a compile-time function whose value parameters are evaluated once, checked at definition, and spliced at each call (§9.8); instantiation strategy is an implementation detail; run-time generics are **TBD** |
 | Q22 | arrays and slices | `array(T, N)` and `[N]T`; `slice(a, T)` and `[]T`; range indexing; provable out-of-range is a compile error |
@@ -870,12 +876,12 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q32 | lowering of spike gaps | field access through pointers and borrows lowers to `->`; `raw_ptr` on arrays and slices; entry point builds the argv slice; pointer arguments to foreign functions are cast; body-less declarations are link-time symbols; standard headers are chosen by the compiler from a table; `const` immutability is a language rule, not a C qualifier; `alloc_own` zeroes via calloc; integer `match` lowers to `switch`; indices of any integer type convert to size_t |
 | Q31 | bindings | `const` (immutable) and `var` (mutable) replace `let` and `let mut`, following Zig's variables; `const` names are also used for compile-time constants (§6.4) |
 | Q25 | slice literals | none; slices come only from range indexing or array-to-slice conversion |
-| Q50 | tagged unions | an `enum` variant may carry a tuple payload; a value is a tag (`u8`, `u16`, or `u32` by variant count) plus a union of the payloads, with no niche optimisation; `match` copies copyable payloads, moves non-copyable payloads when matching an owned value by value (consuming the scrutinee), and binds payloads by `ref`/`mut` when matching `&s`/`^s`; plain enums keep their integer meaning and `as` converts them explicitly; `default` is required in every `match`, including when every variant is listed; lowered to a C struct with a tag member and a union member (§4.3b, §8.4) |
+| Q50 | tagged unions | an `enum` variant may carry a tuple payload; a value is a tag (`u8`, `u16`, or `u32` by variant count) plus a union of the payloads, with no niche optimisation; `match` copies copyable payloads, moves non-copyable payloads when matching an owned value by value (consuming the scrutinee), and binds payloads by `ref`/`mut` when matching `&s`/`^s`; plain enums keep their integer meaning and `as` converts them explicitly; `default` is required only on non-exhaustive matches and omitted when every variant is listed; lowered to a C struct with a tag member and a union member (§4.3b, §8.4) |
 | Q51 | indexing | `x[k]` is defined through `Index(T, K, V)` (`get(&x, k)`, or `get(x, k)` when `x` is `ref(T)`; `get` returns `V` by value); `IndexRef` gives a borrow and `IndexSet` gives `x[k] = e`; arrays, slices, and hashtables get prelude satisfactions only (§7.1) |
 | Q-P1 | features of propositions | B: dependent types; propositions may mention values in types (rules.md G.0, G.1, G.5; §4.8, §9.9) |
 | Q-P2 | meaning of equality | A: definitional, by normal form under the interpreter (rules.md C.3, G.2) |
 | Q-P3 | induction | C: induction principles are library functions, each proved by recursive proof defs (rules.md C.4, G.3, I) |
-| G.4.0 to G.4.7 | coherence, contract refinement, loop invariants, borrow certificates, checker API, gate, `old` and static `requires`, existentials | decided as in rules.md G.4: satisfactions have the visibility of their type and primitives are satisfied only in the prelude; no loop invariants; checkers return `verdict` and `diag` and `lint` is built in; gate `--require=LEVEL`, default `proved` (§9.9, §15.3) |
+| G.4.0 to G.4.7 | coherence, contract refinement, loop invariants, borrow certificates, checker API, gate, `old` and static `requires`, existentials | decided as in rules.md G.4: satisfactions have the visibility of their type and primitives are satisfied only in the prelude; no loop invariants; checkers return `verdict` and `diag` and `lint` is built in; gate `--require=LEVEL`, default `tested` (§9.9, §15.3) |
 | G.5 | type-level equality | terms in types are pure `fn` calls by default, and a pragma per type constructor may opt in `fn @` calls; neutral types are equal only when written identically (rules.md G.5.1 to G.5.5; §4.2, §4.8) |
 | H | dispatch and coherence | traits are satisfactions of requirements; one satisfaction per requirement and type, written in the unit that declares the type; dispatch at compile time; run-time dispatch is **TBD** (rules.md H.1 to H.6; §6.7) |
 | I | library proof patterns | common patterns are library proof defs that a user proof includes with `include(...)`, found by the search order of Q2 (rules.md I.1 to I.5) |
@@ -936,7 +942,8 @@ lifetime    = ident ;
 block       = "{" { stmt } "}" ;
 stmt        = let_stmt | assign_stmt | expr_stmt | if_stmt | while_stmt
             | match_stmt | return_stmt | unsafe_block ;
-let_stmt    = ( "const" | "var" ) ident [ ":" type ] "=" expr ";" ;
+let_stmt    = "const" ident [ ":" type ] "=" expr ";"
+            | "var" ident ( ":" type [ "=" expr ] | "=" expr ) ";" ;
 assign_stmt = place "=" expr ";" ;
 expr_stmt   = expr ";" ;
 if_stmt     = "if" expr block [ "else" ( if_stmt | block ) ] ;
@@ -965,7 +972,8 @@ primary     = integer | "true" | "false" | "null" | string | ident
             | "(" expr ")" | struct_lit | array_lit | ctor_call ;
 struct_lit  = ident "{" [ ident ":" expr { "," ident ":" expr } ] "}" ;
 array_lit   = "[" expr "]" type "{" [ expr { "," expr } ] "}" ;
-ctor_call   = ( "own" | "ptr" | "gc" ) "(" type ")" ;
+ctor_call   = ( "own" | "ptr" | "gc" ) "(" type ")"
+            | ( "ref" | "mut" ) "(" [ lifetime "," ] type ")" ;
 ```
 
 Notes on the subset:

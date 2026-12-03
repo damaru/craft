@@ -1,5 +1,6 @@
 # Proposal: Fix Compilation Pipeline Order and `foreach` Macro Example
 
+Status: **Decided (8a: Choice A, 8b: Approved)**
 Addresses: `spec/language.md` §2.2, §3.1, §3.4, §3.5.
 
 ## Problem

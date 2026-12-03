@@ -1,5 +1,6 @@
 # Proposal: Fix `match` `default`, `if` Statement/Expression Split, and `switch` Keyword
 
+Status: **Decided (10a: Choice A, 10b: Approved, 10c: Choice A)**
 Addresses: `spec/language.md` §1.4, §4.3b, §7.7, §8.3, §8.4, Annex A (Q12, Q50), Annex C.
 
 ## Problem
