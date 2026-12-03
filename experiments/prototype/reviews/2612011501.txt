@@ -1,0 +1,434 @@
+SafeC C prototype review (Opus, independent). 2026-12-01.
+Scope: prototype/src/*.c *.h, prototype/tests, prototype-plan.md, prototype-results.md.
+Not a git repo: the whole tree was reviewed. No source file was edited.
+Probe programs are in /tmp/sc_probe; the sanitized compiler is /tmp/sc_asan/safec.
+
+== Sanitizer / warnings run ==
+cc -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -O2 -g -fsanitize=address,undefined src/*.c
+  -> 0 warnings.
+All 7 suites ran with SAFEC=/tmp/sc_asan/safec, ASAN_OPTIONS=exitcode=99:log_path=..., UBSAN log_path:
+  16+35+18+14+10+6+2 = 101 pass. No ASan, UBSan or LSan report.
+The same sanitized compiler on probe inputs that pass the type checker gives these reports:
+  src/vm.c:1138  negation of -9223372036854775808 (probe ctmatch.sc)
+  src/laws.c:611 negation of -9223372036854775808 (probe lu32.sc, i64 law domain)
+  src/parser.c:420/442 stack-overflow (deep nesting; plain build segfaults at 20000 unary '-')
+
+======================== BLOCKING ========================
+
+File: prototype/src/main.c
+Line: 56 to 127
+Type: critical_bug
+
+Comment:
+Borrow, range and law obligations are never run when the program is compiled.
+
+`--check-obligations` (l.56, 101) runs obcheck_run on the raw parsed AST, with no ct_expand and no check_program. The `--check` and `--emit-c` path (l.109-127) runs ct_expand -> check_program -> lower_program and never runs the engine. Probe uaf.sc (alloc_own, free(b), then b.v): `--emit-c` exits 0, and the C binary under ASan reports heap-use-after-free. `--check-obligations` on the same file reports E002. So the compiler emits C for programs that its own borrow checker rejects. The laws are checked on code that was never type-checked or expanded.
+
+Fix: in the main pipeline, run obcheck after check_program and before lower_program, on the expanded and typed tree, and fail on any obligation failure. Keep --check-obligations as a report-only mode.
+
+Prompt for AI Agent:
+In prototype/src/main.c lines 99-127, after check_program(x, ...) returns 0, call obcheck_run(x, file, &ar, stdout, stderr). If it returns non-zero, set rc to 1 (or 2 for input errors) and skip lower_program. Change the --check-obligations branch (l.100-101) to run ct_expand and check_program first and then obcheck_run on the expanded tree. Add a test in tests/m3 asserting that `--emit-c` on a use-after-free program exits 1 and writes no C.
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 674 to 679 (also 480, 774)
+Type: critical_bug
+
+Comment:
+Type-checked SafeC lowers to C with undefined behaviour, and narrow unsigned types do not wrap.
+
+E_BIN emits `(l op r)`, S_ASSIGN emits `l += r` (l.774), and unary minus emits `(-(x))` (l.480). The checker (check.c arith_expr, l.~540-565) accepts + - * / % on any matching numeric type and has no guard. Shift operators do not exist in the language (parser.c:280 binprec has no << or >>, and there is no ~), so shift-count UB is not reachable. The rest is, and each case below was confirmed with UBSan:
+- minlit.sc: `-2147483648` as i32 lowers to `(-(((int32_t)2147483648ULL)))`. That is an implementation-defined conversion followed by a negation overflow. cc -Werror fails with -Woverflow, so even "the C compiler accepts it" fails for the minimum literal.
+- `a / -1` with a = INT32_MIN: division overflow.
+- neg.sc: `-x` with x = INT32_MIN: overflow.
+- u16mul.sc: u16 * u16 = 65535*65535 is signed int overflow after integer promotion. UB happens even for unsigned SafeC types, so the results-doc fix "lower to unsigned arithmetic" is not enough on its own.
+- u8wrap.sc: `(a + b) as u64` with a = b = 200 prints 400 (SafeC wrap gives 144), and `a + b < a` is false. This is defined behaviour but differs from the source semantics (Q19 says wrap).
+- Division by zero: not guarded.
+
+Fix: lower every integer op through width-exact helpers, e.g. `(int32_t)((uint32_t)a + (uint32_t)b)`. For 8/16-bit types, cast the operands to `unsigned` and truncate the result back to the declared type. Emit safec_div helpers that trap on zero and on MIN/-1. Lower negative literals as `(T)(-MAG-1)+...` or as INTn_MIN.
+
+Prompt for AI Agent:
+In prototype/src/lower.c lines 674-679, replace the raw `(l op r)` for integer types (from e->ty) with calls to generated static inline helpers safec_add_<T>, safec_sub_<T>, safec_mul_<T>, safec_div_<T>, safec_rem_<T>. Each helper computes in the unsigned type of the same width (at least unsigned int) and converts back with a memcpy or a defined modular conversion. div and rem trap on 0 and on MIN/-1. Apply the same to S_ASSIGN += / -= (l.774) and unary '-' (l.480). In num() (l.457) and unary(), emit the minimum literal as `INT32_MIN` / `INT64_MIN` (or `(-2147483647-1)`) instead of negating an out-of-range cast. Add m3 tests that compile with -fsanitize=undefined and run the probes minlit/u16mul/u8wrap/neg.
+
+============================================================================
+
+File: prototype/src/laws.c
+Line: 13 to 17, 595, 610 to 611, 643, 284, 542
+Type: critical_bug
+
+Comment:
+The law evaluator has its own integer semantics, so a law verdict can be the opposite of the generated C. One committed test is such a case.
+
+laws.c evaluates every integer as a 64-bit wrapping value, ignores the declared width, and treats `as` as the identity (l.643). Confirmed results:
+- sq.sc / tests/m5/laws/non_negative_ok.sc: `square(x) = x*x >= 0 over i32` is reported TESTED, holds over 1005 cases. The generated C square(46341) is signed overflow (UBSan) and prints -2147479015. The expected-pass test therefore asserts a verdict that is false for the compiled program. The comment in non_negative_bad.sc, "violated by exactly one input, x = 0", is also false under i32 semantics.
+- lu32.sc: `x + 1 > x over u32` holds in laws.c. In C it is false at UINT32_MAX.
+- u64 domain: int_range sets hi = LLONG_MAX (l.284), so values >= 2^63 are never generated, and comparisons are signed (l.542). `x <= 9223372036854775807 over u64` "holds".
+- l.610-611: every unary operator other than '!' is evaluated as negation, so `&x` and `*x` silently become `-x` (`&x == 0 - x` "holds").
+- l.611: `0 - LLONG_MIN` is signed overflow inside the compiler. UBSan fires on any i64 law with unary minus, because the domain includes LLONG_MIN at index 3.
+- l.595: strtoll(s, NULL, 0) reads "010" as octal 8, while the checker and the lowering (lit_parse) read 10. `010 == 8` "holds".
+- Law bodies are never type-checked (see the main.c finding).
+
+Fix: evaluate laws with the same semantics as the lowered code. Best is to reuse the VM with width-aware arithmetic, or to compile the law and run it as C. At minimum, truncate or sign-extend every result to the declared type, make `as` convert, reject unknown unary operators, use lit_parse for literals, and make the unsigned 64-bit domain cover the full range.
+
+Prompt for AI Agent:
+In prototype/src/laws.c: (1) at l.595 replace strtoll with lit_parse from types.h and fail on error. (2) At l.610-611 handle '-' only, compute `(long long)(0ULL - (ull)v.i)`, and fail on any other operator. (3) Carry the declared integer type on LV (bits, signed) from the domain type and from function parameter and return types, and after every + - * / % and assignment wrap the result to that width (two's complement truncation). Make E_CAST (l.643) truncate or sign-extend to the target type. (4) In int_range/scalar_at (l.~276-325) represent u64 as unsigned and generate values above 2^63, and compare unsigned values unsigned (l.542). Update tests/m5/laws/non_negative_ok.sc so that it is expected to fail with a counterexample (for example x = 46341), or restrict it with `in` to a range where x*x fits i32.
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 81 to 94 (HEADERS 87, REPORT_SHIM 81, libc_tab ~46)
+Type: critical_bug
+
+Comment:
+The output is not strictly conforming C99, and the lowering contains code made for cat.sc.
+
+Every output includes <unistd.h> and <fcntl.h> (l.87-94). These are POSIX headers, not ISO C, so the output is never "strictly conforming C99" as idea 1 / REQ-5 states. The "-std=c99 -pedantic" pass on Linux does not show strict conformance. When a program declares an extern named `report_c`, the lowerer writes the body itself: `fprintf(stderr, "cat: %s: %s\n", ...strerror(errno))` (l.81-85). That is exactly the extern examples/cat.sc:19 uses. libc_tab (l.~46) special-cases read/write/open/close casts. So part of cat.sc's behaviour comes from the compiler, not from the SafeC source, and the E1 pass on cat.sc depends on this hack.
+
+Fix: include only the C99 headers the program needs. Make POSIX foreign functions come from user-declared externs plus a separate, documented platform shim file. Remove REPORT_SHIM from the lowerer, and have cat.sc supply its own report function or link a hand-written runtime file as tests/m4/rt.c does.
+
+Prompt for AI Agent:
+In prototype/src/lower.c remove REPORT_SHIM (l.81-85) and the has_report logic in lower_program. Emit <unistd.h>/<fcntl.h> only when a declared extern is in libc_tab, and add a comment that such output is POSIX C99, not strictly conforming. Move the report_c implementation into a tests/m3/cat_rt.c that the m3 harness compiles and links with cat.c. Update prototype-results.md E1 to say "conforming C99 + POSIX for cat".
+
+============================================================================
+
+======================== SIGNIFICANT ========================
+
+File: prototype/src/check.c
+Line: 548 and 915
+Type: security
+
+Comment:
+Raw pointer arithmetic is allowed outside `unsafe`.
+
+arith_expr accepts `ptr + int` / `ptr - int` (l.548), and assign_stmt accepts `p += n` (l.915), with no blk_unsafe check. Probe ptrarith.sc: `p = raw_ptr(a) + 100000; p += 7` type-checks in safe code. In C, forming a pointer outside [obj, obj+len] is UB (C99 6.5.6p8), even with no dereference.
+
+Fix: require ck->blk_unsafe || ck->fn_unsafe for pointer arithmetic, as for dereference.
+
+Prompt for AI Agent:
+In prototype/src/check.c at l.548 (arith_expr) and l.915 (assign_stmt), when the left type is TY_PTR, call err_at(...,"pointer arithmetic outside an unsafe block") unless ck->blk_unsafe || ck->fn_unsafe. Add tests/m2/err_ptr_arith_safe.sc.
+
+============================================================================
+
+File: prototype/src/check.c
+Line: 597 to 601
+Type: potential_issue
+
+Comment:
+Float-to-int casts can be out of range, which is UB in C.
+
+`numeric -> numeric` casts are all accepted, and lower.c:493 emits `((int32_t)(x))`. Probe f2i.sc: `1.0e30 as i32` is accepted, which is UB by C99 6.3.1.4. Narrowing integer casts are implementation-defined, so they are also not strictly conforming.
+
+Fix: lower float->int through a helper that saturates or traps, and narrowing int casts through unsigned truncation.
+
+Prompt for AI Agent:
+In prototype/src/lower.c cast() (l.~484-494), when `from` is a float type and `to` is an integer type, emit safec_f2i_<T>(x), which checks range and NaN and traps (or saturates, per the spec decision). When both are integers and `to` is narrower or of different signedness, emit `(T)(uintN_t)(x)` followed by a defined sign conversion helper.
+
+============================================================================
+
+File: prototype/src/check.c
+Line: 534
+Type: critical_bug
+
+Comment:
+`str == str` type-checks but lowers to an invalid C struct comparison.
+
+cmp_expr returns bool for TY_STR equality. lower.c:674 emits `(a == b)` on `slice_uint8_t` structs, and the C compile fails ("invalid operands to binary =="). Probe streq.sc.
+
+Fix: lower str equality to a helper (length compare + memcmp), or reject it in the checker.
+
+Prompt for AI Agent:
+In prototype/src/lower.c ex() E_BIN case (l.674), if tyn(lw, e->a)->k == TY_STR and the op is == or !=, emit `safec_str_eq(l, r)` (or its negation). Add the helper to HELP_BASE: compare len, then memcmp ptr. Add a m3 lowering test.
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 921
+Type: critical_bug
+
+Comment:
+Constants are lowered as object-like macros, which replace field and local names and skip evaluation.
+
+`#define NAME (expr)`:
+- Probe constclash.sc: `const x` together with a struct field `x` breaks `p.x` (C syntax error).
+- The constant initializer is not folded and not range-checked. ctwrap.sc: `const B: i32 = A + 1` with A = INT32_MAX lowers to `((A + 1))`, which gives -Woverflow and runtime UB.
+- u8 constants: `const B: u8 = A + A` lowers to a macro of type int with value 400, not 144.
+- The compile-time VM gives yet another answer for the same expression: an error "value does not fit u8" (ctu8.sc).
+
+Fix: evaluate constant initializers with the VM, using width-exact semantics, and emit `static const T name = <literal>;` or an enum, with the name passed through cname.
+
+Prompt for AI Agent:
+In prototype/src/lower.c l.919-922, stop emitting #define. For each I_CONST, emit `static const <ctype> <cname> = <expr>;` in defs (after types), with the expression already folded by the VM (ct.c pass 2 can replace it->b with vm_value_node(const_value)). Make sure the folding wraps to the declared width or reports overflow consistently with runtime semantics.
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 55 to 63
+Type: potential_issue
+
+Comment:
+Generated names can clash with user identifiers.
+
+c_reserved does not contain C99 keywords (_Bool, _Complex, _Imaginary), the <stdint.h> names, the POSIX/libc names that the included headers declare (read, write, open, close, memcpy, malloc, free...), or the compiler's own names (slice_*, arr_*, safec_*, c_argc, c_argv, safec_hiN). Probe names.sc: user functions `write`, `int32_t` and `slice_uint8_t` give conflicting C declarations.
+
+Fix: prefix all user identifiers (for example `sc_`) or mangle them, instead of using a block list.
+
+Prompt for AI Agent:
+In prototype/src/lower.c cname() (l.~186-194), return mkf(lw, "sc_%s", s) for every user identifier (functions other than main and externs, structs, fields, locals, params, consts), and keep extern names unmangled. Update the tests that grep generated C (tests/m4/run.sh greps 'for (int32_t i').
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 703
+Type: potential_issue
+
+Comment:
+A match on INT64_MIN emits a constant that cannot be represented.
+
+case_label emits `(-9223372036854775808LL)`. 9223372036854775808LL does not fit long long, and cc reports "integer constant is so large that it is unsigned" (probe matchmin.sc fails -Werror). The checker accepts the pattern because ty_fits allows mag = 2^63 with neg.
+
+Prompt for AI Agent:
+In prototype/src/lower.c case_label (l.~692-704), when neg and mag == 1ULL<<63, emit `(-9223372036854775807LL - 1)`. When neg and mag fits LLONG_MAX, keep `(-<mag>LL)`.
+
+============================================================================
+
+File: prototype/src/check.c
+Line: 164 to 190, 1145 to 1157
+Type: potential_issue
+
+Comment:
+Array lengths and struct layouts are not validated.
+
+const_int computes lengths in unsigned wrapping arithmetic: `[3 - 4]u8` gets length 2^64-1 (probe wrap.sc; C fails "size too large"). `[0]u8` is accepted, and ISO C forbids a zero-size array (probe zero.sc). check_struct accepts a by-value recursive struct (probe rec.sc; C reports "incomplete type").
+
+Prompt for AI Agent:
+In prototype/src/check.c const_int, detect wrap on - (b > a) and on * (overflow check) and return failure. In resolve_impl T_ARRAY, reject n == 0 (or lower it specially) and n above a sane limit. In check_struct, walk the by-value field types (struct and array elements) and report a cycle back to st.
+
+============================================================================
+
+File: prototype/src/vm.c
+Line: 431 to 456 (escapes), lower.c E_STR (~669)
+Type: potential_issue
+
+Comment:
+String literal semantics differ between the compile-time VM and the generated C.
+
+str_lit decodes `\xHH` as exactly 2 hex digits and an unknown escape `\q` as `q`. The lowerer copies the source literal text into C unchanged. Probe esc.sc: "\x41BC" is "ABC" in the VM, but C reports "hex escape sequence out of range". "\q" gives C "unknown escape sequence" (fails -Werror). A raw newline inside a string is accepted by the lexer (scan_string) and is invalid in a C literal.
+
+Fix: decode literals once, in the front end, and have the lowerer re-encode the bytes as C escapes (for example octal `\ooo`).
+
+Prompt for AI Agent:
+Add a shared decode function (types.c) used by vm.c str_lit, and make the lexer/checker reject unknown escapes and raw newlines. In lower.c E_STR, emit the decoded bytes with every non-printable byte or backslash/quote written as a 3-digit octal escape, and the length as a literal number instead of sizeof.
+
+============================================================================
+
+File: prototype/src/vm.c
+Line: 1138
+Type: critical_bug
+
+Comment:
+Signed overflow inside the compiler in arm_matches.
+
+`-(long long)mag` with mag = 2^63 converts to LLONG_MIN and then negates it, which is UB. UBSan confirmed it (probe ctmatch.sc). If mag > LLONG_MAX in the positive case, the conversion is implementation-defined.
+
+Prompt for AI Agent:
+In prototype/src/vm.c arm_matches (l.~1127-1140), compare in unsigned arithmetic: for V_I64 compute `ull sv_u = (ull)sv.as.i` and `ull pat = neg ? 0ULL - mag : mag`, return sv_u == pat, after checking that the pattern fits i64 (neg ? mag <= 1ULL<<63 : mag <= LLONG_MAX).
+
+============================================================================
+
+File: prototype/src/range_oblig.c
+Line: 29 and 66
+Type: potential_issue
+
+Comment:
+The range obligation parses literals differently from the checker.
+
+strtoll(..., 0) reads "010" as 8. Probe oct.sc: `a[9]` on `[010]u8` gives a false R001 "length 8", while the checker and the lowering use length 10. In addition, IN_RANGE only covers a literal index on a literal-length named array, and that case is already rejected by check.c index_expr, so these obligations add no coverage. "Lowering preconditions" (plan section 3) are therefore not really tested.
+
+Prompt for AI Agent:
+In prototype/src/range_oblig.c replace strtoll with lit_parse (types.h) at l.29 and l.66, and skip or report non-parsable literals. Generate IN_RANGE for E_INDEX on ty-annotated arrays and slices (use Node.ty after check_program) with symbolic keys, or state in results that range obligations duplicate the checker.
+
+============================================================================
+
+File: prototype/src/ct.c
+Line: 534 to 552
+Type: potential_issue
+
+Comment:
+setjmp/longjmp: locals changed after setjmp are read after longjmp.
+
+ct.incpath, ct.incname, ct.ninc and ct.capinc are assigned after `setjmp(ct.jb)` (l.541-549) and freed in the setjmp != 0 branch. C11 7.13.2.1p3: a non-volatile automatic object changed between setjmp and longjmp has an indeterminate value. It works today because &ct escapes, but that is not guaranteed.
+
+Prompt for AI Agent:
+In prototype/src/ct.c ct_expand, allocate ct.incpath/ct.incname and set ninc/capinc before calling setjmp, or allocate the Ct context on the heap (Ct *ct = calloc...) and keep only a pointer to it, which is not modified after setjmp.
+
+============================================================================
+
+File: prototype/src/parser.c
+Line: 415 to 460
+Type: potential_issue
+
+Comment:
+Parser recursion has no limit, so deep input crashes the compiler.
+
+unary() and expr() recurse with no depth limit. 20000 consecutive unary '-' segfault build/safec. ASan reports stack-overflow at parser.c:420/442 on 200000 nested parentheses. The checker, ct, VM and lowerer recurse in the same way.
+
+Prompt for AI Agent:
+In prototype/src/parser.c add a depth counter to Parser. Increment it in expr(), unary() and block parsing, and when it exceeds 256 set the diagnostic "expression nested too deeply" and fail the parse.
+
+============================================================================
+
+File: prototype/tests/m5/laws/run.sh
+Line: 24 to 40
+Type: potential_issue
+
+Comment:
+The E4 pass rules do not check the counterexample or the domain.
+
+The fail rule only requires that some line "counterexample: x = " exists. It does not check that the counterexample is the documented one (x = 0 for non_negative_bad) or that it really falsifies the law. The pass rule does not check the domain text (exhaustive / enumerated / sampled). With the wrong semantics described above, non_negative_ok "passes" while it is false for the generated C.
+
+Prompt for AI Agent:
+In prototype/tests/m5/laws/run.sh, read an optional second header line `// counterexample: x = V` and `// domain: exhaustive|enumerated|sampled`, and require them with grep -qx in the respective branch. Add a cross-check that lowers the law's functions with a generated main, runs them on the counterexample, and confirms the law body is false in C.
+
+============================================================================
+
+File: prototype/tests/m5/stage1/run.sh
+Line: 23 to 30
+Type: potential_issue
+
+Comment:
+A crash is accepted as a verdict.
+
+verdict() maps every exit status other than 0 and 2 (including 134 abort, 139 SIGSEGV, ASan exit 1) to "the error codes grepped from stderr". An engine that prints E002 and then crashes passes. The comment says "accept/reject verdict ... equal borrowck's exactly".
+
+Prompt for AI Agent:
+In prototype/tests/m5/stage1/run.sh verdict(), treat only rc=1 as "codes". Map any other non-zero rc to "crash:$rc" so that it can never equal borrowck's verdict.
+
+============================================================================
+
+File: prototype/tests/m3/run.sh
+Line: 42 to 45
+Type: suggestion
+
+Comment:
+E1 runs only cat.sc. The other lowered programs are compiled and never executed.
+
+The m2 ok_*.sc programs are compiled with -c only. "Behaves like the source" (REQ-5) is tested only on cat.sc, and nothing runs under sanitizers. Because of that, none of the UB and semantic divergences above are detected.
+
+Prompt for AI Agent:
+In prototype/tests/m3/run.sh, add tests/m3/run_*.sc programs with a main and an `// expect-output:` header (covering u8/u16/i32 wrap, negation of min, division edge cases, string escapes). Lower them, compile with `-fsanitize=undefined -fno-sanitize-recover`, run, and compare the output.
+
+============================================================================
+
+======================== MINOR ========================
+
+File: prototype/src/oblig.h
+Line: 15 to 46
+Type: code_smell
+
+Comment:
+The engine header knows the borrow predicates.
+
+PredKind (P_OWNER_LIVE, P_BORROW_LIVE, P_NO_CONFLICT, P_SHARED_WRITE, P_IN_RANGE), the Pred union payloads, and Origin OR_BORROW/OR_RANGE are defined in the engine header, and origin_name in oblig.c names them. The claim "oblig.c has no borrow terms" is true of the .c file only. Adding a predicate kind means editing the engine.
+
+Prompt for AI Agent:
+Make PredKind an int registered at runtime (oblig_register_kind returns an id), move the payload into the per-kind `fact` pointer, and move origin names into PredOps.
+
+============================================================================
+
+File: prototype/src/oblig.c
+Line: 62 to 79
+Type: potential_issue
+
+Comment:
+A pointer into the obligation array is held across the discharge callback.
+
+`Oblig *o = &e->ob[i]` is kept while ops->discharge and ops->report run. If a discharge procedure ever calls oblig_add (a sub-obligation), the realloc makes `o` dangling. This is the const_value pattern again. No current discharge calls oblig_add, so it is safe today.
+
+Prompt for AI Agent:
+In prototype/src/oblig.c oblig_run, re-read `o = &e->ob[i]` after the discharge call returns, or document and assert (`int n0 = e->nob; ... assert(e->nob == n0)`) that discharge must not add obligations.
+
+============================================================================
+
+File: prototype/src/lower.c
+Line: 864
+Type: potential_issue
+
+Comment:
+`(uint8_t * *)c_argv` reads `char *` objects through lvalues of type `uint8_t *`. These are different pointer types, so strictly this breaks the aliasing rule, which is not strictly conforming.
+
+Prompt for AI Agent:
+In prototype/src/lower.c fn_def, allocate (or use a VLA of) uint8_t* of c_argc elements, copy each `(uint8_t *)c_argv[i]` into it, and build the slice from that array.
+
+============================================================================
+
+File: prototype/src/ct.c
+Line: 435 to 450
+Type: suggestion
+
+Comment:
+A selected `when` branch in a function is flattened into the enclosing block without its own scope. Declarations inside it leak into the surrounding scope, and two `when`s that each declare the same name collide.
+
+Prompt for AI Agent:
+In prototype/src/ct.c ct_stmt S_WHEN, wrap the selected statements in a new S_BLOCK node (or document that `when` does not open a scope and add a test).
+
+============================================================================
+
+File: prototype/src/laws.c
+Line: 350 to 380 (ty_size/dom_at arrays), 419 (sampling)
+Type: suggestion
+
+Comment:
+Large array laws can hang or exhaust memory, and sampling is biased.
+
+`[k]T` with a huge k loops k times in ty_size and casts k to int in dom_at, which can go negative. The sampled index is reduced modulo the DOM_CAP-saturated total (2^40), so later elements of large products only take the first candidates.
+
+Prompt for AI Agent:
+Reject array laws with k > 64 in ty_size. In sampled mode, draw each element independently from its own domain with the seeded hash instead of decoding one saturated index.
+
+============================================================================
+
+File: prototype/tests/m1/run.sh
+Line: 6 to 84
+Type: suggestion
+
+Comment:
+The parser cross-check is weak. It compares only the top-level item count of cat.sc between the C parser and the spike, and it is skipped without failing when python3 is missing. The plan asked to "test the two parsers against each other". Also, m2 err_* tests check only the error line, not the message, so an error raised for the wrong reason still passes.
+
+Prompt for AI Agent:
+Extend the m1 cross-check to compare a normalized AST dump (kinds and names, pre-order) of both parsers. In tests/m2/run.sh, accept an optional `// expect-msg: TEXT` header and grep for it.
+
+============================================================================
+
+File: prototype/src/main.c
+Line: 63
+Type: style
+
+Comment:
+`--fuel` uses strtoull with no validation: "--fuel abc" gives 0, and every compile-time evaluation then fails with a misleading message.
+
+Prompt for AI Agent:
+In prototype/src/main.c, parse --fuel with strtoull and an endptr, and reject an empty, non-numeric or zero value with usage().
+
+============================================================================
+
+== Claims in prototype-results.md checked ==
+1. "Generated C ... strictly conforming C99 / C lowerability" (plan section 1; results 2/E1, 5.1): overstated. The output always includes POSIX <unistd.h>/<fcntl.h>, and cat's report_c body is generated by the compiler (lower.c:81). The C compiler rejects valid SafeC: str ==, the INT_MIN literal, i64-min match, recursive struct, consts that clash with fields, user fn `write`.
+2. "Gap 1: signed overflow" is understated: u8/u16 arithmetic also differs (no wrap; u16*u16 is int UB), and the compile-time VM gives an error where the C gives int arithmetic. That makes three semantics for one expression.
+3. Section 7 "A law can pass on the VM and fail on the generated C": confirmed, and it is worse than stated. The committed test non_negative_ok asserts such a pass, and the comment in non_negative_bad ("exactly one input") is false.
+4. E4 "non_negative: a contract over a sampled domain": the domain is "enumerated 1005 candidates", not sampled. There is no contract mechanism; it is a law over a helper. The plan item "non-negative contract on a function" is not tested.
+5. E3 "Borrow checking through the engine: pass" and 5.3 "Holds": true only in the separate --check-obligations mode, on unchecked ASTs, for straight-line code with `if` (no while/for/match; cat.sc is refused: "while is not in the M5 borrow subset"). The compiler does not enforce it (uaf.sc compiles to a heap-use-after-free).
+6. Section 3 "oblig.c ... no borrow terms": true of oblig.c only. oblig.h enumerates the borrow predicate kinds and payloads. The plan claim "borrow rules are written as ordinary rules" is not tested: the borrow rules are C discharge procedures, while laws are SafeC expressions. The doc admits that they share no fact language.
+7. E2 "foreach expands to C that prints the same bytes as a hand-written loop": true for the output. The plan's criterion (the generated C matches a hand-written loop) is not checked. "12,012 steps" is reported, but the test asserts only > 1000.
+8. Gap 11 "VM uses 64-bit integers; narrow casts truncate": incomplete. Arithmetic overflow beyond the declared width is a compile-time error (coerce, vm.c:389), not truncation.
+9. Plan E1 "also measured: whether every Q32 lowering rule is used": not reported.
+10. "101 checks", "271 lines from 142", "-Werror clean for cat.sc", "E3 equality rule", "const_value fix": verified correct.
+
+== Use-after-realloc audit ==
+vm.c const_value (l.~540-565): the fix is correct (value computed into a local, then stored by index). Other sites checked: vm.c S_ASSIGN (Var* taken after eval, binop never declares), S_FOR (index-based), call_fn (index-based), lookup (copies at once). check.c find_local/Sym* (never held across declare). lower.c need_type (e->done set before recursion, e not used after), slice_of/arr_of/need_at (ent pointer not held across push). ct.c include arrays. laws.c (fixed-size vars array, no realloc). No other live instance was found. oblig.c oblig_run is a latent instance (listed above).
+
+== Verdict ==
+1. C lowerability: NO. Only cat.sc is shown, with POSIX headers and a cat-specific shim, and programs that pass the type checker lower to UB, to wrong wrap semantics, or to C that does not compile.
+2. Meta-programming through an interpreter: YES, limited. fn @, quote/$, when, error with call path, fuel and include work and are deterministic under ASan/UBSan, but compile-time integer and string semantics differ from runtime and there is no hygiene.
+3. Borrow checking: NO, not as evidence that the compiler enforces it. It reproduces borrowck on 10 straight-line cases, but it runs only in a separate mode on unchecked ASTs, refuses loops and match, and the normal compile emits C with use-after-free.
+4. Bend-like laws on one engine: YES for "one engine and one report format", NO for "laws are checked". The evaluator's semantics differ from the program's (64-bit, `as` is the identity, octal literals, `&x` read as `-x`, half the u64 domain), so a TESTED verdict can be false for the compiled code, as the committed non_negative_ok test shows.

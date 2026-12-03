@@ -1,0 +1,19 @@
+# Tool state and caches
+.dhee/
+__pycache__/
+*.pyc
+
+# Build outputs
+build/
+*.o
+*.a
+*.out
+a.out
+experiments/**/build/
+experiments/spike/cat-spike
+experiments/borrowck/build/
+
+# Editor and OS files
+*.swp
+*~
+.DS_Store
