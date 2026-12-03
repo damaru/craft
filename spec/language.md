@@ -323,7 +323,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 - A function type is `(A, B) -> R`, and `->` is right-associative. Function types are first-class: they can be stored, passed, and returned.
 - A **function value** is any callable value of a function type.
 - A **function literal** is the syntax `(params) => body`. It does not imply that it captures anything.
-- A **closure** is a function literal that captures at least one variable of the function it appears in (§9.5). Its value is a function pointer plus an environment.
+- A **closure** is a function literal that captures at least one variable of the function it appears in (§9.5). Its storage and lifetime are explicit: a non-escaping stack closure has type `ref(a, (A) -> R)` (sugar `&(A) -> R`) or `mut(a, (A) -> R)` (sugar `^(A) -> R`), and an escaping closure has type `own((A) -> R)` or `gc((A) -> R)` (§9.5, §11.5).
 - An **anonymous function** is a function literal that captures nothing. It is a function value, not a closure. An anonymous function has no environment: it lowers to a plain C function pointer, and calling it costs the same as calling a plain C function. A capture in such a literal is a compile error; it is not turned into a closure silently.
 - A **function pointer** is a plain C function pointer of a function type, with no environment.
 - A **named function** is declared with `const name = ...` or `fn name(...)` (§6.3). It captures nothing.
@@ -539,12 +539,15 @@ Named functions nested inside another function are not part of SafeC. Anonymous 
 ### 9.5 Closures
 - A closure is a function literal that captures at least one variable of the function it appears in. A function literal that captures nothing is an anonymous function (§4.6).
 - A capture-free function value is accepted where a function pointer is expected (§4.8).
-- A closure's value is a function pointer plus an environment. The storage of the environment is an implementation detail and is outside this specification. It is compiler-managed and is not subject to the explicit-allocation rule of §11.1.
-- A closure may be stored, passed, returned, and composed.
-- A closure that outlives a borrow it captured is error E014.
+- Closure environment storage is explicit and follows §11.1:
+  - **Non-escaping stack closure:** `ref(a, (A) -> R)` (sugar `&(A) -> R`) for a closure whose environment is immutable (shared captures only), or `mut(a, (A) -> R)` (sugar `^(A) -> R`) for a closure that mutates captured state. Its environment lives on the defining frame's stack, and its lifetime `a` is bounded by that frame. Returning it or storing it past `a` is error E014. Lowering produces a two-pointer C struct `{ fn_ptr, env_ptr }`.
+  - **Escaping owned closure:** `own((A) -> R)`, created explicitly with `alloc_own((params) -> R => body)`. It captures by value/move (capturing a local borrow is error E014) and may be stored and returned. It is freed with `free(f)` or dropped at scope end like any `own(T)`. Lowering produces a three-pointer C struct `{ fn_ptr, drop_ptr, env_ptr }`, where `drop_ptr` releases any captured `own(T)` fields in reverse capture order before freeing the environment.
+  - **Escaping GC closure:** `gc((A) -> R)`, allocated explicitly from the GC arena (§11.4).
+- A closure that mutates captured state requires exclusive access (`mut(a, (A) -> R)` / `^(A) -> R`) so mutable environments cannot be aliased or called re-entrantly (§10.4).
+- A closure that outlives a borrow it captured or its defining stack frame is error E014.
 
 ### 9.6 Composition and currying
-A function may take closures as parameters and return a new closure. Partial application is provided by library functions over closures.
+A function may take closures as parameters and return an escaping closure (`own((A) -> R)` or `gc((A) -> R)`). Partial application is provided by library functions over closures.
 
 ### 9.7 Recursion
 Recursion is allowed. A function that a proposition or a type argument unfolds, and every proof def, takes the structural termination check of rules.md C.4. A range `for` passes. A `while` or C-style `for` does not, and each law that unfolds such a function records `termination of f` as an assumption (rules.md G.4.2, C.6). All other code is not checked for termination. Compile-time code is bounded by the fuel budget of §3.2.
@@ -624,7 +627,7 @@ const c: own(Chunk) = alloc_own(Chunk);
 - An allocation in the GC arena outside its rules is error E013.
 
 ### 11.5 Closure environments
-The storage of closure environments is an implementation detail (§9.5).
+Closure environments follow the explicit allocation rule of §11.1 (§9.5). Non-escaping closures (`ref` / `mut`) allocate their environment on the defining frame's stack with zero heap allocation. Escaping closures allocate explicitly via `own((A) -> R)` (`alloc_own`) or `gc((A) -> R)` (GC arena).
 
 ### 11.6 Growable arrays and hashtables
 Growable arrays and hashtables allocate by the mechanisms of §11.1. Growth or rehashing is an exclusive access to the container. A borrow of an element held across it is error E015.
@@ -828,7 +831,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q8 | pointer types | qualifiers are constructors (§4.2) |
 | Q9 | borrows and lifetimes | `ref` and `mut` constructors; lifetimes are parameters `a: lifetime` |
 | Q10 | closure capture | implicit; an explicit capture list is also allowed |
-| Q11 | closure environment | an implementation detail, outside the specification |
+| Q11 | closure environment | explicit storage per §11.1: non-escaping stack closures (`&(A) -> R` / `^(A) -> R`) and explicitly allocated escaping closures (`own((A) -> R)` / `gc((A) -> R)`) (§9.5, §11.5) |
 | Q12 | `match` | replaces `switch`; a `default` arm is required |
 | Q13 | integer and float types | fixed-width names replace C's `int` and `char` |
 | Q18 | declarations and FFI | `const` and `var` for bindings (Q31); `=>` for literals; `fn` with `-> R` for named functions; C-ABI aliases in libsafec |

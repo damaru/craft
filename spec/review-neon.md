@@ -13,9 +13,9 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
 
 ### 1. Soundness Holes & Internal Contradictions
 
-1. **Closure environment allocation & lifetimes** (§9.5, §11.1, §11.5, Design Rule 5)
+1. **[FIXED] Closure environment allocation & lifetimes** (§9.5, §11.1, §11.5, Design Rule 5)
    Escaping closures can be stored and returned, yet environment storage is declared an "implementation detail" exempt from explicit allocation. This hides an unspecified heap allocation / deallocation model in a zero-hidden-runtime language.
-   Proposal: `proposals/fix-language-spec-closures-allocation.md`
+   Proposal: `proposals/fix-language-spec-closures-allocation.md` (applied to `spec/language.md` §4.6, §9.5, §9.6, §11.5, Annex A Q11).
 
 2. **`gc(T)` copyability vs. static `mut` aliasing** (§9.8, §11.4, §10.4)
    `gc(T)` is declared non-copyable, defeating shared/cyclic graphs; if made copyable, static `mut` exclusivity becomes unsound without runtime borrow checks.
