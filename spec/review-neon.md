@@ -29,9 +29,9 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
    `cat.sc` passes `^c` (where `c: own(Chunk)`) to `mut(Chunk)` and `&chunk` (where `chunk: mut(Chunk)`) to `ref(a, Chunk)`. Under §4.2 and §4.8, those have types `mut(_, own(Chunk))` and `ref(_, mut(Chunk))` with no coercion rule. `const c: own(Chunk)` is also mutated via `^c`, contradicting §4.7.
    Proposal: `proposals/fix-language-spec-borrow-coercion-and-const.md` (4a: Choice B, 4b: Choice A applied to `spec/language.md` §4.7, §7.2; `spec/borrow-checker.md` §10.4; `spec/examples/cat.sc`).
 
-5. **Owned values trapped in enums, structs, and arrays** (§4.3b, Q36, Q42)
+5. **[FIXED] Owned values trapped in enums, structs, and arrays** (§4.3b, Q36, Q42)
    No moves out of struct fields or `a[i]`/`*p`, and non-copyable enum payloads can only be matched with `_`. An `own(T)` placed in an enum can never be extracted or borrowed in safe code.
-   Proposal: `proposals/fix-language-spec-owned-values-in-aggregates.md`
+   Proposal: `proposals/fix-language-spec-owned-values-in-aggregates.md` (Choice A applied to `spec/language.md` §4.3b, §13.1, Annex A Q50).
 
 ### 2. Violations of Design Rule 5 (Strictly Conforming C99)
 

@@ -290,7 +290,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
   }
   ```
 
-  - A payload binding is a copy. A payload whose type is not copyable (an `own` type under the ownership rules of §10) may be matched only with `_`, as in `Shape.Holder(_)` for a variant declared `Holder(own(Chunk))`.
+  - Payload binding mode follows the scrutinee: matching a copyable payload copies it; matching an owned enum by value (`match s`) moves non-copyable (`own`) payloads out and consumes `s`; matching a borrow (`match &s` or `match ^s`) binds payloads as `ref(_, T)` or `mut(_, T)`.
   - A `default` arm is required in every `match`, including when every variant is listed (§8.4).
   - The syntax of pattern bindings is still open (H13, Annex B) for everything beyond the form above: guards, alternative patterns, nested patterns, and borrowing bindings.
 - **Lowering.** An enum with a payload lowers to a C struct with a tag member and a union member, and one C struct for each payload variant. The member names are not part of the language. For `Shape`:
@@ -670,6 +670,7 @@ The builtin library provides the types of §4 and the allocation operations of �
 | `free(p)` | Releases an `own(T)` pointer (§10.3). |
 | `raw_ptr(s)` | The raw pointer to the first element of a slice or array. For an array, the array decays to a pointer to its first element. For a slice, the result is the slice's pointer field. |
 | `.len` | A read-only field of slices and arrays holding their length. |
+| `swap(a, b)` | Exchanges the values of two exclusive borrows `a: mut(T)` and `b: mut(T)`, allowing owned values to be moved out of structs or arrays by replacing them with another valid value. |
 
 Every builtin is a safe function unless its declaration is `unsafe`.
 
@@ -867,7 +868,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q32 | lowering of spike gaps | field access through pointers and borrows lowers to `->`; `raw_ptr` on arrays and slices; entry point builds the argv slice; pointer arguments to foreign functions are cast; body-less declarations are link-time symbols; standard headers are chosen by the compiler from a table; `const` immutability is a language rule, not a C qualifier; `alloc_own` zeroes via calloc; integer `match` lowers to `switch`; indices of any integer type convert to size_t |
 | Q31 | bindings | `const` (immutable) and `var` (mutable) replace `let` and `let mut`, following Zig's variables; `const` names are also used for compile-time constants (§6.4) |
 | Q25 | slice literals | none; slices come only from range indexing or array-to-slice conversion |
-| Q50 | tagged unions | an `enum` variant may carry a tuple payload; a value is a tag (`u8`, `u16`, or `u32` by variant count) plus a union of the payloads, with no niche optimisation; `match` binds payloads as copies, and a non-copyable payload is matched only with `_`; plain enums keep their integer meaning and `as` converts them explicitly; `default` is required in every `match`, including when every variant is listed; lowered to a C struct with a tag member and a union member (§4.3b, §8.4) |
+| Q50 | tagged unions | an `enum` variant may carry a tuple payload; a value is a tag (`u8`, `u16`, or `u32` by variant count) plus a union of the payloads, with no niche optimisation; `match` copies copyable payloads, moves non-copyable payloads when matching an owned value by value (consuming the scrutinee), and binds payloads by `ref`/`mut` when matching `&s`/`^s`; plain enums keep their integer meaning and `as` converts them explicitly; `default` is required in every `match`, including when every variant is listed; lowered to a C struct with a tag member and a union member (§4.3b, §8.4) |
 | Q51 | indexing | `x[k]` is defined through `Index(T, K, V)` (`get(&x, k)`, or `get(x, k)` when `x` is `ref(T)`; `get` returns `V` by value); `IndexRef` gives a borrow and `IndexSet` gives `x[k] = e`; arrays, slices, and hashtables get prelude satisfactions only (§7.1) |
 | Q-P1 | features of propositions | B: dependent types; propositions may mention values in types (rules.md G.0, G.1, G.5; §4.8, §9.9) |
 | Q-P2 | meaning of equality | A: definitional, by normal form under the interpreter (rules.md C.3, G.2) |

@@ -1,6 +1,7 @@
 # Proposal: Allow Extracting or Borrowing Owned Values in Aggregates
 
-Addresses: `spec/language.md` §4.3b, Annex A (Q36, Q42, Q50); `spec/borrow-checker.md` §10.2, §10.3.
+Status: **Decided (Choice A)**
+Addresses: `spec/language.md` §4.3b, §13.1, Annex A (Q36, Q42, Q50); `spec/borrow-checker.md` §10.2, §10.3.
 
 ## Problem
 
