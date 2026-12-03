@@ -47,7 +47,7 @@ The reserved words are:
 - `switch` is reserved so that using it produces an error that names `match` (§8.4). `case` and `do` are not keywords.
 - `goto` is a keyword. It is allowed only inside an `unsafe` block (§8.6).
 - `defer`, `use`, `static`, and `sizeof` are reserved and have no meaning yet (see Annex B). `pub` is the visibility keyword (§6.6). `test` is reserved; `by test(D)` uses it as a discharge mode (§9.9), so a later unit-test form needs another name.
-- `requirement`, `satisfy`, `law`, `requires`, `ensures`, `by`, and `old` are contextual words, not reserved words: they are recognised only at the start of an item or after a signature (§9.9). `old` is recognised only in `ensures`. `exists` is a prelude name, not a keyword.
+- `requirement`, `satisfy`, `law`, `requires`, `ensures`, `by`, `old`, and `decreases` are contextual words, not reserved words: they are recognised only at the start of an item, after a signature (§9.9), or in a `while` / C-`for` loop header (§8.5). `old` is recognised only in `ensures`. `exists` is a prelude name, not a keyword.
 
 ### 1.5 Literals and `@`
 Literal forms are defined in §5. The character `@` appears only in the definition of a compile-time function, `fn @name` (§3.1). It is an error anywhere else.
@@ -231,11 +231,11 @@ Arrays own their storage. Slices are views that never own.
 - Multi-dimensional arrays have the C meaning: `[3][4]i32` is an array of 3 arrays of 4 `i32`.
 
 **Slices.**
-- `slice(a, T)` and `slice_mut(a, T)` are the canonical forms, and `[]T` is sugar for `slice(_, T)`.
+- `slice(a, T)` and `slice_mut(a, T)` are the canonical forms; `[]T` is sugar for `slice(_, T)` and `^[]T` is sugar for `slice_mut(_, T)`.
 - A slice is a pointer and a runtime length. Its length is data, not part of its type. Its lifetime `a` is the lifetime of the memory it borrows.
 - A slice has no literal form. Every slice comes from one of these:
-  - range indexing of an array or slice: `a[5..8]`;
-  - array-to-slice conversion: `a as []T`.
+  - shared range indexing or conversion: `a[5..8]` or `a as []T` (produces `slice(_, T)`);
+  - exclusive range indexing or conversion: `^a[5..8]` or `^a as ^[]T` (requires exclusive access to `a`; produces `slice_mut(_, T)`).
 - Range indexing shares storage with its source. `..` is exclusive and `..=` is inclusive. Omitted bounds are allowed: `s[..n]`, `s[i..]`.
 - The owner of every slice is an array. A slice never owns.
 
@@ -245,7 +245,7 @@ Arrays own their storage. Slices are views that never own.
 typedef struct { uint8_t *ptr; uint64_t len; } slice_u8;
 ```
 
-Each slice element type `T` gets one such struct. A `mut(a, T)` slice has the same layout. `.len` is a read of the `len` member. Range indexing computes a new pointer and length.
+Each slice element type `T` gets one such struct. A `slice_mut(a, T)` slice has the same layout. `.len` is a read of the `len` member. Range indexing computes a new pointer and length.
 
 **Index type.** An index may have any integer type. The lowering converts it to `size_t` after the bounds check.
 
@@ -313,7 +313,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 - The length is read in constant time and is never found by scanning for a terminator.
 - A string literal has type `str` and static storage. It is a static shared borrow.
 - `==` is not defined on `str`; comparing contents is a library function (Q35).
-- A `str` is a sequence of bytes. `len` counts bytes. The language does not check that the bytes are UTF-8; decoding into `char` is explicit (§4.1).
+- A `str` is a sequence of bytes. `s.len` returns its byte length (`u64`), `s[i]` returns the `u8` byte at `i` (bounds-checked), `s[lo..hi]` returns a sub-`str` (bounds-checked), `for b in s` iterates over its `u8` bytes (§8.5), and `raw_ptr(s)` returns `ptr(u8)` (§13.1). The language does not check that the bytes are UTF-8; decoding into `char` is explicit (§4.1).
 - Conversion to and from C `char*` (NUL-terminated) is explicit.
 
 ### 4.5 Growable arrays and hashtables
@@ -325,8 +325,8 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 - A function type is `(A, B) -> R`, and `->` is right-associative. Function types are first-class: they can be stored, passed, and returned.
 - A **function value** is any callable value of a function type.
 - A **function literal** is the syntax `(params) => body`. It does not imply that it captures anything.
-- A **closure** is a function literal that captures at least one variable of the function it appears in (§9.5). Its storage and lifetime are explicit: a non-escaping stack closure has type `ref(a, (A) -> R)` (sugar `&(A) -> R`) or `mut(a, (A) -> R)` (sugar `^(A) -> R`), and an escaping closure has type `own((A) -> R)` or `gc((A) -> R)` (§9.5, §11.5).
-- An **anonymous function** is a function literal that captures nothing. It is a function value, not a closure. An anonymous function has no environment: it lowers to a plain C function pointer, and calling it costs the same as calling a plain C function. A capture in such a literal is a compile error; it is not turned into a closure silently.
+- A **closure** is a function literal that captures at least one variable of the function it appears in (§9.5). Its storage and lifetime are explicit: a non-escaping stack closure has type `ref(a, (A) -> R)` (sugar `&((A) -> R)`) or `mut(a, (A) -> R)` (sugar `^((A) -> R)`), and an escaping closure has type `own((A) -> R)` or `gc((A) -> R)` (§9.5, §11.5).
+- An **anonymous function** is a function literal that captures nothing. It is a function value, not a closure. An anonymous function has no environment: it lowers to a plain C function pointer, and calling it costs the same as calling a plain C function. Passing a capturing literal where a plain function pointer is expected is error E016 (§4.8).
 - A **function pointer** is a plain C function pointer of a function type, with no environment.
 - A **named function** is declared with `const name = ...` or `fn name(...)` (§6.3). It captures nothing.
 
@@ -337,8 +337,9 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 ### 4.8 Equivalence and conversion
 - Two types are equal when they have the same type constructor (or, for a primitive or a declared type, the same name) and their term arguments are equal (rules.md G.5.2). Term arguments are compared by normal form, structurally and up to renaming of bound variables (rules.md C.3). A type that contains a call is normalised first, using the facts in scope. If the call stays neutral, the type is compared by its written form: two neutral types are equal only when their written forms are identical, and otherwise the comparison is an error that asks for a fact (rules.md G.5.3). A comparison that needs a term with no normal form (a trap, or running out of fuel) is reported as "type not comparable", not as a mismatch (rules.md G.5.4). There is no subtyping and there are no implicit conversions.
 - There are no implicit conversions between numeric types. A numeric conversion is written with `as`, as in `x as u8`.
+- `bool as T` for any integer type `T` yields `0` for `false` and `1` for `true`. Converting an integer to `bool` with `as` is an error (write `x != 0`).
 - Converting a floating-point value to an integer type truncates toward zero. A value that is NaN, or outside the range of the target type, traps at run time.
-- Conversion between a raw pointer and an owned or borrowed type requires `unsafe` (§12.3).
+- Conversion between a raw pointer and an owned or borrowed type, between distinct raw pointer types (`ptr(T) as ptr(U)`), or between a raw pointer and an integer (`ptr(T) as u64` / `u64 as ptr(T)`) requires `unsafe` (§12.3).
 - Conversion from `gc(T)` to `own(T)` requires `unsafe`.
 - A capture-free function value is accepted where a C function pointer of the same signature is expected, with no conversion written. This includes arguments of C callback parameters and of foreign functions. Elsewhere the conversion is written with `as`, as in `f as (i32) -> i32`.
 - A closure is not accepted where a function pointer is expected. Passing one is error E016. A function pointer does not convert to a closure.
@@ -439,6 +440,8 @@ Operators are listed from the highest precedence to the lowest. Binary operators
 - `IndexRef(T, K, V)` is the requirement whose `get` returns a borrow `ref(a, V)`, with the lifetime parameter of §9.3. `x[k]` yields a borrow where the type satisfies `IndexRef`, as for an element that is owned. `x[k] = e` writes through the index and is defined through the requirement `IndexSet`. For a hashtable it inserts or replaces the value.
 - Arrays, slices, and hashtables get compiler-provided satisfactions of these requirements in the prelude only (rules.md G.4.0). Arrays and slices take an integer index of any integer type (§4.3). A growable array takes an integer index. A hashtable takes a key of its key type.
 - An index into an array, slice, or growable array is bounds-checked (§4.3). An index into a hashtable whose key is absent traps in safe code: it is the run-time check of the `requires` clause of `get` (rules.md B.4). A checked lookup that reports absence is part of the library (§4.5).
+- Bitwise operators (`&`, `|`, `^`, `~`) apply to all signed and unsigned integer types using their two's-complement bit representation, and do not apply to `bool`.
+- Equality (`==`, `!=`) is defined on integers, floats (IEEE-754: `NaN != NaN`), `bool`, `char`, plain enums, `ptr(T)`, and capture-free function pointers. Ordering (`<`, `<=`, `>`, `>=`) is defined on integers, floats, `char`, and `ptr(T)` (pointer ordering is allowed only inside `unsafe`). Structs, arrays, payload enums, and `str` have no built-in `==`.
 - Shift counts: a shift whose count is negative or not below the width of the left operand traps at run time (Q35).
 - Division and remainder by zero are rejected at compile time when the divisor is provably zero. Otherwise they trap at run time, with a diagnostic naming the operation. `MIN / -1` and `MIN % -1` for signed types are handled the same way: rejected when provable, otherwise a trap.
 
@@ -466,8 +469,10 @@ Pointer arithmetic on a raw pointer `ptr(T)` requires `unsafe`, because forming 
 - `(params) => expr` is a function value. Captures are implicit. An explicit capture list `[x, &y] (params) => ...` is also allowed.
 - A capture of a borrow carries that borrow's lifetime (§10.6).
 
-### 7.7 Conditional expression
+### 7.7 Conditional and `match` expressions
 In expression position, `if c { ...; v } else { ...; w }` requires an `else` branch, and both blocks end in a value of the same type. There is no implicit unit value. A chain is written `else if`. It lowers to a C conditional or to a temporary, and it is part of the core that `judge` evaluates (rules.md D.3). (For `if` in statement position, where `else` is optional, see §8.3.)
+
+`match` (§8.4) may also be used in expression position: every arm block must end in a value of the same type.
 
 ## 8. Statements and control flow
 
@@ -500,7 +505,7 @@ match value {
 ### 8.5 Loops
 - `while cond [decreases(e)] { ... }` repeats while `cond` is `true`.
 - `for i in lo..hi { ... }` iterates over the half-open range `lo` to `hi - 1`.
-- `for x in s { ... }` iterates over the elements of a slice or array.
+- `for x in s { ... }` iterates over the elements of a slice, array, or `str`.
 - `for (init; cond; step) [decreases(e)] { ... }` is the C-style form.
 - The optional `decreases(e)` clause names a non-negative integer termination measure that strictly decreases on every iteration (§9.7).
 - `for` loops may be generated by compile-time functions (§3.5).
@@ -521,7 +526,7 @@ match value {
 ## 9. Functions
 
 ### 9.1 Declaration
-A named function takes either form of §6.3. Parameters have the form `name: Type`. A parameter's type carries its ownership or borrow constructor (§9.2).
+A named function takes either form of §6.3. Parameters have the form `[var] name: Type` (immutable unless marked `var`, §6.3). A parameter's type carries its ownership or borrow constructor (§9.2).
 
 ### 9.2 Parameter ownership
 - `own(T)`: the function takes ownership. The caller's value is moved into the parameter. The function must free it or move it on every path.
@@ -547,10 +552,10 @@ Named functions nested inside another function are not part of SafeC. Anonymous 
 - A closure is a function literal that captures at least one variable of the function it appears in. A function literal that captures nothing is an anonymous function (§4.6).
 - A capture-free function value is accepted where a function pointer is expected (§4.8).
 - Closure environment storage is explicit and follows §11.1:
-  - **Non-escaping stack closure:** `ref(a, (A) -> R)` (sugar `&(A) -> R`) for a closure whose environment is immutable (shared captures only), or `mut(a, (A) -> R)` (sugar `^(A) -> R`) for a closure that mutates captured state. Its environment lives on the defining frame's stack, and its lifetime `a` is bounded by that frame. Returning it or storing it past `a` is error E014. Lowering produces a two-pointer C struct `{ fn_ptr, env_ptr }`.
+  - **Non-escaping stack closure:** `ref(a, (A) -> R)` (sugar `&((A) -> R)`) for a closure whose environment is immutable (shared captures only), or `mut(a, (A) -> R)` (sugar `^((A) -> R)`) for a closure that mutates captured state. Its environment lives on the defining frame's stack, and its lifetime `a` is bounded by that frame. Returning it or storing it past `a` is error E014. Lowering produces a two-pointer C struct `{ fn_ptr, env_ptr }`.
   - **Escaping owned closure:** `own((A) -> R)`, created explicitly with `alloc_own((params) -> R => body)`. It captures by value/move (capturing a local borrow is error E014) and may be stored and returned. It is freed with `free(f)` or dropped at scope end like any `own(T)`. Lowering produces a three-pointer C struct `{ fn_ptr, drop_ptr, env_ptr }`, where `drop_ptr` releases any captured `own(T)` fields in reverse capture order before freeing the environment.
   - **Escaping GC closure:** `gc((A) -> R)`, allocated explicitly from the GC arena (§11.4).
-- A closure that mutates captured state requires exclusive access (`mut(a, (A) -> R)` / `^(A) -> R`) so mutable environments cannot be aliased or called re-entrantly (§10.4).
+- A closure that mutates captured state requires exclusive access (`mut(a, (A) -> R)` / `^((A) -> R)`) so mutable environments cannot be aliased or called re-entrantly (§10.4).
 - A closure that outlives a borrow it captured or its defining stack frame is error E014.
 
 ### 9.6 Composition and currying
@@ -643,7 +648,7 @@ Growable arrays and hashtables allocate by the mechanisms of §11.1. Growth or r
 
 ### 12.1 Forms
 `unsafe` has two forms. There is no file-level or unit-level unsafe mode.
-- **Block:** `unsafe { ... }` marks code that performs unsafe operations. The ownership and borrow rules are not checked for those operations.
+- **Block:** `unsafe { ... }` marks code that performs unsafe operations. The ownership and borrow rules are not checked for those unsafe operations, but automatic scope-end drops (§10.3) still run for `own(T)` locals declared inside the block unless they are moved or explicitly freed.
 - **Declaration:** `unsafe fn name(params) -> R;` or `unsafe fn name(params) -> R { ... }` marks a function as unsafe to call. The qualifier applies to the function. Every call to it outside an `unsafe` block is an error.
 
 Foreign functions (§13.3) are declared in these forms.
@@ -674,8 +679,8 @@ The builtin library provides the types of §4 and the allocation operations of �
 |---|---|
 | `alloc_own(T)` | Allocates one `T` and returns an `own(T)` pointer (§11.2). Lowers to `calloc(1, sizeof(T))`; `calloc` is a C99 name, so `<stdlib.h>` is included. |
 | `free(p)` | Releases an `own(T)` pointer (§10.3). |
-| `raw_ptr(s)` | The raw pointer to the first element of a slice or array. For an array, the array decays to a pointer to its first element. For a slice, the result is the slice's pointer field. |
-| `.len` | A read-only field of slices and arrays holding their length. |
+| `raw_ptr(s)` | The raw pointer to the first element of a slice, array, or `str`. For an array, the array decays to a pointer to its first element. For a slice or `str`, the result is its pointer field. |
+| `.len` | A read-only field of slices, arrays, and `str` holding their length (`u64`). |
 | `swap(a, b)` | Exchanges the values of two exclusive borrows `a: mut(T)` and `b: mut(T)`, allowing owned values to be moved out of structs or arrays by replacing them with another valid value. |
 | `volatile_read(p)` | `unsafe`: reads a `T` from raw pointer `p: ptr(T)` with C99 `volatile` semantics (`*(volatile T *)p`). |
 | `volatile_write(p, v)` | `unsafe`: writes `v: T` to raw pointer `p: ptr(T)` with C99 `volatile` semantics (`*(volatile T *)p = v`). |
@@ -841,7 +846,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q8 | pointer types | qualifiers are constructors (§4.2) |
 | Q9 | borrows and lifetimes | `ref` and `mut` constructors; lifetimes are parameters `a: lifetime` |
 | Q10 | closure capture | implicit; an explicit capture list is also allowed |
-| Q11 | closure environment | explicit storage per §11.1: non-escaping stack closures (`&(A) -> R` / `^(A) -> R`) and explicitly allocated escaping closures (`own((A) -> R)` / `gc((A) -> R)`) (§9.5, §11.5) |
+| Q11 | closure environment | explicit storage per §11.1: non-escaping stack closures (`&((A) -> R)` / `^((A) -> R)`) and explicitly allocated escaping closures (`own((A) -> R)` / `gc((A) -> R)`) (§9.5, §11.5) |
 | Q12 | `match` | replaces `switch`; a `default` arm is required for non-exhaustive matches and omitted for exhaustive `enum`/`bool` matches |
 | Q13 | integer and float types | fixed-width names replace C's `int` and `char` |
 | Q18 | declarations and FFI | `const` and `var` for bindings (Q31); `=>` for literals; `fn` with `-> R` for named functions; C-ABI aliases in libsafec |
@@ -928,7 +933,7 @@ field       = ident ":" type ;
 extern_fn   = "unsafe" "fn" ident "(" [ params ] ")" "->" type ";" ;
 fn_decl     = [ "unsafe" ] "fn" ident "(" [ params ] ")" "->" type block ;
 params      = param { "," param } ;
-param       = ident ":" type ;
+param       = [ "var" ] ident ":" type ;
 
 type        = [ "const" ] prefix_type | ctor_type | array_type | slice_type | ident ;
 prefix_type = ( "own" | "ptr" | "gc" | "&" | "^" ) type_term ;
