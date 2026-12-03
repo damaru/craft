@@ -1,5 +1,6 @@
 # Proposal: Specify Deref Coercion, Reborrowing, and Shallow vs. Deep `const`
 
+Status: **Decided (4a: Choice B, 4b: Choice A)**
 Addresses: `spec/language.md` §4.2, §4.7, §4.8, §6.1, §7.2; `spec/borrow-checker.md` §10.4; `spec/examples/cat.sc`.
 
 ## Problem

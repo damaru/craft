@@ -21,13 +21,13 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
    `gc(T)` is declared non-copyable, defeating shared/cyclic graphs; if made copyable, static `mut` exclusivity becomes unsound without runtime borrow checks.
    Proposal: `proposals/fix-language-spec-gc-aliasing-copy.md` (Choice A applied to `spec/language.md` §4.3b, §9.8, §11.4).
 
-3. **`ptr(T)` marked non-copyable** (§9.8, §4.3b, §7.1, `cat.sc`)
+3. **[FIXED] `ptr(T)` marked non-copyable** (§9.8, §4.3b, §7.1, `cat.sc`)
    Marking `ptr(T)` non-copyable breaks `cat.sc` (which passes `name: ptr u8` to multiple functions) and breaks `argv[i]` via `Index` (which returns by copy).
-   Proposal: `proposals/fix-language-spec-ptr-copyability.md`
+   Proposal: `proposals/fix-language-spec-ptr-copyability.md` (applied to `spec/language.md` §4.2, §4.3b, §9.8).
 
-4. **Missing deref/reborrow rules and `const` mutability ambiguity** (§4.2, §4.7, §4.8, §6.1, §7.2, `cat.sc`)
+4. **[FIXED] Missing deref/reborrow rules and `const` mutability ambiguity** (§4.2, §4.7, §4.8, §6.1, §7.2, `cat.sc`)
    `cat.sc` passes `^c` (where `c: own(Chunk)`) to `mut(Chunk)` and `&chunk` (where `chunk: mut(Chunk)`) to `ref(a, Chunk)`. Under §4.2 and §4.8, those have types `mut(_, own(Chunk))` and `ref(_, mut(Chunk))` with no coercion rule. `const c: own(Chunk)` is also mutated via `^c`, contradicting §4.7.
-   Proposal: `proposals/fix-language-spec-borrow-coercion-and-const.md`
+   Proposal: `proposals/fix-language-spec-borrow-coercion-and-const.md` (4a: Choice B, 4b: Choice A applied to `spec/language.md` §4.7, §7.2; `spec/borrow-checker.md` §10.4; `spec/examples/cat.sc`).
 
 5. **Owned values trapped in enums, structs, and arrays** (§4.3b, Q36, Q42)
    No moves out of struct fields or `a[i]`/`*p`, and non-copyable enum payloads can only be matched with `_`. An `own(T)` placed in an enum can never be extracted or borrowed in safe code.

@@ -1,5 +1,6 @@
 # Proposal: Make `ptr(T)` Copyable
 
+Status: **Decided (Applied)**
 Addresses: `spec/language.md` §4.2, §4.3b, §7.1, §9.8; `spec/examples/cat.sc`.
 
 ## Problem

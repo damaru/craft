@@ -43,6 +43,7 @@ The borrow checker enforces the rules of this section. It is built in stages, as
 - Writing through a shared borrow is error E003.
 - A borrow is live from its creation to its last possible use on each path. A drop at the end of a scope counts as a use.
 - A borrow whose last use has passed does not conflict with a later access.
+- Reborrowing a `mut(a, T)` with `&m` or `^m` creates a `ref(b, T)` or `mut(b, T)` whose lifetime `b` is bounded by `a`; `m` is frozen (cannot be used) while `b` is live.
 - A conflict diagnostic names the owned value, every conflicting borrow, the lines where each borrow is used again, and the control-flow path to the conflict.
 
 ### 10.5 Lifetimes inside bodies

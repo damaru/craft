@@ -123,7 +123,7 @@ fn is_dash(s: ptr u8) -> bool {
 // With no arguments cat copies standard input. Each argument names a file.
 // Every path reaches the single return, so the chunk is freed exactly once.
 fn main(argc: i32, argv: slice(_, ptr u8)) -> i32 {
-    const c: own(Chunk) = make_chunk();
+    var c: own(Chunk) = make_chunk();
     var status: i32 = 0;
 
     if argc <= 1 {

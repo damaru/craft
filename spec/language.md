@@ -194,7 +194,7 @@ Types are compile-time values. A type constructor is a compile-time function tha
 | `ptr(T)` | raw pointer. It may be declared and passed in safe code. Dereferencing it, or converting it to a checked type, requires `unsafe` (§12). |
 | `gc(T)` | garbage-collected pointer, allocated from the GC arena (§11.4). |
 
-- A raw pointer may hold `null`. `null` has type `ptr(T)` for any `T`.
+- A raw pointer may hold `null`. `null` has type `ptr(T)` for any `T`. `ptr(T)` is `Copy` and has no drop semantics.
 - A lifetime is a compile-time parameter declared as `a: lifetime`. It is passed to a constructor as the first argument: `ref(a, T)`.
 - A user-defined constructor may not change ownership, access, or lifetimes. Checkers are registered by name, return `verdict` and `diag` values, and may read the program but not change it (§9.9; rules.md G.4.4, FR-20.5).
 
@@ -290,7 +290,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
   }
   ```
 
-  - A payload binding is a copy. A payload whose type is not copyable (an `own` or `ptr` type under the ownership rules of §10) may be matched only with `_`, as in `Shape.Holder(_)` for a variant declared `Holder(own(Chunk))`.
+  - A payload binding is a copy. A payload whose type is not copyable (an `own` type under the ownership rules of §10) may be matched only with `_`, as in `Shape.Holder(_)` for a variant declared `Holder(own(Chunk))`.
   - A `default` arm is required in every `match`, including when every variant is listed (§8.4).
   - The syntax of pattern bindings is still open (H13, Annex B) for everything beyond the form above: guards, alternative patterns, nested patterns, and borrowing bindings.
 - **Lowering.** An enum with a payload lowers to a C struct with a tag member and a union member, and one C struct for each payload variant. The member names are not part of the language. For `Shape`:
@@ -329,7 +329,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 - A **named function** is declared with `const name = ...` or `fn name(...)` (§6.3). It captures nothing.
 
 ### 4.7 Qualifiers
-- `const` marks a value that cannot be written through. A `const` borrow cannot be written through.
+- `const` marks a binding or value that cannot be written through (deep immutability for owned values): a `const` binding of type `own(T)` cannot be mutated through or exclusively borrowed with `^c`; mutating the pointee requires a `var` binding. A `const` borrow cannot be written through.
 - `volatile` is not part of SafeC. Hardware access uses the operations of §12.3 (a dedicated form is **TBD**).
 
 ### 4.8 Equivalence and conversion
@@ -443,6 +443,7 @@ Operators are listed from the highest precedence to the lowest. Binary operators
 - Field access through a pointer or borrow is automatic: `p.f` means `(*p).f` when `p` is a borrow or an `own` pointer to a struct. Indexing through a borrow or an `own` pointer is automatic too. A raw `ptr(T)` is covered by the `unsafe` rule below.
 - In C99 output, field access through a pointer or borrow lowers to `->`: `p.f` becomes `p->f`. A borrow lowers to the C pointer it wraps, so the same `->` applies to `ref` and `mut` values.
 - **Auto-dereference through borrows.** Field access and indexing apply to a `ref(_, T)` or `mut(_, T)` value as if it were `T`: `c.data` with `c: mut(_, Chunk)` means `(*c).data`. The same applies to `ptr(T)` only inside `unsafe`.
+- **Deref-borrowing and reborrowing.** Applying `&p` or `^p` to an `own(T)` place borrows the owned `T` (yielding `ref(_, T)` or `mut(_, T)`, with `^p` requiring `p` to be a `var` binding), unless a borrow of `own(T)` itself is explicitly expected. Applying `&m` or `^m` to a `mut(a, T)` place reborrows the pointee as `ref(b, T)` or `mut(b, T)` with `b` bounded by `a`, freezing `m` for the duration of `b` (§10.4).
 
 ### 7.3 Pointer arithmetic
 Pointer arithmetic on a raw pointer `ptr(T)` requires `unsafe`, because forming a pointer outside its object is undefined in C. Inside `unsafe` it is allowed, and the result has the same type and access as its operand. Pointer arithmetic on `ref` and `mut` values is not part of the language: a borrow is converted to a raw pointer only inside `unsafe`.
@@ -570,7 +571,7 @@ const m: i32 = max(i32, x, y);
 - **Instantiation.** A call is replaced by a block spliced into the caller. Each requirement operation is bound to the function that the unique satisfaction names (rules.md H.4). How instantiation is implemented is an implementation detail that the spec does not fix. The first implementation splices at each call site. A later implementation may share code between calls, for example by monomorphisation, without changing the meaning of a program.
 - **Hygiene.** Identifiers in the body resolve at the definition. Value-parameter locals are fresh, so a call-site name cannot capture them. A call-site name enters only through a syntax parameter and `$`.
 - **Computed type arguments** are allowed, for example `max(ptr(i32), ...)`. They are compared under G.5 (E501, E502).
-- **Copy.** `Copy(T)` is a prelude requirement with no operations. The compiler satisfies it for exactly the copyable types: primitives, `gc(T)`, and arrays, structs and enums whose parts are all copyable. A type that contains `own` or `ptr` is not copyable. User code may not write `satisfy Copy` (rules.md G.4.0).
+- **Copy.** `Copy(T)` is a prelude requirement with no operations. The compiler satisfies it for exactly the copyable types: primitives, `ptr(T)`, `gc(T)`, and arrays, structs and enums whose parts are all copyable. A type that contains `own` is not copyable. User code may not write `satisfy Copy` (rules.md G.4.0).
 - **TBD.** Operators on constrained parameters, where `lt` is written until a requirement can bind `<` (F.2 #7); a spelling for compile-time constant parameters (`const n: u32` is proposed); generic structs (proposed as type constructors, `fn @Vec(T: type) -> type`, with templates kept to expressions).
 - Law, contract, and proof syntax is in §9.9. The rules are in `spec/rules.md`; `spec/proofs.md` is a placeholder.
 
