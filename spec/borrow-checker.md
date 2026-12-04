@@ -55,7 +55,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
 - Freeing an owned value while any loan overlapping `p` is live is error **E001**.
 - A second `free` (or `free` after a move) is error **E002**.
 - **Recursive drop order:** dropping or freeing a struct releases its owned fields recursively in reverse declaration order (Q41). Dropping an array drops elements in reverse index order. Dropping a tagged union drops the active variant's owned payload, if any.
-- **Early exits:** at `return`, `break`, or `continue`, all `Owned` locals in every scope being exited are dropped in reverse declaration order before transferring control.
+- **Early exits and `defer`:** at `return`, `?`, `break`, or `continue` (including labelled loops), all `Owned` locals and executed `defer` blocks (`spec/control-flow.md` §1) in every scope being exited run in reverse declaration order before transferring control.
 - **Assignment to a live owner:** `p = e;` where `p` is `Owned` drops the old value of `p` (requiring no live loan overlapping `p`, else **E001**) and then takes the new value (Q43). Assigning to a `Moved` or `Freed` `var` owner initializes it without dropping.
 - **`unsafe` blocks (`spec/language.md` §8.9):** inside `unsafe { ... }`, ownership and borrow checks are suspended for unsafe operations, but automatic scope-end drops **still run** for `own(T)` locals declared inside the block unless moved or explicitly freed.
 - **`goto` (`spec/language.md` §8.6):** `goto` is allowed only inside `unsafe` and may never jump into the scope of an owned declaration.
