@@ -124,7 +124,7 @@ String literals and top-level `const` data have static storage (static lifetime,
 
 ### 10.10 Regions
 
-Arena regions are described in `spec/language.md` §11.3. All borrows into an arena are bounded by the arena's lifetime and become invalid when the arena is destroyed.
+Arena regions are specified in `spec/memory.md` §1. `a.alloc(val)` returns `mut(a, T)` tied to `ref(a, Arena)`; `a.reset()` requires `^a`, so use-after-reset is statically rejected as **E001** under §10.4.
 
 ### 10.11 Concurrency
 

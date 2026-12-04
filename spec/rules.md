@@ -835,9 +835,10 @@ Round of 2026-12-04, applying the 8 `fix-rules-*` proposals:
 
 ## Still open
 
-- Facts do not combine: a `default` arm after all 256 `u8` literals is not recognised as unreachable, and (`x == 0`, false) does not give `x > 0`. A small fact-contradiction rule for `absurd` would fix this, at the cost of a larger core.
-- Generic proofs inside a requirement (using `Ord`'s laws as hypotheses): the assumption set then depends on each satisfaction's modes, so it is computed per instantiation. How such a proof is written and reported is not specified.
-- Open conflicts of F.2: #7 (operators on `Ord`), #13 and #14 (prototype migration). #9, #15 and #16 are settled.
-- Language-level open item: the spelling of a generic function compiled to run-time code (§9.8).
+- Open conflicts of F.2: #13 and #14 (prototype migration). #7 (operators on `Ord`, `spec/generics.md` §4), #9, #15 and #16 are settled.
+
+**Proof extensions decided (2026-12-04):**
+- **Generic proofs inside requirements:** a `law` constrained by `where R(T)` may cite `R`'s laws as abstract hypotheses. Its proof is checked once parametrically; at each concrete instantiation `R(ConcreteT)`, the satisfaction's actual assumption set for `R`'s laws is substituted into the caller's assumption set (C.6).
+- **Fact combination / `absurd`:** §C.3 stays free of arithmetic rules (§G.2) to keep `judge` under 2000 lines; integer inequalities such as `x != 0 => x > 0` on `u32` are supplied as prelude lemmas in `prelude/laws.sc`.
 
 Closed on 2026-12-04: H.a (type's unit only), B.1 (`token`-typed argument passed as value), `test(all())` stays `tested`, plain enum stored as its smallest unsigned tag type (§4.3b, unless `extern "C"` specifies otherwise), tagged-union payload smaller-term rule in C.4 (F.2 #9), and G.5 opt-in pragma named `pragma(comptime_type_args)`.

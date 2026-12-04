@@ -915,6 +915,8 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | GEN | generics, struct lifetimes, operators, trait objects | unified `T: type`/`a: lifetime` syntax on structs/enums/functions/methods, type aliases, C `union`, operator requirements (`Add`/`Eq`/`Ord`), fat-pointer `dyn_ref`/`dyn_own`, and `unbox(own(T))` (`spec/generics.md`; §9.8) |
 | ERR | error handling & returns | `Result(T, E)` with `T or E` type sugar, postfix `?`, short-circuit `expr or fallback`, `Error`/`ErrObj` in `libsafec`, tuple returns `(A, B)`, and `unsafe`-only `setjmp`/`longjmp` (`spec/errors.md`) |
 | CF | `defer`, patterns, labelled loops | block-scoped `defer { ... }` and error-exit `defer (e) { ... }`, OR/range/guard/destructuring patterns, labelled `break`/`continue` (`spec/control-flow.md`; §8.4, §8.5, §8.8) |
+| MEM | arenas, `Rc`/`Arc`, layout, UTF-8 | borrow-checked `Arena` (E001 on reset), explicit-clone `Rc`/`Arc`, `pragma(packed)`/`align(N)`, `std/utf8` (`spec/memory.md`; §11.3, §12.3) |
+| MOD | modules, stdlib, diagnostics, `#line` | `use mod = include(...)`, core `libsafec` modules, `E0xx`–`E5xx` ranges + `--json`, C99 `#line` directives (`spec/modules-and-tooling.md`; §3.3, §15.1) |
 
 ## Annex B. Open items
 - Q14: string encoding.
