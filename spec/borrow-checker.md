@@ -26,7 +26,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
   - `pi.f` (struct field projection),
   - `pi[*]` (array/slice element projection — runtime index `a[i]` collapses to the whole container `a` for conflict checking),
   - `*pi` (dereference of `own(T)`, `ref(T)`, `mut(T)`, `gc(T)`, or `ptr(T)`).
-- **Disjoint paths:** two places `pi1` and `pi2` **overlap** if one is a prefix of the other, or if they share the same root and differ only at an index `[*]`. Two distinct concrete struct fields `s.a` and `s.b` of the same root `s` are **disjoint** and may be borrowed independently.
+- **Disjoint paths:** because runtime indices collapse to `[*]`, two places `pi1` and `pi2` **overlap** if and only if one is a prefix of the other (`a[*]` overlaps `a[*]` and `a[*].x`; distinct concrete struct fields `s.a` and `s.b`, or `a[*].x` and `a[*].y`, are **disjoint** and may be borrowed independently).
 - **Ownership states:** at every CFG point, each owned local `x` is in one of three static states:
   - `Owned`: holds a live owned value; must be dropped on scope exit unless moved or freed.
   - `Moved`: value was moved out; unusable until reassigned (use is E002); not dropped on scope exit.
@@ -103,7 +103,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
 
 ### 10.7 Control flow, joins, and loops
 
-- **Branches and joins (no drop flags):** at a CFG join (after `if`/`else` or `match`), the ownership state of every owned local `x` must be **identical** on all incoming reachable paths:
+- **Branches and joins (no drop flags):** at a CFG join (after `if`/`else` or `match`), every owned local `x` must be either `Owned` on all incoming reachable paths, or non-owning (`Moved` or `Freed`) on all incoming reachable paths:
   - `Owned` + `Owned` -> `Owned`.
   - `Moved` + `Moved` -> `Moved`.
   - `Freed` + `Freed` -> `Freed`.
@@ -120,7 +120,7 @@ The `argv` parameter of `main` (`spec/language.md` §2.3) is a slice of raw C st
 
 ### 10.9 Static data
 
-String literals and top-level `const` data have static storage (`'static` lifetime, outliving every function call). They behave as static shared borrows. Writing to static data outside `unsafe` is an error (**E003**). Top-level `var` globals may not have type `own(T)` (`spec/language.md` §6.4).
+String literals and top-level `const` data have static storage (static lifetime, outliving every function call). They behave as static shared borrows. Writing to static data outside `unsafe` is an error (**E003**). Top-level `var` globals may not have type `own(T)` (`spec/language.md` §6.4).
 
 ### 10.10 Regions
 
@@ -140,7 +140,7 @@ This section specifies the per-function checker and its integration with `spec/r
 
 1. **CFG construction:** lower the typed function body to basic blocks with explicit edges for `if`, `match`, `while`, `for`, `break`, `continue`, `return`, and implicit scope-exit drop points.
 2. **Ownership dataflow (forward):** compute `State[P](x) in {Owned, Moved, Freed}` at each point `P`. Reject **E002** on use of `Moved`/`Freed`, partial moves, and `Owned`/`Moved` join mismatches (§10.7).
-3. **Borrow liveness (backward):** for each borrow variable `r`, compute `LiveVars[P]` by standard backward liveness over the CFG (fixed point). A loan `l` is in `L[P]` if any variable `r` whose origin set includes `l` is in `LiveVars[P]`, or if `l` is tied to a named parameter/return lifetime.
+3. **Origin propagation and borrow liveness:** compute `Origins(r)` (the set of loans a borrow variable `r` may hold) as a fixed point: `r = &pi` or `r = ^pi` adds the new loan `l` to `Origins(r)`; `r2 = r1` propagates `Origins(r1)` into `Origins(r2)`; a call returning a borrow tied to parameter `p` (§10.6) propagates `Origins(p)` into the result's origins. Then compute `LiveVars[P]` by standard backward liveness over the CFG. A loan `l` is in `L[P]` if any `r` with `l in Origins(r)` is in `LiveVars[P]`, or if `l` is tied to a named parameter/return lifetime.
 4. **Conflict check (per instruction):** at each point `P`, check the instruction's place accesses against `L[P]` using the conflict matrix of §10.4. Emit **E001** / **E003** / **E012** with full path diagnostics.
 5. **Drop insertion:** at every scope exit, `return`, `break`, `continue`, and overwriting assignment, record a drop for every local `x` with `State[P](x) == Owned` and verify no loan in `L[P]` overlaps `x`.
 
