@@ -41,7 +41,7 @@ Statements end with `;`. A block-bodied statement needs no `;`, except where a f
 ### 1.4 Keywords
 The reserved words are:
 
-`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `switch`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`
+`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `switch`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`, `scope`, `start`, `spawn`
 
 - `own`, `ref`, `mut`, `ptr`, `gc`, `slice`, `slice_mut`, and `array` are not keywords. They are builtin type constructors (§4.2).
 - `switch` is reserved so that using it produces an error that names `match` (§8.4). `case` and `do` are not keywords.
@@ -756,7 +756,7 @@ Behaviour is undefined only inside `unsafe` (§12). Outside `unsafe`, the checke
 |---|---|
 | Use after free, double free | compile error where provable (§10.3); undefined inside `unsafe` |
 | Use of a moved value | compile error (E002) |
-| Data race | threads are **TBD**; data races are undefined inside `unsafe` (for example via FFI) |
+| Data race | prevented statically in safe code by `scope`/`Send`/`Sync` (`spec/concurrency.md`); undefined inside `unsafe` |
 | Out-of-bounds access | run-time error, with checks on by default (§4.3); undefined when the checks are disabled |
 | Division by zero, `MIN / -1` | compile error when provable; otherwise a run-time trap (§7.1) |
 | Float-to-integer conversion out of range or NaN | a run-time trap (§4.8) |
@@ -901,7 +901,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | G.5 | type-level equality | terms in types are pure `fn` calls by default, and `pragma(comptime_type_args)` per type constructor may opt in `fn @` calls; neutral types are equal only when written identically (rules.md G.5.1 to G.5.5; §4.2, §4.8) |
 | H | dispatch and coherence | traits are satisfactions of requirements; one satisfaction per requirement and type, written in the unit that declares the type; dispatch at compile time; run-time dispatch is **TBD** (rules.md H.1 to H.6; §6.7) |
 | I | library proof patterns | common patterns are library proof defs that a user proof includes with `include(...)`, found by the search order of Q2 (rules.md I.1 to I.5) |
-| T | threads | threads are **TBD**; data races are undefined inside `unsafe` (§14.2) |
+| T | concurrency | lexical structured concurrency (`scope`, `start`, `spawn`, contextual `timeout`) with `Send`/`Sync` and scoped borrows (`spec/concurrency.md`; §10.11, §14.2) |
 | OI-18 | compile-time values | the set in §3.2: types, integer and `bool` constants, `str`, syntax nodes, `prop`, the prelude pair, and structs, enums, fixed arrays and read-only slices built from them; floats excluded (Q46) |
 | OI-21 | templates | template generics are defined in §9.8: compile-time functions with evaluated value parameters, checked at definition, spliced per call; run-time generics are **TBD** |
 | OI-25, OI-31 | method-call syntax | `c.area()` is sugar for `C.area(adj(c))` with explicit receiver adjustment; no synthetic built-in requirement (rules.md H.5; §6.7, §7.5) |
@@ -925,7 +925,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 - Spelling of run-time generic functions (§9.8).
 - Operators on a constrained type parameter, as in the `>` of the §9.8 example (rules.md F.2 #7).
 - Arena API and GC binding interface (§11.3, §11.4); reference-counted mechanism (F5).
-- Typed memory (H3). Threads are **TBD**, so thread rules are **TBD** (Annex A, T).
+- Typed memory (H3).
 - JSON output mode (§15.1). Termination of compile-time code other than proofs is bounded by fuel (§3.2, §9.7).
 
 ## Annex C. Grammar of the cat.sc subset

@@ -4,7 +4,7 @@ Date: 2026-12-04. Tracks language, runtime, and tooling areas not yet specified 
 
 | # | Area | Scope | Proposal | Status |
 |---|---|---|---|---|
-| 1 | Concurrency & execution | Threads, memory model, async/coroutines, trap recovery | `spec/proposals/area-concurrency-and-async.md` | Open |
+| 1 | Concurrency & execution | Structured concurrency (`scope`/`start`/`spawn`), `Send`/`Sync`, trap recovery | `spec/concurrency.md` | **Done** |
 | 2 | Type system & generics | Struct lifetimes, generic structs/functions, trait objects, operator requirements, type aliases & C unions | `spec/proposals/area-generics-and-types.md` | Open |
 | 3 | Control flow & ergonomics | `defer`/`errdefer`, error propagation (`?`), pattern matching extensions, labelled `break`/`continue` | `spec/proposals/area-control-flow-and-ergonomics.md` | Open |
 | 4 | Memory & low-level systems | Arena/region API, reference counting, inline asm/`volatile`/layout/SIMD, UTF-8 strings | `spec/proposals/area-memory-and-low-level.md` | Open |

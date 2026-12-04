@@ -128,7 +128,7 @@ Arena regions are described in `spec/language.md` §11.3. All borrows into an ar
 
 ### 10.11 Concurrency
 
-Threads and concurrency are **TBD**. Data races are undefined behaviour inside `unsafe` (for example via FFI).
+Structured concurrency (`scope`, `start`, `spawn`) is specified in `spec/concurrency.md`. A `scope` introduces a lexical lifetime `s` joined before `}`, allowing child tasks to hold `ref(s, T)` (requiring `Sync(T)`) or exclusive `mut(s, T)` borrows of outer locals under §10.4, and moving `Send(T)` values. Data races are prevented statically in safe code and remain undefined behaviour inside `unsafe` (for example via FFI).
 
 ---
 
