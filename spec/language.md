@@ -576,7 +576,7 @@ Recursion is allowed. A function that a proposition or a type argument unfolds, 
 ### 9.8 Generic functions and templates
 
 - **Compile-time functions.** A `fn @name` takes syntax (tokens and ASTs, §3.5), and its arguments are not evaluated. `eval(e)` evaluates an expression at compile time when a value is needed. A type parameter `T: type` receives a type as a value. There is no monomorphisation and no type matching: the call is replaced by the token stream the function returns (§3.1).
-- **Run-time generic functions** are **TBD**.
+- **Monomorphised generic functions and structs** are specified in `spec/generics.md` (using `T: type`, `a: lifetime`, and `const n: u64` parameters).
 - **Templates** are the one kind of compile-time function whose value parameters are evaluated. A template is a quoted block with a parameter list and optional constraints:
 
 ```
@@ -912,6 +912,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | OI-35 | character literals | settled by OI-6 (§4.1, §5) |
 | TI | type inference | constraint-based HM in Step 4 on the obligation engine, with call-site monomorphisation for private `fn` (`spec/type-inference.md`; §2.2, §6.1, §9.8) |
 | DYN | `Dyn` and `--dynamic` | `Dyn` is a `Copy` `libsafec` tagged union in static SafeC; `--dynamic` is a frontend desugaring layer over `Dyn` (`spec/dyn.md`; §11.4) |
+| GEN | generics, struct lifetimes, operators, trait objects | unified `T: type`/`a: lifetime` syntax on structs/enums/functions/methods, type aliases, C `union`, operator requirements (`Add`/`Eq`/`Ord`), fat-pointer `dyn_ref`/`dyn_own`, and `unbox(own(T))` (`spec/generics.md`; §9.8) |
 
 ## Annex B. Open items
 - Q14: string encoding.
@@ -919,11 +920,8 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 - Raw string literals.
 - Labelled `break` and `continue` (G8); `defer` (G1).
 - A dedicated `volatile` form (§4.7).
-- Constant-parameter spelling and generic structs (§9.8). `use`, `static`, and `sizeof` are reserved with no meaning (§1.4).
+- `use`, `static`, and `sizeof` are reserved with no meaning (§1.4).
 - Pattern bindings beyond the payload form of §4.3b, and guards (H13).
-- Lifetime parameters on `struct`; a C-style `union`; type aliases.
-- Spelling of run-time generic functions (§9.8).
-- Operators on a constrained type parameter, as in the `>` of the §9.8 example (rules.md F.2 #7).
 - Arena API and GC binding interface (§11.3, §11.4); reference-counted mechanism (F5).
 - Typed memory (H3).
 - JSON output mode (§15.1). Termination of compile-time code other than proofs is bounded by fuel (§3.2, §9.7).

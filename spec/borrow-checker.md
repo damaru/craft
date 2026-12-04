@@ -95,7 +95,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
 
 - A lifetime is a compile-time parameter declared as `a: lifetime`, passed as the first argument to `ref(a, T)` or `mut(a, T)`.
 - A lifetime shared by a parameter and a result ties the result's region to that parameter (`spec/language.md` §9.3). Inside the callee, a named parameter lifetime `a` is treated as live for the entire function body (and beyond `return`).
-- Lifetime parameters on `struct` and `union` declarations are **TBD**.
+- Lifetime parameters on `struct` and `enum` declarations (`struct S(a: lifetime, ...)`) are specified in `spec/generics.md` §2; any instance cannot outlive `a`.
 - **Closures (`spec/language.md` §7.6):**
   - `ref(a, (A) -> R)` (`&((A) -> R)`): non-escaping stack closure; captures each referenced outer place by `Shared` loan with lifetime `a`.
   - `mut(a, (A) -> R)` (`^((A) -> R)`): non-escaping stack closure; captures mutated outer places by `Mut` loan (and read-only ones by `Shared` loan) with lifetime `a`. Because the closure holds `Mut` loans, it cannot be aliased or called re-entrantly (**E001**).

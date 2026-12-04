@@ -5,7 +5,7 @@ Date: 2026-12-04. Tracks language, runtime, and tooling areas not yet specified 
 | # | Area | Scope | Proposal | Status |
 |---|---|---|---|---|
 | 1 | Concurrency & execution | Structured concurrency (`scope`/`start`/`spawn`), `Send`/`Sync`, trap recovery | `spec/concurrency.md` | **Done** |
-| 2 | Type system & generics | Struct lifetimes, generic structs/functions, trait objects, operator requirements, type aliases & C unions | `spec/proposals/area-generics-and-types.md` | Open |
+| 2 | Type system & generics | Generic structs/functions, struct lifetimes, type aliases/C `union`, operator requirements, `dyn_ref`/`dyn_own`, `unbox` | `spec/generics.md` | **Done** |
 | 3 | Control flow & ergonomics | `defer`/`errdefer`, error propagation (`?`), pattern matching extensions, labelled `break`/`continue` | `spec/proposals/area-control-flow-and-ergonomics.md` | Open |
 | 4 | Memory & low-level systems | Arena/region API, reference counting, inline asm/`volatile`/layout/SIMD, UTF-8 strings | `spec/proposals/area-memory-and-low-level.md` | Open |
 | 5 | Modules, stdlib & tooling | Module/package system & `use`, `libsafec`, full formal grammar, diagnostics & `--json`, `#line` debugging | `spec/proposals/area-modules-stdlib-and-tooling.md` | Open |
