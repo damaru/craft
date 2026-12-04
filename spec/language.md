@@ -62,7 +62,7 @@ A translation unit is processed in this order:
 1. Read the source. No text is substituted.
 2. Lex into tokens (§1).
 3. Parse, resolve names, and expand compile-time calls in an interleaved phase (§3.2, §3.5): parse items, statements, and expressions into a syntax tree; whenever a `when(...)` or a call resolving to a `fn @` in scope is encountered, evaluate it under the interpreter in source order and splice the returned syntax node into the enclosing tree.
-4. Check types (§4 to §9), including the signatures of requirements and satisfactions (§9.9).
+4. Check and infer types via the Step-4 obligation solver (`spec/type-inference.md`, §4 to §9), including the signatures of requirements and satisfactions (§9.9).
 5. Check ownership and borrows (§10).
 6. Check unsafe boundaries (§12).
 7. Check laws, contracts, satisfactions, and proofs (§9.9).
@@ -359,7 +359,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
 ### 6.1 Variables
 - `const x: T = e;` declares an immutable binding of type `T` with value `e`.
 - `const x = e;` declares an immutable binding whose type is that of `e`.
-- `var x: T = e;` declares a mutable binding. `var x = e;` infers the type from `e`.
+- `var x: T = e;` declares a mutable binding. `var x = e;` and `const x = e;` infer the type bidirectionally from `e` and subsequent uses (`spec/type-inference.md`). Private `fn` declarations may also omit parameter and return types.
 - The `const` and `var` keywords follow Zig's bindings (research-docs/zig.md, Variables).
 - Immutability of a `const` binding is a rule of the language, checked before lowering. The C output may omit the C `const` qualifier, so a `const` binding is not guaranteed to be a C `const` object in the generated code.
 - A declaration without an initializer gives zero initialization: `var x: T;` is zero of `T`, as struct fields are (Q29). Reading an uninitialised value does not exist. A `const` must have an initializer; `const x: T;` is an error. The exception is a type that contains `own(T)`: its declaration must be given an initial value (§4.3, Q44).
@@ -585,7 +585,7 @@ const max = quote(T: type, a: T, b: T) {{ if lt(a, b) { b } else { a } }} where 
 const m: i32 = max(i32, x, y);
 ```
 
-- **Parameter kinds.** `T: type` receives a type. It is given explicitly at each call; there is no inference. A value parameter `a: T`, where `T` is a type, is evaluated once at the call, in order, and bound to a fresh local. A syntax parameter (`e: expr`, `s: stmt`, `x: ident`, and the other refined categories) receives unevaluated syntax and is used only as `$e`. A template must have a parameter list.
+- **Parameter kinds.** `T: type` receives a type. It may be given explicitly at a call or inferred from the value arguments when unambiguous (`spec/type-inference.md`). A value parameter `a: T`, where `T` is a type, is evaluated once at the call, in order, and bound to a fresh local. A syntax parameter (`e: expr`, `s: stmt`, `x: ident`, and the other refined categories) receives unevaluated syntax and is used only as `$e`. A template must have a parameter list.
 - **Checking at definition.** The body is type-checked and borrow-checked once, where it is defined. Each type parameter is abstract, and the `where` constraints are all that is known about it. On an abstract type the body may use only the operations of its constraints (requirements, §9.9), moves and borrows, and the type as an argument to a type constructor. Any other use is error E512, which names the operation, the parameter and the constraints in scope. A copy of an abstract value needs `Copy(T)` (see below).
 - **Constraints.** `where T: R` is sugar for `where R(T)`. A requirement with several parameters is written in full, as in `where Index(T, K, V)`. Before a call is spliced, each constraint is checked: when no satisfaction exists, the call fails with E505, which names the requirement with its arguments, the failing clause, the template and its definition, and the call site. A duplicate satisfaction is E506. A semantic constraint with a mode (§9.9) is discharged with the arguments substituted; a failure is E500.
 - **Instantiation.** A call is replaced by a block spliced into the caller. Each requirement operation is bound to the function that the unique satisfaction names (rules.md H.4). How instantiation is implemented is an implementation detail that the spec does not fix. The first implementation splices at each call site. A later implementation may share code between calls, for example by monomorphisation, without changing the meaning of a program.
@@ -646,7 +646,7 @@ const c: own(Chunk) = alloc_own(Chunk);
 - `gc(T)` is `Copy`: copying a `gc(T)` handle copies the pointer, enabling shared and cyclic graphs. Because handles may alias at run time, safe code may form only shared borrows (`&g` -> `ref(T)`) of a `gc(T)` value; forming an exclusive borrow (`^g`) directly on `gc(T)` is error E001. Checked mutation of GC-managed data is provided via an interior-mutability cell type in `libsafec` (or `unsafe`). The freeing rules of §10.3 do not apply to `gc(T)`.
 - A borrow of a `gc` object needs no lifetime name, because the collector keeps the object alive while any reachable reference to it exists.
 - Moving an `own(T)` into the collector is an explicit conversion, and it consumes the owner. Converting `gc(T)` back to `own(T)` requires `unsafe`.
-- The GC arena is bound to a collector through a fixed binding interface in libsafec. The first binding is Boehm–Demers–Weiser libgc, linked explicitly; as a conservative stack-scanning collector, this runtime binding is platform-dependent C outside core SafeC's strictly-conforming C99 guarantee (§0.3). The binding interface is **Library** (libsafec).
+- The GC arena is bound to a collector through a fixed binding interface in libsafec. The first binding is Boehm–Demers–Weiser libgc, linked explicitly; as a conservative stack-scanning collector, this runtime binding is platform-dependent C outside core SafeC's strictly-conforming C99 guarantee (§0.3). The binding interface is **Library** (libsafec). The `Dyn` value type and `--dynamic` scripting mode (`spec/dyn.md`) build on `gc(T)`.
 - An allocation in the GC arena outside its rules is error E013.
 
 ### 11.5 Closure environments
@@ -910,6 +910,8 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | OI-10 to OI-13 | methods, satisfactions, constraints | a method has an explicit receiver `self: &T`, `self: ^T` or `self: T` (§6.7); it is declared in the unit that declares its type; satisfactions are written only there, at most one per requirement and type (rules H.2, H.3); constraints are requirements and satisfaction is a fact (rules B.3, B.5); `impl` blocks are **TBD** |
 | OI-12 | methods versus fields | a method name must differ from every field name of its struct (§6.7); the prototype predates methods and is not evidence |
 | OI-35 | character literals | settled by OI-6 (§4.1, §5) |
+| TI | type inference | constraint-based HM in Step 4 on the obligation engine, with call-site monomorphisation for private `fn` (`spec/type-inference.md`; §2.2, §6.1, §9.8) |
+| DYN | `Dyn` and `--dynamic` | `Dyn` is a `Copy` `libsafec` tagged union in static SafeC; `--dynamic` is a frontend desugaring layer over `Dyn` (`spec/dyn.md`; §11.4) |
 
 ## Annex B. Open items
 - Q14: string encoding.

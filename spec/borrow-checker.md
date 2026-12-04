@@ -9,7 +9,7 @@ Related: `spec/language.md` (the language), `spec/rules.md` (propositions, contr
 
 ## 10. Ownership, borrowing, and lifetimes
 
-The borrow checker runs as step 6 of the compilation pipeline (`spec/language.md` §2.2), after type checking and before the proof/obligation checker (`spec/rules.md` §D.1) and C99 lowering. It operates per function on the typed control-flow graph (CFG).
+The borrow checker runs as step 5 of the compilation pipeline (`spec/language.md` §2.2), after type checking/inference (`spec/type-inference.md`) and before unsafe-boundary checking, the proof/obligation checker (`spec/rules.md` §D.1), and C99 lowering. It operates per function on the typed control-flow graph (CFG).
 
 Every check is static and emits no hidden runtime state (no drop flags, no reference counts).
 

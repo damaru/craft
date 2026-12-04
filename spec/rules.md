@@ -393,7 +393,7 @@ Status words (proposed):
 
 ### D.1 Phases
 
-The checker runs after the unsafe-boundary check and before lowering (step 7 of §2.2; conflict F.2 #11). Requirement and satisfaction signatures are checked earlier, in step 5, because the meaning of `x[k]` depends on them.
+The checker runs after the unsafe-boundary check and before lowering (step 7 of §2.2; conflict F.2 #11). Type inference (`spec/type-inference.md`) and requirement/satisfaction signatures are resolved earlier, in step 4, because the meaning of `x[k]` and borrow checking (step 5) depend on concrete types.
 
 1. **Parse.** The ordinary parser reads `law`, `requirement`, `satisfy`, the contract clauses and `by`.
 2. **Elaborate the proposition.** Run the proposition's compile-time constructors (§3.2) to get a `prop` value. Resolve names. Type-check each side of each `eq` at `T`. Check the Q-P1 limits and C.5. Record the functions the proposition calls, and run the termination check on them.
@@ -516,7 +516,7 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 8. **§9.8 `where` for several parameters**: only `T: Ord` is shown. *Resolution:* allow `where Index(T, K, V)`, with `T: R` as sugar when there is one parameter.
 9. **§8.4 patterns**: settled. Language §4.3b defines payload bindings in `match`, and C.4 defines a payload bound from `match x { Tag(v) => ... }` as strictly smaller than `x`.
 10. **FR-22.7** names two modes, proved and assumed. The prototype and this draft add *tested over a stated domain*. *Resolution:* treat `tested` as `assumed` with recorded evidence, so FR-22.7 is unchanged, and add a sentence to FR-22.7 saying that the report names the domain. Or amend FR-22.7 to three modes.
-11. **§2.2 processing order** has no step for laws and proofs. *Resolution:* "check laws, contracts, satisfactions and proofs" is step 7 of §2.2, before lowering (step 8), and "requirement and satisfaction signatures" are checked in step 5.
+11. **§2.2 processing order** has no step for laws and proofs. *Resolution:* "check laws, contracts, satisfactions and proofs" is step 7 of §2.2, before lowering (step 8), and "requirement and satisfaction signatures" are checked in step 4.
 12. **§9.8 points to `spec/proofs.md`**, which is a placeholder. *Resolution:* point §9.8 to this document, or move parts B to D into `proofs.md` when they are accepted.
 13. **Prototype law form** `law NAME over T [in lo..hi] { expr }` (labelled a guess in `experiments/prototype/docs/prototype-results.md` finding 3) differs from `law name(x: T) -> holds(expr) by test(lo..hi);`. Not a spec conflict. *Resolution:* migrate in M8.
 14. **Floats in laws**: `laws.c` evaluates `f32` and `f64`, but Q46 excludes floats from compile-time code. *Resolution:* laws over floats are not allowed until a decision says otherwise. If they are wanted later, they are `by test` only, evaluated with the lowering's float semantics, and never used in a proof.
@@ -676,7 +676,7 @@ A generic function that calls `R` operations is resolved at each instantiation, 
 
 **H.5 Method-call syntax (decided 2026-12-04).** A method call `c.m(args)` is sugar for the qualified call `C.m(adj(c), args)` to the method declared `fn C.m` in the unit that declares `C` (language §6.7); there is no synthetic built-in requirement. Uniqueness is enforced by §6.7's duplicate-declaration rule, visibility by `pub` (§6.6), receiver adjustment by §6.7's receiver table (respecting deref-borrowing in §7.2, deep `const` on `own(T)`, and E001 on `^gc(T)`), and contracts by B.4 as an ordinary call. Calling `x.m()` on an abstract type parameter `T` is an error: only operations listed in `T`'s requirements are in scope. H.2 and H.4 apply to source requirements only.
 
-**H.6 No run-time dispatch.** Because propositions and proofs are erased (G.0, item 3), there are no trait objects and no run-time choice of implementation. An operation that must be chosen at run time is passed as an ordinary argument. A design for trait objects is **TBD** and is not part of M7.
+**H.6 No run-time dispatch.** Because propositions and proofs are erased (G.0, item 3), there are no trait objects and no run-time choice of implementation. An operation that must be chosen at run time is passed as an ordinary argument. A design for trait objects is **TBD** and is not part of M7. (Dynamic method dispatch on `Dyn` in `--dynamic` mode is a runtime-library feature in `spec/dyn.md` and does not add trait objects to static SafeC.)
 
 **H.7 Proof report.** A failure of C1 or of D1 is reported with the two satisfactions (or the missing one), their units, and the requirement's arguments. A method-call failure reports `C.m`, its declaring unit, and the receiver mode. The proof report lists every satisfaction the proof used, so a reader sees which implementation a guarantee depends on.
 
