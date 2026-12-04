@@ -10,4 +10,4 @@ Date: 2026-12-04. Tracks language, runtime, and tooling areas not yet specified 
 | 4 | Memory & low-level systems | Arena/region API, reference counting, inline asm/`volatile`/layout/SIMD, UTF-8 strings | `spec/proposals/area-memory-and-low-level.md` | Open |
 | 5 | Modules, stdlib & tooling | Module/package system & `use`, `libsafec`, full formal grammar, diagnostics & `--json`, `#line` debugging | `spec/proposals/area-modules-stdlib-and-tooling.md` | Open |
 | 6 | Proof extensions | Generic proofs inside requirements, fact-combination / `absurd` contradiction rules | `spec/proposals/area-proof-extensions.md` | Open |
-| 7 | Error handling & returns | `Result(T, E)` vs exceptions, error objects, multiple/tuple returns, `setjmp`/`longjmp` | `spec/proposals/area-error-handling-and-returns.md` | Open |
+| 7 | Error handling & returns | `Result(T, E)` + `or`/`?` sugar, `Error`/`ErrObj`, tuple returns, `unsafe`-only `setjmp`/`longjmp` | `spec/errors.md` | **Done** |

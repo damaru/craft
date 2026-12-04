@@ -41,7 +41,7 @@ Statements end with `;`. A block-bodied statement needs no `;`, except where a f
 ### 1.4 Keywords
 The reserved words are:
 
-`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `switch`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`, `scope`, `start`, `spawn`
+`const`, `var`, `fn`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `return`, `match`, `default`, `switch`, `unsafe`, `struct`, `union`, `enum`, `extern`, `true`, `false`, `null`, `defer`, `as`, `use`, `pub`, `static`, `sizeof`, `test`, `goto`, `scope`, `start`, `spawn`, `or`
 
 - `own`, `ref`, `mut`, `ptr`, `gc`, `slice`, `slice_mut`, and `array` are not keywords. They are builtin type constructors (§4.2).
 - `switch` is reserved so that using it produces an error that names `match` (§8.4). `case` and `do` are not keywords.
@@ -913,6 +913,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | TI | type inference | constraint-based HM in Step 4 on the obligation engine, with call-site monomorphisation for private `fn` (`spec/type-inference.md`; §2.2, §6.1, §9.8) |
 | DYN | `Dyn` and `--dynamic` | `Dyn` is a `Copy` `libsafec` tagged union in static SafeC; `--dynamic` is a frontend desugaring layer over `Dyn` (`spec/dyn.md`; §11.4) |
 | GEN | generics, struct lifetimes, operators, trait objects | unified `T: type`/`a: lifetime` syntax on structs/enums/functions/methods, type aliases, C `union`, operator requirements (`Add`/`Eq`/`Ord`), fat-pointer `dyn_ref`/`dyn_own`, and `unbox(own(T))` (`spec/generics.md`; §9.8) |
+| ERR | error handling & returns | `Result(T, E)` with `T or E` type sugar, postfix `?`, short-circuit `expr or fallback`, `Error`/`ErrObj` in `libsafec`, tuple returns `(A, B)`, and `unsafe`-only `setjmp`/`longjmp` (`spec/errors.md`) |
 
 ## Annex B. Open items
 - Q14: string encoding.
