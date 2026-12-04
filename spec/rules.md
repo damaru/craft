@@ -230,7 +230,7 @@ law name(x: T) -> P by proof;
 fn @name(x: T) -> P { ... }
 ```
 
-- Bend keeps claims and proofs in two files (`LAWS.bend` written by a human, `PROOF.bend` written by a tool). SafeC keeps the same split by convention: `laws.sc` holds `law` items, and `proof.sc` includes it (§3.3) and holds the `fn @` proofs. A proof file that does not include its laws file is an error.
+- Bend keeps claims and proofs in two files (`LAWS.bend` written by a human, `PROOF.bend` written by a tool). SafeC allows either one file or a split where `proof.sc` includes `laws.sc` (§3.3) so both belong to one translation unit (B.2). A `fn @name` proof def with no matching `law name` in its translation unit is an error.
 - A proof def is checked, never run, and never lowered (§3.1 says a `fn @` is run by the interpreter; F.2 #17). Its name follows §3.1: a law and a runtime function cannot share a name. A law and its proof def are one entity, so they may share theirs.
 - A proof def's body uses only the forms of C.2 and `return`. Loops, `var`, assignment and `defer` are errors in a proof def.
 
@@ -244,6 +244,7 @@ These are the only terms with proof meaning. Everything else is ordinary SafeC, 
 | `rewrite(h, p)` | goal `G` | `h: eq(T, a, b)`; normalise `G` and `a`, replace every occurrence of `nf(a)` in `nf(G)` with `nf(b)` (capture-avoiding, descending under binders and into type arguments; no-op if absent), check `G'` is well-typed, and check `p` against `G'`; elaborates to a motive-annotated `rewrite(motive, h, p)` in the core file (D.3) |
 | `absurd(h)` | any goal | `h: eq(T, a, b)` where `a` and `b` normalise to different literals or enum variants |
 | `(h1, h2) => q` | `(P1, P2) -> Q` | `q` checks against `Q`, with `h1: P1` and `h2: P2` in scope |
+| `(x, h) => q` | argument to `exists_elim` (G.4.7) | `q` checks against the target proposition with value `x: T` and hypothesis `h: P(x)` in scope |
 | `p(h)` | `Q` | unary proof application: `p: (P) -> Q` and `h: P`. Scoped strictly to proposition implication (runtime function types in §4.6 are uncurried). `p(h1, ..., hn)` is sugar for `p(h1)...(hn)`, matching `(P1, P2) -> Q` as `(P1) -> ((P2) -> Q)` (F.2 #6). A partial proof application may be bound with `const` inside a proof def |
 | `lemma(args)` | the lemma's proposition, with `args` substituted | the call of another law; the dependency is recorded (C.6) |
 | `name(smaller)` inside `fn @name` | the same, with `smaller` substituted | the induction hypothesis (C.4) |
@@ -586,13 +587,11 @@ Decided (user accepted the recommendations, 2026-12-02):
 **G.4.1 Refinement of contracts.** A satisfying function may refine a contract only within what B.5 allows. It adds no extra promise.
 - A bound `requires` must be implied by the requirement's `requires` (a weaker one is fine). A bound `ensures` must imply the requirement's `ensures` (a stronger one is fine).
 - A satisfaction adds no law, `requires` or `ensures`. Its only extra lines are the modes B.5 already names.
-- Conflict to fix in B.5: it says nothing about extra clauses. Add: "any clause beyond these is an error".
 
 **G.4.2 Loop invariants.** None. Loops are proved as recursive proof defs over the loop's recursion (C.4).
 - There is no `invariant` clause. A loop property is proved by induction on a recursive `fn @` (C.4).
 - A function that a proposition unfolds may contain a range `for` (section 8.5). The normaliser unfolds it as recursion over the range.
 - If it unfolds a `while` or C-style `for` that has no verified `decreases(e)` (language §8.5), the law records "termination of f" (C.4, C.6) and the law is an assumption.
-- Conflict to fix in C.3: its call-unfolding rule names only `match` and `if`. Add range `for`.
 
 **G.4.3 Borrow certificates.** The borrow checker emits a certificate per function, and `judge` re-checks it. Milestone M14, after M13.
 - A certificate lists each borrow obligation (section 10) with the rule applied and its premises.
@@ -619,14 +618,12 @@ Decided (user accepted the recommendations, 2026-12-02):
 - `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type (no `own`; C.5 still bars `ptr` and `gc` values from proofs).
 - At a call, `requires` with arguments substituted is checked by `G |- req ==> b` (C.3a). If `b = true`, it is `proved` and no run-time check is emitted.
 - If `b = false`, it is a compile-time error; otherwise it is a run-time check (`checked at run time`, level `runtime`, G.4.5).
-- Conflicts, applied in the sections above: B.4 "no call is reported as proved" and "static discharge is open" are replaced by this rule. C.5: a function that writes through `mut` cannot be unfolded, so an `ensures` using `old(x)` on it is checked by `test`, `assume` or `check`, not `by proof`. C.3: facts exist for proof defs only, and D.1 step 3 must run on calls.
+- Applied in B.4, C.3a, C.5, and D.1 step 5: ordinary call-site `requires` are discharged by C.3a in D.1 step 5 (not D.1 step 3); an `ensures` using `old(x)` on a function that writes through `mut` cannot be proved with `by proof` (C.5).
 
 **G.4.7 Existentials.** A prelude dependent pair `exists(x: T, P(x))`, with intro and elim laws listed in the prelude (B.9).
 - `P(x)` is a `token` (B.1). `exists_intro` takes a witness `w` and a proof of `P(w)`. `exists_elim` takes a proof of `exists` and a function `(x, h) => q` that proves `Q`, with `x` not free in `Q`.
 - Both are prelude entries, so any law that uses them is `proved assuming: exists_intro` (C.6), never plain `proved`.
 - The pair is erased (G.0 item 3). It exists only in propositions; no run-time code extracts the witness.
-- Conflict to fix in B.2: "no proposition is stored in data" was written for Q-P1 option A. Restate it as: propositions may appear in types, but no run-time data holds a proof value. G.0 supersedes the old premise.
-- Conflict to fix in C.2: `(x, h) => q` is a term form; name it in C.2.
 
 **Still open:** none in G.4. The conforming edits to `spec/language.md` are applied and listed in the Refinement log (items 24 and after).
 
@@ -635,7 +632,7 @@ Decided (user accepted the recommendations, 2026-12-02):
 
 ### G.5 Type-level equality (required by Q-P1 option B)
 
-Under option B a type may contain a term, so the checker must decide when two types are equal. This subsection proposes the rules. It is a draft until the user accepts it, and it must be settled before M7.
+Under option B a type may contain a term, so the checker must decide when two types are equal. These rules are decided and recorded in `spec/language.md` Annex A (§4.2, §4.8).
 
 **G.5.1 Terms allowed inside a type.** A type argument is a term of the C.3 language: literals, value parameters, primitive operations of §7.1, and calls to pure `fn` definitions. It may not contain `unsafe`, `foreign`, allocation, `mut` writes, `var` globals, or floats (the same exclusions as C.5). Type constructors (for example `Vec(A, n)` or `Array(T, N)`) are ordinary type-level functions that return a type.
 
