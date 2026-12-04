@@ -1,6 +1,6 @@
 # Rules, laws, and proofs in SafeC: draft specification and verifier design
 
-Date: 2026-12-02. Status: **draft, refined once** (see "Refinement log" at the end). Part A says which parts are decided, which are proposals, and which are open. Nothing in parts B to E is normative until it is recorded in `spec/language.md` Annex A; Annex A now records the decided parts (Q-P1 to Q-P3, G.4, G.5, H, I), and `spec/language.md` §9.9 lists the forms. This document replaces the survey that was here; the survey's comparison table and sources are kept in Annex S.
+Date: 2026-12-02; synchronized with `spec/language.md` on 2026-12-03 (log items 78 to 87); updated with the 8 `fix-rules-*` decisions on 2026-12-04 (log items 88 to 95). Status: **draft, refined twice** (see "Refinement log" at the end). Part A says which parts are decided, which are proposals, and which are open. Nothing in parts B to E is normative until it is recorded in `spec/language.md` Annex A; Annex A now records the decided parts (Q-P1 to Q-P3, G.4, G.5, H, I), and `spec/language.md` §9.9 lists the forms. This document replaces the survey that was here; the survey's comparison table and sources are kept in Annex S.
 
 Related: `spec/language.md` (§3, §4.2, §4.3b, §4.8, §6.7, §7.1, §8.4, §9.7, §9.8, §9.9, §10, §15.3, Annex A), `spec/proofs.md` (placeholder this document is meant to fill), `requirements.md` (REQ-21, REQ-22, FR-20.5, FR-22.1 to FR-22.7), `research-docs/candidates.md` (F2, F4, F9), `research-docs/bend2.md` (Laws and Proofs; Recursion and Termination; the `--verdict` paragraph and "Under the Hood").
 
@@ -17,9 +17,9 @@ Related: `spec/language.md` (§3, §4.2, §4.3b, §4.8, §6.7, §7.1, §8.4, §9
 - D6. The trusted core is small and auditable, and claimed proofs get a second, independent check, in the spirit of Bend's `--verdict` (user).
 - D7. Compile-time code runs under a fuel budget (§3.2). Floating-point values are outside the compile-time subset (Q46).
 
-**Proposed** (this document): the item forms `requirement`, `satisfy`, `law`, the contract clauses `requires` and `ensures`, the discharge clause `by`, the proposition constructors `eq` and `holds`, hypothesis parameters (B.2), the prelude rule (B.9), the proof terms `refl`, `rewrite`, `absurd` and `todo`, the status words (C.6), the checker phases, the report format, and the verifier components and build order. Items marked **recommended** are proposals with a stated alternative.
+**Proposed** (this document): the item forms `requirement`, `satisfy`, `law`, the contract clauses `requires` and `ensures`, the discharge clause `by`, the proposition constructors `eq` and `holds`, the prelude rule (B.9), the proof terms `refl`, `rewrite`, `absurd` and `todo`, the status words (C.6), the checker phases, the report format, and the verifier components and build order. Items marked **recommended** are proposals with a stated alternative.
 
-**Open**: Q-P1 (features a proposition may use), Q-P2 (what equality means), Q-P3 (how induction is expressed), in part G, each with a recommendation. The draft below is written as if the recommendations are adopted. Further open items are listed in G.4.
+**Decided** (G.0, G.2, G.3; recorded in `spec/language.md` Annex A): Q-P1 is option B (propositions may mention values in types), Q-P2 is definitional equality (A), Q-P3 is C (induction principles as library functions, each proved by recursive proof defs), and hypothesis parameters (B.2, language §9.9). Part G keeps each decision with its reasons and the rejected alternatives. Further open items are listed in G.4.
 
 **Scope of the minimum.** This draft specifies only what indexing (`directory["John"]`), generic bounds (`where T: Ord`) and laws such as "sort returns a sorted array" need. User checkers are given an entry point (B.6) and a trust rule, and nothing more.
 
@@ -62,7 +62,7 @@ law name(x: T, y: U) -> P by mode;
 
 | Mode | Meaning | Reported as |
 |---|---|---|
-| `by proof` | a proof def `fn @name` with the same name and the same signature exists and checks (part C) | `proved`, or `proved assuming: ...` (C.6) |
+| `by proof` | a proof def `fn @name` with the same name and the same signature exists in the same translation unit and checks (part C) | `proved`, or `proved assuming: ...` (C.6) |
 | `by proof(other)` | the proof is the def `other` (used in satisfactions and contracts, where one name serves many laws) | as `by proof` |
 | `by test(D)` | evaluated over domain `D`; any failure is a counterexample | `tested over D` |
 | `by assume("reason")` | not checked; the reason is required | `assumed: reason` |
@@ -72,10 +72,12 @@ Domains for `by test`: `all()` (every value of the parameter types; an error whe
 
 A law with `by proof` and no def is **open**. An open law fails the gate, as in Bend.
 
-**Hypothesis parameters** (proposed; chosen over passing the hypothesis as a `bool`, see Refinement log item 8). A law and its proof def may list, after their value parameters, parameters whose type is a proposition: `law name(x: T, h: P) -> Q`. This states the same proposition as `law name(x: T) -> (P) -> Q`, and the proof def may use either signature. Rules:
-- A hypothesis type may mention only the value parameters listed before it.
+**Translation-unit placement (decided 2026-12-04).** A `law` and its proof def are items of one translation unit, which must contain the declaration (and body) of every function the law's proposition unfolds (files brought in by `include` are part of that unit; separately compiled units are not). A law that unfolds a function from another translation unit is an error naming both units. `prelude/laws.sc` (B.9) is the sole exception, checked when the prelude unit is built. (Satisfactions already follow a same-unit rule in H.3.)
+
+**Hypothesis parameters** (decided 2026-12-04; language §9.9; chosen over passing the hypothesis as a `bool`, see Refinement log item 8). A law and its proof def may list, after their value parameters, parameters whose type is a proposition: `law name(x: T, h: P) -> Q`. Multiple hypothesis parameters desugar right-associatively: `law name(x: T, h1: P1, h2: P2) -> Q` states the same proposition as `law name(x: T) -> (P1) -> ((P2) -> Q)`, and the proof def may use either signature. Rules:
+- A hypothesis type may mention only the value parameters listed before it (not earlier hypothesis parameters).
 - A hypothesis parameter exists only in laws, proof defs and function literals inside proof defs. It is not allowed in runtime functions, ordinary `fn @` functions, struct fields or `const` values outside proofs. This keeps the ban on run-time proof values (G.0, item 3): propositions may appear in types, but no run-time data holds a proof value.
-- At a call `name(args, p)`, the value arguments are substituted into `P`, the result is normalised under the facts in scope at the call (C.3), and `p` must check against it. The argument is a proof term: it is checked, never evaluated, and erased.
+- At a call `name(args, p)` (sugar for `name(args)(p)`, C.2), the value arguments are substituted into `P`, the result is normalised under the facts in scope at the call (C.3), and `p` must check against it. The argument is a proof term: it is checked, never evaluated, and erased.
 - Inside the body, `h` can be used only by the proof terms of C.2 (`absurd`, `rewrite`, application, or as an argument). It cannot be the scrutinee of a `match` or the condition of an `if`.
 
 ### B.3 Requirement (signature list plus laws)
@@ -107,8 +109,8 @@ fn f(params) -> R
 
 - `requires(e)` is a `bool` expression over the parameters. `ensures(lit)` takes a function literal (§4.6) whose parameter is the result; no reserved name such as `result` is introduced.
 - `by mode` applies to the `ensures` clauses and is required when there is at least one. The contract is the law `(holds(e1)) -> holds(e2[r := f(params)])`, discharged by that mode.
-- A `requires` clause makes an obligation at every call. It is rejected at compile time when it evaluates to `false` with constant arguments (§3.2), and otherwise checked at run time, trapping when false. This is the rule §7.1 already uses for division by zero. The report counts each such call as `checked at run time`. A call is reported as proved only when its `requires`, with the arguments substituted, normalises to `true` under the caller's facts (C.3, G.4.6).
-- A postcondition about the new state of a `mut` parameter (an `old(x)` form) is outside the minimum (G.4).
+- A `requires` clause makes an obligation at every call, checked by the ordinary-code judgment `G |- e ==> b` of C.3a (not the full proof normaliser). If `G |- req ==> false` (including closed `false`), the call is rejected at compile time. If `G |- req ==> true`, the call is discharged statically (`proved`) and no run-time check is emitted. Otherwise it is checked at run time, trapping when false (the rule §7.1 uses for division by zero); the report records it as `checked at run time` with gate level `runtime` (G.4.5, G.4.6).
+- A postcondition about the new state of a `mut` parameter is written with `old(x)` in `ensures` (G.4.6, language §9.9). `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type.
 
 ### B.5 Satisfaction
 
@@ -163,7 +165,7 @@ fn john(directory: ref(Directory)) -> u32 {
 - `x[k]` on a type with a satisfaction of `Index` means `get(&x, k)` with the bound `get` when `x` is a `T`, and `get(x, k)` when `x` is already a `ref(T)`; `get` returns `V` by value. §7.1 now states indexing in these terms. The prelude gives arrays, slices and hashtables compiler-provided satisfactions, and only the prelude does (G.4.0), so §4.3 and §7.1 keep their meaning. (The earlier draft wrote `const n = directory["John"];` at top level, which §6.4 forbids: a top-level `const` is a compile-time constant.)
 - After substitution, the `requires` of `dir_get` is the same as the requirement's, so the contract rule (B.5) is discharged at once.
 - `directory["John"]` makes the obligation `holds(dir_has(directory, "John"))`. It becomes a run-time check that traps (B.4), which is the behaviour §7.1 states for an absent hashtable key.
-- An element returned as a borrow (the "borrow when the element is owned" case of §7.1) needs a second requirement, `IndexRef`, whose `get` returns `ref(a, V)` with the lifetime parameter of §9.3. Assignment `x[k] = e` needs `IndexSet`. Both have the same shape and are left out here.
+- Syntax and place context select the requirement (language §7.1): `x[k]` in value position uses `Index` (here `directory["John"]` copies `u32`); `&x[k]`, `x[k].field`, and `x[k].method()` use `IndexRef`; `^x[k]`, `x[k].field = v`, and `x[k].mut_method()` use `IndexMut`; `x[k] = e` uses `IndexSet`. A type may satisfy at most one of each requirement for a given `(T, K)`.
 
 ### B.8 Worked example: sort returns a sorted array
 
@@ -192,7 +194,7 @@ Report (text form):
 
 ```
 sort.ensures       tested over sample(10000) of [8]i32   sort.sc:9
-sort_sorted        tested over sample(10000) of [8]i32   laws.sc:1
+sort_sorted        tested over sample(10000) of [8]i32   sort.sc:10
 ```
 
 - `is_sorted` is written recursively so that a proof can use induction (Q-P3).
@@ -213,7 +215,7 @@ sort_sorted        tested over sample(10000) of [8]i32   laws.sc:1
 1. both sides are closed: `eq(u8, 255 + 1, 0)` and `eq(i8, -128 - 1, 127)` are proved by `refl()`;
 2. both sides reduce to the same neutral term after unfolding and substitution: `eq(u32, add(x, y), x + y)`, where `fn add(a: u32, b: u32) -> u32 { return a + b; }`, is proved by `refl()`.
 
-An identity that needs an algebraic step on a neutral term, such as `x + 0 == x` or `x + y == y + x`, is not proved by the core. It is a prelude entry, or a user lemma that cites one. A case split does not help, even at 8 bits: §8.4 requires a `default` arm, and in it `x` stays neutral (C.3).
+An identity that needs an algebraic step on a neutral term, such as `x + 0 == x` or `x + y == y + x`, is not proved by the core. It is a prelude entry, or a user lemma that cites one. A case split does not help, even at 8 bits: in an exhaustive `match` with no `default`, an arm is taken only when a fact selects it, and in a `default` arm `x` stays neutral (C.3).
 
 ---
 
@@ -239,10 +241,10 @@ These are the only terms with proof meaning. Everything else is ordinary SafeC, 
 | Term | Checks against | Rule |
 |---|---|---|
 | `refl()` | `eq(T, a, b)` | `a` and `b` have the same normal form (C.3) |
-| `rewrite(h, p)` | goal `G` | `h: eq(T, a, b)`; every occurrence of `a`'s normal form in `G` is replaced by `b`, giving `G'`, and `p` must check against `G'` |
+| `rewrite(h, p)` | goal `G` | `h: eq(T, a, b)`; normalise `G` and `a`, replace every occurrence of `nf(a)` in `nf(G)` with `nf(b)` (capture-avoiding, descending under binders and into type arguments; no-op if absent), check `G'` is well-typed, and check `p` against `G'`; elaborates to a motive-annotated `rewrite(motive, h, p)` in the core file (D.3) |
 | `absurd(h)` | any goal | `h: eq(T, a, b)` where `a` and `b` normalise to different literals or enum variants |
 | `(h1, h2) => q` | `(P1, P2) -> Q` | `q` checks against `Q`, with `h1: P1` and `h2: P2` in scope |
-| `p(h1, h2)` | `Q` | `p: (P1, P2) -> Q` and each `hi: Pi` |
+| `p(h)` | `Q` | unary proof application: `p: (P) -> Q` and `h: P`. Scoped strictly to proposition implication (runtime function types in §4.6 are uncurried). `p(h1, ..., hn)` is sugar for `p(h1)...(hn)`, matching `(P1, P2) -> Q` as `(P1) -> ((P2) -> Q)` (F.2 #6). A partial proof application may be bound with `const` inside a proof def |
 | `lemma(args)` | the lemma's proposition, with `args` substituted | the call of another law; the dependency is recorded (C.6) |
 | `name(smaller)` inside `fn @name` | the same, with `smaller` substituted | the induction hypothesis (C.4) |
 | `const h: P = e;` | (a statement) | `e` checks against `P`; `h` is then in scope |
@@ -252,39 +254,55 @@ These are the only terms with proof meaning. Everything else is ordinary SafeC, 
 - Both sides of `h` in `rewrite` and `absurd`, and the goal, are normalised under the same facts before they are compared.
 - A proof splits cases with `if`, not `when`. `when` (§3.1) keeps one branch of a condition known at compile time; a proof's condition is usually a neutral term, and both branches must be checked. `when` in a proof def keeps its §3.1 meaning and is an error when its condition is not closed.
 
-`sym`, `trans` and `cong` are library lemmas proved from these terms. They are not part of the core.
+`sym`, `trans`, `cong` and `rewrite_at(motive, h, p)` (for rewriting selected occurrences; provable from surface `rewrite` because `motive` is an opaque parameter) are library lemmas proved from these terms (I.1). They are not part of the core.
 
 **Binder form.** `(x, h) => q`, a function literal with a proof binder, is the proof term form used by `exists_elim` (G.4.7). It is a proof term only, not a run-time closure.
 
-### C.3 Equality (Q-P2, recommendation: definitional)
+### C.3 Equality (Q-P2, decided: definitional)
 
 `refl()` is accepted when both sides reduce to the same normal form. The interpreter computes the normal form:
 - A closed term is evaluated as compile-time code is evaluated (§3.2), with the integer semantics of §4.1 and §7.1 (wrap-around at the type's width; traps).
 - A free variable is a neutral term. A primitive operation on a neutral term stays as written: `x + 0` is not reduced to `x`.
 - A call is unfolded when its body, evaluated with the facts in scope, reaches a `return` without getting stuck at a `match` or `if` on a neutral term; the call is replaced by the returned term. Otherwise the call stays as written, as a neutral term. This keeps `count_down(n - 1)` in the form in which the induction hypothesis states it. A range `for` (section 8.5) is unfolded as recursion over its range (G.4.2).
 - A term that traps or runs out of fuel has no normal form. `refl()` then fails with "no normal form"; it never succeeds.
-- Normal forms are compared structurally, up to renaming of bound variables.
+- Normal forms are compared structurally, up to renaming of bound variables: by type, then recursively by normal form of each element/field in declaration or iteration order, never by pointer identity (arrays by elements in order, length is part of the type; structs by fields in declaration order; enums by tag then payload; slices and `str` by length then elements/bytes). Neutral aggregates (e.g. `[3]i32{x, 1, 2}` for free `x`) compare structurally as well. `union` and any aggregate containing a non-C.5 type (`own`, `gc`, `ptr`, `f32`, `f64`, `union`) are excluded from `eq`. Aggregate comparison charges fuel per element/field compared.
 
 **Case refinement.** A *fact* is a pair (`bool` term, value). The facts in scope apply to the goal, to the hypotheses, and to every function body the normaliser unfolds while checking that part of the proof.
-- `match x { c1 => B1 ... ck => Bk default => D }`, where `x` is a value parameter (as in Bend, the scrutinee is a variable; binding patterns wait for H13):
+- `match x { c1 => B1 ... ck => Bk }`, with an optional `default => D` arm, where `x` is a value parameter (as in Bend, the scrutinee is a variable; payload bindings are those of language §4.3b):
   - in arm `ci`, `x := ci` is substituted in the goal, the hypotheses and the facts, and `Bi` is checked;
   - in the `default` arm, nothing is substituted. The arm adds exactly the facts (`x == c1`, false), ..., (`x == ck`, false), one for each literal or variant listed in *this* `match`, and nothing else. In particular, `default` after listing every variant but one does not fix `x` to the remaining variant.
+  - an exhaustive `match` (language §8.4) has no `default`; each listed pattern's arm is checked with its substitution, as above.
 - `if c { T } else { E }`: `T` is checked with the fact (`c`, true), and `E` with (`c`, false). `c` may be any `bool` expression.
 - Fall-through: after `if c { T }` with no `else`, where every path through `T` ends in `return`, the rest of the block has the fact (`c`, false). (`is_sorted` in B.8 relies on this.)
-- The normaliser uses facts in three places. A term whose normal form equals a fact's term, up to renaming, reduces to the fact's value. Given (`x == c`, false), `x != c` reduces to `true`. A `match` on a neutral `x` takes its `default` arm when there is a fact (`x == c`, false) for every literal `c` that this `match` lists; otherwise it is stuck.
+- The normaliser uses facts in three places. A term whose normal form equals a fact's term, up to renaming, reduces to the fact's value. Given (`x == c`, false), `x != c` reduces to `true`. A `match` on a neutral `x` takes the arm whose pattern is `c` when there is a fact (`x == c`, true); it takes its `default` arm when the `match` has one and there is a fact (`x == c`, false) for every pattern `c` that this `match` lists; otherwise it is stuck. An exhaustive `match` with no `default` is stuck unless a fact selects one of its arms.
 - No other reasoning is done with facts. In particular, (`x == 0`, false) does not reduce `x > 0` on a `u32`.
 
 **Integer identities** are covered by B.9: the core proves one only when both sides reduce to the same term under wrap-around. All others are prelude entries. The core has no arithmetic rules (G.2).
 
-### C.4 Induction and termination (Q-P3, recommendation: recursive proof defs)
+### C.3a Static `requires` discharge in ordinary code (decided 2026-12-04)
+
+Proof defs use the full normaliser of C.3. Ordinary (non-proof) functions share the same `(term, bool)` fact model but use a small, fuel-free, two-sided structural judgment `G |- e ==> b` (`b in {true, false}`) to discharge call-site `requires`:
+- `(fact)`: if `(e, b)` is in `G`, then `G |- e ==> b`.
+- `(not)`, `(and)`, `(or)`, `(eq-bool)`: standard truth-table rules; given `(x == c, false)`, `x != c ==> true`.
+- `(closed)`: a closed `e` with no user calls is evaluated once under §4.1/§7.1 semantics; if it traps, the judgment does not hold.
+- No unfolding of calls with free variables, no prelude laws (B.9), and no arithmetic identities (G.2). A syntactic call term (e.g. `if is_positive(n) { f(n) }`) is discharged by `(fact)` when `is_positive` is C.5-pure.
+
+**Fact grammar and invalidation (ordinary code):**
+- A fact term may contain no dereference, no index, and no `mut`/`^` argument; it may mention only `const` bindings, value parameters, `var` locals, and field reads of `ref` bindings (never `mut` parameters, `own`/`gc`/`ptr` bindings, or `var` globals). Every function call in a fact term must be C.5-pure.
+- Any condition containing an impure call or a `mut`/`^` argument forms no fact and invalidates affected variables before entering the branch/loop body.
+- Assignment to `v`, or a call with a `mut`/`^` argument containing `v`, drops every fact containing `v`. Entering `unsafe` clears `G` and forms no facts.
+- **Loops:** before checking a loop body (and before a C-`for` step), drop from `G` every fact mentioning any variable assigned or passed as `mut`/`^` anywhere in the body or step (loop-entry invalidation). For `while e` and C-`for (init; e; step)`, add `(e, true)` inside the body (if well-formed) and `(e, false)` after the loop unless the body contains a `break` exiting that loop. Range `for`, element `for`, and `decreases(e)` add no fact.
+- **`match`:** in ordinary code, do not substitute `x := ci`; add `(x == ci, true)` to `G` so assignment to `x` invalidates it automatically.
+
+### C.4 Induction and termination (Q-P3, decided: recursive proof defs; library induction principles are proved with them)
 
 The recursive call of a proof def is the induction hypothesis. Every recursive call must pass a structural check, because a proof that does not terminate proves anything (Bend's `def loop() -> {0 == 1 : U32}: loop()`):
 - the arguments are read from left to right: each is passed unchanged until one is smaller, and the ones after it are free (Bend's rule);
-- *smaller* is one of: `n - 1` for an unsigned `n` under the fact (`n == 0`, false); `s[k..]` for a literal `k >= 1` under a fact that gives `s.len >= k`, namely (`s.len == 0`, false) when `k = 1`, or (`s.len <= c`, false) with `c >= k - 1`; and, once binding patterns exist (§8.4, H13), the payload of a tagged-union variant;
+- *smaller* is one of: `n - 1` for an unsigned `n` under the fact (`n == 0`, false); `s[k..]` for a literal `k >= 1` under a fact that gives `s.len >= k`, namely (`s.len == 0`, false) when `k = 1`, or (`s.len <= c`, false) with `c >= k - 1`; and the payload bound from a tagged-union variant (§4.3b), once the size rule for payloads is fixed (Still open);
 - hypothesis arguments are not compared; they follow the value arguments;
 - a cycle of proof defs through lemma calls, including mutual recursion, is an error.
 
-The same check applies to every function that a proposition calls, with the facts of its own `match` and `if` statements. A range `for` (§8.5) passes; a `while` or C-style `for` loop does not. A function that fails the check may still appear in a proposition, but the status of every law that unfolds it records `termination of f` as an assumption (C.6; D4, rule 2). §9.7 is unchanged for all other code (conflict F.2 #3).
+The same check applies to every function that a proposition calls, with the facts of its own `match` and `if` statements. A range `for` (§8.5) passes. A `while` or C-style `for` loop passes when it carries a `decreases(e)` measure that is a non-negative integer and strictly decreases on every iteration (language §8.5, §9.7); without one it does not pass. A function that fails the check may still appear in a proposition, but the status of every law that unfolds it records `termination of f` as an assumption (C.6; D4, rule 2). §9.7 is unchanged for all other code (conflict F.2 #3).
 
 Example (complete):
 
@@ -345,7 +363,7 @@ fn @count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) {
 
 ### C.5 What a proof may not depend on
 
-A proof, and every function its proposition unfolds, may not use: `unsafe` code, foreign functions (§13.3), `ptr`, `own` or `gc` values, allocation, writes through `mut`, `var` globals, or floating-point values (Q46). A violation is an error at the proof, and it names the offending definition (Bend: a def that relies on `@unsafe` or foreign code is reported by name). An `ensures` that uses `old(x)` on a function that writes through `mut` cannot be proved with `by proof`; it is `test`, `assume` or `check` (G.4.6).
+A proof, and every function its proposition unfolds, may not use: `unsafe` code, foreign functions (§13.3), `ptr`, `own` or `gc` values, `union` values, allocation, writes through `mut`, `var` globals, or floating-point values (Q46). (Because writes through `mut` are barred, any slice value in a proof is read-only by construction.) A violation is an error at the proof, and it names the offending definition (Bend: a def that relies on `@unsafe` or foreign code is reported by name). An `ensures` that uses `old(x)` on a function that writes through `mut` cannot be proved with `by proof`; it is `test`, `assume` or `check` (G.4.6).
 
 ### C.6 Status and dependencies
 
@@ -365,7 +383,7 @@ Status words (proposed):
 | `failed` | the proof does not check, a test finds a counterexample, or a checker fails |
 
 - Without `--judge`, `proved` and `proved assuming` carry the suffix `(main checker only)` (D.3).
-- No rule in this document produces `proved` for a law with a non-empty assumption set. The gate (exit status 0, D.2, with `--require=LEVEL`, G.4.5) accepts a `proved assuming` law only when LEVEL allows its weakest assumption; the default `proved` rejects it.
+- No rule in this document produces `proved` for a law with a non-empty assumption set. The gate (exit status 0, D.2, with `--require=LEVEL`, G.4.5) accepts a `proved assuming` law only when LEVEL allows its weakest assumption; the default `tested` accepts it when every assumption in its set is `proved` or `tested`.
 - Statuses are not ranked or merged in the report; the report lists them all, so nothing is hidden (rule 2). Only the gate ranks them (G.4.5).
 
 ---
@@ -374,13 +392,13 @@ Status words (proposed):
 
 ### D.1 Phases
 
-The checker runs after borrow checking and before lowering (a new step between steps 7 and 8 of §2.2; conflict F.2 #11). Requirement and satisfaction signatures are checked earlier, in step 5, because the meaning of `x[k]` depends on them.
+The checker runs after the unsafe-boundary check and before lowering (step 7 of §2.2; conflict F.2 #11). Requirement and satisfaction signatures are checked earlier, in step 5, because the meaning of `x[k]` depends on them.
 
 1. **Parse.** The ordinary parser reads `law`, `requirement`, `satisfy`, the contract clauses and `by`.
 2. **Elaborate the proposition.** Run the proposition's compile-time constructors (§3.2) to get a `prop` value. Resolve names. Type-check each side of each `eq` at `T`. Check the Q-P1 limits and C.5. Record the functions the proposition calls, and run the termination check on them.
 3. **Check the proof term.** A bidirectional check of the `fn @` body against the proposition. It uses the normaliser (C.3) for every comparison, the rules of C.2 and C.4, and fuel. It records every lemma, hypothesis and axiom it uses.
 4. **Run tests.** For `by test(D)`: evaluate the proposition over `D` with the same evaluator. The first failure is a counterexample.
-5. **Record the discharge mode.** Store each obligation's mode, domain and dependency set, and print the report. With `--emit-core`, write the core file for the second check (D.3).
+5. **Discharge ordinary `requires` and record modes.** Run the C.3a fact computation and call-site `requires` discharge for ordinary functions, store each obligation's mode, domain and dependency set, and print the report. With `--emit-core`, write the core file for the second check (D.3).
 
 The engine is the prototype's: each law, contract, satisfaction law and call-site `requires` becomes one obligation, next to the borrow obligations (§10). Borrow obligations are discharged by the built-in rules of `spec/borrow-checker.md`, and the report says `checked by borrow rules (§10)`. From M14 each function's borrow obligations also come with a certificate that `judge` re-checks (G.4.3).
 
@@ -421,9 +439,9 @@ A test failure gives the counterexample in place of `step`, `expected` and `obse
 
 ### D.3 What is trusted, and the second check
 
-**Trusted when only the main checker runs:** the parser, the elaborator, the interpreter (normaliser) and the proof checker of D.1; the borrow rules; the user checkers named in `checked by` results. The prelude entries (B.9) and every other assumption are not trusted silently: they appear in the assumption set of each law that uses them (C.6).
+**Trusted when only the main checker runs:** the parser, the elaborator, the interpreter (normaliser) and the proof checker of D.1; the borrow rules; the ordinary-code `requires` judgment of C.3a (target: under 100 lines of C99; `judge` does not inspect ordinary code and does not re-check C.3a); the user checkers named in `checked by` results. The prelude entries (B.9) and every other assumption are not trusted silently: they appear in the assumption set of each law that uses them (C.6).
 
-**Second check (`safec --judge`).** A separate program, `judge`, reads only the core file. The core file holds, for each law: the elaborated proposition; the fully explicit proof term (every `refl` annotated with its equation, every `rewrite` with its motive, every `match` and `if` with its facts); the bodies of the functions the proposition unfolds, in a small first-order core (integers of a stated width, `bool`, enum variants, fixed arrays and slices as values, `if`, `match` on literals, range `for`, calls); the law's assumption set; and the hash of `prelude/laws.sc` (B.9). `judge` has its own reader, its own evaluator (§4.1 and §7.1 semantics written again, independently), its own conversion check and its own termination check, and it recomputes each assumption set. It shares no source code with the compiler. Target size: under 2000 lines of C99.
+**Second check (`safec --judge`).** A separate program, `judge`, reads only the core file. The core file holds, for each law: the elaborated proposition; the fully explicit proof term (every `refl` annotated with its equation, every `rewrite` with its motive lowered from surface `rewrite`, every proof application desugared to unary `app(p, h)`, every `match` and `if` with its facts); the bodies of the functions the proposition unfolds (complete by construction because B.2 requires every unfolded function to live in the law's translation unit), in a small first-order core (integers of a stated width, `bool`, enum variants, fixed arrays and slices as values, `if`, `match` on literals, range `for`, calls); the law's assumption set; and the hash of `prelude/laws.sc` (B.9). `judge` has its own reader, its own evaluator (§4.1 and §7.1 semantics written again, independently), its own conversion check and its own termination check, and it recomputes each assumption set. It shares no source code with the compiler. Target size: under 2000 lines of C99.
 - It prints `ALL PROOFS CHECK` when every `by proof` law is accepted by both checkers and both compute the same assumption sets. The line after it gives the number of laws that are `proved assuming`, and the union of their assumptions. `ALL PROOFS CHECK` says that the proofs check, not that nothing was assumed.
 - Otherwise it prints `SOME PROOFS FAIL` and names each law that fails or is open.
 - With `--judge`, a law is reported `proved` or `proved assuming` only when both checkers accept it. Without it, the status carries `(main checker only)` (C.6).
@@ -476,7 +494,8 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 - Templates and `where` (§9.8, FR-22.2, FR-22.5): `where T: Ord` keeps its form. The body may use only the requirement's operations, and an instantiation without a satisfaction is rejected at the call, naming the constraint and the definition site.
 - A constraint states a semantic property, proved or assumed, and the source says which (§9.8, FR-22.3, FR-22.7): the `by` clause.
 - Q48 token parameters: `eq` and `holds` receive their expressions as `token` parameters (B.1).
-- §8.4 `match`: proofs use it unchanged, including the required `default` arm, whose facts C.3 defines.
+- §8.4 `match`: proofs use it unchanged. `default` is present only on non-exhaustive matches (language §8.4); C.3 defines the facts for both the listed arms and the `default` arm.
+- §8.5 and §9.7 `decreases(e)`: C.4 checks the measure, so a `while` or C-style `for` with one passes the termination check.
 - Fuel (§3.2): the normaliser and the tests run under it, and running out of fuel never counts as success.
 - Q46: floats are excluded from propositions and proofs (C.5).
 - §7.1 indexing and absent keys: kept, through prelude satisfactions and the run-time `requires` check.
@@ -494,18 +513,18 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 6. **§4.6 against §4.8**: a function type is written `(A, B) -> R` in §4.6 and `fn(i32) -> i32` in §4.8. Implication uses the function type. §4.2 also writes `ptr(fn(i32) -> i32)`. *Resolution:* use one spelling; this document uses §4.6's, `(P, Q) -> R`, and never `fn(...)`. Implication is right-associative: `(P) -> (Q) -> R` is `(P) -> ((Q) -> R)`.
 7. **§9.8 example** `quote {{ if a > b { a } else { b } }} where T: Ord` applies `>` to an abstract `T`, but no rule binds operators to a requirement other than indexing. *Resolution:* either `Ord` binds `<`, `>`, `<=` and `>=` through its `lt`, as `Index` binds `[]`, or the example calls `lt`. Recommended: bind the operators, since §7.1 already treats `[]` this way.
 8. **§9.8 `where` for several parameters**: only `T: Ord` is shown. *Resolution:* allow `where Index(T, K, V)`, with `T: R` as sugar when there is one parameter.
-9. **§8.4 patterns** have no binding patterns (H13). Bend's induction over constructors needs them. *Resolution:* the minimum induction is over unsigned integers and slices (C.4). Tagged-union induction waits for H13.
+9. **§8.4 patterns**: the earlier draft had no binding patterns. *Resolution:* language §4.3b now defines payload bindings in `match`. Induction over constructors still lacks a smaller-term rule for a payload; until it is added, the minimum induction is over unsigned integers and slices (C.4).
 10. **FR-22.7** names two modes, proved and assumed. The prototype and this draft add *tested over a stated domain*. *Resolution:* treat `tested` as `assumed` with recorded evidence, so FR-22.7 is unchanged, and add a sentence to FR-22.7 saying that the report names the domain. Or amend FR-22.7 to three modes.
-11. **§2.2 processing order** has no step for laws and proofs. *Resolution:* insert "check laws, contracts, satisfactions and proofs" between steps 7 and 8, and add "requirement and satisfaction signatures" to step 5.
+11. **§2.2 processing order** has no step for laws and proofs. *Resolution:* "check laws, contracts, satisfactions and proofs" is step 7 of §2.2, before lowering (step 8), and "requirement and satisfaction signatures" are checked in step 5.
 12. **§9.8 points to `spec/proofs.md`**, which is a placeholder. *Resolution:* point §9.8 to this document, or move parts B to D into `proofs.md` when they are accepted.
 13. **Prototype law form** `law NAME over T [in lo..hi] { expr }` (labelled a guess in `experiments/prototype/docs/prototype-results.md` finding 3) differs from `law name(x: T) -> holds(expr) by test(lo..hi);`. Not a spec conflict. *Resolution:* migrate in M8.
 14. **Floats in laws**: `laws.c` evaluates `f32` and `f64`, but Q46 excludes floats from compile-time code. *Resolution:* laws over floats are not allowed until a decision says otherwise. If they are wanted later, they are `by test` only, evaluated with the lowering's float semantics, and never used in a proof.
 15. **Coherence and visibility** (§6.6, §6.7, rules H.2, H.3): a private satisfaction in one unit and a different one in another could give one generic instantiation two meanings. *Resolution:* a satisfaction is legal only in the unit that declares its type (H.3), and two satisfactions with the same requirement and arguments are an error (H.2).
-16. **Q48 wording**: Annex A says a `token` parameter receives syntax and "expr parameters are still evaluated", while §3.5 names `expr` as a refined token category. It is unclear whether an `expr` token parameter is evaluated. *Resolution:* this document declares unevaluated parameters as `token` (B.1); §3.5 or Q48 should say which reading holds, and whether a `token`-typed argument is passed as its value (B.1, recommended).
+16. **Q48 wording**: settled. Language §3.5 and Q48 now state that every syntax-refined parameter (`token`, `expr`, `stmt`, `decl`, `type`, `ident`) is unevaluated, so `expr` and `token` parameters behave the same way. Whether a `token`-typed argument is passed as its value is B.1's recommendation.
 17. **§3.1 `fn @` is "run by the interpreter"**, but a proof def is checked and never run (C.1). *Resolution:* add to §3.1 that a `fn @` whose result is a `prop` is a proof def, checked by part C and never run.
 18. **§3.1 one name, one kind**: a law and its proof def share a name. *Resolution:* say in §3.1 that a law and its proof def are one entity (C.1).
 
-Applied in `spec/language.md` (see the Refinement log): #1 (§1.4), #2 (§3.2), #3 (§9.7), #5 (§4.2, §6.7), #6 (§4.2, §4.6, §4.8), #8 and #10 (§9.8), #11 (§2.2), #12 (§9.8, §9.9), #17 and #18 (§3.1). Still open: #7 (operators on `Ord`), #9 (tagged-union induction waits for H13; §4.3b gives payload bindings in `match` but not a smaller-term rule), #13 to #16.
+Applied in `spec/language.md` (see the Refinement log): #1 (§1.4), #2 (§3.2), #3 (§9.7), #5 (§4.2, §6.7), #6 (§4.2, §4.6, §4.8), #8 and #10 (§9.8), #11 (§2.2), #12 (§9.8, §9.9), #17 and #18 (§3.1). Still open: #7 (operators on `Ord`), #9 (payload bindings exist in §4.3b, but no smaller-term rule for a payload), #13 and #14. #15 and #16 are settled.
 
 ---
 
@@ -528,7 +547,7 @@ What B does not change: C.3 (definitional equality, with the fact model for `mat
 - **B. A plus existentials.** An `exists` constructor whose proof is a witness paired with a proof (Bend's `exs`). This needs a pair whose second part has a proposition type.
 - **C. Dependent types** (candidate F9), as Bend has (`Vec(A, 1n+n)`).
 
-**Recommendation: A.** It covers indexing, `Ord`, sortedness and contracts. It needs no change to the type system beyond `prop`, and the core stays small. Add B when a law needs a witness, for example "search returns an index where the key is". Leave C with F9.
+**Decided: B (G.0)**, so propositions may mention values in types. Option A was the earlier recommendation: it covers indexing, `Ord`, sortedness and contracts, needs no change to the type system beyond `prop`, and keeps the core small. Its reasons are kept as the record of the alternative.
 
 ### G.2 Q-P2: what equality means (decided: A)
 
@@ -562,7 +581,7 @@ Decided (user accepted the recommendations, 2026-12-02):
 
 **G.4.0 Coherence and visibility of satisfactions** (F.2 #15; rules H.2, H.3). A satisfaction has the visibility of its type. Primitive types are satisfied only in the prelude. Foreign (C) types need a struct wrapper in SafeC before they can be satisfied. H.a is "no" (H.3). The same-unit rule of H.3 applies.
 
-**Copy(T)** (decided 2026-12-02). `Copy` is a prelude requirement with no operations. The compiler satisfies it for primitives and for arrays, structs and enums whose parts are all copyable; a type containing `own`, `gc` or `ptr` is not copyable. User code may not write `satisfy Copy`, so the prelude is the only satisfier (H.2, H.3). The same definition serves E512 on copying an abstract T (language 9.8), `old(x)` (G.4.6) and match payloads (Q50).
+**Copy(T)** (decided 2026-12-02). `Copy` is a prelude requirement with no operations. The compiler satisfies it for primitives, `ptr(T)` and `gc(T)`, and for arrays, structs and enums whose parts are all copyable; a type containing `own` is not copyable. User code may not write `satisfy Copy`, so the prelude is the only satisfier (H.2, H.3). The same definition serves E512 on copying an abstract T (language 9.8), `old(x)` (G.4.6) and match payloads (Q50).
 
 **G.4.1 Refinement of contracts.** A satisfying function may refine a contract only within what B.5 allows. It adds no extra promise.
 - A bound `requires` must be implied by the requirement's `requires` (a weaker one is fine). A bound `ensures` must imply the requirement's `ensures` (a stronger one is fine).
@@ -572,7 +591,7 @@ Decided (user accepted the recommendations, 2026-12-02):
 **G.4.2 Loop invariants.** None. Loops are proved as recursive proof defs over the loop's recursion (C.4).
 - There is no `invariant` clause. A loop property is proved by induction on a recursive `fn @` (C.4).
 - A function that a proposition unfolds may contain a range `for` (section 8.5). The normaliser unfolds it as recursion over the range.
-- If it unfolds a `while` or C-style `for`, the law records "termination of f" (C.4, C.6) and the law is an assumption.
+- If it unfolds a `while` or C-style `for` that has no verified `decreases(e)` (language §8.5), the law records "termination of f" (C.4, C.6) and the law is an assumption.
 - Conflict to fix in C.3: its call-unfolding rule names only `match` and `if`. Add range `for`.
 
 **G.4.3 Borrow certificates.** The borrow checker emits a certificate per function, and `judge` re-checks it. Milestone M14, after M13.
@@ -589,18 +608,17 @@ Decided (user accepted the recommendations, 2026-12-02):
 - Naming: the separate verification program is `judge` (D.3, `safec --judge`). `verdict` is only the result type, so the two words no longer clash.
 - Conflicts, applied in the sections above: F.1 "`@` appears nowhere else" is settled by naming the domain `lint` and calling `include(...)` with no `@`, so `fn @` definitions are the only use of `@`; FR-20.5 forbids `gen` for checkers.
 
-**G.4.5 Gate strictness.** `--require=LEVEL` fails the build when any obligation is below LEVEL. Levels, strongest first: `proved`, `tested`, `assumed`. The default is `proved`.
+**G.4.5 Gate strictness.** `--require=LEVEL` fails the build when any obligation is below LEVEL. Levels, strongest first: `proved`, `tested` (and `runtime`, ranked at the same gate tier), `assumed`. The default is `tested`.
 - An obligation's level is the weakest of its own status and its assumption set (C.6). `proved assuming: a` has the level of `a`.
-- `tested over D` is `tested`. `assumed: reason` and `checked by name` are `assumed`.
+- `tested over D` is `tested`. A run-time `requires` check (`checked at run time`, B.4) is `runtime`, ranked with `tested` (accepted by default `--require=tested`, rejected by `--require=proved`). `assumed: reason`, `checked by name`, and `termination of f` are `assumed`.
 - `open` and `failed` fail at every level. A below-level obligation exits 1 (D.2).
-- Consequence: the default build rejects `tested` and `assumed`. Projects that want those pass `--require=tested` or `--require=assumed`.
+- Consequence: the default build accepts `proved`, `tested`, and `runtime` obligations and rejects `assumed` ones. A project that wants full proofs passes `--require=proved`; one that wants no gate passes `--require=assumed`.
 - Conflicts, applied in the sections above: C.6 "Statuses are not ranked" (only the gate ranks; reword). C.6 "the gate accepts `proved assuming`" and D.2 "exit 0: every obligation holds in its stated mode" (reword to "exit 0: every obligation meets the gate level").
-- B.4 run-time `requires` gets level `assumed` (see G.4.6).
 
-**G.4.6 `old(x)` and static `requires`.** `old(x)` in `ensures` is allowed for a `mut` parameter and gives the value at entry. `requires` is discharged statically at each call site by facts in scope (C.3). If it cannot be discharged, it becomes an obligation.
-- `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type (no `own`, `gc` or `ptr`; C.5).
-- At a call, `requires` with arguments substituted is normalised under the caller's facts (C.3). If it reduces to `true`, it is `proved` and no run-time check is emitted.
-- Otherwise it is the B.4 obligation: an error if closed and false, else a run-time check (level `assumed`).
+**G.4.6 `old(x)` and static `requires`.** `old(x)` in `ensures` is allowed for a `mut` parameter and gives the value at entry. `requires` is discharged statically at each call site by the C.3a judgment.
+- `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type (no `own`; C.5 still bars `ptr` and `gc` values from proofs).
+- At a call, `requires` with arguments substituted is checked by `G |- req ==> b` (C.3a). If `b = true`, it is `proved` and no run-time check is emitted.
+- If `b = false`, it is a compile-time error; otherwise it is a run-time check (`checked at run time`, level `runtime`, G.4.5).
 - Conflicts, applied in the sections above: B.4 "no call is reported as proved" and "static discharge is open" are replaced by this rule. C.5: a function that writes through `mut` cannot be unfolded, so an `ensures` using `old(x)` on it is checked by `test`, `assume` or `check`, not `by proof`. C.3: facts exist for proof defs only, and D.1 step 3 must run on calls.
 
 **G.4.7 Existentials.** A prelude dependent pair `exists(x: T, P(x))`, with intro and elim laws listed in the prelude (B.9).
@@ -650,7 +668,7 @@ Traits are propositions (G.0). A proof says that an implementation exists; it do
 
 **H.2 Coherence (rule C1).** For each requirement `R` and each tuple of concrete type arguments, at most one satisfaction may exist in the whole program. A second one is an error. Two proofs of the same proposition are not a conflict in logic, but they can name different operations, so the choice of one must be fixed.
 
-**H.3 Where a satisfaction may be written (same-unit rule).** Recommended for v0.x: a satisfaction is legal only in the unit that declares the type it names. This is the same-unit rule. The requirement's unit is not a second legal place (open item H.a). It keeps every method visible where its type is written, and it means C1 can be checked when the unit is compiled, not at link time. Other coherence options are not adopted here.
+**H.3 Where a satisfaction may be written (same-unit rule).** A satisfaction is legal only in the unit that declares the type it names. This is the same-unit rule. The requirement's unit is not a second legal place (open item H.a). It keeps every method visible where its type is written, and it means C1 can be checked when the unit is compiled, not at link time. Other coherence options are not adopted here.
 
 **H.4 Dispatch (rule D1).** A call to an operation of a requirement is resolved at compile time, at each instantiation (language 9.8), by:
 1. substituting the concrete type arguments into the call's requirement;
@@ -659,13 +677,13 @@ Traits are propositions (G.0). A proof says that an implementation exists; it do
 
 A generic function that calls `R` operations is resolved at each instantiation, not at its definition. If no satisfaction exists for an instantiation, the error is reported at the call site, with the requirement and the type arguments that failed.
 
-**H.5 Method-call syntax.** A method `c.area()` is a call to the method declared for `c`'s type constructor in the unit that declares that type (H.3). It follows the same dispatch rule as H.4, with the requirement left implicit. Methods declared on a type are satisfactions of a built-in requirement that lists the methods, so the same C1 and D1 rules apply.
+**H.5 Method-call syntax (decided 2026-12-04).** A method call `c.m(args)` is sugar for the qualified call `C.m(adj(c), args)` to the method declared `fn C.m` in the unit that declares `C` (language §6.7); there is no synthetic built-in requirement. Uniqueness is enforced by §6.7's duplicate-declaration rule, visibility by `pub` (§6.6), receiver adjustment by §6.7's receiver table (respecting deref-borrowing in §7.2, deep `const` on `own(T)`, and E001 on `^gc(T)`), and contracts by B.4 as an ordinary call. Calling `x.m()` on an abstract type parameter `T` is an error: only operations listed in `T`'s requirements are in scope. H.2 and H.4 apply to source requirements only.
 
-**H.6 No run-time dispatch in v0.x.** Because propositions and proofs are erased (G.0, item 3), there are no trait objects and no run-time choice of implementation. An operation that must be chosen at run time is passed as an ordinary argument. A design for trait objects is deferred and is not part of M7.
+**H.6 No run-time dispatch.** Because propositions and proofs are erased (G.0, item 3), there are no trait objects and no run-time choice of implementation. An operation that must be chosen at run time is passed as an ordinary argument. A design for trait objects is **TBD** and is not part of M7.
 
-**H.7 Proof report.** A failure of C1 or of D1 is reported with the two satisfactions (or the missing one), their units, and the requirement's arguments. The proof report lists every satisfaction the proof used, so a reader sees which implementation a guarantee depends on.
+**H.7 Proof report.** A failure of C1 or of D1 is reported with the two satisfactions (or the missing one), their units, and the requirement's arguments. A method-call failure reports `C.m`, its declaring unit, and the receiver mode. The proof report lists every satisfaction the proof used, so a reader sees which implementation a guarantee depends on.
 
-**H.8 Worked example.** `requirement Ord(T) { lt(T, T) -> bool; ... laws }`. In unit `ints.sc`: `satisfy Ord(i8) { ... }`. In unit `user.sc`: `satisfy Ord(i8) { ... }` is an error under H.3 (the type is not declared in `user.sc`), and a second satisfaction in `ints.sc` is an error under C1. A call `max(a, b)` with `a: i8` resolves at the instantiation to the satisfaction in `ints.sc` (H.4).
+**H.8 Worked example.** `requirement Ord(T) { lt(T, T) -> bool; ... laws }`. In the prelude unit `prelude/ints.sc`: `satisfy Ord(i8) { ... }` (primitive types are satisfied only in the prelude, G.4.0). In unit `user.sc`: `satisfy Ord(i8) { ... }` is an error under H.3 (the type is not declared in `user.sc`), and a second satisfaction in `prelude/ints.sc` is an error under C1. A call `max(a, b)` with `a: i8` resolves at the instantiation to the satisfaction in `prelude/ints.sc` (H.4).
 
 **Open under H:**
 - H.a: whether a satisfaction may also live in the unit that declares the requirement (a second legal place, which would need a rule for C1 across two units). The draft recommends no.
@@ -683,7 +701,7 @@ Common rule patterns are written once as library functions in SafeC, and user pr
 
 **I.4 Trust.** A pattern proved by the checker adds nothing to the trusted core. A pattern that relies on a prelude law (B.9) lists that law in its own assumption set, so a user who applies it sees the assumption in their report.
 
-**I.5 Decided.** Library proof patterns are found by the same `include` search as code (language.md Q2). The quoted form, `include("std/induct.sc")`, searches the including file's directory, then the `-I` directories, then the system directories. The bare form, `include(std/induct.sc)`, searches the `-I` directories, then the system directories. The same two orders hold for `cinclude("file.h")` and `cinclude(file)`. Zig's `@import` uses named modules from the build graph; it is not adopted here, because it needs a build system, which SafeC v0.x does not define. A pattern is specialised only by applying it, never by re-proving it: a user instantiates the pattern's motive and arguments, and the checker checks that application (I.3).
+**I.5 Decided.** Library proof patterns are found by the same `include` search as code (language.md Q2). The quoted form, `include("std/induct.sc")`, searches the including file's directory, then the `-I` directories, then the system directories. The bare form, `include(std/induct.sc)`, searches the `-I` directories, then the system directories. The same two orders hold for `cinclude("file.h")` and `cinclude(file)`. Zig's `@import` uses named modules from the build graph; it is not adopted here, because it needs a build system, which SafeC does not define. A pattern is specialised only by applying it, never by re-proving it: a user instantiates the pattern's motive and arguments, and the checker checks that application (I.3).
 
 ## Annex S. Survey summary and sources (from the earlier version of this document)
 
@@ -794,13 +812,36 @@ Findings applied in `spec/language.md`:
 76. [T5] REQ-22 adds §9.9.
 77. [T6] REQ-7 and REQ-13 rows are the same in both traceability tables.
 
+Round of 2026-12-03, syncing this document to `spec/language.md` after the review fixes:
+
+78. Gate default changed to `tested` (G.4.5, C.6, Still open); the default build accepts `proved` and `tested` and rejects `assumed`.
+79. `Copy(T)` now excludes only `own`; `ptr(T)` and `gc(T)` are copyable (G.4, G.4.6).
+80. `while` and C-style `for` pass the termination check when `decreases(e)` is verified (C.4, G.4.2, F.1).
+81. `default` is required only on non-exhaustive `match`; C.3 states the normaliser rule for an exhaustive `match` with no `default` (C.3, F.1, B.9).
+82. Payload bindings exist (language §4.3b); the payload smaller-term rule is still open (C.3, C.4, F.2 #9).
+83. `old(x)` is part of the language (E510); B.4 no longer calls it out of scope (B.4).
+84. §2.2 step references updated to the 8-step order (D.1, F.2 #11).
+85. Q48 and F.2 #16 settled by language §3.5: every syntax-refined parameter is unevaluated (F.2 #16, Still open).
+86. Primitive satisfactions are prelude-only; H.8 names the prelude unit (H.8, G.4.0).
+87. Status and decision labels updated (A, G.1, C.3, C.4); `v0.x` wording removed (H.3, H.6, I.5).
+
+Round of 2026-12-04, applying the 8 `fix-rules-*` proposals:
+
+88. Ordinary-code `requires` discharge separated into fuel-free two-sided judgment `G |- e ==> b` (§C.3a) with loop-entry invalidation and C.5-purity/mutation rules; run-time `requires` gets level `runtime` ranked with `tested` (B.4, C.3a, D.1, D.3, G.4.5, G.4.6).
+89. `rewrite(h, p)` normalises `G` and `a`, replaces capture-avoidingly under binders and in type arguments, checks well-typedness, and elaborates to motive-annotated `rewrite` for `judge`; `rewrite_at` added as library pattern (C.2, D.3).
+90. Proof application is unary (`p(h)`) with `p(h1, ..., hn)` sugar, scoped strictly to proposition implication; core file stores unary `app(p, h)` (B.2, C.2, D.3).
+91. Aggregate normal forms compare structurally by type and contents (including neutral aggregates), excluding `union` and non-C.5 types, charged to fuel (C.3, C.5).
+92. Hypothesis parameters promoted to `spec/language.md` §9.9 and Annex A; right-associative desugaring specified (A, B.2).
+93. `Index`/`IndexRef`/`IndexMut`/`IndexSet` selected by syntax and place context, with per-requirement coherence (B.7, Still open, language §7.1).
+94. Same-unit rule for laws and proof defs (with `include`d files in-unit and `prelude/laws.sc` as exception); B.8 report fixed to `sort.sc:10` (B.2, B.8, D.3).
+95. Method calls are sugar for qualified calls with explicit receiver adjustment; synthetic built-in requirement removed (H.5, H.7, language §6.7).
+
 ## Still open
 
-- Q48: whether an `expr` token parameter is evaluated, and whether a `token`-typed argument is passed as its value (F.2 #16). B.1's user constructor depends on the answer.
+- Whether a `token`-typed argument to a proposition constructor is passed as its value (B.1's recommendation). Language §3.5 and Q48 settle the other half: every syntax-refined parameter is unevaluated.
 - Whether a complete `test(all())` enumeration, re-run by `judge`, may count as a proof. That would remove the narrow-width prelude entries from assumption sets. Left as `tested`.
 - Facts do not combine: a `default` arm after all 256 `u8` literals is not recognised as unreachable, and (`x == 0`, false) does not give `x > 0`. A small fact-contradiction rule for `absurd` would fix this, at the cost of a larger core.
 - Generic proofs inside a requirement (using `Ord`'s laws as hypotheses): the assumption set then depends on each satisfaction's modes, so it is computed per instantiation. How such a proof is written and reported is not specified.
-- Gate strictness: whether `proved assuming`, `tested` or `assumed` fail the build under a flag (G.4).
 - Who reviews a change to `prelude/laws.sc`, and how the review is recorded, is a project process, not a language rule.
-- Q-P1, Q-P2 and Q-P3 are decided (G.0, G.2, G.3) and recorded in `spec/language.md` Annex A. The open conflicts of F.2 are #7, #9, and #13 to #16.
-- Open after the 2026-12-02 round: the name of the pragma that opts a type constructor in to `fn @` calls (G.5); whether `Index` and `IndexRef` may both be satisfied for one type, and which one `x[k]` then uses (§7.1); whether a plain enum is stored as an `i32` (the old §6.5) or as its tag (§4.3b); how a tagged-union payload counts as smaller in C.4 (H13); the spelling of a generic function compiled to run-time code (§9.8).
+- Q-P1, Q-P2 and Q-P3 are decided (G.0, G.2, G.3) and recorded in `spec/language.md` Annex A. The open conflicts of F.2 are #7, #9, #13 and #14; #15 and #16 are settled.
+- Open after the 2026-12-02 round: the name of the pragma that opts a type constructor in to `fn @` calls (G.5); whether a plain enum is stored as an `i32` (the old §6.5) or as its tag (§4.3b); how a tagged-union payload counts as smaller in C.4 (§4.3b); the spelling of a generic function compiled to run-time code (§9.8).

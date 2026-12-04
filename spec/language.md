@@ -416,7 +416,11 @@ const a = Circle.area(&c);
 - A function whose result is not `void` must return a value on every path (§8.7).
 - A method is declared in the unit that declares its type. A primitive type takes methods only in the prelude, and a foreign C type needs a SafeC `struct` wrapper first (rules.md G.4.0, H.3). Two declarations of the same method for one type are an error in any case (rules.md H.2).
 - A method name must differ from every field name of its struct. A clash is an error at the method declaration, naming the field.
-- Method-call syntax: `c.area()` calls the method declared for the type of `c` in the unit that declares that type. It is resolved at compile time, after monomorphisation, by the dispatch rule of rules.md H.4; run-time dispatch is **TBD** (rules.md H.5, H.6). `Circle.area(&c)` is the same call written out.
+- Method-call syntax: `c.m(args)` is sugar for the qualified call `C.m(adj(c), args)` to `fn C.m` in the unit that declares `C` (requiring `pub` outside that unit, §6.6); run-time dispatch is **TBD** (rules.md H.5, H.6). `Circle.area(&c)` is the same call written out. Receiver adjustment `adj(c)` depends on the declared `self` mode and `c`'s static type:
+  - `self: T`: `const T` or `var T` copies if `Copy` else moves; `var own(T)` moves; `ref(T)`, `mut(T)`, and `gc(T)` are errors.
+  - `self: ref(T)`: `const T`/`var T` forms `&c`; `ref(T)` passes `c`; `mut(T)` reborrows as `ref(T)` (§7.2); `own(T)` and `gc(T)` deref-borrow `&*c` (§7.2).
+  - `self: mut(T)`: `var T` forms `^c`; `mut(T)` reborrows as `mut(T)` (§7.2); `var own(T)` deref-borrows `^*c` (§7.2); `const T`, `const own(T)` (deep `const`), `ref(T)`, and `gc(T)` (E001) are errors.
+- Calling `x.m()` where `x` has an abstract type parameter `T` is an error: only operations listed in `T`'s requirements are in scope (rules.md H.5).
 
 ## 7. Expressions
 
@@ -437,8 +441,13 @@ Operators are listed from the highest precedence to the lowest. Binary operators
 | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `\|=`, `^=`, `<<=`, `>>=` | assignment |
 
 - Indexing `x[k]` is defined through the requirement `Index(T, K, V)` (rules.md B.3, B.7). When `x` has type `T`, `x[k]` means `get(&x, k)`, and when `x` already has type `ref(T)` it means `get(x, k)`, with the `get` that the satisfaction of `Index(T, K, V)` binds. `get` returns `V` by value, so `x[k]` yields a copy of the element.
-- `IndexRef(T, K, V)` is the requirement whose `get` returns a shared borrow `ref(a, V)`, and `IndexMut(T, K, V)` is the requirement whose `get_mut` returns an exclusive borrow `mut(a, V)` (used for in-place mutation such as `^a[i]` or `a[i].f = v`, with prelude satisfactions for arrays and `slice_mut`). `x[k]` yields a borrow where the type satisfies `IndexRef`, as for an element that is owned. `x[k] = e` writes through the index and is defined through the requirement `IndexSet`. For a hashtable it inserts or replaces the value.
-- Arrays, slices, and hashtables get compiler-provided satisfactions of these requirements in the prelude only (rules.md G.4.0). Arrays and slices take an integer index of any integer type (§4.3). A growable array takes an integer index. A hashtable takes a key of its key type.
+- `IndexRef(T, K, V)` is the requirement whose `get` returns a shared borrow `ref(a, V)`, `IndexMut(T, K, V)` is the requirement whose `get_mut` returns an exclusive borrow `mut(a, V)`, and `IndexSet(T, K, V)` writes through the index (inserting or replacing for a hashtable). Syntax and place context select the requirement:
+  - `x[k]` in value position uses `Index` and yields `V` by copy;
+  - `&x[k]`, `x[k].field`, and `x[k].method()` in shared-place position use `IndexRef` and yield `ref(_, V)`;
+  - `^x[k]`, `x[k].field = v`, and `x[k].mut_method()` in exclusive-place position use `IndexMut` and yield `mut(_, V)`;
+  - `x[k] = e` uses `IndexSet`.
+  A type may satisfy any subset of these four requirements, at most once per requirement for a given `(T, K)` (rules.md H.2). Range indexing `a[i..j]` and `^a[i..j]` (§4.3) are slice constructions, not `Index*` calls.
+- Arrays, slices, `str`, and hashtables get compiler-provided satisfactions in the prelude only (rules.md G.4.0): `str` and `[]T` satisfy only `Index` and `IndexRef`; arrays, `^[]T` (`slice_mut`), and mutable hashtables satisfy all four (with `Index` only when `V: Copy`). Arrays and slices take an integer index of any integer type (§4.3). A growable array takes an integer index. A hashtable takes a key of its key type.
 - An index into an array, slice, or growable array is bounds-checked (§4.3). An index into a hashtable whose key is absent traps in safe code: it is the run-time check of the `requires` clause of `get` (rules.md B.4). A checked lookup that reports absence is part of the library (§4.5).
 - Bitwise operators (`&`, `|`, `^`, `~`) apply to all signed and unsigned integer types using their two's-complement bit representation, and do not apply to `bool`.
 - Equality (`==`, `!=`) is defined on integers, floats (IEEE-754: `NaN != NaN`), `bool`, `char`, plain enums, `ptr(T)`, and capture-free function pointers. Ordering (`<`, `<=`, `>`, `>=`) is defined on integers, floats, `char`, and `ptr(T)` (pointer ordering is allowed only inside `unsafe`). Structs, arrays, payload enums, and `str` have no built-in `==`.
@@ -591,11 +600,13 @@ This section lists the forms. The rules are in `spec/rules.md` (parts B to D, G,
 
 - `requirement Name(T: type, ...) { ... }` is a named set of operations and laws over type parameters. `satisfy Name(Args) { ... }` states that a type meets it, binding each operation to a function with `const`. A satisfaction is written in the unit that declares the type, and at most one exists for a requirement and argument list in the whole program (rules.md B.3, B.5, H.2, H.3). Primitive types are satisfied only in the prelude (rules.md G.4.0).
 - `law name(params) -> P by mode;` states a proposition over its parameters and the mode that discharges it (rules.md B.2).
-- A contract is `requires(e)` and `ensures((r) => e)` after a signature, with `by mode` for the `ensures` clauses. `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type (rules.md B.4, G.4.6).
-- `prop` is a compile-time type of propositions, built with `eq` and `holds` and by implication `(P, Q) -> R`. The prelude has a dependent pair `exists(x: T, P(x))` (rules.md B.1, G.4.7). A proof is a `fn @` whose result is a `prop`, and it is checked, never run (§3.1).
+- A contract is `requires(e)` and `ensures((r) => e)` after a signature, with `by mode` for the `ensures` clauses. `old(x)` appears only in `ensures`, for a `mut` parameter of copyable type (rules.md B.4, G.4.6). At a call site in ordinary code, `requires` is discharged statically only by the fuel-free structural judgment `G |- e ==> b` (rules.md C.3a); if `b = false` it is a compile-time error, otherwise it lowers to a run-time trap (`runtime` gate level).
+- `prop` is a compile-time type of propositions, built with `eq` and `holds` and by implication `(P, Q) -> R` (curried right-associatively for propositions only; runtime function types in §4.6 are uncurried). The prelude has a dependent pair `exists(x: T, P(x))` (rules.md B.1, G.4.7). A proof is a `fn @` whose result is a `prop`, and it is checked, never run (§3.1).
+- A `law` and its proof def live in the same translation unit as every function the law unfolds (files brought in by `include` are part of that unit; `prelude/laws.sc` is the sole exception, rules.md B.2, B.9).
+- A `law` and its proof def may list, after their value parameters, hypothesis parameters whose type is a proposition. Multiple hypothesis parameters desugar right-associatively (`law name(x: T, h1: P1, h2: P2) -> Q` is `law name(x: T) -> (P1) -> ((P2) -> Q)`), and each may mention only preceding value parameters. Hypothesis parameters are erased and forbidden in runtime functions, structs, `const` values, `match`, and `if` (rules.md B.2).
 - Erasure: propositions and proofs are erased before lowering, and no run-time data holds a proof value. Only the run-time check of a `requires` clause is lowered, as a trap (rules.md G.0 item 3, B.4).
 - Checkers are registered by name and used through `by check(name)`. They return `verdict`, with messages of type `diag`. `lint` is the built-in domain for whole-declaration checkers. There is no `gen` domain, because a checker may not emit code (rules.md G.4.4, FR-20.5).
-- The gate is `--require=LEVEL` with levels `proved`, `tested`, `assumed`; the default is `tested`. `safec --judge` runs `judge`, a second, independent check (rules.md G.4.5, D.3, §15.3).
+- The gate is `--require=LEVEL` with levels `proved`, `tested` (and `runtime` for run-time `requires`, ranked with `tested`), `assumed`; the default is `tested`. `safec --judge` runs `judge`, a second, independent check (rules.md G.4.5, D.3, §15.3).
 
 ## 10. Ownership, borrowing, and lifetimes
 
@@ -893,9 +904,9 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | T | threads | threads are **TBD**; data races are undefined inside `unsafe` (§14.2) |
 | OI-18 | compile-time values | the set in §3.2: types, integer and `bool` constants, `str`, syntax nodes, `prop`, the prelude pair, and structs, enums, fixed arrays and read-only slices built from them; floats excluded (Q46) |
 | OI-21 | templates | template generics are defined in §9.8: compile-time functions with evaluated value parameters, checked at definition, spliced per call; run-time generics are **TBD** |
-| OI-25, OI-31 | method-call syntax | `c.area()` is part of the language, resolved at compile time by H.4 (§6.7, §7.5) |
+| OI-25, OI-31 | method-call syntax | `c.area()` is sugar for `C.area(adj(c))` with explicit receiver adjustment; no synthetic built-in requirement (rules.md H.5; §6.7, §7.5) |
 | OI-27 | conditional expression | `if` is an expression with a required `else` and same-type branch values (§7.7) |
-| OI-36 | laws, contracts, proofs, checkers | §9.9 and rules.md; checkers return `verdict` and `diag`; `lint` is built in; `gen` is not a domain |
+| OI-36 | laws, contracts, proofs, checkers | §9.9 and rules.md; includes hypothesis parameters (B.2), same-unit law placement (B.2), and ordinary-code `requires` judgment (C.3a); checkers return `verdict` and `diag`; `lint` is built in; `gen` is not a domain |
 | OI-10 to OI-13 | methods, satisfactions, constraints | a method has an explicit receiver `self: &T`, `self: ^T` or `self: T` (§6.7); it is declared in the unit that declares its type; satisfactions are written only there, at most one per requirement and type (rules H.2, H.3); constraints are requirements and satisfaction is a fact (rules B.3, B.5); `impl` blocks are **TBD** |
 | OI-12 | methods versus fields | a method name must differ from every field name of its struct (§6.7); the prototype predates methods and is not evidence |
 | OI-35 | character literals | settled by OI-6 (§4.1, §5) |
