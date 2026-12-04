@@ -103,7 +103,7 @@ A compile-time call has the form `name(args)`, with no `@`. A builtin compile-ti
 | `error("msg")` | Stop compilation with `msg` at the call site. | `#error` |
 | `file()` | The current file name, as a `str` literal. | `__FILE__` |
 | `line()` | The current line number, as an `i32` literal. | `__LINE__` |
-| `pragma(...)` | A compiler directive. An unknown pragma is an error. One pragma form opts a single type constructor in to `fn @` calls in its arguments (§4.2); its name is open. | `#pragma` |
+| `pragma(...)` | A compiler directive. An unknown pragma is an error. `pragma(comptime_type_args)` opts a single type constructor in to `fn @` calls in its arguments (§4.2). | `#pragma` |
 | `fn @name(params) -> R { ... }` | Defines a compile-time function, run by the interpreter. | function-like `#define`, typed |
 | `quote { ... }` | Builds a `token` inside compile-time code. `$x` splices a token or constant into it. | none |
 
@@ -186,7 +186,7 @@ foreach([3]i32{1, 2, 3}, (item) => { print(item); });
 - `char` is a primitive that holds one Unicode scalar value: a 32-bit unsigned value that is not a surrogate (`0xD800` to `0xDFFF`) and at most `0x10FFFF`. It lowers to `uint32_t`, and a `char` value is range-checked where it is created from an integer (`as char` traps when out of range). A byte is a `u8`.
 
 ### 4.2 Pointers, borrows, and constructors
-Types are compile-time values. A type constructor is a compile-time function that returns `type`; the builtin constructors are the ones below. A declaration takes its type from a constructor call and binds one name, as in `myptr: ptr(i32)`. By default a type constructor takes value arguments only through pure `fn` calls. An `fn @` call may appear in its arguments only where a pragma opts that one constructor in (§3.1); the proof report lists each opt-in (rules.md D.2, B.9), and a default build may import a file that opts in.
+Types are compile-time values. A type constructor is a compile-time function that returns `type`; the builtin constructors are the ones below. A declaration takes its type from a constructor call and binds one name, as in `myptr: ptr(i32)`. By default a type constructor takes value arguments only through pure `fn` calls. An `fn @` call may appear in its arguments only where `pragma(comptime_type_args)` opts that one constructor in (§3.1); the proof report lists each opt-in (rules.md D.2, B.9), and a default build may import a file that opts in.
 
 | Syntax | Meaning |
 |---|---|
@@ -898,7 +898,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 | Q-P2 | meaning of equality | A: definitional, by normal form under the interpreter (rules.md C.3, G.2) |
 | Q-P3 | induction | C: induction principles are library functions, each proved by recursive proof defs (rules.md C.4, G.3, I) |
 | G.4.0 to G.4.7 | coherence, contract refinement, loop invariants, borrow certificates, checker API, gate, `old` and static `requires`, existentials | decided as in rules.md G.4: satisfactions have the visibility of their type and primitives are satisfied only in the prelude; no loop invariants; checkers return `verdict` and `diag` and `lint` is built in; gate `--require=LEVEL`, default `tested` (§9.9, §15.3) |
-| G.5 | type-level equality | terms in types are pure `fn` calls by default, and a pragma per type constructor may opt in `fn @` calls; neutral types are equal only when written identically (rules.md G.5.1 to G.5.5; §4.2, §4.8) |
+| G.5 | type-level equality | terms in types are pure `fn` calls by default, and `pragma(comptime_type_args)` per type constructor may opt in `fn @` calls; neutral types are equal only when written identically (rules.md G.5.1 to G.5.5; §4.2, §4.8) |
 | H | dispatch and coherence | traits are satisfactions of requirements; one satisfaction per requirement and type, written in the unit that declares the type; dispatch at compile time; run-time dispatch is **TBD** (rules.md H.1 to H.6; §6.7) |
 | I | library proof patterns | common patterns are library proof defs that a user proof includes with `include(...)`, found by the search order of Q2 (rules.md I.1 to I.5) |
 | T | threads | threads are **TBD**; data races are undefined inside `unsafe` (§14.2) |
@@ -920,7 +920,7 @@ Diagnostics are a primary part of the language. Every error in a single run is r
 - Constant-parameter spelling and generic structs (§9.8). `use`, `static`, and `sizeof` are reserved with no meaning (§1.4).
 - Pattern bindings beyond the payload form of §4.3b, and guards (H13).
 - Lifetime parameters on `struct`; a C-style `union`; type aliases.
-- Spelling of run-time generic functions (§9.8); the name of the pragma that opts a type constructor in to `fn @` calls (§3.1, §4.2).
+- Spelling of run-time generic functions (§9.8).
 - Operators on a constrained type parameter, as in the `>` of the §9.8 example (rules.md F.2 #7).
 - Arena API and GC binding interface (§11.3, §11.4); reference-counted mechanism (F5).
 - Typed memory (H3). Threads are **TBD**, so thread rules are **TBD** (Annex A, T).

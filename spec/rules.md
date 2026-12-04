@@ -48,7 +48,7 @@ A proposition is a compile-time value of the compiler-defined type `prop`. Like 
 | `(P, Q) -> R` | if `P` and `Q` hold then `R` holds; this is the function type of §4.6 with propositions as its types |
 
 - The expression arguments of `eq` and `holds` are `token` parameters: they receive the argument's syntax, unevaluated, under Q48. (Q48: `expr` parameters are unevaluated too, so either declaration works; F.2 #16 is settled.) The elaborator then requires each token to be an expression. Inside them, the law's parameters are free variables.
-- **Recommended:** an argument that already has type `token` (a `quote`, or a `token` parameter) is passed as its value, not as the syntax of the `quote` form. This lets a user define a proposition constructor as a compile-time function returning `prop`, for example `fn @sorted(xs: token) -> prop { return holds(quote { is_sorted($xs) }); }`. This is the user-defined constraint kind of FR-22.4.
+- **Decided (2026-12-04):** an argument that already has type `token` (a `quote`, or a `token` parameter) is passed as its value, not as the syntax of the `quote` form. This lets a user define a proposition constructor as a compile-time function returning `prop`, for example `fn @sorted(xs: token) -> prop { return holds(quote { is_sorted($xs) }); }`. This is the user-defined constraint kind of FR-22.4.
 - The functions and types a proposition may mention are limited by Q-P1 (G.1): pure functions over value types, with no floats.
 
 ### B.2 Law
@@ -299,7 +299,7 @@ Proof defs use the full normaliser of C.3. Ordinary (non-proof) functions share 
 
 The recursive call of a proof def is the induction hypothesis. Every recursive call must pass a structural check, because a proof that does not terminate proves anything (Bend's `def loop() -> {0 == 1 : U32}: loop()`):
 - the arguments are read from left to right: each is passed unchanged until one is smaller, and the ones after it are free (Bend's rule);
-- *smaller* is one of: `n - 1` for an unsigned `n` under the fact (`n == 0`, false); `s[k..]` for a literal `k >= 1` under a fact that gives `s.len >= k`, namely (`s.len == 0`, false) when `k = 1`, or (`s.len <= c`, false) with `c >= k - 1`; and the payload bound from a tagged-union variant (§4.3b), once the size rule for payloads is fixed (Still open);
+- *smaller* is one of: `n - 1` for an unsigned `n` under the fact (`n == 0`, false); `s[k..]` for a literal `k >= 1` under a fact that gives `s.len >= k`, namely (`s.len == 0`, false) when `k = 1`, or (`s.len <= c`, false) with `c >= k - 1`; and a payload variable `v` bound in a `match x { Tag(v) => ... }` arm on `x` (§4.3b), which counts as strictly smaller than `x`;
 - hypothesis arguments are not compared; they follow the value arguments;
 - a cycle of proof defs through lemma calls, including mutual recursion, is an error.
 
@@ -514,7 +514,7 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 6. **§4.6 against §4.8**: a function type is written `(A, B) -> R` in §4.6 and `fn(i32) -> i32` in §4.8. Implication uses the function type. §4.2 also writes `ptr(fn(i32) -> i32)`. *Resolution:* use one spelling; this document uses §4.6's, `(P, Q) -> R`, and never `fn(...)`. Implication is right-associative: `(P) -> (Q) -> R` is `(P) -> ((Q) -> R)`.
 7. **§9.8 example** `quote {{ if a > b { a } else { b } }} where T: Ord` applies `>` to an abstract `T`, but no rule binds operators to a requirement other than indexing. *Resolution:* either `Ord` binds `<`, `>`, `<=` and `>=` through its `lt`, as `Index` binds `[]`, or the example calls `lt`. Recommended: bind the operators, since §7.1 already treats `[]` this way.
 8. **§9.8 `where` for several parameters**: only `T: Ord` is shown. *Resolution:* allow `where Index(T, K, V)`, with `T: R` as sugar when there is one parameter.
-9. **§8.4 patterns**: the earlier draft had no binding patterns. *Resolution:* language §4.3b now defines payload bindings in `match`. Induction over constructors still lacks a smaller-term rule for a payload; until it is added, the minimum induction is over unsigned integers and slices (C.4).
+9. **§8.4 patterns**: settled. Language §4.3b defines payload bindings in `match`, and C.4 defines a payload bound from `match x { Tag(v) => ... }` as strictly smaller than `x`.
 10. **FR-22.7** names two modes, proved and assumed. The prototype and this draft add *tested over a stated domain*. *Resolution:* treat `tested` as `assumed` with recorded evidence, so FR-22.7 is unchanged, and add a sentence to FR-22.7 saying that the report names the domain. Or amend FR-22.7 to three modes.
 11. **§2.2 processing order** has no step for laws and proofs. *Resolution:* "check laws, contracts, satisfactions and proofs" is step 7 of §2.2, before lowering (step 8), and "requirement and satisfaction signatures" are checked in step 5.
 12. **§9.8 points to `spec/proofs.md`**, which is a placeholder. *Resolution:* point §9.8 to this document, or move parts B to D into `proofs.md` when they are accepted.
@@ -525,7 +525,7 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 17. **§3.1 `fn @` is "run by the interpreter"**, but a proof def is checked and never run (C.1). *Resolution:* add to §3.1 that a `fn @` whose result is a `prop` is a proof def, checked by part C and never run.
 18. **§3.1 one name, one kind**: a law and its proof def share a name. *Resolution:* say in §3.1 that a law and its proof def are one entity (C.1).
 
-Applied in `spec/language.md` (see the Refinement log): #1 (§1.4), #2 (§3.2), #3 (§9.7), #5 (§4.2, §6.7), #6 (§4.2, §4.6, §4.8), #8 and #10 (§9.8), #11 (§2.2), #12 (§9.8, §9.9), #17 and #18 (§3.1). Still open: #7 (operators on `Ord`), #9 (payload bindings exist in §4.3b, but no smaller-term rule for a payload), #13 and #14. #15 and #16 are settled.
+Applied in `spec/language.md` (see the Refinement log): #1 (§1.4), #2 (§3.2), #3 (§9.7), #5 (§4.2, §6.7), #6 (§4.2, §4.6, §4.8), #8 and #10 (§9.8), #11 (§2.2), #12 (§9.8, §9.9), #17 and #18 (§3.1). Still open: #7 (operators on `Ord`), #13 and #14. #9, #15 and #16 are settled.
 
 ---
 
@@ -653,7 +653,7 @@ Under option B a type may contain a term, so the checker must decide when two ty
 3. Decided: G.5 stays in `spec/rules.md` until M7.
 
 **Decisions recorded from the user's answers (2026-12-02):**
-- The opt-in for `@` functions in type constructors is a pragma, per type constructor (not per file).
+- The opt-in for `@` functions in type constructors is `pragma(comptime_type_args)`, per type constructor (not per file).
 - A default build may import a file that opts in. The trust cost stays with the type constructor that uses it, as the proof report shows.
 - G.5 is accepted as drafted (G.5.1 to G.5.5), with the decisions above.
 
@@ -665,7 +665,7 @@ Traits are propositions (G.0). A proof says that an implementation exists; it do
 
 **H.2 Coherence (rule C1).** For each requirement `R` and each tuple of concrete type arguments, at most one satisfaction may exist in the whole program. A second one is an error. Two proofs of the same proposition are not a conflict in logic, but they can name different operations, so the choice of one must be fixed.
 
-**H.3 Where a satisfaction may be written (same-unit rule).** A satisfaction is legal only in the unit that declares the type it names. This is the same-unit rule. The requirement's unit is not a second legal place (open item H.a). It keeps every method visible where its type is written, and it means C1 can be checked when the unit is compiled, not at link time. Other coherence options are not adopted here.
+**H.3 Where a satisfaction may be written (same-unit rule).** A satisfaction is legal only in the unit that declares the type it names. This is the same-unit rule. The requirement's unit is not a second legal place (H.a, decided 2026-12-04). It keeps every method visible where its type is written, and it means C1 can be checked when the unit is compiled, not at link time. Other coherence options are not adopted here.
 
 **H.4 Dispatch (rule D1).** A call to an operation of a requirement is resolved at compile time, at each instantiation (language 9.8), by:
 1. substituting the concrete type arguments into the call's requirement;
@@ -682,8 +682,8 @@ A generic function that calls `R` operations is resolved at each instantiation, 
 
 **H.8 Worked example.** `requirement Ord(T) { lt(T, T) -> bool; ... laws }`. In the prelude unit `prelude/ints.sc`: `satisfy Ord(i8) { ... }` (primitive types are satisfied only in the prelude, G.4.0). In unit `user.sc`: `satisfy Ord(i8) { ... }` is an error under H.3 (the type is not declared in `user.sc`), and a second satisfaction in `prelude/ints.sc` is an error under C1. A call `max(a, b)` with `a: i8` resolves at the instantiation to the satisfaction in `prelude/ints.sc` (H.4).
 
-**Open under H:**
-- H.a: whether a satisfaction may also live in the unit that declares the requirement (a second legal place, which would need a rule for C1 across two units). The draft recommends no.
+**Decided under H:**
+- H.a (decided 2026-12-04): a satisfaction may live only in the unit that declares the type, not in the requirement's unit.
 - H.b (decided): C1 cannot be turned off. D1 reports every matching satisfaction as an error, not only the first.
 
 ## I. Library rule patterns (decided by the user)
@@ -835,10 +835,9 @@ Round of 2026-12-04, applying the 8 `fix-rules-*` proposals:
 
 ## Still open
 
-- Whether a `token`-typed argument to a proposition constructor is passed as its value (B.1's recommendation). Language §3.5 and Q48 settle the other half: every syntax-refined parameter is unevaluated.
-- Whether a complete `test(all())` enumeration, re-run by `judge`, may count as a proof. That would remove the narrow-width prelude entries from assumption sets. Left as `tested`.
 - Facts do not combine: a `default` arm after all 256 `u8` literals is not recognised as unreachable, and (`x == 0`, false) does not give `x > 0`. A small fact-contradiction rule for `absurd` would fix this, at the cost of a larger core.
 - Generic proofs inside a requirement (using `Ord`'s laws as hypotheses): the assumption set then depends on each satisfaction's modes, so it is computed per instantiation. How such a proof is written and reported is not specified.
-- Who reviews a change to `prelude/laws.sc`, and how the review is recorded, is a project process, not a language rule.
-- Q-P1, Q-P2 and Q-P3 are decided (G.0, G.2, G.3) and recorded in `spec/language.md` Annex A. The open conflicts of F.2 are #7, #9, #13 and #14; #15 and #16 are settled.
-- Open after the 2026-12-02 round: the name of the pragma that opts a type constructor in to `fn @` calls (G.5); whether a plain enum is stored as an `i32` (the old §6.5) or as its tag (§4.3b); how a tagged-union payload counts as smaller in C.4 (§4.3b); the spelling of a generic function compiled to run-time code (§9.8).
+- Open conflicts of F.2: #7 (operators on `Ord`), #13 and #14 (prototype migration). #9, #15 and #16 are settled.
+- Language-level open item: the spelling of a generic function compiled to run-time code (§9.8).
+
+Closed on 2026-12-04: H.a (type's unit only), B.1 (`token`-typed argument passed as value), `test(all())` stays `tested`, plain enum stored as its smallest unsigned tag type (§4.3b, unless `extern "C"` specifies otherwise), tagged-union payload smaller-term rule in C.4 (F.2 #9), and G.5 opt-in pragma named `pragma(comptime_type_args)`.
