@@ -57,3 +57,55 @@ fn main() -> i32 {
 ## 9.3 Type-Level Computation (`pragma(comptime_type_args)`)
 
 Array lengths and type arguments accept pure runtime `fn` calls by default (`[size_for(N)]u8`). Opting a specific type constructor into `fn @` calls requires `pragma(comptime_type_args)` on that constructor and is recorded in the proof report.
+
+## 9.4 The `std/meta` and `std/derive` Libraries
+
+Compile-time code that needs to look at types, at the build, or at its own call site uses `std/meta` (`spec/lib/meta.md`); the code generators for the routine requirements are in `std/derive` (`book/examples/ch-09/std_meta.sc`):
+
+```
+use meta = include(std/meta.sc);
+use derive = include(std/derive.sc);
+
+struct Header {
+    magic: u32,
+    len: u32,
+    flags: u16,
+    kind: u8,
+}
+
+meta.static_assert(sizeof(Header) <= 16, "Header grew past 16 bytes");
+
+derive.derive_eq(Header);
+
+fn @field_count(T: type) -> usize {
+    return meta.fields_of(T).len;
+}
+
+const N: usize = field_count(Header);
+
+fn @must(cond: expr) -> stmt {
+    const msg = meta.concat(
+        "check failed: ", meta.text_of(cond),
+        " (line ", meta.to_text(line()), ", column ", meta.to_text(meta.column()), ")"
+    );
+    return quote {
+        if !($cond) {
+            trap($msg);
+        }
+    };
+}
+
+fn main() -> i32 {
+    const a = Header { magic: 7, len: 4, flags: 0, kind: 1 };
+    const b = Header { magic: 7, len: 4, flags: 0, kind: 1 };
+    must(a == b);
+    must(N == 4);
+    return 0;
+}
+```
+
+- **Reflection:** `meta.kind_of(T)`, `meta.type_name(T)`, `meta.offset_of(T, field)`, `meta.fields_of(T)`, `meta.variants_of(T)` and `meta.params_of(T)` describe a declaration. They run when the call is expanded, so the type must already be declared above the call. `sizeof(T)` and `alignof(T)` are language forms, not `meta` functions.
+- **Assertions:** `meta.static_assert(cond, msg)` is sugar for `when (!cond) { error(msg) }`; a failing one stops compilation with E601. There is no `compile_error`; the prelude `error("msg")` does that job.
+- **Call-site text and position:** `meta.text_of(e)` gives the source text of an argument, `meta.column()` joins the prelude `file()` and `line()`; all denote the position of the outermost call in run-time code. This is what `must` uses to write a trap message that names the failing condition. `trap(msg)` takes a `str` of any lifetime, so the message may also be built at run time.
+- **Strings and names:** `meta.concat(...)` (any number of parts), `meta.to_text`, `meta.to_hex`, `meta.bytes`, `meta.from_bytes` and `meta.ident` build compile-time text and spliceable names. `meta.embed("path")` and `meta.embed_str("path")` read a file at compile time inside a sandbox of the source directory and the `-I` directories.
+- **Derives:** `derive.derive_eq(T)` writes `PartialEq` and `Eq` (the `Eq` laws are proved for plain-data types), `derive.derive_ord(T)` writes `PartialOrd` and `Ord` (after `derive_eq`), `derive.derive_hash(T)` writes the streaming `Hash` of `std/hash`, and `derive.derive_format(T)` and `derive.derive_dyn(T)` write `Format` and the `Dyn` conversions. Each is called after the declaration, in the unit that declares the type.

@@ -1,6 +1,6 @@
 # Chapter 7. Error Handling
 
-SafeC has no exceptions and no hidden stack unwinding. Unrecoverable bugs (out-of-bounds index, division by zero, failed `requires`) trap. Recoverable failures are ordinary values of type `Result(T, E)` or `Option(T)` (`spec/errors.md`).
+SafeC has no exceptions and no hidden stack unwinding. Unrecoverable bugs (out-of-bounds index, division by zero, failed `requires`) trap; code can also trap on purpose with the prelude `trap(msg)`, whose `msg` is a `str` of any lifetime (a literal or text built at run time), or `unreachable()`. Recoverable failures are ordinary values of type `Result(T, E)` or `Option(T)` (`spec/errors.md`).
 
 ## 7.1 `Result(T, E)`, `T or E`, `?`, and `or`
 
@@ -54,6 +54,7 @@ When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`
 
 ```
 use io = include(std/io.sc);
+use fs = include(std/fs.sc);
 use rw = include(std/rw.sc);
 
 enum AppErr {
@@ -62,19 +63,19 @@ enum AppErr {
 }
 
 satisfy ErrFrom(AppErr, rw.IoErr) {
-    const from_err = (e: rw.IoErr) -> AppErr => { return AppErr.Io(e); };
+    const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e);
 }
 
 fn copy_and_check(src: str, dst: str) -> usize or AppErr {
     const raw = io.read_file(src)?;
-    if raw.len == 0 {
+    if raw.len() == 0 {
         return Err(AppErr.BadFormat);
     }
     defer (e) {
-        io.remove_file(dst);
+        fs.remove_file(dst);
     }
     io.write_file(dst, raw[..])?;
-    return Ok(raw.len);
+    return Ok(raw.len());
 }
 
 fn main() -> i32 {
@@ -85,10 +86,10 @@ fn main() -> i32 {
 }
 ```
 
-`defer (e) { ... }` executes **only** when the enclosing block exits via an `Err` return or `?`, lending `e: ref(_, E)`. On `Ok(raw.len)`, the rollback block is skipped. `Option` and `Result` never convert implicitly; use `.ok()` and `.ok_or(err)`.
+`io.read_file` and `io.write_file` come from `std/io`, but their error type `IoErr` (like `Reader` and `Writer`) is declared in `std/rw`, which is why the example includes both; `remove_file` is a `std/fs` function. `defer (e) { ... }` executes **only** when the enclosing block exits via an `Err` return or `?`, lending `e: ref(_, E)`. On `Ok(raw.len())`, the rollback block is skipped. `Option` and `Result` never convert implicitly; use `.ok()` and `.ok_or(err)`.
 
 ## 7.3 Error Objects, Tuples, and `setjmp`/`longjmp`
 
-- **Rich errors:** `libsafec` provides `requirement Error(T: type) { fn message(self: ref(T)) -> str; }` and an owned `ErrObj` (heap message, code, and `Option(own(ErrObj))` cause chain) for application code that wants context rather than flat enums.
+- **Rich errors:** `std/error` declares `requirement Error(T: type) { fn message(a: lifetime, self: ref(a, T)) -> str(a); }`, which every library error type satisfies (it is a library requirement, not a prelude one). The owned `ErrObj` lives in its own module, `std/errobj`: a heap message, a code, a source span and an `Option(own(ErrObj))` cause chain, built with `ErrObj.new(code, msg)` or `errobj.here(code, msg)` (which also records the call site). `?` converts any library error `F` with `Error(F)` into `own(ErrObj)`, so application code that wants context rather than flat enums can use `own(ErrObj)` as its `E`. All I/O modules share the one error type `rw.IoErr`, so `?` composes across them with no conversion.
 - **Multiple returns:** independent of errors, functions may return tuples `(A, B)` with destructuring `const (q, r) = divmod(a, b);`.
-- **`setjmp`/`longjmp`:** allowed only inside `unsafe`, through the compiler-provided `include(std/setjmp.sc)` (`spec/errors.md` §5; `cinclude` does not translate `setjmp`, Q131, Q157). `longjmp` has an `unsafe` precondition (Q186): it must not leave a `scope` body or a task, and must not cross a frame with live owners, guards or `defer`s, because their drops would be bypassed; a violation is undefined behaviour, as is jumping into an owned scope.
+- **`setjmp`/`longjmp`:** allowed only inside `unsafe`, through the compiler-provided `use sj = include(std/setjmp.sc);` (`spec/errors.md` §5; `cinclude` does not translate `setjmp`, Q131, Q157). `setjmp` is a compiler intrinsic that may appear only as the whole condition of an `if`, `match` or `while` (an `unsafe { sj.setjmp(^jb) }` block counts as the call); a `match` on it has only integer-literal arms and a required `default`, and a function that calls it declares no owner locals and has no `defer` (E407). `longjmp` has an `unsafe` precondition (Q186): it must not leave a `scope` body or a task, and must not cross a frame with live owners, guards or `defer`s, because their drops would be bypassed; a violation is undefined behaviour, as is jumping into an owned scope.

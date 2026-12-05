@@ -8,7 +8,7 @@ fn main() -> i32 {
     var fahr: i32 = LOWER;
     while fahr <= UPPER {
         const cels = 5 * (fahr - 32) / 9;
-        io.println_pair(fahr, cels);
+        io.println(fahr, cels);
         fahr += STEP;
     }
     return 0;

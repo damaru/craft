@@ -17,8 +17,9 @@ fn main() -> i32 {
 
 Differences from C that appear already in five lines:
 
-- **No preprocessor.** `include` is a compile-time function, not textual `#include`. Binding it with `use io = include(...)` puts the `pub` items of `std/io.sc` under the qualifier `io` and prevents name collisions.
-- **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`.
+- **No preprocessor.** `include` is a compile-time function, not textual `#include`. Binding it with `use io = include(...)` puts the `pub` items of `std/io.sc` under the qualifier `io` and prevents name collisions. Standard-library imports use this bare form with the extension (`include(std/io.sc)`, never a quoted path).
+- **`println` is a compile-time macro, not a C varargs function.** `io.println(a, b, ...)` takes any number of arguments of any type that can be formatted, writes them separated by one space and ends the line; `io.println()` writes just the newline. There is no format string, so there is no `printf` format mismatch.
+- **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`; the same strings are also available as `os.args()` from `std/os`.
 - **String literals are typed borrows.** `"hello, world"` has type `str(static)` — a pointer and a byte length (`usize`), not a NUL-terminated `char *`.
 
 ## 1.2 Variables and Arithmetic
@@ -36,7 +37,7 @@ fn main() -> i32 {
     var fahr: i32 = LOWER;
     while fahr <= UPPER {
         const cels = 5 * (fahr - 32) / 9;
-        io.println_pair(fahr, cels);
+        io.println(fahr, cels);
         fahr += STEP;
     }
     return 0;
@@ -45,7 +46,7 @@ fn main() -> i32 {
 
 - `const` binds an immutable value; `var` binds a mutable one. Top-level `const` initializers are evaluated at compile time and replace `#define` constants.
 - Local bindings omit their type when it can be inferred (`const cels = ...` infers `i32`).
-- Unlike C, signed integer overflow is **not undefined behaviour**: all integer types wrap modulo 2^N (two's complement). Division by zero traps at run time instead of invoking UB.
+- Unlike C, signed integer overflow is **not undefined behaviour**: all integer types wrap modulo 2^N (two's complement). Division by zero traps at run time instead of invoking UB. When wrapping is not what you want, the prelude integer methods say so explicitly: `a.checked_add(b)` returns `Option(i32)` (`None` on overflow), `a.saturating_add(b)` clamps, and `a.wrapping_add(b)` documents the wrap (`spec/lib/num.md`).
 - Assignment (`fahr += STEP;`) is a statement, not an expression; `while (c = getchar())` is a syntax error (E107).
 
 ## 1.3 Arrays and Slices

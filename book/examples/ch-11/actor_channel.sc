@@ -10,9 +10,13 @@ fn worker(ch: ref(sync.Channel(Msg)), out: ref(atomic.Atomic(i32))) -> void {
     var acc: i32 = 0;
     while true {
         select {
-            Some(Msg.Add(n)) = ch.recv() => { acc += n; }
-            Some(Msg.Stop) = ch.recv() => { break; }
-            None = ch.recv() => { break; }
+            r = ch.recv() => {
+                match r {
+                    Ok(Msg.Add(n)) => { acc += n; }
+                    Ok(Msg.Stop) => { break; }
+                    Err(_) => { break; }
+                }
+            }
             cancelled => { break; }
         }
     }

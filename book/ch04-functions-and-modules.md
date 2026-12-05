@@ -103,6 +103,6 @@ Because `acc` holds a `Mut` loan on `sum`, `sum` cannot be read or mutated direc
 
 Every `.sc` file is a separate unit. Top-level items and struct fields are **private by default**; `pub` exposes them to importers and gives `pub` functions and methods external C99 linkage (private items lower to `static`).
 
-- `use io = include(std/io.sc);` imports the `pub` items of `std/io.sc` under the qualifier `io`.
-- `include("file.sc");` brings `pub` items directly into scope.
+- `use io = include(std/io.sc);` imports the `pub` items of `std/io.sc` under the qualifier `io`. Standard-library modules are always named in this bare form, with the `.sc` extension and no quotes (the quoted form searches the including file's directory first and could pick up a local `std/io.sc`); `include(std/io.sc);` without `use` brings the names in unqualified.
+- `include("file.sc");` brings the `pub` items of one of your own files directly into scope.
 - Including the same canonical file multiple times loads it once; cyclic type/value imports are a compile error.

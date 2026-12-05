@@ -26,10 +26,10 @@ fn total_area(a: lifetime, items: slice(a, dyn_ref(a, Shape))) -> f64 {
 fn main() -> i32 {
     const r1 = Rect { w: 3.0, h: 4.0 };
     const r2 = Rect { w: 5.0, h: 2.0 };
-    const arr: [2]dyn_ref(_, Shape) = [2]dyn_ref(_, Shape){
+    const arr: [2]dyn_ref(_, Shape) = [
         &r1 as dyn_ref(_, Shape),
         &r2 as dyn_ref(_, Shape),
-    };
+    ];
     const tot = total_area(arr[..]);
     if tot > 20.0 { return 0; }
     return 1;

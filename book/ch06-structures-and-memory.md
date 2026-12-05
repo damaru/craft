@@ -33,9 +33,9 @@ fn main() -> i32 {
 ## 6.2 `str(a)`, `String`, and `CStr`
 
 - `str(a)` (sugar `str`) is a borrowed byte view (`{ const uint8_t *ptr; size_t len; }`); it never owns and cannot outlive `a`. String literals have type `str(static)`.
-- `String` (`libsafec`) is an owned, growable UTF-8/byte buffer; `s.as_str()` lends a `str(a)`.
-- `CStr` (`spec/memory.md` §4a) represents a NUL-terminated C string for FFI: `str.cstr("hello")` (the compile-time `cstr` function of `std/str`) rejects interior NULs at compile time with zero allocation, and `c.as_ptr()` yields `ptr const c_char`.
-- UTF-8 validation and `char` iteration live in `std/utf8`.
+- `String` (`std/str`, imported with `use text = include(std/str.sc);`) is an owned, growable byte buffer that does not check for UTF-8; `s.as_str()` lends a `str(a)`, and while that borrow is live, growing the `String` is **E001**.
+- `CStr` (`spec/memory.md` §4a) represents a NUL-terminated C string for FFI: `text.cstr("hello")` (the compile-time `cstr` function of `std/str`, called through the import alias) converts a compile-time string without allocating and rejects an interior NUL at compile time (**E601**), and `c.as_ptr()` yields `ptr const c_char`. Its owned counterpart is `CString`.
+- `str.from_bytes(b)` (prelude) views bytes as text without a check, because `str` carries no UTF-8 invariant; UTF-8 validation (`utf8.validate`) and `char` iteration (`utf8.chars`) live in `std/utf8`.
 
 ## 6.3 Arenas, `Rc`/`Arc`, and `gc(T)`
 
@@ -58,9 +58,9 @@ fn main() -> i32 {
 }
 ```
 
-- **Arenas (`std/arena`):** `arena.alloc(v)` borrows `arena` as `ref(a, Arena)` and returns `mut(a, T)`. Because `arena.reset()` requires `^arena`, calling `reset()` while `n1` or `n2` is still live is a compile error (**E001**) — use-after-reset is impossible in safe code.
-- **Reference counting (`Rc(T)`, `Arc(T)`):** deterministic shared ownership in `std/rc`. Neither is `Copy`; call `.clone()` explicitly; access to the shared value is the visible `r.get()`, which yields `ref(_, T)` only. `Weak(T)` and `ArcWeak(T)` (made with `r.downgrade()`, turned back into a strong handle with `upgrade()`) hold the block without keeping `T` alive, so a back-pointer does not form a leaking cycle.
-- **Garbage collection (`gc(T)`):** `gc.new(expr)` / `gc.zeroed(T)` allocate in the GC heap (Boehm `libgc` binding). `gc(T)` is `Copy`; safe code allows `&g` (`ref`) only — forming `^g` is **E001** (mutate via interior-mutability cells or `unsafe`). `box` of a GC-carrying type lowers to traced uncollected storage so Boehm never frees live reachable `gc` handles.
+- **Arenas (`std/arena`):** `arena.alloc(v)` borrows `arena` as `ref(a, Arena)` and returns `mut(a, T)`; `reset` runs no element drops, so a `T` that needs a drop (`own(T)` or a `Drop` type) is rejected with **E320**, and a `T` containing `gc` with **E013**. Because `arena.reset()` requires `^arena`, calling `reset()` while `n1` or `n2` is still live is a compile error (**E001**) — use-after-reset is impossible in safe code.
+- **Reference counting (`Rc(T)`, `Arc(T)`):** deterministic shared ownership in `std/rc`. Neither is `Copy` (`Rc.new(v)` creates one); call `.clone()` explicitly; neither satisfies `Deref`, so access to the shared value is the visible `r.get()`, which yields `ref(_, T)` only. `Weak(T)` and `ArcWeak(T)` (made with `r.downgrade()`, turned back into a strong handle with `upgrade()`) hold the block without keeping `T` alive, so a back-pointer does not form a leaking cycle.
+- **Garbage collection (`gc(T)`):** `gc.new(expr)` / `gc.zeroed(T)` allocate in the GC heap (Boehm `libgc` binding, chosen with `--gc-binding`; using `gc` without one is **E214**), and `gc.try_new(expr)` returns `Result(gc(T), T)` instead of aborting. `gc(T)` is `Copy`; safe code allows `&g` (`ref`) only — forming `^g` is **E001** (mutate through `Cell(T)` or `RefCell(T)` of `std/cell`, as in `gc(RefCell(Node))`, or use `unsafe`). `box` of a GC-carrying type lowers to traced uncollected storage so Boehm never frees live reachable `gc` handles.
 
 ## 6.4 Unions and Layout Pragmas
 

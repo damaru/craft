@@ -8,7 +8,7 @@ SafeC enforces memory safety at compile time with zero runtime drop flags and ze
 
 - `box(expr)` allocates space for `T`, moves `expr` into it, and returns `own(T)`.
 - `box_zeroed(T)` allocates a zeroed `T` (requires `Zeroable(T)`).
-- `try_box(expr)` and `try_box_zeroed(T)` return `Result(own(T), T)` and `Option(own(T))` instead of aborting on OOM.
+- `try_box(expr)` and `try_box_zeroed(T)` do not abort on out-of-memory: `try_box` returns `Result(own(T), T)`, giving the value back in `Err` so no owner is lost, and `try_box_zeroed` returns `Option(own(T))`.
 - `free(p)` releases `p` explicitly; otherwise an `Owned` value is dropped automatically when its scope exits (struct fields in reverse declaration order).
 - `unbox(p)` moves `T` out of `own(T)` onto the stack and frees the heap shell (`book/examples/ch-05/own_and_unbox.sc`):
 
@@ -31,7 +31,7 @@ fn main() -> i32 {
 }
 ```
 
-After a move, `free`, or `unbox`, the source binding enters state `Moved` or `Freed`; any further use is error **E002**. Partial moves out of a struct field (`s.f`), array element (`a[i]`), or dereference (`*p`) are forbidden (**E002**); use `swap(^a, ^b)` to exchange owned values in place.
+After a move, `free`, or `unbox`, the source binding enters state `Moved` or `Freed`; any further use is error **E002**. Partial moves out of a struct field (`s.f`), array element (`a[i]`), or dereference (`*p`) are forbidden (**E002**); use the prelude `swap(^a, ^b)` to exchange owned values in place, `replace(^dst, v)` to move a new value in and the old one out, or `take(^opt)` to leave `None` behind in an `Option`.
 
 **Deep `const`:** `const p: own(Buf) = ...;` forbids mutating `*p` (`^p` and `p.len = ...` are errors). Declare `var p: own(Buf)` when mutation through the pointer is needed.
 

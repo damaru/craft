@@ -14,3 +14,4 @@
 - [x] Chapter 11: `book/ch11-concurrency.md` + `book/examples/ch-11/*.sc`
 - [x] Chapter 12: `book/ch12-unsafe-ffi-and-dynamic.md` + `book/examples/ch-12/*.sc`
 - [x] Retired-syntax lint verification across all `book/examples/ch-*/*.sc`
+- [x] Chapters 7-12 aligned with the standard-library specs (`spec/lib/*.md`): module homes and imports (`std/rw`, `std/fs`, `std/errobj`, `std/error`, `std/atomic`, `std/sync`, `std/dyn`, `std/meta`, `std/derive`, `std/induct`), `Vec.len()`, `Task` join/cancel results, `select` arms, array literals, `raw_ptr` on a place

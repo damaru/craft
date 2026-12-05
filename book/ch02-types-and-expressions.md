@@ -31,6 +31,7 @@ fn main() -> i32 {
 ```
 
 - `200 + 100` in `u8` wraps to `44` deterministically; in `i32` it produces `300`.
+- `as` between integer types wraps modulo 2^N; to detect that a conversion would lose information, use the prelude method `u8.checked_from(i32, x)`, which returns `Option(u8)`.
 - `bool as T` yields `0` or `1`; converting an integer to `bool` with `as` is an error (write `x != 0`).
 - `(u8, i32)` is an anonymous tuple lowering to a C99 struct; fields are accessed by destructuring (`const (w, full) = ...`) or positional index (`t.0`, `t.1`).
 

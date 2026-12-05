@@ -12,7 +12,7 @@ fn main() -> i32 {
     scope timeout(5s) {
         const a = start sum_range(data[0..3]);
         const b = start sum_range(data[3..6]);
-        total = a.join() + b.join();
+        total = (a.join() or 0) + (b.join() or 0);
     }
     return total;
 }

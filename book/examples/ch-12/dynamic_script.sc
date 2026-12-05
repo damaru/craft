@@ -2,6 +2,8 @@ pragma(dynamic);
 
 use io = include(std/io.sc);
 use json = include(std/json.sc);
+include(std/dyn.sc);
+include(std/str.sc);
 
 fn bonus(item, extra) {
     return item["score"] + extra;

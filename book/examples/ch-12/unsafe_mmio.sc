@@ -10,7 +10,7 @@ fn mmio_bump(reg: ptr u32) -> u32 {
 }
 
 fn main() -> i32 {
-    var cell: u32 = 41;
-    const p: ptr u32 = raw_ptr(^cell);
+    var cell: [1]u32 = [41];
+    const p: ptr u32 = raw_ptr(cell);
     return mmio_bump(p) as i32;
 }

@@ -1,4 +1,5 @@
 use io = include(std/io.sc);
+use fs = include(std/fs.sc);
 use rw = include(std/rw.sc);
 
 enum AppErr {
@@ -7,19 +8,19 @@ enum AppErr {
 }
 
 satisfy ErrFrom(AppErr, rw.IoErr) {
-    const from_err = (e: rw.IoErr) -> AppErr => { return AppErr.Io(e); };
+    const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e);
 }
 
 fn copy_and_check(src: str, dst: str) -> usize or AppErr {
     const raw = io.read_file(src)?;
-    if raw.len == 0 {
+    if raw.len() == 0 {
         return Err(AppErr.BadFormat);
     }
     defer (e) {
-        io.remove_file(dst);
+        fs.remove_file(dst);
     }
     io.write_file(dst, raw[..])?;
-    return Ok(raw.len);
+    return Ok(raw.len());
 }
 
 fn main() -> i32 {

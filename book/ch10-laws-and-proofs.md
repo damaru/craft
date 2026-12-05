@@ -33,7 +33,7 @@ fn main() -> i32 {
 
 ## 10.2 Laws, Proof Defs, and Induction
 
-A `law` states a universally quantified proposition of type `prop`, built from `eq(T, a, b)`, `holds(e)` (sugar for `eq(bool, e, true)`), and right-associative implication `(P, Q) -> R` (`book/examples/ch-10/induction.sc`):
+A `law` states a universally quantified proposition of type `prop`, built from `eq(T, a, b)`, `holds(e)` (sugar for `eq(bool, e, true)`), right-associative implication `(P, Q) -> R`, and the quantifiers `forall(x: T, P(x))` and `exists(x: T, P(x))` (`book/examples/ch-10/induction.sc`):
 
 ```
 fn count_down(n: u32) -> u32 {
@@ -58,7 +58,8 @@ fn main() -> i32 {
 ```
 
 - A proof def is a `fn @name` returning `prop`; it is checked by the proof core and never executed.
-- **Core proof terms (§C.2):** `refl()`, `rewrite(h, p)` (elaborated to an explicit motive in the core file; `rewrite_at` is in the library), `absurd(h)`, unary proof application `p(h)`, `const h: P = e;`, `match`/`if` case refinement, and `todo()` (marks the law `open`).
+- **Core proof terms (§C.2):** `refl()`, `rewrite(h, p)` (elaborated to an explicit motive in the core file), `absurd(h)`, proof application `p(h)` (and `p(v)` for a `forall` proof, `(x) => q` to build one), `const h: P = e;`, `match`/`if` case refinement, and `todo()` (marks the law `open`).
+- **Library patterns (`std/induct`):** `use induct = include(std/induct.sc);` brings the equality lemmas `induct.sym`, `induct.trans`, `induct.cong` and `induct.rewrite_at(T, motive, a, b, h, p)`, the conjunction lemmas `induct.and_intro`, `induct.and_elim_l` and `induct.and_elim_r` over `holds(a && b)`, the induction principles `induct.induct_u32` (and `_u8`, `_u16`, `_u64`, `_usize`) and `induct.induct_slice`, and the case analyses `induct.cases_option` and `induct.cases_result`. They are ordinary proof defs checked once in the library, so an application is checked only for its motive and arguments. For a function that recurses on its argument, such as `count_down` above, the direct recursive proof def is shorter.
 - **Termination (§C.4):** every proof def and unfolded function is checked for structural decrease (unsigned `n - 1` under `n != 0`, slice `s[k..]`, tagged-union payload `v` from `match x { Tag(v) => ... }`, range `for`, or `while`/`for` with `decreases(e)`).
 
 ## 10.3 Hypothesis Parameters
