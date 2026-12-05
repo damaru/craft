@@ -152,6 +152,9 @@ static const char *const KIND_NAME[N_KINDS] = {
     [T_NAME] = "type-name", [T_CTOR] = "ctor", [T_SLICE] = "slice-of",
     [T_ARRAY] = "array-of", [T_LIFE] = "lifetime-arg",
     [T_LIFETIME] = "lifetime-param",
+    [T_QUAL] = "qualified-type", [T_APP] = "type-app", [T_TUPLE] = "tuple-type",
+    [T_FN] = "fn-type", [T_RESULT] = "result-type", [T_HOLE] = "type-hole",
+    [T_CONST] = "const-type", [T_DYN] = "dyn-bound",
     [E_NUM] = "num", [E_STR] = "str", [E_BOOL] = "bool", [E_NULL] = "null",
     [E_ID] = "id", [E_UN] = "unary", [E_BIN] = "binary", [E_CAST] = "cast",
     [E_DOT] = "field-access", [E_INDEX] = "index", [E_SLICE] = "slice-range",
@@ -195,11 +198,18 @@ void diag_print(FILE *fp, const char *file, const Diag *d)
     fprintf(fp, "%s:%d: syntax error[E%d]: %s\n", file, d->line, d->code ? d->code : 114, d->msg);
 }
 
+/* E499 construct names of the type kinds T_QUAL..T_DYN, in enum order. */
+static const char *const TYPE_WHAT[] = {
+    "qualified type name", "generic type application", "tuple type", "function type",
+    "result type T or E", "type hole _", "const pointee type", "dyn bound type argument",
+};
+
 static const Node *find_unsup(const Node *n)
 {
     const Node *r;
 
-    if (n->kind == X_UNSUPPORTED || n->kind == X_OR || n->kind == X_OR_ELSE || n->kind == X_TRY)
+    if (n->kind == X_UNSUPPORTED || n->kind == X_OR || n->kind == X_OR_ELSE || n->kind == X_TRY ||
+        (n->kind >= T_QUAL && n->kind <= T_DYN))
         return n;
     if (n->a && (r = find_unsup(n->a)) != NULL)
         return r;
@@ -221,7 +231,9 @@ int ast_gate(const Node *n, const char *file, FILE *err)
     if (!u)
         return 0;
     what = u->kind == X_OR ? "or fallback" : u->kind == X_OR_ELSE ? "or else handler" :
-           u->kind == X_TRY ? "? propagation" : u->s ? u->s : "construct";
+           u->kind == X_TRY ? "? propagation" :
+           u->kind >= T_QUAL && u->kind <= T_DYN ? TYPE_WHAT[u->kind - T_QUAL] :
+           u->s ? u->s : "construct";
     fprintf(err, "%s:%d: error[E499]: not supported by the prototype: %s\n",
             u->file ? u->file : file, u->line, what);
     return 1;

@@ -189,54 +189,226 @@ static void skip_tree(Parser *p)
 
 /* ---- types -------------------------------------------------------------- */
 
-static int is_ctor(const Tok *t)
-{
-    static const char *const names[] = {
-        "own", "ptr", "gc", "ref", "mut", "slice", "slice_mut", "array", NULL
-    };
+static const char *const CTORS[] = {
+    "own", "ptr", "gc", "ref", "mut", "slice", "slice_mut", "array", NULL
+};
 
-    for (int i = 0; names[i]; i++)
-        if (tokis(t, names[i]))
+static int ctor_name(const char *s, size_t n)
+{
+    for (int i = 0; CTORS[i]; i++)
+        if (strlen(CTORS[i]) == n && memcmp(CTORS[i], s, n) == 0)
             return 1;
     return 0;
 }
 
-/* ref, mut, slice and slice_mut take an optional leading lifetime argument. */
-static int takes_life(const Tok *t)
+static int is_ctor(const Tok *t)
 {
-    return tokis(t, "ref") || tokis(t, "mut") || tokis(t, "slice") || tokis(t, "slice_mut");
+    return ctor_name(t->p, t->len);
 }
 
-static Node *ctor_type(Parser *p)
+/* ref, mut, slice and slice_mut take an optional leading lifetime argument. */
+static int takes_life(const char *s)
+{
+    return strcmp(s, "ref") == 0 || strcmp(s, "mut") == 0 || strcmp(s, "slice") == 0 ||
+           strcmp(s, "slice_mut") == 0;
+}
+
+/* The first argument of ref(a, T): a name, `_` or `static`. */
+static int life_arg(const Node *n)
+{
+    return n->kind == T_LIFE || n->kind == T_HOLE || n->kind == T_NAME;
+}
+
+static int type_node(const Node *n)
+{
+    switch (n->kind) {
+    case T_NAME: case T_CTOR: case T_SLICE: case T_ARRAY: case T_QUAL: case T_APP:
+    case T_TUPLE: case T_FN: case T_RESULT: case T_HOLE: case T_CONST: case X_UNSUPPORTED:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static int starts_type(const Tok *t)
+{
+    if (t->kind == TK_ID)
+        return !is_reserved(t) || tokis(t, "const");
+    return tokis(t, "&") || tokis(t, "^") || tokis(t, "&&") || tokis(t, "[") || tokis(t, "(") ||
+           tokis(t, "$");
+}
+
+static Node *type_r(Parser *p, int ao);
+static Node *prefix_type(Parser *p, int allow_fn);
+
+/* path = ident { "." ident }: a T_NAME, or a T_QUAL (s: "m.T") when qualified. */
+static Node *path_node(Parser *p)
 {
     Tok *t = take(p);
-    Node *n = mk(p, T_CTOR, t->line);
+    Node *n = mk(p, T_NAME, t->line);
+    const char *s = text(p, t);
 
-    n->s = text(p, t);
-    if (!tokis(peek(p), "(")) {
-        n->a = type_(p);
-        return n;
-    }
-    take(p);
-    if (takes_life(t) && peek(p)->kind == TK_ID && tokis(peek1(p), ",")) {
-        Tok *lt = take(p);
+    while (tokis(peek(p), ".") && peek1(p)->kind == TK_ID && !is_reserved(peek1(p))) {
+        size_t a = strlen(s);
+        const char *q;
+        char *j;
 
-        n->b = mk(p, T_LIFE, lt->line);
-        n->b->s = text(p, lt);
         take(p);
+        q = text(p, take(p));
+        j = arena_alloc(p->ar, a + strlen(q) + 2);
+        memcpy(j, s, a);
+        j[a] = '.';
+        strcpy(j + a + 1, q);
+        s = j;
+        n->kind = T_QUAL;
     }
-    n->a = type_(p);
-    expect(p, ")");
+    n->s = s;
     return n;
 }
 
-static Node *type_(Parser *p)
+/* A token that can follow the first operand of a const_expr type argument but never a type. */
+static int binop_tok(const Tok *t)
+{
+    static const char *const ops[] = {
+        "*", "/", "%", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "|", "&",
+        "^", "as", NULL
+    };
+
+    for (int i = 0; ops[i]; i++)
+        if (tokis(t, ops[i]))
+            return 1;
+    return 0;
+}
+
+/* type_arg = type | lifetime | const_expr | dyn_bound (grammar.md 2.5). The parser reads each
+   argument as a neutral term; which of the four it is depends on the constructor (Q109). */
+static Node *type_arg(Parser *p)
+{
+    Tok *t = peek(p);
+    size_t save = p->i;
+    Node *n;
+
+    if (tokis(t, "static")) {
+        take(p);
+        n = mk(p, T_LIFE, t->line);
+        n->s = "static";
+        return n;
+    }
+    if (t->kind == TK_NUM || t->kind == TK_FLOAT || t->kind == TK_CHAR || t->kind == TK_STR ||
+        t->kind == TK_DUR || tokis(t, "true") || tokis(t, "false") || tokis(t, "-") ||
+        tokis(t, "!") || tokis(t, "~"))
+        return expr(p);
+    n = type_(p);
+    if (binop_tok(peek(p))) {
+        p->i = save;
+        return expr(p);
+    }
+    if ((n->kind == T_NAME || n->kind == T_QUAL) && tokis(peek(p), "+")) {
+        Node *d = mk(p, T_DYN, n->line);
+
+        list_push(p->ar, &d->list, n);
+        while (accept(p, "+")) {
+            Tok *b = peek(p);
+
+            if (tokis(b, "static")) {
+                take(p);
+                n = mk(p, T_LIFE, b->line);
+                n->s = "static";
+            } else {
+                if (b->kind != TK_ID || is_reserved(b))
+                    unexpected(p, b, "a bound name");
+                n = path_node(p);
+            }
+            list_push(p->ar, &d->list, n);
+        }
+        return d;
+    }
+    return n;
+}
+
+/* Name(args) at the "(": a builtin constructor with the arguments the checker models becomes
+   T_CTOR (a: type, b: T_LIFE or NULL); every other application is T_APP (generic type, dyn_ref,
+   str(a), array(T, N), ...). */
+static Node *type_app(Parser *p, Node *name)
+{
+    Node *n = mk(p, T_APP, name->line);
+    int builtin = name->kind == T_NAME && ctor_name(name->s, strlen(name->s));
+
+    n->s = name->s;
+    expect(p, "(");
+    if (tokis(peek(p), ")"))
+        unexpected(p, peek(p), "a type argument");
+    for (;;) {
+        list_push(p->ar, &n->list, type_arg(p));
+        if (!accept(p, ",") || tokis(peek(p), ")"))
+            break;
+    }
+    expect(p, ")");
+    if (builtin && n->list.n == 1 && type_node(n->list.v[0])) {
+        n->a = n->list.v[0];
+    } else if (builtin && n->list.n == 2 && takes_life(n->s) && life_arg(n->list.v[0]) &&
+               type_node(n->list.v[1])) {
+        Node *l = n->list.v[0];
+
+        n->a = n->list.v[1];
+        n->b = mk(p, T_LIFE, l->line);
+        n->b->s = l->kind == T_HOLE ? "_" : l->s;
+    } else {
+        return n;
+    }
+    n->kind = T_CTOR;
+    n->list.n = 0;
+    return n;
+}
+
+/* After "(": fn_type, tuple or grouping (grammar.md 3 note 4). */
+static Node *paren_type(Parser *p, int allow_fn)
+{
+    Tok *open = take(p);
+    NodeList l = {0};
+    int trailing = 0;
+    Node *n;
+
+    if (!tokis(peek(p), ")")) {
+        for (;;) {
+            list_push(p->ar, &l, type_(p));
+            trailing = 0;
+            if (!accept(p, ","))
+                break;
+            trailing = 1;
+            if (tokis(peek(p), ")"))
+                break;
+        }
+    }
+    expect(p, ")");
+    if (tokis(peek(p), "->")) {
+        if (!allow_fn)
+            fail(p, peek(p)->line, "a function type after a prefix needs parentheses: write ptr((A) -> R)");
+        take(p);
+        n = mk(p, T_FN, open->line);
+        n->list = l;
+        n->a = type_(p);
+        return n;
+    }
+    if (l.n == 0)
+        failc(p, 111, open->line, "'()' is not a type: there is no empty tuple (void is the unit type)");
+    if (l.n == 1) {
+        if (trailing)
+            failc(p, 111, open->line, "a one-element tuple '(T,)' does not exist: write T");
+        return l.v[0];
+    }
+    n = mk(p, T_TUPLE, open->line);
+    n->list = l;
+    return n;
+}
+
+static Node *type_term(Parser *p, int allow_fn)
 {
     Tok *t = peek(p);
     Node *n;
 
-    if (is_ctor(t))
-        return ctor_type(p);
+    if (tokis(t, "("))
+        return paren_type(p, allow_fn);
     if (tokis(t, "[")) {
         take(p);
         if (accept(p, "]")) {
@@ -250,19 +422,117 @@ static Node *type_(Parser *p)
         n->b = type_(p);
         return n;
     }
+    if (tokis(t, "$")) {
+        take(p);
+        if (!p->quote)
+            failc(p, 103, t->line, "'$' outside a quote { ... } (splices exist only inside a quote)");
+        n = unsupported(p, "type splice", t->line);
+        n->a = mk(p, E_SPLICE, t->line);
+        n->a->a = mk(p, E_ID, peek(p)->line);
+        n->a->a->s = id(p);
+        return n;
+    }
     if (tokis(t, "*"))
         fail(p, t->line, "'*' type is not SafeC; use ptr(T)");
     if (t->kind == TK_ID) {
+        if (tokis(t, "_")) {
+            take(p);
+            return mk(p, T_HOLE, t->line);
+        }
         if (is_reserved(t))
             reserved_fail(p, t);
-        take(p);
-        n = mk(p, T_NAME, t->line);
-        n->s = text(p, t);
+        n = path_node(p);
+        if (tokis(peek(p), "("))
+            return type_app(p, n);
         return n;
     }
     if (t->kind == TK_EOF)
         fail(p, t->line, "bad type near end of file");
     fail(p, t->line, "bad type near '%.*s'", (int)t->len, t->p);
+}
+
+static Node *ctor_wrap(Parser *p, const Tok *t, const char *name, Node *inner)
+{
+    Node *n = mk(p, T_CTOR, t->line);
+
+    n->s = name;
+    n->a = inner;
+    return n;
+}
+
+/* prefix_type = prefix_op prefix_type | type_term. `&T` is ref(_, T) and `^T` is mut(_, T) with the
+   lifetime elided (kept as NULL, like ref(T)); `^[]T` is slice_mut(_, T) (language.md 4.3). */
+static Node *prefix_type(Parser *p, int allow_fn)
+{
+    Tok *t = peek(p);
+
+    if (tokis(t, "&&")) {
+        take(p);
+        return ctor_wrap(p, t, "ref", ctor_wrap(p, t, "ref", prefix_type(p, 0)));
+    }
+    if (tokis(t, "&")) {
+        take(p);
+        return ctor_wrap(p, t, "ref", prefix_type(p, 0));
+    }
+    if (tokis(t, "^")) {
+        take(p);
+        if (tokis(peek(p), "[") && tokis(peek1(p), "]")) {
+            take(p);
+            take(p);
+            return ctor_wrap(p, t, "slice_mut", type_(p));
+        }
+        return ctor_wrap(p, t, "mut", prefix_type(p, 0));
+    }
+    if (tokis(t, "const") && starts_type(peek1(p))) {
+        Node *n;
+
+        take(p);
+        n = mk(p, T_CONST, t->line);
+        n->a = prefix_type(p, 0);
+        return n;
+    }
+    if (t->kind == TK_ID && (tokis(t, "own") || tokis(t, "ptr") || tokis(t, "gc") ||
+                             tokis(t, "ref") || tokis(t, "mut")) &&
+        !tokis(peek1(p), "(") && starts_type(peek1(p))) {
+        const Tok *n1 = peek1(p);
+
+        if ((tokis(t, "ref") || tokis(t, "mut")) && n1->kind == TK_ID && !is_reserved(n1) &&
+            peek(p)[2].kind == TK_ID && !is_reserved(&peek(p)[2]))
+            fail(p, t->line, "'%.*s a T' is not SafeC; write %.*s(a, T)", (int)t->len, t->p,
+                 (int)t->len, t->p);
+        take(p);
+        return ctor_wrap(p, t, text(p, t), prefix_type(p, 0));
+    }
+    return type_term(p, allow_fn);
+}
+
+/* type = fn_type | result_type; `ao` is 0 for the target of `as`, where `or` is the level-11
+   fallback operator and not the type `T or E`. */
+static Node *type_r(Parser *p, int ao)
+{
+    Node *n = prefix_type(p, 1);
+
+    if (n->kind != T_FN && ao && tokis(peek(p), "or")) {
+        Node *r = mk(p, T_RESULT, peek(p)->line);
+
+        take(p);
+        r->a = n;
+        r->b = prefix_type(p, 0);
+        if (tokis(peek(p), "or"))
+            failc(p, 106, peek(p)->line, "'or' does not chain: parenthesise (T or E) or E");
+        return r;
+    }
+    return n;
+}
+
+static Node *type_(Parser *p)
+{
+    return type_r(p, 1);
+}
+
+static Node *cast_type(Parser *p)
+{
+    return type_r(p, 0);
 }
 
 /* ---- expressions -------------------------------------------------------- */
@@ -622,7 +892,7 @@ static Node *cast_level(Parser *p)
         Node *c = mk(p, E_CAST, at->line);
 
         c->a = e;
-        c->b = type_(p);
+        c->b = cast_type(p);
         e = c;
     }
     return e;

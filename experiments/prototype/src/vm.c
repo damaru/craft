@@ -1075,7 +1075,7 @@ static Node *inst_any(Vm *vm, const Node *n)
         return inst_block(vm, n);
     if (n->kind >= E_NUM && n->kind <= E_ARRLIT)
         return inst_expr(vm, n);
-    if (n->kind >= T_NAME && n->kind <= T_LIFETIME)
+    if (n->kind >= T_NAME && n->kind <= T_DYN)
         return node_clone(vm->ar, n, NULL);
     return shell(vm, n);
 }

@@ -25,6 +25,7 @@ typedef enum Kind {
     I_PROGRAM, I_CONST, I_STRUCT, I_FIELD, I_FN, I_EXTERN, I_PARAM,
     I_CALL, I_WHEN, I_LAW,
     T_NAME, T_CTOR, T_SLICE, T_ARRAY, T_LIFE, T_LIFETIME,
+    T_QUAL, T_APP, T_TUPLE, T_FN, T_RESULT, T_HOLE, T_CONST, T_DYN,
     E_NUM, E_STR, E_BOOL, E_NULL, E_ID, E_UN, E_BIN, E_CAST, E_DOT,
     E_INDEX, E_SLICE, E_CALL, E_QUOTE, E_SPLICE, E_LAMBDA, E_ARRLIT, E_SLIT, E_FINIT,
     S_BLOCK, S_DECL, S_RETURN, S_WHILE, S_IF, S_MATCH, S_ARM, S_UNSAFE,
@@ -69,6 +70,17 @@ typedef struct NodeList {
  *   T_ARRAY    a: length expr   b: element type
  *   T_LIFE     s: lifetime name
  *   T_LIFETIME (no slots)
+ *   T_QUAL     s: dotted path "m.T"                                   (gated: qualified type name)
+ *   T_APP      s: name  list: type_args (type, T_LIFE, const expr, T_DYN)   (gated: generic type application)
+ *   T_TUPLE    list: element types (two or more)                      (gated: tuple type)
+ *   T_FN       list: parameter types  a: result type                  (gated: function type)
+ *   T_RESULT   a: ok type  b: error type  (`T or E`)                  (gated: result type)
+ *   T_HOLE     (no slots)  `_` as a type or type argument             (gated: type hole)
+ *   T_CONST    a: pointee  (`const T`, Q120)                          (gated: const pointee)
+ *   T_DYN      list: path names, T_LIFE "static" (`R + Send`)          (gated: dyn bound)
+ *   T_CTOR forms made by the type parser: own ptr gc ref mut (prefix or call) and slice slice_mut
+ *              array (call) with one type argument, ref/mut/slice/slice_mut with a leading lifetime;
+ *              `&T` = ref(T), `^T` = mut(T), `^[]T` = slice_mut(T); `[]T` is T_SLICE.
  *   E_NUM      s: literal text
  *   E_STR      s: literal text, quotes included
  *   E_BOOL     s: "1" or "0"
