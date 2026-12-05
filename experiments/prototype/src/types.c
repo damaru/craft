@@ -245,7 +245,7 @@ static int hexval(char c)
     return -1;
 }
 
-/* Decodes a string literal with its quotes (spec 5): \n \t \r \0 \\ \" and \xHH. Returns 0, or -1
+/* Decodes a string literal with its quotes (spec 5): \n \t \r \0 \\ \" \' and \xHH. Returns 0, or -1
    for an unknown or malformed escape. out may be NULL, to validate only; *n gets the byte count. */
 int str_decode(const char *lit, unsigned char *out, size_t *n)
 {
@@ -264,6 +264,7 @@ int str_decode(const char *lit, unsigned char *out, size_t *n)
             case '0': v = 0; break;
             case '\\': v = '\\'; break;
             case '"': v = '"'; break;
+            case '\'': v = '\''; break;
             case 'x': {
                 int h = hexval(p[1]), l = h >= 0 ? hexval(p[2]) : -1;
 

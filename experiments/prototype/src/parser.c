@@ -30,17 +30,19 @@ static Node *stmt(Parser *p);
 static Node *item(Parser *p);
 static void push_item(Parser *p, NodeList *l, Node *it);
 
-_Noreturn static void fail(Parser *p, int line, const char *fmt, ...)
+_Noreturn static void failc(Parser *p, int code, int line, const char *fmt, ...)
 {
     va_list ap;
 
     p->d->line = line;
-    p->d->code = 114;
+    p->d->code = code;
     va_start(ap, fmt);
     vsnprintf(p->d->msg, sizeof p->d->msg, fmt, ap);
     va_end(ap);
     longjmp(p->jb, 1);
 }
+
+#define fail(p, line, ...) failc(p, 114, line, __VA_ARGS__)
 
 _Noreturn static void unexpected(Parser *p, const Tok *t, const char *want)
 {
@@ -95,13 +97,46 @@ static void expect(Parser *p, const char *s)
     p->i++;
 }
 
+/* A reserved word where a name is needed: E109 for `switch`, else E113 (language.md 15.2). */
+_Noreturn static void reserved_fail(Parser *p, const Tok *t)
+{
+    if (tokis(t, "switch"))
+        failc(p, 109, t->line, "'switch' is not SafeC; use 'match' (match x { 1 => { ... } default => { ... } })");
+    failc(p, 113, t->line, "reserved word '%.*s' cannot be used as a name", (int)t->len, t->p);
+}
+
 static Tok *expect_id(Parser *p)
 {
     Tok *t = peek(p);
 
     if (t->kind != TK_ID)
         unexpected(p, t, "a name");
+    if (is_reserved(t))
+        reserved_fail(p, t);
     return take(p);
+}
+
+/* `let`, `impl`, `trait`, `case` followed by a name or literal, and `do {`, at the start of a
+   statement or item are other languages' keywords (language.md 1.4): E113 names the SafeC form. */
+static void foreign_word(Parser *p, const Tok *t)
+{
+    const Tok *n = peek1(p);
+    int named = n->kind == TK_ID || n->kind == TK_NUM || n->kind == TK_STR;
+
+    if (t->kind != TK_ID)
+        return;
+    if (tokis(t, "let") && named)
+        failc(p, 113, t->line, "'let' is not SafeC; declare with 'const' (immutable) or 'var' (mutable)");
+    if (tokis(t, "impl") && named)
+        failc(p, 113, t->line, "'impl' is not SafeC; methods are 'fn Type.name(...)' and requirements are met with 'satisfy'");
+    if (tokis(t, "trait") && named)
+        failc(p, 113, t->line, "'trait' is not SafeC; write a 'requirement'");
+    if (tokis(t, "case") && named)
+        failc(p, 113, t->line, "'case' is not SafeC; match arms are 'pattern => { ... }' inside 'match'");
+    if (tokis(t, "do") && tokis(n, "{"))
+        failc(p, 113, t->line, "'do' is not SafeC; use 'while'");
+    if (tokis(t, "switch"))
+        reserved_fail(p, t);
 }
 
 static char *text(Parser *p, const Tok *t)
@@ -216,6 +251,8 @@ static Node *type_(Parser *p)
     if (tokis(t, "*"))
         fail(p, t->line, "'*' type is not SafeC; use ptr(T)");
     if (t->kind == TK_ID) {
+        if (is_reserved(t))
+            reserved_fail(p, t);
         take(p);
         n = mk(p, T_NAME, t->line);
         n->s = text(p, t);
@@ -366,6 +403,8 @@ static Node *primary(Parser *p)
     if (tokis(t, "quote") && tokis(peek(p), "{"))
         return quote_lit(p, t);
     if (tokis(t, "$")) {
+        if (!p->quote)
+            failc(p, 103, t->line, "'$' outside a quote { ... } (splices exist only inside a quote)");
         e = mk(p, E_SPLICE, t->line);
         e->a = mk(p, E_ID, peek(p)->line);
         e->a->s = id(p);
@@ -375,11 +414,15 @@ static Node *primary(Parser *p)
         return list_lit(p, t);
     if (tokis(t, "(") && lambda_ahead(p))
         return lambda_lit(p, t);
-    if (t->kind == TK_NUM) {
+    if (t->kind == TK_NUM || t->kind == TK_FLOAT) {
         e = mk(p, E_NUM, t->line);
         e->s = text(p, t);
         return e;
     }
+    if (t->kind == TK_CHAR)
+        return unsupported(p, "char literal", t->line);
+    if (t->kind == TK_DUR)
+        return unsupported(p, "duration literal", t->line);
     if (t->kind == TK_STR) {
         e = mk(p, E_STR, t->line);
         e->s = text(p, t);
@@ -401,6 +444,8 @@ static Node *primary(Parser *p)
         expect(p, ")");
         return e;
     }
+    if (is_reserved(t))
+        reserved_fail(p, t);
     if (t->kind == TK_ID && !p->nostruct && struct_lit_ahead(p))
         return struct_lit(p, t);
     if (t->kind == TK_ID) {
@@ -665,6 +710,7 @@ static Node *stmt(Parser *p)
     Node *lhs;
     const Tok *op;
 
+    foreign_word(p, t);
     if (tokis(t, "when") && tokis(peek1(p), "(")) {
         take(p);
         n = mk(p, S_WHEN, t->line);
@@ -726,6 +772,12 @@ static Node *stmt(Parser *p)
     }
     lhs = expr(p, 1);
     op = peek(p);
+    if (tokis(op, "&=") || tokis(op, "|=") || tokis(op, "^=") || tokis(op, "<<=") || tokis(op, ">>=")) {
+        take(p);
+        expr(p, 1);
+        expect(p, ";");
+        return unsupported(p, "bitwise compound assignment", t->line);
+    }
     if (tokis(op, "=") || tokis(op, "+=") || tokis(op, "-=") || tokis(op, "*=") || tokis(op, "/=") ||
         tokis(op, "%=")) {
         take(p);
@@ -910,6 +962,7 @@ static Node *item(Parser *p)
     const Tok *t = peek(p);
     Node *n;
 
+    foreign_word(p, t);
     if (tokis(t, "when") && tokis(peek1(p), "(")) {
         take(p);
         n = mk(p, I_WHEN, t->line);
