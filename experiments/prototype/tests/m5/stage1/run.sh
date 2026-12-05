@@ -7,7 +7,7 @@
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-repo=$(cd "$root/.." && pwd)
+repo=$(cd "$root/../borrowck" && pwd)
 safec=${SAFEC:-$root/build/safec}
 orig=$repo/tests/stage1
 tmp=$(mktemp -d) || exit 1

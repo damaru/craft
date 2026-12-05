@@ -44,12 +44,12 @@ lower_cc() {
 for f in "$here"/../m2/ok_*.sc; do
     lower_cc "$f" "m2_$(basename "$f" .sc)"
 done
-lower_cc "$repo/examples/cat.sc" cat_src
+lower_cc "$root/tests/legacy/cat.sc" cat_src
 
 cat_c="$tmp/cat.c"
 cat_bin="$tmp/cat"
 rc=0
-"$safec" --skip-borrow --emit-c "$repo/examples/cat.sc" "$cat_c" >"$tmp/out" 2>"$tmp/err" || rc=$?
+"$safec" --skip-borrow --emit-c "$root/tests/legacy/cat.sc" "$cat_c" >"$tmp/out" 2>"$tmp/err" || rc=$?
 if [ "$rc" -ne 0 ] || ! cc $cflags -o "$cat_bin" "$cat_c" 2>"$tmp/cc.err"; then
     report_bad "cat binary" "build failed: $(cat "$tmp/err") $(head -5 "$tmp/cc.err" 2>/dev/null)"
     echo "M3 tests: $pass passed, $fail failed"

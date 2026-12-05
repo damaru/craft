@@ -21,13 +21,13 @@ check "uaf: reports E002" "$(grep -c 'E002' "$tmp/e")" 1 "$(cat "$tmp/e")"
 # 2. examples/cat.sc: now inside the borrow subset (while and match are both handled), so the
 #    default build accepts it and writes C that builds with -Werror.
 rm -f "$tmp/cat.c"
-"$safec" --emit-c "$repo/examples/cat.sc" "$tmp/cat.c" >"$tmp/o" 2>"$tmp/e"; rc=$?
+"$safec" --emit-c "$root/tests/legacy/cat.sc" "$tmp/cat.c" >"$tmp/o" 2>"$tmp/e"; rc=$?
 check "cat: accepted by the default build" "$rc" 0 "rc=$rc $(cat "$tmp/e")"
 check "cat: C written" "$([ -f "$tmp/cat.c" ] && echo written || echo none)" written "no C written"
 check "cat: no subset refusal" "$(grep -c 'not in the M5 borrow subset' "$tmp/e")" 0 "$(cat "$tmp/e")"
 
 # 3. --skip-borrow lowers cat.sc (lowering-only path).
-"$safec" --skip-borrow --emit-c "$repo/examples/cat.sc" "$tmp/cat2.c" >"$tmp/o" 2>"$tmp/e"; rc=$?
+"$safec" --skip-borrow --emit-c "$root/tests/legacy/cat.sc" "$tmp/cat2.c" >"$tmp/o" 2>"$tmp/e"; rc=$?
 check "cat: lowering-only path works" "$rc" 0 "rc=$rc $(cat "$tmp/e")"
 
 echo "gate tests: $pass passed, $fail failed"

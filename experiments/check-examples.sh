@@ -58,14 +58,19 @@ echo "== prototype parse (informational) =="
 if [ ! -x "$SAFEC" ]; then
     echo "  prototype not built; run make -C experiments/prototype build"
 else
+    parsed=0
+    total=0
     for f in "$EX"/*.sc; do
+        total=$((total + 1))
         if "$SAFEC" --dump "$f" >/dev/null 2>&1; then
+            parsed=$((parsed + 1))
             echo "  $(basename "$f"): parses"
         else
             msg=$("$SAFEC" --dump "$f" 2>&1 | head -1)
             echo "  $(basename "$f"): not accepted by prototype ($msg)"
         fi
     done
+    echo "examples parsed by prototype: $parsed/$total"
 fi
 
 exit $status

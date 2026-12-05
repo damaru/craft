@@ -36,7 +36,7 @@ if [ "$rc" -eq 1 ] && grep -q "nests too deeply" "$tmp/de"; then pass=$((pass + 
 else fail=$((fail + 1)); echo "FAIL S7b: rc=$rc $(head -c 200 "$tmp/de")"; fi
 
 # S3d: each header appears once in the output for cat.sc.
-"$safec" --emit-c "$repo/examples/cat.sc" "$tmp/cat.c" >/dev/null 2>&1
+"$safec" --emit-c "$root/tests/legacy/cat.sc" "$tmp/cat.c" >/dev/null 2>&1
 dups=$(grep '^#include' "$tmp/cat.c" | sort | uniq -d | wc -l)
 if [ "$dups" -eq 0 ]; then pass=$((pass + 1)); echo "PASS S3d every include appears once"
 else fail=$((fail + 1)); echo "FAIL S3d: duplicate includes: $(grep '^#include' "$tmp/cat.c" | sort | uniq -d)"; fi

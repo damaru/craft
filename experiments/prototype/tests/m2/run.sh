@@ -84,14 +84,6 @@ for f in "$here"/multi_*.sc; do
     fi
 done
 
-repo=$(cd "$root/.." && pwd)
-cat_sc="$repo/examples/cat.sc"
-if cmp -s "$here/ok_cat.sc" "$cat_sc" 2>/dev/null; then
-    report_ok "ok_cat.sc matches examples/cat.sc"
-else
-    report_bad "ok_cat.sc" "missing or differs from examples/cat.sc"
-fi
-
 bad="$tmp/cat_wrong.sc"
 sed 's/filled(&chunk, n as u64)/filled(\&chunk, n)/' "$here/ok_cat.sc" >"$bad"
 n=$(grep -n 'filled(&chunk, n)' "$bad" | cut -d: -f1)

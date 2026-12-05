@@ -45,6 +45,7 @@ test: build
 	SAFEC=$(CURDIR)/build/safec sh tests/review6/run.sh
 	SAFEC=$(CURDIR)/build/safec sh tests/q41/run.sh
 	sh tests/san/run.sh
+	sh ../check-examples.sh
 
 clean:
 	rm -rf build

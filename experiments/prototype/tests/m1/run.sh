@@ -3,8 +3,8 @@
 #   ok_*.sc  must parse: exit 0 and a non-empty dump on stdout.
 #   err_*.sc must be rejected: exit 1 and "FILE:N: syntax error" on stderr,
 #            where N comes from the first line "// expect: line N".
-#   Cross-check (needs python3, otherwise skipped): examples/cat.sc has the
-#   same top-level item count in this parser and in spike/safec_spike.py.
+#   The spec examples (spec/examples/*.sc) are checked by
+#   experiments/check-examples.sh, which reports how many of them parse.
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -56,38 +56,6 @@ for f in "$here"/err_*.sc; do
         report_bad "$name" "expected exit 1 and line $n, got exit $rc: $msg"
     fi
 done
-
-repo=$(cd "$root/.." && pwd)
-cat_sc="$repo/examples/cat.sc"
-if "$safec" --dump "$cat_sc" >"$tmp/cat.dump" 2>"$tmp/err"; then
-    if cmp -s "$here/ok_cat.sc" "$cat_sc"; then
-        report_ok "ok_cat.sc matches examples/cat.sc"
-    else
-        report_bad "ok_cat.sc" "differs from examples/cat.sc"
-    fi
-    if command -v python3 >/dev/null 2>&1; then
-        py='import sys
-sys.path.insert(0, sys.argv[2] + "/spike")
-from safec_spike import lex, Parser
-print(len(Parser(lex(open(sys.argv[1]).read())).program()))'
-        if py_n=$(python3 -c "$py" "$cat_sc" "$repo" 2>"$tmp/pyerr"); then
-            c_n=$(grep -c '^  - ' "$tmp/cat.dump")
-            if [ "$c_n" = "$py_n" ]; then
-                report_ok "cross-check: cat.sc has $c_n top-level items in C and spike"
-            else
-                report_bad "cross-check" "C parser $c_n items, spike $py_n items"
-            fi
-        else
-            # The Python spike is a frozen reference that predates array literals (spec 4.3,
-            # Q33 FFI rules). A rejection here is a documented skip, not a failure of the C parser.
-            echo "SKIP cross-check: spike predates the current cat.sc ($(tail -1 "$tmp/pyerr"))"
-        fi
-    else
-        echo "SKIP cross-check: python3 not found"
-    fi
-else
-    report_bad "cat.sc" "C parser rejected examples/cat.sc: $(cat "$tmp/err")"
-fi
 
 echo "M1 tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

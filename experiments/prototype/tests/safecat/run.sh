@@ -34,7 +34,7 @@ cmp_case() {
     fi
 }
 
-if ! "$safec" --emit-c "$repo/examples/safe-cat.sc" "$tmp/sc.c" >"$tmp/o" 2>"$tmp/e"; then
+if ! "$safec" --emit-c "$repo/spike/safe-cat.sc" "$tmp/sc.c" >"$tmp/o" 2>"$tmp/e"; then
     bad "safe-cat passes the default build" "$(cat "$tmp/e")"
     echo "safe-cat tests: $pass passed, $fail failed"
     exit 1
