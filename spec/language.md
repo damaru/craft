@@ -627,7 +627,7 @@ At the top level of a unit:
 ### 6.7 Methods
 A method is a function declared with a type name before its name. The receiver is an explicit first parameter named `self`, with an explicit type.
 
-**Associated functions of builtin type constructors (Q166).** A builtin type constructor may have associated functions, declared in the prelude as intrinsic declarations: today only `gc`, with `gc.new(v)`, `gc.zeroed(T)`, `gc.try_new(v)` and `gc.from_box(p)` (§11.4, §13.1). `gc.name` resolves through the type constructor (Q128: a type gives an associated function), so it never names a module; user code cannot add associated functions to a builtin constructor.
+**Associated functions of builtin type constructors (Q166).** A builtin type constructor may have associated functions, declared in the prelude as intrinsic declarations: `gc`, with `gc.new(v)`, `gc.zeroed(T)`, `gc.try_new(v)` and `gc.from_box(p)` (§11.4, §13.1), and `str`, with `str.from_bytes(b)`, the unchecked byte view (`spec/lib/utf8.md`, B18). The integer types' prelude methods and `min_value()`/`max_value()` follow the same rule (Q179, §7.1 "Integer methods"). `gc.name` resolves through the type constructor (Q128: a type gives an associated function), so it never names a module; user code cannot add associated functions to a builtin constructor.
 
 **Lookup through a type alias (Q175).** A type alias is transparent (§6.5), so `Alias.name` and the method call `x.name(...)` look `name` up on the type the alias denotes, with the alias's arguments substituted: given `type Map(K: type, V: type) = HashMap(K, V, SipHash13);`, `Map.new()` is `HashMap(K, V, SipHash13).new()` and `m.get(k)` on a `Map(str, i32)` is `HashMap.get`. The alias adds no associated function of its own.
 

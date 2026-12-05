@@ -69,7 +69,7 @@ All functions are free functions of the module. None allocates, none traps on an
 
 ### As anchored (`memory.md` §4), with the B18 changes
 
-`memory.md` §4 still lists `from_bytes` (checked) and `from_bytes_unchecked`; B18 is library only, so the anchor wording is not rewritten and differs here (L-utf8-1).
+`memory.md` §4 lists the B18 names (`utf8.validate`, `str.from_bytes`) and the maximal-subparts rule.
 
 ```
 pub fn validate(a: lifetime, b: slice(a, u8)) -> Result(str(a), Utf8Err);
