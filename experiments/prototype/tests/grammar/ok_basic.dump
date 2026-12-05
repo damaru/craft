@@ -1,0 +1,61 @@
+program
+  - struct Point
+    - field x
+      a: type-name i32
+    - field y
+      a: type-name i32
+  - const LIMIT
+    a: type-name i32
+    b: num 10
+  - fn add
+    a: type-name i32
+    b: block
+      - return
+        a: binary +
+          a: id a
+          b: binary *
+            a: id b
+            b: num 2
+    - param a
+      a: type-name i32
+    - param b
+      a: type-name i32
+  - fn main
+    a: type-name i32
+    b: block
+      - decl s flag=1
+        a: type-name i32
+        b: num 0
+      - for i
+        a: num 0
+        b: block
+          - if
+            a: binary ==
+              a: binary %
+                a: id i
+                b: num 2
+              b: num 0
+            b: block
+              - assign +=
+                a: id s
+                b: call
+                  a: id add
+                  - id i
+                  - num 1
+            c: block
+              - assign -=
+                a: id s
+                b: num 1
+        c: id LIMIT
+      - while
+        a: binary >
+          a: id s
+          b: num 100
+        b: block
+          - assign =
+            a: id s
+            b: binary -
+              a: id s
+              b: num 1
+      - return
+        a: id s

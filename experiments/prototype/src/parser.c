@@ -35,6 +35,7 @@ _Noreturn static void fail(Parser *p, int line, const char *fmt, ...)
     va_list ap;
 
     p->d->line = line;
+    p->d->code = 114;
     va_start(ap, fmt);
     vsnprintf(p->d->msg, sizeof p->d->msg, fmt, ap);
     va_end(ap);
@@ -119,6 +120,34 @@ static Node *mk(Parser *p, Kind k, int line)
 
     n->file = p->file;
     return n;
+}
+
+/* A construct of grammar.md the back end does not model: check_program and the compile-time pass
+   reject it with E499 (ast_gate), so it never reaches the VM or lowering. */
+static Node *unsupported(Parser *p, const char *what, int line)
+{
+    Node *n = mk(p, X_UNSUPPORTED, line);
+
+    n->s = what;
+    return n;
+}
+
+/* Consumes the balanced {...} token tree at the cursor. */
+static void skip_tree(Parser *p)
+{
+    const Tok *open = peek(p);
+    int lvl = 0;
+
+    for (;;) {
+        const Tok *t = take(p);
+
+        if (t->kind == TK_EOF)
+            fail(p, open->line, "unbalanced '{' (no matching '}')");
+        if (tokis(t, "{"))
+            lvl++;
+        else if (tokis(t, "}") && --lvl == 0)
+            return;
+    }
 }
 
 /* ---- types -------------------------------------------------------------- */
@@ -646,6 +675,11 @@ static Node *stmt(Parser *p)
         if (accept(p, "else"))
             n->c = block(p);
         return n;
+    }
+    if (tokis(t, "select") && tokis(peek1(p), "{")) {
+        take(p);
+        skip_tree(p);
+        return unsupported(p, "select", t->line);
     }
     if (tokis(t, "for")) {
         take(p);

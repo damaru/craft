@@ -1717,6 +1717,8 @@ int check_program(const Node *prog, const char *file, Arena *ar, FILE *err)
     ck.file = file;
     ck.err = err;
     ck.prog = prog;
+    if (ast_gate(prog, file, err))
+        return 1;
     check_dups(&ck);
     for (int i = 0; i < prog->list.n; i++) {
         const Node *it = prog->list.v[i];

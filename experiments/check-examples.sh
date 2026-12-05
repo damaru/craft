@@ -3,7 +3,7 @@
 #
 # 1. Retired-syntax lint (blocking). Fails if an example uses a form the spec has
 #    removed. Patterns are listed below with the decision that retired them.
-# 2. Prototype parse (informational). Runs experiments/prototype `safec --dump` on
+# 2. Prototype parse (informational). Runs experiments/prototype `safec --parse-only` on
 #    each example. The prototype predates spec/grammar.md (Q114), so most examples
 #    are expected to fail; results are reported but do not fail this script.
 #    A full parse and type check of the examples needs a grammar.md-conformant
@@ -62,11 +62,11 @@ else
     total=0
     for f in "$EX"/*.sc; do
         total=$((total + 1))
-        if "$SAFEC" --dump "$f" >/dev/null 2>&1; then
+        if "$SAFEC" --parse-only "$f" >/dev/null 2>&1; then
             parsed=$((parsed + 1))
             echo "  $(basename "$f"): parses"
         else
-            msg=$("$SAFEC" --dump "$f" 2>&1 | head -1)
+            msg=$("$SAFEC" --parse-only "$f" 2>&1 | head -1)
             echo "  $(basename "$f"): not accepted by prototype ($msg)"
         fi
     done

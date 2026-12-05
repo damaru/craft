@@ -263,7 +263,7 @@ static void include_file(Ct *ct, const Node *call, const char *name, NodeList *d
     char *src;
     size_t len = 0;
     Node *sub;
-    Diag d = {0, ""};
+    Diag d = {0, 0, ""};
 
     if (name[0] == '/') {
         if (exists(name))
@@ -319,11 +319,13 @@ static void include_file(Ct *ct, const Node *call, const char *name, NodeList *d
         cfail(ct, call, "include: cannot read '%s'", path);
     sub = parse_program(src, len, path, ct->ar, &d);
     if (!sub) {
-        fprintf(ct->err, "%s:%d: syntax error: %s\n", path, d.line, d.msg);
+        diag_print(ct->err, path, &d);
         free(src);
         longjmp(ct->jb, 1);
     }
     free(src);
+    if (ast_gate(sub, path, ct->err))
+        longjmp(ct->jb, 1);
     ct->incpath[ct->ninc] = cp;
     ct->incname[ct->ninc] = path;
     ct->ninc++;

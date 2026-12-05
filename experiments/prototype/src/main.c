@@ -13,7 +13,7 @@
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: safec [-I DIR]... [--fuel N] [--stats] [--check | --dump] FILE.sc\n"
+    fprintf(stderr, "usage: safec [-I DIR]... [--fuel N] [--stats] [--check | --dump | --parse-only] FILE.sc\n"
                     "       safec [-I DIR]... [--fuel N] [--stats] --emit-c FILE.sc OUT.c\n"
                     "       safec --check-obligations FILE.sc\n"
                     "  --skip-borrow: test harness only (E3); skips the borrow obligations, so a program\n"
@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     char *src;
     size_t len;
     Arena ar = {NULL};
-    Diag d = {0, ""};
+    Diag d = {0, 0, ""};
     Node *prog;
     const char *file = NULL;
     const char *out = NULL;
@@ -48,6 +48,7 @@ int main(int argc, char **argv)
     int stats = 0;
     int emit = 0;
     int dump = 0;
+    int parse_only = 0;
     int oblig = 0;
     int skip_borrow = 0;
     int rc = 0;
@@ -55,6 +56,8 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--check") == 0)
             dump = 0;
+        else if (strcmp(argv[i], "--parse-only") == 0)
+            parse_only = 1;
         else if (strcmp(argv[i], "--skip-borrow") == 0)
             skip_borrow = 1; /* lowering-only tests; never used for a real build */
         else if (strcmp(argv[i], "--check-obligations") == 0)
@@ -100,7 +103,11 @@ int main(int argc, char **argv)
     prog = parse_program(src, len, file, &ar, &d);
     free(src);
     if (!prog) {
-        fprintf(stderr, "%s:%d: syntax error: %s\n", file, d.line, d.msg);
+        diag_print(stderr, file, &d);
+        rc = 1;
+    } else if (parse_only) {
+        rc = 0;
+    } else if (!dump && ast_gate(prog, file, stderr)) {
         rc = 1;
     } else {
         CtCfg cfg;

@@ -44,6 +44,7 @@ test: build
 	SAFEC=$(CURDIR)/build/safec sh tests/spec3/run.sh
 	SAFEC=$(CURDIR)/build/safec sh tests/review6/run.sh
 	SAFEC=$(CURDIR)/build/safec sh tests/q41/run.sh
+	SAFEC=$(CURDIR)/build/safec sh tests/grammar/run.sh
 	sh tests/san/run.sh
 	sh ../check-examples.sh
 

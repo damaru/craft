@@ -6,6 +6,7 @@
 
 typedef struct Diag {
     int line;
+    int code;      /* E1xx number of a syntax error (spec/language.md 15.2) */
     char msg[256];
 } Diag;
 
@@ -28,6 +29,7 @@ typedef enum Kind {
     E_INDEX, E_SLICE, E_CALL, E_QUOTE, E_SPLICE, E_LAMBDA, E_ARRLIT, E_SLIT, E_FINIT,
     S_BLOCK, S_DECL, S_RETURN, S_WHILE, S_IF, S_MATCH, S_ARM, S_UNSAFE,
     S_ASSIGN, S_EXPR, S_FOR, S_WHEN,
+    X_UNSUPPORTED,
     N_KINDS
 } Kind;
 
@@ -116,5 +118,9 @@ Node *node_new(Arena *ar, Kind k, int line);
 Node *node_clone(Arena *ar, const Node *n, const Org *org);
 void list_push(Arena *ar, NodeList *l, Node *n);
 void ast_dump(FILE *fp, const Node *n);
+void diag_print(FILE *fp, const char *file, const Diag *d);
+/* Prints E499 for the first X_UNSUPPORTED node under n (a construct the back end does not model)
+   and returns 1, or returns 0 when there is none. Callers run it before anything executes or lowers n. */
+int ast_gate(const Node *n, const char *file, FILE *err);
 
 #endif

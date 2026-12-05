@@ -88,7 +88,11 @@ static void push(Toks *t, TokKind k, const char *p, size_t len, int line)
 static void bad_char(Diag *d, int line, unsigned char c)
 {
     d->line = line;
-    if (c >= 0x20 && c < 0x7f)
+    d->code = 100;
+    if (c == '#') {
+        d->code = 110;
+        snprintf(d->msg, sizeof d->msg, "C preprocessor directive; SafeC has no '#' (use include(\"file.sc\") or pragma)");
+    } else if (c >= 0x20 && c < 0x7f)
         snprintf(d->msg, sizeof d->msg, "unexpected character '%c'", c);
     else
         snprintf(d->msg, sizeof d->msg, "unexpected byte 0x%02X", c);
@@ -156,6 +160,7 @@ int lex(const char *src, size_t n, Toks *out, Diag *d)
             kind = TK_STR;
             if (!scan_string(src, n, &pos, &line)) {
                 d->line = tl;
+                d->code = 100;
                 snprintf(d->msg, sizeof d->msg, "unterminated string literal");
                 toks_free(out);
                 return -1;

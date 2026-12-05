@@ -163,7 +163,7 @@ static const char *const KIND_NAME[N_KINDS] = {
     [S_BLOCK] = "block", [S_DECL] = "decl", [S_RETURN] = "return",
     [S_WHILE] = "while", [S_IF] = "if", [S_MATCH] = "match", [S_ARM] = "arm",
     [S_UNSAFE] = "unsafe", [S_ASSIGN] = "assign", [S_EXPR] = "expr-stmt",
-    [S_FOR] = "for", [S_WHEN] = "when",
+    [S_FOR] = "for", [S_WHEN] = "when", [X_UNSUPPORTED] = "unsupported",
 };
 
 static void dump_node(FILE *fp, const Node *n, int depth, const char *label)
@@ -187,4 +187,38 @@ static void dump_node(FILE *fp, const Node *n, int depth, const char *label)
 void ast_dump(FILE *fp, const Node *n)
 {
     dump_node(fp, n, 0, "");
+}
+
+void diag_print(FILE *fp, const char *file, const Diag *d)
+{
+    fprintf(fp, "%s:%d: syntax error[E%d]: %s\n", file, d->line, d->code ? d->code : 114, d->msg);
+}
+
+static const Node *find_unsup(const Node *n)
+{
+    const Node *r;
+
+    if (n->kind == X_UNSUPPORTED)
+        return n;
+    if (n->a && (r = find_unsup(n->a)) != NULL)
+        return r;
+    if (n->b && (r = find_unsup(n->b)) != NULL)
+        return r;
+    if (n->c && (r = find_unsup(n->c)) != NULL)
+        return r;
+    for (int i = 0; i < n->list.n; i++)
+        if ((r = find_unsup(n->list.v[i])) != NULL)
+            return r;
+    return NULL;
+}
+
+int ast_gate(const Node *n, const char *file, FILE *err)
+{
+    const Node *u = find_unsup(n);
+
+    if (!u)
+        return 0;
+    fprintf(err, "%s:%d: error[E499]: not supported by the prototype: %s\n",
+            u->file ? u->file : file, u->line, u->s ? u->s : "construct");
+    return 1;
 }
