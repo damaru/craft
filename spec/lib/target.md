@@ -54,8 +54,8 @@ pub const HAS_C_MEM:    bool;      // the toolchain provides memcpy, memmove, me
 // OS-binding capabilities (new, consistency pass; requested by std/os, used by std/fs, std/process, std/net, std/time).
 // Each is the value of the macro `SC_HAS_<NAME>` of the selected OS binding (`std/os` §9.2); all are false when HOSTED is false.
 pub const HAS_ARGS:          bool;    // os.args
-pub const HAS_ENV_READ:      bool;    // os.env_get (C99 getenv)
-pub const HAS_ENV:           bool;    // os.env_vars, env_set, env_remove
+pub const HAS_ENV_READ:      bool;    // os.env_get (the snapshot of sc_os_init; C99 getenv in the stdc profile)
+pub const HAS_ENV:           bool;    // os.env_vars, c_setenv, c_unsetenv (Q174)
 pub const HAS_CWD:           bool;    // os.cwd, set_cwd, exe_path, temp_dir, home_dir, pid, hostname, parallelism (host-query group)
 pub const HAS_SIGNALS:       bool;    // os.Signals (polling at least)
 pub const HAS_SIGNALS_POSIX: bool;    // signals beyond Interrupt and Terminate

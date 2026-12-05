@@ -145,7 +145,7 @@ pub fn Dyn.set(self: mut(Dyn), key: Dyn, value: Dyn);
 ```
 
 - `List`: the key must be `Int`; `has` is `0 <= key < len`; `get` returns the element; `set` replaces element `key` and requires `0 <= key < len` (it does not extend; use `push`).
-- `Map`: the key must be `Str` (keys are compared byte-wise); `has` tests presence; `get` returns the value; `set` inserts or replaces, a replaced key keeps its position.
+- `Map`: the key must be `Str` (keys are compared byte-wise); `has` tests presence; `get` returns the value; `set` inserts or replaces, a replaced key keeps its position. **Order (Q175):** a `Map` iterates (`keys`, the iterator of §6.6, `std/json`) in insertion order; `remove` keeps the order of the other entries.
 - Any other receiver tag, or a key of the wrong tag, makes `has` false; `get` and `set` trap (`requires` and tag error). `d[k]` in value context is `get`; `d[k] = v` is `set` (the receiver of `set` is `mut(Dyn)`, so the base `d` of an assignment must be a `var` or a `mut` borrow even though the update goes through shared interior cells).
 - **Nested writes.** `d[k][j] = v` is E505 in a static file (`Dyn` has no `IndexMut`); write `var inner = d[k]; inner[j] = v;`. The update is visible through `d` because both handles name one object (`dyn.md` §2.3, Q128). Dynamic files rewrite it automatically.
 - Complexity: list O(1); map expected O(1).
@@ -233,7 +233,7 @@ fn demo() -> i64 {
 
 ## 11. Open questions
 
-1. **L-dyn-1: `DynMap` iteration and key order.** `dyn.md` is silent; `Map` is Q17. `std/json` output order is the `DynMap` order. Options: insertion order (recommended: round-trips configuration files in the order written, deterministic); unspecified.
+1. **L-dyn-1: `DynMap` iteration and key order.** `dyn.md` is silent; `Map` is Q17. `std/json` output order is the `DynMap` order. Options: insertion order (recommended: round-trips configuration files in the order written, deterministic); unspecified. **Resolved (Q175):** insertion order, as for `Map` (`map.md` §7); equality (`deep_eq`) ignores it.
 2. **L-dyn-2: key tags of `DynMap`.** `dyn.md` §2.3 says a map is read "by `Str` key" but §3 allows `map{ k: v }` with any key expression "usually a string literal". Recommended: `Str` keys only (`set` with another tag traps); allowing `Int` keys would break JSON and `keys()` typing.
 3. **L-dyn-3: storage of `DynList`/`DynMap`.** **Resolved (Q137):** `Vec`/`Map` are always owners with `Drop`, so `DynList`/`DynMap` use private collectable storage built in `unsafe` on the binding's collected allocation of a byte count (`language.md` §11.4); safe user-built GC vectors are a non-goal.
 4. **L-dyn-4: `Dyn.from(str)` for borrowed text and `IntoDyn(str(static))`.** Only literals box without a copy. Recommended unchanged; `str_copy` for the rest.

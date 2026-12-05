@@ -28,12 +28,13 @@ The qualifier `utf8` gives `utf8.from_bytes`, `utf8.is_valid`, `utf8.decode`, `u
 ## Types
 
 ```
+pragma(non_exhaustive)
 pub enum Utf8ErrKind { Empty, Truncated, InvalidLead, InvalidContinuation, Overlong, Surrogate, OutOfRange }   // (new)
 pub struct Utf8Err { pub at: usize, pub kind: Utf8ErrKind }                                                     // (Q162)
 pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
 ```
 
-- `Utf8Err` and `Utf8ErrKind` (Q162, `memory.md` §4): plain value types, `Copy`, `Zeroable` (first variant `Empty`), `Send`, `Sync`, no drop. `at` is the byte offset of the first byte of the ill-formed sequence (for `from_bytes` and `is_valid` this is also the length of the longest valid prefix). `kind`:
+- `Utf8Err` and `Utf8ErrKind` (Q162, `memory.md` §4): plain value types, `Copy`, `Zeroable` (first variant `Empty`), `Send`, `Sync`, no drop. `Utf8ErrKind` is declared `pragma(non_exhaustive)` (Q173): outside this unit a `match` on it needs a `default` arm (E322), and kinds are only appended (`lib/README.md` Conventions). `at` is the byte offset of the first byte of the ill-formed sequence (for `from_bytes` and `is_valid` this is also the length of the longest valid prefix). `kind`:
   - `Empty`: input has no bytes (only `decode`);
   - `Truncated`: the input ends inside an otherwise valid sequence;
   - `InvalidLead`: the byte cannot start a sequence (`0x80..0xBF`, `0xC0`, `0xC1`, `0xF5..0xFF`);

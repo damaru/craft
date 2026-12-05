@@ -2,8 +2,9 @@
 //
 // Not compiled. It shows a generic struct (spec/generics.md §1), a key requirement
 // imported from std/hash (Q156) and generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
-// (§7.1), and field drops (spec/memory.md §2a). std/map's real iteration order and hash
-// function are open (Q17); this version keeps entries in insertion order.
+// (§7.1), and field drops (spec/memory.md §2a). std/map iterates in insertion order and
+// hashes with a keyed SipHash13 through the streaming Hash/Hasher of std/hash (Q175);
+// this version keeps entries in insertion order and uses a fixed key for brevity.
 //
 // Layout: `entries` holds the pairs densely; `index` is an open-addressed table whose
 // slots hold 0 for empty or an entry position + 1. Linear probing; the table doubles
@@ -37,7 +38,9 @@ pub fn Map(K: type, V: type).new() -> Map(K, V) where Hash(K), Copy(K), Copy(V) 
 // The table slot holding `k`, or the empty slot where `k` belongs.
 fn Map(K: type, V: type).slot_of(self: ref(Map(K, V)), k: K) -> usize where Hash(K), Copy(K), Copy(V) {
     const cap = self.index.len();
-    var j = (Hash.hash(&k) % (cap as u64)) as usize;
+    var h = SipHash13.keyed(0, 0);          // std/map builds H.keyed(k0, k1) from the table's seeded key
+    Hash.hash(SipHash13, &k, ^h);
+    var j = (h.finish() % (cap as u64)) as usize;
     for _n in 0..cap {
         const p = self.index[j];
         if p == 0 { return j; }
@@ -115,7 +118,7 @@ satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy
 // A key type declared in this unit may satisfy Hash here (place 2); its PartialEq and Eq
 // satisfactions (by derive) are omitted from the sketch.
 pub struct Key { id: u32 }
-fn hash_key(x: ref(Key)) -> u64 { return (x.id as u64) * 0x9E3779B97F4A7C15; }
+fn hash_key(H: type, x: ref(Key), h: mut(H)) where Hasher(H) { Hash.hash(H, &x.id, h); }
 satisfy Hash(Key) { const hash = hash_key; }
 
 fn demo() -> u32 {

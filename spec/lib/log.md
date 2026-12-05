@@ -26,6 +26,7 @@ In scope under `log`: `Level`, `Field`, `Value`, `Record`, `Sink`, `Logger`, `Fi
 ## 4. Types
 
 ```
+pragma(non_exhaustive)
 pub enum Level { Error, Warn, Info, Debug, Trace }
 pub enum LineFormat { Text, Json }
 pub enum Value(a: lifetime) { Str(str(a)), I64(i64), U64(u64), F64(f64), Bool(bool) }
@@ -43,7 +44,7 @@ pub struct NullSink { }
 pub enum LogErr { Syntax(usize), UnknownLevel(usize) }
 ```
 
-- `Level`: plain enum, `Copy`, `Zeroable` (`Error`), `Send`, `Sync`, `PartialEq`/`Eq` by the plain-enum rule and `PartialOrd`/`Ord` satisfied here in declaration order (**verbosity order**: `Error < Warn < Info < Debug < Trace`). A level `l` is enabled by a maximum `m` when `l <= m`; "off" is `None` in an `Option(Level)`.
+- `Level`: plain enum, `Copy`, `Zeroable` (`Error`), `Send`, `Sync`, `PartialEq`/`Eq` by the plain-enum rule and `PartialOrd`/`Ord` satisfied here in declaration order (**verbosity order**: `Error < Warn < Info < Debug < Trace`). A level `l` is enabled by a maximum `m` when `l <= m`; "off" is `None` in an `Option(Level)`. `Level` is declared `pragma(non_exhaustive)` (Q173): outside this unit a `match` on it needs a `default` arm (E322), and a level is only appended after `Trace` (`lib/README.md` Conventions).
 - `Value`, `Field`, `Record`: views over caller data for one call; `Copy`, `Send`, `Sync`, not owners, not `Zeroable` (they hold `str`/`slice`), not GC-carrying. A `Record` is created by `emit` and lives only for the call: a `Sink` must not keep it, because it borrows the message and field storage of the caller (E017).
 - `Target`: a `str(static)` name, `Copy`, `Send`, `Sync`; all fields static, so `const NET: log.Target = log.target("net.http");` is a legal top-level constant (§6.2).
 - `Filter`, `Logger`: owners (`Drop` through `Vec`, `String`, `dyn_own`); not `Copy`; `Send` and `Sync` (a `Logger` is shared by `ref` between tasks: `Sink` objects are required `Send + Sync`, `Filter` is read-only after construction). Not GC-carrying. `Logger` lowers to a C struct of the `Filter` (vector + level) and the `dyn_own` pair (`void *`, vtable pointer).

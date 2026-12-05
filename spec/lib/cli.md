@@ -177,8 +177,8 @@ fn main() -> i32 {
 
 - **L-cli-1** Tier and split. **Resolved (Q171):** one file, Tier 2; `parse_or_exit` is a binding-backed item (E214 at the call when the OS binding is not selected), the parser is usable everywhere.
 - **L-cli-2** Derive-style interface (a struct with field attributes generating `Cmd` and a typed result) belongs to `std/derive` (`fn @` over `std/meta` reflection); it needs field attributes, which the grammar lacks. Deferred.
-- **L-cli-3** Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` and force `Matches` to own strings (the values would no longer all borrow from `argv`). Deferred; programs read the environment and pass the value as the default.
-- **L-cli-4** `FromArg(Duration)` requires units. Alternative: also accept a bare integer as milliseconds, matching `u64`-millisecond literals; rejected because `--timeout 5` would silently mean 5 ms.
+- **L-cli-3** Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` (which returns `str(static)` from the environment snapshot, Q174, so values would still borrow, though not from `argv`). Deferred; programs read the environment and pass the value as the default.
+- **L-cli-4** `FromArg(Duration)` requires units. Alternative: also accept a bare integer as milliseconds, matching `u64`-millisecond literals; rejected because `--timeout 5` would silently mean 5 ms. **Resolved (Q173):** units stay mandatory; the parsed `Duration` is bridged to a `timeout_ms: u64` parameter by `as_ms_ceil()` (rounds up, saturates), and `0` means poll, never "forever" (`std/time` §Timeout convention).
 - **L-cli-5** Help wrapping at terminal width: needs terminal queries (`isatty`, `ioctl`); deferred, v1 is width-independent.
 - **L-cli-6** Unknown name in `Matches.flag` etc.: trap (this file) vs return `false`/`None`. Trap catches typos at the first run; `None` hides them. Recommended: trap.
 - **L-cli-7** `ErrFrom(AppErr, CliErr)` boilerplate; a derive could generate it. Not a cli decision.

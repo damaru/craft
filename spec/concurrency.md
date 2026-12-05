@@ -103,7 +103,7 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
   - `sleep(d: u64) -> Result(void, Cancelled)` (a `void` payload, constructed `Ok()`, `spec/language.md` §4.3c, Q126);
   - `checkpoint() -> Result(void, Cancelled)`, which returns at once;
   - `Channel` `send` and `recv`, `Mutex.lock`, `RwLock.read`/`write` (§5), and the `cancelled` arm of `select` (§5.5);
-  - `libsafec` I/O functions that are documented as cancellable.
+  - `libsafec` I/O functions that are cancellation points. The OS binding contract, `spec/bindings.md` §3.4, defines which operations those are (Q175), and the documentation of every library function states whether it is one.
   The non-cancellable twins `Mutex.lock_nc`, `RwLock.read_nc` and `RwLock.write_nc` (§5.1, §5.2, Q144) never report cancellation.
   Once the flag is set, every later cancellable operation in that task returns its cancelled result without blocking. A task that never performs one runs to completion. The task code propagates cancellation with `?` or handles it.
 - **Blocking foreign calls are not cancellable.** A foreign function (§13.3 of `spec/language.md`) or a non-cancellable `libsafec` call that blocks does not observe the flag, so a `scope timeout(d)` waits at its barrier until such a call returns, which may be never. A program that needs a bounded wait uses non-blocking foreign calls, or a cancellable `libsafec` wrapper.

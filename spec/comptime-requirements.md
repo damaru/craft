@@ -45,7 +45,7 @@ in `language.md` (§3.2, §3.5, §15.2, Annex A Q168 and Annex B), `spec/lib/met
    links when they are named on the command line or in the target file (Q158). There is no
    package manifest; package management is out of scope.
 7. **CR-8.** Compile-time code sees only a deterministic iteration order for `Map` and `Set`
-   (insertion order), whatever B10/Q17 decides for run-time code. Compile-time code also has no
+   (insertion order, which is also the run-time order since Q175). Compile-time code also has no
    `time`, `rand`, environment, network or process access (A10).
 8. **File status.** This file is a tracked, decided record.
 
@@ -224,8 +224,8 @@ without a hand-written marshalling layer.
 
 **Decision: adopted (Q168).** Compile-time code is deterministic: no `time`, `rand`,
 environment, network or process access (A10). Compile-time code sees `Map` and `Set` only in a
-deterministic order, **insertion order**, whatever B10/Q17 decides for run-time code (`language.md`
-§3.2). The build report records generated artifacts, their inputs and hashes, and diagnostics
+deterministic order, **insertion order**, which is also the run-time order (Q175, resolving Q17;
+`language.md` §3.2). The build report records generated artifacts, their inputs and hashes, and diagnostics
 name both the macro definition and the call site.
 
 Needed by: all paths.

@@ -112,21 +112,22 @@ One call per requirement family (there is no attribute syntax, L-derive-6): `der
 pub fn @derive_hash(T: type) -> decl;
 ```
 
-Writes `Hash(T)` (`std/hash`: `requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; law consistent(a: ref(T), b: ref(T)) -> ...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
+Writes `Hash(T)` (`std/hash`, streaming form of Q175: `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) -> ...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
+
+The operation has its own type parameter `H`, which a closure literal cannot declare (`rules.md` B.3), so the derive emits the satisfaction and one generated generic function that it binds (Q152 splices):
 
 ```
+fn Point.derived_hash(H: type, x: ref(Point), h: mut(H)) where hashmod.Hasher(H) {
+    hashmod.Hash.hash(H, &x.x, h);               // hashmod: std/hash, resolved at the definition site
+    hashmod.Hash.hash(H, &x.y, h);
+}
 satisfy Hash(Point) {
-    const hash = (x: ref(Point)) -> u64 => {
-        var h: u64 = 0;
-        h = hashmod.combine(h, Hash.hash(&x.x));   // hashmod: std/hash, resolved at the definition site
-        h = hashmod.combine(h, Hash.hash(&x.y));
-        return h;
-    };
+    const hash = Point.derived_hash;
     law consistent by test(sample(256));
 }
 ```
 
-The combination is normative: start value `0`, then `h = combine(h, Hash.hash(&field))` over the fields in declaration order, where `combine` is the order-dependent function of `std/hash` (`combine(seed, h)`, fixed there with wrapping 64-bit arithmetic, so the result is the same on every target). For a tagged or plain enum the variant number is combined first, `h = combine(h, tag as u64)`, then the payload elements of that variant in order. A struct or variant with no fields hashes to `0` (or to `combine(0, tag)`). The hash is not keyed and gives no defence against adversarial keys; `std/hash` and `std/map` own seeding (L-hash-3). The one law of `Hash`, `consistent` (equal values hash equally), holds by construction when every field's `Hash` is consistent with its `Eq` and the `Eq` is the derived one, and is `by test(sample(256))` like the other derived laws.
+The writing order is normative and is the prefix-free encoding of `std/hash` (`hash.md` §Requirements, Encodings): the fields are written in declaration order, each by its own `Hash`, and nothing else is written for a struct (a struct with no fields writes no bytes). For a tagged or plain enum the **variant index** is written first, as a `u32` little-endian (declaration order from 0), then the payload elements of that variant in order. There is no `combine` and no per-type seed: the bytes go to whatever hasher the caller passes, and the key lives in that hasher (`Hasher.keyed`), so a derived `Hash` is as DoS-resistant as the hasher of the table (`SipHash13` for `Map`; `std/hash` and `std/map` own seeding, L-hash-3). The one law of `Hash`, `consistent` (equal values write equal byte logs), holds by construction when every field's `Hash` is consistent with its `Eq` and the `Eq` is the derived one, and is `by test(sample(256))` like the other derived laws.
 
 ### 5.4 `derive_format`
 

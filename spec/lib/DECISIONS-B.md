@@ -114,7 +114,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
 - **Refuse options that break IEEE semantics:** the driver rejects `-ffast-math`, `-Ofast`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fassociative-math` and `/fp:fast` with a build error that names the option and §4.1. They break language semantics (for example `NaN != NaN` and the Q140 float `PartialEq`), not just reproducibility.
 - **Unknown C compiler:** warning in the build report: "floating-point contraction not controlled: results may differ from the IEEE semantics of §4.1".
 
-## B7 + B8. `IoErr` and timeouts — decided. Applied: pending (Q173).
+## B7 + B8. `IoErr` and timeouts — decided. Applied: Q173.
 
 - **`IoErr`** stays one `Copy` struct `{ kind: IoErrKind, os: i32 }` in `std/rw`, the single `?` path across io, fs, os, process and net. `NetErr` keeps its explicit `to_io()`. `os` holds the platform code's 32-bit pattern, so `as u32` recovers Windows `DWORD`/`HRESULT` values.
 - **New language item pragma `pragma(non_exhaustive)`,** written before an `enum` declaration:
@@ -136,7 +136,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
   - time.md (bridge); sync.md, process.md, net.md (0 = poll, separate no-timeout operations);
   - resolve L-io-2, L-fs-1, L-net-6, L-time-1, L-process-2, L-sync-8, L-cli-4.
 
-## B9 + B13. Path parameters and OS text encodings — decided. Applied: pending (Q174).
+## B9 + B13. Path parameters and OS text encodings — decided. Applied: Q174.
 
 - **B9, path parameters:** fs, io and process take `str` in v1. `AsPath` comes later and goes to group C as C23. When it does come, it is a determining requirement in `std/path`, or in a Tier 1 path-core.
   - The later change is source-compatible for calls, because `P = str` is inferred.
@@ -162,7 +162,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
   - resolve L-fs-2, L-io-6, L-path-3, L-os-3, L-os-4, L-os-7, L-os-8, L-fs-3;
   - Q174 row.
 
-## B10 + B11. Hashing, `Map` order (Q17) and I/O cancellation — decided. Applied: pending (Q175, resolves Q17).
+## B10 + B11. Hashing, `Map` order (Q17) and I/O cancellation — decided. Applied: Q175 (resolves Q17).
 
 ### Iteration order (Q17)
 

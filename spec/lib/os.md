@@ -25,25 +25,28 @@ After the import `os.args`, `os.env_get`, `os.cwd`, `os.exit`, `os.Signals` and 
 
 ```
 pub struct Args { pos: usize, n: usize }
-pub enum Signal { Interrupt, Terminate, Hangup, Quit, User1, User2, Alarm, Child, WindowChange, Pipe }
+pub struct EnvVars { pos: usize }
+pub enum Signal { Interrupt, Terminate, Hangup, Quit, User1, User2, Alarm, WindowChange, Pipe }   // no Child: std/process owns child reaping (Q174)
 pub struct SignalSet { bits: u32 }
 pub struct Signals { set: SignalSet, id: usize }
 pub struct RawPrev { disp: ptr void, sig: Signal }
 ```
 
 - `Args`: iterator over the program's arguments. `Copy`, `Zeroable`, `Send`, `Sync`; not an owner. A private snapshot index only; the strings live in static storage of the program (§6, `args`).
-- `Signal`: plain enum (`Copy`, `Zeroable`, `Eq`, `Send`, `Sync`; it satisfies `PartialEq`/`Eq` by the compiler's plain-enum rule, `spec/generics.md` §4). It names only signals that are *asynchronous and safely observable*; the synchronous fault signals (`SIGSEGV`, `SIGFPE`, `SIGILL`, `SIGBUS`, `SIGABRT`) are not members, because the program cannot continue after them (`spec/language.md` §14.2). `Interrupt` is `SIGINT` or console Ctrl-C/Ctrl-Break; `Terminate` is `SIGTERM` or console close/logoff/shutdown. The other eight exist on POSIX targets only (`HAS_SIGNALS_POSIX`, §9.3).
+- `EnvVars`: iterator over the environment snapshot (§6.2): `Copy`, `Zeroable`, `Send`, `Sync`; not an owner; `pos` is a private index into the binding's snapshot.
+- `Signal`: plain enum (`Copy`, `Zeroable`, `Eq`, `Send`, `Sync`; it satisfies `PartialEq`/`Eq` by the compiler's plain-enum rule, `spec/generics.md` §4). It names only signals that are *asynchronous and safely observable*; the synchronous fault signals (`SIGSEGV`, `SIGFPE`, `SIGILL`, `SIGBUS`, `SIGABRT`) are not members, because the program cannot continue after them (`spec/language.md` §14.2). `Interrupt` is `SIGINT` or console Ctrl-C/Ctrl-Break; `Terminate` is `SIGTERM` or console close/logoff/shutdown. The other seven exist on POSIX targets only (`HAS_SIGNALS_POSIX`, §9.3).
 - `SignalSet`: bit set of `Signal` (bit `i` for the `i`-th variant). `Copy`, `Zeroable` (all-zero is the empty set), `Eq`, `Send`, `Sync`.
 - `Signals`: a **watch** on a set of signals (§6.5). An owner: satisfies `Drop`, not `Copy`, not `Zeroable`. `Send` (it may be moved to the task that waits) and `Sync` (`pending`/`take` use atomics). Not GC-carrying. Not C-ABI-compatible; the field `id` indexes a binding-owned table.
 - `RawPrev`: the previous disposition returned by the `unsafe` raw installer (§6.6). `Copy`, neither `Send` nor `Sync` (it contains a `ptr`).
 
 ## 5. Requirements
 
-None declared. `Signal` and `SignalSet` use the prelude `Eq`; `Args` satisfies the prelude `Iterator(Args, str(static))` (`spec/language.md` §8.5, Q85):
+None declared. `Signal` and `SignalSet` use the prelude `Eq`; `Args` and `EnvVars` satisfy the prelude `Iterator` (`spec/language.md` §8.5, Q85):
 
 ```
 satisfy Iterator(Args, str(static)) { const next = Args.next; }
 pub fn Args.next(self: ^Args) -> Option(str(static));
+satisfy Iterator(EnvVars, (str(static), str(static))) { const next = EnvVars.next; }
 ```
 
 ## 6. Functions and methods
@@ -66,16 +69,17 @@ pub unsafe fn args_from_raw(argc: i32, argv: slice(_, ptr u8)) -> Args;
 ### 6.2 Environment
 
 ```
-pub fn env_get(name: str) -> Option(String);
-pub fn env_vars() -> Vec((String, String));
-pub unsafe fn env_set(name: str, value: str) -> void or IoErr;
-pub unsafe fn env_remove(name: str) -> void or IoErr;
+pub fn env_get(name: str) -> Option(str(static));
+pub fn env_vars() -> EnvVars;
+pub fn EnvVars.next(self: ^EnvVars) -> Option((str(static), str(static)));
+pub unsafe fn c_setenv(name: str, value: str) -> void or IoErr;
+pub unsafe fn c_unsetenv(name: str) -> void or IoErr;
 ```
 
-- `env_get` returns an **owned copy** (C `getenv` returns a pointer that any later `setenv` invalidates). `None` when unset, or when `name` is empty or contains `=` or a NUL byte. It takes the binding's environment lock (`sc_env_lock`), so concurrent `env_get`/`env_vars` calls and calls to `env_set` through this module do not race. Allocates (traps on out-of-memory); O(n) in the environment size. Not a cancellation point.
-- `env_vars` snapshots the environment, order unspecified; entries without `=` are skipped.
-- `env_set`/`env_remove` mutate process-global state that C and foreign code read without our lock (`getenv`, `execvp` in other threads), and POSIX does not make that race-free. They are therefore `unsafe` (L-os-4): the caller asserts that no other thread reads or writes the environment through any path other than this module during the call. `Err(IoErr)` of kind `InvalidInput` for an empty name or a name containing `=` or NUL, or a value containing NUL. A child process normally needs no mutation: use `Command.env` (`std/process`).
-- Availability: `env_get` lowers to C99 `getenv` (`HAS_ENV_READ`); `env_vars`, `env_set`, `env_remove` need the binding (`HAS_ENV`).
+- **An immutable snapshot (Q174).** The binding's `sc_os_init` (Q148) copies the process environment once, as WTF-8 on Windows (`spec/bindings.md` §3.3). `env_get` and `env_vars` read only the snapshot: no lock, no allocation per call, no race, and every returned `str(static)` stays valid for the whole program. `env_get` is `None` when the name is unset, empty, or contains `=` or a NUL byte; it is O(n) in the environment size, not a cancellation point. `EnvVars` is a `Copy` iterator (`Iterator(EnvVars, (str(static), str(static)))`) over the snapshot in the platform's order (unspecified); entries without `=` are skipped. Names and values are byte views, not checked for UTF-8.
+- **There is no `env_set` or `env_remove` in the safe API.** A child's environment is set through `Command.env`, `Command.env_remove` and `Command.env_clear` (`std/process`), which build an explicit environment block; the binding never calls `setenv` (L-os-4).
+- **`c_setenv` and `c_unsetenv` (`unsafe`)** exist for C libraries that read `getenv`. Caveats: the change is made to the C environment only and is **invisible to `env_get` and `env_vars`** (the snapshot is not updated); it **races with C `getenv`/`putenv`** in other threads and with foreign code, and POSIX does not make that race-free, so the caller asserts that no other thread reads or writes the environment during the call; a pointer from C `getenv` may be invalidated by the next call. `libc` functions that read `TZ`, `LANG` and the like see the change (`std/time` §6.3). `Err(IoErr)` of kind `InvalidInput` for an empty name or a name containing `=` or NUL, or a value containing NUL.
+- Availability: `env_get` needs `HAS_ENV_READ`; `env_vars`, `c_setenv` and `c_unsetenv` need the binding (`HAS_ENV`). In the C99-only `stdc` profile (no `environ`), `env_get` is C99 `getenv` and the returned pointer stays valid because the safe API cannot change the environment.
 
 ### 6.3 Working directory and host queries
 
@@ -128,7 +132,7 @@ pub fn raise(s: Signal) -> void or IoErr;
 
 - `watch(set)` installs the library handler for each signal in `set`, remembering the previous disposition. A signal can be watched by at most one live `Signals`; a second `watch` naming it is `Err` of kind `AlreadyExists`, and nothing is installed. An empty set is `InvalidInput`. A signal not available on the target is `Unsupported`. Dropping a `Signals` restores the previous dispositions (a `Drop` satisfaction; errors are ignored).
 - `pending` is a non-destructive read of the flags; `take` atomically clears and returns the lowest-numbered pending signal of the watched set (variant order), or `None`. Delivery is **coalescing**: any number of deliveries between two reads report once. Never blocks, not a cancellation point, safe to call from any task.
-- `wait` blocks until a watched signal is pending, takes and returns it. It **is a cancellation point**: inside a cancelled task it returns `Err` of kind `Cancelled` at once (`spec/concurrency.md` §4), and a task blocked in it is woken by the cancellation (the binding's wake object, `spec/bindings.md` §3.4). `wait_timeout` returns `Ok(None)` when `timeout_ms` elapses; the timeout is a `u64` of milliseconds so duration literals (`2s`) can be written directly (`spec/language.md` §5). `^Signals` makes the waiter unique.
+- `wait` blocks until a watched signal is pending, takes and returns it. It **is a cancellation point**: inside a cancelled task it returns `Err` of kind `Cancelled` at once (`spec/concurrency.md` §4), and a task blocked in it is woken by the cancellation (the binding's wake object, `spec/bindings.md` §3.4). `wait_timeout` returns `Ok(None)` when `timeout_ms` elapses; `wait_timeout(0)` polls once (`take` without blocking), no value means "forever", and waiting without a limit is `wait` (Q173, `std/time` §Timeout convention; a `Duration` converts with `as_ms_ceil()`); the timeout is a `u64` of milliseconds so duration literals (`2s`) can be written directly (`spec/language.md` §5). `^Signals` makes the waiter unique.
 - `ignore_signal`/`default_signal` set the disposition (`SIG_IGN`, `SIG_DFL`) without running code, so they are safe. `ignore_signal(Signal.Pipe)` is the usual way to turn `SIGPIPE` into an `EPIPE` error; `std/net` and `std/process` pipes already use no-signal send paths and do not need it. Applying either to a signal that a live `Signals` watches is `AlreadyExists`.
 - `raise` is C99 `raise` for `Interrupt` and `Terminate`, `kill(getpid(), s)` for the others; used by tests.
 - `Signals` is on the closed interior-mutability list (`language.md` §7.2, Q162): `take` clears flags through `self: &Signals`, so its place is never read in a contract, fact or proof. The OS-handle types (`File`, `TcpStream`, `TcpListener`, `UdpSocket`, `Child`) are not on the list: they change only external OS state through `ref`, and their operations are impure calls (`rules.md` C.5).
@@ -160,13 +164,13 @@ satisfy rand.EntropySource(OsEntropy) { const fill = OsEntropy.fill; }
 
 `std/os` adds no error type. Every fallible function returns `IoErr` (`std/rw`), classified by the field `IoErr.kind` (`spec/bindings.md` §3.2 maps platform errors to the kinds; `IoErr.os` keeps the raw code). The kinds this module produces: `NotFound`, `PermissionDenied`, `AlreadyExists`, `NotDirectory`, `InvalidInput`, `Unsupported`, `Cancelled`, `OutOfMemory`, `Other`. Provided by `std/rw` (moved from `std/io`, Q171): `IoErr { kind: IoErrKind, os: c_int }` with public fields, `Error` for `IoErr`, and the `IoErrKind` variants `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset` (L-os-6, resolved). The wrappers of the hosted modules build the `IoErr` from the binding's status code and `sc_os_raw_error()` with `IoErr.from_status(status, raw)` (`rw.md`, the pure-data form of the table of `spec/bindings.md` §3.2); `IoErr.from_errno` is not used by them.
 
-Compile-time diagnostics: E214 for any item used while the OS binding is not selected (`--os-binding=none`, Q171); E400 for `env_set`, `env_remove`, `args_from_raw`, `raw_install`, `raw_restore` outside `unsafe`; E200 for a name gated by an absent capability (§9.3); E300 for a handler that is not `(c_int) -> void`; E014/E016 for a closure passed as `handler` (it must be a function value, `spec/language.md` §4.8).
+Compile-time diagnostics: E214 for any item used while the OS binding is not selected (`--os-binding=none`, Q171); E400 for `c_setenv`, `c_unsetenv`, `args_from_raw`, `raw_install`, `raw_restore` outside `unsafe`; E200 for a name gated by an absent capability (§9.3); E300 for a handler that is not `(c_int) -> void`; E014/E016 for a closure passed as `handler` (it must be a function value, `spec/language.md` §4.8).
 
 ## 8. Safety
 
-- `unsafe` surface: `env_set`, `env_remove` (race with foreign readers), `args_from_raw` (lifetime and NUL assertions), `raw_install`/`raw_restore` (async-signal-safety of the body).
+- `unsafe` surface: `c_setenv`, `c_unsetenv` (race with foreign readers; invisible to the snapshot), `args_from_raw` (lifetime and NUL assertions), `raw_install`/`raw_restore` (async-signal-safety of the body).
 - Invariants the safe API relies on: the library handler touches only flag storage; `Signals.take` is the only clearing path; the previous dispositions saved by `watch` are restored exactly once by `Drop`; the argument vector is recorded once, in `sc_program_init`, and never mutated.
-- Internal `unsafe`: the argument and signal tables are module-private `var` globals (`spec/language.md` §6.4) guarded by atomics and `sc_env_lock`; they contain no `own`.
+- Internal `unsafe`: the argument and signal tables are module-private `var` globals (`spec/language.md` §6.4) guarded by atomics; the environment snapshot is binding-owned and immutable (§6.2); they contain no `own`.
 - No `unsafe satisfy`: `Signals` and `Args` satisfy `Send`/`Sync` structurally (their fields are integers).
 
 ## 9. C lowering and platform
@@ -176,9 +180,9 @@ Compile-time diagnostics: E214 for any item used while the OS binding is not sel
 | Operation | Lowering | Availability |
 |---|---|---|
 | `args()` | the `argc`/`argv` stored by `sc_os_init` (§6.1) | all hosted targets (`HAS_ARGS`) |
-| `env_get` | `getenv`, copied into a `String` | `HAS_ENV_READ` |
+| `env_get` | a lookup in the snapshot taken by `sc_os_init` (`getenv` in the `stdc` profile) | `HAS_ENV_READ` |
 | `exit`, `abort`, `raise` (Interrupt/Terminate) | `exit`, `abort`, `raise` | all hosted targets |
-| `Signals`, `ignore_signal`, `default_signal` for `Interrupt`/`Terminate` without waiting | `signal()` with a binding handler that increments a `volatile sig_atomic_t` | `HAS_SIGNALS` (C99-only profile: polling only; `wait` and `wait_timeout` poll with `sc_sleep_ms` slices) |
+| `Signals`, `ignore_signal`, `default_signal` for `Interrupt`/`Terminate` without waiting | `signal()` with a binding handler that increments a `volatile sig_atomic_t` | `HAS_SIGNALS` (C99-only profile: polling only; `wait` and `wait_timeout` poll in slices of `poll_interval_ms`, default 10, `spec/modules-and-tooling.md` §5, Q174) |
 | everything else | `libsafec` platform binding (`spec/bindings.md` §3, §9.2) | by capability (§9.3) |
 
 ### 9.2 The OS binding contract (shared by `std/os`, `std/fs`, `std/process`, `std/net`, `std/time`)
@@ -229,9 +233,9 @@ fn main() -> i32 {
 - **L-os-1** `main` lowering. **Resolved (Q148):** both `main` forms lower to `int main(int argc, char **argv)` and call `sc_program_init(argc, argv)` first, which calls `sc_os_init` when the OS binding is linked (`language.md` §2.3, §2.4).
 - **L-os-2** `std/target` additions. Resolved in consistency pass: `target.md` §3 now declares the capability constants `HAS_ARGS`, `HAS_ENV_READ`, `HAS_ENV`, `HAS_CWD`, `HAS_SIGNALS`, `HAS_SIGNALS_POSIX`, `HAS_ENTROPY`, `HAS_FS_STDC`, `HAS_FS`, `HAS_SYMLINK`, `HAS_PROCESS`, `HAS_SHELL`, `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`, `HAS_NET` (one per `SC_HAS_*` macro of `spec/bindings.md` §1.4, §3.1), derived from the selected OS binding (`--os-binding`) as `HAS_THREADS` is from `--thread-binding`; `HOSTED == false` implies all false. Rejected alternative: derive them in `std/os` from `OS` and `HOSTED` (less precise: the `stdc` profile on Linux has `HOSTED` true and no sockets). **Resolved (Q176):** the macro definitions live in `spec/bindings.md` §1.4 and §3.1; this file keeps the SafeC-side constants and §9.3.
 - **L-os-3** **Resolved (Q161):** WTF-8 on Windows is permitted, since `str` carries no UTF-8 invariant (`language.md` §4.4); the binding converts back to UTF-16 as generalized WTF-8 (`spec/bindings.md` §3.3), so WTF-8 round-trips and lone surrogates survive.
-- **L-os-4** `env_set`/`env_remove` as `unsafe` (recommended: POSIX makes it racy) vs safe with only the module lock. Alternative: remove them and rely on `Command.env`.
+- **L-os-4** `env_set`/`env_remove` as `unsafe` (recommended: POSIX makes it racy) vs safe with only the module lock. Alternative: remove them and rely on `Command.env`. **Resolved (Q174):** removed from the safe API; the environment is an immutable snapshot, a child's environment is set through `Command.env`, `env_remove` and `env_clear`, and `unsafe c_setenv`/`c_unsetenv` are the escape hatch (§6.2).
 - **L-os-5** **Resolved (Q149):** `exit` and `abort` are declared `diverges` (`language.md` §6.3); the marker is trusted on the foreign call, no SafeC drops run.
 - **L-os-6** `IoErr` extension request to `std/io`. Resolved in consistency pass (and moved to `std/rw`, Q171): `rw.md` now has `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset` in `IoErrKind`, and no module maps them to `Other` any more (`spec/bindings.md` §3.2 table). The rejected alternative, a per-module `OsErr`, would make `?` need `ErrFrom` between every pair of hosted modules (and, by the orphan rule, most of those satisfactions have no legal unit).
 - **L-os-9** `OsEntropy` (new §6.7) is the home of OS entropy that `rand.md` L-rand-1 asked for; alternatives: a separate `std/rand_os` file, or `std/rand` guarded by `when (target.HAS_ENTROPY)`. Recommended: here (this file keeps all platform bindings in one unit); `rand.md` is unchanged.
-- **L-os-7** Signal wake granularity in the `stdc` profile: polling at 10 ms slices (recommended) vs rejecting `wait` (compile-time absent) on that profile.
-- **L-os-8** Whether `Signal.Child` is exposed at all: with `std/process` reaping children itself (`wait`), a `SIGCHLD` watch can race the binding's own handler. Recommended: reserved to the binding; remove from `Signal`.
+- **L-os-7** Signal wake granularity in the `stdc` profile: polling at 10 ms slices (recommended) vs rejecting `wait` (compile-time absent) on that profile. **Resolved (Q174, Q175):** polling, in slices of the target field `poll_interval_ms` (default 10), the same slice as the cancellation fallback of `spec/bindings.md` §3.4, which replaces "at most 50 ms"; `Signals.wait` is a cancellation point (Q175).
+- **L-os-8** Whether `Signal.Child` is exposed at all: with `std/process` reaping children itself (`wait`), a `SIGCHLD` watch can race the binding's own handler. Recommended: reserved to the binding; remove from `Signal`. **Resolved (Q174):** `Signal.Child` is removed (§4); `std/process` owns child reaping.

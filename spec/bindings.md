@@ -2,7 +2,7 @@
 
 Date: 2026-12-05. Status: normative companion of `spec/language.md` (Q115, Q176). This document holds every C-side contract that libsafec must provide to generated code: the conventions common to all bindings (§1), the thread binding (§2), the OS binding (§3), the GC binding (§4), the math binding (§5) and the platform hooks (§6). The SafeC-side semantics stay where they were: the concurrency model in `spec/concurrency.md` §1 to §6, the GC rules in `spec/language.md` §11.4, and the module APIs in `spec/lib/*.md`. Where a library file and this document disagree on a C name, a status code, an ABI marker or a capability macro, this document governs.
 
-Sections marked "(filled by Q174)" or "(filled by Q175)" are reserved for decisions that are recorded but not yet applied; they state no rule yet. The capability rule (§1.4), the `none` stubs (§1.5), the math binding (§5) and the platform hooks (§6) were filled by Q171 and Q172.
+The capability rule (§1.4), the `none` stubs (§1.5), the math binding (§5) and the platform hooks (§6) were filled by Q171 and Q172; the environment snapshot (§3.3), the polling slice (§3.4) and the `resolve` rules of the cancellation list (§3.4) by Q174 and Q175.
 
 ## 1. Common conventions
 
@@ -165,7 +165,7 @@ This is the table the hosted modules mean by "classified by `IoErr.kind`"; no mo
 - **Generalized WTF-8 (Q161).** The conversion accepts generalized WTF-8 as input: surrogate code points are decoded individually, and an adjacent high and low surrogate (for example after a path join) are paired into one scalar value. `SC_E_INVAL` is returned only for bytes that are not generalized UTF-8. An interior NUL is `SC_E_INVAL`. In the other direction (arguments, paths and names returned by the OS) the binding produces WTF-8, so lone surrogates survive and round-trip. On POSIX the bytes pass through unchanged.
 - **Handles.** An OS handle crosses as `sc_handle_t`, a signed typedef of the width of `ptrdiff_t` (SafeC `isize`; `-1` is invalid). Types with more state use opaque sized storage as in §2.2 (`sc_dir_t`, `sc_child_t`, `sc_sigset_t`), all-zero meaning unused.
 - **Buffer protocol.** A function that returns a variable-length result writes at most `cap` bytes and stores the full length in `*need`; the SafeC wrapper grows a `String` and retries.
-- **Environment snapshot (Q174):** (filled by Q174).
+- **Environment snapshot (Q174).** `sc_os_init` (§3.5) copies the process environment once into binding-owned storage that is never freed or modified (WTF-8 on Windows, bytes unchanged on POSIX). `sc_env_get` and `sc_env_each` (§3.7) read only this snapshot: they take no lock, allocate nothing per call and cannot race, and the `(pointer, length)` pairs they return stay valid for the whole program (SafeC `str(static)`). The binding never calls `setenv` itself: a child's environment is built as an explicit block from `Command.env`, `Command.env_remove` and `Command.env_clear` (`spec/lib/process.md`). `sc_env_set` and `sc_env_remove` exist only for the `unsafe` escape hatch `os.c_setenv`/`os.c_unsetenv` (`spec/lib/os.md`): they call `setenv`/`unsetenv` (`_putenv_s` on Windows) on the C environment, which the snapshot does not see, and they race with C `getenv` in other threads.
 
 ### 3.4 Cancellation: the hook pattern and the cancellation points (Q144)
 The binding uses the cancellation hooks of the thread binding (§2.4): `sc_task_cancelled`, `sc_task_budget_ms`, `sc_task_on_cancel`/`sc_task_off_cancel` and the per-task slot `sc_task_slot`/`sc_task_slot_dtor`.
@@ -178,7 +178,7 @@ The binding uses the cancellation hooks of the thread binding (§2.4): `sc_task_
 5. calls `sc_task_off_cancel()`;
 6. reports `SC_E_CANCELLED` if it was woken by cancellation, never discarding progress: if bytes were already transferred when the flag is seen, it returns the count and the next call reports cancellation.
 
-- **Fallback when no wake object can be made** (descriptor exhaustion, or the `stdc` profile): the operation polls in slices of at most 50 ms, checking `sc_task_cancelled()` between them.
+- **Fallback when no wake object can be made** (descriptor exhaustion, or the `stdc` profile): the operation polls in slices of `poll_interval_ms` (a field of the target file, default 10, recorded in the configuration hash; `spec/modules-and-tooling.md` §5, Q174), checking `sc_task_cancelled()` between them. The `stdc` profile's signal polling (`Signals.wait`, `wait_timeout`) uses the same slice.
 - Under the `single` thread binding the hooks never fire from another thread; the budget still bounds timeouts. Outside a `scope` (the main task) there is no flag and the operations never return `SC_E_CANCELLED`.
 - A blocking OS call that cannot be woken (`getaddrinfo`, reads of regular files) is not a cancellation point unless the entry below says the binding works around it.
 
@@ -187,17 +187,17 @@ The binding uses the cancellation hooks of the thread binding (§2.4): `sc_task_
 | Module | Cancellation points | Notes |
 |---|---|---|
 | `std/os` | `Signals.wait`, `Signals.wait_timeout` (`sc_sig_wait`) | `pending`, `take`, `watch`, `args`, `env_*`, `cwd`, `OsEntropy.fill` are not |
-| `std/fs` | `read`, `write` (`sc_fs_read`, `sc_fs_write` with `cancellable` set) on a **non-regular** file (pipe, FIFO, terminal, character device) | on a regular file they are not (bounded time by assumption), but the check at entry still applies; `copy` and `remove_dir_all` are not (additions: filled by Q175); every other `std/fs` function is not |
+| `std/fs` | `read`, `write` (`sc_fs_read`, `sc_fs_write` with `cancellable` set) on a **non-regular** file (pipe, FIFO, terminal, character device) | on a regular file they are not (bounded time by assumption), but the check at entry still applies; `copy` and `remove_dir_all` are not (Q175 adds no `std/fs` operation to the list); every other `std/fs` function is not |
 | `std/net` | `accept`, `accept_timeout`, `connect`, `connect_timeout`, `TcpStream.read`, `write` (and `flush`, a no-op), `UdpSocket.recv_from`, `recv`, `send_to`, `send` | `shutdown` and the option setters are not |
-| `std/net` `resolve` | best effort: `getaddrinfo` runs on a helper thread and the call waits for it **or** the wake object | the helper finishes and discards its result later, writing into a binding-owned buffer (`spec/lib/net.md` §6.2); the parallel-thread-binding requirement, the helper cap and the cancellable slot wait: (filled by Q175) |
+| `std/net` `resolve` | best effort: `getaddrinfo` runs on a helper thread and the call waits for it **or** the wake object | the helper finishes and discards its result later, writing into a binding-owned buffer (`spec/lib/net.md` §6.2); the call needs a parallel thread binding (`SC_THREAD_PARALLEL`; under `single` it runs on the calling thread and is **not** cancellable), the number of helper threads is capped by a library constant and a call over the cap waits for a slot in a wait that is a cancellation point (`SC_E_CANCELLED`), and the buffer is freed by whichever side finishes last (Q175) |
 | `std/process` | `Command.status`, `Command.output`, `Child.wait`, `wait_timeout`, `wait_output` (`sc_proc_wait` with `cancellable`), and `read` and `write` on a child pipe | on cancellation `status`, `output` and `wait_output` kill and reap the child; `wait` leaves the child running and unreaped; `try_wait`, `kill`, `terminate` and `spawn` are not |
 | `std/time` | none | `sleep` is the thread binding's `sc_sleep_ms` (`spec/concurrency.md` §2) |
 | `std/io` stdio, `std/log`, `std/test` | none | C stdio is not interruptible |
 
-Additions and changes to this list made by Q175 (filled by Q175).
+Changes to this list made by Q175: the `std/net` `resolve` rules above; and the statement that stdin and every other C stdio operation is not a cancellation point (a raw pollable `io.stdin_raw()` is open question C24).
 
 ### 3.5 Startup and the stdio lock
-- `void sc_os_init(int argc, char **argv)` is called by `sc_program_init` last, after the GC and thread initialisers (§1.7); it stores `argc` and `argv` without copying them (C99 5.1.2.2.1p2: they live for the whole program). On Windows the binding builds the UTF-8 arguments from `GetCommandLineW` once, the only init-time allocation.
+- `void sc_os_init(int argc, char **argv)` is called by `sc_program_init` last, after the GC and thread initialisers (§1.7); it stores `argc` and `argv` without copying them (C99 5.1.2.2.1p2: they live for the whole program). On Windows the binding builds the UTF-8 arguments from `GetCommandLineW` once. It also takes the **environment snapshot** (§3.3, Q174): one copy of the process environment, made once, into binding-owned storage; the arguments on Windows and the snapshot are the init-time allocations (a snapshot that cannot be allocated traps with the initialiser message of §1.7).
 - `void sc_stdio_lock(void)` and `void sc_stdio_unlock(void)`: the process-wide lock around C `stdout`/`stderr` calls (`flockfile` on POSIX, a critical section on Windows, no-ops in the `stdc` binding and under the `single` thread binding); not recursive across tasks, never held across a blocking call; present in every OS binding (no capability flag).
 
 ### 3.6 Availability
@@ -210,7 +210,7 @@ A function or type of a module whose capability is absent is **not declared** (`
 | Group | Functions |
 |---|---|
 | Startup | `void sc_os_init(int argc, char **argv)` (§3.5); `size_t sc_os_argc(void)`; `const uint8_t *sc_os_argv(size_t i, size_t *len)` |
-| Environment | `int sc_env_get(const uint8_t *k, size_t kn, uint8_t *buf, size_t cap, size_t *need)` (under `sc_env_lock`); `int sc_env_each(int (*cb)(void *, const uint8_t *, size_t, const uint8_t *, size_t), void *ctx)`; `int sc_env_set(...)`; `int sc_env_remove(...)` |
+| Environment | `int sc_env_get(const uint8_t *k, size_t kn, const uint8_t **v, size_t *vn)` (reads the snapshot of §3.3; `-SC_E_NOTFOUND` when absent); `int sc_env_each(int (*cb)(void *, const uint8_t *, size_t, const uint8_t *, size_t), void *ctx)` (iterates the snapshot); `int sc_env_set(const uint8_t *k, size_t kn, const uint8_t *v, size_t vn)` and `int sc_env_remove(const uint8_t *k, size_t kn)` (the escape hatch of §3.3: they change the C environment only) |
 | Directory and host | `int sc_os_cwd(uint8_t *buf, size_t cap, size_t *need)`; `int sc_os_chdir(const uint8_t *p, size_t n)`; `sc_os_exe_path`, `sc_os_temp_dir`, `sc_os_home_dir` (same buffer protocol); `uint32_t sc_os_pid(void)`; `int sc_os_hostname(...)`; `size_t sc_os_parallelism(void)` |
 | Entropy | `int sc_os_entropy(uint8_t *buf, size_t n)` (fills all `n` bytes or fails; `HAS_ENTROPY`) |
 | Stream lock | `void sc_stdio_lock(void)`, `void sc_stdio_unlock(void)` (§3.5) |

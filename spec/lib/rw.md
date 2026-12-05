@@ -25,6 +25,7 @@ After import: the types and requirements of §Types and §Requirements, the func
 ## Types
 
 ```
+pragma(non_exhaustive)
 pub enum IoErrKind {
     NotFound, PermissionDenied, AlreadyExists, InvalidInput, InvalidData, Interrupted,
     WouldBlock, UnexpectedEof, WriteZero, BrokenPipe, IsDirectory, NotDirectory, Cancelled,
@@ -32,12 +33,12 @@ pub enum IoErrKind {
     AddrInUse, AddrNotAvailable, ConnectionRefused, ConnectionReset,
     Other
 }
-pub struct IoErr { pub kind: IoErrKind, pub os: c_int }                        // os: platform code of the failing call, 0 if none
+pub struct IoErr { pub kind: IoErrKind, pub os: i32 }                          // os: platform code of the failing call (its 32-bit pattern), 0 if none
 pub struct SliceReader(a: lifetime) { /* private: data: slice(a, u8), pos: usize */ }
 pub struct SliceWriter(a: lifetime) { /* private: buf: slice_mut(a, u8), len: usize */ }
 ```
 
-- `IoErr` and `IoErrKind` (moved from `io.md` §3, Q171). `IoErr` is `Copy`, `Zeroable` (zero kind is `NotFound`; the enum is not guaranteed to stay in this order), `Send`, `Sync`, not an owner. A kind is a classification only: callers match on the kinds they handle and treat the rest as `Other`; new kinds may be appended in later versions, so an exhaustive `match` without a `default` arm is not recommended. The kinds `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused` and `ConnectionReset` are produced by the hosted modules (`std/fs`, `std/os`, `std/process`, `std/net`, which return `IoErr` and have no error type of their own).
+- `IoErr` and `IoErrKind` (moved from `io.md` §3, Q171). `IoErr` is `Copy`, `Zeroable` (zero kind is `NotFound`, which the append-only policy keeps), `Send`, `Sync`, not an owner. A kind is a classification only: callers match on the kinds they handle and treat the rest as `Other`; new kinds may be appended in later versions, so `IoErrKind` is declared `pragma(non_exhaustive)` (`language.md` §3.1, Q173): outside this unit a `match` on it needs a `default` arm (E322), and constructing kinds and `==` are unaffected. **`os` (Q173)** holds the platform code's 32-bit pattern, not a classification: the POSIX `errno` value, or on Windows the `GetLastError` `DWORD` or `HRESULT` stored in an `i32`, so `err.os as u32` recovers the Windows code. The kinds `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused` and `ConnectionReset` are produced by the hosted modules (`std/fs`, `std/os`, `std/process`, `std/net`, which return `IoErr` and have no error type of their own).
 - `SliceReader(a)`: reads from a caller buffer. `Copy`, not `Zeroable` (it holds a slice), `Send`/`Sync` as `slice`, covariant in `a`, not an owner, no drop.
 - `SliceWriter(a)` (was `fmt.SliceSink`, Q171): writes into a caller buffer: `buf` is the destination, `len` the bytes written so far (`len <= buf.len`). Not `Copy` (an exclusive view), not `Zeroable`, `Send` and `Sync` as an exclusive view of `u8`, covariant in `a`, not an owner, no drop. A full buffer is an `IoErrKind` (`WriteZero`), never silent truncation.
 
@@ -97,10 +98,10 @@ pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr;
 - `write_all` loops `write` until `buf` is written, retrying `Interrupted`; `Ok(0)` from `write` is `Err(WriteZero)`. `write_str` is `write_all` over the bytes of `s`. They do not flush.
 - `copy_all` reads with an internal stack buffer (no allocation) and writes until end of stream; returns the byte count.
 - These helpers are as cancellable as the `Reader`/`Writer` they call: they propagate `Err(Cancelled)` from it. `read_to_end` (which grows a `Vec(u8)`) and the buffered adapters are in `std/io`.
-- `IoErr.from_errno` is the `std/error` errno mapping applied to I/O kinds (`ENOENT` to `NotFound`, `ENOTEMPTY` to `DirectoryNotEmpty`, `ETIMEDOUT` to `TimedOut`, `ENOMEM` to `OutOfMemory`, `EADDRINUSE` to `AddrInUse`, `ECONNREFUSED` to `ConnectionRefused`, `ECONNRESET` to `ConnectionReset`, and so on); C99 defines only `EDOM`, `ERANGE`, `EILSEQ`, so every other value is platform-defined and unknown values map to `Other`. `os` is `e`.
+- `IoErr.from_errno` is the `std/error` errno mapping applied to I/O kinds (`ENOENT` to `NotFound`, `ENOTEMPTY` to `DirectoryNotEmpty`, `ETIMEDOUT` to `TimedOut`, `ENOMEM` to `OutOfMemory`, `EADDRINUSE` to `AddrInUse`, `ECONNREFUSED` to `ConnectionRefused`, `ECONNRESET` to `ConnectionReset`, and so on); C99 defines only `EDOM`, `ERANGE`, `EILSEQ`, so every other value is platform-defined and unknown values map to `Other`. `os` is `e` as an `i32`.
 - `IoErr.from_status(status, raw)` is the pure-data mapping of the OS binding's portable status codes (`spec/bindings.md` §3.2, which keeps the C names and the numbering and refers here for the SafeC side) to kinds, with `os = raw`: `SC_E_NOTFOUND` to `NotFound`, `SC_E_PERMISSION` to `PermissionDenied`, `SC_E_EXISTS` to `AlreadyExists`, `SC_E_NOTDIR` to `NotDirectory`, `SC_E_ISDIR` to `IsDirectory`, `SC_E_NOTEMPTY` to `DirectoryNotEmpty`, `SC_E_INVAL` to `InvalidInput`, `SC_E_INTR` to `Interrupted`, `SC_E_AGAIN` to `WouldBlock`, `SC_E_TIMEDOUT` to `TimedOut`, `SC_E_PIPE` to `BrokenPipe`, `SC_E_CONNREFUSED` to `ConnectionRefused`, `SC_E_CONNRESET` to `ConnectionReset`, `SC_E_ADDRINUSE` to `AddrInUse`, `SC_E_ADDRNOTAVAIL` to `AddrNotAvailable`, `SC_E_UNSUPPORTED` to `Unsupported`, `SC_E_NOMEM` to `OutOfMemory`, `SC_E_CANCELLED` to `Cancelled`, `SC_E_OTHER` and any unknown value to `Other`. `status` is the absolute value of the (negative) status the binding returned. The function lowers to a C `switch` over the `SC_E_*` macros of `safec_os.h`, which are constants only: it calls no libsafec function, so using it is not binding-backed and links nothing (the capability rule of `spec/bindings.md` §1.4). The hosted modules call it; no module maps an unclassified error to `Other` for want of a kind.
 
-Library policy: kinds may be added; they are never renamed, removed or renumbered, because numbering is part of the contract (`E.from_int`/`as`, `language.md` §4.3b).
+**Library policy (Q173, append-only).** Kinds may be added, at the end; they are never renamed, removed or renumbered, because numbering is part of the contract (`E.from_int`/`as`, `language.md` §4.3b). The same policy holds for every library kind enum marked `pragma(non_exhaustive)` (`FmtErr`, `Utf8ErrKind`, `log.Level`) and is stated in `lib/README.md` Conventions. The listing of `IoErrKind` above is the numbering (`NotFound` is 0), and `Other` is a name, not a sentinel, so a later kind is declared after it.
 
 ## Errors
 

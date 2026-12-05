@@ -297,7 +297,7 @@ Acceptance:
 - **FR-17.2** The table's storage comes from a named allocation mechanism, as in FR-16.2.
 - **FR-17.3** An insert that may rehash is an exclusive access, so a borrow of a stored value held across it is rejected, as in FR-16.3.
 - **FR-17.4** `m[k]` on an absent key traps (the run-time `requires` of `get`); a checked lookup returns `Option(V)`.
-- **FR-17.5** Iteration order and the hash function are open (Q17).
+- **FR-17.5** Iteration order is insertion order, for `Map`, `Set`, `DynMap` and `json.stringify`; equality ignores order; the hash function is the streaming `Hasher` of `std/hash`, `SipHash13` by default (language §4.5, Q175).
 - **FR-17.6** Dropping a `Map(K, V)` drops each entry's value, then its key; the order between entries is unspecified (spec/memory.md §2a, Q127).
 
 Acceptance:
@@ -524,7 +524,7 @@ Acceptance:
 
 ## 2. Open questions
 
-- **Q17** Hashtable iteration order and hash function: deterministic and specified, or unspecified?
+None. (Q17 is resolved by language.md Q175, see Appendix A.)
 
 Resolved questions are listed in Appendix A.
 
@@ -575,6 +575,7 @@ Each entry records the question as it was asked and the resolution at the time. 
 - **Q14 resolved:** a `str` is a sequence of bytes; UTF-8 decoding is explicit (FR-15.5).
 - **Q15 resolved:** growable arrays and hashtables are the library types `Vec(T)` and `Map(K, V)` (REQ-16, REQ-17).
 - **Q16 resolved:** "object" is the typed hashtable `Map(K, V)`; dynamic objects are `Dyn` maps (FR-17.1).
+- **Q17 resolved (language.md Q175):** hashtable iteration is insertion order (FR-17.5); the hash function is a streaming `Hasher` with a per-process seed (`spec/lib/hash.md`).
 - **Q18 resolved:** named functions may be declared either as `const main = () -> void => { ... };` or as `fn main() -> void { ... }`. Closure literals use `=>` only. Bindings use `const` and `var` (Q31). FFI uses distinct C-ABI integer types (`c_int`, `c_long`, …) and `usize`/`isize` (Q66, Q69).
 - **Q19 resolved and frozen (user approval, 2026-12-05):** the primitive types are `i8 i16 i32 i64`, `u8 u16 u32 u64` (wrapping), `f32` and `f64` (IEEE-754), `bool`, `char` (Q117), `usize` and `isize` (Q69), `str(a)` (Q56), and the distinct C-ABI integer types `c_*` (Q66). An unsuffixed float literal with no typing context is `f64`; context or an annotation makes it `f32` (spec/language.md §5). This supersedes the earlier frozen `f32` default. Further changes need the user's approval.
 - **Q20 resolved:** compile-time calls drop `@` (`include(...)`, `error("msg")`, `file()`, `line()`, `pragma(...)`). `when` and `quote` are special forms (Q110). `embed("file")` was mentioned in this resolution; it is not a core builtin: it is provided by `std/meta` as `meta.embed`/`meta.embed_str`, specified in `spec/lib/meta.md` §5.4, with its build rules in `spec/modules-and-tooling.md` §5 (Q145, amends Q20).

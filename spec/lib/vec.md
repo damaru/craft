@@ -207,7 +207,7 @@ The functions bound by the `PartialEq`, `PartialOrd` and `Hash` satisfactions of
 pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T);
 pub fn Vec(T: type).lt(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
 pub fn Vec(T: type).le(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
-pub fn Vec(T: type).hash(x: ref(Vec(T))) -> u64 where Hash(T);              // hash of as_slice(), the owner/view invariant of hash.md
+pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hasher(H);   // writes as_slice() (length first, then the elements), Q175, the owner/view invariant of hash.md
 ```
 
 ## 6. Errors

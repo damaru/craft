@@ -26,6 +26,7 @@ Qualified names `fmt.Format`, `fmt.Formatter`, `fmt.FmtSpec`, `fmt.FmtErr`, `fmt
 ## Types
 
 ```
+pragma(non_exhaustive)
 pub enum FmtErr { Full, Sink(IoErr) }
 pub enum Align { Left, Right, Center }
 pub enum FmtKind { Display, Debug, LowerHex, UpperHex, Binary, Octal, Fixed, Exp, UpperExp }
@@ -43,7 +44,7 @@ pub struct Formatter(a: lifetime) {
 pub struct CountWriter { n: usize }
 ```
 
-- **`FmtErr`**: `Full` means a fixed buffer ran out of room (produced only by `format_to_slice*` and `format_to_str`, which map the `WriteZero` of a `SliceWriter` to it); `Sink(e)` carries the `IoErr` that the writer returned (a closed file, an I/O error, `OutOfMemory` from a `String`; Q171). `Copy`, `Zeroable` (zero is `Full`), `Send`, `Sync`, a tagged union with one payload, not an owner. Satisfies `Error` and `Format`.
+- **`FmtErr`**: `Full` means a fixed buffer ran out of room (produced only by `format_to_slice*` and `format_to_str`, which map the `WriteZero` of a `SliceWriter` to it); `Sink(e)` carries the `IoErr` that the writer returned (a closed file, an I/O error, `OutOfMemory` from a `String`; Q171). `Copy`, `Zeroable` (zero is `Full`), `Send`, `Sync`, a tagged union with one payload, not an owner. Satisfies `Error` and `Format`. `FmtErr` is declared `pragma(non_exhaustive)` (Q173): outside this unit a `match` on it needs a `default` arm (E322), and variants are only appended (`lib/README.md` Conventions, `rw.md` library policy).
 - **`Align`, `FmtKind`**: plain enums, `Copy`, `Zeroable`, `Send`, `Sync`. The kind selects the rendering; a kind a type does not support formats as `Display` (it never fails and never traps).
 - **`FmtSpec`**: `Copy`, `Send`, `Sync`, not an owner. It is `Zeroable` structurally but the zero value (fill U+0000) is not the default; use `FmtSpec.new()`. `align: None` means the type's own default (left for text, right for numbers). `plus` forces a sign on non-negative numbers, `alt` selects the alternate form (`0x`, `0b`, `0o` prefixes; Debug of aggregates on one line stays unchanged), `zero` pads numbers with `0` after the sign and prefix (ignored when `align` is set explicitly, and for non-finite floats).
 - **`Formatter(a)`**: the state of one formatting run. It holds an exclusive trait object for the sink (`dyn_mut(a, Writer)`, `spec/generics.md` §5: two words, a static vtable, no allocation), the current `FmtSpec` and a byte count. It is not `Copy` (the trait object is exclusive), not `Zeroable`, has no `Drop`, is not an owner, is neither `Send` nor `Sync` (the sink type is erased with no bound), and is covariant in `a`. Fields are private.

@@ -37,7 +37,7 @@ A unit that contains `test` items needs the import only if its bodies call the a
 
 ```
 pub struct TestCase { pub name: str(static), pub file: str(static), pub line: u32, pub run: () -> void }   // (new)
-pub struct RunOpts  { pub filter: Option(str), pub list_only: bool, pub isolate: bool, pub timeout_ms: u64, pub seed: u64 }   // (new)
+pub struct RunOpts  { pub filter: Option(str), pub list_only: bool, pub isolate: bool, pub timeout_ms: Option(u64), pub seed: u64 }   // (new)
 pub enum Outcome { Passed, Failed, Skipped, Crashed, NotRun }                                              // (new, Q158)
 pub struct Failure { pub at: Location, pub msg: str }                                  // (new) borrowed
 ```
@@ -115,9 +115,11 @@ ok 3 - skipped_case # SKIP no network
 
 ```
 pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32;       // (new) the runner entry; returns the exit status
-pub fn default_opts() -> RunOpts;                              // filter None, list_only false, isolate true where HAS_PROCESS else false, timeout_ms 0 (none), seed 0x5AFEC0DE5AFEC0DE
+pub fn default_opts() -> RunOpts;                              // filter None, list_only false, isolate true where HAS_PROCESS else false, timeout_ms None (no limit), seed 0x5AFEC0DE5AFEC0DE
 pub fn seed() -> u64;                                          // the effective seed (--test-seed=N), for tests that need randomness
 ```
+
+**Timeouts (Q173).** `timeout_ms` is the per-test limit of isolated mode in milliseconds; `None` means no limit, and no numeric value means "forever" (`run_all` traps on `Some(0)` and the driver rejects `--test-timeout=0` as a usage error, because `0` means poll elsewhere and a test cannot finish in zero time). The limit is ignored without isolation (§6.4). `Duration` converts with `as_ms_ceil()` (`time.md` §2).
 
 `run_all` runs the selected cases in array order, calls `report` for each, and returns the exit status of §6.5. A case is selected when `opts.filter` is `None` or its name contains the filter as a byte substring. With `list_only` it prints the selected names (one per line, no records) and returns 0 without running any. `seed()` is for tests that need reproducible pseudo-randomness (`std/rand` seeded from it); it is the build seed of the `sample(n)` generator of `rules.md` B.2.
 
@@ -200,5 +202,5 @@ Running `safec test parse.sc --filter port` runs the first two tests and prints 
 4. **L-test-4: diagnostics for test items.** **Resolved (Q158):** E211 (duplicate test name in a unit), E212 (non-literal name), E213 (`test` item not at item level), in `language.md` §15.2.
 5. **L-test-5: assertions as macros.** **Resolved (Q153):** `file()`, `line()` and `meta.column()` in a spliced quote denote the outermost call in run-time code of the expansion, i.e. the call site of the `expect*` macro; the macros pass an explicit `at: Location` (declared once in `std/meta`) to the plain `*_at` functions, and tests compare failure messages by substring (messages are not an API).
 6. **L-test-6: name clash with `std/assert`.** Resolved in consistency pass: the two modules stay distinct (`assert*` traps for production code, `expect*` non-fatal recorded failures for tests) and the relationship is stated in both files (`assert.md` §Purpose and scope, §6.1 above). Rejected alternative: reuse `assert_*` here and require the qualified import `use t = ...`; it would make a failing check in a helper either trap or only record depending on the import, which is the confusion the split avoids.
-7. **L-test-7: filtering, output capture, timeouts.** No capture of the program's own output, no per-test time limit except the optional `--test-timeout=MS` of isolated mode (a hung test blocks an in-process run); a `scope timeout` cannot interrupt blocking foreign calls (`concurrency.md` §4). Recommended: leave for a later revision.
+7. **L-test-7: filtering, output capture, timeouts.** No capture of the program's own output, no per-test time limit except the optional `--test-timeout=MS` of isolated mode (a hung test blocks an in-process run); a `scope timeout` cannot interrupt blocking foreign calls (`concurrency.md` §4). Recommended: leave for a later revision. **Resolved (Q175):** unchanged for v1; stdio (`print*`, stdin) is not a cancellation point, so a `scope timeout` cannot interrupt a blocked test read, and the per-test limit stays the isolated-mode `--test-timeout=MS` (`std/time` §Timeout convention: no numeric value means forever, `None` is no limit).
 8. **L-test-8: tests of imported units.** Only the named unit's tests run. Option: `--deep` to run the tests of every unit of the program.
