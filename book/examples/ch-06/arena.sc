@@ -1,4 +1,4 @@
-use mem = include("std/mem.sc");
+use mem = include(std/mem.sc);
 
 struct Node {
     val: i32,

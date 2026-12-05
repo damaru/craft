@@ -7,7 +7,7 @@ SafeC looks like C, lowers to C99, and keeps C's mental model of stack frames, f
 The first program prints a line and exits with status 0 (`book/examples/ch-01/hello.sc`):
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 fn main() -> i32 {
     io.println("hello, world");
@@ -26,7 +26,7 @@ Differences from C that appear already in five lines:
 A Fahrenheit-to-Celsius loop (`book/examples/ch-01/fahr.sc`):
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 const LOWER: i32 = 0;
 const UPPER: i32 = 300;
@@ -62,7 +62,7 @@ fn sum_slice(xs: []i32) -> i32 {
 }
 
 fn main() -> i32 {
-    const a: [4]i32 = [4]i32{10, 20, 30, 40};
+    const a: [4]i32 = [10, 20, 30, 40];
     const s = a[1..3];
     return sum_slice(s);
 }

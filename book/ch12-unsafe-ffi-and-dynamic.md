@@ -65,8 +65,8 @@ fn main() -> i32 {
 ```
 pragma(dynamic);
 
-use io = include("std/io.sc");
-use json = include("std/json.sc");
+use io = include(std/io.sc);
+use json = include(std/json.sc);
 
 fn bonus(item, extra) {
     return item["score"] + extra;

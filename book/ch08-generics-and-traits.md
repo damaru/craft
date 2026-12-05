@@ -13,7 +13,7 @@ pub struct Stack(T: type) {
 }
 
 pub fn Stack(T: type).new() -> Stack(T) where Zeroable(T) {
-    return Stack(T) { buf: [16]T{}, len: 0 };
+    return Stack(T) { buf: [..], len: 0 };
 }
 
 pub fn Stack(T: type).push(self: ^Stack(T), v: T) -> bool {
@@ -59,7 +59,7 @@ A `requirement` names operations and optional semantic laws (Chapter 10); a `sat
 Any type may register scope-end cleanup by satisfying `Drop` (`book/examples/ch-08/drop_guard.sc`):
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 pub struct TraceGuard {
     tag: str(static),

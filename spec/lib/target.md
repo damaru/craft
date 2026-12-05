@@ -65,7 +65,7 @@ pub const HAS_LOCAL_TZ:      bool;    // SystemTime.local_offset_min
 pub const HAS_NET:           bool;    // std/net sockets
 ```
 
-The constants are written without initialisers for exposition: their values are supplied by the build (§5). The unit is compiler-provided, like the prelude; its interface exports the declarations and no bodies (the same convention as `std/meta`).
+The constants are *intrinsic constants* (`pub const NAME: T;`, no initializer; `language.md` §3.1, Q147): the unit is compiler-provided, like the prelude, and the compiler supplies each value from the target configuration (§5). This declaration form is legal only in a compiler-provided unit (E116 elsewhere). The interface exports the declarations and no bodies (the same convention as `std/meta`).
 
 - `Arch`, `Os`, `Endian` are plain enums (`language.md` §4.3b): `Copy`, `Zeroable` (the first variant), `Send`, `Sync`, not owners, not GC-carrying. They have the compiler-provided `PartialEq` and `Eq` (Q136), so `==` and `!=` work on them in compile-time code; they have no ordering. `as` converts to the variant number, which is not stable across versions of the standard library and must not be relied on.
 - `Other` stands for a target the library does not name. It never means "unknown": the build knows the target, only the name is missing. Adding a variant is a compatible change only for code that has a `default` arm or compares with `==`; an exhaustive `match` on `Arch` or `Os` is not recommended.

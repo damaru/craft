@@ -1,4 +1,4 @@
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 const LOWER: i32 = 0;
 const UPPER: i32 = 300;

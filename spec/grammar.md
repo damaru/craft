@@ -76,7 +76,11 @@ import_path    = string_literal | bare_path | expr ;   (* a computed str is allo
 bare_path      = ident { ( "/" | "." | "-" ) ident } ;
 
 vis            = [ "pub" ] ;
-const_item     = vis "const" ident [ ":" type ] "=" expr ";" ;
+const_item     = vis "const" ident [ ":" type ] [ "=" expr ] ";" ;
+                                                   (* the initializer may be omitted only in a compiler-provided unit,
+                                                      where "pub const NAME: T;" (type required) is an intrinsic constant
+                                                      whose value the compiler supplies (std/target); E116 elsewhere,
+                                                      language.md §3.1, Q147 *)
 var_item       = vis "var" ident ":" type [ "=" expr ] ";" ;
 ```
 
@@ -135,7 +139,7 @@ export_fn      = "pub" "extern" string_literal "fn" ident fn_sig block ;   (* §
 macro_decl     = vis "fn" "@" ident "(" [ param_list ] ")" "->" type ( block | ";" ) ;
                                                    (* compile-time function; a proof def when the result is a prop, §3.1;
                                                       ";" is an intrinsic declaration, legal only in a compiler-provided unit
-                                                      (prelude/*, std/meta, std/target), else E116, §3.1, Q147 *)
+                                                      (prelude/*, std/meta, std/target, std/setjmp; modules-and-tooling.md §5), else E116, §3.1, Q147 *)
 ```
 
 ### 2.4 Requirements, satisfactions, laws and tests

@@ -7,7 +7,7 @@ fn sum_range(xs: []i32) -> i32 {
 }
 
 fn main() -> i32 {
-    const data: [6]i32 = [6]i32{1, 2, 3, 4, 5, 6};
+    const data: [6]i32 = [1, 2, 3, 4, 5, 6];
     var total: i32 = 0;
     scope timeout(5s) {
         const a = start sum_range(data[0..3]);

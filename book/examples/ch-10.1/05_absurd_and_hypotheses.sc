@@ -16,6 +16,6 @@ fn @head_nonempty(xs: []i32, h: holds(xs.len != 0)) -> eq(i32, head_or_zero(xs),
 }
 
 fn main() -> i32 {
-    const a: [3]i32 = [3]i32{42, 1, 2};
+    const a: [3]i32 = [42, 1, 2];
     return head_or_zero(a[..]);
 }

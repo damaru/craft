@@ -27,7 +27,7 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 ## A. Conflicts with or gaps in the language documents
 
-**Status (2026-12-05): all A items (A1–A28) decided with the designer session; see `spec/lib/DECISIONS-A.md` (Q137–Q163, pending application).**
+**Status (2026-12-05): all A items (A1–A28) decided with the designer session and applied to the language documents; see `spec/lib/DECISIONS-A.md` (Q137–Q163, applied; Q164–Q166 are the user's syntax decisions taken alongside).**
 
 **A1. `Vec` and `Drop` (`memory.md` §2a wording).** Resolved (Q137). L-vec-2 (`vec.md`), L-dyn-3 (`dyn.md`). `memory.md` §2a says `Vec`/`Map` satisfy `Drop` "exactly when their element types need a drop". Read literally `Vec(u8)` has no `Drop`, is a struct of `ptr`, `usize`, `usize`, and is therefore `Copy` (`language.md` §9.8): two copies would share one buffer, and `String` could not be built on it. The library reads the sentence as "element drops run exactly when `T` needs a drop" and makes every `Vec(T)` and `Map(K, V)` an owner with `Drop`. Consequence: `Vec(Dyn)` needs a drop, so `DynList`/`DynMap` cannot hold a `Vec` and use private collectable storage. Options: (a) amend `memory.md` §2a to the owner reading; (b) keep the wording and give non-drop element types a `Copy` handle with collectable storage (then `Vec(u8)` is not an owner, which breaks `String`). Recommendation: (a).
 
@@ -71,7 +71,7 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 **A21. `where` on `struct` declarations.** Resolved (Q156). L-cell-4. `Cell(T)` requires `Copy(T)` only on `new` because `grammar.md` §2.2 gives structs no `where` clause, while `generics.md` §3 writes `union U(T: type) where Copy(T)`. Decide whether `struct` (and `union`) get a `where` clause. Recommendation: yes; it removes a class of "constructor-only" constraints.
 
-**A22. `setjmp` as an intrinsic.** Resolved (Q157). L-setjmp-1, L-setjmp-2, L-setjmp-4, L-setjmp-6. `setjmp` is allowed only in `unsafe` as a whole controlling expression (E407), so `match unsafe { sj.setjmp(^jb) }` is not literally the controlling expression; a binding pattern on the return value cannot be lowered in C99; `JmpBuf` must be a compiler-known type (zeroable, not `Copy`, no drop, `jmp_buf` size); the path spelling `include(std/setjmp)` differs from `include("std/setjmp.sc")`. Options and recommendation as in the file: treat a block whose only content is the call as transparent, keep the no-binding restriction, make `JmpBuf` compiler-known like `Atomic`, and pick the quoted spelling for the library.
+**A22. `setjmp` as an intrinsic.** Resolved (Q157). L-setjmp-1, L-setjmp-2, L-setjmp-4, L-setjmp-6. `setjmp` is allowed only in `unsafe` as a whole controlling expression (E407), so `match unsafe { sj.setjmp(^jb) }` is not literally the controlling expression; a binding pattern on the return value cannot be lowered in C99; `JmpBuf` must be a compiler-known type (zeroable, not `Copy`, no drop, `jmp_buf` size); the path spelling of the import differed between files. Options and recommendation as in the file: treat a block whose only content is the call as transparent, keep the no-binding restriction, make `JmpBuf` compiler-known like `Atomic`. Q157 fixed the spelling: standard library imports are bare with the extension, `include(std/setjmp.sc)`.
 
 **A23. Tooling and diagnostic-table additions.** Resolved (Q158). L-test-2, L-test-4, L-meta-7, L-target-6, L-target-1, L-target-2, L-target-3, L-target-4. Needed edits to `modules-and-tooling.md` §5 and `language.md` §15.2: the `safec test` command and its exit-status reuse of `rules.md` D.2; codes for duplicate test names, non-literal names and `test` inside a block; the target-configuration options (`--target`, `--endian`, `--freestanding`, `--release`, `--os-binding`, `--gc-binding`, `--ptr-bits`); the configuration hashed into every interface and E406 when two units differ; how `HAS_GC` avoids the circularity of "linked only when a unit names it"; `HAS_THREADS` tied to the binding name. Recommendation: accept the file proposals; they are small edits, but without them `std/target`, `std/os`, `std/test` cannot be built.
 
@@ -181,17 +181,17 @@ Each entry gives the ids; the options and recommendations are in the cited file.
 
 Group A: 27 entries. Group B: 19 entries. Group C: 21 entries (each covering one module or a cluster of modules). Settled-in-pass table: 12 rows. Every one of the 237 `L-<module>-<n>` ids of the module files appears in this file (in the table above or in an entry), so nothing is left only in a module file. A total of 67 entries need a decision (27 + 19 + 21).
 
-## The ten decisions to make first
+## The decisions to make first
 
-1. **A1 (`Vec` owner reading of `memory.md` §2a).** Every container, `String`, `Dyn` storage and the drop model depend on it.
-2. **A4 and A5 (equality for `str`/slices/tuples and equality through borrows).** Without them string-keyed `Map`/`Set`, `Hash(String)`, `Vec` equality, `expect_eq` on non-`Copy` values and derived `Eq` for owners do not work.
-3. **A2 (orphan rule through `ref`/`mut`/`own`).** Blocks `for x in &v`, `for x in &m`, and generic `Error`/`ErrFrom` satisfactions.
-4. **B1 (move `Error` into the prelude; break the `error`/`str`/`fmt` cycle).** Unavoidable once any Tier 1 module wants `Error`.
-5. **B2 and B3 (`Atomic`/`Arc` tier and the home of `AllocErr`).** Decides whether Tier 2 collections can avoid Tier 3 dependencies.
-6. **A13 and A14 (`main(argc, argv)` lowering for `args()`; diverging library functions such as `os.exit`).** Both touch `language.md` §2.3 and §8.2 and are used by `std/os`, `std/cli`, `std/assert`.
-7. **A23 and B12 (target configuration options, the `safec test` command, ownership of the OS binding contract).** `std/target`, `std/os`, `std/test` and every hosted module cannot be built without them.
-8. **A9 and A7 (thread-binding ABI additions including `sc_mutex_lock_nc`; task operations in the prelude).** Small edits that unblock `std/sync` and `std/log`.
-9. **A18 and A17 (macro call-site positions, stringify, token-list splicing).** `assert`, `expect*`, `ErrObj.new`, `log` wrappers and generic `derive` all wait on them; plus A6 (`fn @json` call syntax) and A10 (`embed` versus Q20) as the other compile-time library questions.
-10. **B11 (cancellation policy for blocking I/O) and B10 (hash seeding and `Map` order, Q17).** The two behavioural contracts that user programs will start to depend on first.
+All group A items are decided and applied (Q137–Q163; see the status line under A). The decisions that remain are in groups B and C, in this order:
+
+1. **B1 (move `Error` into the prelude; break the `error`/`str`/`fmt` cycle).** Unavoidable once any Tier 1 module wants `Error`.
+2. **B2 and B3 (`Atomic`/`Arc` tier and the home of `AllocErr`).** Decides whether Tier 2 collections can avoid Tier 3 dependencies.
+3. **B12 (ownership of the OS binding contract).** `std/os`, `std/test` and every hosted module build on it; the target-configuration options themselves were settled by A23 (Q158).
+4. **B4, B5 and B6 (tier of `Reader`/`Writer`, modules whose pure part is lower tier, Tier 1 modules that need the C library).** Fix the tier table of `spec/stdlib.md`.
+5. **B7 and B9 (`IoErr` as the one hosted error type; `str` or `Path` parameters).** Shape of every hosted API.
+6. **B11 (cancellation policy for blocking I/O) and B10 (hash seeding and `Map` order, Q17).** The two behavioural contracts that user programs will start to depend on first.
+7. **B13 to B18 (text encodings at the OS boundary, derive helper homes, derived-law testing, `std/num`, `Clone`/`Weak`, Unicode).** Cross-module choices that gate several C entries.
+8. **C1 to C21.** Per-module API choices; most are "keep" recommendations that only need confirming.
 
 **C-deferred (from A28).** `SliceKey(K, E)` requirement and `_slice` lookup methods on `Map`/`Set` for slice-keyed maps (`Vec(u8)` keys looked up by `[]u8`), symmetric to `StrKey` (Q163).

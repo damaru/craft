@@ -1,4 +1,4 @@
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 pub struct TraceGuard {
     tag: str(static),

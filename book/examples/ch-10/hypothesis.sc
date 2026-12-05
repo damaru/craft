@@ -15,7 +15,7 @@ fn @sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
 }
 
 fn main() -> i32 {
-    const a: [1]i32 = [1]i32{7};
+    const a: [1]i32 = [7];
     if is_sorted(a[..]) { return 0; }
     return 1;
 }

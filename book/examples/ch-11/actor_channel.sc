@@ -1,4 +1,4 @@
-use sync = include("std/sync.sc");
+use sync = include(std/sync.sc);
 
 enum Msg {
     Add(i32),

@@ -42,7 +42,7 @@ fn main() -> i32 {
 SafeC lets each subsystem pick its memory strategy explicitly (`book/examples/ch-06/arena.sc`):
 
 ```
-use mem = include("std/mem.sc");
+use mem = include(std/mem.sc);
 
 struct Node {
     val: i32,

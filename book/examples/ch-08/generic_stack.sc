@@ -4,7 +4,7 @@ pub struct Stack(T: type) {
 }
 
 pub fn Stack(T: type).new() -> Stack(T) where Zeroable(T) {
-    return Stack(T) { buf: [16]T{}, len: 0 };
+    return Stack(T) { buf: [..], len: 0 };
 }
 
 pub fn Stack(T: type).push(self: ^Stack(T), v: T) -> bool {

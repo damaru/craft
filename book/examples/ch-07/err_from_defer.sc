@@ -1,4 +1,4 @@
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 enum AppErr {
     Io(io.IoErr),

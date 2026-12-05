@@ -87,7 +87,7 @@ fn apply_each(xs: []i32, f: ^((i32) -> void)) -> void {
 }
 
 fn main() -> i32 {
-    const nums: [4]i32 = [4]i32{1, 2, 3, 4};
+    const nums: [4]i32 = [1, 2, 3, 4];
     var sum: i32 = 0;
     const acc = (x: i32) use [^sum] -> void => {
         sum += x;
@@ -103,6 +103,6 @@ Because `acc` holds a `Mut` loan on `sum`, `sum` cannot be read or mutated direc
 
 Every `.sc` file is a separate unit. Top-level items and struct fields are **private by default**; `pub` exposes them to importers and gives `pub` functions and methods external C99 linkage (private items lower to `static`).
 
-- `use io = include("std/io.sc");` imports the `pub` items of `std/io.sc` under the qualifier `io`.
+- `use io = include(std/io.sc);` imports the `pub` items of `std/io.sc` under the qualifier `io`.
 - `include("file.sc");` brings `pub` items directly into scope.
 - Including the same canonical file multiple times loads it once; cyclic type/value imports are a compile error.

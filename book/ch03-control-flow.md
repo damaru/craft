@@ -68,11 +68,11 @@ fn find_zero(grid: [3][3]i32) -> (usize, usize) {
 }
 
 fn main() -> i32 {
-    const g: [3][3]i32 = [3][3]i32{
-        [3]i32{1, 2, 3},
-        [3]i32{4, 0, 6},
-        [3]i32{7, 8, 9},
-    };
+    const g: [3][3]i32 = [
+        [1, 2, 3],
+        [4, 0, 6],
+        [7, 8, 9],
+    ];
     const (r, c) = find_zero(g);
     return (r + c) as i32;
 }
@@ -85,7 +85,7 @@ fn main() -> i32 {
 `defer { ... }` schedules cleanup when its **enclosing lexical block** exits — whether by fall-through, `break`, `continue`, `return`, or `?` (`book/examples/ch-03/defer_loop.sc`):
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 fn process_lines(n: usize) -> i32 {
     for i in 0..n {

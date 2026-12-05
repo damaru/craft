@@ -1,4 +1,4 @@
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 fn process_lines(n: usize) -> i32 {
     for i in 0..n {

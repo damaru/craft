@@ -53,7 +53,7 @@ fn main() -> i32 {
 When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, SafeC converts `F` to `E` through the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.sc`):
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 enum AppErr {
     Io(io.IoErr),

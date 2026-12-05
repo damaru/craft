@@ -16,7 +16,7 @@ fn sum_range(xs: []i32) -> i32 {
 }
 
 fn main() -> i32 {
-    const data: [6]i32 = [6]i32{1, 2, 3, 4, 5, 6};
+    const data: [6]i32 = [1, 2, 3, 4, 5, 6];
     var total: i32 = 0;
     scope timeout(5s) {
         const a = start sum_range(data[0..3]);
@@ -41,7 +41,7 @@ fn main() -> i32 {
 `std/sync` provides data-owning locks and Go-style channels (`book/examples/ch-11/actor_channel.sc`):
 
 ```
-use sync = include("std/sync.sc");
+use sync = include(std/sync.sc);
 
 enum Msg {
     Add(i32),

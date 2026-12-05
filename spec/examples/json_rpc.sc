@@ -6,8 +6,8 @@ pragma(dynamic);
 // http_client.sc is an example-local module, not part of libsafec:
 //   pub fn post(url: str, body: []u8) -> Result(Vec(u8), HttpErr)
 
-use io   = include("std/io.sc");
-use json = include("std/json.sc");
+use io   = include(std/io.sc);
+use json = include(std/json.sc);
 use http = include("http_client.sc");
 
 // Errors are turned into None with r.ok() (spec/errors.md §2, Q126), so `?` stays on Option.
