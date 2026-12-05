@@ -31,6 +31,8 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 ## A. Conflicts with or gaps in the language documents
 
+**Group B: all items decided with the designer session (2026-12-05); see `spec/lib/DECISIONS-B.md` (Q169–Q180, pending application).**
+
 **Status (2026-12-05): all A items (A1–A28) decided with the designer session and applied to the language documents; see `spec/lib/DECISIONS-A.md` (Q137–Q163, applied; Q164–Q166 are the user's syntax decisions taken alongside).**
 
 **A1. `Vec` and `Drop` (`memory.md` §2a wording).** Resolved (Q137). L-vec-2 (`vec.md`), L-dyn-3 (`dyn.md`). `memory.md` §2a says `Vec`/`Map` satisfy `Drop` "exactly when their element types need a drop". Read literally `Vec(u8)` has no `Drop`, is a struct of `ptr`, `usize`, `usize`, and is therefore `Copy` (`language.md` §9.8): two copies would share one buffer, and `String` could not be built on it. The library reads the sentence as "element drops run exactly when `T` needs a drop" and makes every `Vec(T)` and `Map(K, V)` an owner with `Drop`. Consequence: `Vec(Dyn)` needs a drop, so `DynList`/`DynMap` cannot hold a `Vec` and use private collectable storage. Options: (a) amend `memory.md` §2a to the owner reading; (b) keep the wording and give non-drop element types a `Copy` handle with collectable storage (then `Vec(u8)` is not an owner, which breaks `String`). Recommendation: (a).
@@ -178,6 +180,22 @@ Each entry gives the ids; the options and recommendations are in the cited file.
 **C20. `std/meta`, `std/derive`, `std/induct`, `std/target`.** L-meta-5 (reflection coverage: structs and enums only), L-meta-6 (resolved, Q146: abstract `T` in a run-time `sizeof` is fine, in a compile-time position E609), L-derive-6 (resolved, Q152: one derive call per requirement family, no attribute syntax), L-derive-7 (partly resolved, Q152: `derive_ord` is specified; `Default` and `Clone` stay out), L-induct-2 (predecessor-form unsigned induction), L-induct-3 and L-induct-5 (tagged-union and further patterns on demand; identifier synthesis now exists, Q168), L-target-5 (keep sixteen `HAS_*` booleans rather than one set), L-target-7 (`Os.Freestanding`, `Arch.Arm` is AArch32).
 
 **C21. `std/setjmp`, `std/error`.** L-setjmp-5 (`longjmp` out of a `scope` or across `Drop` frames is the caller's responsibility), L-error-3 (`with_cause` on an object that has a cause: append at the end of the chain, not replace), L-error-6 (use alias `err`, since `error` is the compile-time function), L-error-5 (resolved, Q161: `errno`/`set_errno` live in `std/error`; see A26).
+
+**C22. Freestanding arena over a caller buffer** (from B2, `DECISIONS-B.md`). `Arena.over(buf: slice_mut(a, u8)) -> Arena(a)`: an arena that allocates from a caller-supplied buffer, needs no allocator, and could be Tier 1. It makes `Arena` lifetime-parameterised, which changes the type's shape, so v1 keeps `std/arena` at Tier 2 with a heap arena only. Options: add a separate `FixedArena(a)` type in a Tier 1 module, or parameterise `Arena` itself. Recommendation: decide when an embedded user needs it; a separate type avoids touching `Arena`.
+
+**C23. `AsPath` for path parameters** (from B9, `DECISIONS-B.md`). v1 fs/io/process functions take `str`. Later: a determining requirement `AsPath(T)` (satisfied by `str`, `String`, `Path`, `PathBuf`) in `std/path` or a Tier 1 path-core, with fs functions generic over `P where AsPath(P)`. Source-compatible for calls (`P = str` inferred); breaks only uses of an fs function as a function value. Recommendation: add when typed paths are wanted.
+
+**C24. Raw cancellable stdin** (from B11, `DECISIONS-B.md`). stdin through C stdio is not a cancellation point. A `io.stdin_raw()` reading through the OS binding (pollable on POSIX pipes and ttys) could be one. Recommendation: not in v1; add when an interactive program needs cancellable input.
+
+**C25. Generated proofs for derived `Ord` laws** (from B15). v1 generates proofs for `derive_eq` only; `derive_ord`'s lexicographic `irreflexive`, `transitive`, `le_total` and `lt_equals` stay `by test`. Recommendation: generate them once the Eq generator exists, if the per-field case analysis stays mechanical.
+
+**C26. Generic numeric requirements** (from B16). Integer helpers are prelude methods on concrete types; generic code over an abstract `T` cannot call them (H.5). Option: requirements such as `CheckedArith(T)` grouping `checked_add` and the like, compiler-satisfied for the integer types. Recommendation: add when generic numeric code needs it.
+
+**C27. `Clone` and `Default` requirements** (from B15). The language has no `Clone` or `Default` requirement (library `clone` methods only; `Zeroable` covers zero defaults). Options: add library requirements in a Tier 1 module and make them derivable, or keep explicit methods. Recommendation: keep explicit methods in v1.
+
+**C28. Unicode beyond ASCII (v2)** (from B18). A Tier 1 `std/unicode` with generated tables: general category, white space, simple case mapping, grapheme boundaries; normalisation later. v1 text functions are ASCII-explicit (`trim_ascii`, `is_ascii_*`), so it adds names without changing meanings.
+
+**C29. Opt-out of structural `Copy`, and iterating through `mut`** (from B18). Iterators such as `Utf8Chars` are structurally `Copy` (§9.8), so `for c in it` iterates a copy. Options: `pragma(no_copy)` on a struct; and a prelude `satisfy(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)` so `for c in ^it` advances `it` in place. Recommendation: add the forwarding satisfaction early (small, headless, prelude place 1); the `Copy` opt-out when another motivating case appears.
 
 ---
 
