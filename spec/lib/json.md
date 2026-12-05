@@ -3,7 +3,7 @@
 - **Date:** 2026-12-05
 - **Status:** Specified-anchor. Anchor governs; additions marked **(new)**.
 - **Tier:** 2 (allocated, GC binding required: results are `Dyn`).
-- **Anchor:** `spec/modules-and-tooling.md` §2 (`std/json` row); `spec/dyn.md` §2 (`Dyn`), §5 (`fn @json` takes an unrefined `token`, expands to `Dyn.map()`/`Dyn.list()` calls); `spec/errors.md` §2.3 (`json.parse(raw[..])?`); `spec/examples/json_rpc.sc`; `spec/language.md` §3.5 (tokens), §4.4, §11.4.
+- **Anchor:** `spec/modules-and-tooling.md` §2 (`std/json` row); `spec/dyn.md` §2 (`Dyn`), §5 (`json.lit` takes a compile-time constant string, expands to `Dyn.map()`/`Dyn.list()` calls, Q141); `spec/errors.md` §2.3 (`json.parse(raw[..])?`); `spec/examples/json_rpc.sc`; `spec/language.md` §3.5 (tokens), §4.4, §11.4.
 - **Depends on:** `std/dyn`, `std/str` (`String`), `std/utf8` (validation), `std/error` (`Error`), `std/vec`.
 - **Replaces:** third-party C JSON libraries (cJSON, jansson) for the common case.
 
@@ -14,7 +14,7 @@ JSON text (RFC 8259) to `Dyn` and back, plus a compile-time literal form for sta
 ## 2. Import
 
 ```
-use json = include("std/json.sc");        // json.parse, json.stringify, json.json(...) ; json_rpc.sc style
+use json = include("std/json.sc");        // json.parse, json.stringify, json.lit(...) ; json_rpc.sc style
 include("std/json.sc");                    // parse, stringify, JsonErr, ...
 ```
 
@@ -100,18 +100,18 @@ pub fn write_into(d: Dyn, out: mut(String)) -> Result(void, JsonErr);           
 - Allocation: the result `String` grows geometrically (`std/str`); traps on allocation failure. Time O(size of the value).
 - The returned `String` is an owner (`std/str`); callers pass `s.as_bytes()` to `io.write_file` (`spec/examples/json_rpc.sc`).
 
-### 6.3 Compile-time literal `fn @json`
+### 6.3 Compile-time literal `json.lit`
 
 ```
-pub fn @json(lit: token) -> expr;        // anchor: `fn @json`; the declaration form is `fn @name(params) -> R { ... }`, grammar.md §2.3
+pub fn @lit(text: str) -> expr;        // the declaration form is `fn @name(params) -> R { ... }`, grammar.md §2.3; called as `json.lit(...)` (Q141)
 ```
 
-`json` takes its argument as an unrefined `token` (`spec/dyn.md` §5; `language.md` §3.5) and parses JSON-literal syntax itself, so it works in static files that have no `list`/`map` literals. It expands, at the call site, to a block expression that builds the value with `Dyn.map()`, `Dyn.list()`, `Dyn.from(...)` and `Dyn.str_copy(...)` calls, in source order:
+`lit` takes a compile-time constant string (`eval`, `language.md` §3.5), most conveniently a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `language.md` §5), and parses the JSON text itself (`spec/dyn.md` §5), so it works in static files that have no `list`/`map` literals. An argument that is not a compile-time `str` is an error at the call. A later quote-argument form, `json.lit(quote { ... })`, is deferred (`language.md` Annex B). It expands, at the call site, to a block expression that builds the value with `Dyn.map()`, `Dyn.list()`, `Dyn.from(...)` and `Dyn.str_copy(...)` calls, in source order:
 
 - an object becomes `Dyn.map()` followed by one `set` per member; an array `Dyn.list()` followed by one `push` per element;
 - `null` is `Dyn.null()`, `true`/`false` and numbers use `Dyn.from(...)` (an integer literal that fits `i64` is `Int`, otherwise `Float`; the literal grammar is §6.1's), strings use `Dyn.str_copy` (a literal is not `str(static)` here because the expansion is one expression);
 - the literal must be valid JSON (§6.1's grammar, no comments, no trailing commas); an error stops compilation at the offending token with E601 (`language.md` §15.2, "another compile-time call failed"), naming the position. Fuel and depth: E600 if the literal exhausts the compile-time fuel budget.
-- The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json({...}); d["n"] = Dyn.from(n);`. Whether and how the call syntax can carry a brace-delimited literal is open (L-json-1).
+- The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json.lit(r#"{ "n": 0 }"#); d["n"] = Dyn.from(n);` (build then assign; run-time interpolation into the literal is deferred, `language.md` Annex B).
 
 ## 7. Errors
 
@@ -126,7 +126,7 @@ No `unsafe` in the public API. Internally the printer reads `Dyn` containers thr
 ## 9. C lowering and platform
 
 - Plain C99 functions in libsafec over the `ScDyn` representation. No `<stdio.h>`, no `strtod`/`snprintf` dependence on the current locale: SafeC programs run in the C locale unless foreign code calls `setlocale`, and the implementation must not read `LC_NUMERIC`; a conforming implementation may ship its own float scanner and printer.
-- Needs the GC binding (results are GC-allocated). The `fn @json` expansion exists only at compile time and emits ordinary `Dyn` calls.
+- Needs the GC binding (results are GC-allocated). The `json.lit` expansion exists only at compile time and emits ordinary `Dyn` calls.
 - Freestanding: needs allocator and GC (tier 2); no OS access.
 
 ## 10. Examples
@@ -151,13 +151,13 @@ fn roundtrip(text: str) -> String {
 }
 
 fn limits() -> Dyn {
-    return json.json("{ \"max\": 10, \"tags\": [\"a\", \"b\"], \"on\": true }");   // L-json-1: string form
+    return json.lit(r#"{ "max": 10, "tags": ["a", "b"], "on": true }"#);   // raw string, no escapes (Q141)
 }
 ```
 
 ## 11. Open questions
 
-1. **L-json-1: call syntax of `fn @json`.** The anchors give the macro an unrefined `token` argument holding a JSON literal such as `{ "a": [1, 2] }`. `grammar.md` §2.8–§2.9 parses a compile-time call as an ordinary `postfix_level` call whose arguments are `expr` or `type` terms, and `{ "a": 1 }` is a block, not an expression; no production accepts a brace-delimited token tree as an argument. So `json({ ... })` has no parse. Options: (a) the argument is a string literal holding the JSON text, `json("{...}")` (recommended: needs no grammar change; the example above; no interpolation); (b) extend the call grammar with a `name{ token_tree }` macro form (language change, also useful to `quote`-style macros); (c) accept the literal only in dynamic files where `map{...}` exists (then `fn @json` is redundant there). Also open: whether the macro name collides with the module qualifier `json` (`json.json(...)` under `use json = ...`).
+1. **L-json-1: call syntax of `fn @json`.** **Resolved (Q141):** the macro is `json.lit(...)` (no collision with the qualifier `json`), a `fn @` taking a compile-time constant string, written as a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`); JSON errors are reported at the exact position, anything else is an error at the call; the quote-argument form and run-time interpolation are deferred to Annex B.
 2. **L-json-2: failure mode of `stringify`.** The anchor gives `stringify(d: Dyn) -> String` (total). Dyn values containing `Fn`, `Host`, non-finite floats or cycles cannot be printed. Options: trap (this file, plus `try_stringify`); print `null` for non-serialisable leaves (silent data loss, JavaScript-like); make `stringify` return `Result` (changes the anchor).
 3. **L-json-3: large integers and float precision.** Integers outside `i64` become `Float` and lose precision (as in JavaScript). Option: add `BigInt` text preservation (rejected: no `Dyn` variant); or error `BadNumber` for out-of-range integers (stricter, loses valid inputs). Recommended: as specified.
 4. **L-json-4: duplicate keys.** RFC 8259 leaves behaviour open. Chosen: last value wins at the first position. Option: `ParseOpts.reject_duplicates`.

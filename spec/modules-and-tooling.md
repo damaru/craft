@@ -27,7 +27,7 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 
 | Module | Contents |
 |---|---|
-| `std/mem` | `Arena`, `Rc(T)`, `Arc(T)` (`spec/memory.md`). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free` and the `alloc_*` functions are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
+| `std/mem` | `Arena`, `Rc(T)`, `Arc(T)` (`spec/memory.md`). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free`, the allocation builtins (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, Q165) and the `gc` associated functions (`gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`, Q166) are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
 | `std/vec` | `Vec(T)` growable array (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; `IntoIter` for `Vec(T)`, `ref(a, Vec(T))` and `mut(a, Vec(T))` yielding `T`, `ref(a, T)` and `mut(a, T)`, language §8.5) |
 | `std/hash` | The `Hash(K)` requirement (`hash(x: ref(K)) -> u64`, `where Eq(K)`), `StrKey(K)` for borrowed string lookups (Q163), `Hasher`, and the satisfactions for primitives and headless builtins (integers, `bool`, `char`, `str`, `[]T`, `[N]T`, tuples; `Option(T)`/`Result(T, E)` may be written there too). Tier 1: it imports nothing above Tier 1; `std/str` and `std/vec` import it and satisfy `Hash` for `String` and `Vec(T)` (Q156) |
 | `std/map` | `Map(K, V) where Hash(K)` hashtable; it imports `std/hash` (`Hash` is not declared in `std/map`), and keys satisfy `Hash(K)` and `Eq(K)` (illustrated in `spec/examples/map.sc`) (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; lookups take `ref(K)`, string keys also `*_str` methods (Q163); `IntoIter` for `ref(a, Map(K, V))` yielding `(ref(a, K), ref(a, V))`, iteration order per Q17) |
@@ -36,7 +36,7 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 | `std/str` | `String` owned text, `CString` and `CStr(a)` for C strings (`spec/memory.md` §4a) |
 | `std/io` | `read_file(path: str) -> Result(Vec(u8), IoErr)`, `write_file(path: str, data: []u8) -> Result(void, IoErr)`, `println(s: str)`, `eprintln(s: str)` |
 | `std/error` | `Error` requirement and `ErrObj` owned error object (`spec/errors.md` §3) |
-| `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and `fn @json` literal macro (`spec/dyn.md`) |
+| `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and the literal macro `json.lit(...)`, a `fn @` taking a compile-time constant string (`spec/dyn.md`, `spec/lib/json.md` §6.3, Q141) |
 | `std/setjmp` | `JmpBuf`, the `setjmp` intrinsic and `longjmp`, all `unsafe` (`spec/errors.md` §5) |
 | `std/sync` | `Mutex(T)`, `RwLock(T)`, `Atomic(T)`, `Channel(T)` (`spec/concurrency.md` §5) |
 | `std/test` | assertions and the test runner; the `test "name" { ... }` item itself is language syntax (`spec/language.md` §1.4, Q112) |
@@ -52,6 +52,8 @@ Lints are named warnings without codes. Each lint has a level `allow`, `note`, `
 
 `safec --json` emits one JSON object per diagnostic (NDJSON):
 `{ "code": "E001", "severity": "error", "message": "...", "span": { "file": "...", "line": 1, "col": 1 }, "notes": [...], "fix": null }`
+
+`line` and `col` are 1-based. `col` is the UTF-8 byte offset within the line; a tab counts as one byte, and a `\r` before the `\n` is part of the line terminator, so CRLF and LF files give the same columns (`spec/language.md` §15.1, Q153). `meta.column()` uses the same unit.
 
 ---
 
@@ -70,6 +72,12 @@ This section fixes the minimum a conforming implementation does between units an
 - An import is resolved by reading the imported unit's interface, never its source text, except to compile it.
 - Before reading an interface, the compiler checks that it is current. An interface is **stale** when the recorded hash of its source differs from the source found by the search order of `spec/language.md` §3.3, or when the hash of any interface it was compiled against differs from that interface's current hash. A missing or stale interface is compiled first (and so, in turn, are the units it imports). An implementation may instead report a stale interface as an error; it may never use one.
 - The compiler records in each interface the hashes of the interfaces it read, so staleness propagates along imports.
+- **Embedded files (Q145).** The check also re-resolves each file the unit embedded with `meta.embed`/`meta.embed_str` (`spec/lib/meta.md` §5.4) and compares the resolved root, the relative path and the content hash with the interface's embed record; a difference, or a file that is gone, makes the unit stale. The same re-resolution applies to a file found through `include` (the search order of `spec/language.md` §3.3), so staleness of both is defined here once. A tool may skip rehashing a file whose size and modification time match the record; the cache is unobservable.
+- **Interface records for `embed`.** For each embedded file the interface holds the resolved path relative to its search root, the length and the SHA-256 hash. A constant defined by `embed` in one unit and used by another is emitted once, by the defining unit, as a C static array; its interface carries the type `[N]u8`, the embed record and a reference to the array. An importer that needs the contents at compile time (an array length from `.len` needs only the type; a `match` on the bytes needs the contents) reads the recorded file and checks its hash, and a mismatch means the defining unit is stale.
+- **Embed options and sandbox.** The roots searched for an embedded path are the directory of the file that contains the outermost call in run-time code (the unit whose output holds the bytes), then the `-I` directories in the order given, and never the system directories. `--embed-allow=DIR` (repeatable) permits one more root and is the only escape from the sandbox. Only regular files are read: symlinks are followed, and the target must be a regular file inside a permitted root. `--embed-max=BYTES` (default 16 MiB) limits each file; there is no limit on the total per unit. The violations are E610 (not found), E611 (outside the roots), E612 (not a regular file) and E613 (too large). The build report lists the embedded files of each unit with their size and hash.
+- **Layout checks (Q146).** For every compile-time-evaluated `sizeof`, `alignof` and `meta.offset_of`, the unit's C output contains a layout check in the form `typedef char sc_layout_chk_N[(sizeof(T') == V) ? 1 : -1];` (and the `SC_ALIGNOF` and `offsetof` equivalents); the driver reports a failure of such a check as E408, naming the type, the target and both values.
+
+**Compiler-provided units (Q147).** An intrinsic declaration (`fn` or `fn @` with `;` in place of a body, `spec/language.md` §3.1) is legal only in a compiler-provided unit. The compiler-provided units are the prelude units (`prelude/*`: `prelude/ints.sc`, `prelude/laws.sc`, `prelude/c99.sc`), `std/meta` and `std/target`, and any unit the specification adds to this list. The compiler binds each intrinsic by unit and name; the unit still has an interface and a hash like any other, and its non-intrinsic helpers are ordinary SafeC. An intrinsic declaration anywhere else is E116.
 
 **Building a program.** `safec build MAIN.sc` compiles every unit of the program that is missing or stale (the program is the import closure of the unit that defines `main`, `spec/language.md` §2.1), then links it. `safec link` links units that are already compiled.
 

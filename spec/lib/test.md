@@ -4,7 +4,7 @@
 - **Status:** Specified-anchor, thin anchor. The anchor fixes only that the module holds "assertions and the test runner"; everything below beyond that is **(new)**.
 - **Tier:** 3 (hosted: it writes results to the standard streams and exits with a status).
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/test` row); `spec/language.md` §1.4 (`test` is reserved: the item `test "name" { ... }` and the discharge mode `by test(D)`), Q112, §14.4 (traps), §13.1 (`trap`); `spec/grammar.md` §2.4 (`test_item = "test" string_literal block`); `spec/rules.md` B.2 (`by test(D)`, the `--test-seed` generator), D.2 (exit status).
-- **Depends on:** `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/setjmp` (non-local exit of a failed test), `std/str`, `std/vec`, `std/process` (only for `--isolate`, §6.4), `std/os` (`exit`, argument options of the driver).
+- **Depends on:** `std/meta` (`Location`, Q153), `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/setjmp` (non-local exit of a failed test), `std/str`, `std/vec`, `std/process` (only for `--isolate`, §6.4), `std/os` (`exit`, argument options of the driver).
 - **Replaces:** ad-hoc `assert.h`-plus-`main` test drivers; CUnit/Unity-style C runners.
 
 ## 1. Purpose and scope
@@ -39,7 +39,7 @@ A unit that contains `test` items needs the import only if its bodies call the a
 pub struct TestCase { pub name: str(static), pub file: str(static), pub line: u32, pub run: () -> void }   // (new)
 pub struct RunOpts  { pub filter: Option(str), pub list_only: bool, pub isolate: bool, pub seed: u64 }     // (new)
 pub enum Outcome { Passed, Failed, Skipped }                                                              // (new)
-pub struct Failure { pub file: str(static), pub line: u32, pub msg: str }                                  // (new) borrowed
+pub struct Failure { pub at: Location, pub msg: str }                                  // (new) borrowed
 ```
 
 | Property | `TestCase`, `RunOpts`, `Outcome`, `Failure` |
@@ -57,14 +57,14 @@ pub struct Failure { pub file: str(static), pub line: u32, pub msg: str }       
 
 ### 6.1 Assertions
 
-Each assertion exists as a compile-time function (`fn @`) that expands at the call site and supplies the **file and line of the call** (`file()` and `line()` of `language.md` §3.1), so the failure report names the test's line, not a line inside this module. Each expands to a call of the plain function listed with it (the *at-form*), which is also public for use from helper functions.
+Each assertion exists as a compile-time function (`fn @`) that expands at the call site and supplies the **position of the call** as a `Location` (`file()`, `line()` and `meta.column()` denote the outermost call in run-time code of the expansion, `language.md` §3.5, Q153; `Location` is declared once in `std/meta`), so the failure report names the test's line, not a line inside this module. Each expands to a call of the plain function listed with it (the *at-form*), which is also public for use from helper functions.
 
 ```
-pub fn @expect(cond: expr, msg: expr) -> stmt;             // expands to check_at(cond, msg, file(), line() as u32)
-pub fn check_at(cond: bool, msg: str, file: str(static), line: u32);
+pub fn @expect(cond: expr, msg: expr) -> stmt;             // expands to check_at(cond, msg, Location { file: file(), line: line(), col: meta.column() })
+pub fn check_at(cond: bool, msg: str, at: Location);
 
-pub fn @expect_eq(got: expr, want: expr) -> stmt;           // expands to check_eq_at(got, want, file(), line() as u32)
-pub fn check_eq_at(T: type, got: ref(T), want: ref(T), file: str(static), line: u32) where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
+pub fn @expect_eq(got: expr, want: expr) -> stmt;           // expands to check_eq_at(got, want, <the same Location>)
+pub fn check_eq_at(T: type, got: ref(T), want: ref(T), at: Location) where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
 pub fn @expect_ne(got: expr, want: expr) -> stmt;           // check_ne_at, same constraints
 pub fn @expect_str_eq(got: expr, want: expr) -> stmt;       // got, want: str; byte-wise equality
 pub fn @expect_bytes_eq(got: expr, want: expr) -> stmt;     // got, want: []u8; first differing index in the report
@@ -191,7 +191,7 @@ Running `safec test parse.sc --filter port` runs the first two tests and prints 
 2. **L-test-2: the `safec test` command.** `modules-and-tooling.md` §5 lists `compile`, `build`, `link`; this file adds `test` and its options. The exit-status contract of `rules.md` D.2 is reused. Needs approval and a row in §5.
 3. **L-test-3: equality of non-`Copy` values.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands, so `expect_eq` works on non-`Copy` values and compares through borrows.
 4. **L-test-4: diagnostics for test items.** Duplicate test names, a non-literal name, and a `test` item inside a function or block have no assigned code in `language.md` §15.2. Recommended: assign codes in the E200 range (names and items), or one new code each, owned by `language.md`.
-5. **L-test-5: assertions as macros.** Capturing the caller's line needs `fn @` with call-site `file()`/`line()`; `language.md` §3.1 defines them as the current position without saying whether a position inside a spliced `quote` is the macro definition or the call site. Options: state that spliced tokens report the call site (recommended); or make assertions plain functions taking `file()`/`line()` explicitly at every call.
+5. **L-test-5: assertions as macros.** **Resolved (Q153):** `file()`, `line()` and `meta.column()` in a spliced quote denote the outermost call in run-time code of the expansion, i.e. the call site of the `expect*` macro; the macros pass an explicit `at: Location` (declared once in `std/meta`) to the plain `*_at` functions, and tests compare failure messages by substring (messages are not an API).
 6. **L-test-6: name clash with `std/assert`.** Resolved in consistency pass: the two modules stay distinct (`assert*` traps for production code, `expect*` recoverable failures for tests) and the relationship is stated in both files (`assert.md` §Purpose and scope, §6.1 above). Rejected alternative: reuse `assert_*` here and require the qualified import `use t = ...`; it would make a failing check in a helper either trap or longjmp depending on the import, which is the confusion the split avoids.
 7. **L-test-7: filtering, output capture, timeouts.** No capture of the program's own output, no per-test time limit (a hung test blocks the run, unless `--isolate` plus an external timeout); a `scope timeout` cannot interrupt blocking foreign calls (`concurrency.md` §4). Recommended: leave for a later revision.
 8. **L-test-8: tests of imported units.** Only the named unit's tests run. Option: `--deep` to run the tests of every unit of the program.

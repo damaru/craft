@@ -59,7 +59,7 @@ fn main() -> i32 {
 
 `Dyn` (`spec/dyn.md`) is a `Copy`, GC-backed value type holding inline primitives (`Null`, `Bool`, `Int`, `Float`, `Str`) and GC heap objects (`List`, `Map`, `Fn`, `Host`).
 
-- **In static files:** `Dyn` requires explicit `Dyn.from(x)` / `d.as_i64()` conversions (and `fn @json` compiles JSON literals to explicit `Dyn` calls).
+- **In static files:** `Dyn` requires explicit `Dyn.from(x)` / `d.as_i64()` conversions (and `json.lit` compiles a JSON string, usually a raw string, to explicit `Dyn` calls).
 - **In dynamic files:** placing `pragma(dynamic);` as the first item of a file opts that file into untyped `Dyn` defaults, implicit boxing, `list[...]` / `map{...}` literals, dynamic operators/truthiness, and dynamic method dispatch (`book/examples/ch-12/dynamic_script.sc`):
 
 ```

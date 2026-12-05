@@ -19,7 +19,7 @@ ident          = ident_start { ident_char } ;      (* not a reserved word *)
 ident_start    = "a".."z" | "A".."Z" | "_" ;
 ident_char     = ident_start | "0".."9" ;
 
-splice         = "$" ident ;                       (* no space; only inside a token_tree of a quote_form, §1.5, Q113 *)
+splice         = "$" ident ;                       (* no space; only inside a token_tree of a quote_form, §1.5, Q113; in a list position a splice of a []token stands for zero or more elements, §3.5, Q152 *)
 
 int_literal    = dec_int | hex_int | oct_int | bin_int ;
 dec_int        = digit { digit | "_" } ;           (* "010" is decimal ten, §5 *)
@@ -31,15 +31,18 @@ exponent       = ( "e" | "E" ) [ "+" | "-" ] dec_int ;
 duration_literal = dec_int duration_suffix ;     (* decimal only, last char before the suffix is a digit, no space, §5, Q112 *)
 duration_suffix = "ms" | "s" | "m" | "h" ;
 char_literal   = "'" ( char_char | escape | "\u{" hex_digit { hex_digit } "}" ) "'" ;
-string_literal = '"' { string_char | escape } '"' ;
+string_literal = '"' { string_char | escape } '"' | raw_string ;
+raw_string     = "r" '"' { any byte } '"'
+               | "r" "#"{n} '"' { any byte } '"' "#"{n} ;   (* n >= 1; verbatim body, §5, Q141 *)
 escape         = "\n" | "\t" | "\r" | "\0" | "\\" | '\"' | "\'" | "\x" hex_digit hex_digit ;
 ```
 
 Lexical rules:
 - A numeric literal must not be followed directly by an identifier character, except for a duration suffix on a decimal integer and the exponent of a float (`10u8`, `5sec`, `0x10s` and `1.5s` are errors, §5).
+- A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5, Q141).
 - `@` is a token only in `fn @` (§1.5); `$` only as part of `splice`.
-- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct switch test true type union unsafe use var when while`.
-- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy law requires ensures by old decreases where timeout pragma lifetime`, the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4, Q101).
+- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct switch test true type union unsafe use var when while`.
+- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy law requires ensures by old decreases where timeout pragma lifetime`, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9, Q151), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4, Q101).
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
 - Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? @ $` and the operators of §2.8.
 
@@ -65,7 +68,7 @@ item_body      = import
                | requirement_decl | satisfy_decl | law_decl
                | test_item
                | when_form                         (* item-level conditional, §3.4 *)
-               | postfix_level ";" ;               (* a call to a fn @ that yields items, §3.5 *)
+               | postfix_level ";" ;               (* a call to a fn @ that yields one or more items, §3.5, Q152 *)
 
 import         = ( "include" | "cinclude" ) "(" import_path ")" ";"
                | "use" ident "=" ( "include" | "cinclude" ) "(" import_path ")" ";" ;
@@ -105,7 +108,8 @@ constraint     = path "(" type_list ")"
 
 ```
 fn_decl        = vis [ "unsafe" ] "fn" ident fn_sig ( block | ";" ) ;
-                                                   (* ";" only for a foreign declaration, §13.3 *)
+                                                   (* ";" for a foreign declaration, §13.3, or an intrinsic
+                                                      declaration in a compiler-provided unit (E116 elsewhere), §3.1, Q147 *)
 method_decl    = vis [ "unsafe" ] "fn" type_head "." ident fn_sig block ;
 type_head      = ident [ "(" generic_param { "," generic_param } ")" ] ;
                                                    (* fn List(T: type).push_front(...), generics.md §1 *)
@@ -123,8 +127,10 @@ extern_member  = "fn" ident fn_sig ";"
                | "type" ident ";" ;                 (* opaque foreign type, §13.3, Q74 *)
 export_fn      = "pub" "extern" string_literal "fn" ident fn_sig block ;   (* §6.8 *)
 
-macro_decl     = vis "fn" "@" ident "(" [ param_list ] ")" "->" type block ;
-                                                   (* compile-time function; a proof def when the result is a prop, §3.1 *)
+macro_decl     = vis "fn" "@" ident "(" [ param_list ] ")" "->" type ( block | ";" ) ;
+                                                   (* compile-time function; a proof def when the result is a prop, §3.1;
+                                                      ";" is an intrinsic declaration, legal only in a compiler-provided unit
+                                                      (prelude/*, std/meta, std/target), else E116, §3.1, Q147 *)
 ```
 
 ### 2.4 Requirements, satisfactions, laws and tests
@@ -312,6 +318,8 @@ primary        = literal
                | start_expr | spawn_expr | scope_block | select_expr
                | when_form | quote_form
                | splice
+               | quantifier                                        (* §2.9, Q151 *)
+               | "sizeof" "(" type ")" | "alignof" "(" type ")"    (* type argument only, result usize, §7.1, Q146 *)
                | dyn_literal ;                                     (* dynamic files only *)
 
 literal        = int_literal | float_literal | duration_literal | char_literal
@@ -357,6 +365,14 @@ A parenthesised group followed by `use`, `->` or `=>` is a `closure` parameter l
 arg_list       = arg_term { "," arg_term } [ "," ] ;
 arg_term       = expr | type ;                      (* parsed as one neutral term, §4.2, Q109 *)
 ```
+
+**Quantifiers (Q151).** The binder form `x: T` is not an `arg_term`, so the two prelude quantifiers have their own primary:
+
+```
+quantifier     = ( "exists" | "forall" ) "(" ident ":" type "," expr ")" ;
+```
+
+`exists` and `forall` are contextual words (language.md §1.4, Q112): they begin a `quantifier` only when immediately followed by `(`; elsewhere they are ordinary identifiers, and since Q86 (E209) forbids any other declaration of them, a `(` after one is always a quantifier. The body `expr` must be a `prop` and may itself be a quantifier (they nest). A quantifier outside a proposition context is the existing error for a proposition used at run time (or E503). `exists_intro` and `exists_elim` stay ordinary prelude functions called with `arg_list`.
 
 A parser reads each argument as a neutral term that covers both the `expr` and the `type` forms (`&X`, `^X`, `(A, B)`, a name, `name(args)`, `[N]T`); the term is elaborated in the kind of the parameter it binds to once the callee is resolved. A form that is only a type (`[]T`, `fn_type`, `_`) is a type argument; a form that is only an expression is a value argument.
 

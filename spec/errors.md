@@ -96,12 +96,12 @@ fn main() -> i32 {
     pub struct ErrObj {
         code: i64,
         msg: String,                     // owned copy of the message (std/str, memory.md §4a)
-        file: str(static), line: u32,    // source span, from file() and line()
+        at: Location,                    // source span (std/meta, Q153): filled by new_at or error.here, empty from new
         cause: Option(own(ErrObj)),
     }
     ```
 
-    `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
+    `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `new` records an empty span in `at`, because a plain function cannot see its caller (Q153); `ErrObj.new_at(code, msg, at: Location)` takes it explicitly and the `fn @` front-end `error.here(code, msg)` fills it at the call site. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
 
 ---
 

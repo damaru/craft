@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Candidate (proposal; this file is the only specification)
 Tier: 1 (freestanding; compile-time macros that expand to the prelude builtin `trap`)
 Anchor: none (`trap` and `unreachable` are prelude builtins: `spec/language.md` §13.1, §14.4, Q133; this module only builds on them)
-Depends on: `std/target` (`DEBUG`, declared in `target.md` §3; L-assert-3 resolved); otherwise only the prelude `trap`
+Depends on: `std/target` (`DEBUG`, declared in `target.md` §3; L-assert-3 resolved); otherwise only the prelude `trap` and, for the condition text, `std/meta` (`text_of`, Q153)
 Replaces: `<assert.h>` (`assert`, `NDEBUG`)
 
 ## Purpose and scope
@@ -102,7 +102,7 @@ pub fn @debug_assert_ne(left: expr, right: expr) -> stmt
   if DEBUG_ASSERTIONS { <the expansion of the matching assert> }
   ```
   When `DEBUG_ASSERTIONS` is `false` the operands are **not evaluated** (as with C `assert` under `NDEBUG`), so they must not carry effects the program relies on. They are still parsed, type-checked and borrow-checked, so a release build cannot silently stop compiling the check (the `if` is on a constant, which the C compiler removes). No other effect on the build.
-- Messages are fixed strings: the macros cannot embed the condition's source text or the operand values (SafeC has no stringification at compile time and `trap` takes only `str(static)`, L-assert-2, L-assert-5).
+- Messages are `str(static)` strings: the macros cannot embed operand values (`trap` takes only `str(static)`, L-assert-5). The condition's source text is available as `meta.text_of(cond)` (Q153, L-assert-2), a `str(static)` that a macro can pass as the message.
 
 ### Interaction with the checker
 
@@ -147,7 +147,7 @@ fn parity(x: u32) -> u32 {
 ## Open questions
 
 - **L-assert-1** (conflict, `spec/stdlib.md` §2). The `std/assert` row lists `unreachable` among "key contents". It is a prelude builtin (`spec/language.md` §13.1, Q133) and cannot be redeclared (prelude names), so the module neither provides nor re-exports it. Recommendation: edit the `stdlib.md` row to `assert`, `assert_msg`, `assert_eq`, `assert_ne` and the `debug_` forms, with a note "`unreachable` and `trap`: prelude".
-- **L-assert-2.** Two compiler facilities are assumed and must be confirmed: (a) the trap line of a macro-expanded `trap` names the macro call site (`spec/language.md` §14.4 says "the failing check", `spec/language.md` §3.5 says diagnostics name both quote and call site); (b) a way to turn an `expr` token into a `str(static)` (stringify) so the message can read `assertion failed: i < n`. (b) could be a prelude compile-time builtin or a `std/meta` function `expr_text`. Recommendation: both; without (a) the macros give poor locations, without (b) the message is generic.
+- **L-assert-2.** **Resolved (Q153):** (a) `file()`, `line()` and `meta.column()` in a spliced quote, and the position of a `trap` it expands to, denote the outermost call in run-time code of the expansion, i.e. the assertion's call site (`spec/language.md` §3.5); (b) `meta.text_of(e: token) -> str(static)` returns the source text of the condition (comments removed, whitespace runs collapsed), so a message can name the failing condition.
 - **L-assert-3.** Resolved in consistency pass: option (a) was adopted, `target.DEBUG` is declared in `target.md` §3 (`bool`, default `true`, `--release` makes it `false`, stated in the build report). Original question: there is no standard debug/release switch: `std/target` listed `ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `HAS_GC`, `HAS_THREADS` only. Options: (a) add `target.DEBUG` (a `bool` set by a compiler flag, default `true`, off with `--release`); (b) a separate `pragma`; (c) none (assertions always on). Recommendation: (a), with the report stating `debug assertions disabled` like `--f-disable-boundscheck` (`spec/language.md` §15.3), since a release build changes which checks run.
 - **L-assert-4.** Whether a branch that ends in `trap(...)` or `unreachable()` contributes the negated condition as a fact after the `if` (`spec/rules.md` C.3 states the fall-through rule for `return` only). Recommendation: extend the rule to every diverging call (Q133); it makes `assert` a lightweight way to discharge `requires`.
 - **L-assert-5.** A trap message is `str(static)`, so no value can be printed on failure. `assert_eq` is much less useful without "left: 3, right: 4". Options: (a) leave to `std/test` (Tier 3, hosted, can allocate and print before trapping); (b) a freestanding "failure hook" `fmt`-based sink that the trap routine calls, in `std/fmt` Tier 1; (c) allow `trap` a formatted message from a stack buffer. Recommendation: (a) now, (b) later, with the hook defined in `spec/language.md` §14.4.

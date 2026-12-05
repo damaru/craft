@@ -95,7 +95,7 @@ pub fn Vec(T: type).clone(self: ref(Vec(T))) -> Vec(T) where Copy(T);          /
 ```
 
 - `new` returns an empty vector with capacity 0 and performs no allocation.
-- `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * size_of(T)` overflows `usize` (trap kind `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead.
+- `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (trap kind `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead.
 - `from_slice` and `clone` allocate `len` elements and copy bitwise. Both trap on allocation failure.
 
 ### 5.2 Size and capacity
@@ -215,7 +215,8 @@ For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `i
 
 - `Vec(T)` lowers to `struct { T *ptr; size_t len; size_t cap; }`; the instantiation is emitted per unit (`generics.md` §1, Q71).
 - Buffer allocation uses `calloc`, `realloc` and `free` from `<stdlib.h>` (`language.md` §11.2; `realloc` preserves the bytes, which is the bitwise move of §5.3). For a GC-carrying `T` the buffer comes from the GC binding's traced uncollected storage and is released with its matching free (`language.md` §11.4, `memory.md` §2a); the choice is per instantiation.
-- A `[0]T` or zero-sized element is stored with its one-byte size (`language.md` §4.3), so no zero-size allocation occurs.
+- A `[0]T` or field-less struct element is stored with its one-byte size (`language.md` §4.3, §4.3a, Q68), so no zero-size allocation occurs. The growth and allocation size arithmetic uses the language form `sizeof(T)` (`language.md` §7.1, Q146), lowered per instantiation to the C `sizeof`.
+- **`Vec(void)` (Q146).** `sizeof(void)` is 0 (the constant 0, never C `sizeof(void)`), so `Vec(void)` is the one element type whose buffer has no bytes: it never allocates (`ptr` stays null whatever `cap` is, the null-exactly-when-`cap == 0` invariant of §7 does not apply to it), `len` only counts, and `cap * sizeof(T)` is 0 so no zero-size request reaches `calloc` or `realloc`.
 - Indexing lowers to a bounds check against `len` followed by `ptr[i]`; `--f-disable-boundscheck` removes it (`language.md` §4.3).
 - Freestanding: usable wherever an allocator is linked (tier 2); the `try_*` operations are the way to report allocation failure there.
 

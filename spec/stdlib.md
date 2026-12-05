@@ -46,7 +46,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `FmtSink(Vec(u8))` |
 | `std/map` | [map](lib/map.md) | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
 | `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed) |
-| `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `fn @json` compile-time literal macro |
+| `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `json.lit` compile-time literal macro |
 
 ---
 
@@ -75,15 +75,15 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 | Module | Spec | Status | Key contents |
 |---|---|---|---|
 | `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
-| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `size_of(T)`, `align_of(T)`, `type_name(T)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `compile_error(msg)`, `embed(path)` |
+| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)` (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
 | `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq`, `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`) |
 | `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
 ### `embed(path)` (`std/meta`, G6)
 - `embed("rel/path.bin")` reads a file at compile time and returns a compile-time constant `[N]u8` (where `N` is the file's byte length; `embed_str("...")` returns `str(static)`).
-- **Search and sandboxing:** resolves relative to the declaring `.sc` file's directory (and `-I` directories, matching `include("...")` in `language.md` §3.3); absolute paths and `..` escaping the project root are rejected unless explicitly permitted.
+- **Search and sandboxing:** the roots are the directory of the file containing the outermost call in run-time code, then the `-I` directories (never the system directories); `--embed-allow=DIR` is the only escape, and only regular files are read (`modules-and-tooling.md` §5, Q145).
 - **Reproducibility:** the file's SHA-256 hash is recorded in the unit's `.sci` interface (`modules-and-tooling.md` §5), so modifying an embedded file marks the unit stale and triggers recompilation.
-- `spec/requirements.md` Q20 says `embed` is "not part of the language"; see `spec/lib/OPEN-QUESTIONS.md` A (L-meta-1).
+- `embed` is not a core builtin: `spec/requirements.md` Q20 is amended by Q145 ("not part of the core language, specified in `std/meta`"); resolved in `spec/lib/OPEN-QUESTIONS.md` A10 (L-meta-1).
 
 ---
 

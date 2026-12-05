@@ -143,7 +143,7 @@ pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize;               
 - `recv` returns the next value, blocking while the channel is empty and open. `Err(Closed)` once the channel is closed and drained, `Err(Cancelled)` when the task is cancelled. Values sent before `close` are still delivered. A cancellation point.
 - `close` marks the channel closed: waiting receivers wake with `Err(Closed)` once the buffer is drained, waiting senders with `Err(Closed(v))`. Idempotent; not a cancellation point.
 - `try_recv` never blocks: `Err(Empty)` when open and empty, `Err(Closed)` when closed and drained. A sender equivalent is `select { out.send(v) => ...; default => ... }`.
-- Channels move elements by bytes (`sc_chan_send` copies `size_of(T)` bytes, the source is treated as moved, `concurrency.md` §7.4). Ordering: FIFO per channel; with several senders the interleaving is unspecified.
+- Channels move elements by bytes (`sc_chan_send` copies `sizeof(T)` bytes, the source is treated as moved, `concurrency.md` §7.4). Ordering: FIFO per channel; with several senders the interleaving is unspecified.
 - The `Drop` of `Channel(T)` drains and drops the remaining elements, then frees it. A channel is shared by `ref(s, Channel(T))`; it cannot outlive its `scope` borrow.
 - Complexity: O(1) per operation plus the binding's blocking.
 

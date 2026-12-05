@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor (the module and its role are fixed by `spec/rules.md` §I and §G.3; the concrete signatures below are **(new)** where marked)
 Tier: compile-time (`spec/stdlib.md` §5; Step 7 proof checking only, zero run-time cost)
 Anchor: `spec/rules.md` §I.1 to §I.5 (library rule patterns), §G.3 (Q-P3, option C), §C.2 (`rewrite_at`, `sym`, `trans`, `cong` named as library lemmas), §C.4 (structural termination check)
-Depends on: none (the prelude proof language: `prop`, `eq`, `holds`, `refl`, `rewrite`, `absurd`, `exists`)
+Depends on: none (the prelude proof language: `prop`, `eq`, `holds`, `refl`, `rewrite`, `absurd`, `exists`, `forall`)
 Replaces: none (there is no C99 counterpart; the nearest ancestor is the induction principles of Bend's `LAWS.bend`, `spec/rules.md` Annex S)
 
 ## 1. Purpose and scope
@@ -37,7 +37,7 @@ None declared and none satisfied. The unit relies on the prelude requirements on
 
 All items are `pub`. Each is shown as its law line; the proof def has the same name and the same signature (`rules.md` §C.1) and is given in the bullet after it. Hypothesis parameters follow value parameters and may mention only value parameters listed before them (`rules.md` §B.2). Compile-time parameters (`T: type`) come first (`grammar.md` §2.3). All laws are discharged `by proof`.
 
-**Notation (new).** The step hypotheses of the induction principles are universally quantified propositions. They are written with the prelude proposition constructor `forall(x: T, P(x))`, the dual of `exists(x: T, P(x))` (`rules.md` §G.4.7): `P(x)` is a `token`, `step(v)` instantiates the quantifier at the value `v` and yields `P(v)`, and a proof of an implication is applied as in `rules.md` §C.2 (`p(h1, h2)` is `p(h1)(h2)`). `forall` does not exist in `rules.md` today; it is the smallest addition that lets the principles be written, see L-induct-1.
+**Notation (new).** The step hypotheses of the induction principles are universally quantified propositions. They are written with the proposition constructor `forall(x: T, P(x))`, the dual of `exists(x: T, P(x))` (`rules.md` §B.1, §G.4.7): `step(v)` instantiates the quantifier at the value `v` and yields `P(v)`, and a proof of an implication is applied as in `rules.md` §C.2 (`p(h1, h2)` is `p(h1)(h2)`). `forall` has core introduction and elimination rules (`rules.md` §C.2, Q151, L-induct-1), so the laws here are plain `proved`.
 
 ### 5.1 Equality lemmas
 
@@ -171,9 +171,9 @@ For a function defined by recursion on `n` (such as `count_down`, `rules.md` §C
 
 ## 10. Open questions
 
-- **L-induct-1: type of the step hypotheses.** `grammar.md` §2.5 has no dependent function type and `rules.md` has no `forall`; the step of an induction principle quantifies over every `k`. Options: (a) the prelude constructor `forall(x: T, P(x))` (dual of `exists`, G.4.7; instantiation `step(v)`), used in this file; (b) named binders in prop-kinded function types, `(k: u32, h: P) -> Q` (grammar change); (c) take the step as the name of a proof def and expand the principle as a macro. Recommendation: (a); it needs one prelude entry for the constructor and rules for its introduction (a proof binder `(k, h) => q`, as for `exists_elim`) and its instantiation. Until it is decided the signatures in §5.2 to §5.4 are normative only in meaning.
+- **L-induct-1: type of the step hypotheses.** **Resolved (Q151):** `forall(x: T, P(x))` is a core dependent function type with introduction `(x) => q` and elimination `p(v)` (`rules.md` §B.1, §C.2), written as the quantifier primary of `grammar.md` §2.9; laws that use it are plain `proved`, and the signatures in §5.2 to §5.4 are normative.
 - **L-induct-2: shape of the unsigned principle.** Chosen: predecessor form with `holds(k != 0)` (§5.2), no prelude law. Alternative: textbook `motive(k) -> motive(k + 1)`, which needs the prelude entry `n - 1 + 1 == n` per width (assumed, domain over 2^20) and a wrap-case obligation for users. Recommendation: keep the predecessor form, and add `induct_u32_succ` only if users ask.
 - **L-induct-3: tagged-union principles.** Only `Option` and `Result` are provided. A generated principle for any user enum needs reflection (`std/meta` `variants_of`) and identifier synthesis (not in `std/meta`). Recommendation: defer; users write the recursive proof def over the payload (§5.4).
-- **L-induct-4: differences from the anchor.** `rules.md` §G.3 names `fn @induct_u32(motive, base, step)` as an example without an `n` parameter or a result type; here `n` is an explicit value parameter and the result is `motive(n)`, so the law needs no `forall` in its conclusion. Recommendation: treat `rules.md` §G.3 as illustrative; no change.
+- **L-induct-4: differences from the anchor.** **Resolved (Q151):** `rules.md` §G.3 is illustrative and now reads `induct_u32(motive, n, base, step) -> motive(n)`, which is this file's order (value parameters `motive, n` before the hypotheses `base, step`, §B.2).
 - **L-induct-5: further patterns of §I.1.** Case analysis on a `match`, the reflexive-symmetric closure of `eq`, signed and `char` induction, strong (course-of-values) induction and `cong2`. Recommendation: add on demand, each as a law with a `fn @` proof, no change to the core.
-- **L-induct-6: function-valued law parameters.** `cong` and the motives take function values as law parameters. `by test` laws cannot sample function values (`rules.md` §B.2), so these laws are `by proof` only; `rules.md` §C.5 does not exclude function values from proofs, but an explicit statement would remove the doubt. Recommendation: state it in §C.5.
+- **L-induct-6: function-valued law parameters.** **Resolved (Q151):** `rules.md` §C.5 states that a law may take capture-free function values (or `fn @` functions returning `prop`) as parameters, first-order only, abstract ones neutral; such laws are discharged `by proof`, `by assume` or `by check`, and `by test` is an error.

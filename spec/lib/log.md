@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
 Tier: 3 (hosted) as listed in `spec/stdlib.md` §4. The record, filter and formatting parts are pure; the global logger needs `std/sync` atomics (any thread binding, including `single`); the default sink needs the C standard error stream. A custom `Sink` makes the module usable on a freestanding target with an allocator (L-log-6)
 Anchor: `spec/language.md` §6.4 (a top-level `const` shares state only through `Sync` interior mutability, no owners in globals) and `spec/concurrency.md` §4, §5 (cancellation, `Mutex`, `Atomic`) are normative for the constraints this design lives under
-Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/sync` (`Atomic`, `Mutex`), `std/time` (`SystemTime`, RFC-3339), `std/fmt` (float formatting), `std/io` (`Writer`), `std/os` (binding stream lock, §9.2 of `os.md`), `std/error`
+Depends on: `std/meta` (`Location`, Q153), `std/str` (`String`), `std/vec` (`Vec`), `std/sync` (`Atomic`, `Mutex`), `std/time` (`SystemTime`, RFC-3339), `std/fmt` (float formatting), `std/io` (`Writer`), `std/os` (binding stream lock, §9.2 of `os.md`), `std/error`
 Replaces: nothing in C99 (the ad-hoc `fprintf(stderr, ...)` and `syslog`-style macros programs write themselves)
 
 ## 2. Purpose and scope
@@ -92,7 +92,7 @@ pub fn format_json(r: ref(Record(_)), out: ^String);
 ```
 pub fn target(name: str(static)) -> Target;
 pub fn emit(level: Level, target: str, msg: str, fields: []Field(_)) -> void;
-pub fn emit_at(level: Level, target: str, msg: str, fields: []Field(_), file: str(static), line: u32) -> void;
+pub fn emit_at(level: Level, target: str, msg: str, fields: []Field(_), at: Location) -> void;   // Location from std/meta (Q153)
 pub fn error(msg: str) -> void;     pub fn warn(msg: str) -> void;     pub fn info(msg: str) -> void;
 pub fn debug(msg: str) -> void;     pub fn trace(msg: str) -> void;
 pub fn error_kv(msg: str, fields: []Field(_)) -> void;      // likewise warn_kv, info_kv, debug_kv, trace_kv
@@ -207,7 +207,7 @@ fn file_sink(path: str) -> dyn_own(log.Sink + Send + Sync) or IoErr {
 
 ## 11. Open questions
 
-- **L-log-1** Ergonomics without macros: (a) `fn @info(...)` wrappers that capture `file()`/`line()` and test `enabled` before evaluating the message (needs the syntax categories of `language.md` §3.5 and a `std/meta` call-site API); (b) closure form `info_with((out: ^String) => ...)`. Recommended: (a) once `std/meta` exists; the plain functions stay.
+- **L-log-1** Ergonomics without macros. **Resolved (Q153):** a plain function cannot see its caller, so the library takes an explicit `at: Location` (`emit_at`), and `fn @` front-ends (`log.info(...)` and the other levels) fill it from `file()`, `line()` and `meta.column()` at the call site (the position of the outermost call in run-time code of the expansion, `language.md` §3.5) and test `enabled` before evaluating the message; `Location` is declared once in `std/meta`; the plain functions stay.
 - **L-log-2** Non-cancellable lock. Resolved in consistency pass: `Mutex.lock_nc` is declared in `std/sync` as (new) with the binding operation `sc_mutex_lock_nc` (`sync.md` §6.1, L-sync-9); the remaining decision is the `concurrency.md` §5.1/§7.4 amendment. Alternative: sinks use a spin-with-yield on `try_lock` (works with today's API, poor under contention). Recommended: the addition.
 - **L-log-3** Re-entrancy: a sink or its `Writer` calling `log.*` deadlocks `WriterSink`. Options: document only (this file), or a task-local re-entrancy flag in the binding (needs thread-local storage, absent from the language). Recommended: document only.
 - **L-log-4** Pre-`init` behaviour: default `Warn`-and-above to standard error (this file) vs silent. Recommended: stderr, because silent failure of the error channel is the worse default.
