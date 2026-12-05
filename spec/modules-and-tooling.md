@@ -23,6 +23,8 @@ Each `.sc` file is a module and its own compilation unit, with an interface read
 
 ## 2. Core `libsafec` standard library modules
 
+See `spec/stdlib.md` for the full tiered module catalogue (including candidate C99/POSIX coverage and exclusions).
+
 | Module | Contents |
 |---|---|
 | `std/mem` | `Arena`, `Rc(T)`, `Arc(T)` (`spec/memory.md`). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free` and the `alloc_*` functions are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
