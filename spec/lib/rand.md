@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Status: Candidate (proposal; this file is the only specification)
-Tier: 1 (generators, distributions and the entropy interface); the OS entropy source is Tier 3 (`std/os`)
+Tier: 1 (generators, distributions and the entropy interface); the OS entropy source is `std/os`'s `OsEntropy`, a binding-backed item of a Tier 2 module (Q171)
 Anchor: none (the `sample(n)` generator of `spec/rules.md` B.2, Q92 is normative for the checker; this module's `SplitMix64` is defined to produce the same stream)
 Depends on: `std/hash` (`mix64`, `fnv1a64`), `std/slice` (`swap_at`), `std/error` (the `Error` requirement)
 Replaces: `<stdlib.h>` `rand`, `srand`, `RAND_MAX`
@@ -11,7 +11,7 @@ Replaces: `<stdlib.h>` `rand`, `srand`, `RAND_MAX`
 
 `std/rand` provides reproducible pseudo-random number generators and the operations built on them (bounded integers, floats in `[0, 1)`, booleans, bytes, shuffling, choosing). Every generator is a plain value: there is **no global state**, no hidden seeding, no locale and no `errno`, so, unlike `rand()`/`srand()`, programs are reproducible, thread-safe by construction and testable. The same seed gives the same sequence on every target and every version of the module (the algorithms below are normative).
 
-Seeding from the operating system is split in two (see §Seeding): this module defines the *interface* `EntropySource` and the functions that turn entropy into a generator, which need nothing but bytes; the *source* that reads the OS (`getrandom`, `arc4random`, `BCryptGenRandom`, `/dev/urandom`) is `std/os`'s `OsEntropy` (Tier 3). A freestanding target supplies its own `EntropySource` (a hardware RNG register, a boot seed, a test vector).
+Seeding from the operating system is split in two (see §Seeding): this module defines the *interface* `EntropySource` and the functions that turn entropy into a generator, which need nothing but bytes; the *source* that reads the OS (`getrandom`, `arc4random`, `BCryptGenRandom`, `/dev/urandom`) is `std/os`'s `OsEntropy` (a binding-backed item, Q171). A freestanding target supplies its own `EntropySource` (a hardware RNG register, a boot seed, a test vector).
 
 **Not cryptographically secure.** `SplitMix64` and `Pcg32` are statistical generators: their state can be recovered from a few outputs. Never derive keys, tokens, nonces or session identifiers from them. Use an `EntropySource` directly (or a future `std/crypto`). Not provided: CSPRNGs, distributions other than uniform (normal, exponential, ...), `rand_r`, random-number thread-local state.
 
@@ -122,7 +122,7 @@ pub fn seed_bytes(E: type, src: ^E, buf: ^[]u8) -> Result(void, EntropyErr) wher
 
 `seed_u64` fills 8 bytes through `src.fill` and reads them as a little-endian `u64`; `seed_bytes` is `src.fill(buf)`. `SplitMix64.from_entropy` is `seed_u64` then `SplitMix64.new`; `Pcg32.from_entropy` draws 16 bytes (seed then stream, each a little-endian `u64`) and calls `Pcg32.new`. An `EntropyErr` is returned, never a weak seed: there is no fallback to the clock or an address. The functions block exactly as the source blocks.
 
-**The split between tiers.** Tier 1 (this module, freestanding): the generators, the derived operations, `EntropySource`, `seed_*` and `from_entropy`. Tier 3 (`std/os`, **new**, proposed): `pub struct OsEntropy` (a zero-state struct) with `satisfy rand.EntropySource(OsEntropy)`, implemented with `getrandom(2)` (Linux), `arc4random_buf` (BSD, macOS), `BCryptGenRandom` (Windows) or `/dev/urandom` as the last resort; it returns `Unavailable` when none exists and `Failed` on an I/O error. `std/os` therefore depends on `std/rand` and not the reverse, so `std/rand` stays usable on freestanding targets and C99 has nothing to link for it. A freestanding program writes its own small `satisfy rand.EntropySource(MyHwRng)`.
+**The split between tiers.** Tier 1 (this module, freestanding): the generators, the derived operations, `EntropySource`, `seed_*` and `from_entropy`. binding-backed (`std/os`, Tier 2, **new**, proposed): `pub struct OsEntropy` (a zero-state struct) with `satisfy rand.EntropySource(OsEntropy)`, implemented with `getrandom(2)` (Linux), `arc4random_buf` (BSD, macOS), `BCryptGenRandom` (Windows) or `/dev/urandom` as the last resort; it returns `Unavailable` when none exists and `Failed` on an I/O error. `std/os` therefore depends on `std/rand` and not the reverse, so `std/rand` stays usable on freestanding targets and C99 has nothing to link for it. A freestanding program writes its own small `satisfy rand.EntropySource(MyHwRng)`.
 
 ## Errors
 
@@ -149,7 +149,7 @@ fn main() -> i32 {
     rand.shuffle(^g, ^deck[..]);
     const pick = rand.choose(^g, deck[..]);           // Option(ref(u8))
 
-    var ent = os.OsEntropy{};                         // Tier 3 seeding
+    var ent = os.OsEntropy{};                         // OS seeding (binding-backed)
     var h = rand.Pcg32.from_entropy(^ent) or else (e) { return 1; };
     const coin = rand.next_bool(^h);
     return (die as i32) + (if coin { 1 } else { 0 });
@@ -158,7 +158,7 @@ fn main() -> i32 {
 
 ## Open questions
 
-- **L-rand-1.** Placement and coordination of OS entropy. `spec/lib/fs.md` says `fs.temp_dir.create` takes a random suffix from "OS entropy, `std/rand`"; this module says `std/os`'s `OsEntropy` supplies it. Options: (a) `OsEntropy` in `std/os` (this file); (b) a Tier 3 file `std/rand_os`; (c) put it in `std/rand` guarded by `std/target` conditions, which breaks "Tier 1 = no OS". Recommendation: (a); `std/os` must declare `OsEntropy` and `std/fs` must use `os.OsEntropy` with `rand.seed_u64`. Resolved in consistency pass: `os.md` §6.7 declares `OsEntropy` (capability `target.HAS_ENTROPY`, binding function `sc_os_entropy`) and `fs.md` `TempDir.create` names it.
+- **L-rand-1.** Placement and coordination of OS entropy. `spec/lib/fs.md` says `fs.temp_dir.create` takes a random suffix from "OS entropy, `std/rand`"; this module says `std/os`'s `OsEntropy` supplies it. Options: (a) `OsEntropy` in `std/os` (this file); (b) a separate file `std/rand_os`; (c) put it in `std/rand` guarded by `std/target` conditions, which breaks "Tier 1 = no OS". Recommendation: (a); `std/os` must declare `OsEntropy` and `std/fs` must use `os.OsEntropy` with `rand.seed_u64`. Resolved in consistency pass: `os.md` §6.7 declares `OsEntropy` (capability `target.HAS_ENTROPY`, binding function `sc_os_entropy`) and `fs.md` `TempDir.create` names it.
 - **L-rand-2.** Whether the generators should be `Copy`. Structural `Copy` makes `var b = a;` clone a stream silently. There is no way to opt a plain struct out of `Copy` (`spec/language.md` §9.8). Options: accept and document; or make the state private behind an `own` handle (allocation, not Tier 1); or add a language-level `!Copy` marker. Recommendation: accept and document; `split()` is the supported fork.
 - **L-rand-3.** Algorithm set. Provided: SplitMix64 (needed by `rules.md` B.2) and PCG32. Candidates: xoshiro256**, ChaCha20 (a CSPRNG, would need `std/crypto`), a `Rng` adapter for `dyn_mut`. Recommendation: keep the two for v1.
 - **L-rand-4.** `Pcg32` with `inc == 0` (a zeroed value) degenerates; the zero value is allowed because the struct is structurally `Zeroable`. Options: leave (never created by `new`); or store `inc >> 1` so any value is valid. Recommendation: store `stream` and compute `inc = (stream << 1) | 1` at each step, making every state valid and removing the hazard; the stream in `new` is unchanged.

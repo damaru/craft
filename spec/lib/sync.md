@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** Specified-anchor. `spec/concurrency.md` §5 governs; additions marked **(new)**.
-- **Tier:** 3 (hosted / platform-binding tier: needs the libsafec thread binding, `language.md` §0.3, Q61).
+- **Tier:** 2 (`Channel(T)` allocates; Q171). Nothing here is binding-backed in the E214 sense: the thread binding always exists (`single` is the fallback, `spec/bindings.md` §2.6), so a use is never E214; importing links the thread binding when used (Q158).
 - **Anchor:** `spec/concurrency.md` §1 (model, bindings), §3 (`Send`/`Sync`, `unsafe satisfy`, globals), §4 (cancellation), §5.1 to §5.6 (the primitives, `select`, constant initializers), §7 (thread binding interface, Q132); `spec/language.md` §6.4 (globals), §9.8 (`Drop`), §14.4, Annex A Q125, Q132; `spec/stdlib.md` §1 (prelude task operations).
 - **Depends on:** `std/error` (`Error`), `std/atomic` (`Atomic`, `Ordering`; Q170: atomics moved out of this module, which imports but does not re-export them). Uses the prelude `Send`, `Sync`, `Drop`, `Task`, `Cancelled`, `sleep`, `checkpoint` (not redeclared here; `t.join()` and `t.cancel()` are methods of the prelude `Task`, L-sync-1, Q142). `std/rc`'s `Arc(T)` uses `Atomic(usize)` from `std/atomic`, not this module (L-sync-2).
 - **Replaces:** `<threads.h>` (`mtx_t`, `thrd_t`-adjacent synchronisation); POSIX `pthread_mutex_t`/`pthread_rwlock_t` usage. (`<stdatomic.h>` is replaced by `std/atomic`.)

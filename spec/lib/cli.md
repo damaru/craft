@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 as listed in `spec/stdlib.md` §4; **proposed split** (L-cli-1): the parser (`Cmd`, `Matches`, `FromArg`, `Cmd.parse`) is pure string logic needing only allocation (Tier 2); `parse_args` and `parse_or_exit` are the hosted part
+Tier: 2 (the parser allocates: `Cmd`, `Matches`, `FromArg`, `Cmd.parse`; Q171, L-cli-1). `parse_or_exit` is **binding-backed** (OS family `sc_os_*`: arguments, exit, standard streams); importing the module is never E214, so a freestanding target imports it for the parser, and a use of `parse_or_exit` without the OS binding is E214 at the call
 Anchor: `spec/language.md` §2.3 (entry point and `argv`) is normative for where the arguments come from; `spec/errors.md` §2 for the error model
 Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/error` (`Error`), `std/os` (`Args`, `exit`), `std/io` (`println`, `eprintln`), `std/time` (`Duration`, for `FromArg(Duration)`)
 Replaces: POSIX `<unistd.h>`/`<getopt.h>` (`getopt`, `getopt_long`, `optarg`, `optind`)
@@ -139,7 +139,7 @@ No `unsafe` surface and no `unsafe satisfy`. Invariants: every `str(a)` stored i
 
 ## 9. C lowering and platform
 
-Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global state, no locale dependence (ASCII case folding only). `Cmd.parse` works wherever an allocator exists. `parse_args` and `parse_or_exit` additionally need `std/os` (`HAS_ARGS`, `exit`) and `std/io` (standard streams) and are declared only on hosted targets; on a freestanding target they are not declared (E200), and the program passes its own `argv` array to `parse`. A program whose `main(argc, argv)` takes the raw vector (`spec/language.md` §2.3) builds the `[]str` from the `slice(_, ptr u8)` itself (`unsafe`, `CStr.from_ptr`), or uses `os.args()`.
+Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global state, no locale dependence (ASCII case folding only). `Cmd.parse` works wherever an allocator exists. `parse_args` and `parse_or_exit` additionally need `std/os` (`HAS_ARGS`, `exit`) and `std/io` (standard streams) and are binding-backed (Q171): with no OS binding a use is E214 at the call (with a binding that lacks `HAS_ARGS`, `parse_args` is not declared, E200), and the program passes its own `argv` array to `parse`. A program whose `main(argc, argv)` takes the raw vector (`spec/language.md` §2.3) builds the `[]str` from the `slice(_, ptr u8)` itself (`unsafe`, `CStr.from_ptr`), or uses `os.args()`.
 
 ## 10. Examples
 
@@ -175,7 +175,7 @@ fn main() -> i32 {
 
 ## 11. Open questions
 
-- **L-cli-1** Tier and split: parser in Tier 2 (`std/cli`), hosted convenience in a separate small module or a `when (HAS_ARGS)` section. Recommended: keep one file, gate the two hosted functions with `when`.
+- **L-cli-1** Tier and split. **Resolved (Q171):** one file, Tier 2; `parse_or_exit` is a binding-backed item (E214 at the call when the OS binding is not selected), the parser is usable everywhere.
 - **L-cli-2** Derive-style interface (a struct with field attributes generating `Cmd` and a typed result) belongs to `std/derive` (`fn @` over `std/meta` reflection); it needs field attributes, which the grammar lacks. Deferred.
 - **L-cli-3** Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` and force `Matches` to own strings (the values would no longer all borrow from `argv`). Deferred; programs read the environment and pass the value as the default.
 - **L-cli-4** `FromArg(Duration)` requires units. Alternative: also accept a bare integer as milliseconds, matching `u64`-millisecond literals; rejected because `--timeout 5` would silently mean 5 ms.

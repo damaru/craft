@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 as listed in `spec/stdlib.md` §4, but **proposed Tier 2** (L-path-1): the module is pure string manipulation and needs no OS; only the choice of the native separator reads `std/target`
+Tier: 2 (Q171, L-path-1): the module is pure string manipulation and needs no OS; only the choice of the native separator reads `std/target`. No item is binding-backed: the filesystem-touching operations (`canonicalize`, `exists`) are `std/fs`'s (`fs.md`), not this module's
 Anchor: none
 Depends on: `std/str` (`String`), `std/target` (`OS`), `std/hash` (`Hash`)
 Replaces: POSIX `<libgen.h>` (`dirname`, `basename`), the string handling people write around `<stdio.h>` file names
@@ -174,7 +174,7 @@ fn demo() -> void {
 
 ## 11. Open questions
 
-- **L-path-1** Tier. `std/path` has no OS dependency except the one-bit `OS` constant, so the catalogue's Tier 3 placement is arbitrary. Options: Tier 1 for `Path`/`Components` (allocation-free) and Tier 2 for `PathBuf`/`join`/`normalize`; or the whole module Tier 2. **Recommended: Tier 2**, listed beside `std/str`, so freestanding-with-allocator programs (loaders, embedded file systems) can use it, and `std/cli`/`std/log` do not need a hosted dependency for it.
+- **L-path-1** Tier. **Resolved (Q171):** Tier 2 as recommended; filesystem-touching items (`canonicalize`, `exists`) are `std/fs`'s, and `std/path` has no binding-backed item. Original question: `std/path` has no OS dependency except the one-bit `OS` constant, so the catalogue's Tier 3 placement is arbitrary. Options: Tier 1 for `Path`/`Components` (allocation-free) and Tier 2 for `PathBuf`/`join`/`normalize`; or the whole module Tier 2. **Recommended: Tier 2**, listed beside `std/str`, so freestanding-with-allocator programs (loaders, embedded file systems) can use it, and `std/cli`/`std/log` do not need a hosted dependency for it.
 - **L-path-2** Flavour: one native flavour per build (this file) vs `Flavor { Posix, Windows }` as a parameter or type (`WinPath`), which allows testing Windows rules on Linux and handling foreign paths (archives, URLs). Recommended: add `path.posix` and `path.windows` sub-APIs later; v1 native only.
 - **L-path-3** `Path.new` accepts NUL and invalid Windows bytes. Alternative: a checked `Path.try_new -> Path or PathErr`. Recommended: keep total; the OS boundary checks.
 - **L-path-4** `relative_to(base)` computing `../..` sequences (a lexical `diff_paths`): deferred; needs a decision about symlinks and `..`.

@@ -44,7 +44,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
   - resolve L-mem-1, L-mem-2, L-mem-10, L-sync-2, L-vec-7, L-str-8;
   - Q170 row.
 
-## B4 + B5. Tiers of `Reader`/`Writer` and of hosted modules' pure parts — decided (designer's proposal): binding-backed items + Tier 1 `std/rw`. Applied: pending (Q171, amends Q158).
+## B4 + B5. Tiers of `Reader`/`Writer` and of hosted modules' pure parts — decided (designer's proposal): binding-backed items + Tier 1 `std/rw`. Applied: Q171.
 
 - **Tiers measure SafeC-level needs only:** Tier 1 means no allocator; Tier 2 means it uses the allocator. There is no Tier 3 any more. Every module has exactly one tier.
 - **Binding-backed items:** a function that transitively calls a libsafec binding family (`sc_os_*`, `sc_fs_*`, `sc_net_*`, `sc_time_*`, `sc_proc_*`) is binding-backed. This does not change its module's tier.
@@ -82,7 +82,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
   - resolve L-io-4, L-io-1, L-time-6, L-path-1, L-cli-1, L-log-6, L-net-7.
 - **Fallback (not taken):** split files for time and net, with path at Tier 2.
 
-## B6. Tier 1 modules that need the C library — decided. Applied: pending (Q172, extends Q171).
+## B6. Tier 1 modules that need the C library — decided. Applied: Q172.
 
 - **Q171 generalised from binding families to capabilities.** Each interface's per-function summary records the capabilities a function needs. There are two kinds:
   - binding families (`sc_os_*`, `sc_net_*`, …), which get the `none` stub at link;
@@ -105,7 +105,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
   - math.md, setjmp.md, hash.md;
   - resolve L-setjmp-3, L-math-2, L-hash-4.
 
-## Q172 addendum: floating-point flags in the build driver — decided.
+## Q172 addendum: floating-point flags in the build driver — decided. Applied: Q172.
 
 - **Pragma:** the lowering keeps `#pragma STDC FP_CONTRACT OFF`. GCC ignores it, and Clang's C default contracts within a statement.
 - **Flags per compiler family**, recorded in the configuration hash:

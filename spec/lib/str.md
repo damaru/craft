@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, trim, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
 Tier: 2 (needs heap allocation)
 Anchor: `spec/memory.md` §4a (normative); `spec/language.md` §4.4, Q129, §7.1 (`Index*`), §8.5 (`IntoIter`); `spec/errors.md` §3; `spec/memory.md` §2a (`Vec(u8)` storage)
-Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`; not `std/errobj`, which imports this module, Q169), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
+Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`; not `std/errobj`, which imports this module, Q169), `std/mem` (`AllocErr`), `std/rw` (`Writer`, `IoErr`: `Writer(String)`, Q171), `std/fmt` (`FmtErr`, `Format`: `String.format`)
 Replaces: `<string.h>` (`strlen`, `strcmp`, `strchr`, `strstr`, `strcpy`, `memcmp`), `<ctype.h>` (C locale only), manual `char *` buffers
 
 ## Purpose and scope
@@ -113,9 +113,10 @@ pub fn String.try_reserve(self: ^String, extra: usize) -> void or AllocErr;     
 pub fn String.try_push_str(self: ^String, s: str) -> void or AllocErr;              // (new)
 pub fn String.try_from_str(s: str) -> String or AllocErr;                           // (new)
 pub fn String.format(T: type, v: &T) -> String where Format(T);                     // (new) fmt into a fresh String, traps on out-of-memory
-pub fn String.try_format(T: type, v: &T) -> String or FmtErr where Format(T);       // (new) FmtErr.Full on out-of-memory
-pub fn String.fmt_write_bytes(self: mut(String), b: []u8) -> void or FmtErr;        // (new) the FmtSink operation
-satisfy FmtSink(String) { const write_bytes = String.fmt_write_bytes; }              // (new)
+pub fn String.try_format(T: type, v: &T) -> String or FmtErr where Format(T);       // (new) Sink(IoErr OutOfMemory) on out-of-memory
+pub fn String.write_bytes(self: mut(String), b: []u8) -> usize or IoErr;            // (new, Q171) the Writer operation
+pub fn String.flush_bytes(self: mut(String)) -> void or IoErr;                      // (new, Q171) no-op
+satisfy Writer(String) { const write = String.write_bytes; const flush = String.flush_bytes; }   // (new, Q171)
 ```
 
 - `with_capacity`, `reserve`: allocate (trap on failure). `capacity`: current buffer size in bytes. `is_empty`: `len == 0`.
@@ -126,7 +127,7 @@ satisfy FmtSink(String) { const write_bytes = String.fmt_write_bytes; }         
 - `from_vec`, `into_bytes`: move the buffer between `String` and `Vec(u8)` with no copy and no allocation (the anchor builds `String` on `Vec(u8)`). O(1).
 - `into_cstring`: consumes the string; appends the NUL in place (may reallocate); `Err(NulErr)` on an interior 0 (the `String` is then dropped; use `to_cstring` to keep it). O(n).
 - `try_reserve`, `try_push_str`, `try_from_str`: the non-trapping forms of `reserve`, `push_str`, `from_str`; on `Err(AllocErr)` the string is unchanged (`try_push_str`) or not created. `AllocErr` is `std/mem`'s (resolved L-str-8); they are `Vec(u8).try_reserve` plus the copy.
-- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Full)` instead of trapping when the allocation fails. `FmtSink(String)` (`std/fmt`'s requirement, written here by `rules.md` H.3 place 2) appends `b` and never fails except by the allocation trap, so `fmt.write(^s, &x)` appends to an existing string. These are the helpers L-fmt-2 asked of this module; `Format(String)` (above) prints a `String` as its `as_str()`.
+- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Sink(e))` with `e.kind == OutOfMemory` instead of trapping when the allocation fails. `Writer(String)` (`std/rw`'s requirement, written here by `rules.md` H.3 place 2, Q171) appends `b` and returns `b.len`; an allocation failure is `Err(IoErr { kind: OutOfMemory })` rather than a trap; `flush` is a no-op. So `fmt.write(^s, &x)` and `rw.write_all` append to an existing string. These are the helpers L-fmt-2 asked of this module; `Format(String)` (above) prints a `String` as its `as_str()`.
 
 ### CString (anchor)
 
@@ -297,7 +298,7 @@ fn lit() -> text.CStr(static) {
 - **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: CStr(a))` (by value, `CStr(a)` is `Copy`), the associated function is `CStr.from_ptr(...)`.
 - **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.
 - **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.
-- **L-str-6** `Hash(String)` and `Format(String)`. **Resolved (Q156, Q163; consistency pass for `Format`):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` is written here as well (by delegation to `Format(str)`; `fmt.md` provides `Format` for `str(a)` but cannot see `String`), as is `FmtSink(String)`: both need the head type.
+- **L-str-6** `Hash(String)` and `Format(String)`. **Resolved (Q156, Q163; consistency pass for `Format`):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` is written here as well (by delegation to `Format(str)`; `fmt.md` provides `Format` for `str(a)` but cannot see `String`), as is `Writer(String)` (Q171, was `FmtSink(String)`): both need the head type.
 - **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owned a `String` (`errors.md` §3). **Resolved (Q169):** `ErrObj` moved to the Tier 2 module `std/errobj` (`errobj.md`), which imports `std/str`; `std/error` imports nothing beyond the prelude and `std/str` imports only `std/error`, so there is no cycle (`error` <- `fmt` <- `str` <- `errobj`).
 - **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new). **Resolved (Q170):** `AllocErr` is a library type `{ size: usize }` in the Tier 1 `std/mem`.
 - **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.

@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 (hosted; platform-binding tier, `spec/language.md` §0.3)
+Tier: 2 (it allocates: `String`, `Vec`; Q171). Every item except `shell`/`has_shell` is binding-backed (OS family `sc_proc_*`, `spec/bindings.md` §3); importing the module is never E214, using an item without the OS binding is E214 at the call (`shell` needs the target capability `c_stdlib`)
 Anchor: `spec/concurrency.md` §4 (cancellation rules for blocking operations) is normative for the cancellation points below
-Depends on: `std/io` (`Reader`, `Writer`, `IoErr`), `std/os` (binding contract §9.2), `std/fs` (the pipe handle operations), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
+Depends on: `std/rw` (`Reader`, `Writer`, `IoErr`, Q171), `std/os` (binding contract `spec/bindings.md` §3), `std/fs` (the pipe handle operations), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
 Replaces: `<stdlib.h>` `system`; POSIX `fork`/`exec*`/`posix_spawn`/`waitpid`/`kill`/`pipe`; Windows `CreateProcess`
 
 ## 2. Purpose and scope
@@ -52,7 +52,7 @@ satisfy Reader(ChildStdout) { const read = ChildStdout.read; }
 satisfy Reader(ChildStderr) { const read = ChildStderr.read; }
 ```
 
-Operation shapes are those of `std/io` §4 (see `std/fs` §5). No other requirement is declared; `ExitStatus` gets `PartialEq` and `Eq` for the two fields.
+Operation shapes are those of `std/rw` (`rw.md` §Requirements; see `std/fs` §5). No other requirement is declared; `ExitStatus` gets `PartialEq` and `Eq` for the two fields.
 
 ## 6. Functions and methods
 
@@ -146,9 +146,9 @@ pub fn shell(cmd: str) -> ExitStatus or IoErr;
 
 ## 7. Errors
 
-No new error type: everything returns `IoErr` (`std/io` §3, `std/os` §9.2 status mapping, `std/fs` §7). Kinds produced: `NotFound` (program or `cwd` missing), `PermissionDenied`, `InvalidInput` (NUL, empty program, `Piped` where unusable), `BrokenPipe`, `Cancelled`, `TimedOut` is **not** produced (timeouts return `Ok(None)`), `Unsupported` (an attribute the platform cannot honour), `OutOfMemory`, `Other`.
+No new error type: everything returns `IoErr` (`std/rw`, `spec/bindings.md` §3.2 status mapping, `std/fs` §7). Kinds produced: `NotFound` (program or `cwd` missing), `PermissionDenied`, `InvalidInput` (NUL, empty program, `Piped` where unusable), `BrokenPipe`, `Cancelled`, `TimedOut` is **not** produced (timeouts return `Ok(None)`), `Unsupported` (an attribute the platform cannot honour), `OutOfMemory`, `Other`.
 
-Diagnostics: E200 on a target without `HAS_PROCESS`/`HAS_SHELL`; E001/E002 for using a `Child` after `wait_output(child)` consumed it or while `^child` is borrowed by `wait`; E300 for a `Duration` passed as `timeout_ms`; E013 for `gc(Child)` (needs a drop); E304 for sharing `&Child` between tasks (`Child` is not `Sync`; moving a `Child` or a pipe end into a task is allowed).
+Diagnostics: E214 on a use while the OS binding is not selected (Q171); E200 on a target whose selected binding lacks `HAS_PROCESS`/`HAS_SHELL`; E001/E002 for using a `Child` after `wait_output(child)` consumed it or while `^child` is borrowed by `wait`; E300 for a `Duration` passed as `timeout_ms`; E013 for `gc(Child)` (needs a drop); E304 for sharing `&Child` between tasks (`Child` is not `Sync`; moving a `Child` or a pipe end into a task is allowed).
 
 ## 8. Safety
 

@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 (hosted). The pure parts (`Duration`, `DateTime`, calendar arithmetic, formatting and parsing) need no OS and are Tier 2 in cost (they allocate only in `to_rfc3339`); only the clocks need a binding (§9, L-time-6).
+Tier: 1 (no allocator; Q171). The pure parts (`Duration`, `DateTime`, calendar arithmetic, formatting into a `Writer` and parsing) need no OS and no allocation. The clocks are **binding-backed** items: `Instant.now` and `SystemTime.now` (OS family `sc_time_*`, §9), and `cpu_time` (target capability `c_time`, `spec/bindings.md` §1.4). Importing the module is never E214; using one of them without its binding or capability is (Q171, Q172, L-time-6).
 Anchor: `spec/language.md` §5 (duration literals, Q112) and `spec/concurrency.md` §2, §4 (`scope timeout`, `sleep`, `select timeout` take `u64` milliseconds) are normative for how a duration is written and passed; this file must agree with them
-Depends on: `std/str` (`String`), `std/error`, `std/os` (binding contract §9.2), `std/target`, `std/hash` (`Hash`), `std/fmt` (`Format`)
+Depends on: `std/rw` (`Writer`, `IoErr`), `std/error`, `std/target`, `std/hash` (`Hash`), `std/fmt` (`Format`); the OS binding contract is `spec/bindings.md` §3
 Replaces: `<time.h>` (`time`, `clock`, `difftime`, `gmtime`, `localtime`, `strftime`, `mktime`), POSIX `clock_gettime`
 
 ## 2. Purpose and scope
@@ -35,7 +35,7 @@ Users of the convention: `sleep`, `scope timeout`, `select timeout` (language); 
 use time = include(std/time.sc);
 ```
 
-`time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (§9.3 of `std/os`: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200.
+`time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (`spec/bindings.md` §3: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200. `Instant.now` and `SystemTime.now` are binding-backed (family `sc_time_*`): with no OS binding selected, a use is E214 at the call (Q171).
 
 ## 4. Types
 
@@ -64,7 +64,7 @@ None declared. Satisfactions provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` fo
 
 ## 6. Functions and methods
 
-All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates except `DateTime.to_rfc3339` (one `String`, traps on out-of-memory) and `Duration.to_string`.
+All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates (Q171): the formatting operations write into a caller-supplied `Writer`; a `String` is obtained with `String.format(&d)` (the `Format` satisfactions of §7) or by writing into a `String`, which satisfies `Writer`.
 
 ### 6.1 `Duration`
 
@@ -89,7 +89,7 @@ pub fn Duration.sat_sub(self: Duration, o: Duration) -> Duration;
 pub fn Duration.checked_mul(self: Duration, n: u64) -> Option(Duration);
 pub fn Duration.checked_div(self: Duration, n: u64) -> Option(Duration);
 pub fn Duration.parse(s: str) -> Duration or TimeErr;
-pub fn Duration.to_string(self: Duration) -> String;
+pub fn Duration.write(W: type, self: Duration, w: ^W) -> Result(void, IoErr) where Writer(W);   // the text of Format(Duration)
 ```
 
 - `new` fails with `OutOfRange` if `nanos >= 10^9`. `from_ms(ms)` is `secs = ms / 1000`, `nanos = (ms % 1000) * 10^6`: exact for all `u64`, so every duration literal (`spec/language.md` §5) converts without loss; `from_us`, `from_ns` likewise. `from_secs_f64` is `None` for NaN, negative, or a value above `MAX` and rounds to the nearest nanosecond (ties to even).
@@ -151,13 +151,13 @@ pub fn days_in_month(y: i32, m: u8) -> u8;
 ### 6.5 RFC-3339
 
 ```
-pub fn DateTime.to_rfc3339(self: &DateTime, digits: u8) -> String;
+pub fn DateTime.write_rfc3339(W: type, self: &DateTime, w: ^W, digits: u8) -> Result(void, IoErr) where Writer(W);
 pub fn DateTime.parse_rfc3339(s: str) -> DateTime or TimeErr;
-pub fn SystemTime.to_rfc3339(self: SystemTime, digits: u8) -> String;
+pub fn SystemTime.write_rfc3339(W: type, self: SystemTime, w: ^W, digits: u8) -> Result(void, IoErr) where Writer(W);
 ```
 
-- `to_rfc3339` writes `YYYY-MM-DDTHH:MM:SS[.f...]Z` or `...+HH:MM`: `Z` when `offset_min == 0`; `digits` is the number of fractional digits, `0..=9` (a larger value is clamped to 9), truncated not rounded; the `T` is upper case. The receiver must be valid: an invalid `DateTime` traps (`requires` on `validate`), since the output would be malformed. `SystemTime.to_rfc3339` is `to_utc` then the above and traps only if `to_utc` fails (a time outside years -9999..9999). Allocates one `String`; O(1).
-- `parse_rfc3339` accepts exactly the RFC 3339 `date-time` grammar: date `YYYY-MM-DD`, `T` or `t` (a space is **not** accepted), time `HH:MM:SS`, optional fraction of 1 or more digits (digits beyond nine are truncated, not rounded), and `Z`/`z` or `±HH:MM`. A seconds value of `60` (leap second) is accepted and normalised to `59` with the fraction kept (L-time-3). Errors: `Syntax(pos)` with the byte offset of the first violation; `InvalidDate` for an impossible date or an offset beyond ±23:59. `parse_rfc3339(to_rfc3339(d, 9)) == d` for every valid `d` (fields equal).
+- `write_rfc3339` writes `YYYY-MM-DDTHH:MM:SS[.f...]Z` or `...+HH:MM`: `Z` when `offset_min == 0`; `digits` is the number of fractional digits, `0..=9` (a larger value is clamped to 9), truncated not rounded; the `T` is upper case. The receiver must be valid: an invalid `DateTime` traps (`requires` on `validate`), since the output would be malformed. `SystemTime.write_rfc3339` is `to_utc` then the above and traps only if `to_utc` fails (a time outside years -9999..9999). Allocates nothing; a writer failure is returned as the writer's `IoErr`; O(1).
+- `parse_rfc3339` accepts exactly the RFC 3339 `date-time` grammar: date `YYYY-MM-DD`, `T` or `t` (a space is **not** accepted), time `HH:MM:SS`, optional fraction of 1 or more digits (digits beyond nine are truncated, not rounded), and `Z`/`z` or `±HH:MM`. A seconds value of `60` (leap second) is accepted and normalised to `59` with the fraction kept (L-time-3). Errors: `Syntax(pos)` with the byte offset of the first violation; `InvalidDate` for an impossible date or an offset beyond ±23:59. parsing the text that `write_rfc3339(d, 9)` writes gives back `d` for every valid `d` (fields equal).
 
 ## 7. Errors
 
@@ -174,9 +174,9 @@ No `unsafe` in the public API; no `unsafe satisfy` (every type is a plain struct
 | Operation | Lowering |
 |---|---|
 | `Duration`, `DateTime`, calendar arithmetic, formatting, parsing | pure C99, no library; 64-bit arithmetic only through `uint64_t`/`int64_t` (`<stdint.h>`) |
-| `cpu_time` | C99 `clock()` (`<time.h>`) |
+| `cpu_time` | C99 `clock()` (`<time.h>`); target capability `c_time` (no stub; E214 at the use when the target file says false, Q172) |
 | `SystemTime.now` without a platform clock | C99 `time()` with the epoch translation of §6.2; this is the core-C99 fallback |
-| `Instant.now`, `SystemTime.now` with a platform clock, `local_offset_min` | the `sc_time_*` functions of the OS binding (`std/os` §9.2) |
+| `Instant.now`, `SystemTime.now` with a platform clock, `local_offset_min` | the `sc_time_*` functions of the OS binding (`spec/bindings.md` §3) |
 
 ```
 int sc_time_mono(uint64_t *secs, uint32_t *nanos);                 // HAS_CLOCK_MONO
@@ -198,8 +198,10 @@ fn timed(work: ref(() -> void)) -> time.Duration {
 }
 
 fn stamp() -> String {
+    var s = String.new();                              // String satisfies Writer
     const dt = time.SystemTime.now().to_utc() or else (e) { return String.from_str("1970-01-01T00:00:00Z"); };
-    return dt.to_rfc3339(3);                           // "2026-12-05T10:15:30.123Z"
+    dt.write_rfc3339(^s, 3) or else (e) { };           // "2026-12-05T10:15:30.123Z"
+    return s;
 }
 
 fn wait_a_bit() -> void or Cancelled {
@@ -217,6 +219,6 @@ fn wait_a_bit() -> void or Cancelled {
 - **L-time-3** Leap seconds: `parse_rfc3339` normalises `:60` to `:59` (documented loss); alternative is to reject. Recommended: normalise (RFC 3339 requires accepting it).
 - **L-time-4** Whether `Instant` counts system suspend (`CLOCK_BOOTTIME`) or not (`CLOCK_MONOTONIC`). Recommended: not guaranteed either way; add `Instant.now_boot()` later if needed.
 - **L-time-5** `Ticker`/`Timer` helper (periodic deadlines without drift) belongs here or in `std/sync`; deferred.
-- **L-time-6** Tier: the pure part (Duration, DateTime, formatting) could live in a Tier 1/2 `std/time` core with the clocks in a hosted extension. Recommended: split only if freestanding users ask; today `std/time` is Tier 3 as `stdlib.md` §4 lists it, and the pure part is allocation-free except `to_rfc3339`/`to_string`.
+- **L-time-6** Tier. **Resolved (Q171):** `std/time` is Tier 1 with no file split; `Instant.now` and `SystemTime.now` are binding-backed items (E214 at the use when the OS binding is not selected), `cpu_time` needs the target capability `c_time`, and the allocating `to_rfc3339`/`to_string` became `write_rfc3339`/`Duration.write` over a `Writer`.
 - **L-time-7** Time zone database (`America/New_York`): out of scope; `local_offset_min` is the only zone access. A `std/tz` or `ext/` package is the route.
-- **L-time-8** `Format(Duration)`/`Format(DateTime)` text is fixed here but the `Format` requirement is owned by `std/fmt`. Resolved in consistency pass against `fmt.md`: `Format.fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`; the satisfactions are written here (place 2: the head types are declared in this unit), `std/fmt` provides none for these types; `Duration.to_string`/`DateTime.to_rfc3339` are the allocating forms and the `Format` satisfactions the allocation-free ones. `std/time` therefore depends on `std/fmt` and `std/hash`.
+- **L-time-8** `Format(Duration)`/`Format(DateTime)` text is fixed here but the `Format` requirement is owned by `std/fmt`. Resolved in consistency pass against `fmt.md`: `Format.fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`; the satisfactions are written here (place 2: the head types are declared in this unit), `std/fmt` provides none for these types; `Duration.write`/`DateTime.write_rfc3339` write into any `Writer` and `String.format` gives a `String` (Q171). `std/time` therefore depends on `std/fmt` and `std/hash`.

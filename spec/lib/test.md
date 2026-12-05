@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** Specified-anchor, thin anchor. The anchor fixes only that the module holds "assertions and the test runner"; everything below beyond that is **(new)**.
-- **Tier:** 3 (hosted: it writes results to the standard streams and exits with a status).
+- **Tier:** 2 (it allocates: `String`, `Vec`; Q171). Writing results to the standard streams and exiting are binding-backed items (OS family, capability `c_stdio`); importing the module is never E214.
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/test` row); `spec/language.md` §1.4 (`test` is reserved: the item `test "name" { ... }` and the discharge mode `by test(D)`), Q112, §14.4 (traps), §13.1 (`trap`); `spec/grammar.md` §2.4 (`test_item = "test" string_literal block`); `spec/rules.md` B.2 (`by test(D)`, the `--test-seed` generator), D.2 (exit status).
 - **Depends on:** `std/meta` (`Location`, Q153), `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/str`, `std/vec`, `std/process` (per-test child processes, §6.4), `std/os` (`exit`, argument options of the driver). It does not depend on `std/setjmp` (Q158: no non-local exit out of a test body).
 - **Replaces:** ad-hoc `assert.h`-plus-`main` test drivers; CUnit/Unity-style C runners.
@@ -161,7 +161,7 @@ The item `test "name" {...}` and the discharge mode `by test(D)` are disjoint us
 
 - `TestCase` is a C struct; `run` is a plain C function pointer of `void (*)(void)` (a capture-free function value, `language.md` §4.6). The table is a `static const` array in the unit emitting the driver.
 - Output uses `<stdio.h>` through `std/io`; isolation uses `std/process` (POSIX or the platform's process API); failures are plain C stores into the record, with no `setjmp`/`longjmp`.
-- Not available on freestanding targets: a freestanding build can call the assertions with its own `report` and driver (`run_all` is a pure function over `cases` plus the report sink), but `safec test` requires the hosted tier.
+- Not available on freestanding targets: a freestanding build can call the assertions with its own `report` and driver (`run_all` is a pure function over `cases` plus the report sink), but `safec test` requires the OS binding and `c_stdio` (Q171).
 
 ## 10. Examples
 

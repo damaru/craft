@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Status: Specified-anchor
-Tier: 1 (catalogue), but C99 does not require `<setjmp.h>` of a freestanding target (L-setjmp-3)
+Tier: 1 (no allocator). The items are **capability-backed**: they need the target capability `c_setjmp`, because C99 does not require `<setjmp.h>` of a freestanding target (Q172, L-setjmp-3). Importing the module is never E214; a use without the capability is E214 at the use, and the diagnostic propagates through the per-function summaries of the callers (`spec/bindings.md` §1.4)
 Anchor: `spec/errors.md` §5 (normative); `spec/language.md` Q131, Q133, §13.4, §8.2, §8.6, §15.2 (E407); `spec/concurrency.md` §3 (table row `JmpBuf`)
 Depends on: none
 Replaces: `<setjmp.h>` (`jmp_buf`, `setjmp`, `longjmp`)
@@ -79,7 +79,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges;  // lowers to longjmp(
 ## C lowering and platform
 
 - `JmpBuf` lowers to `struct { jmp_buf b; }` with a C99 `<setjmp.h>` include (the §6.8 name of the struct is mangled). `setjmp(^jb)` lowers to `setjmp(jb.b)` / `setjmp(buf->b)` inline in the calling function so the call stays in the frame that is jumped back to; `longjmp(&jb, v)` lowers to `longjmp(jb.b, v)`. Locals assigned after the `setjmp` call are emitted `volatile`.
-- Requires hosted C99 `<setjmp.h>`. C99 7.13 is not among the headers a freestanding implementation must provide (C99 4p6), so on a target without it the import is rejected (L-setjmp-3).
+- Requires the target capability `c_setjmp` (Q172). C99 7.13 is not among the headers a freestanding implementation must provide (C99 4p6), so the capability is a field of the target file: true by default on hosted presets and on newlib and picolibc, false where the toolchain has no `<setjmp.h>`. `<setjmp.h>` is included only in the C output of units that use `JmpBuf`, `setjmp` or `longjmp`; the capability has no `none` stub (there is nothing to link). A use of any item in a build whose configuration has `c_setjmp` false is E214 at the use, and a function that calls such an item carries the requirement in its interface summary, so the error is reported at the first use in the user's code and not at the import (L-setjmp-3).
 
 ## Examples
 
@@ -119,7 +119,7 @@ fn bad() -> i32 {
 
 - **L-setjmp-1** **Resolved (Q157):** an `unsafe` block whose entire content is a tail `setjmp(...)` call is transparent for E407, including the comparison and negated forms; any other content is E407.
 - **L-setjmp-2** **Resolved (Q157):** a `match` on `setjmp` has only integer-literal arms (or-patterns allowed) plus a required `default`; binding patterns, guards and a `default` that names the value are E407.
-- **L-setjmp-3** Tier. The catalogue puts `std/setjmp` in Tier 1 (freestanding), but `<setjmp.h>` is outside the C99 freestanding set. Options: a `HAS_SETJMP` constant in `std/target` and a compile error on its absence; or re-tier to hosted. Recommend the `std/target` constant.
+- **L-setjmp-3** Tier. The catalogue puts `std/setjmp` in Tier 1 (freestanding), but `<setjmp.h>` is outside the C99 freestanding set. Options: a `HAS_SETJMP` constant in `std/target` and a compile error on its absence; or re-tier to hosted. Recommend the `std/target` constant. **Resolved (Q172):** `std/setjmp` stays Tier 1; a target capability `c_setjmp` (constant `HAS_C_SETJMP`) with no stub gates it, a use without it is E214 at the use (propagated through the summaries), and `<setjmp.h>` is included only in units that use it.
 - **L-setjmp-4** **Resolved (Q157):** `JmpBuf` is a compiler-known type declared by the intrinsic type form `pub struct JmpBuf;` in the compiler-provided unit `std/setjmp` (`language.md` §3.1, Q147).
 - **L-setjmp-5** `longjmp` out of a `scope` (structured concurrency) and across `Drop` frames is undefined here (new). Alternative: forbid by a lint when `longjmp` appears in a function called from a `scope` body. Recommend leaving it to `unsafe` caller responsibility.
 - **L-setjmp-6** **Resolved (Q157):** standard library imports use the bare form with the extension, `include(std/setjmp.sc)` (`language.md` §3.3); `errors.md` §5 and the README convention are corrected.

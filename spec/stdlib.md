@@ -11,11 +11,11 @@ Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `sp
 ## 1. Portability tiers and prelude boundary
 
 - **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`PartialEq`/`Eq`/`PartialOrd`/`Ord` (their operations take `ref` operands, Q140)/`Index*`/`AsSlice`/`AsSliceMut`/`AsStr` (Q139)/`Deref`/`DerefMut` (Q155)/`ErrFrom`, `trap`/`unreachable`, and the structured-concurrency names: the prelude type `Task(s, R)` with its methods `t.join()` and `t.cancel()`, `Cancelled`, and the bare functions `sleep` and `checkpoint` (Q142).
-- **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets. The thread binding's atomics are plain libsafec C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding (Q170).
-- **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
-- **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding. The C interfaces of those bindings (thread, OS, GC, math, platform hooks) are specified once in `spec/bindings.md` (Q176); module files cite it instead of restating them.
+- **Tier 1 (no allocator):** the module's SafeC code needs no allocator; usable in embedded and kernel targets. The thread binding's atomics are plain libsafec C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding (Q170).
+- **Tier 2 (allocator):** the module allocates (`libsafec` allocator or GC binding).
+- **There is no Tier 3 (Q171, amends Q158).** A tier measures only the SafeC-level needs of a module (no allocator, or an allocator); every module has exactly one tier. Whether a function reaches the operating system is a separate property, **binding-backed**: an item that transitively calls a libsafec binding family (`sc_os_*`, `sc_fs_*`, `sc_net_*`, `sc_time_*`, `sc_proc_*`) or that needs a target C-library capability (`c_setjmp`, `c_stdio`, ..., Q172) is marked so in the catalogue below and in its module file, and does not change its module's tier. Importing a module is never an error; **using** a binding-backed item whose binding or capability is not selected is E214 at the use. The C interfaces of the bindings (thread, OS, GC, math, platform hooks) and the capability table are specified once in `spec/bindings.md` (Q176, Q171, Q172); module files cite it instead of restating them.
 
-Modules marked **Specified** are already anchored in `spec/*.md`; modules marked **Candidate** extend coverage to the C99/C11 standard library and common systems/scripting utilities. The tier column of this catalogue is the user's decision; the module files record where their dependencies disagree with it (`spec/lib/OPEN-QUESTIONS.md` B) without changing it.
+Modules marked **Specified** are already anchored in `spec/*.md`; modules marked **Candidate** extend coverage to the C99/C11 standard library and common systems/scripting utilities. The tier of this catalogue is the user's decision; the module files record where their dependencies disagree with it (`spec/lib/OPEN-QUESTIONS.md` B) without changing it.
 
 ---
 
@@ -28,10 +28,12 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/cell` | [cell](lib/cell.md) | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `is_valid`, `decode`, `encode`, `chars(s)` iterator |
 | `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping; `ErrObj` moved to `std/errobj` (Q169) |
-| `std/setjmp` | [setjmp](lib/setjmp.md) | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`) |
+| `std/setjmp` | [setjmp](lib/setjmp.md) | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`; need the target capability `c_setjmp`, E214 at the use without it, Q172) |
 | `std/slice` | [slice](lib/slice.md) | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
-| `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `FmtSink` requirement, `Formatter`, buffer formatting without `printf` format UB |
-| `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf` |
+| `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `Formatter`, formatting into any `Writer` (`std/rw`; `FmtSink` dropped, Q171), buffer formatting without `printf` format UB |
+| `std/rw` | [rw](lib/rw.md) | Candidate | `<stdio.h>` (stream abstraction only) | `Reader`, `Writer`, `IoErr`/`IoErrKind` (the one error type of all I/O modules; status-code mapping `IoErr.from_status`), `SliceReader`, `SliceWriter` (was `fmt.SliceSink`), `read_exact`, `write_all`, `write_str`, `copy_all` (moved from `std/io`, Q171) |
+| `std/time` | [time](lib/time.md) | Candidate | `<time.h>` | `Duration`, `DateTime`, RFC-3339 formatting into a `Writer` and parsing, the `Duration` to `u64` milliseconds conversions used by every timeout; binding-backed: `Instant.now`, `SystemTime.now` (`sc_time_*`), `cpu_time` (`c_time`) (Q171, Q172) |
+| `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf`; transcendental functions through the math binding, default bundled fdlibm (`--math-binding=fdlibm|system`, Q172) |
 | `std/hash` | [hash](lib/hash.md) | Candidate | — | `Hash` requirement (declared here, imported by `std/map`; Q156), `StrKey` (Q163), `Hasher`, FNV-1a, SipHash, SHA-256 |
 | `std/rand` | [rand](lib/rand.md) | Candidate | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG), `EntropySource` (the OS source is `std/os` `OsEntropy`) |
 | `std/assert` | [assert](lib/assert.md) | Candidate | `<assert.h>` | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` (runtime traps, distinct from `law`/`requires`; `unreachable` and `trap` stay prelude) |
@@ -43,8 +45,8 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 | Module | Spec | Status | Replaces (C stdlib) | Key contents |
 |---|---|---|---|---|
-| `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification), `String.format`, `FmtSink(String)`, `Format(String)`, `Hash(String)`/`StrKey(String)` (Q156, Q163) |
-| `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `FmtSink(Vec(u8))` |
+| `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification), `String.format`, `Writer(String)` (Q171), `Format(String)`, `Hash(String)`/`StrKey(String)` (Q156, Q163) |
+| `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `Writer(Vec(u8))` (Q171) |
 | `std/map` | [map](lib/map.md) | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
 | `std/errobj` | [errobj](lib/errobj.md) | Specified (`errors.md` §3) | — | `ErrObj` owned error object with cause chain, `ErrFrom(own(ErrObj), F) where Error(F)`, `errobj.here` (split from `std/error`, Q169) |
 | `std/rc` | [rc](lib/rc.md) | Specified (`memory.md` §2) | — | `Rc(T)`, `Arc(T)` (two-count layout, `Atomic(usize)` count), `Weak(T)`, `ArcWeak(T)` (Q170, Q180) |
@@ -54,21 +56,22 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 ---
 
-## 4. Tier 3 — Hosted OS, I/O, Concurrency, and Tooling
+## 4. Tier 2 (continued) — Modules with binding-backed items: OS, I/O, Concurrency, and Tooling
+
+Every module below is Tier 2 (it allocates; Q171). **Binding-backed** items (named in the Key contents column) transitively call a libsafec binding family or need a target C-library capability; importing a module is never E214, and a use of such an item whose binding or capability is not selected is E214 at the use. Per-function capability summaries are recorded in the module interface (`spec/modules-and-tooling.md` §5). `std/time` (Tier 1) is in §2.
 
 | Module | Spec | Status | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|---|
-| `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, variadic `print`/`println`/`eprint`/`eprintln` macros (Q167), `IoErr`/`IoErrKind` (the one error type of all hosted I/O modules), plus candidate `Reader`/`Writer` requirements, `BufReader`/`BufWriter`, `IoSink`/`write_fmt` (the `std/fmt` bridge) |
-| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Channel(T)`; imports `std/atomic` (Q170) |
-| `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items |
-| `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |
-| `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (tier 2 proposed, `lib/path.md` L-path-1) |
+| `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `BufReader`/`BufWriter`; binding-backed: `read_file`, `write_file`, `append_file`, `Stdin`/`Stdout`/`Stderr`, variadic `print`/`println`/`eprint`/`eprintln` macros (Q167; OS family and `c_stdio`). `IoErr`, `Reader`, `Writer` are in `std/rw` (Q171) |
+| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Channel(T)`; imports `std/atomic` (Q170); the thread binding always exists (`single` fallback), so nothing is E214 |
+| `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items; binding-backed: the report to the standard streams |
+| `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename`, `canonicalize`, `exists` (all binding-backed: `sc_fs_*`) |
+| `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (Tier 2; textual only, no binding-backed item; filesystem-touching items are `std/fs`'s, Q171) |
 | `std/os` | [os](lib/os.md) | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling, `OsEntropy`; the OS binding contract (`SC_HAS_*` capabilities) shared by `std/fs`, `std/process`, `std/net`, `std/time` is `spec/bindings.md` §3 (Q176) |
-| `std/process` | [process](lib/process.md) | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill |
-| `std/time` | [time](lib/time.md) | Candidate | `<time.h>` | `Instant` (monotonic), `SystemTime` (wall clock), `Duration`, RFC-3339 formatting; the `Duration` to `u64` milliseconds conversions used by every timeout |
-| `std/net` | [net](lib/net.md) | Candidate | POSIX sockets | `TcpListener`, `TcpStream`, `UdpSocket`, `IpAddr` (cancellation-aware in `scope`) |
-| `std/cli` | [cli](lib/cli.md) | Candidate | POSIX `getopt` | Command-line flag, option, and subcommand parser |
-| `std/log` | [log](lib/log.md) | Candidate | — | Levelled, structured logging sink |
+| `std/process` | [process](lib/process.md) | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill (binding-backed: `sc_proc_*`) |
+| `std/net` | [net](lib/net.md) | Candidate | POSIX sockets | `IpAddr` and address parsing; binding-backed: `TcpListener`, `TcpStream`, `UdpSocket`, `resolve` (cancellation-aware in `scope`) |
+| `std/cli` | [cli](lib/cli.md) | Candidate | POSIX `getopt` | Command-line flag, option, and subcommand parser; binding-backed: `parse_or_exit` |
+| `std/log` | [log](lib/log.md) | Candidate | — | Levelled, structured logging sink; binding-backed: the stderr default sink |
 
 ---
 

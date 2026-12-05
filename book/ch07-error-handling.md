@@ -54,14 +54,15 @@ When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`
 
 ```
 use io = include(std/io.sc);
+use rw = include(std/rw.sc);
 
 enum AppErr {
-    Io(io.IoErr),
+    Io(rw.IoErr),
     BadFormat,
 }
 
-satisfy ErrFrom(AppErr, io.IoErr) {
-    const from_err = (e: io.IoErr) -> AppErr => { return AppErr.Io(e); };
+satisfy ErrFrom(AppErr, rw.IoErr) {
+    const from_err = (e: rw.IoErr) -> AppErr => { return AppErr.Io(e); };
 }
 
 fn copy_and_check(src: str, dst: str) -> usize or AppErr {

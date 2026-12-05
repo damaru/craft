@@ -2,14 +2,14 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 (hosted; platform-binding tier, `spec/language.md` §0.3)
+Tier: 2 (it allocates: `String`, `Vec(DirEntry)`; Q171). Every item that reaches the OS is binding-backed (OS family `sc_fs_*`, `spec/bindings.md` §3); importing the module is never E214, using such an item without the OS binding is E214 at the call. The filesystem-touching items of `std/path` (`canonicalize`, `exists`) live here, not there (`path.md`)
 Anchor: none
-Depends on: `std/io` (`Reader`, `Writer`, `IoErr`), `std/os` (binding contract §9.2, `OsEntropy`), `std/rand` (`seed_u64`), `std/str` (`String`), `std/vec` (`Vec`), `std/path` (`PathBuf`), `std/time` (`SystemTime`), `std/target`
+Depends on: `std/rw` (`Reader`, `Writer`, `IoErr`, Q171), `std/os` (`OsEntropy`; the binding contract is `spec/bindings.md` §3), `std/rand` (`seed_u64`), `std/str` (`String`), `std/vec` (`Vec`), `std/path` (`PathBuf`), `std/time` (`SystemTime`), `std/target`
 Replaces: `<stdio.h>` (`fopen`, `fread`, `fwrite`, `fseek`, `fclose`, `remove`, `rename`, `tmpfile`), POSIX `open`/`stat`/`mkdir`/`opendir`/`unlink`/`fsync`/`symlink`
 
 ## 2. Purpose and scope
 
-`std/fs` is the file-system view: an owned `File` handle that satisfies `Reader` and `Writer` of `std/io`, open options, metadata, directory creation, listing and removal, rename, copy and links, and a self-removing temporary directory.
+`std/fs` is the file-system view: an owned `File` handle that satisfies `Reader` and `Writer` of `std/rw`, open options, metadata, directory creation, listing and removal, rename, copy and links, and a self-removing temporary directory.
 
 Out of scope: whole-file helpers (`read_file`, `write_file` stay in `std/io`, `spec/modules-and-tooling.md` §2); buffering (`BufReader`/`BufWriter` of `std/io` wrap a `File`); path manipulation (`std/path`); file locking, memory maps, change notification, extended attributes, ACLs, users and groups; recursive directory walking and globbing (L-fs-6).
 
@@ -46,7 +46,7 @@ pub struct TempDir { path: PathBuf }           // private field; owner
 
 ## 5. Requirements
 
-`File` provides the satisfactions of `std/io` (operation shapes of `std/io` §4: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
+`File` provides the satisfactions of `std/rw` (operation shapes of `rw.md` §Requirements: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
 
 ```
 satisfy Reader(File) { const read = File.read; }
@@ -102,7 +102,7 @@ pub fn File.close(self: File) -> void or IoErr;
 
 - `read` reads at most `buf.len` bytes at the current position; `Ok(0)` means end of file (and also `buf.len == 0`). A short count is normal. `write` writes at most `data.len` bytes, returning the count (`>= 1` unless `data.len == 0`); a file opened with `append` writes at the end atomically. `Interrupted` (EINTR) is retried inside the binding and never surfaces (so `IoErrKind.Interrupted` is never returned by this module).
 - `flush` is a no-op that returns `Ok`: `File` has no user-space buffer (§9); durability is `sync_all` (data and metadata, `fsync`/`FlushFileBuffers`) or `sync_data` (data, `fdatasync` where present, else `sync_all`).
-- The helpers `io.read_exact`, `io.write_all`, `io.read_to_end` and `io.copy_all` (`std/io` §6.3) work on a `File` through its `Reader`/`Writer` satisfactions; `File` declares no duplicates.
+- The helpers `rw.read_exact`, `rw.write_all` and `rw.copy_all` (`rw.md`) and `io.read_to_end` (`io.md` §6.3) work on a `File` through its `Reader`/`Writer` satisfactions; `File` declares no duplicates. `fmt.write(^f, &v)` formats into a `File` directly (Q171).
 - `read_at`/`write_at` do not use or move the cursor (`pread`/`pwrite`, or overlapped I/O with an offset on Windows), so several tasks may share one `&File`. Unsupported on non-seekable files (`Err` kind `Unsupported`).
 - `seek` returns the new absolute position. A negative absolute result is `InvalidInput`; seeking past the end is allowed. `len` is the current size in bytes. `set_len` truncates or zero-extends.
 - `try_clone` duplicates the handle (`dup`/`DuplicateHandle`); the two handles share one cursor. `close(self)` consumes the file, reports the close error (important after writes on network file systems) and does not run `Drop` again.
@@ -173,11 +173,11 @@ pub fn TempDir.into_path(self: TempDir) -> PathBuf;
 
 ## 7. Errors
 
-`std/fs` defines **no error type**: every function returns `IoErr` from `std/io`.
+`std/fs` defines **no error type**: every function returns `IoErr` from `std/rw`.
 
-Justification: (1) `File` satisfies `Reader`/`Writer`, whose operations are fixed to `IoErr` (`std/io` §4), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: c_int }` (`std/io` §3): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
+Justification: (1) `File` satisfies `Reader`/`Writer`, whose operations are fixed to `IoErr` (`rw.md`), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: c_int }` (`rw.md`): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
 
-**Provided by `std/io`** (checked against `io.md`, consistency pass; L-fs-1 resolved): `IoErr`, `IoErrKind`, the public field names `kind` and `os`, `Reader`/`Writer` with `buf: ^[]u8`, the helpers of §6.3, and the kinds this module (and `std/os`, `std/process`, `std/net`) produce: `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`. Every status of the binding has a kind (`std/os` §9.2 table); nothing is mapped to `Other` for want of a variant, and `Other` is only for statuses the binding itself reports as `SC_E_OTHER`. Spelling follows `std/io`: `IsDirectory`, `NotDirectory`.
+**Provided by `std/rw`** (moved from `std/io`, Q171; L-fs-1 resolved): `IoErr`, `IoErrKind`, the public field names `kind` and `os`, `Reader`/`Writer` with `buf: ^[]u8`, the helpers of §6.3, and the kinds this module (and `std/os`, `std/process`, `std/net`) produce: `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`. Every status of the binding has a kind (`std/os` §9.2 table); nothing is mapped to `Other` for want of a variant, and `Other` is only for statuses the binding itself reports as `SC_E_OTHER`. Spelling follows `std/io`: `IsDirectory`, `NotDirectory`.
 
 | Kind | Typical cause here |
 |---|---|
@@ -202,7 +202,7 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 
 **What is C99.** With the `stdc` binding (`std/os` §9.2, `HAS_FS_STDC`), a `File` wraps a `FILE *` and only these operations exist: `File.open`/`create`/`open_with`, `read`, `write`, `flush` (`fflush`), `seek`/`len` (`fseek`, `ftell`, via `SEEK_END` once), `close`/`Drop` (`fclose`), `remove_file` (`remove`), `rename`, The `OpenOptions` map to `fopen` modes `"rb"`, `"wb"`, `"ab"`, `"r+b"`, `"w+b"`, `"a+b"`; a combination with no mode (`create_new`, `create` without `truncate` on an existing file, `write` without `create` or `truncate`) is `Err(Unsupported)` at run time because it depends on option *values*. In this profile `read_at`, `write_at`, `try_clone`, `sync_*`, `set_len`, `metadata`, `exists`, directories, links, `copy`, `canonicalize`, `TempDir` are not declared (E200). The stream is opened in binary mode, unbuffered at the SafeC level (the C stream buffer is flushed by `flush` and `close`; a `read` after a `write` without an intervening `seek` is undefined by C99 7.19.5.3 and the binding inserts `fflush`/`fseek` itself).
 
-**What needs a binding.** The full `HAS_FS` capability is the `posix` or `windows` binding of `std/os` §9.2 (`sc_fs_*` functions). A target with neither (freestanding, some WASM) has neither capability: the whole of `std/fs` is empty and every use is E200 at compile time. `HAS_SYMLINK` additionally gates `symlink`, `read_link`, `hard_link`.
+**What needs a binding.** The full `HAS_FS` capability is the `posix` or `windows` binding of `spec/bindings.md` §3 (`sc_fs_*` functions). A target with neither (freestanding, some WASM) has neither capability: the module still imports, and every use of an item is E214 at the call (Q171: the binding is not selected; the link step adds the `none` stub, which checked code can never reach). With a binding selected that lacks one capability (`HAS_SYMLINK` false, the `stdc` profile), the item is not declared and its use is E200 (`spec/bindings.md` §3.6). `HAS_SYMLINK` additionally gates `symlink`, `read_link`, `hard_link`.
 
 | Group | Functions (`int` status per `std/os` §9.2 unless noted) |
 |---|---|
@@ -258,5 +258,5 @@ fn sweep(dir: str) -> usize or IoErr {
 - **L-fs-4** Cancellation of `copy` and `remove_dir_all` (potentially long): make them cancellation points that stop between entries (returns `Cancelled` with partial effects), or keep them atomic-looking. Recommended: stop between entries, document partial effects.
 - **L-fs-5** Temporary files: add `File.create_temp(dir)` (an unnamed `O_TMPFILE`/`tmpfile` file) and a `TempFile` that removes its name on drop. Deferred; `TempDir` suffices for v1.
 - **L-fs-6** Recursive `walk_dir` iterator (depth-first, no link following, optional sort) and glob matching: deferred to a later revision or an `ext/` package; `list_dir` + recursion covers the need.
-- **L-fs-7** `Metadata` timestamps as `Option(SystemTime)` makes `std/fs` depend on `std/time`; alternative is raw `i64` seconds + `u32` ns pairs. Recommend `SystemTime` (the dependency is one-way and both are Tier 3).
-- **L-fs-8** Whether `File.flush` should be present at all given there is no buffer: kept only because `Writer` requires it (`std/io` §4).
+- **L-fs-7** `Metadata` timestamps as `Option(SystemTime)` makes `std/fs` depend on `std/time`; alternative is raw `i64` seconds + `u32` ns pairs. Recommend `SystemTime` (the dependency is one-way; `std/fs` is Tier 2 and `std/time` Tier 1, Q171).
+- **L-fs-8** Whether `File.flush` should be present at all given there is no buffer: kept only because `Writer` requires it (`rw.md`).

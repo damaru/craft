@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 (hosted; platform-binding tier, `spec/language.md` §0.3). The address types and their parsing and formatting are pure and allocation-free (except `to_string`); only sockets and `resolve` need a binding (§9, L-net-7)
+Tier: 2 (Q171; `resolve` and `to_string` allocate). The address types and their parsing and formatting are pure and allocation-free; only sockets and `resolve` are binding-backed items (OS family `sc_net_*`, `spec/bindings.md` §3; §9, L-net-7). Importing the module is never E214, using a socket or `resolve` without the OS binding is E214 at the call
 Anchor: `spec/concurrency.md` §4 and §7 (cancellation of blocking operations inside `scope`; binding model) are normative for the cancellation points below
-Depends on: `std/io` (`Reader`, `Writer`, `IoErr`), `std/os` (binding contract §9.2), `std/atomic` (`Atomic`, Q170), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
+Depends on: `std/rw` (`Reader`, `Writer`, `IoErr`, Q171), `std/os` (binding contract `spec/bindings.md` §3), `std/atomic` (`Atomic`, Q170), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
 Replaces: POSIX/Winsock sockets (`socket`, `bind`, `listen`, `accept`, `connect`, `send`, `recv`, `sendto`, `recvfrom`, `shutdown`, `getaddrinfo`, `inet_pton`, `inet_ntop`)
 
 ## 2. Purpose and scope
@@ -55,11 +55,11 @@ satisfy(a: lifetime) Reader(ReadHalf(a))  { const read = ReadHalf.read; }
 satisfy(a: lifetime) Writer(WriteHalf(a)) { const write = WriteHalf.write; const flush = WriteHalf.flush; }
 ```
 
-Operation shapes come from `std/io` §4 (see `std/fs` §5). `UdpSocket` is not a stream and satisfies neither. `Error` is satisfied for `NetErr`.
+Operation shapes come from `std/rw` (`rw.md` §Requirements; see `std/fs` §5). `UdpSocket` is not a stream and satisfies neither. `Error` is satisfied for `NetErr`.
 
 ## 6. Functions and methods
 
-All fallible operations other than address parsing and `resolve` return `IoErr` (`std/io`, field `kind`) classified as in `std/fs` §7; the kinds used here are `NotFound`, `PermissionDenied`, `AlreadyExists`, `InvalidInput`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`, `BrokenPipe`, `TimedOut`, `WouldBlock` (never produced: all operations block), `Interrupted` (never produced: retried inside), `Cancelled`, `Unsupported`, `OutOfMemory`, `Other`. Cancellation points follow `std/os` §9.2: flag checked at entry, then wait on the socket and the task's wake object, no progress discarded. Outside a `scope` nothing returns `Cancelled`. A **timeout** is a `u64` in milliseconds (duration literals such as `5s` work directly, `spec/language.md` §5; pass a `Duration` as `d.as_ms_ceil()`); expiry is `Err` of kind `TimedOut` (or `Ok(None)` for the `_timeout` accept). No operation delivers `SIGPIPE`.
+All fallible operations other than address parsing and `resolve` return `IoErr` (`std/rw`, field `kind`) classified as in `std/fs` §7; the kinds used here are `NotFound`, `PermissionDenied`, `AlreadyExists`, `InvalidInput`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`, `BrokenPipe`, `TimedOut`, `WouldBlock` (never produced: all operations block), `Interrupted` (never produced: retried inside), `Cancelled`, `Unsupported`, `OutOfMemory`, `Other`. Cancellation points follow `std/os` §9.2: flag checked at entry, then wait on the socket and the task's wake object, no progress discarded. Outside a `scope` nothing returns `Cancelled`. A **timeout** is a `u64` in milliseconds (duration literals such as `5s` work directly, `spec/language.md` §5; pass a `Duration` as `d.as_ms_ceil()`); expiry is `Err` of kind `TimedOut` (or `Ok(None)` for the `_timeout` accept). No operation delivers `SIGPIPE`.
 
 ### 6.1 Addresses (pure, no OS)
 
@@ -243,5 +243,5 @@ fn main() -> i32 {
 - **L-net-4** `resolve` cancellation leaves helper threads running; bound them (a small pool, results discarded) vs a native async resolver per platform. Recommended: pool of at most 4 helper threads in the binding.
 - **L-net-5** More options (`SO_RCVBUF`, `SO_KEEPALIVE`, `TCP_KEEPIDLE`, `SO_REUSEPORT`, `TTL`, multicast join/leave): deferred; the `setopt` slot of the binding already takes an option id.
 - **L-net-6** `ErrFrom` for `NetErr`. The first draft recommended `satisfy ErrFrom(IoErr, NetErr)` in `std/io`; that is impossible because `std/net` depends on `std/io` (the satisfaction would make `std/io` import `std/net`, an E202 cycle) and no other unit is legal for it (`rules.md` H.3). Resolved in consistency pass: no `ErrFrom` in either direction; `NetErr.to_io` (§7) is the explicit conversion and applications write their own `ErrFrom(AppErr, NetErr)`. Option kept open: give `NetErr` an `Io(IoErr)` variant (then `ErrFrom(NetErr, IoErr)` is legal in `std/net`, place 2, and socket functions could return `NetErr`; rejected here because streams must return `IoErr` to satisfy `Reader`/`Writer`).
-- **L-net-7** Tier: addresses are pure and could be Tier 1 `std/net/addr`; sockets stay Tier 3. Recommended: split the module file later if freestanding networking stacks need `Ipv4Addr`.
+- **L-net-7** Tier: addresses are pure and could be Tier 1 `std/net/addr`. **Resolved (Q171):** no file split; `std/net` is Tier 2 (it allocates), a freestanding networking stack imports it for the address types and parsing, and only the sockets and `resolve` are binding-backed (E214 at the use when the OS binding is not selected).
 - **L-net-8** Unix-domain sockets and a `Listener`/`Stream` requirement pair (so `serve` works over TCP and Unix sockets): deferred.

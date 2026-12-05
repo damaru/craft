@@ -2,7 +2,7 @@
 
 Date: 2026-12-05. Status: normative companion of `spec/language.md` (Q115, Q176). This document holds every C-side contract that libsafec must provide to generated code: the conventions common to all bindings (§1), the thread binding (§2), the OS binding (§3), the GC binding (§4), the math binding (§5) and the platform hooks (§6). The SafeC-side semantics stay where they were: the concurrency model in `spec/concurrency.md` §1 to §6, the GC rules in `spec/language.md` §11.4, and the module APIs in `spec/lib/*.md`. Where a library file and this document disagree on a C name, a status code, an ABI marker or a capability macro, this document governs.
 
-Sections marked "(filled by Q17x)" are reserved for decisions that are recorded but not yet applied; they state no rule yet.
+Sections marked "(filled by Q174)" or "(filled by Q175)" are reserved for decisions that are recorded but not yet applied; they state no rule yet. The capability rule (§1.4), the `none` stubs (§1.5), the math binding (§5) and the platform hooks (§6) were filled by Q171 and Q172.
 
 ## 1. Common conventions
 
@@ -35,15 +35,19 @@ Each binding header defines the macros below, each `0` or `1`; the build exposes
 | GC binding | none: `HAS_GC` is true exactly when a GC binding is selected | `HAS_GC` |
 
 - `HAS_THREADS` is derived from `SC_THREAD_PARALLEL` of the selected thread binding, not from its name. With no OS binding (`none`, or freestanding) every OS capability is false. `HAS_*` constants report **selection** (availability), never use.
-- Binding families and target C-library capabilities (`c_setjmp`, `c_stdio`, ...), their recording in the interface summaries, and the E214 rule for them: (filled by Q171 and Q172).
+- **Capabilities (Q171, Q172).** A *capability* is something a library function needs that SafeC code cannot supply itself. There are two kinds:
+  - **binding families**: the OS binding's families `sc_os_*`, `sc_fs_*`, `sc_net_*`, `sc_time_*`, `sc_proc_*` (§3.1). A family is available when its binding is selected, and gets the `none` stub at link when it is not (§1.5). The thread binding is not a family in this sense (it always exists: `single` is the fallback), and the GC binding keeps the E214 rule of its own features (§1.5);
+  - **target C-library capabilities**: fields of the target file (`spec/modules-and-tooling.md` §5) that say which C library facilities the toolchain provides: `c_setjmp` (`<setjmp.h>`: `std/setjmp`), `c_stdio` (the C standard streams: `std/io` printing and streams, the default sink of `std/log`, the output of `std/test`), `c_stdlib` (`exit`, `abort`, `system`: `os.exit`, `os.abort`, `process.shell`), `c_time` (`clock`: `time.cpu_time`). They have no stub, because there is nothing to link. A further field, `c_mem`, says whether the toolchain provides `memcpy`, `memmove`, `memset` and `memcmp`; it gates no use and only selects the libsafec implementations of §6.5.
+- **Per-function summaries.** Each interface records, for every function, the set of capabilities it uses **transitively**, computed from the call graph and the interfaces it imports. A generic function's summary is taken at its instantiation, and taking a function's address (a function value) counts as using it. A module that is imported but whose binding-backed functions are not used contributes nothing.
+- **E214 at the use.** A use of an item whose summary names a capability that is not selected (the family's binding is not selected, or the target field is false) is E214 (`spec/language.md` §15.2). It is reported at the use in the program being built, that is, at the call or function-value expression, never at the import, and it names the item, the capability and the option or target-file field that selects it. A function that merely carries the capability in its summary is not an error until it is used. `HAS_*` constants report both kinds of capability by selection, never by use (`spec/lib/target.md` §3).
 
 ### 1.5 `none` stubs
-- The binding options are `--gc-binding=NAME|none`, `--thread-binding=c11|posix|single|PATH`, `--os-binding=posix|windows|stdc|none|PATH` (`spec/modules-and-tooling.md` §5, Q158). With the GC binding `none`, a use of `gc(T)`, `gc.*`, `Dyn` or a dynamic file is E214 at its first use; with the OS binding `none`, importing a hosted module is E214 at the import.
-- Binding-family stubs for `none` and E214 at the use of a binding-backed item of a Tier 1 or Tier 2 module: (filled by Q171).
+- The binding options are `--gc-binding=NAME|none`, `--thread-binding=c11|posix|single|PATH`, `--os-binding=posix|windows|stdc|none|PATH`, and `--math-binding=fdlibm|system` (`spec/modules-and-tooling.md` §5, Q158, Q172). With the GC binding `none`, a use of `gc(T)`, `gc.*`, `Dyn` or a dynamic file is E214 at its first use. With the OS binding `none`, a **use** of a binding-backed item (§1.4) is E214 at the use; importing a module, hosted or not, is never E214 (Q171), so a freestanding target can import `std/cli` for its parser.
+- **Stubs (Q171).** When the binding of a family is not selected, the link step adds libsafec's `none` stub for it: every function of the family exists and traps with the message "binding not selected" and the family name (`spec/language.md` §14.4). Checked code can never reach a stub, because the use would be E214; the stub exists because the object file of a library unit (for example `std/cli`) names the family's functions in code that no user path reaches, and the link must still resolve them. Target capabilities have no stub (§1.4). The math binding is never absent (§5).
 
 ### 1.6 Linking rules
-- A binding is **linked** when it is selected *and* used by some unit of the program: **linked = selected ∩ used** (Q158). Selection alone links nothing. Each interface records which bindings its unit uses, and the link step computes the set from the configuration and the recorded interfaces.
-- Use of any OS-binding module implies use of a thread binding, `single` when nothing else is selected (Q144). A module of the OS binding that is not used links nothing: libsafec is built with its functions in separate objects, so an archive pulls in only what is referenced.
+- A binding is **linked** when it is selected *and* used by some unit of the program: **linked = selected ∩ used** (Q158). Selection alone links nothing. Each interface records the capabilities each function uses (§1.4), and the link step computes the set from the configuration and the recorded per-function summaries: a binding is *used* when a function that the program reaches from its entry point has it in its summary (Q171).
+- Use of any OS-binding module implies use of a thread binding, `single` when nothing else is selected (Q144). A module of the OS binding that is not used links nothing: libsafec is built with **one function per object file** (Q172), so an archive pulls in only what is referenced; this holds for every binding, the math binding and the platform hooks included.
 - A thread binding and a GC binding that cannot cooperate as §2.4 and §4 require (thread registration) are rejected at link time.
 
 ### 1.7 `sc_program_init` and the initialisation order (Q148)
@@ -154,7 +158,7 @@ The wrapper maps the status to `IoErrKind` (one entry each; the table is pure da
 | `SC_E_AGAIN` | `WouldBlock` | `SC_E_CANCELLED` | `Cancelled` |
 | | | `SC_E_OTHER` | `Other` |
 
-This is the table the hosted modules mean by "classified by `IoErr.kind`"; no module maps an unclassified error to `Other` for want of a kind. The SafeC-side placement of the table (which module holds it as data): (filled by Q171).
+This is the table the hosted modules mean by "classified by `IoErr.kind`"; no module maps an unclassified error to `Other` for want of a kind. The SafeC-side placement of the table (Q171): it is held as pure data in `std/rw` (`spec/lib/rw.md`, `IoErr.from_status`), together with `IoErr` and `IoErrKind`; this document keeps the C names and the status numbering.
 
 ### 3.3 Strings, handles and WTF-8
 - **Strings.** Paths and names cross as `(const uint8_t *p, size_t n)`; the binding copies to a NUL-terminated buffer (stack up to 4096 bytes, else heap; `SC_E_NOMEM` on failure) and on Windows converts UTF-8 to UTF-16 (Q161).
@@ -197,7 +201,9 @@ Additions and changes to this list made by Q175 (filled by Q175).
 - `void sc_stdio_lock(void)` and `void sc_stdio_unlock(void)`: the process-wide lock around C `stdout`/`stderr` calls (`flockfile` on POSIX, a critical section on Windows, no-ops in the `stdc` binding and under the `single` thread binding); not recursive across tasks, never held across a blocking call; present in every OS binding (no capability flag).
 
 ### 3.6 Availability
-A function or type of a hosted module whose capability is absent is **not declared** (`spec/lib/os.md` §9.3): the module source wraps it in `when (target.HAS_X) { ... }`, and using it is E200. A freestanding target has every OS capability false. Unavailability of a binding-backed item in a Tier 1 or Tier 2 module: (filled by Q171).
+A function or type of a module whose capability is absent is **not declared** (`spec/lib/os.md` §9.3): the module source wraps it in `when (target.HAS_X) { ... }`, and using it is E200. A freestanding target has every OS capability false. Two cases are distinguished (Q171):
+- **The family's binding is not selected** (`--os-binding=none`, a freestanding target): every item of the family's modules stays declared in the interface, as if the binding were selected with every capability true, and a use of a binding-backed item is E214 at the use (§1.4). The `when (target.HAS_X)` gating above applies only once a binding is selected.
+- **A binding is selected but lacks one capability** (`HAS_SYMLINK` false, the `stdc` profile): the item is not declared and a use is E200, as above. When both apply, E214 is reported.
 
 ### 3.7 `std/os` functions of the binding
 
@@ -230,10 +236,42 @@ Operations that register the calling thread's stack with the collector and unreg
 
 The exact names and signatures of the §4.2 to §4.4 operations are not fixed by a decision yet; the required operations and their roles are those of `spec/language.md` §11.4.
 
-## 5. Math binding
+## 5. Math binding (Q172)
 
-(filled by Q172)
+The math binding is the C implementation of the transcendental functions of `std/math` (`spec/lib/math.md`). Unlike the OS binding it is always present: math is never E214.
 
-## 6. Platform hooks
+### 5.1 Selection
+- `safec build --math-binding=fdlibm|system`. The default is **`fdlibm`**: libsafec's bundled, plain C99 port of fdlibm/msun, which gives identical results on every target (given the float policy of `spec/language.md` §4.1). **`system`** forwards to the platform libm.
+- The choice is a field of the target configuration and is **recorded in the configuration hash** (`spec/modules-and-tooling.md` §5), so an interface compiled under the other binding is stale; the build report names the binding.
+- The target file carries the key `math = fdlibm|system`; the option overrides it. With `system` on a toolchain that has no libm, the use of a transcendental function is the link failure E406 (an unresolved symbol).
 
-(filled by Q172)
+### 5.2 Interface
+- Header `safec_math.h`, with the form of §1.1 (it declares `double` and `float` functions and includes only `<stddef.h>` and `<stdint.h>`). It defines no ABI marker and no capability macro in this version.
+- Generated code calls only these names, under both bindings: `sc_math_NAME` for `f64` and `sc_math_NAMEf` for `f32`, for NAME in `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `pow`, `cbrt`, `hypot` (the list of `spec/lib/math.md`; an addition to that module adds a name here). Each has the semantics of the C99 function of the same name (C99 7.12) with `errno` and the floating-point environment ignored: a domain or range error is the IEEE result.
+- **Exact operations are the same under both bindings.** `sqrt`, `fabs`, `floor`, `ceil`, `trunc`, `fmod`, `fmin`/`fmax`, `copysign`, `fma`, `round_even`, `ldexp`/`frexp`/`modf`, classification and bit access are implemented by libsafec's own exact C99 code and are never forwarded to the platform libm; their results are correctly rounded or exact and agree bit for bit.
+- Under `system`, each `sc_math_NAME` is a thin forwarder to the platform function `NAME`, compiled against `<math.h>`; the generated code never includes `<math.h>` for them.
+
+### 5.3 Build rules
+- libsafec is built with **one function per object file** (§1.6), so a program links only the functions it uses; the fdlibm objects are compiled with the floating-point flags of `spec/modules-and-tooling.md` §5 (contraction off), which is why reproducibility rests on `spec/language.md` §4.1 and the driver flags (Q72, Q172).
+- Laws never depend on the values: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions a transcendental result.
+
+## 6. Platform hooks (Q172)
+
+The generated code and libsafec need a few services that C99 does not guarantee on a freestanding implementation. They are three hooks and one group of functions, declared in `safec_platform.h` (the form of §1.1).
+
+### 6.1 `sc_platform_trap`
+`void sc_platform_trap(const uint8_t *msg, size_t len);` writes one trap report to the diagnostics channel. The generated trap routine (`spec/language.md` §14.4) composes the whole line (`file:line:col: trap: kind`, and for an explicit trap `: ` and the message, with control bytes escaped as `\xNN` and a message longer than 1024 bytes truncated and followed by `...`) in a local buffer whose size is a compile-time bound of the site, then calls `sc_platform_trap(buf, n)` once with the bytes, ending with `\n`. The bytes are not NUL-terminated. The hook returns normally; it must not call back into SafeC code or allocate, and may be called from any thread (a trap in a task, `spec/concurrency.md` §6).
+
+### 6.2 `sc_platform_abort`
+`void sc_platform_abort(void);` ends the program and never returns (the generated prototype carries `SC_NORETURN` when the compiler provides it). The routine calls it immediately after `sc_platform_trap`; no drop or `defer` runs in between (`spec/language.md` §14.4). The exit status is the platform's for `abort`.
+
+### 6.3 `sc_platform_entropy`
+`int sc_platform_entropy(uint8_t *buf, size_t n);` fills all `n` bytes with unpredictable bytes or returns a negative `-SC_E_*` status (§3.2). It is optional and has one consumer: the `sc_os_entropy` of an OS binding that has no platform generator of its own (the `stdc` binding, or a user `PATH` binding on a bare target) calls it when the target file sets `entropy = hook`; otherwise `SC_HAS_ENTROPY` is 0. The `posix` and `windows` bindings use the operating system's generator and never call it. A target file that sets `entropy = hook` and a program that does not define the function fail to link (E406).
+
+### 6.4 Provision
+- **Hosted targets** (`HOSTED` true): libsafec supplies the default hooks in one object per function, written in C99 (`fwrite` of the bytes to `stderr`, then `abort()`; capability `c_stdio` and `c_stdlib`), and they are linked whenever the program contains a trap site. They need no OS binding: they are part of the C runtime support, so a hosted core-SafeC program still needs nothing beyond crt and libsafec's hook objects (`spec/language.md` §0.3).
+- **Freestanding targets**: the user or the board support package defines `sc_platform_trap` and `sc_platform_abort` (and `sc_platform_entropy` when used). A missing definition is a documented link error, E406 (an unresolved symbol), naming the hook. libsafec does not guess a diagnostics channel.
+- A user may also replace the hosted defaults by defining the symbols in a unit linked before libsafec.
+
+### 6.5 Freestanding `mem*` functions
+`<string.h>` is not part of the C99 freestanding set, but C compilers emit calls to `memcpy`, `memmove`, `memset` and `memcmp` for struct copies, array initialisers and loops, whatever the source says. libsafec therefore ships freestanding implementations of the four (plain C99 byte-wise code, one function per object file, not self-recognised as a library call by the optimiser), and the link step adds them **unless the target file says the toolchain provides them** (`c_mem = true`; the default is true for hosted presets and false for `--freestanding`). The generated code and libsafec themselves call `memcpy` and friends only through this set, never any other `<string.h>` function.
