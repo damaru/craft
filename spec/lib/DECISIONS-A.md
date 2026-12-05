@@ -313,3 +313,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 
 ### GC allocation names — decided (user). Applied: Q166.
 - `gc.new(v)` (was `alloc_gc`), `gc.zeroed(T)` (was `alloc_gc_zeroed`), `gc.try_new(v)` (was `try_alloc_gc`), `gc.from_box(p)` (was `into_gc`); associated functions of the builtin type constructor `gc` (§6.7 rule added); no module can be named `gc` (Q128/Q86), so no conflict. Rejected names: `manage*`, `gc_box`, `adopt`, `track`, `keep`, `auto`, `new`. Prototype follow-up g12 extended.
+
+### Variadic `io.print` — requested by user. Applied: Q167.
+- Language: `fn @` rest parameter `name: ...C` (last parameter only, `C` = token or refinement), binds `[]C`; spliced with Q152 sequence splices; E117 for misplaced rest parameters; run-time functions stay non-variadic.
+- std/io: `print`, `println`, `eprint`, `eprintln`, `try_print`, `try_println` are variadic `fn @` over `fmt.Format` arguments, separated by one space; expansion support type `Printer` (holds the recursive stdio lock); arguments borrowed, evaluated left to right; anchor `println(s: str)` is the one-argument case. L-io-5 resolved; L-fmt-1 partly (template macro still open). Prototype does not parse rest parameters yet (g13).

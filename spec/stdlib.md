@@ -54,7 +54,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 | Module | Spec | Status | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|---|
-| `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, `println`, `eprintln`, `IoErr`/`IoErrKind` (the one error type of all hosted I/O modules), plus candidate `Reader`/`Writer` requirements, `BufReader`/`BufWriter`, `IoSink`/`write_fmt` (the `std/fmt` bridge) |
+| `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, variadic `print`/`println`/`eprint`/`eprintln` macros (Q167), `IoErr`/`IoErrKind` (the one error type of all hosted I/O modules), plus candidate `Reader`/`Writer` requirements, `BufReader`/`BufWriter`, `IoSink`/`write_fmt` (the `std/fmt` bridge) |
 | `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>`, `<stdatomic.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Atomic(T)` + `Ordering`, `Channel(T)` |
 | `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items |
 | `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |

@@ -126,6 +126,7 @@ result         = "->" type
 param_list     = param { "," param } [ "," [ "..." ] ] | "..." ;
                                                    (* "..." only in a foreign declaration, §13.3 *)
 param          = [ "var" ] ident [ ":" type ]      (* type omitted only in private fns, §6.1 *)
+               | ident ":" "..." type              (* rest parameter: last parameter of a fn @ only, type is token or a refinement, E117, Q167 *)
                | generic_param ;                    (* compile-time params come first, §9.8 *)
 contract       = "requires" "(" expr ")"
                | "ensures" "(" closure ")"

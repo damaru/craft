@@ -34,7 +34,7 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 | `std/utf8` | UTF-8 validation and `char` decoding over `str` (`spec/memory.md` §4) |
 | `std/cell` | `Cell(T)`, `RefCell(T)` with guards `Ref(a, T)`, `RefMut(a, T)` and `BorrowErr` (`spec/memory.md` §2b) |
 | `std/str` | `String` owned text, `CString` and `CStr(a)` for C strings (`spec/memory.md` §4a) |
-| `std/io` | `read_file(path: str) -> Result(Vec(u8), IoErr)`, `write_file(path: str, data: []u8) -> Result(void, IoErr)`, `println(s: str)`, `eprintln(s: str)` |
+| `std/io` | `read_file(path: str) -> Result(Vec(u8), IoErr)`, `write_file(path: str, data: []u8) -> Result(void, IoErr)`, `print`, `println`, `eprint`, `eprintln` (variadic `fn @` over `fmt.Format` arguments, separated by a space; `println(s)` is the one-argument case, Q167) |
 | `std/error` | `Error` requirement and `ErrObj` owned error object (`spec/errors.md` §3) |
 | `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and the literal macro `json.lit(...)`, a `fn @` taking a compile-time constant string (`spec/dyn.md`, `spec/lib/json.md` §6.3, Q141) |
 | `std/setjmp` | `JmpBuf`, the `setjmp` intrinsic and `longjmp`, all `unsafe` (`spec/errors.md` §5) |

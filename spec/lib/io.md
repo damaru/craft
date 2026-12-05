@@ -1,7 +1,7 @@
 # std/io: standard streams, whole-file helpers, `Reader`/`Writer`, `BufReader`/`BufWriter`
 
 - **Date:** 2026-12-05
-- **Status:** Specified-anchor for `read_file`, `write_file`, `println`, `eprintln`; `Reader`/`Writer` and buffering are candidate additions, marked **(new)**.
+- **Status:** Specified-anchor for `read_file`, `write_file`, `println`, `eprintln` (variadic macros since Q167); `Reader`/`Writer` and buffering are candidate additions, marked **(new)**.
 - **Tier:** 3 (hosted: needs an OS stream layer; the requirements and buffers are pure, L-io-4).
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/io` row); `spec/stdlib.md` §4; `spec/errors.md` §2, §3; `spec/concurrency.md` §4 (cancellable I/O, blocking foreign calls); `spec/language.md` §13.3, §14.4; `spec/examples/json_rpc.sc`.
 - **Depends on:** `std/vec` (`Vec(u8)`), `std/str` (`String`), `std/error` (`Error`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: the `IoSink` bridge of §4). `std/fs` (`File`), `std/net`, `std/process` implement `Reader`/`Writer` for their types and depend on this module.
@@ -108,18 +108,58 @@ pub fn write_fmt(T: type, W: type, w: mut(W), v: &T) -> Result(void, IoErr) wher
 
 ## 6. Functions and methods
 
-### 6.1 Text output (anchor)
+### 6.1 Text output (anchor; variadic since Q167)
+
+`print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1, Q167): they take any number of arguments of any types that satisfy `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
 
 ```
-pub fn println(s: str);                      // writes the bytes of s, then '\n', to standard output
-pub fn eprintln(s: str);                     // same to standard error
-pub fn print(s: str);                        // (new) no newline
-pub fn eprint(s: str);                       // (new)
-pub fn try_println(s: str) -> Result(void, IoErr);   // (new) reports the failure that println ignores
-pub fn flush_stdout() -> Result(void, IoErr);        // (new)
+pub fn @print(args: ...expr) -> stmt;          // (new) args to standard output, separated by ' '
+pub fn @println(args: ...expr) -> stmt;        // same, then '\n'
+pub fn @eprint(args: ...expr) -> stmt;         // (new) to standard error
+pub fn @eprintln(args: ...expr) -> stmt;       // same, then '\n'
+pub fn @try_print(args: ...expr) -> expr;      // (new) as print; the expression has type Result(void, IoErr)
+pub fn @try_println(args: ...expr) -> expr;    // (new) as println; Result(void, IoErr)
+pub fn flush_stdout() -> Result(void, IoErr);  // (new)
+
+// Expansion support, public because expansions name it; not meant to be called directly (new):
+pub struct Printer { /* private: stream, first: bool, err: Option(IoErr); holds the stdio lock */ }
+pub fn Printer.begin(to_stderr: bool) -> Printer;
+pub fn Printer.arg(T: type, self: mut(Printer), v: ref(T)) where fmt.Format(T);
+pub fn Printer.end(self: Printer, newline: bool) -> Result(void, IoErr);
+fn Printer.release(self: mut(Printer));          // private: unlocks if still held
+satisfy Drop(Printer) { const drop = Printer.release; }    // releases the stdio lock
 ```
 
-`println` and `eprintln` return `void` (anchor): a write failure (closed pipe, full disk) is ignored. Use `try_println` or a `Writer` when failure matters. Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; `s` need not be UTF-8. Cost O(`s.len`); no allocation. Not cancellation points. A call is atomic with respect to other tasks' calls only as far as the platform's stream locking makes it (POSIX `fwrite` is; the `single` binding is trivially); interleaving of the bytes of concurrent `println` calls from different tasks is otherwise unspecified.
+```
+io.println("this is a number", 42, "with", "any number of", "arguments");
+// output: this is a number 42 with any number of arguments
+io.print("x =", x, "y =", y);   // no newline
+io.println();                   // just "\n"
+```
+
+**Expansion.** `io.println(a0, ..., aN)` expands, at the call site, to the statement
+
+```
+{
+    var p = io.Printer.begin(false);
+    p.arg(&(a0));
+    ...
+    p.arg(&(aN));
+    p.end(true) or else (_) { };
+}
+```
+
+`print` passes `false` to `end`; `eprint`/`eprintln` pass `true` to `begin`; `try_print`/`try_println` expand to the same block as an expression whose tail is `p.end(...)` instead of the `or else` statement. The names `p` and `Printer` written by the expansion are hygienic (Q152): an argument that mentions a caller variable named `p` refers to the caller's `p`. Each argument is spliced with its call-site safety context (Q58), so `io.println(*q)` with a raw pointer `q` still needs `unsafe` at the call.
+
+**Semantics.**
+- **Arguments** are evaluated left to right, each just before it is written; each is borrowed (`&(ai)`), never moved, so `io.println(name)` leaves a `String` `name` usable. A non-place argument (`io.println(make_string())`) is a temporary that lives until the end of its `p.arg(...)` statement (Q140).
+- **Formatting** is each argument's `fmt.Format` satisfaction with the default `FmtSpec` (`Display`), following the rendering rules of `spec/lib/fmt.md` (§Rendering rules of the provided satisfactions): `str` and `String` as their bytes, without quotes; integers in decimal; `bool` as `true`/`false`; `char` as its UTF-8 encoding. An argument whose type has no `Format` satisfaction is E505 at that argument (the diagnostic names its position in the call). For another layout (hex, width, precision), format into a buffer first with `fmt.format_to_str` and an `FmtSpec`, and pass the resulting `str`.
+- **Separator and end:** one space between consecutive arguments, nothing before the first; `println`/`eprintln` then write `'\n'`. With no arguments, `print` writes nothing and `println` writes `'\n'`.
+- **Errors:** `print`, `println`, `eprint` and `eprintln` ignore write failures (anchor: they return `void`). After the first failure the remaining arguments are still evaluated but not written. `try_print`/`try_println` return that first failure as `Err(IoErr)`.
+- **Atomicity:** `Printer.begin` takes the process-wide stdio lock (`sc_stdio_lock`, `os.md` §9.2), and `Printer.end` (or the drop of the `Printer`) releases it, so the output of one call is never interleaved with another task's `print`. The lock is **recursive** (POSIX `flockfile` semantics), so an argument whose evaluation itself prints does not deadlock; its output appears in the middle of the line. Taking the lock is not a cancellation point.
+- **Cost:** no allocation (each argument is formatted straight into the C stream through `IoSink`, §4); O(total output). Not cancellation points.
+
+Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; text need not be UTF-8.
 
 **Flushing at exit (Q148).** Nothing in SafeC flushes `stdout` at the end of the program: no SafeC global is dropped (Q143) and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
 
@@ -217,7 +257,7 @@ pub fn IoErr.from_errno(e: c_int) -> IoErr;                                 // (
 
 ## 9. C lowering and platform
 
-- Standard streams are the C99 `stdin`, `stdout`, `stderr` objects (`<stdio.h>`); `println` lowers to `fwrite` of the bytes and `fputc('\n')`; whole files use `fopen(path, "rb"/"wb"/"ab")`, `fread`, `fwrite`, `fclose`. The C99 library does not make stream calls thread-safe; a thread binding (`concurrency.md` §1) over POSIX or C11 does (POSIX `flockfile` semantics), and `single` has no concurrency. Programs that print from several tasks rely on that.
+- Standard streams are the C99 `stdin`, `stdout`, `stderr` objects (`<stdio.h>`); `println` lowers to `sc_stdio_lock`, one `fmt` write per argument through `IoSink` (`fwrite` of the formatted bytes, `fputc(' ')` between arguments), `fputc('\n')` and `sc_stdio_unlock`; whole files use `fopen(path, "rb"/"wb"/"ab")`, `fread`, `fwrite`, `fclose`. The C99 library does not make stream calls thread-safe; a thread binding (`concurrency.md` §1) over POSIX or C11 does (POSIX `flockfile` semantics), and `single` has no concurrency. Programs that print from several tasks rely on that.
 - `errno` after a failing call is mapped by `IoErr.from_errno`; the `errno` accessor binding is a libsafec binding (`language.md` Annex B).
 - Not available on freestanding targets: `read_file`, `write_file`, the stream handles and `println` need the hosted tier (`language.md` §0.3). The requirements, `SliceReader`, `BufReader` and `BufWriter` need only an allocator (L-io-4).
 
@@ -259,6 +299,6 @@ fn count_lines(data: []u8) -> usize {
 2. **L-io-2: `IoErr` shape.** The anchor names the type only. A `kind` plus errno (this file) versus a plain enum of kinds versus an `ErrObj`-style owned error with message. Recommended: the plain struct (zero allocation, `Copy`, fits freestanding-style code).
 3. **L-io-3: cancellation of blocking I/O.** `concurrency.md` §4 lets "libsafec I/O functions that are documented as cancellable" return `Cancelled`, but names none, and a portable C99 lowering cannot interrupt `fread`. Options: none cancellable (this file); `Stdin.read` and pipe reads cancellable through a binding that polls the descriptor and the cancel flag; every `Reader`/`Writer` call checks the flag before blocking (does not help a read already blocked).
 4. **L-io-4: tier of `Reader`/`Writer`.** The requirements, `BufReader`, `BufWriter`, `SliceReader` have no OS dependence but live in a tier-3 module. Options: keep (this file); split a tier-2 `std/io` core from a tier-3 hosted part; recommended only if embedded users need them.
-5. **L-io-5: `println` failure.** The anchor gives `void` results, so write errors are silent. Option: also provide formatted printing in `std/fmt` with explicit results. Recommended: as specified.
+5. **L-io-5: `println` failure.** **Resolved (Q167):** `print`/`println` keep the anchor's ignore-failure behaviour; the variadic `try_print`/`try_println` return the first `IoErr`.
 6. **L-io-6: `read_file(path: str)` versus `Path`.** Without overloading, `std/path`/`std/fs` need their own names (`fs.read(path: Path)`). No change here.
 7. **L-io-7: text input.** `read_line` yields bytes into a `Vec(u8)`; a `String` variant (`read_line_string`) and UTF-8 validation belong to `std/str`/`std/utf8`. Recommended: add a `lines()` iterator over `BufReader` once `String` is final.
