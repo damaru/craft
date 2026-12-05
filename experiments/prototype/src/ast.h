@@ -76,16 +76,16 @@ typedef struct NodeList {
  *              flag: 1 when the checker found a type error in it; such a law is not checked (R6-09)
  *   Every item and field may carry `pub` (field `pub`, dumped as " pub").
  *   I_CONST    also: c: X_UNSUPPORTED "const without type" (a is NULL then; gated)
- *   I_STRUCT   also: a: I_GENERICS "generic struct" (gated)
+ *   I_STRUCT   also: a: I_GENERICS "generic struct" (gated), b: I_WHERE (with no a, c: X_UNSUPPORTED "where clause")
  *   I_FN       also: c: X_UNSUPPORTED marker (gated) naming the first unmodelled part of the
  *              signature ("generic function", "where clause", "contract requires" ...), with its
  *              details in c->list (I_GENERICS, I_WHERE, I_CONTRACT); a missing `->` gives a: void.
  *              I_PARAM of a generic fn: a: T_NAME "type" (`T: type`), flag 1 (`const N: T`, a: type),
  *              flag 2 (`var x`), a NULL (type omitted); all are gated through the c marker.
  *   I_VAR      s: name   a: type   b: init or NULL                                 (gated: var global)
- *   I_ENUM     s: name   a: I_GENERICS or NULL   list: I_VARIANT                   (gated: enum, enum with payload)
+ *   I_ENUM     s: name   a: I_GENERICS or NULL  b: I_WHERE or NULL  list: I_VARIANT                   (gated: enum, enum with payload)
  *   I_VARIANT  s: name   list: payload types
- *   I_UNION    s: name   a: I_GENERICS or NULL   list: I_FIELD                     (gated: union)
+ *   I_UNION    s: name   a: I_GENERICS or NULL  b: I_WHERE or NULL  list: I_FIELD                     (gated: union)
  *   I_TYPEDEF  s: name   a: I_GENERICS or NULL   b: type                           (gated: type alias)
  *   I_METHOD   s: type head name  a: I_GENERICS (head parameters) or NULL  b: I_FN (the method)  (gated: method)
  *   I_IMPORT   s: alias or NULL  a: E_CALL include/cinclude (a bare path is an E_STR argument)

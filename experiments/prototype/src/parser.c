@@ -2477,6 +2477,19 @@ static void fields(Parser *p, Node *n)
     }
 }
 
+/* [generic_params] [where_clause] of a struct, enum or union: a: I_GENERICS, b: I_WHERE. A where
+   clause without generic parameters is gated by c ("where clause"; generics gate through a). */
+static void generic_head(Parser *p, Node *n, const char *what)
+{
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, what);
+    if (tokis(peek(p), "where") && peek1(p)->kind == TK_ID) {
+        n->b = where_clause(p);
+        if (!n->a)
+            n->c = unsupported(p, "where clause", n->b->line);
+    }
+}
+
 static Node *struct_item(Parser *p, const Tok *kw)
 {
     Node *n;
@@ -2484,8 +2497,7 @@ static Node *struct_item(Parser *p, const Tok *kw)
     take(p);
     n = mk(p, I_STRUCT, kw->line);
     n->s = id(p);
-    if (tokis(peek(p), "("))
-        n->a = generic_params(p, "generic struct");
+    generic_head(p, n, "generic struct");
     fields(p, n);
     return n;
 }
@@ -2497,8 +2509,7 @@ static Node *union_item(Parser *p, const Tok *kw)
     take(p);
     n = mk(p, I_UNION, kw->line);
     n->s = id(p);
-    if (tokis(peek(p), "("))
-        n->a = generic_params(p, "generic union");
+    generic_head(p, n, "generic union");
     fields(p, n);
     return n;
 }
@@ -2510,8 +2521,7 @@ static Node *enum_item(Parser *p, const Tok *kw)
     take(p);
     n = mk(p, I_ENUM, kw->line);
     n->s = id(p);
-    if (tokis(peek(p), "("))
-        n->a = generic_params(p, "generic enum");
+    generic_head(p, n, "generic enum");
     expect(p, "{");
     while (!accept(p, "}")) {
         Node *v = mk(p, I_VARIANT, peek(p)->line);
@@ -2860,11 +2870,11 @@ static Node *pragma_(Parser *p)
     return n;
 }
 
-/* import_path: a string, a bare path `std/io` (ident then `/ . -` ident, at least one `/`), or an
-   expression. At `(`. */
+/* import_path: a string, a bare path `std/io` or `fcntl.h` (ident then `/ . -` ident, at least one
+   `/` or `.`), or an expression (a lone name, `a-b`). At `(`. */
 static int bare_path_ahead(Parser *p, size_t k)
 {
-    int slash = 0;
+    int sep = 0;
 
     if (peekn(p, k)->kind != TK_ID)
         return 0;
@@ -2872,12 +2882,12 @@ static int bare_path_ahead(Parser *p, size_t k)
         const Tok *t = peekn(p, k);
 
         if (tokis(t, ")"))
-            return slash;
+            return sep;
         if (!tokis(t, "/") && !tokis(t, ".") && !tokis(t, "-"))
             return 0;
         if (peekn(p, k + 1)->kind != TK_ID)
             return 0;
-        slash |= tokis(t, "/");
+        sep |= tokis(t, "/") || tokis(t, ".");
     }
 }
 
