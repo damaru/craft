@@ -1,0 +1,234 @@
+# std/math: floating-point functions, constants and ordering helpers
+
+Date: 2026-12-05
+Status: Candidate (proposal; this file is the only specification)
+Tier: 1 (freestanding for the exact operations; the transcendental functions need a C99 `<math.h>` implementation, see C lowering)
+Anchor: none (float semantics are anchored in `spec/language.md` §4.1 (Q72), §4.8, §7.1 and `spec/generics.md` §4 (Q94, Q136))
+Depends on: none
+Replaces: `<math.h>`, `<float.h>`, `<fenv.h>` (as unused: no environment access), the `errno` reporting of `<math.h>`
+
+## Purpose and scope
+
+`std/math` gives SafeC programs the C99 mathematical functions with the language's own float rules: IEEE 754 binary32 and binary64, round to nearest ties to even, no floating-point environment, no exception flags, no traps, and no `errno`. A domain or range error is an ordinary IEEE result (NaN, an infinity, a zero or a subnormal), exactly as `spec/language.md` §4.1 already makes `1.0 / 0.0` an infinity.
+
+The module also provides the generic integer-or-ordered `min`, `max` and `clamp`, float classification and bit access, and float-to-integer conversions that return `Option` instead of trapping.
+
+Not here: integer arithmetic with overflow control (checked, saturating) and big numbers (`std/num`, not yet in the catalogue; L-math-5), complex numbers, random numbers (`std/rand`), `printf`-style output of floats (`std/fmt`), the float environment (`fenv`: deliberately absent, `spec/language.md` §4.1), the prelude float methods `f64.max`, `f64.min`, `f64.total_lt` and their `f32` forms (prelude, `spec/generics.md` §4; they remain the method forms and this module does not redeclare them).
+
+## Import
+
+```
+use math = include("std/math.sc");
+```
+
+Names are reached qualified: `math.sqrt(x)`, `math.PI`. `f32` versions carry the suffix `f` in the C tradition (`math.sqrtf`), because SafeC has no overloading and a primitive type takes methods only in the prelude (`spec/language.md` §6.7). The module never declares `trap`, `unreachable` or any prelude name.
+
+## Types
+
+```
+pub enum FloatClass { Nan, Infinite, Zero, Subnormal, Normal }
+```
+
+A plain enum: `Copy`, `Zeroable` (zero is `Nan`), `Send`, `Sync`, not an owner; it also receives the compiler-provided `PartialEq` and `Eq` (`spec/generics.md` §4). No other types. The floats themselves are the primitives `f32` and `f64`.
+
+## Constants
+
+All are `pub const` float constant expressions folded at compile time with the semantics of `spec/language.md` §3.2 (Q119); they are not available to `fn @` code, `when`, array lengths or propositions (E603).
+
+| Name | Type | Value |
+|---|---|---|
+| `PI`, `TAU`, `E` | `f64` | 3.141592653589793, 2π, 2.718281828459045 |
+| `FRAC_PI_2`, `FRAC_PI_4`, `FRAC_1_PI` | `f64` | π/2, π/4, 1/π |
+| `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` | `f64` | √2, ln 2, ln 10, log₂e, log₁₀e (correctly rounded to `f64`) |
+| `INFINITY`, `NEG_INFINITY`, `NAN` | `f64` | `1.0 / 0.0`, `-1.0 / 0.0`, `0.0 / 0.0` (the sign and payload of `NAN` are unspecified, §4.1) |
+| `F64_MAX`, `F64_MIN_POSITIVE`, `F64_MIN_SUBNORMAL`, `F64_EPSILON` | `f64` | 1.7976931348623157e308, 2.2250738585072014e-308, 5e-324, 2.220446049250313e-16 (2⁻⁵²) |
+| `PI_F32`, `TAU_F32`, `E_F32` | `f32` | the `f32` roundings of the above |
+| `INFINITY_F32`, `NEG_INFINITY_F32`, `NAN_F32` | `f32` | likewise |
+| `F32_MAX`, `F32_MIN_POSITIVE`, `F32_MIN_SUBNORMAL`, `F32_EPSILON` | `f32` | 3.4028235e38, 1.1754944e-38, 1e-45, 1.1920929e-7 (2⁻²³) |
+
+`NAN` is not equal to itself (`NAN != NAN`, `spec/language.md` §7.1); test with `is_nan`.
+
+## Requirements
+
+None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4, Q94), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` requirement over `f32`/`f64` is deferred (L-math-1).
+
+## Functions
+
+Signatures are for `f64`. Each function of the groups *classification*, *sign*, *rounding*, *remainder*, *powers*, *trigonometry* and *scaling* has an `f32` twin whose name is the `f64` name followed by `f` (`sqrtf`, `sin_cosf`, `fmaxf`, `to_bitsf`, ...) and whose signature is the same with `f32` for `f64`, `u32` for `u64` (bits) and `i32` for exponents. The conversion group has no `f32` twins (widen with `x as f64`). All functions are total, pure, do not allocate, never trap (except the two stated contract traps), never raise a signal, and never read or write `errno` or the floating-point environment. They cannot be used in `requires`/`ensures` clauses: their implementations call foreign code, which is not contract-pure (E513, `spec/rules.md` B.4).
+
+### Classification and bits
+
+```
+pub fn is_nan(x: f64) -> bool
+pub fn is_inf(x: f64) -> bool
+pub fn is_finite(x: f64) -> bool
+pub fn is_normal(x: f64) -> bool
+pub fn is_sign_negative(x: f64) -> bool
+pub fn classify(x: f64) -> FloatClass
+pub fn to_bits(x: f64) -> u64
+pub fn from_bits(b: u64) -> f64
+```
+
+`is_nan` is `x != x`. `is_inf` is true for both infinities. `is_finite` is true for zero, subnormals and normals. `is_normal` excludes zero and subnormals. `is_sign_negative` reads the sign bit (true for `-0.0` and for NaNs with the bit set). `to_bits` and `from_bits` are the exact IEEE 754 binary64 bit pattern as `u64` (no conversion, no canonicalisation: every `u64` is a valid `from_bits` input, NaN payloads are preserved by the pair). O(1).
+
+### Sign and extremes
+
+```
+pub fn abs(x: f64) -> f64
+pub fn copysign(x: f64, y: f64) -> f64
+pub fn signum(x: f64) -> f64
+pub fn fmin(x: f64, y: f64) -> f64
+pub fn fmax(x: f64, y: f64) -> f64
+pub fn fclamp(x: f64, lo: f64, hi: f64) -> f64 requires(lo <= hi)
+```
+
+All exact. `abs(x)` clears the sign bit (so `abs(-0.0)` is `+0.0` and NaN stays NaN). `copysign` returns the magnitude of `x` with the sign bit of `y`. `signum` returns `1.0` or `-1.0` by the sign bit (so `signum(-0.0)` is `-1.0`), and NaN for NaN. `fmin` and `fmax` follow IEEE 754-2008 `minNum`/`maxNum` (`spec/generics.md` §4, Q136): a NaN operand is ignored, NaN is returned only when both are NaN; **(new)** `fmax(-0.0, +0.0)` is `+0.0` and `fmin(-0.0, +0.0)` is `-0.0` in either argument order (the prelude `f64.max` leaves the sign of a zero tie unspecified; L-math-3). `fclamp(x, lo, hi)` is `fmin(fmax(x, lo), hi)`; a NaN `x` gives NaN; **traps** when `lo <= hi` is false, which includes a NaN bound (a run-time `requires` check unless the judgment of `spec/rules.md` C.3a discharges it).
+
+### Generic ordered helpers
+
+```
+pub fn min(T: type, a: T, b: T) -> T where Ord(T)
+pub fn max(T: type, a: T, b: T) -> T where Ord(T)
+pub fn clamp(T: type, x: T, lo: T, hi: T) -> T where Ord(T) requires(!(hi < lo))
+```
+
+`min` is `a` unless `b < a`, then `b`; `max` is `b` if `a < b`, else `a`; so on a tie both return the first argument (deterministic for types with distinguishable equal values). `clamp` is `min(max(x, lo), hi)`; **traps** when `hi < lo`. The other value or values are dropped as for any moved argument. These cover every integer type, `usize`, `isize`, the `c_*` types and `char`; floats are rejected with E505 and use `fmin`/`fmax`/`fclamp`. O(1) comparisons.
+
+### Rounding (all exact)
+
+```
+pub fn floor(x: f64) -> f64
+pub fn ceil(x: f64) -> f64
+pub fn trunc(x: f64) -> f64
+pub fn round(x: f64) -> f64
+pub fn round_even(x: f64) -> f64
+pub fn fract(x: f64) -> f64
+pub fn modf(x: f64) -> (f64, f64)
+```
+
+Each returns the mathematically exact integer (or fraction) result, so no rounding error is introduced; the sign of a zero result follows the input (`ceil(-0.5)` is `-0.0`, `round(-0.2)` is `-0.0`), and NaN, infinities and zeros map to themselves. `round` rounds halfway cases away from zero, `round_even` to the even neighbour (the IEEE rounding of ties to even). `fract(x)` is `x - trunc(x)`, exact. `modf(x)` returns `(fraction, integer_part)`, both with the sign of `x`; `modf(±inf)` is `(±0.0, ±inf)` and `modf(NaN)` is `(NaN, NaN)`.
+
+### Remainder, scaling and fused operations
+
+```
+pub fn fmod(x: f64, y: f64) -> f64
+pub fn fma(x: f64, y: f64, z: f64) -> f64
+pub fn ldexp(x: f64, e: i32) -> f64
+pub fn frexp(x: f64) -> (f64, i32)
+```
+
+- `fmod(x, y)`: the exact remainder of `x / y` truncated toward zero, with the sign of `x`; `fmod(±inf, y)`, `fmod(x, ±0)` and any NaN operand give NaN; `fmod(x, ±inf)` is `x`. Exact (no rounding error).
+- `fma(x, y, z)`: `x * y + z` with a single rounding (the one rounding of §4.1, not two). Required to be correctly rounded; an implementation whose C library `fma` is not (some soft-float targets) must use the libsafec portable one (C lowering).
+- `ldexp(x, e)`: `x * 2^e` with one rounding (exact unless the result is subnormal or overflows to infinity).
+- `frexp(x)`: `(m, e)` with `x == m * 2^e` and `0.5 <= |m| < 1` for finite non-zero `x`; for zero, infinities and NaN, `(x, 0)` (the C99 exponent is unspecified there; this module fixes it to 0).
+
+### Powers, roots, exponentials and logarithms
+
+```
+pub fn sqrt(x: f64) -> f64
+pub fn cbrt(x: f64) -> f64
+pub fn hypot(x: f64, y: f64) -> f64
+pub fn pow(x: f64, y: f64) -> f64
+pub fn powi(x: f64, n: i32) -> f64
+pub fn exp(x: f64) -> f64
+pub fn exp2(x: f64) -> f64
+pub fn expm1(x: f64) -> f64
+pub fn log(x: f64) -> f64
+pub fn log2(x: f64) -> f64
+pub fn log10(x: f64) -> f64
+pub fn log1p(x: f64) -> f64
+```
+
+- `sqrt` is correctly rounded (IEEE 754): `sqrt(-0.0)` is `-0.0`, `sqrt(x)` for `x < 0` and `sqrt(NaN)` are NaN, `sqrt(+inf)` is `+inf`.
+- `log` is the natural logarithm (C `log`); `log(0)` and `log(-0)` are `-inf`, `log(x < 0)` is NaN, `log(+inf)` is `+inf`; `log1p(x)` is `log(1 + x)` accurate near 0 (`log1p(-1)` is `-inf`, below `-1` NaN); `expm1(x)` is `exp(x) - 1` accurate near 0. `exp(-inf)` is `0.0`, `exp(+inf)` is `+inf`, overflow gives `+inf`, underflow gives `0.0` or a subnormal.
+- `pow(x, y)` follows C99 Annex F.9.4.4: `pow(x, ±0)` is `1` for every `x` including NaN; `pow(1, y)` is `1` for every `y` including NaN; `pow(-1, ±inf)` is `1`; a negative finite `x` with a non-integer finite `y` gives NaN; `pow(±0, y)` for `y < 0` is `±inf` for an odd integer `y` (sign of the zero) and `+inf` otherwise. `powi(x, n)` is defined as `pow(x, n as f64)`.
+- `hypot(x, y)` is `sqrt(x*x + y*y)` without undue overflow or underflow; `hypot(±inf, y)` is `+inf` even when `y` is NaN.
+- `cbrt` is the real cube root and keeps the sign (`cbrt(-8.0)` is `-2.0`).
+
+### Trigonometric and hyperbolic functions
+
+```
+pub fn sin(x: f64) -> f64
+pub fn cos(x: f64) -> f64
+pub fn tan(x: f64) -> f64
+pub fn asin(x: f64) -> f64
+pub fn acos(x: f64) -> f64
+pub fn atan(x: f64) -> f64
+pub fn atan2(y: f64, x: f64) -> f64
+pub fn sinh(x: f64) -> f64
+pub fn cosh(x: f64) -> f64
+pub fn tanh(x: f64) -> f64
+pub fn asinh(x: f64) -> f64
+pub fn acosh(x: f64) -> f64
+pub fn atanh(x: f64) -> f64
+pub fn sin_cos(x: f64) -> (f64, f64)
+pub fn to_radians(deg: f64) -> f64
+pub fn to_degrees(rad: f64) -> f64
+```
+
+Angles are in radians. `sin`, `cos`, `tan` of an infinity or NaN are NaN. `asin` and `acos` of an argument outside `[-1, 1]`, `acosh` below 1 and `atanh` outside `[-1, 1]` are NaN (`atanh(±1)` is `±inf`). `atan2(y, x)` is the principal angle in `[-π, π]` of the point `(x, y)` and uses the signs of both zeros (`atan2(±0, -0)` is `±π`, `atan2(±0, +0)` is `±0`). `sin_cos(x)` is `(sin(x), cos(x))`. `to_radians(d)` is `d * (PI / 180.0)` and `to_degrees(r)` is `r * (180.0 / PI)`, each with the constant rounded once to `f64`.
+
+### Conversion to integers
+
+```
+pub fn try_to_i32(x: f64) -> Option(i32)
+pub fn try_to_i64(x: f64) -> Option(i64)
+pub fn try_to_u32(x: f64) -> Option(u32)
+pub fn try_to_u64(x: f64) -> Option(u64)
+```
+
+The checked form of `x as i32`, which traps for NaN and out-of-range values (`spec/language.md` §4.8). The value is truncated toward zero; the result is `None` for NaN, an infinity, and a truncated value outside the target range (`-0.9` truncates to `0` and so gives `Some(0)`). Never traps.
+
+## Accuracy and reproducibility
+
+- **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees`, the constants, and the conversions.
+- **Implementation-defined accuracy**: `cbrt`, `hypot`, `pow`, `exp*`, `log*`, and all trigonometric and hyperbolic functions return a value within a few units in the last place of the exact result (the target libm's guarantee), may differ between targets and library versions, and are therefore outside the cross-target reproducibility of design rule 5. The build report lists a program that uses them (L-math-2).
+- Evaluation is as `spec/language.md` §4.1: each call is one IEEE operation in its operand type, with `FP_CONTRACT` off and `FLT_EVAL_METHOD` 0; the `f32` functions compute in `f32`, not in `f64` followed by a rounding.
+
+## Errors
+
+None: no `Result`, no error type, no `errno` (SafeC does not expose `errno` at all; `std/error` maps C `errno` only at foreign boundaries). Contract traps: `fclamp` and `clamp` when the bounds are reversed (or, for `fclamp`, a NaN). Diagnostics raised by misuse: E505 (a float, or any type without `Ord`, passed to `min`/`max`/`clamp`), E603 (a float constant used where compile-time evaluation is required), E513 (a function of this module used in a contract), E300 (an `f32` where `f64` is expected: there is no implicit conversion; write `x as f64` or the `f` twin).
+
+## Safety
+
+All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `union` field in `unsafe` (every bit pattern of the integer is a valid float and the reverse, `spec/language.md` §14.2 invariant-values row); calls to libm are `unsafe` foreign calls on pure functions. The module relies on SafeC code never changing the floating-point environment (§4.1): a foreign function that left a non-default rounding mode would make results undefined (unsafe code's obligation). No `unsafe satisfy`.
+
+## C lowering and platform
+
+- Exact operations: portable C99 in libsafec (`sc_math_*`) built from integer bit manipulation and `<float.h>`-free algorithms where C99 does not guarantee the property (`fma` and `round_even` are not taken from a library that may implement them inexactly; `floor`/`ceil`/`trunc` have exact C library implementations that may be used when the build asserts it).
+- Transcendental functions and `cbrt`, `hypot`, `pow`: the C99 `<math.h>` functions of the same name (`sin`, `sinf`, ...), called as `unsafe` foreign functions through `cinclude(math.h)`. The compiler builds with `errno` ignored; whether the C library also sets `errno` is not observable from SafeC. `math_errhandling` and `FENV_ACCESS` are not used.
+- Freestanding targets without a libm: the exact operations work; each transcendental function reports a link error (E4xx, an undefined `sin`) unless the target provides it, or the optional libsafec port of fdlibm is linked (L-math-2).
+- Constants lower to C `double`/`float` constants written as exact hexadecimal float literals (C99 `0x1.921fb54442d18p+1`), so the C compiler's decimal parsing cannot change them.
+
+## Examples
+
+```
+use math = include("std/math.sc");
+
+fn hypot_unit(x: f64) -> f64 {
+    const angle = math.to_radians(x);
+    const (s, c) = math.sin_cos(angle);
+    return math.sqrt(s * s + c * c);              // 1.0 up to rounding
+}
+
+fn percent(v: f64) -> u32 {
+    const c = math.fclamp(math.round(v * 100.0), 0.0, 100.0);
+    return math.try_to_u32(c) or 0;
+}
+
+fn main() -> i32 {
+    const n = math.min(7, 3);                     // generic, i32
+    const m = math.fmax(math.NAN, 2.0);           // 2.0: a NaN operand is ignored
+    const ok = math.is_nan(math.log(-1.0));       // true: a domain error is NaN, no errno
+    return n + (percent(0.42) as i32) + (if ok { 1 } else { 0 }) + (m as i32);
+}
+```
+
+## Open questions
+
+- **L-math-1.** `f32`/`f64` naming. The `f`-suffix twins duplicate every signature. Alternative: a `Float(T)` requirement satisfied by `f32` and `f64` in this module (a user requirement may be satisfied for primitives in its own unit, `spec/language.md` §9.9) with generic `sqrt(T: type, x: T) -> T where Float(T)`. That costs a large requirement and a dispatch layer per function. Recommendation: suffix twins in v1; revisit with `std/num`.
+- **L-math-2.** Cross-target reproducibility of transcendental functions. Binding to the target libm is portable but not bit-reproducible (design rule 5 and the `sample(n)` reproducibility story of `spec/rules.md` B.2 speak for it). Options: (a) libm only; (b) libsafec ships a portable fdlibm-derived implementation, used by default and replaceable by libm with a flag. Recommendation: (b), so `std/math` is genuinely Tier 1 and deterministic.
+- **L-math-3.** Signed-zero ties for `fmin`/`fmax`: this module defines them; the prelude `f64.max`/`f64.min` (`spec/generics.md` §4) leave them unspecified. Recommendation: make the prelude agree (`max(-0.0, +0.0) = +0.0`).
+- **L-math-4.** `f32 -> f64` mixed forms and float-to-integer saturating conversions (`sat_to_i32`, `sat_to_u8`, ...) are not provided; `try_to_*` cover the checked case. Recommendation: add saturating forms when `std/num` exists.
+- **L-math-5.** Home of integer helpers: checked/saturating/wrapping arithmetic, `abs_diff`, `isqrt`, `gcd`, bit counting (`popcount`, `leading_zeros`). `spec/stdlib.md` lists none of them. Recommendation: a new Tier 1 module `std/num`; until then, user code.
+- **L-math-6.** `INFINITY` and `NAN` are written as folded float constant expressions (`1.0 / 0.0`); confirm that `spec/language.md` §3.2 (Q119) accepts a division by a zero literal in a float constant expression (it forbids it only for integers, §4.1) and that `0.0 / 0.0` is not rejected. If not, the constants become `from_bits` calls and lose constant-ness.

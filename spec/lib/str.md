@@ -1,0 +1,300 @@
+# std/str: owned strings, C strings and `str` helpers
+
+Date: 2026-12-05
+Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, trim, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
+Tier: 2 (needs heap allocation)
+Anchor: `spec/memory.md` §4a (normative); `spec/language.md` §4.4, Q129, §7.1 (`Index*`), §8.5 (`IntoIter`); `spec/errors.md` §3; `spec/memory.md` §2a (`Vec(u8)` storage)
+Depends on: `std/vec` (`Vec(u8)`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
+Replaces: `<string.h>` (`strlen`, `strcmp`, `strchr`, `strstr`, `strcpy`, `memcmp`), `<ctype.h>` (C locale only), manual `char *` buffers
+
+## Purpose and scope
+
+`str(a)` only borrows and is not NUL-terminated (`language.md` §4.4). This module provides:
+
+- `String`: owned, growable bytes (not required to be UTF-8);
+- `CString`: owned bytes with no interior NUL and one trailing NUL, for passing to C;
+- `CStr(a)`: a borrowed NUL-terminated view, for reading C strings back;
+- `NulErr`: the error of building a C string;
+- (new) byte-wise operations on `str` (compare, search, trim, split, lines, ASCII classification and case) that replace `<string.h>`/`<ctype.h>`.
+
+Not in scope: UTF-8 checking and decoding (`std/utf8`); formatting and number parsing (`std/fmt`, Candidate); locale-dependent behaviour (none: classification is ASCII/C-locale); Unicode case mapping and whitespace (L-str-9); paths (`std/path`).
+
+## Import
+
+```
+use text = include("std/str.sc");
+```
+
+The qualifier is `text` here and in the examples because `use str = include("std/str.sc");` (the pattern of `lib/README.md`) names the import `str`, which is a prelude name (`language.md` §1.4, §13.1) and shares a namespace with module qualifiers (Q128): L-str-1. Names after the import: `text.String`, `text.CString`, `text.CStr`, `text.NulErr`, `text.Split`, `text.Lines`, `text.Bytes` and the free functions of the helper sections.
+
+## Types
+
+```
+pub struct String  { /* private: Vec(u8) */ }
+pub struct CString { /* private: Vec(u8) holding bytes then exactly one 0 */ }
+pub struct CStr(a: lifetime) { /* private: ptr const c_char p; usize len (excluding the NUL) */ }
+pub struct NulErr { pub pos: usize }
+pub struct Bytes(a: lifetime) { /* private: slice(a, u8) s; usize pos */ }       // (new)
+pub struct Split(a: lifetime) { /* private: str(a) rest; str(a) sep; bool done */ }  // (new)
+pub struct Lines(a: lifetime) { /* private: str(a) rest */ }                      // (new)
+```
+
+| Property | `String` | `CString` | `CStr(a)` | `NulErr` | `Bytes/Split/Lines(a)` |
+|---|---|---|---|---|---|
+| Owner | yes | yes | no (a view) | no | no (views) |
+| `Copy` | no (copy with `String.from_str(s.as_str())`) | no | yes | yes | yes (new) |
+| `Drop` | yes: frees the buffer | yes | no | no | no |
+| `Zeroable` | no (`Drop`) | no | no (zero is a null pointer without a NUL) (new) | yes | yes (new) |
+| `Send` / `Sync` | yes, as `Vec(u8)` (`concurrency.md` §3) | yes (anchor) | yes (new, `unsafe satisfy`, read-only bytes) | yes | yes |
+| GC-carrying | no | no | no | no | no |
+| Lifetime variance | n/a | n/a | covariant in `a` | n/a | covariant in `a` |
+
+- `String` does not require its bytes to be UTF-8, like `str`; `std/utf8` checks and decodes (`memory.md` §4a).
+- The buffer comes from explicit allocation (`language.md` §11.2); `String` is built on `Vec(u8)` and follows its storage and drop rules (`memory.md` §2a). `u8` is not GC-carrying, so the buffer is never in traced storage.
+- A `CString` always owns at least the one NUL byte; its logical length excludes it. A `CString` has no interior NUL.
+- `CStr(a)` is laid out as a pointer and a length (`memory.md` §4a), is `Copy`, and may not outlive the buffer it views.
+- C layout: `String` lowers to `{ uint8_t *ptr; size_t len; size_t cap; }` (the layout of `Vec(u8)`, not guaranteed); `CStr` to `{ const char *p; size_t len; }`.
+
+## Requirements
+
+None declared. Satisfactions provided:
+
+- `Drop(String)`, `Drop(CString)`.
+- `Error(NulErr)` (`spec/errors.md` §3): `message` returns the literal `"string contains an interior NUL byte"`.
+- `IndexRef(String, usize, u8)` (anchor): `has(self, i)` is `i < len`; `get_ref(a, self, i)` is `ref(a, u8)`. `s[i]` in shared-place context.
+- (new) `Index(String, usize, u8)`: value-context `s[i]` needs `Index` (`language.md` §7.1), which the anchor does not list; `get` returns the byte. Out-of-range is the `requires(has(...))` trap. No `IndexMut`/`IndexSet`: bytes are changed by `push_*`/`clear`/`truncate` (L-str-5).
+- `satisfy(a: lifetime) IntoIter(ref(a, String), Bytes(a))` and `satisfy(a: lifetime) Iterator(Bytes(a), u8)`: `for b in &s` yields each byte as `u8` by value, "over its bytes as `[]u8` does" (`memory.md` §4a, `language.md` §8.5). There is no `IntoIter` for `String` by value (new).
+- `satisfy(a: lifetime) Iterator(Split(a), str(a))` and `Iterator(Lines(a), str(a))` (new).
+- (new) `unsafe satisfy(a: lifetime) Send(CStr(a)) { }` and `Sync(CStr(a))`.
+- No `PartialEq`/`Ord`/`Hash`/`Format` satisfaction for `String` is written here (L-str-4, L-str-6); compare with `equal(a.as_str(), b.as_str())`.
+
+## Functions and methods
+
+### String (anchor, `memory.md` §4a)
+
+```
+pub fn String.new() -> String;
+pub fn String.from_str(s: str) -> String;
+pub fn String.from_bytes(b: []u8) -> String;
+pub fn String.as_str(a: lifetime, self: ref(a, String)) -> str(a);
+pub fn String.as_bytes(a: lifetime, self: ref(a, String)) -> slice(a, u8);
+pub fn String.len(self: &String) -> usize;
+pub fn String.push_str(self: ^String, s: str);
+pub fn String.push_byte(self: ^String, b: u8);
+pub fn String.clear(self: ^String);
+pub fn String.to_cstring(self: &String) -> CString or NulErr;
+```
+
+- `new`: an empty string; allocates nothing (new, as `Vec.new`). O(1).
+- `from_str(s)`, `from_bytes(b)`: copy the bytes into a fresh buffer. Allocate (a failure traps, `language.md` §11.2); O(n).
+- `as_str`, `as_bytes`: a shared borrow of the buffer for `a`. O(1), no allocation. While the borrow is live, `push_str`, `push_byte`, `clear` (all need `^s`) are **E001**, so growth can never leave a dangling `str`. Consequently `s.push_str(s.as_str())` is rejected; copy first.
+- `len`: the byte length. O(1).
+- `push_str`, `push_byte`: append, growing the buffer when needed (amortised O(1) per byte; growth factor unspecified). An allocation failure traps. `push_str` of an empty `str` is a no-op.
+- `clear`: sets the length to 0; the capacity is kept. O(1).
+- `to_cstring`: copies the bytes and appends a NUL; `Err(NulErr { pos })` where `pos` is the index of the first 0 byte. Allocates; O(n).
+
+(new) Further `String` operations:
+
+```
+pub fn String.with_capacity(cap: usize) -> String;
+pub fn String.capacity(self: &String) -> usize;
+pub fn String.reserve(self: ^String, extra: usize);
+pub fn String.is_empty(self: &String) -> bool;
+pub fn String.push_char(self: ^String, c: char);
+pub fn String.truncate(self: ^String, n: usize);
+pub fn String.clone(self: &String) -> String;
+pub fn String.from_utf8(b: []u8) -> String or Utf8Err;
+pub fn String.from_utf8_lossy(b: []u8) -> String;
+pub fn String.from_vec(v: Vec(u8)) -> String;
+pub fn String.into_bytes(self: String) -> Vec(u8);
+pub fn String.into_cstring(self: String) -> CString or NulErr;
+pub fn String.try_reserve(self: ^String, extra: usize) -> void or AllocErr;         // (new) mem.AllocErr, L-str-8
+pub fn String.try_push_str(self: ^String, s: str) -> void or AllocErr;              // (new)
+pub fn String.try_from_str(s: str) -> String or AllocErr;                           // (new)
+pub fn String.format(T: type, v: &T) -> String where Format(T);                     // (new) fmt into a fresh String, traps on out-of-memory
+pub fn String.try_format(T: type, v: &T) -> String or FmtErr where Format(T);       // (new) FmtErr.Full on out-of-memory
+pub fn String.fmt_write_bytes(self: mut(String), b: []u8) -> void or FmtErr;        // (new) the FmtSink operation
+satisfy FmtSink(String) { const write_bytes = String.fmt_write_bytes; }              // (new)
+```
+
+- `with_capacity`, `reserve`: allocate (trap on failure). `capacity`: current buffer size in bytes. `is_empty`: `len == 0`.
+- `push_char(c)`: appends the 1 to 4 byte UTF-8 encoding of `c` (`utf8.encode`). Amortised O(1).
+- `truncate(n)`: shortens to `n` bytes; no effect when `n >= len`. It may cut a code point; the type does not require UTF-8.
+- `clone`: a copy of the bytes (the explicit copy of a non-`Copy` type). O(n), allocates.
+- `from_utf8(b)`: copies `b` after `utf8.is_valid`; `Err(Utf8Err)` otherwise. `from_utf8_lossy(b)`: copies `b`, replacing each maximal ill-formed subsequence by U+FFFD (the `utf8.chars` rule). O(n).
+- `from_vec`, `into_bytes`: move the buffer between `String` and `Vec(u8)` with no copy and no allocation (the anchor builds `String` on `Vec(u8)`). O(1).
+- `into_cstring`: consumes the string; appends the NUL in place (may reallocate); `Err(NulErr)` on an interior 0 (the `String` is then dropped; use `to_cstring` to keep it). O(n).
+- `try_reserve`, `try_push_str`, `try_from_str`: the non-trapping forms of `reserve`, `push_str`, `from_str`; on `Err(AllocErr)` the string is unchanged (`try_push_str`) or not created. `AllocErr` is `std/mem`'s (resolved L-str-8); they are `Vec(u8).try_reserve` plus the copy.
+- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Full)` instead of trapping when the allocation fails. `FmtSink(String)` (`std/fmt`'s requirement, written here by `rules.md` H.3 place 2) appends `b` and never fails except by the allocation trap, so `fmt.write(^s, &x)` appends to an existing string. These are the helpers L-fmt-2 asked of this module; `Format(String)` itself is **not** provided here (L-str-6): the printed form of a `String` is that of `s.as_str()`.
+
+### CString (anchor)
+
+```
+pub fn CString.from_str(s: str) -> CString or NulErr;
+pub fn CString.from_bytes(b: []u8) -> CString or NulErr;
+pub fn CString.as_ptr(a: lifetime, self: ref(a, CString)) -> ptr const c_char;
+pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> str(a);
+pub fn CString.into_string(self: CString) -> String;
+```
+
+- `from_str`, `from_bytes`: copy the bytes and append one NUL; `Err(NulErr { pos })` with the index of the first interior 0. Allocate; O(n).
+- `as_ptr`: a pointer to the first byte, valid for the borrow `a`. Safe to call: the result carries the loan of `self` (`borrow-checker.md` §10.6), so the `CString` stays alive and unmodified. Passing it to a foreign function is the usual `unsafe` call (`language.md` §13.3); using it after `a` ends is undefined, as for any raw pointer. O(1).
+- `as_str`: the bytes without the NUL. O(1).
+- `into_string`: drops the NUL and returns the buffer as a `String`, no copy. O(1).
+
+(new):
+
+```
+pub fn CString.from_string(s: String) -> CString or NulErr;
+pub fn CString.len(self: &CString) -> usize;
+pub fn CString.as_bytes(a: lifetime, self: ref(a, CString)) -> slice(a, u8);
+pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a, u8);
+```
+
+`from_string` is `String.into_cstring`. `len` excludes the NUL. `as_bytes_with_nul` includes it.
+
+### CStr(a) (anchor)
+
+```
+pub fn CStr.from_lit(s: str(static)) -> CStr(static) or NulErr;
+pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
+pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char;
+pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a);
+pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
+```
+
+- `from_lit(s)`: converts a string literal without allocation, using the NUL that every literal lowers with (`language.md` §4.4); `Err(NulErr { pos })` for an interior 0 byte. It is a pure function: for a literal argument the compiler folds it, the C.3a judgment discharges the `Ok` case, and a literal with an interior NUL reports the error at compile time. (new) The argument must be a string literal (or a `const` bound directly to one): a `str(static)` that is not a whole literal, such as `"abc"[0..2]`, has no NUL at its end, so the compiler rejects it (L-str-2).
+- `from_ptr(p)`: scans for the NUL (O(len)) and views the bytes. `unsafe`: the caller asserts that `p` points at a NUL-terminated buffer that stays valid and unmodified for `a` (a conversion from a raw pointer to a borrow, `language.md` §12.3). This is how `argv` elements and `getenv` results become `str(a)`.
+- `as_ptr`: the pointer. `as_str`: the bytes without the NUL as `str(a)`. `to_string`: copies into a `String`. Allocates; O(n).
+
+(new):
+
+```
+pub fn CStr.from_bytes_with_nul(a: lifetime, b: slice(a, u8)) -> CStr(a) or NulErr;
+pub fn CStr(a: lifetime).len(self: CStr(a)) -> usize;
+pub fn CStr(a: lifetime).to_cstring(self: CStr(a)) -> CString;
+```
+
+`from_bytes_with_nul` is safe: it requires `b` to end with exactly one 0 and contain no other; otherwise `Err(NulErr { pos })`, with `pos` the first interior 0, or `b.len` when the terminator is missing. O(n). `len` is O(1) (stored). `to_cstring` copies.
+
+### (new) Byte-wise helpers on `str`
+
+Free functions of the module; all treat `str` as bytes (no UTF-8 assumption), allocate nothing, and never trap unless a `requires` is stated. They are the contents comparison that `language.md` §4.4 (Q35) assigns to the library. The names avoid `eq`/`equals` (`generics.md` §4, Q93).
+
+```
+pub fn equal(a: str, b: str) -> bool;
+pub fn compare(a: str, b: str) -> i32;
+pub fn starts_with(s: str, prefix: str) -> bool;
+pub fn ends_with(s: str, suffix: str) -> bool;
+pub fn find(s: str, needle: str) -> Option(usize);
+pub fn rfind(s: str, needle: str) -> Option(usize);
+pub fn find_byte(s: str, b: u8) -> Option(usize);
+pub fn contains(s: str, needle: str) -> bool;
+pub fn strip_prefix(a: lifetime, s: str(a), prefix: str) -> Option(str(a));
+pub fn strip_suffix(a: lifetime, s: str(a), suffix: str) -> Option(str(a));
+pub fn trim(a: lifetime, s: str(a)) -> str(a);
+pub fn trim_start(a: lifetime, s: str(a)) -> str(a);
+pub fn trim_end(a: lifetime, s: str(a)) -> str(a);
+pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) requires(sep.len > 0);
+pub fn split(a: lifetime, s: str(a), sep: str(a)) -> Split(a) requires(sep.len > 0);
+pub fn lines(a: lifetime, s: str(a)) -> Lines(a);
+pub fn join(parts: []str, sep: str) -> String;
+```
+
+- `equal`: same length and bytes. `compare`: bytewise unsigned lexicographic order, `-1`, `0` or `1` (a shorter prefix sorts first). O(min(len)).
+- `starts_with`/`ends_with`: the empty prefix/suffix is always a match. `find`: byte offset of the first occurrence; the empty `needle` matches at `Some(0)`; `rfind`: the last; `contains` is true exactly when `find` returns `Some`. Worst case O(n·m), no allocation (a faster algorithm is allowed). `find_byte`: O(n).
+- `strip_prefix`/`strip_suffix`: the remainder as `str(a)` on a match, else `None`.
+- `trim*`: remove ASCII whitespace (space, `\t`, `\n`, `\v`, `\f`, `\r`, the C-locale `isspace` set) from the start and/or end; result is a sub-view of the same lifetime. Unicode whitespace is not trimmed (L-str-9).
+- `split_once`: the parts before and after the first `sep`, without it; `None` if absent.
+- `split`: a lazy iterator over the pieces between occurrences of a non-empty `sep`, in order, including empty pieces (so `"a,,b"` gives `a`, ``, `b`, and a trailing separator gives a final empty piece). `Split.next(self: ^Split(a)) -> Option(str(a))`. `lines`: pieces separated by `\n`, each with one trailing `\r` removed, and no final empty piece after a terminating `\n`. Both are O(1) to create, O(piece) per `next`, no allocation.
+- `join`: concatenates `parts` with `sep` into a new `String`. Allocates once (capacity computed up front); O(total).
+
+```
+pub fn Split(a: lifetime).next(self: ^Split(a)) -> Option(str(a));
+pub fn Lines(a: lifetime).next(self: ^Lines(a)) -> Option(str(a));
+pub fn Bytes(a: lifetime).next(self: ^Bytes(a)) -> Option(u8);
+```
+
+### (new) ASCII classification and case (C locale)
+
+```
+pub fn is_ascii(b: u8) -> bool;          pub fn str_is_ascii(s: str) -> bool;
+pub fn is_ascii_alpha(b: u8) -> bool;    pub fn is_ascii_digit(b: u8) -> bool;
+pub fn is_ascii_alnum(b: u8) -> bool;    pub fn is_ascii_hexdigit(b: u8) -> bool;
+pub fn is_ascii_upper(b: u8) -> bool;    pub fn is_ascii_lower(b: u8) -> bool;
+pub fn is_ascii_space(b: u8) -> bool;    pub fn is_ascii_punct(b: u8) -> bool;
+pub fn is_ascii_control(b: u8) -> bool;  pub fn is_ascii_print(b: u8) -> bool;
+pub fn is_ascii_graph(b: u8) -> bool;
+pub fn to_ascii_lower(b: u8) -> u8;      pub fn to_ascii_upper(b: u8) -> u8;
+pub fn equal_ascii_nocase(a: str, b: str) -> bool;
+pub fn ascii_lower(s: str) -> String;    pub fn ascii_upper(s: str) -> String;
+```
+
+- The predicates are those of `<ctype.h>` in the C locale, defined on all 256 byte values (`false` above `0x7F`), with no locale dependence and no `EOF` special case. `is_ascii_space` is the `isspace` set; `is_ascii_print` is `0x20..0x7E`; `is_ascii_graph` is `0x21..0x7E`.
+- `to_ascii_lower/upper` change only `A..Z` / `a..z`. `equal_ascii_nocase` compares by lowering ASCII letters only. `ascii_lower`/`ascii_upper` allocate a new `String` (O(n)). All other bytes pass through unchanged.
+
+## Errors
+
+- `NulErr { pos: usize }` (anchor): the index of the first interior NUL (or `b.len` for a missing terminator in `from_bytes_with_nul`, new). A plain struct, `Copy`, satisfies `Error`; usable as `E` in `T or NulErr` and with `?` through a user `ErrFrom`.
+- `Utf8Err` (`std/utf8`) from `String.from_utf8`.
+- Traps (`language.md` §14.4): allocation failure in any allocating operation; a failed `requires` (`sep.len > 0`, an out-of-range `s[i]` on a `String`). There are no `try_*` allocation variants (L-str-8).
+- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E300** (`==` on `str`/`String` is not defined, Q35), **E308** (non-literal argument to `CStr.from_lit`, new), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
+
+## Safety
+
+- `unsafe` surface: `CStr.from_ptr` (public); internally the `Vec(u8)` reinterpretation as `str`/`slice`, the NUL handling in `CString`, and the `unsafe satisfy Send/Sync(CStr(a))`.
+- Invariants relied on by the safe API: (1) a `CString`'s buffer is `len` non-zero bytes followed by exactly one 0, always; (2) a `CStr(a)`'s pointer addresses `len` bytes followed by a 0, valid for `a` (established by `from_lit`, `from_bytes_with_nul`, views derived from `CString.as_ptr`, or the caller's assertion in `from_ptr`); (3) the `str`/`slice` views returned by `String` borrow its buffer, so mutation and growth are E001 while they are live; (4) lengths never exceed the buffer, so safe indexing is bounds-checked.
+- The `Send`/`Sync` claim for `CStr(a)` rests on the bytes being immutable for `a` (the borrow of the owning `CString` or the `from_ptr` contract).
+
+## C lowering and platform
+
+- `String`/`CString` use `Vec(u8)` storage: `calloc`/`realloc`-style growth through the allocation layer and `free` (`language.md` §11.2); never traced storage. Copies use `memcpy`; search is plain C99 loops or `memchr`/`memcmp`; `from_ptr` uses `strlen`. `CString.as_ptr` is the buffer pointer; a `CStr` literal points into the literal's static array.
+- `CStr.from_lit` lowers to the literal's static array pointer and `len`, no allocation.
+- Hosted or freestanding: needs an allocator for `String`/`CString`; `CStr`, `Bytes`, `Split`, `Lines` and the helper functions need none, but the module as a whole is Tier 2. No locale is consulted.
+
+## Examples
+
+```
+use text = include("std/str.sc");
+
+unsafe fn puts(s: ptr const c_char) -> c_int;
+
+fn greet(name: str) -> void or text.NulErr {
+    var s = text.String.from_str("hello, ");
+    s.push_str(name);
+    s.push_byte('!' as u8);
+    const c = s.to_cstring()?;                 // copies, appends NUL; NulErr if a byte is 0
+    unsafe { puts(c.as_ptr()); }               // pointer valid while c is live
+    return Ok();
+}
+
+fn parse_kv(line: str) -> Option((str, str)) {
+    const (k, v) = text.split_once(line, "=")?;
+    return Some((text.trim(k), text.trim(v)));
+}
+
+fn words(s: str) -> usize {
+    var n: usize = 0;
+    for w in text.split(s, " ") {
+        if w.len > 0 { n += 1; }
+    }
+    return n;
+}
+
+fn lit() -> text.CStr(static) or text.NulErr {
+    return text.CStr.from_lit("hello");        // no allocation; Ok case folded at compile time
+}
+```
+
+## Open questions
+
+- **L-str-1** Import alias: the README pattern `use str = include("std/str.sc")` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
+- **L-str-2** `CStr.from_lit(s: str(static))` accepts any `str(static)`, but only a whole literal is followed by a NUL (`"abc"[0..2]` is `str(static)` without one), so the signature alone is unsound. This file adds (new) a compiler rule that the argument is a literal. Options: that rule; a compile-time `fn @cstr(lit)`; or a distinct literal type. Recommend a `fn @` macro for the literal case and `from_bytes_with_nul` for the rest.
+- **L-str-3** Notation in the anchor mixes `pub fn CStr.from_ptr(a: lifetime, ...)` with `pub fn CStr(a: lifetime).as_ptr(...)`. `CStr` takes a lifetime parameter, so `grammar.md` §2.3 `type_head` would write `fn CStr(a: lifetime).from_ptr(p)`. This file keeps the anchor's spelling; confirm they mean the same.
+- **L-str-4** `PartialEq(T).equals(a: T, b: T)` takes its operands by value (`generics.md` §4), so a non-`Copy` `String` cannot sensibly satisfy `PartialEq`, `Eq`, `Ord` and `==`/`<` on `String` stay undefined. Options: change the prelude operations to take `ref`; or satisfy over `ref(a, String)`. Raised for the owner of `generics.md` §4; this file provides `equal`/`compare` on `str` meanwhile.
+- **L-str-5** Anchor lists `IndexRef(String, usize, u8)` only; value-context `s[i]` needs `Index`, so this file adds it (new). `IndexMut`/`IndexSet` are not added; add them if `s[i] = b` should be allowed (safe, since no UTF-8 invariant exists).
+- **L-str-6** Satisfactions of `Hash(String)` (`std/hash`) and `Format(String)` (`std/fmt`): either unit may host them (orphan rule: requirement's unit or the type's unit), but `std/str` importing `std/hash`/`std/fmt` would add dependencies and possible cycles. Recommend the satisfactions live in `std/hash` and `std/fmt`. Consistency pass: `hash.md` provides `Hash` only for integers, `bool`, `char` (and `hash_str`/`hash_bytes`), and `fmt.md` provides `Format` for `str(a)` but not `String`, so neither unit currently writes them; `FmtSink(String)` is written here (it needs the head type). `Hash(String)` and `Format(String)` remain open (equality through borrows, L-hash-1/L-map-2).
+- **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owns a `String` (`errors.md` §3), so `std/error` depends on `std/str`. Cycles are E202 (`language.md` §2.1). See L-error-1; recommend splitting the `Error` requirement from `ErrObj`.
+- **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new).
+- **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.
+- **L-str-10** Number parsing (`atoi`/`strtol` replacements) has no home: `std/fmt` covers writing (and `String.format` is here since the consistency pass); parsing is unassigned. (`std/cli`'s `FromArg` integer rules have their own parser, which is evidence for a shared `parse_int`.)

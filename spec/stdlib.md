@@ -4,65 +4,67 @@ Date: 2026-12-05. Status: **draft catalogue**, aligned with `spec/modules-and-to
 
 Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, `spec/dyn.md`.
 
+**Module specifications:** every module below has an API specification in `spec/lib/<module>.md` (the **Spec** column links it); the conventions, file layout and normativity rules are in `spec/lib/README.md`, and the decisions that need the user (language-document conflicts, cross-module and tier questions, per-module API choices) are consolidated in `spec/lib/OPEN-QUESTIONS.md`. This file stays the index: tiers, status and exclusions. The "Key contents" column summarises the module files; where they differ the module file governs.
+
 ---
 
 ## 1. Portability tiers and prelude boundary
 
-- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`alloc_own`, `alloc_zeroed`, `try_alloc_*`, `alloc_gc*`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, and structured-concurrency task operations (`join`, `cancel`, `sleep`, `checkpoint`).
+- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`alloc_own`, `alloc_zeroed`, `try_alloc_*`, `alloc_gc*`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, `trap`/`unreachable`, and structured-concurrency task operations (`join`, `cancel`, `sleep`, `checkpoint`).
 - **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets.
 - **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
 - **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding.
 
-Modules marked **Specified** are already anchored in `spec/*.md`; modules marked **Candidate** extend coverage to the C99/C11 standard library and common systems/scripting utilities.
+Modules marked **Specified** are already anchored in `spec/*.md`; modules marked **Candidate** extend coverage to the C99/C11 standard library and common systems/scripting utilities. The tier column of this catalogue is the user's decision; the module files record where their dependencies disagree with it (`spec/lib/OPEN-QUESTIONS.md` B) without changing it.
 
 ---
 
 ## 2. Tier 1 — Freestanding & Core Support
 
-| Module | Status | Replaces (C stdlib) | Key contents |
-|---|---|---|---|
-| `std/mem` | Specified (`memory.md`) | `<stdlib.h>`, `<string.h>` (`memcpy`/`memset`) | `Arena`, `Rc(T)`, `Arc(T)`, slice `copy`/`fill`/`zero` |
-| `std/cell` | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
-| `std/utf8` | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `is_valid`, `decode`, `encode`, `chars(s)` iterator |
-| `std/error` | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement, `ErrObj`, `errno` mapping |
-| `std/setjmp` | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`) |
-| `std/slice` | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
-| `std/fmt` | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, buffer/writer formatting without `printf` format UB |
-| `std/math` | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf` |
-| `std/hash` | Candidate | — | `Hash` requirement (moving from `std/map`), `Hasher`, FNV-1a, SipHash, SHA-256 |
-| `std/rand` | Candidate | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG) and OS entropy seeding |
-| `std/assert` | Candidate | `<assert.h>` | `assert`, `assert_eq`, `debug_assert`, `unreachable` (runtime traps, distinct from `law`/`requires`) |
-| `std/encoding` | Candidate | — | Hex, Base64, URL percent-encoding, binary little/big-endian integer encode/decode |
+| Module | Spec | Status | Replaces (C stdlib) | Key contents |
+|---|---|---|---|---|
+| `std/mem` | [mem](lib/mem.md) | Specified (`memory.md`) | `<stdlib.h>`, `<string.h>` (`memcpy`/`memset`) | `Arena`, `Rc(T)`, `Arc(T)`, `AllocErr`, slice `copy`/`copy_within`/`fill`/`zero` |
+| `std/cell` | [cell](lib/cell.md) | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
+| `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `is_valid`, `decode`, `encode`, `chars(s)` iterator |
+| `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement, `ErrObj`, `Errno`/`errno` mapping |
+| `std/setjmp` | [setjmp](lib/setjmp.md) | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`) |
+| `std/slice` | [slice](lib/slice.md) | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
+| `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `FmtSink` requirement, `Formatter`, buffer formatting without `printf` format UB |
+| `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf` |
+| `std/hash` | [hash](lib/hash.md) | Candidate | — | `Hash` requirement (moving from `std/map`), `Hasher`, FNV-1a, SipHash, SHA-256 |
+| `std/rand` | [rand](lib/rand.md) | Candidate | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG), `EntropySource` (the OS source is `std/os` `OsEntropy`) |
+| `std/assert` | [assert](lib/assert.md) | Candidate | `<assert.h>` | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` (runtime traps, distinct from `law`/`requires`; `unreachable` and `trap` stay prelude) |
+| `std/encoding` | [encoding](lib/encoding.md) | Candidate | — | Hex, Base64, URL percent-encoding, binary little/big-endian integer encode/decode |
 
 ---
 
 ## 3. Tier 2 — Collections, Strings, and Dynamic Data
 
-| Module | Status | Replaces (C stdlib) | Key contents |
-|---|---|---|---|
-| `std/str` | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification) |
-| `std/vec` | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`) |
-| `std/map` | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
-| `std/dyn` | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed) |
-| `std/json` | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `fn @json` compile-time literal macro |
+| Module | Spec | Status | Replaces (C stdlib) | Key contents |
+|---|---|---|---|---|
+| `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification), `String.format`, `FmtSink(String)` |
+| `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `FmtSink(Vec(u8))` |
+| `std/map` | [map](lib/map.md) | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
+| `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed) |
+| `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `fn @json` compile-time literal macro |
 
 ---
 
 ## 4. Tier 3 — Hosted OS, I/O, Concurrency, and Tooling
 
-| Module | Status | Replaces (C stdlib / POSIX) | Key contents |
-|---|---|---|---|
-| `std/io` | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, `println`, `eprintln`, plus candidate `Reader`/`Writer` requirements and `BufReader`/`BufWriter` |
-| `std/sync` | Specified (`concurrency.md` §5) | `<threads.h>`, `<stdatomic.h>` | `Mutex(T)`, `RwLock(T)`, `Atomic(T)` + `Ordering`, `Channel(T)` |
-| `std/test` | Specified (`modules-and-tooling.md` §2) | — | Test assertions and test runner for `test "name" { ... }` items |
-| `std/fs` | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |
-| `std/path` | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` |
-| `std/os` | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling |
-| `std/process` | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill |
-| `std/time` | Candidate | `<time.h>` | `Instant` (monotonic), `SystemTime` (wall clock), `Duration`, RFC-3339 formatting |
-| `std/net` | Candidate | POSIX sockets | `TcpListener`, `TcpStream`, `UdpSocket`, `IpAddr` (cancellation-aware in `scope`) |
-| `std/cli` | Candidate | POSIX `getopt` | Command-line flag, option, and subcommand parser |
-| `std/log` | Candidate | — | Levelled, structured logging sink |
+| Module | Spec | Status | Replaces (C stdlib / POSIX) | Key contents |
+|---|---|---|---|---|
+| `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, `println`, `eprintln`, `IoErr`/`IoErrKind` (the one error type of all hosted I/O modules), plus candidate `Reader`/`Writer` requirements, `BufReader`/`BufWriter`, `IoSink`/`write_fmt` (the `std/fmt` bridge) |
+| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>`, `<stdatomic.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Atomic(T)` + `Ordering`, `Channel(T)` |
+| `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items |
+| `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |
+| `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (tier 2 proposed, `lib/path.md` L-path-1) |
+| `std/os` | [os](lib/os.md) | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling, `OsEntropy`, and the OS binding contract (`SC_HAS_*` capabilities) shared by `std/fs`, `std/process`, `std/net`, `std/time` |
+| `std/process` | [process](lib/process.md) | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill |
+| `std/time` | [time](lib/time.md) | Candidate | `<time.h>` | `Instant` (monotonic), `SystemTime` (wall clock), `Duration`, RFC-3339 formatting; the `Duration` to `u64` milliseconds conversions used by every timeout |
+| `std/net` | [net](lib/net.md) | Candidate | POSIX sockets | `TcpListener`, `TcpStream`, `UdpSocket`, `IpAddr` (cancellation-aware in `scope`) |
+| `std/cli` | [cli](lib/cli.md) | Candidate | POSIX `getopt` | Command-line flag, option, and subcommand parser |
+| `std/log` | [log](lib/log.md) | Candidate | — | Levelled, structured logging sink |
 
 ---
 
@@ -70,17 +72,18 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 These modules run only during Step 3 (compile-time expansion) or Step 7 (proof checking) and emit no runtime library code:
 
-| Module | Status | Key contents |
-|---|---|---|
-| `std/induct` | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
-| `std/meta` | Candidate | Compile-time reflection & syntax helpers: `size_of(T)`, `align_of(T)`, `type_name(T)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `compile_error(msg)`, `embed(path)` |
-| `std/derive` | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq`, `Hash`, `Format`, and `Dyn`/JSON conversions |
-| `std/target` | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `HAS_GC`, `HAS_THREADS`) for `when (...)` conditional compilation |
+| Module | Spec | Status | Key contents |
+|---|---|---|---|
+| `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
+| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `size_of(T)`, `align_of(T)`, `type_name(T)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `compile_error(msg)`, `embed(path)` |
+| `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq`, `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`) |
+| `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
 ### `embed(path)` (`std/meta`, G6)
 - `embed("rel/path.bin")` reads a file at compile time and returns a compile-time constant `[N]u8` (where `N` is the file's byte length; `embed_str("...")` returns `str(static)`).
 - **Search and sandboxing:** resolves relative to the declaring `.sc` file's directory (and `-I` directories, matching `include("...")` in `language.md` §3.3); absolute paths and `..` escaping the project root are rejected unless explicitly permitted.
 - **Reproducibility:** the file's SHA-256 hash is recorded in the unit's `.sci` interface (`modules-and-tooling.md` §5), so modifying an embedded file marks the unit stale and triggers recompilation.
+- `spec/requirements.md` Q20 says `embed` is "not part of the language"; see `spec/lib/OPEN-QUESTIONS.md` A (L-meta-1).
 
 ---
 
