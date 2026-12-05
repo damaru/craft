@@ -80,7 +80,7 @@ pub fn default_opts() -> ParseOpts;                                             
 - Strings: `\" \\ \/ \b \f \n \r \t \uXXXX`; a surrogate pair `\uD83D\uDE00` is combined into one code point; a lone surrogate is `BadSurrogate`; any other escape is `BadEscape`; an unescaped control character (< 0x20) is `UnexpectedChar`. Raw bytes must be valid UTF-8 (checked with `std/utf8.is_valid`); otherwise `BadUtf8`. The result string is valid UTF-8 and may contain U+0000 (from `\u0000`).
 - A leading byte-order mark is not skipped: it is `UnexpectedChar` at offset 0.
 - Nesting deeper than `max_depth` is `TooDeep` (the parser is recursive; the bound limits stack use to O(`max_depth`)). `max_depth == 0` is treated as 1.
-- `parse` borrows `text` only for the call; the result does not alias it (strings are copied into the GC heap). Allocation: O(size of the input) in the GC heap; failure aborts like `alloc_gc` (`language.md` §11.4). Time: O(n). Never traps on malformed input (errors are values); traps only on allocation failure.
+- `parse` borrows `text` only for the call; the result does not alias it (strings are copied into the GC heap). Allocation: O(size of the input) in the GC heap; failure aborts like `gc.new` (`language.md` §11.4). Time: O(n). Never traps on malformed input (errors are values); traps only on allocation failure.
 - `parse_str(s)` is `parse(s's bytes)`. Calls such as `json.parse(raw[..])` take a `Vec(u8)` through its slice (`std/vec` L-vec-4).
 
 ### 6.2 Printing

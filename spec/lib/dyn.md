@@ -79,7 +79,7 @@ satisfy PartialEq(Dyn)           { const equals = Dyn.deep_eq; }                
 
 - **Tag errors trap.** An accessor or operator applied to a `Dyn` of the wrong tag traps (`language.md` §14.4) with a message naming the expected and the found tag (and, in a dynamic file, the source span). Checked variants (`try_as_*`, `at`) return `Option`.
 - **Aliasing.** `DynList`, `DynMap`, `DynFn` and `HostObj` values are shared by every copy of the handle: mutation through one handle is visible through all. There is no deep copy except `deep_copy` (§6.5).
-- **Allocation.** Every operation that creates a list, map, string or function allocates in the GC heap and aborts on failure like `alloc_gc` (`language.md` §11.4). Complexity below is per operation on the container and expected, not amortised against GC cost.
+- **Allocation.** Every operation that creates a list, map, string or function allocates in the GC heap and aborts on failure like `gc.new` (`language.md` §11.4). Complexity below is per operation on the container and expected, not amortised against GC cost.
 - **Cycles.** A list or map may contain itself. Operations that traverse (`deep_eq`, `deep_copy`, `std/json`) either bound their depth or detect cycles, as stated.
 
 ## 6. Functions and methods

@@ -10,7 +10,7 @@ Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `sp
 
 ## 1. Portability tiers and prelude boundary
 
-- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_alloc_*`, `alloc_gc*`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, `trap`/`unreachable`, and structured-concurrency task operations (`join`, `cancel`, `sleep`, `checkpoint`).
+- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, `trap`/`unreachable`, and structured-concurrency task operations (`join`, `cancel`, `sleep`, `checkpoint`).
 - **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets.
 - **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
 - **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding.

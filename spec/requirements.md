@@ -209,8 +209,8 @@ Mechanisms:
 Functional requirements:
 - **FR-12.1** Explicit allocation (`box(expr)`, `box_zeroed(T)` for `Zeroable` types, and the non-aborting `try_` forms) returns an `own(T)`. The owner frees it, drops it at scope end, or moves it. REQ-8 applies in full.
 - **FR-12.2** An arena owns the allocations made in it. They are freed together when the arena is reset or destroyed. A borrow from an arena carries the arena's lifetime and may not outlive it; a reset while an arena borrow is live is rejected (E001). Freeing one object from an arena is an error. An arena holds no type with a destructor and no type that carries `gc` (spec/memory.md §1).
-- **FR-12.3** A garbage-collected pointer `gc(T)` is allocated only with `alloc_gc` from the designated GC arena. Its storage is reclaimed by a collector, not by the program. It has no `free` and is never an owner. `gc(T)` is `Copy`; safe code forms only shared borrows of a `gc` object, and mutation goes through interior-mutability cells. A `gc` object may not contain an owner (no finalisers), and every allocation of a type that carries `gc` is traced by the collector (spec/language.md §11.4, Q55).
-- **FR-12.4** Conversions between mechanisms are explicit. `into_gc(own(T))` moves an owner into the collector and consumes it. Turning `gc(T)` into `own(T)` is an error outside `unsafe`.
+- **FR-12.3** A garbage-collected pointer `gc(T)` is allocated only with `gc.new` from the designated GC arena. Its storage is reclaimed by a collector, not by the program. It has no `free` and is never an owner. `gc(T)` is `Copy`; safe code forms only shared borrows of a `gc` object, and mutation goes through interior-mutability cells. A `gc` object may not contain an owner (no finalisers), and every allocation of a type that carries `gc` is traced by the collector (spec/language.md §11.4, Q55).
+- **FR-12.4** Conversions between mechanisms are explicit. `gc.from_box(own(T))` moves an owner into the collector and consumes it. Turning `gc(T)` into `own(T)` is an error outside `unsafe`.
 - **FR-12.5** The arena runtime is C99 code in libsafec. Only programs that use it link libsafec. The GC arena is bound to a collector through a fixed binding interface in libsafec; the first binding is the Boehm–Demers–Weiser collector (libgc), linked explicitly. The compiler emits the root and traced-allocation calls the binding needs for values that carry `gc`.
 - **FR-12.6** Every allocation names its mechanism at the call site, including closure environments (FR-13.5). Nothing is allocated by an implicit default.
 - **FR-12.7** A declaration, struct-literal field, array element or zeroed allocation without an initializer is allowed only for a `Zeroable` type. `own`, `ref`, `mut`, `gc`, function values, closures and trait objects are not `Zeroable`, so they always have an initializer (spec/language.md §6.1, Q52; E301).
@@ -221,7 +221,7 @@ Acceptance:
 - **AC-12.3** `free` applied to a `gc(T)` is rejected with E012.
 - **AC-12.4** Forming `^g` on a `gc(T)` value in safe code is rejected with E001; `&g` compiles.
 - **AC-12.5** A program that uses no `gc` or arena mechanism links without libsafec.
-- **AC-12.6** A `gc(T)` allocated other than through `alloc_gc`, or whose `T` contains an owner, is rejected with E013.
+- **AC-12.6** A `gc(T)` allocated other than through `gc.new`, or whose `T` contains an owner, is rejected with E013.
 - **AC-12.7** A `gc` object referenced only through a live borrow, or only from a traced `own` allocation, is not reclaimed while that reference is reachable.
 - **AC-12.8** `var r: ref(i32);` with no initializer is rejected with E301.
 
@@ -239,7 +239,7 @@ Functional requirements:
 - **FR-13.2** A function literal may use variables of the function it appears in. Capture is implicit; an explicit capture list `(params) use [x, &y, ^z] => body` may state the mode of each capture (Q10, Q107). Capture follows the borrow rules: a capture by borrow carries that borrow's lifetime (REQ-2, REQ-6).
 - **FR-13.3** A closure that outlives a borrow it captured or its defining frame is rejected (E014).
 - **FR-13.4** Composition and currying: a function may take closures and return an escaping closure. Partial application is a library function over closures.
-- **FR-13.5** Closure storage is explicit (spec/language.md §9.5, Q11): a non-escaping closure is `ref(a, F)` or `mut(a, F)` with its environment on the defining frame's stack; an escaping closure is `own(F)`, created with `box`, or `gc(F)`, created with `alloc_gc`. FR-12.6 applies to closure environments.
+- **FR-13.5** Closure storage is explicit (spec/language.md §9.5, Q11): a non-escaping closure is `ref(a, F)` or `mut(a, F)` with its environment on the defining frame's stack; an escaping closure is `own(F)`, created with `box`, or `gc(F)`, created with `gc.new`. FR-12.6 applies to closure environments.
 - **FR-13.6** Terminology: a *function literal* is the syntax `(params) => body`. A *closure* is a function literal that captures at least one variable. A function literal that captures nothing is an *anonymous function*; it is a function value and not a closure.
 - **FR-13.7** A capture-free function value (anonymous function or named function) is accepted wherever a plain C function pointer of the same signature is expected, including as an argument to a C callback parameter or an FFI function, with no conversion written. Elsewhere, converting a capture-free function value to a function pointer is written explicitly with `as`. A closure is never accepted where a function pointer is expected; passing one is error E016.
 

@@ -38,7 +38,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
 - Assigning an owner or another non-`Copy` value, initializing a binding with it, returning it, or passing it to a by-value parameter moves it and transitions its state from `Owned` to `Moved`.
 - **Implicit reborrow of exclusive views at calls (Q77):** a place `m` of type `mut(a, T)`, `slice_mut(a, T)` or `dyn_mut(a, R)` passed directly as a call argument (or receiver) to a parameter of the same exclusive type is not moved: the call forms the reborrow `^*m` with a fresh region `b` (`b` outlived by `a`), which freezes `m` (§10.4) for the call, or for as long as the result carries `b` (§10.6). After that `m` is usable again. Everywhere else (initialization, assignment, return, struct field, escaping capture) the exclusive view moves; writing `^m` reborrows explicitly.
 - After a move, any read, borrow, move, or `free` of the source is error **E002**, reporting the location of the move. Reassigning a `var` owner transitions it back to `Owned` (initialization, §10.3).
-- Moving an `own(T)` into the GC arena is the explicit conversion `into_gc(p)`, which moves `p` (`spec/language.md` §11.4). Its `T` must contain no owner.
+- Moving an `own(T)` into the GC arena is the explicit conversion `gc.from_box(p)`, which moves `p` (`spec/language.md` §11.4). Its `T` must contain no owner.
 - **No partial moves out of aggregates:**
   - Moving an `own(T)` field out of a struct (`s.f`) is error **E002** (Q36). An `own(T)` field is moved only by moving the whole struct `s`, or taken out through a borrow of the field with `replace`, `take` or `swap` (below).
   - Moving out of an indexed place `a[i]` or through a dereference `*p` is error **E002** (Q42).

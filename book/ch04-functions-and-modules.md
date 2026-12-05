@@ -75,7 +75,7 @@ SafeC has four closure forms; none allocates on the heap silently:
 | `ref(a, (A) -> R)` | `&((A) -> R)` | Stack-allocated, non-escaping, shared captures |
 | `mut(a, (A) -> R)` | `^((A) -> R)` | Stack-allocated, non-escaping, exclusive captures |
 | `own((A) -> R)` | — | Heap-allocated via `box(...)`, moves captures |
-| `gc((A) -> R)` | — | GC-allocated via `alloc_gc(...)`, moves captures |
+| `gc((A) -> R)` | — | GC-allocated via `gc.new(...)`, moves captures |
 
 Captures are listed explicitly with `use [&x, ^y]` (`book/examples/ch-04/closures.sc`):
 

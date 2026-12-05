@@ -60,7 +60,7 @@ fn main() -> i32 {
 
 - **Arenas (`std/mem`):** `arena.alloc(v)` borrows `arena` as `ref(a, Arena)` and returns `mut(a, T)`. Because `arena.reset()` requires `^arena`, calling `reset()` while `n1` or `n2` is still live is a compile error (**E001**) — use-after-reset is impossible in safe code.
 - **Reference counting (`Rc(T)`, `Arc(T)`):** deterministic shared ownership in `std/mem`. Neither is `Copy`; call `.clone()` explicitly. Deref-borrowing yields `ref(_, T)` only.
-- **Garbage collection (`gc(T)`):** `alloc_gc(expr)` / `alloc_gc_zeroed(T)` allocate in the GC heap (Boehm `libgc` binding). `gc(T)` is `Copy`; safe code allows `&g` (`ref`) only — forming `^g` is **E001** (mutate via interior-mutability cells or `unsafe`). `box` of a GC-carrying type lowers to traced uncollected storage so Boehm never frees live reachable `gc` handles.
+- **Garbage collection (`gc(T)`):** `gc.new(expr)` / `gc.zeroed(T)` allocate in the GC heap (Boehm `libgc` binding). `gc(T)` is `Copy`; safe code allows `&g` (`ref`) only — forming `^g` is **E001** (mutate via interior-mutability cells or `unsafe`). `box` of a GC-carrying type lowers to traced uncollected storage so Boehm never frees live reachable `gc` handles.
 
 ## 6.4 Unions and Layout Pragmas
 
