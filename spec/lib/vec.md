@@ -47,13 +47,22 @@ pub struct VecIterMut(a: lifetime, T: type) { /* private */ }             // (ne
 
 ## 4. Requirements and satisfactions
 
-`std/vec` declares no requirement. It writes these satisfactions (all in the unit that declares `Vec`, `rules.md` H.3 place 2, except where L-vec-3 says otherwise). Method names are the requirement operation names of `language.md` §7.1.
+`std/vec` declares no requirement. It writes these satisfactions (all in the unit that declares `Vec`, `rules.md` H.3 place 2; the `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are legal there because the head is found by peeling `ref`/`mut`, Q138). Method names are the requirement operation names of `language.md` §7.1.
 
 ```
 satisfy(T: type) Index(Vec(T), usize, T) where Copy(T)    { const has = Vec(T).has; const get = Vec(T).get; }
 satisfy(T: type) IndexRef(Vec(T), usize, T)               { const has = Vec(T).has; const get_ref = Vec(T).get_ref; }
 satisfy(T: type) IndexMut(Vec(T), usize, T)               { const has = Vec(T).has; const get_mut = Vec(T).get_mut; }
 satisfy(T: type) IndexSet(Vec(T), usize, T)               { const set = Vec(T).set; }
+
+satisfy(T: type) AsSlice(Vec(T), T)                       { const as_slice = Vec(T).as_slice; }
+satisfy(T: type) AsSliceMut(Vec(T), T)                    { const as_slice_mut = Vec(T).as_slice_mut; }
+
+satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T)     { const equals = Vec(T).equals; }
+satisfy(T: type) Eq(Vec(T)) where Eq(T)                   { /* laws by assume or induction, rules.md B.9 */ }
+satisfy(T: type) PartialOrd(Vec(T)) where PartialEq(T), PartialOrd(T) { const lt = Vec(T).lt; const le = Vec(T).le; }
+satisfy(T: type) Ord(Vec(T)) where Ord(T)                 { /* laws by assume or induction, rules.md B.9 */ }
+satisfy(T: type) Hash(Vec(T)) where Hash(T)               { const hash = Vec(T).hash; }   // delegates to []T; std/hash is imported
 
 satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T))                         { const into_iter = Vec(T).into_iter; }
 satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T))    { const into_iter = Vec(T).iter; }
@@ -65,10 +74,11 @@ satisfy(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T))      { const
 
 - `Index` needs `Copy(T)` because `get` returns the element by value (`language.md` §7.1: "`Index` only when `V: Copy`"); the other three need nothing.
 - The index type is `usize`. `language.md` §7.1 says "a growable array takes an integer index" and §4.3 lets array indices have any integer type; the satisfactions above are for `usize` only (L-vec-1).
-- The `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are the ones `modules-and-tooling.md` §2 assigns to `std/vec`; `rules.md` H.3 does not let this unit write them (L-vec-3).
+- The `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are the ones `modules-and-tooling.md` §2 assigns to `std/vec`; `rules.md` H.3 lets this unit write them because the head type is found through `ref`/`mut` (Q138, L-vec-3).
+- `AsSlice` and `AsSliceMut` give `v[lo..hi]` and `^v[lo..hi]` (§5, `language.md` §4.3, Q139). `Vec(T)` does not satisfy `AsStr`.
 - Resulting statements: `v[i]` reads (copy) or borrows (`&v[i]`, `^v[i]`); `v[i] = e` is `IndexSet.set`; `v[i] += e` uses `IndexMut` (`language.md` §7.1); `v[i].f = e` borrows exclusively with `get_mut`. `for x in v` consumes `v` and yields `T`; `for x in &v` yields `ref(a, T)`; `for x in ^v` yields `mut(a, T)`.
 - (new) `satisfy FmtSink(Vec(u8)) { const write_bytes = Vec(u8).fmt_write_bytes; }` with `pub fn Vec(u8).fmt_write_bytes(self: mut(Vec(u8)), b: []u8) -> Result(void, FmtErr)`: appends `b` (`extend_from_slice`), never fails except by the allocation trap (`FmtErr.Full` is never returned), so `fmt.write(^v, &x)` appends text to a byte vector. Legal here by `rules.md` H.3 place 2 (head type `Vec`); `std/fmt` cannot write it (Tier 1) and `std/io` cannot (neither the requirement's nor the type's unit). `std/io`'s `Writer(Vec(u8))` is a separate satisfaction in `std/io`.
-- `Vec(T)` satisfies no `PartialEq`/`Eq`/`Hash`: those operations take their operands by value (`generics.md` §4) and would consume the vectors (L-vec-6). Compare `a.as_slice()` with `std/slice`.
+- Equality and order (Q140): the operations take `ref` operands, so `Vec(T)` satisfies `PartialEq`/`Eq` and `PartialOrd`/`Ord` by delegation to the slice rules of `generics.md` §4 (`equals(a, b)` is `a.as_slice() == b.as_slice()`; first differing element decides, else length), and `Hash` by delegation to `[]T` in `std/vec` (which imports `std/hash`; the hash of a `Vec(T)` equals the hash of its slice view, `hash.md`). Float elements satisfy only the partial pair.
 
 ## 5. Functions and methods
 
@@ -159,10 +169,10 @@ These are the "lookup that reports absence without trapping" that `language.md` 
 
 ```
 pub fn Vec(T: type).as_slice(a: lifetime, self: ref(a, Vec(T))) -> slice(a, T);          // (new) shared view of [0, len)
-pub fn Vec(T: type).as_mut_slice(a: lifetime, self: mut(a, Vec(T))) -> slice_mut(a, T);  // (new) exclusive view of [0, len)
+pub fn Vec(T: type).as_slice_mut(a: lifetime, self: mut(a, Vec(T))) -> slice_mut(a, T);  // (new) exclusive view of [0, len); AsSliceMut (Q139)
 ```
 
-The slice is a shared (resp. exclusive) borrow of the vector for `a`: while it is live, growth, `pop`, `clear` and every other `^v` operation is E001/E015 (`borrow-checker.md` §10.4). Both are O(1) and return a slice whose length is the current `len`. Range indexing `v[lo..hi]`, `^v[lo..hi]`, `v[..]` is used on vectors by the anchored examples (`spec/errors.md` §2.3, `spec/examples/json_rpc.sc`); it means `v.as_slice()[lo..hi]` (L-vec-4). `raw_ptr(v.as_slice())` gives the element pointer (`language.md` §13.1).
+The slice is a shared (resp. exclusive) borrow of the vector for `a`: while it is live, growth, `pop`, `clear` and every other `^v` operation is E001/E015 (`borrow-checker.md` §10.4). Both are O(1) and return a slice whose length is the current `len`. Range indexing `v[lo..hi]`, `^v[lo..hi]`, `v[..]` is used on vectors by the anchored examples (`spec/errors.md` §2.3, `spec/examples/json_rpc.sc`); it means `Vec.as_slice(&v)[lo..hi]` and `Vec.as_slice_mut(^v)[lo..hi]` by the `AsSlice`/`AsSliceMut` rule (`language.md` §4.3, Q139; L-vec-4). `raw_ptr(v.as_slice())` gives the element pointer (`language.md` §13.1).
 
 ### 5.6 Iteration
 
@@ -242,9 +252,9 @@ fn grow_safely(v: mut(Vec(String))) -> usize {
 
 1. **L-vec-1: index type.** `language.md` §7.1 says a growable array takes "an integer index" and §4.3 lets arrays take any integer type; satisfactions here are for `usize` only. Options: (a) `usize` only; other types use `as` (recommended: matches Q69, one signature per operation, no overloading); (b) compiler-provided prelude satisfactions for every integer type like arrays (G.4.0), which a library cannot write without a generic integer requirement.
 2. **L-vec-2: when `Vec` satisfies `Drop`.** **Resolved (Q137):** `Vec(T)` and `Map(K, V)` satisfy `Drop` for every `T`; element drops run only when `T` needs a drop (`memory.md` §2a).
-3. **L-vec-3: iteration satisfactions and the orphan rule.** `modules-and-tooling.md` §2 gives `std/vec` the `IntoIter` satisfactions for `ref(a, Vec(T))` and `mut(a, Vec(T))`. `rules.md` H.3 allows a satisfaction only in the requirement's unit or the unit of the head type of the first argument, and a builtin constructor such as `ref` has no head type (place 1 only), so `std/vec` may not write them (E507). Options: (a) amend H.3 to look through `ref`/`mut` to the head type (recommended); (b) make the two satisfactions prelude entries; (c) iterate borrowed vectors through `v.iter()` only, and drop the `for x in &v` form.
-4. **L-vec-4: range indexing on `Vec`.** `language.md` §4.3 defines `a[lo..hi]` for places of array, slice and `str` type, but the anchored examples write `raw[..]` and `resp[..]` on `Vec(u8)`. This file takes it as `as_slice()` plus the range. Options: (a) state in §4.3 that a `Vec(T)` place is range-indexable by the library (recommended); (b) require `v.as_slice()[lo..hi]` and fix the examples.
-5. **L-vec-5: higher-order and search operations.** `retain`, `map`, `sort_by`, `dedup_by`, `contains` need either a closure-passing convention for library methods (`ref(a, (A) -> R)` parameters) or `std/slice`. Recommended: keep them in `std/slice` over `[]T`/`^[]T`, reached through `as_slice`/`as_mut_slice`.
-6. **L-vec-6: no `Clone`, no equality.** Only `Copy` elements can be duplicated, and `PartialEq.equals(a: T, b: T)` takes operands by value, so no `Vec` equality or `Hash` exists. Options: add a prelude `Clone` requirement and a borrowed equality (`eq_ref`) (recommended with `std/hash`'s borrowed `Hash`), or leave it to `std/slice`.
+3. **L-vec-3: iteration satisfactions and the orphan rule.** **Resolved (Q138):** H.3 finds the head type by peeling `ref`/`mut`/`own`/`gc`/`[]T`/`slice_mut`/`[N]T`, so `std/vec` writes the `IntoIter` rows for `ref(a, Vec(T))` and `mut(a, Vec(T))`.
+4. **L-vec-4: range indexing on `Vec`.** **Resolved (Q139):** `v[lo..hi]` and `^v[lo..hi]` on a library type go through `AsSlice`/`AsSliceMut` (`Vec.as_slice(&v)[lo..hi]`); the anchored examples are legal as written.
+5. **L-vec-5: higher-order and search operations.** `retain`, `map`, `sort_by`, `dedup_by`, `contains` need either a closure-passing convention for library methods (`ref(a, (A) -> R)` parameters) or `std/slice`. Recommended: keep them in `std/slice` over `[]T`/`^[]T`, reached through `as_slice`/`as_slice_mut`.
+6. **L-vec-6: no `Clone`, no equality.** Equality and order are **Resolved (Q140):** the operations take `ref` operands and `Vec(T)` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord`/`Hash` by delegation (§4). Still open: only `Copy` elements can be duplicated and there is no prelude `Clone` (B17).
 7. **L-vec-7: home of `AllocErr`.** Resolved in consistency pass: `std/mem` declares `AllocErr` (`mem.md`); `std/vec`, `std/str`, `std/map` import it. Side effect recorded in `OPEN-QUESTIONS.md` (B): `std/vec` now depends on `std/mem`, which depends on `std/sync` (for `Arc`, L-mem-2), so the dependency graph has a tier-1/2 to tier-3 edge until `Atomic` moves down or `Arc` moves to `std/sync`. Alternative homes: `std/error` (cycle with `std/str`, L-error-1) or the prelude.
 8. **L-vec-8: `std/vec` and the prelude names.** The method name `swap_at` was chosen over `swap` to avoid reading as the prelude builtin; `Atomic.swap` (`concurrency.md` §5.3) shows methods may reuse the name. Recommended: allow `swap` and rename if the language confirms methods never clash.

@@ -29,7 +29,7 @@ After the import: `cell.Cell`, `cell.RefCell`, `cell.Ref`, `cell.RefMut`, `cell.
 All types are library types built with `unsafe` (`memory.md` §2b).
 
 ```
-pub struct Cell(T: type)    { /* private: T */ }
+pub struct Cell(T: type) where Copy(T) { /* private: T */ }
 pub struct RefCell(T: type) { /* private: T value; isize state */ }
 pub struct Ref(a: lifetime, T: type)    { /* private: ref(a, RefCell(T)) */ }
 pub struct RefMut(a: lifetime, T: type) { /* private: ref(a, RefCell(T)) */ }
@@ -47,7 +47,7 @@ pub enum BorrowErr { SharedLive, ExclusiveLive }
 | GC-carrying | when `T` is | when `T` is | when `T` is | no |
 | C layout | struct with one member of type `T` (same size and alignment as `T`) | struct `{ T v; ptrdiff_t state; }` (new; field order and names not guaranteed) | struct holding one pointer | enum tag |
 
-- `Cell(T)` exists only for `T` satisfying `Copy`: `Cell.new` has `where Copy(T)`. A `Cell` of a non-`Copy` `T` fails to construct with **E505** (no satisfaction of `Copy(T)`); the struct has no `where` clause because struct declarations take none (`grammar.md` §2.2).
+- `Cell(T)` exists only for `T` satisfying `Copy`: the declaration is `pub struct Cell(T: type) where Copy(T)` (`grammar.md` §2.2, `generics.md` §1, Q156). A `Cell` of a non-`Copy` `T` is **E505** where the type `Cell(String)` is written (no satisfaction of `Copy(String)`), not only at construction; a type that holds a `Cell(T)` repeats `where Copy(T)`.
 - `RefCell(T)`'s borrow state is a signed count: `0` unborrowed, `n > 0` for `n` shared borrows, `-1` one exclusive borrow. The all-zero value is therefore the unborrowed state (`memory.md` §2b).
 - `BorrowErr` is the plain enum `{ SharedLive, ExclusiveLive }` naming the borrow that blocked the request (`memory.md` §2b). As a plain enum it is `Zeroable` (zero is the first variant) and `Send`/`Sync`.
 - A guard holds a shared borrow of the cell for its lifetime `a`, so the cell cannot be moved, dropped or reassigned while a guard is live (`borrow-checker.md` §10.4). `Ref` and `RefMut` are neither `Send` nor `Sync` (`concurrency.md` §3 table).
@@ -67,7 +67,7 @@ None declared. Satisfactions provided:
 ### Cell(T) (`memory.md` §2b)
 
 ```
-pub fn Cell(T: type).new(v: T) -> Cell(T) where Copy(T);
+pub fn Cell(T: type).new(v: T) -> Cell(T);   // Copy(T) is the type's where clause (implied bound)
 pub fn Cell(T: type).get(self: ref(Cell(T))) -> T;
 pub fn Cell(T: type).set(self: ref(Cell(T)), v: T);
 pub fn Cell(T: type).replace(self: ref(Cell(T)), v: T) -> T;
@@ -168,6 +168,6 @@ fn probe(c: &cell.RefCell(i32)) -> bool {
 - **L-cell-1** Guard deref. **Resolved (Q155):** prelude `Deref(T, U)`/`DerefMut(T, U)` requirements used by `&g`, `^g`, `*g` and one uniform resolution step for `g.field`, `g.m()` and `g[k]`; the guards satisfy them and declare no `self` methods (E321).
 - **L-cell-2** `RefMut(a, T)` from a shared borrow of the cell. **Resolved (Q155):** confirmed, no `borrow-checker.md` §10.4 rule is needed (the library is `unsafe` inside, with a run-time flag).
 - **L-cell-3** The anchor wants the trap message to name the cell's type. `trap(msg)` takes a `str(static)`, and naming `T` needs `type_name(T)` from the Candidate `std/meta`. Options: fixed texts ("RefCell already borrowed", "RefCell already mutably borrowed") or depend on `std/meta`. Recommend fixed texts until `std/meta` is Specified.
-- **L-cell-4** `Cell(T)` requires `Copy(T)` only on `new`, because struct declarations have no `where` clause (`grammar.md` §2.2); `generics.md` §3 does write `union U(T: type) where Copy(T)`, which the grammar does not accept either. Decide whether `struct` gets a `where` clause.
+- **L-cell-4** **Resolved (Q156):** `struct`, `enum` and `union` declarations take a `where` clause of requirement constraints (`grammar.md` §2.2); `Cell(T: type) where Copy(T)` rejects `Cell(String)` at the type expression, and the methods need no repeated constraint (implied bound).
 - **L-cell-5** **Resolved (Q162):** `Cell(T)` is `Zeroable` iff `T` is, and is on the interior-mutability list (`language.md` §7.2).
 - **L-cell-6** Guard thread safety. **Resolved (Q155):** `Ref`/`RefMut` are neither `Send` nor `Sync` (`concurrency.md` §3); the cells are `Send` when `T` is and never `Sync`.

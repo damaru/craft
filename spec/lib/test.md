@@ -64,7 +64,7 @@ pub fn @expect(cond: expr, msg: expr) -> stmt;             // expands to check_a
 pub fn check_at(cond: bool, msg: str, file: str(static), line: u32);
 
 pub fn @expect_eq(got: expr, want: expr) -> stmt;           // expands to check_eq_at(got, want, file(), line() as u32)
-pub fn check_eq_at(T: type, got: T, want: T, file: str(static), line: u32) where PartialEq(T), Format(T), Copy(T);
+pub fn check_eq_at(T: type, got: ref(T), want: ref(T), file: str(static), line: u32) where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
 pub fn @expect_ne(got: expr, want: expr) -> stmt;           // check_ne_at, same constraints
 pub fn @expect_str_eq(got: expr, want: expr) -> stmt;       // got, want: str; byte-wise equality
 pub fn @expect_bytes_eq(got: expr, want: expr) -> stmt;     // got, want: []u8; first differing index in the report
@@ -83,7 +83,7 @@ Semantics:
 
 - **A failed assertion ends the test.** There is no way to continue past it (`expect_*` is a name for "expectation of the code under test", not a soft check). The failure is recorded as (file, line, message) and control leaves the test body by the mechanism of §6.4; the runner then runs the next test. The `expect_ok`/`expect_some` family return the payload on success, so the code after them has a value; on failure they do not return.
 - **Messages.** `expect` prints `msg` (a `str`); `expect_eq` and `expect_ne` print the two values with `Format`; `expect_bytes_eq` prints the length and the first differing index and byte values; `expect_near` prints both values and `eps`. A `str` message is not required to be UTF-8.
-- **Comparison.** `expect_eq` uses `PartialEq.equals(got, want)`, which takes its operands by value, so `T` must be `Copy`; for text and byte sequences use `expect_str_eq` and `expect_bytes_eq`, which borrow (L-test-3). Floats compare with `==` semantics through `PartialEq` (use `expect_near` for tolerance).
+- **Comparison.** `expect_eq` uses `PartialEq.equals(&got, &want)`, which takes its operands by borrow (`generics.md` §4, Q140), so `T` need not be `Copy` and `String`, `Vec(T)`, `str` and slices compare by content (L-test-3); `expect_str_eq` and `expect_bytes_eq` remain as the forms that also report the first difference. Floats compare with `==` semantics through `PartialEq` (use `expect_near` for tolerance).
 - Arguments of the macros are evaluated once, in order, before the check; the macro hygiene of `language.md` §3.5 keeps the temporaries from capturing caller names.
 - **Cost and allocation.** A passing assertion costs a comparison and does not allocate. A failure formats its message into a stack buffer of fixed size (2048 bytes, truncated with `...`), so reporting a failure does not allocate.
 - **Not cancellation points** (`concurrency.md` §4): assertions never return `Cancelled`.
@@ -143,7 +143,7 @@ The item `test "name" {...}` and the discharge mode `by test(D)` are disjoint us
 ## 7. Errors
 
 - `std/test` declares no error type: failures are reports, not values. `Failure` is the record passed to `report`.
-- Diagnostics: E300 (assertion argument of the wrong type, e.g. `expect_str_eq` on a non-`str`); E505 (`expect_eq` of a type without `PartialEq`, `Format` or `Copy`); E601 (the compile-time check of a macro argument fails). A duplicate test name or a `test` item with a non-literal name has no code yet (L-test-4).
+- Diagnostics: E300 (assertion argument of the wrong type, e.g. `expect_str_eq` on a non-`str`); E505 (`expect_eq` of a type without `PartialEq` or `Format`); E601 (the compile-time check of a macro argument fails). A duplicate test name or a `test` item with a non-literal name has no code yet (L-test-4).
 - Traps: none by the module; allocation failure of the runner's table is not possible (a static array).
 
 ## 8. Safety
@@ -189,7 +189,7 @@ Running `safec test parse.sc --filter port` runs the first two tests and prints 
 
 1. **L-test-1: failure isolation default.** Default in-process (fast, portable C99, leaks owners at a failed assertion, a trap ends the run) or per-test child process (robust, needs `std/process`, slower). Recommended: in-process by default, `--isolate` opt-in, and a CI profile that turns it on.
 2. **L-test-2: the `safec test` command.** `modules-and-tooling.md` §5 lists `compile`, `build`, `link`; this file adds `test` and its options. The exit-status contract of `rules.md` D.2 is reused. Needs approval and a row in §5.
-3. **L-test-3: equality of non-`Copy` values.** `PartialEq.equals(a: T, b: T)` takes values (`generics.md` §4), so `expect_eq` is limited to `Copy` types and text/bytes have special assertions. Recommended: a borrowed equality in the language or `std/hash`/`std/slice` (the same gap as `std/map` L-map-2), after which `expect_eq` takes `ref(T)`.
+3. **L-test-3: equality of non-`Copy` values.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands, so `expect_eq` works on non-`Copy` values and compares through borrows.
 4. **L-test-4: diagnostics for test items.** Duplicate test names, a non-literal name, and a `test` item inside a function or block have no assigned code in `language.md` §15.2. Recommended: assign codes in the E200 range (names and items), or one new code each, owned by `language.md`.
 5. **L-test-5: assertions as macros.** Capturing the caller's line needs `fn @` with call-site `file()`/`line()`; `language.md` §3.1 defines them as the current position without saying whether a position inside a spliced `quote` is the macro definition or the call site. Options: state that spliced tokens report the call site (recommended); or make assertions plain functions taking `file()`/`line()` explicitly at every call.
 6. **L-test-6: name clash with `std/assert`.** Resolved in consistency pass: the two modules stay distinct (`assert*` traps for production code, `expect*` recoverable failures for tests) and the relationship is stated in both files (`assert.md` §Purpose and scope, §6.1 above). Rejected alternative: reuse `assert_*` here and require the qualified import `use t = ...`; it would make a failing check in a helper either trap or longjmp depending on the import, which is the confusion the split avoids.

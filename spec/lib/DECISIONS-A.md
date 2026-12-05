@@ -9,7 +9,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 3. GC-collected variable-length storage: §11.4 offers only single-value `gc.new`. `dyn.md` states that `std/dyn` builds `DynList`/`DynMap` in `unsafe` on the binding's collected allocation of a byte count; §11.4 gets a one-line note that this binding operation is callable from `unsafe` library code. Safe user-built GC vectors: non-goal / future item.
 - Rejected: "gc-compatible drop" (= finalisers; excluded by §11.4, Q55, Q75).
 
-## A2. Orphan rule through builtin wrappers — decided (a). Applied: pending (Q138, cross-ref Q95).
+## A2. Orphan rule through builtin wrappers — decided (a). Applied: Q138.
 
 - Head type of `T1`: strip transparent wrappers from the outside one at a time; the first declared `struct`/`enum` constructor reached is the head; reaching a non-transparent builtin or a type parameter first means no head. One deterministic peel, so at most one head per type; the H.3 coherence argument is unchanged.
 - Transparent wrappers: `ref`, `mut`, `own`, `gc`, `[]T`, `slice_mut(a, T)`, `[N]T`. Not transparent: `dyn_ref`/`dyn_mut`/`dyn_own` (argument is a requirement), tuples, function/closure types, `ptr(T)` (start small; adding later is compatible).
@@ -18,7 +18,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - `Drop`, `Send`, `Sync` and methods unchanged: first argument must be the declared type itself; `satisfy Drop(ref(a, Vec(T)))` or `unsafe satisfy Send(own(Vec(T)))` is E507 everywhere.
 - Edits: rules.md H.3 item 2 (definition + list), "Why C1 still holds" (head after stripping), H.3 consequences (Drop/Send/Sync sentence), H.a, H.8 example `satisfy(a, T) IntoIter(ref(a, Vec(T)), VecIter(a, T))` legal in std/vec, H.2 note; language.md Q138 row. modules-and-tooling.md §2 and language.md §8.5 then legal as written.
 
-## A3. Range indexing on library types — decided: base rule (b) + sugar (a). Applied: pending (Q139, amends Q106).
+## A3. Range indexing on library types — decided: base rule (b) + sugar (a). Applied: Q139.
 
 - Base rule (§4.3): the base of a range index is a place, or an expression whose type is a slice, `slice_mut` or `str`; then the result keeps the base's lifetime: a shared view (`slice(a,T)`, `str(a)`, Copy) is copied and narrowed; a non-place `slice_mut(a,T)` is consumed (moved), `^e[..]` yields `slice_mut(a,T)`, `e[..]` yields `slice(a,T)`. Any other non-place base (owning: array value, container value) stays an error in run-time code. Q106 guarantee (never a slice of a temporary owner) unchanged; bounds checks/traps as ordinary.
 - Sugar: base `v` of library type `T` (not array/slice/str): `v[lo..hi]` = `T.as_slice(&v)[lo..hi]`, `^v[lo..hi]` = `T.as_slice_mut(^v)[lo..hi]`, with method-receiver adjustment (§6.7); whole-place loan on `v`; `make_vec()[..]` fails (& of temporary owner).
@@ -30,7 +30,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - String: AsStr only (str boundary rule §4.4); bytes via explicit `s.as_bytes()[lo..hi]`. CString/CStr: AsSlice(_, u8) without NUL; `as_str()` fallible method `Result(str(a), Utf8Err)`, not AsStr (library decision, flag in str.md). Vec(T): AsSlice and AsSliceMut. Arrays/slices/str keep built-in rule; prelude does not satisfy AsSlice for them.
 - Edits: language.md §4.3, §7.1 line 676, §7.2 (reborrow forms if listed), prelude requirement list (3 entries), rules.md H.2, Q139 row. errors.md §2.3 and json_rpc.sc legal as written.
 
-## A4 + A5. Equality and ordering — decided A4(a) + A5(a) + Ord/Eq link. Applied: pending (Q140, amends Q93, Q94, Q136).
+## A4 + A5. Equality and ordering — decided A4(a) + A5(a) + Ord/Eq link. Applied: Q140.
 
 - Signatures: `equals(a: ref(T), b: ref(T)) -> bool`, `lt`, `le` likewise (independently elided lifetimes). Fix rules.md B.5 `vec_equals(a: Vec(T), b: Vec(T))` example.
 - Lowering (§7.1): `a == b` = `PartialEq.equals(&a, &b)`, `!=` negated, `a > b` = `lt(&b, &a)`, `a >= b` = `le(&b, &a)`.
@@ -191,7 +191,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - C-lowering obligation: a place whose type contains an interior-mutability type (closed list: Atomic, Mutex, RwLock, libsafec cells, Dyn, gc targets) is never emitted as a C `const`-defined object (incl. Q143 top-level `const TABLE: Mutex(...)`: non-const C static, not read-only memory), and pointers to it are never `restrict`-qualified. **Checked:** `ref(_, T)` lowers to `const T *` (language.md line 1095, FFI table) — writing through it after casting away const is defined in C only if the object is not const-defined, so the rule is required; `restrict` is not emitted (only dropped from C prototypes, line 1083); top-level `const` lowering is **not specified** — state it (non-const C static when the type contains interior mutability; otherwise `static const` allowed).
 - Edits: language.md §7.2, §6.7 (+ error code), §7.1, lowering section, prelude list, Q155; rules.md H.2; borrow-checker.md §10.4; memory.md §2b, concurrency.md §5.1/§5.2; cell.md, sync.md.
 
-## A21. `where` on type declarations — decided (a), narrowly scoped implied bounds. Applied: pending (Q156).
+## A21. `where` on type declarations — decided (a), narrowly scoped implied bounds. Applied: Q156.
 - Syntax: `[ where_clause ]` after the generic params of struct_decl, enum_decl, union_decl (Q136 union example becomes legal). Only requirement constraints (`Copy(T)`, `Hash(K), Eq(K)`); no §9.9 proposition constraints, no lifetime-outlives constraints (error at the declaration).
 - WF checked at every type expression `S(A1..An)` after substitution (signatures, locals, fields, casts, generic args, nested, aliases, trait-object payloads): concrete args need a satisfaction, else E505 at the type expression naming the declaration's where (`Cell(String)` fails where written — L-cell-4); abstract args need the constraint from where clauses in scope plus implied bounds, else E505. Propagates (`struct W(T) { c: Cell(T) }` needs `where Copy(T)`).
 - Implied bounds only in (1) the type's own methods and (2) satisfactions whose first argument is `S(params)`; NOT in arbitrary generic functions (they restate; E505 hint). Avoids Rust #25860 class; Q99 unaffected (fixed assumption environment). Widening later is compatible.
@@ -218,7 +218,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - Edits: modules-and-tooling.md §5 (target files, config hash, macro-set hash, E406 scope, binding options/defaults, "linked", capability table, safec test); language.md §0.3, §11.4, §15.2 + codes, Annex B (binding names resolved), Q158; target.md (L-target-1/2/3/4/6), test.md (L-test-1/2/4).
 - **test.md resolved (part of Q158):** no unwinding through user test frames in any mode. `expect*` are non-fatal and return (record message, Location, operands in the runner's per-test record; test reported failed at its end); optionally return `bool` (true on success) to guard follow-on code. Fatal checks: `assert` (trap) and an optional `require*` family (record, then trap). Process-per-test default where HAS_PROCESS (non-fatal failures from the child's record; a trap fails/crashes only that child); no-process fallback: non-fatal failures reported in place, run continues; a trap ends the run, remaining tests "not run". test.md drops std/setjmp and the class-1 longjmp mechanism. L-test-1: isolation default where available; `--no-isolate` forces in-process for debugging.
 
-## A24. `Hash` location — decided: std/hash. Applied: pending (documentation fix under Q156, no new number).
+## A24. `Hash` location — decided: std/hash. Applied: Q156.
 - modules-and-tooling.md §2: std/map imports std/hash; Hash/hash no longer declared there. spec/examples/map.sc: delete its Hash declaration, add `include(std/hash.sc)` (bare, Q157); its `satisfy Hash(Key)` is legal in the example unit (declares Key, H.3 place 2).
 - Satisfactions for primitives and headless builtins (integers, bool, char, str, and via A2 `[]T`, `[N]T`, tuples) live in std/hash (requirement's unit, place 1); Option(T)/Result(T, E) may also be written there. String in std/str, Vec(T) in std/vec (each imports std/hash). Tier check: std/hash (Tier 1) imports nothing above Tier 1.
 - Invariant for hash.md (needed by A28): an owner's hash equals the hash of its borrowed view — `Hash(String)` delegates to `str` via `as_str()`, `Vec(T)` to `[]T`.
@@ -254,7 +254,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 10. L-induct-4 done under A16/Q151.
 - Edits: memory.md §1, §2, §2b, §4, §4a; concurrency.md §5.3, §5.4; rules.md B.4/C.3a list; language.md Q155 list cross-ref, Q162; mem.md, cell.md, sync.md, utf8.md, str.md, rc/arc parts of mem.md, log.md, os.md (list membership notes).
 
-## A28. Borrowed-key lookup — decided: (c) + narrowed (b) with a checked requirement. Applied: pending (Q163).
+## A28. Borrowed-key lookup — decided: (c) + narrowed (b) with a checked requirement. Applied: Q163.
 - All Map lookups take `key: ref(K)`: get, get_ref, get_mut, contains, remove, and the lookup half of get_or_insert; insertion keeps `key: K` by value. Same for `Set(K)` (contains/remove).
 - std/hash declares `requirement StrKey(K: type) where AsStr(K), Hash(K) { law hash_view(k: ref(K)) -> eq(u64, hash(k), hash(&K.as_str(k))); law eq_view(a: ref(K), b: ref(K)) -> eq(bool, equals(a, b), equals(&K.as_str(a), &K.as_str(b))); }` (std/hash is place 1; laws mention Hash, so not the prelude). `String` satisfies it in std/str `by test(sample(n))` (needs a drop, so not by proof). No identity case (get(&k) covers it), no blanket, no overlap. Custom string/Path types opt in via AsStr + StrKey. Violation costs only wrong lookups, caught by the type's own build.
 - Map methods `get_str`, `get_ref_str`, `get_mut_str`, `contains_str`, `remove_str` (`key: str`, `where StrKey(K)`); Set gets `contains_str`/`remove_str`. No allocation.

@@ -126,7 +126,7 @@ pub fn String.to_cstring(self: &String) -> CString or NulErr;     // copies, app
 pub fn CString.from_str(s: str) -> CString or NulErr;            // copies; NulErr if s contains a 0 byte
 pub fn CString.from_bytes(b: []u8) -> CString or NulErr;
 pub fn CString.as_ptr(a: lifetime, self: ref(a, CString)) -> ptr const c_char;
-pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> str(a);   // without the NUL
+pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> Result(str(a), Utf8Err);   // without the NUL; fallible, not AsStr (language Q139)
 pub fn CString.into_string(self: CString) -> String;             // drops the NUL
 ```
 
@@ -139,7 +139,7 @@ pub fn CString.into_string(self: CString) -> String;             // drops the NU
 ```
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);   // scans for the NUL
 pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
-pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a);
+pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), Utf8Err);   // fallible, not AsStr (language Q139)
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
 

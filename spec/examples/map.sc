@@ -1,7 +1,7 @@
 // map.sc: an illustrative hashtable Map(K, V), written the way std/map could be.
 //
-// Not compiled. It shows a generic struct (spec/generics.md §1), a requirement and
-// generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
+// Not compiled. It shows a generic struct (spec/generics.md §1), a key requirement
+// imported from std/hash (Q156) and generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
 // (§7.1), and field drops (spec/memory.md §2a). std/map's real iteration order and hash
 // function are open (Q17); this version keeps entries in insertion order.
 //
@@ -12,15 +12,12 @@
 // borrows and has no such restriction.
 
 include(std/vec.sc);
-
-// The key requirement of std/map. Equality comes from the prelude Eq (spec/generics.md §4).
-pub requirement Hash(T: type) where Eq(T) {
-    fn hash(x: ref(T)) -> u64;
-}
+include(std/hash.sc);   // Hash(T) where Eq(T), the key requirement; std/hash also satisfies it for the primitives
 
 struct Entry(K: type, V: type) { key: K, value: V }
 
-pub struct Map(K: type, V: type) {
+// `where Hash(K)` on the type (spec/generics.md §1, Q156); its methods assume it (implied bound).
+pub struct Map(K: type, V: type) where Hash(K) {
     entries: Vec(Entry(K, V)),
     index: Vec(usize),
 }
@@ -44,7 +41,7 @@ fn Map(K: type, V: type).slot_of(self: ref(Map(K, V)), k: K) -> usize where Hash
     for _n in 0..cap {
         const p = self.index[j];
         if p == 0 { return j; }
-        if PartialEq.equals(self.entries[p - 1].key, k) { return j; }
+        if PartialEq.equals(&self.entries[p - 1].key, &k) { return j; }
         j = (j + 1) % cap;
     }
     unreachable();  // the table is never full (grow keeps a free slot), so the loop always returns
@@ -114,9 +111,12 @@ satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy
     const set = Map(K, V).set;
 }
 
-// A user requirement may be satisfied for a primitive in its own unit (rules.md H.3, Q95).
-fn hash_u32(x: ref(u32)) -> u64 { return (*x as u64) * 0x9E3779B97F4A7C15; }
-satisfy Hash(u32) { const hash = hash_u32; }
+// Hash for the primitives lives in std/hash (the requirement's unit, rules.md H.3 place 1).
+// A key type declared in this unit may satisfy Hash here (place 2); its PartialEq and Eq
+// satisfactions (by derive) are omitted from the sketch.
+pub struct Key { id: u32 }
+fn hash_key(x: ref(Key)) -> u64 { return (x.id as u64) * 0x9E3779B97F4A7C15; }
+satisfy Hash(Key) { const hash = hash_key; }
 
 fn demo() -> u32 {
     var ages = Map(u32, u32).new();

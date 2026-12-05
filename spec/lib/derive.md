@@ -85,7 +85,7 @@ pub fn @derive_partial_eq(T: type) -> decl;
 
 ```
 satisfy PartialEq(Point) {
-    const equals = (a: Point, b: Point) -> bool => { return a.x == b.x && a.y == b.y; };
+    const equals = (a: ref(Point), b: ref(Point)) -> bool => { return PartialEq.equals(&a.x, &b.x) && PartialEq.equals(&a.y, &b.y); };
 }
 satisfy Eq(Point) {
     law reflexive by test(sample(256));
@@ -94,8 +94,8 @@ satisfy Eq(Point) {
 }
 ```
 
-- Struct: the conjunction of `==` over the fields in declaration order (`true` for no fields), short-circuiting as `&&` does. Tagged enum: `match (a, b)` with one arm per variant `(E.V(x0, ..), E.V(y0, ..)) => x0 == y0 && ...` and a final `default => false`; an enum with no payload variants never reaches here (plain enum, E506). Two values compare equal exactly when they have the same variant and equal payloads.
-- `equals` takes both operands by value, as `PartialEq` declares (`spec/generics.md` §4); the expansion therefore consumes the operands of a non-`Copy` `T`, see L-derive-3.
+- Struct: the conjunction of `equals(&a.f, &b.f)` over the fields in declaration order (`true` for no fields), short-circuiting as `&&` does. Tagged enum: `match (a, b)` over the borrowed operands with one arm per variant `(E.V(x0, ..), E.V(y0, ..)) => equals(x0, y0) && ...` (the bindings are `ref` to the payload) and a final `default => false`; an enum with no payload variants never reaches here (plain enum, E506). Two values compare equal exactly when they have the same variant and equal payloads.
+- `equals` takes both operands by borrow, `ref(T)` (`spec/generics.md` §4, Q140), so the expansion never moves a field and works for types with `own` and `Drop` fields (L-derive-3). A derive never emits satisfactions for wrapped types (`ref(T)`, `[]T`, ...): the prelude and library already give those.
 - Laws are the three of `Eq` (`spec/generics.md` §4).
 
 ### 5.3 `derive_hash`
@@ -104,7 +104,7 @@ satisfy Eq(Point) {
 pub fn @derive_hash(T: type) -> decl;
 ```
 
-Writes `Hash(T)` (`std/hash`: `requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; law consistent(a: T, b: T) -> ...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
+Writes `Hash(T)` (`std/hash`: `requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; law consistent(a: ref(T), b: ref(T)) -> ...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
 
 ```
 satisfy Hash(Point) {
@@ -182,7 +182,7 @@ satisfy IntoDyn(Point) {
 | E506 | the satisfaction already exists (hand-written or derived), including a plain enum for `derive_eq` |
 | E507 | the call is not in the unit that declares `T` |
 | E200 | `T` is not declared before the call |
-| E002 | the expansion of `derive_eq` or `derive_dyn` moves a non-`Copy` field out of its by-value operand (L-derive-3) |
+| E002 | the expansion of `derive_dyn` moves a non-`Copy` field out of its by-value operand (`derive_eq` no longer does: its operands are borrowed, Q140) |
 | E500 | a derived law fails its `by test` run: the report carries the counterexample and input index (`rules.md` §B.2) |
 | E604, E605 | a defect of this library (splice or quote of the wrong category); not caused by user code |
 | E606 | the declaration of `T` depends on the output of the derive that reflects on it |
@@ -230,11 +230,11 @@ JSON is the composition of `std/json` with the derived conversion: `json.stringi
 
 - **L-derive-1: several items from one `fn @`.** §3.5 says a `fn @` returns one syntax node of the kind the context chooses, and the grammar comment says an item-level call "yields items". A derive needs two items for `derive_eq` (`PartialEq` and `Eq`). Options: (a) a `decl` quote at item level may hold any number of items; (b) one derive call per requirement only, `derive_eq` writes `Eq` and a separate `derive_partial_eq` the `PartialEq` it needs. Recommendation: (a); say it in §3.5 and grammar §2.10. Under (b) `derive_eq` could not write the required prerequisite itself.
 - **L-derive-2: laws `by test`, not `by proof`.** The derived `Eq` and `Hash` laws are tested over `sample(256)`, so `--require=proved` rejects a program that derives them, and a transitivity law with random inputs rarely finds a counterexample. Generating proof defs needs lemma calls of the field laws and boolean case splits that the proof language has no automation for (`rules.md` §C.2). Options: (a) `by test` as here; (b) a larger or per-law domain (`all()` for small types); (c) generate proofs for structs of integer fields. Recommendation: (a) now, (c) later as a library pattern in `std/induct`.
-- **L-derive-3: by-value `equals` and non-`Copy` types.** `PartialEq.equals(a: T, b: T)` takes both operands by value (`spec/generics.md` §4), and `language.md` §7.1 gives `==` no borrowing rule for non-`Copy` operands, so a derived `equals` for a type with an `own` or `Drop` field cannot compare without consuming. Conflict between the requirement's signature and the derive's purpose. Options: (a) leave it: the derive then fails with E002 on such types, which must be compared by hand or are not comparable; (b) change `PartialEq` to take `ref(T)` operands (a language change, affects Q93, Q94 and the prelude). Recommendation: (a) until the language decides how `==` treats owners; record the question in `generics.md` §4.
+- **L-derive-3: by-value `equals` and non-`Copy` types.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands and `==` lowers to `equals(&a, &b)`; a derived `equals` compares field by field with `equals(&a.f, &b.f)` and never consumes an owner field.
 - **L-derive-4: constraints on generic declarations.** Constraining every `type` parameter is conservative (a phantom parameter gets a needless `where R(P)`), and a parameter used only behind `ref` or `ptr` may not need it. Options: constrain only parameters that occur in some field type (needs a `uses_param` query in `std/meta`); or the current rule. Recommendation: add `uses_param(ty, p)` to `std/meta` and constrain exactly the used parameters.
 - **L-derive-5: assumptions about sibling modules.** (i) `FromDyn` is declared here because `std/dyn` has none; it belongs in `std/dyn` next to `IntoDyn` (a satisfaction is in the head type's unit either way). (ii) `derive_hash` relies on `Hash` with its single law `consistent` and on `combine(seed, h)` of `std/hash` (`hash.md`); a change there changes derived hash values. (iii) `derive_format` uses only `Format.fmt`, `Formatter.write_str` and `Formatter.put` of `std/fmt` (`fmt.md`), and `derive_dyn` the `Dyn` API of `lib/dyn.md` (`Dyn.map`, `set`/index assignment, `at`, `try_as_*`, `str_copy`). `hash.md` says "`derive Hash` combines fields with `combine`", matching §5.3. Recommendation: move `FromDyn` and `DynErr` into `std/dyn` when it is next revised.
 - **L-derive-6: the call form.** There is no attribute syntax (`grammar.md`), so a derive is a separate item per requirement, written after the type. A variadic `derive(Point, Eq, Hash)` is impossible without varargs. Recommendation: keep one call per requirement; add no attribute syntax.
-- **L-derive-7: further derives.** Not specified: `PartialOrd`/`Ord` (lexicographic over fields; `le` must not be defined through `lt` for floats, `generics.md` §4), `Default`, `Clone`. `Copy`, `Zeroable`, `Send`, `Sync` cannot be user-satisfied and are never derivable (`rules.md` §G.4.0). Recommendation: add `derive_ord` when `std/slice` sorting is specified; the others are out of scope.
+- **L-derive-7: further derives.** Not specified: `PartialOrd`/`Ord` (lexicographic over fields, the first field pair with `!equals` decides, as the compound order of `generics.md` §4; enums by variant declaration order first, then payload, `None < Some`, `Ok < Err`; `le` must not be defined through `lt` for floats; `Ord` needs `Eq` with `lt_equals`, Q140), `Default`, `Clone`. `Copy`, `Zeroable`, `Send`, `Sync` cannot be user-satisfied and are never derivable (`rules.md` §G.4.0). Recommendation: add `derive_ord` when `std/slice` sorting is specified; the others are out of scope.
 - **L-derive-8: integer mapping to `Int`.** `Int` holds `i64`; a `u64` above `i64` maximum traps in `into_dyn` (§5.5), which a JSON writer would rather report as an error. Options: trap (here); `Float` (lossy); `Str` of decimal digits. Recommendation: keep the trap; a fallible `try_into_dyn` is a `std/dyn` decision.
 - **L-derive-9: no `derive_json`.** The catalogue says "Dyn/JSON conversions"; the JSON conversion is the composition of `derive_dyn` with `json.parse`/`json.stringify`. Recommendation: no separate derive.
 - **L-derive-10: splicing sequences of tokens (language gap).** §3.5 gives only `$name` of one token. A derive can fold expressions and item sequences (`quote { $acc && ... }`, `quote { $items satisfy ... }`), which is enough for the bodies above, but it cannot build a comma-separated list: the parameter list `(A: type, B: type)` of a generic satisfaction and the `where` clause of §5.0, since a bare list is not a syntax category to quote. Blocks the generic case (§5.0). Options: (a) allow `$name` of a `[]token` in a comma-separated position; (b) add list-builder helpers to `std/meta` (`join(sep, parts)`); (c) have the compiler provide a `satisfy_all(R, T)` form. Recommendation: (a), the smallest language addition, to be decided in §3.5. Until then only the concrete case is implementable.

@@ -31,7 +31,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/slice` | [slice](lib/slice.md) | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
 | `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `FmtSink` requirement, `Formatter`, buffer formatting without `printf` format UB |
 | `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf` |
-| `std/hash` | [hash](lib/hash.md) | Candidate | — | `Hash` requirement (moving from `std/map`), `Hasher`, FNV-1a, SipHash, SHA-256 |
+| `std/hash` | [hash](lib/hash.md) | Candidate | — | `Hash` requirement (declared here, imported by `std/map`; Q156), `StrKey` (Q163), `Hasher`, FNV-1a, SipHash, SHA-256 |
 | `std/rand` | [rand](lib/rand.md) | Candidate | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG), `EntropySource` (the OS source is `std/os` `OsEntropy`) |
 | `std/assert` | [assert](lib/assert.md) | Candidate | `<assert.h>` | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` (runtime traps, distinct from `law`/`requires`; `unreachable` and `trap` stay prelude) |
 | `std/encoding` | [encoding](lib/encoding.md) | Candidate | — | Hex, Base64, URL percent-encoding, binary little/big-endian integer encode/decode |

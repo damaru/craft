@@ -293,7 +293,7 @@ Acceptance:
 
 ### REQ-17: Hashtable
 
-- **FR-17.1** The library type `Map(K, V)` (std/map) maps keys to values; "object" means this typed table, and dynamic key-value objects are `Dyn` maps in dynamic mode (Q16, REQ-30). Key equality is the key type's `Eq` satisfaction.
+- **FR-17.1** The library type `Map(K, V)` (std/map) maps keys to values; "object" means this typed table, and dynamic key-value objects are `Dyn` maps in dynamic mode (Q16, REQ-30). Key equality is the key type's `Eq` satisfaction, and keys satisfy `Hash` (declared in `std/hash`, `Map(K, V) where Hash(K)`, Q156). Lookups take the key by `ref(K)`, and string-keyed maps also accept a `str` (`get_str`, Q163).
 - **FR-17.2** The table's storage comes from a named allocation mechanism, as in FR-16.2.
 - **FR-17.3** An insert that may rehash is an exclusive access, so a borrow of a stored value held across it is rejected, as in FR-16.3.
 - **FR-17.4** `m[k]` on an absent key traps (the run-time `requires` of `get`); a checked lookup returns `Option(V)`.
@@ -374,7 +374,7 @@ Acceptance:
 - **FR-22.1** Run-time generics are generic functions, methods, structs and enums with compile-time parameters (`T: type`, `a: lifetime`, `const n`), monomorphised per distinct tuple of concrete arguments (language §9.8, spec/generics.md §1, Q99). A compile-time function (`fn @name`) is a syntax macro, not a generics mechanism. There are no templates.
 - **FR-22.2** A generic function is checked at its definition. Its type parameters are abstract within the body, and every operation in the body must be allowed by the constraints declared for those parameters (E512).
 - **FR-22.3** Constraints are declared in a `where` clause, for example `fn max(T: type, a: T, b: T) -> T where Ord(T)`. A constraint may state a semantic property, such as an ordering law, purity, or idempotence, as a requirement with laws (REQ-31).
-- **FR-22.4** A requirement is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude requirements (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws, and floats satisfy only the partial requirements (spec/generics.md §4, Q93, Q94).
+- **FR-22.4** A requirement is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude requirements (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats satisfy only the partial requirements (spec/generics.md §4, Q93, Q94, Q140).
 - **FR-22.5** An instantiation that does not satisfy a constraint is rejected at the call with E505, naming the constraint, the type that fails it, and the definition site.
 - **FR-22.6** Withdrawn: templates and their `quote {{ ... }}` lexing are removed (Q99).
 - **FR-22.7** A semantic constraint is discharged by a stated mode: proved by the checker, tested over a stated domain, assumed by the programmer with a reason, or checked by a named checker. The source must say which (rule 2). A tested, assumed, or checked constraint is recorded in the diagnostics and in the generated interface, and the report names the domain, the reason, or the checker (rules.md B.2, C.6).

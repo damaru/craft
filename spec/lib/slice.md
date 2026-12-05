@@ -13,7 +13,7 @@ Replaces: `<stdlib.h>` `qsort`, `bsearch`; the search and reorder parts of `<str
 
 Not in this module:
 - `copy`, `fill`, `zero` and other bulk byte or element moves are `std/mem` (`spec/stdlib.md` §2).
-- Growable containers (`Vec(T)`) and their `as_slice` / `as_mut_slice` views are `std/vec`.
+- Growable containers (`Vec(T)`) and their `as_slice` / `as_slice_mut` views are `std/vec`.
 - Text-specific helpers (`split`, `trim`, `find` on `str`) are `std/str`.
 - Iterator adapters (`map`, `filter`, ...) are not provided; SafeC has only the `Iterator` requirement (`spec/language.md` §8.5).
 - A function with the name of a prelude builtin is never declared here: element exchange is `swap_at`, not `swap`.
@@ -56,7 +56,7 @@ so `for c in slice.chunks(xs[..], 4) { ... }` works (`spec/language.md` §8.5). 
 ## Conventions used below
 
 - **Elements are never copied.** Reordering functions exchange elements with the semantics of the prelude `swap`, so `T` needs no `Copy` and a move-only `T` (an `own(U)`, a `String`) is sorted correctly; no element is duplicated or dropped.
-- **Comparisons through operators.** `where Ord(T)` bodies use `<`, `<=`, `>`, `>=`, `==` which bind to `lt`, `le` and `equals` (`spec/generics.md` §4). The functions never move an element into a comparison; see L-slice-1.
+- **Comparisons through operators.** `where Ord(T)` bodies use `<`, `<=`, `>`, `>=`, `==` which bind to `lt`, `le` and `equals` (`spec/generics.md` §4). The operators borrow their operands (Q140), so the functions never move an element into a comparison (L-slice-1).
 - **Floats.** `f32` and `f64` satisfy only `PartialEq` and `PartialOrd`, so `sort`, `lower_bound`, `binary_search`, `is_sorted` reject them with E505. Use the `_by` forms with `f64.total_lt` (`spec/generics.md` §4).
 - **Comparators** have type `&((&T, &T) -> bool)` (a shared closure, `spec/language.md` §4.6, §9.5). `less(x, y)` must be a strict weak order: irreflexive, transitive, and with transitive incomparability. A comparator that is not one is not undefined behaviour: the algorithms still terminate, never read or write out of range, and leave a permutation of the input, but the order of the result is then unspecified.
 - **Predicates** have type `&((&T) -> bool)`.
@@ -167,7 +167,7 @@ pub fn Windows(a: lifetime, T: type).next(self: ^Windows(a, T)) -> Option(slice(
 
 None. The module defines no error type: absence is `Option`, a search miss is `Result(usize, usize)` carrying the insertion point (not an error in the sense of `spec/errors.md` §3), and contract violations trap.
 
-Diagnostics raised by misuse: E505 (`Ord(T)` or `PartialEq(T)` unsatisfied, e.g. sorting `f64`, `str`, or a struct without a satisfaction), E300 (comparator of the wrong type), E001 (two exclusive views of one slice; use `split_at_mut`), E016 (a capturing literal passed where a plain function pointer is expected; comparators are closures, so this does not arise for `&((..) -> bool)`).
+Diagnostics raised by misuse: E505 (`Ord(T)` or `PartialEq(T)` unsatisfied, e.g. sorting `f64` or a struct without a satisfaction), E300 (comparator of the wrong type), E001 (two exclusive views of one slice; use `split_at_mut`), E016 (a capturing literal passed where a plain function pointer is expected; comparators are closures, so this does not arise for `&((..) -> bool)`).
 
 ## Safety
 
@@ -208,7 +208,7 @@ fn main() -> i32 {
 
 ## Open questions
 
-- **L-slice-1** (conflict, `spec/generics.md` §4). `PartialEq.equals`, `PartialOrd.lt` and `le` take `a: T` and `b: T` by value, and in a generic body an abstract `T` is assumed to need a drop and to move (`spec/language.md` §9.8). Taken literally, `x < y` on a non-`Copy` `T` would consume both. The functions here assume the operators on an abstract `T` borrow their operands. Options: (a) state in `generics.md` §4 that operators bind to `ref` operations (`lt(a: ref(T), b: ref(T))`) for non-`Copy` `T`; (b) require `Copy(T)`, which excludes sorting `String`. Recommendation: (a), otherwise only `_by` forms are usable for move-only `T`.
+- **L-slice-1** **Resolved (Q140):** `PartialEq.equals`, `PartialOrd.lt` and `le` take `ref(T)` operands and the operators lower as `equals(&a, &b)`, `lt(&a, &b)` (`spec/generics.md` §4, `language.md` §7.1), so a comparison never consumes a move-only `T`.
 - **L-slice-2.** Comparator and predicate kind: `&((&T, &T) -> bool)` is a shared closure, so a comparator cannot count calls or cache. Options: also offer `^((..) -> bool)` variants (`sort_by_mut`), or accept only `&`. Also open: how a closure literal is supplied (a `const` function literal and `&lt`, as in the example, versus passing the literal directly). Recommendation: shared only in v1; settle literal-passing in `spec/language.md` §7.6.
 - **L-slice-3.** Normative algorithm for `sort`. Leaving the order of equal elements unspecified-but-deterministic allows better algorithms later but lets programs depend on it by accident. Recommendation: keep unspecified, and state that the stable forms are the only portable choice.
 - **L-slice-4.** Postconditions for in-place algorithms. `ensures` cannot express "sorted permutation" for `slice_mut` (no `old` on non-`Copy` parameters). Options: allow `old` on `slice_mut` views as a read-only snapshot in proofs only; or provide laws over arrays (`law sort_sorted(xs: [N]i32)`, `by test`). Recommendation: per-type laws in the module's test file.

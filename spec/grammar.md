@@ -80,15 +80,16 @@ var_item       = vis "var" ident ":" type [ "=" expr ] ";" ;
 ### 2.2 Type declarations
 
 ```
-struct_decl    = vis "struct" ident [ generic_params ] "{" [ field_list ] "}" ;
+struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ] "{" [ field_list ] "}" ;
+                                                   (* where on a type declaration: requirement constraints only, generics.md §1, Q156 *)
 field_list     = field { "," field } [ "," ] ;
 field          = vis ident ":" type ;
 
-enum_decl      = vis "enum" ident [ generic_params ] "{" [ variant_list ] "}" ;
+enum_decl      = vis "enum" ident [ generic_params ] [ where_clause ] "{" [ variant_list ] "}" ;
 variant_list   = variant { "," variant } [ "," ] ;
 variant        = ident [ "(" type { "," type } [ "," ] ")" ] ;
 
-union_decl     = vis "union" ident [ generic_params ] "{" [ field_list ] "}" ;
+union_decl     = vis "union" ident [ generic_params ] [ where_clause ] "{" [ field_list ] "}" ;
 type_alias     = vis "type" ident [ generic_params ] "=" type ";" ;
 
 generic_params = "(" generic_param { "," generic_param } [ "," ] ")" ;

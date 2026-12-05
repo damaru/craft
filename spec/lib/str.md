@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, trim, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
 Tier: 2 (needs heap allocation)
 Anchor: `spec/memory.md` §4a (normative); `spec/language.md` §4.4, Q129, §7.1 (`Index*`), §8.5 (`IntoIter`); `spec/errors.md` §3; `spec/memory.md` §2a (`Vec(u8)` storage)
-Depends on: `std/vec` (`Vec(u8)`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
+Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
 Replaces: `<string.h>` (`strlen`, `strcmp`, `strchr`, `strstr`, `strcpy`, `memcmp`), `<ctype.h>` (C locale only), manual `char *` buffers
 
 ## Purpose and scope
@@ -66,7 +66,8 @@ None declared. Satisfactions provided:
 - `satisfy(a: lifetime) IntoIter(ref(a, String), Bytes(a))` and `satisfy(a: lifetime) Iterator(Bytes(a), u8)`: `for b in &s` yields each byte as `u8` by value, "over its bytes as `[]u8` does" (`memory.md` §4a, `language.md` §8.5). There is no `IntoIter` for `String` by value (new).
 - `satisfy(a: lifetime) Iterator(Split(a), str(a))` and `Iterator(Lines(a), str(a))` (new).
 - (new) `unsafe satisfy(a: lifetime) Send(CStr(a)) { }` and `Sync(CStr(a))`.
-- No `PartialEq`/`Ord`/`Hash`/`Format` satisfaction for `String` is written here (L-str-4, L-str-6); compare with `equal(a.as_str(), b.as_str())`.
+- (new, Q139) `AsStr(String) { const as_str = String.as_str; }`: `s[lo..hi]` is `String.as_str(&s)[lo..hi]` of type `str(a)` (`language.md` §4.3). `String` satisfies no `AsSlice` (bytes through the explicit `s.as_bytes()[lo..hi]`). `satisfy AsSlice(CString, u8) { const as_slice = CString.as_bytes; }` and `satisfy(a: lifetime) AsSlice(CStr(a), u8)`: the bytes without the NUL; neither is `AsStr` (their `as_str()` is fallible, see below).
+- (new, Q140) `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `String`, by delegation to `str` (bytewise: `equals(a, b)` is `equal(a.as_str(), b.as_str())`; order is `compare`), so `==`, `<` on `String` operands work through borrows (`language.md` §7.1). `Hash(String)` (hashes `as_str()`, the owner/view invariant of `hash.md`) and `StrKey(String)` (`law ... by test(sample(n))`, because `String` needs a drop) are written here, since `std/str` imports `std/hash` (Q156); `Format(String)` stays in `std/fmt` (L-str-6).
 
 ## Functions and methods
 
@@ -133,13 +134,13 @@ satisfy FmtSink(String) { const write_bytes = String.fmt_write_bytes; }         
 pub fn CString.from_str(s: str) -> CString or NulErr;
 pub fn CString.from_bytes(b: []u8) -> CString or NulErr;
 pub fn CString.as_ptr(a: lifetime, self: ref(a, CString)) -> ptr const c_char;
-pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> str(a);
+pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> Result(str(a), Utf8Err);
 pub fn CString.into_string(self: CString) -> String;
 ```
 
 - `from_str`, `from_bytes`: copy the bytes and append one NUL; `Err(NulErr { pos })` with the index of the first interior 0. Allocate; O(n).
 - `as_ptr`: a pointer to the first byte, valid for the borrow `a`. Safe to call: the result carries the loan of `self` (`borrow-checker.md` §10.6), so the `CString` stays alive and unmodified. Passing it to a foreign function is the usual `unsafe` call (`language.md` §13.3); using it after `a` ends is undefined, as for any raw pointer. O(1).
-- `as_str`: the bytes without the NUL. O(1).
+- `as_str`: the bytes without the NUL, checked as UTF-8: `Err(Utf8Err)` when they are not (a C string need not be text); O(n) for the check. A library decision of Q139: `CString` and `CStr` satisfy `AsSlice(_, u8)` (the bytes without the NUL, so `c[lo..hi]` is a byte range) but not `AsStr`, because an infallible `str` view would hide the validity check; `String` satisfies `AsStr` only.
 - `into_string`: drops the NUL and returns the buffer as a `String`, no copy. O(1).
 
 (new):
@@ -159,13 +160,13 @@ pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a,
 pub fn CStr.from_lit(s: str(static)) -> CStr(static) or NulErr;
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
 pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
-pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a);
+pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), Utf8Err);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
 
 - `from_lit(s)`: converts a string literal without allocation, using the NUL that every literal lowers with (`language.md` §4.4); `Err(NulErr { pos })` for an interior 0 byte. It is a pure function: for a literal argument the compiler folds it, the C.3a judgment discharges the `Ok` case, and a literal with an interior NUL reports the error at compile time. (new) The argument must be a string literal (or a `const` bound directly to one): a `str(static)` that is not a whole literal, such as `"abc"[0..2]`, has no NUL at its end, so the compiler rejects it (L-str-2).
 - `from_ptr(p)`: scans for the NUL (O(len)) and views the bytes. `unsafe`: the caller asserts that `p` points at a NUL-terminated buffer that stays valid and unmodified for `a` (a conversion from a raw pointer to a borrow, `language.md` §12.3). This is how `argv` elements and `getenv` results become `str(a)`.
-- `as_ptr`: the pointer. `as_str`: the bytes without the NUL as `str(a)`. `to_string`: copies into a `String`. Allocates; O(n).
+- `as_ptr`: the pointer. `as_str`: the bytes without the NUL as `Result(str(a), Utf8Err)` (UTF-8 checked; see `CString.as_str`). `to_string`: copies into a `String`. Allocates; O(n).
 
 (new):
 
@@ -291,9 +292,9 @@ fn lit() -> text.CStr(static) or text.NulErr {
 - **L-str-1** Import alias: the README pattern `use str = include("std/str.sc")` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
 - **L-str-2** `CStr.from_lit(s: str(static))` accepts any `str(static)`, but only a whole literal is followed by a NUL (`"abc"[0..2]` is `str(static)` without one), so the signature alone is unsound. This file adds (new) a compiler rule that the argument is a literal. Options: that rule; a compile-time `fn @cstr(lit)`; or a distinct literal type. Recommend a `fn @` macro for the literal case and `from_bytes_with_nul` for the rest.
 - **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: ref(CStr(a)))`, the associated function is `CStr.from_ptr(...)`.
-- **L-str-4** `PartialEq(T).equals(a: T, b: T)` takes its operands by value (`generics.md` §4), so a non-`Copy` `String` cannot sensibly satisfy `PartialEq`, `Eq`, `Ord` and `==`/`<` on `String` stay undefined. Options: change the prelude operations to take `ref`; or satisfy over `ref(a, String)`. Raised for the owner of `generics.md` §4; this file provides `equal`/`compare` on `str` meanwhile.
+- **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.
 - **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.
-- **L-str-6** Satisfactions of `Hash(String)` (`std/hash`) and `Format(String)` (`std/fmt`): either unit may host them (orphan rule: requirement's unit or the type's unit), but `std/str` importing `std/hash`/`std/fmt` would add dependencies and possible cycles. Recommend the satisfactions live in `std/hash` and `std/fmt`. Consistency pass: `hash.md` provides `Hash` only for integers, `bool`, `char` (and `hash_str`/`hash_bytes`), and `fmt.md` provides `Format` for `str(a)` but not `String`, so neither unit currently writes them; `FmtSink(String)` is written here (it needs the head type). `Hash(String)` and `Format(String)` remain open (equality through borrows, L-hash-1/L-map-2).
+- **L-str-6** `Hash(String)` and `Format(String)`. **Hash resolved (Q156, A24):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` stays open: `fmt.md` provides `Format` for `str(a)` but not `String`; `FmtSink(String)` is written here (it needs the head type).
 - **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owns a `String` (`errors.md` §3), so `std/error` depends on `std/str`. Cycles are E202 (`language.md` §2.1). See L-error-1; recommend splitting the `Error` requirement from `ErrObj`.
 - **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new).
 - **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.

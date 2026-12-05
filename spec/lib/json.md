@@ -81,7 +81,7 @@ pub fn default_opts() -> ParseOpts;                                             
 - A leading byte-order mark is not skipped: it is `UnexpectedChar` at offset 0.
 - Nesting deeper than `max_depth` is `TooDeep` (the parser is recursive; the bound limits stack use to O(`max_depth`)). `max_depth == 0` is treated as 1.
 - `parse` borrows `text` only for the call; the result does not alias it (strings are copied into the GC heap). Allocation: O(size of the input) in the GC heap; failure aborts like `gc.new` (`language.md` §11.4). Time: O(n). Never traps on malformed input (errors are values); traps only on allocation failure.
-- `parse_str(s)` is `parse(s's bytes)`. Calls such as `json.parse(raw[..])` take a `Vec(u8)` through its slice (`std/vec` L-vec-4).
+- `parse_str(s)` is `parse(s's bytes)`. Calls such as `json.parse(raw[..])` take a `Vec(u8)` through its slice (`AsSlice`, `language.md` §4.3, Q139; `std/vec` L-vec-4).
 
 ### 6.2 Printing
 

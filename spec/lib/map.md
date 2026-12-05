@@ -25,8 +25,8 @@ After a plain `include("std/map.sc")`: `Map`, `Set`, the iterator types of §3, 
 ## 3. Types
 
 ```
-pub struct Map(K: type, V: type) { /* private: entries and an index table, see §9 */ }
-pub struct Set(K: type)           { /* private */ }                                        // (new)
+pub struct Map(K: type, V: type) where Hash(K) { /* private: entries and an index table, see §9 */ }   // `where` on a type declaration, Q156
+pub struct Set(K: type) where Hash(K)           { /* private */ }                                        // (new)
 pub struct MapIter(a: lifetime, K: type, V: type)     { /* private */ }                    // (new) yields (ref(a, K), ref(a, V))
 pub struct MapIterMut(a: lifetime, K: type, V: type)  { /* private */ }                    // (new) yields (ref(a, K), mut(a, V))
 pub struct MapIntoIter(K: type, V: type)              { /* private */ }                    // (new) yields (K, V), owns the rest
@@ -50,29 +50,25 @@ pub struct SetIntoIter(K: type)                       { /* private */ }         
 
 ## 4. Requirements
 
-`std/map` declares none. It requires of the key type `Hash(K)` from `std/hash`. The anchor (`modules-and-tooling.md` §2, `examples/map.sc`) has `Hash` declared in `std/map` as
-
-```
-pub requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; }
-```
-
-`spec/stdlib.md` §2 and the `std/hash` module move it to `std/hash`, where it is declared as `requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; law consistent(a: T, b: T) -> ...; }` (`hash.md` §Requirements: the same operation and `where` clause plus the one law). This file uses that declaration and records the move as L-map-1. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); `std/map` needs no keyed hasher object: `Hash.hash(&key) -> u64` is the only call (L-hash-3).
+`std/map` declares none. It requires of the key type `Hash(K)` from `std/hash`, and `Map(K, V)` and `Set(K)` carry it as `where Hash(K)` on the type declaration (`generics.md` §1, Q156): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule, Q94), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(x: ref(T)) -> u64; law consistent(a: ref(T), b: ref(T)) -> ...; }` (`hash.md` §Requirements); `modules-and-tooling.md` §2 and `examples/map.sc` agree (L-map-1, Q156). A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); `std/map` needs no keyed hasher object: `Hash.hash(&key) -> u64` is the only call (L-hash-3).
 
 What `std/map` demands of `K`:
 
 1. `Hash(K)`, and with it `Eq(K)` (the `where` clause of `Hash`).
 2. The law, owned by `std/hash`: `equal keys have equal hashes`. A violating `K` makes lookups miss; it cannot cause unsafety, because bucket access is bounds-checked and the table is private.
-3. Equality of keys is `Eq(K)` equality. Because `PartialEq.equals(a: T, b: T)` takes its operands by value (`generics.md` §4), comparing a *stored* key with a *lookup* key through borrows is only expressible for `Copy` keys (L-map-2). The contracts below are stated over key equality `k1 ≡ k2` and hold for any `K` once that is resolved; until then the signatures marked `where Copy(K)` are the ones that need nothing new.
+3. Equality of keys is `Eq(K)` equality, compared through borrows: `PartialEq.equals(a: ref(T), b: ref(T))` (`generics.md` §4, Q140) compares a *stored* key with a *lookup* key without consuming either (L-map-2). The contracts below are stated over key equality `k1 ≡ k2`.
+4. For `*_str` lookups (§6.3), `StrKey(K)` from `std/hash` (`hash.md`): the key's `as_str()` view hashes and compares like the key (Q163).
 
 The hash function used to place keys, its seeding and its quality against adversarial keys are those of the `Hash(K)` satisfaction; `std/map` never calls a hash with another input than the key.
 
 ## 5. Satisfactions
 
 ```
-satisfy(K: type, V: type) Index(Map(K, V), K, V)    where Hash(K), Copy(K), Copy(V)  { const has = Map(K, V).has; const get = Map(K, V).get; }
-satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Hash(K), Copy(K)           { const has = Map(K, V).has; const get_ref = Map(K, V).get_ref; }
-satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Hash(K), Copy(K)           { const has = Map(K, V).has; const get_mut = Map(K, V).get_mut; }
-satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K)                    { const set = Map(K, V).set; }
+satisfy(K: type, V: type) Index(Map(K, V), K, V)    where Copy(K), Copy(V)  { const has = Map(K, V).index_has; const get = Map(K, V).index_get; }
+satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_ref = Map(K, V).index_get_ref; }
+satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_mut = Map(K, V).index_get_mut; }
+satisfy(K: type, V: type) IndexSet(Map(K, V), K, V)                         { const set = Map(K, V).set; }
+// `where Hash(K)` is implied here: the first argument is Map(K, V) (generics.md §1, implied bounds, Q156).
 
 satisfy(K: type, V: type) IntoIter(Map(K, V), MapIntoIter(K, V))                            // (new)
 satisfy(a: lifetime, K: type, V: type) IntoIter(ref(a, Map(K, V)), MapIter(a, K, V))        // anchor; orphan rule, L-map-3
@@ -85,15 +81,16 @@ satisfy(K: type) IntoIter(Set(K), SetIntoIter(K))                               
 // Iterator satisfactions of SetIter(a, K) -> ref(a, K) and SetIntoIter(K) -> K follow the same pattern.
 ```
 
-Each `const` binds the operation of the same name in §6 (`next` for the `Iterator` rows). Notes:
+Each `const` binds the operation named in §6 (`next` for the `Iterator` rows; the `index_*` adapters of §6.2 for the `Index*` rows). Notes:
 
-- The `Index`, `IndexRef` and `IndexMut` rows pass the key by value, so a call `m[k]` copies the key and needs `Copy(K)` (`language.md` §7.1: `has` then `get` both take `key: K`). Only `IndexSet` is available for every key type, because `m[k] = v` moves the key into the table. `examples/map.sc` demands `Copy` for all three for brevity; this file narrows the demand to what each row needs (**new**). Keys that are not `Copy` are looked up with `contains` and `find` (§6.3), which take `ref(K)`.
+- The `Index`, `IndexRef` and `IndexMut` rows pass the key by value, so a call `m[k]` copies the key and needs `Copy(K)` (`language.md` §7.1: `has` then `get` both take `key: K`; E505 on a non-`Copy` key, with a note suggesting `m.get(&k)` or `m.get_str(...)`). Only `IndexSet` is available for every key type, because `m[k] = v` moves the key into the table. `examples/map.sc` demands `Copy` for all three for brevity; this file narrows the demand to what each row needs (**new**). Keys that are not `Copy` are looked up with the `ref(K)` methods of §6.2 and §6.3 (`get(&k)`, `contains(&k)`, `find(&k)`) or, for text keys, the `*_str` methods.
+- There is no `Index(Map(K, V), str(a), V)` satisfaction (under `rules.md` H.2 it would overlap the value-key row whenever `K` is `str(a)`, E506) and no `ref(K)`-keyed `Index` row (it would overlap too, and `m[3]` could not be written). Borrowed-key lookup is by method only (Q163).
 - `for x in &m` yields a pair `(ref(a, K), ref(a, V))`. The grammar's `for` takes one identifier, so a pair is destructured in the body: `for kv in &m { const (k, v) = kv; ... }` (`grammar.md` §2.7; `language.md` §4.3d).
-- `Map` satisfies no `PartialEq`/`Hash` itself (operations by value, as for `Vec`).
+- `Map` satisfies no `PartialEq`/`Hash` itself (map equality is not provided; entry order is Q17).
 
 ## 6. Functions and methods
 
-All operations below are methods of `Map(K, V)` with `where Hash(K)` in addition to the stated constraints; the `where Hash(K)` is omitted from the listing. Complexity is expected (amortised) unless stated, assuming the `Hash(K)` satisfaction distributes keys; it degrades to O(len) per operation for a hash that maps all keys to one value.
+All operations below are methods of `Map(K, V)`; the type's `where Hash(K)` is implied in them (`generics.md` §1) and omitted from the listing. Complexity is expected (amortised) unless stated, assuming the `Hash(K)` satisfaction distributes keys; it degrades to O(len) per operation for a hash that maps all keys to one value.
 
 ### 6.1 Construction and size
 
@@ -110,20 +107,30 @@ pub fn Map(K: type, V: type).clear(self: mut(Map(K, V)));                       
 
 `new` follows `examples/map.sc`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
 
-### 6.2 The `Index*` operations (anchor)
+### 6.2 Lookups by borrowed key, and the `Index*` operations (anchor)
+
+Every lookup takes its key as `ref(K)` (Q163); only insertion takes `key: K` by value.
 
 ```
-pub fn Map(K: type, V: type).has(self: ref(Map(K, V)), key: K) -> bool where Copy(K);
-pub fn Map(K: type, V: type).get(self: ref(Map(K, V)), key: K) -> V
-    where Copy(K), Copy(V) requires(self.has(key));
-pub fn Map(K: type, V: type).get_ref(a: lifetime, self: ref(a, Map(K, V)), key: K) -> ref(a, V)
-    where Copy(K) requires(self.has(key));
-pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: K) -> mut(a, V)
-    where Copy(K) requires(self.has(key));
+pub fn Map(K: type, V: type).get(self: ref(Map(K, V)), key: ref(K)) -> V
+    where Copy(V) requires(self.contains(key));
+pub fn Map(K: type, V: type).get_ref(a: lifetime, self: ref(a, Map(K, V)), key: ref(K)) -> ref(a, V)
+    requires(self.contains(key));
+pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: ref(K)) -> mut(a, V)
+    requires(self.contains(key));
 pub fn Map(K: type, V: type).set(self: mut(Map(K, V)), key: K, value: V);
+
+// by-value adapters the Index* rows of §5 bind (Copy keys; they call the methods above with &key)
+pub fn Map(K: type, V: type).index_has(self: ref(Map(K, V)), key: K) -> bool where Copy(K);
+pub fn Map(K: type, V: type).index_get(self: ref(Map(K, V)), key: K) -> V
+    where Copy(K), Copy(V) requires(self.index_has(key));
+pub fn Map(K: type, V: type).index_get_ref(a: lifetime, self: ref(a, Map(K, V)), key: K) -> ref(a, V)
+    where Copy(K) requires(self.index_has(key));
+pub fn Map(K: type, V: type).index_get_mut(a: lifetime, self: mut(a, Map(K, V)), key: K) -> mut(a, V)
+    where Copy(K) requires(self.index_has(key));
 ```
 
-- `get`, `get_ref`, `get_mut` trap with `absent key` when `has(key)` is false (the run-time form of the `requires`, `language.md` §7.1, §14.4). The lookup is performed once when the check can be fused (§7.1 "Lookup cost").
+- `get`, `get_ref`, `get_mut` (and the `index_*` adapters behind `m[k]`) trap with `absent key` when the key is absent (the run-time form of the `requires`, `language.md` §7.1, §14.4). The lookup is performed once when the check can be fused (§7.1 "Lookup cost"). `m.get(&k)` is the lookup for a non-`Copy` key; `m[k]` needs `Copy(K)`.
 - `set` inserts a new entry or replaces the value of an existing key. When the key exists, the old value is dropped by the assignment (Q43), **the stored key is kept**, and the `key` argument is dropped. A new entry may grow the table (a rehash): an element borrow held across it is E015. Allocation failure traps.
 - `m[k] += e` on an absent key therefore traps (`language.md` §7.1); inserting a default is `get_or_insert` below.
 
@@ -134,9 +141,21 @@ pub fn Map(K: type, V: type).contains(self: ref(Map(K, V)), key: ref(K)) -> bool
 pub fn Map(K: type, V: type).find(a: lifetime, self: ref(a, Map(K, V)), key: ref(K)) -> Option(ref(a, V));
 pub fn Map(K: type, V: type).find_mut(a: lifetime, self: mut(a, Map(K, V)), key: ref(K)) -> Option(mut(a, V));
 pub fn Map(K: type, V: type).find_key(a: lifetime, self: ref(a, Map(K, V)), key: ref(K)) -> Option(ref(a, K));
+
+// string-key twins (Q163): `key: str`, no allocation; they need StrKey(K) (std/hash)
+pub fn Map(K: type, V: type).get_str(self: ref(Map(K, V)), key: str) -> V
+    where StrKey(K), Copy(V) requires(self.contains_str(key));
+pub fn Map(K: type, V: type).get_ref_str(a: lifetime, self: ref(a, Map(K, V)), key: str) -> ref(a, V)
+    where StrKey(K) requires(self.contains_str(key));
+pub fn Map(K: type, V: type).get_mut_str(a: lifetime, self: mut(a, Map(K, V)), key: str) -> mut(a, V)
+    where StrKey(K) requires(self.contains_str(key));
+pub fn Map(K: type, V: type).contains_str(self: ref(Map(K, V)), key: str) -> bool where StrKey(K);
+pub fn Map(K: type, V: type).remove_str(self: mut(Map(K, V)), key: str) -> Option(V) where StrKey(K);
 ```
 
 They report absence with `None` instead of trapping (`language.md` §7.1: the checked lookup is a library function). The result borrows the map for `a`; while it is live, `set`, `insert`, `remove` and every other `^m` operation are E001 (E015 for a rehash).
+
+`StrKey(K)` (`hash.md`) requires `AsStr(K)` and `Hash(K)` and the laws that the key's `as_str()` view hashes and compares like the key, so `Map(String, V).get_str("name")` hashes the `str` with `Hash(str)` and compares each candidate's `as_str()` with it; nothing is allocated. `String` satisfies `StrKey` in `std/str`; a user string or path type opts in with `AsStr` plus `StrKey`. A violation of the laws costs only wrong lookups. Slice-keyed twins (`SliceKey`, `_slice` methods) are deferred (`OPEN-QUESTIONS.md` group C).
 
 ### 6.4 Insertion and removal (**new**)
 
@@ -150,7 +169,7 @@ pub fn Map(K: type, V: type).remove_entry(self: mut(Map(K, V)), key: ref(K)) -> 
 
 - `insert` is `set` that returns the replaced value: `Some(old)` (moved out, not dropped) or `None`. The stored key is kept on replacement and the new `key` is dropped.
 - `try_insert` returns `Err((key, value))` when the allocation of a needed rehash fails (the convention of `try_box`: no owner is lost), otherwise `Ok(previous)`.
-- `get_or_insert` returns the value for `key`, inserting `value` first when the key is absent; when present, `key` and `value` are dropped. It is the library way to write the default-then-update pattern of §7.1.
+- `get_or_insert` returns the value for `key`, inserting `value` first when the key is absent (the lookup half uses `&key`, Q163); when present, `key` and `value` are dropped. It is the library way to write the default-then-update pattern of §7.1.
 - `remove` and `remove_entry` move the entry out. The order of the remaining entries is the one that §7's recommendation fixes (insertion order preserved); removal never rehashes into a smaller table (no shrinking; `shrink_to_fit` is not provided).
 
 ### 6.5 Iteration (**new**, except the `ref` form)
@@ -178,11 +197,13 @@ pub fn Set(K: type).insert(self: mut(Set(K)), key: K) -> bool;                  
 pub fn Set(K: type).remove(self: mut(Set(K)), key: ref(K)) -> bool;
 pub fn Set(K: type).take_key(self: mut(Set(K)), key: ref(K)) -> Option(K);           // removes and returns the stored key
 pub fn Set(K: type).clear(self: mut(Set(K)));
+pub fn Set(K: type).contains_str(self: ref(Set(K)), key: str) -> bool where StrKey(K);   // Q163
+pub fn Set(K: type).remove_str(self: mut(Set(K)), key: str) -> bool where StrKey(K);
 pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K);
 pub fn Set(K: type).into_iter(self: Set(K)) -> SetIntoIter(K);
 ```
 
-All with `where Hash(K)`. `Set` has no `Index*` satisfaction: it has no value to index. Same complexity, allocation, iteration-order and borrow rules as `Map`. Union, intersection and difference are not provided (they would borrow two sets; deferred).
+All with the type's `where Hash(K)` (implied). `Set` has no `Index*` satisfaction: it has no value to index. Same complexity, allocation, iteration-order and borrow rules as `Map`. Union, intersection and difference are not provided (they would borrow two sets; deferred).
 
 ## 7. Iteration order and the hash function (Q17, open)
 
@@ -201,7 +222,7 @@ Recommendation: **A**. Until Q17 is decided, a conforming program may rely only 
 
 - `AllocErr` (from `std/mem`) for `try_with_capacity`.
 - Traps: `absent key` (`get`, `get_ref`, `get_mut`, `m[k] op= e`); allocation failure of `new`/`with_capacity`/`set`/`insert`/`reserve`/`get_or_insert`; capacity overflow.
-- Diagnostics: E505 (key type without a `Hash` satisfaction, `V` not `Copy` for `m[k]` reads, `K` not `Copy` for `Index`/`IndexRef`/`IndexMut`), E001/E015 (a `^m` operation while a borrow from the map is live), E002 (use of `m` after `for x in m`), E013 (a `Map` inside `gc(...)`), E320 (a `Map` in an arena).
+- Diagnostics: E505 (key type without a `Hash` satisfaction, at the type expression `Map(K, V)` (Q156); `V` not `Copy` for `m[k]` reads, `K` not `Copy` for `Index`/`IndexRef`/`IndexMut` with a note suggesting `get(&k)`/`get_str(...)`; `K` without `StrKey` for the `*_str` methods), E001/E015 (a `^m` operation while a borrow from the map is live), E002 (use of `m` after `for x in m`), E013 (a `Map` inside `gc(...)`), E320 (a `Map` in an arena).
 
 ## 9. Safety and lowering
 
@@ -236,20 +257,17 @@ fn counts(words: []u32) -> u32 {
 }
 
 fn lookup(m: ref(Map(String, i64)), name: str) -> i64 {
-    const key = String.from_str(name);
-    match m.find(&key) {                  // Option(ref(a, i64)); the key is borrowed, not consumed
-        Some(v) => { return *v; }
-        None => { return 0; }
-    }
+    if m.contains_str(name) { return m.get_str(name); }   // StrKey(String): looked up by str, nothing allocated (Q163)
+    return 0;
 }
 ```
 
 ## 11. Open questions
 
-1. **L-map-1: where `Hash` is declared.** `modules-and-tooling.md` §2 and `examples/map.sc` declare `Hash` in `std/map`; `stdlib.md` §2 says it is "moving from `std/map`" to `std/hash`, and the `std/hash` author declares it. This file uses `Hash` from `std/hash`. Options: (a) `std/hash` owns it and `modules-and-tooling.md` §2 is updated (recommended: tier 1 hashing must not depend on tier 2 collections); (b) keep it in `std/map`. Either way the `Eq` clause and the `hash(x: ref(T)) -> u64` signature are fixed by the anchor.
-2. **L-map-2: key equality through borrows.** `Hash.hash` takes `ref(K)` but `PartialEq.equals(a: K, b: K)` takes values, so `std/map` cannot compare a stored non-`Copy` key (a `String`) with a lookup key without consuming one. `examples/map.sc` states that `std/map` "compares keys through borrows"; no operation allows it. Options: (a) `std/hash` adds a borrowed equality to the requirement, `fn key_eq(a: ref(K), b: ref(K)) -> bool`, with the same laws as `Eq` (recommended); (b) a prelude `EqRef` requirement; (c) restrict `K` to `Copy`.
-3. **L-map-3: orphan rule for `IntoIter(ref(a, Map(K, V)), ...)`.** As L-vec-3: `rules.md` H.3 gives the satisfaction no legal unit. Same options.
-4. **L-map-4: `Index*` key passing.** The requirements take `key: K` by value, which forces `Copy(K)` for reads. Option: `Index(Map(K, V), ref(a, K), V)` with a borrowed key type would need lifetimes in the key argument and a different `has` signature; not available. Recommended: keep §5 and use `find`/`contains` for non-`Copy` keys.
+1. **L-map-1: where `Hash` is declared.** **Resolved (Q156):** `Hash` is declared in `std/hash` (Tier 1); `std/map` imports it, and `modules-and-tooling.md` §2 and `examples/map.sc` are updated.
+2. **L-map-2: key equality through borrows.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands, so `std/map` compares a stored key with a lookup key through borrows; every lookup takes `ref(K)` (Q163).
+3. **L-map-3: orphan rule for `IntoIter(ref(a, Map(K, V)), ...)`.** **Resolved (Q138):** the head type is found by peeling `ref`/`mut`, so `std/map` writes these satisfactions.
+4. **L-map-4: `Index*` key passing.** **Resolved (Q163):** the `Index*` rows keep value keys and need `Copy(K)` (E505 note suggests `get(&k)`/`get_str`); no borrowed-key `Index` row exists (H.2 overlap); non-`Copy` and text keys use the `ref(K)` and `*_str` methods.
 5. **L-map-5: Q17.** §7. Decision needed from the user; recommendation A.
 6. **L-map-6: hashing quality and seeding.** Who guarantees resistance to hash flooding: the `Hash(K)` satisfaction of each key type, or a per-map hasher chosen by `std/map`? Recommended: `std/hash` supplies a keyed default and `Map` carries no hasher state, keeping `Map(K, V)` a two-parameter type.
 7. **L-map-7: no shrinking.** `remove` never shrinks; a `shrink_to_fit` may be added. Recommended: add it with the same E015 rule.
