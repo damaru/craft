@@ -145,7 +145,7 @@ use os   = include("std/os.sc");
 fn main() -> i32 {
     var g = rand.SplitMix64.new(42);                  // reproducible
     const die = rand.below_u64(^g, 6) + 1;            // 1..6
-    var deck = [5]u8{1, 2, 3, 4, 5};
+    var deck: [5]u8 = [1, 2, 3, 4, 5];
     rand.shuffle(^g, ^deck[..]);
     const pick = rand.choose(^g, deck[..]);           // Option(ref(u8))
 

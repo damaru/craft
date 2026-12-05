@@ -191,13 +191,13 @@ No `unsafe satisfy`.
 use slice = include("std/slice.sc");
 
 fn main() -> i32 {
-    var xs = [6]i32{9, 3, 7, 3, 1, 5};
+    var xs = [9, 3, 7, 3, 1, 5];
     slice.sort(^xs[..]);                          // 1 3 3 5 7 9
     const at = slice.binary_search(xs[..], &3);   // Ok(1): the first 3
     const pos = at or 0;
     const ins = slice.lower_bound(xs[..], &6);    // 4
 
-    var fs = [3]f64{2.5, 1.0, 0.5};
+    var fs = [2.5, 1.0, 0.5];
     const lt = (a: &f64, b: &f64) => f64.total_lt(*a, *b);
     slice.sort_by(^fs[..], &lt);                  // floats need an explicit order
 

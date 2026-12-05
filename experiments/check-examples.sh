@@ -28,6 +28,7 @@ gc [A-Za-z_][A-Za-z0-9_]* \*	C-style gc pointer; use gc(T) (FR-20.6)
 as \[\]	array-to-slice cast removed; use a[..] (Q106)
 as \^\[\]	array-to-slice cast removed; use ^a[..] (Q106)
 Annex C	Annex C withdrawn; cite spec/grammar.md (Q114)
+\][a-z0-9_]+\{	array literal [N]T{...} replaced by [e1, ..., eK] (Q164)
 safec-spec.md	stale document name; cite spec/language.md
 TBD	examples must not carry TBD markers'
 for f in "$EX"/*.sc; do

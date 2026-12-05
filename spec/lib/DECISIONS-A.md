@@ -296,3 +296,14 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 | A28 | Q163 | ref(K) lookups; StrKey; *_str methods |
 
 (Q159 unused: A24 folded into Q156.) Next: apply Q137–Q163 to the language documents and library specs in batches.
+
+---
+
+## Other syntax decisions (user, 2026-12-05)
+
+### Array literals — decided. Applied: Q164 (language.md §4.3 + Annex A, grammar.md, requirements FR-23.2, all spec/lib, concurrency.md, cat.sc, rules.md, vs-zig.md; lint added). Note: the Q164 row currently follows Q136; Q137–Q163 are inserted before it when applied. Prototype still parses the old form (G9 follow-up: `..` element, retire `[N]T{...}`).
+- Literal `[e1, ..., eK]` replaces `[N]T{e1, ..., eK}`; the array type stays `[N]T` (prefix; postfix `T[N]` rejected: nesting order, `ptr` precedence, argument ambiguity).
+- Element type and length from the expected type, or inferred (`[1, 2, 3]` → `[3]i32` by the default integer type); `[]` needs an expected type; in call arguments `[4]u8` (type) vs `[4]` (literal) is settled by the token after `]` and Q109 kinds.
+- Trailing `..` as the last element zero-fills the remaining elements: needs an expected length and a `Zeroable` element type; lowers to a C initializer that omits the rest. `..` is legal only as the last element.
+- Multi-dimensional: `[R][C]T` is R rows of `[C]T`, row-major, contiguous; literal rows nest (`[[1, 2, 3], [4, 5, 6]]`); all rows must have the same length; `..` works at each level (an outer `..` zero-fills whole rows).
+- Edits: grammar.md `array_literal`, note 5; language.md §4.3 and examples; all 22 uses of `[N]T{...}` in 13 spec/example files; prototype parser later.

@@ -95,8 +95,8 @@ fn close_file(fd: i32) -> void {
 }
 
 // Error text written to fd 2 by report(): "cat: " and a newline.
-const PREFIX: [5]u8 = [5]u8{99, 97, 116, 58, 32};
-const NL: [1]u8 = [1]u8{10};
+const PREFIX: [5]u8 = [99, 97, 116, 58, 32];
+const NL: [1]u8 = [10];
 
 // Length of a NUL-terminated byte string.
 fn cstr_len(s: ptr u8) -> usize {

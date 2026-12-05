@@ -35,9 +35,9 @@ pub struct TcpStream { h: isize, rd_ms: Atomic(u64), wr_ms: Atomic(u64) }
 pub struct ReadHalf(a: lifetime)  { s: ref(a, TcpStream) }
 pub struct WriteHalf(a: lifetime) { s: ref(a, TcpStream) }
 pub struct UdpSocket { h: isize }
-pub const LOCALHOST_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [4]u8{127, 0, 0, 1} });
-pub const UNSPECIFIED_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [4]u8{} });
-pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [16]u8{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1} });
+pub const LOCALHOST_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [127, 0, 0, 1] });
+pub const UNSPECIFIED_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [..] });
+pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] });
 ```
 
 - Address types: plain structs and enums of integers, `Copy`, `Zeroable` (all-zero is `0.0.0.0` / `::` / `0.0.0.0:0`), `Send`, `Sync`, not GC-carrying, C layout in field order (`octets` is the wire order; `port` is host order and the binding converts). `PartialEq`, `Eq`, `PartialOrd`, `Ord` (lexicographic on family, octets, port, scope), `Hash` and `Format` are satisfied in this unit; `scope_id` is the IPv6 zone index, `0` for IPv4 and unscoped addresses.

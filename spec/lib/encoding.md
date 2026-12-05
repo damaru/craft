@@ -176,7 +176,7 @@ use enc  = include("std/encoding.sc");
 use hash = include("std/hash.sc");
 
 fn main() -> i32 {
-    const msg = [3]u8{97, 98, 99};
+    const msg: [3]u8 = [97, 98, 99];
     const digest = hash.sha256(msg[..]);                 // [32]u8
 
     var text: [64]u8;                                    // 2 * 32 hex digits

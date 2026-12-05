@@ -394,7 +394,7 @@ Acceptance:
 Arrays own their storage. Slices are non-owning views.
 
 - **FR-23.1** An array `array(T, N)` (sugar `[N]T`) owns its elements inline. Its length `N` is a term of an unsigned type and is part of its type. In run-time code `N` must have a compile-time value; there are no variable-length arrays (language §4.3, Q83). Zero-length arrays are allowed; `[0]T` has no elements but occupies one byte in C99 output and is not C-ABI compatible (Q68). An array has no lifetime of its own.
-- **FR-23.2** Array literals: `[N]T{e1, ..., eK}` is canonical. Omitted elements are zero and require a `Zeroable` element type (FR-12.7).
+- **FR-23.2** Array literals: `[e1, ..., eK]` is canonical (Q164); a trailing `..` zero-fills the remaining elements and requires a `Zeroable` element type (FR-12.7); without `..` the element count must equal the array length.
 - **FR-23.3** A slice `slice(a, T)` (or `slice_mut(a, T)`) is a non-owning view of a sequence of `T`. Its length is a runtime value carried with it. Its lifetime `a` is that of the memory it borrows. `[]T` is sugar for `slice(_, T)`.
 - **FR-23.4** Range indexing of a place, `a[lo..hi]` (shared) or `^a[lo..hi]` (exclusive), produces a slice sharing storage with `a`. `..` is exclusive, `..=` inclusive.
 - **FR-23.5** An array or slice is viewed as a whole slice with `a[..]` or `^a[..]`. `as` does not convert arrays or slices (Q106).

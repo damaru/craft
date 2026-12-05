@@ -162,7 +162,7 @@ fn Key.hash(x: &Key) -> u64 {
 satisfy hash.Hash(Key) { const hash = Key.hash; law consistent by test(sample(10000)); }
 
 fn main() -> i32 {
-    const msg = [3]u8{97, 98, 99};
+    const msg: [3]u8 = [97, 98, 99];
     const d = hash.sha256(msg[..]);                     // 32-byte digest
     var hasher = hash.SipHash24.new(0x0706050403020100, 0x0f0e0d0c0b0a0908);
     hash.write_u32(^hasher, 7);

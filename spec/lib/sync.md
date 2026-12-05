@@ -157,7 +157,7 @@ pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize;               
 
 ```
 const HITS: Atomic(u64) = Atomic.new(0);
-const TABLE: Mutex([16]u32) = Mutex.new([16]u32{});
+const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
 No other function is a constant constructor; `Channel.new` is not (it allocates). The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT` macros, so no code runs before `main`. **(new)** A `const` of `Mutex`/`RwLock` type lives in static storage and its `Drop` never runs.

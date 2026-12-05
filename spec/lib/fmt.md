@@ -196,7 +196,7 @@ fn main() -> i32 {
     // buf[..n] holds "(3, -4)"; no NUL, no truncation
     const h: f64 = 1.5;
     const need = fmt.format_len(&h);              // 3
-    var hex = [8]u8{0, 0, 0, 0, 0, 0, 0, 0};
+    var hex: [8]u8 = [..];
     const spec = fmt.FmtSpec.of(fmt.FmtKind.LowerHex).with_width(8).with_flags(false, false, true);
     const mask: u32 = 255;
     const m = fmt.format_to_slice_with(^hex[..], &mask, spec) or 0;   // "000000ff"

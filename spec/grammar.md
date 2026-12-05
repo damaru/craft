@@ -316,7 +316,8 @@ primary        = literal
 literal        = int_literal | float_literal | duration_literal | char_literal
                | string_literal | "true" | "false" | "null" ;
 
-array_literal  = "[" const_expr "]" type "{" [ expr_list ] "}" ;  (* [N]T{e1, ..., eK}, §4.3 *)
+array_literal  = "[" [ array_elems ] "]" ;                       (* [e1, ..., eK], §4.3, Q164 *)
+array_elems    = ".." | expr { "," expr } [ "," [ ".." [ "," ] ] ] ;  (* a trailing ".." zero-fills the rest *)
 field_init_list = field_init { "," field_init } [ "," ] ;
 field_init     = ident ":" expr ;
 expr_list      = expr { "," expr } [ "," ] ;
@@ -381,7 +382,7 @@ These rules decide every place where the context-free grammar above has two read
 2. **Bitwise chains** (Q105): `a | b & c` has no parse; parentheses are required when two different bitwise operators meet at level 7.
 3. **Range indexing** (Q106, Q134): `a[lo..hi]` is a postfix range index. `^a[lo..hi]` and `&a[lo..hi]` apply the prefix to that range index and borrow the place `a` (an exclusive or shared slice), never a temporary; a range appears only inside `[ ]` in range indexing, in `for i in range`, and in range patterns.
 4. **Closure, tuple or grouping** (Q107, Q108): after the `)` of a parenthesised group, `use`, `->` or `=>` makes it a closure parameter list; otherwise two or more comma-separated elements make a tuple and one element is a grouping. In type position, a parenthesised list followed by `->` is a function type, otherwise a tuple type or a grouping.
-5. **Array type or capture list** (Q107): a `[` at the start of an expression always begins an array literal (or, as an argument, an array type); capture lists come only after a closure's parameters.
+5. **Array literal or array type** (Q107, Q164): a `[` at the start of an expression begins an array literal `[e1, ..., eK]`; capture lists come only after a closure's parameters (`use [...]`). As a call argument (Q109), `[N]T` (a type term follows the `]`) is an array type and `[e]` alone is a one-element array literal. A `..` element is legal only as the last element.
 6. **Type or value argument** (Q109): call arguments are neutral `arg_term`s elaborated by the callee's parameter kinds.
 7. **`when` and `quote`** (Q110): both are special forms with their own productions, never ordinary calls.
 8. **Prefix `^` and `&`**: in expression position they are borrow operators; in type position they are the borrow type sugar `&T` and `^T` (§4.2). Binary `^` and `&` are the bitwise operators.

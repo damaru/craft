@@ -178,7 +178,7 @@ A top-level `const` of `Atomic(T)`, `Mutex(T)` or `RwLock(T)` is how safe code s
 
 ```
 const HITS: Atomic(u64) = Atomic.new(0);
-const TABLE: Mutex([16]u32) = Mutex.new([16]u32{});
+const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
 - The compiler knows these three constructors by name; no other function, user or library, is a constant constructor.

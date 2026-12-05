@@ -177,7 +177,7 @@ test "parse_port accepts 8080" {
 test "buffer round trip" {
     var v = Vec(u8).new();
     for i in 0..4 { v.push(i as u8); }
-    const want = [4]u8{0, 1, 2, 3};
+    const want: [4]u8 = [0, 1, 2, 3];
     t.expect_bytes_eq(v.as_slice(), want[..]);      // a range index needs a place, not a temporary (E306)
     t.expect(v.len() == 4, "length");
 }
