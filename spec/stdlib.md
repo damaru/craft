@@ -2,7 +2,7 @@
 
 Date: 2026-12-05. Status: **draft catalogue**, aligned with `spec/modules-and-tooling.md` §2, `spec/language.md` §0.3, `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, and `spec/dyn.md`.
 
-Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, `spec/dyn.md`.
+Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, `spec/bindings.md` (C contracts of the libsafec bindings, Q176), `spec/dyn.md`.
 
 **Module specifications:** every module below has an API specification in `spec/lib/<module>.md` (the **Spec** column links it); the conventions, file layout and normativity rules are in `spec/lib/README.md`, and the decisions that need the user (language-document conflicts, cross-module and tier questions, per-module API choices) are consolidated in `spec/lib/OPEN-QUESTIONS.md`. This file stays the index: tiers, status and exclusions. The "Key contents" column summarises the module files; where they differ the module file governs.
 
@@ -13,7 +13,7 @@ Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `sp
 - **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`PartialEq`/`Eq`/`PartialOrd`/`Ord` (their operations take `ref` operands, Q140)/`Index*`/`AsSlice`/`AsSliceMut`/`AsStr` (Q139)/`Deref`/`DerefMut` (Q155)/`ErrFrom`, `trap`/`unreachable`, and the structured-concurrency names: the prelude type `Task(s, R)` with its methods `t.join()` and `t.cancel()`, `Cancelled`, and the bare functions `sleep` and `checkpoint` (Q142).
 - **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets. The thread binding's atomics are plain libsafec C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding (Q170).
 - **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
-- **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding.
+- **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding. The C interfaces of those bindings (thread, OS, GC, math, platform hooks) are specified once in `spec/bindings.md` (Q176); module files cite it instead of restating them.
 
 Modules marked **Specified** are already anchored in `spec/*.md`; modules marked **Candidate** extend coverage to the C99/C11 standard library and common systems/scripting utilities. The tier column of this catalogue is the user's decision; the module files record where their dependencies disagree with it (`spec/lib/OPEN-QUESTIONS.md` B) without changing it.
 
@@ -63,7 +63,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items |
 | `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |
 | `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (tier 2 proposed, `lib/path.md` L-path-1) |
-| `std/os` | [os](lib/os.md) | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling, `OsEntropy`, and the OS binding contract (`SC_HAS_*` capabilities) shared by `std/fs`, `std/process`, `std/net`, `std/time` |
+| `std/os` | [os](lib/os.md) | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling, `OsEntropy`; the OS binding contract (`SC_HAS_*` capabilities) shared by `std/fs`, `std/process`, `std/net`, `std/time` is `spec/bindings.md` §3 (Q176) |
 | `std/process` | [process](lib/process.md) | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill |
 | `std/time` | [time](lib/time.md) | Candidate | `<time.h>` | `Instant` (monotonic), `SystemTime` (wall clock), `Duration`, RFC-3339 formatting; the `Duration` to `u64` milliseconds conversions used by every timeout |
 | `std/net` | [net](lib/net.md) | Candidate | POSIX sockets | `TcpListener`, `TcpStream`, `UdpSocket`, `IpAddr` (cancellation-aware in `scope`) |

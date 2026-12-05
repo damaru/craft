@@ -223,7 +223,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
 - OPEN-QUESTIONS: C24.
 - Resolve L-hash-3, L-hash-5, L-hash-6, L-map-5, L-map-6, L-dyn-1, L-json-5, L-io-3, L-os-7, L-fs-4, L-net-4, L-process-3, L-test-7.
 
-## B12. Ownership of the binding contracts — decided (c). Applied: pending (Q176, amends Q115).
+## B12. Ownership of the binding contracts — decided (c). Applied: Q176.
 
 - **New normative `spec/bindings.md`**, added to Q115's list of companion documents. It holds every C-side contract that libsafec must provide:
   1. **Common conventions:**
