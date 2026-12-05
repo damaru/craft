@@ -51,7 +51,7 @@ pub enum BorrowErr { SharedLive, ExclusiveLive }
 - `RefCell(T)`'s borrow state is a signed count: `0` unborrowed, `n > 0` for `n` shared borrows, `-1` one exclusive borrow. The all-zero value is therefore the unborrowed state (`memory.md` §2b).
 - `BorrowErr` is the plain enum `{ SharedLive, ExclusiveLive }` naming the borrow that blocked the request (`memory.md` §2b). As a plain enum it is `Zeroable` (zero is the first variant) and `Send`/`Sync`.
 - A guard holds a shared borrow of the cell for its lifetime `a`, so the cell cannot be moved, dropped or reassigned while a guard is live (`borrow-checker.md` §10.4). `Ref` and `RefMut` are neither `Send` nor `Sync` (`concurrency.md` §3 table).
-- A place of a cell type is interior-mutable: it may not be read in a `requires`/`ensures` expression (**E513**, `rules.md` B.4), in a C.3a fact term, or in a proof (**E503**, `rules.md` C.5).
+- A place of a cell type is interior-mutable: it may not be read in a `requires`/`ensures` expression (**E513**, `rules.md` B.4), in a C.3a fact term, or in a proof (**E503**, `rules.md` C.5). Both cells are on the closed interior-mutability list (`language.md` §7.2, Q155, Q162): a place of a cell type is never emitted as a C `const`-defined object and a pointer to it is never `restrict`-qualified.
 - A cell may be the target of a `gc` handle (`gc(RefCell(Node))`, `language.md` §11.4): the checked way to mutate GC-managed data in safe code. A `RefCell` or `Cell` of a GC-carrying `T` is GC-carrying and thus neither `Send` nor `Sync` (`concurrency.md` §3).
 
 ## Requirements
@@ -98,15 +98,18 @@ pub fn RefCell(T: type).into_inner(self: RefCell(T)) -> T;
 - `borrow` / `borrow_mut`: a conflicting request **traps** (`language.md` §14.4, kind `explicit`), with a message naming the cell's type and the conflicting borrow (L-cell-3). Shared-count overflow traps (new). O(1), no allocation.
 - `try_borrow` returns `Err(BorrowErr.ExclusiveLive)` when an exclusive borrow is live; `try_borrow_mut` returns `Err(BorrowErr.SharedLive)` when shared borrows are live and `Err(BorrowErr.ExclusiveLive)` when an exclusive borrow is. Neither traps; O(1).
 - `into_inner`: consumes the cell and returns the value. It needs no check: a guard's lifetime ties it to a shared borrow of the cell, so a cell with a live guard cannot be moved (`borrow-checker.md` §10.4).
-- **Guards.** `Ref(a, T)` deref-borrows to `ref(_, T)` and `RefMut(a, T)` to `ref(_, T)` and `mut(_, T)`, with the guard's lifetime (`memory.md` §2b). The mechanism is not defined by `language.md` §7.2 (L-cell-1); until it is, (new) explicit accessors give the same result:
+- **Guards (Q155).** `Ref(a, T)` satisfies `Deref` and `RefMut(a, T)` satisfies `Deref` and `DerefMut` (`language.md` §7.2, `memory.md` §2b): `&g` is `ref(_, T)`, `^g` is `mut(_, T)` (needs a `var` guard binding, as for `MutexGuard`, `concurrency.md` §5), and field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The satisfactions bind qualified associated functions (not `self` methods: a `Deref` type declares none, E321):
 
 ```
-pub fn Ref(a: lifetime, T: type).get(b: lifetime, self: ref(b, Ref(a, T))) -> ref(b, T);
-pub fn RefMut(a: lifetime, T: type).get(b: lifetime, self: ref(b, RefMut(a, T))) -> ref(b, T);
-pub fn RefMut(a: lifetime, T: type).get_mut(b: lifetime, self: mut(b, RefMut(a, T))) -> mut(b, T);
+pub fn Ref(a: lifetime, T: type).deref(b: lifetime, g: ref(b, Ref(a, T))) -> ref(b, T);
+pub fn RefMut(a: lifetime, T: type).deref(b: lifetime, g: ref(b, RefMut(a, T))) -> ref(b, T);
+pub fn RefMut(a: lifetime, T: type).deref_mut(b: lifetime, g: mut(b, RefMut(a, T))) -> mut(b, T);
+satisfy(a: lifetime, T: type) Deref(Ref(a, T), T)         { const deref = Ref(a, T).deref; }
+satisfy(a: lifetime, T: type) Deref(RefMut(a, T), T)      { const deref = RefMut(a, T).deref; }
+satisfy(a: lifetime, T: type) DerefMut(RefMut(a, T), T)   { const deref_mut = RefMut(a, T).deref_mut; }
 ```
 
-  The result borrows the guard (lifetime `b`), so the guard cannot be dropped while the borrow is live. `get_mut` needs a `var` guard binding, as for `MutexGuard` (`concurrency.md` §5). O(1).
+  The result borrows the guard (lifetime `b`), so the guard cannot be dropped, moved or reassigned while a derived borrow is live. O(1). No user expression has type `ref(_, Ref(a, T))`: guard operations are consuming associated functions or live on the cell.
 - (new) One more operation, the safe form of "swap the whole value":
 
 ```
@@ -148,7 +151,7 @@ struct Node { val: i32, next: Option(gc(cell.RefCell(Node))) }
 
 fn push(n: gc(cell.RefCell(Node)), v: i32) {
     var g = n.borrow_mut();                    // traps if already borrowed
-    g.get_mut().val = v;                       // exclusive access while g lives
+    g.val = v;                                 // field resolved on Node through DerefMut; g is var
 }                                              // g dropped: state restored
 
 fn probe(c: &cell.RefCell(i32)) -> bool {
@@ -162,9 +165,9 @@ fn probe(c: &cell.RefCell(i32)) -> bool {
 
 ## Open questions
 
-- **L-cell-1** Guard deref. `memory.md` §2b says guards "deref-borrow to `ref(_, T)` / `mut(_, T)`", and `concurrency.md` §5 says the same for `MutexGuard`, but `language.md` §7.2 (Q122) defines deref-borrow only for `own(T)` and `gc(T)`; for any other place `&p` is a borrow of `p` itself. Options: (a) a prelude `Deref`/`DerefMut` requirement used by `&g`, auto-deref and `g.field`; (b) explicit accessors only (this file's `get`/`get_mut`). Recommend (a) and keep the accessors as the underlying operations.
-- **L-cell-2** `RefMut(a, T)` is a guard that grants `mut(_, T)` while tied to a *shared* borrow of the cell. `borrow-checker.md` §10.4 has no rule that lets a `ref(a, RefCell(T))` produce an exclusive guard; the checker treats the guard as an opaque owner, which relies on `unsafe` in the library. Confirm that no change to §10.4 is intended.
+- **L-cell-1** Guard deref. **Resolved (Q155):** prelude `Deref(T, U)`/`DerefMut(T, U)` requirements used by `&g`, `^g`, `*g` and one uniform resolution step for `g.field`, `g.m()` and `g[k]`; the guards satisfy them and declare no `self` methods (E321).
+- **L-cell-2** `RefMut(a, T)` from a shared borrow of the cell. **Resolved (Q155):** confirmed, no `borrow-checker.md` §10.4 rule is needed (the library is `unsafe` inside, with a run-time flag).
 - **L-cell-3** The anchor wants the trap message to name the cell's type. `trap(msg)` takes a `str(static)`, and naming `T` needs `type_name(T)` from the Candidate `std/meta`. Options: fixed texts ("RefCell already borrowed", "RefCell already mutably borrowed") or depend on `std/meta`. Recommend fixed texts until `std/meta` is Specified.
 - **L-cell-4** `Cell(T)` requires `Copy(T)` only on `new`, because struct declarations have no `where` clause (`grammar.md` §2.2); `generics.md` §3 does write `union U(T: type) where Copy(T)`, which the grammar does not accept either. Decide whether `struct` gets a `where` clause.
-- **L-cell-5** The anchor states `RefCell(T)` is `Zeroable` when `T` is but says nothing for `Cell(T)`. This file makes `Cell(T)` `Zeroable` when `T` is (zero is a valid `T`, and `Cell` adds no state). Confirm.
-- **L-cell-6** Anchor lists `RefCell(T)` as invariant and `Send` "when `T` is `Send`" for both cells, while `Ref`/`RefMut` hold a `ref(a, RefCell(T))`, which is `Send` only when the cell is `Sync`. This file makes guards neither (as the `concurrency.md` §3 table does); no conflict, recorded for the table's owner.
+- **L-cell-5** **Resolved (Q162):** `Cell(T)` is `Zeroable` iff `T` is, and is on the interior-mutability list (`language.md` §7.2).
+- **L-cell-6** Guard thread safety. **Resolved (Q155):** `Ref`/`RefMut` are neither `Send` nor `Sync` (`concurrency.md` §3); the cells are `Send` when `T` is and never `Sync`.

@@ -12,10 +12,10 @@ Related: `spec/language.md` (§4.1, §4.7, §11.3, §12.3, §14.3, Annex A), `sp
 
 - `Arena.new(cap: usize) -> Arena` — allocates a backing buffer (or grows in chunks).
 - `ar.alloc(val: T) -> mut(a, T)` (receiver `self: ref(a, Arena)`) — copies/moves `val` into the arena and returns a borrow tied to `a`.
-- `ar.alloc_slice(T: type, n: usize) -> mut(a, []T)` — zero-initializes a slice of `n` elements tied to `a`; requires `Zeroable(T)` (`spec/language.md` §6.1).
+- `ar.alloc_slice(T: type, n: usize) -> slice_mut(a, T)` — zero-initializes a slice of `n` elements tied to `a`; requires `Zeroable(T)` (`spec/language.md` §6.1).
 - `ar.reset()` (receiver `self: ^Arena`) — reclaims all arena allocations in O(1) without running element destructors, so `alloc` and `alloc_slice` reject a `T` that needs a drop (`own(T)` or a `Drop` type at any depth, `spec/language.md` §9.8) with **E320**. The check is the compiler's *needs a drop* predicate of §9.8 (Q75); no separate `NoDrop` requirement exists, and an abstract `T` in a generic counts as needing a drop unless a `where Copy(T)` bound rules it out.
 - **GC-carrying elements:** the arena buffer is not traced by the collector, so `alloc` and `alloc_slice` reject a `T` that contains `gc(U)` (including `Dyn`) with **E013** (`spec/language.md` §11.4).
-- **Compile-time use-after-reset safety:** because `alloc` borrows the arena variable `ar` as `ref(a, Arena)` and `reset()` requires `^ar` (`mut`), `borrow-checker.md` §10.4 statically rejects `ar.reset()` while any arena-allocated borrow is still live (**E001**). `Arena` satisfies `Drop` (`spec/language.md` §9.8): dropping it at scope exit frees the backing buffer and likewise requires no live borrows.
+- **Compile-time use-after-reset safety:** because `alloc` borrows the arena variable `ar` as `ref(a, Arena)` and `reset()` requires `^ar` (`mut`), `borrow-checker.md` §10.4 statically rejects `ar.reset()` while any arena-allocated borrow is still live (**E001**). `Arena` satisfies `Drop` (`spec/language.md` §9.8): dropping it at scope exit frees the backing buffer and likewise requires no live borrows. A borrow used after the arena is destroyed is **E011** (`spec/language.md` §11.3); E017 is the separate family "stored a borrow it may not keep" (Q162). `Arena` is interior-mutable (`ref(a, Arena)` allocation writes the arena's cursor, `spec/language.md` §7.2).
 
 ---
 
@@ -31,7 +31,7 @@ For deterministic shared ownership without GC (`libsafec`, implemented internall
   pub fn Rc(T: type).get(a: lifetime, self: ref(a, Rc(T))) -> ref(a, T);
   pub fn Arc(T: type).get(a: lifetime, self: ref(a, Arc(T))) -> ref(a, T);
   ```
-  Deref-borrowing `&r` and field access through `r` are sugar for `r.get()` and carry the same lifetime, so the borrow cannot outlive the handle it came from and the handle cannot be dropped, moved or reassigned while the borrow is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` or an interior-mutability cell. Both types satisfy `Drop` (`spec/language.md` §9.8): dropping a handle decrements the count, and dropping the last handle drops `T` and frees the allocation.
+  Deref-borrowing `&r` and field access through `r` are sugar for `r.get()` and carry the same lifetime, so the borrow cannot outlive the handle it came from and the handle cannot be dropped, moved or reassigned while the borrow is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` or an interior-mutability cell. `Rc(T)` and `Arc(T)` may also satisfy `Deref(Rc(T), T)` (never `DerefMut`) next to `get` (`spec/language.md` §7.2, Q155), a library choice; a type that satisfies `Deref` may not declare `self` methods (E321), so a handle that does has `get`, `clone` and the other operations as qualified associated functions (`Rc.clone(&r)`). Both are interior-mutable (the count is written through `self: ref`), so `strong_count()` is impure in `requires`/`ensures` and a handle's place is never a C `const`-defined object (Q162); the count lives in the heap box and there are no constant constructors. Both types satisfy `Drop` (`spec/language.md` §9.8): dropping a handle decrements the count, and dropping the last handle drops `T` and frees the allocation.
 - **GC-carrying payloads:** `Rc(T)` and `Arc(T)` of a GC-carrying `T` allocate from the GC binding's traced storage (`spec/language.md` §11.4).
 
 ---
@@ -41,7 +41,7 @@ For deterministic shared ownership without GC (`libsafec`, implemented internall
 `Vec(T)` (`std/vec`) and `Map(K, V)` (`std/map`) are library types built with `unsafe` (`spec/language.md` §4.5, `spec/modules-and-tooling.md` §2). The language fixes these properties of them:
 
 - **Storage.** The element buffer comes from explicit allocation (`spec/language.md` §11.2). When the element type (`T`, or `K` or `V`) is GC-carrying, the buffer is allocated and released through the GC binding's traced storage instead (`spec/language.md` §11.4), so `gc` handles held in a container stay visible to the collector. The choice is made per instantiation; there is no separate `GcVec` type.
-- **Drops.** Both satisfy `Drop` exactly when their element types need a drop. Dropping a `Vec(T)` drops its live elements in reverse index order (the order a fixed array uses, `borrow-checker.md` §10.3) and then frees the buffer. Dropping a `Map(K, V)` drops each live key and value exactly once, each entry's value before its key, in an unspecified entry order, and then frees the table. Elements removed with `pop`, `remove` or `take`-style operations are moved out to the caller and not dropped again.
+- **Drops (Q137).** `Vec(T)` and `Map(K, V)` satisfy `Drop` for every element type; each is an owner (not `Copy`, not `Zeroable`) because it owns its buffer. The element loop runs only when the element type needs a drop; `drop(x)` on a value that needs no drop is a no-op move (`spec/language.md` §13.1), so one generic `satisfy Drop(Vec(T))` suffices and the compiler elides the loop. Dropping a `Vec(T)` drops its live elements in reverse index order (the order a fixed array uses, `borrow-checker.md` §10.3) and then frees the buffer. Dropping a `Map(K, V)` drops each live key and value exactly once, each entry's value before its key, in an unspecified entry order, and then frees the table. When the element type is GC-carrying, the buffer is released through the binding's traced release (`GC_FREE`, `spec/language.md` §11.4). Elements removed with `pop`, `remove` or `take`-style operations are moved out to the caller and not dropped again.
 - **Growth.** Growth and rehashing move elements bitwise without dropping them; an element borrow held across growth is E015, the growth-specific form of E001 (`spec/language.md` §11.6).
 
 ---
@@ -69,10 +69,11 @@ A shared borrow never permits a write (`borrow-checker.md` §10.4). Data that is
   ```
   `borrow` succeeds unless an exclusive borrow is live; `borrow_mut` succeeds only when no borrow is live. A conflicting `borrow` or `borrow_mut` traps (`spec/language.md` §14.4) with a message naming the cell's type and the conflicting borrow; `try_borrow` and `try_borrow_mut` return `Err(BorrowErr)` instead, where `BorrowErr` is the plain enum `{ SharedLive, ExclusiveLive }` naming the borrow that blocked the request; it satisfies `Error` (`spec/errors.md` §3). The guards `Ref(a, T)` and `RefMut(a, T)` deref-borrow to `ref(_, T)` and `mut(_, T)` respectively, with the lifetime of the guard; they satisfy `Drop`, and dropping a guard restores the borrow state. A guard's lifetime `a` is tied to the shared borrow of the cell, so the cell cannot be moved or dropped while a guard is live (`borrow-checker.md` §10.4). There is no operation that ends a guard without dropping it.
 - **Properties of both cells.**
-  - Neither is `Copy`; both are owners exactly when `T` is, and need a drop exactly when `T` does (`spec/language.md` §9.8). `RefCell(T)` is `Zeroable` when `T` is; its all-zero state is unborrowed.
+  - Neither is `Copy`; both are owners exactly when `T` is, and need a drop exactly when `T` does (`spec/language.md` §9.8). `Cell(T)` and `RefCell(T)` are `Zeroable` when `T` is (Q162); the all-zero `RefCell` state is unborrowed. `Cell(T)` requires `where Copy(T)` (Q156).
   - Both are invariant in `T` (`borrow-checker.md` §10.6).
   - `Send` when `T` is `Send`; never `Sync`. `Ref` and `RefMut` are neither `Send` nor `Sync` (`spec/concurrency.md` §3).
-  - A place of a cell type is interior-mutable: it may not be read in a `requires`/`ensures` expression (E513, `spec/rules.md` B.4), in a C.3a fact term, or in a proof (E503, `spec/rules.md` C.5).
+  - A place of a cell type is interior-mutable (the closed list of `spec/language.md` §7.2, Q155, Q162): it may not be read in a `requires`/`ensures` expression (E513, `spec/rules.md` B.4), in a C.3a fact term, or in a proof (E503, `spec/rules.md` C.5), and it is never emitted as a C `const`-defined object.
+  - **Guards (Q155).** `Ref(a, T)` and `RefMut(a, T)` satisfy `Deref` (`RefMut` also `DerefMut`), so `&g` is `ref(_, T)` and `^g` is `mut(_, T)` (`var` binding) as in `spec/language.md` §7.2; the guard cannot be moved, dropped or reassigned while a derived borrow lives. No user expression has type `ref(_, Ref(a, T))`: guard operations are consuming associated functions (`Ref.map(g, f)`, `MutexGuard.unlock(g)`) or live on the cell, and a guard declares no `self` methods (E321).
   - A cell holding a GC-carrying `T` is GC-carrying; a cell may be the target of a `gc` handle, as in `gc(RefCell(Node))`, which is the checked way to mutate GC-managed data in safe code.
 - **`Dyn`.** `DynList` and `DynMap` keep their contents in a `RefCell`; `Dyn` operations hold a guard only for the duration of one operation, so they never return a borrow into the container (`spec/dyn.md` §2.2).
 
@@ -92,7 +93,7 @@ A shared borrow never permits a write (`borrow-checker.md` §10.4). Data that is
 
 ## 4. String encoding (`std/utf8`)
 
-`str(a)` remains a raw `u8` byte view with a lifetime (`spec/language.md` §4.4, Q56) for zero-copy C FFI compatibility. `std/utf8` in `libsafec` provides `utf8.from_bytes(a: lifetime, b: slice(a, u8)) -> str(a) or Utf8Err` (the checked way to make a non-literal `str`), `utf8.from_bytes_unchecked(a: lifetime, b: slice(a, u8)) -> str(a)` (no UTF-8 check; safe, because §4.4 does not require UTF-8), `utf8.is_valid(s: str) -> bool`, `utf8.decode(s: str) -> (char, usize) or Utf8Err`, and `utf8.chars(a: lifetime, s: str(a)) -> Utf8Chars(a)`, an iterator that satisfies `Iterator(Utf8Chars(a), char)` (language §8.5, Q85) and yields U+FFFD for each invalid sequence, so `for c in utf8.chars(s) { ... }` iterates code points.
+`str(a)` remains a raw `u8` byte view with a lifetime (`spec/language.md` §4.4, Q56) for zero-copy C FFI compatibility. `std/utf8` in `libsafec` provides `utf8.from_bytes(a: lifetime, b: slice(a, u8)) -> str(a) or Utf8Err` (the checked way to make a non-literal `str`), `utf8.from_bytes_unchecked(a: lifetime, b: slice(a, u8)) -> str(a)` (no UTF-8 check; safe, because §4.4 does not require UTF-8), `utf8.is_valid(s: str) -> bool`, `utf8.decode(s: str) -> (char, usize) or Utf8Err`, `utf8.encode(c: char) -> ([4]u8, usize)` (the UTF-8 bytes of `c` and their count, Q162), and `utf8.chars(a: lifetime, s: str(a)) -> Utf8Chars(a)`, an iterator that satisfies `Iterator(Utf8Chars(a), char)` (language §8.5, Q85) and yields U+FFFD for each invalid sequence, so `for c in utf8.chars(s) { ... }` iterates code points. The error type is `Utf8Err { at: usize, kind: Utf8ErrKind }`, where `at` is the byte offset of the first byte of the ill-formed sequence (Q162).
 
 ---
 
@@ -117,7 +118,7 @@ pub fn String.to_cstring(self: &String) -> CString or NulErr;     // copies, app
 
 - `String` is an owner: it is not `Copy` (copy with `String.from_str(s.as_str())`), it satisfies `Drop` (dropping frees the buffer), and it is `Send` and `Sync` as `Vec(u8)` is (`spec/concurrency.md` §3). It is not GC-carrying.
 - A `str(a)` from `as_str` is a shared borrow of the `String` (`borrow-checker.md` §10.4): `push_str`, `push_byte` and `clear` need `^s` and are E001 while it is live, so growth can never leave a dangling `str`.
-- `String` satisfies `IndexRef(String, usize, u8)` and `IntoIter` over its bytes as `[]u8` does (`spec/language.md` §7.1, §8.5).
+- `String` satisfies `IndexRef(String, usize, u8)` and `Index(String, usize, u8)` (so `s[i]` is a `u8` in value and place context), and `IntoIter` over its bytes as `[]u8` does (`spec/language.md` §7.1, §8.5). `AsStr` governs only range indexing (`s[lo..hi]` is a `str`). There is no `IndexMut` or `IndexSet` on `String` in v1; mutation of bytes goes through an explicit method (Q162).
 
 **`CString`: owned NUL-terminated bytes for C.** A `CString` owns a buffer of bytes with no interior NUL followed by exactly one NUL.
 
@@ -137,7 +138,7 @@ pub fn CString.into_string(self: CString) -> String;             // drops the NU
 
 ```
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);   // scans for the NUL
-pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char;
+pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
 pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```

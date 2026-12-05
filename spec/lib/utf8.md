@@ -29,11 +29,11 @@ The qualifier `utf8` gives `utf8.from_bytes`, `utf8.is_valid`, `utf8.decode`, `u
 
 ```
 pub enum Utf8ErrKind { Empty, Truncated, InvalidLead, InvalidContinuation, Overlong, Surrogate, OutOfRange }   // (new)
-pub struct Utf8Err { pub pos: usize, pub kind: Utf8ErrKind }                                                    // (new)
+pub struct Utf8Err { pub at: usize, pub kind: Utf8ErrKind }                                                     // (Q162)
 pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
 ```
 
-- `Utf8Err` and `Utf8ErrKind` (new; the anchor names `Utf8Err` without defining it): plain value types, `Copy`, `Zeroable` (first variant `Empty`), `Send`, `Sync`, no drop. `pos` is the byte offset of the first byte of the ill-formed sequence (for `from_bytes` and `is_valid` this is also the length of the longest valid prefix). `kind`:
+- `Utf8Err` and `Utf8ErrKind` (Q162, `memory.md` §4): plain value types, `Copy`, `Zeroable` (first variant `Empty`), `Send`, `Sync`, no drop. `at` is the byte offset of the first byte of the ill-formed sequence (for `from_bytes` and `is_valid` this is also the length of the longest valid prefix). `kind`:
   - `Empty`: input has no bytes (only `decode`);
   - `Truncated`: the input ends inside an otherwise valid sequence;
   - `InvalidLead`: the byte cannot start a sequence (`0x80..0xBF`, `0xC0`, `0xC1`, `0xF5..0xFF`);
@@ -69,7 +69,7 @@ pub fn chars(a: lifetime, s: str(a)) -> Utf8Chars(a);
 - `from_bytes(b)`: checks that all of `b` is well-formed UTF-8 and returns the same bytes as `str(a)` with the same lifetime and no copy; otherwise `Err` with the position and kind of the first ill-formed sequence. The result is a shared borrow of the source of `b` (`language.md` §4.4: a non-literal `str` is made only from a borrow). O(n).
 - `from_bytes_unchecked(b)`: the same view with no check. It is a **safe** function, because `language.md` §4.4 does not require a `str` to be UTF-8; later `decode`/`chars` handle any bytes (`chars` yields U+FFFD). O(1). The name records that no check is made, not that the call needs `unsafe` (L-utf8-1).
 - `is_valid(s)`: `true` iff all of `s` is well-formed. The empty `str` is valid. Equivalent to `from_bytes` succeeding on `s`'s bytes. O(n).
-- `decode(s)`: decodes the first code point. Returns `(c, n)`, with `n` in `1..=4` the number of bytes it occupies, or `Err(Utf8Err { pos: 0, kind })`: `Empty` for an empty `s`, otherwise the kind of the first ill-formed sequence. It never reads past the sequence it decodes. O(1).
+- `decode(s)`: decodes the first code point. Returns `(c, n)`, with `n` in `1..=4` the number of bytes it occupies, or `Err(Utf8Err { at: 0, kind })`: `Empty` for an empty `s`, otherwise the kind of the first ill-formed sequence. It never reads past the sequence it decodes. O(1).
 - `chars(s)`: an iterator over the code points of `s`, in order, starting at offset 0. It does not check `s` in advance; an invalid sequence yields U+FFFD (below) and the iteration continues. O(1) to create.
 
 ```
@@ -98,7 +98,7 @@ pub fn Utf8Chars(a: lifetime).as_str(self: &Utf8Chars(a)) -> str(a);
 
 ## Errors
 
-- `Utf8Err { pos, kind }`, returned by `from_bytes` and `decode`. It satisfies `Error` (`spec/errors.md` §3) and is a valid `E` for `?` chains; conversion into an application error is a user `ErrFrom(E, Utf8Err)` (`errors.md` §2.2).
+- `Utf8Err { at, kind }`, returned by `from_bytes` and `decode`. It satisfies `Error` (`spec/errors.md` §3) and is a valid `E` for `?` chains; conversion into an application error is a user `ErrFrom(E, Utf8Err)` (`errors.md` §2.2).
 - No trap exists except the `requires` of `encode_into`. Invalid input never traps and never produces undefined behaviour.
 - Diagnostics raised by misuse: **E001** (mutating or moving a source while a `str(a)` or `Utf8Chars(a)` derived from it is live), **E010** (a function returning a non-literal `str` without tying it to its source), **E300** (`str` where `[]u8` is expected, or the reverse: `from_bytes` takes `slice(a, u8)`, `decode` takes `str`), **E314** (`as` between a byte slice and `str`; `from_bytes` is the conversion). `for b in s` over a `str` iterates bytes (`language.md` §4.4), not code points; `chars` must be named.
 
@@ -141,6 +141,6 @@ fn put(dst: ^[]u8, c: char) -> usize {
 
 - **L-utf8-1** `from_bytes_unchecked` is safe by anchor (`memory.md` §4: "no UTF-8 check; safe, because §4.4 does not require UTF-8"). The name suggests `unsafe`. Options: keep (as anchored), or rename (`from_bytes_raw`). Anchor governs; recommend keeping it and documenting the asymmetry.
 - **L-utf8-2** `Utf8Chars(a)` is `Copy`, so `const it2 = it;` duplicates an iterator, and `for` over a `var` iterator consumes a copy only when written by value. Options: leave `Copy` (cheap, harmless: it is a view), or make it move-only. Recommend leaving `Copy`.
-- **L-utf8-3** `stdlib.md` §2 lists `encode` as key content; `memory.md` §4 does not. `encode`, `encode_into`, `len_utf8` are specified here as (new). Add them to the anchor or drop the catalogue entry.
+- **L-utf8-3** **Resolved (Q162):** `memory.md` §4 lists `utf8.encode`; `encode_into` and `len_utf8` stay (new) here.
 - **L-utf8-4** The anchor does not say where U+FFFD replacement ends: "for each invalid sequence" is read here as per maximal ill-formed subsequence (Unicode best practice). A simpler one-byte-per-bad-byte rule is the alternative. Recommend the maximal-subpart rule, as specified.
-- **L-utf8-5** `Utf8Err` is not defined in the anchor; its shape here (position plus kind) is (new). Anchor update recommended.
+- **L-utf8-5** **Resolved (Q162):** `Utf8Err { at: usize, kind: Utf8ErrKind }` is the anchored shape (`memory.md` §4).

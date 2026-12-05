@@ -158,7 +158,7 @@ pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a,
 ```
 pub fn CStr.from_lit(s: str(static)) -> CStr(static) or NulErr;
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
-pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char;
+pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
 pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
@@ -290,9 +290,9 @@ fn lit() -> text.CStr(static) or text.NulErr {
 
 - **L-str-1** Import alias: the README pattern `use str = include("std/str.sc")` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
 - **L-str-2** `CStr.from_lit(s: str(static))` accepts any `str(static)`, but only a whole literal is followed by a NUL (`"abc"[0..2]` is `str(static)` without one), so the signature alone is unsound. This file adds (new) a compiler rule that the argument is a literal. Options: that rule; a compile-time `fn @cstr(lit)`; or a distinct literal type. Recommend a `fn @` macro for the literal case and `from_bytes_with_nul` for the rest.
-- **L-str-3** Notation in the anchor mixes `pub fn CStr.from_ptr(a: lifetime, ...)` with `pub fn CStr(a: lifetime).as_ptr(...)`. `CStr` takes a lifetime parameter, so `grammar.md` §2.3 `type_head` would write `fn CStr(a: lifetime).from_ptr(p)`. This file keeps the anchor's spelling; confirm they mean the same.
+- **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: ref(CStr(a)))`, the associated function is `CStr.from_ptr(...)`.
 - **L-str-4** `PartialEq(T).equals(a: T, b: T)` takes its operands by value (`generics.md` §4), so a non-`Copy` `String` cannot sensibly satisfy `PartialEq`, `Eq`, `Ord` and `==`/`<` on `String` stay undefined. Options: change the prelude operations to take `ref`; or satisfy over `ref(a, String)`. Raised for the owner of `generics.md` §4; this file provides `equal`/`compare` on `str` meanwhile.
-- **L-str-5** Anchor lists `IndexRef(String, usize, u8)` only; value-context `s[i]` needs `Index`, so this file adds it (new). `IndexMut`/`IndexSet` are not added; add them if `s[i] = b` should be allowed (safe, since no UTF-8 invariant exists).
+- **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.
 - **L-str-6** Satisfactions of `Hash(String)` (`std/hash`) and `Format(String)` (`std/fmt`): either unit may host them (orphan rule: requirement's unit or the type's unit), but `std/str` importing `std/hash`/`std/fmt` would add dependencies and possible cycles. Recommend the satisfactions live in `std/hash` and `std/fmt`. Consistency pass: `hash.md` provides `Hash` only for integers, `bool`, `char` (and `hash_str`/`hash_bytes`), and `fmt.md` provides `Format` for `str(a)` but not `String`, so neither unit currently writes them; `FmtSink(String)` is written here (it needs the head type). `Hash(String)` and `Format(String)` remain open (equality through borrows, L-hash-1/L-map-2).
 - **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owns a `String` (`errors.md` §3), so `std/error` depends on `std/str`. Cycles are E202 (`language.md` §2.1). See L-error-1; recommend splitting the `Error` requirement from `ErrObj`.
 - **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new).

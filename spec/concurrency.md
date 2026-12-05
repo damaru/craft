@@ -121,14 +121,15 @@ Data-owning mutual exclusion lock (lowers to a C struct holding the thread bindi
 - `Mutex.new(val: T) -> Mutex(T)` — moves `val` into the mutex.
 - `m.lock() -> Result(MutexGuard(a, T), Cancelled)` (receiver `self: ref(a, Mutex(T))`) — blocks until acquired, or returns `Err(Cancelled)` if the task is cancelled while it waits (§4); the guard is tied to `a`.
 - `m.try_lock() -> Option(MutexGuard(a, T))` — non-blocking acquisition.
-- Deref-borrowing on `MutexGuard(a, T)` yields `ref(_, T)` or `mut(_, T)` (requiring a `var` binding, as in `var g = m.lock()?;`). `MutexGuard` satisfies `Drop` (`spec/language.md` §9.8): dropping `g` at scope exit (`borrow-checker.md` §10.3), or with `drop(g)`, releases the lock. Because `T` is unreachable except through a live guard, unsynchronized access is a compile-time error.
+- `MutexGuard(a, T)` satisfies `Deref(MutexGuard(a, T), T)` and `DerefMut` (`spec/language.md` §7.2, Q155): `&g` yields `ref(_, T)` and `^g` yields `mut(_, T)` (requiring a `var` binding, as in `var g = m.lock()?;`), a shared or exclusive loan on the place `g` for the result's lifetime; field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321): its operations are consuming associated functions such as `MutexGuard.unlock(g)`. `MutexGuard` satisfies `Drop` (`spec/language.md` §9.8): dropping `g` at scope exit (`borrow-checker.md` §10.3), or with `drop(g)`, releases the lock. Because `T` is unreachable except through a live guard, unsynchronized access is a compile-time error.
 - `MutexGuard(a, T)` is **not** `Send`: a lock must be released by the same task that acquired it.
 
 ### 5.2 `RwLock(T)`
 Reader-writer lock (lowers to a C struct holding the thread binding's opaque reader-writer lock storage and an inline `T`, §1):
 - `RwLock.new(val: T) -> RwLock(T)` (requires `T: Send` and `T: Sync` for `RwLock(T): Sync`).
-- `rw.read() -> Result(ReadGuard(a, T), Cancelled)` — shared access (`ref(_, T)`).
-- `rw.write() -> Result(WriteGuard(a, T), Cancelled)` — exclusive access (`mut(_, T)`).
+- `rw.read() -> Result(ReadGuard(a, T), Cancelled)` — shared access: `ReadGuard` satisfies `Deref` only (`&g` is `ref(_, T)`).
+- `rw.write() -> Result(WriteGuard(a, T), Cancelled)` — exclusive access: `WriteGuard` satisfies `Deref` and `DerefMut` (`^g` is `mut(_, T)`).
+- Guards declare no `self` methods (E321); see §5.1 and `spec/language.md` §7.2 (Q155).
 - Guards satisfy `Drop`, unlock on scope-end drop or `drop(g)`, and are not `Send`.
 
 ### 5.3 `Atomic(T)`
@@ -139,7 +140,7 @@ Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`,
   - `a.load(ord: Ordering) -> T`
   - `a.store(val: T, ord: Ordering)`
   - `a.swap(val: T, ord: Ordering) -> T`
-  - `a.cas(expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T)`
+  - `a.cas(expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T)`: `Ok(previous)` on success (`previous == expected`), `Err(actual)` on failure; there is no weak form in v1 (Q162)
   - integer `T` only: `a.fetch_add(delta: T, ord) -> T` / `a.fetch_sub(delta: T, ord) -> T` (wrapping, `spec/language.md` §4.1), and `fetch_and`, `fetch_or`, `fetch_xor`;
   - `bool` only: `fetch_and`, `fetch_or`, `fetch_xor` (logical), and `fetch_not`.
   Calling an operation that is not listed for `T` (for example `fetch_add` on `Atomic(bool)`) is an error: the method does not exist for that `T` (`spec/language.md` §6.7).
@@ -149,6 +150,7 @@ Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`,
 ### 5.4 `Channel(T)`
 Typed Go-style CSP channel (requires `T: Send`), usable for both pipelines and actor inboxes:
 - `Channel.new(cap: usize) -> Channel(T)` (`cap == 0` for unbuffered rendezvous; `cap > 0` for bounded ring buffer).
+- `send`, `recv` and `close` take `self: ref(Channel(T))` (Q162): the channel is interior-mutable (`spec/language.md` §7.2), so tasks share it through `ref`. `Channel(T)` is `Send` and `Sync` when `T: Send`.
 - `ch.send(val: T) -> Result(void, SendErr(T))` — moves `val` into the channel; blocks while it is full. On failure the value is handed back: `enum SendErr(T: type) { Closed(T), Cancelled(T) }`.
 - `ch.recv() -> Result(T, RecvErr)` — receives the next value; blocks while the channel is empty and open. `enum RecvErr { Closed, Cancelled }`: `Closed` once the channel is closed and drained, `Cancelled` when the task is cancelled while it waits (§4).
 - `ch.close()` — marks the channel closed, so waiting receivers wake with `Err(Closed)` and waiting senders with `Err(Closed(v))`.
@@ -184,6 +186,7 @@ const TABLE: Mutex([16]u32) = Mutex.new([..]);
 - The compiler knows these three constructors by name; no other function, user or library, is a constant constructor.
 - The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
 - `Channel.new` allocates and is never a constant constructor.
+- **Global locks are never destroyed (Q143).** No drop runs for a top-level `const` or `var` (`spec/language.md` §6.4), so `sc_mutex_destroy` and `sc_rwlock_destroy` never run for a global lock. The payload `T` need not be `Zeroable` and may need a drop or contain `own(U)`; the constant initializer restricts the value, not the type, so `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);` is legal.
 
 ---
 
@@ -215,7 +218,7 @@ Each concurrency object has an opaque storage type, embedded inline in the gener
 | `sc_chan_t` | a channel; always heap-allocated by the binding and held by pointer | none (incomplete type) |
 
 - Each sized type is declared as `typedef union { unsigned char bytes[SC_X_SIZE]; sc_max_align_t align; } sc_x_t;`, where `sc_max_align_t` is a union of `long double`, `void *`, `void (*)(void)`, `uint64_t` and `double`. This gives every storage type the strictest alignment of the platform in C99, without `_Alignas`. The binding fixes the sizes for its platform; generated code never reads the bytes.
-- **All-zero is the initial state.** A storage object whose bytes are all zero is a valid, unlocked, unused object: an unlocked mutex, a free reader-writer lock, an atomic holding `0`, an empty scope. A binding whose platform lock needs explicit initialization performs it lazily on first use, inside the binding. Concurrency storage types are therefore `Zeroable` (`spec/language.md` §6.1).
+- **All-zero is the initial state.** A storage object whose bytes are all zero is a valid, unlocked, unused object: an unlocked mutex, a free reader-writer lock, an atomic holding `0`, an empty scope. A binding whose platform lock needs explicit initialization performs it lazily on first use, inside the binding. All-zero C storage is valid, so the constant initializers below are all-zero and `Mutex.new`, `RwLock.new` and `Atomic.new` need no run-time code. Among SafeC types, `Atomic(T)` is `Zeroable`; `Mutex(T)` and `RwLock(T)` are not, because they need a drop (`spec/language.md` §9.8, Q143), and are built only with their constructors (no bare `var m: Mutex(T);`, no `box_zeroed(Mutex(T))`, and a struct holding one is not `Zeroable`).
 - **Static initializers.** The header defines `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_SCOPE_INIT` and `SC_ATOMICn_INIT(v)` for n in 8, 16, 32, 64, each a C99 constant initializer. The first three are equivalent to all-zero; `SC_ATOMICn_INIT(v)` holds the integer constant `v`. They are the initializers of §5.6.
 - **Destruction.** `sc_mutex_destroy`, `sc_rwlock_destroy` and `sc_chan_free` release platform resources; they accept a never-used, all-zero object. Atomics and scopes need no destruction. The `Drop` of `Mutex(T)` and `RwLock(T)` drops the inline `T` and then calls the destroy function.
 
