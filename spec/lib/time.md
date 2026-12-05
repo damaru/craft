@@ -95,8 +95,8 @@ pub fn Duration.write(W: type, self: Duration, w: ^W) -> Result(void, IoErr) whe
 - `new` fails with `OutOfRange` if `nanos >= 10^9`. `from_ms(ms)` is `secs = ms / 1000`, `nanos = (ms % 1000) * 10^6`: exact for all `u64`, so every duration literal (`spec/language.md` §5) converts without loss; `from_us`, `from_ns` likewise. `from_secs_f64` is `None` for NaN, negative, or a value above `MAX` and rounds to the nearest nanosecond (ties to even).
 - `as_ms` truncates towards zero and **saturates** at 2^64 − 1; `as_ms_ceil` rounds up and saturates; both feed `sleep`, `scope timeout(...)` and `select timeout(...)`, which take `u64` milliseconds. Use `as_ms_ceil` for timeouts so that a timeout never fires early. `as_ns` is `None` above 2^64 − 1 ns (about 584 years). `as_secs_f64` rounds to nearest.
 - `checked_*` return `None` on overflow (`checked_sub` when `o > self`, `checked_div` when `n == 0`); `sat_add` clamps to `MAX`, `sat_sub` to `ZERO`. `checked_mul` and `checked_div` are exact to the nanosecond (division truncates).
-- `parse` accepts one or more `<digits><unit>` terms with units `h`, `m`, `s`, `ms`, `us`, `ns`, in any order, summed (`"1h30m"`, `"250ms"`, `"1s500ms"`); the same suffixes as duration literals plus `us`/`ns`. No sign, no whitespace, no fraction, no empty input. `Err(Syntax(pos))` names the first bad byte offset; `Err(OutOfRange)` on overflow. `to_string` is the inverse form with the largest units first and zero terms omitted (`"0s"` for zero); `parse(to_string(d)) == d` for every `d`.
-- Complexity: O(1), except `parse` and `to_string` O(n).
+- `parse` accepts one or more `<digits><unit>` terms with units `h`, `m`, `s`, `ms`, `us`, `ns`, in any order, summed (`"1h30m"`, `"250ms"`, `"1s500ms"`); the same suffixes as duration literals plus `us`/`ns`. No sign, no whitespace, no fraction, no empty input. `Err(Syntax(pos))` names the first bad byte offset; `Err(OutOfRange)` on overflow. `Duration.write` (and `String.format(&d)`) writes the inverse form with the largest units first and zero terms omitted (`"0s"` for zero); the round trip holds through `write`/`format`: `parse(format(d)) == d` for every `d`.
+- Complexity: O(1), except `parse` and `Duration.write` O(n).
 
 ### 6.2 Clocks
 
@@ -167,7 +167,7 @@ Diagnostics: E200 for `Instant`/`SystemTime`/`local_offset_min` on a target with
 
 ## 8. Safety
 
-No `unsafe` in the public API; no `unsafe satisfy` (every type is a plain struct of integers, structurally `Send` and `Sync`). The invariants the safe API relies on: `Duration.nanos < 10^9`, `SystemTime.nanos < 10^9` (private fields; every constructor and arithmetic function re-establishes them, so `Ord` and the `checked_*` functions are total); `DateTime` is a public struct and is therefore **not** trusted: every function that takes one either validates (`to_system_time`) or has the documented trap (`to_rfc3339`). Internally the binding's C functions are called inside `unsafe` wrappers with out-parameters on the stack.
+No `unsafe` in the public API; no `unsafe satisfy` (every type is a plain struct of integers, structurally `Send` and `Sync`). The invariants the safe API relies on: `Duration.nanos < 10^9`, `SystemTime.nanos < 10^9` (private fields; every constructor and arithmetic function re-establishes them, so `Ord` and the `checked_*` functions are total); `DateTime` is a public struct and is therefore **not** trusted: every function that takes one either validates (`to_system_time`) or has the documented trap (`write_rfc3339`). Internally the binding's C functions are called inside `unsafe` wrappers with out-parameters on the stack.
 
 ## 9. C lowering and platform
 

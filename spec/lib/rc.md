@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor for `Rc` and `Arc` (`memory.md` §2); the operations beyond `get` and `clone`, and `Weak`/`ArcWeak`, are (new). Split from `std/mem` (Q170); `Weak` added by Q180.
 Tier: 2 (allocates)
 Anchor: `spec/memory.md` §2 (`Rc`/`Arc`), §2a (container storage rules); `spec/language.md` §9.8, §11.2, §11.4, §7.2 (interior mutability, Q162), Annex A Q127, Q155, Q162, Q170, Q180; `spec/borrow-checker.md` §10.4; `spec/concurrency.md` §3
-Depends on: `std/atomic` (`Atomic(usize)`, `Ordering`, inside `Arc`), `std/mem`, `std/error` (the imports named by Q170; see L-rc-4)
+Depends on: `std/atomic` (`Atomic(usize)`, `Ordering`, inside `Arc`) only (L-rc-4)
 Replaces: hand-rolled reference counts (`struct { int refs; ... }`), `shared_ptr`-style counted ownership in C
 
 ## Purpose and scope
@@ -185,4 +185,4 @@ fn link() -> bool {
 - **L-rc-1** (was L-mem-8) No prelude `Clone` requirement exists, so `clone` is an inherent method of `Rc`/`Arc` (and of `Weak`/`ArcWeak`). **Resolved (Q180):** `clone` stays inherent in v1 (a future requirement is C27); the escape hatch for containers is `Vec.clone_by` (and `Map.clone_by`), `vec.md` and `map.md`.
 - **L-rc-2** (was L-mem-9) No `Weak(T)`: cycles leak. **Resolved (Q180):** `Weak` and `ArcWeak` are in v1, on the two-count layout of Q170 (§Types, §Weak handles); a cycle made only of strong handles still leaks, and `gc(T)` is the cycle-safe alternative.
 - **L-rc-3** (was L-mem-11) `Rc`/`Arc` and `Deref`. **Resolved (Q155):** Q155 leaves `Deref` for `Rc`/`Arc` to the library ("a library choice") and forbids `self` methods on a `Deref` type (E321); the library chooses no `Deref`, so `get`, `clone`, `strong_count`, `ptr_eq`, `downgrade` and `try_unwrap` stay methods and access to the shared value is the explicit `r.get()`, which keeps reference-counted access visible, as `unbox` does for an owner (rule stated once, in §Access). `spec/memory.md` §2 still says that `&r` and `r.field` are sugar for `r.get()`; that sentence predates Q155 and is superseded here (reported in `OPEN-QUESTIONS.md`, A20).
-- **L-rc-4** **Resolved (group C):** drop `std/mem` and `std/error` from `Depends on` if nothing needs them. Imports. Q170 lists `std/mem` and `std/error` among this module's imports, but no operation here uses `AllocErr` (the fallible forms return the value back) and no `Error` satisfaction is written. Recommend dropping both from `Depends on` if nothing needs them when the module is implemented.
+- **L-rc-4** **Resolved (group C):** `std/mem` and `std/error` are dropped from `Depends on`; the module depends on `std/atomic` only. Q170 listed `std/mem` and `std/error` among this module's imports, but no operation here uses `AllocErr` (the fallible forms return the value back) and no `Error` satisfaction is written.

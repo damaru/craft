@@ -298,6 +298,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
   - **Float parsing:** `parse_f64` and `parse_f32` accept decimal and exponent forms, plus `inf`, `infinity` and `nan` in any case; no hex floats. They are correctly rounded (Eisel–Lemire with a bounded big-decimal fallback, no allocation) and locale-free.
   - **`ParseErr`:** a `Copy` struct `{ kind: ParseErrKind, at: usize }`. `ParseErrKind` is non-exhaustive: `Empty`, `InvalidDigit`, `Overflow`, `Underflow`. `Error(ParseErr)` is satisfied in std/num.
   - **Round trip:** std/fmt prints floats shortest-round-trip (Ryu-like), with a cross-module law `parse_f64(format(x)) == x`, `by test`.
+  - **Correction during audit:** the round trip is not a law, because laws exclude floats (`rules.md` C.5; B6/Q172: floats are excluded from `by test`); it is a documented guarantee checked by the conformance suite (`num.md` §6.3).
 - **Group C:**
   - C26: generic numeric requirements (`CheckedArith(T)`), since H.5 lets generic code call only requirement operations;
   - C25: generated Ord proofs;

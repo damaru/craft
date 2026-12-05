@@ -117,6 +117,7 @@ pub fn Map(K: type, V: type).clone_by(self: ref(Map(K, V)), fk: (ref(K)) -> K, f
 pub fn Map(K: type, V: type).capacity(self: ref(Map(K, V))) -> usize;                     // (new) entries held before the next rehash
 pub fn Map(K: type, V: type).reserve(self: mut(Map(K, V)), extra: usize);                 // (new) a rehash if needed; traps on failure
 pub fn Map(K: type, V: type).clear(self: mut(Map(K, V)));                                 // (new) drops all entries, keeps the tables; O(len)
+pub fn HashMap(K: type, V: type, H: type).shrink_to_fit(self: mut(HashMap(K, V, H)));      // (new, L-map-7) may reallocate; compacts tombstones; traps on failure
 ```
 
 `new` follows `examples/map.sc`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
@@ -187,7 +188,7 @@ pub fn Map(K: type, V: type).swap_remove(self: mut(Map(K, V)), key: ref(K)) -> O
 - `insert` is `set` that returns the replaced value: `Some(old)` (moved out, not dropped) or `None`. The stored key is kept on replacement and the new `key` is dropped.
 - `try_insert` returns `Err((key, value))` when the allocation of a needed rehash fails (the convention of `try_box`: no owner is lost), otherwise `Ok(previous)`.
 - `get_or_insert` returns the value for `key`, inserting `value` first when the key is absent (the lookup half uses `&key`, Q163); when present, `key` and `value` are dropped. It is the library way to write the default-then-update pattern of §7.1.
-- `remove` and `remove_entry` move the entry out. The order of the remaining entries is **preserved** (§7: the slot becomes a tombstone); removal never rehashes into a smaller table (no shrinking; `shrink_to_fit` is not provided).
+- `remove` and `remove_entry` move the entry out. The order of the remaining entries is **preserved** (§7: the slot becomes a tombstone); removal never rehashes into a smaller table (no automatic shrinking; `shrink_to_fit(self: mut(HashMap(K, V, H)))` does it on request: it may reallocate, compacts the tombstones, and follows the same E015 rule as the other mutating methods, so a borrow of an entry across it is rejected).
 - `swap_remove` (Q175) moves the entry out and puts the **last** live entry into its place, so it is O(1) with no tombstone, but the position of that last entry changes: it does not keep the order. It is the explicit, separately named operation for callers that do not care about order; `Set.swap_remove(key) -> bool` is the twin.
 
 ### 6.5 Iteration (**new**, except the `ref` form)
@@ -289,4 +290,4 @@ fn lookup(m: ref(Map(text.String, i64)), name: str) -> i64 {
 4. **L-map-4: `Index*` key passing.** **Resolved (Q163):** the `Index*` rows keep value keys and need `Copy(K)` (E505 note suggests `get(&k)`/`get_str`); no borrowed-key `Index` row exists (H.2 overlap); non-`Copy` and text keys use the `ref(K)` and `*_str` methods.
 5. **L-map-5: Q17.** §7. **Resolved (Q175):** insertion order, with tombstones and compaction, `swap_remove` for the unordered O(1) form, order-insensitive equality, no `Hash` for `Map`/`Set` in v1.
 6. **L-map-6: hashing quality and seeding.** Who guarantees resistance to hash flooding: the `Hash(K)` satisfaction of each key type, or a per-map hasher chosen by `std/map`? Recommended: `std/hash` supplies a keyed default and `Map` carries no hasher state, keeping `Map(K, V)` a two-parameter type. **Resolved (Q175):** a per-table hasher type: `HashMap(K, V, H)` with the alias `Map(K, V) = HashMap(K, V, SipHash13)`, which keeps `Map` two-parameter; the table stores a key `(k0, k1)` (not a hasher), seeded as in `hash.md`, so the key type's `Hash` stays key-free.
-7. **L-map-7: no shrinking.** **Resolved (group C):** add `shrink_to_fit` with the same E015 rule. `remove` never shrinks; a `shrink_to_fit` may be added. Recommended: add it with the same E015 rule.
+7. **L-map-7: no automatic shrinking.** **Resolved (group C):** `shrink_to_fit` is provided (§6) with the same E015 rule. `remove` never shrinks.

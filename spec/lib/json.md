@@ -147,12 +147,13 @@ No `unsafe` in the public API. Internally the printer reads `Dyn` containers thr
 
 ```
 use io   = include(std/io.sc);
+use rw   = include(std/rw.sc);
 use json = include(std/json.sc);
 use text = include(std/str.sc);
 include(std/dyn.sc);                               // Dyn unqualified, as used below
 
-enum AppErr { Io(io.IoErr), Json(json.JsonErr), Missing }
-satisfy ErrFrom(AppErr, io.IoErr)     { const from_err = (e: io.IoErr) -> AppErr => AppErr.Io(e); }
+enum AppErr { Io(rw.IoErr), Json(json.JsonErr), Missing }
+satisfy ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }
 satisfy ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
 
 fn port(path: str) -> i64 or AppErr {

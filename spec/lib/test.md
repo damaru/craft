@@ -4,7 +4,7 @@
 - **Status:** Specified-anchor, thin anchor. The anchor fixes only that the module holds "assertions and the test runner"; everything below beyond that is **(new)**.
 - **Tier:** 2 (it allocates: `String`, `Vec`; Q171). Writing results to the standard streams and exiting are binding-backed items (OS family, capability `c_stdio`); importing the module is never E214.
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/test` row); `spec/language.md` §1.4 (`test` is reserved: the item `test "name" { ... }` and the discharge mode `by test(D)`), Q112, §14.4 (traps), §13.1 (`trap`); `spec/grammar.md` §2.4 (`test_item = "test" string_literal block`); `spec/rules.md` B.2 (`by test(D)`, the `--test-seed` generator), D.2 (exit status).
-- **Depends on:** `std/meta` (`Location`, Q153), `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/str`, `std/vec`, `std/process` (per-test child processes, §6.4), `std/os` (`exit`, argument options of the driver). It does not depend on `std/setjmp` (Q158: no non-local exit out of a test body).
+- **Depends on:** `std/meta` (`Location`, Q153), `std/rw` (`Writer`), `std/io` (standard streams), `std/fmt` (`Format`, to show values), `std/str`, `std/vec`, `std/process` (per-test child processes, §6.4), `std/os` (`exit`, argument options of the driver). It does not depend on `std/setjmp` (Q158: no non-local exit out of a test body).
 - **Replaces:** ad-hoc `assert.h`-plus-`main` test drivers; CUnit/Unity-style C runners.
 
 ## 1. Purpose and scope

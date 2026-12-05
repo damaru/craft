@@ -34,8 +34,8 @@ pub struct Arena { /* private: chunk list, bump pointer, used, capacity */ }
 | Owner, needs a drop | yes, `Drop` |
 | `Copy` | no |
 | `Zeroable` | no (a `Drop` type, `language.md` §9.8) |
-| `Send` | no (new, structural: holds raw pointers; no `unsafe satisfy`, L-arena-3) |
-| `Sync` | no (new, as `Send`) |
+| `Send` | yes (new, via `unsafe satisfy Send(Arena)`: the arena owns its chunks and, once moved, nothing aliases them across threads; L-arena-3) |
+| `Sync` | no (new: `alloc` mutates through `ref`, so `Arena` is on the interior-mutability list, Q162; L-arena-3) |
 | GC-carrying | never; rejects GC-carrying elements (E013, §Functions) |
 | Variance | n/a |
 | C layout | struct of pointers and sizes |
@@ -44,7 +44,7 @@ pub struct Arena { /* private: chunk list, bump pointer, used, capacity */ }
 
 ## Requirements
 
-The module declares no requirement. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. There is no `Send`/`Sync` satisfaction for `Arena`, so it is neither.
+The module declares no requirement. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. It also declares `unsafe satisfy Send(Arena)` (see Safety) and never `Sync`.
 
 ## Functions and methods
 
@@ -91,6 +91,7 @@ pub fn Arena.capacity(self: &Arena) -> usize;   // total bytes of all chunks
 
 - `unsafe` surface: chunk management, pointer-to-borrow conversions in `alloc`, the `drop` body. None is visible in the signatures.
 - Invariants the safe API relies on: every arena allocation is aligned, disjoint from every other, and lives until `reset`/drop; no allocation in an arena needs a drop or holds `gc` (so skipping element drops on `reset` is sound and the collector never misses a root).
+- `unsafe satisfy Send(Arena)`: justified because the arena owns all of its chunks, holds only non-`gc`, non-`Drop` data, and once moved to another task nothing aliases the chunks across threads. `Sync` is never satisfied: `alloc` mutates through `ref` (interior-mutability list, Q162).
 
 ## C lowering and platform
 
@@ -119,7 +120,7 @@ fn build() -> i32 {
 
 - **L-arena-1** (was L-mem-3) **Resolved (Q162):** the `alloc_slice` result is `slice_mut(a, T)`; `memory.md` §1 is updated.
 - **L-arena-2** (was L-mem-4) **Resolved (Q162):** a borrow into a destroyed `Arena` is E011; E017 is the "stored a borrow it may not keep" family.
-- **L-arena-3** (was L-mem-5) **Resolved (group C):** `Arena` is `Send`, never `Sync`. `Arena`'s `Send`/`Sync` are unstated. This file makes it neither (structural, raw pointers). Options: add `unsafe satisfy Send(Arena)` (moving an arena to another task is sound since `Arena` only holds non-`gc`, non-`Drop` data); never `Sync`, because `alloc` mutates through `ref`. Recommend `Send` yes, `Sync` no.
+- **L-arena-3** (was L-mem-5) **Resolved (group C):** `Arena` is `Send` (via `unsafe satisfy Send(Arena)`: moving an arena to another task is sound since `Arena` only holds non-`gc`, non-`Drop` data), never `Sync`, because `alloc` mutates through `ref`.
 - **L-arena-4** (was L-mem-6) **Resolved (group C):** reject over-aligned `T` until a target needs it. Over-aligned `T` (alignment above the largest standard alignment, `memory.md` §3) in an arena: reject (as written), or pull aligned chunks through the platform layer. Recommend reject until a target needs it.
 - **L-arena-5** (was L-mem-7) **Resolved (Q162):** `Arena` (and `Rc`, `Arc`) are on the closed interior-mutability list of `language.md` §7.2; an `Arena` place is interior-mutable (E513/E503, no C `const` object).
 - **L-arena-6** Tier (see `mem.md` L-mem-1). **Resolved (Q170):** `Arena` allocates, so it is Tier 2 in its own module; the slice helpers stay Tier 1 in `std/mem`. A freestanding arena over a caller buffer is C22.

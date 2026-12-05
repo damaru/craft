@@ -29,7 +29,7 @@ Everything here is a trap (`spec/language.md` §14.4), so a failing assertion en
 | Failure | `trap` (ends the process, no recovery, fixed message) | `expect*` record (file, line, message) in the test's record and return a `bool`; the body goes on and the test is reported failed at its end (no `longjmp`, Q158); `require*` record, then trap |
 | Message | a fixed `str(static)`; `assert_eq`/`assert_ne` also print both values (Q160) | formats the compared values with `std/fmt` |
 | Names | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` | `expect`, `expect_eq`, `expect_ne`, `expect_str_eq`, `expect_bytes_eq`, `expect_near`, `expect_none`, `require*`, `fail`, `skip` |
-| Tier | 1 | 3 |
+| Tier | 1 | 2 |
 
 The names are disjoint on purpose, so both modules may be included unqualified in one unit with no clash (E203). An `assert*` that fails inside a test body is a trap, which fails only that test under `safec test`'s default per-test process isolation (it ends the whole run under `--no-isolate` or without process support) and is reported by the runner with the trap message and location; use `expect*` in tests to get a recorded, non-fatal failure with the values shown. Production code never imports `std/test`. A test that wants to check that a precondition traps relies on isolation (a trap cannot be caught).
 

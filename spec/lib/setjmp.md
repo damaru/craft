@@ -74,7 +74,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges;  // lowers to longjmp(
 
 - The whole module is the `unsafe` surface; every operation is `unsafe`.
 - What the safe language relies on: nothing. No safe API takes a `JmpBuf`; a program that uses the module takes on the obligations above. The checker still sees `jb` as an ordinary local or place: `^jb` and `&jb` are checked for the call, and a `ref(a, JmpBuf)` cannot outlive the frame that owns the local, so the "frame has returned" case is excluded for a local buffer reached through a borrow. A buffer stored in a global, a struct or the heap escapes that protection (the anchor allows it and says use after the frame returns is undefined).
-- Interaction with other mechanisms: a jump over frames that hold a `Mutex` guard, `Rc`, `Arena`, open files or any `Drop` value is undefined behaviour (Q186; in practice they leak or stay locked); a jump out of a thread's frames to another thread's buffer is undefined; `gc` handles on the skipped frames are collected normally (the collector scans stacks conservatively).
+- Interaction with other mechanisms: a jump over frames that hold a `Mutex` guard, `Rc`, `Arena`, open files or any `Drop` value is undefined behaviour (Q186); a jump out of a thread's frames to another thread's buffer is undefined; `gc` handles on the skipped frames are collected normally (the collector scans stacks conservatively).
 
 ## C lowering and platform
 

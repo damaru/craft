@@ -9,7 +9,7 @@
 
 ## 1. Purpose and scope
 
-Atomic cells for `bool` and the integer types, with explicit C11 memory orderings. They are the building block of `Arc` (`std/rc`), of lock-free counters and flags, and of global state in a top-level `const` (`language.md` §6.4). They live below `std/sync` so that Tier 1 and Tier 2 modules (`std/rc`, `std/log`, `std/net`) can use them without depending on the locks and channels of `std/sync`, Tier 3.
+Atomic cells for `bool` and the integer types, with explicit C11 memory orderings. They are the building block of `Arc` (`std/rc`), of lock-free counters and flags, and of global state in a top-level `const` (`language.md` §6.4). They live below `std/sync` so that Tier 1 and Tier 2 modules (`std/rc`, `std/log`, `std/net`) can use them without depending on the locks and channels of `std/sync`, Tier 2.
 
 Also provided (Q182): the thread fence `fence(ord)` and the integer operations `fetch_min` and `fetch_max`. Not provided: atomics of pointers, floats or structs (deferred, L-atomic-2), weak compare-exchange. `Mutex`, `RwLock`, `Condvar`, `Channel` and `select` are `std/sync`.
 
@@ -141,4 +141,4 @@ fn claim(flag: ref(Atomic(bool))) -> bool {
 
 1. **L-atomic-1: `cas` result and weak form** (was L-sync-3). **Resolved (Q162):** `Ok(previous)` on success (equal to `expected`), `Err(actual)` on failure; no weak form in v1; orderings follow `concurrency.md` §5.3.
 2. **L-atomic-2: missing operations.** `fetch_min`/`fetch_max`, atomic fences, `Atomic` of pointers and floats (was part of L-sync-6). Recommended: add `fetch_min`/`fetch_max` and a fence when a user needs them; pointers and floats need a design for `AtomicValue`. **Resolved (Q182):** `fetch_min`/`fetch_max` are library CAS loops and `fence(ord)` is a new ABI 1 operation `sc_atomic_fence` (§6). **Float atomics are deferred**: bit-casting over `Atomic(u32)`/`Atomic(u64)` would give only `load`/`store`/`swap`/`cas` on bit patterns (a float `cas` compares bits, so NaN and `-0.0` behave unlike `==`), and `fetch_add` would need a CAS loop and a separate rounding story, so it is not trivial. **Pointer atomics are deferred** (they need `AtomicValue(ptr(T))`, a width that depends on the target, and a design for provenance in a GC-free language).
-3. **L-atomic-3: tier of the module** (was L-mem-2, L-sync-2). **Resolved (Q170):** `Atomic` and `Ordering` are a Tier 1 module of their own, always available (lock fallback in the binding, plain loads and stores under `single`), so `std/rc` and the Tier 2 collections no longer depend on Tier 3.
+3. **L-atomic-3: tier of the module** (was L-mem-2, L-sync-2). **Resolved (Q170):** `Atomic` and `Ordering` are a Tier 1 module of their own, always available (lock fallback in the binding, plain loads and stores under `single`), so `std/rc` and the Tier 2 collections no longer depend on the Tier 2 `std/sync`.

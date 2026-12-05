@@ -20,7 +20,7 @@ use sync = include(std/sync.sc);
 include(std/sync.sc);              // Mutex, RwLock, Condvar, Channel, SendErr, RecvErr, TryRecvErr, guards
 ```
 
-A program that uses `scope` or any type below is in the platform-binding tier; a program that does not links nothing for concurrency (`concurrency.md` §1).
+A program that uses `scope` or any type below links the thread binding; a program that does not links nothing for concurrency (`concurrency.md` §1).
 
 ## 3. Types
 
@@ -245,7 +245,7 @@ fn run() -> i64 {
 ## 11. Open questions
 
 1. **L-sync-1: home of `join`/`cancel`/`sleep`/`checkpoint` and `Cancelled`.** **Resolved (Q142):** `t.join()` and `t.cancel()` are methods of the prelude type `Task(s, R)`; `sleep` and `checkpoint` are bare prelude names; `Task` and `Cancelled` are prelude types; none is declared in `std/sync` (`concurrency.md` §2).
-2. **L-sync-2: tier of `Arc`.** **Resolved (Q170):** `Atomic` and `Ordering` moved to the Tier 1 module `std/atomic` (always available: a lock fallback in the binding, plain loads and stores under `single`), and `Arc` to the Tier 2 module `std/rc` with an `Atomic(usize)` count; `std/sync` imports `std/atomic` and stays Tier 3.
+2. **L-sync-2: tier of `Arc`.** **Resolved (Q170):** `Atomic` and `Ordering` moved to the Tier 1 module `std/atomic` (always available: a lock fallback in the binding, plain loads and stores under `single`), and `Arc` to the Tier 2 module `std/rc` with an `Atomic(usize)` count; `std/sync` imports `std/atomic` and is Tier 2.
 3. **L-sync-3: `cas` result and weak form.** Moved to `atomic.md` (L-atomic-1, resolved Q162).
 4. **L-sync-4: `Mutex(T)` and `Zeroable`.** **Resolved (Q143):** `Mutex(T)`/`RwLock(T)` are not `Zeroable` (they need a drop) and are built with `Mutex.new`/`RwLock.new`; `concurrency.md` §7.2 says so.
 5. **L-sync-5: guard method for `RwLock` reentrancy and writer starvation.** Unspecified (§6.2). Options: specify writer preference and non-reentrant reads (recommended, matches common bindings); leave to the binding. **Resolved (Q182):** writers have preference and reads are not reentrant (§6.2); `posix` must request `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` or build the lock from a mutex and condition variable, `c11` builds it from `mtx` and `cnd`.

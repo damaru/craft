@@ -175,9 +175,9 @@ pub fn TempDir.into_path(self: TempDir) -> PathBuf;
 
 `std/fs` defines **no error type**: every function returns `IoErr` from `std/rw`.
 
-Justification: (1) `File` satisfies `Reader`/`Writer`, whose operations are fixed to `IoErr` (`rw.md`), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: c_int }` (`rw.md`): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
+Justification: (1) `File` satisfies `Reader`/`Writer`, whose operations are fixed to `IoErr` (`rw.md`), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: i32 }` (`rw.md`): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
 
-**Provided by `std/rw`** (moved from `std/io`, Q171; L-fs-1 resolved): `IoErr`, `IoErrKind`, the public field names `kind` and `os`, `Reader`/`Writer` with `buf: ^[]u8`, the helpers of §6.3, and the kinds this module (and `std/os`, `std/process`, `std/net`) produce: `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`. Every status of the binding has a kind (`std/os` §9.2 table); nothing is mapped to `Other` for want of a variant, and `Other` is only for statuses the binding itself reports as `SC_E_OTHER`. Spelling follows `std/io`: `IsDirectory`, `NotDirectory`.
+**Provided by `std/rw`** (moved from `std/io`, Q171; L-fs-1 resolved): `IoErr`, `IoErrKind`, the public field names `kind` and `os`, `Reader`/`Writer` with `buf: ^[]u8`, the helpers `read_exact`, `write_all`, `write_str` and `copy_all`, and the kinds this module (and `std/os`, `std/process`, `std/net`) produce: `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`. Every status of the binding has a kind (`std/os` §9.2 table); nothing is mapped to `Other` for want of a variant, and `Other` is only for statuses the binding itself reports as `SC_E_OTHER`. Spelling follows `std/rw`: `IsDirectory`, `NotDirectory`.
 
 | Kind | Typical cause here |
 |---|---|
@@ -218,10 +218,10 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 
 ```
 use fs = include(std/fs.sc);
-use io = include(std/io.sc);
+use rw = include(std/rw.sc);
 use path = include(std/path.sc);
 
-fn copy_log(dir: str, name: str) -> u64 or IoErr {
+fn copy_log(dir: str, name: str) -> u64 or rw.IoErr {
     fs.mkdir_all(dir)?;
     var dst = path.PathBuf.from_str(dir);
     dst.push(name);
@@ -232,7 +232,7 @@ fn copy_log(dir: str, name: str) -> u64 or IoErr {
     while true {
         const n = src.read(^buf[..])?;
         if n == 0 { break; }
-        io.write_all(fs.File, ^out, &buf[0..n])?;
+        rw.write_all(fs.File, ^out, &buf[0..n])?;
         total += n as u64;
     }
     out.sync_all()?;
@@ -240,7 +240,7 @@ fn copy_log(dir: str, name: str) -> u64 or IoErr {
     return Ok(total);
 }
 
-fn sweep(dir: str) -> usize or IoErr {
+fn sweep(dir: str) -> usize or rw.IoErr {
     var n: usize = 0;
     for e in fs.read_dir(dir)? {
         const ent = e?;

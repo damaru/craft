@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** Specified-anchor. Anchor governs; additions marked **(new)**.
-- **Tier:** 2 (allocated; **requires a GC binding**, `language.md` §11.4). Dynamic files and the host API are in the platform-binding tier (`language.md` §0.3, Q61, Q128).
+- **Tier:** 2 (allocated; **requires a GC binding**, `language.md` §11.4). Dynamic files and the host API need the GC binding, selected with `--gc-binding` (`language.md` §0.3, §11.4, Q61, Q128, Q158).
 - **Anchor:** `spec/dyn.md` (§2 the library type, §3 dynamic files, §4 host API, §5 interaction); `spec/language.md` §4.5, §6.1, §7.1, §8.5, §11.4, Annex A Q101, Q128; `spec/memory.md` §2b (`RefCell`); `spec/borrow-checker.md` §10.1; `spec/errors.md` §2.3 (`try_as_i64`).
 - **Depends on:** `std/cell` (`RefCell`), `std/str` (none public; `String` appears in `std/json`), `std/hash` (for `DynMap` internals, L-dyn-3), `std/error` (`Error(DynErr)`, Q177). `std/json` and `std/derive` depend on this module.
 - **Replaces:** nothing in C99; replaces ad-hoc tagged-union and `void *` value representations of scripting hosts.
@@ -225,7 +225,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 
 - `Dyn` lowers to `ScDyn` (16-byte tagged union, or NaN-boxed `uint64_t`; implementation choice); the C host API is `<safec_dyn.h>` (`dyn.md` §4). Helpers (`dyn_add`, ...) are C99 functions in libsafec.
 - GC: collected allocation through the GC binding (first binding: Boehm-Demers-Weiser libgc). A program that uses `Dyn` links it. Threads: the GC binding registers task threads; `Dyn` stays confined to one thread (`language.md` §11.4).
-- A static file's output carries no RTTI or name lookup (design rule 5); `Dyn` use puts the program in the libsafec platform-binding tier, and a dynamic unit emits the public-function name table for `sc_vm_call` (`dyn.md` §5, Q128).
+- A static file's output carries no RTTI or name lookup (design rule 5); `Dyn` use links the GC binding (Q171: linked = selected ∩ used), and a dynamic unit emits the public-function name table for `sc_vm_call` (`dyn.md` §5, Q128).
 - Freestanding: unavailable without a GC binding.
 
 ## 10. Examples

@@ -30,6 +30,7 @@ pub struct Stdout { /* private */ }
 pub struct Stderr { /* private */ }
 pub struct BufReader(R: type) { /* private: inner: R, buf: Vec(u8), pos: usize, end: usize */ }
 pub struct BufWriter(W: type) { /* private: inner: Option(W), buf: Vec(u8) */ }
+pub struct Lines(a: lifetime, R: type) { /* private: reader: mut(a, BufReader(R)), done: bool */ }
 ```
 
 `IoErr` is the type named by the anchor (`Result(Vec(u8), IoErr)`); it and `IoErrKind` are declared in `std/rw` (`rw.md` §Types, Q171), which also holds the status-code mapping of `spec/bindings.md` §3.2 as pure data (`IoErr.from_status`).
@@ -37,7 +38,7 @@ pub struct BufWriter(W: type) { /* private: inner: Option(W), buf: Vec(u8) */ }
 | Property | `Stdin`/`Stdout`/`Stderr` | `BufReader(R)` | `BufWriter(W)` |
 |---|---|---|---|
 | `Copy` / `Zeroable` | yes / yes | no / no | no / no |
-| `Drop` | no | when `R` needs a drop (inherited from the field; it owns `buf`, so always an owner) | yes: flushes best effort, then drops the inner writer |
+| `Drop` | no | yes, always an owner: it owns `buf: Vec(u8)` (Q137), so it drops `buf` and the inner reader, like `BufWriter` | yes: flushes best effort, then drops the inner writer |
 | `Send` / `Sync` | yes / yes (the platform stream layer serialises calls, §9) | `Send` when `R` is; never `Sync` | `Send` when `W` is; never `Sync` |
 | GC-carrying | no | when `R` is | when `W` is |
 | Variance | none | invariant in `R` | invariant in `W` |
@@ -171,6 +172,7 @@ pub fn BufReader(R: type).consume(self: mut(BufReader(R)), n: usize) requires(n 
 pub fn BufReader(R: type).buffered(self: ref(BufReader(R))) -> usize;
 pub fn BufReader(R: type).read_until(self: mut(BufReader(R)), delim: u8, out: mut(Vec(u8))) -> Result(usize, IoErr);
 pub fn BufReader(R: type).read_line(self: mut(BufReader(R)), out: mut(Vec(u8))) -> Result(usize, IoErr);
+pub fn BufReader(R: type).lines(a: lifetime, self: mut(a, BufReader(R))) -> Lines(a, R);
 pub fn BufReader(R: type).into_inner(self: BufReader(R)) -> R;
 
 pub fn BufWriter(W: type).new(inner: W) -> BufWriter(W) where Writer(W);
@@ -182,6 +184,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 
 - `BufReader.fill_buf` returns the buffered bytes, reading from the inner reader only when the buffer is empty (an empty slice means end of stream). The slice borrows the `BufReader`; `consume(n)` marks `n` bytes used and needs `^self`, so it is E001 while the slice is live. `read` copies from the buffer, and when the buffer is empty and `buf` is at least as large as the buffer capacity it reads directly into `buf`.
 - `read_until` appends bytes up to and including `delim` (or to end of stream) to `out` and returns the number appended (0 at end of stream). `read_line` is `read_until(10, ...)` (byte value of `\n`); line text is bytes, not validated (`String.from_bytes` in `std/str` makes a `String`). A line longer than memory traps on allocation failure.
+- `lines` (L-io-7) returns a `Lines(a, R)` that borrows the `BufReader` for `a` and satisfies the prelude `Iterator(Lines(a, R), Result(String, IoErr))`: each step reads one line, the line terminator is `\n`, a trailing `\r` is stripped (so `\r\n` is accepted), and the terminator is not part of the `String`. It allocates one `String` per line (a line longer than memory traps on allocation failure); a final line without a terminator is yielded; invalid UTF-8 is an `Err` of kind `InvalidData`; a read error is yielded once as `Err` and ends the iteration. `lines` is the `String` counterpart of `read_line`.
 - `BufWriter.write` appends to the buffer and flushes to the inner writer when the buffer would overflow; a `buf` at least as large as the capacity is written through. `flush` writes the buffer then flushes the inner writer. Drop flushes ignoring errors (use `into_inner` or `flush` to observe them).
 - `into_inner` of a `BufReader` returns the inner reader and **discards** buffered unread bytes; of a `BufWriter` flushes first and returns `Err` if that fails, in which case the inner writer is dropped.
 - Allocation: the buffer is one `Vec(u8)` allocated by the constructor (trap on failure); no per-call allocation except `read_until`/`read_line` growing `out`. Complexity O(n) over bytes moved.
@@ -205,7 +208,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 ## 9. C lowering and platform
 
 - Standard streams are the C99 `stdin`, `stdout`, `stderr` objects (`<stdio.h>`, capability `c_stdio`); `println` lowers to `sc_stdio_lock`, one `fmt` write per argument through a private `Writer` over the C stream (`fwrite` of the formatted bytes, `fputc(' ')` between arguments), `fputc('\n')` and `sc_stdio_unlock`; whole files use `fopen(path, "rb"/"wb"/"ab")`, `fread`, `fwrite`, `fclose`. The C99 library does not make stream calls thread-safe; a thread binding (`concurrency.md` §1) over POSIX or C11 does (POSIX `flockfile` semantics), and `single` has no concurrency. Programs that print from several tasks rely on that.
-- `errno` after a failing call is mapped by `IoErr.from_errno`; the `errno` accessor binding is a libsafec binding (`language.md` Annex B).
+- `errno` after a failing call is mapped by `IoErr.from_errno`; `errno` is read through the libsafec shim `sc_errno_get`/`sc_errno_set` and the safe `errno()` of `std/error` (Q161, `error.md`).
 - Freestanding targets (Q171, Q172): importing the module is allowed. `read_file`, `write_file`, `append_file`, the stream handles and `print*` are binding-backed (OS family, capability `c_stdio`), so a use without them is E214 at the use (`spec/bindings.md` §1.4, §1.5). `BufReader` and `BufWriter` need only an allocator and a `Reader` or `Writer` and work everywhere.
 
 ## 10. Examples
@@ -249,4 +252,4 @@ fn count_lines(data: []u8) -> usize {
 4. **L-io-4: tier of `Reader`/`Writer`.** **Resolved (Q171):** the requirements, `IoErr`/`IoErrKind`, `SliceReader` and `SliceWriter` are the new Tier 1 `std/rw`; `std/io` is Tier 2 (`BufReader`/`BufWriter` allocate) and its standard streams, whole-file helpers and `print*` are binding-backed items, not a tier.
 5. **L-io-5: `println` failure.** **Resolved (Q167):** `print`/`println` keep the anchor's ignore-failure behaviour; the variadic `try_print`/`try_println` return the first `IoErr`.
 6. **L-io-6: `read_file(path: str)` versus `Path`.** Without overloading, `std/path`/`std/fs` need their own names (`fs.read(path: Path)`). No change here. **Resolved (Q174):** fs, io and process take `str` paths in v1; a later `AsPath` requirement is open question C23.
-7. **L-io-7: text input.** **Resolved (group C):** add a `lines()` iterator over `BufReader` once `String` is final. `read_line` yields bytes into a `Vec(u8)`; a `String` variant (`read_line_string`) and UTF-8 validation belong to `std/str`/`std/utf8`. Recommended: add a `lines()` iterator over `BufReader` once `String` is final.
+7. **L-io-7: text input.** **Resolved (group C):** `BufReader(R).lines()` is added (§6.5): an iterator of `Result(String, IoErr)`, terminator `\n`, a trailing `\r` stripped, one `String` allocated per line. `read_line` still yields bytes into a `Vec(u8)`.

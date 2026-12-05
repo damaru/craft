@@ -196,7 +196,7 @@ No `unsafe` and no `unsafe satisfy`. The expansions are safe code and are checke
 
 ## 8. C lowering and platform
 
-`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8, Q71) bound by `const` to the requirement operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libsafec platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding and so a hosted-class target.
+`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8, Q71) bound by `const` to the requirement operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libsafec platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding.
 
 ## 9. Examples
 

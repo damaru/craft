@@ -92,7 +92,7 @@ fn zero_tail(buf: ^[]u8) {
 ## Open questions
 
 - **L-mem-1** Tier: the catalogue puts `std/mem` in Tier 1 ("no dynamic allocator required", `stdlib.md` §1), but `Arena`, `Rc`, `Arc` allocate. **Resolved (Q170):** the three types left (`std/arena`, `std/rc`, Tier 2); `std/mem` is Tier 1 and keeps only the slice helpers and `AllocErr`.
-- **L-mem-2** `Arc` uses an atomic count, which belonged to the Tier 3 `std/sync`. **Resolved (Q170):** `Atomic` moved to the Tier 1 `std/atomic` and `Arc` to `std/rc`; `std/mem` has no atomic dependency.
+- **L-mem-2** `Arc` uses an atomic count, which belonged to the Tier 2 `std/sync`. **Resolved (Q170):** `Atomic` moved to the Tier 1 `std/atomic` and `Arc` to `std/rc`; `std/mem` has no atomic dependency.
 - **L-mem-3 to L-mem-7, L-mem-11** Moved with the types: the `Arena` items to `arena.md` (L-arena-1 to L-arena-5), the `Rc`/`Arc` `Deref` item to `rc.md` (L-rc-3).
 - **L-mem-8, L-mem-9** Moved to `rc.md` (L-rc-1, L-rc-2), both resolved (Q180).
-- **L-mem-10** Home of `AllocErr` (was L-vec-7, L-str-8). **Resolved (Q170):** a library type in `std/mem`, not in the prelude (no builtin returns it), a `Copy` struct carrying `size: usize`; `std/mem` stays Tier 1 and imports only `std/error`, so a Tier 2 module importing `AllocErr` gets no Tier 3 dependency.
+- **L-mem-10** Home of `AllocErr` (was L-vec-7, L-str-8). **Resolved (Q170):** a library type in `std/mem`, not in the prelude (no builtin returns it), a `Copy` struct carrying `size: usize`; `std/mem` stays Tier 1 and imports only `std/error`, so a module importing `AllocErr` gets no dependency above Tier 1.

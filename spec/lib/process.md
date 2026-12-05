@@ -19,7 +19,7 @@ There is **no `fork`**: `fork` in a multi-threaded program (`scope` runs childre
 use process = include(std/process.sc);
 ```
 
-In scope under `process`: `Command`, `Stdio`, `Child`, `ChildStdin`, `ChildStdout`, `ChildStderr`, `ExitStatus`, `Output`, `shell`, `has_shell`. The module is declared only on targets with `HAS_PROCESS`; `shell` and `has_shell` only with `HAS_SHELL` (`std/os` §9.3). Elsewhere the names are not declared and any use is E200.
+In scope under `process`: `Command`, `Stdio`, `Child`, `ChildStdin`, `ChildStdout`, `ChildStderr`, `ExitStatus`, `Output`, `shell`, `has_shell`. With no OS binding selected (freestanding) every item stays declared and a use is E214 at the call (`std/os` §9.3). With a selected binding whose `HAS_PROCESS` is false only `shell` and `has_shell` remain (and only with `HAS_SHELL`); the other names are not declared there and any use is E200.
 
 ## 4. Types
 
@@ -156,7 +156,7 @@ Public API is safe. The `unsafe` surface is `Child.from_raw(pid: u32) -> Child` 
 
 ## 9. C lowering and platform
 
-Only `shell`/`has_shell` lower to core C99 (`system`, `<stdlib.h>`). Everything else needs the `posix` or `windows` OS binding (`std/os` §9.2) and `HAS_PROCESS`; with the `stdc` binding or freestanding the module exports only `shell` (when the C library has `system`) and `has_shell`. The generated code includes none of `<unistd.h>`, `<sys/wait.h>`, `<spawn.h>`, `<windows.h>`.
+Only `shell`/`has_shell` lower to core C99 (`system`, `<stdlib.h>`). Everything else needs the `posix` or `windows` OS binding (`std/os` §9.2) and `HAS_PROCESS`; freestanding (no OS binding selected) every item stays declared and a use is E214 at the call; with a selected binding whose `HAS_PROCESS` is false (such as `stdc`) the module leaves only `shell` (when the C library has `system`) and `has_shell`. The generated code includes none of `<unistd.h>`, `<sys/wait.h>`, `<spawn.h>`, `<windows.h>`.
 
 ```
 typedef struct { const uint8_t *p; size_t n; } sc_bytes;
