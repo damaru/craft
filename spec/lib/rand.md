@@ -26,12 +26,12 @@ Names are qualified: `rand.SplitMix64`, `rand.Pcg32`, `rand.Rng`, `rand.below_u6
 ## Types
 
 ```
-pub struct SplitMix64 { s: u64 }
-pub struct Pcg32      { state: u64, inc: u64 }
+pragma(no_copy) pub struct SplitMix64 { s: u64 }
+pragma(no_copy) pub struct Pcg32      { state: u64, inc: u64 }
 pub enum   EntropyErr { Unavailable, Failed }
 ```
 
-- **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. `Copy` (structural), not owners, no `Drop`, `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, plain C structs (`uint64_t` fields). **Copying a generator duplicates its stream:** `var b = a;` makes `b` produce the same values as `a` (useful for replay and for forking, a hazard if done by accident; `split` is the intended way to derive an independent generator). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` establishes the odd increment, and a zeroed `Pcg32` (`inc == 0`) is defined and reproducible but has a degenerate period (never produced by `new`; L-rand-4).
+- **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. Both are declared `pragma(no_copy)` (Q184, `language.md` §3.1, §9.8): **not `Copy`**, so a generator is move-only and `var b = a;` moves the stream instead of duplicating it. They are not owners and have no `Drop` (the pragma implies none), are `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, and plain C structs (`uint64_t` fields). `split` is the fork: it derives an independent generator from the stream; there is no way to replay a stream from a copy, so a test that wants a replay creates the generator again from the same seed (`new(seed)`, `for_name`). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` establishes the odd increment, and a zeroed `Pcg32` (`inc == 0`) is defined and reproducible but has a degenerate period (never produced by `new`; L-rand-4).
 - **`EntropyErr`**: `Unavailable` (no source on this system or the interface is not yet ready) and `Failed` (the source reported an error). A plain enum: `Copy`, `Zeroable` (zero is `Unavailable`), `Send`, `Sync`; satisfies `Error` (`message` returns `"entropy source unavailable"` or `"entropy source failed"`, `str(static)`).
 
 ## Requirements
@@ -159,7 +159,7 @@ fn main() -> i32 {
 ## Open questions
 
 - **L-rand-1.** Placement and coordination of OS entropy. `spec/lib/fs.md` says `fs.temp_dir.create` takes a random suffix from "OS entropy, `std/rand`"; this module says `std/os`'s `OsEntropy` supplies it. Options: (a) `OsEntropy` in `std/os` (this file); (b) a separate file `std/rand_os`; (c) put it in `std/rand` guarded by `std/target` conditions, which breaks "Tier 1 = no OS". Recommendation: (a); `std/os` must declare `OsEntropy` and `std/fs` must use `os.OsEntropy` with `rand.seed_u64`. Resolved in consistency pass: `os.md` §6.7 declares `OsEntropy` (capability `target.HAS_ENTROPY`, binding function `sc_os_entropy`) and `fs.md` `TempDir.create` names it.
-- **L-rand-2.** Whether the generators should be `Copy`. Structural `Copy` makes `var b = a;` clone a stream silently. There is no way to opt a plain struct out of `Copy` (`spec/language.md` §9.8). Options: accept and document; or make the state private behind an `own` handle (allocation, not Tier 1); or add a language-level `!Copy` marker. Recommendation: accept and document; `split()` is the supported fork.
+- **L-rand-2.** Whether the generators should be `Copy`. Structural `Copy` makes `var b = a;` clone a stream silently. There is no way to opt a plain struct out of `Copy` (`spec/language.md` §9.8). Options: accept and document; or make the state private behind an `own` handle (allocation, not Tier 1); or add a language-level `!Copy` marker. Recommendation: accept and document; `split()` is the supported fork. **Resolved (Q184):** the generators are `pragma(no_copy)` (the language-level marker), so they are move-only, and `split()` is the fork.
 - **L-rand-3.** Algorithm set. Provided: SplitMix64 (needed by `rules.md` B.2) and PCG32. Candidates: xoshiro256**, ChaCha20 (a CSPRNG, would need `std/crypto`), a `Rng` adapter for `dyn_mut`. Recommendation: keep the two for v1.
 - **L-rand-4.** `Pcg32` with `inc == 0` (a zeroed value) degenerates; the zero value is allowed because the struct is structurally `Zeroable`. Options: leave (never created by `new`); or store `inc >> 1` so any value is valid. Recommendation: store `stream` and compute `inc = (stream << 1) | 1` at each step, making every state valid and removing the hazard; the stream in `new` is unchanged.
 - **L-rand-5.** The conformance vectors for `SplitMix64` and `Pcg32` are taken from the public reference implementations; the conformance suite must verify them against an independent implementation before this file is approved.

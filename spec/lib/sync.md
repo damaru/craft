@@ -1,4 +1,4 @@
-# std/sync: `Mutex`, `RwLock`, `Channel`
+# std/sync: `Mutex`, `RwLock`, `Condvar`, `Channel`
 
 - **Date:** 2026-12-05
 - **Status:** Specified-anchor. `spec/concurrency.md` §5 governs; additions marked **(new)**.
@@ -9,15 +9,15 @@
 
 ## 1. Purpose and scope
 
-The shared-state and message-passing primitives of structured concurrency: data-owning locks and typed channels, plus `select` (a special form, not a function). `Atomic(T)` and `Ordering` are in `std/atomic` (Tier 1, `atomic.md`). Tasks, `scope`, `start`, `spawn`, `t.join()`, `t.cancel()`, `sleep`, `checkpoint` and the `Cancelled` result are language and prelude (`concurrency.md` §2, §4); this module does not redeclare them.
+The shared-state and message-passing primitives of structured concurrency: data-owning locks, the condition variable `Condvar` (Q182) and typed channels, plus `select` (a special form, not a function). `Atomic(T)` and `Ordering` are in `std/atomic` (Tier 1, `atomic.md`). Tasks, `scope`, `start`, `spawn`, `t.join()`, `t.cancel()`, `sleep`, `checkpoint` and the `Cancelled` result are language and prelude (`concurrency.md` §2, §4); this module does not redeclare them.
 
-Not provided: condition variables, barriers, once-initialisation, semaphores, lock timeouts, poisoning (there is no unwinding, so a lock is never left "poisoned": a trap ends the process, `concurrency.md` §6), thread-local storage, detached threads (none exist in safe code). Candidates are listed as L-sync-6.
+Not provided: barriers, once-initialisation, semaphores, lock timeouts, poisoning (there is no unwinding, so a lock is never left "poisoned": a trap ends the process, `concurrency.md` §6), thread-local storage, detached threads (none exist in safe code). Candidates are listed as L-sync-6.
 
 ## 2. Import
 
 ```
 use sync = include(std/sync.sc);
-include(std/sync.sc);              // Mutex, RwLock, Channel, SendErr, RecvErr, TryRecvErr, guards
+include(std/sync.sc);              // Mutex, RwLock, Condvar, Channel, SendErr, RecvErr, TryRecvErr, guards
 ```
 
 A program that uses `scope` or any type below is in the platform-binding tier; a program that does not links nothing for concurrency (`concurrency.md` §1).
@@ -27,6 +27,7 @@ A program that uses `scope` or any type below is in the platform-binding tier; a
 ```
 pub struct Mutex(T: type)   { /* private: sc_mutex_t lock; T value */ }
 pub struct RwLock(T: type)  { /* private: sc_rwlock_t lock; T value */ }
+pub struct Condvar          { /* private: sc_cond_t cond */ }                     // (new, Q182)
 pub struct Channel(T: type) { /* private: sc_chan_t *chan; capacity */ }
 pub struct MutexGuard(a: lifetime, T: type) { /* private: m: ref(a, Mutex(T)) */ }
 pub struct ReadGuard(a: lifetime, T: type)  { /* private: l: ref(a, RwLock(T)) */ }
@@ -36,18 +37,18 @@ pub enum RecvErr { Closed, Cancelled }
 pub enum TryRecvErr { Empty, Closed }          // (new)
 ```
 
-| Property | `Mutex(T)` | `RwLock(T)` | `Channel(T)` | Guards |
-|---|---|---|---|---|
-| `Copy` | no | no | no | no |
-| `Zeroable` | no (needs a drop: it drops `T` and destroys the lock, `concurrency.md` §7.2) | no | no | no |
-| `Drop` | yes: drops the inline `T`, then `sc_mutex_destroy` | yes, `sc_rwlock_destroy` | yes: drains remaining elements, drops each, `sc_chan_free` | yes: releases the lock |
-| `Send` | `unsafe satisfy` when `T: Send` | when `T: Send` | when `T: Send` | **never** (a lock is released by the task that took it) |
-| `Sync` | when `T: Send` | when `T: Send` and `T: Sync` | when `T: Send` | `MutexGuard`: when `T: Sync`; read/write guards: when `T: Sync` (`concurrency.md` §3 table) |
-| GC-carrying | when `T` is; then neither `Send` nor `Sync` (`language.md` §11.4) | same | same | same |
-| Variance | invariant in `T` (interior mutability, `borrow-checker.md` §10.6) | invariant | invariant | covariant in `a`, invariant in `T` |
-| C layout | `struct { sc_mutex_t lock; T value; }` | `struct { sc_rwlock_t lock; T value; }` | `struct { sc_chan_t *c; ... }` | pointer to the lock |
+| Property | `Mutex(T)` | `RwLock(T)` | `Condvar` (Q182) | `Channel(T)` | Guards |
+|---|---|---|---|---|---|
+| `Copy` | no | no | no | no | no |
+| `Zeroable` | no (needs a drop: it drops `T` and destroys the lock, `concurrency.md` §7.2) | no | no (needs a drop) | no | no |
+| `Drop` | yes: drops the inline `T`, then `sc_mutex_destroy` | yes, `sc_rwlock_destroy` | yes, `sc_cond_destroy` | yes: drains remaining elements, drops each, `sc_chan_free` | yes: releases the lock |
+| `Send` | `unsafe satisfy` when `T: Send` | when `T: Send` | always | when `T: Send` | **never** (a lock is released by the task that took it) |
+| `Sync` | when `T: Send` | when `T: Send` and `T: Sync` | always | when `T: Send` | `MutexGuard`: when `T: Sync`; read/write guards: when `T: Sync` (`concurrency.md` §3 table) |
+| GC-carrying | when `T` is; then neither `Send` nor `Sync` (`language.md` §11.4) | same | no | same | same |
+| Variance | invariant in `T` (interior mutability, `borrow-checker.md` §10.6) | invariant | not generic | invariant | covariant in `a`, invariant in `T` |
+| C layout | `struct { sc_mutex_t lock; T value; }` | `struct { sc_rwlock_t lock; T value; }` | `struct { sc_cond_t cond; }` | `struct { sc_chan_t *c; ... }` | pointer to the lock |
 
-The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Channel` are stated with `unsafe satisfy(T: type) Send(Mutex(T)) where Send(T) { }` and the like, in this unit (`concurrency.md` §3). A top-level `const` of one of these types needs `Sync` (`language.md` §6.4), which they provide. `Atomic(T)` and `Ordering` are declared in `std/atomic` (`atomic.md`, Q170).
+The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Condvar`, `Channel` are stated with `unsafe satisfy(T: type) Send(Mutex(T)) where Send(T) { }` and the like, in this unit (`concurrency.md` §3). A top-level `const` of one of these types needs `Sync` (`language.md` §6.4), which they provide. `Atomic(T)` and `Ordering` are declared in `std/atomic` (`atomic.md`, Q170).
 
 `Cancelled` is the prelude unit-like struct of `t.join()`/`sleep` (Q142); `SendErr(T)`'s variant also named `Cancelled` is always written qualified (`SendErr.Cancelled(v)`).
 
@@ -56,12 +57,13 @@ The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Channel` are stated with `unsafe 
 - `std/sync` declares no requirement. It satisfies `Error` for `RecvErr` and `TryRecvErr`, and `satisfy(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` satisfactions (`spec/errors.md` §2.2).
 - Guards (Q155): `satisfy(a: lifetime, T: type) Deref(MutexGuard(a, T), T)` and `DerefMut(MutexGuard(a, T), T)`, `Deref(ReadGuard(a, T), T)`, `Deref(WriteGuard(a, T), T)` and `DerefMut(WriteGuard(a, T), T)`, each binding a qualified associated function (`const deref = MutexGuard(a, T).deref;`, as `cell.md` does for `Ref`); the guards satisfy `Drop` and declare no `self` methods (E321). `ReadGuard` has no `DerefMut`.
 - `Channel.new` requires `Send(T)`; `RwLock(T): Sync` additionally requires `Sync(T)` (§3).
-- `Mutex.new` and `RwLock.new` are **constant constructors** known to the compiler by name, like `Atomic.new` of `std/atomic` (§6.6, Q170).
+- `Mutex.new`, `RwLock.new` and `Condvar.new` are **constant constructors** known to the compiler by name, like `Atomic.new` of `std/atomic` (§6.6, Q170, Q182).
+- `Condvar` is on the closed interior-mutability list (`language.md` §7.2, Q182) and satisfies `Drop`; `unsafe satisfy Send(Condvar)` and `unsafe satisfy Sync(Condvar)` are written in this unit.
 
 ## 5. Semantics shared by all operations
 
-- **Cancellation points** (`concurrency.md` §4, Q125). `Mutex.lock`, `RwLock.read`, `RwLock.write`, `Channel.send`, `Channel.recv` and the `cancelled` arm of `select` are cancellation points. Once the task's cancellation flag is set, **each of these returns its cancelled result immediately, without blocking and even when the lock is free or the channel ready**; a task that never calls one runs to completion. `lock_nc`, `try_lock`, `try_read`, `try_write`, `try_recv`, `close`, every `Atomic` operation (`std/atomic`), guard drops and constructors are **not** cancellation points and never return a cancelled result. Cleanup code that must still take a lock after cancellation uses `lock_nc` (or, when it may skip the work, `try_lock`).
-- **Blocking and fairness.** A blocked operation waits until it can complete, the flag is set, or (for `select`) its timeout expires. **Timeouts (Q173):** the `timeout(d)` arm of `select` takes `u64` milliseconds; `0` means poll and never means "forever", no value (`u64::MAX` included) is advertised as infinite, and waiting without a limit is a `select` with no `timeout` arm or the plain `recv`/`send`/`lock` (separate operations); a `Duration` is converted with `as_ms_ceil()`, which rounds up and saturates (`std/time` §Timeout convention). Wake-up order, writer preference and fairness are unspecified. Locks are not recursive: taking a lock the calling task already holds deadlocks, except that the `single` binding traps with a deadlock message (`concurrency.md` §7.6).
+- **Cancellation points** (`concurrency.md` §4, Q125). `Mutex.lock`, `RwLock.read`, `RwLock.write`, `Condvar.wait`, `Condvar.wait_while`, `Condvar.wait_timeout`, `Channel.send`, `Channel.recv` and the `cancelled` arm of `select` are cancellation points. Once the task's cancellation flag is set, **each of these returns its cancelled result immediately, without blocking and even when the lock is free or the channel ready**; a task that never calls one runs to completion. `lock_nc`, `try_lock`, `try_read`, `try_write`, `try_recv`, `close`, every `Atomic` operation (`std/atomic`), guard drops and constructors are **not** cancellation points and never return a cancelled result. Cleanup code that must still take a lock after cancellation uses `lock_nc` (or, when it may skip the work, `try_lock`).
+- **Blocking and fairness.** A blocked operation waits until it can complete, the flag is set, or (for `select`) its timeout expires. **Timeouts (Q173):** the `timeout(d)` arm of `select` takes `u64` milliseconds; `0` means poll and never means "forever", no value (`u64::MAX` included) is advertised as infinite, and waiting without a limit is a `select` with no `timeout` arm or the plain `recv`/`send`/`lock` (separate operations); a `Duration` is converted with `as_ms_ceil()`, which rounds up and saturates (`std/time` §Timeout convention). Wake-up order and fairness are unspecified, except that an `RwLock` has writer preference (§6.2, Q182). Locks are not recursive: taking a lock the calling task already holds deadlocks, except that the `single` binding traps with a deadlock message (`concurrency.md` §7.6).
 - **Allocation.** Only `Channel.new` allocates (its ring buffer, in the binding). Locks are inline. `Channel.new` aborts on `SC_NOMEM` like `box`.
 - **Memory ordering.** Lock acquire/release synchronise (the guard drop happens-before the next acquisition). Channel `send` happens-before the matching `recv`.
 - **No poisoning, no unwinding.** A trap aborts the process (`concurrency.md` §6); there is no lock state to recover.
@@ -101,7 +103,39 @@ pub fn RwLock(T: type).try_write(a: lifetime, self: ref(a, RwLock(T))) -> Option
 pub fn RwLock(T: type).into_inner(self: RwLock(T)) -> T;                                   // (new)
 ```
 
-`read` gives shared access (`ReadGuard` satisfies `Deref`, so `&g` is `ref(_, T)`), any number at once; `write` gives exclusive access (`WriteGuard` satisfies `Deref` and `DerefMut`, so `^g` is `mut(_, T)`), no other guard (Q155; guards declare no `self` methods, E321). Both are cancellation points; `read_nc` and `write_nc` are their non-cancellable twins (the same properties and caller obligation as `Mutex.lock_nc`, §6.1; bindings `sc_rwlock_read_nc`, `sc_rwlock_write_nc`). Guards satisfy `Drop`, unlock at scope end or `drop(g)`, and are not `Send`. A task that holds a `ReadGuard` and calls `read` or `write` again may deadlock (a waiting writer may block the second read); the behaviour is unspecified beyond that.
+`read` gives shared access (`ReadGuard` satisfies `Deref`, so `&g` is `ref(_, T)`), any number at once; `write` gives exclusive access (`WriteGuard` satisfies `Deref` and `DerefMut`, so `^g` is `mut(_, T)`), no other guard (Q155; guards declare no `self` methods, E321). Both are cancellation points; `read_nc` and `write_nc` are their non-cancellable twins (the same properties and caller obligation as `Mutex.lock_nc`, §6.1; bindings `sc_rwlock_read_nc`, `sc_rwlock_write_nc`). Guards satisfy `Drop`, unlock at scope end or `drop(g)`, and are not `Send`.
+
+**Policy (Q182).** Writers have preference: while a writer waits, new `read` calls block until it has run, so a writer is never starved. Reads are **not reentrant**: a task that holds a `ReadGuard` and calls `read` or `write` again can deadlock behind a waiting writer, and under the `single` binding the nested read traps with the deadlock message. The binding obligations are in `bindings.md` §2.4: `posix` requests `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` (or builds the lock from a mutex and condition variable) and `c11` builds the lock from `mtx` and `cnd`. `try_read` returns `None` while a writer holds or waits for the lock.
+
+### 6.2a `Condvar` (Q182)
+
+```
+pub fn Condvar.new() -> Condvar;                                                           // constant constructor
+pub fn Condvar.wait(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T)) -> Result(MutexGuard(a, T), MutexGuard(a, T));
+pub fn Condvar.wait_while(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T), pred: (ref(T)) -> bool) -> Result(MutexGuard(a, T), MutexGuard(a, T));
+pub fn Condvar.wait_timeout(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T), ms: u64) -> Result((MutexGuard(a, T), bool), MutexGuard(a, T));
+pub fn Condvar.notify_one(self: ref(Condvar));
+pub fn Condvar.notify_all(self: ref(Condvar));
+```
+
+A condition variable is used with a `Mutex(T)` whose guard the waiter holds. `cv.wait(g)` consumes the guard, releases the mutex, blocks until `notify_one` or `notify_all` wakes it, and returns the guard with the mutex re-acquired. `Ok(g)` means woken and `Err(g)` means the task was cancelled while it waited (`concurrency.md` §4); both hand back the guard, and the re-acquisition is not cancellable (it behaves as `lock_nc` and so has the `lock_nc` caller obligation of §6.1 on the other holders), so the caller holds the lock again in every case and can finish its critical section. **Spurious wakeups are allowed**: test the condition in a loop, or use `wait_while(g, pred)`, which waits while `pred(&*g)` is true and returns with the guard once it is false (or on cancellation). `wait_timeout(g, ms)` is `wait` with a limit of `ms` milliseconds (`0` polls, the convention of §5): `Ok((g, timed_out))` where `timed_out` is true when the limit passed without a wakeup, and `Err(g)` on cancellation. `notify_one` and `notify_all` take `self: ref(Condvar)`, need no guard, are not cancellation points and wake nobody when there are no waiters (a notification is not remembered).
+
+```
+const ready = Mutex.new(false);
+const cv = Condvar.new();
+// waiter
+var g = ready.lock()?;
+while !*g {
+    g = match cv.wait(g) { Ok(g2) => g2, Err(g2) => { return Err(Cancelled); } };
+}
+// notifier
+{ var g = ready.lock()?; *g = true; }
+cv.notify_all();
+```
+
+- **Properties.** `Condvar` has `Drop` (`sc_cond_destroy`), so it is not `Zeroable` and is built with `Condvar.new()`, a constant constructor (§6.6). It is `Send` and `Sync`, on the interior-mutability list, and not `Copy`.
+- **Binding to a mutex.** A condvar binds to the first mutex it waits with. Waiting with a different mutex traps.
+- **Under `single`.** A wait that no other task can satisfy traps with the deadlock message; `wait_timeout` can be satisfied by its timeout (it blocks for `ms` when the binding has a clock, and traps otherwise, `bindings.md` §2.6).
 
 ### 6.3 `Atomic(T)` and `Ordering` (moved)
 
@@ -133,13 +167,13 @@ pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize;               
 
 ### 6.6 Constant initializers (anchor, restated)
 
-`Atomic.new(c)` (declared in `std/atomic`, Q170), `Mutex.new(c)` and `RwLock.new(c)` are compile-time constant expressions when `c` is one, so they can initialise a top-level `const`, the safe way to share mutable global state (`language.md` §6.4, Q53, Q125):
+`Atomic.new(c)` (declared in `std/atomic`, Q170), `Mutex.new(c)`, `RwLock.new(c)` and `Condvar.new()` (Q182) are compile-time constant expressions when `c` is one, so they can initialise a top-level `const`, the safe way to share mutable global state (`language.md` §6.4, Q53, Q125):
 
 ```
 const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
-No other function is a constant constructor; `Channel.new` is not (it allocates). The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT` macros, so no code runs before `main`. A `const` of `Mutex`/`RwLock` type lives in static storage as a non-const C static (it is interior-mutable, `language.md` §6.4, §7.2), and its `Drop` never runs: static globals are never dropped and global locks are never destroyed (Q143). The payload `T` need not be `Zeroable` and may contain `own(U)`, as in `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);`.
+No other function is a constant constructor; `Channel.new` is not (it allocates). The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_COND_INIT` macros, so no code runs before `main`. A `const` of `Mutex`/`RwLock`/`Condvar` type lives in static storage as a non-const C static (it is interior-mutable, `language.md` §6.4, §7.2), and its `Drop` never runs: static globals are never dropped and global locks are never destroyed (Q143). The payload `T` need not be `Zeroable` and may contain `own(U)`, as in `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);`.
 
 **Note for C programmers (Q143).** All-zero storage is a valid unlocked mutex in C (`PTHREAD_MUTEX_INITIALIZER` is often all zeros), but a SafeC `Mutex(T)` is not `Zeroable`: there is no bare `var m: Mutex(T);`, no `box_zeroed(Mutex(T))`, and a struct holding a `Mutex` is not `Zeroable`. Build the lock with `Mutex.new(v)`, which lowers to the static initializer and runs no code.
 
@@ -153,11 +187,11 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 
 - The `unsafe` surface is the module's internals: calls into the thread binding with pointers to the inline lock storage, the byte copy of channel elements, and the `unsafe satisfy Send/Sync` lines. Public API is safe.
 - Invariants: a lock is only unlocked by the task that locked it (guards are not `Send`); `T` inside `Mutex`/`RwLock` is reachable only through a guard of the matching mode, or through an exclusive owner (`into_inner`, `inner_mut`); a channel element is moved exactly once (to a receiver, back to the sender in `Err`, or dropped by the channel's `Drop`); the all-zero storage of the opaque types is a valid initial state (`concurrency.md` §7.2).
-- `unsafe satisfy`: `Send(Mutex(T))` and `Sync(Mutex(T))` where `T: Send`; `Send(RwLock(T))` where `T: Send`; `Sync(RwLock(T))` where `T: Send` and `T: Sync`; `Send`, `Sync` of `Channel(T)` where `T: Send` (those of `Atomic(T)` are written in `std/atomic`). These assert that the binding serialises access correctly.
+- `unsafe satisfy`: `Send(Mutex(T))` and `Sync(Mutex(T))` where `T: Send`; `Send(RwLock(T))` where `T: Send`; `Sync(RwLock(T))` where `T: Send` and `T: Sync`; `Send`, `Sync` of `Condvar` (always); `Send`, `Sync` of `Channel(T)` where `T: Send` (those of `Atomic(T)` are written in `std/atomic`). These assert that the binding serialises access correctly.
 
 ## 9. C lowering and platform
 
-- Each type embeds the binding's opaque storage of `concurrency.md` §7.2 (`sc_mutex_t`, `sc_rwlock_t`; `sc_chan_t` is heap-allocated and held by pointer). Generated code never includes `<threads.h>`, `<stdatomic.h>` or `<pthread.h>`; every operation is a call of `safec_thread.h` (`sc_mutex_lock`, `sc_rwlock_read`, `sc_chan_send`, `sc_select`, ...), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
+- Each type embeds the binding's opaque storage of `concurrency.md` §7.2 (`sc_mutex_t`, `sc_rwlock_t`, `sc_cond_t`; `sc_chan_t` is heap-allocated and held by pointer). Generated code never includes `<threads.h>`, `<stdatomic.h>` or `<pthread.h>`; every operation is a call of `safec_thread.h` (`sc_mutex_lock`, `sc_rwlock_read`, `sc_chan_send`, `sc_select`, ...), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
 - Status codes map to results: `SC_OK` to `Ok`, `SC_CANCELLED` to `Err(Cancelled)`/`SendErr.Cancelled`/`RecvErr.Cancelled`, `SC_CLOSED` to `Closed`, `SC_BUSY` to `None`/`Empty` (`concurrency.md` §7.3).
 - Bindings: `c11`, `posix`, `single` (`--thread-binding=`, `concurrency.md` §7.6). Under `single`, locks record state and a wait no other task can satisfy traps (atomics: `atomic.md` §9).
 - An implementation option may emit C11 atomics inline instead of binding calls; that output is C11, outside design rule 5, and the build report says so (`concurrency.md` §1).
@@ -214,8 +248,8 @@ fn run() -> i64 {
 2. **L-sync-2: tier of `Arc`.** **Resolved (Q170):** `Atomic` and `Ordering` moved to the Tier 1 module `std/atomic` (always available: a lock fallback in the binding, plain loads and stores under `single`), and `Arc` to the Tier 2 module `std/rc` with an `Atomic(usize)` count; `std/sync` imports `std/atomic` and stays Tier 3.
 3. **L-sync-3: `cas` result and weak form.** Moved to `atomic.md` (L-atomic-1, resolved Q162).
 4. **L-sync-4: `Mutex(T)` and `Zeroable`.** **Resolved (Q143):** `Mutex(T)`/`RwLock(T)` are not `Zeroable` (they need a drop) and are built with `Mutex.new`/`RwLock.new`; `concurrency.md` §7.2 says so.
-5. **L-sync-5: guard method for `RwLock` reentrancy and writer starvation.** Unspecified (§6.2). Options: specify writer preference and non-reentrant reads (recommended, matches common bindings); leave to the binding.
-6. **L-sync-6: missing primitives.** Condition variable (wait/notify), once/lazy cell, barrier, semaphore, lock timeouts (`lock_for(ms)`); `fetch_min`/`fetch_max`, atomic fences and `Atomic` of pointers and floats are in `atomic.md` (L-atomic-2). `Channel` plus `select` cover many uses; `Condvar` is the main gap for code ported from C. Recommended: add `Condvar(T)` tied to `MutexGuard` in a later revision (needs a binding operation, a new `safec_thread.h` version).
+5. **L-sync-5: guard method for `RwLock` reentrancy and writer starvation.** Unspecified (§6.2). Options: specify writer preference and non-reentrant reads (recommended, matches common bindings); leave to the binding. **Resolved (Q182):** writers have preference and reads are not reentrant (§6.2); `posix` must request `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` or build the lock from a mutex and condition variable, `c11` builds it from `mtx` and `cnd`.
+6. **L-sync-6: missing primitives.** Condition variable (wait/notify), once/lazy cell, barrier, semaphore, lock timeouts (`lock_for(ms)`); `fetch_min`/`fetch_max`, atomic fences and `Atomic` of pointers and floats are in `atomic.md` (L-atomic-2). `Channel` plus `select` cover many uses; `Condvar` is the main gap for code ported from C. Recommended: add `Condvar(T)` tied to `MutexGuard` in a later revision (needs a binding operation, a new `safec_thread.h` version). **Resolved (Q182):** `Condvar` (not generic) is in v1 (§6.2a), with the `sc_cond_*` operations added to ABI 1 before the freeze (`bindings.md` §2.4); once/lazy cells, barriers, semaphores and lock timeouts stay out of v1.
 7. **L-sync-7: `Channel` receiver mode.** **Resolved (Q162):** `send`/`recv`/`close` take `self: ref(Channel(T))`; `Channel(T)` is `Send` and `Sync` when `T: Send` (`concurrency.md` §5.4).
 8. **L-sync-8: `std/time` `Duration`.** `sleep(d: u64)` and `select` `timeout(d)` take `u64` milliseconds (duration literals, `language.md` §5). Resolved in consistency pass: the library-wide convention is `u64` milliseconds in a parameter named `timeout_ms` (`lib/README.md`); `std/time` owns the explicit conversions (`Duration.from_ms`, `as_ms_ceil`); no dependency is created here. If lock timeouts are added (L-sync-6) they are `lock_for(self, timeout_ms: u64)`. **Resolved (Q173):** `u64` milliseconds named `timeout_ms` is kept; `0` polls, nothing means "forever", the untimed operation is separate, and `as_ms_ceil()` is the saturating bridge.
 9. **L-sync-9: `lock_nc` and the binding ABI.** **Resolved (Q144):** `sc_mutex_lock_nc`, `sc_rwlock_read_nc` and `sc_rwlock_write_nc` are part of `sc_thread_abi_1` (`concurrency.md` §5.1, §5.2, §7.4); ABI 1 freezes at the first libsafec release.

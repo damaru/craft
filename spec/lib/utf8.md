@@ -44,7 +44,7 @@ pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
   - `OutOfRange`: `F4` followed by `90..BF` (above U+10FFFF).
   The ranges are the well-formed UTF-8 byte sequences of Unicode, Table 3-7 (Chapter 3); the set of sequences accepted is exactly the set of encodings of Unicode scalar values, matching the range of `char` (`language.md` §4.1).
 - `Utf8Chars(a)`: the iterator of `chars`. A struct of a `str(a)` and a position: `Copy` (all parts `Copy`), `Send` and `Sync` (`str` is both), `Zeroable` (zero is the empty `str` at position 0), covariant in `a`. It borrows `s`, so the source cannot be dropped or mutated while the iterator or an item-derived `str(a)` is live (`str(a)` is a shared borrow, `borrow-checker.md` §10.4). It is not GC-carrying and not an owner.
-- **Iterators are `Copy` (B18, L-utf8-2).** `Utf8Chars` is structurally `Copy` (`language.md` §9.8: a struct of `Copy` parts is `Copy`; there is no opt-out in v1), so copying duplicates the position and a copy iterates independently. In particular `for c in it { ... }` iterates a **copy** of `it` and leaves `it` unchanged: after the loop, and after a `break`, `it` is where it was before the loop. To resume where a loop stopped, drive the iterator by hand with `it.next()`, which advances `it` itself:
+- **Iterators are `Copy` (B18, L-utf8-2).** `Utf8Chars` is structurally `Copy` (`language.md` §9.8: a struct of `Copy` parts is `Copy` unless it is marked `pragma(no_copy)`, Q184, which iterators are not), so copying duplicates the position and a copy iterates independently. In particular `for c in it { ... }` iterates a **copy** of `it` and leaves `it` unchanged: after the loop, and after a `break`, `it` is where it was before the loop. To resume where a loop stopped, drive the iterator by hand with `it.next()`, which advances `it` itself:
 
   ```
   var it = utf8.chars(s);
@@ -53,7 +53,7 @@ pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
       match it.next() { Some(c) => { use(c); } None => { break; } }
   }
   ```
-  `for c in ^it` (iterating through `mut`) is not supported for an iterator value: the `for` rules (`language.md` §8.5) use only `IntoIter(mut(a, C), _)` satisfactions and no prelude satisfaction forwards `Iterator` through `mut`. A prelude `satisfy(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)` and an opt-out of structural `Copy` (`pragma(no_copy)`) are group C item C29.
+  `for c in ^it` (iterating through `mut`) advances `it` in place (Q185): the prelude satisfies `Iterator(mut(a, I), T)` for every iterator `I` (`satisfy(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)`, `language.md` §8.5), so the loop drives `it` itself and, after a `break`, `it` is where the loop stopped (`it` must be a `var`). `Utf8Chars` stays `Copy` and is not marked `pragma(no_copy)` (Q184); and it declares no `Iterator(mut(a, Utf8Chars(a)), char)` of its own, which would be E506 by overlap with the prelude's.
 - `char`: one Unicode scalar value, lowered to `uint32_t` (`language.md` §4.1). Surrogates and values above `0x10FFFF` cannot be a `char`, so every value returned by this module is a valid `char`.
 
 ## Requirements

@@ -117,14 +117,14 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
 
 ## 5. Synchronization primitives (`libsafec`)
 
-All synchronization primitives are library types in `libsafec` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Atomic(T)` is always both. So multiple tasks in a `scope` can share them via `ref(s, ...)`. `Atomic(T)` and `Ordering` live in the Tier 1 module `std/atomic` (always available; a binding without native atomics implements them with a lock, Q170); `Mutex`, `RwLock` and `Channel` live in `std/sync`, which imports `std/atomic`.
+All synchronization primitives are library types in `libsafec` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Condvar` (§5.2a) and `Atomic(T)` are always both. So multiple tasks in a `scope` can share them via `ref(s, ...)`. `Atomic(T)`, `Ordering` and `fence` live in the Tier 1 module `std/atomic` (always available; a binding without native atomics implements them with a lock, Q170); `Mutex`, `RwLock`, `Condvar` and `Channel` live in `std/sync`, which imports `std/atomic`.
 
 ### 5.1 `Mutex(T)`
 Data-owning mutual exclusion lock (lowers to a C struct holding the thread binding's opaque mutex storage and an inline `T`; locking and unlocking are binding calls, §1):
 - `Mutex.new(val: T) -> Mutex(T)` — moves `val` into the mutex.
 - `m.lock() -> Result(MutexGuard(a, T), Cancelled)` (receiver `self: ref(a, Mutex(T))`) — blocks until acquired, or returns `Err(Cancelled)` if the task is cancelled while it waits (§4); the guard is tied to `a`.
 - `m.try_lock() -> Option(MutexGuard(a, T))` — non-blocking acquisition.
-- `m.lock_nc() -> MutexGuard(a, T)` (Q144) — the non-cancellable twin of `lock`: it returns the guard directly and never reports cancellation. It can block a cancelled task indefinitely, so it is for short critical sections and logging.
+- `m.lock_nc() -> MutexGuard(a, T)` (Q144) — the non-cancellable twin of `lock`: it returns the guard directly and never reports cancellation. It can block a cancelled task indefinitely, so it is for short critical sections and logging. **Caller obligation:** every holder of a lock taken with `lock_nc` must release it in bounded time, so no code may block on a cancellable wait (`recv`, `send`, `lock`, `read`, `write`, a socket or pipe read) while holding such a guard; the library cannot check this (`spec/lib/sync.md` §6.1).
 - `MutexGuard(a, T)` satisfies `Deref(MutexGuard(a, T), T)` and `DerefMut` (`spec/language.md` §7.2, Q155): `&g` yields `ref(_, T)` and `^g` yields `mut(_, T)` (requiring a `var` binding, as in `var g = m.lock()?;`), a shared or exclusive loan on the place `g` for the result's lifetime; field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321): its operations are consuming associated functions such as `MutexGuard.unlock(g)`. `MutexGuard` satisfies `Drop` (`spec/language.md` §9.8): dropping `g` at scope exit (`borrow-checker.md` §10.3), or with `drop(g)`, releases the lock. Because `T` is unreachable except through a live guard, unsynchronized access is a compile-time error.
 - `MutexGuard(a, T)` is **not** `Send`: a lock must be released by the same task that acquired it.
 
@@ -136,6 +136,17 @@ Reader-writer lock (lowers to a C struct holding the thread binding's opaque rea
 - `rw.read_nc() -> ReadGuard(a, T)` and `rw.write_nc() -> WriteGuard(a, T)` (Q144) — the non-cancellable twins of `read` and `write`, with the same properties as `Mutex.lock_nc` (§5.1). Every blocking lock acquisition has a `_nc` twin; channel operations and `join` do not (`sc_scope_exit` is already non-cancellable, and cleanup uses `try_send`).
 - Guards declare no `self` methods (E321); see §5.1 and `spec/language.md` §7.2 (Q155).
 - Guards satisfy `Drop`, unlock on scope-end drop or `drop(g)`, and are not `Send`.
+- **Policy (Q182).** Writers have preference: while a writer waits, new readers block, so a writer is never starved. Reads are not reentrant: a task that holds a `ReadGuard` and calls `read` or `read_nc` again can deadlock behind a waiting writer, and under the `single` binding the nested read traps (`spec/bindings.md` §2.4, §2.6). The `posix` binding must request writer preference explicitly (`PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP`) or build the lock from a mutex and condition variable, and the `c11` binding builds it from `mtx` and `cnd` (§1).
+
+### 5.2a `Condvar` (Q182)
+Condition variable (lowers to a C struct holding the thread binding's opaque `sc_cond_t` storage, §1; it holds no `T`). It is always used with a `Mutex(T)` and a held `MutexGuard`:
+- `Condvar.new() -> Condvar` — a constant constructor (§5.6).
+- `cv.wait(g: MutexGuard(a, T)) -> Result(MutexGuard(a, T), MutexGuard(a, T))` (receiver `self: ref(Condvar)`) — consumes the guard, releases the mutex and blocks until notified, then re-acquires the mutex and returns the guard. `Ok(g)` means woken; `Err(g)` means the task was cancelled while it waited (§4). Both hand back the guard, and the mutex is re-acquired without cancellation (as `lock_nc`), so the caller always holds the lock again and can finish its critical section. **Spurious wakeups are allowed**: the caller re-checks its condition in a loop, or uses `wait_while`.
+- `cv.wait_while(g, pred) -> Result(MutexGuard(a, T), MutexGuard(a, T))` — waits while `pred(ref(T))` is true, with the same results as `wait`.
+- `cv.wait_timeout(g, ms: u64) -> Result((MutexGuard(a, T), bool), MutexGuard(a, T))` — as `wait` with a time limit in milliseconds; the `bool` is true when the wait timed out. It needs only the thread binding (`single` suffices); `Err(g)` is cancellation.
+- `cv.notify_one()` and `cv.notify_all()` take `self: ref(Condvar)` and wake one or every waiter; they need no guard.
+- **Mutex binding.** A condvar binds to the first mutex it waits with; waiting with a different mutex traps. Under the `single` binding a wait that no other task can satisfy traps with the deadlock message (`spec/bindings.md` §2.4, §2.6).
+- **Type properties.** `Condvar` satisfies `Drop` (it calls `sc_cond_destroy`), so it is not `Zeroable`; it is `Send` and `Sync` and is on the interior-mutability list (`spec/language.md` §7.2). A wait is a cancellation point (§4).
 
 ### 5.3 `Atomic(T)`
 Declared in `std/atomic` (Tier 1, Q170), not in `std/sync`; the module is always available and using it links the thread binding (`single` suffices). Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`, `isize`, and the integer C-ABI types `c_*` of `spec/language.md` §13.2 (an atomic of a `c_*` type uses the storage of that type's width on the target). Any other `T` is error E505 (no satisfaction of the prelude requirement `AtomicValue(T)`, which only `libsafec` satisfies). It lowers to the thread binding's opaque atomic storage of the matching width, and every operation is a binding call (§1). The binding implements it with lock-free atomics where the platform has them (for example C11 `<stdatomic.h>` inside the binding) and may fall back to a lock otherwise; `Atomic.is_lock_free(T: type) -> bool` reports which:
@@ -147,7 +158,9 @@ Declared in `std/atomic` (Tier 1, Q170), not in `std/sync`; the module is always
   - `a.swap(val: T, ord: Ordering) -> T`
   - `a.cas(expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T)`: `Ok(previous)` on success (`previous == expected`), `Err(actual)` on failure; there is no weak form in v1 (Q162)
   - integer `T` only: `a.fetch_add(delta: T, ord) -> T` / `a.fetch_sub(delta: T, ord) -> T` (wrapping, `spec/language.md` §4.1), and `fetch_and`, `fetch_or`, `fetch_xor`;
+  - integer `T` only: `a.fetch_min(val: T, ord) -> T` and `a.fetch_max(val: T, ord) -> T` (Q182), library CAS loops over `cas`; they return the previous value and add no binding operation;
   - `bool` only: `fetch_and`, `fetch_or`, `fetch_xor` (logical), and `fetch_not`.
+  - The free function `fence(ord: Ordering)` of `std/atomic` (Q182) is a thread fence (C11 `atomic_thread_fence`; `Relaxed` is a no-op), lowered to the binding operation `sc_atomic_fence`. Atomics of pointers and floats are deferred (`spec/lib/atomic.md` L-atomic-2).
   Calling an operation that is not listed for `T` (for example `fetch_add` on `Atomic(bool)`) is an error: the method does not exist for that `T` (`spec/language.md` §6.7).
 - **Ordering rules (as C11):** `load` accepts `Relaxed`, `Acquire`, `SeqCst`; `store` accepts `Relaxed`, `Release`, `SeqCst`; `cas`'s `fail_ord` may not be `Release` or `AcqRel` and may not be stronger than `ok_ord`. A constant ordering that breaks these rules is error E318; a run-time ordering value that breaks them traps.
 - `Atomic(T)` is always `Send` and `Sync`. It never blocks when `Atomic.is_lock_free(T)` is `true`; otherwise an operation may wait briefly on the binding's internal lock, but it never observes scope cancellation and never deadlocks. The binding's capability macro `SC_HAS_LOCK_FREE_ATOMIC64` (`target.HAS_LOCK_FREE_ATOMIC64`, §7.1) reports whether the 64-bit operations are lock-free; it is information only and gates nothing (Q170).
@@ -203,17 +216,17 @@ scope {
 - Cost: one OS thread per source under `c11` and `posix` (tens to low hundreds of connections). A server with very many connections needs the readiness arms of Annex B, or an external event loop reached through FFI.
 
 ### 5.6 Constant initializers (Q125)
-A top-level `const` of `Atomic(T)`, `Mutex(T)` or `RwLock(T)` is how safe code shares mutable global state (`spec/language.md` §6.4, Q53). For that, the three constructors are *constant constructors*: `Atomic.new(c)`, `Mutex.new(c)` and `RwLock.new(c)` are compile-time constant expressions when their argument `c` is one, so they may initialize a top-level `const`:
+A top-level `const` of `Atomic(T)`, `Mutex(T)`, `RwLock(T)` or `Condvar` is how safe code shares mutable global state (`spec/language.md` §6.4, Q53). For that, the four constructors are *constant constructors*: `Atomic.new(c)`, `Mutex.new(c)` and `RwLock.new(c)` are compile-time constant expressions when their argument `c` is one, and `Condvar.new()` (Q182, no argument) always is, so they may initialize a top-level `const`:
 
 ```
 const HITS: Atomic(u64) = Atomic.new(0);
 const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
-- The compiler knows these three constructors by name (`Atomic.new` of `std/atomic`, `Mutex.new` and `RwLock.new` of `std/sync`, Q170); no other function, user or library, is a constant constructor.
-- The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
+- The compiler knows these four constructors by name (`Atomic.new` of `std/atomic`, `Mutex.new`, `RwLock.new` and `Condvar.new` of `std/sync`, Q170, Q182); no other function, user or library, is a constant constructor.
+- The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_COND_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
 - `Channel.new` allocates and is never a constant constructor.
-- **Global locks are never destroyed (Q143).** No drop runs for a top-level `const` or `var` (`spec/language.md` §6.4), so `sc_mutex_destroy` and `sc_rwlock_destroy` never run for a global lock. The payload `T` need not be `Zeroable` and may need a drop or contain `own(U)`; the constant initializer restricts the value, not the type, so `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);` is legal.
+- **Global locks are never destroyed (Q143).** No drop runs for a top-level `const` or `var` (`spec/language.md` §6.4), so `sc_mutex_destroy`, `sc_rwlock_destroy` and `sc_cond_destroy` never run for a global lock. The payload `T` need not be `Zeroable` and may need a drop or contain `own(U)`; the constant initializer restricts the value, not the type, so `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);` is legal.
 
 ---
 

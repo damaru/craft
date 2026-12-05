@@ -161,11 +161,11 @@ pub fn Vec(T: type).at_mut(a: lifetime, self: mut(a, Vec(T)), idx: usize) -> Opt
 pub fn Vec(T: type).first(a: lifetime, self: ref(a, Vec(T))) -> Option(ref(a, T));
 pub fn Vec(T: type).last(a: lifetime, self: ref(a, Vec(T))) -> Option(ref(a, T));
 pub fn Vec(T: type).last_mut(a: lifetime, self: mut(a, Vec(T))) -> Option(mut(a, T));
-pub fn Vec(T: type).swap_at(self: mut(Vec(T)), i: usize, j: usize)
+pub fn Vec(T: type).swap(self: mut(Vec(T)), i: usize, j: usize)
     requires(i < self.len() && j < self.len());                                // exchanges two elements; i == j is a no-op
 ```
 
-These are the "lookup that reports absence without trapping" that `language.md` §7.1 assigns to the library. (`swap_at` avoids the prelude name `swap`.)
+These are the "lookup that reports absence without trapping" that `language.md` §7.1 assigns to the library. (`Vec.swap` is a method, so it may reuse the prelude name `swap`, Q181; `v.swap(i, j)` is the method, the prelude `swap(a, b)` exchanges two borrows.)
 
 ### 5.5 Views
 
@@ -213,7 +213,7 @@ pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hash
 ## 6. Errors
 
 - `AllocErr` (`std/mem`): returned by `try_with_capacity` and `try_reserve`.
-- Traps (`language.md` §14.4): index out of bounds (`get*`, `set`), a failed `requires` (`insert`, `remove`, `swap_remove`, `swap_at`), allocation failure of the non-`try_` growth operations, `capacity overflow`.
+- Traps (`language.md` §14.4): index out of bounds (`get*`, `set`), a failed `requires` (`insert`, `remove`, `swap_remove`, `swap`), allocation failure of the non-`try_` growth operations, `capacity overflow`.
 - Diagnostics raised by misuse: E001 (a `^v` operation while a borrow is live), E015 (the same, naming the growth call), E505 (`v[i]` read of a non-`Copy` `T` with no `IndexRef` use, `get` of a non-`Copy` element, `Index` without `Copy(T)`), E002 (use of `v` after `for x in v` consumed it, or after a `push`'s argument moved), E013 (a `Vec(T)` of any `T` inside `gc(...)`, because `Vec` needs a drop), E320 (a `Vec` element or value in an arena allocation).
 
 ## 7. Safety
@@ -272,4 +272,4 @@ fn grow_safely(v: mut(Vec(text.String))) -> usize {
 5. **L-vec-5: higher-order and search operations.** `retain`, `map`, `sort_by`, `dedup_by`, `contains` need either a closure-passing convention for library methods (`ref(a, (A) -> R)` parameters) or `std/slice`. Recommended: keep them in `std/slice` over `[]T`/`^[]T`, reached through `as_slice`/`as_slice_mut`.
 6. **L-vec-6: no `Clone`, no equality.** Equality and order are **Resolved (Q140):** the operations take `ref` operands and `Vec(T)` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord`/`Hash` by delegation (§4). **Resolved (Q180):** `clone` stays inherent and `Copy`-only, there is no prelude `Clone` in v1 (C27 covers a future requirement), and `Vec.clone_by(f)` (and `Map.clone_by`) duplicate non-`Copy` elements with a caller-supplied function.
 7. **L-vec-7: home of `AllocErr`.** Resolved in consistency pass: `std/mem` declares `AllocErr` (`mem.md`); `std/vec`, `std/str`, `std/map` import it. **Resolved (Q170):** `AllocErr` stays a library type in `std/mem` (a `Copy` struct carrying `size: usize`; not a prelude type, because no builtin returns it), and `std/mem` is Tier 1 reduced to the slice helpers and `AllocErr`, importing only `std/error`; `Arc` left for `std/rc` and `Atomic` for `std/atomic`, so the tier-1/2 to tier-3 edge is gone. Home of `Error`/`ErrObj` (Q169): `std/vec` does not import `std/errobj`.
-8. **L-vec-8: `std/vec` and the prelude names.** The method name `swap_at` was chosen over `swap` to avoid reading as the prelude builtin; `Atomic.swap` (`concurrency.md` §5.3) shows methods may reuse the name. Recommended: allow `swap` and rename if the language confirms methods never clash.
+8. **L-vec-8: `std/vec` and the prelude names.** The method name `swap_at` was chosen over `swap` to avoid reading as the prelude builtin; `Atomic.swap` (`concurrency.md` §5.3) shows methods may reuse the name. Recommended: allow `swap` and rename if the language confirms methods never clash. **Resolved (Q181):** E209 covers unqualified items only, so methods may reuse prelude names; `swap_at` is renamed `Vec.swap`. The free function of `std/slice` stays `swap_at`, because a module-level function is an unqualified item.

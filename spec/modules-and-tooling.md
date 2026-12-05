@@ -43,7 +43,7 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 | `std/errobj` | `ErrObj` owned error object, `ErrFrom(own(ErrObj), F) where Error(F)`, the `errobj.here` front-end (`spec/errors.md` §3; Tier 2, imports `std/error`, `std/str`, `std/meta`, Q169) |
 | `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and the literal macro `json.lit(...)`, a `fn @` taking a compile-time constant string (`spec/dyn.md`, `spec/lib/json.md` §6.3, Q141) |
 | `std/setjmp` | `JmpBuf`, the `setjmp` intrinsic and `longjmp`, all `unsafe` (`spec/errors.md` §5) |
-| `std/sync` | `Mutex(T)`, `RwLock(T)`, `Channel(T)` (`spec/concurrency.md` §5); it imports `std/atomic` for `Atomic(T)` (Q170). The task operations (`Task`, `t.join()`, `t.cancel()`, `Cancelled`, `sleep`, `checkpoint`) are prelude names, not part of this module, and need no import (Q142). |
+| `std/sync` | `Mutex(T)`, `RwLock(T)`, `Condvar`, `Channel(T)` (`spec/concurrency.md` §5); it imports `std/atomic` for `Atomic(T)` (Q170). The task operations (`Task`, `t.join()`, `t.cancel()`, `Cancelled`, `sleep`, `checkpoint`) are prelude names, not part of this module, and need no import (Q142). |
 | `std/test` | assertions and the test runner, run by `safec test` (§5); the `test "name" { ... }` item itself is language syntax (`spec/language.md` §1.4, Q112) |
 
 ---

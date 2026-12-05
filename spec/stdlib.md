@@ -24,7 +24,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | Module | Spec | Status | Replaces (C stdlib) | Key contents |
 |---|---|---|---|---|
 | `std/mem` | [mem](lib/mem.md) | Candidate | `<string.h>` (`memcpy`/`memset`) | `AllocErr` (`{ size: usize }`, Q170), slice `copy`/`copy_within`/`fill`/`zero` |
-| `std/atomic` | [atomic](lib/atomic.md) | Specified (`concurrency.md` §5.3) | `<stdatomic.h>` | `Atomic(T)`, `Ordering`, `is_lock_free()` (moved from `std/sync`, Q170) |
+| `std/atomic` | [atomic](lib/atomic.md) | Specified (`concurrency.md` §5.3) | `<stdatomic.h>` | `Atomic(T)` (with `fetch_min`/`fetch_max`), `Ordering`, `fence(ord)`, `is_lock_free()` (moved from `std/sync`, Q170; Q182) |
 | `std/cell` | [cell](lib/cell.md) | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `validate` (checked; the unchecked view is the prelude `str.from_bytes`, B18), `is_valid`, `decode`, `encode`, `chars(s)` iterator (substitution of maximal subparts) |
 | `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping; `ErrObj` moved to `std/errobj` (Q169) |
@@ -64,7 +64,7 @@ Every module below is Tier 2 (it allocates; Q171). **Binding-backed** items (nam
 | Module | Spec | Status | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|---|
 | `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `BufReader`/`BufWriter`; binding-backed: `read_file`, `write_file`, `append_file`, `Stdin`/`Stdout`/`Stderr`, variadic `print`/`println`/`eprint`/`eprintln` macros (Q167; OS family and `c_stdio`). `IoErr`, `Reader`, `Writer` are in `std/rw` (Q171) |
-| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Channel(T)`; imports `std/atomic` (Q170); the thread binding always exists (`single` fallback), so nothing is E214 |
+| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)` (writer preference), `Condvar` (Q182), `Channel(T)`; imports `std/atomic` (Q170); the thread binding always exists (`single` fallback), so nothing is E214 |
 | `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items; binding-backed: the report to the standard streams |
 | `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename`, `canonicalize`, `exists` (all binding-backed: `sc_fs_*`) |
 | `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (Tier 2; textual only, no binding-backed item; filesystem-touching items are `std/fs`'s, Q171) |
