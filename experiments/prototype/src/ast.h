@@ -37,6 +37,10 @@ typedef enum Kind {
     S_BLOCK, S_DECL, S_RETURN, S_WHILE, S_IF, S_MATCH, S_ARM, S_UNSAFE,
     S_ASSIGN, S_EXPR, S_FOR, S_WHEN, S_BREAK, S_CONTINUE,
     X_UNSUPPORTED, X_OR, X_OR_ELSE, X_TRY,
+    /* G7: expression forms of grammar.md 2.8-2.10 the back end does not model; ast_gate rejects them
+       (E499). Keep X_TUPLE..X_PAT contiguous (ast.c names them in WHAT_EXPR). */
+    X_TUPLE, X_CLOSURE, X_TYPEARG, X_GSLIT, X_MCALL, X_START, X_SPAWN, X_SELECT, X_SELARM,
+    X_DYNLIST, X_DYNMAP, X_PAT,
     N_KINDS
 } Kind;
 
@@ -143,7 +147,7 @@ typedef struct NodeList {
  *   S_WHILE    a: cond          b: S_BLOCK
  *   S_IF       a: cond  b: then S_BLOCK  c: else S_BLOCK or NULL
  *   S_MATCH    a: scrutinee     list: S_ARM
- *   S_ARM      s: "default" or integer text   a: S_BLOCK
+ *   S_ARM      s: "default" or integer text   a: S_BLOCK   b: X_PAT for any other pattern (s NULL; gated)
  *   S_UNSAFE   a: S_BLOCK
  *   S_ASSIGN   s: "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=" or ">>="   a: lhs   b: rhs
  *   S_EXPR     a: expr          flag: 2 for a quote's tail expression (no ';')
@@ -164,6 +168,30 @@ typedef struct NodeList {
  *   X_OR       a: lhs   b: fallback expr           (`a or b`, level 11; gated as E499)
  *   X_OR_ELSE  a: lhs   s: binder or NULL  b: S_BLOCK   (`a or else [(p)] { }`; gated as E499)
  *   X_TRY      a: operand                          (`e?`; gated as E499)
+ *   G7 (all gated as E499; the name in parentheses):
+ *   X_TUPLE    list: elements (two or more)                                  (tuple)
+ *   X_CLOSURE  list: I_PARAM (s: name, a: type or NULL, flag 2: `var`)  a: result type or NULL
+ *              b: body (S_BLOCK, or an expression)
+ *              c: X_UNSUPPORTED "closure captures" (list: E_ID move, E_UN & or ^ over E_ID) or NULL (closure)
+ *   X_TYPEARG  a: type          a call argument that can only be a type: `[]u8`, `[N]T`, `_`, `(A) -> B`,
+ *                               `&[]T` (Q109)                                (type argument)
+ *   X_GSLIT    a: E_CALL (`Map(K, V)`) or E_DOT path (`m.Point`)  list: E_FINIT
+ *              s: "generic struct literal" or "qualified struct literal"
+ *   X_MCALL    a: receiver  s: method name  list: args   (`x.m(args)`)         (method call)
+ *   X_START    a: expr                                                         (start)
+ *   X_SPAWN    a: expr                                                         (spawn)
+ *   X_SELECT   list: X_SELARM                                                  (select)
+ *   X_SELARM   s: "timeout" | "cancelled" | "default" | NULL (recv/send)  a: X_PAT or NULL
+ *              b: op expression (the call) or the timeout duration   c: S_BLOCK
+ *   X_DYNLIST  list: elements        (`list[...]`, dynamic files only)         (dynamic list literal)
+ *   X_DYNMAP   list: E_FINIT (s NULL, a: key, b: value)  (`map{...}`)           (dynamic map literal)
+ *   X_PAT      s: "_" | "lit" | "range" | "name" | "variant" | "struct" | "tuple" | "or"
+ *              lit: a literal expr   range: a lo, b hi   name/variant/struct: a: E_ID (dotted path text in s)
+ *              variant/tuple/or: list: sub-patterns   struct: list: X_PAT (s: field name, a: its pattern,
+ *              NULL for the shorthand `f`), flag 1 when `..` ends the list
+ *              (match arm: S_ARM.b; select arm: X_SELARM.a)                    (pattern)
+ *   Other gated expressions reuse X_UNSUPPORTED with a: the statement node: "if expression",
+ *   "match expression", "block expression", "unsafe block expression", "when expression", "scope".
  */
 struct Node {
     Kind kind;

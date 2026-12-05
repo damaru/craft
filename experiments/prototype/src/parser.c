@@ -22,6 +22,8 @@ typedef struct Parser {
     int depth;
     int nostruct; /* 1 while parsing an if/while/match/for head: `Name {` opens the body */
     const Node *paren; /* the last parenthesised expression: `&(a[i..j])` is not a range borrow */
+    int dynamic;       /* the file starts with `pragma(dynamic);`: `list[` and `map{` are literals */
+    int guard;         /* parsing a match guard: `(x) =>` there ends the guard, it is not a closure */
 } Parser;
 
 static Node *expr(Parser *p);
@@ -30,6 +32,12 @@ static Node *type_(Parser *p);
 static Node *block(Parser *p);
 static Node *stmt(Parser *p);
 static Node *item(Parser *p);
+static Node *or_level(Parser *p);
+static Node *postfix(Parser *p);
+static Node *if_stmt(Parser *p, int line);
+static Node *match_stmt(Parser *p, int line);
+static Node *when_stmt(Parser *p, int line);
+static Node *gated_stmt(Parser *p, const Tok *t);
 static void push_item(Parser *p, NodeList *l, Node *it);
 
 _Noreturn static void failc(Parser *p, int code, int line, const char *fmt, ...)
@@ -169,22 +177,41 @@ static Node *unsupported(Parser *p, const char *what, int line)
     return n;
 }
 
-/* Consumes the balanced {...} token tree at the cursor. */
-static void skip_tree(Parser *p)
+/* Index of the token that closes the bracket at token k, or -1 (unbalanced or mismatched). */
+static long close_of(const Parser *p, size_t k)
+{
+    char stk[256];
+    int sp = 0;
+
+    for (size_t i = k; i < p->t.n; i++) {
+        const Tok *t = &p->t.v[i];
+        char c;
+
+        if (t->kind != TK_OP || t->len != 1)
+            continue;
+        c = t->p[0];
+        if (c == '(' || c == '[' || c == '{') {
+            if (sp == (int)sizeof stk)
+                return -1;
+            stk[sp++] = c == '(' ? ')' : c == '[' ? ']' : '}';
+        } else if (c == ')' || c == ']' || c == '}') {
+            if (sp == 0 || stk[--sp] != c)
+                return -1;
+            if (sp == 0)
+                return (long)i;
+        }
+    }
+    return -1;
+}
+
+/* The token tree at the `{` under the cursor must be balanced (grammar.md 2.10, E104): the body of a
+   quote and the branches of a when. Does not consume anything. */
+static void need_balanced(Parser *p, const char *what)
 {
     const Tok *open = peek(p);
-    int lvl = 0;
 
-    for (;;) {
-        const Tok *t = take(p);
-
-        if (t->kind == TK_EOF)
-            fail(p, open->line, "unbalanced '{' (no matching '}')");
-        if (tokis(t, "{"))
-            lvl++;
-        else if (tokis(t, "}") && --lvl == 0)
-            return;
-    }
+    if (tokis(open, "{") && close_of(p, p->i) < 0)
+        failc(p, 104, open->line, "unbalanced token tree in %s: '{' has no matching '}'", what);
 }
 
 /* ---- types -------------------------------------------------------------- */
@@ -537,6 +564,14 @@ static Node *cast_type(Parser *p)
 
 /* ---- expressions -------------------------------------------------------- */
 
+/* A token that can begin the element type of `[N]T{`. */
+static int arr_type_start(const Tok *t)
+{
+    if (t->kind == TK_ID)
+        return !is_reserved(t) || is_ctor(t) || tokis(t, "const");
+    return tokis(t, "&") || tokis(t, "^") || tokis(t, "[");
+}
+
 /* Called after `[`: a list [e, ...] or an array literal [N]T{e, ...}. */
 static Node *list_lit(Parser *p, const Tok *open)
 {
@@ -544,7 +579,7 @@ static Node *list_lit(Parser *p, const Tok *open)
     Node *first = expr(p);
 
     if (accept(p, "]")) {
-        if (peek(p)->kind == TK_ID || is_ctor(peek(p))) {
+        if (arr_type_start(peek(p))) {
             Node *at = mk(p, T_ARRAY, open->line);
 
             at->a = first;
@@ -576,6 +611,7 @@ static Node *quote_lit(Parser *p, const Tok *q)
     Node *e = mk(p, E_QUOTE, q->line);
     Node *b = mk(p, S_BLOCK, q->line);
 
+    need_balanced(p, "quote");
     expect(p, "{");
     p->quote++;
     while (!accept(p, "}")) {
@@ -591,13 +627,136 @@ static Node *quote_lit(Parser *p, const Tok *q)
     return e;
 }
 
-/* At `(` already taken: `(name) => {` starts a block literal. */
+/* At `(` already taken: `(name) => {` starts a block literal (compile-time code, E_LAMBDA). */
 static int lambda_ahead(Parser *p)
 {
     size_t i = p->i;
 
-    return i + 2 < p->t.n && p->t.v[i].kind == TK_ID && tokis(&p->t.v[i + 1], ")") &&
-           tokis(&p->t.v[i + 2], "=>");
+    return !p->guard && i + 3 < p->t.n && p->t.v[i].kind == TK_ID && tokis(&p->t.v[i + 1], ")") &&
+           tokis(&p->t.v[i + 2], "=>") && tokis(&p->t.v[i + 3], "{");
+}
+
+/* True when the group at token k (a `(`) is a function type `(A) -> R` and not a closure
+   `(a) -> R => body`: the closure has a `=>` right after its result type (Q107, Q109). */
+static int fn_type_at(const Parser *p, size_t k)
+{
+    long c = close_of(p, k);
+    int d = 0;
+
+    if (c < 0 || (size_t)c + 1 >= p->t.n || !tokis(&p->t.v[c + 1], "->"))
+        return 0;
+    for (size_t i = (size_t)c + 2; i < p->t.n; i++) {
+        const Tok *t = &p->t.v[i];
+
+        if (t->kind == TK_EOF)
+            return 1;
+        if (t->kind != TK_OP)
+            continue;
+        if (tokis(t, "(") || tokis(t, "[") || tokis(t, "{"))
+            d++;
+        else if (d > 0 && (tokis(t, ")") || tokis(t, "]") || tokis(t, "}")))
+            d--;
+        else if (d == 0 && tokis(t, "=>"))
+            return 0;
+        else if (d == 0 && (tokis(t, ",") || tokis(t, ")") || tokis(t, "]") || tokis(t, "}") || tokis(t, ";")))
+            return 1;
+    }
+    return 1;
+}
+
+/* At `(` already taken: the group is a closure parameter list when `use`, `->` or `=>` follows its
+   `)` (Q107); inside a match guard a bare `=>` ends the guard instead. */
+static int closure_ahead(Parser *p)
+{
+    long c = close_of(p, p->i - 1);
+    const Tok *n;
+
+    if (c < 0 || (size_t)c + 1 >= p->t.n)
+        return 0;
+    n = &p->t.v[c + 1];
+    return tokis(n, "use") || tokis(n, "->") || (tokis(n, "=>") && !p->guard);
+}
+
+/* closure = "(" [params] ")" [ "use" "[" captures "]" ] [ "->" type ] "=>" ( block | expr ); the `(`
+   is taken. */
+static Node *closure_lit(Parser *p, const Tok *open)
+{
+    Node *n = mk(p, X_CLOSURE, open->line);
+
+    while (!accept(p, ")")) {
+        Node *pa = mk(p, I_PARAM, peek(p)->line);
+
+        if (accept(p, "var"))
+            pa->flag = 2;
+        pa->s = id(p);
+        if (accept(p, ":"))
+            pa->a = type_(p);
+        list_push(p->ar, &n->list, pa);
+        if (!accept(p, ",")) {
+            expect(p, ")");
+            break;
+        }
+    }
+    if (tokis(peek(p), "use")) {
+        Node *cap = unsupported(p, "closure captures", peek(p)->line);
+
+        take(p);
+        expect(p, "[");
+        while (!accept(p, "]")) {
+            const Tok *t = peek(p);
+            Node *c;
+
+            if (tokis(t, "&") || tokis(t, "^")) {
+                take(p);
+                c = mk(p, E_UN, t->line);
+                c->s = text(p, t);
+                c->a = mk(p, E_ID, peek(p)->line);
+                c->a->s = id(p);
+            } else {
+                c = mk(p, E_ID, t->line);
+                c->s = id(p);
+            }
+            list_push(p->ar, &cap->list, c);
+            if (!accept(p, ",")) {
+                expect(p, "]");
+                break;
+            }
+        }
+        n->c = cap;
+    }
+    if (accept(p, "->"))
+        n->a = type_(p);
+    expect(p, "=>");
+    n->b = tokis(peek(p), "{") ? block(p) : expr(p);
+    return n;
+}
+
+/* After `(`: a grouping `(e)` or a tuple `(a, b, ...)` (Q108); `()` and `(a,)` are E111. */
+static Node *group_or_tuple(Parser *p, const Tok *open)
+{
+    Node *e, *tu;
+
+    if (tokis(peek(p), ")"))
+        failc(p, 111, open->line, "'()' is not an expression: there is no empty tuple (language.md 4.3d)");
+    e = expr(p);
+    if (!accept(p, ",")) {
+        expect(p, ")");
+        p->paren = e;
+        return e;
+    }
+    if (tokis(peek(p), ")"))
+        failc(p, 111, open->line, "a one-element tuple does not exist: write the element without a comma");
+    tu = mk(p, X_TUPLE, open->line);
+    list_push(p->ar, &tu->list, e);
+    for (;;) {
+        list_push(p->ar, &tu->list, expr(p));
+        if (!accept(p, ","))
+            break;
+        if (tokis(peek(p), ")"))
+            break;
+    }
+    expect(p, ")");
+    return tu;
 }
 
 static Node *lambda_lit(Parser *p, const Tok *open)
@@ -684,6 +843,163 @@ static Node *struct_lit(Parser *p, const Tok *name)
     return n;
 }
 
+/* dyn_literal (dyn.md 3): `list[ e, ... ]` after the `list` token, `map{ k: v, ... }` after `map`;
+   only in a dynamic file. */
+static Node *dyn_list(Parser *p, const Tok *t)
+{
+    Node *n = mk(p, X_DYNLIST, t->line);
+
+    expect(p, "[");
+    while (!accept(p, "]")) {
+        list_push(p->ar, &n->list, expr(p));
+        if (!accept(p, ",")) {
+            expect(p, "]");
+            break;
+        }
+    }
+    return n;
+}
+
+static Node *dyn_map(Parser *p, const Tok *t)
+{
+    Node *n = mk(p, X_DYNMAP, t->line);
+
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        Node *en = mk(p, E_FINIT, peek(p)->line);
+
+        en->a = expr(p);
+        expect(p, ":");
+        en->b = expr(p);
+        list_push(p->ar, &n->list, en);
+        if (!accept(p, ",")) {
+            expect(p, "}");
+            break;
+        }
+    }
+    return n;
+}
+
+static Node *pat_(Parser *p);
+
+/* select_arm = [ pattern "=" ] select_op "=>" block; select_op = postfix | timeout(e) | cancelled | default. */
+static Node *select_arm(Parser *p)
+{
+    Node *a = mk(p, X_SELARM, peek(p)->line);
+    const Tok *t = peek(p);
+    int eq = 0;
+
+    if (tokis(t, "timeout") && tokis(peek1(p), "(")) {
+        take(p);
+        take(p);
+        a->s = "timeout";
+        a->b = expr(p);
+        expect(p, ")");
+    } else if (tokis(t, "cancelled") && tokis(peek1(p), "=>")) {
+        take(p);
+        a->s = "cancelled";
+    } else if (tokis(t, "default") && tokis(peek1(p), "=>")) {
+        take(p);
+        a->s = "default";
+    } else {
+        int d = 0;
+
+        for (size_t i = p->i; i < p->t.n && p->t.v[i].kind != TK_EOF; i++) {
+            const Tok *u = &p->t.v[i];
+
+            if (tokis(u, "(") || tokis(u, "[") || tokis(u, "{"))
+                d++;
+            else if (tokis(u, ")") || tokis(u, "]") || tokis(u, "}"))
+                d--;
+            if (d < 0 || (d == 0 && (tokis(u, "=>") || tokis(u, ";"))))
+                break;
+            if (d == 0 && tokis(u, "=")) {
+                eq = 1;
+                break;
+            }
+        }
+        if (eq) {
+            a->a = pat_(p);
+            expect(p, "=");
+        }
+        a->b = postfix(p);
+    }
+    expect(p, "=>");
+    a->c = block(p);
+    return a;
+}
+
+/* select_expr = "select" "{" { select_arm } "}"; the `select` is taken and a `{` follows. */
+static Node *select_expr(Parser *p, const Tok *t)
+{
+    Node *n = mk(p, X_SELECT, t->line);
+
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        if (peek(p)->kind == TK_EOF)
+            unexpected(p, peek(p), "'}'");
+        list_push(p->ar, &n->list, select_arm(p));
+    }
+    return n;
+}
+
+/* The reserved and contextual words that begin a primary (grammar.md 2.8, 2.10); NULL when `t`
+   (already taken) is none of them. The block-bodied forms are statements the back end models, so in
+   expression position they are gated around the statement node. */
+static Node *special(Parser *p, const Tok *t)
+{
+    Node *e;
+    const char *what = NULL;
+
+    if (tokis(t, "start") || tokis(t, "spawn")) {
+        e = mk(p, tokis(t, "start") ? X_START : X_SPAWN, t->line);
+        e->a = or_level(p);
+        return e;
+    }
+    if (tokis(t, "if"))
+        what = "if expression";
+    else if (tokis(t, "match"))
+        what = "match expression";
+    else if (tokis(t, "{"))
+        what = "block expression";
+    else if (tokis(t, "unsafe") && tokis(peek(p), "{"))
+        what = "unsafe block expression";
+    else if (tokis(t, "when") && tokis(peek(p), "("))
+        what = "when expression";
+    else if (tokis(t, "scope") && (tokis(peek(p), "{") || tokis(peek(p), "timeout"))) {
+        p->i--;
+        return gated_stmt(p, t);
+    }
+    if (what) {
+        int ns = p->nostruct;
+
+        e = unsupported(p, what, t->line);
+        p->nostruct = 0;
+        if (tokis(t, "if"))
+            e->a = if_stmt(p, t->line);
+        else if (tokis(t, "match"))
+            e->a = match_stmt(p, t->line);
+        else if (tokis(t, "{")) {
+            p->i--;
+            e->a = block(p);
+        } else if (tokis(t, "unsafe")) {
+            e->a = block(p);
+        } else {
+            p->i--;
+            e->a = when_stmt(p, t->line);
+        }
+        p->nostruct = ns;
+        return e;
+    }
+    if (tokis(t, "select") && tokis(peek(p), "{") && !p->nostruct)
+        return select_expr(p, t);
+    if (p->dynamic && tokis(t, "list") && tokis(peek(p), "["))
+        return dyn_list(p, t);
+    if (p->dynamic && tokis(t, "map") && tokis(peek(p), "{") && !p->nostruct)
+        return dyn_map(p, t);
+    return NULL;
+}
+
 static Node *primary(Parser *p)
 {
     Tok *t = take(p);
@@ -701,8 +1017,13 @@ static Node *primary(Parser *p)
     }
     if (tokis(t, "["))
         return list_lit(p, t);
-    if (tokis(t, "(") && lambda_ahead(p))
-        return lambda_lit(p, t);
+    if (tokis(t, "(")) {
+        if (lambda_ahead(p))
+            return lambda_lit(p, t);
+        if (closure_ahead(p))
+            return closure_lit(p, t);
+        return group_or_tuple(p, t);
+    }
     if (t->kind == TK_NUM || t->kind == TK_FLOAT) {
         e = mk(p, E_NUM, t->line);
         e->s = text(p, t);
@@ -724,12 +1045,8 @@ static Node *primary(Parser *p)
     }
     if (tokis(t, "null"))
         return mk(p, E_NULL, t->line);
-    if (tokis(t, "(")) {
-        e = expr(p);
-        expect(p, ")");
-        p->paren = e;
+    if ((e = special(p, t)) != NULL)
         return e;
-    }
     if (is_reserved(t))
         reserved_fail(p, t);
     if (t->kind == TK_ID && !p->nostruct && struct_lit_ahead(p))
@@ -747,6 +1064,80 @@ static Node *primary(Parser *p)
     fail(p, t->line, "unexpected '%.*s' in expression", (int)t->len, t->p);
 }
 
+/* At the start of a call argument: is the term only a type (Q109)? A prefix `&`/`^` chain then `[]T`,
+   `[N]T` not followed by `{`, `_`, a function type `(A) -> R`, `const T` or a prefix word `own ptr T`. */
+static int type_only_ahead(Parser *p)
+{
+    size_t k = p->i;
+    const Tok *t;
+
+    while (tokis(&p->t.v[k], "&") || tokis(&p->t.v[k], "^") || tokis(&p->t.v[k], "&&"))
+        k++;
+    t = &p->t.v[k];
+    if (tokis(t, "[")) {
+        long c = close_of(p, k);
+
+        if (c < 0)
+            return 0;
+        if ((size_t)c == k + 1)
+            return 1;
+        if (!arr_type_start(&p->t.v[c + 1]))
+            return 0;
+        for (size_t i = k + 1, d = 0; i < (size_t)c; i++) {
+            const Tok *u = &p->t.v[i];
+
+            if (tokis(u, "(") || tokis(u, "[") || tokis(u, "{"))
+                d++;
+            else if (tokis(u, ")") || tokis(u, "]") || tokis(u, "}"))
+                d--;
+            else if (d == 0 && tokis(u, ","))
+                return 0;
+        }
+        for (size_t i = (size_t)c + 1; i < p->t.n; i++) {
+            const Tok *u = &p->t.v[i];
+
+            if (u->kind == TK_EOF || tokis(u, ",") || tokis(u, ")") || tokis(u, "]") || tokis(u, "}") ||
+                tokis(u, ";"))
+                return 1;
+            if (tokis(u, "{"))
+                return 0;
+            if (tokis(u, "(") || tokis(u, "[")) {
+                long e = close_of(p, i);
+
+                if (e < 0)
+                    return 1;
+                i = (size_t)e;
+            }
+        }
+        return 1;
+    }
+    if (tokis(t, "_"))
+        return tokis(&p->t.v[k + 1], ",") || tokis(&p->t.v[k + 1], ")");
+    if (tokis(t, "("))
+        return fn_type_at(p, k);
+    if (tokis(t, "const"))
+        return 1;
+    if (t->kind == TK_ID && is_ctor(t)) {
+        const Tok *n = &p->t.v[k + 1];
+
+        return n->kind == TK_ID || tokis(n, "[") || tokis(n, "&") || tokis(n, "^");
+    }
+    return 0;
+}
+
+/* arg_term = expr | type, one neutral term (Q109): a form that is only a type becomes X_TYPEARG; a name
+   or `name(args)` is parsed as an expression and elaborated later. */
+static Node *arg_term(Parser *p)
+{
+    Node *w;
+
+    if (!type_only_ahead(p))
+        return expr(p);
+    w = mk(p, X_TYPEARG, peek(p)->line);
+    w->a = type_(p);
+    return w;
+}
+
 static Node *call(Parser *p, Node *callee)
 {
     const Tok *open = take(p);
@@ -757,10 +1148,19 @@ static Node *call(Parser *p, Node *callee)
         fail(p, open->line, "include(<file>) is removed: use include(\"file.sc\") for SafeC source; "
              "a C header comes in with cinclude(\"header.h\")");
     if (!accept(p, ")")) {
-        list_push(p->ar, &n->list, expr(p));
-        while (accept(p, ","))
-            list_push(p->ar, &n->list, expr(p));
+        list_push(p->ar, &n->list, arg_term(p));
+        while (accept(p, ",")) {
+            if (tokis(peek(p), ")"))
+                break;
+            list_push(p->ar, &n->list, arg_term(p));
+        }
         expect(p, ")");
+    }
+    if (callee->kind == E_DOT) {
+        n->kind = X_MCALL;
+        n->s = callee->s;
+        n->a = callee->a;
+        n->line = callee->line;
     }
     return n;
 }
@@ -804,6 +1204,30 @@ static Node *subscript(Parser *p, Node *base)
     return n;
 }
 
+/* A struct literal after a type application `Map(K, V) { ... }` or a qualified name `m.T { ... }`
+   (the plain `Name { ... }` is E_SLIT, made by primary): `e` must be such a path. */
+static int type_path(const Node *e)
+{
+    if (e->kind != E_CALL && e->kind != E_DOT)
+        return 0;
+    if (e->kind == E_CALL)
+        e = e->a;
+    while (e->kind == E_DOT)
+        e = e->a;
+    return e->kind == E_ID;
+}
+
+static Node *gen_struct_lit(Parser *p, Node *head)
+{
+    Node *n = mk(p, X_GSLIT, head->line);
+    Node *sl = struct_lit(p, peek(p));
+
+    n->a = head;
+    n->s = head->kind == E_CALL ? "generic struct literal" : "qualified struct literal";
+    n->list = sl->list;
+    return n;
+}
+
 static Node *postfix(Parser *p)
 {
     Node *e = primary(p);
@@ -836,6 +1260,16 @@ static Node *postfix(Parser *p)
             take(p);
             q->a = e;
             e = q;
+        } else if (tokis(t, "{") && type_path(e)) {
+            if (p->nostruct) {
+                if (cond_lit_ahead(p))
+                    failc(p, 105, t->line, "struct literal in a condition needs parentheses: "
+                          "(T { ... })");
+                return e;
+            }
+            if (!struct_lit_ahead(p))
+                return e;
+            e = gen_struct_lit(p, e);
         } else {
             return e;
         }
@@ -983,12 +1417,29 @@ static void no_assign(Parser *p)
    or the place at the start of an assignment statement (the caller handles the operator). */
 static Node *lhs_expr(Parser *p)
 {
+    int ns = p->nostruct, ng = p->guard;
+    Node *e;
+
+    p->nostruct = 0;
+    p->guard = 0;
+    e = or_level(p);
+    p->nostruct = ns;
+    p->guard = ng;
+    return e;
+}
+
+/* The guard of a match arm: an expression where a `(x)` before `=>` is not a closure. */
+static Node *guard_expr(Parser *p)
+{
     int ns = p->nostruct;
     Node *e;
 
     p->nostruct = 0;
+    p->guard = 1;
     e = or_level(p);
+    p->guard = 0;
     p->nostruct = ns;
+    no_assign(p);
     return e;
 }
 
@@ -1043,6 +1494,168 @@ static Node *fn_body(Parser *p)
     return block_x(p, 1);
 }
 
+/* ---- patterns (grammar.md 2.7; G8 completes them) ------------------------------------------ */
+
+static Node *patn(Parser *p, const char *form, int line)
+{
+    Node *n = mk(p, X_PAT, line);
+
+    n->s = form;
+    return n;
+}
+
+/* [ "-" ] int_literal | char_literal | string_literal | true | false, as an expression node. */
+static Node *pat_lit(Parser *p)
+{
+    const Tok *t = peek(p);
+    Node *e;
+
+    if (accept(p, "-")) {
+        e = mk(p, E_UN, t->line);
+        e->s = "-";
+        if (peek(p)->kind != TK_NUM)
+            unexpected(p, peek(p), "an integer literal");
+        e->a = mk(p, E_NUM, peek(p)->line);
+        e->a->s = text(p, take(p));
+        return e;
+    }
+    take(p);
+    if (t->kind == TK_NUM) {
+        e = mk(p, E_NUM, t->line);
+        e->s = text(p, t);
+    } else if (t->kind == TK_STR) {
+        e = mk(p, E_STR, t->line);
+        e->s = text(p, t);
+    } else if (t->kind == TK_CHAR) {
+        e = unsupported(p, "char literal", t->line);
+    } else {
+        e = mk(p, E_BOOL, t->line);
+        e->s = tokis(t, "true") ? "1" : "0";
+    }
+    return e;
+}
+
+static Node *pat_single(Parser *p);
+
+/* pattern_list = pattern { "," pattern } [ "," ], up to the closing token `close` (taken). */
+static void pat_list(Parser *p, Node *host, const char *close)
+{
+    while (!accept(p, close)) {
+        list_push(p->ar, &host->list, pat_(p));
+        if (!accept(p, ",")) {
+            expect(p, close);
+            break;
+        }
+    }
+}
+
+/* field_pattern_list = field_pattern { "," field_pattern } [ "," ] [ ".." ] | ".."; the `{` is taken. */
+static void pat_fields(Parser *p, Node *host)
+{
+    while (!accept(p, "}")) {
+        Node *f;
+
+        if (accept(p, "..")) {
+            host->flag = 1;
+            expect(p, "}");
+            break;
+        }
+        f = patn(p, NULL, peek(p)->line);
+        f->s = id(p);
+        if (accept(p, ":"))
+            f->a = pat_(p);
+        list_push(p->ar, &host->list, f);
+        if (!accept(p, ",")) {
+            expect(p, "}");
+            break;
+        }
+    }
+}
+
+static Node *pat_single(Parser *p)
+{
+    const Tok *t = peek(p);
+    Node *n;
+
+    if (tokis(t, "_")) {
+        take(p);
+        return patn(p, "_", t->line);
+    }
+    if (tokis(t, "(")) {
+        take(p);
+        n = patn(p, "tuple", t->line);
+        list_push(p->ar, &n->list, pat_(p));
+        if (!accept(p, ","))
+            fail(p, t->line, "a tuple pattern has two or more patterns separated by ','");
+        if (tokis(peek(p), ")"))
+            failc(p, 111, t->line, "a one-element tuple pattern does not exist");
+        pat_list(p, n, ")");
+        return n;
+    }
+    if (tokis(t, "-") || t->kind == TK_NUM || t->kind == TK_CHAR || t->kind == TK_STR ||
+        tokis(t, "true") || tokis(t, "false")) {
+        Node *lo = pat_lit(p);
+
+        if (!accept(p, "..=")) {
+            n = patn(p, "lit", t->line);
+            n->a = lo;
+            return n;
+        }
+        n = patn(p, "range", t->line);
+        n->a = lo;
+        n->b = pat_lit(p);
+        return n;
+    }
+    if (t->kind == TK_ID && !is_reserved(t)) {
+        Node *path = mk(p, E_ID, t->line);
+        char *s = (char *)text(p, take(p));
+
+        while (tokis(peek(p), ".") && peek1(p)->kind == TK_ID && !is_reserved(peek1(p))) {
+            const char *q;
+            char *j;
+
+            take(p);
+            q = text(p, take(p));
+            j = arena_alloc(p->ar, strlen(s) + strlen(q) + 2);
+            sprintf(j, "%s.%s", s, q);
+            s = j;
+        }
+        path->s = s;
+        if (accept(p, "(")) {
+            n = patn(p, "variant", t->line);
+            n->a = path;
+            pat_list(p, n, ")");
+        } else if (tokis(peek(p), "{")) {
+            take(p);
+            n = patn(p, "struct", t->line);
+            n->a = path;
+            pat_fields(p, n);
+        } else {
+            n = patn(p, "name", t->line);
+            n->a = path;
+        }
+        return n;
+    }
+    if (is_reserved(t))
+        reserved_fail(p, t);
+    unexpected(p, t, "a pattern");
+}
+
+/* or_pattern = single { "|" single } */
+static Node *pat_(Parser *p)
+{
+    Node *n = pat_single(p);
+    Node *o;
+
+    if (!tokis(peek(p), "|"))
+        return n;
+    o = patn(p, "or", n->line);
+    list_push(p->ar, &o->list, n);
+    while (accept(p, "|"))
+        list_push(p->ar, &o->list, pat_single(p));
+    return o;
+}
+
 static const char *arm_pattern(Parser *p, int neg, const Tok *num)
 {
     char *s;
@@ -1069,16 +1682,22 @@ static Node *head_expr(Parser *p)
     return e;
 }
 
-/* The pattern of a match arm (grammar.md 2.7). G6 keeps the prototype's patterns: an integer literal,
-   optionally negative (the text goes to arm->s). G8 replaces this with the full pattern grammar. */
+/* The pattern of a match arm (grammar.md 2.7). An integer literal, optionally negative, alone keeps
+   the prototype's form (the text goes to arm->s); every other pattern is an X_PAT in arm->b, gated.
+   G8 models patterns in the checker. */
 static void pattern(Parser *p, Node *a)
 {
-    int neg = accept(p, "-");
-    const Tok *num = take(p);
+    size_t k = p->i + (tokis(peek(p), "-") ? 1 : 0);
+    const Tok *num = &p->t.v[k < p->t.n ? k : p->t.n - 1];
+    const Tok *nx = &p->t.v[k + 1 < p->t.n ? k + 1 : p->t.n - 1];
 
-    if (num->kind != TK_NUM)
-        fail(p, num->line, "match arm needs an integer literal or default");
-    a->s = arm_pattern(p, neg, num);
+    if (num->kind == TK_NUM && (tokis(nx, "=>") || tokis(nx, "if"))) {
+        int neg = accept(p, "-");
+
+        a->s = arm_pattern(p, neg, take(p));
+        return;
+    }
+    a->b = pat_(p);
 }
 
 /* arm = arm_head "=>" ( block | expr "," ); arm_head = "default" | pattern [ "if" expr ].
@@ -1097,7 +1716,7 @@ static Node *arm(Parser *p)
         if (tokis(peek(p), "if")) {
             take(p);
             a->c = unsupported(p, "match guard", t->line);
-            a->c->a = expr(p);
+            a->c->a = guard_expr(p);
         }
     }
     expect(p, "=>");
@@ -1344,6 +1963,7 @@ static Node *when_stmt(Parser *p, int line)
     expect(p, "(");
     n->a = expr(p);
     expect(p, ")");
+    need_balanced(p, "when");
     n->b = block(p);
     if (accept(p, "else")) {
         if (tokis(peek(p), "when") && tokis(peek1(p), "(")) {
@@ -1352,6 +1972,7 @@ static Node *when_stmt(Parser *p, int line)
             list_push(p->ar, &w->list, when_stmt(p, peek(p)->line));
             n->c = w;
         } else {
+            need_balanced(p, "when");
             n->c = block(p);
         }
     }
@@ -1431,8 +2052,9 @@ static Node *stmt(Parser *p)
         return when_stmt(p, t->line);
     if (tokis(t, "select") && tokis(peek1(p), "{")) {
         take(p);
-        skip_tree(p);
-        return unsupported(p, "select", t->line);
+        n = select_expr(p, t);
+        accept(p, ";");
+        return n;
     }
     if (tokis(t, ";")) {
         take(p);
@@ -2319,12 +2941,14 @@ static Node *item_body(Parser *p, int pub)
         expect(p, "(");
         n->a = expr(p);
         expect(p, ")");
+        need_balanced(p, "when");
         n->b = items_block(p);
         if (tokis(peek(p), "else") && tokis(peek1(p), "when")) {
             take(p);
             n->c = mk(p, I_PROGRAM, peek(p)->line);
             list_push(p->ar, &n->c->list, item_body(p, 0));
         } else if (accept(p, "else")) {
+            need_balanced(p, "when");
             n->c = items_block(p);
         }
         return n;
@@ -2387,10 +3011,10 @@ static Node *item_body(Parser *p, int pub)
     if (t->kind == TK_ID && !is_reserved(t) && (tokis(peek1(p), "(") || tokis(peek1(p), "."))) {
         n = mk(p, I_CALL, t->line);
         n->a = expr(p);
-        if (n->a->kind != E_CALL)
+        if (n->a->kind != E_CALL && n->a->kind != X_MCALL)
             fail(p, t->line, "top-level expression must be a compile-time call");
         expect(p, ";");
-        if (n->a->a->kind != E_ID)
+        if (n->a->kind == X_MCALL || n->a->a->kind != E_ID)
             return unsupported(p, "qualified compile-time call", t->line);
         return n;
     }
@@ -2414,6 +3038,8 @@ static Node *item(Parser *p)
                      "an item pragma has no ';' (grammar.md 2.1)");
             take(p);
             n->flag = 1;
+            if (strcmp(n->s, "pragma(dynamic)") == 0)
+                p->dynamic = 1;
             return n;
         }
         if (!g)

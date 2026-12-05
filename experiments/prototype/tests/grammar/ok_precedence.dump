@@ -113,15 +113,14 @@ program
       - decl l1
         b: field-access len
           a: slice-range ..
-            a: call
-              a: field-access h
-                a: field-access g
-                  a: index
-                    a: call
-                      a: id f
-                      - id a
-                      - id b
-                    b: id i
+            a: method-call h
+              a: field-access g
+                a: index
+                  a: call
+                    a: id f
+                    - id a
+                    - id b
+                  b: id i
               - id c
             b: num 1
             c: id n

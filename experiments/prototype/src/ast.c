@@ -175,6 +175,9 @@ static const char *const KIND_NAME[N_KINDS] = {
     [S_FOR] = "for", [S_WHEN] = "when", [S_BREAK] = "break", [S_CONTINUE] = "continue",
     [X_UNSUPPORTED] = "unsupported",
     [X_OR] = "or-fallback", [X_OR_ELSE] = "or-else-handler", [X_TRY] = "try",
+    [X_TUPLE] = "tuple", [X_CLOSURE] = "closure", [X_TYPEARG] = "type-arg", [X_GSLIT] = "gen-struct-literal",
+    [X_MCALL] = "method-call", [X_START] = "start", [X_SPAWN] = "spawn", [X_SELECT] = "select",
+    [X_SELARM] = "select-arm", [X_DYNLIST] = "dyn-list", [X_DYNMAP] = "dyn-map", [X_PAT] = "pattern",
 };
 
 static void dump_node(FILE *fp, const Node *n, int depth, const char *label)
@@ -213,6 +216,13 @@ static const char *const TYPE_WHAT[] = {
     "result type T or E", "type hole _", "const pointee type", "dyn bound type argument",
 };
 
+/* E499 construct names of the gated expression kinds X_TUPLE..X_PAT, in enum order (a node's own s
+   refines X_GSLIT). */
+static const char *const WHAT_EXPR[] = {
+    "tuple", "closure", "type argument", "generic struct literal", "method call", "start", "spawn",
+    "select", "select arm", "dynamic list literal", "dynamic map literal", "pattern",
+};
+
 /* E499 construct names of the gated item kinds I_VAR..I_GENERICS, in enum order (item_what refines
    some of them from the node). */
 static const char *const WHAT_ITEM[] = {
@@ -245,7 +255,8 @@ static const Node *find_unsup(const Node *n)
     const Node *r;
 
     if (n->kind == X_UNSUPPORTED || n->kind == X_OR || n->kind == X_OR_ELSE || n->kind == X_TRY ||
-        (n->kind >= T_QUAL && n->kind <= T_DYN) || (n->kind >= I_VAR && n->kind <= I_GENERICS))
+        (n->kind >= T_QUAL && n->kind <= T_DYN) || (n->kind >= I_VAR && n->kind <= I_GENERICS) ||
+        (n->kind >= X_TUPLE && n->kind <= X_PAT))
         return n;
     if (n->a && (r = find_unsup(n->a)) != NULL)
         return r;
@@ -270,6 +281,8 @@ int ast_gate(const Node *n, const char *file, FILE *err)
            u->kind == X_TRY ? "? propagation" :
            u->kind >= T_QUAL && u->kind <= T_DYN ? TYPE_WHAT[u->kind - T_QUAL] :
            u->kind >= I_VAR && u->kind <= I_GENERICS ? item_what(u) :
+           u->kind == X_GSLIT && u->s ? u->s :
+           u->kind >= X_TUPLE && u->kind <= X_PAT ? WHAT_EXPR[u->kind - X_TUPLE] :
            u->s ? u->s : "construct";
     fprintf(err, "%s:%d: error[E499]: not supported by the prototype: %s\n",
             u->file ? u->file : file, u->line, what);
