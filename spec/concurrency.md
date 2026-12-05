@@ -14,7 +14,7 @@ SafeC uses **lexical structured concurrency** without `async`/`await` function c
 - No task may outlive its enclosing `scope`. Leaving `scope` (normally, by `return`/`break`/`continue`, by timeout, or by child failure) cancels unfinished children, waits for all children to exit, and runs deterministic owner drops (`own(T)` and `Drop` types).
 - No detached task primitive exists in safe code.
 - **Dual execution backend:**
-  - In **static C99** output, `scope` runs its children on scoped OS threads, giving true CPU parallelism with compile-time data-race freedom. The generated code stays C99: `scope`, `start`, `spawn`, `join`, `cancel`, `checkpoint`, timeouts, and the primitives of §5 lower to calls into the **libsafec thread binding**, and the generated C never includes `<threads.h>`, `<stdatomic.h>`, or `<pthread.h>` (language.md §0.3, Q62).
+  - In **static C99** output, `scope` runs its children on scoped OS threads, giving true CPU parallelism with compile-time data-race freedom. The generated code stays C99: `scope`, `start`, `spawn`, `t.join()`, `t.cancel()`, `checkpoint`, timeouts, and the primitives of §5 lower to calls into the **libsafec thread binding**, and the generated C never includes `<threads.h>`, `<stdatomic.h>`, or `<pthread.h>` (language.md §0.3, Q62).
   - **Thread binding.** The binding is a platform-specific part of libsafec, compiled separately and linked explicitly, like the GC binding (language.md §11.4). It is implemented with C11 `<threads.h>` and `<stdatomic.h>`, with POSIX threads, or with another platform API; that choice is internal to the binding. Its interface header is C99: it declares opaque storage types (for a task, a mutex, a reader-writer lock, a channel, and an atomic cell of each width) whose size and alignment the binding fixes for its platform, and it declares every operation as an ordinary C99 function; the names, storage types and initializers are fixed in §7 (Q132). A program that uses `scope` or any type of §5 is in the platform-binding portability tier of language.md §0.3 (Q61); a program that does not links nothing for concurrency.
   - An implementation may offer an option to emit C11 atomics or thread calls inline instead of binding calls. Output built with that option is C11, outside design rule 5, and the build report says so.
   - For a program run in the interpreter (dynamic files, `spec/dyn.md`), `scope` runs on a cooperative scheduler with non-blocking reactor I/O.
@@ -27,14 +27,14 @@ SafeC uses **lexical structured concurrency** without `async`/`await` function c
 - **Contextual keyword (1):** `timeout`, recognised only immediately after `scope` (`scope timeout(dur) { ... }`).
 - **Duration literals:** a decimal integer literal immediately followed by `ms`, `s`, `m`, or `h` (e.g. `250ms`, `5s`) is a duration value in milliseconds (`u64`); the lexical rule is `spec/language.md` §5 (Q112).
 - **Contextual special form:** `select { ... }` (§5.5), recognised where an expression or statement starts and `select` is followed by `{` (Q125).
-- **Library functions (not keywords), in `std/sync`:** `join(t)`, `cancel(t)`, `sleep(dur)`, `checkpoint()`. The unit-like struct `Cancelled` is declared there too.
+- **Prelude items (not keywords, no import, Q142):** the task operations are methods of the prelude type `Task(s, R)`: `t.join()` and `t.cancel()` (qualified form `Task.join(t)`, by the method desugaring of `spec/language.md` §6.7). The current-task operations `sleep(dur: u64)` and `checkpoint()` are bare prelude names reserved under Q86 (E209 for a user item of that name); POSIX `sleep` is reached only through a qualified `cinclude`. `Task` and the unit-like struct `Cancelled` are compiler-known prelude declarations, like `Option` and `Result`, and reserved type names. None of them is declared in `std/sync`. They need only a thread binding (the `single` fallback suffices, §7.6); `sleep`, `scope timeout(...)` and a timed `select` arm also need a clock (§7.1).
 
 ```
 const r = scope timeout(5s) {
     const a = start fetch(&cfg, "a");    // fetch returns Result(Page, NetErr)
     const b = spawn fetch(&cfg, "b");
     // join gives Result(Result(Page, NetErr), Cancelled)
-    match (join(a), join(b)) {
+    match (a.join(), b.join()) {
         (Ok(Ok(x)), Ok(Ok(y))) => { merge(x, y) }
         default => { Merged.empty() }
     }
@@ -43,7 +43,7 @@ const r = scope timeout(5s) {
 
 ### `start` vs `spawn` (error ownership)
 - `start expr` launches a child task in the innermost enclosing `scope` whose failure is **owned by the scope**. A `start` child *fails* when its expression has type `Result(T, E)` and it returns `Err(e)`; the scope then cancels all sibling tasks and its own body (§4), waits for them, and evaluates to `Err(e)`. A child whose type is not a `Result` cannot fail this way. A trap ends the process (§6).
-- `spawn expr` launches a child task in the innermost enclosing `scope` whose failure is **owned by the task handle**: a failure does not cancel siblings and is delivered only to the caller of `join(t)`, inside the task's result value.
+- `spawn expr` launches a child task in the innermost enclosing `scope` whose failure is **owned by the task handle**: a failure does not cancel siblings and is delivered only to the caller of `t.join()`, inside the task's result value.
 - Both `start` and `spawn` are equally bounded by the enclosing `scope`. Calling `start` or `spawn` outside any `scope` is a compile-time error.
 
 ### Value of a `scope` (Q125)
@@ -54,9 +54,11 @@ const r = scope timeout(5s) {
 - A scope of type `Result(V, E)` whose value is discarded (in statement position, or bound to `_`) is a warning (lint `unused_scope_result`). Propagating it from a function returning `Result(U, E)` is written `scope { ... }?`.
 - A `timeout(d)` that expires cancels the scope's tasks and body in the same way, but is not a failure: the scope's value is still determined by the rules above, and the body sees `Err(Cancelled)` from its cancellable operations.
 
-### `join(t)` (Q125)
-- `join(t: Task(s, R)) -> Result(R, Cancelled)`. `R` is the task's result type exactly as written, with no flattening: a task returning `Result(T, E)` gives `Result(Result(T, E), Cancelled)`.
-- It returns `Err(Cancelled)` when the task was cancelled before producing its value (by `cancel(t)`, a timeout, or a sibling `start` failure), and also when the joining task is itself cancelled while it waits. It consumes `t`. A task that is never joined is joined, and its value dropped, at the scope's barrier (§4).
+### Task operations: `t.join()` and `t.cancel()` (Q125, Q142)
+- `fn Task.join(self: Task(s, R)) -> Result(R, Cancelled)` consumes the handle. `R` is the task's result type exactly as written, with no flattening: a task returning `Result(T, E)` gives `Result(Result(T, E), Cancelled)`.
+- It returns `Err(Cancelled)` when the task was cancelled before producing its value (by `t.cancel()`, a timeout, or a sibling `start` failure), and also when the joining task is itself cancelled while it waits. A task that is never joined is joined, and its value dropped, at the scope's barrier (§4).
+- `fn Task.cancel(self: ref(Task(s, R)))` sets the task's cancellation flag; the handle stays joinable.
+- `sleep(dur: u64) -> Result(void, Cancelled)` and `checkpoint() -> Result(void, Cancelled)` (§4) act on the calling task. **Clock capability:** the binding declares `SC_HAS_CLOCK` (`target.HAS_CLOCK`, §7.1); without it, `sleep`, `scope timeout(...)` and a timed `select` arm are E200 at the use site, naming the capability, and everything else stays available. Under `single` with a clock, `sleep` blocks the only thread and returns `Err(Cancelled)` early if the scope deadline passes (§7.6).
 
 ---
 
@@ -96,12 +98,13 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
 
 ## 4. Cancellation, timeouts, and cleanup
 
-- **Cooperative cancellation:** `cancel(t)`, a scope timeout, or a `start` failure (§2) sets the cancellation flag of the affected tasks and, for a scope-wide cancellation, of the scope's body. There is no unwinding: cancellation is observed only at the *cancellable operations*, which report it in their result (Q125):
-  - `join(t) -> Result(R, Cancelled)` (§2);
+- **Cooperative cancellation:** `t.cancel()`, a scope timeout, or a `start` failure (§2) sets the cancellation flag of the affected tasks and, for a scope-wide cancellation, of the scope's body. The body of a `scope` counts as a task: it has its own flag, hook and slot (§7.4), and `sc_scope_cancel`, a timeout or a sibling failure fires the hooks of every task of the scope and of nested scopes (Q144). There is no unwinding: cancellation is observed only at the *cancellable operations*, which report it in their result (Q125):
+  - `t.join() -> Result(R, Cancelled)` (§2);
   - `sleep(d: u64) -> Result(void, Cancelled)` (a `void` payload, constructed `Ok()`, `spec/language.md` §4.3c, Q126);
   - `checkpoint() -> Result(void, Cancelled)`, which returns at once;
   - `Channel` `send` and `recv`, `Mutex.lock`, `RwLock.read`/`write` (§5), and the `cancelled` arm of `select` (§5.5);
   - `libsafec` I/O functions that are documented as cancellable.
+  The non-cancellable twins `Mutex.lock_nc`, `RwLock.read_nc` and `RwLock.write_nc` (§5.1, §5.2, Q144) never report cancellation.
   Once the flag is set, every later cancellable operation in that task returns its cancelled result without blocking. A task that never performs one runs to completion. The task code propagates cancellation with `?` or handles it.
 - **Blocking foreign calls are not cancellable.** A foreign function (§13.3 of `spec/language.md`) or a non-cancellable `libsafec` call that blocks does not observe the flag, so a `scope timeout(d)` waits at its barrier until such a call returns, which may be never. A program that needs a bounded wait uses non-blocking foreign calls, or a cancellable `libsafec` wrapper.
 - **Deterministic drops:** when a task is cancelled or finishes, its local owners (`own(T)` and `Drop` types) are dropped in reverse declaration order (`borrow-checker.md` §10.3) before the scope's join barrier completes.
@@ -121,6 +124,7 @@ Data-owning mutual exclusion lock (lowers to a C struct holding the thread bindi
 - `Mutex.new(val: T) -> Mutex(T)` — moves `val` into the mutex.
 - `m.lock() -> Result(MutexGuard(a, T), Cancelled)` (receiver `self: ref(a, Mutex(T))`) — blocks until acquired, or returns `Err(Cancelled)` if the task is cancelled while it waits (§4); the guard is tied to `a`.
 - `m.try_lock() -> Option(MutexGuard(a, T))` — non-blocking acquisition.
+- `m.lock_nc() -> MutexGuard(a, T)` (Q144) — the non-cancellable twin of `lock`: it returns the guard directly and never reports cancellation. It can block a cancelled task indefinitely, so it is for short critical sections and logging.
 - `MutexGuard(a, T)` satisfies `Deref(MutexGuard(a, T), T)` and `DerefMut` (`spec/language.md` §7.2, Q155): `&g` yields `ref(_, T)` and `^g` yields `mut(_, T)` (requiring a `var` binding, as in `var g = m.lock()?;`), a shared or exclusive loan on the place `g` for the result's lifetime; field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321): its operations are consuming associated functions such as `MutexGuard.unlock(g)`. `MutexGuard` satisfies `Drop` (`spec/language.md` §9.8): dropping `g` at scope exit (`borrow-checker.md` §10.3), or with `drop(g)`, releases the lock. Because `T` is unreachable except through a live guard, unsynchronized access is a compile-time error.
 - `MutexGuard(a, T)` is **not** `Send`: a lock must be released by the same task that acquired it.
 
@@ -129,6 +133,7 @@ Reader-writer lock (lowers to a C struct holding the thread binding's opaque rea
 - `RwLock.new(val: T) -> RwLock(T)` (requires `T: Send` and `T: Sync` for `RwLock(T): Sync`).
 - `rw.read() -> Result(ReadGuard(a, T), Cancelled)` — shared access: `ReadGuard` satisfies `Deref` only (`&g` is `ref(_, T)`).
 - `rw.write() -> Result(WriteGuard(a, T), Cancelled)` — exclusive access: `WriteGuard` satisfies `Deref` and `DerefMut` (`^g` is `mut(_, T)`).
+- `rw.read_nc() -> ReadGuard(a, T)` and `rw.write_nc() -> WriteGuard(a, T)` (Q144) — the non-cancellable twins of `read` and `write`, with the same properties as `Mutex.lock_nc` (§5.1). Every blocking lock acquisition has a `_nc` twin; channel operations and `join` do not (`sc_scope_exit` is already non-cancellable, and cleanup uses `try_send`).
 - Guards declare no `self` methods (E321); see §5.1 and `spec/language.md` §7.2 (Q155).
 - Guards satisfy `Drop`, unlock on scope-end drop or `drop(g)`, and are not `Send`.
 
@@ -175,6 +180,28 @@ select {
 - Cancellation is observed only through the `cancelled` arm. A `select` that can wait (it has no `default` arm) must have a `cancelled` arm; omitting it is error E316. `select` is an expression when every arm block has a tail value of one type (§7.7).
 - In lowering, `select` is a call into the thread binding's multi-wait operation (§1).
 
+**Waiting for an OS handle and a channel (Q150).** `select` waits on channels, timeouts and cancellation only; there is no arm for "socket readable" (Annex B of `spec/language.md` records the design for readiness arms). The pattern for v1 is one **reader task** per source that feeds a channel. The reader returns `void` and reports errors as data on the channel (`Channel(Result(Bytes, IoErr))`, or an `enum Event { Data(...), Eof, Failed(IoErr) }`), so its death does not fail the scope:
+
+```
+scope {
+    const events = Channel(Event).new(16);
+    const reader = spawn pump(&sock, &events);      // loops on sock.read, sends Data / Eof / Failed
+    loop {
+        select {
+            ev = events.recv() => { handle(ev) }
+            cmd = cmds.recv() => { apply(cmd) }
+            cancelled => { break; }
+        }
+    }
+    reader.cancel();                                 // explicit: the scope joins every child at its end
+}
+```
+
+- Use `spawn` and call `reader.cancel()` before leaving the scope: scope exit joins every child, and a reader blocked in a socket read ends only when it is cancelled. Since Q144 socket reads are cancellable through the OS binding's wake object, so `cancel()` returns the reader promptly (`spec/lib/os.md` §9.2).
+- Alternative shape: a `start` reader whose function returns `Err` when the connection fails cancels its siblings and ends the session, which is what a program wants when the reader's death should end everything.
+- Only wakeable handles (sockets, pipes) are cancellation points. Reads of regular files and `getaddrinfo` are not (`spec/lib/os.md` §9.2), so a reader on them is not cancelled until the call returns.
+- Cost: one OS thread per source under `c11` and `posix` (tens to low hundreds of connections). A server with very many connections needs the readiness arms of Annex B, or an external event loop reached through FFI.
+
 ### 5.6 Constant initializers (Q125)
 A top-level `const` of `Atomic(T)`, `Mutex(T)` or `RwLock(T)` is how safe code shares mutable global state (`spec/language.md` §6.4, Q53). For that, the three constructors are *constant constructors*: `Atomic.new(c)`, `Mutex.new(c)` and `RwLock.new(c)` are compile-time constant expressions when their argument `c` is one, so they may initialize a top-level `const`:
 
@@ -202,8 +229,10 @@ This section fixes the C99 interface between generated code and the libsafec thr
 
 ### 7.1 Header and ABI check
 - The interface header is `safec_thread.h`. It is C99, includes only `<stddef.h>` and `<stdint.h>`, and every name it declares starts with `sc_` or `SC_`.
-- It defines `SC_THREAD_ABI` (an integer, `1` for this version) and declares the object `extern const int sc_thread_abi_1;`. Every unit that uses concurrency references that object, so linking against a binding built for another ABI version fails at link time (a build failure of `spec/language.md` §15.2, E406).
-- A program selects one binding at link time with `safec build --thread-binding=NAME` (`spec/modules-and-tooling.md` §5); the default is the platform's first available reference binding in the order of §7.6.
+- It defines `SC_THREAD_ABI` (an integer, `1` for this version) and declares the object `extern const int sc_thread_abi_1;`. Every unit that uses concurrency references that object, so linking against a binding built for another ABI version fails at link time (a build failure of `spec/language.md` §15.2, E406). The OS binding's object references `sc_thread_abi_1` as well (`spec/lib/os.md` §9.2), so an OS binding built against another thread ABI is E406 too (Q144).
+- **ABI policy (Q144).** ABI 1 is frozen at the first libsafec release. Additions made before then keep `sc_thread_abi_1`; after the freeze any change or addition defines `sc_thread_abi_2` and a new `SC_THREAD_ABI` value, and a binding may define several markers (`sc_thread_abi_1`, `sc_thread_abi_2`) to serve units built for either.
+- A program selects one binding at link time with `safec build --thread-binding=NAME` (`spec/modules-and-tooling.md` §5); the default comes from the target preset, and the `single` fallback is last in the order of §7.6. Using any OS-binding module links a thread binding too (Q144).
+- **Capability macros.** The header defines `SC_THREAD_PARALLEL` (1 when tasks run on more than one thread; `target.HAS_THREADS` is derived from it) and `SC_HAS_CLOCK` (1 when the binding can sleep and measure a deadline; `target.HAS_CLOCK`). Without `SC_HAS_CLOCK`, `sleep`, `scope timeout(...)` and a timed `select` arm are E200 at the use site, naming the capability (§2, Q142). The table of all capability macros is in `spec/modules-and-tooling.md` §5.
 
 ### 7.2 Opaque storage types
 Each concurrency object has an opaque storage type, embedded inline in the generated C struct of its SafeC type (for example `Mutex(T)` lowers to `struct { sc_mutex_t lock; T value; }`):
@@ -234,10 +263,12 @@ Task entry functions have type `typedef void (*sc_task_fn)(void *env);`. The gen
 | Scope | `void sc_scope_enter(sc_scope_t *s, uint64_t deadline_ms)` (0 for no timeout); `void sc_scope_cancel(sc_scope_t *s)`; `void sc_scope_exit(sc_scope_t *s)` (joins every child; never cancellable, never fails) |
 | Task | `int sc_task_start(sc_scope_t *s, sc_task_t *t, sc_task_fn fn, void *env)`; `int sc_task_join(sc_task_t *t)` (waits for the child; `SC_CANCELLED` if the caller is cancelled while it waits, the child is then joined at scope exit); `void sc_task_cancel(sc_task_t *t)` |
 | Current task | `int sc_checkpoint(void)` (`SC_OK` or `SC_CANCELLED`); `int sc_sleep_ms(uint64_t ms)` |
-| Mutex | `int sc_mutex_lock(sc_mutex_t *m)`; `int sc_mutex_trylock(sc_mutex_t *m)`; `void sc_mutex_unlock(sc_mutex_t *m)`; `void sc_mutex_destroy(sc_mutex_t *m)` |
-| Reader-writer lock | `sc_rwlock_read`, `sc_rwlock_write`, `sc_rwlock_try_read`, `sc_rwlock_try_write` (each `int f(sc_rwlock_t *)`); `sc_rwlock_read_unlock`, `sc_rwlock_write_unlock`, `sc_rwlock_destroy` (each `void f(sc_rwlock_t *)`) |
+| Initialisation (Q148) | `void sc_thread_init(void)`: called once by `sc_program_init` (`spec/language.md` §2.4); sets up the main task's flag and slot (below) and registers the main thread with the GC binding when one is linked |
+| Mutex | `int sc_mutex_lock(sc_mutex_t *m)`; `int sc_mutex_lock_nc(sc_mutex_t *m)`; `int sc_mutex_trylock(sc_mutex_t *m)`; `void sc_mutex_unlock(sc_mutex_t *m)`; `void sc_mutex_destroy(sc_mutex_t *m)` |
+| Reader-writer lock | `sc_rwlock_read`, `sc_rwlock_write`, `sc_rwlock_read_nc`, `sc_rwlock_write_nc`, `sc_rwlock_try_read`, `sc_rwlock_try_write` (each `int f(sc_rwlock_t *)`); `sc_rwlock_read_unlock`, `sc_rwlock_write_unlock`, `sc_rwlock_destroy` (each `void f(sc_rwlock_t *)`) |
 | Atomic, for n in 8, 16, 32, 64 | `uintN_t sc_atomicN_load(const sc_atomicN_t *a, int ord)`; `void sc_atomicN_store(sc_atomicN_t *a, uintN_t v, int ord)`; `uintN_t sc_atomicN_swap(...)`; `int sc_atomicN_cas(sc_atomicN_t *a, uintN_t *expected, uintN_t desired, int ok, int fail)` (1 on success; on failure stores the current value in `*expected` and returns 0); `sc_atomicN_fetch_add`, `_fetch_sub`, `_fetch_and`, `_fetch_or`, `_fetch_xor` (each returns the previous value); `int sc_atomicN_is_lock_free(void)` |
 | Channel | `int sc_chan_new(sc_chan_t **out, size_t elem_size, size_t elem_align, size_t cap)`; `int sc_chan_send(sc_chan_t *c, const void *elem)`; `int sc_chan_recv(sc_chan_t *c, void *out)`; `int sc_chan_try_recv(sc_chan_t *c, void *out)`; `void sc_chan_close(sc_chan_t *c)`; `void sc_chan_free(sc_chan_t *c)` |
+| Cancellation hooks (for other bindings, Q144) | `int sc_task_cancelled(void)`; `int64_t sc_task_budget_ms(void)`; `int sc_task_on_cancel(void (*hook)(void *), void *arg)`; `void sc_task_off_cancel(void)`; `void **sc_task_slot(void)`; `void sc_task_slot_dtor(void (*dtor)(void *))` (semantics in the list below) |
 | Select | `int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default)`, where `sc_select_arm` is `struct { int kind; sc_chan_t *chan; void *buf; int status; }` with `kind` `SC_ARM_RECV` or `SC_ARM_SEND`; it returns the index of the arm that completed (with that arm's `status` set), or `SC_SELECT_TIMEOUT`, `SC_SELECT_CANCELLED` or `SC_SELECT_DEFAULT` (all negative) |
 
 - **Signed and narrow types.** Atomics operate on unsigned bit patterns; the generated code converts signed values with the two's-complement rule of `spec/language.md` §4.1. `Atomic(bool)` uses `sc_atomic8_t` holding 0 or 1, and `fetch_not` is `fetch_xor` with 1. An atomic of a `c_*` type uses the width of that type on the target.
@@ -245,6 +276,15 @@ Task entry functions have type `typedef void (*sc_task_fn)(void *env);`. The gen
 - **Resource failure.** `sc_task_start` returns `SC_NOMEM` when no thread can be created, and `sc_chan_new` when no memory is available. The generated code traps on `sc_task_start` failure (`spec/language.md` §14.4); `Channel.new` aborts on `SC_NOMEM` like `box` (§11.2 of `spec/language.md`).
 - **Traps in tasks.** A trap in any thread runs the trap routine of `spec/language.md` §14.4 and ends the process (§6). The binding does not catch it.
 - **GC cooperation.** When the program also links the GC binding (`spec/language.md` §11.4), the thread binding registers each thread it creates with the GC binding before running the task and unregisters it after, through the GC binding's thread-registration operations. A pairing of thread and GC bindings that cannot do this is rejected at link time.
+- **Non-cancellable acquisitions (Q144).** `sc_mutex_lock_nc`, `sc_rwlock_read_nc` and `sc_rwlock_write_nc` never return `SC_CANCELLED`; under `single` they trap on a deadlock like the cancellable forms (§7.6). Every blocking lock acquisition has a `_nc` twin; the channel operations and `sc_task_join` do not (`sc_scope_exit` is already non-cancellable, and cleanup uses `try_send`).
+- **Cancellation hooks (Q144).** They let a binding other than the thread binding (the OS binding, `spec/lib/os.md` §9.2) make a blocking operation cancellable without a shared clock or thread-local storage:
+  - `int sc_task_cancelled(void)`: 1 if the calling task's flag is set or its effective deadline has passed; non-consuming; 0 outside any scope.
+  - `int64_t sc_task_budget_ms(void)`: milliseconds until the effective deadline (the earliest of its scope and the enclosing scopes); -1 for none, 0 when passed. It is relative, so the OS binding needs no shared clock.
+  - `int sc_task_on_cancel(void (*hook)(void *), void *arg)`: registers a one-shot hook, called exactly once from the thread that sets the flag. It returns `SC_CANCELLED` without registering if the flag is already set, which closes the race. One hook per task (a second registration replaces the first). The hook must not block or call into the thread binding.
+  - `void sc_task_off_cancel(void)`: on return the hook is neither running nor will run (it waits if the hook is running on another thread).
+  - `void **sc_task_slot(void)`: a per-task pointer slot for the OS binding, initialised to `NULL`, valid for the task's life (and the main task's); `void sc_task_slot_dtor(void (*dtor)(void *))` is registered once per program and called on a non-NULL slot when the task ends. No C99 thread-local storage is needed.
+  - **The scope body counts as a task**: it has its own flag, hook and slot. `sc_scope_cancel`, a timeout and a sibling failure fire the hooks of every task in the scope and in nested scopes.
+- **Startup (Q148).** `sc_thread_init` is part of ABI 1. It is called by the generated `sc_program_init` after the GC binding's `sc_gc_init` and before the OS binding's `sc_os_init` (`spec/language.md` §2.4, `spec/modules-and-tooling.md` §5). A binding must also initialise itself lazily on first use, for a library embedded in a C host that never calls `sc_program_init`.
 
 ### 7.5 Interpreter backend
 Dynamic files run in the interpreter use the cooperative scheduler of §1, not this interface; the operations keep the semantics of §2 to §5.
@@ -253,4 +293,4 @@ Dynamic files run in the interpreter use the cooperative scheduler of §1, not t
 libsafec ships three bindings that implement this interface:
 1. **`c11`**: C11 `<threads.h>` and `<stdatomic.h>`. Atomics are lock-free where the platform's are.
 2. **`posix`**: POSIX threads. Atomics use the platform's atomic instructions where the binding has them, otherwise a lock (`is_lock_free` then returns 0).
-3. **`single`**: no threads, for targets without them. `sc_task_start` runs the child to completion before it returns, atomics are plain loads and stores (lock-free), and locks only record their state. A blocking operation that could only be satisfied by another task (receiving on an empty open channel, locking a held mutex) traps with a deadlock message instead of waiting forever. Programs whose tasks must run at the same time to make progress therefore trap under this binding, and the build report names the binding. `Send` and `Sync` are still checked, so a program correct under `single` stays race-free under the other bindings.
+3. **`single`**: no threads, for targets without them. `sc_task_start` runs the child to completion before it returns, atomics are plain loads and stores (lock-free), and locks only record their state. A blocking operation that could only be satisfied by another task (receiving on an empty open channel, locking a held mutex) traps with a deadlock message instead of waiting forever. Programs whose tasks must run at the same time to make progress therefore trap under this binding, and the build report names the binding. `Send` and `Sync` are still checked, so a program correct under `single` stays race-free under the other bindings. With a clock (`SC_HAS_CLOCK`), `sleep` blocks the only thread and returns `Err(Cancelled)` early if the scope deadline passes; without one, `sleep`, `scope timeout(...)` and timed `select` arms are E200 (§2, Q142). Cancellation hooks (§7.4) never fire from another thread, but `sc_task_budget_ms` still covers timeouts; the `_nc` acquisitions trap on a deadlock like the cancellable ones. `single` is the fallback when no other binding is available, and satisfies the thread-binding requirement of every OS-binding module (Q144).

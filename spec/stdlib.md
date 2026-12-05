@@ -10,7 +10,7 @@ Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `sp
 
 ## 1. Portability tiers and prelude boundary
 
-- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, `trap`/`unreachable`, and structured-concurrency task operations (`join`, `cancel`, `sleep`, `checkpoint`).
+- **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`Eq`/`Ord`/`Index*`/`ErrFrom`, `trap`/`unreachable`, and the structured-concurrency names: the prelude type `Task(s, R)` with its methods `t.join()` and `t.cancel()`, `Cancelled`, and the bare functions `sleep` and `checkpoint` (Q142).
 - **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets.
 - **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
 - **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding.
@@ -89,5 +89,5 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 
 ## 6. Explicitly Excluded from `std/`
 
-- **Covered by core language / prelude:** `base`, `package` (`include`/`use`), `ffi` (`extern "C"`/`cinclude`), `coroutine`/`task` (`scope`/`start`/`spawn` + prelude `join`/`cancel`/`sleep`/`checkpoint`).
+- **Covered by core language / prelude:** `base`, `package` (`include`/`use`), `ffi` (`extern "C"`/`cinclude`), `coroutine`/`task` (`scope`/`start`/`spawn` + prelude `t.join()`/`t.cancel()`/`sleep`/`checkpoint`).
 - **Deferred to external / `ext/` packages:** `csv`, `ini`, `toml`. Text configuration and tabular formats have dialect churn unsuitable for a minimal standard library; `std/json` is included specifically because it pairs directly with `Dyn`.

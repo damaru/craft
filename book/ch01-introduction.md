@@ -18,7 +18,7 @@ fn main() -> i32 {
 Differences from C that appear already in five lines:
 
 - **No preprocessor.** `include` is a compile-time function, not textual `#include`. Binding it with `use io = include(...)` puts the `pub` items of `std/io.sc` under the qualifier `io` and prevents name collisions.
-- **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(void)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`.
+- **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`.
 - **String literals are typed borrows.** `"hello, world"` has type `str(static)` — a pointer and a byte length (`usize`), not a NUL-terminated `char *`.
 
 ## 1.2 Variables and Arithmetic

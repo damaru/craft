@@ -4,7 +4,7 @@
 - **Status:** Specified-anchor, thin anchor. The anchor fixes only that the module holds "assertions and the test runner"; everything below beyond that is **(new)**.
 - **Tier:** 3 (hosted: it writes results to the standard streams and exits with a status).
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/test` row); `spec/language.md` §1.4 (`test` is reserved: the item `test "name" { ... }` and the discharge mode `by test(D)`), Q112, §14.4 (traps), §13.1 (`trap`); `spec/grammar.md` §2.4 (`test_item = "test" string_literal block`); `spec/rules.md` B.2 (`by test(D)`, the `--test-seed` generator), D.2 (exit status).
-- **Depends on:** `std/meta` (`Location`, Q153), `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/setjmp` (non-local exit of a failed test), `std/str`, `std/vec`, `std/process` (only for `--isolate`, §6.4), `std/os` (`exit`, argument options of the driver).
+- **Depends on:** `std/meta` (`Location`, Q153), `std/io` (`Writer`, standard streams), `std/fmt` (`Format`, to show values), `std/str`, `std/vec`, `std/process` (per-test child processes, §6.4), `std/os` (`exit`, argument options of the driver). It does not depend on `std/setjmp` (Q158: no non-local exit out of a test body).
 - **Replaces:** ad-hoc `assert.h`-plus-`main` test drivers; CUnit/Unity-style C runners.
 
 ## 1. Purpose and scope
@@ -27,18 +27,18 @@ A unit that contains `test` items needs the import only if its bodies call the a
 (Syntax: `grammar.md` §2.4, language Q112.) A `test` item has a string-literal name and a block. Rules **(new)**:
 
 1. The body is checked as the body of a function `() -> void`; it has no parameters and no value. `return;` ends the test as a pass.
-2. A test passes when its body returns normally. It fails when an assertion of this module fails (§6.1), or when it traps or is terminated (§6.4).
-3. The name is a string literal, unique within the unit. Two tests of one unit with the same name are an error at the second (no E-code is assigned for it; L-test-4).
-4. A `test` item is private to its unit (it is not `pub`, exports nothing, and has no C external name). It is compiled only in a *test build*; a normal build (`safec compile`, `safec build`) skips the item without checking it beyond the grammar. A test build is `safec test FILE.sc` (below).
+2. A test passes when its body returns normally and no failure was recorded. It fails when a check of this module fails (§6.1, even though the body goes on running after a non-fatal one), or when it traps or is terminated (§6.4).
+3. The name is a string literal, unique within the unit. Two tests of one unit with the same name are E211 at the second; a name that is not a string literal is E212; a `test` item that is not at item level (inside a function, a block or another item) is E213 (L-test-4, Q158).
+4. A `test` item is private to its unit (it is not `pub`, exports nothing, and has no C external name). It is compiled only in *test mode*, a field of the target configuration (`modules-and-tooling.md` §5, Q158); a normal build (`safec compile`, `safec build`) skips the item without checking it beyond the grammar, and the item never appears in a non-test interface. A test build is `safec test` (below).
 5. Items of the unit are in scope, including private ones; imported units contribute only their `pub` items. A unit's own `main`, if any, is compiled but not called by the test build.
-6. A body may use `scope`, `defer`, owners and `unsafe` like any function. Owners live at the point of a failed assertion are not dropped (§6.4).
+6. A body may use `scope`, `defer`, owners and `unsafe` like any function. Nothing unwinds through a test body in any mode (Q158): owners and `defer` blocks of a body run normally, and a failed check never skips them (§6.4).
 
 ## 4. Types
 
 ```
 pub struct TestCase { pub name: str(static), pub file: str(static), pub line: u32, pub run: () -> void }   // (new)
-pub struct RunOpts  { pub filter: Option(str), pub list_only: bool, pub isolate: bool, pub seed: u64 }     // (new)
-pub enum Outcome { Passed, Failed, Skipped }                                                              // (new)
+pub struct RunOpts  { pub filter: Option(str), pub list_only: bool, pub isolate: bool, pub timeout_ms: u64, pub seed: u64 }   // (new)
+pub enum Outcome { Passed, Failed, Skipped, Crashed, NotRun }                                              // (new, Q158)
 pub struct Failure { pub at: Location, pub msg: str }                                  // (new) borrowed
 ```
 
@@ -60,39 +60,42 @@ pub struct Failure { pub at: Location, pub msg: str }                           
 Each assertion exists as a compile-time function (`fn @`) that expands at the call site and supplies the **position of the call** as a `Location` (`file()`, `line()` and `meta.column()` denote the outermost call in run-time code of the expansion, `language.md` §3.5, Q153; `Location` is declared once in `std/meta`), so the failure report names the test's line, not a line inside this module. Each expands to a call of the plain function listed with it (the *at-form*), which is also public for use from helper functions.
 
 ```
-pub fn @expect(cond: expr, msg: expr) -> stmt;             // expands to check_at(cond, msg, Location { file: file(), line: line(), col: meta.column() })
-pub fn check_at(cond: bool, msg: str, at: Location);
+pub fn @expect(cond: expr, msg: expr) -> expr;             // bool; expands to check_at(cond, msg, Location { file: file(), line: line(), col: meta.column() })
+pub fn check_at(cond: bool, msg: str, at: Location) -> bool;
 
-pub fn @expect_eq(got: expr, want: expr) -> stmt;           // expands to check_eq_at(got, want, <the same Location>)
-pub fn check_eq_at(T: type, got: ref(T), want: ref(T), at: Location) where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
-pub fn @expect_ne(got: expr, want: expr) -> stmt;           // check_ne_at, same constraints
-pub fn @expect_str_eq(got: expr, want: expr) -> stmt;       // got, want: str; byte-wise equality
-pub fn @expect_bytes_eq(got: expr, want: expr) -> stmt;     // got, want: []u8; first differing index in the report
-pub fn @expect_near(got: expr, want: expr, eps: expr) -> stmt;   // f64: |got - want| <= eps; NaN never passes
+pub fn @expect_eq(got: expr, want: expr) -> expr;           // bool; expands to check_eq_at(got, want, <the same Location>)
+pub fn check_eq_at(T: type, got: ref(T), want: ref(T), at: Location) -> bool where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
+pub fn @expect_ne(got: expr, want: expr) -> expr;           // bool; check_ne_at, same constraints
+pub fn @expect_str_eq(got: expr, want: expr) -> expr;       // bool; got, want: str; byte-wise equality
+pub fn @expect_bytes_eq(got: expr, want: expr) -> expr;     // bool; got, want: []u8; first differing index in the report
+pub fn @expect_near(got: expr, want: expr, eps: expr) -> expr;   // bool; f64: |got - want| <= eps; NaN never passes
+pub fn @expect_none(o: expr) -> expr;                       // bool; fails on Some
 
-pub fn @expect_some(o: expr) -> expr;                       // Option(T) -> T (the payload); fails on None
-pub fn @expect_none(o: expr) -> stmt;                       // fails on Some
-pub fn @expect_ok(r: expr) -> expr;                         // Result(T, E) -> T; fails on Err
-pub fn @expect_err(r: expr) -> expr;                        // Result(T, E) -> E; fails on Ok
+// Optional fatal family (Q158): record the failure, then trap. The payload forms return the payload on success.
+pub fn @require(cond: expr, msg: expr) -> stmt;
+pub fn @require_eq(got: expr, want: expr) -> stmt;          // likewise require_ne, require_str_eq, require_bytes_eq, require_near
+pub fn @require_some(o: expr) -> expr;                      // Option(T) -> T (the payload); fails on None
+pub fn @require_ok(r: expr) -> expr;                        // Result(T, E) -> T; fails on Err
+pub fn @require_err(r: expr) -> expr;                       // Result(T, E) -> E; fails on Ok
 
-pub fn @fail(msg: expr) -> stmt;                            // unconditional failure
-pub fn @skip(reason: expr) -> stmt;                         // ends the test as Skipped, with the reason
+pub fn @fail(msg: expr) -> stmt;                            // records an unconditional failure and goes on
+pub fn @skip(reason: expr) -> stmt;                         // records the Skipped outcome with the reason and goes on; the body returns after it
 ```
 
 Semantics:
 
-- **A failed assertion ends the test.** There is no way to continue past it (`expect_*` is a name for "expectation of the code under test", not a soft check). The failure is recorded as (file, line, message) and control leaves the test body by the mechanism of §6.4; the runner then runs the next test. The `expect_ok`/`expect_some` family return the payload on success, so the code after them has a value; on failure they do not return.
+- **Failure model (Q158): no unwinding through test frames, in any mode.** `expect*` are **non-fatal**: a failed check records the failure (message, `Location`, and for `expect_eq` and similar the two operands formatted with `Format`) in the runner's per-test record and **returns**; the test goes on and is reported failed at its end, with every recorded failure listed. Each returns `bool` (`true` on success, `false` on failure), so a test can guard code that depends on the check: `if (t.expect(v.len() == 4, "length")) { ... v[3] ... }`, or ignore the result. `assert` (`std/assert`, a trap) and the optional `require*` family are **fatal**: `require*` records the failure and then traps, which ends the test (the child process in isolated mode, the run otherwise, §6.4). The `require_some`/`require_ok`/`require_err` forms return the payload on success, so the code after them has a value; on failure they do not return. `fail` records a failure and `skip` records the Skipped outcome, and neither ends the body by itself.
 - **Messages.** `expect` prints `msg` (a `str`); `expect_eq` and `expect_ne` print the two values with `Format`; `expect_bytes_eq` prints the length and the first differing index and byte values; `expect_near` prints both values and `eps`. A `str` message is not required to be UTF-8.
 - **Comparison.** `expect_eq` uses `PartialEq.equals(&got, &want)`, which takes its operands by borrow (`generics.md` §4, Q140), so `T` need not be `Copy` and `String`, `Vec(T)`, `str` and slices compare by content (L-test-3); `expect_str_eq` and `expect_bytes_eq` remain as the forms that also report the first difference. Floats compare with `==` semantics through `PartialEq` (use `expect_near` for tolerance).
 - Arguments of the macros are evaluated once, in order, before the check; the macro hygiene of `language.md` §3.5 keeps the temporaries from capturing caller names.
 - **Cost and allocation.** A passing assertion costs a comparison and does not allocate. A failure formats its message into a stack buffer of fixed size (2048 bytes, truncated with `...`), so reporting a failure does not allocate.
 - **Not cancellation points** (`concurrency.md` §4): assertions never return `Cancelled`.
-- **Relation to `std/assert` (explicit, consistency pass; the table is in `assert.md` §Purpose and scope).** `std/assert` (`assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*`) are `fn @` macros that expand to the prelude `trap`: for production code, fixed message, process ends, distinct from `law`/`requires` (`stdlib.md` §2). This module's `expect*` assertions are for test bodies only: they record the failure and `longjmp` (§6.4), format the values with `std/fmt`, and let the runner go on. The names are disjoint, so both modules may be included unqualified; neither calls the other. An `assert*` that fails in a test body is a trap and ends the run (a failure of that test only under `--isolate`), reported as the last `# running: NAME` line (§6.4), without the test's own message. Use `assert` inside the code under test and `expect` in the test. Test code may call helper functions that use `assert`; the helper then fails the run, not the test.
+- **Relation to `std/assert` (explicit, consistency pass; the table is in `assert.md` §Purpose and scope).** `std/assert` (`assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*`) are `fn @` macros that expand to the prelude `trap`: for production code, fixed message, process ends, distinct from `law`/`requires` (`stdlib.md` §2). This module's `expect*` assertions are for test bodies only: they record the failure in the test's record and return (§6.1, §6.4), format the values with `std/fmt`, and let the body go on; `require*` record and then trap. The names are disjoint, so both modules may be included unqualified; neither calls the other. An `assert*` that fails in a test body is a trap: with isolation (the default where available) it fails only that test, reported with the trap message and location; without isolation it ends the run (§6.4). Use `assert` inside the code under test and `expect` in the test. Test code may call helper functions that use `assert`; the helper then traps the test, not just fails it.
 
 ### 6.2 Results and reporting
 
 ```
-pub fn report(name: str, outcome: Outcome, f: Option(Failure), w: mut(Stdout));   // (new) writes one result record
+pub fn report(name: str, outcome: Outcome, fs: []Failure, w: mut(Stdout));       // (new) writes one result record: one `#` line per recorded failure
 ```
 
 `report` is what the generated runner calls; it is public for custom drivers. Records are TAP-style text on standard output, one per test, in run order:
@@ -106,13 +109,13 @@ not ok 2 - parse_nested
 ok 3 - skipped_case # SKIP no network
 ```
 
-`1..N` is printed first with the number of selected tests; the `#` line is the failure message with the assertion's file and line. After the last test the runner prints `# passed P, failed F, skipped S` and flushes standard output. Diagnostics from the code under test (via `println`) are not captured and interleave with the records.
+`1..N` is printed first with the number of selected tests; each `#` line is a recorded failure with the assertion's file and line (a test reports every non-fatal failure it recorded, in order). A trap in an isolated test is `not ok` with the trap message and its location as the `#` line (outcome `Failed`); death by another signal or by the timeout is `not ok` with the signal (or `timeout`) as the `#` line and the outcome `Crashed`; a test that was never run (a trap ended a run without isolation) is `not ok N - name # NOT RUN`. After the last test the runner prints `# passed P, failed F, crashed C, skipped S, not run R` and flushes standard output. Diagnostics from the code under test (via `println`) are not captured and interleave with the records.
 
 ### 6.3 Selection and the driver API
 
 ```
 pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32;       // (new) the runner entry; returns the exit status
-pub fn default_opts() -> RunOpts;                              // filter None, list_only false, isolate false, seed 0x5AFEC0DE5AFEC0DE
+pub fn default_opts() -> RunOpts;                              // filter None, list_only false, isolate true where HAS_PROCESS else false, timeout_ms 0 (none), seed 0x5AFEC0DE5AFEC0DE
 pub fn seed() -> u64;                                          // the effective seed (--test-seed=N), for tests that need randomness
 ```
 
@@ -120,20 +123,22 @@ pub fn seed() -> u64;                                          // the effective 
 
 ### 6.4 Execution model and failure mechanism
 
-Because a trap cannot be caught in static SafeC (`language.md` §14.4), the runner distinguishes two failure classes.
+A trap cannot be caught in static SafeC (`language.md` §14.4), and no mode unwinds through user frames: `std/setjmp` and any `longjmp` out of a test body are not used (a jump across user frames leaks owners and skips `defer`, for example a held `MutexGuard`; Q158). The runner therefore has two kinds of failure and no non-local exit.
 
-1. **Assertion failures** are reported in-process. The runner calls each `run` function inside a frame established with `setjmp` (`std/setjmp`, `spec/errors.md` §5); a failed assertion records the failure and calls `longjmp` to that frame. The runner function that calls `setjmp` declares no owner locals and contains no `defer`, as E407 requires. **Owners live in the failed test body are not dropped**: their scope-end drops are bypassed and their resources leak (`errors.md` §5); the leak is bounded by the process lifetime. An assertion failure raised on a task thread other than the one running the test cannot jump to that frame; it is reported and the process then ends with the status of a trap (it behaves as `trap`).
-2. **Traps and other terminations** (an out-of-bounds index, a failed `requires`, `trap(msg)`, `unreachable()`, allocation failure, an abort) end the whole process (`language.md` §14.4). To keep the report meaningful the runner writes and flushes `# running: NAME` to standard output before each test, so the last such line names the test that ended the run, and the exit status is that of `abort`. With **isolation** (`RunOpts.isolate`, `safec test --isolate`) the runner runs each test in its own child process (the program re-executes itself selecting one test by name) and treats a signal or non-zero exit as a failure of that test only; then traps no longer end the run and no owners leak. Isolation uses `std/process` (hosted) and is not available on targets without it.
+1. **Non-fatal failures** (`expect*`, `fail`) are appended to the running test's record (message, `Location`, formatted operands; a fixed-capacity buffer, further failures counted and shown as `... and N more`) and the check returns, so the body runs to its end with its owners and `defer` blocks executing normally. The record belongs to the runner of the current process and, in isolated mode, is written to the parent over an inherited pipe when the test ends. A failed check on a task thread other than the one running the test appends to the same record (the record is protected by the runner's own lock); the test is reported failed.
+2. **Fatal failures and traps** (`assert*`, `require*`, an out-of-bounds index, a failed `requires`, `trap(msg)`, `unreachable()`, allocation failure, an abort) end the process (`language.md` §14.4); `require*` first writes its record. The effect depends on the mode below.
 
-Recommended default: in-process (class 1 above), with `--isolate` available. Which of the two is the default is open (L-test-1).
+**Isolation is the default (L-test-1, Q158).** Where the target has process support (`HAS_PROCESS`, `std/process`), the runner runs each test in its own child process: the test binary re-executes itself with the hidden option `--sc-run-test=ID`, the child runs that one test and exits, and the parent reads the child's record and its exit status. A test is reported **pass**, **fail** (non-fatal failures, or a trap: the parent shows the child's trap message with its location) or **crash** (killed by a signal, or by `--test-timeout=MS`), and only that child is affected: a trap neither ends the run nor leaks into other tests. `--no-isolate` (`RunOpts.isolate = false`) forces the in-process mode below, for debugging.
+
+**Without process support** (or with `--no-isolate`), the tests run in source order in the one process: non-fatal failures are reported in place and the run continues; a trap ends the run, the runner having written and flushed `# running: NAME` before each test so the last such line names the test that ended it, and the tests after it are reported **not run**. The exit status is that of `abort` for the trap and 1 for the failed run.
 
 ### 6.5 The driver generated by `safec test` and the exit status
 
-`safec test FILE.sc [--filter S] [--list] [--isolate] [--test-seed=N]` compiles the unit (and the units it imports, normally) in a test build **(new; the command is not yet in `modules-and-tooling.md` §5)**:
+`safec test [UNIT...] [--filter=SUBSTR] [--list] [--no-isolate] [--test-timeout=MS] [--test-seed=N]` compiles each unit (and the units it imports, normally) in test mode (`modules-and-tooling.md` §5, Q158); a test has the id `unit-path::name`, and `--filter` keeps the tests whose id contains the substring:
 
-1. Every `test "name" { body }` of `FILE.sc` is lowered to a `static void` C function and an entry `{ name, file, line, fn }` in a table in source order (a `TestCase` array). Tests of imported units are not run.
-2. The compiler emits a driver `main` that calls `run_all(table, opts)` and returns its result; the unit's own `main` is not called.
-3. The exit status follows `rules.md` D.2: **0** when every selected test passed or was skipped; **1** when at least one test failed; **2** for input errors (an unknown option, a file that does not compile, a `--filter` that selects no test).
+1. Every `test "name" { body }` of the unit is lowered to a `static void` C function and an entry `{ name, file, line, fn }` in a table in source order (a `TestCase` array). Tests of imported units are not run.
+2. The compiler emits a driver `main` that calls `run_all(table, opts)` and returns its result; the unit's own `main` is not called. The driver also handles the hidden `--sc-run-test=ID` of isolated mode (§6.4).
+3. The exit status follows `rules.md` D.2: **0** when every selected test passed or was skipped; **1** when at least one test failed, crashed or was not run; **2** for input errors (an unknown option, a file that does not compile, a `--filter` that selects no test).
 4. Compile errors in a test body are ordinary diagnostics; obligations and laws of the unit are reported by the normal obligation report and are not re-run by `safec test`.
 
 ### 6.6 Interaction with `by test(D)`
@@ -143,19 +148,19 @@ The item `test "name" {...}` and the discharge mode `by test(D)` are disjoint us
 ## 7. Errors
 
 - `std/test` declares no error type: failures are reports, not values. `Failure` is the record passed to `report`.
-- Diagnostics: E300 (assertion argument of the wrong type, e.g. `expect_str_eq` on a non-`str`); E505 (`expect_eq` of a type without `PartialEq` or `Format`); E601 (the compile-time check of a macro argument fails). A duplicate test name or a `test` item with a non-literal name has no code yet (L-test-4).
+- Diagnostics: E300 (assertion argument of the wrong type, e.g. `expect_str_eq` on a non-`str`); E505 (`expect_eq` of a type without `PartialEq` or `Format`); E601 (the compile-time check of a macro argument fails); E211 (duplicate test name in a unit), E212 (non-literal test name), E213 (`test` item not at item level) (Q158, `language.md` §15.2).
 - Traps: none by the module; allocation failure of the runner's table is not possible (a static array).
 
 ## 8. Safety
 
-- `unsafe`: the use of `setjmp`/`longjmp` (internal to the runner and the failure path) and, in isolation mode, process creation. The assertion API is safe.
-- Invariants: the `longjmp` target frame is live while a test runs (it is the frame that called the test function, established per test); a failure raised when no test is running (an assertion called from a helper outside a test) traps. Leaked owners are never double-dropped.
+- `unsafe`: in isolation mode, process creation and the record pipe (internal to the runner). There is no `setjmp`/`longjmp` and no non-local exit. The assertion API is safe.
+- Invariants: a failure raised when no test is running (an assertion called from a helper outside a test) traps; the per-test record has fixed capacity and is written under the runner's lock; no owner of a test body is ever skipped by a failed check.
 - No `unsafe satisfy`.
 
 ## 9. C lowering and platform
 
 - `TestCase` is a C struct; `run` is a plain C function pointer of `void (*)(void)` (a capture-free function value, `language.md` §4.6). The table is a `static const` array in the unit emitting the driver.
-- Output uses `<stdio.h>` through `std/io`; isolation uses `std/process` (POSIX or the platform's process API); in-process failure uses C99 `setjmp`/`longjmp` (`std/setjmp`).
+- Output uses `<stdio.h>` through `std/io`; isolation uses `std/process` (POSIX or the platform's process API); failures are plain C stores into the record, with no `setjmp`/`longjmp`.
 - Not available on freestanding targets: a freestanding build can call the assertions with its own `report` and driver (`run_all` is a pure function over `cases` plus the report sink), but `safec test` requires the hosted tier.
 
 ## 10. Examples
@@ -170,7 +175,7 @@ test "parse_port rejects empty input" {
 }
 
 test "parse_port accepts 8080" {
-    const p = t.expect_some(parse_port("8080"));
+    const p = t.require_some(parse_port("8080"));   // fatal: records, then traps on None
     t.expect_eq(p, 8080 as u16);
 }
 
@@ -179,7 +184,9 @@ test "buffer round trip" {
     for i in 0..4 { v.push(i as u8); }
     const want: [4]u8 = [0, 1, 2, 3];
     t.expect_bytes_eq(v.as_slice(), want[..]);      // a range index needs a place, not a temporary (E306)
-    t.expect(v.len() == 4, "length");
+    if (t.expect(v.len() == 4, "length")) {          // non-fatal; true on success, guards the code below
+        t.expect_eq(v[3], 3 as u8);
+    }
 }
 ```
 
@@ -187,11 +194,11 @@ Running `safec test parse.sc --filter port` runs the first two tests and prints 
 
 ## 11. Open questions
 
-1. **L-test-1: failure isolation default.** Default in-process (fast, portable C99, leaks owners at a failed assertion, a trap ends the run) or per-test child process (robust, needs `std/process`, slower). Recommended: in-process by default, `--isolate` opt-in, and a CI profile that turns it on.
-2. **L-test-2: the `safec test` command.** `modules-and-tooling.md` §5 lists `compile`, `build`, `link`; this file adds `test` and its options. The exit-status contract of `rules.md` D.2 is reused. Needs approval and a row in §5.
+1. **L-test-1: failure isolation default.** **Resolved (Q158):** per-test child process is the default where process support exists (`HAS_PROCESS`); `--no-isolate` forces in-process for debugging; without process support the tests run in one process and a trap ends the run (§6.4). The failure model has no `setjmp`/`longjmp` in any mode.
+2. **L-test-2: the `safec test` command.** **Resolved (Q158):** `safec test [UNIT...] [--filter=SUBSTR]` is defined in `modules-and-tooling.md` §5 (ids `unit-path::name`, test mode a configuration field, the exit status of `rules.md` D.2).
 3. **L-test-3: equality of non-`Copy` values.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands, so `expect_eq` works on non-`Copy` values and compares through borrows.
-4. **L-test-4: diagnostics for test items.** Duplicate test names, a non-literal name, and a `test` item inside a function or block have no assigned code in `language.md` §15.2. Recommended: assign codes in the E200 range (names and items), or one new code each, owned by `language.md`.
+4. **L-test-4: diagnostics for test items.** **Resolved (Q158):** E211 (duplicate test name in a unit), E212 (non-literal name), E213 (`test` item not at item level), in `language.md` §15.2.
 5. **L-test-5: assertions as macros.** **Resolved (Q153):** `file()`, `line()` and `meta.column()` in a spliced quote denote the outermost call in run-time code of the expansion, i.e. the call site of the `expect*` macro; the macros pass an explicit `at: Location` (declared once in `std/meta`) to the plain `*_at` functions, and tests compare failure messages by substring (messages are not an API).
-6. **L-test-6: name clash with `std/assert`.** Resolved in consistency pass: the two modules stay distinct (`assert*` traps for production code, `expect*` recoverable failures for tests) and the relationship is stated in both files (`assert.md` §Purpose and scope, §6.1 above). Rejected alternative: reuse `assert_*` here and require the qualified import `use t = ...`; it would make a failing check in a helper either trap or longjmp depending on the import, which is the confusion the split avoids.
-7. **L-test-7: filtering, output capture, timeouts.** No capture of the program's own output, no per-test time limit (a hung test blocks the run, unless `--isolate` plus an external timeout); a `scope timeout` cannot interrupt blocking foreign calls (`concurrency.md` §4). Recommended: leave for a later revision.
+6. **L-test-6: name clash with `std/assert`.** Resolved in consistency pass: the two modules stay distinct (`assert*` traps for production code, `expect*` non-fatal recorded failures for tests) and the relationship is stated in both files (`assert.md` §Purpose and scope, §6.1 above). Rejected alternative: reuse `assert_*` here and require the qualified import `use t = ...`; it would make a failing check in a helper either trap or only record depending on the import, which is the confusion the split avoids.
+7. **L-test-7: filtering, output capture, timeouts.** No capture of the program's own output, no per-test time limit except the optional `--test-timeout=MS` of isolated mode (a hung test blocks an in-process run); a `scope timeout` cannot interrupt blocking foreign calls (`concurrency.md` §4). Recommended: leave for a later revision.
 8. **L-test-8: tests of imported units.** Only the named unit's tests run. Option: `--deep` to run the tests of every unit of the program.

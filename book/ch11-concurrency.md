@@ -21,14 +21,14 @@ fn main() -> i32 {
     scope timeout(5s) {
         const a = start sum_range(data[0..3]);
         const b = start sum_range(data[3..6]);
-        total = join(a) + join(b);
+        total = a.join() + b.join();
     }
     return total;
 }
 ```
 
 - **`scope` and `timeout`:** leaving `scope` (normally, on early exit, on timeout, or on child error) cancels unfinished children, waits for every child to exit, and runs deterministic owner drops. Duration literals (`250ms`, `5s`, `2m`, `1h`) are `u64` milliseconds.
-- **`start` vs `spawn`:** both are equally bounded by the enclosing `scope`. They differ only in error ownership: a failure in `start` cancels siblings and fails the scope; a failure in `spawn` is delivered only to `join(t)`.
+- **`start` vs `spawn`:** both are equally bounded by the enclosing `scope`. They differ only in error ownership: a failure in `start` cancels siblings and fails the scope; a failure in `spawn` is delivered only to `t.join()`.
 - **Scoped borrows:** because `scope` joins before `}`, tasks `a` and `b` safely borrow slices of stack local `data` (`ref(s, ...)`) without `Arc` or static lifetimes. Multiple tasks may share `ref(s, T)` (requiring `T: Sync`); at most one task may hold `mut(s, T)` (requiring `T: Send`).
 - **C99 lowering:** generated C stays C99 by calling into `libsafec`'s platform thread binding (no `<threads.h>` or `<pthread.h>` in emitted C).
 
@@ -69,7 +69,7 @@ fn main() -> i32 {
         ch.send(Msg.Add(12));
         ch.send(Msg.Add(30));
         ch.send(Msg.Stop);
-        join(w);
+        w.join();
     }
     return out.load(sync.Ordering.Acquire);
 }

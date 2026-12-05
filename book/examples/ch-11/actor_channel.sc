@@ -26,7 +26,7 @@ fn main() -> i32 {
         ch.send(Msg.Add(12));
         ch.send(Msg.Add(30));
         ch.send(Msg.Stop);
-        join(w);
+        w.join();
     }
     return out.load(sync.Ordering.Acquire);
 }

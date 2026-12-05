@@ -121,6 +121,8 @@ pub fn flush_stdout() -> Result(void, IoErr);        // (new)
 
 `println` and `eprintln` return `void` (anchor): a write failure (closed pipe, full disk) is ignored. Use `try_println` or a `Writer` when failure matters. Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; `s` need not be UTF-8. Cost O(`s.len`); no allocation. Not cancellation points. A call is atomic with respect to other tasks' calls only as far as the platform's stream locking makes it (POSIX `fwrite` is; the `single` binding is trivially); interleaving of the bytes of concurrent `println` calls from different tasks is otherwise unspecified.
 
+**Flushing at exit (Q148).** Nothing in SafeC flushes `stdout` at the end of the program: no SafeC global is dropped (Q143) and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
+
 ### 6.2 Whole files (anchor)
 
 ```

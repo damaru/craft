@@ -26,12 +26,12 @@ Everything here is a trap (`spec/language.md` §14.4), so a failing assertion en
 | | `std/assert` (this file) | `std/test` (`test.md`) |
 |---|---|---|
 | Used in | production code and test code | bodies of `test "name" { ... }` items, and helpers they call |
-| Failure | `trap` (ends the process, no recovery, fixed message) | records (file, line, message) and `longjmp`s out of the test; the runner continues with the next test |
+| Failure | `trap` (ends the process, no recovery, fixed message) | `expect*` record (file, line, message) in the test's record and return a `bool`; the body goes on and the test is reported failed at its end (no `longjmp`, Q158); `require*` record, then trap |
 | Message | a fixed `str(static)`; no values | formats the compared values with `std/fmt` |
-| Names | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` | `expect`, `expect_eq`, `expect_ne`, `expect_str_eq`, `expect_bytes_eq`, `expect_near`, `expect_some`/`none`/`ok`/`err`, `fail`, `skip` |
+| Names | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` | `expect`, `expect_eq`, `expect_ne`, `expect_str_eq`, `expect_bytes_eq`, `expect_near`, `expect_none`, `require*`, `fail`, `skip` |
 | Tier | 1 | 3 |
 
-The names are disjoint on purpose, so both modules may be included unqualified in one unit with no clash (E203). An `assert*` that fails inside a test body is a trap, which ends the whole test run (or only that test under `safec test --isolate`) and is reported by the runner as `# running: NAME` plus the trap line; use `expect*` in tests to get an in-process failure with the values shown. Production code never imports `std/test`. A test that wants to check that a precondition traps needs `--isolate` (a trap cannot be caught).
+The names are disjoint on purpose, so both modules may be included unqualified in one unit with no clash (E203). An `assert*` that fails inside a test body is a trap, which fails only that test under `safec test`'s default per-test process isolation (it ends the whole run under `--no-isolate` or without process support) and is reported by the runner with the trap message and location; use `expect*` in tests to get a recorded, non-fatal failure with the values shown. Production code never imports `std/test`. A test that wants to check that a precondition traps relies on isolation (a trap cannot be caught).
 
 Not here: test assertions with failure reports and a test runner (`std/test`, Tier 3); `static_assert` (`std/meta`, compile time); `assume`-style optimiser hints (SafeC has none, Q133: a check is never assumed true); printing of values (a trap message is a fixed string, L-assert-5).
 
