@@ -18,7 +18,7 @@ Not here: parsing (`std/json`, `std/str`), locale and time formatting (`std/time
 ## Import
 
 ```
-use fmt = include("std/fmt.sc");
+use fmt = include(std/fmt.sc);
 ```
 
 Qualified names `fmt.Format`, `fmt.FmtSink`, `fmt.Formatter`, `fmt.FmtSpec`, `fmt.FmtErr`, `fmt.format_to_slice`, and so on. A type's `Format` satisfaction is written `satisfy fmt.Format(T) { const fmt = ...; }`.
@@ -170,14 +170,14 @@ No `unsafe satisfy`.
 ## C lowering and platform
 
 - Pure C99, no `<stdio.h>`, no `snprintf`, no `<locale.h>`, no variadic calls: everything is integer arithmetic and, for floats, big-integer arithmetic on a stack array, so results are identical on every target and independent of the C locale and of `FLT_EVAL_METHOD`.
-- The sink call is one indirect call through the trait-object vtable per `write_bytes`. The dispatch is named in the type (`dyn_mut`), as `spec/rules.md` H.6 requires for run-time dispatch in static code; `spec/dyn.md` §5 (design rule 5) says a static file has "no dynamic dispatch", which must be read as excluding `Dyn` dispatch only (L-fmt-5).
+- The sink call is one indirect call through the trait-object vtable per `write_bytes`. The dispatch is named in the type (`dyn_mut`), as `spec/rules.md` H.6 requires for run-time dispatch in static code; `spec/dyn.md` §5 (design rule 5, Q154) lists trait-object vtables among the indirect calls a static file may contain (L-fmt-5).
 - Output of a program is buffered by `std/io`, not here; nothing in `std/fmt` touches a file or a stream.
 - Freestanding targets: all functions available; no startup cost; no `errno`.
 
 ## Examples
 
 ```
-use fmt = include("std/fmt.sc");
+use fmt = include(std/fmt.sc);
 
 struct Point { x: i32, y: i32 }
 
@@ -209,7 +209,7 @@ fn main() -> i32 {
 - **L-fmt-1.** Composing several values in one expression. SafeC has no varargs and no overloading, so a `printf`-like call cannot be an ordinary function. Options: (a) the builder style above (`f.write_str`, `f.put`); (b) a compile-time macro `fn @` that checks a literal template against the argument types and expands to the calls of (a), which keeps "no run-time format string" and gives `fmt.write_fmt(sink, "x = {}, y = {:x}", x, y)`-style code. `fn @` has no variadic parameters yet, so (b) needs either variadics or a single tuple argument. Recommendation: ship (a) now; add (b) with `std/derive`/`std/meta`.
 - **L-fmt-2.** Home of the allocating helpers. Resolved in consistency pass: `String` is in `std/str` (Tier 2) and `std/fmt` is Tier 1, so `std/str` declares `String.format(T, v: &T) -> String`, `String.try_format(...) -> Result(String, FmtErr)` and `satisfy FmtSink(String)`, and `std/vec` declares `satisfy FmtSink(Vec(u8))` (both now written in `str.md` and `vec.md`, marked (new)). `std/fmt` states only the requirement. Consequence recorded in `OPEN-QUESTIONS.md` (B): `std/vec` and `std/str` now depend on `std/fmt` (Tier 1, which depends on `std/error`), extending the `std/error` / `std/str` cycle of L-error-1 unless `Error` moves to the prelude.
 - **L-fmt-3.** Resolved in consistency pass: `std/io` declares `IoSink(a, W)`, `satisfy FmtSink(IoSink(a, W)) where Writer(W)` and `write_fmt` (`io.md` §4). `Writer`'s all-bytes operation is `io.write_all`; `FmtErr.Sink` is the only information `fmt` needs. `io.println` stays a plain `str` writer (L-io-5); formatted console output is `io.write_fmt(^io.stdout(), &v)`.
-- **L-fmt-4.** Lifetime elision in a requirement operation: `f: ^Formatter(_)` relies on `spec/borrow-checker.md` §10.6 treating an elided lifetime argument of a struct in a requirement signature as a fresh parameter. If requirements cannot elide, the operation must be `fn fmt(a: lifetime, b: lifetime, self: ref(b, T), f: mut(b, Formatter(a)))`. Needs confirmation.
-- **L-fmt-5.** Dispatch of the sink. A trait object keeps `Format.fmt` non-generic and cheap in code size; the alternative is `fn fmt(S: type, self: &T, f: ^Formatter(S))` with `where FmtSink(S)`, monomorphised per sink (no indirect call, more code). Recommendation: trait object for v1. Conflict to resolve: `spec/dyn.md` §5 states that a static file's C output contains "no dynamic dispatch", while `spec/generics.md` §5 and `spec/rules.md` H.6 define trait objects for static code. `std/fmt` relies on the latter; the former should say "no `Dyn` dispatch and no unnamed dispatch".
+- **L-fmt-4.** **Resolved (Q154):** elision applies to requirement operation signatures (each elided lifetime is a fresh parameter of the operation), so `f: ^Formatter(_)` is legal (`spec/generics.md` §4, `spec/rules.md` B.3).
+- **L-fmt-5.** **Resolved (Q154):** the sink is a trait object (`dyn_mut(a, FmtSink)`, which object safety now admits); `spec/dyn.md` §5 now says a static file's only indirect calls go through function values, closures and trait-object vtables, which carry no type identity. The generic alternative `fn fmt(S: type, ...)` was not adopted.
 - **L-fmt-6.** Normativity of float output: the shortest-digit rule and the 1e-5 / 1e16 notation thresholds are chosen here, not derived from the language documents. Needs review; if kept, a conforming algorithm (Ryu/Grisu with exact fallback) should be named in the C-lowering notes.
-- **L-fmt-7.** `trap(msg)` takes only `str(static)`, so `std/assert` and `std/test` cannot print formatted values on failure through `trap`. A failing `assert_eq` could write to a freestanding "panic sink"; see L-assert-5.
+- **L-fmt-7.** **Resolved (Q160):** `trap(msg: str(a))` takes any lifetime, so `std/assert` formats the values into a stack buffer with a `SliceSink` and traps with the written bytes (`assert.md`, L-assert-5); the trap routine writes them with `fwrite`, escaped and truncated (`language.md` §14.4).

@@ -16,8 +16,8 @@ Not provided: condition variables, barriers, once-initialisation, semaphores, lo
 ## 2. Import
 
 ```
-use sync = include("std/sync.sc");
-include("std/sync.sc");              // Mutex, RwLock, Atomic, Ordering, Channel, SendErr, RecvErr, guards
+use sync = include(std/sync.sc);
+include(std/sync.sc);              // Mutex, RwLock, Atomic, Ordering, Channel, SendErr, RecvErr, guards
 ```
 
 A program that uses `scope` or any type below is in the platform-binding tier; a program that does not links nothing for concurrency (`concurrency.md` §1).
@@ -190,7 +190,7 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 ## 10. Examples
 
 ```
-use sync = include("std/sync.sc");
+use sync = include(std/sync.sc);
 
 const HITS: Atomic(u64) = Atomic.new(0);
 

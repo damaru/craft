@@ -14,8 +14,8 @@ JSON text (RFC 8259) to `Dyn` and back, plus a compile-time literal form for sta
 ## 2. Import
 
 ```
-use json = include("std/json.sc");        // json.parse, json.stringify, json.lit(...) ; json_rpc.sc style
-include("std/json.sc");                    // parse, stringify, JsonErr, ...
+use json = include(std/json.sc);        // json.parse, json.stringify, json.lit(...) ; json_rpc.sc style
+include(std/json.sc);                    // parse, stringify, JsonErr, ...
 ```
 
 A plain include puts the unqualified names `parse` and `stringify` in scope; most programs use the `use json = ...` form of `spec/examples/json_rpc.sc`.
@@ -132,8 +132,8 @@ No `unsafe` in the public API. Internally the printer reads `Dyn` containers thr
 ## 10. Examples
 
 ```
-use io   = include("std/io.sc");
-use json = include("std/json.sc");
+use io   = include(std/io.sc);
+use json = include(std/json.sc);
 
 enum AppErr { Io(IoErr), Json(JsonErr), Missing }
 satisfy ErrFrom(AppErr, IoErr)   { const from_err = (e: IoErr) -> AppErr => AppErr.Io(e); }

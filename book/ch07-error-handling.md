@@ -90,4 +90,4 @@ fn main() -> i32 {
 
 - **Rich errors:** `libsafec` provides `requirement Error(T: type) { fn message(self: ref(T)) -> str; }` and an owned `ErrObj` (heap message, code, and `Option(own(ErrObj))` cause chain) for application code that wants context rather than flat enums.
 - **Multiple returns:** independent of errors, functions may return tuples `(A, B)` with destructuring `const (q, r) = divmod(a, b);`.
-- **`setjmp`/`longjmp`:** allowed only inside `unsafe` via `cinclude(<setjmp.h>)`. Jumping across live owners bypasses their drops and leaks memory; jumping into an owned scope is undefined behaviour.
+- **`setjmp`/`longjmp`:** allowed only inside `unsafe`, through the compiler-provided `include(std/setjmp.sc)` (`spec/errors.md` §5; `cinclude` does not translate `setjmp`, Q131, Q157). Jumping across live owners bypasses their drops and leaks memory; jumping into an owned scope is undefined behaviour.

@@ -24,7 +24,7 @@ It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler s
 ## 2. Import
 
 ```
-use derive = include("std/derive.sc");
+use derive = include(std/derive.sc);
 ```
 
 After the import: `derive.derive_eq`, `derive.derive_partial_eq`, `derive.derive_ord`, `derive.derive_hash`, `derive.derive_format`, `derive.derive_dyn`, the requirement `derive.FromDyn` and the type `derive.DynErr`. Generated code names the modules it needs (`std/fmt`, `std/hash`, `std/dyn`) by the definition-site resolution of quotes (`language.md` §3.5, Hygiene): the user's unit need not import them for the expansion to resolve. To write the resulting names (a `Hash` bound in a `where` clause, `fmt.Formatter` in a hand-written `fmt`), the user imports them as usual.
@@ -206,10 +206,10 @@ No `unsafe` and no `unsafe satisfy`. The expansions are safe code and are checke
 ## 9. Examples
 
 ```
-use derive = include("std/derive.sc");
-use dyn    = include("std/dyn.sc");
-use json   = include("std/json.sc");
-use map    = include("std/map.sc");
+use derive = include(std/derive.sc);
+use dyn    = include(std/dyn.sc);
+use json   = include(std/json.sc);
+use map    = include(std/map.sc);
 
 struct Point { x: i32, y: i32 }
 derive.derive_eq(Point);        // PartialEq + Eq

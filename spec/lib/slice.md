@@ -21,7 +21,7 @@ Not in this module:
 ## Import
 
 ```
-use slice = include("std/slice.sc");
+use slice = include(std/slice.sc);
 ```
 
 After the import, every `pub` name below is reached qualified: `slice.sort(...)`, `slice.Chunks(a, T)`. Nothing is added to the unqualified scope.
@@ -188,7 +188,7 @@ No `unsafe satisfy`.
 ## Examples
 
 ```
-use slice = include("std/slice.sc");
+use slice = include(std/slice.sc);
 
 fn main() -> i32 {
     var xs = [9, 3, 7, 3, 1, 5];

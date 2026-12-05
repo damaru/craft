@@ -34,7 +34,7 @@ fn main() -> i32 {
 
 - `str(a)` (sugar `str`) is a borrowed byte view (`{ const uint8_t *ptr; size_t len; }`); it never owns and cannot outlive `a`. String literals have type `str(static)`.
 - `String` (`libsafec`) is an owned, growable UTF-8/byte buffer; `s.as_str()` lends a `str(a)`.
-- `CStr` (`spec/memory.md` §4a) represents a NUL-terminated C string for FFI: `CStr.from_lit("hello")` checks for interior NULs at compile time with zero allocation, and `c.as_ptr()` yields `ptr const c_char`.
+- `CStr` (`spec/memory.md` §4a) represents a NUL-terminated C string for FFI: `str.cstr("hello")` (the compile-time `cstr` function of `std/str`) rejects interior NULs at compile time with zero allocation, and `c.as_ptr()` yields `ptr const c_char`.
 - UTF-8 validation and `char` iteration live in `std/utf8`.
 
 ## 6.3 Arenas, `Rc`/`Arc`, and `gc(T)`

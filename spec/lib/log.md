@@ -18,7 +18,7 @@ Not in scope: log rotation, syslog/journald/Windows event log sinks, asynchronou
 ## 3. Import
 
 ```
-use log = include("std/log.sc");
+use log = include(std/log.sc);
 ```
 
 In scope under `log`: `Level`, `Field`, `Value`, `Record`, `Sink`, `Logger`, `Filter`, `Target`, `LineFormat`, `StderrSink`, `WriterSink`, `NullSink`, `LogErr`, and the functions of §6.
@@ -171,8 +171,8 @@ Pure SafeC over `std/sync`, `std/time`, `std/fmt` and `std/str`; no platform bin
 ## 10. Examples
 
 ```
-use log = include("std/log.sc");
-use os = include("std/os.sc");
+use log = include(std/log.sc);
+use os = include(std/os.sc);
 
 const NET: log.Target = log.target("net.http");
 
@@ -196,8 +196,8 @@ fn main() -> i32 {
 A sink to a file, buffered, JSON:
 
 ```
-use fs = include("std/fs.sc");
-use io = include("std/io.sc");
+use fs = include(std/fs.sc);
+use io = include(std/io.sc);
 
 fn file_sink(path: str) -> dyn_own(log.Sink + Send + Sync) or IoErr {
     const f = fs.File.create(path)?;

@@ -20,7 +20,7 @@ All operations are total over their inputs, allocate nothing, and need no OS. No
 ## Import
 
 ```
-use utf8 = include("std/utf8.sc");
+use utf8 = include(std/utf8.sc);
 ```
 
 The qualifier `utf8` gives `utf8.from_bytes`, `utf8.is_valid`, `utf8.decode`, `utf8.chars`, etc. (the anchor's spellings). Types are `utf8.Utf8Err`, `utf8.Utf8Chars`.
@@ -116,7 +116,7 @@ pub fn Utf8Chars(a: lifetime).as_str(self: &Utf8Chars(a)) -> str(a);
 ## Examples
 
 ```
-use utf8 = include("std/utf8.sc");
+use utf8 = include(std/utf8.sc);
 
 fn count_words_chars(raw: []u8) -> usize or utf8.Utf8Err {
     const s = utf8.from_bytes(raw)?;               // str tied to raw; checked

@@ -20,10 +20,10 @@ Not in scope: exceptions or unwinding (none, `errors.md` §1); the error types o
 ## Import
 
 ```
-use error = include("std/error.sc");
+use error = include(std/error.sc);
 ```
 
-`error` is also the name of the compile-time function `error("msg")` (`language.md` §3.1, E601, E210), so this alias may collide in a unit that uses it (L-error-6); the examples use `use err = include("std/error.sc");`. After the import: `err.Error`, `err.ErrObj`, `err.Errno`, `err.errno`, `err.set_errno`.
+`error` is also the name of the compile-time function `error("msg")` (`language.md` §3.1, E601, E210), so this alias may collide in a unit that uses it (L-error-6); the examples use `use err = include(std/error.sc);`. After the import: `err.Error`, `err.ErrObj`, `err.Errno`, `err.errno`, `err.set_errno`.
 
 ## Types
 
@@ -94,7 +94,7 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 - `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here, Q153). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without a satisfaction of `ErrFrom`.
 - `from_errno(code)`: `code` as `i64`, and `msg` a copy of the platform's text for that `errno` value (C `strerror`; `"Unknown error N"` forms are platform text). Allocates.
 - `code`, `file`, `line`: field reads (`file` and `line` read `at.file` and `at.line`). `cause`: a shared borrow of the next link, `None` at the end. O(1).
-- `errno()`, `set_errno(v)`: read and write the calling thread's `errno` (`language.md` §13.4: libsafec provides at least these; the module is not fixed, L-error-5). Safe; O(1). `set_errno(0)` before a C call that reports only through `errno`, then `errno()`, is the idiom. Calls into C that may set `errno` are `unsafe` and made by the caller.
+- `errno()`, `set_errno(v)`: safe SafeC wrappers, in this module's FFI-facing part (Q161, `language.md` §13.4), over the libsafec shim `int sc_errno_get(void)` and `void sc_errno_set(int)` (C `errno` is a macro, so it cannot be named from SafeC). They read and write the calling thread's `errno`: thread-local on POSIX and C11 targets, and the one thread under the `single` binding. The value is meaningful only immediately after the foreign call that set it, because any libc or binding call may clobber it. They are for the user's own `extern "C"` calls; a binding's own errors go through `sc_os_raw_error` (`os.md` §9.2). Safe; O(1). `set_errno(0)` before a C call that reports only through `errno`, then `errno()`, is the idiom. Calls into C that may set `errno` are `unsafe` and made by the caller.
 - `Errno.current()`: `Errno { code: errno() }`. `Errno.message`: a `str(static)`: `"no error"` for 0 and, for the three codes C99 defines, `"domain error"` (`EDOM`), `"result out of range"` (`ERANGE`), `"illegal byte sequence"` (`EILSEQ`); any other code `"system error"` (no allocation and no thread-unsafe `strerror` call; `from_errno` gives the full platform text).
 
 ## Errors
@@ -110,16 +110,16 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 
 ## C lowering and platform
 
-- `Error(T)` is a static-dispatch requirement: each `where Error(T)` instantiation binds `message` to the unique satisfaction (`rules.md` H.4). Trait-object use is open (L-error-3a).
+- `Error(T)` is a static-dispatch requirement: each `where Error(T)` instantiation binds `message` to the unique satisfaction (`rules.md` H.4). Trait-object use is allowed: `dyn_ref(a, Error)` is object-safe because lifetime parameters are exempt (Q154, L-error-3a).
 - `ErrObj` lowers to a struct of `int64_t`, the `String` struct, a `str` struct, `uint32_t`, and a nullable pointer for `Option(own(ErrObj))`; allocation by `calloc`/`free` (`language.md` §11.2). `Errno` lowers to a struct holding one `int`.
-- `errno()` and `set_errno` lower to a libsafec C99 function wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C). `from_errno` uses `strerror` (C99 `<string.h>`; not thread-safe in C99), or `strerror_r` on targets that have it through the platform layer.
+- `errno()` and `set_errno` lower to the libsafec C99 shim `int sc_errno_get(void)` and `void sc_errno_set(int)` wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C). `from_errno` uses `strerror` (C99 `<string.h>`; not thread-safe in C99), or `strerror_r` on targets that have it through the platform layer.
 - Freestanding: `Error` and `Errno` are available; `ErrObj` and `from_errno` need an allocator and `std/str`.
 
 ## Examples
 
 ```
-use err = include("std/error.sc");
-use text = include("std/str.sc");
+use err = include(std/error.sc);
+use text = include(std/str.sc);
 
 enum ParseErr { Empty, TooLong(usize) }
 
@@ -161,7 +161,7 @@ The `satisfy ... { const message = (a: lifetime, self: ref(a, ParseErr)) -> str(
 - **L-error-1** Import cycle and tier. `ErrObj` owns a `String` (`errors.md` §3), so `std/error` imports `std/str`; `std/str` satisfies `Error(NulErr)` and so imports `std/error`; `std/utf8` and `std/cell` also import it. A cycle is E202 (`language.md` §2.1), and `std/error` is catalogued Tier 1 although `ErrObj` needs the allocator. Options: (a) move `Error` (and `ErrFrom`) into the prelude and keep `ErrObj` in `std/error` (Tier 2); (b) split `ErrObj` into a second unit; (c) write all `Error` satisfactions of other modules inside `std/error`, which then imports `std/str`, `std/utf8`, `std/cell`. Recommend (a).
 - **L-error-2** `ErrObj.new` records "source span, from `file()` and `line()`" (`errors.md` §3). **Resolved (Q153):** a plain function cannot see its caller, so `ErrObj.new_at(code, msg, at: Location)` takes the span explicitly and the `fn @` front-end `error.here(code, msg)` fills it from `file()`, `line()` and `meta.column()` at the call site; `Location` is declared once in `std/meta`; `line()` is `u32`; `errors.md` §3 is updated.
 - **L-error-3** `with_cause` on an object that already has a cause: (a) replace and drop the old cause (this file); (b) append at the end of the chain (O(depth), lossless). The anchor says only "chains a cause". Recommend (b).
-- **L-error-3a** Object safety. `Error.message` declares `a: lifetime`, and `generics.md` §5 says a requirement is object-safe only if "the operation has no compile-time parameters of its own", so `dyn_ref(a, Error)` is rejected (E505) though `message` is the natural dyn operation. Options: exempt lifetime parameters (they are erased) in §5. Recommend the exemption.
+- **L-error-3a** **Resolved (Q154):** `generics.md` §5 exempts lifetime parameters (and `where` clauses relating only lifetimes) from the object-safety rule, so `dyn_ref(a, Error)` is accepted.
 - **L-error-4** Conversions into `own(ErrObj)`: `?` needs `ErrFrom(own(ErrObj), F)`. **Resolved (Q138):** the head type is found by peeling `own`, so `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)` has head `ErrObj` and is legal in `std/error` (place 2); a user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s). `satisfy(T: type) Error(own(T)) where Error(T)` has no head (peeling `own` reaches a parameter) and is legal in `std/error` because it declares `Error` (place 1). A user `Error(own(MyErr))` would overlap it (E506).
-- **L-error-5** `errno()`/`set_errno` are required by `language.md` §13.4 but "the exact module and names are Library" (Annex B). `stdlib.md` §2 puts the errno mapping in `std/error`; this file does so. Confirm, and confirm `Errno` is the typed form.
+- **L-error-5** **Resolved (Q161):** `errno()`/`set_errno` live in `std/error` as safe wrappers over the libsafec shim `sc_errno_get`/`sc_errno_set` (`language.md` §13.4); `Errno` is the typed form.
 - **L-error-6** Alias `error` collides with the compile-time function `error(...)` (E210 / Q128 namespace). Options: always use another alias (`err`), or rename the compile-time function. Recommend documenting the `err` alias.

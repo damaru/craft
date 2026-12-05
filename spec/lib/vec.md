@@ -16,8 +16,8 @@ It deliberately does not provide: element-wise higher-order operations (`map`, `
 ## 2. Import
 
 ```
-use vec = include("std/vec.sc");     // vec.Vec(T), vec.VecIter, ...
-include("std/vec.sc");                // Vec, VecIter, ... unqualified
+use vec = include(std/vec.sc);     // vec.Vec(T), vec.VecIter, ...
+include(std/vec.sc);                // Vec, VecIter, ... unqualified
 ```
 
 After import: `Vec`, `VecIntoIter`, `VecIter`, `VecIterMut` and the satisfactions of §4. `AllocErr` is declared in `std/mem` and is **not** re-exported: a program that names it imports `std/mem`. No prelude name is redeclared.
@@ -223,7 +223,7 @@ For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `i
 ## 9. Examples
 
 ```
-use vec = include("std/vec.sc");
+use vec = include(std/vec.sc);
 
 fn sum(xs: []i64) -> i64 {
     var t: i64 = 0;

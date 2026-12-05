@@ -16,8 +16,8 @@ Not provided: a garbage-collector API (the GC binding, `language.md` §11.4), a 
 ## 2. Import
 
 ```
-use dyn = include("std/dyn.sc");     // dyn.Dyn, dyn.DynTag, ...
-include("std/dyn.sc");               // Dyn, DynTag, IntoDyn, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
+use dyn = include(std/dyn.sc);     // dyn.Dyn, dyn.DynTag, ...
+include(std/dyn.sc);               // Dyn, DynTag, IntoDyn, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
 ```
 
 A dynamic file (`pragma(dynamic);`) imports it like any file; `list` and `map` are then reserved words, but no name of this module is.
@@ -216,7 +216,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 ## 10. Examples
 
 ```
-use dyn = include("std/dyn.sc");
+use dyn = include(std/dyn.sc);
 
 fn demo() -> i64 {
     var cfg = Dyn.map();

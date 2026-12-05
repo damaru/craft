@@ -21,10 +21,10 @@ It deliberately does not contain the ownership builtins `swap`, `replace`, `take
 ## Import
 
 ```
-use mem = include("std/mem.sc");
+use mem = include(std/mem.sc);
 ```
 
-After the import the qualifier `mem` gives `mem.Arena`, `mem.Rc`, `mem.Arc`, `mem.AllocErr`, `mem.copy`, `mem.copy_within`, `mem.fill`, `mem.zero`. `include("std/mem.sc");` brings the same names in unqualified.
+After the import the qualifier `mem` gives `mem.Arena`, `mem.Rc`, `mem.Arc`, `mem.AllocErr`, `mem.copy`, `mem.copy_within`, `mem.fill`, `mem.zero`. `include(std/mem.sc);` brings the same names in unqualified.
 
 ## Types
 
@@ -181,7 +181,7 @@ pub fn zero(T: type, dst: ^[]T) where Copy(T), Zeroable(T);
 ## Examples
 
 ```
-use mem = include("std/mem.sc");
+use mem = include(std/mem.sc);
 
 struct Node { val: i32, next: ptr(Node) }
 

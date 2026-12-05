@@ -56,8 +56,8 @@ One new reserved keyword, `or`, serves both type position and short-circuit fall
 - Precedence: `or` is the loosest expression operator (level 11 of `spec/language.md` §7.1): looser than `?`, every binary operator and `||`. It is non-associative, so `a or b or c` needs parentheses. Assignment is a statement (§7.1), so `x = e or d;` assigns `e or d`.
 
 ```
-use io = include("std/io.sc");
-use json = include("std/json.sc");
+use io = include(std/io.sc);
+use json = include(std/json.sc);
 
 enum AppErr { Io(IoErr), Json(JsonErr), BadPort }
 
@@ -127,18 +127,20 @@ const (q, r) = divmod(17, 5);
 - `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). The only interface is the `libsafec` module `std/setjmp` (decided Q131):
 
   ```
-  use sj = include(std/setjmp);
-  pub struct JmpBuf { /* private: the C jmp_buf storage */ }   // lowers to struct { jmp_buf b; } (§6.8 name)
+  use sj = include(std/setjmp.sc);
+  pub struct JmpBuf;   // intrinsic type declaration (language.md §3.1, Q147, Q157); lowers to struct { jmp_buf b; } (§6.8 name)
   // compiler intrinsic, lowered inline to setjmp(buf->b):
   pub unsafe fn setjmp(buf: ^JmpBuf) -> c_int;
   pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) -> void;   // lowers to longjmp(buf->b, val); never returns
   ```
 
-  - `JmpBuf` is a storage-only type: `Zeroable` (so `var jb: sj.JmpBuf;` declares one), not `Copy`, not `Send`, not `Sync`, and it needs no drop. Its field is private, so it has no struct literal outside `std/setjmp`; it is created only by a zero-initialised declaration. It is not C-ABI-compatible by value (it is not an opaque foreign type, §13.3, because it has storage); foreign code receives it only through `ptr(JmpBuf)`.
+  - `JmpBuf` is a storage-only type: `Zeroable` (so `var jb: sj.JmpBuf;` declares one), not `Copy`, not `Send`, not `Sync`, and it needs no drop. It has no field list, so it has no struct literal; it is created only by a zero-initialised declaration. It is a compiler-known type (the intrinsic type form of `spec/language.md` §3.1, Q157): the compiler gives it `Zeroable` and none of `Copy`, `Send`, `Sync`, `Drop`, and `std/setjmp` is a compiler-provided unit (`spec/modules-and-tooling.md` §5). It is not C-ABI-compatible by value (it is not an opaque foreign type, §13.3, because it has storage); foreign code receives it only through `ptr(JmpBuf)`.
   - `setjmp` is a compiler intrinsic, not a callable function: it cannot be named as a function value, passed, or wrapped, because C99 requires the `setjmp` invocation to be in the frame that is jumped back to. It is lowered inline to `setjmp(buf->b)` at the call site. Its result is the value passed to `longjmp`, or 0 on the direct call.
   - `longjmp(buf, val)` with `val == 0` returns 1 at the `setjmp` site, as in C99 7.13.2.1. It is a diverging call (`spec/language.md` §8.2, Q133): accepted where any type is expected, and no code after it on the same path is reachable.
   - Every call to either function is allowed only inside `unsafe`.
 - A `setjmp` call may appear only in the forms C99 7.13.1.1 allows: the whole controlling expression of `if`, `match`, or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position, or an expression statement on its own. Any other use is error E407.
+  - **Transparent `unsafe` (Q157).** An `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call, in the alone, comparison and negated forms (`match unsafe { sj.setjmp(^jb) } { ... }`, `unsafe { sj.setjmp(^jb) } == 0`); it is lowered bare. A block with anything else (even a declaration) or a nested transparent block is E407.
+  - **Binding the result (Q157).** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) plus a required `default`, and lowers to a C `switch`; a binding pattern, a guard, or a `default` that names the value is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
 - **Locals modified between `setjmp` and `longjmp`.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object modified between the `setjmp` call and the `longjmp` indeterminate. In a function that calls `setjmp`, the compiler therefore lowers every local that is assigned after the `setjmp` call with the C `volatile` qualifier. A function that calls `setjmp` may not declare owner locals (`own(T)` or `Drop` types) or contain `defer`, because their drop state would be lost by a jump; violating this is error E407.
 - **Validity of the buffer.** `longjmp(buf, v)` is undefined behaviour if `buf` was never filled by `setjmp`, or if the function that called `setjmp` on it has returned, or if the jump would enter a scope that `setjmp` was not in (C99 7.13.2.1p2). The borrow checker does not track this; it is the `unsafe` caller's obligation. A `JmpBuf` stored outside the frame of its `setjmp` (in a struct, global or heap object) is allowed, but using it after that frame returns is the same undefined behaviour.
 - Calling `longjmp` across a scope containing live owner locals bypasses their scope-end drops (`borrow-checker.md` §10.3) and leaks what they hold; jumping into an owned scope, or into a function whose `setjmp` call has returned, is undefined behaviour (same restriction as `goto` in `language.md` §8.6).

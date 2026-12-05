@@ -32,7 +32,7 @@ Users of the convention: `sleep`, `scope timeout`, `select timeout` (language); 
 ## 3. Import
 
 ```
-use time = include("std/time.sc");
+use time = include(std/time.sc);
 ```
 
 `time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (§9.3 of `std/os`: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200.
@@ -189,7 +189,7 @@ Each returns `SC_OK` or `-SC_E_UNSUPPORTED`/`-SC_E_OTHER`; the wrappers translat
 ## 10. Examples
 
 ```
-use time = include("std/time.sc");
+use time = include(std/time.sc);
 
 fn timed(work: ref(() -> void)) -> time.Duration {
     const t0 = time.Instant.now();

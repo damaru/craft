@@ -18,21 +18,21 @@ Not in scope: catching traps (a trap ends the program and cannot be caught, `lan
 ## Import
 
 ```
-use sj = include("std/setjmp.sc");
+use sj = include(std/setjmp.sc);
 ```
 
-(`errors.md` §5 writes the path bare, `include(std/setjmp)`; the quoted form follows `lib/README.md`, L-setjmp-6.) After the import: `sj.JmpBuf`, `sj.setjmp`, `sj.longjmp`. The qualifier is `sj` in `errors.md`; `use setjmp = ...` is also valid since `setjmp` is not a prelude name.
+(The standard library is imported with the bare form including the extension, `language.md` §3.3, Q157, L-setjmp-6; `std/setjmp` is a compiler-provided unit, `modules-and-tooling.md` §5.) After the import: `sj.JmpBuf`, `sj.setjmp`, `sj.longjmp`. The qualifier is `sj` in `errors.md`; `use setjmp = ...` is also valid since `setjmp` is not a prelude name.
 
 ## Types
 
 ```
-pub struct JmpBuf { /* private: the C jmp_buf storage */ }   // lowers to struct { jmp_buf b; }
+pub struct JmpBuf;   // intrinsic type declaration (Q147, Q157): the compiler gives the representation; lowers to struct { jmp_buf b; }
 ```
 
-- **Storage-only.** `JmpBuf` is `Zeroable`, so `var jb: sj.JmpBuf;` declares one (`language.md` §6.1). It is **not** `Copy`, not `Send`, not `Sync` (`concurrency.md` §3 table), and needs no drop. Its field is private, so there is no struct literal outside `std/setjmp`; the only way to create one is a zero-initialised declaration. A zeroed `JmpBuf` is not yet a valid jump target: it becomes one only through a `setjmp` call.
+- **Storage-only.** `JmpBuf` is `Zeroable`, so `var jb: sj.JmpBuf;` declares one (`language.md` §6.1). It is **not** `Copy`, not `Send`, not `Sync` (`concurrency.md` §3 table), and needs no drop. It has no field list, so there is no struct literal; the only way to create one is a zero-initialised declaration. A zeroed `JmpBuf` is not yet a valid jump target: it becomes one only through a `setjmp` call.
 - Copying a `JmpBuf` is not possible (moving one is a move of storage and invalidates nothing in C terms, but a buffer must be used where it was filled, so keep it in place and pass `&JmpBuf`). A `JmpBuf` in a struct, a global (`var`, `unsafe` access only, `language.md` §6.4) or on the heap is allowed.
 - It is not C-ABI-compatible by value: it is not an opaque foreign type (`language.md` §13.3) because it has storage; foreign code receives it only through `ptr(JmpBuf)`.
-- Size and alignment are those of the target's `jmp_buf` (§14.3); they are not part of the language. The "Copy only structurally" rule (`language.md` §9.8) would make a struct of a `Copy` C array `Copy`, so the compiler recognises `JmpBuf` as a built-in storage type (L-setjmp-4).
+- Size and alignment are those of the target's `jmp_buf` (§14.3); they are not part of the language. The "Copy only structurally" rule (`language.md` §9.8) would make a struct of a `Copy` C array `Copy`, so `JmpBuf` is a compiler-known type declared with the intrinsic type form `pub struct JmpBuf;` (no field list), legal only in a compiler-provided unit (E116 elsewhere); the compiler gives it `Zeroable` and no `Copy`, `Send`, `Sync` or `Drop`, and it can be used as a type argument (`Atomic(T)`, `Task(s, R)`, ...) like any struct (L-setjmp-4, Q157).
 
 ## Requirements
 
@@ -50,7 +50,8 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) -> void;   // lowers to longjmp(
 - A **compiler intrinsic**, not a callable function: it cannot be named as a function value, passed, stored or wrapped, because C99 requires the `setjmp` invocation to be in the frame that is jumped back to (C99 7.13.1.1). It is lowered inline at the call site.
 - Records the calling environment in `buf` and returns `0` on the direct call. Returns again, with a non-zero value, when `longjmp` is later called with the same buffer. Takes `^JmpBuf`, so the call exclusively borrows the buffer only for its duration.
 - **Allowed positions** (errors.md §5, C99 7.13.1.1): the whole controlling expression of `if`, `match` or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position; or an expression statement on its own. Any other use (as a value, an argument, in an initializer, in a larger expression, or named without a call) is **E407**.
-- (new) A `match` on `setjmp` lowers to a C `switch`; its arms are integer literals, `default` or `_`. A binding pattern that would name the returned value uses it as a value and is E407.
+- **Transparent `unsafe` (Q157).** An `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call for E407, in every allowed position including the comparison and negated forms (`match unsafe { sj.setjmp(^jb) } { ... }`, `unsafe { sj.setjmp(^jb) } == 0`); it is lowered bare. A block with anything else (even a `let`-style declaration) or a nested transparent block is E407.
+- **Binding the result (Q157).** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) and a required `default`, and lowers to a C `switch`; a binding pattern, a guard, or a `default` that names the value uses it as a value and is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
 - **Locals modified after the call.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object that was modified between `setjmp` and `longjmp` indeterminate. In a function that calls `setjmp` the compiler lowers every local assigned after the `setjmp` call with the C `volatile` qualifier. This is a lowering rule; SafeC has no `volatile` qualifier (`language.md` §4.7).
 - **Owners and `defer` forbidden in the setjmp function.** A function that calls `setjmp` may not declare owner locals (`own(T)` or any `Drop` type) or contain `defer`, because their drop state would be lost by a jump; violating this is **E407**. Keep such state in a callee.
 
@@ -83,7 +84,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) -> void;   // lowers to longjmp(
 ## Examples
 
 ```
-use sj = include("std/setjmp.sc");
+use sj = include(std/setjmp.sc);
 
 fn work(jb: &sj.JmpBuf) {
     unsafe { sj.longjmp(jb, 3); }          // diverges; frames between are not unwound
@@ -116,9 +117,9 @@ fn bad() -> i32 {
 
 ## Open questions
 
-- **L-setjmp-1** `setjmp` is allowed only inside `unsafe` (E400) and only as a whole controlling expression (E407). `match unsafe { sj.setjmp(^jb) } { ... }` wraps the call in a block expression, so it is not literally the controlling expression. This file accepts the enclosing-`unsafe`-statement form of the example. Options: treat a block whose tail is the call as transparent; or require the enclosing form only. Recommend transparency for a block whose only content is the call.
-- **L-setjmp-2** Reading the `longjmp` value: C99 forbids storing `setjmp`'s result, so only comparisons and `match` literals can see it. This file makes a binding pattern E407. Alternative: lower a binding arm to `switch` with a recomputed value (not possible in C99). Recommend keeping the restriction.
+- **L-setjmp-1** **Resolved (Q157):** an `unsafe` block whose entire content is a tail `setjmp(...)` call is transparent for E407, including the comparison and negated forms; any other content is E407.
+- **L-setjmp-2** **Resolved (Q157):** a `match` on `setjmp` has only integer-literal arms (or-patterns allowed) plus a required `default`; binding patterns, guards and a `default` that names the value are E407.
 - **L-setjmp-3** Tier. The catalogue puts `std/setjmp` in Tier 1 (freestanding), but `<setjmp.h>` is outside the C99 freestanding set. Options: a `HAS_SETJMP` constant in `std/target` and a compile error on its absence; or re-tier to hosted. Recommend the `std/target` constant.
-- **L-setjmp-4** Structural property rules (`language.md` §9.8, §6.1) cannot express "Zeroable, not Copy, no drop, size of `jmp_buf`" for a struct whose field is C storage. The anchor requires exactly those properties, so the compiler must recognise `JmpBuf`. Confirm it is a compiler-known type (like `Atomic(T)`), not a plain struct.
+- **L-setjmp-4** **Resolved (Q157):** `JmpBuf` is a compiler-known type declared by the intrinsic type form `pub struct JmpBuf;` in the compiler-provided unit `std/setjmp` (`language.md` §3.1, Q147).
 - **L-setjmp-5** `longjmp` out of a `scope` (structured concurrency) and across `Drop` frames is undefined here (new). Alternative: forbid by a lint when `longjmp` appears in a function called from a `scope` body. Recommend leaving it to `unsafe` caller responsibility.
-- **L-setjmp-6** Path spelling: `errors.md` §5 writes `include(std/setjmp)` (bare path); `lib/README.md` writes `include("std/<name>.sc")`. Both are `import_path` forms (`grammar.md` §2.1); the bare form omits `.sc`. Pick one spelling for the library.
+- **L-setjmp-6** **Resolved (Q157):** standard library imports use the bare form with the extension, `include(std/setjmp.sc)` (`language.md` §3.3); `errors.md` §5 and the README convention are corrected.

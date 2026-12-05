@@ -16,7 +16,7 @@ Not in scope: shell completion generation, man-page generation, interactive prom
 ## 3. Import
 
 ```
-use cli = include("std/cli.sc");
+use cli = include(std/cli.sc);
 ```
 
 In scope under `cli`: `Cmd`, `Arg`, `Matches`, `CliErr`, `CliErrKind`, `ArgParseErr`, the requirement `FromArg`, and the constructors `flag`, `option`, `positional`.
@@ -109,7 +109,7 @@ pub fn Cmd.parse_or_exit(a: lifetime, self: &Cmd, argv: []str(a)) -> Matches(a);
 8. After all words: every `required` argument that is absent is `MissingRequired` (naming it); defaults fill absent options and positionals. A `Help` or `Version` request found at a level is returned immediately when seen, before required checks of that level.
 
 - `parse` returns `Err(CliErr)` for every failure and never traps on input; on success the `Matches` borrows from `argv`.
-- `parse_or_exit` is for `main`: on `Help` or `Version` it prints the text to standard output and calls `os.exit(0)`; on any other error it prints `text` to standard error and calls `os.exit(2)`; on success it returns. Since `os.exit` is declared `-> void` (`std/os` §6.4, L-os-5) the function ends in `unreachable()` after the call. It does **not** run `defer` blocks or drops of its callers (`os.exit`), so call it at the top of `main`.
+- `parse_or_exit` is for `main`: on `Help` or `Version` it prints the text to standard output and calls `os.exit(0)`; on any other error it prints `text` to standard error and calls `os.exit(2)`; on success it returns. `os.exit` is declared `diverges` (`std/os` §6.4, Q149), so the arms that call it need no `unreachable()` after the call. It does **not** run `defer` blocks or drops of its callers (`os.exit`), so call it at the top of `main`.
 - `CliErr.exit_code(self: &CliErr) -> i32` is `0` for `Help`/`Version`, else `2`; the message is the `Error` satisfaction's `message` (`e.message()`), the same text.
 
 ### 6.3 Reading results
@@ -144,9 +144,9 @@ Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global stat
 ## 10. Examples
 
 ```
-use cli = include("std/cli.sc");
-use os = include("std/os.sc");
-use io = include("std/io.sc");
+use cli = include(std/cli.sc);
+use os = include(std/os.sc);
+use io = include(std/io.sc);
 
 fn build_cli() -> cli.Cmd {
     var app = cli.Cmd.new("greet", "Greets people");
@@ -182,4 +182,4 @@ fn main() -> i32 {
 - **L-cli-5** Help wrapping at terminal width: needs terminal queries (`isatty`, `ioctl`); deferred, v1 is width-independent.
 - **L-cli-6** Unknown name in `Matches.flag` etc.: trap (this file) vs return `false`/`None`. Trap catches typos at the first run; `None` hides them. Recommended: trap.
 - **L-cli-7** `ErrFrom(AppErr, CliErr)` boilerplate; a derive could generate it. Not a cli decision.
-- **L-cli-8** `Cmd.parse_or_exit` cannot be diverging (`language.md` §8.2, Q133); it ends in `unreachable()`. If a diverging library function were allowed (L-os-5) the return type could be a never-returning form for the error path.
+- **L-cli-8** **Resolved (Q149):** `parse_or_exit` returns on success, so it is not `diverges`; the error arms call `os.exit`, which is, and no dead `unreachable()` is needed.

@@ -269,7 +269,7 @@ Acceptance:
 ### REQ-15: Native string that carries its length
 
 - **FR-15.1** `str(a)` holds a pointer and a length. Its length is read in constant time and is never computed by scanning for a terminator.
-- **FR-15.2** Conversion to and from a C NUL-terminated string is explicit. A call to a C function that expects `const char *` passes an explicit conversion (rule 4, rule 2): `CString` (owned, NUL-terminated) and its borrowed `as_ptr`, `CStr.from_lit` for literals, and `unsafe CStr.from_ptr` for C strings read back (spec/memory.md §4a, Q129). Owned run-time text is `String` (`std/str`).
+- **FR-15.2** Conversion to and from a C NUL-terminated string is explicit. A call to a C function that expects `const char *` passes an explicit conversion (rule 4, rule 2): `CString` (owned, NUL-terminated) and its borrowed `as_ptr`, `str.cstr("...")` (compile-time, Q161) for literals, and `unsafe CStr.from_ptr` for C strings read back (spec/memory.md §4a, Q129). Owned run-time text is `String` (`std/str`).
 - **FR-15.3** Indexing a string is bounds-checked against its length.
 - **FR-15.4** A `str(a)` is a borrowed view with lifetime `a`, under the borrow rules of a shared slice. String literals have type `str(static)`. Text built at run time lives in an owned or collected buffer from which a `str(a)` is borrowed (spec/language.md §4.4, Q56).
 - **FR-15.5** A `str` is a sequence of bytes. UTF-8 decoding into `char` is explicit, through `std/utf8` (Q14, spec/memory.md §4).

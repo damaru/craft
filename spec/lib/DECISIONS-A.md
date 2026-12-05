@@ -125,7 +125,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - io flush check (done): io.md §6.1 keeps the C `stdout` buffering (line-buffered on a terminal, fully buffered otherwise), flushed by the C runtime at normal exit; stderr unbuffered; a trap does not flush. No SafeC global drop is relied on, so no exit hook is needed. Add to io.md: a user `BufWriter` held in a global is never flushed at exit (Q143); `os.exit` must end through C `exit()` so stdio flushes.
 - Edits: language.md §2.3, §2.4, §11.4; concurrency.md §7.4 (`sc_thread_init`); os.md §9.2, L-os-1; modules-and-tooling.md §5; io.md note; Q148.
 
-## A14. Diverging functions — decided (b) declaration marker + (c). Applied: pending (Q149, amends Q133).
+## A14. Diverging functions — decided (b) declaration marker + (c). Applied: Q149 (amends Q133; new code E019).
 - Spelling: contextual word `diverges` in result position, no `->`: `fn fatal(msg: str) diverges { ... }`. Added to the Q112 contextual words. No bottom type, no `never` values (Q133's "no bottom type" stays literally true); Q133's "No user function diverges in this sense" is replaced.
 - Any function may be `diverges`; well formed when the body has no `return` and the exit node is unreachable in the borrow-checker CFG (calls to diverging functions have no successor; `while true` with literal `true` and no `break` targeting it has no exit). Else new error "`diverges` function may return", naming a path. Infinite recursion passes.
 - Foreign (`extern "C" { fn exit(code: c_int) diverges; }`) and A12 intrinsic declarations: marker trusted, not checked; generated C emits `sc_trap_unreachable()` after every call to a trusted diverging function; optional `SC_NORETURN` macro on C prototypes (C99 has no `_Noreturn`).
@@ -174,7 +174,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - Edits: language.md §3.1 lines 169–170, §3.5 position rule, §15.1 column unit, AC-18.4 cross-ref, Q153; meta.md (text_of, column, Location); assert.md, test.md, error.md, log.md (L-assert-2, L-test-5, L-error-2, L-log-1); Annex B.
 - **Column unit (Q153) agreed:** 1-based UTF-8 byte offset within the line for `meta.column()`, §15.1 diagnostics and `--json`; a tab counts as one byte; lines split at `\n`, a preceding `\r` is part of the terminator (CRLF and LF report the same columns).
 
-## A19. Trait objects in static code, object safety, elision — decided yes to all three. Applied: pending (Q154).
+## A19. Trait objects in static code, object safety, elision — decided yes to all three. Applied: Q154.
 1. dyn.md §5 / Q128 rule 5: "A static file's C output contains no runtime type information and no name lookup. Its only indirect calls go through function values, closures and trait-object vtables (`spec/generics.md` §5); each vtable is a constant table of function pointers built at compile time for one (requirement, type) pair and carries no type identity, so there is no downcast, no type test and no `any` type." rules.md H.6 "no trait objects / no run-time choice" sentence updated to point to generics.md §5 as the single exception.
 2. Object safety wording (generics.md §5): "the operation has no type or `const` parameters of its own and no requirement constraints of its own; lifetime parameters, and `where` clauses that relate only lifetimes, are allowed." Sound: lifetimes erased (one C function per entry); calls through `dyn_ref(b, R)` instantiate lifetimes at the call site. Required by point 3. Enables `dyn_ref(_, Error)` and `dyn_mut(a, FmtSink)`.
    - dyn_own payload lifetimes: **already covered by Q135** (generics.md §5: a `dyn_own(R)` payload must be all-static; `dyn_own(R + a)` for borrowing payloads; covariant in `a`, borrow-checker.md §10.6). Cite, no new rule.
@@ -200,7 +200,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - Library: `Cell(T: type) where Copy(T)`; `Map(K, V) where Hash(K)` and `Set(K) where Hash(K)` — Hash has prerequisite Eq (modules-and-tooling.md §2 "with where Eq(K)"; Q94 prerequisite rule), so `where Hash(K)` suffices; method-only needs (e.g. `V: Copy` for reads) stay on methods.
 - Edits: grammar.md §2.2; generics.md §1, §3; language.md §9.8 (E505 at type expressions), Q156; rules.md B.3/H.4 line; cell.md (L-cell-4), map.md, vec.md.
 
-## A22. setjmp details — decided. Applied: pending (Q157).
+## A22. setjmp details — decided. Applied: Q157.
 1. Transparent `unsafe` block: an `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call for E407 (also in the comparison and negated forms, `unsafe { sj.setjmp(^jb) } == 0`); lowered bare. A block with anything else (even a let) or nested transparency stays E407.
    - Volatile hazard (C99 7.13.2.1p3): **already addressed** in errors.md §5 line 142 ("Locals modified between setjmp and longjmp") — checked; cite, no new rule.
 2. Binding the result: match on setjmp has only integer-literal arms (or-patterns of literals ok) plus a required `default`; lowers to switch; binding patterns, guards or a `default` that names the value are E407 (note: pass data through a field written before longjmp); `if` forms lower to `if`.
@@ -223,7 +223,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - Satisfactions for primitives and headless builtins (integers, bool, char, str, and via A2 `[]T`, `[N]T`, tuples) live in std/hash (requirement's unit, place 1); Option(T)/Result(T, E) may also be written there. String in std/str, Vec(T) in std/vec (each imports std/hash). Tier check: std/hash (Tier 1) imports nothing above Tier 1.
 - Invariant for hash.md (needed by A28): an owner's hash equals the hash of its borrowed view — `Hash(String)` delegates to `str` via `as_str()`, `Vec(T)` to `[]T`.
 
-## A25. Run-time values in trap messages — decided (b) in v1 via widening `trap`. Applied: pending (Q160).
+## A25. Run-time values in trap messages — decided (b) in v1 via widening `trap`. Applied: Q160.
 - §13.1: prelude `trap(msg: str(a))` for any lifetime (was `str(static)`); backward compatible by region subsumption; no new reserved name; Q133 diverging rules unchanged.
 - §14.4 trap routine: writes the message with `fwrite(ptr, 1, len, stderr)` (not `fputs`: str is not NUL-terminated, may contain NUL); escapes control bytes (`\n`, `\r`, other C0, DEL) as `\xNN`; truncates to a fixed maximum (1024 bytes + `...`) to keep one machine-parseable line; reads the bytes once before `abort()`, never stores/frees them. Safe: msg is a live checked borrow; no drops on the trap path (Q133); a trap inside formatting before the call is simply the reported trap.
 - Value-carrying compiler traps: **checked — §14.4 kinds carry no values today** (`cat.sc:41:20: trap: index out of bounds`). Add: bounds traps report "index N out of range for length L" (lowering passes idx/len integers to a libsafec routine, e.g. `sc_trap_bounds(file, line, col, idx, len)`, which formats integers itself; no std/fmt); likewise integer overflow operands and run-time `requires` failures where cheap.
@@ -231,7 +231,7 @@ Working log, 2026-12-05. Each entry is applied to the language documents in batc
 - L-cell-3 resolved via compile-time `meta.type_name(T)`.
 - Edits: language.md §13.1, §14.4 (fwrite, escaping, truncation, value-carrying compiler traps), Q133 cross-ref, Q160; assert.md (fail_* helpers, std/fmt dependency); fmt.md (L-fmt-7), assert.md (L-assert-5), cell.md (L-cell-3).
 
-## A26. Assumed language behaviours — all confirmed with corrections. Applied: pending (Q161).
+## A26. Assumed language behaviours — all confirmed with corrections. Applied: Q161.
 1. Float constants: `1.0 / 0.0` folds to +inf and `0.0 / 0.0` to NaN (Q119, IEEE §4.1); top-level float consts accept them. Lowering never emits the division: non-finite values lower to `<math.h>` `INFINITY`, `-INFINITY`, `NAN`; finite values as hex-float literals (exact round trip). Folded `0.0 / 0.0` is the positive canonical quiet NaN (C `NAN`); §4.1 notes a run-time `0.0/0.0` may differ in sign bit (x86 gives negative NaN; matters for Q136 total_lt); `math.NAN` is the positive one.
 2. `Result(void, E)` `or else` as a statement: legal. **Gap fixed:** when `T` is `void`, the handler block is in statement position — no tail needed, reaching its end yields the empty value (Q126, §8.2); same for any other void-typed value block. control-flow.md checked: no other occurrence.
 3. Struct-literal `pub const`: legal (§3.2, §6.4); lowered to a C static with a designated initializer (`static const Opts OPTS = { .fast = 1, .n = 3 };`), no run-time init; non-const C object if the type contains interior mutability (Q155); never dropped (Q143).

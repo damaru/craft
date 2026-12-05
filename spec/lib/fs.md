@@ -16,7 +16,7 @@ Out of scope: whole-file helpers (`read_file`, `write_file` stay in `std/io`, `s
 ## 3. Import
 
 ```
-use fs = include("std/fs.sc");
+use fs = include(std/fs.sc);
 ```
 
 `fs.File`, `fs.OpenOptions`, `fs.Metadata`, `fs.FileKind`, `fs.ReadDir`, `fs.DirEntry`, `fs.TempDir`, `fs.SeekFrom`, `fs.Permissions` and the free functions below are in scope under `fs`. A `pub` item whose capability is absent on the target is not declared (`std/os` §9.3); using it is E200.
@@ -217,9 +217,9 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 ## 10. Examples
 
 ```
-use fs = include("std/fs.sc");
-use io = include("std/io.sc");
-use path = include("std/path.sc");
+use fs = include(std/fs.sc);
+use io = include(std/io.sc);
+use path = include(std/path.sc);
 
 fn copy_log(dir: str, name: str) -> u64 or IoErr {
     fs.mkdir_all(dir)?;

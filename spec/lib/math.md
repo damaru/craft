@@ -18,7 +18,7 @@ Not here: integer arithmetic with overflow control (checked, saturating) and big
 ## Import
 
 ```
-use math = include("std/math.sc");
+use math = include(std/math.sc);
 ```
 
 Names are reached qualified: `math.sqrt(x)`, `math.PI`. `f32` versions carry the suffix `f` in the C tradition (`math.sqrtf`), because SafeC has no overloading and a primitive type takes methods only in the prelude (`spec/language.md` §6.7). The module never declares `trap`, `unreachable` or any prelude name.
@@ -40,7 +40,7 @@ All are `pub const` float constant expressions folded at compile time with the s
 | `PI`, `TAU`, `E` | `f64` | 3.141592653589793, 2π, 2.718281828459045 |
 | `FRAC_PI_2`, `FRAC_PI_4`, `FRAC_1_PI` | `f64` | π/2, π/4, 1/π |
 | `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` | `f64` | √2, ln 2, ln 10, log₂e, log₁₀e (correctly rounded to `f64`) |
-| `INFINITY`, `NEG_INFINITY`, `NAN` | `f64` | `1.0 / 0.0`, `-1.0 / 0.0`, `0.0 / 0.0` (the sign and payload of `NAN` are unspecified, §4.1) |
+| `INFINITY`, `NEG_INFINITY`, `NAN` | `f64` | `1.0 / 0.0`, `-1.0 / 0.0`, `0.0 / 0.0` (`NAN` is the positive canonical quiet NaN, Q161; the sign and payload of a NaN produced at run time are unspecified, §4.1) |
 | `F64_MAX`, `F64_MIN_POSITIVE`, `F64_MIN_SUBNORMAL`, `F64_EPSILON` | `f64` | 1.7976931348623157e308, 2.2250738585072014e-308, 5e-324, 2.220446049250313e-16 (2⁻⁵²) |
 | `PI_F32`, `TAU_F32`, `E_F32` | `f32` | the `f32` roundings of the above |
 | `INFINITY_F32`, `NEG_INFINITY_F32`, `NAN_F32` | `f32` | likewise |
@@ -203,7 +203,7 @@ All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `unio
 ## Examples
 
 ```
-use math = include("std/math.sc");
+use math = include(std/math.sc);
 
 fn hypot_unit(x: f64) -> f64 {
     const angle = math.to_radians(x);
@@ -231,4 +231,4 @@ fn main() -> i32 {
 - **L-math-3.** Signed-zero ties for `fmin`/`fmax`: this module defines them; the prelude `f64.max`/`f64.min` (`spec/generics.md` §4) leave them unspecified. Recommendation: make the prelude agree (`max(-0.0, +0.0) = +0.0`).
 - **L-math-4.** `f32 -> f64` mixed forms and float-to-integer saturating conversions (`sat_to_i32`, `sat_to_u8`, ...) are not provided; `try_to_*` cover the checked case. Recommendation: add saturating forms when `std/num` exists.
 - **L-math-5.** Home of integer helpers: checked/saturating/wrapping arithmetic, `abs_diff`, `isqrt`, `gcd`, bit counting (`popcount`, `leading_zeros`). `spec/stdlib.md` lists none of them. Recommendation: a new Tier 1 module `std/num`; until then, user code.
-- **L-math-6.** `INFINITY` and `NAN` are written as folded float constant expressions (`1.0 / 0.0`); confirm that `spec/language.md` §3.2 (Q119) accepts a division by a zero literal in a float constant expression (it forbids it only for integers, §4.1) and that `0.0 / 0.0` is not rejected. If not, the constants become `from_bits` calls and lose constant-ness.
+- **L-math-6.** **Resolved (Q161):** `1.0 / 0.0` folds to `+inf` and `0.0 / 0.0` to NaN in a float constant expression (`spec/language.md` §4.1, Q119), so the constants stay folded constants; they lower to `INFINITY`, `-INFINITY` and `NAN` of `<math.h>`, and a folded `NAN` is the positive canonical quiet NaN.

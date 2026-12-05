@@ -16,7 +16,7 @@ Not in scope: file and directory operations (`std/fs`), child processes (`std/pr
 ## 3. Import
 
 ```
-use os = include("std/os.sc");
+use os = include(std/os.sc);
 ```
 
 After the import `os.args`, `os.env_get`, `os.cwd`, `os.exit`, `os.Signals` and the other `pub` names below are in scope under `os`. `std/os` declares no prelude name. A `pub` item whose capability constant (§9.3) is false on the target is not declared (see §9.3); using it is E200.
@@ -99,11 +99,11 @@ pub fn parallelism() -> usize;
 ### 6.4 Termination
 
 ```
-pub fn exit(code: i32) -> void;
-pub fn abort() -> void;
+pub fn exit(code: i32) diverges;
+pub fn abort() diverges;
 ```
 
-- `exit` lowers to C99 `exit(code)`: `atexit` handlers run and C streams are flushed. **It does not return, but its declared type is `void`**: SafeC has no user-visible diverging function (`spec/language.md` §8.2, Q133), so the checker treats code after it as reachable (L-os-5). Owner drops, `defer` blocks and `Drop` satisfactions of every live frame are **not** run (as after a trap, §14.4): temporary files owned by a `TempDir`, lock guards and unflushed `BufWriter`s are not released. Prefer returning from `main`; `exit` is for fatal paths and for the cli helpers.
+- `exit` lowers to C99 `exit(code)`: `atexit` handlers run and C streams are flushed. **It does not return and is declared `diverges`** (`spec/language.md` §6.3, §8.2, Q149): the call is an exit edge with no drop points, and code after it is unreachable. Its body is a trusted foreign call (C `exit`), and the generated C follows it with `sc_trap_unreachable()`. Owner drops, `defer` blocks and `Drop` satisfactions of every live frame are **not** run (as after a trap, §14.4): temporary files owned by a `TempDir`, lock guards and unflushed `BufWriter`s are not released. Prefer returning from `main` when cleanup matters; `exit` is for fatal paths and for the cli helpers.
 - `code` is passed through; values outside 0..255 are truncated by the host (implementation-defined, C99 7.20.4.3). In a task other than the main task, `exit` ends the whole process without joining other tasks.
 - `abort` is C99 `abort()`, the same termination as a trap without the trap message (`spec/language.md` §14.4).
 
@@ -189,7 +189,7 @@ Mirrors the thread binding of `spec/concurrency.md` §7. The binding is a platfo
 - **Capability macros.** The header defines `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET` (each `0` or `1`). The build exposes them as the `std/target` constants `HAS_ARGS`, `HAS_ENV_READ`, ..., `HAS_NET` (declared in `target.md` §3; L-os-2, resolved).
 - **Status and error kinds.** An operation that can fail returns `int`: `SC_OK` (0), or a negative `-SC_E_*` kind from the portable set `SC_E_NOTFOUND`, `SC_E_PERMISSION`, `SC_E_EXISTS`, `SC_E_NOTDIR`, `SC_E_ISDIR`, `SC_E_NOTEMPTY`, `SC_E_INVAL`, `SC_E_INTR`, `SC_E_AGAIN`, `SC_E_TIMEDOUT`, `SC_E_PIPE`, `SC_E_CONNREFUSED`, `SC_E_CONNRESET`, `SC_E_ADDRINUSE`, `SC_E_ADDRNOTAVAIL`, `SC_E_UNSUPPORTED`, `SC_E_NOMEM`, `SC_E_CANCELLED`, `SC_E_OTHER`. `int sc_os_raw_error(void)` returns the platform code (`errno`, `GetLastError`, `WSAGetLastError`) of the calling thread's most recent failure, which the SafeC wrapper stores in `IoErr.os`. `SC_E_CANCELLED` is returned only by cancellable operations (below). The wrapper maps the status to `IoErrKind` (one entry each): `SC_E_NOTFOUND` to `NotFound`, `PERMISSION` to `PermissionDenied`, `EXISTS` to `AlreadyExists`, `NOTDIR` to `NotDirectory`, `ISDIR` to `IsDirectory`, `NOTEMPTY` to `DirectoryNotEmpty`, `INVAL` to `InvalidInput`, `INTR` to `Interrupted`, `AGAIN` to `WouldBlock`, `TIMEDOUT` to `TimedOut`, `PIPE` to `BrokenPipe`, `CONNREFUSED` to `ConnectionRefused`, `CONNRESET` to `ConnectionReset`, `ADDRINUSE` to `AddrInUse`, `ADDRNOTAVAIL` to `AddrNotAvailable`, `UNSUPPORTED` to `Unsupported`, `NOMEM` to `OutOfMemory`, `CANCELLED` to `Cancelled`, `OTHER` to `Other`. This is the table the hosted modules mean by "classified by `IoErr.kind`"; no module maps an unclassified error to `Other` for want of a kind.
 - **Cancellation (the hook pattern, Q144).** The binding uses the cancellation hooks of the thread binding (`spec/concurrency.md` §7.4): `sc_task_cancelled`, `sc_task_budget_ms`, `sc_task_on_cancel`/`sc_task_off_cancel` and the per-task slot `sc_task_slot`/`sc_task_slot_dtor`. It owns one **wake object** per task (eventfd/self-pipe, or an event on Windows), created on first use and kept in the task's slot, released by the slot destructor. The wake object is level-triggered and sticky: it is reset at the start of the next operation, not when it fires. An operation documented as cancellable (a) checks `sc_task_cancelled()` and returns `SC_E_CANCELLED` at entry, without touching the OS, as `checkpoint` does; (b) gets or creates the wake object from the slot; (c) registers a hook that signals it with `sc_task_on_cancel`, bailing out with `SC_E_CANCELLED` if that returns `SC_CANCELLED`; (d) waits with `poll`/`WaitForMultipleObjects` on the OS handle **and** the wake object with a timeout of the smaller of the operation's own timeout and `sc_task_budget_ms()`, so `t.cancel()` or a scope timeout wakes it; (e) calls `sc_task_off_cancel()`; and (f) reports `SC_E_CANCELLED` if it was woken by cancellation, never discarding progress: if bytes were already transferred when the flag is seen, it returns the count and the next call reports cancellation. **Fallback when no wake object can be made** (descriptor exhaustion, or the `stdc` profile): the operation polls in slices of at most 50 ms, checking `sc_task_cancelled()` between them. Under the `single` thread binding the hooks never fire from another thread; the budget still bounds timeouts. Outside a `scope` (the main task) there is no flag and the operations never return `SC_E_CANCELLED`. A blocking OS call that cannot be woken (`getaddrinfo`, reads of regular files) is not a cancellation point unless a module says the binding works around it.
-- **Strings.** Paths and names cross as `(const uint8_t *p, size_t n)`; the binding copies to a NUL-terminated buffer (stack up to 4096 bytes, else heap; `SC_E_NOMEM` on failure) and on Windows converts UTF-8 to UTF-16, returning `SC_E_INVAL` for bytes that are not valid WTF-8. An interior NUL is `SC_E_INVAL`.
+- **Strings.** Paths and names cross as `(const uint8_t *p, size_t n)`; the binding copies to a NUL-terminated buffer (stack up to 4096 bytes, else heap; `SC_E_NOMEM` on failure) and on Windows converts UTF-8 to UTF-16 (Q161). The conversion accepts generalized WTF-8: surrogate code points are decoded individually and an adjacent high and low surrogate (for example after a path join) are paired into one scalar value; `SC_E_INVAL` is returned only for bytes that are not generalized UTF-8. An interior NUL is `SC_E_INVAL`.
 - **Handles.** An OS handle crosses as `sc_handle_t`, a signed typedef of the width of `ptrdiff_t` (SafeC `isize`; `-1` is invalid). Types with more state use opaque sized storage as in `spec/concurrency.md` §7.2 (`sc_dir_t`, `sc_child_t`, `sc_sigset_t`), all-zero meaning unused.
 - **Binding families.** `sc_os_*` (this module, below), `sc_fs_*` (`std/fs` §9), `sc_proc_*` (`std/process` §9), `sc_net_*` (`std/net` §9), `sc_time_*` (`std/time` §9). A module that is not used links nothing.
 
@@ -213,8 +213,8 @@ A `pub` function or type of a hosted module whose capability is absent is **not 
 ## 10. Examples
 
 ```
-use os = include("std/os.sc");
-use io = include("std/io.sc");
+use os = include(std/os.sc);
+use io = include(std/io.sc);
 
 fn run(sigs: ^os.Signals) -> void or IoErr {
     const r = scope {
@@ -240,9 +240,9 @@ fn main() -> i32 {
 
 - **L-os-1** `main` lowering. **Resolved (Q148):** both `main` forms lower to `int main(int argc, char **argv)` and call `sc_program_init(argc, argv)` first, which calls `sc_os_init` when the OS binding is linked (`language.md` §2.3, §2.4).
 - **L-os-2** `std/target` additions. Resolved in consistency pass: `target.md` §3 now declares the capability constants `HAS_ARGS`, `HAS_ENV_READ`, `HAS_ENV`, `HAS_CWD`, `HAS_SIGNALS`, `HAS_SIGNALS_POSIX`, `HAS_ENTROPY`, `HAS_FS_STDC`, `HAS_FS`, `HAS_SYMLINK`, `HAS_PROCESS`, `HAS_SHELL`, `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`, `HAS_NET` (one per `SC_HAS_*` macro of §9.2), derived from the selected OS binding (`--os-binding`) as `HAS_THREADS` is from `--thread-binding`; `HOSTED == false` implies all false. Rejected alternative: derive them in `std/os` from `OS` and `HOSTED` (less precise: the `stdc` profile on Linux has `HOSTED` true and no sockets).
-- **L-os-3** Non-UTF-8 text: WTF-8 on Windows (recommended) vs error vs lossy U+FFFD. `str` is bytes (§4.4), so WTF-8 round-trips.
+- **L-os-3** **Resolved (Q161):** WTF-8 on Windows is permitted, since `str` carries no UTF-8 invariant (`language.md` §4.4); the binding converts back to UTF-16 as generalized WTF-8 (§9.2), so WTF-8 round-trips and lone surrogates survive.
 - **L-os-4** `env_set`/`env_remove` as `unsafe` (recommended: POSIX makes it racy) vs safe with only the module lock. Alternative: remove them and rely on `Command.env`.
-- **L-os-5** `exit` cannot be diverging (`language.md` §8.2/Q133: no user function diverges). Options: accept `void` (recommended, documented hazard), or amend Q133 to allow an annotated library function.
+- **L-os-5** **Resolved (Q149):** `exit` and `abort` are declared `diverges` (`language.md` §6.3); the marker is trusted on the foreign call, no SafeC drops run.
 - **L-os-6** `IoErr` extension request to `std/io`. Resolved in consistency pass: `io.md` §3 now has `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset` in `IoErrKind`, and no module maps them to `Other` any more (§9.2 table). The rejected alternative, a per-module `OsErr`, would make `?` need `ErrFrom` between every pair of hosted modules (and, by the orphan rule, most of those satisfactions have no legal unit).
 - **L-os-9** `OsEntropy` (new §6.7) is the home of OS entropy that `rand.md` L-rand-1 asked for; alternatives: a Tier 3 `std/rand_os` file, or `std/rand` guarded by `when (target.HAS_ENTROPY)`. Recommended: here (this file keeps all platform bindings in one unit); `rand.md` is unchanged.
 - **L-os-7** Signal wake granularity in the `stdc` profile: polling at 10 ms slices (recommended) vs rejecting `wait` (compile-time absent) on that profile.

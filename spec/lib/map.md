@@ -16,11 +16,11 @@ The module fixes the interface and the observable contracts. It leaves open: the
 ## 2. Import
 
 ```
-use map = include("std/map.sc");          // map.Map, map.Set
-use hash = include("std/hash.sc");        // Hash is declared there, not here (L-map-1)
+use map = include(std/map.sc);          // map.Map, map.Set
+use hash = include(std/hash.sc);        // Hash is declared there, not here (L-map-1)
 ```
 
-After a plain `include("std/map.sc")`: `Map`, `Set`, the iterator types of §3, and the satisfactions of §5. `Hash` is **not** re-exported; a program that satisfies `Hash` for its key type imports `std/hash`.
+After a plain `include(std/map.sc)`: `Map`, `Set`, the iterator types of §3, and the satisfactions of §5. `Hash` is **not** re-exported; a program that satisfies `Hash` for its key type imports `std/hash`.
 
 ## 3. Types
 
@@ -235,8 +235,8 @@ Recommendation: **A**. Until Q17 is decided, a conforming program may rely only 
 ## 10. Examples
 
 ```
-use map = include("std/map.sc");
-use hash = include("std/hash.sc");
+use map = include(std/map.sc);
+use hash = include(std/hash.sc);
 
 struct Id { n: u32 }                                  // Hash(u32) is provided by std/hash; a user key type needs its own
 satisfy Eq(Id) { /* ... */ }

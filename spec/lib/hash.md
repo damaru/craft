@@ -23,7 +23,7 @@ Not here: HMAC, other digests (SHA-1, SHA-512, BLAKE), password hashing, CRC and
 ## Import
 
 ```
-use hash = include("std/hash.sc");
+use hash = include(std/hash.sc);
 ```
 
 Qualified: `hash.Hash`, `hash.Hasher`, `hash.fnv1a64`, `hash.Sha256`. A `Hash` satisfaction is written `satisfy hash.Hash(K) { const hash = ...; }`.
@@ -158,7 +158,7 @@ Secret hygiene: `SipHash*` copies and `Sha256` states contain key material or me
 ## Examples
 
 ```
-use hash = include("std/hash.sc");
+use hash = include(std/hash.sc);
 
 struct Key { id: u32, name: str(static) }
 

@@ -22,7 +22,7 @@ Not here: JSON string escaping (`std/json`), UTF-8 (`std/utf8`), Base32, Ascii85
 ## Import
 
 ```
-use enc = include("std/encoding.sc");
+use enc = include(std/encoding.sc);
 ```
 
 Everything is qualified: `enc.hex_encode(...)`, `enc.EncodingErr`. There are no sub-modules, so the names carry the encoding as a prefix (`hex_`, `base64_`, `percent_`, and the type and direction for integers); L-encoding-1.
@@ -172,8 +172,8 @@ Pure C99 over `uint8_t` with shifts and masks; integer byte forms are assembled 
 ## Examples
 
 ```
-use enc  = include("std/encoding.sc");
-use hash = include("std/hash.sc");
+use enc  = include(std/encoding.sc);
+use hash = include(std/hash.sc);
 
 fn main() -> i32 {
     const msg: [3]u8 = [97, 98, 99];
@@ -203,5 +203,5 @@ fn main() -> i32 {
 - **L-encoding-2.** Allocating conveniences. A `String` or `Vec(u8)` result needs `std/str`/`std/vec` (Tier 2); this module offers only the `*_len` functions. Recommendation: Tier 2 helpers such as `String.from_hex_bytes(b: []u8) -> String` and `Vec(u8).from_base64(s: str) -> Result(Vec(u8), EncodingErr)` in `std/str` and `std/vec`, implemented with `*_len`, `alloc` and the functions here.
 - **L-encoding-3.** Strictness. The Base64 decoder rejects whitespace, non-canonical trailing bits and padding that disagrees with `cfg`; real-world input (MIME, PEM, some URL-safe producers) often has line breaks or optional padding. Options: provide a lenient decoder variant (`base64_decode_lenient`, skipping ASCII whitespace and accepting either padding); or keep strict. Recommendation: strict only in v1; a wrapper can strip whitespace before calling.
 - **L-encoding-4.** Text types. Encoders produce `[]u8` and decoders take `str`; going from `^[]u8` output to `str` needs `utf8.from_bytes_unchecked`, and from `[]u8` input to `str` input there is no standard conversion (`spec/memory.md` §4 gives `utf8.from_bytes` which checks UTF-8). Options: also provide `hex_decode_bytes(src: []u8, ...)`-style forms, or encoders returning `str(a)` (`hex_encode_str`). Recommendation: add `*_str` encoder forms returning `str(a)` over the written prefix, like `fmt.format_to_str`.
-- **L-encoding-5.** Two assumptions to confirm: that `Result(void, E)` with `or else (e) { return 2; }` is usable as a statement on `void` (`spec/errors.md` §2.3 shows `or else` for `T`-valued expressions only; `put_*` returns `Result(void, E)`), and that a constant `Base64Cfg` struct literal is allowed in a `pub const` initialiser (`spec/language.md` §6.4 allows constant expressions and aggregates of floats; confirm struct literals of `bool` fields).
+- **L-encoding-5.** **Resolved (Q161):** both assumptions are confirmed: `r or else (e) { ... }` on a `Result(void, E)` is legal as a statement (a `void` handler block needs no tail, `spec/language.md` §8.2), and a `pub const` may be a struct literal of constant fields (`spec/language.md` §6.4; lowered to a C static with a designated initializer). The original assumptions were: that `Result(void, E)` with `or else (e) { return 2; }` is usable as a statement on `void` (`spec/errors.md` §2.3 shows `or else` for `T`-valued expressions only; `put_*` returns `Result(void, E)`), and that a constant `Base64Cfg` struct literal is allowed in a `pub const` initialiser (`spec/language.md` §6.4 allows constant expressions and aggregates of floats; confirm struct literals of `bool` fields).
 - **L-encoding-6.** Deferred: variable-length integers (LEB128/varint), 128-bit integers, a byte cursor (`ByteReader`/`ByteWriter`) over a slice, Base32, and streaming encoders. Recommendation: add the cursor and varint when `std/io` fixes `Reader`/`Writer`.

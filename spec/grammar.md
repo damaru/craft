@@ -83,8 +83,11 @@ var_item       = vis "var" ident ":" type [ "=" expr ] ";" ;
 ### 2.2 Type declarations
 
 ```
-struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ] "{" [ field_list ] "}" ;
-                                                   (* where on a type declaration: requirement constraints only, generics.md §1, Q156 *)
+struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ] ( "{" [ field_list ] "}" | ";" ) ;
+                                                   (* where on a type declaration: requirement constraints only, generics.md §1, Q156;
+                                                      ";" in place of the braces is an intrinsic type declaration, legal only in a
+                                                      compiler-provided unit (E116 elsewhere), language.md §3.1, Q147, Q157;
+                                                      "struct S {}" stays the unit struct *)
 field_list     = field { "," field } [ "," ] ;
 field          = vis ident ":" type ;
 
@@ -113,7 +116,9 @@ fn_decl        = vis [ "unsafe" ] "fn" ident fn_sig ( block | ";" ) ;
 method_decl    = vis [ "unsafe" ] "fn" type_head "." ident fn_sig block ;
 type_head      = ident [ "(" generic_param { "," generic_param } ")" ] ;
                                                    (* fn List(T: type).push_front(...), generics.md §1 *)
-fn_sig         = "(" [ param_list ] ")" [ "->" type ] [ where_clause ] { contract } ;
+fn_sig         = "(" [ param_list ] ")" [ result ] [ where_clause ] { contract } ;
+result         = "->" type
+               | "diverges" ;                      (* "diverges" ctx; only in an fn declaration, never returns, §6.3, Q149 *)
 param_list     = param { "," param } [ "," [ "..." ] ] | "..." ;
                                                    (* "..." only in a foreign declaration, §13.3 *)
 param          = [ "var" ] ident [ ":" type ]      (* type omitted only in private fns, §6.1 *)

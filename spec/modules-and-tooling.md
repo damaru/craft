@@ -10,9 +10,9 @@ Related: `spec/language.md` (§1.4, §2.1, §2.2, §3.3, §6.6, §15, Annex A), 
 
 Each `.sc` file is a module and its own compilation unit, with an interface read by importers (`spec/language.md` §2.1, Q98):
 
-- **Plain import:** `include("std/io.sc");` brings the `pub` items of `std/io.sc` into scope unqualified. It imports; it does not paste or merge the file, and the module is compiled once as its own unit.
+- **Plain import:** `include(std/io.sc);` brings the `pub` items of `std/io.sc` into scope unqualified. It imports; it does not paste or merge the file, and the module is compiled once as its own unit.
 
-- **Namespaced import:** `use io = include("std/io.sc");` brings the `pub` items of `std/io.sc` into scope under the qualifier `io` (`io.println(...)`).
+- **Namespaced import:** `use io = include(std/io.sc);` brings the `pub` items of `std/io.sc` into scope under the qualifier `io` (`io.println(...)`).
 - **Qualified C headers:** `use c = cinclude(stdlib.h);` brings the foreign declarations of a C header into scope under the qualifier `c` only (`c.free(p)`). It is the only way to reach a C name that is also a prelude name, such as C `free` (`spec/language.md` §13.1, Q86); the output still `#include`s the header as for a plain `cinclude`.
 - **Include-once deduplication:** each canonical file path is compiled and loaded once per program, however many units import it; a repeated import in one unit is a no-op.
 - **Cycles:** any cycle of imports (`include` or `use ... = include`) is a compile-time error naming the cycle.
@@ -101,7 +101,9 @@ This section fixes the minimum a conforming implementation does between units an
 
 `HAS_THREADS` is derived from `SC_THREAD_PARALLEL` of the selected thread binding, not from its name. With no OS binding (`none`, or freestanding) every OS capability is false.
 
-**Compiler-provided units (Q147).** An intrinsic declaration (`fn` or `fn @` with `;` in place of a body, `spec/language.md` §3.1) is legal only in a compiler-provided unit. The compiler-provided units are the prelude units (`prelude/*`: `prelude/ints.sc`, `prelude/laws.sc`, `prelude/c99.sc`), `std/meta` and `std/target`, and any unit the specification adds to this list. The compiler binds each intrinsic by unit and name; the unit still has an interface and a hash like any other, and its non-intrinsic helpers are ordinary SafeC. An intrinsic declaration anywhere else is E116.
+**Compiler-provided units (Q147).** An intrinsic declaration (`fn` or `fn @` with `;` in place of a body, `spec/language.md` §3.1) is legal only in a compiler-provided unit. The compiler-provided units are the prelude units (`prelude/*`: `prelude/ints.sc`, `prelude/laws.sc`, `prelude/c99.sc`), `std/meta`, `std/target` and `std/setjmp` (Q157), and any unit the specification adds to this list. The compiler binds each intrinsic by unit and name; the unit still has an interface and a hash like any other, and its non-intrinsic helpers are ordinary SafeC. An intrinsic declaration anywhere else is E116.
+
+**Standard library path (Q157).** The toolchain's `std` directory is the first of the system directories (`spec/language.md` §3.3, search order). The standard library is imported with the bare form, `include(std/vec.sc)`, because the quoted form searches the directory of the including file first and could pick up a local `std/vec.sc`; a `-I` directory that holds its own `std/vec.sc` overrides the toolchain's deliberately, since `-I` directories come before the system directories. Project files keep the quoted form. Embed roots (Q145) are unaffected.
 
 **Building a program.** `safec build MAIN.sc` compiles every unit of the program that is missing or stale (the program is the import closure of the unit that defines `main`, `spec/language.md` §2.1), then links it. `safec link` links units that are already compiled.
 

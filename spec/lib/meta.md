@@ -22,7 +22,7 @@ It does not: reflect on values or expressions (types and declarations only); giv
 ## 2. Import
 
 ```
-use meta = include("std/meta.sc");
+use meta = include(std/meta.sc);
 ```
 
 Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the `@` appears only in definitions, `language.md` §1.5, Q20). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `Location` and the functions of §5 are in scope under `meta.`.
@@ -175,7 +175,7 @@ The module emits no run-time code and no C definitions: its functions run only i
 Layout assertion and a field walk:
 
 ```
-use meta = include("std/meta.sc");
+use meta = include(std/meta.sc);
 
 struct Header { magic: u32, len: u32, flags: u16, kind: u8 }
 
@@ -196,7 +196,7 @@ meta.static_assert(FONT.len % 8 == 0, "font data must be 8-byte aligned in lengt
 Target-dependent `when` with a reflected size (`std/target`):
 
 ```
-use target = include("std/target.sc");
+use target = include(std/target.sc);
 when (target.PTR_BITS == 64) { meta.static_assert(sizeof(usize) == 8, "usize must be 64 bits"); }
 ```
 

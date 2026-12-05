@@ -132,7 +132,7 @@ pub fn CString.into_string(self: CString) -> String;             // drops the NU
 
 - `as_ptr` is safe to call; the pointer is valid while the borrow `a` is live, and the borrow checker keeps the `CString` alive and unmodified for that span (the result carries the loan of `self`, `borrow-checker.md` §10.6). Passing the pointer to a foreign call is the usual `unsafe` call (§13.3); using it after `a` ends is undefined, as for any raw pointer.
 - `CString` is an owner, satisfies `Drop`, and is `Send` and `Sync`.
-- A string literal may be converted without allocation: `CStr.from_lit(s: str(static)) -> CStr(static) or NulErr` uses the NUL that every literal lowers with (`spec/language.md` §4.4). It is a pure function, so when its argument is a literal the compiler folds it and the C.3a judgment discharges the `Ok` case; a literal with an interior NUL then reports the error at compile time.
+- A compile-time string may be converted without allocation: `str.cstr("...")` (the compile-time function `cstr` of `std/str`, called through the import alias, Q161) takes any compile-time `str` (a literal, a raw string, or a `const` of type `str(static)`), emits its own static array with exactly one trailing NUL and yields a `CStr(static)` (`spec/language.md` §4.4). An interior NUL is rejected at compile time with E601 naming the byte offset. `CStr.from_lit` no longer exists.
 
 **`CStr(a)`: borrowed C string.** `CStr(a)` is a borrowed, NUL-terminated byte view with lifetime `a`, laid out as a pointer and a length (excluding the NUL). It is `Copy`.
 

@@ -16,8 +16,8 @@ Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`)
 ## 2. Import
 
 ```
-use io = include("std/io.sc");        // io.println, io.read_file, io.Reader, ...
-include("std/io.sc");                  // println, read_file, Reader, Writer, IoErr, ...
+use io = include(std/io.sc);        // io.println, io.read_file, io.Reader, ...
+include(std/io.sc);                  // println, read_file, Reader, Writer, IoErr, ...
 ```
 
 After import: the functions of §6, `IoErr`, `IoErrKind`, `Reader`, `Writer`, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, `SliceReader`, `IoSink`, and the satisfactions of §4.
@@ -224,7 +224,7 @@ pub fn IoErr.from_errno(e: c_int) -> IoErr;                                 // (
 ## 10. Examples
 
 ```
-use io = include("std/io.sc");
+use io = include(std/io.sc);
 
 fn main() -> i32 {
     const raw = io.read_file("config.json") or else (e) {

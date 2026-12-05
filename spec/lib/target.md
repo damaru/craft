@@ -18,7 +18,7 @@ Existing facilities: none. `language.md` has `when` and `error` only; a source f
 ## 2. Import
 
 ```
-use target = include("std/target.sc");
+use target = include(std/target.sc);
 ```
 
 Qualified use is recommended (`target.OS`, `target.Os.Linux`): the unqualified names `OS` and `ARCH` clash easily (E203). After the import the types of §3 and the constants of §3 are in scope. Because a `when` branch that is not taken is neither parsed nor name-resolved (`language.md` §3.4), a branch may import or name items that exist on another target only:
@@ -129,9 +129,9 @@ Freestanding targets: all constants are available and the module needs no OS; wi
 Select a hosted module and a foreign header by OS:
 
 ```
-use target = include("std/target.sc");
+use target = include(std/target.sc);
 
-when (target.HOSTED) { use io = include("std/io.sc"); }
+when (target.HOSTED) { use io = include(std/io.sc); }
 
 when (target.OS == target.Os.Linux) {
     use sys = cinclude(sys/epoll.h);

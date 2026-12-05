@@ -18,7 +18,7 @@ Seeding from the operating system is split in two (see §Seeding): this module d
 ## Import
 
 ```
-use rand = include("std/rand.sc");
+use rand = include(std/rand.sc);
 ```
 
 Names are qualified: `rand.SplitMix64`, `rand.Pcg32`, `rand.Rng`, `rand.below_u64`, `rand.shuffle`, ...
@@ -139,8 +139,8 @@ Pure C99 on `uint64_t`/`uint32_t`; `<<` counts are in range (`rot` is masked, so
 ## Examples
 
 ```
-use rand = include("std/rand.sc");
-use os   = include("std/os.sc");
+use rand = include(std/rand.sc);
+use os   = include(std/os.sc);
 
 fn main() -> i32 {
     var g = rand.SplitMix64.new(42);                  // reproducible
@@ -164,4 +164,4 @@ fn main() -> i32 {
 - **L-rand-4.** `Pcg32` with `inc == 0` (a zeroed value) degenerates; the zero value is allowed because the struct is structurally `Zeroable`. Options: leave (never created by `new`); or store `inc >> 1` so any value is valid. Recommendation: store `stream` and compute `inc = (stream << 1) | 1` at each step, making every state valid and removing the hazard; the stream in `new` is unchanged.
 - **L-rand-5.** The conformance vectors for `SplitMix64` and `Pcg32` are taken from the public reference implementations; the conformance suite must verify them against an independent implementation before this file is approved.
 - **L-rand-6.** `range_i64` and `below_u64` cover `u64`/`i64`; other widths are `as` casts of those results. A generic `range(T)` needs an integer-width requirement not in the prelude (compare L-math-5). Recommendation: leave to the caller.
-- **L-rand-7.** Syntax `os.OsEntropy{}` for a field-less struct literal is assumed to be valid (`spec/grammar.md` allows `struct_decl` with an empty `field_list`, and `postfix "{" [ field_init_list ] "}"`); confirm that an empty struct is allowed and has a defined C layout (C99 has no empty struct; `[0]T` rules of `spec/language.md` §4.3 suggest a one-byte placeholder).
+- **L-rand-7.** **Resolved (Q161):** `T{}` is the field-less struct literal of the unit struct `struct T {}`, with a one-byte C lowering (`spec/language.md` §4.3a, Q146). The assumption was: syntax `os.OsEntropy{}` for a field-less struct literal is assumed to be valid (`spec/grammar.md` allows `struct_decl` with an empty `field_list`, and `postfix "{" [ field_init_list ] "}"`); confirm that an empty struct is allowed and has a defined C layout (C99 has no empty struct; `[0]T` rules of `spec/language.md` §4.3 suggest a one-byte placeholder).

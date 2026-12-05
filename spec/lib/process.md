@@ -16,7 +16,7 @@ There is **no `fork`**: `fork` in a multi-threaded program (`scope` runs childre
 ## 3. Import
 
 ```
-use process = include("std/process.sc");
+use process = include(std/process.sc);
 ```
 
 In scope under `process`: `Command`, `Stdio`, `Child`, `ChildStdin`, `ChildStdout`, `ChildStderr`, `ExitStatus`, `Output`, `shell`, `has_shell`. The module is declared only on targets with `HAS_PROCESS`; `shell` and `has_shell` only with `HAS_SHELL` (`std/os` §9.3). Elsewhere the names are not declared and any use is E200.
@@ -177,8 +177,8 @@ int  sc_proc_system(const uint8_t *cmd, size_t n, int *raw);               // C9
 ## 10. Examples
 
 ```
-use process = include("std/process.sc");
-use io = include("std/io.sc");
+use process = include(std/process.sc);
+use io = include(std/io.sc);
 
 fn git_head() -> String or IoErr {
     var c = process.Command.new("git");

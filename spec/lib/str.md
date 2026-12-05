@@ -22,10 +22,10 @@ Not in scope: UTF-8 checking and decoding (`std/utf8`); formatting and number pa
 ## Import
 
 ```
-use text = include("std/str.sc");
+use text = include(std/str.sc);
 ```
 
-The qualifier is `text` here and in the examples because `use str = include("std/str.sc");` (the pattern of `lib/README.md`) names the import `str`, which is a prelude name (`language.md` §1.4, §13.1) and shares a namespace with module qualifiers (Q128): L-str-1. Names after the import: `text.String`, `text.CString`, `text.CStr`, `text.NulErr`, `text.Split`, `text.Lines`, `text.Bytes` and the free functions of the helper sections.
+The qualifier is `text` here and in the examples because `use str = include(std/str.sc);` (the pattern of `lib/README.md`) names the import `str`, which is a prelude name (`language.md` §1.4, §13.1) and shares a namespace with module qualifiers (Q128): L-str-1. Names after the import: `text.String`, `text.CString`, `text.CStr`, `text.NulErr`, `text.Split`, `text.Lines`, `text.Bytes` and the free functions of the helper sections.
 
 ## Types
 
@@ -157,14 +157,14 @@ pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a,
 ### CStr(a) (anchor)
 
 ```
-pub fn CStr.from_lit(s: str(static)) -> CStr(static) or NulErr;
+pub fn @cstr(s: str) -> CStr(static);   // module-level compile-time function: text.cstr("hello") (Q161); replaces CStr.from_lit
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
 pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
 pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), Utf8Err);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
 
-- `from_lit(s)`: converts a string literal without allocation, using the NUL that every literal lowers with (`language.md` §4.4); `Err(NulErr { pos })` for an interior 0 byte. It is a pure function: for a literal argument the compiler folds it, the C.3a judgment discharges the `Ok` case, and a literal with an interior NUL reports the error at compile time. (new) The argument must be a string literal (or a `const` bound directly to one): a `str(static)` that is not a whole literal, such as `"abc"[0..2]`, has no NUL at its end, so the compiler rejects it (L-str-2).
+- `cstr(s)` (Q161): a compile-time function over any compile-time `str` (a literal, a raw string, or a `const` of type `str(static)`) that converts it without allocation. It emits its own static `const uint8_t` array with exactly one trailing NUL and yields the `CStr(static)` over it, so it does not depend on the NUL of a literal and a sub-string such as `"abc"[0..2]` is also fine at compile time. An interior NUL is rejected at compile time with E601 naming the byte offset (there is no `NulErr` result). It is a `fn @` at module level of `std/str` (the grammar has no `fn @Type.name`), so it is called through the import alias, `text.cstr("hello")`. `CStr.from_lit` is removed.
 - `from_ptr(p)`: scans for the NUL (O(len)) and views the bytes. `unsafe`: the caller asserts that `p` points at a NUL-terminated buffer that stays valid and unmodified for `a` (a conversion from a raw pointer to a borrow, `language.md` §12.3). This is how `argv` elements and `getenv` results become `str(a)`.
 - `as_ptr`: the pointer. `as_str`: the bytes without the NUL as `Result(str(a), Utf8Err)` (UTF-8 checked; see `CString.as_str`). `to_string`: copies into a `String`. Allocates; O(n).
 
@@ -239,24 +239,24 @@ pub fn ascii_lower(s: str) -> String;    pub fn ascii_upper(s: str) -> String;
 - `NulErr { pos: usize }` (anchor): the index of the first interior NUL (or `b.len` for a missing terminator in `from_bytes_with_nul`, new). A plain struct, `Copy`, satisfies `Error`; usable as `E` in `T or NulErr` and with `?` through a user `ErrFrom`.
 - `Utf8Err` (`std/utf8`) from `String.from_utf8`.
 - Traps (`language.md` §14.4): allocation failure in any allocating operation; a failed `requires` (`sep.len > 0`, an out-of-range `s[i]` on a `String`). There are no `try_*` allocation variants (L-str-8).
-- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E300** (`==` on `str`/`String` is not defined, Q35), **E308** (non-literal argument to `CStr.from_lit`, new), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
+- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E300** (`==` on `str`/`String` is not defined, Q35), **E601** (interior NUL in the argument of `cstr`, naming the byte offset; a non-compile-time argument is E308), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
 
 ## Safety
 
 - `unsafe` surface: `CStr.from_ptr` (public); internally the `Vec(u8)` reinterpretation as `str`/`slice`, the NUL handling in `CString`, and the `unsafe satisfy Send/Sync(CStr(a))`.
-- Invariants relied on by the safe API: (1) a `CString`'s buffer is `len` non-zero bytes followed by exactly one 0, always; (2) a `CStr(a)`'s pointer addresses `len` bytes followed by a 0, valid for `a` (established by `from_lit`, `from_bytes_with_nul`, views derived from `CString.as_ptr`, or the caller's assertion in `from_ptr`); (3) the `str`/`slice` views returned by `String` borrow its buffer, so mutation and growth are E001 while they are live; (4) lengths never exceed the buffer, so safe indexing is bounds-checked.
+- Invariants relied on by the safe API: (1) a `CString`'s buffer is `len` non-zero bytes followed by exactly one 0, always; (2) a `CStr(a)`'s pointer addresses `len` bytes followed by a 0, valid for `a` (established by `cstr`, `from_bytes_with_nul`, views derived from `CString.as_ptr`, or the caller's assertion in `from_ptr`); (3) the `str`/`slice` views returned by `String` borrow its buffer, so mutation and growth are E001 while they are live; (4) lengths never exceed the buffer, so safe indexing is bounds-checked.
 - The `Send`/`Sync` claim for `CStr(a)` rests on the bytes being immutable for `a` (the borrow of the owning `CString` or the `from_ptr` contract).
 
 ## C lowering and platform
 
 - `String`/`CString` use `Vec(u8)` storage: `calloc`/`realloc`-style growth through the allocation layer and `free` (`language.md` §11.2); never traced storage. Copies use `memcpy`; search is plain C99 loops or `memchr`/`memcmp`; `from_ptr` uses `strlen`. `CString.as_ptr` is the buffer pointer; a `CStr` literal points into the literal's static array.
-- `CStr.from_lit` lowers to the literal's static array pointer and `len`, no allocation.
+- `cstr("...")` lowers to a static `const uint8_t` array with one trailing NUL and the pointer and `len` over it, no allocation.
 - Hosted or freestanding: needs an allocator for `String`/`CString`; `CStr`, `Bytes`, `Split`, `Lines` and the helper functions need none, but the module as a whole is Tier 2. No locale is consulted.
 
 ## Examples
 
 ```
-use text = include("std/str.sc");
+use text = include(std/str.sc);
 
 unsafe fn puts(s: ptr const c_char) -> c_int;
 
@@ -282,15 +282,15 @@ fn words(s: str) -> usize {
     return n;
 }
 
-fn lit() -> text.CStr(static) or text.NulErr {
-    return text.CStr.from_lit("hello");        // no allocation; Ok case folded at compile time
+fn lit() -> text.CStr(static) {
+    return text.cstr("hello");                  // no allocation; interior NUL would be E601
 }
 ```
 
 ## Open questions
 
-- **L-str-1** Import alias: the README pattern `use str = include("std/str.sc")` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
-- **L-str-2** `CStr.from_lit(s: str(static))` accepts any `str(static)`, but only a whole literal is followed by a NUL (`"abc"[0..2]` is `str(static)` without one), so the signature alone is unsound. This file adds (new) a compiler rule that the argument is a literal. Options: that rule; a compile-time `fn @cstr(lit)`; or a distinct literal type. Recommend a `fn @` macro for the literal case and `from_bytes_with_nul` for the rest.
+- **L-str-1** Import alias: the README pattern `use str = include(std/str.sc)` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
+- **L-str-2** **Resolved (Q161):** `CStr.from_lit` is replaced by the compile-time function `cstr` of `std/str` (called `text.cstr("...")`), which emits its own NUL-terminated static array for any compile-time `str` and rejects an interior NUL with E601; `from_bytes_with_nul` covers run-time bytes.
 - **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: ref(CStr(a)))`, the associated function is `CStr.from_ptr(...)`.
 - **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.
 - **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.

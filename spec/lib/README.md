@@ -14,7 +14,7 @@ Every module file uses these sections, in this order (a section with nothing to 
 
 1. **Header**: title `# std/<name>: <one-line purpose>`, then `Date`, `Status` (Specified-anchor / Candidate), `Tier` (prelude, 1, 2, 3 or compile-time, `spec/stdlib.md` §1), `Anchor` (normative sections, or "none"), `Depends on` (other `std/*` modules), `Replaces` (C99/POSIX facilities).
 2. **Purpose and scope**: what the module is for and what it deliberately does not do.
-3. **Import**: `use <name> = include("std/<name>.sc");`, and what is in scope after it.
+3. **Import**: `use <name> = include(std/<name>.sc);` (the bare form, `language.md` §3.3, Q157), and what is in scope after it.
 4. **Types**: each type with its declaration in `spec/grammar.md` syntax and its properties: `Copy`, `Zeroable`, `Drop`, owner or not, `Send`/`Sync`, variance, GC-carrying, C layout.
 5. **Requirements**: the requirements the module declares (with laws), and the satisfactions it provides.
 6. **Functions and methods**: every public operation as a SafeC signature (`pub fn Type(T: type).name(self: ref(Type(T)), ...) -> R`), followed by its semantics, preconditions (`requires` where it is checkable), result, errors, traps, complexity, and whether it allocates.
