@@ -24,6 +24,12 @@ char *read_text(const char *path, size_t *len);
 typedef enum Kind {
     I_PROGRAM, I_CONST, I_STRUCT, I_FIELD, I_FN, I_EXTERN, I_PARAM,
     I_CALL, I_WHEN, I_LAW,
+    /* G5: items of grammar.md 2.1-2.4 the back end does not model; ast_gate rejects them (E499).
+       Keep I_VAR..I_GENERICS contiguous (ast.c names them in WHAT_ITEM). */
+    I_VAR, I_ENUM, I_UNION, I_TYPEDEF, I_METHOD, I_IMPORT, I_REQ, I_SATISFY, I_LAWDECL, I_TEST,
+    I_EXPORT, I_FOREIGN_TYPE, I_PRAGMA, I_GENERICS,
+    /* G5: parts of those items (never gated on their own) */
+    I_VARIANT, I_WHERE, I_CONSTRAINT, I_CONTRACT, I_DISCHARGE,
     T_NAME, T_CTOR, T_SLICE, T_ARRAY, T_LIFE, T_LIFETIME,
     T_QUAL, T_APP, T_TUPLE, T_FN, T_RESULT, T_HOLE, T_CONST, T_DYN,
     E_NUM, E_STR, E_BOOL, E_NULL, E_ID, E_UN, E_BIN, E_CAST, E_DOT,
@@ -64,6 +70,37 @@ typedef struct NodeList {
  *   I_LAW      s: name          a: domain type   b: body expr (bool, over x)
  *              c: E_SLICE (b lo, c hi) for `over T in lo..hi`, or NULL   (M5; prototype syntax)
  *              flag: 1 when the checker found a type error in it; such a law is not checked (R6-09)
+ *   Every item and field may carry `pub` (field `pub`, dumped as " pub").
+ *   I_CONST    also: c: X_UNSUPPORTED "const without type" (a is NULL then; gated)
+ *   I_STRUCT   also: a: I_GENERICS "generic struct" (gated)
+ *   I_FN       also: c: X_UNSUPPORTED marker (gated) naming the first unmodelled part of the
+ *              signature ("generic function", "where clause", "contract requires" ...), with its
+ *              details in c->list (I_GENERICS, I_WHERE, I_CONTRACT); a missing `->` gives a: void.
+ *              I_PARAM of a generic fn: a: T_NAME "type" (`T: type`), flag 1 (`const N: T`, a: type),
+ *              flag 2 (`var x`), a NULL (type omitted); all are gated through the c marker.
+ *   I_VAR      s: name   a: type   b: init or NULL                                 (gated: var global)
+ *   I_ENUM     s: name   a: I_GENERICS or NULL   list: I_VARIANT                   (gated: enum, enum with payload)
+ *   I_VARIANT  s: name   list: payload types
+ *   I_UNION    s: name   a: I_GENERICS or NULL   list: I_FIELD                     (gated: union)
+ *   I_TYPEDEF  s: name   a: I_GENERICS or NULL   b: type                           (gated: type alias)
+ *   I_METHOD   s: type head name  a: I_GENERICS (head parameters) or NULL  b: I_FN (the method)  (gated: method)
+ *   I_IMPORT   s: alias or NULL  a: E_CALL include/cinclude (a bare path is an E_STR argument)
+ *                                                  (gated: use import; include with bare path)
+ *   I_REQ      s: name   a: I_GENERICS  b: I_WHERE or NULL  list: I_EXTERN (`fn ...;`), I_LAWDECL  (gated: requirement)
+ *   I_SATISFY  flag: unsafe  a: I_GENERICS or NULL  c: I_CONSTRAINT (requirement and types)
+ *              b: I_WHERE or NULL  list: I_CONST, I_LAWDECL (a NULL), I_CONTRACT          (gated: satisfy)
+ *   I_LAWDECL  s: name   list: I_PARAM   a: prop expr or NULL   b: I_DISCHARGE or NULL   (gated: law, grammar.md form)
+ *   I_TEST     s: name string (quotes included)   a: S_BLOCK                       (gated: test item)
+ *   I_EXPORT   s: name   a: I_FN   b: E_STR (the ABI string)                       (gated: export fn)
+ *   I_FOREIGN_TYPE s: name   (`type Name;` in an extern block)                     (gated: foreign opaque type)
+ *   I_PRAGMA   s: "pragma(name)"   list: arguments   flag: 1 for a file pragma (ends in `;`)  (gated)
+ *   I_GENERICS s: what (set by the parser, e.g. "generic struct")  list: I_PARAM (as for fns, a: T_LIFETIME
+ *              with list T_LIFE for `a: lifetime + b`)                             (gated)
+ *   I_WHERE    list: I_CONSTRAINT
+ *   I_CONSTRAINT s: requirement path   list: types   (`T: R` is R(T))
+ *   I_CONTRACT s: "requires" | "ensures" | "by"   a: expr, closure, or I_DISCHARGE
+ *   I_DISCHARGE s: "proof" | "test" | "assume" | "check"   a: E_ID, E_STR, or (test) the domain:
+ *              E_SLICE lo..hi, E_CALL all() or sample(e)
  *   T_NAME     s: name
  *   T_CTOR     s: ctor name     a: inner type   b: T_LIFE or NULL
  *   T_SLICE    a: element type
@@ -124,6 +161,7 @@ struct Node {
     const char *s;
     int flag;
     int ct;                  /* I_FN: compile-time function */
+    int pub;                 /* declared `pub` (grammar.md vis); the prototype has one unit, so nothing reads it */
     int variadic;            /* I_EXTERN: declared with `...` after its fixed parameters (spec 13.3) */
     Node *a, *b, *c;
     NodeList list;

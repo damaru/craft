@@ -84,6 +84,7 @@ Node *node_clone(Arena *ar, const Node *n, const Org *org)
     c->s = n->s;
     c->flag = n->flag;
     c->ct = n->ct;
+    c->pub = n->pub;
     if (n->kind == E_ARRLIT && !n->b)
         c->flag = 1;
     c->a = node_clone(ar, n->a, org);
@@ -160,6 +161,11 @@ static const char *const KIND_NAME[N_KINDS] = {
     [E_DOT] = "field-access", [E_INDEX] = "index", [E_SLICE] = "slice-range",
     [E_CALL] = "call",
     [I_CALL] = "toplevel-call", [I_WHEN] = "when-items", [I_LAW] = "law",
+    [I_VAR] = "var", [I_ENUM] = "enum", [I_UNION] = "union", [I_TYPEDEF] = "type-alias",
+    [I_METHOD] = "method", [I_IMPORT] = "import", [I_REQ] = "requirement", [I_SATISFY] = "satisfy",
+    [I_LAWDECL] = "law-decl", [I_TEST] = "test", [I_EXPORT] = "export", [I_FOREIGN_TYPE] = "foreign-type",
+    [I_PRAGMA] = "pragma", [I_GENERICS] = "generics", [I_VARIANT] = "variant", [I_WHERE] = "where",
+    [I_CONSTRAINT] = "constraint", [I_CONTRACT] = "contract", [I_DISCHARGE] = "discharge",
     [E_QUOTE] = "quote", [E_SPLICE] = "splice", [E_LAMBDA] = "lambda",
     [E_ARRLIT] = "array-literal",
     [E_SLIT] = "struct-literal", [E_FINIT] = "field-init",
@@ -175,6 +181,8 @@ static void dump_node(FILE *fp, const Node *n, int depth, const char *label)
     fprintf(fp, "%*s%s%s", 2 * depth, "", label, KIND_NAME[n->kind]);
     if (n->s)
         fprintf(fp, " %s", n->s);
+    if (n->pub)
+        fprintf(fp, " pub");
     if (n->flag)
         fprintf(fp, " flag=%d", n->flag);
     fputc('\n', fp);
@@ -204,12 +212,39 @@ static const char *const TYPE_WHAT[] = {
     "result type T or E", "type hole _", "const pointee type", "dyn bound type argument",
 };
 
+/* E499 construct names of the gated item kinds I_VAR..I_GENERICS, in enum order (item_what refines
+   some of them from the node). */
+static const char *const WHAT_ITEM[] = {
+    "var global", "enum", "union", "type alias", "method", "use import", "requirement", "satisfy",
+    "law (grammar.md form)", "test item", "export fn", "foreign opaque type", "pragma", "generic parameters",
+};
+
+static const char *item_what(const Node *u)
+{
+    switch (u->kind) {
+    case I_IMPORT:
+        return u->s ? "use import" : "include with bare path";
+    case I_PRAGMA:
+    case I_GENERICS:
+        return u->s ? u->s : WHAT_ITEM[u->kind - I_VAR];
+    case I_ENUM:
+        for (int i = 0; i < u->list.n; i++)
+            if (u->list.v[i]->list.n)
+                return "enum with payload";
+        return u->a ? "generic enum" : "enum";
+    case I_UNION:
+        return u->a ? "generic union" : "union";
+    default:
+        return WHAT_ITEM[u->kind - I_VAR];
+    }
+}
+
 static const Node *find_unsup(const Node *n)
 {
     const Node *r;
 
     if (n->kind == X_UNSUPPORTED || n->kind == X_OR || n->kind == X_OR_ELSE || n->kind == X_TRY ||
-        (n->kind >= T_QUAL && n->kind <= T_DYN))
+        (n->kind >= T_QUAL && n->kind <= T_DYN) || (n->kind >= I_VAR && n->kind <= I_GENERICS))
         return n;
     if (n->a && (r = find_unsup(n->a)) != NULL)
         return r;
@@ -233,6 +268,7 @@ int ast_gate(const Node *n, const char *file, FILE *err)
     what = u->kind == X_OR ? "or fallback" : u->kind == X_OR_ELSE ? "or else handler" :
            u->kind == X_TRY ? "? propagation" :
            u->kind >= T_QUAL && u->kind <= T_DYN ? TYPE_WHAT[u->kind - T_QUAL] :
+           u->kind >= I_VAR && u->kind <= I_GENERICS ? item_what(u) :
            u->s ? u->s : "construct";
     fprintf(err, "%s:%d: error[E499]: not supported by the prototype: %s\n",
             u->file ? u->file : file, u->line, what);

@@ -1,0 +1,340 @@
+program
+  - pragma pragma(dynamic) flag=1
+  - pragma pragma(packed)
+  - pragma pragma(align)
+    - num 8
+  - struct Packed pub
+    - field a pub
+      a: type-name u8
+    - field b
+      a: type-name u32
+  - const N
+    a: type-name u32
+    b: num 4
+  - const M pub
+    b: num 5
+    c: unsupported const without type
+  - var counter
+    a: type-name u32
+  - var limit pub
+    a: type-name i64
+    b: num 10
+  - struct Pair
+    a: generics generic struct
+      - param K
+        a: type-name type
+      - param V
+        a: type-name type
+    - field key
+      a: type-name K
+    - field value
+      a: type-name V
+  - struct Slot
+    a: generics generic struct
+      - param a
+        a: lifetime-param
+          - lifetime-arg b
+      - param N flag=1
+        a: type-name usize
+    - field x
+      a: ctor ref
+        a: type-name u8
+        b: lifetime-arg a
+  - enum Color
+    - variant Red
+    - variant Green
+    - variant Blue
+  - enum Shape pub
+    a: generics generic enum
+      - param T
+        a: type-name type
+    - variant Dot
+    - variant Circle
+      - type-name T
+    - variant Rect
+      - type-name T
+      - type-name T
+  - union Bits
+    - field i
+      a: type-name u32
+    - field f
+      a: type-name f32
+  - type-alias Index pub
+    b: type-name u64
+  - type-alias Wrap
+    a: generics generic type alias
+      - param T
+        a: type-name type
+    b: ctor ref
+      a: type-name T
+  - fn plain
+    a: type-name void
+    b: block
+  - fn add pub
+    a: type-name i32
+    b: block
+      - return
+        a: binary +
+          a: id a
+          b: id b
+    - param a
+      a: type-name i32
+    - param b
+      a: type-name i32
+  - fn raw pub flag=1
+    a: type-name void
+    b: block
+    - param p
+      a: ctor ptr
+        a: type-name u8
+  - extern read flag=1
+    a: type-name i64
+    - param fd
+      a: type-name i32
+    - param buf
+      a: ctor ptr
+        a: type-name u8
+    - param n
+      a: type-name u64
+  - extern open flag=1
+    a: type-name i32
+    - param path
+      a: ctor ptr
+        a: type-name u8
+    - param flags
+      a: type-name i32
+  - fn ident
+    a: type-name T
+    b: block
+      - return
+        a: id x
+    c: unsupported generic function
+    - param T
+      a: type-name type
+    - param x
+      a: type-name T
+  - fn many
+    a: type-name i32
+    b: block
+      - return
+        a: id x
+    c: unsupported generic function
+    - param N flag=1
+      a: type-name usize
+    - param x flag=2
+      a: type-name i32
+    - param y
+  - fn lt
+    a: ctor ref
+      a: type-name u8
+      b: lifetime-arg a
+    b: block
+      - return
+        a: id x
+    - param a
+      a: lifetime-param
+    - param x
+      a: ctor ref
+        a: type-name u8
+        b: lifetime-arg a
+  - fn bound
+    a: type-name T
+    b: block
+    c: unsupported generic function
+      - where
+        - constraint Eq
+          - type-name T
+        - constraint Copy
+          - type-name U
+      - contract requires
+        a: bool 1
+      - contract ensures
+        a: lambda r
+          a: block
+            - return
+              a: bool 1
+      - contract by
+        a: discharge proof
+          a: id p1
+    - param T
+      a: type-name type
+  - method Pair
+    b: fn swap
+      a: type-name i32
+      b: block
+        - return
+          a: num 1
+      - param self
+        a: ctor ref
+          a: type-name i32
+  - method List pub
+    a: generics generic method
+      - param T
+        a: type-name type
+    b: fn push
+      a: type-name void
+      b: block
+      c: unsupported where clause
+        - where
+          - constraint Copy
+            - type-name T
+      - param self
+        a: ctor mut
+          a: type-app List
+            - type-name T
+      - param x
+        a: type-name T
+  - method Pair pub
+    b: fn hack flag=1
+      a: type-name void
+      b: block
+      - param self
+        a: ctor ref
+          a: type-name i32
+  - extern puts flag=1
+    a: type-name i32
+    - param s
+      a: ctor ptr
+        a: type-name u8
+  - extern getenv flag=1
+    a: ctor ptr
+      a: type-name u8
+    - param s
+      a: ctor ptr
+        a: type-name u8
+  - foreign-type FILE
+  - export sc_entry pub
+    a: fn sc_entry
+      a: type-name i32
+      b: block
+        - return
+          a: id x
+      - param x
+        a: type-name i32
+    b: str "C"
+  - fn mk
+    a: type-name u32
+    b: block
+      - return
+        a: id n
+    - param n
+      a: type-name u32
+  - fn pk pub
+    a: type-name u32
+    b: block
+      - return
+        a: id n
+    - param n
+      a: type-name u32
+  - requirement Hash pub
+    a: generics requirement
+      - param T
+        a: type-name type
+    b: where
+      - constraint Eq
+        - type-name T
+    - extern hash
+      a: type-name u64
+      - param x
+        a: ctor ref
+          a: type-name T
+    - law-decl stable
+      a: binary ==
+        a: call
+          a: id hash
+          - id x
+        b: call
+          a: id hash
+          - id x
+      - param x
+        a: ctor ref
+          a: type-name T
+  - satisfy
+    c: constraint Hash
+      - type-name u32
+    - const hash
+      b: id hash_u32
+  - satisfy flag=1
+    c: constraint Send
+      - type-name Buf
+  - satisfy
+    a: generics generic satisfy
+      - param K
+        a: type-name type
+    b: where
+      - constraint Hash
+        - type-name K
+    c: constraint Index
+      - type-app Map
+        - type-name K
+      - type-name K
+    - law-decl total
+      b: discharge test
+        a: call
+          a: id all
+    - contract requires
+      a: discharge assume
+        a: str "caller checks"
+    - contract ensures
+      a: discharge check
+        a: id c1
+  - law-decl sorted
+    a: binary >=
+      a: id x
+      b: num 0
+    b: discharge proof
+    - param x
+      a: type-name u32
+  - law-decl bounded pub
+    a: binary <=
+      a: id x
+      b: num 255
+    b: discharge test
+      a: slice-range ..
+        b: num 0
+        c: num 256
+    - param x
+      a: type-name u8
+  - law-decl within
+    a: binary <
+      a: id x
+      b: num 200
+    b: discharge test
+      a: slice-range ..=
+        b: num 0
+        c: num 199
+    - param x
+      a: type-name u8
+  - law-decl sampled
+    a: bool 1
+    b: discharge test
+      a: call
+        a: id sample
+        - num 100
+    - param x
+      a: type-name u8
+  - law-decl assumed
+    a: bool 1
+    b: discharge assume
+      a: str "trusted"
+    - param x
+      a: type-name u8
+  - law-decl checked
+    a: bool 1
+    b: discharge check
+      a: id chk
+    - param x
+      a: type-name u8
+  - law old_style
+    a: type-name u8
+    b: binary <
+      a: id x
+      b: num 11
+    c: slice-range ..
+      b: num 0
+      c: num 10
+  - test "adds"
+    a: block
+      - decl x
+        a: type-name u32
+        b: num 1

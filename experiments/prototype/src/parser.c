@@ -1171,6 +1171,340 @@ static Node *stmt(Parser *p)
 
 /* ---- items -------------------------------------------------------------- */
 
+static Tok *peekn(Parser *p, size_t k)
+{
+    size_t i = p->i + k;
+
+    return &p->t.v[i < p->t.n ? i : p->t.n - 1];
+}
+
+/* The first part of a signature the back end does not model: fn->c is an X_UNSUPPORTED marker
+   named after it (ast_gate reports that name); later parts are details in c->list. */
+static Node *sig_mark(Parser *p, Node *fn, const char *what, int line)
+{
+    if (!fn->c)
+        fn->c = unsupported(p, what, line);
+    return fn->c;
+}
+
+static char *dotted(Parser *p)
+{
+    char buf[256];
+    size_t n = 0;
+
+    for (;;) {
+        const Tok *t = expect_id(p);
+
+        if (n + t->len + 2 >= sizeof buf)
+            fail(p, t->line, "path too long");
+        memcpy(buf + n, t->p, t->len);
+        n += t->len;
+        if (!accept(p, "."))
+            break;
+        buf[n++] = '.';
+    }
+    return arena_strndup(p->ar, buf, n);
+}
+
+static Node *type_list_into(Parser *p, Node *n)
+{
+    expect(p, "(");
+    list_push(p->ar, &n->list, type_(p));
+    while (accept(p, ",")) {
+        if (tokis(peek(p), ")"))
+            break;
+        list_push(p->ar, &n->list, type_(p));
+    }
+    expect(p, ")");
+    return n;
+}
+
+/* One generic parameter (grammar.md 2.2): `T: type`, `a: lifetime [+ b]`, `const N: T`. */
+static Node *gparam(Parser *p, int *bounds)
+{
+    Node *pa = mk(p, I_PARAM, peek(p)->line);
+
+    if (accept(p, "const")) {
+        pa->flag = 1;
+        pa->s = id(p);
+        expect(p, ":");
+        pa->a = type_(p);
+        return pa;
+    }
+    pa->s = id(p);
+    expect(p, ":");
+    if (tokis(peek(p), "type")) {
+        pa->a = mk(p, T_NAME, take(p)->line);
+        pa->a->s = "type";
+    } else if (tokis(peek(p), "lifetime")) {
+        pa->a = mk(p, T_LIFETIME, take(p)->line);
+        while (accept(p, "+")) {
+            Node *b = mk(p, T_LIFE, peek(p)->line);
+
+            b->s = id(p);
+            list_push(p->ar, &pa->a->list, b);
+            if (bounds)
+                *bounds = 1;
+        }
+    } else {
+        unexpected(p, peek(p), "'type' or 'lifetime'");
+    }
+    return pa;
+}
+
+static Node *generic_params(Parser *p, const char *what)
+{
+    Node *g = mk(p, I_GENERICS, peek(p)->line);
+
+    g->s = what;
+    expect(p, "(");
+    for (;;) {
+        list_push(p->ar, &g->list, gparam(p, NULL));
+        if (!accept(p, ","))
+            break;
+        if (tokis(peek(p), ")"))
+            break;
+    }
+    expect(p, ")");
+    return g;
+}
+
+static Node *where_clause(Parser *p)
+{
+    Node *w = mk(p, I_WHERE, take(p)->line);
+
+    do {
+        Node *c = mk(p, I_CONSTRAINT, peek(p)->line);
+
+        if (peek(p)->kind == TK_ID && tokis(peek1(p), ":")) {
+            Node *t = mk(p, T_NAME, peek(p)->line);
+
+            t->s = id(p);
+            take(p);
+            c->s = dotted(p);
+            list_push(p->ar, &c->list, t);
+        } else {
+            c->s = dotted(p);
+            type_list_into(p, c);
+        }
+        list_push(p->ar, &w->list, c);
+    } while (accept(p, ","));
+    return w;
+}
+
+static Node *name_node(Parser *p, Kind k, const Tok *t)
+{
+    Node *n = mk(p, k, t->line);
+
+    n->s = text(p, t);
+    return n;
+}
+
+static Node *test_domain(Parser *p)
+{
+    Node *d;
+
+    if (tokis(peek(p), "all") && tokis(peek1(p), "(") && tokis(peekn(p, 2), ")")) {
+        d = mk(p, E_CALL, peek(p)->line);
+        d->a = name_node(p, E_ID, take(p));
+        take(p);
+        take(p);
+        return d;
+    }
+    if (tokis(peek(p), "sample") && tokis(peek1(p), "(")) {
+        d = mk(p, E_CALL, peek(p)->line);
+        d->a = name_node(p, E_ID, take(p));
+        take(p);
+        list_push(p->ar, &d->list, expr(p));
+        expect(p, ")");
+        return d;
+    }
+    d = mk(p, E_SLICE, peek(p)->line);
+    d->b = expr(p);
+    if (tokis(peek(p), "..="))
+        d->s = "..=";
+    else if (tokis(peek(p), ".."))
+        d->s = "..";
+    else
+        unexpected(p, peek(p), "'..', '..=', 'all()' or 'sample(n)' in a test domain");
+    take(p);
+    d->c = expr(p);
+    return d;
+}
+
+/* discharge = proof [(id)] | test(domain) | assume("..") | check(id) */
+static Node *discharge(Parser *p)
+{
+    const Tok *w = peek(p);
+    Node *d = mk(p, I_DISCHARGE, w->line);
+
+    if (tokis(w, "proof")) {
+        take(p);
+        d->s = "proof";
+        if (accept(p, "(")) {
+            d->a = name_node(p, E_ID, expect_id(p));
+            expect(p, ")");
+        }
+    } else if (tokis(w, "test")) {
+        take(p);
+        d->s = "test";
+        expect(p, "(");
+        d->a = test_domain(p);
+        expect(p, ")");
+    } else if (tokis(w, "assume")) {
+        take(p);
+        d->s = "assume";
+        expect(p, "(");
+        if (peek(p)->kind != TK_STR)
+            unexpected(p, peek(p), "a string literal");
+        d->a = name_node(p, E_STR, take(p));
+        expect(p, ")");
+    } else if (tokis(w, "check")) {
+        take(p);
+        d->s = "check";
+        expect(p, "(");
+        d->a = name_node(p, E_ID, expect_id(p));
+        expect(p, ")");
+    } else {
+        unexpected(p, w, "a discharge: proof, test(...), assume(\"...\") or check(id)");
+    }
+    return d;
+}
+
+static Node *contract(Parser *p, Node *fn)
+{
+    const Tok *w = take(p);
+    Node *c = mk(p, I_CONTRACT, w->line);
+
+    c->s = text(p, w);
+    if (tokis(w, "by")) {
+        c->a = discharge(p);
+        sig_mark(p, fn, "contract by", w->line);
+    } else {
+        expect(p, "(");
+        c->a = expr(p);
+        expect(p, ")");
+        sig_mark(p, fn, tokis(w, "requires") ? "contract requires" : "contract ensures", w->line);
+    }
+    list_push(p->ar, &fn->c->list, c);
+    return c;
+}
+
+/* `[var] ident [: type]` and the generic parameters `T: type`, `a: lifetime [+ b]` in a signature. */
+static void param_rest(Parser *p, Node *fn, Node *pa)
+{
+    if (accept(p, "var")) {
+        pa->flag = 2;
+        sig_mark(p, fn, "var parameter", pa->line);
+    }
+    pa->s = id(p);
+    if (!accept(p, ":")) {
+        sig_mark(p, fn, "parameter without type", pa->line);
+    } else if (tokis(peek(p), "type")) {
+        pa->a = mk(p, T_NAME, take(p)->line);
+        pa->a->s = "type";
+        sig_mark(p, fn, "generic function", pa->line);
+    } else if (tokis(peek(p), "lifetime")) {
+        pa->a = mk(p, T_LIFETIME, take(p)->line);
+        while (accept(p, "+")) {
+            Node *b = mk(p, T_LIFE, peek(p)->line);
+
+            b->s = id(p);
+            list_push(p->ar, &pa->a->list, b);
+            sig_mark(p, fn, "lifetime bound", pa->line);
+        }
+    } else {
+        pa->a = type_(p);
+    }
+}
+
+static void params(Parser *p, Node *fn)
+{
+    expect(p, "(");
+    if (accept(p, ")"))
+        return;
+    for (;;) {
+        Node *pa;
+
+        if (tokis(peek(p), "...")) {
+            /* spec 13.3: `...` follows the fixed parameters; at least one fixed parameter
+               is required, as in C. Whether the declaration is foreign is checked by fn_decl. */
+            Tok *dots = take(p);
+
+            if (fn->list.n == 0) {
+                fail(p, dots->line, "variadic '...' needs at least one fixed parameter");
+            }
+            fn->variadic = 1;
+            if (tokis(peek(p), ","))
+                fail(p, peek(p)->line, "'...' must be the last parameter");
+            expect(p, ")");
+            return;
+        }
+        if (fn->variadic)
+            fail(p, peek(p)->line, "'...' must be the last parameter");
+        if (tokis(peek(p), "const")) {
+            pa = gparam(p, NULL);
+            sig_mark(p, fn, "generic function", pa->line);
+        } else {
+            pa = mk(p, I_PARAM, peek(p)->line);
+            param_rest(p, fn, pa);
+        }
+        list_push(p->ar, &fn->list, pa);
+        if (!accept(p, ","))
+            break;
+        if (tokis(peek(p), ")"))
+            break;
+    }
+    expect(p, ")");
+}
+
+/* fn_sig = ( [params] ) [-> type] [where_clause] {contract}; `->` is required for fn @. */
+static void fn_sig(Parser *p, Node *fn)
+{
+    const Tok *t;
+
+    params(p, fn);
+    if (accept(p, "->")) {
+        fn->a = type_(p);
+    } else if (fn->ct) {
+        unexpected(p, peek(p), "'->'");
+    } else {
+        fn->a = mk(p, T_NAME, peek(p)->line);
+        fn->a->s = "void";
+    }
+    if (tokis(peek(p), "where") && peek1(p)->kind == TK_ID) {
+        Node *w = where_clause(p);
+
+        sig_mark(p, fn, "where clause", w->line);
+        list_push(p->ar, &fn->c->list, w);
+    }
+    for (;;) {
+        t = peek(p);
+        if (tokis(t, "by") || ((tokis(t, "requires") || tokis(t, "ensures")) && tokis(peek1(p), "(")))
+            contract(p, fn);
+        else
+            break;
+    }
+}
+
+static void fields(Parser *p, Node *n)
+{
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        Node *f = mk(p, I_FIELD, peek(p)->line);
+
+        f->pub = accept(p, "pub");
+        f->s = id(p);
+        expect(p, ":");
+        f->a = type_(p);
+        list_push(p->ar, &n->list, f);
+        if (!accept(p, ",")) {
+            expect(p, "}");
+            break;
+        }
+    }
+}
+
 static Node *struct_item(Parser *p, const Tok *kw)
 {
     Node *n;
@@ -1178,16 +1512,86 @@ static Node *struct_item(Parser *p, const Tok *kw)
     take(p);
     n = mk(p, I_STRUCT, kw->line);
     n->s = id(p);
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, "generic struct");
+    fields(p, n);
+    return n;
+}
+
+static Node *union_item(Parser *p, const Tok *kw)
+{
+    Node *n;
+
+    take(p);
+    n = mk(p, I_UNION, kw->line);
+    n->s = id(p);
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, "generic union");
+    fields(p, n);
+    return n;
+}
+
+static Node *enum_item(Parser *p, const Tok *kw)
+{
+    Node *n;
+
+    take(p);
+    n = mk(p, I_ENUM, kw->line);
+    n->s = id(p);
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, "generic enum");
     expect(p, "{");
     while (!accept(p, "}")) {
-        Node *f = mk(p, I_FIELD, peek(p)->line);
+        Node *v = mk(p, I_VARIANT, peek(p)->line);
 
-        f->s = id(p);
-        expect(p, ":");
-        f->a = type_(p);
-        list_push(p->ar, &n->list, f);
-        accept(p, ",");
+        v->s = id(p);
+        if (accept(p, "(")) {
+            list_push(p->ar, &v->list, type_(p));
+            while (accept(p, ",")) {
+                if (tokis(peek(p), ")"))
+                    break;
+                list_push(p->ar, &v->list, type_(p));
+            }
+            expect(p, ")");
+        }
+        list_push(p->ar, &n->list, v);
+        if (!accept(p, ",")) {
+            expect(p, "}");
+            break;
+        }
     }
+    return n;
+}
+
+/* `type Name [generic_params] = type;` */
+static Node *typedef_item(Parser *p, const Tok *kw)
+{
+    Node *n;
+
+    take(p);
+    n = mk(p, I_TYPEDEF, kw->line);
+    n->s = id(p);
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, "generic type alias");
+    expect(p, "=");
+    n->b = type_(p);
+    expect(p, ";");
+    return n;
+}
+
+/* `var name: type [= expr];` at top level */
+static Node *var_item(Parser *p, const Tok *kw)
+{
+    Node *n;
+
+    take(p);
+    n = mk(p, I_VAR, kw->line);
+    n->s = id(p);
+    expect(p, ":");
+    n->a = type_(p);
+    if (accept(p, "="))
+        n->b = expr(p);
+    expect(p, ";");
     return n;
 }
 
@@ -1213,46 +1617,26 @@ static Node *law_item(Parser *p, const Tok *kw)
     return n;
 }
 
-static void params(Parser *p, Node *fn)
+/* grammar.md law: `law name(params) -> prop by discharge;`; in a requirement the `by` part is
+   absent, in a satisfy the signature is absent (both done by the callers). */
+static Node *law_decl(Parser *p, const Tok *kw, int in_req)
 {
-    expect(p, "(");
-    if (accept(p, ")"))
-        return;
-    for (;;) {
-        Node *pa;
+    Node *n;
 
-        if (tokis(peek(p), "...")) {
-            /* spec 13.3: `...` follows the fixed parameters; at least one fixed parameter
-               is required, as in C. Whether the declaration is extern is checked by fn_item. */
-            Tok *dots = take(p);
-
-            if (fn->list.n == 0) {
-                fail(p, dots->line, "variadic '...' needs at least one fixed parameter");
-            }
-            fn->variadic = 1;
-            if (tokis(peek(p), ","))
-                fail(p, peek(p)->line, "'...' must be the last parameter");
-            expect(p, ")");
-            return;
-        }
-        if (fn->variadic)
-            fail(p, peek(p)->line, "'...' must be the last parameter");
-        pa = mk(p, I_PARAM, peek(p)->line);
-
-        pa->s = id(p);
-        expect(p, ":");
-        if (tokis(peek(p), "lifetime")) {
-            Tok *lt = take(p);
-
-            pa->a = mk(p, T_LIFETIME, lt->line);
-        } else {
-            pa->a = type_(p);
-        }
-        list_push(p->ar, &fn->list, pa);
-        if (!accept(p, ","))
-            break;
+    take(p);
+    n = mk(p, I_LAWDECL, kw->line);
+    n->s = id(p);
+    params(p, n);
+    if (n->variadic)
+        fail(p, kw->line, "'...' is allowed only in a foreign declaration");
+    expect(p, "->");
+    n->a = expr(p);
+    if (!in_req) {
+        expect(p, "by");
+        n->b = discharge(p);
     }
-    expect(p, ")");
+    expect(p, ";");
+    return n;
 }
 
 static Node *items_block(Parser *p)
@@ -1265,21 +1649,147 @@ static Node *items_block(Parser *p)
     return b;
 }
 
+static Node *requirement_item(Parser *p, const Tok *kw)
+{
+    Node *n;
+
+    take(p);
+    n = mk(p, I_REQ, kw->line);
+    n->s = id(p);
+    n->a = generic_params(p, "requirement");
+    if (tokis(peek(p), "where"))
+        n->b = where_clause(p);
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        const Tok *m = peek(p);
+
+        if (tokis(m, "fn")) {
+            Node *f = mk(p, I_EXTERN, m->line);
+
+            take(p);
+            f->s = id(p);
+            fn_sig(p, f);
+            if (f->variadic)
+                fail(p, m->line, "'...' is allowed only in a foreign declaration");
+            expect(p, ";");
+            list_push(p->ar, &n->list, f);
+        } else if (tokis(m, "law")) {
+            list_push(p->ar, &n->list, law_decl(p, m, 1));
+        } else {
+            unexpected(p, m, "'fn' or 'law' in a requirement");
+        }
+    }
+    return n;
+}
+
+static int satisfy_ahead(Parser *p, size_t k)
+{
+    const Tok *n = peekn(p, k + 1);
+
+    if (!tokis(peekn(p, k), "satisfy"))
+        return 0;
+    return n->kind == TK_ID ||
+           (tokis(n, "(") && peekn(p, k + 2)->kind == TK_ID && tokis(peekn(p, k + 3), ":"));
+}
+
+static Node *satisfy_item(Parser *p, const Tok *kw)
+{
+    Node *n = mk(p, I_SATISFY, kw->line);
+    Node *c;
+
+    n->flag = accept(p, "unsafe");
+    expect(p, "satisfy");
+    if (tokis(peek(p), "("))
+        n->a = generic_params(p, "generic satisfy");
+    c = mk(p, I_CONSTRAINT, peek(p)->line);
+    c->s = dotted(p);
+    type_list_into(p, c);
+    n->c = c;
+    if (tokis(peek(p), "where"))
+        n->b = where_clause(p);
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        const Tok *m = peek(p);
+
+        if (tokis(m, "const")) {
+            Node *k = mk(p, I_CONST, take(p)->line);
+
+            k->s = id(p);
+            expect(p, "=");
+            k->b = expr(p);
+            expect(p, ";");
+            list_push(p->ar, &n->list, k);
+        } else if (tokis(m, "law")) {
+            Node *l = mk(p, I_LAWDECL, take(p)->line);
+
+            l->s = id(p);
+            expect(p, "by");
+            l->b = discharge(p);
+            expect(p, ";");
+            list_push(p->ar, &n->list, l);
+        } else if (tokis(m, "requires") || tokis(m, "ensures")) {
+            Node *k = mk(p, I_CONTRACT, take(p)->line);
+
+            k->s = text(p, m);
+            expect(p, "by");
+            k->a = discharge(p);
+            expect(p, ";");
+            list_push(p->ar, &n->list, k);
+        } else {
+            unexpected(p, m, "'const', 'law', 'requires' or 'ensures' in a satisfy");
+        }
+    }
+    return n;
+}
+
+/* At `(` of `fn Name(...)`: a generic type head iff the matching `)` is followed by `.`. */
+static int close_dot(Parser *p, size_t k)
+{
+    int lvl = 0;
+
+    for (size_t i = p->i + k; i < p->t.n; i++) {
+        const Tok *t = &p->t.v[i];
+
+        if (t->kind == TK_EOF)
+            return 0;
+        if (tokis(t, "("))
+            lvl++;
+        else if (tokis(t, ")") && --lvl == 0)
+            return i + 1 < p->t.n && tokis(&p->t.v[i + 1], ".");
+    }
+    return 0;
+}
+
 /* A function declaration, with a body (SafeC function) or without one (foreign, I_EXTERN). In an
- * extern block (in_extern) every function is unsafe to call and has no body (spec 13.3). */
+ * extern block (in_extern) every function is unsafe to call and has no body (spec 13.3). A method
+ * `fn Type[(params)].name` returns an I_METHOD. */
 static Node *fn_decl(Parser *p, int in_extern)
 {
     const Tok *start = peek(p);
     Node *n = mk(p, I_FN, start->line);
+    Node *head = NULL;
 
     n->flag = accept(p, "unsafe") || in_extern;
     expect(p, "fn");
-    if (accept(p, "@"))
+    if (accept(p, "@")) {
         n->ct = 1;
+    } else if (!in_extern && peek(p)->kind == TK_ID &&
+               (tokis(peek1(p), ".") || (tokis(peek1(p), "(") && close_dot(p, 1)))) {
+        head = mk(p, I_METHOD, start->line);
+        head->s = id(p);
+        if (tokis(peek(p), "("))
+            head->a = generic_params(p, "generic method");
+        expect(p, ".");
+        head->b = n;
+    }
     n->s = id(p);
-    params(p, n);
-    expect(p, "->");
-    n->a = type_(p);
+    fn_sig(p, n);
+    if (head) {
+        if (!tokis(peek(p), "{"))
+            fail(p, peek(p)->line, "a method needs a body");
+        n->b = block(p);
+        return head;
+    }
     if (accept(p, ";")) {
         if (n->variadic && !n->flag)
             fail(p, start->line, "'...' is allowed only in an unsafe foreign declaration; "
@@ -1300,8 +1810,9 @@ static Node *fn_item(Parser *p)
     return fn_decl(p, 0);
 }
 
-/* `extern [ "abi" ] { fn ...; ... }` (spec 13.3): the only grouping form for foreign functions.
- * Returned as an I_PROGRAM of I_EXTERN items; push_item splices them into the enclosing list. */
+/* `extern [ "abi" ] { fn ...; type Name; ... }` (spec 13.3): the only grouping form for foreign
+ * functions. Returned as an I_PROGRAM of I_EXTERN items; push_item splices them into the
+ * enclosing list. */
 static Node *extern_block(Parser *p)
 {
     Node *g = mk(p, I_PROGRAM, peek(p)->line);
@@ -1311,11 +1822,38 @@ static Node *extern_block(Parser *p)
         take(p);
     expect(p, "{");
     while (!accept(p, "}")) {
+        if (tokis(peek(p), "type")) {
+            Node *t = mk(p, I_FOREIGN_TYPE, take(p)->line);
+
+            t->s = id(p);
+            expect(p, ";");
+            list_push(p->ar, &g->list, t);
+            continue;
+        }
         if (!tokis(peek(p), "fn") && !tokis(peek(p), "unsafe"))
             unexpected(p, peek(p), "'fn' in an extern block");
         list_push(p->ar, &g->list, fn_decl(p, 1));
     }
     return g;
+}
+
+/* `pub extern "C" fn name sig block` */
+static Node *export_fn(Parser *p)
+{
+    Node *n = mk(p, I_EXPORT, take(p)->line);
+    Node *f;
+
+    if (peek(p)->kind != TK_STR)
+        unexpected(p, peek(p), "an ABI string after 'extern'");
+    n->b = name_node(p, E_STR, take(p));
+    if (!tokis(peek(p), "fn"))
+        unexpected(p, peek(p), "'fn' (an exported function; extern blocks cannot be 'pub')");
+    f = fn_decl(p, 0);
+    if (f->kind != I_FN)
+        fail(p, f->line, "an exported function needs a body");
+    n->a = f;
+    n->s = f->s;
+    return n;
 }
 
 static void push_item(Parser *p, NodeList *l, Node *it)
@@ -1328,12 +1866,103 @@ static void push_item(Parser *p, NodeList *l, Node *it)
         list_push(p->ar, l, it->list.v[k]);
 }
 
-static Node *item(Parser *p)
+/* `pragma(name[(args)])`; the caller decides about the `;` of a file pragma. */
+static Node *pragma_(Parser *p)
+{
+    const Tok *kw = take(p);
+    Node *n = mk(p, I_PRAGMA, kw->line);
+    const Tok *nm;
+    char buf[96];
+
+    expect(p, "(");
+    nm = expect_id(p);
+    snprintf(buf, sizeof buf, "pragma(%.*s)", (int)nm->len, nm->p);
+    n->s = arena_strndup(p->ar, buf, strlen(buf));
+    if (accept(p, "(")) {
+        list_push(p->ar, &n->list, expr(p));
+        while (accept(p, ","))
+            list_push(p->ar, &n->list, expr(p));
+        expect(p, ")");
+    }
+    expect(p, ")");
+    return n;
+}
+
+/* import_path: a string, a bare path `std/io` (ident then `/ . -` ident, at least one `/`), or an
+   expression. At `(`. */
+static int bare_path_ahead(Parser *p, size_t k)
+{
+    int slash = 0;
+
+    if (peekn(p, k)->kind != TK_ID)
+        return 0;
+    for (k++;; k += 2) {
+        const Tok *t = peekn(p, k);
+
+        if (tokis(t, ")"))
+            return slash;
+        if (!tokis(t, "/") && !tokis(t, ".") && !tokis(t, "-"))
+            return 0;
+        if (peekn(p, k + 1)->kind != TK_ID)
+            return 0;
+        slash |= tokis(t, "/");
+    }
+}
+
+static Node *import_call(Parser *p)
+{
+    const Tok *w = take(p);
+    Node *c = mk(p, E_CALL, w->line);
+
+    c->a = name_node(p, E_ID, w);
+    expect(p, "(");
+    if (bare_path_ahead(p, 0)) {
+        char buf[256];
+        size_t n = 0;
+        Node *s = mk(p, E_STR, peek(p)->line);
+
+        buf[n++] = '"';
+        while (!tokis(peek(p), ")")) {
+            const Tok *t = take(p);
+
+            if (n + t->len + 2 >= sizeof buf)
+                fail(p, t->line, "import path too long");
+            memcpy(buf + n, t->p, t->len);
+            n += t->len;
+        }
+        buf[n++] = '"';
+        s->s = arena_strndup(p->ar, buf, n);
+        list_push(p->ar, &c->list, s);
+    } else {
+        list_push(p->ar, &c->list, expr(p));
+    }
+    expect(p, ")");
+    return c;
+}
+
+static int pubable(Parser *p, const Tok *t)
+{
+    static const char *const W[] = {"const", "var", "struct", "enum", "union", "type", "fn", "law", NULL};
+
+    for (int i = 0; W[i]; i++)
+        if (tokis(t, W[i]))
+            return 1;
+    if (tokis(t, "unsafe"))
+        return tokis(peek1(p), "fn");
+    if (tokis(t, "extern"))
+        return peek1(p)->kind == TK_STR && tokis(peekn(p, 2), "fn");
+    return tokis(t, "requirement") && peek1(p)->kind == TK_ID;
+}
+
+static Node *item_body(Parser *p, int pub)
 {
     const Tok *t = peek(p);
     Node *n;
 
     foreign_word(p, t);
+    if (pub && !pubable(p, t))
+        fail(p, t->line, "'pub' applies to const, var, struct, enum, union, type, fn, requirement, law "
+             "and 'extern \"C\" fn' items");
     if (tokis(t, "when") && tokis(peek1(p), "(")) {
         take(p);
         n = mk(p, I_WHEN, t->line);
@@ -1341,36 +1970,113 @@ static Node *item(Parser *p)
         n->a = expr(p);
         expect(p, ")");
         n->b = items_block(p);
-        if (accept(p, "else"))
+        if (tokis(peek(p), "else") && tokis(peek1(p), "when")) {
+            take(p);
+            n->c = mk(p, I_PROGRAM, peek(p)->line);
+            list_push(p->ar, &n->c->list, item_body(p, 0));
+        } else if (accept(p, "else")) {
             n->c = items_block(p);
+        }
         return n;
     }
-    if (t->kind == TK_ID && tokis(peek1(p), "(")) {
-        n = mk(p, I_CALL, t->line);
-        n->a = expr(p);
-        if (n->a->kind != E_CALL)
-            fail(p, t->line, "top-level expression must be a compile-time call");
+    if (tokis(t, "use")) {
+        take(p);
+        n = mk(p, I_IMPORT, t->line);
+        n->s = id(p);
+        expect(p, "=");
+        if (!tokis(peek(p), "include") && !tokis(peek(p), "cinclude"))
+            unexpected(p, peek(p), "'include' or 'cinclude'");
+        n->a = import_call(p);
         expect(p, ";");
         return n;
     }
+    if ((tokis(t, "include") || tokis(t, "cinclude")) && tokis(peek1(p), "(") && bare_path_ahead(p, 2)) {
+        n = mk(p, I_IMPORT, t->line);
+        n->a = import_call(p);
+        expect(p, ";");
+        return n;
+    }
+    if (tokis(t, "test") && peek1(p)->kind == TK_STR) {
+        take(p);
+        n = mk(p, I_TEST, t->line);
+        n->s = text(p, take(p));
+        n->a = block(p);
+        return n;
+    }
+    if (tokis(t, "requirement") && peek1(p)->kind == TK_ID)
+        return requirement_item(p, t);
+    if (satisfy_ahead(p, 0) || (tokis(t, "unsafe") && satisfy_ahead(p, 1)))
+        return satisfy_item(p, t);
     if (tokis(t, "const")) {
         take(p);
         n = mk(p, I_CONST, t->line);
         n->s = id(p);
-        expect(p, ":");
-        n->a = type_(p);
+        if (accept(p, ":"))
+            n->a = type_(p);
+        else
+            n->c = unsupported(p, "const without type", t->line);
         expect(p, "=");
         n->b = expr(p);
         expect(p, ";");
         return n;
     }
+    if (tokis(t, "var"))
+        return var_item(p, t);
     if (tokis(t, "struct"))
         return struct_item(p, t);
+    if (tokis(t, "enum"))
+        return enum_item(p, t);
+    if (tokis(t, "union"))
+        return union_item(p, t);
+    if (tokis(t, "type"))
+        return typedef_item(p, t);
     if (tokis(t, "law"))
-        return law_item(p, t);
+        return tokis(peekn(p, 2), "over") ? law_item(p, t) : law_decl(p, t, 0);
     if (tokis(t, "extern"))
-        return extern_block(p);
+        return pub ? export_fn(p) : extern_block(p);
+    if (t->kind == TK_ID && !is_reserved(t) && (tokis(peek1(p), "(") || tokis(peek1(p), "."))) {
+        n = mk(p, I_CALL, t->line);
+        n->a = expr(p);
+        if (n->a->kind != E_CALL)
+            fail(p, t->line, "top-level expression must be a compile-time call");
+        expect(p, ";");
+        if (n->a->a->kind != E_ID)
+            return unsupported(p, "qualified compile-time call", t->line);
+        return n;
+    }
     return fn_item(p);
+}
+
+/* item = { item_pragma } item_body; a pragma ending in ';' is the file pragma and must come first. */
+static Node *item(Parser *p)
+{
+    Node *g = NULL;
+    Node *n;
+    int pub;
+
+    while (tokis(peek(p), "pragma") && tokis(peek1(p), "(")) {
+        int first = p->i == 0;
+
+        n = pragma_(p);
+        if (tokis(peek(p), ";")) {
+            if (!first)
+                fail(p, n->line, "a pragma ending in ';' is the file pragma and must be the first item; "
+                     "an item pragma has no ';' (grammar.md 2.1)");
+            take(p);
+            n->flag = 1;
+            return n;
+        }
+        if (!g)
+            g = mk(p, I_PROGRAM, n->line);
+        list_push(p->ar, &g->list, n);
+    }
+    pub = accept(p, "pub");
+    n = item_body(p, pub);
+    n->pub = pub;
+    if (!g)
+        return n;
+    push_item(p, &g->list, n);
+    return g;
 }
 
 Node *parse_program(const char *src, size_t len, const char *file, Arena *ar, Diag *d)
