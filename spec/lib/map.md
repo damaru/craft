@@ -235,8 +235,9 @@ Recommendation: **A**. Until Q17 is decided, a conforming program may rely only 
 ## 10. Examples
 
 ```
-use map = include(std/map.sc);
+include(std/map.sc);                                  // Map, Set unqualified, as used below
 use hash = include(std/hash.sc);
+use text = include(std/str.sc);                       // text.String
 
 struct Id { n: u32 }                                  // Hash(u32) is provided by std/hash; a user key type needs its own
 satisfy Eq(Id) { /* ... */ }
@@ -256,7 +257,7 @@ fn counts(words: []u32) -> u32 {
     return best;
 }
 
-fn lookup(m: ref(Map(String, i64)), name: str) -> i64 {
+fn lookup(m: ref(Map(text.String, i64)), name: str) -> i64 {
     if m.contains_str(name) { return m.get_str(name); }   // StrKey(String): looked up by str, nothing allocated (Q163)
     return 0;
 }

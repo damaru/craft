@@ -4,7 +4,7 @@
 - **Status:** Specified-anchor. Anchors govern; additions are marked **(new)**.
 - **Tier:** 2 (allocated; with a GC binding, `Vec` of a GC-carrying `T` uses traced storage).
 - **Anchor:** `spec/modules-and-tooling.md` §2 (`std/vec` row); `spec/memory.md` §2a (storage, drops, growth); `spec/language.md` §4.5, §7.1 (indexing), §8.5 (iterator `for`), §9.8 (`Drop`, `Copy`), §11.2, §11.4, §11.6, §14.4; `spec/borrow-checker.md` §10.4.
-- **Depends on:** `std/mem` (`AllocErr`, resolved L-vec-7), `std/fmt` (`FmtSink`, `FmtErr`: the `FmtSink(Vec(u8))` satisfaction of §4). Otherwise prelude only. `std/str` builds `String` on `Vec(u8)`; `std/map` builds `Map` on `Vec`.
+- **Depends on:** `std/mem` (`AllocErr`, resolved L-vec-7), `std/fmt` (`FmtSink`, `FmtErr`: the `FmtSink(Vec(u8))` satisfaction of §4), `std/hash` (`Hash`: the `Hash(Vec(T))` satisfaction of §4, Q156). Otherwise prelude only. `std/str` builds `String` on `Vec(u8)`; `std/map` builds `Map` on `Vec`.
 - **Replaces:** hand-written `malloc`/`realloc`/length/capacity triples of C.
 
 ## 1. Purpose and scope
@@ -131,7 +131,7 @@ pub fn Vec(T: type).resize(self: mut(Vec(T)), n: usize, fill: T) where Copy(T); 
 ```
 
 - `push`, `try_push`, `insert`, `append`, `extend_from_slice`, `resize` may grow the buffer: they need `^v` and are E001 while any borrow of an element or slice of `v` is live, reported as E015 when the borrow conflicts with the growth call (`language.md` §11.6).
-- `push` traps on allocation failure (`alloc_*` behaviour, `language.md` §11.2). `try_push` never traps for allocation; it hands the element back so no owner is lost (the convention of `try_box`).
+- `push` traps on allocation failure (`box` behaviour, `language.md` §11.2). `try_push` never traps for allocation; it hands the element back so no owner is lost (the convention of `try_box`).
 - `pop`, `remove` and `swap_remove` move the element to the caller; it is not dropped again (`memory.md` §2a). `truncate` and `clear` drop the removed elements, last to first.
 - A violated `requires` is checked at run time unless discharged statically and then traps with a message naming the clause (`language.md` §14.4).
 - `append` with `other` aliasing `self` is excluded by the borrow checker (two `mut` borrows, E001).
@@ -197,6 +197,17 @@ pub fn Vec(T: type).into_raw_parts(self: Vec(T)) -> (ptr(T), usize, usize);
 
 For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `into_raw_parts` of a `Vec(T)` (same allocator mechanism, `cap` unchanged) or is null with `cap == 0`; `set_len` requires `n <= capacity` and that elements `[0, n)` are initialised. `into_raw_parts` is safe: it only gives up ownership (the buffer leaks unless it is reassembled).
 
+### 5.8 Equality, order and hash (**new**, Q140)
+
+The functions bound by the `PartialEq`, `PartialOrd` and `Hash` satisfactions of §4 are qualified associated functions with the requirements' operand shapes (`ref` operands, lifetimes elided independently), not `self` methods:
+
+```
+pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T);
+pub fn Vec(T: type).lt(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
+pub fn Vec(T: type).le(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
+pub fn Vec(T: type).hash(x: ref(Vec(T))) -> u64 where Hash(T);              // hash of as_slice(), the owner/view invariant of hash.md
+```
+
 ## 6. Errors
 
 - `AllocErr` (`std/mem`): returned by `try_with_capacity` and `try_reserve`.
@@ -223,7 +234,8 @@ For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `i
 ## 9. Examples
 
 ```
-use vec = include(std/vec.sc);
+include(std/vec.sc);                  // Vec unqualified, as used below
+use text = include(std/str.sc);       // text.String
 
 fn sum(xs: []i64) -> i64 {
     var t: i64 = 0;
@@ -242,9 +254,9 @@ fn demo() -> i64 {
     return total + last;
 }   // v dropped: elements, then buffer
 
-fn grow_safely(v: mut(Vec(String))) -> usize {
+fn grow_safely(v: mut(Vec(text.String))) -> usize {
     const first = v.first();          // shared borrow of *v
-    // v.push(String.new());          // E015: growth while `first` is live
+    // v.push(text.String.new());     // E015: growth while `first` is live
     return v.len();
 }
 ```

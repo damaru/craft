@@ -216,7 +216,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 ## 10. Examples
 
 ```
-use dyn = include(std/dyn.sc);
+include(std/dyn.sc);                               // Dyn unqualified, as used below
 
 fn demo() -> i64 {
     var cfg = Dyn.map();

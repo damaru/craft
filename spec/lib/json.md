@@ -134,10 +134,12 @@ No `unsafe` in the public API. Internally the printer reads `Dyn` containers thr
 ```
 use io   = include(std/io.sc);
 use json = include(std/json.sc);
+use text = include(std/str.sc);
+include(std/dyn.sc);                               // Dyn unqualified, as used below
 
-enum AppErr { Io(IoErr), Json(JsonErr), Missing }
-satisfy ErrFrom(AppErr, IoErr)   { const from_err = (e: IoErr) -> AppErr => AppErr.Io(e); }
-satisfy ErrFrom(AppErr, JsonErr) { const from_err = (e: JsonErr) -> AppErr => AppErr.Json(e); }
+enum AppErr { Io(io.IoErr), Json(json.JsonErr), Missing }
+satisfy ErrFrom(AppErr, io.IoErr)     { const from_err = (e: io.IoErr) -> AppErr => AppErr.Io(e); }
+satisfy ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
 
 fn port(path: str) -> i64 or AppErr {
     const raw = io.read_file(path)?;               // Result(Vec(u8), IoErr)
@@ -145,8 +147,8 @@ fn port(path: str) -> i64 or AppErr {
     return cfg["port"].try_as_i64().ok_or(AppErr.Missing);
 }
 
-fn roundtrip(text: str) -> String {
-    const d = json.parse_str(text) or else (e) { return String.new(); };
+fn roundtrip(src: str) -> text.String {
+    const d = json.parse_str(src) or else (e) { return text.String.new(); };
     return json.stringify(d);                       // compact, object order preserved
 }
 

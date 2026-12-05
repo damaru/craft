@@ -11,7 +11,7 @@ Replaces: nothing in C99 (the ad-hoc `fprintf(stderr, ...)` and `syslog`-style m
 
 `std/log` is a small logging facility: five levels, key-value fields, per-target filtering, pluggable sinks, one process-wide logger, two line formats (human text and one-line JSON). It is for diagnostics of the program itself, not an audit trail: records are best-effort and never make the logging call return an error.
 
-Design constraints this file answers: (1) no macros and no variadic functions exist, so the call API takes a message string and a slice of fields (`fn @` convenience wrappers are L-log-1); (2) a global may hold no owner and no non-`Sync` state (`language.md` §6.4), so the global logger is installed through an `unsafe`-internal leak, not stored as an `own` global; (3) logging must work **while a task is being cancelled** (a cancelled task logs its cleanup), so no logging call is a cancellation point (§6.7).
+Design constraints this file answers: (1) a plain function is not variadic and cannot see its caller (Q153), so the plain call API takes a message string, a slice of fields and an explicit `Location`, and the `fn @` front-ends (`log.info(...)`, L-log-1, Q167) fill the position; (2) a global may hold no owner and no non-`Sync` state (`language.md` §6.4), so the global logger is installed through an `unsafe`-internal leak, not stored as an `own` global; (3) logging must work **while a task is being cancelled** (a cancelled task logs its cleanup), so no logging call is a cancellation point (§6.7).
 
 Not in scope: log rotation, syslog/journald/Windows event log sinks, asynchronous (queued) logging, sampling, per-thread context propagation, `trace`-style spans.
 
@@ -93,15 +93,15 @@ pub fn format_json(r: ref(Record(_)), out: ^String);
 pub fn target(name: str(static)) -> Target;
 pub fn emit(level: Level, target: str, msg: str, fields: []Field(_)) -> void;
 pub fn emit_at(level: Level, target: str, msg: str, fields: []Field(_), at: Location) -> void;   // Location from std/meta (Q153)
-pub fn error(msg: str) -> void;     pub fn warn(msg: str) -> void;     pub fn info(msg: str) -> void;
-pub fn debug(msg: str) -> void;     pub fn trace(msg: str) -> void;
-pub fn error_kv(msg: str, fields: []Field(_)) -> void;      // likewise warn_kv, info_kv, debug_kv, trace_kv
+pub fn @error(msg: expr) -> stmt;   pub fn @warn(msg: expr) -> stmt;   pub fn @info(msg: expr) -> stmt;      // (new, Q153, Q167) front-ends, see below
+pub fn @debug(msg: expr) -> stmt;   pub fn @trace(msg: expr) -> stmt;
+pub fn @error_kv(msg: expr, fields: expr) -> stmt;          // likewise warn_kv, info_kv, debug_kv, trace_kv; `fields` is a []Field(_)
 pub fn Target.error(self: Target, msg: str) -> void;        // likewise warn, info, debug, trace
 pub fn Target.error_kv(self: Target, msg: str, fields: []Field(_)) -> void;   // likewise the other four
 pub fn enabled(level: Level, target: str) -> bool;
 ```
 
-- `emit` sends one record to the **global logger** (§6.4): it first checks `enabled`, so a disabled level costs one atomic load and a comparison and builds nothing. The `str` arguments are borrowed only for the call; timestamps are taken inside (`SystemTime.now()` where `HAS_CLOCK_WALL`, else `UNIX_EPOCH`). `emit_at` additionally records the source position. The free functions `error`..`trace` are `emit(level, "", msg, [])`; `Target` methods use the target name; `_kv` variants take fields. There is no formatting inside the module: build a message with `std/fmt` or `String` before the call (the argument is evaluated even when the level is disabled, so guard expensive messages with `if log.enabled(...)`, L-log-1).
+- `emit` sends one record to the **global logger** (§6.4): it first checks `enabled`, so a disabled level costs one atomic load and a comparison and builds nothing. The `str` arguments are borrowed only for the call; timestamps are taken inside (`SystemTime.now()` where `HAS_CLOCK_WALL`, else `UNIX_EPOCH`). `emit_at` additionally records the source position. The module-level `error`..`trace` and `*_kv` names are the `fn @` front-ends of L-log-1 (a plain function cannot see its caller, so there is no plain function of the same name): `log.info(m)` expands, at the call site, to `if enabled(Level.Info, "") { emit_at(Level.Info, "", m, [], Location { file: file(), line: line(), col: meta.column() }); }`, so the message expression is not evaluated for a disabled level; the `Target` methods use the target name; `_kv` variants take fields. There is no formatting inside the module: build a message with `std/fmt` or `String` before the call. The front-ends evaluate the message only when the level is enabled; the plain `emit`, `emit_at` and `Target` methods take an already evaluated `str`, so guard an expensive message with `if log.enabled(...)` there (L-log-1).
 - `enabled(level, target)` is the cheap pre-check: a quick comparison against the global maximum level, then, if that passes, the logger's `Filter` for the target.
 - A call returns nothing and has no error path: a sink failure increments `log.dropped()` and the record is lost; the only trap is out-of-memory in the line buffer, as for any allocation (`spec/language.md` §11.2).
 
@@ -150,7 +150,7 @@ pub fn NullSink.new() -> NullSink;
 
 ### 6.6 Complexity and allocation
 
-An enabled record: one `String` allocation for the formatted line (reused for the call only; freed before return), O(record size) formatting, one sink call. A disabled record: no allocation. `init`, `Filter.rule`, `Logger.new` allocate once. Out-of-memory while growing the line buffer traps like any allocation (`box`, `spec/language.md` §11.2); a variant that drops and counts the record instead (`try_alloc` path) is L-log-9.
+An enabled record: one `String` allocation for the formatted line (reused for the call only; freed before return), O(record size) formatting, one sink call. A disabled record: no allocation. `init`, `Filter.rule`, `Logger.new` allocate once. Out-of-memory while growing the line buffer traps like any allocation (`box`, `spec/language.md` §11.2); a variant that drops and counts the record instead (`try_box` path) is L-log-9.
 
 ### 6.7 Cancellation
 
@@ -177,7 +177,7 @@ use os = include(std/os.sc);
 const NET: log.Target = log.target("net.http");
 
 fn handle(peer: str, bytes: u64) -> void {
-    const f = [2]log.Field(_){ log.kv_str("peer", peer), log.kv_u64("bytes", bytes) };
+    const f: [2]log.Field(_) = [log.kv_str("peer", peer), log.kv_u64("bytes", bytes)];
     NET.info_kv("request", f[..]);
     if bytes > 1000000 {
         NET.warn("large request");

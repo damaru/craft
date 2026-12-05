@@ -45,7 +45,7 @@ pub struct Errno { pub code: c_int }          // (new)
 - `Error` (anchor): `message` returns text that borrows from the error value, or a literal `str(static)` (`language.md` §4.4). It has no laws. A conforming `message` must not trap, must not allocate, and must return the same bytes for the same value (documentation obligations, not checked `law`s).
 - `ErrObj` (anchor, Q126): a plain struct, not GC-backed and not GC-carrying (`language.md` §11.4), so it may hold owners. Fields are private (no `pub`), so it is built only through the functions below.
   - Owner: not `Copy`, not `Zeroable`. It needs a drop through `msg`: dropping it drops its fields in reverse order, the cause chain first, then `msg` (`memory.md` §4a; anchor: "drops the message and the cause chain in reverse field order"). Drop of a long chain recurses once per link.
-  - `Send` and `Sync` structurally: `i64`, `String`, `str(static)`, `u32`, `Option(own(ErrObj))` are all `Send`/`Sync` (`concurrency.md` §3). Not GC-carrying.
+  - `Send` and `Sync` structurally: `i64`, `String`, `Location` (`str(static)` and two `u32`), `Option(own(ErrObj))` are all `Send`/`Sync` (`concurrency.md` §3). Not GC-carrying.
   - It is recursive only through `own(ErrObj)` (a pointer), so its size is fixed.
 - `Errno` (new): the value of the thread's `errno`. `Copy`, `Zeroable` (zero means "no error"), `Send`, `Sync`, no drop; lowers to a struct with one `int`.
 
@@ -111,7 +111,7 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 ## C lowering and platform
 
 - `Error(T)` is a static-dispatch requirement: each `where Error(T)` instantiation binds `message` to the unique satisfaction (`rules.md` H.4). Trait-object use is allowed: `dyn_ref(a, Error)` is object-safe because lifetime parameters are exempt (Q154, L-error-3a).
-- `ErrObj` lowers to a struct of `int64_t`, the `String` struct, a `str` struct, `uint32_t`, and a nullable pointer for `Option(own(ErrObj))`; allocation by `calloc`/`free` (`language.md` §11.2). `Errno` lowers to a struct holding one `int`.
+- `ErrObj` lowers to a struct of `int64_t`, the `String` struct, the `Location` struct (a `str` struct and two `uint32_t`), and a nullable pointer for `Option(own(ErrObj))`; allocation by `calloc`/`free` (`language.md` §11.2). `Errno` lowers to a struct holding one `int`.
 - `errno()` and `set_errno` lower to the libsafec C99 shim `int sc_errno_get(void)` and `void sc_errno_set(int)` wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C). `from_errno` uses `strerror` (C99 `<string.h>`; not thread-safe in C99), or `strerror_r` on targets that have it through the platform layer.
 - Freestanding: `Error` and `Errno` are available; `ErrObj` and `from_errno` need an allocator and `std/str`.
 

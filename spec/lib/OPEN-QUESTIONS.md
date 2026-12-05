@@ -22,6 +22,10 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 | `OsEntropy` | declared in `std/os` §6.7 (capability `HAS_ENTROPY`, `sc_os_entropy`) | L-rand-1 |
 | Stream lock | `sc_stdio_lock`/`sc_stdio_unlock` declared in the OS binding table | `log.md` §9 |
 | Dangling items | `IoErr.from_os` (nonexistent) replaced by the status table; `time.md` now depends on `std/hash`/`std/fmt`; `stdlib.md` has a Spec column and its `std/assert` row no longer lists `unreachable` | L-assert-1, L-time-8 |
+| `Rc`/`Arc` and `Deref` | no `Deref` for `Rc`/`Arc` (Q155 forbids `self` methods on a `Deref` type, E321): access stays the explicit `r.get()`, which keeps counted access visible like `unbox`; stated once in `mem.md` §Rc and Arc and in the README receiver convention. Follow-up in the language documents: see A20 | L-mem-11 (Q155) |
+| `Format(String)` | written in `std/str` (the head type's unit) by delegation to `Format(str(a))`; `std/fmt` keeps the `str(a)` row; `io.println(name)` of a `String` relies on it | L-str-6 |
+| `CStr(a)` receivers | every `CStr` method takes `self: CStr(a)` by value (`Copy` view, like `str`); `CString` methods take `ref`/by-value by meaning; `CStr.as_bytes` added as (new) for the `AsSlice(CStr(a), u8)` satisfaction | L-str-3 (Q162) |
+| Compile-time strings and token inspection | `std/meta` gains `concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident` and `token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind` | L-meta-9, L-meta-10 (Q168) |
 
 ---
 
@@ -67,7 +71,7 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 **A19. Trait objects in static code, requirement signatures.** Resolved (Q154). L-fmt-5, L-fmt-4, L-error-3a. `fmt` (and `log`) rely on `dyn_mut`/`dyn_own` in static files (`generics.md` §5, `rules.md` H.6) while `dyn.md` §5 says a static file's C output has "no dynamic dispatch"; `Error.message(a: lifetime, ...)` is not object-safe under "no compile-time parameters of its own"; `f: ^Formatter(_)` elides a lifetime in a requirement signature (`borrow-checker.md` §10.6). Options: reword `dyn.md` §5 to "no `Dyn` dispatch and no unnamed dispatch"; exempt lifetime parameters (erased) from the object-safety rule; confirm lifetime elision in requirements. Recommendation: all three.
 
-**A20. Guards, `Deref`, and exclusive guards from shared borrows.** Resolved (Q155). L-cell-1, L-cell-2, L-cell-6 (and `Mutex` guards, L-sync). `memory.md` §2b and `concurrency.md` §5 say guards "deref-borrow" to `ref(_, T)`/`mut(_, T)`, but `language.md` §7.2 (Q122) defines deref-borrow only for `own(T)` and `gc(T)`; `RefMut` produces an exclusive guard from a shared borrow of the cell, which `borrow-checker.md` §10.4 has no rule for. Options: a prelude `Deref`/`DerefMut` requirement used by `&g`, auto-deref and `g.field` (accessors stay as the underlying operations); confirm that §10.4 needs no change because the library is `unsafe` inside. Recommendation: both.
+**A20. Guards, `Deref`, and exclusive guards from shared borrows.** Resolved (Q155). L-cell-1, L-cell-2, L-cell-6, L-mem-11 (and `Mutex` guards, L-sync). `memory.md` §2b and `concurrency.md` §5 say guards "deref-borrow" to `ref(_, T)`/`mut(_, T)`, but `language.md` §7.2 (Q122) defines deref-borrow only for `own(T)` and `gc(T)`; `RefMut` produces an exclusive guard from a shared borrow of the cell, which `borrow-checker.md` §10.4 has no rule for. Options: a prelude `Deref`/`DerefMut` requirement used by `&g`, auto-deref and `g.field` (accessors stay as the underlying operations); confirm that §10.4 needs no change because the library is `unsafe` inside. Recommendation: both. **Follow-up (L-mem-11, reported, not edited here):** the library decided that `Rc`/`Arc` do not satisfy `Deref` (explicit `r.get()`), but three language-side texts still allow or assume auto-deref: `spec/memory.md` §2 ("Deref-borrowing `&r` and field access through `r` are sugar for `r.get()`" and "may also satisfy `Deref`"), `spec/language.md` §7.2 (the `Deref` paragraph: "`Rc(T)` and `Arc(T)` may satisfy `Deref` (never `DerefMut`) next to `get`") and `DECISIONS-A.md` A20. Recommendation: replace each by "`Rc(T)` and `Arc(T)` have no `Deref`; the shared value is read with `r.get()`, so counted access stays visible".
 
 **A21. `where` on `struct` declarations.** Resolved (Q156). L-cell-4. `Cell(T)` requires `Copy(T)` only on `new` because `grammar.md` §2.2 gives structs no `where` clause, while `generics.md` §3 writes `union U(T: type) where Copy(T)`. Decide whether `struct` (and `union`) get a `where` clause. Recommendation: yes; it removes a class of "constructor-only" constraints.
 
@@ -93,7 +97,7 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 **B2. `Arc`, `Atomic` and the tier of `std/mem`.** L-mem-1, L-mem-2, L-sync-2, L-mem-10. `std/mem` is Tier 1 but `Arena`, `Rc`, `Arc` allocate, and `Arc` uses `Atomic(u64)` of the Tier 3 `std/sync`; `std/vec`, `std/str`, `std/map` now import `std/mem` for `AllocErr`, so a Tier 2 collection depends transitively on a Tier 3 module. Options: (a) move `Atomic` and `Ordering` to a Tier 1 `std/atomic` (no OS needed on bindings with atomics) and move `Arena`/`Rc`/`Arc` to Tier 2 (slice helpers stay Tier 1); (b) put `Arc` in `std/sync`; (c) document that `Arc` exists wherever atomics do. Recommendation: (a).
 
-**B3. Home of `AllocErr`.** L-vec-7, L-str-8, L-mem-10. Chosen in this pass: `std/mem`. Alternatives: `std/error` (cycle, B1), the prelude (next to `try_alloc_*`, no import needed by `std/vec`). Recommendation: the prelude if B1(a) is taken (it already hosts `Error`); otherwise `std/mem` and accept B2.
+**B3. Home of `AllocErr`.** L-vec-7, L-str-8, L-mem-10. Chosen in this pass: `std/mem`. Alternatives: `std/error` (cycle, B1), the prelude (next to `try_box*`, no import needed by `std/vec`). Recommendation: the prelude if B1(a) is taken (it already hosts `Error`); otherwise `std/mem` and accept B2.
 
 **B4. Tier of `Reader`/`Writer`, and the `IoSink` bridge.** L-io-4, L-io-1 (settled design). The requirements, `BufReader`, `BufWriter`, `SliceReader` need no OS but live in the Tier 3 `std/io`. Options: keep; split a Tier 2 `std/io` core from the hosted part; move `Writer` to a Tier 1 module. If `Writer` moves below `std/fmt`, the blanket `satisfy(W) FmtSink(W) where Writer(W)` becomes legal in the requirement's unit and `IoSink` can be dropped. Recommendation: keep for v1 (`IoSink` works); split only if embedded users ask.
 
@@ -117,7 +121,7 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 **B14. Where `FromDyn` and the derive helpers live.** L-derive-5, L-derive-9, L-derive-8. `FromDyn` is declared in `std/derive` because `std/dyn` has none; it belongs next to `IntoDyn`. `derive_dyn` traps for a `u64` above `2^63 − 1`; a fallible `try_into_dyn` is a `std/dyn` decision. Recommendation: move `FromDyn` to `std/dyn`; add `try_into_dyn`; no `derive_json`.
 
-**B15. Derived laws are tested, not proved.** L-derive-2, L-derive-3, L-derive-4, L-derive-7. `derive_eq`/`derive_hash` laws are `by test(sample(256))`, so `--require=proved` rejects a program that derives them; owner fields make derived `equals` fail (A5); generic parameters are constrained conservatively; `Ord`, `Default`, `Clone` are not derivable. Options: larger or per-law domains; proof generation for integer structs in `std/induct`; `uses_param` in `std/meta`. Recommendation: `by test` now, `uses_param` soon, `derive_ord` with `std/slice` sorting.
+**B15. Derived laws are tested, not proved.** L-derive-2, L-derive-3, L-derive-4, L-derive-7. `derive_eq`/`derive_hash` laws are `by test(sample(256))`, so `--require=proved` rejects a program that derives them; owner fields no longer make derived `equals` fail (L-derive-3, Q140); generic parameters are constrained conservatively; `derive_ord` is specified (Q152), `Default` and `Clone` are not derivable. Options: larger or per-law domains; proof generation for integer structs in `std/induct`; `uses_param` in `std/meta`. Recommendation: `by test` now, `uses_param` soon (`derive_ord` itself is settled by Q152).
 
 **B16. A numeric module (`std/num`) and parsing.** L-math-5, L-math-4, L-math-1, L-str-10, L-slice-5. Checked/saturating/wrapping arithmetic, `abs_diff`, `gcd`, bit counting, saturating float-to-int conversions and number parsing (`atoi`, `strtol`) have no home; `std/cli` has its own integer parser. Recommendation: add a Tier 1 `std/num` (and a `parse_int`/`parse_float` in it); keep `f`-suffix twins in `std/math` meanwhile.
 
@@ -133,17 +137,17 @@ Groups: **A** conflicts with or gaps in the language documents (only a language-
 
 Each entry gives the ids; the options and recommendations are in the cited file.
 
-**C1. `std/io`.** L-io-2 (shape of `IoErr`: keep the plain struct), L-io-5 (`println` ignores failures, `try_println` and `write_fmt` report them: keep), L-io-7 (add a `lines()` iterator once `String` is final), L-io-6 (see B9).
+**C1. `std/io`.** L-io-2 (shape of `IoErr`: keep the plain struct), L-io-5 (resolved, Q167: `println` ignores failures, `try_println` and `write_fmt` report them), L-io-7 (add a `lines()` iterator once `String` is final), L-io-6 (see B9).
 
-**C2. `std/fmt`.** L-fmt-1 (no `printf`-like call: ship the builder style now, add a checked template macro `fn @` with `std/derive`/`std/meta`), L-fmt-6 (the shortest-digit rule and the `1e-5`/`1e16` notation thresholds are chosen in this file, not derived from the language; if kept, name Ryu/Grisu with exact fallback), L-fmt-5 (trait-object sink for v1; see A19).
+**C2. `std/fmt`.** L-fmt-1 (partly resolved, Q167: variadic `print`/`println` exist; still open is a checked template macro `fn @` with `std/derive`/`std/meta`), L-fmt-6 (the shortest-digit rule and the `1e-5`/`1e16` notation thresholds are chosen in this file, not derived from the language; if kept, name Ryu/Grisu with exact fallback), L-fmt-5 (resolved, Q154: trait-object sink; see A19).
 
 **C3. `std/vec`, `std/slice`.** L-vec-1 (index type `usize` only: keep), L-vec-5 and L-slice-5 (higher-order and search operations live in `std/slice`, `retain`/`dedup`/`concat` deferred), L-vec-8 (`swap_at` versus `swap`: allow `swap` if methods may reuse prelude names), L-slice-2 (shared comparators only; settle literal-passing in `language.md` §7.6), L-slice-3 (sort order of equal elements unspecified; use the stable forms), L-slice-4 (postconditions of in-place algorithms as per-type laws), L-slice-6 (iterators yield `slice(a, T)` values).
 
-**C4. `std/str`, `std/utf8`.** L-str-1 (import alias `text` because `str` is a prelude name: keep), L-str-2 (`CStr.from_lit` literal rule or `fn @cstr`: macro for literals, `from_bytes_with_nul` for the rest), L-str-5 (`Index(String)` added, `IndexMut` not), L-str-6 (`Hash(String)`/`Format(String)` placement, with A4), L-utf8-1 (`from_bytes_unchecked` is safe, name suggests otherwise: keep, document), L-utf8-2 (`Utf8Chars` is `Copy`: keep), L-utf8-4 (maximal-subpart U+FFFD rule: keep), L-utf8-3/5 (see A27).
+**C4. `std/str`, `std/utf8`.** L-str-1 (import alias `text` because `str` is a prelude name: keep), L-str-2 (resolved, Q161: `text.cstr` for literals, `from_bytes_with_nul` for the rest), L-str-3 (resolved, Q162: `CStr` methods take `self: CStr(a)` by value), L-str-5 (resolved, Q162: `Index(String)` added, `IndexMut` not), L-str-6 (resolved, Q156/Q163: `Hash(String)`, `StrKey(String)` and `Format(String)` are written in `std/str`), L-utf8-1 (`from_bytes_unchecked` is safe, name suggests otherwise: keep, document), L-utf8-2 (`Utf8Chars` is `Copy`: keep), L-utf8-4 (maximal-subpart U+FFFD rule: keep), L-utf8-3/5 (resolved, Q162; see A27).
 
-**C5. `std/map`.** L-map-4 (borrowed-key `Index` needs lifetimes in the key argument: use `find`/`contains` for non-`Copy` keys), L-map-7 (add `shrink_to_fit`), L-map-5 (Q17, see B10).
+**C5. `std/map`.** L-map-4 (resolved, Q163: `Index*` keeps value keys and needs `Copy(K)`; non-`Copy` and text keys use the `ref(K)` and `*_str` methods), L-map-7 (add `shrink_to_fit`), L-map-5 (Q17, see B10).
 
-**C6. `std/mem`, `std/cell`.** L-mem-5 (`Arena` `Send` yes, `Sync` no), L-mem-6 (reject over-aligned `T`), L-cell-3 (fixed trap texts), L-cell-5 (`Cell(T)` `Zeroable` when `T` is), L-cell-6 (recorded for the `concurrency.md` §3 table).
+**C6. `std/mem`, `std/cell`.** L-mem-5 (`Arena` `Send` yes, `Sync` no), L-mem-6 (reject over-aligned `T`), L-cell-3 (resolved, Q160: trap texts name the type), L-cell-5 (resolved, Q162: `Cell(T)` `Zeroable` when `T` is), L-cell-6 (resolved, Q155: guards neither `Send` nor `Sync`), L-mem-11 (resolved, Q155: no `Deref` for `Rc`/`Arc`).
 
 **C7. `std/sync`.** L-sync-3 (resolved, Q162: no weak form in v1), L-sync-5 (specify writer preference, non-reentrant reads), L-sync-6 (missing primitives: `Condvar` is the main gap for code ported from C; needs a binding operation and a new ABI version, see A9), plus the `lock_nc` caller obligation (no cancellable wait while holding such a guard) which the library cannot check.
 
@@ -159,9 +163,9 @@ Each entry gives the ids; the options and recommendations are in the cited file.
 
 **C13. `std/cli`.** L-cli-2 (derive-style interface deferred: needs field attributes), L-cli-3 (no environment fallback), L-cli-5 (no help wrapping), L-cli-6 (unknown name in `Matches.flag` traps), L-cli-7 (`ErrFrom(AppErr, CliErr)` boilerplate; a derive could write it).
 
-**C14. `std/log`.** L-log-1 (macros for call-site capture, with A18), L-log-3 (re-entrancy documented, not prevented), L-log-4 (default `Warn`-and-above to standard error before `init`), L-log-5 (once-only global logger), L-log-7 (closed `Value`), L-log-8 (timestamp at `emit`), L-log-9 (out-of-memory: drop-and-count recommended instead of trap).
+**C14. `std/log`.** L-log-1 (resolved, Q153/Q167: `fn @` front-ends capture the call site, with A18), L-log-3 (re-entrancy documented, not prevented), L-log-4 (default `Warn`-and-above to standard error before `init`), L-log-5 (once-only global logger), L-log-7 (closed `Value`), L-log-8 (timestamp at `emit`), L-log-9 (out-of-memory: drop-and-count recommended instead of trap).
 
-**C15. `std/test`, `std/assert`.** L-assert-6 (`assert_eq` on text needs a function: `std/str` could offer a borrowed `equals`, with A4), L-test-6 (settled: disjoint names), plus B19.
+**C15. `std/test`, `std/assert`.** Resolved (Q140, Q158). L-assert-6 (resolved, Q140: `str`, slices, `String`, `Vec(T)` have content `PartialEq` through borrowed operands, so `assert_eq` on text works as written), L-test-6 (settled in the consistency pass: disjoint names). Nothing is left in this entry; the open points of the two modules, L-test-7 and L-test-8, are B19.
 
 **C16. `std/hash`, `std/rand`, `std/encoding`.** L-hash-4 (constant-time best effort, see B6), L-hash-6 (`mix64(0) == 0` kept for consistency with `std/rand`), L-rand-2 (generators are `Copy`; `split()` is the supported fork), L-rand-3 (two algorithms in v1), L-rand-4 (store `stream`, compute `inc` each step), L-rand-5 (conformance vectors to verify), L-rand-6 (no generic `range(T)`: other widths are casts of `below_u64`/`range_i64`; needs an integer-width requirement, with B16), L-encoding-1 (prefixed names), L-encoding-2 (allocating conveniences in `std/str`/`std/vec`), L-encoding-3 (strict Base64 decoder), L-encoding-4 (`*_str` encoder forms), L-encoding-6 (varint and byte cursors deferred).
 
@@ -171,15 +175,22 @@ Each entry gives the ids; the options and recommendations are in the cited file.
 
 **C19. `std/path`.** L-path-2 (native flavour only in v1), L-path-4 (`relative_to` deferred), L-path-5 (keep `dirname`/`basename` beside `parent`/`file_name`), L-path-6 (no case folding), L-path-7 (`target.Os` is enough; no addition).
 
-**C20. `std/meta`, `std/derive`, `std/induct`, `std/target`.** L-meta-5 (reflection coverage: structs and enums only), L-meta-6 (abstract `T` in a generic body is an error), L-derive-6 (one derive call per requirement, no attribute syntax), L-derive-7 (`derive_ord` later), L-induct-2 (predecessor-form unsigned induction), L-induct-3 and L-induct-5 (tagged-union and further patterns on demand), L-target-5 (keep sixteen `HAS_*` booleans rather than one set), L-target-7 (`Os.Freestanding`, `Arch.Arm` is AArch32).
+**C20. `std/meta`, `std/derive`, `std/induct`, `std/target`.** L-meta-5 (reflection coverage: structs and enums only), L-meta-6 (resolved, Q146: abstract `T` in a run-time `sizeof` is fine, in a compile-time position E609), L-derive-6 (resolved, Q152: one derive call per requirement family, no attribute syntax), L-derive-7 (partly resolved, Q152: `derive_ord` is specified; `Default` and `Clone` stay out), L-induct-2 (predecessor-form unsigned induction), L-induct-3 and L-induct-5 (tagged-union and further patterns on demand; identifier synthesis now exists, Q168), L-target-5 (keep sixteen `HAS_*` booleans rather than one set), L-target-7 (`Os.Freestanding`, `Arch.Arm` is AArch32).
 
-**C21. `std/setjmp`, `std/error`.** L-setjmp-5 (`longjmp` out of a `scope` or across `Drop` frames is the caller's responsibility), L-error-3 (`with_cause` on an object that has a cause: append at the end of the chain, not replace), L-error-6 (use alias `err`, since `error` is the compile-time function), L-error-5 (module of `errno`, see A26).
+**C21. `std/setjmp`, `std/error`.** L-setjmp-5 (`longjmp` out of a `scope` or across `Drop` frames is the caller's responsibility), L-error-3 (`with_cause` on an object that has a cause: append at the end of the chain, not replace), L-error-6 (use alias `err`, since `error` is the compile-time function), L-error-5 (resolved, Q161: `errno`/`set_errno` live in `std/error`; see A26).
 
 ---
 
 ## Counts
 
-Group A: 27 entries. Group B: 19 entries. Group C: 21 entries (each covering one module or a cluster of modules). Settled-in-pass table: 12 rows. Every one of the 237 `L-<module>-<n>` ids of the module files appears in this file (in the table above or in an entry), so nothing is left only in a module file. A total of 67 entries need a decision (27 + 19 + 21).
+Recomputed after the Q137 to Q168 consistency review.
+
+- **Group A:** 28 entries (A1 to A28), **28 resolved** (Q137 to Q163), 0 open.
+- **Group B:** 19 entries (B1 to B19), **19 open**; B3, B7 and B8 are choices made in the pass that wait for confirmation.
+- **Group C:** 21 entries (C1 to C21; each covers one module or a cluster), **1 resolved** (C15, Q140/Q158) and **20 open**. Entries C1, C2, C4, C5, C6, C14, C20 and C21 each list some ids that are already resolved, marked "resolved" in place, next to the ids that stay open.
+- **Settled-in-pass table:** 16 rows (four added in this review: `Rc`/`Arc` and `Deref`, `Format(String)`, `CStr(a)` receivers, compile-time strings and token inspection).
+- **Module ids:** 240 `L-<module>-<n>` ids (including the `a`-suffixed one) in the 32 module files, and every one appears in this file (in the table or in an entry), so nothing is left only in a module file. **105 are resolved** (a Q row, or the consistency pass) and **135 are open**; the open count includes four partly resolved ids (L-fmt-1, L-hash-5, L-vec-6, L-derive-7), whose settled part is cited in the entry.
+- **Entries that need a decision:** 39 (B 19 + C 20); group A needs none.
 
 ## The decisions to make first
 

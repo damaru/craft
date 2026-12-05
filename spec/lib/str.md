@@ -67,7 +67,7 @@ None declared. Satisfactions provided:
 - `satisfy(a: lifetime) Iterator(Split(a), str(a))` and `Iterator(Lines(a), str(a))` (new).
 - (new) `unsafe satisfy(a: lifetime) Send(CStr(a)) { }` and `Sync(CStr(a))`.
 - (new, Q139) `AsStr(String) { const as_str = String.as_str; }`: `s[lo..hi]` is `String.as_str(&s)[lo..hi]` of type `str(a)` (`language.md` §4.3). `String` satisfies no `AsSlice` (bytes through the explicit `s.as_bytes()[lo..hi]`). `satisfy AsSlice(CString, u8) { const as_slice = CString.as_bytes; }` and `satisfy(a: lifetime) AsSlice(CStr(a), u8)`: the bytes without the NUL; neither is `AsStr` (their `as_str()` is fallible, see below).
-- (new, Q140) `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `String`, by delegation to `str` (bytewise: `equals(a, b)` is `equal(a.as_str(), b.as_str())`; order is `compare`), so `==`, `<` on `String` operands work through borrows (`language.md` §7.1). `Hash(String)` (hashes `as_str()`, the owner/view invariant of `hash.md`) and `StrKey(String)` (`law ... by test(sample(n))`, because `String` needs a drop) are written here, since `std/str` imports `std/hash` (Q156); `Format(String)` stays in `std/fmt` (L-str-6).
+- (new, Q140) `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `String`, by delegation to `str` (bytewise: `equals(a, b)` is `equal(a.as_str(), b.as_str())`; order is `compare`), so `==`, `<` on `String` operands work through borrows (`language.md` §7.1). `Hash(String)` (hashes `as_str()`, the owner/view invariant of `hash.md`) and `StrKey(String)` (`law ... by test(sample(n))`, because `String` needs a drop) are written here, since `std/str` imports `std/hash` (Q156). (new) `satisfy fmt.Format(String) { const fmt = String.fmt; }` is written here too (place 2: `String` is declared here; `std/fmt` is Tier 1 and cannot import `std/str`): `pub fn String.fmt(self: &String, f: ^fmt.Formatter(_)) -> Result(void, fmt.FmtErr)` runs the `Format(str(a))` satisfaction of `std/fmt` on `self.as_str()`, so `Display` and `Debug` render a `String` as the `str` it views (this is what `io.println(name)` of a `String` relies on, `io.md` §6.1; L-str-6).
 
 ## Functions and methods
 
@@ -126,7 +126,7 @@ satisfy FmtSink(String) { const write_bytes = String.fmt_write_bytes; }         
 - `from_vec`, `into_bytes`: move the buffer between `String` and `Vec(u8)` with no copy and no allocation (the anchor builds `String` on `Vec(u8)`). O(1).
 - `into_cstring`: consumes the string; appends the NUL in place (may reallocate); `Err(NulErr)` on an interior 0 (the `String` is then dropped; use `to_cstring` to keep it). O(n).
 - `try_reserve`, `try_push_str`, `try_from_str`: the non-trapping forms of `reserve`, `push_str`, `from_str`; on `Err(AllocErr)` the string is unchanged (`try_push_str`) or not created. `AllocErr` is `std/mem`'s (resolved L-str-8); they are `Vec(u8).try_reserve` plus the copy.
-- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Full)` instead of trapping when the allocation fails. `FmtSink(String)` (`std/fmt`'s requirement, written here by `rules.md` H.3 place 2) appends `b` and never fails except by the allocation trap, so `fmt.write(^s, &x)` appends to an existing string. These are the helpers L-fmt-2 asked of this module; `Format(String)` itself is **not** provided here (L-str-6): the printed form of a `String` is that of `s.as_str()`.
+- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Full)` instead of trapping when the allocation fails. `FmtSink(String)` (`std/fmt`'s requirement, written here by `rules.md` H.3 place 2) appends `b` and never fails except by the allocation trap, so `fmt.write(^s, &x)` appends to an existing string. These are the helpers L-fmt-2 asked of this module; `Format(String)` (above) prints a `String` as its `as_str()`.
 
 ### CString (anchor)
 
@@ -159,7 +159,7 @@ pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a,
 ```
 pub fn @cstr(s: str) -> CStr(static);   // module-level compile-time function: text.cstr("hello") (Q161); replaces CStr.from_lit
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
-pub fn CStr(a: lifetime).as_ptr(self: ref(CStr(a))) -> ptr const c_char;
+pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char;
 pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), Utf8Err);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
@@ -173,10 +173,13 @@ pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
 pub fn CStr.from_bytes_with_nul(a: lifetime, b: slice(a, u8)) -> CStr(a) or NulErr;
 pub fn CStr(a: lifetime).len(self: CStr(a)) -> usize;
+pub fn CStr(a: lifetime).as_bytes(self: CStr(a)) -> slice(a, u8);
 pub fn CStr(a: lifetime).to_cstring(self: CStr(a)) -> CString;
 ```
 
-`from_bytes_with_nul` is safe: it requires `b` to end with exactly one 0 and contain no other; otherwise `Err(NulErr { pos })`, with `pos` the first interior 0, or `b.len` when the terminator is missing. O(n). `len` is O(1) (stored). `to_cstring` copies.
+`from_bytes_with_nul` is safe: it requires `b` to end with exactly one 0 and contain no other; otherwise `Err(NulErr { pos })`, with `pos` the first interior 0, or `b.len` when the terminator is missing. O(n). `len` is O(1) (stored). `as_bytes` is the bytes without the NUL (the body of `AsSlice(CStr(a), u8)`), O(1). `to_cstring` copies.
+
+**Receiver rule.** `CStr(a)` is a `Copy` borrowed view like `str`, so every `CStr` method takes `self: CStr(a)` by value (no `ref`, no `mut`), and the result lifetime is the view's own `a`, not a fresh borrow of the receiver. `CString` is an owner, so its methods take the receiver by meaning: `as_ptr`, `as_str`, `as_bytes`, `as_bytes_with_nul` and `len` take `ref`, `into_string` takes it by value.
 
 ### (new) Byte-wise helpers on `str`
 
@@ -238,8 +241,8 @@ pub fn ascii_lower(s: str) -> String;    pub fn ascii_upper(s: str) -> String;
 
 - `NulErr { pos: usize }` (anchor): the index of the first interior NUL (or `b.len` for a missing terminator in `from_bytes_with_nul`, new). A plain struct, `Copy`, satisfies `Error`; usable as `E` in `T or NulErr` and with `?` through a user `ErrFrom`.
 - `Utf8Err` (`std/utf8`) from `String.from_utf8`.
-- Traps (`language.md` §14.4): allocation failure in any allocating operation; a failed `requires` (`sep.len > 0`, an out-of-range `s[i]` on a `String`). There are no `try_*` allocation variants (L-str-8).
-- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E300** (`==` on `str`/`String` is not defined, Q35), **E601** (interior NUL in the argument of `cstr`, naming the byte offset; a non-compile-time argument is E308), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
+- Traps (`language.md` §14.4): allocation failure in any allocating operation; a failed `requires` (`sep.len > 0`, an out-of-range `s[i]` on a `String`). The `try_*` allocation variants return `AllocErr` (`std/mem`, L-str-8).
+- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E505** (`StrKey` or `Hash` used for a type without the satisfaction), **E601** (interior NUL in the argument of `cstr`, naming the byte offset; a non-compile-time argument is E308), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
 
 ## Safety
 
@@ -291,10 +294,10 @@ fn lit() -> text.CStr(static) {
 
 - **L-str-1** Import alias: the README pattern `use str = include(std/str.sc)` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
 - **L-str-2** **Resolved (Q161):** `CStr.from_lit` is replaced by the compile-time function `cstr` of `std/str` (called `text.cstr("...")`), which emits its own NUL-terminated static array for any compile-time `str` and rejects an interior NUL with E601; `from_bytes_with_nul` covers run-time bytes.
-- **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: ref(CStr(a)))`, the associated function is `CStr.from_ptr(...)`.
+- **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: CStr(a))` (by value, `CStr(a)` is `Copy`), the associated function is `CStr.from_ptr(...)`.
 - **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.
 - **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.
-- **L-str-6** `Hash(String)` and `Format(String)`. **Hash resolved (Q156, A24):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` stays open: `fmt.md` provides `Format` for `str(a)` but not `String`; `FmtSink(String)` is written here (it needs the head type).
+- **L-str-6** `Hash(String)` and `Format(String)`. **Resolved (Q156, Q163; consistency pass for `Format`):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` is written here as well (by delegation to `Format(str)`; `fmt.md` provides `Format` for `str(a)` but cannot see `String`), as is `FmtSink(String)`: both need the head type.
 - **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owns a `String` (`errors.md` §3), so `std/error` depends on `std/str`. Cycles are E202 (`language.md` §2.1). See L-error-1; recommend splitting the `Error` requirement from `ErrObj`.
 - **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new).
 - **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.

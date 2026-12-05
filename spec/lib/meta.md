@@ -293,7 +293,7 @@ fn @banner(name: str, major: u32) -> str(static) {
     return meta.concat("v", meta.to_text(major), " ", name, " 0x", meta.to_hex(255), "\n");
 }
 const B: str = banner("safec", 2);            // "v2 safec 0xff\n", static bytes, no NUL
-const RAW = meta.bytes("ab");                 // [2]u8 { 97, 98 }
+const RAW = meta.bytes("ab");                 // [97, 98]: a [2]u8
 ```
 
 Target-dependent `when` with a reflected size (`std/target`):

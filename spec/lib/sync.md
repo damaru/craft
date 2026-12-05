@@ -57,6 +57,7 @@ The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Atomic`, `Channel` are stated wit
 
 - `std/sync` declares no requirement. It satisfies `Error` for `RecvErr` and `TryRecvErr`, and `satisfy(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` satisfactions (`spec/errors.md` §2.2).
 - `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude requirement `AtomicValue(T)`, which only libsafec satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
+- Guards (Q155): `satisfy(a: lifetime, T: type) Deref(MutexGuard(a, T), T)` and `DerefMut(MutexGuard(a, T), T)`, `Deref(ReadGuard(a, T), T)`, `Deref(WriteGuard(a, T), T)` and `DerefMut(WriteGuard(a, T), T)`, each binding a qualified associated function (`const deref = MutexGuard(a, T).deref;`, as `cell.md` does for `Ref`); the guards satisfy `Drop` and declare no `self` methods (E321). `ReadGuard` has no `DerefMut`.
 - `Channel.new` requires `Send(T)`; `RwLock(T): Sync` additionally requires `Sync(T)` (§3).
 - `Mutex.new`, `RwLock.new`, `Atomic.new` are **constant constructors** known to the compiler by name (§6.6).
 
@@ -80,6 +81,7 @@ pub fn Mutex(T: type).try_lock(a: lifetime, self: ref(a, Mutex(T))) -> Option(Mu
 pub fn Mutex(T: type).lock_nc(a: lifetime, self: ref(a, Mutex(T))) -> MutexGuard(a, T);   // (new) non-cancellable lock, binding op sc_mutex_lock_nc
 pub fn Mutex(T: type).into_inner(self: Mutex(T)) -> T;                                     // (new)
 pub fn Mutex(T: type).inner_mut(a: lifetime, self: mut(a, Mutex(T))) -> mut(a, T);        // (new)
+pub fn MutexGuard.unlock(a: lifetime, T: type, g: MutexGuard(a, T));                       // (new, Q155) consuming associated function, same as drop(g)
 ```
 
 - `new` moves `val` into the mutex; O(1), no allocation.
@@ -190,7 +192,7 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 ## 10. Examples
 
 ```
-use sync = include(std/sync.sc);
+include(std/sync.sc);                              // unqualified: Atomic, Channel, Mutex, Ordering, RecvErr
 
 const HITS: Atomic(u64) = Atomic.new(0);
 

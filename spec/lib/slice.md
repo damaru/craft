@@ -122,7 +122,7 @@ pub fn is_sorted(T: type, s: []T) -> bool where Ord(T)
 pub fn is_sorted_by(T: type, s: []T, less: &((&T, &T) -> bool)) -> bool
 ```
 
-`==` is not defined on slices (`spec/language.md` §4.3), so `elems_equal` is true when the lengths are equal and every pair is equal (length check first, then in index order, stopping at the first difference). `is_sorted` is true when no `s[i + 1] < s[i]`; `is_sorted_by` when no `less(s[i + 1], s[i])` (true for fewer than two elements). O(n).
+`a == b` on slices is the prelude's element-wise `PartialEq` (Q140, `spec/generics.md` §4); `elems_equal` is the same test as a named function (for use as a function value or in a generic body that wants no operator), and is true when the lengths are equal and every pair is equal (length check first, then in index order, stopping at the first difference). `is_sorted` is true when no `s[i + 1] < s[i]`; `is_sorted_by` when no `less(s[i + 1], s[i])` (true for fewer than two elements). O(n).
 
 ### Reordering
 

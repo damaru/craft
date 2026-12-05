@@ -42,7 +42,7 @@ None declared and none satisfied beyond the structural prelude facts above. In p
 
 ```
 pub unsafe fn setjmp(buf: ^JmpBuf) -> c_int;               // compiler intrinsic, lowered inline to setjmp(buf->b)
-pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) -> void;   // lowers to longjmp(buf->b, val); never returns
+pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges;  // lowers to longjmp(buf->b, val); never returns (a diverging call, Q133, Q149)
 ```
 
 ### `setjmp`
