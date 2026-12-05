@@ -171,7 +171,7 @@ pub fn Dyn.set(self: mut(Dyn), key: Dyn, value: Dyn);
 pub fn Dyn.deep_eq(self: Dyn, other: Dyn) -> bool;     // (new)
 ```
 
-`deep_eq` is structural: same tag and equal payload; `Int` and `Float` of equal numeric value are *not* equal (different tags); `Float` uses IEEE `==` (`NaN != NaN`); lists compare element-wise, maps compare as sets of (key, value) pairs regardless of order; `Fn` and `Host` compare by identity. It traps with `cyclic structure` after a bounded depth (default 1024) rather than looping. O(size).
+`deep_eq` is structural: same tag and equal payload; values of different tags are unequal, except `Int` and `Float`, which compare numerically by their exact mathematical values (`Int(2) == Float(2.0)`; never by converting the `Int` with `i as f64`, which would equate `Int(9007199254740993)` with `Float(9007199254740992.0)`; a `Float` that is NaN, infinite or not integral equals no `Int`); `Float` with `Float` uses IEEE `==` (`NaN != NaN`); lists compare element-wise, maps compare as sets of (key, value) pairs regardless of order; `Fn` and `Host` compare by identity. It traps with `cyclic structure` after a bounded depth (default 1024) rather than looping. O(size).
 
 ### 6.6 Iteration
 
@@ -204,7 +204,7 @@ pub fn dyn_invoke(d: Dyn, name: str, args: []Dyn) -> Dyn;   // = Dyn.invoke
 pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the other built-in properties
 ```
 
-`!=`, `>` and `>=` lower to the negation and swaps of `dyn_eq`, `dyn_lt`, `dyn_le`. Semantics beyond the anchor: `Int op Int` wraps like `i64` (`language.md` §4.1), integer division and remainder by zero trap (§7.1); `Int op Float` and `Float op Float` compute in `f64`; `Str + Str` concatenates into a new `DynStr`; `<` and `<=` order two numbers or two strings (byte-wise); any other operand tags trap with both tags named. `dyn_eq` yields `false` for different tags (L-dyn-5). `dyn_truthy` is false exactly for `Null` and `Bool(false)`.
+`!=`, `>` and `>=` lower to the negation and swaps of `dyn_eq`, `dyn_lt`, `dyn_le`. Semantics beyond the anchor: `Int op Int` wraps like `i64` (`language.md` §4.1), integer division and remainder by zero trap (§7.1); `Int op Float` and `Float op Float` compute in `f64` (the arithmetic promotes the `Int`; only comparison is exact); `Str + Str` concatenates into a new `DynStr`; `<` and `<=` order two numbers or two strings (byte-wise); any other operand tags trap with both tags named. `dyn_eq` is `deep_eq` on the two operands: it yields `false` for different tags except `Int`/`Float`, which compare numerically by exact value (L-dyn-5, L-dyn-7), so `x == null` is `false` for any non-`Null` `x`, never a trap. `dyn_lt` and `dyn_le` order an `Int` against a `Float` by exact value in the same way, never through `i as f64`. `dyn_truthy` is false exactly for `Null` and `Bool(false)`.
 
 ## 7. Errors
 
@@ -249,10 +249,10 @@ fn demo() -> i64 {
 ## 11. Open questions
 
 1. **L-dyn-1: `DynMap` iteration and key order.** `dyn.md` is silent; `Map` is Q17. `std/json` output order is the `DynMap` order. Options: insertion order (recommended: round-trips configuration files in the order written, deterministic); unspecified. **Resolved (Q175):** insertion order, as for `Map` (`map.md` §7); equality (`deep_eq`) ignores it.
-2. **L-dyn-2: key tags of `DynMap`.** `dyn.md` §2.3 says a map is read "by `Str` key" but §3 allows `map{ k: v }` with any key expression "usually a string literal". Recommended: `Str` keys only (`set` with another tag traps); allowing `Int` keys would break JSON and `keys()` typing.
+2. **L-dyn-2: key tags of `DynMap`.** **Resolved (group C):** `Str` keys only; `set` with another tag traps. `dyn.md` §2.3 says a map is read "by `Str` key" but §3 allows `map{ k: v }` with any key expression "usually a string literal". Recommended: `Str` keys only (`set` with another tag traps); allowing `Int` keys would break JSON and `keys()` typing.
 3. **L-dyn-3: storage of `DynList`/`DynMap`.** **Resolved (Q137):** `Vec`/`Map` are always owners with `Drop`, so `DynList`/`DynMap` use private collectable storage built in `unsafe` on the binding's collected allocation of a byte count (`language.md` §11.4); safe user-built GC vectors are a non-goal.
-4. **L-dyn-4: `Dyn.from(str)` for borrowed text and `IntoDyn(str(static))`.** Only literals box without a copy. Recommended unchanged; `str_copy` for the rest.
-5. **L-dyn-5: `==` across tags.** `dyn.md` §3 says type mismatches of operators trap. For `==`/`!=` that makes `x == null` trap for an `Int`. Options: `false` across tags with `Null` comparable to anything (recommended); trap as for arithmetic.
-6. **L-dyn-6: `PartialEq(Dyn)`.** A satisfaction would give generic code `==` on `Dyn` in static files; `Dyn` equality is partial (NaN, cycles). Recommended: satisfy `PartialEq` (structural, `deep_eq`) but not `Eq`.
-7. **L-dyn-7: numeric tower.** `Int` with `Float` arithmetic promotes (§6.8); the anchor names only "type mismatches trap". Options: promote (recommended); trap.
-8. **L-dyn-8: `Dyn` and tasks.** `Dyn` is not `Send`; `scope` tasks cannot share a script value. A thread-aware GC binding (`language.md` §11.4) may state otherwise; no change proposed here.
+4. **L-dyn-4: `Dyn.from(str)` for borrowed text and `IntoDyn(str(static))`.** **Resolved (group C):** unchanged; only literals box without a copy, use `str_copy` for the rest. Only literals box without a copy. Recommended unchanged; `str_copy` for the rest.
+5. **L-dyn-5: `==` across tags.** **Resolved (group C):** values of different tags are unequal, except `Int`/`Float`, which compare numerically by exact mathematical value (`deep_eq`, `dyn_eq`; see L-dyn-7). `dyn.md` §3 says type mismatches of operators trap. For `==`/`!=` that makes `x == null` trap for an `Int`. Options: `false` across tags with `Null` comparable to anything (recommended); trap as for arithmetic.
+6. **L-dyn-6: `PartialEq(Dyn)`.** **Resolved (group C):** satisfy `PartialEq` (structural, `deep_eq`), not `Eq`. A satisfaction would give generic code `==` on `Dyn` in static files; `Dyn` equality is partial (NaN, cycles). Recommended: satisfy `PartialEq` (structural, `deep_eq`) but not `Eq`.
+7. **L-dyn-7: numeric tower.** **Resolved (group C):** `Int` and `Float` promote in arithmetic, and compare by exact mathematical value, never `i as f64` (`==`, `<`, `<=`). `Int` with `Float` arithmetic promotes (§6.8); the anchor names only "type mismatches trap". Options: promote (recommended); trap.
+8. **L-dyn-8: `Dyn` and tasks.** **Resolved (group C):** `Dyn` is not `Send`; no change. `Dyn` is not `Send`; `scope` tasks cannot share a script value. A thread-aware GC binding (`language.md` §11.4) may state otherwise; no change proposed here.

@@ -176,10 +176,10 @@ fn main() -> i32 {
 ## 11. Open questions
 
 - **L-cli-1** Tier and split. **Resolved (Q171):** one file, Tier 2; `parse_or_exit` is a binding-backed item (E214 at the call when the OS binding is not selected), the parser is usable everywhere.
-- **L-cli-2** Derive-style interface (a struct with field attributes generating `Cmd` and a typed result) belongs to `std/derive` (`fn @` over `std/meta` reflection); it needs field attributes, which the grammar lacks. Deferred.
-- **L-cli-3** Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` (which returns `str(static)` from the environment snapshot, Q174, so values would still borrow, though not from `argv`). Deferred; programs read the environment and pass the value as the default.
+- **L-cli-2** **Deferred (group C):** derive-style interface; needs field attributes. Derive-style interface (a struct with field attributes generating `Cmd` and a typed result) belongs to `std/derive` (`fn @` over `std/meta` reflection); it needs field attributes, which the grammar lacks. Deferred.
+- **L-cli-3** **Deferred (group C):** no environment-variable fallback in v1. Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` (which returns `str(static)` from the environment snapshot, Q174, so values would still borrow, though not from `argv`). Deferred; programs read the environment and pass the value as the default.
 - **L-cli-4** `FromArg(Duration)` requires units. Alternative: also accept a bare integer as milliseconds, matching `u64`-millisecond literals; rejected because `--timeout 5` would silently mean 5 ms. **Resolved (Q173):** units stay mandatory; the parsed `Duration` is bridged to a `timeout_ms: u64` parameter by `as_ms_ceil()` (rounds up, saturates), and `0` means poll, never "forever" (`std/time` §Timeout convention).
-- **L-cli-5** Help wrapping at terminal width: needs terminal queries (`isatty`, `ioctl`); deferred, v1 is width-independent.
-- **L-cli-6** Unknown name in `Matches.flag` etc.: trap (this file) vs return `false`/`None`. Trap catches typos at the first run; `None` hides them. Recommended: trap.
-- **L-cli-7** `ErrFrom(AppErr, CliErr)` boilerplate; a derive could generate it. Not a cli decision.
+- **L-cli-5** **Deferred (group C):** no help wrapping; v1 is width-independent. Help wrapping at terminal width: needs terminal queries (`isatty`, `ioctl`); deferred, v1 is width-independent.
+- **L-cli-6** **Resolved (group C):** an unknown name in `Matches.flag` and the like traps. Unknown name in `Matches.flag` etc.: trap (this file) vs return `false`/`None`. Trap catches typos at the first run; `None` hides them. Recommended: trap.
+- **L-cli-7** **Deferred (group C):** the `ErrFrom(AppErr, CliErr)` boilerplate stays user-written; a derive may write it later. `ErrFrom(AppErr, CliErr)` boilerplate; a derive could generate it. Not a cli decision.
 - **L-cli-8** **Resolved (Q149):** `parse_or_exit` returns on success, so it is not `diverges`; the error arms call `os.exit`, which is, and no dead `unreachable()` is needed.

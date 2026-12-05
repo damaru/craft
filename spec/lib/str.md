@@ -294,7 +294,7 @@ fn lit() -> text.CStr(static) {
 
 ## Open questions
 
-- **L-str-1** Import alias: the README pattern `use str = include(std/str.sc)` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
+- **L-str-1** **Resolved (group C):** import alias `text`. Import alias: the README pattern `use str = include(std/str.sc)` makes `str` a module qualifier, but `str` is a prelude type name that no item may take (`language.md` §13.1, E209) and qualifiers share the namespace (Q128). Options: document the alias `text`/`s`; or reserve the file name `std/str.sc` with a different recommended alias. Recommend `text`.
 - **L-str-2** **Resolved (Q161):** `CStr.from_lit` is replaced by the compile-time function `cstr` of `std/str` (called `text.cstr("...")`), which emits its own NUL-terminated static array for any compile-time `str` and rejects an interior NUL with E601; `from_bytes_with_nul` covers run-time bytes.
 - **L-str-3** **Resolved (Q162):** uniform forms: methods are written `fn CStr(a: lifetime).as_ptr(self: CStr(a))` (by value, `CStr(a)` is `Copy`), the associated function is `CStr.from_ptr(...)`.
 - **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.

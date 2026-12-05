@@ -64,7 +64,7 @@ pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a);
 ```
 
 - `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. A plain function cannot see its caller (no `track_caller` in v1, `language.md` §3.5, Q153), so `new` records an empty span (`file` is `""`, `line` and `col` 0); use `new_at`, or the `fn @` front-end `errobj.here(code, msg)`, which expands to `ErrObj.new_at(code, msg, Location { file: file(), line: line(), col: meta.column() })` at the call site (L-errobj-1). Two allocations (message, object), O(len(msg)).
-- `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") An existing cause is dropped, not preserved (L-errobj-2). O(1) apart from the dropped chain.
+- `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") If `self` already has a cause, `c` is appended at the end of the existing chain, so no cause is lost (group C, L-errobj-2). O(1) without an existing cause, otherwise O(depth of the chain).
 - `message`: the `Error` operation for `ErrObj`; O(1), no allocation.
 
 ### (new) Construction and accessors
@@ -141,5 +141,5 @@ fn report(e: &errobj.ErrObj) {
 ## Open questions
 
 - **L-errobj-1** (was L-error-2) `ErrObj.new` records "source span, from `file()` and `line()`" (`errors.md` §3). **Resolved (Q153, Q169):** a plain function cannot see its caller, so `ErrObj.new_at(code, msg, at: Location)` takes the span explicitly and the `fn @` front-end `errobj.here(code, msg)` (was `error.here`) fills it from `file()`, `line()` and `meta.column()` at the call site; `Location` is declared once in `std/meta`; `line()` is `u32`; `errors.md` §3 is updated.
-- **L-errobj-2** (was L-error-3) `with_cause` on an object that already has a cause: (a) replace and drop the old cause (this file); (b) append at the end of the chain (O(depth), lossless). The anchor says only "chains a cause". Recommend (b).
+- **L-errobj-2** (was L-error-3) **Resolved (group C):** `with_cause` on an object that already has a cause appends at the end of the chain (option b), lossless. `with_cause` on an object that already has a cause: (a) replace and drop the old cause (this file); (b) append at the end of the chain (O(depth), lossless). The anchor says only "chains a cause". Recommend (b).
 - **L-errobj-3** (was part of L-error-4) Conversions into `own(ErrObj)`: `?` needs `ErrFrom(own(ErrObj), F)`. **Resolved (Q138, Q169):** the head type is found by peeling `own`, so `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)` has head `ErrObj` and is legal in `std/errobj` (place 2); a user `ErrFrom(own(ErrObj), X)` is E507 in a user unit. The identity conversion needs none (a type comparison before satisfaction lookup, Q126, Q169).

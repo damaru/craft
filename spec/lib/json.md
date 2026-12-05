@@ -29,16 +29,17 @@ pub enum JsonErrKind {
     NotSerializable, Cycle                                                   // print errors (try_stringify)
 }
 pub struct JsonErr { kind: JsonErrKind, offset: usize, line: u32, col: u32 }  // fields pub
-pub struct ParseOpts { max_depth: u32 }                                       // (new) fields pub
+pub enum IntOverflow { Float, Error }                                         // (new) integer literal outside i64
+pub struct ParseOpts { max_depth: u32, int_overflow: IntOverflow }            // (new) fields pub
 ```
 
-| Property | `JsonErrKind`, `JsonErr`, `ParseOpts` |
+| Property | `JsonErrKind`, `JsonErr`, `IntOverflow`, `ParseOpts` |
 |---|---|
 | `Copy`, `Zeroable`, `Send`, `Sync` | yes (plain data; the zero `JsonErrKind` is `UnexpectedEof`) |
 | `Drop`, owner, GC-carrying | no |
 | C layout | plain C structs/enum, mangled names (`language.md` §6.8) |
 
-`JsonErr` is the error type of `std/json`. `offset` is the byte offset of the offending byte in the input (0-based); `line` and `col` are 1-based, `col` counted in bytes. For print errors `offset`, `line` and `col` are 0. `ParseOpts.max_depth` is the maximum nesting of arrays and objects (default 128, §6.1).
+`JsonErr` is the error type of `std/json`. `offset` is the byte offset of the offending byte in the input (0-based); `line` and `col` are 1-based, `col` counted in bytes. For print errors `offset`, `line` and `col` are 0. `ParseOpts.max_depth` is the maximum nesting of arrays and objects (default 128, §6.1). `ParseOpts.int_overflow` says what an integer literal outside `i64` becomes: `Float` (the default; nearest `f64`, precision may be lost, as in JavaScript) or `Error` (`BadNumber`). `IntOverflow` is `Copy`, `Zeroable` (zero is `Float`), `Send`, `Sync`.
 
 ## 4. Requirements
 
@@ -57,7 +58,7 @@ Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §
 |---|---|---|
 | `null`, `true`, `false` | `Null`, `Bool` | |
 | number with no `.`, `e` or `E` that fits `i64` | `Int` | `-0` parses as `Int(0)` |
-| any other number | `Float` | converted to the nearest `f64` (round to nearest, ties to even); a literal that overflows to infinity is `BadNumber`; underflow gives 0 or a subnormal |
+| any other number, and an integer literal outside `i64` when `int_overflow` is `Float` | `Float` | converted to the nearest `f64` (round to nearest, ties to even); a literal that overflows to infinity is `BadNumber`; underflow gives 0 or a subnormal |
 | string | `Str` (a `DynStr`) | escapes decoded; bytes are UTF-8 |
 | array | `List` | element order kept |
 | object | `Map` | keys are `Str`; a duplicate key keeps the **last** value at the position of the **first** occurrence |
@@ -72,11 +73,11 @@ Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §
 pub fn parse(text: []u8) -> Result(Dyn, JsonErr);                                  // anchor
 pub fn parse_str(s: str) -> Result(Dyn, JsonErr);                                  // (new) same, over a str
 pub fn parse_with(text: []u8, opts: ParseOpts) -> Result(Dyn, JsonErr);            // (new)
-pub fn default_opts() -> ParseOpts;                                                // (new) { max_depth: 128 }
+pub fn default_opts() -> ParseOpts;                                                // (new) { max_depth: 128, int_overflow: Float }
 ```
 
 - Grammar: RFC 8259. Whitespace is space, `\t`, `\n`, `\r`. The input holds exactly one value with optional surrounding whitespace; anything else after it is `TrailingData`. An empty input (or only whitespace) is `UnexpectedEof`.
-- Numbers follow the RFC grammar exactly: no leading `+`, no leading zeros, no `.5`, no `5.`, no hex, no `NaN`/`Infinity`; a violation is `BadNumber`. Integer literals outside `i64` become `Float` (precision may be lost).
+- Numbers follow the RFC grammar exactly: no leading `+`, no leading zeros, no `.5`, no `5.`, no hex, no `NaN`/`Infinity`; a violation is `BadNumber`. An integer literal outside `i64` becomes `Float` (precision may be lost) when `opts.int_overflow` is `Float`, the default, and is `BadNumber` at the literal's offset when it is `Error`.
 - Strings: `\" \\ \/ \b \f \n \r \t \uXXXX`; a surrogate pair `\uD83D\uDE00` is combined into one code point; a lone surrogate is `BadSurrogate`; any other escape is `BadEscape`; an unescaped control character (< 0x20) is `UnexpectedChar`. Raw bytes must be valid UTF-8 (checked with `std/utf8.is_valid`); otherwise `BadUtf8`. The result string is valid UTF-8 and may contain U+0000 (from `\u0000`).
 - A leading byte-order mark is not skipped: it is `UnexpectedChar` at offset 0.
 - Nesting deeper than `max_depth` is `TooDeep` (the parser is recursive; the bound limits stack use to O(`max_depth`)). `max_depth == 0` is treated as 1.
@@ -94,7 +95,7 @@ pub fn write_into(d: Dyn, out: mut(String)) -> Result(void, JsonErr);           
 
 - `stringify` is `try_stringify` that traps on error: `NotSerializable` (a `Fn` or `Host` value, or a non-finite `Float`, anywhere in the value) and `Cycle` (a list or map that contains itself on the current path) trap with a message naming the kind. Use `try_stringify` for data of unknown origin. `write_into` leaves `out` with the text produced before the error.
 - Compact form: no whitespace, `,` and `:` as separators. `stringify_pretty` writes a newline and `indent` spaces per nesting level, `": "` after keys, no trailing newline; an empty list or map prints as `[]` / `{}`.
-- Numbers: `Int` in decimal; `Float` as the shortest decimal string that parses back to the same `f64`, with `.0` appended when it would otherwise look like an integer (so the tag round-trips), and an exponent form (`1e21`) only outside the range 1e-6 to 1e21. The result does not depend on the C locale.
+- Numbers: `Int` in decimal; `Float` with the digits of `std/fmt` (the shortest decimal string that parses back to the same `f64`, closest to the exact value, ties to the even digit; `fmt.md` Floats), with `.0` appended when it would otherwise look like an integer (so the tag round-trips). The result does not depend on the C locale. **Where the JSON spelling differs from `std/fmt`:** (1) a non-finite `Float` (`NaN`, `inf`, `-inf`) has no JSON form and is `NotSerializable`, where `fmt` prints `NaN`, `inf`, `-inf`; (2) fixed notation holds for `1e-6 <= |x| < 1e21` (the JavaScript range) and the exponent form (`1e21`, `1.5e-7`, `e` lowercase, no `+`, no leading zeros) is used outside it, where `fmt` switches at `1e-5` and `1e16`; (3) `-0.0` prints `-0.0` and parses back as `Float`, while the literal `-0` parses as `Int(0)`; (4) strings use the JSON escapes below, not the `Debug` escapes of `fmt`.
 - Strings: `"` and `\` escaped; U+0008, U+000C, `\n`, `\r`, `\t` as `\b \f \n \r \t`; other bytes below 0x20 as `\u00XX`; `/` is not escaped; non-ASCII bytes are written as is. A `Str` whose bytes are not valid UTF-8 is written with each invalid sequence replaced by `\ufffd` (the rule of `utf8.chars`, `spec/memory.md` §4), so the output is always valid JSON text.
 - Object members are written in the `DynMap` order (insertion order, Q175), so `stringify(parse(t))` is stable for the same `t`. Cycle detection keeps the set of lists/maps on the current path: O(depth) extra space.
 - Allocation: the result `String` grows geometrically (`std/str`); traps on allocation failure. Time O(size of the value).
@@ -173,8 +174,8 @@ fn limits() -> Dyn {
 ## 11. Open questions
 
 1. **L-json-1: call syntax of `fn @json`.** **Resolved (Q141):** the macro is `json.lit(...)` (no collision with the qualifier `json`), a `fn @` taking a compile-time constant string, written as a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`); JSON errors are reported at the exact position, anything else is an error at the call; the quote-argument form and run-time interpolation are deferred to Annex B.
-2. **L-json-2: failure mode of `stringify`.** The anchor gives `stringify(d: Dyn) -> String` (total). Dyn values containing `Fn`, `Host`, non-finite floats or cycles cannot be printed. Options: trap (this file, plus `try_stringify`); print `null` for non-serialisable leaves (silent data loss, JavaScript-like); make `stringify` return `Result` (changes the anchor).
-3. **L-json-3: large integers and float precision.** Integers outside `i64` become `Float` and lose precision (as in JavaScript). Option: add `BigInt` text preservation (rejected: no `Dyn` variant); or error `BadNumber` for out-of-range integers (stricter, loses valid inputs). Recommended: as specified.
-4. **L-json-4: duplicate keys.** RFC 8259 leaves behaviour open. Chosen: last value wins at the first position. Option: `ParseOpts.reject_duplicates`.
+2. **L-json-2: failure mode of `stringify`.** **Resolved (group C):** `stringify` traps, `try_stringify` returns the error. The anchor gives `stringify(d: Dyn) -> String` (total). Dyn values containing `Fn`, `Host`, non-finite floats or cycles cannot be printed. Options: trap (this file, plus `try_stringify`); print `null` for non-serialisable leaves (silent data loss, JavaScript-like); make `stringify` return `Result` (changes the anchor).
+3. **L-json-3: large integers and float precision.** **Resolved (group C):** `ParseOpts.int_overflow: IntOverflow { Float, Error }`, default `Float` (nearest `f64`); `Error` gives `BadNumber`. Integers outside `i64` become `Float` and lose precision (as in JavaScript). Option: add `BigInt` text preservation (rejected: no `Dyn` variant); or error `BadNumber` for out-of-range integers (stricter, loses valid inputs). Recommended: as specified.
+4. **L-json-4: duplicate keys.** **Resolved (group C):** last value wins at the first position; `reject_duplicates` is not added in v1. RFC 8259 leaves behaviour open. Chosen: last value wins at the first position. Option: `ParseOpts.reject_duplicates`.
 5. **L-json-5: map order.** Depends on L-dyn-1 and Q17. Without a decision on insertion order, `stringify` output order is unspecified and a round trip may reorder members. **Resolved (Q175):** `DynMap` is in insertion order, so `parse` keeps the member order of the text, `stringify` writes it back in that order, and a round trip does not reorder members (a duplicate key keeps its first position).
-6. **L-json-6: `ParseOpts` growth.** Only `max_depth` exists; limits on input size or string length (resource exhaustion by large inputs) are not specified. Recommended: add `max_bytes` later with the same `parse_with`.
+6. **L-json-6: `ParseOpts` growth.** **Resolved (group C):** only `max_depth` and `int_overflow` in v1; `max_bytes` is added later through the same `parse_with`. Only `max_depth` exists; limits on input size or string length (resource exhaustion by large inputs) are not specified. Recommended: add `max_bytes` later with the same `parse_with`.

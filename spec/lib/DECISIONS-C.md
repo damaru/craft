@@ -2,7 +2,7 @@
 
 Working log, 2026-12-05. Group C items are per-module API confirmations (C1–C21) and items deferred out of group B (C22–C30). Most are settled by confirming the recommendation in OPEN-QUESTIONS.md; an item that changes a language document gets an Annex A row from Q181 on, otherwise it is "library only". Entries say "Applied: pending" until written into the spec.
 
-## Accepted as written (designer, 2026-12-05). Applied: pending (library).
+## Accepted as written (designer, 2026-12-05). Applied: library.
 
 C1, C4, C5, C6, C8, C9, C10, C11, C13, C14, C15, C19, and C22–C28 (all deferred; none pulled into v1).
 Also accepted inside entries with changes: C3 (except L-vec-8); C7 L-atomic-1, L-atomic-3 and the `lock_nc` caller obligation (document it); C12 L-process-4/5/6/7; C16 (except L-rand-2); C17 L-math-1/2/4/5; C18 (except L-json-3, L-dyn-7); C20 (except L-target-7); C21 (except L-setjmp-5); C30 L-num-1/2/3/4.
@@ -32,7 +32,7 @@ Also accepted inside entries with changes: C3 (except L-vec-8); C7 L-atomic-1, L
   - **Notes:** iterator types must not add their own `mut`-forwarding satisfaction (E506 by overlap). Q138's "no blanket `IntoIter(I, I)`" still holds.
 - **Q186 (C21 L-setjmp-5, errors.md §5).** `longjmp` gets an `unsafe` precondition. It must not leave a `scope` body or task, since that would skip the join barrier while children reference the frame. It must not cross a frame with live owners, guards or `defer`s. A violation is undefined behaviour.
 
-## Library-only changes. Applied: pending (library).
+## Library-only changes. Applied: library.
 
 - **C2 L-fmt-6, float formatting digits are normative.**
   - **Shortest form:** the shortest decimal that round-trips. Among shortest candidates, the one closest to the exact binary value; on an exact tie, the even last digit. This is the Steele–White/Ryu definition; implementations may use Ryu, Grisu-exact or Dragonbox and must agree.
