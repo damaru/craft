@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Status: Candidate (proposal until the user approves it)
 Tier: compile-time (`spec/stdlib.md` §5; runs in Step 3 on demand, `language.md` §2.2; zero run-time cost)
-Anchor: none. Constrained by `language.md` §3.1 (compile-time calls, `error`, intrinsic declarations), §3.2 (compile-time values, compile-time-only types), §3.3 (`include` search), §3.5 (tokens, quote, `eval`, call-site positions), §7.1 (`sizeof`, `alignof`), §2.2 (on-demand expansion, E606), Q99, Q110, Q118, Q145, Q146, Q147, Q153
+Anchor: none. Constrained by `language.md` §3.1 (compile-time calls, `error`, intrinsic declarations), §3.2 (compile-time values, compile-time-only types), §3.3 (`include` search), §3.5 (tokens, quote, `eval`, call-site positions), §7.1 (`sizeof`, `alignof`), §2.2 (on-demand expansion, E606), Q99, Q110, Q118, Q145, Q146, Q147, Q152, Q153, Q167, Q168 (`spec/comptime-requirements.md`)
 Depends on: none (prelude `type`, `token`, `expr`, `ident`, `str`, `eval`, `error`)
 Replaces: `offsetof` tricks, `_Static_assert`, `#error`, X-macro field tables, `xxd -i` / `#embed` for data files (C `sizeof` and `_Alignof` are the language forms `sizeof` and `alignof`, `language.md` §7.1)
 
 ## 1. Purpose and scope
 
-`std/meta` gives `fn @` code a view of types and of the build. A `fn @` (a syntax macro, `language.md` §9.8) cannot otherwise ask what fields a struct has or what a file contains. The module provides: type queries (`kind_of`, `type_name`, `offset_of`), structure queries (`fields_of`, `variants_of`, `params_of`), a compile-time assertion (`static_assert`), data embedding (`embed`, `embed_str`), and call-site information (`column`, `text_of`, `Location`). The size and alignment of a type are the language forms `sizeof(T)` and `alignof(T)` (`language.md` §7.1, Q146), not functions of this module. `std/derive` is built on it.
+`std/meta` gives `fn @` code a view of types and of the build. A `fn @` (a syntax macro, `language.md` §9.8) cannot otherwise ask what fields a struct has or what a file contains. The module provides: type queries (`kind_of`, `type_name`, `offset_of`), structure queries (`fields_of`, `variants_of`, `params_of`), a compile-time assertion (`static_assert`), data embedding (`embed`, `embed_str`), call-site information (`column`, `text_of`, `Location`), a small compile-time string and identifier facility (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, §5.7, Q168), and inspection of syntax nodes (`token_kind`, `children`, `ident_text`, `literal_text`, §5.8, Q168). The size and alignment of a type are the language forms `sizeof(T)` and `alignof(T)` (`language.md` §7.1, Q146), not functions of this module. `std/derive` is built on it.
 
-It does not: reflect on values or expressions (types and declarations only); give run-time type information (design rule 5; the one exception is `Dyn`, `spec/dyn.md` §5); allow a generic body to branch on its type parameter (generics are checked once at definition, Q99: a `fn @` runs at expansion, not at instantiation, `language.md` §9.8); create declarations (that is `quote`); read the environment or run programs (only `embed` reads a file).
+It does not: reflect on values or expressions (types and declarations only; the syntax of an argument can be read with §5.6 and §5.8, but not evaluated by them); format or compute floats (Q46, CR-2 is deferred); give run-time type information (design rule 5; the one exception is `Dyn`, `spec/dyn.md` §5); allow a generic body to branch on its type parameter (generics are checked once at definition, Q99: a `fn @` runs at expansion, not at instantiation, `language.md` §9.8); create declarations (that is `quote`); read the environment or run programs (only `embed` reads a file).
 
 **Relationship to the language documents.**
 - `sizeof(T)` and `alignof(T)` are language forms (`language.md` §1.4, §7.1, Q146); this module has no `size_of` or `align_of` (L-meta-2).
@@ -25,13 +25,13 @@ It does not: reflect on values or expressions (types and declarations only); giv
 use meta = include(std/meta.sc);
 ```
 
-Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the `@` appears only in definitions, `language.md` §1.5, Q20). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `Location` and the functions of §5 are in scope under `meta.`.
+Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the `@` appears only in definitions, `language.md` §1.5, Q20). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
 
 **Declaration convention (Q147).** The functions of §5 are compiler intrinsics: their behaviour needs the compiler's symbol table, so they have no SafeC body. They are written as `pub fn @name(params) -> R;`, an intrinsic declaration (`language.md` §3.1, `grammar.md` §2.3), which is legal because `std/meta` is a compiler-provided unit (`modules-and-tooling.md` §5). The compiler binds each declaration by unit and name, the declared signature is normative and type-checked, and a declaration the compiler does not implement is an error when the unit is built (L-meta-4). The unit keeps an interface and a hash like every unit; helpers that are not intrinsics are ordinary SafeC beside the declarations.
 
 ## 3. Types
 
-`Field`, `Variant` and `Param` hold a `type` or an `ident`, so they are compile-time-only types, like `type`, `token` and `prop` (`language.md` §3.2, Q147): they have no C layout, are never lowered, are trivially `Copy` with no `Drop`, `Send` or `Sync`, and a run-time use of one (a `var`, a run-time parameter or result, a field of a run-time type, an allocation, `sizeof`) is E608. A struct of compile-time values may hold a `type` (L-meta-8). `TypeKind` and `ParamKind` are plain enums, and `Location` (below) holds only run-time values and is an ordinary type; the others may be built from compile-time values (`language.md` §3.2: struct, enum variant, fixed array, read-only slice built from compile-time values; `type`, `ident` and `str` are compile-time values).
+`Field`, `Variant` and `Param` hold a `type` or an `ident`, so they are compile-time-only types, like `type`, `token` and `prop` (`language.md` §3.2, Q147): they have no C layout, are never lowered, are trivially `Copy` with no `Drop`, `Send` or `Sync`, and a run-time use of one (a `var`, a run-time parameter or result, a field of a run-time type, an allocation, `sizeof`) is E608. A struct of compile-time values may hold a `type` (L-meta-8). `TypeKind`, `ParamKind` and `TokenKind` are plain enums, and `Location` (below) holds only run-time values and is an ordinary type; the others may be built from compile-time values (`language.md` §3.2: struct, enum variant, fixed array, read-only slice built from compile-time values; `type`, `ident` and `str` are compile-time values).
 
 ```
 pub enum TypeKind {
@@ -40,6 +40,10 @@ pub enum TypeKind {
     Struct, PlainEnum, TaggedEnum, Union, Opaque, Param
 }
 pub enum ParamKind { Type, Lifetime, Const }
+pub enum TokenKind {
+    Ident, Literal, Keyword, Punct, Group,
+    Expr, Stmt, Decl, Type, Pattern, Block
+}
 
 pub struct Field   { pub name: str(static), pub id: ident, pub ty: type, pub index: usize, pub is_pub: bool }
 pub struct Variant { pub name: str(static), pub id: ident, pub tag: usize, pub payload: []type }
@@ -50,6 +54,7 @@ pub struct Location { pub file: str(static), pub line: u32, pub col: u32 }
 `Location` (Q153) is declared once here and reused by `std/error`, `std/test` and `std/log`; `file` is the path relative to its search root, `line` and `col` are 1-based (§5.6). `Field.is_pub` is named so because `pub` is a reserved word.
 
 - `Int` covers every integer type of §4.1, `usize`, `isize` and the `c_*` types; `Float` covers `f32` and `f64`. `Opaque` is an `extern "C"` opaque type (`language.md` §13.3). `Param` is an abstract type parameter of a generic declaration (only seen when reflecting on a generic declaration, §5.5). Owner, borrow and closure constructors map to `Own`, `Gc`, `Ref`, `Mut`, `Fn`, `Ptr`, `DynRef`, `DynMut`, `DynOwn` and `Slice`/`Array`/`Str`.
+- `TokenKind` (Q168) is the category of a syntax node, closed and small; its members are defined in §5.8. `Expr`, `Stmt`, `Decl`, `Type` and `Ident` are the refinements of `language.md` §3.5; `Pattern` and `Block` are its other result kinds; `Literal`, `Keyword`, `Punct` and `Group` are the lexical and token-tree nodes of `grammar.md`.
 - `Field.name` is the declared name; `id` is the same name as an `ident` token, to be spliced as `$id` in a quote (`language.md` §1.5). `Field.index` is the zero-based declaration position. `Variant.tag` is the variant number (declaration order from 0; the integer a plain enum converts to, `language.md` §4.3b); `payload` lists the payload types in order (empty for a unit variant).
 - Elements of the slices returned by `fields_of`, `variants_of`, `params_of` are in declaration order, which is stable across builds and targets.
 
@@ -136,6 +141,92 @@ pub fn @text_of(e: token) -> str(static);
 - `text_of(e)`: the source bytes of the node from the start of its first token to the end of its last, with comments removed and each maximal run of whitespace replaced by one space. A node with no source text (built in a quote) gives its tokens joined by single spaces; a mixed node is rendered piecewise. It is the condition text of `assert`-style macros; tests compare such messages by substring, since messages are not an API.
 - `Location { file, line, col }` (§3) is what a `fn @` front-end builds from these three calls and passes to a run-time library function, because a plain function cannot see its caller (there is no `track_caller` in v1): `ErrObj.new_at(code, msg, at)`, `Logger.emit(level, at, ...)`, `log.info(...)`, `error.here(code, msg)`.
 
+### 5.7 Compile-time strings and identifiers (Q168, CR-1)
+
+```
+pub fn @concat(parts: ...expr) -> str(static);
+pub fn @to_text(v: expr) -> str(static);
+pub fn @to_hex(v: expr) -> str(static);
+pub fn @bytes(s: str) -> expr;
+pub fn @from_bytes(b: expr) -> str(static);
+pub fn @ident(s: str) -> ident;
+```
+
+A small facility for building names and text in compile-time code; it is not the run-time `std/str`. Like every compile-time call it is usable only in compile-time code: `fn @` bodies, `eval`, `when` conditions, and the initialiser of a top-level `const` that is evaluated at compile time (`language.md` §3.1). The results are values of the compile-time subset (`str`, `[N]u8`, `ident`); no float ever enters or leaves it (Q46, §6).
+
+- `concat(parts...)`: the bytes of the parts joined in order. It is the one concatenation form: a variadic `fn @` over the rest parameter of Q167 (`...expr`), so `concat("a", x, "c")` takes any number of arguments, zero giving the empty string, and there is no separate two-argument function. Each part is evaluated with `eval` and must be a `str` (E308 otherwise; E511 when it has no compile-time value; E603 for a float). The rest parameter is bound as a `[]expr` inside the intrinsic only; a `fn @` that wants to join a computed list builds the string with a loop and `concat(acc, part)`.
+- `to_text(v)`: the text of an integer constant in decimal (`-` first for a negative value, no `+`, no leading zeros, `0` for zero), of a `bool` (`true` or `false`), or of a `char` (the UTF-8 encoding of the scalar value, unquoted and unescaped). Any other type is E308; a float is E603.
+- `to_hex(v)`: an integer constant in lowercase hexadecimal, without a `0x` prefix and without leading zeros (`0` for zero); a negative value gives `-` followed by the hexadecimal of its magnitude, so the text depends on the value only and not on the width of its type. A `bool`, `char` or other type is E308; a float is E603. Use `concat("0x", to_hex(v))` for a prefixed literal.
+- `bytes(s)`: the bytes of `s` as an array constant of type `[N]u8`, where `N` is the length of `s` in bytes (a `str` is bytes, Q14; there is no UTF-8 check and no terminating NUL). `from_bytes(b)` is the inverse: `b` is a compile-time `[N]u8` or `[]u8` (any other type is E308) and the result is a `str(static)` holding the same bytes. No validation: `from_bytes` accepts bytes that are not UTF-8, and a NUL stays in the string (`language.md` §4.4). `from_bytes(bytes(s))` equals `s`.
+- `ident(s)`: an `ident` token with the spelling `s`, ready to be spliced as `$name` (the grammar's `splice` takes an identifier, so the result is bound to a name first: `const n = meta.ident(...);` then `$n`; no grammar change). `s` must be a valid `ident` of `grammar.md` §1 (`ident_start { ident_char }`, ASCII letters, digits and `_`, not starting with a digit) and not a reserved word of `language.md` §1.4; otherwise E607, naming the string and the reason (empty, bad character, starts with a digit, reserved word). Contextual words (`where`, `law`, ...) are identifiers and are accepted. The token has no source text; its position is that of the outermost call in run-time code of the expansion (Q153), and its safety context is that of the call site, like a token that arrives through `$x` (`language.md` §3.5, Q58). **Hygiene:** an identifier produced by `meta.ident` and spliced counts as a spliced name (Q152), so a generated item named with it binds in the calling unit, and a spliced binder and a spliced use made from equal spellings match each other within one expansion. A literal name written in the quote stays hygienic. Two `ident` values with the same spelling are the same name within one expansion.
+
+A `fn @` may return a computed `str` or a computed `[N]u8`. When the value reaches run-time code, for example through `const S: str = f(...)` or a spliced constant, it is materialised as a **static byte array** (§8, `language.md` §3.2): the `str` has type `str(static)` and **no implicit NUL**; a C string needs `str.cstr(...)` (Q161). A `[N]u8` becomes a static array. There is no length limit beyond fuel.
+
+```
+fn @eq_name(T: type) -> ident {
+    return meta.ident(meta.concat(meta.type_name(T), "_eq"));   // Point_eq
+}
+
+fn @derive_eq(T: type) -> decl {
+    const name = eq_name(T);
+    return quote { pub fn $name(a: ref(_, $T), b: ref(_, $T)) -> bool { return true; } };
+}
+```
+
+All of §5.7 is deterministic: the same arguments give the same bytes on every host, and the functions read nothing but their arguments (no environment, clock, locale or file). **Fuel (`language.md` §3.2):** each call costs one step plus one step per 64 bytes (rounded up) of the string it builds or reads; `bytes` and `from_bytes` pay for the length of the string, and a result is a value, not a token list, so building a long string costs its length and no more. Running out of fuel is E600.
+
+### 5.8 Inspecting syntax (Q168)
+
+```
+pub fn @token_kind(t: token) -> TokenKind;
+pub fn @children(t: token) -> []token;
+pub fn @ident_text(t: token) -> str(static);
+pub fn @literal_text(t: token) -> str(static);
+```
+
+A minimal read-only view of a syntax node, enough to walk a dialect block that arrived as a `token` or `expr` argument and re-emit or translate it (with `text_of` of §5.6, and the strings of §5.7). It is not a full AST API: nodes cannot be built, edited or evaluated by these functions (`quote` builds syntax, `eval` evaluates an `expr`). As with `text_of`, an argument that is itself a variable of a `token` refinement (a parameter, a local, an element of the slice `children` returned) denotes the node it holds. The kind function is named `token_kind` because `kind_of(T: type) -> TypeKind` (§5.1) is taken.
+
+`token_kind(t)` gives the node's category, the first of these that applies:
+
+| `TokenKind` | The node is |
+|---|---|
+| `Ident` | one identifier token (contextual words included) |
+| `Literal` | one literal token: integer, float, duration, character, string, `true`, `false` or `null` (`grammar.md` `literal`) |
+| `Keyword` | one reserved word of `language.md` §1.4 that is not a literal |
+| `Punct` | one punctuator or operator token |
+| `Group` | a token tree: a delimited group `( ... )`, `[ ... ]` or `{ ... }`, or an undelimited sequence of token-tree elements (the value of a `token` argument of several tokens); and a parenthesised expression, which is a `Group` and not an `Expr` |
+| `Block` | a parsed block `{ stmt* tail? }` (`grammar.md` `block`) |
+| `Expr`, `Stmt`, `Decl`, `Type`, `Pattern` | a parsed node of that category that is none of the above |
+
+The leaf kinds win over the refinement a node was parsed in: an `expr` argument `x` is an `Ident`, `1.5` a `Literal`, `a + b` an `Expr`. `token_kind` is total.
+
+`children(t)` returns the immediate sub-nodes in source order:
+- `Ident`, `Literal`, `Keyword`, `Punct`: the empty slice.
+- `Group`: its top-level elements, without the delimiters (each element is a leaf or a nested `Group`); `text_of(t)` still starts with the delimiter, which is how a reader tells `(`, `[` and `{` apart.
+- `Block`, `Expr`, `Stmt`, `Decl`, `Type`, `Pattern`: the sub-nodes of its production in `grammar.md`, **including the punctuators and keywords between them as `Punct` and `Keyword` leaves**, so that the children cover the node's tokens exactly once and in order; `a + b` has the children `a`, `+`, `b`, and `f(x, y)` has `f` and the `Group` `(x, y)`.
+
+A node is never its own only child. The slice is a compile-time read-only slice of `token`; a child of a refined category (an `expr` operand) has that refinement. **Positions and hygiene (Q113, Q153):** every child keeps the source position, the name-resolution context and the safety context of the token it came from, so `text_of`, `file()`/`line()` and a splice of a child behave as if the child had been written where it was; a child spliced into a quote with `$` obeys the splice rules of `language.md` §3.5 (it keeps the call-site hygiene of the argument it came from).
+
+- `ident_text(t)`: the spelling of an `Ident` node as a `str(static)`. Any other kind is E607.
+- `literal_text(t)`: the spelling of a `Literal` node exactly as written (a string literal with its quotes and escapes, a float with its digits and suffix). Any other kind is E607. It is how a generator passes a float literal through as text without evaluating it: reading one is not compile-time float arithmetic, and a float literal read this way is not E603 (CR-2 is deferred, `language.md` Annex B). `text_of` of the same node gives the same bytes; these two functions exist so that a dialect reader checks the kind in the same call.
+
+**Fuel.** `token_kind`, `ident_text` and `literal_text` cost one step (plus one per 64 bytes of text returned); `children` costs one step plus one per child. All are deterministic and read only the node.
+
+```
+// leaves of a dialect expression such as `x + 1.5 * y`, one per line;
+// the float literal is read as text and never evaluated
+fn @leaves(t: token) -> str(static) {
+    var out: str(static) = "";
+    for c in meta.children(t) {
+        const k = meta.token_kind(c);
+        when (k == meta.TokenKind.Ident)   { out = meta.concat(out, meta.ident_text(c), "\n"); }
+        when (k == meta.TokenKind.Literal) { out = meta.concat(out, meta.literal_text(c), "\n"); }
+        when (k == meta.TokenKind.Expr)    { out = meta.concat(out, leaves(c)); }
+    }
+    return out;
+}
+```
+
 ## 6. Errors
 
 `std/meta` declares no error type; it reports compile-time diagnostics from `language.md` §15.2:
@@ -143,7 +234,7 @@ pub fn @text_of(e: token) -> str(static);
 | Code | Raised when |
 |---|---|
 | E601 | `static_assert` false (`error(msg)` called) |
-| E607 | reflection misuse: `fields_of` of a non-struct, `variants_of` of a non-enum, `offset_of` of a non-field, a query on a type not yet declared at the call |
+| E607 | reflection misuse: `fields_of` of a non-struct, `variants_of` of a non-enum, `offset_of` of a non-field, a query on a type not yet declared at the call; and (Q168) `ident(s)` with `s` not a valid identifier or a reserved word, `ident_text` of a node that is not an `Ident`, `literal_text` of one that is not a `Literal` |
 | E608 | a compile-time-only type (`Field`, `Variant`, `Param`, `type`, ...) used at run time |
 | E609 | `offset_of` (or `sizeof`/`alignof`) of an abstract type in a compile-time position |
 | E610 | `embed`/`embed_str`: file not found or unreadable |
@@ -151,16 +242,17 @@ pub fn @text_of(e: token) -> str(static);
 | E612 | `embed`/`embed_str`: the target is not a regular file |
 | E613 | `embed`/`embed_str`: file larger than `--embed-max` |
 | E408 | the C layout check of a compile-time `sizeof`/`alignof`/`offset_of` failed (§8) |
-| E511 | `eval` of `cond` or `path` with no compile-time value, or a `static_assert` condition that is not a `bool` |
-| E600 | the fuel budget ran out while evaluating an argument |
-| E603 | a float in `cond` or in the argument of a `meta` call |
+| E511 | `eval` of `cond`, `path` or a `concat`/`to_text`/`to_hex`/`from_bytes` argument with no compile-time value, or a `static_assert` condition that is not a `bool` |
+| E600 | the fuel budget ran out while evaluating an argument or building a string (§5.7) |
+| E603 | a float in `cond` or in the argument of a `meta` call (including `to_text`, `to_hex`, `concat`); reading a float literal with `literal_text` or `text_of` is text, not E603 |
 | E606 | resolving the type argument needs the output of the expansion that asked (for example `sizeof(S)` in an array length inside `S`) |
-| E308 | an argument of the wrong kind |
+| E308 | an argument of the wrong kind (also: a non-`str` part of `concat`, a non-integer argument of `to_hex`, a `to_text` argument that is not an integer, `bool` or `char`, a `from_bytes` argument that is not a `[N]u8` or `[]u8`) |
+| E605 | an argument of the wrong syntax category (a rest-parameter element, Q167) |
 | E200 | the named type does not exist |
 
 ## 7. Safety
 
-No `unsafe` and no `unsafe satisfy`. `std/meta` produces constants and syntax only. Layout queries are the one place where compile-time and C-compile-time facts could diverge (a wrong compile-time `sizeof` used in `unsafe` pointer arithmetic would be undefined behaviour in `unsafe` code); that is why every compile-time-evaluated `sizeof`, `alignof` and `offset_of` that reaches the output carries a C99 layout check (§8) and why a layout model that does not match the C compiler fails the build (E408) instead of miscompiling. `embed` can read arbitrary files at compile time; the sandbox (§5.4) is the only protection and is on by default. Tokens produced for `quote` carry the safety context of the quote that wrote them; `std/meta` writes no `unsafe` block (`language.md` §3.5, Q58).
+No `unsafe` and no `unsafe satisfy`. `std/meta` produces constants and syntax only. Layout queries are the one place where compile-time and C-compile-time facts could diverge (a wrong compile-time `sizeof` used in `unsafe` pointer arithmetic would be undefined behaviour in `unsafe` code); that is why every compile-time-evaluated `sizeof`, `alignof` and `offset_of` that reaches the output carries a C99 layout check (§8) and why a layout model that does not match the C compiler fails the build (E408) instead of miscompiling. `embed` can read arbitrary files at compile time; the sandbox (§5.4) is the only protection and is on by default. Tokens produced for `quote` carry the safety context of the quote that wrote them; `std/meta` writes no `unsafe` block (`language.md` §3.5, Q58). An `ident` made by `ident` carries the safety context of the call site and cannot grant `unsafe`; `children` returns tokens with the safety context they were written with. The string functions and the inspection functions read nothing outside their arguments (no file, environment, clock or locale), so they add no input to the build and no non-determinism.
 
 ## 8. C lowering and platform
 
@@ -168,6 +260,7 @@ The module emits no run-time code and no C definitions: its functions run only i
 
 - **Layout checks (Q146).** For each compile-time-evaluated `sizeof(T)`, `alignof(T)` and `offset_of(T, f)` whose value is used in generated code, the C output includes, in the same unit, a C99 compile-time check that fails with a negative array size if the C compiler disagrees: `typedef char sc_layout_chk_N[(sizeof(T') == V) ? 1 : -1];` and, for alignment and offsets, the `SC_ALIGNOF(T')` and `offsetof(T', f)` equivalents (`<stddef.h>`, C99 7.17). `_Static_assert` and `_Alignof` are C11 and are not used. The driver maps a failing check to E408, which names the type, the target and both values. The checks have no run-time effect. A run-time `sizeof` needs no check: it is the C `sizeof` itself.
 - **`embed`.** A `[N]u8` constant lowers to a `static const` array of `uint8_t` initialised from the bytes (`language.md` §4.3: an array lowers to a struct holding a C array); `embed_str` to a `str(static)` over a string literal or a `static const` byte array (`language.md` §4.4). C99 guarantees objects of only 65535 bytes (5.2.4.1), so a very large embed may exceed a minimal implementation's limits; common compilers accept more. The build report lists each embedded file with its size and hash.
+- **Computed strings (Q168).** A `str` or `[N]u8` computed by compile-time code and used at run time lowers like an `embed` result: a `static const` array of `uint8_t` holding the bytes (no terminating NUL), and, for a `str`, a `str(static)` over it (`language.md` §4.4). An empty value lowers to a length-0 `str` over a one-byte array, since C99 has no zero-length arrays. A `pub` constant of this kind is emitted once, by the defining unit, as for `embed` (§5.4 "Across units"). `ident`, `TokenKind` values and token slices are compile-time only and are never lowered.
 - **Freestanding targets.** Unaffected: nothing runs on the target and no file system is needed on it.
 
 ## 9. Examples
@@ -193,6 +286,16 @@ const BANNER: str(static) = meta.embed_str("banner.txt");
 meta.static_assert(FONT.len % 8 == 0, "font data must be 8-byte aligned in length");
 ```
 
+A computed string and a generated public name (Q168):
+
+```
+fn @banner(name: str, major: u32) -> str(static) {
+    return meta.concat("v", meta.to_text(major), " ", name, " 0x", meta.to_hex(255), "\n");
+}
+const B: str = banner("safec", 2);            // "v2 safec 0xff\n", static bytes, no NUL
+const RAW = meta.bytes("ab");                 // [2]u8 { 97, 98 }
+```
+
 Target-dependent `when` with a reflected size (`std/target`):
 
 ```
@@ -209,4 +312,6 @@ when (target.PTR_BITS == 64) { meta.static_assert(sizeof(usize) == 8, "usize mus
 - **L-meta-5: reflection coverage.** Not specified here: tuples (positional, no field names; `fields_of` is an error), `type_name` qualified with the declaring unit for identity, reflection on function signatures, attributes or doc comments, `satisfies(R, T)`. Recommendation: defer; derive needs only structs and enums. A qualified `type_name_full` is the first to add if diagnostics need it.
 - **L-meta-6: abstract `T` in a generic body.** **Resolved (Q146):** `sizeof(T)` and `alignof(T)` with abstract `T` in a generic body are run-time uses, lowered per instantiation to C `sizeof(T')`, and work; in a compile-time position an abstract `T` is E609. `fields_of(T)` with an abstract `T` still cannot run (no re-expansion, `language.md` §2.2, §9.8).
 - **L-meta-7: diagnostic codes.** **Resolved (Q147, Q145, Q146):** E607 reflection misuse, E608 compile-time-only type at run time, E609 `sizeof`/`alignof`/`offset_of` of an abstract type in a compile-time position, E610 to E613 the four `embed` errors, E408 layout-model disagreement (`language.md` §15.2; §6).
+- **L-meta-9: compile-time strings and identifier construction (CR-1).** **Resolved (Q168):** `concat` (one variadic form over a Q167 rest parameter), `to_text`, `to_hex`, `bytes`, `from_bytes` and `ident` (§5.7); `ident` of a non-identifier or reserved word is E607 (no new code); an ident from `meta.ident` is a spliced name for Q152 hygiene, which closes the Q152 gap of how a macro builds a public name (`meta.ident(meta.concat(meta.type_name(T), "_eq"))`); a computed `str` or `[N]u8` is materialised as a static array, `str(static)`, no NUL. Floats stay outside (Q46; CR-2 deferred, `language.md` Annex B).
+- **L-meta-10: token inspection.** **Resolved (Q168):** `token_kind`, `children`, `ident_text`, `literal_text` and the enum `TokenKind` (§5.8). The kind function is `token_kind`, not `kind_of`, because `kind_of(T: type)` of §5.1 exists; `children` of a parsed node include the punctuators and keywords so the children cover the node. Walking a parsed node by grammar production is as stable as `grammar.md`; deeper structure (operator precedence trees, type internals) is not exposed.
 - **L-meta-8: compile-time-only struct types.** **Resolved (Q147):** `language.md` §3.2 states that a struct, enum, tuple or array that contains a `type`, `token` or `prop` at any depth is compile-time-only and may be declared anywhere.

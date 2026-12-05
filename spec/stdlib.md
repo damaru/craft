@@ -75,7 +75,7 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 | Module | Spec | Status | Key contents |
 |---|---|---|---|
 | `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
-| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)` (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
+| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)`, compile-time strings (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, Q168), token inspection (`token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind`, Q168) (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
 | `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq`, `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`) |
 | `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
