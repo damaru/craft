@@ -164,6 +164,7 @@ static const char *const KIND_NAME[N_KINDS] = {
     [S_WHILE] = "while", [S_IF] = "if", [S_MATCH] = "match", [S_ARM] = "arm",
     [S_UNSAFE] = "unsafe", [S_ASSIGN] = "assign", [S_EXPR] = "expr-stmt",
     [S_FOR] = "for", [S_WHEN] = "when", [X_UNSUPPORTED] = "unsupported",
+    [X_OR] = "or-fallback", [X_OR_ELSE] = "or-else-handler", [X_TRY] = "try",
 };
 
 static void dump_node(FILE *fp, const Node *n, int depth, const char *label)
@@ -198,7 +199,7 @@ static const Node *find_unsup(const Node *n)
 {
     const Node *r;
 
-    if (n->kind == X_UNSUPPORTED)
+    if (n->kind == X_UNSUPPORTED || n->kind == X_OR || n->kind == X_OR_ELSE || n->kind == X_TRY)
         return n;
     if (n->a && (r = find_unsup(n->a)) != NULL)
         return r;
@@ -215,10 +216,13 @@ static const Node *find_unsup(const Node *n)
 int ast_gate(const Node *n, const char *file, FILE *err)
 {
     const Node *u = find_unsup(n);
+    const char *what;
 
     if (!u)
         return 0;
+    what = u->kind == X_OR ? "or fallback" : u->kind == X_OR_ELSE ? "or else handler" :
+           u->kind == X_TRY ? "? propagation" : u->s ? u->s : "construct";
     fprintf(err, "%s:%d: error[E499]: not supported by the prototype: %s\n",
-            u->file ? u->file : file, u->line, u->s ? u->s : "construct");
+            u->file ? u->file : file, u->line, what);
     return 1;
 }

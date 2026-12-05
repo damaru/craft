@@ -29,7 +29,7 @@ typedef enum Kind {
     E_INDEX, E_SLICE, E_CALL, E_QUOTE, E_SPLICE, E_LAMBDA, E_ARRLIT, E_SLIT, E_FINIT,
     S_BLOCK, S_DECL, S_RETURN, S_WHILE, S_IF, S_MATCH, S_ARM, S_UNSAFE,
     S_ASSIGN, S_EXPR, S_FOR, S_WHEN,
-    X_UNSUPPORTED,
+    X_UNSUPPORTED, X_OR, X_OR_ELSE, X_TRY,
     N_KINDS
 } Kind;
 
@@ -99,6 +99,10 @@ typedef struct NodeList {
  *   S_EXPR     a: expr          flag: 2 for a quote's tail expression (no ';')
  *   S_FOR      s: variable  a: lo  c: hi (exclusive)  b: S_BLOCK
  *   S_WHEN     a: cond  b: S_BLOCK  c: S_BLOCK or NULL
+ *   X_UNSUPPORTED  s: construct name (a, b: the parsed operands, for the dump only)
+ *   X_OR       a: lhs   b: fallback expr           (`a or b`, level 11; gated as E499)
+ *   X_OR_ELSE  a: lhs   s: binder or NULL  b: S_BLOCK   (`a or else [(p)] { }`; gated as E499)
+ *   X_TRY      a: operand                          (`e?`; gated as E499)
  */
 struct Node {
     Kind kind;

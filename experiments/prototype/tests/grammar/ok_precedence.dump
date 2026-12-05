@@ -1,0 +1,243 @@
+program
+  - struct P
+    - field x
+      a: type-name i32
+    - field y
+      a: type-name i32
+  - fn main
+    a: type-name i32
+    b: block
+      - decl l11
+        b: binary ||
+          a: id a
+          b: binary &&
+            a: id b
+            b: id c
+      - decl l9
+        b: binary ||
+          a: binary &&
+            a: id a
+            b: id b
+          b: binary &&
+            a: id c
+            b: id d
+      - decl l8
+        b: binary <
+          a: binary +
+            a: id a
+            b: num 1
+          b: binary <<
+            a: id b
+            b: num 2
+      - decl l7a
+        b: binary &
+          a: binary &
+            a: id a
+            b: id b
+          b: id c
+      - decl l7x
+        b: binary ^
+          a: binary ^
+            a: id a
+            b: id b
+          b: id c
+      - decl l7o
+        b: binary |
+          a: binary |
+            a: id a
+            b: id b
+          b: id c
+      - decl l7m
+        b: binary ==
+          a: binary |
+            a: id a
+            b: binary &
+              a: id b
+              b: id c
+          b: binary &
+            a: id d
+            b: id e
+      - decl l6
+        b: binary >>
+          a: binary <<
+            a: id a
+            b: binary +
+              a: id b
+              b: id c
+          b: id d
+      - decl l5
+        b: binary -
+          a: binary +
+            a: id a
+            b: binary *
+              a: id b
+              b: id c
+          b: binary /
+            a: binary %
+              a: id d
+              b: id e
+            b: id f
+      - decl l4
+        b: binary *
+          a: id a
+          b: cast
+            a: id b
+            b: type-name u8
+      - decl l3a
+        b: cast
+          a: unary -
+            a: id x
+          b: type-name u8
+      - decl l3b
+        b: cast
+          a: unary *
+            a: id p
+          b: type-name u64
+      - decl l3c
+        b: cast
+          a: unary &
+            a: id x
+          b: type-name u64
+      - decl l3d
+        b: cast
+          a: cast
+            a: id a
+            b: type-name u8
+          b: type-name u16
+      - decl l2
+        b: unary -
+          a: unary !
+            a: unary ~
+              a: unary *
+                a: id p
+      - decl l1
+        b: field-access len
+          a: slice-range ..
+            a: call
+              a: field-access h
+                a: field-access g
+                  a: index
+                    a: call
+                      a: id f
+                      - id a
+                      - id b
+                    b: id i
+              - id c
+            b: num 1
+            c: id n
+      - decl r1
+        b: slice-range ..
+          a: id a
+          b: id lo
+          c: id hi
+      - decl r2
+        b: slice-range ..
+          a: id a
+          b: id lo
+          c: id hi
+      - decl r3
+        b: slice-range ..
+          a: id a
+          c: id hi
+      - decl r4
+        b: slice-range ..
+          a: id a
+          b: id lo
+      - decl r5
+        b: slice-range ..
+          a: id a
+      - decl r6
+        b: slice-range ..=
+          a: id a
+          b: id lo
+          c: binary +
+            a: id hi
+            b: num 1
+      - decl r7
+        b: unary &
+          a: field-access len
+            a: slice-range ..
+              a: id a
+              b: num 0
+              c: id n
+      - decl r8
+        b: slice-range ..
+          a: id s
+          b: binary <<
+            a: id x
+            b: num 1
+          c: binary ||
+            a: id y
+            b: id z
+      - decl o1
+        b: or-fallback
+          a: binary ||
+            a: id a
+            b: id b
+          b: binary &&
+            a: id c
+            b: id d
+      - decl o2
+        b: or-else-handler e
+          a: id x
+          b: block
+            - return
+              a: num 1
+      - decl o3
+        b: field-access g
+          a: try
+            a: call
+              a: id f
+              - id a
+      - decl o4
+        b: unsupported tuple field
+          a: unsupported tuple field
+            a: id t
+            b: num 0
+          b: num 1
+      - decl o5
+        b: unary -
+          a: unary -
+            a: id x
+      - decl sl
+        b: struct-literal P
+          - field-init x
+            a: num 1
+          - field-init y
+            a: num 2
+      - decl inn
+        b: call
+          a: id f
+          - struct-literal P
+            - field-init x
+              a: num 1
+            - field-init y
+              a: num 2
+          - index
+            a: id a
+            b: field-access x
+              a: struct-literal P
+                - field-init x
+                  a: num 1
+                - field-init y
+                  a: num 2
+      - if
+        a: binary ==
+          a: id q
+          b: struct-literal P
+            - field-init x
+              a: num 1
+            - field-init y
+              a: num 2
+        b: block
+          - return
+            a: num 1
+      - while
+        a: binary <
+          a: id a
+          b: id b
+        b: block
+          - return
+            a: num 2
+      - return
+        a: num 0

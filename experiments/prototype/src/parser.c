@@ -21,9 +21,11 @@ typedef struct Parser {
     jmp_buf jb;
     int depth;
     int nostruct; /* 1 while parsing an if/while/match/for head: `Name {` opens the body */
+    const Node *paren; /* the last parenthesised expression: `&(a[i..j])` is not a range borrow */
 } Parser;
 
-static Node *expr(Parser *p, int minp);
+static Node *expr(Parser *p);
+static Node *bin(Parser *p, int minp);
 static Node *type_(Parser *p);
 static Node *block(Parser *p);
 static Node *stmt(Parser *p);
@@ -243,7 +245,7 @@ static Node *type_(Parser *p)
             return n;
         }
         n = mk(p, T_ARRAY, t->line);
-        n->a = expr(p, 1);
+        n->a = expr(p);
         expect(p, "]");
         n->b = type_(p);
         return n;
@@ -269,7 +271,7 @@ static Node *type_(Parser *p)
 static Node *list_lit(Parser *p, const Tok *open)
 {
     Node *n = mk(p, E_ARRLIT, open->line);
-    Node *first = expr(p, 1);
+    Node *first = expr(p);
 
     if (accept(p, "]")) {
         if (peek(p)->kind == TK_ID || is_ctor(peek(p))) {
@@ -280,7 +282,7 @@ static Node *list_lit(Parser *p, const Tok *open)
             expect(p, "{");
             n->b = at;
             while (!accept(p, "}")) {
-                list_push(p->ar, &n->list, expr(p, 1));
+                list_push(p->ar, &n->list, expr(p));
                 if (!accept(p, ",")) {
                     expect(p, "}");
                     break;
@@ -293,7 +295,7 @@ static Node *list_lit(Parser *p, const Tok *open)
     }
     list_push(p->ar, &n->list, first);
     while (accept(p, ","))
-        list_push(p->ar, &n->list, expr(p, 1));
+        list_push(p->ar, &n->list, expr(p));
     expect(p, "]");
     return n;
 }
@@ -339,15 +341,18 @@ static Node *lambda_lit(Parser *p, const Tok *open)
     return e;
 }
 
+enum { P_CMP = 3, P_BIT = 4 };
+
 static int binprec(const Tok *t)
 {
     static const struct {
         const char *op;
         int prec;
     } tbl[] = {
-        /* spec 7.1, lowest first: || && comparisons bitwise(& ^ |) shifts(<< >>) + - * / % */
-        {"||", 1}, {"&&", 2}, {"==", 3}, {"!=", 3}, {"<", 3}, {"<=", 3},
-        {">", 3}, {">=", 3}, {"&", 4}, {"^", 4}, {"|", 4}, {"<<", 5}, {">>", 5},
+        /* grammar.md 2.8 / language.md 7.1, loosest first (`or` and `as` have their own functions):
+           || && comparisons bitwise(& ^ |) shifts + - * / % */
+        {"||", 1}, {"&&", 2}, {"==", P_CMP}, {"!=", P_CMP}, {"<", P_CMP}, {"<=", P_CMP},
+        {">", P_CMP}, {">=", P_CMP}, {"&", P_BIT}, {"^", P_BIT}, {"|", P_BIT}, {"<<", 5}, {">>", 5},
         {"+", 6}, {"-", 6}, {"*", 7}, {"/", 7}, {"%", 7},
         {NULL, 0}
     };
@@ -370,6 +375,20 @@ static int struct_lit_ahead(Parser *p)
     return f->kind == TK_ID && tokis(c, ":");
 }
 
+/* In a condition head, `Name { field: <literal>` can only be a struct literal written without
+   parentheses (a block starting with a label is followed by a statement, not a literal): E105. */
+static int cond_lit_ahead(Parser *p)
+{
+    const Tok *v;
+
+    if (!tokis(peek(p), "{") || p->i + 3 >= p->t.n || p->t.v[p->i + 1].kind != TK_ID ||
+        !tokis(&p->t.v[p->i + 2], ":"))
+        return 0;
+    v = &p->t.v[p->i + 3];
+    return v->kind == TK_NUM || v->kind == TK_FLOAT || v->kind == TK_STR || v->kind == TK_CHAR ||
+           tokis(v, "true") || tokis(v, "false") || tokis(v, "null");
+}
+
 /* Called after the struct name, at `{`. */
 static Node *struct_lit(Parser *p, const Tok *name)
 {
@@ -385,7 +404,7 @@ static Node *struct_lit(Parser *p, const Tok *name)
         fi = mk(p, E_FINIT, peek(p)->line);
         fi->s = id(p);
         expect(p, ":");
-        fi->a = expr(p, 1);
+        fi->a = expr(p);
         list_push(p->ar, &n->list, fi);
         if (!accept(p, ",")) {
             expect(p, "}");
@@ -436,18 +455,18 @@ static Node *primary(Parser *p)
     if (tokis(t, "null"))
         return mk(p, E_NULL, t->line);
     if (tokis(t, "(")) {
-        int ns = p->nostruct;
-
-        p->nostruct = 0;
-        e = expr(p, 1);
-        p->nostruct = ns;
+        e = expr(p);
         expect(p, ")");
+        p->paren = e;
         return e;
     }
     if (is_reserved(t))
         reserved_fail(p, t);
     if (t->kind == TK_ID && !p->nostruct && struct_lit_ahead(p))
         return struct_lit(p, t);
+    if (t->kind == TK_ID && p->nostruct && cond_lit_ahead(p))
+        failc(p, 105, peek(p)->line, "struct literal in a condition needs parentheses: (%.*s { ... })",
+              (int)t->len, t->p);
     if (t->kind == TK_ID) {
         e = mk(p, E_ID, t->line);
         e->s = text(p, t);
@@ -468,47 +487,50 @@ static Node *call(Parser *p, Node *callee)
         fail(p, open->line, "include(<file>) is removed: use include(\"file.sc\") for SafeC source; "
              "a C header comes in with cinclude(\"header.h\")");
     if (!accept(p, ")")) {
-        list_push(p->ar, &n->list, expr(p, 1));
+        list_push(p->ar, &n->list, expr(p));
         while (accept(p, ","))
-            list_push(p->ar, &n->list, expr(p, 1));
+            list_push(p->ar, &n->list, expr(p));
         expect(p, ")");
     }
     return n;
 }
 
-/* Called at `[`: index, `[lo..hi]`, `[lo..=hi]` or `[..hi]`. */
+/* Called at `[`: index or range index `[lo..hi]`, `[lo..=hi]`, `[..hi]`, `[lo..]`, `[..]`;
+   range bounds are lor_level (no `or`). */
 static Node *subscript(Parser *p, Node *base)
 {
     const Tok *open = take(p);
     const Tok *op;
     Node *n;
-    Node *idx;
+    Node *idx = NULL;
 
-    if (accept(p, "..")) {
-        n = mk(p, E_SLICE, open->line);
-        n->a = base;
-        n->s = "..";
-        n->c = expr(p, 1);
-        expect(p, "]");
-        return n;
-    }
-    idx = expr(p, 1);
+    if (!tokis(peek(p), "..") && !tokis(peek(p), "..="))
+        idx = expr(p);
     op = peek(p);
-    if (tokis(op, "..") || tokis(op, "..=")) {
-        take(p);
-        n = mk(p, E_SLICE, open->line);
+    if (!tokis(op, "..") && !tokis(op, "..=")) {
+        expect(p, "]");
+        n = mk(p, E_INDEX, open->line);
         n->a = base;
         n->b = idx;
-        n->s = text(p, op);
-        if (!tokis(peek(p), "]"))
-            n->c = expr(p, 1);
-        expect(p, "]");
         return n;
     }
-    expect(p, "]");
-    n = mk(p, E_INDEX, open->line);
+    if (idx && (idx->kind == X_OR || idx->kind == X_OR_ELSE))
+        fail(p, op->line, "'or' cannot be a range bound without parentheses");
+    take(p);
+    n = mk(p, E_SLICE, open->line);
     n->a = base;
     n->b = idx;
+    n->s = text(p, op);
+    if (!tokis(peek(p), "]")) {
+        int ns = p->nostruct;
+
+        p->nostruct = 0;
+        n->c = bin(p, 1);
+        p->nostruct = ns;
+    } else if (tokis(op, "..=")) {
+        fail(p, op->line, "'..=' needs an upper bound");
+    }
+    expect(p, "]");
     return n;
 }
 
@@ -523,14 +545,27 @@ static Node *postfix(Parser *p)
             Node *d;
 
             take(p);
-            d = mk(p, E_DOT, t->line);
-            d->a = e;
-            d->s = id(p);
+            if (peek(p)->kind == TK_NUM) {
+                d = unsupported(p, "tuple field", t->line);
+                d->a = e;
+                d->b = mk(p, E_NUM, peek(p)->line);
+                d->b->s = text(p, take(p));
+            } else {
+                d = mk(p, E_DOT, t->line);
+                d->a = e;
+                d->s = id(p);
+            }
             e = d;
         } else if (tokis(t, "[")) {
             e = subscript(p, e);
         } else if (tokis(t, "(")) {
             e = call(p, e);
+        } else if (tokis(t, "?")) {
+            Node *q = mk(p, X_TRY, t->line);
+
+            take(p);
+            q->a = e;
+            e = q;
         } else {
             return e;
         }
@@ -557,16 +592,31 @@ static Node *unary(Parser *p)
 static Node *unary_(Parser *p)
 {
     Tok *t = peek(p);
-    Node *e;
+    Node *e, *sl;
 
     if (tokis(t, "-") || tokis(t, "!") || tokis(t, "~") || tokis(t, "*") || tokis(t, "&") || tokis(t, "^")) {
         take(p);
         e = mk(p, E_UN, t->line);
         e->s = text(p, t);
         e->a = unary(p);
+        if ((t->p[0] == '&' || t->p[0] == '^') && e->a->kind == E_SLICE && e->a != p->paren) {
+            /* range borrow (Q106, Q134): `&a[i..j]` is the shared slice `a[i..j]` */
+            if (t->p[0] == '&')
+                return e->a;
+            sl = unsupported(p, "exclusive slice ^a[lo..hi]", t->line);
+            sl->a = e->a;
+            return sl;
+        }
         return e;
     }
-    e = postfix(p);
+    return postfix(p);
+}
+
+/* Level 3 (Q134): `as` binds looser than the prefix operators and tighter than `*`. */
+static Node *cast_level(Parser *p)
+{
+    Node *e = unary(p);
+
     while (tokis(peek(p), "as")) {
         Tok *at = take(p);
         Node *c = mk(p, E_CAST, at->line);
@@ -578,10 +628,12 @@ static Node *unary_(Parser *p)
     return e;
 }
 
-/* Precedence climbing over binprec(); `as` and range operators end the loop. */
-static Node *expr(Parser *p, int minp)
+/* Levels 4..10 by precedence climbing over binprec(). Comparisons do not chain (E106); a level-7
+   chain uses one of & ^ | (E108). */
+static Node *bin(Parser *p, int minp)
 {
-    Node *lhs = unary(p);
+    Node *lhs = cast_level(p);
+    const Tok *bitop = NULL;
 
     for (;;) {
         Tok *t = peek(p);
@@ -590,13 +642,62 @@ static Node *expr(Parser *p, int minp)
 
         if (!prec || prec < minp)
             return lhs;
+        if (prec == P_BIT && bitop && !(t->len == bitop->len && t->p[0] == bitop->p[0]))
+            failc(p, 108, t->line, "'%.*s' and '%.*s' cannot be mixed without parentheses "
+                  "(write a %.*s (b %.*s c) to keep the C grouping)",
+                  (int)bitop->len, bitop->p, (int)t->len, t->p, (int)bitop->len, bitop->p,
+                  (int)t->len, t->p);
+        bitop = prec == P_BIT ? t : NULL;
         take(p);
         n = mk(p, E_BIN, t->line);
         n->s = text(p, t);
         n->a = lhs;
-        n->b = expr(p, prec + 1);
+        n->b = bin(p, prec + 1);
         lhs = n;
+        if (prec == P_CMP && binprec(peek(p)) == P_CMP)
+            failc(p, 106, peek(p)->line, "comparisons do not chain: write a < b && b < c");
     }
+}
+
+/* Level 11: `e or fallback` and `e or else [(p)] { ... }`, non-associative (E106). Both parse into
+   their own kinds, which the E499 gate rejects: the back end has no Result or Option. */
+static Node *or_level(Parser *p)
+{
+    Node *lhs = bin(p, 1);
+    const Tok *t = peek(p);
+    Node *n;
+
+    if (!tokis(t, "or"))
+        return lhs;
+    take(p);
+    if (accept(p, "else")) {
+        n = mk(p, X_OR_ELSE, t->line);
+        if (accept(p, "(")) {
+            n->s = id(p);
+            expect(p, ")");
+        }
+        n->a = lhs;
+        n->b = block(p);
+    } else {
+        n = mk(p, X_OR, t->line);
+        n->a = lhs;
+        n->b = bin(p, 1);
+    }
+    if (tokis(peek(p), "or"))
+        failc(p, 106, peek(p)->line, "'or' does not chain: parenthesise, (a or b) or c");
+    return n;
+}
+
+/* An expression in a context that allows struct literals (parentheses, brackets, arguments, bodies). */
+static Node *expr(Parser *p)
+{
+    int ns = p->nostruct;
+    Node *e;
+
+    p->nostruct = 0;
+    e = or_level(p);
+    p->nostruct = ns;
+    return e;
 }
 
 /* ---- statements --------------------------------------------------------- */
@@ -631,7 +732,7 @@ static Node *head_expr(Parser *p)
     Node *e;
 
     p->nostruct = 1;
-    e = expr(p, 1);
+    e = or_level(p);
     p->nostruct = ns;
     return e;
 }
@@ -677,7 +778,7 @@ static Node *decl_stmt(Parser *p, const Tok *kw)
         n->b = NULL;
     } else {
         expect(p, "=");
-        n->b = expr(p, 1);
+        n->b = expr(p);
     }
     expect(p, ";");
     return n;
@@ -715,7 +816,7 @@ static Node *stmt(Parser *p)
         take(p);
         n = mk(p, S_WHEN, t->line);
         expect(p, "(");
-        n->a = expr(p, 1);
+        n->a = expr(p);
         expect(p, ")");
         n->b = block(p);
         if (accept(p, "else"))
@@ -744,7 +845,7 @@ static Node *stmt(Parser *p)
         take(p);
         n = mk(p, S_RETURN, t->line);
         if (!accept(p, ";")) {
-            n->a = expr(p, 1);
+            n->a = expr(p);
             expect(p, ";");
         }
         return n;
@@ -770,11 +871,11 @@ static Node *stmt(Parser *p)
         n->a = block(p);
         return n;
     }
-    lhs = expr(p, 1);
+    lhs = expr(p);
     op = peek(p);
     if (tokis(op, "&=") || tokis(op, "|=") || tokis(op, "^=") || tokis(op, "<<=") || tokis(op, ">>=")) {
         take(p);
-        expr(p, 1);
+        expr(p);
         expect(p, ";");
         return unsupported(p, "bitwise compound assignment", t->line);
     }
@@ -784,7 +885,7 @@ static Node *stmt(Parser *p)
         n = mk(p, S_ASSIGN, op->line);
         n->s = text(p, op);
         n->a = lhs;
-        n->b = expr(p, 1);
+        n->b = expr(p);
         expect(p, ";");
         return n;
     }
@@ -832,12 +933,12 @@ static Node *law_item(Parser *p, const Tok *kw)
     if (accept(p, "in")) {
         n->c = mk(p, E_SLICE, peek(p)->line);
         n->c->s = "..";
-        n->c->b = expr(p, 1);
+        n->c->b = head_expr(p);
         expect(p, "..");
-        n->c->c = expr(p, 1);
+        n->c->c = head_expr(p);
     }
     expect(p, "{");
-    n->b = expr(p, 1);
+    n->b = expr(p);
     expect(p, "}");
     return n;
 }
@@ -967,7 +1068,7 @@ static Node *item(Parser *p)
         take(p);
         n = mk(p, I_WHEN, t->line);
         expect(p, "(");
-        n->a = expr(p, 1);
+        n->a = expr(p);
         expect(p, ")");
         n->b = items_block(p);
         if (accept(p, "else"))
@@ -976,7 +1077,7 @@ static Node *item(Parser *p)
     }
     if (t->kind == TK_ID && tokis(peek1(p), "(")) {
         n = mk(p, I_CALL, t->line);
-        n->a = expr(p, 1);
+        n->a = expr(p);
         if (n->a->kind != E_CALL)
             fail(p, t->line, "top-level expression must be a compile-time call");
         expect(p, ";");
@@ -989,7 +1090,7 @@ static Node *item(Parser *p)
         expect(p, ":");
         n->a = type_(p);
         expect(p, "=");
-        n->b = expr(p, 1);
+        n->b = expr(p);
         expect(p, ";");
         return n;
     }
