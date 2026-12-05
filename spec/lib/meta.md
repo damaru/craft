@@ -51,7 +51,7 @@ pub struct Param   { pub name: str(static), pub id: ident, pub kind: ParamKind }
 pub struct Location { pub file: str(static), pub line: u32, pub col: u32 }
 ```
 
-`Location` (Q153) is declared once here and reused by `std/error`, `std/test` and `std/log`; `file` is the path relative to its search root, `line` and `col` are 1-based (§5.6). `Field.is_pub` is named so because `pub` is a reserved word.
+`Location` (Q153) is declared once here and reused by `std/errobj`, `std/test` and `std/log`; `file` is the path relative to its search root, `line` and `col` are 1-based (§5.6). `Field.is_pub` is named so because `pub` is a reserved word.
 
 - `Int` covers every integer type of §4.1, `usize`, `isize` and the `c_*` types; `Float` covers `f32` and `f64`. `Opaque` is an `extern "C"` opaque type (`language.md` §13.3). `Param` is an abstract type parameter of a generic declaration (only seen when reflecting on a generic declaration, §5.5). Owner, borrow and closure constructors map to `Own`, `Gc`, `Ref`, `Mut`, `Fn`, `Ptr`, `DynRef`, `DynMut`, `DynOwn` and `Slice`/`Array`/`Str`.
 - `TokenKind` (Q168) is the category of a syntax node, closed and small; its members are defined in §5.8. `Expr`, `Stmt`, `Decl`, `Type` and `Ident` are the refinements of `language.md` §3.5; `Pattern` and `Block` are its other result kinds; `Literal`, `Keyword`, `Punct` and `Group` are the lexical and token-tree nodes of `grammar.md`.
@@ -139,7 +139,7 @@ pub fn @text_of(e: token) -> str(static);
 
 - `file()` and `line()` are prelude compile-time calls (`language.md` §3.1); `column()` is this module's. All three denote the position of the **outermost call in run-time code** of the expansion that produced them, or their own position when no expansion produced them (`language.md` §3.5). `file()` is `str(static)`, the path relative to its search root with `/` separators, never absolute; `line()` and `column()` are `u32`. `column()` is the 1-based UTF-8 byte offset within the line, the unit of compiler diagnostic columns (`language.md` §15.1): a tab counts as one byte, and CRLF and LF files give the same columns. The definition position of a macro is obtained with a top-level `const DEF_LINE = line();` spliced as `$DEF_LINE`; there is no `call_file` or `call_line`.
 - `text_of(e)`: the source bytes of the node from the start of its first token to the end of its last, with comments removed and each maximal run of whitespace replaced by one space. A node with no source text (built in a quote) gives its tokens joined by single spaces; a mixed node is rendered piecewise. It is the condition text of `assert`-style macros; tests compare such messages by substring, since messages are not an API.
-- `Location { file, line, col }` (§3) is what a `fn @` front-end builds from these three calls and passes to a run-time library function, because a plain function cannot see its caller (there is no `track_caller` in v1): `ErrObj.new_at(code, msg, at)`, `Logger.emit(level, at, ...)`, `log.info(...)`, `error.here(code, msg)`.
+- `Location { file, line, col }` (§3) is what a `fn @` front-end builds from these three calls and passes to a run-time library function, because a plain function cannot see its caller (there is no `track_caller` in v1): `ErrObj.new_at(code, msg, at)`, `Logger.emit(level, at, ...)`, `log.info(...)`, `errobj.here(code, msg)`.
 
 ### 5.7 Compile-time strings and identifiers (Q168, CR-1)
 

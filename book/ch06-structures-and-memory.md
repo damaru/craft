@@ -42,14 +42,14 @@ fn main() -> i32 {
 SafeC lets each subsystem pick its memory strategy explicitly (`book/examples/ch-06/arena.sc`):
 
 ```
-use mem = include(std/mem.sc);
+use region = include(std/arena.sc);
 
 struct Node {
     val: i32,
 }
 
 fn main() -> i32 {
-    var arena = mem.Arena.new(4096);
+    var arena = region.Arena.new(4096);
     const n1 = arena.alloc(Node { val: 10 });
     const n2 = arena.alloc(Node { val: 32 });
     const total = n1.val + n2.val;
@@ -58,8 +58,8 @@ fn main() -> i32 {
 }
 ```
 
-- **Arenas (`std/mem`):** `arena.alloc(v)` borrows `arena` as `ref(a, Arena)` and returns `mut(a, T)`. Because `arena.reset()` requires `^arena`, calling `reset()` while `n1` or `n2` is still live is a compile error (**E001**) — use-after-reset is impossible in safe code.
-- **Reference counting (`Rc(T)`, `Arc(T)`):** deterministic shared ownership in `std/mem`. Neither is `Copy`; call `.clone()` explicitly. Deref-borrowing yields `ref(_, T)` only.
+- **Arenas (`std/arena`):** `arena.alloc(v)` borrows `arena` as `ref(a, Arena)` and returns `mut(a, T)`. Because `arena.reset()` requires `^arena`, calling `reset()` while `n1` or `n2` is still live is a compile error (**E001**) — use-after-reset is impossible in safe code.
+- **Reference counting (`Rc(T)`, `Arc(T)`):** deterministic shared ownership in `std/rc`. Neither is `Copy`; call `.clone()` explicitly; access to the shared value is the visible `r.get()`, which yields `ref(_, T)` only. `Weak(T)` and `ArcWeak(T)` (made with `r.downgrade()`, turned back into a strong handle with `upgrade()`) hold the block without keeping `T` alive, so a back-pointer does not form a leaking cycle.
 - **Garbage collection (`gc(T)`):** `gc.new(expr)` / `gc.zeroed(T)` allocate in the GC heap (Boehm `libgc` binding). `gc(T)` is `Copy`; safe code allows `&g` (`ref`) only — forming `^g` is **E001** (mutate via interior-mutability cells or `unsafe`). `box` of a GC-carrying type lowers to traced uncollected storage so Boehm never frees live reachable `gc` handles.
 
 ## 6.4 Unions and Layout Pragmas

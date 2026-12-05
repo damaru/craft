@@ -463,7 +463,7 @@ Acceptance:
 - **FR-27.3** Unrecoverable faults (bounds, division, failed `requires`) are traps; a trap aborts the program in static code (language §14).
 - **FR-27.4** `Rc(T)` and `Arc(T)` give shared ownership with explicit `clone`; they are not `Copy`, and borrowing through them (`get`) gives only a `ref` tied to the handle (spec/memory.md §2, Q127). `Arena` gives region allocation (FR-12.2); allocating a type that needs a drop in an arena is E320.
 - **FR-27.5** `void` as a type argument means an empty payload: `Result(void, E)` has the value `Ok()`. Other uses of `void` as a value type are E319 (spec/errors.md §2, Q126).
-- **FR-27.6** `ErrObj` (std/error) is an owned error value with a `String` message and an optional owned cause; it holds no `gc` handle (spec/errors.md §3, Q126, Q129).
+- **FR-27.6** `ErrObj` (std/errobj, Q169) is an owned error value with a `String` message and an optional owned cause; it holds no `gc` handle (spec/errors.md §3, Q126, Q129).
 - **FR-27.7** Shared mutation without threads uses `Cell(T)` (copy in and out, no borrows) or `RefCell(T)` (borrow guards checked at run time, trapping on conflict, with `try_borrow` variants returning `Result`); neither is `Sync` (spec/memory.md §2b, Q130).
 - **FR-27.8** `setjmp`/`longjmp` are reachable only through `std/setjmp`, only in `unsafe` code and only in the positions C99 7.13.1.1 allows; misuse, or owner locals or `defer` in a function that calls `setjmp`, is E407 (spec/errors.md §5, Q131).
 

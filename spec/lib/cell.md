@@ -14,7 +14,7 @@ A shared borrow never permits a write (`borrow-checker.md` §10.4). Data reachab
 - `Cell(T)`: copy-in, copy-out cell for `Copy` types; hands out values, never borrows.
 - `RefCell(T)`: any `T`, with a run-time borrow state checked by guards `Ref(a, T)`, `RefMut(a, T)`.
 
-Not in scope: thread-safe sharing (`Mutex(T)`, `RwLock(T)`, `Atomic(T)` in `std/sync`, `memory.md` §2b), reference counting (`std/mem`), and lazily initialised cells (not specified; no `OnceCell`).
+Not in scope: thread-safe sharing (`Mutex(T)`, `RwLock(T)`, `Atomic(T)` in `std/atomic`, `memory.md` §2b), reference counting (`std/rc`), and lazily initialised cells (not specified; no `OnceCell`).
 
 ## Import
 

@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
-Tier: 3 (hosted) as listed in `spec/stdlib.md` §4. The record, filter and formatting parts are pure; the global logger needs `std/sync` atomics (any thread binding, including `single`); the default sink needs the C standard error stream. A custom `Sink` makes the module usable on a freestanding target with an allocator (L-log-6)
+Tier: 3 (hosted) as listed in `spec/stdlib.md` §4. The record, filter and formatting parts are pure; the global logger needs `std/atomic` and `std/sync` (any thread binding, including `single`); the default sink needs the C standard error stream. A custom `Sink` makes the module usable on a freestanding target with an allocator (L-log-6)
 Anchor: `spec/language.md` §6.4 (a top-level `const` shares state only through `Sync` interior mutability, no owners in globals) and `spec/concurrency.md` §4, §5 (cancellation, `Mutex`, `Atomic`) are normative for the constraints this design lives under
-Depends on: `std/meta` (`Location`, Q153), `std/str` (`String`), `std/vec` (`Vec`), `std/sync` (`Atomic`, `Mutex`), `std/time` (`SystemTime`, RFC-3339), `std/fmt` (float formatting), `std/io` (`Writer`), `std/os` (binding stream lock, §9.2 of `os.md`), `std/error`
+Depends on: `std/meta` (`Location`, Q153), `std/str` (`String`), `std/vec` (`Vec`), `std/atomic` (`Atomic`, Q170), `std/sync` (`Mutex`), `std/time` (`SystemTime`, RFC-3339), `std/fmt` (float formatting), `std/io` (`Writer`), `std/os` (binding stream lock, §9.2 of `os.md`), `std/error`
 Replaces: nothing in C99 (the ad-hoc `fprintf(stderr, ...)` and `syslog`-style macros programs write themselves)
 
 ## 2. Purpose and scope
@@ -166,7 +166,7 @@ The public API is safe. **Internal `unsafe`:** the leaked global logger (a modul
 
 ## 9. C lowering and platform
 
-Pure SafeC over `std/sync`, `std/time`, `std/fmt` and `std/str`; no platform binding of its own. Atomics and `Mutex` use the thread binding of `spec/concurrency.md` §7 (the `single` binding suffices for a single-threaded program). The default sink lowers to C99 `fwrite(line, 1, n, stderr)` (`<stdio.h>`); where the thread binding is not `single` the call is bracketed by the binding's stream lock (`sc_stdio_lock`/`sc_stdio_unlock`, declared in the OS binding of `std/os` §9.2 (stream-lock row, added by the consistency pass), since C99 has no stream locks) so a multi-line interleaving cannot split a line. `atexit` is C99 (`<stdlib.h>`). Timestamps need `HAS_CLOCK_WALL` (C99 `time()` fallback gives whole seconds, `.000` in the text format); without any clock the time is the epoch. On a freestanding target without `stderr`, `StderrSink` is not declared (E200) and the default logger is `NullSink` until `init` installs a custom sink; the rest of the module works.
+Pure SafeC over `std/atomic`, `std/sync`, `std/time`, `std/fmt` and `std/str`; no platform binding of its own. Atomics and `Mutex` use the thread binding of `spec/concurrency.md` §7 (the `single` binding suffices for a single-threaded program). The default sink lowers to C99 `fwrite(line, 1, n, stderr)` (`<stdio.h>`); where the thread binding is not `single` the call is bracketed by the binding's stream lock (`sc_stdio_lock`/`sc_stdio_unlock`, declared in the OS binding of `std/os` §9.2 (stream-lock row, added by the consistency pass), since C99 has no stream locks) so a multi-line interleaving cannot split a line. `atexit` is C99 (`<stdlib.h>`). Timestamps need `HAS_CLOCK_WALL` (C99 `time()` fallback gives whole seconds, `.000` in the text format); without any clock the time is the epoch. On a freestanding target without `stderr`, `StderrSink` is not declared (E200) and the default logger is `NullSink` until `init` installs a custom sink; the rest of the module works.
 
 ## 10. Examples
 

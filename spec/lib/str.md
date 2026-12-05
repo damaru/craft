@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, trim, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
 Tier: 2 (needs heap allocation)
 Anchor: `spec/memory.md` §4a (normative); `spec/language.md` §4.4, Q129, §7.1 (`Index*`), §8.5 (`IntoIter`); `spec/errors.md` §3; `spec/memory.md` §2a (`Vec(u8)` storage)
-Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
+Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`; not `std/errobj`, which imports this module, Q169), `std/mem` (`AllocErr`), `std/fmt` (`FmtSink`, `FmtErr`, `Format`: `String.format`, `FmtSink(String)`)
 Replaces: `<string.h>` (`strlen`, `strcmp`, `strchr`, `strstr`, `strcpy`, `memcmp`), `<ctype.h>` (C locale only), manual `char *` buffers
 
 ## Purpose and scope
@@ -298,7 +298,7 @@ fn lit() -> text.CStr(static) {
 - **L-str-4** **Resolved (Q140):** the prelude operations take `ref(T)` operands and `String` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord` by delegation to `str`; `equal`/`compare` remain as plain functions on `str`.
 - **L-str-5** **Resolved (Q162):** `Index(String, usize, u8)` sits next to `IndexRef`; `AsStr` governs only `s[lo..hi]`; no `IndexMut`/`IndexSet` on `String` in v1.
 - **L-str-6** `Hash(String)` and `Format(String)`. **Resolved (Q156, Q163; consistency pass for `Format`):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str`, with `StrKey(String)` (Q163). `Format(String)` is written here as well (by delegation to `Format(str)`; `fmt.md` provides `Format` for `str(a)` but cannot see `String`), as is `FmtSink(String)`: both need the head type.
-- **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owns a `String` (`errors.md` §3), so `std/error` depends on `std/str`. Cycles are E202 (`language.md` §2.1). See L-error-1; recommend splitting the `Error` requirement from `ErrObj`.
-- **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new).
+- **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owned a `String` (`errors.md` §3). **Resolved (Q169):** `ErrObj` moved to the Tier 2 module `std/errobj` (`errobj.md`), which imports `std/str`; `std/error` imports nothing beyond the prelude and `std/str` imports only `std/error`, so there is no cycle (`error` <- `fmt` <- `str` <- `errobj`).
+- **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new). **Resolved (Q170):** `AllocErr` is a library type `{ size: usize }` in the Tier 1 `std/mem`.
 - **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.
 - **L-str-10** Number parsing (`atoi`/`strtol` replacements) has no home: `std/fmt` covers writing (and `String.format` is here since the consistency pass); parsing is unassigned. (`std/cli`'s `FromArg` integer rules have their own parser, which is evidence for a shared `parse_int`.)

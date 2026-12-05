@@ -27,7 +27,10 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 
 | Module | Contents |
 |---|---|
-| `std/mem` | `Arena`, `Rc(T)`, `Arc(T)` (`spec/memory.md`). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free`, the allocation builtins (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, Q165) and the `gc` associated functions (`gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`, Q166) are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
+| `std/atomic` | `Atomic(T)`, `Ordering`, `is_lock_free()` (`spec/concurrency.md` §5.3; Tier 1, always available, Q170) |
+| `std/rc` | `Rc(T)`, `Arc(T)`, `Weak(T)`, `ArcWeak(T)` (`spec/memory.md` §2; Tier 2, Q170, Q180) |
+| `std/arena` | `Arena` (`spec/memory.md` §1; Tier 2, Q170) |
+| `std/mem` | slice helpers `copy`, `copy_within`, `fill`, `zero` and `AllocErr { size: usize }` (Q170). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free`, the allocation builtins (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, Q165) and the `gc` associated functions (`gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`, Q166) are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
 | `std/vec` | `Vec(T)` growable array (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; `IntoIter` for `Vec(T)`, `ref(a, Vec(T))` and `mut(a, Vec(T))` yielding `T`, `ref(a, T)` and `mut(a, T)`, language §8.5) |
 | `std/hash` | The `Hash(K)` requirement (`hash(x: ref(K)) -> u64`, `where Eq(K)`), `StrKey(K)` for borrowed string lookups (Q163), `Hasher`, and the satisfactions for primitives and headless builtins (integers, `bool`, `char`, `str`, `[]T`, `[N]T`, tuples; `Option(T)`/`Result(T, E)` may be written there too). Tier 1: it imports nothing above Tier 1; `std/str` and `std/vec` import it and satisfy `Hash` for `String` and `Vec(T)` (Q156) |
 | `std/map` | `Map(K, V) where Hash(K)` hashtable; it imports `std/hash` (`Hash` is not declared in `std/map`), and keys satisfy `Hash(K)` and `Eq(K)` (illustrated in `spec/examples/map.sc`) (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; lookups take `ref(K)`, string keys also `*_str` methods (Q163); `IntoIter` for `ref(a, Map(K, V))` yielding `(ref(a, K), ref(a, V))`, iteration order per Q17) |
@@ -35,10 +38,11 @@ See `spec/stdlib.md` for the full tiered module catalogue (including candidate C
 | `std/cell` | `Cell(T)`, `RefCell(T)` with guards `Ref(a, T)`, `RefMut(a, T)` and `BorrowErr` (`spec/memory.md` §2b) |
 | `std/str` | `String` owned text, `CString` and `CStr(a)` for C strings (`spec/memory.md` §4a) |
 | `std/io` | `read_file(path: str) -> Result(Vec(u8), IoErr)`, `write_file(path: str, data: []u8) -> Result(void, IoErr)`, `print`, `println`, `eprint`, `eprintln` (variadic `fn @` over `fmt.Format` arguments, separated by a space; `println(s)` is the one-argument case, Q167) |
-| `std/error` | `Error` requirement and `ErrObj` owned error object (`spec/errors.md` §3) |
+| `std/error` | `Error` requirement, `Errno` and `errno` (`spec/errors.md` §3; Tier 1, imports nothing beyond the prelude, Q169) |
+| `std/errobj` | `ErrObj` owned error object, `ErrFrom(own(ErrObj), F) where Error(F)`, the `errobj.here` front-end (`spec/errors.md` §3; Tier 2, imports `std/error`, `std/str`, `std/meta`, Q169) |
 | `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and the literal macro `json.lit(...)`, a `fn @` taking a compile-time constant string (`spec/dyn.md`, `spec/lib/json.md` §6.3, Q141) |
 | `std/setjmp` | `JmpBuf`, the `setjmp` intrinsic and `longjmp`, all `unsafe` (`spec/errors.md` §5) |
-| `std/sync` | `Mutex(T)`, `RwLock(T)`, `Atomic(T)`, `Channel(T)` (`spec/concurrency.md` §5). The task operations (`Task`, `t.join()`, `t.cancel()`, `Cancelled`, `sleep`, `checkpoint`) are prelude names, not part of this module, and need no import (Q142). |
+| `std/sync` | `Mutex(T)`, `RwLock(T)`, `Channel(T)` (`spec/concurrency.md` §5); it imports `std/atomic` for `Atomic(T)` (Q170). The task operations (`Task`, `t.join()`, `t.cancel()`, `Cancelled`, `sleep`, `checkpoint`) are prelude names, not part of this module, and need no import (Q142). |
 | `std/test` | assertions and the test runner, run by `safec test` (§5); the `test "name" { ... }` item itself is language syntax (`spec/language.md` §1.4, Q112) |
 
 ---
@@ -96,6 +100,7 @@ This section fixes the minimum a conforming implementation does between units an
 |---|---|---|
 | `safec_thread.h` | `SC_THREAD_PARALLEL` (tasks run on more than one thread) | `HAS_THREADS` |
 | `safec_thread.h` | `SC_HAS_CLOCK` (sleeping and deadlines; without it `sleep`, `scope timeout(...)` and timed `select` arms are E200, `spec/concurrency.md` §2) | `HAS_CLOCK` |
+| `safec_thread.h` | `SC_HAS_LOCK_FREE_ATOMIC64` (the 64-bit `sc_atomic64_*` operations are lock-free; information only, nothing is gated on it, `Atomic(u64)` always exists, Q170) | `HAS_LOCK_FREE_ATOMIC64` |
 | `safec_os.h` | `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET` (`spec/lib/os.md` §9.2) | `HAS_ARGS` ... `HAS_NET` |
 | GC binding | none: `HAS_GC` is true exactly when a GC binding is selected | `HAS_GC` |
 

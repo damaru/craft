@@ -11,7 +11,7 @@
 
 `Vec(T)` is the one growable, contiguous, owning array of SafeC. It gives bounds-checked indexing through the `Index*` requirements of `language.md` §7.1, iteration through the `IntoIter`/`Iterator` protocol of §8.5, borrowed views as slices, and deterministic element drops (`memory.md` §2a).
 
-It deliberately does not provide: element-wise higher-order operations (`map`, `retain`, `sort_by`, ...), which wait on a closure-passing convention and on `std/slice` (open question L-vec-5); searching and sorting (`std/slice` works on `as_slice()`); a `Clone` operation for non-`Copy` elements (the language has no `Clone` requirement, L-vec-6); a small-vector or fixed-capacity variant; a separate GC-backed vector (`memory.md` §2a: one type, storage chosen per instantiation).
+It deliberately does not provide: element-wise higher-order operations (`map`, `retain`, `sort_by`, ...), which wait on a closure-passing convention and on `std/slice` (open question L-vec-5); searching and sorting (`std/slice` works on `as_slice()`); a `Clone` requirement (the language has none; `clone_by` takes the copying function for non-`Copy` elements, Q180, L-vec-6); a small-vector or fixed-capacity variant; a separate GC-backed vector (`memory.md` §2a: one type, storage chosen per instantiation).
 
 ## 2. Import
 
@@ -41,7 +41,7 @@ pub struct VecIterMut(a: lifetime, T: type) { /* private */ }             // (ne
 | Variance | invariant in `T` (stored under `ptr(T)`, and mutable access through `^v`) | `borrow-checker.md` §10.6 |
 | C layout | `struct { T *ptr; size_t len; size_t cap; }`, one per instantiation, mangled per `language.md` §6.8 | §9 |
 
-`AllocErr` (allocation failure of a `try_*` operation) is the plain struct of `std/mem` (`mem.AllocErr`, `mem.md` §Types): `Copy`, `Send`, `Sync`, satisfies `Error`. Consistency pass: it was declared here in the first draft; its single home is now `std/mem`, and `std/vec`, `std/str` and `std/map` import it (L-vec-7, L-str-8).
+`AllocErr` (allocation failure of a `try_*` operation) is the plain struct `AllocErr { size: usize }` of `std/mem` (`mem.AllocErr`, `mem.md` §Types): `Copy`, `Send`, `Sync`, satisfies `Error`. Consistency pass: it was declared here in the first draft; its single home is now `std/mem`, and `std/vec`, `std/str` and `std/map` import it (L-vec-7, L-str-8).
 
 `VecIntoIter(T)` is an owner (it owns the not-yet-yielded elements) and satisfies `Drop`: dropping it drops the remaining elements in reverse order and frees the buffer. `VecIter(a, T)` and `VecIterMut(a, T)` hold the borrow of the vector for `a` (§8.5: the iterator holds the borrow for the whole loop). `VecIter` is `Copy` (it is a shared view); `VecIterMut` is not.
 
@@ -92,11 +92,13 @@ pub fn Vec(T: type).with_capacity(cap: usize) -> Vec(T);                       /
 pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), AllocErr); // (new)
 pub fn Vec(T: type).from_slice(s: []T) -> Vec(T) where Copy(T);                // (new)
 pub fn Vec(T: type).clone(self: ref(Vec(T))) -> Vec(T) where Copy(T);          // (new)
+pub fn Vec(T: type).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T);   // (new, Q180)
 ```
 
 - `new` returns an empty vector with capacity 0 and performs no allocation.
 - `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (trap kind `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead.
 - `from_slice` and `clone` allocate `len` elements and copy bitwise. Both trap on allocation failure.
+- `clone_by(f)` (Q180) is the escape hatch for a non-`Copy` `T`, with no prelude `Clone` requirement (C27): it returns a new vector of `f(&e)` for every element `e` in order, so `v.clone_by(String.clone)` works for any `T` that has a copying function. It allocates `len` elements once and calls `f` once per element; it traps on allocation failure. If `f` traps, the elements built so far are dropped. O(len) calls of `f`.
 
 ### 5.2 Size and capacity
 
@@ -268,6 +270,6 @@ fn grow_safely(v: mut(Vec(text.String))) -> usize {
 3. **L-vec-3: iteration satisfactions and the orphan rule.** **Resolved (Q138):** H.3 finds the head type by peeling `ref`/`mut`/`own`/`gc`/`[]T`/`slice_mut`/`[N]T`, so `std/vec` writes the `IntoIter` rows for `ref(a, Vec(T))` and `mut(a, Vec(T))`.
 4. **L-vec-4: range indexing on `Vec`.** **Resolved (Q139):** `v[lo..hi]` and `^v[lo..hi]` on a library type go through `AsSlice`/`AsSliceMut` (`Vec.as_slice(&v)[lo..hi]`); the anchored examples are legal as written.
 5. **L-vec-5: higher-order and search operations.** `retain`, `map`, `sort_by`, `dedup_by`, `contains` need either a closure-passing convention for library methods (`ref(a, (A) -> R)` parameters) or `std/slice`. Recommended: keep them in `std/slice` over `[]T`/`^[]T`, reached through `as_slice`/`as_slice_mut`.
-6. **L-vec-6: no `Clone`, no equality.** Equality and order are **Resolved (Q140):** the operations take `ref` operands and `Vec(T)` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord`/`Hash` by delegation (§4). Still open: only `Copy` elements can be duplicated and there is no prelude `Clone` (B17).
-7. **L-vec-7: home of `AllocErr`.** Resolved in consistency pass: `std/mem` declares `AllocErr` (`mem.md`); `std/vec`, `std/str`, `std/map` import it. Side effect recorded in `OPEN-QUESTIONS.md` (B): `std/vec` now depends on `std/mem`, which depends on `std/sync` (for `Arc`, L-mem-2), so the dependency graph has a tier-1/2 to tier-3 edge until `Atomic` moves down or `Arc` moves to `std/sync`. Alternative homes: `std/error` (cycle with `std/str`, L-error-1) or the prelude.
+6. **L-vec-6: no `Clone`, no equality.** Equality and order are **Resolved (Q140):** the operations take `ref` operands and `Vec(T)` satisfies `PartialEq`/`Eq`/`PartialOrd`/`Ord`/`Hash` by delegation (§4). **Resolved (Q180):** `clone` stays inherent and `Copy`-only, there is no prelude `Clone` in v1 (C27 covers a future requirement), and `Vec.clone_by(f)` (and `Map.clone_by`) duplicate non-`Copy` elements with a caller-supplied function.
+7. **L-vec-7: home of `AllocErr`.** Resolved in consistency pass: `std/mem` declares `AllocErr` (`mem.md`); `std/vec`, `std/str`, `std/map` import it. **Resolved (Q170):** `AllocErr` stays a library type in `std/mem` (a `Copy` struct carrying `size: usize`; not a prelude type, because no builtin returns it), and `std/mem` is Tier 1 reduced to the slice helpers and `AllocErr`, importing only `std/error`; `Arc` left for `std/rc` and `Atomic` for `std/atomic`, so the tier-1/2 to tier-3 edge is gone. Home of `Error`/`ErrObj` (Q169): `std/vec` does not import `std/errobj`.
 8. **L-vec-8: `std/vec` and the prelude names.** The method name `swap_at` was chosen over `swap` to avoid reading as the prelude builtin; `Atomic.swap` (`concurrency.md` §5.3) shows methods may reuse the name. Recommended: allow `swap` and rename if the language confirms methods never clash.

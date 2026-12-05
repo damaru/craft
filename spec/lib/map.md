@@ -100,12 +100,15 @@ pub fn Map(K: type, V: type).with_capacity(n: usize) -> Map(K, V);              
 pub fn Map(K: type, V: type).try_with_capacity(n: usize) -> Result(Map(K, V), AllocErr); // (new) AllocErr from std/mem
 pub fn Map(K: type, V: type).len(self: ref(Map(K, V))) -> usize;                         // (new) number of entries, O(1)
 pub fn Map(K: type, V: type).is_empty(self: ref(Map(K, V))) -> bool;                      // (new)
+pub fn Map(K: type, V: type).clone_by(self: ref(Map(K, V)), fk: (ref(K)) -> K, fv: (ref(V)) -> V) -> Map(K, V); // (new, Q180)
 pub fn Map(K: type, V: type).capacity(self: ref(Map(K, V))) -> usize;                     // (new) entries held before the next rehash
 pub fn Map(K: type, V: type).reserve(self: mut(Map(K, V)), extra: usize);                 // (new) a rehash if needed; traps on failure
 pub fn Map(K: type, V: type).clear(self: mut(Map(K, V)));                                 // (new) drops all entries, keeps the tables; O(len)
 ```
 
 `new` follows `examples/map.sc`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
+
+`clone_by(fk, fv)` (Q180) is the escape hatch for a map with non-`Copy` keys or values, while `clone` stays an inherent method of the types that have one and there is no prelude `Clone` requirement (C27): it returns a new map holding, for every entry, `fk(&key)` and `fv(&value)`, so `m.clone_by(String.clone, String.clone)` works for any `K` and `V`. It is the loop `for (k, v) in m.iter() { out.insert(fk(k), fv(v)); }` into a map made with `with_capacity(m.len())`, in `iter` order; the hash function is the one of the receiver's `K`, so the cost is O(len) calls of `fk`, `fv` and `insert`. It allocates and traps on allocation failure.
 
 ### 6.2 Lookups by borrowed key, and the `Index*` operations (anchor)
 

@@ -2,7 +2,7 @@
 
 Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question at a time with the designer session, applied to the spec in batches afterwards; "Applied" names the Annex A row (Q169 onward) or "library only" when no language document changes.
 
-## B1. `std/error` / `std/str` / `std/fmt` cycle — decided (b). Applied: pending (Q169).
+## B1. `std/error` / `std/str` / `std/fmt` cycle — decided (b). Applied: Q169.
 
 - `Error` stays a library requirement (not prelude): no language mechanism uses it (`?` uses prelude `ErrFrom`, Q126), and reserving `Error` under Q86 would forbid the most common user enum name.
 - `std/error` (Tier 1, no imports): only `requirement Error(T) { fn message(a: lifetime, self: ref(a, T)) -> str(a); }` and the satisfactions only it can write (`Error(Cancelled)` per Q142, other prelude/primitive-headed types).
@@ -12,7 +12,7 @@ Working log, started 2026-12-05. Same process as `DECISIONS-A.md`: one question 
 - Overlap note: no `ErrFrom(own(ErrObj), X)` other than the generic one (H.2 ignores `where`; H.3 places it in errobj anyway). Identity `?` on `Result(_, own(ErrObj))` needs no `ErrFrom`: Q126 converts only when `F` differs from `E`, a type comparison made before satisfaction lookup (state this explicitly in Q126/errors.md §2.2).
 - Edits: error.md split into error.md (Tier 1) + errobj.md (Tier 2); errors.md §3/§4 (`ErrObj` home); modules-and-tooling.md §2 (two rows); language.md Q126/Q129/Q138/Q153 references and `error.here` → `errobj.here`, Q126 "F≠E checked before lookup"; stdlib.md catalogue/tiers; str/fmt/utf8/vec.md import notes; resolve L-error-1, L-str-7, L-fmt-2, L-vec-7; Q169 row.
 
-## B2 + B3. Atomics, allocating types and `AllocErr` — decided B2(a) with two modules, B3(ii). Applied: pending (Q170).
+## B2 + B3. Atomics, allocating types and `AllocErr` — decided B2(a) with two modules, B3(ii). Applied: Q170.
 
 - The prelude allocation builtins stay unchanged; their failure behaviour was already decided in §13.1:
   - `try_box(v) -> Result(own(T), T)` and `gc.try_new(v) -> Result(gc(T), T)` give the value back;
@@ -314,7 +314,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
 - `u32.min_value()` and `u32.max_value()` (and the same for every integer type) are pure prelude intrinsics that the compiler folds. They are usable wherever a compile-time constant is: top-level `const`, array lengths, `when`, and G.5.1 type arguments. §6.4 / §3.2 currently say "compile-time constant expression" without admitting calls to folded intrinsics, so Q179 adds one line saying such calls are admitted.
 - They are not allowed in `match` patterns, which take literals only; use a guard or an `if`.
 
-## B17. `Clone` and `Weak` — decided. Applied: pending (Q180).
+## B17. `Clone` and `Weak` — decided. Applied: Q180.
 
 - **`clone`** stays an inherent method in v1 (C27 covers a future requirement). An escape hatch: `fn Vec(T).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T)`, so `v.clone_by(String.clone)` works for any `T`, and the same for `Map` if it is cheap.
 - **`Weak` goes in v1,** in `std/rc`, on the Q170 two-count layout:

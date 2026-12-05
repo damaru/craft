@@ -8,7 +8,7 @@ Related: `spec/language.md` (§4.1, §4.7, §11.3, §12.3, §14.3, Annex A), `sp
 
 ## 1. Arena regions (`libsafec`, §11.3)
 
-`Arena` is an owned bump-allocator handle in `libsafec`:
+`Arena` is an owned bump-allocator handle in `libsafec` (module `std/arena`, Tier 2, Q170):
 
 - `Arena.new(cap: usize) -> Arena` — allocates a backing buffer (or grows in chunks).
 - `ar.alloc(val: T) -> mut(a, T)` (receiver `self: ref(a, Arena)`) — copies/moves `val` into the arena and returns a borrow tied to `a`.
@@ -24,14 +24,15 @@ Related: `spec/language.md` (§4.1, §4.7, §11.3, §12.3, §14.3, Annex A), `sp
 For deterministic shared ownership without GC (`libsafec`, implemented internally with `unsafe`):
 
 - `Rc(T)`: single-threaded reference-counted pointer (**not** `Send`, **not** `Sync`).
-- `Arc(T)`: atomic reference-counted pointer (`Send` and `Sync` when `T: Send + Sync`, using `Atomic(u64)`).
+- `Arc(T)`: atomic reference-counted pointer (`Send` and `Sync` when `T: Send + Sync`, using `Atomic(usize)` counts from `std/atomic`).
+- Both live in the Tier 2 module `std/rc` (Q170). The heap block carries a strong and a weak count (all strong handles together hold one implicit weak): `T` is dropped when the strong count reaches 0 and the block is freed when the weak count reaches 0. `Weak(T)` and `ArcWeak(T)` (Q180) are the non-owning handles on that layout: `Rc.downgrade`/`Arc.downgrade` make one, `upgrade` returns `Option(Rc(T))` / `Option(Arc(T))` and is `None` once `T` is dropped (`ArcWeak.upgrade` raises the strong count only while it is non-zero, by a CAS loop); `Weak` is neither `Send` nor `Sync`, `ArcWeak(T)` is exactly when `Arc(T)` is; neither is `Copy` and both satisfy `Drop`.
 - **Explicit cloning:** neither `Rc(T)` nor `Arc(T)` is `Copy` (no hidden refcount increments, design rule 2); call `r.clone()` explicitly.
 - **Borrowing:** the only access to the shared value is a shared borrow tied to the handle it is reached through:
   ```
   pub fn Rc(T: type).get(a: lifetime, self: ref(a, Rc(T))) -> ref(a, T);
   pub fn Arc(T: type).get(a: lifetime, self: ref(a, Arc(T))) -> ref(a, T);
   ```
-  Deref-borrowing `&r` and field access through `r` are sugar for `r.get()` and carry the same lifetime, so the borrow cannot outlive the handle it came from and the handle cannot be dropped, moved or reassigned while the borrow is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` or an interior-mutability cell. `Rc(T)` and `Arc(T)` may also satisfy `Deref(Rc(T), T)` (never `DerefMut`) next to `get` (`spec/language.md` §7.2, Q155), a library choice; a type that satisfies `Deref` may not declare `self` methods (E321), so a handle that does has `get`, `clone` and the other operations as qualified associated functions (`Rc.clone(&r)`). Both are interior-mutable (the count is written through `self: ref`), so `strong_count()` is impure in `requires`/`ensures` and a handle's place is never a C `const`-defined object (Q162); the count lives in the heap box and there are no constant constructors. Both types satisfy `Drop` (`spec/language.md` §9.8): dropping a handle decrements the count, and dropping the last handle drops `T` and frees the allocation.
+  Deref-borrowing `&r` and field access through `r` are sugar for `r.get()` and carry the same lifetime, so the borrow cannot outlive the handle it came from and the handle cannot be dropped, moved or reassigned while the borrow is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` or an interior-mutability cell. `Rc(T)` and `Arc(T)` may also satisfy `Deref(Rc(T), T)` (never `DerefMut`) next to `get` (`spec/language.md` §7.2, Q155), a library choice; a type that satisfies `Deref` may not declare `self` methods (E321), so a handle that does has `get`, `clone` and the other operations as qualified associated functions (`Rc.clone(&r)`). All four handle types (`Rc`, `Arc`, `Weak`, `ArcWeak`) are interior-mutable (the counts are written through `self: ref`), so `strong_count()` and `upgrade` are impure in `requires`/`ensures` and a handle's place is never a C `const`-defined object (Q162); the count lives in the heap box and there are no constant constructors. Both types satisfy `Drop` (`spec/language.md` §9.8): dropping a handle decrements the count, and dropping the last handle drops `T` and frees the allocation.
 - **GC-carrying payloads:** `Rc(T)` and `Arc(T)` of a GC-carrying `T` allocate from the GC binding's traced storage (`spec/language.md` §11.4).
 
 ---
@@ -48,7 +49,7 @@ For deterministic shared ownership without GC (`libsafec`, implemented internall
 
 ## 2b. Interior-mutability cells (`std/cell`)
 
-A shared borrow never permits a write (`borrow-checker.md` §10.4). Data that is reachable only through shared access, the target of a `gc(T)` handle (`spec/language.md` §11.4), the payload of an `Rc(T)`, and the internals of `Dyn` (`spec/dyn.md` §2.2), is mutated through a cell. `std/cell` provides two single-threaded cells; `Mutex(T)`, `RwLock(T)` and `Atomic(T)` (`spec/concurrency.md` §5) are the thread-safe ones. Both cells are library types built with `unsafe`, and the language fixes these properties of them.
+A shared borrow never permits a write (`borrow-checker.md` §10.4). Data that is reachable only through shared access, the target of a `gc(T)` handle (`spec/language.md` §11.4), the payload of an `Rc(T)`, and the internals of `Dyn` (`spec/dyn.md` §2.2), is mutated through a cell. `std/cell` provides two single-threaded cells; `Mutex(T)`, `RwLock(T)` (`std/sync`) and `Atomic(T)` (`std/atomic`) (`spec/concurrency.md` §5) are the thread-safe ones. Both cells are library types built with `unsafe`, and the language fixes these properties of them.
 
 - **`Cell(T)`**, for `T` satisfying `Copy`. It hands out values, never borrows of its contents, so no borrow into it can be invalidated:
   ```

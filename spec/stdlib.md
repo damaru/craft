@@ -11,7 +11,7 @@ Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `sp
 ## 1. Portability tiers and prelude boundary
 
 - **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`PartialEq`/`Eq`/`PartialOrd`/`Ord` (their operations take `ref` operands, Q140)/`Index*`/`AsSlice`/`AsSliceMut`/`AsStr` (Q139)/`Deref`/`DerefMut` (Q155)/`ErrFrom`, `trap`/`unreachable`, and the structured-concurrency names: the prelude type `Task(s, R)` with its methods `t.join()` and `t.cancel()`, `Cancelled`, and the bare functions `sleep` and `checkpoint` (Q142).
-- **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets.
+- **Tier 1 (Freestanding / core C99):** no OS or dynamic allocator required; usable in embedded and kernel targets. The thread binding's atomics are plain libsafec C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding (Q170).
 - **Tier 2 (Allocated / optional GC):** requires heap allocation (`libsafec` allocator or GC binding).
 - **Tier 3 (Hosted / platform-binding tier, `language.md` §0.3):** requires OS I/O, sockets, processes, or the `libsafec` thread binding.
 
@@ -23,10 +23,11 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 | Module | Spec | Status | Replaces (C stdlib) | Key contents |
 |---|---|---|---|---|
-| `std/mem` | [mem](lib/mem.md) | Specified (`memory.md`) | `<stdlib.h>`, `<string.h>` (`memcpy`/`memset`) | `Arena`, `Rc(T)`, `Arc(T)`, `AllocErr`, slice `copy`/`copy_within`/`fill`/`zero` |
+| `std/mem` | [mem](lib/mem.md) | Candidate | `<string.h>` (`memcpy`/`memset`) | `AllocErr` (`{ size: usize }`, Q170), slice `copy`/`copy_within`/`fill`/`zero` |
+| `std/atomic` | [atomic](lib/atomic.md) | Specified (`concurrency.md` §5.3) | `<stdatomic.h>` | `Atomic(T)`, `Ordering`, `is_lock_free()` (moved from `std/sync`, Q170) |
 | `std/cell` | [cell](lib/cell.md) | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `is_valid`, `decode`, `encode`, `chars(s)` iterator |
-| `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement, `ErrObj`, `Errno`/`errno` mapping |
+| `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping; `ErrObj` moved to `std/errobj` (Q169) |
 | `std/setjmp` | [setjmp](lib/setjmp.md) | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`) |
 | `std/slice` | [slice](lib/slice.md) | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
 | `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `FmtSink` requirement, `Formatter`, buffer formatting without `printf` format UB |
@@ -45,6 +46,9 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification), `String.format`, `FmtSink(String)`, `Format(String)`, `Hash(String)`/`StrKey(String)` (Q156, Q163) |
 | `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `FmtSink(Vec(u8))` |
 | `std/map` | [map](lib/map.md) | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
+| `std/errobj` | [errobj](lib/errobj.md) | Specified (`errors.md` §3) | — | `ErrObj` owned error object with cause chain, `ErrFrom(own(ErrObj), F) where Error(F)`, `errobj.here` (split from `std/error`, Q169) |
+| `std/rc` | [rc](lib/rc.md) | Specified (`memory.md` §2) | — | `Rc(T)`, `Arc(T)` (two-count layout, `Atomic(usize)` count), `Weak(T)`, `ArcWeak(T)` (Q170, Q180) |
+| `std/arena` | [arena](lib/arena.md) | Specified (`memory.md` §1) | — | `Arena` bump allocator (split from `std/mem`, Q170) |
 | `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed) |
 | `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `json.lit` compile-time literal macro |
 
@@ -55,7 +59,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | Module | Spec | Status | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|---|
 | `std/io` | [io](lib/io.md) | Specified (`modules-and-tooling.md` §2) | `<stdio.h>` | `read_file`, `write_file`, variadic `print`/`println`/`eprint`/`eprintln` macros (Q167), `IoErr`/`IoErrKind` (the one error type of all hosted I/O modules), plus candidate `Reader`/`Writer` requirements, `BufReader`/`BufWriter`, `IoSink`/`write_fmt` (the `std/fmt` bridge) |
-| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>`, `<stdatomic.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Atomic(T)` + `Ordering`, `Channel(T)` |
+| `std/sync` | [sync](lib/sync.md) | Specified (`concurrency.md` §5) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)`, `Channel(T)`; imports `std/atomic` (Q170) |
 | `std/test` | [test](lib/test.md) | Specified (`modules-and-tooling.md` §2) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items |
 | `std/fs` | [fs](lib/fs.md) | Candidate | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename` |
 | `std/path` | [path](lib/path.md) | Candidate | — | `join`, `dirname`, `basename`, `extension`, `normalize` (tier 2 proposed, `lib/path.md` L-path-1) |
@@ -77,7 +81,7 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 | `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
 | `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `kind_of(T)`, `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `params_of(T)`, `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)`/`embed_str(path)`, compile-time strings (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, Q168), token inspection (`token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind`, Q168) (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
 | `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq` (`derive_eq`, `derive_partial_eq`), `Ord` (`derive_ord`, Q152), `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`) |
-| `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK` (Q142), `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
+| `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK` (Q142), `HAS_LOCK_FREE_ATOMIC64` (information only, Q170), `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
 ### `embed(path)` (`std/meta`, G6)
 - `embed("rel/path.bin")` reads a file at compile time and returns a compile-time constant `[N]u8` (where `N` is the file's byte length; `embed_str("...")` returns `str(static)`).

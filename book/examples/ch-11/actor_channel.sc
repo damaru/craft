@@ -1,11 +1,12 @@
 use sync = include(std/sync.sc);
+use atomic = include(std/atomic.sc);
 
 enum Msg {
     Add(i32),
     Stop,
 }
 
-fn worker(ch: ref(sync.Channel(Msg)), out: ref(sync.Atomic(i32))) -> void {
+fn worker(ch: ref(sync.Channel(Msg)), out: ref(atomic.Atomic(i32))) -> void {
     var acc: i32 = 0;
     while true {
         select {
@@ -15,12 +16,12 @@ fn worker(ch: ref(sync.Channel(Msg)), out: ref(sync.Atomic(i32))) -> void {
             cancelled => { break; }
         }
     }
-    out.store(acc, sync.Ordering.Release);
+    out.store(acc, atomic.Ordering.Release);
 }
 
 fn main() -> i32 {
     const ch = sync.Channel(Msg).new(8);
-    const out = sync.Atomic(i32).new(0);
+    const out = atomic.Atomic(i32).new(0);
     scope {
         const w = start worker(&ch, &out);
         ch.send(Msg.Add(12));
@@ -28,5 +29,5 @@ fn main() -> i32 {
         ch.send(Msg.Stop);
         w.join();
     }
-    return out.load(sync.Ordering.Acquire);
+    return out.load(atomic.Ordering.Acquire);
 }

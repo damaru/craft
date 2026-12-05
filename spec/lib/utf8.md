@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Specified-anchor
 Tier: 1
 Anchor: `spec/memory.md` §4 (normative); `spec/language.md` §4.1 (`char`), §4.4 (`str`), §8.5 (`Iterator`), Q56, Q85
-Depends on: `std/error` (`Utf8Err` satisfies `Error`)
+Depends on: `std/error` (`Utf8Err` satisfies `Error`; only `std/error`, not `std/errobj`, Q169)
 Replaces: `<wchar.h>` (`mbrtowc`, `mbstowcs`), `<uchar.h>` (`mbrtoc32`, `c32rtomb`) for the UTF-8 encoding; locale-independent
 
 ## Purpose and scope

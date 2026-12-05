@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
 Tier: 3 (hosted; platform-binding tier, `spec/language.md` §0.3). The address types and their parsing and formatting are pure and allocation-free (except `to_string`); only sockets and `resolve` need a binding (§9, L-net-7)
 Anchor: `spec/concurrency.md` §4 and §7 (cancellation of blocking operations inside `scope`; binding model) are normative for the cancellation points below
-Depends on: `std/io` (`Reader`, `Writer`, `IoErr`), `std/os` (binding contract §9.2), `std/sync` (`Atomic`), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
+Depends on: `std/io` (`Reader`, `Writer`, `IoErr`), `std/os` (binding contract §9.2), `std/atomic` (`Atomic`, Q170), `std/str` (`String`), `std/vec` (`Vec`), `std/target`
 Replaces: POSIX/Winsock sockets (`socket`, `bind`, `listen`, `accept`, `connect`, `send`, `recv`, `sendto`, `recvfrom`, `shutdown`, `getaddrinfo`, `inet_pton`, `inet_ntop`)
 
 ## 2. Purpose and scope

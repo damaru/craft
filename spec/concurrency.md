@@ -117,7 +117,7 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
 
 ## 5. Synchronization primitives (`libsafec`)
 
-All synchronization primitives are library types in `libsafec` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Atomic(T)` is always both. So multiple tasks in a `scope` can share them via `ref(s, ...)`.
+All synchronization primitives are library types in `libsafec` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Atomic(T)` is always both. So multiple tasks in a `scope` can share them via `ref(s, ...)`. `Atomic(T)` and `Ordering` live in the Tier 1 module `std/atomic` (always available; a binding without native atomics implements them with a lock, Q170); `Mutex`, `RwLock` and `Channel` live in `std/sync`, which imports `std/atomic`.
 
 ### 5.1 `Mutex(T)`
 Data-owning mutual exclusion lock (lowers to a C struct holding the thread binding's opaque mutex storage and an inline `T`; locking and unlocking are binding calls, §1):
@@ -138,7 +138,7 @@ Reader-writer lock (lowers to a C struct holding the thread binding's opaque rea
 - Guards satisfy `Drop`, unlock on scope-end drop or `drop(g)`, and are not `Send`.
 
 ### 5.3 `Atomic(T)`
-Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`, `isize`, and the integer C-ABI types `c_*` of `spec/language.md` §13.2 (an atomic of a `c_*` type uses the storage of that type's width on the target). Any other `T` is error E505 (no satisfaction of the prelude requirement `AtomicValue(T)`, which only `libsafec` satisfies). It lowers to the thread binding's opaque atomic storage of the matching width, and every operation is a binding call (§1). The binding implements it with lock-free atomics where the platform has them (for example C11 `<stdatomic.h>` inside the binding) and may fall back to a lock otherwise; `Atomic.is_lock_free(T: type) -> bool` reports which:
+Declared in `std/atomic` (Tier 1, Q170), not in `std/sync`; the module is always available and using it links the thread binding (`single` suffices). Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`, `isize`, and the integer C-ABI types `c_*` of `spec/language.md` §13.2 (an atomic of a `c_*` type uses the storage of that type's width on the target). Any other `T` is error E505 (no satisfaction of the prelude requirement `AtomicValue(T)`, which only `libsafec` satisfies). It lowers to the thread binding's opaque atomic storage of the matching width, and every operation is a binding call (§1). The binding implements it with lock-free atomics where the platform has them (for example C11 `<stdatomic.h>` inside the binding) and may fall back to a lock otherwise; `Atomic.is_lock_free(T: type) -> bool` reports which:
 - **Memory orderings:** `enum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }`.
 - **Operations** (all take `self: ref(_, Atomic(T))`):
   - `Atomic.new(val: T) -> Atomic(T)`
@@ -150,7 +150,7 @@ Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`,
   - `bool` only: `fetch_and`, `fetch_or`, `fetch_xor` (logical), and `fetch_not`.
   Calling an operation that is not listed for `T` (for example `fetch_add` on `Atomic(bool)`) is an error: the method does not exist for that `T` (`spec/language.md` §6.7).
 - **Ordering rules (as C11):** `load` accepts `Relaxed`, `Acquire`, `SeqCst`; `store` accepts `Relaxed`, `Release`, `SeqCst`; `cas`'s `fail_ord` may not be `Release` or `AcqRel` and may not be stronger than `ok_ord`. A constant ordering that breaks these rules is error E318; a run-time ordering value that breaks them traps.
-- `Atomic(T)` is always `Send` and `Sync`. It never blocks when `Atomic.is_lock_free(T)` is `true`; otherwise an operation may wait briefly on the binding's internal lock, but it never observes scope cancellation and never deadlocks.
+- `Atomic(T)` is always `Send` and `Sync`. It never blocks when `Atomic.is_lock_free(T)` is `true`; otherwise an operation may wait briefly on the binding's internal lock, but it never observes scope cancellation and never deadlocks. The binding's capability macro `SC_HAS_LOCK_FREE_ATOMIC64` (`target.HAS_LOCK_FREE_ATOMIC64`, §7.1) reports whether the 64-bit operations are lock-free; it is information only and gates nothing (Q170).
 
 ### 5.4 `Channel(T)`
 Typed Go-style CSP channel (requires `T: Send`), usable for both pipelines and actor inboxes:
@@ -210,7 +210,7 @@ const HITS: Atomic(u64) = Atomic.new(0);
 const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
-- The compiler knows these three constructors by name; no other function, user or library, is a constant constructor.
+- The compiler knows these three constructors by name (`Atomic.new` of `std/atomic`, `Mutex.new` and `RwLock.new` of `std/sync`, Q170); no other function, user or library, is a constant constructor.
 - The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
 - `Channel.new` allocates and is never a constant constructor.
 - **Global locks are never destroyed (Q143).** No drop runs for a top-level `const` or `var` (`spec/language.md` §6.4), so `sc_mutex_destroy` and `sc_rwlock_destroy` never run for a global lock. The payload `T` need not be `Zeroable` and may need a drop or contain `own(U)`; the constant initializer restricts the value, not the type, so `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);` is legal.
@@ -232,7 +232,7 @@ This section fixes the C99 interface between generated code and the libsafec thr
 - It defines `SC_THREAD_ABI` (an integer, `1` for this version) and declares the object `extern const int sc_thread_abi_1;`. Every unit that uses concurrency references that object, so linking against a binding built for another ABI version fails at link time (a build failure of `spec/language.md` §15.2, E406). The OS binding's object references `sc_thread_abi_1` as well (`spec/lib/os.md` §9.2), so an OS binding built against another thread ABI is E406 too (Q144).
 - **ABI policy (Q144).** ABI 1 is frozen at the first libsafec release. Additions made before then keep `sc_thread_abi_1`; after the freeze any change or addition defines `sc_thread_abi_2` and a new `SC_THREAD_ABI` value, and a binding may define several markers (`sc_thread_abi_1`, `sc_thread_abi_2`) to serve units built for either.
 - A program selects one binding at link time with `safec build --thread-binding=NAME` (`spec/modules-and-tooling.md` §5); the default comes from the target preset, and the `single` fallback is last in the order of §7.6. Using any OS-binding module links a thread binding too (Q144).
-- **Capability macros.** The header defines `SC_THREAD_PARALLEL` (1 when tasks run on more than one thread; `target.HAS_THREADS` is derived from it) and `SC_HAS_CLOCK` (1 when the binding can sleep and measure a deadline; `target.HAS_CLOCK`). Without `SC_HAS_CLOCK`, `sleep`, `scope timeout(...)` and a timed `select` arm are E200 at the use site, naming the capability (§2, Q142). The table of all capability macros is in `spec/modules-and-tooling.md` §5.
+- **Capability macros.** The header defines `SC_THREAD_PARALLEL` (1 when tasks run on more than one thread; `target.HAS_THREADS` is derived from it) and `SC_HAS_CLOCK` (1 when the binding can sleep and measure a deadline; `target.HAS_CLOCK`). Without `SC_HAS_CLOCK`, `sleep`, `scope timeout(...)` and a timed `select` arm are E200 at the use site, naming the capability (§2, Q142). It also defines `SC_HAS_LOCK_FREE_ATOMIC64` (1 when the `sc_atomic64_*` operations are lock-free; `target.HAS_LOCK_FREE_ATOMIC64`), which is information only and gates nothing (Q170). The table of all capability macros is in `spec/modules-and-tooling.md` §5.
 
 ### 7.2 Opaque storage types
 Each concurrency object has an opaque storage type, embedded inline in the generated C struct of its SafeC type (for example `Mutex(T)` lowers to `struct { sc_mutex_t lock; T value; }`):

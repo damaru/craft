@@ -38,17 +38,18 @@ fn main() -> i32 {
 
 ## 11.3 Channels, `select`, `Mutex`, `RwLock`, and `Atomic`
 
-`std/sync` provides data-owning locks and Go-style channels (`book/examples/ch-11/actor_channel.sc`):
+`std/sync` provides data-owning locks and Go-style channels, and `std/atomic` the atomic cells (`book/examples/ch-11/actor_channel.sc`):
 
 ```
 use sync = include(std/sync.sc);
+use atomic = include(std/atomic.sc);
 
 enum Msg {
     Add(i32),
     Stop,
 }
 
-fn worker(ch: ref(sync.Channel(Msg)), out: ref(sync.Atomic(i32))) -> void {
+fn worker(ch: ref(sync.Channel(Msg)), out: ref(atomic.Atomic(i32))) -> void {
     var acc: i32 = 0;
     while true {
         select {
@@ -58,12 +59,12 @@ fn worker(ch: ref(sync.Channel(Msg)), out: ref(sync.Atomic(i32))) -> void {
             cancelled => { break; }
         }
     }
-    out.store(acc, sync.Ordering.Release);
+    out.store(acc, atomic.Ordering.Release);
 }
 
 fn main() -> i32 {
     const ch = sync.Channel(Msg).new(8);
-    const out = sync.Atomic(i32).new(0);
+    const out = atomic.Atomic(i32).new(0);
     scope {
         const w = start worker(&ch, &out);
         ch.send(Msg.Add(12));
@@ -71,10 +72,10 @@ fn main() -> i32 {
         ch.send(Msg.Stop);
         w.join();
     }
-    return out.load(sync.Ordering.Acquire);
+    return out.load(atomic.Ordering.Acquire);
 }
 ```
 
 - `Mutex(T)` and `RwLock(T)` own their protected `T` and return non-`Send` `Drop` guards (`MutexGuard`, `ReadGuard`, `WriteGuard`) that release automatically on scope exit.
-- `Atomic(T)` supports `Relaxed`, `Acquire`, `Release`, `AcqRel`, and `SeqCst` orderings (`load`, `store`, `swap`, `fetch_add`, `fetch_sub`, `cas`).
+- `Atomic(T)` (in `std/atomic`, always available, Tier 1) supports `Relaxed`, `Acquire`, `Release`, `AcqRel`, and `SeqCst` orderings (`load`, `store`, `swap`, `fetch_add`, `fetch_sub`, `cas`).
 - `select { ... }` waits across `.recv()`, `.send(v)`, `timeout(dur)`, `cancelled`, and `default` arms.
