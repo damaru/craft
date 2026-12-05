@@ -35,7 +35,7 @@ typedef enum Kind {
     E_NUM, E_STR, E_BOOL, E_NULL, E_ID, E_UN, E_BIN, E_CAST, E_DOT,
     E_INDEX, E_SLICE, E_CALL, E_QUOTE, E_SPLICE, E_LAMBDA, E_ARRLIT, E_SLIT, E_FINIT,
     S_BLOCK, S_DECL, S_RETURN, S_WHILE, S_IF, S_MATCH, S_ARM, S_UNSAFE,
-    S_ASSIGN, S_EXPR, S_FOR, S_WHEN,
+    S_ASSIGN, S_EXPR, S_FOR, S_WHEN, S_BREAK, S_CONTINUE,
     X_UNSUPPORTED, X_OR, X_OR_ELSE, X_TRY,
     N_KINDS
 } Kind;
@@ -137,17 +137,29 @@ typedef struct NodeList {
  *   E_SLIT     s: struct name       list: E_FINIT (spec 4.3a struct literal)
  *   E_FINIT    s: field name        a: value
  *   S_BLOCK    list: statements
- *   S_DECL     s: name  flag: 1 for var   a: type or NULL   b: init
- *   S_RETURN   a: expr or NULL
+ *   S_DECL     s: name  flag: 1 for var   a: type or NULL   b: init or NULL (`var x: T;`, language.md 6.1;
+ *              the checker rejects a const or untyped one, and models no zero initialisation yet)
+ *   S_RETURN   a: expr or NULL   flag: 1 for a function body's tail expression (`{ ...; e }`)
  *   S_WHILE    a: cond          b: S_BLOCK
  *   S_IF       a: cond  b: then S_BLOCK  c: else S_BLOCK or NULL
  *   S_MATCH    a: scrutinee     list: S_ARM
  *   S_ARM      s: "default" or integer text   a: S_BLOCK
  *   S_UNSAFE   a: S_BLOCK
- *   S_ASSIGN   s: "=", "+=" or "-="   a: lhs   b: rhs
+ *   S_ASSIGN   s: "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=" or ">>="   a: lhs   b: rhs
  *   S_EXPR     a: expr          flag: 2 for a quote's tail expression (no ';')
  *   S_FOR      s: variable  a: lo  c: hi (exclusive)  b: S_BLOCK
  *   S_WHEN     a: cond  b: S_BLOCK  c: S_BLOCK or NULL
+ *   S_BREAK    (no slots)   unlabelled `break;`
+ *   S_CONTINUE (no slots)   unlabelled `continue;`
+ *   S_ARM      also: c: X_UNSUPPORTED "match guard" (a: guard) or "expression arm" (a is then an S_BLOCK
+ *              holding one S_EXPR)                                                       (gated)
+ *   Gated statements (X_UNSUPPORTED, s: name): "block tail value" (a: expr), "tuple destructuring" and
+ *              "wildcard binder" (let with such a binder; a: type, b: init, list: binder names),
+ *              "labelled break"/"labelled continue" (a: E_ID), "defer" (a: E_ID or NULL, b: block),
+ *              "scope" (a: timeout expr or NULL, b: block), "goto" (a: E_ID), "asm" (list: E_STR, args),
+ *              "local item" (a: item), "label"/"loop label" (a: E_ID, b: stmt), "decreases" (a: loop,
+ *              b: measure), "C-style for" (a: init, c: cond, list: step, b: body), "inclusive range for"
+ *              and "for over an iterator" (a: S_FOR with c = hi or NULL).
  *   X_UNSUPPORTED  s: construct name (a, b: the parsed operands, for the dump only)
  *   X_OR       a: lhs   b: fallback expr           (`a or b`, level 11; gated as E499)
  *   X_OR_ELSE  a: lhs   s: binder or NULL  b: S_BLOCK   (`a or else [(p)] { }`; gated as E499)

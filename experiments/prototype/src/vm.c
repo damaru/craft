@@ -57,6 +57,9 @@ static Value eval_typed(Vm *vm, const Node *e, const Node *tn);
 static Value coerce(Vm *vm, const Node *tn, Value v, const Node *at);
 static int exec(Vm *vm, const Node *s);
 static int exec_block(Vm *vm, const Node *b);
+
+/* exec and exec_block return 0 (fell through), 1 (return ran), or a pending break or continue. */
+enum { EX_BREAK = 2, EX_CONTINUE = 3 };
 static Value eval_quote(Vm *vm, const Node *q, Cat want);
 static Node *inst_any(Vm *vm, const Node *n);
 static void inst_list(Vm *vm, const NodeList *src, NodeList *dst);
@@ -900,6 +903,8 @@ static Value call_fn(Vm *vm, const Node *f, const Node *call, Value *args, int n
         declare(vm, p->s, coerce(vm, p->a, args[i], call), 0);
     }
     ran = exec_block(vm, f->b);
+    if (ran > 1)
+        failn(vm, f, "'break' or 'continue' outside a loop in compile-time function @%s", f->s);
     rv = ran ? vm->fr[vm->nfr - 1].ret : mkval(V_VOID);
     vm->nfr--;
     vm->nvars = base;
@@ -1237,7 +1242,12 @@ static int exec(Vm *vm, const Node *s)
                 failn(vm, s, "cannot assign %s to '%s' of type %s", vdesc(r), s->a->s, vdesc(x->v));
             x->v = r;
         } else {
-            x->v = binop(vm, s, s->s[0] == '+' ? "+" : "-", x->v, r);
+            char op[4];
+            size_t n = strlen(s->s) - 1;
+
+            memcpy(op, s->s, n);
+            op[n] = '\0';
+            x->v = binop(vm, s, op, x->v, r);
         }
         return 0;
     }
@@ -1255,10 +1265,15 @@ static int exec(Vm *vm, const Node *s)
     }
     case S_WHILE:
         for (;;) {
+            int r;
+
             if (!need_bool(vm, s->a, eval(vm, s->a)))
                 return 0;
-            if (exec_block(vm, s->b))
+            r = exec_block(vm, s->b);
+            if (r == 1)
                 return 1;
+            if (r == EX_BREAK)
+                return 0;
             tick(vm, s);
         }
     case S_FOR: {
@@ -1271,13 +1286,17 @@ static int exec(Vm *vm, const Node *s)
         for (;;) {
             Value cur = vm->vars[mark].v;
             int more = lo.k == V_U64 ? cur.as.u < hi.as.u : cur.as.i < hi.as.i;
+            int r;
 
             if (!more)
                 break;
-            if (exec_block(vm, s->b)) {
+            r = exec_block(vm, s->b);
+            if (r == 1) {
                 vm->nvars = mark;
                 return 1;
             }
+            if (r == EX_BREAK)
+                break;
             tick(vm, s);
             vm->vars[mark].v = lo.k == V_U64 ? vuint(cur.as.u + 1) : vint(cur.as.i + 1);
         }
@@ -1323,6 +1342,10 @@ static int exec(Vm *vm, const Node *s)
     }
     case S_UNSAFE:
         return exec_block(vm, s->a);
+    case S_BREAK:
+        return EX_BREAK;
+    case S_CONTINUE:
+        return EX_CONTINUE;
     default: break;
     }
     failn(vm, s, "statement is not supported in compile-time code");

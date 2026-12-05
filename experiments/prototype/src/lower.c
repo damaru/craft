@@ -33,6 +33,13 @@ typedef struct Scope {
     int n, cap;
 } Scope;
 
+/* An enclosing loop: break and continue are gotos to labels the loop emits when used (a C break
+   inside a match's switch would leave only the switch). nsc is the scope depth at the loop. */
+typedef struct LoopCtx {
+    struct LoopCtx *up;
+    int nsc, id, brk, cont;
+} LoopCtx;
+
 typedef struct Lw {
     Arena *ar;
     const Node *prog;
@@ -53,6 +60,7 @@ typedef struct Lw {
     const Node **st;
     int nst, capst;
     int nloop;
+    LoopCtx *loop;
 } Lw;
 
 static const char *const c_reserved[] = {
@@ -658,6 +666,18 @@ static int scopes_own(const Lw *lw)
     return 0;
 }
 
+/* break or continue: the live owners of the scopes inside the loop are dropped, then the jump. */
+static void loop_jump(Lw *lw, Sb *o, int ind, int is_break)
+{
+    LoopCtx *lc = lw->loop;
+
+    for (int k = lw->nsc - 1; k >= lc->nsc; k--)
+        scope_drop(lw, o, ind, &lw->sc[k]);
+    if (is_break) lc->brk = 1;
+    else lc->cont = 1;
+    line(o, ind, "goto safec_%s%d;", is_break ? "brk" : "cont", lc->id);
+}
+
 /* A place that is not moved: an owner name is read as is (its flag is kept). */
 static const char *place_ex(Lw *lw, const Node *e)
 {
@@ -1218,6 +1238,41 @@ static void assign_owner(Lw *lw, Sb *o, const Node *s, int ind)
     line(o, ind, "}");
 }
 
+/* while and for-in-range. The labels are emitted only when a break or continue used them: `cont`
+   ends the body (a for loop's step runs next), `brk` follows the loop. */
+static void loop_stmt(Lw *lw, Sb *o, const Node *s, int ind)
+{
+    LoopCtx lc = {lw->loop, lw->nsc, lw->nloop++, 0, 0};
+    int in = ind;
+
+    lw->loop = &lc;
+    if (s->kind == S_WHILE) {
+        line(o, ind, "while (%s) {", ex(lw, s->a));
+    } else {
+        const Type *t = tyn(lw, s);
+        const char *hi = mkf(lw, "safec_hi%d", lw->nloop++);
+        const char *v = cname(lw, s->s);
+
+        line(o, ind, "{");
+        line(o, ind + 1, "%s %s = %s;", ctype(lw, t, s->line), hi, ex(lw, s->c));
+        line(o, ind + 1, "for (%s %s = %s; %s < %s; %s++) {", ctype(lw, t, s->line), v,
+             ex(lw, s->a), v, hi, v);
+        in = ind + 1;
+    }
+    body(lw, o, s->b, in + 1);
+    if (lc.cont)
+        line(o, in + 1, "safec_cont%d: ;", lc.id);
+    line(o, in, "}");
+    if (s->kind == S_FOR) {
+        if (lc.brk)
+            line(o, ind + 1, "safec_brk%d: ;", lc.id);
+        line(o, ind, "}");
+    } else if (lc.brk) {
+        line(o, ind, "safec_brk%d: ;", lc.id);
+    }
+    lw->loop = lc.up;
+}
+
 static void stmt(Lw *lw, Sb *o, const Node *s, int ind)
 {
     switch (s->kind) {
@@ -1255,9 +1310,11 @@ static void stmt(Lw *lw, Sb *o, const Node *s, int ind)
         }
         return;
     case S_WHILE:
-        line(o, ind, "while (%s) {", ex(lw, s->a));
-        body(lw, o, s->b, ind + 1);
-        line(o, ind, "}");
+        loop_stmt(lw, o, s, ind);
+        return;
+    case S_BREAK:
+    case S_CONTINUE:
+        loop_jump(lw, o, ind, s->kind == S_BREAK);
         return;
     case S_IF:
         line(o, ind, "if (%s) {", ex(lw, s->a));
@@ -1307,6 +1364,17 @@ static void stmt(Lw *lw, Sb *o, const Node *s, int ind)
             line(o, ind, "}");
             return;
         }
+        if ((s->s[0] == '<' || s->s[0] == '>') && ty_is_int(tyn(lw, s->a))) {
+            const Type *t = tyn(lw, s->a);
+            const char *p = mkf(lw, "safec_p%d", lw->nloop++);
+
+            line(o, ind, "{");
+            line(o, ind + 1, "%s *%s = &(%s);", ctype(lw, t, s->line), p, l);
+            line(o, ind + 1, "*%s = %s(*%s, %s);", p,
+                 need_shift(lw, t, tyn(lw, s->b), s->line, s->s[0]), p, r);
+            line(o, ind, "}");
+            return;
+        }
         line(o, ind, "%s %s %s;", l, s->s, r);
         return;
     }
@@ -1319,17 +1387,7 @@ static void stmt(Lw *lw, Sb *o, const Node *s, int ind)
         line(o, ind, "}");
         return;
     case S_FOR: {
-        const Type *t = tyn(lw, s);
-        const char *hi = mkf(lw, "safec_hi%d", lw->nloop++);
-        const char *v = cname(lw, s->s);
-
-        line(o, ind, "{");
-        line(o, ind + 1, "%s %s = %s;", ctype(lw, t, s->line), hi, ex(lw, s->c));
-        line(o, ind + 1, "for (%s %s = %s; %s < %s; %s++) {", ctype(lw, t, s->line), v,
-             ex(lw, s->a), v, hi, v);
-        body(lw, o, s->b, ind + 2);
-        line(o, ind + 1, "}");
-        line(o, ind, "}");
+        loop_stmt(lw, o, s, ind);
         return;
     }
     case S_UNSAFE:

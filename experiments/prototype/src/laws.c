@@ -863,7 +863,8 @@ static int exec(Ctx *c, const Node *s)
         if (c->err || !dst) return 0;
         if (strcmp(s->s, "=") == 0) *dst = lv_copy(c, rhs);
         else if (strcmp(s->s, "+=") == 0) dst->i = (long long)((ull)dst->i + (ull)rhs.i);
-        else dst->i = (long long)((ull)dst->i - (ull)rhs.i);
+        else if (strcmp(s->s, "-=") == 0) dst->i = (long long)((ull)dst->i - (ull)rhs.i);
+        else fail(c, s->line, "this compound assignment is not supported by the law evaluator");
         return 0;
     }
     case S_IF: {

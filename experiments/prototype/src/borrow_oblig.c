@@ -579,6 +579,18 @@ static void ev_stmt(Gen *g, List *l, const Node *s)
     case S_FOR:
         unsupported(g, s, "for");
         return;
+    case S_BREAK:
+    case S_CONTINUE:
+        /* The event lists have no jump edges: a path that leaves a loop early would be analysed as if
+           it ran the rest of the body, which can hide a use after free past the loop. With no
+           owner or borrow in scope there is nothing to track, so the jump is not an event. */
+        for (int i = 0; i < g->fn->nsyms; i++)
+            if (!g->fn->syms[i].hidden) {
+                gen_error(g, s->line, "break and continue are not in the M5 borrow subset "
+                          "while an owner or borrow is in scope");
+                break;
+            }
+        return;
     case S_MATCH: {
         Ev *ev = new_ev(g, EV_MATCH, s->line, -1, 0);
         int n = s->list.n;

@@ -958,8 +958,30 @@ static Node *or_level(Parser *p)
     return n;
 }
 
-/* An expression in a context that allows struct literals (parentheses, brackets, arguments, bodies). */
-static Node *expr(Parser *p)
+static int is_assign_op(const Tok *t)
+{
+    static const char *const ops[] = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", NULL};
+
+    for (int i = 0; ops[i]; i++)
+        if (tokis(t, ops[i]))
+            return 1;
+    return 0;
+}
+
+/* Assignment is a statement (grammar.md 2.6): an assignment operator after an expression anywhere
+   else (`x = y = 1`, `if (x = 1)`) is E107. */
+static void no_assign(Parser *p)
+{
+    const Tok *t = peek(p);
+
+    if (is_assign_op(t))
+        failc(p, 107, t->line, "'%.*s' is an assignment, which is a statement, not an expression "
+              "(use '==' to compare)", (int)t->len, t->p);
+}
+
+/* An expression in a context that allows struct literals (parentheses, brackets, arguments, bodies),
+   or the place at the start of an assignment statement (the caller handles the operator). */
+static Node *lhs_expr(Parser *p)
 {
     int ns = p->nostruct;
     Node *e;
@@ -970,16 +992,55 @@ static Node *expr(Parser *p)
     return e;
 }
 
+static Node *expr(Parser *p)
+{
+    Node *e = lhs_expr(p);
+
+    no_assign(p);
+    return e;
+}
+
 /* ---- statements --------------------------------------------------------- */
+
+/* A block: statements and an optional tail expression (grammar.md 2.6, language.md 8.2). The tail of
+   a function body is its return value (S_RETURN, flag 1); the tail of a quote body stays S_EXPR
+   flag 2; any other tail value is not modelled (X_UNSUPPORTED "block tail value"). */
+static Node *block_x(Parser *p, int fnbody)
+{
+    Node *b = mk(p, S_BLOCK, peek(p)->line);
+    Node *l;
+
+    expect(p, "{");
+    while (!accept(p, "}")) {
+        if (accept(p, ";"))
+            continue;
+        list_push(p->ar, &b->list, stmt(p));
+    }
+    if (b->list.n == 0 || p->quote)
+        return b;
+    l = b->list.v[b->list.n - 1];
+    if (l->kind != S_EXPR || l->flag != 2)
+        return b;
+    if (fnbody) {
+        l->kind = S_RETURN;
+        l->flag = 1;
+    } else {
+        Node *u = unsupported(p, "block tail value", l->line);
+
+        u->a = l->a;
+        b->list.v[b->list.n - 1] = u;
+    }
+    return b;
+}
 
 static Node *block(Parser *p)
 {
-    Node *b = mk(p, S_BLOCK, peek(p)->line);
+    return block_x(p, 0);
+}
 
-    expect(p, "{");
-    while (!accept(p, "}"))
-        list_push(p->ar, &b->list, stmt(p));
-    return b;
+static Node *fn_body(Parser *p)
+{
+    return block_x(p, 1);
 }
 
 static const char *arm_pattern(Parser *p, int neg, const Tok *num)
@@ -1004,7 +1065,57 @@ static Node *head_expr(Parser *p)
     p->nostruct = 1;
     e = or_level(p);
     p->nostruct = ns;
+    no_assign(p);
     return e;
+}
+
+/* The pattern of a match arm (grammar.md 2.7). G6 keeps the prototype's patterns: an integer literal,
+   optionally negative (the text goes to arm->s). G8 replaces this with the full pattern grammar. */
+static void pattern(Parser *p, Node *a)
+{
+    int neg = accept(p, "-");
+    const Tok *num = take(p);
+
+    if (num->kind != TK_NUM)
+        fail(p, num->line, "match arm needs an integer literal or default");
+    a->s = arm_pattern(p, neg, num);
+}
+
+/* arm = arm_head "=>" ( block | expr "," ); arm_head = "default" | pattern [ "if" expr ].
+   A guard and an expression arm are parsed and gated (arm->c). */
+static Node *arm(Parser *p)
+{
+    Node *a = mk(p, S_ARM, peek(p)->line);
+    const Tok *t = peek(p);
+
+    if (accept(p, "default")) {
+        a->s = "default";
+        if (tokis(peek(p), "if"))
+            fail(p, peek(p)->line, "the default arm takes no guard (spec Q121)");
+    } else {
+        pattern(p, a);
+        if (tokis(peek(p), "if")) {
+            take(p);
+            a->c = unsupported(p, "match guard", t->line);
+            a->c->a = expr(p);
+        }
+    }
+    expect(p, "=>");
+    if (tokis(peek(p), "{")) {
+        a->a = block(p);
+        accept(p, ",");
+    } else {
+        Node *b = mk(p, S_BLOCK, peek(p)->line);
+        Node *s = mk(p, S_EXPR, peek(p)->line);
+
+        s->a = expr(p);
+        list_push(p->ar, &b->list, s);
+        a->a = b;
+        if (!a->c)
+            a->c = unsupported(p, "expression arm", s->line);
+        expect(p, ",");
+    }
+    return a;
 }
 
 static Node *match_stmt(Parser *p, int line)
@@ -1013,45 +1124,81 @@ static Node *match_stmt(Parser *p, int line)
 
     n->a = head_expr(p);
     expect(p, "{");
-    while (!accept(p, "}")) {
-        Node *arm = mk(p, S_ARM, peek(p)->line);
+    while (!accept(p, "}"))
+        list_push(p->ar, &n->list, arm(p));
+    return n;
+}
 
-        if (accept(p, "default")) {
-            arm->s = "default";
+/* binder = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")"; a tuple binder is parsed
+   into the list of host (nested binders are X_UNSUPPORTED "tuple binder"). */
+static void tuple_binder(Parser *p, Node *host)
+{
+    const Tok *open = take(p);
+
+    for (;;) {
+        const Tok *t = peek(p);
+        Node *b;
+
+        if (tokis(t, "(")) {
+            b = unsupported(p, "tuple binder", t->line);
+            tuple_binder(p, b);
         } else {
-            int neg = accept(p, "-");
-            const Tok *num = take(p);
-
-            if (num->kind != TK_NUM)
-                fail(p, num->line, "match arm needs an integer literal or default");
-            arm->s = arm_pattern(p, neg, num);
+            b = mk(p, E_ID, t->line);
+            b->s = tokis(t, "_") ? (take(p), "_") : id(p);
         }
-        expect(p, "=>");
-        arm->a = block(p);
-        list_push(p->ar, &n->list, arm);
-        accept(p, ",");
+        list_push(p->ar, &host->list, b);
+        if (!accept(p, ","))
+            break;
+        if (tokis(peek(p), ")"))
+            break;
+    }
+    expect(p, ")");
+    if (host->list.n < 2)
+        failc(p, 111, open->line, "a tuple binder has two or more names");
+}
+
+/* let_stmt = ("const" | "var") binder [":" type] ["=" expr] ";". `semi` is 0 for a C-style for
+   initialiser, which needs the "=" and has no ";". A tuple or "_" binder is gated. Whether a missing
+   initialiser is allowed (Zeroable, language.md 6.1) is the checker's. */
+static Node *decl_core(Parser *p, const Tok *kw, int semi)
+{
+    const Tok *bt;
+    const char *what = NULL;
+    Node *n, *host = NULL;
+    const char *name = NULL;
+
+    take(p);
+    bt = peek(p);
+    if (tokis(bt, "(")) {
+        what = "tuple destructuring";
+        host = unsupported(p, what, kw->line);
+        tuple_binder(p, host);
+    } else if (tokis(bt, "_")) {
+        take(p);
+        what = "wildcard binder";
+        host = unsupported(p, what, kw->line);
+    } else {
+        name = id(p);
+    }
+    n = host ? host : mk(p, S_DECL, kw->line);
+    n->flag = tokis(kw, "var");
+    n->s = name ? name : what;
+    if (accept(p, ":"))
+        n->a = type_(p);
+    if (semi) {
+        if (accept(p, "="))
+            n->b = expr(p);
+        expect(p, ";");
+    } else {
+        expect(p, "=");
+        n->b = expr(p);
     }
     return n;
 }
 
 static Node *decl_stmt(Parser *p, const Tok *kw)
 {
-    Node *n;
-
-    take(p);
-    n = mk(p, S_DECL, kw->line);
-    n->flag = tokis(kw, "var");
-    n->s = id(p);
-    if (accept(p, ":"))
-        n->a = type_(p);
-    if (n->a && tokis(peek(p), ";")) {
-        n->b = NULL;
-    } else {
-        expect(p, "=");
-        n->b = expr(p);
-    }
-    expect(p, ";");
-    return n;
+    return decl_core(p, kw, 1);
 }
 
 static Node *if_stmt(Parser *p, int line)
@@ -1074,40 +1221,228 @@ static Node *if_stmt(Parser *p, int line)
     return n;
 }
 
+/* `decreases ( expr )` after a loop head, or NULL (a measure is gated, not modelled). */
+static Node *decreases(Parser *p)
+{
+    Node *e;
+
+    if (!tokis(peek(p), "decreases") || !tokis(peek1(p), "("))
+        return NULL;
+    take(p);
+    expect(p, "(");
+    e = expr(p);
+    expect(p, ")");
+    return e;
+}
+
+/* A loop with a `decreases` clause is gated whole (the measure is verified by the proof tools). */
+static Node *with_measure(Parser *p, Node *loop, Node *dec, int line)
+{
+    Node *u;
+
+    if (!dec)
+        return loop;
+    u = unsupported(p, "decreases", line);
+    u->a = loop;
+    u->b = dec;
+    return u;
+}
+
+/* place assign_op expr, the operator not yet taken; `semi` 1 expects the ";". */
+static Node *assign_rest(Parser *p, Node *lhs, int semi)
+{
+    const Tok *op = take(p);
+    Node *n = mk(p, S_ASSIGN, op->line);
+
+    n->s = text(p, op);
+    n->a = lhs;
+    n->b = expr(p);
+    if (semi)
+        expect(p, ";");
+    return n;
+}
+
+/* for_init / for_step: a place assignment, with the operator required. */
+static Node *for_assign(Parser *p)
+{
+    Node *lhs = lhs_expr(p);
+
+    if (!is_assign_op(peek(p)))
+        unexpected(p, peek(p), "an assignment operator");
+    return assign_rest(p, lhs, 0);
+}
+
+/* for ( [init] ; [cond] ; [step] ) [decreases] block: gated "C-style for" (a: init, c: cond,
+   list: step, b: body). */
+static Node *cfor_stmt(Parser *p, int line)
+{
+    Node *n = unsupported(p, "C-style for", line);
+    Node *dec;
+    const Tok *t;
+
+    expect(p, "(");
+    t = peek(p);
+    if (tokis(t, "const") || tokis(t, "var"))
+        n->a = decl_core(p, t, 0);
+    else if (!tokis(t, ";"))
+        n->a = for_assign(p);
+    expect(p, ";");
+    if (!tokis(peek(p), ";"))
+        n->c = expr(p);
+    expect(p, ";");
+    if (!tokis(peek(p), ")"))
+        list_push(p->ar, &n->list, for_assign(p));
+    expect(p, ")");
+    dec = decreases(p);
+    n->b = block(p);
+    return with_measure(p, n, dec, line);
+}
+
+/* for ident in lo..hi is S_FOR; `..=` and `for x in expr` (iterator) are gated around it. */
+static Node *for_stmt(Parser *p, int line)
+{
+    Node *n, *u = NULL, *dec;
+
+    if (tokis(peek(p), "("))
+        return cfor_stmt(p, line);
+    n = mk(p, S_FOR, line);
+    n->s = id(p);
+    expect(p, "in");
+    n->a = head_expr(p);
+    if (accept(p, "..")) {
+        n->c = head_expr(p);
+    } else if (accept(p, "..=")) {
+        u = unsupported(p, "inclusive range for", line);
+        n->c = head_expr(p);
+    } else {
+        u = unsupported(p, "for over an iterator", line);
+    }
+    dec = decreases(p);
+    n->b = block(p);
+    if (u)
+        u->a = n;
+    return with_measure(p, u ? u : n, dec, line);
+}
+
+static Node *while_stmt(Parser *p, int line)
+{
+    Node *n = mk(p, S_WHILE, line);
+    Node *dec;
+
+    n->a = head_expr(p);
+    dec = decreases(p);
+    n->b = block(p);
+    return with_measure(p, n, dec, line);
+}
+
+/* when ( const_expr ) block [ else ( when_form | block ) ]; the nested when is wrapped in a block. */
+static Node *when_stmt(Parser *p, int line)
+{
+    Node *n = mk(p, S_WHEN, line);
+
+    take(p);
+    expect(p, "(");
+    n->a = expr(p);
+    expect(p, ")");
+    n->b = block(p);
+    if (accept(p, "else")) {
+        if (tokis(peek(p), "when") && tokis(peek1(p), "(")) {
+            Node *w = mk(p, S_BLOCK, peek(p)->line);
+
+            list_push(p->ar, &w->list, when_stmt(p, peek(p)->line));
+            n->c = w;
+        } else {
+            n->c = block(p);
+        }
+    }
+    return n;
+}
+
+/* defer, scope, goto and asm: parsed in full, gated as X_UNSUPPORTED named after the statement. */
+static Node *gated_stmt(Parser *p, const Tok *t)
+{
+    Node *n;
+
+    if (tokis(t, "defer")) {
+        take(p);
+        n = unsupported(p, "defer", t->line);
+        if (accept(p, "(")) {
+            n->a = mk(p, E_ID, peek(p)->line);
+            n->a->s = id(p);
+            expect(p, ")");
+        }
+        n->b = block(p);
+        return n;
+    }
+    if (tokis(t, "scope")) {
+        take(p);
+        n = unsupported(p, "scope", t->line);
+        if (tokis(peek(p), "timeout") && tokis(peek1(p), "(")) {
+            take(p);
+            expect(p, "(");
+            n->a = expr(p);
+            expect(p, ")");
+        }
+        n->b = block(p);
+        return n;
+    }
+    if (tokis(t, "goto")) {
+        take(p);
+        n = unsupported(p, "goto", t->line);
+        n->a = mk(p, E_ID, peek(p)->line);
+        n->a->s = id(p);
+        expect(p, ";");
+        return n;
+    }
+    take(p);
+    n = unsupported(p, "asm", t->line);
+    expect(p, "(");
+    if (peek(p)->kind != TK_STR)
+        unexpected(p, peek(p), "a string literal");
+    list_push(p->ar, &n->list, mk(p, E_STR, peek(p)->line));
+    n->list.v[0]->s = text(p, take(p));
+    while (accept(p, ","))
+        list_push(p->ar, &n->list, expr(p));
+    expect(p, ")");
+    expect(p, ";");
+    return n;
+}
+
+/* A named item inside a block (grammar.md 2.6 `item`); local items are not modelled. */
+static int item_start(Parser *p, const Tok *t)
+{
+    if (tokis(t, "fn") || tokis(t, "struct") || tokis(t, "enum") || tokis(t, "union") ||
+        tokis(t, "type") || tokis(t, "extern") || tokis(t, "pub") || tokis(t, "use"))
+        return 1;
+    if (tokis(t, "unsafe") && (tokis(peek1(p), "fn") || tokis(peek1(p), "extern")))
+        return 1;
+    return (tokis(t, "requirement") || tokis(t, "satisfy") || tokis(t, "law")) &&
+           peek1(p)->kind == TK_ID && !is_reserved(peek1(p));
+}
+
 static Node *stmt(Parser *p)
 {
     const Tok *t = peek(p);
     Node *n;
     Node *lhs;
-    const Tok *op;
 
     foreign_word(p, t);
-    if (tokis(t, "when") && tokis(peek1(p), "(")) {
-        take(p);
-        n = mk(p, S_WHEN, t->line);
-        expect(p, "(");
-        n->a = expr(p);
-        expect(p, ")");
-        n->b = block(p);
-        if (accept(p, "else"))
-            n->c = block(p);
-        return n;
-    }
+    if (tokis(t, "when") && tokis(peek1(p), "("))
+        return when_stmt(p, t->line);
     if (tokis(t, "select") && tokis(peek1(p), "{")) {
         take(p);
         skip_tree(p);
         return unsupported(p, "select", t->line);
     }
+    if (tokis(t, ";")) {
+        take(p);
+        return mk(p, S_BLOCK, t->line);
+    }
+    if (tokis(t, "{"))
+        return block(p);
     if (tokis(t, "for")) {
         take(p);
-        n = mk(p, S_FOR, t->line);
-        n->s = id(p);
-        expect(p, "in");
-        n->a = head_expr(p);
-        expect(p, "..");
-        n->c = head_expr(p);
-        n->b = block(p);
-        return n;
+        return for_stmt(p, t->line);
     }
     if (tokis(t, "const") || tokis(t, "var"))
         return decl_stmt(p, t);
@@ -1120,12 +1455,25 @@ static Node *stmt(Parser *p)
         }
         return n;
     }
+    if (tokis(t, "break") || tokis(t, "continue")) {
+        int brk = tokis(t, "break");
+
+        take(p);
+        if (!tokis(peek(p), ";")) {
+            n = unsupported(p, brk ? "labelled break" : "labelled continue", t->line);
+            n->a = mk(p, E_ID, peek(p)->line);
+            n->a->s = id(p);
+            expect(p, ";");
+            return n;
+        }
+        take(p);
+        return mk(p, brk ? S_BREAK : S_CONTINUE, t->line);
+    }
+    if (tokis(t, "defer") || tokis(t, "scope") || tokis(t, "goto") || tokis(t, "asm"))
+        return gated_stmt(p, t);
     if (tokis(t, "while")) {
         take(p);
-        n = mk(p, S_WHILE, t->line);
-        n->a = head_expr(p);
-        n->b = block(p);
-        return n;
+        return while_stmt(p, t->line);
     }
     if (tokis(t, "if")) {
         take(p);
@@ -1135,33 +1483,35 @@ static Node *stmt(Parser *p)
         take(p);
         return match_stmt(p, t->line);
     }
-    if (tokis(t, "unsafe")) {
+    if (tokis(t, "unsafe") && tokis(peek1(p), "{")) {
         take(p);
         n = mk(p, S_UNSAFE, t->line);
         n->a = block(p);
         return n;
     }
-    lhs = expr(p);
-    op = peek(p);
-    if (tokis(op, "&=") || tokis(op, "|=") || tokis(op, "^=") || tokis(op, "<<=") || tokis(op, ">>=")) {
-        take(p);
-        expr(p);
-        expect(p, ";");
-        return unsupported(p, "bitwise compound assignment", t->line);
-    }
-    if (tokis(op, "=") || tokis(op, "+=") || tokis(op, "-=") || tokis(op, "*=") || tokis(op, "/=") ||
-        tokis(op, "%=")) {
-        take(p);
-        n = mk(p, S_ASSIGN, op->line);
-        n->s = text(p, op);
-        n->a = lhs;
-        n->b = expr(p);
-        expect(p, ";");
+    if (item_start(p, t)) {
+        n = unsupported(p, "local item", t->line);
+        n->a = item(p);
         return n;
     }
+    if (t->kind == TK_ID && !is_reserved(t) && tokis(peek1(p), ":")) {
+        const Tok *nx = &p->t.v[p->i + 2 < p->t.n ? p->i + 2 : p->i + 1];
+        int loop = tokis(nx, "while") || tokis(nx, "for");
+
+        take(p);
+        take(p);
+        n = unsupported(p, loop ? "loop label" : "label", t->line);
+        n->a = mk(p, E_ID, t->line);
+        n->a->s = text(p, t);
+        n->b = stmt(p);
+        return n;
+    }
+    lhs = lhs_expr(p);
+    if (is_assign_op(peek(p)))
+        return assign_rest(p, lhs, 1);
     n = mk(p, S_EXPR, t->line);
     n->a = lhs;
-    if (p->quote && tokis(peek(p), "}")) {
+    if (tokis(peek(p), "}")) {
         n->flag = 2;
         return n;
     }
@@ -1787,7 +2137,7 @@ static Node *fn_decl(Parser *p, int in_extern)
     if (head) {
         if (!tokis(peek(p), "{"))
             fail(p, peek(p)->line, "a method needs a body");
-        n->b = block(p);
+        n->b = fn_body(p);
         return head;
     }
     if (accept(p, ";")) {
@@ -1801,7 +2151,7 @@ static Node *fn_decl(Parser *p, int in_extern)
         fail(p, start->line, "a function in an extern block has no body; it is declared with ';' (spec 13.3)");
     if (n->variadic)
         fail(p, start->line, "'...' is allowed only in a foreign declaration (no body)");
-    n->b = block(p);
+    n->b = fn_body(p);
     return n;
 }
 

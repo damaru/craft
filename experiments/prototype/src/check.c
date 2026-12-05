@@ -31,6 +31,7 @@ typedef struct Ck {
     int nmark, capmark;
     const Type *ret;
     int blk_unsafe;
+    int loops;          /* enclosing loops of the statement being checked (break and continue) */
 } Ck;
 
 struct Pat {
@@ -1238,7 +1239,10 @@ static void decl_stmt(Ck *ck, const Node *s)
     char bn[160];
 
     if (!s->b) {
-        if (!is_err(dt) && move_only(ck, dt, 0)) {
+        if (!dt) {
+            err_at(ck, s->line, "'%s' needs a type or an initializer (spec 6.1)", s->s);
+            dt = err_ty();
+        } else if (!is_err(dt) && move_only(ck, dt, 0)) {
             tname(dt, bn, sizeof bn);
             err_at(ck, s->line, "'%s' of type %s is declared without an initializer: an own(T) must be given "
                    "an initial value (spec Q44)", s->s, bn);
@@ -1246,7 +1250,7 @@ static void decl_stmt(Ck *ck, const Node *s)
             err_at(ck, s->line, "'%s' is declared without an initializer: not supported by the prototype "
                    "(spec 6.1)", s->s);
         }
-        declare(ck, s->s, dt ? dt : err_ty(), s->flag, s->line);
+        declare(ck, s->s, dt, s->flag, s->line);
         return;
     }
     const Type *it = expr(ck, s->b, dt);
@@ -1292,6 +1296,8 @@ static void assign_stmt(Ck *ck, const Node *s)
     const Node *l = s->a;
     const Type *lt, *rt;
     char why[128], b1[160], b2[160];
+    int bitop = s->s[0] == '&' || s->s[0] == '|' || s->s[0] == '^';
+    int shift = s->s[0] == '<' || s->s[0] == '>';
 
     if (!is_place(l)) {
         err_at(ck, s->line, "left side of '%s' is not a place", s->s);
@@ -1299,7 +1305,7 @@ static void assign_stmt(Ck *ck, const Node *s)
         return;
     }
     lt = expr(ck, l, NULL);
-    rt = expr(ck, s->b, lt);
+    rt = expr(ck, s->b, shift ? NULL : lt);
     move_out_check(ck, s->b, rt);
     if (is_err(lt) || is_err(rt))
         return;
@@ -1316,6 +1322,22 @@ static void assign_stmt(Ck *ck, const Node *s)
     }
     if ((s->s[0] == '/' || s->s[0] == '%') && zero_div(ck, s->b))
         err_at(ck, s->line, "%s by a constant zero", s->s[0] == '/' ? "division" : "remainder");
+    if (bitop || shift) {
+        CVal c;
+
+        if (!ty_is_int(lt)) {
+            err_at(ck, s->line, "operator '%s' does not apply to %s", s->s, b1);
+        } else if (shift) {
+            if (!ty_is_int(rt))
+                err_at(ck, s->line, "shift count of '%s' must be an integer, got %s", s->s, b2);
+            else if (ck_const(ck, s->b, &c, 0) && shift_bad(&c, ty_bits(lt->k)))
+                err_at(ck, s->line, "shift count is out of range for a %d-bit operand (a constant shift traps)",
+                       ty_bits(lt->k));
+        } else if (!ty_eq(lt, rt)) {
+            err_at(ck, s->line, "operands of '%s' have different types: %s and %s", s->s, b1, b2);
+        }
+        return;
+    }
     if (ty_is_numeric(lt) && ty_eq(lt, rt))
         return;
     if (lt->k == TY_PTR && ty_is_int(rt) && (s->s[0] == '+' || s->s[0] == '-')) {
@@ -1341,7 +1363,11 @@ static void return_stmt(Ck *ck, const Node *s)
     t = expr(ck, s->a, ck->ret);
     move_out_check(ck, s->a, t);
     if (ck->ret->k == TY_VOID) {
-        err_at(ck, s->line, "return with a value in a void function");
+        if (s->flag == 1)
+            err_at(ck, s->line, "the function body ends in an expression, but the function returns void: "
+                   "end it with ';' (spec 8.2)");
+        else
+            err_at(ck, s->line, "return with a value in a void function");
         return;
     }
     if (!ty_assignable(t, ck->ret)) {
@@ -1414,7 +1440,9 @@ static void for_stmt(Ck *ck, const Node *s)
     set_ty(s, lt);
     push_scope(ck);
     declare(ck, s->s, lt, 0, s->line);
+    ck->loops++;
     block(ck, s->b);
+    ck->loops--;
     pop_scope(ck);
 }
 
@@ -1509,7 +1537,9 @@ static void stmt_impl(Ck *ck, const Node *s)
         break;
     case S_WHILE:
         cond(ck, s->a);
+        ck->loops++;
         block(ck, s->b);
+        ck->loops--;
         break;
     case S_MATCH:
         match_stmt(ck, s);
@@ -1521,6 +1551,11 @@ static void stmt_impl(Ck *ck, const Node *s)
         break;
     case S_FOR:
         for_stmt(ck, s);
+        break;
+    case S_BREAK:
+    case S_CONTINUE:
+        if (!ck->loops)
+            err_at(ck, s->line, "'%s' outside a loop", s->kind == S_BREAK ? "break" : "continue");
         break;
     default:
         err_at(ck, s->line, "unsupported statement");
@@ -1614,6 +1649,7 @@ static void check_fn(Ck *ck, const Node *f)
     push_scope(ck);
     ck->ret = resolve_quiet(ck, f->a);
     ck->blk_unsafe = 0;
+    ck->loops = 0;
     for (int i = 0; i < f->list.n; i++) {
         const Node *p = f->list.v[i];
 

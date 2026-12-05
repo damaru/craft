@@ -172,7 +172,8 @@ static const char *const KIND_NAME[N_KINDS] = {
     [S_BLOCK] = "block", [S_DECL] = "decl", [S_RETURN] = "return",
     [S_WHILE] = "while", [S_IF] = "if", [S_MATCH] = "match", [S_ARM] = "arm",
     [S_UNSAFE] = "unsafe", [S_ASSIGN] = "assign", [S_EXPR] = "expr-stmt",
-    [S_FOR] = "for", [S_WHEN] = "when", [X_UNSUPPORTED] = "unsupported",
+    [S_FOR] = "for", [S_WHEN] = "when", [S_BREAK] = "break", [S_CONTINUE] = "continue",
+    [X_UNSUPPORTED] = "unsupported",
     [X_OR] = "or-fallback", [X_OR_ELSE] = "or-else-handler", [X_TRY] = "try",
 };
 

@@ -250,6 +250,16 @@ else
     report_bad "expr macro" "$msg"
 fi
 
+if msg=$(lower_run x_ctloops ok_ct_loops.sc); then
+    if [ "$(cat "$tmp/x_ctloops.run")" = "1" ]; then
+        report_ok "compile-time loops: break, continue, compound operators and a tail value (G6)"
+    else
+        report_bad "compile-time loops" "output is '$(cat "$tmp/x_ctloops.run")'"
+    fi
+else
+    report_bad "compile-time loops" "$msg"
+fi
+
 if expect_err x_error_rt err_error_runtime.sc && grep -qF "error() is compile-time code" "$tmp/x_error_rt.err"; then
     report_ok "error() in runtime code is a diagnostic"
 else
