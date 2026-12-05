@@ -26,14 +26,15 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/mem` | [mem](lib/mem.md) | Candidate | `<string.h>` (`memcpy`/`memset`) | `AllocErr` (`{ size: usize }`, Q170), slice `copy`/`copy_within`/`fill`/`zero` |
 | `std/atomic` | [atomic](lib/atomic.md) | Specified (`concurrency.md` §5.3) | `<stdatomic.h>` | `Atomic(T)`, `Ordering`, `is_lock_free()` (moved from `std/sync`, Q170) |
 | `std/cell` | [cell](lib/cell.md) | Specified (`memory.md` §2b) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
-| `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `is_valid`, `decode`, `encode`, `chars(s)` iterator |
+| `std/utf8` | [utf8](lib/utf8.md) | Specified (`memory.md` §4) | `<wchar.h>`, `<uchar.h>` | `validate` (checked; the unchecked view is the prelude `str.from_bytes`, B18), `is_valid`, `decode`, `encode`, `chars(s)` iterator (substitution of maximal subparts) |
 | `std/error` | [error](lib/error.md) | Specified (`errors.md` §3) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping; `ErrObj` moved to `std/errobj` (Q169) |
 | `std/setjmp` | [setjmp](lib/setjmp.md) | Specified (`errors.md` §5) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`; need the target capability `c_setjmp`, E214 at the use without it, Q172) |
 | `std/slice` | [slice](lib/slice.md) | Candidate | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
 | `std/fmt` | [fmt](lib/fmt.md) | Candidate | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `Formatter`, formatting into any `Writer` (`std/rw`; `FmtSink` dropped, Q171), buffer formatting without `printf` format UB |
 | `std/rw` | [rw](lib/rw.md) | Candidate | `<stdio.h>` (stream abstraction only) | `Reader`, `Writer`, `IoErr`/`IoErrKind` (the one error type of all I/O modules; status-code mapping `IoErr.from_status`), `SliceReader`, `SliceWriter` (was `fmt.SliceSink`), `read_exact`, `write_all`, `write_str`, `copy_all` (moved from `std/io`, Q171) |
 | `std/time` | [time](lib/time.md) | Candidate | `<time.h>` | `Duration`, `DateTime`, RFC-3339 formatting into a `Writer` and parsing, the `Duration` to `u64` milliseconds conversions used by every timeout; binding-backed: `Instant.now`, `SystemTime.now` (`sc_time_*`), `cpu_time` (`c_time`) (Q171, Q172) |
-| `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp`, `is_nan`/`is_inf`; transcendental functions through the math binding, default bundled fdlibm (`--math-binding=fdlibm|system`, Q172) |
+| `std/math` | [math](lib/math.md) | Candidate | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, generic `min`/`max`/`clamp`, `is_nan`/`is_inf` (the float-to-integer conversions moved to `std/num`, Q179); transcendental functions through the math binding, default bundled fdlibm (`--math-binding=fdlibm|system`, Q172) |
+| `std/num` | [num](lib/num.md) | Candidate | `<stdlib.h>` (`atoi`, `strtol`, `strtod`), `<stdint.h>` limits | the prelude integer methods (checked/saturating/wrapping arithmetic, `abs_diff`, `isqrt`, `pow`, bit counting, byte order, `min_value()`/`max_value()`, `checked_from`; `spec/language.md` §13.1, Q179), `parse_int`/`parse_int_radix`, correctly rounded locale-free `parse_f64`/`parse_f32`, `ParseErr`, `try_float_to_int`/`sat_float_to_int` |
 | `std/hash` | [hash](lib/hash.md) | Candidate | — | streaming `Hash` requirement (declared here, imported by `std/map`; Q156, Q175), `StrKey` (Q163), `Hasher` with keying (Q175), `ByteLog`, FNV-1a, SipHash, SHA-256 |
 | `std/rand` | [rand](lib/rand.md) | Candidate | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG), `EntropySource` (the OS source is `std/os` `OsEntropy`) |
 | `std/assert` | [assert](lib/assert.md) | Candidate | `<assert.h>` | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` (runtime traps, distinct from `law`/`requires`; `unreachable` and `trap` stay prelude) |
@@ -45,13 +46,13 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 | Module | Spec | Status | Replaces (C stdlib) | Key contents |
 |---|---|---|---|---|
-| `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim`, `find`, `starts_with`, ASCII classification), `String.format`, `Writer(String)` (Q171), `Format(String)`, `Hash(String)`/`StrKey(String)` (Q156, Q163) |
+| `std/str` | [str](lib/str.md) | Specified (`memory.md` §4a) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus candidate slice helpers (`split`, `trim_ascii`, `find`, `starts_with`, ASCII classification; B18), `String.format`, `Writer(String)` (Q171), `Format(String)`, `Hash(String)`/`StrKey(String)` (Q156, Q163) |
 | `std/vec` | [vec](lib/vec.md) | Specified (`modules-and-tooling.md` §2) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `Writer(Vec(u8))` (Q171) |
 | `std/map` | [map](lib/map.md) | Specified (`modules-and-tooling.md` §2) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus candidate `Set(K)` |
 | `std/errobj` | [errobj](lib/errobj.md) | Specified (`errors.md` §3) | — | `ErrObj` owned error object with cause chain, `ErrFrom(own(ErrObj), F) where Error(F)`, `errobj.here` (split from `std/error`, Q169) |
 | `std/rc` | [rc](lib/rc.md) | Specified (`memory.md` §2) | — | `Rc(T)`, `Arc(T)` (two-count layout, `Atomic(usize)` count), `Weak(T)`, `ArcWeak(T)` (Q170, Q180) |
 | `std/arena` | [arena](lib/arena.md) | Specified (`memory.md` §1) | — | `Arena` bump allocator (split from `std/mem`, Q170) |
-| `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed) |
+| `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed), `IntoDyn`, `FromDyn`, `DynErr` (Q177) |
 | `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `json.lit` compile-time literal macro |
 
 ---
@@ -81,9 +82,9 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 
 | Module | Spec | Status | Key contents |
 |---|---|---|---|
-| `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
-| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `kind_of(T)`, `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `params_of(T)`, `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)`/`embed_str(path)`, compile-time strings (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, Q168), token inspection (`token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind`, Q168) (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
-| `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq` (`derive_eq`, `derive_partial_eq`), `Ord` (`derive_ord`, Q152), `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`) |
+| `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, the conjunction lemmas `and_intro`, `and_elim_l`, `and_elim_r` (Q178), and induction principles over unsigned integers, slices, and tagged unions |
+| `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `kind_of(T)`, `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `params_of(T)`, `uses_param(T, P)` (Q178), `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)`/`embed_str(path)`, compile-time strings (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, Q168), token inspection (`token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind`, Q168) (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
+| `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq` (`derive_eq`, `derive_partial_eq`), `Ord` (`derive_ord`, Q152), `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`, Q177); the `Eq` laws of qualifying types are generated proofs (Q178) |
 | `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK` (Q142), `HAS_LOCK_FREE_ATOMIC64` (information only, Q170), `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
 ### `embed(path)` (`std/meta`, G6)

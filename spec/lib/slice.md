@@ -14,7 +14,7 @@ Replaces: `<stdlib.h>` `qsort`, `bsearch`; the search and reorder parts of `<str
 Not in this module:
 - `copy`, `fill`, `zero` and other bulk byte or element moves are `std/mem` (`spec/stdlib.md` §2).
 - Growable containers (`Vec(T)`) and their `as_slice` / `as_slice_mut` views are `std/vec`.
-- Text-specific helpers (`split`, `trim`, `find` on `str`) are `std/str`.
+- Text-specific helpers (`split`, `trim_ascii`, `find` on `str`) are `std/str`.
 - Iterator adapters (`map`, `filter`, ...) are not provided; SafeC has only the `Iterator` requirement (`spec/language.md` §8.5).
 - A function with the name of a prelude builtin is never declared here: element exchange is `swap_at`, not `swap`.
 
@@ -34,7 +34,7 @@ pub struct Windows(a: lifetime, T: type) { rest: slice(a, T), size: usize }
 ```
 
 - Both are iterators over shared sub-slices (`slice(a, T)`) of the slice they were made from; fields are private.
-- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`); copying an iterator forks it. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
+- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, no opt-out); copying an iterator forks it. **Iterators are `Copy` (B18, L-utf8-2):** `for c in it { ... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => { ... } None => { ... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` is not supported for an iterator value (no prelude satisfaction forwards `Iterator` through `mut`; group C item C29, with a `pragma(no_copy)` opt-out). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
 - `Send` when `T: Sync`, `Sync` when `T: Sync` (structural, `spec/concurrency.md` §3). Covariant in `a` and `T` (`spec/generics.md` §2).
 - C layout: a plain struct holding the slice struct (`{ T *ptr; size_t len; }`) and a `size_t`, emitted per instantiation (Q71).
 
@@ -212,5 +212,5 @@ fn main() -> i32 {
 - **L-slice-2.** Comparator and predicate kind: `&((&T, &T) -> bool)` is a shared closure, so a comparator cannot count calls or cache. Options: also offer `^((..) -> bool)` variants (`sort_by_mut`), or accept only `&`. Also open: how a closure literal is supplied (a `const` function literal and `&lt`, as in the example, versus passing the literal directly). Recommendation: shared only in v1; settle literal-passing in `spec/language.md` §7.6.
 - **L-slice-3.** Normative algorithm for `sort`. Leaving the order of equal elements unspecified-but-deterministic allows better algorithms later but lets programs depend on it by accident. Recommendation: keep unspecified, and state that the stable forms are the only portable choice.
 - **L-slice-4.** Postconditions for in-place algorithms. `ensures` cannot express "sorted permutation" for `slice_mut` (no `old` on non-`Copy` parameters). Options: allow `old` on `slice_mut` views as a read-only snapshot in proofs only; or provide laws over arrays (`law sort_sorted(xs: [N]i32)`, `by test`). Recommendation: per-type laws in the module's test file.
-- **L-slice-5.** Deferred: `sort_by_key`, `chunks_mut`, `split_first`, `retain`/`dedup` (need `Vec`), `select_nth`, `concat`/`join` (need allocation, belong in `std/vec`), generic `min_elem`/`max_elem`.
+- **L-slice-5.** Deferred: `sort_by_key`, `chunks_mut`, `split_first`, `retain`/`dedup` (need `Vec`), `select_nth`, `concat`/`join` (need allocation, belong in `std/vec`), generic `min_elem`/`max_elem`. **Resolved (Q179):** the integer helpers have their home (the prelude integer methods and `std/num`); the numeric slice helpers (`sum`, `min_elem`/`max_elem` over integers) need a numeric requirement with operations (group C item C26), and the rest of the list stays deferred (group C3).
 - **L-slice-6.** Whether `chunks` / `windows` should yield `ref`-typed items or plain `[]T` values: `slice(a, T)` is `Copy`, so plain values are used here; confirm that `for c in it` binds `c: slice(a, T)` without a further borrow.

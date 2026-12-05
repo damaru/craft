@@ -104,6 +104,8 @@ Binary and unary operators on constrained type parameters resolve through prelud
 
 `ptr(T)` and capture-free function values have the built-in `==` of `language.md` §7.1 but no `PartialEq` satisfaction, so a generic `where PartialEq(T)` rejects them (E505). Their equality is address identity, and for function pointers to instantiations it depends on the translation unit (§1, Q71), so it is not a value equality that `PartialEq`'s laws could describe (Q136).
 
+**`Integer(T)` (Q179).** A prelude requirement with no operations and no laws, satisfied by the compiler for every integer type (`i8` to `i64`, `u8` to `u64`, `isize`, `usize`, the `c_*` types) and by nothing else, under the rules of `Copy`; user code may not write `satisfy Integer`. Because a generic body may call only requirement operations (`rules.md` H.5), `where Integer(T)` allows no arithmetic on `T`: the requirement exists to constrain the type arguments of the integer methods of `spec/language.md` §13.1 (`i64.checked_from(I, x) where Integer(I)`) and of `std/num` (`parse_int(T, s) where Integer(T)`). A requirement with operations (`CheckedArith(T)`) is open question C26.
+
 Primitive types receive compiler-provided satisfactions in the prelude only (`rules.md` §G.4.0). User types may satisfy these requirements in their declaring unit, and a user requirement may be satisfied in its own unit for any type, primitives included (orphan rule, `rules.md` §H.3, Q95). A generic type is satisfied by a generic satisfaction, `satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T) { ... }`; satisfactions whose argument tuples unify overlap and are an error (E506), so a generic satisfaction cannot be specialised for one argument (`rules.md` §B.5, §H.2, Q97).
 
 ---

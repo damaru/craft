@@ -11,9 +11,9 @@ Replaces: `<math.h>`, `<float.h>`, `<fenv.h>` (as unused: no environment access)
 
 `std/math` gives SafeC programs the C99 mathematical functions with the language's own float rules: IEEE 754 binary32 and binary64, round to nearest ties to even, no floating-point environment, no exception flags, no traps, and no `errno`. A domain or range error is an ordinary IEEE result (NaN, an infinity, a zero or a subnormal), exactly as `spec/language.md` §4.1 already makes `1.0 / 0.0` an infinity.
 
-The module also provides the generic integer-or-ordered `min`, `max` and `clamp`, float classification and bit access, and float-to-integer conversions that return `Option` instead of trapping.
+The module also provides the generic ordered `min`, `max` and `clamp`, and float classification and bit access.
 
-Not here: integer arithmetic with overflow control (checked, saturating) and big numbers (`std/num`, not yet in the catalogue; L-math-5), complex numbers, random numbers (`std/rand`), `printf`-style output of floats (`std/fmt`), the float environment (`fenv`: deliberately absent, `spec/language.md` §4.1), the prelude float methods `f64.max`, `f64.min`, `f64.total_lt` and their `f32` forms (prelude, `spec/generics.md` §4; they remain the method forms and this module does not redeclare them).
+Not here (Q179): integer arithmetic with overflow control, `abs_diff`, `isqrt`, `gcd`, bit counting and the limits `min_value()`/`max_value()` (prelude integer methods, `spec/language.md` §13.1, specified in `std/num` 6.1), number parsing, and the float-to-integer conversions `try_float_to_int` and `sat_float_to_int` (all `std/num`, `num.md`; the former `try_to_i32` family of this module moved there). Also not here: big numbers, complex numbers, random numbers (`std/rand`), `printf`-style output of floats (`std/fmt`), the float environment (`fenv`: deliberately absent, `spec/language.md` §4.1), the prelude float methods `f64.max`, `f64.min`, `f64.total_lt` and their `f32` forms (prelude, `spec/generics.md` §4; they remain the method forms and this module does not redeclare them).
 
 ## Import
 
@@ -54,7 +54,7 @@ None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/ge
 
 ## Functions
 
-Signatures are for `f64`. Each function of the groups *classification*, *sign*, *rounding*, *remainder*, *powers*, *trigonometry* and *scaling* has an `f32` twin whose name is the `f64` name followed by `f` (`sqrtf`, `sin_cosf`, `fmaxf`, `to_bitsf`, ...) and whose signature is the same with `f32` for `f64`, `u32` for `u64` (bits) and `i32` for exponents. The conversion group has no `f32` twins (widen with `x as f64`). All functions are total, pure, do not allocate, never trap (except the two stated contract traps), never raise a signal, and never read or write `errno` or the floating-point environment. They cannot be used in `requires`/`ensures` clauses: their implementations call foreign code, which is not contract-pure (E513, `spec/rules.md` B.4).
+Signatures are for `f64`. Each function of the groups *classification*, *sign*, *rounding*, *remainder*, *powers*, *trigonometry* and *scaling* has an `f32` twin whose name is the `f64` name followed by `f` (`sqrtf`, `sin_cosf`, `fmaxf`, `to_bitsf`, ...) and whose signature is the same with `f32` for `f64`, `u32` for `u64` (bits) and `i32` for exponents. All functions are total, pure, do not allocate, never trap (except the two stated contract traps), never raise a signal, and never read or write `errno` or the floating-point environment. They cannot be used in `requires`/`ensures` clauses: their implementations call foreign code, which is not contract-pure (E513, `spec/rules.md` B.4).
 
 ### Classification and bits
 
@@ -170,18 +170,11 @@ Angles are in radians. `sin`, `cos`, `tan` of an infinity or NaN are NaN. `asin`
 
 ### Conversion to integers
 
-```
-pub fn try_to_i32(x: f64) -> Option(i32)
-pub fn try_to_i64(x: f64) -> Option(i64)
-pub fn try_to_u32(x: f64) -> Option(u32)
-pub fn try_to_u64(x: f64) -> Option(u64)
-```
-
-The checked form of `x as i32`, which traps for NaN and out-of-range values (`spec/language.md` §4.8). The value is truncated toward zero; the result is `None` for NaN, an infinity, and a truncated value outside the target range (`-0.9` truncates to `0` and so gives `Some(0)`). Never traps.
+Moved to `std/num` (Q179, L-math-4): `num.try_float_to_int(T, x)` is the checked form of `x as T` (it replaces `try_to_i32`, `try_to_i64`, `try_to_u32`, `try_to_u64`) and `num.sat_float_to_int(T, x)` the saturating one (`num.md` 6.4).
 
 ## Accuracy and reproducibility
 
-- **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees`, the constants, and the conversions.
+- **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees` and the constants.
 - **Accuracy of the transcendental functions (Q172)**: `cbrt`, `hypot`, `pow`, `exp*`, `log*`, and all trigonometric and hyperbolic functions return a value within a few units in the last place of the exact result. With the default **fdlibm math binding** (`--math-binding=fdlibm`, `spec/bindings.md` §5) the results are the bundled fdlibm/msun C99 code's and are identical on every target, so they are reproducible; with `--math-binding=system` they are the platform libm's, may differ between targets and library versions, and are outside the cross-target reproducibility of design rule 5. The binding is part of the configuration hash and the build report names it (L-math-2).
 - **Caveats (Q172).** (1) Reproducibility of the fdlibm results relies on the float policy of `spec/language.md` §4.1 (Q72): `FP_CONTRACT OFF`, `FLT_EVAL_METHOD == 0` and the driver flags of `spec/modules-and-tooling.md` §5, which are already pinned; a build that cannot meet them is not reproducible and says so in the report. (2) Laws never depend on reproducibility: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions the value of a transcendental function. (3) The exact operations (`sqrt`, `fabs`/`abs`, `floor`, `ceil`, `trunc`, `fmin`/`fmax`, `copysign`, classification, `fma`, `round_even`) are the same under both bindings; only the transcendental group differs. (4) Math is never E214: the fdlibm binding is plain C99 inside libsafec and needs no target capability.
 - Evaluation is as `spec/language.md` §4.1: each call is one IEEE operation in its operand type, with `FP_CONTRACT` off and `FLT_EVAL_METHOD` 0; the `f32` functions compute in `f32`, not in `f64` followed by a rounding.
@@ -205,6 +198,7 @@ All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `unio
 
 ```
 use math = include(std/math.sc);
+use num  = include(std/num.sc);
 
 fn hypot_unit(x: f64) -> f64 {
     const angle = math.to_radians(x);
@@ -214,7 +208,7 @@ fn hypot_unit(x: f64) -> f64 {
 
 fn percent(v: f64) -> u32 {
     const c = math.fclamp(math.round(v * 100.0), 0.0, 100.0);
-    return math.try_to_u32(c) or 0;
+    return num.try_float_to_int(u32, c) or 0;
 }
 
 fn main() -> i32 {
@@ -227,9 +221,9 @@ fn main() -> i32 {
 
 ## Open questions
 
-- **L-math-1.** `f32`/`f64` naming. The `f`-suffix twins duplicate every signature. Alternative: a `Float(T)` requirement satisfied by `f32` and `f64` in this module (a user requirement may be satisfied for primitives in its own unit, `spec/language.md` §9.9) with generic `sqrt(T: type, x: T) -> T where Float(T)`. That costs a large requirement and a dispatch layer per function. Recommendation: suffix twins in v1; revisit with `std/num`.
+- **L-math-1.** `f32`/`f64` naming. The `f`-suffix twins duplicate every signature. Alternative: a `Float(T)` requirement satisfied by `f32` and `f64` in this module (a user requirement may be satisfied for primitives in its own unit, `spec/language.md` §9.9) with generic `sqrt(T: type, x: T) -> T where Float(T)`. That costs a large requirement and a dispatch layer per function. Recommendation: suffix twins in v1; revisit with `std/num`. **Resolved (Q179):** the `f`-suffix twins stay in v1; a generic numeric requirement is group C item C26.
 - **L-math-2.** Cross-target reproducibility of transcendental functions. Binding to the target libm is portable but not bit-reproducible (design rule 5 and the `sample(n)` reproducibility story of `spec/rules.md` B.2 speak for it). Options: (a) libm only; (b) libsafec ships a portable fdlibm-derived implementation, used by default and replaceable by libm with a flag. Recommendation: (b), so `std/math` is genuinely Tier 1 and deterministic. **Resolved (Q172):** (b): the default is the bundled fdlibm (`--math-binding=fdlibm`), `--math-binding=system` selects the platform libm, the choice is recorded in the configuration hash, and math is never E214 (`spec/bindings.md` §5).
 - **L-math-3.** Signed-zero ties for `fmin`/`fmax`: this module defines them; the prelude `f64.max`/`f64.min` (`spec/generics.md` §4) leave them unspecified. Recommendation: make the prelude agree (`max(-0.0, +0.0) = +0.0`).
-- **L-math-4.** `f32 -> f64` mixed forms and float-to-integer saturating conversions (`sat_to_i32`, `sat_to_u8`, ...) are not provided; `try_to_*` cover the checked case. Recommendation: add saturating forms when `std/num` exists.
-- **L-math-5.** Home of integer helpers: checked/saturating/wrapping arithmetic, `abs_diff`, `isqrt`, `gcd`, bit counting (`popcount`, `leading_zeros`). `spec/stdlib.md` lists none of them. Recommendation: a new Tier 1 module `std/num`; until then, user code.
+- **L-math-4.** `f32 -> f64` mixed forms and float-to-integer saturating conversions. **Resolved (Q179):** `std/num` has `try_float_to_int` and `sat_float_to_int` (`num.md` 6.4), which replace this module's `try_to_*`; there are no mixed `f32`/`f64` forms (widen with `as f64`).
+- **L-math-5.** Home of integer helpers. **Resolved (Q179):** the prelude integer methods (`language.md` §13.1, semantics in `num.md` 6.1) and the new Tier 1 `std/num`.
 - **L-math-6.** **Resolved (Q161):** `1.0 / 0.0` folds to `+inf` and `0.0 / 0.0` to NaN in a float constant expression (`spec/language.md` §4.1, Q119), so the constants stay folded constants; they lower to `INFINITY`, `-INFINITY` and `NAN` of `<math.h>`, and a folded `NAN` is the positive canonical quiet NaN.

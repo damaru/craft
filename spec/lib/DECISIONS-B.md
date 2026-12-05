@@ -245,7 +245,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
 - **os.md:** keeps only the SafeC API and cites bindings.md §3.
 - **modules-and-tooling.md §5:** keeps the target-file format and refers to bindings.md for capability names.
 
-## B14. `IntoDyn`/`FromDyn` and `derive_dyn` — decided. Applied: pending (Q177, corrects dyn.md §2.3).
+## B14. `IntoDyn`/`FromDyn` and `derive_dyn` — decided. Applied: Q177 (corrects dyn.md §2.3).
 
 - **Premise correction:** `IntoDyn` is not in the prelude. dyn.md §2.3 and lib/dyn.md declare it in `std/dyn`, and dynamic-file desugaring reaches it through that unit. So `IntoDyn` and `FromDyn` both live in `std/dyn`. Fix any document that calls `IntoDyn` a prelude requirement.
 - **dyn.md §2.3 contradiction, corrected:**
@@ -259,7 +259,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
 - **No `derive_json`:** json.md shows the two-line pattern of `derive_dyn` plus `json.parse`/`json.stringify`.
 - **Edits:** dyn.md §2.3, lib/dyn.md, derive.md, json.md, Q177 row; resolve L-derive-5, L-derive-8, L-derive-9.
 
-## B15. Derived laws — decided: generated per-type proofs. Applied: pending (Q178).
+## B15. Derived laws — decided: generated per-type proofs. Applied: Q178.
 
 - **Generated proofs.** `derive_eq` emits a concrete proof def per type, composed from the field types' laws (C.3 unfolds `equals` field by field, then conjunction). C.6 assumption tracking decides what `--require=proved` accepts. There is no new trusted mode and no parametric lemma, which would need higher-order quantification over fields (beyond Q151).
   - **All fields value types with proved laws:** the derived law is `proved`.
@@ -283,7 +283,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
   - Q178 row;
   - resolve L-derive-2, L-derive-4, L-derive-7.
 
-## B16. Integer helpers and parsing — decided. Applied: pending (Q179).
+## B16. Integer helpers and parsing — decided. Applied: Q179.
 
 - **Integer helpers as prelude methods on the primitive types.** §6.7 already allows prelude methods on primitives (no Q166 extension needed), written as intrinsic declarations `fn u32.checked_add(self: u32, b: u32) -> Option(u32);`. Both spellings work: `u32.checked_add(a, b)` and `a.checked_add(b)`. No names are reserved. Every integer type, including the `c_*` types (Q66), gets:
   - `checked_*`, `saturating_*` and `wrapping_*` for add, sub, mul, div, rem, neg, shl and shr (shift amounts are `u32`); `overflowing_*` is optional;
@@ -325,7 +325,7 @@ requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) w
   - Both join the Q162 interior-mutability list, because `upgrade`/`clone` write counts through `ref`.
 - **Edits:** rc.md, vec.md and map.md (`clone_by`), the Q162 list wording, Q180 row; resolve L-mem-8, L-mem-9, L-vec-6.
 
-## B18. Unicode — deferred to v2, with ASCII-explicit names now. Applied: library only.
+## B18. Unicode — deferred to v2, with ASCII-explicit names now. Applied: library.
 
 - **Rename** every unprefixed text function whose meaning would change under Unicode, so that a future `std/unicode` only adds names. Found: `str.trim`, `trim_start` and `trim_end` become `trim_ascii`, `trim_ascii_start` and `trim_ascii_end`. Check the remaining ones when applying, along with any prelude `char` methods (`is_ascii_*`). If prelude methods are renamed, give that a row.
 - **L-utf8-1:** drop `from_bytes_unchecked`. Because `str` has no invariant (Q14), use `str.from_bytes(b: []u8) -> str(a)` (safe, no check) and `utf8.validate(b) -> Result(str(a), Utf8Err)` (checked).

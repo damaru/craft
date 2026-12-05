@@ -1,7 +1,7 @@
 # std/str: owned strings, C strings and `str` helpers
 
 Date: 2026-12-05
-Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, trim, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
+Status: Specified-anchor for `String`, `CString`, `CStr(a)`, `NulErr` (`memory.md` §4a); the `str` helpers (search, split, ASCII trimming, ASCII classification) are (new) Candidate extras listed in `spec/stdlib.md` §3
 Tier: 2 (needs heap allocation)
 Anchor: `spec/memory.md` §4a (normative); `spec/language.md` §4.4, Q129, §7.1 (`Index*`), §8.5 (`IntoIter`); `spec/errors.md` §3; `spec/memory.md` §2a (`Vec(u8)` storage)
 Depends on: `std/vec` (`Vec(u8)`), `std/hash` (`Hash`, `StrKey`), `std/utf8` (`Utf8Err`, `encode`), `std/error` (`Error`; not `std/errobj`, which imports this module, Q169), `std/mem` (`AllocErr`), `std/rw` (`Writer`, `IoErr`: `Writer(String)`, Q171), `std/fmt` (`FmtErr`, `Format`: `String.format`)
@@ -15,9 +15,9 @@ Replaces: `<string.h>` (`strlen`, `strcmp`, `strchr`, `strstr`, `strcpy`, `memcm
 - `CString`: owned bytes with no interior NUL and one trailing NUL, for passing to C;
 - `CStr(a)`: a borrowed NUL-terminated view, for reading C strings back;
 - `NulErr`: the error of building a C string;
-- (new) byte-wise operations on `str` (compare, search, trim, split, lines, ASCII classification and case) that replace `<string.h>`/`<ctype.h>`.
+- (new) byte-wise operations on `str` (compare, search, ASCII trimming, split, lines, ASCII classification and case) that replace `<string.h>`/`<ctype.h>`.
 
-Not in scope: UTF-8 checking and decoding (`std/utf8`); formatting and number parsing (`std/fmt`, Candidate); locale-dependent behaviour (none: classification is ASCII/C-locale); Unicode case mapping and whitespace (L-str-9); paths (`std/path`).
+Not in scope: UTF-8 checking and decoding (`std/utf8`); formatting (`std/fmt`) and number parsing (`std/num`, Q179); locale-dependent behaviour (none: classification is ASCII/C-locale); Unicode case mapping and whitespace (L-str-9); paths (`std/path`).
 
 ## Import
 
@@ -197,9 +197,9 @@ pub fn find_byte(s: str, b: u8) -> Option(usize);
 pub fn contains(s: str, needle: str) -> bool;
 pub fn strip_prefix(a: lifetime, s: str(a), prefix: str) -> Option(str(a));
 pub fn strip_suffix(a: lifetime, s: str(a), suffix: str) -> Option(str(a));
-pub fn trim(a: lifetime, s: str(a)) -> str(a);
-pub fn trim_start(a: lifetime, s: str(a)) -> str(a);
-pub fn trim_end(a: lifetime, s: str(a)) -> str(a);
+pub fn trim_ascii(a: lifetime, s: str(a)) -> str(a);
+pub fn trim_ascii_start(a: lifetime, s: str(a)) -> str(a);
+pub fn trim_ascii_end(a: lifetime, s: str(a)) -> str(a);
 pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) requires(sep.len > 0);
 pub fn split(a: lifetime, s: str(a), sep: str(a)) -> Split(a) requires(sep.len > 0);
 pub fn lines(a: lifetime, s: str(a)) -> Lines(a);
@@ -209,10 +209,11 @@ pub fn join(parts: []str, sep: str) -> String;
 - `equal`: same length and bytes. `compare`: bytewise unsigned lexicographic order, `-1`, `0` or `1` (a shorter prefix sorts first). O(min(len)).
 - `starts_with`/`ends_with`: the empty prefix/suffix is always a match. `find`: byte offset of the first occurrence; the empty `needle` matches at `Some(0)`; `rfind`: the last; `contains` is true exactly when `find` returns `Some`. Worst case O(n·m), no allocation (a faster algorithm is allowed). `find_byte`: O(n).
 - `strip_prefix`/`strip_suffix`: the remainder as `str(a)` on a match, else `None`.
-- `trim*`: remove ASCII whitespace (space, `\t`, `\n`, `\v`, `\f`, `\r`, the C-locale `isspace` set) from the start and/or end; result is a sub-view of the same lifetime. Unicode whitespace is not trimmed (L-str-9).
+- `trim_ascii*`: remove ASCII whitespace (space, `\t`, `\n`, `\v`, `\f`, `\r`, the C-locale `isspace` set) from the start (`trim_ascii_start`), the end (`trim_ascii_end`) or both (`trim_ascii`); result is a sub-view of the same lifetime. Unicode whitespace is not trimmed (L-str-9). The names say ASCII (B18): a Unicode-aware `trim` would trim more bytes, so the unprefixed names `trim`, `trim_start` and `trim_end` are left free for a future `std/unicode`, which then only adds names.
 - `split_once`: the parts before and after the first `sep`, without it; `None` if absent.
 - `split`: a lazy iterator over the pieces between occurrences of a non-empty `sep`, in order, including empty pieces (so `"a,,b"` gives `a`, ``, `b`, and a trailing separator gives a final empty piece). `Split.next(self: ^Split(a)) -> Option(str(a))`. `lines`: pieces separated by `\n`, each with one trailing `\r` removed, and no final empty piece after a terminating `\n`. Both are O(1) to create, O(piece) per `next`, no allocation.
 - `join`: concatenates `parts` with `sep` into a new `String`. Allocates once (capacity computed up front); O(total).
+- `str.from_bytes(a: lifetime, b: slice(a, u8)) -> str(a)` (B18): the safe view of bytes as text, a prelude associated function of the type constructor `str` (so it is not a function of this module and needs no import). It does no UTF-8 check, because `str` has no UTF-8 invariant (`language.md` §4.4, Q14, Q56); same pointer, length and lifetime, O(1), no copy. The checked form is `utf8.validate` (`utf8.md`). It replaces `utf8.from_bytes_unchecked`.
 
 ```
 pub fn Split(a: lifetime).next(self: ^Split(a)) -> Option(str(a));
@@ -275,7 +276,7 @@ fn greet(name: str) -> void or text.NulErr {
 
 fn parse_kv(line: str) -> Option((str, str)) {
     const (k, v) = text.split_once(line, "=")?;
-    return Some((text.trim(k), text.trim(v)));
+    return Some((text.trim_ascii(k), text.trim_ascii(v)));
 }
 
 fn words(s: str) -> usize {
@@ -301,5 +302,5 @@ fn lit() -> text.CStr(static) {
 - **L-str-6** `Hash(String)` and `Format(String)`. **Resolved (Q156, Q163; consistency pass for `Format`):** `Hash(String)` is written in `std/str` (which imports `std/hash`; Tier 1 `std/hash` imports nothing above it) by delegation to `str` (streaming form, Q175: it writes the length as a `u64` and then the bytes, exactly as `Hash(str)` does, so the byte log of a `String` equals that of its `as_str()`), with `StrKey(String)` (Q163). `Format(String)` is written here as well (by delegation to `Format(str)`; `fmt.md` provides `Format` for `str(a)` but cannot see `String`), as is `Writer(String)` (Q171, was `FmtSink(String)`): both need the head type.
 - **L-str-7** Import cycle: `std/str` depends on `std/error` (`Error(NulErr)`), while `ErrObj` in `std/error` owned a `String` (`errors.md` §3). **Resolved (Q169):** `ErrObj` moved to the Tier 2 module `std/errobj` (`errobj.md`), which imports `std/str`; `std/error` imports nothing beyond the prelude and `std/str` imports only `std/error`, so there is no cycle (`error` <- `fmt` <- `str` <- `errobj`).
 - **L-str-8** Resolved in consistency pass: `AllocErr` is `std/mem`'s (`mem.md`); `try_reserve`, `try_push_str`, `try_from_str` are added above as (new). **Resolved (Q170):** `AllocErr` is a library type `{ size: usize }` in the Tier 1 `std/mem`.
-- **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`.
-- **L-str-10** Number parsing (`atoi`/`strtol` replacements) has no home: `std/fmt` covers writing (and `String.format` is here since the consistency pass); parsing is unassigned. (`std/cli`'s `FromArg` integer rules have their own parser, which is evidence for a shared `parse_int`.)
+- **L-str-9** Unicode-aware helpers (whitespace, case mapping, `char` classification, normalisation) are not provided; they need Unicode tables. Decide whether they belong in a future `std/unicode` or `std/utf8`. **Resolved (B18, library only):** deferred to v2 (group C item C28: tables, case mapping, normalisation); meanwhile every text function whose meaning would change under Unicode carries `ascii` in its name (`trim_ascii`, `trim_ascii_start`, `trim_ascii_end`, `ascii_lower`, `ascii_upper`, `equal_ascii_nocase`, `is_ascii_*`, `to_ascii_*`), so a future `std/unicode` only adds names; the other names of this module (`equal`, `compare`, `find`, `split`, `lines`, `join`) are bytewise by definition and do not change meaning. There are no prelude `char` methods to rename.
+- **L-str-10** Number parsing (`atoi`/`strtol` replacements) has no home: `std/fmt` covers writing (and `String.format` is here since the consistency pass); parsing is unassigned. (`std/cli`'s `FromArg` integer rules have their own parser, which is evidence for a shared `parse_int`.) **Resolved (Q179):** `std/num` (Tier 1) has `parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32` and `ParseErr` (`num.md` 6.2, 6.3); `std/cli` uses them.

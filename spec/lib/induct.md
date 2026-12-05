@@ -3,7 +3,7 @@
 Date: 2026-12-05
 Status: Specified-anchor (the module and its role are fixed by `spec/rules.md` §I and §G.3; the concrete signatures below are **(new)** where marked)
 Tier: compile-time (`spec/stdlib.md` §5; Step 7 proof checking only, zero run-time cost)
-Anchor: `spec/rules.md` §I.1 to §I.5 (library rule patterns), §G.3 (Q-P3, option C), §C.2 (`rewrite_at`, `sym`, `trans`, `cong` named as library lemmas), §C.4 (structural termination check)
+Anchor: `spec/rules.md` §I.1 to §I.5 (library rule patterns), §G.3 (Q-P3, option C), §C.2 (`rewrite_at`, `sym`, `trans`, `cong` named as library lemmas; `and_intro`, `and_elim_l`, `and_elim_r`, Q178), §C.4 (structural termination check)
 Depends on: none (the prelude proof language: `prop`, `eq`, `holds`, `refl`, `rewrite`, `absurd`, `exists`, `forall`)
 Replaces: none (there is no C99 counterpart; the nearest ancestor is the induction principles of Bend's `LAWS.bend`, `spec/rules.md` Annex S)
 
@@ -54,6 +54,18 @@ pub law rewrite_at(T: type, motive: (T) -> prop, a: T, b: T, h: eq(T, a, b), p: 
 - `rewrite_at`: rewrite exactly the occurrences that the motive abstracts. `motive(x)` marks the positions of `x` that change. Proof: `return rewrite(sym(T, a, b, h), p);`. Surface `rewrite(h, p)` rewrites every occurrence of `nf(a)` in the goal (`rules.md` §C.2); the motive restricts it. It is provable from surface `rewrite` because `motive` is an opaque parameter here (`rules.md` §C.2, last paragraph); at an application `motive` is a concrete function, and the checker checks the application: it normalises `motive(a)` and `motive(b)` and compares the result type (`rules.md` §I.3).
 
 Effects: none at run time. Errors: an application whose `h`, `p` or motive does not have the stated type is E500 at the call, naming the law (`rules.md` §D.2, §C.6).
+
+**Conjunction lemmas (new, Q178).** The proofs that `std/derive` generates for `Eq` (`derive.md` §5.2) glue the field laws with `&&` over `holds`, and nothing in `rules.md` stated them, so they are library lemmas, proved from the core (no prelude entry, plain `proved`):
+
+```
+pub law and_intro(a: bool, b: bool, ha: holds(a), hb: holds(b)) -> holds(a && b) by proof;
+pub law and_elim_l(a: bool, b: bool, h: holds(a && b)) -> holds(a) by proof;
+pub law and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
+```
+
+- `and_intro`: `return rewrite(ha, rewrite(hb, refl()));`. The goal `eq(bool, a && b, true)` rewrites `a` to `true`, becomes `eq(bool, b, true)` after normalisation, then `hb` rewrites `b` to `true` and `refl()` closes it.
+- `and_elim_l`: `if a { return refl(); } else { return absurd(h); }`. In the `else` case the fact `a == false` makes `a && b` normalise to `false`, so `h` is `eq(bool, false, true)`, which `absurd` refutes.
+- `and_elim_r`: `if a { return h; } else { return absurd(h); }`; with the fact `a == true`, `h` normalises to the goal.
 
 ### 5.2 Induction over unsigned integers
 

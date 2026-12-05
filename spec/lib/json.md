@@ -113,6 +113,19 @@ pub fn @lit(text: str) -> expr;        // the declaration form is `fn @name(para
 - the literal must be valid JSON (§6.1's grammar, no comments, no trailing commas); an error stops compilation at the offending token with E601 (`language.md` §15.2, "another compile-time call failed"), naming the position. Fuel and depth: E600 if the literal exhausts the compile-time fuel budget.
 - The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json.lit(r#"{ "n": 0 }"#); d["n"] = Dyn.from(n);` (build then assign; run-time interpolation into the literal is deferred, `language.md` Annex B).
 
+### 6.4 Typed values: `derive_dyn` plus `parse`/`stringify` (Q177)
+
+There is no `derive_json` and no typed `parse_as`/`stringify_as`: a struct or enum meets JSON by deriving its `Dyn` conversion in its own unit (`derive.md` §5.5) and composing it with this module, two lines each way:
+
+```
+derive.derive_dyn(Point);                                      // IntoDyn(Point) and FromDyn(Point), std/dyn
+
+const text = json.stringify(IntoDyn.into_dyn(p));              // Point -> text
+const back = FromDyn.from_dyn(json.parse(bytes)?)?;            // text -> Result(Point, DynErr)
+```
+
+The JSON shape is the `derive_dyn` encoding (a struct is an object keyed by field name, in declaration order; a payload-free variant a string; a variant with payload an object with a `"tag"` entry). A decoding failure is a `DynErr { kind, field }` of `std/dyn`, a parse failure a `JsonErr`; `?` in a function with another error type needs an `ErrFrom` satisfaction for each (the pattern of §10). `derive_dyn` traps on a `u64` field above `i64`'s maximum (`derive.md` §5.5), so untrusted `u64` values are converted explicitly before `into_dyn`.
+
 ## 7. Errors
 
 - `JsonErr` and `JsonErrKind` (§3). `parse*`, `try_stringify`, `write_into` return them; `stringify` traps for the two print kinds.

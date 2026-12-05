@@ -127,6 +127,7 @@ requirement Ord(T: type) where PartialOrd(T), Eq(T) {
 - A signature may carry contract clauses (B.4). They bind every satisfying function.
 - `where T: Ord` (§9.8) is sugar for `where Ord(T)`. A requirement with several parameters is written in full: `where Index(T, K, V)`. A `struct`, `enum` or `union` may carry requirement constraints in the same syntax (`struct Cell(T: type) where Copy(T)`, language §9.8, Q156); they are checked at every type expression that names the type, and the implied bounds are narrow (`spec/generics.md` §1).
 - Inside a generic function constrained by `Ord(T)`, the body may use `Ord`'s operations and those of its prerequisite `PartialOrd` (including `<`, `<=`, `>`, `>=`) on values of `T`, and nothing else (FR-22.2, language §9.8).
+- **A requirement's law cited at a concrete type (Q178).** A law of `R` for `X`, with a satisfaction `R(X)` in scope, is usable as a lemma in a proof: `Eq.reflexive(i32, &a.x)` is the law `reflexive` of `Eq` at `i32`, written like a lemma call with the requirement's parameters first (C.2, `lemma(args)`). The citation records that satisfaction's discharge of the law in the citing law's assumption set (C.6): a `proved` law of the satisfaction adds nothing, a tested, assumed or open one is listed. Without this, a proof could cite `R`'s laws only abstractly, inside a generic law constrained by `where R(T)` (the proof extension recorded under "Still open"). `std/derive` generates its `Eq` proofs from such citations (`spec/lib/derive.md` §5.2).
 
 ### B.4 Contract on a function
 
@@ -297,7 +298,7 @@ These are the only terms with proof meaning. Everything else is ordinary SafeC, 
 | `(x) => q` | `forall(x: T, P(x))` (Q151) | introduction: `q` checks against `P(x)` with a fresh `x: T` in scope and no facts about it. Whether a binder is a value binder or a hypothesis binder is decided by the expected goal; a mixed `(x, h) => q` against `forall(x: T, (P(x)) -> Q(x))` is the curried form `(x) => (h) => q` (F.2 #6) |
 | `p(v)` | `P(v)` (Q151) | elimination: `p: forall(x: T, P(x))` and `v` a value term of type `T`; the result is `P(v)` by capture-avoiding substitution. `p(a1, ..., an)` is currying sugar, so `step(k, ih)` is `step(k)(ih)` |
 | `p(h)` | `Q` | unary proof application: `p: (P) -> Q` and `h: P`. Scoped strictly to proposition implication (runtime function types in §4.6 are uncurried). `p(h1, ..., hn)` is sugar for `p(h1)...(hn)`, matching `(P1, P2) -> Q` as `(P1) -> ((P2) -> Q)` (F.2 #6). A partial proof application may be bound with `const` inside a proof def |
-| `lemma(args)` | the lemma's proposition, with `args` substituted | the call of another law; the dependency is recorded (C.6) |
+| `lemma(args)` | the lemma's proposition, with `args` substituted | the call of another law, including a requirement's law at a concrete type (B.3, Q178); the dependency is recorded (C.6) |
 | `name(smaller)` inside `fn @name` | the same, with `smaller` substituted | the induction hypothesis (C.4) |
 | `const h: P = e;` | (a statement) | `e` checks against `P`; `h` is then in scope |
 | `match x { ... }`, `if c { ... } else { ... }` | goal `G` | case refinement (C.3) |
@@ -452,7 +453,7 @@ A proof, and every function its proposition unfolds, may not use: `unsafe` code,
 
 ### C.6 Status and dependencies
 
-Each law's report line names three things: its discharge mode (B.2), its status, and its *assumption set*. The assumption set is the transitive closure, through lemma calls and through the laws of the satisfactions a proof uses, of:
+Each law's report line names three things: its discharge mode (B.2), its status, and its *assumption set*. The assumption set is the transitive closure, through lemma calls and through the laws of the satisfactions a proof uses (a law of `R` cited at a concrete type, B.3, counts as using the satisfaction `R(X)`; conjunction lemmas such as `and_intro` of `std/induct` are `proved` and add nothing), of:
 - laws that are `tested`, `assumed`, `checked by` a user checker, or `open`;
 - `termination of f`, for each function the law unfolds that fails C.4, or `termination of {f1, ..., fk}` for a mutually recursive group that fails it as one SCC (C.4);
 - prelude entries (B.9), named one by one, whether `assumed` or `tested over all()`.
@@ -674,6 +675,8 @@ Decided (user accepted the recommendations, 2026-12-02):
 **Send(T) and Sync(T)** (decided 2026-12-04; language Q57). Structural prelude requirements with no operations, satisfied by the compiler per the table of `spec/concurrency.md` §3; `Copy` implies neither. They are the one place a satisfaction may be marked `unsafe`: `unsafe satisfy Send(T) { }` and `unsafe satisfy Sync(T) { }`, written in the unit that declares `T` (H.3), assert thread safety that rests on `unsafe` code and are not checked. An `unsafe satisfy` is listed in the proof report like an assumption, and any other requirement written with `unsafe satisfy` is an error.
 
 **Zeroable(T)** (decided 2026-12-04, language §6.1, Q52). A second compiler-satisfied prelude requirement with no operations, under the same rules as `Copy`: user code may not write `satisfy Zeroable`. It holds for the types whose all-zero bit pattern is a valid value, and it is required wherever the language zero-initializes (declarations without an initializer, omitted literal fields and elements, `box_zeroed(T)`, language Q86).
+
+**Integer(T)** (decided 2026-12-06, language §13.1, Q179). A third compiler-satisfied prelude requirement with no operations, under the same rules as `Copy` and `Zeroable`: user code may not write `satisfy Integer`. It holds for exactly the integer types, the fixed-width types, `usize`, `isize` and the `c_*` types, and constrains type arguments such as the `I` of `T.checked_from(I, x)` and the `T` of `std/num`'s `parse_int`. It has no laws and gives a generic body no operation (H.5).
 
 **G.4.1 Refinement of contracts.** A satisfying function may refine a contract only within what B.5 allows. It adds no extra promise.
 - A bound `requires` must be implied by the requirement's `requires` (a weaker one is fine). A bound `ensures` must imply the requirement's `ensures` (a stronger one is fine).
@@ -954,6 +957,7 @@ Round of 2026-12-04, applying the 8 `fix-rules-*` proposals:
 107. Units and modules (language Q98): every file is its own unit; B.2 now allows a law to unfold `pub` C.5-pure functions of imported units through bodies exported in interfaces, with body hashes recorded in the law's status; C.1's two-file law/proof split is removed (a proof def is in its law's file); D.3 completeness cites exported bodies; I.2 inclusion imports the pattern's unit; H.3 link-time check uses full satisfaction tuples from interfaces.
 108. One generics mechanism (language Q99): templates are removed; generic functions, methods and types are checked once at definition against their `where` clauses and monomorphised per instantiation; B.3 and F.1 speak of generic functions instead of templates; `fn @` is a syntax macro only.
 109. Borrow certificates without a trusted CFG (language Q124): from M14 the core file holds the core body of every function with a borrow certificate; `judge` rebuilds each CFG from that body and rejects certificates that do not map onto it (G.4.3, borrow-checker.md §10.12).
+110. Derived laws and concrete law citation (language Q178): B.3 states that a law of `R` for `X` is usable as a lemma in a proof through the satisfaction `R(X)`, and that the citation records that satisfaction's discharge in the citing law's assumption set; C.2 and C.6 say so; the conjunction lemmas `and_intro`, `and_elim_l` and `and_elim_r` are library lemmas of `std/induct`, proved from the core; `std/derive` generates concrete per-type `Eq` proofs from them (`spec/lib/derive.md` §5.2), with the status decided by C.6.
 
 ## Still open
 

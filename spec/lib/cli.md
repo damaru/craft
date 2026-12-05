@@ -4,7 +4,7 @@ Date: 2026-12-05
 Status: Candidate (the module file is the full proposal until approved)
 Tier: 2 (the parser allocates: `Cmd`, `Matches`, `FromArg`, `Cmd.parse`; Q171, L-cli-1). `parse_or_exit` is **binding-backed** (OS family `sc_os_*`: arguments, exit, standard streams); importing the module is never E214, so a freestanding target imports it for the parser, and a use of `parse_or_exit` without the OS binding is E214 at the call
 Anchor: `spec/language.md` §2.3 (entry point and `argv`) is normative for where the arguments come from; `spec/errors.md` §2 for the error model
-Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/error` (`Error`), `std/os` (`Args`, `exit`), `std/io` (`println`, `eprintln`), `std/time` (`Duration`, for `FromArg(Duration)`)
+Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/error` (`Error`), `std/num` (`parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32`, Q179), `std/os` (`Args`, `exit`), `std/io` (`println`, `eprintln`), `std/time` (`Duration`, for `FromArg(Duration)`)
 Replaces: POSIX `<unistd.h>`/`<getopt.h>` (`getopt`, `getopt_long`, `optarg`, `optind`)
 
 ## 2. Purpose and scope
@@ -54,8 +54,8 @@ pub requirement FromArg(T: type) {
 
 The requirement has no laws; every satisfaction must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Satisfactions provided in this unit, which declares the requirement (orphan rule, `spec/rules.md` H.3):
 
-- Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`.
-- `f32`, `f64`: decimal or exponent forms of `spec/language.md` §5 with an optional sign, plus `inf`/`nan` (any case); `Err("not a number")`.
+- Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`. The digits are read by `std/num` (Q179): a decimal word is `num.parse_int(T, s)`; for a prefixed word `cli` strips the sign and the prefix and calls `num.parse_int_radix(u64, digits, 16 | 8 | 2)`, then applies the sign with `T.checked_from` (the prefix is `cli`'s, not `std/num`'s, which parses none). A `ParseErr` of kind `Overflow` or `Underflow` is `"integer out of range"`, any other `"not an integer"`.
+- `f32`, `f64`: `num.parse_f64` and `num.parse_f32` (Q179): decimal or exponent forms with an optional sign, plus `inf`, `infinity` and `nan` (any case); correctly rounded and locale-free; `Err("not a number")` for any `ParseErr`.
 - `bool`: `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, any ASCII case; else `Err("not a boolean")`.
 - `char`: exactly one UTF-8 scalar value; `String`: copies the bytes (no validation); `Duration` (`std/time`): `Duration.parse` (`"250ms"`, `"1h30m"`), so `--timeout 5s` works; a bare integer is **not** accepted (units are mandatory, L-cli-4). The value is a `time.Duration`; it is passed to any library timeout (`timeout_ms: u64`, the library-wide convention, `lib/README.md`) as `d.as_ms_ceil()` (`time.md` §2).
 - User types may satisfy `FromArg` in their own unit.

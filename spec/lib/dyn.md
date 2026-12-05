@@ -4,7 +4,7 @@
 - **Status:** Specified-anchor. Anchor governs; additions marked **(new)**.
 - **Tier:** 2 (allocated; **requires a GC binding**, `language.md` §11.4). Dynamic files and the host API are in the platform-binding tier (`language.md` §0.3, Q61, Q128).
 - **Anchor:** `spec/dyn.md` (§2 the library type, §3 dynamic files, §4 host API, §5 interaction); `spec/language.md` §4.5, §6.1, §7.1, §8.5, §11.4, Annex A Q101, Q128; `spec/memory.md` §2b (`RefCell`); `spec/borrow-checker.md` §10.1; `spec/errors.md` §2.3 (`try_as_i64`).
-- **Depends on:** `std/cell` (`RefCell`), `std/str` (none public; `String` appears in `std/json`), `std/hash` (for `DynMap` internals, L-dyn-3). `std/json` depends on this module.
+- **Depends on:** `std/cell` (`RefCell`), `std/str` (none public; `String` appears in `std/json`), `std/hash` (for `DynMap` internals, L-dyn-3), `std/error` (`Error(DynErr)`, Q177). `std/json` and `std/derive` depend on this module.
 - **Replaces:** nothing in C99; replaces ad-hoc tagged-union and `void *` value representations of scripting hosts.
 
 ## 1. Purpose and scope
@@ -17,7 +17,7 @@ Not provided: a garbage-collector API (the GC binding, `language.md` §11.4), a 
 
 ```
 use dyn = include(std/dyn.sc);     // dyn.Dyn, dyn.DynTag, ...
-include(std/dyn.sc);               // Dyn, DynTag, IntoDyn, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
+include(std/dyn.sc);               // Dyn, DynTag, IntoDyn, FromDyn, DynErr, DynErrKind, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
 ```
 
 A dynamic file (`pragma(dynamic);`) imports it like any file; `list` and `map` are then reserved words, but no name of this module is.
@@ -34,9 +34,15 @@ pub struct HostObj { /* private: opaque host pointer + HostVtable */ }
 pub struct DynStr  { /* private: GC-owned bytes of a Str variant */ }
 pub struct DynIter { /* private: iteration state, §6.6 */ }
 pub struct HostVtable { /* extern "C" layout, §6.7 */ }
+
+pragma(non_exhaustive)
+pub enum DynErrKind { WrongTag, MissingField, OutOfRange, UnknownVariant }   // (new, Q177) append-only (Q173)
+pub struct DynErr { pub kind: DynErrKind, pub field: str(static) }          // (new, Q177)
 ```
 
 Variants are inspected with `tag()`, not matched: the representation is the implementation's choice (`dyn.md` §2.1).
+
+`DynErr` and `DynErrKind` (Q177, moved here from `std/derive`): plain value types, `Copy`, `Send`, `Sync`, not `Zeroable` (`field` is a `str(static)`), no `Drop`, not owners, not GC-carrying. `field` is the field or type name that failed; for `UnknownVariant` it is the enum name. `DynErrKind` is declared `pragma(non_exhaustive)` (Q173): outside this unit a `match` on it needs a `default` arm (E322), and kinds are only appended (`lib/README.md` Conventions). Meaning of the kinds: `WrongTag` the `Dyn` has the wrong tag; `MissingField` a map has no entry for the field; `OutOfRange` an `Int` does not fit the target integer type (a negative value read as `u64`, an `Int` outside `i32`, ...); `UnknownVariant` a `Str` or `"tag"` entry names no variant.
 
 | Property | `Dyn` | `DynList`, `DynMap`, `DynFn`, `HostObj`, `DynStr` | `DynIter` |
 |---|---|---|---|
@@ -54,6 +60,7 @@ Variants are inspected with `tag()`, not matched: the representation is the impl
 
 ```
 pub requirement IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }        // dyn.md §2.3
+pub requirement FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); }   // (new, Q177) inverse of IntoDyn
 
 satisfy IntoDyn(bool)           { const into_dyn = ...; }              // all in this unit, orphan rule place 1 (rules.md H.3)
 satisfy IntoDyn(i64)            { const into_dyn = ...; }
@@ -64,6 +71,12 @@ satisfy IntoDyn(gc(DynMap))     { const into_dyn = ...; }
 satisfy IntoDyn(gc(DynFn))      { const into_dyn = ...; }
 satisfy IntoDyn(gc(HostObj))    { const into_dyn = ...; }
 
+satisfy FromDyn(bool)           { const from_dyn = ...; }              // (new, Q177) WrongTag unless Bool
+satisfy FromDyn(i64)            { const from_dyn = ...; }              // WrongTag unless Int
+satisfy FromDyn(u64)            { const from_dyn = ...; }              // Int; OutOfRange on a negative value
+satisfy FromDyn(f64)            { const from_dyn = ...; }              // Float or Int (as `to_f64`)
+satisfy Error(DynErr)           { const message = DynErr.message; }    // (new, Q177) a fixed str(static) per kind
+
 satisfy Index(Dyn, Dyn, Dyn)     { const has = Dyn.has;    const get = Dyn.get; }
 satisfy IndexSet(Dyn, Dyn, Dyn)  { const set = Dyn.set; }
 satisfy IntoIter(Dyn, DynIter)   { const into_iter = Dyn.iter; }
@@ -72,7 +85,9 @@ satisfy PartialEq(Dyn)           { const equals = Dyn.deep_eq; }                
 ```
 
 - `Dyn` satisfies neither `IndexRef` nor `IndexMut` (`dyn.md` §2.3, Q128): no `mut` borrow into a container cell can be formed. A shared-place read `&d[k]` therefore falls back to the `Index` copy (`language.md` §7.1, `Dyn` is `Copy`); a write through a nested index in a static file is E505 and is written through a copy of the inner handle (§6.4).
-- `IntoDyn(...)` for any other type is E505 at the `Dyn.from` call; converting a different integer or float type is written with `as` first (`Dyn.from(n as i64)`). `IntoDyn(str(static))` carries only literals; borrowed text uses `Dyn.str_copy`.
+- **Who satisfies what (Q177).** `IntoDyn` and `FromDyn` are both declared here, not in the prelude. This unit satisfies them for the builtin and std types listed above; a user type satisfies them in its own unit (place 2 of the orphan rule, `rules.md` H.3), usually through `derive_dyn` (`derive.md` §5.5). `IntoDyn(...)` for any other type is E505 at the `Dyn.from` call; converting a different integer or float type is written with `as` first (`Dyn.from(n as i64)`). `IntoDyn(str(static))` carries only literals; borrowed text uses `Dyn.str_copy`.
+- **`FromDyn`** reads a `Dyn` into a `T`, never traps on a malformed `Dyn` (it returns `Err(DynErr { kind, field })`) and has no laws. For the std satisfactions `field` is the type name (`"bool"`, `"i64"`, ...). `FromDyn(u64)` returns `Err(DynErr { kind: OutOfRange, field: "u64" })` on a negative `Int`. `DynErr.message` returns `"wrong Dyn tag"`, `"missing field"`, `"integer out of range"` or `"unknown variant"`, accepted as `str(a)` (`spec/errors.md` §3).
+- **No `try_into_dyn` (Q177).** `IntoDyn` has the single operation `into_dyn`. There is no `IntoDyn(u64)`: a `u64` that may exceed `i64` is converted by the caller (test the range first, or use `i64.checked_from(u64, n)`, Q179, before `Dyn.from`). `derive_dyn` handles `u64`, `usize` and wider fields itself with a checked conversion that traps on overflow (`derive.md` §5.5). Untrusted `u64` values should be converted explicitly.
 - `Dyn` is not satisfied for `Eq`, `Ord` or `Hash` (floats and cyclic graphs make the laws unsound).
 
 ## 5. Semantics shared by all operations
@@ -193,8 +208,8 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 
 ## 7. Errors
 
-`std/dyn` declares no error type: failures are traps or `Option`. Diagnostics raised by misuse:
-- E505: `Dyn.from` of a type without `IntoDyn`; `d[k][j] = v` (no `IndexMut`); `&d[k]`-style borrowed-place writes.
+`std/dyn` declares one error type, `DynErr` (§3, Q177), returned by `FromDyn.from_dyn`; every other failure is a trap or an `Option`. Diagnostics raised by misuse:
+- E505: `Dyn.from` of a type without `IntoDyn` (a user type needs a `satisfy IntoDyn` in its own unit, usually `derive_dyn`); `d[k][j] = v` (no `IndexMut`); `&d[k]`-style borrowed-place writes.
 - E013: a `Dyn` (or any GC-carrying value) in an arena or other untraced storage; a closure given to `from_closure` that captures an owner.
 - E001: `^d` on a `gc` object directly (safe code forms only shared borrows of GC objects, `language.md` §11.4).
 - Traps: tag mismatch, absent key in `get`/`set`, list index out of range, `no method`, `cyclic structure`, arithmetic on mismatched tags, division by zero.
