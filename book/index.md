@@ -16,6 +16,7 @@ SafeC compiles to C99, enforces memory and thread safety statically without hidd
 - [Chapter 8. Generics, Requirements, and Trait Objects](ch08-generics-and-traits.md) — generic structs/enums/functions/methods, `requirement`/`satisfy`, operators, `Drop`, and sized fat-pointer trait objects `dyn_ref`/`dyn_mut`/`dyn_own` (`book/examples/ch-08/`).
 - [Chapter 9. Compile-Time Execution and Metaprogramming](ch09-metaprogramming.md) — `const` evaluation, `when`, `fn @`, `quote { ... }`, name and `unsafe` hygiene, and `pragma(comptime_type_args)` (`book/examples/ch-09/`).
 - [Chapter 10. Laws, Contracts, and Proofs](ch10-laws-and-proofs.md) — `requires`/`ensures`/`old(x)`, static discharge `C.3a`, `law`, `by proof`/`test`/`assume`, induction, `prelude/laws.sc`, `--require`, and `judge` (`book/examples/ch-10/`).
+  - [Chapter 10.1. A Programmer's Guide to Verified Software](ch10.1-laws-and-proofs.md) — step-by-step tutorial on contracts, `refl()`, `todo()`, case splits, induction + `rewrite`, `absurd`, lemmas, reports, and troubleshooting (`book/examples/ch-10.1/`).
 - [Chapter 11. Structured Concurrency](ch11-concurrency.md) — `scope`, `timeout`, `start`/`spawn`, scoped borrows, `Send`/`Sync`, cancellation, `Mutex`, `RwLock`, `Atomic`, `Channel`, `select`, and actors (`book/examples/ch-11/`).
 - [Chapter 12. Unsafe Code, C Interop, and Dynamic Files](ch12-unsafe-ffi-and-dynamic.md) — `unsafe`, `ptr(T)`, `volatile`, `var` globals, `extern "C"`, `cinclude`, `#line`, `Dyn`, `pragma(dynamic);`, and `<safec_dyn.h>` (`book/examples/ch-12/`).
 

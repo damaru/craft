@@ -66,7 +66,25 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 
 ---
 
-## 5. Explicitly Excluded from `std/`
+## 5. Compile-Time & Proof Libraries (`fn @`, Tier 1 — zero runtime cost)
+
+These modules run only during Step 3 (compile-time expansion) or Step 7 (proof checking) and emit no runtime library code:
+
+| Module | Status | Key contents |
+|---|---|---|
+| `std/induct` | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, and induction principles over unsigned integers, slices, and tagged unions |
+| `std/meta` | Candidate | Compile-time reflection & syntax helpers: `size_of(T)`, `align_of(T)`, `type_name(T)`, `fields_of(T)`, `variants_of(T)`, `static_assert(cond, msg)`, `compile_error(msg)`, `embed(path)` |
+| `std/derive` | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq`, `Hash`, `Format`, and `Dyn`/JSON conversions |
+| `std/target` | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `HAS_GC`, `HAS_THREADS`) for `when (...)` conditional compilation |
+
+### `embed(path)` (`std/meta`, G6)
+- `embed("rel/path.bin")` reads a file at compile time and returns a compile-time constant `[N]u8` (where `N` is the file's byte length; `embed_str("...")` returns `str(static)`).
+- **Search and sandboxing:** resolves relative to the declaring `.sc` file's directory (and `-I` directories, matching `include("...")` in `language.md` §3.3); absolute paths and `..` escaping the project root are rejected unless explicitly permitted.
+- **Reproducibility:** the file's SHA-256 hash is recorded in the unit's `.sci` interface (`modules-and-tooling.md` §5), so modifying an embedded file marks the unit stale and triggers recompilation.
+
+---
+
+## 6. Explicitly Excluded from `std/`
 
 - **Covered by core language / prelude:** `base`, `package` (`include`/`use`), `ffi` (`extern "C"`/`cinclude`), `coroutine`/`task` (`scope`/`start`/`spawn` + prelude `join`/`cancel`/`sleep`/`checkpoint`).
 - **Deferred to external / `ext/` packages:** `csv`, `ini`, `toml`. Text configuration and tabular formats have dialect churn unsuitable for a minimal standard library; `std/json` is included specifically because it pairs directly with `Dyn`.
