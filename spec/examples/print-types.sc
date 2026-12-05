@@ -1,27 +1,40 @@
-// types.sc: a print macro for numbers and strings (spec 3.5, Q48).
-// Each kind has its own compile-time function; the call picks the one that matches the argument.
-// A string is passed as a NUL-terminated byte array; the spec's explicit str-to-C-string
-// conversion is not yet defined (recorded in experiments/prototype/docs/prototype-results.md), so the string is a byte array.
+// print-types.sc: one print macro per kind of value (spec 3.5, Q48).
+//
+// Each kind has its own compile-time function; the call site picks the one that matches the
+// argument. Both foreign functions are provided by the program's host (the test runtime is
+// experiments/prototype/tests/m4/rt.c).
+//
+// C strings (spec 4.4, memory.md 4a, Q129): a string literal becomes a C string with
+// CStr.from_lit, which needs no allocation and is checked at compile time for an interior NUL.
+// CStr.as_ptr lends the ptr const c_char that the foreign function takes.
+//
+// Unsafe hygiene (spec 3.5, Q58): each quote binds the caller's expression `$x` to a hygienic
+// local outside its `unsafe` block, so the caller's expression keeps the caller's safety context.
 
 unsafe fn print_i32(x: i32) -> void;
-unsafe fn print_str(s: ptr u8) -> void;
+unsafe fn print_str(s: ptr const c_char) -> void;
 
 fn @print_num(x: token) -> stmt {
     return quote {
-        unsafe { print_i32($x); }
+        {
+            const v: i32 = $x;
+            unsafe { print_i32(v); }
+        }
     };
 }
 
 fn @print_text(x: token) -> stmt {
     return quote {
-        unsafe { print_str(raw_ptr($x)); }
+        {
+            const s = $x;
+            unsafe { print_str(s.as_ptr()); }
+        }
     };
 }
 
-const HELLO: [6]u8 = [6]u8{104, 101, 108, 108, 111, 0};
-
 fn main() -> void {
     const n: i32 = 42;
+    const hello = CStr.from_lit("hello") or else (e) { trap("literal contains a NUL"); };
     print_num(n);
-    print_text(HELLO);
+    print_text(hello);
 }

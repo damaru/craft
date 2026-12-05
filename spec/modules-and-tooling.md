@@ -2,18 +2,22 @@
 
 Date: 2026-12-04. Status: **normative draft**, synchronized with `spec/language.md` and `spec/rules.md`.
 
-Related: `spec/language.md` (§1.4, §3.3, §6.6, §15, Annex A, Annex C), `spec/rules.md` (§I.5).
+Related: `spec/language.md` (§1.4, §2.1, §2.2, §3.3, §6.6, §15, Annex A), `spec/grammar.md`, `spec/rules.md` (§B.2, §B.9, §D.2, §H.2, §H.3, §I.5).
 
 ---
 
 ## 1. File-based modules and `use` aliasing
 
-Each `.sc` file is a module:
+Each `.sc` file is a module and its own compilation unit, with an interface read by importers (`spec/language.md` §2.1, Q98):
+
+- **Plain import:** `include("std/io.sc");` brings the `pub` items of `std/io.sc` into scope unqualified. It imports; it does not paste or merge the file, and the module is compiled once as its own unit.
 
 - **Namespaced import:** `use io = include("std/io.sc");` brings the `pub` items of `std/io.sc` into scope under the qualifier `io` (`io.println(...)`).
-- **Include-once deduplication:** importing the same canonical file path multiple times in one translation unit evaluates and loads it once.
-- **Cycles:** cyclic `include` of type or value definitions is a compile-time error naming the cycle.
-- **Private by default:** only items marked `pub` (§6.6) are visible through a `use` binding.
+- **Qualified C headers:** `use c = cinclude(stdlib.h);` brings the foreign declarations of a C header into scope under the qualifier `c` only (`c.free(p)`). It is the only way to reach a C name that is also a prelude name, such as C `free` (`spec/language.md` §13.1, Q86); the output still `#include`s the header as for a plain `cinclude`.
+- **Include-once deduplication:** each canonical file path is compiled and loaded once per program, however many units import it; a repeated import in one unit is a no-op.
+- **Cycles:** any cycle of imports (`include` or `use ... = include`) is a compile-time error naming the cycle.
+- **Private by default:** only items marked `pub` (§6.6) are visible through `include` or a `use` binding; private items of an imported module are never visible.
+- **Qualified names:** a qualifier shares the unit's namespace with locals, items and types, so it cannot be shadowed; `io.println(...)` resolves `io` first and then finds the `pub` item (`spec/language.md` §6.2, Q128).
 
 ---
 
@@ -21,26 +25,27 @@ Each `.sc` file is a module:
 
 | Module | Contents |
 |---|---|
-| `std/mem` | `Arena`, `Rc(T)`, `Arc(T)`, `swap`, `unbox` (`spec/memory.md`) |
-| `std/vec` | `Vec(T)` growable array (`Index`/`IndexRef`/`IndexMut`/`IndexSet`) |
-| `std/map` | `Map(K, V)` hashtable (`Index`/`IndexRef`/`IndexMut`/`IndexSet`) |
+| `std/mem` | `Arena`, `Rc(T)`, `Arc(T)` (`spec/memory.md`). The ownership builtins `swap`, `replace`, `take`, `unbox`, `drop`, `free` and the `alloc_*` functions are prelude builtins (`spec/language.md` §13.1), not part of `std/mem`, and need no import. |
+| `std/vec` | `Vec(T)` growable array (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; `IntoIter` for `Vec(T)`, `ref(a, Vec(T))` and `mut(a, Vec(T))` yielding `T`, `ref(a, T)` and `mut(a, T)`, language §8.5) |
+| `std/map` | `Map(K, V)` hashtable; keys satisfy `Hash(K)` (declared in `std/map`, `hash(x: ref(K)) -> u64`, with `where Eq(K)`) and `Eq(K)` (illustrated in `spec/examples/map.sc`) (`Index`/`IndexRef`/`IndexMut`/`IndexSet`; `IntoIter` for `ref(a, Map(K, V))` yielding `(ref(a, K), ref(a, V))`, iteration order per Q17) |
 | `std/utf8` | UTF-8 validation and `char` decoding over `str` (`spec/memory.md` §4) |
-| `std/io` | `read_file`, `write_file`, `println`, `eprintln` |
-| `std/json` | `Dyn`-backed `json.parse`, `json.stringify`, and `fn @json` literal macro (`spec/dyn.md`) |
+| `std/cell` | `Cell(T)`, `RefCell(T)` with guards `Ref(a, T)`, `RefMut(a, T)` and `BorrowErr` (`spec/memory.md` §2b) |
+| `std/str` | `String` owned text, `CString` and `CStr(a)` for C strings (`spec/memory.md` §4a) |
+| `std/io` | `read_file(path: str) -> Result(Vec(u8), IoErr)`, `write_file(path: str, data: []u8) -> Result(void, IoErr)`, `println(s: str)`, `eprintln(s: str)` |
+| `std/error` | `Error` requirement and `ErrObj` owned error object (`spec/errors.md` §3) |
+| `std/json` | `Dyn`-backed `json.parse(text: []u8) -> Result(Dyn, JsonErr)`, `json.stringify(d: Dyn) -> String`, and `fn @json` literal macro (`spec/dyn.md`) |
+| `std/setjmp` | `JmpBuf`, the `setjmp` intrinsic and `longjmp`, all `unsafe` (`spec/errors.md` §5) |
 | `std/sync` | `Mutex(T)`, `RwLock(T)`, `Atomic(T)`, `Channel(T)` (`spec/concurrency.md` §5) |
-| `std/test` | `test "name" { ... }` runner and assertions |
+| `std/test` | assertions and the test runner; the `test "name" { ... }` item itself is language syntax (`spec/language.md` §1.4, Q112) |
 
 ---
 
 ## 3. Diagnostic code ranges and `--json` output (§15.1)
 
-Stable error-code groups:
-- `E001`–`E099`: ownership, borrows, lifetimes, `free`, arenas (`spec/borrow-checker.md`)
-- `E100`–`E199`: lexical and syntax errors
-- `E200`–`E299`: name resolution, visibility, module/include cycles
-- `E300`–`E399`: type checking, HM inference, operator/method resolution (`spec/type-inference.md`)
-- `E400`–`E499`: `unsafe` boundaries and C FFI
-- `E500`–`E599`: laws, contracts, satisfactions, proofs, and gate failures (`spec/rules.md`)
+Diagnostic codes and their ranges are defined in one place, `spec/language.md` §15.2 (Q116): E001–E099 ownership and borrows, E100–E199 lexical and syntax, E200–E299 names, modules, imports and pragmas, E300–E399 types and inference, E400–E499 `unsafe`, FFI and building, E500–E599 laws, contracts, proofs and the gate, E600–E699 compile-time evaluation. This document adds no codes.
+
+Lints are named warnings without codes. Each lint has a level `allow`, `note`, `warn` or `deny`, set with `--lint NAME=LEVEL`:
+- `implicit_drop` (default `note`): a drop the compiler inserted at a join (`spec/borrow-checker.md` §10.7). `safec --explain-drops` lists every inserted drop with its position.
 
 `safec --json` emits one JSON object per diagnostic (NDJSON):
 `{ "code": "E001", "severity": "error", "message": "...", "span": { "file": "...", "line": 1, "col": 1 }, "notes": [...], "fix": null }`
@@ -50,3 +55,28 @@ Stable error-code groups:
 ## 4. C99 `#line` debugging directives
 
 By default, C99 lowering (§2.2 step 8) emits `#line N "file.sc"` directives so `gdb`, `lldb`, and C compiler diagnostics map directly back to `.sc` source lines. Pass `--no-line-directives` to omit them.
+
+`#line` maps source positions, not names. Debuggers, profilers, linker messages and stack traces show the mangled C names of `spec/language.md` §6.8 (Q70), for example `sc_...` for a SafeC function. `safec --demangle` reads text on standard input, or names given as arguments, and replaces each mangled name with its SafeC path (`unit.Type.method`, with generic arguments); unmangled names (foreign functions, `main`, `extern "C"` exports) pass through unchanged. The demangling is defined entirely by the reversible encoding of §6.8, so other tools may implement it.
+---
+
+## 5. Building and linking a program (Q102)
+
+This section fixes the minimum a conforming implementation does between units and before it produces an executable. It is not a build system: there are no build files, targets or package versions.
+
+**Compiling one unit.** `safec compile FILE.sc` checks one unit (`spec/language.md` §2.2, steps 1 to 8) and writes two outputs: `FILE.c`, the C99 translation, and the unit's interface (`spec/language.md` §2.1; the conventional name is `FILE.sci`, and the format is an implementation detail).
+- An import is resolved by reading the imported unit's interface, never its source text, except to compile it.
+- Before reading an interface, the compiler checks that it is current. An interface is **stale** when the recorded hash of its source differs from the source found by the search order of `spec/language.md` §3.3, or when the hash of any interface it was compiled against differs from that interface's current hash. A missing or stale interface is compiled first (and so, in turn, are the units it imports). An implementation may instead report a stale interface as an error; it may never use one.
+- The compiler records in each interface the hashes of the interfaces it read, so staleness propagates along imports.
+
+**Building a program.** `safec build MAIN.sc` compiles every unit of the program that is missing or stale (the program is the import closure of the unit that defines `main`, `spec/language.md` §2.1), then links it. `safec link` links units that are already compiled.
+
+**Program checks.** Linking first reads the interfaces of all units of the program and runs these checks. Each is part of conformance: an implementation must not produce an executable for a program that fails one.
+1. Coherence (`spec/rules.md` H.2, H.3): at most one satisfaction of each requirement for each argument tuple, no two overlapping satisfactions (compared by their full argument tuples and parameters), and at most one satisfaction per first argument for the determining requirements (`Iterator`, `IntoIter`).
+2. Uniqueness of external C names: no two units emit an external definition of the same C name (`spec/language.md` §2.1, §6.8).
+3. Proof dependencies across units: for every law whose proof unfolds a `pub` function of another unit, the body hash recorded with the law equals the hash in that unit's current interface (`spec/rules.md` B.2, Q98). A mismatch makes the law **open** (it is reported, and it is below every gate level).
+4. Prelude: every unit was compiled against the same `prelude/laws.sc` hash (`spec/rules.md` B.9).
+5. Gate: the obligation statuses recorded in the interfaces meet the gate level `--require=LEVEL` (`spec/rules.md` G.4.5), counted over the whole program.
+
+**Producing the executable.** After the checks pass, `safec` invokes the target C99 compiler and linker on the program's `.c` files. libsafec, and a runtime binding such as the GC or thread binding (`spec/language.md` §11.4, `spec/concurrency.md` §1), is linked only when a unit of the program names it. The C compiler and its options are chosen by the user; `safec` passes the options that the lowering requires (`spec/language.md` §4.1 float policy, the include paths of `cinclude`). The thread binding is chosen with `--thread-binding=c11|posix|single|PATH` (default: the first of `c11`, `posix` available on the target); the interface every binding implements is `spec/concurrency.md` §7 (Q132), and a binding built for another interface version fails at link with E406.
+
+**Exit status.** The exit status follows `spec/rules.md` D.2: 0 when every unit compiles and every program check passes, 1 when a check or an obligation fails, is open, or is below the gate level, and 2 for input errors (a missing file, an unreadable interface, a C compiler or linker failure).

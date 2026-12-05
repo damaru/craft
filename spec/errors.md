@@ -8,16 +8,15 @@ Related: `spec/language.md` (§1.4, §4.3b, §6.3, §8.7, §8.9, Annex A), `spec
 
 ## 1. Error model: values, not exceptions
 
-SafeC has **no exceptions** and no hidden stack unwinding. Recoverable errors are returned as values using the prelude tagged union `Result(T, E)`:
+SafeC has **no exceptions** and no hidden stack unwinding. Recoverable errors are returned as values using the prelude tagged union `Result(T, E)`, defined with `Option(T)` in `spec/language.md` §4.3c (Q78):
 
 ```
-enum Result(T: type, E: type) {
-    Ok(T),
-    Err(E),
-}
+enum Result(T: type, E: type) { Ok(T), Err(E) }   // prelude, language.md §4.3c
 ```
 
-- **Unrecoverable faults** (out-of-bounds index, division by zero, failed `requires`) remain traps (`spec/language.md` §14.2).
+- The prelude variants `Ok`, `Err`, `Some` and `None` are written unqualified (language.md §4.3c); variants of user enums stay qualified.
+
+- **Unrecoverable faults** (out-of-bounds index, division by zero, failed `requires`) remain traps (`spec/language.md` §14.4): they end the program and cannot be caught.
 - Because errors are ordinary return values, `own(T)` scope-end drops (`spec/borrow-checker.md` §10.3) run deterministically on every early exit with zero hidden control flow.
 
 ---
@@ -38,28 +37,51 @@ One new reserved keyword, `or`, serves both type position and short-circuit fall
       Err(e) => { return Err(e); }
   }
   ```
+- **Error conversion (Q126).** When the operand is `Result(T, F)` and the enclosing function returns `Result(U, E)` with `F` different from `E`, the `Err` arm is `Err(f) => { return Err(ErrFrom.from_err(f)); }`, using the prelude requirement
+
+  ```
+  requirement ErrFrom(E: type, F: type) { fn from_err(f: F) -> E; }
+  ```
+
+  A satisfaction is written under the orphan rule (`spec/rules.md` §H.3, Q95), normally in the unit that declares the target error type `E`. There is no identity satisfaction: when `F` and `E` are the same type no conversion is inserted. A missing satisfaction is E505 at the `?`, naming `ErrFrom(E, F)`.
 - Also valid on `Option(T)` inside a function returning `Option(U)` (`None => { return None; }`).
-- Every early-exit point is explicit in the source; all `own(T)` locals in exited scopes are dropped in reverse declaration order (`borrow-checker.md` §10.3).
+- `?` never converts between `Option` and `Result`: `?` on an `Option` in a function returning `Result`, or the reverse, is a type error (E301). The conversions are written with the prelude methods `o.ok_or(e)` and `r.ok()` (`spec/language.md` §4.3c).
+- On `Result(void, E)`, `r?` has type `void` and is used as a statement (`spec/language.md` §4.3c).
+- Every early-exit point is explicit in the source; all owner locals (`own(T)` and `Drop` types) in exited scopes are dropped in reverse declaration order (`borrow-checker.md` §10.3).
 
 ### 2.3 Short-circuit fallback: `expr or fallback`
 - Works on both `Result(T, E)` and `Option(T)`:
   - `expr or fallback` evaluates `fallback` **only** when `expr` is `Err(_)` or `None`, yielding `T`.
-  - `expr or (e) => { ... }` binds the error `e: E` for inline recovery or divergence (`return`, `break`, `continue`).
-- Precedence: looser than `?` and binary operators, tighter than assignment `=`.
+  - `expr or else (e) { ... }` binds the error `e: E` (the pattern may be `_`) for inline recovery or divergence. The handler is a block, not a closure: `return`, `break` and `continue` inside it leave the enclosing function or loop, and owner drops and `defer`s of the scopes exited run as for any early exit (`spec/control-flow.md` §1). The block's value has type `T`, or the block diverges. On an `Option`, the form is `expr or else { ... }` with no binder. (The earlier spelling `expr or (e) => { ... }` is withdrawn, Q126: closure syntax with a non-local `return` was misleading.)
+- Precedence: `or` is the loosest expression operator (level 11 of `spec/language.md` §7.1): looser than `?`, every binary operator and `||`. It is non-associative, so `a or b or c` needs parentheses. Assignment is a statement (§7.1), so `x = e or d;` assigns `e or d`.
 
 ```
+use io = include("std/io.sc");
+use json = include("std/json.sc");
+
+enum AppErr { Io(IoErr), Json(JsonErr), BadPort }
+
+satisfy ErrFrom(AppErr, IoErr)   { const from_err = (e: IoErr) -> AppErr => AppErr.Io(e); }
+satisfy ErrFrom(AppErr, JsonErr) { const from_err = (e: JsonErr) -> AppErr => AppErr.Json(e); }
+
 fn load_port(path: str) -> u16 or AppErr {
-    const raw = io.read_file(path)?;
-    const cfg = json.parse(raw)?;
-    const port = cfg[Dyn.from("port")].try_as_i64()?;
+    const raw = io.read_file(path)?;                          // IoErr converted by ErrFrom
+    const cfg = json.parse(raw[..])?;                         // JsonErr converted by ErrFrom
+    const port = cfg[Dyn.from("port")].try_as_i64().ok_or(AppErr.BadPort)?;
+    if port < 1 || port > 65535 { return Err(AppErr.BadPort); }
     return Ok(port as u16);
 }
 
 fn main() -> i32 {
     const port = load_port("cfg.json") or 8080;
+    const port2 = load_port("alt.json") or else (e) {
+        match e { AppErr.BadPort => { return 2; } default => { 8080 } }
+    };
     return 0;
 }
 ```
+
+- `io.read_file` returns `Result(Vec(u8), IoErr)` and `json.parse` returns `Result(Dyn, JsonErr)` (`spec/modules-and-tooling.md` §2); `try_as_i64` returns `Option(i64)` (`spec/dyn.md` §2.3), turned into a `Result` with `ok_or` before `?`.
 
 ---
 
@@ -67,14 +89,25 @@ fn main() -> i32 {
 
 - Low-level and embedded code uses zero-allocation `enum` error codes directly as `E`.
 - For applications that want rich error context, `libsafec` defines:
-  - `requirement Error(T: type) { fn message(self: ref(T)) -> str; }`
-  - `ErrObj`: an owned/GC-backed error struct carrying a message, error code, source span, and optional `Option(own(ErrObj))` cause chain.
+  - `requirement Error(T: type) { fn message(a: lifetime, self: ref(a, T)) -> str(a); }` (the message borrows from the error value, or is a literal `str(static)`, `spec/language.md` §4.4)
+  - `ErrObj`: an owned error object (Q126). It is a plain struct in `std/error`, not GC-backed and not GC-carrying (`spec/language.md` §11.4), so it may hold owners:
+
+    ```
+    pub struct ErrObj {
+        code: i64,
+        msg: String,                     // owned copy of the message (std/str, memory.md §4a)
+        file: str(static), line: u32,    // source span, from file() and line()
+        cause: Option(own(ErrObj)),
+    }
+    ```
+
+    `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `alloc_own` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
 
 ---
 
 ## 4. Multiple return values (tuples)
 
-Independent of error handling, functions may return anonymous tuples `(A, B, ...)` with destructuring bindings:
+Independent of error handling, functions may return anonymous tuples `(A, B, ...)` with destructuring bindings. Tuples are defined in `language.md` §4.3d (Q108): two or more elements, fields `t.0`, `t.1`, ..., and `const (a, b) = e;` / `var (a, b) = e;` destructuring.
 
 ```
 fn divmod(a: u64, b: u64) -> (u64, u64) {
@@ -84,13 +117,29 @@ fn divmod(a: u64, b: u64) -> (u64, u64) {
 const (q, r) = divmod(17, 5);
 ```
 
-- Lowers directly to a C99 `struct` with positional fields `_0`, `_1`, ...
-- Ownership and `Copy` rules follow ordinary struct rules (`borrow-checker.md` §10.1–§10.3).
+- Lowers directly to a C99 `struct` with positional fields `_0`, `_1`, ... (`language.md` §4.3d).
+- Ownership, `Copy`, `Zeroable` and drop rules are structural, as for structs (`language.md` §4.3d, `borrow-checker.md` §10.1–§10.3).
 
 ---
 
 ## 5. `setjmp` and `longjmp`
 
-- `<setjmp.h>` is accessible only inside `unsafe` via `cinclude(<setjmp.h>)`.
-- Calling `longjmp` across a scope containing live `own(T)` locals bypasses their scope-end drops (`borrow-checker.md` §10.3) and leaks those allocations; jumping into an owned scope is undefined behaviour (same restriction as `goto` in `language.md` §8.6).
+- `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). The only interface is the `libsafec` module `std/setjmp` (decided Q131):
+
+  ```
+  use sj = include(std/setjmp);
+  pub struct JmpBuf { /* private: the C jmp_buf storage */ }   // lowers to struct { jmp_buf b; } (§6.8 name)
+  // compiler intrinsic, lowered inline to setjmp(buf->b):
+  pub unsafe fn setjmp(buf: ^JmpBuf) -> c_int;
+  pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) -> void;   // lowers to longjmp(buf->b, val); never returns
+  ```
+
+  - `JmpBuf` is a storage-only type: `Zeroable` (so `var jb: sj.JmpBuf;` declares one), not `Copy`, not `Send`, not `Sync`, and it needs no drop. Its field is private, so it has no struct literal outside `std/setjmp`; it is created only by a zero-initialised declaration. It is not C-ABI-compatible by value (it is not an opaque foreign type, §13.3, because it has storage); foreign code receives it only through `ptr(JmpBuf)`.
+  - `setjmp` is a compiler intrinsic, not a callable function: it cannot be named as a function value, passed, or wrapped, because C99 requires the `setjmp` invocation to be in the frame that is jumped back to. It is lowered inline to `setjmp(buf->b)` at the call site. Its result is the value passed to `longjmp`, or 0 on the direct call.
+  - `longjmp(buf, val)` with `val == 0` returns 1 at the `setjmp` site, as in C99 7.13.2.1. It is a diverging call (`spec/language.md` §8.2, Q133): accepted where any type is expected, and no code after it on the same path is reachable.
+  - Every call to either function is allowed only inside `unsafe`.
+- A `setjmp` call may appear only in the forms C99 7.13.1.1 allows: the whole controlling expression of `if`, `match`, or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position, or an expression statement on its own. Any other use is error E407.
+- **Locals modified between `setjmp` and `longjmp`.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object modified between the `setjmp` call and the `longjmp` indeterminate. In a function that calls `setjmp`, the compiler therefore lowers every local that is assigned after the `setjmp` call with the C `volatile` qualifier. A function that calls `setjmp` may not declare owner locals (`own(T)` or `Drop` types) or contain `defer`, because their drop state would be lost by a jump; violating this is error E407.
+- **Validity of the buffer.** `longjmp(buf, v)` is undefined behaviour if `buf` was never filled by `setjmp`, or if the function that called `setjmp` on it has returned, or if the jump would enter a scope that `setjmp` was not in (C99 7.13.2.1p2). The borrow checker does not track this; it is the `unsafe` caller's obligation. A `JmpBuf` stored outside the frame of its `setjmp` (in a struct, global or heap object) is allowed, but using it after that frame returns is the same undefined behaviour.
+- Calling `longjmp` across a scope containing live owner locals bypasses their scope-end drops (`borrow-checker.md` §10.3) and leaks what they hold; jumping into an owned scope, or into a function whose `setjmp` call has returned, is undefined behaviour (same restriction as `goto` in `language.md` §8.6).
 - Safe code never uses `setjmp`/`longjmp`.

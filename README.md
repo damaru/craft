@@ -11,10 +11,11 @@ functions written in SafeC.
 |---|---|
 | `spec/` | The specification. This is the main artefact. |
 | `spec/language.md` | The language specification (types, declarations, expressions, functions, ownership, unsafe, diagnostics, Annex A decision log, Annex B deferred items). |
+| `spec/grammar.md` | The complete SafeC grammar (lexical and syntactic, EBNF). |
 | `spec/rules.md` | Laws, contracts, proofs, the checker and `judge` (the second checker), and the design decisions behind them. |
 | `spec/borrow-checker.md` | The borrow checker rules. |
 | `spec/requirements.md` | Requirements (REQ-n, FR-n.m, AC-n.m), design rules and the open questions. |
-| `spec/proofs.md` | Placeholder for the proof language. The design is in `rules.md`. |
+| `spec/proofs.md` | Redirect only. Laws, contracts and proofs are specified in `rules.md`. |
 | `spec/examples/` | Example SafeC programs used by the spec (`cat.sc`, `print.sc`, `map.sc`, ...). |
 | `research-docs/` | Background and reference material: notes on other languages (Zig, Rust, Bend, Marvin), the metaprogramming survey, candidate features, the implementation plan and the decision log. Not normative. |
 | `experiments/prototype/` | The C prototype used to test the early design: parser, checker, obligation engine and interpreter, with its tests and reviews. Not a compiler for SafeC. |
@@ -23,8 +24,9 @@ functions written in SafeC.
 
 ## Status
 
-The language specification is in draft (version 0.5 draft). Its body has no
-open TBD markers; deferred features are listed in `spec/language.md` Annex B.
+The language specification is in draft (version 0.5 draft). The companion
+documents in `spec/` are normative for their areas (Q115). The only open items
+are listed in `spec/language.md` Annex B; the body marks them **TBD**.
 The compiler is not written yet. The prototype in `experiments/` shows what
 the early design can check, and it predates several decisions in the spec, so
 the spec takes precedence where they differ.
@@ -33,6 +35,13 @@ the spec takes precedence where they differ.
 
     make -C experiments/borrowck test
     make -C experiments/prototype
+    sh experiments/check-examples.sh
+
+`check-examples.sh` lints `spec/examples/*.sc` for syntax the spec has retired
+(it fails the run if any is found) and reports, for information only, whether the
+prototype parser accepts each example. The prototype predates `spec/grammar.md`,
+so most examples are not accepted by it; a full parse and type check of the
+examples needs a grammar.md-conformant parser (see `spec/todo.md`).
 
 ## Conventions
 

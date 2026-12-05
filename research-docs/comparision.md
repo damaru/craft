@@ -22,7 +22,7 @@ Date: 2026-12-04. Non-normative reference comparing SafeC (`spec/language.md`, `
 | **Traits / interfaces** | None | Traits + `dyn Trait` | None (comptime duck typing) | None | `requirement` / `satisfy` + operator requirements + fat-pointer `dyn_ref`/`dyn_own` |
 | **Metaprogramming** | Textual `#define` | Declarative + proc macros | `comptime` execution | `-D` flags, minimal | Typed `fn @` compile-time interpreter + `when` + `quote` |
 | **Proofs & contracts** | `assert` (runtime) | External tools (Kani/Prusti) | `assert` (runtime) | `test` blocks | Built-in `law`, `requires`/`ensures`, `by proof`/`test`/`assume`, independent `judge` |
-| **Dynamic / scripting mode** | None | None | None | None | `Dyn` (`libsafec`) + `--dynamic` mode (`spec/dyn.md`) |
+| **Dynamic / scripting mode** | None | None | None | None | `Dyn` (`libsafec`) + per-file `pragma(dynamic);` (`spec/dyn.md`) |
 | **C FFI** | Native | `extern "C"` + `unsafe` | `@cImport` + `extern` | C interop in `DETAILS.md` | `extern "C"` + `cinclude` + C-ABI structs by value |
 | **Concurrency** | `pthreads` / C11 threads | `Send`/`Sync` + threads | OS threads / async | Single-threaded | Lexical structured concurrency (`scope`/`start`/`spawn`), `Send`/`Sync`, `Mutex`/`RwLock`/`Atomic`/`Channel` |
 | **Diagnostics** | Compiler-dependent | Rich codes + suggestions | Good, no stable codes | Stable codes (`E0301`), `--json`, `explain` | All errors per run, `E0xx`–`E5xx` ranges, `--json` NDJSON, `#line` C99 debugging |

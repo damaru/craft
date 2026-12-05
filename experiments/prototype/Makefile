@@ -48,3 +48,7 @@ test: build
 
 clean:
 	rm -rf build
+
+.PHONY: check-examples
+check-examples: build
+	sh ../check-examples.sh

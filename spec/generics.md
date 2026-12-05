@@ -1,19 +1,21 @@
 # SafeC Generics, Lifetimes on Structs, Operators, and Trait Objects
 
-Date: 2026-12-04. Status: **normative draft**, synchronized with `spec/language.md`, `spec/rules.md`, `spec/borrow-checker.md`, and `spec/type-inference.md`.
+Date: 2026-12-05. Status: **normative draft**, synchronized with `spec/language.md`, `spec/rules.md`, `spec/borrow-checker.md`, and `spec/type-inference.md`.
 
-Related: `spec/language.md` (§4.3a, §4.3b, §6.7, §7.1, §9.8, Annex A), `spec/rules.md` (§B.3, §F.2 #7, §H.6), `spec/borrow-checker.md` (§10.2, §10.6), `spec/type-inference.md`.
+Related: `spec/language.md` (§4.3a, §4.3b, §6.7, §6.8, §7.1, §7.2, §9.8, Annex A), `spec/rules.md` (§B.1, §B.3, §B.5, §F.2 #7, §H.2, §H.3, §H.6), `spec/borrow-checker.md` (§10.2, §10.6), `spec/concurrency.md` (§3), `spec/dyn.md`, `spec/type-inference.md`.
 
 ---
 
 ## 1. Unified compile-time parameter syntax
 
-Generic structs, enums, functions, and methods reuse SafeC's existing compile-time parameter syntax (`T: type`, `a: lifetime`, `const n: u64`) inside parentheses — no `<T>` angle brackets:
+**The only generics mechanism (Q99).** Generic functions, methods, structs and enums are checked once at their definition, with each type parameter abstract: the body may use only the operations of its `where` constraints, moves, borrows and type construction (`spec/language.md` §9.8, E512). An instantiation reports only unsatisfied constraints (E505), failed semantic constraints (E500) and G.5 type comparisons; it never reports a type or borrow error in the generic body. Compile-time functions (`fn @`) are syntax macros and are not used for generics; templates are not part of the language.
+
+Generic structs, enums, functions, and methods reuse SafeC's existing compile-time parameter syntax (`T: type`, `a: lifetime`, and `const n: T` where `T` is an integer, `bool` or `char` type, as in `const n: u64`; `spec/language.md` §9.8) inside parentheses — no `<T>` angle brackets:
 
 - **Generic structs and enums:**
   ```
   struct Pair(A: type, B: type) { pub first: A, pub second: B }
-  enum Option(T: type) { None, Some(T) }
+  enum Option(T: type) { None, Some(T) }   // the prelude declaration, language.md §4.3c
   ```
 - **Monomorphised generic functions:**
   ```
@@ -28,6 +30,11 @@ Generic structs, enums, functions, and methods reuse SafeC's existing compile-ti
   pub fn List(T: type).push_front(self: ^List(T), val: T) { ... }
   ```
   Monomorphisation generates one concrete C99 `struct` / function per distinct tuple of concrete type arguments.
+- **Linkage of instantiations** (`spec/language.md` §6.8, Q71). Each C translation unit that uses an instantiation emits its own copy:
+  - an instantiation of a generic function or method (and of an inferred private polymorphic function, `spec/type-inference.md` §5) is emitted as a `static` C function in every unit that uses it, named by the mangled name of §6.8 with its `G…E` arguments. It never has external linkage, so two units that instantiate the same function with the same arguments never clash at link time;
+  - an instantiation of a generic `struct`, `enum` or `union` is emitted as a C type definition in every unit that uses it, with the same mangled tag and the same members in the same order, so the definitions are compatible types across units (C99 6.2.7) and values pass between units unchanged;
+  - whether two function pointers to the same instantiation taken in different units compare equal with the built-in `==` is unspecified (`spec/language.md` §7.1). Within one unit they compare equal. This is one reason function pointers have no `PartialEq` satisfaction (§4, Q136);
+  - an implementation may share one copy between units (for example through a linker feature) when that does not change the meaning of the program.
 
 ---
 
@@ -38,20 +45,24 @@ A `struct` or `enum` may declare `a: lifetime` parameters and store `ref(a, T)` 
 ```
 struct SliceIter(a: lifetime, T: type) {
     data: ref(a, []T),
-    idx: u64,
+    idx: usize,
 }
 ```
 
 - Every borrow field's lifetime must appear in the declaration's parameter list.
 - `borrow-checker.md` §10.6 enforces that any instance of `SliceIter(a, T)` cannot outlive `a`.
-- `struct` / `enum` values containing `ref`/`mut` fields are `Copy` only if they contain no `mut` and no `own` (`mut` is non-`Copy` to preserve exclusivity).
+- **Implied bounds.** A declaration's fields give its well-formedness bounds: `SliceIter(a, T)` requires every lifetime in `T` to outlive `a`. Code that names `SliceIter(a, T)` may assume them (`borrow-checker.md` §10.6). Explicit bounds are written on the parameter: `struct Pair(a: lifetime, b: lifetime + a) { ... }`.
+- **Variance.** Each lifetime and type parameter has the variance computed from the field types (`borrow-checker.md` §10.6): `SliceIter(a, T)` is covariant in `a` and `T`, so a `SliceIter(static, u8)` is accepted where a `SliceIter(b, u8)` is expected. A parameter is invariant when it appears in the pointee of `mut`, `slice_mut` or `dyn_mut`, under `ptr`, in an interior-mutability type, or in both a parameter and a result position of a function-typed field. The lifetime argument of `mut(a, …)` itself stays covariant.
+- Methods and functions over a type with lifetime parameters follow the elision rules of `borrow-checker.md` §10.6; an elided lifetime in `self: ref(SliceIter(_, T))` is a fresh parameter (`borrow-checker.md` §10.6, Elision, first rule).
+- A `struct` / `enum` instance, generic or not, is `Copy` exactly when it has no `Drop` satisfaction and all its fields are `Copy`, under the list of `spec/language.md` §9.8 (Q77): a `ref(a, T)` field keeps it `Copy`; a `mut(a, T)`, `own` or `Drop` field makes it move-only (`mut` is non-`Copy` to preserve exclusivity). An abstract `T` field is `Copy` only under `where Copy(T)`.
 
 ---
 
 ## 3. Type aliases and C-style `union`
 
 - **Type alias:** `type Name = T;` (or `pub type Name(T: type) = ...;`) introduces a transparent alias for `T`; it is identical to `T` under §4.8 type equality.
-- **C-style `union`:** `union U { f: f32, u: u32 }` lowers directly to a C99 `union`. Writing a field is safe (for `Copy` types); **reading** any field of an untagged `union` is allowed only inside `unsafe`. Untagged `union` fields may not contain `own(T)` and are excluded from proofs (`rules.md` §C.5).
+- **C-style `union`:** `union U { f: f32, u: u32 }` lowers directly to a C99 `union`. Writing any field is safe; **reading** any field of an untagged `union` is allowed only inside `unsafe`. Untagged `union` fields may not contain `own(T)` or any other type that needs a drop (`Drop`, `spec/language.md` §9.8), borrows (`ref`, `mut`, slices, `str(a)`), `gc(T)` or other GC-carrying types, closures, or trait objects (`dyn_ref`, `dyn_mut`, `dyn_own`): a union has no tag, so the borrow checker and the collector could not tell which field is live. Fields are therefore `Copy` types without lifetimes, raw pointers, or other unions and C-ABI structs of those. Unions are excluded from proofs (`rules.md` §C.5). GC-carrying types live only in collector-scanned storage (`spec/language.md` §11.4, Q55).
+- **Generic unions** (Q136). A union may take type and `const` parameters, `union U(T: type) where Copy(T) { a: T, bits: [8]u8 }`, with the syntax of a generic struct (§1). Every type parameter must be constrained by `Copy(T)` in the declaration's `where` clause, and a union takes no lifetime parameters. The field rules above apply to each instantiation: an instantiation whose fields break them (for example `T` instantiated with a type containing a borrow, `gc` or a trait object) is an error at the instantiation (E505 naming the field). Instantiations are emitted as described under linkage (§1).
 
 ---
 
@@ -62,26 +73,58 @@ Binary and unary operators on constrained type parameters resolve through prelud
 | Operator(s) | Requirement | Operation |
 |---|---|---|
 | `+`, `-`, `*`, `/`, `%` | `Add(T)`, `Sub(T)`, `Mul(T)`, `Div(T)`, `Rem(T)` | `add`, `sub`, `mul`, `div`, `rem` |
-| `==`, `!=` | `Eq(T)` | `eq(a: T, b: T) -> bool` |
-| `<`, `<=`, `>`, `>=` | `Ord(T)` | `lt(a: T, b: T) -> bool` |
+| `==`, `!=` | `PartialEq(T)` | `equals(a: T, b: T) -> bool` |
+| `<`, `<=`, `>`, `>=` | `PartialOrd(T)` | `lt(a: T, b: T) -> bool`, `le(a: T, b: T) -> bool` |
 
-Primitive types receive compiler-provided satisfactions in the prelude only (`rules.md` §G.4.0). User types may satisfy these requirements in their declaring unit (`rules.md` §H.3).
+- **Names (Q93).** The `PartialEq(T)` operation is `equals`, not `eq`: `eq(T, a, b)` is the prelude proposition constructor (`rules.md` §B.1), and a name cannot denote both (`language.md` §6.3, no overloading). `a != b` is `!equals(a, b)`. A requirement operation is always reachable qualified by its requirement (`PartialEq.equals(a, b)`, `PartialOrd.lt(a, b)`); the unqualified name is in scope inside a body constrained by the requirement only when no other name in scope has that spelling, otherwise the qualified form is required.
+- **Partial and total orders (Q94).** The operators bind to the *partial* requirements, which carry no laws, so IEEE floats can satisfy them: `a < b` is `lt(a, b)`, `a <= b` is `le(a, b)`, `a > b` is `lt(b, a)`, `a >= b` is `le(b, a)`. `le` is its own operation, never derived from `lt`, because for floats `a <= b` is not `!(b < a)` when either is NaN. The total requirements add only laws, over the partial ones they name as prerequisites (`rules.md` §B.3):
+
+  ```
+  requirement PartialEq(T: type) { fn equals(a: T, b: T) -> bool; }
+  requirement Eq(T: type) where PartialEq(T) {
+      law reflexive(a: T) -> holds(equals(a, a));
+      law symmetric(a: T, b: T) -> (holds(equals(a, b))) -> holds(equals(b, a));
+      law transitive(a: T, b: T, c: T) -> (holds(equals(a, b)), holds(equals(b, c))) -> holds(equals(a, c));
+  }
+  requirement PartialOrd(T: type) { fn lt(a: T, b: T) -> bool; fn le(a: T, b: T) -> bool; }
+  requirement Ord(T: type) where PartialOrd(T) {
+      law irreflexive(a: T) -> holds(!lt(a, a));
+      law transitive(a: T, b: T, c: T) -> (holds(lt(a, b)), holds(lt(b, c))) -> holds(lt(a, c));
+      law le_total(a: T, b: T) -> eq(bool, le(a, b), !lt(b, a));
+  }
+  ```
+
+  `le_total` fails for NaN, so a float can never satisfy `Ord`. Matching the built-in operators of `language.md` §7.1, the prelude satisfies `PartialEq` and `Eq` for the integer types (including `usize`, `isize` and the `c_*` types), `bool` and `char`, and the compiler provides them for every plain enum, as it provides `Copy` (user code may not write `satisfy PartialEq(E)` or `satisfy Eq(E)` for a plain enum: E506, overlapping the compiler-provided satisfaction); `PartialOrd` and `Ord` for the integer types and `char`; and only `PartialEq` and `PartialOrd` for `f32` and `f64`, with IEEE semantics (`NaN != NaN`; every ordering with a NaN operand is false). Their law lines are prelude entries (`rules.md` §B.9). A generic function that sorts or takes a maximum is written `where Ord(T)` and therefore rejects floats with E505; the prelude provides separate float methods (`f64.max`, `f64.total_lt` with the IEEE 754 totalOrder predicate, and the `f32` versions) for code that needs a total order on floats. `f64.max(a, b)` and `f64.min(a, b)` return the other operand when one operand is NaN, and NaN when both are (IEEE 754-2008 `maxNum`/`minNum`); `f64.total_lt(a, b)` is the IEEE 754 totalOrder predicate (`-NaN < -inf < … < -0 < +0 < … < +inf < +NaN`). The `f32` versions are the same.
+
+`ptr(T)` and capture-free function values have the built-in `==` of `language.md` §7.1 but no `PartialEq` satisfaction, so a generic `where PartialEq(T)` rejects them (E505). Their equality is address identity, and for function pointers to instantiations it depends on the translation unit (§1, Q71), so it is not a value equality that `PartialEq`'s laws could describe (Q136).
+
+Primitive types receive compiler-provided satisfactions in the prelude only (`rules.md` §G.4.0). User types may satisfy these requirements in their declaring unit, and a user requirement may be satisfied in its own unit for any type, primitives included (orphan rule, `rules.md` §H.3, Q95). A generic type is satisfied by a generic satisfaction, `satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T) { ... }`; satisfactions whose argument tuples unify overlap and are an error (E506), so a generic satisfaction cannot be specialised for one argument (`rules.md` §B.5, §H.2, Q97).
 
 ---
 
-## 5. Fat-pointer trait objects (`dyn_ref` / `dyn_own`)
+## 5. Fat-pointer trait objects (`dyn_ref` / `dyn_mut` / `dyn_own`)
 
-For runtime polymorphism over a requirement `R(T)` without using `Dyn` (`spec/dyn.md`), SafeC provides two fat-pointer constructors:
+For runtime polymorphism over a requirement `R(T)` without using `Dyn` (`spec/dyn.md`), SafeC provides three fat-pointer constructors. The two mechanisms coexist with different roles: `Dyn` is a dynamic data value over a fixed set of variants (scripting, JSON, `pragma(dynamic)` files), while `dyn_ref`, `dyn_mut` and `dyn_own` are statically typed trait objects whose operations are exactly those of `R`, for runtime polymorphism in static code. They follow the access modes of `ref`, `mut`, and `own` (`spec/borrow-checker.md` §10.4):
 
-- `dyn_ref(a, R)`: borrowed trait object, lowering to `{ const void *data; const R_Vtable *vtable; }`.
-- `dyn_own(R)`: owned trait object, lowering to `{ void *data; const R_Vtable *vtable; }` (vtable includes a `drop` entry so scope-end drops release the underlying `own(T)`).
-- **Object safety:** a requirement `R(T)` may be used in `dyn_ref`/`dyn_own` only if every operation takes `self: ref(T)` or `self: mut(T)` (or `self: own(T)` for `dyn_own`), has no extra `T: type` parameters, and does not return `T` by value.
-- Coercion from `&x` to `dyn_ref(a, R)` (or `own(T)` to `dyn_own(R)`) is explicit or at a typed parameter/return boundary when `T` satisfies `R`.
+- `dyn_ref(a, R)`: shared trait object, lowering to `{ const void *data; const R_Vtable *vtable; }`. It is `Copy`, like `ref(a, T)`.
+- `dyn_mut(a, R)`: exclusive trait object, lowering to `{ void *data; const R_Vtable *vtable; }`. It is not `Copy`, like `mut(a, T)`, and holds a `Mut` loan on its source for `a`.
+- `dyn_own(R)`: owned trait object, lowering to `{ void *data; const R_Vtable *vtable; }` (vtable includes a `drop` entry that runs `T`'s `Drop` satisfaction, if any, drops `T`'s fields and frees the allocation, so scope-end drops release the underlying `own(T)`).
+- Every trait object is statically sized (two pointers). There is no unsized `dyn R` type and no `own(dyn R)`; this keeps every SafeC type sized, like `slice`, `slice_mut` and `str` (Q135).
+- **Object safety:** a requirement `R(T)` may be used in a trait object only if, in every operation, `T` appears only as the receiver (`self: ref(T)`, `self: mut(T)` or `self: own(T)`). No other parameter and no result may mention `T`, and the operation has no compile-time parameters of its own. So `PartialEq` (`equals(a: T, b: T)`) is not object-safe; using a requirement that is not object-safe in a trait object is E505. Each call is checked against the object's mode:
+  - through `dyn_ref(a, R)`, only `self: ref(T)` operations may be called;
+  - through `dyn_mut(a, R)`, `self: ref(T)` and `self: mut(T)` operations;
+  - through `dyn_own(R)`, `self: ref(T)`, `self: mut(T)` (when the `dyn_own` binding is `var`), and `self: own(T)`, which consumes the object: the payload moves into the operation, the object's binding becomes `Moved`, and the vtable's `drop` entry is not run (the operation owns the payload; the allocation shell is freed by the call thunk).
+
+  Forming an object is allowed even when its mode cannot call some of the operations. Calling one of them is E003.
+- **Lifetimes:** a `dyn_ref(a, R)` or `dyn_mut(a, R)` payload is behind `ref(a, T)` / `mut(a, T)`, so the implied bound of the borrow already requires every lifetime in `T` to outlive `a` (`spec/borrow-checker.md` §10.6). A `dyn_own(R)` payload must hold no borrow: `own(T)` coerces to `dyn_own(R)` only when every lifetime in `T` is `static`. A payload that holds borrows is written with a lifetime bound, `dyn_own(R + a)`: coercion to it requires every lifetime in `T` to outlive `a`, and the object may not outlive `a` (it is treated like a value of a type with lifetime parameter `a`). Bounds combine: `dyn_own(R + Send + a)`. Otherwise the payload's lifetimes would be erased and the object could outlive a borrow it holds.
+- **Reborrowing:** `&d` on a `dyn_mut(a, R)` or `dyn_own(R)` place yields `dyn_ref(b, R)`; `^d` on a `dyn_mut(a, R)` place or a `var dyn_own(R)` place yields `dyn_mut(b, R)`, with `b` bounded by `a` and freezing `d` as for `mut` (`spec/language.md` §7.2).
+- **Coercion:** `&x` to `dyn_ref(a, R)`, `^x` to `dyn_mut(a, R)`, and `own(T)` to `dyn_own(R)` or `dyn_own(R + a)` are explicit (`as`) or happen at a typed parameter or return boundary when `T` satisfies `R` and the lifetime rule above holds. A shared borrow never coerces to `dyn_mut` (Q27). The borrow operators are those of `spec/language.md` §7.2, so `&x` with `x: own(T)` or `x: mut(a, T)` deref-borrows or reborrows before the coercion.
+- **Thread bounds:** the payload type is erased, so a trait object is `Send` or `Sync` only when the bound is written in its type, as `R + Send`, `R + Sync` or `R + Send + Sync` (for example `dyn_own(Handler + Send)`). Coercion to such a type requires the source type to satisfy the bound as well as `R` (`spec/concurrency.md` §3).
 
 ---
 
 ## 6. Ownership builtin: `unbox`
 
-To extract a non-`Copy` value `T` from an `own(T)` without violating `borrow-checker.md` §10.2 (no partial move through `*p`):
+`unbox` is a prelude builtin (`spec/language.md` §13.1), always in scope with no import. It extracts a non-`Copy` value `T` from an `own(T)` without violating `borrow-checker.md` §10.2 (no partial move through `*p`):
 
-- `unbox(p: own(T)) -> T` moves the `T` out of the heap allocation, frees the heap shell (without dropping `T`), and transitions `p` to `Moved`.
+- `unbox(p: own(T)) -> T` moves the `T` out of the heap allocation, frees the heap shell (without dropping `T`; a `T` that needs a drop is dropped later by its new holder), and transitions `p` to `Moved`.

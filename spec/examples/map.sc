@@ -1,112 +1,126 @@
-// map.sc: illustrative library type `map(K, V)` as SafeC source.
+// map.sc: an illustrative hashtable Map(K, V), written the way std/map could be.
 //
-// NOT COMPILED. It shows how a library would supply the spelling `map(K, V)` in v0.x,
-// where runtime generics are deferred (spec 9.8, item 21). The library function is a
-// compile-time function that returns a type (REQ-20) and emits its declarations as a quote.
+// Not compiled. It shows a generic struct (spec/generics.md §1), a requirement and
+// generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
+// (§7.1), and field drops (spec/memory.md §2a). std/map's real iteration order and hash
+// function are open (Q17); this version keeps entries in insertion order.
 //
-// Decisions used: capture-free function values are passed where a function pointer is
-// expected (FR-13.7); storage comes from a named allocator (spec 11.1); zero-initialised
-// declarations (spec 6.1); indexing rewrites to the type's index methods (spec 7.1, pending
-// the names `index` and `index_mut`, see spec/language.md 6.7 and spec/rules.md H).
-// Not decided here: the allocator API (Library), the names of the allocator calls (placeholders).
+// Layout: `entries` holds the pairs densely; `index` is an open-addressed table whose
+// slots hold 0 for empty or an entry position + 1. Linear probing; the table doubles
+// when it is three quarters full, so a probe always reaches an empty slot.
+// This sketch needs Copy keys and values for brevity; std/map compares keys through
+// borrows and has no such restriction.
 
-// Hash and equality are supplied when the map is created, as capture-free functions.
-// This avoids a trait system, which v0.x does not have.
+include(std/vec.sc);
 
-// The type constructor. Each use, e.g. map(str, i32), emits a struct and its functions.
-fn @map(K: type, V: type) -> type {
-    return quote {
-        struct Slot {
-            used: bool,
-            key: $K,
-            value: $V,
-        }
-
-        struct Map {
-            slots: own(Slot),       // storage from the allocator (Library)
-            cap: u64,
-            len: u64,
-            hash: fn($K) -> u64,
-            eq: fn($K, $K) -> bool,
-        }
-    };
+// The key requirement of std/map. Equality comes from the prelude Eq (spec/generics.md §4).
+pub requirement Hash(T: type) where Eq(T) {
+    fn hash(x: ref(T)) -> u64;
 }
 
-// Probe for a key. Returns the slot index, or cap when the key is absent and the table is full.
-// The table is open addressed with linear probing; it doubles when three quarters full.
-fn slot_of(m: ref(Map), k: K) -> u64 {
-    var i: u64 = m.hash(k) % m.cap;
-    var n: u64 = 0;
-    while n < m.cap {
-        const s: ref(Slot) = &m.slots[i];
-        if !s.used || m.eq(s.key, k) {
-            return i;
-        }
-        i = (i + 1) % m.cap;
-        n = n + 1;
+struct Entry(K: type, V: type) { key: K, value: V }
+
+pub struct Map(K: type, V: type) {
+    entries: Vec(Entry(K, V)),
+    index: Vec(usize),
+}
+// No `satisfy Drop`: dropping a Map drops its two Vec fields, and each Vec drops its
+// elements when they need a drop (spec/memory.md §2a).
+
+fn zeros(n: usize) -> Vec(usize) {
+    var v = Vec(usize).new();
+    for _i in 0..n { v.push(0); }
+    return v;
+}
+
+pub fn Map(K: type, V: type).new() -> Map(K, V) where Hash(K), Copy(K), Copy(V) {
+    return Map(K, V) { entries: Vec(Entry(K, V)).new(), index: zeros(8) };
+}
+
+// The table slot holding `k`, or the empty slot where `k` belongs.
+fn Map(K: type, V: type).slot_of(self: ref(Map(K, V)), k: K) -> usize where Hash(K), Copy(K), Copy(V) {
+    const cap = self.index.len();
+    var j = (Hash.hash(&k) % (cap as u64)) as usize;
+    for _n in 0..cap {
+        const p = self.index[j];
+        if p == 0 { return j; }
+        if PartialEq.equals(self.entries[p - 1].key, k) { return j; }
+        j = (j + 1) % cap;
     }
-    return m.cap;
+    unreachable();  // the table is never full (grow keeps a free slot), so the loop always returns
 }
 
-// Read by index. An absent key traps (spec 7.1); `contains` checks first.
-fn index(a: lifetime, m: ref(a, Map), k: K) -> ref(a, V) {
-    const i: u64 = slot_of(m, k);
-    if i == m.cap || !m.slots[i].used {
-        trap("map: key not present");
+pub fn Map(K: type, V: type).has(self: ref(Map(K, V)), key: K) -> bool where Hash(K), Copy(K), Copy(V) {
+    return self.index[self.slot_of(key)] != 0;
+}
+
+// For an absent key the position is 0 - 1, which wraps, and the Vec bounds check traps:
+// the run-time form of `requires(has(self, key))` (spec/language.md §7.1, §14.4).
+pub fn Map(K: type, V: type).get(self: ref(Map(K, V)), key: K) -> V
+    where Hash(K), Copy(K), Copy(V) requires(self.has(key))
+{
+    return self.entries[self.index[self.slot_of(key)] - 1].value;
+}
+
+pub fn Map(K: type, V: type).get_ref(a: lifetime, self: ref(a, Map(K, V)), key: K) -> ref(a, V)
+    where Hash(K), Copy(K), Copy(V) requires(self.has(key))
+{
+    return &self.entries[self.index[self.slot_of(key)] - 1].value;
+}
+
+pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: K) -> mut(a, V)
+    where Hash(K), Copy(K), Copy(V) requires(self.has(key))
+{
+    const p = self.index[self.slot_of(key)];
+    return ^self.entries[p - 1].value;
+}
+
+// Inserts or replaces; a replaced value is dropped by the assignment (Q43).
+pub fn Map(K: type, V: type).set(self: mut(Map(K, V)), key: K, value: V) where Hash(K), Copy(K), Copy(V) {
+    const j = self.slot_of(key);
+    const p = self.index[j];
+    if p != 0 {
+        self.entries[p - 1].value = value;
+        return;
     }
-    return &m.slots[i].value;
+    self.entries.push(Entry(K, V) { key: key, value: value });
+    self.index[j] = self.entries.len();
+    if self.entries.len() * 4 >= self.index.len() * 3 { self.grow(); }
 }
 
-// Write by index. A missing key is inserted with a zero value (spec 6.1), then returned
-// as an exclusive borrow, so `m[k] = v` writes through it.
-fn index_mut(a: lifetime, m: mut(a, Map), k: K) -> mut(a, V) {
-    var i: u64 = slot_of(m, k);
-    if i == m.cap {
-        grow(m);
-        i = slot_of(m, k);
+fn Map(K: type, V: type).grow(self: mut(Map(K, V))) where Hash(K), Copy(K), Copy(V) {
+    self.index = zeros(self.index.len() * 2);   // the old table is dropped here
+    for p in 0..self.entries.len() {
+        const j = self.slot_of(self.entries[p].key);
+        self.index[j] = p + 1;
     }
-    if !m.slots[i].used {
-        m.slots[i].used = true;
-        m.slots[i].key = k;
-        m.len = m.len + 1;
-    }
-    return ^m.slots[i].value;
 }
 
-fn contains(m: ref(Map), k: K) -> bool {
-    const i: u64 = slot_of(m, k);
-    return i < m.cap && m.slots[i].used;
+// The indexing satisfactions. Each `requires` matches the requirement's after
+// substitution, so the contract refinement is discharged at once (rules.md B.5).
+satisfy(K: type, V: type) Index(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+    const has = Map(K, V).has;
+    const get = Map(K, V).get;
+}
+satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+    const has = Map(K, V).has;
+    const get_ref = Map(K, V).get_ref;
+}
+satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+    const has = Map(K, V).has;
+    const get_mut = Map(K, V).get_mut;
+}
+satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+    const set = Map(K, V).set;
 }
 
-fn grow(m: mut(Map)) -> void {
-    const old: own(Slot) = m.slots;
-    const old_cap: u64 = m.cap;
-    m.cap = old_cap * 2;
-    m.slots = alloc_slots(m.cap);        // Library allocator; zeroed, so every slot is unused
-    m.len = 0;
-    var i: u64 = 0;
-    while i < old_cap {
-        if old[i].used {
-            // re-insert: every key was present, so the insert cannot trap
-            const dst: mut(V) = index_mut(m, old[i].key);
-            dst = old[i].value;
-        }
-        i = i + 1;
-    }
-    free_slots(old);
-}
+// A user requirement may be satisfied for a primitive in its own unit (rules.md H.3, Q95).
+fn hash_u32(x: ref(u32)) -> u64 { return (*x as u64) * 0x9E3779B97F4A7C15; }
+satisfy Hash(u32) { const hash = hash_u32; }
 
-// Creation and destruction. `hash` and `eq` are capture-free function values (FR-13.7).
-fn map_new(hash: fn(K) -> u64, eq: fn(K, K) -> bool) -> own(Map) {
-    const m: own(Map) = alloc_own(Map);
-    m.cap = 8;
-    m.slots = alloc_slots(8);
-    m.hash = hash;
-    m.eq = eq;
-    return m;
-}
-
-fn map_free(m: own(Map)) -> void {
-    free_slots(m.slots);
-    free(m);
+fn demo() -> u32 {
+    var ages = Map(u32, u32).new();
+    ages[7] = 1;       // IndexSet.set: inserts
+    ages[7] += 41;     // IndexMut.get_mut; traps if 7 were absent
+    return ages[7];    // Index.get: a copy, 42
 }

@@ -1,45 +1,60 @@
-include("std/io.sc");
-include("std/http.sc");
-include("std/json.sc");
+pragma(dynamic);
 
-fn rpc_call(url: str, id: i64, method: str, params: Dyn) -> Dyn {
-    const req = json({
+// json_rpc.sc: a JSON-RPC client written as a dynamic file (spec/dyn.md §3, Q101).
+// Untyped bindings and parameters are Dyn; list[...] and map{...} are Dyn literals;
+// literals in Dyn positions are boxed with Dyn.from. Typed bindings stay static.
+// http_client.sc is an example-local module, not part of libsafec:
+//   pub fn post(url: str, body: []u8) -> Result(Vec(u8), HttpErr)
+
+use io   = include("std/io.sc");
+use json = include("std/json.sc");
+use http = include("http_client.sc");
+
+// Errors are turned into None with r.ok() (spec/errors.md §2, Q126), so `?` stays on Option.
+fn rpc_call(url: str, id: i64, method: str, params: Dyn) -> Option(Dyn) {
+    const req = map{
         "jsonrpc": "2.0",
         "id": id,
-        "method": method,
-        "params": params
-    });
-    const body = json.stringify(req);
-    const resp = http.post(url, "application/json", body);
-    return json.parse(resp);
+        "method": Dyn.str_copy(method),      // borrowed text is copied into the GC heap
+        "params": params,
+    };
+    const body: String = json.stringify(req);
+    const resp: Vec(u8) = http.post(url, body.as_bytes()).ok()?;
+    return json.parse(resp[..]).ok();
 }
 
 fn main() -> i32 {
-    const raw = io.read_file("config.json");
-    var cfg = json.parse(raw);
+    const raw: Vec(u8) = io.read_file("config.json") or else (e) {
+        io.eprintln("cannot read config.json");
+        return 2;
+    };
+    var cfg = json.parse(raw[..]) or else (e) {
+        io.eprintln("config.json is not valid JSON");
+        return 2;
+    };
 
-    const url = cfg[Dyn.from("endpoint")].as_str();
-    const n = cfg[Dyn.from("retries")].as_i64();
+    const n: i64 = cfg["retries"].as_i64();
+    cfg["retries"] = n + 1;                   // IndexSet on the shared map
+    cfg["limits"]["last_retries"] = n;        // nested write: rewritten via a var handle (Q128)
+    io.write_file("config.json", json.stringify(cfg).as_bytes()) or else (e) {
+        io.eprintln("cannot write config.json");
+        return 2;
+    };
 
-    cfg[Dyn.from("retries")] = Dyn.from(n + 1);
-    io.write_file("config.json", json.stringify(cfg));
+    const params = map{ "host": cfg["host"], "retries": n + 1, "tags": list["ping", "v1"] };
+    const url: str = cfg["endpoint"].as_str();   // borrows cfg; valid while cfg is reachable
 
-    const params = json({
-        "host": cfg[Dyn.from("host")],
-        "retries": n + 1
-    });
-
-    const res = rpc_call(url, 1, "status.ping", params);
-
-    match res[Dyn.from("error")].is_null() {
-        true => {
-            const ok = res[Dyn.from("result")].as_str();
-            io.println(ok);
-            return 0;
+    match rpc_call(url, 1, "status.ping", params) {
+        Option.Some(res) => {
+            if res["error"].is_null() {
+                io.println(res["result"].as_str());
+                return 0;
+            }
+            io.eprintln(res["error"]["message"].as_str());
+            return 1;
         }
-        false => {
-            const err = res[Dyn.from("error")][Dyn.from("message")].as_str();
-            io.eprintln(err);
+        Option.None => {
+            io.eprintln("rpc failed");
             return 1;
         }
     }
