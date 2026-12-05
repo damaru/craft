@@ -1,6 +1,6 @@
 # Prototype: grammar.md conformance plan
 
-Status: in progress, 2026-12-05. Baseline: commit `0d10f7a` (all 26 suites green; `check-examples.sh` reports **0/5** spec examples parsed).
+Status: parser stages G1–G8 done, 2026-12-05 (examples 5/5); G9 waits on phase 2. Baseline: commit `0d10f7a` (all 26 suites green; `check-examples.sh` reports **0/5** spec examples parsed).
 
 ## Goal
 
@@ -26,9 +26,9 @@ Syntax the back end does not model must never reach `src/lower.c` or the VM. Eve
 | G5 | Items | §2.1–2.4: `pub`, file and item `pragma`, imports (`include`, `cinclude`, `use x = ...`), `const`/`var` items, generic struct/enum/union/type alias, `fn` with generic/`where`/contracts, methods `fn T(..).m`, `extern "C" { }`, `pub extern "C" fn`, `fn @`, requirement/satisfy/law/discharge, `test "name" { }`, item-level `when` |
 | G6 | Statements | §2.6–2.7: binders and tuple destructuring, assign ops, tail expressions, `defer`, labels and `goto`, `break`/`continue` labels, `asm`, `scope [timeout]`, `while`/`for in`/C `for`, `decreases` |
 | G7 | Expressions | §2.8–2.10: tuples, closures with `use [...]`, neutral call arguments (Q109), struct literals, `?`, `or else (p) { }`, `if`/`match`/blocks as expressions, array literals `[N]T{...}`, `start`/`spawn`/`select`, `when`/`quote` special forms, `list[...]`/`map{...}` in dynamic files |
-| G8 | Patterns | §2.7: wildcard, literals and ranges, bindings, variants with payloads, struct patterns with `..`, tuple patterns, or-patterns, guards, `default` |
+| G8 | Patterns (syntax done in G7; meaning is phase 2) | §2.7: wildcard, literals and ranges, bindings, variants with payloads, struct patterns with `..`, tuple patterns, or-patterns, guards, `default` |
 | G9 | Test migration | Old tests that use retired forms are rewritten to grammar.md forms, or kept unchanged in `tests/legacy/` with a note |
-| G10 | KPI | 5/5 examples parse; update `spec/todo.md` row 8 and `docs/prototype-results.md` |
+| G10 | KPI (done: 5/5, spec/todo.md row 8 and prototype-results §14 updated) | 5/5 examples parse; update `spec/todo.md` row 8 and `docs/prototype-results.md` |
 
 G1 notes (done): the kind is `X_UNSUPPORTED` (s: construct name). The E499 gate is `ast_gate()` (src/ast.c), called by `main.c` before `ct_expand` (except for `--dump`/`--parse-only`), by `ct.c` after each `include` parse, and at the start of `check_program`, so the VM never executes it. `--parse-only` does not expand `include`. Syntax errors print `FILE:N: syntax error[E1xx]: MSG` (`diag_print`). Hidden test hook: `select { ... }` at statement start parses to `X_UNSUPPORTED "select"` (G7 replaces it). `#` already gives E110.
 

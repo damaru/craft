@@ -15,4 +15,4 @@ Date: 2026-12-04. Tracks the areas that were specified in companion documents. U
 
 | # | Area | Status |
 |---|---|---|
-| 8 | Example checking | `experiments/check-examples.sh` lints `spec/examples/*.sc` for retired syntax. A full parse and type check of the examples is blocked until a parser that follows `spec/grammar.md` exists; the prototype (`experiments/prototype`) predates the grammar and accepts none of the current examples. |
+| 8 | Example checking | `experiments/check-examples.sh` lints `spec/examples/*.sc` for retired syntax and parses them with the prototype (`make test` in `experiments/prototype`). Since prototype stage G7 (2026-12-05) the prototype parser follows `spec/grammar.md` and **all five examples parse**; constructs the back end does not model are rejected by `--check` with E499. Open: type checking and running the examples needs semantic support (phase 2 of `experiments/prototype/docs/grammar-conformance-plan.md`). |

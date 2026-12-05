@@ -185,3 +185,7 @@ Added `print(x: token)`, a compile-time function returning a statement. The prot
 `examples/print-types.sc` prints a number through one macro and a string through another; output `42` and `hello`. The call site picks the macro by the kind of argument. Covered by `tests/m4` (`ok_print_types.sc`) in the full suite.
 
 Gap: the spec says a `str` converts to a C `char *` by an explicit conversion (spec, section on strings), but the conversion is not defined, and the prototype has no builtin for it. The example prints a NUL-terminated byte array instead. Recorded for a later spec decision.
+
+## 14. grammar.md conformance (2026-12-05)
+
+The parser was brought up to `spec/grammar.md` in stages G1–G7 (`docs/grammar-conformance-plan.md`). All five `spec/examples/*.sc` parse (`check-examples.sh`: 5/5). Syntax errors carry the E1xx codes of language.md §15.2. Every construct the back end does not model parses to its own AST kind and is rejected by `--check` with `error[E499]: not supported by the prototype: <construct>`, so it never reaches the VM or lowering. Newly modelled along the way: `&T`/`^T`/`^[]T` type sugar, all eleven assignment operators, unlabelled `break`/`continue`, function-body tail values, and the `as`/prefix precedence of Q134. `tests/grammar` holds the parser goldens. Sections 1–13 above describe the pre-grammar.md prototype; their syntax survives only where grammar.md still accepts it (retired forms are listed under G9 in the plan).
