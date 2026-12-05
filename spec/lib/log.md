@@ -149,7 +149,7 @@ pub fn NullSink.new() -> NullSink;
 
 ### 6.6 Complexity and allocation
 
-An enabled record: one `String` allocation for the formatted line (reused for the call only; freed before return), O(record size) formatting, one sink call. A disabled record: no allocation. `init`, `Filter.rule`, `Logger.new` allocate once. Out-of-memory while growing the line buffer traps like any allocation (`alloc_own`, `spec/language.md` §11.2); a variant that drops and counts the record instead (`try_alloc` path) is L-log-9.
+An enabled record: one `String` allocation for the formatted line (reused for the call only; freed before return), O(record size) formatting, one sink call. A disabled record: no allocation. `init`, `Filter.rule`, `Logger.new` allocate once. Out-of-memory while growing the line buffer traps like any allocation (`box`, `spec/language.md` §11.2); a variant that drops and counts the record instead (`try_alloc` path) is L-log-9.
 
 ### 6.7 Cancellation
 
@@ -185,7 +185,7 @@ fn handle(peer: str, bytes: u64) -> void {
 
 fn main() -> i32 {
     const filter = log.Filter.parse("warn,net=debug") or else (e) { return 2; };
-    const sink: dyn_own(log.Sink + Send + Sync) = alloc_own(log.StderrSink.new(log.LineFormat.Text));
+    const sink: dyn_own(log.Sink + Send + Sync) = box(log.StderrSink.new(log.LineFormat.Text));
     log.init(log.Logger.new(filter, sink)) or else (l) { return 2; };
     handle("10.0.0.1:5000", 42);
     return 0;
@@ -200,7 +200,7 @@ use io = include("std/io.sc");
 
 fn file_sink(path: str) -> dyn_own(log.Sink + Send + Sync) or IoErr {
     const f = fs.File.create(path)?;
-    return Ok(alloc_own(log.WriterSink(io.BufWriter(fs.File)).new(io.BufWriter.new(f), log.LineFormat.Json)));
+    return Ok(box(log.WriterSink(io.BufWriter(fs.File)).new(io.BufWriter.new(f), log.LineFormat.Json)));
 }
 ```
 

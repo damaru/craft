@@ -149,7 +149,7 @@ pub fn Map(K: type, V: type).remove_entry(self: mut(Map(K, V)), key: ref(K)) -> 
 ```
 
 - `insert` is `set` that returns the replaced value: `Some(old)` (moved out, not dropped) or `None`. The stored key is kept on replacement and the new `key` is dropped.
-- `try_insert` returns `Err((key, value))` when the allocation of a needed rehash fails (the convention of `try_alloc_own`: no owner is lost), otherwise `Ok(previous)`.
+- `try_insert` returns `Err((key, value))` when the allocation of a needed rehash fails (the convention of `try_box`: no owner is lost), otherwise `Ok(previous)`.
 - `get_or_insert` returns the value for `key`, inserting `value` first when the key is absent; when present, `key` and `value` are dropped. It is the library way to write the default-then-update pattern of §7.1.
 - `remove` and `remove_entry` move the entry out. The order of the remaining entries is the one that §7's recommendation fixes (insertion order preserved); removal never rehashes into a smaller table (no shrinking; `shrink_to_fit` is not provided).
 

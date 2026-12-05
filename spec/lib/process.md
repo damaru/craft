@@ -56,7 +56,7 @@ Operation shapes are those of `std/io` §4 (see `std/fs` §5). No other requirem
 
 ## 6. Functions and methods
 
-Unless a function says otherwise, `... or IoErr` failures are classified by `IoErr.kind` as in `std/fs` §7. **Cancellation** follows `std/os` §9.2: a cancellation point first checks the task's flag (returns `Cancelled` at once if set), then waits on the OS object and the binding's wake object, and never discards progress. Allocation failure inside the module traps as `alloc_own` does.
+Unless a function says otherwise, `... or IoErr` failures are classified by `IoErr.kind` as in `std/fs` §7. **Cancellation** follows `std/os` §9.2: a cancellation point first checks the task's flag (returns `Cancelled` at once if set), then waits on the OS object and the binding's wake object, and never discards progress. Allocation failure inside the module traps as `box` does.
 
 ### 6.1 Building a command
 

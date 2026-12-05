@@ -69,7 +69,7 @@ pub fn ErrObj.with_cause(self: own(ErrObj), c: own(ErrObj)) -> own(ErrObj);
 pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a);
 ```
 
-- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `alloc_own` (`language.md` §11.2); allocation failure traps. The span fields are `file()` and `line()`; as these are expansions at the place written, the call site's span is not obtainable from inside a function body (L-error-2); use `new_at` to record a span explicitly. Two allocations (message, object), O(len(msg)).
+- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. The span fields are `file()` and `line()`; as these are expansions at the place written, the call site's span is not obtainable from inside a function body (L-error-2); use `new_at` to record a span explicitly. Two allocations (message, object), O(len(msg)).
 - `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") An existing cause is dropped, not preserved (L-error-3). O(1) apart from the dropped chain.
 - `message`: the `Error` operation for `ErrObj`; O(1), no allocation.
 
@@ -104,7 +104,7 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 
 ## Safety
 
-- No `unsafe` in the public API. Internally: allocation of the object and message (`alloc_own`, `String`), and the `errno` read/write through a libsafec C99 function (the `errno` macro is not translated, `language.md` §3.3, Q67).
+- No `unsafe` in the public API. Internally: allocation of the object and message (`box`, `String`), and the `errno` read/write through a libsafec C99 function (the `errno` macro is not translated, `language.md` §3.3, Q67).
 - Invariants: `msg` is a valid owned `String` for the object's life; `cause` links form a finite chain owned exclusively (no sharing, `own`); `file` is `str(static)`; the `str(a)` of `message` is tied to the receiver, so it cannot outlive the error or outlast a mutation of it.
 
 ## C lowering and platform

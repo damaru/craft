@@ -29,7 +29,7 @@ unsafe fn close(fd: c_int) -> c_int;
 
 // ---- heap chunk: one owner, moved and freed exactly once -------------------
 fn make_chunk() -> own(Chunk) {
-    const c: own(Chunk) = alloc_zeroed(Chunk);
+    const c: own(Chunk) = box_zeroed(Chunk);
     return c;
 }
 

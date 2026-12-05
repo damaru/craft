@@ -55,7 +55,7 @@ satisfy PartialEq(PathBuf), Eq(PathBuf), Hash(PathBuf)   // as for Path of the s
 
 ## 6. Functions and methods
 
-All functions are **total** (no traps, no errors) except those that allocate, which trap on out-of-memory as `alloc_own` does (`spec/language.md` §11.2). None blocks, none is a cancellation point (`spec/concurrency.md` §4). The functions on `Path` never allocate and are O(n) in the text length with O(1) extra space; a result `Path(a)`/`str(a)` is a sub-view of its input and carries its lifetime (the borrow of the input stays live while it is used, E001 otherwise), except where `str(static)` is stated.
+All functions are **total** (no traps, no errors) except those that allocate, which trap on out-of-memory as `box` does (`spec/language.md` §11.2). None blocks, none is a cancellation point (`spec/concurrency.md` §4). The functions on `Path` never allocate and are O(n) in the text length with O(1) extra space; a result `Path(a)`/`str(a)` is a sub-view of its input and carries its lifetime (the borrow of the input stays live while it is used, E001 otherwise), except where `str(static)` is stated.
 
 ### 6.1 Syntax of a path
 

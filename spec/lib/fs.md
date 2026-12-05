@@ -63,7 +63,7 @@ Laws: none beyond those of `Reader`/`Writer`. `FileKind` and `SeekFrom` get `Par
 
 ## 6. Functions and methods
 
-All paths are `str`: bytes interpreted by the platform (§9). A path containing a NUL byte, or (Windows) bytes that are not valid WTF-8, fails with `InvalidInput` at the call, never reaches the OS. `std/path` produces such strings (`PathBuf.as_str`). Relative paths are relative to the process working directory (`os.cwd`), shared by all tasks. Every function that returns `... or IoErr` reports failures as `IoErr` with a kind from the table of §7; none traps, except on out-of-memory in allocating functions, which traps as `alloc_own` does (`spec/language.md` §11.2). **Cancellation:** unless stated, nothing in this module is a cancellation point (`spec/concurrency.md` §4); the binding rule is `std/os` §9.2.
+All paths are `str`: bytes interpreted by the platform (§9). A path containing a NUL byte, or (Windows) bytes that are not valid WTF-8, fails with `InvalidInput` at the call, never reaches the OS. `std/path` produces such strings (`PathBuf.as_str`). Relative paths are relative to the process working directory (`os.cwd`), shared by all tasks. Every function that returns `... or IoErr` reports failures as `IoErr` with a kind from the table of §7; none traps, except on out-of-memory in allocating functions, which traps as `box` does (`spec/language.md` §11.2). **Cancellation:** unless stated, nothing in this module is a cancellation point (`spec/concurrency.md` §4); the binding rule is `std/os` §9.2.
 
 ### 6.1 Opening
 

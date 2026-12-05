@@ -131,7 +131,7 @@ pub fn Arc(T: type).ptr_eq(self: &Arc(T), other: &Arc(T)) -> bool;
 pub fn Arc(T: type).try_unwrap(self: Arc(T)) -> Result(T, Arc(T));
 ```
 
-- `new(v)`: allocates one box holding the count (initially 1) and `v` with `alloc_own` semantics (`language.md` §11.2); allocation failure traps. `try_new` returns `Err(v)` instead. Allocates; O(1).
+- `new(v)`: allocates one box holding the count (initially 1) and `v` with `box` semantics (`language.md` §11.2); allocation failure traps. `try_new` returns `Err(v)` instead. Allocates; O(1).
 - `clone`: increments the count and returns a second handle to the same box. `Rc` uses a plain counter, `Arc` an atomic one (`Atomic(u64)`; increment relaxed, decrement release with an acquire fence before dropping `T`). A count overflow traps (new). O(1), no allocation. `clone` is an inherent method; there is no prelude `Clone` requirement (L-mem-8).
 - `strong_count`: the current count. For `Arc` the value may be stale under concurrency; it is for diagnostics, not synchronisation. `ptr_eq`: address identity of the two boxes.
 - `try_unwrap(self)`: when the count is 1, moves `T` out and frees the box (the `unbox` rule, `generics.md` §6) returning `Ok(v)`; otherwise returns `Err(self)` unchanged. It consumes the handle and does not drop `T`. There is no `get_mut` or `make_mut`: the anchor gives no exclusive access.

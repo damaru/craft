@@ -103,7 +103,7 @@ pub fn write_fmt(T: type, W: type, w: mut(W), v: &T) -> Result(void, IoErr) wher
 - **Errors.** Fallible operations return `Result(T, IoErr)`; they never trap for an I/O condition. They trap only on allocation failure (operations that grow a `Vec`/`String`), on a violated `requires`, and on misuse that the type system cannot exclude (stated per operation).
 - **Cancellation.** The C99 lowering of every operation here calls a blocking C library function, which does not observe the cancellation flag (`concurrency.md` §4, "blocking foreign calls are not cancellable"). **No operation of this module is a cancellation point** in the portable lowering: it does not return `Cancelled` and a `scope timeout(d)` waits for it at the barrier. `IoErrKind.Cancelled` exists for `Reader`/`Writer` implementations that are cancellable (`std/net` sockets, `std/process` pipes, user types): generic code that propagates `IoErr` with `?` then propagates cancellation unchanged. A hosted binding may make `Stdin.read` cancellable (L-io-3).
 - **Interruption.** `EINTR` is retried internally by the helper functions of §6.3 and `read_file`/`write_file`; the primitive `read`/`write` of the types may return `Interrupted`.
-- **Allocation.** Stated per operation; an allocating operation traps on failure like `alloc_own` (`language.md` §11.2).
+- **Allocation.** Stated per operation; an allocating operation traps on failure like `box` (`language.md` §11.2).
 - **No hidden global state** other than the C stream objects behind `Stdin`/`Stdout`/`Stderr`.
 
 ## 6. Functions and methods

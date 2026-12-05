@@ -4,7 +4,7 @@ struct Buf {
 }
 
 fn make_buf() -> own(Buf) {
-    var b: own(Buf) = alloc_zeroed(Buf);
+    var b: own(Buf) = box_zeroed(Buf);
     b.len = 4;
     return b;
 }

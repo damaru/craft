@@ -207,7 +207,7 @@ Mechanisms:
 - reference counting, through the library types `Rc(T)` and `Arc(T)` (REQ-27).
 
 Functional requirements:
-- **FR-12.1** Explicit allocation (`alloc_own(expr)`, `alloc_zeroed(T)` for `Zeroable` types, and the non-aborting `try_` forms) returns an `own(T)`. The owner frees it, drops it at scope end, or moves it. REQ-8 applies in full.
+- **FR-12.1** Explicit allocation (`box(expr)`, `box_zeroed(T)` for `Zeroable` types, and the non-aborting `try_` forms) returns an `own(T)`. The owner frees it, drops it at scope end, or moves it. REQ-8 applies in full.
 - **FR-12.2** An arena owns the allocations made in it. They are freed together when the arena is reset or destroyed. A borrow from an arena carries the arena's lifetime and may not outlive it; a reset while an arena borrow is live is rejected (E001). Freeing one object from an arena is an error. An arena holds no type with a destructor and no type that carries `gc` (spec/memory.md §1).
 - **FR-12.3** A garbage-collected pointer `gc(T)` is allocated only with `alloc_gc` from the designated GC arena. Its storage is reclaimed by a collector, not by the program. It has no `free` and is never an owner. `gc(T)` is `Copy`; safe code forms only shared borrows of a `gc` object, and mutation goes through interior-mutability cells. A `gc` object may not contain an owner (no finalisers), and every allocation of a type that carries `gc` is traced by the collector (spec/language.md §11.4, Q55).
 - **FR-12.4** Conversions between mechanisms are explicit. `into_gc(own(T))` moves an owner into the collector and consumes it. Turning `gc(T)` into `own(T)` is an error outside `unsafe`.
@@ -232,14 +232,14 @@ Functions are values. A function literal can be stored, passed as a handler, ret
 Example:
 
     const add = (a: i32, b: i32) -> i32 => a + b;
-    const add_n = (n: i32) -> own((i32) -> i32) => alloc_own((x: i32) use [n] -> i32 => x + n);
+    const add_n = (n: i32) -> own((i32) -> i32) => box((x: i32) use [n] -> i32 => x + n);
 
 Functional requirements:
 - **FR-13.1** A function literal is an expression with a function type. It may be assigned to a variable, passed as an argument, returned, and stored in a data structure.
 - **FR-13.2** A function literal may use variables of the function it appears in. Capture is implicit; an explicit capture list `(params) use [x, &y, ^z] => body` may state the mode of each capture (Q10, Q107). Capture follows the borrow rules: a capture by borrow carries that borrow's lifetime (REQ-2, REQ-6).
 - **FR-13.3** A closure that outlives a borrow it captured or its defining frame is rejected (E014).
 - **FR-13.4** Composition and currying: a function may take closures and return an escaping closure. Partial application is a library function over closures.
-- **FR-13.5** Closure storage is explicit (spec/language.md §9.5, Q11): a non-escaping closure is `ref(a, F)` or `mut(a, F)` with its environment on the defining frame's stack; an escaping closure is `own(F)`, created with `alloc_own`, or `gc(F)`, created with `alloc_gc`. FR-12.6 applies to closure environments.
+- **FR-13.5** Closure storage is explicit (spec/language.md §9.5, Q11): a non-escaping closure is `ref(a, F)` or `mut(a, F)` with its environment on the defining frame's stack; an escaping closure is `own(F)`, created with `box`, or `gc(F)`, created with `alloc_gc`. FR-12.6 applies to closure environments.
 - **FR-13.6** Terminology: a *function literal* is the syntax `(params) => body`. A *closure* is a function literal that captures at least one variable. A function literal that captures nothing is an *anonymous function*; it is a function value and not a closure.
 - **FR-13.7** A capture-free function value (anonymous function or named function) is accepted wherever a plain C function pointer of the same signature is expected, including as an argument to a C callback parameter or an FFI function, with no conversion written. Elsewhere, converting a capture-free function value to a function pointer is written explicitly with `as`. A closure is never accepted where a function pointer is expected; passing one is error E016.
 
@@ -417,7 +417,7 @@ Acceptance:
 
 - **FR-24.1** The entry point is `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`. The lifetime of argv is inferred, not declared.
 - **FR-24.2** External functions are declared one per function with `unsafe fn name(...) -> R;`, or grouped with `extern "C" { ... }`. Both forms are unsafe to call (FR-9.4). Foreign signatures use C-ABI types (`c_int`, `usize`, `ptr(const(c_char))`, …) that match the real C declaration (language §13.3, Q64).
-- **FR-24.3** Builtins: `alloc_own(expr)`, `alloc_zeroed(T)`, their non-aborting `try_` forms, `free(p)`, and `raw_ptr(place)` are prelude functions. `len` is a read-only `.len` field on slices, arrays and strings.
+- **FR-24.3** Builtins: `box(expr)`, `box_zeroed(T)`, their non-aborting `try_` forms, `free(p)`, and `raw_ptr(place)` are prelude functions. `len` is a read-only `.len` field on slices, arrays and strings.
 - **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; through `ptr` only inside `unsafe` (FR-11.7).
 - **FR-24.5** A `mut` borrow is passed where a `ref` is expected only by an explicit `&` of the place.
 - **FR-24.6** `&&` and `||` are short-circuit on bool, with C's precedence (`&&` binds tighter).

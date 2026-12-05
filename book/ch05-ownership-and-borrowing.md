@@ -6,9 +6,9 @@ SafeC enforces memory safety at compile time with zero runtime drop flags and ze
 
 `own(T)` is a non-null, single-owner heap pointer. Any type containing `own(T)` or satisfying `Drop` is an **owner** (non-`Copy`).
 
-- `alloc_own(expr)` allocates space for `T`, moves `expr` into it, and returns `own(T)`.
-- `alloc_zeroed(T)` allocates a zeroed `T` (requires `Zeroable(T)`).
-- `try_alloc_own(expr)` and `try_alloc_zeroed(T)` return `Result(own(T), T)` and `Option(own(T))` instead of aborting on OOM.
+- `box(expr)` allocates space for `T`, moves `expr` into it, and returns `own(T)`.
+- `box_zeroed(T)` allocates a zeroed `T` (requires `Zeroable(T)`).
+- `try_box(expr)` and `try_box_zeroed(T)` return `Result(own(T), T)` and `Option(own(T))` instead of aborting on OOM.
 - `free(p)` releases `p` explicitly; otherwise an `Owned` value is dropped automatically when its scope exits (struct fields in reverse declaration order).
 - `unbox(p)` moves `T` out of `own(T)` onto the stack and frees the heap shell (`book/examples/ch-05/own_and_unbox.sc`):
 
@@ -19,7 +19,7 @@ struct Buf {
 }
 
 fn make_buf() -> own(Buf) {
-    var b: own(Buf) = alloc_zeroed(Buf);
+    var b: own(Buf) = box_zeroed(Buf);
     b.len = 4;
     return b;
 }

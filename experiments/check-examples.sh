@@ -29,6 +29,7 @@ as \[\]	array-to-slice cast removed; use a[..] (Q106)
 as \^\[\]	array-to-slice cast removed; use ^a[..] (Q106)
 Annex C	Annex C withdrawn; cite spec/grammar.md (Q114)
 \][a-z0-9_]+\{	array literal [N]T{...} replaced by [e1, ..., eK] (Q164)
+alloc_(own|zeroed)	owned allocation renamed: box(v), box_zeroed(T), try_box, try_box_zeroed (Q165)
 safec-spec.md	stale document name; cite spec/language.md
 TBD	examples must not carry TBD markers'
 for f in "$EX"/*.sc; do

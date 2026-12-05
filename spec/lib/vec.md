@@ -121,7 +121,7 @@ pub fn Vec(T: type).resize(self: mut(Vec(T)), n: usize, fill: T) where Copy(T); 
 ```
 
 - `push`, `try_push`, `insert`, `append`, `extend_from_slice`, `resize` may grow the buffer: they need `^v` and are E001 while any borrow of an element or slice of `v` is live, reported as E015 when the borrow conflicts with the growth call (`language.md` §11.6).
-- `push` traps on allocation failure (`alloc_*` behaviour, `language.md` §11.2). `try_push` never traps for allocation; it hands the element back so no owner is lost (the convention of `try_alloc_own`).
+- `push` traps on allocation failure (`alloc_*` behaviour, `language.md` §11.2). `try_push` never traps for allocation; it hands the element back so no owner is lost (the convention of `try_box`).
 - `pop`, `remove` and `swap_remove` move the element to the caller; it is not dropped again (`memory.md` §2a). `truncate` and `clear` drop the removed elements, last to first.
 - A violated `requires` is checked at run time unless discharged statically and then traps with a message naming the clause (`language.md` §14.4).
 - `append` with `other` aliasing `self` is excluded by the borrow checker (two `mut` borrows, E001).

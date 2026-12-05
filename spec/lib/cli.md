@@ -62,7 +62,7 @@ The requirement has no laws; every satisfaction must be total (it never traps, w
 
 ## 6. Functions and methods
 
-All functions are non-blocking, not cancellation points (`spec/concurrency.md` §4), and O(total size of the specification and arguments) except where noted. Allocation: `Cmd.add`, `Cmd.subcommand` (vector growth), `Cmd.parse` (the `Matches` vectors and, on error, the message strings), `Matches.values` and `get` for `String`; everything else allocates nothing. Out-of-memory traps as `alloc_own` does.
+All functions are non-blocking, not cancellation points (`spec/concurrency.md` §4), and O(total size of the specification and arguments) except where noted. Allocation: `Cmd.add`, `Cmd.subcommand` (vector growth), `Cmd.parse` (the `Matches` vectors and, on error, the message strings), `Matches.values` and `get` for `String`; everything else allocates nothing. Out-of-memory traps as `box` does.
 
 ### 6.1 Describing the interface
 
