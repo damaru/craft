@@ -2,7 +2,7 @@
 
 Status: draft
 Workspace: existing (new top-level `compiler/` beside the frozen `experiments/prototype/`; C11; both decided 2026-12-06)
-Depends on: the normative spec (`spec/language.md` Annex A to Q186, `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/type-inference.md`, `spec/modules-and-tooling.md`, `spec/bindings.md`, `spec/concurrency.md`, `spec/errors.md`, `spec/memory.md`, `spec/dyn.md`, `spec/control-flow.md`); the library specs `spec/lib/*.md`
+Depends on: the normative spec (`spec/language.md` Annex A to Q198 (Q187–Q198 added by the plan reviews, logged in `docs/plans/review/spec-changes.md`), `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/type-inference.md`, `spec/modules-and-tooling.md`, `spec/bindings.md`, `spec/concurrency.md`, `spec/errors.md`, `spec/memory.md`, `spec/dyn.md`, `spec/control-flow.md`); the library specs `spec/lib/*.md`
 Related: `experiments/prototype/docs/prototype-plan.md`, `prototype-results.md`, `grammar-conformance-plan.md`; `spec/rules.md` §D (checker phases), §E (verifier sketch and milestones)
 
 ## Problem
@@ -13,7 +13,7 @@ The prototype in `experiments/prototype/` (C11, about 12,200 lines in `src/`) wa
 - **No typed intermediate form.** `check.c` writes `Type *` back onto AST nodes (`Node.ty`, `src/ast.h`), and `src/lower.c` reads them to print C. Generics, closures, temporaries (Q140), drop elaboration (Q137, Q143) and monomorphisation all need a separate lowered form.
 - **No real control-flow graph.** `src/borrow_oblig.c` works on statement trees. It handles straight-line code and `if`, and rejects `break`/`continue` while owners are live because it has no jump edges (G6 notes). The full borrow rules need a CFG: lifetimes across calls, variance, two-phase borrows, reborrows through `Deref` (Q155), drops on every exit.
 - **One unit only.** There are no interfaces (`.sci`), no staleness, no link step, no target configuration (Q102, Q158). The binding and capability summaries that E214 depends on (Q171, Q172) are absent.
-- **No generics or requirements.** The type representation in `src/types.c` has no type parameters. There is no satisfaction table, coherence or dispatch (rules.md H.2–H.5). Almost every library module and the prelude itself (`PartialEq`/`Ord` with borrowed operands, `Iterator`/`IntoIter`, `Index*`, `AsSlice`, `Hash`, `Deref`) depend on this.
+- **No generics or requirements.** The type representation in `src/types.c` has no type parameters. There is no satisfaction table, coherence or dispatch (rules.md H.2–H.5). Almost every library module and the prelude itself (`PartialEq`/`Ord` with borrowed operands, `Iterator`/`IntoIter`, `Index*`, `AsSlice`, `Deref`; `Hash` is a library requirement in `std/hash`) depend on this.
 - **Proof checking is the old design.** `src/oblig.c`/`laws.c` check `bool` laws by enumeration in the prototype's own `law … over T` syntax. The spec now has propositions, proof terms, a normaliser, C.3a facts and a second checker (`rules.md` §C, §D, §E.1 components 2–4 and 7–8 marked "none").
 
 The prototype's own assessment, and the comparison done on 2026-12-06, conclude that generics, modules and the CFG borrow checker each touch every pass, so extending the prototype costs more than building a compiler designed for them. Meanwhile about 186 spec decisions and 38 library specs have never run against real code.
@@ -39,7 +39,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 - **No IDE or LSP server, no package manager, no build-system integration** beyond `safec build`/`link`/`test`.
 - **The prototype is not extended.** It stays frozen as a reference and keeps its tests. The small prototype catch-up items (g11–g13) are not required by this plan.
 - **No self-hosting** in this plan. The compiler is written so that a later SafeC port is possible (see Open questions), but that is not a milestone.
-- **The standard library is not written in full here.** The compiler ships the prelude and the compiler-provided units (`prelude/*`, `std/meta`, `std/target`, `std/setjmp`) and the libsafec C runtime. The other library modules are built on top as a separate plan, once M6 exists.
+- **The standard library is not written in full here.** The compiler ships the prelude and the compiler-provided units (`prelude/*`, `std/meta`, `std/target`, `std/setjmp`) and the libsafec C runtime. It also ships the first library modules that its own milestones need (R5-4): `std/atomic.sc` and `std/sync.sc` (M9), and minimal `std/dyn.sc`, `std/json.sc` (parse side and `json.lit`) and `std/test.sc` (M10). Every other module, including `std/assert` and the `expect*` family, is built on top as a separate plan, once M6 exists.
 
 ## Requirements
 
@@ -84,7 +84,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
     - `by test` with the SplitMix64 generator (Q92), `by check`, `by assume`;
     - generated derive proofs (Q178);
     - the gate levels and the report format of D.2.
-20. `safec --judge` emits the core file and runs a separate `judge` executable (its own small source directory) that re-checks every `by proof` law and every certificate (D.3).
+20. `safec --judge` emits the core file and runs a separate `judge` executable (its own small source directory) that re-checks every `by proof` law and the derivation of every `requires` discharge certificate (D.3). The walk over the discharge path is deferred to a later spec mechanism; such discharges are reported as checked by the main checker only (R5-1, Q198).
 
 ### Lowering, runtime and build (M6, M8)
 
@@ -99,7 +99,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
     - thread bindings: `single`, `posix`, `c11`;
     - OS bindings: `posix`, `stdc`, `none` stubs;
     - the GC binding as a Boehm adapter;
-    - the math binding: bundled fdlibm/msun;
+    - the math binding: bundled CORE-MATH (`core-math`, MIT, correctly rounded; Q187), or `system`;
     - platform hooks and freestanding `mem*`.
 
     Each binding is built one function per object file.
@@ -113,7 +113,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 ### Conformance milestones
 
 29. At the end of M6, `spec/examples/cat.sc` compiles, links and behaves like `/bin/cat` on the prototype's `tests/m3` cases.
-30. At the end of M10, every file in `spec/examples/` and `book/examples/` either compiles and runs with the output stated in its chapter, or is an intentional error example that produces the stated code.
+30. At the end of M10, every file in `spec/examples/` and `book/examples/` that needs no unimplemented library module either compiles and runs with the output stated in its chapter, or is an intentional error example that produces the stated code. Examples that need a library module are listed in `tests/examples/DEFERRED`; the library plan's gate covers them (R5-3).
 
 ## Design / Approach
 
@@ -168,7 +168,7 @@ compiler/
     lower/     mono.c, mangle.c, emit_c.c, layout.c, lines.c
     driver/    main.c (compile/build/link/test), target.c (target files), config.c, link.c, cc.c (invoke C compiler)
   judge/       judge.c and friends: independent core-file checker (no shared code with src/proof except the core-file format doc)
-  runtime/     include/safec_*.h, thread/{single,posix,c11}, os/{posix,stdc,none}, gc/boehm, math/fdlibm, platform/
+  runtime/     include/safec_*.h, thread/{single,posix,c11}, os/{posix,stdc,none}, gc/boehm, math/{core,exact,system} (CORE-MATH), platform/
   prelude/     ints.sc, laws.sc, c99.sc, core.sc (Option, Result, requirements, intrinsics)
   std/         meta.sc, target.sc, setjmp.sc (compiler-provided units)
   targets/     linux-x86_64.target, ..., arm32-none.target
@@ -199,13 +199,13 @@ Each milestone ends with `make test` green and a commit. The ordering puts gener
 | M1 | Front end | Lift lexer/parser/AST from the prototype into `syntax/`; complete the grammar gaps (Q164 literals, raw strings, `sizeof`/`alignof`, quantifiers, rest params, `diverges`, expression type args); immutable AST with source map | the prototype grammar suite plus new grammar tests pass; every `spec/examples` and `book/examples` file parses |
 | M2 | Resolve, modules, CT | Resolver, single namespace, prelude reservation, `include`/`use`/bare std paths, `.sci` read/write (declarations only), CT interpreter over HIR for `fn @`, `when`, `quote`, splices (Q152), hygiene (Q58, Q113), `meta` intrinsics, `embed`, `cinclude` | the prototype `m4` (compile-time) tests ported pass; a two-unit program resolves through interfaces; staleness test |
 | M3 | Core types, non-generic | Typer and inference for all non-generic types: structs, enums with payloads, tuples, patterns and exhaustiveness (incl. Q173), `T or E`/`?`/`or`/`or else`, closures, methods, `if`/`match`/blocks as values, `Zeroable`/`Copy`/`no_copy` | typed HIR dump tests; E3xx tests; `print.sc` and `print-types.sc` type-check |
-| M4 | Generics and requirements | Generic fns/types/aliases, `where` and implied bounds, requirements with laws (laws parsed, not yet checked), satisfactions, coherence, orphan rule, dispatch, determining requirements, prelude requirements (`PartialEq`/`Ord` by borrow, `Iterator`/`IntoIter`, `Index*`, `AsSlice`, `Deref`, `Hash`, `Integer`), trait objects; real `prelude/*.sc` | E505/E506/E507 suites; `map.sc` type-checks against a stub `std/vec`/`std/hash` written for the tests |
+| M4 | Generics and requirements | Generic fns/types/aliases, `where` and implied bounds, requirements with laws (laws parsed, not yet checked), satisfactions, coherence, orphan rule, dispatch, determining requirements, prelude requirements (`PartialEq`/`Ord` by borrow, `Iterator`/`IntoIter`, `Index*`, `AsSlice`, `Deref`, `Integer`), trait objects; real `prelude/*.sc` | E505/E506/E507 suites; `map.sc` type-checks against a stub `std/vec`/`std/hash` written for the tests |
 | M5 | SIR and borrow checker | HIR→SIR with temporaries, drops, defers, traps; liveness; region inference; full §10 rules; unsafe check; `Send`/`Sync` | the prototype `moves`, `matchb`, `review6`, `q41` borrow tests pass; new tests for loops, `break` with live owners, two-phase borrows, `Deref` guards, conditional drops |
-| M6 | C emission and build | Monomorphiser, mangling, C emitter, layout checks, traps, `#line`; `safec compile/build/link`; target files and configuration hash; `libsafec` `single` thread, `posix`/`stdc` OS, platform hooks, `mem*`; `sc_program_init` | `cat.sc` builds and passes the m3 cat cases; all generated C compiles with `-Werror` and runs clean under UBSan/ASan |
-| M7 | Proofs and contracts | Proposition elaboration, normaliser, C.3a facts from SIR events, proof checker, `by test` generator (Q92), gate and report; derive proofs (Q178); core file and `judge` | the prototype law tests ported to the grammar.md law syntax pass; `book/examples/ch-10*` check; `judge` agrees on every `by proof` law |
-| M8 | Linking and bindings at scale | Link-time coherence, binding/capability summaries and E214 (Q171/Q172), `none` stubs, posix thread binding, Boehm GC adapter, fdlibm, cinclude macro-set hashing, fast-math refusal | multi-unit programs; E214 suite; freestanding preset builds `cat`-free examples with user trap hooks |
-| M9 | Concurrency | `scope`/`start`/`spawn`/`select`, `Task` methods, cancellation hooks (Q144), `Condvar`/locks via binding, `single` deadlock traps | `book/examples/ch-11` run on `single` and `posix` |
-| M10 | Dynamic files, tests, conformance | `pragma(dynamic)` desugaring and `Dyn` runtime, `safec test` with process isolation, remaining Q-row tests | requirement 30: every spec and book example compiles and runs as stated |
+| M6 | C emission and build | Monomorphiser, mangling, C emitter, layout checks, traps, `#line`; `safec compile/build/link`; target files and presets; every driver mechanism (C compiler probe, FP flags and E409, linked set, `sc_program_init`, link checks, ld-message mapping); `libsafec` minimal `single` thread, full `posix`/`stdc` OS bindings, platform hooks, `mem*`; summary data model | `cat.sc` builds and passes the m3 cat cases; all generated C compiles with `-Werror` and runs clean under UBSan/ASan |
+| M7 | Proofs and contracts | Proposition elaboration, normaliser, C.3a facts from SIR events, proof checker, `by test` generator (Q92), gate and report; derive proofs (Q178); core file and `judge` | the prototype law tests ported to the grammar.md law syntax pass; `book/examples/ch-10*` check; `judge` agrees on every `by proof` law and on the assumption sets, and re-checks discharge derivations; derive proofs are tested on hand-written expansions until the library plan |
+| M8 | Linking and bindings at scale | Link-time coherence (check 1, in M6's link-check table), capability bits on M6's summaries and E214 (Q171/Q172), `none` stubs, `posix` and `c11` thread bindings (against M9.0's header), Boehm GC adapter, CORE-MATH math binding | multi-unit programs; E214 suite; freestanding preset builds `cat`-free examples with user trap hooks |
+| M9 | Concurrency | `scope`/`start`/`spawn`/`select` as intrinsic calls, `Task` methods, cancellation hooks (Q144), `single` thread binding and task runtime, `std/atomic.sc`, `std/sync.sc`, `single` deadlock traps | `book/examples/ch-11` run on `single` and `posix` |
+| M10 | Dynamic files, tests, conformance | `pragma(dynamic)` desugaring and `Dyn` runtime, `safec test` with process isolation, remaining Q-row tests | requirement 30: every spec and book example that needs no library module compiles and runs as stated; the rest is listed in `tests/examples/DEFERRED` |
 
 M3 and M4 can overlap once HIR exists. `runtime/` (libsafec C) can be developed in parallel from M2, because `spec/bindings.md` fixes its interface.
 
@@ -221,7 +221,7 @@ M3 and M4 can overlap once HIR exists. `runtime/` (libsafec C) can be developed 
 - **Golden tests** per stage (`--dump-ast`, `--dump-hir`, `--dump-sir`) for the front end and lowering.
 - **Behaviour tests** (`ok_*` with `// run:` and expected stdout; `trap_*`) compiled and executed under UBSan/ASan.
 - **Error tests** (`err_*`) that check code and line.
-- **A Q-row index** (`tests/qrows.txt`) mapping each Annex A row to its tests. `make qcheck` reports rows with no test.
+- **Annex A rows:** each test names the rows it covers with a `// q: Qnnn` header, and `make qindex` builds the row-to-test index. Each milestone lists the rows it commits to in `tests/qrows.d/<milestone>.txt` (`Qn due Mk`, or `Qn n/a REASON`); a row is due at the earliest milestone that declares it, else at M10. Each milestone ends with `make qcheck STRICT=1 DUE=Mk`.
 - **Differential testing:** for the subset the prototype supports, compile with both and compare program output.
 - **Proof checking:** `judge` runs on every test containing `by proof`.
 
