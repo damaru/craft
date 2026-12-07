@@ -3,7 +3,7 @@
 Status: draft (reconciled 2026-12-07; reviews R1–R5 applied)
 Parent: `docs/plans/safec-compiler.md` (milestones M0–M10)
 Done: `docs/plans/compiler-base.md` (M0 base slice: arena, intern, srcmap, diag; commit 96188d7)
-Reviews: `docs/plans/review/` R1–R5, all applied. Spec changes they caused: `docs/plans/review/spec-changes.md` (Annex A rows Q187–Q198)
+Reviews: `docs/plans/review/` R1–R5, all applied. Spec changes they caused: `docs/plans/review/spec-changes.md` (Annex A rows Q187–Q198). The seven proposals of `spec/proposals/` dated 2026-12-07 are adopted and applied (Q199–Q205, codes E323–E332, E410).
 
 ## 1. How to use
 
@@ -14,17 +14,17 @@ Each milestone has one plan. A plan is split into **stages**. A stage is one `/e
 | Milestone | Plan | Stages | Tasks | Widest batch |
 |---|---|---|---|---|
 | M0 scaffold (rest) | `compiler-m0-scaffold.md` | 3 | 52 | 10 |
-| M1 front end | `compiler-m1-front-end.md` | 3 | 108 | 18 |
-| M2 resolve, modules, CT | `compiler-m2-resolve-modules-ct.md` | 7 | 206 | 20 |
-| M3 core types | `compiler-m3-core-types.md` | 5 | 123 | 16 |
-| M4 generics, requirements | `compiler-m4-generics-requirements.md` | 5 | 109 | 12 |
-| M5 SIR, borrow checker | `compiler-m5-sir-borrowck.md` | 5 | 142 | 18 |
-| M6 emission, build, runtime | `compiler-m6-emit-build.md` | 9 | 229 | 22 |
-| M7 proofs, judge | `compiler-m7-proofs.md` | 5 | 164 | 21 |
+| M1 front end | `compiler-m1-front-end.md` | 3 | 109 | 19 |
+| M2 resolve, modules, CT | `compiler-m2-resolve-modules-ct.md` | 7 | 210 | 21 |
+| M3 core types | `compiler-m3-core-types.md` | 5 | 134 | 17 |
+| M4 generics, requirements | `compiler-m4-generics-requirements.md` | 5 | 110 | 13 |
+| M5 SIR, borrow checker | `compiler-m5-sir-borrowck.md` | 5 | 144 | 18 |
+| M6 emission, build, runtime | `compiler-m6-emit-build.md` | 9 | 243 | 26 |
+| M7 proofs, judge | `compiler-m7-proofs.md` | 5 | 166 | 21 |
 | M8 linking, bindings | `compiler-m8-link-bindings.md` | 9 | 172 | 23 |
 | M9 concurrency | `compiler-m9-concurrency.md` | 7 | 118 | 17 |
-| M10 dyn, `safec test`, conformance | `compiler-m10-dyn-test-conformance.md` | 8 | 197 | 25 |
-| **Total** | | **66** | **1620** | |
+| M10 dyn, `safec test`, conformance | `compiler-m10-dyn-test-conformance.md` | 8 | 201 | 25 |
+| **Total** | | **66** | **1659** | |
 
 ## 3. Stage prerequisites
 
@@ -159,7 +159,7 @@ Computed from the "Needs" column: a stage's wave is one more than the latest wav
    - Unit tests `tests/unit/test_X.c` build to `$(B)/unit/test_X`; run one with `make -C compiler test-unit ONLY=test_X`.
    - An area adds `mk/<area>.mk`: it may add rules and append to `ALL_TARGETS` and `TEST_TARGETS`, using `B`, `CC`, `CFLAGS`, `LDFLAGS`, `LIBCOMP`, `LIBBASE`, `SAFEC_REPO`. It never builds objects from `src/`. Runtime fragments (`mk/runtime.mk`, `mk/rt_*.mk`) build `$(B)/rt/libsc_<family>_<binding>.a` with M6's `sc_rt_archive` macro and add `test-rt-<family>` targets to `TEST_TARGETS`; `make test-rt` runs all of them, and each takes `ONLY=`. Runtime tests live in `tests/runtime/`.
 2. **Tests:** one runner, M0's `tests/run.sh`. Runner directives: `expect`, `warn`, `run`, `args`, `stdin`, `exit`, `trap`, `timeout`, `flags`, `mode`, `dump`, `skip`, `xfail`, `requires`, `files`, `bindings`, `q`. A mode may read **mode-specific keys**, declared in `docs/testing.md` by the task that adds the mode (M7 `proof` reads `// proof:` and `// report:`). `make qcheck` warns about any other key (a typo such as `// opts:` is caught; the key is `// flags:`). A milestone adds areas with a `mode` file; new modes come from **one designated task per milestone** editing `tests/lib/mode.sh` (M1 `parse`; M2 `check`, `script`; M3 `typeck`; M5 `borrowck`; M6 `compile`, `run`; M7 `proof`, `judge`; M10 `testmode`).
-3. **Annex A rows:** tests name rows with `// q: Qnnn`. There are 196 rows: Q1–Q186 without Q14–Q17 and Q159, plus Q-P1..Q-P3, plus Q187–Q198 added by the plan reviews (no plan declares those yet, so they default to M10 until a milestone declares them). Each milestone's one designated task writes `tests/qrows.d/<milestone>.txt` with `Qn due Mk` for the rows it commits to cover and `Qn n/a REASON` waivers. A row is due at the earliest milestone that declares it, else at M10. `tests/qrows.txt` holds only global `n/a` waivers. Each milestone ends with `make qcheck STRICT=1 DUE=Mk`.
+3. **Annex A rows:** tests name rows with `// q: Qnnn`. There are 203 rows: Q1–Q186 without Q14–Q17 and Q159, plus Q-P1..Q-P3, plus Q187–Q198 from the plan reviews (no plan declares those yet, so they default to M10 and M10g groups G19–G21 cover them), plus Q199–Q205 from the adopted proposals (due M3: Q199 Q200 Q202; M5: Q205; M6: Q201–Q204; audited by M10 G22). Each milestone's one designated task writes `tests/qrows.d/<milestone>.txt` with `Qn due Mk` for the rows it commits to cover and `Qn n/a REASON` waivers. A row is due at the earliest milestone that declares it, else at M10. `tests/qrows.txt` holds only global `n/a` waivers. Each milestone ends with `make qcheck STRICT=1 DUE=Mk`.
 4. **Spec issues:** one designated task per stage edits `compiler/docs/spec-issues.md`. Each plan's Open questions feed it.
 5. **Driver:** one designated scaffold task per milestone edits `options.h` (its marked section of `Options`), `options.c` (`OptRow` rows, `opt_set_bool`/`opt_set_str`), `pipeline.c` (Stage rows) and `cmds.c` (`Cmd` rows; command code goes in the milestone's own `cmd_X.c`). Nobody edits `main.c` after M0c.
 6. **Diagnostics:** codes come from `base/codes.h`. Notes are attached only with `diag_note` (never a separate `SEV_NOTE` `diag_add`); a note with no primary attaches to the last diagnostic. Lints use `diag_lint`. Human form on stderr, NDJSON on stdout with `--json`; exit 0/1/2.
@@ -225,9 +225,13 @@ Computed from the "Needs" column: a stage's wave is one more than the latest wav
 - R5-11 M7e fills M6's link-check slots; `laws.sc` entries via M4's generator.
 - R5-12 provisional codes accepted (Q190).
 
+**Proposals adopted (2026-12-07, user: adopt all):** Q199 `typeof(e)` in type position (M1 grammar, M2 `HT_TYPEOF` and E325, M3 resolution E323/E324, M4 generic signatures). Q200 enum `: T` and `= e` discriminants (M1, M2 `enum_discs`, M3 E326–E329, M6 typedef/switch/payload tag, M7 discriminant casts in normaliser and `judge`). Q201 `restrict` on parameters, on by default, `--restrict=off`, `pragma(no_restrict)` (M6, with/without conformance target). Q202 `vec(T, N)`/`mask(N)` with portable struct lowering and opt-in `vector_size` (target key `simd`), `pragma(target_features)` (M3 types and built-in methods, M5 unsafe rules, M6 lowering). Q203 FP reductions with fixed order (library plan) and `pragma(fp(contract|reassoc))` per unit (M6 flags, generic instances strict in `FILE.strict.c`, M7 E513). Q204 reserved names (always / pragma-only / type-position-only for `shared`, `global`, `select`), attribute pragmas, E410 (M2 reserved table, M6 lowering families). Q205 `Held(a, T)`, E332 unused lifetime parameter, const arithmetic in type arguments (M3 `cterm_arith`, M5 loans/variance, M7 agreement test, `spec/examples/tensor.sc` manifest in M10). Choices made where a proposal left a point open: `select` stays a contextual word; `restrict` on in every build mode; generic instantiations from relaxed units are strict; enum step 2 (payload tags) adopted.
+
+**Library plan backlog** (not in M0–M10): `std/simd/x86`, `std/simd/arm` intrinsic units; `std/math` `sum`, `dot`, `norm2`, `sum_ordered` with the Q203 order; `std/slice` `chunks_mut`, `par_chunks`; `std/derive` discriminant-based `derive_eq`/`derive_hash` and `Ord` by declaration order; plus `std/assert` and the other modules of R5-4.
+
 **Closed:** the parent plan's Testing strategy (now rule 3), requirement 30 and Non-goals updated; reviews R1–R5 applied; math source decided (CORE-MATH); M3b needs only M2d.
 
 **Open:**
 - M8 task c00 writes `runtime/math/SOURCE.md` with CORE-MATH's gap list; the orchestrator then adds one task per gap function to M8d/M8e.
-- Rows Q187–Q198 are new; the owning milestones (M2, M3, M4, M5, M6, M7, M8, M9, M10) should add `due` lines for them in their `tests/qrows.d` task when their stage runs.
+- Rows Q187–Q198 default to M10 (groups G19–G21); a milestone that implements one of them may declare it `due` earlier in its `tests/qrows.d` task.
 - Spec questions still listed at the end of each plan go to `compiler/docs/spec-issues.md` when the stage runs.

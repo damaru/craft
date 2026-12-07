@@ -4,7 +4,7 @@ Status: draft
 Workspace: existing (`compiler/` on master at commit 96188d7 has only `src/base/`; M0 to M5 are planned in parallel and are assumed merged when the stages that need them run)
 Parent: docs/plans/safec-compiler.md (milestone M6; Requirements 2, 14, 21 to 25 and 29, the M6 part)
 Depends on: docs/plans/compiler-base.md and compiler-m0-scaffold.md (M0), compiler-m1-front-end.md (M1), and the M2 to M5 plan files `docs/plans/compiler-m2-*.md` to `compiler-m5-*.md` (names assigned by the orchestrator). Exact stage prerequisites are in the stage table below (index §3 copies them): M6r1 needs M0a and M0b; M6a also needs M0c and M2a (`tcfg.h`); M6d1 needs M2c (interface registry, staleness); only M6c1 onward needs M3, M4 and M5.
-Related: spec/language.md §0.3, §2.1, §2.3, §2.4, §4.1, §4.3 to §4.4, §6.4, §6.8, §7.1, §9.5, §13.1 to §13.3, §14.4, Annex A rows Q50, Q63, Q65, Q68, Q70, Q71, Q72, Q73, Q83, Q98, Q102, Q145, Q146, Q148, Q155, Q158, Q160, Q161, Q171, Q172; spec/bindings.md; spec/modules-and-tooling.md §4, §5; spec/generics.md §1, §5; spec/lib/target.md; spec/lib/os.md, fs.md, process.md, net.md, time.md §9; spec/borrow-checker.md §10.3 (drop order); experiments/prototype/src/lower.c; experiments/prototype/docs/prototype-results.md §§1 to 14
+Related: spec/language.md §0.3, §2.1, §2.3, §2.4, §4.1, §4.3 to §4.4, §6.4, §6.8, §7.1, §9.5, §13.1 to §13.3, §14.4, Annex A rows Q50, Q63, Q65, Q68, Q70, Q71, Q72, Q73, Q83, Q98, Q102, Q145, Q146, Q148, Q155, Q158, Q160, Q161, Q171, Q172, Q199 to Q205 (adopted proposals, 2026-12-07); spec/bindings.md; spec/modules-and-tooling.md §4, §5; spec/generics.md §1, §5; spec/lib/target.md; spec/lib/os.md, fs.md, process.md, net.md, time.md §9; spec/borrow-checker.md §10.3 (drop order); experiments/prototype/src/lower.c; experiments/prototype/docs/prototype-results.md §§1 to 14
 
 ## Problem
 
@@ -90,7 +90,7 @@ Each is checkable by a command or a test. Paths are relative to `compiler/`.
 ### Conformance (parent Requirement 29)
 
 34. **cat.** `safec build spec/examples/cat.sc -o cat` builds under `--strict-c` (adds `-Wall -Wextra -pedantic -Werror`), and `tests/cat/run.sh` passes the eight cases of the prototype's `tests/m3` (stdin, `-`, one small file, 100 KB file, two files, empty file, 10-byte file, missing file with exit 1 and the name on stderr), plain and under ASan and UBSan.
-35. **Q rows.** Every test of M6 carries `// q:` lines for the rows it covers; task e21 writes `Qn due M6` for each of Q50, Q63, Q68, Q70, Q71, Q72, Q146, Q148, Q155, Q158, Q160, Q161, Q172 (and `Qn n/a` with a reason for waived parts) into `tests/qrows.d/m6.txt`; `make qcheck STRICT=1 DUE=M6` passes.
+35. **Q rows.** Every test of M6 carries `// q:` lines for the rows it covers; task e21 writes `Qn due M6` for each of Q50, Q63, Q68, Q70, Q71, Q72, Q146, Q148, Q155, Q158, Q160, Q161, Q172, Q201, Q202, Q203, Q204 (and `Qn n/a` with a reason for waived parts) into `tests/qrows.d/m6.txt`; `make qcheck STRICT=1 DUE=M6` passes.
 36. **Build discipline.** Each stage ends with `make -C compiler test` green; new C follows the repo conventions (C11 for the compiler, C99 for `runtime/` and generated code, short Unix names, no comments that restate code, no mention of plan files in code). The build follows M0's layout contract: compiler sources go into `libcomp.a` by wildcard, unit tests are `$(B)/unit/test_X` run with `make -C compiler test-unit ONLY=test_X`, M6 adds only `mk/*.mk` fragments, codes come from `base/codes.h`, notes only through `diag_note`, and cross-milestone hooks are registration functions, never weak symbols (decision R2-9).
 
 ### Additions after review R4 (Requirements 37 to 40)
@@ -99,6 +99,17 @@ Each is checkable by a command or a test. Paths are relative to `compiler/`.
 38. **Layout pragmas and `asm`** (§0.3, Q63; decision R4-9). `pragma(packed)` and `pragma(align(N))` on a struct lower to `__attribute__((packed))` and `__attribute__((aligned(N)))`, the layout model honours them (`layout_struct` takes the pragma bits and `align_req` from M3's `LayoutTypeOps`), and compile-time `sizeof`/`alignof`/`offset_of` agree with the C compiler (layout checks). `asm("...")` inside `unsafe` lowers to a GNU `__asm__ volatile` statement. Each use is listed in the build report; a target whose compiler family has no such extension rejects the use with E405 (provisional code, logged as a spec change).
 39. **`std/setjmp`** (Q172, `errors.md` §5; decisions R2-10, R4-9). M6 owns the compiler-provided unit `std/setjmp.sc` (`JmpBuf`, the `setjmp` intrinsic, `longjmp`, all `unsafe`) and its lowering: `<setjmp.h>` is included only by units that use it, `JmpBuf` is `jmp_buf` wrapped in a struct, and every local of a function that calls `setjmp` is declared `volatile` (exception to D1) so values modified between `setjmp` and `longjmp` are defined. M5 reports E407 positions; M6 needs no extra check.
 40. **`FLT_EVAL_METHOD`** (Q72). The C compiler probe records `__FLT_EVAL_METHOD__`; a value other than 0 stops the build (Requirement 15).
+
+### Additions for the adopted proposals (Requirements 41 to 46; Q199 to Q205)
+
+`typeof` (Q199) is resolved by M3 before lowering and needs no M6 work; the requirements below cover the other rows.
+
+41. **Enum underlying types** (Q200). A plain enum with `: T` lowers to `typedef T' E;` (`T'` the C type of `T`), each use of a variant to the literal `((T')V)` of its discriminant, `match` to a `switch` on the discriminant, `as` to the value itself and `from_int` to a `switch` over the written discriminants (sparse values included). A payload enum with `: T` has the tag type `T'` with the written tags and the layout `{ T' tag; union u; }`. Enums without `: T` keep Requirement 6 (tag by variant count, Q50). C-ABI compatibility is tested against a C file that declares the same type and values.
+42. **`restrict` on parameters** (Q201). With the default `--restrict=on`, a `mut(a, T)` parameter is `T *restrict`, a `ref(a, T)` parameter with a freeze `T` (no interior-mutable type of the Q155 list inside it, decided per instance) is `const T *restrict`, and a `slice_mut` or freeze `slice` parameter keeps its struct and the prologue hoists `T *restrict p_N = s.ptr;` that the body uses. Nothing else gets `restrict`: locals, fields, results, closure environments, `own`, `gc` and `ptr`. `--restrict=off` (recorded in the configuration hash) and `pragma(no_restrict)` on a function (`HirDef.attrs`) remove every qualifier. The conformance tests run with and without it and must give identical output (task e23).
+43. **`vec(T, N)` and `mask(N)`** (Q202). The target key `simd` selects the lowering: `portable` (default in every preset) is a C99 struct `{ T' lane[N]; }` with element loops, and `vector_size` is the GCC/Clang `__attribute__((vector_size(N * sizeof(T))))` type with native operators (a listed target extension; E410 on a family without it). Lane-wise operations are one IEEE operation per lane, comparisons give `mask(N)` (portable: one byte per lane, 0 or 0xFF), `shuffle` indices are constants, checked `load`/`store` trap with the bounds message of Requirement 5, `reduce_add` uses the fixed balanced tree and `reduce_add_ordered` the left fold, and both lowerings give bit-identical results (tested). The size of `vec(T, N)` is `N * sizeof(T)`; its alignment is `alignof(T)` in `portable` mode and the compiler's in `vector_size` mode, and the layout checks cover both.
+44. **Item attributes and target features** (Q202, Q204). `HirDef.attrs` lowers per compiler family: `inline` to C99 `inline` (with a `static` or `extern` definition by linkage), `noinline`, `cold`, `hot`, `section("x")`, `naked`, `interrupt`, `weak`, `used` to the GCC/Clang `__attribute__` forms, and `target_features("a", ...)` to `__attribute__((target("a,...")))`. An attribute the family cannot lower is E410, except the hints `cold` and `hot`, which are dropped with a build-report note. Every target-extension attribute is listed in the build report. The target key `features` lists the features the target guarantees (read by M5's unsafe check).
+45. **Floating-point relaxation** (Q203). A unit whose `HirUnit.fp_mode` is `contract` or `reassoc` is compiled with the driver-owned relaxed flag set of its compiler family (`cc_fp_relaxed`; GCC/Clang `contract`: `-ffp-contract=fast` within the unit's file; `reassoc`: additionally `-fassociative-math -fno-signed-zeros -fno-trapping-math`; never `-ffinite-math-only`, reciprocal approximations or `-Ofast`; E410 for MSVC `reassoc` and for an unknown family), and the file's `#pragma STDC FP_CONTRACT` follows the mode. Only the unit's non-generic functions are relaxed: every generic instance the unit requests is emitted into a second file `FILE.strict.c`, compiled with the strict flags. The relaxed flags are a per-unit key of the configuration hash and are listed in the build report. E409 still applies to user-supplied flags only.
+46. **`Held(a, T)`** (Q205). A field of type `Held` has no storage: it is omitted from the C struct, and a struct whose only fields are `Held` gets the one-byte member of Q68. `sizeof` and the layout checks agree.
 
 ## Design / Approach
 
@@ -240,6 +251,8 @@ char *binding_path[4];                                 /* PATH bindings (gc, thr
 bool c_char_signed; bool has_c_ssize; uint32_t max_align;   /* layout model beyond prim[] */
 char **cflags; uint32_t ncflags;                       /* target-file `cflags`, appended to the C compiler line (E409 source) */
 char **link;   uint32_t nlink;                         /* foreign objects and libraries named in the file */
+int simd;                                              /* SIMD_PORTABLE (default) | SIMD_VECTOR_SIZE (Q202, key `simd`) */
+char **features; uint32_t nfeatures;                   /* target features the target guarantees (Q202, key `features`; M5's unsafe rule) */
 ```
 
 `target.h` declares only the API over that struct; the enums below give names to M2's `int arch, os, endian` values (variant order = `std/target`, `spec/lib/target.md` §3):
@@ -267,13 +280,14 @@ int cc_run(char *const argv[], CcRun *r);                                       
 const char *const *cc_fp_flags(const CcInfo *c, size_t *n);                            /* {"-ffp-contract=off"} for GCC, Clang */
 const char *cc_refused(size_t argc, const char *const *argv);                          /* offending option or NULL (E409) */
 bool cc_options(const TargetCfg *c, const Options *o, char ***argv, size_t *n, Diags *d);  /* --cc-flag (repeatable), SAFEC_CFLAGS, target cflags; E409 names the source */
+bool cc_fp_relaxed(const CcInfo *c, int fp_mode, const char *const **flags, size_t *n, Diags *d);  /* Q203: driver-owned set for M2's FPM_CONTRACT/FPM_REASSOC; E410 when the family has none */
 
 typedef struct { char *root, *target_dir, *std_dir, *prelude_dir, *rt_include, *rt_lib; } Paths;
 bool paths_find(const char *argv0, Paths *out);                                        /* $SAFEC_HOME, exe-relative, dev tree */
 char *paths_rt_archive(const Paths *p, const char *group, const char *name);            /* NULL if not built */
 ```
 
-Target-file key set (documented in `docs/target-format.md`; the spellings the spec lacks are recorded by the spec edits of decision R4-8): `arch os endian ptr_bits usize_bits hosted debug gc_binding thread_binding os_binding math c_setjmp c_stdio c_stdlib c_time c_mem entropy poll_interval_ms cflags link` and the layout keys `size_<p>` and `align_<p>` for `p` in `i16 i32 i64 f32 f64 ptr fnptr usize isize c_char c_short c_int c_long c_longlong c_ssize bool char`, plus `c_char_signed` and `max_align`.
+Target-file key set (documented in `docs/target-format.md`; the spellings the spec lacks are recorded by the spec edits of decision R4-8): `arch os endian ptr_bits usize_bits hosted debug gc_binding thread_binding os_binding math c_setjmp c_stdio c_stdlib c_time c_mem entropy poll_interval_ms cflags link` and the layout keys `size_<p>` and `align_<p>` for `p` in `i16 i32 i64 f32 f64 ptr fnptr usize isize c_char c_short c_int c_long c_longlong c_ssize bool char`, plus `c_char_signed`, `max_align`, `simd` (`portable` or `vector_size`) and `features` (comma list) (Q202).
 
 ### Owned: `src/lower/layout.h`, `cint.h` (stages M6a, M6b)
 
@@ -287,7 +301,9 @@ typedef struct { uint64_t size, align; uint64_t *off; size_t n; } Layout;       
 typedef struct { bool packed; uint32_t align; } LayoutAttr;                         /* pragma(packed), pragma(align(N)); align 0 = none */
 bool layout_struct(const LayoutModel *m, const SzAl *items, size_t n, LayoutAttr at, Arena *a, Layout *out);  /* C rule; n == 0 gives size 1 (Q68) */
 bool layout_union(const LayoutModel *m, const SzAl *items, size_t n, Layout *out);
-bool layout_enum(const LayoutModel *m, size_t nvariants, const Layout *payload, Arena *a, Layout *out);  /* tag by count, Q50 */
+bool layout_enum(const LayoutModel *m, size_t nvariants, const SzAl *tag, const Layout *payload, Arena *a, Layout *out);  /* tag NULL: by count (Q50); else the underlying T (Q200) */
+bool layout_vec(const SzAl *lane, uint32_t n, bool vector_size, uint32_t cc_vec_align, SzAl *out);  /* Q202: size n*lane; align lane or the compiler's */
+bool layout_mask(uint32_t n, SzAl *out);                                           /* Q202 portable mask: n bytes */
 bool layout_array(const SzAl *elem, uint64_t n, SzAl *out);                         /* n == 0 gives size 1 */
 /* LayoutTypeOps and LayoutKind (LK_*) are M3's, declared once in sema/layout_ops.h (generic (void *cx, const void *ty)
    form with pragmas and align_req); layout.h includes it and declares no second struct. */
@@ -360,7 +376,7 @@ typedef struct Mono Mono;
 typedef struct { const TargetCfg *cfg; const CcInfo *cc; bool line_directives, test_mode, bounds_checks;
                  const char *display_path; bool (*discharged)(void *cx, uint32_t call_id); void *discharged_cx;
                  GenCtx *gen; CheckCx *chk; } LowerOpts;                      /* gen: req_resolve, @inline; chk: sir_build_body */
-typedef struct { Cw *cw; Summary *sum; const CExport *exports; size_t nexports; } LowerOut;       /* in memory; written by unit_pipe after checks */
+typedef struct { Cw *cw; Cw *strict_cw; Summary *sum; const CExport *exports; size_t nexports; } LowerOut;  /* in memory; strict_cw non-NULL for a relaxed unit: its generic instances (Q203) */
 int lower_unit(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d, LowerOut *out);          /* 0 ok */
 typedef void (*MainEmitFn)(Emit *e, const char *main_cname);                                       /* M10: test-mode entry */
 void lower_set_main_emitter(MainEmitFn fn);                                                        /* default emits int main(...) */
@@ -372,6 +388,14 @@ void lower_register_const_init(ConstInitFn fn);
 void emit_printf(Emit *e, const char *fmt, ...);                                  /* into the current function body, tracks #line */
 const char *emit_type_name(Emit *e, Type *t);                                     /* C spelling, emits the definition once */
 void emit_drop(Emit *e, Type *t, const char *place);                              /* calls (and requests) the drop glue */
+
+/* restrict.h (Q201) */
+typedef enum { RSQ_NONE, RSQ_RESTRICT, RSQ_CONST_RESTRICT, RSQ_HOIST } RestrictQual;
+RestrictQual restrict_param(Emit *e, const HirDef *fn, const Type *param_ty);     /* RSQ_NONE under --restrict=off or pragma(no_restrict) */
+bool ty_is_freeze(Emit *e, const Type *t);                                        /* no Q155 interior-mutable type inside, per instance */
+/* emit.h additions (Q202, Q204) */
+const char *emit_fn_attrs(Emit *e, const HirDef *fn);                             /* attribute text per CcFamily; E410; build-report entries */
+const char *emit_vec_type(Emit *e, const Type *t);                                /* TY_VEC / TY_MASK in the selected simd mode */
 
 Mono *mono_new(Arena *a, const LowerOpts *o);
 const Inst *mono_request(Mono *m, const HirDef *def, const Type *const *targs, size_t n,
@@ -458,17 +482,17 @@ Paths are relative to `compiler/`. A header-only scaffold task may exceed 150 ch
 
 | Stage | Content | Needs | Can run beside | Pool | Tasks | Max width |
 |---|---|---|---|---|---|---|
-| M6a | target configuration, layout model, C compiler driver, M6's driver rows | M0a, M0b, M0c, M2a (`tcfg.h`), M3a (`layout_ops.h`) | M6r1 | 6 | 23 | 12 |
+| M6a | target configuration, layout model, C compiler driver, M6's driver rows | M0a, M0b, M0c, M2a (`tcfg.h`), M3a (`layout_ops.h`) | M6r1 | 6 | 24 | 13 |
 | M6r1 | libsafec headers, trap, platform, `mem*`, minimal `single` | M0a, M0b | M6a | 5 | 17 | 6 |
 | M6b | emission foundations: mangling, C names, writer, literals, helpers | M6a | M6r2, M6d1 | 6 | 27 | 16 |
 | M6r2 | `posix` and `stdc` OS bindings | M6r1 | M6b, M6d1 | 6 | 31 | 21 |
 | M6d1 | C-side `.sci` sections, build plan, link, `sc_program_init`, link checks, commands | M6a, M6r1, M2c | M6b, M6r2 | 5 | 25 | 14 |
-| M6c1 | mono, requirement dispatch, C types, names, constants, SIR emission, `compile` glue | M3e, M4d, M5e, M6a, M6b, M6d1 | none | 6 | 41 | 22 |
-| M6c2 | intrinsics, drop glue, closures, trait objects, requires, foreign, `main`, `std/setjmp`, pragmas and `asm` | M6c1 | M6d2 | 6 | 37 | 21 |
+| M6c1 | mono, requirement dispatch, C types, names, constants, SIR emission, `compile` glue, enum underlying types, `restrict`, `vec`, attributes, relaxed units | M3e, M4d, M5e, M6a, M6b, M6d1 | none | 6 | 51 | 26 |
+| M6c2 | intrinsics, drop glue, closures, trait objects, requires, foreign, `main`, `std/setjmp`, pragmas and `asm`, `vec` methods | M6c1 | M6d2 | 6 | 39 | 22 |
 | M6d2 | unit pipeline and `.sci` write, summaries | M6c1, M4d | M6c2 | 3 | 12 | 7 |
-| M6e | conformance: cat, matrix, error codes, Q rows, docs | M6c2, M6d2, M6r2 | none | 4 | 16 | 13 |
+| M6e | conformance: cat, matrix, error codes, Q rows, docs, with/without `restrict` | M6c2, M6d2, M6r2 | none | 4 | 17 | 14 |
 
-Total 229 tasks. **Waves:** (1) M6a with M6r1; (2) M6b, M6r2 and M6d1 together; (3) after M3 to M5 merge, M6c1; (4) M6c2 with M6d2; (5) M6e. Waves 1 and 2 need no SIR, so they run while M1 to M5 are in progress. M6c1's `[scaffold]` task c01 needs only the headers of M3 and M5, so the orchestrator may start it as soon as those scaffolds merge. M7 and M8 register their pipeline steps through `unit_pipe_hook`, so no later stage rewrites a file another milestone edited.
+Total 243 tasks. **Waves:** (1) M6a with M6r1; (2) M6b, M6r2 and M6d1 together; (3) after M3 to M5 merge, M6c1; (4) M6c2 with M6d2; (5) M6e. Waves 1 and 2 need no SIR, so they run while M1 to M5 are in progress. M6c1's `[scaffold]` task c01 needs only the headers of M3 and M5, so the orchestrator may start it as soon as those scaffolds merge. M7 and M8 register their pipeline steps through `unit_pipe_hook`, so no later stage rewrites a file another milestone edited.
 
 **Critical path:** M5 merged → M6c1 (scaffold → code-1 → code-2 → test → review) → M6c2 → M6e. M6d2 runs beside M6c2. Everything before M6c1 is off the critical path if it finishes before M5.
 
@@ -476,32 +500,33 @@ Batch order inside every stage is `[scaffold]` → `[code-1]` → `[code-2]` →
 
 ### Stage M6a: target configuration, layout model, C compiler driver
 
-Pool 6. Widths: scaffold 3, code-1 12, code-2 1, test 6, review 1.
+Pool 6. Widths: scaffold 3, code-1 13, code-2 1, test 6, review 1.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | a01 | scaffold | CREATE `tests/unit/cctest.h` (helpers: write a C string to a temp file, run `$CC` with flags, capture diagnostics, run the result) | none | `make -C compiler` |
-| a02 | scaffold | CREATE `src/lower/layout.h` (includes M3's `sema/layout_ops.h`, declares no `LayoutTypeOps`), `src/driver/target.h`, `src/driver/ccdrv.h`, `src/driver/paths.h` (declarations exactly as in Interfaces); EDIT M2's `src/sema/tcfg.h` and `src/sema/tcfg.c` (exactly the fields and `tcfg_set` keys listed in Interfaces; M2's fields unchanged) | none | `make -C compiler` |
-| a03 | scaffold | EDIT M0c's driver (M6's one designated driver task): `src/driver/options.h` (M6's marked `Options` section: every M6 option of Interfaces), `options.c` (rows `--target`, `--cc`, `--cc-flag`, `-o`, `--out-dir`, `--ld-flag`, `--link`, `--strict-c`, `--no-line-directives`, `--f-disable-boundscheck`, `--report`, `--keep-c`, `--emit-c`, `--demangle`), `pipeline.c` (Stage row `lower` → `unit_pipe` after M5's `borrowck`), `cmds.c` (rows `build`, `link`, `test`, `demangle`); CREATE `src/driver/cmd_build.h`, `src/driver/unit_pipe.h`, stubs `cmd_build.c`, `cmd_link.c`, `cmd_test.c` ("not implemented", exit 2), `cmd_demangle.c`, `unit_pipe.c` (later tasks replace the bodies) | none | `make -C compiler` |
+| a02 | scaffold | CREATE `src/lower/layout.h` (includes M3's `sema/layout_ops.h`, declares no `LayoutTypeOps`), `src/driver/target.h`, `src/driver/ccdrv.h`, `src/driver/paths.h` (declarations exactly as in Interfaces); EDIT M2's `src/sema/tcfg.h` and `src/sema/tcfg.c` (exactly the fields and `tcfg_set` keys listed in Interfaces, including `simd` and `features` of Q202; M2's fields unchanged) | none | `make -C compiler` |
+| a03 | scaffold | EDIT M0c's driver (M6's one designated driver task): `src/driver/options.h` (M6's marked `Options` section: every M6 option of Interfaces), `options.c` (rows `--target`, `--cc`, `--cc-flag`, `-o`, `--out-dir`, `--ld-flag`, `--link`, `--strict-c`, `--no-line-directives`, `--f-disable-boundscheck`, `--report`, `--keep-c`, `--emit-c`, `--demangle`, `--restrict=on|off` (Q201)), `pipeline.c` (Stage row `lower` → `unit_pipe` after M5's `borrowck`), `cmds.c` (rows `build`, `link`, `test`, `demangle`); CREATE `src/driver/cmd_build.h`, `src/driver/unit_pipe.h`, stubs `cmd_build.c`, `cmd_link.c`, `cmd_test.c` ("not implemented", exit 2), `cmd_demangle.c`, `unit_pipe.c` (later tasks replace the bodies) | none | `make -C compiler` |
 | a10 | code-1 | CREATE `src/driver/target_parse.c` (`target_parse_text`: lines, comments, key kinds, errors with file and line; every key through M2's `tcfg_set`) | a02 | `make -C compiler` |
 | a12 | code-1 | CREATE `src/driver/target_preset.c` (`target_load`: toolchain target dir, path with `/`, host by `uname`; `target_free`) | a02 | `make -C compiler` |
 | a13 | code-1 | CREATE `src/driver/target_caps.c` (`target_cap`, `target_const`, built-in tables for `posix`, `stdc`, `none`, `single`, PATH probing through `cc -dM -E`) | a02 | `make -C compiler` |
-| a14 | code-1 | CREATE `src/driver/cc_canon.c` (`target_cc_canon`; the configuration hash itself is M2's `iface_config_hash`) | a02 | `make -C compiler` |
+| a14 | code-1 | CREATE `src/driver/cc_canon.c` (`target_cc_canon`; extra hash keys `restrict` (Q201) and the per-unit `fp` key with the unit's mode and relaxed flag set (Q203); the configuration hash itself is M2's `iface_config_hash`) | a02 | `make -C compiler` |
 | a15 | code-1 | CREATE `src/driver/ccrun.c` (`cc_run`: fork, exec, capture, signal status) | a02 | `make -C compiler` |
 | a16 | code-1 | CREATE `src/driver/ccprobe.c` (`cc_probe`: family, version, `__FLT_EVAL_METHOD__`, macro-set hash; the project's only probe) | a02 | `make -C compiler` |
-| a17 | code-1 | CREATE `src/driver/ccflags.c` (`cc_fp_flags`, `cc_refused` with the six refused options, `cc_options`: `--cc-flag`, `SAFEC_CFLAGS`, target `cflags`, E409 naming the source; E409 for `flt_eval_method != 0`) | a02 | `make -C compiler` |
+| a17 | code-1 | CREATE `src/driver/ccflags.c` (`cc_fp_flags`, `cc_refused` with the six refused options, `cc_options`: `--cc-flag`, `SAFEC_CFLAGS`, target `cflags`, E409 naming the source; E409 for `flt_eval_method != 0`; `cc_fp_relaxed`: the driver-owned relaxed sets of Requirement 45, E410 for MSVC `reassoc` and an unknown family) | a02 | `make -C compiler` |
 | a18 | code-1 | CREATE `src/driver/paths.c` (`paths_find`, `paths_rt_archive`) | a02 | `make -C compiler` |
 | a19 | code-1 | CREATE `src/lower/layout_model.c` (`layout_model_from` over M2's `prim[]` and M6's fields, `cint` inputs, accessors) | a02 | `make -C compiler` |
 | a20 | code-1 | CREATE `src/lower/layout_struct.c` (`layout_struct` with `LayoutAttr` packed and `align(N)`, `layout_union`, `layout_array`) | a02 | `make -C compiler` |
 | a21 | code-1 | CREATE `src/lower/layout_type.c` (`layout_type` over M3's `LayoutTypeOps`, reading `pragmas` and `align_req`) | a02 | `make -C compiler` |
-| a22 | code-1 | CREATE `targets/linux-x86_64.target`, `targets/linux-aarch64.target`, `targets/arm32-none.target` (all three presets are M6's; `arm32-none` values from the AAPCS tables) | a02 | `make -C compiler` |
-| a31 | code-2 | CREATE `src/lower/layout_enum.c` (`layout_enum`: tag by variant count, union of payloads, one struct per variant) | a20 | `make -C compiler` |
+| a22 | code-1 | CREATE `targets/linux-x86_64.target`, `targets/linux-aarch64.target`, `targets/arm32-none.target` (all three presets are M6's; `arm32-none` values from the AAPCS tables; every preset has `simd = portable` and an empty `features`) | a02 | `make -C compiler` |
+| a23 | code-1 | CREATE `src/lower/layout_vec.c` (`layout_vec`, `layout_mask` of Requirement 43; `cc_vec_align` from the probe for `vector_size`) | a02 | `make -C compiler` |
+| a31 | code-2 | CREATE `src/lower/layout_enum.c` (`layout_enum`: tag by variant count, or the underlying `T` when given (Q200), union of payloads, one struct per variant) | a20 | `make -C compiler` |
 | a40 | test | CREATE `tests/unit/test_drv_target.c` (file and preset parsing; the `arm32-none` layout values compared with a table of documented AAPCS sizes and alignments, independent of the host compiler); CREATE `tests/target/` fixtures (`ok_*.target`, `err_unknown_key.target`, `err_poll0.target`, `err_dup.target`) | a10, a12, a22 | `make -C compiler test-unit ONLY=test_drv_target` |
 | a41 | test | CREATE `tests/unit/test_drv_caps.c` (every `HAS_*` for all four bindings and `hosted = false`) | a13 | `make -C compiler test-unit ONLY=test_drv_caps` |
 | a42 | test | CREATE `tests/unit/test_drv_hash.c` (M6's extra keys `cc`, `fp-flags`, `release`, `c99` through M2's `iface_config_hash`: deterministic, flipping each changes the hash) | a14 | `make -C compiler test-unit ONLY=test_drv_hash` |
-| a43 | test | CREATE `tests/unit/test_drv_cc.c` (probe `$CC`, canned probe texts with `__FLT_EVAL_METHOD__` 0 and 2, fp flags, six refused options from each source, `cc_run` exit and signal status) | a15..a17 | `make -C compiler test-unit ONLY=test_drv_cc` |
-| a44 | test | CREATE `tests/unit/test_lw_layout.c` (C struct rule against the compiler's `offsetof` and `sizeof` for random field lists, `[0]T`, empty struct, enum tag by count, host preset equals `cc` values) | a19..a21, a31 | `make -C compiler test-unit ONLY=test_lw_layout` |
-| a45 | test | CREATE `docs/target-format.md` (key set, defaults, presets, hash input) | a22 | `test -s docs/target-format.md` |
+| a43 | test | CREATE `tests/unit/test_drv_cc.c` (probe `$CC`, canned probe texts with `__FLT_EVAL_METHOD__` 0 and 2, fp flags, six refused options from each source, `cc_run` exit and signal status, `cc_fp_relaxed` per family including E410 for MSVC `reassoc` and an unknown family) | a15..a17 | `make -C compiler test-unit ONLY=test_drv_cc` |
+| a44 | test | CREATE `tests/unit/test_lw_layout.c` (C struct rule against the compiler's `offsetof` and `sizeof` for random field lists, `[0]T`, empty struct, enum tag by count, enum with underlying `u8`/`i16`/`c_int` and a payload enum with tag `u16`, `vec`/`mask` in both modes against the compiler's `sizeof`/`_Alignof` of the C types, host preset equals `cc` values) | a19..a21, a23, a31 | `make -C compiler test-unit ONLY=test_lw_layout` |
+| a45 | test | CREATE `docs/target-format.md` (key set including `simd` and `features`, defaults, presets, hash input) | a22 | `test -s docs/target-format.md` |
 | a50 | review | review the stage against `modules-and-tooling.md` §5, `target.md` §3, `bindings.md` §1.4 | all | reviewer notes |
 
 ### Stage M6r1: libsafec core
@@ -613,12 +638,12 @@ Pool 5. Widths: scaffold 2, code-1 14, test 8, review 1. Starts after M6a and M6
 | d14 | code-1 | CREATE `src/driver/sci_m6.c` (`sci_m6_register`: `@layout` and `@cexports` writers and readers through M2's `iface_register_kind`; hidden exports listed with their `cname`) | d01 | `make -C compiler` |
 | d15 | code-1 | CREATE `src/driver/sci_fnsum.c` (`@fnsum`: one record per function with capability bits and callees; the record keeps room for M8's bits) | d01 | `make -C compiler` |
 | d17 | code-1 | CREATE `src/driver/build_plan.c` (closure, topological order, staleness from M2's `ensure_current`/`StaleWhy`, propagation, `--no-rebuild` E404, E406 for an unrebuildable mismatch) | d01 | `make -C compiler` |
-| d18 | code-1 | CREATE `src/driver/build_run.c` (per-unit `Session`, `unit_compile`, `cc -c`, object paths, `--out-dir` layout, `--keep-c`) | d01 | `make -C compiler` |
+| d18 | code-1 | CREATE `src/driver/build_run.c` (per-unit `Session`, `unit_compile`, `cc -c`, object paths, `--out-dir` layout, `--keep-c`; a relaxed unit's `FILE.c` gets `cc_fp_relaxed` flags and its `FILE.strict.c` the strict flags (Q203)) | d01 | `make -C compiler` |
 | d19 | code-1 | CREATE `src/driver/link_set.c` (`link_set_compute`: closure over summaries from `main`, OS implies thread, `single` fallback when the archive is missing) | d01 | `make -C compiler` |
 | d20 | code-1 | CREATE `src/driver/link_init.c` (`link_init_source`: includes for linked bindings, order, `(void)` casts, volatile ABI reads, no calls for an empty set) | d01 | `make -C compiler` |
 | d21 | code-1 | CREATE `src/driver/link_checks.c` (the table), `src/driver/lchk_cnames.c` (duplicate external names, both units named) | d01 | `make -C compiler` |
 | d22 | code-1 | CREATE `src/driver/lchk_prelude.c` (one laws hash across units), `src/driver/link_run.c` (objects before archives, archive order thread, GC, OS, math, trap, platform, mem; freestanding links; link command; exit status 0, 1, 2) | d01 | `make -C compiler` |
-| d23 | code-1 | CREATE `src/driver/report.c` (build report, `--report`) | d01 | `make -C compiler` |
+| d23 | code-1 | CREATE `src/driver/report.c` (build report, `--report`; lists `restrict` off, relaxed units with their flags, `vector_size` use and target-extension attributes) | d01 | `make -C compiler` |
 | d24 | code-1 | CREATE `src/driver/cmd_build.c`, `src/driver/cmd_link.c` (replace a03's stubs) | d01 | `make -C compiler` |
 | d25 | code-1 | CREATE `src/driver/cmd_demangle.c` (replaces a03's stub; stdin or arguments) | d01 | `make -C compiler` |
 | d26 | code-1 | CREATE `src/driver/sumry.c` (`Summary` implementation, `summary_leaf_cap` stub prefix table, `summary_set_leaf_fn`) | d01 | `make -C compiler` |
@@ -634,40 +659,44 @@ Pool 5. Widths: scaffold 2, code-1 14, test 8, review 1. Starts after M6a and M6
 
 ### Stage M6c1: monomorphiser, C types, SIR emission, `compile` glue
 
-Pool 6. Widths: scaffold 4, code-1 22, code-2 4, test 9, review 2. Starts after M3e, M4d, M5e and M6a, M6b, M6d1 are merged. The test tasks use `safec build` and M0's `run` and `compile` modes.
+Pool 6. Widths: scaffold 4, code-1 26, code-2 4, test 15, review 2. Starts after M3e, M4d, M5e and M6a, M6b, M6d1 are merged. The test tasks use `safec build` and M0's `run` and `compile` modes.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | c01 | scaffold | CREATE `src/lower/view.h` (the `lv_` adapter over the merged M3 and M5 headers, names as in Consumes; a comment block lists the mapping) | M3, M5 | `make -C compiler` |
 | c02 | scaffold | CREATE `src/lower/mono.h`, `src/lower/ctype.h`, `src/lower/names.h` | M3, M4 | `make -C compiler` |
-| c03 | scaffold | CREATE `src/lower/emit.h`, `src/lower/intrin.h`, `src/lower/lower.h` (and the per-kind emitter declarations `emit_rv_*`, `emit_term_*`, `emit_stmt_*`) | M3, M5 | `make -C compiler` |
+| c03 | scaffold | CREATE `src/lower/emit.h`, `src/lower/intrin.h`, `src/lower/lower.h`, `src/lower/restrict.h` (and the per-kind emitter declarations `emit_rv_*`, `emit_term_*`, `emit_stmt_*`, `emit_vec_*`, `emit_fn_attrs`, `emit_vec_type`) | M3, M5 | `make -C compiler` |
 | c04 | scaffold | CREATE `tests/emit/mode` (`run`), `tests/emit/lib/out.sc` (decimal and string output through a hand-declared `write`), `tests/build/mode` | none | `make -C compiler` |
 | c10 | code-1 | CREATE `src/lower/mono.c` (worklist, instance keys, `mono_request`, `mono_next`) | c02 | `make -C compiler` |
 | c11 | code-1 | CREATE `src/lower/mono_subst.c` (`mono_ty`, instance keys with const arguments, imported generic bodies from M4's `@inline` reader through `sir_build_body`) | c02 | `make -C compiler` |
 | c12 | code-1 | CREATE `src/lower/ctype.c` (scalars, pointers and borrows, function pointers, `emit_type_name`) | c02 | `make -C compiler` |
-| c13 | code-1 | CREATE `src/lower/ctype_agg.c` (structs with `pragma(packed)`/`align(N)` attributes from `LayoutTypeOps.pragmas`, unions, tuples, array wrappers, `[0]T`, empty structs, slices, `str`, enums with tag and payload structs) | c02 | `make -C compiler` |
+| c13 | code-1 | CREATE `src/lower/ctype_agg.c` (structs with `pragma(packed)`/`align(N)` attributes from `LayoutTypeOps.pragmas`, unions, tuples, array wrappers, `[0]T`, empty structs, slices, `str`, enums with tag and payload structs; enums with an underlying `T`: `typedef T' E;` for plain enums and tag type `T'` for payload enums (Q200); `Held` fields omitted (Q205)) | c02 | `make -C compiler` |
 | c14 | code-1 | CREATE `src/lower/ctype_order.c` (forward tags, dependency order, cycles through pointers) | c02 | `make -C compiler` |
 | c15 | code-1 | CREATE `src/lower/names.c` (item and instance names through `Mangler`, field escaping, exact names, `H` helper names) | c02 | `make -C compiler` |
 | c16 | code-1 | CREATE `src/lower/consts.c` (`CtVal` to initialiser, statics, the `const` rules of Q155 and Q161, string data; `lower_register_const_init` table consulted first for the const-global path) | c02 | `make -C compiler` |
-| c17 | code-1 | CREATE `src/lower/emit_fn.c` (prototype, parameter list, local declarations with zero-init, `volatile` locals in a function that calls `setjmp`, used-local and label analysis, `(void)` casts, function frame) | c03 | `make -C compiler` |
+| c17 | code-1 | CREATE `src/lower/emit_fn.c` (prototype, parameter list, local declarations with zero-init, `volatile` locals in a function that calls `setjmp`, used-local and label analysis, `(void)` casts, function frame; parameter qualifiers and the slice prologue through `restrict.h`; attribute text through `emit_fn_attrs`) | c03 | `make -C compiler` |
 | c18 | code-1 | CREATE `src/lower/emit_operand.c` (operands, constants, copy and move) | c03 | `make -C compiler` |
 | c19 | code-1 | CREATE `src/lower/emit_place.c` (field, deref with `->`, array wrapper `.a`, checked index through `chelp_index`, enum payload access, slice element) | c03 | `make -C compiler` |
 | c20 | code-1 | CREATE `src/lower/emit_rv_arith.c` (binop on integers with wrap, div, shift; floats; comparisons; bool; pointer comparison) | c03 | `make -C compiler` |
 | c21 | code-1 | CREATE `src/lower/emit_rv_unop.c` (neg, not, bitnot) | c03 | `make -C compiler` |
-| c22 | code-1 | CREATE `src/lower/emit_rv_cast.c` (`as` conversions by kind through `chelp_cast_int`, `chelp_f2i`, float widths, pointer casts, enum to integer) | c03 | `make -C compiler` |
+| c22 | code-1 | CREATE `src/lower/emit_rv_cast.c` (`as` conversions by kind through `chelp_cast_int`, `chelp_f2i`, float widths, pointer casts, enum to integer: the discriminant for enums with `= e` (Q200)) | c03 | `make -C compiler` |
 | c23 | code-1 | CREATE `src/lower/emit_rv_ref.c` (borrow, address, `raw_ptr`, deref of borrows, interior-mutable cast) | c03 | `make -C compiler` |
-| c24 | code-1 | CREATE `src/lower/emit_rv_aggr.c` (struct, tuple, array literal with `..`, enum variant construction, designated initialisers) | c03 | `make -C compiler` |
+| c24 | code-1 | CREATE `src/lower/emit_rv_aggr.c` (struct, tuple, array literal with `..`, enum variant construction with the written tag value, designated initialisers) | c03 | `make -C compiler` |
 | c25 | code-1 | CREATE `src/lower/emit_rv_slice.c` (range indexing with bounds, `.len`, `str` literal, slice of array) | c03 | `make -C compiler` |
-| c26 | code-1 | CREATE `src/lower/emit_term.c` (goto, branch, switch with typed case values, return, trap, diverge) | c03 | `make -C compiler` |
+| c26 | code-1 | CREATE `src/lower/emit_term.c` (goto, branch, switch with typed case values (the discriminants of Q200), return, trap, diverge) | c03 | `make -C compiler` |
 | c27 | code-1 | CREATE `src/lower/emit_call.c` (direct, function pointer, foreign with variadics, `pub` imports as extern prototypes; summary and call-edge notes) | c03 | `make -C compiler` |
 | c28 | code-1 | CREATE `src/lower/emit_stmt.c` (assign, storage marks, no-op markers, `#line` before each statement) | c03 | `make -C compiler` |
 | c29 | code-1 | CREATE `src/lower/sumry_note.c` (collects per-function leaf capabilities and call edges during emission into a `Summary`) | c03 | `make -C compiler` |
 | c30 | code-1 | CREATE `src/lower/emit_hdrs.c` (headers in the output: `cinclude` in order, C99 table headers, the generated set; layout checks for configuration claims) | c03 | `make -C compiler` |
 | c31 | code-1 | CREATE `src/lower/reqcall.c` (`mono_reqcall`: `req_resolve` per instance, built-in satisfaction to operator or intrinsic, bound function to instance call, `Drop` to glue; D14) | c02 | `make -C compiler` |
-| c40 | code-2 | CREATE `src/lower/emit_c.c` (`Emit`, `emit_printf`, the dispatch tables by closed SIR kind) | c10..c31 | `make -C compiler` |
-| c41 | code-2 | CREATE `src/lower/emit_unit.c` (section assembly, roots, worklist loop, reachability, `CExport` list) | c10..c31 | `make -C compiler` |
+| c32 | code-1 | CREATE `src/lower/ctype_vec.c` (`emit_vec_type`: `vec(T, N)` and `mask(N)` C types in `portable` and `vector_size` mode, one typedef per instance, layout checks; Requirement 43) | c02 | `make -C compiler` |
+| c33 | code-1 | CREATE `src/lower/emit_vec.c` (lane-wise `SO_*` operations on `TY_VEC` operands, comparisons to `mask`, in both modes) | c03 | `make -C compiler` |
+| c34 | code-1 | CREATE `src/lower/restrict.c` (`ty_is_freeze` per instance, `restrict_param`, prologue hoist text; `--restrict=off` and `pragma(no_restrict)`) | c03 | `make -C compiler` |
+| c35 | code-1 | CREATE `src/lower/emit_attrs.c` (`emit_fn_attrs`: Requirement 44 table per `CcFamily`, E410, hints dropped with a report note, build-report entries) | c03 | `make -C compiler` |
+| c40 | code-2 | CREATE `src/lower/emit_c.c` (`Emit`, `emit_printf`, the dispatch tables by closed SIR kind, `vec` operands routed to `emit_vec.c`) | c10..c31 | `make -C compiler` |
+| c41 | code-2 | CREATE `src/lower/emit_unit.c` (section assembly, roots, worklist loop, reachability, `CExport` list; for a relaxed unit, generic instances go to `LowerOut.strict_cw` and the main file's `FP_CONTRACT` pragma follows the mode (Q203)) | c10..c31 | `make -C compiler` |
 | c42 | code-2 | CREATE `src/lower/lower_api.c` (`lower_unit`, options, diagnostics) | c10..c31 | `make -C compiler` |
-| c43 | code-2 | EDIT M2's `src/driver/cmd_compile.c` and `src/driver/unit_pipe.c` (replace a03's stub: stages up to SIR and the borrow check, `UP_AFTER_CHECKS` hooks, `lower_unit` into memory, `UP_AFTER_LOWER` hooks, then write `FILE.c`; `--out-dir`, `--emit-c`, `--no-line-directives`, `--strict-c` check of the result) | c10..c31 | `make -C compiler` |
+| c43 | code-2 | EDIT M2's `src/driver/cmd_compile.c` and `src/driver/unit_pipe.c` (replace a03's stub: stages up to SIR and the borrow check, `UP_AFTER_CHECKS` hooks, `lower_unit` into memory, `UP_AFTER_LOWER` hooks, then write `FILE.c` and, for a relaxed unit, `FILE.strict.c`; `--out-dir`, `--emit-c`, `--no-line-directives`, `--strict-c` check of the result) | c10..c31 | `make -C compiler` |
 | c50 | test | CREATE `tests/emit/ok_int_wrap.sc`, `ok_int_wrap.out` (wrap on every integer type, `// q: Q83`) | c43 | `make -C compiler test` |
 | c51 | test | CREATE `tests/emit/ok_div_shift_cast.sc`, `trap_div0.sc`, `trap_div_min.sc`, `trap_shift.sc`, `trap_f2i.sc`, `trap_char_cast.sc` | c43 | `make -C compiler test` |
 | c52 | test | EDIT `tests/lib/mode.sh` (M6's one edit of `mode.sh`: real command lines for `compile` and `run`: `--out-dir`, `-o`, `SAFEC_CFLAGS`, `--strict-c`) | c43 | `make -C compiler test` |
@@ -677,12 +706,18 @@ Pool 6. Widths: scaffold 4, code-1 22, code-2 4, test 9, review 2. Starts after 
 | c56 | test | CREATE `tests/emit/ok_const_static.sc`, `ok_float_const.sc` (Q155 const and non-const statics via `--emit-c` grep, Q161 float constants, struct-literal const; `// q: Q155 Q161`) | c43 | `make -C compiler test` |
 | c58 | test | CREATE `tests/emit/ok_reqdispatch.sc` (primitive, user and generic satisfaction with `where`, `Drop`, `Iterator` in `for`; `// q: Q71`) | c43 | `make -C compiler test` |
 | c57 | test | CREATE `tests/emit/ok_names.sc`, `ok_main_forms.sc`, `ok_foreign.sc` (keyword locals, `errno`, `sc_` names, `pub extern "C"`, both `main` forms, variadic foreign, hand prototype versus `cinclude`; `// q: Q70 Q148`) | c43 | `make -C compiler test` |
+| c59 | test | CREATE `tests/emit/ok_enum_repr.sc` (`: u8` with sparse values, `as`, `from_int`, `match`, `c_int` and `i16` underlying, payload enum with tag `u16`; `// q: Q200`) and `tests/build/enum_cabi/` (a C file declares the same types and values; sizes, values and payload layout agree across the call boundary) | c43 | `make -C compiler test` |
+| c60 | test | CREATE `tests/emit/ok_restrict.sc` (through `--emit-c`: `restrict` on `mut` and freeze `ref` parameters, none on a `ref` of a type containing a `Cell`, the slice prologue, none at all with `--restrict=off` and on a `pragma(no_restrict)` function; run output identical in both builds; `// q: Q201`) | c43 | `make -C compiler test` |
+| c61 | test | CREATE `tests/emit/ok_vec_ops.sc` (lane-wise arithmetic on every element kind, comparisons, `select`; built with `simd = portable` and with `--target-key=simd=vector_size`, outputs identical; `// q: Q202`) | c43 | `make -C compiler test` |
+| c62 | test | CREATE `tests/emit/ok_attrs.sc` (each attribute on GCC/Clang through `--emit-c`, report entries, `target_features`) and `tests/unit/test_lw_attrs.c` (the family table: E410 cases for `CC_MSVC` and `CC_UNKNOWN`, hints dropped; `// q: Q204`) | c43 | `make -C compiler test` |
+| c63 | test | CREATE `tests/emit/ok_held.sc` (structs with `Held` fields: `sizeof` equals the struct without them, a struct of only `Held` fields has size 1, layout checks pass; `// q: Q205`) | c43 | `make -C compiler test` |
+| c64 | test | CREATE `tests/build/fp_relax/` (a `pragma(fp(contract))` unit and a `fp(reassoc)` unit: the cc lines carry the relaxed sets, the generic instance in `FILE.strict.c` is compiled strict, the configuration hash differs from the strict build, the report lists the flags; `// q: Q203`) | c43 | `make -C compiler test` |
 | c70 | review | review emitted C for the sample tests under GCC and Clang `-Wall -Wextra -pedantic -Werror -O2`; compare lowering rules of §4.3 to §4.4, §6.4, §7.1, §8.4 | all | reviewer notes |
 | c71 | review | review `view.h` against the merged M3 and M5 headers; check that no `src/lower/*.c` includes `sir/sir.h` or `sema/hir.h` (only `view.h` does) | all | reviewer notes |
 
 ### Stage M6c2: intrinsics, drop glue, closures, trait objects, requires, foreign, `main`
 
-Pool 6. Widths: scaffold 3, code-1 21, code-2 2, test 10, review 1.
+Pool 6. Widths: scaffold 3, code-1 22, code-2 2, test 11, review 1.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -698,7 +733,7 @@ Pool 6. Widths: scaffold 3, code-1 21, code-2 2, test 10, review 1.
 | i16 | code-1 | CREATE `src/lower/intrin_int_wrap.c` (`wrapping_*`, `abs` family, `unsigned_abs`) | i01 | `make -C compiler` |
 | i17 | code-1 | CREATE `src/lower/intrin_int_bits.c` (`count_ones`, `leading_zeros`, `trailing_zeros`, rotates, `swap_bytes`, `to_le`, `to_be`, `from_le`, `from_be`) | i01 | `make -C compiler` |
 | i18 | code-1 | CREATE `src/lower/intrin_int_misc.c` (`pow`, `checked_pow`, `isqrt`, `gcd`, `abs_diff`, trap messages with operands, Q160) | i01 | `make -C compiler` |
-| i19 | code-1 | CREATE `src/lower/intrin_conv.c` (`checked_from`, `min_value`, `max_value`, plain enum `from_int`) | i01 | `make -C compiler` |
+| i19 | code-1 | CREATE `src/lower/intrin_conv.c` (`checked_from`, `min_value`, `max_value`, plain enum `from_int` as a `switch` over the discriminants (Q200)) | i01 | `make -C compiler` |
 | i20 | code-1 | CREATE `src/lower/glue.c` (needs-drop, per-type glue naming and worklist, reverse declaration order of fields, reverse index order of arrays, active variant of enums, `Drop` call first, `own(T)` free) | i01 | `make -C compiler` |
 | i21 | code-1 | CREATE `src/lower/glue_emit.c` (glue bodies, `emit_drop`) | i01 | `make -C compiler` |
 | i22 | code-1 | CREATE `src/lower/emit_stmt_drop.c` (SIR drop with drop flags, no drop after a trap) | i01 | `make -C compiler` |
@@ -710,8 +745,9 @@ Pool 6. Widths: scaffold 3, code-1 21, code-2 2, test 10, review 1.
 | i28 | code-1 | CREATE `src/lower/emit_foreign.c` (foreign prototypes for source 3, `pub extern "C"` definitions and hidden exports with external linkage, variadic prototypes) and `src/lower/emit_main.c` (`main` forms, `sc_program_init` call, `argv` copy, `lower_set_main_emitter`) | i01 | `make -C compiler` |
 | i29 | code-1 | CREATE `src/lower/intrin_asm.c` (`asm("...")` to `__asm__ volatile`, build-report entry, E405 when the compiler family has no form; needs the `IN_ASM` row requested from M5) | i01 | `make -C compiler` |
 | i30 | code-1 | CREATE `std/setjmp.sc` (compiler-provided unit: `JmpBuf`, intrinsic `setjmp`, `longjmp`, all `unsafe`) and `src/lower/intrin_setjmp.c` (`jmp_buf` wrapper, `<setjmp.h>` only in using units, calls) | i01 | `make -C compiler` |
-| i40 | code-2 | CREATE `src/lower/intrin_tab.c` (the group table), EDIT `src/lower/emit_c.c` (register the drop statement, closure and dyn emitters) | i10..i30 | `make -C compiler` |
-| i41 | code-2 | EDIT `src/lower/emit_unit.c` (call glue, vtable, foreign and main emission, requires hook) | i10..i30 | `make -C compiler` |
+| i31 | code-1 | CREATE `src/lower/intrin_vec.c` (emitters for M5's `IN_VEC_METHOD` (`splat`, `select`, `fma`, `abs`, `min`, `max`, `shuffle` with constant indices, checked `load`/`store` with the bounds trap, `to_array`, `reduce_add` balanced tree, `reduce_add_ordered` left fold) and `IN_VEC_LOAD_UNCHECKED`/`IN_VEC_STORE_UNCHECKED`, both `simd` modes) | i01 | `make -C compiler` |
+| i40 | code-2 | CREATE `src/lower/intrin_tab.c` (the group table), EDIT `src/lower/emit_c.c` (register the drop statement, closure and dyn emitters, and i31's `vec` intrinsic emitters with `intrin_register_emit`) | i10..i31 | `make -C compiler` |
+| i41 | code-2 | EDIT `src/lower/emit_unit.c` (call glue, vtable, foreign and main emission, requires hook) | i10..i31 | `make -C compiler` |
 | i50 | test | CREATE `tests/emit/ok_int_methods.sc` (checked, saturating, wrapping, bit methods; exhaustive for `u8` and `i8`) | i40, i41 | `make -C compiler test` |
 | i51 | test | CREATE `tests/emit/ok_box_free.sc`, `trap_alloc_unused.sc` (ASan: no leak, no double free; `try_box`) | i40, i41 | `make -C compiler test` |
 | i52 | test | CREATE `tests/emit/ok_drop_order.sc`, `ok_defer.sc` (fields in reverse declaration order, arrays reverse, `Drop` first, early return and `break`, defers LIFO) | i40, i41 | `make -C compiler test` |
@@ -722,6 +758,7 @@ Pool 6. Widths: scaffold 3, code-1 21, code-2 2, test 10, review 1.
 | i57 | test | CREATE `tests/emit/ok_generic_nested.sc` (generic types with `where`, nested instantiation, drop glue per instance, shared helper types; `// q: Q71`) | i40, i41 | `make -C compiler test` |
 | i58 | test | CREATE `tests/emit/ok_setjmp.sc` (`setjmp`/`longjmp` round trip with modified locals, `<setjmp.h>` absent from units that do not use it; `// q: Q172`) | i40, i41 | `make -C compiler test` |
 | i59 | test | CREATE `tests/emit/ok_packed_align.sc`, `ok_asm.sc` (layout checks of packed and aligned structs agree with the compiler; report lists each use; `// q: Q63`) | i40, i41 | `make -C compiler test` |
+| i60 | test | CREATE `tests/emit/ok_vec_methods.sc`, `trap_vec_load.sc` (every method in both `simd` modes with identical output, `reduce_add` order on values where reassociation would change the sum, the bounds message; `// q: Q202`) | i40, i41 | `make -C compiler test` |
 | i70 | review | review intrinsics against `language.md` §13.1, Q179, `num.md` §6; glue against `borrow-checker.md` §10.3 | all | reviewer notes |
 
 ### Stage M6d2: unit pipeline, `.sci` write, summaries
@@ -745,14 +782,14 @@ Pool 3. Widths: scaffold 1, code-1 1, code-2 1, test 8, review 1. Beside M6c2.
 
 ### Stage M6e: conformance
 
-Pool 4. Widths: scaffold 1, test 13, review 2. Starts after M6c2, M6d2 and M6r2.
+Pool 4. Widths: scaffold 1, test 14, review 2. Starts after M6c2, M6d2 and M6r2.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | e01 | scaffold | CREATE `tests/cat/` and `tests/matrix/` skeleton (`run.sh` stubs, case lists); CREATE `mk/conf6.mk` (target `test-cat` appended to `TEST_TARGETS`; target `test-matrix` NOT in `make test`: it is the slow sanitizer matrix, run by hand or nightly) | M6c2, M6d2 | `make -C compiler` |
 | e10 | test | CREATE `tests/cat/run.sh` (port of `experiments/prototype/tests/m3/run.sh` cat part: eight cases against `/bin/cat`, built from `spec/examples/cat.sc`) | e01 | `sh tests/cat/run.sh` |
 | e11 | test | CREATE `tests/cat/run_san.sh` (the same cases under `-fsanitize=address,undefined -fno-sanitize-recover=all`, `--strict-c`) | e01 | `sh tests/cat/run_san.sh` |
-| e12 | test | CREATE `tests/matrix/run.sh` (every `ok_*` and `trap_*` of `tests/emit` and `tests/build` under GCC and Clang when installed, `-O0` and `-O2`, `--strict-c`, sanitizers; missing compilers are reported as skipped, not failed; run by `make -C compiler test-matrix`) | e01 | `sh tests/matrix/run.sh` |
+| e12 | test | CREATE `tests/matrix/run.sh` (every `ok_*` and `trap_*` of `tests/emit` and `tests/build` under GCC and Clang when installed, `-O0` and `-O2`, `--strict-c`, sanitizers, `--restrict=on` and `off`, `simd = portable` and `vector_size`; missing compilers are reported as skipped, not failed; run by `make -C compiler test-matrix`) | e01 | `sh tests/matrix/run.sh` |
 | e13 | test | CREATE `tests/build/err_e409/` (each of the six options through `--cc-flag`, `SAFEC_CFLAGS` and a target file's `cflags`; the message names the source) | e01 | `make -C compiler test` |
 | e14 | test | CREATE `tests/build/err_e405_e408/` (a target file with a wrong `ptr_bits`: E405; a wrong `size_c_long`: E408 naming type, target and both values; `// q: Q146`) | e01 | `make -C compiler test` |
 | e15 | test | CREATE `tests/build/err_e406/` (missing `sc_platform_trap` with `--freestanding` links to E406 naming it; ABI object mismatch with a stub archive; duplicate symbol) | e01 | `make -C compiler test` |
@@ -761,10 +798,11 @@ Pool 4. Widths: scaffold 1, test 13, review 2. Starts after M6c2, M6d2 and M6r2.
 | e18 | test | CREATE `tests/build/q158_config/` (configuration hash differences, report content, `--target=arm32-none` emits C only with `--emit-c`, preset parse; `// q: Q158 Q172`) | e01 | `make -C compiler test` |
 | e19 | test | CREATE `tests/emit/ok_fp_flags.sc` (a `NaN != NaN` and `0.1 + 0.2` program run at `-O2` with contraction off; checks the cc command line carries `-ffp-contract=off`; `// q: Q72 Q172`) | e01 | `make -C compiler test` |
 | e20 | test | CREATE `tests/diff/run.sh` (differential run against the prototype on every file both accept; prints the count compared and skipped) | e01 | `sh tests/diff/run.sh` |
-| e21 | test | EDIT `docs/lowering.md`, CREATE `docs/emit-build-status.md` (what M6 covers per Q row) and CREATE `tests/qrows.d/m6.txt` (the single designated task: `Qn due M6` for Q50 Q63 Q68 Q70 Q71 Q72 Q146 Q148 Q155 Q158 Q160 Q161 Q172, `Qn n/a` with reasons for waived parts) | e01 | `make -C compiler qcheck STRICT=1 DUE=M6` |
+| e21 | test | EDIT `docs/lowering.md`, CREATE `docs/emit-build-status.md` (what M6 covers per Q row) and CREATE `tests/qrows.d/m6.txt` (the single designated task: `Qn due M6` for Q50 Q63 Q68 Q70 Q71 Q72 Q146 Q148 Q155 Q158 Q160 Q161 Q172 Q201 Q202 Q203 Q204, `Qn n/a` with reasons for waived parts) | e01 | `make -C compiler qcheck STRICT=1 DUE=M6` |
 | e22 | test | EDIT `docs/spec-issues.md` (append the Open questions of this plan in its entry format) | none | `test -s docs/spec-issues.md` |
+| e23 | test | CREATE `tests/emit/norestrict.sh` (runs every `ok_*` and `trap_*` of `tests/emit` and `tests/build` with `--restrict=off` and compares output and status with the default build) and EDIT `mk/conf6.mk` (target `test-norestrict` appended to `TEST_TARGETS`; Q201) | e01 | `make -C compiler test-norestrict` |
 | e50 | review | review `cat` and the matrix output; run the whole suite from a clean tree | all | reviewer notes |
-| e51 | review | review Requirements 1 to 36 one by one against test names; list any unverified line | all | reviewer notes |
+| e51 | review | review Requirements 1 to 46 one by one against test names; list any unverified line | all | reviewer notes |
 
 ## Open questions
 
@@ -791,3 +829,6 @@ Each goes to `compiler/docs/spec-issues.md` (task e22) with the reading implemen
 19. **`asm` in SIR.** M5's intrinsic table has no `asm` row; M6 requests `IN_ASM` (one row in `sir/intrin.def`, through the orchestrator) so `asm` reaches the emitter as an intrinsic call.
 20. **Per-unit ABI object reference.** `bindings.md` §1.2 says every unit that uses a binding references `sc_os_abi_1`; M6 references it only from `sc_program_init`. Same effect for a closed program; a unit embedded in a C host without `sc_program_init` is unchecked (deliberate deviation).
 21. **GC names.** `bindings.md` §4 leaves the `sc_gc_*` names open; this plan fixes the eight names of Interfaces and the spec edit records them.
+22. **`mask(N)` representation** (Q202 says opaque). Implemented: one byte per lane (0 or 0xFF) in `portable` mode; in `vector_size` mode comparisons keep the compiler's integer vector and convert to bytes only when a mask is stored or passed. Revisit if `svec` arrives.
+23. **Relaxed flag sets** (Q203) are this plan's choice (Requirement 45); the spec names the forbidden flags only. The sets are documented in `docs/build.md` and hashed per unit.
+24. **Hint attributes.** `cold` and `hot` on a family without them are dropped with a report note rather than E410, reading Q204's "unless it is a hint".

@@ -102,7 +102,7 @@ Each is checkable by a test named in the Execution plan. "Spec" cites the normat
 ### Process
 
 34. `make -C compiler test` runs under `-fsanitize=address,undefined` with `-Werror`; the driver exits 0 when all checks pass, 1 when a check fails, 2 for input errors (`spec/rules.md` D.2).
-35. Every code E116, E117, E200 to E213, E308, E310, E404, E511, E600 to E613 has at least one `err_*` test; every Annex A row Q2, Q45, Q58, Q65, Q67, Q74, Q86, Q98, Q102, Q110, Q111, Q113, Q116, Q118, Q119, Q128, Q145, Q146 (compile-time layout part), Q147, Q152, Q153, Q157, Q158 (resolution and interface parts), Q167, Q168, Q175, Q179, Q181 is named by a `// q:` header of an M2 test and listed as `Qn due M2` in `tests/qrows.d/m2.txt`; `make -C compiler qcheck STRICT=1 DUE=M2` passes. Diagnostic codes come from M0's `src/base/codes.h` (`E_200` …); M2's `diag_codes.h` holds only message and note helpers.
+35. Every code E116, E117, E200 to E213, E308, E310, E404, E511, E600 to E613 has at least one `err_*` test; every Annex A row Q204, Q2, Q45, Q58, Q65, Q67, Q74, Q86, Q98, Q102, Q110, Q111, Q113, Q116, Q118, Q119, Q128, Q145, Q146 (compile-time layout part), Q147, Q152, Q153, Q157, Q158 (resolution and interface parts), Q167, Q168, Q175, Q179, Q181 is named by a `// q:` header of an M2 test and listed as `Qn due M2` in `tests/qrows.d/m2.txt`; `make -C compiler qcheck STRICT=1 DUE=M2` passes. Diagnostic codes come from M0's `src/base/codes.h` (`E_200` …); M2's `diag_codes.h` holds only message and note helpers.
 36. `compiler/docs/interface-format.md` and the M2 entries of `compiler/docs/spec-issues.md` are written (Open questions below).
 
 ### Interfaces for M3 and later (review R2)
@@ -111,6 +111,13 @@ Each is checkable by a test named in the Execution plan. "Spec" cites the normat
 38. Every name listed under "Provided to later milestones" is declared, with its signature, in an M2 header and implemented by a named task.
 39. Cross-milestone hooks are installed by explicit registration, never by weak symbols (decision R2-9): `sema_new` runs the install functions of the `SemaPlugin` list it is given (M2's `ct`, then M3's `typeck` and later ones), and each plugin fills its hooks. The `item_type` and `expr_width` hooks are re-entrant: they may be called while pass 1 is running.
 40. `safec check --stop-after=resolve|ct|check` stops the pipeline after that stage; M2's test mode `check` passes `--stop-after=check`, so the typing stages added by M3 and later never change the result of an M2 test.
+41. Adopted proposals (Q199, Q200, Q202, Q203, Q204, Q205), resolution side:
+    - **Reserved names (Q204).** `prelude_is_reserved` returns `RS_NONE`, `RS_ALWAYS` (`f16 bf16 i128 u128 half svec simd lane shuffle held restrict space constant private`), `RS_TYPEPOS` (`shared global select`: reserved only as a name in a type position and inside `pragma(...)`; `select` keeps its Q125 meaning elsewhere) or `RS_PRAGMA` (`inline noinline cold hot section naked interrupt weak used vectorize`: reserved inside `pragma(...)` only). Declaring an `RS_ALWAYS` name anywhere, or naming an `RS_TYPEPOS` name in a type position, is E209 with the message *reserved for a future primitive* (not *prelude name*). `Held` is an ordinary prelude name (M4 declares it).
+    - **Contextual type heads.** In a type position, `vec(...)` and `mask(...)` resolve to the builtin constructors `prelude_prim("vec")`/`prelude_prim("mask")` (Q202) and `typeof(e)` builds `HT_TYPEOF` with `e` resolved as an expression in the current scope (Q199); none of the three enters a scope as a name.
+    - **Pragmas (Q201, Q202, Q203, Q204).** The pragma table adds: file pragmas `fp(contract)`, `fp(reassoc)` (`HirUnit.fp_mode` = `FPM_STRICT|FPM_CONTRACT|FPM_REASSOC`); item pragmas on `fn` `no_restrict`, `target_features("f", ...)`, `inline`, `noinline`, `cold`, `hot`, `naked`, `interrupt`, and on `fn`/`var`/`const` `section("name")`, `weak`, `used`. They are recorded in `HirDef.attrs` (`HirAttrs {uint32_t flags; Sym section; Syms features;}`) for M3 (`target_features` call unsafety) and M6 (lowering, E410). Wrong placement or arguments are E205–E208. `vectorize` is reserved (E205 *reserved pragma*).
+    - **Typeof cycles.** A demand cycle that passes through a `typeof` operand is reported as E325 (*circular typeof*) instead of E606; `demand` marks such frames.
+    - **Enum discriminants (Q200).** `enum_discs(Sema*, HirDef *en)` evaluates every `= e` with `ct_eval_const` (implicit values: previous plus one, first 0) and fills `variant.disc`/`has_disc`, at the width and signedness of `en.underlying` when it names a primitive. M3 checks the type and range and reports E326–E329; `std/meta` `Variant.value` and `meta.underlying_of(E)` read these fields. `.sci` `@decls` writes `(underlying T)` and `(value N)` for such enums.
+    - **Interfaces and `typeof`.** `.sci` never contains `typeof`: M3 replaces each `HT_TYPEOF` in place by the resolved type before the interface is written, and a unit stopped before typing (`--stop-after`) writes no interface.
 
 ## Design / Approach
 
@@ -331,8 +338,8 @@ struct HirDef {
     uint32_t slot;                                     /* DK_LOCAL/DK_PARAM: frame slot */
     union {
         struct { HirGenerics gen; HirDefs fields; HirScope *members; uint32_t pragmas; uint64_t align; } agg;   /* struct, union */
-        struct { HirGenerics gen; HirDefs variants; HirScope *members; uint32_t pragmas; } en;
-        struct { HirTys payload; uint32_t tag; } variant;
+        struct { HirGenerics gen; HirDefs variants; HirScope *members; uint32_t pragmas; HirTy *underlying /* `: T` or NULL (Q200) */; } en;
+        struct { HirTys payload; uint32_t tag; HirExpr *value /* `= e` or NULL */; uint64_t disc; bool has_disc /* filled by enum_discs (Q200) */; } variant;
         struct { HirTy *ty; } field;
         struct { HirGenerics gen; HirTy *target; HirDef *head; } alias;    /* head: first non-alias def, set on SIG_DONE */
         struct { HirGenerics gen; HirDefs params; HirTy *ret; HirDef *self_ty; HirBlock *body;
@@ -353,9 +360,10 @@ typedef enum HirTyKind {
     HT_SLICE, HT_TUPLE, HT_FN, HT_RESULT /* T or E */, HT_CONST /* const T */,
     HT_PARAM,               /* def is DK_TPARAM */
     HT_LIFE,                /* def is DK_LPARAM, or NULL for static */
-    HT_HOLE, HT_VALUE       /* HT_VALUE: a const-expression argument */
+    HT_HOLE, HT_VALUE,      /* HT_VALUE: a const-expression argument (also `R - 1` over const params, Q205) */
+    HT_TYPEOF               /* typeof(e) (Q199): operand in `expr`; M3 replaces the node in place by the resolved type */
 } HirTyKind;
-struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; const Node *ast; const Type *ty; };
+struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF operand */; const Node *ast; const Type *ty; };
 
 typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Requirement 37) */
     HX_ERR, HX_INT, HX_FLOAT, HX_STR, HX_CHAR, HX_BOOL, HX_NULL, HX_DURATION,
@@ -594,9 +602,9 @@ Parallel runs: after M2a, **M2b and M2f at the same time** once M6a is merged fo
 
 Critical path: M2a (scaffold → code-1 → test) → M2b (code-1 → code-2 → test) → M2d (code-1 → code-2 → test) → M2e (code-1 → code-2 → test) → M2g. Longest chain in tasks: 5 stage-level hand-offs, each of three to four batches.
 
-Totals after review R2: 206 tasks (M2a 25, M2b 37, M2f 24, M2c 26, M2d 40, M2e 39, M2g 15). Task ids are not contiguous: a gap is a task that a review removed or merged. Maximum parallel width: 20 (M2d code-1), 17 (M2e code-1, M2e test, M2d test), 16 (M2b code-1). Size rule: a code task changes at most about 300 lines; the three resolver passes (b20, b23, b24) and the expansion entry (d14) are split for that reason. With the recommended pools of 4 to 6 per stage and two stages running together in two places (M2b with M2f, M2c with M2d), 10 workers are busy at the peak. Inherently sequential: the three-pass unit driver `resolve_unit.c` (b20) and the interplay of `expand_call.c`, `interp_call.c` and `quote.c`, which is why they sit in later batches.
+Totals after review R2 and the adopted proposals: 210 tasks (M2a 25, M2b 38, M2f 24, M2c 26, M2d 42, M2e 40, M2g 15). Task ids are not contiguous: a gap is a task that a review removed or merged. Maximum parallel width: 21 (M2d code-1), 17 (M2e code-1, M2e test, M2d test), 16 (M2b code-1). Size rule: a code task changes at most about 300 lines; the three resolver passes (b20, b23, b24) and the expansion entry (d14) are split for that reason. With the recommended pools of 4 to 6 per stage and two stages running together in two places (M2b with M2f, M2c with M2d), 10 workers are busy at the peak. Inherently sequential: the three-pass unit driver `resolve_unit.c` (b20) and the interplay of `expand_call.c`, `interp_call.c` and `quote.c`, which is why they sit in later batches.
 
-### Stage M2a: foundation (28 tasks, pool 4)
+### Stage M2a: foundation (25 tasks, pool 4)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -628,26 +636,26 @@ Totals after review R2: 206 tasks (M2a 25, M2b 37, M2f 24, M2c 26, M2d 40, M2e 3
 
 Parallel width: scaffold-0 1, scaffold 16, code-1 4, test 3. 25 tasks.
 
-### Stage M2b: resolver, modules, first CLI (34 tasks, pool 6)
+### Stage M2b: resolver, modules, first CLI (38 tasks, pool 6)
 
 No scaffold (M2a owns the headers). M2's single designated driver task is b21 (it edits M0c's `options.h` section, `options.c`, `pipeline.c` and `cmds.c` once, after the command files exist).
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | b01 | code-1 | CREATE `src/sema/scope.c` (declare, lookup, no-shadowing, hygiene keys, `seq_limit`) | M2a | `make -C compiler` |
-| b02 | code-1 | CREATE `src/sema/pragma.c` (table of §3.1, placement and target checks, E205 to E208, flags) | M2a | `make -C compiler` |
-| b03 | code-1 | CREATE `src/sema/prelude.c` (primitive and constructor defs, reserved-name set, `prelude_load` loads the provided units `prelude/{core,reqs,builtins,ints,floats,cmp,index,laws,c99}.sc` from the toolchain prelude directory, skipping files not yet written; `wk_get` over a name table indexed by `WkId`) | M2a | `make -C compiler` |
+| b02 | code-1 | CREATE `src/sema/pragma.c` (table of §3.1, placement and target checks, E205 to E208, flags; plus the Q201–Q204 pragmas of Requirement 41 and `HirDef.attrs`, `HirUnit.fp_mode`) | M2a | `make -C compiler` |
+| b03 | code-1 | CREATE `src/sema/prelude.c` (primitive and constructor defs, reserved-name set, `prelude_load` loads the provided units `prelude/{core,reqs,builtins,ints,floats,cmp,index,laws,c99}.sc` from the toolchain prelude directory, skipping files not yet written; `wk_get` over a name table indexed by `WkId`; plus the reserved-name classes `RS_ALWAYS`/`RS_TYPEPOS`/`RS_PRAGMA` of Requirement 41 and builtin `vec`/`mask` constructor defs) | M2a | `make -C compiler` |
 | b04 | code-1 | CREATE `prelude/core.sc` (declaration skeleton naming *every* prelude name of the §13.1 table and Annex A: types, `Option`/`Result` and variants (§4.3c), requirements, builtins, task names of Q86/Q142/Q147/Q179, intrinsic `fn @error`, `eval`, `file`, `line`; no bodies, laws or satisfactions: M4 edits it) | M2a | `make -C compiler` |
 | b05 | code-1 | CREATE `src/sema/modules.c` (find, canonical path, include-once, cycle chain, `unit_is_compiler_provided` by search root (R2-3), `unit_in_std_dir`, `unit_imports`, `hir_item_unit`; in-memory `Exports` shortcut) | M2a | `make -C compiler` |
-| b06 | code-1 | CREATE `src/sema/hir_build_ty.c` | M2a | `make -C compiler` |
+| b06 | code-1 | CREATE `src/sema/hir_build_ty.c` (`HT_TYPEOF`, contextual `vec`/`mask` heads, `RS_TYPEPOS` E209 in type positions (Requirement 41)) | M2a | `make -C compiler` |
 | b07 | code-1 | CREATE `src/sema/hir_build_expr.c` (all expression forms incl. `HirArm` for `match`, closure parameters and captures, struct-literal field names, `HirLit` decoded with M1's `lit_*` helpers) | M2a | `make -C compiler` |
 | b08 | code-1 | CREATE `src/sema/hir_build_stmt.c` (blocks, locals with slot assignment, control flow, `HS_WHEN_CT` shell) | M2a | `make -C compiler` |
 | b09 | code-1 | CREATE `src/sema/hir_build_pat.c` (ident patterns resolve to variant, const or binder) | M2a | `make -C compiler` |
-| b10 | code-1 | CREATE `src/sema/hir_build_item.c` (struct, enum, union, alias, const, var, extern block, test incl. statement-level `NK_TEST` for E213, requirement/satisfy/law payloads `as.req`/`as.sat`/`as.law` with names resolved and bodies opaque) | M2a | `make -C compiler` |
+| b10 | code-1 | CREATE `src/sema/hir_build_item.c` (struct, enum, union, alias, const, var, extern block, test incl. statement-level `NK_TEST` for E213, requirement/satisfy/law payloads `as.req`/`as.sat`/`as.law` with names resolved and bodies opaque; enum `underlying` and variant `value` (Q200)) | M2a | `make -C compiler` |
 | b11 | code-1 | CREATE `src/sema/hir_build_fn.c` (fn, `fn @`, methods, params, generics shell, rest parameters, diverges, intrinsic bodies; `ParseOpts.compiler_unit` set by the loader) | M2a | `make -C compiler` |
 | b12 | code-1 | CREATE `src/sema/resolve_path.c` (a.b by kind, alias chains, E200/E203/E204, `res_assoc`) | M2a | `make -C compiler` |
 | b13 | code-1 | CREATE `src/sema/hir_dump.c` (stable text dump, shows stamps `#hN`) | M2a | `make -C compiler` |
-| b14 | code-1 | CREATE `src/sema/demand.c` (state machine incl. `NEED_TYPE`/`DS_TYPE_*` through `hooks.item_type`, demand stack, E606 text) | M2a | `make -C compiler` |
+| b14 | code-1 | CREATE `src/sema/demand.c` (state machine incl. `NEED_TYPE`/`DS_TYPE_*` through `hooks.item_type`, demand stack, E606 text; E325 for cycles through a `typeof` operand) | M2a | `make -C compiler` |
 | b15 | code-1 | CREATE `src/sema/sema.c` (context, unit table, plugin list run by `sema_new`, `sema_set_hooks`, `sema_diag` with both-position notes through `diag_note`) | M2a | `make -C compiler` |
 | b16 | code-1 | CREATE `src/ct/ct_install.c` (stub: leaves hooks NULL; M2d replaces), `src/driver/cmd_compile.c` (stub; M2c replaces) | M2a | `make -C compiler` |
 | b20 | code-2 | CREATE `src/sema/resolve_unit.c` (`unit_process`, pass 0: predeclare every source item (R2-1), E201/E209/E210 at declaration) | b01-b16 | `make -C compiler` |
@@ -657,7 +665,7 @@ No scaffold (M2a owns the headers). M2's single designated driver task is b21 (i
 | b21 | code-4 | EDIT M0c's driver (M2's single designated driver task): `src/driver/options.h` (M2's marked section of `Options`), `options.c` (rows `--check`, `-I`, `--std-dir`, `--sci-dir`, `--prelude=FILE`, `-D`, `-U`, `--target-key=K=V`, `--ptr-bits` and the other `tcfg_set` overrides, `--fuel`, `--embed-allow`, `--embed-max`, `--no-rebuild`, `--test-mode`, `--trace-io`, `--stats`, `--stop-after=resolve|ct|check`, `--dump-hir|expanded|sci|consts|layout-checks|cinclude`), `pipeline.c` (Stage rows `resolve`, `ct`, `check` after M1's `parse`, each naming its `SemaPlugin` install function), `cmds.c` (rows `check` → `cmd_check`, `compile` → `cmd_compile`). Not here: M1's rows, M0's `--json`/`--version`, M6a's `--cc`/`--cc-flag`/`--target` (decision R4-8). No edit of `main.c` | b22 | `make -C compiler` |
 | b30 | test | CREATE `tests/unit/test_scope.c`, `tests/unit/test_pragma.c` | b01, b02 | `make -C compiler test-unit ONLY=test_scope` |
 | b31 | test | CREATE `tests/unit/test_modules.c` (search order over a temp tree, cycle chain, include-once, a `-I` copy of `std/meta.sc` is not compiler-provided) | b05 | `make -C compiler test-unit ONLY=test_modules` |
-| b32 | test | CREATE `tests/unit/test_prelude.c` (`wk_get`; the names of `core.sc` diffed against the §13.1 table read from `$SAFEC_REPO/spec/language.md`), `tests/unit/test_demand.c` (incl. `NEED_TYPE` with a stub `item_type` hook: a type cycle through compile-time evaluation is E606) | b03, b04, b14 | `make -C compiler test-unit ONLY=test_prelude` |
+| b32 | test | CREATE `tests/unit/test_prelude.c` (`wk_get`; the names of `core.sc` diffed against the §13.1 table read from `$SAFEC_REPO/spec/language.md`), `tests/unit/test_demand.c` (incl. `NEED_TYPE` with a stub `item_type` hook: a type cycle through compile-time evaluation is E606; test_demand: a cycle through a `typeof` frame gives E325) | b03, b04, b14 | `make -C compiler test-unit ONLY=test_prelude` |
 | b44 | test | CREATE `tests/unit/test_hir_lit.c` (decoded `HirLit` for every literal form: bases, overflow flag, escapes, raw strings, durations; arms, captures and field names built by b07) | b07 | `make -C compiler test-unit ONLY=test_hir_lit` |
 | b33 | test | CREATE `tests/resolve/{ok_names,err_unresolved,err_declared_later}.sc` (+ goldens) | b21 | `sh compiler/tests/run.sh resolve` |
 | b34 | test | CREATE `tests/resolve/{err_dup_block,err_shadow_outer,err_shadow_qualifier,err_shadow_item}.sc` (Q128, E201) | b21 | `sh compiler/tests/run.sh resolve` |
@@ -670,6 +678,7 @@ No scaffold (M2a owns the headers). M2's single designated driver task is b21 (i
 | b41 | test | CREATE `tests/modules/{ok_include_once,err_cycle,err_cycle_three,err_ambiguous_import,err_private_item}/` | b21 | `sh compiler/tests/run.sh modules` |
 | b42 | test | CREATE `tests/modules/{ok_use_alias,ok_computed_path_literal,err_bare_std_quoted_style}/`, `tests/resolve/g_hir_all_forms.sc` (golden over every HIR kind) | b21 | `sh compiler/tests/run.sh modules` |
 | b43 | test | CREATE `tests/resolve/g_prelude_names.sc` (every Q86 name reserved; `cinclude` skip case waits for M2g) | b21 | `sh compiler/tests/run.sh resolve` |
+| b45 | test | CREATE `tests/resolve/{err_reserved_always,err_reserved_typepos,ok_reserved_value_pos,ok_select_contextual,err_pragma_fp_place,err_pragma_attr_place,err_pragma_vectorize,ok_pragma_attrs,ok_typeof_vec_mask_heads}.sc` (E209 *reserved*, E205–E208; `// q: Q204`, `// q: Q199`, `// q: Q202`) (Requirement 41) | b21 | `sh compiler/tests/run.sh resolve` |
 | b50 | review | review against Requirements 1 to 9, 37 to 40 | all | `make -C compiler test` |
 
 Parallel width: code-1 16, code-2 3, code-3 1, code-4 1, test 15. 37 tasks. `HS_WHEN_CT` and `HX_QUOTE` nodes are built but their evaluation waits for M2d, so M2b tests contain no `when` and no quote.
@@ -711,7 +720,7 @@ Parallel width: scaffold 1, code-1 12, code-2 1, test 9. Integration with the re
 |---|---|---|---|---|
 | c01 | code-1 | CREATE `src/sema/sexp.c` (reader and canonical writer, escapes, error positions, `@section` framing with raw-text capture of each section) | M2b, M6a | `make -C compiler` |
 | c02 | code-1 | CREATE `src/sema/sci_ty.c` (`HirTy` ⇄ sexp) | M2b | `make -C compiler` |
-| c03 | code-1 | CREATE `src/sema/sci_write.c` (sections `@unit`, `@config`, `@imports`, `@decls` with hidden, const, struct, enum, union, alias, fn, method, foreign; then every registered section by name; unknown sections of the previous file are not merged: a rebuild writes what the linked milestones register) | M2b | `make -C compiler` |
+| c03 | code-1 | CREATE `src/sema/sci_write.c` (sections `@unit`, `@config`, `@imports`, `@decls` with hidden, const, struct, enum, union, alias, fn, method, foreign; then every registered section by name; unknown sections of the previous file are not merged: a rebuild writes what the linked milestones register; enum `(underlying T)` and `(value N)`; no `typeof` (Requirement 41)) | M2b | `make -C compiler` |
 | c04 | code-1 | CREATE `src/sema/sci_write_ct.c` (`ctfn` bodies with padded positions, ct closure, const values, hidden exports of private items named by `pub fn @` quotes (R2-2)) | M2b | `make -C compiler` |
 | c05 | code-1 | CREATE `src/sema/sci_read.c` (`iface_load`, version check: unknown or newer → `SW_VERSION` stale (R2-4); section dispatch to `iface_register_kind` readers; unknown sections kept as text; typed views) and `src/sema/sci_registry.c` (`iface_register_kind`) | M2b | `make -C compiler` |
 | c06 | code-1 | CREATE `src/sema/sci_hash.c` (source hash, interface hash, `iface_config_hash(tcfg, extra kv)`: `tcfg_text` plus the sorted extra keys, the one implementation) | M2b | `make -C compiler` |
@@ -738,7 +747,7 @@ Parallel width: scaffold 1, code-1 12, code-2 1, test 9. Integration with the re
 
 Parallel width: code-1 10, code-2 3, test 12. Embed and cinclude records are written empty here and filled in M2g.
 
-### Stage M2d: CT core (40 tasks, pool 6, runs beside M2c)
+### Stage M2d: CT core (42 tasks, pool 6, runs beside M2c)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -759,6 +768,7 @@ Parallel width: code-1 10, code-2 3, test 12. Embed and cinclude records are wri
 | d19 | code-1 | CREATE `src/ct/expand_pos.c` (result kind per position: E310 for a syntax result of the wrong kind, E605 for categories; syntax results from pass-through tokens) | M2b | `make -C compiler` |
 | d18 | code-1 | CREATE `src/ct/fold_float.c` (`ct_fold_float`, Q119: the allowed forms only, IEEE 754 round-to-nearest-even per operation in its operand type, `as` between float types and from integer constants; E603 for any other form or when called from the interpreter) | M2b | `make -C compiler` |
 | d22 | code-1 | CREATE `src/ct/ct_api.c` (`ct_register_intrinsic`, `ct_splice_source`, `ct_gensym`: the Sema-level public wrappers) | M2b | `make -C compiler` |
+| d23 | code-1 | CREATE `src/ct/enum_disc.c` (`enum_discs`: evaluate variant `= e` with `ct_eval_const`, implicit previous+1 from 0, width/sign of a primitive `underlying`; fills `variant.disc`/`has_disc`; no range or duplicate checks, those are M3 E326–E329) (Requirement 41) | M2b | `make -C compiler` |
 | d15 | code-1 | EDIT `src/ct/ct_install.c` (fill hooks, create `CtCtx`) | M2b | `make -C compiler` |
 | d16 | code-1 | CREATE `std/target.sc` (every constant of target.md §3 as intrinsic constants) | M2b | `make -C compiler` |
 | d17 | code-1 | CREATE `src/ct/ct_ctonly.c` (compile-time-only type predicate, E608 at run-time uses, E603 scan) | M2b | `make -C compiler` |
@@ -781,11 +791,12 @@ Parallel width: code-1 10, code-2 3, test 12. Embed and cinclude records are wri
 | d43 | test | CREATE `tests/ct/{g_untaken_when_in_ctfn,g_taken_when_in_ctfn_lazy}.sc` (meta.md §5.8 `leaves` pattern with interpreter-dependent `when`; `seq_limit`) | d20 | `sh compiler/tests/run.sh ct` |
 | d44 | test | CREATE `tests/ct/{g_minmax_array_len,g_minmax_when,err_float_const_in_when,err_float_const_array_len}.sc` (Q179 folds in every listed position; Q119 float constant reaching the interpreter is E603) | d20 | `sh compiler/tests/run.sh ct` |
 | d45 | test | CREATE `tests/ct/{err_result_kind_expr_in_item,err_result_kind_decl_in_expr,err_ctfn_runtime_nonconst_arg,g_forward_ref_signature,err_forward_ref_ct_eval}.sc` (E310; E511 for a run-time-position `fn @` call with a non-constant argument; R2-1: a signature names a later item and resolves, compile-time evaluation of a later item is E200 with the source-order note) | d20 | `sh compiler/tests/run.sh ct` |
+| d47 | test | CREATE `tests/unit/test_enum_disc.c` (implicit values, negative `= -1` with `: i8`, constant expressions over consts, `c_int` underlying, no `: T`) | d23 | `make -C compiler test-unit ONLY=test_enum_disc` |
 | d50 | review | review against Requirements 14 to 20, 31a | all | `make -C compiler test` |
 
 Parallel width: code-1 20, code-2 2, test 17 (the pool of 6 runs code-1 in several rounds). 40 tasks.
 
-### Stage M2e: quote, hygiene, meta, embed, layout (39 tasks, pool 6; needs M3a's `layout_ops.h` and M6a's `layout_type`)
+### Stage M2e: quote, hygiene, meta, embed, layout (40 tasks, pool 6; needs M3a's `layout_ops.h` and M6a's `layout_type`)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -796,7 +807,7 @@ Parallel width: code-1 20, code-2 2, test 17 (the pool of 6 runs code-1 in sever
 | e05 | code-1 | CREATE `src/ct/hyg_stamp.c` (`hyg_new` on expansion, binder keys, hygienic item names, definition-site scope incl. private items of the defining unit (R2-2), `meta.ident` virtual-file identifiers) | M2d | `make -C compiler` |
 | e06 | code-1 | CREATE `src/ct/multi_item.c` (item-level expansion list, Q152 binding rule) | M2d | `make -C compiler` |
 | e07 | code-1 | CREATE `src/ct/rest_param.c` (bind `...C`, parse each argument in `C`, E605) | M2d | `make -C compiler` |
-| e08 | code-1 | CREATE `src/ct/meta_types.c` (`kind_of`, `type_name`, `fields_of`, `variants_of`, `params_of`, `uses_param`; codes E607/E308/E200/E606) | M2d | `make -C compiler` |
+| e08 | code-1 | CREATE `src/ct/meta_types.c` (`kind_of`, `type_name`, `fields_of`, `variants_of`, `params_of`, `uses_param`; codes E607/E308/E200/E606; `Variant.value` and `meta.underlying_of` (Q200) from `variant.disc`) | M2d | `make -C compiler` |
 | e09 | code-1 | CREATE `src/ct/hir_layout.c` (`hir_layout_ops`: M3's `LayoutTypeOps` over `HirTy` incl. Q63 pragmas and `align(N)`; `sizeof`/`alignof`/`offset_of` through M6's `layout_type` with the target `LayoutModel`; E609 for an abstract `T`; layout-check records, Q146) | M2d, M3a, M6a | `make -C compiler` |
 | e10 | code-1 | CREATE `src/ct/meta_str.c` (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`; fuel per 64 bytes) | M2d | `make -C compiler` |
 | e11 | code-1 | CREATE `src/ct/meta_tok.c` (`token_kind`, `children`, `ident_text`, `literal_text`) | M2d | `make -C compiler` |
@@ -805,7 +816,7 @@ Parallel width: code-1 20, code-2 2, test 17 (the pool of 6 runs code-1 in sever
 | e14 | code-1 | CREATE `src/ct/embed.c` (`embed`, `embed_str`, `EmbedRec`) | M2d | `make -C compiler` |
 | e15 | code-1 | CREATE `src/ct/sandbox.c` (roots, `realpath`, regular file, size limit, E610 to E613) | M2d | `make -C compiler` |
 | e16 | code-1 | CREATE `src/ct/ct_materialise.c` (`HX_CTBYTES`) | M2d | `make -C compiler` |
-| e17 | code-1 | CREATE `std/meta.sc` (types and intrinsic declarations of meta.md §3, §5) | M2d | `make -C compiler` |
+| e17 | code-1 | CREATE `std/meta.sc` (types and intrinsic declarations of meta.md §3, §5; `Variant.value: u64`, `underlying_of` (Q200)) | M2d | `make -C compiler` |
 | e20 | code-2 | EDIT `src/ct/expand_call.c` (quote results, multi-item, rest parameters, categories, value results through `ct_materialise`) | e01-e17 | `make -C compiler` |
 | e21 | code-2 | EDIT `src/ct/intrinsic.c` (register the tables of e08 to e14) | e08-e14 | `make -C compiler` |
 | e22 | code-2 | EDIT `src/ct/interp_call.c` (token arguments, `T: type` arguments, rest binding) | e01, e07 | `make -C compiler` |
@@ -827,6 +838,7 @@ Parallel width: code-1 20, code-2 2, test 17 (the pool of 6 runs code-1 in sever
 | e44 | test | CREATE `tests/meta/{g_sizeof_ct,g_alignof_ct,g_offset_of,g_layout_packed,g_sizeof_enum_payload,g_sizeof_tuple,err_sizeof_abstract}.sc` (+ `--dump-layout-checks` golden, E609) | e20-e23 | `sh compiler/tests/run.sh meta` |
 | e45 | test | CREATE `tests/quote/{g_callsite_positions,g_callsite_nested,g_stamps_dump}.sc` (Q153, Q58 data in the dump) | e20-e22 | `sh compiler/tests/run.sh quote` |
 | e46 | test | CREATE `tests/quote/{ok_derive_eq_ident,ok_item_macro_in_import}/` (the `derive_eq` example of meta.md §5.7, spliced `meta.ident` name binds in the caller) | e20-e22 | `sh compiler/tests/run.sh quote` |
+| e47 | test | CREATE `tests/meta/{g_variant_value,g_underlying_of,g_enum_disc_implicit}.sc` (`// q: Q200`) | e20-e22 | `sh compiler/tests/run.sh meta` |
 | e50 | review | review against Requirements 21 to 31 | all | `make -C compiler test` |
 
 Parallel width: code-1 17, code-2 4, test 17. `e20` to `e23` are the only tasks in code-2 and they edit four different files; `expand_call.c`, `interp_call.c` and `quote.c` interact, so the review task `e50` runs the whole `tests/quote` and `tests/meta` sets twice (normal and `GOLDEN_UPDATE` diff clean).

@@ -84,6 +84,9 @@ Numbers are local to this plan. "Maps to" gives the parent requirement. Each is 
 29. `compiler/docs/sir.md` documents SIR, the point model, region inference, the ownership dataflow, the diagnostic classification table and the dump format (parent Decision 3).
 30. Extension by registration, not weak symbols (decision R2-9): `bld_register_ext(kind, fn)` gives the lowering of a HIR extension kind (`HK_EXT_BASE`+k, M9 and M10); `check_register_pass(name, fn, after)` adds a checker pass at a named position. M5's own hooks into M4 are installed by its `borrowck` plugin at session init (`gen_set_hooks(gen_ctx(sema), ...)`).
 31. `SirUnit` (sir.h) holds a unit's bodies and their `BodyFacts`; `check_unit` fills it (M6 `lower_unit`, M7 `proof_run_unit`). `DK_TEST` bodies are built and checked only when `HirUnit.test_mode` is set (M10's test mode); otherwise they are skipped. `sir_build_body` lowers one body without the borrow passes (build, verify, `moves_run`, `elab_run`; diagnostics suppressed) for imported generic bodies that M6 instantiates.
+32. **`Held` (Q205).** `Held(a, T)` (M3 `ADF_HELD`, `STK_HELD` in the `TyView`) is treated as `mut(a, T)` by the borrow checker: one slot with the variance of `mut`'s lifetime (covariant in `a`, invariant in `T`), an exclusive loan region for every value that holds one, and no drop. A struct that holds a `slice_mut` view plus `Held` behaves for loans as if it held `mut(a, T)` (the disjoint tensor views of `spec/examples/tensor.sc`).
+33. **Unsafe operations added by Q202 and Q204.** The unchecked `vec` load and store (`IN_VEC_LOAD_UNCHECKED`, `IN_VEC_STORE_UNCHECKED`, flag `IF_UNSAFE`) are E400 outside `unsafe`. A call of a function whose `HirDef.attrs` names `target_features(...)` is E400 outside `unsafe` unless the selected target's feature list (M2's `TargetCfg`, extended by M8) contains every listed feature, or the caller itself is declared with a superset of them. Lane-wise `vec` arithmetic is ordinary `SO_*` operations on `vec` types; the other built-in `vec`/`mask` methods are `IN_VEC_METHOD` calls (the builder lowers M3's built-in method calls to them, M6 lowers them to C).
+34. Due rows: `Q205 due M5` in `tests/qrows.d/m5.txt` (e60); the `vec` and `target_features` rows (Q202, Q204) are M3's and M6's, M5's tests carry their `// q:` tags.
 
 ## Design / Approach
 
@@ -213,7 +216,8 @@ All declarations below are written verbatim by scaffold tasks (a01-a03, b01, d01
 typedef enum { STK_INT, STK_FLOAT, STK_BOOL, STK_CHAR, STK_VOID, STK_PLAIN_ENUM, STK_ENUM, STK_STRUCT, STK_UNION,
                STK_TUPLE, STK_ARRAY, STK_SLICE, STK_SLICE_MUT, STK_STR, STK_REF, STK_MUT, STK_OWN, STK_GC, STK_PTR,
                STK_FN, STK_CLOSURE_REF, STK_CLOSURE_MUT, STK_CLOSURE_OWN, STK_CLOSURE_GC,
-               STK_DYN_REF, STK_DYN_MUT, STK_DYN_OWN, STK_PARAM, STK_SCOPE_TOKEN } SirTyKind;
+               STK_DYN_REF, STK_DYN_MUT, STK_DYN_OWN, STK_PARAM, STK_SCOPE_TOKEN,
+               STK_HELD /* Held(a, T): treated as STK_MUT for slots, variance and loans (Q205) */ } SirTyKind;
 typedef enum { SV_CO, SV_CONTRA, SV_INV, SV_BIV } SirVariance;
 typedef enum { SRK_STATIC, SRK_PARAM, SRK_ELIDED } SirRegionKind;      /* body regions are per-occurrence: no inference kind */
 typedef struct { uint8_t kind; uint8_t var; uint32_t id; } SirSlot;     /* id: lifetime-parameter index (SRK_PARAM) */
@@ -257,7 +261,9 @@ typedef enum {
          IN_TASK_JOIN (IF_MAY_BLOCK)              IN_TASK_CANCEL ()
          IN_CHECKPOINT (IF_MAY_BLOCK)             IN_SLEEP (IF_MAY_BLOCK)
          IN_SELECT (IF_SCOPE_ARG|IF_MAY_BLOCK)    (M9's select)
-         IN_ASM (IF_UNSAFE)                       (M6's asm statement; operands are uses) */
+         IN_ASM (IF_UNSAFE)                       (M6's asm statement; operands are uses)
+         IN_VEC_METHOD ()                         (M3's built-in vec/mask methods; operand 0 is M3's method id, Q202)
+         IN_VEC_LOAD_UNCHECKED (IF_UNSAFE)        IN_VEC_STORE_UNCHECKED (IF_UNSAFE) */
 uint32_t    intrin_flags(IntrinId);
 const char *intrin_name(IntrinId);
 IntrinId    intrin_by_name(const char *unit_qualified_name);   /* the prelude/std names M2 and M9 resolve to; IN_COUNT if none.
@@ -546,14 +552,14 @@ Exit: every function of every `tests/sir` case lowers, verifies and dumps to its
 | a12 | code-1 | CREATE src/sir/place.c (constructors, root, overlap, through-deref helpers) | a01 | `make -C compiler` |
 | a13 | code-1 | CREATE src/sir/dump.c (`sir_dump`, format of docs/sir.md) | a01, a05 | `make -C compiler` |
 | a14 | code-1 | CREATE src/sir/verify.c (`sir_verify`) | a01 | `make -C compiler` |
-| a15 | code-1 | CREATE src/sir/tyview_real.c (adapter over M3/M4; `slots`/`drop_slots` return 0 until c30) | a01 | `make -C compiler` |
+| a15 | code-1 | CREATE src/sir/tyview_real.c (adapter over M3/M4; `ADF_HELD` → `STK_HELD`, `TY_VEC`/`TY_MASK` → copy, no-drop leaf kinds; `slots`/`drop_slots` return 0 until c30) | a01 | `make -C compiler` |
 | a16 | code-1 | CREATE src/check/stub_diverge.c, stub_moves.c, stub_elab.c, stub_explain.c, stub_regions.c, stub_conflict.c, stub_unsafe.c, stub_sendsync.c, stub_ssapi.c (`sendsync_is_send`/`is_sync` answering from explicit satisfactions, no-op `check_register_gen_hooks`), stub_gcroots.c, stub_facts.c, stub_unit.c (each defines its pass as a no-op returning 0) | a03 | `make -C compiler hdrcheck && make -C compiler` |
 | a19 | code-1 | CREATE src/sir/build_core.c (the primitives of `sirbuild.h`: blocks, `bld_emit`, `bld_term`, `bld_goto`, `bld_switch`, `bld_origin`, `bld_local_of`, scope and loop lookup) | a02 | `make -C compiler` |
 | a20 | code-2 | CREATE src/sir/build_scope.c (scope stack, temp scopes of Q140, owner/defer registration, `pre_exit` slot and `bld_scope_pre_exit`, exit sequences, storage live/dead) | a02 | `make -C compiler` |
 | a21 | code-2 | CREATE src/sir/build_place.c (HIR place to `SirPlace`, access contexts of §7.1, explicit derefs, index collapse) | a02 | `make -C compiler` |
 | a22 | code-2 | CREATE src/sir/build_operand.c (operands, constants, copy vs move by `is_copy`, temp materialisation, `bld_expr_into`) | a02 | `make -C compiler` |
 | a23 | code-2 | CREATE src/sir/build_borrow.c (`&e`/`^e`: Q122 result rules, deref-borrow, reborrow, non-place temp borrow, loan flavors) | a02 | `make -C compiler` |
-| a24 | code-2 | CREATE src/sir/build_call.c (calls, intrinsic calls through `intrin_by_name`/`intrin.def` flags, diverging targets, two-phase `activate[]`, implicit reborrow of exclusive-view arguments) | a02 | `make -C compiler` |
+| a24 | code-2 | CREATE src/sir/build_call.c (calls, intrinsic calls through `intrin_by_name`/`intrin.def` flags, M3 built-in `vec`/`mask` method calls as `IN_VEC_METHOD`/`IN_VEC_*_UNCHECKED`, diverging targets, two-phase `activate[]`, implicit reborrow of exclusive-view arguments) | a02 | `make -C compiler` |
 | a25 | code-2 | CREATE src/sir/build_assign.c (assignment and compound assignment order, overwrite drops, place-forming calls after `e`) | a02 | `make -C compiler` |
 | a26 | code-2 | CREATE src/sir/build_if.c (statement and expression `if`, value joins, literal `true`/`false` conditions, short-circuit `&&`/`\|\|` lowering with `cond_whole`) | a02 | `make -C compiler` |
 | a27 | code-2 | CREATE src/sir/build_loop.c (`while`, C `for`, labels, `break`/`continue`, `while true` without exit, loop header marking) | a02 | `make -C compiler` |
@@ -621,8 +627,8 @@ Pure libraries with unit tests over hand-built SIR and the mock `TyView`. No pas
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| c10 | code-1 | CREATE src/check/variance.c (declaration variance by fixed point from field types, interior-mutability invariance; slot variance composition; `dyn_own(R + a)` covariant in `a`) | M5a | `make -C compiler` |
-| c11 | code-1 | CREATE src/check/tyslots.c (`ty_slots`: canonical slot order, function types contravariant, closures, type arguments) | M5a | `make -C compiler` |
+| c10 | code-1 | CREATE src/check/variance.c (declaration variance by fixed point from field types, interior-mutability invariance; `STK_HELD` like `STK_MUT`; slot variance composition; `dyn_own(R + a)` covariant in `a`) | M5a | `make -C compiler` |
+| c11 | code-1 | CREATE src/check/tyslots.c (`ty_slots`: canonical slot order, `STK_HELD` one slot like `STK_MUT`, function types contravariant, closures, type arguments) | M5a | `make -C compiler` |
 | c12 | code-1 | CREATE src/check/dropck.c (`drop_slots`: lifetime parameters of `Drop` types, recursion, leaf borrows not live) | M5a | `make -C compiler` |
 | c13 | code-1 | CREATE src/check/elide.c (`sig_elide`: §10.6 elision, fresh slots, result rule, E010 with suggestion, requirement operations Q154) | M5a | `make -C compiler` |
 | c14 | code-1 | CREATE src/check/sigcache.c (`sig_of`, `sig_instantiate`: fresh variables per call, `SG_TPARAM` expansion) | M5a | `make -C compiler` |
@@ -636,7 +642,7 @@ Pure libraries with unit tests over hand-built SIR and the mock `TyView`. No pas
 | c22 | code-1 | CREATE src/check/regdiag.c (`region_explain`: first-cause chain, location-insensitive) | M5a | `make -C compiler` |
 | c30 | code-2 | EDIT src/sir/tyview_real.c (wire `slots`, `drop_slots`) | c10-c12 | `make -C compiler` |
 | c31 | code-2 | EDIT docs/sir.md (region inference section as in Design 1-9; decision D10, abstract `T` holds no local borrow) | c10-c22 | `test -s compiler/docs/sir.md` |
-| c40 | test | CREATE tests/unit/test_chk_variance.c (every row of §10.6 including `dyn_own(R + a)`, recursive types, `Mutex`/`Cell` invariance) | c10-c31 | `make -C compiler test-unit ONLY=test_chk_variance` |
+| c40 | test | CREATE tests/unit/test_chk_variance.c (every row of §10.6 including `dyn_own(R + a)` and `Held(a, T)` (as `mut`), recursive types, `Mutex`/`Cell` invariance) | c10-c31 | `make -C compiler test-unit ONLY=test_chk_variance` |
 | c41 | test | CREATE tests/unit/test_chk_slots.c (canonical order, aggregates, fn types; drop slots: `Vec(ref)` not live, guard live) | c10-c31 | `make -C compiler test-unit ONLY=test_chk_slots` |
 | c42 | test | CREATE tests/unit/test_chk_elide.c (spec examples: `SliceIter` two fresh, single borrow parameter, `self`, ambiguous E010, requirement op elision, own/ptr/gc results) | c10-c31 | `make -C compiler test-unit ONLY=test_chk_elide` |
 | c43 | test | CREATE tests/unit/test_chk_regsolve.c (fixed point, cycles, universal justified/unjustified, chains) | c10-c31 | `make -C compiler test-unit ONLY=test_chk_regsolve` |
@@ -647,18 +653,18 @@ Pure libraries with unit tests over hand-built SIR and the mock `TyView`. No pas
 
 Widths: code-1 13, code-2 2, test 7, review 1. Pool 5.
 
-### Stage M5d: closures, intrinsic rules, goto, unsafe boundary, Send/Sync, GC roots, events (22 tasks, pool 5; after M5a, beside M5b and M5c)
+### Stage M5d: closures, intrinsic rules, goto, unsafe boundary, Send/Sync, GC roots, events (23 tasks, pool 5; after M5a, beside M5b and M5c)
 
 Needs: M5a.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| d01 | scaffold | CREATE src/check/tab/sendsync.def (one row per line of concurrency.md §3 table), tab/unsafe_ops.def (operation classes of §12.3), tab/growth.def (qualified `unit.Type.method` names of the `std/vec` and `std/map` methods that may reallocate; M4's stub units use the same names; used by e20) | M5a | `make -C compiler hdrcheck` |
+| d01 | scaffold | CREATE src/check/tab/sendsync.def (one row per line of concurrency.md §3 table), tab/unsafe_ops.def (operation classes of §12.3, plus `vec_unchecked` and `call_target_features`, Requirement 33), tab/growth.def (qualified `unit.Type.method` names of the `std/vec` and `std/map` methods that may reallocate; M4's stub units use the same names; used by e20) | M5a | `make -C compiler hdrcheck` |
 | d10 | code-1 | CREATE src/sir/build_closure.c (closure literals, capture lists Q84, one `REF` temp per borrow capture, `RV_CLOSURE` by move, child bodies, upvar locals) | d01 | `make -C compiler` |
 | d11 | code-1 | CREATE src/sir/build_capture.c (free-variable and mode analysis per closure kind) | d01 | `make -C compiler` |
 | d12 | code-1 | CREATE src/check/intrin_rules.c (checker meaning of the `intrin.def` flags: scope-region variables for `IN_SCOPE_ENTER`, capture constraints and E304 sites for `IN_TASK_START`, barrier uses of `Task` handles for `IN_SCOPE_BARRIER`, may-block calls; used by c18, d17, d19, e12) | d01 | `make -C compiler` |
 | d13 | code-1 | CREATE src/sir/build_goto.c (labels, `goto`, E403 rules with the scope table) | d01 | `make -C compiler` |
-| d14 | code-1 | DELETE src/check/stub_unsafe.c; CREATE src/check/unsafe.c (`unsafe_run`: E400, E401 over SIR using `tab/unsafe_ops.def` and `in_unsafe`) | d01 | `make -C compiler` |
+| d14 | code-1 | DELETE src/check/stub_unsafe.c; CREATE src/check/unsafe.c (`unsafe_run`: E400, E401 over SIR using `tab/unsafe_ops.def` and `in_unsafe`; the `target_features` call rule of Requirement 33 reads `HirDef.attrs` and the target feature list) | d01 | `make -C compiler` |
 | d15 | code-1 | CREATE src/check/unsafe_setjmp.c (E407 positions and owner/`defer` rule) | d01 | `make -C compiler` |
 | d16 | code-1 | DELETE src/check/stub_ssapi.c; CREATE src/check/sendsync.c (`ss_send`, `ss_sync` over `tab/sendsync.def`, reason chain, explicit `unsafe satisfy` via M4 `req_resolve`; exported `sendsync_is_send`/`sendsync_is_sync`; `check_register_gen_hooks`: `gen_set_hooks(gen_ctx(sema), &{send_sync})`) | d01 | `make -C compiler` |
 | d17 | code-1 | DELETE src/check/stub_sendsync.c; CREATE src/check/sendsync_check.c (`sendsync_run`: E304 at every `IN_TASK_START` call: moved values, captured borrows, task result) | d01 | `make -C compiler` |
@@ -674,11 +680,12 @@ Needs: M5a.
 | d46 | test | CREATE tests/unsafe/ `setjmp`: E407 positions, owner local, `defer`, transparent `unsafe` | same | same |
 | d47 | test | CREATE tests/sir/ closure goldens (`ref`, `mut`, `own`, `gc` closures, capture lists) | same | `sh compiler/tests/run.sh sir` |
 | d48 | test | CREATE tests/borrow/ gc: E013, E012, arena E320/E013 (only the type-level cases); tests/borrow/*.pending (E304 and scope cases, carry `// skip: needs M9`) | same | `sh compiler/tests/run.sh borrow` |
+| d49 | test | CREATE tests/unsafe/ `err_e400_vec_unchecked.sc`, `ok_vec_unchecked_in_unsafe.sc`, `err_e400_target_features.sc`, `ok_target_features_in_unsafe.sc`, `ok_target_features_superset.sc` (`// q: Q202`, `// q: Q204`; the case where the target guarantees the features waits for M8's presets: `// xfail: needs M8f`) | d10-d20 | `sh compiler/tests/run.sh unsafe` |
 | d50 | review | review; CREATE docs/spec-issues.d/m5d.md | all | `make -C compiler test` |
 
-Widths: scaffold 1, code-1 11, test 9, review 1. Pool 5.
+Widths: scaffold 1, code-1 11, test 10, review 1. Pool 5.
 
-### Stage M5e: borrow checking integration (33 tasks, pool 6; after M5b, M5c, M5d)
+### Stage M5e: borrow checking integration (34 tasks, pool 6; after M5b, M5c, M5d)
 
 Needs: M5b, M5c, M5d, M4c (`gen_dyn_obligations`) and M4d (the stub units used by tests).
 
@@ -686,7 +693,7 @@ Exit: the pass table is complete; all stubs gone; parent M5 pass condition holds
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| e10 | code-1 | CREATE src/check/cons_assign.c (constraints for `USE`, `REF`, `AGG`, `CAST`, `BOX`, reborrow `a: rl`, variance per slot) | M5b-d | `make -C compiler` |
+| e10 | code-1 | CREATE src/check/cons_assign.c (constraints for `USE`, `REF`, `AGG`, `CAST`, `BOX`, reborrow `a: rl`, variance per slot; a `Held` slot carries an exclusive loan like `mut`) | M5b-d | `make -C compiler` |
 | e11 | code-1 | CREATE src/check/cons_call.c (instantiated signatures, argument and result flow, bounds as constraints with obligations, closure calls) | M5b-d | `make -C compiler` |
 | e12 | code-1 | CREATE src/check/cons_ret.c (`RETURN` against universal result regions, closure capture constraints, `IN_TASK_START` capture regions against the scope region, `dyn_own(R + a)` payload constraints from M4 `gen_dyn_obligations`) | M5b-d | `make -C compiler` |
 | e13 | code-1 | DELETE src/check/stub_regions.c; CREATE src/check/regions.c (`regions_run`: allocate, liveness, constraints from a walk of all statements, solve, loan flow) | M5b-d | `make -C compiler` |
@@ -718,13 +725,14 @@ Exit: the pass table is complete; all stubs gone; parent M5 pass condition holds
 | e52 | test | CREATE tests/borrow/ gc and arenas: `^g` E001, shared `&g` ok, arena `reset` with live borrow E001, E011 case recorded as the implemented code | same | same |
 | e53 | test | CREATE tests/borrow/ growth E015 on M4's stub `Vec`, guard types declared in `tests/borrow/lib_guards.sc` (`Cell`/`RefCell`-like), a test-local string type for the `as_str` then `push_str` E001 case | same | same |
 | e54 | test | CREATE tests/borrow/ globals and statics: `&G` is `ref(static, T)`, write to static E003, Send/Sync of top-level `const` | same | same |
-| e60 | review | review; remove `*.pending` skips that M9 does not own; docs/sir.md final; merge docs/spec-issues.d/*.md into docs/spec-issues.md; CREATE tests/qrows.d/m5.txt (`Qn due M5` for the rows of Requirement 27, `due M6`/`due M9` and `n/a` with reasons); gate `make -C compiler qcheck STRICT=1 DUE=M5` | all | `make -C compiler test` |
+| e55 | test | CREATE tests/borrow/ `Held` (`// q: Q205`): `ok_tensor_views.sc` (a strided view struct `{ ptr, Held(a, T) }` built in `unsafe`, two disjoint views from one buffer through a split function, used one after the other), `err_held_alias.sc` (a second view while the first is live: E001), `err_held_variance.sc` (a `Held(a, T)` field used at a longer lifetime: E017), `ok_held_no_drop.sc` | same | same |
+| e60 | review | review; remove `*.pending` skips that M9 does not own; docs/sir.md final; merge docs/spec-issues.d/*.md into docs/spec-issues.md; CREATE tests/qrows.d/m5.txt (`Qn due M5` for the rows of Requirement 27 and `Q205 due M5`, `due M6`/`due M9` and `n/a` with reasons); gate `make -C compiler qcheck STRICT=1 DUE=M5` | all | `make -C compiler test` |
 
-Widths: code-1 13, test 4 unit + 15 conformance, review 1. Pool 6.
+Widths: code-1 13, test 4 unit + 16 conformance, review 1. Pool 6.
 
 ### Totals and critical path
 
-Five stages, 142 tasks (a 42, b 22, c 23, d 22, e 33). Maximum width: 18 (M5a code-2) and 13 in M5c/M5e code-1; recommended pools 6, 4, 5, 5, 6. M5b, M5c and M5d together can occupy three runs at once.
+Five stages, 144 tasks (a 42, b 22, c 23, d 23, e 34). Maximum width: 18 (M5a code-2) and 13 in M5c/M5e code-1; recommended pools 6, 4, 5, 5, 6. M5b, M5c and M5d together can occupy three runs at once.
 
 Stage prerequisites (for the index): M5a needs M3e, M4b, M0c; M5b, M5c and M5d need M5a; M5e needs M5b, M5c, M5d, M4c and M4d.
 

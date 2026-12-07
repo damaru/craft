@@ -31,7 +31,7 @@ From the user's side:
 
 - **No M14/M15 certificate checks (decision R5-1, option A).** `rules.md` G.4.3 and E.2 keep the `State`/`Origins`/`L` borrow-certificate re-check for a later milestone, and Q96, G.4.3 and D.3 tie the discharge *path walk* to it. M7 emits a discharge certificate for each statically discharged `requires` (C.3a, Q96): the derivation tree and each fact leaf with its term, value, origin rule, formation point and roots. `judge` re-derives the tree and checks each leaf's origin rule against the recorded condition. It does **not** check that no invalidation event lies on a path between a fact's formation and the call: that stays the main checker's, and `judge` prints `requires discharges: main checker only` (D.3). The core file has no CFG section.
 - **No user-checker language beyond the entry point** (B.6). `by check` runs a named `fn @` and handles the three results. `lint` domains and `gen` are not built.
-- **No type-level equality service for M3/M4.** G.5 comparison of neutral type terms stays in `sema/`. `norm.h` exports `norm_equal_terms` so that M3/M4 can adopt it later. M7 does not require it.
+- **No type-level equality service for M3/M4.** G.5 comparison of neutral type terms stays in `sema/`. `norm.h` exports `norm_equal_terms` so that M3/M4 can adopt it later. M7 does not require it. Const-parameter arithmetic in type arguments (Q205) is decided by M3's `cterm_arith` normal form; M7's normaliser must give the same answer on the same integer terms, which task c61 checks.
 - **Link checks:** M7 owns checks 3 (proof dependencies) and 5 (gate) of `modules-and-tooling.md` §5 (decisions R4-4, R5-11). M7e fills M6's link-check slots `src/driver/lchk_proofdeps.c` and `lchk_gate.c` (task e31). Check 4 (prelude hash) is M6's `prelude` row. M8 calls nothing of M7's.
 - **No library code.** `std/induct`, `std/derive` and `std/test` belong to the library plan after M6. M7 ships fixtures under `tests/proof/lib/` that follow `spec/lib/induct.md` §5 and `derive.md` §5.2 so the compiler's side is tested.
 - **No floats in laws or proofs** (Q46, F.2 #14). A float in a proposition, a test or a proof is E603.
@@ -94,7 +94,7 @@ Each is checked by a test named in the Execution plan. Statuses use the words of
 
 ### Contracts, satisfactions, C.3a
 
-17. `requires(e)` and `ensures((r) => e)` follow B.4. The `ensures` law is `(holds(e1)) -> holds(e2[r := f(params)])` discharged by its `by` mode, and `by` is required when there is an `ensures`. `old(x)` is accepted only in `ensures` for a `mut` parameter of copyable type, else E510. An expression in a clause, and every function it calls, must be contract-pure, else E513 naming the definition. An `ensures` using `old(x)` on a function that writes through `mut` cannot be `by proof` (C.5).
+17. `requires(e)` and `ensures((r) => e)` follow B.4. The `ensures` law is `(holds(e1)) -> holds(e2[r := f(params)])` discharged by its `by` mode, and `by` is required when there is an `ensures`. `old(x)` is accepted only in `ensures` for a `mut` parameter of copyable type, else E510. An expression in a clause, and every function it calls, must be contract-pure, else E513 naming the definition. An `ensures` using `old(x)` on a function that writes through `mut` cannot be `by proof` (C.5). A non-generic function defined in a unit with `pragma(fp(contract))` or `pragma(fp(reassoc))` (`HirUnit.fp_mode`) is not contract-pure and not admissible in a law or proof either: E513 naming the function and the pragma (Q203). Generic instantiations are always strict and stay admissible.
 18. Each `law name by mode;` line of a satisfaction elaborates to the requirement's law with the arguments substituted and the bound functions in place of the operations. A missing law line is an error. `by proof` is checked once, parametrically. `by test` is run per instantiation the program uses and the report lists the instantiations. The contract rule of B.5 holds: identical clauses discharge at once, otherwise the satisfaction needs `requires by mode;` or `ensures by mode;`, and any other extra clause is E508 (G.4.1).
 19. A requirement's law cited at a concrete type with a satisfaction in scope, as in `Eq.reflexive(i32, &a.x)`, is a lemma. The citation adds that satisfaction's discharge for the law to the citing law's assumption set (B.3, Q178).
 20. The C.3a judgment `G ⊢ e ⇒ b` has exactly the rules `fact`, `not`, `and`, `or`, `eq-bool`, `closed`. It is fuel-free and does not unfold calls with free variables.
@@ -122,6 +122,7 @@ Each is checked by a test named in the Execution plan. Statuses use the words of
 31. `book/examples/ch-10/*.sc` and `ch-10.1/*.sc` check with the statuses listed in the Execution plan. The checker reaches the same verdict on each emitted core file as `judge`.
 32. The integer semantics of the normaliser, the test evaluator and `judge` agree with each other and with a C compiler on a generated table of operations at every width (the lesson of `prototype-results.md` finding 3).
 33. Every Annex A row that M7 implements has at least one test naming it with `// q:`: Q46, Q87, Q88, Q89, Q90, Q91, Q92, Q96, Q98, Q146, Q149, Q151, Q178, Q-P1, Q-P2, Q-P3, and the E500–E514, E600 and E609 diagnostics. These rows are due at M7 (`tests/qrows.d/m7.txt`); M10's groups do not claim them. Q124 (judge rebuilds the CFG, spec M14) is waived there as `n/a: post-M10 (spec M14)`.
+34. **Enum discriminants (Q200).** For an enum with `: T` or `= e`, `as` gives the discriminant, not the position, and `from_int` matches discriminants. The normaliser, the test evaluator and `judge` all use the discriminant: the core file records each enum's underlying type and the discriminant of every variant, and `judge` re-derives casts from them. Enums without `: T` and `= e` are unchanged. Tests carry `// q: Q200` and `// q: Q203`; those rows stay due at M3 and M6.
 
 ## Design / Approach
 
@@ -486,7 +487,7 @@ Cross-milestone edits: task a23 edits M7's marked section of `Options` in M0c's 
 | a03 | scaffold | CREATE src/proof/pcx.h (codes come from M0b's `base/codes.h`) | none | same, for `pcx.h` |
 | a04 | scaffold | CREATE src/proof/from_hir.h (with the HIR mapping table) | none | same, for `from_hir.h` |
 | a05 | scaffold | CREATE src/proof/intops.h | none | same, for `intops.h` |
-| a06 | scaffold | CREATE docs/core-format.md (full grammar of every term, statement, proof term, certificate form; the `count_down_zero` example; `forall` as Π) | none | file has all sections of D.3's list (`grep -c '^## ' docs/core-format.md` ≥ 9) |
+| a06 | scaffold | CREATE docs/core-format.md (full grammar of every term, statement, proof term, certificate form; enum declarations with underlying type and per-variant discriminant (Q200); the `count_down_zero` example; `forall` as Π) | none | file has all sections of D.3's list (`grep -c '^## ' docs/core-format.md` ≥ 9) |
 | a07 | scaffold | CREATE mk/judge.mk (rule building `$(B)/judge` from `judge/*.c` with `-std=c99` and no `-I` of `src/`, appended to `ALL_TARGETS`; target `judge`). `src/proof/*.c` go into M0's `libcomp.a` and `tests/unit/test_proof_*.c` are built by M0's unit-test rule, so there is no `mk/proof.mk` and no per-area archive | none | `make -C compiler` |
 | a08 | scaffold-2 | CREATE src/proof/modes.h, modes.c (registry of the six modes and four collectors), and the stubs mode_test.c, mode_proof.c, mode_assume.c, mode_check.c, mode_static.c, mode_runtime.c, collect_contract.c, collect_sat.c, collect_call.c | a01 a02 a03 | `make -C compiler` |
 | a09 | scaffold | EDIT tests/lib/mode.sh (M7's single designated mode task: modes `proof` (reads `// proof:` and `// report:` in addition to M0's directives) and `judge`); CREATE tests/proof/mode, tests/judge/mode, empty area subdirs with `.gitkeep` | none | `sh compiler/tests/run.sh proof judge` exits 0 on the empty areas |
@@ -495,7 +496,7 @@ Cross-milestone edits: task a23 edits M7's marked section of `Options` in M0c's 
 | a12 | code-1 | CREATE src/proof/intops.c | a05 | `make -C compiler` |
 | a13 | code-1 | CREATE src/proof/core_print.c (Core → text per core-format.md) | a01 a06 | `make -C compiler` |
 | a14 | code-1 | CREATE src/proof/policy.c (table: HIR feature → allowed per `FromMode`; E503, E513, E603, E609 with the offending definition's name) | a03 a04 | `make -C compiler` |
-| a15 | code-1 | CREATE src/proof/from_hir_ty.c | a04 | `make -C compiler` |
+| a15 | code-1 | CREATE src/proof/from_hir_ty.c (incl. enum underlying type and discriminants from M2's `variant.disc`) | a04 | `make -C compiler` |
 | a16 | code-1 | CREATE src/proof/from_hir_expr.c | a04 | `make -C compiler` |
 | a17 | code-1 | CREATE src/proof/from_hir_stmt.c | a04 | `make -C compiler` |
 | a18 | code-1 | CREATE src/proof/from_hir_pat.c | a04 | `make -C compiler` |
@@ -522,7 +523,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | b03 | scaffold | CREATE src/proof/report.h, src/proof/gate.h (forward-declares `struct IfaceProofRecs`, defined in e03's `iface_proof.h`) | a02 | header syntax check |
 | b04 | scaffold | CREATE src/proof/proof.h | a02 a03 | header syntax check |
 | b10 | code-1 | CREATE src/proof/eval_val.c (values, equality, text) | b01 | `make -C compiler` |
-| b11 | code-1 | CREATE src/proof/eval_expr.c (prim via `intops`, casts, `match`, calls) | b01 a12 | `make -C compiler` |
+| b11 | code-1 | CREATE src/proof/eval_expr.c (prim via `intops`, casts incl. enum `as` by discriminant and `from_int` (Q200), `match`, calls) | b01 a12 | `make -C compiler` |
 | b12 | code-1 | CREATE src/proof/eval_stmt.c (blocks, `var`, loops, `break`/`continue`, copy-in/out for `mut`) | b01 | `make -C compiler` |
 | b13 | code-1 | CREATE src/proof/eval_agg.c (arrays, slice views over a store, `str`, range index, bounds traps) | b01 | `make -C compiler` |
 | b14 | code-1 | CREATE src/proof/testgen_rng.c (SplitMix64, FNV-1a, `rng_for_obl`) | b02 | `make -C compiler` |
@@ -551,7 +552,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 
 ### Stage M7c: normaliser, proof checker, termination, assumption sets
 
-~37 tasks. Pool 5. Width: scaffold 3, code-1 21, code-2 1, code-3 2, test 9, review 1. Needs M7a. Independent of M7b and M7d. (c41 and c42 are in code-3 because they need c40.)
+~39 tasks. Pool 5. Width: scaffold 3, code-1 21, code-2 1, code-3 2, test 11, review 1. Needs M7a. Independent of M7b and M7d. (c41 and c42 are in code-3 because they need c40.)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -559,7 +560,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | c02 | scaffold | CREATE src/proof/check.h | a01 a02 | header syntax check |
 | c03 | scaffold | CREATE src/proof/termin.h | a01 | header syntax check |
 | c10 | code-1 | CREATE src/proof/norm_facts.c (fact list, lookup, fact-driven reduction of a term that equals a fact) | c01 | `make -C compiler` |
-| c11 | code-1 | CREATE src/proof/norm_prim.c (primitives on literals via `intops`, neutral operands stay) | c01 a12 | `make -C compiler` |
+| c11 | code-1 | CREATE src/proof/norm_prim.c (primitives on literals via `intops`, enum `as` by discriminant (Q200), neutral operands stay) | c01 a12 | `make -C compiler` |
 | c12 | code-1 | CREATE src/proof/norm_call.c (unfolding, stuck detection, fuel, the call path named in E600) | c01 | `make -C compiler` |
 | c13 | code-1 | CREATE src/proof/norm_case.c (`if`/`match` refinement, `default` rule, exhaustive-without-default) | c01 | `make -C compiler` |
 | c14 | code-1 | CREATE src/proof/norm_loop.c (`while`, C-`for`, range `for` unfolding with the state tuple) | c01 | `make -C compiler` |
@@ -591,6 +592,8 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | c56 | test | CREATE tests/proof/termination/ (SCC common measure, failing SCC gives `termination of {f, g}`, `decreases` patterns 1–3 and a failing pattern) | c41 | `sh compiler/tests/run.sh proof/termination` |
 | c57 | test | CREATE tests/proof/lib/std/induct.sc (fixture per `induct.md` §5.1–§5.4) and tests/proof/induct/ (applications of `sym`, `trans`, `cong`, `rewrite_at`, `induct_u32`, `induct_slice`, `and_intro`/`and_elim_*`; all `proved`) | c41 | `sh compiler/tests/run.sh proof/induct` |
 | c58 | test | CREATE tests/proof/b9/ (`255 + 1 == 0` by `refl`; `add(x, y) == x + y` by `refl`; `x + 0 == x` not provable; case split does not help; `ch-10.1/06` shape) | c41 | `sh compiler/tests/run.sh proof/b9` |
+| c59 | test | CREATE tests/proof/enumdisc/ (`enum E: u8 { A = 1, B = 5 }`: `from_int(x as u8) == x` proved by case split; `E.B as u8 == 5` by `refl`; position-based reading rejected (E500); `// q: Q200`) | c41 | `sh compiler/tests/run.sh proof/enumdisc` |
+| c61 | test | CREATE tests/unit/test_proof_cterm_agree.c (generated table of `+ - * / %` terms over const parameters: `norm_equal_terms` agrees with M3's `cterm_arith` on every pair; Q205) | c17 | `make -C compiler test-unit ONLY=test_proof_cterm_agree` |
 | c60 | review | review of c01–c58 against C.2–C.6 | all above | reviewer report, no open findings |
 
 ### Stage M7d: `judge`
@@ -603,7 +606,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | d02 | scaffold | CREATE tests/judge/indep.sh (no include outside `judge/`; `-std=c99`; line budgets: laws part ≤ 2,000, certificate part ≤ 600) | none | `sh tests/judge/indep.sh` |
 | d10 | code-1 | CREATE judge/j_util.c (arena, strings, vectors) | d01 | `make -C compiler judge` |
 | d11 | code-1 | CREATE judge/j_sx.c (S-expression reader with positions) | d01 | `make -C compiler judge` |
-| d12 | code-1 | CREATE judge/j_ty.c (types, struct and enum declarations, widths) | d01 | `make -C compiler judge` |
+| d12 | code-1 | CREATE judge/j_ty.c (types, struct and enum declarations with discriminants, widths) | d01 | `make -C compiler judge` |
 | d13 | code-1 | CREATE judge/j_int.c (own §4.1/§7.1 integer semantics) | d01 | `make -C compiler judge` |
 | d14 | code-1 | CREATE judge/j_term.c (de Bruijn terms, shift, substitution, alpha-equality) | d01 | `make -C compiler judge` |
 | d15 | code-1 | CREATE judge/j_load.c (S-expression → file structures: target, tests, prelude, fns, laws, axioms, certificates) | d01 | `make -C compiler judge` |
@@ -643,7 +646,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | e04 | scaffold | CREATE tests/proof/lib/README (fixture rules) | none | `test -f tests/proof/lib/README` |
 | e10 | code-1 | CREATE src/proof/contract_req.c (`requires` → term, run-time check descriptor) | e01 | `make -C compiler` |
 | e11 | code-1 | CREATE src/proof/contract_ens.c (`ensures` law, `old(x)`, E510, `by` required) | e01 | `make -C compiler` |
-| e12 | code-1 | CREATE src/proof/purity.c (contract-purity over the HIR call graph, interior-mutable list, E513) | e01 | `make -C compiler` |
+| e12 | code-1 | CREATE src/proof/purity.c (contract-purity over the HIR call graph, interior-mutable list, relaxed-unit functions (Q203), E513) | e01 | `make -C compiler` |
 | e13 | code-1 | EDIT src/proof/collect_contract.c (replace stub; uses e10–e12) | e01 | `make -C compiler` |
 | e14 | code-1 | EDIT src/proof/collect_sat.c (replace stub: satisfaction law lines, generic instantiations, missing law line) | e01 | `make -C compiler` |
 | e15 | code-1 | CREATE src/proof/sat_contract.c (B.5 contract rule, `requires by`, `ensures by`, E508) | e01 | `make -C compiler` |
@@ -664,7 +667,7 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 | e31 | code-2 | EDIT M6's src/driver/lchk_proofdeps.c and lchk_gate.c (replace the stubs: check 3 compares each recorded body hash in `@laws` with the importee's current hash; check 5 applies the gate level to every linked unit's statuses through `gate_check_recs`; both fail the link with no executable written) | e25 b20 | `make -C compiler` |
 | e50 | test | CREATE tests/proof/book/ch10_*.sc copies (`contracts`: `div_pos` tested over `sample(10000)`, the guarded call in `safe_ratio` proved with no run-time check; `hypothesis`: `sorted_short` proved; `induction`: `count_down_zero` proved) with `// proof:` lines | e30 | `sh compiler/tests/run.sh proof/book` |
 | e51 | test | CREATE tests/proof/book/ch101_*.sc (the six `ch-10.1` files: 01 `tested over all()` and `tested over sample(10000)`; 02, 03, 05 `proved`; 04 `proved assuming: u32_one_plus_pred (assumed: wrapping two's-complement identity)`; 06 `proved assuming: u32_add_zero (assumed: prelude identity)`) | e30 | same |
-| e52 | test | CREATE tests/proof/contracts/ (B.4, B.7, B.8: `requires` proved, rejected at compile time, checked at run time with level `runtime`; `ensures` tested; `old(x)` and E510; E513 cases; `--require=proved` rejects `runtime`) | e30 | `sh compiler/tests/run.sh proof/contracts` |
+| e52 | test | CREATE tests/proof/contracts/ (B.4, B.7, B.8: `requires` proved, rejected at compile time, checked at run time with level `runtime`; `ensures` tested; `old(x)` and E510; E513 cases, including a function from an `fp(reassoc)` unit (`// q: Q203`); `--require=proved` rejects `runtime`) | e30 | `sh compiler/tests/run.sh proof/contracts` |
 | e53 | test | CREATE tests/proof/c3a/ (`if`, `while`, fall-through, `match`, `&&`/`\|\|` conditions; invalidation by assignment, explicit `^v`, receiver adjustment, two-phase activation timing, closure `mut` capture, `for x in ^v`, raw-pointer exposure, `unsafe` clears, loop-entry; one test per rule of C.3a; `if a && b` makes `requires(a)` provable from the per-operand fact; a `start`/`spawn` `mut` capture invalidates, marked `// xfail: needs M9b` until M9 lands, and M9g removes the mark) | e30 | `sh compiler/tests/run.sh proof/c3a` |
 | e54 | test | CREATE tests/proof/sat/ (satisfaction law modes, missing law line, generic satisfaction `by proof` once and `by test` per instantiation, B.5 contract rule, E508) | e30 | `sh compiler/tests/run.sh proof/sat` |
 | e55 | test | CREATE tests/proof/derive/ (hand-written expansions of `derive_eq` per `derive.md` §5.2: all fields `proved` gives `proved`; a tested field gives `proved assuming … (tested)` and `--require=proved` rejects; owner and generic types stay `by test(sample(256))`) | e30 c57 | `sh compiler/tests/run.sh proof/derive` |
@@ -682,10 +685,10 @@ Dependencies inside a batch are on headers only. a08 is a second scaffold batch 
 |---|---|---|---|---|
 | M7a | 27 | 13 | 4 | alone |
 | M7b | 31 | 13 | 5 | M7c, M7d |
-| M7c | 37 | 21 | 5 | M7b, M7d |
+| M7c | 39 | 21 | 5 | M7b, M7d |
 | M7d | 31 | 15 | 4 | M7b, M7c |
 | M7e | 38 | 19 | 6 | alone |
-| **M7** | **164** | **21** | | |
+| **M7** | **166** | **21** | | |
 
 Maximum parallel width: 21 tasks in one batch (M7c code-1); M7e code-1 has 19. With the recommended pools, at most 14 workers run at once during M7b ‖ M7c ‖ M7d.
 

@@ -122,6 +122,15 @@ Each line is checkable by a unit test, a golden test (`// dump: hir`) or an `err
 48. `Dyn`, `DynList` and `DynMap` declared in the toolchain's `std/dyn` unit are GC-carrying: `adt_host` sets `ADF_GC_CARRYING` for them (a built-in name check on the toolchain's `std/dyn` unit, decided with M2's `unit_in_std_dir`; `std/dyn` is a std-directory unit, not a compiler-provided one), and `ty_is_gc_carrying` honours the flag (memory.md §GC; review R5).
 49. Float constant initializers are folded by M2's `ct_fold_float` (Q119, decision R2-8); M3 types them and stores no value.
 
+### Adopted proposals (Q199, Q200, Q202, Q205; spec/proposals, 2026-12-07)
+
+50. `typeof(e)` (Q199): M3 replaces every `HT_TYPEOF` `HirTy` in place by the resolved type (`tc_resolve_typeof`). The operand is type-checked in no-effect mode (`Tc.no_effect`: no use modes, moves, loans or temporaries are recorded; `typeof(^x)` creates no loan); the result is exact (ownership and access kept); its regions are the elided region. An operand that names a type is E323; a lifetime-bearing result (`TF_HAS_REGION`, or any `ref`/`mut`/`slice`/`slice_mut`/`str`/`dyn_*` constructor) in a `pub` signature or a field is E324; a `typeof` that needs its own result (a parameter whose type is `typeof` of a later parameter that needs the first) is E325 (cycles through items are reported by M2's demand as E325). No `HT_TYPEOF` survives `hir_verify_core`. In a requirement signature over its own parameters the operand is checked by M4 through the same entry with a generic environment (`tc_genv`).
+51. Enum underlying types and discriminants (Q200): for an enum with `: T`, `T` must be a fixed-width integer, a `c_*` type or an alias of one (E326); each `= e` (value in M2's `variant.disc`) must be a constant of `T` (E327), fit `T` (E328) and be distinct (E329); `= e` on a payload variant of an enum without `: T` is E327. `TyHost.enum_underlying` and `TyHost.variant_disc` expose the result; `as` on such an enum gives the discriminant, `E.from_int(n)` matches discriminants, and the enum is `Zeroable` iff some variant's discriminant is 0 and that variant's payload is `Zeroable`. Enums without `: T` and `= e` keep the old rules (position, first variant Zeroable). Exhaustiveness is by variant, unchanged.
+52. `vec(T, N)` and `mask(N)` (Q202) are built-in type constructors (`TY_VEC`, `TY_MASK`): `T` an integer or float primitive and `N` a power of two from 1 to 64, else E330; both are `Copy`, `Zeroable` and need no drop. Lane-wise arithmetic, bitwise and shift operators apply to two vectors of the same type (or a vector and a lane scalar for shifts), comparisons give `mask(N)`; `!`/`&&`/`||`-style mask operators are the bitwise forms on `mask`. The method table `vec_methods` types `splat` (`vec(T, N).splat(x)`), `select`, `load`/`store` (bounds-checked) and `load_unchecked`/`store_unchecked` (flagged `needs_unsafe`), `shuffle` (indices compile-time constants below `N`, or `2N` for the two-vector form, else E331), `to_array`, `reduce_add`, `reduce_add_ordered`, `fma`, `abs`, `min`, `max`, and `mask` methods `all`, `any`, `select`.
+53. A lifetime parameter of a struct or enum (generic or not) that no field or payload type uses, directly or through `Held`, is E332 at the parameter (Q205); the check is syntactic over the elaborated field types and runs before generic items go to `TcGenHooks.check_item`.
+54. `Held(a, T)` (Q205) is an ADT with `ADF_HELD` (set by `adt_host` for the prelude's `Held`): not `Copy`, no drop, `Zeroable` (it has no data); typing beyond that is ordinary generic ADT typing (M4); loans and variance are M5's.
+55. Integer `+ - * / %` over const terms in type arguments and array lengths (Q205) builds interned terms through `cterm_arith`: two values fold (overflow and division by zero are E300); otherwise `+`, `-`, `*` produce a polynomial normal form (monomials over `CONST_PARAM` sorted by parameter, integer coefficients, zero terms removed) and `/`, `%` an opaque neutral node over the normal forms of their operands, interned as `CONST_NEUTRAL` with the hash of that normal form, so equality is pointer equality of normal forms (rules.md G.5.5; M7's normaliser uses the same normal form).
+
 ## Design / Approach
 
 ### What the parent and the prototype already fix
@@ -257,6 +266,7 @@ typedef enum TyKind {
     TY_ADT,                           /* struct, enum or union declaration plus arguments */
     TY_DYN,                           /* dyn_ref / dyn_mut / dyn_own: built by M4 */
     TY_PARAM,                         /* type parameter: built by M4 */
+    TY_VEC, TY_MASK,                  /* vec(T, N) (elem = T, len = N), mask(N) (len = N); Q202 */
     TY_VAR,                           /* inference variable, never shared structurally */
     TY_COUNT
 } TyKind;
@@ -307,7 +317,8 @@ typedef struct TyCtx TyCtx;
 /* what the typer must know about declarations; filled by M3b adt_host.c, faked in unit tests */
 enum { ADF_STRUCT = 1, ADF_ENUM = 2, ADF_UNION = 4, ADF_NO_COPY = 8, ADF_HAS_DROP = 16,
        ADF_OPAQUE = 32, ADF_INTRINSIC_ZEROABLE = 64, ADF_NONEXH_OUTSIDE = 128,
-       ADF_GC_CARRYING = 256 /* Dyn, DynList, DynMap of the toolchain's std/dyn (Requirement 48) */ };
+       ADF_GC_CARRYING = 256 /* Dyn, DynList, DynMap of the toolchain's std/dyn (Requirement 48) */,
+       ADF_HELD = 512 /* prelude Held(a, T): no data, not Copy, no drop (Q205) */ };
 typedef struct TyHost {
     void *self;
     uint32_t (*flags)(void *self, const void *decl, const void *from_unit);
@@ -319,6 +330,8 @@ typedef struct TyHost {
     Sym      (*variant_name)(void *self, const void *decl, uint32_t v);
     uint32_t (*variant_nfields)(void *self, const Type *adt, uint32_t v);  /* void payloads erased */
     const Type *(*variant_field)(void *self, const Type *adt, uint32_t v, uint32_t i);
+    const Type *(*enum_underlying)(void *self, const void *decl);                  /* `: T` or NULL (Q200) */
+    bool     (*variant_disc)(void *self, const void *decl, uint32_t v, uint64_t *bits); /* discriminant bits; false without `: T`/`= e` */
 } TyHost;
 
 TyCtx *tyctx_new(Arena *a, Interner *names);
@@ -339,6 +352,10 @@ const Region *region_named(TyCtx *tc, Sym name, uint32_t idx);
 const ConstTerm *cterm_val(TyCtx *tc, uint64_t v);
 const ConstTerm *cterm_param(TyCtx *tc, const void *decl, uint32_t idx);
 const ConstTerm *cterm_neutral(TyCtx *tc, uint64_t nf_hash);
+typedef enum CtOp { CTO_ADD, CTO_SUB, CTO_MUL, CTO_DIV, CTO_REM } CtOp;
+/* Q205: fold two values, else the polynomial normal form (+ - *) or an opaque neutral node (/ %);
+   returns NULL and sets *err (E300) on overflow or division by zero of two values. cterm_arith.c */
+const ConstTerm *cterm_arith(TyCtx *tc, CtOp op, const ConstTerm *a, const ConstTerm *b, unsigned *err);
 
 const Type *ty_prim(TyCtx *tc, PrimKind p);
 const Type *ty_err(TyCtx *tc);
@@ -360,6 +377,8 @@ const Type *ty_param(TyCtx *tc, const void *decl, uint32_t idx);                
 const Type *ty_dyn(TyCtx *tc, DynKind k, const void *req, const Type *const *args, uint32_t n,
                    const Region *r, uint8_t bounds);                             /* M4 */
 const Type *ty_var(TyCtx *tc, VarKind vk, Pos origin, bool scheme);              /* fresh each call */
+const Type *ty_vec(TyCtx *tc, const Type *lane, const ConstTerm *n);             /* Q202; validity (E330) is checked by ty_ctor.c */
+const Type *ty_mask(TyCtx *tc, const ConstTerm *n);
 
 const Type *ty_prune(const Type *t);                          /* follow bound variables */
 const Type *ty_zonk(TyCtx *tc, const Type *t);                /* rebuild with every bound var replaced */
@@ -622,34 +641,36 @@ All task ids: stage letter plus number. `Files` are under `compiler/`. `[code]` 
 
 ### Stage M3a: types, inference, traits, exhaustiveness engine
 
-Pool: 6 workers. Width per batch: scaffold 1, code-1 8, code-2 5, test 10, review 2. No dependency on M1 or M2; needs only M0a and M0b (`vec.h`, `map.h`, `hash.h`, `codes.h`, unit-test harness). 26 tasks.
+Pool: 6 workers. Width per batch: scaffold 1, code-1 9, code-2 5, test 11, review 2. No dependency on M1 or M2; needs only M0a and M0b (`vec.h`, `map.h`, `hash.h`, `codes.h`, unit-test harness). 28 tasks.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | A01 | scaffold | CREATE `src/sema/types.h`, `traits.h`, `infer.h`, `pat.h`, `typer.h`, `layout_ops.h`, `tyintern.h` (internal intern-table API shared by `types.c`, `region.c`, `tyvar.c`), `src/sema/tykind.c` (`ty_kind_name`, so the first build has an object); headers exactly as in Interfaces; M3 creates no file M2 owns (no `sema.c`) | none | `make -C compiler` |
-| A02 | code-1 | CREATE `src/sema/types.c`: intern table (Map with custom hash/eq), all `ty_*` constructors except `ty_var` (`ty_adt` with const arguments), shape computation, flags, `ty_is_*` | A01 | `make -C compiler` |
+| A02 | code-1 | CREATE `src/sema/types.c`: intern table (Map with custom hash/eq), all `ty_*` constructors except `ty_var` (`ty_adt` with const arguments, `ty_vec`, `ty_mask`), shape computation, flags, `ty_is_*` | A01 | `make -C compiler` |
 | A03 | code-1 | CREATE `src/sema/region.c`: `region_*`, `cterm_*` interning | A01 | `make -C compiler` |
 | A04 | code-1 | CREATE `src/sema/tyvar.c`: `ty_var`, `ty_prune`, `ty_zonk`, `ty_occurs` | A01 | `make -C compiler` |
 | A05 | code-1 | CREATE `src/sema/tysubst.c`: `ty_subst` over every kind, regions and const terms | A01 | `make -C compiler` |
-| A06 | code-1 | CREATE `src/sema/typrint.c`: `ty_fmt`, `ty_str_buf` (canonical form, Requirement 5) | A01 | `make -C compiler` |
+| A06 | code-1 | CREATE `src/sema/typrint.c`: `ty_fmt`, `ty_str_buf` (canonical form, Requirement 5; `vec(f32, 8)`, `mask(8)`; neutral const terms printed from their normal form) | A01 | `make -C compiler` |
 | A07 | code-1 | CREATE `src/sema/intrange.c`: `prim_*`, C99 minimum ranges, `prim_fits`, `prim_by_name`, `pat_bias` | A01 | `make -C compiler` |
-| A08 | code-1 | CREATE `src/sema/traits.c`: `ty_is_copy`, `ty_is_zeroable`, `ty_zeroable_blame`, `ty_needs_drop` (each asks the param oracle for `TY_PARAM` leaves), `ty_is_gc_carrying` (honours `ADF_GC_CARRYING`), `cast_class` (the table of §4.8) | A01 | `make -C compiler` |
+| A08 | code-1 | CREATE `src/sema/traits.c`: `ty_is_copy`, `ty_is_zeroable`, `ty_zeroable_blame`, `ty_needs_drop` (each asks the param oracle for `TY_PARAM` leaves), `ty_is_gc_carrying` (honours `ADF_GC_CARRYING`), `cast_class` (the table of §4.8); `TY_VEC`/`TY_MASK` Copy, Zeroable, no drop; `ADF_HELD` not Copy, Zeroable, no drop; an enum with `TyHost.variant_disc` is Zeroable iff some variant's discriminant is 0 with a Zeroable payload (Requirements 51, 52, 54) | A01 | `make -C compiler` |
 | A09 | code-1 | CREATE `src/sema/pat_ctor.c`: constructor splitting (interval split for integer and `char`, variant sets, bool, single-constructor types), specialisation and default matrix helpers | A01 | `make -C compiler` |
 | A10 | code-2 | CREATE `src/sema/unify.c`: `infer_unify` (structural over shapes, variable binding, int/float variable rules, occurs check E312, `TY_ERR` absorption, E300 message with both types) | A01 | `make -C compiler` |
 | A11 | code-2 | CREATE `src/sema/infer.c`: `infer_new/free/fresh/defer/solve/finish`, obligation queue, defaulting, `OB_INT_RANGE`, E311, scheme-variable accounting | A01 | `make -C compiler` |
 | A12 | code-2 | CREATE `src/sema/pat_matrix.c`: usefulness, exhaustiveness and witness construction over `DArm`s | A01 | `make -C compiler` |
 | A13 | code-2 | CREATE `src/sema/pat_report.c`: `pat_analyze` entry (guards removed, or-patterns expanded, default arm handling, redundant default, E322 flag, unreachable arms, witness text) | A01 | `make -C compiler` |
 | A14 | code-2 | CREATE `src/sema/builtin_sat.c`: `sat_builtin_host` answering Copy, Zeroable, Integer structurally | A01 | `make -C compiler` |
+| A27 | code-1 | CREATE `src/sema/cterm_arith.c`: `cterm_arith` (Requirement 55: folding with overflow and zero-divisor errors, polynomial normal form for `+ - *`, neutral nodes for `/ %`, interned through `cterm_neutral`) | A01 | `make -C compiler` |
 | A15 | test | CREATE `tests/unit/test_ty_intern.c` (pointer equality, 10,000 random types, region shape, ADT type and const args, arrays with const terms) | A02, A03 | `make -C compiler test-unit ONLY=test_ty_intern` |
 | A16 | test | CREATE `tests/unit/test_ty_print.c` (one golden string per kind, sugar printed canonically) | A02, A06 | `make -C compiler test-unit ONLY=test_ty_print` |
 | A17 | test | CREATE `tests/unit/test_ty_var.c` (prune, zonk, occurs, scheme flag) | A04 | `make -C compiler test-unit ONLY=test_ty_var` |
 | A18 | test | CREATE `tests/unit/test_ty_subst.c` (`Option(T)` payload instantiation, nested, region args) | A05 | `make -C compiler test-unit ONLY=test_ty_subst` |
 | A19 | test | CREATE `tests/unit/test_intrange.c` (every primitive's literal limits, `-128` for `i8`, C99 minima for `usize`/`c_*`) | A07 | `make -C compiler test-unit ONLY=test_intrange` |
-| A20 | test | CREATE `tests/unit/test_ty_traits.c` with a fake `TyHost` (60+ types: Copy, Zeroable, needs_drop, no_copy, Option/Result, closures, cast table rows; param oracle on/off; `ty_is_gc_carrying` through fields and payloads and for an `ADF_GC_CARRYING` decl) | A08, A14 | `make -C compiler test-unit ONLY=test_ty_traits` |
+| A20 | test | CREATE `tests/unit/test_ty_traits.c` with a fake `TyHost` (60+ types: Copy, Zeroable, needs_drop, no_copy, Option/Result, closures, cast table rows; param oracle on/off; `ty_is_gc_carrying` through fields and payloads and for an `ADF_GC_CARRYING` decl; `vec`/`mask`, `ADF_HELD`, enum Zeroable by discriminant 0) | A08, A14 | `make -C compiler test-unit ONLY=test_ty_traits` |
 | A21 | test | CREATE `tests/unit/test_unify.c` (E300, E312, literal variables, regions ignored, `c_int` vs `i32`, error absorption) | A10 | `make -C compiler test-unit ONLY=test_unify` |
 | A22 | test | CREATE `tests/unit/test_infer_solve.c` (deferred field obligation resolved later, defaulting to `i32`/`f64`, E313 after defaulting, E311, scheme variable not reported) | A11 | `make -C compiler test-unit ONLY=test_infer_solve` |
 | A23 | test | CREATE `tests/unit/test_pat_ctor.c` (interval splitting of `u8`/`i8`/`char`, signed bias order) | A09 | `make -C compiler test-unit ONLY=test_pat_ctor` |
 | A24 | test | CREATE `tests/unit/test_pat_matrix.c` (bool, enum with payload, nested, tuple, `Option(bool)`, `u8` full cover by two ranges, guards, or-patterns, `default`/`_`, non-exhaustive foreign enum, void payload arity) | A12, A13 | `make -C compiler test-unit ONLY=test_pat_matrix` |
+| A28 | test | CREATE `tests/unit/test_cterm_arith.c` (`N+1 == 1+N`, `2*N - N == N`, `(N+1)*2 == 2*N+2`, `N/2` neutral and equal only to itself, folding `3+4`, overflow and `/0` errors, `R-1` with `R` a const param) | A03, A27 | `make -C compiler test-unit ONLY=test_cterm_arith` |
 | A25 | review | review of `types.h` against Interfaces, requirements 1–6 and spec §4, §6.1, §9.8; fixes are added at run time | A15–A22 | `make -C compiler test` |
 | A26 | review | review of `pat_*.c` against control-flow.md §2, §8.4, Q121, Q173; fixes at run time | A23, A24 | `make -C compiler test` |
 
@@ -657,28 +678,28 @@ Critical path of the stage: A01 → A02 → A11 → A22 (and A01 → A12/A13 →
 
 ### Stage M3b: typer spine
 
-Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loader and `wk_get`, CLI rows, `ct_eval_u64`; M2d includes M2a and M2b) and M3a merged. Width: scaffold 4, code-1 12, code-2 16, test 8, review 2. 42 tasks.
+Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loader and `wk_get`, CLI rows, `ct_eval_u64`; M2d includes M2a and M2b) and M3a merged. Width: scaffold 4, code-1 15, code-2 17, test 12, review 2. 50 tasks.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| B01 | scaffold | CREATE `src/sema/tc.h` (Tc, Expect, PlaceCx, scopes, the dispatch tables `TcRow` and the named slots `let_pat`/`deref_adjust`, every `check_*` of M3b with its signature, `tc_err`, `tc_coerce`), `src/sema/hir_core.h`, `src/sema/typeck.h` (`typeck_plugin`), `src/sema/stub_c.c`, `src/sema/stub_d.c` (empty `tc_rows_c[]`/`tc_rows_d[]`; unfilled slots report E399) | M3a, M2d | `make -C compiler` |
+| B01 | scaffold | CREATE `src/sema/tc.h` (Tc, Expect, PlaceCx, scopes, the dispatch tables `TcRow` and the named slots `let_pat`/`deref_adjust`, every `check_*` of M3b with its signature, `tc_err`, `tc_coerce`; `Tc.no_effect`, `tc_resolve_typeof`, `enum_check_decl`, `enum_disc_of`, `lifetime_use_check`, `tc_vec_binop`, `tc_vec_unop`, `vec_method_lookup` for the proposal files B43–B46), `src/sema/hir_core.h`, `src/sema/typeck.h` (`typeck_plugin`), `src/sema/stub_c.c`, `src/sema/stub_d.c` (empty `tc_rows_c[]`/`tc_rows_d[]`; unfilled slots report E399) | M3a, M2d | `make -C compiler` |
 | B02 | scaffold | EDIT `src/driver/pipeline.c`: one `typeck` Stage row after M2's `check` row naming `typeck_plugin` (M3's one designated driver task; no flag rows: M2 provides `--dump-hir`, `--prelude`, `--stop-after`); if M2's `SemaHooks` lacks a dump printer field, EDIT `src/sema/sema.h` to add `dump_hir` (cross-milestone edit, index rule 8) | M3a, M2d | `make -C compiler` |
 | B38 | scaffold | CREATE `tests/unit/tyfix.h`: unit-test fixture (`tyfix_new()` builds a `TyCtx` with a fake `TyHost`, a stub `WellKnown` and common types; header-only) for M3 and later milestones' unit tests (M4, M5, M9) | M3a | `make -C compiler` |
 | B03 | scaffold | CREATE `tests/typer_prelude.sc`: `include`s M2's `prelude/core.sc` skeleton and adds only the requirement operations and integer-method intrinsics M3's tests need (`Copy`, `Zeroable`, `Integer`, `Drop`, `ErrFrom`, `PartialEq`, `PartialOrd`, `Index*`, `AsSlice*`, `AsStr`, `Deref*`, `Iterator`, `IntoIter`); documented as replaced by M4's `prelude/*.sc`. EDIT `tests/lib/mode.sh`: mode `typeck` (M2's `check` without `--stop-after`; M3's one designated mode task) | M3a, M2d | `make -C compiler` |
 | B04 | code-1 | CREATE `src/sema/tc.c`: Tc lifecycle, scope stack of locals, `tc_err`, error suppression, `tc_require_zeroable`, `tc_require_plain`; `tc_param_route` (calls `TcGenHooks.param_use` when an operand is `TY_PARAM` or a borrow of one); the default `TcGenHooks` table (E399) and `tc_set_gen_hooks`; the dispatch-table defaults (E399 for slots M3c/M3d fill); `tc_set_genv`/`tc_genv`; `tc_set_dyn_hooks`; `tc_register_ext` table; `tc_register_other` table (by AST kind, for `HX_OTHER`); `tc_set_const_ctor` | B01 | `make -C compiler` |
-| B05 | code-1 | CREATE `src/sema/ty_elab.c`: `HirTy` to `Type` (paths, applied ADTs with argument-count check, arrays through `CtHost`, tuples, function types, `T or E`, holes, aliases) | B01 | `make -C compiler` |
-| B06 | code-1 | CREATE `src/sema/ty_ctor.c`: builtin constructor table (`own ref mut ptr gc slice slice_mut str const`, prefix and borrow sugar results), E315, E319, E308 on constructor arguments, `TcGenHooks.ctor_dyn` for `dyn_*` | B01 | `make -C compiler` |
+| B05 | code-1 | CREATE `src/sema/ty_elab.c`: `HirTy` to `Type` (paths, applied ADTs with argument-count check, arrays through `CtHost`, tuples, function types, `T or E`, holes, aliases; `HT_TYPEOF` through `tc_resolve_typeof`; const arithmetic in lengths and const arguments through `cterm_arith`) | B01 | `make -C compiler` |
+| B06 | code-1 | CREATE `src/sema/ty_ctor.c`: builtin constructor table (`own ref mut ptr gc slice slice_mut str const`, and `vec(T, N)`/`mask(N)` found through M2's `prelude_prim`, E330), prefix and borrow sugar results, E315, E319, E308 on constructor arguments, `TcGenHooks.ctor_dyn` for `dyn_*` | B01 | `make -C compiler` |
 | B07 | code-1 | CREATE `src/sema/sig.c`: function, method and foreign signatures; omitted types and holes as scheme variables (D6), callee typed on demand before its first caller, E305 after `infer_finish`, explicit-signature rule for `pub`/`extern` | B01 | `make -C compiler` |
-| B08 | code-1 | CREATE `src/sema/adt_host.c`: `TyHost` over HIR items (fields, variants, flags from pragmas, `ADF_GC_CARRYING` for `Dyn`/`DynList`/`DynMap` of the toolchain's `std/dyn`, void-payload erasure, argument substitution via `ty_subst`) | B01 | `make -C compiler` |
-| B09 | code-1 | CREATE `src/sema/item_ty.c`: struct/enum/union/alias/const/var item types; `DK_TEST` items skipped unless `HirUnit.test_mode`; through M2's `demand(def, NEED_TYPE)` (no own cycle detection; E606 is M2's), field `void` E319, global `Zeroable` E301, method-vs-field name clash | B01 | `make -C compiler` |
+| B08 | code-1 | CREATE `src/sema/adt_host.c`: `TyHost` over HIR items (fields, variants, flags from pragmas, `ADF_GC_CARRYING` for `Dyn`/`DynList`/`DynMap` of the toolchain's `std/dyn`, `ADF_HELD` for the prelude's `Held`, `enum_underlying`/`variant_disc` from M2's `en.underlying`/`variant.disc`, void-payload erasure, argument substitution via `ty_subst`) | B01 | `make -C compiler` |
+| B09 | code-1 | CREATE `src/sema/item_ty.c`: struct/enum/union/alias/const/var item types; `DK_TEST` items skipped unless `HirUnit.test_mode`; through M2's `demand(def, NEED_TYPE)` (no own cycle detection; E606 is M2's), field `void` E319, global `Zeroable` E301, method-vs-field name clash; calls `enum_check_decl` and `lifetime_use_check` on every struct/enum before generic items go to `TcGenHooks.check_item` | B01 | `make -C compiler` |
 | B10 | code-1 | CREATE `src/sema/hir_core.c`: core builders, `hir_zonk`, `hir_verify_core` | B01 | `make -C compiler` |
 | B11 | code-1 | CREATE `src/sema/check_expr.c`: dispatch table over `HirExprKind` (`HX_*`) and core kinds, `check_expr`, place-context propagation, use-mode recording (D7); kinds >= `HK_EXT_BASE` go to the `tc_register_ext` table and `HX_OTHER` to the `tc_register_other` table (unregistered: E399); `DynHooks.omitted` consulted for omitted local annotations | B01 | `make -C compiler` |
 | B12 | code-1 | CREATE `src/sema/coerce.c`: `tc_coerce` with the closed `CO_*` list; calls `DynHooks.coerce` first when installed | B01 | `make -C compiler` |
 | B13 | code-1 | CREATE `src/sema/lit.c`: literal typing from M2's `HirLit` (int/float variables, `OB_INT_RANGE`, negative literal, char, string, raw string, duration, `null`); float constant initializers through `ct_fold_float` | B01 | `make -C compiler` |
 | B14 | code-1 | CREATE `src/sema/prelude_wk.c`: `WellKnown` filled through M2's `wk_get`; missing name is an internal error naming it | B01 | `make -C compiler` |
-| B15 | code-2 | CREATE `src/sema/ops_un.c`: `-`, `!`, `~`; `TY_PARAM` operand through `tc_param_route`; `DynHooks.unary` first when installed | B01 | `make -C compiler` |
-| B16 | code-2 | CREATE `src/sema/ops_bin.c`: arithmetic, bitwise, shift, `&&`/`||`, pointer arithmetic flag, literal zero divisor and `MIN / -1`; `TY_PARAM` operands through `tc_param_route`; `DynHooks.binary` first when installed | B01 | `make -C compiler` |
-| B17 | code-2 | CREATE `src/sema/cast.c`: `as` through `cast_class`, E314, unsafe flags | B01 | `make -C compiler` |
+| B15 | code-2 | CREATE `src/sema/ops_un.c`: `-`, `!`, `~`; `TY_PARAM` operand through `tc_param_route`; `TY_VEC`/`TY_MASK` operands through `tc_vec_unop`; `DynHooks.unary` first when installed | B01 | `make -C compiler` |
+| B16 | code-2 | CREATE `src/sema/ops_bin.c`: arithmetic, bitwise, shift, `&&`/`||`, pointer arithmetic flag, literal zero divisor and `MIN / -1`; `TY_PARAM` operands through `tc_param_route`; `TY_VEC`/`TY_MASK` operands and vector comparisons through `tc_vec_binop`; `DynHooks.binary` first when installed | B01 | `make -C compiler` |
+| B17 | code-2 | CREATE `src/sema/cast.c`: `as` through `cast_class`, E314, unsafe flags; `as` on an enum with discriminants gives `enum_disc_of` (Q200) | B01 | `make -C compiler` |
 | B18 | code-2 | CREATE `src/sema/borrow.c`: `&x`, `^x`, `*p` types by the Q122 table, E003, temporaries for non-place operands; borrow origin `BO_*` on every `HK_BORROW_CORE`; the `Deref`-type rows call the `deref_adjust` slot (filled by M3d); `*p` on a `TY_PARAM` through `tc_param_route` | B01 | `make -C compiler` |
 | B19 | code-2 | CREATE `src/sema/agg.c`: tuple expressions, tuple fields and E307, array literals with `..` (Q164, Q44), `.len` | B01 | `make -C compiler` |
 | B20 | code-2 | CREATE `src/sema/strukt.c`: struct literals, `T{}`, field access, privacy E204, `HasField` obligation; field access on `TY_PARAM` through `tc_param_route`; `DynHooks.field` first when installed | B01 | `make -C compiler` |
@@ -692,7 +713,11 @@ Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loade
 | B28 | code-2 | CREATE `src/sema/unit.c`: `sema_check_unit`, item order, generic items through `TcGenHooks.check_item`, `tc_check_fn_body` (one body, honours `tc_genv`), `typeck_plugin` install (TyCtx/Tc creation in `sema_new`, `sema_set_hooks` with re-entrant `item_type`/`expr_width`, `hir_dump_typed` as dump printer), `hir_verify_core` call | B01 | `make -C compiler` |
 | B29 | code-2 | CREATE `src/sema/hir_tydump.c`: `hir_dump_typed` in the format of "Typed HIR dump"; `hir_dump_register_ext` table for extension kinds (`ext#N` when unregistered) | B01 | `make -C compiler` |
 | B30 | code-2 | CREATE `src/sema/path_expr.c`: paths as values (local, item, const, global, fn as value, variant as value), type or module used as a value (E308), builtin used as a value | B01 | `make -C compiler` |
+| B43 | code-1 | CREATE `src/sema/typeof.c`: `tc_resolve_typeof` (Requirement 50: no-effect check of the operand, exact result, elided regions, E323, E324 with the `pub`/field context passed by `ty_elab`, E325 for in-progress parameter types, in-place replacement of `HT_TYPEOF`) | B01 | `make -C compiler` |
+| B44 | code-1 | CREATE `src/sema/enum_repr.c`: `enum_check_decl` (E326–E329, E327 for `= e` on a payload variant without `: T`, range by the underlying type's C99 range) and `enum_disc_of` (Requirement 51) | B01 | `make -C compiler` |
+| B45 | code-1 | CREATE `src/sema/lifetime_use.c`: `lifetime_use_check` (E332 for a lifetime parameter that no field or payload type uses, directly or through `Held`; Requirement 53) | B01 | `make -C compiler` |
 | B39 | code-1 | CREATE `src/sema/layout_ops.c`: `tc_layout_ops` (the `layout_ops.h` struct over `Type` and `TyHost`: kind, prim, elem, array length, fields, variants, pragmas, `pragma(align)`) | B01 | `make -C compiler` |
+| B46 | code-2 | CREATE `src/sema/vec_ops.c`: `tc_vec_binop`/`tc_vec_unop` (lane-wise rules and comparisons to `mask`), `vec_method_lookup` with the method table of Requirement 52 (`shuffle` indices through `ct_eval_u64`, E331; unchecked forms flagged `needs_unsafe`) | B01 | `make -C compiler` |
 | B31 | test | CREATE `tests/types/` (`mode`, 12+ files: primitives, `c_*` distinctness, literals and E313, `as` rows and E314, E315, E319, `str`/`char`/`null`, golden dumps) | B04–B17, B28, B29 | `sh compiler/tests/run.sh types` |
 | B32 | test | CREATE `tests/ops/` (arithmetic, bitwise, shifts, logical, mixed types E300, borrow expressions and Q122 table, E003, deref of builtin pointers, zero divisor) | B15, B16, B18, B28, B29 | `sh compiler/tests/run.sh ops` |
 | B33 | test | CREATE `tests/aggregates/` (tuples and E307, arrays Q164/Q44, structs, E204, E301, enums and variants, Option/Result use, void payload, plain enum `as`) | B19–B21, B28, B29 | `sh compiler/tests/run.sh aggregates` |
@@ -701,7 +726,11 @@ Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loade
 | B40 | test | CREATE `tests/unit/test_layout_ops.c` (every `LayoutTypeOps` entry over primitives, arrays, structs, enums with payloads, tuples, `pragma(packed)`/`align`; uses `tyfix.h`) | B39, B08, B38 | `make -C compiler test-unit ONLY=test_layout_ops` |
 | B41 | test | CREATE `tests/unit/test_tc_hooks.c`: each hook is reached: `TcGenHooks.param_use` from unary, binary, field and deref checks, `tc_check_fn_body` with a `genv`, the param oracle, `DynHooks` unary/binary/field/call/coerce, an extension kind registered with `tc_register_ext` (uses `tyfix.h`) | B04, B11, B12, B15, B16, B18, B20, B24, B28, B38 | `make -C compiler test-unit ONLY=test_tc_hooks` |
 | B42 | test | CREATE `tests/demand/` (mode `typeck`): a type demanded from a `when` condition and from an array length during M2's pass 1, `expr_width` re-entrancy, E606 over a cycle between an item type and a compile-time call, a const initializer typed outside `sema_check_unit`'s order | B09, B13, B28 | `sh compiler/tests/run.sh demand` |
-| B36 | review | review of dump format and hir_core contract against requirement 37, 38 | B31–B35, B42 | `make -C compiler test` |
+| B47 | test | CREATE `tests/typeof/` (`// q: Q199`): locals, signatures and fields with `typeof`, exact ownership kept, `typeof(^x)` without a loan in the dump, E323, E324 in a `pub` signature and a field, E325 between two parameters | B05, B43, B28, B29 | `sh compiler/tests/run.sh typeof` |
+| B48 | test | CREATE `tests/enumrepr/` (`// q: Q200`): `: u8` with sparse values, implicit `+1`, `c_int` and an alias as `T`, `as` giving the discriminant, Zeroable iff a 0 discriminant, payload enum with `: u16`, E326, E327 (both forms), E328, E329 | B08, B09, B17, B44, B28 | `sh compiler/tests/run.sh enumrepr` |
+| B49 | test | CREATE `tests/vec/` (`// q: Q202`): `vec(f32, 8)`, `vec(i32, 4)`, `mask(4)` as types, lane-wise ops, comparisons to `mask`, shifts, E330 (`vec(bool, 4)`, `vec(f32, 3)`, `vec(i8, 128)`), Copy and Zeroable in dumps | B06, B15, B16, B46, B28, B29 | `sh compiler/tests/run.sh vec` |
+| B50 | test | CREATE `tests/lifetime_use/` (`// q: Q205`): a struct and an enum with a used and an unused lifetime parameter (E332), use through a field `ref(a, T)` | B09, B45, B28 | `sh compiler/tests/run.sh lifetime_use` |
+| B36 | review | review of dump format and hir_core contract against requirement 37, 38, and of B43–B46 against requirements 50–53 | B31–B35, B42, B47–B50 | `make -C compiler test` |
 | B37 | review | review of operators, casts, borrows against §4.8, §7.1, §7.2 | B31–B35 | `make -C compiler test` |
 
 Critical path of the stage: B01 → B11/B28 → B29 → B31..B35.
@@ -725,14 +754,14 @@ Pool: 5 workers. Needs M3b and M2c merged (C17's multi-unit tests import through
 | C11 | code | CREATE `src/sema/builtin_tab.c`: builtin name table (arity, argument kinds, rule id) and dispatch | C01 | `make -C compiler` |
 | C12 | code | CREATE `src/sema/builtin_alloc.c`: `box`, `box_zeroed`, `try_box*`, `free`, `unbox`, `drop`, `gc.*`; Zeroable E301 | C01 | `make -C compiler` |
 | C13 | code | CREATE `src/sema/builtin_misc.c`: `swap`, `replace`, `take`, `raw_ptr` (E306), `get_unchecked*`, `volatile_*`, `trap`, `unreachable` | C01 | `make -C compiler` |
-| C14 | code | CREATE `src/sema/builtin_ty.c`: `sizeof`/`alignof` typing (E608, E609), plain-enum `E.from_int` (Q127) | C01 | `make -C compiler` |
+| C14 | code | CREATE `src/sema/builtin_ty.c`: `sizeof`/`alignof` typing (E608, E609), plain-enum `E.from_int` (Q127; matches discriminants through `enum_disc_of` when the enum has them, Q200) | C01 | `make -C compiler` |
 | C24 | code-2 | DELETE `src/sema/stub_c.c`; CREATE `src/sema/reg_c.c`: `tc_rows_c[]` listing the M3c checkers (patterns, `match`, the `let_pat` slot, closures, builtins) | C02–C14 | `make -C compiler` |
 | C15 | test | CREATE `tests/patterns/` (all pattern forms, binding modes, struct privacy, or-pattern binding mismatch, void payload) | C02–C08, C24 | `sh compiler/tests/run.sh patterns` |
 | C16 | test | CREATE `tests/exhaust/` (E302 lists, E303 warning, `_` vs `default` Q121, integer ranges, nested, tuples, guards) | C06, C07, C24 | `sh compiler/tests/run.sh exhaust` |
 | C17 | test | CREATE `tests/nonexh/` (multi-unit directories: E322 and the same match accepted inside the declaring unit, Q173) | C06, C07, C24 | `sh compiler/tests/run.sh nonexh` |
 | C18 | test | CREATE `tests/matchval/` (match and if as values, divergence, void value blocks, branch mismatch) | C07, C24 | `sh compiler/tests/run.sh matchval` |
 | C19 | test | CREATE `tests/closures/` (kinds, captures, E014, E016, E018, `box` closures, capture-free literal as function pointer, call through closure value) | C09, C10, C24 | `sh compiler/tests/run.sh closures` |
-| C20 | test | CREATE `tests/builtins/` (one ok and one err per builtin of C11–C14) | C11–C14, C24 | `sh compiler/tests/run.sh builtins` |
+| C20 | test | CREATE `tests/builtins/` (one ok and one err per builtin of C11–C14; `from_int` on an enum with sparse discriminants, `// q: Q200`) | C11–C14, C24 | `sh compiler/tests/run.sh builtins` |
 | C21 | test | CREATE `tests/copyzero/` (use mode in dumps for Copy and `pragma(no_copy)`, Zeroable sites E301, tuples and arrays) | C08, C12, C24 | `sh compiler/tests/run.sh copyzero` |
 | C22 | review | review of exhaustiveness diagnostics and Q173 behaviour | C15–C21 | `make -C compiler test` |
 | C23 | review | review of closure typing against §4.6, §7.6, §9.5, Q84, Q123 | C15–C21 | `make -C compiler test` |
@@ -741,7 +770,7 @@ Critical path: C01 → C06/C07 → C24 → C16/C17 → C22.
 
 ### Stage M3d: sugar, methods, level-0 satisfactions, examples (parallel with M3c)
 
-Pool: 5 workers. Needs M3b merged. Width: scaffold 1, code 12, code-2 1, test 7, review 2. 23 tasks (`print.sc`/`print-types.sc` moved to M3e task E08 because they need M2e). Tests in this stage avoid `match` with general patterns and use only identifier or `_` binders in `or else (e)` (full patterns are covered by M3e's recovery corpus once M3c is merged).
+Pool: 5 workers. Needs M3b merged. Width: scaffold 1, code 12, code-2 1, test 8, review 2. 24 tasks (`print.sc`/`print-types.sc` moved to M3e task E08 because they need M2e). Tests in this stage avoid `match` with general patterns and use only identifier or `_` binders in `or else (e)` (full patterns are covered by M3e's recovery corpus once M3c is merged).
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -749,7 +778,7 @@ Pool: 5 workers. Needs M3b merged. Width: scaffold 1, code 12, code-2 1, test 7,
 | D02 | code | CREATE `src/sema/autoderef.c`: resolution order of Q155, built-in steps, at most one `Deref` step | D01 | `make -C compiler` |
 | D03 | code | CREATE `src/sema/deref_adj.c`: `&g`, `^g`, `*g` through `Deref`/`DerefMut`; the `deref_adjust` checker for its dispatch slot | D01 | `make -C compiler` |
 | D04 | code | CREATE `src/sema/adjust.c`: the receiver table of §6.7 as data plus `recv_adjust`; each cell holds the adjustment node or the error code and the reporting milestone (Requirement 30) | D01 | `make -C compiler` |
-| D05 | code | CREATE `src/sema/method.c`: method call lookup (aliases, `gc`/`str` constructors, field-before-method Q128, visibility, `drop` by name), rewrite to the qualified call; `TY_PARAM` receiver through `tc_param_route`; `DynHooks.method` first when installed | D01 | `make -C compiler` |
+| D05 | code | CREATE `src/sema/method.c`: method call lookup (aliases, `gc`/`str` constructors, `vec`/`mask` receivers and `vec(T, N).splat` through `vec_method_lookup`, field-before-method Q128, visibility, `drop` by name), rewrite to the qualified call; `TY_PARAM` receiver through `tc_param_route`; `DynHooks.method` first when installed | D01 | `make -C compiler` |
 | D06 | code | CREATE `src/sema/index.c`: `x[k]` value/shared/exclusive contexts, built-in array/slice/str, library `Index*`, constant bounds; `TY_PARAM` base through `tc_param_route`; `DynHooks.index` first when installed, with the assignment-target flag (nested writes too) | D01 | `make -C compiler` |
 | D07 | code | CREATE `src/sema/index_set.c`: `x[k] = e`, `IndexSet`/`get_mut` forms, compound assignment on index places | D01 | `make -C compiler` |
 | D08 | code | CREATE `src/sema/range_idx.c`: range indexing, base rule Q139, E306, `AsSlice*`/`AsStr`, constant ranges | D01 | `make -C compiler` |
@@ -766,7 +795,8 @@ Pool: 5 workers. Needs M3b merged. Width: scaffold 1, code 12, code-2 1, test 7,
 | D18 | test | CREATE `tests/forloop/` (range, array, slice, `str`, `^s`, user `Iterator` and `IntoIter` types through `satisfy` items, forwarding through `mut`, E505) | D12, D13, D24 | `sh compiler/tests/run.sh forloop` |
 | D20 | test | CREATE `tests/desugar/` (one golden dump per sugar form, for the reader of M5; includes labelled `for` with `break`/`continue`) | D09–D12, D24 | `sh compiler/tests/run.sh desugar` |
 | D23 | test | CREATE `tests/unit/test_tc_hooks_sugar.c`: `TcGenHooks.param_use` reached from method, index and `for`; `DynHooks` method and index (uses `tyfix.h`) | D05, D06, D12, D24 | `make -C compiler test-unit ONLY=test_tc_hooks_sugar` |
-| D21 | review | review of Q140, Q139, Q155 against the dumps | D14–D18, D20, D23 | `make -C compiler test` |
+| D25 | test | CREATE `tests/vecmethods/` (`// q: Q202`): `splat`, `select`, `load`/`store`, `load_unchecked` outside `unsafe` flagged in the dump, `shuffle` with constant indices and E331 (run-time index, out of range), `to_array`, `reduce_add`, `reduce_add_ordered`, `fma`, `min`/`max`, `mask.all`/`any` | D05, D24 | `sh compiler/tests/run.sh vecmethods` |
+| D21 | review | review of Q140, Q139, Q155 against the dumps | D14–D18, D20, D23, D25 | `make -C compiler test` |
 | D22 | review | review of `?`/`or`/`for` against errors.md §2, §8.5, Q85, Q126, Q169, Q185 | D14–D18, D20, D23 | `make -C compiler test` |
 
 Critical path: D01 → D13 → D24 → D17/D18 → D22.
@@ -780,23 +810,25 @@ Pool: 3 workers. After M3c, M3d and M2e are merged. Width: code 5, test 2, revie
 | E01 | code-1 | EDIT `src/sema/tc.c`: an unfilled M3c/M3d dispatch slot becomes an internal abort (every slot is filled by `reg_c.c`/`reg_d.c`); E399 stays only for the `TcGenHooks` defaults and unregistered extension kinds | M3c, M3d | `make -C compiler` |
 | E02 | code-1 | CREATE `docs/typer.md` (pipeline, hook list for M4, M9, M10 (`tc_set_gen_hooks`, `tc_set_sat_host`, `tc_set_dyn_hooks`, `tc_register_ext`, the `typeck` plugin), dump format, use modes, how to add a construct) | M3c, M3d | `make -C compiler` |
 | E03 | code-1 | EDIT `docs/spec-issues.md`: append every item of "Open questions" with the reading implemented | M3c, M3d | `make -C compiler` |
-| E04 | code-1 | CREATE `tests/qrows.d/m3.txt` (the only M3 waiver file): `Qn due M3` for every row of Requirement 39, `Qn n/a` rows with no typer effect and `Qn due Mk` rows whose tests arrive later | M3c, M3d | `STRICT=1 DUE=M3 make -C compiler qcheck` |
+| E04 | code-1 | CREATE `tests/qrows.d/m3.txt` (the only M3 waiver file): `Qn due M3` for every row of Requirement 39 and for Q199, Q200, Q202 (`Q205 due M5`: `Held` loans and variance are M5's), `Qn n/a` rows with no typer effect and `Qn due Mk` rows whose tests arrive later | M3c, M3d | `STRICT=1 DUE=M3 make -C compiler qcheck` |
 | E05 | code-1 | EDIT `docs/architecture.md`: typer section and the hook-registration table | M3c, M3d | `make -C compiler` |
 | E06 | test | CREATE `tests/recovery/` (one function with several independent errors per construct class, errors inside `?`, patterns and closures; exactly the listed diagnostics, no cascades) | E01 | `sh compiler/tests/run.sh recovery` |
 | E08 | test | CREATE `tests/examples/` (mode `typeck`) with copies of `print.sc` and `print-types.sc` (using M2's shared stub `tests/lib/std/str.sc`) and `// dump: hir` goldens (Requirement 40) | E01, M2e | `sh compiler/tests/run.sh examples` |
-| E07 | review | final review: requirements 1–49 checklist, `make -C compiler test` under GCC and Clang, ASan/UBSan | E06, E08 | `make -C compiler test` |
+| E07 | review | final review: requirements 1–55 checklist, `make -C compiler test` under GCC and Clang, ASan/UBSan | E06, E08 | `make -C compiler test` |
 
 ### Parallel width and pools
 
 | Stage | Batch widths (scaffold / code / test / review) | Pool | Can run with |
 |---|---|---|---|
-| M3a | 1 / 8 + 5 / 10 / 2 | 6 | M1, M2 (and M0 gaps closed) |
-| M3b | 4 / 12 + 16 / 8 / 2 | 6 | M2e, M4a |
+| M3a | 1 / 9 + 5 / 11 / 2 | 6 | M1, M2 (and M0 gaps closed) |
+| M3b | 4 / 15 + 17 / 12 / 2 | 6 | M2e, M4a |
 | M3c | 1 / 13 + 1 / 7 / 2 | 5 | M3d, M4a |
-| M3d | 1 / 12 + 1 / 7 / 2 | 5 | M3c, M4a |
+| M3d | 1 / 12 + 1 / 8 / 2 | 5 | M3c, M4a |
 | M3e | 0 / 5 / 2 / 1 | 3 | M4b |
 
-Total 123 tasks (M3a 26, M3b 42, M3c 24, M3d 23, M3e 8). Stage prerequisites: M3a needs M0a, M0b; M3b needs M3a, M2d; M3c needs M3b, M2c; M3d needs M3b; M3e needs M3c, M3d, M2e. M4b needs M3d (decision R3-10). Maximum width in one batch: 16 (M3b code-2), run with a pool of 6, so about three rounds.
+Total 134 tasks (M3a 28, M3b 50, M3c 24, M3d 24, M3e 8). Stage prerequisites: M3a needs M0a, M0b; M3b needs M3a, M2d; M3c needs M3b, M2c; M3d needs M3b; M3e needs M3c, M3d, M2e. M4b needs M3d (decision R3-10). Maximum width in one batch: 17 (M3b code-2), run with a pool of 6, so about three rounds.
+
+Adopted proposals (Q199, Q200, Q202, Q205) add A27–A28, B43–B50 and D25 and extend A02, A06, A08, A20, B01, B05, B06, B08, B09, B15–B17, C14, C20, D05, E04 and E07.
 
 **Critical path of the milestone:** A01 → A02 → A11 → (M2d) → B01 → B11 → B28 → B29 → B31 → C06/C07 → C16 → C22 → E01 → E06 → E07.
 
@@ -821,3 +853,5 @@ Each goes to `docs/spec-issues.md` (task E03) with the reading implemented.
 15. **`for x in e` element mode.** §8.5 says `x` is a copy "when the element type is `Copy`, and `ref(_, T)` otherwise" for arrays, slices and `str`, while the iterator form consumes. For an array *value* (not a place) that is not `Copy` the loop would have to move elements out; implemented: E300 asking for `&e` (provisional code, R3-9).
 16. **`void` is Copy and Zeroable** (Requirement 6). §9.8's Copy list says "every primitive" and §6.1's Zeroable list does not name `void`; implemented as Copy and Zeroable because `void` has no value to copy or zero.
 17. **`<` on `bool`.** **Decided (R3-5):** `bool` has no `PartialOrd`/`Ord`; `<` on `bool` is E505 through the Q140 rewrite.
+18. **`Held` and `Zeroable`.** Q205 says `Held` has no data and is not `Copy`; it does not say whether it is `Zeroable`. Implemented: `Zeroable` (a zeroed value of a type with no data is that value), so structs holding a `Held` field stay `Zeroable` when their other fields are.
+19. **`vec`/`mask` methods are typed by M3's built-in table** (`vec_methods`), not by prelude declarations: they are generic over lane type and count, and M3 types them without M4. M4's prelude declares no `vec` methods.

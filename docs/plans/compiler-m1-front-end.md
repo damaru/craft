@@ -69,13 +69,19 @@ Conformance:
 24. Every file of `experiments/prototype/tests/grammar/` is ported (Design, "Prototype tests"): the 77 `err_*` cases expect the same code and line, the 15 `ok_*` cases and the 104 former `unsup_*` cases parse, with `.ast` goldens regenerated once and reviewed against the old dumps. Parent requirement 5 ("passes unchanged") is read this way, accepted by the user (R1-D2): goldens are regenerated once, the 104 `unsup_*` E499 cases become `ok_` parse tests, and cases that use a form the grammar retired (`ok_items.sc:60`) are rewritten and listed in the stage report.
 25. Every file in `spec/examples/*.sc` (5) and `book/examples/**/*.sc` (39) parses with exit 0.
 26. Each of E100–E117 has at least one `err_` test per distinct trigger named in language.md §15.2 (E110, E115, E116, E117 are new; the prototype has none), checking code, line and column.
-27. Each Annex A row named in this plan with an observable syntactic effect (Q101, Q103–Q113, Q120, Q121, Q126, Q134, Q141, Q146, Q147, Q149, Q151, Q152, Q153, Q156, Q157, Q164, Q167) appears in at least one test header as `// q: Qnnn` (the tag `make qcheck` of M0 reads), and `tests/qrows.d/m1.txt` lists each of them as `Qn due M1` (rows M1 cannot test as `Qn due Mk` with a reason), so `make qcheck STRICT=1 DUE=M1` checks them (R1-D8).
+27. Each Annex A row named in this plan with an observable syntactic effect (Q101, Q103–Q113, Q120, Q121, Q126, Q134, Q141, Q146, Q147, Q149, Q151, Q152, Q153, Q156, Q157, Q164, Q167, Q199, Q200, Q202, Q204, Q205) appears in at least one test header as `// q: Qnnn` (the tag `make qcheck` of M0 reads), and `tests/qrows.d/m1.txt` lists each of them as `Qn due M1` (rows M1 cannot test as `Qn due Mk` with a reason), so `make qcheck STRICT=1 DUE=M1` checks them (R1-D8).
 28. Build and test follow M0's build layout contract: `src/syntax/*.c` compile into `$(B)/libcomp.a` by M0's wildcard (no per-area archive, no `-I` additions); `mk/syntax.mk` only adds `$(B)/tools/scparse` to `ALL_TARGETS` and the script suite to `TEST_TARGETS`; unit tests build to `$(B)/unit/test_X` and run with `make -C compiler test-unit ONLY=test_X`; M1 does not edit the Makefile; `make -C compiler test` runs the unit tests and, through M0's `tests/run.sh`, the `lex` and `grammar` areas plus the `examples` and `trunc` scripts; everything builds with `-std=c11 -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined` under GCC and Clang and runs with no sanitizer report.
 29. Parsing is linear: no backtracking beyond bounded lookahead (a single forward scan to the matching close bracket for the `(` and `[` decisions of Req 11 is allowed because each token is scanned a bounded number of times per nesting level; the scans are memoised per open bracket, see Design). A 50,000-line generated file parses in under 2 seconds in a `-O0` sanitizer build.
 30. Syntax errors are all reported (language.md §15.1): after a syntax error the parser resynchronises at the next statement, item or closing-delimiter boundary and continues, so a file with N independent syntax errors yields N diagnostics, each with its own code, line and column. Cascades are suppressed: no second diagnostic at the token of the previous one, none until at least one token was consumed after recovering, and at most `ParseOpts.max_errors` (default 50) per file, after which a note `too many syntax errors` is attached with `diag_note` to the last diagnostic and the file ends. A file with any lexical or syntax error still yields no tree (`parse_file` returns NULL).
 31. `ast_splice_subst(ast, tmpl, org, binds, n)` clones `tmpl` like `ast_splice_clone` and replaces each `NK_SPLICE` whose name matches a binding by the bound node (single positions) or the bound node list (Q152 list positions); the first use of a binding in one expansion inserts the bound node as given (it keeps its own id, span and origin, which M2's hygiene reads), and every further use inserts `ast_splice_clone(bound, org)` (fresh ids, same spans, origin chained to the bound node's), so no node is shared and Requirements 19, 20 and 23 hold.
 32. Test items (R1-D3): `test <expr> <block>` parses with any expression as the name (`NK_TEST.a`; normally an `NK_STRING`), and a `test` item is accepted wherever an item or a statement may appear; M2 reports E212 (non-literal name) and E213 (test item not at top level). `by test(...)` stays a discharge (Requirement 11).
 33. `diverges` is accepted only in the result of a run-time `fn` signature (including foreign and exported functions); on a `fn @` and on a requirement operation it is E114 (R1-D7; the second is recorded in spec-issues because Q149 gives no code).
+34. Adopted proposals Q199, Q200, Q202, Q204, Q205 (syntax only; meaning is M2/M3):
+    - `typeof` is a contextual word: in a type position, `typeof` immediately followed by `(` parses `typeof(expr)` as `NK_TY_TYPEOF` whose child is a value expression (any expression, parsed with `p_expr`); elsewhere `typeof` is an identifier. `typeof` without `(` in a type position is an ordinary type name.
+    - `enum E: T { ... }`: an optional `: type` after the enum head (after generics, before `where`) fills `NK_ENUM.underlying`; each variant may end with `= expr`, filling `NK_VARIANT.value`, also on a variant with a payload (whether that is allowed is M3's E327).
+    - `vec(T, N)` and `mask(N)` need no new node: they are type applications with expression type arguments (`NK_TY_APP`, Q109); `vec`/`mask` stay identifiers elsewhere. Integer arithmetic over const parameters in a type argument (`TensorView(a, T, R - 1)`, Q205) is an expression type argument and already parses.
+    - Pragmas with nested or string arguments parse through the generic `NK_PRAGMA` args: `pragma(fp(contract))`, `pragma(fp(reassoc))`, `pragma(no_restrict)`, `pragma(target_features("avx2", "fma"))`, `pragma(inline)`, `pragma(section(".data"))`; checking names and placement is M2.
+    - The reserved names of Q204 (`f16`, `simd`, `restrict`, `shared`, …) and the prelude name `Held` are identifier tokens; M2 reports E209 "reserved". The keyword list stays 39 (Requirement 2).
 
 ## Design / Approach
 
@@ -318,9 +324,9 @@ X(NK_CONST,      "const",       "type","init","","","", "","",      AUX_NONE) /*
 X(NK_VAR,        "var",         "type","init","","","", "","",      AUX_NONE) \
 X(NK_STRUCT,     "struct",      "generics","where","","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;` */ \
 X(NK_UNION,      "union",       "generics","where","","","", "fields","", AUX_NONE) \
-X(NK_ENUM,       "enum",        "generics","where","","","", "variants","", AUX_NONE) \
+X(NK_ENUM,       "enum",        "generics","where","underlying","","", "variants","", AUX_NONE) /* underlying: `: T` type or NULL (Q200) */ \
 X(NK_FIELD,      "field",       "type","","","","", "","",          AUX_NONE) /* name */ \
-X(NK_VARIANT,    "variant",     "","","","","", "payload","",       AUX_NONE) /* name */ \
+X(NK_VARIANT,    "variant",     "value","","","","", "payload","",  AUX_NONE) /* name; value: `= e` expression or NULL (Q200) */ \
 X(NK_TYPE_ALIAS, "type-alias",  "generics","type","","","", "","",  AUX_NONE) \
 X(NK_GENERICS,   "generics",    "","","","","", "params","",        AUX_NONE) \
 X(NK_GPARAM,     "gparam",      "type","","","","", "bounds","",    AUX_GPARAM) /* name; type for `const N: T`; bounds: lifetimes of `a: lifetime + b` */ \
@@ -356,6 +362,7 @@ X(NK_TY_TUPLE,   "ty-tuple",    "","","","","", "elems","",         AUX_NONE) \
 X(NK_TY_FN,      "ty-fn",       "result","","","","", "params","",  AUX_NONE) \
 X(NK_TY_RESULT,  "ty-result",   "ok","err","","","", "","",         AUX_NONE) \
 X(NK_TY_HOLE,    "ty-hole",     "","","","","", "","",              AUX_NONE) \
+X(NK_TY_TYPEOF,  "ty-typeof",   "expr","","","","", "","",          AUX_NONE) /* typeof(e) in type position (Q199); expr is a value expression */ \
 X(NK_LIFETIME,   "lifetime",    "","","","","", "","",              AUX_NONE) /* name = "static" */ \
 X(NK_DYN_BOUND,  "dyn-bound",   "","","","","", "bounds","",        AUX_NONE) /* NK_PATH | NK_LIFETIME */ \
 /* expressions */ \
@@ -775,7 +782,7 @@ Batch widths: scaffold 6, code-1 14, code-2 2 (A30, A31; the unit tests A40–A4
 | B02 | scaffold | `tests/unit/parse_util.h` CREATE: `parse_dump(const char *src, ParseCat cat, unsigned opts)` returning a malloc'd dump string through `open_memstream`; `parse_err(src, cat, &code, &line, &col)`; `CHECK_DUMP(src, cat, expected)` macro | M1a merged | `mk hdrcheck` (header compile) |
 | B10 | code-1 | `src/syntax/parse_core.c` EDIT (replaces the A22 stub, merged with M1a): `p_peek … p_leave`, `p_fail` (report if `p_should_report`, longjmp to `p->rec`), bracket-partner table, category dispatch of `parse_tokens` (`opts.splices`, `opts.dynamic`), `parse_file` (BOM skip, lex, bail on lexical errors, file pragma and `NF_DYNAMIC` on `NK_FILE`), `parse_buffer`, depth guard | B01, A22 | `mk` |
 | B11 | code-1 | `src/syntax/parse_ct.c` CREATE: `p_when`, `p_quote`, `p_toktree` (E104), `p_splice` (E103 unless `p->splices`), `eager_branches` | B01 | `mk` |
-| B12 | code-1 | `src/syntax/parse_type.c` CREATE: `p_type`, `p_cast_type`, `p_path`, prefix types, tuple/grouping/function type, `T or E` (E106), `_` | B01 | `mk` |
+| B12 | code-1 | `src/syntax/parse_type.c` CREATE: `p_type`, `p_cast_type`, `p_path`, prefix types, tuple/grouping/function type, `T or E` (E106), `_`, `typeof(expr)` as `NK_TY_TYPEOF` (Requirement 34) | B01 | `mk` |
 | B13 | code-1 | `src/syntax/parse_targ.c` CREATE: `p_type_arg`, `p_type_args`, expression type arguments, `dyn_bound`, `static`, `p_type_start` | B01 | `mk` |
 | B14 | code-1 | `src/syntax/parse_bin.c` CREATE: `p_expr`, `p_cond_expr`, `p_lor_level`, binary levels, bit chains (E108), non-associative comparison and `or` (E106), `or else` handler, assignment-in-expression check (E107) | B01 | `mk` |
 | B15 | code-1 | `src/syntax/parse_unary.c` CREATE: `p_unary`, `p_postfix`: prefix ops, `as`, call, index, range index, `.ident`, `.int`, `?`, struct literal and `nostruct` (E105), `NF_PAREN` bookkeeping | B01 | `mk` |
@@ -792,18 +799,18 @@ Batch widths: scaffold 6, code-1 14, code-2 2 (A30, A31; the unit tests A40–A4
 | B33 | code-2 | `src/syntax/parse_loop.c` CREATE: `p_while`, `p_for` (both forms), `p_decreases` | B01 | `mk` |
 | B34 | code-2 | `src/syntax/parse_item.c` CREATE: `p_file` (item-level recovery point per item, `SYNC_ITEM`), `p_item`, `p_item_body`, item pragmas and the file pragma, imports and bare paths, const/var items (E116), `test` item with any expression as name (Requirement 32), item-level call and `when` | B01 | `mk` |
 | B35 | code-2 | `src/syntax/parse_gen.c` CREATE: `p_generics`, `p_gparam`, `p_where`, `p_type_head` | B01 | `mk` |
-| B36 | code-2 | `src/syntax/parse_decl.c` CREATE: struct/enum/union/alias, `where` (Q156), intrinsic `struct S;` (E116) | B01 | `mk` |
+| B36 | code-2 | `src/syntax/parse_decl.c` CREATE: struct/enum/union/alias, `where` (Q156), intrinsic `struct S;` (E116), enum `: T` underlying type and variant `= expr` values (Requirement 34) | B01 | `mk` |
 | B37 | code-2 | `src/syntax/parse_fn.c` CREATE: `p_fn`, `p_params`, `diverges` (Q149; on `fn @` E114, Requirement 33), rest parameters (Q167, E117), `...`, `fn @` (E112/E116), extern block, export fn | B01 | `mk` |
 | B38 | code-2 | `src/syntax/parse_contract.c` CREATE: `p_contracts`, `p_discharge`, test domains | B01 | `mk` |
 | B39 | code-2 | `src/syntax/parse_req.c` CREATE: `p_requirement` (`diverges` on an operation E114, Requirement 33), `p_satisfy`, `p_satisfy_ahead`, `p_law` | B01 | `mk` |
-| B50 | test | `tests/unit/test_parse_types.c` CREATE: every §2.5 form (via `--cat type`), E111, E106, `NF_PAREN` | B12, B13 | `mk test-unit ONLY=test_parse_types` |
+| B50 | test | `tests/unit/test_parse_types.c` CREATE: every §2.5 form (via `--cat type`), `typeof(e)` and `typeof` as a plain type name, E111, E106, `NF_PAREN` | B12, B13 | `mk test-unit ONLY=test_parse_types` |
 | B51 | test | `tests/unit/test_parse_expr.c` CREATE: the levels table of language.md §7.1, `as` binding, E106/E107/E108, range index and borrows (Q106, Q134), `?`, `or else`, struct literal and E105 | B14, B15 | `mk test-unit ONLY=test_parse_expr` |
 | B52 | test | `tests/unit/test_parse_prim.c` CREATE: literals, `sizeof`/`alignof` (Q146), quantifiers (Q151) vs identifiers `exists`, array literals (Q164 all forms), tuple/closure/grouping (Q107, Q108), dyn literals (Q101) | B16, B17, B18 | `mk test-unit ONLY=test_parse_prim` |
 | B53 | test | `tests/unit/test_parse_args.c` CREATE: Q109 neutral arguments, `[N]T` vs `[e]`, `_`, `&[]T`, fn types, expression type args | B19, B13 | `mk test-unit ONLY=test_parse_args` |
 | B54 | test | `tests/unit/test_parse_pat.c` CREATE | B20 | `mk test-unit ONLY=test_parse_pat` |
 | B55 | test | `tests/unit/test_parse_stmt.c` CREATE: statements, tail rule, labels, defer forms, for forms, decreases, asm/goto | B30–B33 | `mk test-unit ONLY=test_parse_stmt` |
 | B56 | test | `tests/unit/test_parse_ct.c` CREATE: `when` chains and expression-position `else`, token-tree capture and E104, splices (E103 outside, nodes in `parse_tokens`), sequence splice positions (Q152), `eager_branches`, `select` | B11, B21, B32 | `mk test-unit ONLY=test_parse_ct` |
-| B57 | test | `tests/unit/test_parse_item.c` CREATE: items, pragmas and placement of the file pragma, imports and bare paths (Q157), E116 with and without `compiler_unit`, `where` (Q156), `diverges` (Q149, E114 on `fn @`), `test` items with a non-literal name and at statement level, rest parameters and E117, methods and type heads, extern/export | B34–B37 | `mk test-unit ONLY=test_parse_item` |
+| B57 | test | `tests/unit/test_parse_item.c` CREATE: items, enum `: T` and `= e` (Q200), nested and string pragma arguments, pragmas and placement of the file pragma, imports and bare paths (Q157), E116 with and without `compiler_unit`, `where` (Q156), `diverges` (Q149, E114 on `fn @`), `test` items with a non-literal name and at statement level, rest parameters and E117, methods and type heads, extern/export | B34–B37 | `mk test-unit ONLY=test_parse_item` |
 | B58 | test | `tests/unit/test_parse_req.c` CREATE: requirement, satisfy (generic, unsafe), laws, discharges, contracts, `satisfy(` call vs declaration | B38, B39 | `mk test-unit ONLY=test_parse_req` |
 | B59 | test | `tests/unit/test_parse_ids.c` CREATE: over the spec examples (path from `argv`/env `SC_ROOT`): ids unique and dense, spans nested, `ast_visit` set equals id range, two parses give identical dumps, `parse_tokens` sets `org` | B10 | `mk test-unit ONLY=test_parse_ids` |
 | B60 | test | run `tests/grammar/examples.sh` and `trunc.sh` over the examples and truncations, fix nothing; write the failures to the task report for the fix batch | all code | report written |
@@ -815,7 +822,7 @@ Batch widths: scaffold 2, code-1 13, code-2 10, test 12, review 2. Recommended p
 
 Inherently sequential: `parse_core.c` (B10) is the one file all others call; no task depends on its body, only on the header.
 
-### Stage M1c: conformance suite. 35 tasks, pool 6
+### Stage M1c: conformance suite. 36 tasks, pool 6
 
 M1c tasks write only files under `tests/grammar/`, `tests/lex/` and `tests/qrows.d/m1.txt`. Its `[scaffold]` and `[code-1]` batches can run beside M1b (authoring only). Each task reads the relevant spec text and writes cases from it, then (after M1b) runs `scparse` over them and reports every disagreement as a finding. It does not change the parser. Findings go in the task result; the review task is the only editor of `compiler/docs/spec-issues.md`.
 
@@ -830,7 +837,7 @@ M1c tasks write only files under `tests/grammar/`, `tests/lex/` and `tests/qrows
 | C15 | code-1 | Q156 `where` on struct/enum/union with generics, constraint forms `R(T)` and `T: R`, errors | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C16 | code-1 | Q149 `diverges`: fn, foreign, export (ok); `fn @` and requirement op (E114, Requirement 33); with/without contracts, `-> diverges` error | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C17 | code-1 | expression type arguments: `eq(u32, dbl(n) + 0, n + n)`, `xs[0]`, lifetimes, holes, `static`, `dyn` bounds | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
-| C18 | code-1 | Q112/§1.4 contextual words as identifiers: one `ok_ctx_<word>.sc` per word (about 22) | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
+| C18 | code-1 | Q112/§1.4 contextual words as identifiers: one `ok_ctx_<word>.sc` per word (about 25, including `typeof`, `vec`, `mask` outside type position) | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C19 | code-1 | reserved words: generated `err_reserved_<word>.sc` for each of the 39 words (E113, `switch` E109), generator script `tests/grammar/gen_reserved.sh` | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C20 | code-1 | E100–E103 `err_`: invalid character, non-ASCII, unterminated string/char/comment, bad escapes, E101 forms, E102 overflow, E103 forms, with column checks | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C21 | code-1 | E104–E110 `err_`: E104 in quote and untaken `when` (all bracket kinds), E105 (name, qualified, generic head), E106 (comparison, `or`, type `or`), E107, E108, E109, E110 (`#include`, `#define`, `#if`) | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
@@ -851,6 +858,7 @@ M1c tasks write only files under `tests/grammar/`, `tests/lex/` and `tests/qrows
 | C50 | code-2 | generate and review the `.ast` goldens of C25's `ok_dis_*` cases | M1b, C25 | same |
 | C47 | code-2 | examples: golden `.ast` for the 5 spec examples under `tests/grammar/examples/`, the run over all 44 files; list every failure with line | M1b, C01 | `sh compiler/tests/grammar/examples.sh` |
 | C48 | code-2 | `tests/grammar/gen_big.sh` CREATE and the linear-time check of requirement 29 (50,000 generated lines, 2 s budget) | M1b, C01 | script exits 0 |
+| C28 | code-1 | Q199/Q200/Q202/Q204/Q205 syntax (Requirement 34): `ok_typeof_*.sc` (in params, fields, results, `typeof(^x)`, nested in `ref(a, typeof(e))`), `ok_enum_repr_*.sc` (`: u8`, `: c_int`, alias, `= e` with constants and negative values, payload enum with `: T`), `ok_vec_type.sc` (`vec(f32, 8)`, `mask(8)`), `ok_const_arith_targ.sc` (`T(a, U, R - 1)`), `ok_pragma_attr_*.sc` (`fp(contract)`, `fp(reassoc)`, `no_restrict`, `target_features("avx2")`, `inline`, `section(".data")`), `ok_reserved_names_parse.sc` (reserved names parse as identifiers; M2 rejects them), each with `// dump: ast` and `// q:` tags | C01 | `sh compiler/tests/grammar/lint_headers.sh` |
 | C60 | test | `tests/qrows.d/m1.txt` CREATE (the only M1 waiver task: `Qn due M1` for each row of Requirement 27 that M1 covers, `Qn due Mk` with a reason for the rest) and `tests/grammar/check_codes.sh` CREATE (every code E100–E117 appears in an `// expect:` line; no header key outside M0's directives and `grammar`); run qcheck for M1's rows | C10–C50 | `sh compiler/tests/grammar/check_codes.sh && make -C compiler qcheck STRICT=1 DUE=M1` |
 | C61 | test | clean build and full test under `CC=clang` and `CC=gcc`: `mk clean && mk test` both; report sanitizer findings | C40–C50 | `mk clean && mk test && mk clean && make -C compiler CC=clang test` |
 | C62 | test | count check against the prototype: at least 77 `err_`, 15 + 104 `ok_` cases present; golden count equals ok-with-ast count | C40–C50 | script exits 0 |
@@ -861,7 +869,7 @@ Batch widths: scaffold 1, code-1 18, code-2 11, test 3, review 2. Recommended po
 
 ### Whole milestone
 
-Total 108 tasks in three stages (34 + 39 + 35), widest batch 18 tasks (M1c code-1), most batches 9–14. Critical path of the milestone: `ast.h` (A03) → AST core and lexer (A14, A16, A11) → parse stage (A31) → parser state header (B01) → expression core (B10, B14, B15, B16) → statement and item tasks (B30–B39) → parser tests (B50–B59) → port and triage (C40–C48) → full test (C61) → review (C70). Fix batches follow each review and are not planned here.
+Total 109 tasks in three stages (34 + 39 + 36), widest batch 19 tasks (M1c code-1), most batches 9–14. Critical path of the milestone: `ast.h` (A03) → AST core and lexer (A14, A16, A11) → parse stage (A31) → parser state header (B01) → expression core (B10, B14, B15, B16) → statement and item tasks (B30–B39) → parser tests (B50–B59) → port and triage (C40–C48) → full test (C61) → review (C70). Fix batches follow each review and are not planned here.
 
 Fallback if the pool is small: M1b code tasks have no dependencies on each other, so they can be run in any order; ship the stage when every `test_parse_*` passes.
 

@@ -4,7 +4,7 @@ Status: draft (reviews R1 and R5 applied, decisions R5-1 to R5-12)
 Workspace: existing (`compiler/`, C11; M0 done, M1-M9 planned)
 Parent: `docs/plans/safec-compiler.md` (milestone M10; Requirements 27, 28, 30 as split by decision R5-3; Requirement 4 for the Q-row index)
 Depends on: the M0-M9 plans (`docs/plans/compiler-m0-scaffold.md` ... `compiler-m9-concurrency.md`). Every name taken from them is listed under "Assumed from MK" with the owning plan.
-Related: `spec/dyn.md`, `spec/lib/dyn.md`, `spec/lib/json.md`, `spec/lib/test.md`, `spec/language.md` Annex A (184 rows), `spec/modules-and-tooling.md` §5, `spec/bindings.md` §1.7, §4, `spec/examples/*.sc`, `book/examples/**`
+Related: `spec/dyn.md`, `spec/lib/dyn.md`, `spec/lib/json.md`, `spec/lib/test.md`, `spec/language.md` Annex A (203 rows), `spec/modules-and-tooling.md` §5, `spec/bindings.md` §1.7, §4, `spec/examples/*.sc`, `book/examples/**`
 
 ## Problem
 
@@ -12,8 +12,8 @@ M10 closes the compiler. Four things are still missing after M9:
 
 1. **Dynamic files do not exist.** `pragma(dynamic)` (`spec/dyn.md` §3, Q101) needs two things the compiler has never had: the `Dyn` value type with its C runtime (16-byte tagged union, insertion-ordered maps, exact `Int`/`Float` comparison, `<safec_dyn.h>` host API, `spec/dyn.md` §2, §4, `spec/lib/dyn.md` §6) and the desugaring of `spec/dyn.md` §3 rules 1-4 (default type `Dyn`, implicit boxing, `list[...]`/`map{...}`, dynamic operators, truthiness, method and property dispatch, nested-write rewrite, gradual typing). `std/json` (`spec/lib/json.md`) is the first real consumer.
 2. **`safec test` does not exist.** `test "name" { ... }` items parse (M1) and are checked structurally (M2, E211-E213), but nothing compiles, collects or runs them. The runner (`spec/lib/test.md` §6.4-§6.5, Q158) needs a generated driver, per-test child processes with a record pipe, timeouts, TAP output, an in-process fallback with "not run" reporting, and a minimal `std/test` (`fail`, `skip`).
-3. **Annex A is not audited.** Annex A has 184 rows (Q1-Q13, Q18-Q158, Q160-Q186, Q-P1..Q-P3). M1-M9 declare and test the rows they own (`tests/qrows.d/<milestone>.txt`); the rows nobody declares are due at M10 (index rule 3), and nothing yet checks the whole table.
-4. **The examples have never been run.** `spec/examples/` (5 files) and `book/examples/` (39 files in 13 directories) carry no machine-readable expected output; their chapters state almost none (`book/ch01-introduction.md:7` is the only explicit one). Many examples import library modules (`std/io`, `std/str`, `std/vec`, ...) that only the library plan provides.
+3. **Annex A is not audited.** Annex A has 203 rows (Q1-Q13, Q18-Q158, Q160-Q186, Q187-Q205, Q-P1..Q-P3; Q187-Q198 record the plan-review decisions, Q199-Q205 the adopted proposals). M1-M9 declare and test the rows they own (`tests/qrows.d/<milestone>.txt`); the rows nobody declares are due at M10 (index rule 3), and nothing yet checks the whole table.
+4. **The examples have never been run.** `spec/examples/` (6 files, with `tensor.sc` from Q205) and `book/examples/` (39 files in 13 directories) carry no machine-readable expected output; their chapters state almost none (`book/ch01-introduction.md:7` is the only explicit one). Many examples import library modules (`std/io`, `std/str`, `std/vec`, ...) that only the library plan provides.
 
 ## Goal
 
@@ -81,14 +81,14 @@ Numbered, each checkable with yes/no.
 
 ### Q-row coverage (stages M10e, M10f, M10g)
 
-31. The row universe (184 ids) is read from `spec/language.md` by M0's `qcheck`. `make qrows-sync` (M10) is a drift report: every id is in exactly one of the 43 group lists of `tests/qrows-m10/areas.txt`.
+31. The row universe (203 ids) is read from `spec/language.md` by M0's `qcheck`. `make qrows-sync` (M10) is a drift report: every id is in exactly one of the 47 group lists of `tests/qrows-m10/areas.txt`.
 32. Rows declared `due Mk` or `n/a` by another milestone's `tests/qrows.d/<mk>.txt` (for example the M7 rows Q46, Q87-Q92, Q96, Q98, Q146, Q149, Q151, Q178, Q-P1..Q-P3 and M7's `Q124 n/a`) are **audited** by the group that lists them: the task checks with `tests/tools/qrows_of.sh` that each is tagged or waived and records a missing one in `compiler/docs/m10-gaps.d/<group>.md` with the owning milestone; it writes no test and no waiver for it. Every other row is due M10 (index rule 3).
 33. Every row due M10 is tagged by at least one test or waived in the group's own `tests/qrows.d/m10-<group>.txt` (M0's line format `Qn n/a reason`). A waiver is allowed only for a row with no run-time, layout or diagnostic effect, cites the Annex A clause it relies on, and a group writes at most two; a second reader confirms each (F91, G91).
 34. A test that finds a compiler bug is kept and marked with M0's `// xfail: bug:<group>-<n>` directive; Q-row tasks never edit `compiler/src/`. Fixing is bounded: after each of M10f, M10g and M10h the orchestrator adds at most three fix batches, each fix task names the owning milestone's file it changes (and is briefed from that milestone's plan); an `xfail` left after the third batch is escalated to the user with the list, not worked around.
 
 ### Examples and conformance (stage M10h)
 
-35. Every file of `spec/examples/` (5) and `book/examples/` (39) has a manifest `tests/examples/<same relative path>.expect` giving either `run` (expected stdout, exit status, optional stdin, args, files, extra C, support units) or `error: Ennn line N`, or `compile` (a unit without `main`, `spec/examples/map.sc`), plus `needs:` naming every `std` module it imports that the toolchain does not ship.
+35. Every file of `spec/examples/` (6) and `book/examples/` (39) has a manifest `tests/examples/<same relative path>.expect` giving either `run` (expected stdout, exit status, optional stdin, args, files, extra C, support units) or `error: Ennn line N`, or `compile` (a unit without `main`, `spec/examples/map.sc`), plus `needs:` naming every `std` module it imports that the toolchain does not ship.
 36. Support files an example needs but the spec does not ship live in `tests/examples/support/`: the `http_client.sc` stub that `json_rpc.sc` includes (`spec/examples/json_rpc.sc` lines 6-11), the host C runtime that provides `print_i32` and the second foreign function of `print-types.sc` (`print.sc:12`, `print-types.sc:4-5`), fixtures `config.json`, `in.txt`.
 37. Each manifest was derived by one worker and re-derived independently by a second worker who did not see the first (the [review] batch); differences are resolved before the gate counts the example.
 38. `make -C compiler examples` compiles and runs, under ASan/UBSan, every example whose `needs:` list is empty and compares stdout and exit status; it lists every other example as `deferred` with its modules, and writes `tests/examples/DEFERRED`. M10's part of parent Requirement 30 holds when every non-deferred example passes with an empty `tests/examples/XFAIL`; the deferred list is the library plan's exit gate (decision R5-3).
@@ -171,7 +171,7 @@ Test mode is M2's (`--test-mode`, `TargetCfg.test_mode`, `HirUnit.test_mode`, in
 - **Owner first.** A row another milestone declares `due Mk` or `n/a` is audited only (Requirement 32). The others are due M10: tested, or waived (at most two per group, each citing the Annex A clause).
 - **The row text is the oracle.** Each test quotes the row's decision in a comment and uses the example the spec section gives; a row with several clauses gets one test per clause.
 - **Findings do not block.** The compiler is not edited by these tasks; a failing test carries `// xfail:`, and the fix budget of Requirement 34 applies. A spec question goes in the task's own `compiler/docs/spec-issues.d/<group>.md`, merged into `spec-issues.md` by the one designated task H73.
-- **The group list is fixed here** and checked by script: it covers each of the 184 rows exactly once.
+- **The group list is fixed here** and checked by script: it covers each of the 203 rows exactly once.
 
 ### D10. Examples design
 
@@ -365,7 +365,7 @@ Eight stages. Each is one `/execute` run (10-40 tasks), ends with `make -C compi
 | M10d | `safec test`: runner, test-mode main, `cmd_test`, `std/test`, tests | 24 | M10b, M6e, M7e, M8i | 6 |
 | M10e | Q-row extras over M0's runner/qcheck: group lists, `qrows-sync`, `echeck`, `testmode` mode, examples runner | 14 | M0a, M0b, M0c | 4 |
 | M10f | Q-row tests, part 1 (25 area groups, 114 rows) | 29 | M10e, M1c, M2g, M3e, M4d, M5e, M6e, M7e, M8i, M9g | 6 |
-| M10g | Q-row tests, part 2 (18 area groups, 70 rows) | 22 | as M10f; G18 also M10b, M10c, M10d | 6 |
+| M10g | Q-row tests, part 2 (22 area groups, 89 rows) | 26 | as M10f; G18 also M10b, M10c, M10d | 6 |
 | M10h | Examples: manifests, support files, oracle re-derivation, gates | 26 | all of M10a-M10g | 5 |
 
 **Order and overlap.** Wave 1: M10a and M10e (no front end needed). Then M10b. Then M10c, M10d, M10f and M10g together (disjoint files: M10c owns `src/dyn/` and C21's three link files, M10d owns `src/testmode/`, `runtime/testrun/`, `cmd_test.c`, the Q-row stages only `tests/`). M10g's G18 goes last in its batch. Then M10h.
@@ -535,13 +535,13 @@ Entry: M0a, M0b, M0c merged. Pool 4. Batches: [scaffold] 2, [code-1] 7, [test] 4
 | E12 | code-1 | CREATE `tests/tools/echeck.sh`, `tests/qrows-m10/ecodes.txt` (every code of `language.md` §15.2), `tests/qrows-m10/ecodes-deferred.txt` (empty, format `Ennn Mk reason`); `echeck` reports codes with no `err_` test and not deferred, and with `GATE=1` exits 1 if any (Requirement 41) | E02 | `make -C compiler echeck` |
 | E13 | code-1 | EDIT `tests/lib/mode.sh` (M10's single mode task): add mode `testmode` (`safec test` on the area's files, compare the TAP output against `// run:`) | E01 | `make -C compiler test` |
 | E14 | code-1 | CREATE `tests/tools/run_examples.sh`: reads `tests/examples/**/*.expect` (D10 format), defers manifests with a non-empty `needs:` into `tests/examples/DEFERRED`, builds the others with `safec`, runs under ASan/UBSan with a timeout of 10 s, compares stdout and exit, prints a table; `EX=path` restricts; honours `tests/examples/XFAIL` | E01 | `make -C compiler examples EX=none` returns 0 |
-| E15 | code-1 | CREATE `tests/qrows-m10/areas.txt` (the 43 groups F01-F25, G01-G18 with their rows and area directory, from this plan), `tests/tools/qreport.sh` (per group: due-M10 rows uncovered, audited rows missing) | E02 | `tests/tools/qreport.sh` lists 43 groups |
+| E15 | code-1 | CREATE `tests/qrows-m10/areas.txt` (the 47 groups F01-F25, G01-G22 with their rows and area directory, from this plan), `tests/tools/qreport.sh` (per group: due-M10 rows uncovered, audited rows missing) | E02 | `tests/tools/qreport.sh` lists 43 groups |
 | E16 | code-1 | CREATE `compiler/docs/m10-gaps.d/README.md` (one file per group: audited rows another milestone left uncovered, with the owner) | E01 | file exists |
 | E20 | test | CREATE `tests/tools/selftest/qrows/` fixtures (covered, uncovered, waived, declared by another milestone, malformed tag) and `tests/tools/selftest.sh` driver | E11 | `make -C compiler test` |
 | E21 | test | CREATE `tests/tools/selftest/testmode/` fixtures for the `testmode` mode, run against `tests/tools/selftest/fake_safec.sh` (prints canned TAP), so the selftest does not need `safec test` | E13 | `make -C compiler test` |
 | E22 | test | CREATE `tests/tools/selftest/examples/` (fake examples: pass, wrong stdout, wrong exit, deferred) | E14 | `make -C compiler test` |
 | E23 | test | CREATE `tests/tools/selftest/sync/` (group lists with a missing and a duplicated row) for `qrows-sync` | E10 | `make -C compiler test` |
-| E30 | review | Check that `areas.txt` covers each of the 184 ids exactly once (script plus eyeballing), CREATE `compiler/docs/reviews/m10e.md` | E15, E20-E23 | file exists |
+| E30 | review | Check that `areas.txt` covers each of the 203 ids exactly once (script plus eyeballing), CREATE `compiler/docs/reviews/m10e.md` | E15, E20-E23 | file exists |
 
 ---
 
@@ -596,9 +596,9 @@ Entry: M10e, M1c, M2g, M3e, M4d, M5e, M6e, M7e, M8i, M9g merged. Pool 6. Batches
 | F91 | review | Audit the exemptions of part 1: each exempt row has a reason that is true (second reader checks the row text); CREATE `compiler/docs/reviews/m10f-exempt.md` | F01-F25 | file exists |
 | F92 | review | Audit a sample (every 5th test) for "test checks what the row says": CREATE `compiler/docs/reviews/m10f-sample.md` | F01-F25 | file exists |
 
-#### Stage M10g: part 2 (70 rows)
+#### Stage M10g: part 2 (89 rows)
 
-Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [scaffold] 1, [test] 18, [review] 3. Max width 18. Schedule G18 last.
+Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [scaffold] 1, [test] 22, [review] 3. Max width 22. Schedule G18 last.
 
 | id | batch | rows | area dir | depends on | done when |
 |---|---|---|---|---|---|
@@ -621,11 +621,15 @@ Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [sca
 | G16 | test | Q171 (tiers, binding-backed items and summaries, `std/rw`, E214 at the use: one test per clause) | `tests/bindings` | G00 | same |
 | G17 | test | Q172 Q176 (target C-library capabilities, math binding, platform hooks, floating-point flags; `bindings.md` ownership) | `tests/bindings` | G00 | same |
 | G18 | test | Q101 Q128 Q141 Q158 Q177 (dynamic files, `Dyn` writes, raw strings and `json.lit`, target configuration and `safec test`, `IntoDyn`/`FromDyn`): audit which rows M10b-d already tag, top up the rest | `tests/dyn`, `tests/test_mode` | G00, M10b, M10c, M10d merged | group rule |
+| G19 | test | Q187 Q189 Q193 Q194 (CORE-MATH binding `core-math`, compiler-provided toolchain copy, stale `.sci` versions, E214 library exemption, `sc_trap*` and the Q160 bounds message, CLI spellings, lint JSON, output channel, exit codes 0/1/2): top up rows no milestone declares | `tests/tooling` | G00 | group rule |
+| G20 | test | Q188 Q190 Q191 Q192 Q195 (compile-time visibility and hidden exports, provisional codes, prelude laws in `laws.sc`, Index* E311, no `bool` ordering, E001/E017 split, drop-liveness, `unreachable_code`, BOM, `test` items, `diverges` E114, `$` E103): audit rows already due at M1-M5, top up the rest | `tests/decisions` | G00 | group rule |
+| G21 | test | Q196 Q197 Q198 (`Dyn` 32-bit inline length, `get`/`insert_at` without `requires`, `json.lit` floats as text, the corrected `json_rpc.sc` and `map.sc`; atomic unions and lazy deadlines; `judge` discharge scope): audit Q197 (M9) and Q198 (M7), top up Q196 | `tests/dyn`, `tests/decisions` | G00, M10b | group rule |
+| G22 | test | Q199 Q200 Q201 Q202 Q203 Q204 Q205 (adopted proposals: `typeof`, enum underlying types, `restrict`, `vec`/`mask`, FP relaxation, reservations and attributes, `Held`): due M3 (Q199 Q200 Q202), M5 (Q205), M6 (Q201-Q204); audit only | `tests/proposals` | G00 | group rule (audit) |
 | G90 | review | `make -C compiler qcheck` over the whole table must exit 0 (parts 1 and 2 together); CREATE `compiler/docs/reviews/m10g-gaps.md` | G01-G18, M10f | file exists, qcheck exit 0 |
 | G91 | review | Audit part-2 exemptions as in F91; CREATE `compiler/docs/reviews/m10g-exempt.md` | G01-G18 | file exists |
 | G92 | review | Sample audit as in F92; CREATE `compiler/docs/reviews/m10g-sample.md` | G01-G18 | file exists |
 
-Group check (script, run in E30): the 43 groups above contain 184 distinct ids.
+Group check (script, run in E30): the 47 groups above contain 203 distinct ids.
 
 ---
 
@@ -639,7 +643,7 @@ Entry: M10a-M10g merged. Pool 5. Batches: [scaffold] 2, [test] 16, [review] 4, [
 | H02 | scaffold | CREATE `tests/examples/support/http_client.sc` (`post(url, body)` returning a canned reply and the `HttpErr` type, using only the prelude, `std/dyn` and `std/json`), `support/rt.c` (`print_i32`, the second foreign function of `print-types.sc`), `support/fixtures/` | - | `make -C compiler examples EX=none` |
 | H10 | test | CREATE `tests/examples/spec/cat.expect` (with `needs:` as found), fixtures for the eight inputs of `experiments/prototype/tests/m3/run.sh`, comparison with `/bin/cat` | H01, H02 | `make -C compiler examples EX=spec/cat` |
 | H11 | test | CREATE `tests/examples/spec/json_rpc.expect` (the corrected file of decision R5-6; two scenarios: success with canned `{"result":"pong","error":null}`, then a failure reply; `needs:` as found), `fixtures/config.json` | H01, H02 | `make -C compiler examples EX=spec/json_rpc` |
-| H12 | test | CREATE `tests/examples/spec/map.expect` (`kind: compile`), `print.expect`, `print-types.expect` (`kind: run`, with `support/rt.c`) | H01, H02 | `make -C compiler examples EX=spec/map,spec/print,spec/print-types` |
+| H12 | test | CREATE `tests/examples/spec/map.expect` (`kind: compile`), `tensor.expect` (`kind: compile`, `needs:` for `std/slice` if its imports are missing; Q205), `print.expect`, `print-types.expect` (`kind: run`, with `support/rt.c`) | H01, H02 | `make -C compiler examples EX=spec/map,spec/tensor,spec/print,spec/print-types` |
 | H13 | test | CREATE `tests/examples/book/ch-01/{hello,fahr,sum_slice}.expect` (`hello`: `hello, world` and exit 0) | H01 | `make -C compiler examples EX=book/ch-01` |
 | H14 | test | CREATE `tests/examples/book/ch-02/{casts,zeroable}.expect` | H01 | `make -C compiler examples EX=book/ch-02` |
 | H15 | test | CREATE `tests/examples/book/ch-03/{defer_loop,labelled_loop,match_patterns}.expect` | H01 | `make -C compiler examples EX=book/ch-03` |
@@ -672,9 +676,9 @@ Entry: M10a-M10g merged. Pool 5. Batches: [scaffold] 2, [test] 16, [review] 4, [
 | M10d | 24 | 10 |
 | M10e | 14 | 7 |
 | M10f | 29 | 25 |
-| M10g | 22 | 18 |
+| M10g | 26 | 22 |
 | M10h | 26 | 16 |
-| **Total** | **197** | **25** |
+| **Total** | **201** | **25** |
 
 Recommended pools: 6 for M10a, M10d, M10f, M10g; 5 for M10b, M10c, M10h; 4 for M10e.
 
