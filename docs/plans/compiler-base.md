@@ -1,7 +1,7 @@
 # PRD: `compiler/src/base`, the support layer of the new compiler (M0 slice)
 
-Status: draft
-Workspace: existing repo, greenfield `compiler/` directory (does not exist yet). C11, GNU make.
+Status: done (implemented in commit 96188d7). The build and test layout of Requirement 1 is superseded by `compiler-m0-scaffold.md` (M0a task a01: `libcomp.a`, unit tests under `$(B)/unit/`).
+Workspace: existing repo; this plan created `compiler/`. C11, GNU make.
 Parent plan: `docs/plans/safec-compiler.md` (milestone M0, directory layout, requirement 3)
 Purpose: the first concrete slice of M0, and a small trial run for `/execute`. The four modules are independent once their headers exist, so they can be built in parallel.
 
@@ -15,7 +15,7 @@ The new compiler has no code yet. Every later stage needs the same four basic se
 
 ## Non-goals
 
-- No lexer, parser or `safec` executable. The `safec` target is added at M1.
+- No lexer, parser or `safec` executable. The `safec` driver is added in M0 stage M0c (`compiler-m0-scaffold.md`); the lexer and parser in M1.
 - No `map.c`, `hash.c` or `json.c` from the layout. `diag.c` escapes its own JSON strings.
 - No Windows build or CI script yet.
 - No code from `experiments/prototype/`.
@@ -38,7 +38,7 @@ The new compiler has no code yet. Every later stage needs the same four basic se
    - codes are printed as `E` plus three digits;
    - output is sorted by file id then offset, stable for equal positions;
    - human form: `path:line:col: error|warning|note: Ennn: message`;
-   - `--json` form is one NDJSON object per line: `{"code":"E001","severity":"error","message":"...","span":{"file":"...","line":1,"col":1},"notes":[],"fix":null}`, with `"`, `\`, and control characters below 0x20 escaped (`\n`, `\t`, `\r`, otherwise `\u00XX`).
+   - `--json` form is one NDJSON object per line: `{"code":"E001","severity":"error","message":"...","span":{"file":"...","line":1,"col":1},"notes":[],"fix":null}`, with `"`, `\`, and control characters below 0x20 escaped (`\n`, `\t`, `\r`, otherwise `\u00xx` with lower-case hex). Valid UTF-8 sequences are copied unchanged; each byte that does not start a valid sequence (invalid lead, overlong, surrogate, above U+10FFFF, truncated) is written as `\ufffd` and scanning continues at the next byte. This is the rule M0's `json_escape` (`compiler-m0-scaffold.md` Requirement 16) takes over unchanged.
 
 ## Design / Approach
 
@@ -70,7 +70,7 @@ typedef struct Arena Arena;
 Arena *arena_new(void);                                   /* default block 64 KiB */
 void *arena_alloc(Arena *a, size_t n);                    /* zeroed, 16-aligned */
 char *arena_strndup(Arena *a, const char *s, size_t n);   /* copies n bytes + NUL */
-size_t arena_used(const Arena *a);                        /* bytes handed out */
+size_t arena_used(const Arena *a);                        /* bytes handed out, each request rounded up to 16 */
 void arena_free(Arena *a);
 
 /* intern.h */
