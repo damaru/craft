@@ -45,8 +45,8 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 
 ### General
 
-1. The compiler is written in C11 and builds with `cc -std=c11 -Wall -Wextra -Wpedantic -Werror` on Linux, macOS and Windows (MSVC or clang-cl), with no dependencies beyond the C standard library.
-2. Generated C is C99 and compiles with `-std=c99 -Wall -Wextra -pedantic -Werror` under GCC and Clang. With the driver flags of Q172 (`-ffp-contract=off`, MSVC `/fp:precise`), it runs under UBSan and ASan with no reports for every accepted conformance test.
+1. The compiler is written in C11 and builds with `cc -std=c11 -Wall -Wextra -Wpedantic -Werror` on Linux (GCC and Clang), with no dependencies beyond the C standard library and POSIX (macOS and Windows are a separate plan).
+2. Generated C is C99 and compiles with `-std=c99 -Wall -Wextra -pedantic -Werror` under GCC and Clang. With the driver flags of Q172 (`-ffp-contract=off`), it runs under UBSan and ASan with no reports for every accepted conformance test.
 3. Every diagnostic carries the code, span and format of `language.md` §15.1–§15.2, including `--json` output and the 1-based UTF-8 byte columns of Q153.
 4. The conformance suite `compiler/tests/` holds one directory per spec area. Each test is `ok_*` (must compile, and run with expected output if `// run:` is given), `err_*` (`// expect: Ennn line N`), or `trap_*` (must trap with the given kind). Every Annex A row Q1–Q186 that has an observable effect has at least one test naming the row.
 5. The prototype's grammar suite (`experiments/prototype/tests/grammar`, 190+ cases) passes unchanged against the new parser (golden dumps may be regenerated once in the new AST format).
@@ -94,7 +94,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
     - traps through `sc_platform_trap` (Q172) with the Q160 message format.
 22. Each unit's interface (`.sci`) records exported declarations, satisfactions, inline bodies for C.5 unfolding, embed records, the target configuration and its hash, and per-function binding and capability summaries (Q171, Q172). The compiler reads only interfaces of imports and treats a stale interface as Q158 specifies.
 23. `safec build` and `safec link` resolve the program closure, rebuild stale units, re-check coherence (H.3 link check), compute the linked binding set (selected ∩ used), generate `sc_program_init` (Q148) and invoke the C compiler and linker with the recorded flags. Fast-math options are refused (E409).
-24. Target-description files (Q158) are parsed with the fixed key set. The toolchain ships host presets for linux-x86_64, linux-aarch64, macos-aarch64, windows-x86_64, plus one freestanding preset (arm32-none).
+24. Target-description files (Q158) are parsed with the fixed key set. The toolchain ships host presets for linux-x86_64 and linux-aarch64, plus one freestanding preset (arm32-none).
 25. `libsafec` (C99, under `compiler/runtime/`) implements `spec/bindings.md`:
     - thread bindings: `single`, `posix`, `c11`;
     - OS bindings: `posix`, `stdc`, `none` stubs;
@@ -195,7 +195,7 @@ Each milestone ends with `make test` green and a commit. The ordering puts gener
 
 | # | Milestone | Content | Pass condition |
 |---|---|---|---|
-| M0 | Scaffold | `compiler/` layout, Makefile, `base/`, diagnostics with codes and `--json`, test driver, CI script | `make test` runs an empty suite on Linux and macOS |
+| M0 | Scaffold | `compiler/` layout, Makefile, `base/`, diagnostics with codes and `--json`, test driver, CI script | `make test` runs an empty suite on Linux |
 | M1 | Front end | Lift lexer/parser/AST from the prototype into `syntax/`; complete the grammar gaps (Q164 literals, raw strings, `sizeof`/`alignof`, quantifiers, rest params, `diverges`, expression type args); immutable AST with source map | the prototype grammar suite plus new grammar tests pass; every `spec/examples` and `book/examples` file parses |
 | M2 | Resolve, modules, CT | Resolver, single namespace, prelude reservation, `include`/`use`/bare std paths, `.sci` read/write (declarations only), CT interpreter over HIR for `fn @`, `when`, `quote`, splices (Q152), hygiene (Q58, Q113), `meta` intrinsics, `embed`, `cinclude` | the prototype `m4` (compile-time) tests ported pass; a two-unit program resolves through interfaces; staleness test |
 | M3 | Core types, non-generic | Typer and inference for all non-generic types: structs, enums with payloads, tuples, patterns and exhaustiveness (incl. Q173), `T or E`/`?`/`or`/`or else`, closures, methods, `if`/`match`/blocks as values, `Zeroable`/`Copy`/`no_copy` | typed HIR dump tests; E3xx tests; `print.sc` and `print-types.sc` type-check |
@@ -229,12 +229,12 @@ M3 and M4 can overlap once HIR exists. `runtime/` (libsafec C) can be developed 
 
 When implementation finds a spec gap or contradiction, it is logged in `compiler/docs/spec-issues.md` with the location and the reading implemented. It is resolved through the existing decision process (designer session, Annex A row), and the test is updated when the row lands.
 
-## Open questions
+## Decisions (formerly open questions)
 
 1. **Implementation language: decided, C11** (user, 2026-12-06). It lifts the prototype's parser and tests directly, uses the same toolchain as the output, and keeps a later self-host path open.
 2. **Location: decided, `compiler/` at top level** (user, 2026-12-06). The prototype stays frozen in `experiments/prototype/` as a reference.
-3. **Region inference algorithm.** The spec defines rules (§10.6), not an algorithm. Proposed: NLL-style lifetimes as sets of SIR points solved by fixed point over outlives constraints, with a location-insensitive fallback for diagnostics. Decide in `compiler/docs/sir.md` at M5 start.
-4. **Interface format.** Text (proposed, inspectable) or binary (faster). Text first; revisit if build times suffer.
-5. **Boehm dependency.** The GC binding needs libgc. Vendor it, or require it from the system? Proposed: system library, with `--gc-binding=none` as the default (Q158) so most programs never need it.
-6. **Windows.** MSVC support for the compiler itself and for the `windows` OS binding: in M8, or after M10? Proposed: the compiler builds on Windows from M0; the `windows` OS binding comes after M10.
-7. **Standard library.** Writing `std/*.sc` (38 modules) is a separate plan. It can start for Tier 1 pure modules (`mem`, `slice`, `rw`, `fmt`, `num`, `hash`) once M4/M6 exist.
+3. **Region inference: decided, NLL-style** (user, 2026-12-06). Lifetimes are sets of SIR points, solved by a fixed point over outlives constraints. A location-insensitive pass is kept only for diagnostics. Details go in `compiler/docs/sir.md` at M5 start.
+4. **Interface format: decided, text** (user, 2026-12-06). It is versioned, inspectable and diffable, and documented in `compiler/docs/interface-format.md`. Revisit only if build times suffer.
+5. **Boehm: decided, system library** (user, 2026-12-06). The GC binding links the installed libgc. `--gc-binding=none` stays the default (Q158), so most programs never need it.
+6. **Platforms: decided, Linux only** (user, 2026-12-06). This plan targets Linux (x86_64, aarch64) for the compiler, the bindings and the presets, plus the freestanding arm32-none preset. macOS and Windows support are a separate plan.
+7. **Standard library: decided, separate plan after M6** (user, 2026-12-06). It starts with the Tier 1 pure modules (`mem`, `slice`, `rw`, `fmt`, `num`, `hash`).
