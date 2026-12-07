@@ -1,6 +1,6 @@
 # Proposal: Enum Underlying Types and Explicit Discriminants
 
-Status: **Proposed (not applied)**
+Status: **Adopted and applied (Q200), 2026-12-07**
 Amends: `spec/language.md` §4.3b (plain enums, storage, lowering, `Zeroable`), §4.8 (`as` from an enum), §13.2/§13.3 (C-ABI-compatible types, `cinclude` of C enums); `spec/grammar.md` §2.2 (`enum_decl`, `variant`); `spec/lib/meta.md` §3 (`Variant`), `spec/lib/derive.md`.
 Source: C23 (`enum E : uint8_t`, N3030) and C++11 `enum E : T`. Rust `#[repr(u8)]` and explicit discriminants are the other model.
 

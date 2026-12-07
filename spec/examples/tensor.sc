@@ -1,7 +1,7 @@
 // tensor.sc: an illustrative strided N-d view over borrowed memory, written the way
 // a std/tensor could be. Not compiled. It is a stress test of the spec, see
-// spec/proposals/tensor-view-stress-test.md. Lines marked [GAP n] are places where
-// the current spec does not give a definite answer.
+// spec/proposals/tensor-view-stress-test.md. The gaps it found are resolved by Q205
+// (spec/language.md Annex A); notes marked [GAP n, Q205] say how.
 //
 // Layout: element (i0, ..., iR-1) lives at data[offset + sum(ik * strides[k])].
 // Row-major strides, transposes, slices and broadcasts (stride 0) are all views.
@@ -23,14 +23,16 @@ pub struct TensorView(a: lifetime, T: type, const R: u64) {
 // exclusive borrows: legal to build in `unsafe`, but then the field says something false.
 // What the type wants to say is "I hold the exclusive right to *some* elements of a".
 pub struct TensorViewMut(a: lifetime, T: type, const R: u64) {
-    base: ptr(T),            // [GAP 1] no field mentions `a` except through a borrow type
-    len: usize,              //         a lifetime parameter with no borrow field: allowed? variance?
+    held: Held(a, T),        // [GAP 1, Q205] the exclusive right for `a`: no data, not Copy, variance of mut(a, T)
+    base: ptr(T),            //               (a lifetime parameter no field uses would be E332)
+    len: usize,
     dims: [R]usize,
     strides: [R]usize,
     offset: usize,
 }
 
-// [GAP 2] Send for a view whose safety rests on library invariants, as for Mutex(T).
+// [GAP 2, Q205] Send for a view whose safety rests on library invariants, as for Mutex(T):
+// an `unsafe satisfy`, justified by the range-disjointness contract (spec/memory.md §3).
 unsafe satisfy(a: lifetime, T: type, const R: u64) Send(TensorViewMut(a, T, R)) where Send(T) { }
 
 fn offset_of(R: u64)(strides: ref([R]usize), idx: ref([R]usize), base: usize) -> usize {
@@ -52,9 +54,8 @@ satisfy(a: lifetime, T: type, const R: u64) Index(TensorView(a, T, R), [R]usize,
 }
 
 // A view that drops one axis: rank R becomes R - 1.
-// [GAP 3] `R - 1` in a type argument: Q83 allows constant expressions of const parameters
-// in array lengths, rules.md G.5 allows pure calls in types. Is plain arithmetic on a
-// const parameter accepted in a *type argument of a struct* under monomorphisation?
+// [GAP 3, Q205] `R - 1` in a type argument: integer arithmetic on const parameters is a
+// constant expression in type arguments, and equality is decided by normal form (G.5.5).
 pub fn TensorView(a: lifetime, T: type, const R: u64).select(self: ref(TensorView(a, T, R)), axis: usize, at: usize)
     -> TensorView(a, T, R - 1)
     requires(axis < R) requires(at < self.dims[axis])
@@ -78,7 +79,8 @@ pub fn TensorViewMut(a: lifetime, T: type, const R: u64)
     -> (TensorViewMut(a, T, R), TensorViewMut(a, T, R))
     requires(axis < R) requires(mid <= self.dims[axis])
 {
-    var lo = self;   // [GAP 4] moving out of `self` and copying a mut-bearing struct: written as a bitwise copy in unsafe
+    var lo = self;   // [GAP 4, Q205] TensorViewMut is not Copy (Held): the real body makes `hi` as a bitwise
+                     // copy inside `unsafe`, justified by the range-disjointness contract (spec/memory.md §3)
     var hi = self;
     lo.dims[axis] = mid;
     hi.dims[axis] = self.dims[axis] - mid;
@@ -90,13 +92,12 @@ pub fn TensorViewMut(a: lifetime, T: type, const R: u64)
 pub fn scale_rows(a: lifetime, m: TensorViewMut(a, f32, 2), k: f32) {
     const (top, bottom) = m.split_axis_mut(0, m.dims[0] / 2);
     scope {
-        start fill_scaled(top, k);        // captures a mut-bearing view: needs Send (GAP 2)
+        start fill_scaled(top, k);        // captures a mut-bearing view: Send from the unsafe satisfy above (GAP 2)
         start fill_scaled(bottom, k);
     }
 }
 
-// A kernel over two exclusive views. With the restrict proposal both pointers are
-// `restrict`; that is sound although they share one base address, because C99 restrict
+// A kernel over two exclusive views. Both pointers are `restrict` (Q201); that is sound although they share one base address, because C99 restrict
 // is about the *elements accessed*, and the two views access disjoint elements.
 fn fill_scaled(a: lifetime, m: TensorViewMut(a, f32, 2), k: f32) -> Result((), ()) {
     for i in 0..m.dims[0] {

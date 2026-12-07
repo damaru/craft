@@ -106,6 +106,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
 
 - A lifetime is a compile-time parameter declared as `a: lifetime`, passed as the first argument to `ref(a, T)`, `mut(a, T)`, `slice(a, T)`, `slice_mut(a, T)`, `str(a)`, `dyn_ref(a, R)`, `dyn_mut(a, R)`, or to a type declared with lifetime parameters (`spec/generics.md` §2). `static` is the lifetime of the whole program (§10.9).
 - Lifetime parameters on `struct` and `enum` declarations (`struct S(a: lifetime, ...)`) are specified in `spec/generics.md` §2; any instance cannot outlive `a`.
+- A field of the prelude marker type `Held(a, T)` (Q205) is treated as a `mut(a, T)` field for loans, liveness and variance: the struct holds an exclusive right for `a`, has no data for it, and is not `Copy`. A lifetime parameter that no field uses is E332 (`spec/generics.md` §2).
 
 **Implicit lifetime arguments (Q76).** Lifetime parameters of a function are never passed at a call. They are written in the signature only, in any position among the parameters (conventionally first), and each call instantiates them with fresh region variables that the checker solves from the argument and result types. `filled(a: lifetime, chunk: ref(a, Chunk), n: usize)` is called `filled(&chunk, n)`. An explicit lifetime argument at a call is an error.
 

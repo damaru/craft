@@ -741,7 +741,7 @@ Under option B a type may contain a term, so the checker must decide when two ty
 
 **G.5.4 Failure.** A type comparison that needs a term with no normal form (trap or fuel) is reported as "type not comparable", not as a type mismatch. The user sees which call did not reduce.
 
-**G.5.5 Effect on the trusted core.** G.5 adds no arithmetic. Type equality uses the same normaliser as C.3, so the trusted core grows only by the type-argument syntax and the constructor unfolding. The normaliser needs fuel for type-level unfolding too.
+**G.5.5 Effect on the trusted core.** G.5 adds no arithmetic. Type equality uses the same normaliser as C.3, so the trusted core grows only by the type-argument syntax and the constructor unfolding. The normaliser needs fuel for type-level unfolding too. Integer `+ - * / %` over `const` parameters in type arguments (`TensorView(a, T, R - 1)`, Q205) is compared with the integer operations the C.3 normaliser already has; it adds no new trusted arithmetic, and two arguments whose normal forms differ are unequal or neutral as in G.5.3.
 
 **Decisions (user):**
 1. Decided: type constructors take value arguments only through pure `fn` calls by default. `@` compile-time functions may also be allowed, but only when opted in by a compiler flag or a pragma in the file. Consequences:

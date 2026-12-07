@@ -13,7 +13,8 @@ in `language.md` (§3.2, §3.5, §15.2, Annex A Q168 and Annex B), `spec/lib/met
 
 1. **Architecture A1/B1 adopted.** Shaders and kernels are built by external toolchains, brought
    in with `meta.embed`/`meta.embed_str`, run through an FFI wrapper, with a SafeC `fn @` module
-   for host glue. The language gains no GPU backend, address spaces or shader dialect. A2
+   for host glue. The language gains no GPU backend, address spaces or shader dialect (the
+   address-space argument is only reserved, Q204; CPU SIMD `vec(T, N)` is Q202). A2
    (in-language `glsl({...})`) and B2 (kernels in SafeC) are not pursued.
 2. **CR-1 adopted, in `std/meta`.** A small compile-time string facility, usable only in
    compile-time code (`fn @` bodies, `eval`, `when` conditions, and initialisers of top-level
@@ -75,7 +76,7 @@ not mean C++ introduces syntax.
 |---|---|
 | Could a shader macro emit GLSL text before Q168? | **No.** No compile-time string builder, no token-stream inspection, floats excluded from compile-time code. Q168 adds the strings and the inspection; floats stay excluded (CR-2 deferred), so a generator passes float literals through as text. |
 | Can a shader wrapper use `embed` instead? | **Yes.** A build tool emits GLSL/SPIR-V, `meta.embed`/`embed_str` brings it in, the FFI wrapper compiles/loads it. No new language feature. This is the adopted route (A1). |
-| Can kernels be written in SafeC today? | **No.** No device backend, address spaces, vector types, workgroup builtins, barriers or device ABI; lowering is C99 only (`language.md` §0.3). Not pursued (B2). |
+| Can kernels be written in SafeC today? | **No.** No device backend, address spaces (reserved only, Q204), device vector types (CPU SIMD `vec(T, N)` exists, Q202), workgroup builtins, barriers or device ABI; lowering is C99 only (`language.md` §0.3). Not pursued (B2). |
 | Can kernels stay foreign and be wrapped? | **Yes.** External CUDA/OpenCL build produces PTX/cubin/SPIR-V; `embed` carries it; a SafeC `fn @` generates host launch stubs and argument layouts. This is the adopted route (B1). |
 | Is a full SafeC interpreter or full stdlib in `fn @` needed? | **No.** It is the wrong switch for determinism, security and cross-compilation, and does not add a GPU backend. |
 
@@ -238,7 +239,7 @@ input is a build error or is recorded and hashed.
   `std/rand`, `std/os` env or `std/sync`. A10's rule ("compile-time code performs no I/O") stays.
 - **No ambient filesystem or process execution.** The only inputs are sources, interfaces,
   `cinclude` headers and `embed` files.
-- **No GPU backend, address spaces, vector types or shader dialect in the core language.**
+- **No GPU backend, address spaces or shader dialect in the core language.** CPU SIMD vectors `vec(T, N)` (`spec/language.md` §4.2, Q202) are host-side types, not device types, and address-space arguments are only reserved (Q204).
   Those belong to a backend project or the wrapper library.
 - **No requirement that emitted GLSL/SPIR-V be type-checked by SafeC.** Validation is the
   external toolchain's job; the SafeC side only guarantees the host code.

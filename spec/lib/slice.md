@@ -85,6 +85,13 @@ pub fn split_at_mut(T: type, a: lifetime, s: slice_mut(a, T), mid: usize) -> (sl
 
 The two results cover `s[..mid]` and `s[mid..]`. For `split_at_mut` the two views are disjoint, which is why it is a library function (two overlapping `^s[..]` borrows are E001). Traps if `mid > s.len`. O(1).
 
+```
+pub fn chunks_mut(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T)      // (Q205)
+pub fn par_chunks(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T)      // (Q205)
+```
+
+`chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does. Promoted from L-slice-5.
+
 ### Searching
 
 ```

@@ -41,3 +41,29 @@ These spec edits apply the user's decisions on reviews R1–R5. Each decision is
 - **R5-3 (split of parent requirement 30) and R5-4 (which library modules the compiler milestones ship):** the spec does not say when modules ship; this is recorded in the plans.
 - **R2-7 (match on `own(T)` and closure-kind defaults):** the plan readings stand and stay listed in `compiler/docs/spec-issues.md`.
 - **R2-8 (constant folding owned by M2), R2-9 (registration functions instead of weak symbols), R2-10 and R4-9 (setjmp and layout pragmas owned by M6), R3-6 and R4-3 (`.sci` section names), R3-10, R4-2, R4-4, R4-7, R4-10, R4-11, R5-2 and R5-11:** these are implementation and ownership decisions with no spec text.
+
+## Proposals adopted 2026-12-07
+
+All seven proposals of 2026-12-07 in `spec/proposals/` were adopted with their recommended choices. Where a proposal left a point open, these choices were made: `select` stays a contextual word; `restrict` is on by default; every generic instantiation is compiled strict in a relaxed unit; enum step 2 (payload tags) is included; the portable SIMD lowering is the default; `vec` and `mask` are position-restricted, so `use vec = include(std/vec.sc);` stays valid.
+
+| Id | Spec file § | Change | Proposal |
+|---|---|---|---|
+| S33 | language.md §1.4 | `typeof`, `vec`, `mask` contextual in type position before `(`; pragma names `fp`, `no_restrict`, `target_features` | typeof, simd-vector-types |
+| S34 | language.md §2.2 step 4 | `typeof(e)` resolved in Step 4, never run | typeof |
+| S35 | language.md §4.2 | `typeof(e)` rules, E323–E325 | typeof (Q199) |
+| S36 | grammar.md `type_term`, type-inference.md §2 | `typeof "(" expr ")"`; omitted-type list | typeof (Q199) |
+| S37 | lib/meta.md §1 | expressions named with `typeof`; `type_of` not provided | typeof (Q199) |
+| S38 | language.md §4.3b, §4.8 | underlying type `: T`, discriminants `= e`, E326–E329, lowering, `Zeroable` by discriminant 0, `as` gives the discriminant | enum-underlying-types (Q200) |
+| S39 | grammar.md `enum_decl`, `variant` | `[ ":" type ]`, `[ "=" const_expr ]` | enum-underlying-types (Q200) |
+| S40 | lib/meta.md, lib/derive.md | `Variant.value: u64`, `underlying_of`; derive uses discriminants, `Ord` by declaration order | enum-underlying-types (Q200) |
+| S41 | language.md §13.3 | C-ABI-compatible list includes enums with an underlying type; excludes `vec` | enum-underlying-types, simd |
+| S42 | language.md §13.3 | "never emits `restrict` for a borrow" replaced by the parameter `restrict` rules and the freeze predicate | restrict (Q201) |
+| S43 | memory.md §3, modules-and-tooling.md §5, language.md §3.1 | `restrict` contract; `--restrict=on|off`; pragma `no_restrict` | restrict (Q201) |
+| S44 | language.md §4.2, §0.3, §3.1 | `vec(T, N)`, `mask(N)`, operations, lowering, `target_features`, E330, E331, E410 | simd-vector-types (Q202) |
+| S45 | memory.md §3, comptime-requirements.md (3 places), modules-and-tooling.md §5 | SIMD no longer "libsafec intrinsics only"; "no vector types" limited to device types; target key `simd` | simd-vector-types (Q202) |
+| S46 | language.md §4.1, §3.1; modules-and-tooling.md §5; lib/math.md | reduction order; `fp(contract)`/`fp(reassoc)` file pragmas and relaxed flag sets; `sum`, `sum_ordered`, `dot`, `norm2` | floating-point-relaxation (Q203) |
+| S47 | language.md §4.2, §13.1, §0.3; memory.md §3 | address-space reservation; reserved names (E209 "reserved"); attribute rules; primitive policy (E410) | address-spaces-and-attributes (Q204) |
+| S48 | language.md §4.2, §4.3; generics.md §2; borrow-checker.md §10.6; rules.md G.5.5 | `Held(a, T)`, E332, const arithmetic in type arguments | tensor-view-stress-test (Q205) |
+| S49 | memory.md §3; lib/slice.md | range-disjointness contract; `chunks_mut`, `par_chunks` | tensor-view-stress-test (Q205) |
+| S50 | examples/tensor.sc | gap notes resolved, `Held` field added | tensor-view-stress-test (Q205) |
+| S51 | language.md §15.2, Annex A, Annex B | codes E323–E332, E410; rows Q199–Q205; deferred follow-ups | all |

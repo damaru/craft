@@ -1,6 +1,6 @@
 # Proposal: A Specified, Opt-In Path to Fast Floating-Point
 
-Status: **Proposed (not applied)**
+Status: **Adopted and applied (Q203), 2026-12-07**
 Affects: `spec/language.md` §4.1 (Q72), `spec/modules-and-tooling.md` §5 (floating-point flags, E409), `spec/lib/math.md`.
 Why now: Q172 refuses `-ffast-math` and friends globally (E409). That is right for correctness. Without a sanctioned alternative, numeric users will either fight the driver or leave for C. The alternative must exist before libraries are written.
 

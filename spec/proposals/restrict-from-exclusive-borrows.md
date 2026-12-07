@@ -1,6 +1,6 @@
 # Proposal: Emit C99 `restrict` for Exclusive and Frozen Shared Borrows
 
-Status: **Proposed (not applied)**
+Status: **Adopted and applied (Q201), 2026-12-07**
 Amends: `spec/language.md` §13.3 (paragraph "Interior mutability and `const`", Q155: "never emits `restrict` for a borrow"); §4.2 lowering table; `spec/modules-and-tooling.md` §5 (configuration hash).
 Why now: the choice changes what generated C *means*, so it cannot be added after programs and `unsafe` libraries depend on the current behaviour.
 

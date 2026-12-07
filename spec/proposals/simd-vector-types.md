@@ -1,6 +1,6 @@
 # Proposal: SIMD Vector Types (`vec(T, N)`) and Target Features
 
-Status: **Proposed (not applied)**
+Status: **Adopted and applied (Q202), 2026-12-07**
 Affects: `spec/language.md` §4.2 (builtin type constructors), §0.3 and Q63 (target extensions), §13.3 (`cinclude`), `spec/memory.md` §3 ("SIMD: exposed via libsafec target intrinsics, not core syntax"), `spec/lib/target.md`.
 Why now: a vector type touches the type system, layout, the C ABI rules, `cinclude`, and the prelude name space. Each of those is expensive to extend after release.
 

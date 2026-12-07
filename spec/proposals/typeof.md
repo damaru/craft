@@ -1,6 +1,6 @@
 # Proposal: `typeof(expr)` as a Type
 
-Status: **Proposed (not applied)**
+Status: **Adopted and applied (Q199), 2026-12-07**
 Amends: `spec/language.md` §1.4 (contextual words), §4.2 (type forms), §2.2 (processing order); `spec/grammar.md` §2.2 (`type`); `spec/type-inference.md` §2; `spec/lib/meta.md` §1 ("reflect on values or expressions: not provided").
 Source: C23 `typeof` (N2927), GCC `__typeof__`, C++ `decltype`.
 

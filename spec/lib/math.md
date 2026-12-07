@@ -172,6 +172,17 @@ Angles are in radians. `sin`, `cos`, `tan` of an infinity or NaN are NaN. `asin`
 
 Moved to `std/num` (Q179, L-math-4): `num.try_float_to_int(T, x)` is the checked form of `x as T` (it replaces `try_to_i32`, `try_to_i64`, `try_to_u32`, `try_to_u64`) and `num.sat_float_to_int(T, x)` the saturating one (`num.md` 6.4).
 
+### Reductions (Q203)
+
+```
+pub fn sum(s: slice(f64)) -> f64
+pub fn sum_ordered(s: slice(f64)) -> f64
+pub fn dot(a: slice(f64), b: slice(f64)) -> f64
+pub fn norm2(s: slice(f64)) -> f64
+```
+
+The order of evaluation is part of the specification (`spec/language.md` §4.1, Q203). `sum`, `dot` and `norm2` keep 8 accumulators, element `i` going to accumulator `i % 8`, and combine them by a fixed balanced tree `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; `norm2` is the square root of that sum of squares. The result is bit-identical on every target and vectorisable under the strict floating-point rules. `sum_ordered` is the left fold. `dot` traps when the lengths differ. The `f32` forms compute in `f32`.
+
 ## Accuracy and reproducibility
 
 - **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees` and the constants.

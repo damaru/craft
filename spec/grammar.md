@@ -95,9 +95,10 @@ struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ] ( "{" [ 
 field_list     = field { "," field } [ "," ] ;
 field          = vis ident ":" type ;
 
-enum_decl      = vis "enum" ident [ generic_params ] [ where_clause ] "{" [ variant_list ] "}" ;
+enum_decl      = vis "enum" ident [ generic_params ] [ ":" type ] [ where_clause ] "{" [ variant_list ] "}" ;
+                                                             (* ": T" is the underlying integer type, language.md §4.3b, Q200 *)
 variant_list   = variant { "," variant } [ "," ] ;
-variant        = ident [ "(" type { "," type } [ "," ] ")" ] ;
+variant        = ident [ "(" type { "," type } [ "," ] ")" ] [ "=" const_expr ] ;  (* discriminant, Q200 *)
 
 union_decl     = vis "union" ident [ generic_params ] [ where_clause ] "{" [ field_list ] "}" ;
 type_alias     = vis "type" ident [ generic_params ] "=" type ";" ;
@@ -179,7 +180,8 @@ fn_type        = "(" [ type_list ] ")" "->" type ;          (* right-associative
 result_type    = prefix_type [ "or" prefix_type ] ;         (* T or E, non-associative, errors.md §2.1 *)
 prefix_type    = prefix_op prefix_type | type_term ;
 prefix_op      = "const" | "&" | "^" | ident ;              (* own, ptr, gc, ref, mut written as a prefix, §4.2 *)
-type_term      = path [ "(" type_arg_list ")" ]             (* constructor call or generic type *)
+type_term      = "typeof" "(" expr ")"                     (* contextual: "typeof" immediately before "(", language.md §4.2, Q199 *)
+               | path [ "(" type_arg_list ")" ]             (* constructor call or generic type; vec(T, N), mask(N), Q202 *)
                | "[" const_expr "]" type                    (* array [N]T *)
                | "[" "]" type                               (* slice []T; ^[]T via prefix "^" *)
                | "(" type ")"                               (* grouping *)

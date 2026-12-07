@@ -1,6 +1,6 @@
 # Proposal: Tensor Views as a Stress Test of the Borrow and Generics Design
 
-Status: **Proposed (findings, nothing applied)**
+Status: **Adopted and applied (Q205), 2026-12-07**
 Sketch: `spec/examples/tensor.sc` (illustrative, not compiled, like `map.sc`).
 Affects: `spec/generics.md` §2 (lifetime parameters on structs), `spec/borrow-checker.md` §10.6, `spec/lib/slice.md` (L-slice-5), `spec/concurrency.md` (`Send`).
 

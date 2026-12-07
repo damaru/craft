@@ -1,6 +1,6 @@
 # Proposal: Reserve Room for Address Spaces, Function Attributes and New Primitive Names
 
-Status: **Proposed (reservations only; nothing here adds a feature)**
+Status: **Adopted and applied (Q204), 2026-12-07**
 Affects: `spec/language.md` §4.2 (pointer constructors), §13.1 (prelude names, E209), Q111 (pragma placement), `spec/comptime-requirements.md` (B2 not pursued).
 Why now: these items are cheap to *reserve* and expensive to *retrofit*. A reservation is a sentence in the spec and a few entries in the compiler's name tables. The features themselves can wait.
 
