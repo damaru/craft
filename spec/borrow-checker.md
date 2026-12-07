@@ -93,7 +93,7 @@ Every check is static and emits no hidden runtime state (no drop flags, no refer
   | Move or `free` `pi` | **E001** | **E001** |
   | Scope-end drop of `pi` | **E001** | **E001** |
 
-- **Non-lexical liveness (NLL):** a loan `l` is live at CFG point `P` if and only if some borrow variable (or closure) whose lifetime includes `l` has a path from `P` to a future use (read, call, return, or drop that uses the borrow) without being overwritten. A borrow whose last use has passed is dead and does not conflict with later accesses.
+- **Non-lexical liveness (NLL):** a loan `l` is live at CFG point `P` if and only if some borrow variable (or closure) whose lifetime includes `l` has a path from `P` to a future use (read, call, return, or drop that uses the borrow) without being overwritten. **Which drops use a borrow (Q192):** the drop of a value whose type has a `Drop` satisfaction uses the lifetimes of that type's parameters, recursively through its fields and type arguments (a guard or an arena keeps its borrow live until it is dropped); a borrow held as a plain element is a leaf and its container's drop does not use it, so dropping a `Vec(ref(a, T))` does not keep `a` live. A borrow whose last use has passed is dead and does not conflict with later accesses.
 - **Diagnostics:** a conflict diagnostic (**E001**) names the root place, the conflicting loan(s), the source lines of their creation and next use, and the CFG path to the conflict.
 
 ### 10.5 Lifetimes inside bodies

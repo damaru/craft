@@ -107,6 +107,7 @@ All methods have receiver `self: Dyn` (by value; `Dyn` is `Copy`) unless a borro
 pub fn Dyn.null() -> Dyn;
 pub fn Dyn.from(T: type, x: T) -> Dyn where IntoDyn(T);
 pub fn Dyn.str_copy(s: str) -> Dyn;
+pub fn Dyn.float_text(text: str) -> Dyn;              // a Float from JSON number text, as json.parse converts it; used by json.lit (Q196)
 pub fn Dyn.list() -> Dyn;                                              // empty list
 pub fn Dyn.map() -> Dyn;                                               // empty map
 pub fn Dyn.from_fn(f: ([]Dyn) -> Dyn) -> Dyn;                          // (new) capture-free function pointer
@@ -141,8 +142,7 @@ pub fn Dyn.try_to_f64(self: Dyn) -> Option(f64);                       // (new)
 pub fn Dyn.len(self: Dyn) -> usize;                    // List: elements; Map: entries; Str: bytes; other tags trap
 pub fn Dyn.push(self: Dyn, v: Dyn);                    // List only: append, O(1) amortised
 pub fn Dyn.pop(self: Dyn) -> Option(Dyn);              // List only
-pub fn Dyn.insert_at(self: Dyn, i: usize, v: Dyn)
-    requires(i <= self.len());                         // List only: shift tail, O(len - i)
+pub fn Dyn.insert_at(self: Dyn, i: usize, v: Dyn);     // List only: shift tail, O(len - i); traps when i > len (Q196)
 pub fn Dyn.remove(self: Dyn, key: Dyn) -> Option(Dyn); // List: Int index, shifts; Map: Str key
 pub fn Dyn.keys(self: Dyn) -> Dyn;                     // Map only: a new List of the Str keys, in map order
 pub fn Dyn.at(self: Dyn, key: Dyn) -> Option(Dyn);     // checked read: None when absent or of the wrong key tag
@@ -155,13 +155,13 @@ A dynamic-file list literal `list[e1, e2]` lowers to `Dyn.list()` then `push` pe
 
 ```
 pub fn Dyn.has(self: ref(Dyn), key: Dyn) -> bool;
-pub fn Dyn.get(self: ref(Dyn), key: Dyn) -> Dyn requires(self.has(key));
+pub fn Dyn.get(self: ref(Dyn), key: Dyn) -> Dyn;       // traps when !self.has(key) (Q196)
 pub fn Dyn.set(self: mut(Dyn), key: Dyn, value: Dyn);
 ```
 
 - `List`: the key must be `Int`; `has` is `0 <= key < len`; `get` returns the element; `set` replaces element `key` and requires `0 <= key < len` (it does not extend; use `push`).
 - `Map`: the key must be `Str` (keys are compared byte-wise); `has` tests presence; `get` returns the value; `set` inserts or replaces, a replaced key keeps its position. **Order (Q175):** a `Map` iterates (`keys`, the iterator of §6.6, `std/json`) in insertion order; `remove` keeps the order of the other entries.
-- Any other receiver tag, or a key of the wrong tag, makes `has` false; `get` and `set` trap (`requires` and tag error). `d[k]` in value context is `get`; `d[k] = v` is `set` (the receiver of `set` is `mut(Dyn)`, so the base `d` of an assignment must be a `var` or a `mut` borrow even though the update goes through shared interior cells).
+- Any other receiver tag, or a key of the wrong tag, makes `has` false; `get` and `set` trap (a tag or range error checked by the runtime; there is no `requires`, so no static obligation is created, Q196). `d[k]` in value context is `get`; `d[k] = v` is `set` (the receiver of `set` is `mut(Dyn)`, so the base `d` of an assignment must be a `var` or a `mut` borrow even though the update goes through shared interior cells).
 - **Nested writes.** `d[k][j] = v` is E505 in a static file (`Dyn` has no `IndexMut`); write `var inner = d[k]; inner[j] = v;`. The update is visible through `d` because both handles name one object (`dyn.md` §2.3, Q128). Dynamic files rewrite it automatically.
 - Complexity: list O(1); map expected O(1).
 

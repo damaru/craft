@@ -34,7 +34,7 @@ Neither layer is a trait object. `Dyn` is dynamic *data* over a fixed set of var
 | `Fn` | `gc(DynFn)` | GC heap |
 | `Host` | `gc(HostObj)` | GC heap (opaque host pointer + vtable) |
 
-In C99 lowering, `Dyn` is a 16-byte tagged union (`typedef struct { uint8_t tag; union { ... } as; } ScDyn;`) or an 8-byte NaN-boxed `uint64_t` (implementation choice; C host API uses opaque `ScDyn` accessors). Primitives incur zero heap allocation. `Dyn` is `Zeroable` (`spec/language.md` §6.1): its zero value is `Null`, so an implementation must represent `Null` as all-zero bits in either layout.
+In C99 lowering, `Dyn` is a 16-byte tagged union (`typedef struct { uint8_t tag; union { ... } as; } ScDyn;`) or an 8-byte NaN-boxed `uint64_t` (implementation choice; C host API uses opaque `ScDyn` accessors). Primitives incur zero heap allocation. `Dyn` is `Zeroable` (`spec/language.md` §6.1): its zero value is `Null`, so an implementation must represent `Null` as all-zero bits in either layout. **Inline strings in the 16-byte layout (Q196):** a `str(static)` held inline stores its pointer and a 32-bit length beside the tag; constructing a `Dyn` from a `str(static)` longer than 2^32 - 1 bytes traps.
 
 ### 2.2 Copyability, borrows, and proofs
 - `Dyn` contains no `own(T)` and is therefore `Copy` (`spec/borrow-checker.md` §10.1). Copying a `Dyn` copies inline primitives or copies the `gc(...)` handle.

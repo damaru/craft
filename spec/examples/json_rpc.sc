@@ -42,7 +42,8 @@ fn main() -> i32 {
     };
 
     const params = map{ "host": cfg["host"], "retries": n + 1, "tags": list["ping", "v1"] };
-    const url: str = cfg["endpoint"].as_str();   // borrows cfg; valid while cfg is reachable
+    const endpoint = cfg["endpoint"];            // a named Dyn handle, not a temporary (Q140, Q196)
+    const url: str = endpoint.as_str();          // borrows endpoint; valid while it is reachable
 
     match rpc_call(url, 1, "status.ping", params) {
         Option.Some(res) => {

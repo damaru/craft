@@ -166,7 +166,9 @@ discharge      = "proof" [ "(" ident ")" ]
 test_domain    = "all" "(" ")" | expr range_op expr | "sample" "(" expr ")" ;
 prop_expr      = expr ;                             (* a compile-time expression of type prop, rules.md B.1 *)
 
-test_item      = "test" string_literal block ;      (* at item start, §1.4 *)
+test_item      = "test" expr block ;                (* at item start, §1.4; also accepted in statement position.
+                                                      E212 (name not a string literal) and E213 (not at
+                                                      item level) are checks after parsing, Q195 *)
 ```
 
 ### 2.5 Types

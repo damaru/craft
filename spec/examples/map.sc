@@ -1,6 +1,6 @@
 // map.sc: an illustrative hashtable Map(K, V), written the way std/map could be.
 //
-// Not compiled. It shows a generic struct (spec/generics.md §1), a key requirement
+// It type-checks (Q196) but has no main. It shows a generic struct (spec/generics.md §1), a key requirement
 // imported from std/hash (Q156) and generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
 // (§7.1), and field drops (spec/memory.md §2a). std/map iterates in insertion order and
 // hashes with a keyed SipHash13 through the streaming Hash/Hasher of std/hash (Q175);
@@ -115,11 +115,19 @@ satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy
 }
 
 // Hash for the primitives lives in std/hash (the requirement's unit, rules.md H.3 place 1).
-// A key type declared in this unit may satisfy Hash here (place 2); its PartialEq and Eq
-// satisfactions (by derive) are omitted from the sketch.
+// A key type declared in this unit may satisfy Hash here (place 2). Hash needs Eq, and Eq
+// needs PartialEq (rules.md B.3), so they come first; a satisfaction states every law of
+// its requirement (B.5). The laws are tested, as derive would do (spec/lib/derive.md §5.0).
 pub struct Key { id: u32 }
+fn key_equals(a: ref(Key), b: ref(Key)) -> bool { return a.id == b.id; }
+satisfy PartialEq(Key) { const equals = key_equals; }
+satisfy Eq(Key) {
+    law reflexive by test(sample(256));
+    law symmetric by test(sample(256));
+    law transitive by test(sample(256));
+}
 fn hash_key(H: type, x: ref(Key), h: mut(H)) where Hasher(H) { Hash.hash(H, &x.id, h); }
-satisfy Hash(Key) { const hash = hash_key; }
+satisfy Hash(Key) { const hash = hash_key; law consistent by test(sample(256)); }
 
 fn demo() -> u32 {
     var ages = Map(u32, u32).new();
