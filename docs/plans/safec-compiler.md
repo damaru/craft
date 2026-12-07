@@ -1,7 +1,7 @@
 # PRD: SafeC compiler (`safec`), a spec-compliant replacement for the prototype
 
 Status: draft
-Workspace: existing (new top-level `compiler/` beside the frozen `experiments/prototype/`)
+Workspace: existing (new top-level `compiler/` beside the frozen `experiments/prototype/`; C11; both decided 2026-12-06)
 Depends on: the normative spec (`spec/language.md` Annex A to Q186, `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/type-inference.md`, `spec/modules-and-tooling.md`, `spec/bindings.md`, `spec/concurrency.md`, `spec/errors.md`, `spec/memory.md`, `spec/dyn.md`, `spec/control-flow.md`); the library specs `spec/lib/*.md`
 Related: `experiments/prototype/docs/prototype-plan.md`, `prototype-results.md`, `grammar-conformance-plan.md`; `spec/rules.md` §D (checker phases), §E (verifier sketch and milestones)
 
@@ -231,8 +231,8 @@ When implementation finds a spec gap or contradiction, it is logged in `compiler
 
 ## Open questions
 
-1. **Implementation language.** The plan assumes C11. That lifts the prototype's parser and tests directly, uses the same toolchain as the output, and keeps a later self-host path open. Rust or OCaml would give sum types and memory safety for a 40–60k-line compiler, at the cost of porting the parser. The user was asked and did not answer. Confirm before M0.
-2. **Location.** `compiler/` at top level, with the prototype frozen in `experiments/`, is assumed. The alternative is evolving `experiments/prototype/` in place under the new layout.
+1. **Implementation language: decided, C11** (user, 2026-12-06). It lifts the prototype's parser and tests directly, uses the same toolchain as the output, and keeps a later self-host path open.
+2. **Location: decided, `compiler/` at top level** (user, 2026-12-06). The prototype stays frozen in `experiments/prototype/` as a reference.
 3. **Region inference algorithm.** The spec defines rules (§10.6), not an algorithm. Proposed: NLL-style lifetimes as sets of SIR points solved by fixed point over outlives constraints, with a location-insensitive fallback for diagnostics. Decide in `compiler/docs/sir.md` at M5 start.
 4. **Interface format.** Text (proposed, inspectable) or binary (faster). Text first; revisit if build times suffer.
 5. **Boehm dependency.** The GC binding needs libgc. Vendor it, or require it from the system? Proposed: system library, with `--gc-binding=none` as the default (Q158) so most programs never need it.
