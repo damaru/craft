@@ -18,7 +18,7 @@ hdrcheck:
 	@set -e; for h in $(HDRS); do \
 	  printf 'check %s\n' "$$h"; \
 	  printf '#include "%s"\nint sc_hdrcheck_dummy;\n' "$$(basename "$$h")" > $(B)/hdrcheck.c; \
-	  $(CC) $(CFLAGS) -I$$(dirname "$$h") -fsyntax-only $(B)/hdrcheck.c; \
+	  $(CC) $(CFLAGS) -I$$(dirname "$$h") -MMD -MF $(B)/hdrcheck.d -fsyntax-only $(B)/hdrcheck.c; \
 	done
 
 TEST_TARGETS += test-syntax-scripts

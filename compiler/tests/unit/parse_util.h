@@ -1,7 +1,6 @@
 #ifndef SC_TEST_PARSE_UTIL_H
 #define SC_TEST_PARSE_UTIL_H
 
-#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +10,8 @@
 #include "syntax/lexer.h"
 #include "syntax/parser.h"
 
-/* Parses SRC in category CAT and returns the dump (caller frees). */
+/* Include this after defining _POSIX_C_SOURCE 200809L (open_memstream).
+ * Parses SRC in category CAT and returns the dump (caller frees). */
 static char *parse_dump(const char *src, ParseCat cat, unsigned opts) {
     Arena *a = arena_new();
     Interner *in = intern_new();

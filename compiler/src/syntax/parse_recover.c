@@ -1,0 +1,57 @@
+#include "parser_state.h"
+
+void p_rec_push(Parser *p, Recover *r, SyncSet s, uint32_t close) {
+    r->up = p->rec;
+    r->set = s;
+    r->close = close;
+    p->rec = r;
+}
+
+void p_rec_pop(Parser *p, Recover *r) {
+    if (p->rec == r)
+        p->rec = r->up;
+}
+
+static bool sync_here(Parser *p, SyncSet s) {
+    const Token *t = p_peek(p);
+
+    if (t->kind == TK_EOF)
+        return true;
+    switch (s) {
+    case SYNC_ITEM:
+    case SYNC_STMT:
+        if (t->kind == TK_PUNCT &&
+            (t->id == P_SEMI || t->id == P_RBRACE))
+            return true;
+        if (t->kind == TK_KW)
+            switch ((Kw)t->id) {
+            case KW_FN: case KW_STRUCT: case KW_ENUM: case KW_UNION: case KW_CONST:
+            case KW_VAR: case KW_USE: case KW_TYPE: case KW_PUB: case KW_DEFER: case KW_TEST:
+            case KW_IF: case KW_WHILE: case KW_FOR: case KW_MATCH: case KW_RETURN:
+                return true;
+            default:
+                break;
+            }
+        return false;
+    case SYNC_LIST:
+        return t->kind == TK_PUNCT &&
+               (t->id == P_COMMA || t->id == P_RPAREN || t->id == P_RBRACK ||
+                t->id == P_RBRACE || t->id == P_SEMI);
+    }
+    return true;
+}
+
+const Node *p_recover(Parser *p, Recover *r) {
+    uint32_t lo = p_peek(p)->lo;
+    Node *err;
+
+    p_rec_pop(p, r);
+    while (!sync_here(p, r->set) && p->i < p->n) {
+        if (r->close != UINT32_MAX && p->i >= r->close)
+            break;
+        p_take(p);
+    }
+    err = p_node_at(p, NK_ERROR, lo);
+    err->span.hi = p_prev(p)->hi;
+    return err;
+}
