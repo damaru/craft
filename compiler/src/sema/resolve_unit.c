@@ -1,0 +1,70 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "scope.h"
+#include "ast_view.h"
+
+/* Pass 0 (R2-1): every top-level item written in the source is visible to
+ * every signature and body, so names are reserved before any body is built. */
+static void predeclare(Sema *s, HirUnit *u, const Node *item) {
+    Sym name = 0;
+    DefKind kind = DK_NONE;
+
+    if (!item)
+        return;
+    switch (item->kind) {
+    case NK_FN: name = item->name; kind = (item->flags & NF_CT) ? DK_CTFN : DK_FN; break;
+    case NK_STRUCT: name = item->name; kind = DK_STRUCT; break;
+    case NK_UNION: name = item->name; kind = DK_UNION; break;
+    case NK_ENUM: name = item->name; kind = DK_ENUM; break;
+    case NK_TYPE_ALIAS: name = item->name; kind = DK_ALIAS; break;
+    case NK_CONST: name = item->name; kind = DK_CONST; break;
+    case NK_VAR: name = item->name; kind = DK_VAR; break;
+    case NK_REQUIREMENT: name = item->name; kind = DK_REQ; break;
+    case NK_LAW: name = item->name; kind = DK_LAW; break;
+    case NK_EXTERN:
+        for (uint32_t i = 0; i < item->list.n; i++) {
+            const Node *m = item->list.v[i];
+
+            if (m->kind == NK_FN)
+                predeclare(s, u, m);
+            else if (m->kind == NK_FOREIGN_TYPE) {
+                HirDef *d = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), u);
+
+                d->flags |= DF_FOREIGN;
+                if (scope_declare(u->scope, d))
+                    sema_diag(s, SEV_ERROR, 201, node_pos(m), 0, "'%s' is already declared",
+                              intern_str(s->in, m->name, NULL));
+            }
+        }
+        return;
+    case NK_IMPORT: case NK_PRAGMA: case NK_WHEN: case NK_ITEM_CALL: case NK_TEST: case NK_SATISFY:
+        return;
+    default:
+        return;
+    }
+    if (!name)
+        return;
+    {
+        HirDef *d = hdef_new(s, kind, name, node_pos(item), u);
+
+        d->ast = item;
+        d->flags |= (item->flags & NF_PUB) ? DF_PUB : 0;
+        d->flags |= (item->flags & NF_FOREIGN) ? DF_FOREIGN : 0;
+        (void)scope_declare(u->scope, d);   /* a duplicate is reported when the item is built */
+    }
+}
+
+int unit_process(Sema *s, HirUnit *u) {
+    if (!s || !u || !u->ast)
+        return 0;
+    if (!u->scope)
+        u->scope = scope_new(s, NULL, 1);
+    for (uint32_t i = 0; i < u->ast->list.n; i++)
+        predeclare(s, u, u->ast->list.v[i]);
+    hir_items(s, u, u->ast->list.v, u->ast->list.n);
+    u->failed = diags_count(s->diags, SEV_ERROR) > 0;
+    return u->failed ? 1 : 0;
+}

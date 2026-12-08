@@ -1,5 +1,7 @@
 #include "cmds.h"
 
+#include "cmd_sema.h"
+
 #include <stdio.h>
 #include <string.h>
 

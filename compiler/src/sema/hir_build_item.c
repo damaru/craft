@@ -6,15 +6,21 @@
 #include "scope.h"
 #include "ast_view.h"
 
-static void declare(Sema *s, HirScope *sc, HirDef *d) {
+static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
     HirDef *clash;
 
     if (!d || !d->name)
-        return;
+        return d;
     clash = scope_declare(sc, d);
-    if (clash)
+    if (clash) {
+        if (clash->kind == DK_NONE || (clash->ast && clash->ast == d->ast)) {
+            *clash = *d;                     /* pass-0 placeholder: keep the pointer stable */
+            return clash;
+        }
         sema_diag(s, SEV_ERROR, 201, d->pos, 0, "'%s' is already declared",
                   intern_str(s->in, d->name, NULL));
+    }
+    return d;
 }
 
 static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
@@ -102,28 +108,24 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     switch (n->kind) {
     case NK_FN:
         d = hir_fn(s, sc, n);
+        d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
-        declare(s, sc, d);
         return d;
     case NK_STRUCT:
         d = build_agg(s, sc, n, DK_STRUCT);
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_UNION:
         d = build_agg(s, sc, n, DK_UNION);
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_ENUM:
         d = build_enum(s, sc, n);
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_TYPE_ALIAS:
         d = hdef_new(s, DK_ALIAS, n->name, node_pos(n), sc->unit);
         d->ast = n;
         d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
         d->as.alias.target = n->b ? hir_type(s, sc, n->b) : NULL;
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_CONST:
     case NK_VAR:
         d = hdef_new(s, n->kind == NK_CONST ? DK_CONST : DK_VAR, n->name, node_pos(n), sc->unit);
@@ -133,8 +135,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         d->flags |= (n->kind == NK_VAR) ? DF_MUTABLE : 0;
         d->as.cnst.ty = n->a ? hir_type(s, sc, n->a) : NULL;
         d->as.cnst.init = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_EXTERN: {
         HirDef *blk = hdef_new(s, DK_MODULE, n->name, node_pos(n), sc->unit);
 
@@ -165,13 +166,11 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         d = hdef_new(s, DK_REQ, n->name, node_pos(n), sc->unit);
         d->ast = n;
         d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_LAW:
         d = hdef_new(s, DK_LAW, n->name, node_pos(n), sc->unit);
         d->ast = n;
-        declare(s, sc, d);
-        return d;
+        return declare(s, sc, d);
     case NK_SATISFY:
         d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);
         d->ast = n;
