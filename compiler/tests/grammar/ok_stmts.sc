@@ -1,5 +1,4 @@
 // xfail: ported prototype case; parser gap recorded for the M1c fix batch
-// grammar.md 2.6-2.7: every statement form (parse only; the gated ones are X_UNSUPPORTED in the dump).
 fn tail() -> i32 {
     1 + 2
 }

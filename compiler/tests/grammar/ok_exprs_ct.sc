@@ -1,5 +1,4 @@
 // xfail: ported prototype case; parser gap recorded for the M1c fix batch
-// The compile-time forms the prototype models (parse only: --dump would expand them).
 fn @ each(items: token, body: token) -> token {
     return quote {
         $body;

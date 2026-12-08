@@ -1,5 +1,4 @@
 // xfail: ported prototype case; parser gap recorded for the M1c fix batch
-// grammar.md 2.8-2.10: every primary and postfix form (parse only; the dump is the golden).
 struct P { x: i32, y: i32 }
 
 fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {

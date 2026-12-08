@@ -1,5 +1,4 @@
 // xfail: ported prototype case; parser gap recorded for the M1c fix batch
-// grammar.md 2.8: one statement per level, loosest to tightest (parse only; the dump is the golden).
 struct P { x: i32, y: i32 }
 
 fn main() -> i32 {

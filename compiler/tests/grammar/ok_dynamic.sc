@@ -1,3 +1,4 @@
+// q: Q101
 pragma(dynamic);
 // dyn.md 3: list[...] and map{...} are literals in a dynamic file; elsewhere they are plain names.
 fn demo(id: i64, n: i64) -> i32 {
