@@ -64,6 +64,7 @@ int main(void) {
     s = render(d, false);
     CHECK(strstr(s, "old id\n  a.sc:1:1: note: later note\n") != NULL);
     free(s);
+    diags_free(d);
 
     srcmap_free(m);
     TEST_MAIN_END()
