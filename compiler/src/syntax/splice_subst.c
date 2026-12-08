@@ -1,0 +1,110 @@
+#include "ast.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "ast_priv.h"
+
+typedef struct {
+    const SpliceBind *binds;
+    size_t n;
+    int *uses;
+} Sub;
+
+static const SpliceBind *lookup(Sub *s, Sym name) {
+    for (size_t i = 0; i < s->n; i++)
+        if (s->binds[i].name == name)
+            return &s->binds[i];
+    return NULL;
+}
+
+static size_t index_of(Sub *s, const SpliceBind *b) {
+    return (size_t)(b - s->binds);
+}
+
+static NodeList subst_list(Ast *ast, NodeList src, OriginId org, Sub *s);
+
+static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
+    const SpliceBind *b;
+    Node *c;
+
+    if (!n)
+        return NULL;
+    if (n->kind == NK_SPLICE) {
+        b = lookup(s, n->name);
+        if (b) {
+            size_t i = index_of(s, b);
+            int first = s->uses[i]++ == 0;
+
+            if (b->node)
+                return first ? b->node : ast_splice_clone(ast, b->node, org);
+            if (b->list.n)
+                return first ? b->list.v[0] : ast_splice_clone(ast, b->list.v[0], org);
+        }
+    }
+    c = ast_alloc(ast, (NodeKind)n->kind, n->span);
+    c->aux = n->aux;
+    c->flags = n->flags;
+    c->org = org;
+    c->name = n->name;
+    c->val = n->val;
+    c->a = subst_node(ast, n->a, org, s);
+    c->b = subst_node(ast, n->b, org, s);
+    c->c = subst_node(ast, n->c, org, s);
+    c->d = subst_node(ast, n->d, org, s);
+    c->e = subst_node(ast, n->e, org, s);
+    c->list = subst_list(ast, n->list, org, s);
+    c->list2 = subst_list(ast, n->list2, org, s);
+    c->pragmas = subst_list(ast, n->pragmas, org, s);
+    if (n->toks.n) {
+        Token *v = arena_alloc(ast->arena, n->toks.n * sizeof *v);
+        memcpy(v, n->toks.v, n->toks.n * sizeof *v);
+        c->toks = (TokSlice){ v, n->toks.n };
+    }
+    return c;
+}
+
+static NodeList subst_list(Ast *ast, NodeList src, OriginId org, Sub *s) {
+    NodeList out = { NULL, 0 };
+    const Node **v;
+    uint32_t w = 0;
+
+    if (!src.n)
+        return out;
+    v = arena_alloc(ast->arena, src.n * sizeof *v);
+    for (uint32_t i = 0; i < src.n; i++) {
+        const Node *e = src.v[i];
+        const SpliceBind *b;
+
+        if (e && e->kind == NK_SPLICE && (b = lookup(s, e->name)) != NULL) {
+            size_t bi = index_of(s, b);
+            int first = s->uses[bi]++ == 0;
+
+            if (b->list.n) {
+                for (uint32_t k = 0; k < b->list.n; k++)
+                    v[w++] = first ? b->list.v[k] : ast_splice_clone(ast, b->list.v[k], org);
+            } else if (b->node) {
+                v[w++] = first ? b->node : ast_splice_clone(ast, b->node, org);
+            }
+            continue;
+        }
+        v[w++] = subst_node(ast, e, org, s);
+    }
+    out.v = v;
+    out.n = w;
+    return out;
+}
+
+const Node *ast_splice_subst(Ast *ast, const Node *tmpl, OriginId org,
+                             const SpliceBind *binds, size_t n) {
+    Sub s;
+    const Node *c;
+
+    s.binds = binds;
+    s.n = n;
+    s.uses = xcalloc(n ? n : 1, sizeof *s.uses);
+
+    c = (Node *)subst_node(ast, tmpl, org, &s);
+    free(s.uses);
+    return c;
+}
