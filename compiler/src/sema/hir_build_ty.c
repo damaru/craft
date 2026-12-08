@@ -1,0 +1,117 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "ast_view.h"
+#include "scope.h"
+
+static HirTy *mk(Sema *s, HirTyKind k, Pos pos) { return hty_new(s, k, pos); }
+
+HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
+    HirTy *t;
+    Pos pos;
+
+    if (!n)
+        return NULL;
+    pos = node_pos(n);
+    switch (n->kind) {
+    case NK_PATH: {
+        ResolvedPath rp;
+        HirDef *d;
+
+        if (resolve_path(s, sc, UINT32_MAX, n, &rp) != 0)
+            return mk(s, HT_ERR, pos);
+        d = rp.def;
+        if (d && d->kind == DK_STRUCT && d->as.agg.gen.params.n) {
+            t = mk(s, HT_NAME, pos);
+            t->def = d;
+            return t;
+        }
+        t = mk(s, HT_NAME, pos);
+        t->def = d;
+        return t;
+    }
+    case NK_TY_APP: {
+        HirTy *head = hir_type(s, sc, n->a);
+        const NodeList args = n->list;
+
+        if (!head || head->kind != HT_NAME)
+            return head ? head : mk(s, HT_ERR, pos);
+        t = mk(s, HT_NAME, pos);
+        t->def = head->def;
+        if (args.n) {
+            t->args.v = arena_alloc(s->arena, args.n * sizeof *t->args.v);
+            t->args.n = args.n;
+            for (uint32_t i = 0; i < args.n; i++)
+                t->args.v[i] = hir_type(s, sc, args.v[i]);
+        }
+        return t;
+    }
+    case NK_TY_PREFIX: {
+        static const char *const names[] = { "?", "const", "&", "^", "word" };
+
+        t = mk(s, n->aux == TYPFX_CONST ? HT_CONST : HT_NAME, pos);
+        t->inner = hir_type(s, sc, n->a);
+        if (n->aux == TYPFX_WORD) {
+            t->args.v = arena_alloc(s->arena, sizeof *t->args.v);
+            t->args.v[0] = t->inner;
+            t->args.n = 1;
+        }
+        (void)names;
+        return t;
+    }
+    case NK_TY_ARRAY:
+        t = mk(s, HT_ARRAY, pos);
+        t->inner = hir_type(s, sc, n->b);
+        t->len = n->a ? hir_expr(s, sc, UINT32_MAX, n->a) : NULL;
+        return t;
+    case NK_TY_SLICE:
+        t = mk(s, HT_SLICE, pos);
+        t->inner = hir_type(s, sc, n->a);
+        return t;
+    case NK_TY_TUPLE:
+        t = mk(s, HT_TUPLE, pos);
+        if (n->list.n) {
+            t->args.v = arena_alloc(s->arena, n->list.n * sizeof *t->args.v);
+            t->args.n = n->list.n;
+            for (uint32_t i = 0; i < n->list.n; i++)
+                t->args.v[i] = hir_type(s, sc, n->list.v[i]);
+        }
+        return t;
+    case NK_TY_FN:
+        t = mk(s, HT_FN, pos);
+        t->inner = hir_type(s, sc, n->a);
+        if (n->list.n) {
+            t->args.v = arena_alloc(s->arena, n->list.n * sizeof *t->args.v);
+            t->args.n = n->list.n;
+            for (uint32_t i = 0; i < n->list.n; i++)
+                t->args.v[i] = hir_type(s, sc, n->list.v[i]);
+        }
+        return t;
+    case NK_TY_RESULT:
+        t = mk(s, HT_RESULT, pos);
+        t->inner = hir_type(s, sc, n->a);
+        t->inner2 = hir_type(s, sc, n->b);
+        return t;
+    case NK_TY_HOLE: return mk(s, HT_HOLE, pos);
+    case NK_LIFETIME:
+        return mk(s, HT_LIFE, pos);
+    case NK_TY_TYPEOF:
+        t = mk(s, HT_TYPEOF, pos);
+        t->expr = hir_expr(s, sc, UINT32_MAX, n->a);
+        return t;
+    case NK_GPARAM: {
+        ResolvedPath rp;
+
+        if (resolve_path(s, sc, UINT32_MAX, n, &rp) == 0) {
+            t = mk(s, HT_PARAM, pos);
+            t->def = rp.def;
+            return t;
+        }
+        return mk(s, HT_ERR, pos);
+    }
+    default:
+        return mk(s, HT_ERR, pos);
+    }
+}

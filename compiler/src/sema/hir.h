@@ -152,6 +152,18 @@ void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable t
 /* HirScope is opaque elsewhere; its layout lives here so scope.c and resolve can share it. */
 struct HirScope { HirScope *parent; int kind; Arena *arena; HirDef **v; uint32_t n, cap; Module *owner; HirUnit *unit; };
 
+struct ImportRec { Module *mod; Sym alias; bool cinc; Pos pos; };
+struct Module {
+    Sym name;                                   /* as written at the first import */
+    const char *path;                           /* display path (root-relative, '/'-separated) */
+    const char *real;                           /* canonical real path */
+    const char *root;                           /* search root kind: "file", "include", "std" */
+    const char *rel;                            /* path relative to the root */
+    HirUnit *unit;
+    struct Exports *exp;
+    bool is_c, provided, in_std, loading, loaded;
+};
+
 HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope *, Pos);
 HirCapture *hir_capture_new(Sema *, HirDef *, int mode, Pos);
 const char *hir_field_name(Sema *, Sym);

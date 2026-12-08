@@ -1,0 +1,194 @@
+#include "modules.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "fsutil.h"
+#include "sema.h"
+#include "interface.h"
+#include "scope.h"
+#include "syntax/parser.h"
+#include "syntax/ast.h"
+
+static struct Module *module_by_real(Sema *s, const char *real) {
+    for (uint32_t i = 0; i < s->nmods; i++)
+        if (strcmp(s->mods[i]->real, real) == 0)
+            return s->mods[i];
+    return NULL;
+}
+
+static int try_dir(Sema *s, const char *dir, const char *name, int form, bool is_c,
+                   const char *root, ModFind *out, const char ***tried, uint32_t *ntried, Pos at) {
+    (void)s;
+    char *joined = fs_join(dir, name);
+    char *real;
+    bool ok;
+
+    (void)form;
+    (void)at;
+    if (fs_is_regular(joined)) {
+        real = fs_realpath(joined);
+        if (!real) {
+            free(joined);
+            return -1;
+        }
+        out->path = arena_strndup(s->arena, joined, strlen(joined));
+        out->real = arena_strndup(s->arena, real, strlen(real));
+        out->root = root;
+        out->rel = name;
+        out->sys = strcmp(root, "std") == 0;
+        free(joined);
+        free(real);
+        return 0;
+    }
+    free(joined);
+    ok = false;
+    (void)ok;
+    (void)is_c;
+    {
+        const char **grown = arena_alloc(s->arena, (*ntried + 1) * sizeof *grown);
+
+        if (*ntried)
+            memcpy(grown, *tried, *ntried * sizeof *grown);
+        grown[(*ntried)++] = dir;
+        *tried = grown;
+    }
+    return -1;
+}
+
+int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Pos at, ModFind *out) {
+    const char **tried = NULL;
+    uint32_t ntried = 0;
+    const char *src = srcmap_path(s->map, from);
+    char *dir = src ? fs_dirname(src) : NULL;
+    int rc = -1;
+
+    memset(out, 0, sizeof *out);
+    if (form == 1 && dir)
+        rc = try_dir(s, dir, name, form, is_c, "file", out, &tried, &ntried, at);
+    for (uint32_t i = 0; rc != 0 && i < s->opts.nincdirs; i++)
+        rc = try_dir(s, s->opts.incdirs[i], name, form, is_c, "include", out, &tried, &ntried, at);
+    if (rc != 0 && s->opts.std_dir)
+        rc = try_dir(s, s->opts.std_dir, name, form, is_c, "std", out, &tried, &ntried, at);
+    if (dir)
+        free(dir);
+
+    if (rc != 0) {
+        DiagId id = diag_add(s->diags, SEV_ERROR, 200, at, "cannot find module '%s'", name);
+
+        for (uint32_t i = 0; i < ntried; i++)
+            diag_note(s->diags, id, at, "searched %s", tried[i]);
+        return -1;
+    }
+    out->tried = tried;
+    out->ntried = ntried;
+    return 0;
+}
+
+Module *modules_load(Sema *s, const ModFind *f, Pos at) {
+    struct Module *m = module_by_real(s, f->real);
+
+    if (m)
+        return m;
+    m = arena_alloc(s->arena, sizeof *m);
+    memset(m, 0, sizeof *m);
+    m->path = f->path;
+    m->real = f->real;
+    m->root = f->root;
+    m->rel = f->rel;
+    m->in_std = f->sys;
+    m->provided = f->sys;                       /* only the toolchain copies are compiler-provided (R2-3) */
+    m->is_c = false;
+    m->loading = true;
+    if (s->nmods == s->capmods) {
+        uint32_t cap = s->capmods ? s->capmods * 2 : 8;
+        struct Module **v = xrealloc(s->mods, cap * sizeof *v);
+
+        s->mods = v;
+        s->capmods = cap;
+    }
+    {
+        size_t len = 0;
+        char *text = fs_read_all(m->real, &len);
+        ParseOpts po;
+
+        if (!text) {
+            sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read '%s'", m->path);
+            m->loading = false;
+            m->loaded = false;
+            return m;
+        }
+        memset(&po, 0, sizeof po);
+        po.compiler_unit = m->provided;
+        m->unit = arena_alloc(s->arena, sizeof *m->unit);
+        memset(m->unit, 0, sizeof *m->unit);
+        m->unit->mod = m;
+        m->unit->file = srcmap_add(s->map, m->path, text, len);
+        m->unit->ast = (Node *)parse_file(s->ast, m->unit->file, &po);
+        m->unit->scope = scope_new(s, NULL, 1);
+        free(text);
+        m->loading = false;
+        m->loaded = true;
+    }
+    s->mods[s->nmods++] = m;
+    return m;
+}
+
+int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at) {
+    struct ImportRec *r;
+
+    for (uint32_t i = 0; i < u->nimports; i++) {
+        struct ImportRec *e = &u->imports[i];
+
+        if (e->mod == m && e->alias == alias)
+            return 0;                            /* repeated import in one unit: no-op */
+    }
+    r = arena_alloc(s->arena, sizeof *r);
+    r->mod = m;
+    r->alias = alias;
+    r->cinc = cinc;
+    r->pos = at;
+
+    if (u->nimports == 0) {
+        u->imports = arena_alloc(s->arena, sizeof *u->imports);
+        u->nimports = 0;
+    } else {
+        struct ImportRec *grown = arena_alloc(s->arena, (u->nimports + 1) * sizeof *grown);
+
+        memcpy(grown, u->imports, u->nimports * sizeof *grown);
+        u->imports = grown;
+    }
+    u->imports[u->nimports++] = *r;
+
+    if (alias && u->scope) {
+        HirDef *d = hdef_new(s, DK_MODULE, alias, at, u);
+
+        d->as.mod.mod = m;
+        d->as.mod.exp = m->exp;
+        if (scope_declare(u->scope, d))
+            sema_diag(s, SEV_ERROR, 201, at, 0, "'%s' is already declared",
+                      intern_str(s->in, alias, NULL));
+    }
+    return 0;
+}
+
+bool unit_is_compiler_provided(const HirUnit *u) {
+    return u && u->mod && u->mod->provided;
+}
+
+bool unit_in_std_dir(const HirUnit *u) {
+    return u && u->mod && u->mod->in_std;
+}
+
+bool unit_imports(const HirUnit *from, const HirUnit *to) {
+    if (!from || !to)
+        return false;
+    for (uint32_t i = 0; i < from->nimports; i++)
+        if (from->imports[i].mod && from->imports[i].mod->unit == to)
+            return true;
+    return false;
+}
+
+HirUnit *hir_item_unit(const HirDef *d) {
+    return d ? d->unit : NULL;
+}

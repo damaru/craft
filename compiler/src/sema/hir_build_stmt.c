@@ -1,0 +1,146 @@
+#include "resolve.h"
+
+#include "sema.h"
+#include "scope.h"
+#include "ast_view.h"
+
+static HirStmt *mk(Sema *s, uint32_t kind, const Node *n) {
+    HirStmt *st = arena_alloc(s->arena, sizeof *st);
+
+    st->kind = kind;
+    st->pos = node_pos(n);
+    st->ast = n;
+    return st;
+}
+
+HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
+    HirBlock *b;
+    HirScope *inner = scope_new(s, sc, 3);
+    HirStmts out = { NULL, 0 };
+
+    if (!n)
+        return NULL;
+    b = arena_alloc(s->arena, sizeof *b);
+    b->scope = inner;
+    b->pos = node_pos(n);
+    if (n->kind == NK_BLOCK) {
+        if (n->list.n)
+            out.v = arena_alloc(s->arena, n->list.n * sizeof *out.v);
+        for (uint32_t i = 0; i < n->list.n; i++) {
+            HirStmt *st = hir_stmt(s, inner, n->list.v[i]);
+
+            if (st)
+                out.v[out.n++] = st;
+        }
+        b->tail = n->a ? hir_expr(s, inner, UINT32_MAX, n->a) : NULL;
+    }
+    b->stmts = out;
+    return b;
+}
+
+HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
+    HirStmt *st;
+
+    if (!n)
+        return NULL;
+    switch (n->kind) {
+    case NK_LET:
+        st = mk(s, HS_LET, n);
+        st->pat = hir_pat(s, sc, n->a);
+        st->ty = n->b ? hir_type(s, sc, n->b) : NULL;
+        st->init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
+        return st;
+    case NK_ASSIGN:
+        st = mk(s, HS_ASSIGN, n);
+        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+        st->init = hir_expr(s, sc, UINT32_MAX, n->b);
+        st->op = n->aux;
+        return st;
+    case NK_EXPR_STMT:
+        st = mk(s, HS_EXPR, n);
+        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+        return st;
+    case NK_RETURN:
+        st = mk(s, HS_RETURN, n);
+        st->e = n->a ? hir_expr(s, sc, UINT32_MAX, n->a) : NULL;
+        return st;
+    case NK_IF:
+        st = mk(s, HS_IF, n);
+        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+        st->then = hir_block(s, sc, n->b);
+        if (!n->c) {
+            st->els = NULL;
+        } else if (n->c->kind == NK_BLOCK) {
+            st->els = hir_block(s, sc, n->c);
+        } else {
+            HirBlock *b = arena_alloc(s->arena, sizeof *b);
+
+            b->scope = scope_new(s, sc, 3);
+            b->pos = node_pos(n->c);
+            b->stmts.v = arena_alloc(s->arena, sizeof *b->stmts.v);
+            b->stmts.v[0] = hir_stmt(s, sc, n->c);
+            b->stmts.n = 1;
+            st->els = b;
+        }
+        return st;
+    case NK_WHILE:
+        st = mk(s, HS_WHILE, n);
+        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+        st->then = hir_block(s, sc, n->b);
+        return st;
+    case NK_FOR_IN:
+        st = mk(s, HS_FOR, n);
+        st->pat = NULL;
+        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+        st->then = hir_block(s, sc, n->b);
+        return st;
+    case NK_FOR_C:
+        st = mk(s, HS_FOR, n);
+        st->init = n->a ? (HirExpr *)(void *)hir_stmt(s, sc, n->a) : NULL;
+        st->e = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
+        st->then = hir_block(s, sc, n->d);
+        return st;
+    case NK_MATCH:
+        st = mk(s, HS_MATCH, n);
+        st->e = hir_expr(s, sc, UINT32_MAX, n);
+        return st;
+    case NK_BREAK:
+        return mk(s, HS_BREAK, n);
+    case NK_CONTINUE:
+        return mk(s, HS_CONTINUE, n);
+    case NK_DEFER:
+        st = mk(s, HS_DEFER, n);
+        st->then = hir_block(s, sc, n->a);
+        return st;
+    case NK_UNSAFE:
+        st = mk(s, HS_UNSAFE, n);
+        st->then = hir_block(s, sc, n->b);
+        return st;
+    case NK_GOTO:
+        st = mk(s, HS_GOTO, n);
+        st->def = NULL;
+        st->e = NULL;
+        return st;
+    case NK_LABEL:
+        st = mk(s, HS_LABEL, n);
+        st->def = hdef_new(s, DK_LABEL, n->name, node_pos(n), sc->unit);
+        scope_declare(sc, st->def);
+        st->then = NULL;
+        return st;
+    case NK_BLOCK:
+        st = mk(s, HS_BLOCK, n);
+        st->then = hir_block(s, sc, n);
+        return st;
+    case NK_FN: case NK_STRUCT: case NK_UNION: case NK_ENUM: case NK_TYPE_ALIAS:
+    case NK_CONST: case NK_VAR: case NK_EXTERN: case NK_TEST: case NK_REQUIREMENT:
+    case NK_LAW: case NK_SATISFY: case NK_IMPORT: case NK_PRAGMA: case NK_ITEM_CALL:
+        st = mk(s, HS_ITEM, n);
+        st->def = hir_item(s, sc, n);
+        return st;
+    case NK_WHEN:
+        st = mk(s, HS_WHEN_CT, n);
+        return st;
+    default:
+        return mk(s, HS_OTHER, n);
+    }
+}

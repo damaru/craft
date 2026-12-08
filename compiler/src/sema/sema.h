@@ -47,6 +47,8 @@ struct Sema {
     SemaHooks hooks;
     HirUnit **units; uint32_t nunits, capunits;
     struct HygEntry *hyg; uint32_t nhyg, caphyg;
+    struct Module **mods; uint32_t nmods, capmods;
+    struct HirScope *prelude;
 };
 
 Ast   *sema_ast(Sema *);

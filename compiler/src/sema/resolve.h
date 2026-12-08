@@ -13,5 +13,8 @@ HirExpr *hir_expr(Sema *, HirScope *, uint32_t seq, const Node *);
 HirBlock *hir_block(Sema *, HirScope *, const Node *);
 HirPat  *hir_pat(Sema *, HirScope *, const Node *);
 void   hir_items(Sema *, HirUnit *, const Node *const *items, uint32_t n);
+HirDef *hir_item(Sema *, HirScope *, const Node *);
+HirDef *hir_fn(Sema *, HirScope *, const Node *);
+HirStmt *hir_stmt(Sema *, HirScope *, const Node *);
 
 #endif

@@ -1,0 +1,79 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "scope.h"
+#include "ast_view.h"
+
+static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
+    HirGenerics g;
+    uint32_t n = 0;
+
+    memset(&g, 0, sizeof g);
+    if (!gen || gen->kind != NK_GENERICS)
+        return g;
+    n = gen->list.n;
+    if (!n)
+        return g;
+    g.params.v = arena_alloc(s->arena, n * sizeof *g.params.v);
+    for (uint32_t i = 0; i < n; i++) {
+        const Node *gp = gen->list.v[i];
+        DefKind kind = DK_TPARAM;
+        HirDef *gd;
+
+        if (gp->aux == GP_CONST)
+            kind = DK_CPARAM;
+        else if (gp->aux == GP_LIFETIME)
+            kind = DK_LPARAM;
+        gd = hdef_new(s, kind, gp->name, node_pos(gp), sc->unit);
+
+        if (gp->a)
+            gd->as.local.ty = hir_type(s, sc, gp->a);
+        scope_declare(sc, gd);
+        g.params.v[g.params.n++] = gd;
+    }
+    return g;
+}
+
+HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
+    bool is_ct = (n->flags & NF_CT) != 0;
+    bool is_method = n->a != NULL;
+    HirDef *d = hdef_new(s, is_ct ? DK_CTFN : (n->flags & NF_FOREIGN) ? DK_FOREIGN_FN : is_method ? DK_METHOD : DK_FN,
+                         n->name, node_pos(n), sc->unit);
+    HirScope *fn_scope = scope_new(s, sc, 2);
+    uint32_t nparams = n->list.n;
+
+    d->ast = n;
+    d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+    d->flags |= (n->flags & NF_UNSAFE) ? DF_UNSAFE : 0;
+    d->flags |= (n->flags & NF_FOREIGN) ? DF_FOREIGN : 0;
+    d->flags |= (n->flags & NF_DIVERGES) ? DF_DIVERGES : 0;
+    d->as.fn.gen = build_generics(s, sc, (n->a && n->a->kind == NK_TYPE_HEAD) ? n->a->a : NULL);
+
+    if (nparams) {
+        d->as.fn.params.v = arena_alloc(s->arena, nparams * sizeof *d->as.fn.params.v);
+        d->as.fn.params.n = 0;
+        for (uint32_t i = 0; i < nparams; i++) {
+            const Node *p = n->list.v[i];
+            HirDef *pd;
+
+            if (p->kind == NK_GPARAM) {
+                pd = hdef_new(s, DK_TPARAM, p->name, node_pos(p), sc->unit);
+                pd->as.local.ty = p->a ? hir_type(s, sc, p->a) : NULL;
+            } else {
+                pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
+                pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
+                pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
+                pd->as.local.ty = p->a ? hir_type(s, sc, p->a) : NULL;
+            }
+            scope_declare(fn_scope, pd);
+            d->as.fn.params.v[d->as.fn.params.n++] = pd;
+        }
+    }
+    if (n->b)
+        d->as.fn.ret = hir_type(s, fn_scope, n->b);
+    if (n->c)
+        d->as.fn.body = hir_block(s, fn_scope, n->c);
+    return d;
+}

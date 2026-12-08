@@ -1,0 +1,217 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "ast_view.h"
+#include "scope.h"
+
+static HirExpr *mk(Sema *s, uint32_t kind, const Node *n) {
+    HirExpr *e = hexpr_new(s, (HirExprKind)kind, node_pos(n));
+
+    e->ast = n;
+    return e;
+}
+
+static void build_list(Sema *s, HirScope *sc, uint32_t seq, const NodeList *nl, HirExprs *out) {
+    if (!nl->n)
+        return;
+    out->v = arena_alloc(s->arena, nl->n * sizeof *out->v);
+    out->n = 0;
+    for (uint32_t i = 0; i < nl->n; i++) {
+        if (nl->v[i] && nl->v[i]->kind == NK_TYPE_ARG) {
+            HirExpr *e = mk(s, HX_TYPE, nl->v[i]);
+
+            e->tyarg = hir_type(s, sc, nl->v[i]->a);
+            out->v[out->n++] = e;
+        } else {
+            out->v[out->n++] = hir_expr(s, sc, seq, nl->v[i]);
+        }
+    }
+}
+
+static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
+    HirDef *d;
+    HirExpr *e;
+
+    if (n->kind == NK_PATH) {
+        ResolvedPath rp;
+
+        if (resolve_path(s, sc, UINT32_MAX, n, &rp) != 0)
+            return mk(s, HX_ERR, n);
+        e = mk(s, rp.used > 1 ? HX_QUAL : HX_DEF, n);
+        e->def = rp.def;
+        e->via_alias = rp.via_alias;
+        return e;
+    }
+    d = scope_lookup(sc, n->name, 0, UINT32_MAX);
+    if (!d) {
+        sema_diag(s, SEV_ERROR, 200, node_pos(n), 0, "unresolved name '%s'",
+                  intern_str(s->in, n->name, NULL));
+        return mk(s, HX_ERR, n);
+    }
+    e = mk(s, (d->kind == DK_LOCAL || d->kind == DK_PARAM) ? HX_LOCAL : HX_DEF, n);
+    e->def = d;
+    return e;
+}
+
+static HirExpr *build_lit(Sema *s, const Node *n) {
+    HirExpr *e;
+    size_t len = 0;
+
+    switch (n->kind) {
+    case NK_INT:
+        e = mk(s, HX_INT, n);
+        e->lit.u.i.mag = n->val;
+        e->lit.u.i.overflow = (n->flags & NF_OVERFLOW) != 0;
+        return e;
+    case NK_FLOAT:
+        e = mk(s, HX_FLOAT, n);
+        e->lit.u.f.text = node_text(s->ast, n->name);
+        return e;
+    case NK_STRING:
+        e = mk(s, HX_STR, n);
+        e->lit.u.s.p = (const uint8_t *)intern_str(s->in, n->name, &len);
+        e->lit.u.s.n = len;
+        return e;
+    case NK_CHAR:
+        e = mk(s, HX_CHAR, n);
+        e->lit.u.ch = (uint32_t)n->val;
+        return e;
+    case NK_DURATION:
+        e = mk(s, HX_DURATION, n);
+        e->lit.u.dur_ms = n->val;
+        return e;
+    case NK_BOOL:
+        e = mk(s, HX_BOOL, n);
+        e->lit.u.b = n->val != 0;
+        return e;
+    default:
+        return mk(s, HX_NULL, n);
+    }
+}
+
+static HirExpr *build_arms(Sema *s, HirScope *sc, uint32_t seq, const Node *n, HirExpr *e) {
+    if (!n->list.n)
+        return e;
+    e->arms = arena_alloc(s->arena, n->list.n * sizeof *e->arms);
+    e->narms = 0;
+    for (uint32_t i = 0; i < n->list.n; i++) {
+        const Node *arm = n->list.v[i];
+        HirArm *a = hir_arm_new(s, hir_pat(s, sc, arm->a), NULL,
+                                arm->b ? hir_expr(s, sc, seq, arm->b) : NULL, sc, node_pos(arm));
+
+        if (arm->c)
+            a->body = arm->c->kind == NK_BLOCK ? NULL : hir_expr(s, sc, seq, arm->c);
+        e->arms[e->narms++] = *a;
+    }
+    return e;
+}
+
+HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
+    HirExpr *e;
+
+    if (!n)
+        return NULL;
+    switch (n->kind) {
+    case NK_INT: case NK_FLOAT: case NK_STRING: case NK_CHAR:
+    case NK_DURATION: case NK_BOOL: case NK_NULL:
+        return build_lit(s, n);
+    case NK_IDENT:
+    case NK_PATH:
+        return name_expr(s, sc, n);
+    case NK_CALL:
+        e = mk(s, HX_CALL, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        build_list(s, sc, seq, &n->list, &e->list);
+        return e;
+    case NK_BINARY:
+        e = mk(s, HX_BINARY, n);
+        e->op = n->aux;
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->b = hir_expr(s, sc, seq, n->b);
+        return e;
+    case NK_UNARY:
+        e = mk(s, HX_UNARY, n);
+        e->op = n->aux;
+        e->a = hir_expr(s, sc, seq, n->a);
+        return e;
+    case NK_CAST:
+        e = mk(s, HX_CAST, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->tyarg = hir_type(s, sc, n->b);
+        return e;
+    case NK_DOT:
+        e = mk(s, HX_MEMBER, n);
+        e->name = n->name;
+        e->a = hir_expr(s, sc, seq, n->a);
+        return e;
+    case NK_TUPLE_FIELD:
+        e = mk(s, HX_MEMBER, n);
+        e->op = (uint32_t)n->val;
+        e->a = hir_expr(s, sc, seq, n->a);
+        return e;
+    case NK_INDEX:
+        e = mk(s, HX_INDEX, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->b = hir_expr(s, sc, seq, n->b);
+        return e;
+    case NK_RANGE_INDEX:
+        e = mk(s, HX_SLICEOP, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->b = n->b ? hir_expr(s, sc, seq, n->b) : NULL;
+        e->c = n->c ? hir_expr(s, sc, seq, n->c) : NULL;
+        return e;
+    case NK_ARRAY_LIT:
+        e = mk(s, HX_ARRAY, n);
+        build_list(s, sc, seq, &n->list, &e->list);
+        return e;
+    case NK_TUPLE:
+        e = mk(s, HX_TUPLE, n);
+        build_list(s, sc, seq, &n->list, &e->list);
+        return e;
+    case NK_STRUCT_LIT:
+        e = mk(s, HX_STRUCTLIT, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        if (n->list.n) {
+            e->list.v = arena_alloc(s->arena, n->list.n * sizeof *e->list.v);
+            e->list.n = n->list.n;
+            e->fnames = arena_alloc(s->arena, n->list.n * sizeof *e->fnames);
+            for (uint32_t i = 0; i < n->list.n; i++) {
+                e->fnames[i] = n->list.v[i]->name;
+                e->list.v[i] = hir_expr(s, sc, seq, n->list.v[i]->a);
+            }
+        }
+        return e;
+    case NK_IF:
+        e = mk(s, HX_IF, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->b = n->b ? hir_expr(s, sc, seq, n->b) : NULL;
+        e->c = n->c ? hir_expr(s, sc, seq, n->c) : NULL;
+        return e;
+    case NK_MATCH: {
+        HirExpr *scrut = hir_expr(s, sc, seq, n->a);
+        HirScope *arm_scope = scope_new(s, sc, 4);
+
+        e = mk(s, HX_MATCH, n);
+        e->a = scrut;
+        e->list.v = arena_alloc(s->arena, 1);
+        e->list.n = 0;
+        return build_arms(s, arm_scope, seq, n, e);
+    }
+    case NK_BLOCK:
+        e = mk(s, HX_BLOCK, n);
+        e->block = hir_block(s, sc, n);
+        return e;
+    case NK_SIZEOF:
+    case NK_ALIGNOF:
+        e = mk(s, n->kind == NK_SIZEOF ? HX_SIZEOF : HX_ALIGNOF, n);
+        e->tyarg = hir_type(s, sc, n->a);
+        return e;
+    case NK_QUOTE:
+    case NK_TOKTREE:
+        return mk(s, HX_QUOTE, n);
+    default:
+        return mk(s, HX_OTHER, n);
+    }
+}

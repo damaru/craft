@@ -4,6 +4,7 @@
 
 #include "interface.h"
 #include "scope.h"
+#include "prelude.h"
 #include "sema.h"
 #include "ast_view.h"
 
@@ -62,6 +63,8 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
     }
 
     def = scope_lookup(scope, first, 0, UINT32_MAX);
+    if (!def)
+        def = prelude_prim(s, first);
     if (!def) {
         sema_diag(s, SEV_ERROR, 200, node_pos(path), 0, "unresolved name '%s'",
                   intern_str(s->in, first, NULL));

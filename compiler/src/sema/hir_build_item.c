@@ -1,0 +1,188 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "scope.h"
+#include "ast_view.h"
+
+static void declare(Sema *s, HirScope *sc, HirDef *d) {
+    HirDef *clash;
+
+    if (!d || !d->name)
+        return;
+    clash = scope_declare(sc, d);
+    if (clash)
+        sema_diag(s, SEV_ERROR, 201, d->pos, 0, "'%s' is already declared",
+                  intern_str(s->in, d->name, NULL));
+}
+
+static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
+    HirDef *d = hdef_new(s, kind, n->name, node_pos(n), sc->unit);
+    HirScope *members = scope_new(s, sc, 5);
+    uint32_t nf = n->list.n;
+
+    d->ast = n;
+    d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+    d->as.agg.members = members;
+    if (n->a && n->a->kind == NK_GENERICS && n->a->list.n) {
+        uint32_t ng = n->a->list.n;
+
+        d->as.agg.gen.params.v = arena_alloc(s->arena, ng * sizeof *d->as.agg.gen.params.v);
+        for (uint32_t i = 0; i < ng; i++) {
+            const Node *gp = n->a->list.v[i];
+            HirDef *gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
+                                  gp->name, node_pos(gp), sc->unit);
+
+            if (gp->a)
+                gd->as.local.ty = hir_type(s, members, gp->a);
+            scope_declare(members, gd);
+            d->as.agg.gen.params.v[d->as.agg.gen.params.n++] = gd;
+        }
+    }
+    if (nf) {
+        d->as.agg.fields.v = arena_alloc(s->arena, nf * sizeof *d->as.agg.fields.v);
+        d->as.agg.fields.n = 0;
+        for (uint32_t i = 0; i < nf; i++) {
+            const Node *f = n->list.v[i];
+            HirDef *fd = hdef_new(s, DK_FIELD, f->name, node_pos(f), sc->unit);
+
+            fd->parent = d;
+            fd->flags |= (f->flags & NF_PUB) ? DF_PUB : 0;
+            fd->as.field.ty = f->a ? hir_type(s, members, f->a) : NULL;
+            scope_declare(members, fd);
+            d->as.agg.fields.v[d->as.agg.fields.n++] = fd;
+        }
+    }
+    return d;
+}
+
+static HirDef *build_enum(Sema *s, HirScope *sc, const Node *n) {
+    HirDef *d = hdef_new(s, DK_ENUM, n->name, node_pos(n), sc->unit);
+    HirScope *members = scope_new(s, sc, 5);
+    uint32_t nv = n->list.n;
+
+    d->ast = n;
+    d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+    d->as.en.members = members;
+    if (n->c)
+        d->as.en.underlying = hir_type(s, members, n->c);
+    if (nv) {
+        d->as.en.variants.v = arena_alloc(s->arena, nv * sizeof *d->as.en.variants.v);
+        d->as.en.variants.n = 0;
+        for (uint32_t i = 0; i < nv; i++) {
+            const Node *v = n->list.v[i];
+            HirDef *vd = hdef_new(s, DK_VARIANT, v->name, node_pos(v), sc->unit);
+
+            vd->parent = d;
+            vd->as.variant.value = v->a ? hir_expr(s, members, UINT32_MAX, v->a) : NULL;
+            if (v->list.n) {
+                vd->as.variant.payload.v = arena_alloc(s->arena, v->list.n * sizeof *vd->as.variant.payload.v);
+                vd->as.variant.payload.n = v->list.n;
+                for (uint32_t k = 0; k < v->list.n; k++)
+                    vd->as.variant.payload.v[k] = hir_type(s, members, v->list.v[k]);
+            }
+            scope_declare(members, vd);
+            d->as.en.variants.v[d->as.en.variants.n++] = vd;
+        }
+    }
+    return d;
+}
+
+HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
+    HirDef *d;
+
+    if (!n)
+        return NULL;
+    switch (n->kind) {
+    case NK_FN:
+        d = hir_fn(s, sc, n);
+        declare(s, sc, d);
+        return d;
+    case NK_STRUCT:
+        d = build_agg(s, sc, n, DK_STRUCT);
+        declare(s, sc, d);
+        return d;
+    case NK_UNION:
+        d = build_agg(s, sc, n, DK_UNION);
+        declare(s, sc, d);
+        return d;
+    case NK_ENUM:
+        d = build_enum(s, sc, n);
+        declare(s, sc, d);
+        return d;
+    case NK_TYPE_ALIAS:
+        d = hdef_new(s, DK_ALIAS, n->name, node_pos(n), sc->unit);
+        d->ast = n;
+        d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+        d->as.alias.target = n->b ? hir_type(s, sc, n->b) : NULL;
+        declare(s, sc, d);
+        return d;
+    case NK_CONST:
+    case NK_VAR:
+        d = hdef_new(s, n->kind == NK_CONST ? DK_CONST : DK_VAR, n->name, node_pos(n), sc->unit);
+        d->ast = n;
+        d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+        d->flags |= (n->kind == NK_VAR) ? DF_MUTABLE : 0;
+        d->as.cnst.ty = n->a ? hir_type(s, sc, n->a) : NULL;
+        d->as.cnst.init = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
+        declare(s, sc, d);
+        return d;
+    case NK_EXTERN: {
+        HirDef *blk = hdef_new(s, DK_MODULE, n->name, node_pos(n), sc->unit);
+
+        blk->ast = n;
+        for (uint32_t i = 0; i < n->list.n; i++) {
+            const Node *m = n->list.v[i];
+
+            if (m->kind == NK_FN) {
+                HirDef *fd = hir_fn(s, sc, m);
+
+                fd->flags |= DF_FOREIGN;
+                scope_declare(sc, fd);
+            } else if (m->kind == NK_FOREIGN_TYPE) {
+                HirDef *td = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), sc->unit);
+
+                td->ast = m;
+                td->flags |= DF_FOREIGN;
+                scope_declare(sc, td);
+            }
+        }
+        return blk;
+    }
+    case NK_TEST:
+        d = hdef_new(s, DK_TEST, 0, node_pos(n), sc->unit);
+        d->ast = n;
+        return d;
+    case NK_REQUIREMENT:
+        d = hdef_new(s, DK_REQ, n->name, node_pos(n), sc->unit);
+        d->ast = n;
+        d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+        declare(s, sc, d);
+        return d;
+    case NK_LAW:
+        d = hdef_new(s, DK_LAW, n->name, node_pos(n), sc->unit);
+        d->ast = n;
+        declare(s, sc, d);
+        return d;
+    case NK_SATISFY:
+        d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);
+        d->ast = n;
+        return d;
+    default:
+        return NULL;
+    }
+}
+
+void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
+    if (!u->scope)
+        u->scope = scope_new(s, NULL, 1);
+    if (n && !u->items.v)
+        u->items.v = arena_alloc(s->arena, n * sizeof *u->items.v);
+    for (uint32_t i = 0; i < n; i++) {
+        HirDef *d = hir_item(s, u->scope, items[i]);
+
+        if (d && u->items.n < n)
+            u->items.v[u->items.n++] = d;
+    }
+}

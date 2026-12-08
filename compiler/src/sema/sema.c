@@ -53,6 +53,7 @@ void sema_free(Sema *s) {
     if (!s)
         return;
     free(s->hyg);
+    free(s->mods);
     free(s->units);
     ast_free(s->ast);
     diags_free(s->diags);
