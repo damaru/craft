@@ -25,6 +25,7 @@ SRC_COMP := $(filter-out src/driver/main.c,$(filter-out $(SRC_BASE),$(SRC_ALL)))
 
 BASE_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_BASE))
 COMP_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_COMP))
+SAFEC_OBJ := $(B)/obj/driver/main.o
 
 # ar keys members by basename, and basenames may repeat across directories,
 # so each object is staged under a <dir>__<name>.o member name.
@@ -32,7 +33,7 @@ member = $(B)/ar/$(notdir $(patsubst %/,%,$(dir $(1))))__$(basename $(notdir $(1
 BASE_MEM := $(foreach o,$(BASE_OBJ),$(call member,$(o)))
 COMP_MEM := $(foreach o,$(COMP_OBJ),$(call member,$(o)))
 
-all: $(ALL_TARGETS) $(LIBBASE) $(LIBCOMP)
+all: $(ALL_TARGETS) $(LIBBASE) $(LIBCOMP) $(B)/safec
 
 $(B)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
@@ -55,6 +56,10 @@ $(LIBCOMP): $(COMP_MEM)
 	@mkdir -p $(@D)
 	@rm -f $@
 	ar rcs $@ $^
+
+$(B)/safec: $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) -o $@
 
 # ---- Unit tests ----
 
@@ -93,7 +98,10 @@ qcheck:
 qindex:
 	QINDEX=1 sh tests/qcheck.sh
 
-test: test-unit test-conf $(TEST_TARGETS)
+test-cli: $(B)/safec
+	sh tests/cli/run.sh
+
+test: test-unit test-conf test-cli $(TEST_TARGETS)
 	@echo "test: all targets passed ($^)"
 
 # Runs every test-rt-* target listed in TEST_TARGETS; green when there are none.
@@ -107,7 +115,7 @@ test-rt:
 clean:
 	rm -rf $(B)
 
-.PHONY: all clean test-unit test-conf qcheck qindex test test-rt
+.PHONY: all clean test-unit test-conf test-cli qcheck qindex test test-rt
 
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)

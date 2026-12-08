@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "cmds.h"
 #include "inject.h"
 
 static Stage stages[] = {
@@ -13,6 +14,10 @@ static void free_injects(Inject *inj, size_t n) {
     for (size_t i = 0; i < n; i++)
         inject_free(&inj[i]);
     free(inj);
+}
+
+int cmd_pipeline(Session *s) {
+    return pipeline_run(s);
 }
 
 int pipeline_run(Session *s) {
