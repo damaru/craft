@@ -151,6 +151,13 @@ run_one() { # run_one SUFFIX [BINDING]: one run, one result line
         line=$(printf '%s\n' "$reason" | sed -n '1p')
         [ -n "$line" ] || line=failed
         printf 'FAIL %s%s: %s\n' "$RESULT_NAME" "$SUFFIX" "$line"
+        if [ "${VERBOSE:-0}" = 1 ]; then
+            for vf in "$TMP/c.out" "$TMP/c.err" "$TMP/p.out" "$TMP/p.err"; do
+                [ -s "$vf" ] || continue
+                printf '%s\n' "--- $(basename "$vf")"
+                sed 's/^/    /' "$vf"
+            done
+        fi
     fi
 }
 
