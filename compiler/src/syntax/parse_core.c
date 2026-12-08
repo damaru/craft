@@ -321,6 +321,7 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
     p.opts = o;
     p.file = f;
     p.dynamic = o->dynamic;
+    p.last_diag = DIAG_NONE;
     tv = lex_file(ast, f, &nerr);
     p.t = tv.v;
     p.n = tv.n;
@@ -394,7 +395,10 @@ const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, Ori
     p.org = org;
     p.splices = o->splices;
     p.dynamic = o->dynamic;
-    if (n == 0 || !v || v[n - 1].kind != TK_EOF) {
+    p.last_diag = DIAG_NONE;
+    if (!v)
+        n = 0;
+    if (n == 0 || v[n - 1].kind != TK_EOF) {
         Token *copy = arena_alloc(p.tmp, ((size_t)n + 1) * sizeof *copy);
 
         if (n)
