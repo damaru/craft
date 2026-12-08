@@ -148,4 +148,9 @@ const char *hty_str(Sema *, const HirTy *, char *buf, size_t n);   /* diagnostic
 HirDef  *hty_head(const HirTy *);                                      /* head def after alias expansion */
 void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable text, golden tests */
 
+/* Small constructors/helpers added by M2a a25 for M2 and later stages. */
+HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope *, Pos);
+HirCapture *hir_capture_new(Sema *, HirDef *, int mode, Pos);
+const char *hir_field_name(Sema *, Sym);
+
 #endif

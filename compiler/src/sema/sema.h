@@ -35,6 +35,20 @@ typedef struct SemaHooks {
 
 typedef enum Need { NEED_DECLARED, NEED_SIG, NEED_BODY, NEED_VALUE, NEED_TYPE } Need;
 
+struct HygEntry;
+
+struct Sema {
+    SemaOpts opts;
+    Arena *arena;
+    Interner *in;
+    SrcMap *map;
+    Diags *diags;
+    Ast *ast;
+    SemaHooks hooks;
+    HirUnit **units; uint32_t nunits, capunits;
+    struct HygEntry *hyg; uint32_t nhyg, caphyg;
+};
+
 Ast   *sema_ast(Sema *);
 Sema  *sema_new(const SemaOpts *);
 void   sema_set_hooks(Sema *, const SemaHooks *);
