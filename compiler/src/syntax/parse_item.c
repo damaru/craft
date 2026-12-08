@@ -56,25 +56,27 @@ const Node *p_fn(Parser *p, bool pub) {
     if (p_peek(p)->kind != TK_IDENT)
         p_unexpected(p, "a function name");
     n->name = p_ident(p);
-    {
-        bool head_params = false;
+    if (generics_ahead(p)) {
+        const Node *gen = p_generics(p);
 
-        if (generics_ahead(p) && p->close) {
-            uint32_t close = p->close[p->i];
-
-            head_params = close != UINT32_MAX && close + 1 < p->n &&
-                          p->t[close + 1].kind == TK_PUNCT && p->t[close + 1].id == P_DOT;
-        }
-        if (head_params || p_at(p, P_DOT)) {
+        if (p_at(p, P_DOT)) {
             Node *head = p_node(p, NK_TYPE_HEAD, t);
 
             head->name = n->name;
-            if (head_params)
-                head->a = p_generics(p);
-            p_expect(p, P_DOT);
+            head->a = gen;
+            p_take(p);
             n->a = head;
             n->name = p_ident(p);
+        } else {
+            n->a = gen;
         }
+    } else if (p_at(p, P_DOT)) {
+        Node *head = p_node(p, NK_TYPE_HEAD, t);
+
+        head->name = n->name;
+        p_take(p);
+        n->a = head;
+        n->name = p_ident(p);
     }
     n->list = p_params(p);
     if (p_accept(p, P_ARROW))
@@ -317,13 +319,36 @@ const Node *p_item(Parser *p) {
     return n;
 }
 
+/* One item with its own recovery point: a bad item is skipped to the next
+ * item start instead of aborting the file. */
+static const Node *one_item(Parser *p) {
+    Recover r;
+    const Node *n;
+
+    p_rec_push(p, &r, SYNC_ITEM, UINT32_MAX);
+    if (setjmp(r.jb) == 0) {
+        n = p_item(p);
+        p_rec_pop(p, &r);
+        return n;
+    }
+    (void)p_recover(p, &r);
+    return NULL;
+}
+
 const Node *p_file(Parser *p) {
     const Token *t = p_peek(p);
     NodeBuf items = { 0 };
     Node *n;
 
-    while (p_peek(p)->kind != TK_EOF)
-        p_buf_push(p, &items, p_item(p));
+    while (p_peek(p)->kind != TK_EOF) {
+        uint32_t start = p->i;
+        const Node *it = one_item(p);
+
+        if (p->i == start)
+            p_take(p);
+        if (it)
+            p_buf_push(p, &items, it);
+    }
     n = p_node(p, NK_FILE, t);
     n->list = p_freeze(p, &items);
     n->span.hi = p_prev(p)->hi;

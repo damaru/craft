@@ -160,7 +160,7 @@ const Node *p_primary(Parser *p) {
             Node *n;
 
             p_take(p);
-            while (!p_at(p, P_RBRACK) && p_peek(p)->kind != TK_EOF) {
+            while (!p_at(p, P_RBRACK) && !p_at(p, P_DOTDOT) && p_peek(p)->kind != TK_EOF) {
                 p_buf_push(p, &elems, p_expr(p));
                 if (!p_accept(p, P_COMMA))
                     break;
