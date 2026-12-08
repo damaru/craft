@@ -1,29 +1,58 @@
 CC ?= cc
-SAN = -fsanitize=address,undefined
-CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -g $(SAN)
-SRC = $(wildcard src/base/*.c)
-OBJ = $(patsubst src/base/%.c,build/base/%.o,$(SRC))
-TESTS = $(patsubst tests/unit/%.c,build/%,$(wildcard tests/unit/test_*.c))
+B ?= build
+OPT ?= -O0
+SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=all
 
-all: build/libbase.a
+CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -g $(OPT) $(SAN) -Isrc -Isrc/base -MMD -MP
+LDFLAGS = $(SAN)
 
-build/libbase.a: $(OBJ)
-	@mkdir -p $(@D)
-	rm -f $@
-	ar rcs $@ $^
+LIBBASE = $(B)/libbase.a
+LIBCOMP = $(B)/libcomp.a
 
-build/base/%.o: src/base/%.c $(wildcard src/base/*.h)
+TEST_TARGETS =
+ALL_TARGETS =
+
+SRC_ALL  := $(wildcard src/*/*.c)
+SRC_BASE := $(wildcard src/base/*.c)
+SRC_COMP := $(filter-out src/driver/main.c,$(filter-out $(SRC_BASE),$(SRC_ALL)))
+
+BASE_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_BASE))
+COMP_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_COMP))
+
+# ar keys members by basename, and basenames may repeat across directories,
+# so each object is staged under a <dir>__<name>.o member name.
+member = $(B)/ar/$(notdir $(patsubst %/,%,$(dir $(1))))__$(basename $(notdir $(1))).o
+BASE_MEM := $(foreach o,$(BASE_OBJ),$(call member,$(o)))
+COMP_MEM := $(foreach o,$(COMP_OBJ),$(call member,$(o)))
+
+all: $(ALL_TARGETS) $(LIBBASE) $(LIBCOMP)
+
+$(B)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/%: tests/unit/%.c tests/unit/harness.h build/libbase.a
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -Isrc/base $< build/libbase.a -o $@
+define MEMBER_RULE
+$(call member,$(1)): $(1)
+	@mkdir -p $$(@D)
+	cp $$< $$@
+endef
 
-test: $(TESTS)
-	@set -e; n=0; for t in $(TESTS); do echo "run $$t"; ./$$t; n=$$((n+1)); done; echo "$$n tests"
+$(foreach o,$(BASE_OBJ) $(COMP_OBJ),$(eval $(call MEMBER_RULE,$(o))))
+
+$(LIBBASE): $(BASE_MEM)
+	@mkdir -p $(@D)
+	@rm -f $@
+	ar rcs $@ $^
+
+$(LIBCOMP): $(COMP_MEM)
+	@mkdir -p $(@D)
+	@rm -f $@
+	ar rcs $@ $^
 
 clean:
-	rm -rf build
+	rm -rf $(B)
 
-.PHONY: all test clean
+.PHONY: all clean
+
+-include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d)
+-include mk/*.mk
