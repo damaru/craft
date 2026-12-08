@@ -37,6 +37,7 @@ The work is split so that everything that does not need SIR (target configuratio
 - **No standard library modules.** `std/*` is a separate plan after M6. Libsafec shims that library modules need but M6 does not (`ct_eq`, `std/error` shims beyond `sc_errno_get`/`sc_errno_set`) wait for it.
 - **No optimiser, no cross-unit sharing of instantiations** (allowed by Q71 but not needed).
 - **No new language design.** Gaps go to `compiler/docs/spec-issues.md` (Open questions below).
+- **No second backend.** M6 ships `--emit=c` only. The emitter nevertheless sits behind the backend interface described in `docs/design/backends.md` (one vtable, one `--emit` option row, backend-neutral `LowerOut`), so an SIR-to-LLVM backend is an addition later and never a restructure. Shared pieces the second backend needs (mangler, layout model, constants, traps) are factored from the start; `tests/emit/` goldens stay C-specific while semantic tests stay backend-agnostic.
 
 ## Requirements
 
