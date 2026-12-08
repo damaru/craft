@@ -32,8 +32,10 @@ const Node *p_stmt(Parser *p) {
         return NULL;
     }
     p_check_foreign_word(p, t);
+    if (t->kind == TK_KW && t->id == KW_TEST)
+        p_fail(p, E_113, t, "'test' items are only allowed at item level");
     if (t->kind == TK_KW && (t->id == KW_FN || t->id == KW_STRUCT || t->id == KW_UNION ||
-                             t->id == KW_ENUM || t->id == KW_TYPE || t->id == KW_TEST ||
+                             t->id == KW_ENUM || t->id == KW_TYPE ||
                              t->id == KW_EXTERN || t->id == KW_PUB)) {
         const Node *it = p_item(p);
 
@@ -175,8 +177,12 @@ const Node *p_stmt(Parser *p) {
         return b;
     }
     {
-        const Node *e = p_expr(p);
+        const Node *e;
         Node *n;
+
+        p->allow_assign = 1;
+        e = p_expr(p);
+        p->allow_assign = 0;
 
         {
             int aop = assign_aux(p_peek(p));

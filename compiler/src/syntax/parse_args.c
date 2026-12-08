@@ -4,7 +4,13 @@
 #include "codes.h"
 
 const Node *p_arg_term(Parser *p) {
-    return p_expr(p);
+    uint8_t saved = p->allow_assign;
+    const Node *e;
+
+    p->allow_assign = 0;
+    e = p_expr(p);
+    p->allow_assign = saved;
+    return e;
 }
 
 NodeList p_args(Parser *p) {

@@ -21,6 +21,17 @@ const Node *p_postfix(Parser *p) {
     for (;;) {
         const Token *t = p_peek(p);
 
+        if (t->kind == TK_PUNCT &&
+            (t->id == P_ASSIGN || t->id == P_PLUSEQ || t->id == P_MINUSEQ ||
+             t->id == P_STAREQ || t->id == P_SLASHEQ || t->id == P_PERCENTEQ ||
+             t->id == P_AMPEQ || t->id == P_PIPEEQ || t->id == P_CARETEQ ||
+             t->id == P_SHLEQ || t->id == P_SHREQ)) {
+            if (!p->allow_assign)
+                p_fail(p, E_107, t, "assignment is a statement, not an expression");
+            p->allow_assign = 0;
+            break;
+        }
+
         if (t->kind == TK_PUNCT && t->id == P_LPAREN) {
             Node *n;
 

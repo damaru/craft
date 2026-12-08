@@ -10,6 +10,9 @@ const Node *p_binder(Parser *p) {
     const Token *t = p_peek(p);
     Node *n;
 
+    if (t->kind == TK_KW)
+        p_fail(p, E_113, t, "'%s' is a reserved word", kw_name((Kw)t->id));
+
     if (t->kind == TK_UNDERSCORE) {
         p_take(p);
         n = p_node(p, NK_PAT_WILD, t);
@@ -73,14 +76,21 @@ const Node *p_binder(Parser *p) {
     if (t->kind == TK_PUNCT && t->id == P_LPAREN) {
         NodeBuf elems = { 0 };
 
+        bool trailing = false;
+
         p_take(p);
         if (!p_at(p, P_RPAREN))
             for (;;) {
                 p_buf_push(p, &elems, p_binder(p));
-                if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
+                if (!p_accept(p, P_COMMA))
+                    break;
+                trailing = true;
+                if (p_at(p, P_RPAREN))
                     break;
             }
         p_expect(p, P_RPAREN);
+        if (elems.n < 2 || (elems.n == 1 && trailing))
+            p_fail(p, E_111, t, "a tuple binder needs two or more elements");
         n = p_node(p, NK_PAT_TUPLE, t);
         n->list = p_freeze(p, &elems);
         return p_end(p, n);

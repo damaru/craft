@@ -60,7 +60,7 @@ int main(void) {
                "      body: block\n");
 
     CHECK(parse_err("extern \"C\" { fn f(; }\n", PC_FILE, &code, &line, &col));
-    CHECK_EQ_INT(code, 114);
+    CHECK_EQ_INT(code, 104);
     CHECK(parse_err("switch x { }\n", PC_FILE, &code, &line, &col));
     CHECK_EQ_INT(code, 109);
     CHECK(parse_err("fn f() { let x: i32 = 1; }\n", PC_FILE, &code, &line, &col));

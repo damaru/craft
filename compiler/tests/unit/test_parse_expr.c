@@ -36,7 +36,7 @@ int main(void) {
     CHECK(parse_err("1 +", PC_EXPR, &code, &line, &col));
     CHECK_EQ_INT(code, 114);
     CHECK(parse_err("[i32", PC_TYPE, &code, &line, &col));
-    CHECK_EQ_INT(code, 114);
+    CHECK_EQ_INT(code, 104);
 
     TEST_MAIN_END()
 }

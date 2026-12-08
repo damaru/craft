@@ -103,8 +103,11 @@ size_t lex_number(LexCtx *c, size_t i) {
     }
 
     if (is_float) {
-        Token *tok = lex_push(c, TK_FLOAT, start, j);
+        Token *tok;
 
+        if (j < len && ident_cont((unsigned char)t[j]))
+            lex_err(c, E_101, start, "identifier character after a float literal");
+        tok = lex_push(c, TK_FLOAT, start, j);
         set_text(c, tok, t + start, j - start);
         return j;
     }

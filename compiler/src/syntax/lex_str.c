@@ -87,7 +87,7 @@ static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
             cp = cp * 16 + (unsigned)d;
             k++;
         }
-        if (k >= len || t[k] != '}') {
+        if (k >= len || t[k] != '}' || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
             lex_err(c, E_100, at, "invalid \\u escape");
             return 0;
         }
@@ -150,6 +150,7 @@ size_t lex_char(LexCtx *c, size_t i) {
     size_t len = c->len, start = i;
     unsigned cp = 0;
     int n = 0;
+    bool bad = false;
 
     i++;
     while (i < len && t[i] != '\'') {
@@ -158,8 +159,13 @@ size_t lex_char(LexCtx *c, size_t i) {
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (escape(c, &i, &e, 1))
-                cp = e;
+            if (!escape(c, &i, &e, 1)) {
+                while (i < len && t[i] != '\'' && t[i] != '\n')
+                    i++;
+                bad = true;
+                break;
+            }
+            cp = e;
         } else if ((unsigned char)t[i] >= 0x80) {
             size_t u = lex_utf8((const unsigned char *)t + i, len - i);
             unsigned v = 0;
@@ -181,12 +187,16 @@ size_t lex_char(LexCtx *c, size_t i) {
         if (n > 1)
             lex_err(c, E_100, start, "character literal holds more than one character");
     }
-    if (i >= len || t[i] != '\'')
-        lex_err(c, E_100, start, "unterminated character literal");
-    else
+    if (!bad) {
+        if (i >= len || t[i] != '\'')
+            lex_err(c, E_100, start, "unterminated character literal");
+        else
+            i++;
+        if (n != 1)
+            lex_err(c, E_100, start, "character literal must hold one character");
+    } else if (i < len && t[i] == '\'') {
         i++;
-    if (n != 1)
-        lex_err(c, E_100, start, "character literal must hold one character");
+    }
     {
         Token *tok = lex_push(c, TK_CHAR, start, i);
 

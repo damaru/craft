@@ -5,9 +5,11 @@
 int main(void) {
     int code = 0, line = 0, col = 0;
 
-    CHECK_DUMP("fn bad( { }\nfn good() { return; }\n", PC_FILE,
+    CHECK_DUMP("fn bad() { const x: i32 = ; }\nfn good() { return; }\n", PC_FILE,
                "file\n"
                "  items:\n"
+               "    - fn \"bad\"\n"
+               "      body: block\n"
                "    - fn \"good\"\n"
                "      body: block\n"
                "        stmts:\n"
@@ -34,7 +36,7 @@ int main(void) {
                "  elems:\n"
                "    - int \"1\" =1\n");
 
-    CHECK(parse_err("fn bad( { }\nfn good() { }\n", PC_FILE, &code, &line, &col));
+    CHECK(parse_err("fn bad() { const x: i32 = ; }\nfn good() { }\n", PC_FILE, &code, &line, &col));
     CHECK_EQ_INT(code, 114);
     CHECK_EQ_INT(line, 1);
 

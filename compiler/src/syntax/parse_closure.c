@@ -95,14 +95,31 @@ const Node *p_paren(Parser *p) {
 
     if (p_closure_ahead(p))
         return p_closure_at(p);
+    bool trailing = false;
+
     p_expect(p, P_LPAREN);
     if (!p_at(p, P_RPAREN))
         for (;;) {
-            p_buf_push(p, &elems, p_expr(p));
-            if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
+            uint8_t saved = p->allow_assign;
+            const Node *el;
+
+            p->allow_assign = 0;
+            el = p_expr(p);
+            p->allow_assign = saved;
+            p_buf_push(p, &elems, el);
+            if (!p_accept(p, P_COMMA)) {
+                trailing = false;
+                break;
+            }
+            trailing = true;
+            if (p_at(p, P_RPAREN))
                 break;
         }
     p_expect(p, P_RPAREN);
+    if (elems.n == 0)
+        p_fail(p, E_111, t, "an empty tuple is not a value");
+    if (elems.n == 1 && trailing)
+        p_fail(p, E_111, t, "a tuple needs two or more elements");
     if (elems.n == 1) {
         Node *e = (Node *)elems.v[0];
 

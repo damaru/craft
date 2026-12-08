@@ -302,6 +302,30 @@ static void build_close(Parser *p) {
     p->close = close;
 }
 
+static void check_brackets(Parser *p) {
+    const Token *last_open = NULL;
+    const Token *stray_close = NULL;
+
+    if (!p->close)
+        return;
+    for (uint32_t i = 0; i < p->n; i++) {
+        const Token *t = &p->t[i];
+
+        if (t->kind != TK_PUNCT)
+            continue;
+        if ((t->id == P_LPAREN || t->id == P_LBRACK || t->id == P_LBRACE) &&
+            p->close[i] == UINT32_MAX)
+            last_open = t;
+        if ((t->id == P_RPAREN || t->id == P_RBRACK || t->id == P_RBRACE) &&
+            p->close[i] == UINT32_MAX && !stray_close)
+            stray_close = t;
+    }
+    if (last_open)
+        p_fail(p, E_104, last_open, "unbalanced '%s'", punct_name((Punct)last_open->id));
+    if (stray_close)
+        p_fail(p, E_104, stray_close, "unbalanced '%s'", punct_name((Punct)stray_close->id));
+}
+
 static void free_parser(Parser *p) {
     free((void *)p->close);
 }
@@ -342,6 +366,7 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
         arena_free(p.tmp);
         return NULL;
     }
+    check_brackets(&p);
     file = (Node *)p_file(&p);
     p_rec_pop(&p, &top);
     free_parser(&p);
@@ -429,6 +454,7 @@ const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, Ori
         arena_free(p.tmp);
         return NULL;
     }
+    check_brackets(&p);
     out = parse_cat(&p, cat);
     p_rec_pop(&p, &top);
     free_parser(&p);

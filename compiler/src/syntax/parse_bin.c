@@ -116,12 +116,15 @@ const Node *p_expr(Parser *p) {
 
 const Node *p_cond_expr(Parser *p) {
     uint8_t saved = p->nostruct;
+    uint8_t assigns = p->allow_assign;
 
     p->nostruct = 1;
+    p->allow_assign = 0;
     {
         const Node *e = binary(p, 1);
 
         p->nostruct = saved;
+        p->allow_assign = assigns;
         return e;
     }
 }

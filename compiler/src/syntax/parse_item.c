@@ -171,6 +171,8 @@ static const Node *p_decl(Parser *p, NodeKind k, bool pub) {
 
     if (pub)
         n->flags |= NF_PUB;
+    if (p_peek(p)->kind == TK_KW)
+        p_fail(p, E_113, p_peek(p), "'%s' is a reserved word", kw_name((Kw)p_peek(p)->id));
     if (p_peek(p)->kind != TK_IDENT)
         p_unexpected(p, "a name");
     n->name = p_ident(p);

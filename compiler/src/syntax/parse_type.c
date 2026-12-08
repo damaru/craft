@@ -98,13 +98,21 @@ const Node *p_type(Parser *p) {
             p_take(p);
             if (p_at(p, P_RPAREN)) {
                 p_take(p);
+                p_fail(p, E_111, t, "an empty tuple is not a type");
             } else {
+                bool trailing = false;
+
                 for (;;) {
                     p_buf_push(p, &elems, p_type(p));
-                    if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                    trailing = true;
+                    if (p_at(p, P_RPAREN))
                         break;
                 }
                 p_expect(p, P_RPAREN);
+                if (elems.n == 1 && trailing)
+                    p_fail(p, E_111, t, "a tuple needs two or more elements");
             }
             if (p_accept(p, P_ARROW)) {
                 n = p_node(p, NK_TY_FN, t);

@@ -57,7 +57,7 @@ int main(void) {
                "          - ident \"i32\"\n");
 
     CHECK(parse_err("if x { ", PC_STMT, &code, &line, &col));
-    CHECK_EQ_INT(code, 114);
+    CHECK_EQ_INT(code, 104);
 
     TEST_MAIN_END()
 }
