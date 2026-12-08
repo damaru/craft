@@ -115,6 +115,16 @@ const Node *p_fn(Parser *p, bool pub) {
     } else {
         n->list = p_params(p);
     }
+    if (!(n->flags & NF_CT))
+        for (uint32_t i = 0; i < n->list.n; i++)
+            if (n->list.v[i]->flags & NF_REST) {
+                Token tk = { 0 };
+
+                tk.file = n->list.v[i]->span.file;
+                tk.lo = n->list.v[i]->span.lo;
+                tk.hi = n->list.v[i]->span.hi;
+                p_fail(p, E_117, &tk, "rest parameters are only allowed in fn @");
+            }
     if (p_accept(p, P_ARROW))
         n->b = p_type(p);
     else if (p_at_word(p, ast_words(p->ast)->diverges)) {
@@ -142,8 +152,11 @@ static const Node *p_decl(Parser *p, NodeKind k, bool pub) {
     n->name = p_ident(p);
     if (p_accept(p, P_COLON))
         n->a = p_type(p);
-    if (p_accept(p, P_ASSIGN))
+    if (p_accept(p, P_ASSIGN)) {
         n->b = p_expr(p);
+    } else if (k == NK_CONST && !(p->opts->compiler_unit && pub)) {
+        p_fail(p, E_116, t, "a const item needs an initializer");
+    }
     p_expect(p, P_SEMI);
     return p_end(p, n);
 }

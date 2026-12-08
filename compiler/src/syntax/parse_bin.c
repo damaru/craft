@@ -85,6 +85,15 @@ static const Node *binary(Parser *p, int min) {
         prec = prec_of(op);
         if (prec < min)
             break;
+        if (lhs->kind == NK_BINARY && !(lhs->flags & NF_PAREN)) {
+            int prev = lhs->aux;
+
+            if (prec == 7 && (prev == BIN_LT || prev == BIN_LE || prev == BIN_GT || prev == BIN_GE))
+                p_fail(p, E_106, t, "comparison operators do not chain");
+            if ((op == BIN_BITAND || op == BIN_BITOR || op == BIN_BITXOR) &&
+                (prev == BIN_BITAND || prev == BIN_BITOR || prev == BIN_BITXOR) && prev != op)
+                p_fail(p, E_108, t, "mixed bitwise operators need parentheses");
+        }
         p_take(p);
         n = p_node(p, NK_BINARY, t);
         n->aux = (uint16_t)op;
