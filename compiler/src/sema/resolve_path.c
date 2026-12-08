@@ -1,0 +1,103 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "interface.h"
+#include "scope.h"
+#include "sema.h"
+#include "ast_view.h"
+
+static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
+    HirDef *m = NULL;
+
+    if (!base)
+        return NULL;
+    switch (base->kind) {
+    case DK_MODULE:
+        if (base->as.mod.exp)
+            m = scope_member(base->as.mod.exp->pub, name);
+        if (!m) {
+            HirDef *priv = base->as.mod.exp ? scope_member(base->as.mod.exp->defscope, name) : NULL;
+
+            if (priv && !(priv->flags & DF_PUB))
+                sema_diag(s, SEV_ERROR, 204, at, 0, "'%s' is private to its unit",
+                          intern_str(s->in, name, NULL));
+            else
+                sema_diag(s, SEV_ERROR, 200, at, 0, "module has no item '%s'",
+                          intern_str(s->in, name, NULL));
+            return NULL;
+        }
+        return m;
+    case DK_STRUCT:
+    case DK_UNION:
+        return scope_member(base->as.agg.members, name);
+    case DK_ENUM:
+        m = scope_member(base->as.en.members, name);
+        for (uint32_t i = 0; !m && i < base->as.en.variants.n; i++)
+            if (base->as.en.variants.v[i]->name == name)
+                return base->as.en.variants.v[i];
+        return m;
+    case DK_ALIAS:
+        return member_of(s, hty_head(base->as.alias.target), name, at);
+    default:
+        return NULL;
+    }
+}
+
+int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, ResolvedPath *out) {
+    HirDef *def;
+    Sym first;
+
+    if (!out)
+        return 1;
+    memset(out, 0, sizeof *out);
+    if (!path)
+        return 1;
+    if (path->kind == NK_IDENT) {
+        first = path->name;
+    } else if (path->kind == NK_PATH && path->list.n) {
+        first = path->list.v[0]->name;
+    } else {
+        return 1;
+    }
+
+    def = scope_lookup(scope, first, 0, UINT32_MAX);
+    if (!def) {
+        sema_diag(s, SEV_ERROR, 200, node_pos(path), 0, "unresolved name '%s'",
+                  intern_str(s->in, first, NULL));
+        return 1;
+    }
+    if (seq != UINT32_MAX && def->seq >= seq) {
+        DiagId id = diag_add(s->diags, SEV_ERROR, 200, node_pos(path), "unresolved name '%s'",
+                             intern_str(s->in, first, NULL));
+
+        diag_note(s->diags, id, def->pos, "declared later; compile-time code sees items in source order");
+        return 1;
+    }
+    out->def = def;
+    out->base = def;
+
+    for (uint32_t i = 1; i < (path->kind == NK_PATH ? path->list.n : 1); i++) {
+        Sym name = path->list.v[i]->name;
+
+        def = member_of(s, def, name, node_pos(path->list.v[i]));
+        if (!def) {
+            out->def = NULL;
+            return 1;
+        }
+        out->def = def;
+    }
+    return out->def ? 0 : 1;
+}
+
+HirDef *res_assoc(Sema *s, const HirTy *head, Sym name) {
+    HirDef *d;
+
+    (void)s;
+    if (!head)
+        return NULL;
+    if (head->kind == HT_NAME)
+        return member_of(s, hty_head(head) ? hty_head(head) : head->def, name, head->pos);
+    return NULL;
+    (void)d;
+}

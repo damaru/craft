@@ -158,13 +158,3 @@ HirDef *hty_head(const HirTy *t) {
     return (HirDef *)d;
 }
 
-void hir_dump_unit(Sema *s, const HirUnit *u, FILE *out) {
-    if (!u)
-        return;
-    for (uint32_t i = 0; i < u->items.n; i++) {
-        const HirDef *d = u->items.v[i];
-
-        if (d)
-            fprintf(out, "item %s\n", intern_str(s->in, d->name, NULL));
-    }
-}
