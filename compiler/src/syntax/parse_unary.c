@@ -23,19 +23,11 @@ const Node *p_postfix(Parser *p) {
 
         if (t->kind == TK_PUNCT && t->id == P_LPAREN) {
             Node *n;
-            NodeBuf args = { 0 };
 
             p_take(p);
-            if (!p_at(p, P_RPAREN))
-                for (;;) {
-                    p_buf_push(p, &args, p_expr(p));
-                    if (!p_accept(p, P_COMMA))
-                        break;
-                }
-            p_expect(p, P_RPAREN);
             n = p_node(p, NK_CALL, t);
             n->a = e;
-            n->list = p_freeze(p, &args);
+            n->list = p_args(p);
             e = p_end(p, n);
             continue;
         }

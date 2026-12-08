@@ -64,6 +64,13 @@ const Node *p_primary(Parser *p) {
     case TK_IDENT: {
         Node *n;
 
+        if (t->sym == ast_words(p->ast)->select && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_LBRACE) {
+            const Node *sel = p_select(p);
+
+            p_leave(p);
+            return sel;
+        }
         p_take(p);
         n = p_node(p, NK_IDENT, t);
         n->name = t->sym;
@@ -141,28 +148,10 @@ const Node *p_primary(Parser *p) {
         break;
     case TK_PUNCT:
         if (t->id == P_LPAREN) {
-            NodeBuf elems = { 0 };
-            Node *n;
+            const Node *e = p_paren(p);
 
-            p_take(p);
-            if (!p_at(p, P_RPAREN))
-                for (;;) {
-                    p_buf_push(p, &elems, p_expr(p));
-                    if (!p_accept(p, P_COMMA))
-                        break;
-                }
-            p_expect(p, P_RPAREN);
-            if (elems.n == 1) {
-                Node *e = (Node *)elems.v[0];
-
-                e->flags |= NF_PAREN;
-                p_leave(p);
-                return e;
-            }
-            n = p_node(p, NK_TUPLE, t);
-            n->list = p_freeze(p, &elems);
             p_leave(p);
-            return p_end(p, n);
+            return e;
         }
         if (t->id == P_LBRACK) {
             NodeBuf elems = { 0 };
