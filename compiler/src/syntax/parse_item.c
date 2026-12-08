@@ -112,6 +112,8 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_enum(p, pub);
     if (p_at_kw(p, KW_TYPE))
         return p_type_alias(p, pub);
+    if (p_at_kw(p, KW_WHEN))
+        return p_when(p, PC_ITEM);
     if (p_at_kw(p, KW_CONST))
         return p_decl(p, NK_CONST, pub);
     if (p_at_kw(p, KW_VAR))

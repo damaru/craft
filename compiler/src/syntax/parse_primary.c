@@ -117,6 +117,12 @@ const Node *p_primary(Parser *p) {
             p_leave(p);
             return e;
         }
+        case KW_QUOTE: {
+            const Node *e = p_quote(p);
+
+            p_leave(p);
+            return e;
+        }
         case KW_SIZEOF:
         case KW_ALIGNOF: {
             Node *n;

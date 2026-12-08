@@ -79,6 +79,12 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return n;
     }
+    if (t->kind == TK_KW && t->id == KW_WHEN) {
+        const Node *n = p_when(p, PC_STMT);
+
+        p_leave(p);
+        return n;
+    }
     if (t->kind == TK_KW && t->id == KW_DEFER) {
         Node *n;
 

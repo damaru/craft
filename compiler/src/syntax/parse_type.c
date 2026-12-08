@@ -134,19 +134,11 @@ const Node *p_type(Parser *p) {
         const Node *path = p_path(p);
 
         if (p_at(p, P_LPAREN)) {
-            NodeBuf targs = { 0 };
+            NodeList targs = p_type_args(p);
 
-            p_take(p);
-            if (!p_at(p, P_RPAREN))
-                for (;;) {
-                    p_buf_push(p, &targs, p_type(p));
-                    if (!p_accept(p, P_COMMA))
-                        break;
-                }
-            p_expect(p, P_RPAREN);
             n = p_node(p, NK_TY_APP, t);
             n->a = path;
-            n->list = p_freeze(p, &targs);
+            n->list = targs;
             p_leave(p);
             return p_end(p, n);
         }
