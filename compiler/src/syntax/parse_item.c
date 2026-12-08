@@ -10,6 +10,16 @@ static bool lifetime_word(Parser *p, const Token *t) {
            strcmp(node_text(p->ast, t->sym), "lifetime") == 0;
 }
 
+static bool two_groups(Parser *p) {
+    uint32_t close;
+
+    if (!p_at(p, P_LPAREN) || !p->close)
+        return false;
+    close = p->close[p->i];
+    return close != UINT32_MAX && close + 1 < p->n &&
+           p->t[close + 1].kind == TK_PUNCT && p->t[close + 1].id == P_LPAREN;
+}
+
 static bool generics_ahead(Parser *p) {
     const Token *t1 = p_peekn(p, 1), *t2 = p_peekn(p, 2), *t3 = p_peekn(p, 3);
 
@@ -68,29 +78,43 @@ const Node *p_fn(Parser *p, bool pub) {
     if (p_peek(p)->kind != TK_IDENT)
         p_unexpected(p, "a function name");
     n->name = p_ident(p);
-    if (generics_ahead(p)) {
-        const Node *gen = p_generics(p);
+    {
+        bool head_params = generics_ahead(p) && p->close;
 
-        if (p_at(p, P_DOT)) {
+        if (head_params) {
+            uint32_t close = p->close[p->i];
+
+            head_params = close != UINT32_MAX && close + 1 < p->n &&
+                          p->t[close + 1].kind == TK_PUNCT && p->t[close + 1].id == P_DOT;
+        }
+        if (head_params || p_at(p, P_DOT)) {
             Node *head = p_node(p, NK_TYPE_HEAD, t);
 
             head->name = n->name;
-            head->a = gen;
-            p_take(p);
+            if (head_params)
+                head->a = p_generics(p);
+            p_expect(p, P_DOT);
             n->a = head;
             n->name = p_ident(p);
-        } else {
-            n->a = gen;
         }
-    } else if (p_at(p, P_DOT)) {
-        Node *head = p_node(p, NK_TYPE_HEAD, t);
-
-        head->name = n->name;
-        p_take(p);
-        n->a = head;
-        n->name = p_ident(p);
     }
-    n->list = p_params(p);
+    if (two_groups(p)) {
+        NodeList gen = p_generics(p)->list;
+        NodeList par = p_params(p);
+        uint32_t total = gen.n + par.n;
+
+        if (total) {
+            const Node **v = arena_alloc(ast_arena(p->ast), total * sizeof *v);
+
+            if (gen.n)
+                memcpy(v, gen.v, gen.n * sizeof *v);
+            if (par.n)
+                memcpy(v + gen.n, par.v, par.n * sizeof *v);
+            n->list = (NodeList){ v, total };
+        }
+    } else {
+        n->list = p_params(p);
+    }
     if (p_accept(p, P_ARROW))
         n->b = p_type(p);
     else if (p_at_word(p, ast_words(p->ast)->diverges)) {
@@ -295,6 +319,25 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_when(p, PC_ITEM);
     if (p_import_ahead(p))
         return p_import(p);
+    if (p_at_word(p, w->pragma)) {
+        const Token *pt = p_take(p);
+        Node *n = p_node(p, NK_PRAGMA, pt);
+        NodeBuf args = { 0 };
+
+        p_expect(p, P_LPAREN);
+        if (!p_at(p, P_RPAREN))
+            for (;;) {
+                p_buf_push(p, &args, p_expr(p));
+                if (!p_accept(p, P_COMMA))
+                    break;
+            }
+        p_expect(p, P_RPAREN);
+        p_expect(p, P_SEMI);
+        n->list = p_freeze(p, &args);
+        if (n->list.n == 1 && n->list.v[0]->kind == NK_IDENT)
+            n->name = n->list.v[0]->name;
+        return p_end(p, n);
+    }
     if (p_at_kw(p, KW_EXTERN))
         return p_extern_block(p);
     if (p_at_kw(p, KW_TEST)) {

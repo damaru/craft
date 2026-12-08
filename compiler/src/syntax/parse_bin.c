@@ -64,6 +64,22 @@ static const Node *binary(Parser *p, int min) {
         int prec;
         Node *n;
 
+        if (t->kind == TK_KW && t->id == KW_OR && p_peekn(p, 1)->kind == TK_KW &&
+            p_peekn(p, 1)->id == KW_ELSE) {
+            Node *n;
+
+            p_take(p);
+            p_take(p);
+            n = p_node(p, NK_OR_ELSE, t);
+            n->a = lhs;
+            if (p_accept(p, P_LPAREN)) {
+                n->b = p_pattern(p);
+                p_expect(p, P_RPAREN);
+            }
+            n->c = p_block(p);
+            lhs = p_end(p, n);
+            continue;
+        }
         if (!op)
             break;
         prec = prec_of(op);

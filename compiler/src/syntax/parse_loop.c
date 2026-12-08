@@ -30,6 +30,17 @@ const Node *p_for(Parser *p) {
         n->name = p_take(p)->sym;
         p_take(p);
         n->a = p_cond_expr(p);
+        if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {
+            Node *r = p_node(p, NK_RANGE, p_peek(p));
+
+            if (p_accept(p, P_DOTDOTEQ))
+                r->flags |= NF_INCL;
+            else
+                p_take(p);
+            r->a = n->a;
+            r->b = p_cond_expr(p);
+            n->a = p_end(p, r);
+        }
         n->e = p_decreases(p);
         n->b = p_block(p);
         return p_end(p, n);

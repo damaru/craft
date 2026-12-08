@@ -3,6 +3,25 @@
 #include "ast_priv.h"
 #include "codes.h"
 
+static int assign_aux(const Token *t) {
+    if (t->kind != TK_PUNCT)
+        return 0;
+    switch ((Punct)t->id) {
+    case P_ASSIGN: return AS_SET;
+    case P_PLUSEQ: return AS_ADD;
+    case P_MINUSEQ: return AS_SUB;
+    case P_STAREQ: return AS_MUL;
+    case P_SLASHEQ: return AS_DIV;
+    case P_PERCENTEQ: return AS_REM;
+    case P_AMPEQ: return AS_AND;
+    case P_PIPEEQ: return AS_OR;
+    case P_CARETEQ: return AS_XOR;
+    case P_SHLEQ: return AS_SHL;
+    case P_SHREQ: return AS_SHR;
+    default: return 0;
+    }
+}
+
 const Node *p_stmt(Parser *p) {
     const Token *t = p_peek(p);
 
@@ -136,16 +155,28 @@ const Node *p_stmt(Parser *p) {
         const Node *e = p_expr(p);
         Node *n;
 
-        if (p_accept(p, P_ASSIGN)) {
-            n = p_node(p, NK_ASSIGN, t);
-            n->aux = AS_SET;
-            n->a = e;
-            n->b = p_expr(p);
-            p_expect(p, P_SEMI);
-            p_leave(p);
-            return p_end(p, n);
+        {
+            int aop = assign_aux(p_peek(p));
+
+            if (aop) {
+                p_take(p);
+                n = p_node(p, NK_ASSIGN, t);
+                n->aux = (uint16_t)aop;
+                n->a = e;
+                n->b = p_expr(p);
+                p_expect(p, P_SEMI);
+                p_leave(p);
+                return p_end(p, n);
+            }
         }
-        p_expect(p, P_SEMI);
+        if (!p_accept(p, P_SEMI)) {
+            bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
+                            e->kind == NK_BLOCK || e->kind == NK_IF ||
+                            e->kind == NK_MATCH;
+
+            if (!blockish)
+                p_expect(p, P_SEMI);
+        }
         n = p_node(p, NK_EXPR_STMT, t);
         n->a = e;
         p_leave(p);

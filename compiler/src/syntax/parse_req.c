@@ -13,7 +13,8 @@ static const Node *law_member(Parser *p, NodeKind k, NodeBuf *out) {
     if (p_peek(p)->kind != TK_IDENT)
         p_unexpected(p, "a law name");
     n->name = p_ident(p);
-    p_expect(p, P_LPAREN);
+    if (!p_accept(p, P_LPAREN))
+        goto tail;
     if (!p_at(p, P_RPAREN))
         for (;;) {
             const Token *pt = p_peek(p);
@@ -30,7 +31,8 @@ static const Node *law_member(Parser *p, NodeKind k, NodeBuf *out) {
     n->list = p_freeze(p, &params);
     if (p_accept(p, P_ARROW))
         n->a = p_cond_expr(p);
-    if (k == NK_LAW && p_at_word(p, ast_words(p->ast)->by)) {
+tail:
+    if ((k == NK_LAW || k == NK_SAT_LAW) && p_at_word(p, ast_words(p->ast)->by)) {
         p_take(p);
         n->b = p_discharge(p);
     }

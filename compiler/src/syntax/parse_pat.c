@@ -1,6 +1,9 @@
 #include "parser_state.h"
 
+#include <string.h>
+
 #include "ast_priv.h"
+#include "strbuf.h"
 #include "codes.h"
 
 const Node *p_binder(Parser *p) {
@@ -14,11 +17,58 @@ const Node *p_binder(Parser *p) {
         return n;
     }
     if (t->kind == TK_IDENT) {
-        p_take(p);
-        n = p_node(p, NK_PAT_BIND, t);
-        n->name = t->sym;
-        n->span.hi = t->hi;
-        return n;
+        NodeBuf segs = { 0 };
+        size_t nseg = 0;
+
+        for (;;) {
+            const Token *id = p_take(p);
+            Node *seg = p_node(p, NK_IDENT, id);
+
+            seg->name = id->sym;
+            seg->span.hi = id->hi;
+            p_buf_push(p, &segs, p_end(p, seg));
+            nseg++;
+            if (!(p_at(p, P_DOT) && p_peekn(p, 1)->kind == TK_IDENT))
+                break;
+            p_take(p);
+        }
+        if (nseg == 1 && !p_at(p, P_LPAREN)) {
+            n = p_node(p, NK_PAT_BIND, t);
+            n->name = t->sym;
+            n->span.hi = t->hi;
+            return n;
+        }
+        {
+            Node *path = p_node(p, NK_PATH, t);
+            Node *variant = p_node(p, NK_PAT_VARIANT, t);
+            Sb name;
+
+            path->list = p_freeze(p, &segs);
+            sb_init(&name);
+            for (uint32_t i = 0; i < path->list.n; i++) {
+                if (i)
+                    sb_putc(&name, '.');
+                sb_puts(&name, node_text(p->ast, path->list.v[i]->name));
+            }
+            path->name = intern(ast_interner(p->ast), sb_str(&name), sb_len(&name));
+            sb_free(&name);
+            variant->a = p_end(p, path);
+            if (p_accept(p, P_LPAREN)) {
+                NodeBuf args = { 0 };
+
+                if (!p_at(p, P_RPAREN))
+                    for (;;) {
+                        p_buf_push(p, &args, p_pattern(p));
+                        if (!p_accept(p, P_COMMA))
+                            break;
+                    }
+                p_expect(p, P_RPAREN);
+                variant->list = p_freeze(p, &args);
+            } else {
+                variant->flags |= NF_BARE;
+            }
+            return p_end(p, variant);
+        }
     }
     if (t->kind == TK_PUNCT && t->id == P_LPAREN) {
         NodeBuf elems = { 0 };
@@ -34,6 +84,24 @@ const Node *p_binder(Parser *p) {
         n = p_node(p, NK_PAT_TUPLE, t);
         n->list = p_freeze(p, &elems);
         return p_end(p, n);
+    }
+    if (t->kind == TK_PUNCT && t->id == P_MINUS) {
+        const Token *vt;
+
+        p_take(p);
+        vt = p_peek(p);
+        if (vt->kind != TK_INT)
+            p_unexpected(p, "an integer literal");
+        {
+            Node *lit = p_node(p, NK_INT, vt);
+            Node *pat = p_node(p, NK_PAT_LIT, t);
+
+            lit->name = p_take(p)->sym;
+            lit->val = vt->val;
+            lit->flags |= NF_NEG;
+            pat->a = p_end(p, lit);
+            return p_end(p, pat);
+        }
     }
     if (t->kind == TK_INT || t->kind == TK_CHAR || t->kind == TK_STRING ||
         t->kind == TK_KW) {

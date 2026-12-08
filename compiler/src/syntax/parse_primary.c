@@ -66,6 +66,20 @@ const Node *p_primary(Parser *p) {
     case TK_IDENT: {
         Node *n;
 
+        if (t->sym == ast_words(p->ast)->list && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_LBRACK) {
+            const Node *dl = p_dyn_literal(p);
+
+            p_leave(p);
+            return dl;
+        }
+        if (t->sym == ast_words(p->ast)->map && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_LBRACE) {
+            const Node *dm = p_dyn_literal(p);
+
+            p_leave(p);
+            return dm;
+        }
         if (t->sym == ast_words(p->ast)->select && p_peekn(p, 1)->kind == TK_PUNCT &&
             p_peekn(p, 1)->id == P_LBRACE) {
             const Node *sel = p_select(p);
@@ -125,6 +139,44 @@ const Node *p_primary(Parser *p) {
 
             p_leave(p);
             return e;
+        }
+        case KW_START: {
+            const Token *kt = p_take(p);
+            Node *n = p_node(p, NK_START, kt);
+
+            n->a = p_unary(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        case KW_SPAWN: {
+            const Token *kt = p_take(p);
+            Node *n = p_node(p, NK_SPAWN, kt);
+
+            n->a = p_unary(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        case KW_UNSAFE: {
+            const Token *kt = p_take(p);
+            Node *n = p_node(p, NK_UNSAFE, kt);
+
+            n->b = p_block(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        case KW_SCOPE: {
+            const Token *kt = p_take(p);
+            Node *n = p_node(p, NK_SCOPE, kt);
+
+            if (p_at_word(p, ast_words(p->ast)->timeout)) {
+                p_take(p);
+                p_expect(p, P_LPAREN);
+                n->a = p_expr(p);
+                p_expect(p, P_RPAREN);
+            }
+            n->b = p_block(p);
+            p_leave(p);
+            return p_end(p, n);
         }
         case KW_QUOTE: {
             const Node *e = p_quote(p);

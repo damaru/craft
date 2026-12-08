@@ -130,6 +130,24 @@ const Node *p_type(Parser *p) {
     }
 
     if (t->kind == TK_IDENT) {
+        static const char *const words[] = { "own", "ptr", "gc", "ref", "mut" };
+        const char *text = node_text(p->ast, t->sym);
+        bool prefix = false;
+
+        for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
+            if (strcmp(text, words[i]) == 0 && (p_at(p, P_LPAREN) || p_peekn(p, 1)->kind != TK_PUNCT ||
+                                                p_peekn(p, 1)->id == P_COLON))
+                prefix = true;
+        if (prefix) {
+            p_take(p);
+            n = p_node(p, NK_TY_PREFIX, t);
+            n->aux = TYPFX_WORD;
+            n->name = t->sym;
+            n->a = p_type(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        {
         const Node *path = p_path(p);
 
         if (p_at(p, P_LPAREN)) {
@@ -152,6 +170,16 @@ const Node *p_type(Parser *p) {
         }
         p_leave(p);
         return path;
+        }
+    }
+    if (t->kind == TK_KW && t->id == KW_CONST) {
+        p_take(p);
+        n = p_node(p, NK_TY_PREFIX, t);
+        n->aux = TYPFX_CONST;
+        n->name = intern(ast_interner(p->ast), "const", 5);
+        n->a = p_type(p);
+        p_leave(p);
+        return p_end(p, n);
     }
     if (t->kind == TK_UNDERSCORE) {
         p_take(p);

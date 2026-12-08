@@ -37,10 +37,25 @@ const Node *p_postfix(Parser *p) {
             p_take(p);
             n = p_node(p, NK_INDEX, t);
             n->a = e;
-            n->b = p_expr(p);
-            if (p_accept(p, P_DOTDOT)) {
+            if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {
                 n->kind = NK_RANGE_INDEX;
-                n->c = p_expr(p);
+                if (p_accept(p, P_DOTDOTEQ))
+                    n->flags |= NF_INCL;
+                else
+                    p_take(p);
+                if (!p_at(p, P_RBRACK))
+                    n->c = p_expr(p);
+            } else {
+                n->b = p_expr(p);
+                if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {
+                    n->kind = NK_RANGE_INDEX;
+                    if (p_accept(p, P_DOTDOTEQ))
+                        n->flags |= NF_INCL;
+                    else
+                        p_take(p);
+                    if (!p_at(p, P_RBRACK))
+                        n->c = p_expr(p);
+                }
             }
             p_expect(p, P_RBRACK);
             e = p_end(p, n);
@@ -72,6 +87,30 @@ const Node *p_postfix(Parser *p) {
             n = p_node(p, NK_CAST, t);
             n->a = e;
             n->b = p_cast_type(p);
+            e = p_end(p, n);
+            continue;
+        }
+        if (t->kind == TK_PUNCT && t->id == P_LBRACE && !p->nostruct &&
+            (e->kind == NK_PATH || e->kind == NK_CALL || e->kind == NK_IDENT ||
+             e->kind == NK_DOT || e->kind == NK_TY_APP)) {
+            Node *n = p_node(p, NK_STRUCT_LIT, t);
+            NodeBuf fields = { 0 };
+
+            p_take(p);
+            n->a = e;
+            while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+                const Token *ft = p_peek(p);
+                Node *f = p_node(p, NK_FIELD_INIT, ft);
+
+                f->name = p_ident(p);
+                p_expect(p, P_COLON);
+                f->a = p_expr(p);
+                p_buf_push(p, &fields, p_end(p, f));
+                if (!p_accept(p, P_COMMA))
+                    break;
+            }
+            p_expect(p, P_RBRACE);
+            n->list = p_freeze(p, &fields);
             e = p_end(p, n);
             continue;
         }

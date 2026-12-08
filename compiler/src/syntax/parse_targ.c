@@ -3,7 +3,23 @@
 #include "ast_priv.h"
 #include "codes.h"
 
+static bool operator_next(const Token *t) {
+    if (t->kind != TK_PUNCT)
+        return false;
+    switch ((Punct)t->id) {
+    case P_PLUS: case P_MINUS: case P_STAR: case P_SLASH: case P_PERCENT:
+    case P_SHL: case P_SHR: case P_AMP: case P_PIPE: case P_CARET:
+    case P_EQEQ: case P_NE: case P_LT: case P_LE: case P_GT: case P_GE:
+    case P_DOTDOT: case P_DOTDOTEQ:
+        return true;
+    default:
+        return false;
+    }
+}
+
 const Node *p_type_arg(Parser *p) {
+    if (p_peek(p)->kind == TK_IDENT && operator_next(p_peekn(p, 1)))
+        return p_expr(p);
     if (p_type_start(p_peek(p)))
         return p_type(p);
 
