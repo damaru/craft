@@ -128,14 +128,14 @@ M9 adds no pass, no SIR kind and no edit of another milestone's source file. Eve
 ### Staged delivery and parallelism
 
 ```
- M9.0 contracts (header ABI-1, conf header, headers, plugin + stubs, mk fragments, ring/util)   needs M0 + M6r1
+ M9.0 runtime contracts (header ABI-1, conf header, mk fragments, ring/util)   needs M0a, M0b, M6r1
    |                                         \
    |                                          +--> M8b posix + c11 bindings (M8)
    +--> M9d runtime `single`             (needs M9.0)
-   +--> M9a typing                       (needs M3e, M4d)
-   +--> M9b SIR + E318 pass              (needs M5e)          --+
-   +--> M9c lowering                     (needs M6c2)           +--> M9g integration: ch-11, e2e, traps, errors, Q rows
-   +--> M9f std/atomic.sc, std/sync.sc   (needs M2g, M3e, M4d, M6c2)  (needs M8b, M8h; G18 needs M7e)
+   +--> M9a typing (+ conc.h, plugin)    (needs M9.0, M3e, M4d)
+   +--> M9b SIR + E318 (+ conc_sir/chk)  (needs M9.0, M9a, M5e)   --+
+   +--> M9c lowering (+ conc.h, hdrtest) (needs M9.0, M9a, M9b, M6c2) +--> M9g integration: ch-11, e2e, traps, errors, Q rows
+   +--> M9f std/atomic.sc, std/sync.sc   (needs M9.0, M2g, M3e, M4d, M6c2)  (needs M8b, M8h; G18 needs M7e)
 ```
 
 M9a, M9b, M9c, M9d and M9f touch disjoint files after M9.0 and can run at the same time once their prerequisites are merged. M9b and M9c test with hand-built fixtures (`sirfix.h`, `tyfix.h`); end-to-end `.sc` tests are in M9g.
@@ -343,95 +343,97 @@ Stage order and overlap:
 
 Total: 118 planned tasks. Maximum width inside one batch: 17 (M9g `[test]`). **Critical path:** M9.0 -> M9c (needs M6c2, the latest prerequisite of the middle stages) -> M9g (needs M8h) with two or three fix batches. Within a stage the batch order is `[scaffold]` -> `[code-1]` -> `[code-2]` (only the task that fills the stage's registration stub) -> `[test]` -> `[test-2]` -> `[review]`.
 
-### Stage M9.0: contracts (pool 4)
+### Stage M9.0: runtime contracts (pool 4)
+
+Runtime ABI-1 only (Wave 3; compiler headers and plugin live in M9a–M9c where M1–M6 headers exist).
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | Z1 | scaffold | EDIT `runtime/include/safec_thread.h` (created by M6r1 r03): complete it to ABI-1 with all declarations of "Interfaces" (atomic unions with first member `v`, R5-9) | none | `sh compiler/tests/runtime/hdrcheck.sh` |
 | Z2 | scaffold | EDIT `runtime/thread/single/safec_thread_conf.h` (created by M6r1 r03): final sizes (D13) | none | `sh compiler/tests/runtime/hdrcheck.sh` |
 | Z4 | scaffold | CREATE `runtime/thread/common/sc_ring.h`, `runtime/thread/common/sc_util.h` | none | `sh compiler/tests/runtime/hdrcheck.sh` |
-| Z5 | scaffold | CREATE `src/sema/conc.h` (bind the real `NK_*` names of M1 and the `ExtCheck`/`Expect` names of M3) | none | `make -C compiler` |
-| Z6 | scaffold | CREATE `src/sir/conc_sir.h` | none | `make -C compiler` |
-| Z7 | scaffold | CREATE `src/check/conc_check.h` | none | `make -C compiler` |
-| Z8 | scaffold | CREATE `src/lower/conc.h` | none | `make -C compiler` |
-| Z9 | scaffold | CREATE `src/sema/conc_plugin.c` and the empty registration stubs `src/sema/conc_reg_sema.c`, `src/sir/conc_reg_sir.c`, `src/lower/conc_reg_lower.c`; EDIT `src/driver/pipeline.c` (M9's one driver task: Stage row `conc` naming `conc_plugin`, after `typeck`) | none | `make -C compiler test-cli` |
-| Z10 | scaffold | EDIT `mk/runtime.mk` (one line, rule 8: remove `thread_single` from M6r1's archive list); CREATE `mk/rt_thread_single.mk`: `$(call sc_rt_archive,thread_single,$(wildcard runtime/thread/single/*.c runtime/thread/single/atomic/*.c) runtime/thread/common/ring.c runtime/thread/common/util.c,-Iruntime/thread/single)` (M6r1's eight files are in the wildcard; M8's `common/` files are not listed); CREATE `mk/conc.mk` (target `conc-tsan` for G16) | none | `make -C compiler test-rt` |
+| Z10 | scaffold | EDIT `mk/runtime.mk` (one line, rule 8: remove `thread_single` from M6r1's archive list); CREATE `mk/rt_thread_single.mk`: `$(call sc_rt_archive,thread_single,$(wildcard runtime/thread/single/*.c runtime/thread/single/atomic/*.c) runtime/thread/common/ring.c runtime/thread/common/util.c,-Iruntime/thread/single)` (M6r1's eight files are in the wildcard; M8's `common/` files are not listed) and target `test-rt-single` appended to `TEST_TARGETS`; CREATE `mk/conc.mk` (target `conc-tsan` for G16) | none | `make -C compiler test-rt` |
 | Z12 | scaffold | CREATE `docs/concurrency.md`: decisions D1 to D13, frame and node layouts, the intrinsic table M9 lowers, the ABI-1 contract M8b implements, the `single` trap rule (requirement 36), the lazy-deadline rule (R5-10), the start-evaluation reading (requirement 44), the barrier/defer order (requirement 16), `-I runtime/thread/<binding>` | none | file exists, reviewed in Z17 |
 | Z13 | code-1 | CREATE `runtime/thread/common/ring.c` | Z4 | `make -C compiler` |
 | Z14 | code-1 | CREATE `runtime/thread/common/util.c` (`sc_now_ms`, `sc_deadline_add`, `sc_sleep_real_ms`, `sc_thread_misuse`) | Z4 | `make -C compiler` |
-| Z15 | test | CREATE `tests/unit/test_conc_headers.c` (includes the four M9 compiler headers together with M1, M2, M3, M5 and M6 headers; no name clash) | Z5 to Z8 | `make -C compiler test-unit ONLY=test_conc_headers` |
-| Z16 | test | CREATE `tests/runtime/test_single_ring.c`, `tests/runtime/test_single_util.c` (ring order, wrap, cap 0, full/empty; `sc_now_ms` monotonic; `sc_deadline_add` saturates; misuse trap through M6's `tests/runtime/rt.h` capture hook) | Z10, Z13, Z14 | `make -C compiler test-rt ONLY=test_single_ring` and `ONLY=test_single_util` |
-| Z17 | review | read Z1 to Z16 against `bindings.md` §2 and the M5/M6 interfaces | all | review notes only |
+| Z16 | test | CREATE `tests/runtime/test_single_ring.c`, `tests/runtime/test_single_util.c` (ring order, wrap, cap 0, full/empty; `sc_now_ms` monotonic; `sc_deadline_add` saturates; misuse trap through M6's `tests/runtime/rt.h` capture hook) | Z10, Z13, Z14 | `make -C compiler test-rt-single ONLY=test_single_ring` and `ONLY=test_single_util` |
+| Z17 | review | read Z1 to Z16 against `bindings.md` §2 and the M6r1 runtime interfaces | all | review notes only |
 
-Width: scaffold 10, code-1 2, test 2.
+Width: scaffold 5, code-1 2, test 1, review 1.
 
 ### Stage M9a: typing (pool 6)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| A1 | code-1 | CREATE `src/sema/conc_ctx.c`: scope context stack, `conc_scope_current`, region naming, task-site list | M9.0 | `make -C compiler` |
-| A2 | code-1 | CREATE `src/sema/conc_scope.c`: `conc_check_scope` (V and `Result(V,E)`, E317, `timeout` as `u64`, clock gate call) | M9.0 | `make -C compiler` |
-| A3 | code-1 | CREATE `src/sema/conc_task.c`: `conc_check_task` (code 399 outside a scope, D1 closure typing, `Task(s,R)`, `fails` flag) | M9.0 | `make -C compiler` |
-| A5 | code-1 | CREATE `src/sema/conc_arm.c`: select arm recognition and typing | M9.0 | `make -C compiler` |
-| A6 | code-1 | CREATE `src/sema/conc_select.c`: whole `select` (E316 including duplicate arms, value type, send-value evaluation order) | M9.0 | `make -C compiler` |
-| A7 | code-1 | CREATE `src/sema/conc_gate.c`: `conc_clock_available`, E200 for `sleep`, `timeout`, timed arm | M9.0 | `make -C compiler` |
-| A8 | code-1 | CREATE `src/sema/conc_constctor.c`: `conc_is_const_ctor` by home unit and name | M9.0 | `make -C compiler` |
-| A9 | code-1 | CREATE `src/sema/conc_types.c`: `conc_task_type`, `conc_is_task_type`, `Result(void, Cancelled)` helper (names through `wk_get`) | M9.0 | `make -C compiler` |
-| A10 | code-1 | CREATE `src/sema/conc_dump.c`: `conc_dump_hir` for the three kinds | M9.0 | `make -C compiler` |
-| A11 | code-1 | CREATE `src/sema/conc_lint.c`: `unused_scope_result` through `diag_lint` | M9.0 | `make -C compiler` |
-| A13 | code-1 | CREATE `src/sema/conc_lift.c`: `conc_lift_*` (turn `HX_OTHER` of the four AST kinds into `HK_CONC_*` with the `ext` payload; durations from `HirLit`) | M9.0 | `make -C compiler` |
-| A14 | code-1 | CREATE `src/sema/conc_captures.c`: capture list for D1 on M3's closure analysis | M9.0 | `make -C compiler` |
-| A15 | code-2 | EDIT `src/sema/conc_reg_sema.c` (M9's own stub): `tc_register_other` for the four AST kinds, `tc_register_ext` for the three kinds, `tc_set_const_ctor`, `hir_dump_register_ext` | A1 to A14 | `make -C compiler test` |
+| Z5 | scaffold | CREATE `src/sema/conc.h` (bind the real `NK_*` names of M1 and the `ExtCheck`/`Expect` names of M3) | M9.0, M3e, M4d | `make -C compiler` |
+| Z9 | scaffold | CREATE `src/sema/conc_plugin.c` and the empty registration stubs `src/sema/conc_reg_sema.c`, `src/sir/conc_reg_sir.c`, `src/lower/conc_reg_lower.c`; EDIT `src/driver/pipeline.c` (M9's one driver task: Stage row `conc` naming `conc_plugin`, after `typeck`) | Z5 | `make -C compiler test-cli` |
+| A1 | code-1 | CREATE `src/sema/conc_ctx.c`: scope context stack, `conc_scope_current`, region naming, task-site list | Z5 | `make -C compiler` |
+| A2 | code-1 | CREATE `src/sema/conc_scope.c`: `conc_check_scope` (V and `Result(V,E)`, E317, `timeout` as `u64`, clock gate call) | Z5 | `make -C compiler` |
+| A3 | code-1 | CREATE `src/sema/conc_task.c`: `conc_check_task` (`E_399` from `base/codes.h` outside a scope, D1 closure typing, `Task(s,R)`, `fails` flag) | Z5 | `make -C compiler` |
+| A5 | code-1 | CREATE `src/sema/conc_arm.c`: select arm recognition and typing | Z5 | `make -C compiler` |
+| A6 | code-1 | CREATE `src/sema/conc_select.c`: whole `select` (E316 including duplicate arms, value type, send-value evaluation order) | Z5 | `make -C compiler` |
+| A7 | code-1 | CREATE `src/sema/conc_gate.c`: `conc_clock_available`, E200 for `sleep`, `timeout`, timed arm | Z5 | `make -C compiler` |
+| A8 | code-1 | CREATE `src/sema/conc_constctor.c`: `conc_is_const_ctor` by home unit and name | Z5 | `make -C compiler` |
+| A9 | code-1 | CREATE `src/sema/conc_types.c`: `conc_task_type`, `conc_is_task_type`, `Result(void, Cancelled)` helper (names through `wk_get`) | Z5 | `make -C compiler` |
+| A10 | code-1 | CREATE `src/sema/conc_dump.c`: `conc_dump_hir` for the three kinds | Z5 | `make -C compiler` |
+| A11 | code-1 | CREATE `src/sema/conc_lint.c`: `unused_scope_result` through `diag_lint` | Z5 | `make -C compiler` |
+| A13 | code-1 | CREATE `src/sema/conc_lift.c`: `conc_lift_*` (turn `HX_OTHER` of the four AST kinds into `HK_CONC_*` with the `ext` payload; durations from `HirLit`) | Z5 | `make -C compiler` |
+| A14 | code-1 | CREATE `src/sema/conc_captures.c`: capture list for D1 on M3's closure analysis | Z5 | `make -C compiler` |
+| A15 | code-2 | EDIT `src/sema/conc_reg_sema.c` (M9's own stub): `tc_register_other` for the four AST kinds, `tc_register_ext` for the three kinds, `tc_set_const_ctor`, `hir_dump_register_ext` | Z9, A1 to A14 | `make -C compiler test` |
 | A17 | test | CREATE `tests/conc/typing/` (mode `typeck`) `ok_scope_value.sc`, `ok_scope_result.sc`, `ok_scope_nested.sc` with `// dump: hir` goldens | A15 | `sh compiler/tests/run.sh conc/typing` |
 | A18 | test | CREATE `tests/conc/typing/err_e317.sc`, `err_start_outside_scope.sc` (399), `err_e200_clock.sc` (freestanding preset), `err_e300_duration.sc` | A15 | `sh compiler/tests/run.sh conc/typing` |
 | A19 | test | CREATE `tests/conc/typing/ok_select_forms.sc`, `ok_select_expr.sc`, `ok_taskops.sc` (`join`, `cancel`, `Task.join(t)`, `sleep`, `checkpoint` typing; stub `Channel` declared in the test) | A15 | `sh compiler/tests/run.sh conc/typing` |
 | A20 | test | CREATE `tests/conc/typing/err_e316.sc`, `err_select_arm_op.sc`, `err_select_dup_arms.sc`, `err_join_twice.sc` (E002), `err_e209_sleep.sc`, `warn_unused_scope_result.sc` | A15 | `sh compiler/tests/run.sh conc/typing` |
 | A21 | test | CREATE `tests/unit/test_conc_ctx.c`, `tests/unit/test_conc_lift.c` (uses `tyfix.h`) | A1, A13 | `make -C compiler test-unit ONLY=test_conc_ctx` and `ONLY=test_conc_lift` |
-| A22 | review | review A1 to A21 against `concurrency.md` §2, Q125, Q142 | all | review notes only |
+| A22 | review | review Z5, Z9, A1 to A21 against `concurrency.md` §2, Q125, Q142 | all | review notes only |
 
-Width: code-1 12, code-2 1, test 5.
+Width: scaffold 2, code-1 12, code-2 1, test 5, review 1.
 
 ### Stage M9b: SIR builders and E318 (pool 5)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| B1 | code-1 | CREATE `src/sir/conc_sir_scope.c`: `conc_sir_build_scope` (`IN_SCOPE_ENTER`, drop scope, `bld_scope_pre_exit` with a synthetic `HK_CONC_BARRIER` node) | M9.0 | `make -C compiler` |
-| B2 | code-1 | CREATE `src/sir/conc_sir_task.c`: `conc_sir_build_task` (closure value, borrow captures as `REF` temps, `IN_TASK_START` with the token) | M9.0 | `make -C compiler` |
-| B3 | code-1 | CREATE `src/sir/conc_sir_barrier.c`: `conc_sir_build_barrier` (`IN_SCOPE_BARRIER` with token and handles; `IN_SCOPE_TAKE_ERR` on a value exit) | M9.0 | `make -C compiler` |
-| B4 | code-1 | CREATE `src/sir/conc_sir_select.c`: `conc_sir_build_select` (send-value temporaries with conditional drop, `IN_SELECT`, `TM_SWITCH` to the arm blocks) | M9.0 | `make -C compiler` |
-| B5 | code-1 | CREATE `src/check/conc_atomic_pass.c`: `conc_atomic_pass` (E318) | M9.0 | `make -C compiler` |
+| Z6 | scaffold | CREATE `src/sir/conc_sir.h` | M9.0, M9a, M5e | `make -C compiler` |
+| Z7 | scaffold | CREATE `src/check/conc_check.h` | M9.0, M9a, M5e | `make -C compiler` |
+| B1 | code-1 | CREATE `src/sir/conc_sir_scope.c`: `conc_sir_build_scope` (`IN_SCOPE_ENTER`, drop scope, `bld_scope_pre_exit` with a synthetic `HK_CONC_BARRIER` node) | Z6 | `make -C compiler` |
+| B2 | code-1 | CREATE `src/sir/conc_sir_task.c`: `conc_sir_build_task` (closure value, borrow captures as `REF` temps, `IN_TASK_START` with the token) | Z6 | `make -C compiler` |
+| B3 | code-1 | CREATE `src/sir/conc_sir_barrier.c`: `conc_sir_build_barrier` (`IN_SCOPE_BARRIER` with token and handles; `IN_SCOPE_TAKE_ERR` on a value exit) | Z6 | `make -C compiler` |
+| B4 | code-1 | CREATE `src/sir/conc_sir_select.c`: `conc_sir_build_select` (send-value temporaries with conditional drop, `IN_SELECT`, `TM_SWITCH` to the arm blocks) | Z6 | `make -C compiler` |
+| B5 | code-1 | CREATE `src/check/conc_atomic_pass.c`: `conc_atomic_pass` (E318) | Z7 | `make -C compiler` |
 | B6 | code-2 | EDIT `src/sir/conc_reg_sir.c` (M9's own stub): `bld_register_ext` for the four kinds, `check_register_pass("conc_atomic", conc_atomic_pass, CP_AFTER_ELAB)` | B1 to B5 | `make -C compiler test` |
 | B15 | test | CREATE `tests/unit/test_conc_scope_sir.c`: barrier, then the scope's defers, then local drops on fall-through, `return`, `break`, `?`; no barrier on trap | B6 | `make -C compiler test-unit ONLY=test_conc_scope_sir` |
 | B16 | test | CREATE `tests/unit/test_conc_task_sir.c`: `IN_TASK_START` operands, `REF` capture temps, the loan stays live to the barrier after an early join (M5 regions on M9-built SIR) | B6 | `make -C compiler test-unit ONLY=test_conc_task_sir` |
 | B17 | test | CREATE `tests/unit/test_conc_select_sir.c`: switch shape, arm order, send-value drops | B6 | `make -C compiler test-unit ONLY=test_conc_select_sir` |
 | B18 | test | CREATE `tests/unit/test_conc_atomic_pass.c`: E318 for each bad constant ordering of `load`, `store`, `cas`; no report for a non-constant ordering | B6 | `make -C compiler test-unit ONLY=test_conc_atomic_pass` |
-| B19 | review | review B1 to B18 against `borrow-checker.md` §10.4, §10.5, D5, D6 and M5's intrinsic flags | all | review notes only |
+| B19 | review | review Z6, Z7, B1 to B18 against `borrow-checker.md` §10.4, §10.5, D5, D6 and M5's intrinsic flags | all | review notes only |
 
-Width: code-1 5, code-2 1, test 4. The unit tests use `sirfix.h` and `tyfix.h`.
+Width: scaffold 2, code-1 5, code-2 1, test 4, review 1. The unit tests use `sirfix.h` and `tyfix.h`.
 
 ### Stage M9c: lowering (pool 6)
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| L1 | code-1 | CREATE `src/lower/conc_names.c`: `conc_mangle_*` | M9.0 | `make -C compiler` |
-| L2 | code-1 | CREATE `src/lower/conc_types.c`: `conc_emit_task_types`, frame and environment structs | M9.0 | `make -C compiler` |
-| L3 | code-1 | CREATE `src/lower/conc_scope.c`: `conc_emit_scope_enter` (saturating deadline), `conc_emit_barrier` (D4), `conc_emit_take_err` | M9.0 | `make -C compiler` |
-| L4 | code-1 | CREATE `src/lower/conc_task.c`: `conc_emit_task_start` (environment fill, task function with the D7 wrapper, loop-site nodes through M6's allocation helper, trap on a failed start) | M9.0 | `make -C compiler` |
-| L5 | code-1 | CREATE `src/lower/conc_join.c`: `conc_emit_task_join`, `conc_emit_task_cancel` | M9.0 | `make -C compiler` |
-| L6 | code-1 | CREATE `src/lower/conc_select.c`: `conc_emit_select` (arm array, `sc_select`, per-arm status to `Result`) | M9.0 | `make -C compiler` |
-| L7 | code-1 | CREATE `src/lower/conc_cur.c`: `conc_emit_sleep`, `conc_emit_checkpoint` | M9.0 | `make -C compiler` |
-| L8 | code-1 | CREATE `src/lower/conc_status.c`: `conc_emit_status_result` | M9.0 | `make -C compiler` |
-| L9 | code-1 | CREATE `src/lower/conc_const.c`: `conc_emit_const_init` | M9.0 | `make -C compiler` |
-| L10 | code-1 | CREATE `src/lower/conc_loops.c`: `conc_site_in_loop` | M9.0 | `make -C compiler` |
+| Z8 | scaffold | CREATE `src/lower/conc.h` | M9.0, M9a, M9b, M6c2 | `make -C compiler` |
+| L1 | code-1 | CREATE `src/lower/conc_names.c`: `conc_mangle_*` | Z8 | `make -C compiler` |
+| L2 | code-1 | CREATE `src/lower/conc_types.c`: `conc_emit_task_types`, frame and environment structs | Z8 | `make -C compiler` |
+| L3 | code-1 | CREATE `src/lower/conc_scope.c`: `conc_emit_scope_enter` (saturating deadline), `conc_emit_barrier` (D4), `conc_emit_take_err` | Z8 | `make -C compiler` |
+| L4 | code-1 | CREATE `src/lower/conc_task.c`: `conc_emit_task_start` (environment fill, task function with the D7 wrapper, loop-site nodes through M6's allocation helper, trap on a failed start) | Z8 | `make -C compiler` |
+| L5 | code-1 | CREATE `src/lower/conc_join.c`: `conc_emit_task_join`, `conc_emit_task_cancel` | Z8 | `make -C compiler` |
+| L6 | code-1 | CREATE `src/lower/conc_select.c`: `conc_emit_select` (arm array, `sc_select`, per-arm status to `Result`) | Z8 | `make -C compiler` |
+| L7 | code-1 | CREATE `src/lower/conc_cur.c`: `conc_emit_sleep`, `conc_emit_checkpoint` | Z8 | `make -C compiler` |
+| L8 | code-1 | CREATE `src/lower/conc_status.c`: `conc_emit_status_result` | Z8 | `make -C compiler` |
+| L9 | code-1 | CREATE `src/lower/conc_const.c`: `conc_emit_const_init` | Z8 | `make -C compiler` |
+| L10 | code-1 | CREATE `src/lower/conc_loops.c`: `conc_site_in_loop` | Z8 | `make -C compiler` |
 | L12 | code-2 | EDIT `src/lower/conc_reg_lower.c` (M9's own stub): `intrin_register_emit` for the nine rows, `lower_register_const_init(conc_emit_const_init)` | L1 to L10 | `make -C compiler test` |
+| Z15 | test | CREATE `tests/unit/test_conc_headers.c` (includes the four M9 compiler headers together with M1, M2, M3, M5 and M6 headers; no name clash) | Z8 | `make -C compiler test-unit ONLY=test_conc_headers` |
 | L15 | test | CREATE `tests/conc/lower/ok_scope_start.sc` + `.c.golden` (scoped_sum shape), `ok_spawn_join.sc` + golden | L12 | `sh compiler/tests/run.sh conc/lower` |
 | L16 | test | CREATE `tests/conc/lower/ok_select.sc` + golden (all arm kinds), `ok_loop_start.sc` + golden (heap nodes through the allocation helper) | L12 | `sh compiler/tests/run.sh conc/lower` |
 | L17 | test | CREATE `tests/conc/lower/ok_start_result.sc` + golden (failure claim), `ok_scope_exit_paths.sc` + golden (`return`, `break`, `?`) | L12 | `sh compiler/tests/run.sh conc/lower` |
 | L18 | test | CREATE `tests/conc/lower/ok_const_locks.sc` + golden (static initializers, no code before `main`), `ok_generic_scope.sc` + golden (two instances) | L12 | `sh compiler/tests/run.sh conc/lower` |
 | L19 | test-2 | CREATE `tests/conc/lower/check_c99.sh` (run by M2's `script` mode): every `conc/lower/*.c.golden` with `cc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only -Iruntime/include -Iruntime/thread/single`, and a `grep` that no `<pthread.h>`, `<threads.h>`, `<stdatomic.h>` appears | L15 to L18 | `sh compiler/tests/run.sh conc/lower` |
-| L20 | review | review L1 to L19 against requirements 22 to 30 | all | review notes only |
+| L20 | review | review Z8, Z15, L1 to L19 against requirements 22 to 30 | all | review notes only |
 
-Width: code-1 10, code-2 1, test 4, test-2 1. Goldens use stub declarations for `Channel`, `Mutex`, `Atomic` (a test-local `include`), not M9f.
+Width: scaffold 1, code-1 10, code-2 1, test 5, test-2 1, review 1. Goldens use stub declarations for `Channel`, `Mutex`, `Atomic` (a test-local `include`), not M9f.
 
 ### Stage M9d: runtime `single` (pool 5)
 
@@ -511,7 +513,7 @@ All end-to-end tests run on the bindings named in a `// bindings:` line (M0's ru
 | G21 | test | CREATE `tests/conc/lib/emit_c99_posix.sh`: Y13's check against M8b's `posix` conf header | none | `sh compiler/tests/run.sh conc/lib` |
 | G15 | test-2 | CREATE `tests/qrows.d/m9.txt`: `Qn due M9` for Q61, Q62, Q125, Q132, Q142, Q143, Q144, Q148, Q150, Q162, Q170, Q173, Q182, plus `Qn n/a` waivers with reasons; the tests above carry the `// q: Qnnn` tags | G1 to G14, G19 to G21 | `make -C compiler qcheck STRICT=1 DUE=M9` |
 | G16 | test-2 | CREATE `tests/conc/e2e/tsan.sh`, run by `make -C compiler conc-tsan` (`mk/conc.mk`): the threaded posix e2e tests under `-fsanitize=thread`, linking M8b's TSan archive | G1 to G14 | `make -C compiler conc-tsan` |
-| G18 | test-2 | EDIT the M7 e53 test files that carry `// xfail: needs M9b` (`grep -rl 'xfail: needs M9b' compiler/tests/proof`): delete that line (rule 8, one line per file) | M7e merged | `sh compiler/tests/run.sh proof/c3a` |
+| G18 | test-2 | EDIT the M7 e53 test files carrying `// xfail: needs M9b` (`grep -rl 'xfail: needs M9b' compiler/tests/proof`) and the M5 d48 `tests/borrow/*.pending` files carrying `// skip: needs M9`: delete those directive lines and rename `*.pending` to `*.sc` (rule 8) | M7e merged | `sh compiler/tests/run.sh proof/c3a borrow` |
 | G17 | review | final review against requirements 1 to 44; append M9's Open questions to `docs/spec-issues.md` (M9's one spec-issues task) | all | review notes only |
 
 Width: scaffold 1, test 17, test-2 3, plus fix batches decided at run time.

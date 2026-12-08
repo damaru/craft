@@ -450,14 +450,14 @@ int unit_compile(Session *s, FileId root, UnitOut *out);           /* steps 5-8 
 int cmd_build(Session *s);  int cmd_link(Session *s);  int cmd_demangle(Session *s);  int cmd_test(Session *s);   /* cmd_test: stub, M10 replaces the body */
 ```
 
-The CLI flags M6 adds to M0c's `options.c` table (M6's marked section of `Options` in `options.h`), in two designated driver tasks (a03 for M6a, d01 for M6d1), with the spellings of decision R4-8: `--target`, `--cc`, `--cc-flag` (repeatable) (a03); `-o`, `--out-dir` (default `sc-out/`), `--ld-flag` (repeatable), `--link`, `--strict-c`, `--no-line-directives`, `--f-disable-boundscheck`, `--report[=FILE]`, `--keep-c`, `--emit-c`, `--demangle` (d01); the environment variables `CC` and `SAFEC_CFLAGS` (M6 owns both, read in `cc_options`). Not M6's: `--no-rebuild`, `--test-mode` and every `tcfg_set` override (M2's rows), the binding-table options and `--check-target` (M8f rows).
+The CLI flags M6 adds to M0c's `options.c` table (M6's marked section of `Options` in `options.h`), in M6's one designated driver task (a03), with the spellings of decision R4-8: `--target`, `--cc`, `--cc-flag` (repeatable), `-o`, `--out-dir` (default `sc-out/`), `--ld-flag` (repeatable), `--link`, `--strict-c`, `--no-line-directives`, `--f-disable-boundscheck`, `--report[=FILE]`, `--keep-c`, `--emit-c`, `--demangle`, `--restrict=on|off`; the environment variables `CC` and `SAFEC_CFLAGS` (M6 owns both, read in `cc_options`). Not M6's: `--no-rebuild`, `--test-mode` and every `tcfg_set` override (M2's rows), the binding-table options and `--check-target` (M8f rows).
 
 ### Consumes (reconciled with M0 to M5 and M7)
 
 | From | Header: symbol | Used by |
 |---|---|---|
 | M0 | `base/hash.h` (`sha256_*`, `sha256_hex`), `base/vec.h`, `base/map.h`, `base/strbuf.h` (`Sb`), `base/codes.h` (`E_404` … `E_409`), `base/diag.h` (`diag_add` returning `DiagId`, `diag_note`, `diag_fix`; `Pos{0,0}` = no position) | everything |
-| M0c | `driver/options.h` (M6's marked `Options` section), `options.c` (`OptRow`), `pipeline.c` (`Stage`), `cmds.h`/`cmds.c` (`Cmd` rows), `session.h` (`Session`) | CLI (tasks a03, d01) |
+| M0c | `driver/options.h` (M6's marked `Options` section), `options.c` (`OptRow`), `pipeline.c` (`Stage`), `cmds.h`/`cmds.c` (`Cmd` rows), `session.h` (`Session`) | CLI (task a03) |
 | M0 | `tests/run.sh` directives and modes, `tests/lib/mode.sh` (task c52 is M6's one edit: real `compile` and `run` modes), `tests/qrows.d/` | tests |
 | M2 | `sema/tcfg.h` (`TargetCfg`, `tcfg_set`, `tcfg_text`, `tcfg_host`), `sema/interface.h` (`iface_register_kind`, `IfaceWriteFn`/`IfaceReadFn`, `iface_load`, `ensure_current`, `StaleWhy`, `iface_config_hash`, `CfgKV`), `sema/modules.h` (closure, canonical paths, `unit_is_compiler_provided`), `sema/cinclude.h` (header text, form, order, declared names and macros, source of each foreign declaration), `ct/value.h` (`CtVal`), embed records, hidden-export records in `@decls` (decision R2-2), `driver/cmd_sema.h` (`cmd_compile`, which M6c1 EDITs) | target, build plan, `.sci`, constants, foreign emission |
 | M3 | `sema/types.h` (`TyCtx`, `const Type *`, `TY_*`, `Type.shape`, `ConstKind`, `ty_subst`), `sema/traits.h` (`ty_is_copy`, `ty_needs_drop`, `ty_is_gc_carrying`), `sema/layout_ops.h` (`LayoutTypeOps`, `LK_*`, `LP_PACKED`/`LP_ALIGN`), `typer.h` (`tc_layout_ops`) | `view.h`, `ctype`, `layout_type` |
@@ -484,9 +484,9 @@ Paths are relative to `compiler/`. A header-only scaffold task may exceed 150 ch
 |---|---|---|---|---|---|---|
 | M6a | target configuration, layout model, C compiler driver, M6's driver rows | M0a, M0b, M0c, M2a (`tcfg.h`), M3a (`layout_ops.h`) | M6r1 | 6 | 24 | 13 |
 | M6r1 | libsafec headers, trap, platform, `mem*`, minimal `single` | M0a, M0b | M6a | 5 | 17 | 6 |
-| M6b | emission foundations: mangling, C names, writer, literals, helpers | M6a | M6r2, M6d1 | 6 | 27 | 16 |
+| M6b | emission foundations: mangling, C names, writer, literals, helpers | M6a | M6r2 | 6 | 27 | 16 |
 | M6r2 | `posix` and `stdc` OS bindings | M6r1 | M6b, M6d1 | 6 | 31 | 21 |
-| M6d1 | C-side `.sci` sections, build plan, link, `sc_program_init`, link checks, commands | M6a, M6r1, M2c | M6b, M6r2 | 5 | 25 | 14 |
+| M6d1 | C-side `.sci` sections, build plan, link, `sc_program_init`, link checks, commands | M6a, M6b, M6r1, M2c | M6r2 | 5 | 25 | 14 |
 | M6c1 | mono, requirement dispatch, C types, names, constants, SIR emission, `compile` glue, enum underlying types, `restrict`, `vec`, attributes, relaxed units | M3e, M4d, M5e, M6a, M6b, M6d1 | none | 6 | 51 | 26 |
 | M6c2 | intrinsics, drop glue, closures, trait objects, requires, foreign, `main`, `std/setjmp`, pragmas and `asm`, `vec` methods | M6c1 | M6d2 | 6 | 39 | 22 |
 | M6d2 | unit pipeline and `.sci` write, summaries | M6c1, M4d | M6c2 | 3 | 12 | 7 |
@@ -535,7 +535,7 @@ Pool 5. Widths: scaffold 5, code-1 6, test 5, review 1. Starts at once, beside M
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
-| r01 | scaffold | CREATE `mk/runtime.mk` (M6r1 owns the libsafec build; M8a and M9 only add `mk/rt_*.mk` fragments that call its macro): `$(call sc_rt_archive,NAME,SRCS,FLAGS)` building `$(B)/rt/libsc_NAME.a` from an explicit source list, objects in `$(B)/rt/obj/NAME/`, one object per `.c`; archives `trap`, `platform`, `mem`, `thread_single` (its rule moves to M9's `mk/rt_thread_single.mk` in M9.0 task Z10; until then it lives here), `os_posix`, `os_stdc`; `RTFLAGS` (C99 flags of D13); template rule for `atomic_*.c` with `-DSC_W`; `test-rt` target (builds `tests/runtime/test_*.c` with sanitizers into `$(B)/rt-san/` and links the archive named by the prefix) appended to `TEST_TARGETS`; CREATE `tests/runtime/rt.h` (C99 CHECK macros, a capture hook for `sc_platform_trap` with `longjmp`) | none | `make -C compiler` |
+| r01 | scaffold | CREATE `mk/runtime.mk` (M6r1 owns the libsafec build; M8a and M9 only add `mk/rt_*.mk` fragments that call its macro): `$(call sc_rt_archive,NAME,SRCS,FLAGS)` building `$(B)/rt/libsc_NAME.a` from an explicit source list, objects in `$(B)/rt/obj/NAME/`, one object per `.c`; archives `trap`, `platform`, `mem`, `thread_single` (its rule moves to M9's `mk/rt_thread_single.mk` in M9.0 task Z10; until then it lives here), `os_posix`, `os_stdc`; `RTFLAGS` (C99 flags of D13); template rule for `atomic_*.c` with `-DSC_W`; targets `test-rt-core` (explicit `tests/runtime/test_core_*.c` and `test_single_hooks.c` plus `hdrcheck.sh`) and `test-rt-os` (explicit `tests/runtime/test_posix_*.c` and `test_stdc_*.c`, guarded by `$(wildcard ...)` until M6r2 creates them) built with sanitizers into `$(B)/rt-san/` and appended to `TEST_TARGETS` (M0's `Makefile` owns the top-level `test-rt` dispatcher over all `test-rt-*` targets; `mk/runtime.mk` never redefines `test-rt` or globs all `test_*.c`); CREATE `tests/runtime/rt.h` (C99 CHECK macros, a capture hook for `sc_platform_trap` with `longjmp`) | none | `make -C compiler` |
 | r02 | scaffold | CREATE `runtime/include/safec_base.h` (with `SC_INF_*`/`SC_NAN_*` and the bit-pattern unions), `safec_platform.h`, `safec_trap.h`, `runtime/trap/trapfmt.h` (internal: `trapfmt_line`), `runtime/mem/mem.h` (`SC_MEMFN(name)` renaming macro for tests) | none | `make -C compiler` |
 | r03 | scaffold | CREATE the initial `runtime/include/safec_thread.h` (all of `bindings.md` §2.1 to §2.4; M9.0 completes it as ABI-1 and M8 builds `posix`/`c11` against it), `runtime/thread/single/safec_thread_conf.h` (`SC_THREAD_PARALLEL 0`, `SC_HAS_CLOCK 1`, `SC_HAS_LOCK_FREE_ATOMIC64 1`, sizes), `runtime/thread/single/single.h` (internal main-task state) | none | `make -C compiler` |
 | r04 | scaffold | CREATE `runtime/include/safec_os.h` (§3.1 to §3.7 and the fs, proc, net, time tables; one prototype per line), `runtime/os/posix/safec_os_conf.h`, `runtime/os/stdc/safec_os_conf.h` (capability macros of `target.md` §3 last bullet) | none | `make -C compiler` |
@@ -627,7 +627,7 @@ Pool 6. Widths: scaffold 1, code-1 21, test 8, review 1. Starts after M6r1; besi
 
 ### Stage M6d1: interface data sections, build plan, link, program init, CLI
 
-Pool 5. Widths: scaffold 2, code-1 14, test 8, review 1. Starts after M6a and M6r1, with M2c (interface registry, staleness) merged; beside M6b and M6r2.
+Pool 5. Widths: scaffold 2, code-1 14, test 8, review 1. Starts after M6a, M6b (for `mangle.h` used by `cmd_demangle.c`), M6r1 and M2c (interface registry, staleness) are merged; beside M6r2.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -644,8 +644,8 @@ Pool 5. Widths: scaffold 2, code-1 14, test 8, review 1. Starts after M6a and M6
 | d21 | code-1 | CREATE `src/driver/link_checks.c` (the table), `src/driver/lchk_cnames.c` (duplicate external names, both units named) | d01 | `make -C compiler` |
 | d22 | code-1 | CREATE `src/driver/lchk_prelude.c` (one laws hash across units), `src/driver/link_run.c` (objects before archives, archive order thread, GC, OS, math, trap, platform, mem; freestanding links; link command; exit status 0, 1, 2) | d01 | `make -C compiler` |
 | d23 | code-1 | CREATE `src/driver/report.c` (build report, `--report`; lists `restrict` off, relaxed units with their flags, `vector_size` use and target-extension attributes) | d01 | `make -C compiler` |
-| d24 | code-1 | CREATE `src/driver/cmd_build.c`, `src/driver/cmd_link.c` (replace a03's stubs) | d01 | `make -C compiler` |
-| d25 | code-1 | CREATE `src/driver/cmd_demangle.c` (replaces a03's stub; stdin or arguments) | d01 | `make -C compiler` |
+| d24 | code-1 | EDIT `src/driver/cmd_build.c`, `src/driver/cmd_link.c` (replace a03's stubs) | d01 | `make -C compiler` |
+| d25 | code-1 | EDIT `src/driver/cmd_demangle.c` (replaces a03's stub; stdin or arguments; calls M6b's demangler) | d01, M6b | `make -C compiler` |
 | d26 | code-1 | CREATE `src/driver/sumry.c` (`Summary` implementation, `summary_leaf_cap` stub prefix table, `summary_set_leaf_fn`) | d01 | `make -C compiler` |
 | d40 | test | CREATE `tests/unit/test_drv_opts.c` (every M6 flag row, `SAFEC_CFLAGS`, E409 through options) | d10 | `make -C compiler test-unit ONLY=test_drv_opts` |
 | d41 | test | CREATE `tests/unit/test_drv_ccinv.c` and `test_drv_ccerr.c` (canned GCC and Clang texts for each classification, plus a real failing compile of a bad layout check) | d10, d11 | `make -C compiler test-unit ONLY=test_drv_ccinv` |
@@ -693,10 +693,10 @@ Pool 6. Widths: scaffold 4, code-1 26, code-2 4, test 15, review 2. Starts after
 | c33 | code-1 | CREATE `src/lower/emit_vec.c` (lane-wise `SO_*` operations on `TY_VEC` operands, comparisons to `mask`, in both modes) | c03 | `make -C compiler` |
 | c34 | code-1 | CREATE `src/lower/restrict.c` (`ty_is_freeze` per instance, `restrict_param`, prologue hoist text; `--restrict=off` and `pragma(no_restrict)`) | c03 | `make -C compiler` |
 | c35 | code-1 | CREATE `src/lower/emit_attrs.c` (`emit_fn_attrs`: Requirement 44 table per `CcFamily`, E410, hints dropped with a report note, build-report entries) | c03 | `make -C compiler` |
-| c40 | code-2 | CREATE `src/lower/emit_c.c` (`Emit`, `emit_printf`, the dispatch tables by closed SIR kind, `vec` operands routed to `emit_vec.c`) | c10..c31 | `make -C compiler` |
-| c41 | code-2 | CREATE `src/lower/emit_unit.c` (section assembly, roots, worklist loop, reachability, `CExport` list; for a relaxed unit, generic instances go to `LowerOut.strict_cw` and the main file's `FP_CONTRACT` pragma follows the mode (Q203)) | c10..c31 | `make -C compiler` |
-| c42 | code-2 | CREATE `src/lower/lower_api.c` (`lower_unit`, options, diagnostics) | c10..c31 | `make -C compiler` |
-| c43 | code-2 | EDIT M2's `src/driver/cmd_compile.c` and `src/driver/unit_pipe.c` (replace a03's stub: stages up to SIR and the borrow check, `UP_AFTER_CHECKS` hooks, `lower_unit` into memory, `UP_AFTER_LOWER` hooks, then write `FILE.c` and, for a relaxed unit, `FILE.strict.c`; `--out-dir`, `--emit-c`, `--no-line-directives`, `--strict-c` check of the result) | c10..c31 | `make -C compiler` |
+| c40 | code-2 | CREATE `src/lower/emit_c.c` (`Emit`, `emit_printf`, the dispatch tables by closed SIR kind, `vec` operands routed to `emit_vec.c`) | c10..c35 | `make -C compiler` |
+| c41 | code-2 | CREATE `src/lower/emit_unit.c` (section assembly, roots, worklist loop, reachability, `CExport` list; for a relaxed unit, generic instances go to `LowerOut.strict_cw` and the main file's `FP_CONTRACT` pragma follows the mode (Q203)) | c10..c35 | `make -C compiler` |
+| c42 | code-2 | CREATE `src/lower/lower_api.c` (`lower_unit`, options, diagnostics) | c10..c35 | `make -C compiler` |
+| c43 | code-2 | EDIT M2's `src/driver/cmd_compile.c` and `src/driver/unit_pipe.c` (replace a03's stub: stages up to SIR and the borrow check, `UP_AFTER_CHECKS` hooks, `lower_unit` into memory, `UP_AFTER_LOWER` hooks, then write `FILE.c` and, for a relaxed unit, `FILE.strict.c`; `--out-dir`, `--emit-c`, `--no-line-directives`, `--strict-c` check of the result) | c10..c35 | `make -C compiler` |
 | c50 | test | CREATE `tests/emit/ok_int_wrap.sc`, `ok_int_wrap.out` (wrap on every integer type, `// q: Q83`) | c43 | `make -C compiler test` |
 | c51 | test | CREATE `tests/emit/ok_div_shift_cast.sc`, `trap_div0.sc`, `trap_div_min.sc`, `trap_shift.sc`, `trap_f2i.sc`, `trap_char_cast.sc` | c43 | `make -C compiler test` |
 | c52 | test | EDIT `tests/lib/mode.sh` (M6's one edit of `mode.sh`: real command lines for `compile` and `run`: `--out-dir`, `-o`, `SAFEC_CFLAGS`, `--strict-c`) | c43 | `make -C compiler test` |

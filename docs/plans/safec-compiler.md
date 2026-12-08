@@ -2,7 +2,7 @@
 
 Status: draft
 Workspace: existing (new top-level `compiler/` beside the frozen `experiments/prototype/`; C11; both decided 2026-12-06)
-Depends on: the normative spec (`spec/language.md` Annex A to Q198 (Q187–Q198 added by the plan reviews, logged in `docs/plans/review/spec-changes.md`), `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/type-inference.md`, `spec/modules-and-tooling.md`, `spec/bindings.md`, `spec/concurrency.md`, `spec/errors.md`, `spec/memory.md`, `spec/dyn.md`, `spec/control-flow.md`); the library specs `spec/lib/*.md`
+Depends on: the normative spec (`spec/language.md` Annex A to Q205: Q187–Q198 added by the plan reviews and Q199–Q205 from the adopted Dec 7 proposals, logged in `docs/plans/review/spec-changes.md`, `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/type-inference.md`, `spec/modules-and-tooling.md`, `spec/bindings.md`, `spec/concurrency.md`, `spec/errors.md`, `spec/memory.md`, `spec/dyn.md`, `spec/control-flow.md`); the library specs `spec/lib/*.md`
 Related: `experiments/prototype/docs/prototype-plan.md`, `prototype-results.md`, `grammar-conformance-plan.md`; `spec/rules.md` §D (checker phases), §E (verifier sketch and milestones)
 
 ## Problem
@@ -16,7 +16,7 @@ The prototype in `experiments/prototype/` (C11, about 12,200 lines in `src/`) wa
 - **No generics or requirements.** The type representation in `src/types.c` has no type parameters. There is no satisfaction table, coherence or dispatch (rules.md H.2–H.5). Almost every library module and the prelude itself (`PartialEq`/`Ord` with borrowed operands, `Iterator`/`IntoIter`, `Index*`, `AsSlice`, `Deref`; `Hash` is a library requirement in `std/hash`) depend on this.
 - **Proof checking is the old design.** `src/oblig.c`/`laws.c` check `bool` laws by enumeration in the prototype's own `law … over T` syntax. The spec now has propositions, proof terms, a normaliser, C.3a facts and a second checker (`rules.md` §C, §D, §E.1 components 2–4 and 7–8 marked "none").
 
-The prototype's own assessment, and the comparison done on 2026-12-06, conclude that generics, modules and the CFG borrow checker each touch every pass, so extending the prototype costs more than building a compiler designed for them. Meanwhile about 186 spec decisions and 38 library specs have never run against real code.
+The prototype's own assessment, and the comparison done on 2026-12-06, conclude that generics, modules and the CFG borrow checker each touch every pass, so extending the prototype costs more than building a compiler designed for them. Meanwhile about 203 spec decisions and 38 library specs have never run against real code.
 
 ## Goal
 
@@ -48,7 +48,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 1. The compiler is written in C11 and builds with `cc -std=c11 -Wall -Wextra -Wpedantic -Werror` on Linux (GCC and Clang), with no dependencies beyond the C standard library and POSIX (macOS and Windows are a separate plan).
 2. Generated C is C99 and compiles with `-std=c99 -Wall -Wextra -pedantic -Werror` under GCC and Clang. With the driver flags of Q172 (`-ffp-contract=off`), it runs under UBSan and ASan with no reports for every accepted conformance test.
 3. Every diagnostic carries the code, span and format of `language.md` §15.1–§15.2, including `--json` output and the 1-based UTF-8 byte columns of Q153.
-4. The conformance suite `compiler/tests/` holds one directory per spec area. Each test is `ok_*` (must compile, and run with expected output if `// run:` is given), `err_*` (`// expect: Ennn line N`), or `trap_*` (must trap with the given kind). Every Annex A row Q1–Q186 that has an observable effect has at least one test naming the row.
+4. The conformance suite `compiler/tests/` holds one directory per spec area. Each test is `ok_*` (must compile, and run with expected output if `// run:` is given), `err_*` (`// expect: Ennn line N`), or `trap_*` (must trap with the given kind). Every Annex A row (Q1–Q205 without Q14–Q17 and Q159, plus Q-P1..Q-P3) that has an observable effect has at least one test naming the row.
 5. The prototype's grammar suite (`experiments/prototype/tests/grammar`, 190+ cases) passes unchanged against the new parser (golden dumps may be regenerated once in the new AST format).
 
 ### Front end (M1)
@@ -64,7 +64,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 
 ### Types and generics (M3–M4)
 
-11. Type checking and inference follow `spec/type-inference.md` (the Step-4 obligation solver), covering every type of §4, including tuples, enums with payloads, `T or E`, closures, trait objects (`dyn_ref`/`dyn_mut`/`dyn_own`, Q135, Q154), `str(a)`, `usize`/`c_*`.
+11. Type checking and inference follow `spec/type-inference.md` (the Step-4 obligation solver), covering every type of §4, including tuples, enums with payloads and underlying types/discriminants (Q200), `T or E`, closures, trait objects (`dyn_ref`/`dyn_mut`/`dyn_own`, Q135, Q154), `str(a)`, `usize`/`c_*`, `typeof(e)` (Q199), `vec(T, N)`/`mask(N)` (Q202), `Held(a, T)` and const arithmetic in type arguments (Q205).
 12. Generic functions, types (with `where`, Q156), methods and associated functions are checked once at the definition (Q99). Implied bounds hold only in the type's own methods and satisfactions (Q156).
 13. Requirements, satisfactions, laws in requirements, coherence (H.2, overlap by unification, determining requirements), the orphan rule with wrapper stripping (H.3, Q138), dispatch (H.4) including the §8.5 query exception (Q185) and generic requirement operations (Q175) are implemented. Coherence is checked per unit and again at link.
 14. Monomorphisation produces one C definition per instantiation, with the linkage rule of generics.md §1 (Q71) across units.
@@ -93,7 +93,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
     - layout checks (Q146) and constants (Q161, Q155 `const` rule);
     - traps through `sc_platform_trap` (Q172) with the Q160 message format.
 22. Each unit's interface (`.sci`) records exported declarations, satisfactions, inline bodies for C.5 unfolding, embed records, the target configuration and its hash, and per-function binding and capability summaries (Q171, Q172). The compiler reads only interfaces of imports and treats a stale interface as Q158 specifies.
-23. `safec build` and `safec link` resolve the program closure, rebuild stale units, re-check coherence (H.3 link check), compute the linked binding set (selected ∩ used), generate `sc_program_init` (Q148) and invoke the C compiler and linker with the recorded flags. Fast-math options are refused (E409).
+23. `safec build` and `safec link` resolve the program closure, rebuild stale units, re-check coherence (H.3 link check), compute the linked binding set (selected ∩ used), generate `sc_program_init` (Q148) and invoke the C compiler and linker with the recorded flags (`restrict` on by default, Q201; unit-level `pragma(fp(...))` with strict generic instances, Q203; item attributes and E410, Q204). Fast-math options are refused (E409).
 24. Target-description files (Q158) are parsed with the fixed key set. The toolchain ships host presets for linux-x86_64 and linux-aarch64, plus one freestanding preset (arm32-none).
 25. `libsafec` (C99, under `compiler/runtime/`) implements `spec/bindings.md`:
     - thread bindings: `single`, `posix`, `c11`;

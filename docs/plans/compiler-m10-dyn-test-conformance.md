@@ -363,9 +363,9 @@ Eight stages. Each is one `/execute` run (10-40 tasks), ends with `make -C compi
 | M10b | `std/dyn.sc`, `std/json.sc` with `json.lit`, the m10 plugin and driver rows, library-level tests | 22 | M10a, M2g, M3e, M4d, M5e, M6e, M8a | 5 |
 | M10c | Dynamic-file rules, extension kinds, name table, link-step edit, tests | 29 | M10b, M8h, M8i | 5 |
 | M10d | `safec test`: runner, test-mode main, `cmd_test`, `std/test`, tests | 24 | M10b, M6e, M7e, M8i | 6 |
-| M10e | Q-row extras over M0's runner/qcheck: group lists, `qrows-sync`, `echeck`, `testmode` mode, examples runner | 14 | M0a, M0b, M0c | 4 |
+| M10e | Q-row extras over M0's runner/qcheck: group lists, `qrows-sync`, `echeck`, `testmode` mode, examples runner | 14 | M0a, M0b, M0c, M1a | 4 |
 | M10f | Q-row tests, part 1 (25 area groups, 114 rows) | 29 | M10e, M1c, M2g, M3e, M4d, M5e, M6e, M7e, M8i, M9g | 6 |
-| M10g | Q-row tests, part 2 (22 area groups, 89 rows) | 26 | as M10f; G18 also M10b, M10c, M10d | 6 |
+| M10g | Q-row tests, part 2 (22 area groups, 89 rows) | 26 | as M10f; G18 also M10b, M10c, M10d; G21 also M10b | 6 |
 | M10h | Examples: manifests, support files, oracle re-derivation, gates | 26 | all of M10a-M10g | 5 |
 
 **Order and overlap.** Wave 1: M10a and M10e (no front end needed). Then M10b. Then M10c, M10d, M10f and M10g together (disjoint files: M10c owns `src/dyn/` and C21's three link files, M10d owns `src/testmode/`, `runtime/testrun/`, `cmd_test.c`, the Q-row stages only `tests/`). M10g's G18 goes last in its batch. Then M10h.
@@ -524,7 +524,7 @@ Entry: M10b, M6e, M7e, M8i merged. Pool 6. Batches: [scaffold] 2, [code-1] 10, [
 
 ### Stage M10e: Q-row infrastructure
 
-Entry: M0a, M0b, M0c merged. Pool 4. Batches: [scaffold] 2, [code-1] 7, [test] 4, [review] 1. Max width 7.
+Entry: M0a, M0b, M0c, M1a merged (M1a so `E13` does not edit `tests/lib/mode.sh` concurrently with M1a `A05`). Pool 4. Batches: [scaffold] 2, [code-1] 7, [test] 4, [review] 1. Max width 7.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
@@ -535,7 +535,7 @@ Entry: M0a, M0b, M0c merged. Pool 4. Batches: [scaffold] 2, [code-1] 7, [test] 4
 | E12 | code-1 | CREATE `tests/tools/echeck.sh`, `tests/qrows-m10/ecodes.txt` (every code of `language.md` §15.2), `tests/qrows-m10/ecodes-deferred.txt` (empty, format `Ennn Mk reason`); `echeck` reports codes with no `err_` test and not deferred, and with `GATE=1` exits 1 if any (Requirement 41) | E02 | `make -C compiler echeck` |
 | E13 | code-1 | EDIT `tests/lib/mode.sh` (M10's single mode task): add mode `testmode` (`safec test` on the area's files, compare the TAP output against `// run:`) | E01 | `make -C compiler test` |
 | E14 | code-1 | CREATE `tests/tools/run_examples.sh`: reads `tests/examples/**/*.expect` (D10 format), defers manifests with a non-empty `needs:` into `tests/examples/DEFERRED`, builds the others with `safec`, runs under ASan/UBSan with a timeout of 10 s, compares stdout and exit, prints a table; `EX=path` restricts; honours `tests/examples/XFAIL` | E01 | `make -C compiler examples EX=none` returns 0 |
-| E15 | code-1 | CREATE `tests/qrows-m10/areas.txt` (the 47 groups F01-F25, G01-G22 with their rows and area directory, from this plan), `tests/tools/qreport.sh` (per group: due-M10 rows uncovered, audited rows missing) | E02 | `tests/tools/qreport.sh` lists 43 groups |
+| E15 | code-1 | CREATE `tests/qrows-m10/areas.txt` (the 47 groups F01-F25, G01-G22 with their rows and area directory, from this plan), `tests/tools/qreport.sh` (per group: due-M10 rows uncovered, audited rows missing) | E02 | `tests/tools/qreport.sh` lists 47 groups |
 | E16 | code-1 | CREATE `compiler/docs/m10-gaps.d/README.md` (one file per group: audited rows another milestone left uncovered, with the owner) | E01 | file exists |
 | E20 | test | CREATE `tests/tools/selftest/qrows/` fixtures (covered, uncovered, waived, declared by another milestone, malformed tag) and `tests/tools/selftest.sh` driver | E11 | `make -C compiler test` |
 | E21 | test | CREATE `tests/tools/selftest/testmode/` fixtures for the `testmode` mode, run against `tests/tools/selftest/fake_safec.sh` (prints canned TAP), so the selftest does not need `safec test` | E13 | `make -C compiler test` |
@@ -598,11 +598,11 @@ Entry: M10e, M1c, M2g, M3e, M4d, M5e, M6e, M7e, M8i, M9g merged. Pool 6. Batches
 
 #### Stage M10g: part 2 (89 rows)
 
-Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [scaffold] 1, [test] 22, [review] 3. Max width 22. Schedule G18 last.
+Entry: as M10f; G18 also needs M10b, M10c and M10d merged, and G21 needs M10b merged. Pool 6. Batches: [scaffold] 1, [test] 22, [review] 3. Max width 22. Schedule G18 and G21 after M10b–M10d.
 
 | id | batch | rows | area dir | depends on | done when |
 |---|---|---|---|---|---|
-| G00 | scaffold | CREATE area directories `tests/generics`, `dispatch`, `prelude`, `errors`, `memory`, `unsafe`, `concurrency`, `proofs`, `judge`, `bindings`, `docs` where missing, each with a `mode` file; CREATE `compiler/docs/spec-issues.d/.gitkeep` if absent | - | `make -C compiler test` |
+| G00 | scaffold | CREATE area directories `tests/generics`, `dispatch`, `prelude`, `errors`, `memory`, `unsafe`, `concurrency`, `proofs`, `judge`, `bindings`, `docs`, `tooling`, `decisions`, `proposals` where missing, each with a `mode` file; CREATE `compiler/docs/spec-issues.d/.gitkeep` if absent | - | `make -C compiler test` |
 | G01 | test | Q21 Q99 Q136 Q156 (generics, one mechanism, follow-ups, `where` on type declarations and `Hash`) | `tests/generics` | G00 | group rule (qcheck + suite) |
 | G02 | test | Q93 Q94 Q95 Q97 Q138 (`eq` clash, partial and total orders, satisfaction placement, generic satisfactions and overlap, orphan rule through wrappers) | `tests/generics` | G00 | same |
 | G03 | test | Q54 Q135 Q154 Q185 (trait objects: modes, lifetimes and object safety, static code, iterating through `mut`) | `tests/dispatch` | G00 | same |
@@ -617,7 +617,7 @@ Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [sca
 | G12 | test | Q132 Q144 Q170 Q182 (thread binding interface and ABI additions, module split of atomics, `Condvar` and `RwLock`) | `tests/concurrency` | G00 | same |
 | G13 | test | Q89 Q90 Q92 Q151 Q178 (contract purity, termination, `sample(n)`, quantifiers, generated `Eq` proofs): all declared due M7, so audit only | `tests/proofs` | G00 | group rule (audit) |
 | G14 | test | Q-P1 Q-P2 Q-P3 Q91 Q96 Q124 (propositions, equality, induction, loops in proofs, `judge` and static `requires`, borrow certificates): due M7, and `Q124 n/a` waived by M7 (spec M14); audit only | `tests/judge` | G00 | group rule (audit) |
-| G15 | test | Q87 Q88 Q115 Q116 (Q87 and Q88 are due M7: audit; Q115 is due M10; Q116 is covered by the `echeck` gate of Requirement 41: the task tags `tests/tools/selftest.sh`'s echeck case with `// q: Q116`) | `tests/docs` | G00, E12 | group rule |
+| G15 | test | Q87 Q88 Q115 Q116 (Q87 and Q88 are due M7: audit; Q115 is due M10; Q116 is covered by `tests/docs/ok_q116_ecodes.sc` carrying `// q: Q116` alongside the `echeck` gate of Requirement 41 so M0's `qcheck.sh` sees it in a conformance area) | `tests/docs` | G00, E12 | group rule |
 | G16 | test | Q171 (tiers, binding-backed items and summaries, `std/rw`, E214 at the use: one test per clause) | `tests/bindings` | G00 | same |
 | G17 | test | Q172 Q176 (target C-library capabilities, math binding, platform hooks, floating-point flags; `bindings.md` ownership) | `tests/bindings` | G00 | same |
 | G18 | test | Q101 Q128 Q141 Q158 Q177 (dynamic files, `Dyn` writes, raw strings and `json.lit`, target configuration and `safec test`, `IntoDyn`/`FromDyn`): audit which rows M10b-d already tag, top up the rest | `tests/dyn`, `tests/test_mode` | G00, M10b, M10c, M10d merged | group rule |
@@ -625,9 +625,9 @@ Entry: as M10f; G18 also needs M10b, M10c and M10d merged. Pool 6. Batches: [sca
 | G20 | test | Q188 Q190 Q191 Q192 Q195 (compile-time visibility and hidden exports, provisional codes, prelude laws in `laws.sc`, Index* E311, no `bool` ordering, E001/E017 split, drop-liveness, `unreachable_code`, BOM, `test` items, `diverges` E114, `$` E103): audit rows already due at M1-M5, top up the rest | `tests/decisions` | G00 | group rule |
 | G21 | test | Q196 Q197 Q198 (`Dyn` 32-bit inline length, `get`/`insert_at` without `requires`, `json.lit` floats as text, the corrected `json_rpc.sc` and `map.sc`; atomic unions and lazy deadlines; `judge` discharge scope): audit Q197 (M9) and Q198 (M7), top up Q196 | `tests/dyn`, `tests/decisions` | G00, M10b | group rule |
 | G22 | test | Q199 Q200 Q201 Q202 Q203 Q204 Q205 (adopted proposals: `typeof`, enum underlying types, `restrict`, `vec`/`mask`, FP relaxation, reservations and attributes, `Held`): due M3 (Q199 Q200 Q202), M5 (Q205), M6 (Q201-Q204); audit only | `tests/proposals` | G00 | group rule (audit) |
-| G90 | review | `make -C compiler qcheck` over the whole table must exit 0 (parts 1 and 2 together); CREATE `compiler/docs/reviews/m10g-gaps.md` | G01-G18, M10f | file exists, qcheck exit 0 |
-| G91 | review | Audit part-2 exemptions as in F91; CREATE `compiler/docs/reviews/m10g-exempt.md` | G01-G18 | file exists |
-| G92 | review | Sample audit as in F92; CREATE `compiler/docs/reviews/m10g-sample.md` | G01-G18 | file exists |
+| G90 | review | `make -C compiler qcheck` over the whole table must exit 0 (parts 1 and 2 together); CREATE `compiler/docs/reviews/m10g-gaps.md` | G01-G22, M10f | file exists, qcheck exit 0 |
+| G91 | review | Audit part-2 exemptions as in F91; CREATE `compiler/docs/reviews/m10g-exempt.md` | G01-G22 | file exists |
+| G92 | review | Sample audit as in F92; CREATE `compiler/docs/reviews/m10g-sample.md` | G01-G22 | file exists |
 
 Group check (script, run in E30): the 47 groups above contain 203 distinct ids.
 

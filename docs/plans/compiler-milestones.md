@@ -18,7 +18,7 @@ Each milestone has one plan. A plan is split into **stages**. A stage is one `/e
 | M2 resolve, modules, CT | `compiler-m2-resolve-modules-ct.md` | 7 | 210 | 21 |
 | M3 core types | `compiler-m3-core-types.md` | 5 | 134 | 17 |
 | M4 generics, requirements | `compiler-m4-generics-requirements.md` | 5 | 110 | 13 |
-| M5 SIR, borrow checker | `compiler-m5-sir-borrowck.md` | 5 | 144 | 18 |
+| M5 SIR, borrow checker | `compiler-m5-sir-borrowck.md` | 5 | 144 | 20 |
 | M6 emission, build, runtime | `compiler-m6-emit-build.md` | 9 | 243 | 26 |
 | M7 proofs, judge | `compiler-m7-proofs.md` | 5 | 166 | 21 |
 | M8 linking, bindings | `compiler-m8-link-bindings.md` | 9 | 172 | 23 |
@@ -62,7 +62,7 @@ Each milestone has one plan. A plan is split into **stages**. A stage is one `/e
 | M6r1 | libsafec core headers, trap, platform, `mem*`, minimal `single` | M0a, M0b | |
 | M6b | mangling, C names, writer, helpers | M6a | |
 | M6r2 | `posix`/`stdc` OS bindings | M6r1 | |
-| M6d1 | `@fnsum`/`@layout`/`@cexports`, build plan, link, link-check table, `sc_program_init`, CLI | M6a, M6r1, M2c | |
+| M6d1 | `@fnsum`/`@layout`/`@cexports`, build plan, link, link-check table, `sc_program_init`, CLI | M6a, M6b, M6r1, M2c | |
 | M6c1 | mono (with requirement dispatch), C types, SIR emission | M3e, M4d, M5e, M6a, M6b, M6d1 | scaffold task c01 once the M3 and M5 headers are merged |
 | M6c2 | intrinsics, drop glue, closures, vtables, requires, `main`, pragmas, `asm`, `std/setjmp` | M6c1 | |
 | M6d2 | unit pipeline and hooks, summaries | M6c1, M4d | |
@@ -79,20 +79,20 @@ Each milestone has one plan. A plan is split into **stages**. A stage is one `/e
 | M8g | capability bits on M6's summaries, `gcuse.c`, E214 | M8f, M3e, M4d, M5e, M6c2, M6d2 | |
 | M8h | link-time coherence, pairing checks, report, multi-unit | M8g, M8a, M8b, M8c, M8d, M8e | |
 | M8i | freestanding preset, E214 suite, docs | M8h, M6e | |
-| M9.0 | contracts: completes `safec_thread.h` (ABI-1) | M0a, M0b, M0c, M6r1 | |
-| M9a | typing | M9.0, M3e, M4d | |
-| M9b | SIR builders, E318 pass | M9.0, M5e | |
-| M9c | lowering through `intrin_register_emit` | M9.0, M6c2 | |
+| M9.0 | runtime contracts: completes `safec_thread.h` (ABI-1), `mk/rt_thread_single.mk`, `ring`/`util` | M0a, M0b, M6r1 | |
+| M9a | typing (+ `src/sema/conc.h`, `conc_plugin`, `pipeline.c` row) | M9.0, M3e, M4d | |
+| M9b | SIR builders, E318 pass (+ `conc_sir.h`, `conc_check.h`) | M9.0, M9a, M5e | |
+| M9c | lowering through `intrin_register_emit` (+ `src/lower/conc.h`, `test_conc_headers`) | M9.0, M9a, M9b, M6c2 | |
 | M9d | `single` runtime | M9.0 | |
 | M9f | `std/atomic.sc`, `std/sync.sc` | M9.0, M2g, M3e, M4d, M6c2 | |
-| M9g | integration, ch-11 end to end | M9a, M9b, M9c, M9d, M9f, M8b, M8h | task G18 (removes M7's `xfail`) also needs M7e |
+| M9g | integration, ch-11 end to end | M9a, M9b, M9c, M9d, M9f, M8b, M8h | task G18 (removes M7's `xfail` and M5's `tests/borrow/*.pending` skips) also needs M7e |
 | M10a | Dyn/JSON C runtime | M0a, M0b, M6r1 | |
 | M10b | `std/dyn.sc`, `std/json.sc` (`json.lit` as `fn @`) | M10a, M2g, M3e, M4d, M5e, M6e, M8a | |
 | M10c | dynamic-file desugaring (DynHooks), link step edit | M10b, M8h, M8i | |
 | M10d | `safec test` runner, `std/test.sc` | M10b, M6e, M7e, M8i | |
-| M10e | Q-row extras, `echeck`, examples runner, `testmode` mode | M0a, M0b, M0c | |
+| M10e | Q-row extras, `echeck`, examples runner, `testmode` mode | M0a, M0b, M0c, M1a | |
 | M10f | Annex A row tests, part 1 | M10e, M1c, M2g, M3e, M4d, M5e, M6e, M7e, M8i, M9g | |
-| M10g | Annex A row tests, part 2 | as M10f, plus M10b, M10c, M10d | only task G18 needs M10b–M10d |
+| M10g | Annex A row tests, part 2 | as M10f, plus M10b, M10c, M10d | only G18 (M10b–M10d) and G21 (M10b) need M10b–M10d |
 | M10h | examples manifests, final gate | M10a–M10g | examples with `needs:` go to `tests/examples/DEFERRED` |
 
 ## 4. Waves
@@ -103,8 +103,8 @@ Computed from the "Needs" column: a stage's wave is one more than the latest wav
 |---|---|
 | 1 | M0a, M0b |
 | 2 | M0c, M3a, M6r1 |
-| 3 | M1a, M4a, M6r2, M8a, M9.0, M10a, M10e |
-| 4 | M1b, M4c, M8b, M8c, M9d |
+| 3 | M1a, M4a, M6r2, M8a, M9.0, M10a |
+| 4 | M1b, M4c, M8b, M8c, M9d, M10e |
 | 5 | M1c, M8d, M8e |
 | 6 | M2a |
 | 7 | M2b, M6a |
@@ -161,11 +161,11 @@ Computed from the "Needs" column: a stage's wave is one more than the latest wav
 2. **Tests:** one runner, M0's `tests/run.sh`. Runner directives: `expect`, `warn`, `run`, `args`, `stdin`, `exit`, `trap`, `timeout`, `flags`, `mode`, `dump`, `skip`, `xfail`, `requires`, `files`, `bindings`, `q`. A mode may read **mode-specific keys**, declared in `docs/testing.md` by the task that adds the mode (M7 `proof` reads `// proof:` and `// report:`). `make qcheck` warns about any other key (a typo such as `// opts:` is caught; the key is `// flags:`). A milestone adds areas with a `mode` file; new modes come from **one designated task per milestone** editing `tests/lib/mode.sh` (M1 `parse`; M2 `check`, `script`; M3 `typeck`; M5 `borrowck`; M6 `compile`, `run`; M7 `proof`, `judge`; M10 `testmode`).
 3. **Annex A rows:** tests name rows with `// q: Qnnn`. There are 203 rows: Q1–Q186 without Q14–Q17 and Q159, plus Q-P1..Q-P3, plus Q187–Q198 from the plan reviews (no plan declares those yet, so they default to M10 and M10g groups G19–G21 cover them), plus Q199–Q205 from the adopted proposals (due M3: Q199 Q200 Q202; M5: Q205; M6: Q201–Q204; audited by M10 G22). Each milestone's one designated task writes `tests/qrows.d/<milestone>.txt` with `Qn due Mk` for the rows it commits to cover and `Qn n/a REASON` waivers. A row is due at the earliest milestone that declares it, else at M10. `tests/qrows.txt` holds only global `n/a` waivers. Each milestone ends with `make qcheck STRICT=1 DUE=Mk`.
 4. **Spec issues:** one designated task per stage edits `compiler/docs/spec-issues.md`. Each plan's Open questions feed it.
-5. **Driver:** one designated scaffold task per milestone edits `options.h` (its marked section of `Options`), `options.c` (`OptRow` rows, `opt_set_bool`/`opt_set_str`), `pipeline.c` (Stage rows) and `cmds.c` (`Cmd` rows; command code goes in the milestone's own `cmd_X.c`). Nobody edits `main.c` after M0c.
+5. **Driver:** one designated scaffold task per milestone edits `options.h` (its marked section of `Options`), `options.c` (`OptRow` rows, `opt_set_bool`/`opt_set_str`), `pipeline.c` (Stage rows) and `cmds.c` (`Cmd` rows; command code goes in the milestone's own `cmd_X.c`). Nobody edits `main.c` after M0c. When two stages in the same wave touch disjoint marked sections/rows (Wave 7: M2b and M6a; Wave 13: M7a and M9a), integrate them sequentially under `git_lock`.
 6. **Diagnostics:** codes come from `base/codes.h`. Notes are attached only with `diag_note` (never a separate `SEV_NOTE` `diag_add`); a note with no primary attaches to the last diagnostic. Lints use `diag_lint`. Human form on stderr, NDJSON on stdout with `--json`; exit 0/1/2.
 7. **Names:** use the owner's Interfaces section (see §5). A consuming plan's first scaffold task binds any name the plan still guesses.
 8. **Cross-milestone edits:** a file owned by another milestone is edited by one dedicated task, named in the plan. Such stages must not run at the same time as the owner's stage that writes the file.
-9. **Registration, not weak symbols:** a milestone that extends another one's behaviour calls an explicit registration function the owner declares (`sema_set_hooks`, `tc_set_gen_hooks`, `gen_set_hooks`, `bld_register_ext`, `check_register_pass`, `intrin_register_emit`, `unit_pipe_hook`, `summary_set_leaf_fn`, …). No weak-symbol overrides.
+9. **Registration, not weak symbols:** a milestone that extends another one's behaviour calls an explicit registration function the owner declares (`sema_set_hooks`, `tc_set_gen_hooks`, `gen_set_hooks`, `bld_register_ext`, `check_register_pass`, `intrin_register_emit`, `unit_pipe_hook`, `summary_set_leaf_fn`, …). No weak-symbol overrides in compiler `src/` (M8's runtime thread/GC pairing uses a Linux ELF weak reference strictly inside `runtime/thread/`).
 10. **No edits of other milestones' sources** except the single designated tasks each plan names in its "Edits of other milestones' files" list (rule 8).
 
 ## 7. Decisions and open items

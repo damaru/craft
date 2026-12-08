@@ -671,7 +671,7 @@ Pool: 6 workers. Width per batch: scaffold 1, code-1 9, code-2 5, test 11, revie
 | A23 | test | CREATE `tests/unit/test_pat_ctor.c` (interval splitting of `u8`/`i8`/`char`, signed bias order) | A09 | `make -C compiler test-unit ONLY=test_pat_ctor` |
 | A24 | test | CREATE `tests/unit/test_pat_matrix.c` (bool, enum with payload, nested, tuple, `Option(bool)`, `u8` full cover by two ranges, guards, or-patterns, `default`/`_`, non-exhaustive foreign enum, void payload arity) | A12, A13 | `make -C compiler test-unit ONLY=test_pat_matrix` |
 | A28 | test | CREATE `tests/unit/test_cterm_arith.c` (`N+1 == 1+N`, `2*N - N == N`, `(N+1)*2 == 2*N+2`, `N/2` neutral and equal only to itself, folding `3+4`, overflow and `/0` errors, `R-1` with `R` a const param) | A03, A27 | `make -C compiler test-unit ONLY=test_cterm_arith` |
-| A25 | review | review of `types.h` against Interfaces, requirements 1–6 and spec §4, §6.1, §9.8; fixes are added at run time | A15–A22 | `make -C compiler test` |
+| A25 | review | review of `types.h` against Interfaces, requirements 1–6 and spec §4, §6.1, §9.8; fixes are added at run time | A15–A24, A28 | `make -C compiler test` |
 | A26 | review | review of `pat_*.c` against control-flow.md §2, §8.4, Q121, Q173; fixes at run time | A23, A24 | `make -C compiler test` |
 
 Critical path of the stage: A01 → A02 → A11 → A22 (and A01 → A12/A13 → A24 beside it).
@@ -722,7 +722,7 @@ Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loade
 | B32 | test | CREATE `tests/ops/` (arithmetic, bitwise, shifts, logical, mixed types E300, borrow expressions and Q122 table, E003, deref of builtin pointers, zero divisor) | B15, B16, B18, B28, B29 | `sh compiler/tests/run.sh ops` |
 | B33 | test | CREATE `tests/aggregates/` (tuples and E307, arrays Q164/Q44, structs, E204, E301, enums and variants, Option/Result use, void payload, plain enum `as`) | B19–B21, B28, B29 | `sh compiler/tests/run.sh aggregates` |
 | B34 | test | CREATE `tests/flow/` (calls and arity, diverging calls Q149, `if` as value, loops and labels, `return`, `defer (e)`, blocks and tails §8.2) | B22–B27, B28, B29 | `sh compiler/tests/run.sh flow` |
-| B35 | test | CREATE `tests/infer/` (omitted types the body determines (D6), holes, E305, E311, E312, defaulting, order independence of two inference orders, three errors in one function) | B04–B30 | `sh compiler/tests/run.sh infer` |
+| B35 | test | CREATE `tests/infer/` (omitted types the body determines (D6), holes, E305, E311, E312, defaulting, order independence of two inference orders, three errors in one function) | B04–B30, B43–B46 | `sh compiler/tests/run.sh infer` |
 | B40 | test | CREATE `tests/unit/test_layout_ops.c` (every `LayoutTypeOps` entry over primitives, arrays, structs, enums with payloads, tuples, `pragma(packed)`/`align`; uses `tyfix.h`) | B39, B08, B38 | `make -C compiler test-unit ONLY=test_layout_ops` |
 | B41 | test | CREATE `tests/unit/test_tc_hooks.c`: each hook is reached: `TcGenHooks.param_use` from unary, binary, field and deref checks, `tc_check_fn_body` with a `genv`, the param oracle, `DynHooks` unary/binary/field/call/coerce, an extension kind registered with `tc_register_ext` (uses `tyfix.h`) | B04, B11, B12, B15, B16, B18, B20, B24, B28, B38 | `make -C compiler test-unit ONLY=test_tc_hooks` |
 | B42 | test | CREATE `tests/demand/` (mode `typeck`): a type demanded from a `when` condition and from an array length during M2's pass 1, `expr_width` re-entrancy, E606 over a cycle between an item type and a compile-time call, a const initializer typed outside `sema_check_unit`'s order | B09, B13, B28 | `sh compiler/tests/run.sh demand` |
@@ -731,7 +731,7 @@ Pool: 6 workers. Needs M2d merged (HIR, resolver, demand, plugins, prelude loade
 | B49 | test | CREATE `tests/vec/` (`// q: Q202`): `vec(f32, 8)`, `vec(i32, 4)`, `mask(4)` as types, lane-wise ops, comparisons to `mask`, shifts, E330 (`vec(bool, 4)`, `vec(f32, 3)`, `vec(i8, 128)`), Copy and Zeroable in dumps | B06, B15, B16, B46, B28, B29 | `sh compiler/tests/run.sh vec` |
 | B50 | test | CREATE `tests/lifetime_use/` (`// q: Q205`): a struct and an enum with a used and an unused lifetime parameter (E332), use through a field `ref(a, T)` | B09, B45, B28 | `sh compiler/tests/run.sh lifetime_use` |
 | B36 | review | review of dump format and hir_core contract against requirement 37, 38, and of B43–B46 against requirements 50–53 | B31–B35, B42, B47–B50 | `make -C compiler test` |
-| B37 | review | review of operators, casts, borrows against §4.8, §7.1, §7.2 | B31–B35 | `make -C compiler test` |
+| B37 | review | review of operators, casts, borrows against §4.8, §7.1, §7.2 | B31–B35, B47–B50 | `make -C compiler test` |
 
 Critical path of the stage: B01 → B11/B28 → B29 → B31..B35.
 
@@ -813,7 +813,7 @@ Pool: 3 workers. After M3c, M3d and M2e are merged. Width: code 5, test 2, revie
 | E04 | code-1 | CREATE `tests/qrows.d/m3.txt` (the only M3 waiver file): `Qn due M3` for every row of Requirement 39 and for Q199, Q200, Q202 (`Q205 due M5`: `Held` loans and variance are M5's), `Qn n/a` rows with no typer effect and `Qn due Mk` rows whose tests arrive later | M3c, M3d | `STRICT=1 DUE=M3 make -C compiler qcheck` |
 | E05 | code-1 | EDIT `docs/architecture.md`: typer section and the hook-registration table | M3c, M3d | `make -C compiler` |
 | E06 | test | CREATE `tests/recovery/` (one function with several independent errors per construct class, errors inside `?`, patterns and closures; exactly the listed diagnostics, no cascades) | E01 | `sh compiler/tests/run.sh recovery` |
-| E08 | test | CREATE `tests/examples/` (mode `typeck`) with copies of `print.sc` and `print-types.sc` (using M2's shared stub `tests/lib/std/str.sc`) and `// dump: hir` goldens (Requirement 40) | E01, M2e | `sh compiler/tests/run.sh examples` |
+| E08 | test | CREATE `tests/examples_typeck/` (mode `typeck`; distinct from M10h's `tests/examples/` manifest tree) with copies of `print.sc` and `print-types.sc` (using M2's shared stub `tests/lib/std/str.sc`) and `// dump: hir` goldens (Requirement 40) | E01, M2e | `sh compiler/tests/run.sh examples_typeck` |
 | E07 | review | final review: requirements 1–55 checklist, `make -C compiler test` under GCC and Clang, ASan/UBSan | E06, E08 | `make -C compiler test` |
 
 ### Parallel width and pools

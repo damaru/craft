@@ -61,7 +61,7 @@ Each is yes/no checkable. Suites are directories under `compiler/tests/`.
 
 16. **Binding table.** `src/driver/bindtab.c` lists every binding M8 adds with its archives (in the order M6's `link_run.c` expects), extra libraries and link pins: thread `posix` (`libsc_thread_posix.a`, `-lpthread`), `c11` (`libsc_thread_c11.a`, `-lpthread`), GC `boehm` (`libsc_gc_boehm.a`, `-lgc`), math `core-math` (`libsc_math_core.a libsc_math_exact.a`), math `system` (`libsc_math_system.a libsc_math_exact.a`, `-lm`), the `none` OS stubs (`libsc_os_none.a`). M6's `link_run.c` reads it through one dedicated edit (task h11).
 17. **Options.** M8's single driver task adds `--gc-binding`, `--thread-binding`, `--os-binding`, `--math-binding` and `--check-target` to M0c's option table (M6 owns every other build option, decision R4-8) and the `caps` Stage row that installs M8's hooks at session init.
-18. **Math binding names.** The math key takes `core-math` or `system` (was `fdlibm`); the default of every preset is `core-math`. One task edits M2's value table in `src/sema/tcfg.c` and M6's `targets/*.target`.
+18. **Math binding names.** The math key takes `core-math` or `system` (was `fdlibm`); the default of every preset is `core-math` (Q187). Task f05 verifies M2's `src/sema/tcfg.c` and M6's `targets/*.target` match `core-math|system` (editing only if any stale `fdlibm` value remains).
 19. **`HAS_*` constants.** M6's `target_caps.c` gains the capability rows of the bindings M8 adds (`SC_THREAD_PARALLEL`, `SC_HAS_CLOCK`, `SC_HAS_LOCK_FREE_ATOMIC64` from the binding's `safec_thread_conf.h`; `HAS_GC` for `boehm`); a unit test checks every `HAS_*` constant for each preset × binding combination against `spec/lib/target.md` §3.
 
 ### libsafec bindings (parent Req 25; `spec/bindings.md` §1–§6)
@@ -100,7 +100,7 @@ unit compile (M6 unit_compile)                         program build (M6 build/l
 
 **Where E214 fires.** The hook walks the program unit's functions (exempt units: decision R4-5) and every recorded edge or leaf use with its position; an edge whose callee closed set meets `~caps_selected(cfg)` is E214 at the edge position. For an instance whose capability arrives through requirement dispatch, the diagnostic moves to `Inst.at`. GC language features are checked on HIR (`gcuse.c`) independent of summaries.
 
-**Pairing.** The thread bindings call `sc_gc_thread_register`/`unregister` through weak references (GCC/Clang `__attribute__((weak))`, Linux ELF); weak references do not pull archive members, so the link pins both symbols when GC and a parallel thread binding are linked (bindtab pins, applied by `link_run.c`). `sc_program_init` (M6) stays the three calls of §1.7.
+**Pairing.** The thread bindings call `sc_gc_thread_register`/`unregister` through weak references (GCC/Clang `__extension__ __attribute__((weak))`, Linux ELF — a runtime-only exception to index Rule 9, which governs compiler `src/`, and clean under `-std=c99 -pedantic -Werror`); weak references do not pull archive members, so the link pins both symbols when GC and a parallel thread binding are linked (bindtab pins, applied by `link_run.c`). `sc_program_init` (M6) stays the three calls of §1.7.
 
 ### Runtime layout
 
@@ -183,7 +183,7 @@ const BindDesc *bindtab_none_stubs(void);                       /* libsc_os_none
 | `src/lower/sumry_note.c` (M6) | g03 | pass the SIR origin position; call the intrinsic hook for `CL_INTRINSIC` callees |
 | `src/driver/options.h`/`options.c`/`pipeline.c` (M0c) | f02 | M8's single driver task: `Options` M8 section, rows `--gc-binding --thread-binding --os-binding --math-binding --check-target`, Stage row `caps` → `caps_install` |
 | `src/driver/target_caps.c` (M6) | f04 | capability rows for `posix`, `c11`, `boehm`, `core-math`, `system` |
-| `src/sema/tcfg.c` (M2), `targets/*.target` (M6) | f05 | math values `core-math|system`, default `core-math` |
+| `src/sema/tcfg.c` (M2), `targets/*.target` (M6) | f05 | verify `core-math|system` and default `core-math` (edit only if stale `fdlibm` remains) |
 | `src/driver/lchk_coh.c` (M6 stub) | h03 | fill program check 1 |
 | `src/driver/link_checks.c` (M6) | h04 | add the `pairs` row |
 | `src/driver/link_run.c` (M6) | h11 | archives, libs and pins from `bindtab`; `none` stubs for unselected families |
@@ -377,7 +377,7 @@ Pool size 3. Widths: scaffold 1, scaffold-2 1, code-1 3, test 3, review 1.
 | f02 | scaffold-2 | M8's single driver task: EDIT `src/driver/options.h` (M8's marked `Options` section), `options.c` (rows `--gc-binding`, `--thread-binding`, `--os-binding`, `--math-binding` through M2's `tcfg_set` keys; `--check-target FILE` loading the file with M6's `target_load` and printing the result), `pipeline.c` (Stage row `caps` → `caps_install`) | f01 | `make -C compiler && compiler/build/safec --check-target compiler/targets/linux-x86_64.target` |
 | f03 | code-1 | CREATE `src/driver/bindtab.c` (rows of R16, `bindtab_none_stubs`) | f01 | `make -C compiler` |
 | f04 | code-1 | EDIT `src/driver/target_caps.c` (M6's; capability rows for thread `posix`, `c11`, GC `boehm`, math `core-math`, `system`, read from the binding conf headers where they exist) | f01 | `make -C compiler` |
-| f05 | code-1 | EDIT `src/sema/tcfg.c` (M2's; math values `core-math` and `system`, `fdlibm` removed), `targets/linux-x86_64.target`, `linux-aarch64.target`, `arm32-none.target` (M6's; `math = core-math`) | – | `make -C compiler` |
+| f05 | code-1 | VERIFY/EDIT `src/sema/tcfg.c` (M2's) and `targets/linux-x86_64.target`, `linux-aarch64.target`, `arm32-none.target` (M6's): ensure math values are `core-math` and `system` (default `core-math`, `fdlibm` rejected per Q187) | – | `make -C compiler` |
 | f06 | test | CREATE `tests/unit/test_bindtab.c` (rows, archive order, pins, `none` stubs) | f03 | `make -C compiler test-unit ONLY=test_bindtab` |
 | f07 | test | CREATE `tests/unit/test_has_matrix.c` (each `HAS_*` constant for each preset × binding combination against `spec/lib/target.md` §3) | f04, f05 | `make -C compiler test-unit ONLY=test_has_matrix` |
 | f08 | test | CREATE `tests/driver/check_target.sh` (the three presets load with `math = core-math`; `--math-binding=fdlibm` and an unknown binding name are rejected; options override the preset) | f02, f05 | `sh compiler/tests/driver/check_target.sh` |
