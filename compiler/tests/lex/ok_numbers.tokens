@@ -1,0 +1,22 @@
+2:1 kw const space
+2:7 ident a space
+2:8 punct :
+2:10 ident u64 space
+2:14 punct = space
+2:16 int 0x1f =31 space
+2:20 punct ;
+3:1 kw const space
+3:7 ident b space
+3:8 punct :
+3:10 ident u64 space
+3:14 punct = space
+3:16 int 0b101 =5 space
+3:21 punct ;
+4:1 kw const space
+4:7 ident c space
+4:8 punct :
+4:10 ident f64 space
+4:14 punct = space
+4:16 float 3.5 space
+4:19 punct ;
+5:1 eof  space

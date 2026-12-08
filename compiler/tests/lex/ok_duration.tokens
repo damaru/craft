@@ -1,0 +1,8 @@
+1:1 kw const
+1:7 ident d space
+1:8 punct :
+1:10 ident u64 space
+1:14 punct = space
+1:16 duration  =10 space
+1:20 punct ;
+2:1 eof  space

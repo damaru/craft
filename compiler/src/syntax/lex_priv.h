@@ -19,6 +19,9 @@ typedef struct {
 /* Appends a token and returns it. */
 Token *lex_push(LexCtx *c, TokKind kind, size_t lo, size_t hi);
 
+/* Length of a valid UTF-8 sequence starting at s (n bytes available), or 0. */
+size_t lex_utf8(const unsigned char *s, size_t n);
+
 /* Reports a lexical error at byte offset at. */
 void lex_err(LexCtx *c, unsigned code, size_t at, const char *msg);
 

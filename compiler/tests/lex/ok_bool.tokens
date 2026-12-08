@@ -1,0 +1,15 @@
+1:1 kw const
+1:7 ident b space
+1:8 punct :
+1:10 ident i32 space
+1:14 punct = space
+1:16 kw true space
+1:20 punct ;
+2:1 kw const space
+2:7 ident n space
+2:8 punct :
+2:10 ident i32 space
+2:14 punct = space
+2:16 kw null space
+2:20 punct ;
+3:1 eof  space

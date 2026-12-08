@@ -1,0 +1,15 @@
+1:1 kw fn
+1:4 ident f space
+1:5 punct (
+1:6 punct )
+1:8 punct -> space
+1:11 ident i32 space
+1:15 punct { space
+1:17 kw return space
+1:24 ident g space
+1:25 punct (
+1:26 int 1 =1
+1:27 punct )
+1:28 punct ;
+1:30 punct } space
+2:1 eof  space

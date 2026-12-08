@@ -1,0 +1,8 @@
+1:1 kw const
+1:7 ident s space
+1:8 punct :
+1:10 ident i32 space
+1:14 punct = space
+1:16 string hi\n space
+1:22 punct ;
+2:1 eof  space

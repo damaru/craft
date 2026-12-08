@@ -114,6 +114,19 @@ size_t lex_string(LexCtx *c, size_t i) {
                 put_utf8(&b, cp);
             continue;
         }
+        if ((unsigned char)t[i] >= 0x80) {
+            size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+            if (u == 0) {
+                lex_err(c, E_100, i, "invalid UTF-8 in string");
+                i++;
+                continue;
+            }
+            for (size_t k = 0; k < u; k++)
+                sb_putc(&b, t[i + k]);
+            i += u;
+            continue;
+        }
         sb_putc(&b, t[i++]);
     }
     if (i >= len || t[i] != '"') {
@@ -195,6 +208,19 @@ size_t lex_raw(LexCtx *c, size_t i) {
                 i += 1 + hashes;
                 break;
             }
+        }
+        if ((unsigned char)t[i] >= 0x80) {
+            size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+            if (u == 0) {
+                lex_err(c, E_100, i, "invalid UTF-8 in raw string");
+                i++;
+                continue;
+            }
+            for (size_t k = 0; k < u; k++)
+                sb_putc(&b, t[i + k]);
+            i += u;
+            continue;
         }
         if (t[i] == '\r') {
             sb_putc(&b, '\n');

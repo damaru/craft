@@ -46,6 +46,37 @@ static int ident_cont(unsigned char c) {
     return isalnum(c) || c == '_';
 }
 
+size_t lex_utf8(const unsigned char *s, size_t n) {
+    unsigned char c = s[0], lo = 0x80, hi = 0xbf;
+    size_t len;
+
+    if (c < 0x80)
+        return 1;
+    if (c >= 0xc2 && c <= 0xdf) {
+        len = 2;
+    } else if (c >= 0xe0 && c <= 0xef) {
+        len = 3;
+        if (c == 0xe0)
+            lo = 0xa0;
+        else if (c == 0xed)
+            hi = 0x9f;
+    } else if (c >= 0xf0 && c <= 0xf4) {
+        len = 4;
+        if (c == 0xf0)
+            lo = 0x90;
+        else if (c == 0xf4)
+            hi = 0x8f;
+    } else {
+        return 0;
+    }
+    if (n < len || s[1] < lo || s[1] > hi)
+        return 0;
+    for (size_t i = 2; i < len; i++)
+        if (s[i] < 0x80 || s[i] > 0xbf)
+            return 0;
+    return len;
+}
+
 static Punct match_punct(const char *p, size_t n, size_t *len) {
     Punct best = P_NONE;
 
@@ -87,16 +118,34 @@ TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
         }
         if (ch == '/' && i + 1 < len && t[i + 1] == '/') {
             i += 2;
-            while (i < len && t[i] != '\n')
+            while (i < len && t[i] != '\n') {
+                if ((unsigned char)t[i] >= 0x80) {
+                    size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+                    if (u == 0)
+                        lex_err(&c, E_100, i, "invalid UTF-8 in comment");
+                    else
+                        i += u - 1;
+                }
                 i++;
+            }
             c.space = 1;
             continue;
         }
         if (ch == '/' && i + 1 < len && t[i + 1] == '*') {
             size_t at = i;
             i += 2;
-            while (i + 1 < len && !(t[i] == '*' && t[i + 1] == '/'))
+            while (i + 1 < len && !(t[i] == '*' && t[i + 1] == '/')) {
+                if ((unsigned char)t[i] >= 0x80) {
+                    size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+                    if (u == 0)
+                        lex_err(&c, E_100, i, "invalid UTF-8 in comment");
+                    else
+                        i += u - 1;
+                }
                 i++;
+            }
             if (i + 1 >= len) {
                 lex_err(&c, E_100, at, "unterminated comment");
                 i = len;

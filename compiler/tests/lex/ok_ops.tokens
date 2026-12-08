@@ -1,0 +1,14 @@
+1:1 kw const
+1:7 ident x space
+1:8 punct :
+1:10 ident i32 space
+1:14 punct = space
+1:16 punct ( space
+1:17 int 1 =1
+1:19 punct + space
+1:21 int 2 =2 space
+1:22 punct )
+1:24 punct * space
+1:26 int 3 =3 space
+1:27 punct ;
+2:1 eof  space

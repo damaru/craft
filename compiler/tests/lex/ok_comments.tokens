@@ -1,0 +1,8 @@
+3:1 kw const space
+3:7 ident x space
+3:8 punct :
+3:10 ident i32 space
+3:14 punct = space
+3:16 int 1 =1 space
+3:17 punct ;
+4:1 eof  space
