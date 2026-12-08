@@ -7,6 +7,7 @@ const Node *p_stmt(Parser *p) {
     const Token *t = p_peek(p);
 
     p_enter(p);
+    p_check_foreign_word(p, t);
     if (t->kind == TK_KW && (t->id == KW_FN || t->id == KW_STRUCT || t->id == KW_UNION ||
                              t->id == KW_ENUM || t->id == KW_TYPE || t->id == KW_TEST ||
                              t->id == KW_EXTERN || t->id == KW_PUB)) {

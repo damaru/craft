@@ -181,8 +181,16 @@ _Noreturn void p_unexpected(Parser *p, const char *want) {
 }
 
 void p_check_foreign_word(Parser *p, const Token *t) {
-    const char *w = node_text(p->ast, t->sym);
+    const char *w;
 
+    if (t->kind == TK_KW) {
+        if (t->id == KW_SWITCH)
+            p_fail(p, E_109, t, "use 'match', not 'switch'");
+        return;
+    }
+    if (t->kind != TK_IDENT)
+        return;
+    w = node_text(p->ast, t->sym);
     if (strcmp(w, "let") == 0 || strcmp(w, "impl") == 0 || strcmp(w, "trait") == 0 ||
         strcmp(w, "case") == 0 || strcmp(w, "do") == 0)
         p_fail(p, E_113, t, "'%s' is not a SafeC keyword", w);

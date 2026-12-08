@@ -259,6 +259,8 @@ const Node *p_extern_block(Parser *p) {
 const Node *p_item_body(Parser *p, bool pub) {
     const Words *w = ast_words(p->ast);
 
+    p_check_foreign_word(p, p_peek(p));
+
     if (p_at_kw(p, KW_FN))
         return p_fn(p, pub);
     if (p_at_kw(p, KW_STRUCT))
