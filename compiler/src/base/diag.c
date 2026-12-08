@@ -1,21 +1,7 @@
-#include "diag.h"
+#include "diag_int.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-
-struct Diag {
-    Severity sev;
-    unsigned code;
-    Pos at;
-    size_t seq;
-    char *msg;
-};
-
-struct Diags {
-    const SrcMap *m;
-    struct Diag *v;
-    size_t n, cap;
-};
 
 Diags *diags_new(const SrcMap *m) {
     Diags *d = xcalloc(1, sizeof *d);
@@ -23,7 +9,7 @@ Diags *diags_new(const SrcMap *m) {
     return d;
 }
 
-void diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, ...) {
+DiagId diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, ...) {
     va_list ap, cp;
     va_start(ap, fmt);
     va_copy(cp, ap);
@@ -40,12 +26,15 @@ void diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, ..
         d->v = xrealloc(d->v, d->cap * sizeof *d->v);
     }
     struct Diag *e = &d->v[d->n];
+    memset(e, 0, sizeof *e);
     e->sev = sev;
     e->code = code;
     e->at = at;
     e->seq = d->n;
     e->msg = msg;
+    e->lint = -1;
     d->n++;
+    return (DiagId)(d->n - 1);
 }
 
 size_t diags_count(const Diags *d, Severity sev) {
@@ -57,7 +46,7 @@ size_t diags_count(const Diags *d, Severity sev) {
 }
 
 static int cmp(const void *pa, const void *pb) {
-    const struct Diag *a = pa, *b = pb;
+    const Diag *a = pa, *b = pb;
     if (a->at.file != b->at.file)
         return a->at.file < b->at.file ? -1 : 1;
     if (a->at.off != b->at.off)
@@ -139,7 +128,7 @@ static void esc(FILE *out, const char *str) {
     }
 }
 
-static void print_json(FILE *out, const struct Diag *e, const char *path, LineCol lc) {
+static void print_json(FILE *out, const Diag *e, const char *path, LineCol lc) {
     fprintf(out, "{\"code\":\"E%03u\",\"severity\":\"%s\",\"message\":\"", e->code, sevname(e->sev));
     esc(out, e->msg);
     fputs("\",\"span\":{\"file\":\"", out);
@@ -152,7 +141,7 @@ void diags_print(Diags *d, FILE *out, bool json) {
     if (d->n > 1)
         qsort(d->v, d->n, sizeof *d->v, cmp);
     for (size_t i = 0; i < d->n; i++) {
-        const struct Diag *e = &d->v[i];
+        const Diag *e = &d->v[i];
         LineCol lc = srcmap_linecol(d->m, e->at);
         const char *path = srcmap_path(d->m, e->at.file);
         if (json)
@@ -166,8 +155,14 @@ void diags_print(Diags *d, FILE *out, bool json) {
 void diags_free(Diags *d) {
     if (!d)
         return;
-    for (size_t i = 0; i < d->n; i++)
+    for (size_t i = 0; i < d->n; i++) {
         free(d->v[i].msg);
+        for (size_t k = 0; k < d->v[i].nnotes; k++)
+            free(d->v[i].notes[k].msg);
+        free(d->v[i].notes);
+        free(d->v[i].fix.repl);
+        free(d->v[i].fix.msg);
+    }
     free(d->v);
     free(d);
 }
