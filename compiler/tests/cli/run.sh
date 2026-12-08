@@ -1,0 +1,120 @@
+#!/bin/sh
+# End-to-end tests for the safec command line (Requirements 21-24).
+#
+#   sh tests/cli/run.sh
+#
+# Builds its fixtures with printf in a temp directory and uses the real
+# binary, so exit codes, streams and the NDJSON shape are exercised.
+
+set -u
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+SAFEC=${SAFEC:-$ROOT/build/safec}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-cli.XXXXXX") || exit 2
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+
+pass=0
+fail=0
+
+ok() { pass=$((pass + 1)); }
+
+bad() {
+    fail=$((fail + 1))
+    printf 'FAIL %s: %s\n' "$1" "$2"
+}
+
+expect_rc() { # expect_rc DESC WANT CMD...
+    d=$1; want=$2
+    shift 2
+    "$@" >"$TMP/out" 2>"$TMP/err"
+    got=$?
+    [ "$got" = "$want" ] && ok || bad "$d" "exit $got, wanted $want"
+}
+
+expect_out() { # expect_out DESC WANT CMD...
+    d=$1; want=$2
+    shift 2
+    got=$("$@" 2>/dev/null)
+    [ "$got" = "$want" ] && ok || bad "$d" "stdout [$got], wanted [$want]"
+}
+
+expect_file() { # expect_file DESC FILE WANT
+    got=$(cat "$2")
+    [ "$got" = "$3" ] && ok || bad "$1" "file [$got], wanted [$3]"
+}
+
+expect_grep() { # expect_grep DESC FILE PATTERN
+    grep -q -- "$3" "$2" && ok || bad "$1" "no match for [$3]"
+}
+
+expect_nogrep() { # expect_nogrep DESC FILE PATTERN
+    grep -q -- "$3" "$2" && bad "$1" "unexpected [$3]" || ok
+}
+
+printf 'int x;\n' >"$TMP/a.sc"
+printf 'x\r\n\ty\n' >"$TMP/tab.sc"
+
+# --- 21: version, help, list-lints --------------------------------------
+
+expect_out "version" "safec 0.1.0" "$SAFEC" --version
+expect_rc "version rc" 0 "$SAFEC" --version
+expect_rc "help rc" 0 "$SAFEC" --help
+"$SAFEC" --help >"$TMP/help" 2>&1
+expect_grep "help usage" "$TMP/help" "usage: safec"
+expect_out "list-lints" "implicit_drop note
+unused_scope_result warn
+unwaited_child warn" "$SAFEC" --list-lints
+expect_out "list-lints override" "implicit_drop deny
+unused_scope_result warn
+unwaited_child warn" "$SAFEC" --lint implicit_drop=deny --list-lints
+
+# --- 22: commands, streams and exit codes -------------------------------
+
+expect_rc "clean check" 0 "$SAFEC" check "$TMP/a.sc"
+expect_file "clean check quiet" "$TMP/err" ""
+expect_rc "default command" 0 "$SAFEC" "$TMP/a.sc"
+
+expect_rc "injected error" 1 "$SAFEC" --inject-diag error:E105:0:boom check "$TMP/a.sc"
+expect_file "human form" "$TMP/err" "$TMP/a.sc:1:1: error: E105: boom"
+
+expect_rc "json error" 1 "$SAFEC" --json --inject-diag error:E105:0:boom check "$TMP/a.sc"
+expect_file "json form" "$TMP/out" \
+    "{\"code\":\"E105\",\"severity\":\"error\",\"message\":\"boom\",\"span\":{\"file\":\"$TMP/a.sc\",\"line\":1,\"col\":1},\"notes\":[],\"fix\":null}"
+
+expect_rc "lint deny" 1 "$SAFEC" --json --lint implicit_drop=deny --inject-diag lint:implicit_drop:0:dropped check "$TMP/a.sc"
+expect_file "lint json" "$TMP/out" \
+    "{\"code\":null,\"lint\":\"implicit_drop\",\"severity\":\"error\",\"message\":\"dropped\",\"span\":{\"file\":\"$TMP/a.sc\",\"line\":1,\"col\":1},\"notes\":[],\"fix\":null}"
+
+expect_rc "lint allow" 0 "$SAFEC" --lint implicit_drop=allow --inject-diag lint:implicit_drop:0:dropped check "$TMP/a.sc"
+expect_file "lint allow quiet" "$TMP/out" ""
+
+expect_rc "tab column" 1 "$SAFEC" --inject-diag error:E105:4:tabbed check "$TMP/tab.sc"
+expect_file "tab column position" "$TMP/err" "$TMP/tab.sc:2:2: error: E105: tabbed"
+
+for c in compile check; do
+    expect_rc "$c command" 0 "$SAFEC" "$c" "$TMP/a.sc"
+done
+for c in build link test; do
+    expect_rc "$c unimplemented" 2 "$SAFEC" "$c" "$TMP/a.sc"
+    expect_grep "$c message" "$TMP/err" "not implemented"
+done
+
+# --- 23: usage failures ------------------------------------------------
+
+expect_rc "unknown flag" 2 "$SAFEC" --nope "$TMP/a.sc"
+expect_rc "unknown lint" 2 "$SAFEC" --lint nope=deny check "$TMP/a.sc"
+expect_rc "bad lint level" 2 "$SAFEC" --lint implicit_drop=loud check "$TMP/a.sc"
+expect_rc "no file" 2 "$SAFEC" check
+expect_rc "missing file" 2 "$SAFEC" check "$TMP/missing.sc"
+expect_grep "missing file message" "$TMP/err" "cannot read"
+expect_rc "unknown command treated as file" 2 "$SAFEC" frobnicate "$TMP/a.sc"
+expect_rc "offset past end" 2 "$SAFEC" --inject-diag error:E105:99:x check "$TMP/a.sc"
+expect_rc "malformed inject" 2 "$SAFEC" --inject-diag nope check "$TMP/a.sc"
+expect_rc "missing option argument" 2 "$SAFEC" --lint
+expect_rc "no leaks" 1 "$SAFEC" --inject-diag error:E999:0:x check "$TMP/a.sc"
+
+# --- summary -----------------------------------------------------------
+
+printf 'cli: %d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]
