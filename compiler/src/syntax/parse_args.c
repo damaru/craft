@@ -21,6 +21,8 @@ const Node *p_arg_term(Parser *p) {
         (p_peek(p)->kind == TK_PUNCT && p_peek(p)->id == P_LPAREN &&
          p->close && p->close[p->i] != UINT32_MAX && p->close[p->i] + 1 < p->n &&
          p->t[p->close[p->i] + 1].kind == TK_PUNCT && p->t[p->close[p->i] + 1].id == P_ARROW) ||
+        (p_peek(p)->kind == TK_PUNCT && p_peek(p)->id == P_LBRACK &&
+         p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_RBRACK) ||
         p_peek(p)->kind == TK_UNDERSCORE ||
         ((p_peek(p)->kind == TK_PUNCT && (p_peek(p)->id == P_AMP || p_peek(p)->id == P_CARET)) &&
          p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACK)) {

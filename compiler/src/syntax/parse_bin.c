@@ -88,8 +88,13 @@ static const Node *binary(Parser *p, int min) {
         if (lhs->kind == NK_BINARY && !(lhs->flags & NF_PAREN)) {
             int prev = lhs->aux;
 
-            if (prec == 7 && (prev == BIN_LT || prev == BIN_LE || prev == BIN_GT || prev == BIN_GE))
+            if ((prec == 7 || prec == 6) &&
+                (prev == BIN_LT || prev == BIN_LE || prev == BIN_GT || prev == BIN_GE ||
+                 prev == BIN_EQ || prev == BIN_NE))
                 p_fail(p, E_106, t, "comparison operators do not chain");
+            if (op == BIN_LOR && prev == BIN_LOR && t->kind == TK_KW &&
+                (lhs->flags & NF_SUGAR))
+                p_fail(p, E_106, t, "'or' does not chain");
             if ((op == BIN_BITAND || op == BIN_BITOR || op == BIN_BITXOR) &&
                 (prev == BIN_BITAND || prev == BIN_BITOR || prev == BIN_BITXOR) && prev != op)
                 p_fail(p, E_108, t, "mixed bitwise operators need parentheses");
@@ -98,7 +103,15 @@ static const Node *binary(Parser *p, int min) {
         n = p_node(p, NK_BINARY, t);
         n->aux = (uint16_t)op;
         n->a = lhs;
+        if (t->kind == TK_KW && t->id == KW_OR)
+            n->flags |= NF_SUGAR;
         n->b = binary(p, prec + 1);
+        if ((op == BIN_BITAND || op == BIN_BITOR || op == BIN_BITXOR) &&
+            n->b && n->b->kind == NK_BINARY && !(n->b->flags & NF_PAREN) &&
+            n->b->a && n->b->a->kind != NK_BINARY &&
+            (n->b->aux == BIN_BITAND || n->b->aux == BIN_BITOR || n->b->aux == BIN_BITXOR) &&
+            n->b->aux != op)
+            p_fail(p, E_108, t, "mixed bitwise operators need parentheses");
         lhs = p_end(p, n);
     }
     return lhs;

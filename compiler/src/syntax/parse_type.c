@@ -142,10 +142,14 @@ const Node *p_type(Parser *p) {
                 if (p_at_kw(p, KW_OR) && !p->no_or_type) {
                     Node *res;
 
+                    if (core->kind == NK_TY_RESULT && !(core->flags & NF_PAREN))
+                        p_fail(p, E_106, p_peek(p), "'or' does not chain");
                     p_take(p);
                     res = p_node(p, NK_TY_RESULT, t);
                     res->a = core;
                     res->b = p_type(p);
+                    if (res->b->kind == NK_TY_RESULT && !(res->b->flags & NF_PAREN))
+                        p_fail(p, E_106, p_peek(p), "'or' does not chain");
                     p_leave(p);
                     return p_end(p, res);
                 }
@@ -180,6 +184,13 @@ const Node *p_type(Parser *p) {
                  p_peekn(p, 1)->kind != TK_PUNCT || p_peekn(p, 1)->id == P_COLON))
                 prefix = true;
         if (prefix) {
+            uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
+
+            if (p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN &&
+                close != UINT32_MAX && close + 1 < p->n && p->t[close + 1].kind == TK_PUNCT &&
+                p->t[close + 1].id == P_ARROW)
+                p_fail(p, E_114, p_peekn(p, 1),
+                       "a function type after '%s' needs parentheses", text);
             p_take(p);
             n = p_node(p, NK_TY_PREFIX, t);
             n->aux = TYPFX_WORD;
@@ -201,11 +212,15 @@ const Node *p_type(Parser *p) {
             return p_end(p, n);
         }
         if (p_at_kw(p, KW_OR) && !p->no_or_type) {
+            if (path->kind == NK_TY_RESULT && !(path->flags & NF_PAREN))
+                p_fail(p, E_106, p_peek(p), "'or' does not chain");
             n = p_node(p, NK_TY_RESULT, t);
 
             p_take(p);
             n->a = path;
             n->b = p_type(p);
+            if (n->b->kind == NK_TY_RESULT && !(n->b->flags & NF_PAREN))
+                p_fail(p, E_106, p_peek(p), "'or' does not chain");
             p_leave(p);
             return p_end(p, n);
         }

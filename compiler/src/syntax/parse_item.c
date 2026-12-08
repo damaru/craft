@@ -139,6 +139,11 @@ const Node *p_fn(Parser *p, bool pub) {
     } else {
         n->list = p_params(p);
     }
+    for (uint32_t i = 0; i < n->list.n; i++)
+        if (n->list.v[i]->flags & NF_VARIADIC)
+            n->flags |= NF_VARIADIC;
+    if (n->list.n && (n->list.v[n->list.n - 1]->flags & NF_VARIADIC))
+        n->list.n--;
     if (!(n->flags & NF_CT))
         for (uint32_t i = 0; i < n->list.n; i++)
             if (n->list.v[i]->flags & NF_REST) {
@@ -149,19 +154,24 @@ const Node *p_fn(Parser *p, bool pub) {
                 tk.hi = n->list.v[i]->span.hi;
                 p_fail(p, E_117, &tk, "rest parameters are only allowed in fn @");
             }
-    if (p_accept(p, P_ARROW))
+    if (p_accept(p, P_ARROW)) {
         n->b = p_type(p);
-    else if (p_at_word(p, ast_words(p->ast)->diverges)) {
+        if (p_at_kw(p, KW_OR))
+            p_fail(p, E_106, p_peek(p), "'or' does not chain");
+    } else if (p_at_word(p, ast_words(p->ast)->diverges)) {
         p_take(p);
         n->flags |= NF_DIVERGES;
     }
     n->d = p_where(p);
     p_contracts(p, &contracts);
     n->list2 = p_freeze(p, &contracts);
-    if (p_at(p, P_LBRACE))
+    if (p_at(p, P_LBRACE)) {
         n->c = p_block(p);
-    else
+    } else {
+        if (n->a)
+            p_fail(p, E_114, p_peek(p), "a method declaration needs a body");
         p_expect(p, P_SEMI);
+    }
     return p_end(p, n);
 }
 
@@ -363,8 +373,11 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_decl(p, NK_VAR, pub);
     if (p_at_kw(p, KW_WHEN))
         return p_when(p, PC_ITEM);
-    if (p_import_ahead(p))
+    if (p_import_ahead(p)) {
+        if (pub)
+            p_fail(p, E_114, p_peek(p), "an import cannot be pub");
         return p_import(p);
+    }
     if (p_at_word(p, w->pragma)) {
         const Token *pt = p_take(p);
         Node *n = p_node(p, NK_PRAGMA, pt);
@@ -466,6 +479,15 @@ const Node *p_item(Parser *p) {
     n = p_item_body(p, pub);
     if (unsafe)
         ((Node *)n)->flags |= NF_UNSAFE;
+    if (n->kind == NK_FN && (n->flags & NF_VARIADIC) && n->c &&
+        !(n->flags & (NF_FOREIGN | NF_EXPORT))) {
+        Token tk = { 0 };
+
+        tk.file = n->span.file;
+        tk.lo = n->span.lo;
+        tk.hi = n->span.hi;
+        p_fail(p, E_114, &tk, "a variadic function must be foreign");
+    }
     if (pragmas.n)
         ((Node *)n)->pragmas = p_freeze(p, &pragmas);
     return n;
@@ -498,8 +520,17 @@ const Node *p_file(Parser *p) {
 
         if (p->i == start)
             p_take(p);
-        if (it)
+        if (it) {
+            if (it->kind == NK_PRAGMA && items.n > 0) {
+                Token tk = { 0 };
+
+                tk.file = it->span.file;
+                tk.lo = it->span.lo;
+                tk.hi = it->span.hi;
+                p_fail(p, E_114, &tk, "a file pragma must be the first item");
+            }
             p_buf_push(p, &items, it);
+        }
     }
     n = p_node(p, NK_FILE, t);
     n->list = p_freeze(p, &items);
