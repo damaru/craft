@@ -1,0 +1,3 @@
+FAIL golden/ok_dump_bad: golden mismatch: ok_dump_bad.ast
+PASS golden/ok_dump
+conformance: 1 passed, 1 failed, 0 skipped, 0 xfail

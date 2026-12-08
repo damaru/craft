@@ -1,0 +1,15 @@
+XFAIL run/err_xfail: missing error: E001 line 2
+PASS run/ok_args
+PASS run/ok_bindings@single
+PASS run/ok_bindings@posix
+PASS run/ok_exit
+FAIL run/ok_exit_wrong: program exited 0, expected 3
+PASS run/ok_files
+PASS run/ok_lines
+FAIL run/ok_lines_mismatch: stdout mismatch
+SKIP run/ok_requires: requires std/vec
+SKIP run/ok_skip: not now
+PASS run/ok_stdin
+FAIL run/ok_timeout: timeout
+XPASS run/ok_xpass
+conformance: 6 passed, 4 failed, 2 skipped, 1 xfail

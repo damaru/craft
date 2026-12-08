@@ -17,3 +17,7 @@ experiments/borrowck/build/
 *.swp
 *~
 .DS_Store
+
+# CI build trees
+build-ci/
+.ci-*.log
