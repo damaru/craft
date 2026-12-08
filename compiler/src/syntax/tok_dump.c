@@ -1,6 +1,9 @@
 #include "tok.h"
 
+#include <string.h>
+
 #include "ast.h"
+#include "lit.h"
 
 static const char *kind_name(TokKind k) {
     switch (k) {
@@ -30,8 +33,16 @@ size_t tok_dump(FILE *out, const Ast *ast, const Token *v, size_t n) {
         case TK_UNDERSCORE: text = "_"; break;
         default: text = node_text(ast, v[i].sym);
         }
-        fprintf(out, "%u:%u %s %s", (unsigned)lc.line, (unsigned)lc.col,
-                kind_name((TokKind)v[i].kind), text);
+        fprintf(out, "%u:%u %s ", (unsigned)lc.line, (unsigned)lc.col,
+                kind_name((TokKind)v[i].kind));
+        if (v[i].kind == TK_STRING) {
+            size_t len = 0;
+            const char *bytes = intern_str(ast_interner(ast), v[i].sym, &len);
+
+            lit_escape(out, bytes, len);
+        } else {
+            fputs(text, out);
+        }
         if (v[i].kind == TK_INT || v[i].kind == TK_DURATION || v[i].kind == TK_CHAR)
             fprintf(out, " =%llu", (unsigned long long)v[i].val);
         if (v[i].flags & TF_RAW)

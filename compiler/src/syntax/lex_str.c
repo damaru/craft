@@ -1,0 +1,216 @@
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ast_priv.h"
+#include "codes.h"
+#include "lex_priv.h"
+#include "strbuf.h"
+
+static void put_utf8(Sb *b, unsigned cp) {
+    if (cp < 0x80) {
+        sb_putc(b, (char)cp);
+    } else if (cp < 0x800) {
+        sb_putc(b, (char)(0xc0 | (cp >> 6)));
+        sb_putc(b, (char)(0x80 | (cp & 0x3f)));
+    } else if (cp < 0x10000) {
+        sb_putc(b, (char)(0xe0 | (cp >> 12)));
+        sb_putc(b, (char)(0x80 | ((cp >> 6) & 0x3f)));
+        sb_putc(b, (char)(0x80 | (cp & 0x3f)));
+    } else {
+        sb_putc(b, (char)(0xf0 | (cp >> 18)));
+        sb_putc(b, (char)(0x80 | ((cp >> 12) & 0x3f)));
+        sb_putc(b, (char)(0x80 | ((cp >> 6) & 0x3f)));
+        sb_putc(b, (char)(0x80 | (cp & 0x3f)));
+    }
+}
+
+static int hexval(int c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* i points at the backslash; advances past the whole escape. */
+static int escape(LexCtx *c, size_t *i, unsigned *out) {
+    const char *t = c->text;
+    size_t len = c->len, at = *i;
+    char e;
+
+    *i += 1;
+    if (*i >= len) {
+        lex_err(c, E_100, at, "unterminated escape");
+        return 0;
+    }
+    e = t[(*i)++];
+    switch (e) {
+    case 'n': *out = '\n'; return 1;
+    case 't': *out = '\t'; return 1;
+    case 'r': *out = '\r'; return 1;
+    case '0': *out = 0; return 1;
+    case '\\': *out = '\\'; return 1;
+    case '"': *out = '"'; return 1;
+    case '\'': *out = '\''; return 1;
+    case 'x': {
+        int hi, lo;
+
+        if (*i + 1 >= len || (hi = hexval((unsigned char)t[*i])) < 0 ||
+            (lo = hexval((unsigned char)t[*i + 1])) < 0) {
+            lex_err(c, E_100, at, "invalid \\x escape");
+            return 0;
+        }
+        *i += 2;
+        *out = (unsigned)(hi * 16 + lo);
+        return 1;
+    }
+    case 'u': {
+        unsigned cp = 0;
+        size_t k = *i;
+
+        if (k >= len || t[k] != '{') {
+            lex_err(c, E_100, at, "invalid \\u escape");
+            return 0;
+        }
+        k++;
+        while (k < len && t[k] != '}') {
+            int d = hexval((unsigned char)t[k]);
+            if (d < 0 || cp > 0x10ffff) {
+                lex_err(c, E_100, at, "invalid \\u escape");
+                return 0;
+            }
+            cp = cp * 16 + (unsigned)d;
+            k++;
+        }
+        if (k >= len || t[k] != '}') {
+            lex_err(c, E_100, at, "invalid \\u escape");
+            return 0;
+        }
+        *i = k + 1;
+        *out = cp;
+        return 1;
+    }
+    default:
+        lex_err(c, E_100, at, "unknown escape");
+        return 0;
+    }
+}
+
+size_t lex_string(LexCtx *c, size_t i) {
+    const char *t = c->text;
+    size_t len = c->len, start = i;
+    Sb b;
+    Token *tok;
+
+    sb_init(&b);
+    i++;
+    while (i < len && t[i] != '"') {
+        unsigned cp;
+
+        if (t[i] == '\n')
+            break;
+        if (t[i] == '\\') {
+            if (!escape(c, &i, &cp))
+                break;
+            put_utf8(&b, cp);
+            continue;
+        }
+        sb_putc(&b, t[i++]);
+    }
+    if (i >= len || t[i] != '"') {
+        lex_err(c, E_100, start, "unterminated string");
+    } else {
+        i++;
+    }
+    tok = lex_push(c, TK_STRING, start, i);
+    tok->sym = intern(ast_interner(c->ast), sb_str(&b), sb_len(&b));
+    sb_free(&b);
+    return i;
+}
+
+size_t lex_char(LexCtx *c, size_t i) {
+    const char *t = c->text;
+    size_t len = c->len, start = i;
+    unsigned cp = 0;
+    int n = 0;
+
+    i++;
+    while (i < len && t[i] != '\'') {
+        unsigned e;
+
+        if (t[i] == '\n')
+            break;
+        if (t[i] == '\\') {
+            if (!escape(c, &i, &e))
+                break;
+            cp = e;
+        } else {
+            cp = (unsigned char)t[i++];
+        }
+        n++;
+        if (n > 1)
+            lex_err(c, E_100, start, "character literal holds more than one character");
+    }
+    if (i >= len || t[i] != '\'')
+        lex_err(c, E_100, start, "unterminated character literal");
+    else
+        i++;
+    if (n != 1)
+        lex_err(c, E_100, start, "character literal must hold one character");
+    {
+        Token *tok = lex_push(c, TK_CHAR, start, i);
+
+        tok->val = cp;
+        return i;
+    }
+}
+
+size_t lex_raw(LexCtx *c, size_t i) {
+    const char *t = c->text;
+    size_t len = c->len, start = i;
+    size_t hashes = 0, k;
+    Sb b;
+    Token *tok;
+
+    i++;
+    while (i < len && t[i] == '#') {
+        hashes++;
+        i++;
+    }
+    if (i >= len || t[i] != '"') {
+        lex_err(c, E_115, start, "raw string marker without a quote");
+        return i;
+    }
+    i++;
+    sb_init(&b);
+    for (;;) {
+        if (i >= len) {
+            lex_err(c, E_115, start, "unterminated raw string");
+            break;
+        }
+        if (t[i] == '"') {
+            size_t h = 0;
+
+            while (i + 1 + h < len && t[i + 1 + h] == '#')
+                h++;
+            if (h == hashes) {
+                i += 1 + hashes;
+                break;
+            }
+        }
+        if (t[i] == '\r') {
+            sb_putc(&b, '\n');
+            i++;
+            if (i < len && t[i] == '\n')
+                i++;
+            continue;
+        }
+        sb_putc(&b, t[i++]);
+    }
+    tok = lex_push(c, TK_STRING, start, i);
+    tok->sym = intern(ast_interner(c->ast), sb_str(&b), sb_len(&b));
+    tok->flags |= TF_RAW;
+    sb_free(&b);
+    (void)k;
+    return i;
+}

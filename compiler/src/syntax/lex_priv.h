@@ -13,16 +13,20 @@ typedef struct {
     size_t len;
     TokBuf toks;
     unsigned nerr;
+    int space;          /* whitespace or a comment precedes the next token */
 } LexCtx;
 
+/* Appends a token and returns it. */
+Token *lex_push(LexCtx *c, TokKind kind, size_t lo, size_t hi);
+
+/* Reports a lexical error at byte offset at. */
+void lex_err(LexCtx *c, unsigned code, size_t at, const char *msg);
+
 /* Each scans one literal starting at offset i, appends one token and reports
- * its own errors through the context; returns the offset after it. */
+ * its own errors; returns the offset after it. */
 size_t lex_number(LexCtx *c, size_t i);
 size_t lex_string(LexCtx *c, size_t i);
 size_t lex_raw(LexCtx *c, size_t i);
 size_t lex_char(LexCtx *c, size_t i);
-
-/* Appends a token and returns a pointer to it. */
-Token *lex_push(LexCtx *c, TokKind kind, uint32_t lo, uint32_t hi);
 
 #endif
