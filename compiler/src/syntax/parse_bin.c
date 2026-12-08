@@ -1,0 +1,106 @@
+#include "parser_state.h"
+
+#include "ast_priv.h"
+#include "codes.h"
+
+static int binop_of(const Token *t) {
+    if (t->kind == TK_KW)
+        return t->id == KW_OR ? BIN_LOR : 0;
+    if (t->kind != TK_PUNCT)
+        return 0;
+    switch ((Punct)t->id) {
+    case P_OROR: return BIN_LOR;
+    case P_ANDAND: return BIN_LAND;
+    case P_PIPE: return BIN_BITOR;
+    case P_CARET: return BIN_BITXOR;
+    case P_AMP: return BIN_BITAND;
+    case P_EQEQ: return BIN_EQ;
+    case P_NE: return BIN_NE;
+    case P_LT: return BIN_LT;
+    case P_LE: return BIN_LE;
+    case P_GT: return BIN_GT;
+    case P_GE: return BIN_GE;
+    case P_SHL: return BIN_SHL;
+    case P_SHR: return BIN_SHR;
+    case P_PLUS: return BIN_ADD;
+    case P_MINUS: return BIN_SUB;
+    case P_STAR: return BIN_MUL;
+    case P_SLASH: return BIN_DIV;
+    case P_PERCENT: return BIN_REM;
+    default: return 0;
+    }
+}
+
+static int prec_of(int op) {
+    switch (op) {
+    case BIN_LOR: return 1;
+    case BIN_LAND: return 2;
+    case BIN_BITOR: return 3;
+    case BIN_BITXOR: return 4;
+    case BIN_BITAND: return 5;
+    case BIN_EQ:
+    case BIN_NE: return 6;
+    case BIN_LT:
+    case BIN_LE:
+    case BIN_GT:
+    case BIN_GE: return 7;
+    case BIN_SHL:
+    case BIN_SHR: return 8;
+    case BIN_ADD:
+    case BIN_SUB: return 9;
+    case BIN_MUL:
+    case BIN_DIV:
+    case BIN_REM: return 10;
+    default: return 0;
+    }
+}
+
+static const Node *binary(Parser *p, int min) {
+    const Node *lhs = p_unary(p);
+
+    for (;;) {
+        const Token *t = p_peek(p);
+        int op = binop_of(t);
+        int prec;
+        Node *n;
+
+        if (!op)
+            break;
+        prec = prec_of(op);
+        if (prec < min)
+            break;
+        p_take(p);
+        n = p_node(p, NK_BINARY, t);
+        n->aux = (uint16_t)op;
+        n->a = lhs;
+        n->b = binary(p, prec + 1);
+        lhs = p_end(p, n);
+    }
+    return lhs;
+}
+
+const Node *p_expr(Parser *p) {
+    uint8_t saved = p->nostruct;
+    const Node *e;
+
+    p->nostruct = 0;
+    e = binary(p, 1);
+    p->nostruct = saved;
+    return e;
+}
+
+const Node *p_cond_expr(Parser *p) {
+    uint8_t saved = p->nostruct;
+
+    p->nostruct = 1;
+    {
+        const Node *e = binary(p, 1);
+
+        p->nostruct = saved;
+        return e;
+    }
+}
+
+const Node *p_lor_level(Parser *p) {
+    return p_cond_expr(p);
+}

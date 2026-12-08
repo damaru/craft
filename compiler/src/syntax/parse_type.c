@@ -1,0 +1,186 @@
+#include "parser_state.h"
+
+#include <string.h>
+
+#include "ast_priv.h"
+#include "codes.h"
+#include "strbuf.h"
+
+static const Node *mk_ident(Parser *p, const Token *t) {
+    Node *n = p_node(p, NK_IDENT, t);
+
+    n->name = t->sym;
+    n->span.hi = t->hi;
+    return n;
+}
+
+const Node *p_path(Parser *p) {
+    Node *n;
+    NodeBuf segs = { 0 };
+    Sb name;
+
+    if (p_peek(p)->kind != TK_IDENT)
+        p_unexpected(p, "a path");
+    n = p_node(p, NK_PATH, p_peek(p));
+    sb_init(&name);
+    for (;;) {
+        const Token *t = p_take(p);
+
+        p_buf_push(p, &segs, mk_ident(p, t));
+        if (name.n)
+            sb_putc(&name, '.');
+        sb_puts(&name, node_text(p->ast, t->sym));
+        if (!p_at(p, P_DOT) || p_peekn(p, 1)->kind != TK_IDENT)
+            break;
+        p_take(p);
+    }
+    n->name = intern(ast_interner(p->ast), sb_str(&name), sb_len(&name));
+    sb_free(&name);
+    n->list = p_freeze(p, &segs);
+    return p_end(p, n);
+}
+
+static const Node *prefix_type(Parser *p, const Token *start) {
+    Node *n = p_node(p, NK_TY_PREFIX, start);
+    const Token *op = p_take(p);
+
+    if (op->id == P_AMP) {
+        n->aux = TYPFX_AMP;
+        n->name = intern(ast_interner(p->ast), "&", 1);
+    } else {
+        n->aux = TYPFX_CARET;
+        n->name = intern(ast_interner(p->ast), "^", 1);
+    }
+    n->a = p_type(p);
+    return p_end(p, n);
+}
+
+const Node *p_type(Parser *p) {
+    const Token *t = p_peek(p);
+    Node *n;
+
+    p_enter(p);
+    switch (t->kind) {
+    case TK_PUNCT:
+        if (t->id == P_AMP || t->id == P_CARET) {
+            const Node *inner = prefix_type(p, t);
+
+            p_leave(p);
+            return inner;
+        }
+        if (t->id == P_LBRACK) {
+            p_take(p);
+            if (p_type_start(p_peek(p))) {
+                n = p_node(p, NK_TY_SLICE, t);
+                n->a = p_type(p);
+                p_expect(p, P_RBRACK);
+            } else {
+                n = p_node(p, NK_TY_ARRAY, t);
+                n->a = p_expr(p);
+                p_expect(p, P_RBRACK);
+                n->b = p_type(p);
+            }
+            p_leave(p);
+            return p_end(p, n);
+        }
+        if (t->id == P_LPAREN) {
+            NodeBuf elems = { 0 };
+
+            p_take(p);
+            if (p_at(p, P_RPAREN)) {
+                p_take(p);
+            } else {
+                for (;;) {
+                    p_buf_push(p, &elems, p_type(p));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                }
+                p_expect(p, P_RPAREN);
+            }
+            if (p_accept(p, P_ARROW)) {
+                n = p_node(p, NK_TY_FN, t);
+                n->list = p_freeze(p, &elems);
+                n->a = p_type(p);
+            } else if (elems.n == 1) {
+                Node *e = (Node *)elems.v[0];
+
+                e->flags |= NF_PAREN;
+                p_leave(p);
+                return e;
+            } else {
+                n = p_node(p, NK_TY_TUPLE, t);
+                n->list = p_freeze(p, &elems);
+            }
+            p_leave(p);
+            return p_end(p, n);
+        }
+        break;
+    case TK_KW:
+        if (t->id == KW_SIZEOF || t->id == KW_ALIGNOF) {
+            p_take(p);
+            n = p_node(p, t->id == KW_SIZEOF ? NK_SIZEOF : NK_ALIGNOF, t);
+            p_expect(p, P_LPAREN);
+            n->a = p_type(p);
+            p_expect(p, P_RPAREN);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        break;
+    default:
+        break;
+    }
+
+    if (t->kind == TK_IDENT) {
+        const Node *path = p_path(p);
+
+        if (p_at(p, P_LPAREN)) {
+            NodeBuf targs = { 0 };
+
+            p_take(p);
+            if (!p_at(p, P_RPAREN))
+                for (;;) {
+                    p_buf_push(p, &targs, p_type(p));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                }
+            p_expect(p, P_RPAREN);
+            n = p_node(p, NK_TY_APP, t);
+            n->a = path;
+            n->list = p_freeze(p, &targs);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        if (p_at_kw(p, KW_OR)) {
+            n = p_node(p, NK_TY_RESULT, t);
+
+            p_take(p);
+            n->a = path;
+            n->b = p_type(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+        p_leave(p);
+        return path;
+    }
+    if (t->kind == TK_UNDERSCORE) {
+        p_take(p);
+        n = p_node(p, NK_TY_HOLE, t);
+        p_leave(p);
+        return p_end(p, n);
+    }
+    p_unexpected(p, "a type");
+}
+
+bool p_type_start(const Token *t) {
+    if (t->kind == TK_IDENT || t->kind == TK_UNDERSCORE)
+        return true;
+    if (t->kind == TK_KW)
+        return t->id == KW_SIZEOF || t->id == KW_ALIGNOF;
+    if (t->kind == TK_PUNCT)
+        return t->id == P_LPAREN || t->id == P_LBRACK || t->id == P_AMP || t->id == P_CARET;
+    return false;
+}
+
+const Node *p_cast_type(Parser *p) {
+    return p_type(p);
+}

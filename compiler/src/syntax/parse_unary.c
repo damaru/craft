@@ -1,0 +1,115 @@
+#include "parser_state.h"
+
+#include "ast_priv.h"
+#include "codes.h"
+
+static int unop_of(Punct id) {
+    switch (id) {
+    case P_MINUS: return UN_NEG;
+    case P_BANG: return UN_NOT;
+    case P_TILDE: return UN_BITNOT;
+    case P_AMP: return UN_ADDR;
+    case P_CARET: return UN_MUTADDR;
+    case P_STAR: return UN_DEREF;
+    default: return 0;
+    }
+}
+
+const Node *p_postfix(Parser *p) {
+    const Node *e = p_primary(p);
+
+    for (;;) {
+        const Token *t = p_peek(p);
+
+        if (t->kind == TK_PUNCT && t->id == P_LPAREN) {
+            Node *n;
+            NodeBuf args = { 0 };
+
+            p_take(p);
+            if (!p_at(p, P_RPAREN))
+                for (;;) {
+                    p_buf_push(p, &args, p_expr(p));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                }
+            p_expect(p, P_RPAREN);
+            n = p_node(p, NK_CALL, t);
+            n->a = e;
+            n->list = p_freeze(p, &args);
+            e = p_end(p, n);
+            continue;
+        }
+        if (t->kind == TK_PUNCT && t->id == P_LBRACK) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_INDEX, t);
+            n->a = e;
+            n->b = p_expr(p);
+            if (p_accept(p, P_DOTDOT)) {
+                n->kind = NK_RANGE_INDEX;
+                n->c = p_expr(p);
+            }
+            p_expect(p, P_RBRACK);
+            e = p_end(p, n);
+            continue;
+        }
+        if (t->kind == TK_PUNCT && t->id == P_DOT && p_peekn(p, 1)->kind == TK_IDENT) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_DOT, t);
+            n->a = e;
+            n->name = p_take(p)->sym;
+            e = p_end(p, n);
+            continue;
+        }
+        if (t->kind == TK_PUNCT && t->id == P_QUESTION) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_TRY, t);
+            n->a = e;
+            e = p_end(p, n);
+            continue;
+        }
+        if (t->kind == TK_KW && t->id == KW_AS) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_CAST, t);
+            n->a = e;
+            n->b = p_cast_type(p);
+            e = p_end(p, n);
+            continue;
+        }
+        break;
+    }
+    return e;
+}
+
+const Node *p_unary(Parser *p) {
+    const Token *t = p_peek(p);
+
+    p_enter(p);
+    if (t->kind == TK_PUNCT) {
+        int op = unop_of((Punct)t->id);
+
+        if (op) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_UNARY, t);
+            n->aux = (uint16_t)op;
+            n->a = p_unary(p);
+            p_leave(p);
+            return p_end(p, n);
+        }
+    }
+    {
+        const Node *e = p_postfix(p);
+
+        p_leave(p);
+        return e;
+    }
+}

@@ -312,8 +312,26 @@ const Node *parse_buffer(Ast *ast, const char *path, const char *text, size_t le
 }
 
 static const Node *parse_cat(Parser *p, ParseCat cat) {
-    (void)cat;
-    p_fail(p, E_114, p_peek(p), "parser not implemented for this category");
+    switch (cat) {
+    case PC_EXPR:
+        return p_expr(p);
+    case PC_TYPE:
+        return p_type(p);
+    case PC_IDENT: {
+        const Token *t = p_peek(p);
+        Node *n;
+
+        if (t->kind != TK_IDENT)
+            p_unexpected(p, "an identifier");
+        p_take(p);
+        n = p_node(p, NK_IDENT, t);
+        n->name = t->sym;
+        n->span.hi = t->hi;
+        return n;
+    }
+    default:
+        p_fail(p, E_114, p_peek(p), "parser not implemented for this category");
+    }
 }
 
 const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, OriginId org,
