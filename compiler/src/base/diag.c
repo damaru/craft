@@ -6,6 +6,8 @@
 Diags *diags_new(const SrcMap *m) {
     Diags *d = xcalloc(1, sizeof *d);
     d->m = m;
+    for (size_t i = 0; i < LINT_COUNT; i++)
+        d->lint[i] = lint_default((LintId)i);
     return d;
 }
 
