@@ -9,6 +9,10 @@ int main(void) {
     CHECK_DUMP("\n\n  \n", PC_FILE, "file\n");
     CHECK_DUMP("// only a comment\n", PC_FILE, "file\n");
 
+    CHECK_DUMP("\"abc", PC_FILE, "");
+    CHECK(parse_err("\"abc", PC_FILE, &code, &line, &col));
+    CHECK_EQ_INT(code, 100);
+
     CHECK(parse_err("x", PC_FILE, &code, &line, &col));
     CHECK_EQ_INT(code, 114);
     CHECK_EQ_INT(line, 1);

@@ -22,7 +22,7 @@ int stage_parse(Session *s, FileId root) {
     po.dynamic = false;
     po.splices = false;
     po.max_errors = 0;
-    tree = parse_file(ast, root, &po);
+    tree = nerr ? NULL : parse_file(ast, root, &po);
     if (tree && s->opt->dump_ast) {
         unsigned opts = 0;
 

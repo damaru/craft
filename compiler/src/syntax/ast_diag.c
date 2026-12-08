@@ -5,7 +5,7 @@
 
 #include "codes.h"
 
-void ast_diag(const Ast *ast, Severity sev, unsigned code, const Node *at, const char *fmt, ...) {
+DiagId ast_diag(const Ast *ast, Severity sev, unsigned code, const Node *at, const char *fmt, ...) {
     va_list ap, cp;
     int n;
     char *buf;
@@ -26,4 +26,5 @@ void ast_diag(const Ast *ast, Severity sev, unsigned code, const Node *at, const
     if (at->org != 0)
         diag_note(ast_diags(ast), id, node_call_pos(ast, at), "expanded from here");
     free(buf);
+    return id;
 }

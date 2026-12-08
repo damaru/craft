@@ -85,7 +85,6 @@ Sym p_ident(Parser *p) {
 
     if (t->kind == TK_IDENT) {
         p_take(p);
-        p_check_foreign_word(p, t);
         return t->sym;
     }
     if (t->kind == TK_KW)
@@ -96,12 +95,22 @@ Sym p_ident(Parser *p) {
 /* ---- errors ---------------------------------------------------------- */
 
 bool p_should_report(Parser *p) {
-    if (p->nerr > 0 && p->last_err_tok == p->i)
+    unsigned cap = p->opts->max_errors ? p->opts->max_errors : 50;
+
+    if (p->nerr > 0 && !p->consumed)
         return false;
-    if (p->opts->max_errors && p->nerr >= p->opts->max_errors)
+    if (p->nerr >= cap) {
+        if (!p->fatal) {
+            if (p->last_diag != DIAG_NONE)
+                diag_note(ast_diags(p->ast), p->last_diag, (Pos){ p->file, p_peek(p)->lo },
+                          "too many syntax errors");
+            p->fatal = 1;
+        }
         return false;
+    }
     p->last_err_tok = p->i;
     p->nerr++;
+    p->consumed = 0;
     return true;
 }
 
@@ -127,55 +136,82 @@ _Noreturn void p_fail(Parser *p, unsigned code, const Token *at, const char *fmt
         n.span.file = at->file;
         n.span.lo = at->lo;
         n.span.hi = at->hi;
-        ast_diag(p->ast, SEV_ERROR, code, &n, "%s", msg);
+        n.org = p->org;
+        p->last_diag = ast_diag(p->ast, SEV_ERROR, code, &n, "%s", msg);
         free(msg);
+    }
+    if (p->fatal) {
+        Recover *top = p->rec;
+
+        while (top && top->up)
+            top = top->up;
+        if (top)
+            longjmp(top->jb, 1);
+        abort();
     }
     if (p->rec)
         longjmp(p->rec->jb, 1);
     abort();
 }
 
+static const char *token_text(Parser *p, const Token *t, char *buf, size_t n) {
+    switch (t->kind) {
+    case TK_KW: return kw_name((Kw)t->id);
+    case TK_PUNCT: return punct_name((Punct)t->id);
+    case TK_EOF: return "end of file";
+    case TK_UNDERSCORE: return "_";
+    case TK_CHAR:
+        snprintf(buf, n, "'%c'", (int)t->val);
+        return buf;
+    case TK_DURATION:
+        snprintf(buf, n, "%llums", (unsigned long long)t->val);
+        return buf;
+    case TK_STRING:
+        return "a string";
+    default:
+        return node_text(p->ast, t->sym);
+    }
+}
+
 _Noreturn void p_unexpected(Parser *p, const char *want) {
     const Token *t = p_peek(p);
-    const char *seen;
+    char buf[64];
 
-    switch (t->kind) {
-    case TK_KW: seen = kw_name((Kw)t->id); break;
-    case TK_PUNCT: seen = punct_name((Punct)t->id); break;
-    case TK_EOF: seen = "end of file"; break;
-    default: seen = node_text(p->ast, t->sym); break;
-    }
-    p_fail(p, E_114, t, "expected %s, found %s", want, seen);
+    p_fail(p, E_114, t, "expected %s, found %s", want, token_text(p, t, buf, sizeof buf));
 }
 
 void p_check_foreign_word(Parser *p, const Token *t) {
     const char *w = node_text(p->ast, t->sym);
 
     if (strcmp(w, "let") == 0 || strcmp(w, "impl") == 0 || strcmp(w, "trait") == 0 ||
-        strcmp(w, "case") == 0)
+        strcmp(w, "case") == 0 || strcmp(w, "do") == 0)
         p_fail(p, E_113, t, "'%s' is not a SafeC keyword", w);
-    if (strcmp(w, "switch") == 0)
-        p_fail(p, E_109, t, "use 'match', not 'switch'");
 }
 
 /* ---- nodes ----------------------------------------------------------- */
 
 Node *p_node(Parser *p, NodeKind k, const Token *start) {
     Span sp;
+    Node *n;
 
-    sp.file = p->file;
+    sp.file = start ? start->file : p->file;
     sp.lo = start ? start->lo : 0;
     sp.hi = sp.lo;
-    return ast_alloc(p->ast, k, sp);
+    n = ast_alloc(p->ast, k, sp);
+    n->org = p->org;
+    return n;
 }
 
 Node *p_node_at(Parser *p, NodeKind k, uint32_t lo) {
     Span sp;
+    Node *n;
 
     sp.file = p->file;
     sp.lo = lo;
     sp.hi = lo;
-    return ast_alloc(p->ast, k, sp);
+    n = ast_alloc(p->ast, k, sp);
+    n->org = p->org;
+    return n;
 }
 
 const Node *p_end(Parser *p, Node *n) {
@@ -268,6 +304,8 @@ static bool all_eof(Parser *p) {
     return p->i >= p->n || p->t[p->i].kind == TK_EOF;
 }
 
+static const ParseOpts no_opts;
+
 const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
     Parser p;
     unsigned nerr = 0;
@@ -275,14 +313,21 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
     Recover top;
     Node *file;
 
+    if (!o)
+        o = &no_opts;
     memset(&p, 0, sizeof p);
     p.ast = ast;
     p.tmp = arena_new();
     p.opts = o;
     p.file = f;
+    p.dynamic = o->dynamic;
     tv = lex_file(ast, f, &nerr);
     p.t = tv.v;
     p.n = tv.n;
+    if (nerr > 0) {
+        arena_free(p.tmp);
+        return NULL;
+    }
     build_close(&p);
 
     p_rec_push(&p, &top, SYNC_ITEM, UINT32_MAX);
@@ -339,21 +384,32 @@ const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, Ori
     Parser p;
     Recover top;
     const Node *out;
-    uint32_t i;
 
+    if (!o)
+        o = &no_opts;
     memset(&p, 0, sizeof p);
     p.ast = ast;
     p.tmp = arena_new();
     p.opts = o;
-    p.t = v;
-    p.n = n;
     p.org = org;
     p.splices = o->splices;
-    if (n == 0) {
-        static const Token eof = { 0 };
-        p.t = &eof;
-        p.n = 1;
+    p.dynamic = o->dynamic;
+    if (n == 0 || !v || v[n - 1].kind != TK_EOF) {
+        Token *copy = arena_alloc(p.tmp, ((size_t)n + 1) * sizeof *copy);
+
+        if (n)
+            memcpy(copy, v, n * sizeof *copy);
+        memset(&copy[n], 0, sizeof copy[n]);
+        copy[n].kind = TK_EOF;
+        copy[n].file = n ? v[0].file : 0;
+        copy[n].lo = copy[n].hi = n ? v[n - 1].hi : 0;
+        p.t = copy;
+        p.n = n + 1;
+    } else {
+        p.t = v;
+        p.n = n;
     }
+    p.file = p.t[0].file;
     build_close(&p);
 
     p_rec_push(&p, &top, SYNC_ITEM, UINT32_MAX);
@@ -361,7 +417,6 @@ const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, Ori
         p_rec_pop(&p, &top);
         free_parser(&p);
         arena_free(p.tmp);
-        (void)i;
         return NULL;
     }
     out = parse_cat(&p, cat);

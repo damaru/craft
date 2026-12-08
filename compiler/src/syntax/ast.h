@@ -226,7 +226,7 @@ const Node *ast_splice_subst(Ast *ast, const Node *tmpl, OriginId org, const Spl
                                         first use inserted as is, every further use as ast_splice_clone (no shared nodes) */
 Pos node_pos(const Node *n);                               /* {file, span.lo} */
 Pos node_call_pos(const Ast *ast, const Node *n);          /* outermost call site, or node_pos if org == 0 */
-void ast_diag(const Ast *ast, Severity sev, unsigned code, const Node *at, const char *fmt, ...);
+DiagId ast_diag(const Ast *ast, Severity sev, unsigned code, const Node *at, const char *fmt, ...);
                                      /* diag_add at the node, plus diag_note at node_call_pos when org != 0 */
 
 typedef int (*AstVisitFn)(const Node *n, int depth, void *ud);   /* return nonzero to skip children */

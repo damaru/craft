@@ -23,6 +23,8 @@ typedef struct Parser {
     unsigned depth;                         /* nesting guard, 256 */
     struct Recover *rec;                    /* innermost recovery point; p_fail longjmps to it */
     unsigned nerr;  uint32_t last_err_tok;  /* cascade suppression */
+    DiagId last_diag;                       /* last reported diagnostic, for the final note */
+    uint8_t fatal;                          /* max_errors reached: abort the file */
     uint8_t consumed;                       /* a token was taken since the last recovery */
 } Parser;
 
