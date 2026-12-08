@@ -52,6 +52,28 @@ done
 sort -u "$WORK/covered" >"$WORK/covered.s"
 cut -f1 "$WORK/covered.s" | sort -u >"$WORK/covered.rows"
 
+# --- unknown header keys (warning only) ---------------------------------
+
+: >"$WORK/keys"
+for d in "$LIB"/*; do
+    [ -d "$d" ] || continue
+    area=$(basename "$d")
+    case $area in unit|lib|runner|cli) continue ;; esac
+    for f in "$d"/*.sc "$d"/*/*.sc; do
+        [ -f "$f" ] || continue
+        awk -f "$LIB/lib/hdr.awk" "$f" 2>/dev/null |
+            awk -F'\t' -v f="$f" '{ print $1 "\t" f }'
+    done
+done | sort -u >"$WORK/keys"
+while IFS='	' read -r k f; do
+    case $k in
+    expect|warn|note|run|args|stdin|exit|trap|timeout|flags|mode|dump|skip|xfail|requires|files|bindings|q) ;;
+    proof|report) ;;
+    grammar) ;;
+    *) printf 'qcheck: warning: unknown directive %s in %s\n' "$k" "$f" ;;
+    esac
+done <"$WORK/keys"
+
 # --- due map and waivers ------------------------------------------------
 
 : >"$WORK/due"
