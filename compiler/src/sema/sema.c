@@ -1,0 +1,126 @@
+#include "sema.h"
+
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ct/hyg.h"
+#include "fsutil.h"
+#include "syntax/ast.h"
+#include "syntax/parser.h"
+
+static const SemaOpts default_opts = { .fuel = 1000000, .embed_max = 16u << 20 };
+
+Ast *sema_ast(Sema *s) { return s->ast; }
+
+Sema *sema_new(const SemaOpts *o) {
+    Sema *s = xcalloc(1, sizeof *s);
+
+    s->opts = o ? *o : default_opts;
+    if (!s->opts.fuel)
+        s->opts.fuel = 1000000;
+    if (!s->opts.embed_max)
+        s->opts.embed_max = 16u << 20;
+    s->arena = arena_new();
+    s->in = intern_new();
+    s->map = srcmap_new();
+    s->diags = diags_new(s->map);
+    s->ast = ast_new(s->arena, s->in, s->map, s->diags);
+    for (uint32_t i = 0; i < s->opts.nplugins; i++)
+        if (s->opts.plugins[i].install)
+            s->opts.plugins[i].install(s);
+    return s;
+}
+
+void sema_set_hooks(Sema *s, const SemaHooks *h) {
+    if (!h)
+        return;
+    if (h->eval_when)
+        s->hooks.eval_when = h->eval_when;
+    if (h->expand)
+        s->hooks.expand = h->expand;
+    if (h->eval_const)
+        s->hooks.eval_const = h->eval_const;
+    if (h->eval_len)
+        s->hooks.eval_len = h->eval_len;
+    if (h->item_type)
+        s->hooks.item_type = h->item_type;
+    if (h->expr_width)
+        s->hooks.expr_width = h->expr_width;
+}
+
+void sema_free(Sema *s) {
+    if (!s)
+        return;
+    free(s->hyg);
+    free(s->units);
+    ast_free(s->ast);
+    diags_free(s->diags);
+    srcmap_free(s->map);
+    intern_free(s->in);
+    arena_free(s->arena);
+    free(s);
+}
+
+void sema_diag(Sema *s, Severity sev, unsigned code, Pos at, uint32_t hyg, const char *fmt, ...) {
+    va_list ap;
+    char *msg;
+    int len;
+    DiagId id;
+
+    va_start(ap, fmt);
+    {
+        va_list cp;
+
+        va_copy(cp, ap);
+        len = vsnprintf(NULL, 0, fmt, cp);
+        va_end(cp);
+    }
+    if (len < 0)
+        len = 0;
+    msg = xmalloc((size_t)len + 1);
+    msg[0] = 0;
+    vsnprintf(msg, (size_t)len + 1, fmt, ap);
+    va_end(ap);
+
+    id = diag_add(s->diags, sev, code, at, "%s", msg);
+    free(msg);
+    if (hyg != 0) {
+        const HygEntry *e = hyg_get(s, hyg);
+
+        if (e)
+            diag_note(s->diags, id, e->root_pos, "expanded from here");
+    }
+}
+
+HirUnit *sema_load_main(Sema *s, const char *path) {
+    size_t len = 0;
+    char *text = fs_read_all(path, &len);
+    FileId f;
+    ParseOpts po;
+    Node *file;
+    HirUnit *u;
+
+    if (!text) {
+        sema_diag(s, SEV_ERROR, 200, (Pos){ 0, 0 }, 0, "cannot read '%s'", path);
+        return NULL;
+    }
+    f = srcmap_add(s->map, path, text, len);
+    free(text);
+    memset(&po, 0, sizeof po);
+    po.compiler_unit = false;
+    file = (Node *)parse_file(s->ast, f, &po);
+    u = arena_alloc(s->arena, sizeof *u);
+    memset(u, 0, sizeof *u);
+    u->file = f;
+    u->ast = file;
+    if (s->nunits == s->capunits) {
+        uint32_t cap = s->capunits ? s->capunits * 2 : 8;
+        HirUnit **v = xrealloc(s->units, cap * sizeof *v);
+
+        s->units = v;
+        s->capunits = cap;
+    }
+    s->units[s->nunits++] = u;
+    return u;
+}

@@ -149,6 +149,9 @@ HirDef  *hty_head(const HirTy *);                                      /* head d
 void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable text, golden tests */
 
 /* Small constructors/helpers added by M2a a25 for M2 and later stages. */
+/* HirScope is opaque elsewhere; its layout lives here so scope.c and resolve can share it. */
+struct HirScope { HirScope *parent; int kind; Arena *arena; HirDef **v; uint32_t n, cap; Module *owner; HirUnit *unit; };
+
 HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope *, Pos);
 HirCapture *hir_capture_new(Sema *, HirDef *, int mode, Pos);
 const char *hir_field_name(Sema *, Sym);
