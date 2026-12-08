@@ -33,7 +33,7 @@ static int hexval(int c) {
 }
 
 /* i points at the backslash; advances past the whole escape. */
-static int escape(LexCtx *c, size_t *i, unsigned *out) {
+static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
     const char *t = c->text;
     size_t len = c->len, at = *i;
     char e;
@@ -67,6 +67,11 @@ static int escape(LexCtx *c, size_t *i, unsigned *out) {
     case 'u': {
         unsigned cp = 0;
         size_t k = *i;
+
+        if (!unicode_ok) {
+            lex_err(c, E_100, at, "\\u{...} is only valid in a character literal");
+            return 0;
+        }
 
         if (k >= len || t[k] != '{') {
             lex_err(c, E_100, at, "invalid \\u escape");
@@ -110,7 +115,7 @@ size_t lex_string(LexCtx *c, size_t i) {
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (escape(c, &i, &cp))
+            if (escape(c, &i, &cp, 0))
                 put_utf8(&b, cp);
             continue;
         }
@@ -153,7 +158,7 @@ size_t lex_char(LexCtx *c, size_t i) {
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (escape(c, &i, &e))
+            if (escape(c, &i, &e, 1))
                 cp = e;
         } else {
             cp = (unsigned char)t[i++];

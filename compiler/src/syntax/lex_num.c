@@ -51,7 +51,10 @@ size_t lex_number(LexCtx *c, size_t i) {
         else
             base = 8;
         j += 2;
-        while (j < len && (isxdigit((unsigned char)t[j]) || t[j] == '_')) {
+        {
+            size_t digits = j;
+
+            while (j < len && (isxdigit((unsigned char)t[j]) || t[j] == '_')) {
             if (t[j] != '_') {
                 unsigned dv = isdigit((unsigned char)t[j])
                                   ? (unsigned)(t[j] - '0')
@@ -63,7 +66,10 @@ size_t lex_number(LexCtx *c, size_t i) {
                 else
                     val = val * (unsigned)base + dv;
             }
-            j++;
+                j++;
+            }
+            if (j == digits)
+                lex_err(c, E_100, start, "numeric literal needs at least one digit");
         }
     } else {
         while (j < len && (isdigit((unsigned char)t[j]) || t[j] == '_')) {
@@ -103,7 +109,7 @@ size_t lex_number(LexCtx *c, size_t i) {
         return j;
     }
 
-    {
+    if (base == 10) {
         static const struct { const char *s; uint64_t mul; } units[] = {
             { "ms", 1 }, { "s", 1000 }, { "m", 60000 }, { "h", 3600000 }
         };
