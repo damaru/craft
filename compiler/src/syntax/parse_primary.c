@@ -105,6 +105,18 @@ const Node *p_primary(Parser *p) {
             p_leave(p);
             return n;
         }
+        case KW_IF: {
+            const Node *e = p_if(p);
+
+            p_leave(p);
+            return e;
+        }
+        case KW_MATCH: {
+            const Node *e = p_match(p);
+
+            p_leave(p);
+            return e;
+        }
         case KW_SIZEOF:
         case KW_ALIGNOF: {
             Node *n;

@@ -55,6 +55,62 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return p_end(p, n);
     }
+    if (t->kind == TK_KW && t->id == KW_IF) {
+        const Node *n = p_if(p);
+
+        p_leave(p);
+        return n;
+    }
+    if (t->kind == TK_KW && t->id == KW_MATCH) {
+        const Node *n = p_match(p);
+
+        p_leave(p);
+        return n;
+    }
+    if (t->kind == TK_KW && t->id == KW_WHILE) {
+        const Node *n = p_while(p);
+
+        p_leave(p);
+        return n;
+    }
+    if (t->kind == TK_KW && t->id == KW_FOR) {
+        const Node *n = p_for(p);
+
+        p_leave(p);
+        return n;
+    }
+    if (t->kind == TK_KW && t->id == KW_DEFER) {
+        Node *n;
+
+        p_take(p);
+        n = p_node(p, NK_DEFER, t);
+        n->a = p_block(p);
+        p_leave(p);
+        return p_end(p, n);
+    }
+    if (t->kind == TK_KW && t->id == KW_GOTO) {
+        Node *n;
+
+        p_take(p);
+        n = p_node(p, NK_GOTO, t);
+        if (p_peek(p)->kind == TK_IDENT)
+            n->name = p_take(p)->sym;
+        p_expect(p, P_SEMI);
+        p_leave(p);
+        return p_end(p, n);
+    }
+    if (t->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+        p_peekn(p, 1)->id == P_COLON) {
+        Node *n;
+
+        p_take(p);
+        p_take(p);
+        n = p_node(p, NK_LABEL, t);
+        n->name = t->sym;
+        n->a = p_stmt(p);
+        p_leave(p);
+        return p_end(p, n);
+    }
     if (t->kind == TK_PUNCT && t->id == P_LBRACE) {
         const Node *b = p_block(p);
 

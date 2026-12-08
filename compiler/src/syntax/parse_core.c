@@ -355,6 +355,12 @@ static const Node *parse_cat(Parser *p, ParseCat cat) {
         return p_expr(p);
     case PC_TYPE:
         return p_type(p);
+    case PC_STMT:
+        return p_stmt(p);
+    case PC_BLOCK:
+        return p_block(p);
+    case PC_PATTERN:
+        return p_pattern(p);
     case PC_IDENT: {
         const Token *t = p_peek(p);
         Node *n;
