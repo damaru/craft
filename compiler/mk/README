@@ -1,0 +1,88 @@
+# mk/ — build layout contract
+
+This directory holds fragment makefiles (`mk/<area>.mk`) included by
+`compiler/Makefile`. This README states the build and link layout that the
+fragments and later milestones rely on. It covers build/link layout only; how
+to add a test area is documented elsewhere (the runner's testing.md).
+
+## Archives: one per tree
+
+`src/` is built into exactly two static archives:
+
+- `$(B)/libbase.a` — from `src/base/*.c`
+- `$(B)/libcomp.a` — from every other `src/*/*.c`, except `src/driver/main.c`
+
+Both are collected by wildcard, so adding a `.c` file or a new directory
+under `src/` requires no Makefile edit. No other archive is built from
+`src/`.
+
+## Objects and archive members
+
+- `src/<dir>/<name>.c` compiles to `$(B)/obj/<dir>/<name>.o`.
+- Objects are archived under dir-prefixed member names: `<dir>__<name>.o`
+  (e.g. `base__arena.o`). Basenames may repeat across directories; the dir
+  prefix prevents one directory's object from clobbering another's in the
+  archive.
+
+## Unit tests
+
+- `tests/unit/test_X.c` builds to `$(B)/unit/test_X`, linked with
+  `libcomp.a` and `libbase.a` (and `$(LDFLAGS)`).
+- Run them all with `make test-unit`; run one with
+  `make test-unit ONLY=test_X`.
+- Public test sources shared by several tests live as headers in
+  `tests/unit/` (e.g. `harness.h`); they are dependencies of the test rule,
+  not separately compiled units.
+
+## The compiler binary
+
+The compiler binary `$(B)/safec` is added by a later milestone. It is not
+part of this contract yet.
+
+## Fragments
+
+`mk/<area>.mk` is included by `compiler/Makefile` (via `-include mk/*.mk`).
+A fragment may:
+
+- add rules (targets it defines), and
+- append to `ALL_TARGETS` — the extra things `make all` builds (e.g. tools),
+  and
+- append to `TEST_TARGETS` — the phony targets `make test` runs (e.g. script
+  suites, `test-cli`, `test-rt-<family>`).
+
+A fragment must not:
+
+- change `CFLAGS`,
+- add include paths, or
+- build objects from `src/`.
+
+Runtime fragments build from `runtime/` (outside `src/`) and add
+`test-rt-<family>` targets; each accepts `ONLY=test_X` the same way
+`test-unit` does.
+
+Only milestone M0 edits `compiler/Makefile` itself; later work goes into
+fragments under `mk/`.
+
+## Variables provided to fragments
+
+- `B` — build directory (default `build`)
+- `CC` — C compiler
+- `CFLAGS` — C flags (do not modify)
+- `LDFLAGS` — linker flags (sanitizer flags)
+- `LIBCOMP` — path to `$(B)/libcomp.a`
+- `LIBBASE` — path to `$(B)/libbase.a`
+- `SAFEC_REPO` — absolute path to the repository root
+
+Exported environment for script targets: `SAFEC_REPO`,
+`ASAN_OPTIONS=detect_leaks=1`, `UBSAN_OPTIONS=halt_on_error=1`.
+
+## Include paths
+
+The only include flags are `-Isrc -Isrc/base`, set in `compiler/Makefile`;
+no fragment adds `-I` flags. The rule that follows from this:
+
+- Inside a directory, include headers by bare name (`"tok.h"`).
+- Cross-directory includes use `"dir/x.h"` (e.g. `"base/arena.h"` resolves
+  via `-Isrc`).
+- Headers in `src/base/` may be included bare from anywhere (via
+  `-Isrc/base`).
