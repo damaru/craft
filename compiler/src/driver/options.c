@@ -74,6 +74,52 @@ M1_BOOL(eager, eager)
 M1_BOOL(ids, ids)
 M1_BOOL(spans, spans)
 
+#define M2_STR(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_str(o, a, e, offsetof(Options, field)); }
+
+#define M2_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_bool(o, a, e, offsetof(Options, field)); }
+
+M2_BOOL(no_rebuild, no_rebuild)
+M2_BOOL(test_mode, test_mode)
+M2_BOOL(trace_io, trace_io)
+M2_BOOL(stats, stats)
+M2_STR(std_dir, std_dir)
+M2_STR(sci_dir, sci_dir)
+M2_STR(prelude, prelude)
+M2_STR(stop_after, stop_after)
+M2_STR(dump_hir, dump_hir)
+
+static bool opt_incdir(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    push(&o->incdirs, &o->nincdirs, arg);
+    return true;
+}
+
+static bool opt_def(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    push(&o->defs, &o->ndefs, arg);
+    return true;
+}
+
+static bool opt_undef(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    push(&o->undefs, &o->nundefs, arg);
+    return true;
+}
+
+static bool opt_fuel(Options *o, const char *arg, FILE *err) {
+    char *end = NULL;
+    unsigned long long v = strtoull(arg ? arg : "", &end, 10);
+
+    if (!arg || !*arg || (end && *end)) {
+        fprintf(err, "safec: error: --fuel needs a number\n");
+        return false;
+    }
+    o->fuel = v;
+    return true;
+}
+
 static const OptRow opt_table[] = {
     { "--version", false, opt_version, "print the version and exit" },
     { "--help", false, opt_help, "print this help and exit" },
@@ -88,6 +134,19 @@ static const OptRow opt_table[] = {
     { "--eager", false, opt_eager, "parse when-branches eagerly" },
     { "--ids", false, opt_ids, "include node ids in ast dumps" },
     { "--spans", false, opt_spans, "include spans in ast dumps" },
+    { "-I", true, opt_incdir, "add a module search directory" },
+    { "--std-dir", true, opt_std_dir, "the toolchain std directory" },
+    { "--sci-dir", true, opt_sci_dir, "where interfaces are written" },
+    { "--prelude", true, opt_prelude, "override the prelude file" },
+    { "-D", true, opt_def, "define a target macro" },
+    { "-U", true, opt_undef, "undefine a target macro" },
+    { "--fuel", true, opt_fuel, "compile-time fuel budget" },
+    { "--no-rebuild", false, opt_no_rebuild, "do not rebuild a stale interface" },
+    { "--test-mode", false, opt_test_mode, "compile tests" },
+    { "--trace-io", false, opt_trace_io, "trace file access" },
+    { "--stats", false, opt_stats, "print statistics" },
+    { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check" },
+    { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { NULL, false, NULL, NULL },
 };
 
@@ -141,7 +200,14 @@ void options_usage(FILE *out) {
 void options_free(Options *o) {
     free(o->files);
     free(o->inject);
+    free(o->incdirs);
+    free(o->defs);
+    free(o->undefs);
     o->files = NULL;
     o->inject = NULL;
+    o->incdirs = NULL;
+    o->defs = NULL;
+    o->undefs = NULL;
     o->nfiles = o->ninject = 0;
+    o->nincdirs = o->ndefs = o->nundefs = 0;
 }

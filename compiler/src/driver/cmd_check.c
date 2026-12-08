@@ -1,8 +1,11 @@
 #include "cmd_sema.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "diag.h"
+#include "inject.h"
 #include "options.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
@@ -20,15 +23,74 @@ int cmd_check(Session *s) {
     }
     so = (SemaOpts){ 0 };
     so.json = s->opt->json;
+    so.incdirs = s->opt->incdirs;
+    so.nincdirs = (uint32_t)s->opt->nincdirs;
+    so.std_dir = s->opt->std_dir;
+    so.out_dir = s->opt->sci_dir;
+    so.fuel = s->opt->fuel;
+    so.no_rebuild = s->opt->no_rebuild;
+    so.test_mode = s->opt->test_mode;
+    so.trace_io = s->opt->trace_io;
     sema = sema_new(&so);
+    for (LintId id = 0; id < LINT_COUNT; id++)
+        if (s->opt->lint_set[id])
+            diags_set_lint(sema->diags, id, s->opt->lint[id]);
     u = sema_load_main(sema, s->opt->files[0]);
     if (!u) {
         diags_print(sema->diags, stderr, s->opt->json);
+        fprintf(stderr, "safec: error: cannot read %s\n", s->opt->files[0]);
         sema_free(sema);
         return 2;
     }
+    if (s->opt->ninject) {
+        Inject *inj = xcalloc(s->opt->ninject, sizeof *inj);
+        size_t i;
+
+        for (i = 0; i < s->opt->ninject; i++) {
+            char err[256];
+
+            if (!inject_parse(s->opt->inject[i], &inj[i], err, sizeof err)) {
+                fprintf(stderr, "safec: error: %s\n", err);
+                for (size_t k = 0; k < i; k++)
+                    inject_free(&inj[k]);
+                free(inj);
+                sema_free(sema);
+                return 2;
+            }
+        }
+        for (i = 0; i < s->opt->ninject; i++) {
+            size_t len = 0;
+
+            (void)srcmap_text(sema->map, u->file, &len);
+            if (inj[i].off > len) {
+                fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+                        (unsigned)inj[i].off, s->opt->files[0]);
+                for (size_t k = 0; k < s->opt->ninject; k++)
+                    inject_free(&inj[k]);
+                free(inj);
+                sema_free(sema);
+                return 2;
+            }
+            inject_apply(sema->diags, u->file, &inj[i]);
+        }
+        for (i = 0; i < s->opt->ninject; i++)
+            inject_free(&inj[i]);
+        free(inj);
+    }
     rc = unit_process(sema, u);
-    diags_print(sema->diags, stderr, s->opt->json);
+    if (s->opt->dump_hir) {
+        FILE *out = strcmp(s->opt->dump_hir, "-") == 0 ? stdout : fopen(s->opt->dump_hir, "w");
+
+        if (!out) {
+            fprintf(stderr, "safec: error: cannot write %s\n", s->opt->dump_hir);
+            sema_free(sema);
+            return 2;
+        }
+        hir_dump_unit(sema, u, out);
+        if (out != stdout)
+            fclose(out);
+    }
+    diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);
     return rc == 0 ? 0 : 1;
 }

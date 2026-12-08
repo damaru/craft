@@ -16,7 +16,7 @@ int cmd_unimplemented(Session *s) {
 
 static const Cmd cmd_table[] = {
     { "compile", cmd_pipeline, "translate sources to C" },
-    { "check", cmd_pipeline, "parse and check sources" },
+    { "check", cmd_check, "parse and check sources" },
     { "build", cmd_unimplemented, "build an executable" },
     { "link", cmd_unimplemented, "link objects into a program" },
     { "test", cmd_unimplemented, "run the program's tests" },

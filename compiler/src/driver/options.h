@@ -13,6 +13,14 @@ typedef struct {
     /* M1 */
     bool parse_only, dump_ast, dump_tokens, compiler_unit, eager, ids, spans;
     /* M2 */
+    const char **incdirs; size_t nincdirs;
+    const char *std_dir, *sci_dir, *prelude;
+    const char **defs; size_t ndefs;
+    const char **undefs; size_t nundefs;
+    const char *stop_after;
+    const char *dump_hir;
+    uint64_t fuel;
+    bool no_rebuild, test_mode, trace_io, stats;
 } Options;
 
 typedef bool (*OptFn)(Options *o, const char *arg, FILE *err);   /* false: usage error, message on err */

@@ -102,10 +102,8 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
     Node *file;
     HirUnit *u;
 
-    if (!text) {
-        sema_diag(s, SEV_ERROR, 200, (Pos){ 0, 0 }, 0, "cannot read '%s'", path);
-        return NULL;
-    }
+    if (!text)
+        return NULL;                       /* the driver reports the I/O error */
     f = srcmap_add(s->map, path, text, len);
     free(text);
     memset(&po, 0, sizeof po);
