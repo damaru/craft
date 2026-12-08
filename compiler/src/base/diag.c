@@ -1,7 +1,10 @@
 #include "diag_int.h"
+
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdarg.h>
+
+#include "json.h"
 
 Diags *diags_new(const SrcMap *m) {
     Diags *d = xcalloc(1, sizeof *d);
@@ -27,7 +30,7 @@ DiagId diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, 
         d->cap = d->cap ? d->cap * 2 : 8;
         d->v = xrealloc(d->v, d->cap * sizeof *d->v);
     }
-    struct Diag *e = &d->v[d->n];
+    Diag *e = &d->v[d->n];
     memset(e, 0, sizeof *e);
     e->sev = sev;
     e->code = code;
@@ -66,91 +69,92 @@ static const char *sevname(Severity s) {
     }
 }
 
-static bool cont(unsigned char c, unsigned char lo, unsigned char hi) {
-    return c >= lo && c <= hi;
+static void json_span(FILE *out, const SrcMap *m, Pos at) {
+    LineCol lc = srcmap_linecol(m, at);
+    const char *path = srcmap_path(m, at.file);
+
+    fputs("{\"file\":\"", out);
+    json_escape(out, path);
+    fprintf(out, "\",\"line\":%u,\"col\":%u}", (unsigned)lc.line, (unsigned)lc.col);
 }
 
-static size_t utf8_len(const unsigned char *s) {
-    unsigned char c = s[0];
-    unsigned char lo = 0x80, hi = 0xbf;
-    size_t n;
-
-    if (c >= 0xc2 && c <= 0xdf) {
-        n = 2;
-    } else if (c >= 0xe0 && c <= 0xef) {
-        n = 3;
-        if (c == 0xe0)
-            lo = 0xa0;
-        else if (c == 0xed)
-            hi = 0x9f;
-    } else if (c >= 0xf0 && c <= 0xf4) {
-        n = 4;
-        if (c == 0xf0)
-            lo = 0x90;
-        else if (c == 0xf4)
-            hi = 0x8f;
+static void print_json(FILE *out, Diags *d, const Diag *e) {
+    if (e->lint >= 0)
+        fprintf(out, "{\"code\":null,\"lint\":\"%s\",\"severity\":\"%s\",\"message\":\"",
+                lint_name((LintId)e->lint), sevname(e->sev));
+    else
+        fprintf(out, "{\"code\":\"E%03u\",\"severity\":\"%s\",\"message\":\"",
+                e->code, sevname(e->sev));
+    json_escape(out, e->msg);
+    fputs("\",\"span\":", out);
+    json_span(out, d->m, e->at);
+    fputs(",\"notes\":[", out);
+    for (size_t i = 0; i < e->nnotes; i++) {
+        if (i)
+            fputc(',', out);
+        fputs("{\"message\":\"", out);
+        json_escape(out, e->notes[i].msg);
+        fputs("\",\"span\":", out);
+        json_span(out, d->m, e->notes[i].at);
+        fputc('}', out);
+    }
+    fputs("],\"fix\":", out);
+    if (e->fix.set) {
+        LineCol from = srcmap_linecol(d->m, e->fix.from);
+        LineCol to = srcmap_linecol(d->m, e->fix.to);
+        fputs("{\"message\":\"", out);
+        json_escape(out, e->fix.msg ? e->fix.msg : "");
+        fputs("\",\"span\":", out);
+        json_span(out, d->m, e->fix.from);
+        fprintf(out, ",\"end\":{\"line\":%u,\"col\":%u},\"replacement\":\"",
+                (unsigned)to.line, (unsigned)to.col);
+        json_escape(out, e->fix.repl ? e->fix.repl : "");
+        fputs("\"}", out);
+        (void)from;
     } else {
-        return 0;
+        fputs("null", out);
     }
-    if (!cont(s[1], lo, hi))
-        return 0;
-    for (size_t i = 2; i < n; i++)
-        if (!cont(s[i], 0x80, 0xbf))
-            return 0;
-    return n;
+    fputs("}\n", out);
 }
 
-static void esc(FILE *out, const char *str) {
-    const unsigned char *s = (const unsigned char *)str;
+static void print_human(FILE *out, Diags *d, const Diag *e) {
+    LineCol lc = srcmap_linecol(d->m, e->at);
+    const char *path = srcmap_path(d->m, e->at.file);
 
-    for (; *s; s++) {
-        unsigned char c = *s;
-        if (c >= 0x80) {
-            size_t n = utf8_len(s);
-            if (!n) {
-                fputs("\\ufffd", out);
-                continue;
-            }
-            fwrite(s, 1, n, out);
-            s += n - 1;
-            continue;
-        }
-        switch (c) {
-        case '"': fputs("\\\"", out); break;
-        case '\\': fputs("\\\\", out); break;
-        case '\n': fputs("\\n", out); break;
-        case '\t': fputs("\\t", out); break;
-        case '\r': fputs("\\r", out); break;
-        default:
-            if (c < 0x20)
-                fprintf(out, "\\u%04x", (unsigned)c);
-            else
-                fputc(c, out);
-        }
+    if (e->lint >= 0)
+        fprintf(out, "%s:%u:%u: %s: [%s]: %s\n", path, (unsigned)lc.line,
+                (unsigned)lc.col, sevname(e->sev), lint_name((LintId)e->lint), e->msg);
+    else
+        fprintf(out, "%s:%u:%u: %s: E%03u: %s\n", path, (unsigned)lc.line,
+                (unsigned)lc.col, sevname(e->sev), e->code, e->msg);
+
+    for (size_t i = 0; i < e->nnotes; i++) {
+        LineCol n = srcmap_linecol(d->m, e->notes[i].at);
+        const char *np = srcmap_path(d->m, e->notes[i].at.file);
+        fprintf(out, "  %s:%u:%u: note: %s\n", np, (unsigned)n.line,
+                (unsigned)n.col, e->notes[i].msg);
     }
-}
 
-static void print_json(FILE *out, const Diag *e, const char *path, LineCol lc) {
-    fprintf(out, "{\"code\":\"E%03u\",\"severity\":\"%s\",\"message\":\"", e->code, sevname(e->sev));
-    esc(out, e->msg);
-    fputs("\",\"span\":{\"file\":\"", out);
-    esc(out, path);
-    fprintf(out, "\",\"line\":%u,\"col\":%u},\"notes\":[],\"fix\":null}\n",
-            (unsigned)lc.line, (unsigned)lc.col);
+    if (e->fix.set) {
+        LineCol from = srcmap_linecol(d->m, e->fix.from);
+        LineCol to = srcmap_linecol(d->m, e->fix.to);
+        fprintf(out, "  %s:%u:%u: fix: %s (replace %u:%u..%u:%u with \"%s\")\n",
+                path, (unsigned)from.line, (unsigned)from.col,
+                e->fix.msg ? e->fix.msg : "",
+                (unsigned)from.line, (unsigned)from.col,
+                (unsigned)to.line, (unsigned)to.col,
+                e->fix.repl ? e->fix.repl : "");
+    }
 }
 
 void diags_print(Diags *d, FILE *out, bool json) {
     if (d->n > 1)
         qsort(d->v, d->n, sizeof *d->v, cmp);
     for (size_t i = 0; i < d->n; i++) {
-        const Diag *e = &d->v[i];
-        LineCol lc = srcmap_linecol(d->m, e->at);
-        const char *path = srcmap_path(d->m, e->at.file);
         if (json)
-            print_json(out, e, path, lc);
+            print_json(out, d, &d->v[i]);
         else
-            fprintf(out, "%s:%u:%u: %s: E%03u: %s\n", path, (unsigned)lc.line,
-                    (unsigned)lc.col, sevname(e->sev), e->code, e->msg);
+            print_human(out, d, &d->v[i]);
     }
 }
 
