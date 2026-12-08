@@ -1,0 +1,98 @@
+#define _POSIX_C_SOURCE 200809L
+#include "harness.h"
+#include "sema/sema.h"
+#include "sema/resolve.h"
+#include "sema/scope.h"
+#include "syntax/parser.h"
+#include "syntax/ast_priv.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static HirUnit *build(Sema *s, const char *src) {
+    FileId f = srcmap_add(s->map, "p.sc", src, strlen(src));
+    ParseOpts po;
+    Node *file;
+    HirUnit *u = arena_alloc(s->arena, sizeof *u);
+
+    memset(&po, 0, sizeof po);
+    file = (Node *)parse_file(s->ast, f, &po);
+    memset(u, 0, sizeof *u);
+    u->file = f;
+    u->ast = file;
+    u->scope = scope_new(s, NULL, 1);
+    if (file)
+        hir_items(s, u, file->list.v, file->list.n);
+    return u;
+}
+
+int main(void) {
+    {
+        Sema *s = sema_new(NULL);
+        HirUnit *u = build(s, "pragma(dynamic);\npragma(fp(contract));\n"
+                              "pragma(inline) fn f() { }\n"
+                              "pragma(section(\".x\")) const N: i32 = 1;\n");
+
+        CHECK(diags_count(s->diags, SEV_ERROR) == 0);
+        CHECK(u->dynamic);
+        CHECK_EQ_INT(u->fp_mode, FPM_CONTRACT);
+        {
+            HirDef *f = scope_lookup(u->scope, intern(s->in, "f", 1), 0, UINT32_MAX);
+            HirDef *n = scope_lookup(u->scope, intern(s->in, "N", 1), 0, UINT32_MAX);
+
+            CHECK(f && (f->attrs.flags & PA_INLINE));
+            CHECK(n && n->attrs.section != 0);
+            CHECK_EQ_STR(intern_str(s->in, n->attrs.section, NULL), ".x");
+        }
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(no_such);\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E205 unknown */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(vectorize);\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E205 reserved */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(inline) const N: i32 = 1;\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E206 placement */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(inline) pragma(inline) fn f() { }\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(fp(slow));\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E208 bad argument */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(target_features(\"sse2\", \"avx\")) fn f() { }\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 0);
+        {
+            HirUnit *u = NULL;
+            (void)u;
+        }
+        sema_free(s);
+    }
+
+    TEST_MAIN_END()
+}

@@ -89,6 +89,11 @@ static HirDef *build_enum(Sema *s, HirScope *sc, const Node *n) {
     return d;
 }
 
+static void apply_item_pragmas(Sema *s, HirDef *d, const Node *n) {
+    for (uint32_t i = 0; i < n->pragmas.n; i++)
+        (void)pragma_item(s, d, n->pragmas.v[i]);
+}
+
 HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     HirDef *d;
 
@@ -97,6 +102,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     switch (n->kind) {
     case NK_FN:
         d = hir_fn(s, sc, n);
+        apply_item_pragmas(s, d, n);
         declare(s, sc, d);
         return d;
     case NK_STRUCT:
@@ -121,6 +127,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     case NK_CONST:
     case NK_VAR:
         d = hdef_new(s, n->kind == NK_CONST ? DK_CONST : DK_VAR, n->name, node_pos(n), sc->unit);
+        apply_item_pragmas(s, d, n);
         d->ast = n;
         d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
         d->flags |= (n->kind == NK_VAR) ? DF_MUTABLE : 0;
@@ -180,8 +187,13 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
     if (n && !u->items.v)
         u->items.v = arena_alloc(s->arena, n * sizeof *u->items.v);
     for (uint32_t i = 0; i < n; i++) {
-        HirDef *d = hir_item(s, u->scope, items[i]);
+        HirDef *d;
 
+        if (items[i] && items[i]->kind == NK_PRAGMA) {
+            (void)pragma_file(s, u, items[i]);
+            continue;
+        }
+        d = hir_item(s, u->scope, items[i]);
         if (d && u->items.n < n)
             u->items.v[u->items.n++] = d;
     }

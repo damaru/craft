@@ -1,0 +1,232 @@
+#include "resolve.h"
+
+#include <string.h>
+
+#include "sema.h"
+#include "scope.h"
+#include "ast_view.h"
+
+typedef enum { P_FILE, P_FN, P_FN_VALUE, P_ANY_ITEM } PPlace;
+
+typedef struct PragmaRow {
+    const char *name;
+    PPlace place;
+    uint32_t attr;              /* PA_* for item pragmas, 0 for file pragmas */
+    int file_effect;            /* 1 dynamic, 2 fp */
+} PragmaRow;
+
+static const PragmaRow rows[] = {
+    { "dynamic",     P_FILE,    0, 1 },
+    { "fp",          P_FILE,    0, 2 },
+    { "no_restrict", P_FN,      PA_NO_RESTRICT, 0 },
+    { "target_features", P_FN,  0, 0 },              /* features list, handled by name */
+    { "inline",      P_FN,      PA_INLINE, 0 },
+    { "noinline",    P_FN,      PA_NOINLINE, 0 },
+    { "cold",        P_FN,      PA_COLD, 0 },
+    { "hot",         P_FN,      PA_HOT, 0 },
+    { "naked",       P_FN,      PA_NAKED, 0 },
+    { "interrupt",   P_FN,      PA_INTERRUPT, 0 },
+    { "section",     P_FN_VALUE, 0, 0 },
+    { "weak",        P_FN_VALUE, PA_WEAK, 0 },
+    { "used",        P_FN_VALUE, PA_USED, 0 },
+    { NULL, 0, 0, 0 }
+};
+
+/* pragma(NAME) sets .name; pragma(NAME(args)) is parsed as a call, so the
+ * name and its arguments are recovered from the callee. */
+static Sym pragma_name(const Node *p) {
+    if (p->name)
+        return p->name;
+    if (p->list.n == 1 && p->list.v[0]->kind == NK_CALL && p->list.v[0]->a &&
+        p->list.v[0]->a->kind == NK_IDENT)
+        return p->list.v[0]->a->name;
+    return 0;
+}
+
+static NodeList pragma_args(const Node *p) {
+    NodeList none = { NULL, 0 };
+
+    if (p->name)
+        return none;                              /* pragma(NAME): no arguments */
+    if (p->list.n == 1 && p->list.v[0]->kind == NK_CALL)
+        return p->list.v[0]->list;
+    return none;
+}
+
+static const PragmaRow *find_row(Sema *s, Sym name) {
+    const char *n = intern_str(s->in, name, NULL);
+
+    for (uint32_t i = 0; rows[i].name; i++)
+        if (strcmp(rows[i].name, n) == 0)
+            return &rows[i];
+    return NULL;
+}
+
+static bool is_reserved_pragma(Sema *s, Sym name) {
+    const char *n = intern_str(s->in, name, NULL);
+
+    return strcmp(n, "vectorize") == 0 || strcmp(n, "restrict") == 0;
+}
+
+static const char *arg_string(Sema *s, const Node *a) {
+    if (!a)
+        return NULL;
+    if (a->kind == NK_STRING)
+        return intern_str(s->in, a->name, NULL);
+    if (a->kind == NK_BARE_PATH)
+        return intern_str(s->in, a->name, NULL);
+    if (a->kind == NK_IDENT)
+        return intern_str(s->in, a->name, NULL);
+    return NULL;
+}
+
+static void bad_args(Sema *s, Sym name, const Node *p) {
+    sema_diag(s, SEV_ERROR, 208, node_pos(p), 0, "wrong arguments for '%s'",
+              intern_str(s->in, name, NULL));
+}
+
+int pragma_file(Sema *s, HirUnit *u, const Node *p) {
+    const PragmaRow *row;
+    Sym name;
+
+    if (!p || p->kind != NK_PRAGMA)
+        return 0;
+    name = pragma_name(p);
+    if (!name) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "malformed pragma");
+        return 1;
+    }
+    if (is_reserved_pragma(s, name)) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "reserved pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    row = find_row(s, name);
+    if (!row) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "unknown pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    if (row->place != P_FILE) {
+        sema_diag(s, SEV_ERROR, 206, node_pos(p), 0, "'%s' is not a file pragma",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    if (row->file_effect == 1) {
+        if (pragma_args(p).n) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        u->dynamic = true;
+        return 0;
+    }
+    if (row->file_effect == 2) {
+        NodeList args = pragma_args(p);
+        const char *mode = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
+
+        if (!mode) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        if (strcmp(mode, "contract") == 0)
+            u->fp_mode = FPM_CONTRACT;
+        else if (strcmp(mode, "reassoc") == 0)
+            u->fp_mode = FPM_REASSOC;
+        else if (strcmp(mode, "strict") == 0)
+            u->fp_mode = FPM_STRICT;
+        else {
+            bad_args(s, name, p);
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+int pragma_item(Sema *s, HirDef *d, const Node *p) {
+    const PragmaRow *row;
+    Sym name = pragma_name(p);
+
+    if (!p || p->kind != NK_PRAGMA)
+        return 0;
+    if (!name) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "malformed pragma");
+        return 1;
+    }
+    if (is_reserved_pragma(s, name)) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "reserved pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    row = find_row(s, name);
+    if (!row) {
+        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "unknown pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    if (row->place == P_FILE) {
+        sema_diag(s, SEV_ERROR, 206, node_pos(p), 0, "'%s' is a file pragma",
+                  intern_str(s->in, name, NULL));
+        return 1;
+    }
+    if (d) {
+        bool fn = d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD ||
+                  d->kind == DK_FOREIGN_FN;
+        bool value = d->kind == DK_FN || d->kind == DK_VAR || d->kind == DK_CONST;
+
+        if ((row->place == P_FN && !fn) || (row->place == P_FN_VALUE && !value)) {
+            sema_diag(s, SEV_ERROR, 206, node_pos(p), 0, "'%s' does not apply here",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+    }
+    if (row->attr) {
+        if (d->attrs.flags & row->attr) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+        d->attrs.flags |= row->attr;
+        if ((row->attr == PA_INLINE && (d->attrs.flags & PA_NOINLINE)) ||
+            (row->attr == PA_NOINLINE && (d->attrs.flags & PA_INLINE))) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "'inline' and 'noinline' conflict");
+            return 1;
+        }
+        return 0;
+    }
+    if (strcmp(intern_str(s->in, name, NULL), "section") == 0) {
+        NodeList args = pragma_args(p);
+        const char *sec = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
+
+        if (!sec) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        d->attrs.section = intern(s->in, sec, strlen(sec));
+        return 0;
+    }
+    if (strcmp(intern_str(s->in, name, NULL), "target_features") == 0) {
+        NodeList args = pragma_args(p);
+
+        if (!args.n) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        d->attrs.features = arena_alloc(s->arena, args.n * sizeof *d->attrs.features);
+        for (uint32_t i = 0; i < args.n; i++) {
+            const char *f = arg_string(s, args.v[i]);
+
+            if (!f) {
+                bad_args(s, name, p);
+                return 1;
+            }
+            d->attrs.features[d->attrs.nfeatures++] = intern(s->in, f, strlen(f));
+        }
+        return 0;
+    }
+    if (pragma_args(p).n) {
+        bad_args(s, name, p);
+        return 1;
+    }
+    return 0;
+}

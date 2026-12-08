@@ -14,6 +14,10 @@ HirBlock *hir_block(Sema *, HirScope *, const Node *);
 HirPat  *hir_pat(Sema *, HirScope *, const Node *);
 void   hir_items(Sema *, HirUnit *, const Node *const *items, uint32_t n);
 HirDef *hir_item(Sema *, HirScope *, const Node *);
+
+/* pragma.c (b02): placement, duplicate and argument checks, E205-E208. */
+int pragma_file(Sema *, HirUnit *, const Node *pragma);
+int pragma_item(Sema *, HirDef *, const Node *pragma);
 HirDef *hir_fn(Sema *, HirScope *, const Node *);
 HirStmt *hir_stmt(Sema *, HirScope *, const Node *);
 

@@ -46,6 +46,12 @@ typedef struct { HirStmt **v; uint32_t n; } HirStmts;
 
 typedef struct { HirDefs params; /* DK_TPARAM/CPARAM/LPARAM */ struct HirConstraint { HirDef *req; HirTys args; Pos pos; } *where; uint32_t nwhere; } HirGenerics;
 
+/* Q201/Q203 item pragma attributes, recorded for M5 and M6. */
+typedef struct HirAttrs { uint32_t flags; Sym section; Sym *features; uint32_t nfeatures; } HirAttrs;
+enum { PA_INLINE = 1, PA_NOINLINE = 2, PA_COLD = 4, PA_HOT = 8, PA_NAKED = 16, PA_INTERRUPT = 32,
+       PA_NO_RESTRICT = 64, PA_WEAK = 128, PA_USED = 256 };
+enum { FPM_STRICT = 0, FPM_CONTRACT = 1, FPM_REASSOC = 2 };
+
 struct HirDef {
     DefKind kind; uint32_t flags; DefState state;
     Sym name; Pos pos; uint32_t hyg; uint32_t seq;     /* seq: declaration order in its scope */
@@ -69,6 +75,7 @@ struct HirDef {
         struct { HirGenerics gen; const Node *prop; Sym mode; } law;                               /* DK_LAW: proposition kept as AST for M7 */
     } as;
     void *ext; uint32_t flags2;                    /* owned by the milestone that sets them (M3 for core data) */
+    HirAttrs attrs;                                /* item pragmas (Q201) */
 };
 
 typedef enum HirTyKind {
@@ -138,6 +145,7 @@ struct HirUnit {
     struct LayoutChk *layouts; uint32_t nlayouts;               /* Q146 */
     struct ImportRec *imports; uint32_t nimports;
     bool dynamic, test_mode;               /* NF_DYNAMIC on NK_FILE; --test-mode */
+    int fp_mode;                           /* FPM_* from pragma(fp(...)) (Q203) */
     bool failed;
 };
 

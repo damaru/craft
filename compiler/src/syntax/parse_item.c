@@ -518,6 +518,7 @@ const Node *p_file(Parser *p) {
     const Token *t = p_peek(p);
     NodeBuf items = { 0 };
     Node *n;
+    bool seen_item = false;
 
     while (p_peek(p)->kind != TK_EOF) {
         uint32_t start = p->i;
@@ -526,14 +527,16 @@ const Node *p_file(Parser *p) {
         if (p->i == start)
             p_take(p);
         if (it) {
-            if (it->kind == NK_PRAGMA && items.n > 0) {
+            if (it->kind == NK_PRAGMA && seen_item) {
                 Token tk = { 0 };
 
                 tk.file = it->span.file;
                 tk.lo = it->span.lo;
                 tk.hi = it->span.hi;
-                p_fail(p, E_114, &tk, "a file pragma must be the first item");
+                p_fail(p, E_114, &tk, "a file pragma must be before any item");
             }
+            if (it->kind != NK_PRAGMA)
+                seen_item = true;
             p_buf_push(p, &items, it);
         }
     }
