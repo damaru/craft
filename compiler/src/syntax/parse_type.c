@@ -105,7 +105,9 @@ const Node *p_type(Parser *p) {
                     p_leave(p);
                     return p_end(p, n);
                 }
-                p_fail(p, E_111, t, "an empty tuple is not a type");
+                n = p_node(p, NK_TY_TUPLE, t);
+                p_leave(p);
+                return p_end(p, n);
             } else {
                 bool trailing = false;
 

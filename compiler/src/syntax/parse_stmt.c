@@ -32,8 +32,25 @@ const Node *p_stmt(Parser *p) {
         return NULL;
     }
     p_check_foreign_word(p, t);
-    if (t->kind == TK_KW && t->id == KW_TEST)
-        p_fail(p, E_113, t, "'test' items are only allowed at item level");
+    if (t->kind == TK_KW && t->id == KW_TEST) {
+        const Token *save = t;
+
+        p_take(p);
+        while (p_peek(p)->kind != TK_EOF) {
+            if (p_at(p, P_LBRACE)) {
+                uint32_t close = p->close ? p->close[p->i] : UINT32_MAX;
+
+                p->i = close == UINT32_MAX ? p->n - 1 : close + 1;
+                break;
+            }
+            if (p_at(p, P_SEMI)) {
+                p_take(p);
+                break;
+            }
+            p_take(p);
+        }
+        p_fail(p, E_113, save, "'test' items are only allowed at item level");
+    }
     if (t->kind == TK_KW && (t->id == KW_FN || t->id == KW_STRUCT || t->id == KW_UNION ||
                              t->id == KW_ENUM || t->id == KW_TYPE ||
                              t->id == KW_EXTERN || t->id == KW_PUB)) {
@@ -46,6 +63,14 @@ const Node *p_stmt(Parser *p) {
         Node *n;
 
         p_take(p);
+        if (p_peek(p)->kind == TK_KW) {
+            const Token *save = p_peek(p);
+
+            while (!p_at(p, P_SEMI) && !p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF)
+                p_take(p);
+            p_accept(p, P_SEMI);
+            p_fail(p, E_113, save, "'%s' is a reserved word", kw_name((Kw)save->id));
+        }
         n = p_node(p, NK_LET, t);
         n->aux = t->id == KW_CONST ? LET_CONST : LET_VAR;
         n->a = p_binder(p);

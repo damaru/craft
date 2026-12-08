@@ -116,8 +116,6 @@ const Node *p_paren(Parser *p) {
                 break;
         }
     p_expect(p, P_RPAREN);
-    if (elems.n == 0)
-        p_fail(p, E_111, t, "an empty tuple is not a value");
     if (elems.n == 1 && trailing)
         p_fail(p, E_111, t, "a tuple needs two or more elements");
     if (elems.n == 1) {

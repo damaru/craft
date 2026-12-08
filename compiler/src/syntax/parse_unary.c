@@ -111,6 +111,10 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
+        if (t->kind == TK_PUNCT && t->id == P_LBRACE && p->nostruct &&
+            !(e->flags & NF_PAREN) && p_peekn(p, 1)->kind == TK_IDENT &&
+            p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON)
+            p_fail(p, E_105, t, "a struct literal in a condition needs parentheses");
         if (t->kind == TK_PUNCT && t->id == P_LBRACE && !p->nostruct && !(e->flags & NF_PAREN) &&
             (e->kind == NK_PATH || e->kind == NK_CALL || e->kind == NK_IDENT ||
              e->kind == NK_DOT || e->kind == NK_TY_APP)) {

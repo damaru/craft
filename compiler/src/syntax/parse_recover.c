@@ -42,7 +42,7 @@ static bool item_start(Parser *p) {
            p_at_word(p, ast_words(p->ast)->law);
 }
 
-static bool sync_here(Parser *p, SyncSet s) {
+static bool sync_here(Parser *p, SyncSet s, uint32_t close) {
     const Token *t = p_peek(p);
 
     if (t->kind == TK_EOF)
@@ -51,8 +51,10 @@ static bool sync_here(Parser *p, SyncSet s) {
     case SYNC_ITEM:
         return item_start(p);
     case SYNC_STMT:
-        if (t->kind == TK_PUNCT && (t->id == P_SEMI || t->id == P_RBRACE))
+        if (t->kind == TK_PUNCT && t->id == P_SEMI)
             return true;
+        if (t->kind == TK_PUNCT && t->id == P_RBRACE)
+            return close == UINT32_MAX || p->i == close;
         return stmt_start(p);
     case SYNC_LIST:
         return t->kind == TK_PUNCT &&
@@ -86,7 +88,7 @@ const Node *p_recover(Parser *p, Recover *r) {
     while (p->i < p->n) {
         if (r->close != UINT32_MAX && p->i >= r->close)
             break;
-        if (sync_here(p, r->set))
+        if (sync_here(p, r->set, r->close))
             break;
         if (skip_group(p, r->close))
             continue;

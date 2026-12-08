@@ -184,18 +184,25 @@ size_t lex_char(LexCtx *c, size_t i) {
             cp = (unsigned char)t[i++];
         }
         n++;
-        if (n > 1)
+        if (n > 1) {
             lex_err(c, E_100, start, "character literal holds more than one character");
+            bad = true;
+            break;
+        }
     }
     if (!bad) {
-        if (i >= len || t[i] != '\'')
+        if (i >= len || t[i] != '\'') {
             lex_err(c, E_100, start, "unterminated character literal");
-        else
+            if (i < len && t[i] == '\n')
+                i++;
+        } else {
             i++;
-        if (n != 1)
-            lex_err(c, E_100, start, "character literal must hold one character");
-    } else if (i < len && t[i] == '\'') {
-        i++;
+        }
+    } else {
+        while (i < len && t[i] != '\'' && t[i] != '\n')
+            i++;
+        if (i < len && t[i] == '\'')
+            i++;
     }
     {
         Token *tok = lex_push(c, TK_CHAR, start, i);

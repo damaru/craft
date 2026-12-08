@@ -44,11 +44,37 @@ const Node *p_select(Parser *p) {
     const Token *t = p_take(p);
     Node *n = p_node(p, NK_SELECT, t);
     NodeBuf arms = { 0 };
+    bool closed = false;
 
     p_expect(p, P_LBRACE);
-    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF)
-        p_buf_push(p, &arms, select_arm(p));
-    p_expect(p, P_RBRACE);
+    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+        Recover r;
+
+        p_rec_push(p, &r, SYNC_LIST, UINT32_MAX);
+        if (setjmp(r.jb) == 0) {
+            p_buf_push(p, &arms, select_arm(p));
+            p_rec_pop(p, &r);
+        } else {
+            (void)p_recover(p, &r);
+            while (p_peek(p)->kind != TK_EOF) {
+                if (p_at(p, P_RBRACE)) {
+                    p_take(p);
+                    closed = true;
+                    break;
+                }
+                if (p_at(p, P_LBRACE)) {
+                    uint32_t close = p->close ? p->close[p->i] : UINT32_MAX;
+
+                    p->i = close == UINT32_MAX ? p->n - 1 : close + 1;
+                    continue;
+                }
+                p_take(p);
+            }
+            break;
+        }
+    }
+    if (!closed)
+        p_expect(p, P_RBRACE);
     n->list = p_freeze(p, &arms);
     return p_end(p, n);
 }
