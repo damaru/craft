@@ -1,0 +1,143 @@
+# mode.sh -- safec command lines per test mode (testing.md 9 and 11).
+#
+# Sourced by tests/lib/one.sh; POSIX sh only (no arrays, local, [[ ]]).
+# set -u safe: every variable read has a default.
+#
+#   mode_exec MODE SRC TMP [FLAGS...]
+#
+# MODE is one of parse, check, compile, run (anything else: message on
+# stderr, return 2). SRC is the test source file. FLAGS are extra safec
+# flags from the // flags: directive, already word-split by the caller.
+#
+# Writes in TMP:
+#   c.out   stdout of the safec run (NDJSON, or dump text for // dump:)
+#   c.err   stderr of the safec run
+#   c.rc    exit status of the safec run (compile mode: made non-zero if
+#           the generated C fails the C-compiler check)
+#   run also writes p.out, p.err, p.rc (program stdout/stderr/status)
+#           and p.stdin (the program's input lines).
+#
+# The parsed test header is read from TMP/hdr (KEY<TAB>VALUE lines).
+# Keys used: dump (kind), args (program arguments, word-split),
+#            stdin (repeatable; each value is one input line, an empty
+#            value is one empty line).
+# The safec binary is ${SAFEC:-build/safec}; a relative path that is not
+# executable from the current directory is retried as
+# $(dirname "$0")/../../$SAFEC before being reported as missing.
+
+mode_exec() {
+    if [ $# -lt 3 ]; then
+        printf 'mode_exec: usage: mode_exec MODE SRC TMP [FLAGS...]\n' >&2
+        return 2
+    fi
+    me_mode=$1
+    me_src=$2
+    me_tmp=$3
+    shift 3
+    me_hdr=$me_tmp/hdr
+    me_safec=${SAFEC:-build/safec}
+    me_cc=${CC:-cc}
+    me_cflags=${SAFEC_CFLAGS:-}
+    # Directory tests are passed to safec as -I so units may use each other.
+    me_inc=
+    case $me_src in
+    */main.sc) me_inc="-I $(dirname "$me_src")" ;;
+    esac
+
+    case $me_mode in
+    parse|check|compile|run) ;;
+    *)
+        printf 'mode_exec: unknown mode %s\n' "$me_mode" >&2
+        return 2
+        ;;
+    esac
+
+    # Resolve a relative safec path that does not work from the cwd.
+    case $me_safec in
+    /*) ;;
+    *)
+        if [ ! -x "$me_safec" ] && ! command -v "$me_safec" >/dev/null 2>&1
+        then
+            me_alt=$(dirname "$0")/../../$me_safec
+            if [ -x "$me_alt" ]; then
+                me_safec=$me_alt
+            fi
+        fi
+        ;;
+    esac
+
+    # Missing binary: record it in the test's files, do not abort.
+    if [ ! -x "$me_safec" ] && ! command -v "$me_safec" >/dev/null 2>&1
+    then
+        : > "$me_tmp/c.out"
+        printf 'mode_exec: safec not found: %s\n' "$me_safec" > "$me_tmp/c.err"
+        printf '127\n' > "$me_tmp/c.rc"
+        return 1
+    fi
+
+    # Header keys (TMP/hdr may be absent).
+    me_dump=
+    me_args=
+    if [ -f "$me_hdr" ]; then
+        me_dump=$(awk -F'\t' '$1=="dump"{print $2; exit}' "$me_hdr")
+        me_args=$(awk -F'\t' '$1=="args"{print $2}' "$me_hdr")
+    fi
+
+    if [ -n "$me_dump" ]; then
+        # // dump: KIND -- plain dump output, never --json.
+        "$me_safec" --dump-"$me_dump" $me_inc "$@" "$me_src" \
+            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
+        return 0
+    fi
+
+    case $me_mode in
+    parse)
+        "$me_safec" --json --parse-only $me_inc "$@" "$me_src" \
+            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
+        ;;
+    check)
+        "$me_safec" --json --check $me_inc "$@" "$me_src" \
+            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
+        ;;
+    compile)
+        "$me_safec" --json compile $me_inc "$@" "$me_src" \
+            -o "$me_tmp/out.c" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        me_rc=$?
+        printf '%d\n' "$me_rc" > "$me_tmp/c.rc"
+        if [ "$me_rc" -eq 0 ]; then
+            # The generated C must compile; its stderr is appended to c.err.
+            "$me_cc" -std=c99 -Wall -Wextra -pedantic -Werror $me_cflags \
+                -c "$me_tmp/out.c" -o "$me_tmp/out.o" 2>> "$me_tmp/c.err"
+            me_crc=$?
+            if [ "$me_crc" -ne 0 ]; then
+                printf '%d\n' "$me_crc" > "$me_tmp/c.rc"
+            fi
+        fi
+        ;;
+    run)
+        "$me_safec" --json build $me_inc "$@" "$me_src" \
+            -o "$me_tmp/prog" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        me_rc=$?
+        printf '%d\n' "$me_rc" > "$me_tmp/c.rc"
+        if [ -f "$me_hdr" ]; then
+            awk -F'\t' '$1=="stdin"{print substr($0,index($0,"\t")+1)}' \
+                "$me_hdr" > "$me_tmp/p.stdin"
+        else
+            : > "$me_tmp/p.stdin"
+        fi
+        if [ "$me_rc" -eq 0 ] && [ -x "$me_tmp/prog" ]; then
+            (cd "$me_tmp" && ./prog $me_args <p.stdin >p.out 2>p.err)
+            printf '%d\n' "$?" > "$me_tmp/p.rc"
+        else
+            : > "$me_tmp/p.out"
+            printf 'mode_exec: program not run (build rc=%d)\n' "$me_rc" \
+                > "$me_tmp/p.err"
+            printf '127\n' > "$me_tmp/p.rc"
+        fi
+        ;;
+    esac
+    return 0
+}
