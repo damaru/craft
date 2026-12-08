@@ -57,8 +57,8 @@ printf 'fn main() -> i32 { return 0; }\n' >"$TMP/probe.sc"
 PARSER_OK=1
 grep -q '"code":"E114"' "$TMP/probe.json" && PARSER_OK=0
 
-printf 'int x;\n' >"$TMP/a.sc"
-printf 'x\r\n\ty\n' >"$TMP/tab.sc"
+printf 'fn main() -> i32 { return 0; }\n' >"$TMP/a.sc"
+printf '// a\r\n\t// b\n' >"$TMP/tab.sc"
 
 # --- 21: version, help, list-lints --------------------------------------
 
@@ -94,7 +94,7 @@ expect_file "lint json" "$TMP/out" \
 expect_rc "lint allow" 0 "$SAFEC" --lint implicit_drop=allow --inject-diag lint:implicit_drop:0:dropped check "$TMP/a.sc"
 expect_file "lint allow quiet" "$TMP/out" ""
 
-expect_rc "tab column" 1 "$SAFEC" --inject-diag error:E105:4:tabbed check "$TMP/tab.sc"
+expect_rc "tab column" 1 "$SAFEC" --inject-diag error:E105:7:tabbed check "$TMP/tab.sc"
 expect_file "tab column position" "$TMP/err" "$TMP/tab.sc:2:2: error: E105: tabbed"
 
 for c in compile check; do

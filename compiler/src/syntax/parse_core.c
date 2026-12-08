@@ -300,10 +300,6 @@ static void free_parser(Parser *p) {
 
 /* ---- entry points ---------------------------------------------------- */
 
-static bool all_eof(Parser *p) {
-    return p->i >= p->n || p->t[p->i].kind == TK_EOF;
-}
-
 static const ParseOpts no_opts;
 
 const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
@@ -338,13 +334,7 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
         arena_free(p.tmp);
         return NULL;
     }
-    file = p_node(&p, NK_FILE, &p.t[0]);
-    if (!all_eof(&p)) {
-        /* Items land with parse_item.c (B34); until then a non-empty file is
-         * reported rather than silently accepted. */
-        p_fail(&p, E_114, p_peek(&p), "parser not implemented");
-    }
-    file->span.hi = p.t[p.n - 1].lo;
+    file = (Node *)p_file(&p);
     p_rec_pop(&p, &top);
     free_parser(&p);
     arena_free(p.tmp);
@@ -359,6 +349,8 @@ const Node *parse_buffer(Ast *ast, const char *path, const char *text, size_t le
 
 static const Node *parse_cat(Parser *p, ParseCat cat) {
     switch (cat) {
+    case PC_FILE:
+        return p_file(p);
     case PC_EXPR:
         return p_expr(p);
     case PC_TYPE:
