@@ -1,0 +1,30 @@
+# Syntax library helpers (M1): the scparse tool, a header self-check and the
+# grammar script tests.  src/syntax/*.c are picked up by libcomp.a already.
+
+ifneq ($(wildcard tools/scparse.c),)
+ALL_TARGETS += $(B)/tools/scparse
+
+$(B)/tools/scparse: tools/scparse.c $(LIBCOMP) $(LIBBASE)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) -o $@
+endif
+
+HDRS := $(wildcard src/*/*.h)
+
+# Compiles every header on its own, with its own directory on the search path
+# for the bare-name includes the include rule allows.
+hdrcheck:
+	@mkdir -p $(B)
+	@set -e; for h in $(HDRS); do \
+	  printf 'check %s\n' "$$h"; \
+	  printf '#include "%s"\nint sc_hdrcheck_dummy;\n' "$$(basename "$$h")" > $(B)/hdrcheck.c; \
+	  $(CC) $(CFLAGS) -I$$(dirname "$$h") -fsyntax-only $(B)/hdrcheck.c; \
+	done
+
+TEST_TARGETS += test-syntax-scripts
+
+test-syntax-scripts:
+	@if [ -f tests/grammar/examples.sh ]; then sh tests/grammar/examples.sh; fi
+	@if [ -f tests/grammar/trunc.sh ]; then sh tests/grammar/trunc.sh; fi
+
+.PHONY: hdrcheck test-syntax-scripts
