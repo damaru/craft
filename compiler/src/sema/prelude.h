@@ -4,6 +4,9 @@
 #include "hir.h"
 
 HirScope *prelude_scope(Sema *);
+/* Q204 reserved-name classes. */
+typedef enum ReservedClass { RS_NONE, RS_ALWAYS, RS_TYPEPOS, RS_PRAGMA } ReservedClass;
+ReservedClass prelude_reserved(Sema *, Sym);
 bool prelude_is_reserved(Sema *, Sym);
 HirDef *prelude_prim(Sema *, Sym);
 int  prelude_load(Sema *);
