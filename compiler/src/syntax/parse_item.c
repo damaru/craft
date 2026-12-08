@@ -397,12 +397,17 @@ const Node *p_item_body(Parser *p, bool pub) {
             n->name = n->list.v[0]->name;
         return p_end(p, n);
     }
-    if (p_at_kw(p, KW_EXTERN))
+    if (p_at_kw(p, KW_EXTERN)) {
+        if (pub)
+            p_fail(p, E_114, p_peek(p), "an extern block cannot be pub");
         return p_extern_block(p);
+    }
     if (p_at_kw(p, KW_TEST)) {
         const Token *t = p_take(p);
         Node *n = p_node(p, NK_TEST, t);
 
+        if (p_peek(p)->kind != TK_STRING)
+            p_fail(p, E_114, p_peek(p), "a test name must be a string literal");
         n->a = p_expr(p);
         n->b = p_block(p);
         return p_end(p, n);

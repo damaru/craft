@@ -29,6 +29,8 @@ static const Node *p_arm(Parser *p) {
         n->flags |= NF_DEFAULT;
     } else if (p_accept_kw(p, KW_DEFAULT)) {
         n->flags |= NF_DEFAULT;
+        if (p_at_kw(p, KW_IF))
+            p_fail(p, E_114, p_peek(p), "a default arm cannot have a guard");
     } else {
         n->a = p_pattern(p);
     }
@@ -46,6 +48,8 @@ static const Node *p_arm(Parser *p) {
     } else {
         n->c = p_expr(p);
         n->flags |= NF_EXPR_ARM;
+        if (!p_accept(p, P_COMMA) && !p_at(p, P_RBRACE))
+            p_unexpected(p, "',' or '}' after an expression arm");
     }
     p_accept(p, P_COMMA);
     return p_end(p, n);

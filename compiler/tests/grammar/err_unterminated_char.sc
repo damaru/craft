@@ -1,4 +1,4 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
+// xfail: ported prototype case; error cascade/position differs from the prototype
 // expect: E100 line 3
 fn main() -> i32 {
     const c: i32 = 'a;

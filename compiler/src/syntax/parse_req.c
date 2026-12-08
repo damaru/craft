@@ -3,7 +3,7 @@
 #include "ast_priv.h"
 #include "codes.h"
 
-static const Node *law_member(Parser *p, NodeKind k, NodeBuf *out) {
+static const Node *law_member(Parser *p, NodeKind k, NodeBuf *out, bool in_req) {
     const Token *t = p_peek(p);
     Node *n;
     NodeBuf params = { 0 };
@@ -35,6 +35,8 @@ tail:
     if ((k == NK_LAW || k == NK_SAT_LAW) && p_at_word(p, ast_words(p->ast)->by)) {
         p_take(p);
         n->b = p_discharge(p);
+    } else if ((k == NK_LAW || k == NK_SAT_LAW) && n->a && !in_req) {
+        p_fail(p, E_114, p_peek(p), "a law with a proposition needs 'by'");
     }
     p_expect(p, P_SEMI);
     p_buf_push(p, out, p_end(p, n));
@@ -45,8 +47,7 @@ const Node *p_law(Parser *p, bool pub, bool in_req) {
     NodeBuf out = { 0 };
     const Node *n;
 
-    (void)in_req;
-    n = law_member(p, NK_LAW, &out);
+    n = law_member(p, NK_LAW, &out, in_req);
     if (pub)
         ((Node *)n)->flags |= NF_PUB;
     return n;
@@ -121,7 +122,7 @@ const Node *p_satisfy(Parser *p) {
             p_expect(p, P_SEMI);
             p_buf_push(p, &members, p_end(p, m));
         } else if (p_at_word(p, w->law)) {
-            law_member(p, NK_SAT_LAW, &members);
+            law_member(p, NK_SAT_LAW, &members, false);
         } else if (p_at_word(p, w->requires) || p_at_word(p, w->ensures)) {
             int aux = p_at_word(p, w->requires) ? CT_REQUIRES : CT_ENSURES;
 
