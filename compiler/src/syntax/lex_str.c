@@ -110,9 +110,8 @@ size_t lex_string(LexCtx *c, size_t i) {
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (!escape(c, &i, &cp))
-                break;
-            put_utf8(&b, cp);
+            if (escape(c, &i, &cp))
+                put_utf8(&b, cp);
             continue;
         }
         sb_putc(&b, t[i++]);
@@ -141,9 +140,8 @@ size_t lex_char(LexCtx *c, size_t i) {
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (!escape(c, &i, &e))
-                break;
-            cp = e;
+            if (escape(c, &i, &e))
+                cp = e;
         } else {
             cp = (unsigned char)t[i++];
         }
