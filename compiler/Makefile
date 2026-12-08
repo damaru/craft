@@ -6,6 +6,13 @@ SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=all
 CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -g $(OPT) $(SAN) -Isrc -Isrc/base -MMD -MP
 LDFLAGS = $(SAN)
 
+# Repository root and sanitizer options, exported to the scripts and test
+# binaries that the targets below run.
+SAFEC_REPO := $(abspath ..)
+ASAN_OPTIONS = detect_leaks=1
+UBSAN_OPTIONS = halt_on_error=1
+export SAFEC_REPO ASAN_OPTIONS UBSAN_OPTIONS
+
 LIBBASE = $(B)/libbase.a
 LIBCOMP = $(B)/libcomp.a
 
@@ -49,10 +56,59 @@ $(LIBCOMP): $(COMP_MEM)
 	@rm -f $@
 	ar rcs $@ $^
 
+# ---- Unit tests ----
+
+UNIT_SRC := $(wildcard tests/unit/test_*.c)
+UNIT_BIN := $(patsubst tests/unit/%.c,$(B)/unit/%,$(UNIT_SRC))
+
+# ONLY=test_X restricts test-unit to that one test (both build and run).
+ifeq ($(ONLY),)
+UNIT_BINS := $(UNIT_BIN)
+UNIT_NAMES := $(notdir $(UNIT_BIN))
+else
+UNIT_BINS := $(addprefix $(B)/unit/,$(ONLY))
+UNIT_NAMES := $(ONLY)
+endif
+
+$(B)/unit/%: tests/unit/%.c tests/unit/harness.h $(LIBCOMP) $(LIBBASE)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
+
+test-unit: $(UNIT_BINS)
+	@rc=0; \
+	for t in $(UNIT_NAMES); do \
+	  printf 'RUN  %s\n' "$$t"; \
+	  if $(B)/unit/$$t; then printf 'PASS %s\n' "$$t"; else printf 'FAIL %s\n' "$$t"; rc=1; fi; \
+	done; \
+	exit $$rc
+
+# The conformance driver lands with another task; this fails until then.
+test-conf:
+	sh tests/run.sh --selftest
+	sh tests/run.sh
+
+qcheck:
+	sh tests/qcheck.sh
+
+qindex:
+	QINDEX=1 sh tests/qcheck.sh
+
+test: test-unit test-conf $(TEST_TARGETS)
+	@echo "test: all targets passed ($^)"
+
+# Runs every test-rt-* target listed in TEST_TARGETS; green when there are none.
+test-rt:
+	@rc=0; \
+	for t in $(filter test-rt-%,$(TEST_TARGETS)); do \
+	  $(MAKE) $$t || rc=1; \
+	done; \
+	exit $$rc
+
 clean:
 	rm -rf $(B)
 
-.PHONY: all clean
+.PHONY: all clean test-unit test-conf qcheck qindex test test-rt
 
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d)
+-include $(UNIT_BIN:%=%.d)
 -include mk/*.mk
