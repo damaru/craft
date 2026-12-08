@@ -1,0 +1,78 @@
+#include "pipeline.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "inject.h"
+
+static Stage stages[] = {
+    { NULL, NULL },
+};
+
+static void free_injects(Inject *inj, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        inject_free(&inj[i]);
+    free(inj);
+}
+
+int pipeline_run(Session *s) {
+    const Options *o = s->opt;
+    Inject *inj = NULL;
+    FileId *roots;
+    int status = 0;
+
+    if (o->nfiles == 0) {
+        fprintf(stderr, "safec: error: no input file\n");
+        return 2;
+    }
+
+    if (o->ninject) {
+        inj = xcalloc(o->ninject, sizeof *inj);
+        for (size_t i = 0; i < o->ninject; i++) {
+            char err[256];
+            if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
+                fprintf(stderr, "safec: error: %s\n", err);
+                free_injects(inj, i);
+                return 2;
+            }
+        }
+    }
+
+    roots = xmalloc(o->nfiles * sizeof *roots);
+    for (size_t i = 0; i < o->nfiles; i++) {
+        if (!sess_load(s, o->files[i], &roots[i])) {
+            free(roots);
+            free_injects(inj, o->ninject);
+            return 2;
+        }
+    }
+
+    for (size_t i = 0; i < o->ninject; i++) {
+        size_t len = 0;
+        (void)srcmap_text(s->map, roots[0], &len);
+        if (inj[i].off > len) {
+            fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+                    (unsigned)inj[i].off, o->files[0]);
+            free(roots);
+            free_injects(inj, o->ninject);
+            return 2;
+        }
+        inject_apply(s->diags, roots[0], &inj[i]);
+    }
+
+    for (size_t i = 0; i < o->nfiles && !status; i++) {
+        for (Stage *st = stages; st->run; st++)
+            if (st->run(s, roots[i])) {
+                status = 1;
+                break;
+            }
+    }
+
+    diags_print(s->diags, o->json ? stdout : stderr, o->json);
+    if (diags_count(s->diags, SEV_ERROR))
+        status = 1;
+
+    free(roots);
+    free_injects(inj, o->ninject);
+    return status;
+}
