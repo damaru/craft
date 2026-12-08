@@ -34,8 +34,12 @@ static void dump_list(FILE *out, const Ast *ast, NodeList l, const char *label,
 static void dump_node(FILE *out, const Ast *ast, const Node *n, const char *slot,
                       int depth, unsigned opts) {
     indent(out, depth);
-    if (slot)
-        fprintf(out, "%s: ", slot);
+    if (slot) {
+        if (strcmp(slot, "-") == 0)
+            fputs("- ", out);
+        else
+            fprintf(out, "%s: ", slot);
+    }
     if (opts & DUMP_IDS)
         fprintf(out, "#%u ", (unsigned)n->id);
     fputs(nk_name((NodeKind)n->kind), out);
