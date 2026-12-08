@@ -11,6 +11,7 @@ typedef struct {
     bool json, help, version, list_lints;
     bool lint_set[LINT_COUNT]; LintLevel lint[LINT_COUNT];
     /* M1 */
+    bool parse_only, dump_ast, dump_tokens, compiler_unit, eager, ids, spans;
     /* M2 */
 } Options;
 

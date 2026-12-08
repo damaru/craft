@@ -117,6 +117,6 @@ clean:
 
 .PHONY: all clean test-unit test-conf test-cli qcheck qindex test test-rt
 
--include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d)
+-include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(SAFEC_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)
 -include mk/*.mk

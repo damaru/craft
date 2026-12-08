@@ -63,6 +63,17 @@ static bool opt_inject(Options *o, const char *arg, FILE *err) {
     return true;
 }
 
+#define M1_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_bool(o, a, e, offsetof(Options, field)); }
+
+M1_BOOL(parse_only, parse_only)
+M1_BOOL(dump_ast, dump_ast)
+M1_BOOL(dump_tokens, dump_tokens)
+M1_BOOL(compiler_unit, compiler_unit)
+M1_BOOL(eager, eager)
+M1_BOOL(ids, ids)
+M1_BOOL(spans, spans)
+
 static const OptRow opt_table[] = {
     { "--version", false, opt_version, "print the version and exit" },
     { "--help", false, opt_help, "print this help and exit" },
@@ -70,6 +81,13 @@ static const OptRow opt_table[] = {
     { "--json", false, opt_json, "write diagnostics as NDJSON on stdout" },
     { "--lint", true, opt_lint, "set a lint level: NAME=LEVEL" },
     { "--inject-diag", true, opt_inject, "add a diagnostic at an offset (testing)" },
+    { "--parse-only", false, opt_parse_only, "stop after parsing" },
+    { "--dump-ast", false, opt_dump_ast, "print the AST after parsing" },
+    { "--dump-tokens", false, opt_dump_tokens, "print the token stream" },
+    { "--compiler-unit", false, opt_compiler_unit, "allow intrinsic declarations" },
+    { "--eager", false, opt_eager, "parse when-branches eagerly" },
+    { "--ids", false, opt_ids, "include node ids in ast dumps" },
+    { "--spans", false, opt_spans, "include spans in ast dumps" },
     { NULL, false, NULL, NULL },
 };
 

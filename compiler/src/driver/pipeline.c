@@ -5,8 +5,10 @@
 
 #include "cmds.h"
 #include "inject.h"
+#include "stage_parse.h"
 
 static Stage stages[] = {
+    { "parse", stage_parse },
     { NULL, NULL },
 };
 
