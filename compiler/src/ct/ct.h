@@ -1,0 +1,32 @@
+#ifndef SC_CT_CT_H
+#define SC_CT_CT_H
+
+#include "base.h"
+#include "sema/hir.h"
+#include "value.h"
+
+typedef struct CtCtx CtCtx;
+typedef struct CtCall CtCall;
+typedef struct CtArg CtArg;
+typedef struct Expansion { int pos_kind;
+                           const Node *call; HirDef *fn;
+                           HirScope *scope; uint32_t seq; HirUnit *unit; HirExpr *out_expr; HirTy *out_ty;
+                           HirStmts out_stmts; HirDefs out_items; } Expansion;
+typedef struct CtIntrinsic { const char *unit, *name; int (*fn)(CtCtx *, const CtCall *, struct CtVal *out); } CtIntrinsic;
+
+void ct_install(Sema *);
+int  ct_eval_expr(CtCtx *, const HirExpr *, struct CtVal *out);
+int  ct_eval_bool(CtCtx *, const HirExpr *, Pos at, bool *out);
+int  ct_call_fn(CtCtx *, HirDef *fn, const CtArg *args, uint32_t n, Pos call, struct CtVal *out);
+const CtIntrinsic *ct_intrinsic(const char *unit, const char *name);
+
+typedef int (*CtIntrinsicFn)(CtCtx *, const CtCall *, struct CtVal *out);
+int  ct_register_intrinsic(const char *unit, const char *name, CtIntrinsicFn);
+int  ct_eval_u64(Sema *, const HirExpr *, uint64_t *out);
+int  ct_eval_const(Sema *, HirDef *cnst, const struct CtVal **out);
+int  ct_call(Sema *, const HirDef *fn, const struct CtVal *args, uint32_t n, Pos at, struct CtVal *out);
+int  ct_splice_source(Sema *, const char *text, int cat, Pos at, struct CtVal *out);
+Sym  ct_gensym(Sema *, const char *hint);
+int  ct_fold_float(Sema *, const HirExpr *, int bits, uint64_t *ieee_bits_out);
+
+#endif

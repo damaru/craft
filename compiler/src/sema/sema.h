@@ -1,0 +1,46 @@
+#ifndef SC_SEMA_SEMA_H
+#define SC_SEMA_SEMA_H
+
+#include "base.h"
+#include "syntax/ast.h"
+#include "hir.h"
+
+typedef struct Expansion Expansion;
+typedef struct CtVal CtVal;
+struct TargetCfg;
+struct CcInfo;
+
+typedef struct SemaOpts {
+    const char **incdirs; uint32_t nincdirs; const char *std_dir; const char *out_dir;
+    const char *cc; const char **cflags; uint32_t ncflags;
+    const char **defs; uint32_t ndefs; const char **undefs; uint32_t nundefs;
+    const char **embed_allow; uint32_t nembed_allow; uint64_t embed_max;
+    uint64_t fuel; bool no_rebuild, test_mode, trace_io, json;
+    int stop_after;
+    struct TargetCfg *tcfg;
+    const struct CcInfo *cc_info;
+    const struct SemaPlugin *plugins; uint32_t nplugins;
+} SemaOpts;
+
+typedef struct SemaPlugin { const char *name; void (*install)(Sema *); } SemaPlugin;
+
+typedef struct SemaHooks {
+    int  (*eval_when)(Sema *, const Node *when, HirScope *scope, uint32_t seq, bool *take);
+    int  (*expand)(Sema *, struct Expansion *x);
+    int  (*eval_const)(Sema *, HirDef *cnst, const struct CtVal **out);
+    int  (*eval_len)(Sema *, const HirExpr *, uint64_t *out);
+    int  (*item_type)(Sema *, HirDef *);
+    int  (*expr_width)(Sema *, const HirExpr *, int *bits, bool *sgn);
+} SemaHooks;
+
+typedef enum Need { NEED_DECLARED, NEED_SIG, NEED_BODY, NEED_VALUE, NEED_TYPE } Need;
+
+Ast   *sema_ast(Sema *);
+Sema  *sema_new(const SemaOpts *);
+void   sema_set_hooks(Sema *, const SemaHooks *);
+void   sema_free(Sema *);
+HirUnit *sema_load_main(Sema *, const char *path);
+int    demand(Sema *, HirDef *, Need, Pos at);
+void   sema_diag(Sema *, Severity, unsigned code, Pos at, uint32_t hyg, const char *fmt, ...);
+
+#endif

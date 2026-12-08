@@ -106,8 +106,8 @@ typedef struct HirLit {                         /* decoded by hir_build_expr.c f
     Sym suffix;                                 /* literal type suffix, 0 if none */
 } HirLit;
 typedef struct HirArm { HirPat *pat; HirExpr *guard; HirExpr *body; HirScope *scope; Pos pos; } HirArm;   /* match arm */
-typedef struct HirCapture { HirDef *var; int mode; Pos pos; } HirCapture;  /* mode: CAP_COPY CAP_MOVE CAP_REF CAP_MUT (§7.6 use [...]) */
-enum { CAP_DEFAULT, CAP_COPY, CAP_MOVE, CAP_REF, CAP_MUT };
+typedef struct HirCapture { HirDef *var; int mode; Pos pos; } HirCapture;  /* mode: HCAP_COPY HCAP_MOVE HCAP_REF HCAP_MUT (§7.6 use [...]) */
+enum { HCAP_DEFAULT, HCAP_COPY, HCAP_MOVE, HCAP_REF, HCAP_MUT };   /* HCAP_*: CAP_* is M1's CaptureKind */
 
 struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Type *ty;
                HirDef *def; HirDef *via_alias; Sym name; uint32_t op; HirExpr *a, *b, *c; HirExprs list;
