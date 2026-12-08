@@ -61,6 +61,7 @@ const Node *p_requirement(Parser *p, bool pub) {
     n->name = p_ident(p);
     if (p_at(p, P_LPAREN))
         n->a = p_generics(p);
+    n->b = p_where(p);
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         if (p_at_kw(p, KW_FN)) {
@@ -103,7 +104,7 @@ const Node *p_satisfy(Parser *p) {
         }
     p_expect(p, P_RPAREN);
     n->list = p_freeze(p, &args);
-
+    n->b = p_where(p);
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         const Token *mt = p_peek(p);

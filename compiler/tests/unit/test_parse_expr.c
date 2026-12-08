@@ -31,7 +31,7 @@ int main(void) {
                "    - int \"1\" =1\n"
                "    - int \"2\" =2\n");
     CHECK_DUMP("i32", PC_TYPE, "path \"i32\"\n  segments:\n    - ident \"i32\"\n");
-    CHECK_DUMP("[i32]", PC_TYPE, "ty-slice\n  elem: path \"i32\"\n    segments:\n      - ident \"i32\"\n");
+    CHECK_DUMP("[]i32", PC_TYPE, "ty-slice\n  elem: path \"i32\"\n    segments:\n      - ident \"i32\"\n");
 
     CHECK(parse_err("1 +", PC_EXPR, &code, &line, &col));
     CHECK_EQ_INT(code, 114);

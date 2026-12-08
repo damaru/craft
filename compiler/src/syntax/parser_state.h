@@ -59,6 +59,10 @@ void p_buf_push(Parser *p, NodeBuf *b, const Node *n);
 NodeList p_freeze(Parser *p, NodeBuf *b);                          /* copy into the Ast arena */
 void p_enter(Parser *p);  void p_leave(Parser *p);                 /* depth guard */
 
+/* -- parse_import.c -- */
+const Node *p_import(Parser *p);                  /* at include/cinclude or use */
+bool p_import_ahead(Parser *p);
+
 /* -- parse_ct.c -- */
 const Node *p_when(Parser *p, ParseCat cat);       /* at `when`; expression position requires else (E114) */
 const Node *p_quote(Parser *p);                    /* at `quote` */

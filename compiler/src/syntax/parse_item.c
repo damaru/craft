@@ -1,12 +1,24 @@
 #include "parser_state.h"
 
+#include <string.h>
+
 #include "ast_priv.h"
 #include "codes.h"
 
+static bool lifetime_word(Parser *p, const Token *t) {
+    return t->kind == TK_IDENT &&
+           strcmp(node_text(p->ast, t->sym), "lifetime") == 0;
+}
+
 static bool generics_ahead(Parser *p) {
-    return p_at(p, P_LPAREN) && p_peekn(p, 1)->kind == TK_IDENT &&
-           p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON &&
-           p_peekn(p, 3)->kind == TK_KW && p_peekn(p, 3)->id == KW_TYPE;
+    const Token *t1 = p_peekn(p, 1), *t2 = p_peekn(p, 2), *t3 = p_peekn(p, 3);
+
+    if (!p_at(p, P_LPAREN))
+        return false;
+    if (t1->kind == TK_KW && t1->id == KW_CONST)
+        return t2->kind == TK_IDENT && t3->kind == TK_PUNCT && t3->id == P_COLON;
+    return t1->kind == TK_IDENT && t2->kind == TK_PUNCT && t2->id == P_COLON &&
+           ((t3->kind == TK_KW && t3->id == KW_TYPE) || lifetime_word(p, t3));
 }
 
 NodeList p_params(Parser *p) {
@@ -85,6 +97,7 @@ const Node *p_fn(Parser *p, bool pub) {
         p_take(p);
         n->flags |= NF_DIVERGES;
     }
+    n->d = p_where(p);
     p_contracts(p, &contracts);
     n->list2 = p_freeze(p, &contracts);
     if (p_at(p, P_LBRACE))
@@ -121,6 +134,7 @@ const Node *p_struct(Parser *p, bool pub) {
     n->name = p_ident(p);
     if (generics_ahead(p))
         n->a = p_generics(p);
+    n->b = p_where(p);
     if (p_accept(p, P_SEMI)) {
         n->flags |= NF_INTRINSIC;
         return p_end(p, n);
@@ -152,6 +166,7 @@ const Node *p_union(Parser *p, bool pub) {
     n->name = p_ident(p);
     if (generics_ahead(p))
         n->a = p_generics(p);
+    n->b = p_where(p);
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         const Token *ft = p_peek(p);
@@ -181,6 +196,7 @@ const Node *p_enum(Parser *p, bool pub) {
         n->a = p_generics(p);
     if (p_accept(p, P_COLON))
         n->c = p_type(p);
+    n->b = p_where(p);
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         const Token *vt = p_peek(p);
@@ -277,6 +293,8 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_decl(p, NK_VAR, pub);
     if (p_at_kw(p, KW_WHEN))
         return p_when(p, PC_ITEM);
+    if (p_import_ahead(p))
+        return p_import(p);
     if (p_at_kw(p, KW_EXTERN))
         return p_extern_block(p);
     if (p_at_kw(p, KW_TEST)) {
@@ -361,14 +379,81 @@ const Node *p_gparam(Parser *p) {
     const Token *t = p_peek(p);
     Node *n = p_node(p, NK_GPARAM, t);
 
+    if (p_accept_kw(p, KW_CONST)) {
+        n->aux = GP_CONST;
+        if (p_peek(p)->kind != TK_IDENT)
+            p_unexpected(p, "a const generic parameter");
+        n->name = p_ident(p);
+        p_expect(p, P_COLON);
+        n->a = p_type(p);
+        return p_end(p, n);
+    }
     if (t->kind != TK_IDENT)
         p_unexpected(p, "a generic parameter");
     n->name = p_ident(p);
     p_expect(p, P_COLON);
-    if (p_accept_kw(p, KW_TYPE))
+    if (p_accept_kw(p, KW_TYPE)) {
         n->aux = GP_TYPE;
-    else
+    } else if (p_at_word(p, intern(ast_interner(p->ast), "lifetime", 8))) {
+        p_take(p);
+        n->aux = GP_LIFETIME;
+        {
+            NodeBuf bounds = { 0 };
+
+            while (p_accept(p, P_PLUS)) {
+                const Token *b = p_peek(p);
+                Node *lt = p_node(p, NK_LIFETIME, b);
+
+                lt->name = p_ident(p);
+                p_buf_push(p, &bounds, p_end(p, lt));
+            }
+            n->list = p_freeze(p, &bounds);
+        }
+    } else {
         n->a = p_type(p);
+    }
+    return p_end(p, n);
+}
+
+const Node *p_where(Parser *p) {
+    const Token *t;
+    Node *n;
+    NodeBuf cs = { 0 };
+
+    if (!p_at_word(p, ast_words(p->ast)->where))
+        return NULL;
+    t = p_take(p);
+    for (;;) {
+        const Token *ct = p_peek(p);
+        Node *c;
+
+        if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_COLON) {
+            NodeBuf args = { 0 };
+            Node *ty;
+
+            c = p_node(p, NK_CONSTRAINT, ct);
+            c->flags |= NF_SUGAR;
+            p_take(p);
+            p_take(p);
+            c->a = p_path(p);
+            ty = p_node(p, NK_IDENT, ct);
+            ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
+                              strlen(node_text(p->ast, ct->sym)));
+            p_buf_push(p, &args, p_end(p, ty));
+            c->list = p_freeze(p, &args);
+        } else {
+            c = p_node(p, NK_CONSTRAINT, ct);
+            c->a = p_path(p);
+            if (p_at(p, P_LPAREN))
+                c->list = p_type_args(p);
+        }
+        p_buf_push(p, &cs, p_end(p, c));
+        if (!p_accept(p, P_COMMA))
+            break;
+    }
+    n = p_node(p, NK_WHERE, t);
+    n->list = p_freeze(p, &cs);
     return p_end(p, n);
 }
 

@@ -70,10 +70,9 @@ const Node *p_type(Parser *p) {
         }
         if (t->id == P_LBRACK) {
             p_take(p);
-            if (p_type_start(p_peek(p))) {
+            if (p_accept(p, P_RBRACK)) {
                 n = p_node(p, NK_TY_SLICE, t);
                 n->a = p_type(p);
-                p_expect(p, P_RBRACK);
             } else {
                 n = p_node(p, NK_TY_ARRAY, t);
                 n->a = p_expr(p);
