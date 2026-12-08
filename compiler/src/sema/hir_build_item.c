@@ -4,6 +4,7 @@
 
 #include "sema.h"
 #include "scope.h"
+#include "prelude.h"
 #include "ast_view.h"
 
 static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
@@ -11,7 +12,24 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
 
     if (!d || !d->name)
         return d;
+    if (sc->kind == 1 && !(sc->unit && sc->unit->provided)) {
+        ReservedClass r = prelude_reserved(s, d->name);
+        HirDef *pre = prelude_prim(s, d->name);
+
+        if (r == RS_ALWAYS)
+            sema_diag(s, SEV_ERROR, 209, d->pos, 0, "'%s' is reserved for a future primitive",
+                      intern_str(s->in, d->name, NULL));
+        else if (pre && pre->kind != DK_CTOR)
+            sema_diag(s, SEV_ERROR, 209, d->pos, 0, "'%s' is a prelude name",
+                      intern_str(s->in, d->name, NULL));
+    }
     clash = scope_declare(sc, d);
+    if (clash && clash->ast != d->ast && clash->pos.file == d->pos.file &&
+        ((clash->kind == DK_FN && d->kind == DK_CTFN) || (clash->kind == DK_CTFN && d->kind == DK_FN))) {
+        sema_diag(s, SEV_ERROR, 210, d->pos, 0, "'%s' is declared both as fn and fn @",
+                  intern_str(s->in, d->name, NULL));
+        return clash;
+    }
     if (clash) {
         if (clash->kind == DK_NONE || (clash->ast && clash->ast == d->ast)) {
             *clash = *d;                     /* pass-0 placeholder: keep the pointer stable */
@@ -161,6 +179,8 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     case NK_TEST:
         d = hdef_new(s, DK_TEST, 0, node_pos(n), sc->unit);
         d->ast = n;
+        if (n->a && n->a->kind != NK_STRING)
+            sema_diag(s, SEV_ERROR, 212, node_pos(n), 0, "a test name must be a string literal");
         return d;
     case NK_REQUIREMENT:
         d = hdef_new(s, DK_REQ, n->name, node_pos(n), sc->unit);

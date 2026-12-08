@@ -141,11 +141,23 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e->a = hir_expr(s, sc, seq, n->a);
         e->tyarg = hir_type(s, sc, n->b);
         return e;
-    case NK_DOT:
+    case NK_DOT: {
+        HirExpr *base = hir_expr(s, sc, seq, n->a);
+
         e = mk(s, HX_MEMBER, n);
         e->name = n->name;
-        e->a = hir_expr(s, sc, seq, n->a);
+        e->a = base;
+        if (base && (base->kind == HX_DEF || base->kind == HX_QUAL) && base->def) {
+            ResolvedPath rp;
+
+            if (resolve_member(s, base->def, n->name, node_pos(n), &rp) == 0) {
+                e->kind = HX_QUAL;
+                e->def = rp.def;
+                e->via_alias = rp.via_alias;
+            }
+        }
         return e;
+    }
     case NK_TUPLE_FIELD:
         e = mk(s, HX_MEMBER, n);
         e->op = (uint32_t)n->val;

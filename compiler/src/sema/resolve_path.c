@@ -14,11 +14,13 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
     if (!base)
         return NULL;
     switch (base->kind) {
-    case DK_MODULE:
-        if (base->as.mod.exp)
-            m = scope_member(base->as.mod.exp->pub, name);
+    case DK_MODULE: {
+        Exports *exp = base->as.mod.mod ? base->as.mod.mod->exp : base->as.mod.exp;
+
+        if (exp)
+            m = scope_member(exp->pub, name);
         if (!m) {
-            HirDef *priv = base->as.mod.exp ? scope_member(base->as.mod.exp->defscope, name) : NULL;
+            HirDef *priv = exp ? scope_member(exp->defscope, name) : NULL;
 
             if (priv && !(priv->flags & DF_PUB))
                 sema_diag(s, SEV_ERROR, 204, at, 0, "'%s' is private to its unit",
@@ -29,6 +31,7 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
             return NULL;
         }
         return m;
+    }
     case DK_STRUCT:
     case DK_UNION:
         return scope_member(base->as.agg.members, name);
@@ -91,6 +94,17 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
         out->def = def;
     }
     return out->def ? 0 : 1;
+}
+
+int resolve_member(Sema *s, HirDef *base, Sym name, Pos at, ResolvedPath *out) {
+    HirDef *d = member_of(s, base, name, at);
+
+    if (out) {
+        out->base = base;
+        out->def = d;
+        out->used = 2;
+    }
+    return d ? 0 : 1;
 }
 
 HirDef *res_assoc(Sema *s, const HirTy *head, Sym name) {

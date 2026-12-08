@@ -7,6 +7,7 @@ typedef struct ResolvedPath { HirDef *def; HirDef *via_alias; HirDef *base; uint
 
 int  resolve_path(Sema *, HirScope *, uint32_t seq, const Node *path, ResolvedPath *out);
 HirDef *res_assoc(Sema *, const HirTy *head, Sym name);
+int resolve_member(Sema *, HirDef *base, Sym name, Pos at, ResolvedPath *out);
 int  unit_process(Sema *, HirUnit *);
 HirTy   *hir_type(Sema *, HirScope *, const Node *);
 HirExpr *hir_expr(Sema *, HirScope *, uint32_t seq, const Node *);
@@ -17,6 +18,7 @@ HirDef *hir_item(Sema *, HirScope *, const Node *);
 
 /* pragma.c (b02): placement, duplicate and argument checks, E205-E208. */
 int pragma_file(Sema *, HirUnit *, const Node *pragma);
+int resolve_import(Sema *, HirUnit *, const Node *import);
 int pragma_item(Sema *, HirDef *, const Node *pragma);
 HirDef *hir_fn(Sema *, HirScope *, const Node *);
 HirStmt *hir_stmt(Sema *, HirScope *, const Node *);

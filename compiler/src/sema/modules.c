@@ -70,16 +70,17 @@ int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Po
         rc = try_dir(s, s->opts.incdirs[i], name, form, is_c, "include", out, &tried, &ntried, at);
     if (rc != 0 && s->opts.std_dir)
         rc = try_dir(s, s->opts.std_dir, name, form, is_c, "std", out, &tried, &ntried, at);
-    if (dir)
-        free(dir);
-
     if (rc != 0) {
         DiagId id = diag_add(s->diags, SEV_ERROR, 200, at, "cannot find module '%s'", name);
 
         for (uint32_t i = 0; i < ntried; i++)
             diag_note(s->diags, id, at, "searched %s", tried[i]);
+        if (dir)
+            free(dir);
         return -1;
     }
+    if (dir)
+        free(dir);
     out->tried = tried;
     out->ntried = ntried;
     return 0;
@@ -128,7 +129,7 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
         m->unit->scope = scope_new(s, NULL, 1);
         free(text);
         m->loading = false;
-        m->loaded = true;
+        m->loaded = false;          /* parsed, not yet processed */
     }
     s->mods[s->nmods++] = m;
     return m;

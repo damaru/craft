@@ -5,6 +5,7 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "interface.h"
 
 /* Pass 0 (R2-1): every top-level item written in the source is visible to
  * every signature and body, so names are reserved before any body is built. */
@@ -62,9 +63,43 @@ int unit_process(Sema *s, HirUnit *u) {
         return 0;
     if (!u->scope)
         u->scope = scope_new(s, NULL, 1);
+    if (u->mod && !u->mod->loading) {
+        u->mod->loading = true;
+        if (s->nunit_stack < 64)
+            s->unit_stack[s->nunit_stack++] = u->mod;
+        {
+            for (uint32_t i = 0; i < u->ast->list.n; i++)
+                if (u->ast->list.v[i] && u->ast->list.v[i]->kind == NK_IMPORT)
+                    (void)resolve_import(s, u, u->ast->list.v[i]);
+        }
+        s->nunit_stack--;
+        u->mod->loading = false;
+    }
     for (uint32_t i = 0; i < u->ast->list.n; i++)
         predeclare(s, u, u->ast->list.v[i]);
     hir_items(s, u, u->ast->list.v, u->ast->list.n);
+    if (u->mod) {
+        Exports *exp = u->mod->exp;
+
+        if (!exp) {
+            exp = arena_alloc(s->arena, sizeof *exp);
+            memset(exp, 0, sizeof *exp);
+            exp->pub = scope_new(s, NULL, 1);
+            exp->defscope = scope_new(s, NULL, 1);
+            exp->hidden = (HirDefs){ NULL, 0 };
+            exp->ctclosure = (HirDefs){ NULL, 0 };
+            u->mod->exp = exp;
+        }
+        for (uint32_t i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+
+            if (!d || !d->name)
+                continue;
+            scope_declare(exp->defscope, d);
+            if (d->flags & DF_PUB)
+                scope_declare(exp->pub, d);
+        }
+    }
     u->failed = diags_count(s->diags, SEV_ERROR) > 0;
     return u->failed ? 1 : 0;
 }

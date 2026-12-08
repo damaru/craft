@@ -131,8 +131,13 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st = mk(s, HS_BLOCK, n);
         st->then = hir_block(s, sc, n);
         return st;
+    case NK_TEST:
+        sema_diag(s, SEV_ERROR, 213, node_pos(n), 0, "a test item must be at item level");
+        st = mk(s, HS_ITEM, n);
+        st->def = hir_item(s, sc, n);
+        return st;
     case NK_FN: case NK_STRUCT: case NK_UNION: case NK_ENUM: case NK_TYPE_ALIAS:
-    case NK_CONST: case NK_VAR: case NK_EXTERN: case NK_TEST: case NK_REQUIREMENT:
+    case NK_CONST: case NK_VAR: case NK_EXTERN: case NK_REQUIREMENT:
     case NK_LAW: case NK_SATISFY: case NK_IMPORT: case NK_PRAGMA: case NK_ITEM_CALL:
         st = mk(s, HS_ITEM, n);
         st->def = hir_item(s, sc, n);

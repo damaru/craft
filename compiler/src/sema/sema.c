@@ -113,6 +113,28 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
     memset(u, 0, sizeof *u);
     u->file = f;
     u->ast = file;
+    {
+        struct Module *m = arena_alloc(s->arena, sizeof *m);
+        char *real = fs_realpath(path);
+
+        memset(m, 0, sizeof *m);
+        m->path = arena_strndup(s->arena, path, strlen(path));
+        m->real = real ? arena_strndup(s->arena, real, strlen(real)) : m->path;
+        m->root = "file";
+        m->rel = m->path;
+        m->unit = u;
+        m->loaded = true;
+        free(real);
+        u->mod = m;
+        if (s->nmods == s->capmods) {
+            uint32_t cap = s->capmods ? s->capmods * 2 : 8;
+            struct Module **v = xrealloc(s->mods, cap * sizeof *v);
+
+            s->mods = v;
+            s->capmods = cap;
+        }
+        s->mods[s->nmods++] = m;
+    }
     if (s->nunits == s->capunits) {
         uint32_t cap = s->capunits ? s->capunits * 2 : 8;
         HirUnit **v = xrealloc(s->units, cap * sizeof *v);
