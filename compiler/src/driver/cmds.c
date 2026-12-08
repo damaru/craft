@@ -21,6 +21,11 @@ static const Cmd cmd_table[] = {
     { NULL, NULL, NULL },
 };
 
+const Cmd *cmd_next(const Cmd *prev) {
+    const Cmd *next = prev ? prev + 1 : cmd_table;
+    return next->name ? next : NULL;
+}
+
 const Cmd *cmd_find(const char *name) {
     for (const Cmd *c = cmd_table; c->name; c++)
         if (strcmp(c->name, name) == 0)
