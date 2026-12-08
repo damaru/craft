@@ -1,0 +1,2 @@
+// expect: E106 line 2
+fn f(a: i32, b: i32, c: i32) -> bool { return a < b < c; }

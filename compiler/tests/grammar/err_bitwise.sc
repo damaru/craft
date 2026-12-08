@@ -1,0 +1,2 @@
+// expect: E108 line 2
+fn f(a: i32, b: i32, c: i32) -> i32 { return a & b | c; }
