@@ -61,6 +61,16 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
+        if (t->kind == TK_PUNCT && t->id == P_DOT && p_peekn(p, 1)->kind == TK_INT) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_TUPLE_FIELD, t);
+            n->a = e;
+            n->val = p_take(p)->val;
+            e = p_end(p, n);
+            continue;
+        }
         if (t->kind == TK_PUNCT && t->id == P_DOT && p_peekn(p, 1)->kind == TK_IDENT) {
             Node *n;
 

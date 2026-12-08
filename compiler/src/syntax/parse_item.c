@@ -40,9 +40,20 @@ NodeList p_params(Parser *p) {
             const Token *t = p_peek(p);
             Node *pa = p_node(p, NK_PARAM, t);
 
+            if (p_accept_kw(p, KW_CONST)) {
+                pa->kind = NK_GPARAM;
+                pa->aux = GP_CONST;
+                pa->name = p_ident(p);
+                p_expect(p, P_COLON);
+                pa->a = p_type(p);
+                p_buf_push(p, &out, p_end(p, pa));
+                if (!p_accept(p, P_COMMA))
+                    break;
+                continue;
+            }
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
-            if (t->kind == TK_IDENT)
+            if (p_peek(p)->kind == TK_IDENT)
                 pa->name = p_ident(p);
             else if (!p_at(p, P_COMMA) && !p_at(p, P_RPAREN))
                 p_unexpected(p, "a parameter");
@@ -59,6 +70,14 @@ NodeList p_params(Parser *p) {
             p_buf_push(p, &out, p_end(p, pa));
             if (!p_accept(p, P_COMMA))
                 break;
+            if (p_at(p, P_ELLIPSIS)) {
+                const Token *et = p_take(p);
+                Node *mark = p_node(p, NK_PARAM, et);
+
+                mark->flags |= NF_VARIADIC;
+                p_buf_push(p, &out, p_end(p, mark));
+                break;
+            }
         }
     p_expect(p, P_RPAREN);
     return p_freeze(p, &out);
@@ -98,7 +117,12 @@ const Node *p_fn(Parser *p, bool pub) {
             n->name = p_ident(p);
         }
     }
-    if (two_groups(p)) {
+    if (p_at(p, P_LPAREN) && p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_ELLIPSIS) {
+        p_take(p);
+        p_take(p);
+        p_expect(p, P_RPAREN);
+        n->flags |= NF_VARIADIC;
+    } else if (two_groups(p)) {
         NodeList gen = p_generics(p)->list;
         NodeList par = p_params(p);
         uint32_t total = gen.n + par.n;
@@ -181,6 +205,8 @@ const Node *p_struct(Parser *p, bool pub) {
         const Token *ft = p_peek(p);
         Node *f = p_node(p, NK_FIELD, ft);
 
+        if (p_accept_kw(p, KW_PUB))
+            f->flags |= NF_PUB;
         f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_type(p);
@@ -209,6 +235,8 @@ const Node *p_union(Parser *p, bool pub) {
         const Token *ft = p_peek(p);
         Node *f = p_node(p, NK_FIELD, ft);
 
+        if (p_accept_kw(p, KW_PUB))
+            f->flags |= NF_PUB;
         f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_type(p);
@@ -369,13 +397,50 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_law(p, pub, false);
     if (p_at(p, P_AT))
         p_fail(p, E_112, p_peek(p), "'@' is only valid after 'fn'");
+    if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+        (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT)) {
+        const Token *t = p_peek(p);
+        Node *n = p_node(p, NK_ITEM_CALL, t);
+
+        n->a = p_postfix(p);
+        p_expect(p, P_SEMI);
+        return p_end(p, n);
+    }
     p_unexpected(p, "an item");
+}
+
+static const Node *pragma_item(Parser *p) {
+    const Token *pt = p_take(p);
+    Node *n = p_node(p, NK_PRAGMA, pt);
+    NodeBuf args = { 0 };
+
+    p_expect(p, P_LPAREN);
+    if (!p_at(p, P_RPAREN))
+        for (;;) {
+            p_buf_push(p, &args, p_expr(p));
+            if (!p_accept(p, P_COMMA))
+                break;
+        }
+    p_expect(p, P_RPAREN);
+    n->list = p_freeze(p, &args);
+    if (n->list.n == 1 && n->list.v[0]->kind == NK_IDENT)
+        n->name = n->list.v[0]->name;
+    return n;
 }
 
 const Node *p_item(Parser *p) {
     bool pub = p_accept_kw(p, KW_PUB);
     bool unsafe = p_accept_kw(p, KW_UNSAFE);
     const Node *n;
+    NodeBuf pragmas = { 0 };
+
+    while (p_at_word(p, ast_words(p->ast)->pragma)) {
+        const Node *pr = pragma_item(p);
+
+        if (p_accept(p, P_SEMI))
+            return p_end(p, (Node *)pr);
+        p_buf_push(p, &pragmas, pr);
+    }
 
     if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
         p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
@@ -389,9 +454,15 @@ const Node *p_item(Parser *p) {
         (void)t;
         return fn;
     }
+    if (!pub)
+        pub = p_accept_kw(p, KW_PUB);
+    if (!unsafe)
+        unsafe = p_accept_kw(p, KW_UNSAFE);
     n = p_item_body(p, pub);
     if (unsafe)
         ((Node *)n)->flags |= NF_UNSAFE;
+    if (pragmas.n)
+        ((Node *)n)->pragmas = p_freeze(p, &pragmas);
     return n;
 }
 

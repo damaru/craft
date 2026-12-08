@@ -160,6 +160,20 @@ size_t lex_char(LexCtx *c, size_t i) {
         if (t[i] == '\\') {
             if (escape(c, &i, &e, 1))
                 cp = e;
+        } else if ((unsigned char)t[i] >= 0x80) {
+            size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+            unsigned v = 0;
+
+            if (u == 0) {
+                lex_err(c, E_100, i, "invalid UTF-8 in character literal");
+                i++;
+            } else {
+                v = (unsigned char)t[i] & (u == 2 ? 0x1f : u == 3 ? 0x0f : 0x07);
+                for (size_t k = 1; k < u; k++)
+                    v = (v << 6) | ((unsigned char)t[i + k] & 0x3f);
+                i += u;
+            }
+            cp = v;
         } else {
             cp = (unsigned char)t[i++];
         }

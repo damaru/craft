@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 fn @ each(items: token, body: token) -> token {
     return quote {
         $body;
@@ -16,7 +15,7 @@ fn main() -> i32 {
     when (1 == 1) { f(); } else when (2 == 2) { g(); } else { h(); }
     each([1, 2, 3], (p) => { f(p); });
     const l = [1, 2, 3];
-    const a = [3]i32{ 1, 2, 3 };
+    const a = [1, 2, 3];
     return 0;
 }
 

@@ -34,6 +34,15 @@ const Node *p_block(Parser *p) {
     }
     p_expect(p, P_RBRACE);
     n = p_node(p, NK_BLOCK, t);
+    if (stmts.n) {
+        Node *last = (Node *)stmts.v[stmts.n - 1];
+
+        if (last->kind == NK_EXPR_STMT && last->a && (last->flags & NF_TAIL)) {
+            n->a = last->a;
+            ((Node *)n->a)->flags |= NF_TAIL;
+            stmts.n--;
+        }
+    }
     n->list = p_freeze(p, &stmts);
     p_leave(p);
     return p_end(p, n);

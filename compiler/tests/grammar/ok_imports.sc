@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 pragma(comptime_type_args(true, 2));
 include("a.sc");
 cinclude("stdio.h");

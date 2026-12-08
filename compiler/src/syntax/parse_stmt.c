@@ -26,6 +26,11 @@ const Node *p_stmt(Parser *p) {
     const Token *t = p_peek(p);
 
     p_enter(p);
+    if (t->kind == TK_PUNCT && t->id == P_SEMI) {
+        p_take(p);
+        p_leave(p);
+        return NULL;
+    }
     p_check_foreign_word(p, t);
     if (t->kind == TK_KW && (t->id == KW_FN || t->id == KW_STRUCT || t->id == KW_UNION ||
                              t->id == KW_ENUM || t->id == KW_TYPE || t->id == KW_TEST ||
@@ -122,6 +127,24 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return p_end(p, n);
     }
+    if (t->kind == TK_KW && t->id == KW_ASM) {
+        const Token *at = p_take(p);
+        Node *n = p_node(p, NK_ASM, at);
+        NodeBuf ops = { 0 };
+
+        p_expect(p, P_LPAREN);
+        if (!p_at(p, P_RPAREN))
+            for (;;) {
+                p_buf_push(p, &ops, p_expr(p));
+                if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
+                    break;
+            }
+        p_expect(p, P_RPAREN);
+        p_expect(p, P_SEMI);
+        n->list = p_freeze(p, &ops);
+        p_leave(p);
+        return p_end(p, n);
+    }
     if (t->kind == TK_KW && t->id == KW_GOTO) {
         Node *n;
 
@@ -164,21 +187,30 @@ const Node *p_stmt(Parser *p) {
                 n->aux = (uint16_t)aop;
                 n->a = e;
                 n->b = p_expr(p);
-                p_expect(p, P_SEMI);
+                if (!p_at(p, P_RPAREN) && !p_at(p, P_RBRACE))
+                    p_expect(p, P_SEMI);
                 p_leave(p);
                 return p_end(p, n);
             }
         }
-        if (!p_accept(p, P_SEMI)) {
-            bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
-                            e->kind == NK_BLOCK || e->kind == NK_IF ||
-                            e->kind == NK_MATCH;
+        {
+            bool tail = false;
 
-            if (!blockish)
-                p_expect(p, P_SEMI);
+            if (!p_accept(p, P_SEMI)) {
+                bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
+                                e->kind == NK_BLOCK || e->kind == NK_IF ||
+                                e->kind == NK_MATCH;
+
+                if (!blockish && !p_at(p, P_RBRACE) && !p_at(p, P_RPAREN))
+                    p_expect(p, P_SEMI);
+                else if (!blockish)
+                    tail = true;
+            }
+            n = p_node(p, NK_EXPR_STMT, t);
+            n->a = e;
+            if (tail)
+                n->flags |= NF_TAIL;
         }
-        n = p_node(p, NK_EXPR_STMT, t);
-        n->a = e;
         p_leave(p);
         return p_end(p, n);
     }

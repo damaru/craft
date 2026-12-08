@@ -68,6 +68,16 @@ const Node *p_type(Parser *p) {
             p_leave(p);
             return inner;
         }
+        if (t->id == P_ANDAND) {
+            Node *outer = p_node(p, NK_TY_PREFIX, t);
+
+            p_take(p);
+            outer->aux = TYPFX_AMP;
+            outer->name = intern(ast_interner(p->ast), "&", 1);
+            outer->a = p_type(p);
+            p_leave(p);
+            return p_end(p, outer);
+        }
         if (t->id == P_LBRACK) {
             p_take(p);
             if (p_accept(p, P_RBRACK)) {
@@ -91,7 +101,7 @@ const Node *p_type(Parser *p) {
             } else {
                 for (;;) {
                     p_buf_push(p, &elems, p_type(p));
-                    if (!p_accept(p, P_COMMA))
+                    if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
                         break;
                 }
                 p_expect(p, P_RPAREN);
@@ -100,18 +110,33 @@ const Node *p_type(Parser *p) {
                 n = p_node(p, NK_TY_FN, t);
                 n->list = p_freeze(p, &elems);
                 n->a = p_type(p);
-            } else if (elems.n == 1) {
-                Node *e = (Node *)elems.v[0];
-
-                e->flags |= NF_PAREN;
                 p_leave(p);
-                return e;
-            } else {
-                n = p_node(p, NK_TY_TUPLE, t);
-                n->list = p_freeze(p, &elems);
+                return p_end(p, n);
             }
-            p_leave(p);
-            return p_end(p, n);
+            {
+                Node *core;
+
+                if (elems.n == 1) {
+                    core = (Node *)elems.v[0];
+                    core->flags |= NF_PAREN;
+                } else {
+                    core = p_node(p, NK_TY_TUPLE, t);
+                    core->list = p_freeze(p, &elems);
+                }
+                p_end(p, core);
+                if (p_at_kw(p, KW_OR)) {
+                    Node *res;
+
+                    p_take(p);
+                    res = p_node(p, NK_TY_RESULT, t);
+                    res->a = core;
+                    res->b = p_type(p);
+                    p_leave(p);
+                    return p_end(p, res);
+                }
+                p_leave(p);
+                return core;
+            }
         }
         break;
     case TK_KW:
@@ -135,8 +160,9 @@ const Node *p_type(Parser *p) {
         bool prefix = false;
 
         for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
-            if (strcmp(text, words[i]) == 0 && (p_at(p, P_LPAREN) || p_peekn(p, 1)->kind != TK_PUNCT ||
-                                                p_peekn(p, 1)->id == P_COLON))
+            if (strcmp(text, words[i]) == 0 &&
+                ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN) ||
+                 p_peekn(p, 1)->kind != TK_PUNCT || p_peekn(p, 1)->id == P_COLON))
                 prefix = true;
         if (prefix) {
             p_take(p);
@@ -171,6 +197,13 @@ const Node *p_type(Parser *p) {
         p_leave(p);
         return path;
         }
+    }
+    if (t->kind == TK_KW && t->id == KW_STATIC) {
+        p_take(p);
+        n = p_node(p, NK_LIFETIME, t);
+        n->name = intern(ast_interner(p->ast), "static", 6);
+        p_leave(p);
+        return p_end(p, n);
     }
     if (t->kind == TK_KW && t->id == KW_CONST) {
         p_take(p);

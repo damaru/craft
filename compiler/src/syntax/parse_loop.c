@@ -47,6 +47,23 @@ const Node *p_for(Parser *p) {
     }
 
     n = p_node(p, NK_FOR_C, t);
+    if (p_accept(p, P_LPAREN)) {
+        if (!p_at(p, P_SEMI))
+            n->a = p_stmt(p);
+        else
+            p_take(p);
+        if (!p_at(p, P_SEMI))
+            n->b = p_cond_expr(p);
+        p_expect(p, P_SEMI);
+        if (!p_at(p, P_RPAREN))
+            n->c = p_stmt(p);
+        else
+            p_take(p);
+        if (p_at(p, P_RPAREN))
+            p_take(p);
+        n->d = p_block(p);
+        return p_end(p, n);
+    }
     if (p_at(p, P_SEMI)) {
         p_take(p);
     } else {

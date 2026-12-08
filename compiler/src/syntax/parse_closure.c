@@ -99,7 +99,7 @@ const Node *p_paren(Parser *p) {
     if (!p_at(p, P_RPAREN))
         for (;;) {
             p_buf_push(p, &elems, p_expr(p));
-            if (!p_accept(p, P_COMMA))
+            if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
                 break;
         }
     p_expect(p, P_RPAREN);

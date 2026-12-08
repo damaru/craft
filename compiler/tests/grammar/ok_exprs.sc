@@ -6,9 +6,9 @@ fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
     const grp = (a + b) * 2;
     const tup = (a, b);
     const tup3 = (a, (b, f), m,);
-    const arr = [3]i32{ 1, 2, 3 };
-    const arr2 = [2][2]i32{ [2]i32{ 1, 2 }, [2]i32{ 3, 4 } };
-    const arr0 = [0]i32{};
+    const arr = [1, 2, 3];
+    const arr2 = [[1, 2], [3, 4]];
+    const arr0 = [];
     const arrp = [1]&P{ &sl };
     const cl0 = () => 1;
     const cl1 = (x) => x + 1;

@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 struct P { x: i32, y: i32 }
 
 fn main() -> i32 {

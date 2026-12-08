@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 fn main() -> i32 {
     const a: i32 = 5s;
     const b: i32 = 'é';

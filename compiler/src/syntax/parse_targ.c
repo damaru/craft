@@ -17,7 +17,28 @@ static bool operator_next(const Token *t) {
     }
 }
 
+static const Node *dyn_bound(Parser *p) {
+    const Token *t = p_peek(p);
+    Node *n = p_node(p, NK_DYN_BOUND, t);
+    NodeBuf bounds = { 0 };
+
+    for (;;) {
+        const Token *b = p_peek(p);
+        const Node *item = b->kind == TK_KW && b->id == KW_STATIC ? p_type(p) : p_path(p);
+
+        p_buf_push(p, &bounds, item);
+        if (!p_accept(p, P_PLUS))
+            break;
+        if (p_peek(p)->kind != TK_IDENT && !(p_peek(p)->kind == TK_KW && p_peek(p)->id == KW_STATIC))
+            break;
+    }
+    n->list = p_freeze(p, &bounds);
+    return p_end(p, n);
+}
+
 const Node *p_type_arg(Parser *p) {
+    if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_PLUS)
+        return dyn_bound(p);
     if (p_peek(p)->kind == TK_IDENT && operator_next(p_peekn(p, 1)))
         return p_expr(p);
     if (p_type_start(p_peek(p)))
