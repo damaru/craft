@@ -208,7 +208,6 @@ TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
         if (ch == '@') {
             Token *tok;
 
-            lex_err(&c, E_112, start, "'@' is only valid in an item declaration");
             i++;
             tok = lex_push(&c, TK_PUNCT, start, i);
             tok->id = (uint8_t)P_AT;

@@ -16,14 +16,24 @@ NodeList p_params(Parser *p) {
     if (!p_at(p, P_RPAREN))
         for (;;) {
             const Token *t = p_peek(p);
-            Node *pa;
+            Node *pa = p_node(p, NK_PARAM, t);
 
-            if (t->kind != TK_IDENT)
-                p_unexpected(p, "a parameter name");
-            pa = p_node(p, NK_PARAM, t);
-            pa->name = p_ident(p);
-            p_expect(p, P_COLON);
-            pa->a = p_type(p);
+            if (p_accept_kw(p, KW_VAR))
+                pa->flags |= NF_VAR;
+            if (t->kind == TK_IDENT)
+                pa->name = p_ident(p);
+            else if (!p_at(p, P_COMMA) && !p_at(p, P_RPAREN))
+                p_unexpected(p, "a parameter");
+            if (p_accept(p, P_COLON)) {
+                if (p_accept_kw(p, KW_TYPE)) {
+                    pa->kind = NK_GPARAM;
+                    pa->aux = GP_TYPE;
+                } else {
+                    if (p_accept(p, P_ELLIPSIS))
+                        pa->flags |= NF_REST;
+                    pa->a = p_type(p);
+                }
+            }
             p_buf_push(p, &out, p_end(p, pa));
             if (!p_accept(p, P_COMMA))
                 break;
@@ -35,17 +45,46 @@ NodeList p_params(Parser *p) {
 const Node *p_fn(Parser *p, bool pub) {
     const Token *t = p_expect_kw(p, KW_FN);
     Node *n = p_node(p, NK_FN, t);
+    NodeBuf contracts = { 0 };
 
     if (pub)
         n->flags |= NF_PUB;
+    if (p_accept(p, P_AT))
+        n->flags |= NF_CT;
+    if (p_accept_kw(p, KW_UNSAFE))
+        n->flags |= NF_UNSAFE;
     if (p_peek(p)->kind != TK_IDENT)
         p_unexpected(p, "a function name");
     n->name = p_ident(p);
-    if (generics_ahead(p))
-        n->a = p_generics(p);
+    {
+        bool head_params = false;
+
+        if (generics_ahead(p) && p->close) {
+            uint32_t close = p->close[p->i];
+
+            head_params = close != UINT32_MAX && close + 1 < p->n &&
+                          p->t[close + 1].kind == TK_PUNCT && p->t[close + 1].id == P_DOT;
+        }
+        if (head_params || p_at(p, P_DOT)) {
+            Node *head = p_node(p, NK_TYPE_HEAD, t);
+
+            head->name = n->name;
+            if (head_params)
+                head->a = p_generics(p);
+            p_expect(p, P_DOT);
+            n->a = head;
+            n->name = p_ident(p);
+        }
+    }
     n->list = p_params(p);
     if (p_accept(p, P_ARROW))
         n->b = p_type(p);
+    else if (p_at_word(p, ast_words(p->ast)->diverges)) {
+        p_take(p);
+        n->flags |= NF_DIVERGES;
+    }
+    p_contracts(p, &contracts);
+    n->list2 = p_freeze(p, &contracts);
     if (p_at(p, P_LBRACE))
         n->c = p_block(p);
     else
@@ -101,74 +140,30 @@ const Node *p_struct(Parser *p, bool pub) {
     return p_end(p, n);
 }
 
-const Node *p_item_body(Parser *p, bool pub) {
-    if (p_at_kw(p, KW_FN))
-        return p_fn(p, pub);
-    if (p_at_kw(p, KW_STRUCT))
-        return p_struct(p, pub);
-    if (p_at_kw(p, KW_UNION))
-        return p_union(p, pub);
-    if (p_at_kw(p, KW_ENUM))
-        return p_enum(p, pub);
-    if (p_at_kw(p, KW_TYPE))
-        return p_type_alias(p, pub);
-    if (p_at_kw(p, KW_WHEN))
-        return p_when(p, PC_ITEM);
-    if (p_at_kw(p, KW_CONST))
-        return p_decl(p, NK_CONST, pub);
-    if (p_at_kw(p, KW_VAR))
-        return p_decl(p, NK_VAR, pub);
-    p_unexpected(p, "an item");
-}
+const Node *p_union(Parser *p, bool pub) {
+    const Token *t = p_expect_kw(p, KW_UNION);
+    Node *n = p_node(p, NK_UNION, t);
+    NodeBuf fields = { 0 };
 
-const Node *p_item(Parser *p) {
-    bool pub = p_accept_kw(p, KW_PUB);
-
-    return p_item_body(p, pub);
-}
-
-const Node *p_file(Parser *p) {
-    const Token *t = p_peek(p);
-    NodeBuf items = { 0 };
-    Node *n;
-
-    while (p_peek(p)->kind != TK_EOF)
-        p_buf_push(p, &items, p_item(p));
-    n = p_node(p, NK_FILE, t);
-    n->list = p_freeze(p, &items);
-    n->span.hi = p_prev(p)->hi;
-    return n;
-}
-
-const Node *p_gparam(Parser *p) {
-    const Token *t = p_peek(p);
-    Node *n = p_node(p, NK_GPARAM, t);
-
-    if (t->kind != TK_IDENT)
-        p_unexpected(p, "a generic parameter");
+    if (pub)
+        n->flags |= NF_PUB;
     n->name = p_ident(p);
-    p_expect(p, P_COLON);
-    if (p_accept_kw(p, KW_TYPE))
-        n->aux = GP_TYPE;
-    else
-        n->a = p_type(p);
-    return p_end(p, n);
-}
+    if (generics_ahead(p))
+        n->a = p_generics(p);
+    p_expect(p, P_LBRACE);
+    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+        const Token *ft = p_peek(p);
+        Node *f = p_node(p, NK_FIELD, ft);
 
-const Node *p_generics(Parser *p) {
-    const Token *t = p_expect(p, P_LPAREN);
-    NodeBuf gs = { 0 };
-    Node *n;
-
-    if (!p_at(p, P_RPAREN))
-        for (;;) {
-            p_buf_push(p, &gs, p_gparam(p));
-            if (!p_accept(p, P_COMMA))
-                break;
-        }
-    p_expect(p, P_RPAREN);
-    n = p_node(p, NK_GENERICS, t);
-    n->list = p_freeze(p, &gs);
+        f->name = p_ident(p);
+        p_expect(p, P_COLON);
+        f->a = p_type(p);
+        p_buf_push(p, &fields, p_end(p, f));
+        if (!p_accept(p, P_COMMA))
+            break;
+    }
+    p_expect(p, P_RBRACE);
+    n->list = p_freeze(p, &fields);
     return p_end(p, n);
 }
 
@@ -214,33 +209,6 @@ const Node *p_enum(Parser *p, bool pub) {
     return p_end(p, n);
 }
 
-const Node *p_union(Parser *p, bool pub) {
-    const Token *t = p_expect_kw(p, KW_UNION);
-    Node *n = p_node(p, NK_UNION, t);
-    NodeBuf fields = { 0 };
-
-    if (pub)
-        n->flags |= NF_PUB;
-    n->name = p_ident(p);
-    if (generics_ahead(p))
-        n->a = p_generics(p);
-    p_expect(p, P_LBRACE);
-    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
-        const Token *ft = p_peek(p);
-        Node *f = p_node(p, NK_FIELD, ft);
-
-        f->name = p_ident(p);
-        p_expect(p, P_COLON);
-        f->a = p_type(p);
-        p_buf_push(p, &fields, p_end(p, f));
-        if (!p_accept(p, P_COMMA))
-            break;
-    }
-    p_expect(p, P_RBRACE);
-    n->list = p_freeze(p, &fields);
-    return p_end(p, n);
-}
-
 const Node *p_type_alias(Parser *p, bool pub) {
     const Token *t = p_expect_kw(p, KW_TYPE);
     Node *n = p_node(p, NK_TYPE_ALIAS, t);
@@ -253,5 +221,143 @@ const Node *p_type_alias(Parser *p, bool pub) {
     p_expect(p, P_ASSIGN);
     n->b = p_type(p);
     p_expect(p, P_SEMI);
+    return p_end(p, n);
+}
+
+const Node *p_extern_block(Parser *p) {
+    const Token *t = p_expect_kw(p, KW_EXTERN);
+    Node *n = p_node(p, NK_EXTERN, t);
+    NodeBuf members = { 0 };
+
+    if (p_peek(p)->kind == TK_STRING)
+        n->name = p_take(p)->sym;
+    p_expect(p, P_LBRACE);
+    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+        if (p_at_kw(p, KW_FN)) {
+            const Node *fn = p_fn(p, false);
+
+            ((Node *)fn)->flags |= NF_FOREIGN;
+            p_buf_push(p, &members, fn);
+        } else if (p_at_kw(p, KW_TYPE)) {
+            const Token *tt = p_take(p);
+            Node *ft = p_node(p, NK_FOREIGN_TYPE, tt);
+
+            ft->name = p_ident(p);
+            p_expect(p, P_SEMI);
+            p_buf_push(p, &members, p_end(p, ft));
+        } else {
+            p_unexpected(p, "a foreign member");
+        }
+    }
+    p_expect(p, P_RBRACE);
+    n->list = p_freeze(p, &members);
+    return p_end(p, n);
+}
+
+const Node *p_item_body(Parser *p, bool pub) {
+    const Words *w = ast_words(p->ast);
+
+    if (p_at_kw(p, KW_FN))
+        return p_fn(p, pub);
+    if (p_at_kw(p, KW_STRUCT))
+        return p_struct(p, pub);
+    if (p_at_kw(p, KW_UNION))
+        return p_union(p, pub);
+    if (p_at_kw(p, KW_ENUM))
+        return p_enum(p, pub);
+    if (p_at_kw(p, KW_TYPE))
+        return p_type_alias(p, pub);
+    if (p_at_kw(p, KW_CONST))
+        return p_decl(p, NK_CONST, pub);
+    if (p_at_kw(p, KW_VAR))
+        return p_decl(p, NK_VAR, pub);
+    if (p_at_kw(p, KW_WHEN))
+        return p_when(p, PC_ITEM);
+    if (p_at_kw(p, KW_EXTERN))
+        return p_extern_block(p);
+    if (p_at_kw(p, KW_TEST)) {
+        const Token *t = p_take(p);
+        Node *n = p_node(p, NK_TEST, t);
+
+        n->a = p_expr(p);
+        n->b = p_block(p);
+        return p_end(p, n);
+    }
+    if (p_at_word(p, w->requirement))
+        return p_requirement(p, pub);
+    if (p_at_word(p, w->satisfy))
+        return p_satisfy(p);
+    if (p_at_word(p, w->law))
+        return p_law(p, pub, false);
+    if (p_at(p, P_AT))
+        p_fail(p, E_112, p_peek(p), "'@' is only valid after 'fn'");
+    p_unexpected(p, "an item");
+}
+
+const Node *p_item(Parser *p) {
+    bool pub = p_accept_kw(p, KW_PUB);
+    bool unsafe = p_accept_kw(p, KW_UNSAFE);
+    const Node *n;
+
+    if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
+        p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
+        const Token *t = p_take(p);
+        const char *abi = node_text(p->ast, p_take(p)->sym);
+        Node *fn;
+
+        (void)abi;
+        fn = (Node *)p_fn(p, pub);
+        fn->flags |= NF_EXPORT;
+        (void)t;
+        return fn;
+    }
+    n = p_item_body(p, pub);
+    if (unsafe)
+        ((Node *)n)->flags |= NF_UNSAFE;
+    return n;
+}
+
+const Node *p_file(Parser *p) {
+    const Token *t = p_peek(p);
+    NodeBuf items = { 0 };
+    Node *n;
+
+    while (p_peek(p)->kind != TK_EOF)
+        p_buf_push(p, &items, p_item(p));
+    n = p_node(p, NK_FILE, t);
+    n->list = p_freeze(p, &items);
+    n->span.hi = p_prev(p)->hi;
+    return n;
+}
+
+const Node *p_gparam(Parser *p) {
+    const Token *t = p_peek(p);
+    Node *n = p_node(p, NK_GPARAM, t);
+
+    if (t->kind != TK_IDENT)
+        p_unexpected(p, "a generic parameter");
+    n->name = p_ident(p);
+    p_expect(p, P_COLON);
+    if (p_accept_kw(p, KW_TYPE))
+        n->aux = GP_TYPE;
+    else
+        n->a = p_type(p);
+    return p_end(p, n);
+}
+
+const Node *p_generics(Parser *p) {
+    const Token *t = p_expect(p, P_LPAREN);
+    NodeBuf gs = { 0 };
+    Node *n;
+
+    if (!p_at(p, P_RPAREN))
+        for (;;) {
+            p_buf_push(p, &gs, p_gparam(p));
+            if (!p_accept(p, P_COMMA))
+                break;
+        }
+    p_expect(p, P_RPAREN);
+    n = p_node(p, NK_GENERICS, t);
+    n->list = p_freeze(p, &gs);
     return p_end(p, n);
 }

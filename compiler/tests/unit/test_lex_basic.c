@@ -46,8 +46,13 @@ int main(void) {
     CHECK_EQ_INT(srcmap_linecol(f.map, (Pos){ f.file, f.toks.v[1].lo }).line, 2);
     fix_close(&f);
 
-    fix_open(&f, "$ # @");
-    CHECK_EQ_INT(f.nerr, 3);
+    fix_open(&f, "$ #");
+    CHECK_EQ_INT(f.nerr, 2);
+    fix_close(&f);
+
+    fix_open(&f, "@");
+    CHECK_EQ_INT(f.nerr, 0);
+    CHECK_EQ_INT(f.toks.v[0].id, P_AT);
     fix_close(&f);
 
     TEST_MAIN_END()
