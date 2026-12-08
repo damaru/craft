@@ -146,15 +146,6 @@ END {
 }' "$WORK/universe" "$WORK/covered.rows" "$WORK/waived.s" "$WORK/due.earliest" |
     sort >"$WORK/untested2"
 
-cat "$WORK/untested" "$WORK/untested2" | sort >"$WORK/untested.all"
-untested=$(wc -l <"$WORK/untested.all" | tr -d ' ')
-
-printf 'rows: %d total, %d covered, %d waived, %d untested\n' \
-    "$total" "$covered" "$waived" "$untested"
-while IFS= read -r line; do
-    printf '  %s\n' "$line"
-done <"$WORK/untested.all"
-
 # informational: §15.2 E codes with no err_ test
 sed -n '/^### 15.2/,/^### 15.3/p' "$SPEC" |
     grep -oE '^\| *E[0-9]{3}' | sed 's/^| *//' | sort -u >"$WORK/codes"
@@ -173,7 +164,13 @@ done | sort -u >"$WORK/tested"
 codes=$(wc -l <"$WORK/codes" | tr -d ' ')
 missing=$(awk 'FILENAME == ARGV[1] { t[$1] = 1; next } !($1 in t)' "$WORK/tested" "$WORK/codes" |
     wc -l | tr -d ' ')
+cat "$WORK/untested" "$WORK/untested2" | sort >"$WORK/untested.all"
+untested=$(wc -l <"$WORK/untested.all" | tr -d ' ')
+
+printf 'rows: %d total, %d covered, %d waived, %d untested\n' \
+    "$total" "$covered" "$waived" "$untested"
 printf 'codes: %s of %s §15.2 codes have no err_ test\n' "$missing" "$codes"
+sed 's/^/  /' "$WORK/untested.all"
 
 # --- strict gate --------------------------------------------------------
 
