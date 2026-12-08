@@ -60,6 +60,10 @@ bool sess_load(Session *s, const char *path, FileId *out) {
         fprintf(stderr, "safec: error: cannot read %s: %s\n", path, why ? why : "error");
         return false;
     }
+    if (len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {
+        memmove(text, text + 3, len - 3);
+        len -= 3;
+    }
     FileId id = srcmap_add(s->map, path, text, len);
     free(text);
     if (out)

@@ -33,7 +33,7 @@ member = $(B)/ar/$(notdir $(patsubst %/,%,$(dir $(1))))__$(basename $(notdir $(1
 BASE_MEM := $(foreach o,$(BASE_OBJ),$(call member,$(o)))
 COMP_MEM := $(foreach o,$(COMP_OBJ),$(call member,$(o)))
 
-all: $(ALL_TARGETS) $(LIBBASE) $(LIBCOMP) $(B)/safec
+all: $(LIBBASE) $(LIBCOMP) $(B)/safec
 
 $(B)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
@@ -101,7 +101,7 @@ qindex:
 test-cli: $(B)/safec
 	sh tests/cli/run.sh
 
-test: test-unit test-conf test-cli $(TEST_TARGETS)
+test: test-unit test-conf test-cli
 	@echo "test: all targets passed ($^)"
 
 # Runs every test-rt-* target listed in TEST_TARGETS; green when there are none.
@@ -120,3 +120,8 @@ clean:
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(SAFEC_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)
 -include mk/*.mk
+
+# Fragments append their extra build and test targets here; these rules are
+# after the include so the variables are complete when make reads them.
+all: $(ALL_TARGETS)
+test: $(TEST_TARGETS)
