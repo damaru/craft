@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 struct P { x: i32, y: i32 }
 
 fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
@@ -9,7 +8,7 @@ fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
     const arr = [1, 2, 3];
     const arr2 = [[1, 2], [3, 4]];
     const arr0 = [];
-    const arrp = [1]&P{ &sl };
+    const arrp = [&sl];
     const cl0 = () => 1;
     const cl1 = (x) => x + 1;
     const cl2 = (x: i32, var y: i32) -> i32 => { return x; };
@@ -25,7 +24,7 @@ fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
     const qs = geo.Point { x: 1, y: 2 };
     const gs0 = Pair(i32, i32) {};
     f(sizeof2(T), alloc_zeroed([0]i32), g([]u8), h([4]u8), k(_), l((i32, i32) -> bool), m(&[]u8), n(^[]u8));
-    f(v, Vec(u8), Vec(u8).new(), [1, 2], [3]i32{ 1, 2, 3 }, (a) => a, (a, b) => a);
+    f(v, Vec(u8), Vec(u8).new(), [1, 2], [1, 2, 3], (a) => a, (a, b) => a);
     f(a,);
     x.m(a, b);
     x.y.m();

@@ -318,10 +318,13 @@ const Node *p_extern_block(Parser *p) {
         n->name = p_take(p)->sym;
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
-        if (p_at_kw(p, KW_FN)) {
+        if (p_at_kw(p, KW_FN) || p_at_kw(p, KW_UNSAFE)) {
+            bool unsafe = p_accept_kw(p, KW_UNSAFE);
             const Node *fn = p_fn(p, false);
 
             ((Node *)fn)->flags |= NF_FOREIGN;
+            if (unsafe)
+                ((Node *)fn)->flags |= NF_UNSAFE;
             p_buf_push(p, &members, fn);
         } else if (p_at_kw(p, KW_TYPE)) {
             const Token *tt = p_take(p);

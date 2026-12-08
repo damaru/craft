@@ -6,7 +6,7 @@
 bool p_closure_ahead(Parser *p) {
     uint32_t close;
 
-    if (!p_at(p, P_LPAREN) || !p->close)
+    if (!p_at(p, P_LPAREN) || !p->close || p->guard)
         return false;
     close = p->close[p->i];
     if (close == UINT32_MAX || close + 1 >= p->n)
@@ -28,16 +28,16 @@ static NodeList closure_params(Parser *p) {
             const Token *t = p_peek(p);
             Node *pa;
 
-            if (t->kind != TK_IDENT)
-                p_unexpected(p, "a closure parameter");
             pa = p_node(p, NK_PARAM, t);
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
+            if (p_peek(p)->kind != TK_IDENT)
+                p_unexpected(p, "a closure parameter");
             pa->name = p_ident(p);
             if (p_accept(p, P_COLON))
                 pa->a = p_type(p);
             p_buf_push(p, &out, p_end(p, pa));
-            if (!p_accept(p, P_COMMA))
+            if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
                 break;
         }
     p_expect(p, P_RPAREN);

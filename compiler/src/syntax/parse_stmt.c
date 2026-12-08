@@ -90,6 +90,19 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return p_end(p, n);
     }
+    if (t->kind == TK_IDENT && t->sym == ast_words(p->ast)->select &&
+        p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) {
+        const Node *sel = p_select(p);
+
+        p_leave(p);
+        return sel;
+    }
+    if (t->kind == TK_KW && t->id == KW_MATCH) {
+        const Node *n = p_match(p);
+
+        p_leave(p);
+        return n;
+    }
     if (t->kind == TK_KW && t->id == KW_IF) {
         const Node *n = p_if(p);
 
@@ -125,6 +138,10 @@ const Node *p_stmt(Parser *p) {
 
         p_take(p);
         n = p_node(p, NK_DEFER, t);
+        if (p_accept(p, P_LPAREN)) {
+            n->name = p_ident(p);
+            p_expect(p, P_RPAREN);
+        }
         n->a = p_block(p);
         p_leave(p);
         return p_end(p, n);

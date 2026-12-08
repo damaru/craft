@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 struct S {
     a: i32,
     b: [4]u8,

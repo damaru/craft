@@ -16,6 +16,12 @@ static const Node *select_arm(Parser *p) {
         n->a = p_pattern(p);
         p_take(p);
     }
+    if (p_accept_kw(p, KW_DEFAULT)) {
+        n->aux = SEL_DEFAULT;
+        p_expect(p, P_FATARROW);
+        n->c = p_block(p);
+        return p_end(p, n);
+    }
     if (word_is(p, ast_words(p->ast)->timeout)) {
         p_take(p);
         n->aux = SEL_TIMEOUT;

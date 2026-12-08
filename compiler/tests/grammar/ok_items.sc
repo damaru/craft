@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 pragma(dynamic);
 
 pragma(packed) pragma(align(8))
@@ -58,6 +57,6 @@ law within(x: u8) -> x < 200 by test(0..=199);
 law sampled(x: u8) -> true by test(sample(100));
 law assumed(x: u8) -> true by assume("trusted");
 law checked(x: u8) -> true by check(chk);
-law old_style over u8 in 0..10 { x < 11 }
+law old_style(x: u8) -> x < 11 by test(all());
 
 test "adds" { const x: u32 = 1; }

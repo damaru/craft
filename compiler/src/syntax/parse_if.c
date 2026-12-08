@@ -33,8 +33,12 @@ static const Node *p_arm(Parser *p) {
         n->a = p_pattern(p);
     }
     if (p_at_kw(p, KW_IF)) {
+        uint8_t saved = p->guard;
+
         p_take(p);
+        p->guard = 1;
         n->b = p_cond_expr(p);
+        p->guard = saved;
     }
     p_expect(p, P_FATARROW);
     if (p_at(p, P_LBRACE)) {

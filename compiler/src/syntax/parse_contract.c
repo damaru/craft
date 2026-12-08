@@ -103,7 +103,9 @@ void p_contracts(Parser *p, NodeBuf *out) {
             p_take(p);
             c = p_node(p, NK_CONTRACT, t);
             c->aux = CT_ENSURES;
+            p_expect(p, P_LPAREN);
             c->a = p_closure_at(p);
+            p_expect(p, P_RPAREN);
         } else if (p_at_word(p, w->by)) {
             p_take(p);
             c = p_node(p, NK_CONTRACT, t);

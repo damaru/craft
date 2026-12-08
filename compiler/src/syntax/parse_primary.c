@@ -128,6 +128,12 @@ const Node *p_primary(Parser *p) {
             p_leave(p);
             return n;
         }
+        case KW_WHEN: {
+            const Node *e = p_when(p, PC_EXPR);
+
+            p_leave(p);
+            return e;
+        }
         case KW_IF: {
             const Node *e = p_if(p);
 
@@ -206,6 +212,12 @@ const Node *p_primary(Parser *p) {
 
             p_leave(p);
             return e;
+        }
+        if (t->id == P_LBRACE) {
+            const Node *b = p_block(p);
+
+            p_leave(p);
+            return b;
         }
         if (t->id == P_LBRACK) {
             NodeBuf elems = { 0 };

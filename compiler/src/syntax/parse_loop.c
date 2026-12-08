@@ -7,7 +7,7 @@ const Node *p_decreases(Parser *p) {
     if (!p_at_word(p, ast_words(p->ast)->decreases))
         return NULL;
     p_take(p);
-    return p_expr(p);
+    return p_cond_expr(p);
 }
 
 const Node *p_while(Parser *p) {
@@ -61,6 +61,7 @@ const Node *p_for(Parser *p) {
             p_take(p);
         if (p_at(p, P_RPAREN))
             p_take(p);
+        n->e = p_decreases(p);
         n->d = p_block(p);
         return p_end(p, n);
     }

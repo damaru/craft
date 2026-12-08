@@ -27,6 +27,7 @@ typedef struct Parser {
     uint8_t fatal;                          /* max_errors reached: abort the file */
     uint8_t consumed;                       /* a token was taken since the last recovery */
     uint8_t allow_assign;                   /* statement position: one assignment is allowed */
+    uint8_t no_or_type;                     /* after `as`: no `T or E` */
 } Parser;
 
 /* -- parse_recover.c: recovery points (Requirement 30) -- */

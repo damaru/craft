@@ -1,4 +1,3 @@
-// xfail: ported prototype case; parser gap recorded for the M1c fix batch
 fn tail() -> i32 {
     1 + 2
 }

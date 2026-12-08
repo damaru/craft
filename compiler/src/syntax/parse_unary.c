@@ -111,7 +111,7 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
-        if (t->kind == TK_PUNCT && t->id == P_LBRACE && !p->nostruct &&
+        if (t->kind == TK_PUNCT && t->id == P_LBRACE && !p->nostruct && !(e->flags & NF_PAREN) &&
             (e->kind == NK_PATH || e->kind == NK_CALL || e->kind == NK_IDENT ||
              e->kind == NK_DOT || e->kind == NK_TY_APP)) {
             Node *n = p_node(p, NK_STRUCT_LIT, t);

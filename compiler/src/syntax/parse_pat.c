@@ -56,6 +56,31 @@ const Node *p_binder(Parser *p) {
             path->name = intern(ast_interner(p->ast), sb_str(&name), sb_len(&name));
             sb_free(&name);
             variant->a = p_end(p, path);
+            if (p_at(p, P_LBRACE)) {
+                NodeBuf flds = { 0 };
+
+                variant->kind = NK_PAT_STRUCT;
+                p_take(p);
+                while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+                    const Token *ft = p_peek(p);
+                    Node *fp;
+
+                    if (p_accept(p, P_DOTDOT)) {
+                        variant->flags |= NF_REST;
+                        break;
+                    }
+                    fp = p_node(p, NK_FIELD_PAT, ft);
+                    fp->name = p_ident(p);
+                    if (p_accept(p, P_COLON))
+                        fp->a = p_pattern(p);
+                    p_buf_push(p, &flds, p_end(p, fp));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                }
+                p_expect(p, P_RBRACE);
+                variant->list = p_freeze(p, &flds);
+                return p_end(p, variant);
+            }
             if (p_accept(p, P_LPAREN)) {
                 NodeBuf args = { 0 };
 
@@ -125,5 +150,30 @@ const Node *p_binder(Parser *p) {
 }
 
 const Node *p_pattern(Parser *p) {
-    return p_binder(p);
+    const Node *first = p_binder(p);
+
+    if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {
+        Node *r = p_node(p, NK_PAT_RANGE, p_peek(p));
+
+        if (p_accept(p, P_DOTDOTEQ))
+            r->flags |= NF_INCL;
+        else
+            p_take(p);
+        r->a = first;
+        r->b = p_binder(p);
+        first = p_end(p, r);
+    }
+    if (!p_at(p, P_PIPE))
+        return first;
+    {
+        NodeBuf alts = { 0 };
+        Node *or_pat;
+
+        p_buf_push(p, &alts, first);
+        while (p_accept(p, P_PIPE))
+            p_buf_push(p, &alts, p_binder(p));
+        or_pat = p_node(p, NK_PAT_OR, p_peek(p));
+        or_pat->list = p_freeze(p, &alts);
+        return p_end(p, or_pat);
+    }
 }

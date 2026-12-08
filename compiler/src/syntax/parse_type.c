@@ -98,6 +98,13 @@ const Node *p_type(Parser *p) {
             p_take(p);
             if (p_at(p, P_RPAREN)) {
                 p_take(p);
+                if (p_at(p, P_ARROW)) {
+                    p_take(p);
+                    n = p_node(p, NK_TY_FN, t);
+                    n->a = p_type(p);
+                    p_leave(p);
+                    return p_end(p, n);
+                }
                 p_fail(p, E_111, t, "an empty tuple is not a type");
             } else {
                 bool trailing = false;
@@ -132,7 +139,7 @@ const Node *p_type(Parser *p) {
                     core->list = p_freeze(p, &elems);
                 }
                 p_end(p, core);
-                if (p_at_kw(p, KW_OR)) {
+                if (p_at_kw(p, KW_OR) && !p->no_or_type) {
                     Node *res;
 
                     p_take(p);
@@ -193,7 +200,7 @@ const Node *p_type(Parser *p) {
             p_leave(p);
             return p_end(p, n);
         }
-        if (p_at_kw(p, KW_OR)) {
+        if (p_at_kw(p, KW_OR) && !p->no_or_type) {
             n = p_node(p, NK_TY_RESULT, t);
 
             p_take(p);
@@ -242,5 +249,11 @@ bool p_type_start(const Token *t) {
 }
 
 const Node *p_cast_type(Parser *p) {
-    return p_type(p);
+    uint8_t saved = p->no_or_type;
+    const Node *t;
+
+    p->no_or_type = 1;
+    t = p_type(p);
+    p->no_or_type = saved;
+    return t;
 }
