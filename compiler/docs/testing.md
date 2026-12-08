@@ -31,7 +31,7 @@ sh tests/run.sh [-v] [-j N] [--root DIR] [--update] [--selftest] [AREA[/TEST]...
   captured output (safec stdout/stderr and program stdout/stderr). Captured
   output is buffered per test exactly like result lines, so `-v` output keeps
   the same order as the result lines and parallel runs stay deterministic.
-- `-j N` — run up to `N` tests in parallel, via `xargs -P N`. The output with
+- `-j N` — run up to `N` tests in parallel. The output with
   `-j 4` must be byte-identical to `-j 1`: each test's lines are buffered
   until the test finishes and are then printed in sorted order (§4).
 - `--root DIR` — the test root, the directory whose subdirectories are the
@@ -336,7 +336,7 @@ decides from the exit status plus the NDJSON on stdout.
 Each script has one job and a fixed interface:
 
 - **`tests/run.sh`** — the dispatcher. Parses the flags of §2, enumerates the
-  selected tests, runs them (serially, or `-j N` via `xargs -P N`), buffers
+  selected tests, runs them (serially, or up to `N` at once with `-j N`), buffers
   each test's lines, sorts, prints the result lines and the summary (§4), and
   applies the `// xfail:` conversion. `--selftest` runs §12. It prints no
   other output.
