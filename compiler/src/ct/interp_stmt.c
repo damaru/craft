@@ -1,0 +1,152 @@
+#include "ct_int.h"
+
+#include "sema/sema.h"
+
+static bool truthy(const CtVal *v) {
+    return v && v->k == CV_BOOL && v->as.b;
+}
+
+int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
+    if (!b)
+        return 0;
+    for (uint32_t i = 0; i < b->stmts.n; i++) {
+        if (ct_eval_stmt_ct(cx, b->stmts.v[i]))
+            return 1;
+        if (cx->returned || cx->broke || cx->continued)
+            return 0;
+    }
+    return 0;
+}
+
+int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
+    const CtVal *v = NULL;
+
+    if (!st)
+        return 0;
+    if (ct_step(cx, st->pos))
+        return 1;
+    switch (st->kind) {
+    case HS_LET:
+        if (st->init && ct_eval_expr_ct(cx, st->init, &v))
+            return 1;
+        return ct_bind_pat(cx, st->pat, v);
+    case HS_ASSIGN: {
+        const CtVal *rhs = NULL;
+
+        if (ct_eval_expr_ct(cx, st->init, &rhs))
+            return 1;
+        if (st->e && st->e->def) {
+            for (uint32_t i = cx->nbinds; i > 0; i--)
+                if (cx->binds[i - 1].def == st->e->def) {
+                    cx->binds[i - 1].val = rhs;
+                    return 0;
+                }
+        }
+        sema_diag(cx->sema, SEV_ERROR, 511, st->pos, 0, "assignment to a non compile-time place");
+        cx->trapping = true;
+        return 1;
+    }
+    case HS_EXPR:
+        return st->e ? ct_eval_expr_ct(cx, st->e, &v) : 0;
+    case HS_RETURN:
+        if (st->e && ct_eval_expr_ct(cx, st->e, &v))
+            return 1;
+        cx->ret = v;
+        cx->returned = true;
+        return 0;
+    case HS_IF: {
+        uint32_t mark = ct_bind_mark(cx);
+        int rc;
+
+        if (ct_eval_expr_ct(cx, st->e, &v)) {
+            ct_bind_release(cx, mark);
+            return 1;
+        }
+        if (!v || v->k != CV_BOOL) {
+            sema_diag(cx->sema, SEV_ERROR, 602, st->pos, 0, "an if condition must be bool");
+            cx->trapping = true;
+            ct_bind_release(cx, mark);
+            return 1;
+        }
+        rc = ct_eval_block_ct(cx, v->as.b ? st->then : st->els);
+        ct_bind_release(cx, mark);
+        return rc;
+    }
+    case HS_WHILE: {
+        uint32_t mark = ct_bind_mark(cx);
+
+        for (;;) {
+            if (ct_step(cx, st->pos)) {
+                ct_bind_release(cx, mark);
+                return 1;
+            }
+            if (ct_eval_expr_ct(cx, st->e, &v)) {
+                ct_bind_release(cx, mark);
+                return 1;
+            }
+            if (!truthy(v))
+                break;
+            (void)ct_eval_block_ct(cx, st->then);
+            if (cx->broke) { cx->broke = false; break; }
+            if (cx->continued) { cx->continued = false; continue; }
+            if (cx->returned) { ct_bind_release(cx, mark); return 0; }
+        }
+        ct_bind_release(cx, mark);
+        return 0;
+    }
+    case HS_FOR: {
+        uint32_t mark = ct_bind_mark(cx);
+        const CtVal *iter = NULL;
+
+        if (ct_eval_expr_ct(cx, st->e, &iter)) {
+            ct_bind_release(cx, mark);
+            return 1;
+        }
+        if (iter && iter->k == CV_ARRAY) {
+            for (size_t i = 0; i < iter->as.arr.n; i++) {
+                if (st->pat)
+                    (void)ct_bind_pat(cx, st->pat, &iter->as.arr.v[i]);
+                (void)ct_eval_block_ct(cx, st->then);
+                if (cx->broke) { cx->broke = false; break; }
+                if (cx->continued) cx->continued = false;
+            }
+        } else if (iter && iter->k == CV_INT && iter->bits == 0) {
+            /* a range value: low in as.i, high in as.u (interp of NK_RANGE) */
+            int64_t lo = iter->as.i, hi = (int64_t)iter->as.u;
+
+            for (int64_t k = lo; k < hi; k++) {
+                if (ct_step(cx, st->pos)) {
+                    ct_bind_release(cx, mark);
+                    return 1;
+                }
+                if (st->pat)
+                    (void)ct_bind_pat(cx, st->pat, ctv_int(cx, k, 32, true));
+                (void)ct_eval_block_ct(cx, st->then);
+                if (cx->broke) { cx->broke = false; break; }
+                if (cx->continued) cx->continued = false;
+            }
+        }
+        ct_bind_release(cx, mark);
+        return 0;
+    }
+    case HS_BREAK: cx->broke = true; return 0;
+    case HS_CONTINUE: cx->continued = true; return 0;
+    case HS_BLOCK: {
+        uint32_t mark = ct_bind_mark(cx);
+        int rc = ct_eval_block_ct(cx, st->then);
+
+        ct_bind_release(cx, mark);
+        return rc;
+    }
+    case HS_WHEN_CT:
+        sema_diag(cx->sema, SEV_ERROR, 511, st->pos, 0,
+                  "a compile-time 'when' inside a fn @ needs the expansion pass");
+        cx->trapping = true;
+        return 1;
+    default:
+        sema_diag(cx->sema, SEV_ERROR, 601, st->pos, 0,
+                  "statement kind %u is not supported in compile-time code yet", st->kind);
+        cx->trapping = true;
+        return 1;
+    }
+}

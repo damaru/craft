@@ -1,0 +1,53 @@
+#include "ct_int.h"
+
+#include "sema/sema.h"
+#include "sema/resolve.h"
+
+int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
+    CtCtx *cx;
+    int rc;
+
+    if (!cnst || cnst->kind != DK_CONST) {
+        *out = NULL;
+        return 1;
+    }
+    if (cnst->as.cnst.cval) {
+        *out = cnst->as.cnst.cval;
+        return 0;
+    }
+    if (cnst->state == DS_EVALUATING) {
+        sema_diag(s, SEV_ERROR, 606, cnst->pos, 0, "constant '%s' depends on itself",
+                  intern_str(s->in, cnst->name, NULL));
+        cnst->state = DS_ERROR;
+        return 1;
+    }
+    cx = ct_ctx_new(s, cnst->unit, cnst->unit ? cnst->unit->scope : NULL, UINT32_MAX);
+    cnst->state = DS_EVALUATING;
+    {
+        const CtVal *v = NULL;
+
+        rc = ct_eval_expr_ct(cx, cnst->as.cnst.init, &v);
+        if (rc == 0) {
+            cnst->as.cnst.cval = v;
+            cnst->state = DS_VALUE_DONE;
+            *out = v;
+        } else {
+            cnst->state = DS_ERROR;
+        }
+    }
+    ct_ctx_free(cx);
+    return rc;
+}
+
+int ct_eval_u64(Sema *s, const HirExpr *e, uint64_t *out) {
+    CtCtx *cx = ct_ctx_new(s, NULL, NULL, UINT32_MAX);
+    const CtVal *v = NULL;
+    int rc = ct_eval_expr_ct(cx, e, &v);
+
+    if (rc == 0 && v && v->k == CV_INT)
+        *out = (uint64_t)v->as.i;
+    else
+        rc = 1;
+    ct_ctx_free(cx);
+    return rc;
+}

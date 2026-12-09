@@ -1,0 +1,245 @@
+#include "ct_int.h"
+
+#include <string.h>
+
+#include "sema/sema.h"
+#include "sema/resolve.h"
+
+CtCtx *ct_ctx_new(Sema *s, HirUnit *u, HirScope *sc, uint32_t seq) {
+    CtCtx *cx = arena_alloc(s->arena, sizeof *cx);
+
+    memset(cx, 0, sizeof *cx);
+    cx->sema = s;
+    cx->unit = u;
+    cx->scope = sc;
+    cx->seq = seq;
+    cx->budget = s->opts.fuel ? s->opts.fuel : 1000000;
+    cx->max_depth = 256;
+    return cx;
+}
+
+void ct_ctx_free(CtCtx *cx) {
+    (void)cx;                                   /* arena-owned */
+}
+
+uint32_t ct_bind_mark(CtCtx *cx) { return cx->nbinds; }
+
+void ct_bind_release(CtCtx *cx, uint32_t mark) {
+    if (mark < cx->nbinds)
+        cx->nbinds = mark;
+}
+
+void ct_bind(CtCtx *cx, HirDef *d, const CtVal *v) {
+    if (cx->nbinds == cx->capbinds) {
+        uint32_t cap = cx->capbinds ? cx->capbinds * 2 : 16;
+        struct CtBind *b = arena_alloc(cx->sema->arena, cap * sizeof *b);
+
+        if (cx->nbinds)
+            memcpy(b, cx->binds, cx->nbinds * sizeof *b);
+        cx->binds = b;
+        cx->capbinds = cap;
+    }
+    cx->binds[cx->nbinds].def = d;
+    cx->binds[cx->nbinds].val = v;
+    cx->nbinds++;
+}
+
+const CtVal *ct_lookup(CtCtx *cx, HirDef *d) {
+    for (uint32_t i = cx->nbinds; i > 0; i--)
+        if (cx->binds[i - 1].def == d)
+            return cx->binds[i - 1].val;
+    return NULL;
+}
+
+static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
+    if (d->state == DS_VALUE_DONE || d->as.cnst.cval) {
+        *out = d->as.cnst.cval;
+        return *out ? 0 : 1;
+    }
+    if (d->state == DS_EVALUATING) {
+        sema_diag(cx->sema, SEV_ERROR, 606, d->pos, 0, "constant '%s' depends on itself",
+                  intern_str(cx->sema->in, d->name, NULL));
+        cx->trapping = true;
+        return 1;
+    }
+    d->state = DS_EVALUATING;
+    {
+        const CtVal *v = NULL;
+        int rc = ct_eval_expr_ct(cx, d->as.cnst.init, &v);
+
+        if (rc == 0) {
+            ((HirDef *)d)->as.cnst.cval = v;
+            d->state = DS_VALUE_DONE;
+            *out = v;
+            return 0;
+        }
+    }
+    d->state = DS_ERROR;
+    return 1;
+}
+
+int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
+    if (!e) {
+        *out = NULL;
+        return 1;
+    }
+    if (ct_step(cx, e->pos))
+        return 1;
+    switch (e->kind) {
+    case HX_INT:
+        *out = ctv_int(cx, (int64_t)e->lit.u.i.mag, 32, true);
+        return 0;
+    case HX_BOOL:
+        *out = ctv_bool(cx, e->lit.u.b);
+        return 0;
+    case HX_CHAR: {
+        CtVal *v = ctv_new(cx, CV_CHAR);
+
+        v->as.ch = e->lit.u.ch;
+        *out = v;
+        return 0;
+    }
+    case HX_STR: {
+        CtVal *v = ctv_new(cx, CV_STR);
+
+        v->as.s.p = (const char *)e->lit.u.s.p;
+        v->as.s.n = e->lit.u.s.n;
+        *out = v;
+        return 0;
+    }
+    case HX_DURATION:
+        *out = ctv_int(cx, (int64_t)e->lit.u.dur_ms, 64, false);
+        return 0;
+    case HX_LOCAL:
+    case HX_DEF: {
+        const CtVal *v;
+
+        if (e->def && (v = ct_lookup(cx, e->def)) != NULL) {
+            *out = v;
+            return 0;
+        }
+        if (e->def && e->def->kind == DK_CONST)
+            return eval_const_def(cx, e->def, out);
+        sema_diag(cx->sema, SEV_ERROR, 511, e->pos, 0, "'%s' has no compile-time value",
+                  e->def ? intern_str(cx->sema->in, e->def->name, NULL) : "?");
+        cx->trapping = true;
+        return 1;
+    }
+    case HX_UNARY: {
+        const CtVal *a;
+        CtVal *r = NULL;
+
+        if (ct_eval_expr_ct(cx, e->a, &a))
+            return 1;
+        return ct_arith_un(cx, e->op, a, e->pos, &r) ? 1 : (*out = r, 0);
+    }
+    case HX_BINARY: {
+        const CtVal *a, *b;
+        CtVal *r = NULL;
+
+        if (ct_eval_expr_ct(cx, e->a, &a) || ct_eval_expr_ct(cx, e->b, &b))
+            return 1;
+        if (!a || !b) {
+            *out = NULL;
+            return 0;
+        }
+        if (a->k == CV_BOOL && b->k == CV_BOOL) {
+            if (e->op == BIN_LAND)
+                *out = ctv_bool(cx, a->as.b && b->as.b);
+            else if (e->op == BIN_LOR)
+                *out = ctv_bool(cx, a->as.b || b->as.b);
+            else if (e->op == BIN_EQ)
+                *out = ctv_bool(cx, a->as.b == b->as.b);
+            else if (e->op == BIN_NE)
+                *out = ctv_bool(cx, a->as.b != b->as.b);
+            else {
+                ct_trap(cx, 601, e->pos, "operator '%u' is not defined on bool", e->op);
+                return 1;
+            }
+            return 0;
+        }
+        return ct_arith_bin(cx, e->op, a, b, e->pos, &r) ? 1 : (*out = r, 0);
+    }
+    case HX_CAST: {
+        const CtVal *a;
+        CtVal *r = NULL;
+        int bits = 32;
+        bool sgn = true;
+
+        if (e->tyarg && e->tyarg->def) {
+            const char *n = intern_str(cx->sema->in, e->tyarg->def->name, NULL);
+
+            if (strcmp(n, "i8") == 0) bits = 8;
+            else if (strcmp(n, "i16") == 0) bits = 16;
+            else if (strcmp(n, "i32") == 0) bits = 32;
+            else if (strcmp(n, "i64") == 0) bits = 64;
+            else if (strcmp(n, "u8") == 0) { bits = 8; sgn = false; }
+            else if (strcmp(n, "u16") == 0) { bits = 16; sgn = false; }
+            else if (strcmp(n, "u32") == 0) { bits = 32; sgn = false; }
+            else if (strcmp(n, "u64") == 0) { bits = 64; sgn = false; }
+            else if (strcmp(n, "usize") == 0) { bits = 64; sgn = false; }
+            else if (strcmp(n, "isize") == 0) bits = 64;
+        }
+        if (ct_eval_expr_ct(cx, e->a, &a))
+            return 1;
+        return ct_cast(cx, a, bits, sgn, e->pos, &r) ? 1 : (*out = r, 0);
+    }
+    case HX_INDEX: {
+        const CtVal *a, *i;
+        int64_t k;
+
+        if (ct_eval_expr_ct(cx, e->a, &a) || ct_eval_expr_ct(cx, e->b, &i))
+            return 1;
+        if (!a || !i || (a->k != CV_ARRAY && a->k != CV_TUPLE && a->k != CV_SLICE)) {
+            ct_trap(cx, 601, e->pos, "index on a non-array in compile-time code");
+            return 1;
+        }
+        k = i->as.i;
+        if (k < 0 || (size_t)k >= a->as.arr.n) {
+            ct_trap(cx, 601, e->pos, "index %lld out of bounds (len %llu)", (long long)k,
+                    (unsigned long long)a->as.arr.n);
+            return 1;
+        }
+        *out = &a->as.arr.v[k];
+        return 0;
+    }
+    case HX_IF: {
+        const CtVal *c;
+
+        if (ct_eval_expr_ct(cx, e->a, &c))
+            return 1;
+        if (!c || c->k != CV_BOOL) {
+            sema_diag(cx->sema, SEV_ERROR, 602, e->pos, 0, "an if condition must be bool");
+            cx->trapping = true;
+            return 1;
+        }
+        return ct_eval_expr_ct(cx, c->as.b ? e->b : e->c, out);
+    }
+    case HX_BLOCK: {
+        uint32_t mark = ct_bind_mark(cx);
+        const CtVal *t = NULL;
+        int rc;
+
+        if (ct_eval_block_ct(cx, e->block)) {
+            ct_bind_release(cx, mark);
+            return 1;
+        }
+        if (cx->returned) {
+            ct_bind_release(cx, mark);
+            *out = cx->ret;
+            cx->returned = false;
+            return 0;
+        }
+        rc = e->block && e->block->tail ? ct_eval_expr_ct(cx, e->block->tail, &t) : 0;
+        ct_bind_release(cx, mark);
+        if (rc == 0)
+            *out = t;
+        return rc;
+    }
+    default:
+        sema_diag(cx->sema, SEV_ERROR, 601, e->pos, 0,
+                  "expression kind %u is not supported in compile-time code yet", e->kind);
+        cx->trapping = true;
+        return 1;
+    }
+}

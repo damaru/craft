@@ -20,6 +20,9 @@ struct CtCtx {
     struct CtFrame { HirDef *fn; Pos call; } *frames;
     uint32_t nframes, capframes;
     bool trapping;                              /* a trap already reported */
+    struct CtBind { HirDef *def; const CtVal *val; } *binds;
+    uint32_t nbinds, capbinds;
+    const CtVal *ret; bool returned, broke, continued;
 };
 
 struct CtCall { const CtIntrinsic *in; const CtVal *args; uint32_t nargs; Pos pos; };
@@ -41,5 +44,18 @@ void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...);
 int ct_arith_bin(CtCtx *cx, uint32_t op, const CtVal *a, const CtVal *b, Pos at, CtVal **out);
 int ct_arith_un(CtCtx *cx, uint32_t op, const CtVal *a, Pos at, CtVal **out);
 int ct_cast(CtCtx *cx, const CtVal *v, int bits, bool sgn, Pos at, CtVal **out);
+
+CtCtx *ct_ctx_new(Sema *, HirUnit *, HirScope *, uint32_t seq);
+void   ct_ctx_free(CtCtx *);
+void   ct_bind(CtCtx *, HirDef *, const CtVal *);
+const CtVal *ct_lookup(CtCtx *, HirDef *);
+uint32_t ct_bind_mark(CtCtx *);
+void   ct_bind_release(CtCtx *, uint32_t mark);
+
+int ct_eval_expr_ct(CtCtx *, const HirExpr *, const CtVal **out);
+int ct_eval_stmt_ct(CtCtx *, const HirStmt *);
+int ct_eval_block_ct(CtCtx *, const HirBlock *);
+int ct_bind_pat(CtCtx *, const HirPat *, const CtVal *);
+int ct_call_body(CtCtx *, HirDef *, const CtVal *args, uint32_t n, Pos call, const CtVal **out);
 
 #endif
