@@ -76,4 +76,9 @@ HirExpr  *sci_term_from_sexp(SciCtx *, const SexpNode *);
 const char *sci_module_rel(const Module *);
 HirDef     *sci_resolve_name(SciCtx *, const char *rel, Sym name);
 
+/* content hashes used by the interface writer and the staleness rules
+   (sci_hash.c); the configuration hash itself is M2's iface_config_hash */
+void sci_source_hash(const void *p, size_t n, char out[65]);
+void sci_iface_hash(const void *p, size_t n, char out[65]);
+
 #endif
