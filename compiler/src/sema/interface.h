@@ -18,6 +18,7 @@ Exports *exports_from_sci(Sema *, Module *, const Sci *);
 bool     sci_stale(Sema *, const Module *, const Sci *, StaleWhy *why);
 int      ensure_current(Sema *, Module *, Pos at);
 Sci     *iface_load(Sema *, const char *path);
+char    *iface_path_for(const Sema *, const Module *);
 
 typedef struct CfgKV { const char *k, *v; } CfgKV;
 void     iface_config_hash(const TargetCfg *, const CfgKV *extra, uint32_t n, char out[65]);

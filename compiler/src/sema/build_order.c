@@ -57,6 +57,7 @@ static char *sci_ext(const char *p) {
         q = xmalloc(n + 2);
         memcpy(q, p, n - 3);
         memcpy(q + n - 3, ".sci", 4);
+        q[n + 1] = 0;
         return q;
     }
     if (n >= 4 && strcmp(p + n - 4, ".sci") == 0) {
@@ -72,13 +73,21 @@ static char *sci_ext(const char *p) {
 }
 
 /* The interface file that belongs to a module: under `--sci-dir` when one is
- * set, otherwise beside the unit's source. */
-static char *iface_path_for(const Sema *s, const Module *m) {
+ * set, otherwise beside the unit's source.  A module found through the
+ * command line may carry an absolute `rel`; only its name is kept under
+ * `--sci-dir`. */
+char *iface_path_for(const Sema *s, const Module *m) {
     const char *rel;
     char *p, *q;
 
-    if (s->opts.out_dir) {
-        rel = m->rel ? m->rel : (m->path ? m->path : "");
+    if (s && s->opts.out_dir) {
+        rel = m && m->rel ? m->rel : (m && m->path ? m->path : "");
+        if (rel[0] == '/') {
+            const char *slash = strrchr(rel, '/');
+
+            if (slash)
+                rel = slash + 1;
+        }
         p = fs_join(s->opts.out_dir, rel);
         q = sci_ext(p);
         free(p);
@@ -133,6 +142,8 @@ static int write_iface(Sema *s, const Module *m, const char *path) {
 
     (void)fs_mkdirs(dir);
     free(dir);
+    if (s->opts.trace_io)
+        fprintf(stderr, "safec: trace-io: write interface %s\n", path);
     f = fopen(path, "wb");
     if (!f) {
         sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
@@ -191,7 +202,11 @@ static int build_deps(Sema *s, Module *m, Pos at, BFrame *frame) {
         dep = modules_load(s, &f, at);
         if (!dep || !dep->unit)
             return 1;
-        rc = build_one(s, dep, at, frame);
+        if (dep->loading) {
+            cycle_diag(s, frame, dep, node_pos(n));
+            return 1;
+        }
+        rc = build_one(s, dep, node_pos(n), frame);
         if (rc)
             return rc;
     }

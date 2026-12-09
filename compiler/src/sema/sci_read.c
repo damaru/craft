@@ -14,6 +14,7 @@
 
 #include "sci_doc.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -288,6 +289,8 @@ Sci *iface_load(Sema *s, const char *path) {
 
     if (!s || !path)
         return NULL;
+    if (s->opts.trace_io)
+        fprintf(stderr, "safec: trace-io: read interface %s\n", path);
     buf = fs_read_all(path, &n);
     if (!buf)
         return NULL;

@@ -136,8 +136,14 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
     return m;
 }
 
+/* Import one unit.  The interface is the only thing read here: `ensure_current`
+ * rebuilds the unit (from source, through the same pipeline and cycle check)
+ * when its `.sci` is missing or stale, and `exports_from_sci` turns the file
+ * into the stubs the importer resolves against.  Return codes follow
+ * `build_order.c`: 0 ok, 1 a diagnostic was reported, 2 an input error. */
 int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at) {
     struct ImportRec *r;
+    Exports *exp;
 
     for (uint32_t i = 0; i < u->nimports; i++) {
         struct ImportRec *e = &u->imports[i];
@@ -145,6 +151,27 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
         if (e->mod == m && e->alias == alias)
             return 0;                            /* repeated import in one unit: no-op */
     }
+
+    if (cinc) {
+        exp = m ? m->exp : NULL;                 /* a C header has no SafeC interface */
+    } else {
+        char *ip;
+        Sci *sci;
+        int rc = ensure_current(s, m, at);
+
+        if (rc)
+            return rc;
+        ip = iface_path_for(s, m);
+        sci = ip ? iface_load(s, ip) : NULL;
+        free(ip);
+        if (!sci) {
+            sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read interface for '%s'",
+                      m && m->path ? m->path : "?");
+            return 2;
+        }
+        exp = exports_from_sci(s, m, sci);
+    }
+
     r = arena_alloc(s->arena, sizeof *r);
     r->mod = m;
     r->alias = alias;
@@ -166,7 +193,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
         HirDef *d = hdef_new(s, DK_MODULE, alias, at, u);
 
         d->as.mod.mod = m;
-        d->as.mod.exp = m->exp;
+        d->as.mod.exp = exp;
         if (scope_declare(u->scope, d))
             sema_diag(s, SEV_ERROR, 201, at, 0, "'%s' is already declared",
                       intern_str(s->in, alias, NULL));

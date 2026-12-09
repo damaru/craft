@@ -59,6 +59,29 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
     }
 }
 
+/* Names the interface records as `(hidden NAME KIND)` so an importer can tell
+ * E204 (known but private) from E200 (not declared).  Tests, laws and
+ * satisfactions are not nameable across a unit boundary. */
+static bool hidden_nameable(DefKind k) {
+    switch (k) {
+    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:
+    case DK_FOREIGN_TYPE: case DK_STRUCT: case DK_UNION: case DK_ENUM:
+    case DK_ALIAS: case DK_CONST: case DK_VAR: case DK_REQ:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void hidden_push(Sema *s, HirDefs *ds, HirDef *d) {
+    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+
+    if (ds->n)
+        memcpy(v, ds->v, ds->n * sizeof *v);
+    v[ds->n++] = d;
+    ds->v = v;
+}
+
 int unit_process(Sema *s, HirUnit *u) {
     if (!s || !u || !u->ast)
         return 0;
@@ -100,6 +123,8 @@ int unit_process(Sema *s, HirUnit *u) {
             scope_declare(exp->defscope, d);
             if (d->flags & DF_PUB)
                 scope_declare(exp->pub, d);
+            else if (hidden_nameable(d->kind))
+                hidden_push(s, &u->hidden, d);
         }
     }
     {
