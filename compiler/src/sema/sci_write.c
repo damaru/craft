@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 
 #include "fsutil.h"
@@ -610,7 +611,7 @@ static SexpNode *import_rec(W *w, const ImportRec *ir) {
     import_sci_hash(w, m, hex);
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "import"));
-    sn_push(&b, str(w, m && m->path ? m->path : ""));
+    sn_push(&b, str(w, m && m->rel ? m->rel : (m && m->path ? m->path : "")));
     if (ir->alias)
         sn_push(&b, pair(w, "alias", sym(w, ir->alias)));
     else
@@ -624,6 +625,24 @@ static SexpNode *import_rec(W *w, const ImportRec *ir) {
     }
     sn_push(&b, found);
     sn_push(&b, pair(w, "sci", str(w, hex)));
+    {
+        char *ip = m ? iface_path_for(w->s, m) : NULL;
+        const char *shown = ip;
+
+        /* record a deterministic location: relative to the working directory
+           when the interface sits below it */
+        if (ip) {
+            char *cwd = getcwd(NULL, 0);
+            size_t n = cwd ? strlen(cwd) : 0;
+
+            if (cwd && ip[0] == '/' && strncmp(ip, cwd, n) == 0 && ip[n] == '/')
+                shown = ip + n + 1;
+            free(cwd);
+        }
+        if (shown && *shown)
+            sn_push(&b, pair(w, "path", str(w, shown)));
+        free(ip);
+    }
     return sn_done(&b);
 }
 
