@@ -142,6 +142,33 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             (e->a->def->kind == DK_FN || e->a->def->kind == DK_METHOD) &&
             e->a->def->as.fn.body)
             return ct_call_body(cx, e->a->def, (const CtVal *)args, n, e->pos, out);
+        if (e->a && (e->a->kind == HX_QUAL || e->a->kind == HX_MEMBER) && e->a->name &&
+            (strcmp(intern_str(cx->sema->in, e->a->name, NULL), "min_value") == 0 ||
+             strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0)) {
+            const HirDef *ty = e->a->a && e->a->a->def ? e->a->a->def : NULL;
+            const char *tn = ty ? intern_str(cx->sema->in, ty->name, NULL) : "";
+            int bits = 32;
+            bool sgn = true;
+            uint64_t m;
+            bool is_max = strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0;
+
+            if (strcmp(tn, "i8") == 0) bits = 8;
+            else if (strcmp(tn, "i16") == 0) bits = 16;
+            else if (strcmp(tn, "i32") == 0) bits = 32;
+            else if (strcmp(tn, "i64") == 0) bits = 64;
+            else if (strcmp(tn, "u8") == 0) { bits = 8; sgn = false; }
+            else if (strcmp(tn, "u16") == 0) { bits = 16; sgn = false; }
+            else if (strcmp(tn, "u32") == 0) { bits = 32; sgn = false; }
+            else if (strcmp(tn, "u64") == 0) { bits = 64; sgn = false; }
+            else if (strcmp(tn, "usize") == 0) { bits = 64; sgn = false; }
+            else if (strcmp(tn, "isize") == 0) { bits = 64; }
+            m = bits >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << bits) - 1);
+            if (sgn)
+                *out = ctv_int(cx, is_max ? (int64_t)(m >> 1) : -(int64_t)(m >> 1) - 1, bits, true);
+            else
+                *out = ctv_int(cx, is_max ? (int64_t)m : 0, bits, false);
+            return 0;
+        }
         if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def) {
             const CtIntrinsic *in = ct_intrinsic("", intern_str(cx->sema->in, e->a->def->name, NULL));
 
