@@ -658,6 +658,42 @@ static SexpNode *section(W *w, const char *name, const Sn *recs) {
     return sn_done(&b);
 }
 
+/* @decls carries the plain declaration records and, after them, the compile-
+   time records that sci_write_ct.c builds (ctfn bodies, private constants,
+   hidden exports).  sci_write_ct_records writes unindented lines, so they are
+   captured and indented here to match the section layout. */
+static int write_decls(Sb *out, W *w, const HirUnit *u, Sn *decls) {
+    Sb ct;
+    size_t i;
+
+    sb_init(&ct);
+    if (sci_write_ct_records(&w->cx, u, &ct) != 0) {
+        sb_free(&ct);
+        return 1;
+    }
+    sb_puts(out, "(@" SCI_SECTION_DECLS "\n");
+    for (i = 0; i < decls->n; i++) {
+        sb_puts(out, "  ");
+        sexp_write_canonical(out, decls->v[i]);
+        sb_putc(out, '\n');
+    }
+    while (i < sb_len(&ct)) {
+        size_t start = i;
+
+        while (i < sb_len(&ct) && sb_str(&ct)[i] != '\n')
+            i++;
+        if (i > start) {
+            sb_puts(out, "  ");
+            sb_putn(out, sb_str(&ct) + start, i - start);
+            sb_putc(out, '\n');
+        }
+        i++;
+    }
+    sb_puts(out, ")\n");
+    sb_free(&ct);
+    return 0;
+}
+
 static int write_section(Sb *out, SexpNode *sec) {
     if (!sec)
         return 1;
@@ -721,7 +757,7 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
         if (r)
             sn_push(&decls, r);
     }
-    rc |= write_section(&b, section(&w, SCI_SECTION_DECLS, &decls));
+    rc |= write_decls(&b, &w, u, &decls);
 
     if (rc == 0 && sb_len(&b) &&
         fwrite(sb_str(&b), 1, sb_len(&b), out) != sb_len(&b))

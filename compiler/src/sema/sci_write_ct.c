@@ -194,7 +194,7 @@ SexpNode *sci_ctfn_record(SciCtx *cx, const HirDef *d) {
     kids[n++] = ret_sexp(cx, d);
     {
         SexpNode *all[6];
-        size_t k = 0;
+        size_t k = n;                     /* keep the head and the signature */
 
         memcpy(all, kids, n * sizeof *all);
         all[k++] = padded_body(cx, d);

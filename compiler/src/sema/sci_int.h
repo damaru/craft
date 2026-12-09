@@ -85,6 +85,7 @@ uint32_t sci_config_extras(Sema *, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp);
 /* content hashes used by the interface writer and the staleness rules
    (sci_hash.c); the configuration hash itself is M2's iface_config_hash */
 char *iface_path_for(const Sema *s, const Module *m);   /* build_order.c */
+int   sci_write_ct_records(SciCtx *, const HirUnit *, Sb *);   /* sci_write_ct.c */
 void sci_source_hash(const void *p, size_t n, char out[65]);
 void sci_iface_hash(const void *p, size_t n, char out[65]);
 
