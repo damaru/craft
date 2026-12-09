@@ -2,6 +2,7 @@
 #define SC_CT_VALUE_H
 
 #include "base.h"
+#include "strbuf.h"
 #include "syntax/ast.h"
 #include "sema/hir.h"
 
@@ -14,5 +15,9 @@ struct CtVal { CtKind k; int8_t bits; bool sgn; union { int64_t i; uint64_t u; b
     const HirTy *ty;
     struct { const Node *node; TokSlice toks; int cat; uint32_t hyg; Pos pos; } tok;
 } as; };
+
+/* printing for dumps (value.c) */
+void ctv_print(Sb *out, const struct CtVal *v);
+const char *ctv_kind_name(CtKind k);
 
 #endif

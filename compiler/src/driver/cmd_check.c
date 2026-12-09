@@ -10,6 +10,9 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 #include "sema/prelude.h"
+#include "ct/ct.h"
+#include "ct/value.h"
+#include "strbuf.h"
 #include "session.h"
 
 int cmd_check(Session *s) {
@@ -79,7 +82,25 @@ int cmd_check(Session *s) {
             inject_free(&inj[i]);
         free(inj);
     }
+    ct_install(sema);
     rc = unit_process(sema, u);
+    if (s->opt->dump_consts) {
+        for (uint32_t i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+            const CtVal *v = NULL;
+
+            if (!d || d->kind != DK_CONST)
+                continue;
+            if (ct_eval_const(sema, d, &v) == 0 && v) {
+                Sb sb;
+
+                sb_init(&sb);
+                ctv_print(&sb, v);
+                printf("%s = %s\n", intern_str(sema->in, d->name, NULL), sb_str(&sb));
+                sb_free(&sb);
+            }
+        }
+    }
     if (s->opt->dump_hir) {
         FILE *out = strcmp(s->opt->dump_hir, "-") == 0 ? stdout : fopen(s->opt->dump_hir, "w");
 

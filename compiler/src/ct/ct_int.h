@@ -33,8 +33,6 @@ CtVal *ctv_int(CtCtx *cx, int64_t v, int bits, bool sgn);
 CtVal *ctv_bool(CtCtx *cx, bool b);
 CtVal *ctv_copy(CtCtx *cx, const CtVal *v);
 bool   ctv_eq(const CtVal *a, const CtVal *b);
-void   ctv_print(Sb *out, const CtVal *v);
-const char *ctv_kind_name(CtKind k);
 
 int ct_step(CtCtx *cx, Pos at);                 /* 1 when the budget is exhausted (E600 already reported) */
 int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call);
@@ -58,6 +56,7 @@ int ct_eval_block_ct(CtCtx *, const HirBlock *);
 int ct_bind_pat(CtCtx *, const HirPat *, const CtVal *);
 int ct_call_body(CtCtx *, HirDef *, const CtVal *args, uint32_t n, Pos call, const CtVal **out);
 void ct_register_builtins(void);
+int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);
 
 #endif
