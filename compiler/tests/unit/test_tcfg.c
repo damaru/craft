@@ -17,6 +17,12 @@ int main(void) {
 
     CHECK_EQ_INT(tcfg_set(&t, "ptr-bits", "32"), 0);
     CHECK_EQ_INT((int)t.ptr_bits, 32);
+    CHECK_EQ_INT((int)t.prim[4].size, 4);            /* ptr follows the width */
+    CHECK_EQ_INT((int)t.prim[15].size, 4);           /* c_long too */
+    CHECK_EQ_INT(tcfg_set(&t, "ptr-bits", "64"), 0);
+    CHECK_EQ_INT((int)t.prim[4].size, 8);
+    CHECK_EQ_INT((int)t.prim[15].size, 8);
+    CHECK_EQ_INT(tcfg_set(&t, "ptr-bits", "32"), 0);    /* back for the text check */
     CHECK_EQ_INT(tcfg_set(&t, "ptr-bits", "17"), -1);
     CHECK_EQ_INT(tcfg_set(&t, "arch", "aarch64"), 0);
     CHECK_EQ_INT(t.arch, 3);                         /* ARCH_AARCH64 */

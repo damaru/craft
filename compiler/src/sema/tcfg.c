@@ -241,6 +241,19 @@ int tcfg_set(TargetCfg *t, const char *key, const char *val) {
         if (bits != 32 && bits != 64)
             return -1;
         t->ptr_bits = bits;
+        /* derived widths follow the pointer width on the ABIs the compiler
+           supports (ILP32 for 32, LP64 for 64); an explicit size_ key can
+           still override any of them afterwards (ISS-130 item 7) */
+        {
+            uint32_t b = bits / 8;
+
+            t->prim[4].size = b;  t->prim[4].align = b;    /* ptr */
+            t->prim[9].size = b;  t->prim[9].align = b;    /* fnptr */
+            t->prim[10].size = b; t->prim[10].align = b;   /* usize */
+            t->prim[11].size = b; t->prim[11].align = b;   /* isize */
+            t->prim[15].size = b; t->prim[15].align = b;   /* c_long */
+            t->prim[17].size = b; t->prim[17].align = b;   /* c_ssize */
+        }
         return 0;
     }
     if (strcmp(key, "usize-bits") == 0) {
