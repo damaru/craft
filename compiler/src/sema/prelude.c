@@ -4,6 +4,12 @@
 
 #include "sema.h"
 #include "scope.h"
+#include "fsutil.h"
+#include "modules.h"
+#include "interface.h"
+#include "resolve.h"
+
+#include <stdlib.h>
 
 static const char *const rs_always[] = {
     "f16", "bf16", "i128", "u128", "half", "svec", "simd", "lane", "shuffle",
@@ -76,9 +82,68 @@ bool prelude_is_reserved(Sema *s, Sym name) {
     return prelude_reserved(s, name) == RS_ALWAYS;
 }
 
+static const char *const units[] = {
+    "core.sc", "reqs.sc", "builtins.sc", "ints.sc", "floats.sc",
+    "cmp.sc", "index.sc", "laws.sc", "c99.sc", NULL
+};
+
 int prelude_load(Sema *s) {
-    (void)s;
-    return 0;
+    char *dir = NULL;
+    int loaded = 0;
+
+    if (!s)
+        return 0;
+    if (s->opts.std_dir) {
+        char *parent = fs_dirname(s->opts.std_dir);
+
+        dir = fs_join(parent, "prelude");
+        free(parent);
+    } else if (fs_is_regular("compiler/prelude/core.sc")) {
+        dir = xmalloc(strlen("compiler/prelude") + 1);
+        strcpy(dir, "compiler/prelude");
+    } else {
+        dir = xmalloc(strlen("prelude") + 1);
+        strcpy(dir, "prelude");
+    }
+    for (uint32_t i = 0; units[i]; i++) {
+        char *path = fs_join(dir, units[i]);
+        char *real;
+
+        if (!fs_is_regular(path)) {
+            free(path);
+            continue;
+        }
+        real = fs_realpath(path);
+        if (real) {
+            ModFind f;
+            Module *m;
+
+            f.path = arena_strndup(s->arena, path, strlen(path));
+            f.real = arena_strndup(s->arena, real, strlen(real));
+            f.root = "prelude";
+            f.rel = units[i];
+            f.sys = true;
+            m = modules_load(s, &f, (Pos){ 0, 0 });
+            if (m) {
+                m->provided = true;
+                if (!m->loaded) {
+                    (void)unit_process(s, m->unit);
+                    m->loaded = true;
+                }
+                if (m->exp) {
+                    HirScope *pre = prelude_scope(s);
+
+                    for (uint32_t k = 0; k < m->exp->pub->n; k++)
+                        scope_declare(pre, m->exp->pub->v[k]);
+                }
+                loaded++;
+            }
+            free(real);
+        }
+        free(path);
+    }
+    free(dir);
+    return loaded;
 }
 
 static const char *const wk_names[WK_COUNT] = {

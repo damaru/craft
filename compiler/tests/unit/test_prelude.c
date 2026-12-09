@@ -1,5 +1,6 @@
 #include "harness.h"
 #include "sema/prelude.h"
+#include "sema/scope.h"
 #include "sema/sema.h"
 
 #include <string.h>
@@ -32,6 +33,12 @@ int main(void) {
 
     CHECK(wk_get(s, WK_OPTION) != NULL);
     CHECK_EQ_STR(intern_str(s->in, wk_get(s, WK_RESULT)->name, NULL), "Result");
+    CHECK(prelude_load(s) >= 0);                     /* loads compiler/prelude when run from the repo root */
+    if (prelude_load(s) > 0) {
+        CHECK(scope_member(prelude_scope(s), intern(s->in, "Option", 6)) != NULL);
+        CHECK(scope_member(prelude_scope(s), intern(s->in, "Result", 6)) != NULL);
+        CHECK(wk_get(s, WK_OPTION) != NULL);
+    }
     CHECK(wk_get(s, WK_COUNT) == NULL);
     CHECK(wk_get(s, (WkId)99) == NULL);
 

@@ -89,6 +89,21 @@ static HirDef *build_enum(Sema *s, HirScope *sc, const Node *n) {
     d->ast = n;
     d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
     d->as.en.members = members;
+    if (n->a && n->a->kind == NK_GENERICS && n->a->list.n) {
+        uint32_t ng = n->a->list.n;
+
+        d->as.en.gen.params.v = arena_alloc(s->arena, ng * sizeof *d->as.en.gen.params.v);
+        for (uint32_t i = 0; i < ng; i++) {
+            const Node *gp = n->a->list.v[i];
+            HirDef *gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
+                                  gp->name, node_pos(gp), sc->unit);
+
+            if (gp->a)
+                gd->as.local.ty = hir_type(s, members, gp->a);
+            scope_declare(members, gd);
+            d->as.en.gen.params.v[d->as.en.gen.params.n++] = gd;
+        }
+    }
     if (n->c)
         d->as.en.underlying = hir_type(s, members, n->c);
     if (nv) {

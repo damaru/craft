@@ -9,6 +9,7 @@
 #include "options.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
+#include "sema/prelude.h"
 #include "session.h"
 
 int cmd_check(Session *s) {
@@ -32,6 +33,7 @@ int cmd_check(Session *s) {
     so.test_mode = s->opt->test_mode;
     so.trace_io = s->opt->trace_io;
     sema = sema_new(&so);
+    (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)
         if (s->opt->lint_set[id])
             diags_set_lint(sema->diags, id, s->opt->lint[id]);
