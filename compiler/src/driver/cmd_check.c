@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sema/tcfg.h"
+
 #include "diag.h"
 #include "inject.h"
 #include "options.h"
@@ -17,6 +19,7 @@
 
 int cmd_check(Session *s) {
     SemaOpts so;
+    TargetCfg tcfg;
     Sema *sema;
     HirUnit *u;
     int rc;
@@ -35,6 +38,14 @@ int cmd_check(Session *s) {
     so.no_rebuild = s->opt->no_rebuild;
     so.test_mode = s->opt->test_mode;
     so.trace_io = s->opt->trace_io;
+    /* `check` must see the same configuration as `compile`, or an interface it
+       reads is judged against the wrong hash (ISS-130 item 6) */
+    tcfg_host(&tcfg);
+    tcfg.debug = !s->opt->release;
+    tcfg.test_mode = s->opt->test_mode;
+    if (s->opt->ptr_bits)
+        tcfg_set(&tcfg, "ptr-bits", s->opt->ptr_bits);
+    so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)
