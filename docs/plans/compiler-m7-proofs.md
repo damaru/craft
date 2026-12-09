@@ -182,6 +182,12 @@ Step 7 of §2.2 runs once per unit after the unsafe check (step 6) and before em
 - **Stream seed path.** The B.2 stream seed hashes the root-relative path (the form of `file()`, Q153), so seeds and counterexamples do not depend on the checkout directory.
 - **Fuel.** One `Fuel` counter is shared by an obligation. Default 2,000,000 steps, `--fuel=N` overrides (the spec fixes no number, Open question 12).
 
+### Performance and caching
+
+- **Cost centres.** The symbolic normaliser (C.3), proof checking, `by test` evaluation, G.5 type-level unfolding and fact maintenance are compile-time-only work a C compiler does not do.
+- **Existing bounds.** Per-obligation fuel (above; Open question 12); the two-engine split (D2); the C.3a fuel-free syntactic judgment (no unfolding of calls with free variables); the hash-consed core (`CId` alpha-equality); per-root fact invalidation; interface SHA-256 staleness, so an unchanged unit skips recompilation (`modules-and-tooling.md` §5); the optional `judge`; seeded sample domains (Q92) and the 2^20 `all()` cap (Open question 9). The prototype stops an infinite compile-time loop in under a second.
+- **Further optimisation is Open question 24**: normal-form memoisation, test-result caching by body hash, parallel obligations, prelude caching and type-equality memoisation. None changes a result; all change wall-clock time.
+
 ## Interfaces
 
 ### Headers M7 owns
@@ -723,3 +729,4 @@ Each goes to `compiler/docs/spec-issues.md` with the reading M7 implements.
 21. **User-defined proposition constructors through the CT interpreter.** Resolved: M2's public `ct_call` returns `CtVal` values, tokens included.
 22. **Short-circuit facts.** C.3a rule `and`/`or` says "standard truth-table rules". M7 forms a fact per SWITCH operand (`cond`) and one for the whole chain (`cond_whole`) on the leaving edge (Requirement 20). Logged for the spec.
 23. **Master plan wording.** The parent plan's M7 pass condition should say `judge` agrees on assumption sets too, and that generated derive proofs (Q178) are tested with hand-written expansions until the library plan (Requirement 19, e55). Recorded for the orchestrator.
+24. **Check caching and parallelism.** The spec fixes bounds (fuel, domains, hashes) but says nothing about reuse within or across builds. M7 proposes, all result-preserving: (a) memoise `(term, fact snapshot) -> normal form` — facts invalidate per root, so the cache key must include the fact state, or only fact-independent reductions are cached; (b) cache `by test` verdicts keyed by `(function body hash, seed, domain)` — the body hash is already recorded for cross-unit unfolding, so an unchanged `sample(n)` law costs zero on rebuild; (c) parallelise obligations — each obligation owns its own `Fuel` counter, so laws, tests and units are independent (the judge stage already runs with parallel workers); (d) cache the prelude check results by the SHA-256 of `prelude/laws.sc` (the fixed 41-entry list, B.9); (e) memoise type equality for G.5 (`norm_equal_terms` is already offered, Open question 16). (b) is needed before stage M7b, (a) and (e) before M7c.
