@@ -226,6 +226,15 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     case NK_LAW:
         d = hdef_new(s, DK_LAW, n->name, node_pos(n), sc->unit);
         d->ast = n;
+        d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
+        d->as.law.prop = n->a;
+        if (n->b && n->b->kind == NK_DISCHARGE) {
+            const char *m = n->b->aux == DIS_PROOF ? "proof"
+                          : n->b->aux == DIS_CHECK ? "check"
+                          : n->b->aux == DIS_ASSUME ? "assume" : "test";
+
+            d->as.law.mode = intern(s->in, m, strlen(m));
+        }
         return declare(s, sc, d);
     case NK_SATISFY:
         d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);

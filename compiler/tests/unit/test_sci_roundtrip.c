@@ -156,7 +156,7 @@ static void check_tags(const char *t) {
         "(union pub U ", "(enum pub E ", "(alias pub Alias ", "(fn pub f ",
         "(method pub get ", "(foreign pub cputs ", "(foreign type pub FILE ",
         "(const pub C ", "(var pub V ", "(requirement pub Req ",
-        "(satisfy (req _)", "(law L ", "(req-op hash req-op)",
+        "(satisfy (req _)", "(law pub L ", "(mode proof)", "(req-op hash req-op)",
         "(field pub x (ty (prim i32)))",
         "(generics (tparam K) (tparam V))", "(variant B (payload) (expr 5))",
         "(anon ", "(array ", "(slice ", "(tuple ", "(name \"", "(param ",
