@@ -6,7 +6,7 @@
 #include "sema/types.h"
 #include "sema/layout_ops.h"
 
-struct HirUnit; struct HirItem; struct HirExpr; struct HirTy; struct Tc; struct Expect;
+struct HirUnit; struct HirExpr; struct HirTy; struct Tc; struct Expect;
 struct Sb; struct HirDef;
 typedef enum SatResult { SAT_NOMATCH, SAT_MATCH, SAT_WHERE_FAILED, SAT_STUCK } SatResult;
 typedef struct SatHost {
@@ -40,7 +40,7 @@ void tc_set_sat_host(struct Tc *tc, const SatHost *h);           /* M4 */
 typedef enum ParamUse { PU_METHOD, PU_FIELD, PU_UNARY, PU_BINARY, PU_INDEX, PU_FOR, PU_DEREF } ParamUse;
 typedef struct TcGenHooks {
     void *self;
-    bool (*check_item)(void *self, struct Tc *tc, struct HirItem *it);                 /* true when handled */
+    bool (*check_item)(void *self, struct Tc *tc, struct HirDef *it);                 /* true when handled */
     const Type *(*call)(void *self, struct Tc *tc, struct HirExpr *call, const struct Expect *ex);
     const Type *(*ctor_dyn)(void *self, struct Tc *tc, struct HirTy *t);
     /* M4 request R1: an operator, method call, field access, index, `for` or deref whose operand type
@@ -52,7 +52,7 @@ void tc_set_gen_hooks(struct Tc *tc, const TcGenHooks *h);
 /* M4 request R2: check one body with a generic environment. Tc.genv is an opaque pointer to M4's
    Env (where-clauses, parameters); NULL for non-generic bodies. M4's gen_check_item sets it and calls
    tc_check_fn_body once per generic item. */
-void tc_check_fn_body(struct Tc *tc, struct HirItem *fn);
+void tc_check_fn_body(struct Tc *tc, struct HirDef *fn);
 void tc_set_genv(struct Tc *tc, void *genv);
 void *tc_genv(const struct Tc *tc);
 /* M4 request R5: SatHost.query may receive arguments with TF_HAS_PARAM; the host reads the
