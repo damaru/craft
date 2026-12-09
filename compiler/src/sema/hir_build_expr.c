@@ -46,8 +46,14 @@ static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
     }
     d = scope_lookup(sc, n->name, 0, UINT32_MAX);
     if (!d) {
-        sema_diag(s, SEV_ERROR, 200, node_pos(n), 0, "unresolved name '%s'",
-                  intern_str(s->in, n->name, NULL));
+        ResolvedPath rp;
+
+        if (resolve_path(s, sc, UINT32_MAX, n, &rp) == 0) {
+            e = mk(s, rp.used > 1 ? HX_QUAL : HX_DEF, n);
+            e->def = rp.def;
+            e->via_alias = rp.via_alias;
+            return e;
+        }
         return mk(s, HX_ERR, n);
     }
     e = mk(s, (d->kind == DK_LOCAL || d->kind == DK_PARAM) ? HX_LOCAL : HX_DEF, n);

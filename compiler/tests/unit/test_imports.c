@@ -64,6 +64,32 @@ int main(void) {
     CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);   /* E202 */
     sema_free(s);
 
+    {
+        char *b2 = fs_join(dir, "b2.sc");
+
+        write_file(a, "pub const A: i32 = 1;\n");
+        write_file(b2, "pub const A: i32 = 2;\n");
+        write_file(mainp, "include(\"a.sc\");\ninclude(\"b2.sc\");\nfn f() -> i32 { return A; }\n");
+        s = run(mainp, &rc);
+        CHECK_EQ_INT(rc, 1);
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);   /* E203 ambiguous */
+        sema_free(s);
+
+        write_file(mainp, "include(\"a.sc\");\nfn f() -> i32 { return A; }\n");
+        s = run(mainp, &rc);
+        CHECK_EQ_INT(rc, 0);                                     /* unqualified import works */
+        sema_free(s);
+        free(b2);
+    }
+
+    {
+        write_file(mainp, "test \"t\" { }\ntest \"t\" { }\n");
+        s = run(mainp, &rc);
+        CHECK_EQ_INT(rc, 1);
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);   /* E211 duplicate test */
+        sema_free(s);
+    }
+
     write_file(bad, "fn f() -> i32 { return missing; }\n");
     write_file(mainp, "include(\"bad.sc\");\n");
     s = run(mainp, &rc);

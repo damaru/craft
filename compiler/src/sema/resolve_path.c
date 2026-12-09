@@ -5,6 +5,7 @@
 #include "interface.h"
 #include "scope.h"
 #include "prelude.h"
+#include "modules.h"
 #include "sema.h"
 #include "ast_view.h"
 
@@ -66,6 +67,47 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
     }
 
     def = scope_lookup(scope, first, 0, UINT32_MAX);
+    if (!def) {
+        /* a name made visible by unqualified imports */
+        const HirScope *root = scope;
+        HirUnit *u = NULL;
+        HirDef *hit = NULL;
+        HirDef *hit2 = NULL;
+        const char *mod1 = NULL, *mod2 = NULL;
+
+        while (root && root->parent)
+            root = root->parent;
+        if (root)
+            u = root->unit;
+        if (u) {
+            for (uint32_t i = 0; i < u->nimports; i++) {
+                struct ImportRec *ir = &u->imports[i];
+                Exports *exp = ir->mod ? ir->mod->exp : NULL;
+                HirDef *cand;
+
+                if (ir->alias || !exp)
+                    continue;
+                cand = scope_member(exp->pub, first);
+                if (!cand)
+                    continue;
+                if (!hit) {
+                    hit = cand;
+                    mod1 = ir->mod->path;
+                } else if (cand != hit) {
+                    hit2 = cand;
+                    mod2 = ir->mod->path;
+                }
+            }
+        }
+        if (hit && hit2) {
+            sema_diag(s, SEV_ERROR, 203, node_pos(path), 0,
+                      "'%s' is provided by both %s and %s",
+                      intern_str(s->in, first, NULL), mod1, mod2);
+            return 1;
+        }
+        if (hit)
+            def = hit;
+    }
     if (!def)
         def = prelude_prim(s, first);
     if (!def) {

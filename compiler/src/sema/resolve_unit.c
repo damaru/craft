@@ -1,5 +1,6 @@
 #include "resolve.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "sema.h"
@@ -63,6 +64,7 @@ int unit_process(Sema *s, HirUnit *u) {
         return 0;
     if (!u->scope)
         u->scope = scope_new(s, NULL, 1);
+    u->scope->unit = u;
     if (u->mod && !u->mod->loading) {
         u->mod->loading = true;
         if (s->nunit_stack < 64)
@@ -99,6 +101,28 @@ int unit_process(Sema *s, HirUnit *u) {
             if (d->flags & DF_PUB)
                 scope_declare(exp->pub, d);
         }
+    }
+    {
+        /* E211: test names are unique within a unit */
+        const char **names = NULL;
+        uint32_t nnames = 0;
+
+        for (uint32_t i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+            const char *name;
+
+            if (!d || d->kind != DK_TEST || !d->ast || !d->ast->a || d->ast->a->kind != NK_STRING)
+                continue;
+            name = intern_str(s->in, d->ast->a->name, NULL);
+            for (uint32_t k = 0; k < nnames; k++)
+                if (strcmp(names[k], name) == 0) {
+                    sema_diag(s, SEV_ERROR, 211, d->pos, 0, "duplicate test '%s'", name);
+                    break;
+                }
+            names = xrealloc(names, (nnames + 1) * sizeof *names);
+            names[nnames++] = name;
+        }
+        free(names);
     }
     u->failed = diags_count(s->diags, SEV_ERROR) > 0;
     return u->failed ? 1 : 0;
