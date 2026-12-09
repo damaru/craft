@@ -10,10 +10,13 @@ struct HirUnit; struct HirItem; struct HirExpr; struct HirTy; struct Tc; struct 
 struct Sb; struct HirDef;
 typedef enum SatResult { SAT_NOMATCH, SAT_MATCH, SAT_WHERE_FAILED, SAT_STUCK } SatResult;
 typedef struct SatHost {
-    void *self;
-    SatResult (*query)(void *self, const void *req, const Type *const *args, uint32_t n,
+    void *self;                                  /* host-private data; NULL for the builtin host */
+    /* The type context is a parameter, not `self`: a static host (sat_builtin_host) cannot bind a
+       per-check TyCtx at start-up, and the level-0 answers (Copy, Zeroable, Integer) need one to
+       look inside ADTs. Decision: explicit argument, so no caller convention is implied. */
+    SatResult (*query)(void *self, TyCtx *tc, const void *req, const Type *const *args, uint32_t n,
                        const Type *const **out_args, const void **out_sat);   /* out_args: satisfaction's arguments, may bind variables */
-    const void *(*op)(void *self, const void *sat, Sym op_name);            /* fn item bound to the operation */
+    const void *(*op)(void *self, TyCtx *tc, const void *sat, Sym op_name);  /* fn item bound to the operation */
 } SatHost;
 extern const SatHost sat_builtin_host;     /* builtin_sat.c: Copy, Zeroable, Integer by structure */
 

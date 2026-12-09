@@ -5,9 +5,9 @@
 #include "sema/traits.h"
 
 /* The level-0 host answers the compiler-provided requirements Copy, Zeroable and Integer from
-   the type alone; it owns no satisfaction table. `self` is the caller's TyCtx: a static host
-   cannot bind one at start-up, so the level-0 SatHost supplies its TyCtx as the query's `self`.
-   The requirement is recognised by its declared name through TyHost.name. */
+   the type alone; it owns no satisfaction table and keeps `self` NULL. The type context arrives
+   as the `tc` parameter (decision recorded in typer.h), so a static host needs no caller
+   convention. The requirement is recognised by its declared name through TyHost.name. */
 
 static const char *req_name(TyCtx *tc, const void *req) {
     const TyHost *h = tyctx_host(tc);
@@ -24,9 +24,8 @@ bool ty_is_integer_req(const Type *t) {
     return ty_is_int(t);
 }
 
-static SatResult builtin_query(void *self, const void *req, const Type *const *args, uint32_t n,
-                               const Type *const **out_args, const void **out_sat) {
-    TyCtx *tc = self;
+static SatResult builtin_query(void *self, TyCtx *tc, const void *req, const Type *const *args,
+                               uint32_t n, const Type *const **out_args, const void **out_sat) {
     const Type *t;
     const char *nm;
 
@@ -65,8 +64,9 @@ static SatResult builtin_query(void *self, const void *req, const Type *const *a
     return SAT_MATCH;
 }
 
-static const void *builtin_op(void *self, const void *sat, Sym op_name) {
+static const void *builtin_op(void *self, TyCtx *tc, const void *sat, Sym op_name) {
     (void)self;
+    (void)tc;
     (void)sat;
     (void)op_name;
     return NULL;    /* Copy, Zeroable and Integer have no operations */
