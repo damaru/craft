@@ -79,6 +79,8 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
             root = root->parent;
         if (root)
             u = root->unit;
+        HirDef *priv = NULL;
+
         if (u) {
             for (uint32_t i = 0; i < u->nimports; i++) {
                 struct ImportRec *ir = &u->imports[i];
@@ -88,8 +90,13 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
                 if (ir->alias || !exp)
                     continue;
                 cand = scope_member(exp->pub, first);
-                if (!cand)
+                if (!cand) {
+                    cand = scope_member(exp->defscope, first);
+                    if (cand && !(cand->flags & DF_PUB) && !priv) {
+                        priv = cand;
+                    }
                     continue;
+                }
                 if (!hit) {
                     hit = cand;
                     mod1 = ir->mod->path;
@@ -105,8 +112,14 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
                       intern_str(s->in, first, NULL), mod1, mod2);
             return 1;
         }
-        if (hit)
+        if (hit) {
             def = hit;
+        } else if (priv) {
+            sema_diag(s, SEV_ERROR, 204, node_pos(path), 0,
+                      "'%s' is private to its unit",
+                      intern_str(s->in, first, NULL));
+            return 1;
+        }
     }
     if (!def)
         def = prelude_prim(s, first);

@@ -123,8 +123,10 @@ int unit_process(Sema *s, HirUnit *u) {
             scope_declare(exp->defscope, d);
             if (d->flags & DF_PUB)
                 scope_declare(exp->pub, d);
-            else if (hidden_nameable(d->kind))
+            else if (hidden_nameable(d->kind)) {
                 hidden_push(s, &u->hidden, d);
+                hidden_push(s, &exp->hidden, d);
+            }
         }
     }
     {
