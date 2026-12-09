@@ -87,8 +87,7 @@ test-unit: $(UNIT_BINS)
 	done; \
 	exit $$rc
 
-# The conformance driver lands with another task; this fails until then.
-test-conf:
+test-conf: $(B)/safec
 	sh tests/run.sh --selftest
 	sh tests/run.sh
 
