@@ -20,6 +20,7 @@ typedef struct {
 struct Cw {
     Arena *a;
     const SrcMap *sm;
+    const LayoutModel *model;
     const char *display_path;
     bool line_directives;
 
@@ -121,6 +122,7 @@ Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_direc
 
     w->a = a;
     w->sm = sm;
+    w->model = NULL;
     w->display_path = display_path ? display_path : "<input>";
     w->line_directives = line_directives;
     w->next_chk = 0;
@@ -291,4 +293,16 @@ void cw_write(Cw *w, FILE *out) {
         if (w->sec[s].n != 0)
             fwrite(w->sec[s].p, 1, w->sec[s].n, out);
     }
+}
+
+Arena *cw_arena(const Cw *w) {
+    return w->a;
+}
+
+void cw_set_model(Cw *w, const LayoutModel *m) {
+    w->model = m;
+}
+
+const LayoutModel *cw_model(const Cw *w) {
+    return w->model;
 }

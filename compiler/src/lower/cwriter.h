@@ -4,6 +4,7 @@
 #include "base.h"
 #include "base/arena.h"
 #include "base/srcmap.h"
+#include "lower/layout.h"
 
 typedef enum { CW_INCLUDES, CW_CHECKS, CW_TYPES_FWD, CW_TYPES, CW_HELPERS, CW_FOREIGN, CW_PROTOS, CW_DATA, CW_FUNCS, CW_NSEC } CwSec;
 typedef enum { LC_WIDTH, LC_SIZE, LC_ALIGN, LC_OFFSET } LchkKind;
@@ -17,6 +18,9 @@ void cw_include(Cw *w, const char *hdr, bool angle);         /* dedupe, keep fir
 void cw_line(Cw *w, CwSec s, Pos p);                         /* #line N "file" when it changes */
 unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, const char *what);  /* returns N */
 const LayoutChk *cw_checks(const Cw *w, size_t *n);
+Arena *cw_arena(const Cw *w);                              /* the writer's arena: expression text lives here */
+void cw_set_model(Cw *w, const LayoutModel *m);            /* target widths for cint_get */
+const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
 
 #endif
