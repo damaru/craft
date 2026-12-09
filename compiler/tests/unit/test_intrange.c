@@ -57,6 +57,21 @@ int main(void) {
     CHECK(!prim_is_signed(P_BOOL));
     CHECK(!prim_is_signed(P_F32));
 
+    /* ty_is_signed over primitives */
+    {
+        Type p;
+
+        memset(&p, 0, sizeof p);
+        p.kind = TY_PRIM;
+        p.prim = P_I32;
+        CHECK(ty_is_signed(&p));
+        p.prim = P_U32;
+        CHECK(!ty_is_signed(&p));
+        p.prim = P_F64;
+        CHECK(!ty_is_signed(&p));
+        CHECK(!ty_is_signed(NULL));
+    }
+
     /* bias orders signed keys above unsigned ones */
     {
         Type si8, ui8;

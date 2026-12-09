@@ -398,6 +398,16 @@ bool ty_is_float(const Type *t) {
     return t && t->kind == TY_PRIM && (t->prim == P_F32 || t->prim == P_F64);
 }
 
+bool ty_is_signed(const Type *t) {
+    if (!t)
+        return false;
+    if (t->kind == TY_VAR)
+        t = ty_prune(t);
+    if (!t || t->kind != TY_PRIM)
+        return false;
+    return prim_is_signed((PrimKind)t->prim);
+}
+
 bool ty_is_numeric(const Type *t) { return ty_is_int(t) || ty_is_float(t); }
 
 bool ty_is_plain_value(const Type *t) {
