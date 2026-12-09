@@ -10,6 +10,10 @@
 #include "sema/hir.h"
 #include "sema/typer.h"
 
+/* sema.h and tc.h may now be included together: the tokenizer's PUNCTS(X)
+   sentinel is TK_PUNCT_COUNT, so it no longer clashes with sema/types.h's
+   P_COUNT, which remains the primitive-kind count. */
+
 typedef struct Tc Tc;
 
 /* Place context of §7.1: a value, a shared place or an exclusive place. */
@@ -78,6 +82,17 @@ struct Tc {
     uint32_t defer_depth;
     uint32_t loop_depth;
 };
+
+/* Lifecycle.  Names and Diags live in Sema; they are passed in so this header
+   does not depend on the Sema definition. */
+Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags);
+void tc_free(Tc *tc);
+
+/* Process-wide registries (typer.h owns the setters).  Each lookup returns
+   NULL when no checker is registered for that kind. */
+ExtCheck tc_ext_find(uint32_t kind);
+ExtCheck tc_other_find(uint32_t ast_kind);
+bool tc_is_const_ctor(const HirDef *callee);
 
 const TcRow *tc_row_expr(Tc *tc, uint32_t kind);
 const TcRow *tc_row_stmt(Tc *tc, uint32_t kind);

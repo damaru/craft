@@ -45,7 +45,7 @@ typedef enum Punct { P_NONE = 0,
 #define X(e, s) e,
     PUNCTS(X)
 #undef X
-    P_COUNT } Punct;
+    TK_PUNCT_COUNT } Punct;
 
 enum { TF_SPACE_BEFORE = 1, TF_RAW = 2, TF_BIGINT = 4 /* int literal exceeds u64 */ };
 

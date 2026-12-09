@@ -48,8 +48,8 @@ static const TcGenHooks gen_default = {
 
 /* ---- lifecycle ---- */
 
-/* Names and Diags live in Sema; they are passed in because sema.h pulls in
-   syntax/ast.h, whose P_COUNT clashes with types.h's P_COUNT. */
+/* Names and Diags live in Sema; they are passed in so this file does not need
+   the Sema definition. */
 Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags) {
     Tc *tc = xcalloc(1, sizeof *tc);
 
