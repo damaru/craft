@@ -1,0 +1,275 @@
+/* Unit build order and interface currency (M2c c09).
+ *
+ * `ensure_current` is the one place that decides whether an imported unit's
+ * `.sci` interface may be used.  It reads the interface, runs the staleness
+ * rules of `stale.c`, and, when the interface is missing or stale and source
+ * is present, rebuilds the unit's dependencies first and then the unit itself
+ * (Requirement 12, Q102/Q145/Q158).
+ *
+ * A stale or missing interface that `--no-rebuild` refuses is E404; it is
+ * never used.  An import cycle discovered while rebuilding is E202 and names
+ * the cycle.  A stale interface whose source cannot be found is an input
+ * error: the function returns 2 so the driver can exit with that status.
+ *
+ * Return codes: 0 current (or rebuilt), 1 a diagnostic was reported, 2 an
+ * input/I-O error the driver must surface as exit status 2.
+ *
+ * Seam: writing the rebuilt interface is `sci_write` here so the reader and
+ * writer stay in one library.  The command-level write path (the `--sci-dir`
+ * policy and the extra configuration keys `cc`/`fp-flags`/`test`) belongs to
+ * M2c c22 `cmd_compile`; until it lands, the writer records the plain
+ * configuration hash and import hashes as `sci_write.c` currently emits. */
+
+#include "interface.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ast_view.h"
+#include "diag.h"
+#include "fsutil.h"
+#include "modules.h"
+#include "resolve.h"
+#include "sci_doc.h"
+#include "sema.h"
+#include "strbuf.h"
+#include "syntax/ast.h"
+
+/* Rebuild recursion frame; the chain doubles as the E202 cycle text. */
+typedef struct BFrame {
+    const Module *m;
+    struct BFrame *up;
+} BFrame;
+
+static const char *src_path(const Module *m) {
+    if (!m)
+        return NULL;
+    return m->real ? m->real : m->path;
+}
+
+/* `foo.sc` -> `foo.sci`; anything else gains `.sci`. */
+static char *sci_ext(const char *p) {
+    size_t n = strlen(p);
+    char *q;
+
+    if (n >= 3 && strcmp(p + n - 3, ".sc") == 0) {
+        q = xmalloc(n + 2);
+        memcpy(q, p, n - 3);
+        memcpy(q + n - 3, ".sci", 4);
+        return q;
+    }
+    if (n >= 4 && strcmp(p + n - 4, ".sci") == 0) {
+        q = xmalloc(n + 1);
+        memcpy(q, p, n + 1);
+        return q;
+    }
+    q = xmalloc(n + 5);
+    memcpy(q, p, n);
+    memcpy(q + n, ".sci", 4);
+    q[n + 4] = 0;
+    return q;
+}
+
+/* The interface file that belongs to a module: under `--sci-dir` when one is
+ * set, otherwise beside the unit's source. */
+static char *iface_path_for(const Sema *s, const Module *m) {
+    const char *rel;
+    char *p, *q;
+
+    if (s->opts.out_dir) {
+        rel = m->rel ? m->rel : (m->path ? m->path : "");
+        p = fs_join(s->opts.out_dir, rel);
+        q = sci_ext(p);
+        free(p);
+        return q;
+    }
+    return sci_ext(src_path(m) ? src_path(m) : "");
+}
+
+static const char *stale_reason(int reason) {
+    switch (reason) {
+    case SW_VERSION: return "unknown interface version";
+    case SW_MISSING: return "missing";
+    case SW_SRC: return "source changed";
+    case SW_IMPORT: return "imported interface changed";
+    case SW_CFG: return "configuration changed";
+    case SW_EMBED: return "embedded file changed";
+    case SW_INCLUDE: return "include resolves differently";
+    case SW_CINC: return "cinclude resolves differently";
+    default: return "stale";
+    }
+}
+
+static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
+    const char **names;
+    const BFrame *f;
+    size_t n = 0, i;
+    Sb b;
+
+    for (f = up; f; f = f->up)
+        n++;
+    names = xmalloc((n + 1) * sizeof *names);
+    i = n;
+    for (f = up; f; f = f->up)
+        names[--i] = f->m->path ? f->m->path : "?";
+    names[n] = m->path ? m->path : "?";
+
+    sb_init(&b);
+    for (i = 0; i <= n; i++) {
+        if (i)
+            sb_puts(&b, " -> ");
+        sb_puts(&b, names[i]);
+    }
+    sema_diag(s, SEV_ERROR, 202, at, 0, "import cycle: %s", sb_str(&b));
+    sb_free(&b);
+    free(names);
+}
+
+static int write_iface(Sema *s, const Module *m, const char *path) {
+    char *dir = fs_dirname(path);
+    FILE *f;
+    int rc;
+
+    (void)fs_mkdirs(dir);
+    free(dir);
+    f = fopen(path, "wb");
+    if (!f) {
+        sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
+                  "cannot write interface '%s'", path);
+        return 2;
+    }
+    rc = sci_write(s, m->unit, f);
+    if (fclose(f) != 0)
+        rc = 1;
+    if (rc) {
+        sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
+                  "cannot write interface '%s'", path);
+        return 2;
+    }
+    return 0;
+}
+
+static int build_one(Sema *s, Module *m, Pos at, BFrame *up);
+
+/* Rebuild the units this module imports before the module itself.  A missing
+ * dependency leaves its E200 from `modules_find` and stops the rebuild, so
+ * the unit is not processed twice into duplicate diagnostics. */
+static int build_deps(Sema *s, Module *m, Pos at, BFrame *frame) {
+    const Node *file = m->unit ? m->unit->ast : NULL;
+    uint32_t i;
+
+    if (!file)
+        return 0;
+    for (i = 0; i < file->list.n; i++) {
+        const Node *n = file->list.v[i];
+        const Node *p;
+        const char *text;
+        bool quoted;
+        ModFind f;
+        Module *dep;
+        int rc;
+
+        if (!n || n->kind != NK_IMPORT)
+            continue;
+        if (n->aux == IMP_CINCLUDE)
+            continue;                       /* a C header is not a unit */
+        p = import_path(n);
+        if (!p)
+            continue;
+        if (p->kind == NK_STRING) {
+            text = intern_str(s->in, p->name, NULL);
+            quoted = true;
+        } else if (p->kind == NK_BARE_PATH) {
+            text = intern_str(s->in, p->name, NULL);
+            quoted = false;
+        } else {
+            continue;                       /* computed path: M2d */
+        }
+        if (modules_find(s, m->unit->file, text, quoted ? 1 : 0, false, at, &f) != 0)
+            return 1;
+        dep = modules_load(s, &f, at);
+        if (!dep || !dep->unit)
+            return 1;
+        rc = build_one(s, dep, at, frame);
+        if (rc)
+            return rc;
+    }
+    return 0;
+}
+
+static int build_one(Sema *s, Module *m, Pos at, BFrame *up) {
+    BFrame frame;
+    Sci *sci;
+    StaleWhy why;
+    const char *src;
+    char *ip;
+    int rc;
+
+    if (!m || m->is_c)
+        return 0;
+
+    {
+        const BFrame *f;
+
+        for (f = up; f; f = f->up)
+            if (f->m == m) {
+                cycle_diag(s, up, m, at);
+                return 1;
+            }
+    }
+
+    ip = iface_path_for(s, m);
+    sci = iface_load(s, ip);
+    if (!sci_stale(s, m, sci, &why)) {
+        free(ip);
+        return 0;
+    }
+
+    src = src_path(m);
+    if (!src || !fs_is_regular(src)) {
+        sema_diag(s, SEV_ERROR, 404, at, 0,
+                  "cannot rebuild interface '%s': source '%s' not found",
+                  ip, src ? src : "");
+        free(ip);
+        return 2;
+    }
+    if (s->opts.no_rebuild) {
+        sema_diag(s, SEV_ERROR, 404, at, 0,
+                  "interface '%s' is stale (%s%s%s) and --no-rebuild was given",
+                  ip, stale_reason(why.reason),
+                  why.what ? ": " : "", why.what ? why.what : "");
+        free(ip);
+        return 1;
+    }
+
+    frame.m = m;
+    frame.up = up;
+    rc = build_deps(s, m, at, &frame);
+    if (rc) {
+        free(ip);
+        return rc;
+    }
+
+    if (!m->loaded) {
+        if (unit_process(s, m->unit) != 0) {
+            free(ip);
+            return 1;
+        }
+        m->loaded = true;
+    }
+    if (!m->unit || m->unit->failed) {
+        free(ip);
+        return 1;
+    }
+
+    rc = write_iface(s, m, ip);
+    free(ip);
+    return rc;
+}
+
+int ensure_current(Sema *s, Module *m, Pos at) {
+    if (!s || !m)
+        return 0;
+    return build_one(s, m, at, NULL);
+}
