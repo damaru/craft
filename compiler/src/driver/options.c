@@ -86,6 +86,7 @@ M2_BOOL(trace_io, trace_io)
 M2_BOOL(stats, stats)
 M2_BOOL(dump_consts, dump_consts)
 M2_BOOL(dump_expanded, dump_expanded)
+M2_BOOL(dump_sci, dump_sci)
 M2_STR(std_dir, std_dir)
 M2_STR(sci_dir, sci_dir)
 M2_STR(prelude, prelude)
@@ -214,6 +215,7 @@ static const OptRow opt_table[] = {
     { "--stats", false, opt_stats, "print statistics" },
     { "--dump-consts", false, opt_dump_consts, "print the compile-time constants" },
     { "--dump-expanded", false, opt_dump_expanded, "print the expanded items" },
+    { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
     { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { "--target", true, opt_target, "select a target preset or file" },

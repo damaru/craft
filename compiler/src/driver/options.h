@@ -20,7 +20,7 @@ typedef struct {
     const char *stop_after;
     const char *dump_hir;
     uint64_t fuel;
-    bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded;
+    bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
     /* M6 */
     const char *target;
     const char *cc;

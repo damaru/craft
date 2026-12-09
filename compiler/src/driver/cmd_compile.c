@@ -164,8 +164,14 @@ int cmd_compile(Session *s) {
         }
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
-    if (rc == 0 && u->mod)
+    if (rc == 0 && o->dump_sci) {
+        if (sci_write(sema, u, stdout) != 0) {
+            fputs("safec: error: cannot write interface\n", stderr);
+            rc = 2;
+        }
+    } else if (rc == 0 && u->mod) {
         rc = write_interface(sema, u->mod);
+    }
 
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);
     sema_free(sema);

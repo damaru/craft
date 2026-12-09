@@ -1,0 +1,21 @@
+(sci 2)
+(@unit
+  (unit "ok_iface_all_decls.sc" (src "b2f8df41a36bd905784b68d9c9dcdcbc3fd6c1ee73539bf0b8735b58445791d9") (provided no) (dynamic no))
+)
+(@config
+  (config (hash "5777c501398eb509412c7bde6346b427602286739bd3a052e0547c63295fbdcf") (kv "cc" "family=unknown\nmacro=\nversion=unknown\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "host") (test no) (dynamic no))
+)
+(@imports)
+(@decls
+  (hidden Secret struct)
+  (hidden external fn)
+  (const pub ANSWER (ty (prim i32)) (init 42))
+  (var pub counter (ty (prim u64)) (init 0))
+  (struct pub Point (pragmas) (generics) (field pub x (ty (prim i32))) (field pub y (ty (prim i32))))
+  (enum pub Mode (underlying (prim u8)) (pragmas) (generics) (variant Idle (payload) (expr 0)) (variant Run (payload) (expr 1)) (variant Sleep (payload) (expr 3)))
+  (fn pub add (generics) (params (param a (prim i32)) (param b (prim i32))) (ret (prim i32)) (flags))
+  (fn pub ident (generics) (params (param T _) (param x (name "ok_iface_all_decls.sc" T))) (ret (name "ok_iface_all_decls.sc" T)) (flags))
+  (fn pub many (generics) (params (param N (prim usize)) (param x (prim i32) var) (param y _)) (ret (prim i32)) (flags))
+  (method pub origin (generics) (params) (ret (name "ok_iface_all_decls.sc" Point)) (flags))
+  (fn pub raw (generics) (params (param p (anon (prim u8) (prim u8)))) (ret (prim void)) (flags unsafe))
+)

@@ -84,9 +84,20 @@ mode_exec() {
     fi
 
     if [ -n "$me_dump" ]; then
-        # // dump: KIND -- plain dump output, never --json.
-        "$me_safec" --dump-"$me_dump" $me_inc "$@" "$me_src" \
-            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        # // dump: KIND -- plain dump output, never --json.  Run from the
+        # source directory with the bare file name so a dump that records
+        # the unit path (e.g. --dump-sci) stays free of absolute paths and
+        # independent of the caller's working directory.
+        me_bin=$me_safec
+        case $me_bin in
+        */*) me_bin=$(cd "$(dirname "$me_bin")" && pwd)/$(basename "$me_bin") ;;
+        *) me_bin=$(command -v "$me_bin" 2>/dev/null || printf '%s' "$me_bin") ;;
+        esac
+        (
+            cd "$(dirname "$me_src")" || exit 1
+            # shellcheck disable=SC2086
+            "$me_bin" --dump-"$me_dump" $me_inc "$@" "$(basename "$me_src")"
+        ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         return 0
     fi
