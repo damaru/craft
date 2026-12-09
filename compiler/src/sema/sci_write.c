@@ -518,10 +518,12 @@ static SexpNode *hidden_rec(W *w, const HirDef *d) {
 static const char *unit_path(const Sema *s, const HirUnit *u) {
     const char *p;
 
-    if (u->mod && u->mod->path)
-        return u->mod->path;
+    /* the recorded location must be deterministic: prefer the display path
+       (relative to the working directory) over the command-line spelling */
     if (u->mod && u->mod->rel)
         return u->mod->rel;
+    if (u->mod && u->mod->path)
+        return u->mod->path;
     p = srcmap_path(s->map, u->file);
     return p ? p : "";
 }
