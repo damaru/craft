@@ -571,7 +571,7 @@ static SexpNode *config_rec(W *w, const HirUnit *u) {
     for (i = 0; i < n; i++)
         sn_push(&b, sexp_make_list(w->a,
                 (SexpNode *[3]){ atom(w, "kv"), str(w, kv[i].k), str(w, kv[i].v) }, 3));
-    sn_push(&b, pair(w, "target", str(w, (t && t->name) ? t->name : "")));
+    sn_push(&b, pair(w, "target", str(w, (t && t->name && *t->name) ? t->name : "host")));
     sn_push(&b, pair(w, "test", bool_atom(w, w->s->opts.test_mode)));
     sn_push(&b, pair(w, "dynamic", bool_atom(w, u->dynamic)));
     if (t) {

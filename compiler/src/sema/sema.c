@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "ct/hyg.h"
 #include "fsutil.h"
@@ -121,7 +122,20 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
         m->path = arena_strndup(s->arena, path, strlen(path));
         m->real = real ? arena_strndup(s->arena, real, strlen(real)) : m->path;
         m->root = "file";
-        m->rel = m->path;
+        /* display path: relative to the working directory when possible, so
+           interfaces are deterministic across build directories */
+        {
+            char *cwd = getcwd(NULL, 0);
+            size_t n = cwd ? strlen(cwd) : 0;
+
+            if (cwd && path[0] == '/' && strncmp(path, cwd, n) == 0 && path[n] == '/')
+                m->rel = arena_strndup(s->arena, path + n + 1, strlen(path + n + 1));
+            else if (path[0] == '/')
+                m->rel = arena_strndup(s->arena, path + 1, strlen(path + 1));
+            else
+                m->rel = m->path;
+            free(cwd);
+        }
         m->unit = u;
         m->loaded = true;
         free(real);
