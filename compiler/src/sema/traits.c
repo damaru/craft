@@ -393,3 +393,129 @@ const Type *ty_zeroable_blame(TyCtx *tc, const Type *t) {
 }
 
 bool ty_needs_drop(TyCtx *tc, const Type *t) { return ty_drop(tc, t); }
+
+static bool gc_carry(TyCtx *tc, const Type *t);
+
+static bool elem_same(const Type *a, const Type *b) {
+    if (a == b)
+        return true;
+    return a && b && a->shape && a->shape == b->shape;
+}
+
+static bool adt_gc(TyCtx *tc, const Type *t) {
+    uint32_t f = adt_flags(tc, t);
+    const TyHost *h;
+
+    if (f & ADF_GC_CARRYING)
+        return true;
+    h = tyctx_host(tc);
+    if (!h)
+        return false;
+    if (f & ADF_ENUM) {
+        uint32_t nv = h->nvariants ? h->nvariants(h->self, t->decl) : 0;
+
+        for (uint32_t v = 0; v < nv; v++)
+            if (variant_any(tc, h, t, v, gc_carry))
+                return true;
+        return false;
+    }
+    return fields_any(tc, h, t, gc_carry);
+}
+
+static bool gc_carry(TyCtx *tc, const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return false;
+    switch (t->kind) {
+    case TY_GC:
+        return true;
+    case TY_CONST:
+    case TY_ARRAY:
+    case TY_VEC:
+        return gc_carry(tc, t->elem);
+    case TY_TUPLE:
+        for (uint32_t i = 0; i < t->n; i++)
+            if (gc_carry(tc, t->kids[i]))
+                return true;
+        return false;
+    case TY_ADT:
+        return adt_gc(tc, t);
+    default:
+        return false;
+    }
+}
+
+bool ty_is_gc_carrying(TyCtx *tc, const Type *t) { return gc_carry(tc, t); }
+
+bool ty_is_castable_plain_enum(TyCtx *tc, const Type *t) {
+    uint32_t f, nv;
+    const TyHost *h;
+
+    t = ty_prune(t);
+    if (!t || t->kind != TY_ADT)
+        return false;
+    f = adt_flags(tc, t);
+    if (!(f & ADF_ENUM))
+        return false;
+    h = tyctx_host(tc);
+    if (!h || !h->nvariants || !h->variant_nfields)
+        return false;
+    nv = h->nvariants(h->self, t->decl);
+    if (!nv)
+        return false;
+    for (uint32_t v = 0; v < nv; v++)
+        if (h->variant_nfields(h->self, t, v) != 0)
+            return false;
+    return true;
+}
+
+static bool borrow_like(const Type *t) {
+    return t->kind == TY_OWN || t->kind == TY_REF || t->kind == TY_MUT;
+}
+
+enum CastClass cast_class(TyCtx *tc, const Type *from, const Type *to) {
+    from = ty_prune(from);
+    to = ty_prune(to);
+    if (!from || !to)
+        return CAST_NONE;
+    if (from->kind == TY_ERR || to->kind == TY_ERR)
+        return CAST_INT_INT;
+    if (from->kind == TY_PTR && to->kind == TY_PTR) {
+        const Type *fe = from->elem, *te = to->elem;
+
+        if (te && te->kind == TY_CONST && elem_same(fe, te->elem))
+            return CAST_PTR_ADD_CONST;
+        if (elem_same(fe, te))
+            return CAST_PTR_ADD_CONST;
+        return CAST_UNSAFE;
+    }
+    if (from->kind == TY_GC && to->kind == TY_OWN)
+        return elem_same(from->elem, to->elem) ? CAST_UNSAFE : CAST_NONE;
+    if (from->kind == TY_PTR && (ty_is_int(to) || borrow_like(to)))
+        return CAST_UNSAFE;
+    if ((ty_is_int(from) || borrow_like(from)) && to->kind == TY_PTR)
+        return CAST_UNSAFE;
+    if (ty_is_int(from)) {
+        if (ty_is_int(to))
+            return CAST_INT_INT;
+        if (ty_is_float(to))
+            return CAST_INT_FLOAT;
+        if (ty_is_prim(to, P_CHAR))
+            return ty_is_prim(from, P_U8) ? CAST_U8_CHAR : CAST_INT_CHAR;
+        return CAST_NONE;
+    }
+    if (ty_is_float(from)) {
+        if (ty_is_float(to))
+            return CAST_FLOAT_FLOAT;
+        if (ty_is_int(to))
+            return CAST_FLOAT_INT;
+        return CAST_NONE;
+    }
+    if (ty_is_prim(from, P_BOOL))
+        return ty_is_int(to) ? CAST_BOOL_INT : CAST_NONE;
+    if (ty_is_prim(from, P_CHAR))
+        return ty_is_int(to) ? CAST_CHAR_INT : CAST_NONE;
+    if (from->kind == TY_ADT && ty_is_castable_plain_enum(tc, from))
+        return ty_is_int(to) ? CAST_ENUM_INT : CAST_NONE;
+    return CAST_NONE;
+}
