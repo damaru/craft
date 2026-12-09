@@ -3,7 +3,7 @@
   (unit "ok_iface_all_decls.sc" (src "b2f8df41a36bd905784b68d9c9dcdcbc3fd6c1ee73539bf0b8735b58445791d9") (provided no) (dynamic no))
 )
 (@config
-  (config (hash "5777c501398eb509412c7bde6346b427602286739bd3a052e0547c63295fbdcf") (kv "cc" "family=unknown\nmacro=\nversion=unknown\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "host") (test no) (dynamic no))
+  (config (hash "21317997b78723dee9c56202dc95f6a2b26e70d459c8e3ae662fd6b8017ecf7a") (kv "cc" "family=unknown\nmacro=\nversion=unknown\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "host") (test no) (dynamic no))
 )
 (@imports)
 (@decls

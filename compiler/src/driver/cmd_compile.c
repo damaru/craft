@@ -107,6 +107,11 @@ int cmd_compile(Session *s) {
         return cmd_pipeline(s);
 
     tcfg_host(&tcfg);
+    tcfg.debug = !o->release;
+    if (o->ptr_bits && tcfg_set(&tcfg, "ptr-bits", o->ptr_bits) != 0) {
+        fprintf(stderr, "safec: error: --ptr-bits needs 32 or 64\n");
+        return 2;
+    }
     memset(&cci, 0, sizeof cci);
     if (o->cc && cc_probe(o->cc, &cci, s->diags))
         have_cc = true;

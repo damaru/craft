@@ -90,6 +90,7 @@ M2_BOOL(dump_sci, dump_sci)
 M2_STR(std_dir, std_dir)
 M2_STR(sci_dir, sci_dir)
 M2_STR(prelude, prelude)
+M2_STR(ptr_bits, ptr_bits)
 M2_STR(stop_after, stop_after)
 M2_STR(dump_hir, dump_hir)
 
@@ -204,6 +205,7 @@ static const OptRow opt_table[] = {
     { "--spans", false, opt_spans, "include spans in ast dumps" },
     { "-I", true, opt_incdir, "add a module search directory" },
     { "--std-dir", true, opt_std_dir, "the toolchain std directory" },
+    { "--ptr-bits", true, opt_ptr_bits, "override the pointer width (32 or 64)" },
     { "--sci-dir", true, opt_sci_dir, "where interfaces are written" },
     { "--prelude", true, opt_prelude, "override the prelude file" },
     { "-D", true, opt_def, "define a target macro" },
@@ -250,7 +252,8 @@ static bool inline_opt(const char *a, size_t n) {
     static const char *const names[] = {
         "--target", "--cc", "--cc-flag", "--gc-binding", "--thread-binding",
         "--os-binding", "--math-binding", "--emit", "--restrict", "--simd",
-        "--out-dir", "--build-dir", "--rt-lib", "--ld-flag", "--report", NULL,
+        "--out-dir", "--build-dir", "--rt-lib", "--ld-flag", "--report",
+        "--ptr-bits", NULL,
     };
 
     for (size_t i = 0; names[i]; i++)

@@ -1,0 +1,66 @@
+#!/bin/sh
+# Configuration staleness (M2c c38): each of --ptr-bits, --release, --cc and
+# --test-mode changes the configuration hash, makes an existing interface
+# stale (SW_CFG), and reverting the option makes it current again.
+set -u
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/lib.sh"
+
+SAFEC=$(sc_safec)
+D=$(mktemp -d "${TMPDIR:-/tmp}/safec-stale-config.XXXXXX") || exit 2
+trap 'rm -rf "$D"' EXIT HUP INT TERM
+
+fail() {
+    printf 'FAIL ok_stale_config: %s\n' "$*" >&2
+    exit 1
+}
+
+printf 'pub const D: i32 = 2;\n' >"$D/dep.sc"
+printf 'include("dep.sc");\nfn f() -> i32 { return D; }\n' >"$D/main.sc"
+
+# A stand-in C compiler: cc_probe runs it with -dM -E and reads the macros.
+cat >"$D/cc" <<'EOF'
+#!/bin/sh
+printf '%s\n' \
+    '#define __GNUC__ 12' \
+    '#define __GNUC_MINOR__ 3' \
+    '#define __GNUC_PATCHLEVEL__ 0' \
+    '#define __FLT_EVAL_METHOD__ 0'
+EOF
+chmod +x "$D/cc"
+
+hash_now() { # hash_now [OPTION...]: build dep and print its configuration hash
+    if ! "$SAFEC" compile "$@" "$D/dep.sc" >"$D/b.out" 2>"$D/b.err"; then
+        fail "compile dep with '$*' failed: $(cat "$D/b.err")"
+    fi
+    h=$(sed -n 's/.*(hash "\([0-9a-f][0-9a-f]*\)").*/\1/p' "$D/dep.sci" | head -n 1)
+    [ -n "$h" ] || fail "no configuration hash in dep.sci after '$*'"
+    printf '%s\n' "$h"
+}
+
+import_run() { # import_run [OPTION...]: rebuild main, which imports dep
+    "$SAFEC" compile --no-rebuild "$@" "$D/main.sc" >"$D/r.out" 2>"$D/r.err"
+}
+
+exercise() { # exercise LABEL [OPTION...]
+    label=$1
+    shift
+    base=$(hash_now)
+    changed=$(hash_now "$@")
+    [ "$base" != "$changed" ] || fail "$label: configuration hash did not change"
+
+    hash_now >/dev/null
+    import_run "$@"
+    [ $? -ne 0 ] || fail "$label: a stale interface was accepted"
+    grep -q 'configuration changed' "$D/r.err" ||
+        fail "$label: no SW_CFG reason in: $(cat "$D/r.err")"
+
+    import_run
+    [ $? -eq 0 ] || fail "$label: reverting the option did not become current: $(cat "$D/r.err")"
+}
+
+exercise '--ptr-bits' --ptr-bits=32
+exercise '--release' --release
+exercise '--cc' --cc "$D/cc"
+exercise '--test-mode' --test-mode
