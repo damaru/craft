@@ -62,6 +62,7 @@ list_tests() { # list_tests ROOT: "area/name<TAB>path<TAB>area_dir" lines
         if [ "$(cat "$d/mode" 2>/dev/null)" = script ]; then
             for p in "$d"/*.sh; do
                 [ -f "$p" ] || continue
+                [ "$(basename "$p")" = lib.sh ] && continue
                 printf '%s/%s\t%s\t%s\n' "$area" "$(basename "$p" .sh)" "$p" "$d"
             done
             continue
