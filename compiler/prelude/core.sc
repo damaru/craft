@@ -13,6 +13,7 @@ pub enum Result(T: type, E: type) {
 }
 
 pub struct Cancelled;
+pub struct token;
 
 pub struct Task(s: lifetime, R: type);
 
@@ -50,6 +51,10 @@ pub fn unbox(T: type, p: own(T)) -> T;
 pub fn volatile_read(T: type, p: ptr(T)) -> T;
 pub fn volatile_write(T: type, p: ptr(T), v: T);
 pub fn trap(msg: str);
+pub fn error(msg: str) diverges;
+pub fn eval(t: token) -> token;
+pub fn file() -> str;
+pub fn line() -> u32;
 pub fn unreachable() diverges;
 pub fn sleep(dur: u64) -> Result((), Cancelled);
 pub fn checkpoint() -> Result((), Cancelled);

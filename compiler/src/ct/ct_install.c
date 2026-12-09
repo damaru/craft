@@ -22,4 +22,6 @@ void ct_install(Sema *s) {
     h.eval_const = hook_eval_const;
     h.eval_len = hook_eval_len;
     sema_set_hooks(s, &h);
+    ct_register_builtins();
+    ct_register_target();
 }

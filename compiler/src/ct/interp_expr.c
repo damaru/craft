@@ -125,6 +125,51 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         cx->trapping = true;
         return 1;
     }
+    case HX_CALL: {
+        CtVal **args = arena_alloc(cx->sema->arena, (e->list.n + 1) * sizeof *args);
+        uint32_t n = 0;
+
+        for (uint32_t i = 0; i < e->list.n; i++) {
+            const CtVal *a = NULL;
+
+            if (ct_eval_expr_ct(cx, e->list.v[i], &a))
+                return 1;
+            args[n++] = (CtVal *)a;
+        }
+        if (e->a && e->a->kind == HX_DEF && e->a->def && e->a->def->kind == DK_CTFN)
+            return ct_call_body(cx, e->a->def, (const CtVal *)args, n, e->pos, out);
+        if (e->a && e->a->kind == HX_DEF && e->a->def &&
+            (e->a->def->kind == DK_FN || e->a->def->kind == DK_METHOD) &&
+            e->a->def->as.fn.body)
+            return ct_call_body(cx, e->a->def, (const CtVal *)args, n, e->pos, out);
+        if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def) {
+            const CtIntrinsic *in = ct_intrinsic("", intern_str(cx->sema->in, e->a->def->name, NULL));
+
+            if (!in)
+                in = ct_intrinsic("std/target", intern_str(cx->sema->in, e->a->def->name, NULL));
+            if (in) {
+                CtCall call;
+
+                call.in = in;
+                call.args = (const CtVal *)args;
+                call.nargs = n;
+                call.pos = e->pos;
+                {
+                    CtVal *r = ctv_new(cx, CV_VOID);
+
+                    if (in->fn(cx, &call, r) == 0) {
+                        *out = r;
+                        return 0;
+                    }
+                    return 1;
+                }
+            }
+        }
+        sema_diag(cx->sema, SEV_ERROR, 511, e->pos, 0,
+                  "call has no compile-time value");
+        cx->trapping = true;
+        return 1;
+    }
     case HX_UNARY: {
         const CtVal *a;
         CtVal *r = NULL;
