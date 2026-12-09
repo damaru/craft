@@ -77,13 +77,17 @@ bool prim_fits(PrimKind p, bool neg, uint64_t mag) {
     if (!pi->is_signed)
         return !neg && mag <= umax(pi->bits);
 
-    if (pi->exact)
+    if (pi->exact) {
         lim = 1ULL << (pi->bits - 1);
-    else if (pi->sizelike)
-        lim = umax(pi->bits);
-    else
-        lim = (1ULL << (pi->bits - 1)) - 1;
-    max = pi->exact ? lim - 1 : lim;
+        max = lim - 1;
+    } else if (pi->sizelike) {
+        /* the sign covers the full width: -2^(n-1) .. 2^(n-1)-1 when signed */
+        lim = pi->is_signed ? (1ULL << (pi->bits - 1)) : umax(pi->bits);
+        max = pi->is_signed ? lim - 1 : lim;
+    } else {
+        lim = (1ULL << (pi->bits - 1)) - 1;   /* C99 minimum: +-(2^(n-1)-1) */
+        max = lim;
+    }
     return mag <= (neg ? lim : max);
 }
 
