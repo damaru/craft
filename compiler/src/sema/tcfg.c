@@ -2,6 +2,7 @@
 
 #include "tcfg.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,10 @@ void tcfg_host(TargetCfg *t) {
     t->c_setjmp = t->c_stdio = t->c_stdlib = t->c_time = t->c_mem = true;
     t->entropy = 0;
     t->poll_interval_ms = 10;
+    t->c_char_signed = true;
+    t->has_c_ssize = true;
+    t->max_align = 16;
+    t->simd = SIMD_PORTABLE;
 
     /* the default layout model: 8/16/32/64-bit integers, word, f32, f64, char */
     t->prim[0].size = 1; t->prim[0].align = 1;
@@ -34,6 +39,16 @@ void tcfg_host(TargetCfg *t) {
     t->prim[5].size = 4; t->prim[5].align = 4;
     t->prim[6].size = 8; t->prim[6].align = 8;
     t->prim[7].size = 4; t->prim[7].align = 4;
+    t->prim[8].size = 1; t->prim[8].align = 1;       /* bool */
+    t->prim[9].size = t->ptr_bits / 8; t->prim[9].align = t->ptr_bits / 8;   /* fnptr */
+    t->prim[10].size = t->usize_bits / 8; t->prim[10].align = t->usize_bits / 8; /* usize */
+    t->prim[11].size = t->usize_bits / 8; t->prim[11].align = t->usize_bits / 8; /* isize */
+    t->prim[12].size = 1; t->prim[12].align = 1;     /* c_char */
+    t->prim[13].size = 2; t->prim[13].align = 2;     /* c_short */
+    t->prim[14].size = 4; t->prim[14].align = 4;     /* c_int */
+    t->prim[15].size = t->ptr_bits / 8; t->prim[15].align = t->ptr_bits / 8; /* c_long */
+    t->prim[16].size = 8; t->prim[16].align = 8;     /* c_longlong */
+    t->prim[17].size = t->ptr_bits / 8; t->prim[17].align = t->ptr_bits / 8; /* c_ssize */
 
     if (uname(&u) == 0) {
         if (strcmp(u.machine, "x86_64") == 0 || strcmp(u.machine, "amd64") == 0)
@@ -55,6 +70,125 @@ static int parse_bool(const char *v, bool *out) {
     }
     if (strcmp(v, "0") == 0 || strcmp(v, "false") == 0 || strcmp(v, "no") == 0) {
         *out = false;
+        return 0;
+    }
+    return -1;
+}
+
+static int parse_u32(const char *v, uint32_t *out) {
+    char *end = NULL;
+    unsigned long x;
+
+    if (!v || !*v)
+        return -1;
+    x = strtoul(v, &end, 10);
+    if (!end || *end)
+        return -1;
+    *out = (uint32_t)x;
+    return 0;
+}
+
+static void free_list(char **v, uint32_t n) {
+    uint32_t i;
+
+    for (i = 0; i < n; i++)
+        free(v[i]);
+    free(v);
+}
+
+static int set_list(char ***vp, uint32_t *np, const char *val, bool comma) {
+    char **v = NULL;
+    uint32_t n = 0;
+    const char *p = val ? val : "";
+
+    free_list(*vp, *np);
+    *vp = NULL;
+    *np = 0;
+    while (*p) {
+        const char *start, *end;
+        char *s;
+        size_t len;
+
+        while (*p && (comma ? *p == ',' : isspace((unsigned char)*p)))
+            p++;
+        if (!*p)
+            break;
+        start = p;
+        while (*p && (comma ? *p != ',' : !isspace((unsigned char)*p)))
+            p++;
+        end = p;
+        while (end > start && isspace((unsigned char)end[-1]))
+            end--;
+        len = (size_t)(end - start);
+        if (len == 0)
+            continue;
+        s = xmalloc(len + 1);
+        memcpy(s, start, len);
+        s[len] = '\0';
+        v = xrealloc(v, (n + 1) * sizeof *v);
+        v[n++] = s;
+    }
+    *vp = v;
+    *np = n;
+    return 0;
+}
+
+static int binding_index(const char *key) {
+    if (strcmp(key, "gc") == 0 || strcmp(key, "gc-binding") == 0 || strcmp(key, "gc_binding") == 0)
+        return 0;
+    if (strcmp(key, "thread") == 0 || strcmp(key, "thread-binding") == 0 || strcmp(key, "thread_binding") == 0)
+        return 1;
+    if (strcmp(key, "os-binding") == 0 || strcmp(key, "os_binding") == 0)
+        return 2;
+    if (strcmp(key, "math") == 0 || strcmp(key, "math-binding") == 0 || strcmp(key, "math_binding") == 0)
+        return 3;
+    return -1;
+}
+
+static int set_binding(int *field, char **slot, const char *val) {
+    char *end = NULL;
+    long n;
+
+    if (!val || !*val)
+        return -1;
+    n = strtol(val, &end, 10);
+    free(*slot);
+    *slot = NULL;
+    if (end != val && *end == '\0') {
+        *field = (int)n;
+        return 0;
+    }
+    *field = BIND_PATH;
+    *slot = strdup(val);
+    return *slot ? 0 : -1;
+}
+
+static int set_layout(TargetCfg *t, const char *key, const char *val) {
+    static const struct { const char *name; int idx; } keys[] = {
+        { "i16", 1 }, { "i32", 2 }, { "i64", 3 }, { "f32", 5 }, { "f64", 6 },
+        { "ptr", 4 }, { "fnptr", 9 }, { "usize", 10 }, { "isize", 11 },
+        { "c_char", 12 }, { "c_short", 13 }, { "c_int", 14 }, { "c_long", 15 },
+        { "c_longlong", 16 }, { "c_ssize", 17 }, { "bool", 8 }, { "char", 7 },
+    };
+    bool size;
+    const char *p;
+    uint32_t x;
+    size_t i;
+
+    if (strncmp(key, "size_", 5) == 0) { size = true; p = key + 5; }
+    else if (strncmp(key, "size-", 5) == 0) { size = true; p = key + 5; }
+    else if (strncmp(key, "align_", 6) == 0) { size = false; p = key + 6; }
+    else if (strncmp(key, "align-", 6) == 0) { size = false; p = key + 6; }
+    else return -1;
+    for (i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        if (strcmp(p, keys[i].name) != 0)
+            continue;
+        if (parse_u32(val, &x) != 0)
+            return -1;
+        if (size)
+            t->prim[keys[i].idx].size = x;
+        else
+            t->prim[keys[i].idx].align = x;
         return 0;
     }
     return -1;
@@ -102,19 +236,14 @@ int tcfg_set(TargetCfg *t, const char *key, const char *val) {
             t->test_mode = b;
         return 0;
     }
-    if (strcmp(key, "gc") == 0 || strcmp(key, "thread") == 0 || strcmp(key, "os-binding") == 0 ||
-        strcmp(key, "math") == 0) {
-        int n = (int)strtol(val, NULL, 10);
+    {
+        int bi = binding_index(key);
 
-        if (key[0] == 'g')
-            t->gc_binding = n;
-        else if (key[0] == 't')
-            t->thread_binding = n;
-        else if (key[0] == 'o')
-            t->os_binding = n;
-        else
-            t->math_binding = n;
-        return 0;
+        if (bi >= 0) {
+            int *field = bi == 0 ? &t->gc_binding : bi == 1 ? &t->thread_binding :
+                         bi == 2 ? &t->os_binding : &t->math_binding;
+            return set_binding(field, &t->binding_path[bi], val);
+        }
     }
     if (strcmp(key, "c-setjmp") == 0 || strcmp(key, "c-stdio") == 0 ||
         strcmp(key, "c-stdlib") == 0 || strcmp(key, "c-time") == 0 || strcmp(key, "c-mem") == 0) {
@@ -139,6 +268,46 @@ int tcfg_set(TargetCfg *t, const char *key, const char *val) {
     if (strcmp(key, "poll-interval-ms") == 0) {
         t->poll_interval_ms = (uint32_t)strtoul(val, NULL, 10);
         return 0;
+    }
+    if (strcmp(key, "name") == 0) {
+        free(t->name);
+        t->name = strdup(val);
+        return t->name ? 0 : -1;
+    }
+    if (strcmp(key, "c-char-signed") == 0 || strcmp(key, "c_char_signed") == 0) {
+        if (parse_bool(val, &b) != 0)
+            return -1;
+        t->c_char_signed = b;
+        return 0;
+    }
+    if (strcmp(key, "has-c-ssize") == 0 || strcmp(key, "has_c_ssize") == 0) {
+        if (parse_bool(val, &b) != 0)
+            return -1;
+        t->has_c_ssize = b;
+        return 0;
+    }
+    if (strcmp(key, "max-align") == 0 || strcmp(key, "max_align") == 0)
+        return parse_u32(val, &t->max_align);
+    if (strcmp(key, "cflags") == 0)
+        return set_list(&t->cflags, &t->ncflags, val, false);
+    if (strcmp(key, "link") == 0)
+        return set_list(&t->link, &t->nlink, val, false);
+    if (strcmp(key, "features") == 0)
+        return set_list(&t->features, &t->nfeatures, val, true);
+    if (strcmp(key, "simd") == 0) {
+        if (strcmp(val, "portable") == 0)
+            t->simd = SIMD_PORTABLE;
+        else if (strcmp(val, "vector_size") == 0)
+            t->simd = SIMD_VECTOR_SIZE;
+        else
+            return -1;
+        return 0;
+    }
+    {
+        int r = set_layout(t, key, val);
+
+        if (r == 0)
+            return 0;
     }
     return -1;
 }
