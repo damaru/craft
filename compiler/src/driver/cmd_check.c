@@ -124,6 +124,14 @@ int cmd_check(Session *s) {
         if (out != stdout)
             fclose(out);
     }
+    if (s->opt->stats) {
+        uint64_t steps = 0;
+        uint32_t consts = 0;
+
+        ct_stats(&steps, &consts);
+        fprintf(stderr, "stats: %u constants evaluated, %llu compile-time steps\n",
+                consts, (unsigned long long)steps);
+    }
     diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);
     return rc == 0 ? 0 : 1;

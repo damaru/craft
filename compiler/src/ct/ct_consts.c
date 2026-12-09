@@ -3,6 +3,9 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 
+static uint64_t g_steps;
+static uint32_t g_consts;
+
 int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
     CtCtx *cx;
     int rc;
@@ -27,6 +30,8 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
         const CtVal *v = NULL;
 
         rc = ct_eval_expr_ct(cx, cnst->as.cnst.init, &v);
+        g_steps += cx->steps;
+        g_consts++;
         if (rc == 0) {
             cnst->as.cnst.cval = v;
             cnst->state = DS_VALUE_DONE;
@@ -37,6 +42,13 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
     }
     ct_ctx_free(cx);
     return rc;
+}
+
+void ct_stats(uint64_t *steps, uint32_t *consts) {
+    if (steps)
+        *steps = g_steps;
+    if (consts)
+        *consts = g_consts;
 }
 
 int ct_eval_u64(Sema *s, const HirExpr *e, uint64_t *out) {

@@ -36,6 +36,26 @@ static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     return g;
 }
 
+static bool ct_only_type(Sema *s, const HirTy *t) {
+    const char *n;
+
+    if (!t || t->kind != HT_NAME || !t->def)
+        return false;
+    n = intern_str(s->in, t->def->name, NULL);
+    return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0;
+}
+
+static void check_rt_types(Sema *s, HirDef *d, HirScope *sc) {
+    if (sc->unit && sc->unit->provided)
+        return;
+    for (uint32_t i = 0; i < d->as.fn.params.n; i++)
+        if (ct_only_type(s, d->as.fn.params.v[i]->as.local.ty))
+            sema_diag(s, SEV_ERROR, 608, d->as.fn.params.v[i]->pos, 0,
+                      "a compile-time-only type in run-time code");
+    if (ct_only_type(s, d->as.fn.ret))
+        sema_diag(s, SEV_ERROR, 608, d->pos, 0, "a compile-time-only type in run-time code");
+}
+
 HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
     bool is_ct = (n->flags & NF_CT) != 0;
     bool is_method = n->a != NULL;
@@ -75,5 +95,6 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
         d->as.fn.ret = hir_type(s, fn_scope, n->b);
     if (n->c)
         d->as.fn.body = hir_block(s, fn_scope, n->c);
+    check_rt_types(s, d, sc);
     return d;
 }

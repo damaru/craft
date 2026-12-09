@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "ct/hyg.h"
+#include "ct/value.h"
 
 #include "sema.h"
 
@@ -55,6 +56,14 @@ static void dump_def(Sema *s, const HirDef *d, FILE *out, int depth) {
 
         if (ty)
             fprintf(out, ": %s", hty_str(s, ty, buf, sizeof buf));
+        if (d->kind == DK_CONST && d->as.cnst.cval) {
+            Sb sb;
+
+            sb_init(&sb);
+            ctv_print(&sb, d->as.cnst.cval);
+            fprintf(out, " = %s", sb_str(&sb));
+            sb_free(&sb);
+        }
     }
     if (d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD || d->kind == DK_FOREIGN_FN) {
         fputc('(', out);
