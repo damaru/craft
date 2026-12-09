@@ -1,0 +1,153 @@
+#ifndef SC_SEMA_TC_H
+#define SC_SEMA_TC_H
+
+#include "base.h"
+#include "base/vec.h"
+#include "diag.h"
+#include "intern.h"
+#include "sema/types.h"
+#include "sema/infer.h"
+#include "sema/hir.h"
+#include "sema/typer.h"
+
+typedef struct Tc Tc;
+
+/* Place context of §7.1: a value, a shared place or an exclusive place. */
+typedef enum PlaceCx { CX_VALUE, CX_SHARED, CX_EXCL } PlaceCx;
+
+/* Expected type at a bidirectional check site; ty == NULL means none. */
+typedef struct Expect { const Type *ty; PlaceCx cx; } Expect;
+
+typedef const Type *(*CheckExprFn)(struct Tc *tc, HirExpr *e, const Expect *ex);
+typedef const Type *(*CheckStmtFn)(struct Tc *tc, HirStmt *st, const Expect *ex);
+typedef const Type *(*LetPatFn)(struct Tc *tc, HirStmt *st, const Expect *ex);
+
+/* Row kinds of the cross-stage dispatch tables: the expression and statement
+   kinds, plus the named slots below them.  Slots are ordinary rows so M3c and
+   M3d fill them from tc_rows_c[]/tc_rows_d[] without a weak symbol. */
+enum {
+    TC_SLOT_LET_PAT = 0x10000,       /* C08: destructuring const/var */
+    TC_SLOT_DEREF_ADJUST = 0x10001   /* D03: deref through Deref/DerefMut */
+};
+
+typedef enum TcRowDomain { TC_EXPR, TC_STMT, TC_SLOT } TcRowDomain;
+
+typedef struct TcRow {
+    uint32_t kind;
+    uint8_t domain;                  /* TcRowDomain */
+    union {
+        CheckExprFn expr;
+        CheckStmtFn stmt;
+        LetPatFn let_pat;
+    } fn;
+} TcRow;
+
+/* Terminated by a row with fn.expr == NULL.  stub_c.c / stub_d.c define these
+   empty; M3c's reg_c.c and M3d's reg_d.c replace them. */
+extern const TcRow tc_rows_c[];
+extern const TcRow tc_rows_d[];
+
+/* A local scope of a body.  Definitions are DK_LOCAL/DK_PARAM HirDefs whose
+   `ty` field holds the type; the vector is arena-independent. */
+typedef struct TcScope {
+    struct TcScope *parent;
+    VEC(HirDef *) locals;
+} TcScope;
+
+/* The typer context of one unit.  TyCtx is the type arena; Infer is current
+   for one body and NULL between bodies. */
+struct Tc {
+    Sema *sema;
+    TyCtx *tctx;
+    Interner *names;
+    Diags *diags;
+    Infer *infer;
+    const WellKnown *wk;
+    const CtHost *ct;
+    const SatHost *sat;
+    const TcGenHooks *gen;
+    const DynHooks *dyn;
+    TcScope *scope;
+    HirUnit *unit;
+    HirDef *fn;
+    const Expect *expect;
+    void *genv;                       /* M4's generic environment, see typer.h */
+    int errors;
+    bool no_effect;                   /* typeof operand: record no use, loan or temporary */
+    bool in_unsafe;
+    uint32_t defer_depth;
+    uint32_t loop_depth;
+};
+
+const TcRow *tc_row_expr(Tc *tc, uint32_t kind);
+const TcRow *tc_row_stmt(Tc *tc, uint32_t kind);
+const TcRow *tc_slot(Tc *tc, uint32_t slot);
+
+void tc_scope_push(Tc *tc);
+void tc_scope_pop(Tc *tc);
+void tc_scope_bind(Tc *tc, HirDef *local);
+HirDef *tc_scope_find(const Tc *tc, Sym name);
+
+/* Report an error and return TY_ERR; after the first error the caller keeps
+   propagating TY_ERR, which unifies with everything and suppresses notes. */
+const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...);
+
+bool tc_require_zeroable(Tc *tc, const Type *t, Pos at, const char *what);
+bool tc_require_plain(Tc *tc, const Type *t, Pos at, const char *what);
+
+/* Route an operand whose type is TY_PARAM, or a borrow of one, to M4's
+   TcGenHooks.param_use.  Returns NULL when no routing applies. */
+const Type *tc_param_route(Tc *tc, HirExpr *e, ParamUse use, const Type *recv);
+
+/* Coercion site: unify with `want` and wrap in HK_COERCE when the closed
+   CO_* list allows a conversion.  Returns the resulting type. */
+const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want);
+
+/* typeof(e) (Q199).  Resolves ht in place and returns the elaborated type. */
+typedef enum TypeofCx { TYOF_LOCAL, TYOF_PUB, TYOF_FIELD } TypeofCx;
+const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx);
+
+/* Enum representation (Q200, B44), lifetime use (Q205, B45). */
+void enum_check_decl(Tc *tc, HirItem *it);
+bool enum_disc_of(Tc *tc, const Type *enum_ty, uint32_t variant, uint64_t *out);
+void lifetime_use_check(Tc *tc, HirItem *it);
+
+/* Vector and mask operations (Q202, B46). */
+const Type *tc_vec_binop(Tc *tc, HirExpr *e, const Type *l, const Type *r);
+const Type *tc_vec_unop(Tc *tc, HirExpr *e, const Type *x);
+typedef struct VecMethod {
+    Sym name;
+    const Type *(*check)(struct Tc *tc, HirExpr *call, const Type *recv);
+} VecMethod;
+const VecMethod *vec_method_lookup(Sym name);
+
+/* Bodies and statements (M3b B22-B27). */
+const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex);
+const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_assign(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_defer(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_break(Tc *tc, HirStmt *st, const Expect *ex);
+const Type *check_continue(Tc *tc, HirStmt *st, const Expect *ex);
+
+/* Expressions (M3b B11-B30). */
+const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_lit(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_unary(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_binary(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_borrow(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_deref(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_tuple(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_array(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex);
+
+#endif
