@@ -25,12 +25,6 @@ bool layout_mask(uint32_t n, SzAl *out);
 bool layout_array(const SzAl *elem, uint64_t n, SzAl *out);
 bool layout_type(const LayoutModel *m, const LayoutTypeOps *ops, const void *ty, Arena *a, Layout *out);
 
-typedef enum { IK_I8, IK_I16, IK_I32, IK_I64, IK_U8, IK_U16, IK_U32, IK_U64, IK_USIZE, IK_ISIZE, IK_CHAR,
-               IK_C_CHAR, IK_C_SCHAR, IK_C_UCHAR, IK_C_SHORT, IK_C_USHORT, IK_C_INT, IK_C_UINT,
-               IK_C_LONG, IK_C_ULONG, IK_C_LLONG, IK_C_ULLONG, IK_C_SSIZE, IK_COUNT } IntKind;
-
-typedef struct { const char *ctype, *wide; const char *min_c, *max_c; int bits; bool is_signed; } CInt;
-
-const CInt *cint_get(const LayoutModel *m, IntKind k);
+#include "lower/cint.h"   /* IntKind, CInt, cint_get */
 
 #endif

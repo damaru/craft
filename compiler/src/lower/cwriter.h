@@ -1,0 +1,22 @@
+#ifndef SC_LOWER_CWRITER_H
+#define SC_LOWER_CWRITER_H
+
+#include "base.h"
+#include "base/arena.h"
+#include "base/srcmap.h"
+
+typedef enum { CW_INCLUDES, CW_CHECKS, CW_TYPES_FWD, CW_TYPES, CW_HELPERS, CW_FOREIGN, CW_PROTOS, CW_DATA, CW_FUNCS, CW_NSEC } CwSec;
+typedef enum { LC_WIDTH, LC_SIZE, LC_ALIGN, LC_OFFSET } LchkKind;
+typedef struct { unsigned id; LchkKind kind; char *c_expr; uint64_t expect; char *what; } LayoutChk;   /* what: type, target, text for E408 */
+typedef struct Cw Cw;
+
+Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_directives);
+void cw_printf(Cw *w, CwSec s, const char *fmt, ...);
+bool cw_once(Cw *w, const char *key);                        /* true the first time */
+void cw_include(Cw *w, const char *hdr, bool angle);         /* dedupe, keep first order */
+void cw_line(Cw *w, CwSec s, Pos p);                         /* #line N "file" when it changes */
+unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, const char *what);  /* returns N */
+const LayoutChk *cw_checks(const Cw *w, size_t *n);
+void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
+
+#endif
