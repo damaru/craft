@@ -28,6 +28,8 @@ typedef struct Parser {
     uint8_t consumed;                       /* a token was taken since the last recovery */
     uint8_t allow_assign;                   /* statement position: one assignment is allowed */
     uint8_t no_or_type;                     /* after `as`: no `T or E` */
+    uint8_t extern_block;                   /* inside extern "C" { }: bodiless fns are foreign */
+    uint8_t item_unsafe;                    /* the item being parsed had a leading `unsafe` */
 } Parser;
 
 /* -- parse_recover.c: recovery points (Requirement 30) -- */

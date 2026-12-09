@@ -161,6 +161,18 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
                 e->def = rp.def;
                 e->via_alias = rp.via_alias;
             }
+        } else if (base && (base->kind == HX_LOCAL || base->kind == HX_DEF) && base->def) {
+            HirTy *ty = base->def->as.local.ty;
+            HirDef *head = ty ? hty_head(ty) : NULL;
+            HirDef *m = res_assoc(s, ty, n->name);
+
+            if (m) {
+                e->kind = HX_QUAL;
+                e->def = m;
+            } else if (head && (head->kind == DK_STRUCT || head->kind == DK_UNION || head->kind == DK_ENUM)) {
+                sema_diag(s, SEV_ERROR, 200, node_pos(n), 0, "no member '%s'",
+                          intern_str(s->in, n->name, NULL));
+            }
         }
         return e;
     }

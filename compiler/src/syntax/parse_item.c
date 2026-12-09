@@ -327,6 +327,7 @@ const Node *p_extern_block(Parser *p) {
     if (p_peek(p)->kind == TK_STRING)
         n->name = p_take(p)->sym;
     p_expect(p, P_LBRACE);
+    p->extern_block++;
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         if (p_at_kw(p, KW_FN) || p_at_kw(p, KW_UNSAFE)) {
             bool unsafe = p_accept_kw(p, KW_UNSAFE);
@@ -481,7 +482,9 @@ const Node *p_item(Parser *p) {
         pub = p_accept_kw(p, KW_PUB);
     if (!unsafe)
         unsafe = p_accept_kw(p, KW_UNSAFE);
+    p->item_unsafe = unsafe;
     n = p_item_body(p, pub);
+    p->item_unsafe = 0;
     if (unsafe)
         ((Node *)n)->flags |= NF_UNSAFE;
     if (n->kind == NK_FN && (n->flags & NF_VARIADIC) && n->c &&
