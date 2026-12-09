@@ -28,6 +28,7 @@ static SatResult builtin_query(void *self, TyCtx *tc, const void *req, const Typ
                                uint32_t n, const Type *const **out_args, const void **out_sat) {
     const Type *t;
     const char *nm;
+    (void)self;
 
     if (out_args)
         *out_args = NULL;
