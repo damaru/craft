@@ -2,7 +2,7 @@
 
 #include "sema/sema.h"
 
-int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *args, uint32_t n, Pos call,
+int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Pos call,
                  const CtVal **out) {
     uint32_t mark = ct_bind_mark(cx);
     HirDef *saved_fn = cx->fn;
@@ -18,7 +18,7 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *args, uint32_t n, Pos call,
     cx->returned = false;
     cx->ret = NULL;
     for (uint32_t i = 0; i < fn->as.fn.params.n && i < n; i++)
-        ct_bind(cx, fn->as.fn.params.v[i], &args[i]);
+        ct_bind(cx, fn->as.fn.params.v[i], args[i]);
     if (fn->as.fn.body)
         rc = ct_eval_block_ct(cx, fn->as.fn.body);
     if (rc == 0) {

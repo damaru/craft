@@ -137,11 +137,11 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             args[n++] = (CtVal *)a;
         }
         if (e->a && e->a->kind == HX_DEF && e->a->def && e->a->def->kind == DK_CTFN)
-            return ct_call_body(cx, e->a->def, (const CtVal *)args, n, e->pos, out);
+            return ct_call_body(cx, e->a->def, (const CtVal *const *)args, n, e->pos, out);
         if (e->a && e->a->kind == HX_DEF && e->a->def &&
             (e->a->def->kind == DK_FN || e->a->def->kind == DK_METHOD) &&
             e->a->def->as.fn.body)
-            return ct_call_body(cx, e->a->def, (const CtVal *)args, n, e->pos, out);
+            return ct_call_body(cx, e->a->def, (const CtVal *const *)args, n, e->pos, out);
         if (e->a && (e->a->kind == HX_QUAL || e->a->kind == HX_MEMBER) && e->a->name &&
             (strcmp(intern_str(cx->sema->in, e->a->name, NULL), "min_value") == 0 ||
              strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0)) {

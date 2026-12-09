@@ -54,7 +54,7 @@ int ct_eval_expr_ct(CtCtx *, const HirExpr *, const CtVal **out);
 int ct_eval_stmt_ct(CtCtx *, const HirStmt *);
 int ct_eval_block_ct(CtCtx *, const HirBlock *);
 int ct_bind_pat(CtCtx *, const HirPat *, const CtVal *);
-int ct_call_body(CtCtx *, HirDef *, const CtVal *args, uint32_t n, Pos call, const CtVal **out);
+int ct_call_body(CtCtx *, HirDef *, const CtVal *const *args, uint32_t n, Pos call, const CtVal **out);
 void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);
