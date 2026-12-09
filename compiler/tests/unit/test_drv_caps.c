@@ -1,4 +1,6 @@
 #include "harness.h"
+
+#include <stdlib.h>
 #include "driver/target.h"
 #include "sema/tcfg.h"
 
@@ -185,5 +187,20 @@ int main(void) {
         CHECK(!target_const(&c, "NOPE", &tc));
         target_free(&c);
     }
+    {
+        TargetCfg c;
+
+        /* a built-in "none" name must switch HAS_GC off, like BIND_NONE (a41 finding) */
+        tcfg_host(&c);
+        set_ok(&c, "gc-binding", "none");
+        CHECK(!gc_cap(&c));
+        free(c.binding_path[0]);
+
+        tcfg_host(&c);
+        set_ok(&c, "gc-binding", "posix");
+        CHECK(gc_cap(&c));
+        free(c.binding_path[0]);
+    }
+
     TEST_MAIN_END();
 }

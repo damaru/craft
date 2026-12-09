@@ -267,9 +267,12 @@ static bool is_os_cap_name(const char *name) {
 bool target_cap(const TargetCfg *c, const char *name) {
     if (!c || !name)
         return false;
-    if (strcmp(name, "HAS_GC") == 0)
-        return c->gc_binding != BIND_NONE &&
-               !(c->gc_binding == BIND_PATH && is_none(c->binding_path[0]));
+    if (strcmp(name, "HAS_GC") == 0) {
+        const char *b = c->binding_path[0];
+
+        /* a built-in name "none" is as decisive as BIND_NONE or a none path */
+        return c->gc_binding != BIND_NONE && !(b && *b && is_none(b));
+    }
     if (strncmp(name, "HAS_", 4) != 0)
         return strcmp(name, "HOSTED") == 0 ? c->hosted :
                strcmp(name, "DEBUG") == 0 ? c->debug : false;
