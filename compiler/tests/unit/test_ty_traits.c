@@ -504,7 +504,7 @@ static bool oracle_answer(void *self, const Type *p, ParamQ q) {
 static void test_oracle(void) {
     TyCtx *tc = g_tc;
     const Type *i32 = ty_prim(tc, P_I32);
-    int decl;
+    int decl = 0;
     const Type *p0, *p1, *p2;
     const Type *arr, *tup, *opt;
     const Type *tup_args[2];

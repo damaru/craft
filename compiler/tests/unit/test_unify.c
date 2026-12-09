@@ -150,7 +150,7 @@ static void t_regions(void) {
     const Region *re;
     const Region *rn;
     const Type *i32;
-    int decl_a, decl_b;
+    int decl_a = 0, decl_b = 0;
     const Region *rgs_a[1], *rgs_b[1];
     const Type *args_a[1], *args_b[1];
 
