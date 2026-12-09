@@ -21,6 +21,17 @@ typedef struct {
     const char *dump_hir;
     uint64_t fuel;
     bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded;
+    /* M6 */
+    const char *target;
+    const char *cc;
+    const char **cc_flags; size_t ncc_flags;
+    const char *gc_binding, *thread_binding, *os_binding, *math_binding;
+    const char *emit_name, *simd_mode, *restrict_mode;
+    bool emit_c, release, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
+    const char *out, *out_dir, *build_dir, *rt_lib;
+    const char **ld_flags; size_t nld_flags;
+    bool link, no_link;
+    bool report; const char *report_file;
 } Options;
 
 typedef bool (*OptFn)(Options *o, const char *arg, FILE *err);   /* false: usage error, message on err */

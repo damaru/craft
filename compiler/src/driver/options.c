@@ -92,6 +92,71 @@ M2_STR(prelude, prelude)
 M2_STR(stop_after, stop_after)
 M2_STR(dump_hir, dump_hir)
 
+#define M6_STR(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_str(o, a, e, offsetof(Options, field)); }
+
+#define M6_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_bool(o, a, e, offsetof(Options, field)); }
+
+M6_STR(target, target)
+M6_STR(cc, cc)
+M6_STR(gc_binding, gc_binding)
+M6_STR(thread_binding, thread_binding)
+M6_STR(os_binding, os_binding)
+M6_STR(math_binding, math_binding)
+M6_STR(emit_name, emit_name)
+M6_STR(out, out)
+M6_STR(out_dir, out_dir)
+M6_STR(build_dir, build_dir)
+M6_STR(rt_lib, rt_lib)
+M6_BOOL(emit_c, emit_c)
+M6_BOOL(release, release)
+M6_BOOL(strict_c, strict_c)
+M6_BOOL(no_line_directives, no_line_directives)
+M6_BOOL(f_disable_boundscheck, f_disable_boundscheck)
+M6_BOOL(keep_c, keep_c)
+M6_BOOL(demangle, demangle)
+M6_BOOL(link, link)
+M6_BOOL(no_link, no_link)
+
+static bool opt_cc_flag(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    push(&o->cc_flags, &o->ncc_flags, arg);
+    return true;
+}
+
+static bool opt_ld_flag(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    push(&o->ld_flags, &o->nld_flags, arg);
+    return true;
+}
+
+static bool opt_restrict(Options *o, const char *arg, FILE *err) {
+    if (!arg || (strcmp(arg, "on") != 0 && strcmp(arg, "off") != 0)) {
+        fprintf(err, "safec: error: --restrict needs on or off\n");
+        return false;
+    }
+    o->restrict_mode = arg;
+    return true;
+}
+
+static bool opt_simd(Options *o, const char *arg, FILE *err) {
+    if (!arg || (strcmp(arg, "portable") != 0 && strcmp(arg, "vector_size") != 0)) {
+        fprintf(err, "safec: error: --simd needs portable or vector_size\n");
+        return false;
+    }
+    o->simd_mode = arg;
+    return true;
+}
+
+static bool opt_report(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    o->report = true;
+    if (arg)
+        o->report_file = arg;
+    return true;
+}
+
 static bool opt_incdir(Options *o, const char *arg, FILE *err) {
     (void)err;
     push(&o->incdirs, &o->nincdirs, arg);
@@ -151,8 +216,46 @@ static const OptRow opt_table[] = {
     { "--dump-expanded", false, opt_dump_expanded, "print the expanded items" },
     { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
+    { "--target", true, opt_target, "select a target preset or file" },
+    { "--cc", true, opt_cc, "the C compiler to run" },
+    { "--cc-flag", true, opt_cc_flag, "append a C compiler option (repeatable)" },
+    { "--gc-binding", true, opt_gc_binding, "select the GC binding" },
+    { "--thread-binding", true, opt_thread_binding, "select the thread binding" },
+    { "--os-binding", true, opt_os_binding, "select the OS binding" },
+    { "--math-binding", true, opt_math_binding, "select the math binding" },
+    { "--emit", true, opt_emit_name, "select the code emitter" },
+    { "--emit-c", false, opt_emit_c, "emit C and keep it" },
+    { "--release", false, opt_release, "disable debug assertions" },
+    { "--restrict", true, opt_restrict, "restrict=on|off" },
+    { "--simd", true, opt_simd, "simd=portable|vector_size" },
+    { "--strict-c", false, opt_strict_c, "check emitted C strictly" },
+    { "-o", true, opt_out, "write the result to FILE" },
+    { "--out-dir", true, opt_out_dir, "directory for generated C" },
+    { "--build-dir", true, opt_build_dir, "build directory" },
+    { "--rt-lib", true, opt_rt_lib, "runtime library directory" },
+    { "--ld-flag", true, opt_ld_flag, "append a linker option (repeatable)" },
+    { "--link", false, opt_link, "link the result" },
+    { "--no-link", false, opt_no_link, "do not link" },
+    { "--no-line-directives", false, opt_no_line_directives, "omit #line directives" },
+    { "--f-disable-boundscheck", false, opt_f_disable_boundscheck, "omit bounds checks" },
+    { "--report", false, opt_report, "write a build report (--report[=FILE])" },
+    { "--keep-c", false, opt_keep_c, "keep generated C" },
+    { "--demangle", false, opt_demangle, "demangle names on stdin or arguments" },
     { NULL, false, NULL, NULL },
 };
+
+static bool inline_opt(const char *a, size_t n) {
+    static const char *const names[] = {
+        "--target", "--cc", "--cc-flag", "--gc-binding", "--thread-binding",
+        "--os-binding", "--math-binding", "--emit", "--restrict", "--simd",
+        "--out-dir", "--build-dir", "--rt-lib", "--ld-flag", "--report", NULL,
+    };
+
+    for (size_t i = 0; names[i]; i++)
+        if (strlen(names[i]) == n && strncmp(names[i], a, n) == 0)
+            return true;
+    return false;
+}
 
 int options_parse(Options *o, int argc, char **argv, FILE *err) {
     memset(o, 0, sizeof *o);
@@ -162,17 +265,29 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
         if (a[0] == '-' && a[1] != 0) {
             const OptRow *row = NULL;
             const char *arg = NULL;
+            const char *eq = strchr(a, '=');
 
-            for (const OptRow *r = opt_table; r->name; r++)
-                if (strcmp(r->name, a) == 0) {
-                    row = r;
-                    break;
-                }
+            if (eq && inline_opt(a, (size_t)(eq - a))) {
+                size_t n = (size_t)(eq - a);
+
+                for (const OptRow *r = opt_table; r->name; r++)
+                    if (strlen(r->name) == n && strncmp(r->name, a, n) == 0) {
+                        row = r;
+                        break;
+                    }
+                arg = eq + 1;
+            } else {
+                for (const OptRow *r = opt_table; r->name; r++)
+                    if (strcmp(r->name, a) == 0) {
+                        row = r;
+                        break;
+                    }
+            }
             if (!row) {
                 fprintf(err, "safec: error: unknown option %s\n", a);
                 return 2;
             }
-            if (row->takes_arg) {
+            if (!arg && row->takes_arg) {
                 if (i + 1 >= argc) {
                     fprintf(err, "safec: error: %s needs an argument\n", a);
                     return 2;
@@ -207,11 +322,16 @@ void options_free(Options *o) {
     free(o->incdirs);
     free(o->defs);
     free(o->undefs);
+    free(o->cc_flags);
+    free(o->ld_flags);
     o->files = NULL;
     o->inject = NULL;
     o->incdirs = NULL;
     o->defs = NULL;
     o->undefs = NULL;
+    o->cc_flags = NULL;
+    o->ld_flags = NULL;
     o->nfiles = o->ninject = 0;
     o->nincdirs = o->ndefs = o->nundefs = 0;
+    o->ncc_flags = o->nld_flags = 0;
 }
