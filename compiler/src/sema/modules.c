@@ -127,6 +127,7 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
         m->unit->file = srcmap_add(s->map, m->path, text, len);
         m->unit->ast = (Node *)parse_file(s->ast, m->unit->file, &po);
         m->unit->scope = scope_new(s, NULL, 1);
+        m->unit->provided = m->provided;
         free(text);
         m->loading = false;
         m->loaded = false;          /* parsed, not yet processed */

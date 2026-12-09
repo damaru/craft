@@ -60,12 +60,12 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
 
             if (p->kind == NK_GPARAM) {
                 pd = hdef_new(s, DK_TPARAM, p->name, node_pos(p), sc->unit);
-                pd->as.local.ty = p->a ? hir_type(s, sc, p->a) : NULL;
+                pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             } else {
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
-                pd->as.local.ty = p->a ? hir_type(s, sc, p->a) : NULL;
+                pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             }
             scope_declare(fn_scope, pd);
             d->as.fn.params.v[d->as.fn.params.n++] = pd;
