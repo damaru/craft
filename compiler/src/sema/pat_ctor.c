@@ -1,4 +1,4 @@
-#include "sema/pat.h"
+#include "sema/pat_int.h"
 
 #include <stdlib.h>
 
@@ -18,37 +18,16 @@
  *   - everything else (floats, strings, opaque declarations, type variables)
  *     has no constructors and can only be covered by a default.
  *
- * Interval keys are already biased by pat_bias (intrange.c): signed values
- * order as unsigned and every integer domain is [0, 2**bits - 1].  `char` is a
- * Unicode scalar, so its domain skips the surrogate range.
+ * Interval keys are already biased by pat_bias (intrange.c): unsigned
+ * domains are [0, 2**bits - 1] and signed ones are the same width window
+ * around 2**63.  `char` is a Unicode scalar, so its domain skips the
+ * surrogate range.
  *
  * Or-patterns are expanded by the caller before the matrix is built, so a head
  * pattern here is a single constructor or a wildcard (NULL or DP_WILD).
  *
- * pat_matrix.c and the pat_ctor unit test include this file's declarations
- * directly; pat.h declares only the analysis entry points. */
-
-typedef enum PatCtorKind {
-    PC_SINGLE,      /* struct, tuple or borrow: one constructor */
-    PC_VARIANT,     /* enum variant */
-    PC_BOOL,        /* false or true */
-    PC_INT          /* inclusive biased interval [lo, hi] */
-} PatCtorKind;
-
-typedef struct PatCtor {
-    PatCtorKind k;
-    uint32_t variant;             /* PC_VARIANT */
-    bool value;                   /* PC_BOOL */
-    uint64_t lo, hi;              /* PC_INT, biased */
-    uint32_t nsub;                /* specialization arity */
-    const Type *const *subty;     /* sub-pattern types for PC_SINGLE/PC_VARIANT */
-} PatCtor;
-
-typedef struct PatCtorSet {
-    uint32_t n;
-    PatCtor *v;
-    bool covers;                  /* the constructors exhaust the type */
-} PatCtorSet;
+ * pat_int.h carries the declarations shared with pat_matrix.c and the
+ * pat_ctor unit test; pat.h declares only the analysis entry points. */
 
 /* ------------------------------------------------------------------ */
 /* domains                                                             */
@@ -75,6 +54,21 @@ static unsigned prim_width(PrimKind p) {
 
 static uint64_t width_max(unsigned bits) {
     return bits >= 64 ? UINT64_MAX : ((uint64_t)1 << bits) - 1;
+}
+
+/* pat_bias maps signed values with the 64-bit sign bit, so their domain is a
+   width-sized window in the upper half. */
+static Seg prim_seg(PrimKind p) {
+    unsigned w = prim_width(p);
+    Seg s = { 0, width_max(w) };
+
+    if (w && prim_is_signed(p)) {
+        uint64_t half = (uint64_t)1 << (w - 1);
+
+        s.lo = (1ULL << 63) - half;
+        s.hi = (1ULL << 63) + half - 1;
+    }
+    return s;
 }
 
 static int cmp_u64(const void *pa, const void *pb) {
@@ -257,8 +251,10 @@ PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut, const DPat *const *heads
         }
         {
             unsigned w = prim_width(p);
+
             if (w) {
-                Seg seg = { 0, width_max(w) };
+                Seg seg = prim_seg(p);
+
                 split_intervals(tc, &seg, 1, heads, nheads, &set);
             }
         }
