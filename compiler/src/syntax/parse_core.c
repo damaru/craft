@@ -390,6 +390,40 @@ static const Node *parse_cat(Parser *p, ParseCat cat) {
         return p_type(p);
     case PC_STMT:
         return p_stmt(p);
+    case PC_ITEMS: {
+        const Token *t = p_peek(p);
+        Node *n = p_node(p, NK_SEQ, t);
+        NodeBuf items = { 0 };
+
+        while (p_peek(p)->kind != TK_EOF) {
+            uint32_t start = p->i;
+            const Node *it = p_item(p);
+
+            if (p->i == start)
+                p_take(p);
+            if (it)
+                p_buf_push(p, &items, it);
+        }
+        n->list = p_freeze(p, &items);
+        return p_end(p, n);
+    }
+    case PC_STMTS: {
+        const Token *t = p_peek(p);
+        Node *n = p_node(p, NK_SEQ, t);
+        NodeBuf stmts = { 0 };
+
+        while (p_peek(p)->kind != TK_EOF) {
+            uint32_t start = p->i;
+            const Node *st = p_stmt(p);
+
+            if (p->i == start)
+                p_take(p);
+            if (st)
+                p_buf_push(p, &stmts, st);
+        }
+        n->list = p_freeze(p, &stmts);
+        return p_end(p, n);
+    }
     case PC_BLOCK:
         return p_block(p);
     case PC_PATTERN:

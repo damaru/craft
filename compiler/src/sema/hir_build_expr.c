@@ -5,6 +5,8 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "scope.h"
+#include "ct/ct.h"
+#include "syntax/parser.h"
 
 static HirExpr *mk(Sema *s, uint32_t kind, const Node *n) {
     HirExpr *e = hexpr_new(s, (HirExprKind)kind, node_pos(n));
@@ -238,6 +240,13 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, n->kind == NK_SIZEOF ? HX_SIZEOF : HX_ALIGNOF, n);
         e->tyarg = hir_type(s, sc, n->a);
         return e;
+    case NK_WHEN: {
+        const Node *b = ct_when_branch(s, sc->unit, sc, seq, n);
+
+        if (b && b->kind == NK_BLOCK)
+            return hir_expr(s, sc, seq, b->a ? b->a : b);
+        return mk(s, HX_ERR, n);
+    }
     case NK_QUOTE:
     case NK_TOKTREE:
         return mk(s, HX_QUOTE, n);

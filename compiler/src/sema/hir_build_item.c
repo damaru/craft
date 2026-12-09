@@ -6,6 +6,8 @@
 #include "scope.h"
 #include "prelude.h"
 #include "ast_view.h"
+#include "ct/ct.h"
+#include "syntax/parser.h"
 
 static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
     HirDef *clash;
@@ -39,6 +41,21 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
                   intern_str(s->in, d->name, NULL));
     }
     return d;
+}
+
+/* A `const`/`var` written inside an item-level `when` arrives as a let
+ * statement (the branch is parsed as a block); give it an item def. */
+static HirDef *item_from_let(Sema *s, HirScope *sc, const Node *n) {
+    HirDef *d;
+    const Node *binder = n->a;
+
+    if (!binder || binder->kind != NK_PAT_BIND || !binder->name)
+        return NULL;
+    d = hdef_new(s, n->aux == LET_CONST ? DK_CONST : DK_VAR, binder->name, node_pos(n), sc->unit);
+    d->ast = n;
+    d->as.cnst.ty = n->b ? hir_type(s, sc, n->b) : NULL;
+    d->as.cnst.init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
+    return declare(s, sc, d);
 }
 
 static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
@@ -224,6 +241,7 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
         u->scope = scope_new(s, NULL, 1);
     if (n && !u->items.v)
         u->items.v = arena_alloc(s->arena, n * sizeof *u->items.v);
+    uint32_t cap = n;
     for (uint32_t i = 0; i < n; i++) {
         HirDef *d;
 
@@ -231,8 +249,43 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
             (void)pragma_file(s, u, items[i]);
             continue;
         }
+        if (items[i] && items[i]->kind == NK_WHEN) {
+            const Node *seq = ct_when_branch(s, u, u->scope, UINT32_MAX, items[i]);
+
+            if (seq && seq->kind == NK_BLOCK) {
+                for (uint32_t k = 0; k < seq->list.n; k++) {
+                    HirDef *it = seq->list.v[k]->kind == NK_LET
+                                     ? item_from_let(s, u->scope, seq->list.v[k])
+                                     : hir_item(s, u->scope, seq->list.v[k]);
+
+                    if (!it)
+                        continue;
+                    if (u->items.n == cap) {
+                        uint32_t ncap = cap ? cap * 2 : 8;
+                        HirDef **v = arena_alloc(s->arena, ncap * sizeof *v);
+
+                        if (u->items.n)
+                            memcpy(v, u->items.v, u->items.n * sizeof *v);
+                        u->items.v = v;
+                        cap = ncap;
+                    }
+                    u->items.v[u->items.n++] = it;
+                }
+            }
+            continue;
+        }
         d = hir_item(s, u->scope, items[i]);
-        if (d && u->items.n < n)
-            u->items.v[u->items.n++] = d;
+        if (!d)
+            continue;
+        if (u->items.n == cap) {
+            uint32_t ncap = cap ? cap * 2 : 8;
+            HirDef **v = arena_alloc(s->arena, ncap * sizeof *v);
+
+            if (u->items.n)
+                memcpy(v, u->items.v, u->items.n * sizeof *v);
+            u->items.v = v;
+            cap = ncap;
+        }
+        u->items.v[u->items.n++] = d;
     }
 }

@@ -84,6 +84,17 @@ int cmd_check(Session *s) {
     }
     ct_install(sema);
     rc = unit_process(sema, u);
+    if (rc == 0 && !(s->opt->stop_after && strcmp(s->opt->stop_after, "resolve") == 0)) {
+        /* the ct stage: evaluate every top-level constant */
+        for (uint32_t i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+            const CtVal *v = NULL;
+
+            if (d && d->kind == DK_CONST)
+                (void)ct_eval_const(sema, d, &v);
+        }
+        rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
+    }
     if (s->opt->dump_consts) {
         for (uint32_t i = 0; i < u->items.n; i++) {
             HirDef *d = u->items.v[i];

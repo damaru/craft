@@ -3,6 +3,8 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "ct/ct.h"
+#include "syntax/parser.h"
 
 static HirStmt *mk(Sema *s, uint32_t kind, const Node *n) {
     HirStmt *st = arena_alloc(s->arena, sizeof *st);
@@ -27,8 +29,20 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
         if (n->list.n)
             out.v = arena_alloc(s->arena, n->list.n * sizeof *out.v);
         for (uint32_t i = 0; i < n->list.n; i++) {
-            HirStmt *st = hir_stmt(s, inner, n->list.v[i]);
+            HirStmt *st;
 
+            if (n->list.v[i] && n->list.v[i]->kind == NK_WHEN) {
+                const Node *seq = ct_when_branch(s, sc->unit, inner, UINT32_MAX, n->list.v[i]);
+
+                if (seq && seq->kind == NK_BLOCK)
+                    for (uint32_t k = 0; k < seq->list.n; k++) {
+                        st = hir_stmt(s, inner, seq->list.v[k]);
+                        if (st)
+                            out.v[out.n++] = st;
+                    }
+                continue;
+            }
+            st = hir_stmt(s, inner, n->list.v[i]);
             if (st)
                 out.v[out.n++] = st;
         }

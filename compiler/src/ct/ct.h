@@ -28,6 +28,10 @@ int  ct_call(Sema *, const HirDef *fn, const struct CtVal *args, uint32_t n, Pos
 int  ct_splice_source(Sema *, const char *text, int cat, Pos at, struct CtVal *out);
 Sym  ct_gensym(Sema *, const char *hint);
 int  ct_fold_float(Sema *, const HirExpr *, int bits, uint64_t *ieee_bits_out);
+/* Expansion (M2d): evaluates a `when` condition and returns the taken branch
+ * node (an AST block, or a nested when), or NULL when nothing is taken. */
+const struct Node *ct_when_branch(Sema *, struct HirUnit *, struct HirScope *, uint32_t seq,
+                                  const struct Node *when);
 int  enum_discs(Sema *, struct HirDef *);
 
 #endif
