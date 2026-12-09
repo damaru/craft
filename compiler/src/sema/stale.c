@@ -19,6 +19,7 @@
 #include "sci_int.h"
 #include "cinclude.h"
 #include "interface.h"
+#include "sci_doc.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -28,42 +29,6 @@
 #include "fsutil.h"
 #include "hash.h"
 
-/* The interface format version this compiler understands.  A `(sci N)` line
-   with any other N makes the interface stale (Q189). */
-#define SC_SCI_VERSION 2u
-
-/* Why `sci_stale` found an interface stale (Requirement 12), in test order.
-   The numbers are stable: build plans report them. */
-enum { SW_NONE = 0, SW_SRC, SW_IMPORT, SW_CFG, SW_EMBED, SW_INCLUDE, SW_CINC,
-       SW_MISSING, SW_VERSION };
-
-/* The parsed-interface records this file reads.  `Sci` is opaque in
-   `interface.h`; `sci_read.c` builds this layout and the two must agree on
-   the shared contract (documented here because the public header keeps the
-   type incomplete).  All pointers live in the owning `Sema` arena. */
-typedef struct SciImport {
-    const char *name;       /* import path as written */
-    const char *root;       /* recorded search root: "file" | "include" | "std" */
-    const char *rel;        /* recorded path relative to that root */
-    const char *sci_path;   /* in-memory path of the imported interface, or NULL */
-    char sci_hash[65];      /* recorded hash of that interface */
-    bool quoted;            /* quoted or bare search form */
-} SciImport;
-
-typedef struct SciEmbed { const char *rel; int root_kind; uint64_t len; char sha[65]; } SciEmbed;
-
-struct Sci {
-    SexpDoc *doc;
-    bool version_known;
-    uint32_t version;
-    const char *unit_rel;           /* the unit's display path */
-    char source_hash[65];           /* recorded hash of the unit's source */
-    char config_hash[65];           /* recorded configuration hash */
-    CfgKV *cfgkv; uint32_t ncfgkv;  /* recorded extra configuration keys */
-    SciImport *imports; uint32_t nimports;
-    SciEmbed *embeds; uint32_t nembeds;
-    CincRec *cincs; uint32_t ncincs;
-};
 
 static const char *src_path(const Module *m) {
     if (!m)
