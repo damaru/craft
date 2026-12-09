@@ -1,4 +1,5 @@
 #include "sci_int.h"
+#include "sci_doc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -758,6 +759,28 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
             sn_push(&decls, r);
     }
     rc |= write_decls(&b, &w, u, &decls);
+
+    /* sections owned by later milestones: each registered kind appends its
+       own framed section (decision R4-3, contract in docs/interface-format.md) */
+    for (size_t ki = 0; ki < iface_kind_count(); ki++) {
+        const IfaceKind *k = iface_kind_at(ki);
+        Sb t;
+
+        if (!k || !k->write)
+            continue;
+        sb_init(&t);
+        if (k->write(s, u, &t) != 0) {
+            sb_free(&t);
+            rc = 1;
+            break;
+        }
+        if (sb_len(&t)) {
+            sb_putn(&b, sb_str(&t), sb_len(&t));
+            if (sb_str(&t)[sb_len(&t) - 1] != '\n')
+                sb_putc(&b, '\n');
+        }
+        sb_free(&t);
+    }
 
     if (rc == 0 && sb_len(&b) &&
         fwrite(sb_str(&b), 1, sb_len(&b), out) != sb_len(&b))
