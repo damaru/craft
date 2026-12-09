@@ -1,0 +1,21 @@
+# linux-x86_64: LP64, glibc, SDK-provided posix bindings.
+arch = x86_64
+os = linux
+endian = little
+ptr_bits = 64
+usize_bits = 64
+hosted = 1
+debug = 0
+
+gc_binding = posix
+thread_binding = posix
+os_binding = posix
+math = posix
+
+c_setjmp = 1
+c_stdio = 1
+c_stdlib = 1
+c_time = 1
+c_mem = 1
+entropy = 0
+poll_interval_ms = 10

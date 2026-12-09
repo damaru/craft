@@ -158,7 +158,9 @@ static int set_binding(int *field, char **slot, const char *val) {
         *field = (int)n;
         return 0;
     }
-    *field = BIND_PATH;
+    /* A name without '/' is a built-in binding (none, posix, single, ...);
+       anything with a path separator is a binding header path. */
+    *field = strchr(val, '/') ? BIND_PATH : BIND_BUILTIN;
     *slot = strdup(val);
     return *slot ? 0 : -1;
 }

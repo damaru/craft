@@ -1,0 +1,46 @@
+# arm32-none: freestanding AAPCS32; no OS, no garbage collector, single-threaded.
+arch = arm32
+os = freestanding
+endian = little
+ptr_bits = 32
+usize_bits = 32
+hosted = 0
+debug = 0
+
+gc_binding = none
+thread_binding = single
+os_binding = none
+math = none
+
+c_setjmp = 0
+c_stdio = 0
+c_stdlib = 0
+c_time = 0
+c_mem = 0
+
+size_i16 = 2
+align_i16 = 2
+size_i32 = 4
+align_i32 = 4
+size_i64 = 8
+align_i64 = 8
+size_f32 = 4
+align_f32 = 4
+size_f64 = 8
+align_f64 = 8
+size_ptr = 4
+align_ptr = 4
+size_fnptr = 4
+align_fnptr = 4
+size_usize = 4
+align_usize = 4
+size_isize = 4
+align_isize = 4
+size_c_short = 2
+align_c_short = 2
+size_c_int = 4
+align_c_int = 4
+size_c_long = 4
+align_c_long = 4
+size_c_longlong = 8
+align_c_longlong = 8
