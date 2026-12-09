@@ -122,6 +122,24 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want);
 typedef enum TypeofCx { TYOF_LOCAL, TYOF_PUB, TYOF_FIELD } TypeofCx;
 const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx);
 
+/* One written HirTy to a Type (B05 ty_elab.c).  Caches the result in ht->ty;
+   an HT_HOLE gets a scheme variable (D6), marked scheme so infer_finish leaves
+   it for M4.  cx selects the typeof() context (TYOF_PUB for a signature that
+   must not carry a lifetime-bearing type). */
+const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx);
+
+/* Function, method and foreign signatures (B07 sig.c).  sig_of caches the
+   TY_FN in fn->ty and types every parameter; sig_demand routes through M2's
+   demand(fn, NEED_SIG) first.  sig_callee additionally types an inferred
+   callee body before its first caller uses the signature (D6 order rule).
+   sig_finish runs after infer_finish: E305 on an omitted or standalone-hole
+   type solved to a non-plain type, and F2_NEEDS_GENERALISE when a scheme
+   variable is still free.  All are idempotent. */
+const Type *sig_of(Tc *tc, HirDef *fn);
+const Type *sig_demand(Tc *tc, HirDef *fn, Pos at);
+const Type *sig_callee(Tc *tc, HirDef *fn, Pos at);
+void sig_finish(Tc *tc, HirDef *fn);
+
 /* Enum representation (Q200, B44), lifetime use (Q205, B45). */
 void enum_check_decl(Tc *tc, HirItem *it);
 bool enum_disc_of(Tc *tc, const Type *enum_ty, uint32_t variant, uint64_t *out);

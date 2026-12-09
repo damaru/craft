@@ -21,8 +21,9 @@ enum {
     HK_CLOSURE_CORE                  /* closure with its capture set */
 };
 
-/* HirExpr.flags2 bits owned by M3; F2_NEEDS_GENERALISE is on a function HirDef. */
-enum { F2_USE_COPY = 1, F2_USE_MOVE = 2, F2_NEEDS_UNSAFE = 4, F2_NEEDS_GENERALISE = 8 };
+/* HirExpr.flags2 bits owned by M3; F2_NEEDS_GENERALISE and F2_SIG_FINISHED are on a function HirDef. */
+enum { F2_USE_COPY = 1, F2_USE_MOVE = 2, F2_NEEDS_UNSAFE = 4, F2_NEEDS_GENERALISE = 8,
+       F2_SIG_FINISHED = 16 };
 enum { F2_USE_MASK = F2_USE_COPY | F2_USE_MOVE };
 
 typedef enum UseMode { UM_NONE, UM_COPY, UM_MOVE } UseMode;
