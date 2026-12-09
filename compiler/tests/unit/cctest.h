@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #include <time.h>
 
 #define CCT_PATH_MAX 512
@@ -106,13 +107,14 @@ static inline char *cct_read(const char *path) {
 static inline bool cct_slot(char *dst, const char *tag) {
     const char *tmp = getenv("TMPDIR");
     unsigned base = (unsigned)time(NULL);
+    unsigned pid = (unsigned)getpid();
 
     if (!tmp || !*tmp)
         tmp = "/tmp";
     for (unsigned k = 0; k < 1000; k++) {
         FILE *f;
 
-        snprintf(dst, CCT_PATH_MAX, "%s/safec-cctest-%u-%u-%s", tmp, base, k, tag);
+        snprintf(dst, CCT_PATH_MAX, "%s/safec-cctest-%u-%u-%u-%s", tmp, pid, base, k, tag);
         f = fopen(dst, "wx");
         if (f) {
             fclose(f);
