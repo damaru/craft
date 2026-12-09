@@ -112,6 +112,9 @@ int cmd_check(Session *s) {
             }
         }
     }
+    if (s->opt->dump_expanded && !s->opt->dump_hir) {
+        hir_dump_unit(sema, u, stdout);
+    }
     if (s->opt->dump_hir) {
         FILE *out = strcmp(s->opt->dump_hir, "-") == 0 ? stdout : fopen(s->opt->dump_hir, "w");
 

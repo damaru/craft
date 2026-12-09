@@ -7,7 +7,7 @@
 #include "srcmap.h"
 
 static int bi_error(CtCtx *cx, const CtCall *call, CtVal *out) {
-    const CtVal *msg = call->nargs ? &call->args[0] : NULL;
+    const CtVal *msg = call->nargs ? call->args[0] : NULL;
 
     (void)out;
     if (!msg || msg->k != CV_STR) {
@@ -44,7 +44,17 @@ static int bi_line(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+static int bi_eval(CtCtx *cx, const CtCall *call, CtVal *out) {
+    if (!call->nargs) {
+        ct_trap(cx, 601, call->pos, "eval() needs an argument");
+        return 1;
+    }
+    *out = *call->args[0];
+    return 0;
+}
+
 void ct_register_builtins(void) {
+    (void)ct_register_intrinsic("", "eval", bi_eval);
     (void)ct_register_intrinsic("", "error", bi_error);
     (void)ct_register_intrinsic("", "file", bi_file);
     (void)ct_register_intrinsic("", "line", bi_line);

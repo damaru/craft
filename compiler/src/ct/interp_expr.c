@@ -92,6 +92,10 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     case HX_BOOL:
         *out = ctv_bool(cx, e->lit.u.b);
         return 0;
+    case HX_FLOAT:
+        sema_diag(cx->sema, SEV_ERROR, 603, e->pos, 0, "a float in compile-time code");
+        cx->trapping = true;
+        return 1;
     case HX_CHAR: {
         CtVal *v = ctv_new(cx, CV_CHAR);
 
@@ -178,7 +182,7 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
                 CtCall call;
 
                 call.in = in;
-                call.args = (const CtVal *)args;
+                call.args = (const CtVal *const *)args;
                 call.nargs = n;
                 call.pos = e->pos;
                 {

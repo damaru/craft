@@ -25,7 +25,7 @@ struct CtCtx {
     const CtVal *ret; bool returned, broke, continued;
 };
 
-struct CtCall { const CtIntrinsic *in; const CtVal *args; uint32_t nargs; Pos pos; };
+struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos; };
 struct CtArg { HirDef *param; const CtVal *val; };
 
 CtVal *ctv_new(CtCtx *cx, CtKind k);
