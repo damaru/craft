@@ -1,4 +1,4 @@
-#include "sema/infer.h"
+#include "sema/infer_int.h"
 
 #include "base/codes.h"
 
@@ -6,17 +6,7 @@
    unification (Requirement 4): a fast path compares the region-erased `shape`
    pointers, and the structural walk below compares only type arguments, const
    arguments and the function flags.  A binding is kept in TyVar.bound, so the
-   walk never allocates a new Type.
-
-   The Infer state is opaque in infer.h; this is its one definition.  infer.c
-   (A11) must keep this struct exactly (tc, d, state, in this order) and hold
-   the obligation queue, handlers and literal-variable list behind `state`. */
-
-struct Infer {
-    TyCtx *tc;
-    Diags *d;
-    void *state;
-};
+   walk never allocates a new Type. */
 
 typedef enum URes { U_OK, U_MISMATCH, U_REPORTED } URes;
 
