@@ -5,6 +5,7 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "scope.h"
+#include "hir_int.h"
 
 static HirTy *mk(Sema *s, HirTyKind k, Pos pos) { return hty_new(s, k, pos); }
 

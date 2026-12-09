@@ -5,6 +5,7 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "scope.h"
+#include "hir_int.h"
 #include "ct/ct.h"
 #include "syntax/parser.h"
 

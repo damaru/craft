@@ -4,6 +4,7 @@
 
 #include "sema.h"
 #include "scope.h"
+#include "hir_int.h"
 #include "prelude.h"
 #include "ast_view.h"
 #include "ct/ct.h"
@@ -236,10 +237,43 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
             d->as.law.mode = intern(s->in, m, strlen(m));
         }
         return declare(s, sc, d);
-    case NK_SATISFY:
+    case NK_SATISFY: {
+        ResolvedPath rp;
+
         d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);
         d->ast = n;
+        if (n->c) {
+            const Node *pth = n->c;
+
+            /* a single-segment requirement name is often a prelude item
+               (Hash, Send, ...); resolve those without a failed resolve_path
+               diagnostic, which imported units would otherwise emit */
+            if (pth->kind == NK_PATH && pth->name && !pth->list.n) {
+                HirDef *pd = scope_member(sc, pth->name);
+
+                if (!pd)
+                    pd = scope_member(prelude_scope(s), pth->name);
+                if (pd)
+                    d->as.sat.req = pd;
+            }
+            if (!d->as.sat.req && resolve_path(s, sc, UINT32_MAX, pth, &rp) == 0 && rp.def)
+                d->as.sat.req = rp.def;
+        }
+        if (n->list.n) {
+            HirTy **v = arena_alloc(s->arena, n->list.n * sizeof *v);
+            uint32_t k = 0;
+
+            for (uint32_t i = 0; i < n->list.n; i++) {
+                HirTy *t = hir_type(s, sc, n->list.v[i]);
+
+                if (t)
+                    v[k++] = t;
+            }
+            d->as.sat.args.v = v;
+            d->as.sat.args.n = k;
+        }
         return d;
+    }
     default:
         return NULL;
     }
