@@ -1,6 +1,7 @@
 #include "sci_int.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fsutil.h"
@@ -554,25 +555,57 @@ static SexpNode *config_rec(W *w, const HirUnit *u) {
     Sn b;
     char hex[65];
     const TargetCfg *t = w->s->opts.tcfg;
+    CfgKV kv[3];
+    Sb cc, fp;
+    uint32_t n = 0, i;
 
-    if (t)
-        iface_config_hash(t, NULL, 0, hex);
-    else
+    if (t) {
+        n = sci_config_extras(w->s, u->fp_mode, kv, &cc, &fp);
+        iface_config_hash(t, kv, n, hex);
+    } else {
         fs_sha256_hex("", 0, hex);
+    }
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "config"));
     sn_push(&b, pair(w, "hash", str(w, hex)));
+    for (i = 0; i < n; i++)
+        sn_push(&b, sexp_make_list(w->a,
+                (SexpNode *[3]){ atom(w, "kv"), str(w, kv[i].k), str(w, kv[i].v) }, 3));
     sn_push(&b, pair(w, "target", str(w, (t && t->name) ? t->name : "")));
-    sn_push(&b, pair(w, "test", bool_atom(w, u->test_mode)));
+    sn_push(&b, pair(w, "test", bool_atom(w, w->s->opts.test_mode)));
     sn_push(&b, pair(w, "dynamic", bool_atom(w, u->dynamic)));
+    if (t) {
+        sb_free(&cc);
+        sb_free(&fp);
+    }
     return sn_done(&b);
+}
+
+/* The hash of the interface an import was compiled against.  The file exists:
+ * `ensure_current` built it before this unit was processed. */
+static void import_sci_hash(W *w, const Module *m, char out[65]) {
+    char *p = iface_path_for(w->s, m);
+    size_t n = 0;
+    char *buf;
+
+    out[0] = 0;
+    if (!p)
+        return;
+    buf = fs_read_all(p, &n);
+    if (buf) {
+        fs_sha256_hex(buf, n, out);
+        free(buf);
+    }
+    free(p);
 }
 
 static SexpNode *import_rec(W *w, const ImportRec *ir) {
     Sn b;
     const Module *m = ir->mod;
     SexpNode *found;
+    char hex[65];
 
+    import_sci_hash(w, m, hex);
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "import"));
     sn_push(&b, str(w, m && m->path ? m->path : ""));
@@ -588,7 +621,7 @@ static SexpNode *import_rec(W *w, const ImportRec *ir) {
         found = sexp_make_list(w->a, (SexpNode *[3]){ atom(w, "found"), fv[0], fv[1] }, 3);
     }
     sn_push(&b, found);
-    sn_push(&b, pair(w, "sci", str(w, "")));
+    sn_push(&b, pair(w, "sci", str(w, hex)));
     return sn_done(&b);
 }
 

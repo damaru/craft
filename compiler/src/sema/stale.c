@@ -215,9 +215,10 @@ static const CcInfo *cc_info_of(const Sema *s) {
 }
 
 /* The current extra hash inputs: the C compiler identity, its floating-point
-   flags and the test-mode flag.  cmd_compile passes the same keys to
-   iface_config_hash when it writes an interface. */
-static uint32_t curr_extras(Sema *s, CfgKV kv[3], Sb *cc, Sb *fp) {
+ * flags at the unit's mode and the test-mode flag.  `sci_write.c` calls this
+ * with the unit's mode so the writer and the staleness rule hash the same
+ * three keys. */
+uint32_t sci_config_extras(Sema *s, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp) {
     const char *const *fl;
     size_t nf = 0;
 
@@ -225,7 +226,7 @@ static uint32_t curr_extras(Sema *s, CfgKV kv[3], Sb *cc, Sb *fp) {
     target_cc_canon(cc_info_of(s), cc);
     fl = cc_fp_flags(cc_info_of(s), &nf);
     sb_init(fp);
-    cc_canon_fp(fp, FPM_STRICT, fl, nf);
+    cc_canon_fp(fp, fp_mode, fl, nf);
     kv[0].k = "cc";
     kv[0].v = sb_str(cc);
     kv[1].k = "fp-flags";
@@ -235,10 +236,11 @@ static uint32_t curr_extras(Sema *s, CfgKV kv[3], Sb *cc, Sb *fp) {
     return 3;
 }
 
-static bool cfg_stale(Sema *s, const Sci *sci, StaleWhy *w) {
+static bool cfg_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
     CfgKV kv[3];
     Sb cc, fp;
     char cur[65];
+    int mode = (m && m->unit) ? m->unit->fp_mode : FPM_STRICT;
 
     if (!s->opts.tcfg)
         return false;
@@ -246,7 +248,7 @@ static bool cfg_stale(Sema *s, const Sci *sci, StaleWhy *w) {
         why_set(s, w, SW_CFG, "config");
         return true;
     }
-    curr_extras(s, kv, &cc, &fp);
+    (void)sci_config_extras(s, mode, kv, &cc, &fp);
     iface_config_hash(s->opts.tcfg, kv, 3, cur);
     sb_free(&cc);
     sb_free(&fp);
@@ -373,7 +375,7 @@ bool sci_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *why) {
         return true;
     if (imports_stale(s, m, sci, why))
         return true;
-    if (cfg_stale(s, sci, why))
+    if (cfg_stale(s, m, sci, why))
         return true;
     if (embeds_stale(s, m, sci, why))
         return true;

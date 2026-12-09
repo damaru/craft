@@ -50,6 +50,7 @@
 #include "hir.h"
 #include "sema.h"
 #include "sexp.h"
+#include "interface.h"
 
 typedef struct SciCtx {
     Sema *s;
@@ -75,6 +76,11 @@ HirExpr  *sci_term_from_sexp(SciCtx *, const SexpNode *);
    relative to the context's unit, its imports and the prelude. */
 const char *sci_module_rel(const Module *);
 HirDef     *sci_resolve_name(SciCtx *, const char *rel, Sym name);
+
+/* The extra configuration-hash inputs the writer and `sci_stale` must agree
+ * on: `cc` (target_cc_canon), `fp-flags` (cc_canon_fp at `fp_mode`) and
+ * `test`.  The values live in the Sb buffers until the caller frees them. */
+uint32_t sci_config_extras(Sema *, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp);
 
 /* content hashes used by the interface writer and the staleness rules
    (sci_hash.c); the configuration hash itself is M2's iface_config_hash */

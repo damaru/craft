@@ -1,10 +1,178 @@
 #include "cmd_sema.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-/* M2b stub: M2c replaces this with the interface writer. */
+#include "cmds.h"
+#include "ct/ct.h"
+#include "ct/value.h"
+#include "diag.h"
+#include "driver/target.h"
+#include "inject.h"
+#include "options.h"
+#include "sema/fsutil.h"
+#include "sema/interface.h"
+#include "sema/prelude.h"
+#include "sema/resolve.h"
+#include "sema/sema.h"
+#include "sema/tcfg.h"
+#include "session.h"
+
+/* Write `FILE.sci` for the processed unit.  `iface_path_for` owns the
+ * `--sci-dir`/beside-the-source policy, so the writer and `ensure_current`
+ * always agree on where an interface lives. */
+static int write_interface(Sema *sema, Module *m) {
+    char *path = iface_path_for(sema, m);
+    char *dir;
+    FILE *f;
+    int rc;
+
+    if (!path) {
+        fputs("safec: error: compile: no interface path\n", stderr);
+        return 2;
+    }
+    dir = fs_dirname(path);
+    (void)fs_mkdirs(dir);
+    free(dir);
+    f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        free(path);
+        return 2;
+    }
+    rc = sci_write(sema, m->unit, f);
+    if (fclose(f) != 0)
+        rc = 1;
+    if (rc)
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+    free(path);
+    return rc ? 2 : 0;
+}
+
+static int apply_injects(Sema *sema, const Options *o, HirUnit *u) {
+    Inject *inj;
+    size_t i;
+
+    if (!o->ninject)
+        return 0;
+    inj = xcalloc(o->ninject, sizeof *inj);
+    for (i = 0; i < o->ninject; i++) {
+        char err[256];
+
+        if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
+            fprintf(stderr, "safec: error: %s\n", err);
+            for (size_t k = 0; k < i; k++)
+                inject_free(&inj[k]);
+            free(inj);
+            return 2;
+        }
+    }
+    for (i = 0; i < o->ninject; i++) {
+        size_t len = 0;
+
+        (void)srcmap_text(sema->map, u->file, &len);
+        if (inj[i].off > len) {
+            fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+                    (unsigned)inj[i].off, o->files[0]);
+            for (size_t k = 0; k < o->ninject; k++)
+                inject_free(&inj[k]);
+            free(inj);
+            return 2;
+        }
+        inject_apply(sema->diags, u->file, &inj[i]);
+    }
+    for (i = 0; i < o->ninject; i++)
+        inject_free(&inj[i]);
+    free(inj);
+    return 0;
+}
+
 int cmd_compile(Session *s) {
-    (void)s;
-    fputs("safec: error: compile: not implemented\n", stderr);
-    return 2;
+    const Options *o = s ? s->opt : NULL;
+    SemaOpts so;
+    Sema *sema;
+    HirUnit *u;
+    TargetCfg tcfg;
+    CcInfo cci;
+    bool have_cc = false;
+    int rc;
+
+    if (!o || !o->nfiles) {
+        fputs("safec: error: compile: no input file\n", stderr);
+        return 2;
+    }
+    /* M1's parse-only and dump modes still belong to the stage pipeline. */
+    if (o->parse_only || o->dump_ast || o->dump_tokens)
+        return cmd_pipeline(s);
+
+    tcfg_host(&tcfg);
+    memset(&cci, 0, sizeof cci);
+    if (o->cc && cc_probe(o->cc, &cci, s->diags))
+        have_cc = true;
+
+    so = (SemaOpts){ 0 };
+    so.json = o->json;
+    so.incdirs = o->incdirs;
+    so.nincdirs = (uint32_t)o->nincdirs;
+    so.std_dir = o->std_dir;
+    so.out_dir = o->sci_dir;
+    so.fuel = o->fuel;
+    so.no_rebuild = o->no_rebuild;
+    so.test_mode = o->test_mode;
+    so.trace_io = o->trace_io;
+    so.tcfg = &tcfg;
+    if (have_cc)
+        so.cc_info = (const struct CcInfo *)(const void *)&cci;
+    sema = sema_new(&so);
+    (void)prelude_load(sema);
+    for (LintId id = 0; id < LINT_COUNT; id++)
+        if (o->lint_set[id])
+            diags_set_lint(sema->diags, id, o->lint[id]);
+
+    u = sema_load_main(sema, o->files[0]);
+    if (!u) {
+        diags_print(sema->diags, stderr, o->json);
+        fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+        sema_free(sema);
+        if (have_cc) {
+            free(cci.path);
+            free(cci.name);
+            free(cci.version);
+        }
+        return 2;
+    }
+    if ((rc = apply_injects(sema, o, u)) != 0) {
+        sema_free(sema);
+        if (have_cc) {
+            free(cci.path);
+            free(cci.name);
+            free(cci.version);
+        }
+        return rc;
+    }
+
+    ct_install(sema);
+    rc = u->ast ? unit_process(sema, u) : 1;
+    if (rc == 0) {
+        for (uint32_t i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+            const CtVal *v = NULL;
+
+            if (d && d->kind == DK_CONST)
+                (void)ct_eval_const(sema, d, &v);
+        }
+        rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
+    }
+    if (rc == 0 && u->mod)
+        rc = write_interface(sema, u->mod);
+
+    diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+    sema_free(sema);
+    if (have_cc) {
+        free(cci.path);
+        free(cci.name);
+        free(cci.version);
+    }
+    return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
 }
