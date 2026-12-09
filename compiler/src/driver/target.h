@@ -20,6 +20,11 @@ bool target_parse_text(const char *text, size_t n, const char *origin, TargetCfg
 bool target_cap(const TargetCfg *c, const char *name);
 bool target_const(const TargetCfg *c, const char *name, TargetConst *out);
 void target_cc_canon(const CcInfo *cc, Sb *out);
+/* the extra configuration-hash inputs (Q201, Q203), next to the compiler
+   identity: one renderer per key and the sorted combined form */
+void cc_canon_fp(Sb *out, int mode, const char *const *flags, size_t n);
+void cc_canon_restrict(Sb *out, bool on);
+void cc_canon_extra(Sb *out, int mode, const char *const *flags, size_t n, bool restrict_on);
 void target_free(TargetCfg *c);
 
 #endif
