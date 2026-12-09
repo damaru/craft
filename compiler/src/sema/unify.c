@@ -1,0 +1,216 @@
+#include "sema/infer.h"
+
+#include "base/codes.h"
+
+/* M3a A10: Robinson unification over TY_VAR cells.  Regions are not part of
+   unification (Requirement 4): a fast path compares the region-erased `shape`
+   pointers, and the structural walk below compares only type arguments, const
+   arguments and the function flags.  A binding is kept in TyVar.bound, so the
+   walk never allocates a new Type.
+
+   The Infer state is opaque in infer.h; this is its one definition.  infer.c
+   (A11) must keep this struct exactly (tc, d, state, in this order) and hold
+   the obligation queue, handlers and literal-variable list behind `state`. */
+
+struct Infer {
+    TyCtx *tc;
+    Diags *d;
+    void *state;
+};
+
+typedef enum URes { U_OK, U_MISMATCH, U_REPORTED } URes;
+
+static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o);
+
+/* Bind the variable v to the pruned type t, checking the kind restriction of
+   VK_INT/VK_FLOAT and the occurs check.  The more general of two variables is
+   always the one bound, so a later concrete type still has to satisfy a
+   literal variable's kind. */
+static URes bind_var(Infer *in, const Type *v, const Type *t, InferOrigin o) {
+    char vs[192], ts[192];
+
+    v = ty_prune(v);
+    t = ty_prune(t);
+    if (v == t)
+        return U_OK;
+
+    if (t->kind == TY_VAR) {
+        VarKind vk = v->var->vk, tk = t->var->vk;
+
+        if (vk != VK_GENERAL && tk == VK_GENERAL)
+            return bind_var(in, t, v, o);
+        if ((vk == VK_INT && tk == VK_FLOAT) || (vk == VK_FLOAT && tk == VK_INT))
+            return U_MISMATCH;
+        v->var->bound = t;
+        return U_OK;
+    }
+
+    switch (v->var->vk) {
+    case VK_GENERAL:
+        break;
+    case VK_INT:
+        if (!ty_is_int(t))
+            return U_MISMATCH;
+        break;
+    case VK_FLOAT:
+        if (!ty_is_float(t))
+            return U_MISMATCH;
+        break;
+    }
+
+    if (ty_occurs(v, t)) {
+        ty_str_buf(in->tc, v, vs, sizeof vs);
+        ty_str_buf(in->tc, t, ts, sizeof ts);
+        if (in->d) {
+            if (o.what && *o.what)
+                diag_add(in->d, SEV_ERROR, E_312, o.at,
+                         "%s: infinite type: '%s' occurs in '%s'", o.what, vs, ts);
+            else
+                diag_add(in->d, SEV_ERROR, E_312, o.at,
+                         "infinite type: '%s' occurs in '%s'", vs, ts);
+        }
+        return U_REPORTED;
+    }
+    v->var->bound = t;
+    return U_OK;
+}
+
+static URes unify_kids(Infer *in, const Type *a, const Type *b, InferOrigin o) {
+    for (uint32_t i = 0; i < a->n; i++) {
+        URes r = unify(in, a->kids[i], b->kids[i], o);
+        if (r != U_OK)
+            return r;
+    }
+    return U_OK;
+}
+
+static URes unify_elem(Infer *in, const Type *a, const Type *b, InferOrigin o) {
+    return unify(in, a->elem, b->elem, o);
+}
+
+static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
+    a = ty_prune(a);
+    b = ty_prune(b);
+    if (a == b)
+        return U_OK;
+    if (!a || !b)
+        return U_MISMATCH;
+
+    /* TY_ERR absorbs: a type that already failed keeps an expression quiet.
+       Binding a variable to it propagates the suppression. */
+    if ((a->flags | b->flags) & TF_HAS_ERR) {
+        if (a->kind == TY_VAR)
+            a->var->bound = b;
+        else if (b->kind == TY_VAR)
+            b->var->bound = a;
+        return U_OK;
+    }
+
+    if (a->kind == TY_VAR)
+        return bind_var(in, a, b, o);
+    if (b->kind == TY_VAR)
+        return bind_var(in, b, a, o);
+
+    if (a->shape == b->shape)
+        return U_OK;
+    if (a->kind != b->kind)
+        return U_MISMATCH;
+
+    switch (a->kind) {
+    case TY_ERR:
+        return U_OK;
+
+    case TY_PRIM:
+        return a->prim == b->prim ? U_OK : U_MISMATCH;
+
+    case TY_STR:
+        return U_MISMATCH;                 /* regions only, and shapes differed */
+
+    case TY_PTR:
+    case TY_CONST:
+    case TY_OWN:
+    case TY_GC:
+        return unify_elem(in, a, b, o);
+
+    case TY_REF:
+    case TY_MUT:
+    case TY_SLICE:
+    case TY_SLICE_MUT:
+        return unify_elem(in, a, b, o);    /* regions ignored */
+
+    case TY_ARRAY:
+        if (a->len != b->len)
+            return U_MISMATCH;
+        return unify_elem(in, a, b, o);
+
+    case TY_VEC:
+        if (a->len != b->len)
+            return U_MISMATCH;
+        return unify_elem(in, a, b, o);
+
+    case TY_MASK:
+        return a->len == b->len ? U_OK : U_MISMATCH;
+
+    case TY_TUPLE:
+        if (a->n != b->n)
+            return U_MISMATCH;
+        return unify_kids(in, a, b, o);
+
+    case TY_FN:
+        if (a->n != b->n || a->aux != b->aux)
+            return U_MISMATCH;
+        {
+            URes r = unify_kids(in, a, b, o);
+            if (r != U_OK)
+                return r;
+        }
+        return unify_elem(in, a, b, o);
+
+    case TY_ADT:
+        if (a->decl != b->decl || a->n != b->n || a->nrg != b->nrg
+            || a->nct != b->nct)
+            return U_MISMATCH;
+        for (uint32_t i = 0; i < a->nct; i++)
+            if (a->cargs[i] != b->cargs[i])
+                return U_MISMATCH;
+        return unify_kids(in, a, b, o);    /* lifetime arguments ignored */
+
+    case TY_DYN:
+        if (a->decl != b->decl || a->aux != b->aux || a->n != b->n)
+            return U_MISMATCH;
+        return unify_kids(in, a, b, o);    /* lifetime argument ignored */
+
+    case TY_PARAM:
+        return a->decl == b->decl && a->idx == b->idx ? U_OK : U_MISMATCH;
+
+    case TY_VAR:
+    case TY_COUNT:
+        break;
+    }
+    return U_MISMATCH;
+}
+
+bool infer_unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
+    URes r;
+    char as[192], bs[192];
+
+    if (!in)
+        return false;
+    r = unify(in, a, b, o);
+    if (r == U_OK)
+        return true;
+    if (r == U_REPORTED)
+        return false;
+
+    ty_str_buf(in->tc, ty_prune(a), as, sizeof as);
+    ty_str_buf(in->tc, ty_prune(b), bs, sizeof bs);
+    if (in->d) {
+        if (o.what && *o.what)
+            diag_add(in->d, SEV_ERROR, E_300, o.at,
+                     "%s: type mismatch: cannot unify '%s' with '%s'", o.what, as, bs);
+        else
+            diag_add(in->d, SEV_ERROR, E_300, o.at,
+                     "type mismatch: cannot unify '%s' with '%s'", as, bs);
+    }
+    return false;
+}
