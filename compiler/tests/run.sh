@@ -59,6 +59,13 @@ list_tests() { # list_tests ROOT: "area/name<TAB>path<TAB>area_dir" lines
         [ -d "$d" ] || continue
         area=$(basename "$d")
         case $area in unit|lib|runner|cli) continue ;; esac
+        if [ "$(cat "$d/mode" 2>/dev/null)" = script ]; then
+            for p in "$d"/*.sh; do
+                [ -f "$p" ] || continue
+                printf '%s/%s\t%s\t%s\n' "$area" "$(basename "$p" .sh)" "$p" "$d"
+            done
+            continue
+        fi
         for p in "$d"/ok_* "$d"/err_* "$d"/trap_*; do
             [ -e "$p" ] || continue
             if [ -d "$p" ]; then
@@ -124,6 +131,20 @@ run_test() { # run_test IDX KEY PATH AREA_DIR
     rt_key=$2
     rt_path=$3
     rt_area=$4
+    if [ "$(cat "$rt_area/mode" 2>/dev/null)" = script ]; then
+        # a script test passes when the script exits 0; its output is kept for -v
+        if command -v timeout >/dev/null 2>&1; then
+            timeout "${TIMEOUT:-600}" sh "$rt_path" >"$WORK/$rt_idx.raw" 2>"$WORK/$rt_idx.err"
+        else
+            sh "$rt_path" >"$WORK/$rt_idx.raw" 2>"$WORK/$rt_idx.err"
+        fi
+        if [ $? -eq 0 ]; then
+            printf 'PASS %s\n' "$rt_key" >"$WORK/$rt_idx.part"
+        else
+            printf 'FAIL %s: script failed\n' "$rt_key" >"$WORK/$rt_idx.part"
+        fi
+        return
+    fi
     if [ -d "$rt_path" ]; then
         rt_entry=$rt_path/main.sc
     else
