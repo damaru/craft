@@ -16,7 +16,7 @@ void tcfg_host(TargetCfg *t) {
     memset(t, 0, sizeof *t);
     t->ptr_bits = (uint32_t)(8 * sizeof(void *));
     t->usize_bits = t->ptr_bits;
-    t->endian = 1;                                   /* little-endian hosts */
+    t->endian = 0;                                   /* END_LITTLE */
     t->hosted = true;
     t->gc_binding = 1;
     t->thread_binding = 1;
@@ -54,7 +54,7 @@ void tcfg_host(TargetCfg *t) {
         if (strcmp(u.machine, "x86_64") == 0 || strcmp(u.machine, "amd64") == 0)
             t->arch = 1;                             /* TARCH_X86_64 */
         else if (strcmp(u.machine, "aarch64") == 0 || strcmp(u.machine, "arm64") == 0)
-            t->arch = 2;                             /* TARCH_AARCH64 */
+            t->arch = 3;                             /* ARCH_AARCH64 */
         if (strcmp(u.sysname, "Linux") == 0)
             t->os = 1;                               /* TOS_LINUX */
         else if (strcmp(u.sysname, "Darwin") == 0)
@@ -198,15 +198,39 @@ int tcfg_set(TargetCfg *t, const char *key, const char *val) {
     bool b = false;
 
     if (strcmp(key, "arch") == 0) {
-        t->arch = strcmp(val, "x86_64") == 0 ? 1 : strcmp(val, "aarch64") == 0 ? 2 : 0;
+        static const char *const arch_names[] = {
+            "x86", "x86_64", "arm32", "aarch64", "riscv32", "riscv64", "wasm32"
+        };
+        int i;
+
+        for (i = 0; i < 7; i++)
+            if (strcmp(val, arch_names[i]) == 0) {
+                t->arch = i;
+                return 0;
+            }
+        t->arch = 7;                                 /* ARCH_OTHER */
         return 0;
     }
     if (strcmp(key, "os") == 0) {
-        t->os = strcmp(val, "linux") == 0 ? 1 : strcmp(val, "darwin") == 0 ? 2 : 0;
+        static const char *const os_names[] = {
+            "freestanding", "linux", "macos", "windows", "freebsd", "netbsd", "openbsd"
+        };
+        int i;
+
+        if (strcmp(val, "darwin") == 0) {
+            t->os = 2;                               /* macOS */
+            return 0;
+        }
+        for (i = 0; i < 7; i++)
+            if (strcmp(val, os_names[i]) == 0) {
+                t->os = i;
+                return 0;
+            }
+        t->os = 7;                                   /* OS_OTHER */
         return 0;
     }
     if (strcmp(key, "endian") == 0) {
-        t->endian = strcmp(val, "big") == 0 ? 2 : 1;
+        t->endian = strcmp(val, "big") == 0 ? 1 : 0;
         return 0;
     }
     if (strcmp(key, "ptr-bits") == 0) {

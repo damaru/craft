@@ -39,7 +39,7 @@ TARGET_FN(ptr_bits) return t_u64(cx, out, tcfg_of(cx)->ptr_bits); TARGET_END
 TARGET_FN(usize_bits) return t_u64(cx, out, tcfg_of(cx)->usize_bits); TARGET_END
 TARGET_FN(os_linux) return t_bool(cx, out, tcfg_of(cx)->os == 1); TARGET_END
 TARGET_FN(arch_x86_64) return t_bool(cx, out, tcfg_of(cx)->arch == 1); TARGET_END
-TARGET_FN(big_endian) return t_bool(cx, out, tcfg_of(cx)->endian == 2); TARGET_END
+TARGET_FN(big_endian) return t_bool(cx, out, tcfg_of(cx)->endian == 1); TARGET_END
 
 void ct_register_target(void) {
     (void)ct_register_intrinsic("std/target", "ptr_bits", tg_ptr_bits);
