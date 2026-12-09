@@ -90,14 +90,23 @@ static uint64_t hash_key(const char *s) {
 
 static void once_rehash(Cw *w, size_t cap) {
     char **slot = arena_alloc(w->a, cap * sizeof *slot);
+    char **old = w->keys;
+    size_t oldcap = w->keycap;
     size_t i;
 
-    for (i = 0; i < w->nkeys; i++) {
-        const char *k = w->keys[i];
-        size_t j = (size_t)hash_key(k) & (cap - 1);
+    /* The key table is open-addressed, so the old array is sparse: walk every
+       slot, not the first nkeys entries (that read NULL past the used prefix
+       and dropped keys once a unit had more than ~21 helpers). */
+    for (i = 0; i < oldcap; i++) {
+        const char *k = old[i];
+        size_t j;
+
+        if (!k)
+            continue;
+        j = (size_t)hash_key(k) & (cap - 1);
         while (slot[j] != NULL)
             j = (j + 1) & (cap - 1);
-        slot[j] = w->keys[i];
+        slot[j] = old[i];
     }
     w->keys = slot;
     w->keycap = cap;
