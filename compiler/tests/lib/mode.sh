@@ -98,7 +98,7 @@ mode_exec() {
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
     check)
-        "$me_safec" --json --check $me_inc "$@" "$me_src" \
+        "$me_safec" --json $me_inc check "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;

@@ -31,9 +31,21 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
     case NK_PAT_WILD:
         return mk(s, HP_WILD, n);
     case NK_PAT_BIND: {
-        HirDef *d = scope_lookup(sc, n->name, 0, UINT32_MAX);
+        HirDef *same = scope_member(sc, n->name);
+        HirDef *outer = NULL;
+        HirDef *d;
 
-        if (!d || d->kind == DK_TPARAM || d->kind == DK_CPARAM) {
+        for (HirScope *p = sc->parent; p && !outer; p = p->parent)
+            outer = scope_member(p, n->name);
+        if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
+            sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
+                      intern_str(s->in, n->name, NULL));
+            d = same;
+        } else {
+            if (outer)
+                sema_diag(s, SEV_ERROR, 201, node_pos(n), 0,
+                          "'%s' shadows an enclosing declaration",
+                          intern_str(s->in, n->name, NULL));
             d = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
             d->hyg = 0;
             scope_declare(sc, d);
