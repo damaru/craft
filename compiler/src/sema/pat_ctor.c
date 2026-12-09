@@ -263,7 +263,13 @@ PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut, const DPat *const *heads
 
     if (scrut->kind == TY_ADT) {
         const TyHost *h = tyctx_host(tc);
-        uint32_t nv = (h && h->nvariants) ? h->nvariants(h->self, scrut->decl) : 0;
+        uint32_t nv;
+
+        /* An opaque declaration exposes no constructors even when the host can
+           report a variant count (ADF_OPAQUE, types.h). */
+        if (h && h->flags && (h->flags(h->self, scrut->decl, NULL) & ADF_OPAQUE))
+            return set;
+        nv = (h && h->nvariants) ? h->nvariants(h->self, scrut->decl) : 0;
         if (nv)
             variant_ctors(tc, scrut, nv, &set);
         else {

@@ -455,6 +455,26 @@ static void test_opaque(Ctx *x) {
     CHECK(!pat_ctor_match(d_new(DP_OPAQUE, f32), &c));
 }
 
+static void test_adt_opaque(Ctx *x) {
+    const Type *u8 = ty_prim(x->tc, P_U8);
+    Decl *d = mk_decl(ADF_ENUM | ADF_OPAQUE);
+    const Type *e;
+    const DPat *heads[1];
+    PatCtorSet set;
+
+    d->nv = 2;
+    d->v[0].n = 1;
+    d->v[0].f[0] = u8;
+    e = ty_adt(x->tc, d, NULL, 0, NULL, 0, NULL, 0);
+    heads[0] = d_wild(e);
+
+    /* an opaque declaration has no constructors even though the host reports
+       a variant count (ADF_OPAQUE) */
+    set = pat_ctor_split(x->tc, e, heads, 1);
+    CHECK_EQ_INT(set.n, 0);
+    CHECK(!set.covers);
+}
+
 int main(void) {
     Arena *a = arena_new();
     Interner *in = intern_new();
@@ -471,6 +491,7 @@ int main(void) {
     test_char_split(&g_x);
     test_bool(&g_x);
     test_enum_payload(&g_x);
+    test_adt_opaque(&g_x);
     test_single_struct(&g_x);
     test_wildcard(&g_x);
     test_opaque(&g_x);
