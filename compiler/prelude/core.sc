@@ -3,8 +3,8 @@
 // method sets and full signatures grow with later milestones.
 
 pub enum Option(T: type) {
-    Some(T),
     None,
+    Some(T),
 }
 
 pub enum Result(T: type, E: type) {
