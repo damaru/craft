@@ -1,0 +1,679 @@
+#include "sci_int.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "fsutil.h"
+#include "interface.h"
+#include "sci_sections.h"
+
+typedef struct {
+    Sema *s;
+    Arena *a;
+    SciCtx cx;
+} W;
+
+typedef struct {
+    Arena *a;
+    SexpNode **v;
+    size_t n, cap;
+} Sn;
+
+static void sn_init(Sn *b, Arena *a) {
+    b->a = a;
+    b->v = NULL;
+    b->n = 0;
+    b->cap = 0;
+}
+
+static void sn_push(Sn *b, SexpNode *x) {
+    if (b->n == b->cap) {
+        size_t cap = b->cap ? b->cap * 2 : 8;
+        SexpNode **v = arena_alloc(b->a, cap * sizeof *v);
+
+        if (b->n)
+            memcpy(v, b->v, b->n * sizeof *v);
+        b->v = v;
+        b->cap = cap;
+    }
+    b->v[b->n++] = x;
+}
+
+static SexpNode *sn_done(Sn *b) {
+    return sexp_make_list(b->a, b->v, b->n);
+}
+
+static SexpNode *atom(W *w, const char *s) {
+    return sexp_make_atom(w->a, s);
+}
+
+static SexpNode *str(W *w, const char *s) {
+    return sexp_make_string(w->a, s ? s : "", s ? strlen(s) : 0);
+}
+
+static SexpNode *u64(W *w, uint64_t v) {
+    char buf[24];
+
+    snprintf(buf, sizeof buf, "%llu", (unsigned long long)v);
+    return atom(w, buf);
+}
+
+static SexpNode *bool_atom(W *w, bool v) {
+    return atom(w, v ? "yes" : "no");
+}
+
+static SexpNode *sym(W *w, Sym s) {
+    const char *p = intern_str(w->s->in, s, NULL);
+
+    return atom(w, p ? p : "?");
+}
+
+static SexpNode *pair(W *w, const char *tag, SexpNode *x) {
+    SexpNode *v[2];
+
+    v[0] = atom(w, tag);
+    v[1] = x;
+    return sexp_make_list(w->a, v, 2);
+}
+
+
+static void no_typeof(Arena *a, SexpNode *n) {
+    SexpNode *k;
+
+    if (!n || n->kind != SEXP_LIST)
+        return;
+    for (k = n->kids; k; k = k->next) {
+        if (k->kind == SEXP_LIST && sexp_is_atom(k->kids, "typeof")) {
+            SexpNode *e = sexp_make_atom(a, "err");
+
+            k->kind = SEXP_LIST;
+            k->kids = e;
+            k->text = NULL;
+            k->len = 0;
+        } else {
+            no_typeof(a, k);
+        }
+    }
+}
+
+static SexpNode *ty(W *w, const HirTy *t) {
+    SexpNode *n = sci_ty_to_sexp(&w->cx, t);
+
+    no_typeof(w->a, n);
+    return n;
+}
+
+static SexpNode *term(W *w, const HirExpr *e) {
+    return sci_term_to_sexp(&w->cx, e);
+}
+
+static const char *def_name(W *w, const HirDef *d) {
+    const char *p;
+
+    if (!d || !d->name)
+        return "?";
+    p = intern_str(w->s->in, d->name, NULL);
+    return p ? p : "?";
+}
+
+static SexpNode *def_ref(W *w, const HirDef *d) {
+    SexpNode *v[3];
+
+    if (!d)
+        return atom(w, "_");
+    v[0] = atom(w, "ref");
+    v[1] = str(w, sci_module_rel(d->unit ? d->unit->mod : NULL));
+    v[2] = sym(w, d->name);
+    return sexp_make_list(w->a, v, 3);
+}
+
+static const char *kind_name(DefKind k) {
+    switch (k) {
+    case DK_PRIM: return "prim";
+    case DK_CTOR: return "ctor";
+    case DK_STRUCT: return "struct";
+    case DK_ENUM: return "enum";
+    case DK_UNION: return "union";
+    case DK_ALIAS: return "alias";
+    case DK_VARIANT: return "variant";
+    case DK_FIELD: return "field";
+    case DK_FN: return "fn";
+    case DK_CTFN: return "ctfn";
+    case DK_METHOD: return "method";
+    case DK_FOREIGN_FN: return "foreign-fn";
+    case DK_FOREIGN_TYPE: return "foreign-type";
+    case DK_CONST: return "const";
+    case DK_VAR: return "var";
+    case DK_REQ: return "requirement";
+    case DK_REQ_OP: return "req-op";
+    case DK_SATISFY: return "satisfy";
+    case DK_LAW: return "law";
+    case DK_TEST: return "test";
+    case DK_MODULE: return "module";
+    case DK_LOCAL: return "local";
+    case DK_PARAM: return "param";
+    case DK_TPARAM: return "tparam";
+    case DK_CPARAM: return "cparam";
+    case DK_LPARAM: return "lparam";
+    case DK_LABEL: return "label";
+    default: return "none";
+    }
+}
+
+static SexpNode *pragmas_rec(W *w, uint32_t p, uint64_t align) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "pragmas"));
+    if (p & PR_PACKED)
+        sn_push(&b, atom(w, "packed"));
+    if (p & PR_ALIGN || align) {
+        SexpNode *v[2];
+
+        v[0] = atom(w, "align");
+        v[1] = u64(w, align);
+        sn_push(&b, sexp_make_list(w->a, v, 2));
+    }
+    if (p & PR_NON_EXHAUSTIVE)
+        sn_push(&b, atom(w, "non-exhaustive"));
+    if (p & PR_NO_COPY)
+        sn_push(&b, atom(w, "no-copy"));
+    if (p & PR_COMPTIME_TYPE_ARGS)
+        sn_push(&b, atom(w, "comptime-type-args"));
+    if (p & PR_DYNAMIC)
+        sn_push(&b, atom(w, "dynamic"));
+    return sn_done(&b);
+}
+
+static SexpNode *generics_rec(W *w, const HirGenerics *g) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "generics"));
+    for (uint32_t i = 0; g && i < g->params.n; i++) {
+        HirDef *p = g->params.v[i];
+        SexpNode *v[3];
+        const char *tag = kind_name(p->kind);
+
+        v[0] = atom(w, tag);
+        v[1] = sym(w, p->name);
+        if (p->as.local.ty) {
+            v[2] = ty(w, p->as.local.ty);
+            sn_push(&b, sexp_make_list(w->a, v, 3));
+        } else {
+            sn_push(&b, sexp_make_list(w->a, v, 2));
+        }
+    }
+    return sn_done(&b);
+}
+
+static SexpNode *where_rec(W *w, const HirGenerics *g) {
+    Sn b;
+
+    if (!g || !g->nwhere)
+        return NULL;
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "where"));
+    for (uint32_t i = 0; i < g->nwhere; i++) {
+        Sn c;
+
+        sn_init(&c, w->a);
+        sn_push(&c, atom(w, "req"));
+        sn_push(&c, def_ref(w, g->where[i].req));
+        for (uint32_t k = 0; k < g->where[i].args.n; k++)
+            sn_push(&c, ty(w, g->where[i].args.v[k]));
+        sn_push(&b, sn_done(&c));
+    }
+    return sn_done(&b);
+}
+
+static SexpNode *field_rec(W *w, const HirDef *f) {
+    SexpNode *v[4];
+    uint32_t n = 0;
+
+    v[n++] = atom(w, "field");
+    if (f->flags & DF_PUB)
+        v[n++] = atom(w, "pub");
+    v[n++] = sym(w, f->name);
+    v[n++] = pair(w, "ty", ty(w, f->as.field.ty));
+    return sexp_make_list(w->a, v, n);
+}
+
+static SexpNode *variant_rec(W *w, const HirDef *v) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "variant"));
+    sn_push(&b, sym(w, v->name));
+    {
+        Sn pl;
+
+        sn_init(&pl, w->a);
+        sn_push(&pl, atom(w, "payload"));
+        for (uint32_t i = 0; i < v->as.variant.payload.n; i++)
+            sn_push(&pl, ty(w, v->as.variant.payload.v[i]));
+        sn_push(&b, sn_done(&pl));
+    }
+    if (v->as.variant.has_disc)
+        sn_push(&b, pair(w, "value", u64(w, v->as.variant.disc)));
+    else if (v->as.variant.value)
+        sn_push(&b, pair(w, "expr", term(w, v->as.variant.value)));
+    return sn_done(&b);
+}
+
+static SexpNode *agg_rec(W *w, const HirDef *d, const char *tag) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, tag));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    sn_push(&b, pragmas_rec(w, d->as.agg.pragmas, d->as.agg.align));
+    sn_push(&b, generics_rec(w, &d->as.agg.gen));
+    if ((wh = where_rec(w, &d->as.agg.gen)) != NULL)
+        sn_push(&b, wh);
+    for (uint32_t i = 0; i < d->as.agg.fields.n; i++)
+        sn_push(&b, field_rec(w, d->as.agg.fields.v[i]));
+    return sn_done(&b);
+}
+
+static SexpNode *enum_rec(W *w, const HirDef *d) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "enum"));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    if (d->as.en.underlying)
+        sn_push(&b, pair(w, "underlying", ty(w, d->as.en.underlying)));
+    sn_push(&b, pragmas_rec(w, d->as.en.pragmas, 0));
+    sn_push(&b, generics_rec(w, &d->as.en.gen));
+    if ((wh = where_rec(w, &d->as.en.gen)) != NULL)
+        sn_push(&b, wh);
+    for (uint32_t i = 0; i < d->as.en.variants.n; i++)
+        sn_push(&b, variant_rec(w, d->as.en.variants.v[i]));
+    return sn_done(&b);
+}
+
+static SexpNode *alias_rec(W *w, const HirDef *d) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "alias"));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    sn_push(&b, generics_rec(w, &d->as.alias.gen));
+    if ((wh = where_rec(w, &d->as.alias.gen)) != NULL)
+        sn_push(&b, wh);
+    sn_push(&b, pair(w, "target", ty(w, d->as.alias.target)));
+    return sn_done(&b);
+}
+
+static SexpNode *params_rec(W *w, const HirDefs *ps) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "params"));
+    for (uint32_t i = 0; i < ps->n; i++) {
+        HirDef *p = ps->v[i];
+        Sn x;
+
+        sn_init(&x, w->a);
+        sn_push(&x, atom(w, "param"));
+        if (p->flags & DF_REST)
+            sn_push(&x, atom(w, "rest"));
+        sn_push(&x, sym(w, p->name));
+        sn_push(&x, ty(w, p->as.local.ty));
+        if (p->flags & DF_MUTABLE)
+            sn_push(&x, atom(w, "var"));
+        sn_push(&b, sn_done(&x));
+    }
+    return sn_done(&b);
+}
+
+static SexpNode *fn_flags(const HirDef *d, W *w) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "flags"));
+    if (d->flags & DF_UNSAFE)
+        sn_push(&b, atom(w, "unsafe"));
+    if (d->flags & DF_DIVERGES)
+        sn_push(&b, atom(w, "diverges"));
+    if (d->flags & DF_INTRINSIC)
+        sn_push(&b, atom(w, "intrinsic"));
+    return sn_done(&b);
+}
+
+static SexpNode *fn_rec(W *w, const HirDef *d, const char *tag) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, tag));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    if (d->as.fn.self_ty)
+        sn_push(&b, pair(w, "self", def_ref(w, d->as.fn.self_ty)));
+    sn_push(&b, generics_rec(w, &d->as.fn.gen));
+    if ((wh = where_rec(w, &d->as.fn.gen)) != NULL)
+        sn_push(&b, wh);
+    sn_push(&b, params_rec(w, &d->as.fn.params));
+    sn_push(&b, pair(w, "ret", ty(w, d->as.fn.ret)));
+    sn_push(&b, fn_flags(d, w));
+    if (d->as.fn.cname)
+        sn_push(&b, pair(w, "cname", str(w, d->as.fn.cname)));
+    return sn_done(&b);
+}
+
+static SexpNode *foreign_rec(W *w, const HirDef *d) {
+    if (d->kind == DK_FOREIGN_TYPE) {
+        Sn b;
+
+        sn_init(&b, w->a);
+        sn_push(&b, atom(w, "foreign"));
+        sn_push(&b, atom(w, "type"));
+        if (d->flags & DF_PUB)
+            sn_push(&b, atom(w, "pub"));
+        sn_push(&b, sym(w, d->name));
+        sn_push(&b, pair(w, "cname", str(w, def_name(w, d))));
+        return sn_done(&b);
+    }
+    return fn_rec(w, d, "foreign");
+}
+
+static SexpNode *const_rec(W *w, const HirDef *d) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, d->kind == DK_VAR ? "var" : "const"));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    sn_push(&b, pair(w, "ty", ty(w, d->as.cnst.ty)));
+    sn_push(&b, pair(w, "init", term(w, d->as.cnst.init)));
+    return sn_done(&b);
+}
+
+static void named_defs(Sn *b, W *w, const char *tag, const HirDefs *ds) {
+    for (uint32_t i = 0; i < ds->n; i++) {
+        SexpNode *v[3];
+
+        v[0] = atom(w, tag);
+        v[1] = sym(w, ds->v[i]->name);
+        v[2] = atom(w, kind_name(ds->v[i]->kind));
+        sn_push(b, sexp_make_list(w->a, v, 3));
+    }
+}
+
+static SexpNode *requirement_rec(W *w, const HirDef *d) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "requirement"));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    sn_push(&b, generics_rec(w, &d->as.req.gen));
+    if ((wh = where_rec(w, &d->as.req.gen)) != NULL)
+        sn_push(&b, wh);
+    {
+        Sn pr;
+
+        sn_init(&pr, w->a);
+        sn_push(&pr, atom(w, "prereq"));
+        for (uint32_t i = 0; i < d->as.req.prereqs.n; i++)
+            sn_push(&pr, ty(w, d->as.req.prereqs.v[i]));
+        sn_push(&b, sn_done(&pr));
+    }
+    named_defs(&b, w, "op", &d->as.req.ops);
+    named_defs(&b, w, "law", &d->as.req.laws);
+    return sn_done(&b);
+}
+
+static SexpNode *satisfy_rec(W *w, const HirDef *d) {
+    Sn b;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "satisfy"));
+    sn_push(&b, pair(w, "req", def_ref(w, d->as.sat.req)));
+    {
+        Sn ar;
+
+        sn_init(&ar, w->a);
+        sn_push(&ar, atom(w, "args"));
+        for (uint32_t i = 0; i < d->as.sat.args.n; i++)
+            sn_push(&ar, ty(w, d->as.sat.args.v[i]));
+        sn_push(&b, sn_done(&ar));
+    }
+    sn_push(&b, generics_rec(w, &d->as.sat.gen));
+    named_defs(&b, w, "op", &d->as.sat.ops);
+    named_defs(&b, w, "law", &d->as.sat.laws);
+    return sn_done(&b);
+}
+
+static SexpNode *law_rec(W *w, const HirDef *d) {
+    Sn b;
+    SexpNode *wh;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "law"));
+    if (d->flags & DF_PUB)
+        sn_push(&b, atom(w, "pub"));
+    sn_push(&b, sym(w, d->name));
+    sn_push(&b, generics_rec(w, &d->as.law.gen));
+    if ((wh = where_rec(w, &d->as.law.gen)) != NULL)
+        sn_push(&b, wh);
+    sn_push(&b, pair(w, "mode", d->as.law.mode ? sym(w, d->as.law.mode) : atom(w, "none")));
+    return sn_done(&b);
+}
+
+/* A ctfn (body, closure, hidden exports) belongs to `sci_write_ct.c` (c04). */
+static SexpNode *decl_rec(W *w, const HirDef *d) {
+    switch (d->kind) {
+    case DK_STRUCT: return agg_rec(w, d, "struct");
+    case DK_UNION: return agg_rec(w, d, "union");
+    case DK_ENUM: return enum_rec(w, d);
+    case DK_ALIAS: return alias_rec(w, d);
+    case DK_FN: return fn_rec(w, d, "fn");
+    case DK_METHOD: return fn_rec(w, d, "method");
+    case DK_FOREIGN_FN:
+    case DK_FOREIGN_TYPE: return foreign_rec(w, d);
+    case DK_CONST:
+    case DK_VAR: return const_rec(w, d);
+    case DK_REQ: return requirement_rec(w, d);
+    case DK_SATISFY: return satisfy_rec(w, d);
+    case DK_LAW: return law_rec(w, d);
+    case DK_REQ_OP: {
+        SexpNode *v[3];
+
+        v[0] = atom(w, "req-op");
+        v[1] = sym(w, d->name);
+        v[2] = atom(w, kind_name(d->kind));
+        return sexp_make_list(w->a, v, 3);
+    }
+    default:
+        return NULL;
+    }
+}
+
+static SexpNode *hidden_rec(W *w, const HirDef *d) {
+    SexpNode *v[3];
+
+    v[0] = atom(w, "hidden");
+    v[1] = sym(w, d->name);
+    v[2] = atom(w, kind_name(d->kind));
+    return sexp_make_list(w->a, v, 3);
+}
+
+static const char *unit_path(const Sema *s, const HirUnit *u) {
+    const char *p;
+
+    if (u->mod && u->mod->path)
+        return u->mod->path;
+    if (u->mod && u->mod->rel)
+        return u->mod->rel;
+    p = srcmap_path(s->map, u->file);
+    return p ? p : "";
+}
+
+static void source_hash(const Sema *s, const HirUnit *u, char out[65]) {
+    size_t len = 0;
+    const char *t = srcmap_text(s->map, u->file, &len);
+
+    if (!t) {
+        fs_sha256_hex("", 0, out);
+        return;
+    }
+    fs_sha256_hex(t, len, out);
+}
+
+static SexpNode *unit_rec(W *w, const HirUnit *u) {
+    Sn b;
+    char hex[65];
+
+    source_hash(w->s, u, hex);
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "unit"));
+    sn_push(&b, str(w, unit_path(w->s, u)));
+    sn_push(&b, pair(w, "src", str(w, hex)));
+    sn_push(&b, pair(w, "provided", bool_atom(w, u->provided)));
+    sn_push(&b, pair(w, "dynamic", bool_atom(w, u->dynamic)));
+    return sn_done(&b);
+}
+
+static SexpNode *config_rec(W *w, const HirUnit *u) {
+    Sn b;
+    char hex[65];
+    const TargetCfg *t = w->s->opts.tcfg;
+
+    if (t)
+        iface_config_hash(t, NULL, 0, hex);
+    else
+        fs_sha256_hex("", 0, hex);
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "config"));
+    sn_push(&b, pair(w, "hash", str(w, hex)));
+    sn_push(&b, pair(w, "target", str(w, (t && t->name) ? t->name : "")));
+    sn_push(&b, pair(w, "test", bool_atom(w, u->test_mode)));
+    sn_push(&b, pair(w, "dynamic", bool_atom(w, u->dynamic)));
+    return sn_done(&b);
+}
+
+static SexpNode *import_rec(W *w, const ImportRec *ir) {
+    Sn b;
+    const Module *m = ir->mod;
+    SexpNode *found;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "import"));
+    sn_push(&b, str(w, m && m->path ? m->path : ""));
+    if (ir->alias)
+        sn_push(&b, pair(w, "alias", sym(w, ir->alias)));
+    else
+        sn_push(&b, pair(w, "alias", atom(w, "none")));
+    {
+        SexpNode *fv[2];
+
+        fv[0] = pair(w, "root", atom(w, m && m->root ? m->root : "file"));
+        fv[1] = pair(w, "rel", str(w, m && m->rel ? m->rel : ""));
+        found = sexp_make_list(w->a, (SexpNode *[3]){ atom(w, "found"), fv[0], fv[1] }, 3);
+    }
+    sn_push(&b, found);
+    sn_push(&b, pair(w, "sci", str(w, "")));
+    return sn_done(&b);
+}
+
+static SexpNode *section(W *w, const char *name, const Sn *recs) {
+    Sn b;
+    char hdr[64];
+
+    snprintf(hdr, sizeof hdr, "@%s", name);
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, hdr));
+    for (size_t i = 0; i < recs->n; i++)
+        sn_push(&b, recs->v[i]);
+    return sn_done(&b);
+}
+
+static int write_section(Sb *out, SexpNode *sec) {
+    if (!sec)
+        return 1;
+    sexp_write(out, sec);
+    sb_putc(out, '\n');
+    return 0;
+}
+
+int sci_write(Sema *s, const HirUnit *u, FILE *out) {
+    Arena *a;
+    Sb b;
+    W w;
+    Sn unit, cfg, imports, decls;
+    int rc = 0;
+
+    if (!s || !u || !out)
+        return 1;
+    a = arena_new();
+    w.s = s;
+    w.a = a;
+    w.cx.s = s;
+    w.cx.a = a;
+    w.cx.mod = u->mod;
+    w.cx.params = NULL;
+    w.cx.d = NULL;
+    w.cx.file = u->file;
+
+    sb_init(&b);
+    sb_printf(&b, "%s\n", SCI_VERSION_LINE);
+
+    sn_init(&unit, a);
+    sn_push(&unit, unit_rec(&w, u));
+    rc |= write_section(&b, section(&w, SCI_SECTION_UNIT, &unit));
+
+    sn_init(&cfg, a);
+    sn_push(&cfg, config_rec(&w, u));
+    rc |= write_section(&b, section(&w, SCI_SECTION_CONFIG, &cfg));
+
+    sn_init(&imports, a);
+    for (uint32_t i = 0; i < u->nimports; i++) {
+        ImportRec *ir = &u->imports[i];
+
+        if (!ir->cinc && ir->mod)
+            sn_push(&imports, import_rec(&w, ir));
+    }
+    rc |= write_section(&b, section(&w, SCI_SECTION_IMPORTS, &imports));
+
+    sn_init(&decls, a);
+    for (uint32_t i = 0; i < u->hidden.n; i++)
+        if (u->hidden.v[i])
+            sn_push(&decls, hidden_rec(&w, u->hidden.v[i]));
+    for (uint32_t i = 0; i < u->items.n; i++) {
+        HirDef *d = u->items.v[i];
+        SexpNode *r;
+
+        if (!d)
+            continue;
+        if (!(d->flags & DF_PUB) && d->kind != DK_LAW && d->kind != DK_SATISFY)
+            continue;
+        r = decl_rec(&w, d);
+        if (r)
+            sn_push(&decls, r);
+    }
+    rc |= write_section(&b, section(&w, SCI_SECTION_DECLS, &decls));
+
+    if (rc == 0 && sb_len(&b) &&
+        fwrite(sb_str(&b), 1, sb_len(&b), out) != sb_len(&b))
+        rc = 1;
+
+    sb_free(&b);
+    arena_free(a);
+    return rc;
+}
