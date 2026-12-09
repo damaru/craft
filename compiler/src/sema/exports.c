@@ -1,0 +1,692 @@
+/* Exports from an interface (M2c c08).
+ *
+ * `exports_from_sci` turns the `@decls` section of a parsed `.sci` into the
+ * `Exports` an importer resolves against: `HirDef` stubs with their signatures
+ * read back through `sci_ty.c`, public names in `pub`, every private name in
+ * `defscope` with `DF_HIDDEN` so resolution can tell E204 from E200, and the
+ * compile-time closure in `ctclosure`.  Hidden exports (R2-2) are declared in
+ * the definition-site scope only: nothing names them from `pub`.
+ *
+ * Record kinds follow `sci_write.c` (and `sci_write_ct.c` for `ctfn`,
+ * `const` values and `hidden-export`).  Two passes: the first creates a stub
+ * for every name so a later record's type can refer forward, the second
+ * fills signatures and member scopes. */
+
+#include "sci_doc.h"
+#include "sci_int.h"
+
+#include <string.h>
+
+#include "scope.h"
+
+typedef struct ExpCtx {
+    Sema *s;
+    Module *mod;
+    Exports *exp;
+    SciCtx cx;
+    HirUnit *unit;
+    uint32_t seq;
+} ExpCtx;
+
+/* ---- small s-expression helpers ---- */
+
+static const char *atom_of(const SexpNode *n) {
+    return (n && n->kind == SEXP_ATOM) ? n->text : NULL;
+}
+
+static bool atom_is(const SexpNode *n, const char *s) {
+    return n && n->kind == SEXP_ATOM && n->text && strcmp(n->text, s) == 0;
+}
+
+static const SexpNode *tagged(const SexpNode *n, const char *tag) {
+    const SexpNode *k;
+
+    for (k = n ? n->kids : NULL; k; k = k->next)
+        if (k->kind == SEXP_LIST && atom_is(k->kids, tag))
+            return k;
+    return NULL;
+}
+
+static const SexpNode *value_of(const SexpNode *rec, const char *tag) {
+    const SexpNode *n = tagged(rec, tag);
+
+    return n && n->kids ? n->kids->next : NULL;
+}
+
+static bool has_atom(const SexpNode *rec, const char *tag) {
+    const SexpNode *k;
+
+    for (k = rec ? rec->kids : NULL; k; k = k->next)
+        if (atom_is(k, tag))
+            return true;
+    return false;
+}
+
+static Sym intern_sym(ExpCtx *e, const char *txt) {
+    return txt ? intern(e->s->in, txt, strlen(txt)) : 0;
+}
+
+/* The record name: the first bare atom after the tag, skipping the markers
+ * that may precede it (`pub`, the `type` of a foreign declaration). */
+static Sym rec_sym(ExpCtx *e, const SexpNode *rec) {
+    const SexpNode *k;
+
+    for (k = rec && rec->kids ? rec->kids->next : NULL; k; k = k->next)
+        if (k->kind == SEXP_ATOM && !atom_is(k, "pub") && !atom_is(k, "type"))
+            return intern_sym(e, k->text);
+    return 0;
+}
+
+static Pos pos_of(const SexpNode *n) {
+    return (Pos){ 0, n ? n->off : 0 };
+}
+
+static DefKind kind_from(const char *s) {
+    if (!s)
+        return DK_NONE;
+    if (strcmp(s, "struct") == 0) return DK_STRUCT;
+    if (strcmp(s, "enum") == 0) return DK_ENUM;
+    if (strcmp(s, "union") == 0) return DK_UNION;
+    if (strcmp(s, "alias") == 0) return DK_ALIAS;
+    if (strcmp(s, "fn") == 0) return DK_FN;
+    if (strcmp(s, "ctfn") == 0) return DK_CTFN;
+    if (strcmp(s, "method") == 0) return DK_METHOD;
+    if (strcmp(s, "foreign-fn") == 0) return DK_FOREIGN_FN;
+    if (strcmp(s, "foreign-type") == 0) return DK_FOREIGN_TYPE;
+    if (strcmp(s, "const") == 0) return DK_CONST;
+    if (strcmp(s, "var") == 0) return DK_VAR;
+    if (strcmp(s, "requirement") == 0) return DK_REQ;
+    if (strcmp(s, "req-op") == 0) return DK_REQ_OP;
+    if (strcmp(s, "requirement-op") == 0) return DK_REQ_OP;
+    if (strcmp(s, "satisfy") == 0) return DK_SATISFY;
+    if (strcmp(s, "law") == 0) return DK_LAW;
+    if (strcmp(s, "test") == 0) return DK_TEST;
+    if (strcmp(s, "module") == 0) return DK_MODULE;
+    if (strcmp(s, "tparam") == 0 || strcmp(s, "type-param") == 0) return DK_TPARAM;
+    if (strcmp(s, "cparam") == 0 || strcmp(s, "const-param") == 0) return DK_CPARAM;
+    if (strcmp(s, "lparam") == 0 || strcmp(s, "lifetime-param") == 0) return DK_LPARAM;
+    return DK_NONE;
+}
+
+static void defs_push(Sema *s, HirDefs *ds, HirDef *d) {
+    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+
+    if (ds->n)
+        memcpy(v, ds->v, ds->n * sizeof *v);
+    v[ds->n++] = d;
+    ds->v = v;
+}
+
+/* ---- generics, where-clauses, pragmas ---- */
+
+static void read_generics(ExpCtx *e, HirGenerics *g, const SexpNode *rec) {
+    const SexpNode *gn = tagged(rec, "generics"), *k;
+    uint32_t n = 0;
+
+    if (!gn)
+        return;
+    for (k = gn->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST && k->kids)
+            n++;
+    if (!n)
+        return;
+    g->params.v = arena_alloc(e->s->arena, n * sizeof *g->params.v);
+    for (k = gn->kids; k; k = k->next) {
+        HirDef *gd;
+        const SexpNode *tyn;
+
+        if (k->kind != SEXP_LIST || !k->kids)
+            continue;
+        gd = hdef_new(e->s, kind_from(atom_of(k->kids)), rec_sym(e, k), pos_of(k), e->unit);
+        tyn = tagged(k, "ty");
+        if (tyn)
+            gd->as.local.ty = sci_ty_from_sexp(&e->cx, tyn->kids ? tyn->kids->next : NULL);
+        else if (k->kids->next && k->kids->next->next && k->kids->next->next->kind == SEXP_LIST)
+            gd->as.local.ty = sci_ty_from_sexp(&e->cx, k->kids->next->next);
+        scope_declare(e->cx.params, gd);
+        g->params.v[g->params.n++] = gd;
+    }
+}
+
+static void read_where(ExpCtx *e, HirGenerics *g, const SexpNode *rec) {
+    const SexpNode *wh = tagged(rec, "where"), *k;
+    uint32_t n = 0;
+
+    if (!wh)
+        return;
+    for (k = wh->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST && atom_is(k->kids, "req"))
+            n++;
+    if (!n)
+        return;
+    g->where = arena_alloc(e->s->arena, n * sizeof *g->where);
+    for (k = wh->kids; k; k = k->next) {
+        const SexpNode *ref, *x;
+        struct HirConstraint *c;
+
+        if (k->kind != SEXP_LIST || !atom_is(k->kids, "req"))
+            continue;
+        c = &g->where[g->nwhere++];
+        ref = k->kids->next;
+        if (ref && ref->kind == SEXP_LIST && atom_is(ref->kids, "ref")) {
+            const SexpNode *r = ref->kids->next;
+            const SexpNode *nm = r ? r->next : NULL;
+
+            c->req = sci_resolve_name(&e->cx, sexp_str_data(r, NULL), intern_sym(e, atom_of(nm)));
+        }
+        for (x = ref ? ref->next : NULL; x; x = x->next) {
+            HirTy **grown;
+
+            if (x->kind != SEXP_LIST)
+                continue;
+            grown = arena_alloc(e->s->arena, (c->args.n + 1) * sizeof *grown);
+            if (c->args.n)
+                memcpy(grown, c->args.v, c->args.n * sizeof *grown);
+            grown[c->args.n++] = sci_ty_from_sexp(&e->cx, x);
+            c->args.v = grown;
+        }
+        c->pos = pos_of(k);
+    }
+}
+
+static void read_pragmas(const SexpNode *rec, uint32_t *flags, uint64_t *align) {
+    const SexpNode *p = tagged(rec, "pragmas"), *k;
+
+    if (!p)
+        return;
+    for (k = p->kids; k; k = k->next) {
+        uint64_t v;
+
+        if (atom_is(k, "packed")) *flags |= PR_PACKED;
+        else if (atom_is(k, "non-exhaustive")) *flags |= PR_NON_EXHAUSTIVE;
+        else if (atom_is(k, "no-copy")) *flags |= PR_NO_COPY;
+        else if (atom_is(k, "comptime-type-args")) *flags |= PR_COMPTIME_TYPE_ARGS;
+        else if (atom_is(k, "dynamic")) *flags |= PR_DYNAMIC;
+        else if (k->kind == SEXP_LIST && atom_is(k->kids, "align") &&
+                 sexp_u64(k->kids->next, &v)) {
+            *flags |= PR_ALIGN;
+            if (align)
+                *align = v;
+        }
+    }
+}
+
+/* ---- types and parameters ---- */
+
+static HirDef *read_ref(ExpCtx *e, const SexpNode *n) {
+    const SexpNode *r, *nm;
+
+    if (!n || n->kind != SEXP_LIST || !atom_is(n->kids, "ref"))
+        return NULL;
+    r = n->kids->next;
+    nm = r ? r->next : NULL;
+    return sci_resolve_name(&e->cx, sexp_str_data(r, NULL), intern_sym(e, atom_of(nm)));
+}
+
+static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
+    const SexpNode *k, *x;
+    uint32_t n = 0;
+
+    if (!ps)
+        return;
+    for (k = ps->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST && atom_is(k->kids, "param"))
+            n++;
+    if (!n)
+        return;
+    out->v = arena_alloc(e->s->arena, n * sizeof *out->v);
+    for (k = ps->kids; k; k = k->next) {
+        HirDef *p;
+
+        if (k->kind != SEXP_LIST || !atom_is(k->kids, "param"))
+            continue;
+        p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+        p->parent = owner;
+        for (x = k->kids->next; x; x = x->next) {
+            if (atom_is(x, "rest"))
+                p->flags |= DF_REST;
+            else if (atom_is(x, "var"))
+                p->flags |= DF_MUTABLE;
+            else if (x->kind == SEXP_ATOM && !p->name)
+                p->name = intern_sym(e, x->text);
+            else if (x->kind == SEXP_LIST)
+                p->as.local.ty = sci_ty_from_sexp(&e->cx, x);
+        }
+        out->v[out->n++] = p;
+    }
+}
+
+/* An unnamed parameter list `(params T T ...)`, as in ctfn and hidden-export
+ * signatures. */
+static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
+    const SexpNode *k;
+    uint32_t n = 0;
+
+    if (!ps)
+        return;
+    for (k = ps->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST)
+            n++;
+    if (!n)
+        return;
+    out->v = arena_alloc(e->s->arena, n * sizeof *out->v);
+    for (k = ps->kids; k; k = k->next) {
+        HirDef *p;
+
+        if (k->kind != SEXP_LIST)
+            continue;
+        p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+        p->parent = owner;
+        p->as.local.ty = sci_ty_from_sexp(&e->cx, k);
+        out->v[out->n++] = p;
+    }
+}
+
+static void read_fn_flags(HirDef *d, const SexpNode *rec) {
+    const SexpNode *f = tagged(rec, "flags"), *k;
+
+    if (!f)
+        return;
+    for (k = f->kids; k; k = k->next) {
+        if (atom_is(k, "unsafe")) d->flags |= DF_UNSAFE;
+        else if (atom_is(k, "diverges")) d->flags |= DF_DIVERGES;
+        else if (atom_is(k, "intrinsic")) d->flags |= DF_INTRINSIC;
+    }
+}
+
+/* ---- signature fillers ---- */
+
+static void fill_agg(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *k;
+    uint32_t n = 0;
+
+    d->as.agg.members = scope_new(e->s, NULL, 5);
+    read_pragmas(rec, &d->as.agg.pragmas, &d->as.agg.align);
+    read_generics(e, &d->as.agg.gen, rec);
+    read_where(e, &d->as.agg.gen, rec);
+    for (k = rec->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST && atom_is(k->kids, "field"))
+            n++;
+    if (n)
+        d->as.agg.fields.v = arena_alloc(e->s->arena, n * sizeof *d->as.agg.fields.v);
+    for (k = rec->kids; k; k = k->next) {
+        HirDef *f;
+        const SexpNode *ty;
+
+        if (k->kind != SEXP_LIST || !atom_is(k->kids, "field"))
+            continue;
+        f = hdef_new(e->s, DK_FIELD, rec_sym(e, k), pos_of(k), e->unit);
+        f->parent = d;
+        if (has_atom(k, "pub"))
+            f->flags |= DF_PUB;
+        ty = value_of(k, "ty");
+        f->as.field.ty = ty ? sci_ty_from_sexp(&e->cx, ty) : NULL;
+        scope_declare(d->as.agg.members, f);
+        d->as.agg.fields.v[d->as.agg.fields.n++] = f;
+    }
+}
+
+static void fill_enum(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *k, *und;
+    uint32_t n = 0, dummy = 0;
+
+    d->as.en.members = scope_new(e->s, NULL, 5);
+    read_pragmas(rec, &d->as.en.pragmas, NULL);
+    read_generics(e, &d->as.en.gen, rec);
+    read_where(e, &d->as.en.gen, rec);
+    (void)dummy;
+    und = value_of(rec, "underlying");
+    if (und)
+        d->as.en.underlying = sci_ty_from_sexp(&e->cx, und);
+    for (k = rec->kids; k; k = k->next)
+        if (k->kind == SEXP_LIST && atom_is(k->kids, "variant"))
+            n++;
+    if (n)
+        d->as.en.variants.v = arena_alloc(e->s->arena, n * sizeof *d->as.en.variants.v);
+    for (k = rec->kids; k; k = k->next) {
+        HirDef *v;
+        const SexpNode *pl, *x;
+        uint64_t u;
+
+        if (k->kind != SEXP_LIST || !atom_is(k->kids, "variant"))
+            continue;
+        v = hdef_new(e->s, DK_VARIANT, rec_sym(e, k), pos_of(k), e->unit);
+        v->parent = d;
+        pl = tagged(k, "payload");
+        for (x = pl ? pl->kids->next : NULL; x; x = x->next) {
+            HirTy **grown;
+
+            if (x->kind != SEXP_LIST)
+                continue;
+            grown = arena_alloc(e->s->arena, (v->as.variant.payload.n + 1) * sizeof *grown);
+            if (v->as.variant.payload.n)
+                memcpy(grown, v->as.variant.payload.v, v->as.variant.payload.n * sizeof *grown);
+            grown[v->as.variant.payload.n++] = sci_ty_from_sexp(&e->cx, x);
+            v->as.variant.payload.v = grown;
+        }
+        if (sexp_u64(value_of(k, "value"), &u)) {
+            v->as.variant.disc = u;
+            v->as.variant.has_disc = true;
+        } else {
+            const SexpNode *ex = value_of(k, "expr");
+
+            if (ex)
+                v->as.variant.value = sci_term_from_sexp(&e->cx, ex);
+        }
+        scope_declare(d->as.en.members, v);
+        d->as.en.variants.v[d->as.en.variants.n++] = v;
+    }
+}
+
+static void fill_alias(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *t;
+
+    read_generics(e, &d->as.alias.gen, rec);
+    read_where(e, &d->as.alias.gen, rec);
+    t = value_of(rec, "target");
+    d->as.alias.target = t ? sci_ty_from_sexp(&e->cx, t) : NULL;
+}
+
+static void fill_fn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *self, *r, *cn;
+
+    self = value_of(rec, "self");
+    if (self)
+        d->as.fn.self_ty = read_ref(e, self);
+    read_generics(e, &d->as.fn.gen, rec);
+    read_where(e, &d->as.fn.gen, rec);
+    read_typed_params(e, d, &d->as.fn.params, tagged(rec, "params"));
+    r = value_of(rec, "ret");
+    if (r)
+        d->as.fn.ret = sci_ty_from_sexp(&e->cx, r);
+    read_fn_flags(d, rec);
+    cn = value_of(rec, "cname");
+    if (cn)
+        d->as.fn.cname = arena_strndup(e->s->arena, sexp_str_data(cn, NULL),
+                                       strlen(sexp_str_data(cn, NULL)));
+}
+
+static void fill_const(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *t = value_of(rec, "ty"), *init = value_of(rec, "init");
+
+    d->as.cnst.ty = t ? sci_ty_from_sexp(&e->cx, t) : NULL;
+    d->as.cnst.init = init ? sci_term_from_sexp(&e->cx, init) : NULL;
+}
+
+static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *pr, *k, *x;
+    uint32_t nops = 0, nlaws = 0;
+
+    read_generics(e, &d->as.req.gen, rec);
+    read_where(e, &d->as.req.gen, rec);
+    pr = tagged(rec, "prereq");
+    for (x = pr ? pr->kids->next : NULL; x; x = x->next) {
+        HirTy **grown;
+
+        if (x->kind != SEXP_LIST)
+            continue;
+        grown = arena_alloc(e->s->arena, (d->as.req.prereqs.n + 1) * sizeof *grown);
+        if (d->as.req.prereqs.n)
+            memcpy(grown, d->as.req.prereqs.v, d->as.req.prereqs.n * sizeof *grown);
+        grown[d->as.req.prereqs.n++] = sci_ty_from_sexp(&e->cx, x);
+        d->as.req.prereqs.v = grown;
+    }
+    for (k = rec->kids; k; k = k->next) {
+        if (k->kind != SEXP_LIST)
+            continue;
+        if (atom_is(k->kids, "op")) nops++;
+        else if (atom_is(k->kids, "law")) nlaws++;
+    }
+    if (nops)
+        d->as.req.ops.v = arena_alloc(e->s->arena, nops * sizeof *d->as.req.ops.v);
+    if (nlaws)
+        d->as.req.laws.v = arena_alloc(e->s->arena, nlaws * sizeof *d->as.req.laws.v);
+    for (k = rec->kids; k; k = k->next) {
+        HirDef *nd;
+        bool is_op;
+
+        if (k->kind != SEXP_LIST || !(atom_is(k->kids, "op") || atom_is(k->kids, "law")))
+            continue;
+        is_op = atom_is(k->kids, "op");
+        nd = hdef_new(e->s, is_op ? DK_REQ_OP : DK_LAW,
+                      intern_sym(e, atom_of(k->kids->next)), pos_of(k), e->unit);
+        nd->parent = d;
+        if (is_op)
+            d->as.req.ops.v[d->as.req.ops.n++] = nd;
+        else
+            d->as.req.laws.v[d->as.req.laws.n++] = nd;
+    }
+}
+
+static void fill_law(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *m;
+
+    read_generics(e, &d->as.law.gen, rec);
+    read_where(e, &d->as.law.gen, rec);
+    m = value_of(rec, "mode");
+    if (m && !atom_is(m, "none"))
+        d->as.law.mode = intern_sym(e, atom_of(m));
+}
+
+/* `(ctfn NAME (params T...) RET (body ...))`; the body belongs to M2d. */
+static void fill_ctfn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *k;
+
+    read_type_params(e, d, &d->as.fn.params, tagged(rec, "params"));
+    for (k = rec->kids; k; k = k->next) {
+        const char *h;
+
+        if (k->kind != SEXP_LIST)
+            continue;
+        h = atom_of(k->kids);
+        if (h && (strcmp(h, "params") == 0 || strcmp(h, "body") == 0))
+            continue;
+        d->as.fn.ret = sci_ty_from_sexp(&e->cx, k);
+        break;
+    }
+}
+
+static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *sig = tagged(rec, "sig");
+    const SexpNode *cn = value_of(rec, "cname");
+    const char *cname = cn ? sexp_str_data(cn, NULL) : NULL;
+
+    if (sig)
+        switch (d->kind) {
+        case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN: case DK_REQ_OP:
+            read_type_params(e, d, &d->as.fn.params, tagged(sig, "params"));
+            if (sig->kids && sig->kids->next && sig->kids->next->next)
+                d->as.fn.ret = sci_ty_from_sexp(&e->cx, sig->kids->next->next);
+            if (cname)
+                d->as.fn.cname = arena_strndup(e->s->arena, cname, strlen(cname));
+            break;
+        case DK_CONST: case DK_VAR:
+            if (sig->kids && sig->kids->next)
+                d->as.cnst.ty = sci_ty_from_sexp(&e->cx, sig->kids->next);
+            break;
+        case DK_ALIAS:
+            if (sig->kids && sig->kids->next)
+                d->as.alias.target = sci_ty_from_sexp(&e->cx, sig->kids->next);
+            break;
+        default:
+            break;
+        }
+    d->state = DS_SIG_DONE;
+}
+
+static void fill_foreign_type(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *cn = value_of(rec, "cname");
+    const char *s = cn ? sexp_str_data(cn, NULL) : NULL;
+
+    if (s)
+        d->as.fn.cname = arena_strndup(e->s->arena, s, strlen(s));
+}
+
+static void fill_def(ExpCtx *e, HirDef *d, const SexpNode *rec, const char *tag) {
+    e->cx.params = scope_new(e->s, NULL, 2);
+    if (strcmp(tag, "hidden") == 0) {
+        /* no signature: the name is only there to make E204 possible */
+        e->cx.params = NULL;
+        return;
+    }
+    if (strcmp(tag, "hidden-export") == 0)
+        fill_hidden_export(e, d, rec);
+    else if (strcmp(tag, "ctfn") == 0)
+        fill_ctfn(e, d, rec);
+    else if (strcmp(tag, "struct") == 0 || strcmp(tag, "union") == 0)
+        fill_agg(e, d, rec);
+    else if (strcmp(tag, "enum") == 0)
+        fill_enum(e, d, rec);
+    else if (strcmp(tag, "alias") == 0)
+        fill_alias(e, d, rec);
+    else if (strcmp(tag, "fn") == 0 || strcmp(tag, "method") == 0)
+        fill_fn(e, d, rec);
+    else if (strcmp(tag, "foreign") == 0) {
+        if (d->kind == DK_FOREIGN_TYPE)
+            fill_foreign_type(e, d, rec);
+        else
+            fill_fn(e, d, rec);
+    } else if (strcmp(tag, "const") == 0 || strcmp(tag, "var") == 0)
+        fill_const(e, d, rec);
+    else if (strcmp(tag, "requirement") == 0)
+        fill_req(e, d, rec);
+    else if (strcmp(tag, "law") == 0)
+        fill_law(e, d, rec);
+    if (d->state == DS_DECLARED)
+        d->state = DS_SIG_DONE;
+    e->cx.params = NULL;
+}
+
+/* ---- stubs ---- */
+
+static HirDef *new_stub(ExpCtx *e, DefKind kind, Sym name, const SexpNode *rec) {
+    HirDef *d = hdef_new(e->s, kind, name, pos_of(rec), e->unit);
+
+    d->seq = ++e->seq;
+    return d;
+}
+
+static void add_pub(ExpCtx *e, HirDef *d) {
+    d->flags |= DF_PUB;
+    scope_declare(e->exp->pub, d);
+}
+
+/* A private name: visible in the definition-site scope for E204 and for a
+ * quote of an imported `fn @`, never in `pub`. */
+static void add_private(ExpCtx *e, HirDef *d, bool ct) {
+    d->flags |= DF_HIDDEN;
+    if (ct) {
+        d->flags |= DF_COMPTIME_ONLY;
+        defs_push(e->s, &e->exp->ctclosure, d);
+    }
+    defs_push(e->s, &e->exp->hidden, d);
+}
+
+static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
+    bool pub = has_atom(rec, "pub");
+    DefKind kind;
+    HirDef *d;
+
+    if (strcmp(tag, "hidden") == 0 || strcmp(tag, "hidden-export") == 0) {
+        const SexpNode *nm = rec->kids ? rec->kids->next : NULL;
+
+        kind = kind_from(atom_of(nm ? nm->next : NULL));
+        d = new_stub(e, kind, rec_sym(e, rec), rec);
+        add_private(e, d, false);
+        scope_declare(e->exp->defscope, d);
+        return d;
+    }
+    if (strcmp(tag, "satisfy") == 0)
+        return NULL;
+    if (strcmp(tag, "foreign") == 0)
+        kind = atom_is(rec->kids ? rec->kids->next : NULL, "type") ? DK_FOREIGN_TYPE : DK_FOREIGN_FN;
+    else if (strcmp(tag, "ctfn") == 0)
+        kind = DK_CTFN;
+    else if (strcmp(tag, "const") == 0)
+        kind = DK_CONST;
+    else if (strcmp(tag, "var") == 0)
+        kind = DK_VAR;
+    else
+        kind = kind_from(tag);
+
+    if (strcmp(tag, "ctfn") == 0 || strcmp(tag, "const") == 0 || strcmp(tag, "var") == 0) {
+        d = new_stub(e, kind, rec_sym(e, rec), rec);
+        if (pub)
+            add_pub(e, d);
+        else
+            add_private(e, d, true);
+        scope_declare(e->exp->defscope, d);
+        return d;
+    }
+    if (!pub)
+        return NULL;            /* satisfies, private laws: not nameable */
+    d = new_stub(e, kind, rec_sym(e, rec), rec);
+    if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
+        d->flags |= DF_FOREIGN;
+    add_pub(e, d);
+    scope_declare(e->exp->defscope, d);
+    return d;
+}
+
+Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
+    ExpCtx e;
+    const SexpSection *sec;
+    const SexpNode *rec;
+    HirDef **stub;
+    uint32_t nrec = 0, i = 0;
+    Exports *exp;
+
+    if (!s || !mod || !sc || !sc->doc)
+        return NULL;
+
+    exp = arena_alloc(s->arena, sizeof *exp);
+    memset(exp, 0, sizeof *exp);
+    exp->pub = scope_new(s, NULL, 1);
+    exp->defscope = scope_new(s, NULL, 1);
+
+    memset(&e, 0, sizeof e);
+    e.s = s;
+    e.mod = mod;
+    e.exp = exp;
+    e.cx.s = s;
+    e.cx.a = s->arena;
+    e.cx.mod = mod;
+    e.cx.d = NULL;
+    e.cx.file = 0;
+    e.unit = arena_alloc(s->arena, sizeof *e.unit);
+    e.unit->mod = mod;
+    e.unit->scope = exp->defscope;
+    exp->defscope->unit = e.unit;
+    exp->pub->unit = e.unit;
+
+    sec = sexp_section_find(sc->doc, SCI_SECTION_DECLS);
+    if (sec && sec->form && sec->form->kids)
+        for (rec = sec->form->kids->next; rec; rec = rec->next)
+            if (rec->kind == SEXP_LIST)
+                nrec++;
+    stub = arena_alloc(s->arena, (nrec ? nrec : 1) * sizeof *stub);
+    mod->exp = exp;
+    if (!sec || !sec->form || !sec->form->kids)
+        return exp;
+
+    for (rec = sec->form->kids->next; rec; rec = rec->next) {
+        const char *tag = rec->kind == SEXP_LIST ? atom_of(rec->kids) : NULL;
+
+        if (!tag)
+            continue;
+        stub[i++] = make_stub(&e, rec, tag);
+    }
+
+    i = 0;
+    for (rec = sec->form->kids->next; rec; rec = rec->next) {
+        const char *tag = rec->kind == SEXP_LIST ? atom_of(rec->kids) : NULL;
+
+        if (!tag)
+            continue;
+        if (stub[i])
+            fill_def(&e, stub[i], rec, tag);
+        i++;
+    }
+
+    return exp;
+}
