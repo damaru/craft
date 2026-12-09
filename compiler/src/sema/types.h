@@ -87,11 +87,16 @@ typedef struct TyHost {
     const Type *(*variant_field)(void *self, const Type *adt, uint32_t v, uint32_t i);
     const Type *(*enum_underlying)(void *self, const void *decl);                  /* `: T` or NULL (Q200) */
     bool     (*variant_disc)(void *self, const void *decl, uint32_t v, uint64_t *bits); /* discriminant bits; false without `: T`/`= e` */
+    /* A06: declared name of a type or const parameter, for `ty_fmt`; NULL or
+       symbol 0 falls back to `#idx`. */
+    Sym      (*param_name)(void *self, const void *decl, uint32_t idx);
 } TyHost;
 
 TyCtx *tyctx_new(Arena *a, Interner *names);
 void tyctx_set_host(TyCtx *tc, const TyHost *h);
 const TyHost *tyctx_host(const TyCtx *tc);
+const char *tyctx_sym_str(const TyCtx *tc, Sym s);   /* interned spelling; "" for 0 */
+const char *tyctx_param_name(const TyCtx *tc, const void *decl, uint32_t idx);   /* or "#idx" */
 
 /* M4 request R3: one Copy/Zeroable implementation. traits.c asks the oracle for a TY_PARAM leaf
    (answer from the where-environment of the current generic body); without an oracle a param is
@@ -111,6 +116,9 @@ typedef enum CtOp { CTO_ADD, CTO_SUB, CTO_MUL, CTO_DIV, CTO_REM } CtOp;
 /* Q205: fold two values, else the polynomial normal form (+ - *) or an opaque neutral node (/ %);
    returns NULL and sets *err (E300) on overflow or division by zero of two values. cterm_arith.c */
 const ConstTerm *cterm_arith(TyCtx *tc, CtOp op, const ConstTerm *a, const ConstTerm *b, unsigned *err);
+/* A06: the written normal form of a neutral term, rendered by cterm_arith.c from its
+   side table; NULL when the term was interned without that table. */
+const char *cterm_neutral_str(const TyCtx *tc, const ConstTerm *t);
 
 const Type *ty_prim(TyCtx *tc, PrimKind p);
 const Type *ty_err(TyCtx *tc);

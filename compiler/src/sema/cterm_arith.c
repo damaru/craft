@@ -6,6 +6,7 @@
 #include "base/codes.h"
 #include "hash.h"
 #include "map.h"
+#include "strbuf.h"
 
 /* Polynomial normal forms over const parameters.  A monomial is an integer
    coefficient times a multiset of parameters held in sorted order; a
@@ -28,26 +29,36 @@ typedef struct Poly {
     int64_t c;
 } Poly;
 
+/* A06: an opaque neutral node (`/` or `%`, or a `+ - *` whose operands have
+   no recorded polynomial) keeps its operands so the written normal form can
+   be rendered.  A27 continues to store polynomials for folding. */
+typedef struct OpNF {
+    CtOp op;
+    const ConstTerm *a, *b;
+} OpNF;
+
 #define TAG_VAL   0x51a7e1d3u
 #define TAG_PARAM 0x2c93b7f5u
 #define TAG_POLY  0x7be4c16du
 #define TAG_OP    0x93d5a28fu
 
-/* ---- per-TyCtx registry: nf_hash -> Poly ---- */
+/* ---- per-TyCtx registry: nf_hash -> Poly and nf_hash -> OpNF ---- */
 
 #define REG_MAX 8
 
-static struct {
-    TyCtx *tc;
-    Map *m;
-} g_reg[REG_MAX];
+typedef struct Reg { TyCtx *tc; Map *poly; Map *ops; } Reg;
+
+static Reg g_reg[REG_MAX];
 static bool g_atexit;
 
 static void reg_dispose(void) {
     for (int i = 0; i < REG_MAX; i++) {
-        if (g_reg[i].m)
-            map_free(g_reg[i].m);
-        g_reg[i].m = NULL;
+        if (g_reg[i].poly)
+            map_free(g_reg[i].poly);
+        if (g_reg[i].ops)
+            map_free(g_reg[i].ops);
+        g_reg[i].poly = NULL;
+        g_reg[i].ops = NULL;
         g_reg[i].tc = NULL;
     }
 }
@@ -58,13 +69,13 @@ static uint64_t reg_hash(const void *k) {
 
 static bool reg_eq(const void *a, const void *b) { return a == b; }
 
-static Map *reg_map(TyCtx *tc) {
+static Reg *reg_entry(TyCtx *tc) {
     int slot = -1;
 
     for (int i = 0; i < REG_MAX; i++) {
-        if (g_reg[i].m && g_reg[i].tc == tc)
-            return g_reg[i].m;
-        if (!g_reg[i].m && slot < 0)
+        if (g_reg[i].poly && g_reg[i].tc == tc)
+            return &g_reg[i];
+        if (!g_reg[i].poly && slot < 0)
             slot = i;
     }
     if (!g_atexit) {
@@ -73,24 +84,48 @@ static Map *reg_map(TyCtx *tc) {
     }
     if (slot < 0) {
         slot = 0;
-        map_free(g_reg[slot].m);
+        map_free(g_reg[slot].poly);
+        map_free(g_reg[slot].ops);
     }
     g_reg[slot].tc = tc;
-    g_reg[slot].m = map_new(reg_hash, reg_eq);
-    return g_reg[slot].m;
+    g_reg[slot].poly = map_new(reg_hash, reg_eq);
+    g_reg[slot].ops = map_new(reg_hash, reg_eq);
+    return &g_reg[slot];
+}
+
+static Reg *reg_lookup(TyCtx *tc) {
+    for (int i = 0; i < REG_MAX; i++)
+        if (g_reg[i].poly && g_reg[i].tc == tc)
+            return &g_reg[i];
+    return NULL;
 }
 
 static Poly *reg_find(TyCtx *tc, uint64_t h) {
-    Map *m = reg_map(tc);
-    return map_get(m, MAP_KEY(h));
+    return map_get(reg_entry(tc)->poly, MAP_KEY(h));
 }
 
 static void reg_put(TyCtx *tc, uint64_t h, const Poly *p) {
-    Map *m = reg_map(tc);
     Poly *slot = arena_alloc(tyctx_arena(tc), sizeof *slot);
 
     *slot = *p;
-    map_put(m, MAP_KEY(h), slot);
+    map_put(reg_entry(tc)->poly, MAP_KEY(h), slot);
+}
+
+static const Poly *reg_poly_lookup(TyCtx *tc, uint64_t h) {
+    Reg *r = reg_lookup(tc);
+    return r ? map_get(r->poly, MAP_KEY(h)) : NULL;
+}
+
+static void reg_op_put(TyCtx *tc, uint64_t h, const OpNF *o) {
+    OpNF *slot = arena_alloc(tyctx_arena(tc), sizeof *slot);
+
+    *slot = *o;
+    map_put(reg_entry(tc)->ops, MAP_KEY(h), slot);
+}
+
+static const OpNF *reg_op_lookup(TyCtx *tc, uint64_t h) {
+    Reg *r = reg_lookup(tc);
+    return r ? map_get(r->ops, MAP_KEY(h)) : NULL;
 }
 
 /* ---- small helpers ---- */
@@ -346,16 +381,150 @@ static const ConstTerm *opaque(TyCtx *tc, CtOp op, const ConstTerm *a, const Con
                                bool commutative) {
     uint64_t ha = hash_term(a), hb = hash_term(b);
     uint64_t h = hash_u64(TAG_OP);
+    OpNF o;
 
     h = hash_combine(h, hash_u64((uint64_t)op));
     if (commutative && hb < ha) {
-        uint64_t t = ha;
+        const ConstTerm *t = a;
+        uint64_t th = ha;
+
+        a = b;
+        b = t;
         ha = hb;
-        hb = t;
+        hb = th;
     }
     h = hash_combine(h, ha);
     h = hash_combine(h, hb);
+    o.op = op;
+    o.a = a;
+    o.b = b;
+    reg_op_put(tc, h, &o);
     return cterm_neutral(tc, h);
+}
+
+/* ---- A06: written normal forms for printing ---- */
+
+static const char *param_spelling(TyCtx *tc, const void *decl, uint32_t idx) {
+    return tyctx_param_name(tc, decl, idx);
+}
+
+static void render_term(Sb *b, TyCtx *tc, const ConstTerm *t);
+static void render_op(Sb *b, TyCtx *tc, const OpNF *o);
+
+static bool composite(const TyCtx *tc, const ConstTerm *t) {
+    const Poly *p;
+    TyCtx *m = (TyCtx *)tc;
+
+    if (t->k != CONST_NEUTRAL)
+        return false;
+    if (reg_op_lookup(m, t->nf_hash))
+        return true;
+    p = reg_poly_lookup(m, t->nf_hash);
+    return p && p->nm + (p->c != 0 ? 1u : 0u) > 1;
+}
+
+static void render_poly(Sb *b, TyCtx *tc, const Poly *p) {
+    bool any = false;
+
+    for (uint32_t i = 0; i < p->nm; i++) {
+        const Mono *m = &p->m[i];
+        bool neg = m->coef < 0;
+        uint64_t mag = neg ? (uint64_t)0 - (uint64_t)m->coef : (uint64_t)m->coef;
+
+        if (any)
+            sb_puts(b, neg ? "-" : "+");
+        else if (neg)
+            sb_putc(b, '-');
+        if (!(mag == 1 && m->np > 0)) {
+            sb_printf(b, "%llu", (unsigned long long)mag);
+            if (m->np)
+                sb_putc(b, '*');
+        }
+        for (uint32_t j = 0; j < m->np; j++) {
+            if (j)
+                sb_putc(b, '*');
+            sb_puts(b, param_spelling(tc, m->ps[j].decl, m->ps[j].idx));
+        }
+        any = true;
+    }
+    if (p->c != 0 || !any) {
+        bool neg = p->c < 0;
+        uint64_t mag = neg ? (uint64_t)0 - (uint64_t)p->c : (uint64_t)p->c;
+
+        if (any)
+            sb_puts(b, neg ? "-" : "+");
+        else if (neg)
+            sb_putc(b, '-');
+        sb_printf(b, "%llu", (unsigned long long)mag);
+    }
+}
+
+static void render_operand(Sb *b, TyCtx *tc, const ConstTerm *t) {
+    bool par = composite(tc, t);
+
+    if (par)
+        sb_putc(b, '(');
+    render_term(b, tc, t);
+    if (par)
+        sb_putc(b, ')');
+}
+
+static void render_op(Sb *b, TyCtx *tc, const OpNF *o) {
+    static const char *const sym[] = { "+", "-", "*", "/", "%" };
+
+    render_operand(b, tc, o->a);
+    sb_puts(b, sym[o->op]);
+    render_operand(b, tc, o->b);
+}
+
+static void render_term(Sb *b, TyCtx *tc, const ConstTerm *t) {
+    const Poly *p;
+    const OpNF *o;
+
+    switch (t->k) {
+    case CONST_VAL:
+        sb_printf(b, "%lld", (long long)val_of(t->val));
+        break;
+    case CONST_PARAM:
+        sb_puts(b, param_spelling(tc, t->decl, t->idx));
+        break;
+    case CONST_NEUTRAL:
+        p = reg_poly_lookup(tc, t->nf_hash);
+        o = reg_op_lookup(tc, t->nf_hash);
+        if (p)
+            render_poly(b, tc, p);
+        else if (o)
+            render_op(b, tc, o);
+        else
+            sb_printf(b, "#%llx", (unsigned long long)t->nf_hash);
+        break;
+    }
+}
+
+const char *cterm_neutral_str(const TyCtx *tc, const ConstTerm *t) {
+    TyCtx *m = (TyCtx *)tc;
+    const Poly *p;
+    const OpNF *o;
+    Sb b;
+    char *out;
+    size_t n;
+
+    if (!tc || !t || t->k != CONST_NEUTRAL)
+        return NULL;
+    p = reg_poly_lookup(m, t->nf_hash);
+    o = reg_op_lookup(m, t->nf_hash);
+    if (!p && !o)
+        return NULL;
+    sb_init(&b);
+    if (p)
+        render_poly(&b, m, p);
+    else
+        render_op(&b, m, o);
+    n = sb_len(&b);
+    out = arena_alloc(tyctx_arena(tc), n + 1);
+    memcpy(out, sb_str(&b), n + 1);
+    sb_free(&b);
+    return out;
 }
 
 /* ---- entry point ---- */

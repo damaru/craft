@@ -207,6 +207,32 @@ void tyctx_set_host(TyCtx *tc, const TyHost *h) { tc->host = h; }
 
 const TyHost *tyctx_host(const TyCtx *tc) { return tc->host; }
 
+const char *tyctx_sym_str(const TyCtx *tc, Sym s) {
+    if (!tc || !tc->names || !s)
+        return "";
+    return intern_str(tc->names, s, NULL);
+}
+
+const char *tyctx_param_name(const TyCtx *tc, const void *decl, uint32_t idx) {
+    const TyHost *h;
+    char buf[32];
+    int n;
+    char *out;
+
+    if (!tc)
+        return "";
+    h = tc->host;
+    if (h && h->param_name) {
+        Sym s = h->param_name(h->self, decl, idx);
+        if (s)
+            return tyctx_sym_str(tc, s);
+    }
+    n = snprintf(buf, sizeof buf, "#%u", idx);
+    out = arena_alloc(tc->arena, (size_t)n + 1);
+    memcpy(out, buf, (size_t)n + 1);
+    return out;
+}
+
 void tyctx_set_param_oracle(TyCtx *tc, ParamOracle f, void *self) {
     tc->oracle = f;
     tc->oracle_self = self;
