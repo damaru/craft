@@ -117,6 +117,69 @@ static HirExpr *build_arms(Sema *s, HirScope *sc, uint32_t seq, const Node *n, H
     return e;
 }
 
+/* The parser's CAP_* values are not the HIR's HCAP_* values: CAP_MOVE is 1,
+   which would read as HCAP_COPY.  Translate explicitly. */
+static int capture_mode(int cap) {
+    switch (cap) {
+    case CAP_REF:
+        return HCAP_REF;
+    case CAP_MUT:
+        return HCAP_MUT;
+    default:
+        return HCAP_MOVE;
+    }
+}
+
+/* A closure literal: its DK_PARAM defs and body live in a fresh function-like
+   scope, the capture list resolves in the enclosing scope, and an expression
+   body becomes a block whose tail it is (the typer only walks blocks). */
+static HirExpr *build_closure(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
+    HirExpr *e = mk(s, HX_CLOSURE, n);
+    HirScope *cs = scope_new(s, sc, 2);
+    uint32_t np = n->list.n;
+
+    if (np) {
+        e->params.v = arena_alloc(s->arena, np * sizeof *e->params.v);
+        e->params.n = 0;
+    }
+    for (uint32_t i = 0; i < np; i++) {
+        const Node *p = n->list.v[i];
+        HirDef *pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
+
+        pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
+        pd->as.local.ty = p->a ? hir_type(s, cs, p->a) : NULL;
+        scope_declare(cs, pd);
+        e->params.v[e->params.n++] = pd;
+    }
+    if (n->flags & NF_HAS_CAPTURES) {
+        e->caps_written = true;
+        e->ncaps = n->list2.n;
+        if (e->ncaps)
+            e->caps = arena_alloc(s->arena, e->ncaps * sizeof *e->caps);
+        for (uint32_t i = 0; i < e->ncaps; i++) {
+            const Node *c = n->list2.v[i];
+            HirDef *var = scope_lookup(sc, c->name, 0, UINT32_MAX);
+
+            e->caps[i] = *hir_capture_new(s, var, capture_mode(c->aux), node_pos(c));
+        }
+    }
+    if (n->a)
+        e->ret = hir_type(s, cs, n->a);
+    if (n->b) {
+        if (n->b->kind == NK_BLOCK) {
+            e->block = hir_block(s, cs, n->b);
+        } else {
+            HirBlock *b = arena_alloc(s->arena, sizeof *b);
+
+            b->scope = scope_new(s, cs, 3);
+            b->pos = node_pos(n->b);
+            b->tail = hir_expr(s, b->scope, seq, n->b);
+            e->block = b;
+        }
+    }
+    return e;
+}
+
 HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
     HirExpr *e;
 
@@ -241,6 +304,8 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, n->kind == NK_SIZEOF ? HX_SIZEOF : HX_ALIGNOF, n);
         e->tyarg = hir_type(s, sc, n->a);
         return e;
+    case NK_CLOSURE:
+        return build_closure(s, sc, seq, n);
     case NK_WHEN: {
         const Node *b = ct_when_branch(s, sc->unit, sc, seq, n);
 
