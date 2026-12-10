@@ -40,8 +40,8 @@ So the proposal adds `theorem` as *surface syntax* over the unchanged canonical 
 
 | Position | Form | Meaning | Desugars to |
 |---|---|---|---|
-| top level, with body | `theorem f(x: T) -> P { body }` | claim + proof | `law f(x: T) -> P by proof;` + `fn @f(x: T) -> P { body }` |
-| top level, no body | `theorem f(x: T) -> P by mode;` | claim only | today's `law` line, verbatim |
+| top level, with body | `[vis] theorem f(x: T) -> P { body }` | claim + proof | `[vis] law f(x: T) -> P by proof;` + `fn @f(x: T) -> P { body }` (`vis` applies to the law; the proof def is unit-local) |
+| top level, no body | `[vis] theorem f(x: T) -> P [by mode];` | claim only (or open if mode omitted) | today's `law` line, verbatim (or open `by proof` with no def) |
 | inside `requirement` | `theorem f(x: T) -> P;` | interface proposition; no mode — each satisfaction supplies one (B.3) | today's requirement `law` line (no `by`) |
 | inside `satisfy` | `theorem f by mode;` | discharge of an inherited proposition | today's `satisfy` `law name by mode;` line |
 
@@ -56,12 +56,12 @@ sat_member   = "const" ident "=" expr ";"
              | ( "requires" | "ensures" ) "by" discharge ";" ;
 
 theorem_decl = vis "theorem" ident "(" [ param_list ] ")" "->" prop_expr
-               ( "by" discharge ";" | block ) ;
+               [ "by" discharge ] ( ";" | block ) ;
 ```
 
 Rules:
 
-1. **Body present implies proof mode.** With a block, the mode is `by proof` (or omitted); `by test`, `by assume` or `by check` together with a block is an error — the body *is* the proof def, so the modes contradict (new E5xx: "theorem with a body must be discharged `by proof`").
+1. **Body present implies proof mode.** With a block, the mode is `by proof` (or omitted); `by proof(other)`, `by test`, `by assume` or `by check` together with a block is an error — the body *is* the proof def, so the modes contradict (new E5xx: "theorem with a body must be discharged `by proof`").
 2. **Body absent implies a mode, with one exception** (Decision 1): `theorem f(x: T) -> P;` with neither body nor mode is an **open** theorem — `by proof` with no def — which fails the gate until the body is added (B.2: "An open law fails the gate, as in Bend"). This is the Lean-`sorry`-style TODO marker, and the report says `open` (C.6).
 3. **Hypothesis parameters are unchanged** (B.2): `theorem f(x: T, h: P) -> Q`; several hypotheses desugar right-associatively; a hypothesis type may mention only preceding value parameters; hypotheses are erased and forbidden in runtime code, structs and `const`.
 4. **The body is an `fn @` proof def**, checked exactly as today: only the C.2 proof terms and `return`; C.4 termination; C.5 scope (no floats, `own`, `gc`, `ptr`, drops, interior mutability); no loops, `var`, assignment or `defer` (C.1).
