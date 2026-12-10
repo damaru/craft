@@ -89,6 +89,12 @@ struct Tc {
 Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags);
 void tc_free(Tc *tc);
 
+/* The Tc that belongs to one Sema context, created on first use and cached in
+   the Sema.  Both the SemaHooks.item_type hook (B09 item_ty.c, which defines
+   this) and the body checker must go through it, so a declaration's type and
+   its body's types are solved by the same Infer. */
+struct Tc *tc_for_sema(Sema *sema);
+
 /* Process-wide registries (typer.h owns the setters).  Each lookup returns
    NULL when no checker is registered for that kind. */
 ExtCheck tc_ext_find(uint32_t kind);
