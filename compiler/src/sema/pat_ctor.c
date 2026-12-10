@@ -353,8 +353,27 @@ bool pat_ctor_specialize(Arena *a, const DPat *row, const PatCtor *c,
     if (!pat_ctor_match(row, c))
         return false;
 
-    *sub = row->sub;
-    *nsub = row->nsub;
+    if (row->nsub == c->nsub) {
+        *sub = row->sub;
+        *nsub = row->nsub;
+        return true;
+    }
+
+    /* A constructor whose payload was erased (a `void` field) has arity 0
+       while the written pattern still carries a subpattern, e.g. `Ok(_)`.
+       Re-shape the row to the constructor's arity; without this the
+       specialization below indexed a zero-length row and aborted. */
+    if (c->nsub) {
+        DPat **w = arena_alloc(a, (size_t)c->nsub * sizeof *w);
+
+        for (i = 0; i < c->nsub; i++)
+            w[i] = (row->sub && i < row->nsub) ? row->sub[i]
+                                               : wild(a, c->subty ? c->subty[i] : NULL);
+        *sub = w;
+    } else {
+        *sub = NULL;
+    }
+    *nsub = c->nsub;
     return true;
 }
 

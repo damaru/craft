@@ -204,6 +204,11 @@ const Type *pat_check_variant(PatCx *cx, HirPat *p) {
                              vn);
                 bad = true;
             }
+            /* A value written for an erased `void` payload is E319; type it
+               anyway so hir_verify_core does not abort on the untyped
+               literal inside the rejected subpattern. */
+            if (p->kids[i]->lit && !p->kids[i]->lit->ty)
+                (void)check_expr(tc, p->kids[i]->lit, NULL);
             p->kids[i]->ty = st;
             continue;
         }
