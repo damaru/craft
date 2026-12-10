@@ -40,6 +40,8 @@ typedef struct TyFixDecl {
     uint32_t nvariants;                    /* enum */
     TyFixVariant variants[TYFIX_MAX_VARIANTS];
     const Type *underlying;                /* enum `: T` or NULL */
+    uint32_t pragmas;                      /* LP_PACKED | LP_ALIGN, for layout */
+    uint64_t align;                        /* pragma(align) value or 0 */
     struct TyFixDecl *next;
 } TyFixDecl;
 
@@ -253,6 +255,18 @@ static inline Sym tyfix_host_param_name(void *self, const void *decl, uint32_t i
         return 0;
     return d->params[idx];
 }
+static inline uint32_t tyfix_host_pragmas(void *self, const void *decl) {
+    TyFixDecl *d = tyfix_find(self, decl);
+
+    return d ? d->pragmas : 0;
+}
+
+static inline uint64_t tyfix_host_align(void *self, const void *decl) {
+    TyFixDecl *d = tyfix_find(self, decl);
+
+    return d ? d->align : 0;
+}
+
 
 /* ---- fixture lifecycle ---- */
 
@@ -289,6 +303,8 @@ static inline void tyfix_new(TyFix *f) {
     f->host.enum_underlying = tyfix_host_enum_underlying;
     f->host.variant_disc = tyfix_host_variant_disc;
     f->host.param_name = tyfix_host_param_name;
+    f->host.pragmas = tyfix_host_pragmas;
+    f->host.align = tyfix_host_align;
     tyctx_set_host(f->tc, &f->host);
 
     for (i = 0; i < (uint32_t)P_COUNT; i++)

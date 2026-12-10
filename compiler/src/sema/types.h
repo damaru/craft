@@ -87,6 +87,10 @@ typedef struct TyHost {
     const Type *(*variant_field)(void *self, const Type *adt, uint32_t v, uint32_t i);
     const Type *(*enum_underlying)(void *self, const void *decl);                  /* `: T` or NULL (Q200) */
     bool     (*variant_disc)(void *self, const void *decl, uint32_t v, uint64_t *bits); /* discriminant bits; false without `: T`/`= e` */
+    /* Layout (M3b B39): declaration pragmas and pragma(align) value.  The
+       PR_PACKED/PR_ALIGN bits share their values with LP_PACKED/LP_ALIGN. */
+    uint32_t (*pragmas)(void *self, const void *decl);
+    uint64_t (*align)(void *self, const void *decl);
     /* A06: declared name of a type or const parameter, for `ty_fmt`; NULL or
        symbol 0 falls back to `#idx`. */
     Sym      (*param_name)(void *self, const void *decl, uint32_t idx);

@@ -240,6 +240,31 @@ static bool host_variant_disc(void *self, const void *decl, uint32_t v,
     *bits = var->as.variant.disc;
     return true;
 }
+static uint32_t host_pragmas(void *self, const void *decl) {
+    const HirDef *d = decl;
+    uint32_t p;
+
+    (void)self;
+    if (!d)
+        return 0;
+    if (d->kind == DK_STRUCT || d->kind == DK_UNION)
+        p = d->as.agg.pragmas;
+    else if (d->kind == DK_ENUM)
+        p = d->as.en.pragmas;
+    else
+        return 0;
+    return p & (PR_PACKED | PR_ALIGN);
+}
+
+static uint64_t host_align(void *self, const void *decl) {
+    const HirDef *d = decl;
+
+    (void)self;
+    if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION))
+        return 0;
+    return d->as.agg.align;
+}
+
 
 static Sym host_param_name(void *self, const void *decl, uint32_t idx) {
     const HirDef *d = decl;
@@ -262,6 +287,8 @@ static const TyHost host = {
     .variant_field = host_variant_field,
     .enum_underlying = host_enum_underlying,
     .variant_disc = host_variant_disc,
+    .pragmas = host_pragmas,
+    .align = host_align,
     .param_name = host_param_name,
 };
 
