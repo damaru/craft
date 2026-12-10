@@ -8,6 +8,11 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 
+/* M3c C14 builtin_ty.c: the plain-enum associated function E.from_int is
+   provided implicitly, so it has no declaration to resolve and is recognised
+   from the call's shape. */
+const Type *check_from_int(Tc *tc, HirExpr *e, const Expect *ex);
+
 /* M3b B24: calls.  The callee is a function item (HX_DEF/HX_QUAL), a value of
    function type, or a closure value (ref/mut/own/gc of a function type).  An
    item is typed through sig_callee before its first caller (D6); a generic
@@ -162,6 +167,23 @@ static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool *bad) {
         *bad = true;
 }
 
+/* The callee shape of an implicit E.from_int: a member named from_int on a
+   path that resolves to an enum.  A payload enum also matches; check_from_int
+   rejects it, which is the "no such associated function" diagnostic. */
+static bool from_int_call(Tc *tc, const HirExpr *callee) {
+    const HirExpr *b;
+    const char *n;
+
+    if (!callee || callee->kind != HX_MEMBER || !callee->name)
+        return false;
+    b = callee->a;
+    if (!b || (b->kind != HX_DEF && b->kind != HX_QUAL) || !b->def ||
+        b->def->kind != DK_ENUM)
+        return false;
+    n = intern_str(tc->names, callee->name, NULL);
+    return n && strcmp(n, "from_int") == 0;
+}
+
 const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *ct;
     const Type *ft;
@@ -178,6 +200,9 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_399, "call without a callee");
     }
+
+    if (from_int_call(tc, e->a))
+        return check_from_int(tc, e, ex);
 
     if (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) {
         def = e->a->def;

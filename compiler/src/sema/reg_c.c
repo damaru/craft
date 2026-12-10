@@ -7,6 +7,11 @@
    wins, so a duplicate row here would be dead.  Only the kinds no static table
    covers are listed. */
 
+/* C14 builtin_ty.c.  closure.h declares the builtin group entry; the two
+   language forms have no separate header. */
+const Type *check_sizeof(Tc *tc, HirExpr *e, const Expect *ex);
+const Type *check_alignof(Tc *tc, HirExpr *e, const Expect *ex);
+
 /* HS_MATCH carries its match expression in st->e (hir_build_stmt.c).  The
    statement form yields void, so the arms are checked against a void
    expectation rather than the value expectation check_expr would pass. */
@@ -30,5 +35,7 @@ const TcRow tc_rows_c[] = {
     { TC_SLOT_LET_PAT, TC_SLOT, { .let_pat = check_let_pat } },
     { HX_CLOSURE, TC_EXPR, { .expr = check_closure } },
     { HS_MATCH, TC_STMT, { .stmt = check_match_stmt } },
+    { HX_SIZEOF, TC_EXPR, { .expr = check_sizeof } },
+    { HX_ALIGNOF, TC_EXPR, { .expr = check_alignof } },
     { 0, TC_EXPR, { .expr = 0 } }
 };
