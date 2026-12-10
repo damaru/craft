@@ -93,9 +93,18 @@ static void dyn_omitted_local(Tc *tc, HirExpr *e) {
 }
 
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {
+    const Type *t;
+
     if (!e->block)
-        return tc_err(tc, e->pos, E_399, "block expression has no block");
-    return check_block(tc, e->block, ex);
+        return e->ty = tc_err(tc, e->pos, E_399,
+                              "block expression has no block");
+    /* The returned type is the block's type; the node itself must carry it too,
+       or hir_verify_core aborts on an untyped reachable expression (this bit
+       `if` branches and any braced value). */
+    t = check_block(tc, e->block, ex);
+    if (t)
+        e->ty = t;
+    return e->ty;
 }
 
 static bool is_place_read(const HirExpr *e) {
