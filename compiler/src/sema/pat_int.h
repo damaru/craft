@@ -1,7 +1,9 @@
 #ifndef SC_SEMA_PAT_INT_H
 #define SC_SEMA_PAT_INT_H
 
+#include "base/vec.h"
 #include "sema/pat.h"
+#include "sema/tc.h"
 #include "sema/types.h"
 
 /* Internal interface of the pattern engine (pat_ctor.c, pat_matrix.c).  The
@@ -73,5 +75,55 @@ uint32_t pat_matrix_witness(TyCtx *tc, const DArm *arms, uint32_t narms,
 uint32_t pat_matrix_missing(TyCtx *tc, const DArm *arms, uint32_t narms,
                             const Type *scrut, const char ***out);
 const char *pat_witness_str(TyCtx *tc, const PatWitness *w);
+
+/* ---- M3c pattern checking (C02-C08) ----
+   pat_check peels the binding mode from the scrutinee type (Q124) and calls
+   the per-kind checker; every checker sets p->ty and appends its binders to
+   cx->binds in source order.  The binder list is caller owned. */
+
+/* How a binder takes its value: directly, or through the ref/mut scrutinee
+   the pattern is matched against (control-flow.md §2, Q124). */
+typedef enum BindMode { BM_VALUE, BM_REF, BM_MUT } BindMode;
+
+typedef struct PatBind {
+    HirDef *var;                  /* DK_LOCAL or DK_PARAM bound by the pattern */
+    const Type *ty;               /* type the body sees, mode applied */
+    BindMode mode;
+} PatBind;
+
+/* The binders of one pattern position, or of one or-alternative. */
+typedef struct PatBinds { VEC(PatBind) v; } PatBinds;
+
+typedef struct PatCx {
+    Tc *tc;
+    const Type *scrut;            /* type expected at this pattern position */
+    BindMode mode;                /* binding mode peeled from scrut */
+    bool refutable;               /* a literal, variant or range can fail */
+    PatBinds *binds;              /* collected binders, owned by the caller */
+} PatCx;
+
+/* C02 pat_check.c */
+const Type *pat_check(PatCx *cx, HirPat *p);
+BindMode pat_bind_mode(const Type *scrut);
+void pat_bind_add(PatCx *cx, HirDef *var, const Type *ty);
+
+/* C03 pat_variant.c */
+const Type *pat_check_variant(PatCx *cx, HirPat *p);
+
+/* C04 pat_struct.c */
+const Type *pat_check_struct(PatCx *cx, HirPat *p);
+
+/* C05 pat_or.c */
+const Type *pat_check_or(PatCx *cx, HirPat *p);
+
+/* C06 pat_dpat.c */
+DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p);
+void pat_report(Tc *tc, Pos at, const PatResult *r);
+
+/* C07 match.c */
+const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex);
+
+/* C08 let_pat.c (the TC_SLOT_LET_PAT row) */
+const Type *check_let_pat(Tc *tc, HirStmt *st, const Expect *ex);
 
 #endif
