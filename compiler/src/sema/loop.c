@@ -2,6 +2,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sugar.h"
 #include "syntax/ast.h"
 
 /* M3b B23: `while`, C-style `for` and `for x in ...`, and the jumps
@@ -13,8 +14,8 @@
    HIR gaps this task cannot close without editing hir_build_stmt.c:
      - NK_FOR_C drops the step (`n->c`); only init, condition and body reach
        the typer.
-     - NK_FOR_IN drops the binder (`n->name`) and keeps only the iterable; a
-       range iterable arrives as HX_OTHER, which this checker leaves alone.
+     - NK_FOR_IN keeps its binder but drops the range's identity from the
+       extension registry; sugar_for.c resolves the iterable by its AST form.
      - NK_BREAK/NK_CONTINUE drop the label (`n->name`), so `st->def` is NULL
        for source labels; a label that does arrive (e.g. from
        hir_mk_loop_break) is accepted without a target check, because Tc has
@@ -103,28 +104,9 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
 
 /* ---- for ---- */
 
-static void check_for_in(Tc *tc, HirStmt *st) {
-    const Type *it = NULL;
-
-    /* A range iterable is still HX_OTHER (unregistered AST form), so it is not
-       asked of the extension registry; its element type is i32. The node still
-       has to carry a type or the verifier aborts on it. */
-    if (st->e && st->e->kind != HX_OTHER)
-        it = check_expr(tc, st->e, NULL);
-    if (st->e && st->e->kind == HX_OTHER && tc->tctx)
-        st->e->ty = ty_prim(tc->tctx, P_I32);
-    if (st->def) {
-        const Type *elem = NULL;
-
-        it = it ? ty_prune(it) : NULL;
-        if (!st->e || st->e->kind == HX_OTHER)
-            elem = tc->tctx ? ty_prim(tc->tctx, P_I32) : NULL;
-        else if (it && (it->kind == TY_ARRAY || it->kind == TY_SLICE ||
-                        it->kind == TY_SLICE_MUT))
-            elem = it->elem;
-        st->def->ty = elem ? elem : (tc->tctx ? ty_err(tc->tctx) : NULL);
-    }
-}
+/* `for x in e` is resolved by D12's sugar_for.c: the built-in range, array,
+   slice and str forms, then the Iterator/IntoIterator query of Q185.  The
+   binder and the iterable are typed there; the body follows in check_for. */
 
 const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
     (void)ex;
@@ -132,7 +114,7 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
         return NULL;
 
     if (st->ast && st->ast->kind == NK_FOR_IN) {
-        check_for_in(tc, st);
+        (void)check_for_iter(tc, st, NULL);
     } else {
         /* The init is built from an NK_LET/NK_ASSIGN statement and stored in
            HirStmt.init as that HIR statement; the step is not in HIR.  An

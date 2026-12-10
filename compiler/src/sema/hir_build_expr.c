@@ -274,6 +274,15 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e->a = hir_expr(s, sc, seq, n->a);
         e->b = hir_expr(s, sc, seq, n->b);
         return e;
+    case NK_RANGE:
+        /* A for-in range keeps its HX_OTHER identity (M3 resolves it in
+           sugar_for.c), but its bounds are built here so the checker can type
+           them; a range node otherwise has no operands in HIR. */
+        e = mk(s, HX_OTHER, n);
+        e->other = NK_RANGE;
+        e->a = n->a ? hir_expr(s, sc, seq, n->a) : NULL;
+        e->b = n->b ? hir_expr(s, sc, seq, n->b) : NULL;
+        return e;
     case NK_RANGE_INDEX:
         e = mk(s, HX_SLICEOP, n);
         e->a = hir_expr(s, sc, seq, n->a);
