@@ -2,6 +2,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sugar.h"
 #include "syntax/ast.h"
 
 /* M3b B16: infix `+ - * / %`, `& | ^`, `<< >>`, comparisons and `&&`/`||`
@@ -89,10 +90,6 @@ static bool is_cmp(uint32_t op) {
     default:
         return false;
     }
-}
-
-static bool is_eq(uint32_t op) {
-    return op == BIN_EQ || op == BIN_NE;
 }
 
 static bool is_shift(uint32_t op) {
@@ -220,60 +217,6 @@ static bool min_over_neg1(const Type *ty, const HirExpr *l, const HirExpr *r) {
     return a.neg && a.mag == minmag && b.neg && b.mag == 1;
 }
 
-/* ---- comparison applicability ---- */
-
-static bool plain_enum(Tc *tc, const Type *t) {
-    const TyHost *h;
-    const HirDef *d;
-    uint32_t nv, v;
-
-    if (!t || t->kind != TY_ADT || !t->decl)
-        return false;
-    d = t->decl;
-    if (d->kind != DK_ENUM)
-        return false;
-    h = tyctx_host(tc->tctx);
-    if (!h || !h->variant_nfields || !h->nvariants)
-        return true;
-    nv = h->nvariants(h->self, t->decl);
-    for (v = 0; v < nv; v++)
-        if (h->variant_nfields(h->self, t, v) != 0)
-            return false;
-    return true;
-}
-
-static bool eq_allowed(Tc *tc, const Type *t) {
-    const Type *u = ty_prune(t);
-
-    if (!u)
-        return false;
-    if (ty_is_numeric(u) || int_var(u) || float_var(u))
-        return true;
-    switch (u->kind) {
-    case TY_PTR:
-    case TY_FN:
-        return true;
-    case TY_PRIM:
-        return u->prim == P_BOOL || u->prim == P_CHAR;
-    case TY_ADT:
-        return plain_enum(tc, u);
-    default:
-        return false;
-    }
-}
-
-static bool ord_allowed(const Type *t) {
-    const Type *u = ty_prune(t);
-
-    if (!u)
-        return false;
-    if (ty_is_numeric(u) || int_var(u) || float_var(u))
-        return true;
-    if (u->kind == TY_PRIM && u->prim == P_CHAR)
-        return true;
-    return u->kind == TY_PTR;
-}
-
 /* ---- operator classes ---- */
 
 static const Type *bad_bool(Tc *tc, HirExpr *e, HirExpr *operand, const Type *t) {
@@ -290,16 +233,6 @@ static const Type *logic_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
         return bad_bool(tc, e, e->a, l);
     if (!ty_is_prim(ty_prune(r), P_BOOL))
         return bad_bool(tc, e, e->b, r);
-    return e->ty = ty_prim(tc->tctx, P_BOOL);
-}
-
-static const Type *cmp_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
-    const Type *u;
-
-    if (!unify_operands(tc, e, l, r, &u))
-        return e->ty;
-    if (is_eq(e->op) ? !eq_allowed(tc, u) : !ord_allowed(u))
-        return bad_type(tc, e, l, r);
     return e->ty = ty_prim(tc->tctx, P_BOOL);
 }
 
@@ -409,7 +342,7 @@ const Type *check_binary(Tc *tc, HirExpr *e, const Expect *ex) {
     if (is_logic(e->op))
         return logic_bin(tc, e, l, r);
     if (is_cmp(e->op))
-        return cmp_bin(tc, e, l, r);
+        return check_compare(tc, e, ex);
     if (is_shift(e->op))
         return shift_bin(tc, e, l, r);
     switch (e->op) {
