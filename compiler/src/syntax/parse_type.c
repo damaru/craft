@@ -180,6 +180,20 @@ const Node *p_type(Parser *p) {
         const char *text = node_text(p->ast, t->sym);
         bool prefix = false;
 
+        /* `typeof` is contextual (Q199): in a type position it is a type only
+           when it is immediately followed by `(`; anywhere else it is an
+           ordinary identifier. */
+        if (strcmp(text, "typeof") == 0 && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_LPAREN) {
+            p_take(p);
+            n = p_node(p, NK_TY_TYPEOF, t);
+            p_expect(p, P_LPAREN);
+            n->a = p_expr(p);
+            p_expect(p, P_RPAREN);
+            p_leave(p);
+            return p_end(p, n);
+        }
+
         for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
             if (strcmp(text, words[i]) == 0 &&
                 ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN) ||

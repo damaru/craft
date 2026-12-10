@@ -126,8 +126,19 @@ static void check_one(Tc *tc, HirDef *d) {
     }
 
     if (tc->sema) {
-        if (demand(tc->sema, d, NEED_TYPE, d->pos) != 0)
+        if (demand(tc->sema, d, NEED_TYPE, d->pos) != 0) {
+            /* The item type failed. Its body still has to be typed: every
+               reachable expression must carry a type, and leaving the body
+               untyped makes hir_verify_core abort instead of reporting the
+               real diagnostic. */
+            if (body_item(d) && d->as.fn.body &&
+                !(item_generic(d) && !tc_genv(tc))) {
+                if (d->state == DS_ERROR)
+                    d->state = DS_DECLARED;
+                tc_check_fn_body(tc, d);
+            }
             return;
+        }
     } else {
         item_direct(tc, d);
     }
@@ -136,6 +147,11 @@ static void check_one(Tc *tc, HirDef *d) {
         return;
     if (item_generic(d) && !tc_genv(tc))
         return;                       /* M4's check_item owns the body */
+    /* A failed item type leaves DS_ERROR, which tc_check_fn_body treats as
+       "already done". The body still has to be typed so the verifier does not
+       abort on untyped expressions; reset the state for that pass only. */
+    if (d->state == DS_ERROR)
+        d->state = DS_DECLARED;
     tc_check_fn_body(tc, d);
 }
 
