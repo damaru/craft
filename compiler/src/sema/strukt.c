@@ -138,6 +138,15 @@ static const Type *lit_head(Tc *tc, HirExpr *head) {
     }
 }
 
+/* A rejected struct literal must still leave its field values typed: the
+   verifier walks every reachable expression and aborts on an untyped one, so
+   leaving them would turn a reportable error into a compiler abort. */
+static void check_values(Tc *tc, HirExpr *e) {
+    for (uint32_t i = 0; i < e->list.n; i++)
+        if (e->list.v[i])
+            (void)check_expr(tc, e->list.v[i], NULL);
+}
+
 /* ---- deferred HasField obligation ---- */
 
 static ObResult field_ob(Infer *in, Oblig *o, void *user) {
@@ -346,18 +355,22 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
 
     adt = lit_head(tc, e->a);
     if (!adt) {
+        check_values(tc, e);
         e->ty = ty_err_of(tc);
         return tc_err(tc, e->pos, E_308,
                       "struct literal head '%s' is not a struct type",
                       e->a->def ? tyctx_sym_str(tc->tctx, e->a->def->name) : "?");
     }
-    if (has_err(adt))
+    if (has_err(adt)) {
+        check_values(tc, e);
         return set_err(tc, e, ty_prune(adt));
+    }
     if (e->a && !e->a->ty)
         e->a->ty = adt;
     decl = adt->decl;
     if (!is_agg(adt) ||
         (decl->kind != DK_STRUCT && decl->kind != DK_UNION)) {
+        check_values(tc, e);
         e->ty = ty_err_of(tc);
         ty_str_buf(tc->tctx, ty_prune(adt), ts, sizeof ts);
         return tc_err(tc, e->pos, E_300,
@@ -371,10 +384,12 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
             if (!field_visible(tc, field_at(adt, i)))
                 break;
         report_private(tc, e->pos, field_at(adt, i)->name);
+        check_values(tc, e);
         return set_err(tc, e, ty_err_of(tc));
     }
 
     if (e->list.n && !e->fnames) {
+        check_values(tc, e);
         e->ty = ty_err_of(tc);
         return tc_err(tc, e->pos, E_399,
                       "positional struct literal fields are not implemented");
