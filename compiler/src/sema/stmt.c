@@ -1,0 +1,334 @@
+#include "sema/tc.h"
+
+#include "base/codes.h"
+#include "sema/hir_core.h"
+#include "syntax/ast.h"
+
+/* M3b B22: blocks, bindings and the statement kinds whose typing needs no
+   other construct.  Assignment, loops, `if` and local items are registered by
+   later tasks in the statement row tables; their rows report E399 until then.
+   The defer body is typed at the `defer`, so a `return`, `break` or `continue`
+   that leaves it is reported here (E300, decision R3-9); `?` is found by a
+   small pre-scan because its checker belongs to M3c. */
+
+static bool has_err(const Type *t) {
+    return t && (t->flags & TF_HAS_ERR);
+}
+
+static bool is_void(const Type *t) {
+    t = ty_prune(t);
+    return t && t->kind == TY_PRIM && t->prim == P_VOID;
+}
+
+static bool expect_void(const Expect *ex) {
+    return ex && ex->ty && !has_err(ex->ty) && is_void(ex->ty);
+}
+
+static const Type *void_ty(Tc *tc) {
+    return tc->tctx ? ty_prim(tc->tctx, P_VOID) : NULL;
+}
+
+static const Type *result_ty(Tc *tc) {
+    if (tc->expect && tc->expect->ty)
+        return tc->expect->ty;
+    if (tc->fn && tc->fn->ty && tc->fn->ty->kind == TY_FN)
+        return tc->fn->ty->elem;
+    return NULL;
+}
+
+static bool diverges(const HirBlock *b);
+
+static void scan_expr(Tc *tc, HirExpr *e);
+static void scan_block(Tc *tc, HirBlock *b);
+
+static bool stmt_diverges(const HirStmt *st) {
+    if (!st)
+        return false;
+    if (st->kind == HS_RETURN)
+        return true;
+    if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE)
+        return diverges(st->then);
+    return false;
+}
+
+static bool diverges(const HirBlock *b) {
+    return b && b->stmts.n && stmt_diverges(b->stmts.v[b->stmts.n - 1]);
+}
+
+/* ---- jump out of a defer body ---- */
+
+static void scan_stmt(Tc *tc, HirStmt *st) {
+    if (!st || st->kind == HS_ITEM || st->kind == HS_DEFER)
+        return;
+    scan_expr(tc, st->e);
+    scan_expr(tc, st->init);
+    scan_block(tc, st->then);
+    scan_block(tc, st->els);
+    if (st->kids)
+        for (uint32_t i = 0; i < st->kids->n; i++)
+            scan_stmt(tc, st->kids->v[i]);
+}
+
+static void scan_block(Tc *tc, HirBlock *b) {
+    if (!b)
+        return;
+    for (uint32_t i = 0; i < b->stmts.n; i++)
+        scan_stmt(tc, b->stmts.v[i]);
+    scan_expr(tc, b->tail);
+}
+
+static void scan_expr(Tc *tc, HirExpr *e) {
+    if (!e || e->kind == HX_CLOSURE)
+        return;
+    if (e->kind == HX_TRY) {
+        tc_err(tc, e->pos, E_300, "'?' cannot leave a defer body");
+        return;
+    }
+    scan_expr(tc, e->a);
+    scan_expr(tc, e->b);
+    scan_expr(tc, e->c);
+    for (uint32_t i = 0; i < e->list.n; i++)
+        scan_expr(tc, e->list.v[i]);
+    scan_block(tc, e->block);
+    for (uint32_t i = 0; i < e->narms; i++) {
+        scan_expr(tc, e->arms[i].guard);
+        scan_expr(tc, e->arms[i].body);
+    }
+}
+
+/* ---- blocks ---- */
+
+const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
+    const Type *t;
+
+    if (!tc)
+        return NULL;
+    if (!b)
+        return void_ty(tc);
+
+    tc_scope_push(tc);
+    for (uint32_t i = 0; i < b->stmts.n; i++)
+        (void)check_stmt(tc, b->stmts.v[i], NULL);
+
+    if (expect_void(ex)) {
+        if (b->tail)
+            (void)check_expr(tc, b->tail, NULL);
+        t = void_ty(tc);
+    } else if (b->tail) {
+        t = check_expr(tc, b->tail, ex);
+        if (ex && ex->ty && !has_err(ex->ty) && !has_err(t))
+            t = tc_coerce(tc, b->tail, ex->ty);
+    } else {
+        t = void_ty(tc);
+        if (ex && ex->ty && !has_err(ex->ty) && !is_void(ex->ty) &&
+            !diverges(b)) {
+            char ts[192];
+
+            ty_str_buf(tc->tctx, ty_prune(ex->ty), ts, sizeof ts);
+            t = tc_err(tc, b->pos, E_300,
+                       "block has no tail expression, but '%s' is expected", ts);
+        }
+    }
+
+    tc_scope_pop(tc);
+    return t;
+}
+
+/* ---- const / var ---- */
+
+static bool simple_binder(const HirPat *p) {
+    return !p || p->kind == HP_BIND || p->kind == HP_WILD;
+}
+
+static bool mutable_stmt(const HirStmt *st) {
+    return st->ast && st->ast->kind == NK_LET && st->ast->aux == LET_VAR;
+}
+
+static void bind_simple(Tc *tc, HirStmt *st, const Type *t) {
+    HirPat *p = st->pat;
+    HirDef *d;
+    bool mut = mutable_stmt(st);
+
+    if (!p || p->kind != HP_BIND || !p->def)
+        return;
+    d = p->def;
+    d->ty = t;
+    d->as.local.ty = st->ty;
+    if (mut)
+        d->flags |= DF_MUTABLE;
+    else
+        d->flags &= ~(uint32_t)DF_MUTABLE;
+    tc_scope_bind(tc, d);
+}
+
+const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
+    const Type *t = NULL;
+
+    if (!tc || !st)
+        return NULL;
+    if (!simple_binder(st->pat))
+        return tc_slot(tc, TC_SLOT_LET_PAT)->fn.let_pat(tc, st, ex);
+
+    if (st->ty) {
+        t = ty_elab(tc, st->ty, TYOF_LOCAL);
+        if (is_void(t))
+            t = tc_err(tc, st->pos, E_319,
+                       "a binding cannot have type 'void'");
+        if (st->init) {
+            Expect want;
+
+            want.ty = t;
+            want.cx = CX_VALUE;
+            (void)check_expr(tc, st->init, has_err(t) ? NULL : &want);
+            if (!has_err(t) && !has_err(st->init->ty))
+                (void)tc_coerce(tc, st->init, t);
+        } else if (!has_err(t)) {
+            (void)tc_require_zeroable(tc, t, st->pos, "a binding without an initializer");
+        }
+    } else if (st->init) {
+        t = check_expr(tc, st->init, NULL);
+        if (is_void(t))
+            t = tc_err(tc, st->pos, E_319,
+                       "a binding cannot have type 'void'");
+    } else {
+        t = tc_err(tc, st->pos, E_311,
+                   "cannot infer the type of the binding; add a type annotation");
+    }
+
+    bind_simple(tc, st, t);
+    return void_ty(tc);
+}
+
+/* ---- return ---- */
+
+const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
+    const Type *want;
+
+    (void)ex;
+    if (!tc || !st)
+        return NULL;
+
+    if (tc->defer_depth > 0) {
+        if (st->e)
+            (void)check_expr(tc, st->e, NULL);
+        (void)tc_err(tc, st->pos, E_300, "'return' cannot leave a defer body");
+        return void_ty(tc);
+    }
+
+    want = result_ty(tc);
+    if (!want || has_err(want)) {
+        if (st->e)
+            (void)check_expr(tc, st->e, NULL);
+        return void_ty(tc);
+    }
+
+    if (is_void(want)) {
+        if (st->e) {
+            char ts[192];
+
+            (void)check_expr(tc, st->e, NULL);
+            ty_str_buf(tc->tctx, ty_prune(st->e->ty), ts, sizeof ts);
+            (void)tc_err(tc, st->pos, E_300,
+                         "return with a value of type '%s' in a function returning 'void'",
+                         ts);
+        }
+        return void_ty(tc);
+    }
+
+    if (!st->e) {
+        char ts[192];
+
+        ty_str_buf(tc->tctx, ty_prune(want), ts, sizeof ts);
+        (void)tc_err(tc, st->pos, E_300,
+                     "return without a value in a function returning '%s'", ts);
+        return void_ty(tc);
+    }
+
+    {
+        Expect wexp;
+
+        wexp.ty = want;
+        wexp.cx = CX_VALUE;
+        (void)check_expr(tc, st->e, &wexp);
+        if (!has_err(st->e->ty))
+            (void)tc_coerce(tc, st->e, want);
+    }
+    return void_ty(tc);
+}
+
+/* ---- defer ---- */
+
+static bool is_result(const Type *t) {
+    t = ty_prune(t);
+    return t && t->kind == TY_ADT && t->n == 2;
+}
+
+const Type *check_defer(Tc *tc, HirStmt *st, const Expect *ex) {
+    bool bound;
+    uint32_t d0;
+
+    (void)ex;
+    if (!tc || !st)
+        return NULL;
+
+    bound = st->ast && st->ast->kind == NK_DEFER && st->ast->name != 0;
+    if (bound) {
+        const Type *res = ty_prune(result_ty(tc));
+
+        if (res && res->kind != TY_ERR &&
+            !(is_result(res) && tc->wk && res->decl == tc->wk->result))
+            (void)tc_err(tc, st->pos, E_300,
+                         "'defer (e)' needs a function that returns Result(T, E)");
+    }
+
+    if (st->then) {
+        scan_block(tc, st->then);
+        d0 = tc->defer_depth;
+        tc->defer_depth++;
+        (void)check_block(tc, st->then, NULL);
+        tc->defer_depth = d0;
+    }
+    return void_ty(tc);
+}
+
+/* ---- dispatch ---- */
+
+const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
+    if (!tc || !st)
+        return NULL;
+
+    switch (st->kind) {
+    case HS_EXPR:
+        if (st->e)
+            (void)check_expr(tc, st->e, NULL);
+        return void_ty(tc);
+    case HS_LET:
+        return check_let(tc, st, ex);
+    case HS_RETURN:
+        return check_return(tc, st, ex);
+    case HS_DEFER:
+        return check_defer(tc, st, ex);
+    case HS_BLOCK:
+        (void)check_block(tc, st->then, NULL);
+        return void_ty(tc);
+    case HS_UNSAFE: {
+        bool u0 = tc->in_unsafe;
+
+        tc->in_unsafe = true;
+        (void)check_block(tc, st->then, NULL);
+        tc->in_unsafe = u0;
+        return void_ty(tc);
+    }
+    case HS_BREAK:
+    case HS_CONTINUE:
+        if (tc->defer_depth > 0) {
+            (void)tc_err(tc, st->pos, E_300,
+                         "'%s' cannot leave a defer body",
+                         st->kind == HS_BREAK ? "break" : "continue");
+            return void_ty(tc);
+        }
+        return tc_row_stmt(tc, st->kind)->fn.stmt(tc, st, ex);
+    default:
+        return tc_row_stmt(tc, st->kind)->fn.stmt(tc, st, ex);
+    }
+}
