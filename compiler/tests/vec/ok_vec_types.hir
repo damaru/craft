@@ -1,0 +1,9 @@
+struct V
+  f : vec(f32, 8)
+  i : vec(i32, 4)
+  m : mask(4)
+fn types(f: vec(f32, 8), i: vec(i32, 4), m: mask(4)) -> mask(4)
+  let (bind x : vec(f32, 8)) : ? = (local f copy) : vec(f32, 8)
+  let (bind y : vec(i32, 4)) : ? = (local i copy) : vec(i32, 4)
+  let (bind z : mask(4)) : ? = (local m copy) : mask(4)
+  return (local z copy) : mask(4)

@@ -187,9 +187,14 @@ static const Type *build_vec(Tc *tc, HirTy *ht, HirTy *const *av, uint32_t n, Ty
     lane = as_type(tc, ht, av[0], 0, CT_VEC, cx);
     if (!lane || (lane->flags & TF_HAS_ERR))
         return lane ? lane : ty_err(tc->tctx);
-    if (!lane_ok(lane))
+    if (!lane_ok(lane)) {
+        /* The length argument still has to be elaborated: its HIR nodes are
+           reachable, and an untyped node makes hir_verify_core abort instead
+           of reporting E330. */
+        (void)as_const(tc, ht, av[1], 1, CT_VEC);
         return tc_err(tc, ht->pos, E_330,
                       "'vec' lane type must be an integer or float primitive");
+    }
     len = as_const(tc, ht, av[1], 1, CT_VEC);
     if (!len)
         return ty_err(tc->tctx);
