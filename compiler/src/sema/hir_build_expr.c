@@ -248,6 +248,15 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
             return hir_expr(s, sc, seq, b->a ? b->a : b);
         return mk(s, HX_ERR, n);
     }
+    case NK_TRY: {
+        /* `e?` -- the operand is n->a; typing and error propagation are M3c,
+           but the node must keep its identity so `?` inside a defer body can
+           be rejected with E300 instead of "unregistered AST form". */
+        HirExpr *e2 = mk(s, HX_TRY, n);
+
+        e2->a = hir_expr(s, sc, seq, n->a);
+        return e2;
+    }
     case NK_QUOTE:
     case NK_TOKTREE:
         return mk(s, HX_QUOTE, n);

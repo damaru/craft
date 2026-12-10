@@ -18,6 +18,7 @@ static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex);
+static const Type *check_try_pending(Tc *tc, HirExpr *e, const Expect *ex);
 static const ExprRow expr_rows[] = {
     { HX_INT, check_lit },
     { HX_FLOAT, check_lit },
@@ -43,6 +44,7 @@ static const ExprRow expr_rows[] = {
     { HX_INDEX, check_index_pending },
     { HX_SLICEOP, check_index_pending },
     { HX_BORROW, check_borrow },
+    { HX_TRY, check_try_pending },
     { HX_DEREF, check_deref },
     { HX_BLOCK, check_block_expr },
     { HX_IF, check_if },
@@ -107,6 +109,21 @@ static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex) {
     e->ty = ty_err(tc->tctx);
     return tc_err(tc, e->pos, E_399,
                   "index expressions are not implemented yet (M3d)");
+}
+
+/* `?` is typed by the error-propagation stage (M3c). The one case M3 decides
+   now is a `?` inside a defer body: scan_expr reports E300 and marks the node
+   with TY_ERR, so this row must not report a second, unrelated error. */
+static const Type *check_try_pending(Tc *tc, HirExpr *e, const Expect *ex) {
+    (void)ex;
+    if (e->a)
+        (void)check_expr(tc, e->a, NULL);
+    if (e->b)
+        (void)check_expr(tc, e->b, NULL);
+    if (e->ty)
+        return e->ty;
+    e->ty = ty_err(tc->tctx);
+    return tc_err(tc, e->pos, E_399, "'?' is not implemented yet (M3c)");
 }
 
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {

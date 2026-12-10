@@ -104,10 +104,26 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
 /* ---- for ---- */
 
 static void check_for_in(Tc *tc, HirStmt *st) {
-    /* The binder and a range iterable are not in HIR: skip an HX_OTHER
-       iterable instead of asking the extension registry for it. */
+    const Type *it = NULL;
+
+    /* A range iterable is still HX_OTHER (unregistered AST form), so it is not
+       asked of the extension registry; its element type is i32. The node still
+       has to carry a type or the verifier aborts on it. */
     if (st->e && st->e->kind != HX_OTHER)
-        (void)check_expr(tc, st->e, NULL);
+        it = check_expr(tc, st->e, NULL);
+    if (st->e && st->e->kind == HX_OTHER && tc->tctx)
+        st->e->ty = ty_prim(tc->tctx, P_I32);
+    if (st->def) {
+        const Type *elem = NULL;
+
+        it = it ? ty_prune(it) : NULL;
+        if (!st->e || st->e->kind == HX_OTHER)
+            elem = tc->tctx ? ty_prim(tc->tctx, P_I32) : NULL;
+        else if (it && (it->kind == TY_ARRAY || it->kind == TY_SLICE ||
+                        it->kind == TY_SLICE_MUT))
+            elem = it->elem;
+        st->def->ty = elem ? elem : (tc->tctx ? ty_err(tc->tctx) : NULL);
+    }
 }
 
 const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {

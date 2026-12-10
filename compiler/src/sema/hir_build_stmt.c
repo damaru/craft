@@ -102,12 +102,25 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->e = hir_expr(s, sc, UINT32_MAX, n->a);
         st->then = hir_block(s, sc, n->b);
         return st;
-    case NK_FOR_IN:
+    case NK_FOR_IN: {
+        /* `for i in e { }` -- the binder is a local of the loop body, so it is
+           declared in a scope that encloses the body before the body is built
+           (name resolution happens at build time). Its type is filled by M3
+           once the iterable's element type is known. */
+        HirScope *outer = scope_new(s, sc, 3);
+
         st = mk(s, HS_FOR, n);
         st->pat = NULL;
-        st->e = hir_expr(s, sc, UINT32_MAX, n->a);
-        st->then = hir_block(s, sc, n->b);
+        if (n->name) {
+            st->def = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
+            st->def->flags |= DF_MUTABLE;
+            st->def->parent = NULL;
+            scope_declare(outer, st->def);
+        }
+        st->e = hir_expr(s, outer, UINT32_MAX, n->a);
+        st->then = hir_block(s, outer, n->b);
         return st;
+    }
     case NK_FOR_C:
         st = mk(s, HS_FOR, n);
         st->init = n->a ? (HirExpr *)(void *)hir_stmt(s, sc, n->a) : NULL;
@@ -135,12 +148,29 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->def = NULL;
         st->e = NULL;
         return st;
-    case NK_LABEL:
+    case NK_LABEL: {
+        /* `outer: while c { }` -- the label names a following statement.
+           It used to be dropped (then = NULL), so the body was never typed. */
+        HirScope *inner = scope_new(s, sc, 3);
+        HirBlock *b = arena_alloc(s->arena, sizeof *b);
+
         st = mk(s, HS_LABEL, n);
         st->def = hdef_new(s, DK_LABEL, n->name, node_pos(n), sc->unit);
         scope_declare(sc, st->def);
-        st->then = NULL;
+        b->scope = inner;
+        b->pos = node_pos(n);
+        if (n->a) {
+            HirStmt *body = hir_stmt(s, inner, n->a);
+
+            if (body) {
+                b->stmts.v = arena_alloc(s->arena, sizeof *b->stmts.v);
+                b->stmts.v[0] = body;
+                b->stmts.n = 1;
+            }
+        }
+        st->then = b;
         return st;
+    }
     case NK_BLOCK:
         st = mk(s, HS_BLOCK, n);
         st->then = hir_block(s, sc, n);

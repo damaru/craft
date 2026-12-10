@@ -86,7 +86,10 @@ static void scan_expr(Tc *tc, HirExpr *e) {
     if (!e || e->kind == HX_CLOSURE)
         return;
     if (e->kind == HX_TRY) {
-        tc_err(tc, e->pos, E_300, "'?' cannot leave a defer body");
+        (void)tc_err(tc, e->pos, E_300, "'?' cannot leave a defer body");
+        /* Mark the node: the type pass must not add a second diagnostic for
+           the same `?` (it reports the M3c gap only for unmarked nodes). */
+        e->ty = ty_err(tc->tctx);
         return;
     }
     scan_expr(tc, e->a);
@@ -356,6 +359,15 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return check_while(tc, st, ex);
     case HS_FOR:
         return check_for(tc, st, ex);
+    case HS_LABEL:
+        /* A label names a following statement; the builder keeps it in then. */
+        if (st->then)
+            (void)check_block(tc, st->then, NULL);
+        return void_ty(tc);
+    case HS_GOTO:
+        /* Target resolution belongs to the drop/control-flow stage; a goto
+           itself has no type and transfers no value. */
+        return void_ty(tc);
     case HS_BREAK:
     case HS_CONTINUE:
         if (tc->defer_depth > 0) {
