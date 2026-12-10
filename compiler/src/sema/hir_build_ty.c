@@ -50,16 +50,18 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         return t;
     }
     case NK_TY_PREFIX: {
-        static const char *const names[] = { "?", "const", "&", "^", "word" };
-
         t = mk(s, n->aux == TYPFX_CONST ? HT_CONST : HT_NAME, pos);
         t->inner = hir_type(s, sc, n->a);
+        /* Keep the prefix node: `aux` distinguishes `&`, `^`, `? `and a word,
+           and for a word n->name carries own/ptr/gc/ref/mut.  Without this the
+           operator is unrecoverable from HIR and M3's ty_ctor (B06) cannot
+           build the type (M3a B05 reported E399 for `&T`, `^T`, `own T`, ...). */
+        t->ast = n;
         if (n->aux == TYPFX_WORD) {
             t->args.v = arena_alloc(s->arena, sizeof *t->args.v);
             t->args.v[0] = t->inner;
             t->args.n = 1;
         }
-        (void)names;
         return t;
     }
     case NK_TY_ARRAY:
