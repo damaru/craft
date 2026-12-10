@@ -226,6 +226,7 @@ static const Type *defer_field(Tc *tc, HirExpr *e, const Type *base) {
 /* A tuple field `t.N`; B19 owns tuple values, this is the shared access rule. */
 static const Type *tuple_field(Tc *tc, HirExpr *e, const Type *base) {
     const Type *t = ty_prune(base);
+    HirCore *c;
 
     if (e->op >= t->n) {
         e->ty = ty_err_of(tc);
@@ -233,7 +234,23 @@ static const Type *tuple_field(Tc *tc, HirExpr *e, const Type *base) {
                       "tuple field %u is out of range for a tuple of %u elements",
                       e->op, t->n);
     }
+    /* Core elimination: the tuple-field sugar becomes HK_FIELD_TUPLE, so later
+       stages never see NK order or a .0/.1 spelling.  hir_core.h has no builder
+       for this kind yet (ISS-132), so the node is built here directly. */
+    c = arena_alloc(tyctx_arena(tc->tctx), sizeof *c);
+    memset(c, 0, sizeof *c);
+    c->kind = HK_FIELD_TUPLE;
+    c->u.field.field = e->op;
+    e->kind = HK_FIELD_TUPLE;
+    e->ext = c;
     return e->ty = t->kids[e->op];
+}
+
+/* `.len` on an array, slice or str yields usize (Q164 family). */
+static bool is_len_sym(Tc *tc, Sym s) {
+    const char *p = tc->names ? intern_str(tc->names, s, NULL) : NULL;
+
+    return p && strcmp(p, "len") == 0;
 }
 
 const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
@@ -259,6 +276,14 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         if (d)
             return e->ty = d;
     }
+    if (e->name && is_len_sym(tc, e->name)) {
+        const Type *lt = ty_prune(base);
+
+        if (lt && (lt->kind == TY_ARRAY || lt->kind == TY_SLICE ||
+                   lt->kind == TY_SLICE_MUT || lt->kind == TY_STR))
+            return e->ty = ty_prim(tc->tctx, P_USIZE);
+    }
+
 
     d = tc_param_route(tc, e, PU_FIELD, base);
     if (d)
