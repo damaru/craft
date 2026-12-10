@@ -1,6 +1,8 @@
+#define _POSIX_C_SOURCE 200809L
 #include "prelude.h"
 
 #include <string.h>
+#include <unistd.h>
 
 #include "sema.h"
 #include "scope.h"
@@ -87,24 +89,107 @@ static const char *const units[] = {
     "cmp.sc", "index.sc", "laws.sc", "c99.sc", NULL
 };
 
+/* Directory of the running binary.  On Linux /proc/self/exe is authoritative
+   even when argv[0] is a bare name found through PATH. */
+static bool prelude_exe_dir(char *out, size_t cap) {
+#ifdef __linux__
+    ssize_t n = readlink("/proc/self/exe", out, cap - 1);
+
+    if (n > 0 && (size_t)n < cap) {
+        out[n] = 0;
+        return true;
+    }
+#else
+    (void)out;
+    (void)cap;
+#endif
+    return false;
+}
+
+/* A candidate prelude directory is usable when it holds core.sc. */
+static bool has_core(const char *dir) {
+    char *p = (dir && *dir) ? fs_join(dir, "core.sc") : NULL;
+    bool ok = p && fs_is_regular(p);
+
+    free(p);
+    return ok;
+}
+
+/* The toolchain layouts this compiler runs in: a source checkout (compiler/),
+   an install prefix (share/safec or lib/safec) and $SAFEC_HOME.  The directory
+   of the running binary decides, so `safec` works from any cwd. */
+static char *find_prelude_dir(Sema *s) {
+    char exe[4096];
+    const char *home;
+
+    if (s->opts.std_dir) {
+        char *parent = fs_dirname(s->opts.std_dir);
+        char *d = fs_join(parent, "prelude");
+
+        free(parent);
+        if (has_core(d))
+            return d;
+        free(d);
+    }
+    home = getenv("SAFEC_HOME");
+    if (home) {
+        const char *const rel[] = { "compiler/prelude", "prelude",
+                                    "share/safec/prelude", "lib/safec/prelude" };
+
+        for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++) {
+            char *d = fs_join(home, rel[i]);
+
+            if (has_core(d))
+                return d;
+            free(d);
+        }
+    }
+    if (prelude_exe_dir(exe, sizeof exe)) {
+        char *bin = fs_dirname(exe);
+        char *pfx = fs_dirname(bin);
+        const char *const rel[] = { "prelude", "compiler/prelude",
+                                    "share/safec/prelude", "lib/safec/prelude" };
+
+        for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++) {
+            char *d = fs_join(pfx, rel[i]);
+
+            if (has_core(d)) {
+                free(bin);
+                free(pfx);
+                return d;
+            }
+            free(d);
+        }
+        free(bin);
+        free(pfx);
+    }
+    {
+        const char *const rel[] = { "compiler/prelude", "prelude" };
+
+        for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++) {
+            if (has_core(rel[i])) {
+                char *d = xmalloc(strlen(rel[i]) + 1);
+
+                strcpy(d, rel[i]);
+                return d;
+            }
+        }
+    }
+    {
+        char *d = xmalloc(strlen("prelude") + 1);
+
+        strcpy(d, "prelude");
+        return d;
+    }
+}
+
 int prelude_load(Sema *s) {
     char *dir = NULL;
     int loaded = 0;
 
     if (!s)
         return 0;
-    if (s->opts.std_dir) {
-        char *parent = fs_dirname(s->opts.std_dir);
-
-        dir = fs_join(parent, "prelude");
-        free(parent);
-    } else if (fs_is_regular("compiler/prelude/core.sc")) {
-        dir = xmalloc(strlen("compiler/prelude") + 1);
-        strcpy(dir, "compiler/prelude");
-    } else {
-        dir = xmalloc(strlen("prelude") + 1);
-        strcpy(dir, "prelude");
-    }
+    dir = find_prelude_dir(s);
     for (uint32_t i = 0; units[i]; i++) {
         char *path = fs_join(dir, units[i]);
         char *real;

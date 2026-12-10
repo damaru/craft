@@ -48,6 +48,11 @@ static bool stmt_diverges(const HirStmt *st) {
         return true;
     if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE)
         return diverges(st->then);
+    /* `if cond { ... } else { ... }` diverges when both branches do; without an
+       else the condition may fall through, so only the then-branch is no
+       guarantee of divergence. */
+    if (st->kind == HS_IF)
+        return st->els && diverges(st->then) && diverges(st->els);
     return false;
 }
 
@@ -297,6 +302,23 @@ const Type *check_defer(Tc *tc, HirStmt *st, const Expect *ex) {
     }
     return void_ty(tc);
 }
+/* Statement-position `if`.  `HirStmt` for HS_IF keeps the condition in `e` and
+   the branches as blocks, which the HX_IF checker cannot consume, so the
+   statement form is typed here: bool condition, both blocks checked, and the
+   statement itself yields void.  Value-position `if` stays with check_if. */
+static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
+    if (st->e) {
+        const Type *c = ty_prune(check_expr(tc, st->e, NULL));
+
+        if (c && !has_err(c) && !ty_is_prim(c, P_BOOL))
+            (void)tc_err(tc, st->e->pos, E_300, "if condition must be bool");
+    }
+    if (st->then)
+        (void)check_block(tc, st->then, NULL);
+    if (st->els)
+        (void)check_block(tc, st->els, NULL);
+    return void_ty(tc);
+}
 
 /* ---- dispatch ---- */
 
@@ -313,6 +335,8 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return check_let(tc, st, ex);
     case HS_ASSIGN:
         return check_assign(tc, st, ex);
+    case HS_IF:
+        return check_if_stmt(tc, st);
     case HS_RETURN:
         return check_return(tc, st, ex);
     case HS_DEFER:
