@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "sema/tc.h"
 
 #include "base/codes.h"
@@ -56,6 +58,20 @@ static bool is_fn_literal(const HirExpr *e) {
 }
 
 /* ptr(T) -> ptr(const(T)): same pointee up to regions. */
+/* A function type, or a borrow of one: the shapes an expected closure can
+   arrive as. */
+static bool is_fn_type(const Type *t) {
+    t = ty_prune(t);
+    if (!t || t->kind == TY_ERR)
+        return false;
+    if (t->kind == TY_FN)
+        return true;
+    if (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_OWN ||
+        t->kind == TY_GC)
+        return ty_prune(t->elem)->kind == TY_FN;
+    return false;
+}
+
 static bool is_add_const(const Type *have, const Type *want) {
     have = ty_prune(have);
     want = ty_prune(want);
@@ -117,6 +133,19 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
         if (!e->ty)
             (void)check_expr(tc, e, NULL);
         return e->ty;
+    }
+
+    /* A closure literal must be typed against the expected type, not in
+       isolation: the expected `(A) -> R` supplies its parameter and result
+       types, and it is also what makes E016 reachable (a capturing literal
+       assigned to a plain function pointer).  Typing it with no expectation
+       and coercing afterwards accepted such literals in argument position
+       while the same literal in a declaration was rejected. */
+    if (!e->ty && e->kind == HX_CLOSURE && is_fn_type(want)) {
+        Expect ex;
+        memset(&ex, 0, sizeof ex);
+        ex.ty = want;
+        (void)check_expr(tc, e, &ex);
     }
 
     /* `null` before it is typed: its only written form is a pointer. */

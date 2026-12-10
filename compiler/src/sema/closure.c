@@ -15,13 +15,13 @@
    The capture analysis itself is C09's capture.c; if it is not linked yet the
    implicit-list path reports the gap instead of reimplementing it. */
 
-/* C09 owns capture_analyze and capture_free.  The worktree that lands C10 may
-   not contain capture.c yet, so both references stay weak: the strong
-   definitions win when it is present. */
-#if defined(__GNUC__)
-extern CaptureSet capture_analyze(Tc *tc, HirExpr *lit) __attribute__((weak));
-extern void capture_free(CaptureSet *cs) __attribute__((weak));
-#endif
+/* C09 owns capture_analyze and capture_free (capture.c).  These references
+   used to be weak so that the C10 worktree could build without capture.c.
+   That left `capture_analyze` an undefined weak symbol in safec: because
+   libcomp.a is a static archive and the only reference was weak, the linker
+   never pulled capture.o in, so implicit capture analysis silently never
+   ran and every E018/E300 capture diagnostic was dead code.  A strong
+   reference forces the object to be linked. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -285,14 +285,10 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* Capture analysis is C09's.  Without it an implicit list cannot be
        known; that gap is reported instead of being guessed. */
-#if defined(__GNUC__)
-    if (capture_analyze) {
-        cs = capture_analyze(tc, e);
-        have_cs = true;
-        if (!e->caps_written)
-            record_caps(tc, e, &cs);
-    }
-#endif
+    cs = capture_analyze(tc, e);
+    have_cs = true;
+    if (!e->caps_written)
+        record_caps(tc, e, &cs);
 
     if (!have_ctx) {
         if (e->caps_written)
@@ -343,7 +339,7 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
                 }
     }
 
-    if (have_cs && capture_free)
+    if (have_cs)
         capture_free(&cs);
 
     e->ty = bad ? ty_err(tc->tctx)
