@@ -174,29 +174,9 @@ static const Type *check_compound(Tc *tc, HirStmt *st, const Type *lt) {
     return check_binary(tc, &bin, NULL);
 }
 
-/* Index places are D06's index_check with the assignment-target flag: the
-   whole target (nested `a[i][j]` included) is typed in exclusive-place
-   context and selects IndexSet/IndexMut, so a write never lands in a copy.
-   The value is typed against the element type; D07 owns the full `x[k] = e`
-   and compound rewrites. */
-static void check_index_assign(Tc *tc, HirStmt *st) {
-    Expect sub;
-    const Type *lt;
-
-    sub.ty = NULL;
-    sub.cx = CX_EXCL;
-    lt = index_check(tc, st->e, &sub, true);
-    lt = ty_prune(lt);
-    if (lt && !has_err(lt)) {
-        sub.ty = lt;
-        sub.cx = CX_VALUE;
-        (void)check_expr(tc, st->init, &sub);
-        if (st->init->ty && !has_err(st->init->ty))
-            (void)tc_coerce(tc, st->init, lt);
-    } else {
-        (void)check_expr(tc, st->init, NULL);
-    }
-}
+/* Index places are D06's index_check with the assignment-target flag; D07's
+   index rows own the writability check, the value coercion, the compound
+   operator over the element type and the write rewrite of §7.1. */
 
 const Type *check_assign(Tc *tc, HirStmt *st, const Expect *ex) {
     Expect sub;
@@ -216,7 +196,10 @@ const Type *check_assign(Tc *tc, HirStmt *st, const Expect *ex) {
     }
 
     if (index_place(st->e)) {
-        check_index_assign(tc, st);
+        if (st->op == AS_SET)
+            (void)index_assign(tc, st, NULL);
+        else
+            (void)index_compound(tc, st, NULL);
         return void_ty(tc);
     }
 
