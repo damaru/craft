@@ -2,6 +2,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sugar.h"
 #include "syntax/ast.h"
 
 /* M3b B25: `p = e` and `p op= e` for non-index places (language.md §7.1,
@@ -173,15 +174,18 @@ static const Type *check_compound(Tc *tc, HirStmt *st, const Type *lt) {
     return check_binary(tc, &bin, NULL);
 }
 
-/* Index places belong to M3d (D06/D07): type the target in exclusive-place
-   context and the value against its element type, but report no write rule. */
+/* Index places are D06's index_check with the assignment-target flag: the
+   whole target (nested `a[i][j]` included) is typed in exclusive-place
+   context and selects IndexSet/IndexMut, so a write never lands in a copy.
+   The value is typed against the element type; D07 owns the full `x[k] = e`
+   and compound rewrites. */
 static void check_index_assign(Tc *tc, HirStmt *st) {
     Expect sub;
     const Type *lt;
 
     sub.ty = NULL;
     sub.cx = CX_EXCL;
-    lt = check_expr(tc, st->e, &sub);
+    lt = index_check(tc, st->e, &sub, true);
     lt = ty_prune(lt);
     if (lt && !has_err(lt)) {
         sub.ty = lt;

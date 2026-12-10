@@ -3,6 +3,7 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 #include "sema/pat_int.h"
+#include "sema/sugar.h"
 #include "sema/traits.h"
 
 /* M3b B11: the expression dispatcher.  M3b's own construct kinds are rows of
@@ -18,7 +19,7 @@ typedef struct ExprRow {
 static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex);
-static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex);
+static const Type *check_slice_pending(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_try_pending(Tc *tc, HirExpr *e, const Expect *ex);
 static const ExprRow expr_rows[] = {
     { HX_INT, check_lit },
@@ -42,8 +43,8 @@ static const ExprRow expr_rows[] = {
     { HX_ARRAY, check_array },
     { HX_STRUCTLIT, check_structlit },
     { HX_TUPLE, check_tuple },
-    { HX_INDEX, check_index_pending },
-    { HX_SLICEOP, check_index_pending },
+    { HX_INDEX, check_index },
+    { HX_SLICEOP, check_slice_pending },
     { HX_BORROW, check_borrow },
     { HX_TRY, check_try_pending },
     { HX_DEREF, check_deref },
@@ -99,15 +100,17 @@ static void dyn_omitted_local(Tc *tc, HirExpr *e) {
         d->ty = tc->dyn->omitted(tc->dyn->self, tc, d);
 }
 
-/* Index and slice expressions are M3d's rows (D06/D07).  Until they land, type
-   the operands and report the gap, so the tree stays typed and the verifier has
-   nothing to abort on. */
-static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex) {
+/* Range indexing is D08's row; until it lands, type the operands and report
+   the gap, so the tree stays typed and the verifier has nothing to abort on.
+   Plain `x[k]` is D06's check_index, declared in sugar.h. */
+static const Type *check_slice_pending(Tc *tc, HirExpr *e, const Expect *ex) {
     (void)ex;
     if (e->a)
         (void)check_expr(tc, e->a, NULL);
     if (e->b)
         (void)check_expr(tc, e->b, NULL);
+    if (e->c)
+        (void)check_expr(tc, e->c, NULL);
     e->ty = ty_err(tc->tctx);
     return tc_err(tc, e->pos, E_399,
                   "index expressions are not implemented yet (M3d)");
