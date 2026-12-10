@@ -156,11 +156,14 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
         return wrap(tc, e, CO_REBORROW, want);
 
     if (!tc->infer) {
+        char as[192], bs[192];
+
         if (ty_prune(have)->shape == ty_prune(want)->shape)
             return have;
+        ty_str_buf(tc->tctx, ty_prune(have), as, sizeof as);
+        ty_str_buf(tc->tctx, ty_prune(want), bs, sizeof bs);
         return tc_err(tc, e->pos, E_300, "type mismatch: cannot unify '%s' with '%s'",
-                      ty_kind_name(ty_prune(have)->kind),
-                      ty_kind_name(ty_prune(want)->kind));
+                      as, bs);
     }
 
     if (!infer_unify(tc->infer, have, want, (InferOrigin){ e->pos, "coercion" })) {

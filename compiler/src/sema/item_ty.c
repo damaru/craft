@@ -292,6 +292,30 @@ const Type *tc_item_alias(Tc *tc, HirDef *it) {
     return t;
 }
 
+/* Whether M3 can type this initialiser on its own.  The CT stage handles the
+   rest (`T.max_value()`, `eval(x)`, calls into `fn @`, sizeof in CT positions),
+   and re-checking those here would report E308/E300 against constructs the
+   typer has no rule for. */
+static bool m3_typeable(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_INT: case HX_FLOAT: case HX_STR: case HX_CHAR:
+    case HX_BOOL: case HX_DURATION: case HX_NULL:
+        return true;
+    case HX_UNARY:
+        return m3_typeable(e->a);
+    case HX_BINARY:
+        return m3_typeable(e->a) && m3_typeable(e->b);
+    case HX_CAST:
+        return m3_typeable(e->a);
+    case HX_LOCAL: case HX_DEF: case HX_QUAL:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void init_check(Tc *tc, HirDef *it, const Type *want) {
     HirExpr *e = it->as.cnst.init;
 
@@ -303,6 +327,11 @@ static void init_check(Tc *tc, HirDef *it, const Type *want) {
         ex.ty = want;
         ex.cx = CX_VALUE;
         (void)check_expr(tc, e, &ex);
+        /* The expectation is a hint to the checker; the initialiser must
+           actually have that type. */
+        if (e->ty && e->ty->kind != TY_ERR && !(e->ty->flags & TF_HAS_ERR) &&
+            want->kind != TY_ERR && !(want->flags & TF_HAS_ERR))
+            (void)tc_coerce(tc, e, want);
     } else {
         (void)check_expr(tc, e, NULL);
         it->ty = e->ty;
@@ -323,21 +352,16 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
                         tyctx_sym_str(tc->tctx, it->name));
     if (t) {
         it->ty = t;
-        /* The CT stage evaluates initialisers, but its value alone does not
-           prove the written literal fits the declared type: `const N: u8 =
-           300;` must be E313 at top level too.  A literal initialiser is
-           re-checked here; anything else is left to the CT stage so a
-           compile-time failure is not reported twice. */
-        if (!it->as.cnst.cval)
+        /* The initialiser is typed against the declared type whenever M3 can
+           type it: the CT stage's value alone does not prove the written
+           expression has that type, so `const N: i32 = true;` must be E300 and
+           `const N: u8 = 300;` must be E313.  CT-only forms (calls, member
+           access on a type, sizeof) stay the CT stage's business. */
+        if (!it->as.cnst.cval || m3_typeable(it->as.cnst.init))
             init_check(tc, it, t);
-        else if (it->as.cnst.init &&
-                 (it->as.cnst.init->kind == HX_INT ||
-                  it->as.cnst.init->kind == HX_FLOAT ||
-                  (it->as.cnst.init->kind == HX_UNARY &&
-                   it->as.cnst.init->a &&
-                   (it->as.cnst.init->a->kind == HX_INT ||
-                    it->as.cnst.init->a->kind == HX_FLOAT))))
-            init_check(tc, it, t);
+        /* A CT-only initialiser is left entirely to the CT stage: typing it
+           here reports E308 on `u8.max_value()` and E300 on `eval(x)`, which
+           are legal compile-time forms the typer has no rule for. */
         if (!it->as.cnst.init) {
             bool provided = it->unit && it->unit->provided;
 
