@@ -332,6 +332,22 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         const ConstTerm *len = ht->len ? cterm_of(tc, ht->len) : NULL;
 
         if (!len) {
+            /* The length expression is part of the reachable graph; if it is
+               left untyped, hir_verify_core aborts on it and the real
+               diagnostic (E606 for a demand cycle, or E300 here) is lost. */
+            if (ht->len && !ht->len->ty)
+                (void)check_expr(tc, (HirExpr *)(void *)ht->len, NULL);
+            if (ht->len && ht->len->ty &&
+                (ht->len->ty->kind == TY_ERR || (ht->len->ty->flags & TF_HAS_ERR) ||
+                 /* a const whose own initialiser failed has no value: the
+                    real diagnostic is on the initialiser, not here */
+                 (ht->len->def && ht->len->def->kind == DK_CONST &&
+                  ht->len->def->state == DS_ERROR))) {
+                /* The length already failed to type: do not add a second,
+                   misleading "not a compile-time constant" diagnostic. */
+                r = ht->len->ty;
+                break;
+            }
             r = tc_err(tc, ht->pos, E_300,
                        "array length is not a compile-time constant; write '[]T' for a slice");
             break;

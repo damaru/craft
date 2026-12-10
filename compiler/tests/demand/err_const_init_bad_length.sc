@@ -1,5 +1,5 @@
-// expect: E300 line 2 col 16
-// xfail: safec aborts in hir_verify_core ("reachable expression kind 9 has no type") instead of reporting a type error in the const initializer demanded by the array length
+// expect: E300 line 5 col 17
+// expect: E300 line 6 col 18
 // The array length demands LEN while Buf's type is resolved; LEN's
 // initializer has the wrong type for its declared type.
 struct Buf { a: [LEN]i32, }
