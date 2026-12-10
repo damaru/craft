@@ -1,3 +1,5 @@
+#include "sema/closure.h"
+
 #include "sema/tc.h"
 
 #include <stdio.h>
@@ -194,6 +196,14 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->a->pos, E_308,
                       "a type is not a value and cannot be called");
+    }
+
+    /* M3c C11: a prelude builtin has its own argument table and typing rule,
+       keyed by the declaration name; builtin.c owns the check. */
+    if (item && def && def->unit && def->unit->provided &&
+        builtin_lookup(def->name)) {
+        e->a->ty = sig_of(tc, def);
+        return check_builtin_call(tc, e, ex);
     }
 
     if (item) {
