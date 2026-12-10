@@ -1,0 +1,240 @@
+#include "sema/tc.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "base/codes.h"
+#include "sema/hir_core.h"
+
+/* M3b B24: calls.  The callee is a function item (HX_DEF/HX_QUAL), a value of
+   function type, or a closure value (ref/mut/own/gc of a function type).  An
+   item is typed through sig_callee before its first caller (D6); a generic
+   callee and a callee that still has free scheme variables go to
+   TcGenHooks.call, and DynHooks.call is consulted first when installed.
+   Arguments and receivers route through tc_coerce (the convention of B12);
+   the call's own result is not coerced, assignment and initialisation do that.
+   A diverging callee yields void and creates no equality obligation (Q149). */
+
+static bool fn_kind(DefKind k) {
+    return k == DK_FN || k == DK_METHOD || k == DK_FOREIGN_FN;
+}
+
+static bool has_err(const Type *t) {
+    return t && (t->flags & TF_HAS_ERR);
+}
+
+/* A declaration that names a type rather than a value: calling it is E308. */
+static bool type_kind(DefKind k) {
+    switch (k) {
+    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
+    case DK_ALIAS: case DK_FOREIGN_TYPE: case DK_TPARAM: case DK_CPARAM:
+    case DK_LPARAM: case DK_REQ:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool generic_fn(const HirDef *fn) {
+    if (fn->as.fn.gen.params.n)
+        return true;
+    for (uint32_t i = 0; i < fn->as.fn.params.n; i++) {
+        DefKind k = fn->as.fn.params.v[i]->kind;
+
+        if (k == DK_TPARAM || k == DK_CPARAM || k == DK_LPARAM)
+            return true;
+    }
+    return false;
+}
+
+/* D6: a scheme variable that the callee's body did not solve is left for M4,
+   which means the call has to go through the generic call hook. */
+static bool has_scheme(const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return false;
+    if (t->kind == TY_VAR)
+        return t->var && t->var->scheme;
+    switch (t->kind) {
+    case TY_PTR: case TY_CONST: case TY_OWN: case TY_GC: case TY_REF: case TY_MUT:
+    case TY_SLICE: case TY_SLICE_MUT: case TY_ARRAY: case TY_VEC: case TY_MASK:
+        return has_scheme(t->elem);
+    case TY_TUPLE: case TY_FN: case TY_ADT: case TY_DYN:
+        for (uint32_t i = 0; i < t->n; i++)
+            if (has_scheme(t->kids[i]))
+                return true;
+        return t->kind == TY_FN && has_scheme(t->elem);
+    default:
+        return false;
+    }
+}
+
+/* The function type behind a callable value: a function type, or one of the
+   four closure constructors applied to one (Q123). */
+static const Type *fn_part(const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return NULL;
+    if (t->kind == TY_FN)
+        return t;
+    if (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_OWN ||
+        t->kind == TY_GC) {
+        const Type *u = ty_prune(t->elem);
+
+        if (u && u->kind == TY_FN)
+            return u;
+    }
+    return NULL;
+}
+
+static bool prelude_diverges(Tc *tc, const HirDef *d) {
+    const char *n;
+
+    if (!d || !d->name)
+        return false;
+    n = intern_str(tc->names, d->name, NULL);
+    return strcmp(n, "trap") == 0 || strcmp(n, "unreachable") == 0 ||
+           strcmp(n, "longjmp") == 0;
+}
+
+static const Type *not_callable(Tc *tc, HirExpr *e, const Type *t) {
+    char ts[192];
+
+    if (has_err(t)) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
+    }
+    e->ty = ty_err(tc->tctx);
+    if (t) {
+        ty_str_buf(tc->tctx, t, ts, sizeof ts);
+        return tc_err(tc, e->pos, E_308,
+                      "a value of type '%s' cannot be called", ts);
+    }
+    return tc_err(tc, e->pos, E_308, "this expression cannot be called");
+}
+
+/* A type in argument position is E308: a value is expected (Requirement 29). */
+static void check_arg(Tc *tc, HirExpr *arg, const Type *want) {
+    if (!arg)
+        return;
+    if (arg->kind == HX_TYPE) {
+        arg->ty = ty_err(tc->tctx);
+        (void)tc_err(tc, arg->pos, E_308,
+                     "a type was given where a value is expected");
+        return;
+    }
+    (void)tc_coerce(tc, arg, want);
+}
+
+/* Check the argument list against a function type.  `bad` reports an arity or
+   argument-kind failure so the call's own type stays TY_ERR. */
+static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool *bad) {
+    uint32_t want = ft->n;
+    uint32_t have = e->list.n;
+    bool variadic = (ft->aux & FN_VARIADIC) != 0;
+
+    if (have != want && !(variadic && have > want)) {
+        char msg[128];
+
+        if (variadic)
+            snprintf(msg, sizeof msg, "call expects at least %u argument%s, found %u",
+                     (unsigned)want, want == 1 ? "" : "s", (unsigned)have);
+        else
+            snprintf(msg, sizeof msg, "call expects %u argument%s, found %u",
+                     (unsigned)want, want == 1 ? "" : "s", (unsigned)have);
+        *bad = true;
+        (void)tc_err(tc, e->pos, E_300, "%s", msg);
+    }
+
+    for (uint32_t i = 0; i < have; i++) {
+        HirExpr *arg = e->list.v[i];
+
+        if (i < want)
+            check_arg(tc, arg, ft->kids[i]);
+        else
+            (void)check_expr(tc, arg, NULL);
+        if (arg && has_err(arg->ty))
+            *bad = true;
+    }
+    for (uint32_t i = have; i < want; i++)
+        *bad = true;
+}
+
+const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
+    const Type *ct;
+    const Type *ft;
+    const Type *rt;
+    HirDef *def = NULL;
+    bool item = false;
+    bool gen = false;
+    bool diverges = false;
+    bool bad = false;
+
+    if (!tc || !e)
+        return NULL;
+    if (!e->a) {
+        e->ty = ty_err(tc->tctx);
+        return tc_err(tc, e->pos, E_399, "call without a callee");
+    }
+
+    if (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) {
+        def = e->a->def;
+        item = def && fn_kind(def->kind);
+    }
+    if (e->a->kind == HX_TYPE || (def && type_kind(def->kind))) {
+        e->ty = ty_err(tc->tctx);
+        return tc_err(tc, e->a->pos, E_308,
+                      "a type is not a value and cannot be called");
+    }
+
+    if (item) {
+        gen = generic_fn(def);
+        ct = gen ? sig_of(tc, def) : sig_callee(tc, def, e->a->pos);
+        diverges = (def->flags & DF_DIVERGES) != 0 || prelude_diverges(tc, def);
+    } else {
+        ct = check_expr(tc, e->a, NULL);
+    }
+    if (!ct) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
+    }
+    if (has_err(ct)) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
+    }
+    /* A named callee is a value too; the verifier requires every reachable
+       expression to carry a type. */
+    e->a->ty = ct;
+
+    if (tc->dyn && tc->dyn->call) {
+        rt = tc->dyn->call(tc->dyn->self, tc, e, ct);
+        if (rt) {
+            e->ty = rt;
+            return rt;
+        }
+    }
+
+    if (item && (gen || has_scheme(ct) || (def->flags2 & F2_NEEDS_GENERALISE))) {
+        if (tc->gen && tc->gen->call) {
+            rt = tc->gen->call(tc->gen->self, tc, e, ex);
+            if (rt) {
+                e->ty = rt;
+                return rt;
+            }
+        }
+    }
+
+    ft = fn_part(ct);
+    if (!ft)
+        return not_callable(tc, e, ct);
+
+    check_args(tc, e, ft, &bad);
+    if (bad) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
+    }
+
+    rt = diverges ? ty_prim(tc->tctx, P_VOID) : ft->elem;
+    e->ty = rt;
+    return rt;
+}
