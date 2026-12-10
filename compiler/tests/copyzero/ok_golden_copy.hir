@@ -1,0 +1,11 @@
+struct C
+  n : i32
+  b : bool
+fn reads(a: i32, s: C, t: (i32, bool), arr: [2]i32, p: gc(i32), r: ref(_, i32)) -> i32
+  let (bind x : i32) : ? = (local a copy) : i32
+  let (bind y : C) : ? = (local s copy) : C
+  let (bind u : (i32, bool)) : ? = (local t copy) : (i32, bool)
+  let (bind v : [2]i32) : ? = (local arr copy) : [2]i32
+  let (bind w : gc(i32)) : ? = (local p copy) : gc(i32)
+  let (bind z : ref(_, i32)) : ? = (local r copy) : ref(_, i32)
+  return (local x copy) : i32

@@ -179,14 +179,21 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         apply_item_pragmas(s, d, n);
         return d;
     case NK_STRUCT:
-        d = build_agg(s, sc, n, DK_STRUCT);
-        return declare(s, sc, d);
     case NK_UNION:
-        d = build_agg(s, sc, n, DK_UNION);
-        return declare(s, sc, d);
+        d = build_agg(s, sc, n, n->kind == NK_STRUCT ? DK_STRUCT : DK_UNION);
+        d = declare(s, sc, d);
+        /* Aggregate pragmas set PR_* on the declaration: adt_host derives
+           ADF_NO_COPY / ADF_NONEXH_OUTSIDE from them and the layout layer
+           reads PR_PACKED / PR_ALIGN.  They used to be applied only to
+           functions and const/var items, so a locally declared aggregate
+           silently ignored pragma(packed) and pragma(no_copy). */
+        apply_item_pragmas(s, d, n);
+        return d;
     case NK_ENUM:
         d = build_enum(s, sc, n);
-        return declare(s, sc, d);
+        d = declare(s, sc, d);
+        apply_item_pragmas(s, d, n);
+        return d;
     case NK_TYPE_ALIAS:
         d = hdef_new(s, DK_ALIAS, n->name, node_pos(n), sc->unit);
         d->ast = n;

@@ -6,7 +6,7 @@
 #include "scope.h"
 #include "ast_view.h"
 
-typedef enum { P_FILE, P_FN, P_FN_VALUE, P_ANY_ITEM } PPlace;
+typedef enum { P_FILE, P_FN, P_FN_VALUE, P_AGG, P_ANY_ITEM } PPlace;
 
 typedef struct PragmaRow {
     const char *name;
@@ -27,6 +27,13 @@ static const PragmaRow rows[] = {
     { "naked",       P_FN,      PA_NAKED, 0 },
     { "interrupt",   P_FN,      PA_INTERRUPT, 0 },
     { "section",     P_FN_VALUE, 0, 0 },
+    /* Aggregate pragmas (Q201): they set PR_* bits on the declaration so
+       adt_host and the layout layer can read them. */
+    { "packed",      P_AGG,     PR_PACKED, 0 },
+    { "align",       P_AGG,     PR_ALIGN, 0 },
+    { "non_exhaustive", P_AGG,  PR_NON_EXHAUSTIVE, 0 },
+    { "no_copy",     P_AGG,     PR_NO_COPY, 0 },
+    { "comptime_type_args", P_AGG, PR_COMPTIME_TYPE_ARGS, 0 },
     { "weak",        P_FN_VALUE, PA_WEAK, 0 },
     { "used",        P_FN_VALUE, PA_USED, 0 },
     { NULL, 0, 0, 0 }
@@ -179,6 +186,50 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                       intern_str(s->in, name, NULL));
             return 1;
         }
+    }
+    if (row->place == P_AGG) {
+        uint32_t *prag;
+        uint64_t *alignp = NULL;
+        NodeList args = pragma_args(p);
+        uint64_t align = 0;
+
+        if (!d)
+            return 0;
+        if (d->kind == DK_STRUCT || d->kind == DK_UNION) {
+            prag = &d->as.agg.pragmas;
+            alignp = &d->as.agg.align;
+        } else if (d->kind == DK_ENUM) {
+            prag = &d->as.en.pragmas;
+        } else {
+            sema_diag(s, SEV_ERROR, 206, node_pos(p), 0, "'%s' does not apply here",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+        if (row->attr == PR_ALIGN) {
+            /* pragma(align(N)): N must be a positive power of two. */
+            if (args.n != 1 || args.v[0]->kind != NK_INT) {
+                bad_args(s, name, p);
+                return 1;
+            }
+            align = args.v[0]->val;
+            if (align == 0 || align > 4096 || (align & (align - 1)) != 0) {
+                sema_diag(s, SEV_ERROR, 208, node_pos(p), 0,
+                          "alignment must be a power of two in 1..4096");
+                return 1;
+            }
+        } else if (args.n) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        if (*prag & row->attr) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+        *prag |= row->attr;
+        if (alignp)
+            *alignp = align;
+        return 0;
     }
     if (row->attr) {
         if (d->attrs.flags & row->attr) {
