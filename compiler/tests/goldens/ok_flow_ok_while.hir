@@ -1,0 +1,7 @@
+fn g(b: bool) -> i32
+  let (bind x : i32) : ? = (lit 0) : i32
+  while (local b copy) : bool
+    if (binop == (local x copy) : i32 (lit 3) : i32) : bool
+      break
+    (assign = (local x) : i32 (binop + (local x copy) : i32 (lit 1) : i32) : i32)
+  return (local x copy) : i32

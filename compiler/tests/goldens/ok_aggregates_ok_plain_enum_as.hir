@@ -1,0 +1,8 @@
+enum Mode
+  variant Idle
+  variant Run
+  variant Stop
+fn code(m: Mode) -> u8
+  return (cast (local m copy) : Mode as u8) : u8
+fn wide(m: Mode) -> i32
+  return (cast (local m copy) : Mode as i32) : i32

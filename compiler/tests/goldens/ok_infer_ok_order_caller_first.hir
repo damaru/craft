@@ -1,0 +1,4 @@
+fn g() -> i32
+  return (call (def add1) : (i32) -> i32 (lit 41) : i32) : i32
+fn add1(x: i32) -> i32
+  return (binop + (local x copy) : i32 (lit 1) : i32) : i32

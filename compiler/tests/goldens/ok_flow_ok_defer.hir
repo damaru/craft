@@ -1,0 +1,4 @@
+fn g() -> Result(i32, i32)
+  defer
+  defer
+  return (variant Result#0 (lit 1) : i32) : Result(i32, i32)

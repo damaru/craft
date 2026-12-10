@@ -1,0 +1,11 @@
+const dec : i32 = (lit 42) : i32
+const hex : u32 = (lit 255) : u32
+const oct : u8 = (lit 15) : u8
+const bin : u16 = (lit 170) : u16
+const neg : i8 = (unop - (lit 128) : i8) : i8
+const dur : u64 = (lit 5000ms) : u64
+fn def() -> i32
+  let (bind d : i32) : ? = (lit 7) : i32
+  let (bind f1 : f32) : ? = (lit 0.1) : f32
+  let (bind f2 : f64) : ? = (lit 2.5e-3) : f64
+  return (local d copy) : i32

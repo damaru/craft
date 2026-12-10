@@ -1,0 +1,48 @@
+fn i8ops(a: i8, b: i8) -> i8
+  let (bind x : i8) : ? = (binop + (local a copy) : i8 (local b copy) : i8) : i8
+  let (bind y : i8) : ? = (binop - (local a copy) : i8 (local b copy) : i8) : i8
+  let (bind z : i8) : ? = (binop * (local a copy) : i8 (local b copy) : i8) : i8
+  let (bind w : i8) : ? = (binop / (local a copy) : i8 (local b copy) : i8) : i8
+  return (binop + (binop + (binop + (binop + (local x copy) : i8 (local y copy) : i8) : i8 (local z copy) : i8) : i8 (local w copy) : i8) : i8 (binop % (local a copy) : i8 (local b copy) : i8) : i8) : i8
+fn i16ops(a: i16, b: i16) -> i16
+  let (bind x : i16) : ? = (binop + (local a copy) : i16 (local b copy) : i16) : i16
+  let (bind y : i16) : ? = (binop - (local a copy) : i16 (local b copy) : i16) : i16
+  let (bind z : i16) : ? = (binop * (local a copy) : i16 (local b copy) : i16) : i16
+  let (bind w : i16) : ? = (binop / (local a copy) : i16 (local b copy) : i16) : i16
+  return (binop + (binop + (binop + (binop + (local x copy) : i16 (local y copy) : i16) : i16 (local z copy) : i16) : i16 (local w copy) : i16) : i16 (binop % (local a copy) : i16 (local b copy) : i16) : i16) : i16
+fn i32ops(a: i32, b: i32) -> i32
+  let (bind x : i32) : ? = (binop + (local a copy) : i32 (local b copy) : i32) : i32
+  let (bind y : i32) : ? = (binop - (local a copy) : i32 (local b copy) : i32) : i32
+  let (bind z : i32) : ? = (binop * (local a copy) : i32 (local b copy) : i32) : i32
+  let (bind w : i32) : ? = (binop / (local a copy) : i32 (local b copy) : i32) : i32
+  return (binop + (binop + (binop + (binop + (local x copy) : i32 (local y copy) : i32) : i32 (local z copy) : i32) : i32 (local w copy) : i32) : i32 (binop % (local a copy) : i32 (local b copy) : i32) : i32) : i32
+fn i64ops(a: i64, b: i64) -> i64
+  let (bind x : i64) : ? = (binop + (local a copy) : i64 (local b copy) : i64) : i64
+  let (bind y : i64) : ? = (binop - (local a copy) : i64 (local b copy) : i64) : i64
+  let (bind z : i64) : ? = (binop * (local a copy) : i64 (local b copy) : i64) : i64
+  let (bind w : i64) : ? = (binop / (local a copy) : i64 (local b copy) : i64) : i64
+  return (binop + (binop + (binop + (binop + (local x copy) : i64 (local y copy) : i64) : i64 (local z copy) : i64) : i64 (local w copy) : i64) : i64 (binop % (local a copy) : i64 (local b copy) : i64) : i64) : i64
+fn u8ops(a: u8, b: u8) -> u8
+  let (bind x : u8) : ? = (binop + (local a copy) : u8 (local b copy) : u8) : u8
+  let (bind y : u8) : ? = (binop - (local a copy) : u8 (local b copy) : u8) : u8
+  let (bind z : u8) : ? = (binop * (local a copy) : u8 (local b copy) : u8) : u8
+  let (bind w : u8) : ? = (binop / (local a copy) : u8 (local b copy) : u8) : u8
+  return (binop + (binop + (binop + (binop + (local x copy) : u8 (local y copy) : u8) : u8 (local z copy) : u8) : u8 (local w copy) : u8) : u8 (binop % (local a copy) : u8 (local b copy) : u8) : u8) : u8
+fn u16ops(a: u16, b: u16) -> u16
+  let (bind x : u16) : ? = (binop + (local a copy) : u16 (local b copy) : u16) : u16
+  let (bind y : u16) : ? = (binop - (local a copy) : u16 (local b copy) : u16) : u16
+  let (bind z : u16) : ? = (binop * (local a copy) : u16 (local b copy) : u16) : u16
+  let (bind w : u16) : ? = (binop / (local a copy) : u16 (local b copy) : u16) : u16
+  return (binop + (binop + (binop + (binop + (local x copy) : u16 (local y copy) : u16) : u16 (local z copy) : u16) : u16 (local w copy) : u16) : u16 (binop % (local a copy) : u16 (local b copy) : u16) : u16) : u16
+fn u32ops(a: u32, b: u32) -> u32
+  let (bind x : u32) : ? = (binop + (local a copy) : u32 (local b copy) : u32) : u32
+  let (bind y : u32) : ? = (binop - (local a copy) : u32 (local b copy) : u32) : u32
+  let (bind z : u32) : ? = (binop * (local a copy) : u32 (local b copy) : u32) : u32
+  let (bind w : u32) : ? = (binop / (local a copy) : u32 (local b copy) : u32) : u32
+  return (binop + (binop + (binop + (binop + (local x copy) : u32 (local y copy) : u32) : u32 (local z copy) : u32) : u32 (local w copy) : u32) : u32 (binop % (local a copy) : u32 (local b copy) : u32) : u32) : u32
+fn u64ops(a: u64, b: u64) -> u64
+  let (bind x : u64) : ? = (binop + (local a copy) : u64 (local b copy) : u64) : u64
+  let (bind y : u64) : ? = (binop - (local a copy) : u64 (local b copy) : u64) : u64
+  let (bind z : u64) : ? = (binop * (local a copy) : u64 (local b copy) : u64) : u64
+  let (bind w : u64) : ? = (binop / (local a copy) : u64 (local b copy) : u64) : u64
+  return (binop + (binop + (binop + (binop + (local x copy) : u64 (local y copy) : u64) : u64 (local z copy) : u64) : u64 (local w copy) : u64) : u64 (binop % (local a copy) : u64 (local b copy) : u64) : u64) : u64

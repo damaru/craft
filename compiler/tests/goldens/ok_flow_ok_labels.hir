@@ -1,0 +1,2 @@
+fn g(b: bool) -> void
+  label outer

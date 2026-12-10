@@ -1,0 +1,4 @@
+fn f() -> i32
+  return (lit 1) : i32
+fn g() -> i32
+  return (call (def f) : () -> i32) : i32

@@ -1,0 +1,6 @@
+fn s8(a: i8, b: i8) -> i8
+  return (binop | (binop & (local a copy) : i8 (local b copy) : i8) : i8 (binop ^ (local a copy) : i8 (local b copy) : i8) : i8) : i8
+fn u64bits(a: u64, b: u64) -> u64
+  return (binop ^ (unop ~ (binop & (local a copy) : u64 (local b copy) : u64) : u64) : u64 (binop | (local a copy) : u64 (local b copy) : u64) : u64) : u64
+fn u16bits(a: u16, b: u16) -> u16
+  return (binop | (binop & (local a copy) : u16 (local b copy) : u16) : u16 (binop ^ (local a copy) : u16 (local b copy) : u16) : u16) : u16

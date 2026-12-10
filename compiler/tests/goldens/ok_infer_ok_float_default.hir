@@ -1,0 +1,4 @@
+fn f() -> f64
+  return (lit 1.5) : f64
+fn g() -> f64
+  return (call (def f) : () -> f64) : f64

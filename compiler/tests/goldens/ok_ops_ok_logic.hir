@@ -1,0 +1,6 @@
+fn f(a: bool, b: bool) -> bool
+  return (binop && (local a copy) : bool (local b copy) : bool) : bool
+fn g(a: bool, b: bool) -> bool
+  return (binop || (local a copy) : bool (local b copy) : bool) : bool
+fn h(a: bool, b: bool) -> bool
+  return (binop || (unop ! (binop && (local a copy) : bool (local b copy) : bool) : bool) : bool (unop ! (local a copy) : bool) : bool) : bool

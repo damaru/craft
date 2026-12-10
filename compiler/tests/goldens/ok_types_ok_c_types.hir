@@ -1,0 +1,8 @@
+fn add(a: c_int, b: c_int) -> c_int
+  return (binop + (local a copy) : c_int (local b copy) : c_int) : c_int
+fn eq(a: c_long, b: c_long) -> bool
+  return (binop == (local a copy) : c_long (local b copy) : c_long) : bool
+fn mul(a: c_uint) -> c_uint
+  return (binop * (local a copy) : c_uint (local a copy) : c_uint) : c_uint
+fn not(a: c_ulong) -> c_ulong
+  return (unop ~ (local a copy) : c_ulong) : c_ulong

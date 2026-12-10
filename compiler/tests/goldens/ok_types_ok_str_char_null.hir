@@ -1,0 +1,7 @@
+fn f(s: str(_), c: char) -> bool
+  let (bind t : str(_)) : ? = (lit "text") : str(static)
+  let (bind raw : str(_)) : ? = (lit "raw \"x\"") : str(static)
+  let (bind nl : str(_)) : ? = (lit "a\x0ab") : str(static)
+  let (bind p : ptr(i32)) : ? = (coerce null (null) : ptr(i32)) : ptr(i32)
+  let (bind q : ptr(u8)) : ? = (coerce null (null) : ptr(u8)) : ptr(u8)
+  return (binop && (binop && (binop == (local c copy) : char (lit '\u{61}') : char) : bool (binop == (local p copy) : ptr(i32) (null) : ptr(i32)) : bool) : bool (binop == (local q copy) : ptr(u8) (null) : ptr(u8)) : bool) : bool

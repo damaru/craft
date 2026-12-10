@@ -89,12 +89,12 @@ mode_exec() {
         # the unit path (e.g. --dump-sci) stays free of absolute paths and
         # independent of the caller's working directory.
         me_bin=$me_safec
-        # The dump decides which command owns it: the typed HIR dump needs
-        # the type checker, the interface dump is written by compile.
-        # Only the typed HIR dump needs a command (it is produced by the
-        # checker); every other dump keeps the historical bare invocation.
+        # The typed HIR dump is produced by the checker and goes to stdout
+        # (`--dump-hir -`); every other dump keeps the historical bare form,
+        # because `--dump-sci` belongs to compile and the runner's own
+        # fixtures drive a fake compiler that expects no command at all.
         case $me_dump in
-        hir)  me_cmd=check ;;
+        hir)  me_cmd='check --dump-hir -' ;;
         *)    me_cmd= ;;
         esac
         case $me_bin in
@@ -103,8 +103,13 @@ mode_exec() {
         esac
         (
             cd "$(dirname "$me_src")" || exit 1
-            # shellcheck disable=SC2086
-            "$me_bin" --dump-"$me_dump" $me_inc $me_cmd "$@" "$(basename "$me_src")"
+            if [ -n "$me_cmd" ]; then
+                # shellcheck disable=SC2086
+                "$me_bin" $me_cmd $me_inc "$@" "$(basename "$me_src")"
+            else
+                # shellcheck disable=SC2086
+                "$me_bin" --dump-"$me_dump" $me_inc "$@" "$(basename "$me_src")"
+            fi
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         return 0

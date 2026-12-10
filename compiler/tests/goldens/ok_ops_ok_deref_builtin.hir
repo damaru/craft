@@ -1,0 +1,12 @@
+fn d_ref(r: ref(_, i32)) -> i32
+  return (deref (local r copy) : ref(_, i32)) : i32
+fn d_mut(m: mut(_, i32)) -> i32
+  return (deref (local m move) : mut(_, i32)) : i32
+fn d_own(o: own(i32)) -> i32
+  return (deref (local o move) : own(i32)) : i32
+fn d_gc(g: gc(i32)) -> i32
+  return (deref (local g copy) : gc(i32)) : i32
+fn d_ptr(p: ptr(i32)) -> i32
+  return (deref (local p copy) : ptr(i32)) : i32
+fn d_const_ptr(p: ptr(const(i32))) -> i32
+  return (deref (local p copy) : ptr(const(i32))) : i32

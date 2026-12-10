@@ -1,0 +1,6 @@
+fn g(b: bool) -> i32
+  return (if (local b copy) : bool (block
+    (lit 1) : i32
+  ) : i32 (block
+    (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void
+  ) : i32) : i32

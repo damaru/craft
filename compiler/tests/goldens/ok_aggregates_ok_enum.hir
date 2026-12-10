@@ -1,0 +1,12 @@
+enum Shape
+  variant Dot
+  variant Circle(i32)
+  variant Rect(i32, i32)
+fn dot() -> Shape
+  return (variant Shape#0) : Shape
+fn circle() -> Shape
+  return (variant Shape#1 (lit 1) : i32) : Shape
+fn rect() -> Shape
+  return (variant Shape#2 (lit 2) : i32 (lit 3) : i32) : Shape
+fn as_shape() -> Shape
+  return (variant Shape#1 (lit 4) : i32) : Shape

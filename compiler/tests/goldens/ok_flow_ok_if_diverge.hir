@@ -1,0 +1,5 @@
+fn g(b: bool) -> i32
+  if (local b copy) : bool
+    return (lit 1) : i32
+  else
+    return (lit 2) : i32

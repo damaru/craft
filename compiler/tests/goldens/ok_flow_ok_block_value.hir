@@ -1,0 +1,5 @@
+fn g() -> i32
+  let (bind x : i32) : ? = (block
+    (lit 1) : i32
+  ) : i32
+  return (local x copy) : i32

@@ -1,0 +1,10 @@
+fn u8l(a: u8, n: u32) -> u8
+  return (binop << (local a copy) : u8 (local n copy) : u32) : u8
+fn u8r(a: u8, n: u32) -> u8
+  return (binop >> (local a copy) : u8 (local n copy) : u32) : u8
+fn i64l(a: i64, n: u8) -> i64
+  return (binop << (local a copy) : i64 (local n copy) : u8) : i64
+fn i64r(a: i64, n: u8) -> i64
+  return (binop >> (local a copy) : i64 (local n copy) : u8) : i64
+fn edge(a: u8) -> u8
+  return (binop << (local a copy) : u8 (lit 7) : i32) : u8

@@ -1,0 +1,8 @@
+fn ok() -> Result(void, bool)
+  return (variant Result#0) : Result(void, bool)
+fn err() -> Result(void, bool)
+  return (variant Result#1 (lit true) : bool) : Result(void, bool)
+enum Wrap
+  variant Empty(T)
+fn wrap() -> Wrap(void)
+  return (variant Wrap#0) : Wrap(void)

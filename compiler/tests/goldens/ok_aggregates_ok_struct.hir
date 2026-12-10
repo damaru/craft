@@ -1,0 +1,12 @@
+struct Cfg
+  flag : bool
+  n : i32
+struct Empty
+fn written() -> Cfg
+  return (structlit Cfg flag=(lit true) : bool n=(lit 3) : i32) : Cfg
+fn omitted() -> Cfg
+  return (structlit Cfg flag=(lit true) : bool) : Cfg
+fn empty() -> Cfg
+  return (structlit Cfg) : Cfg
+fn unit() -> Empty
+  return (structlit Empty) : Empty

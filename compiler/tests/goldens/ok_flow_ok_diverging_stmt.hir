@@ -1,0 +1,7 @@
+fn fatal() -> void
+  (call (def trap) : (str(_)) -> void (lit "fatal") : str(static)) : void
+fn g(b: bool) -> void
+  if (local b copy) : bool
+    (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void
+  (call (def fatal) : () -> void) : void
+  (call (def unreachable) : () -> void) : void
