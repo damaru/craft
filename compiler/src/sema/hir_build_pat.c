@@ -1,8 +1,21 @@
 #include "resolve.h"
 
+#include "base/vec.h"
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+
+/* Binders of an or-pattern are one declaration: an alternative may bind the
+   name (and so reuse the first alternative's HirDef) only when it is a
+   sibling alternative, never twice inside the same alternative subtree. */
+typedef struct Branch Branch;
+struct Branch { const Branch *up; };
+
+typedef struct OrBind { Sym name; HirDef *def; const Branch *at; } OrBind;
+typedef VEC(OrBind) OrBinds;
+
+static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
+                         const Branch *br);
 
 static HirPat *mk(Sema *s, uint32_t kind, const Node *n) {
     HirPat *p = arena_alloc(s->arena, sizeof *p);
@@ -13,16 +26,86 @@ static HirPat *mk(Sema *s, uint32_t kind, const Node *n) {
     return p;
 }
 
-static void kids(Sema *s, HirScope *sc, const NodeList *nl, HirPat *p) {
+static void kids(Sema *s, HirScope *sc, const NodeList *nl, HirPat *p,
+                 OrBinds *ob, const Branch *br) {
     if (!nl->n)
         return;
     p->kids = arena_alloc(s->arena, nl->n * sizeof *p->kids);
     p->n = nl->n;
     for (uint32_t i = 0; i < nl->n; i++)
-        p->kids[i] = hir_pat(s, sc, nl->v[i]);
+        p->kids[i] = pat_build(s, sc, nl->v[i], ob, br);
 }
 
-HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
+/* True when one path is a prefix of the other: both binders sit in the same
+   alternative subtree and the name is a duplicate. */
+static bool same_branch(const Branch *a, const Branch *b) {
+    size_t da = 0, db = 0;
+
+    for (const Branch *x = a; x; x = x->up)
+        da++;
+    for (const Branch *x = b; x; x = x->up)
+        db++;
+    while (da > db) {
+        a = a->up;
+        da--;
+    }
+    while (db > da) {
+        b = b->up;
+        db--;
+    }
+    for (; a && b; a = a->up, b = b->up)
+        if (a != b)
+            return false;
+    return true;
+}
+
+static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
+                        const Branch *br) {
+    HirPat *p;
+    HirDef *same = NULL;
+    HirDef *outer = NULL;
+    HirDef *d;
+
+    if (ob)
+        for (size_t i = 0; i < ob->n; i++)
+            if (ob->v[i].name == n->name) {
+                if (same_branch(ob->v[i].at, br))
+                    sema_diag(s, SEV_ERROR, 201, node_pos(n), 0,
+                              "'%s' is already declared here",
+                              intern_str(s->in, n->name, NULL));
+                d = ob->v[i].def;
+                ob->v[i].at = br;
+                goto done;
+            }
+    same = scope_member(sc, n->name);
+    for (HirScope *q = sc->parent; q && !outer; q = q->parent)
+        outer = scope_member(q, n->name);
+    if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
+        sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
+                  intern_str(s->in, n->name, NULL));
+        d = same;
+    } else {
+        if (outer)
+            sema_diag(s, SEV_ERROR, 201, node_pos(n), 0,
+                      "'%s' shadows an enclosing declaration",
+                      intern_str(s->in, n->name, NULL));
+        d = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
+        d->hyg = 0;
+        scope_declare(sc, d);
+    }
+    if (ob) {
+        OrBind b = { n->name, d, br };
+
+        vec_push(ob, b);
+    }
+done:
+    p = mk(s, HP_BIND, n);
+    p->def = d;
+    return p;
+}
+
+static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
+                         const Branch *br) {
     HirPat *p;
 
     if (!n)
@@ -30,30 +113,8 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
     switch (n->kind) {
     case NK_PAT_WILD:
         return mk(s, HP_WILD, n);
-    case NK_PAT_BIND: {
-        HirDef *same = scope_member(sc, n->name);
-        HirDef *outer = NULL;
-        HirDef *d;
-
-        for (HirScope *p = sc->parent; p && !outer; p = p->parent)
-            outer = scope_member(p, n->name);
-        if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
-            sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
-                      intern_str(s->in, n->name, NULL));
-            d = same;
-        } else {
-            if (outer)
-                sema_diag(s, SEV_ERROR, 201, node_pos(n), 0,
-                          "'%s' shadows an enclosing declaration",
-                          intern_str(s->in, n->name, NULL));
-            d = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
-            d->hyg = 0;
-            scope_declare(sc, d);
-        }
-        p = mk(s, HP_BIND, n);
-        p->def = d;
-        return p;
-    }
+    case NK_PAT_BIND:
+        return bind_pat(s, sc, n, ob, br);
     case NK_PAT_LIT:
         p = mk(s, HP_LIT, n);
         p->lit = hir_expr(s, sc, UINT32_MAX, n->a);
@@ -64,7 +125,7 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
         p = mk(s, HP_VARIANT, n);
         if (n->a && resolve_path(s, sc, UINT32_MAX, n->a, &rp) == 0)
             p->def = rp.def;
-        kids(s, sc, &n->list, p);
+        kids(s, sc, &n->list, p, ob, br);
         return p;
     }
     case NK_PAT_STRUCT: {
@@ -73,7 +134,7 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
         p = mk(s, HP_STRUCT, n);
         if (n->a && resolve_path(s, sc, UINT32_MAX, n->a, &rp) == 0)
             p->def = rp.def;
-        kids(s, sc, &n->list, p);
+        kids(s, sc, &n->list, p, ob, br);
         if (p->n) {
             p->fnames = arena_alloc(s->arena, p->n * sizeof *p->fnames);
             for (uint32_t i = 0; i < p->n; i++)
@@ -83,11 +144,25 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
     }
     case NK_PAT_TUPLE:
         p = mk(s, HP_TUPLE, n);
-        kids(s, sc, &n->list, p);
+        kids(s, sc, &n->list, p, ob, br);
         return p;
     case NK_PAT_OR:
         p = mk(s, HP_OR, n);
-        kids(s, sc, &n->list, p);
+        if (n->list.n) {
+            OrBinds local = { 0 };
+            OrBinds *tab = ob ? ob : &local;
+
+            p->kids = arena_alloc(s->arena, n->list.n * sizeof *p->kids);
+            p->n = n->list.n;
+            for (uint32_t i = 0; i < n->list.n; i++) {
+                Branch *frame = arena_alloc(s->arena, sizeof *frame);
+
+                frame->up = br;
+                p->kids[i] = pat_build(s, sc, n->list.v[i], tab, frame);
+            }
+            if (!ob)
+                vec_free(&local);
+        }
         return p;
     case NK_PAT_RANGE:
         p = mk(s, HP_RANGE, n);
@@ -97,4 +172,8 @@ HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
     default:
         return mk(s, HP_OTHER, n);
     }
+}
+
+HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
+    return pat_build(s, sc, n, NULL, NULL);
 }
