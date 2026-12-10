@@ -46,6 +46,10 @@ static const TcGenHooks gen_default = {
     NULL, gen_check_item, gen_call, gen_ctor_dyn, gen_param_use
 };
 
+/* B46: the vec/mask method table lives behind a Sym-only lookup, so it needs
+   the unit's interner to turn its fixed method names into symbols. */
+Interner *tc_vec_interner;
+
 /* ---- lifecycle ---- */
 
 /* Names and Diags live in Sema; they are passed in so this file does not need
@@ -59,6 +63,7 @@ Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags) {
     tc->diags = diags;
     tc->sat = &sat_builtin_host;
     tc->gen = &gen_default;
+    tc_vec_interner = names;
     return tc;
 }
 
