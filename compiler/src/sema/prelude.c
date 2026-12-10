@@ -44,8 +44,10 @@ ReservedClass prelude_reserved(Sema *s, Sym name) {
 
 static const char *const prims[] = {
     "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize",
-    "f32", "f64", "bool", "char", "str", "c_char", "c_int", "c_uint", "c_long",
-    "c_ulong", "c_longlong", "c_ulonglong", "c_size_t", "c_ssize_t", "c_float",
+    "f32", "f64", "bool", "char", "str", "c_char", "c_schar", "c_uchar",
+    "c_short", "c_ushort", "c_int", "c_uint", "c_long",
+    "c_ulong", "c_longlong", "c_ulonglong", "c_size_t", "c_ssize_t", "c_ssize",
+    "c_float",
     "c_double", "void", NULL
 };
 

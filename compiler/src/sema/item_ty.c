@@ -323,7 +323,20 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
                         tyctx_sym_str(tc->tctx, it->name));
     if (t) {
         it->ty = t;
+        /* The CT stage evaluates initialisers, but its value alone does not
+           prove the written literal fits the declared type: `const N: u8 =
+           300;` must be E313 at top level too.  A literal initialiser is
+           re-checked here; anything else is left to the CT stage so a
+           compile-time failure is not reported twice. */
         if (!it->as.cnst.cval)
+            init_check(tc, it, t);
+        else if (it->as.cnst.init &&
+                 (it->as.cnst.init->kind == HX_INT ||
+                  it->as.cnst.init->kind == HX_FLOAT ||
+                  (it->as.cnst.init->kind == HX_UNARY &&
+                   it->as.cnst.init->a &&
+                   (it->as.cnst.init->a->kind == HX_INT ||
+                    it->as.cnst.init->a->kind == HX_FLOAT))))
             init_check(tc, it, t);
         if (!it->as.cnst.init) {
             bool provided = it->unit && it->unit->provided;
