@@ -199,4 +199,35 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex);
 
+/* ---- M3b code entry points (B09-B15) ---- */
+
+/* B09 item_ty.c: item types, reached through M2's demand(def, NEED_TYPE); a
+   DK_TEST item is skipped unless HirUnit.test_mode.  tc_item_type has the
+   SemaHooks.item_type signature and returns 0 on success; the per-kind
+   entries cache it->ty.  Signatures chosen here: the plan pins none. */
+int tc_item_type(Sema *s, HirDef *it);
+const Type *tc_item_struct(Tc *tc, HirDef *it);
+const Type *tc_item_enum(Tc *tc, HirDef *it);
+const Type *tc_item_union(Tc *tc, HirDef *it);
+const Type *tc_item_alias(Tc *tc, HirDef *it);
+const Type *tc_item_const(Tc *tc, HirDef *it);
+const Type *tc_item_var(Tc *tc, HirDef *it);
+void tc_item_test(Tc *tc, HirDef *it);
+
+/* B10 hir_core.c: the hir_mk_* builders, hir_zonk and hir_verify_core are
+   declared in sema/hir_core.h; nothing new crosses this header. */
+
+/* B11 check_expr.c: check_expr is declared with the expression checkers above;
+   tc_register_ext, tc_register_other and tc_set_const_ctor stay in
+   sema/typer.h. */
+
+/* B12 coerce.c: tc_coerce is declared above. */
+
+/* B13 lit.c: check_lit is declared above. */
+
+/* B14 prelude_wk.c: fills *wk from M2's wk_get; a missing prelude name is an
+   internal error naming it.  Signature chosen here: the plan pins none. */
+void prelude_wk_fill(Sema *s, WellKnown *wk);
+
+/* B15 ops_un.c: check_unary is declared above. */
 #endif
