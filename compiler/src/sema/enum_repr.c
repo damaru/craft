@@ -82,6 +82,9 @@ static void fill_discs(Tc *tc, HirDef *en) {
             uint64_t bits, mag;
             bool neg;
 
+            /* The typed-HIR verifier walks discriminant expressions, so they
+               must carry types even though the value is evaluated below. */
+            (void)check_expr(tc, v->as.variant.value, NULL);
             if (!eval_value(cx, v->as.variant.value, &bits, &neg, &mag))
                 continue;
             (void)neg;

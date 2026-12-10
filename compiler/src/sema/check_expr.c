@@ -17,6 +17,7 @@ typedef struct ExprRow {
 static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex);
+static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex);
 static const ExprRow expr_rows[] = {
     { HX_INT, check_lit },
     { HX_FLOAT, check_lit },
@@ -39,6 +40,8 @@ static const ExprRow expr_rows[] = {
     { HX_ARRAY, check_array },
     { HX_STRUCTLIT, check_structlit },
     { HX_TUPLE, check_tuple },
+    { HX_INDEX, check_index_pending },
+    { HX_SLICEOP, check_index_pending },
     { HX_BORROW, check_borrow },
     { HX_DEREF, check_deref },
     { HX_BLOCK, check_block_expr },
@@ -90,6 +93,20 @@ static void dyn_omitted_local(Tc *tc, HirExpr *e) {
         return;
     if (tc->dyn && tc->dyn->omitted)
         d->ty = tc->dyn->omitted(tc->dyn->self, tc, d);
+}
+
+/* Index and slice expressions are M3d's rows (D06/D07).  Until they land, type
+   the operands and report the gap, so the tree stays typed and the verifier has
+   nothing to abort on. */
+static const Type *check_index_pending(Tc *tc, HirExpr *e, const Expect *ex) {
+    (void)ex;
+    if (e->a)
+        (void)check_expr(tc, e->a, NULL);
+    if (e->b)
+        (void)check_expr(tc, e->b, NULL);
+    e->ty = ty_err(tc->tctx);
+    return tc_err(tc, e->pos, E_399,
+                  "index expressions are not implemented yet (M3d)");
 }
 
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {
@@ -193,6 +210,12 @@ const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (!t)
         t = e->ty ? e->ty : check_empty(tc, e, ex);
+    /* Invariant: a checked expression always carries a type.  A checker that
+       only returned a type (or returned NULL after reporting) would otherwise
+       leave the node untyped, and hir_verify_core turns that into an abort
+       rather than a diagnostic (HX_BLOCK and HX_INDEX did exactly that). */
+    if (!e->ty)
+        e->ty = t ? t : (tc->tctx ? ty_err(tc->tctx) : NULL);
     record_use(tc, e, ex);
-    return t;
+    return t ? t : e->ty;
 }
