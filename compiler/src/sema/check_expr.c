@@ -2,6 +2,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/pat_int.h"
 #include "sema/traits.h"
 
 /* M3b B11: the expression dispatcher.  M3b's own construct kinds are rows of
@@ -48,6 +49,7 @@ static const ExprRow expr_rows[] = {
     { HX_DEREF, check_deref },
     { HX_BLOCK, check_block_expr },
     { HX_IF, check_if },
+    { HX_MATCH, check_match },
 
     { HK_COERCE, check_core },
     { HK_REQCALL, check_core },
