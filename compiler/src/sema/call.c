@@ -7,6 +7,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sugar.h"
 
 /* M3c C14 builtin_ty.c: the plain-enum associated function E.from_int is
    provided implicitly, so it has no declaration to resolve and is recognised
@@ -203,6 +204,22 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (from_int_call(tc, e->a))
         return check_from_int(tc, e, ex);
+
+    /* M3d D05: member-call sugar.  `x.m(a)` and a qualified `T.m(x)` are
+       resolved by method.c; a plain field of function type falls back to the
+       ordinary callee path below (check_method_call returns NULL). */
+    if (e->a->kind == HX_MEMBER) {
+        const Type *mt = check_method_call(tc, e, ex);
+
+        if (mt)
+            return mt;
+    } else if (e->a->kind == HX_QUAL && e->a->def &&
+               e->a->def->kind == DK_METHOD && e->a->a) {
+        const Type *mt = check_method_call(tc, e, ex);
+
+        if (mt)
+            return mt;
+    }
 
     if (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) {
         def = e->a->def;
