@@ -43,6 +43,13 @@ const Type *check_unary(Tc *tc, HirExpr *e, const Expect *ex) {
     r = check_lit(tc, e, ex);
     if (r)
         return r;
+
+    /* `&`, `^` and `*` belong to B18's borrow.c; HX_BORROW/HX_DEREF reach the
+       same checkers through check_expr's own rows. */
+    if (e->op == UN_ADDR || e->op == UN_MUTADDR)
+        return check_borrow(tc, e, ex);
+    if (e->op == UN_DEREF)
+        return check_deref(tc, e, ex);
     if (!e->a)
         return tc_err(tc, e->pos, E_399, "unary operator without an operand");
 
