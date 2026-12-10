@@ -1,0 +1,177 @@
+#include "sema/tc.h"
+
+#include <string.h>
+
+#include "sema/hir_core.h"
+#include "syntax/ast.h"
+#include "sema/sugar.h"
+
+/* M3d D02: the one auto-deref resolution order of Q155 (language.md §7.2).
+
+   An operand is first taken at its own type; if that is a built-in wrapper
+   (ref/mut/own/gc/ptr, or an array seen as a slice) the wrapper is stripped,
+   and at an ADT that satisfies the prelude `Deref(T, U)` the single user step
+   to `U` is taken, after which the built-in steps of `U` follow.  The user
+   step is taken at most once per lookup, so `Deref` never chains; callers
+   that want a second level write `*`.  `AutoDeref` reports the resolved type
+   and the steps from the operand type to it, and `user` records that the one
+   permitted Deref step was used.
+
+   Every transition is an ADJ_DEREF: the array-to-slice view and the user
+   `deref` call are both single dereference-like steps, and `user` tells the
+   caller which one was the requirement call. */
+
+static bool has_err(const Type *t) {
+    return t && (t->flags & TF_HAS_ERR);
+}
+
+static bool is_method_value(const HirExpr *e) {
+    return e && e->def && e->def->kind == DK_METHOD;
+}
+
+/* One built-in step, or NULL when t is not a built-in wrapper.  An array is
+   viewed as a shared slice, or as a mutable slice in an exclusive context. */
+static const Type *builtin_step(Tc *tc, const Type *t, PlaceCx cx) {
+    switch (t->kind) {
+    case TY_REF:
+    case TY_MUT:
+    case TY_OWN:
+    case TY_GC:
+    case TY_PTR:
+        return ty_prune(t->elem);
+    case TY_ARRAY:
+        return ty_slice(tc->tctx, region_elided(tc->tctx), t->elem,
+                        cx == CX_EXCL);
+    default:
+        return NULL;
+    }
+}
+
+bool autoderef_deref(Tc *tc, const Type *t, const Type **out) {
+    const Type *args[2];
+    const Type *const *o = NULL;
+    const void *sat = NULL;
+
+    if (out)
+        *out = NULL;
+    if (!tc || !tc->tctx || !out)
+        return false;
+    t = ty_prune(t);
+    if (!t || t->kind != TY_ADT || has_err(t))
+        return false;
+    if (!tc->wk || !tc->wk->req_deref || !tc->sat || !tc->sat->query)
+        return false;
+    args[0] = t;
+    args[1] = ty_var(tc->tctx, VK_GENERAL, (Pos){ 0 }, false);
+    if (tc->sat->query(tc->sat->self, tc->tctx, tc->wk->req_deref, args, 2,
+                       &o, &sat) != SAT_MATCH)
+        return false;
+    if (!o || !o[1])
+        return false;
+    *out = ty_prune(o[1]);
+    return *out != NULL;
+}
+
+AutoDeref autoderef(Tc *tc, const Type *t, PlaceCx cx, Pos at) {
+    AutoDeref r;
+
+    memset(&r, 0, sizeof r);
+    r.ty = ty_prune(t);
+    if (!tc || !tc->tctx || !r.ty || r.ty->kind == TY_ERR || has_err(r.ty))
+        return r;
+
+    while (r.adj.n < ADJ_MAX) {
+        const Type *next = builtin_step(tc, r.ty, cx);
+
+        if (next) {
+            r.adj.step[r.adj.n++] = ADJ_DEREF;
+            r.ty = next;
+            continue;
+        }
+        if (!r.user) {
+            const Type *u = NULL;
+
+            if (autoderef_deref(tc, r.ty, &u) && u && ty_prune(u) != r.ty) {
+                r.adj.step[r.adj.n++] = ADJ_DEREF;
+                r.user = true;
+                r.ty = ty_prune(u);
+                continue;
+            }
+        }
+        break;
+    }
+    (void)at;
+    return r;
+}
+
+/* ---- Place queries shared with the M3d checkers ---- */
+
+/* A place is a binding, a variable, a const's storage, a field, an element or
+   a dereference of a place; a temporary (HK_TEMP) is not a place. */
+bool tc_is_place(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_LOCAL:
+        return true;
+    case HX_DEF:
+    case HX_QUAL:
+        return e->def && (e->def->kind == DK_VAR || e->def->kind == DK_CONST);
+    case HX_MEMBER:
+        return !is_method_value(e);
+    case HX_INDEX:
+    case HX_DEREF:
+    case HK_DEREF_BI:
+    case HK_INDEX_BI:
+    case HK_FIELD_TUPLE:
+        return true;
+    case HX_UNARY:
+        return e->op == UN_DEREF;
+    default:
+        return false;
+    }
+}
+
+/* Whether an exclusive borrow or write may be formed on the place: its root
+   binding is `var`, or it is reached through an exclusive-capable pointer
+   (`mut`, `own`, `gc`, a raw pointer to a non-const type). */
+bool tc_place_mutable(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL:
+        return e->def && (e->def->flags & DF_MUTABLE);
+    case HX_MEMBER:
+        return !is_method_value(e) && tc_place_mutable(e->a);
+    case HX_INDEX:
+    case HK_INDEX_BI:
+    case HK_FIELD_TUPLE:
+        return tc_place_mutable(e->a);
+    case HX_DEREF:
+    case HK_DEREF_BI:
+    case HX_UNARY: {
+        const Type *t;
+
+        if (e->kind == HX_UNARY && e->op != UN_DEREF)
+            return false;
+        t = ty_prune(e->a ? e->a->ty : NULL);
+        if (!t)
+            return false;
+        switch (t->kind) {
+        case TY_MUT:
+        case TY_OWN:
+        case TY_GC:
+        case TY_PARAM:
+            return true;
+        case TY_PTR:
+            return !(t->elem && ty_prune(t->elem)->kind == TY_CONST);
+        default:
+            return false;
+        }
+    }
+    default:
+        return false;
+    }
+}
