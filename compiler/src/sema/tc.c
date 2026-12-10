@@ -205,8 +205,32 @@ void *tc_genv(const Tc *tc) {
 
 /* ---- dispatch-table fallbacks ---- */
 
+/* An unimplemented kind (M3c/M3d row not landed yet) must leave its reachable
+   sub-expressions typed: hir_verify_core aborts on the first untyped node, so
+   an unimplemented feature would crash instead of reporting. */
+static void poison_expr(Tc *tc, HirExpr *e) {
+    uint32_t i;
+
+    if (!e || !tc->tctx)
+        return;
+    if (e->a) poison_expr(tc, e->a);
+    if (e->b) poison_expr(tc, e->b);
+    if (e->c) poison_expr(tc, e->c);
+    for (i = 0; i < e->list.n; i++)
+        poison_expr(tc, e->list.v[i]);
+    for (i = 0; i < e->narms; i++) {
+        if (e->arms[i].guard) poison_expr(tc, e->arms[i].guard);
+        if (e->arms[i].body) poison_expr(tc, e->arms[i].body);
+    }
+    if (e->block && e->block->tail)
+        poison_expr(tc, e->block->tail);
+    if (!e->ty)
+        e->ty = ty_err(tc->tctx);
+}
+
 static const Type *unimpl_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     (void)ex;
+    poison_expr(tc, e);
     return tc_err(tc, e ? e->pos : (Pos){ 0, 0 }, E_399, "construct not implemented yet");
 }
 
