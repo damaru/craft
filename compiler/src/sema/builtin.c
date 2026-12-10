@@ -52,19 +52,17 @@ static const BuiltinArg k_value1[] = { BA_VALUE };
 static const BuiltinArg k_value2[] = { BA_VALUE, BA_VALUE };
 static const BuiltinArg k_type1[] = { BA_TYPE };
 
-static const Type *run_alloc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
-                             const Expect *ex);
 static const Type *run_misc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
                             const Expect *ex);
 
 static BuiltinRule rules[BR_COUNT] = {
-    [BR_BOX] = { 0, 1, k_value1, BR_BOX, run_alloc },
-    [BR_BOX_ZEROED] = { 0, 1, k_type1, BR_BOX_ZEROED, run_alloc },
-    [BR_TRY_BOX] = { 0, 1, k_value1, BR_TRY_BOX, run_alloc },
-    [BR_TRY_BOX_ZEROED] = { 0, 1, k_type1, BR_TRY_BOX_ZEROED, run_alloc },
-    [BR_FREE] = { 0, 1, k_value1, BR_FREE, run_alloc },
-    [BR_DROP] = { 0, 1, k_value1, BR_DROP, run_alloc },
-    [BR_UNBOX] = { 0, 1, k_value1, BR_UNBOX, run_alloc },
+    [BR_BOX] = { 0, 1, k_value1, BR_BOX, builtin_alloc },
+    [BR_BOX_ZEROED] = { 0, 1, k_type1, BR_BOX_ZEROED, builtin_alloc },
+    [BR_TRY_BOX] = { 0, 1, k_value1, BR_TRY_BOX, builtin_alloc },
+    [BR_TRY_BOX_ZEROED] = { 0, 1, k_type1, BR_TRY_BOX_ZEROED, builtin_alloc },
+    [BR_FREE] = { 0, 1, k_value1, BR_FREE, builtin_alloc },
+    [BR_DROP] = { 0, 1, k_value1, BR_DROP, builtin_alloc },
+    [BR_UNBOX] = { 0, 1, k_value1, BR_UNBOX, builtin_alloc },
     [BR_SWAP] = { 0, 2, k_value2, BR_SWAP, run_misc },
     [BR_REPLACE] = { 0, 2, k_value2, BR_REPLACE, run_misc },
     [BR_TAKE] = { 0, 1, k_value1, BR_TAKE, run_misc },
@@ -167,15 +165,6 @@ static const Type *coerce_val(Tc *tc, HirExpr *call, uint32_t i,
     return a ? tc_coerce(tc, a, want) : NULL;
 }
 
-
-static const Type *type_arg(HirExpr *call, uint32_t i) {
-    HirExpr *a = arg_at(call, i);
-
-    if (!a || !is_type_expr(a) || !a->ty || has_err(a->ty))
-        return NULL;
-    return a->ty;
-}
-
 static bool is_place(const HirExpr *e) {
     switch (e->kind) {
     case HX_LOCAL: case HX_QUAL: case HX_DEF: case HX_MEMBER: case HX_INDEX:
@@ -198,15 +187,6 @@ static const Type *rule_err(Tc *tc, HirExpr *call, const BuiltinRule *r) {
                   rule_names[r->rule]);
 }
 
-static const Type *mk_option(Tc *tc, const Type *t) {
-    const Type *args[1];
-
-    if (!tc->wk || !tc->wk->option)
-        return NULL;
-    args[0] = t;
-    return ty_adt(tc->tctx, tc->wk->option, args, 1, NULL, 0, NULL, 0);
-}
-
 static const Type *mk_result(Tc *tc, const Type *a, const Type *b) {
     const Type *args[2];
 
@@ -227,64 +207,6 @@ static const Type *mk_cancelled_result(Tc *tc) {
     if (!ct)
         return NULL;
     return mk_result(tc, ty_prim(tc->tctx, P_VOID), ct);
-}
-
-static const Type *run_alloc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
-                             const Expect *ex) {
-    TyCtx *tt = tc->tctx;
-    const Type *v, *T;
-
-    (void)ex;
-    switch (rule->rule) {
-    case BR_BOX:
-        v = check_val(tc, call, 0);
-        if (!v || has_err(v))
-            return ty_err(tt);
-        return ty_own(tt, v);
-    case BR_BOX_ZEROED:
-        T = type_arg(call, 0);
-        return T ? ty_own(tt, T) : ty_err(tt);
-    case BR_TRY_BOX: {
-        const Type *r;
-
-        v = check_val(tc, call, 0);
-        if (!v || has_err(v))
-            return ty_err(tt);
-        r = mk_result(tc, ty_own(tt, v), v);
-        return r ? r : rule_err(tc, call, rule);
-    }
-    case BR_TRY_BOX_ZEROED: {
-        const Type *r;
-
-        T = type_arg(call, 0);
-        if (!T)
-            return ty_err(tt);
-        r = mk_option(tc, ty_own(tt, T));
-        return r ? r : rule_err(tc, call, rule);
-    }
-    case BR_FREE:
-        v = ty_prune(check_val(tc, call, 0));
-        if (!v || has_err(v))
-            return ty_err(tt);
-        if (v->kind != TY_OWN)
-            return fail(tc, call, rule, "an own(T) pointer");
-        return ty_prim(tt, P_VOID);
-    case BR_DROP:
-        v = check_val(tc, call, 0);
-        if (!v || has_err(v))
-            return ty_err(tt);
-        return ty_prim(tt, P_VOID);
-    case BR_UNBOX:
-        v = ty_prune(check_val(tc, call, 0));
-        if (!v || has_err(v))
-            return ty_err(tt);
-        if (v->kind != TY_OWN)
-            return fail(tc, call, rule, "an own(T) pointer");
-        call->flags2 |= F2_NEEDS_UNSAFE;
-        return v->elem;
-    default:
-        return rule_err(tc, call, rule);
-    }
 }
 
 static const Type *run_misc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
