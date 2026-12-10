@@ -47,6 +47,8 @@ static const ExprRow expr_rows[] = {
     { HX_SLICEOP, check_sliceop },
     { HX_BORROW, check_borrow },
     { HX_TRY, check_try },
+    { HX_OR, check_or },
+    { HX_ORELSE, check_or_else },
     { HX_DEREF, check_deref },
     { HX_BLOCK, check_block_expr },
     { HX_IF, check_if },

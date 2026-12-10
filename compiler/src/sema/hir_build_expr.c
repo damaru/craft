@@ -202,11 +202,29 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         build_list(s, sc, seq, &n->list, &e->list);
         return e;
     case NK_BINARY:
-        e = mk(s, HX_BINARY, n);
+        /* Plain `or` is parsed as BIN_LOR with NF_SUGAR; `||` has no flag.
+           The sugar node keeps its own kind so check_or can tell them apart. */
+        e = mk(s, (n->flags & NF_SUGAR) ? HX_OR : HX_BINARY, n);
         e->op = n->aux;
         e->a = hir_expr(s, sc, seq, n->a);
         e->b = hir_expr(s, sc, seq, n->b);
         return e;
+    case NK_OR_ELSE: {
+        /* The binder belongs to the handler block's scope, so declare it
+           before the block body is resolved.  The built pattern is kept for
+           check_or_else in .ext until the node is rewritten to HX_MATCH. */
+        HirScope *bs = scope_new(s, sc, 3);
+        HirPat *binder = n->b ? hir_pat(s, bs, n->b) : NULL;
+        HirExpr *blk = n->c ? mk(s, HX_BLOCK, n->c) : NULL;
+
+        if (blk)
+            blk->block = hir_block(s, bs, n->c);
+        e = mk(s, HX_ORELSE, n);
+        e->a = hir_expr(s, sc, seq, n->a);
+        e->c = blk;
+        e->ext = binder;
+        return e;
+    }
     case NK_UNARY:
         e = mk(s, HX_UNARY, n);
         e->op = n->aux;
