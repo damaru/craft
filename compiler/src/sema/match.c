@@ -174,10 +174,17 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
         if (!expr_diverges(tc, arm->body))
             all_diverge = false;
 
-        if (i == 0)
-            res = bt;
-        else if (!has_err(res))
-            res = join(tc, res, bt, arm->body->pos);
+        /* Only a VALUE match unifies the arm types.  In statement position
+           the arms are independent statements: `match n { 1 => { 1 }
+           default => { true } }` must be accepted and yield void, so the
+           join is skipped entirely (an arm's own errors are already
+           reported by check_expr and are not lost by skipping it). */
+        if (value) {
+            if (i == 0)
+                res = bt;
+            else if (!has_err(res))
+                res = join(tc, res, bt, arm->body->pos);
+        }
 
         /* The same type drives later arms so they unify against each other. */
         if (value && !has_err(bt))
