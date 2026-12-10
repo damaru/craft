@@ -107,11 +107,15 @@ static HirExpr *build_arms(Sema *s, HirScope *sc, uint32_t seq, const Node *n, H
     e->narms = 0;
     for (uint32_t i = 0; i < n->list.n; i++) {
         const Node *arm = n->list.v[i];
-        HirArm *a = hir_arm_new(s, hir_pat(s, sc, arm->a), NULL,
-                                arm->b ? hir_expr(s, sc, seq, arm->b) : NULL, sc, node_pos(arm));
+        /* One scope per arm, and the pattern is built BEFORE the guard and body:
+           its binders must already be in scope when those are resolved, and C
+           does not sequence function arguments. */
+        HirScope *as = scope_new(s, sc, 4);
+        HirPat *pat = arm->a ? hir_pat(s, as, arm->a) : NULL;
+        HirExpr *guard = arm->b ? hir_expr(s, as, seq, arm->b) : NULL;
+        HirExpr *body = arm->c ? hir_expr(s, as, seq, arm->c) : NULL;
+        HirArm *a = hir_arm_new(s, pat, guard, body, as, node_pos(arm));
 
-        if (arm->c)
-            a->body = arm->c->kind == NK_BLOCK ? NULL : hir_expr(s, sc, seq, arm->c);
         e->arms[e->narms++] = *a;
     }
     return e;
