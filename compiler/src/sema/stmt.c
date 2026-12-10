@@ -262,7 +262,7 @@ const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
         wexp.ty = want;
         wexp.cx = CX_VALUE;
         (void)check_expr(tc, st->e, &wexp);
-        if (!has_err(st->e->ty))
+        if (!has_err(st->e->ty) && !tc_expr_diverges(tc, st->e))
             (void)tc_coerce(tc, st->e, want);
     }
     return void_ty(tc);

@@ -126,6 +126,8 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
 
     if (!e->ty)
         (void)check_expr(tc, e, NULL);
+    if (want && tc_expr_diverges(tc, e))
+        return want;
     have = e->ty;
     if (!have)
         return NULL;

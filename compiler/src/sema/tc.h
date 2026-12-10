@@ -122,6 +122,10 @@ bool tc_require_plain(Tc *tc, const Type *t, Pos at, const char *what);
    TcGenHooks.param_use.  Returns NULL when no routing applies. */
 const Type *tc_param_route(Tc *tc, HirExpr *e, ParamUse use, const Type *recv);
 
+/* Q149: an expression that never returns (a diverging call).  A value context
+   accepts it instead of unifying with `want`, because it has no result. */
+bool tc_expr_diverges(const Tc *tc, const HirExpr *e);
+
 /* Coercion site: unify with `want` and wrap in HK_COERCE when the closed
    CO_* list allows a conversion.  Returns the resulting type. */
 const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want);

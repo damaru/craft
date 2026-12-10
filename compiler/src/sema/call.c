@@ -245,3 +245,26 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     e->ty = rt;
     return rt;
 }
+
+/* Q149: a call that never returns has no result type to unify with, so a
+   context expecting a value must accept it instead of reporting a mismatch.
+   Shared with tc_coerce and check_return. */
+bool tc_expr_diverges(const Tc *tc, const HirExpr *e) {
+    if (!tc || !e)
+        return false;
+    if (e->kind == HX_CALL) {
+        const HirDef *d = e->def ? e->def : (e->a ? e->a->def : NULL);
+        if (d && (d->flags & DF_DIVERGES))
+            return true;
+        if (d && prelude_diverges((Tc *)tc, d))
+            return true;
+    }
+    if (e->kind == HX_DEF || e->kind == HX_QUAL) {
+        const HirDef *d = e->def;
+        if (d && (d->flags & DF_DIVERGES))
+            return true;
+        if (d && prelude_diverges((Tc *)tc, d))
+            return true;
+    }
+    return false;
+}
