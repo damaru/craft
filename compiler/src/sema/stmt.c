@@ -168,6 +168,7 @@ static void bind_simple(Tc *tc, HirStmt *st, const Type *t) {
         return;
     d = p->def;
     d->ty = t;
+    p->ty = t;   /* the dump and later passes read the pattern's type */
     d->as.local.ty = st->ty;
     if (mut)
         d->flags |= DF_MUTABLE;

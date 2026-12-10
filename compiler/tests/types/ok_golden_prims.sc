@@ -1,5 +1,4 @@
 // dump: hir
-// flags: - check
 // q: Q66 Q69
 // The typed HIR prints every primitive in the canonical constructor form,
 // both in a signature and on the typed literal expressions.

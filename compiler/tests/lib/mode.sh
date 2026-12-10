@@ -89,6 +89,14 @@ mode_exec() {
         # the unit path (e.g. --dump-sci) stays free of absolute paths and
         # independent of the caller's working directory.
         me_bin=$me_safec
+        # The dump decides which command owns it: the typed HIR dump needs
+        # the type checker, the interface dump is written by compile.
+        # Only the typed HIR dump needs a command (it is produced by the
+        # checker); every other dump keeps the historical bare invocation.
+        case $me_dump in
+        hir)  me_cmd=check ;;
+        *)    me_cmd= ;;
+        esac
         case $me_bin in
         */*) me_bin=$(cd "$(dirname "$me_bin")" && pwd)/$(basename "$me_bin") ;;
         *) me_bin=$(command -v "$me_bin" 2>/dev/null || printf '%s' "$me_bin") ;;
@@ -96,7 +104,7 @@ mode_exec() {
         (
             cd "$(dirname "$me_src")" || exit 1
             # shellcheck disable=SC2086
-            "$me_bin" --dump-"$me_dump" $me_inc "$@" "$(basename "$me_src")"
+            "$me_bin" --dump-"$me_dump" $me_inc $me_cmd "$@" "$(basename "$me_src")"
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         return 0

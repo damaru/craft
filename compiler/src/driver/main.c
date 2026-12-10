@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    cmd = cmd_find(o.cmd ? o.cmd : "compile");
+    cmd = cmd_find(o.cmd ? o.cmd : (o.check ? "check" : "compile"));
     if (!cmd) {
         fprintf(stderr, "safec: error: unknown command %s\n", o.cmd);
         options_free(&o);

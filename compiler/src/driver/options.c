@@ -87,6 +87,7 @@ M2_BOOL(stats, stats)
 M2_BOOL(dump_consts, dump_consts)
 M2_BOOL(dump_expanded, dump_expanded)
 M2_BOOL(dump_sci, dump_sci)
+M2_BOOL(check, check)   /* `safec --check FILE` == `safec check FILE` (plan R38) */
 M2_STR(std_dir, std_dir)
 M2_STR(sci_dir, sci_dir)
 M2_STR(prelude, prelude)
@@ -211,6 +212,7 @@ static const OptRow opt_table[] = {
     { "-D", true, opt_def, "define a target macro" },
     { "-U", true, opt_undef, "undefine a target macro" },
     { "--fuel", true, opt_fuel, "compile-time fuel budget" },
+    { "--check", false, opt_check, "same as the `check` command" },
     { "--no-rebuild", false, opt_no_rebuild, "do not rebuild a stale interface" },
     { "--test-mode", false, opt_test_mode, "compile tests" },
     { "--trace-io", false, opt_trace_io, "trace file access" },
