@@ -164,11 +164,19 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                 vec_free(&local);
         }
         return p;
-    case NK_PAT_RANGE:
+    case NK_PAT_RANGE: {
+        /* The parser stores the endpoints as NK_PAT_LIT patterns, not as bare
+           literals, so unwrap them before lowering to expressions; passing
+           the NK_PAT_LIT node straight to hir_expr produced HX_OTHER with
+           form 0 and every `a..=b` pattern died as E399. */
+        const Node *lo = n->a && n->a->kind == NK_PAT_LIT ? n->a->a : n->a;
+        const Node *hi = n->b && n->b->kind == NK_PAT_LIT ? n->b->a : n->b;
+
         p = mk(s, HP_RANGE, n);
-        p->lit = hir_expr(s, sc, UINT32_MAX, n->a);
-        p->lit2 = hir_expr(s, sc, UINT32_MAX, n->b);
+        p->lit = lo ? hir_expr(s, sc, UINT32_MAX, lo) : NULL;
+        p->lit2 = hi ? hir_expr(s, sc, UINT32_MAX, hi) : NULL;
         return p;
+    }
     case NK_FIELD_PAT:
         /* `T { name }` shorthand is a binder of that name; `T { name: p }`
            carries its subpattern. */

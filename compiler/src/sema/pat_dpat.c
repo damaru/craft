@@ -111,8 +111,17 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
         if (pat_number(p->lit, &neg, &mag)) {
             const Type *t = p->ty ? ty_prune(p->ty) : NULL;
 
-            if (t && t->kind == TY_PRIM && t->prim > P_VOID &&
-                t->prim < P_BOOL) {
+            /* An integer or char scrutinee: P_I8..P_CSIZE are the integer
+               kinds and P_CHAR is the character kind.  The old test was
+               `prim > P_VOID && prim < P_BOOL`, which can never hold
+               (P_VOID is the last kind before P_COUNT and every integer is
+               below P_F32), so every integer literal lowered to DP_OPAQUE
+               and exhaustiveness could not reason about literals at all —
+               which is also why a whole-range match claimed the range was
+               missing and why duplicate literal arms were never reported
+               unreachable. */
+            if (t && t->kind == TY_PRIM &&
+                (t->prim <= P_C_SSIZE || t->prim == P_CHAR)) {
                 d = dpat_new(a, DP_RANGE, p->ty, p->pos);
                 d->lo = d->hi = pat_bias(t, neg, mag);
                 return d;
