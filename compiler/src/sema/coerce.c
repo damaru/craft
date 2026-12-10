@@ -1,0 +1,165 @@
+#include "sema/tc.h"
+
+#include "base/codes.h"
+#include "sema/hir_core.h"
+
+/* M3b B12: expected-type coercions.  The four conversions of the closed
+   CoKind list are the only ones the language allows without `as`; everything
+   else is ordinary unification, which ignores regions (Requirement 4) and so
+   covers `str(static)` for `str(a)` and lifetime differences on borrows.
+
+   The rewrite is in place (D1): the caller keeps its HirExpr* and this file
+   moves the original node into the coercion's operand, then overwrites the
+   original with the HK_COERCE node from the builder. */
+
+static bool has_err(const Type *t) {
+    return t && (t->flags & TF_HAS_ERR);
+}
+
+static bool is_excl_view(const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return false;
+    if (t->kind == TY_MUT || t->kind == TY_SLICE_MUT)
+        return true;
+    return t->kind == TY_DYN && (t->aux & 3) == DYN_MUT;
+}
+
+/* Direct call arguments and receivers are the only reborrow sites (Q77); a
+   value with no place behind it is moved, not reborrowed. */
+static bool is_place(const HirExpr *e) {
+    switch (e->kind) {
+    case HX_LOCAL:
+    case HX_QUAL:
+    case HX_DEF:
+    case HX_MEMBER:
+    case HX_INDEX:
+    case HX_DEREF:
+    case HK_INDEX_BI:
+    case HK_DEREF_BI:
+    case HK_FIELD_TUPLE:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool is_fn_literal(const HirExpr *e) {
+    if (e->kind == HX_CLOSURE)
+        return e->ncaps == 0;
+    if (e->kind == HK_CLOSURE_CORE) {
+        const HirCore *c = hir_core(e);
+
+        return c && c->u.closure.ncaps == 0;
+    }
+    return false;
+}
+
+/* ptr(T) -> ptr(const(T)): same pointee up to regions. */
+static bool is_add_const(const Type *have, const Type *want) {
+    have = ty_prune(have);
+    want = ty_prune(want);
+    if (!have || !want || have->kind != TY_PTR || want->kind != TY_PTR)
+        return false;
+    if (!want->elem || want->elem->kind != TY_CONST)
+        return false;
+    return have->elem && have->elem->shape == want->elem->elem->shape;
+}
+
+static bool is_reborrow(const HirExpr *e, const Type *have, const Type *want) {
+    have = ty_prune(have);
+    want = ty_prune(want);
+    if (!have || !want || have->kind != want->kind || !is_excl_view(have))
+        return false;
+    if (have->kind == TY_DYN && have->decl != want->decl)
+        return false;
+    return have->shape == want->shape && is_place(e);
+}
+
+static const Type *wrap(Tc *tc, HirExpr *e, CoKind kind, const Type *want) {
+    HirExpr *operand = hexpr_new(tc->sema, (HirExprKind)e->kind, e->pos);
+    HirExpr *node;
+
+    if (!operand)
+        return tc_err(tc, e->pos, E_399, "coercion operand could not be built");
+    *operand = *e;
+    node = hir_mk_coerce(tc->sema, e->pos, kind, operand);
+    if (!node)
+        return tc_err(tc, e->pos, E_399, "coercion node could not be built");
+    *e = *node;
+    e->ty = want;
+    return want;
+}
+
+/* M10's dynamic hook may replace the node pointer itself; copy a replacement
+   back into the caller's node so the in-place contract still holds. */
+static bool dyn_coerce(Tc *tc, HirExpr *e, const Type *have, const Type *want,
+                       const Type **out) {
+    HirExpr *cur = e;
+
+    if (!tc->dyn || !tc->dyn->coerce)
+        return false;
+    if (!tc->dyn->coerce(tc->dyn->self, tc, &cur, have, want))
+        return false;
+    if (cur && cur != e)
+        *e = *cur;
+    *out = (cur && cur->ty) ? cur->ty : want;
+    return true;
+}
+
+const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
+    const Type *have;
+    const Type *out;
+
+    if (!tc || !e)
+        return NULL;
+    if (!want) {
+        if (!e->ty)
+            (void)check_expr(tc, e, NULL);
+        return e->ty;
+    }
+
+    /* `null` before it is typed: its only written form is a pointer. */
+    if (!e->ty && e->kind == HX_NULL && ty_prune(want)->kind == TY_PTR &&
+        !has_err(want))
+        return wrap(tc, e, CO_NULL, want);
+
+    if (!e->ty)
+        (void)check_expr(tc, e, NULL);
+    have = e->ty;
+    if (!have)
+        return NULL;
+
+    if (dyn_coerce(tc, e, have, want, &out))
+        return out;
+
+    if (has_err(have) || has_err(want))
+        return have;
+
+    if (e->kind == HX_NULL && ty_prune(want)->kind == TY_PTR)
+        return wrap(tc, e, CO_NULL, want);
+
+    if (is_fn_literal(e) && ty_prune(want)->kind == TY_FN &&
+        ty_prune(have)->kind != TY_FN)
+        return wrap(tc, e, CO_FN_LIT, want);
+
+    if (is_add_const(have, want))
+        return wrap(tc, e, CO_ADD_CONST, want);
+
+    if (is_reborrow(e, have, want))
+        return wrap(tc, e, CO_REBORROW, want);
+
+    if (!tc->infer) {
+        if (ty_prune(have)->shape == ty_prune(want)->shape)
+            return have;
+        return tc_err(tc, e->pos, E_300, "type mismatch: cannot unify '%s' with '%s'",
+                      ty_kind_name(ty_prune(have)->kind),
+                      ty_kind_name(ty_prune(want)->kind));
+    }
+
+    if (!infer_unify(tc->infer, have, want, (InferOrigin){ e->pos, "coercion" })) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
+    }
+    return ty_prune(want);
+}
