@@ -81,6 +81,7 @@ struct Tc {
     bool in_unsafe;
     uint32_t defer_depth;
     uint32_t loop_depth;
+    uint32_t ty_depth;                /* ty_elab recursion: 0 at a top-level type */
 };
 
 /* Lifecycle.  Names and Diags live in Sema; they are passed in so this header
@@ -118,9 +119,24 @@ const Type *tc_param_route(Tc *tc, HirExpr *e, ParamUse use, const Type *recv);
    CO_* list allows a conversion.  Returns the resulting type. */
 const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want);
 
+/* Index of a type/const/lifetime parameter among the parameters of its owner
+   (B05); shared by ty_elab.c and ty_ctor.c. */
+uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want);
+
+/* A length or const argument as a ConstTerm (B05); NULL when it is not one. */
+const ConstTerm *ty_const_arg(Tc *tc, const HirTy *ht);
 /* typeof(e) (Q199).  Resolves ht in place and returns the elaborated type. */
 typedef enum TypeofCx { TYOF_LOCAL, TYOF_PUB, TYOF_FIELD } TypeofCx;
 const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx);
+
+/* Builtin type constructors (B06 ty_ctor.c): the named DK_CTOR forms
+   (vec/mask/dyn_*) and the prefix and borrow sugar forms (&T, ^T, const T,
+   own T, ptr T, gc T, ref T, mut T).  Returns NULL when ht is not a
+   constructor. */
+const Type *ty_ctor(Tc *tc, HirTy *ht, TypeofCx cx);
+/* Whole-type E315/E319 scan run by ty_elab at the outermost level: a bare
+   const(T) is only visible once its enclosing type is complete. */
+const Type *ty_ctor_check(Tc *tc, const Type *t, Pos at);
 
 /* One written HirTy to a Type (B05 ty_elab.c).  Caches the result in ht->ty;
    an HT_HOLE gets a scheme variable (D6), marked scheme so infer_finish leaves

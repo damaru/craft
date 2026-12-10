@@ -52,7 +52,7 @@ static bool idx_in(const HirDefs *ps, const HirDef *p, DefKind want, uint32_t *o
 
 /* A parameter definition carries no back-pointer to its owner in M2's HIR, so
    the owner is found by searching the current unit's generic lists. */
-static uint32_t param_idx(Tc *tc, const HirDef *p, DefKind want) {
+uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
     const HirDef *owners[2];
     uint32_t out = 0;
 
@@ -95,7 +95,7 @@ static const ConstTerm *cterm_expr(Tc *tc, const HirExpr *e, unsigned *err) {
     case HX_LOCAL:
     case HX_QUAL:
         if (e->def && e->def->kind == DK_CPARAM)
-            return cterm_param(tc->tctx, e->def, param_idx(tc, e->def, DK_CPARAM));
+            return cterm_param(tc->tctx, e->def, ty_param_index(tc, e->def, DK_CPARAM));
         *err = E_300;
         return NULL;
     case HX_UNARY:
@@ -154,13 +154,13 @@ static const HirExpr *value_expr(const HirTy *ht) {
     return ht->len ? ht->len : ht->expr;
 }
 
-static const ConstTerm *const_arg(Tc *tc, const HirTy *ht) {
+const ConstTerm *ty_const_arg(Tc *tc, const HirTy *ht) {
     if (!ht)
         return NULL;
     if (ht->kind == HT_VALUE)
         return cterm_of(tc, value_expr(ht));
     if (ht->kind == HT_NAME && ht->def && ht->def->kind == DK_CPARAM)
-        return cterm_param(tc->tctx, ht->def, param_idx(tc, ht->def, DK_CPARAM));
+        return cterm_param(tc->tctx, ht->def, ty_param_index(tc, ht->def, DK_CPARAM));
     return NULL;
 }
 
@@ -184,12 +184,6 @@ static const Type *prim_ty(Tc *tc, const char *n) {
     return ty_prim(tc->tctx, pk);
 }
 
-static const Type *arg_type(Tc *tc, HirTy *ht, uint32_t i, TypeofCx cx) {
-    if (!ht || i >= ht->args.n || !ht->args.v[i])
-        return NULL;
-    return elab(tc, ht->args.v[i], cx);
-}
-
 static const Region *arg_region(Tc *tc, HirTy *ht, uint32_t i) {
     HirTy *a = ht && i < ht->args.n ? ht->args.v[i] : NULL;
     uint32_t idx;
@@ -198,58 +192,8 @@ static const Region *arg_region(Tc *tc, HirTy *ht, uint32_t i) {
         return region_elided(tc->tctx);
     if (!a->def)
         return region_static(tc->tctx);
-    idx = param_idx(tc, a->def, DK_LPARAM);
+    idx = ty_param_index(tc, a->def, DK_LPARAM);
     return region_named(tc->tctx, a->def->name, idx);
-}
-
-/* Builtin constructors (the table B06 refines; validity checks such as E315,
-   E319 and E330 belong there, not here). */
-static const Type *ctor_ty(Tc *tc, HirTy *ht, const char *n, TypeofCx cx) {
-    uint32_t life = ht->args.n && ht->args.v[0]->kind == HT_LIFE;
-    uint32_t base = life ? 1 : 0;
-    const Type *t;
-
-    if (strcmp(n, "own") == 0 || strcmp(n, "gc") == 0 || strcmp(n, "ptr") == 0 ||
-        strcmp(n, "const") == 0) {
-        t = arg_type(tc, ht, 0, cx);
-        if (!t)
-            return tc_err(tc, ht->pos, E_300, "'%s' needs a type argument", n);
-        if (strcmp(n, "own") == 0) return ty_own(tc->tctx, t);
-        if (strcmp(n, "gc") == 0)  return ty_gc(tc->tctx, t);
-        if (strcmp(n, "ptr") == 0) return ty_ptr(tc->tctx, t);
-        return ty_const(tc->tctx, t);
-    }
-    if (strcmp(n, "ref") == 0 || strcmp(n, "mut") == 0 ||
-        strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0) {
-        const Region *r = arg_region(tc, ht, 0);
-
-        t = arg_type(tc, ht, base, cx);
-        if (!t)
-            return tc_err(tc, ht->pos, E_300, "'%s' needs an element type", n);
-        if (strcmp(n, "ref") == 0) return ty_ref(tc->tctx, r, t);
-        if (strcmp(n, "mut") == 0) return ty_mut(tc->tctx, r, t);
-        return ty_slice(tc->tctx, r, t, strcmp(n, "slice_mut") == 0);
-    }
-    if (strcmp(n, "str") == 0)
-        return ty_str(tc->tctx, arg_region(tc, ht, 0));
-    if (strcmp(n, "vec") == 0) {
-        const ConstTerm *len = ht->args.n > 1 ? const_arg(tc, ht->args.v[1]) : NULL;
-
-        t = arg_type(tc, ht, 0, cx);
-        if (!t || !len)
-            return tc_err(tc, ht->pos, E_300, "'vec' needs a lane type and a length");
-        return ty_vec(tc->tctx, t, len);
-    }
-    if (strcmp(n, "mask") == 0) {
-        const ConstTerm *len = const_arg(tc, ht->args.n ? ht->args.v[0] : NULL);
-
-        if (!len)
-            return tc_err(tc, ht->pos, E_300, "'mask' needs a length");
-        return ty_mask(tc->tctx, len);
-    }
-    if (strncmp(n, "dyn_", 4) == 0 && tc->gen && tc->gen->ctor_dyn)
-        return tc->gen->ctor_dyn(tc->gen->self, tc, ht);
-    return tc_err(tc, ht->pos, E_399, "type constructor '%s' is not implemented yet", n);
 }
 
 /* ---- applied named types ---- */
@@ -283,7 +227,7 @@ static bool fill_args(Tc *tc, HirTy *ht, const HirDefs *ps, TypeofCx cx, ArgPack
             }
             break;
         case DK_CPARAM: {
-            const ConstTerm *c = const_arg(tc, a);
+            const ConstTerm *c = ty_const_arg(tc, a);
 
             if (!c) {
                 tc_err(tc, ht->pos, E_308, "argument %u must be a constant", i + 1);
@@ -333,9 +277,10 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
     const char *n;
 
     if (!d) {
-        if (ht->inner)
-            return tc_err(tc, ht->pos, E_399,
-                          "borrow or owner prefix type is not lowered to a named type yet");
+        const Type *t = ty_ctor(tc, ht, cx);
+
+        if (t)
+            return t;
         return tc_err(tc, ht->pos, E_300, "unresolved type name");
     }
     n = tyctx_sym_str(tc->tctx, d->name);
@@ -347,13 +292,18 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
             return tc_err(tc, ht->pos, E_300, "unknown primitive type '%s'", n);
         return t;
     }
-    case DK_CTOR: return ctor_ty(tc, ht, n, cx);
+    case DK_CTOR: {
+        const Type *t = ty_ctor(tc, ht, cx);
+
+        return t ? t : tc_err(tc, ht->pos, E_300,
+                              "type constructor '%s' is not implemented", n);
+    }
     case DK_STRUCT:
     case DK_UNION:
     case DK_ENUM:
     case DK_ALIAS:
     case DK_FOREIGN_TYPE: return adt_ty(tc, ht, d, cx);
-    case DK_TPARAM: return ty_param(tc->tctx, d, param_idx(tc, d, DK_TPARAM));
+    case DK_TPARAM: return ty_param(tc->tctx, d, ty_param_index(tc, d, DK_TPARAM));
     case DK_CPARAM:
         return tc_err(tc, ht->pos, E_308, "constant '%s' used as a type", n);
     case DK_LPARAM:
@@ -432,10 +382,12 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         break;
     }
     case HT_CONST:
-        r = ty_const(tc->tctx, elab(tc, ht->inner, cx));
+        r = ty_ctor(tc, ht, cx);
+        if (!r)
+            r = ty_const(tc->tctx, elab(tc, ht->inner, cx));
         break;
     case HT_PARAM:
-        r = ht->def ? ty_param(tc->tctx, ht->def, param_idx(tc, ht->def, DK_TPARAM))
+        r = ht->def ? ty_param(tc->tctx, ht->def, ty_param_index(tc, ht->def, DK_TPARAM))
                     : tc_err(tc, ht->pos, E_300, "unresolved type parameter");
         break;
     case HT_LIFE:
@@ -460,7 +412,19 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
 }
 
 const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx) {
+    const Type *t;
+
     if (!tc || !ht)
         return NULL;
-    return elab(tc, ht, cx);
+    tc->ty_depth++;
+    t = elab(tc, ht, cx);
+    if (--tc->ty_depth == 0) {
+        const Type *chk = ty_ctor_check(tc, t, ht->pos);
+
+        if (chk != t) {
+            ht->ty = chk;
+            t = chk;
+        }
+    }
+    return t;
 }

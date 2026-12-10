@@ -9,6 +9,42 @@
 
 static HirTy *mk(Sema *s, HirTyKind k, Pos pos) { return hty_new(s, k, pos); }
 
+/* Type arguments may be constant expressions (`vec(f32, 8)`, `Buf(N * 2)`)
+   or dyn bounds.  Only a type node goes through hir_type; anything else is
+   kept as HT_VALUE so ty_elab can form its ConstTerm. */
+static bool is_type_node(const Node *n) {
+    if (!n)
+        return false;
+    switch (n->kind) {
+    case NK_PATH:
+    case NK_TY_APP:
+    case NK_TY_PREFIX:
+    case NK_TY_ARRAY:
+    case NK_TY_SLICE:
+    case NK_TY_TUPLE:
+    case NK_TY_FN:
+    case NK_TY_RESULT:
+    case NK_TY_HOLE:
+    case NK_TY_TYPEOF:
+    case NK_LIFETIME:
+    case NK_GPARAM:
+    case NK_DYN_BOUND:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static HirTy *hir_type_arg(Sema *s, HirScope *sc, const Node *n) {
+    HirTy *t;
+
+    if (is_type_node(n))
+        return hir_type(s, sc, n);
+    t = mk(s, HT_VALUE, node_pos(n));
+    t->expr = hir_expr(s, sc, UINT32_MAX, n);
+    return t;
+}
+
 HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
     HirTy *t;
     Pos pos;
@@ -45,7 +81,7 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
             t->args.v = arena_alloc(s->arena, args.n * sizeof *t->args.v);
             t->args.n = args.n;
             for (uint32_t i = 0; i < args.n; i++)
-                t->args.v[i] = hir_type(s, sc, args.v[i]);
+                t->args.v[i] = hir_type_arg(s, sc, args.v[i]);
         }
         return t;
     }
