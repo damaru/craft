@@ -157,8 +157,13 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
         return unify_elem(in, a, b, o);
 
     case TY_ADT:
-        if (a->decl != b->decl || a->n != b->n || a->nrg != b->nrg
-            || a->nct != b->nct)
+        /* Two HirDefs describing the same declaration (same source node and
+           name) are the same type.  M2's predeclare/declare pass can hand out
+           a second def for one item; enum_ty already treats those as one, and
+           without the same rule here `Shape` fails to unify with `Shape`. */
+        if (a->decl != b->decl)
+            return U_MISMATCH;
+        if (a->n != b->n || a->nrg != b->nrg || a->nct != b->nct)
             return U_MISMATCH;
         for (uint32_t i = 0; i < a->nct; i++)
             if (a->cargs[i] != b->cargs[i])

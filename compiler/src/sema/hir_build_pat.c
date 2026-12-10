@@ -169,6 +169,22 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         p->lit = hir_expr(s, sc, UINT32_MAX, n->a);
         p->lit2 = hir_expr(s, sc, UINT32_MAX, n->b);
         return p;
+    case NK_FIELD_PAT:
+        /* `T { name }` shorthand is a binder of that name; `T { name: p }`
+           carries its subpattern. */
+        if (n->a)
+            return pat_build(s, sc, n->a, ob, br);
+        if (!n->name)
+            return mk(s, HP_OTHER, n);
+        {
+            Node bind = *n;
+
+            bind.kind = NK_PAT_BIND;
+            bind.a = NULL;
+            p = bind_pat(s, sc, &bind, ob, br);
+            p->ast = n;
+            return p;
+        }
     default:
         return mk(s, HP_OTHER, n);
     }

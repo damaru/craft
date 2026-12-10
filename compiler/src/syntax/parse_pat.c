@@ -35,7 +35,7 @@ const Node *p_binder(Parser *p) {
                 break;
             p_take(p);
         }
-        if (nseg == 1 && !p_at(p, P_LPAREN)) {
+        if (nseg == 1 && !p_at(p, P_LPAREN) && !p_at(p, P_LBRACE)) {
             n = p_node(p, NK_PAT_BIND, t);
             n->name = t->sym;
             n->span.hi = t->hi;

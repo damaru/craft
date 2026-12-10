@@ -35,7 +35,19 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
     }
     if (clash) {
         if (clash->kind == DK_NONE || (clash->ast && clash->ast == d->ast)) {
+            uint32_t i;
+
             *clash = *d;                     /* pass-0 placeholder: keep the pointer stable */
+            /* Children built before the copy still point at the temporary
+               def; retarget them so one declaration has one HirDef. */
+            if (clash->kind == DK_ENUM)
+                for (i = 0; i < clash->as.en.variants.n; i++)
+                    if (clash->as.en.variants.v[i])
+                        clash->as.en.variants.v[i]->parent = clash;
+            if (clash->kind == DK_STRUCT || clash->kind == DK_UNION)
+                for (i = 0; i < clash->as.agg.fields.n; i++)
+                    if (clash->as.agg.fields.v[i])
+                        clash->as.agg.fields.v[i]->parent = clash;
             return clash;
         }
         sema_diag(s, SEV_ERROR, 201, d->pos, 0, "'%s' is already declared",
