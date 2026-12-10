@@ -45,7 +45,7 @@ mode_exec() {
     esac
 
     case $me_mode in
-    parse|check|compile|run) ;;
+    parse|check|typeck|compile|run) ;;
     *)
         printf 'mode_exec: unknown mode %s\n' "$me_mode" >&2
         return 2
@@ -108,7 +108,10 @@ mode_exec() {
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
-    check)
+    check|typeck)
+        # `typeck` is M2's `check` without --stop-after, i.e. it runs the
+        # whole pipeline including M3's type checker.  Keeping a separate mode
+        # name lets a test say which stage it is about.
         "$me_safec" --json $me_inc check "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"

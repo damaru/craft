@@ -283,12 +283,15 @@ other scripts pass the mode name through.
 ```
 mode    safec invocation for FILE                                ok_ means
 parse   safec --json --parse-only FILE                           exit 0, no error/warning beyond // warn:
-check   safec --json --check FILE                                same
+check   safec --json check FILE                                  same
+typeck  safec --json check FILE (no --stop-after, so M3 runs)    same
 compile safec --json compile FILE (output into the temp dir)     same, and the generated C compiles with $CC -std=c99 -Wall -Wextra -pedantic -Werror -c
 run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; exit = // exit: (default 0); stdout = // run: lines
 ```
 
-- The `parse` and `check` spellings come from M1/M2. The `compile` and `run`
+- The `parse`, `check` and `typeck` spellings come from M1/M2/M3; `typeck` is
+  `check` without `--stop-after`, kept as its own name so a test can say which
+  stage it is about. The `compile` and `run`
   command lines are provisional until M6 fixes the real ones in `mode.sh`;
   this document's table is updated by that task.
 - Sanitizer flags reach the C compiler through `SAFEC_CFLAGS` (§10); the
