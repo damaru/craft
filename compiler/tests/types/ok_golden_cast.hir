@@ -1,0 +1,8 @@
+fn f(a: i32, b: f64, c: char, d: bool, g: u8) -> u8
+  let (bind x : ?) : ? = (cast (local a copy) : i32 as u8) : u8
+  let (bind y : ?) : ? = (cast (local b copy) : f64 as f32) : f32
+  let (bind z : ?) : ? = (cast (local c copy) : char as u32) : u32
+  let (bind w : ?) : ? = (cast (local d copy) : bool as u8) : u8
+  let (bind h : ?) : ? = (cast (local g copy) : u8 as char) : char
+  let (bind lit : ?) : ? = (lit 7) : i32
+  return (local x copy) : u8

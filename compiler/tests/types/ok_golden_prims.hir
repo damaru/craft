@@ -1,0 +1,5 @@
+fn f(a: i8, b: u16, c: usize, d: isize, e: f32, g: f64, h: bool, i: char, j: c_int, k: c_long, s: str(_)) -> c_int
+  let (bind n : ?) : ? = (lit 7) : i32
+  let (bind m : ?) : ? = (lit 1.5) : f64
+  let (bind t : ?) : ? = (lit true) : bool
+  return (local j copy) : c_int
