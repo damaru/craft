@@ -5,6 +5,7 @@
 #include "sema/pat_int.h"
 #include "sema/sugar.h"
 #include "sema/traits.h"
+#include "syntax/ast.h"
 
 /* M3b B11: the expression dispatcher.  M3b's own construct kinds are rows of
    the table below; the remaining M3c/M3d construct kinds are left to the
@@ -19,7 +20,7 @@ typedef struct ExprRow {
 static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex);
-static const Type *check_slice_pending(Tc *tc, HirExpr *e, const Expect *ex);
+static const Type *check_sliceop(Tc *tc, HirExpr *e, const Expect *ex);
 static const ExprRow expr_rows[] = {
     { HX_INT, check_lit },
     { HX_FLOAT, check_lit },
@@ -43,7 +44,7 @@ static const ExprRow expr_rows[] = {
     { HX_STRUCTLIT, check_structlit },
     { HX_TUPLE, check_tuple },
     { HX_INDEX, check_index },
-    { HX_SLICEOP, check_slice_pending },
+    { HX_SLICEOP, check_sliceop },
     { HX_BORROW, check_borrow },
     { HX_TRY, check_try },
     { HX_DEREF, check_deref },
@@ -99,20 +100,14 @@ static void dyn_omitted_local(Tc *tc, HirExpr *e) {
         d->ty = tc->dyn->omitted(tc->dyn->self, tc, d);
 }
 
-/* Range indexing is D08's row; until it lands, type the operands and report
-   the gap, so the tree stays typed and the verifier has nothing to abort on.
-   Plain `x[k]` is D06's check_index, declared in sugar.h. */
-static const Type *check_slice_pending(Tc *tc, HirExpr *e, const Expect *ex) {
-    (void)ex;
-    if (e->a)
-        (void)check_expr(tc, e->a, NULL);
-    if (e->b)
-        (void)check_expr(tc, e->b, NULL);
-    if (e->c)
-        (void)check_expr(tc, e->c, NULL);
-    e->ty = ty_err(tc->tctx);
-    return tc_err(tc, e->pos, E_399,
-                  "index expressions are not implemented yet (M3d)");
+/* HX_SLICEOP is the range-index node (AST NK_RANGE_INDEX).  A synthesized
+   slice-op that still carries a plain index (NK_INDEX) goes to D06's
+   check_index, so a[i] and a[i..j] share one HIR kind when a later stage
+   builds it; a real range node is D08's check_range_index. */
+static const Type *check_sliceop(Tc *tc, HirExpr *e, const Expect *ex) {
+    if (e->ast && e->ast->kind == NK_INDEX)
+        return check_index(tc, e, ex);
+    return check_range_index(tc, e, ex);
 }
 
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {

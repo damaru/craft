@@ -207,6 +207,25 @@ const Type *check_borrow(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_399, "borrow expression without an operand");
     }
 
+    /* `&a[..]` and `^a[..]` are the shared and exclusive range-index forms
+       (Q106, Q139), not borrows of a slice value: type the view under the
+       matching place context and adopt its node. */
+    if (e->a->kind == HX_SLICEOP || e->a->kind == HK_VIEW) {
+        sub.ty = NULL;
+        sub.cx = borrow_excl(e) ? CX_EXCL : CX_SHARED;
+        t = check_expr(tc, e->a, &sub);
+        if (!t)
+            return NULL;
+        t = ty_prune(t);
+        if (t && (t->kind == TY_ERR || (t->flags & TF_HAS_ERR))) {
+            e->ty = t;
+            return t;
+        }
+        *e = *e->a;
+        e->ty = t;
+        return t;
+    }
+
     excl = borrow_excl(e);
     temp = !is_place(e->a);
     sub.ty = NULL;
