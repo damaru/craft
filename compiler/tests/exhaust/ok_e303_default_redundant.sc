@@ -1,4 +1,4 @@
-// expect: E303 line 6 col 5
+// warn: E303 line 6
 // q: Q121
 // Every variant is listed, so the default arm is redundant (E303).
 enum E { A, B }

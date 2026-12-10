@@ -114,6 +114,8 @@ HirDef *tc_scope_find(const Tc *tc, Sym name);
 /* Report an error and return TY_ERR; after the first error the caller keeps
    propagating TY_ERR, which unifies with everything and suppresses notes. */
 const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...);
+/* Reports a warning: no error count, the program stays accepted. */
+void tc_warn(Tc *tc, Pos at, unsigned code, const char *fmt, ...);
 
 bool tc_require_zeroable(Tc *tc, const Type *t, Pos at, const char *what);
 bool tc_require_plain(Tc *tc, const Type *t, Pos at, const char *what);

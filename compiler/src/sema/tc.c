@@ -115,6 +115,19 @@ HirDef *tc_scope_find(const Tc *tc, Sym name) {
 
 /* ---- diagnostics ---- */
 
+/* A warning carries no error count: the program is still accepted, but the
+   diagnostic is reported (E303 is a warning per spec §15.2 / §8.4). */
+void tc_warn(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
+    char buf[TC_FMT_BUF];
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (tc->diags)
+        diag_add(tc->diags, SEV_WARNING, code, at, "%s", buf);
+}
+
 const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
     char buf[TC_FMT_BUF];
     va_list ap;

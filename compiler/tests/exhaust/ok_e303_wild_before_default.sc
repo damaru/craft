@@ -1,4 +1,4 @@
-// expect: E303 line 7 col 5
+// warn: E303 line 7
 // q: Q121
 // `_` before `default`: the wildcard is already the catch-all, so the
 // default arm is redundant (Q121).

@@ -1,4 +1,4 @@
-// expect: E303 line 4 col 12
+// warn: E303 line 4
 // q: Q121
 fn f(n: i32) -> i32 {
     return match n {

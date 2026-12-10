@@ -1,4 +1,4 @@
-// expect: E303 line 8 col 5
+// warn: E303 line 8
 // q: Q121
 // A top-level `_` after a complete enum match is redundant; the compiler
 // reports it as E303 "default arm is redundant" (Q121 gives it the meaning

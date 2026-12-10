@@ -219,10 +219,10 @@ void pat_report(Tc *tc, Pos at, const PatResult *r) {
                      "match is not exhaustive; missing %s", buf);
     }
     if (r->default_redundant)
-        (void)tc_err(tc, at, E_303, "default arm is redundant");
+        tc_warn(tc, at, E_303, "default arm is redundant");
     for (i = 0; i < r->nunreachable; i++)
         if (r->unreachable)
-            (void)tc_err(tc, at, E_303, "arm %u is unreachable",
+            tc_warn(tc, at, E_303, "arm %u is unreachable",
                          (unsigned)r->unreachable[i] + 1u);
     if (r->nonexh_needs_default)
         (void)tc_err(tc, at, E_322,

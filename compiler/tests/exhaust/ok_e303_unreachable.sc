@@ -1,4 +1,4 @@
-// expect: E303 line 6 col 5
+// warn: E303 line 6
 // q: Q121
 // The second E.A arm can never match: E303 "arm 2 is unreachable".
 enum E { A, B }
