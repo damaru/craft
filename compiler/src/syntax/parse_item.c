@@ -280,8 +280,6 @@ const Node *p_enum(Parser *p, bool pub) {
         Node *v = p_node(p, NK_VARIANT, vt);
 
         v->name = p_ident(p);
-        if (p_accept(p, P_ASSIGN))
-            v->a = p_expr(p);
         if (p_at(p, P_LPAREN)) {
             NodeBuf payload = { 0 };
 
@@ -295,6 +293,10 @@ const Node *p_enum(Parser *p, bool pub) {
             p_expect(p, P_RPAREN);
             v->list = p_freeze(p, &payload);
         }
+        /* The grammar puts the discriminant after the payload:
+           variant = ident [ "(" types ")" ] [ "=" const_expr ] */
+        if (p_accept(p, P_ASSIGN))
+            v->a = p_expr(p);
         p_buf_push(p, &vs, p_end(p, v));
         if (!p_accept(p, P_COMMA))
             break;
