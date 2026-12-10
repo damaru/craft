@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "base/codes.h"
+#include "sema/sugar.h"
 #include "sema/traits.h"
 
 /* Error suppression is the TF_HAS_ERR flag on TY_ERR: unify.c accepts any type
@@ -61,7 +62,7 @@ Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags) {
     tc->tctx = tctx;
     tc->names = names;
     tc->diags = diags;
-    tc->sat = &sat_builtin_host;
+    sat_simple_install(tc);
     tc->gen = &gen_default;
     tc_vec_interner = names;
     return tc;
