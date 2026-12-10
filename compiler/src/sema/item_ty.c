@@ -323,7 +323,8 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
                         tyctx_sym_str(tc->tctx, it->name));
     if (t) {
         it->ty = t;
-        init_check(tc, it, t);
+        if (!it->as.cnst.cval)
+            init_check(tc, it, t);
         if (!it->as.cnst.init) {
             bool provided = it->unit && it->unit->provided;
 
@@ -429,4 +430,18 @@ int tc_item_type(Sema *s, HirDef *it) {
     if (is_generic(it) && tc->gen && tc->gen->check_item)
         (void)tc->gen->check_item(tc->gen->self, tc, it);
     return tc->errors > before ? 1 : 0;
+}
+
+/* Release the one TyCtx/Tc pair of a Sema when the Sema is freed. */
+void tc_release_sema(Sema *s) {
+    for (size_t i = 0; i < ntable; i++)
+        if (table[i].s == s) {
+            Tc *tc = table[i].tc;
+            TyCtx *tctx = tc ? tc->tctx : NULL;
+
+            tc_free(tc);
+            tyctx_free(tctx);
+            table[i] = table[--ntable];
+            return;
+        }
 }

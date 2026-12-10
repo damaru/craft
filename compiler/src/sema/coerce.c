@@ -143,6 +143,10 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
         ty_prune(have)->kind != TY_FN)
         return wrap(tc, e, CO_FN_LIT, want);
 
+    if (ty_prune(want)->kind == TY_PTR && e->kind == HX_INT &&
+        e->lit.u.i.mag == 0 && !e->lit.u.i.overflow)
+        return wrap(tc, e, CO_NULL, want);
+
     if (is_add_const(have, want))
         return wrap(tc, e, CO_ADD_CONST, want);
 

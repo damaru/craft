@@ -218,7 +218,7 @@ static const OptRow opt_table[] = {
     { "--dump-consts", false, opt_dump_consts, "print the compile-time constants" },
     { "--dump-expanded", false, opt_dump_expanded, "print the expanded items" },
     { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
-    { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check" },
+    { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check|typeck" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { "--target", true, opt_target, "select a target preset or file" },
     { "--cc", true, opt_cc, "the C compiler to run" },

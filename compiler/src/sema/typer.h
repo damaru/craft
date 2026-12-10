@@ -31,8 +31,7 @@ typedef struct WellKnown {                 /* decl handles (HirItem*), filled by
 
 typedef struct CtHost { void *self; bool (*eval_u64)(void *self, const void *expr, uint64_t *out); } CtHost;
 
-int sema_check_unit(struct HirUnit *u, TyCtx *tc, Diags *d, Interner *names,
-                    const WellKnown *wk, const CtHost *ct);     /* returns number of errors */
+
 void tc_set_sat_host(struct Tc *tc, const SatHost *h);           /* M4 */
 
 /* Hooks M4 installs (decision R2-9: registration, no weak symbols). Defaults: check_item returns

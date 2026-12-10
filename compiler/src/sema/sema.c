@@ -8,6 +8,7 @@
 #include "ct/hyg.h"
 #include "fsutil.h"
 #include "syntax/ast.h"
+#include "sema/tc.h"
 #include "syntax/parser.h"
 
 static const SemaOpts default_opts = { .fuel = 1000000, .embed_max = 16u << 20 };
@@ -48,6 +49,8 @@ void sema_set_hooks(Sema *s, const SemaHooks *h) {
         s->hooks.item_type = h->item_type;
     if (h->expr_width)
         s->hooks.expr_width = h->expr_width;
+    if (h->dump_hir)
+        s->hooks.dump_hir = h->dump_hir;
 }
 
 void sema_free(Sema *s) {
@@ -58,6 +61,7 @@ void sema_free(Sema *s) {
     free(s->units);
     ast_free(s->ast);
     diags_free(s->diags);
+    tc_release_sema(s);
     srcmap_free(s->map);
     intern_free(s->in);
     arena_free(s->arena);

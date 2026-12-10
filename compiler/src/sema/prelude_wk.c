@@ -22,6 +22,18 @@ static HirDef *wk_decl(Sema *s, WkId id, const char *name) {
     return d;
 }
 
+/* An enum variant is a member of its enum, not a name in the prelude scope;
+   Some/None/Ok/Err are reached through the Option and Result declarations. */
+static HirDef *variant_decl(Sema *s, const void *en, const char *name) {
+    const HirDef *d = en;
+    HirDef *v;
+
+    if (!d || d->kind != DK_ENUM || !d->as.en.members)
+        return NULL;
+    v = scope_member(d->as.en.members, intern(s->in, name, strlen(name)));
+    return v && v->kind == DK_VARIANT ? v : NULL;
+}
+
 /* Requirements that have no WkId (M3's WellKnown names more than M2's table);
    they are plain prelude names. */
 static HirDef *pre_decl(Sema *s, const char *name) {
@@ -70,10 +82,10 @@ void prelude_wk_fill(Sema *s, WellKnown *wk) {
     wk->req_iterator = wk_decl(s, WK_ITERATOR, "Iterator");
     wk->req_into_iter = wk_decl(s, WK_INTOITER, "IntoIterator");
 
-    some = wk_decl(s, WK_SOME, "Some");
-    none = wk_decl(s, WK_NONE, "None");
-    ok = wk_decl(s, WK_OK, "Ok");
-    err = wk_decl(s, WK_ERR, "Err");
+    some = variant_decl(s, wk->option, "Some");
+    none = variant_decl(s, wk->option, "None");
+    ok = variant_decl(s, wk->result, "Ok");
+    err = variant_decl(s, wk->result, "Err");
     wk->s_some = variant_sym(some);
     wk->s_none = variant_sym(none);
     wk->s_ok = variant_sym(ok);

@@ -203,6 +203,13 @@ TyCtx *tyctx_new(Arena *a, Interner *names) {
     return tc;
 }
 
+void tyctx_free(TyCtx *tc) {
+    if (!tc)
+        return;
+    tyintern_free(tc->ti);
+    tc->ti = NULL;
+}
+
 void tyctx_set_host(TyCtx *tc, const TyHost *h) { tc->host = h; }
 
 const TyHost *tyctx_host(const TyCtx *tc) { return tc->host; }

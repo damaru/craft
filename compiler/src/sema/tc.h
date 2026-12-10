@@ -94,6 +94,7 @@ void tc_free(Tc *tc);
    this) and the body checker must go through it, so a declaration's type and
    its body's types are solved by the same Infer. */
 struct Tc *tc_for_sema(Sema *sema);
+void tc_release_sema(Sema *sema);
 
 /* Process-wide registries (typer.h owns the setters).  Each lookup returns
    NULL when no checker is registered for that kind. */

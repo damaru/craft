@@ -122,11 +122,18 @@ const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
         t = void_ty(tc);
         if (ex && ex->ty && !has_err(ex->ty) && !is_void(ex->ty) &&
             !diverges(b)) {
-            char ts[192];
+            const Type *want = ty_prune(ex->ty);
 
-            ty_str_buf(tc->tctx, ty_prune(ex->ty), ts, sizeof ts);
-            t = tc_err(tc, b->pos, E_300,
-                       "block has no tail expression, but '%s' is expected", ts);
+            if (want && want->kind == TY_VAR && tc->infer) {
+                (void)infer_unify(tc->infer, want, t,
+                                  (InferOrigin){ b->pos, "body result" });
+            } else {
+                char ts[192];
+
+                ty_str_buf(tc->tctx, want, ts, sizeof ts);
+                t = tc_err(tc, b->pos, E_300,
+                           "block has no tail expression, but '%s' is expected", ts);
+            }
         }
     }
 
@@ -304,6 +311,8 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return void_ty(tc);
     case HS_LET:
         return check_let(tc, st, ex);
+    case HS_ASSIGN:
+        return check_assign(tc, st, ex);
     case HS_RETURN:
         return check_return(tc, st, ex);
     case HS_DEFER:

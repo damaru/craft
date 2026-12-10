@@ -198,8 +198,11 @@ static void walk_scope_locals(Visit *v, HirScope *sc) {
 }
 
 static void walk_core(Visit *v, HirExpr *e) {
-    const HirCore *c = hir_core(e);
+    const HirCore *c;
 
+    if (!is_core_kind(e->kind))
+        return;
+    c = e->ext;
     if (!c) {
         if (v->d)
             ice(v->d, e->pos, "core HIR node kind %u has no payload", (unsigned)e->kind);
@@ -237,7 +240,9 @@ static void walk_expr(Visit *v, HirExpr *e) {
         ice(v->d, e->pos, "reachable expression kind %u has no type", (unsigned)e->kind);
     }
 
-    walk_expr(v, e->a);
+    if (e->kind != HX_DEF && e->kind != HX_QUAL && e->kind != HX_LOCAL &&
+        e->kind != HX_TYPE && e->kind != HX_ERR)
+        walk_expr(v, e->a);
     walk_expr(v, e->b);
     walk_expr(v, e->c);
     for (uint32_t i = 0; i < e->list.n; i++)
@@ -312,7 +317,16 @@ static void walk_item(Visit *v, HirDef *d) {
         walk_hty(v, d->as.field.ty);
         break;
     case DK_FN:
+        for (uint32_t i = 0; i < d->as.fn.params.n; i++)
+            walk_item(v, d->as.fn.params.v[i]);
+        walk_hty(v, d->as.fn.ret);
+        walk_block(v, d->as.fn.body);
+        break;
     case DK_CTFN:
+        for (uint32_t i = 0; i < d->as.fn.params.n; i++)
+            walk_item(v, d->as.fn.params.v[i]);
+        walk_hty(v, d->as.fn.ret);
+        break;                      /* CT body: typed by the CT evaluator, not M3 */
     case DK_METHOD:
     case DK_FOREIGN_FN:
         for (uint32_t i = 0; i < d->as.fn.params.n; i++)
@@ -323,7 +337,8 @@ static void walk_item(Visit *v, HirDef *d) {
     case DK_CONST:
     case DK_VAR:
         walk_hty(v, d->as.cnst.ty);
-        walk_expr(v, d->as.cnst.init);
+        if (!d->as.cnst.cval)
+            walk_expr(v, d->as.cnst.init);
         break;
     case DK_ALIAS:
         walk_hty(v, d->as.alias.target);

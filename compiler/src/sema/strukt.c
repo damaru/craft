@@ -353,6 +353,8 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
     }
     if (has_err(adt))
         return set_err(tc, e, ty_prune(adt));
+    if (e->a && !e->a->ty)
+        e->a->ty = adt;
     decl = adt->decl;
     if (!is_agg(adt) ||
         (decl->kind != DK_STRUCT && decl->kind != DK_UNION)) {

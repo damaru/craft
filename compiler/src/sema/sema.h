@@ -31,6 +31,7 @@ typedef struct SemaHooks {
     int  (*eval_len)(Sema *, const HirExpr *, uint64_t *out);
     int  (*item_type)(Sema *, HirDef *);
     int  (*expr_width)(Sema *, const HirExpr *, int *bits, bool *sgn);
+    void (*dump_hir)(Sema *, const HirUnit *, FILE *);
 } SemaHooks;
 
 typedef enum Need { NEED_DECLARED, NEED_SIG, NEED_BODY, NEED_VALUE, NEED_TYPE } Need;
@@ -57,6 +58,7 @@ Sema  *sema_new(const SemaOpts *);
 void   sema_set_hooks(Sema *, const SemaHooks *);
 void   sema_free(Sema *);
 HirUnit *sema_load_main(Sema *, const char *path);
+int    sema_check_unit(Sema *, HirUnit *);
 int    demand(Sema *, HirDef *, Need, Pos at);
 void   sema_diag(Sema *, Severity, unsigned code, Pos at, uint32_t hyg, const char *fmt, ...);
 

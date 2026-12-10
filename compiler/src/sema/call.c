@@ -179,6 +179,15 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) {
         def = e->a->def;
+        if (def && def->kind == DK_VARIANT)
+            return check_variant(tc, e, ex);
+        if (def && def->kind == DK_CTFN) {
+            for (uint32_t i = 0; i < e->list.n; i++)
+                (void)check_expr(tc, e->list.v[i], NULL);
+            e->a->ty = ty_err(tc->tctx);
+            e->ty = ty_err(tc->tctx);
+            return e->ty;
+        }
         item = def && fn_kind(def->kind);
     }
     if (e->a->kind == HX_TYPE || (def && type_kind(def->kind))) {
@@ -194,11 +203,9 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     } else {
         ct = check_expr(tc, e->a, NULL);
     }
-    if (!ct) {
-        e->ty = ty_err(tc->tctx);
-        return e->ty;
-    }
-    if (has_err(ct)) {
+    if (!ct || has_err(ct)) {
+        for (uint32_t i = 0; i < e->list.n; i++)
+            (void)check_expr(tc, e->list.v[i], NULL);
         e->ty = ty_err(tc->tctx);
         return e->ty;
     }

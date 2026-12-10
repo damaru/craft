@@ -12,9 +12,8 @@
 /* M3b B28: the unit check driver and the typeck plugin.
  *
  * The plugin creates the one TyCtx/Tc pair of a Sema through tc_for_sema and
- * records the TyCtx -> Sema link that sema_check_unit needs (its signature
- * takes the TyCtx, not the Sema).  It also installs the re-entrant item_type
- * and expr_width hooks; both may run while M2 is still in pass 1.
+ * installs the re-entrant item_type and expr_width hooks plus the typed-HIR
+ * dump printer; item_type may run while M2 is still in pass 1.
  *
  * sema_check_unit walks the items in declaration order.  Item types are
  * demanded through M2's demand (NEED_TYPE), so aliases, fields, signatures,
@@ -23,44 +22,7 @@
  * body is not checked here.  Every non-generic fn/method body then goes
  * through tc_check_fn_body, and the unit is zonked and verified. */
 
-typedef struct TcxSema {
-    TyCtx *tctx;
-    Sema *sema;
-} TcxSema;
 
-static TcxSema *reg;
-static size_t nreg, capreg;
-
-static void reg_put(TyCtx *tctx, Sema *sema) {
-    for (size_t i = 0; i < nreg; i++)
-        if (reg[i].tctx == tctx) {
-            reg[i].sema = sema;
-            return;
-        }
-    if (nreg == capreg) {
-        size_t cap = capreg ? capreg * 2 : 4;
-        TcxSema *v = xrealloc(reg, cap * sizeof *v);
-
-        reg = v;
-        capreg = cap;
-    }
-    reg[nreg].tctx = tctx;
-    reg[nreg].sema = sema;
-    nreg++;
-}
-
-static Sema *reg_get(TyCtx *tctx) {
-    for (size_t i = 0; i < nreg; i++)
-        if (reg[i].tctx == tctx)
-            return reg[i].sema;
-    return NULL;
-}
-
-struct Tc *tc_for_tyctx(TyCtx *tctx) {
-    Sema *s = reg_get(tctx);
-
-    return s ? tc_for_sema(s) : NULL;
-}
 
 /* ---- expression width oracle (SemaHooks.expr_width) ---- */
 
@@ -177,59 +139,32 @@ static void check_one(Tc *tc, HirDef *d) {
     tc_check_fn_body(tc, d);
 }
 
-int sema_check_unit(HirUnit *u, TyCtx *tctx, Diags *d, Interner *names,
-                    const WellKnown *wk, const CtHost *ct) {
+int sema_check_unit(Sema *s, HirUnit *u) {
     Tc *tc;
-    bool own = false;
-    Diags *d0;
-    Interner *n0;
     HirUnit *u0;
-    const WellKnown *wk0;
-    const CtHost *ct0;
     size_t before;
     int errors;
 
-    if (!u || !tctx)
+    if (!s || !u)
         return 0;
-
-    tc = tc_for_tyctx(tctx);
-    if (!tc) {
-        tc = tc_new(NULL, tctx, names, d);
-        own = true;
-    }
+    tc = tc_for_sema(s);
     if (!tc)
         return 0;
 
-    d0 = tc->diags;
-    n0 = tc->names;
     u0 = tc->unit;
-    wk0 = tc->wk;
-    ct0 = tc->ct;
-    tc->diags = d;
-    tc->names = names;
     tc->unit = u;
-    if (wk)
-        tc->wk = wk;
-    if (ct)
-        tc->ct = ct;
 
-    before = d ? diags_count(d, SEV_ERROR) : (size_t)tc->errors;
+    before = s->diags ? diags_count(s->diags, SEV_ERROR) : (size_t)tc->errors;
 
     for (uint32_t i = 0; i < u->items.n; i++)
         check_one(tc, u->items.v[i]);
 
-    hir_zonk(tctx, u);
-    hir_verify_core(u, d);
+    hir_zonk(tc->tctx, u);
+    hir_verify_core(u, s->diags);
 
-    errors = d ? (int)(diags_count(d, SEV_ERROR) - before) : tc->errors;
+    errors = s->diags ? (int)(diags_count(s->diags, SEV_ERROR) - before) : tc->errors;
 
-    tc->diags = d0;
-    tc->names = n0;
     tc->unit = u0;
-    tc->wk = wk0;
-    tc->ct = ct0;
-    if (own)
-        tc_free(tc);
     return errors;
 }
 
@@ -244,11 +179,11 @@ static void typeck_install(Sema *s) {
     tc = tc_for_sema(s);
     if (!tc)
         return;
-    reg_put(tc->tctx, s);
 
     h = (SemaHooks){ 0 };
     h.item_type = tc_item_type;
     h.expr_width = hook_expr_width;
+    h.dump_hir = hir_dump_typed;
     sema_set_hooks(s, &h);
 }
 

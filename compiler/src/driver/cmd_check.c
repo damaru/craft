@@ -11,11 +11,16 @@
 #include "options.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
+#include "sema/typeck.h"
 #include "sema/prelude.h"
 #include "ct/ct.h"
 #include "ct/value.h"
 #include "strbuf.h"
 #include "session.h"
+
+static bool typeck_stage(const char *after) {
+    return !after || strcmp(after, "typeck") == 0;
+}
 
 int cmd_check(Session *s) {
     SemaOpts so;
@@ -106,6 +111,12 @@ int cmd_check(Session *s) {
         }
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
+    if (rc == 0 && typeck_stage(s->opt->stop_after)) {
+        typeck_plugin.install(sema);
+        (void)sema_check_unit(sema, u);
+        if (diags_count(sema->diags, SEV_ERROR) > 0)
+            rc = 1;
+    }
     if (s->opt->dump_consts) {
         for (uint32_t i = 0; i < u->items.n; i++) {
             HirDef *d = u->items.v[i];
@@ -134,7 +145,10 @@ int cmd_check(Session *s) {
             sema_free(sema);
             return 2;
         }
-        hir_dump_unit(sema, u, out);
+        if (sema->hooks.dump_hir)
+            sema->hooks.dump_hir(sema, u, out);
+        else
+            hir_dump_unit(sema, u, out);
         if (out != stdout)
             fclose(out);
     }

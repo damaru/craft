@@ -37,8 +37,12 @@ static const Type *enum_ty(Tc *tc, const HirDef *en, Pos at, const Expect *ex) {
 
     if (want && has_err(want))
         return NULL;
-    if (want && want->kind == TY_ADT && want->decl == en)
-        return want;
+    if (want && want->kind == TY_ADT) {
+        const HirDef *wd = want->decl;
+
+        if (wd == en || (wd && en && wd->ast == en->ast && wd->name == en->name))
+            return want;
+    }
 
     ar = tyctx_arena(tc->tctx);
     for (uint32_t i = 0; i < ps->n; i++) {

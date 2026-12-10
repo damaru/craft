@@ -93,6 +93,7 @@ typedef struct TyHost {
 } TyHost;
 
 TyCtx *tyctx_new(Arena *a, Interner *names);
+void tyctx_free(TyCtx *tc);
 void tyctx_set_host(TyCtx *tc, const TyHost *h);
 const TyHost *tyctx_host(const TyCtx *tc);
 const char *tyctx_sym_str(const TyCtx *tc, Sym s);   /* interned spelling; "" for 0 */

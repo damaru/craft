@@ -143,11 +143,11 @@ static const ConstTerm *cterm_of(Tc *tc, const HirExpr *e) {
     uint64_t v;
 
     t = cterm_expr(tc, e, &err);
-    if (t)
-        return t;
-    if (tc->ct && tc->ct->eval_u64 && tc->ct->eval_u64(tc->ct->self, e, &v))
-        return cterm_val(tc->tctx, v);
-    return NULL;
+    if (!t && tc->ct && tc->ct->eval_u64 && tc->ct->eval_u64(tc->ct->self, e, &v))
+        t = cterm_val(tc->tctx, v);
+    if (t && e && !((HirExpr *)(void *)e)->ty)
+        (void)check_expr(tc, (HirExpr *)(void *)e, NULL);
+    return t;
 }
 
 static const HirExpr *value_expr(const HirTy *ht) {
