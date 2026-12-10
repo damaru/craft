@@ -319,6 +319,10 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         tc->in_unsafe = u0;
         return void_ty(tc);
     }
+    case HS_WHILE:
+        return check_while(tc, st, ex);
+    case HS_FOR:
+        return check_for(tc, st, ex);
     case HS_BREAK:
     case HS_CONTINUE:
         if (tc->defer_depth > 0) {
@@ -327,7 +331,9 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
                          st->kind == HS_BREAK ? "break" : "continue");
             return void_ty(tc);
         }
-        return tc_row_stmt(tc, st->kind)->fn.stmt(tc, st, ex);
+        if (st->kind == HS_BREAK)
+            return check_break(tc, st, ex);
+        return check_continue(tc, st, ex);
     default:
         return tc_row_stmt(tc, st->kind)->fn.stmt(tc, st, ex);
     }
