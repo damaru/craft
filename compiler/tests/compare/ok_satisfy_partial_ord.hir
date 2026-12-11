@@ -2,10 +2,10 @@ struct Point
   x : i32
   y : i32
 fn lt(a: Point, b: Point) -> bool
-  return (reqcall PartialOrd.lt (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
+  return (reqcall PartialOrd.lt user-written (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
 fn gt(a: Point, b: Point) -> bool
-  return (reqcall PartialOrd.lt (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool
+  return (reqcall PartialOrd.lt swap order-ab user-written (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool
 fn le(a: Point, b: Point) -> bool
-  return (reqcall PartialOrd.le (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
+  return (reqcall PartialOrd.le user-written (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
 fn ge(a: Point, b: Point) -> bool
-  return (reqcall PartialOrd.le (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool
+  return (reqcall PartialOrd.le swap order-ab user-written (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool

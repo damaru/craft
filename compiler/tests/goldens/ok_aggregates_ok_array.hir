@@ -1,12 +1,12 @@
 fn fill() -> usize
-  let (bind a : [4]i32) : ? = (array (lit 1) : i32 (lit 2) : i32) : [4]i32
+  let (bind a : [4]i32) : [4]i32 = (array (lit 1) : i32 (lit 2) : i32) : [4]i32
   return (member (local a copy) : [4]i32 len) : usize
 fn full() -> usize
-  let (bind b : [3]i32) : ? = (array (lit 1) : i32 (lit 2) : i32 (lit 3) : i32) : [3]i32
+  let (bind b : [3]i32) : [3]i32 = (array (lit 1) : i32 (lit 2) : i32 (lit 3) : i32) : [3]i32
   return (member (local b copy) : [3]i32 len) : usize
 fn nested() -> usize
-  let (bind c : [2][2]i32) : ? = (array (array (lit 1) : i32 (lit 2) : i32) : [2]i32 (array (lit 3) : i32 (lit 4) : i32) : [2]i32) : [2][2]i32
+  let (bind c : [2][2]i32) : [2][2]i32 = (array (array (lit 1) : i32 (lit 2) : i32) : [2]i32 (array (lit 3) : i32 (lit 4) : i32) : [2]i32) : [2][2]i32
   return (member (local c copy) : [2][2]i32 len) : usize
 fn nested_fill() -> usize
-  let (bind d : [2][3]u8) : ? = (array (array (lit 1) : u8) : [3]u8 (array) : [3]u8) : [2][3]u8
+  let (bind d : [2][3]u8) : [2][3]u8 = (array (array (lit 1) : u8) : [3]u8 (array) : [3]u8) : [2][3]u8
   return (member (local d copy) : [2][3]u8 len) : usize

@@ -7,8 +7,8 @@ fn box_set(self: mut(_, Box), k: i32, v: i32) -> void
 fn next_key() -> i32
   return (lit 1) : i32
 fn bump() -> void
-  let (bind b : Box) : ? = (structlit Box x=(lit 0) : i32) : Box
-  let (bind i : i32) : ? = (lit 0) : i32
+  let (bind b : Box) : Box = (structlit Box x=(lit 0) : i32) : Box
+  let (bind i : i32) : i32 = (lit 0) : i32
   (block
     let (bind $kk526 : i32) : i32 = (call (def next_key) : () -> i32) : i32
     (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (local $kk526 copy) : i32 (binop + (reqcall Index.get (borrow shared index (local b) : Box) : ref(_, Box) (local $kk526 copy) : i32) : i32 (lit 1) : i32) : i32) : void)

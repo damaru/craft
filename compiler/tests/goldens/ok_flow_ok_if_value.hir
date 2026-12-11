@@ -1,5 +1,5 @@
 fn g(b: bool) -> i32
-  let (bind x : i32) : ? = (if (local b copy) : bool (block
+  let (bind x : i32) : i32 = (if (local b copy) : bool (block
     (lit 1) : i32
   ) : i32 (block
     (lit 2) : i32

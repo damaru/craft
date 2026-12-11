@@ -375,6 +375,18 @@ static void dump_core(Dump *d, const HirExpr *e, int ind) {
             sb_putc(d->sb, '?');
         sb_putc(d->sb, '.');
         sb_puts(d->sb, sym_str(d, c ? c->u.reqcall.op : 0));
+        if (c && c->u.reqcall.flags) {
+            uint32_t f = c->u.reqcall.flags;
+
+            sb_putc(d->sb, ' ');
+            if (f & RQ_SWAP) sb_puts(d->sb, "swap ");
+            if (f & RQ_NEGATE) sb_puts(d->sb, "negate ");
+            if (f & RQ_ORDER_AB) sb_puts(d->sb, "order-ab ");
+            if (f & RQ_USER_WRITTEN) sb_puts(d->sb, "user-written ");
+            /* the loop left a trailing space; drop it */
+            d->sb->n--;
+            d->sb->p[d->sb->n] = '\0';
+        }
         if (c)
             dump_args(d, &c->u.reqcall.args, ind);
         sb_putc(d->sb, ')');
@@ -682,7 +694,9 @@ static void dump_stmt(Dump *d, const HirStmt *st, int ind) {
         else
             sb_puts(d->sb, "_");
         sb_puts(d->sb, " : ");
-        put_ty(d, st->def ? st->def->ty : NULL);
+        /* A destructuring declaration has no single def: the type is the
+           pattern's, which dump_pat already prints per binder. */
+        put_ty(d, st->def ? st->def->ty : (st->pat ? st->pat->ty : NULL));
         if (st->init) {
             sb_puts(d->sb, " = ");
             dump_expr(d, st->init, ind);

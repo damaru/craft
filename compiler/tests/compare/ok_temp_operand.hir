@@ -4,4 +4,4 @@ struct Point
 fn mk(n: i32) -> Point
   return (structlit Point x=(local n copy) : i32 y=(local n copy) : i32) : Point
 fn cmp(a: Point) -> bool
-  return (reqcall PartialOrd.lt (borrow shared arg-reborrow (temp stmt (call (def mk) : (i32) -> Point (lit 1) : i32) : Point) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool
+  return (reqcall PartialOrd.lt user-written (borrow shared arg-reborrow (temp stmt (call (def mk) : (i32) -> Point (lit 1) : i32) : Point) : Point) : ref(_, Point) (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point)) : bool

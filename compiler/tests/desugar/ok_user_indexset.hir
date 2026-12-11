@@ -3,5 +3,5 @@ struct Box
 fn box_set(self: mut(_, Box), k: i32, v: i32) -> void
   (assign = (member (local self) : mut(_, Box) x) : i32 (binop + (local v copy) : i32 (local k copy) : i32) : i32)
 fn write() -> void
-  let (bind b : Box) : ? = (structlit Box x=(lit 0) : i32) : Box
+  let (bind b : Box) : Box = (structlit Box x=(lit 0) : i32) : Box
   (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (lit 0) : i32 (lit 5) : i32) : void

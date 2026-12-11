@@ -1,10 +1,10 @@
 fn f32ops(a: f32, b: f32) -> f32
-  let (bind x : f32) : ? = (binop + (local a copy) : f32 (local b copy) : f32) : f32
-  let (bind y : f32) : ? = (binop - (local a copy) : f32 (local b copy) : f32) : f32
-  let (bind z : f32) : ? = (binop * (local a copy) : f32 (local b copy) : f32) : f32
+  let (bind x : f32) : f32 = (binop + (local a copy) : f32 (local b copy) : f32) : f32
+  let (bind y : f32) : f32 = (binop - (local a copy) : f32 (local b copy) : f32) : f32
+  let (bind z : f32) : f32 = (binop * (local a copy) : f32 (local b copy) : f32) : f32
   return (binop + (binop + (binop + (local x copy) : f32 (local y copy) : f32) : f32 (local z copy) : f32) : f32 (binop / (local a copy) : f32 (local b copy) : f32) : f32) : f32
 fn f64ops(a: f64, b: f64) -> f64
-  let (bind x : f64) : ? = (binop + (local a copy) : f64 (local b copy) : f64) : f64
-  let (bind y : f64) : ? = (binop - (local a copy) : f64 (local b copy) : f64) : f64
-  let (bind z : f64) : ? = (binop * (local a copy) : f64 (local b copy) : f64) : f64
+  let (bind x : f64) : f64 = (binop + (local a copy) : f64 (local b copy) : f64) : f64
+  let (bind y : f64) : f64 = (binop - (local a copy) : f64 (local b copy) : f64) : f64
+  let (bind z : f64) : f64 = (binop * (local a copy) : f64 (local b copy) : f64) : f64
   return (binop + (binop + (binop + (local x copy) : f64 (local y copy) : f64) : f64 (local z copy) : f64) : f64 (binop / (local a copy) : f64 (local b copy) : f64) : f64) : f64

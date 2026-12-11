@@ -1,20 +1,20 @@
 fn plain(x: i32) -> i32
-  let (bind r : ref(_, i32)) : ? = (borrow shared user (local x) : i32) : ref(_, i32)
+  let (bind r : ref(_, i32)) : ref(_, i32) = (borrow shared user (local x) : i32) : ref(_, i32)
   return (deref (local r copy) : ref(_, i32)) : i32
 fn mutable_place() -> i32
-  let (bind x : i32) : ? = (lit 1) : i32
-  let (bind r : mut(_, i32)) : ? = (borrow excl user (local x) : i32) : mut(_, i32)
+  let (bind x : i32) : i32 = (lit 1) : i32
+  let (bind r : mut(_, i32)) : mut(_, i32) = (borrow excl user (local x) : i32) : mut(_, i32)
   return (deref (local r move) : mut(_, i32)) : i32
 fn ref_copy(r: ref(_, i32)) -> i32
-  let (bind s : ref(_, i32)) : ? = (local r copy) : ref(_, i32)
+  let (bind s : ref(_, i32)) : ref(_, i32) = (local r copy) : ref(_, i32)
   return (deref (local s copy) : ref(_, i32)) : i32
 fn mut_reborrow(m: mut(_, i32)) -> i32
-  let (bind s : ref(_, i32)) : ? = (borrow shared user (local m) : mut(_, i32)) : ref(_, i32)
-  let (bind t : mut(_, i32)) : ? = (borrow excl user (local m) : mut(_, i32)) : mut(_, i32)
+  let (bind s : ref(_, i32)) : ref(_, i32) = (borrow shared user (local m) : mut(_, i32)) : ref(_, i32)
+  let (bind t : mut(_, i32)) : mut(_, i32) = (borrow excl user (local m) : mut(_, i32)) : mut(_, i32)
   return (binop + (deref (local s copy) : ref(_, i32)) : i32 (deref (local t move) : mut(_, i32)) : i32) : i32
 fn own_deref(o: own(i32)) -> i32
-  let (bind r : ref(_, i32)) : ? = (borrow shared user (local o) : own(i32)) : ref(_, i32)
+  let (bind r : ref(_, i32)) : ref(_, i32) = (borrow shared user (local o) : own(i32)) : ref(_, i32)
   return (deref (local r copy) : ref(_, i32)) : i32
 fn gc_deref(g: gc(i32)) -> i32
-  let (bind r : ref(_, i32)) : ? = (borrow shared user (local g) : gc(i32)) : ref(_, i32)
+  let (bind r : ref(_, i32)) : ref(_, i32) = (borrow shared user (local g) : gc(i32)) : ref(_, i32)
   return (deref (local r copy) : ref(_, i32)) : i32

@@ -1,5 +1,5 @@
 fn g(a: i32) -> i32
-  let (bind x : i32) : ? = (lit 0) : i32
+  let (bind x : i32) : i32 = (lit 0) : i32
   if (binop == (local a copy) : i32 (lit 1) : i32) : bool
     (assign = (local x) : i32 (lit 1) : i32)
   else

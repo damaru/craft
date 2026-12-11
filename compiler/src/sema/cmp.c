@@ -351,8 +351,10 @@ static const Type *req_compare(Tc *tc, HirExpr *e, const Type *t) {
         args.v[1] = b;
     }
 
+    /* Requirement 46: a comparison the user wrote is marked so M5 can decide
+       the two-phase loan for an overloaded operator. */
     call = hir_mk_reqcall(tc->sema, pos, req, sym(tc, opname),
-                          one_tyarg(tc, t, pos), args, flags);
+                          one_tyarg(tc, t, pos), args, flags | RQ_USER_WRITTEN);
     call->ty = ty_prim(tc->tctx, P_BOOL);
 
     /* `!=` is `equals(&a, &b)` carrying RQ_NEGATE: the flag records the source

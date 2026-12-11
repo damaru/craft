@@ -1,9 +1,9 @@
 struct N
   p : own(i32)
 fn reads(a: own(i32), s: N, t: (own(i32), i32), arr: [2]own(i32), m: mut(_, i32)) -> i32
-  let (bind x : own(i32)) : ? = (local a move) : own(i32)
-  let (bind y : N) : ? = (local s move) : N
-  let (bind u : (own(i32), i32)) : ? = (local t move) : (own(i32), i32)
-  let (bind v : [2]own(i32)) : ? = (local arr move) : [2]own(i32)
-  let (bind w : mut(_, i32)) : ? = (local m move) : mut(_, i32)
+  let (bind x : own(i32)) : own(i32) = (local a move) : own(i32)
+  let (bind y : N) : N = (local s move) : N
+  let (bind u : (own(i32), i32)) : (own(i32), i32) = (local t move) : (own(i32), i32)
+  let (bind v : [2]own(i32)) : [2]own(i32) = (local arr move) : [2]own(i32)
+  let (bind w : mut(_, i32)) : mut(_, i32) = (local m move) : mut(_, i32)
   return (lit 0) : i32

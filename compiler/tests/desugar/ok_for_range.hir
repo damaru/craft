@@ -1,5 +1,5 @@
 fn f(n: i32) -> i32
-  let (bind sum : i32) : ? = (lit 0) : i32
+  let (bind sum : i32) : i32 = (lit 0) : i32
   (for (other range) : i32
     if (binop == (local i copy) : i32 (lit 3) : i32) : bool
       continue

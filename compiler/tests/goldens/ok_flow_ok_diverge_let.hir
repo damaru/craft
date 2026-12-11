@@ -1,2 +1,2 @@
 fn g() -> void
-  let (bind x : i32) : ? = (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void
+  let (bind x : i32) : i32 = (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void

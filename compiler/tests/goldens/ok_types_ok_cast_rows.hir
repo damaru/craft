@@ -1,13 +1,13 @@
 fn rows(a: i32, b: f64, c: f32, d: bool, e: char, g: u8) -> u8
-  let (bind x : u8) : ? = (cast (local a copy) : i32 as u8) : u8
-  let (bind y : i64) : ? = (cast (local a copy) : i32 as i64) : i64
-  let (bind z : f64) : ? = (cast (local a copy) : i32 as f64) : f64
-  let (bind w : f32) : ? = (cast (local a copy) : i32 as f32) : f32
-  let (bind p : f32) : ? = (cast (local b copy) : f64 as f32) : f32
-  let (bind q : f64) : ? = (cast (local c copy) : f32 as f64) : f64
-  let (bind r : i32) : ? = (cast (local b copy) : f64 as i32) : i32
-  let (bind s : u8) : ? = (cast (local d copy) : bool as u8) : u8
-  let (bind t : u32) : ? = (cast (local e copy) : char as u32) : u32
-  let (bind u : char) : ? = (cast (local a copy) : i32 as char) : char
-  let (bind v : char) : ? = (cast (local g copy) : u8 as char) : char
+  let (bind x : u8) : u8 = (cast (local a copy) : i32 as u8) : u8
+  let (bind y : i64) : i64 = (cast (local a copy) : i32 as i64) : i64
+  let (bind z : f64) : f64 = (cast (local a copy) : i32 as f64) : f64
+  let (bind w : f32) : f32 = (cast (local a copy) : i32 as f32) : f32
+  let (bind p : f32) : f32 = (cast (local b copy) : f64 as f32) : f32
+  let (bind q : f64) : f64 = (cast (local c copy) : f32 as f64) : f64
+  let (bind r : i32) : i32 = (cast (local b copy) : f64 as i32) : i32
+  let (bind s : u8) : u8 = (cast (local d copy) : bool as u8) : u8
+  let (bind t : u32) : u32 = (cast (local e copy) : char as u32) : u32
+  let (bind u : char) : char = (cast (local a copy) : i32 as char) : char
+  let (bind v : char) : char = (cast (local g copy) : u8 as char) : char
   return (local x copy) : u8

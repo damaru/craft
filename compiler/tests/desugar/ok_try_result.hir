@@ -1,7 +1,7 @@
 fn r() -> Result(i32, u8)
   return (variant Result#0 (lit 1) : i32) : Result(i32, u8)
 fn f() -> Result(i32, u8)
-  let (bind v : i32) : ? = (match (call (def r) : () -> Result(i32, u8)) : Result(i32, u8)
+  let (bind v : i32) : i32 = (match (call (def r) : () -> Result(i32, u8)) : Result(i32, u8)
     arm (variant Ok (bind $v278 : i32)) => (local $v278 copy) : i32
     arm (variant Err (bind $e278 : u8)) => (block
       return (variant Result#1 (local $e278 copy) : u8) : Result(i32, u8)

@@ -1,11 +1,11 @@
 fn pair() -> (i32, bool)
   return (tuple (lit 1) : i32 (lit true) : bool) : (i32, bool)
 fn first() -> i32
-  let (bind t : (i32, bool)) : ? = (call (def pair) : () -> (i32, bool)) : (i32, bool)
+  let (bind t : (i32, bool)) : (i32, bool) = (call (def pair) : () -> (i32, bool)) : (i32, bool)
   return (tfield 0 (local t copy) : (i32, bool)) : i32
 fn second() -> bool
-  let (bind t : (i32, bool)) : ? = (call (def pair) : () -> (i32, bool)) : (i32, bool)
+  let (bind t : (i32, bool)) : (i32, bool) = (call (def pair) : () -> (i32, bool)) : (i32, bool)
   return (tfield 1 (local t copy) : (i32, bool)) : bool
 fn len() -> usize
-  let (bind t : ((i32, i32), u8)) : ? = (tuple (tuple (lit 1) : i32 (lit 2) : i32) : (i32, i32) (lit 3) : u8) : ((i32, i32), u8)
+  let (bind t : ((i32, i32), u8)) : ((i32, i32), u8) = (tuple (tuple (lit 1) : i32 (lit 2) : i32) : (i32, i32) (lit 3) : u8) : ((i32, i32), u8)
   return (binop + (cast (tfield 0 (tfield 0 (local t copy) : ((i32, i32), u8)) : (i32, i32)) : i32 as usize) : usize (cast (tfield 1 (tfield 0 (local t copy) : ((i32, i32), u8)) : (i32, i32)) : i32 as usize) : usize) : usize

@@ -3,5 +3,5 @@ fn inc(x: i32) -> i32
 fn add(a: i32, b: i32) -> i32
   return (binop + (local a copy) : i32 (local b copy) : i32) : i32
 fn g() -> i32
-  let (bind y : i32) : ? = (call (def inc) : (i32) -> i32 (call (def add) : (i32, i32) -> i32 (lit 1) : i32 (lit 2) : i32) : i32) : i32
+  let (bind y : i32) : i32 = (call (def inc) : (i32) -> i32 (call (def add) : (i32, i32) -> i32 (lit 1) : i32 (lit 2) : i32) : i32) : i32
   return (call (def inc) : (i32) -> i32 (local y copy) : i32) : i32

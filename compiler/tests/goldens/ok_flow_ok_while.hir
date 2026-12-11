@@ -1,5 +1,5 @@
 fn g(b: bool) -> i32
-  let (bind x : i32) : ? = (lit 0) : i32
+  let (bind x : i32) : i32 = (lit 0) : i32
   while (local b copy) : bool
     if (binop == (local x copy) : i32 (lit 3) : i32) : bool
       break

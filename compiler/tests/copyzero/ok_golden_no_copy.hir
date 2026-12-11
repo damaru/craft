@@ -3,6 +3,6 @@ struct Gen
 struct Holder
   g : Gen
 fn reads(a: Gen, h: Holder) -> u64
-  let (bind x : Gen) : ? = (local a move) : Gen
-  let (bind y : Holder) : ? = (local h move) : Holder
+  let (bind x : Gen) : Gen = (local a move) : Gen
+  let (bind y : Holder) : Holder = (local h move) : Holder
   return (lit 0) : u64

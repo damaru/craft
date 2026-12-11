@@ -1,4 +1,4 @@
 fn borrows(x: i32, y: own(i32)) -> i32
-  let (bind p : ref(_, i32)) : ? = (borrow shared user (local x) : i32) : ref(_, i32)
-  let (bind q : ref(_, i32)) : ? = (borrow shared user (local y) : own(i32)) : ref(_, i32)
+  let (bind p : ref(_, i32)) : ref(_, i32) = (borrow shared user (local x) : i32) : ref(_, i32)
+  let (bind q : ref(_, i32)) : ref(_, i32) = (borrow shared user (local y) : own(i32)) : ref(_, i32)
   return (binop + (deref (local p copy) : ref(_, i32)) : i32 (deref (local q copy) : ref(_, i32)) : i32) : i32
