@@ -6,17 +6,10 @@
 
 #include "lower/ctype.h"
 #include "lower/view.h"
+#include "lower/cinc_headers.h"
 #include "sema/cinclude.h"
 #include "sema/hir.h"
 #include "sema/sema.h"
-
-/* Plan requirement 5d: the nine headers the C99 table subset covers.  A
-   `cinclude` outside it has no translated declarations, so it is a hard
-   E600-slice failure rather than a silent include. */
-static const char *const whitelist[] = {
-    "stdio.h", "stdlib.h", "string.h", "math.h", "stdint.h",
-    "stdbool.h", "stddef.h", "limits.h", "ctype.h", NULL
-};
 
 static void set_err(EmitCx *cx, const char *fmt, ...) {
     va_list ap;
@@ -26,13 +19,6 @@ static void set_err(EmitCx *cx, const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(cx->err, sizeof cx->err, fmt, ap);
     va_end(ap);
-}
-
-static bool whitelisted(const char *name) {
-    for (uint32_t i = 0; whitelist[i]; i++)
-        if (strcmp(whitelist[i], name) == 0)
-            return true;
-    return false;
 }
 
 static void def_header(const Sema *s, const HirUnit *u, const HirDef *d,
@@ -153,14 +139,14 @@ bool emit_cinclude(EmitCx *cx, const HirUnit *u) {
             set_err(cx, "E600-slice: cinclude has no header name");
             return false;
         }
-        if (!whitelisted(r->name)) {
+        if (!cinc_header_supported(cx->sema, r->name)) {
             set_err(cx, "E600-slice: cinclude of '%s' is not supported yet", r->name);
             return false;
         }
         cw_include(cx->w, r->name, !r->quoted);
     }
     for (uint32_t i = 0; i < u->ncincs; i++)
-        if (recs[i].name && whitelisted(recs[i].name))
+        if (recs[i].name && cinc_header_supported(cx->sema, recs[i].name))
             note_omissions(cx, recs[i].name);
     return true;
 }

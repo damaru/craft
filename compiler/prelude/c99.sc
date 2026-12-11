@@ -16,6 +16,14 @@
 // <stddef.h> and <limits.h> declare no functions; their types are primitives
 // and their macro constants are handled by that same probe.
 
+// The macro-only headers below declare nothing in SafeC (their types are
+// primitives), but they are part of the cinclude whitelist the C preprocessor
+// probe runs over.  The marker comments name them for the single-source set.
+// header: <stdint.h>
+// header: <stdbool.h>
+// header: <stddef.h>
+// header: <limits.h>
+
 // ---- <stdio.h> ----
 
 // FILE is the opaque foreign type <stdio.h> declares (Q74): usable only as a

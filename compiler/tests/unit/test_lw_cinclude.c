@@ -208,8 +208,8 @@ static int test_unwhitelisted(void) {
     CHECK_EQ_INT(sema_check_unit(s, u), 0);
     cx = make_cx(s, u, &w);
     CHECK(!emit_cinclude(&cx, u));
-    CHECK(strstr(cx.err, "E600-slice") != NULL);
-    CHECK(strstr(cx.err, "unistd.h") != NULL);
+    CHECK_EQ_STR(cx.err,
+                 "E600-slice: cinclude of 'unistd.h' is not supported yet");
     sema_free(s);
     return 0;
 }
