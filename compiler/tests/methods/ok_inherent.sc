@@ -12,3 +12,13 @@ fn f() -> f32 {
     const c: Circle = Circle{ x: 0.0, y: 0.0, r: 2.0 };
     return c.area();
 }
+
+// A by-value `self: Circle` receiver on a parameter: the `.` builder must not
+// pre-report a missing member, since only the checker knows this is a method.
+fn Circle.scaled(self: Circle, k: f32) -> f32 {
+    return self.r * k;
+}
+
+fn use_param(c: Circle) -> f32 {
+    return c.scaled(2.0);
+}
