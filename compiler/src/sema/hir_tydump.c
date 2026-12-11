@@ -84,6 +84,10 @@ static void put_ty(Dump *d, const Type *t) {
 static void put_etype(Dump *d, const HirExpr *e) {
     sb_puts(d->sb, " : ");
     put_ty(d, e ? e->ty : NULL);
+    /* M5 owns the unsafe requirement, but the marker has to be observable at
+       M3 or the unchecked builtins look identical to the checked ones. */
+    if (e && (e->flags2 & F2_NEEDS_UNSAFE))
+        sb_puts(d->sb, " +unsafe");
 }
 
 static const char *def_name(Dump *d, const HirDef *def) {
@@ -749,6 +753,9 @@ static void dump_stmt(Dump *d, const HirStmt *st, int ind) {
     case HS_LABEL:
         sb_puts(d->sb, "label ");
         sb_puts(d->sb, def_name(d, st->def));
+        /* The labelled statement lives in `then`; it is part of the tree and
+           must appear in the dump, or a labelled loop is invisible. */
+        dump_block(d, st->then, ind + 1);
         break;
     case HS_BLOCK:
         sb_puts(d->sb, "(block");

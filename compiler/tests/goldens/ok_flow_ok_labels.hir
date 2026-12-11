@@ -1,2 +1,5 @@
 fn g(b: bool) -> void
   label outer
+    while (local b copy) : bool
+      while (local b copy) : bool
+        break
