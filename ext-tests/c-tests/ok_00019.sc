@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00019.c
 // tags: portable c89
+// review: ok
 // c-note: the five-fold s.p->p->p->p->p->x chain is written with intermediate
 // pointer variables, since SafeC cannot nest the dereferences
 struct S { p: ptr S, x: i32 }

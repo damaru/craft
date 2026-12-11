@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00018.c
 // tags: portable c89
+// review: ok
 struct S { x: i32, y: i32 }
 fn main() -> i32 {
     var s: S = S { x: 0, y: 0 };
