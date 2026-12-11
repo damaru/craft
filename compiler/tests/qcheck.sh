@@ -70,6 +70,14 @@ while IFS='	' read -r k f; do
     expect|warn|note|run|args|stdin|exit|trap|timeout|flags|mode|dump|skip|xfail|requires|files|bindings|q) ;;
     proof|report) ;;
     grammar) ;;
+    # A prose comment that happens to start with a capitalised word
+    # (`// A box-ed closure ...`) is not a directive: directive keys are
+    # lowercase.  A lowercase unknown key is still a warning, which is what
+    # catches a mistyped `// expekt:`.
+    [A-Z]*) ;;
+    # A directive key never contains a space, so a comment with more than one
+    # word before the colon is prose.
+    *" "*) ;;
     *) printf 'qcheck: warning: unknown directive %s in %s\n' "$k" "$f" ;;
     esac
 done <"$WORK/keys"
