@@ -104,6 +104,7 @@ static EmitCx make_cx(Sema *s, HirUnit *u, Cw **out) {
     memset(&cx, 0, sizeof cx);
     if (tctx)
         ctype_bind(w, tctx, NULL);
+    cx.tc = tc;
     cx.w = w;
     cx.tctx = tctx;
     cx.sema = s;
@@ -117,7 +118,7 @@ static const char *src_main =
     "    fn udemo_fn(a: i32, b: f32) -> i32;\n"
     "}\n"
     "fn f(s: ptr const c_char, a: i8, b: f32) -> c_int {\n"
-    "    const r: c_int = io.printf(s, a, b);\n"
+    "    const r: c_int = io.printf(\"lit %d %f\", a, b);\n"
     "    return r;\n"
     "}\n"
     "fn main() -> i32 { return 0; }\n";
@@ -169,10 +170,15 @@ static int test_main_slice(void) {
         call = find_call(lv_fn_body(fdef));
         CHECK(call != NULL);
         if (call) {
-            CHECK(emit_variadic_call(&cx, call));
+            /* B3: exercise the real call path, which shares the promotion
+               table with the rest of the emitter.  The i8 promotes to int,
+               the f32 to double, and the str literal goes through the modern
+               sc_str_from_c spelling, not the old (sc_str){...} composite. */
+            CHECK(emit_expr(&cx, call));
             out = render(w);
-            CHECK(strstr(out, "printf(s, (int)(a), (double)(b))") != NULL);
-            CHECK(strstr(out, "default argument promotions") != NULL);
+            CHECK(strstr(out, "printf(sc_cstr(sc_str_from_c(\"lit %d %f\")), "
+                              "(int)(p_a), (double)(p_b))") != NULL);
+            CHECK(strstr(out, "(sc_str){") == NULL);
             free(out);
         }
     }

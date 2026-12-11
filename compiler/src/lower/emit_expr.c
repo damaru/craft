@@ -9,6 +9,7 @@
 #include "lower/chelp.h"
 #include "lower/cint.h"
 #include "lower/ctype.h"
+#include "lower/emit_foreign.h"
 #include "lower/mangle.h"
 #include "syntax/ast.h"
 
@@ -419,6 +420,15 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         if (to_c) {
             cw_include(w, "safec_str.h", false);
             a = s_fmt(w, "sc_cstr(%s)", a);
+        }
+        /* B3: the default argument promotion table lives once, in
+           emit_foreign.c, and is applied here for the variadic tail so this
+           real path and every verifier agree. */
+        if (foreign && lv_ty_fn_variadic(ft) && i >= np) {
+            const char *cast = emit_variadic_promotion(lv_expr_type(args[i]));
+
+            if (cast)
+                a = s_fmt(w, "(%s)(%s)", cast, a);
         }
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
     }

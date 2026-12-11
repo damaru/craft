@@ -26,8 +26,9 @@ bool emit_foreign_includes(EmitCx *cx, const HirUnit *u);
    units (sources 1/2) get no prototype: the `#include` covers them. */
 bool emit_foreign_protos(EmitCx *cx, const HirUnit *u);
 
-/* Emits a call expression for a variadic foreign call: fixed arguments,
-   then the variadic ones with the C default argument promotions. */
-bool emit_variadic_call(EmitCx *cx, const HirExpr *e);
+/* The C default argument promotion (`int` / `double`) for one variadic
+   argument type, or NULL when the type needs no cast.  The real call path in
+   emit_expr.c is the one consumer, so the table cannot drift. */
+const char *emit_variadic_promotion(const Type *t);
 
 #endif
