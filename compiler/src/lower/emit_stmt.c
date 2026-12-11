@@ -140,6 +140,15 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s) {
         cw_printf(cx->w, CW_FUNCS, "}\n");
         return ok;
     }
+    case HS_IF:
+    case HS_WHILE:
+    case HS_FOR:
+    case HS_BREAK:
+    case HS_CONTINUE:
+    case HS_LABEL:
+        return emit_flow_stmt(cx, s);
+    case HS_MATCH:
+        return emit_match(cx, lv_stmt_cond(s), NULL);
     default:
         return stmt_unsupported(cx, s);
     }

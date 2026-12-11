@@ -1,0 +1,354 @@
+#include "lower/emit.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+
+#include "lower/ctype.h"
+#include "sema/adt_host.h"
+
+/* n13: `match` over integers, bools, chars and enums.  Lowering is a block
+   with one scrutinee temporary and a goto-label chain per arm:
+
+       T sc_mN = <scrutinee>;
+       if (!(<pattern>)) goto l_mN_0;
+       <bindings>
+       if (!(<guard>))   goto l_mN_0;      // falls through to the next arm
+       <body>; goto l_mN_merge;
+       l_mN_0: ;
+       ...
+       l_mN_merge: ;
+
+   The default/wildcard arm is the last resort and is never tested.  In value
+   position each body goes through emit_block_value into target, and a missing
+   final arm becomes sc_trap(... UNREACHABLE ...) because the checker proved
+   exhaustiveness. */
+
+static void ind(EmitCx *cx) {
+    cw_printf(cx->w, CW_FUNCS, "%*s", cx->indent * 2, "");
+}
+
+static const char *s_fmt(Cw *w, const char *f, ...) {
+    va_list ap, aq;
+    int n;
+    char *s;
+
+    va_start(ap, f);
+    va_copy(aq, ap);
+    n = vsnprintf(NULL, 0, f, ap);
+    va_end(ap);
+    if (n < 0) {
+        va_end(aq);
+        return "";
+    }
+    s = arena_alloc(cw_arena(w), (size_t)n + 1);
+    vsnprintf(s, (size_t)n + 1, f, aq);
+    va_end(aq);
+    return s;
+}
+
+static const char *tag_ctype(uint32_t nv) {
+    if (nv <= 256)
+        return "uint8_t";
+    if (nv <= 65536)
+        return "uint16_t";
+    return "uint32_t";
+}
+
+static bool enum_has_payload(const TyHost *h, const Type *ty, uint32_t nv) {
+    for (uint32_t v = 0; v < nv; v++)
+        if (h->variant_nfields(h->self, ty, v) != 0)
+            return true;
+    return false;
+}
+
+/* A payloadless enum is a C enum: its variants are members spelled
+   <type>_<variant>.  A payload enum is a struct with a `tag` field and a
+   `payload` union whose members carry the variant names. */
+static bool emit_variant_test(EmitCx *cx, const HirPat *p, const char *tmp,
+                              const Type *sty) {
+    const TyHost *h;
+    const void *decl;
+    const HirDef *vdef = lv_pat_def(p);
+    const char *vn, *tagty;
+    uint64_t disc;
+    uint32_t nv, tag;
+
+    if (!vdef || lv_ty_kind(sty) != TY_ADT || !cx->tc || !cx->tc->tctx)
+        return false;
+    decl = lv_ty_adt_decl(sty);
+    h = adt_host(cx->tc->tctx);
+    if (!decl || !h)
+        return false;
+    nv = h->nvariants(h->self, decl);
+    vn = lv_def_text(cx->tc->tctx, vdef);
+    tag = lv_def_variant_disc(vdef, &disc) ? (uint32_t)disc
+                                           : lv_def_variant_tag(vdef);
+
+    if (enum_has_payload(h, sty, nv)) {
+        const Type *under = h->enum_underlying ? h->enum_underlying(h->self, decl) : NULL;
+
+        tagty = under ? ctype_of(cx->w, under) : NULL;
+        if (!tagty)
+            tagty = tag_ctype(nv);
+        cw_printf(cx->w, CW_FUNCS, "((%s).tag == ((%s)%u))", tmp, tagty, tag);
+    } else {
+        const char *tn = ctype_of(cx->w, sty);
+
+        if (!tn)
+            return false;
+        cw_printf(cx->w, CW_FUNCS, "((%s) == (%s_%s))", tmp, tn, vn);
+    }
+    return true;
+}
+
+static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
+                          const Type *sty) {
+    const HirExpr *lit, *lit2;
+    bool ok;
+
+    switch (lv_pat_kind(p)) {
+    case HP_LIT:
+        lit = lv_pat_lit(p);
+        if (!lit)
+            return false;
+        cw_printf(cx->w, CW_FUNCS, "((%s) == (", tmp);
+        ok = emit_expr(cx, lit);
+        cw_printf(cx->w, CW_FUNCS, "))");
+        return ok;
+    case HP_RANGE:
+        lit = lv_pat_lit(p);
+        lit2 = lv_pat_lit2(p);
+        if (!lit || !lit2)
+            return false;
+        cw_printf(cx->w, CW_FUNCS, "(((%s) >= (", tmp);
+        ok = emit_expr(cx, lit);
+        cw_printf(cx->w, CW_FUNCS, ")) && ((%s) <= (", tmp);
+        ok = emit_expr(cx, lit2) && ok;
+        cw_printf(cx->w, CW_FUNCS, ")))");
+        return ok;
+    case HP_VARIANT:
+        return emit_variant_test(cx, p, tmp, sty);
+    default:
+        return false;
+    }
+}
+
+/* Bind one declaration.  member is NULL for the whole scrutinee and the
+   variant payload member name for an enum binding. */
+static bool emit_bind(EmitCx *cx, const HirPat *p, const char *tmp,
+                      const char *member) {
+    const HirDef *d = lv_pat_def(p);
+    const Type *ty = lv_pat_type(p);
+    const char *nm, *decl;
+
+    if (!d)
+        return true;
+    if (!ty)
+        ty = lv_def_type(d);
+    nm = emit_name(cx, d);
+    decl = ctype_of_decl(cx->w, ty, nm);
+    if (!decl)
+        return false;
+    ind(cx);
+    if (!(lv_def_flags(d) & DF_MUTABLE))
+        cw_printf(cx->w, CW_FUNCS, "const ");
+    cw_printf(cx->w, CW_FUNCS, "%s = ", decl);
+    if (member)
+        cw_printf(cx->w, CW_FUNCS, "(%s).payload.%s", tmp, member);
+    else
+        cw_printf(cx->w, CW_FUNCS, "%s", tmp);
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    return true;
+}
+
+static bool emit_pat_binds(EmitCx *cx, const HirPat *p, const char *tmp) {
+    const HirDef *vdef;
+    const char *vn;
+
+    switch (lv_pat_kind(p)) {
+    case HP_WILD:
+        return true;
+    case HP_BIND:
+        return emit_bind(cx, p, tmp, NULL);
+    case HP_VARIANT:
+        if (lv_pat_n(p) == 0)
+            return true;
+        if (lv_pat_n(p) != 1)
+            return false;
+        {
+            const HirPat *kid = lv_pat_kid(p, 0);
+
+            if (!kid || lv_pat_kind(kid) == HP_WILD)
+                return true;
+            if (lv_pat_kind(kid) != HP_BIND)
+                return false;
+            if (!cx->tc || !cx->tc->tctx)
+                return false;
+            vdef = lv_pat_def(p);
+            if (!vdef)
+                return false;
+            vn = lv_def_text(cx->tc->tctx, vdef);
+            return emit_bind(cx, kid, tmp, vn);
+        }
+    default:
+        return true;
+    }
+}
+
+static bool pat_supported(const HirPat *p) {
+    if (!p)
+        return true;
+    switch (lv_pat_kind(p)) {
+    case HP_WILD:
+    case HP_BIND:
+    case HP_LIT:
+        return true;
+    case HP_RANGE:
+        return lv_pat_lit(p) != NULL && lv_pat_lit2(p) != NULL;
+    case HP_VARIANT:
+        if (lv_pat_n(p) == 0)
+            return true;
+        if (lv_pat_n(p) != 1)
+            return false;
+        return lv_pat_kind(lv_pat_kid(p, 0)) == HP_WILD ||
+               lv_pat_kind(lv_pat_kid(p, 0)) == HP_BIND;
+    default:
+        return false;
+    }
+}
+
+static bool is_default(const HirPat *p) {
+    return !p || lv_pat_kind(p) == HP_WILD || lv_pat_kind(p) == HP_BIND;
+}
+
+static bool arm_body(EmitCx *cx, const HirExpr *b, const char *target) {
+    if (!b)
+        return false;
+    if (lv_expr_kind(b) == HX_BLOCK) {
+        const HirBlock *blk = lv_expr_block(b);
+        bool ok;
+
+        if (target)
+            return emit_block_value(cx, blk, target);
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "{\n");
+        cx->indent++;
+        ok = emit_block(cx, blk);
+        cx->indent--;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "}\n");
+        return ok;
+    }
+    if (target) {
+        bool ok;
+
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%s = ", target);
+        ok = emit_expr(cx, b);
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+        return ok;
+    }
+    ind(cx);
+    if (!emit_expr(cx, b)) {
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+        return false;
+    }
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    return true;
+}
+
+static void match_unsupported(EmitCx *cx, const HirExpr *e, int kind,
+                              const char *target) {
+    ind(cx);
+    if (target)
+        cw_printf(cx->w, CW_FUNCS, "%s = ", target);
+    emit_unsupported(cx->w, e, kind);
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+}
+
+bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
+    const HirExpr *scrut;
+    const Type *sty;
+    const HirArm *arms;
+    const char *tmp, *decl;
+    uint32_t n, i, id;
+    bool ok = true, have_default = false;
+
+    if (!cx || !e || lv_expr_kind(e) != HX_MATCH) {
+        if (cx)
+            match_unsupported(cx, e, e ? (int)lv_expr_kind(e) : -1, target);
+        return false;
+    }
+    if (cx->tc && cx->tc->tctx && cw_tyctx(cx->w) == NULL)
+        ctype_bind(cx->w, cx->tc->tctx, cw_unit_path(cx->w));
+
+    scrut = lv_expr_a(e);
+    sty = lv_expr_type(scrut);
+    arms = lv_expr_arms(e, &n);
+    if (!scrut || lv_ty_kind(sty) == TY_ERR) {
+        match_unsupported(cx, e, (int)lv_expr_kind(e), target);
+        return false;
+    }
+    for (i = 0; i < n; i++) {
+        if (!pat_supported(arms[i].pat)) {
+            match_unsupported(cx, e, (int)lv_pat_kind(arms[i].pat), target);
+            return false;
+        }
+        if (is_default(arms[i].pat))
+            have_default = true;
+    }
+
+    id = cx->ntemp++;
+    tmp = s_fmt(cx->w, "sc_m%u", id);
+    decl = ctype_of_decl(cx->w, sty, tmp);
+    if (!decl) {
+        match_unsupported(cx, e, (int)lv_expr_kind(e), target);
+        return false;
+    }
+
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "{\n");
+    cx->indent++;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "%s = ", decl);
+    ok = emit_expr(cx, scrut) && ok;
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+
+    for (i = 0; i < n; i++) {
+        const HirArm *a = &arms[i];
+        const char *next = s_fmt(cx->w, "l_m%u_%u", id, i);
+
+        if (!is_default(a->pat)) {
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "if (!(");
+            ok = emit_pat_test(cx, a->pat, tmp, sty) && ok;
+            cw_printf(cx->w, CW_FUNCS, ")) goto %s;\n", next);
+        }
+        ok = emit_pat_binds(cx, a->pat, tmp) && ok;
+        if (a->guard) {
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "if (!(");
+            ok = emit_expr(cx, a->guard) && ok;
+            cw_printf(cx->w, CW_FUNCS, ")) goto %s;\n", next);
+        }
+        ok = arm_body(cx, a->body, target) && ok;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "goto l_m%u_merge;\n", id);
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%s: ;\n", next);
+    }
+
+    if (!have_default && target) {
+        cw_include(cx->w, "safec_trap.h", true);
+        ind(cx);
+        cw_printf(cx->w,
+                  CW_FUNCS,
+                  "sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE);\n");
+    }
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "l_m%u_merge: ;\n", id);
+    cx->indent--;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "}\n");
+    return ok;
+}

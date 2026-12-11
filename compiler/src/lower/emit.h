@@ -40,6 +40,7 @@ typedef struct EmitCx {
     const TargetCfg *tcfg;
     Mangler *mg;
     Sb *out;                    /* expression text sink for emit_struct_lit */
+    uint32_t ntemp;             /* n12/n13: scrutinee and label counter */
 } EmitCx;
 
 bool emit_expr(EmitCx *cx, const HirExpr *e);
@@ -50,6 +51,20 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s);
    only here; emit_block evaluates it as an expression statement.  A value
    block is required to have a tail. */
 bool emit_block_value(EmitCx *cx, const HirBlock *b, const char *target);
+
+/* n12: if/else.  e is HX_IF.  target NULL emits it as a statement; otherwise
+   each branch's block is emitted through emit_block_value so exactly one
+   assignment to target happens and an else-if chain nests. */
+bool emit_if(EmitCx *cx, const HirExpr *e, const char *target);
+
+/* n12: the statement forms the dispatcher (emit_stmt.c) delegates here:
+   HS_IF, HS_WHILE, HS_FOR (both shapes), HS_BREAK, HS_CONTINUE and HS_LABEL. */
+bool emit_flow_stmt(EmitCx *cx, const HirStmt *s);
+
+/* n13: match.  target NULL emits it as a statement; otherwise every arm
+   assigns target and the no-match path traps (the checker proved
+   exhaustiveness). */
+bool emit_match(EmitCx *cx, const HirExpr *e, const char *target);
 
 /* Emits an inline E600-slice comment followed by a runtime trap expression.
    The expression has type int and is not terminated; the caller supplies a

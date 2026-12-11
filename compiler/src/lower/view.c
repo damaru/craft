@@ -99,3 +99,9 @@ const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n) {
 const HirCore *lv_expr_core(const HirExpr *e) {
     return e ? hir_core(e) : NULL;
 }
+
+const HirPat *lv_pat_kid(const HirPat *p, uint32_t i) {
+    if (!p || !p->kids || i >= p->n)
+        return NULL;
+    return p->kids[i];
+}

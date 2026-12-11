@@ -190,6 +190,10 @@ static inline bool lv_expr_bool(const HirExpr *e) {
 }
 
 const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n);   /* HX_MATCH arms */
+/* HX_BLOCK: the block a block expression carries.  The emitter needs it for
+   if/match branches, which are block expressions in value position. */
+static inline const HirBlock *lv_expr_block(const HirExpr *e) { return e ? e->block : NULL; }
+
 
 static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
     if (!e) { if (n) *n = 0; return NULL; }
@@ -235,6 +239,22 @@ static inline const HirPat *lv_stmt_pat(const HirStmt *st) { return st ? st->pat
 static inline uint32_t lv_pat_kind(const HirPat *p) { return p ? p->kind : HP_ERR; }
 static inline const HirDef *lv_pat_def(const HirPat *p) { return p ? p->def : NULL; }
 static inline const HirExpr *lv_pat_lit(const HirPat *p) { return p ? p->lit : NULL; }
+static inline const HirExpr *lv_pat_lit2(const HirPat *p) { return p ? p->lit2 : NULL; }
+static inline const Type *lv_pat_type(const HirPat *p) { return p ? p->ty : NULL; }
+static inline uint32_t lv_pat_n(const HirPat *p) { return p ? p->n : 0; }
+const HirPat *lv_pat_kid(const HirPat *p, uint32_t i);   /* NULL out of range */
+/* HP_VARIANT's def is a DK_VARIANT item; these read its tag and discriminant
+   without exposing HirDef.as.variant to the emitter. */
+static inline uint32_t lv_def_variant_tag(const HirDef *d) {
+    return (d && d->kind == DK_VARIANT) ? d->as.variant.tag : 0;
+}
+static inline bool lv_def_variant_disc(const HirDef *d, uint64_t *out) {
+    if (!d || d->kind != DK_VARIANT || !d->as.variant.has_disc)
+        return false;
+    if (out)
+        *out = d->as.variant.disc;
+    return true;
+}
 static inline const Sym *lv_pat_fields(const HirPat *p, uint32_t *n) {
     if (!p) { if (n) *n = 0; return NULL; }
     if (n) *n = p->n;

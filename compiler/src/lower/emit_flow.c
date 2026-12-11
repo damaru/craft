@@ -1,0 +1,303 @@
+#include "lower/emit.h"
+
+#include "lower/ctype.h"
+
+/* n12: `if`/`else`, `while`, both `for` shapes, `break`/`continue` with
+   labels, and labelled statements.  Everything here is a statement: a value
+   block goes through emit_block_value, so the assignment happens exactly
+   once per branch. */
+
+static void ind(EmitCx *cx) {
+    cw_printf(cx->w, CW_FUNCS, "%*s", cx->indent * 2, "");
+}
+
+static bool unsupported(EmitCx *cx, const HirStmt *s) {
+    ind(cx);
+    emit_unsupported(cx->w, lv_stmt_cond(s), (int)lv_stmt_kind(s));
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    return false;
+}
+
+static bool block_stmt(EmitCx *cx, const HirBlock *b) {
+    bool ok;
+
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "{\n");
+    cx->indent++;
+    ok = emit_block(cx, b);
+    cx->indent--;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "}\n");
+    return ok;
+}
+
+/* ---- if ---- */
+
+static bool emit_if_chain(EmitCx *cx, const HirExpr *e, const char *target,
+                          bool lead);
+
+/* `else if` is a one-statement block holding HS_IF (hir_build_stmt.c wraps
+   the nested statement), so it must not be emitted as an extra `{ ... }`. */
+static const HirStmt *else_if(const HirBlock *b) {
+    const HirStmt *const *v;
+    uint32_t n;
+
+    if (!b || lv_block_tail(b))
+        return NULL;
+    v = lv_block_stmts(b, &n);
+    if (n != 1 || !v[0] || lv_stmt_kind(v[0]) != HS_IF)
+        return NULL;
+    return v[0];
+}
+
+static bool emit_if_blocks(EmitCx *cx, const HirExpr *cond,
+                           const HirBlock *then, const HirBlock *els,
+                           bool lead) {
+    bool ok = true;
+
+    if (lead)
+        ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "if (");
+    ok = emit_expr(cx, cond) && ok;
+    cw_printf(cx->w, CW_FUNCS, ")\n");
+    ok = block_stmt(cx, then) && ok;
+
+    if (els) {
+        const HirStmt *nested = else_if(els);
+
+        if (nested) {
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "else ");
+            ok = emit_if_blocks(cx, lv_stmt_cond(nested),
+                                lv_stmt_then(nested), lv_stmt_els(nested),
+                                false) && ok;
+        } else {
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "else\n");
+            ok = block_stmt(cx, els) && ok;
+        }
+    }
+    return ok;
+}
+
+static bool emit_if_stmt(EmitCx *cx, const HirStmt *s) {
+    return emit_if_blocks(cx, lv_stmt_cond(s), lv_stmt_then(s),
+                          lv_stmt_els(s), true);
+}
+
+/* HX_IF in expression form: branch b/c are HX_BLOCK (or a nested HX_IF in an
+   `else if`).  A non-block branch is still accepted as `target = expr;` or an
+   expression statement, which keeps an unusual form diagnosed rather than
+   dropped. */
+static bool emit_if_expr_branch(EmitCx *cx, const HirExpr *b,
+                                const char *target) {
+    uint32_t k;
+
+    if (!b)
+        return false;
+    k = lv_expr_kind(b);
+    if (k == HX_IF)
+        return emit_if_chain(cx, b, target, false);
+    if (k == HX_BLOCK) {
+        const HirBlock *blk = lv_expr_block(b);
+
+        if (target)
+            return emit_block_value(cx, blk, target);
+        return block_stmt(cx, blk);
+    }
+    if (target) {
+        bool ok;
+
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "{\n");
+        cx->indent++;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%s = ", target);
+        ok = emit_expr(cx, b);
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+        cx->indent--;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "}\n");
+        return ok;
+    }
+    ind(cx);
+    if (!emit_expr(cx, b)) {
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+        return false;
+    }
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    return true;
+}
+
+static bool emit_if_chain(EmitCx *cx, const HirExpr *e, const char *target,
+                          bool lead) {
+    const HirExpr *els;
+    bool ok;
+
+    if (!cx || !e || lv_expr_kind(e) != HX_IF) {
+        if (cx)
+            emit_unsupported(cx->w, e, e ? (int)lv_expr_kind(e) : -1);
+        return false;
+    }
+
+    if (lead)
+        ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "if (");
+    ok = emit_expr(cx, lv_expr_a(e));
+    cw_printf(cx->w, CW_FUNCS, ")\n");
+    ok = emit_if_expr_branch(cx, lv_expr_b(e), target) && ok;
+
+    els = lv_expr_c(e);
+    if (els) {
+        ind(cx);
+        if (lv_expr_kind(els) == HX_IF) {
+            cw_printf(cx->w, CW_FUNCS, "else ");
+            ok = emit_if_chain(cx, els, target, false) && ok;
+        } else {
+            cw_printf(cx->w, CW_FUNCS, "else\n");
+            ok = emit_if_expr_branch(cx, els, target) && ok;
+        }
+    } else if (target) {
+        /* A value if without else cannot assign target on the false path.
+           The checker rejects it; emit a trap so the C still has a value. */
+        cw_printf(cx->w, CW_FUNCS, "else\n");
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "{\n");
+        cx->indent++;
+        ind(cx);
+        emit_unsupported(cx->w, e, (int)lv_expr_kind(e));
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+        cx->indent--;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "}\n");
+        ok = false;
+    }
+    return ok;
+}
+
+bool emit_if(EmitCx *cx, const HirExpr *e, const char *target) {
+    return emit_if_chain(cx, e, target, true);
+}
+/* ---- loops ---- */
+
+static bool emit_while(EmitCx *cx, const HirStmt *s) {
+    bool ok;
+
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "while (");
+    ok = emit_expr(cx, lv_stmt_cond(s));
+    cw_printf(cx->w, CW_FUNCS, ")\n");
+    return block_stmt(cx, lv_stmt_then(s)) && ok;
+}
+
+/* The typed HIR has no step slot: NK_FOR_C's step (n->c) is dropped by
+   hir_build_stmt.c and lv_stmt_step always reads NULL.  A C-style SafeC `for`
+   is therefore init; condition; body.  The init is emitted as a statement
+   before a `while`, and `continue` keeps the same meaning it has in a C
+   `for` whose step is empty. */
+static bool emit_for_c(EmitCx *cx, const HirStmt *s) {
+    const HirStmt *init = lv_for_init(s);
+    const HirExpr *cond = lv_stmt_cond(s);
+    bool ok = true;
+
+    if (init)
+        ok = emit_stmt(cx, init) && ok;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "while (");
+    if (cond)
+        ok = emit_expr(cx, cond) && ok;
+    else
+        cw_printf(cx->w, CW_FUNCS, "true");
+    cw_printf(cx->w, CW_FUNCS, ")\n");
+    return block_stmt(cx, lv_stmt_then(s)) && ok;
+}
+
+/* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
+   a/b and the binder def in .def.  Map it to a half-open C loop
+   `for (T x = lo; x < hi; x++)` (the `..` form).  The typed HIR does not
+   retain NF_INCL, so `..=` is not distinguished here; view.h would need an
+   accessor for that flag. */
+static bool emit_for_in(EmitCx *cx, const HirStmt *s) {
+    const HirDef *def = lv_stmt_def(s);
+    const HirExpr *range = lv_stmt_cond(s);
+    const HirExpr *lo, *hi;
+    const char *nm, *decl;
+    bool ok = true;
+
+    if (!def || !range)
+        return unsupported(cx, s);
+    lo = lv_expr_a(range);
+    hi = lv_expr_b(range);
+    if (!lo || !hi)
+        return unsupported(cx, s);
+    nm = emit_name(cx, def);
+    decl = ctype_of_decl(cx->w, lv_def_type(def), nm);
+    if (!decl)
+        return unsupported(cx, s);
+
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "for (%s = ", decl);
+    ok = emit_expr(cx, lo) && ok;
+    cw_printf(cx->w, CW_FUNCS, "; %s < ", nm);
+    ok = emit_expr(cx, hi) && ok;
+    cw_printf(cx->w, CW_FUNCS, "; %s++)\n", nm);
+    return block_stmt(cx, lv_stmt_then(s)) && ok;
+}
+
+/* ---- jumps and labels ---- */
+
+/* A labelled break becomes `goto l_<name>;`; the label is placed after the
+   loop by HS_LABEL, so it leaves any nesting depth.  A labelled continue has
+   no C equivalent (a label cannot start the next iteration), so it is
+   rejected with the E600-slice marker.  An unlabelled jump keeps the C
+   keyword. */
+static bool emit_jump(EmitCx *cx, const HirStmt *s) {
+    const HirDef *lab = lv_stmt_def(s);
+    bool is_break = lv_stmt_kind(s) == HS_BREAK;
+
+    if (!lab) {
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%s;\n", is_break ? "break" : "continue");
+        return true;
+    }
+    if (!is_break)
+        return unsupported(cx, s);
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "goto l_%s;\n",
+              lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab));
+    return true;
+}
+
+/* `outer: <stmt>` -- emit the labelled statement, then the C label.  The name
+   is the raw label spelling with an l_ prefix, matching emit_jump. */
+static bool emit_label(EmitCx *cx, const HirStmt *s) {
+    const HirDef *lab = lv_stmt_label(s);
+    bool ok = emit_block(cx, lv_stmt_then(s));
+
+    if (!lab)
+        return unsupported(cx, s);
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "l_%s: ;\n",
+              lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab));
+    return ok;
+}
+
+bool emit_flow_stmt(EmitCx *cx, const HirStmt *s) {
+    if (!cx || !s)
+        return true;
+    switch (lv_stmt_kind(s)) {
+    case HS_IF:
+        return emit_if_stmt(cx, s);
+    case HS_WHILE:
+        return emit_while(cx, s);
+    case HS_FOR:
+        return lv_stmt_def(s) ? emit_for_in(cx, s) : emit_for_c(cx, s);
+    case HS_BREAK:
+    case HS_CONTINUE:
+        return emit_jump(cx, s);
+    case HS_LABEL:
+        return emit_label(cx, s);
+    default:
+        return unsupported(cx, s);
+    }
+}
