@@ -490,8 +490,16 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         return ex_cast(cx, e);
     case HX_CALL:
         return ex_call(cx, e);
-    default:
+    default: {
+        /* Aggregate emitters live in their own files and return NULL when they
+           do not claim the node, so this chain stays the single dispatch point
+           while each file keeps its own ownership. */
+        const char *r = ex_index(cx, e);
+
+        if (r)
+            return r;
         return NULL;
+    }
     }
 }
 
