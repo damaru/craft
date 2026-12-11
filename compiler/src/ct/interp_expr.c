@@ -78,6 +78,63 @@ static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
     return 1;
 }
 
+/* A type name used as a compile-time value: CV_TYPE carries the HirTy the
+   expansion machinery already knows how to interpret (§5.1-§5.2 receive
+   `T: type` arguments this way).  A plain enum variant is a CV_ENUM over its
+   parent declaration, so `when kind_of(T) == TypeKind.Struct` compares. */
+static bool type_def_kind(DefKind k) {
+    return k == DK_PRIM || k == DK_CTOR || k == DK_STRUCT || k == DK_ENUM ||
+           k == DK_UNION || k == DK_ALIAS || k == DK_FOREIGN_TYPE || k == DK_TPARAM;
+}
+
+static uint32_t variant_index(const HirDef *v) {
+    const HirDef *en = v ? v->parent : NULL;
+
+    if (!en || en->kind != DK_ENUM)
+        return 0;
+    for (uint32_t i = 0; i < en->as.en.variants.n; i++)
+        if (en->as.en.variants.v[i] == v)
+            return i;
+    return 0;
+}
+
+static bool eval_name_value(CtCtx *cx, const HirExpr *e, const CtVal **out) {
+    HirTy *ht;
+    CtVal *v;
+
+    if (!e->def)
+        return false;
+    if (e->def->kind == DK_VARIANT && e->def->parent &&
+        e->def->as.variant.payload.n == 0) {
+        v = ctv_new(cx, CV_ENUM);
+        v->as.agg.def = e->def->parent;
+        v->as.agg.variant = variant_index(e->def);
+        *out = v;
+        return true;
+    }
+    if (!type_def_kind(e->def->kind))
+        return false;
+    ht = hty_new(cx->sema, e->def->kind == DK_TPARAM ? HT_PARAM : HT_NAME, e->pos);
+    ht->def = e->def;
+    v = ctv_new(cx, CV_TYPE);
+    v->as.ty = ht;
+    *out = v;
+    return true;
+}
+
+/* The member of a compile-time struct value (the Field/Variant/Param results
+ * of meta_types.c).  The declaration's field order is the value's order. */
+static const CtVal *struct_member(const CtVal *a, Sym name) {
+    const HirDef *d = a ? a->as.agg.def : NULL;
+
+    if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION))
+        return NULL;
+    for (uint32_t i = 0; i < d->as.agg.fields.n && i < a->as.agg.n; i++)
+        if (d->as.agg.fields.v[i]->name == name)
+            return &a->as.agg.v[i];
+    return NULL;
+}
+
 int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (!e) {
         *out = NULL;
@@ -127,7 +184,8 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         return 0;
     }
     case HX_LOCAL:
-    case HX_DEF: {
+    case HX_DEF:
+    case HX_QUAL: {
         const CtVal *v;
 
         if (e->def && (v = ct_lookup(cx, e->def)) != NULL) {
@@ -136,10 +194,19 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         }
         if (e->def && e->def->kind == DK_CONST)
             return eval_const_def(cx, e->def, out);
+        if (eval_name_value(cx, e, out))
+            return 0;
         sema_diag(cx->sema, SEV_ERROR, 511, e->pos, 0, "'%s' has no compile-time value",
                   e->def ? intern_str(cx->sema->in, e->def->name, NULL) : "?");
         cx->trapping = true;
         return 1;
+    }
+    case HX_TYPE: {
+        CtVal *v = ctv_new(cx, CV_TYPE);
+
+        v->as.ty = e->tyarg;
+        *out = v;
+        return 0;
     }
     case HX_CALL: {
         CtVal **args = arena_alloc(cx->sema->arena, (e->list.n + 1) * sizeof *args);
@@ -151,6 +218,29 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             if (ct_eval_expr_ct(cx, e->list.v[i], &a))
                 return 1;
             args[n++] = (CtVal *)a;
+        }
+        /* `Option(i32)` in expression position is a call that names a type
+         * application; build the HirTy the type queries expect (§5.5). */
+        if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def &&
+            type_def_kind(e->a->def->kind)) {
+            HirTy *ht = hty_new(cx->sema, HT_NAME, e->pos);
+            CtVal *tv;
+
+            ht->def = e->a->def;
+            ht->args.v = arena_alloc(cx->sema->arena,
+                                     (n ? n : 1) * sizeof *ht->args.v);
+            for (uint32_t i = 0; i < n; i++) {
+                if (args[i] && args[i]->k == CV_TYPE && args[i]->as.ty) {
+                    ht->args.v[i] = (HirTy *)args[i]->as.ty;
+                } else {
+                    ht->args.v[i] = hty_new(cx->sema, HT_ERR, e->pos);
+                }
+                ht->args.n++;
+            }
+            tv = ctv_new(cx, CV_TYPE);
+            tv->as.ty = ht;
+            *out = tv;
+            return 0;
         }
         if (e->a && e->a->kind == HX_DEF && e->a->def && e->a->def->kind == DK_CTFN)
             return ct_call_body(cx, e->a->def, (const CtVal *const *)args, n, e->pos, out);
@@ -222,6 +312,10 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
 
         if (ct_eval_expr_ct(cx, e->a, &a))
             return 1;
+        if (e->op == UN_NOT && a && a->k == CV_BOOL) {
+            *out = ctv_bool(cx, !a->as.b);
+            return 0;
+        }
         return ct_arith_un(cx, e->op, a, e->pos, &r) ? 1 : (*out = r, 0);
     }
     case HX_BINARY: {
@@ -247,6 +341,15 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
                 ct_trap(cx, 601, e->pos, "operator '%u' is not defined on bool", e->op);
                 return 1;
             }
+            return 0;
+        }
+        if ((e->op == BIN_EQ || e->op == BIN_NE) &&
+            ((a->k == CV_ENUM && b->k == CV_ENUM) ||
+             ((a->k == CV_STR || a->k == CV_BYTES) &&
+              (b->k == CV_STR || b->k == CV_BYTES)))) {
+            bool eq = ctv_eq(a, b);
+
+            *out = ctv_bool(cx, e->op == BIN_EQ ? eq : !eq);
             return 0;
         }
         return ct_arith_bin(cx, e->op, a, b, e->pos, &r) ? 1 : (*out = r, 0);
@@ -289,6 +392,14 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             }
             if (a->k == CV_STR || a->k == CV_BYTES) {
                 *out = ctv_int(cx, (int64_t)a->as.s.n, 64, false);
+                return 0;
+            }
+        }
+        if (a && a->k == CV_STRUCT && e->name) {
+            const CtVal *m = struct_member(a, e->name);
+
+            if (m) {
+                *out = m;
                 return 0;
             }
         }
