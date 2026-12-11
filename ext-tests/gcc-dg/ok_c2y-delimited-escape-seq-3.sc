@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/c2y-delimited-escape-seq-3.c
+// tags: portable needs-cpp
+// skip: a dg-do compile test (-std=c2y -pedantic-errors) whose whole content is a matrix of invalid delimited escape sequences (\u{} empty, unterminated \u{12, surrogates/out-of-range \u{0000ffffffff} and \u{010000edcb}, non-hex digits, \x{}/\o{} variants) in unused char32_t* definitions, checked only for "empty delimited escape sequence" / "'\u\{' not terminated" / "is not a valid universal character" / "out of range" diagnostics; SafeC has no preprocessor, no char32_t/U-strings and no delimited escapes, and the valid lines (k, r) define only unused variables, so no translatable content remains.

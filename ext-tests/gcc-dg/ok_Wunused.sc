@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/Wunused.c
+// tags: portable needs-cpp
+// skip: a dg-do preprocess test (-Wunused-macros -Dfoo -Dfoo) whose whole file is macro definitions (#define used1..used4, unused5, unused6 and the function-like unused7()), an #include "Wunused.h" (which defines unused_but_ok), empty #if/#ifdef/#ifndef bodies, and bare macro names (used4, unused7, unused6) standing as tokens, plus dg-bogus/dg-warning checks that -Wunused-macros warns "used" only for unused5, unused6 and unused7 (not for a use in #if 0 or under #undef, nor for the self-reference in used4 or the command-line -Dfoo duplicates); there is no code at all, so nothing translatable remains.

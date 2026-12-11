@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/assert2.c
+// tags: portable needs-cpp
+// skip: a dg-do preprocess test of malformed GCC preprocessor assertions whose whole file is #assert directives (#assert with no predicate, #%/#12 non-identifier predicates, #assert abc with no answer) and #if #... tests (missing predicate, punctuation/number predicates, #if #abc with a valid predicate but no answer where the nested #error body is dg-bogus, and malformed #abc[def]), each checked only by dg-error diagnostics (without predicate / an identifier / missing / is not valid); there is no code and no SafeC counterpart for the deprecated #assert and #if # forms, so nothing translatable remains.
