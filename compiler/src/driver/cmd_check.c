@@ -17,6 +17,11 @@
 #include "ct/value.h"
 #include "strbuf.h"
 #include "session.h"
+#include "lower/cwriter.h"
+#include "lower/ctype.h"
+#include "lower/emit_cinclude.h"
+#include "lower/emit_foreign.h"
+#include "sema/tc.h"
 
 static bool typeck_stage(const char *after) {
     return !after || strcmp(after, "typeck") == 0;
@@ -116,6 +121,32 @@ int cmd_check(Session *s) {
         (void)sema_check_unit(sema, u);
         if (diags_count(sema->diags, SEV_ERROR) > 0)
             rc = 1;
+    }
+    if (rc == 0 && s->opt->dump_safec_c) {
+        struct Tc *tc = tc_for_sema(sema);
+        TyCtx *tctx = tc ? tc->tctx : NULL;
+        Cw *w = cw_new(sema->arena, sema->map,
+                       srcmap_path(sema->map, u->file), false);
+        EmitCx ecx;
+        bool ok;
+
+        memset(&ecx, 0, sizeof ecx);
+        ecx.w = w;
+        ecx.tctx = tctx;
+        ecx.sema = sema;
+        if (tctx)
+            ctype_bind(w, tctx, NULL);
+        ok = emit_cinclude(&ecx, u);
+        if (ok)
+            ok = emit_foreign_includes(&ecx, u);
+        if (ok)
+            ok = emit_foreign_protos(&ecx, u);
+        cw_write(w, stdout);
+        if (!ok) {
+            if (ecx.err[0])
+                fprintf(stderr, "safec: error: %s\n", ecx.err);
+            rc = 1;
+        }
     }
     if (s->opt->dump_consts) {
         for (uint32_t i = 0; i < u->items.n; i++) {
