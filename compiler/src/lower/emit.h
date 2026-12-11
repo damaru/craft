@@ -51,6 +51,11 @@ typedef struct EmitCx {
        provided-unit test), and the last E600-slice message ("" when none). */
     Sema *sema;
     char err[256];
+    /* B4 (slice-carry-b): emitted sc_slit_* names and their bytes, so a hash
+       collision can be detected instead of silently merging two literals.
+       Private to emit_expr.c. */
+    void *lits;
+    uint32_t nlits, caplits;
 } EmitCx;
 
 bool emit_expr(EmitCx *cx, const HirExpr *e);
@@ -58,6 +63,14 @@ bool emit_expr(EmitCx *cx, const HirExpr *e);
    initialiser).  On failure it writes the E600-slice trap expression into the
    same section, so a caller that closes the statement gets valid C. */
 bool emit_expr_sec(EmitCx *cx, const HirExpr *e, CwSec sec);
+
+/* B4: emits a string literal expression, spilling a non-printable/NUL-bearing
+   literal to a sc_slit_<hash> byte array.  Exposed so a unit test can drive the
+   collision path. */
+const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n);
+/* Test seam: restrict the literal-name hash to its low `bits` bits (1..63) so a
+   test can force two distinct literals onto one base name; 0 restores 64. */
+void emit_str_lit_hash_bits(unsigned bits);
 bool emit_block(EmitCx *cx, const HirBlock *b);
 bool emit_stmt(EmitCx *cx, const HirStmt *s);
 

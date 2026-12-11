@@ -338,6 +338,14 @@ static bool str_plain(const uint8_t *p, size_t n) {
     return true;
 }
 
+/* B4: the base hash is 64-bit FNV; the low `lit_hash_bits` are kept.  A test
+   lowers the width to force a collision; production keeps all 64. */
+static unsigned lit_hash_bits = 64;
+
+void emit_str_lit_hash_bits(unsigned bits) {
+    lit_hash_bits = bits == 0 || bits > 64 ? 64 : bits;
+}
+
 static uint64_t str_hash(const uint8_t *p, size_t n) {
     uint64_t h = 1469598103934665603ull;
     size_t i;
@@ -346,28 +354,84 @@ static uint64_t str_hash(const uint8_t *p, size_t n) {
         h ^= p[i];
         h *= 1099511628211ull;
     }
-    return h ^ (uint64_t)n;
+    h ^= (uint64_t)n;
+    if (lit_hash_bits < 64)
+        h &= (UINT64_C(1) << lit_hash_bits) - 1;
+    return h;
 }
 
-static const char *str_lit_expr(EmitCx *cx, const uint8_t *p, size_t n) {
+/* One emitted sc_slit_* name and the bytes it stands for.  Keeping the bytes
+   lets emit_str_lit tell a genuine repeat (same bytes -> reuse the name) from
+   a hash collision (different bytes, same base name -> add a suffix). */
+typedef struct ScLitRec {
+    const uint8_t *p;
+    size_t n;
+    char *name;
+} ScLitRec;
+
+static ScLitRec *lit_slot(EmitCx *cx) {
+    Arena *a = cw_arena(cx->w);
+
+    if (cx->nlits == cx->caplits) {
+        uint32_t cap = cx->caplits ? cx->caplits * 2 : 16;
+        ScLitRec *v = arena_alloc(a, cap * sizeof *v);
+
+        if (cx->nlits)
+            memcpy(v, cx->lits, cx->nlits * sizeof *v);
+        cx->lits = v;
+        cx->caplits = cap;
+    }
+    return &((ScLitRec *)cx->lits)[cx->nlits++];
+}
+
+const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
     Cw *w = cx->w;
+    Arena *a = cw_arena(w);
     const char *lit = cstr_bytes(w, p, n);
+    ScLitRec *recs;
     uint64_t h;
-    char key[32];
+    unsigned suffix = 0;
+    char name[48];
 
     cw_include(w, "safec_str.h", false);
     if (str_plain(p, n))
         return s_fmt(w, "sc_str_from_c(%s)", lit);
     h = str_hash(p, n);
-    snprintf(key, sizeof key, "strlit:%016llx", (unsigned long long)h);
-    if (cw_once(w, key))
+    recs = cx->lits;
+    for (;;) {
+        uint32_t i;
+
+        if (suffix == 0)
+            snprintf(name, sizeof name, "sc_slit_%016llx", (unsigned long long)h);
+        else
+            snprintf(name, sizeof name, "sc_slit_%016llx_%u",
+                     (unsigned long long)h, suffix);
+        for (i = 0; i < cx->nlits; i++)
+            if (strcmp(recs[i].name, name) == 0)
+                break;
+        if (i == cx->nlits)
+            break;                       /* the name is free */
+        if (recs[i].n == n && memcmp(recs[i].p, p, n) == 0)
+            return s_fmt(w, "sc_str_lit(%s, %zu)", name, n);   /* repeat */
+        suffix = suffix == 0 ? 2 : suffix + 1;   /* hash collision: _2, _3, ... */
+    }
+    {
+        ScLitRec *r = lit_slot(cx);
+        char *nm = arena_strndup(a, name, strlen(name));
+        uint8_t *cp = arena_alloc(a, n ? n : 1);
+
+        if (n)
+            memcpy(cp, p, n);
+        r->p = cp;
+        r->n = n;
+        r->name = nm;
         cw_printf(w, CW_HELPERS,
-                  "/* sc_slit_%016llx: literal carries a NUL or a non-printable "
-                  "byte; it is kept as a byte array so its explicit length (and "
-                  "any embedded NUL) survives, which strlen would not. */\n"
-                  "static const char sc_slit_%016llx[] = %s;\n",
-                  (unsigned long long)h, (unsigned long long)h, lit);
-    return s_fmt(w, "sc_str_lit(sc_slit_%016llx, %zu)", (unsigned long long)h, n);
+                  "/* %s: literal carries a NUL or a non-printable byte; it is "
+                  "kept as a byte array so its explicit length (and any embedded "
+                  "NUL) survives, which strlen would not. */\n"
+                  "static const char %s[] = %s;\n", nm, nm, lit);
+    }
+    return s_fmt(w, "sc_str_lit(%s, %zu)", name, n);
 }
 
 static const char *ex_call(EmitCx *cx, const HirExpr *e) {
@@ -468,7 +532,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
 
         if (!p)
             return NULL;
-        return str_lit_expr(cx, p, n);
+        return emit_str_lit(cx, p, n);
     }
     case HX_LOCAL:
     case HX_DEF:
