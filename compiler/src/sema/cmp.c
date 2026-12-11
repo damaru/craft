@@ -272,6 +272,13 @@ static bool sat_missing(Tc *tc, const void *req, const Type *t) {
     return r == SAT_NOMATCH || r == SAT_WHERE_FAILED;
 }
 
+/* The mismatch was already reported by infer_unify; mark the node as an error
+   without emitting a second diagnostic. */
+static const Type *bad_untyped_dupe(Tc *tc, HirExpr *e) {
+    (void)tc;
+    return e->ty = ty_err(tc->tctx);
+}
+
 static const Type *bad_mismatch(Tc *tc, HirExpr *e, const Type *l,
                                 const Type *r) {
     char ls[192], rs[192];
@@ -400,8 +407,15 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
                            (InferOrigin){ e->pos, bin_name(e->op) });
     else
         same = lc->shape == rc->shape;
-    if (!same)
+    if (!same) {
+        /* infer_unify has already reported the mismatch at this position; a
+           second diagnostic for the same operands is noise.  Only report here
+           when there is no Infer (a type-level context), where nothing else
+           has said anything. */
+        if (tc->infer)
+            return bad_untyped_dupe(tc, e);
         return bad_mismatch(tc, e, lc, rc);
+    }
     u = ty_prune(lc);
 
     if (is_eq_op(e->op)) {
