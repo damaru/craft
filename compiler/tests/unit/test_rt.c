@@ -6,6 +6,7 @@
 #include "safec_str.h"
 #include "safec_trap.h"
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -56,12 +57,69 @@ static int traps_in_child(void (*fn)(void), const char *expect)
     return strstr(buf, expect) != NULL;
 }
 
+/* Runs fn in a child with stderr discarded and checks that the child exited 0,
+   i.e. that a legitimate alloc/free sequence did not trap. */
+static int clean_in_child(void (*fn)(void))
+{
+    pid_t pid;
+    int status;
+
+    pid = fork();
+    if (pid < 0)
+        return 0;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+
+        if (devnull >= 0) {
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        fn();
+        _exit(0);
+    }
+    if (waitpid(pid, &status, 0) < 0)
+        return 0;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static void *g_p;
 
 static void child_double_free(void)
 {
     sc_free(g_p);
     sc_free(g_p);
+}
+
+/* B1: free a block, allocate again so malloc would normally reuse the address,
+   then free the stale pointer.  The quarantine must hold the address so the
+   fresh allocation differs, and the stale free must trap. */
+static void child_stale_after_realloc(void)
+{
+    void *stale = sc_alloc(16);
+    void *fresh;
+
+    sc_free(stale);
+    fresh = sc_alloc(16);
+    if (fresh == stale)
+        _exit(3);                 /* quarantine did not hold the address */
+    sc_free(stale);               /* must trap */
+    _exit(0);
+}
+
+/* A long legitimate alloc/free run crosses the quarantine eviction point many
+   times: no free may trap, including one whose address was evicted and reused. */
+static void child_many_alloc_free(void)
+{
+    unsigned i;
+
+    for (i = 0; i < 512; i++) {
+        void *p = sc_alloc(16 + (i % 7));
+
+        if (!p)
+            _exit(4);
+        sc_free(p);
+    }
+    _exit(0);
 }
 
 static void child_index_high(void)
@@ -153,6 +211,8 @@ int main(void)
 
     g_p = sc_alloc(8);
     CHECK(g_p != NULL);
+    CHECK_EQ_INT(traps_in_child(child_stale_after_realloc, "not live"), 1);
+    CHECK_EQ_INT(clean_in_child(child_many_alloc_free), 1);
     CHECK_EQ_INT(traps_in_child(child_double_free, "not live"), 1);
     sc_free(g_p);
 

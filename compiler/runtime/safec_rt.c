@@ -7,14 +7,26 @@
 
 /* Every allocation carries a header that is a multiple of max_align_t, so the
    payload after it has the alignment malloc promised.  LIVE blocks sit in a
-   singly linked list; sc_free unlinks before it frees, so a second free of the
-   same block is not on the list and traps.  The payload is poisoned on free so
-   a use-after-free reads deterministic bytes instead of a live value. */
+   singly linked list; sc_free unlinks before it releases, so a second free of
+   the same block is not on the list and traps.
+
+   B1 (slice-carry-b): a double free used to be detectable only while the block
+   was off the live list.  If malloc handed the same address back to a new
+   allocation, the stale pointer looked live again.  Freed blocks now go into a
+   bounded quarantine ring (SC_QCAP) instead of straight back to malloc, and
+   each block carries a monotonically increasing generation.  sc_free refuses a
+   pointer whose header is still in the ring, and sc_alloc only ever hands out
+   an address the ring is not holding, so a stale free traps while a genuine
+   new allocation at the same address (after the ring has evicted the old
+   block) frees normally.  The cost is bounded: at most SC_QCAP freed blocks are
+   retained at a time; the payload is poisoned on free so a use-after-free
+   reads deterministic bytes. */
 
 typedef union ScHdr {
     max_align_t pad;
     struct {
         uint64_t magic;
+        uint64_t gen;
         size_t size;
         union ScHdr *next;
     } h;
@@ -23,8 +35,21 @@ typedef union ScHdr {
 #define SC_MAGIC_LIVE UINT64_C(0x5343465245454C49)
 #define SC_MAGIC_DEAD UINT64_C(0x5343465245454144)
 #define SC_POISON 0xDDu
+#define SC_QCAP 64
+
+/* A quarantined block keeps both its address and the generation it had when it
+   was freed, so the record cannot be confused with a later allocation that
+   happens to reuse the address after this one is evicted. */
+typedef struct ScQRec {
+    ScHdr *hd;
+    uint64_t gen;
+} ScQRec;
 
 static ScHdr *sc_live;
+static uint64_t sc_gen;
+static ScQRec sc_q[SC_QCAP];
+static unsigned sc_qhead;
+static unsigned sc_qn;
 
 static const char *kind_msg(int k)
 {
@@ -89,6 +114,37 @@ void sc_program_init(void)
 {
 }
 
+static int q_find(ScHdr *hd)
+{
+    unsigned i;
+
+    for (i = 0; i < sc_qn; i++) {
+        ScQRec *r = &sc_q[(sc_qhead + i) % SC_QCAP];
+
+        if (r->hd == hd && r->gen == hd->h.gen)
+            return 1;
+    }
+    return 0;
+}
+
+static void q_push(ScHdr *hd)
+{
+    ScQRec *r;
+
+    if (sc_qn == SC_QCAP) {
+        r = &sc_q[sc_qhead];
+        free(r->hd);
+        r->hd = hd;
+        r->gen = hd->h.gen;
+        sc_qhead = (sc_qhead + 1) % SC_QCAP;
+        return;
+    }
+    r = &sc_q[(sc_qhead + sc_qn) % SC_QCAP];
+    r->hd = hd;
+    r->gen = hd->h.gen;
+    sc_qn++;
+}
+
 void *sc_alloc(size_t n)
 {
     ScHdr *hd;
@@ -99,6 +155,7 @@ void *sc_alloc(size_t n)
     if (!hd)
         report("safec_rt.c", 0, 0, kind_msg(SC_TRAP_ALLOC));
     hd->h.magic = SC_MAGIC_LIVE;
+    hd->h.gen = ++sc_gen;
     hd->h.size = n;
     hd->h.next = sc_live;
     sc_live = hd;
@@ -112,6 +169,9 @@ void sc_free(void *p)
     if (!p)
         return;
     hd = (ScHdr *)p - 1;
+    if (q_find(hd))
+        report("safec_rt.c", 0, 0,
+               "free of a pointer that is not live (stale or double free)");
     for (pp = &sc_live; *pp != NULL; pp = &(*pp)->h.next) {
         if (*pp == hd)
             break;
@@ -124,5 +184,5 @@ void sc_free(void *p)
         memset(p, SC_POISON, hd->h.size);
     hd->h.magic = SC_MAGIC_DEAD;
     hd->h.next = NULL;
-    free(hd);
+    q_push(hd);
 }
