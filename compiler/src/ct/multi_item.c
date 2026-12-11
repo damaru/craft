@@ -1,0 +1,86 @@
+#include "multi_item.h"
+
+#include <string.h>
+#include "sema/sema.h"
+
+#include "sema/resolve.h"
+#include "sema/scope.h"
+#include "syntax/parser.h"
+#include "value.h"
+
+/* Q152: "a `decl` quote may hold any number of items and an item-level
+ * `fn @` call expands to all of them in order, each checked where it lands
+ * ... an item declared by an item-level expansion binds its name in the
+ * calling unit only when the name came from a splice (`$name`), literally
+ * written names are hygienic (private to the expansion)" and "identifiers
+ * that arrive through splices bind each other by name within one
+ * expansion".  This file gives every expansion one fresh scope and one
+ * fresh stamp: an item is declared in that scope as it is built, so a later
+ * item of the same expansion sees an earlier one, while the scope itself is
+ * private to the expansion. */
+
+static void push(Sema *s, HirDefs *ds, HirDef *d) {
+    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+
+    if (ds->n)
+        memcpy(v, ds->v, ds->n * sizeof *v);
+    v[ds->n++] = d;
+    ds->v = v;
+}
+
+int ct_multi_begin(Sema *s, HirUnit *u, HirScope *caller, OriginId org, HirDef *macro,
+                   Pos at, CtMulti *m) {
+    memset(m, 0, sizeof *m);
+    m->at = at;
+    m->hyg = hyg_new(s, org, macro, caller, at);
+    m->scope = scope_new(s, caller, 6);
+    m->scope->unit = u;
+    return 0;
+}
+
+int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
+    HirDef *d;
+
+    if (!decl)
+        return 0;                       /* an empty expansion is legal: no items */
+    if (decl->kind == NK_SEQ) {
+        for (uint32_t i = 0; i < decl->list.n; i++)
+            if (ct_multi_add(s, m, decl->list.v[i]))
+                return 1;
+        return 0;
+    }
+    if (decl->kind == NK_TOKTREE) {
+        ParseOpts po;
+        const Node *seq;
+
+        memset(&po, 0, sizeof po);
+        seq = parse_tokens(s->ast, decl->toks.v, decl->toks.n, PC_ITEMS, decl->org, &po);
+        if (!seq)
+            return 1;
+        return ct_multi_add(s, m, seq);
+    }
+    d = hir_item(s, m->scope, decl);
+    if (!d)
+        return 0;
+    d->hyg = m->hyg;
+    d->seq = m->items.n + 1;
+    if (d->name)
+        d->flags |= DF_HYGIENIC | DF_GENERATED;
+    push(s, &m->items, d);
+    return 0;
+}
+
+int ct_multi_expand(Sema *s, CtMulti *m, const CtVal *decl) {
+    ParseOpts po;
+    const Node *seq;
+
+    if (!decl || decl->k != CV_TOKEN)
+        return 0;
+    if (decl->as.tok.node)
+        return ct_multi_add(s, m, decl->as.tok.node);
+    memset(&po, 0, sizeof po);
+    seq = parse_tokens(s->ast, decl->as.tok.toks.v, decl->as.tok.toks.n, PC_ITEMS, 0, &po);
+    if (!seq)
+        return 1;
+    return ct_multi_add(s, m, seq);
+}
