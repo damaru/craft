@@ -1,0 +1,57 @@
+#!/bin/sh
+# Native slice n07: an unsupported construct fails loudly.
+#
+# A closure is typed by M3 but the N0 emitter cannot lower one.  `safec build`
+# must exit 1 with E600-slice naming the failure, must not crash, must not
+# link a binary and must not leave an invalid C translation unit behind.
+set -eu
+
+. "$(dirname "$0")/../scripts/lib.sh"
+
+SAFEC=$(sc_safec)
+TMP=$(sc_scratch native_unsup)
+sc_trap_rm "$TMP"
+
+fail=0
+pass() { printf 'PASS err_unsupported: %s\n' "$1"; }
+bad() {
+    printf 'FAIL err_unsupported: %s\n' "$1" >&2
+    fail=1
+}
+
+cat >"$TMP/unsup.sc" <<'EOF'
+fn main() -> i32 {
+    const f = (x: i32) -> i32 => x + 1;
+    return f(2);
+}
+EOF
+
+rc=0
+"$SAFEC" build --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
+    >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+
+if [ "$rc" -eq 1 ]; then
+    pass "safec build exits 1"
+else
+    bad "safec build exited $rc, wanted 1 (a crash or success is a bug)"
+fi
+
+if grep -q 'E600-slice' "$TMP/build.err"; then
+    pass "stderr names E600-slice"
+else
+    bad "no E600-slice on stderr: $(tr '\n' ' ' <"$TMP/build.err")"
+fi
+
+if [ ! -e "$TMP/unsup" ]; then
+    pass "no binary produced"
+else
+    bad "a binary was produced for an unsupported construct"
+fi
+
+if ! ls "$TMP/build"/*.c >/dev/null 2>&1; then
+    pass "no C translation unit left behind"
+else
+    bad "invalid C left in the build dir"
+fi
+
+exit "$fail"
