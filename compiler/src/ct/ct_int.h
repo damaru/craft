@@ -5,6 +5,7 @@
 
 #include "base.h"
 #include "strbuf.h"
+#include "syntax/parser.h"
 #include "ct.h"
 #include "value.h"
 #include "sema/hir.h"
@@ -69,5 +70,22 @@ const Node *ct_quote_template(Sema *, CtQuoteCache **, const Node *, int cat, Po
 const Node *ct_quote_parse_toks(Sema *, const Token *, uint32_t ntok, int cat, Pos at, int elem);
 void        ct_quote_error(Sema *, Pos at, int cat, int elem);
 const char *ct_parse_cat_name(int cat);
+/* Template splicing (e03).  One CtSpliceBind per `$name`; a template node is
+ * cloned with ENV->org and each NK_SPLICE is replaced by the bound value.
+ * ENV->cat is the category the template was parsed in; ENV->call is the
+ * call-site position used for nodes synthesised from a constant (a token
+ * splice keeps the span of the node it carries).  ENV->in_quote false makes
+ * any NK_SPLICE an E604. */
+typedef struct CtSpliceBind { Sym name; const CtVal *val; } CtSpliceBind;
+typedef struct CtSpliceEnv {
+    OriginId org;
+    Pos call;
+    ParseCat cat;
+    bool in_quote;
+} CtSpliceEnv;
+
+const Node *ct_splice_instantiate(Sema *, const Node *tmpl,
+                                  const CtSpliceBind *binds, size_t nbinds,
+                                  const CtSpliceEnv *env);
 
 #endif
