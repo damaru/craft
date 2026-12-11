@@ -59,4 +59,15 @@ void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);
 
+/* Quote templates (e02).  A cache is owned by the caller (e20 keeps one on the
+ * HX_QUOTE node's ext); its entries live in the Sema arena.  ct_quote_parse_toks
+ * is the shared boundary for list splices (e04) and rest parameters (e07): parse
+ * one token run in CAT and report E605 at AT, naming ELEM when it is >= 0. */
+typedef struct CtQuoteEntry CtQuoteEntry;
+typedef struct CtQuoteCache { CtQuoteEntry *head; } CtQuoteCache;
+const Node *ct_quote_template(Sema *, CtQuoteCache **, const Node *, int cat, Pos at);
+const Node *ct_quote_parse_toks(Sema *, const Token *, uint32_t ntok, int cat, Pos at, int elem);
+void        ct_quote_error(Sema *, Pos at, int cat, int elem);
+const char *ct_parse_cat_name(int cat);
+
 #endif
