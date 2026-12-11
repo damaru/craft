@@ -1,0 +1,14 @@
+// source: refs/c-testsuite/tests/single-exec/00030.c
+// tags: portable c89
+fn f() -> i32 {
+    return 100;
+}
+fn main() -> i32 {
+    if (f() > 1000) { return 1; }
+    if (f() >= 1000) { return 1; }
+    if (1000 < f()) { return 1; }
+    if (1000 <= f()) { return 1; }
+    if (1000 == f()) { return 1; }
+    if (100 != f()) { return 1; }
+    return 0;
+}

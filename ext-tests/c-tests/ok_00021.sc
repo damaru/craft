@@ -1,0 +1,8 @@
+// source: refs/c-testsuite/tests/single-exec/00021.c
+// tags: portable c89
+fn foo(a: i32, b: i32) -> i32 {
+    return 2 + a - b;
+}
+fn main() -> i32 {
+    return foo(1, 3);
+}

@@ -1,0 +1,10 @@
+// source: refs/c-testsuite/tests/single-exec/00014.c
+// tags: portable c89
+fn main() -> i32 {
+    var x: i32 = 0;
+    var p: ptr i32 = null;
+    x = 1;
+    p = (&x) as ptr i32;
+    *p = 0;
+    return x;
+}

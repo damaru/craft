@@ -1,0 +1,7 @@
+// source: refs/c-testsuite/tests/single-exec/00119.c
+// tags: portable c89
+var x: f64 = 100.0;
+fn main() -> i32 {
+    if (x < 1.0) { return 1; }
+    return 0;
+}
