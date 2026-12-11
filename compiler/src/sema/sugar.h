@@ -95,11 +95,14 @@ const RecvRow *recv_row(RecvForm form, SelfMode mode);
 
 /* D04 adjust.c: classify a typed receiver expression and a method's declared
    mode, then apply the §6.7 adjustment to e (changing it to the borrow, move,
-   copy or deref calls the row names) and return the adjusted receiver type. */
+   copy or deref calls the row names) and return the adjusted receiver type.
+   A cell whose err_ms is MS_M5 is not an M3 diagnostic: no error is emitted,
+   the receiver is typed as the call expects it, and *m5 (when non-NULL) is
+   set so the caller can mark the node for M5. */
 RecvForm recv_form(Tc *tc, const HirExpr *e, const Type *ty);
 SelfMode self_mode_of(const HirDef *method);
 const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
-                        const Expect *ex);
+                        const Expect *ex, bool *m5);
 
 /* ---- Q155 auto-deref (D02 autoderef.c) ---- */
 

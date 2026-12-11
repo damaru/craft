@@ -318,7 +318,7 @@ static const Type *req_compare(Tc *tc, HirExpr *e, const Type *t) {
     const char *reqname = eq ? "PartialEq" : "PartialOrd";
     const char *opname;
     uint32_t flags = 0;
-    HirExpr *a, *b, *call, *not;
+    HirExpr *a, *b, *call;
     HirExprs args;
     Pos pos = e->pos;
     uint32_t f2 = e->flags2, hyg = e->hyg;
@@ -355,18 +355,12 @@ static const Type *req_compare(Tc *tc, HirExpr *e, const Type *t) {
                           one_tyarg(tc, t, pos), args, flags);
     call->ty = ty_prim(tc->tctx, P_BOOL);
 
-    if (e->op == BIN_NE) {
-        /* `!=` is `!equals(&a, &b)`.  RQ_NEGATE records the source operator
-           for M5; the enclosing `!` is the semantic negation. */
+    /* `!=` is `equals(&a, &b)` carrying RQ_NEGATE: the flag records the source
+       operator and is the single negation M5 applies.  No enclosing `!`, so
+       the negation cannot be applied twice. */
+    if (e->op == BIN_NE)
         hir_core_mut(call)->u.reqcall.flags |= RQ_NEGATE;
-        not = hexpr_new(tc->sema, HX_UNARY, pos);
-        not->op = UN_NOT;
-        not->a = call;
-        not->ty = call->ty;
-        *e = *not;
-    } else {
-        *e = *call;
-    }
+    *e = *call;
     e->flags2 = f2;
     e->hyg = hyg;
     e->ast = ast;

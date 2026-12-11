@@ -6,5 +6,5 @@ fn mk() -> Point
 fn f(p: Point) -> bool
   let (bind a : bool) : ? = (reqcall PartialEq.equals (borrow shared arg-reborrow (local p copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (temp stmt (call (def mk) : () -> Point) : Point) : Point) : ref(_, Point)) : bool
   let (bind b : bool) : ? = (reqcall PartialOrd.lt (borrow shared arg-reborrow (local p copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (temp stmt (call (def mk) : () -> Point) : Point) : Point) : ref(_, Point)) : bool
-  let (bind c : bool) : ? = (unop ! (reqcall PartialEq.equals (borrow shared arg-reborrow (local p copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (temp stmt (call (def mk) : () -> Point) : Point) : Point) : ref(_, Point)) : bool) : bool
+  let (bind c : bool) : ? = (reqcall PartialEq.equals (borrow shared arg-reborrow (local p copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (temp stmt (call (def mk) : () -> Point) : Point) : Point) : ref(_, Point)) : bool
   return (binop && (binop && (local a copy) : bool (local b copy) : bool) : bool (local c copy) : bool) : bool

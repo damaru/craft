@@ -326,7 +326,7 @@ static bool receiver_borrow(const Type *t) {
 }
 
 const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
-                        const Expect *ex) {
+                        const Expect *ex, bool *m5) {
     RecvForm form;
     const RecvRow *row;
     const Type *cur;
@@ -355,6 +355,22 @@ const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
             const Type *pt = pointee(cur);
 
             reject = !(pt && ty_is_copy(tc->tctx, pt));
+        }
+        if (reject && row->err_ms == MS_M5) {
+            /* M5 owns the check: no M3 diagnostic, but the receiver must
+               still be typed as the call expects it so the tree is well
+               formed and check_call sees a matching argument. */
+            const Type *pt = pointee(cur);
+
+            if (m5)
+                *m5 = true;
+            if (!pt)
+                return e->ty = cur;
+            if (mode == SM_MUT)
+                return e->ty = ty_mut(tc->tctx, elided(tc), pt);
+            if (mode == SM_REF)
+                return e->ty = ty_ref(tc->tctx, elided(tc), pt);
+            return e->ty = pt;
         }
         if (reject) {
             e->ty = ty_err(tc->tctx);

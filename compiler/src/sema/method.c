@@ -321,53 +321,17 @@ static HirExpr *deref_to(Tc *tc, HirExpr *recv, const Type *to) {
 
 /* ---- receiver table and the M5 cells ---- */
 
-static const Type *pointee(const Type *t) {
-    t = ty_prune(t);
-    if (!t)
-        return NULL;
-    switch (t->kind) {
-    case TY_REF:
-    case TY_MUT:
-    case TY_OWN:
-    case TY_GC:
-        return t->elem;
-    default:
-        return NULL;
-    }
-}
-
 /* A cell whose diagnostic belongs to M5 is recorded on the node and typed as
-   the call would type it, so M5 can report it later without an M3 error. */
-static const Type *defer_m5(Tc *tc, HirExpr *recv, const Type *rt, SelfMode mode) {
-    const Type *pt = pointee(rt);
-
-    recv->flags2 |= F2_M5_RECV;
-    if (!pt)
-        return recv->ty = rt;
-    if (mode == SM_MUT)
-        return recv->ty = ty_mut(tc->tctx, region_elided(tc->tctx), pt);
-    if (mode == SM_REF)
-        return recv->ty = ty_ref(tc->tctx, region_elided(tc->tctx), pt);
-    return recv->ty = pt;
-}
-
+   the call would type it, so M5 can report it later without an M3 error.
+   recv_adjust reports the M5-owned cell through its m5 out-parameter. */
 static const Type *adjust_receiver(Tc *tc, HirExpr *recv, const Type *rt,
                                    SelfMode mode, const Expect *ex) {
-    RecvForm form = recv_form(tc, recv, rt);
-    const RecvRow *row = recv_row(form, mode);
-    bool err;
+    bool m5 = false;
+    const Type *t = recv_adjust(tc, recv, rt, mode, ex, &m5);
 
-    if (!row)
-        return recv_adjust(tc, recv, rt, mode, ex);
-    err = row->err != 0;
-    if (err && row->err_unless_copy) {
-        const Type *pt = pointee(rt);
-
-        err = !(pt && ty_is_copy(tc->tctx, pt));
-    }
-    if (err && row->err_ms == MS_M5)
-        return defer_m5(tc, recv, rt, mode);
-    return recv_adjust(tc, recv, rt, mode, ex);
+    if (m5)
+        recv->flags2 |= F2_M5_RECV;
+    return t;
 }
 
 /* ---- builtin receivers ---- */
