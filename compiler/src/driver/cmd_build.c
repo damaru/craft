@@ -18,6 +18,7 @@
 #include "lower/emit.h"
 #include "options.h"
 #include "sema/fsutil.h"
+#include "sema/modules.h"
 #include "sema/prelude.h"
 #include "sema/resolve.h"
 #include "sema/sema.h"
@@ -60,6 +61,13 @@ static char *unit_name(const char *path) {
     return name;
 }
 
+/* A user unit is anything the user wrote: the main unit is passed separately,
+   and the compiler-provided units and the std directory are not linked. */
+static bool user_unit(const HirUnit *u, const HirUnit *main) {
+    return u && u != main && !unit_is_compiler_provided(u) &&
+           !unit_in_std_dir(u);
+}
+
 static int front_end(Sema *sema, const char *path, HirUnit **out) {
     HirUnit *u;
     int rc;
@@ -84,14 +92,34 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
         (void)sema_check_unit(sema, u);
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
+    /* Every user unit reachable from the main unit is emitted, so its HIR
+       must be typed too.  Importing only reads the interface; the module's
+       own unit has been processed by ensure_current but not checked. */
+    if (rc == 0) {
+        for (uint32_t i = 0; i < sema->nmods; i++) {
+            HirUnit *mu = sema->mods[i]->unit;
+
+            if (!user_unit(mu, u))
+                continue;
+            if (!sema->mods[i]->loaded)
+                (void)unit_process(sema, mu);
+            (void)sema_check_unit(sema, mu);
+        }
+        rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
+    }
     if (rc == 0)
         *out = u;
     return rc;
 }
 
-static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_path) {
+/* Emits one unit to <dir>/<name>.c.  `header` is the shared header a
+   multi-unit build includes; it is NULL for a single-unit build, whose output
+   stays byte-identical.  The writer is returned so the caller can copy its
+   type and prototype sections into that header. */
+static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
+                       const char *name, const char *header, bool multi,
+                       char **out_path, Cw **out_w) {
     const char *dir = o->build_dir && *o->build_dir ? o->build_dir : "build";
-    char *name = unit_name(o->files[0]);
     char *file = xmalloc(strlen(name) + 3);
     char *path;
     Cw *w;
@@ -104,17 +132,18 @@ static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_pat
     free(file);
     if (fs_mkdirs(dir) != 0) {
         fprintf(stderr, "safec: error: cannot create %s\n", dir);
-        free(name);
         free(path);
         return 2;
     }
-    free(name);
 
     tc = tc_for_sema(sema);
     w = cw_new(sema->arena, sema->map, srcmap_path(sema->map, u->file),
                !o->no_line_directives);
     ctype_bind(w, tc ? tc->tctx : NULL, NULL);
+    cw_set_pub_external(w, multi);
+    cw_set_shared_types(w, multi);
 
+    ok = true;
     f = fopen(path, "wb");
     if (!f) {
         fprintf(stderr, "safec: error: cannot write %s\n", path);
@@ -122,6 +151,8 @@ static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_pat
         return 2;
     }
     ok = emit_unit(w, tc, u, o);
+    if (ok && header)
+        cw_include(w, header, false);
     cw_write(w, f);
     if (fclose(f) != 0)
         ok = false;
@@ -135,7 +166,17 @@ static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_pat
     if (o->verbose)
         fprintf(stderr, "safec: C: %s\n", path);
     *out_path = path;
+    if (out_w)
+        *out_w = w;
     return 0;
+}
+
+static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_path) {
+    char *name = unit_name(o->files[0]);
+    int rc = emit_unit_c(sema, u, o, name, NULL, false, out_path, NULL);
+
+    free(name);
+    return rc;
 }
 
 /* The archive built by mk/runtime.mk, wherever this tree keeps it. */
@@ -187,8 +228,8 @@ static int run_program(const char *prog, char *const argv[]) {
 
             snprintf(rel, n, "./%s", prog);
             execv(rel, argv);
+            _exit(127);
         }
-        _exit(127);
     }
     while (waitpid(pid, &st, 0) < 0)
         if (errno != EINTR)
@@ -198,6 +239,272 @@ static int run_program(const char *prog, char *const argv[]) {
     if (WIFSIGNALED(st))
         return 128 + WTERMSIG(st);
     return 127;
+}
+
+/* ---- multi-unit build ---- */
+
+typedef struct BUnit {
+    const HirUnit *u;
+    const char *name;
+    Cw *w;
+    char *cpath;
+    char *opath;
+} BUnit;
+
+static int unit_index(const BUnit *jobs, uint32_t n, const HirUnit *u) {
+    for (uint32_t i = 0; i < n; i++)
+        if (jobs[i].u == u)
+            return (int)i;
+    return -1;
+}
+
+/* Imported units precede their importers, so a shared header's type
+   definitions and prototypes are in dependency order. */
+static void topo_visit(const BUnit *jobs, uint32_t n, const HirUnit *u,
+                       bool *seen, uint32_t *order, uint32_t *no) {
+    int idx = unit_index(jobs, n, u);
+
+    if (idx < 0)
+        return;
+    if (seen[idx])
+        return;
+    seen[idx] = true;
+    for (uint32_t i = 0; i < u->nimports; i++) {
+        const HirUnit *to = u->imports[i].mod ? u->imports[i].mod->unit : NULL;
+
+        if (to && to != u)
+            topo_visit(jobs, n, to, seen, order, no);
+    }
+    order[(*no)++] = (uint32_t)idx;
+}
+
+static char *obj_path(const char *cpath) {
+    size_t n = strlen(cpath);
+    char *p = dup_str(cpath);
+
+    p[n - 1] = 'o';             /* .c -> .o */
+    return p;
+}
+
+static void print_cc(CcRun *r, int rc) {
+    if (rc == -1)
+        return;
+    if (r->err && r->nerr)
+        fputs(r->err, stderr);
+    if (r->out && *r->out)
+        fputs(r->out, stdout);
+}
+
+static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
+                         const char *incdir, const char *archive,
+                         const char *out) {
+    const char *cc = o->cc && *o->cc ? o->cc : "cc";
+    size_t base = 8 + o->ncc_flags;
+
+    for (uint32_t u = 0; u < n; u++) {
+        size_t cap = base + 6;
+        char **argv = xcalloc(cap, sizeof *argv);
+        size_t k = 0;
+        CcRun r;
+        int rc;
+
+        jobs[u].opath = obj_path(jobs[u].cpath);
+        argv[k++] = (char *)cc;
+        argv[k++] = "-std=c11";
+        argv[k++] = "-Wall";
+        argv[k++] = "-Wextra";
+        argv[k++] = "-Wpedantic";
+        argv[k++] = "-Wno-unknown-pragmas";
+        for (size_t i = 0; i < o->ncc_flags; i++)
+            argv[k++] = (char *)o->cc_flags[i];
+        argv[k++] = "-I";
+        argv[k++] = (char *)incdir;
+        argv[k++] = "-c";
+        argv[k++] = jobs[u].cpath;
+        argv[k++] = "-o";
+        argv[k++] = jobs[u].opath;
+        argv[k] = NULL;
+
+        rc = cc_run(argv, &r);
+        free(argv);
+        print_cc(&r, rc);
+        free(r.out);
+        free(r.err);
+        if (rc == -1) {
+            fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+            remove(out);
+            return 2;
+        }
+        if (rc != 0) {
+            remove(out);
+            return rc;
+        }
+    }
+
+    {
+        size_t cap = base + n + 5;
+        char **argv = xcalloc(cap, sizeof *argv);
+        size_t k = 0;
+        CcRun r;
+        int rc;
+
+        argv[k++] = (char *)cc;
+        argv[k++] = "-std=c11";
+        argv[k++] = "-Wall";
+        argv[k++] = "-Wextra";
+        argv[k++] = "-Wpedantic";
+        argv[k++] = "-Wno-unknown-pragmas";
+        for (size_t i = 0; i < o->ncc_flags; i++)
+            argv[k++] = (char *)o->cc_flags[i];
+        argv[k++] = "-I";
+        argv[k++] = (char *)incdir;
+        for (uint32_t u = 0; u < n; u++)
+            argv[k++] = jobs[u].opath;
+        argv[k++] = (char *)archive;
+        argv[k++] = "-o";
+        argv[k++] = (char *)out;
+        argv[k] = NULL;
+
+        rc = cc_run(argv, &r);
+        free(argv);
+        print_cc(&r, rc);
+        free(r.out);
+        free(r.err);
+        if (rc == -1) {
+            fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+            remove(out);
+            return 2;
+        }
+        if (rc != 0)
+            remove(out);
+        return rc;
+    }
+}
+
+static int write_header(const Options *o, BUnit *jobs, uint32_t n,
+                        const char *header) {
+    const char *dir = o->build_dir && *o->build_dir ? o->build_dir : "build";
+    char *path = fs_join(dir, header);
+    bool seen[64];
+    uint32_t order[64];
+    uint32_t no = 0;
+    FILE *f;
+
+    if (n > 64) {
+        free(path);
+        return 2;
+    }
+    memset(seen, 0, sizeof seen);
+    for (uint32_t i = 0; i < n; i++)
+        topo_visit(jobs, n, jobs[i].u, seen, order, &no);
+
+    f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        free(path);
+        return 2;
+    }
+    fputs("/* Generated by safec. One header for every unit in this build. */\n"
+          "#ifndef SAFEC_MULTI_UNIT_H\n"
+          "#define SAFEC_MULTI_UNIT_H\n"
+          "#include <stdint.h>\n"
+          "#include <stddef.h>\n", f);
+    for (uint32_t i = 0; i < no; i++)
+        cw_write_includes(jobs[order[i]].w, f, header);
+    for (uint32_t i = 0; i < no; i++)
+        cw_write_fwd(jobs[order[i]].w, f);
+    for (uint32_t i = 0; i < no; i++)
+        cw_write_types(jobs[order[i]].w, f);
+    for (uint32_t i = 0; i < no; i++)
+        cw_write_protos(jobs[order[i]].w, f);
+    fputs("#endif\n", f);
+    if (fclose(f) != 0) {
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        free(path);
+        return 2;
+    }
+    if (o->verbose)
+        fprintf(stderr, "safec: H: %s\n", path);
+    free(path);
+    return 0;
+}
+
+static int build_multi(Sema *sema, HirUnit *main, const Options *o,
+                       const Paths *paths) {
+    char *mainname = unit_name(o->files[0]);
+    char *header_file = xmalloc(strlen(mainname) + 3);
+    char *archive = NULL;
+    char *incdir = NULL;
+    char *out = NULL;
+    BUnit jobs[64];
+    uint32_t n = 0;
+    int rc = 0;
+
+    sprintf(header_file, "%s.h", mainname);
+    jobs[n].u = main;
+    jobs[n].name = mainname;
+    n++;
+    for (uint32_t i = 0; i < sema->nmods && n < 64; i++) {
+        HirUnit *mu = sema->mods[i]->unit;
+
+        if (!user_unit(mu, main) || unit_index(jobs, n, mu) >= 0)
+            continue;
+        jobs[n].u = mu;
+        jobs[n].name = unit_name(srcmap_path(sema->map, mu->file));
+        n++;
+    }
+
+    for (uint32_t i = 0; i < n; i++) {
+        rc = emit_unit_c(sema, jobs[i].u, o, jobs[i].name, header_file, true,
+                         &jobs[i].cpath, &jobs[i].w);
+        if (rc != 0)
+            goto done;
+    }
+    rc = write_header(o, jobs, n, header_file);
+    if (rc != 0)
+        goto done;
+
+    if (o->emit_c || o->emit_only) {
+        for (uint32_t i = 0; i < n; i++)
+            printf("%s\n", jobs[i].cpath);
+        goto done;
+    }
+
+    archive = rt_archive(paths);
+    if (!archive) {
+        fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
+                        "(run make -C compiler libsafec)\n");
+        rc = 2;
+        goto done;
+    }
+    incdir = rt_include(paths);
+    out = o->out && *o->out ? dup_str(o->out) : dup_str(mainname);
+    rc = compile_units(o, jobs, n, incdir, archive, out);
+    if (rc == 0 && o->run) {
+        char **pargv = xcalloc(o->nfiles + 1, sizeof *pargv);
+        size_t m = 0;
+
+        pargv[m++] = out;
+        for (size_t i = 1; i < o->nfiles; i++)
+            pargv[m++] = (char *)o->files[i];
+        pargv[m] = NULL;
+        rc = run_program(out, pargv);
+        free(pargv);
+    }
+
+done:
+    for (uint32_t i = 0; i < n; i++) {
+        free(jobs[i].cpath);
+        free(jobs[i].opath);
+        if (i > 0)
+            free((char *)jobs[i].name);
+    }
+    free(mainname);
+    free(header_file);
+    free(archive);
+    free(incdir);
+    free(out);
+    return rc;
 }
 
 int cmd_build(Session *s) {
@@ -253,6 +560,14 @@ int cmd_build(Session *s) {
         paths_free(&paths);
         return rc == 2 ? 2 : 1;
     }
+
+    for (uint32_t i = 0; i < sema->nmods; i++)
+        if (user_unit(sema->mods[i]->unit, u)) {
+            rc = build_multi(sema, u, o, &paths);
+            sema_free(sema);
+            paths_free(&paths);
+            return rc;
+        }
 
     rc = emit_c(sema, u, o, &cpath);
     sema_free(sema);

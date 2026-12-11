@@ -131,6 +131,8 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
     const HirExpr *init = lv_def_init(d);
     const Type *ty = lv_def_type(d);
     const char *decl = NULL, *nm, *tn = NULL;
+    const char *cst = lv_def_kind(d) == DK_CONST ? "const " : "";
+    bool ext = cw_pub_external(w) && (lv_def_flags(d) & DF_PUB) != 0;
 
     nm = emit_name(cx, d);
     if (lv_ty_kind(ty) == TY_TUPLE)
@@ -140,9 +142,19 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
     if (tn == NULL && decl == NULL)
         return fail(cx, "cannot spell the type of global '%s'", def_text(cx, d));
 
+    /* A pub global with external linkage needs an extern declaration in the
+       shared header; its one definition stays in this unit. */
+    if (ext) {
+        cw_printf(w, CW_PROTOS, "extern %s", cst);
+        if (tn != NULL)
+            cw_printf(w, CW_PROTOS, "%s %s;\n", tn, nm);
+        else
+            cw_printf(w, CW_PROTOS, "%s;\n", decl);
+    }
     cw_line(w, CW_DATA, lv_def_pos(d));
-    cw_printf(w, CW_DATA, "static %s",
-              lv_def_kind(d) == DK_CONST ? "const " : "");
+    if (!ext)
+        cw_printf(w, CW_DATA, "static ");
+    cw_printf(w, CW_DATA, "%s", cst);
     if (tn != NULL)
         cw_printf(w, CW_DATA, "%s %s", tn, nm);
     else

@@ -25,6 +25,8 @@ struct Cw {
     bool line_directives;
     TyCtx *tctx;
     const char *unit_path;
+    bool pub_external;
+    bool shared_types;
 
     Buf sec[CW_NSEC];
 
@@ -155,6 +157,20 @@ void cw_set_unit_path(Cw *w, const char *canon) {
 
 const char *cw_unit_path(const Cw *w) {
     return w->unit_path;
+}
+
+void cw_set_pub_external(Cw *w, bool on) {
+    if (w)
+        w->pub_external = on;
+}
+
+bool cw_pub_external(const Cw *w) {
+    return w && w->pub_external;
+}
+
+void cw_set_shared_types(Cw *w, bool on) {
+    if (w)
+        w->shared_types = on;
 }
 
 void cw_free(Cw *w) {
@@ -306,10 +322,12 @@ const LayoutChk *cw_checks(const Cw *w, size_t *n) {
     return w->chks;
 }
 
-static void write_incs(Cw *w, FILE *out) {
+static void write_incs(Cw *w, FILE *out, const char *skip) {
     size_t i;
 
     for (i = 0; i < w->nincs; i++) {
+        if (skip != NULL && strcmp(w->incs[i].hdr, skip) == 0)
+            continue;
         if (w->incs[i].angle)
             fprintf(out, "#include <%s>\n", w->incs[i].hdr);
         else
@@ -327,20 +345,46 @@ static void write_checks(Cw *w, FILE *out) {
     }
 }
 
+static void write_sec(Cw *w, FILE *out, CwSec s) {
+    if (w->sec[s].n != 0)
+        fwrite(w->sec[s].p, 1, w->sec[s].n, out);
+}
+
 void cw_write(Cw *w, FILE *out) {
     int s;
 
     fputs("#pragma STDC FP_CONTRACT OFF\n", out);
     for (s = 0; s < CW_NSEC; s++) {
+        if (w->shared_types &&
+            (s == CW_TYPES_FWD || s == CW_TYPES || s == CW_PROTOS))
+            continue;
         if (s == CW_INCLUDES)
-            write_incs(w, out);
-        if (w->sec[s].n != 0)
-            fwrite(w->sec[s].p, 1, w->sec[s].n, out);
+            write_incs(w, out, NULL);
+        write_sec(w, out, (CwSec)s);
         /* A check names the tag and reads its fields, so it must follow the
            CW_TYPES definitions, not precede them. */
         if (s == CW_TYPES)
             write_checks(w, out);
     }
+}
+
+void cw_write_includes(Cw *w, FILE *out, const char *skip) {
+    write_incs(w, out, skip);
+}
+
+void cw_write_fwd(Cw *w, FILE *out) {
+    write_sec(w, out, CW_TYPES_FWD);
+}
+
+void cw_write_types(Cw *w, FILE *out) {
+    write_sec(w, out, CW_TYPES);
+    write_checks(w, out);
+}
+
+void cw_write_protos(Cw *w, FILE *out) {
+    /* Prototypes for ordinary functions and the extern declarations of pub
+       globals share CW_PROTOS, and both belong in the shared header. */
+    write_sec(w, out, CW_PROTOS);
 }
 
 Arena *cw_arena(const Cw *w) {

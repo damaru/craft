@@ -28,9 +28,28 @@ void cw_set_model(Cw *w, const LayoutModel *m);            /* target widths for 
 void cw_set_line_directives(Cw *w, bool on);               /* the #line switch */
 const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
+/* A multi-unit build writes one shared header: every unit's includes, then
+   its forward declarations, then its type definitions with layout checks,
+   then its prototypes.  The phases stay separate so one unit's forward
+   declarations precede another unit's definitions. */
+/* skip is a header name not to repeat; the shared header must not include
+   itself when each unit's include list is copied into it. */
+void cw_write_includes(Cw *w, FILE *out, const char *skip);
+void cw_write_fwd(Cw *w, FILE *out);
+void cw_write_types(Cw *w, FILE *out);
+void cw_write_protos(Cw *w, FILE *out);
 void cw_set_tyctx(Cw *w, TyCtx *tc);                        /* ctype: ADT names and layout checks */
 TyCtx *cw_tyctx(const Cw *w);
 void cw_set_unit_path(Cw *w, const char *canon);            /* canonical unit path for mg_unit_path */
 const char *cw_unit_path(const Cw *w);
+/* Multi-unit emission gives a pub const/var external linkage so another
+   unit's reference reaches the one definition.  Off for single-unit builds,
+   whose output stays byte-identical. */
+void cw_set_pub_external(Cw *w, bool on);
+bool cw_pub_external(const Cw *w);
+/* In a multi-unit build every type definition, layout check and prototype
+   lives once in the shared header, so a unit's own .c omits those sections
+   and includes the header instead. */
+void cw_set_shared_types(Cw *w, bool on);
 
 #endif
