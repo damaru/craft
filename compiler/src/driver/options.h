@@ -21,6 +21,9 @@ typedef struct {
     const char *stop_after;
     const char *dump_hir;
     uint64_t fuel;
+    const char **embed_allow; size_t nembed_allow;   /* --embed-allow, repeatable */
+    uint64_t embed_max;                              /* --embed-max bytes, 0 = default */
+    bool dump_layout_checks;
     bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
     bool dump_safec_c;
     bool check;   /* --check: the `check` command without naming it (plan R38) */

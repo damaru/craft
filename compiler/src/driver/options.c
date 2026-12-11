@@ -89,6 +89,7 @@ M2_BOOL(dump_expanded, dump_expanded)
 M2_BOOL(dump_sci, dump_sci)
 M2_BOOL(dump_safec_c, dump_safec_c)
 M2_BOOL(check, check)   /* `safec --check FILE` == `safec check FILE` (plan R38) */
+M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
 M2_STR(sci_dir, sci_dir)
 M2_STR(prelude, prelude)
@@ -194,6 +195,27 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
     return true;
 }
 
+static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
+    if (!arg || !*arg) {
+        fprintf(err, "safec: error: --embed-allow needs a directory\n");
+        return false;
+    }
+    push(&o->embed_allow, &o->nembed_allow, arg);
+    return true;
+}
+
+static bool opt_embed_max(Options *o, const char *arg, FILE *err) {
+    char *end = NULL;
+    unsigned long long v = strtoull(arg ? arg : "", &end, 10);
+
+    if (!arg || !*arg || (end && *end)) {
+        fprintf(err, "safec: error: --embed-max needs a number of bytes\n");
+        return false;
+    }
+    o->embed_max = v;
+    return true;
+}
+
 static const OptRow opt_table[] = {
     { "--version", false, opt_version, "print the version and exit" },
     { "--help", false, opt_help, "print this help and exit" },
@@ -216,6 +238,9 @@ static const OptRow opt_table[] = {
     { "-D", true, opt_def, "define a target macro" },
     { "-U", true, opt_undef, "undefine a target macro" },
     { "--fuel", true, opt_fuel, "compile-time fuel budget" },
+    { "--embed-max", true, opt_embed_max, "per-file embed limit in bytes (default 16 MiB)" },
+    { "--embed-allow", true, opt_embed_allow, "permit an embed search root (repeatable)" },
+    { "--dump-layout-checks", false, opt_dump_layout_checks, "print the compile-time layout checks" },
     { "--check", false, opt_check, "same as the `check` command" },
     { "--no-rebuild", false, opt_no_rebuild, "do not rebuild a stale interface" },
     { "--test-mode", false, opt_test_mode, "compile tests" },
@@ -264,7 +289,7 @@ static bool inline_opt(const char *a, size_t n) {
         "--target", "--cc", "--cc-flag", "--gc-binding", "--thread-binding",
         "--os-binding", "--math-binding", "--emit", "--restrict", "--simd",
         "--out-dir", "--build-dir", "--rt-lib", "--ld-flag", "--report",
-        "--ptr-bits", NULL,
+        "--ptr-bits", "--embed-max", "--embed-allow", NULL,
     };
 
     for (size_t i = 0; names[i]; i++)
@@ -338,6 +363,7 @@ void options_free(Options *o) {
     free(o->incdirs);
     free(o->defs);
     free(o->undefs);
+    free(o->embed_allow);
     free(o->cc_flags);
     free(o->ld_flags);
     o->files = NULL;
@@ -345,9 +371,11 @@ void options_free(Options *o) {
     o->incdirs = NULL;
     o->defs = NULL;
     o->undefs = NULL;
+    o->embed_allow = NULL;
     o->cc_flags = NULL;
     o->ld_flags = NULL;
     o->nfiles = o->ninject = 0;
     o->nincdirs = o->ndefs = o->nundefs = 0;
+    o->nembed_allow = 0;
     o->ncc_flags = o->nld_flags = 0;
 }

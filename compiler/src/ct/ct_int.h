@@ -56,6 +56,17 @@ int ct_eval_stmt_ct(CtCtx *, const HirStmt *);
 int ct_eval_block_ct(CtCtx *, const HirBlock *);
 int ct_bind_pat(CtCtx *, const HirPat *, const CtVal *);
 int ct_call_body(CtCtx *, HirDef *, const CtVal *const *args, uint32_t n, Pos call, const CtVal **out);
+/* e22: the argument boundary of a compile-time call.  ct_call_args reads the
+ * unevaluated argument expressions against FN's parameters: a `token` (or
+ * token refinement) parameter is bound to the argument's syntax, a `T: type`
+ * parameter to its HirTy, and everything else to its value.  The expansion
+ * driver uses ct_arg_hirty (type argument -> HirTy) and ct_syntax_tok (a node
+ * -> a token value, carrying its token run) so both boundaries agree. */
+int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
+                   const CtVal ***out, uint32_t *outn);
+HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
+CtVal *ct_syntax_tok(CtCtx *, const Node *, int cat, uint32_t hyg, Pos pos);
+const Node *ct_arg_node_in(Sema *, const Node *arg, int cat, int elem);
 void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);

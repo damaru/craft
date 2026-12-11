@@ -126,6 +126,9 @@ int cmd_compile(Session *s) {
     so.no_rebuild = o->no_rebuild;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;
+    so.embed_allow = o->embed_allow;
+    so.nembed_allow = (uint32_t)o->nembed_allow;
+    so.embed_max = o->embed_max;
     so.tcfg = &tcfg;
     if (have_cc)
         so.cc_info = (const struct CcInfo *)(const void *)&cci;

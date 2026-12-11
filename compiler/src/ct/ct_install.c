@@ -1,3 +1,4 @@
+#include "embed.h"
 #include "meta_pos.h"
 #include "meta_str.h"
 #include "meta_tok.h"
@@ -37,6 +38,7 @@ void ct_install(Sema *s) {
     ct_register_target();
     ct_register_meta_str();
     ct_register_meta_tok();
+    ct_register_embed();
     ct_register_meta_pos();
     ct_register_meta_assert();
 }

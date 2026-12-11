@@ -102,21 +102,6 @@ bool ct_intrinsic_is(const Sema *s, const HirDef *fn) {
            ct_intrinsic("std/meta", nm);
 }
 
-static const CtIntrinsic *intrinsic_for(Sema *s, HirDef *fn) {
-    const char *nm;
-    const CtIntrinsic *in;
-
-    if (!ct_intrinsic_is(s, fn))
-        return NULL;
-    nm = intern_str(s->in, fn->name, NULL);
-    in = ct_intrinsic("", nm);
-    if (!in)
-        in = ct_intrinsic("std/target", nm);
-    if (!in)
-        in = ct_intrinsic("std/meta", nm);
-    return in;
-}
-
 /* The callee of a call written `name(...)` or `mod.name(...)` when it names a
  * registered intrinsic.  Only callees whose final identifier is registered are
  * resolved, so an ordinary call leaves resolution to its normal path. */
@@ -143,38 +128,6 @@ HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
 /* Which arguments of an intrinsic are syntax rather than values.  The declared
  * parameter types cannot say so across an interface (a refinement type is not
  * a type), so the driver keeps the small table here. */
-static bool arg_is_syntax(const CtIntrinsic *in, uint32_t i) {
-    if (i != 0)
-        return false;
-    return strcmp(in->name, "token_kind") == 0 || strcmp(in->name, "children") == 0 ||
-           strcmp(in->name, "ident_text") == 0 || strcmp(in->name, "literal_text") == 0 ||
-           strcmp(in->name, "text_of") == 0 || strcmp(in->name, "static_assert") == 0;
-}
-
-static int bind_intrinsic_args(Sema *s, CtCtx *cx, Expansion *x, const CtIntrinsic *in,
-                               const CtVal ***out, uint32_t *nout) {
-    uint32_t n = x->call->list.n, i;
-    const CtVal **argv = arena_alloc(s->arena, (n ? n : 1) * sizeof *argv);
-
-    for (i = 0; i < n; i++) {
-        const Node *an = arg_node(x->call->list.v[i]);
-
-        if (arg_is_syntax(in, i)) {
-            argv[i] = tok_arg(cx, an, PC_EXPR);
-        } else {
-            const CtVal *v = NULL;
-            HirExpr *he = an ? hir_expr(s, x->scope, x->seq, an) : NULL;
-
-            if (!he || he->kind == HX_ERR || ct_eval_expr_ct(cx, he, &v))
-                return 1;
-            argv[i] = v;
-        }
-    }
-    *out = argv;
-    *nout = n;
-    return 0;
-}
-
 /* The result category the `fn @` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
@@ -188,9 +141,7 @@ static int declared_cat(Sema *s, HirDef *fn) {
 }
 
 static int param_cat(Sema *s, HirDef *p) {
-    if (!p || p->kind != DK_PARAM || !p->ast || !p->ast->a)
-        return CT_REST_NONE;
-    return ct_rest_cat_ast(s, p->ast->a);
+    return ct_param_cat(s, p);
 }
 
 static const Node *arg_node(const Node *a) {
@@ -198,19 +149,32 @@ static const Node *arg_node(const Node *a) {
 }
 
 static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat) {
-    CtVal *v = ctv_new(cx, CV_TOKEN);
-
-    v->as.tok.node = n;
-    v->as.tok.cat = cat;
-    v->as.tok.hyg = 0;
-    v->as.tok.pos = n ? node_pos(n) : (Pos){ 0, 0 };
-    return v;
+    return ct_syntax_tok(cx, n, cat, 0, n ? node_pos(n) : (Pos){ 0, 0 });
 }
 
 static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest, Pos at) {
     sema_diag(s, SEV_ERROR, 601, at, 0,
               "compile-time function '%s' expects %s%u argument%s, got %u",
               fn_name(s, x->fn), rest ? "at least " : "", want, want == 1 ? "" : "s", got);
+}
+
+/* A provided unit's parameters arrive through the interface with neither the
+ * written type nor a resolved HirTy, so `param_cat` cannot see that a
+ * parameter is `token`/`expr`.  The registry carries no argument metadata, so
+ * the small table below names the intrinsics whose parameters are syntax.
+ * It is deliberately explicit: a name not listed is treated as a value. */
+static bool intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
+    static const struct { const char *fn; uint32_t n; } all_syntax[] = {
+        { "token_kind", 1 }, { "children", 1 }, { "ident_text", 1 },
+        { "literal_text", 1 }, { "text_of", 1 }, { "concat", 1 },
+    };
+
+    for (size_t k = 0; k < sizeof all_syntax / sizeof all_syntax[0]; k++)
+        if (strcmp(all_syntax[k].fn, fn) == 0)
+            return true;
+    if (strcmp(fn, "static_assert") == 0)
+        return i == 0 && !rest;
+    return false;
 }
 
 /* One token per syntax argument.  The call site already parsed the argument,
@@ -233,14 +197,29 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         HirDef *p = ps->v[i];
         const Node *an = arg_node(call->list.v[ai]);
         int cat = param_cat(s, p);
+        bool syn = cat == CT_REST_TOKEN;
+
+        /* No AST and no type: a provided-unit intrinsic declaration. */
+        if (cat == CT_REST_NONE && !p->ast &&
+            intrinsic_syntax_arg(intern_str(s->in, x->fn->name, NULL), i,
+                                 i == ps->n - 1 && rest))
+            syn = true;
 
         if (p->kind == DK_TPARAM) {
             CtVal *v = ctv_new(cx, CV_TYPE);
 
-            v->as.ty = an ? hir_type(s, x->scope, an) : NULL;
+            v->as.ty = ct_arg_hirty(s, x->scope, call->list.v[ai]);
+            if (!v->as.ty)
+                return 1;
             argv[i] = v;
+        } else if (syn) {
+            argv[i] = tok_arg(cx, an, PC_EXPR);
         } else if (cat != CT_REST_NONE) {
-            argv[i] = tok_arg(cx, an, cat == CT_REST_TOKEN ? PC_EXPR : cat);
+            const Node *pn = ct_arg_node_in(s, an, cat, (int)i);
+
+            if (!pn)
+                return 1;
+            argv[i] = ct_syntax_tok(cx, pn, cat, 0, node_pos(pn));
         } else {
             const CtVal *v = NULL;
             HirExpr *he = an ? hir_expr(s, x->scope, x->seq, an) : NULL;
@@ -260,7 +239,15 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         for (uint32_t k = 0; k < nrem; k++, ai++) {
             const Node *an = arg_node(call->list.v[ai]);
 
-            elems[k] = *tok_arg(cx, an, cat == CT_REST_TOKEN ? PC_ARGS : cat);
+            if (cat == CT_REST_TOKEN) {
+                elems[k] = *tok_arg(cx, an, PC_ARGS);
+            } else {
+                const Node *pn = ct_arg_node_in(s, an, cat, (int)k);
+
+                if (!pn)
+                    return 1;
+                elems[k] = *ct_syntax_tok(cx, pn, cat, 0, node_pos(pn));
+            }
         }
         slice->as.arr.v = elems;
         slice->as.arr.n = nrem;
@@ -489,6 +476,50 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
     return 1;
 }
 
+static const CtIntrinsic *lookup_intrinsic(Sema *s, HirDef *fn) {
+    const char *nm = intern_str(s->in, fn->name, NULL);
+    const CtIntrinsic *in = ct_intrinsic("", nm);
+
+    if (!in)
+        in = ct_intrinsic("std/target", nm);
+    if (!in)
+        in = ct_intrinsic("std/meta", nm);
+    return in;
+}
+
+/* An intrinsic declaration has no body: its argument list is the call's, with
+ * a rest parameter spread back to one call argument per element. */
+static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
+                          const CtVal **argv, uint32_t n, Pos at, const CtVal **out) {
+    const HirDefs *ps = &fn->as.fn.params;
+    bool rest = ps->n && ct_rest_is(ps->v[ps->n - 1]);
+    const CtVal **flat = argv;
+    uint32_t nf = n;
+    CtCall call;
+    CtVal *r;
+
+    if (rest && n == ps->n && argv[n - 1] && argv[n - 1]->k == CV_SLICE) {
+        const CtVal *slice = argv[n - 1];
+        uint32_t fixed = n - 1;
+
+        nf = fixed + (uint32_t)slice->as.arr.n;
+        flat = arena_alloc(cx->sema->arena, (nf ? nf : 1) * sizeof *flat);
+        for (uint32_t i = 0; i < fixed; i++)
+            flat[i] = argv[i];
+        for (size_t j = 0; j < slice->as.arr.n; j++)
+            flat[fixed + j] = &slice->as.arr.v[j];
+    }
+    call.in = in;
+    call.args = flat;
+    call.nargs = nf;
+    call.pos = at;
+    r = ctv_new(cx, CV_VOID);
+    if (in->fn(cx, &call, r))
+        return 1;
+    *out = r;
+    return 0;
+}
+
 int ct_expand_call(Sema *s, Expansion *x) {
     CtCtx *cx;
     const CtVal **argv = NULL;
@@ -509,26 +540,22 @@ int ct_expand_call(Sema *s, Expansion *x) {
     want = want_cat(x->pos_kind);
     qcat = declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
-    {
-        const CtIntrinsic *in = intrinsic_for(s, x->fn);
+    if (bind_args(s, cx, x, x->call, &argv, &nargs))
+        return 1;
+    if (!x->fn->as.fn.body) {
+        const CtIntrinsic *in = lookup_intrinsic(s, x->fn);
 
-        if (in) {
-            CtVal *r = ctv_new(cx, CV_VOID);
-            CtCall call;
-
-            if (bind_intrinsic_args(s, cx, x, in, &argv, &nargs))
-                return 1;
-            call.in = in;
-            call.args = argv;
-            call.nargs = nargs;
-            call.pos = at;
-            if (in->fn(cx, &call, r) != 0)
-                return 1;
-            v = r;
-        } else if (bind_args(s, cx, x, x->call, &argv, &nargs) ||
-                   run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
+        if (!in) {
+            sema_diag(s, SEV_ERROR, 601, at, 0,
+                      "compile-time function '%s' has no implementation",
+                      fn_name(s, x->fn));
             return 1;
         }
+        if (call_intrinsic(cx, in, x->fn, argv, nargs, at, &v))
+            return 1;
+    } else if (run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
+        return 1;
+
     }
     if (v && v->k == CV_TOKEN) {
         rc = build_token_result(s, x, v, want, qcat, binds, nbinds, at);

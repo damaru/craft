@@ -22,9 +22,59 @@
 #include "lower/emit_cinclude.h"
 #include "lower/emit_foreign.h"
 #include "sema/tc.h"
+#include "base/arena.h"
+#include "lower/emit.h"
 
 static bool typeck_stage(const char *after) {
     return !after || strcmp(after, "typeck") == 0;
+}
+/* The checks the emitter writes as `sc_layout_chk_N` typedefs: what a
+ * `compile` produces for every aggregate of the unit (size, align, and each
+ * field offset).  That is the set to print here.  `u->layouts` holds the Q146
+ * compile-time sizeof/alignof records instead; hir_layout.c appends to it and
+ * no later stage calls those queries yet, so it stays empty for an ordinary
+ * program.  Running emit_type_defs fills the same writer a compile uses,
+ * without writing C to stdout. */
+static void dump_layout_checks(Sema *sema, const HirUnit *u, const TargetCfg *tcfg) {
+    Tc *tc = tc_for_sema(sema);
+    TyCtx *tctx = tc ? tc->tctx : NULL;
+    const LayoutChk *c;
+    LayoutModel m;
+    EmitCx ecx;
+    Arena *a;
+    Cw *w;
+    size_t n = 0;
+
+    if (!u || !tctx)
+        return;
+    layout_model_from(tcfg, &m);
+    w = cw_new(sema->arena, sema->map, srcmap_path(sema->map, u->file), false);
+    cw_set_model(w, &m);
+    ctype_bind(w, tctx, NULL);
+    a = arena_new();
+    memset(&ecx, 0, sizeof ecx);
+    ecx.w = w;
+    ecx.tc = tc;
+    ecx.u = u;
+    ecx.tctx = tctx;
+    ecx.model = &m;
+    ecx.arena = a;
+    ecx.sema = sema;
+    (void)emit_type_defs(&ecx, u);
+    c = cw_checks(w, &n);
+    for (size_t i = 0; i < n; i++) {
+        const char *kind = "check";
+
+        switch (c[i].kind) {
+        case LC_WIDTH: kind = "width"; break;
+        case LC_SIZE: kind = "size"; break;
+        case LC_ALIGN: kind = "align"; break;
+        case LC_OFFSET: kind = "offset"; break;
+        }
+        printf("layout-check %u %s: %s = %llu\n", c[i].id, kind,
+               c[i].what ? c[i].what : "?", (unsigned long long)c[i].expect);
+    }
+    arena_free(a);
 }
 
 int cmd_check(Session *s) {
@@ -48,6 +98,9 @@ int cmd_check(Session *s) {
     so.no_rebuild = s->opt->no_rebuild;
     so.test_mode = s->opt->test_mode;
     so.trace_io = s->opt->trace_io;
+    so.embed_allow = s->opt->embed_allow;
+    so.nembed_allow = (uint32_t)s->opt->nembed_allow;
+    so.embed_max = s->opt->embed_max;
     /* `check` must see the same configuration as `compile`, or an interface it
        reads is judged against the wrong hash (ISS-130 item 6) */
     tcfg_host(&tcfg);
@@ -122,6 +175,8 @@ int cmd_check(Session *s) {
         if (diags_count(sema->diags, SEV_ERROR) > 0)
             rc = 1;
     }
+    if (s->opt->dump_layout_checks && u)
+        dump_layout_checks(sema, u, &tcfg);
     if (rc == 0 && s->opt->dump_safec_c) {
         struct Tc *tc = tc_for_sema(sema);
         TyCtx *tctx = tc ? tc->tctx : NULL;

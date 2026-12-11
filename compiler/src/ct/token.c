@@ -167,6 +167,39 @@ int ct_tok_kind(const CtVal *v) {
     }
 }
 
+typedef struct { uint32_t want, seen; const Node *hit; } KidScan;
+
+static void kid_count(const Node *c, const char *slot, void *ud) {
+    (void)c;
+    (void)slot;
+    (*(uint32_t *)ud)++;
+}
+
+static void kid_pick(const Node *c, const char *slot, void *ud) {
+    KidScan *k = ud;
+
+    (void)slot;
+    if (!c)
+        return;
+    if (k->seen++ == k->want)
+        k->hit = c;
+}
+
+/* A syntax argument whose token run was not kept (a parsed expression) still
+ * has its AST children; §5.8's "immediate sub-nodes in source order".  A
+ * quote carries its token run, so it uses the token path even for one token. */
+static bool ast_body(const CtVal *v) {
+    const Node *n = v->as.tok.node;
+
+    return !v->as.tok.toks.v && n && n->kind != NK_TOKTREE && n->kind != NK_SEQ;
+}
+
+static bool tok_group(const CtVal *v) {
+    const Node *n = v->as.tok.node;
+
+    return v->as.tok.toks.v && n && (n->kind == NK_QUOTE || n->kind == NK_TOKTREE);
+}
+
 uint32_t ct_tok_nchild(const CtVal *v) {
     const Token *toks;
     uint32_t n, lo, hi, i, count = 0;
@@ -175,8 +208,11 @@ uint32_t ct_tok_nchild(const CtVal *v) {
         return 0;
     toks = v->as.tok.toks.v;
     n = trim_eof(toks, v->as.tok.toks.n);
-    if (n <= 1)
-        return 0;
+    if (n <= 1 && !tok_group(v)) {
+        if (ast_body(v))
+            ast_children(v->as.tok.node, kid_count, &count);
+        return count;
+    }
     body_range(toks, n, &lo, &hi);
     for (i = lo; i < hi; i = elem_end(toks, i, hi))
         count++;
@@ -191,8 +227,16 @@ CtVal *ct_tok_child(CtCtx *cx, const CtVal *v, uint32_t idx) {
         return NULL;
     toks = v->as.tok.toks.v;
     n = trim_eof(toks, v->as.tok.toks.n);
-    if (n <= 1)
-        return NULL;
+    if (n <= 1 && !tok_group(v)) {
+        KidScan sc = { idx, 0, NULL };
+
+        if (!ast_body(v))
+            return NULL;
+        ast_children(v->as.tok.node, kid_pick, &sc);
+        return sc.hit ? ct_tok_new(cx, sc.hit, (TokSlice){ NULL, 0 }, v->as.tok.cat,
+                                   v->as.tok.hyg, node_pos(sc.hit))
+                      : NULL;
+    }
     body_range(toks, n, &lo, &hi);
     for (i = lo; i < hi; i = elem_end(toks, i, hi)) {
         start = i;

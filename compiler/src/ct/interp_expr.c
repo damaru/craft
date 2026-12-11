@@ -173,10 +173,14 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         return 0;
     case HX_QUOTE: {
         /* A quote is a token value until the expansion driver parses it in
-           the category of the position (or of the declared result type). */
+           the category of the position (or of the declared result type).  It
+           carries its token run so meta.children/text_of can walk it. */
         CtVal *v = ctv_new(cx, CV_TOKEN);
 
         v->as.tok.node = e->ast;
+        if (e->ast && e->ast->kind == NK_QUOTE && e->ast->a &&
+            e->ast->a->kind == NK_TOKTREE)
+            v->as.tok.toks = e->ast->a->toks;
         v->as.tok.cat = 0;
         v->as.tok.hyg = e->hyg;
         v->as.tok.pos = e->pos;
@@ -209,24 +213,20 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         return 0;
     }
     case HX_CALL: {
-        CtVal **args = arena_alloc(cx->sema->arena, (e->list.n + 1) * sizeof *args);
+        const CtVal **args = NULL;
         uint32_t n = 0;
+        HirDef *cd = (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL))
+                         ? e->a->def : NULL;
 
-        for (uint32_t i = 0; i < e->list.n; i++) {
-            const CtVal *a = NULL;
-
-            if (ct_eval_expr_ct(cx, e->list.v[i], &a))
-                return 1;
-            args[n++] = (CtVal *)a;
-        }
+        if (ct_call_args(cx, cd, e->list.v, e->list.n, e->pos, &args, &n))
+            return 1;
         /* `Option(i32)` in expression position is a call that names a type
          * application; build the HirTy the type queries expect (§5.5). */
-        if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def &&
-            type_def_kind(e->a->def->kind)) {
+        if (cd && type_def_kind(cd->kind)) {
             HirTy *ht = hty_new(cx->sema, HT_NAME, e->pos);
             CtVal *tv;
 
-            ht->def = e->a->def;
+            ht->def = cd;
             ht->args.v = arena_alloc(cx->sema->arena,
                                      (n ? n : 1) * sizeof *ht->args.v);
             for (uint32_t i = 0; i < n; i++) {
@@ -242,12 +242,10 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             *out = tv;
             return 0;
         }
-        if (e->a && e->a->kind == HX_DEF && e->a->def && e->a->def->kind == DK_CTFN)
-            return ct_call_body(cx, e->a->def, (const CtVal *const *)args, n, e->pos, out);
-        if (e->a && e->a->kind == HX_DEF && e->a->def &&
-            (e->a->def->kind == DK_FN || e->a->def->kind == DK_METHOD) &&
-            e->a->def->as.fn.body)
-            return ct_call_body(cx, e->a->def, (const CtVal *const *)args, n, e->pos, out);
+        if (cd && cd->kind == DK_CTFN && cd->as.fn.body)
+            return ct_call_body(cx, cd, (const CtVal *const *)args, n, e->pos, out);
+        if (cd && (cd->kind == DK_FN || cd->kind == DK_METHOD) && cd->as.fn.body)
+            return ct_call_body(cx, cd, (const CtVal *const *)args, n, e->pos, out);
         if (e->a && (e->a->kind == HX_QUAL || e->a->kind == HX_MEMBER) && e->a->name &&
             (strcmp(intern_str(cx->sema->in, e->a->name, NULL), "min_value") == 0 ||
              strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0)) {

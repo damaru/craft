@@ -24,6 +24,8 @@ typedef struct CtRestArg {
 bool ct_rest_is(const HirDef *param);
 int  ct_rest_cat_ast(Sema *, const Node *ty);
 int  ct_rest_cat(Sema *, const HirDef *param);
+/* The category of ANY parameter type, rest or not: `token`, `expr`, ... */
+int  ct_param_cat(Sema *, const HirDef *param);
 void ct_rest_check(Sema *, HirDef *fn);
 
 /* Parses each argument in the declared category and binds the slice to

@@ -1,6 +1,13 @@
 #include "ct_int.h"
 
+#include <string.h>
+
+#include "rest.h"
+#include "token_int.h"
 #include "sema/sema.h"
+#include "sema/resolve.h"
+#include "sema/scope.h"
+#include "syntax/lexer.h"
 
 int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Pos call,
                  const CtVal **out) {
@@ -37,4 +44,379 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
     ct_frame_pop(cx);
     ct_bind_release(cx, mark);
     return rc;
+}
+
+/* e22: the argument boundary of a compile-time call.  A `token` (or token
+ * refinement) parameter receives the syntax of its argument, a `T: type`
+ * parameter receives the argument's HirTy, and every other parameter receives
+ * the evaluated value.  The expansion driver (expand_call.c) uses the same
+ * reading of the call site, so `ct_arg_hirty` and `ct_syntax_tok` are shared. */
+
+static bool type_def(const HirDef *d) {
+    if (!d)
+        return false;
+    switch (d->kind) {
+    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
+    case DK_ALIAS: case DK_FOREIGN_TYPE:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static HirTy *name_ty(Sema *s, const Node *ast, HirDef *d) {
+    HirTy *t = arena_alloc(s->arena, sizeof *t);
+
+    memset(t, 0, sizeof *t);
+    t->kind = HT_NAME;
+    t->pos = ast ? node_pos(ast) : (Pos){ 0, 0 };
+    t->def = d;
+    t->ast = ast;
+    return t;
+}
+
+typedef struct { FileId file; uint32_t lo, hi; } Extent;
+
+static void extent_cb(const Node *c, const char *slot, void *ud) {
+    Extent *e = ud;
+
+    (void)slot;
+    if (!c || c->span.file != e->file || c->span.hi < c->span.lo)
+        return;
+    if (c->span.lo < e->lo)
+        e->lo = c->span.lo;
+    if (c->span.hi > e->hi)
+        e->hi = c->span.hi;
+    ast_children(c, extent_cb, ud);
+}
+
+/* Lex the source text a node covers.  A node's own span is not always its
+ * extent (`7 + 8` as NK_BINARY spans only the operator and right side), so
+ * widen it over the subtree's children.  Tokens are arena-owned by the Ast. */
+static TokSlice lex_span(Sema *s, const Node *n) {
+    size_t len = 0;
+    const char *txt;
+    Extent e;
+    FileId f;
+    unsigned nerr = 0;
+    TokVec tv;
+
+    if (!s || !n || !n->span.file || n->span.hi < n->span.lo)
+        return (TokSlice){ NULL, 0 };
+    e = (Extent){ n->span.file, n->span.lo, n->span.hi };
+    ast_children(n, extent_cb, &e);
+    txt = srcmap_text(s->map, e.file, &len);
+    if (!txt || e.hi > len)
+        return (TokSlice){ NULL, 0 };
+    f = srcmap_add(s->map, "<ct-arg>", txt + e.lo, e.hi - e.lo);
+    tv = lex_file(s->ast, f, &nerr);
+    if (nerr || !tv.n)
+        return (TokSlice){ NULL, 0 };
+    return (TokSlice){ tv.v, tv.n };
+}
+
+CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
+    CtVal *v = ctv_new(cx, CV_TOKEN);
+
+    v->as.tok.node = n;
+    v->as.tok.cat = cat;
+    v->as.tok.hyg = hyg;
+    v->as.tok.pos = pos;
+    if (n) {
+        if (n->kind == NK_QUOTE && n->a && n->a->kind == NK_TOKTREE)
+            v->as.tok.toks = n->a->toks;
+        else if (n->kind == NK_TOKTREE)
+            v->as.tok.toks = n->toks;
+        else
+            v->as.tok.toks = lex_span(cx->sema, n);
+    }
+    return v;
+}
+
+static bool is_type_node(const Node *n) {
+    if (!n)
+        return false;
+    switch (n->kind) {
+    case NK_PATH: case NK_TY_APP: case NK_TY_PREFIX: case NK_TY_ARRAY:
+    case NK_TY_SLICE: case NK_TY_TUPLE: case NK_TY_FN: case NK_TY_RESULT:
+    case NK_TY_TYPEOF: case NK_TY_HOLE: case NK_GPARAM: case NK_DYN_BOUND:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* The HirTy an argument denotes.  T:type arguments reach the interpreter as a
+ * bare name or an expression-shaped type (`Pair(i32, str(static))` was parsed
+ * as a call), so a non-type node is re-parsed from its source text in the type
+ * category.  This is the "received as syntax and resolved on demand" rule of
+ * spec/lib/meta.md §5. */
+HirTy *ct_arg_hirty(Sema *s, HirScope *sc, const Node *arg) {
+    const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
+    TokSlice ts;
+    const Node *tn;
+
+    if (!s || !n)
+        return NULL;
+    if (is_type_node(n))
+        return hir_type(s, sc, n);
+    if (n->kind == NK_IDENT) {
+        HirDef *d = scope_lookup(sc, n->name, 0, UINT32_MAX);
+
+        if (d && type_def(d))
+            return name_ty(s, n, d);
+    }
+    ts = lex_span(s, n);
+    if (!ts.v)
+        return NULL;
+    tn = ct_quote_parse_toks(s, ts.v, ts.n, PC_TYPE, node_pos(n), -1);
+    if (!tn)
+        return NULL;
+    return hir_type(s, sc, tn);
+}
+
+/* Parse an argument's syntax in CAT (E605 naming ELEM on a mismatch).  Used
+ * by rest binding so every element is checked against the declared category. */
+const Node *ct_arg_node_in(Sema *s, const Node *arg, int cat, int elem) {
+    const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
+    TokSlice ts;
+
+    if (!s || !n)
+        return NULL;
+    ts = lex_span(s, n);
+    if (!ts.v) {
+        ct_quote_error(s, node_pos(n), cat, elem);
+        return NULL;
+    }
+    return ct_quote_parse_toks(s, ts.v, ts.n, cat, node_pos(n), elem);
+}
+
+static int param_cat(Sema *s, const HirDef *p) {
+    return ct_param_cat(s, p);
+}
+
+static int wrong_arg(CtCtx *cx, Pos at, const char *want) {
+    ct_trap(cx, 308, at, "compile-time argument is not %s", want);
+    return 1;
+}
+
+static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
+    const CtVal *v = NULL;
+    HirTy *t;
+
+    if (!e) {
+        *out = NULL;
+        return 0;
+    }
+    if (e->kind == HX_TYPE) {
+        CtVal *r;
+
+        if (!e->tyarg)
+            return wrong_arg(cx, call, "a type");
+        r = ctv_new(cx, CV_TYPE);
+        r->as.ty = e->tyarg;
+        *out = r;
+        return 0;
+    }
+    if (e->kind == HX_LOCAL || e->kind == HX_DEF || e->kind == HX_QUAL) {
+        if (e->def && (v = ct_lookup(cx, e->def)) != NULL && v->k == CV_TYPE) {
+            *out = v;
+            return 0;
+        }
+        if (e->def && e->def->kind == DK_TPARAM) {
+            /* A type parameter of the calling `fn @`: pass its value
+               (rules.md §B.1). */
+            if (ct_eval_expr_ct(cx, e, &v))
+                return 1;
+            if (v && v->k == CV_TYPE) {
+                *out = v;
+                return 0;
+            }
+            return wrong_arg(cx, call, "a type");
+        }
+        if (e->def && type_def(e->def)) {
+            CtVal *r = ctv_new(cx, CV_TYPE);
+
+            r->as.ty = name_ty(cx->sema, e->ast, e->def);
+            *out = r;
+            return 0;
+        }
+    }
+    t = ct_arg_hirty(cx->sema, cx->scope, e->ast);
+    if (!t)
+        return wrong_arg(cx, call, "a type");
+    {
+        CtVal *r = ctv_new(cx, CV_TYPE);
+
+        r->as.ty = t;
+        *out = r;
+    }
+    return 0;
+}
+
+/* A `token` parameter: a value of token type (a parameter, local, const,
+ * children(t)[i], a helper's result, a quote) denotes the node it holds; any
+ * other expression is captured as the syntax it is written as. */
+static int tok_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) {
+    const CtVal *v = NULL;
+
+    if (!e) {
+        *out = ct_syntax_tok(cx, NULL, cat == CT_REST_TOKEN ? 0 : cat, 0, call);
+        return 0;
+    }
+    switch (e->kind) {
+    case HX_QUOTE:
+    case HX_LOCAL:
+    case HX_INDEX:
+    case HX_MEMBER:
+    case HX_CALL:
+        if (ct_eval_expr_ct(cx, e, &v))
+            return 1;
+        if (v && v->k == CV_TOKEN) {
+            *out = v;
+            return 0;
+        }
+        return wrong_arg(cx, call, "a token");
+    case HX_DEF:
+    case HX_QUAL:
+        if (e->def && (e->def->kind == DK_CONST || e->def->kind == DK_VAR)) {
+            if (ct_eval_expr_ct(cx, e, &v))
+                return 1;
+            if (v && v->k == CV_TOKEN) {
+                *out = v;
+                return 0;
+            }
+            return wrong_arg(cx, call, "a token");
+        }
+        break;                       /* a type or function name is syntax */
+    default:
+        break;
+    }
+    *out = ct_syntax_tok(cx, e->ast, cat == CT_REST_TOKEN ? 0 : cat, e->hyg, e->pos);
+    return 0;
+}
+
+static int eval_arg(CtCtx *cx, HirExpr *e, const CtVal **out) {
+    const CtVal *v = NULL;
+
+    if (!e) {
+        *out = NULL;
+        return 0;
+    }
+    if (ct_eval_expr_ct(cx, e, &v))
+        return 1;
+    *out = v;
+    return 0;
+}
+
+/* INTRINSIC call args are the values the intrinsic body expects, except a
+ * `token` parameter (syntax).  A refinement such as `expr` is evaluated here:
+ * meta.to_text(expr) and friends consume a value, not syntax. */
+static int make_arg(CtCtx *cx, HirDef *p, HirExpr *e, Pos call, bool intrinsic,
+                    const CtVal **out) {
+    int cat;
+
+    if (p && p->kind == DK_TPARAM)
+        return type_arg(cx, e, call, out);
+    cat = param_cat(cx->sema, p);
+    if (cat == CT_REST_TOKEN)
+        return tok_arg(cx, e, cat, call, out);
+    if (cat != CT_REST_NONE && !intrinsic)
+        return tok_arg(cx, e, cat, call, out);
+    return eval_arg(cx, e, out);
+}
+
+/* One rest element of a user `fn @`: parsed in the declared category, so a
+ * mismatch is E605 naming the argument (spec/language.md §3.1). */
+static int rest_elem(CtCtx *cx, int cat, HirExpr *e, uint32_t idx, const CtVal **out) {
+    const Node *nd;
+
+    if (cat == CT_REST_TOKEN)
+        return tok_arg(cx, e, cat, e ? e->pos : (Pos){ 0, 0 }, out);
+    nd = ct_arg_node_in(cx->sema, e ? e->ast : NULL, cat, (int)idx);
+    if (!nd)
+        return 1;
+    *out = ct_syntax_tok(cx, nd, cat, e->hyg, e->pos);
+    return 0;
+}
+
+static int rest_slice(CtCtx *cx, HirDef *p, HirExpr *const *exprs, uint32_t n, Pos call,
+                      const CtVal **out) {
+    int cat = ct_rest_cat(cx->sema, p);
+    CtVal *slice = ctv_new(cx, CV_SLICE);
+    CtVal *elems = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *elems);
+    uint32_t i;
+
+    if (cat == CT_REST_NONE) {
+        ct_trap(cx, 601, call, "rest parameter has no compile-time category");
+        return 1;
+    }
+    for (i = 0; i < n; i++) {
+        const CtVal *el = NULL;
+
+        if (rest_elem(cx, cat, exprs[i], i, &el))
+            return 1;
+        elems[i] = *el;
+    }
+    slice->as.arr.v = elems;
+    slice->as.arr.n = n;
+    *out = slice;
+    return 0;
+}
+
+static bool callable(const HirDef *d) {
+    return d && (d->kind == DK_CTFN || d->kind == DK_FN || d->kind == DK_METHOD ||
+                 d->kind == DK_FOREIGN_FN);
+}
+
+int ct_call_args(CtCtx *cx, HirDef *fn, HirExpr *const *exprs, uint32_t n, Pos call,
+                 const CtVal ***out, uint32_t *outn) {
+    const HirDefs *ps;
+    bool intrinsic, rest;
+    const CtVal **argv;
+    uint32_t fixed, i;
+
+    if (!callable(fn)) {
+        *outn = 0;
+        *out = NULL;
+        return 0;
+    }
+    ps = &fn->as.fn.params;
+    intrinsic = fn->kind == DK_CTFN && !fn->as.fn.body;
+    rest = ps->n && ct_rest_is(ps->v[ps->n - 1]);
+    if (intrinsic) {
+        argv = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *argv);
+        for (i = 0; i < n; i++) {
+            HirDef *p = NULL;
+
+            if (ps->n) {
+                uint32_t pi = i < ps->n ? i : ps->n - 1;
+
+                if (rest && i >= ps->n - 1)
+                    pi = ps->n - 1;
+                p = ps->v[pi];
+            }
+            if (make_arg(cx, p, exprs[i], call, true, &argv[i]))
+                return 1;
+        }
+        *out = argv;
+        *outn = n;
+        return 0;
+    }
+    fixed = rest ? ps->n - 1 : ps->n;
+    if (rest ? n < fixed : n != fixed) {
+        sema_diag(cx->sema, SEV_ERROR, 601, call, 0,
+                  "compile-time function expects %s%u argument%s, got %u",
+                  rest ? "at least " : "", fixed, fixed == 1 ? "" : "s", n);
+        return 1;
+    }
+    argv = arena_alloc(cx->sema->arena, (ps->n ? ps->n : 1) * sizeof *argv);
+    for (i = 0; i < fixed; i++)
+        if (make_arg(cx, ps->v[i], exprs[i], call, false, &argv[i]))
+            return 1;
+    if (rest && rest_slice(cx, ps->v[fixed], exprs + fixed, n - fixed, call, &argv[fixed]))
+        return 1;
+    *out = argv;
+    *outn = ps->n;
+    return 0;
 }
