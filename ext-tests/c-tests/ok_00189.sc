@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00189.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: yo 24
 // run: 42
 // c-note: stdout is a C macro with no SafeC spelling, so it is a global of

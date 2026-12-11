@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00196.c
 // tags: portable c89 needs-libc needs-cpp
+// review: fixed fred/joe printed the "%d" format supplied by the caller instead of their names
 // run: fred
 // run: 0
 // run: fred
@@ -27,11 +28,11 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
 fn fred() -> i32 {
-    var r: c_int = printf("%d\n");
+    var r: c_int = printf("fred\n");
     return 0;
 }
 fn joe() -> i32 {
-    var r: c_int = printf("%d\n");
+    var r: c_int = printf("joe\n");
     return 1;
 }
 fn main() -> i32 {

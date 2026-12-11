@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00195.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 12.340000, 56.780000
 // c-note: the unnamed global array of struct point is zero-filled because
 // SafeC globals need a value; the double literals are written 12.34 and

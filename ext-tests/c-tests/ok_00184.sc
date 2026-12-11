@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00184.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 1 1
 // run: 2 2
 // c-note: sizeof takes a type, so sizeof(char) is sizeof(c_char) and the

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00194.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 0
 // c-note: printf("%d", a++) prints the old a and then steps it, so the
 // store and the step are separate statements; the break makes the rest of

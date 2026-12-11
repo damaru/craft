@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00200.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 0 test(s) failed
 // c-note: the PTYPE/CHECK/TEST1..TEST4 macros are expanded by hand into
 // 128 check calls (8 operand casts x 8 shift-count types, for the values

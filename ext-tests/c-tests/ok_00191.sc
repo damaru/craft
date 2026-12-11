@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00191.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: it's all good
 // c-note: the loop body's int b = a is kept as a local var; it is unused,
 // as in C; a++ is a += 1

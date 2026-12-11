@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00181.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // c-note: ptr has no Index impl, so source[i] is *(source + i) and the
 // two stores step into a local pointer; the params of Move are var since
 // they are written through; TRUE and FALSE are never used and are dropped; N is 4; the
