@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00214.c
 // tags: portable c89
+// review: ok
 // run: okay
 // run: okay
 // c-note: __builtin_expect(!!(x), 0) is just the bool x; the do-while(0)

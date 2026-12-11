@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00220.c
 // tags: portable c99 needs-libc needs-cpp
+// review: ok
 // run: 0068 0065 006C 006C 006F 0024 0024 4F60 597D 00A2 00A2 4E16 754C 20AC 20AC 0077 006F 0072 006C 0064 
 // c-note: wchar_t is the 32-bit code point type on this platform, so it
 // becomes c_uint; the L"" literal becomes an explicit array of code points

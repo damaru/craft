@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00203.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: long long constant test ok.
 // c-note: SafeC has no integer suffixes and a bare literal takes its type
 // from context, so the LL suffixes are dropped; the comparisons unify the

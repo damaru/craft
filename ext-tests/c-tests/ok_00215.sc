@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00215.c
 // tags: portable c99
+// review: ok
 // run: begin
 // run: timeout=2
 // run: timeout=1

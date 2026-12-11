@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00208.c
 // tags: portable c99 needs-libc needs-cpp
+// review: ok
 // c-note: char s[9]="nonono" becomes the byte array [110,111,...] with
 // zero fill; the {"bugs"} struct initialisers set data through raw_ptr of
 // a str var because a literal does not cast to ptr c_char; !s[0] is

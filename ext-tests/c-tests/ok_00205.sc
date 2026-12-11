@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00205.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // c-note: typedef long I becomes the alias type I = c_long; the
 // anonymous struct is named PT at item level; the (I)L casts of the
 // initializer are dropped because a bare literal takes the field's

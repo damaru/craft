@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00216.c
 // tags: portable needs-libc needs-cpp
+// review: ok
 // run: ce: 1 12
 // run: gs: 1 2 3 4
 // run: gs2: 1 2 3 4

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00211.c
 // tags: portable c99 needs-cpp
+// review: ok
 // run: n+1 = 15
 // c-note: the macros ACPI_TYPE_INVALID and n become consts; NUM_NS_TYPES
 // is ACPI_TYPE_INVALID + 1, which evaluates to 31, so the global int array

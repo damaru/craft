@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00217.c
 // tags: portable c89
+// review: ok
 // run: data = "0123-5678"
 // c-note: t[] = "012345678" becomes the 10-byte array of the character
 // codes with the terminating zero; data = t is raw_ptr(t); the write

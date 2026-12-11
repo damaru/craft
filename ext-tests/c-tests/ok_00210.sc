@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00210.c
 // tags: portable c89 needs-cpp
+// review: ok
 // run: 42
 // run: 42
 // c-note: the packed attribute becomes pragma(packed) on the union; the

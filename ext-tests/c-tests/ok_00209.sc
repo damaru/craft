@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00209.c
 // tags: portable c89
+// review: ok
 // c-note: the incomplete enum E and struct S get one member each because
 // a SafeC pointer needs a complete type; e1/e2 and s1/s2 are the same
 // pointer-to-const type as in C; the old-style forward declarations

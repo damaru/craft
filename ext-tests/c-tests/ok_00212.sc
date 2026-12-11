@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00212.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: Ok
 // c-note: the #if defined chain is resolved by hand: this host is LP64, so
 // the __LP64__ branch is kept and the __LLP64__, __ILP32__ and #else arms

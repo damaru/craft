@@ -90,22 +90,27 @@ def main():
     w("upstream of it the GNU C testsuite).  All cases are `ok_` (exit-0)")
     w("translations in check mode.  `.sci` files are interface-dump goldens.")
     w("")
-    w("| Test case | Provenance | Source file | Destination file(s) |")
-    w("|---|---|---|---|")
+    w("| Test case | Provenance | Source file | Destination file(s) | Review |")
+    w("|---|---|---|---|---|")
     for f in sorted(os.listdir(os.path.join(ROOT, "c-tests"))):
         if not re.match(r"ok_.*\.sc$", f):
             continue
         name = f[:-3]
         src = ""
+        review = "todo"
         with open(os.path.join(ROOT, "c-tests", f)) as fh:
             for line in fh:
+                if not line.startswith("//"):
+                    break
                 if line.startswith("// source:"):
                     src = line[len("// source:"):].strip()
-                    break
+                elif line.startswith("// review:"):
+                    val = line[len("// review:"):].strip()
+                    review = val.split()[0] if val else "todo"
         dst = f"c-tests/{f}"
         if os.path.exists(os.path.join(ROOT, "c-tests", name + ".sci")):
             dst += f", c-tests/{name}.sci"
-        w(f"| {name} | c-testsuite | {src} | {dst} |")
+        w(f"| {name} | c-testsuite | {src} | {dst} | {review} |")
     w("")
 
     # --- gcc-torture -----------------------------------------------------

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00204.c
 // tags: portable c89 needs-libc needs-cpp
+// review: fixed ret/myprintf printed every HFA field where C printed only a and c/d
 // c-note: C keeps the struct tag and the variable in separate namespaces
 // (struct s1 ... s1), SafeC has one, so the types are S1..S17 and
 // Hfa11..Hfa34 and the variables keep the C names; long double has no
@@ -341,16 +342,16 @@ fn ret() -> void {
     var r17: c_int = printf("%.17s\n", raw_ptr(t17.x) as ptr const c_char);
     var rr11: c_int = printf("%.1f\n", fr_hfa11().a);
     var rr12: c_int = printf("%.1f %.1f\n", fr_hfa12().a, fr_hfa12().b);
-    var rr13: c_int = printf("%.1f %.1f %.1f\n", fr_hfa13().a, fr_hfa13().b, fr_hfa13().c);
-    var rr14: c_int = printf("%.1f %.1f %.1f %.1f\n", fr_hfa14().a, fr_hfa14().b, fr_hfa14().c, fr_hfa14().d);
+    var rr13: c_int = printf("%.1f %.1f\n", fr_hfa13().a, fr_hfa13().c);
+    var rr14: c_int = printf("%.1f %.1f\n", fr_hfa14().a, fr_hfa14().d);
     var rr21: c_int = printf("%.1f\n", fr_hfa21().a);
     var rr22: c_int = printf("%.1f %.1f\n", fr_hfa22().a, fr_hfa22().b);
-    var rr23: c_int = printf("%.1f %.1f %.1f\n", fr_hfa23().a, fr_hfa23().b, fr_hfa23().c);
-    var rr24: c_int = printf("%.1f %.1f %.1f %.1f\n", fr_hfa24().a, fr_hfa24().b, fr_hfa24().c, fr_hfa24().d);
+    var rr23: c_int = printf("%.1f %.1f\n", fr_hfa23().a, fr_hfa23().c);
+    var rr24: c_int = printf("%.1f %.1f\n", fr_hfa24().a, fr_hfa24().d);
     var rr31: c_int = printf("%.1Lf\n", fr_hfa31().a);
     var rr32: c_int = printf("%.1Lf %.1Lf\n", fr_hfa32().a, fr_hfa32().b);
-    var rr33: c_int = printf("%.1Lf %.1Lf %.1Lf\n", fr_hfa33().a, fr_hfa33().b, fr_hfa33().c);
-    var rr34: c_int = printf("%.1Lf %.1Lf %.1Lf %.1Lf\n", fr_hfa34().a, fr_hfa34().b, fr_hfa34().c, fr_hfa34().d);
+    var rr33: c_int = printf("%.1Lf %.1Lf\n", fr_hfa33().a, fr_hfa33().c);
+    var rr34: c_int = printf("%.1Lf %.1Lf\n", fr_hfa34().a, fr_hfa34().d);
 }
 fn match_str(var s: ptr (ptr const c_char), f: str) -> i32 {
     var fp: ptr const c_char = raw_ptr(f) as ptr const c_char;
@@ -388,11 +389,11 @@ fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void,
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa13") != 0) {
             var x: Hfa13 = *(ps[i] as ptr Hfa13);
-            var r13: c_int = printf("%.1f,%.1f,%.1f", x.a, x.b, x.c);
+            var r13: c_int = printf("%.1f,%.1f", x.a, x.c);
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa14") != 0) {
             var x: Hfa14 = *(ps[i] as ptr Hfa14);
-            var r14: c_int = printf("%.1f,%.1f,%.1f,%.1f", x.a, x.b, x.c, x.d);
+            var r14: c_int = printf("%.1f,%.1f", x.a, x.d);
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa21") != 0) {
             var x: Hfa21 = *(ps[i] as ptr Hfa21);
@@ -404,11 +405,11 @@ fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void,
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa23") != 0) {
             var x: Hfa23 = *(ps[i] as ptr Hfa23);
-            var r23: c_int = printf("%.1f,%.1f,%.1f", x.a, x.b, x.c);
+            var r23: c_int = printf("%.1f,%.1f", x.a, x.c);
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa24") != 0) {
             var x: Hfa24 = *(ps[i] as ptr Hfa24);
-            var r24: c_int = printf("%.1f,%.1f,%.1f,%.1f", x.a, x.b, x.c, x.d);
+            var r24: c_int = printf("%.1f,%.1f", x.a, x.d);
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa31") != 0) {
             var x: Hfa31 = *(ps[i] as ptr Hfa31);
@@ -420,11 +421,11 @@ fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void,
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa33") != 0) {
             var x: Hfa33 = *(ps[i] as ptr Hfa33);
-            var r33: c_int = printf("%.1Lf,%.1Lf,%.1Lf", x.a, x.b, x.c);
+            var r33: c_int = printf("%.1Lf,%.1Lf", x.a, x.c);
             i += 1;
         } else if (match_str((&s) as ptr (ptr const c_char), "%hfa34") != 0) {
             var x: Hfa34 = *(ps[i] as ptr Hfa34);
-            var r34: c_int = printf("%.1Lf,%.1Lf,%.1Lf,%.1Lf", x.a, x.b, x.c, x.d);
+            var r34: c_int = printf("%.1Lf,%.1Lf", x.a, x.d);
             i += 1;
         } else {
             var r9: c_int = putchar((*s) as c_int);

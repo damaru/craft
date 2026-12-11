@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00202.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: jim: 21, bob: 42
 // run: jim: 63
 // c-note: P(jim,) pastes to "jim ; bob", so bob = P(jim,) *= 2 is the two

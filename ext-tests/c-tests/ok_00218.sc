@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00218.c
 // tags: portable c89
+// review: ok
 // c-note: the 8-bit bit-field of enum type becomes a c_uchar field and the
 // 1-bit flag a c_uint field, since SafeC has no bit-fields; the enum
 // discriminants that name another enum's member are written as the integers
