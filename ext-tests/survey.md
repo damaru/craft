@@ -143,9 +143,10 @@ ext-tests/
   zig-tests/        behavior + safety/errors fixtures    (third)
 ```
 
-Each area follows the c-tests contract: `mode`, `run.sh`,
-`README.md`, `TRANSLATION.md`, one `ok_NNNNN.sc` per source case with
-`// source:`, `// tags:`, `// run:` and `// c-note:` headers.
+Each area follows the c-tests contract: `mode`, `run.sh`, `README.md`, one
+`ok_NNNNN.sc` per source case with `// source:`, `// tags:`, `// run:` and
+`// c-note:` headers. The C→SafeC contract itself is shared and lives at
+`ext-tests/TRANSLATION.md`.
 
 ## Recommended first batches
 

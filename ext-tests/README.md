@@ -3,7 +3,7 @@
 Each sub-directory is one conformance area driven by
 `compiler/tests/run.sh` (area = directory with a `mode` file and
 `ok_`/`err_`/`trap_` tests). The normative C→SafeC translation contract
-lives in `c-tests/TRANSLATION.md`; `survey.md` inventories the upstream
+lives in `TRANSLATION.md`; `survey.md` inventories the upstream
 sources and the selection criteria; `tests.md` lists every test case
 with provenance, source and destination files (regenerate with
 `python3 ext-tests/gen-tests.py`).
@@ -16,8 +16,10 @@ with provenance, source and destination files (regenerate with
 | `clang-c/` | `refs/rust/src/llvm-project/clang/test` (C, Parser, Sema) | 1424 picked | planned |
 | `zig-tests/` | `refs/zig/test` (behavior, safety, errors, c) | 1303 | planned |
 
-Every area stays in `check` mode until `safec build` lands, then flips
-to `run` for the executable suites.
+Every area stays in `check` mode until `safec build` covers it, then flips
+to `run` for the executable suites. Today `safec build` handles 128 of the
+220 `c-tests` translations; see `TRANSLATION.md`, "Two levels of
+acceptance".
 
 ## Running
 

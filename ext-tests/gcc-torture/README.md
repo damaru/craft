@@ -8,7 +8,7 @@ success with `exit(0)` and failure with `abort()`.
 
 The C-equivalent subset of SafeC, same contract as `../c-tests`:
 no borrow checker, no generics, no rules, no `own`/`gc`. See
-`../c-tests/TRANSLATION.md` for the normative C→SafeC mapping and
+`../TRANSLATION.md` for the normative C→SafeC mapping and
 `../survey.md` for the source survey and selection criteria.
 
 Translation notes specific to this suite:

@@ -1,20 +1,21 @@
 # Translating `refs/c-testsuite` C programs to SafeC
 
-Every `ok_NNNNN.sc` in this directory is the SafeC translation of
+Every `ok_NNNNN.sc` in `c-tests/` is the SafeC translation of
 `refs/c-testsuite/tests/single-exec/NNNNN.c`, keeping the original number.
+The contract below is normative for every area under `ext-tests/`.
 The translation must stay inside the C-equivalent subset of SafeC: no borrow
 checker, no generics/templates, no requirements or proofs, no `own`/`gc`, no
 `Option`/`Result`, no `defer`, no `when`/`quote`, no methods, no slices or
 ranges as values. `match` replaces C `switch` (it is the same construct with
-no fall-through), `str`/arrays replace C character arrays, and `unsafe` +
-`ptr` replace C raw pointers.
+no fall-through), `str`/arrays replace C character arrays, and `ptr` replaces
+C raw pointers (see "Pointers": no `unsafe` block yet).
 
 The program keeps the C program's behaviour: exit status 0 means the C test
 passed, and the `// run:` lines record the C test's `.expected` stdout.
 
 ## Two levels of acceptance
 
-This directory has two gates, and they are not the same:
+This suite has two gates, and they are not the same:
 
 * **`safec check`** — the area's mode today. A test passes when the checker
   reports no errors. All 220 translations pass this.

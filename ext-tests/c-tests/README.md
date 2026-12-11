@@ -9,17 +9,16 @@ The point is to exercise the front end and, once `safec build` lands, the C
 back end, with C-level programs: arithmetic, control flow, structs, unions,
 enums, arrays, casts, globals and raw pointers. Translations stay inside the
 C-equivalent subset of SafeC — no borrow checker, no generics, no requirements,
-no `own`/`gc`, no `Option`/`Result`. `TRANSLATION.md` is the normative
+no `own`/`gc`, no `Option`/`Result`. `../TRANSLATION.md` is the normative
 contract for how each C form maps to SafeC and which directives a file may
 carry.
 
 ## Layout
 
 ```
-mode                area mode (check; becomes run when safec build lands)
+mode                area mode (check; becomes run when safec build covers the area)
 run.sh              driver: compiler/tests/run.sh over this area
-TRANSLATION.md      C -> SafeC translation contract
-ok_NNNNN.sc         translation of refs/c-testsuite/tests/single-exec/NNNNN.c
+TRANSLATION.md      contract: ../TRANSLATION.md
 ```
 
 ## Running
@@ -40,11 +39,11 @@ Result lines are `PASS|FAIL|SKIP|XFAIL|XPASS c-tests/ok_NNNNN`, then the
 `safec check` reports no errors for the translation. Failures are recorded in
 the files themselves:
 
-* `// xfail:` — translated, but the compiler has a gap. The gaps are listed at
-  the end of `TRANSLATION.md`: `unsafe` blocks (and with them every pointer
-  dereference and address-of cast), foreign calls, and `goto`/labels, all of
-  which report `E399`. Program output checks (`// run:`) are inert until the
-  area's mode is `run`.
+* `// xfail:` — translated, but the compiler cannot accept it yet. Both gap
+  classes are listed in `../TRANSLATION.md` under "Known gaps": checker-level
+  (`unsafe` blocks, `goto`) and emitter-level (pointer dereference,
+  `sizeof`, `bool` locals, `char` casts, and the rest). Program output checks
+  (`// run:`) are inert until the area's mode is `run`.
 * `// skip:` — the C program has no SafeC equivalent: it leans on C undefined
   behaviour that SafeC traps on, or on a preprocessor construct with no
   counterpart.
