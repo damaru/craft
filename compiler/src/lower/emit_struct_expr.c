@@ -246,9 +246,43 @@ static const char *member(EmitCx *cx, const HirExpr *e) {
     Sb b;
     const char *r;
 
-    if (!base || name[0] == 0 || !h || !h->flags || !h->nfields || !h->field_name)
+    if (!base || name[0] == 0)
         return NULL;
     bt = lv_expr_type(base);
+    /* `.len` is not a declaration field: the checker synthesises it for a
+       slice, a str and possibly-deref'd array, and it lowers to the width the
+       runtime already carries. */
+    if (strcmp(name, "len") == 0) {
+        const Type *lt = pointerish(bt) ? lv_ty_elem(bt) : bt;
+        uint64_t n;
+        const char *btxt;
+
+        switch (lv_ty_kind(lt)) {
+        case TY_SLICE:
+        case TY_SLICE_MUT:
+        case TY_STR:
+            btxt = render(cx, base);
+            if (!btxt)
+                return NULL;
+            sb_init(&b);
+            sb_printf(&b, "(%s).len", btxt);
+            r = arena_strndup(cx->arena, sb_str(&b), sb_len(&b));
+            sb_free(&b);
+            return r;
+        case TY_ARRAY:
+            if (!lv_ty_len_val(lt, &n))
+                return NULL;
+            sb_init(&b);
+            sb_printf(&b, "((size_t)%" PRIu64 "u)", n);
+            r = arena_strndup(cx->arena, sb_str(&b), sb_len(&b));
+            sb_free(&b);
+            return r;
+        default:
+            return NULL;
+        }
+    }
+    if (!h || !h->flags || !h->nfields || !h->field_name)
+        return NULL;
     ptr = pointerish(bt);
     st = ptr ? lv_ty_elem(bt) : bt;
     if (lv_ty_kind(st) != TY_ADT)

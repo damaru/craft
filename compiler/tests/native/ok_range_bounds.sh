@@ -2,10 +2,13 @@
 # Native slice: a range bound with an effect is evaluated exactly once.
 #
 # `s[f()..g()]` used to be E600-slice because the single-expression lowering
-# names each bound in the check, the pointer and the length.  The bounds are
-# now hoisted into temporaries of a statement expression.  A counterincrementing
-# function in each bound proves the evaluation count: the program prints the
-# slice element and the number of calls, which must be 20 and 2.
+# names each bound in the check, the pointer and the length.  The bounds are now
+# passed as arguments to sc_slice_<elem>_new, which evaluates them once in ISO C
+# (no statement expression).  A counterincrementing function in each bound
+# proves the evaluation count: the program prints the slice element and the
+# number of calls, which must be 20 and 2.
+#
+# Also checks that a slice's `.len` lowers to the runtime width field.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"

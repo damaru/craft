@@ -56,7 +56,23 @@ typedef struct EmitCx {
        Private to emit_expr.c. */
     void *lits;
     uint32_t nlits, caplits;
+    /* n-iso: range bounds that carry an effect are hoisted to size_t
+       temporaries at the enclosing statement, in source order, because C
+       leaves argument evaluation order unspecified.  view_read consults this
+       table instead of rendering such a bound in place. */
+    struct {
+        const HirExpr *e;
+        const char *lo;         /* NULL when the lower bound is implicit */
+        const char *hi;         /* NULL when the upper bound is implicit */
+    } vb[16];
+    uint32_t nvb;
 } EmitCx;
+
+/* Hoists every effectful range bound in E (and its subexpressions) into
+   size_t temporaries emitted as statements before the current statement, so
+   each bound is evaluated once and in source order.  Returns false when a
+   bound cannot be rendered, so the caller stays on the E600-slice path. */
+bool emit_hoist_bounds(EmitCx *cx, const HirExpr *e);
 
 bool emit_expr(EmitCx *cx, const HirExpr *e);
 /* Like emit_expr, but appends the expression to `sec` (CW_DATA for a global

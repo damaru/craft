@@ -235,9 +235,31 @@ static bool emit_return(EmitCx *cx, const HirStmt *s) {
     return true;
 }
 
+/* Hoists any effectful range bound in this statement's expressions before
+   the statement itself is written, so each bound runs once and in source
+   order.  emit_hoist_bounds resets its table per call. */
+static bool hoist_stmt_bounds(EmitCx *cx, const HirStmt *s) {
+    if (!emit_hoist_bounds(cx, lv_stmt_init(s)))
+        return false;
+    if (!emit_hoist_bounds(cx, lv_stmt_cond(s)))
+        return false;
+    return true;
+}
+
 bool emit_stmt(EmitCx *cx, const HirStmt *s) {
     if (!s)
         return true;
+    switch (lv_stmt_kind(s)) {
+    case HS_EXPR:
+    case HS_LET:
+    case HS_ASSIGN:
+    case HS_RETURN:
+        if (!hoist_stmt_bounds(cx, s))
+            return stmt_unsupported(cx, s);
+        break;
+    default:
+        break;
+    }
     switch (lv_stmt_kind(s)) {
     case HS_EXPR:
         ind(cx);

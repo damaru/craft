@@ -50,3 +50,4 @@ sc_str sc_str_lit(const char *bytes, size_t len)
     r.len = len;
     return r;
 }
+

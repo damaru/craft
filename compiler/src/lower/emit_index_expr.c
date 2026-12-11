@@ -461,6 +461,84 @@ static bool simple_bound(const HirExpr *e) {
     }
 }
 
+/* Walks E for range views whose bounds have an effect and emits one size_t
+   temporary per bound, lower bound first, as statements before the current
+   statement.  C leaves the evaluation order of call arguments unspecified, so
+   passing two effectful bounds to the make-helper would let the upper bound
+   run first; hoisting at statement level is the only ISO-C way to keep
+   source order and single evaluation. */
+static bool hoist_walk(EmitCx *cx, const HirExpr *e);
+
+static bool hoist_one(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *lo = lv_expr_view_lo(e), *hi = lv_expr_view_hi(e);
+    const char *lo_e, *hi_e, *lo_n = NULL, *hi_n = NULL;
+    char buf[32];
+    unsigned id;
+
+    if (cx->nvb >= (uint32_t)(sizeof cx->vb / sizeof cx->vb[0]))
+        return false;
+    id = cx->ntemp++;
+    if (lo && !simple_bound(lo)) {
+        lo_e = emit_text(cx, lo);
+        if (!lo_e)
+            return false;
+        snprintf(buf, sizeof buf, "sc_vb%u_lo", id);
+        lo_n = arena_strndup(cx->arena, buf, strlen(buf));
+    }
+    if (hi && !simple_bound(hi)) {
+        hi_e = emit_text(cx, hi);
+        if (!hi_e)
+            return false;
+        snprintf(buf, sizeof buf, "sc_vb%u_hi", id);
+        hi_n = arena_strndup(cx->arena, buf, strlen(buf));
+    }
+    /* Emit in source order: the lower bound's statement precedes the
+       upper's, so an effect in each runs left to right. */
+    if (lo_n) {
+        cw_printf(w, CW_FUNCS, "%*s", cx->indent * 2, "");
+        cw_printf(w, CW_FUNCS, "size_t %s = (size_t)(%s);\n", lo_n, lo_e);
+    }
+    if (hi_n) {
+        cw_printf(w, CW_FUNCS, "%*s", cx->indent * 2, "");
+        cw_printf(w, CW_FUNCS, "size_t %s = (size_t)(%s);\n", hi_n, hi_e);
+    }
+    cx->vb[cx->nvb].e = e;
+    cx->vb[cx->nvb].lo = lo_n;
+    cx->vb[cx->nvb].hi = hi_n;
+    cx->nvb++;
+    return true;
+}
+
+static bool hoist_walk(EmitCx *cx, const HirExpr *e) {
+    const HirExpr *const *list;
+    uint32_t n = 0, i;
+
+    if (!e)
+        return true;
+    if (lv_expr_kind(e) == HK_VIEW || lv_expr_kind(e) == HX_SLICEOP) {
+        const HirExpr *lo = lv_expr_view_lo(e), *hi = lv_expr_view_hi(e);
+
+        if ((lo && !simple_bound(lo)) || (hi && !simple_bound(hi)))
+            return hoist_one(cx, e);
+    }
+    if (!hoist_walk(cx, lv_expr_a(e)) || !hoist_walk(cx, lv_expr_b(e)) ||
+        !hoist_walk(cx, lv_expr_c(e)))
+        return false;
+    list = lv_expr_list(e, &n);
+    for (i = 0; list && i < n; i++)
+        if (!hoist_walk(cx, list[i]))
+            return false;
+    return true;
+}
+
+bool emit_hoist_bounds(EmitCx *cx, const HirExpr *e) {
+    if (!cx || !e)
+        return true;
+    cx->nvb = 0;
+    return hoist_walk(cx, e);
+}
+
 /* HK_VIEW: `base[lo..hi]` and `base[lo..=hi]`.  The check runs before the
    pointer is formed, so an inverted or out-of-range range traps at its own
    source position; `..hi` starts at 0, `lo..` ends at the base length, and
@@ -468,20 +546,19 @@ static bool simple_bound(const HirExpr *e) {
 
    A bound that is not a place or a literal may have an effect (`s[f()..g()]`),
    and the check, the pointer and the length all name it.  Such bounds are
-   hoisted into `size_t` temporaries inside a GCC/clang statement expression,
-   so each is evaluated exactly once.  A statement expression is used rather
-   than statement-level temporaries because this file is an expression
-   renderer: a bound can appear arbitrarily deep in an expression, and
-   hoisting it to a `{ ... }` block would require restructuring the whole call
-   path.  Every C compiler the driver runs (gcc, clang) supports `({ ... })`. */
+   passed to <slice type>_new / sc_str_new, whose parameters are evaluated once
+   at the call, so each bound expression runs exactly once without needing a
+   statement expression (a GNU extension) or statement-level temporaries. */
 static const char *view_read(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *base = lv_expr_a(e);
     const HirExpr *lo = lv_expr_view_lo(e), *hi = lv_expr_view_hi(e);
     const Type *bt, *rt;
     const char *b, *lo_s, *hi_s, *len_s, *hi_x, *ptr, *chk, *ct;
+    const char *hlo = NULL, *hhi = NULL;
     bool incl;
     uint64_t n;
+    uint32_t i;
     TyKind bk;
 
     if (!base)
@@ -512,33 +589,28 @@ static const char *view_read(EmitCx *cx, const HirExpr *e) {
     ct = ctype_of(w, rt);
     if (!ct)
         return NULL;
-    if ((lo && !simple_bound(lo)) || (hi && !simple_bound(hi))) {
-        char lo_n[32], hi_n[32];
-        const char *lo_e = lo ? emit_text(cx, lo) : "0u";
-        const char *hi_e = hi ? emit_text(cx, hi) : len_s;
-        unsigned id = cx->ntemp++;
 
-        if (!lo_e || !hi_e)
-            return NULL;
-        snprintf(lo_n, sizeof lo_n, "sc_sl%u_lo", id);
-        snprintf(hi_n, sizeof hi_n, "sc_sl%u_hi", id);
-        cw_include(w, "safec_bounds.h", true);
-        hi_x = incl ? s_fmt(w, "((%s) + 1u)", hi_n) : hi_n;
-        chk = s_fmt(w, "sc_slice_check(%s, %s, 1u, (size_t)(%s), %s)",
-                    lo_n, hi_x, len_s, loc_args(cx, e));
-        ptr = bk == TY_ARRAY ? s_fmt(w, "(%s) + %s", b, lo_n)
-                             : s_fmt(w, "(%s).ptr + %s", b, lo_n);
-        return s_fmt(w,
-                     "({ size_t %s = (size_t)(%s); size_t %s = (size_t)(%s); "
-                     "(%s){ .ptr = (%s, %s), .len = (%s - %s) }; })",
-                     lo_n, lo_e, hi_n, hi_e, ct, chk, ptr, hi_x, lo_n);
-    }
-    lo_s = lo ? sub(cx, lo) : "0u";
+    /* A bound with an effect was hoisted to a size_t temporary at the
+       enclosing statement, in source order; look it up rather than rendering
+       the bound here, where it would be evaluated more than once and in an
+       order C does not specify. */
+    for (i = 0; i < cx->nvb; i++)
+        if (cx->vb[i].e == e) {
+            hlo = cx->vb[i].lo;
+            hhi = cx->vb[i].hi;
+            break;
+        }
+    if ((lo && !simple_bound(lo) && hlo == NULL) ||
+        (hi && !simple_bound(hi) && hhi == NULL))
+        return NULL;
+
+    lo_s = hlo ? hlo : (lo ? sub(cx, lo) : "0u");
     if (!lo_s)
         return NULL;
-    hi_s = hi ? sub(cx, hi) : len_s;
+    hi_s = hhi ? hhi : (hi ? sub(cx, hi) : len_s);
     if (!hi_s)
         return NULL;
+    /* hi is exclusive in the check: `..=` adds one here, once. */
     hi_x = incl ? s_fmt(w, "(((size_t)(%s)) + 1u)", hi_s)
                 : s_fmt(w, "((size_t)(%s))", hi_s);
     cw_include(w, "safec_bounds.h", true);
