@@ -127,6 +127,12 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e);
    fields zero-initialised. */
 const char *ex_struct(EmitCx *cx, const HirExpr *e);
 
+/* The general expression-to-text entry point, so a specialised emitter can
+   render a sub-expression (a field initialiser, a member base, an index key)
+   instead of growing its own partial copy of the rules.  Returns NULL for a
+   construct the slice does not lower. */
+const char *emit_text(EmitCx *cx, const HirExpr *e);
+
 /* Emits the whole unit: the banner and runtime includes, type definitions
    (via emit_type_defs), user prototypes, then every function definition and
    global in declaration order.  Returns false with an E600-slice comment in

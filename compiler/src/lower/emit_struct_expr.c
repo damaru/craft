@@ -116,16 +116,19 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
 
             return x ? fmt(cx, "(-%s)", x) : NULL;
         }
-        return NULL;
+        return emit_text(cx, e);
     case HK_COERCE: {
         uint32_t co = lv_expr_co_kind(e);
 
         if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
             return render(cx, lv_expr_co_operand(e));
-        return NULL;
+        return emit_text(cx, e);
     }
     default:
-        return NULL;
+        /* Anything this file does not specialise still renders through the
+           general dispatcher, so a call or a binary expression can appear as a
+           field initialiser or a member base instead of failing the build. */
+        return emit_text(cx, e);
     }
 }
 

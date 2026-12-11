@@ -178,6 +178,13 @@ static bool is_float_ty(const Type *t) {
 
 static const char *ex(EmitCx *cx, const HirExpr *e);
 
+/* Public wrapper for the specialised emitters (emit_struct_expr.c,
+   emit_index_expr.c).  Keeping `ex` private means the dispatch stays in one
+   translation unit while callers get the same rules. */
+const char *emit_text(EmitCx *cx, const HirExpr *e) {
+    return ex(cx, e);
+}
+
 static const char *ex_unary(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *a = lv_expr_a(e);
