@@ -163,10 +163,13 @@ Array **assignment** is accepted by the checker but produces invalid C
 - `use io = cinclude("stdio.h")` (and the bare `cinclude(stdio.h)` form) is
   supported for the nine headers listed in §5.2. Names from a `cinclude` are
   reachable only through the alias.
-- `include("other.sc")` and `use m = include("other.sc")` resolve and
-  type-check. Multi-unit **emission is not wired**: only the main unit is
-  emitted, so a call into an included unit fails in the C compiler with
-  `implicit declaration of function 'sc_F…'` (§3).
+- `include("other.sc")` and `use m = include("other.sc")` resolve,
+  type-check, and are **linked**: every user unit reachable from the main unit
+  is emitted as its own C translation unit under `--build-dir`, compiled, and
+  linked with `libsafec.a` (§3). A single shared header carries the type
+  definitions, prototypes and `extern` globals, so a `pub fn` defined once is
+  defined once in the link. Units are emitted in import order, so a by-value
+  cross-unit type resolves.
 - `cinclude` of a header outside the nine is rejected with
   `E600-slice: cinclude of '…' is not supported yet`; `safec build` prints the
   generic `E600-slice: cannot lower <file>` and exits 1.
@@ -240,7 +243,6 @@ lowering and prints only the include section.
 | a slice range whose bound is a call: `a[lo()..hi()]` | emitter gap | `E600-slice: cannot lower <file>` |
 | labelled `break label` / `continue label` | **accepted, label dropped**; the C compiler warns `label 'l_outer' defined but not used`, and the jump acts on the innermost loop (§7) | warning only |
 | C-style `for` with a step | **step omitted**; loop runs as `while (cond)` (§7) | none |
-| `include` across units | other unit not emitted | C compiler: `implicit declaration of function 'sc_F3add'` |
 | array assignment `var b: [3]i32 = a;` | invalid C | C compiler: `error: invalid initializer` |
 | `bool` without `<<stdbool.h>>` in scope | invalid C | C compiler: `error: unknown type name 'bool'` |
 | object-like C macros (`EOF`, `INT_MAX`, `CHAR_BIT`, …) | not imported from the headers | `error: E200: module has no item 'INT_MAX'` |
@@ -526,9 +528,9 @@ not a supported configuration.
   C today.
 - **`match` is a statement.** Value-position `match` and struct patterns are
   rejected; use a statement match that assigns or returns from each arm.
-- **Multi-unit `include` is not emitted.** The included unit type-checks, but
-  only the main unit becomes a C translation unit, so its functions are
-  missing at link/compile time.
+- **Multi-unit emission links user units only.** A unit outside the main
+  unit's import graph, or one reached only through a computed path, is not
+  emitted.
 - **Arithmetic traps lack a source position.** Bounds traps name the `.sc`
   file, line and column; division, remainder, shift, cast and float-conversion
   traps currently report `at :0:0`.
