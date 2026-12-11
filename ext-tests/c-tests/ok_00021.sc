@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00021.c
 // tags: portable c89
+// review: ok
 fn foo(a: i32, b: i32) -> i32 {
     return 2 + a - b;
 }

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00031.c
 // tags: portable c89
+// review: ok
 // c-note: ++x/--x and x++/x-- are split into the two steps they denote
 fn zero() -> i32 {
     return 0;

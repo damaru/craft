@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00037.c
 // tags: portable c89
+// review: ok
 // c-note: &x[1] - &x[0] has no SafeC pointer-difference operator, so the
 // distance is computed by walking the pointer one step
 fn main() -> i32 {

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00040.c
 // tags: portable c89 needs-libc
+// review: ok
 // c-note: calloc(64, sizeof(int)) becomes a zero-filled [64]i32 global; go's
 // x and y are mutable params (var); the C & of two comparisons is written
 // && since SafeC & is not defined for bool (the operands are 0/1 either way)

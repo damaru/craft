@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00035.c
 // tags: portable c89
+// review: ok
 // c-note: C's ! on an int becomes == 0 / != 0; the C test compares the result
 // to 0/1, which here is the bool itself
 fn main() -> i32 {

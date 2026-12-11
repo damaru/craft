@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00030.c
 // tags: portable c89
+// review: ok
 fn f() -> i32 {
     return 100;
 }

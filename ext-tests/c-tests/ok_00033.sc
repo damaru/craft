@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00033.c
 // tags: portable c89
+// review: ok
 var g: i32 = 0;
 fn effect() -> i32 {
     g = 1;

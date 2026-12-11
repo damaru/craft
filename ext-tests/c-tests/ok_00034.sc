@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00034.c
 // tags: portable c89
+// review: ok
 // c-note: while(1)/for(;;)/do-while(1) written as while(true); the do-while
 // keeps its condition check at the bottom
 fn main() -> i32 {
