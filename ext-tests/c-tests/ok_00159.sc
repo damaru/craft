@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00159.c
 // tags: portable c99 needs-libc needs-cpp
+// review: fixed vfunc printed "qfunc()\n" instead of "a=%d\n"
 // run: 9
 // run: 16
 // run: a=1234
@@ -15,7 +16,7 @@ fn myfunc(x: i32) -> i32 {
     return x * x;
 }
 fn vfunc(a: i32) -> void {
-    var r: c_int = printf("qfunc()\n", a);
+    var r: c_int = printf("a=%d\n", a);
 }
 fn qfunc() -> void {
     var r: c_int = printf("qfunc()\n");

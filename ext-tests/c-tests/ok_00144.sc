@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00144.c
 // tags: portable c89
+// review: ok
 // c-note: the ternaries are if expressions; i is uninitialised in C and
 // reads as 0 here, so the else branches run; (int) q casts the pointer to
 // i32; an integer literal cannot be cast directly (E314 on ?0), so the

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00143.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: duff's device: the C switch falls through from the entered case
 // down to case 1, which match has no spelling for, so each arm repeats the
 // statements of its cases; the do-while becomes while(true) with the

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00151.c
 // tags: portable c99
+// review: ok
 // c-note: the first dimension is inferred as 2; the designated initialisers
 // are written out: [3] = 6, 7 sets indices 3 and 4, {[4] = 7,} sets only
 // index 4; SafeC array literals must fill every dimension, so the missing

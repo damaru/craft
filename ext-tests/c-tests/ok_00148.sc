@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00148.c
 // tags: portable c99
+// review: ok
 // c-note: the designated struct initialisers are listed in index order
 struct S { a: i32, b: i32 }
 var arr: [2]S = [S { a: 1, b: 2 }, S { a: 3, b: 4 }];

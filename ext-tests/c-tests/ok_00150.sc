@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00150.c
 // tags: portable c99
+// review: ok
 // c-note: the compound literals are hoisted into the named globals tmp and
 // gs1; {.b = 2, .a = 1} names its fields, {[0] = 1, 1+1} is the array
 // [1, 2]; s->ps1->a is written through an intermediate ps1

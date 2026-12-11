@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00149.c
 // tags: portable c99
+// review: ok
 // c-note: the compound literal &(struct S) { 1, 2 } is hoisted into the
 // named global tmp, since a file-scope pointer needs an addressable object
 struct S { a: i32, b: i32 }
