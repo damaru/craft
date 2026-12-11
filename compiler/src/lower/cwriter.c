@@ -23,6 +23,8 @@ struct Cw {
     const LayoutModel *model;
     const char *display_path;
     bool line_directives;
+    TyCtx *tctx;
+    const char *unit_path;
 
     Buf sec[CW_NSEC];
 
@@ -129,6 +131,7 @@ static void once_reserve(Cw *w) {
 Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_directives) {
     Cw *w = arena_alloc(a, sizeof *w);
 
+    memset(w, 0, sizeof *w);
     w->a = a;
     w->sm = sm;
     w->model = NULL;
@@ -136,6 +139,22 @@ Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_direc
     w->line_directives = line_directives;
     w->next_chk = 0;
     return w;
+}
+
+void cw_set_tyctx(Cw *w, TyCtx *tc) {
+    w->tctx = tc;
+}
+
+TyCtx *cw_tyctx(const Cw *w) {
+    return w->tctx;
+}
+
+void cw_set_unit_path(Cw *w, const char *canon) {
+    w->unit_path = canon ? arena_strndup(w->a, canon, strlen(canon)) : NULL;
+}
+
+const char *cw_unit_path(const Cw *w) {
+    return w->unit_path;
 }
 
 void cw_free(Cw *w) {

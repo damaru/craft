@@ -1,0 +1,182 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "harness.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "base/arena.h"
+#include "lower/cint.h"
+#include "lower/cwriter.h"
+#include "lower/ctype.h"
+#include "sema/tcfg.h"
+#include "tyfix.h"
+
+static char *render(Cw *w) {
+    char *buf = NULL;
+    size_t len = 0;
+    FILE *f = open_memstream(&buf, &len);
+
+    cw_write(w, f);
+    fclose(f);
+    return buf;
+}
+
+static int count(const char *hay, const char *needle) {
+    const char *p = hay;
+    int n = 0;
+    size_t k = strlen(needle);
+
+    while ((p = strstr(p, needle)) != NULL) {
+        n++;
+        p += k;
+    }
+    return n;
+}
+
+static void eq(Cw *w, const Type *t, const char *want) {
+    const char *got = ctype_of(w, t);
+
+    if (got == NULL) {
+        fprintf(stderr, "%s: ctype_of returned NULL, want \"%s\"\n", __FILE__, want);
+        sc_fails++;
+        return;
+    }
+    CHECK_EQ_STR(got, want);
+}
+
+static void eqd(Cw *w, const Type *t, const char *name, const char *want) {
+    const char *got = ctype_of_decl(w, t, name);
+
+    if (got == NULL) {
+        fprintf(stderr, "%s: ctype_of_decl returned NULL, want \"%s\"\n", __FILE__, want);
+        sc_fails++;
+        return;
+    }
+    CHECK_EQ_STR(got, want);
+}
+
+static void test_primitives(Cw *w, TyFix *f) {
+    static const struct { PrimKind k; const char *c; } map[] = {
+        { P_I8, "int8_t" }, { P_I16, "int16_t" }, { P_I32, "int32_t" }, { P_I64, "int64_t" },
+        { P_U8, "uint8_t" }, { P_U16, "uint16_t" }, { P_U32, "uint32_t" }, { P_U64, "uint64_t" },
+        { P_ISIZE, "ptrdiff_t" }, { P_USIZE, "size_t" },
+        { P_C_CHAR, "char" }, { P_C_SCHAR, "signed char" }, { P_C_UCHAR, "unsigned char" },
+        { P_C_SHORT, "short" }, { P_C_USHORT, "unsigned short" },
+        { P_C_INT, "int" }, { P_C_UINT, "unsigned int" },
+        { P_C_LONG, "long" }, { P_C_ULONG, "unsigned long" },
+        { P_C_LLONG, "long long" }, { P_C_ULLONG, "unsigned long long" },
+        { P_C_SSIZE, "ssize_t" },
+        { P_F32, "float" }, { P_F64, "double" }, { P_BOOL, "bool" },
+        { P_CHAR, "uint32_t" }, { P_VOID, "void" },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof map / sizeof map[0]; i++)
+        eq(w, f->prim[map[i].k], map[i].c);
+}
+
+static void test_pointers(Cw *w, TyFix *f) {
+    const Region *r = region_elided(f->tc);
+
+    eq(w, f->ptr_i32, "int32_t *");
+    eq(w, f->ptr_const_i32, "const int32_t *");
+    eq(w, ty_ref(f->tc, r, f->prim[P_I32]), "int32_t *");
+    eq(w, ty_mut(f->tc, r, f->prim[P_I32]), "int32_t *");
+    eq(w, ty_own(f->tc, f->prim[P_I32]), "int32_t *");
+    eq(w, ty_gc(f->tc, f->prim[P_I32]), "int32_t *");
+    eq(w, f->str, "sc_str");
+}
+
+static void test_declarators(Cw *w, TyFix *f) {
+    const Type *params[2];
+    const Type *fn;
+
+    eqd(w, f->array_i32_4, "a", "int32_t a[4]");
+    eq(w, f->array_i32_4, "int32_t [4]");
+
+    params[0] = f->prim[P_I32];
+    params[1] = f->prim[P_F64];
+    fn = ty_fn(f->tc, params, 2, f->prim[P_I32], 0);
+    eqd(w, fn, "f", "int32_t (*f)(int32_t, double)");
+    eq(w, fn, "int32_t (*)(int32_t, double)");
+
+    eqd(w, f->tuple_i32_str, "t", "struct { int32_t f0; sc_str f1; } t");
+    eq(w, f->tuple_i32_str, "struct { int32_t f0; sc_str f1; }");
+}
+
+static void test_aggregate(Cw *w, TyFix *f) {
+    eq(w, f->point, "sc_U1tU2scT5Point");
+}
+
+static void test_slice_dedupe(Cw *w, TyFix *f) {
+    const char *a = ctype_of(w, f->slice_i32);
+    const char *b = ctype_of(w, f->slice_mut_i32);
+    char *out;
+
+    CHECK_EQ_STR(a, "sc_slice_i32");
+    CHECK_EQ_STR(b, "sc_slice_i32");
+
+    out = render(w);
+    CHECK_EQ_INT(count(out,
+        "typedef struct { int32_t *ptr; size_t len; } sc_slice_i32;\n"), 1);
+    free(out);
+}
+
+static void test_layout_checks(Cw *w, TyFix *f) {
+    const LayoutChk *chks;
+    size_t n = 0, i;
+    int size = 0, align = 0, off = 0;
+
+    ctype_layout_checks(w, f->point, "sc_U1tU2scT5Point");
+    chks = cw_checks(w, &n);
+    CHECK(n >= 4);
+    for (i = 0; i < n; i++) {
+        CHECK(chks[i].c_expr != NULL && chks[i].c_expr[0] != 0);
+        if (chks[i].kind == LC_SIZE)
+            size++;
+        else if (chks[i].kind == LC_ALIGN)
+            align++;
+        else if (chks[i].kind == LC_OFFSET)
+            off++;
+    }
+    CHECK_EQ_INT(size, 1);
+    CHECK_EQ_INT(align, 1);
+    CHECK_EQ_INT(off, 2);
+
+    for (i = 0; i < n; i++) {
+        if (chks[i].kind == LC_SIZE)
+            CHECK(strstr(chks[i].c_expr, "sizeof(sc_U1tU2scT5Point)") != NULL);
+        if (chks[i].kind == LC_ALIGN)
+            CHECK(strstr(chks[i].c_expr, "_Alignof(sc_U1tU2scT5Point)") != NULL);
+        if (chks[i].kind == LC_OFFSET)
+            CHECK(strstr(chks[i].c_expr, "offsetof(sc_U1tU2scT5Point, ") != NULL);
+    }
+}
+
+int main(void) {
+    Arena *a = arena_new();
+    TyFix f;
+    Cw *w;
+    LayoutModel m;
+    TargetCfg t;
+
+    tcfg_host(&t);
+    layout_model_from(&t, &m);
+    tyfix_new(&f);
+    w = cw_new(a, NULL, "t.sc", false);
+    ctype_bind(w, f.tc, "t.sc");
+    cw_set_model(w, &m);
+
+    test_primitives(w, &f);
+    test_pointers(w, &f);
+    test_declarators(w, &f);
+    test_aggregate(w, &f);
+    test_slice_dedupe(w, &f);
+    test_layout_checks(w, &f);
+
+    tyfix_free(&f);
+    arena_free(a);
+    TEST_MAIN_END()
+}

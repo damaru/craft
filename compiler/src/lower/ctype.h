@@ -1,0 +1,43 @@
+#ifndef SC_LOWER_CTYPE_H
+#define SC_LOWER_CTYPE_H
+
+#include "base.h"
+#include "base/arena.h"
+#include "lower/cwriter.h"
+#include "sema/types.h"
+
+/* The one place a SafeC Type becomes a C spelling.  Every emitter uses this
+   file, so a layout change lands in one place.
+
+   Context: a Cw carries the TyCtx used for ADT names and layout checks, and
+   the canonical unit path used by the mangler.  Bind them once per unit with
+   ctype_bind (a Cw without a TyCtx can still spell primitives, pointers,
+   str and arrays; TY_ADT returns NULL).  TY_VEC/TY_MASK are deferred: the
+   target's SIMD_VECTOR_SIZE is not reachable through Cw, so ctype_of returns
+   NULL for them and the caller reports the internal E600-slice form.
+
+   ctype_of returns a type-id spelling (valid after sizeof, in a cast, or as
+   an abstract declarator): "int32_t", "int32_t *", "int32_t [4]",
+   "int32_t (*)(int32_t, double)".
+   ctype_of_decl returns a declaration spelling with the name inserted:
+   "int32_t a[4]", "int32_t (*f)(int32_t, double)", "struct { ... } t".
+
+   Aggregate contract (n10a extends this): TY_ADT spells as the mangled tag
+   name.  The definition the aggregate emitter writes must be
+   `typedef struct <mangled> { ... } <mangled>;` (union likewise), so both
+   plain use and offsetof(<mangled>, f) are valid.  ctype does not emit the
+   body itself.  TY_TUPLE is an anonymous `struct { T0 f0; ... }` here. */
+
+void ctype_bind(Cw *w, TyCtx *tc, const char *unit_canon);
+
+const char *ctype_of(Cw *w, const Type *t);
+const char *ctype_of_decl(Cw *w, const Type *t, const char *name);
+
+/* Registers cw_layout_chk entries comparing the C compiler's view of
+   cname_for_checks against the LayoutModel: LC_SIZE and LC_ALIGN always, and
+   LC_OFFSET per field for a struct, union or tuple.  cname_for_checks is a C
+   expression naming the object or type (for an ADT, the mangled tag name).
+   Nothing is registered when the type has no layout (vec/mask, dyn, param). */
+void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks);
+
+#endif

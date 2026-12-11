@@ -22,5 +22,9 @@ Arena *cw_arena(const Cw *w);                              /* the writer's arena
 void cw_set_model(Cw *w, const LayoutModel *m);            /* target widths for cint_get */
 const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
+void cw_set_tyctx(Cw *w, TyCtx *tc);                        /* ctype: ADT names and layout checks */
+TyCtx *cw_tyctx(const Cw *w);
+void cw_set_unit_path(Cw *w, const char *canon);            /* canonical unit path for mg_unit_path */
+const char *cw_unit_path(const Cw *w);
 
 #endif
