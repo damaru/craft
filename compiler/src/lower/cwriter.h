@@ -6,7 +6,9 @@
 #include "base/srcmap.h"
 #include "lower/layout.h"
 
-typedef enum { CW_INCLUDES, CW_CHECKS, CW_TYPES_FWD, CW_TYPES, CW_HELPERS, CW_FOREIGN, CW_PROTOS, CW_DATA, CW_FUNCS, CW_NSEC } CwSec;
+/* A layout assertion uses sizeof/_Alignof/offsetof on the aggregate tag, which
+   is only valid once the type is complete; so CW_CHECKS follows CW_TYPES. */
+typedef enum { CW_INCLUDES, CW_TYPES_FWD, CW_TYPES, CW_CHECKS, CW_HELPERS, CW_FOREIGN, CW_PROTOS, CW_DATA, CW_FUNCS, CW_NSEC } CwSec;
 typedef enum { LC_WIDTH, LC_SIZE, LC_ALIGN, LC_OFFSET } LchkKind;
 typedef struct LayoutChk { unsigned id; LchkKind kind; char *c_expr; uint64_t expect; char *what; } LayoutChk;   /* what: type, target, text for E408; named to match hir.h's forward declaration */
 typedef struct Cw Cw;

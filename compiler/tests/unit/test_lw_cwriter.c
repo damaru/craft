@@ -53,12 +53,13 @@ static void test_section_order(Arena *a) {
     p = (char *)t;
     CHECK(strstr(p, "#include <stdint.h>\n") == p);
     p = (char *)after(p, "#include <stdint.h>\n");
-    CHECK(p != NULL && strstr(p, "typedef char sc_layout_chk_0[") == p);
-    p = (char *)after(p, "? 1 : -1];\n");
     CHECK(p != NULL && strstr(p, "TYPESFWD\n") == p);
     p = (char *)after(p, "TYPESFWD\n");
     CHECK(p != NULL && strstr(p, "TYPES\n") == p);
     p = (char *)after(p, "TYPES\n");
+    /* a layout assertion uses sizeof/_Alignof, so it follows the definitions */
+    CHECK(p != NULL && strstr(p, "typedef char sc_layout_chk_0[") == p);
+    p = (char *)after(p, "? 1 : -1];\n");
     CHECK(p != NULL && strstr(p, "HELPERS\n") == p);
     p = (char *)after(p, "HELPERS\n");
     CHECK(p != NULL && strstr(p, "FOREIGN\n") == p);

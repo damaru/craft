@@ -186,12 +186,16 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
     ok = emit_stmts(cx, b);
     tail = lv_block_tail(b);
     if (tail) {
-        ind(cx);
-        if (!emit_expr(cx, tail)) {
+        if (lv_expr_kind(tail) == HX_MATCH) {
+            ok = emit_match(cx, tail, NULL) && ok;
+        } else {
+            ind(cx);
+            if (!emit_expr(cx, tail)) {
+                cw_printf(cx->w, CW_FUNCS, ";\n");
+                return false;
+            }
             cw_printf(cx->w, CW_FUNCS, ";\n");
-            return false;
         }
-        cw_printf(cx->w, CW_FUNCS, ";\n");
     }
     return ok;
 }
@@ -205,13 +209,17 @@ bool emit_block_value(EmitCx *cx, const HirBlock *b, const char *target) {
     cx->indent++;
     ok = emit_stmts(cx, b);
     if (tail) {
-        ind(cx);
-        cw_printf(cx->w, CW_FUNCS, "%s = ", target);
-        if (!emit_expr(cx, tail)) {
-            cw_printf(cx->w, CW_FUNCS, ";\n");
-            ok = false;
+        if (lv_expr_kind(tail) == HX_MATCH) {
+            ok = emit_match(cx, tail, target) && ok;
         } else {
-            cw_printf(cx->w, CW_FUNCS, ";\n");
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "%s = ", target);
+            if (!emit_expr(cx, tail)) {
+                cw_printf(cx->w, CW_FUNCS, ";\n");
+                ok = false;
+            } else {
+                cw_printf(cx->w, CW_FUNCS, ";\n");
+            }
         }
     } else {
         ind(cx);

@@ -114,6 +114,12 @@ bool emit_type_defs(EmitCx *cx, const HirUnit *u);
    task does not spell yet. */
 bool emit_struct_lit(EmitCx *cx, const HirExpr *e);
 
+/* n1a: enum variant construction in expression position (HK_VARIANT, or an
+   HX_DEF/HX_QUAL naming a DK_VARIANT).  Returns a compound literal with the
+   numeric discriminant and, when present, the payload union member, matching
+   emit_type.c's layout; NULL for any other expression. */
+const char *ex_variant(EmitCx *cx, const HirExpr *e);
+
 /* Emits the whole unit: the banner and runtime includes, type definitions
    (via emit_type_defs), user prototypes, then every function definition and
    global in declaration order.  Returns false with an E600-slice comment in
