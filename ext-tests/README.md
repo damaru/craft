@@ -1,0 +1,26 @@
+# ext-tests — external test suites ported to SafeC
+
+Each sub-directory is one conformance area driven by
+`compiler/tests/run.sh` (area = directory with a `mode` file and
+`ok_`/`err_`/`trap_` tests). The normative C→SafeC translation contract
+lives in `c-tests/TRANSLATION.md`; `survey.md` inventories the upstream
+sources and the selection criteria.
+
+| Area | Source | Cases | Status |
+|---|---|---:|---|
+| `c-tests/` | `refs/c-testsuite` (single-exec) | 220 | done, all passing |
+| `gcc-torture/` | `refs/rust/src/gcc/.../gcc.c-torture/execute` | 1926 | planned |
+| `gcc-dg/` | `refs/rust/src/gcc/.../gcc.dg` (cpp, format) | 757 picked | planned |
+| `clang-c/` | `refs/rust/src/llvm-project/clang/test` (C, Parser, Sema) | 1424 picked | planned |
+| `zig-tests/` | `refs/zig/test` (behavior, safety, errors, c) | 1290 | planned |
+
+Every area stays in `check` mode until `safec build` lands, then flips
+to `run` for the executable suites.
+
+## Running
+
+```
+sh ext-tests/run.sh                # all areas
+sh ext-tests/run.sh -j 8           # parallel
+sh ext-tests/<area>/run.sh         # one area
+```
