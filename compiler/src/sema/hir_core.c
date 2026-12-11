@@ -230,6 +230,36 @@ static void walk_core(Visit *v, HirExpr *e) {
     }
 }
 
+
+/* Requirement 37: after typing, every reachable expression must have a ground
+   type and no surface sugar may survive.  `HS_FOR` is exempt (documented in
+   docs/lowering.md): its iterator rewrite belongs to M5's SIR builder. */
+
+/* Kinds M3 must not leave behind.  Two documented exceptions are deliberately
+   NOT listed (docs/lowering.md, M3d review): a primitive comparison stays
+   `HX_BINARY` because `cmp.c` only rewrites requirement-typed comparisons, a
+   builtin reached through a member callee (`E.from_int`) keeps its call shape
+   because it is not a method dispatch, and an `HX_INDEX` place is reused by the
+   borrow and compound-assignment paths instead of being rewritten. */
+static bool sugar_expr_kind(uint32_t k) {
+    return k == HX_OR || k == HX_ORELSE || k == HX_TRY || k == HX_SLICEOP;
+}
+
+
+static void verify_expr(Visit *v, HirExpr *e) {
+    if (sugar_expr_kind(e->kind)) {
+        ice(v->d, e->pos, "surface sugar kind %u survived typing", (unsigned)e->kind);
+        return;
+    }
+    /* Inference completeness: no dangling inference variable may survive.
+       TF_HAS_PARAM is not checked here: a generic declaration legitimately
+       mentions its parameters, and a use-site leak is tracked separately. */
+    if (e->ty && e->kind != HX_ERR && e->ty->kind != TY_ERR &&
+        (e->ty->flags & TF_HAS_VAR))
+        ice(v->d, e->pos, "expression kind %u has a non-ground type (flags %u)",
+            (unsigned)e->kind, (unsigned)e->ty->flags);
+}
+
 static void walk_expr(Visit *v, HirExpr *e) {
     if (!e)
         return;
@@ -238,6 +268,8 @@ static void walk_expr(Visit *v, HirExpr *e) {
         walk_def_ty(v, e->def);
     } else if (!e->ty) {
         ice(v->d, e->pos, "reachable expression kind %u has no type", (unsigned)e->kind);
+    } else {
+        verify_expr(v, e);
     }
 
     if (e->kind != HX_DEF && e->kind != HX_QUAL && e->kind != HX_LOCAL &&
@@ -372,10 +404,22 @@ void hir_zonk(TyCtx *tc, struct HirUnit *u) {
         walk_item(&v, u->hidden.v[i]);
 }
 
+/* The verifier is a post-condition of a *successful* typing run: a program that
+   already has errors is allowed to leave partial nodes behind, so the sugar and
+   groundness checks are skipped and only the real diagnostics are reported. */
+static bool diags_have_error(const Diags *d) {
+    if (!d)
+        return false;
+    for (size_t i = 0; i < d->n; i++)
+        if (d->v[i].sev == SEV_ERROR)
+            return true;
+    return false;
+}
+
 void hir_verify_core(struct HirUnit *u, const Diags *d) {
     Visit v = { NULL, d };
 
-    if (!u)
+    if (!u || diags_have_error(d))
         return;
     for (uint32_t i = 0; i < u->items.n; i++)
         walk_item(&v, u->items.v[i]);

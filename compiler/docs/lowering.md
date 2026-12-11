@@ -75,3 +75,32 @@ one statement kind when it is written.
 
 The plan's line 596 should be read as superseded for `HS_FOR`; M5's plan is the
 authority for the iterator lowering.
+
+### Requirement 37 enforcement (as implemented)
+
+`hir_verify_core` now enforces two post-conditions on a unit that typed cleanly:
+
+1. **Groundness** — no reachable expression may keep a dangling inference
+   variable (`TF_HAS_VAR`). `TF_HAS_PARAM` is *not* checked: a generic
+   declaration legitimately mentions its parameters.
+2. **No surviving sugar** — `HX_OR`, `HX_ORELSE`, `HX_TRY` and `HX_SLICEOP`
+   must be gone.
+
+Both checks are skipped when the unit already has an error: the verifier asserts
+the post-condition of a *successful* typing run, and a rejected program is
+allowed to leave partial nodes behind (otherwise every error test turned into a
+SIGABRT instead of its real diagnostic).
+
+Four documented exemptions, each with a reason:
+
+| form | why it survives |
+|---|---|
+| `HX_BINARY` with a comparison operator | `cmp.c` only rewrites comparisons on requirement-typed operands; primitives, `bool`/`char`/`ptr` equality stay inline |
+| `HX_CALL` over `HX_MEMBER` for `E.from_int` | it is a builtin, not a method dispatch (`check_from_int` handles it in place) |
+| `HX_INDEX` | the place is reused by `borrow.c`, `assign.c` and the compound-assignment path instead of being rewritten; only the requirement paths build `HK_INDEX_BI` |
+| `HS_FOR` | see the `HS_FOR` deviation above |
+
+Verified directly against a synthetic unit (a scratch build, not committed):
+a clean `HX_MATCH` passes, a tail carrying `TF_HAS_VAR` aborts with
+"has a non-ground type", and an `HX_OR` tail aborts with "surface sugar kind 25
+survived typing".
