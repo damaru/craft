@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00140.c
 // tags: portable c89
+// review: ok
 // c-note: the uninitialised struct f is zero-filled and the chain
 // f.i = f.j = 1 is split into two assignments; p->i is written (*p).i;
 // SafeC run-time functions cannot be variadic (Q40), so f1 drops the C

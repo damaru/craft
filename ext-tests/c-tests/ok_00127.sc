@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00127.c
 // tags: portable c89
+// review: ok
 // c-note: the constant conditions 0 and 1 are written as comparisons
 // because a SafeC if takes a bool
 var c: i32 = 0;

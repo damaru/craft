@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00134.c
 // tags: portable c99
+// review: ok
 // c-note: SafeC has no integer suffixes and a bare literal takes its type
 // from context, so the suffixes are dropped; (1ll << 32) - 1 is built from
 // c_longlong values ll and sh; -1u is 0 - 1 in c_uint held in negu; the

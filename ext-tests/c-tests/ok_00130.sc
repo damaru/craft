@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00130.c
 // tags: portable c89
+// review: ok
 // c-note: *v on the array v is v[0]; the char comparisons cast through
 // i32 because SafeC has no implicit conversions; the 2D array literal
 // spells out every row (nested .. padding is not accepted); a pointer to

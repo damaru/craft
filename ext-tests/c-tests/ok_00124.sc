@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00124.c
 // tags: portable c89
+// review: ok
 // c-note: the C return 0 for a function pointer becomes null; a function
 // type after ptr needs the extra parentheses; f2 is returned through an
 // address cast because C lets a function name decay; the call through p

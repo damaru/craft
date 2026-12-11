@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00128.c
 // tags: portable c99
+// review: ok
 // c-note: every assignment needs an as because SafeC has no implicit
 // conversions; the last two k assignments keep the C order (j then i)
 var a: i32 = 0;

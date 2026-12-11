@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00136.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: FOO is defined, so the first branch is kept and the #error branch
 // is dropped; after #undef FOO the #ifndef FOO branch (c, d) is the one
 // taken; the second #ifdef FOO takes its #else (e_, f_); the unconditional

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00138.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: A(M, "hi") expands to M("hi") and then to "hi"; a[1] is the byte
 // 'i'; the ternary is written as an early return
 fn main() -> i32 {

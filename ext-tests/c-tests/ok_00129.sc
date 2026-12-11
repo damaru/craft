@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00129.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: the typedef struct s s and the #define s s / #undef s pair are
 // no-ops in SafeC; the three anonymous structs are named at item level;
 // the uninitialised local struct s s is zero-filled because SafeC vars
