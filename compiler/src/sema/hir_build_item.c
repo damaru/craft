@@ -221,13 +221,13 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
                 HirDef *fd = hir_fn(s, sc, m);
 
                 fd->flags |= DF_FOREIGN;
-                scope_declare(sc, fd);
+                (void)declare(s, sc, fd);
             } else if (m->kind == NK_FOREIGN_TYPE) {
                 HirDef *td = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), sc->unit);
 
                 td->ast = m;
                 td->flags |= DF_FOREIGN;
-                scope_declare(sc, td);
+                (void)declare(s, sc, td);
             }
         }
         return blk;

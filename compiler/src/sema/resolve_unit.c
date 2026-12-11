@@ -35,6 +35,7 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
             else if (m->kind == NK_FOREIGN_TYPE) {
                 HirDef *d = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), u);
 
+                d->ast = m;
                 d->flags |= DF_FOREIGN;
                 if (scope_declare(u->scope, d))
                     sema_diag(s, SEV_ERROR, 201, node_pos(m), 0, "'%s' is already declared",
