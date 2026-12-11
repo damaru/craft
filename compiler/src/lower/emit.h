@@ -79,6 +79,18 @@ bool emit_flow_stmt(EmitCx *cx, const HirStmt *s);
    assigns target and the no-match path traps (the checker proved
    exhaustiveness). */
 bool emit_match(EmitCx *cx, const HirExpr *e, const char *target);
+/* n1c: the C text for HX_ARRAY/HX_TUPLE literals, HX_INDEX/HK_INDEX_BI
+   reads and HK_FIELD_TUPLE access, or NULL for a construct this file does
+   not claim.  An index read is an lvalue, so `a[i] = v` and compound
+   assignment work through the statement path unchanged. */
+const char *ex_index(EmitCx *cx, const HirExpr *e);
+
+/* n1c: an aggregate literal as a declaration initialiser.  A leading
+   HX_ARRAY becomes the brace form `{ ... }` (C cannot initialise an array
+   from an array expression); HX_TUPLE likewise.  Returns false when e is not
+   an aggregate this file claims. */
+bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec);
+
 
 /* Emits an inline E600-slice comment followed by a runtime trap expression.
    The expression has type int and is not terminated; the caller supplies a

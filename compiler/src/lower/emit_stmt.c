@@ -47,25 +47,48 @@ static bool stmt_unsupported(EmitCx *cx, const HirStmt *s) {
     return false;
 }
 
+static bool is_agg_lit(uint32_t k) {
+    return k == HX_ARRAY || k == HX_TUPLE;
+}
+
 static bool emit_let(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
     const HirDef *d = lv_pat_def(lv_stmt_pat(s));
-    const char *nm, *decl;
+    const Type *ty;
+    const char *nm, *decl = NULL, *tn = NULL;
 
     if (!d)
         return stmt_unsupported(cx, s);
     nm = emit_name(cx, d);
-    decl = ctype_of_decl(w, lv_def_type(d), nm);
-    if (!decl)
+    ty = lv_def_type(d);
+    if (lv_ty_kind(ty) == TY_TUPLE) {
+        /* A tuple local and its literal must share one C type; two anonymous
+           `struct { ... }` spellings would not be compatible, so both use
+           ctype.c's named tuple typedef (see emit_index_expr.c). */
+        tn = ctype_tuple_typedef(w, ty);
+    } else {
+        decl = ctype_of_decl(w, ty, nm);
+    }
+    if (!tn && !decl)
         return stmt_unsupported(cx, s);
 
     ind(cx);
     if (!(lv_def_flags(d) & DF_MUTABLE))
         cw_printf(w, CW_FUNCS, "const ");
-    cw_printf(w, CW_FUNCS, "%s", decl);
+    if (tn)
+        cw_printf(w, CW_FUNCS, "%s %s", tn, nm);
+    else
+        cw_printf(w, CW_FUNCS, "%s", decl);
     if (lv_stmt_init(s)) {
+        const HirExpr *init = lv_stmt_init(s);
+
         cw_printf(w, CW_FUNCS, " = ");
-        if (!emit_expr(cx, lv_stmt_init(s))) {
+        if (is_agg_lit(lv_expr_kind(init))) {
+            if (!emit_agg_init(cx, init, CW_FUNCS)) {
+                cw_printf(w, CW_FUNCS, ";\n");
+                return false;
+            }
+        } else if (!emit_expr(cx, init)) {
             cw_printf(w, CW_FUNCS, ";\n");
             return false;
         }

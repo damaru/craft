@@ -129,19 +129,37 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
 static bool emit_global(EmitCx *cx, const HirDef *d) {
     Cw *w = cx->w;
     const HirExpr *init = lv_def_init(d);
-    const char *decl, *nm;
+    const Type *ty = lv_def_type(d);
+    const char *decl = NULL, *nm, *tn = NULL;
 
     nm = emit_name(cx, d);
-    decl = ctype_of_decl(w, lv_def_type(d), nm);
-    if (decl == NULL)
+    if (lv_ty_kind(ty) == TY_TUPLE)
+        tn = ctype_tuple_typedef(w, ty);
+    else
+        decl = ctype_of_decl(w, ty, nm);
+    if (tn == NULL && decl == NULL)
         return fail(cx, "cannot spell the type of global '%s'", def_text(cx, d));
 
     cw_line(w, CW_DATA, lv_def_pos(d));
-    cw_printf(w, CW_DATA, "static %s%s",
-              lv_def_kind(d) == DK_CONST ? "const " : "", decl);
+    cw_printf(w, CW_DATA, "static %s",
+              lv_def_kind(d) == DK_CONST ? "const " : "");
+    if (tn != NULL)
+        cw_printf(w, CW_DATA, "%s %s", tn, nm);
+    else
+        cw_printf(w, CW_DATA, "%s", decl);
     if (init != NULL) {
+        uint32_t ik = lv_expr_kind(init);
+
         cw_printf(w, CW_DATA, " = ");
-        if (!emit_expr_sec(cx, init, CW_DATA)) {
+        if (ik == HX_ARRAY || ik == HX_TUPLE) {
+            /* A file-scope array/tuple uses the brace form for the same
+               reason a local does (see emit_index_expr.c). */
+            if (!emit_agg_init(cx, init, CW_DATA)) {
+                cw_printf(w, CW_DATA, ";\n");
+                return fail(cx, "global initialiser of '%s' is not lowerable",
+                            def_text(cx, d));
+            }
+        } else if (!emit_expr_sec(cx, init, CW_DATA)) {
             /* emit_expr_sec already wrote a trap expression into CW_DATA;
                closing the declaration keeps the C well formed. */
             cw_printf(w, CW_DATA, ";\n");
