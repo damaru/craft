@@ -202,7 +202,6 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
 
         e = mk(s, HX_CALL, n);
         e->a = hir_expr(s, sc, seq, n->a);
-        build_list(s, sc, seq, &n->list, &e->list);
         callee = e->a;
         if (s->hooks.expand && !ct_expand_ctfn_active() && callee &&
             (callee->kind == HX_DEF || callee->kind == HX_QUAL) && callee->def &&
@@ -220,6 +219,10 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
                 return x.out_expr;
             return mk(s, HX_ERR, n);
         }
+        /* A `fn @` call receives its arguments as syntax and parses and
+         * evaluates them itself; building them here would reject an argument
+         * that is only read (meta.text_of's operand, for instance). */
+        build_list(s, sc, seq, &n->list, &e->list);
         return e;
     }
     case NK_BINARY:

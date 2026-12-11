@@ -1,14 +1,15 @@
 // std/meta: compile-time reflection and syntax helpers (M2e e17).
 // Each function is an intrinsic the compiler evaluates; see ct/meta_str.c,
-// ct/meta_tok.c and ct/meta_types.c.
+// ct/meta_tok.c, ct/meta_types.c, ct/meta_pos.c and ct/meta_assert.c.
 //
-// Not declared yet: the strings, embed and the structure queries whose
-// signatures need `str(static)`, `expr`, `ident` or `type` as a value type,
-// and the functions gated on meta_pos.c/meta_assert.c.  This front end
-// accepts `type` only as a generic parameter kind (`T: type`) and rejects
-// `str(static)`, `expr`, `ident`, and `type` in return or field position, so
-// Field/Variant/Param and the §5.2 signatures cannot load yet; the
-// meta_types.c intrinsics are registered and wait for those declarations.
+// Declarations the front end cannot accept yet, and why: a non-rest parameter
+// of a refinement type (`cond: expr`) is resolved as a type and fails E200,
+// `ident` is not a prelude type (E200), and `str(static)` is not parsed as a
+// type (E114).  static_assert therefore takes `cond: token`, text_of already
+// takes `token` per §5.6, and the reflection/embed/string intrinsics whose
+// signatures need those names (Field/Variant/Param and the §5.2 forms) stay
+// undeclared until the front end accepts them; the meta_types.c intrinsics
+// are registered and wait for those declarations.
 
 pub enum TypeKind {
     Bool, Int, Float, Char, Str, Array, Slice, Tuple,
@@ -30,3 +31,7 @@ pub fn @token_kind(t: token) -> TokenKind;
 pub fn @children(t: token) -> []token;
 pub fn @ident_text(t: token) -> str;
 pub fn @literal_text(t: token) -> str;
+
+pub fn @column() -> u32;
+pub fn @text_of(e: token) -> str;
+pub fn @static_assert(cond: token, msg: str) -> token;

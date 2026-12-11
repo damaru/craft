@@ -70,6 +70,111 @@ static const char *fn_name(Sema *s, HirDef *fn) {
     return fn && fn->name ? intern_str(s->in, fn->name, NULL) : "?";
 }
 
+static const Node *arg_node(const Node *a);
+static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat);
+
+/* An intrinsic is a bodiless `fn @` of a compiler-provided unit whose name
+ * the compiler registered.  Expansion of such a call must run the registered
+ * function rather than a (missing) body.  The unit name is not readable
+ * outside sema, so the lookup follows interp_expr.c: prelude, std/target,
+ * std/meta, in that order. */
+static Sym callee_last(const Node *n) {
+    if (!n)
+        return 0;
+    if (n->kind == NK_IDENT || n->kind == NK_DOT)
+        return n->name;
+    if (n->kind == NK_PATH && n->list.n)
+        return n->list.v[n->list.n - 1]->name;
+    return 0;
+}
+
+bool ct_intrinsic_is(const Sema *s, const HirDef *fn) {
+    const char *nm;
+
+    if (!s || !fn || fn->kind != DK_CTFN || !fn->name || fn->as.fn.body)
+        return false;
+    /* An imported stub's own HirUnit is a fresh one; the provided flag lives
+     * on the Module. */
+    if (fn->unit && fn->unit->mod && !fn->unit->mod->provided)
+        return false;
+    nm = intern_str(s->in, fn->name, NULL);
+    return ct_intrinsic("", nm) || ct_intrinsic("std/target", nm) ||
+           ct_intrinsic("std/meta", nm);
+}
+
+static const CtIntrinsic *intrinsic_for(Sema *s, HirDef *fn) {
+    const char *nm;
+    const CtIntrinsic *in;
+
+    if (!ct_intrinsic_is(s, fn))
+        return NULL;
+    nm = intern_str(s->in, fn->name, NULL);
+    in = ct_intrinsic("", nm);
+    if (!in)
+        in = ct_intrinsic("std/target", nm);
+    if (!in)
+        in = ct_intrinsic("std/meta", nm);
+    return in;
+}
+
+/* The callee of a call written `name(...)` or `mod.name(...)` when it names a
+ * registered intrinsic.  Only callees whose final identifier is registered are
+ * resolved, so an ordinary call leaves resolution to its normal path. */
+HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
+    Sym nm;
+    const char *t;
+    HirExpr *e;
+
+    if (!s || !sc || !callee)
+        return NULL;
+    nm = callee_last(callee);
+    if (!nm)
+        return NULL;
+    t = intern_str(s->in, nm, NULL);
+    if (!ct_intrinsic("", t) && !ct_intrinsic("std/target", t) &&
+        !ct_intrinsic("std/meta", t))
+        return NULL;
+    e = hir_expr(s, sc, UINT32_MAX, callee);
+    if (!e || (e->kind != HX_DEF && e->kind != HX_QUAL) || !e->def)
+        return NULL;
+    return ct_intrinsic_is(s, e->def) ? e->def : NULL;
+}
+
+/* Which arguments of an intrinsic are syntax rather than values.  The declared
+ * parameter types cannot say so across an interface (a refinement type is not
+ * a type), so the driver keeps the small table here. */
+static bool arg_is_syntax(const CtIntrinsic *in, uint32_t i) {
+    if (i != 0)
+        return false;
+    return strcmp(in->name, "token_kind") == 0 || strcmp(in->name, "children") == 0 ||
+           strcmp(in->name, "ident_text") == 0 || strcmp(in->name, "literal_text") == 0 ||
+           strcmp(in->name, "text_of") == 0 || strcmp(in->name, "static_assert") == 0;
+}
+
+static int bind_intrinsic_args(Sema *s, CtCtx *cx, Expansion *x, const CtIntrinsic *in,
+                               const CtVal ***out, uint32_t *nout) {
+    uint32_t n = x->call->list.n, i;
+    const CtVal **argv = arena_alloc(s->arena, (n ? n : 1) * sizeof *argv);
+
+    for (i = 0; i < n; i++) {
+        const Node *an = arg_node(x->call->list.v[i]);
+
+        if (arg_is_syntax(in, i)) {
+            argv[i] = tok_arg(cx, an, PC_EXPR);
+        } else {
+            const CtVal *v = NULL;
+            HirExpr *he = an ? hir_expr(s, x->scope, x->seq, an) : NULL;
+
+            if (!he || he->kind == HX_ERR || ct_eval_expr_ct(cx, he, &v))
+                return 1;
+            argv[i] = v;
+        }
+    }
+    *out = argv;
+    *nout = n;
+    return 0;
+}
+
 /* The result category the `fn @` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
@@ -349,6 +454,21 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
         }
         pcat = have;
     }
+    /* An empty token (a `static_assert` that held) stands for nothing in a
+     * statement or item position; neither category has a node to build. */
+    if (!n && v->as.tok.cat <= 0 && v->as.tok.toks.n == 0) {
+        if (x->pos_kind == CT_POS_STMT) {
+            x->out_stmts = (HirStmts){ NULL, 0 };
+            return 0;
+        }
+        if (x->pos_kind == CT_POS_ITEM) {
+            x->out_items = (HirDefs){ NULL, 0 };
+            return 0;
+        }
+        sema_diag(s, SEV_ERROR, 605, at, 0,
+                  "compile-time function '%s' produced no expression", fn_name(s, x->fn));
+        return 1;
+    }
     if (is_token_tree(n)) {
         n = instantiate(s, x, n, pcat, binds, nbinds, at);
         if (!n)
@@ -389,9 +509,27 @@ int ct_expand_call(Sema *s, Expansion *x) {
     want = want_cat(x->pos_kind);
     qcat = declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
-    if (bind_args(s, cx, x, x->call, &argv, &nargs) ||
-        run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds))
-        return 1;
+    {
+        const CtIntrinsic *in = intrinsic_for(s, x->fn);
+
+        if (in) {
+            CtVal *r = ctv_new(cx, CV_VOID);
+            CtCall call;
+
+            if (bind_intrinsic_args(s, cx, x, in, &argv, &nargs))
+                return 1;
+            call.in = in;
+            call.args = argv;
+            call.nargs = nargs;
+            call.pos = at;
+            if (in->fn(cx, &call, r) != 0)
+                return 1;
+            v = r;
+        } else if (bind_args(s, cx, x, x->call, &argv, &nargs) ||
+                   run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
+            return 1;
+        }
+    }
     if (v && v->k == CV_TOKEN) {
         rc = build_token_result(s, x, v, want, qcat, binds, nbinds, at);
     } else if (v && v->k == CV_TYPE) {

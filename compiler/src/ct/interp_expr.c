@@ -458,6 +458,18 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             *out = t;
         return rc;
     }
+    case HX_SIZEOF:
+    case HX_ALIGNOF: {
+        uint64_t n = 0;
+        int rc = e->kind == HX_SIZEOF
+                     ? hir_sizeof(cx->sema, cx->unit, e->pos, e->tyarg, &n)
+                     : hir_alignof(cx->sema, cx->unit, e->pos, e->tyarg, &n);
+
+        if (rc)
+            return 1;
+        *out = ctv_int(cx, (int64_t)n, 64, false);
+        return 0;
+    }
     default:
         sema_diag(cx->sema, SEV_ERROR, 601, e->pos, 0,
                   "expression kind %u is not supported in compile-time code yet", e->kind);

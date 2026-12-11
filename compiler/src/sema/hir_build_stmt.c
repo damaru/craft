@@ -1,9 +1,12 @@
+#include <string.h>
+
 #include "resolve.h"
 
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
 #include "ct/ct.h"
+#include "ct/expand_call.h"
 #include "syntax/parser.h"
 
 static HirStmt *mk(Sema *s, uint32_t kind, const Node *n) {
@@ -70,10 +73,43 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->init = hir_expr(s, sc, UINT32_MAX, n->b);
         st->op = n->aux;
         return st;
-    case NK_EXPR_STMT:
+    case NK_EXPR_STMT: {
+        const Node *call = n->a;
+        HirDef *callee = NULL;
+
+        if (call && call->kind == NK_CALL && s->hooks.expand && !ct_expand_ctfn_active())
+            callee = ct_intrinsic_callee(s, sc, call->a);
+        if (callee) {
+            Expansion x;
+
+            memset(&x, 0, sizeof x);
+            x.pos_kind = CT_POS_STMT;
+            x.call = call;
+            x.fn = callee;
+            x.scope = sc;
+            x.seq = UINT32_MAX;
+            x.unit = sc->unit;
+            if (s->hooks.expand(s, &x) != 0)
+                return NULL;
+            if (x.out_stmts.n == 0)
+                return NULL;
+            if (x.out_stmts.n == 1)
+                return x.out_stmts.v[0];
+            st = mk(s, HS_BLOCK, n);
+            {
+                HirBlock *b = arena_alloc(s->arena, sizeof *b);
+
+                b->scope = scope_new(s, sc, 3);
+                b->pos = node_pos(n);
+                b->stmts = x.out_stmts;
+                st->then = b;
+            }
+            return st;
+        }
         st = mk(s, HS_EXPR, n);
         st->e = hir_expr(s, sc, UINT32_MAX, n->a);
         return st;
+    }
     case NK_RETURN:
         st = mk(s, HS_RETURN, n);
         st->e = n->a ? hir_expr(s, sc, UINT32_MAX, n->a) : NULL;

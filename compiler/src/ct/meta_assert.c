@@ -1,0 +1,71 @@
+#include "meta_assert.h"
+
+#include "ct_int.h"
+#include "meta_pos.h"
+#include "sema/resolve.h"
+#include "sema/sema.h"
+#include "token_int.h"
+
+/* Nothing in an item or statement position: an empty token.  The expansion
+ * driver recognises it (node == NULL, no tokens) and produces no HIR. */
+static void empty_token(CtCtx *cx, Pos at, CtVal *out) {
+    CtVal *v = ctv_new(cx, CV_TOKEN);
+
+    v->as.tok.cat = 0;
+    v->as.tok.pos = at;
+    *out = *v;
+}
+
+static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *cond = call->nargs > 0 ? call->args[0] : NULL;
+    const CtVal *msg = call->nargs > 1 ? call->args[1] : NULL;
+    const Node *node;
+    HirExpr *he;
+    const CtVal *val = NULL;
+
+    if (!cond || cond->k != CV_TOKEN || !msg || msg->k != CV_STR) {
+        ct_trap(cx, 601, call->pos,
+                "static_assert(cond, msg) needs an expression and a string");
+        return 1;
+    }
+    node = cond->as.tok.node;
+    if (!node) {
+        ct_trap(cx, 511, call->pos,
+                "static_assert: condition has no compile-time value");
+        return 1;
+    }
+    he = hir_expr(cx->sema, cx->scope, cx->seq, node);
+    if (!he || he->kind == HX_ERR)
+        return 1;
+    if (ct_eval_expr_ct(cx, he, &val))
+        return 1;
+    if (!val) {
+        ct_trap(cx, 511, ct_meta_text_pos(node),
+                "static_assert: condition has no compile-time value");
+        return 1;
+    }
+    if (val->k != CV_BOOL) {
+        ct_trap(cx, 511, ct_meta_text_pos(node),
+                "static_assert: condition is %s, expected bool",
+                ctv_kind_name(val->k));
+        return 1;
+    }
+    if (val->as.b) {
+        empty_token(cx, call->pos, out);
+        return 0;
+    }
+    {
+        CtVal text;
+
+        if (ct_meta_text_of(cx, cond, &text))
+            return 1;
+        ct_trap(cx, 601, ct_meta_text_pos(node), "%.*s: %.*s",
+                (int)msg->as.s.n, msg->as.s.p,
+                (int)text.as.s.n, text.as.s.p);
+        return 1;
+    }
+}
+
+void ct_register_meta_assert(void) {
+    (void)ct_register_intrinsic("std/meta", "static_assert", bi_static_assert);
+}

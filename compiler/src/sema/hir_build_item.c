@@ -8,6 +8,7 @@
 #include "prelude.h"
 #include "ast_view.h"
 #include "ct/ct.h"
+#include "ct/expand_call.h"
 #include "syntax/parser.h"
 
 static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
@@ -298,56 +299,95 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     }
 }
 
+static void push(Sema *s, HirDefs *ds, HirDef *d) {
+    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+
+    if (ds->n)
+        memcpy(v, ds->v, ds->n * sizeof *v);
+    v[ds->n++] = d;
+    ds->v = v;
+}
+
+/* An item-level call to an intrinsic (`meta.static_assert(...);`) expands where
+ * it stands.  Only registered intrinsics take this path; a call to an ordinary
+ * `fn @` keeps its current handling.  Returns 1 when expanded (DST receives the
+ * items), 0 when the call is not an intrinsic, -1 after a diagnostic. */
+static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
+                            HirDefs *dst) {
+    HirDef *callee;
+    Expansion x;
+
+    if (!s || !call || call->kind != NK_CALL || !s->hooks.expand || ct_expand_ctfn_active())
+        return 0;
+    callee = ct_intrinsic_callee(s, sc, call->a);
+    if (!callee)
+        return 0;
+    memset(&x, 0, sizeof x);
+    x.pos_kind = CT_POS_ITEM;
+    x.call = call;
+    x.fn = callee;
+    x.scope = sc;
+    x.seq = UINT32_MAX;
+    x.unit = u;
+    if (s->hooks.expand(s, &x) != 0)
+        return -1;
+    for (uint32_t i = 0; i < x.out_items.n; i++)
+        push(s, dst, x.out_items.v[i]);
+    return 1;
+}
+
 void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
     if (!u->scope)
         u->scope = scope_new(s, NULL, 1);
-    if (n && !u->items.v)
-        u->items.v = arena_alloc(s->arena, n * sizeof *u->items.v);
-    uint32_t cap = n;
     for (uint32_t i = 0; i < n; i++) {
+        const Node *node = items[i];
         HirDef *d;
 
-        if (items[i] && items[i]->kind == NK_PRAGMA) {
-            (void)pragma_file(s, u, items[i]);
+        if (!node)
+            continue;
+        if (node->kind == NK_PRAGMA) {
+            (void)pragma_file(s, u, node);
             continue;
         }
-        if (items[i] && items[i]->kind == NK_WHEN) {
-            const Node *seq = ct_when_branch(s, u, u->scope, UINT32_MAX, items[i]);
+        if (node->kind == NK_WHEN) {
+            const Node *seq = ct_when_branch(s, u, u->scope, UINT32_MAX, node);
 
             if (seq && seq->kind == NK_BLOCK) {
                 for (uint32_t k = 0; k < seq->list.n; k++) {
-                    HirDef *it = seq->list.v[k]->kind == NK_LET
-                                     ? item_from_let(s, u->scope, seq->list.v[k])
-                                     : hir_item(s, u->scope, seq->list.v[k]);
+                    const Node *el = seq->list.v[k];
+                    const Node *call = (el->kind == NK_ITEM_CALL || el->kind == NK_EXPR_STMT)
+                                           ? el->a : NULL;
+                    HirDefs x = { 0 };
+                    int r;
 
-                    if (!it)
+                    if (call && (r = expand_item_call(s, u, u->scope, call, &x)) != 0) {
+                        if (r > 0)
+                            for (uint32_t j = 0; j < x.n; j++)
+                                push(s, &u->items, x.v[j]);
                         continue;
-                    if (u->items.n == cap) {
-                        uint32_t ncap = cap ? cap * 2 : 8;
-                        HirDef **v = arena_alloc(s->arena, ncap * sizeof *v);
-
-                        if (u->items.n)
-                            memcpy(v, u->items.v, u->items.n * sizeof *v);
-                        u->items.v = v;
-                        cap = ncap;
                     }
-                    u->items.v[u->items.n++] = it;
+                    d = el->kind == NK_LET ? item_from_let(s, u->scope, el)
+                                           : hir_item(s, u->scope, el);
+                    if (d)
+                        push(s, &u->items, d);
                 }
             }
             continue;
         }
-        d = hir_item(s, u->scope, items[i]);
-        if (!d)
-            continue;
-        if (u->items.n == cap) {
-            uint32_t ncap = cap ? cap * 2 : 8;
-            HirDef **v = arena_alloc(s->arena, ncap * sizeof *v);
+        if (node->kind == NK_ITEM_CALL) {
+            HirDefs x = { 0 };
+            int r = expand_item_call(s, u, u->scope, node->a, &x);
 
-            if (u->items.n)
-                memcpy(v, u->items.v, u->items.n * sizeof *v);
-            u->items.v = v;
-            cap = ncap;
+            if (r > 0) {
+                for (uint32_t j = 0; j < x.n; j++)
+                    push(s, &u->items, x.v[j]);
+                continue;
+            }
+            if (r < 0)
+                continue;
         }
-        u->items.v[u->items.n++] = d;
+        d = hir_item(s, u->scope, node);
+        if (d)
+            push(s, &u->items, d);
     }
 }

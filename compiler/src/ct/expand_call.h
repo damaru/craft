@@ -16,6 +16,13 @@ typedef enum CtPos {
 
 int  ct_expand_call(Sema *, Expansion *);
 
+/* An intrinsic (`fn @` declaration with no body in a provided unit) is run by
+ * the registered function, not by a body.  ct_intrinsic_is reports whether FN
+ * is one; ct_intrinsic_callee resolves CALLEE and returns its definition when
+ * it is one (used by the item and statement call sites in sema). */
+bool    ct_intrinsic_is(const Sema *, const HirDef *);
+HirDef *ct_intrinsic_callee(Sema *, HirScope *, const Node *callee);
+
 /* A `fn @` body is compile-time code: a call to another `fn @` there is a
    value, not a place to splice.  hir_build_fn brackets the body with this
    so the expression-position call site leaves it alone. */
