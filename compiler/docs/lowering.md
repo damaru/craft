@@ -37,3 +37,41 @@ Decided and recorded here rather than left implicit:
 
 Open for later stages: the emitter must call `cw_set_model(target)` once a
 build stage exists, or `c_*`/`usize`/`isize` widths fall back to the host.
+
+## Stage review (M3d) — sugar elimination status
+
+The M3 plan (line 596) lists the sugar forms M3 "must eliminate": `HX_OR`,
+`HX_ORELSE`, `HX_TRY`, the `HS_FOR` statement, `HX_BINARY` with a comparison
+operator, `HX_INDEX`, `HX_SLICEOP`, `HX_CALL` whose callee is an `HX_MEMBER`
+(method call), and `HX_DEREF` applied to a `Deref` type. What M3d actually does:
+
+| sugar | status after M3d |
+|---|---|
+| `HX_BINARY` comparison (satisfying type) | **eliminated** — `cmp.c` rewrites to `HK_REQCALL` (`PartialEq.equals`, `PartialOrd.lt`/`le`) |
+| `HX_MEMBER`-callee `HX_CALL` | **eliminated** — `method.c` rewrites to `HX_CALL` over `HX_QUAL` with an adjusted receiver, or to an `Index`/`Deref` reqcall |
+| `HX_OR`, `HX_ORELSE`, `HX_TRY` | **eliminated** — rewritten to `HX_MATCH` with real payload binders |
+| `HX_INDEX`, `HX_SLICEOP` | **eliminated** — `HK_INDEX_BI` and `HK_VIEW` |
+| `HX_DEREF` over a user `Deref` | **eliminated** into a `Deref.deref` reqcall; built-in wrappers become `HK_DEREF_BI` |
+| **`HS_FOR`** | **NOT eliminated** — kept as a typed statement |
+
+### Deviation: `HS_FOR` is not eliminated at M3
+
+`for x in e` stays `HS_FOR` with its iterable typed in place; a range iterable
+keeps `HX_OTHER`/`NK_RANGE` and is typed by `check_for_iter` without being
+rewritten into an `Iterator.next()` loop. Q185 (`Iterator(T, ?)` then
+`IntoIterator(T, ?)` then `Iterator(I, ?)`) is honoured for *checking*, so a
+user `satisfy` chain is verified, but no iterator protocol calls are emitted.
+
+Reason: the rewrite is the loop/control-flow lowering that M5's SIR builder owns
+(it must place the `next()` call, the `Some`/`None` test and the break edge in a
+CFG). Emitting a desugared loop in HIR now would force M5 to undo it.
+
+Consequence for this repository: `tests/desugar` goldens the loop **shape**
+(`(for (other range) : i32 …)`), not an `Iterator` desugaring, and
+`hir_verify_core` cannot enforce Requirement 37's "no surviving surface sugar"
+for `HS_FOR` until M5 rewrites it. Requirement 37 is therefore enforced for all
+expression-level sugar and not for `HS_FOR`; the check must be relaxed for that
+one statement kind when it is written.
+
+The plan's line 596 should be read as superseded for `HS_FOR`; M5's plan is the
+authority for the iterator lowering.
