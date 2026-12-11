@@ -1,0 +1,431 @@
+#include "lower/emit.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "lower/cconst.h"
+#include "lower/chelp.h"
+#include "lower/cint.h"
+#include "lower/ctype.h"
+#include "lower/mangle.h"
+#include "syntax/ast.h"
+
+/* Expression text is built as an arena string so helpers such as chelp_wrap
+   can receive both operands; only the public entry point writes to the Cw. */
+
+static const char *s_fmt(Cw *w, const char *f, ...) {
+    Arena *a = cw_arena(w);
+    va_list ap, aq;
+    int n;
+
+    va_start(ap, f);
+    va_copy(aq, ap);
+    n = vsnprintf(NULL, 0, f, ap);
+    va_end(ap);
+    if (n < 0) {
+        va_end(aq);
+        return "";
+    }
+    char *s = arena_alloc(a, (size_t)n + 1);
+
+    vsnprintf(s, (size_t)n + 1, f, aq);
+    va_end(aq);
+    return s;
+}
+
+static void bind_types(Cw *w, Tc *tc) {
+    if (w && tc && cw_tyctx(w) == NULL)
+        ctype_bind(w, tc->tctx, cw_unit_path(w));
+}
+
+static const char *def_text(EmitCx *cx, const HirDef *d) {
+    return lv_def_text(cx->tc ? cx->tc->tctx : NULL, d);
+}
+
+static const char *dup(Cw *w, const char *s) {
+    return arena_strndup(cw_arena(w), s, strlen(s));
+}
+
+const char *emit_name(EmitCx *cx, const HirDef *d) {
+    Cw *w;
+    Arena *a;
+    DefKind k;
+    Sym sym;
+    const char *txt, *nm;
+    uint32_t i;
+
+    if (!d || !cx || !cx->w)
+        return NULL;
+    w = cx->w;
+    a = cw_arena(w);
+    k = lv_def_kind(d);
+    sym = lv_def_name(d);
+    for (i = 0; i < cx->nnames; i++)
+        if (cx->nsym[i] == sym && cx->nkind[i] == (unsigned char)k)
+            return cx->nname[i];
+
+    txt = def_text(cx, d);
+    if (k == DK_FN) {
+        Mangler *m = mg_new(a);
+
+        if (cw_unit_path(w) != NULL)
+            mg_unit_path(m, cw_unit_path(w));
+        mg_comp(m, MK_FN, txt);
+        nm = dup(w, mg_finish(m));
+    } else if (k == DK_FOREIGN_FN) {
+        nm = dup(w, txt);
+    } else {
+        const char *pfx;
+
+        if (k == DK_PARAM)
+            pfx = "p_";
+        else if (k == DK_LOCAL)
+            pfx = "l_";
+        else if (k == DK_CONST || k == DK_VAR)
+            pfx = "g_";
+        else
+            pfx = "d_";
+        nm = s_fmt(w, "%s%s", pfx, txt);
+    }
+
+    /* Distinct defs can share a spelling only across scopes; a shadowing C
+       name is harmless, but a parameter and local of the same spelling are
+       already kept apart by p_/l_.  Dedupe a genuine clash by suffix. */
+    for (i = 0; i < cx->nnames; i++) {
+        if (strcmp(cx->nname[i], nm) == 0) {
+            unsigned n = 2;
+
+            for (;;) {
+                const char *cand = s_fmt(w, "%s_%u", nm, n++);
+                uint32_t j;
+
+                for (j = 0; j < cx->nnames; j++)
+                    if (strcmp(cx->nname[j], cand) == 0)
+                        break;
+                if (j == cx->nnames) {
+                    nm = cand;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    if (cx->nnames == cx->capnames) {
+        uint32_t cap = cx->capnames ? cx->capnames * 2 : 16;
+        Sym *ns = arena_alloc(a, cap * sizeof *ns);
+        unsigned char *nk = arena_alloc(a, cap * sizeof *nk);
+        const char **nn = arena_alloc(a, cap * sizeof *nn);
+
+        if (cx->nnames != 0) {
+            memcpy(ns, cx->nsym, cx->nnames * sizeof *ns);
+            memcpy(nk, cx->nkind, cx->nnames * sizeof *nk);
+            memcpy(nn, cx->nname, cx->nnames * sizeof *nn);
+        }
+        cx->nsym = ns;
+        cx->nkind = nk;
+        cx->nname = nn;
+        cx->capnames = cap;
+    }
+    cx->nsym[cx->nnames] = sym;
+    cx->nkind[cx->nnames] = (unsigned char)k;
+    cx->nname[cx->nnames] = nm;
+    cx->nnames++;
+    return nm;
+}
+
+static IntKind ik_of(const Type *t) {
+    if (lv_ty_kind(t) != TY_PRIM)
+        return IK_COUNT;
+    switch (lv_ty_prim(t)) {
+    case P_I8: return IK_I8;
+    case P_I16: return IK_I16;
+    case P_I32: return IK_I32;
+    case P_I64: return IK_I64;
+    case P_U8: return IK_U8;
+    case P_U16: return IK_U16;
+    case P_U32: return IK_U32;
+    case P_U64: return IK_U64;
+    case P_ISIZE: return IK_ISIZE;
+    case P_USIZE: return IK_USIZE;
+    case P_C_CHAR: return IK_C_CHAR;
+    case P_C_SCHAR: return IK_C_SCHAR;
+    case P_C_UCHAR: return IK_C_UCHAR;
+    case P_C_SHORT: return IK_C_SHORT;
+    case P_C_USHORT: return IK_C_USHORT;
+    case P_C_INT: return IK_C_INT;
+    case P_C_UINT: return IK_C_UINT;
+    case P_C_LONG: return IK_C_LONG;
+    case P_C_ULONG: return IK_C_ULONG;
+    case P_C_LLONG: return IK_C_LLONG;
+    case P_C_ULLONG: return IK_C_ULLONG;
+    case P_C_SSIZE: return IK_C_SSIZE;
+    case P_CHAR: return IK_CHAR;
+    default: return IK_COUNT;
+    }
+}
+
+static bool is_float_ty(const Type *t) {
+    PrimKind p;
+
+    if (lv_ty_kind(t) != TY_PRIM)
+        return false;
+    p = lv_ty_prim(t);
+    return p == P_F32 || p == P_F64;
+}
+
+static const char *ex(EmitCx *cx, const HirExpr *e);
+
+static const char *ex_unary(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *a = lv_expr_a(e);
+    const char *x;
+    IntKind k;
+
+    if (lv_expr_op(e) == UN_NEG && a && lv_expr_kind(a) == HX_INT) {
+        k = ik_of(lv_expr_type(e));
+
+        if (k == IK_COUNT)
+            return NULL;
+        return cint_lit(w, k, lv_expr_u64(a), true);
+    }
+    x = ex(cx, a);
+    if (!x)
+        return NULL;
+
+    switch (lv_expr_op(e)) {
+    case UN_NEG:
+        if (is_float_ty(lv_expr_type(e)))
+            return s_fmt(w, "(-(%s))", x);
+        k = ik_of(lv_expr_type(e));
+        return k == IK_COUNT ? NULL : chelp_neg(w, k, x);
+    case UN_NOT:
+        return s_fmt(w, "(!(%s))", x);
+    case UN_BITNOT:
+        k = ik_of(lv_expr_type(e));
+        return k == IK_COUNT ? NULL : chelp_not(w, k, x);
+    case UN_DEREF:
+        return s_fmt(w, "(*(%s))", x);
+    case UN_ADDR:
+    case UN_MUTADDR:
+        return s_fmt(w, "(&(%s))", x);
+    default:
+        return NULL;
+    }
+}
+
+static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *a = lv_expr_a(e), *b = lv_expr_b(e);
+    const Type *ot;
+    const char *l, *r, *fn;
+    IntKind k;
+    unsigned op = lv_expr_op(e);
+
+    l = ex(cx, a);
+    if (!l)
+        return NULL;
+    r = ex(cx, b);
+    if (!r)
+        return NULL;
+    ot = lv_expr_type(a);
+    k = ik_of(ot);
+
+    switch (op) {
+    case BIN_ADD:
+    case BIN_SUB:
+    case BIN_MUL: {
+        char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
+
+        if (k != IK_COUNT)
+            return chelp_wrap(w, k, c, l, r);
+        if (is_float_ty(ot))
+            return s_fmt(w, "((%s) %c (%s))", l, c, r);
+        return NULL;
+    }
+    case BIN_DIV:
+    case BIN_REM: {
+        bool rem = op == BIN_REM;
+
+        if (k != IK_COUNT) {
+            fn = chelp_div(w, k, rem);
+            if (!fn)
+                return NULL;
+            return s_fmt(w, "%s(%s, %s, \"\", 0u, 0u)", fn, l, r);
+        }
+        if (!rem && is_float_ty(ot))
+            return s_fmt(w, "((%s) / (%s))", l, r);
+        return NULL;
+    }
+    case BIN_SHL:
+    case BIN_SHR: {
+        IntKind ck = ik_of(lv_expr_type(b));
+
+        if (k == IK_COUNT || ck == IK_COUNT)
+            return NULL;
+        fn = chelp_shift(w, k, ck, op == BIN_SHL);
+        if (!fn)
+            return NULL;
+        return s_fmt(w, "%s(%s, %s, \"\", 0u, 0u)", fn, l, r);
+    }
+    case BIN_LT:  return s_fmt(w, "((%s) < (%s))", l, r);
+    case BIN_LE:  return s_fmt(w, "((%s) <= (%s))", l, r);
+    case BIN_GT:  return s_fmt(w, "((%s) > (%s))", l, r);
+    case BIN_GE:  return s_fmt(w, "((%s) >= (%s))", l, r);
+    case BIN_EQ:  return s_fmt(w, "((%s) == (%s))", l, r);
+    case BIN_NE:  return s_fmt(w, "((%s) != (%s))", l, r);
+    case BIN_LAND: return s_fmt(w, "((%s) && (%s))", l, r);
+    case BIN_LOR:  return s_fmt(w, "((%s) || (%s))", l, r);
+    case BIN_BITAND: return s_fmt(w, "((%s) & (%s))", l, r);
+    case BIN_BITOR:  return s_fmt(w, "((%s) | (%s))", l, r);
+    case BIN_BITXOR: return s_fmt(w, "((%s) ^ (%s))", l, r);
+    default:
+        return NULL;
+    }
+}
+
+static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *a = lv_expr_a(e);
+    const Type *to = lv_expr_type(e);
+    const char *x, *ct, *fn;
+    IntKind from, tk;
+
+    x = ex(cx, a);
+    if (!x)
+        return NULL;
+    from = ik_of(lv_expr_type(a));
+    tk = ik_of(to);
+    if (from != IK_COUNT && tk != IK_COUNT) {
+        fn = chelp_cast_int(w, from, tk);
+        if (fn)
+            return s_fmt(w, "%s(%s, \"\", 0u, 0u)", fn, x);
+    }
+    ct = ctype_of(w, to);
+    if (!ct)
+        return NULL;
+    return s_fmt(w, "((%s)(%s))", ct, x);
+}
+
+static const char *ex_call(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *cal = lv_expr_a(e);
+    const HirDef *cd = NULL;
+    const HirExpr *const *args;
+    const char *fn, *acc = "";
+    uint32_t n, i;
+
+    if (cal) {
+        uint32_t ck = lv_expr_kind(cal);
+
+        if (ck == HX_DEF || ck == HX_QUAL)
+            cd = lv_expr_def(cal);
+    }
+    if (cd && lv_def_kind(cd) == DK_FN)
+        fn = emit_name(cx, cd);
+    else
+        fn = ex(cx, cal);
+    if (!fn)
+        return NULL;
+
+    args = lv_expr_list(e, &n);
+    for (i = 0; i < n; i++) {
+        const char *a = ex(cx, args[i]);
+
+        if (!a)
+            return NULL;
+        acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
+    }
+    return s_fmt(w, "%s(%s)", fn, acc);
+}
+
+static const char *ex(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    uint32_t k;
+
+    if (!e)
+        return NULL;
+    k = lv_expr_kind(e);
+    switch (k) {
+    case HX_INT: {
+        IntKind ik = ik_of(lv_expr_type(e));
+
+        return ik == IK_COUNT ? NULL : cint_lit(w, ik, lv_expr_u64(e), false);
+    }
+    case HX_FLOAT: {
+        const char *txt = lv_expr_float(e);
+        bool f32;
+
+        if (!txt)
+            return NULL;
+        f32 = lv_ty_kind(lv_expr_type(e)) == TY_PRIM &&
+              lv_ty_prim(lv_expr_type(e)) == P_F32;
+        return cfloat_lit(w, strtod(txt, NULL), f32);
+    }
+    case HX_BOOL:
+        return lv_expr_bool(e) ? "true" : "false";
+    case HX_CHAR:
+        return cint_lit(w, IK_CHAR, lv_expr_char(e), false);
+    case HX_STR: {
+        size_t n = 0;
+        const uint8_t *p = lv_expr_str(e, &n);
+
+        if (!p)
+            return NULL;
+        cw_include(w, "safec_str.h", false);
+        return s_fmt(w, "sc_str_from_c(%s)", cstr_bytes(w, p, n));
+    }
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL: {
+        const HirDef *d = lv_expr_def(e);
+        DefKind dk;
+
+        if (!d)
+            return NULL;
+        dk = lv_def_kind(d);
+        if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
+            dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
+            return emit_name(cx, d);
+        return NULL;
+    }
+    case HX_UNARY:
+        return ex_unary(cx, e);
+    case HX_BINARY:
+        return ex_binary(cx, e);
+    case HX_CAST:
+        return ex_cast(cx, e);
+    case HX_CALL:
+        return ex_call(cx, e);
+    default:
+        return NULL;
+    }
+}
+
+bool emit_expr(EmitCx *cx, const HirExpr *e) {
+    const char *s;
+
+    if (!cx || !cx->w)
+        return false;
+    bind_types(cx->w, cx->tc);
+    s = ex(cx, e);
+    if (!s) {
+        emit_unsupported(cx->w, e, e ? (int)lv_expr_kind(e) : -1);
+        return false;
+    }
+    cw_printf(cx->w, CW_FUNCS, "%s", s);
+    return true;
+}
+
+void emit_unsupported(Cw *w, const HirExpr *e, int kind) {
+    (void)e;
+    if (!w)
+        return;
+    cw_include(w, "safec_trap.h", true);
+    cw_printf(w, CW_FUNCS,
+              "/* E600-slice: unsupported construct (node kind %d) */ "
+              "(sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
+              kind);
+}

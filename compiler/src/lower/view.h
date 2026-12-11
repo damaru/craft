@@ -182,6 +182,13 @@ static inline const uint8_t *lv_expr_str(const HirExpr *e, size_t *n) {
     return e->lit.u.s.p;
 }
 
+static inline uint32_t lv_expr_char(const HirExpr *e) {
+    return e ? e->lit.u.ch : 0;
+}
+static inline bool lv_expr_bool(const HirExpr *e) {
+    return e ? e->lit.u.b : false;
+}
+
 const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n);   /* HX_MATCH arms */
 
 static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
