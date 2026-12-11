@@ -245,9 +245,13 @@ the header's SafeC-visible names reachable only through the `use` alias (Q86) by
 `c99.sc` module's unit scope for each declaration's `// header:` comment. A `cinclude` of a header
 outside the nine supported ones is a hard `E600-slice` failure.
 
-`str` does not yet cross the boundary: a `printf("%s", s)` rejects `str(static)` against
-`ptr(const c_char)`. Task `n24` supplies the `sc_cstr`/`sc_str_from_c` conversions; until then the
-error is the correct one rather than a silent truncation.
+`str` crosses the boundary at the call site (n24). A `str` argument to a foreign
+`ptr (const) c_char` parameter, fixed or variadic, is emitted as `sc_cstr(<expr>)`;
+a foreign call returning `ptr (const) c_char` whose result is used as `str` is
+coerced by the checker (`CO_STR_FROM_C`) and emitted as `sc_str_from_c(<call>)`.
+The argument conversion is keyed on the declared parameter type, never on the
+callee name, and a string literal with a NUL or a non-printable byte becomes a
+`CW_HELPERS` byte array with an explicit length (`sc_str_lit`) so the bytes survive.
 
 ## 10. Determinism
 

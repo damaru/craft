@@ -309,13 +309,68 @@ static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
     return s_fmt(w, "((%s)(%s))", ct, x);
 }
 
+static bool is_c_char_ptr_ty(const Type *t) {
+    if (lv_ty_kind(t) != TY_PTR)
+        return false;
+    t = lv_ty_elem(t);
+    if (lv_ty_kind(t) == TY_CONST)
+        t = lv_ty_elem(t);
+    return lv_ty_kind(t) == TY_PRIM && lv_ty_prim(t) == P_C_CHAR;
+}
+
+/* n24: a literal whose bytes are not all printable ASCII may contain a NUL,
+   which `sc_str_from_c`/strlen would truncate; such a literal becomes a
+   file-scope byte array plus an explicit length instead. */
+static bool str_plain(const uint8_t *p, size_t n) {
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        if (p[i] < 0x20 || p[i] > 0x7e)
+            return false;
+    return true;
+}
+
+static uint64_t str_hash(const uint8_t *p, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        h ^= p[i];
+        h *= 1099511628211ull;
+    }
+    return h ^ (uint64_t)n;
+}
+
+static const char *str_lit_expr(EmitCx *cx, const uint8_t *p, size_t n) {
+    Cw *w = cx->w;
+    const char *lit = cstr_bytes(w, p, n);
+    uint64_t h;
+    char key[32];
+
+    cw_include(w, "safec_str.h", false);
+    if (str_plain(p, n))
+        return s_fmt(w, "sc_str_from_c(%s)", lit);
+    h = str_hash(p, n);
+    snprintf(key, sizeof key, "strlit:%016llx", (unsigned long long)h);
+    if (cw_once(w, key))
+        cw_printf(w, CW_HELPERS,
+                  "/* sc_slit_%016llx: literal carries a NUL or a non-printable "
+                  "byte; it is kept as a byte array so its explicit length (and "
+                  "any embedded NUL) survives, which strlen would not. */\n"
+                  "static const char sc_slit_%016llx[] = %s;\n",
+                  (unsigned long long)h, (unsigned long long)h, lit);
+    return s_fmt(w, "sc_str_lit(sc_slit_%016llx, %zu)", (unsigned long long)h, n);
+}
+
 static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *cal = lv_expr_a(e);
     const HirDef *cd = NULL;
+    const Type *ft = NULL;
     const HirExpr *const *args;
     const char *fn, *acc = "";
-    uint32_t n, i;
+    uint32_t n, i, np = 0;
+    bool foreign = false;
 
     if (cal) {
         uint32_t ck = lv_expr_kind(cal);
@@ -323,7 +378,17 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         if (ck == HX_DEF || ck == HX_QUAL)
             cd = lv_expr_def(cal);
     }
-    if (cd && lv_def_kind(cd) == DK_FN)
+    if (cd) {
+        ft = lv_def_type(cd);
+        np = lv_ty_fn_nparams(ft);
+        foreign = lv_def_kind(cd) == DK_FOREIGN_FN ||
+                  (lv_def_flags(cd) & DF_FOREIGN) != 0 ||
+                  (lv_def_kind(cd) == DK_FN && lv_fn_body(cd) == NULL &&
+                   (lv_def_flags(cd) & DF_UNSAFE) != 0);
+    }
+    if (cd && foreign)
+        fn = lv_def_text(cx->tctx, cd);      /* the C symbol, never mangled */
+    else if (cd && lv_def_kind(cd) == DK_FN)
         fn = emit_name(cx, cd);
     else
         fn = ex(cx, cal);
@@ -333,9 +398,21 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     args = lv_expr_list(e, &n);
     for (i = 0; i < n; i++) {
         const char *a = ex(cx, args[i]);
+        bool to_c;
 
         if (!a)
             return NULL;
+        /* n24: keyed on the declared parameter type (or, for a foreign
+           variadic tail, on the declaration itself), never on the name. */
+        to_c = lv_ty_kind(lv_expr_type(args[i])) == TY_STR;
+        if (to_c && i < np)
+            to_c = is_c_char_ptr_ty(lv_ty_fn_param(ft, i));
+        else if (to_c)
+            to_c = foreign && lv_ty_fn_variadic(ft);
+        if (to_c) {
+            cw_include(w, "safec_str.h", false);
+            a = s_fmt(w, "sc_cstr(%s)", a);
+        }
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
     }
     return s_fmt(w, "%s(%s)", fn, acc);
@@ -374,8 +451,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
 
         if (!p)
             return NULL;
-        cw_include(w, "safec_str.h", false);
-        return s_fmt(w, "sc_str_from_c(%s)", cstr_bytes(w, p, n));
+        return str_lit_expr(cx, p, n);
     }
     case HX_LOCAL:
     case HX_DEF:
@@ -389,6 +465,21 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
             return emit_name(cx, d);
+        return NULL;
+    }
+    case HK_COERCE: {
+        const HirExpr *op = lv_expr_co_operand(e);
+        const char *x = ex(cx, op);
+        uint32_t co = lv_expr_co_kind(e);
+
+        if (!x)
+            return NULL;
+        if (co == CO_STR_FROM_C) {
+            cw_include(w, "safec_str.h", false);
+            return s_fmt(w, "sc_str_from_c(%s)", x);
+        }
+        if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
+            return x;
         return NULL;
     }
     case HX_UNARY:

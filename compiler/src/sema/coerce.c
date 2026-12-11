@@ -82,6 +82,35 @@ static bool is_add_const(const Type *have, const Type *want) {
     return have->elem && have->elem->shape == want->elem->elem->shape;
 }
 
+/* The C `char *` side of the FFI boundary, with or without `const`. */
+static bool is_c_char_ptr(const Type *t) {
+    t = ty_prune(t);
+    if (!t || t->kind != TY_PTR)
+        return false;
+    t = ty_prune(t->elem);
+    if (t && t->kind == TY_CONST)
+        t = ty_prune(t->elem);
+    return t && t->kind == TY_PRIM && t->prim == P_C_CHAR;
+}
+
+/* n24: `ptr (const) c_char -> str` is allowed only for the result of a call to
+   a foreign declaration (the reverse of the emitted sc_cstr argument
+   conversion, which the emitter performs on argument position).  The wrap
+   records the *call's* source position, so the asymmetry is visible in the
+   typed HIR when a reviewer asks why a C pointer became a str without `as`. */
+static bool is_foreign_c_char_call(const HirExpr *e) {
+    const HirDef *d;
+
+    if (!e || e->kind != HX_CALL)
+        return false;
+    d = e->def ? e->def : (e->a ? e->a->def : NULL);
+    if (!d || (d->kind != DK_FOREIGN_FN && (d->flags & DF_FOREIGN) == 0 &&
+               !(d->kind == DK_FN && d->as.fn.body == NULL &&
+                 (d->flags & DF_UNSAFE) != 0)))
+        return false;
+    return is_c_char_ptr(e->ty);
+}
+
 static bool is_reborrow(const HirExpr *e, const Type *have, const Type *want) {
     have = ty_prune(have);
     want = ty_prune(want);
@@ -183,6 +212,9 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
 
     if (is_reborrow(e, have, want))
         return wrap(tc, e, CO_REBORROW, want);
+
+    if (ty_prune(want)->kind == TY_STR && is_foreign_c_char_call(e))
+        return wrap(tc, e, CO_STR_FROM_C, want);
 
     if (!tc->infer) {
         char as[192], bs[192];

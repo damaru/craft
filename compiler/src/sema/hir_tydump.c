@@ -162,6 +162,7 @@ static const char *co_sym(CoKind k) {
     case CO_FN_LIT: return "fn-lit";
     case CO_REBORROW: return "reborrow";
     case CO_NULL: return "null";
+    case CO_STR_FROM_C: return "str-from-c";
     }
     return "?";
 }

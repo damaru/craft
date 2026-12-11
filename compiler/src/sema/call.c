@@ -121,8 +121,30 @@ static const Type *not_callable(Tc *tc, HirExpr *e, const Type *t) {
     return tc_err(tc, e->pos, E_308, "this expression cannot be called");
 }
 
+/* A foreign declaration: an `extern "C"` member (DK_FOREIGN_FN), or a bodiless
+   `unsafe fn` such as the C99 table's, which parses as DK_FN + DF_UNSAFE. */
+static bool foreign_fn(const HirDef *d) {
+    if (!d)
+        return false;
+    if (d->kind == DK_FOREIGN_FN || (d->flags & DF_FOREIGN) != 0)
+        return true;
+    return d->kind == DK_FN && d->as.fn.body == NULL &&
+           (d->flags & DF_UNSAFE) != 0;
+}
+
+/* n24: the C `char *` side of an FFI parameter, with or without `const`. */
+static bool is_c_char_ptr(const Type *t) {
+    t = ty_prune(t);
+    if (!t || t->kind != TY_PTR)
+        return false;
+    t = ty_prune(t->elem);
+    if (t && t->kind == TY_CONST)
+        t = ty_prune(t->elem);
+    return t && t->kind == TY_PRIM && t->prim == P_C_CHAR;
+}
+
 /* A type in argument position is E308: a value is expected (Requirement 29). */
-static void check_arg(Tc *tc, HirExpr *arg, const Type *want) {
+static void check_arg(Tc *tc, HirExpr *arg, const Type *want, bool foreign) {
     if (!arg)
         return;
     if (arg->kind == HX_TYPE) {
@@ -131,12 +153,22 @@ static void check_arg(Tc *tc, HirExpr *arg, const Type *want) {
                      "a type was given where a value is expected");
         return;
     }
+    /* A `str` passed to a foreign `ptr (const) c_char` parameter is the
+       argument half of n24's boundary: the lowering emits sc_cstr there, so
+       the checker only has to admit the pair.  It is deliberately restricted
+       to a foreign declaration (no ordinary SafeC parameter takes it). */
+    if (foreign && is_c_char_ptr(want)) {
+        if (!arg->ty)
+            (void)check_expr(tc, arg, NULL);
+        if (arg->ty && ty_prune(arg->ty)->kind == TY_STR)
+            return;
+    }
     (void)tc_coerce(tc, arg, want);
 }
 
 /* Check the argument list against a function type.  `bad` reports an arity or
    argument-kind failure so the call's own type stays TY_ERR. */
-static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool *bad) {
+static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool foreign, bool *bad) {
     uint32_t want = ft->n;
     uint32_t have = e->list.n;
     bool variadic = (ft->aux & FN_VARIADIC) != 0;
@@ -158,7 +190,7 @@ static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool *bad) {
         HirExpr *arg = e->list.v[i];
 
         if (i < want)
-            check_arg(tc, arg, ft->kids[i]);
+            check_arg(tc, arg, ft->kids[i], foreign);
         else
             (void)check_expr(tc, arg, NULL);
         if (arg && has_err(arg->ty))
@@ -287,7 +319,10 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!ft)
         return not_callable(tc, e, ct);
 
-    check_args(tc, e, ft, &bad);
+    /* The C99 table's bodiless `unsafe fn` declarations arrive as DK_FN with
+       DF_UNSAFE, while an `extern "C"` block makes a DK_FOREIGN_FN; both are
+       foreign declarations for the boundary below. */
+    check_args(tc, e, ft, item && foreign_fn(def), &bad);
     if (bad) {
         e->ty = ty_err(tc->tctx);
         return e->ty;

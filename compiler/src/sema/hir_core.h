@@ -29,7 +29,7 @@ enum { F2_USE_MASK = F2_USE_COPY | F2_USE_MOVE };
 typedef enum UseMode { UM_NONE, UM_COPY, UM_MOVE } UseMode;
 
 /* The closed coercion list of tc_coerce (D9). */
-typedef enum CoKind { CO_NONE, CO_ADD_CONST, CO_FN_LIT, CO_REBORROW, CO_NULL } CoKind;
+typedef enum CoKind { CO_NONE, CO_ADD_CONST, CO_FN_LIT, CO_REBORROW, CO_NULL, CO_STR_FROM_C } CoKind;
 
 /* HK_BORROW_CORE origin (Q81, Requirement 46). */
 typedef enum BorrowOrigin {

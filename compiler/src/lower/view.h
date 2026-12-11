@@ -144,6 +144,9 @@ const Type *lv_ty_fn_param(const Type *t, uint32_t i);
 static inline const Type *lv_ty_fn_result(const Type *t) {
     return (t && t->kind == TY_FN) ? t->elem : NULL;
 }
+static inline bool lv_ty_fn_variadic(const Type *t) {
+    return t && t->kind == TY_FN && (t->aux & FN_VARIADIC) != 0;
+}
 static inline uint16_t lv_ty_flags(const Type *t) {
     return t ? t->flags : TF_HAS_ERR;
 }
@@ -223,6 +226,19 @@ static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
 }
 
 const HirCore *lv_expr_core(const HirExpr *e);            /* HK_* payload, NULL for plain kinds */
+/* HK_COERCE: the coercion kind and its operand, for the emitted float/int
+   boundary conversions (n24's CO_STR_FROM_C included). */
+static inline uint32_t lv_expr_co_kind(const HirExpr *e) {
+    const HirCore *c = lv_expr_core(e);
+
+    return (c && e->kind == HK_COERCE) ? (uint32_t)c->u.coerce.co_kind
+                                        : (uint32_t)CO_NONE;
+}
+static inline const HirExpr *lv_expr_co_operand(const HirExpr *e) {
+    const HirCore *c = lv_expr_core(e);
+
+    return (c && e->kind == HK_COERCE) ? c->u.coerce.operand : NULL;
+}
 
 /* ---- stmt ---- */
 
