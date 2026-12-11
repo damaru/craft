@@ -4,12 +4,9 @@
 # Covers struct construction, a field read and write, a `match` on an enum
 # with payloads and a `_` arm, an array element read, and a tuple-field read.
 #
-# xfail: aggregates are not lowered yet.  The N0 emitter (n04/n05) handles
-# scalars, calls and control flow only; structs, arrays, tuples, enums and
-# `match` arrive in N1 (n10-n13).  Until then `safec build` must fail cleanly
-# with E600-slice rather than crash or emit invalid C, and that is what this
-# script asserts.  When the lowering lands the same program is built, run and
-# checked against exit status 28.
+# N1 lowered all of it: struct literals and field writes, arrays with bounds
+# checks, tuples, enums with payloads including a multi-field variant (Rect),
+# and `match` with a `_` arm.  The program must build, run and exit 28.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
@@ -50,11 +47,6 @@ EOF
 rc=0
 sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/agg.sc" -o "$TMP/agg" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
-
-if [ "$rc" -eq 1 ] && grep -q 'E600-slice' "$TMP/build.err"; then
-    printf 'XFAIL ok_aggregates: aggregates not lowered yet (E600-slice)\n'
-    exit 0
-fi
 
 if [ "$rc" -ne 0 ]; then
     bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"

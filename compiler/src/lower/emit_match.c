@@ -158,6 +158,10 @@ static bool emit_bind(EmitCx *cx, const HirPat *p, const char *tmp,
     else
         cw_printf(cx->w, CW_FUNCS, "%s", tmp);
     cw_printf(cx->w, CW_FUNCS, ";\n");
+    /* A payload binder may legitimately go unused in its arm; silence the
+       C compiler's unused-variable warning without affecting the value. */
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "(void)%s;\n", nm);
     return true;
 }
 
@@ -173,23 +177,28 @@ static bool emit_pat_binds(EmitCx *cx, const HirPat *p, const char *tmp) {
     case HP_VARIANT:
         if (lv_pat_n(p) == 0)
             return true;
-        if (lv_pat_n(p) != 1)
+        if (!cx->tc || !cx->tc->tctx)
             return false;
-        {
-            const HirPat *kid = lv_pat_kid(p, 0);
+        vdef = lv_pat_def(p);
+        if (!vdef)
+            return false;
+        vn = lv_def_text(cx->tc->tctx, vdef);
+        /* A one-field payload member is the value itself; a multi-field
+           payload is a tuple struct, so each binder names .f<i>. */
+        for (uint32_t i = 0; i < lv_pat_n(p); i++) {
+            const HirPat *kid = lv_pat_kid(p, i);
+            const char *member = vn;
 
             if (!kid || lv_pat_kind(kid) == HP_WILD)
-                return true;
+                continue;
             if (lv_pat_kind(kid) != HP_BIND)
                 return false;
-            if (!cx->tc || !cx->tc->tctx)
+            if (lv_pat_n(p) > 1)
+                member = s_fmt(cx->w, "%s.f%u", vn, i);
+            if (!emit_bind(cx, kid, tmp, member))
                 return false;
-            vdef = lv_pat_def(p);
-            if (!vdef)
-                return false;
-            vn = lv_def_text(cx->tc->tctx, vdef);
-            return emit_bind(cx, kid, tmp, vn);
         }
+        return true;
     default:
         return true;
     }
@@ -206,12 +215,14 @@ static bool pat_supported(const HirPat *p) {
     case HP_RANGE:
         return lv_pat_lit(p) != NULL && lv_pat_lit2(p) != NULL;
     case HP_VARIANT:
-        if (lv_pat_n(p) == 0)
-            return true;
-        if (lv_pat_n(p) != 1)
-            return false;
-        return lv_pat_kind(lv_pat_kid(p, 0)) == HP_WILD ||
-               lv_pat_kind(lv_pat_kid(p, 0)) == HP_BIND;
+        for (uint32_t i = 0; i < lv_pat_n(p); i++) {
+            const HirPat *kid = lv_pat_kid(p, i);
+
+            if (kid && lv_pat_kind(kid) != HP_WILD &&
+                lv_pat_kind(kid) != HP_BIND)
+                return false;
+        }
+        return true;
     default:
         return false;
     }

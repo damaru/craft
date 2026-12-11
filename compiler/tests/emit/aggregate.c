@@ -43,6 +43,7 @@ int32_t sc_F4area(sc_T5Shape p_s) {
     sc_T5Shape sc_m1 = p_s;
     if (!(((sc_m1).tag == ((uint8_t)1)))) goto l_m1_0;
     const int32_t l_r = (sc_m1).payload.Circle;
+    (void)l_r;
     t_0 = ((int32_t)((uint32_t)(l_r) * (uint32_t)(l_r)));
     goto l_m1_merge;
     l_m1_0: ;
