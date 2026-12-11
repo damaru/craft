@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00077.c
 // tags: portable c89
+// review: ok
 // c-note: the array parameter int x[100] is a ptr i32; p[0] becomes *(p + 0);
 // sizeof(x) in C is sizeof(void*) because the parameter decays, written here
 // as sizeof(ptr i32)

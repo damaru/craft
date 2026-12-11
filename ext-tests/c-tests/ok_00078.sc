@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00078.c
 // tags: portable c89
+// review: ok
 fn f1(p: ptr c_char) -> i32 {
     var c: c_char = *p;
     return (c as i32) + 1;
