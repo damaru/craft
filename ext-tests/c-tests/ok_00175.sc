@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00175.c
 // tags: portable c89 needs-libc needs-cpp
+// review: fixed charfunc/intfunc printed the float format instead of %c/%d
 // run: char: a
 // run: char: b
 // run: char: c
@@ -23,10 +24,10 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
 fn charfunc(a: c_char) -> void {
-    var r: c_int = printf("float: %f\n", a);
+    var r: c_int = printf("char: %c\n", a as i32);
 }
 fn intfunc(a: i32) -> void {
-    var r: c_int = printf("float: %f\n", a);
+    var r: c_int = printf("int: %d\n", a);
 }
 fn floatfunc(a: f32) -> void {
     var r: c_int = printf("float: %f\n", a as f64);

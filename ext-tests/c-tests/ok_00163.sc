@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00163.c
 // tags: portable c99 needs-libc needs-cpp
+// review: ok
 // run: a = 42
 // run: bolshevic.a = 12
 // run: bolshevic.b = 34

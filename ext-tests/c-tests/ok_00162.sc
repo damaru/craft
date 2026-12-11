@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00162.c
 // tags: portable c99 needs-cpp
+// review: ok
 // c-note: the C99 array/pointer parameter specifiers (const, static,
 // volatile, restrict) and the unnamed int [5] parameters do not exist in
 // SafeC and are dropped; every array parameter decays to ptr i32, so the

@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00173.c
 // tags: portable c89 needs-libc needs-cpp
+// review: fixed the first printf printed a literal instead of the char array a
 // run: hello
 // run: h: 104
 // run: e: 101
@@ -15,8 +16,8 @@ extern "C" {
 fn main() -> i32 {
     var x: i32 = 'a' as i32;
     var y: c_char = x as c_char;
-    var r1: c_int = printf("%s\n", "hello");
     var a: [6]c_char = [104, 101, 108, 108, 111, 0];
+    var r1: c_int = printf("%s\n", raw_ptr(a) as ptr const c_char);
     var c: i32 = 0;
     c = a[0] as i32;
     var b: ptr c_char = null;

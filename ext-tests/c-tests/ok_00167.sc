@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00167.c
 // tags: portable c99 needs-libc needs-cpp
+// review: ok
 // run: a is true
 // run: b is false
 // c-note: if (a) and if (b) are written as != 0 comparisons

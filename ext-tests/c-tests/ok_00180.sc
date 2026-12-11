@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00180.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: bcdef
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;

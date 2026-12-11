@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00176.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 62 83 4 89 36 21 74 37 65 33 96 38 53 16 74 55 
 // run: 4 16 21 33 36 37 38 53 55 62 65 74 74 83 89 96 
 // c-note: the C function swap shadows the prelude name swap (E209), so it

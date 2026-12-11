@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00169.c
 // tags: portable c89 needs-libc needs-cpp
+// review: ok
 // run: 0 0 0
 // run: 0 0 1
 // run: 0 0 2

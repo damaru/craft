@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00165.c
 // tags: portable c99 needs-libc needs-cpp
+// review: ok
 // run: 12
 // run: 12, 24, 36
 // c-note: FRED becomes a const and the function-like macro BLOGGS(x) a fn
