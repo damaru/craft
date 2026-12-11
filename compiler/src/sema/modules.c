@@ -18,6 +18,46 @@ static struct Module *module_by_real(Sema *s, const char *real) {
     return NULL;
 }
 
+/* True when `real` lives under the toolchain's std or prelude directory. */
+static bool mod_path_is_toolchain(Sema *s, const char *real) {
+    static const char *const tails[] = { "/std", "/prelude", NULL };
+    char *dir = NULL;
+    bool hit = false;
+
+    if (!real)
+        return false;
+    if (s->opts.std_dir && s->opts.std_dir[0]) {
+        dir = fs_realpath(s->opts.std_dir);
+        if (dir && strncmp(real, dir, strlen(dir)) == 0 &&
+            (real[strlen(dir)] == '/' || real[strlen(dir)] == 0))
+            hit = true;
+    }
+    if (!hit) {
+        /* No --std-dir: recognise the tree by its shape (…/compiler/std/x.sc). */
+        for (size_t i = 0; tails[i]; i++) {
+            size_t tl = strlen(tails[i]);
+            size_t rl = strlen(real);
+
+            if (rl > tl + 1 && strcmp(real + rl - tl, tails[i]) != 0) {
+                const char *slash = strrchr(real, '/');
+
+                if (!slash)
+                    continue;
+                {
+                    size_t dl = (size_t)(slash - real);
+
+                    if (dl > tl && strncmp(real + dl - tl, tails[i], tl) == 0) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    free(dir);
+    return hit;
+}
+
 static int try_dir(Sema *s, const char *dir, const char *name, int form, bool is_c,
                    const char *root, ModFind *out, const char ***tried, uint32_t *ntried, Pos at) {
     (void)s;
@@ -37,7 +77,13 @@ static int try_dir(Sema *s, const char *dir, const char *name, int form, bool is
         out->real = arena_strndup(s->arena, real, strlen(real));
         out->root = root;
         out->rel = name;
-        out->sys = strcmp(root, "std") == 0;
+        /* A toolchain unit stays compiler-provided however it was spelled.  The
+           std tree imports its own files by relative path (the meta fixtures do
+           `include("../../std/meta.sc")`), and classifying by the search root
+           made such a unit non-provided; rebuilding it from source then failed
+           with E116 on every bodiless declaration.  The real path is the
+           authority. */
+        out->sys = strcmp(root, "std") == 0 || mod_path_is_toolchain(s, real);
         free(joined);
         free(real);
         return 0;

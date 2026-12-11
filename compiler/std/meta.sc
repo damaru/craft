@@ -39,3 +39,6 @@ pub fn @literal_text(t: token) -> str(static);
 pub fn @column() -> u32;
 pub fn @text_of(e: token) -> str(static);
 pub fn @static_assert(cond: token, msg: str) -> token;
+
+pub fn @embed(path: str) -> []u8;
+pub fn @embed_str(path: str) -> str;

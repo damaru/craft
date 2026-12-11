@@ -61,6 +61,12 @@ typedef struct IfaceKind {
     IfaceReadFn read;
 } IfaceKind;
 
+/* Whole-document rewrite (M2c item 3b): regenerate the sections this
+   compiler owns for `u`, then copy every other section of `prev` verbatim
+   from its recorded raw text, so a rewrite never drops what a later
+   milestone wrote.  `prev` may be NULL (plain write). */
+int               sci_write_doc(Sema *, const HirUnit *, const Sci *prev, FILE *);
+
 size_t            iface_kind_count(void);
 const IfaceKind  *iface_kind_at(size_t i);
 const IfaceKind  *iface_kind_find(const char *name);

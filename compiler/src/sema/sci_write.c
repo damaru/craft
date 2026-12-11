@@ -9,6 +9,7 @@
 #include "fsutil.h"
 #include "interface.h"
 #include "sci_sections.h"
+#include "ct/embed.h"   /* EmbedRec fields (Q155) */
 
 typedef struct {
     Sema *s;
@@ -647,6 +648,56 @@ static SexpNode *import_rec(W *w, const ImportRec *ir) {
     return sn_done(&b);
 }
 
+/* An embedded file (Q155/Q156).  The bytes are never stored: `rel`, `len` and
+   `sha` are what a later pass re-reads and verifies. */
+static SexpNode *embed_rec(W *w, const EmbedRec *e) {
+    Sn b;
+    const char *root;
+
+    switch (e->root_kind) {
+    case 0: root = "file"; break;
+    case -1: root = "std"; break;
+    default: root = "include"; break;          /* 1..nincdirs, then --embed-allow */
+    }
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "embed"));
+    sn_push(&b, str(w, e->rel ? e->rel : ""));
+    sn_push(&b, pair(w, "root", atom(w, root)));
+    {
+        char nb[32];
+
+        snprintf(nb, sizeof nb, "%llu", (unsigned long long)e->len);
+        sn_push(&b, pair(w, "len", atom(w, nb)));
+    }
+    sn_push(&b, pair(w, "sha", str(w, e->sha)));
+    return sn_done(&b);
+}
+
+/* A C header brought in by `cinclude` (Q65).  Source order matters on the
+   emission side, so the records are written in `u->cincs` order. */
+static SexpNode *cinc_rec(W *w, const CincRec *r) {
+    Sn b;
+    SexpNode *fv[2], *found;
+    const char *root;
+
+    switch (r->root_kind) {
+    case 0: root = "file"; break;
+    case -1: root = "std"; break;
+    default: root = "include"; break;
+    }
+    fv[0] = pair(w, "root", atom(w, root));
+    fv[1] = pair(w, "rel", str(w, r->rel ? r->rel : ""));
+    found = sexp_make_list(w->a, (SexpNode *[3]){ atom(w, "found"), fv[0], fv[1] }, 3);
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "cinclude"));
+    sn_push(&b, str(w, r->name ? r->name : ""));
+    sn_push(&b, atom(w, r->quoted ? "quoted" : "bare"));
+    sn_push(&b, found);
+    sn_push(&b, pair(w, "sha", str(w, r->sha)));
+    sn_push(&b, pair(w, "macros", str(w, r->macros)));
+    return sn_done(&b);
+}
+
 static SexpNode *section(W *w, const char *name, const Sn *recs) {
     Sn b;
     char hdr[64];
@@ -760,6 +811,27 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
     }
     rc |= write_decls(&b, &w, u, &decls);
 
+    /* @embeds and @cincs record what the unit depends on outside the source
+       tree (Q155, Q65).  Both are read by the staleness rules (SW_EMBED,
+       SW_CINC) and were previously read-only, so an interface never carried
+       them and an importer could not check them. */
+    if (u->nembeds) {
+        Sn emb;
+
+        sn_init(&emb, a);
+        for (uint32_t i = 0; i < u->nembeds; i++)
+            sn_push(&emb, embed_rec(&w, &u->embeds[i]));
+        rc |= write_section(&b, section(&w, SCI_SECTION_EMBEDS, &emb));
+    }
+    if (u->ncincs) {
+        Sn cin;
+
+        sn_init(&cin, a);
+        for (uint32_t i = 0; i < u->ncincs; i++)
+            sn_push(&cin, cinc_rec(&w, &u->cincs[i]));
+        rc |= write_section(&b, section(&w, SCI_SECTION_CINCS, &cin));
+    }
+
     /* sections owned by later milestones: each registered kind appends its
        own framed section (decision R4-3, contract in docs/interface-format.md) */
     for (size_t ki = 0; ki < iface_kind_count(); ki++) {
@@ -788,5 +860,58 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
 
     sb_free(&b);
     arena_free(a);
+    return rc;
+}
+
+/* Whole-document rewrite (M2c item 3b).  `sci_write` produces an interface for
+   a unit; this takes the previously read document as well and re-emits any
+   section this compiler does not own *verbatim* from its recorded raw text, so
+   rewriting an interface never drops what a later milestone wrote into it
+   (Requirement 13).  Sections the writer does own are regenerated, never
+   copied. */
+static bool writer_owns(const char *name) {
+    static const char *owned[] = {
+        SCI_SECTION_UNIT, SCI_SECTION_CONFIG, SCI_SECTION_IMPORTS,
+        SCI_SECTION_DECLS, SCI_SECTION_EMBEDS, SCI_SECTION_CINCS,
+    };
+
+    if (!name)
+        return true;
+    for (size_t i = 0; i < sizeof owned / sizeof owned[0]; i++)
+        if (strcmp(name, owned[i]) == 0)
+            return true;
+    for (size_t ki = 0; ki < iface_kind_count(); ki++) {
+        const IfaceKind *k = iface_kind_at(ki);
+
+        if (k && k->name && strcmp(name, k->name) == 0)
+            return true;
+    }
+    return false;
+}
+
+int sci_write_doc(Sema *s, const HirUnit *u, const Sci *prev, FILE *out) {
+    int rc;
+
+    if (!s || !u || !out)
+        return 1;
+    rc = sci_write(s, u, out);          /* owned sections, unchanged */
+    if (rc == 0 && prev && prev->doc) {
+        /* Append the foreign sections after the owned ones.  Their raw text is
+           exact, including the framing, so this is a copy and not a reprint. */
+        for (size_t i = 0; i < sexp_section_count(prev->doc); i++) {
+            const SexpSection *sec = sexp_section_at(prev->doc, i);
+
+            if (!sec || !sec->raw || writer_owns(sec->name))
+                continue;
+            if (fwrite(sec->raw, 1, sec->rawlen, out) != sec->rawlen) {
+                rc = 1;
+                break;
+            }
+            if (sec->rawlen && sec->raw[sec->rawlen - 1] != '\n' && fputc('\n', out) == EOF) {
+                rc = 1;
+                break;
+            }
+        }
+    }
     return rc;
 }
