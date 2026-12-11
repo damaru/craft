@@ -171,3 +171,64 @@ These hold regardless of which backend exists:
   shipped value in M6.
 - The driver's option table carries `--emit` from the start, so a later backend is a row.
 - `tests/emit/` goldens stay C-specific; semantic tests stay backend-agnostic.
+
+## 10. The native slice: a C backend ahead of SIR
+
+The C backend is being built **before** SIR exists, as a deliberate vertical slice
+(`docs/plans/compiler-native-slice.md`). It lowers **typed HIR** to C and runs the result through the
+native compiler. This has three consequences for the boundary above, and all three are intended to
+survive into the full M6 backend.
+
+### 10.1 It is a backend, not a shortcut
+
+The slice's emitter reads typed HIR directly rather than SIR because SIR does not exist yet. It is
+still "a backend": it consumes a lowered, resolved, typed representation and produces one translation
+unit. Nothing above it learns about C — `view.h` is a read-only projection of typed HIR, `ctype.h`
+spells SafeC *types*, not C decisions made elsewhere. When M5 lands, the SIR backend (M6c proper)
+becomes the reference emitter and the HIR slice becomes either a second backend or a differential
+oracle: two independent lowerings of the same program, compared on behaviour.
+
+The slice is therefore **additive**. It does not change SIR, does not change what `safec` promises
+about C interop, and does not fork the mangler, the layout model or the runtime.
+
+### 10.2 The shared pieces are exactly the M6b ones
+
+The slice consumes, unchanged, everything M6a/M6b already established:
+
+| Concern | Module | Used by the slice as |
+|---|---|---|
+| names | `mangle.c`, `cnames.c` | `sc_` symbol names, helper names, C keyword escaping |
+| layout | `layout_*.c`, `TargetCfg` | sizes, alignments, enum tag width, slice/str shapes |
+| constants | `cint.c`, `cfloat.c`, `cstr.c` | integer minima, `%a` floats, byte-exact strings |
+| writing | `cwriter.c` | sections, `#line`, includes, `cw_once`, layout assertions |
+| checks | `chelp_*.c` | wrapping arithmetic, division traps, shift and cast checks |
+| compiler | `ccrun.c`, `ccprobe.c`, `ccflags.c`, `paths.c` | invoking and probing the C compiler |
+
+That reuse is the strongest evidence the boundary is in the right place: the slice adds *lowering*
+(`emit_*.c`) and *spelling* (`ctype.c`, `view.c`), and almost nothing else.
+
+### 10.3 Emitted C is a debugging surface, not a contract
+
+The slice emits C as a build artefact. Programs may rely on SafeC semantics only; the C text is
+allowed to change between versions. Concretely:
+
+- golden tests of emitted C exist (`tests/native/golden/`) but they are **C-backend tests**, exactly
+  as section 6 invariant 5 says;
+- behaviour is tested by building and running programs, on gcc and clang, under ASan/UBSan;
+- `--keep-c` exists so a human can read the C while porting an external program, not so a program can
+  depend on it.
+
+The one thing emitted C must keep stable is the **runtime boundary**: `sc_str`, `sc_alloc`/`sc_free`,
+`sc_trap*` and the `safec_trap.h` enum. Those are a shared contract with libsafec, and M5's backend
+must emit calls into the same names.
+
+### 10.4 What the slice explicitly does not enforce
+
+Because borrow checking is M5's, the slice compiles programs that use values after a move, alias `^`
+and `&`, or drop out of order. That is a real semantic gap and it is **stated in the emitted file's
+header** and in `docs/native.md` rather than hidden. Tests for the slice run the built programs under
+ASan/UBSan precisely because the compiler is not catching these yet.
+
+That is also why the slice is a good early test bed: it exercises the type system, the layout model
+and the C ABI on real programs — the parts M5 will not change — while leaving the parts M5 will
+define (moves, drops, loans) unimplemented rather than guessed at.
