@@ -17,9 +17,10 @@
    and the steps from the operand type to it, and `user` records that the one
    permitted Deref step was used.
 
-   Every transition is an ADJ_DEREF: the array-to-slice view and the user
-   `deref` call are both single dereference-like steps, and `user` tells the
-   caller which one was the requirement call. */
+   The recorded steps distinguish them: an array-to-slice view is ADJ_VIEW, a
+   built-in wrapper deref is ADJ_DEREF, and the requirement call is
+   ADJ_USER_DEREF.  `user` still records that the one permitted Deref step was
+   used. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -29,21 +30,25 @@ static bool is_method_value(const HirExpr *e) {
     return e && e->def && e->def->kind == DK_METHOD;
 }
 
-/* One built-in step, or NULL when t is not a built-in wrapper.  An array is
+/* One built-in step of t, recording the kind of transition.  Returns ADJ_NONE
+   and leaves *out untouched when t is not a built-in wrapper.  An array is
    viewed as a shared slice, or as a mutable slice in an exclusive context. */
-static const Type *builtin_step(Tc *tc, const Type *t, PlaceCx cx) {
+static AdjStep builtin_step(Tc *tc, const Type *t, PlaceCx cx,
+                            const Type **out) {
     switch (t->kind) {
     case TY_REF:
     case TY_MUT:
     case TY_OWN:
     case TY_GC:
     case TY_PTR:
-        return ty_prune(t->elem);
+        *out = ty_prune(t->elem);
+        return ADJ_DEREF;
     case TY_ARRAY:
-        return ty_slice(tc->tctx, region_elided(tc->tctx), t->elem,
+        *out = ty_slice(tc->tctx, region_elided(tc->tctx), t->elem,
                         cx == CX_EXCL);
+        return ADJ_VIEW;
     default:
-        return NULL;
+        return ADJ_NONE;
     }
 }
 
@@ -81,10 +86,11 @@ AutoDeref autoderef(Tc *tc, const Type *t, PlaceCx cx, Pos at) {
         return r;
 
     while (r.adj.n < ADJ_MAX) {
-        const Type *next = builtin_step(tc, r.ty, cx);
+        const Type *next = NULL;
+        AdjStep st = builtin_step(tc, r.ty, cx, &next);
 
-        if (next) {
-            r.adj.step[r.adj.n++] = ADJ_DEREF;
+        if (st != ADJ_NONE) {
+            r.adj.step[r.adj.n++] = st;
             r.ty = next;
             continue;
         }
@@ -92,7 +98,7 @@ AutoDeref autoderef(Tc *tc, const Type *t, PlaceCx cx, Pos at) {
             const Type *u = NULL;
 
             if (autoderef_deref(tc, r.ty, &u) && u && ty_prune(u) != r.ty) {
-                r.adj.step[r.adj.n++] = ADJ_DEREF;
+                r.adj.step[r.adj.n++] = ADJ_USER_DEREF;
                 r.user = true;
                 r.ty = ty_prune(u);
                 continue;

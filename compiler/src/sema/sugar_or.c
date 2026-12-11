@@ -89,27 +89,6 @@ static const HirDef *variant_at(const HirDef *en, uint32_t idx) {
     return en->as.en.variants.v[idx];
 }
 
-/* A payload HirTy may still be unelaborated when the enum declaration's own
-   type was built earlier by a type use (tc_item_enum then returns on ->ty
-   without visiting the payloads).  The ADT host would report a field count
-   but no field type, so elaborate them here in the enum's unit. */
-static void ensure_payloads(Tc *tc, const HirDef *en) {
-    HirUnit *u0;
-
-    if (!en || en->kind != DK_ENUM)
-        return;
-    u0 = tc->unit;
-    tc->unit = (HirUnit *)en->unit;
-    for (uint32_t i = 0; i < en->as.en.variants.n; i++) {
-        const HirDef *v = en->as.en.variants.v[i];
-
-        for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++)
-            if (v->as.variant.payload.v[k] && !v->as.variant.payload.v[k]->ty)
-                (void)ty_elab(tc, v->as.variant.payload.v[k], TYOF_LOCAL);
-    }
-    tc->unit = u0;
-}
-
 /* The instantiated payload of variant vi (NULL for a void payload). */
 static const Type *variant_payload(Tc *tc, const Type *inst, uint32_t vi) {
     const TyHost *h = tyctx_host(tc->tctx);
@@ -435,7 +414,6 @@ static const Type *check_or_expr(Tc *tc, HirExpr *e, const Expect *ex,
     /* Option: None = 0, Some = 1.  Result: Ok = 0, Err = 1. */
     sidx = (k == OR_OPTION) ? 1 : 0;
     eidx = (k == OR_OPTION) ? 0 : 1;
-    ensure_payloads(tc, en);
     t = variant_payload(tc, op, sidx);
     if (!t)
         t = ty_prim(tc->tctx, P_VOID);

@@ -245,27 +245,41 @@ const Type *tc_item_union(Tc *tc, HirDef *it) {
     return it->ty;
 }
 
+/* Every variant payload carries its own HirTy; its type is elaborated lazily
+   and cached, so this is cheap to repeat.  It must also run when the enum's
+   Type already exists, because a type use may have built that Type before the
+   declaration's own pass visited the payloads. */
+static void enum_payloads_elab(Tc *tc, HirDef *it) {
+    for (uint32_t i = 0; i < it->as.en.variants.n; i++) {
+        HirDef *v = it->as.en.variants.v[i];
+
+        for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++) {
+            HirTy *p = v->as.variant.payload.v[k];
+
+            if (p && !p->ty)
+                (void)ty_elab(tc, p, TYOF_LOCAL);
+        }
+    }
+}
+
 const Type *tc_item_enum(Tc *tc, HirDef *it) {
     HirUnit *u0;
     const Type *t;
 
     if (!tc || !it)
         return NULL;
-    if (it->ty)
-        return it->ty;
     u0 = tc->unit;
     tc->unit = it->unit;
+    if (it->ty) {
+        enum_payloads_elab(tc, it);
+        tc->unit = u0;
+        return it->ty;
+    }
     t = decl_ty(tc, it);
     it->ty = t;
     if (it->as.en.underlying)
         (void)ty_elab(tc, it->as.en.underlying, TYOF_LOCAL);
-    for (uint32_t i = 0; i < it->as.en.variants.n; i++) {
-        HirDef *v = it->as.en.variants.v[i];
-
-        for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++)
-            if (v->as.variant.payload.v[k])
-                (void)ty_elab(tc, v->as.variant.payload.v[k], TYOF_LOCAL);
-    }
+    enum_payloads_elab(tc, it);
     enum_check_decl(tc, it);
     lifetime_use_check(tc, it);
     tc->unit = u0;

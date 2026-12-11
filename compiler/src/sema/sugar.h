@@ -39,7 +39,14 @@ typedef enum SelfMode { SM_VALUE, SM_REF, SM_MUT, SM_OWN, SM_COUNT } SelfMode;
 /* One step of a receiver adjustment.  ADJ_BYVAL is the §6.7 "copy if Copy,
    otherwise move" rule; recv_adjust resolves it to ADJ_COPY or ADJ_MOVE once
    the receiver's type is known.  ADJ_DEREF_REF/ADJ_DEREF_MUT are the
-   deref-borrows `&*c` and `^*c` of an `own`/`gc` receiver. */
+   deref-borrows `&*c` and `^*c` of an `own`/`gc` receiver.
+
+   The autoderef resolution order (autoderef.c) records its own steps in the
+   same list, so it can say which transition it took: ADJ_DEREF is a built-in
+   wrapper deref (ref/mut/own/gc/ptr), ADJ_VIEW is an array seen as a slice,
+   and ADJ_USER_DEREF is a user `Deref(T, U)` call.  The §6.7 receiver table
+   never produces ADJ_VIEW or ADJ_USER_DEREF.  The new values are appended so
+   every existing step keeps its numeric value. */
 typedef enum AdjStep {
     ADJ_NONE,                       /* explicit no-op */
     ADJ_COPY,                       /* copy the value */
@@ -47,9 +54,11 @@ typedef enum AdjStep {
     ADJ_BYVAL,                      /* copy when Copy, else move */
     ADJ_REF,                        /* shared borrow */
     ADJ_MUT,                        /* exclusive borrow */
-    ADJ_DEREF,                      /* plain deref */
+    ADJ_DEREF,                      /* plain built-in deref */
     ADJ_DEREF_REF,                  /* §7.2 deref-borrow &*c */
-    ADJ_DEREF_MUT                   /* §7.2 deref-borrow ^*c */
+    ADJ_DEREF_MUT,                  /* §7.2 deref-borrow ^*c */
+    ADJ_VIEW,                       /* array viewed as a slice */
+    ADJ_USER_DEREF                  /* user Deref(T, U) call */
 } AdjStep;
 
 /* The adjustment list applied to the receiver, in order.  An empty list is

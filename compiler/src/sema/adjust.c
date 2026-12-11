@@ -409,6 +409,12 @@ const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
             cur = as_deref(tc, e, cur);
             cur = as_borrow(tc, e, true, cur);
             break;
+        case ADJ_VIEW:
+            /* array-to-slice view: the expression itself does not change */
+            break;
+        case ADJ_USER_DEREF:
+            cur = as_deref(tc, e, cur);
+            break;
         }
     }
     e->ty = cur;
