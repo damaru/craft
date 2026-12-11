@@ -47,6 +47,10 @@ typedef struct EmitCx {
     Mangler *mg;
     Sb *out;                    /* expression text sink for emit_struct_lit */
     uint32_t ntemp;             /* n12/n13: scrutinee and label counter */
+    /* n20/n22: the in-process Sema (the C99 table lookup and the
+       provided-unit test), and the last E600-slice message ("" when none). */
+    Sema *sema;
+    char err[256];
 } EmitCx;
 
 bool emit_expr(EmitCx *cx, const HirExpr *e);

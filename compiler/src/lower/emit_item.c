@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "lower/emit_cinclude.h"
+#include "lower/emit_foreign.h"
+
 /* n05: item emission.  Walks a typed unit once, emitting user prototypes
    (CW_PROTOS), file-scope const/var (CW_DATA) and function definitions
    (CW_FUNCS).  Aggregate definitions belong to emit_type_defs and foreign
@@ -239,14 +242,23 @@ bool emit_unit(Cw *w, Tc *tc, const HirUnit *u, const CliOpts *opts) {
     cx.tctx = tc->tctx;
     cx.model = cw_model(w);
     cx.arena = arena;
+    cx.sema = tc->sema;
 
     cw_printf(w, CW_INCLUDES, "%s", kBanner);
     cw_include(w, "safec_trap.h", false);
     cw_include(w, "safec_str.h", false);
 
-    ok = emit_type_defs(&cx, u);
+    /* Q65: the `#include`s a cinclude asks for come before any generated
+       declaration, in call order, and the header supplies its own names. */
+    ok = emit_cinclude(&cx, u);
+    if (ok)
+        ok = emit_foreign_includes(&cx, u);
+    if (ok)
+        ok = emit_type_defs(&cx, u);
     if (ok)
         ok = validate_entry(&cx, u);
+    if (ok)
+        ok = emit_foreign_protos(&cx, u);
     if (ok)
         ok = emit_protos(&cx, u);
     if (ok)

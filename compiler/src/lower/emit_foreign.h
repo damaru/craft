@@ -3,6 +3,7 @@
 
 #include "base.h"
 #include "lower/cwriter.h"
+#include "lower/emit.h"
 #include "sema/types.h"
 
 typedef struct TyCtx TyCtx;
@@ -10,16 +11,11 @@ typedef struct Sema Sema;
 typedef struct HirUnit HirUnit;
 typedef struct HirExpr HirExpr;
 
-/* The native slice's emitter context.  Only the pieces n20/n22 need are
-   here; the full context of docs/plans/compiler-native-slice.md grows
-   around it.  `err` holds the last E600-slice message ("" when none), so a
-   caller can report the construct the emitter refused. */
-typedef struct EmitCx {
-    Cw *w;
-    TyCtx *tctx;      /* declaration names and C type spellings */
-    Sema *sema;       /* the in-process prelude, for the C99 header lookup */
-    char err[256];
-} EmitCx;
+/* The emitter context is defined once, in lower/emit.h.  This header used to
+   declare its own smaller `struct EmitCx`, which was a landmine: two
+   translation units disagreeing about one tag's layout, and a caller reading
+   `sema` at the offset of `tc`.  emit.h owns the type now, and the fields
+   n20/n22 need (`sema`, `err`) live there. */
 
 /* Adds safec_str.h when the unit mentions `str`, and safec_trap.h when it
    can reach a trapping helper.  Idempotent with ctype's own includes. */
