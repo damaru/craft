@@ -1,6 +1,7 @@
 #include "sema/tc.h"
 
 #include <string.h>
+#include "sema/scope.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -20,7 +21,10 @@
        x[k] = e        set(^x, k, e)          when T satisfies IndexSet
                        *get_mut(^x, k) = e    otherwise
        x[k] op= e      get_mut(^x, k) as the place, when T has IndexMut
-                       Index + IndexSet + Copy(K) when it has no IndexMut
+                       { const kk = k; set(^x, kk, get(&x, kk) op e) }
+                       when T has Index + IndexSet and the key must be
+                       bound; a Copy literal or plain name is re-readable,
+                       so it keeps the cheaper compound-place form
 
    A built-in element (`HK_INDEX_BI`) is already the place the value is
    written to, so it keeps the statement shape.  A user target is rewritten
@@ -238,6 +242,14 @@ static HirExpr *borrow_of(Tc *tc, HirExpr *base, const Type *T, Pos at) {
     return b;
 }
 
+static HirExpr *borrow_ref_of(Tc *tc, HirExpr *base, const Type *T, Pos at) {
+    HirExpr *b = hir_mk_borrow(tc->sema, at, false, base, !tc_is_place(base),
+                               BO_INDEX);
+
+    b->ty = ty_ref(tc->tctx, region_elided(tc->tctx), T);
+    return b;
+}
+
 static Sym op_sym(Tc *tc, const char *name) {
     return intern(tc->names, name, strlen(name));
 }
@@ -296,6 +308,43 @@ static HirExpr *get_mut_place(Tc *tc, HirStmt *st, const Type *T,
     place->ty = V;
     place->ext = c;
     return place;
+}
+
+/* `get(&x, k)`: the read half of a compound index assignment. */
+static HirExpr *get_call(Tc *tc, HirExpr *base, const Type *T, const Type *K,
+                         const Type *V, HirExpr *key, Pos at) {
+    HirExprs args;
+    HirTys tyargs;
+    HirExpr *call;
+
+    args.v = arena_alloc(tc->sema->arena, 2 * sizeof *args.v);
+    args.v[0] = borrow_ref_of(tc, base, T, at);
+    args.v[1] = key;
+    args.n = 2;
+    tyargs = tyargs_of(tc, T, K, V, at);
+    call = hir_mk_reqcall(tc->sema, at, tc->wk->req_index,
+                          op_sym(tc, "get"), tyargs, args, 0);
+    call->ty = V;
+    return call;
+}
+
+/* `set(^x, k, v)` with an explicit key and value. */
+static HirExpr *set_call(Tc *tc, HirExpr *base, const Type *T, const Type *K,
+                         const Type *V, HirExpr *key, HirExpr *value, Pos at) {
+    HirExprs args;
+    HirTys tyargs;
+    HirExpr *call;
+
+    args.v = arena_alloc(tc->sema->arena, 3 * sizeof *args.v);
+    args.v[0] = borrow_of(tc, base, T, at);
+    args.v[1] = key;
+    args.v[2] = value;
+    args.n = 3;
+    tyargs = tyargs_of(tc, T, K, V, at);
+    call = hir_mk_reqcall(tc->sema, at, tc->wk->req_index_set,
+                          op_sym(tc, "set"), tyargs, args, 0);
+    call->ty = void_ty(tc);
+    return call;
 }
 
 /* A user index target: rewrite to the form of §7.1 when the host resolves the
@@ -415,10 +464,100 @@ static bool key_copy(Tc *tc, const Type *K) {
     return ty_is_copy(tc->tctx, K);
 }
 
-static bool set_compound_ok(Tc *tc, const Type *T, const Type *K) {
-    if (!key_copy(tc, K))
+/* A Copy key that is a literal or a plain `const`/`var` name is safe to read
+   twice: no side effect and no work beyond the read.  Every other key (a
+   call, arithmetic, a field or index read) is bound once as `kk`, and a
+   non-Copy key is always bound. */
+static bool key_reusable(Tc *tc, const HirExpr *k, const Type *K) {
+    if (!key_copy(tc, K) || !k)
         return false;
-    return query_index(tc, tc->wk ? tc->wk->req_index : NULL, T, K, NULL);
+    switch (k->kind) {
+    case HX_LOCAL:
+        return true;
+    case HX_DEF:
+    case HX_QUAL:
+        return k->def && (k->def->kind == DK_CONST ||
+                          k->def->kind == DK_VAR);
+    case HX_INT:
+    case HX_CHAR:
+    case HX_BOOL:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static HirDef *key_local(Tc *tc, Pos at, const Type *K) {
+    char buf[32];
+    HirDef *d;
+
+    snprintf(buf, sizeof buf, "kk%u", (unsigned)at.off);
+    d = hdef_new(tc->sema, DK_LOCAL, intern(tc->names, buf, strlen(buf)),
+                 at, tc->unit);
+    d->ty = K;
+    d->flags |= DF_GENERATED;
+    d->parent = tc->fn;
+    d->hyg = tc->fn ? tc->fn->hyg : 0;
+    return d;
+}
+
+static HirExpr *key_read(Tc *tc, HirDef *d, Pos at) {
+    HirExpr *e = hir_mk_local_fresh(tc->sema, at, d, d->ty);
+
+    e->flags2 = key_copy(tc, d->ty) ? F2_USE_COPY : F2_USE_MOVE;
+    return e;
+}
+
+/* `{ const kk = k; set(^x, kk, get(&x, kk) op e) }`.  The statement is
+   replaced by a block so the key expression occurs exactly once. */
+static void desugar_set_compound(Tc *tc, HirStmt *st, const Type *T,
+                                 const Type *K, const Type *V) {
+    HirExpr *idx = st->e, *base = idx->a, *key = idx->b;
+    HirDef *kk = key_local(tc, idx->pos, K);
+    HirPat *pat = arena_alloc(tc->sema->arena, sizeof *pat);
+    HirStmt *let = arena_alloc(tc->sema->arena, sizeof *let);
+    HirStmt *exp = arena_alloc(tc->sema->arena, sizeof *exp);
+    HirBlock *blk = arena_alloc(tc->sema->arena, sizeof *blk);
+    HirExpr *bin = hexpr_new(tc->sema, HX_BINARY, st->pos);
+    Pos at = idx->pos;
+
+    memset(pat, 0, sizeof *pat);
+    pat->kind = HP_BIND;
+    pat->pos = at;
+    pat->ty = K;
+    pat->def = kk;
+
+    bin->op = bin_op(st->op);
+    bin->a = get_call(tc, base, T, K, V, key_read(tc, kk, at), st->pos);
+    bin->b = st->init;
+    (void)check_binary(tc, bin, NULL);
+
+    memset(let, 0, sizeof *let);
+    let->kind = HS_LET;
+    let->pos = at;
+    let->pat = pat;
+    let->def = kk;
+    let->init = key;
+
+    memset(exp, 0, sizeof *exp);
+    exp->kind = HS_EXPR;
+    exp->pos = st->pos;
+    exp->e = set_call(tc, base, T, K, V, key_read(tc, kk, at), bin, st->pos);
+
+    memset(blk, 0, sizeof *blk);
+    blk->scope = scope_new(tc->sema, NULL, 3);
+    blk->scope->unit = tc->unit;
+    scope_declare(blk->scope, kk);
+    blk->stmts.v = arena_alloc(tc->sema->arena, 2 * sizeof *blk->stmts.v);
+    blk->stmts.v[0] = let;
+    blk->stmts.v[1] = exp;
+    blk->stmts.n = 2;
+    blk->pos = at;
+
+    memset(st, 0, sizeof *st);
+    st->kind = HS_BLOCK;
+    st->pos = at;
+    st->then = blk;
 }
 
 const Type *index_compound(Tc *tc, HirStmt *st, const Expect *ex) {
@@ -462,10 +601,17 @@ const Type *index_compound(Tc *tc, HirStmt *st, const Expect *ex) {
 
                 if (place)
                     st->e = place;
-            } else if (mode == WM_SET && !set_compound_ok(tc, T, K)) {
-                (void)check_expr(tc, st->init, NULL);
-                (void)no_compound(tc, st->pos, T, K);
-                return void_ty(tc);
+            } else if (mode == WM_SET) {
+                if (!query_index(tc, tc->wk ? tc->wk->req_index : NULL,
+                                 T, K, NULL)) {
+                    (void)check_expr(tc, st->init, NULL);
+                    (void)no_compound(tc, st->pos, T, K);
+                    return void_ty(tc);
+                }
+                if (!key_reusable(tc, st->e->b, K)) {
+                    desugar_set_compound(tc, st, T, K, lt);
+                    return void_ty(tc);
+                }
             }
         }
     }
