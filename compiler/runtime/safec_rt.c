@@ -1,9 +1,13 @@
+#define _DEFAULT_SOURCE 1
+
 #include "safec_trap.h"
 
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 /* Every allocation carries a header that is a multiple of max_align_t, so the
    payload after it has the alignment malloc promised.  LIVE blocks sit in a
@@ -20,7 +24,18 @@
    new allocation at the same address (after the ring has evicted the old
    block) frees normally.  The cost is bounded: at most SC_QCAP freed blocks are
    retained at a time; the payload is poisoned on free so a use-after-free
-   reads deterministic bytes. */
+   reads deterministic bytes.
+
+   B2 (slice-carry-b): poison alone left a use-after-free looking like a live
+   value.  Blocks of at least SC_MMAP_MIN bytes now come from a page-granular
+   mmap region -- [header page][payload pages][guard page] -- and sc_free
+   mprotects the payload PROT_NONE, so any read or write after free faults
+   immediately instead of reading poison.  The trade-offs are page granularity
+   (a large block rounds up to whole pages and carries two extra pages of
+   overhead) and the fact that only large blocks get this treatment: small
+   blocks keep the malloc backing that `own(T)` normally uses and remain
+   poison-only.  The whole region is munmap'd when the quarantine ring evicts
+   the block, so a faulting block is eventually returned to the OS. */
 
 typedef union ScHdr {
     max_align_t pad;
@@ -28,6 +43,8 @@ typedef union ScHdr {
         uint64_t magic;
         uint64_t gen;
         size_t size;
+        size_t map_len;         /* 0 for a malloc block, mmap length otherwise */
+        void *base;             /* mmap base, NULL for a malloc block */
         union ScHdr *next;
     } h;
 } ScHdr;
@@ -36,6 +53,7 @@ typedef union ScHdr {
 #define SC_MAGIC_DEAD UINT64_C(0x5343465245454144)
 #define SC_POISON 0xDDu
 #define SC_QCAP 64
+#define SC_MMAP_MIN ((size_t)65536)
 
 /* A quarantined block keeps both its address and the generation it had when it
    was freed, so the record cannot be confused with a later allocation that
@@ -127,13 +145,21 @@ static int q_find(ScHdr *hd)
     return 0;
 }
 
+static void release_block(ScHdr *hd)
+{
+    if (hd->h.map_len)
+        munmap(hd->h.base, hd->h.map_len);
+    else
+        free(hd);
+}
+
 static void q_push(ScHdr *hd)
 {
     ScQRec *r;
 
     if (sc_qn == SC_QCAP) {
         r = &sc_q[sc_qhead];
-        free(r->hd);
+        release_block(r->hd);
         r->hd = hd;
         r->gen = hd->h.gen;
         sc_qhead = (sc_qhead + 1) % SC_QCAP;
@@ -145,18 +171,62 @@ static void q_push(ScHdr *hd)
     sc_qn++;
 }
 
+static size_t page_size(void)
+{
+    static size_t cached;
+
+    if (cached == 0) {
+        long v = sysconf(_SC_PAGESIZE);
+
+        cached = v > 0 ? (size_t)v : (size_t)4096;
+    }
+    return cached;
+}
+
 void *sc_alloc(size_t n)
 {
     ScHdr *hd;
 
     if (n > SIZE_MAX - sizeof *hd)
         report("safec_rt.c", 0, 0, "allocation size overflow");
+    if (n >= SC_MMAP_MIN) {
+        size_t pg = page_size();
+        size_t npages, len;
+        char *base, *pay;
+
+        if (n > SIZE_MAX - 3 * pg)
+            report("safec_rt.c", 0, 0, "allocation size overflow");
+        npages = (n + pg - 1) / pg;
+        len = pg + npages * pg + pg;
+        base = mmap(NULL, len, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (base == MAP_FAILED)
+            report("safec_rt.c", 0, 0, kind_msg(SC_TRAP_ALLOC));
+        if (mprotect(base + pg + npages * pg, pg, PROT_NONE) != 0)
+            report("safec_rt.c", 0, 0, "guard page protection failed");
+        /* The header sits at the end of the first page, immediately before the
+           payload, so (ScHdr *)p - 1 finds it for a payload at base + pg just
+           as it does for a malloc block.  The header page stays readable when
+           the payload is protected, so the quarantine can still inspect it. */
+        hd = (ScHdr *)(void *)(base + pg - sizeof *hd);
+        pay = base + pg;
+        hd->h.magic = SC_MAGIC_LIVE;
+        hd->h.gen = ++sc_gen;
+        hd->h.size = n;
+        hd->h.map_len = len;
+        hd->h.base = base;
+        hd->h.next = sc_live;
+        sc_live = hd;
+        return pay;
+    }
     hd = malloc(sizeof *hd + n);
     if (!hd)
         report("safec_rt.c", 0, 0, kind_msg(SC_TRAP_ALLOC));
     hd->h.magic = SC_MAGIC_LIVE;
     hd->h.gen = ++sc_gen;
     hd->h.size = n;
+    hd->h.map_len = 0;
+    hd->h.base = NULL;
     hd->h.next = sc_live;
     sc_live = hd;
     return hd + 1;
@@ -180,8 +250,15 @@ void sc_free(void *p)
         report("safec_rt.c", 0, 0,
                "free of a pointer that is not live (double free or foreign pointer)");
     *pp = hd->h.next;
-    if (hd->h.size != 0)
+    if (hd->h.map_len) {
+        size_t pg = page_size();
+        size_t npages = (hd->h.size + pg - 1) / pg;
+
+        if (mprotect((char *)hd->h.base + pg, npages * pg, PROT_NONE) != 0)
+            report("safec_rt.c", 0, 0, "use-after-free protection failed");
+    } else if (hd->h.size != 0) {
         memset(p, SC_POISON, hd->h.size);
+    }
     hd->h.magic = SC_MAGIC_DEAD;
     hd->h.next = NULL;
     q_push(hd);

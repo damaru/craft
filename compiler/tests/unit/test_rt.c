@@ -122,6 +122,43 @@ static void child_many_alloc_free(void)
     _exit(0);
 }
 
+/* B2: a large block comes from the page-granular path; after free its payload
+   is PROT_NONE, so touching it must fault rather than read stale bytes. */
+static void child_uaf_large(void)
+{
+    unsigned char *p = sc_alloc((size_t)1 << 16);
+
+    p[0] = 0x5a;
+    sc_free(p);
+    (void)*(volatile unsigned char *)p;   /* must fault */
+    _exit(0);
+}
+
+/* Runs fn in a child and checks that it terminated abnormally (a fault or a
+   trap), never by exiting 0. */
+static int dies_in_child(void (*fn)(void))
+{
+    pid_t pid;
+    int status;
+
+    pid = fork();
+    if (pid < 0)
+        return 0;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+
+        if (devnull >= 0) {
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        fn();
+        _exit(0);
+    }
+    if (waitpid(pid, &status, 0) < 0)
+        return 0;
+    return WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0);
+}
+
 static void child_index_high(void)
 {
     (void)sc_index_check(3, 3, "t.c", 1, 1);
@@ -213,6 +250,7 @@ int main(void)
     CHECK(g_p != NULL);
     CHECK_EQ_INT(traps_in_child(child_stale_after_realloc, "not live"), 1);
     CHECK_EQ_INT(clean_in_child(child_many_alloc_free), 1);
+    CHECK_EQ_INT(dies_in_child(child_uaf_large), 1);
     CHECK_EQ_INT(traps_in_child(child_double_free, "not live"), 1);
     sc_free(g_p);
 
