@@ -89,17 +89,54 @@ and a `safec run` that builds into a temp dir and executes.
    evaluator, struct/union/enum definitions from layout, and `main` as
    `int main(void)` calling the SafeC `main` and returning its `i32`.
 
-5. **`cinclude` subset, no preprocessor.** `src/lower/cdecl.c` translates C
-   *declarations* — not macros — from a C header in a small whitelist
-   (`stdio.h`, `stdlib.h`, `string.h`, `math.h`, `stdint.h`, `stdbool.h`,
-   `stddef.h`, `limits.h`, `ctype.h`) using a declaration-only parser:
-   function prototypes, typedefs, `struct`/`enum` definitions, and object
-   declarations of the form `extern TYPE name;`. Anything else in the header
-   is skipped with a note, never a hard error — the goal is that
-   `cinclude(stdio.h)` gives you `printf`, `puts`, `putchar` and `FILE*`
-   with correct C types, not that SafeC absorbs every libc header.
-   `cinclude` of an unlisted header is `E600-slice: cinclude of this header
-   is not supported yet`.
+5. **`cinclude` subset: emit `#include`, translate only for SafeC's own
+   typing.** `cinclude` is lowered in two halves, and only one of them
+   produces C text.
+
+   **a. To the C compiler: a real `#include`.** `cinclude("stdio.h")` and
+   `use c = cinclude(stdio.h)` add `#include <stdio.h>` to the unit's
+   `CW_INCLUDES` section through `cw_include` (which already dedupes and keeps
+   first-insertion order). The C compiler sees the *real* declarations, so
+   types, struct layouts, `enum` values and the calling convention are correct
+   by construction and cannot drift from our idea of them. We do **not**
+   re-emit translated prototypes into C: that would duplicate declarations
+   and, for anything with a tag type, risk two incompatible `struct FILE`
+   definitions. Emitting the include is also the only way a `FILE *` obtained
+   from one header stays compatible with a function declared in another.
+
+   **b. To SafeC's checker: a declaration-only translation.** `src/lower/
+   cdecl.c` produces a *SafeC-side* signature set for the same header — a
+   `TyCtx`-visible `HirDef`-like record per declaration: function prototypes
+   (including varargs), typedefs, `struct`/`enum`/`union` definitions with
+   their fields and values, and object declarations of the form
+   `extern TYPE name;`. This is what M3 type-checks `c.printf(...)` against and
+   what `use c = ...` makes visible qualified (§13.1, Q86: an unqualified
+   `cinclude` never brings a name into SafeC scope). It emits **no C text**.
+
+   **c. Object-like macros.** `#define`s such as `EOF`, `CHAR_BIT` or
+   `SEEK_SET` are not declarations, so (b) skips them by default. For the
+   whitelist the slice asks the configured C preprocessor once per header
+   (`cc -E -dM header`, the same probe machinery `ccprobe.c` already uses) and
+   admits the macros whose replacement list is an integer or a string literal
+   as SafeC `const`; anything with parameters or a non-literal body is
+   skipped. Asking the compiler beats parsing `#if` chains, and it keeps the
+   admitted values exactly what the C compiler will use.
+
+   **d. The whitelist** (`stdio.h`, `stdlib.h`, `string.h`, `math.h`,
+   `stdint.h`, `stdbool.h`, `stddef.h`, `limits.h`, `ctype.h`) bounds (b) and
+   (c), not (a): any header may be included into the C, but a header the
+   translator cannot handle yields SafeC-visible declarations only for what it
+   did translate, and anything it could not parse is skipped with a note
+   recorded in the emitted C, never a hard error. `cinclude` of a header
+   outside the whitelist is `E600-slice: cinclude of this header is not
+   supported yet`, so an unhandled header fails loudly at the SafeC level while
+   the whitelisted ones degrade gracefully.
+
+   Consequence for `printf`: the call is checked against the translated
+   `int printf(const char *, ...)`, and the emitted C is
+   `printf(sc_cstr(s), sc_cstr(arg0), ...)` — each SafeC `str` argument is
+   converted at the call site because the real prototype expects
+   `const char *`. See requirement 9.
 
 6. **A runtime.** `compiler/runtime/`: `safec_trap.h` (declarations only —
    `chelp_*.c` already emit calls to it), `safec_rt.c` implementing the trap
@@ -240,16 +277,29 @@ Gate for N3: `ci.sh` green on gcc/clang × debug/opt with the native area enable
   interface and reads typed HIR only, so it becomes the reference backend and
   the differential oracle rather than dead code.
 
-## Open questions
+## Decisions
 
-1. Should `own`/`gc` in the slice be plain `T*` (leaked, no drop) or routed
-   through `sc_alloc` with an explicit `free`? Leaking is simpler and keeps
-   the programs honest about the absence of drops; the risk is that ported
-   programs look like they work when they would fail M5.
-2. Should `str` be `{const char*, usize}` (fat, bounds-checked) or
-   `const char*` (C-compatible, unchecked)? The fat form matches the spec and
-   the layout model; the thin form makes `printf` trivial. Recommendation: fat,
-   with a `cstr()` conversion emitted for foreign calls that expect
-   `const char*`.
-3. `printf` varargs against SafeC's `str`: confirmed above as the
-   `cstr()`-per-argument rule.
+1. **`own`/`gc` go through `sc_alloc`/`sc_free`** — not bare `malloc`, not
+   leaked `T*`. `box`/`box_zeroed` lower to `sc_alloc(sizeof(T))` (zeroed for
+   the `*_zeroed` forms), `free`/`unbox`/`drop` to `sc_free`. The runtime
+   keeps a size header and poison-on-free, so a double free or use-after-free
+   of a boxed value fails deterministically under the slice instead of
+   silently working. Without drops a program that leaks still just leaks —
+   which is honest, because M5 will report the missing *drop*, not the missing
+   `free`. (`own(T)` is spelled `T*` in C either way; the difference is which
+   allocator the value came from and that `sc_free` can detect misuse.)
+
+2. **`str` is fat: `sc_str { const char *ptr; size_t len; }`**, matching
+   `layout_type`/`LayoutTypeOps` exactly. String literals become `sc_str`
+   constants in the data section. A foreign call expecting `const char *`
+   converts at the call site with **`sc_cstr(s)`**, which returns `s.ptr` and,
+   in a debug build, checks `ptr[len] == '\0'` so a non-terminated slice is
+   caught instead of silently over-read. Values *returned* from C as
+   `const char *` are wrapped with **`sc_str_from_c`**, which computes the
+   length at the FFI boundary.
+
+3. **`printf` varargs:** each SafeC `str` argument at a variadic foreign call
+   is converted with `sc_cstr`; integer arguments are cast to the promoted C
+   type the prototype implies (`%d` reads an `int`, whatever the SafeC width),
+   and the emitter inserts that cast rather than relying on default
+   promotions. The same rule applies to the format-string argument.
