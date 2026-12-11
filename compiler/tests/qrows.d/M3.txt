@@ -1,0 +1,39 @@
+# Annex A rows with a typer-observable effect (M3 plan requirement 39),
+# declared due at M3.  Coverage comes from the `// q:` headers of the M3
+# conformance areas (types, ops, aggregates, flow, infer, patterns, exhaust,
+# compare, desugar, index, methods, sugar, demand, resolve).
+Q29 due M3
+Q35 due M3
+Q38 due M3
+Q44 due M3
+Q52 due M3
+Q66 due M3
+Q69 due M3
+Q77 due M3
+Q83 due M3
+Q84 due M3
+Q85 due M3
+Q100 due M3
+Q106 due M3
+Q108 due M3
+Q121 due M3
+Q122 due M3
+Q123 due M3
+Q124 due M3
+Q126 due M3
+Q127 due M3
+Q133 due M3
+Q139 due M3
+Q140 due M3
+Q146 due M3
+Q149 due M3
+Q155 due M3
+Q161 due M3
+Q164 due M3
+Q166 due M3
+Q169 due M3
+Q173 due M3
+Q175 due M3
+Q179 n/a integer methods are unimplemented (E200); due when the M2b prelude integer methods land
+Q184 due M3
+Q185 due M3
