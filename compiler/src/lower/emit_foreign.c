@@ -239,6 +239,7 @@ static void scan_stmt(const HirStmt *st, Uses *u) {
         const HirStmt *init = lv_for_init(st);
 
         scan_stmt(init, u);
+        scan_stmt(lv_stmt_step(st), u);
         scan_expr(lv_stmt_cond(st), u);
         scan_block(lv_stmt_body(st), u);
         return;

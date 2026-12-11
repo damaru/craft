@@ -147,6 +147,32 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
     return true;
 }
 
+/* The step clause of a C-style for: its statement text without indentation or
+   the terminating semicolon, so the caller can place it in `for (...; ...)`.
+   A step that needs a hoisted temporary cannot be expressed there and fails,
+   which keeps the caller on the E600-slice path rather than miscompiling. */
+bool emit_step(EmitCx *cx, const HirStmt *s) {
+    Cw *w = cx->w;
+    const char *op;
+
+    if (!s)
+        return true;
+    switch (lv_stmt_kind(s)) {
+    case HS_EXPR:
+        return emit_expr(cx, lv_stmt_cond(s));
+    case HS_ASSIGN:
+        op = assign_op(lv_stmt_op(s));
+        if (!op)
+            return false;
+        if (!emit_expr(cx, lv_stmt_cond(s)))
+            return false;
+        cw_printf(w, CW_FUNCS, " %s ", op);
+        return emit_expr(cx, lv_stmt_init(s));
+    default:
+        return false;
+    }
+}
+
 static bool emit_assign(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
     const char *op = assign_op(lv_stmt_op(s));
@@ -176,12 +202,7 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
         }
     }
     ind(cx);
-    if (!emit_expr(cx, lv_stmt_cond(s))) {
-        cw_printf(w, CW_FUNCS, ";\n");
-        return false;
-    }
-    cw_printf(w, CW_FUNCS, " %s ", op);
-    if (!emit_expr(cx, lv_stmt_init(s))) {
+    if (!emit_step(cx, s)) {
         cw_printf(w, CW_FUNCS, ";\n");
         return false;
     }

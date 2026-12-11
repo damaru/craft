@@ -125,6 +125,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st = mk(s, HS_FOR, n);
         st->init = n->a ? (HirExpr *)(void *)hir_stmt(s, sc, n->a) : NULL;
         st->e = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
+        st->step = n->c ? hir_stmt(s, sc, n->c) : NULL;
         st->then = hir_block(s, sc, n->d);
         return st;
     case NK_MATCH:

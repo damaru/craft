@@ -339,7 +339,8 @@ int main(void) {
     CHECK(emit_flow_stmt(&cx, st));
     out = render(w);
     has(out, "int32_t l_i = ");
-    has(out, "while (");
+    has(out, "for (; ");
+    has(out, "l_i = ");
     has(out, "l_s = ");
     free(out);
 
@@ -374,8 +375,8 @@ int main(void) {
     has(out, "continue;");
     free(out);
 
-    /* labelled break: the builder drops the label, so restore the link the
-       checker would have made, then emit the label statement. */
+    /* labelled break: the builder links the jump to its label, and the test
+       restores that link when it builds HIR by hand before emitting. */
     f = find_fn(u, tctx, "lab");
     CHECK(f != NULL);
     {

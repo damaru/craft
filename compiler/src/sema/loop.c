@@ -116,14 +116,16 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
     if (st->ast && st->ast->kind == NK_FOR_IN) {
         (void)check_for_iter(tc, st, NULL);
     } else {
-        /* The init is built from an NK_LET/NK_ASSIGN statement and stored in
-           HirStmt.init as that HIR statement; the step is not in HIR.  An
-           absent condition is `true`. */
+        /* The init and step are built from NK_LET/NK_ASSIGN statements and
+           stored in HirStmt.init and .step; the body follows.  An absent
+           condition is `true`. */
         tc_scope_push(tc);
         if (st->init)
             (void)check_stmt(tc, (HirStmt *)(void *)st->init, NULL);
         if (st->e)
             cond_check(tc, st->e, "for");
+        if (st->step)
+            (void)check_stmt(tc, st->step, NULL);
         if ((!st->e || cond_true(st->e)) && !block_breaks(st->then))
             st->flags2 |= F2_LOOP_DIVERGES;
     }

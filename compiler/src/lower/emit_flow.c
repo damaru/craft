@@ -212,24 +212,26 @@ static bool emit_while(EmitCx *cx, const HirStmt *s, const char *cont) {
     return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
 }
 
-/* The typed HIR has no step slot: NK_FOR_C's step (n->c) is dropped by
-   hir_build_stmt.c and lv_stmt_step always reads NULL.  A C-style SafeC `for`
-   is therefore init; condition; body.  The init is emitted as a statement
-   before a `while`, and `continue` keeps the same meaning it has in a C
-   `for` whose step is empty. */
+/* A C-style `for (init; cond; step)`: the init is emitted before the loop and
+   the step stays in the C for-clause.  A `continue` therefore runs the step,
+   which is the whole reason the step cannot be appended to the body. */
 static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
     const HirStmt *init = lv_for_init(s);
+    const HirStmt *step = lv_stmt_step(s);
     const HirExpr *cond = lv_stmt_cond(s);
     bool ok = true;
 
     if (init)
         ok = emit_stmt(cx, init) && ok;
     ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "while (");
+    cw_printf(cx->w, CW_FUNCS, "for (; ");
     if (cond)
         ok = emit_expr(cx, cond) && ok;
     else
         cw_printf(cx->w, CW_FUNCS, "true");
+    cw_printf(cx->w, CW_FUNCS, "; ");
+    if (step)
+        ok = emit_step(cx, step) && ok;
     cw_printf(cx->w, CW_FUNCS, ")\n");
     return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
 }

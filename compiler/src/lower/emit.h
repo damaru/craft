@@ -73,6 +73,10 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n);
 void emit_str_lit_hash_bits(unsigned bits);
 bool emit_block(EmitCx *cx, const HirBlock *b);
 bool emit_stmt(EmitCx *cx, const HirStmt *s);
+/* The C expression of a loop step (`for (; cond; <step>)`), without indent or
+   a trailing semicolon.  Handles the assignment and expression statements the
+   parser allows in a step clause; false otherwise. */
+bool emit_step(EmitCx *cx, const HirStmt *s);
 
 /* Emits `{ ...; target = <tail>; }`.  The tail is evaluated exactly once and
    only here; emit_block evaluates it as an expression statement.  A value

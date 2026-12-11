@@ -128,7 +128,7 @@ struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Ty
 typedef enum HirStmtKind { HS_EXPR, HS_LET, HS_ASSIGN, HS_RETURN, HS_IF, HS_WHILE, HS_FOR, HS_MATCH,
                          HS_BREAK, HS_CONTINUE, HS_DEFER, HS_UNSAFE, HS_GOTO, HS_LABEL, HS_BLOCK,
                          HS_ITEM, HS_WHEN_CT /* lazy when inside fn @ */, HS_OTHER } HirStmtKind;
-struct HirStmt { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; HirExpr *e; HirExpr *init; HirPat *pat;
+struct HirStmt { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; HirExpr *e; HirExpr *init; HirStmt *step; HirPat *pat;
                HirTy *ty; HirBlock *then, *els; HirStmts *kids; HirDef *def; uint32_t op; struct HirWhen *when; void *ext; uint32_t flags2; };
 struct HirBlock { HirScope *scope; HirStmts stmts; HirExpr *tail; Pos pos; };
 typedef enum HirPatKind { HP_ERR, HP_WILD, HP_BIND, HP_LIT, HP_VARIANT, HP_CONST, HP_TUPLE, HP_STRUCT, HP_OR, HP_RANGE, HP_REF, HP_OTHER } HirPatKind;
