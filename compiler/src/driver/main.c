@@ -38,7 +38,12 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    cmd = cmd_find(o.cmd ? o.cmd : (o.check ? "check" : "compile"));
+    /* `-o OUT` means "produce a program", and only `build` produces one.
+       Defaulting to `compile` in that case wrote the .sci and exited 0 with
+       no binary, which reads as a silent failure.  Without `-o` the default
+       stays `compile` (resolve, then write the interface). */
+    cmd = cmd_find(o.cmd ? o.cmd
+                         : (o.check ? "check" : (o.out ? "build" : "compile")));
     if (!cmd) {
         fprintf(stderr, "safec: error: unknown command %s\n", o.cmd);
         options_free(&o);
