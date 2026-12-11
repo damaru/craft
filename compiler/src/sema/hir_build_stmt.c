@@ -3,6 +3,7 @@
 #include "resolve.h"
 
 #include "sema.h"
+#include "ct/hyg.h"
 #include "scope.h"
 #include "ast_view.h"
 #include "ct/ct.h"
@@ -156,6 +157,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         if (n->name) {
             st->def = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
             st->def->flags |= DF_MUTABLE;
+            hdef_hyg(s, st->def, n);   /* Q152: a for binder from a splice */
             st->def->parent = NULL;
             scope_declare(outer, st->def);
         }
@@ -181,7 +183,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         /* The parser records the optional label in n->name; without it a
            labelled jump is indistinguishable from an unlabelled one. */
         if (n->name)
-            lab = scope_lookup(sc, n->name, 0, UINT32_MAX);
+            lab = scope_lookup(sc, n->name, hyg_of(s, n), UINT32_MAX);
         st = mk(s, n->kind == NK_BREAK ? HS_BREAK : HS_CONTINUE, n);
         st->def = (lab && lab->kind == DK_LABEL) ? lab : NULL;
         return st;

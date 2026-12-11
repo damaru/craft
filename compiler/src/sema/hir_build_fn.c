@@ -69,6 +69,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
     uint32_t nparams = n->list.n;
 
     d->ast = n;
+    hdef_hyg(s, d, n);   /* Q152: a fn introduced by a splice */
     d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
     d->flags |= (n->flags & NF_UNSAFE) ? DF_UNSAFE : 0;
     d->flags |= (n->flags & NF_FOREIGN) ? DF_FOREIGN : 0;
@@ -87,6 +88,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             } else {
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
+                hdef_hyg(s, pd, p);   /* Q152: a parameter from a splice */
                 pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;

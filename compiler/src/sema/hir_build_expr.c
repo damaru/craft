@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "sema.h"
+#include "ct/hyg.h"
 #include "ast_view.h"
 #include "scope.h"
 #include "hir_int.h"
@@ -48,7 +49,7 @@ static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
         e->via_alias = rp.via_alias;
         return e;
     }
-    d = scope_lookup(sc, n->name, 0, UINT32_MAX);
+    d = scope_lookup(sc, n->name, hyg_of(s, n), UINT32_MAX);
     if (!d) {
         ResolvedPath rp;
 
@@ -163,7 +164,7 @@ static HirExpr *build_closure(Sema *s, HirScope *sc, uint32_t seq, const Node *n
             e->caps = arena_alloc(s->arena, e->ncaps * sizeof *e->caps);
         for (uint32_t i = 0; i < e->ncaps; i++) {
             const Node *c = n->list2.v[i];
-            HirDef *var = scope_lookup(sc, c->name, 0, UINT32_MAX);
+            HirDef *var = scope_lookup(sc, c->name, hyg_of(s, c), UINT32_MAX);
 
             e->caps[i] = *hir_capture_new(s, var, capture_mode(c->aux), node_pos(c));
         }

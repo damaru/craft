@@ -37,6 +37,11 @@ HirDef *scope_declare(HirScope *sc, HirDef *d) {
 static bool visible(const HirDef *d, uint32_t hyg, uint32_t seq_limit) {
     if (seq_limit != UINT32_MAX && d->seq >= seq_limit)
         return false;
+    /* Q152: a def introduced by an expansion (hyg != 0) is visible to uses of
+     * that same expansion, and to any use written outside expanded code
+     * (hyg == 0).  Defs from ordinary source are visible to everyone.  A use
+     * inside one expansion therefore cannot see a *different* expansion's
+     * names, which is what stops two splices of the same macro from colliding. */
     if (hyg == 0)
         return true;
     return d->hyg == hyg || d->hyg == 0;

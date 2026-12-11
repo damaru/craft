@@ -150,6 +150,7 @@ struct HirUnit {
 };
 
 HirDef  *hdef_new(Sema *, DefKind, Sym name, Pos, HirUnit *);
+void     hdef_hyg(Sema *, HirDef *, const Node *);   /* Q152: stamp a def with its expansion origin */
 HirTy   *hty_new(Sema *, HirTyKind, Pos);
 HirExpr *hexpr_new(Sema *, HirExprKind, Pos);
 const char *hty_str(Sema *, const HirTy *, char *buf, size_t n);   /* diagnostics print form, aliases transparent */

@@ -90,7 +90,7 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                       "'%s' shadows an enclosing declaration",
                       intern_str(s->in, n->name, NULL));
         d = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
-        d->hyg = 0;
+        hdef_hyg(s, d, n);   /* Q152: a binder introduced by a splice */
         scope_declare(sc, d);
     }
     if (ob) {

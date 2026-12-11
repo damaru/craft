@@ -5,6 +5,7 @@
 
 #include "sema.h"
 #include "ast_view.h"
+#include "ct/hyg.h"
 
 HirDef *hdef_new(Sema *s, DefKind kind, Sym name, Pos pos, HirUnit *unit) {
     HirDef *d = arena_alloc(s->arena, sizeof *d);
@@ -15,6 +16,15 @@ HirDef *hdef_new(Sema *s, DefKind kind, Sym name, Pos pos, HirUnit *unit) {
     d->unit = unit;
     d->state = DS_DECLARED;
     return d;
+}
+
+/* Q152: a declaration introduced by expanded code belongs to that expansion's
+ * origin, so a use written elsewhere cannot see it.  A def built from ordinary
+ * source has no origin and keeps stamp 0, which every lookup accepts.  Callers
+ * pass the AST node that introduced the def. */
+void hdef_hyg(Sema *s, HirDef *d, const Node *n) {
+    if (d && n)
+        d->hyg = hyg_of(s, n);
 }
 
 HirTy *hty_new(Sema *s, HirTyKind kind, Pos pos) {

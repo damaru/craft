@@ -27,6 +27,7 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
             sema_diag(s, SEV_ERROR, 209, d->pos, 0, "'%s' is a prelude name",
                       intern_str(s->in, d->name, NULL));
     }
+    hdef_hyg(s, d, d->ast);   /* Q152: an expanded declaration carries its origin */
     clash = scope_declare(sc, d);
     if (clash && clash->ast != d->ast && clash->pos.file == d->pos.file &&
         ((clash->kind == DK_FN && d->kind == DK_CTFN) || (clash->kind == DK_CTFN && d->kind == DK_FN))) {
