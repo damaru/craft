@@ -1,0 +1,2 @@
+fn shuf(a: vec(f32, 4)) -> vec(f32, 4)
+  return (call (member (local a copy) : vec(f32, 4) shuffle) : vec(f32, 4) (array (lit 0) : i32 (lit 2) : i32 (lit 1) : i32 (lit 3) : i32) : [4]i32) : vec(f32, 4)

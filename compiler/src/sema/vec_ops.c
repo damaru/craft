@@ -303,6 +303,14 @@ static const Type *arg_want(Tc *tc, HirExpr *call, uint32_t i, const Type *want)
 }
 
 static const Type *want_arity(Tc *tc, HirExpr *call, uint32_t want) {
+    /* Type the arguments anyway: a rejected call must not leave a reachable
+       expression untyped, because hir_verify_core aborts on that. */
+    for (uint32_t i = 0; i < nargs(call); i++) {
+        HirExpr *a = arg_at(call, i);
+
+        if (a && !a->ty)
+            check_expr(tc, a, NULL);
+    }
     return tc_err(tc, call->pos, E_300,
                   "method expects %u argument(s), found %u", want, nargs(call));
 }
@@ -433,9 +441,16 @@ static bool shuffle_indices(Tc *tc, HirExpr *idx, uint64_t bound, uint32_t lanes
     if (!idx || idx->kind != HX_ARRAY || idx->list.n != lanes)
         return false;
     for (uint32_t i = 0; i < idx->list.n; i++) {
+        HirExpr *el = idx->list.v[i];
         uint64_t v;
 
-        if (ct_eval_u64(tc->sema, idx->list.v[i], &v) != 0 || v >= bound)
+        /* Only a literal can be a constant index.  Checking the shape first
+           keeps ct_eval_u64 from emitting E511 "has no compile-time value"
+           for a variable index, so the caller's single E331 is the whole
+           diagnostic. */
+        if (!el || el->kind != HX_INT)
+            return false;
+        if (ct_eval_u64(tc->sema, el, &v) != 0 || v >= bound)
             return false;
     }
     return true;
@@ -452,6 +467,10 @@ static const Type *check_shuffle(Tc *tc, HirExpr *call, const Type *recv) {
         return tc_err(tc, call->pos, E_331, "shuffle needs a constant lane count");
     if (na == 1) {
         idx = arg_at(call, 0);
+        /* The index array literal must be typed before its elements can be
+           evaluated; otherwise the node stays untyped and the verifier aborts. */
+        if (idx && !idx->ty)
+            check_expr(tc, idx, NULL);
         if (!shuffle_indices(tc, idx, n, (uint32_t)n))
             return tc_err(tc, call->pos, E_331,
                           "shuffle index is not a constant array of %u indices below %u",
@@ -466,6 +485,8 @@ static const Type *check_shuffle(Tc *tc, HirExpr *call, const Type *recv) {
         if (other != recv)
             return method_err(tc, call, "shuffle", other, "a vector of the receiver's type");
         idx = arg_at(call, 1);
+        if (idx && !idx->ty)
+            check_expr(tc, idx, NULL);
         if (!shuffle_indices(tc, idx, 2 * n, (uint32_t)n))
             return tc_err(tc, call->pos, E_331,
                           "shuffle index is not a constant array of %u indices below %u",
