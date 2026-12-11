@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/vararg4.c
+// tags: portable needs-cpp c99
+// skip: a dg-do preprocess test (-std=gnu99) whose whole content is "#define g(a, ...) a , ## __VA_ARGS__" plus "#if g(2, ) 3" / "#endif" with an empty body; with an empty variadic argument the ## only deletes the comma before it, so g(2,) expands to "2 , " and the #if is the comma expression (2,3, true) with no "missing binary operator" diagnostic (dg-bogus). SafeC has no preprocessor, macros, ## pasting or comma operator in #if, and hand-expansion leaves no declarations or statements, so no translatable SafeC content remains.
