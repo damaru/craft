@@ -19,11 +19,13 @@
 #include <string.h>
 
 #include "ct/ct.h"
+#include "ct/rest.h"
 #include "ct/value.h"
 #include "hash.h"
 #include "interface.h"
 #include "scope.h"
 #include "syntax/ast.h"
+#include "syntax/parser.h"
 #include "syntax/tok.h"
 
 /* ---- small s-expression helpers (local to this file) ---- */
@@ -165,14 +167,41 @@ static SexpNode *padded_body(SciCtx *cx, const HirDef *d) {
     return ct_list_of(cx, "body", kids, 2);
 }
 
+/* A `fn @` parameter keeps its kind: a `T: type` parameter is `(tparam T)`,
+ * a syntax parameter that is not spelled by a type (`...expr`, `...token`,
+ * `x: expr`) carries its category, and a plain typed parameter is its type.
+ * Writing the type for a type parameter would lose the name and produce the
+ * old `(params _)`, under which an imported call looked nullary. */
 static SexpNode *params_sexp(SciCtx *cx, const HirDef *d) {
     uint32_t n = d ? d->as.fn.params.n : 0;
     SexpNode **v = n ? arena_alloc(cx->a, n * sizeof *v) : NULL;
 
     for (uint32_t i = 0; i < n; i++) {
         const HirDef *p = d->as.fn.params.v[i];
+        int cat = p ? ct_param_cat(cx->s, p) : CT_REST_NONE;
+        const char *cn = ct_cat_name(cat);
 
-        v[i] = sci_ty_to_sexp(cx, p ? p->as.local.ty : NULL);
+        if (p && p->kind == DK_TPARAM) {
+            SexpNode *k[2];
+
+            k[0] = ct_atom(cx, "tparam");
+            k[1] = ct_sym(cx, p->name);
+            v[i] = sexp_make_list(cx->a, k, 2);
+        } else if (p && (p->flags & DF_REST)) {
+            SexpNode *k[2];
+
+            k[0] = ct_atom(cx, "rest");
+            k[1] = ct_atom(cx, cn ? cn : "token");
+            v[i] = sexp_make_list(cx->a, k, 2);
+        } else if (cn && cat != CT_REST_TOKEN) {
+            SexpNode *k[2];
+
+            k[0] = ct_atom(cx, "cat");
+            k[1] = ct_atom(cx, cn);
+            v[i] = sexp_make_list(cx->a, k, 2);
+        } else {
+            v[i] = sci_ty_to_sexp(cx, p ? p->as.local.ty : NULL);
+        }
     }
     return ct_list_of(cx, "params", v, n);
 }

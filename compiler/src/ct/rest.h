@@ -14,6 +14,15 @@ typedef struct HirDef HirDef;
  * declared type is not a rest category and normal type resolution applies. */
 enum { CT_REST_TOKEN = -1, CT_REST_NONE = -2 };
 
+/* A category restored from an interface when the parameter has no AST.  It is
+ * stored in HirDef.flags2 bits 16..23 as CAT+2, so an unset field decodes to
+ * CT_REST_NONE. */
+#define CT_CAT_FLAGS(c)      ((((uint32_t)((int)(c) + 2)) & 0xffu) << 16)
+#define CT_CAT_FLAGS_GET(f2) ((int)((((uint32_t)(f2)) >> 16) & 0xffu) - 2)
+
+int         ct_cat_from_name(const char *name);
+const char *ct_cat_name(int cat);
+
 /* One argument of the call tail, before any parse. */
 typedef struct CtRestArg {
     TokSlice toks;

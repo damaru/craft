@@ -2,6 +2,7 @@
 #include "meta_pos.h"
 #include "meta_str.h"
 #include "meta_tok.h"
+#include "meta_types.h"
 #include "meta_assert.h"
 
 #include "ct_int.h"
@@ -40,5 +41,6 @@ void ct_install(Sema *s) {
     ct_register_meta_tok();
     ct_register_embed();
     ct_register_meta_pos();
+    ct_register_meta_types();
     ct_register_meta_assert();
 }

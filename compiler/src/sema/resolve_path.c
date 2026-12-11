@@ -67,6 +67,10 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
     }
 
     def = scope_lookup(scope, first, 0, UINT32_MAX);
+    /* A name written in an imported `fn @` resolves at its definition site.
+       The expansion driver sets ct_defsite while it builds the result. */
+    if (!def && s->ct_defsite && s->ct_defsite != scope)
+        def = scope_lookup(s->ct_defsite, first, 0, UINT32_MAX);
     if (!def) {
         /* a name made visible by unqualified imports */
         const HirScope *root = scope;

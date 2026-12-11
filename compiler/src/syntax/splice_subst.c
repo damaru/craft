@@ -56,6 +56,12 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
     c->list = subst_list(ast, n->list, org, s);
     c->list2 = subst_list(ast, n->list2, org, s);
     c->pragmas = subst_list(ast, n->pragmas, org, s);
+    /* `fn $name(...)`: NK_FN.e carried the splice node; after substitution it
+       holds the bound name node, which becomes the declaration's name.  It
+       stays on the node so item expansion can tell a spliced name (which
+       binds in the calling unit) from a literal one (hygienic). */
+    if (c->kind == NK_FN && c->e && c->e->kind == NK_IDENT)
+        c->name = c->e->name;
     if (n->toks.n) {
         Token *v = arena_alloc(ast->arena, n->toks.n * sizeof *v);
         memcpy(v, n->toks.v, n->toks.n * sizeof *v);

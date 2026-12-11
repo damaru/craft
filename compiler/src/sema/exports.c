@@ -18,6 +18,11 @@
 #include <string.h>
 
 #include "scope.h"
+#include "resolve.h"
+#include "ct/expand_call.h"
+#include "ct/rest.h"
+#include "syntax/ast.h"
+#include "syntax/parser.h"
 
 typedef struct ExpCtx {
     Sema *s;
@@ -257,7 +262,8 @@ static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const Sexp
 }
 
 /* An unnamed parameter list `(params T T ...)`, as in ctfn and hidden-export
- * signatures. */
+ * signatures.  A `fn @` also writes `(tparam NAME)`, `(rest CAT)` and
+ * `(cat CAT)` so the kind and the syntax category survive the interface. */
 static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
     const SexpNode *k;
     uint32_t n = 0;
@@ -271,13 +277,26 @@ static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpN
         return;
     out->v = arena_alloc(e->s->arena, n * sizeof *out->v);
     for (k = ps->kids; k; k = k->next) {
+        const char *h;
         HirDef *p;
 
         if (k->kind != SEXP_LIST)
             continue;
-        p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+        h = atom_of(k->kids);
+        if (h && strcmp(h, "tparam") == 0) {
+            p = hdef_new(e->s, DK_TPARAM, rec_sym(e, k), pos_of(k), e->unit);
+        } else if (h && (strcmp(h, "rest") == 0 || strcmp(h, "cat") == 0)) {
+            int cat = ct_cat_from_name(atom_of(k->kids->next));
+
+            p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+            if (strcmp(h, "rest") == 0)
+                p->flags |= DF_REST;
+            p->flags2 |= CT_CAT_FLAGS(cat);
+        } else {
+            p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+            p->as.local.ty = sci_ty_from_sexp(&e->cx, k);
+        }
         p->parent = owner;
-        p->as.local.ty = sci_ty_from_sexp(&e->cx, k);
         out->v[out->n++] = p;
     }
 }
@@ -468,10 +487,96 @@ static void fill_law(ExpCtx *e, HirDef *d, const SexpNode *rec) {
         d->as.law.mode = intern_sym(e, atom_of(m));
 }
 
-/* `(ctfn NAME (params T...) RET (body ...))`; the body belongs to M2d. */
+/* Rebuild a `fn @` from the padded source text its `(body (origin "REL" L C)
+ * "TEXT")` record carries.  Parsing the text through the real Ast and SrcMap
+ * keeps the original file, line and column, so diagnostics and `#line` map
+ * back to where the macro was written.  The HIR is built in the defining
+ * unit's scope (DEFSCOPE) so a free name of a quote resolves at the
+ * definition site (R2-2), not in the importer. */
+static bool fill_ctfn_body(ExpCtx *e, HirDef *d, const SexpNode *body) {
+    const SexpNode *orig = body->kids ? body->kids->next : NULL;
+    const SexpNode *txt = orig ? orig->next : NULL;
+    const Node *file, *fn = NULL;
+    const char *path;
+    const char *src;
+    size_t len = 0;
+    ParseOpts po;
+    HirScope *sc;
+
+    if (!orig || orig->kind != SEXP_LIST || !txt || txt->kind != SEXP_STRING)
+        return false;
+    path = sexp_str_data(orig->kids ? orig->kids->next : NULL, NULL);
+    src = sexp_str_data(txt, &len);
+    if (!path || !src || !len)
+        return false;
+    memset(&po, 0, sizeof po);
+    /* A bodiless `fn @` record is a compiler-provided declaration; the
+       interface is the only place it can be read back. */
+    po.compiler_unit = true;
+    file = parse_buffer(e->s->ast, path, src, len, &po);
+    if (!file)
+        return false;
+    for (uint32_t i = 0; i < file->list.n; i++)
+        if (file->list.v[i] && file->list.v[i]->kind == NK_FN) {
+            fn = file->list.v[i];
+            break;
+        }
+    if (!fn)
+        return false;
+
+    sc = scope_new(e->s, e->unit->scope, 2);
+    if (fn->list.n) {
+        d->as.fn.params.v = arena_alloc(e->s->arena,
+                                        fn->list.n * sizeof *d->as.fn.params.v);
+        d->as.fn.params.n = 0;
+        for (uint32_t i = 0; i < fn->list.n; i++) {
+            const Node *p = fn->list.v[i];
+            HirDef *pd;
+
+            if (!p)
+                continue;
+            if (p->kind == NK_GPARAM) {
+                pd = hdef_new(e->s, DK_TPARAM, p->name, node_pos(p), e->unit);
+                pd->ast = p;
+                pd->as.local.ty = p->a ? hir_type(e->s, sc, p->a) : NULL;
+            } else {
+                int rc = (p->flags & NF_REST) && p->a ? ct_rest_cat_ast(e->s, p->a)
+                                                       : CT_REST_NONE;
+
+                pd = hdef_new(e->s, DK_PARAM, p->name, node_pos(p), e->unit);
+                pd->ast = p;
+                pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
+                pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
+                pd->as.local.ty = (p->a && rc == CT_REST_NONE)
+                                      ? hir_type(e->s, sc, p->a) : NULL;
+            }
+            scope_declare(sc, pd);
+            d->as.fn.params.v[d->as.fn.params.n++] = pd;
+        }
+    }
+    d->ast = fn;
+    if (fn->b)
+        d->as.fn.ret = hir_type(e->s, sc, fn->b);
+    if (fn->c) {
+        bool prev = ct_expand_ctfn_active();
+
+        ct_expand_ctfn(true);
+        d->as.fn.body = hir_block(e->s, sc, fn->c);
+        ct_expand_ctfn(prev);
+    }
+    return true;
+}
+
+/* `(ctfn NAME (params T...) RET (body ...))`.  The body text is authoritative:
+ * it carries the parameter categories (`T: type`, `token`, rest refinements)
+ * that the signature record cannot spell.  The record is the fallback for an
+ * interface whose body is missing or unparseable. */
 static void fill_ctfn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
+    const SexpNode *body = tagged(rec, "body");
     const SexpNode *k;
 
+    if (body && fill_ctfn_body(e, d, body))
+        return;
     read_type_params(e, d, &d->as.fn.params, tagged(rec, "params"));
     for (k = rec->kids; k; k = k->next) {
         const char *h;
@@ -589,8 +694,18 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
 
     if (strcmp(tag, "hidden") == 0 || strcmp(tag, "hidden-export") == 0) {
         const SexpNode *nm = rec->kids ? rec->kids->next : NULL;
+        HirDef *ex;
 
         kind = kind_from(atom_of(nm ? nm->next : NULL));
+        /* `(hidden NAME KIND)` already declared the private stub so E204 can
+         * name it; `(hidden-export NAME KIND SIG ...)` supplies the signature
+         * of that same item.  Filling a second stub would leave the scoped
+         * one unsignatured and make a quote's call to it untypable. */
+        if (strcmp(tag, "hidden-export") == 0) {
+            ex = scope_member(e->exp->defscope, rec_sym(e, rec));
+            if (ex && ex->kind == kind)
+                return ex;
+        }
         d = new_stub(e, kind, rec_sym(e, rec), rec);
         add_private(e, d, false);
         scope_declare(e->exp->defscope, d);

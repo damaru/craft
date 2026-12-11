@@ -59,13 +59,26 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
             return 1;
         return ct_multi_add(s, m, seq);
     }
-    d = hir_item(s, m->scope, decl);
-    if (!d)
-        return 0;
-    d->hyg = m->hyg;
-    d->seq = m->items.n + 1;
-    if (d->name)
-        d->flags |= DF_HYGIENIC | DF_GENERATED;
+    /* A name that arrived through `$name` binds in the calling unit (Q152);
+     * a literal name is hygienic and stays private to the expansion.  The
+     * spliced-name marker is the bound name node left on NK_FN by
+     * ast_splice_subst. */
+    {
+        bool spliced = decl->kind == NK_FN && decl->e && decl->e->kind == NK_IDENT;
+
+        d = hir_item(s, m->scope, decl);
+        if (!d)
+            return 0;
+        d->hyg = m->hyg;
+        d->seq = m->items.n + 1;
+        if (d->name) {
+            d->flags |= DF_GENERATED;
+            if (!spliced)
+                d->flags |= DF_HYGIENIC;
+            else if (m->scope->parent)
+                scope_declare(m->scope->parent, d);
+        }
+    }
     push(s, &m->items, d);
     return 0;
 }

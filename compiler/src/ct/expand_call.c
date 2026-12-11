@@ -6,6 +6,7 @@
 #include "multi_item.h"
 #include "rest.h"
 #include "sema/resolve.h"
+#include "sema/scope.h"
 #include "sema/sema.h"
 
 /* e20: the one entry that turns a `fn @` call's result into HIR for the
@@ -555,8 +556,11 @@ int ct_expand_call(Sema *s, Expansion *x) {
             return 1;
     } else if (run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
         return 1;
-
     }
+    {
+    HirScope *saved_def = s->ct_defsite;
+
+    s->ct_defsite = (x->fn->unit ? x->fn->unit->scope : NULL);
     if (v && v->k == CV_TOKEN) {
         rc = build_token_result(s, x, v, want, qcat, binds, nbinds, at);
     } else if (v && v->k == CV_TYPE) {
@@ -585,6 +589,8 @@ int ct_expand_call(Sema *s, Expansion *x) {
         sema_diag(s, SEV_ERROR, 605, at, 0,
                   "compile-time function '%s' returns a %s value in %s position",
                   fn_name(s, x->fn), ctv_kind_name(v->k), ct_parse_cat_name(want));
+    }
+    s->ct_defsite = saved_def;
     }
     return rc;
 }

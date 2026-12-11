@@ -15,9 +15,7 @@ static const char *one_name(Sema *s, const Node *ty) {
 }
 
 /* The refinements of spec/lib/meta.md §5.8; `token` is the unrefined form. */
-int ct_rest_cat_ast(Sema *s, const Node *ty) {
-    const char *n = one_name(s, ty);
-
+int ct_cat_from_name(const char *n) {
     if (!n)
         return CT_REST_NONE;
     if (strcmp(n, "token") == 0)
@@ -39,23 +37,43 @@ int ct_rest_cat_ast(Sema *s, const Node *ty) {
     return CT_REST_NONE;
 }
 
+const char *ct_cat_name(int cat) {
+    if (cat == CT_REST_TOKEN) return "token";
+    if (cat == PC_EXPR) return "expr";
+    if (cat == PC_TYPE) return "type";
+    if (cat == PC_STMT) return "stmt";
+    if (cat == PC_ITEM) return "decl";
+    if (cat == PC_PATTERN) return "pattern";
+    if (cat == PC_BLOCK) return "block";
+    if (cat == PC_IDENT) return "ident";
+    return NULL;
+}
+
+int ct_rest_cat_ast(Sema *s, const Node *ty) {
+    return ct_cat_from_name(one_name(s, ty));
+}
+
 bool ct_rest_is(const HirDef *param) {
     return param && param->kind == DK_PARAM && (param->flags & DF_REST);
 }
 
 int ct_rest_cat(Sema *s, const HirDef *param) {
-    if (!s || !ct_rest_is(param) || !param->ast || !param->ast->a)
+    int c;
+
+    if (!s || !ct_rest_is(param))
         return CT_REST_NONE;
-    return ct_rest_cat_ast(s, param->ast->a);
+    if (param->ast && param->ast->a)
+        return ct_rest_cat_ast(s, param->ast->a);
+    c = CT_CAT_FLAGS_GET(param->flags2);
+    return c != CT_REST_NONE ? c : CT_REST_NONE;
 }
 
-/* The written type is the authoritative category, but a parameter that came
- * through an interface has no AST: `token` is the one category that survives,
- * because it IS a type.  Refinements (expr, ident, ...) do not. */
+/* A parameter that came through an interface has no AST.  The category is
+ * stored in flags2 by the reader; failing that, `token` is the one category
+ * that survives because it IS a type. */
 static int cat_from_type(Sema *s, const Type *t) {
     const HirDef *d;
     const char *n;
-
 
     if (!t || t->kind != TY_ADT || !t->decl)
         return CT_REST_NONE;
@@ -66,12 +84,27 @@ static int cat_from_type(Sema *s, const Type *t) {
     return n && strcmp(n, "token") == 0 ? CT_REST_TOKEN : CT_REST_NONE;
 }
 
+static int cat_from_hirty(Sema *s, const HirTy *t) {
+    const char *n;
+
+    if (!t || t->kind != HT_NAME || !t->def || !t->def->name)
+        return CT_REST_NONE;
+    n = intern_str(s->in, t->def->name, NULL);
+    return n && strcmp(n, "token") == 0 ? CT_REST_TOKEN : CT_REST_NONE;
+}
+
 int ct_param_cat(Sema *s, const HirDef *param) {
+    int c;
+
     if (!s || !param || param->kind != DK_PARAM)
         return CT_REST_NONE;
     if (param->ast && param->ast->a)
         return ct_rest_cat_ast(s, param->ast->a);
-    return cat_from_type(s, param->ty);
+    c = CT_CAT_FLAGS_GET(param->flags2);
+    if (c != CT_REST_NONE)
+        return c;
+    c = cat_from_hirty(s, param->as.local.ty);
+    return c != CT_REST_NONE ? c : cat_from_type(s, param->ty);
 }
 
 void ct_rest_check(Sema *s, HirDef *fn) {

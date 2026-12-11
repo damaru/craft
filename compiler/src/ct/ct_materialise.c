@@ -77,6 +77,22 @@ static int mat_str(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out)
     return MAT_OK;
 }
 
+/* A unit enum variant is a value: materialise it as the reference to the
+ * variant definition, typed as its enum.  Payload variants are refused. */
+static int mat_enum(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out) {
+    const HirDef *en = v->as.agg.def;
+    HirExpr *e;
+
+    if (!en || en->kind != DK_ENUM || v->as.agg.variant >= en->as.en.variants.n)
+        return MAT_REFUSED;
+    if (en->as.en.variants.v[v->as.agg.variant]->as.variant.payload.n)
+        return MAT_REFUSED;
+    e = lit_new(s, HX_DEF, at, ty_adt(tctx, en, NULL, 0, NULL, 0, NULL, 0));
+    e->def = en->as.en.variants.v[v->as.agg.variant];
+    out->out_expr = e;
+    return MAT_OK;
+}
+
 /* CV_BYTES carries the raw bytes in .as.s; CV_ARRAY and CV_SLICE carry CV_INT
    elements with the u8 width.  Only the u8 width is a byte array. */
 static int bytes_of(const CtVal *v, const uint8_t **src, size_t *n, bool *slice) {
@@ -159,6 +175,8 @@ int ct_materialise(Sema *s, const CtVal *v, HirScope *scope, Expansion *out) {
     }
     case CV_STR:
         return mat_str(s, tctx, v, at, out);
+    case CV_ENUM:
+        return mat_enum(s, tctx, v, at, out);
     case CV_BYTES:
     case CV_SLICE:
     case CV_ARRAY:

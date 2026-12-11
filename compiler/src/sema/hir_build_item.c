@@ -308,10 +308,11 @@ static void push(Sema *s, HirDefs *ds, HirDef *d) {
     ds->v = v;
 }
 
-/* An item-level call to an intrinsic (`meta.static_assert(...);`) expands where
- * it stands.  Only registered intrinsics take this path; a call to an ordinary
- * `fn @` keeps its current handling.  Returns 1 when expanded (DST receives the
- * items), 0 when the call is not an intrinsic, -1 after a diagnostic. */
+/* An item-level call expands where it stands when its callee is a `fn @`:
+ * a registered intrinsic (`meta.static_assert(...);`) or an ordinary macro
+ * returning a `decl` quote.  Returns 1 when expanded (DST receives the
+ * items), 0 when the callee is not a compile-time function, -1 after a
+ * diagnostic. */
 static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
                             HirDefs *dst) {
     HirDef *callee;
@@ -320,7 +321,14 @@ static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
     if (!s || !call || call->kind != NK_CALL || !s->hooks.expand || ct_expand_ctfn_active())
         return 0;
     callee = ct_intrinsic_callee(s, sc, call->a);
-    if (!callee)
+    if (!callee) {
+        HirExpr *ce = hir_expr(s, sc, UINT32_MAX, call->a);
+
+        if (ce && (ce->kind == HX_DEF || ce->kind == HX_QUAL) &&
+            ce->def && ce->def->kind == DK_CTFN)
+            callee = ce->def;
+    }
+    if (!callee || callee->kind != DK_CTFN)
         return 0;
     memset(&x, 0, sizeof x);
     x.pos_kind = CT_POS_ITEM;

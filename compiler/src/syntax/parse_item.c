@@ -105,9 +105,15 @@ const Node *p_fn(Parser *p, bool pub) {
         n->flags |= NF_CT;
     if (p_accept_kw(p, KW_UNSAFE))
         n->flags |= NF_UNSAFE;
-    if (p_peek(p)->kind != TK_IDENT)
-        p_unexpected(p, "a function name");
-    n->name = p_ident(p);
+    /* `fn $name(...)` in a quote: keep the splice node so substitution can
+     * give the item its name.  NK_FN.e is otherwise unused. */
+    if (p_peek(p)->kind == TK_SPLICE) {
+        n->e = p_splice(p);
+    } else {
+        if (p_peek(p)->kind != TK_IDENT)
+            p_unexpected(p, "a function name");
+        n->name = p_ident(p);
+    }
     {
         bool head_params = generics_ahead(p) && p->close;
 
@@ -371,6 +377,8 @@ const Node *p_item_body(Parser *p, bool pub) {
 
     p_check_foreign_word(p, p_peek(p));
 
+    if (p_peek(p)->kind == TK_SPLICE)
+        return p_splice(p);
     if (p_at_kw(p, KW_FN))
         return p_fn(p, pub);
     if (p_at_kw(p, KW_STRUCT))

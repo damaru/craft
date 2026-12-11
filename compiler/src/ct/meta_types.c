@@ -57,6 +57,19 @@ static const HirDef *bare_generic(const HirTy *ht) {
 /* The std/meta declaration of NAME, for the result structure's `def` (member
  * access) and for TypeKind/ParamKind values.  NULL when the front end could
  * not declare it (see the header comment of std/meta.sc). */
+static bool is_meta_unit(const char *rel) {
+    const char *p;
+
+    if (!rel)
+        return false;
+    if (strcmp(rel, "meta.sc") == 0)
+        return true;
+    p = strstr(rel, "std/meta.sc");
+    /* `include("../../std/meta.sc")` keeps the written path as the module's
+       rel, so compare the tail, not just the canonical spelling. */
+    return p && (p == rel || p[-1] == '/') && p[11] == 0;
+}
+
 static HirDef *meta_decl(Sema *s, const char *name) {
     Sym sym = intern(s->in, name, strlen(name));
 
@@ -66,7 +79,7 @@ static HirDef *meta_decl(Sema *s, const char *name) {
 
         if (!m || !m->unit || !m->rel)
             continue;
-        if (strcmp(m->rel, "std/meta.sc") != 0 && strcmp(m->rel, "meta.sc") != 0)
+        if (!is_meta_unit(m->rel))
             continue;
         /* A unit loaded from its interface keeps its public names in the
          * export scope, not in unit->items. */

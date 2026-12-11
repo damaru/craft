@@ -50,6 +50,7 @@ struct Sema {
     struct HygEntry *hyg; uint32_t nhyg, caphyg;
     struct Module **mods; uint32_t nmods, capmods;
     struct HirScope *prelude;
+    struct HirScope *ct_defsite;    /* definition-site scope while an expansion result is built */
     struct Module *unit_stack[64]; uint32_t nunit_stack;
 };
 
