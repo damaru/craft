@@ -267,6 +267,31 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
         sub.consts = ap.c; sub.nconsts = ap.nc;
         return ty_subst(tc->tctx, tgt, &sub);
     }
+    /* A use of an enum type must leave its variant payloads elaborated: the
+       ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it.  A
+       parameter annotated `Option(i32)` reaches this path without going
+       through `tc_item_enum`, which is the only other place that elaborates
+       them, so `o or 0` on such a parameter used to see a void payload. */
+    if (d->kind == DK_ENUM) {
+        HirDef *en = (HirDef *)d;
+        HirUnit *u0 = tc->unit;
+
+        /* The payloads mention the enum's own parameters, so they must be
+           elaborated in the DECLARING unit or `ty_param_index` picks the
+           wrong index (Err's bool payload became the type parameter `T`). */
+        tc->unit = en->unit;
+        for (uint32_t i = 0; i < en->as.en.variants.n; i++) {
+            HirDef *v = en->as.en.variants.v[i];
+
+            for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++) {
+                HirTy *p = v->as.variant.payload.v[k];
+
+                if (p && !p->ty)
+                    (void)elab(tc, p, TYOF_LOCAL);
+            }
+        }
+        tc->unit = u0;
+    }
     return ty_adt(tc->tctx, d, ap.t, ap.nt, ap.r, ap.nr, ap.c, ap.nc);
 }
 

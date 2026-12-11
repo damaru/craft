@@ -23,7 +23,7 @@
  * and the analogous `Some(v) => v, None => return None` for Option.  The
  * result type of the function is compared with the operand first (Q169): the
  * identity case builds no requirement call at all.  Otherwise the error is
- * converted through the prelude `ErrorFrom` requirement (spelled `ErrFrom` in
+ * converted through the prelude `ErrFrom` requirement (spelled `ErrFrom` in
  * the specification), and a missing satisfaction is E505 at the `?`.
  *
  * A `?` inside a defer body is rejected by stmt.c's scan_expr with E300
@@ -276,7 +276,7 @@ static HirTy *tyarg_of(Tc *tc, const Type *t, Pos at) {
     return h;
 }
 
-/* `ErrorFrom(E, F).from_err(f)`, typed E.  The satisfaction is asked of the
+/* `ErrFrom(E, F).from_err(f)`, typed E.  The satisfaction is asked of the
    host first; until D13 installs the level-0 host, this local scan of the
    loaded units supplies the same exact-type answer so the conversion can be
    exercised end to end.  A miss is E505 at the `?`. */
@@ -351,7 +351,7 @@ static HirExpr *convert_err(Tc *tc, HirExpr *arg, const Type *f,
         ty_str_buf(tc->tctx, ty_prune(e), es, sizeof es);
         ty_str_buf(tc->tctx, ty_prune(f), fs, sizeof fs);
         (void)tc_err(tc, at, E_505,
-                     "no satisfaction for ErrorFrom('%s', '%s') at '?'", es, fs);
+                     "no satisfaction for ErrFrom('%s', '%s') at '?'", es, fs);
     }
     return call;
 }

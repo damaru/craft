@@ -67,7 +67,7 @@ void prelude_wk_fill(Sema *s, WellKnown *wk) {
     wk->req_zeroable = wk_decl(s, WK_ZEROABLE, "Zeroable");
     wk->req_integer = wk_decl(s, WK_INTEGER, "Integer");
     wk->req_drop = wk_decl(s, WK_DROP, "Drop");
-    wk->req_errfrom = wk_decl(s, WK_ERRFROM, "ErrorFrom");
+    wk->req_errfrom = wk_decl(s, WK_ERRFROM, "ErrFrom");
     wk->req_partial_eq = wk_decl(s, WK_PARTIALEQ, "PartialEq");
     wk->req_partial_ord = wk_decl(s, WK_PARTIALORD, "PartialOrd");
     wk->req_index = wk_decl(s, WK_INDEX, "Index");

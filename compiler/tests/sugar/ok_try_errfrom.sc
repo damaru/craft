@@ -1,8 +1,8 @@
 // q: Q126
-// A differing error type converts through the prelude ErrorFrom
+// A differing error type converts through the prelude ErrFrom
 // requirement satisfied by a local item (spec/errors.md §2.2).
 struct AppErr { code: i32 }
-satisfy ErrorFrom(AppErr, u8) {
+satisfy ErrFrom(AppErr, u8) {
     const from_err = (e: u8) -> AppErr => AppErr { code: e as i32 };
 }
 fn h() -> Result(i32, u8) { return Result.Ok(2); }

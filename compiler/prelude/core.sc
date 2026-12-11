@@ -34,7 +34,7 @@ pub requirement DerefMut(T: type) { }
 pub requirement Index(T: type) { }
 pub requirement IndexMut(T: type) { }
 pub requirement AsSlice(T: type) { }
-pub requirement ErrorFrom(T: type, E: type) { }
+pub requirement ErrFrom(E: type, F: type) { }
 pub requirement Integer(T: type) { }
 
 pub fn box(T: type, value: T) -> own(T);

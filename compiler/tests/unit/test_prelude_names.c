@@ -21,7 +21,7 @@ static const char *const reqs[] = {
     "Copy", "Zeroable", "Eq", "PartialEq", "Ord", "PartialOrd",
     "Iterator", "IntoIterator", "Hash", "Send", "Sync", "Drop",
     "Deref", "DerefMut", "Index", "IndexMut", "AsSlice",
-    "ErrorFrom", "Integer", NULL
+    "ErrFrom", "Integer", NULL
 };
 
 int main(void) {
