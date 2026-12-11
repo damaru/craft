@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -179,10 +180,39 @@ static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_pat
     return rc;
 }
 
-/* The archive built by mk/runtime.mk, wherever this tree keeps it. */
-static char *rt_archive(const Paths *p) {
+/* The C compiler: --cc wins, then the environment the build systems set
+   (SAFEC_CC for this driver, CC for the usual convention), then `cc`. */
+static const char *build_cc(const Options *o) {
+    const char *cc = o->cc && *o->cc ? o->cc : NULL;
+
+    if (!cc || !*cc)
+        cc = getenv("SAFEC_CC");
+    if (!cc || !*cc)
+        cc = getenv("CC");
+    return cc && *cc ? cc : "cc";
+}
+
+/* An explicit runtime directory, set by the test and CI drivers so a
+   configuration links the archive built beside its own binary. */
+static char *rt_lib_env(void) {
+    const char *dir = getenv("SAFEC_RT_LIB");
     char *path;
 
+    if (!dir || !*dir)
+        return NULL;
+    path = fs_join(dir, "libsafec.a");
+    if (fs_is_regular(path))
+        return path;
+    free(path);
+    return NULL;
+}
+
+/* The archive built by mk/runtime.mk, wherever this tree keeps it. */
+static char *rt_archive(const Paths *p) {
+    char *path = rt_lib_env();
+
+    if (path)
+        return path;
     if (!p)
         return NULL;
     path = fs_join(p->root, "build/libsafec.a");
@@ -298,7 +328,7 @@ static void print_cc(CcRun *r, int rc) {
 static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
                          const char *incdir, const char *archive,
                          const char *out) {
-    const char *cc = o->cc && *o->cc ? o->cc : "cc";
+    const char *cc = build_cc(o);
     size_t base = 8 + o->ncc_flags;
 
     for (uint32_t u = 0; u < n; u++) {
@@ -595,7 +625,7 @@ int cmd_build(Session *s) {
     paths_free(&paths);
 
     {
-        const char *cc = o->cc && *o->cc ? o->cc : "cc";
+        const char *cc = build_cc(o);
         char *name = unit_name(o->files[0]);
         /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I, incdir,
            cpath, archive, -o, out, NULL */

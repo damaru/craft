@@ -7,6 +7,13 @@
 # builds from clean in its own build directory and runs `make test`.  One
 # configuration uses -j4 to catch missing rule dependencies.  Exits non-zero
 # on the first failing configuration; prints one ok/FAIL line per one.
+#
+# The native area (§ native slice) compiles SafeC to C, links libsafec.a and
+# runs the result.  It runs once, in the first configuration, with that
+# configuration's binary (SAFEC), compiler (SAFEC_CC) and runtime archive
+# (SAFEC_RT_LIB), so `--only gcc` exercises it with gcc and `--only clang`
+# with clang instead of whichever compiler `cc` happens to name.  The other
+# configurations skip it on purpose: they would only repeat the same checks.
 
 set -u
 
@@ -46,6 +53,7 @@ for cc in $compilers; do
 done
 
 parallel_done=0
+native_done=0
 fail=0
 
 for cc in $compilers; do
@@ -64,13 +72,35 @@ for cc in $compilers; do
             jobs=
         fi
 
+        cfg_ok=1
         # shellcheck disable=SC2086
-        if make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs test \
+        if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs test \
             >"$ROOT/.ci-$cc-$cfg.log" 2>&1; then
+            cfg_ok=0
+        fi
+
+        # The native area needs the runtime archive built with the same
+        # compiler and a safec binary that can find it.  SAFEC_RT_LIB points
+        # the driver at $(B)/libsafec.a, SAFEC_CC at this configuration's cc.
+        if [ "$cfg_ok" -eq 1 ] && [ "$native_done" -eq 0 ]; then
+            native_done=1
+            if ! { make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" libsafec &&
+                   SAFEC="$ROOT/$b/safec" SAFEC_RT_LIB="$ROOT/$b" \
+                   SAFEC_CC="$cc" SAFEC_REPO="$REPO" \
+                   sh "$ROOT/tests/run.sh" native; } \
+                >"$ROOT/.ci-$cc-$cfg-native.log" 2>&1; then
+                cfg_ok=0
+            fi
+        fi
+
+        if [ "$cfg_ok" -eq 1 ]; then
             printf 'ok %s %s\n' "$cc" "$cfg"
         else
             printf 'FAIL %s %s\n' "$cc" "$cfg"
             tail -n 20 "$ROOT/.ci-$cc-$cfg.log"
+            if [ -f "$ROOT/.ci-$cc-$cfg-native.log" ]; then
+                tail -n 20 "$ROOT/.ci-$cc-$cfg-native.log"
+            fi
             fail=1
             break 2
         fi

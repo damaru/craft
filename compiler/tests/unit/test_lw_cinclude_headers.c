@@ -199,7 +199,7 @@ int main(void) {
     CHECK(!cinc_header_supported(s, "unistd.h"));
 
     for (uint32_t i = 0; i < nh; i++) {
-        char src[512];
+        char src[8192];
         HirUnit *u;
         HirDef *alias;
         Module *m;
