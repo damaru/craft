@@ -103,6 +103,9 @@ static bool place_write(Tc *tc, const HirExpr *e, Pos at) {
         return base_write(tc, e->a, at);
     case HX_INDEX:
     case HK_INDEX_BI:
+        /* Same rule as assign.c: a write into an element needs a writable
+           base, so follow the base rather than trusting the index node. */
+        return base_write(tc, e->a, at);
     case HK_TEMP:
         return true;
     default:

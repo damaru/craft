@@ -123,6 +123,10 @@ static bool place_ok(Tc *tc, const HirExpr *e, Pos at) {
         return base_ok(tc, e->a, at);
     case HX_INDEX:
     case HK_INDEX_BI:
+        /* An index place is writable only when its base is: recurse through
+           the same predicate instead of assuming every nested index is a
+           mutable place (which accepted writes through a shared base). */
+        return base_ok(tc, e->a, at);
     case HK_TEMP:
         return true;
     default:
