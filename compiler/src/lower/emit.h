@@ -66,6 +66,15 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s);
    block is required to have a tail. */
 bool emit_block_value(EmitCx *cx, const HirBlock *b, const char *target);
 
+/* Value-position `if`/`match` (language.md §7.7, §8.4).  C has no expression
+   form for a block, so the value is hoisted: this emits `T t_n;` at the
+   current indent, fills it through emit_if/emit_match with that target, and
+   returns the temp's C name for the caller to use.  NULL for any other
+   expression (the caller keeps its existing path) or when the value cannot be
+   lowered.  Only meaningful in a statement context (return, let, assign); a
+   nested use inside an argument or an operand is still E600-slice. */
+const char *emit_hoist_value(EmitCx *cx, const HirExpr *e);
+
 /* n12: if/else.  e is HX_IF.  target NULL emits it as a statement; otherwise
    each branch's block is emitted through emit_block_value so exactly one
    assignment to target happens and an else-if chain nests. */

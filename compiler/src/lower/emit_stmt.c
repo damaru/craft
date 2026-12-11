@@ -1,5 +1,8 @@
 #include "lower/emit.h"
 
+#include <stdio.h>
+#include <string.h>
+
 #include "lower/ctype.h"
 #include "syntax/ast.h"
 
@@ -51,14 +54,59 @@ static bool is_agg_lit(uint32_t k) {
     return k == HX_ARRAY || k == HX_TUPLE;
 }
 
+
+/* Value-position `if`/`match` (language.md §7.7, §8.4): C has no expression
+   form for a block, so hoist into a temp declared here and filled by the
+   branch emitters, then let the caller use the temp's name.  Returns NULL for
+   any other expression, so callers keep their existing path. */
+const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *v;
+    uint32_t k;
+    char nm[32];
+    char *keep;
+    const Type *ty;
+    const char *decl = NULL, *tn = NULL;
+
+    if (!cx || !e)
+        return NULL;
+    v = e;
+    k = lv_expr_kind(v);
+    if (k != HX_IF && k != HX_MATCH)
+        return NULL;
+    ty = lv_expr_type(v);
+    snprintf(nm, sizeof nm, "t_%u", cx->ntemp++);
+    if (lv_ty_kind(ty) == TY_TUPLE)
+        tn = ctype_tuple_typedef(w, ty);
+    else
+        decl = ctype_of_decl(w, ty, nm);
+    if (!tn && !decl)
+        return NULL;
+
+    ind(cx);
+    cw_printf(w, CW_FUNCS, "%s", tn ? tn : decl);
+    if (tn)
+        cw_printf(w, CW_FUNCS, " %s", nm);
+    cw_printf(w, CW_FUNCS, ";\n");
+    if (!(k == HX_IF ? emit_if(cx, v, nm) : emit_match(cx, v, nm)))
+        return NULL;
+
+    keep = arena_alloc(cx->arena, strlen(nm) + 1);
+    memcpy(keep, nm, strlen(nm) + 1);
+    return keep;
+}
+
 static bool emit_let(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
     const HirDef *d = lv_pat_def(lv_stmt_pat(s));
     const Type *ty;
     const char *nm, *decl = NULL, *tn = NULL;
+    const char *hoisted_init = NULL;
 
     if (!d)
         return stmt_unsupported(cx, s);
+    if (lv_stmt_init(s))
+        hoisted_init = emit_hoist_value(cx, lv_stmt_init(s));
     nm = emit_name(cx, d);
     ty = lv_def_type(d);
     if (lv_ty_kind(ty) == TY_TUPLE) {
@@ -83,7 +131,9 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         const HirExpr *init = lv_stmt_init(s);
 
         cw_printf(w, CW_FUNCS, " = ");
-        if (is_agg_lit(lv_expr_kind(init))) {
+        if (hoisted_init) {
+            cw_printf(w, CW_FUNCS, "%s", hoisted_init);
+        } else if (is_agg_lit(lv_expr_kind(init))) {
             if (!emit_agg_init(cx, init, CW_FUNCS)) {
                 cw_printf(w, CW_FUNCS, ";\n");
                 return false;
@@ -103,6 +153,28 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
 
     if (!op)
         return stmt_unsupported(cx, s);
+    {
+        /* `z = if c { a } else { b };`  The right-hand side is a value form
+           with no C expression spelling, so it is hoisted into a temp before
+           the assignment.  Only for a side-effect-free place on the left
+           (Q81 requires the place subexpressions to be evaluated first, and a
+           local name is not evaluated at all). */
+        uint32_t k = lv_expr_kind(lv_stmt_cond(s));
+        const char *hoisted = NULL;
+
+        if (op[0] == '=' && op[1] == 0 &&
+            (k == HX_LOCAL || k == HX_DEF || k == HX_QUAL))
+            hoisted = emit_hoist_value(cx, lv_stmt_init(s));
+        if (hoisted) {
+            ind(cx);
+            if (!emit_expr(cx, lv_stmt_cond(s))) {
+                cw_printf(w, CW_FUNCS, ";\n");
+                return false;
+            }
+            cw_printf(w, CW_FUNCS, " = %s;\n", hoisted);
+            return true;
+        }
+    }
     ind(cx);
     if (!emit_expr(cx, lv_stmt_cond(s))) {
         cw_printf(w, CW_FUNCS, ";\n");
@@ -120,6 +192,15 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
 static bool emit_return(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
 
+    if (lv_stmt_cond(s)) {
+        const char *hoisted = emit_hoist_value(cx, lv_stmt_cond(s));
+
+        if (hoisted) {
+            ind(cx);
+            cw_printf(w, CW_FUNCS, "return %s;\n", hoisted);
+            return true;
+        }
+    }
     ind(cx);
     cw_printf(w, CW_FUNCS, "return");
     if (lv_stmt_cond(s)) {
