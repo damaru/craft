@@ -5,6 +5,7 @@
 
 #include "ct.h"
 #include "sema/sema.h"
+#include "expand_call.h"
 
 static int hook_eval_const(Sema *s, HirDef *def, const CtVal **out) {
     return ct_eval_const(s, def, out);
@@ -14,8 +15,12 @@ static int hook_eval_len(Sema *s, const HirExpr *e, uint64_t *out) {
     return ct_eval_u64(s, e, out);
 }
 
-/* M2d installs the constant and length hooks; eval_when and expand are added
- * by the expansion pass (d13/d14). */
+static int hook_expand(Sema *s, Expansion *x) {
+    return ct_expand_call(s, x);
+}
+
+/* M2d installs the constant and length hooks; e20 adds expansion (the
+ * expression-position call site drives it). */
 void ct_install(Sema *s) {
     SemaHooks h;
 
@@ -24,6 +29,7 @@ void ct_install(Sema *s) {
     h = (SemaHooks){ 0 };
     h.eval_const = hook_eval_const;
     h.eval_len = hook_eval_len;
+    h.expand = hook_expand;
     sema_set_hooks(s, &h);
     ct_register_builtins();
     ct_register_target();

@@ -7,6 +7,7 @@
 #include "scope.h"
 #include "hir_int.h"
 #include "ct/ct.h"
+#include "ct/expand_call.h"
 #include "syntax/parser.h"
 
 static HirExpr *mk(Sema *s, uint32_t kind, const Node *n) {
@@ -196,11 +197,31 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
     case NK_IDENT:
     case NK_PATH:
         return name_expr(s, sc, n);
-    case NK_CALL:
+    case NK_CALL: {
+        HirExpr *callee;
+
         e = mk(s, HX_CALL, n);
         e->a = hir_expr(s, sc, seq, n->a);
         build_list(s, sc, seq, &n->list, &e->list);
+        callee = e->a;
+        if (s->hooks.expand && !ct_expand_ctfn_active() && callee &&
+            (callee->kind == HX_DEF || callee->kind == HX_QUAL) && callee->def &&
+            callee->def->kind == DK_CTFN) {
+            Expansion x;
+
+            memset(&x, 0, sizeof x);
+            x.pos_kind = CT_POS_EXPR;
+            x.call = n;
+            x.fn = callee->def;
+            x.scope = sc;
+            x.seq = seq;
+            x.unit = sc->unit;
+            if (s->hooks.expand(s, &x) == 0 && x.out_expr)
+                return x.out_expr;
+            return mk(s, HX_ERR, n);
+        }
         return e;
+    }
     case NK_BINARY:
         /* Plain `or` is parsed as BIN_LOR with NF_SUGAR; `||` has no flag.
            The sugar node keeps its own kind so check_or can tell them apart. */

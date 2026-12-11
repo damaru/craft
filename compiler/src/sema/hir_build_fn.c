@@ -6,6 +6,7 @@
 #include "scope.h"
 #include "ast_view.h"
 #include "ct/rest.h"
+#include "ct/expand_call.h"
 
 static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     HirGenerics g;
@@ -47,7 +48,7 @@ static bool ct_only_type(Sema *s, const HirTy *t) {
 }
 
 static void check_rt_types(Sema *s, HirDef *d, HirScope *sc) {
-    if (sc->unit && sc->unit->provided)
+    if ((sc->unit && sc->unit->provided) || d->kind == DK_CTFN)
         return;
     for (uint32_t i = 0; i < d->as.fn.params.n; i++)
         if (ct_only_type(s, d->as.fn.params.v[i]->as.local.ty))
@@ -103,8 +104,15 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
 
     if (n->b)
         d->as.fn.ret = hir_type(s, fn_scope, n->b);
-    if (n->c)
+    if (n->c) {
+        bool prev = ct_expand_ctfn_active();
+
+        if (is_ct)
+            ct_expand_ctfn(true);
         d->as.fn.body = hir_block(s, fn_scope, n->c);
+        if (is_ct)
+            ct_expand_ctfn(prev);
+    }
     check_rt_types(s, d, sc);
     return d;
 }

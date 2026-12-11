@@ -1,0 +1,25 @@
+#ifndef SC_CT_EXPAND_CALL_H
+#define SC_CT_EXPAND_CALL_H
+
+/* M2e e20: the expansion driver.  One entry interprets the result of a
+   `fn @` call in the position that asked for it.  The pos_kind values are
+   the ones stored in Expansion.pos_kind; no such enum existed before this
+   file, so the numbering is fixed here. */
+#include "ct.h"
+
+typedef enum CtPos {
+    CT_POS_EXPR = 0,
+    CT_POS_TYPE,
+    CT_POS_STMT,
+    CT_POS_ITEM
+} CtPos;
+
+int  ct_expand_call(Sema *, Expansion *);
+
+/* A `fn @` body is compile-time code: a call to another `fn @` there is a
+   value, not a place to splice.  hir_build_fn brackets the body with this
+   so the expression-position call site leaves it alone. */
+void ct_expand_ctfn(bool on);
+bool ct_expand_ctfn_active(void);
+
+#endif

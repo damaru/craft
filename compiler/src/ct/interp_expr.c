@@ -114,6 +114,18 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     case HX_DURATION:
         *out = ctv_int(cx, (int64_t)e->lit.u.dur_ms, 64, false);
         return 0;
+    case HX_QUOTE: {
+        /* A quote is a token value until the expansion driver parses it in
+           the category of the position (or of the declared result type). */
+        CtVal *v = ctv_new(cx, CV_TOKEN);
+
+        v->as.tok.node = e->ast;
+        v->as.tok.cat = 0;
+        v->as.tok.hyg = e->hyg;
+        v->as.tok.pos = e->pos;
+        *out = v;
+        return 0;
+    }
     case HX_LOCAL:
     case HX_DEF: {
         const CtVal *v;
