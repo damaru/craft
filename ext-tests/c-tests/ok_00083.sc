@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00083.c
 // tags: portable c99 needs-cpp
+// review: ok
 // c-note: CALL(FUN, ...) becomes plain calls
 fn one(a: i32) -> i32 {
     if (a != 1) { return 1; }

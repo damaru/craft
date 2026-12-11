@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00090.c
 // tags: portable c89
+// review: ok
 var a: [3]i32 = [0, 1, 2];
 fn main() -> i32 {
     if (a[0] != 0) { return 1; }

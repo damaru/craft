@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00087.c
 // tags: portable c89
+// review: ok
 struct S { fptr: () -> i32 }
 fn foo() -> i32 {
     return 0;

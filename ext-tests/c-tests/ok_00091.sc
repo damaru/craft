@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00091.c
 // tags: portable c89
+// review: ok
 struct S_00091 { v: i32, sub: [2]i32 }
 var a: [1]S_00091 = [S_00091 { v: 1, sub: [2, 3] }];
 fn main() -> i32 {

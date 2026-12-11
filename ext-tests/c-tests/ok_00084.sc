@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00084.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: ARGS(...) becomes the plain argument list
 fn none() -> i32 {
     return 0;
