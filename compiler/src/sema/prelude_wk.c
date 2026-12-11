@@ -80,7 +80,7 @@ void prelude_wk_fill(Sema *s, WellKnown *wk) {
     wk->req_deref = wk_decl(s, WK_DEREF, "Deref");
     wk->req_deref_mut = wk_decl(s, WK_DEREFMUT, "DerefMut");
     wk->req_iterator = wk_decl(s, WK_ITERATOR, "Iterator");
-    wk->req_into_iter = wk_decl(s, WK_INTOITER, "IntoIterator");
+    wk->req_into_iter = wk_decl(s, WK_INTOITER, "IntoIter");
 
     some = variant_decl(s, wk->option, "Some");
     none = variant_decl(s, wk->option, "None");

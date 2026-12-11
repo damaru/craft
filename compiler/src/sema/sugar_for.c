@@ -14,11 +14,11 @@
 
    Any other operand type goes through the level-0 satisfaction host: when the
    type satisfies Iterator(I, T) it is the iterator, otherwise it must satisfy
-   IntoIterator(C, I) with Iterator(I, T).  The two requirements are queried
+   IntoIter(C, I) with Iterator(I, T).  The two requirements are queried
    with their spec arity (iterated type, item type); before M4 installs the
    full tables a missing chain is E505, and the diagnostic says which step is
    missing.  Q185's failed-`where` fall-through is a property of the query:
-   SAT_NOMATCH and SAT_WHERE_FAILED both continue to IntoIterator.
+   SAT_NOMATCH and SAT_WHERE_FAILED both continue to IntoIter.
 
    The binder type is the element type; loop.c then checks the body in the
    scope the builder already created for it. */
@@ -65,7 +65,7 @@ static SatResult query_one(Tc *tc, const void *req, const Type *arg,
 }
 
 /* Resolve the whole Q185 chain.  `into_yield`, when given, receives the
-   iterator type when IntoIterator matched but the Iterator(I, T) step did
+   iterator type when IntoIter matched but the Iterator(I, T) step did
    not, so the caller can name the broken link. */
 static SatResult resolve_iter(Tc *tc, const Type *ty,
                               const Type *const **out_args, const void **out_sat,
@@ -189,7 +189,7 @@ static const Type *not_iterable(Tc *tc, HirStmt *st, const Type *it) {
     ty_str_buf(tc->tctx, it, ts, sizeof ts);
     return tc_err(tc, st->e->pos, E_505,
                   "type '%s' is not iterable: no satisfaction of Iterator or "
-                  "IntoIterator (Q185 chain unavailable at M3)", ts);
+                  "IntoIter (Q185 chain unavailable at M3)", ts);
 }
 
 static const Type *chain_broken(Tc *tc, HirStmt *st, const Type *it,
@@ -199,7 +199,7 @@ static const Type *chain_broken(Tc *tc, HirStmt *st, const Type *it,
     ty_str_buf(tc->tctx, it, cs, sizeof cs);
     ty_str_buf(tc->tctx, iter, is, sizeof is);
     return tc_err(tc, st->e->pos, E_505,
-                  "type '%s' satisfies IntoIterator yielding '%s', but '%s' "
+                  "type '%s' satisfies IntoIter yielding '%s', but '%s' "
                   "is not an Iterator (Q185 chain unavailable at M3)",
                   cs, is, is);
 }

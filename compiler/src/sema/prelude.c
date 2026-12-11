@@ -236,7 +236,7 @@ int prelude_load(Sema *s) {
 
 static const char *const wk_names[WK_COUNT] = {
     "Option", "Some", "None", "Result", "Ok", "Err", "ErrFrom", "Copy", "Zeroable", "Drop",
-    "PartialEq", "Eq", "PartialOrd", "Ord", "Iterator", "IntoIterator", "Index", "IndexMut",
+    "PartialEq", "Eq", "PartialOrd", "Ord", "Iterator", "IntoIter", "Index", "IndexMut",
     "Deref", "DerefMut", "AsSlice", "Hash", "Integer", "Send", "Sync", "Task", "Cancelled"
 };
 

@@ -105,7 +105,7 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
 /* ---- for ---- */
 
 /* `for x in e` is resolved by D12's sugar_for.c: the built-in range, array,
-   slice and str forms, then the Iterator/IntoIterator query of Q185.  The
+   slice and str forms, then the Iterator/IntoIter query of Q185.  The
    binder and the iterable are typed there; the body follows in check_for. */
 
 const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {

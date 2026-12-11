@@ -59,7 +59,7 @@ operator, `HX_INDEX`, `HX_SLICEOP`, `HX_CALL` whose callee is an `HX_MEMBER`
 `for x in e` stays `HS_FOR` with its iterable typed in place; a range iterable
 keeps `HX_OTHER`/`NK_RANGE` and is typed by `check_for_iter` without being
 rewritten into an `Iterator.next()` loop. Q185 (`Iterator(T, ?)` then
-`IntoIterator(T, ?)` then `Iterator(I, ?)`) is honoured for *checking*, so a
+`IntoIter(T, ?)` then `Iterator(I, ?)`) is honoured for *checking*, so a
 user `satisfy` chain is verified, but no iterator protocol calls are emitted.
 
 Reason: the rewrite is the loop/control-flow lowering that M5's SIR builder owns
