@@ -464,7 +464,16 @@ static bool simple_bound(const HirExpr *e) {
 /* HK_VIEW: `base[lo..hi]` and `base[lo..=hi]`.  The check runs before the
    pointer is formed, so an inverted or out-of-range range traps at its own
    source position; `..hi` starts at 0, `lo..` ends at the base length, and
-   `..=hi` makes the upper bound exclusive with hi + 1. */
+   `..=hi` makes the upper bound exclusive with hi + 1.
+
+   A bound that is not a place or a literal may have an effect (`s[f()..g()]`),
+   and the check, the pointer and the length all name it.  Such bounds are
+   hoisted into `size_t` temporaries inside a GCC/clang statement expression,
+   so each is evaluated exactly once.  A statement expression is used rather
+   than statement-level temporaries because this file is an expression
+   renderer: a bound can appear arbitrarily deep in an expression, and
+   hoisting it to a `{ ... }` block would require restructuring the whole call
+   path.  Every C compiler the driver runs (gcc, clang) supports `({ ... })`. */
 static const char *view_read(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *base = lv_expr_a(e);
@@ -499,9 +508,31 @@ static const char *view_read(EmitCx *cx, const HirExpr *e) {
     default:
         return NULL;
     }
-    if ((lo && !simple_bound(lo)) || (hi && !simple_bound(hi)))
-        return NULL;
     incl = lv_expr_view_inclusive(e);
+    ct = ctype_of(w, rt);
+    if (!ct)
+        return NULL;
+    if ((lo && !simple_bound(lo)) || (hi && !simple_bound(hi))) {
+        char lo_n[32], hi_n[32];
+        const char *lo_e = lo ? emit_text(cx, lo) : "0u";
+        const char *hi_e = hi ? emit_text(cx, hi) : len_s;
+        unsigned id = cx->ntemp++;
+
+        if (!lo_e || !hi_e)
+            return NULL;
+        snprintf(lo_n, sizeof lo_n, "sc_sl%u_lo", id);
+        snprintf(hi_n, sizeof hi_n, "sc_sl%u_hi", id);
+        cw_include(w, "safec_bounds.h", true);
+        hi_x = incl ? s_fmt(w, "((%s) + 1u)", hi_n) : hi_n;
+        chk = s_fmt(w, "sc_slice_check(%s, %s, 1u, (size_t)(%s), %s)",
+                    lo_n, hi_x, len_s, loc_args(cx, e));
+        ptr = bk == TY_ARRAY ? s_fmt(w, "(%s) + %s", b, lo_n)
+                             : s_fmt(w, "(%s).ptr + %s", b, lo_n);
+        return s_fmt(w,
+                     "({ size_t %s = (size_t)(%s); size_t %s = (size_t)(%s); "
+                     "(%s){ .ptr = (%s, %s), .len = (%s - %s) }; })",
+                     lo_n, lo_e, hi_n, hi_e, ct, chk, ptr, hi_x, lo_n);
+    }
     lo_s = lo ? sub(cx, lo) : "0u";
     if (!lo_s)
         return NULL;
@@ -515,9 +546,6 @@ static const char *view_read(EmitCx *cx, const HirExpr *e) {
                 lo_s, hi_x, len_s, loc_args(cx, e));
     ptr = bk == TY_ARRAY ? s_fmt(w, "(%s) + (size_t)(%s)", b, lo_s)
                          : s_fmt(w, "(%s).ptr + (size_t)(%s)", b, lo_s);
-    ct = ctype_of(w, rt);
-    if (!ct)
-        return NULL;
     return s_fmt(w, "((%s){ .ptr = (%s, %s), .len = (%s - (size_t)(%s)) })",
                  ct, chk, ptr, hi_x, lo_s);
 }
