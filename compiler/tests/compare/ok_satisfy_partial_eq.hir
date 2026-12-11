@@ -1,0 +1,7 @@
+struct Point
+  x : i32
+  y : i32
+fn eq(a: Point, b: Point) -> bool
+  return (reqcall PartialEq.equals (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
+fn ne(a: Point, b: Point) -> bool
+  return (unop ! (reqcall PartialEq.equals (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool) : bool

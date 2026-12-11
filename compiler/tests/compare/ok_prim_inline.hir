@@ -1,0 +1,17 @@
+enum Color
+  variant Red
+  variant Green
+fn ints(a: i32, b: i32) -> bool
+  return (binop && (binop && (binop && (binop && (binop == (local a copy) : i32 (local b copy) : i32) : bool (binop < (local a copy) : i32 (local b copy) : i32) : bool) : bool (binop <= (local a copy) : i32 (local b copy) : i32) : bool) : bool (binop > (local a copy) : i32 (local b copy) : i32) : bool) : bool (binop >= (local a copy) : i32 (local b copy) : i32) : bool) : bool
+fn floats(a: f32, b: f32) -> bool
+  return (binop && (binop && (binop && (binop && (binop == (local a copy) : f32 (local b copy) : f32) : bool (binop < (local a copy) : f32 (local b copy) : f32) : bool) : bool (binop <= (local a copy) : f32 (local b copy) : f32) : bool) : bool (binop > (local a copy) : f32 (local b copy) : f32) : bool) : bool (binop >= (local a copy) : f32 (local b copy) : f32) : bool) : bool
+fn chars(a: char, b: char) -> bool
+  return (binop && (binop && (binop && (binop && (binop == (local a copy) : char (local b copy) : char) : bool (binop < (local a copy) : char (local b copy) : char) : bool) : bool (binop <= (local a copy) : char (local b copy) : char) : bool) : bool (binop > (local a copy) : char (local b copy) : char) : bool) : bool (binop >= (local a copy) : char (local b copy) : char) : bool) : bool
+fn bools(a: bool, b: bool) -> bool
+  return (binop == (local a copy) : bool (local b copy) : bool) : bool
+fn ptrs(a: ptr(i32), b: ptr(i32)) -> bool
+  return (binop && (binop && (binop && (binop && (binop == (local a copy) : ptr(i32) (local b copy) : ptr(i32)) : bool (binop < (local a copy) : ptr(i32) (local b copy) : ptr(i32)) : bool) : bool (binop <= (local a copy) : ptr(i32) (local b copy) : ptr(i32)) : bool) : bool (binop > (local a copy) : ptr(i32) (local b copy) : ptr(i32)) : bool) : bool (binop >= (local a copy) : ptr(i32) (local b copy) : ptr(i32)) : bool) : bool
+fn enums(a: Color, b: Color) -> bool
+  return (binop == (local a copy) : Color (local b copy) : Color) : bool
+fn fns(a: (i32) -> i32, b: (i32) -> i32) -> bool
+  return (binop == (local a copy) : (i32) -> i32 (local b copy) : (i32) -> i32) : bool

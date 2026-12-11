@@ -1,0 +1,5 @@
+struct Point
+  x : i32
+  y : i32
+fn cmp(r: ref(_, Point), b: Point) -> bool
+  return (reqcall PartialOrd.lt (local r copy) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
