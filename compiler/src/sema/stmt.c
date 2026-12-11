@@ -41,11 +41,37 @@ static bool diverges(const HirBlock *b);
 static void scan_expr(Tc *tc, HirExpr *e);
 static void scan_block(Tc *tc, HirBlock *b);
 
+/* Divergence of a value expression, used for match arms.  Only the shapes a
+   body actually reaches are recognised; anything else may fall through. */
+static bool expr_diverges(const HirExpr *e) {
+    uint32_t i;
+
+    if (!e)
+        return false;
+    if (e->kind == HX_BLOCK)
+        return diverges(e->block);
+    if (e->kind == HX_IF)
+        return e->c && expr_diverges(e->b) && expr_diverges(e->c);
+    if (e->kind == HX_MATCH) {
+        if (!e->arms || e->narms == 0)
+            return false;
+        for (i = 0; i < e->narms; i++)
+            if (!expr_diverges(e->arms[i].body))
+                return false;
+        return true;
+    }
+    return false;
+}
+
 static bool stmt_diverges(const HirStmt *st) {
     if (!st)
         return false;
     if (st->kind == HS_RETURN)
         return true;
+    /* A statement-position match diverts when every arm does; hir_build_stmt
+       keeps the match expression in st->e. */
+    if (st->kind == HS_MATCH)
+        return expr_diverges(st->e);
     if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE)
         return diverges(st->then);
     /* `if cond { ... } else { ... }` diverges when both branches do; without an

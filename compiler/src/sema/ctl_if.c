@@ -52,6 +52,9 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_BLOCK:
     case HS_UNSAFE:
         return block_diverges(tc, st->then);
+    case HS_MATCH:
+        /* hir_build_stmt keeps the match expression in st->e. */
+        return expr_diverges(tc, st->e);
     default:
         return false;
     }
@@ -77,6 +80,17 @@ static bool expr_diverges(Tc *tc, const HirExpr *e) {
         return e->c && expr_diverges(tc, e->b) && expr_diverges(tc, e->c);
     case HX_CALL:
         return call_diverges(tc, e);
+    case HX_MATCH: {
+        /* Every arm must divert, and there must be at least one; a match with
+           no arms cannot be typed anyway. */
+        uint32_t i;
+        if (!e->arms || e->narms == 0)
+            return false;
+        for (i = 0; i < e->narms; i++)
+            if (!expr_diverges(tc, e->arms[i].body))
+                return false;
+        return true;
+    }
     default:
         return false;
     }
