@@ -261,6 +261,24 @@ void cw_line(Cw *w, CwSec s, Pos p) {
     b->map_valid = true;
 }
 
+/* The file path and 1-based line/column a runtime check reports for p.  Falls
+   back to the display path when the writer has no source map (the unit-test
+   path), so the emitted literal is never NULL. */
+void cw_pos_loc(const Cw *w, Pos p, const char **file, unsigned *line,
+                unsigned *col) {
+    const char *path = w->sm ? srcmap_path(w->sm, p.file) : NULL;
+    LineCol lc = w->sm ? srcmap_linecol(w->sm, p) : (LineCol){1, 1};
+
+    if (path == NULL)
+        path = w->display_path;
+    if (file)
+        *file = path;
+    if (line)
+        *line = lc.line;
+    if (col)
+        *col = lc.col;
+}
+
 unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, const char *what) {
     LayoutChk *c;
     unsigned id = w->next_chk++;

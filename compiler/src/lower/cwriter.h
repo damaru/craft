@@ -18,6 +18,9 @@ void cw_printf(Cw *w, CwSec s, const char *fmt, ...);
 bool cw_once(Cw *w, const char *key);                        /* true the first time */
 void cw_include(Cw *w, const char *hdr, bool angle);         /* dedupe, keep first order */
 void cw_line(Cw *w, CwSec s, Pos p);                         /* #line N "file" when it changes */
+/* The path and 1-based line/column of p, for the file/line/col arguments a
+   runtime bounds check reports.  file is never NULL. */
+void cw_pos_loc(const Cw *w, Pos p, const char **file, unsigned *line, unsigned *col);
 unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, const char *what);  /* returns N */
 const LayoutChk *cw_checks(const Cw *w, size_t *n);
 Arena *cw_arena(const Cw *w);                              /* the writer's arena: expression text lives here */

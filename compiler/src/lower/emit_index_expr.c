@@ -293,7 +293,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     case HX_INDEX:
         return ex_index(cx, e);
     default:
-        if (k == HK_INDEX_BI || k == HK_FIELD_TUPLE)
+        if (k == HK_INDEX_BI || k == HK_FIELD_TUPLE || k == HK_VIEW)
             return ex_index(cx, e);
         return NULL;
     }
@@ -361,6 +361,18 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
 
 /* ---- index ---- */
 
+/* The `file, line, col` tail every runtime check takes, read from the access
+   site so a trap names the source position rather than an empty location. */
+static const char *loc_args(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const char *file;
+    unsigned line, col;
+
+    cw_pos_loc(w, lv_expr_pos(e), &file, &line, &col);
+    return s_fmt(w, "%s, %uu, %uu",
+                 cstr_bytes(w, (const uint8_t *)file, strlen(file)), line, col);
+}
+
 static const char *index_text(EmitCx *cx, const HirExpr *key, const char *len) {
     Cw *w = cx->w;
     const char *ix, *fn;
@@ -381,6 +393,22 @@ static bool simple_place(const HirExpr *e) {
     uint32_t k = lv_expr_kind(e);
 
     return k == HX_LOCAL || k == HX_DEF || k == HX_QUAL;
+}
+
+/* Slice and str indexing use the shared runtime check, not the generated
+   per-kind chelp_index helper, so the source position is reported and the
+   check is the same one a slice range uses.  A signed index is converted to
+   size_t by the call, which maps a negative value above len; the check then
+   traps exactly as it does for an index past the end. */
+static const char *checked_index(EmitCx *cx, const HirExpr *e,
+                                 const char *len) {
+    Cw *w = cx->w;
+    const char *ix = sub(cx, lv_expr_b(e));
+
+    if (!ix)
+        return NULL;
+    cw_include(w, "safec_bounds.h", true);
+    return s_fmt(w, "sc_index_check(%s, %s, %s)", ix, len, loc_args(cx, e));
 }
 
 static const char *index_read(EmitCx *cx, const HirExpr *e) {
@@ -404,11 +432,94 @@ static const char *index_read(EmitCx *cx, const HirExpr *e) {
     case TY_STR:
         if (!simple_place(base))
             return NULL;
-        call = index_text(cx, key, s_fmt(w, "(%s).len", b));
+        call = checked_index(cx, e, s_fmt(w, "(%s).len", b));
         return call ? s_fmt(w, "(%s).ptr[%s]", b, call) : NULL;
     default:
         return NULL;                  /* a user Index/IndexSet, or an untyped base */
     }
+}
+
+/* A range bound is spelled in the check, the pointer offset and the length,
+   so it must not carry an effect that would run three times.  A place or a
+   literal (or a negated literal) is safe; anything else falls through to the
+   E600-slice path rather than silently evaluating it more than once. */
+static bool simple_bound(const HirExpr *e) {
+    uint32_t k = lv_expr_kind(e);
+
+    switch (k) {
+    case HX_INT:
+    case HX_CHAR:
+    case HX_BOOL:
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL:
+        return true;
+    case HX_UNARY:
+        return lv_expr_op(e) == UN_NEG && simple_bound(lv_expr_a(e));
+    default:
+        return false;
+    }
+}
+
+/* HK_VIEW: `base[lo..hi]` and `base[lo..=hi]`.  The check runs before the
+   pointer is formed, so an inverted or out-of-range range traps at its own
+   source position; `..hi` starts at 0, `lo..` ends at the base length, and
+   `..=hi` makes the upper bound exclusive with hi + 1. */
+static const char *view_read(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *base = lv_expr_a(e);
+    const HirExpr *lo = lv_expr_view_lo(e), *hi = lv_expr_view_hi(e);
+    const Type *bt, *rt;
+    const char *b, *lo_s, *hi_s, *len_s, *hi_x, *ptr, *chk, *ct;
+    bool incl;
+    uint64_t n;
+    TyKind bk;
+
+    if (!base)
+        return NULL;
+    bt = lv_expr_type(base);
+    rt = lv_expr_type(e);
+    bk = lv_ty_kind(bt);
+    b = sub(cx, base);
+    if (!b)
+        return NULL;
+    switch (bk) {
+    case TY_ARRAY:
+        if (!lv_ty_len_val(bt, &n))
+            return NULL;
+        len_s = s_fmt(w, "%" PRIu64 "u", n);
+        break;
+    case TY_SLICE:
+    case TY_SLICE_MUT:
+    case TY_STR:
+        if (!simple_place(base))
+            return NULL;
+        len_s = s_fmt(w, "(%s).len", b);
+        break;
+    default:
+        return NULL;
+    }
+    if ((lo && !simple_bound(lo)) || (hi && !simple_bound(hi)))
+        return NULL;
+    incl = lv_expr_view_inclusive(e);
+    lo_s = lo ? sub(cx, lo) : "0u";
+    if (!lo_s)
+        return NULL;
+    hi_s = hi ? sub(cx, hi) : len_s;
+    if (!hi_s)
+        return NULL;
+    hi_x = incl ? s_fmt(w, "(((size_t)(%s)) + 1u)", hi_s)
+                : s_fmt(w, "((size_t)(%s))", hi_s);
+    cw_include(w, "safec_bounds.h", true);
+    chk = s_fmt(w, "sc_slice_check((size_t)(%s), %s, 1u, (size_t)(%s), %s)",
+                lo_s, hi_x, len_s, loc_args(cx, e));
+    ptr = bk == TY_ARRAY ? s_fmt(w, "(%s) + (size_t)(%s)", b, lo_s)
+                         : s_fmt(w, "(%s).ptr + (size_t)(%s)", b, lo_s);
+    ct = ctype_of(w, rt);
+    if (!ct)
+        return NULL;
+    return s_fmt(w, "((%s){ .ptr = (%s, %s), .len = (%s - (size_t)(%s)) })",
+                 ct, chk, ptr, hi_x, lo_s);
 }
 
 const char *ex_index(EmitCx *cx, const HirExpr *e) {
@@ -430,6 +541,8 @@ const char *ex_index(EmitCx *cx, const HirExpr *e) {
 
         return b ? s_fmt(w, "(%s).f%u", b, lv_expr_op(e)) : NULL;
     }
+    case HK_VIEW:
+        return view_read(cx, e);
     default:
         if (lv_expr_kind(e) == HK_INDEX_BI)
             return index_read(cx, e);

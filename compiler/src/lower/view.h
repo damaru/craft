@@ -206,6 +206,9 @@ static inline bool lv_expr_bool(const HirExpr *e) {
 }
 
 const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n);   /* HX_MATCH arms */
+/* The source position of an expression, so a runtime check can name the file,
+   line and column of the access site. */
+static inline Pos lv_expr_pos(const HirExpr *e) { return e ? e->pos : (Pos){ 0, 0 }; }
 /* HX_BLOCK: the block a block expression carries.  The emitter needs it for
    if/match branches, which are block expressions in value position. */
 static inline const HirBlock *lv_expr_block(const HirExpr *e) { return e ? e->block : NULL; }
@@ -226,6 +229,25 @@ static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
 }
 
 const HirCore *lv_expr_core(const HirExpr *e);            /* HK_* payload, NULL for plain kinds */
+
+/* HK_VIEW: the range bounds and direction the typer recorded.  A missing
+   bound is an open end (`..hi` or `lo..`); the emitter substitutes 0 and the
+   sequence length. */
+static inline const HirExpr *lv_expr_view_lo(const HirExpr *e) {
+    const HirCore *c = lv_expr_core(e);
+
+    return (c && e->kind == HK_VIEW) ? c->u.view.lo : NULL;
+}
+static inline const HirExpr *lv_expr_view_hi(const HirExpr *e) {
+    const HirCore *c = lv_expr_core(e);
+
+    return (c && e->kind == HK_VIEW) ? c->u.view.hi : NULL;
+}
+static inline bool lv_expr_view_inclusive(const HirExpr *e) {
+    const HirCore *c = lv_expr_core(e);
+
+    return c && e->kind == HK_VIEW && c->u.view.inclusive;
+}
 /* HK_COERCE: the coercion kind and its operand, for the emitted float/int
    boundary conversions (n24's CO_STR_FROM_C included). */
 static inline uint32_t lv_expr_co_kind(const HirExpr *e) {
