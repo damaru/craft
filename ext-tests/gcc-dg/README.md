@@ -30,12 +30,13 @@ README.md   this file
 
 ## Status
 
-Trial batches 1-2 done: the first 10 `cpp` cases (19921210-1 …
-19990409-1) — 7 translated (PASS), 3 skip-only (pure
-preprocessor-error tests: 19951025-1, 19951227-1, 19960224-1).
-`__LINE__` cases (19990119-1, 19990409-1) pin the hand-resolved line
-number; `__LINE__` has no SafeC token. Next: the rest of `cpp`, then
-`format`.
+Trial batches 1-3 done: the first 30 `cpp` cases (19921210-1 …
+Wsignprom) — 18 translated (PASS), 11 skip-only (pure
+preprocessor-error/warning tests), 1 xfail (20000209-2: item-level
+`const` arrays hit E601 HX_ARRAY — the ct interpreter does not
+evaluate array literals yet). `__LINE__` cases pin the hand-resolved
+line number; `__LINE__` has no SafeC token. Next: the rest of `cpp`,
+then `format`.
 
 ## Running
 

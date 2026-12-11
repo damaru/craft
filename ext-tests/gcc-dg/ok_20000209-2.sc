@@ -1,0 +1,6 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/20000209-2.c
+// tags: portable c99 needs-cpp
+// xfail: E601 kind 20 (HX_ARRAY): the ct interpreter does not evaluate array literals yet, so the item-level const arrays cannot be checked; the same literals lower fine in var globals and fn-local consts
+// c-note: dg-do compile -Wall, distilled from glibc; tests preprocessor corner cases (rest args, so -pedantic-errors is off in C). NO_PAREN(rest...) rest passes its rest arguments through unchanged, and DEFINE_CATEGORY(category, items) pastes category into the name with the token-paste operator ##. Because items begins with (, the tokens "NO_PAREN items" form the call NO_PAREN(1, 2, 3,): the first invocation is split over lines and its items list ends with a trailing comma, so the rest arguments are 1, 2, 3 and an empty last one; the empty element's comma lands inside the brace initializer { 1, 2, 3, }, which C99 permits, so the array is still {1, 2, 3}. The second invocation DEFINE_CATEGORY(LC_CTYPE, (1, 2, 3)) expands the same way. ## pastes LC_COLLATE / LC_CTYPE into the names below, so each invocation defines one const int array of three elements.
+const _nl_value_type_LC_COLLATE: [3]i32 = [1, 2, 3];
+const _nl_value_type_LC_CTYPE: [3]i32 = [1, 2, 3];
