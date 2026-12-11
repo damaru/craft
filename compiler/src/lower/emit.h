@@ -120,6 +120,13 @@ bool emit_struct_lit(EmitCx *cx, const HirExpr *e);
    emit_type.c's layout; NULL for any other expression. */
 const char *ex_variant(EmitCx *cx, const HirExpr *e);
 
+/* n1b: struct/union literals and struct-field access in expression position.
+   Returns an arena-owned string, or NULL for a construct it does not claim.
+   `v.f` for a value base and `p->f` for a pointer base; a literal is a
+   compound literal with its fields in declaration order and omitted struct
+   fields zero-initialised. */
+const char *ex_struct(EmitCx *cx, const HirExpr *e);
+
 /* Emits the whole unit: the banner and runtime includes, type definitions
    (via emit_type_defs), user prototypes, then every function definition and
    global in declaration order.  Returns false with an E600-slice comment in

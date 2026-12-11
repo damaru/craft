@@ -316,10 +316,12 @@ void cw_write(Cw *w, FILE *out) {
     for (s = 0; s < CW_NSEC; s++) {
         if (s == CW_INCLUDES)
             write_incs(w, out);
-        if (s == CW_CHECKS)
-            write_checks(w, out);
         if (w->sec[s].n != 0)
             fwrite(w->sec[s].p, 1, w->sec[s].n, out);
+        /* A check names the tag and reads its fields, so it must follow the
+           CW_TYPES definitions, not precede them. */
+        if (s == CW_TYPES)
+            write_checks(w, out);
     }
 }
 

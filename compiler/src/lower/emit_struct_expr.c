@@ -1,0 +1,287 @@
+#include "lower/emit.h"
+
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "lower/ctype.h"
+#include "sema/types.h"
+#include "syntax/ast.h"
+
+/* n1b: struct and union literals and struct-field access in expression
+   position.  The text builder is deliberately self-contained: emit_type.c's
+   emit_struct_lit prints HX_LOCAL/HX_DEF through lv_def_text (the raw source
+   spelling), while the emitted C declares them through emit_name (l_p, p_p),
+   so it cannot render a field value or a member base here.  Atom syntax follows
+   its compound-literal convention: a plain decimal integer, the source float
+   text, and `(-x)` for a negation. */
+
+static const TyHost *host_of(const EmitCx *cx) {
+    return cx && cx->tctx ? tyctx_host(cx->tctx) : NULL;
+}
+
+static const char *sym_of(const EmitCx *cx, Sym s) {
+    if (!cx || !cx->tctx || s == 0)
+        return "";
+    return tyctx_sym_str(cx->tctx, s);
+}
+
+static const char *fmt(EmitCx *cx, const char *f, ...) {
+    char *s;
+    va_list ap, aq;
+    int n;
+
+    va_start(ap, f);
+    va_copy(aq, ap);
+    n = vsnprintf(NULL, 0, f, ap);
+    va_end(ap);
+    if (n < 0) {
+        va_end(aq);
+        return NULL;
+    }
+    s = arena_alloc(cx->arena, (size_t)n + 1);
+    vsnprintf(s, (size_t)n + 1, f, aq);
+    va_end(aq);
+    return s;
+}
+
+static bool pointerish(const Type *t) {
+    switch (lv_ty_kind(t)) {
+    case TY_PTR: case TY_REF: case TY_MUT: case TY_OWN: case TY_GC:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static const char *zero_text(const Type *t) {
+    switch (lv_ty_kind(t)) {
+    case TY_ADT: case TY_ARRAY: case TY_TUPLE: case TY_SLICE: case TY_STR:
+        return "{0}";
+    default:
+        return "0";
+    }
+}
+
+static const char *render(EmitCx *cx, const HirExpr *e);
+static const char *lit(EmitCx *cx, const HirExpr *e);
+static const char *member(EmitCx *cx, const HirExpr *e);
+
+static const char *def_name(EmitCx *cx, const HirExpr *e) {
+    const HirDef *d = lv_expr_def(e);
+    DefKind k;
+
+    if (!d)
+        return NULL;
+    k = lv_def_kind(d);
+    if (k == DK_LOCAL || k == DK_PARAM || k == DK_FN || k == DK_FOREIGN_FN ||
+        k == DK_CONST || k == DK_VAR)
+        return emit_name(cx, d);
+    return NULL;
+}
+
+static const char *render(EmitCx *cx, const HirExpr *e) {
+    uint32_t k;
+
+    if (!cx || !e)
+        return NULL;
+    k = lv_expr_kind(e);
+    switch (k) {
+    case HX_INT:
+        return fmt(cx, "%" PRIu64, lv_expr_u64(e));
+    case HX_FLOAT: {
+        const char *s = lv_expr_float(e);
+
+        return s ? arena_strndup(cx->arena, s, strlen(s)) : NULL;
+    }
+    case HX_BOOL:
+        return lv_expr_bool(e) ? "true" : "false";
+    case HX_CHAR:
+        return fmt(cx, "%u", (unsigned)lv_expr_char(e));
+    case HX_LOCAL:
+    case HX_DEF:
+        return def_name(cx, e);
+    case HX_QUAL:
+        if (lv_expr_a(e) != NULL && lv_expr_name(e) != 0)
+            return member(cx, e);
+        return def_name(cx, e);
+    case HX_MEMBER:
+        return member(cx, e);
+    case HX_STRUCTLIT:
+        return lit(cx, e);
+    case HX_UNARY:
+        if (lv_expr_op(e) == UN_NEG) {
+            const char *x = render(cx, lv_expr_a(e));
+
+            return x ? fmt(cx, "(-%s)", x) : NULL;
+        }
+        return NULL;
+    case HK_COERCE: {
+        uint32_t co = lv_expr_co_kind(e);
+
+        if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
+            return render(cx, lv_expr_co_operand(e));
+        return NULL;
+    }
+    default:
+        return NULL;
+    }
+}
+
+static bool field_index(const EmitCx *cx, const TyHost *h, const void *decl,
+                        uint32_t nf, const char *name, uint32_t *out) {
+    uint32_t i;
+
+    for (i = 0; i < nf; i++)
+        if (strcmp(name, sym_of(cx, h->field_name(h->self, decl, i))) == 0) {
+            *out = i;
+            return true;
+        }
+    return false;
+}
+
+/* A literal is a compound literal in declaration-field order.  A struct names
+   every field so an omitted one is explicitly zeroed; a union names only the
+   supplied ones, because a later designated member would overwrite the active
+   one. */
+static const char *lit(EmitCx *cx, const HirExpr *e) {
+    const Type *t = lv_expr_type(e);
+    const void *decl = lv_ty_adt_decl(t);
+    const TyHost *h = host_of(cx);
+    const HirExpr *const *vals;
+    const Sym *fnames;
+    const char *tag;
+    uint32_t flags, nv = 0, nfn = 0, nf, i, j;
+    bool uni, first = true;
+    Sb b;
+
+    if (!h || !decl || lv_ty_kind(t) != TY_ADT)
+        return NULL;
+    if (!h->flags || !h->nfields || !h->field_name)
+        return NULL;
+    flags = h->flags(h->self, decl, NULL);
+    if (!(flags & (ADF_STRUCT | ADF_UNION)))
+        return NULL;
+    tag = ctype_adt_tag(cx->w, t);
+    if (tag == NULL)
+        return NULL;
+    nf = h->nfields(h->self, t);
+    if (nf == 0)
+        return NULL;
+    vals = lv_expr_list(e, &nv);
+    fnames = lv_expr_fnames(e, &nfn);
+    if (nfn != nv || (!fnames && nv > nf))
+        return NULL;
+    for (j = 0; fnames && j < nv; j++) {
+        uint32_t dummy;
+
+        if (!field_index(cx, h, decl, nf, sym_of(cx, fnames[j]), &dummy))
+            return NULL;
+    }
+
+    uni = (flags & ADF_UNION) != 0;
+    sb_init(&b);
+    sb_printf(&b, "((%s){", tag);
+    for (i = 0; i < nf; i++) {
+        const char *fnm = sym_of(cx, h->field_name(h->self, decl, i));
+        const HirExpr *v = NULL;
+        const char *txt;
+
+        if (fnm[0] == 0) {
+            sb_free(&b);
+            return NULL;
+        }
+        if (fnames) {
+            for (j = 0; j < nv; j++)
+                if (strcmp(fnm, sym_of(cx, fnames[j])) == 0) {
+                    v = vals[j];
+                    break;
+                }
+        } else if (i < nv) {
+            v = vals[i];
+        }
+        if (v == NULL && uni)
+            continue;
+        txt = v ? render(cx, v) : NULL;
+        if (v && !txt) {
+            sb_free(&b);
+            return NULL;
+        }
+        sb_printf(&b, "%s .%s = ", first ? "" : ",", fnm);
+        if (txt)
+            sb_puts(&b, txt);
+        else
+            sb_puts(&b, zero_text(h->field ? h->field(h->self, t, i) : NULL));
+        first = false;
+    }
+    if (first) {
+        sb_free(&b);
+        return NULL;
+    }
+    sb_puts(&b, " })");
+    {
+        const char *r = arena_strndup(cx->arena, sb_str(&b), sb_len(&b));
+
+        sb_free(&b);
+        return r;
+    }
+}
+
+/* `v.f` for a value base, `p->f` for a base whose checked type is a pointer.
+   The name must be a declaration field, which keeps a method or a non-field
+   path out of this claim. */
+static const char *member(EmitCx *cx, const HirExpr *e) {
+    const HirExpr *base = lv_expr_a(e);
+    const char *name = sym_of(cx, lv_expr_name(e));
+    const Type *bt, *st;
+    const void *decl;
+    const TyHost *h = host_of(cx);
+    uint32_t nf, i;
+    bool ptr;
+    const char *btxt;
+    Sb b;
+    const char *r;
+
+    if (!base || name[0] == 0 || !h || !h->flags || !h->nfields || !h->field_name)
+        return NULL;
+    bt = lv_expr_type(base);
+    ptr = pointerish(bt);
+    st = ptr ? lv_ty_elem(bt) : bt;
+    if (lv_ty_kind(st) != TY_ADT)
+        return NULL;
+    decl = lv_ty_adt_decl(st);
+    if (!decl || !(h->flags(h->self, decl, NULL) & (ADF_STRUCT | ADF_UNION)))
+        return NULL;
+    nf = h->nfields(h->self, st);
+    for (i = 0; i < nf; i++)
+        if (strcmp(name, sym_of(cx, h->field_name(h->self, decl, i))) == 0)
+            break;
+    if (i == nf)
+        return NULL;
+    btxt = render(cx, base);
+    if (!btxt)
+        return NULL;
+    sb_init(&b);
+    sb_printf(&b, "(%s)%s%s", btxt, ptr ? "->" : ".", name);
+    r = arena_strndup(cx->arena, sb_str(&b), sb_len(&b));
+    sb_free(&b);
+    return r;
+}
+
+const char *ex_struct(EmitCx *cx, const HirExpr *e) {
+    if (!cx || !e)
+        return NULL;
+    switch (lv_expr_kind(e)) {
+    case HX_STRUCTLIT:
+        return lit(cx, e);
+    case HX_MEMBER:
+        return member(cx, e);
+    case HX_QUAL:
+        if (lv_expr_a(e) != NULL && lv_expr_name(e) != 0)
+            return member(cx, e);
+        return NULL;
+    default:
+        return NULL;
+    }
+}

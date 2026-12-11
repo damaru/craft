@@ -56,6 +56,8 @@ static void test_section_order(Arena *a) {
     CHECK(p != NULL && strstr(p, "TYPESFWD\n") == p);
     p = (char *)after(p, "TYPESFWD\n");
     CHECK(p != NULL && strstr(p, "TYPES\n") == p);
+    /* A layout check names the tag and its fields, so it must follow the
+       type definitions. */
     p = (char *)after(p, "TYPES\n");
     /* a layout assertion uses sizeof/_Alignof, so it follows the definitions */
     CHECK(p != NULL && strstr(p, "typedef char sc_layout_chk_0[") == p);

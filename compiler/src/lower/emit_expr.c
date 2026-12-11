@@ -465,7 +465,9 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
             return emit_name(cx, d);
-        return NULL;
+        /* A field of a value has no def of its own, so HX_QUAL with no def is
+           the member-access form; the struct emitter owns the text. */
+        return ex_struct(cx, e);
     }
     case HK_COERCE: {
         const HirExpr *op = lv_expr_co_operand(e);
@@ -499,6 +501,9 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         if (r)
             return r;
         r = ex_variant(cx, e);
+        if (r)
+            return r;
+        r = ex_struct(cx, e);
         if (r)
             return r;
         return NULL;
