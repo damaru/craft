@@ -97,8 +97,9 @@ qcheck:
 qindex:
 	QINDEX=1 sh tests/qcheck.sh
 
-test-cli: $(B)/safec
+test-cli: $(B)/safec libsafec
 	sh tests/cli/run.sh
+	bash tests/cli/build.sh
 
 test: test-unit test-conf test-cli
 	@echo "test: all targets passed ($^)"

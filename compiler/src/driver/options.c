@@ -119,6 +119,9 @@ M6_BOOL(strict_c, strict_c)
 M6_BOOL(no_line_directives, no_line_directives)
 M6_BOOL(f_disable_boundscheck, f_disable_boundscheck)
 M6_BOOL(keep_c, keep_c)
+M6_BOOL(emit_only, emit_only)
+M6_BOOL(run, run)
+M6_BOOL(verbose, verbose)
 M6_BOOL(demangle, demangle)
 M6_BOOL(link, link)
 M6_BOOL(no_link, no_link)
@@ -233,6 +236,7 @@ static const OptRow opt_table[] = {
     { "--math-binding", true, opt_math_binding, "select the math binding" },
     { "--emit", true, opt_emit_name, "select the code emitter" },
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
+    { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },
     { "--release", false, opt_release, "disable debug assertions" },
     { "--restrict", true, opt_restrict, "restrict=on|off" },
     { "--simd", true, opt_simd, "simd=portable|vector_size" },
@@ -248,6 +252,9 @@ static const OptRow opt_table[] = {
     { "--f-disable-boundscheck", false, opt_f_disable_boundscheck, "omit bounds checks" },
     { "--report", false, opt_report, "write a build report (--report[=FILE])" },
     { "--keep-c", false, opt_keep_c, "keep generated C" },
+    { "--run", false, opt_run, "build, then run the produced binary" },
+    { "-v", false, opt_verbose, "print the generated C path" },
+    { "--verbose", false, opt_verbose, "print the generated C path" },
     { "--demangle", false, opt_demangle, "demangle names on stdin or arguments" },
     { NULL, false, NULL, NULL },
 };

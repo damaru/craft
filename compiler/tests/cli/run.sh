@@ -100,7 +100,7 @@ expect_file "tab column position" "$TMP/err" "$TMP/tab.sc:2:2: error: E105: tabb
 for c in compile check; do
     expect_rc "$c command" 0 "$SAFEC" "$c" "$TMP/a.sc"
 done
-for c in build link test; do
+for c in link test; do
     expect_rc "$c unimplemented" 2 "$SAFEC" "$c" "$TMP/a.sc"
     expect_grep "$c message" "$TMP/err" "not implemented"
 done

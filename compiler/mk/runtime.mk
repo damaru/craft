@@ -5,10 +5,14 @@
 LIBSC := $(B)/libsafec.a
 RT_SRC := $(wildcard runtime/*.c)
 RT_OBJ := $(patsubst runtime/%.c,$(B)/rt/%.o,$(RT_SRC))
+# libsafec.a is linked into ordinary programs by `safec build`, so it must
+# not require the development sanitizer runtime.  Keep the instrumentation in
+# the compiler and its tests, not in the library handed to generated code.
+RT_CFLAGS := $(filter-out $(SAN),$(CFLAGS))
 
 $(B)/rt/%.o: runtime/%.c
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(RT_CFLAGS) -c $< -o $@
 
 $(LIBSC): $(RT_OBJ)
 	@mkdir -p $(@D)

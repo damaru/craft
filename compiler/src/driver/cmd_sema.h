@@ -5,5 +5,6 @@
 
 int cmd_check(Session *s);
 int cmd_compile(Session *s);
+int cmd_build(Session *s);
 
 #endif
