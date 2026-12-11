@@ -174,10 +174,13 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             return 0;
         }
         if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def) {
-            const CtIntrinsic *in = ct_intrinsic("", intern_str(cx->sema->in, e->a->def->name, NULL));
+            const char *nm = intern_str(cx->sema->in, e->a->def->name, NULL);
+            const CtIntrinsic *in = ct_intrinsic("", nm);
 
             if (!in)
-                in = ct_intrinsic("std/target", intern_str(cx->sema->in, e->a->def->name, NULL));
+                in = ct_intrinsic("std/target", nm);
+            if (!in)
+                in = ct_intrinsic("std/meta", nm);
             if (in) {
                 CtCall call;
 

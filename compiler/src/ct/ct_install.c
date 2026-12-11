@@ -1,3 +1,5 @@
+#include "meta_str.h"
+
 #include "ct_int.h"
 
 #include "ct.h"
@@ -24,4 +26,5 @@ void ct_install(Sema *s) {
     sema_set_hooks(s, &h);
     ct_register_builtins();
     ct_register_target();
+    ct_register_meta_str();
 }
