@@ -15,8 +15,8 @@ milestone. A milestone adds an area directory and tests to it, and nothing
 else. The runner, its libraries and its self-test are fixed after M0; later
 milestones extend only the test tree (`tests/<area>/...`), the mode table in
 `tests/lib/mode.sh` at their one designated task, and the Q-row due map
-(§14). A conformance test is any `ok_*`, `err_*` or `trap_*` entry in an area
-(§3), judged against `safec --json` output only (§5).
+(§14). A conformance test is any `ok_*`/`g_*`, `err_*` or `trap_*` entry in
+an area (§3), judged against `safec --json` output only (§5).
 
 The runner is driven from the Makefile: `make test-conf` runs the self-test
 (§12) and then the full suite.
@@ -52,7 +52,7 @@ sh tests/run.sh [-v] [-j N] [--root DIR] [--update] [--selftest] [AREA[/TEST]...
 ## 3. Areas and tests
 
 An **area** is a direct subdirectory of the root (default `tests`) that
-contains at least one `ok_*`, `err_*` or `trap_*` entry. A subdirectory with
+contains at least one `ok_*`/`g_*`, `err_*` or `trap_*` entry. A subdirectory with
 no such entries is not an area and is ignored entirely (no result lines, no
 error). The names `unit`, `lib`, `runner` and `cli` are never areas, even if
 they contain `ok_*` entries: `tests/unit/` holds C unit tests, `tests/lib/`
@@ -61,10 +61,11 @@ holds the runner libraries, `tests/runner/` holds the self-test (§12), and
 
 A **test** is one of:
 
-- `ok_NAME.sc`, `err_NAME.sc` or `trap_NAME.sc` — a single source file;
-- a directory `ok_NAME/`, `err_NAME/` or `trap_NAME/` whose entry point is
-  `main.sc` — a multi-unit test. The directory is passed to safec as `-I`, so
-  the units may `use` each other by bare name.
+- `ok_NAME.sc` (or `g_NAME.sc`), `err_NAME.sc` or `trap_NAME.sc` — a single
+  source file; `g_` is an alias of `ok_` used by the M2/M3 plan rows;
+- a directory `ok_NAME/` (or `g_NAME/`), `err_NAME/` or `trap_NAME/` whose
+  entry point is `main.sc` — a multi-unit test. The directory is passed to
+  safec as `-I`, so the units may `use` each other by bare name.
 
 The **test directory** of a file test is the directory containing the file;
 of a directory test, the directory itself. `// files:` paths (§7) always
@@ -144,7 +145,8 @@ themselves are checked only when a test lists them with `// note:` (§6).
 
 ## 6. Test kinds
 
-The `ok_`, `err_` and `trap_` prefixes fix the judgment:
+The `ok_`/`g_`, `err_` and `trap_` prefixes fix the judgment (`g_` is the
+`ok_` alias introduced for the M2/M3 plan rows):
 
 - **`ok_NAME`** — safec exits 0. There must be no `error`-severity
   diagnostic, and no `warning`-severity diagnostic other than those listed

@@ -67,7 +67,7 @@ list_tests() { # list_tests ROOT: "area/name<TAB>path<TAB>area_dir" lines
             done
             continue
         fi
-        for p in "$d"/ok_* "$d"/err_* "$d"/trap_*; do
+        for p in "$d"/ok_* "$d"/g_* "$d"/err_* "$d"/trap_*; do
             [ -e "$p" ] || continue
             if [ -d "$p" ]; then
                 [ -f "$p/main.sc" ] || continue

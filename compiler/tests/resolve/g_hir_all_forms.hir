@@ -1,0 +1,6 @@
+const N : i32 = (lit 3) : i32
+struct S
+  x : i32
+fn f(a: i32) -> i32
+  let (bind b : i32) : i32 = (binop + (local a copy) : i32 (def N) : i32) : i32
+  return (local b copy) : i32

@@ -100,7 +100,7 @@ prepare_tmp() { # prepare_tmp TMP: header plus copied // files:
 
 check_kind() { # check_kind TMP: dispatch on the test prefix
     case $NAME in
-    ok_*)   check_ok   "$1" "$1/hdr" ;;
+    ok_*|g_*) check_ok "$1" "$1/hdr" ;;
     err_*)  check_err  "$1" "$1/hdr" ;;
     trap_*) check_trap "$1" "$1/hdr" ;;
     *)      printf 'unknown test kind: %s\n' "$NAME"; return 1 ;;
