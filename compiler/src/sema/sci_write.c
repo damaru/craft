@@ -665,7 +665,7 @@ static SexpNode *section(W *w, const char *name, const Sn *recs) {
    captured and indented here to match the section layout. */
 static int write_decls(Sb *out, W *w, const HirUnit *u, Sn *decls) {
     Sb ct;
-    size_t i;
+    size_t i, k;
 
     sb_init(&ct);
     if (sci_write_ct_records(&w->cx, u, &ct) != 0) {
@@ -678,17 +678,17 @@ static int write_decls(Sb *out, W *w, const HirUnit *u, Sn *decls) {
         sexp_write_canonical(out, decls->v[i]);
         sb_putc(out, '\n');
     }
-    while (i < sb_len(&ct)) {
-        size_t start = i;
+    for (k = 0; k < sb_len(&ct);) {
+        size_t start = k;
 
-        while (i < sb_len(&ct) && sb_str(&ct)[i] != '\n')
-            i++;
-        if (i > start) {
+        while (k < sb_len(&ct) && sb_str(&ct)[k] != '\n')
+            k++;
+        if (k > start) {
             sb_puts(out, "  ");
-            sb_putn(out, sb_str(&ct) + start, i - start);
+            sb_putn(out, sb_str(&ct) + start, k - start);
             sb_putc(out, '\n');
         }
-        i++;
+        k++;
     }
     sb_puts(out, ")\n");
     sb_free(&ct);
