@@ -18,6 +18,12 @@
 #include "sema/tc.h"
 #include "sema/types.h"
 
+#include "driver/options.h"
+
+/* The driver's option set, read-only.  It had no `CliOpts` name of its own;
+   this alias keeps the emitter's entry-point signature free of `Options`. */
+typedef Options CliOpts;
+
 typedef struct HirUnit HirUnit;
 typedef struct HirExpr HirExpr;
 
@@ -44,6 +50,10 @@ typedef struct EmitCx {
 } EmitCx;
 
 bool emit_expr(EmitCx *cx, const HirExpr *e);
+/* Like emit_expr, but appends the expression to `sec` (CW_DATA for a global
+   initialiser).  On failure it writes the E600-slice trap expression into the
+   same section, so a caller that closes the statement gets valid C. */
+bool emit_expr_sec(EmitCx *cx, const HirExpr *e, CwSec sec);
 bool emit_block(EmitCx *cx, const HirBlock *b);
 bool emit_stmt(EmitCx *cx, const HirStmt *s);
 
@@ -70,6 +80,7 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target);
    The expression has type int and is not terminated; the caller supplies a
    semicolon in statement position. */
 void emit_unsupported(Cw *w, const HirExpr *e, int kind);
+void emit_unsupported_sec(Cw *w, const HirExpr *e, int kind, CwSec sec);
 
 /* The C spelling of a def: l_ locals, p_ parameters, a mangled name for
    functions, g_ globals, d_ anything else.  Stable within one EmitCx. */
@@ -86,5 +97,13 @@ bool emit_type_defs(EmitCx *cx, const HirUnit *u);
    construction (including a payload union).  Returns false on a construct this
    task does not spell yet. */
 bool emit_struct_lit(EmitCx *cx, const HirExpr *e);
+
+/* Emits the whole unit: the banner and runtime includes, type definitions
+   (via emit_type_defs), user prototypes, then every function definition and
+   global in declaration order.  Returns false with an E600-slice comment in
+   the generated C when a construct is unsupported; it never emits syntactically
+   invalid C in that case.  `opts` may be NULL; when set, --no-line-directives
+   turns the #line mapping off. */
+bool emit_unit(Cw *w, Tc *tc, const HirUnit *u, const CliOpts *opts);
 
 #endif

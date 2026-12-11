@@ -404,7 +404,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
     }
 }
 
-bool emit_expr(EmitCx *cx, const HirExpr *e) {
+bool emit_expr_sec(EmitCx *cx, const HirExpr *e, CwSec sec) {
     const char *s;
 
     if (!cx || !cx->w)
@@ -412,20 +412,28 @@ bool emit_expr(EmitCx *cx, const HirExpr *e) {
     bind_types(cx->w, cx->tc);
     s = ex(cx, e);
     if (!s) {
-        emit_unsupported(cx->w, e, e ? (int)lv_expr_kind(e) : -1);
+        emit_unsupported_sec(cx->w, e, e ? (int)lv_expr_kind(e) : -1, sec);
         return false;
     }
-    cw_printf(cx->w, CW_FUNCS, "%s", s);
+    cw_printf(cx->w, sec, "%s", s);
     return true;
 }
 
-void emit_unsupported(Cw *w, const HirExpr *e, int kind) {
+bool emit_expr(EmitCx *cx, const HirExpr *e) {
+    return emit_expr_sec(cx, e, CW_FUNCS);
+}
+
+void emit_unsupported_sec(Cw *w, const HirExpr *e, int kind, CwSec sec) {
     (void)e;
     if (!w)
         return;
     cw_include(w, "safec_trap.h", true);
-    cw_printf(w, CW_FUNCS,
+    cw_printf(w, sec,
               "/* E600-slice: unsupported construct (node kind %d) */ "
               "(sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
               kind);
+}
+
+void emit_unsupported(Cw *w, const HirExpr *e, int kind) {
+    emit_unsupported_sec(w, e, kind, CW_FUNCS);
 }

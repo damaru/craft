@@ -51,12 +51,24 @@ static inline uint32_t lv_def_flags(const HirDef *d) {
     return d ? d->flags : 0;
 }
 
+static inline Pos lv_def_pos(const HirDef *d) {
+    return d ? d->pos : (Pos){ 0, 0 };
+}
+
 static inline const HirUnit *lv_def_unit(const HirDef *d) {
     return d ? d->unit : NULL;
 }
 
 static inline const Type *lv_def_type(const HirDef *d) {
     return d ? d->ty : NULL;
+}
+
+/* A top-level const/var's initialiser, or NULL when it has none.  The checked
+   constant value lives in HirDef.as.cnst.cval; the emitter lowers the
+   expression form so the C text matches what the checker saw. */
+static inline const HirExpr *lv_def_init(const HirDef *d) {
+    return (d && (d->kind == DK_CONST || d->kind == DK_VAR))
+        ? d->as.cnst.init : NULL;
 }
 
 const char *lv_def_text(const TyCtx *tc, const HirDef *d);   /* interned spelling, "" for none */

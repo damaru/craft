@@ -331,6 +331,11 @@ void cw_set_model(Cw *w, const LayoutModel *m) {
     w->model = m;
 }
 
+void cw_set_line_directives(Cw *w, bool on) {
+    if (w)
+        w->line_directives = on;
+}
+
 const LayoutModel *cw_model(const Cw *w) {
     return w->model;
 }

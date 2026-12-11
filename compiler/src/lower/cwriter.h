@@ -20,6 +20,7 @@ unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, c
 const LayoutChk *cw_checks(const Cw *w, size_t *n);
 Arena *cw_arena(const Cw *w);                              /* the writer's arena: expression text lives here */
 void cw_set_model(Cw *w, const LayoutModel *m);            /* target widths for cint_get */
+void cw_set_line_directives(Cw *w, bool on);               /* the #line switch */
 const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
 void cw_set_tyctx(Cw *w, TyCtx *tc);                        /* ctype: ADT names and layout checks */
