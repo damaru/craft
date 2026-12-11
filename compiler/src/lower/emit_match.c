@@ -338,7 +338,11 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
         cw_printf(cx->w, CW_FUNCS, "%s: ;\n", next);
     }
 
-    if (!have_default && target) {
+    /* Emit the exhaustiveness trap even when the match is not in a value
+       position: a statement match with no default must not fall through, and
+       a noreturn call here also tells the C compiler that a function whose
+       body ends in an exhaustive match does not run off the end. */
+    if (!have_default) {
         cw_include(cx->w, "safec_trap.h", true);
         ind(cx);
         cw_printf(cx->w,

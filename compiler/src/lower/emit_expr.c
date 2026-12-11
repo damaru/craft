@@ -498,6 +498,9 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
 
         if (r)
             return r;
+        r = ex_variant(cx, e);
+        if (r)
+            return r;
         return NULL;
     }
     }
