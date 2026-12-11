@@ -23,8 +23,8 @@ pub requirement Eq(T: type) where PartialEq(T) { }
 pub requirement PartialEq(T: type) { }
 pub requirement Ord(T: type) where Eq(T), PartialOrd(T) { }
 pub requirement PartialOrd(T: type) where PartialEq(T) { }
-pub requirement Iterator(T: type) { }
-pub requirement IntoIterator(T: type) { }
+pub requirement Iterator(I: type, T: type) { }
+pub requirement IntoIterator(C: type, I: type) { }
 pub requirement Hash(T: type) { }
 pub requirement Send(T: type) { }
 pub requirement Sync(T: type) { }

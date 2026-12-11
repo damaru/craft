@@ -73,7 +73,8 @@ HirDef *prelude_prim(Sema *s, Sym name) {
             return d;
         }
     /* Q202: contextual type constructors, never ordinary names in a scope. */
-    if (strcmp(n, "vec") == 0 || strcmp(n, "mask") == 0) {
+    if (strcmp(n, "vec") == 0 || strcmp(n, "mask") == 0 ||
+        strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0) {
         d = hdef_new(s, DK_CTOR, name, (Pos){ 0, 0 }, NULL);
         d->flags |= DF_PRELUDE;
         scope_declare(sc, d);

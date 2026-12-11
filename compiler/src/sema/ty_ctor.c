@@ -265,6 +265,14 @@ static const Type *build_args(Tc *tc, HirTy *ht, CtorId id, HirTy *const *av, ui
             return t ? t : ty_err(tc->tctx);
         if (!elem_ok(tc, t, id, ht->pos))
             return ty_err(tc->tctx);
+        /* A view is already a borrow: `&view` stays a shared view and `^view`
+           an exclusive view, rather than a borrow of a view. */
+        if (t->kind == TY_SLICE) {
+            if (id == CT_REF)
+                return ty_slice(tc->tctx, r, t->elem, false);
+            if (id == CT_MUT)
+                return ty_slice(tc->tctx, r, t->elem, true);
+        }
         if (id == CT_REF)
             return ty_ref(tc->tctx, r, t);
         if (id == CT_MUT)
