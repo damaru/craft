@@ -104,14 +104,42 @@ and a `safec run` that builds into a temp dir and executes.
    definitions. Emitting the include is also the only way a `FILE *` obtained
    from one header stays compatible with a function declared in another.
 
-   **b. To SafeC's checker: a declaration-only translation.** `src/lower/
-   cdecl.c` produces a *SafeC-side* signature set for the same header — a
-   `TyCtx`-visible `HirDef`-like record per declaration: function prototypes
-   (including varargs), typedefs, `struct`/`enum`/`union` definitions with
-   their fields and values, and object declarations of the form
-   `extern TYPE name;`. This is what M3 type-checks `c.printf(...)` against and
-   what `use c = ...` makes visible qualified (§13.1, Q86: an unqualified
-   `cinclude` never brings a name into SafeC scope). It emits **no C text**.
+   **b. To SafeC's checker: a declaration table, not a parser.** The slice
+   does **not** write a C declaration parser. The specification already
+   mandates the artefact needed: `prelude/c99.sc` (Q73, **C99 library table**)
+   holds "one SafeC foreign declaration for each function that C99 clause 7
+   declares in a standard header, with the name of that header", and is
+   "exactly what `cinclude` produces for the C99 standard headers, written out
+   once". The slice ships the subset of that table its whitelisted headers
+   need (`printf`, `puts`, `putchar`, `FILE`, `size_t`, `int8_t`..`uint64_t`,
+   `malloc`, `free`, `memcpy`, `strlen`, `sqrt`, ...) using the §13.2 mapping
+   (`c_int`, `usize`, `ptr const c_char`, `<stdint.h>` types), and `cinclude`
+   resolves a name by looking it up there and recording which header to
+   include. M2f then replaces that hand-written subset with the generated full
+   table plus the real preprocessor and translator (its `f01`-`f11`:
+   `cinc_pp.c`, `cdecl_*.c`, `cmap_*`, `cmacro.c`) and the slice's entries are
+   deleted rather than maintained.
+
+   **Why the split is permanent, not a slice shortcut.** The specification
+   requires it. §13.3 **Declaration sources** (Q65): the output `#include`s
+   the header "in the same form (`<file>` for the bare form, `"file"` for the
+   quoted form) and in the same order as the `cinclude` calls, before any
+   generated declaration. The compiler emits no prototype of its own for the
+   name", and structs, enums and typedefs are "not re-emitted either". Source 2
+   extends the same rule to the C99 library: include the one standard header,
+   emit no prototype. Only *source 3* - a name no header and no standard table
+   declares - gets a generated C prototype. So the C backend never re-emits a
+   `cinclude`d declaration. What M2f adds is the **input** side: run the C99
+   preprocessor with the same `-I`/`-D`/`-U` and predefined macros as the build
+   compiler (Q67), translate every declaration by the §13.2/§13.3 mapping,
+   translate object-like macros per Q67, and check a hand-written declaration
+   against the header (E402). None of that changes what is emitted.
+
+   **What a later backend does.** LLVM and any other backend consume the same
+   foreign declarations (source 1/2 names arrive as opaque `HirDef`s carrying
+   `DF_CINCLUDE` and their exact C names) and must reach the C symbol with the
+   C ABI; they do not re-translate headers. The split is therefore permanent for
+   *every* backend, not only the C one.
 
    **c. Object-like macros.** `#define`s such as `EOF`, `CHAR_BIT` or
    `SEEK_SET` are not declarations, so (b) skips them by default. For the
@@ -241,11 +269,11 @@ Stage **N2 — foreign calls, headers, printf**
 | id | task |
 |---|---|
 | n20 | `extern "C"` declarations emitted as C prototypes; varargs support |
-| n21 | `cdecl.c`: the declaration-only C header translator (requirement 5) |
-| n22 | `cinclude`/`use c = cinclude(...)` wired through M2c's resolver |
+| n21 | `compiler/std/c99.sc` (or `prelude/c99.sc`): the hand-written subset of the Q73 C99 library table for the nine whitelisted headers; `cinclude` resolves names through it |
+| n22 | `cinclude`/`use c = cinclude(...)` wired through M2c's resolver: table lookup for the SafeC-visible declarations, `cw_include` for the emitted `#include`, qualified-only visibility (Q86) |
 | n23 | `cinclude(stdio.h)` → `printf`; `examples/printf_demo.sc` |
 | n24 | `str` as `{const char*, usize}` with literal and `cinclude` interop |
-| n25 | `tests/native` cases for each translated header |
+| n25 | `tests/native` cases per included header (a call through each of the nine), plus an `E600-slice` case for an unwhitelisted header |
 
 Gate for N2: the printf demo prints `hello, safec: 42` and exits 0, on gcc and clang.
 
