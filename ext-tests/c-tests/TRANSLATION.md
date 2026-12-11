@@ -12,6 +12,20 @@ no fall-through), `str`/arrays replace C character arrays, and `unsafe` +
 The program keeps the C program's behaviour: exit status 0 means the C test
 passed, and the `// run:` lines record the C test's `.expected` stdout.
 
+## Two levels of acceptance
+
+This directory has two gates, and they are not the same:
+
+* **`safec check`** — the area's mode today. A test passes when the checker
+  reports no errors. All 220 translations pass this.
+* **`safec build` + run** — the C emitter (`n3`/native slice). Measured
+  2026-12-11 at `6defc23`: **128 of 220 build**, 92 fail (73 `E600-slice`,
+  19 with a C compile error from the emitter). Do not switch the area's mode
+  to `run` until that number is at 220.
+
+The rest of this document is written for the first gate; see "Known gaps" for
+what blocks the second.
+
 ## File layout
 
 A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
@@ -32,9 +46,10 @@ A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
 * `run:` — one expected stdout line, repeatable; write them only when the C
   file has a non-empty `.c.expected`. The runner ignores `exit:`/`run:` in
   `check` mode and honours them when the area's mode becomes `run`.
-* `xfail:` — the file is translated but the compiler cannot check it yet; the
-  reason names the gap (see "Known gaps"). Drop the directive once the gap
-  closes and the test passes.
+* `xfail:` — the file is translated but the compiler cannot accept it yet,
+  either because the checker rejects the form (see "Translation-level gaps")
+  or because the emitter cannot lower it yet ("Emitter gaps"). The reason
+  names which. Drop the directive once the gap closes and the test passes.
 * `skip:` — no translation is possible; the reason says why. Prefer
   translating with `unsafe`/`ptr` over skipping.
 * `c-note:` — free text recording any place where the SafeC code had to be
@@ -56,7 +71,7 @@ that does not start with `//`.
 | `size_t` | `usize` |
 | `ptrdiff_t` | `isize` |
 | `float` / `double` | `f32` / `f64` |
-| `_Bool`, and `int` used as a predicate | `bool` |
+| `_Bool`, and `int` used as a predicate | `bool` for the predicate; but a `bool` **local or parameter** does not build yet (see "Emitter gaps"), so keep the value in an `i32` 0/1 where the test needs to name it |
 | `int a[5]` | `var a: [5]i32 = [...]` |
 | `int a[5][2]` | `var a: [5][2]i32 = [[..], [..]]` |
 | `enum E` | `enum E { A, B = 3 }` |
@@ -120,9 +135,15 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
 
 ## Pointers
 
-C raw pointers become `ptr T`, and every dereference, assignment through,
-pointer arithmetic and address-of-to-pointer cast lives inside an `unsafe`
-block, because SafeC checks those only in `unsafe`:
+C raw pointers become `ptr T`. **The checker accepts bare dereferences and
+`&x as ptr T`, but the C emitter cannot lower them yet** (`E600-slice`), and
+an explicit `unsafe { ... }` block is not typed at all (`E399 AST form 0 is
+not registered for HX_OTHER`). So pointer tests translate, check, and do not
+build.
+
+Write the translation in the shape the checker accepts today — no `unsafe`
+block, bare `*p`, `&x as ptr T`, `p = p + 1` — because that is the form the
+emitter will support first:
 
 ```c
 int x = 5, *p = &x; (*p)++; return x;
@@ -132,55 +153,81 @@ int x = 5, *p = &x; (*p)++; return x;
 fn main() -> i32 {
     var x: i32 = 5;
     var p: ptr i32 = null;
-    unsafe {
-        p = &x as ptr i32;
-        *p = *p + 1;
-    }
+    p = (&x) as ptr i32;
+    *p = *p + 1;
     return x;
 }
 ```
 
-`p[i]` → `unsafe { p[i] }`. `p++` → `p = p + 1`. `**pp` → two nested `unsafe`
-reads. `T *p = arr;` → `var p: ptr T = raw_ptr(arr);` (safe: `raw_ptr` takes
-the address of an array's first element). A pointer compared to `0`/`NULL`
-compares to `null`. Keep the `unsafe` blocks — do not swap in borrows
-(`&x`, `mut(x)`, `ref`) or `own`, that is the C-level translation.
+`p[i]` → `p[i]`. `p++` → `p = p + 1`. `**pp` → `**pp` (two derefs, no
+nesting of blocks). `T *p = arr;` → `var p: ptr T = raw_ptr(arr);` — the
+checker accepts `raw_ptr`, but the emitter currently emits a call to a
+non-existent `sc_F7raw_ptr`, so such a test builds only once that is fixed.
+A pointer compared to `0`/`NULL` compares to `null`. Keep `ptr` +
+dereferences; do not swap in borrows (`&x`, `mut(x)`, `ref`) or `own`, that
+is the C-level translation.
 
 ## Foreign code and the preprocessor
 
-`#include <stdio.h>` + `printf` become a hand-written foreign block:
+Prefer `cinclude` — it is the supported path and it emits the real
+`#include`, so the C declaration is authoritative:
+
+```sc
+use io = cinclude("stdio.h");
+...
+    io.printf("%d\n", v);
+```
+
+The supported header set is whatever `compiler/prelude/c99.sc` lists, and it
+is derived from that file, not duplicated: `stdio.h`, `stdlib.h`,
+`string.h`, `math.h`, `ctype.h`, `stdint.h`, `stdbool.h`, `stddef.h`,
+`limits.h`. Anything else is `E600-slice` and must be `// skip:`.
+
+An explicit `extern "C"` block also works for a small, hand-written subset:
 
 ```sc
 extern "C" {
-    fn printf(fmt: ptr const c_char, ...) -> c_int;
+    fn puts(s: ptr const c_char) -> c_int;
 }
-...
-    unsafe { printf("%d\n", v); }
 ```
 
-Declare only what the test uses (`puts`, `putchar`, `fputs`, `malloc`, `free`,
-`strlen`, `strcmp`, `memcpy`, `memset`, `exit`, `abort`, `sqrt`, ...). Use the
-spellings of the C99 table in `compiler/prelude/c99.sc` for the parameter
-types.
+Declare only what the test uses. Use the spellings of the C99 table in
+`compiler/prelude/c99.sc` for the parameter types.
 
 `#define NAME value` → `const NAME: T = value;`. A function-like macro becomes
 a plain `fn`. `#if`/`#ifdef` are resolved by hand: keep the branch that the
 C99 configuration takes and drop the rest, with a `c-note:`.
 
-## Known gaps (as of the current compiler)
+## Known gaps (measured 2026-12-11, master `6defc23`)
 
-The area mode is `check`, so a test passes when `safec check` reports no
-errors. These forms are not implemented yet and each needs `// xfail:` naming
-the gap:
+Two kinds of gap, and only the first belongs in a `// xfail:` or `// skip:`.
 
-* `unsafe` blocks — `E399 AST form 0 is not registered for HX_OTHER`. This
-  covers every pointer dereference, address-of cast and foreign call.
-* foreign (`extern "C"`) calls — same E399.
-* `goto` and labels — same E399.
+**Translation-level gaps** (the checker rejects these; mark them):
 
-Mark `// xfail:` only for a gap in this list. Anything else the checker
-rejects is a translation bug: fix the translation. If you find a new gap,
-report it in your summary instead of inventing a directive.
+* `unsafe { ... }` blocks — `E399 AST form 0 is not registered for HX_OTHER`.
+  This covers every explicit `unsafe` block, so translate pointer code without
+  one (see "Pointers").
+* `goto` — `E399`. Labels, `break label` and `continue label` **do** work
+  (verified: a labelled `while` with `continue label` builds and runs).
+
+**Emitter gaps** (the checker accepts these, `safec build` fails; mark them
+`// xfail: cannot lower yet` and keep the translation):
+
+* pointer dereference and `&x as ptr T` in any position — `E600-slice`
+* `sizeof(T)` / `alignof(T)` — `E600-slice` (both type-check)
+* `raw_ptr(arr)` — emits an undefined `sc_F7raw_ptr`
+* a local or parameter of type `bool` — the generated C uses `bool`/`true`
+  without including `<stdbool.h>`; translate bool results as `i32` 0/1 or
+  compare in place (`if (a < b)`), and `// xfail:` the ones that need a
+  `bool` local
+* `x as c_char` (and other `char`-involving casts) — emits an undefined
+  `sc_H4castGP4char…` helper
+* a file-scope aggregate initialiser — "initializer element is not constant"
+* `s[f()..g()]` — `E600-slice`; bounds must be places or literals
+
+Anything else the checker rejects is a translation bug: fix the translation.
+If you find a new gap, report it in your summary instead of inventing a
+directive.
 
 ## Running
 
