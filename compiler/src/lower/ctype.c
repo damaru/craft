@@ -296,11 +296,19 @@ static char *adt_name(Cw *w, const Type *t) {
     nm = tyctx_sym_str(tc, s);
     if (nm == NULL || nm[0] == 0)
         return NULL;
+    if (h->flags && (h->flags(h->self, t->decl, NULL) & ADF_OPAQUE))
+        return s_dup(w, nm);       /* a foreign type keeps the C name; the header declares it */
     m = mg_new(cw_arena(w));
     if (cw_unit_path(w) != NULL)
         mg_unit_path(m, cw_unit_path(w));
     mg_comp(m, MK_TYPE, nm);
     return (char *)mg_finish(m);
+}
+
+const char *ctype_adt_tag(Cw *w, const Type *t) {
+    if (w == NULL || t == NULL || t->kind != TY_ADT)
+        return NULL;
+    return adt_name(w, t);
 }
 
 static char *slice_typedef(Cw *w, const Type *elem) {
@@ -318,6 +326,51 @@ static char *slice_typedef(Cw *w, const Type *elem) {
                       ptr, name);
         }
     }
+    return name;
+}
+
+/* ---- named tuple typedef (n10a) ---- */
+
+static char *tuple_name(Cw *w, const Type *t) {
+    Buf b;
+    uint32_t i;
+
+    b_init(&b, w);
+    b_printf(&b, "sc_tuple_%u", t->n);
+    for (i = 0; i < t->n; i++) {
+        b_putc(&b, '_');
+        b_puts(&b, type_suffix(w, t->kids[i]));
+    }
+    return b_done(&b);
+}
+
+const char *ctype_tuple_typedef(Cw *w, const Type *t) {
+    Buf body;
+    char *name;
+    uint32_t i;
+
+    if (w == NULL || t == NULL || t->kind != TY_TUPLE)
+        return NULL;
+    name = tuple_name(w, t);
+    b_init(&body, w);
+    b_puts(&body, "typedef struct {");
+    for (i = 0; i < t->n; i++) {
+        char field[16];
+        const char *d;
+
+        snprintf(field, sizeof field, "f%u", i);
+        d = ctype_of_decl(w, t->kids[i], field);
+        if (d == NULL)
+            return NULL;
+        b_putc(&body, ' ');
+        b_puts(&body, d);
+        b_putc(&body, ';');
+    }
+    b_puts(&body, " } ");
+    b_puts(&body, name);
+    b_puts(&body, ";\n");
+    if (cw_once(w, name))
+        cw_printf(w, CW_TYPES, "%s", b_done(&body));
     return name;
 }
 
@@ -454,6 +507,8 @@ static char *type_suffix(Cw *w, const Type *t) {
 
         b_init(&b, w);
         b_printf(&b, "fn%u", t->n);
+        if (t->aux & FN_VARIADIC)
+            b_putc(&b, 'v');
         for (i = 0; i < t->n; i++) {
             b_putc(&b, '_');
             b_puts(&b, type_suffix(w, t->kids[i]));
@@ -480,6 +535,25 @@ static unsigned adt_flags(Cw *w, const Type *t) {
 
     return (h && h->flags) ? h->flags(h->self, t->decl, NULL) : 0;
 }
+/* A payloadless enum is emitted as a real C `enum`, whose width is the C
+   implementation's int width, while layout_enum models the tag by variant
+   count.  The two cannot agree in portable C, so no size/align check is
+   registered for that form; a payload enum is a struct and is checked. */
+static bool bare_enum(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    uint32_t nv, v;
+
+    if (t->kind != TY_ADT || !(adt_flags(w, t) & ADF_ENUM))
+        return false;
+    if (h == NULL || h->nvariants == NULL || h->variant_nfields == NULL)
+        return false;
+    nv = h->nvariants(h->self, t->decl);
+    for (v = 0; v < nv; v++)
+        if (h->variant_nfields(h->self, t, v) != 0)
+            return false;
+    return true;
+}
 
 static void check_offset(Cw *w, const char *cn, const char *field, uint64_t off) {
     char *expr = s_fmt(w, "offsetof(%s, %s)", cn, field);
@@ -504,6 +578,8 @@ void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
         return;
     cn = cname_for_checks ? cname_for_checks : ctype_of(w, t);
     if (cn == NULL)
+        return;
+    if (bare_enum(w, t))
         return;
 
     expr = s_fmt(w, "sizeof(%s)", cn);

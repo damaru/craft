@@ -8,7 +8,7 @@
 
 typedef enum { CW_INCLUDES, CW_CHECKS, CW_TYPES_FWD, CW_TYPES, CW_HELPERS, CW_FOREIGN, CW_PROTOS, CW_DATA, CW_FUNCS, CW_NSEC } CwSec;
 typedef enum { LC_WIDTH, LC_SIZE, LC_ALIGN, LC_OFFSET } LchkKind;
-typedef struct LayoutChk { unsigned id; LchkKind kind; char *c_expr; uint64_t expect; char *what; } LayoutChk;   /* what: type, target, text for E408 */
+typedef struct LayoutChk { unsigned id; LchkKind kind; char *c_expr; uint64_t expect; char *what; } LayoutChk;   /* what: type, target, text for E408; named to match hir.h's forward declaration */
 typedef struct Cw Cw;
 
 Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_directives);

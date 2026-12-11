@@ -33,6 +33,18 @@ void ctype_bind(Cw *w, TyCtx *tc, const char *unit_canon);
 const char *ctype_of(Cw *w, const Type *t);
 const char *ctype_of_decl(Cw *w, const Type *t, const char *name);
 
+/* n10a: the mangled C tag for a struct/union/enum ADT (the name used both as
+   the C tag and as the typedef name), or NULL when the type is not an ADT or
+   the Cw has no TyCtx. */
+const char *ctype_adt_tag(Cw *w, const Type *t);
+
+/* n10a: a named typedef for a tuple, emitted once into CW_TYPES as
+   `typedef struct { T0 f0; ... } <name>;` and returned.  Use this wherever a
+   tuple cannot be written inline - a function parameter or result, a struct
+   field, or an array element.  Returns NULL for a non-tuple or an element
+   that cannot be spelled. */
+const char *ctype_tuple_typedef(Cw *w, const Type *t);
+
 /* Registers cw_layout_chk entries comparing the C compiler's view of
    cname_for_checks against the LayoutModel: LC_SIZE and LC_ALIGN always, and
    LC_OFFSET per field for a struct, union or tuple.  cname_for_checks is a C

@@ -106,6 +106,67 @@ static void test_declarators(Cw *w, TyFix *f) {
     eq(w, f->tuple_i32_str, "struct { int32_t f0; sc_str f1; }");
 }
 
+/* n10a: every composite element kind must produce a valid C declarator when
+   wrapped in an array, and the array declarator must keep the C precedence
+   (the array binds to the name before the function pointer's (*)). */
+static void test_array_declarators(Cw *w, TyFix *f) {
+    const Type *inner, *outer, *params[2], *fn, *arr_fn, *arr_struct, *arr_tuple;
+
+    inner = ty_array(f->tc, f->prim[P_I32], cterm_val(f->tc, 4));
+    outer = ty_array(f->tc, inner, cterm_val(f->tc, 2));
+    eqd(w, outer, "a", "int32_t a[2][4]");
+    eq(w, outer, "int32_t [2][4]");
+
+    params[0] = f->prim[P_I32];
+    params[1] = f->prim[P_F64];
+    fn = ty_fn(f->tc, params, 2, f->prim[P_I32], 0);
+    arr_fn = ty_array(f->tc, fn, cterm_val(f->tc, 2));
+    eqd(w, arr_fn, "a", "int32_t (*a[2])(int32_t, double)");
+
+    arr_struct = ty_array(f->tc, f->point, cterm_val(f->tc, 3));
+    eqd(w, arr_struct, "a", "sc_U1tU2scT5Point a[3]");
+
+    arr_tuple = ty_array(f->tc, f->tuple_i32_str, cterm_val(f->tc, 2));
+    eqd(w, arr_tuple, "a", "struct { int32_t f0; sc_str f1; } a[2]");
+}
+
+/* n10a: nested slice types get a deterministic, distinct typedef name and
+   exactly one definition each. */
+static void test_slice_nested(Cw *w, TyFix *f) {
+    const Type *arr, *s_arr, *s_ptr, *s_adt;
+    char *out;
+
+    arr = ty_array(f->tc, f->prim[P_I32], cterm_val(f->tc, 4));
+    s_arr = ty_slice(f->tc, region_elided(f->tc), arr, false);
+    s_ptr = ty_slice(f->tc, region_elided(f->tc), f->ptr_i32, false);
+    s_adt = ty_slice(f->tc, region_elided(f->tc), f->point, false);
+    CHECK_EQ_STR(ctype_of(w, s_arr), "sc_slice_arr4_i32");
+    CHECK_EQ_STR(ctype_of(w, s_ptr), "sc_slice_ptr_i32");
+    CHECK_EQ_STR(ctype_of(w, s_adt), "sc_slice_sc_U1tU2scT5Point");
+    (void)ctype_of(w, s_arr);
+    out = render(w);
+    CHECK_EQ_INT(count(out,
+        "typedef struct { int32_t (*ptr)[4]; size_t len; } sc_slice_arr4_i32;\n"), 1);
+    CHECK_EQ_INT(count(out,
+        "typedef struct { int32_t **ptr; size_t len; } sc_slice_ptr_i32;\n"), 1);
+    free(out);
+}
+
+/* n10a: a tuple that cannot be written inline gets a named typedef, emitted
+   once from its element types. */
+static void test_tuple_typedef(Cw *w, TyFix *f) {
+    const char *a = ctype_tuple_typedef(w, f->tuple_i32_str);
+    char *out;
+
+    CHECK_EQ_STR(a, "sc_tuple_2_i32_str");
+    CHECK_EQ_STR(ctype_tuple_typedef(w, f->tuple_i32_str), "sc_tuple_2_i32_str");
+    CHECK(ctype_tuple_typedef(w, f->point) == NULL);
+    out = render(w);
+    CHECK_EQ_INT(count(out,
+        "typedef struct { int32_t f0; sc_str f1; } sc_tuple_2_i32_str;\n"), 1);
+    free(out);
+}
+
 static void test_aggregate(Cw *w, TyFix *f) {
     eq(w, f->point, "sc_U1tU2scT5Point");
 }
@@ -175,6 +236,9 @@ int main(void) {
     test_aggregate(w, &f);
     test_slice_dedupe(w, &f);
     test_layout_checks(w, &f);
+    test_array_declarators(w, &f);
+    test_slice_nested(w, &f);
+    test_tuple_typedef(w, &f);
 
     tyfix_free(&f);
     arena_free(a);
