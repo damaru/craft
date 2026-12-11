@@ -1,0 +1,2 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/19951025-1.c
+// skip: the whole test is a broken "#include /\" preprocessor directive; the dg-do preprocess case only checks the errors "'#include' expects" and "newline at end", with no translatable content.

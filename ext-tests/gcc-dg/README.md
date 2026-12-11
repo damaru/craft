@@ -30,7 +30,9 @@ README.md   this file
 
 ## Status
 
-0 cases yet. Start with `cpp` and `format`.
+Trial batch done: the first 5 `cpp` cases (19921210-1, 19930510-1,
+19940712-1, 19951025-1, 19951227-1) — 3 translated, 2 skip-only
+(pure preprocessor-error tests). Next: the rest of `cpp`, then `format`.
 
 ## Running
 
