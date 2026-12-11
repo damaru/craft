@@ -22,6 +22,12 @@ static const char *kind_name(TokKind k) {
     return "?";
 }
 
+/* The one spelling table for lexical token kinds, exposed to meta_tok.c
+ * (§5.8 token_kind).  tok.h has no accessor and is outside this task. */
+const char *tok_kind_name(TokKind k) {
+    return kind_name(k);
+}
+
 size_t tok_dump(FILE *out, const Ast *ast, const Token *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
         LineCol lc = srcmap_linecol(ast_srcmap(ast), (Pos){ v[i].file, v[i].lo });

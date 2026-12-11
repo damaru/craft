@@ -1,4 +1,5 @@
 #include "meta_str.h"
+#include "meta_tok.h"
 
 #include "ct_int.h"
 
@@ -27,4 +28,5 @@ void ct_install(Sema *s) {
     ct_register_builtins();
     ct_register_target();
     ct_register_meta_str();
+    ct_register_meta_tok();
 }
