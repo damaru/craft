@@ -138,7 +138,9 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
 
 static const Type *jump(Tc *tc, HirStmt *st, const char *word) {
     if (!st->def) {
-        if (tc->loop_depth == 0)
+        if (st->ast && st->ast->name)
+            (void)tc_err(tc, st->pos, E_300, "'%s' names an unknown label", word);
+        else if (tc->loop_depth == 0)
             (void)tc_err(tc, st->pos, E_300, "'%s' outside a loop", word);
     } else if (st->def->kind != DK_LABEL) {
         (void)tc_err(tc, st->pos, E_300,

@@ -180,14 +180,36 @@ bool emit_if(EmitCx *cx, const HirExpr *e, const char *target) {
 }
 /* ---- loops ---- */
 
-static bool emit_while(EmitCx *cx, const HirStmt *s) {
+/* Emits a loop body and, for a labelled loop, the `goto` target of a labelled
+   `continue`.  The target sits at the end of the body: reaching it falls off
+   the body, so a `while` re-tests and a `for` runs its step and condition.
+   That is exactly the C meaning of `continue`, and it works from any nesting
+   depth because the label leaves the inner loops. */
+static bool block_stmt_cont(EmitCx *cx, const HirBlock *b, const char *cont) {
+    bool ok;
+
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "{\n");
+    cx->indent++;
+    ok = emit_block(cx, b);
+    if (cont) {
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "l_%s_cont: ;\n", cont);
+    }
+    cx->indent--;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "}\n");
+    return ok;
+}
+
+static bool emit_while(EmitCx *cx, const HirStmt *s, const char *cont) {
     bool ok;
 
     ind(cx);
     cw_printf(cx->w, CW_FUNCS, "while (");
     ok = emit_expr(cx, lv_stmt_cond(s));
     cw_printf(cx->w, CW_FUNCS, ")\n");
-    return block_stmt(cx, lv_stmt_then(s)) && ok;
+    return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
 }
 
 /* The typed HIR has no step slot: NK_FOR_C's step (n->c) is dropped by
@@ -195,7 +217,7 @@ static bool emit_while(EmitCx *cx, const HirStmt *s) {
    is therefore init; condition; body.  The init is emitted as a statement
    before a `while`, and `continue` keeps the same meaning it has in a C
    `for` whose step is empty. */
-static bool emit_for_c(EmitCx *cx, const HirStmt *s) {
+static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
     const HirStmt *init = lv_for_init(s);
     const HirExpr *cond = lv_stmt_cond(s);
     bool ok = true;
@@ -209,14 +231,14 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s) {
     else
         cw_printf(cx->w, CW_FUNCS, "true");
     cw_printf(cx->w, CW_FUNCS, ")\n");
-    return block_stmt(cx, lv_stmt_then(s)) && ok;
+    return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
 }
 
 /* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
    a/b and the binder def in .def.  Map it to a half-open C loop
    `for (T x = lo; x < hi; x++)`, or `x <= hi` when the source wrote `..=`
    (lv_expr_range_inclusive reads NF_INCL off the retained AST node). */
-static bool emit_for_in(EmitCx *cx, const HirStmt *s) {
+static bool emit_for_in(EmitCx *cx, const HirStmt *s, const char *cont) {
     const HirDef *def = lv_stmt_def(s);
     const HirExpr *range = lv_stmt_cond(s);
     const HirExpr *lo, *hi;
@@ -241,44 +263,67 @@ static bool emit_for_in(EmitCx *cx, const HirStmt *s) {
               lv_expr_range_inclusive(range) ? "<=" : "<");
     ok = emit_expr(cx, hi) && ok;
     cw_printf(cx->w, CW_FUNCS, "; %s++)\n", nm);
-    return block_stmt(cx, lv_stmt_then(s)) && ok;
+    return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
+}
+
+static bool emit_loop(EmitCx *cx, const HirStmt *s, const char *cont) {
+    switch (lv_stmt_kind(s)) {
+    case HS_WHILE:
+        return emit_while(cx, s, cont);
+    case HS_FOR:
+        return lv_stmt_def(s) ? emit_for_in(cx, s, cont)
+                              : emit_for_c(cx, s, cont);
+    default:
+        return unsupported(cx, s);
+    }
 }
 
 /* ---- jumps and labels ---- */
 
-/* A labelled break becomes `goto l_<name>;`; the label is placed after the
-   loop by HS_LABEL, so it leaves any nesting depth.  A labelled continue has
-   no C equivalent (a label cannot start the next iteration), so it is
-   rejected with the E600-slice marker.  An unlabelled jump keeps the C
-   keyword. */
+/* A labelled break becomes `goto l_<name>;`; that label is placed after the
+   loop by HS_LABEL, so it leaves any nesting depth.  A labelled continue
+   becomes `goto l_<name>_cont;`, the label block_stmt_cont puts at the end of
+   that loop's body.  An unlabelled jump keeps the C keyword. */
 static bool emit_jump(EmitCx *cx, const HirStmt *s) {
     const HirDef *lab = lv_stmt_def(s);
     bool is_break = lv_stmt_kind(s) == HS_BREAK;
+    const char *nm;
 
     if (!lab) {
         ind(cx);
         cw_printf(cx->w, CW_FUNCS, "%s;\n", is_break ? "break" : "continue");
         return true;
     }
-    if (!is_break)
-        return unsupported(cx, s);
+    nm = lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab);
     ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "goto l_%s;\n",
-              lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab));
+    cw_printf(cx->w, CW_FUNCS, "goto l_%s%s;\n", nm,
+              is_break ? "" : "_cont");
     return true;
 }
 
-/* `outer: <stmt>` -- emit the labelled statement, then the C label.  The name
-   is the raw label spelling with an l_ prefix, matching emit_jump. */
+/* `outer: <stmt>` -- emit the labelled statement, then the break label.  A
+   labelled loop also gets its continue label inside the body, so a labelled
+   `continue` has a real target. */
 static bool emit_label(EmitCx *cx, const HirStmt *s) {
     const HirDef *lab = lv_stmt_label(s);
-    bool ok = emit_block(cx, lv_stmt_then(s));
+    const HirBlock *b = lv_stmt_then(s);
+    const HirStmt *const *v = NULL;
+    uint32_t n = 0;
+    const char *nm;
+    bool ok;
 
     if (!lab)
         return unsupported(cx, s);
+    nm = lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab);
+    if (b)
+        v = lv_block_stmts(b, &n);
+    if (v && n == 1 && !lv_block_tail(b) &&
+        (lv_stmt_kind(v[0]) == HS_WHILE || lv_stmt_kind(v[0]) == HS_FOR))
+        ok = emit_loop(cx, v[0], nm);
+    else
+        ok = emit_block(cx, b);
     ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "l_%s: ;\n",
-              lv_def_text(cx->tc ? cx->tc->tctx : NULL, lab));
+    cw_printf(cx->w, CW_FUNCS, "l_%s: ;\n", nm);
     return ok;
 }
 
@@ -289,9 +334,8 @@ bool emit_flow_stmt(EmitCx *cx, const HirStmt *s) {
     case HS_IF:
         return emit_if_stmt(cx, s);
     case HS_WHILE:
-        return emit_while(cx, s);
     case HS_FOR:
-        return lv_stmt_def(s) ? emit_for_in(cx, s) : emit_for_c(cx, s);
+        return emit_loop(cx, s, NULL);
     case HS_BREAK:
     case HS_CONTINUE:
         return emit_jump(cx, s);

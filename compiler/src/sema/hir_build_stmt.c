@@ -132,9 +132,17 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->e = hir_expr(s, sc, UINT32_MAX, n);
         return st;
     case NK_BREAK:
-        return mk(s, HS_BREAK, n);
-    case NK_CONTINUE:
-        return mk(s, HS_CONTINUE, n);
+    case NK_CONTINUE: {
+        HirDef *lab = NULL;
+
+        /* The parser records the optional label in n->name; without it a
+           labelled jump is indistinguishable from an unlabelled one. */
+        if (n->name)
+            lab = scope_lookup(sc, n->name, 0, UINT32_MAX);
+        st = mk(s, n->kind == NK_BREAK ? HS_BREAK : HS_CONTINUE, n);
+        st->def = (lab && lab->kind == DK_LABEL) ? lab : NULL;
+        return st;
+    }
     case NK_DEFER:
         st = mk(s, HS_DEFER, n);
         st->then = hir_block(s, sc, n->a);
