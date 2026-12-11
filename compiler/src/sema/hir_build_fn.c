@@ -43,6 +43,8 @@ static bool ct_only_type(Sema *s, const HirTy *t) {
 
     if (!t || t->kind != HT_NAME || !t->def)
         return false;
+    if (t->def->flags & DF_COMPTIME_ONLY)
+        return true;
     n = intern_str(s->in, t->def->name, NULL);
     return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0;
 }
@@ -84,17 +86,14 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd = hdef_new(s, DK_TPARAM, p->name, node_pos(p), sc->unit);
                 pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             } else {
-                int rc = (p->flags & NF_REST) && p->a ? ct_rest_cat_ast(s, p->a)
-                                                       : CT_REST_NONE;
-
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
                 pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
-                /* A rest category (`expr`, `type`, ...) is syntax, not a
-                 * declared type; resolving it would be E200. */
-                pd->as.local.ty = (p->a && rc == CT_REST_NONE)
-                                      ? hir_type(s, fn_scope, p->a) : NULL;
+                /* Refinement names (`expr`, `type`, ...) are prelude
+                 * compile-time-only types; `ct_rest_cat` reads the written
+                 * name for the category. */
+                pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             }
             scope_declare(fn_scope, pd);
             d->as.fn.params.v[d->as.fn.params.n++] = pd;

@@ -258,10 +258,17 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         if (def && def->kind == DK_VARIANT)
             return check_variant(tc, e, ex);
         if (def && def->kind == DK_CTFN) {
+            /* A `fn @` call that survived expansion is compile-time syntax:
+               its arguments are read as syntax, not typed as values, and its
+               result is the declared return type.  The verifier still needs
+               every reachable node typed, so the arguments get a placeholder
+               (they are resolved by the compile-time evaluator). */
             for (uint32_t i = 0; i < e->list.n; i++)
-                (void)check_expr(tc, e->list.v[i], NULL);
+                if (e->list.v[i] && !e->list.v[i]->ty)
+                    e->list.v[i]->ty = ty_err(tc->tctx);
             e->a->ty = ty_err(tc->tctx);
-            e->ty = ty_err(tc->tctx);
+            e->ty = def->as.fn.ret ? ty_elab(tc, def->as.fn.ret, TYOF_LOCAL)
+                                   : ty_err(tc->tctx);
             return e->ty;
         }
         item = def && fn_kind(def->kind);

@@ -52,6 +52,9 @@ struct Sema {
     struct HirScope *prelude;
     struct HirScope *ct_defsite;    /* definition-site scope while an expansion result is built */
     struct Module *unit_stack[64]; uint32_t nunit_stack;
+    /* Building a `const` initialiser: a `fn @` call whose value is not an
+       expression is left for the compile-time evaluator instead of E605. */
+    bool ct_const_init;
 };
 
 Ast   *sema_ast(Sema *);

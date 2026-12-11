@@ -44,6 +44,7 @@ struct Sci {
     bool version_known;
     uint32_t version;
     const char *unit_rel;           /* the unit's display path */
+    bool provided;                  /* a compiler-provided unit (R2-3) */
     char source_hash[65];           /* recorded hash of the unit's source */
     char config_hash[65];           /* recorded configuration hash */
     CfgKV *cfgkv; uint32_t ncfgkv;  /* recorded extra configuration keys */

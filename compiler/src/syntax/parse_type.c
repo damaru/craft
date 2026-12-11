@@ -251,6 +251,23 @@ const Node *p_type(Parser *p) {
         p_leave(p);
         return p_end(p, n);
     }
+    /* A refinement category (§3.2, §3.5): `type`, `expr`, `ident`, `stmt`,
+       `decl`, `pattern`, `block`.  They are written like type names and
+       resolve in the prelude; a run-time use is E608. */
+    if (t->kind == TK_KW && t->id == KW_TYPE) {
+        NodeBuf segs = { 0 };
+        Node *id;
+
+        p_take(p);
+        n = p_node(p, NK_PATH, t);
+        n->name = intern(ast_interner(p->ast), "type", 4);
+        id = (Node *)mk_ident(p, t);
+        id->name = n->name;
+        p_buf_push(p, &segs, p_end(p, id));
+        n->list = p_freeze(p, &segs);
+        p_leave(p);
+        return p_end(p, n);
+    }
     if (t->kind == TK_KW && t->id == KW_CONST) {
         p_take(p);
         n = p_node(p, NK_TY_PREFIX, t);
@@ -273,7 +290,8 @@ bool p_type_start(const Token *t) {
     if (t->kind == TK_IDENT || t->kind == TK_UNDERSCORE)
         return true;
     if (t->kind == TK_KW)
-        return t->id == KW_SIZEOF || t->id == KW_ALIGNOF;
+        return t->id == KW_SIZEOF || t->id == KW_ALIGNOF ||
+               t->id == KW_TYPE || t->id == KW_STATIC;
     if (t->kind == TK_PUNCT)
         return t->id == P_LPAREN || t->id == P_LBRACK || t->id == P_AMP || t->id == P_CARET;
     return false;

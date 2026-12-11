@@ -187,6 +187,19 @@ static SexpNode *params_sexp(SciCtx *cx, const HirDef *d) {
             k[0] = ct_atom(cx, "tparam");
             k[1] = ct_sym(cx, p->name);
             v[i] = sexp_make_list(cx->a, k, 2);
+        } else if (p && p->kind == DK_LPARAM) {
+            SexpNode *k[2];
+
+            k[0] = ct_atom(cx, "lparam");
+            k[1] = ct_sym(cx, p->name);
+            v[i] = sexp_make_list(cx->a, k, 2);
+        } else if (p && p->kind == DK_CPARAM) {
+            SexpNode *k[2];
+
+            k[0] = ct_atom(cx, "cparam");
+            k[1] = p->as.local.ty ? sci_ty_to_sexp(cx, p->as.local.ty)
+                                  : ct_sym(cx, p->name);
+            v[i] = sexp_make_list(cx->a, k, 2);
         } else if (p && (p->flags & DF_REST)) {
             SexpNode *k[2];
 

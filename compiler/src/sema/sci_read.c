@@ -88,6 +88,8 @@ static void read_unit(Sci *sc, Arena *a, const SexpNode *form) {
         return;
     sc->unit_rel = dup(a, val_at(u, 1));
     hash_copy(sc->source_hash, field_val(u, "src"));
+    sc->provided = field_val(u, "provided") &&
+                   strcmp(field_val(u, "provided"), "yes") == 0;
 }
 
 static void read_config(Sci *sc, Arena *a, const SexpNode *form) {

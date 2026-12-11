@@ -23,7 +23,7 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
         if (r == RS_ALWAYS)
             sema_diag(s, SEV_ERROR, 209, d->pos, 0, "'%s' is reserved for a future primitive",
                       intern_str(s->in, d->name, NULL));
-        else if (pre && pre->kind != DK_CTOR)
+        else if (pre && pre->kind != DK_CTOR && !(pre->flags & DF_COMPTIME_ONLY))
             sema_diag(s, SEV_ERROR, 209, d->pos, 0, "'%s' is a prelude name",
                       intern_str(s->in, d->name, NULL));
     }
@@ -68,8 +68,14 @@ static HirDef *item_from_let(Sema *s, HirScope *sc, const Node *n) {
     d = hdef_new(s, n->aux == LET_CONST ? DK_CONST : DK_VAR, binder->name, node_pos(n), sc->unit);
     d->ast = n;
     d->as.cnst.ty = n->b ? hir_type(s, sc, n->b) : NULL;
-    d->as.cnst.init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
-    return declare(s, sc, d);
+    {
+        bool prev = s->ct_const_init;
+
+        s->ct_const_init = n->aux == LET_CONST;
+        d->as.cnst.init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
+        s->ct_const_init = prev;
+        return declare(s, sc, d);
+    }
 }
 
 static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
@@ -209,7 +215,13 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
         d->flags |= (n->kind == NK_VAR) ? DF_MUTABLE : 0;
         d->as.cnst.ty = n->a ? hir_type(s, sc, n->a) : NULL;
-        d->as.cnst.init = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
+        {
+            bool prev = s->ct_const_init;
+
+            s->ct_const_init = n->kind == NK_CONST;
+            d->as.cnst.init = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
+            s->ct_const_init = prev;
+        }
         return declare(s, sc, d);
     case NK_EXTERN: {
         HirDef *blk = hdef_new(s, DK_MODULE, n->name, node_pos(n), sc->unit);

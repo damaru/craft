@@ -20,9 +20,6 @@ enum { CT_REST_TOKEN = -1, CT_REST_NONE = -2 };
 #define CT_CAT_FLAGS(c)      ((((uint32_t)((int)(c) + 2)) & 0xffu) << 16)
 #define CT_CAT_FLAGS_GET(f2) ((int)((((uint32_t)(f2)) >> 16) & 0xffu) - 2)
 
-int         ct_cat_from_name(const char *name);
-const char *ct_cat_name(int cat);
-
 /* One argument of the call tail, before any parse. */
 typedef struct CtRestArg {
     TokSlice toks;
@@ -31,6 +28,8 @@ typedef struct CtRestArg {
 } CtRestArg;
 
 bool ct_rest_is(const HirDef *param);
+int         ct_cat_from_name(const char *name);
+const char *ct_cat_name(int cat);
 int  ct_rest_cat_ast(Sema *, const Node *ty);
 int  ct_rest_cat(Sema *, const HirDef *param);
 /* The category of ANY parameter type, rest or not: `token`, `expr`, ... */

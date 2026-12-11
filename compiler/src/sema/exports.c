@@ -279,13 +279,12 @@ static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpN
     for (k = ps->kids; k; k = k->next) {
         const char *h;
         HirDef *p;
+        DefKind kind = DK_PARAM;
 
         if (k->kind != SEXP_LIST)
             continue;
-        h = atom_of(k->kids);
-        if (h && strcmp(h, "tparam") == 0) {
-            p = hdef_new(e->s, DK_TPARAM, rec_sym(e, k), pos_of(k), e->unit);
-        } else if (h && (strcmp(h, "rest") == 0 || strcmp(h, "cat") == 0)) {
+        h = k->kids ? atom_of(k->kids) : NULL;
+        if (h && (strcmp(h, "rest") == 0 || strcmp(h, "cat") == 0)) {
             int cat = ct_cat_from_name(atom_of(k->kids->next));
 
             p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
@@ -293,8 +292,23 @@ static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpN
                 p->flags |= DF_REST;
             p->flags2 |= CT_CAT_FLAGS(cat);
         } else {
-            p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
-            p->as.local.ty = sci_ty_from_sexp(&e->cx, k);
+            if (h && (strcmp(h, "tparam") == 0 || strcmp(h, "type-param") == 0))
+                kind = DK_TPARAM;
+            else if (h && (strcmp(h, "lparam") == 0 || strcmp(h, "lifetime-param") == 0))
+                kind = DK_LPARAM;
+            else if (h && (strcmp(h, "cparam") == 0 || strcmp(h, "const-param") == 0))
+                kind = DK_CPARAM;
+            if (kind == DK_TPARAM || kind == DK_LPARAM) {
+                p = hdef_new(e->s, kind, rec_sym(e, k), pos_of(k), e->unit);
+            } else {
+                p = hdef_new(e->s, kind, 0, pos_of(k), e->unit);
+                if (kind == DK_CPARAM)
+                    p->as.local.ty = (k->kids && k->kids->next)
+                                         ? sci_ty_from_sexp(&e->cx, k->kids->next)
+                                         : NULL;
+                else
+                    p->as.local.ty = sci_ty_from_sexp(&e->cx, k);
+            }
         }
         p->parent = owner;
         out->v[out->n++] = p;

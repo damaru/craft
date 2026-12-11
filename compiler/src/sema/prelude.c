@@ -65,6 +65,8 @@ HirDef *prelude_prim(Sema *s, Sym name) {
     if (d)
         return d;
     n = intern_str(s->in, name, NULL);
+    if (!n)
+        return NULL;
     for (uint32_t i = 0; prims[i]; i++)
         if (strcmp(prims[i], n) == 0) {
             d = hdef_new(s, DK_PRIM, name, (Pos){ 0, 0 }, NULL);
@@ -79,6 +81,22 @@ HirDef *prelude_prim(Sema *s, Sym name) {
         d->flags |= DF_PRELUDE;
         scope_declare(sc, d);
         return d;
+    }
+    /* The refinement categories of §3.2/§3.5 and the compile-time `type`
+       name.  They are types only in compile-time positions and are marked
+       compile-time-only so a run-time use is E608, never a lowered type. */
+    {
+        static const char *const refine[] = {
+            "type", "expr", "ident", "stmt", "decl", "pattern", "block", "prop", NULL
+        };
+
+        for (uint32_t k = 0; refine[k]; k++)
+            if (strcmp(refine[k], n) == 0) {
+                d = hdef_new(s, DK_STRUCT, name, (Pos){ 0, 0 }, NULL);
+                d->flags |= DF_PRELUDE | DF_COMPTIME_ONLY;
+                scope_declare(sc, d);
+                return d;
+            }
     }
     return NULL;
 }

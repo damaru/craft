@@ -8,7 +8,7 @@
 typedef struct CtCtx CtCtx;
 typedef struct CtCall CtCall;
 typedef struct CtArg CtArg;
-typedef struct Expansion { int pos_kind;
+typedef struct Expansion { int pos_kind; int speculative;
                            const Node *call; HirDef *fn;
                            HirScope *scope; uint32_t seq; HirUnit *unit; HirExpr *out_expr; HirTy *out_ty;
                            HirStmts out_stmts; HirDefs out_items; } Expansion;

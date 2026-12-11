@@ -311,8 +311,19 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
     n = tyctx_sym_str(tc->tctx, d->name);
     switch (d->kind) {
     case DK_PRIM: {
-        const Type *t = prim_ty(tc, n);
+        const Type *t;
 
+        if (strcmp(n, "str") == 0 && ht->args.n) {
+            if (ht->args.n == 1 &&
+                (ht->args.v[0]->kind == HT_LIFE ||
+                 (ht->args.v[0]->kind == HT_NAME && ht->args.v[0]->def &&
+                  ht->args.v[0]->def->kind == DK_LPARAM)))
+                return ty_str(tc->tctx, arg_region(tc, ht, 0));
+            return tc_err(tc, ht->pos, E_308, "'str' takes at most one lifetime");
+        }
+        if (ht->args.n)
+            return tc_err(tc, ht->pos, E_300, "type does not take arguments");
+        t = prim_ty(tc, n);
         if (!t)
             return tc_err(tc, ht->pos, E_300, "unknown primitive type '%s'", n);
         return t;

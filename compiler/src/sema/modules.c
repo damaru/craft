@@ -6,6 +6,7 @@
 #include "fsutil.h"
 #include "sema.h"
 #include "interface.h"
+#include "sci_doc.h"
 #include "scope.h"
 #include "syntax/parser.h"
 #include "syntax/ast.h"
@@ -168,6 +169,20 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
             sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read interface for '%s'",
                       m && m->path ? m->path : "?");
             return 2;
+        }
+        /* A relative import can land on the toolchain's std copy; its
+           interface records whether it is compiler-provided, and the
+           intrinsic stubs must keep that flag for binding (R2-3). */
+        if (sci->provided) {
+            m->provided = true;
+            m->in_std = true;
+            /* Def references in the interface use the unit's rel at write
+               time; keep it so they resolve when the same file is reached
+               through a different search root. */
+            if (sci->unit_rel)
+                m->rel = sci->unit_rel;
+            if (m->unit)
+                m->unit->provided = true;
         }
         exp = exports_from_sci(s, m, sci);
     }

@@ -207,17 +207,23 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
             (callee->kind == HX_DEF || callee->kind == HX_QUAL) && callee->def &&
             callee->def->kind == DK_CTFN) {
             Expansion x;
+            int xrc;
 
             memset(&x, 0, sizeof x);
             x.pos_kind = CT_POS_EXPR;
+            x.speculative = s->ct_const_init;
             x.call = n;
             x.fn = callee->def;
             x.scope = sc;
             x.seq = seq;
             x.unit = sc->unit;
-            if (s->hooks.expand(s, &x) == 0 && x.out_expr)
+            xrc = s->hooks.expand(s, &x);
+            if (xrc == 0 && x.out_expr)
                 return x.out_expr;
-            return mk(s, HX_ERR, n);
+            if (xrc != 2)
+                return mk(s, HX_ERR, n);
+            /* rc 2: a compile-time-only value in a const initialiser; keep
+               the call so the CT evaluator can compute it. */
         }
         /* A `fn @` call receives its arguments as syntax and parses and
          * evaluates them itself; building them here would reject an argument

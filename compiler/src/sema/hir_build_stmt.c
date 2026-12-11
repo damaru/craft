@@ -65,7 +65,13 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st = mk(s, HS_LET, n);
         st->pat = hir_pat(s, sc, n->a);
         st->ty = n->b ? hir_type(s, sc, n->b) : NULL;
-        st->init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
+        {
+            bool prev = s->ct_const_init;
+
+            s->ct_const_init = n->aux == LET_CONST;
+            st->init = n->c ? hir_expr(s, sc, UINT32_MAX, n->c) : NULL;
+            s->ct_const_init = prev;
+        }
         return st;
     case NK_ASSIGN:
         st = mk(s, HS_ASSIGN, n);

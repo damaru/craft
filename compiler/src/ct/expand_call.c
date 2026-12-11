@@ -577,6 +577,11 @@ int ct_expand_call(Sema *s, Expansion *x) {
 
         if (mat == 0) {
             rc = 0;
+        } else if (x->speculative) {
+            /* A `const` initialiser: the value is compile-time-only (a slice,
+               an enum, a struct), so the compile-time evaluator owns the
+               whole initialiser.  Leave the call unexpanded (rc 2). */
+            rc = 2;
         } else {
             sema_diag(s, SEV_ERROR, 605, at, 0,
                       "compile-time function '%s' returns a %s value, which is not an expression",

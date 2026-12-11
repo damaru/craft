@@ -1,4 +1,3 @@
-// xfail: std/meta.sc does not declare `fields_of`, so the in-unit visibility rule (all fields, private ones included) cannot be observed; `m.fields_of` is E200
 use m = include("../../std/meta.sc");
 
 struct Secret {
