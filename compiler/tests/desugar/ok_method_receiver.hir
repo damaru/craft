@@ -1,0 +1,12 @@
+struct Circle
+  r : f32
+fn area(self: ref(_, Circle)) -> f32
+  return (member (local self copy) : ref(_, Circle) r) : f32
+fn move_to(self: mut(_, Circle), x: f32) -> void
+  (assign = (member (local self) : mut(_, Circle) r) : f32 (local x copy) : f32)
+fn f() -> f32
+  let (bind c : Circle) : ? = (structlit Circle r=(lit 2.0) : f32) : Circle
+  let (bind a : f32) : ? = (call (qual area) : (ref(_, Circle)) -> f32 (borrow shared recv (local c copy) : Circle) : ref(_, Circle)) : f32
+  let (bind m : mut(_, Circle)) : ? = (borrow excl user (local c) : Circle) : mut(_, Circle)
+  (call (qual move_to) : (mut(_, Circle), f32) -> void (borrow excl recv (local m move) : mut(_, Circle)) : mut(_, Circle) (lit 3.0) : f32) : void
+  return (local a copy) : f32

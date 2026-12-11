@@ -1,0 +1,5 @@
+fn f(arr: [4]i32) -> i32
+  let (bind sum : i32) : ? = (lit 0) : i32
+  (for (local arr copy) : [4]i32
+    (assign = (local sum) : i32 (binop + (local sum copy) : i32 (local x copy) : i32) : i32))
+  return (local sum copy) : i32

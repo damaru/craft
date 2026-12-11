@@ -1,0 +1,5 @@
+struct Slot
+  x : i32
+fn write() -> void
+  let (bind s : Slot) : ? = (structlit Slot x=(lit 0) : i32) : Slot
+  (assign = (deref (reqcall IndexMut.get_mut (borrow excl index (local s) : Slot) : mut(_, Slot) (lit 0) : i32) : mut(_, i32)) : i32 (lit 5) : i32)

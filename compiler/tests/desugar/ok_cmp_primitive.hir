@@ -1,0 +1,6 @@
+fn lt(a: i32, b: i32) -> bool
+  return (binop < (local a copy) : i32 (local b copy) : i32) : bool
+fn le(a: f32, b: f32) -> bool
+  return (binop <= (local a copy) : f32 (local b copy) : f32) : bool
+fn eq(a: i32, b: i32) -> bool
+  return (binop == (local a copy) : i32 (local b copy) : i32) : bool
