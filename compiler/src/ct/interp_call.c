@@ -92,10 +92,26 @@ static void extent_cb(const Node *c, const char *slot, void *ud) {
 
 /* Lex the source text a node covers.  A node's own span is not always its
  * extent (`7 + 8` as NK_BINARY spans only the operator and right side), so
- * widen it over the subtree's children.  Tokens are arena-owned by the Ast. */
+ * widen it over the subtree's children.  Tokens are arena-owned by the Ast.
+ *
+ * Two properties this must keep:
+ *
+ * 1. The span is COPIED before srcmap_add.  Adding a file may realloc the
+ *    SrcMap's entry array, so a pointer taken from srcmap_text must not be
+ *    passed as the text argument (ISS-141).  The text block happens to live
+ *    in its own allocation today, but that is srcmap.c's business, not a
+ *    contract this function may rely on.
+ * 2. The fragment is position-PADDED with the original line and column, and
+ *    registered under the original path, so a diagnostic raised while the
+ *    re-lexed syntax is typed cites `file.sc:LINE:COL` where the user wrote
+ *    it, not a synthetic `<ct-arg>:1:1`.  sci_write_ct.c does the same thing
+ *    for `fn @` bodies serialised into a `.sci`. */
 static TokSlice lex_span(Sema *s, const Node *n) {
-    size_t len = 0;
+    size_t len = 0, span;
     const char *txt;
+    const char *path;
+    char *frag;
+    LineCol lc;
     Extent e;
     FileId f;
     unsigned nerr = 0;
@@ -106,9 +122,19 @@ static TokSlice lex_span(Sema *s, const Node *n) {
     e = (Extent){ n->span.file, n->span.lo, n->span.hi };
     ast_children(n, extent_cb, &e);
     txt = srcmap_text(s->map, e.file, &len);
-    if (!txt || e.hi > len)
+    if (!txt || e.hi > len || e.lo > e.hi)
         return (TokSlice){ NULL, 0 };
-    f = srcmap_add(s->map, "<ct-arg>", txt + e.lo, e.hi - e.lo);
+    span = e.hi - e.lo;
+    lc = srcmap_linecol(s->map, (Pos){ e.file, e.lo });
+    frag = arena_alloc(ast_arena(s->ast), (lc.line > 0 ? lc.line : 1) + lc.col + span);
+    for (uint32_t i = 1; i < lc.line; i++)
+        frag[i - 1] = '\n';
+    for (uint32_t i = 1; i < lc.col; i++)
+        frag[(lc.line > 0 ? lc.line : 1) - 1 + i - 1] = ' ';
+    memcpy(frag + (lc.line > 0 ? lc.line : 1) - 1 + lc.col - 1, txt + e.lo, span);
+    path = srcmap_path(s->map, e.file);
+    f = srcmap_add(s->map, path ? path : "<ct-arg>", frag,
+                   (lc.line > 0 ? lc.line : 1) - 1 + lc.col - 1 + span);
     tv = lex_file(s->ast, f, &nerr);
     if (nerr || !tv.n)
         return (TokSlice){ NULL, 0 };
