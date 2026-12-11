@@ -13,6 +13,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_bounds)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS ok_bounds: %s\n' "$1"; }
@@ -30,7 +31,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/oob-build" "$TMP/oob.sc" -o "$TMP/oob" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/oob-build" "$TMP/oob.sc" -o "$TMP/oob" \
     >"$TMP/oob-build.out" 2>"$TMP/oob-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "oob program builds"
@@ -40,7 +41,7 @@ fi
 
 if [ "$fail" -eq 0 ]; then
     rc=0
-    "$TMP/oob" >"$TMP/oob.out" 2>"$TMP/oob.err" || rc=$?
+    sc_cmd 30 "$TMP/oob" >"$TMP/oob.out" 2>"$TMP/oob.err" || rc=$?
     if [ "$rc" -eq 134 ]; then
         pass "oob program aborts with 134"
     else
@@ -68,7 +69,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/ok-build" "$TMP/ok.sc" -o "$TMP/ok" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/ok-build" "$TMP/ok.sc" -o "$TMP/ok" \
     >"$TMP/ok-build.out" 2>"$TMP/ok-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "in-bounds program builds"
@@ -78,7 +79,7 @@ fi
 
 if [ "$fail" -eq 0 ]; then
     rc=0
-    "$TMP/ok" >"$TMP/ok.out" 2>"$TMP/ok.err" || rc=$?
+    sc_cmd 30 "$TMP/ok" >"$TMP/ok.out" 2>"$TMP/ok.err" || rc=$?
     if [ "$rc" -eq 0 ]; then
         pass "in-bounds program exits 0"
     else

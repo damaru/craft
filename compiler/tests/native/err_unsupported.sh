@@ -11,6 +11,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_unsup)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS err_unsupported: %s\n' "$1"; }
@@ -27,7 +28,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then

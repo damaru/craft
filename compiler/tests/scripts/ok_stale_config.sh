@@ -31,7 +31,7 @@ EOF
 chmod +x "$D/cc"
 
 hash_now() { # hash_now [OPTION...]: build dep and print its configuration hash
-    if ! "$SAFEC" compile "$@" "$D/dep.sc" >"$D/b.out" 2>"$D/b.err"; then
+    if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" compile "$@" "$D/dep.sc" >"$D/b.out" 2>"$D/b.err"; then
         fail "compile dep with '$*' failed: $(cat "$D/b.err")"
     fi
     h=$(sed -n 's/.*(hash "\([0-9a-f][0-9a-f]*\)").*/\1/p' "$D/dep.sci" | head -n 1)
@@ -40,7 +40,7 @@ hash_now() { # hash_now [OPTION...]: build dep and print its configuration hash
 }
 
 import_run() { # import_run [OPTION...]: rebuild main, which imports dep
-    "$SAFEC" compile --no-rebuild "$@" "$D/main.sc" >"$D/r.out" 2>"$D/r.err"
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" compile --no-rebuild "$@" "$D/main.sc" >"$D/r.out" 2>"$D/r.err"
 }
 
 exercise() { # exercise LABEL [OPTION...]

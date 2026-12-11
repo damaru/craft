@@ -14,6 +14,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_printf)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS ok_printf: %s\n' "$1"; }
@@ -84,7 +85,7 @@ run_fixture() {
     mkdir -p "$rf_dir"
 
     rc=0
-    "$SAFEC" build --build-dir "$rf_dir/build" "$@" "$TMP/printf_demo.sc" \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$rf_dir/build" "$@" "$TMP/printf_demo.sc" \
         -o "$rf_dir/demo" >"$rf_dir/build.out" 2>"$rf_dir/build.err" || rc=$?
     if [ "$rc" -eq 0 ]; then
         pass "$rf_label: safec build exits 0"
@@ -148,7 +149,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/badfmt/build" "$TMP/bad_fmt.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/badfmt/build" "$TMP/bad_fmt.sc" \
     -o "$TMP/badfmt/demo" >"$TMP/badfmt.out" 2>"$TMP/badfmt.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "i32 format argument: build exits 1"
@@ -174,7 +175,7 @@ fn main() -> i32 { return 0; }
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/badinc/build" "$TMP/bad_inc.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/badinc/build" "$TMP/bad_inc.sc" \
     -o "$TMP/badinc/demo" >"$TMP/badinc.out" 2>"$TMP/badinc.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "cinclude(unistd.h): build exits 1"

@@ -133,16 +133,31 @@ run_test() { # run_test IDX KEY PATH AREA_DIR
     rt_path=$3
     rt_area=$4
     if [ "$(cat "$rt_area/mode" 2>/dev/null)" = script ]; then
-        # a script test passes when the script exits 0; its output is kept for -v
+        # A script passes when it exits 0; its output is kept for -v.
+        # Scripts run the compiler and often a C compiler too, so they get a
+        # longer budget than a single test.  A script may declare its own with
+        # a `# timeout: N` line in its header.
+        rt_stmo=$(sed -n '1,20s/^#[[:space:]]*timeout:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+            "$rt_path" 2>/dev/null | head -n 1)
+        [ -n "$rt_stmo" ] || rt_stmo=${SCRIPT_TIMEOUT:-120}
         if command -v timeout >/dev/null 2>&1; then
-            timeout "${TIMEOUT:-600}" sh "$rt_path" >"$WORK/$rt_idx.raw" 2>"$WORK/$rt_idx.err"
+            timeout "$rt_stmo" sh "$rt_path" >"$WORK/$rt_idx.raw" 2>"$WORK/$rt_idx.err"
         else
+            if [ -z "${rt_warned_timeout:-}" ]; then
+                printf 'warning: no timeout(1); tests can hang\n' >&2
+                rt_warned_timeout=1
+            fi
             sh "$rt_path" >"$WORK/$rt_idx.raw" 2>"$WORK/$rt_idx.err"
         fi
-        if [ $? -eq 0 ]; then
+        rt_src=$?
+        if [ "$rt_src" -eq 124 ] || [ "$rt_src" -eq 143 ]; then
+            printf 'FAIL %s: timeout after %ss\n' "$rt_key" "$rt_stmo" \
+                >"$WORK/$rt_idx.part"
+        elif [ "$rt_src" -eq 0 ]; then
             printf 'PASS %s\n' "$rt_key" >"$WORK/$rt_idx.part"
         else
-            printf 'FAIL %s: script failed\n' "$rt_key" >"$WORK/$rt_idx.part"
+            printf 'FAIL %s: script exited %s\n' "$rt_key" "$rt_src" \
+                >"$WORK/$rt_idx.part"
         fi
         return
     fi

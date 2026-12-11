@@ -14,6 +14,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 
 SC=$(sc_safec)
+sc_need_safec
 D=$(sc_scratch stale-search)
 
 fail() {
@@ -22,13 +23,13 @@ fail() {
 }
 
 run_ok() {
-    "$@" || fail "command failed: $*"
+    sc_cmd "$SC_TIMEOUT" "$@" || fail "command failed: $*"
 }
 
 expect_no_rebuild() { # expect_no_rebuild PATTERN -- ARGS...
     _pat=$1
     shift 2
-    if _out=$("$@" --no-rebuild 2>&1); then
+    if _out=$(sc_cmd "$SC_TIMEOUT" "$@" --no-rebuild 2>&1); then
         fail "--no-rebuild accepted a stale interface"
     fi
     printf '%s\n' "$_out" | grep -q "$_pat" ||

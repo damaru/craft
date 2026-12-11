@@ -12,6 +12,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_two_unit)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS ok_two_unit: %s\n' "$1"; }
@@ -45,7 +46,7 @@ BASE = 10
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/build" --keep-c "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" --keep-c "$TMP/main.sc" \
     -o "$TMP/prog" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "safec build exits 0"
@@ -73,7 +74,7 @@ fi
 
 if [ "$fail" -eq 0 ]; then
     rc=0
-    "$TMP/prog" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
+    sc_cmd 30 "$TMP/prog" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
     if [ "$rc" -eq 16 ]; then
         pass "program exits 16 (twice(3) + BASE)"
     else
@@ -95,7 +96,7 @@ pub const BASE: i32 = 10;
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/bad/build" "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/bad/build" "$TMP/main.sc" \
     -o "$TMP/bad/prog" >"$TMP/bad.out" 2>"$TMP/bad.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "broken imported unit: build exits 1"

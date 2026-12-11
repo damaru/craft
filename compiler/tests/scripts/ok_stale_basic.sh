@@ -14,6 +14,7 @@ set -u
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch stale)
 sc_trap_rm "$TMP"
+sc_need_safec
 fail=0
 
 bad() {
@@ -29,7 +30,7 @@ unit() { # unit DIR [VALUE]
 
 compile_ok() { # compile_ok DIR: compile DIR/main.sc and require exit 0
     _rc=0
-    "$SAFEC" compile "$1/main.sc" >"$1/out" 2>"$1/err" || _rc=$?
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" compile "$1/main.sc" >"$1/out" 2>"$1/err" || _rc=$?
     if [ "$_rc" -ne 0 ]; then
         bad "$1: compile exited $_rc"
         sed 's/^/  /' "$1/err" >&2
@@ -94,7 +95,7 @@ unit "$d" 1
 compile_ok "$d"
 bump_version "$d/dep.sci"
 rc=0
-"$SAFEC" --no-rebuild compile "$d/main.sc" >"$d/out" 2>"$d/err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$SAFEC" --no-rebuild compile "$d/main.sc" >"$d/out" 2>"$d/err" || rc=$?
 [ "$rc" -eq 1 ] || bad "no-rebuild: exit $rc, wanted 1"
 grep -q 'E404' "$d/err" || bad "no-rebuild: no E404 diagnostic"
 [ "$(head -n 1 "$d/dep.sci")" = "(sci 999)" ] ||

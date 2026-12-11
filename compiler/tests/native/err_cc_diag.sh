@@ -14,6 +14,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_cc_diag)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS err_cc_diag: %s\n' "$1"; }
@@ -42,7 +43,7 @@ EOF
 
 rc=0
 ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    "$SAFEC" build --cc "$CCBIN" --cc-flag=-Werror --keep-c \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --cc "$CCBIN" --cc-flag=-Werror --keep-c \
     --build-dir build diag.sc -o prog ) \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 

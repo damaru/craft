@@ -12,6 +12,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_hello)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS ok_hello: %s\n' "$1"; }
@@ -44,7 +45,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/build" "$TMP/hello.sc" -o "$TMP/hello" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/hello.sc" -o "$TMP/hello" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "safec build exits 0"
@@ -60,7 +61,7 @@ fi
 
 if [ "$fail" -eq 0 ]; then
     rc=0
-    "$TMP/hello" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
+    sc_cmd 30 "$TMP/hello" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
     if [ "$rc" -eq 26 ]; then
         pass "program exits 26 (arithmetic, call, if/else, while, for)"
     else

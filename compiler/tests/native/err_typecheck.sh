@@ -11,6 +11,7 @@ set -eu
 SAFEC=$(sc_safec)
 TMP=$(sc_scratch native_tycheck)
 sc_trap_rm "$TMP"
+sc_need_safec
 
 fail=0
 pass() { printf 'PASS err_typecheck: %s\n' "$1"; }
@@ -24,7 +25,7 @@ fn main() -> i32 { return "not an int"; }
 EOF
 
 rc=0
-"$SAFEC" build --build-dir "$TMP/build" "$TMP/bad.sc" -o "$TMP/bad" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/bad.sc" -o "$TMP/bad" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then

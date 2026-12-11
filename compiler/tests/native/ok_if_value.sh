@@ -7,6 +7,7 @@ set -u
 . "$(dirname "$0")/../scripts/lib.sh"
 SCRATCH=$(sc_scratch ifvalue)
 sc_trap_rm "$SCRATCH"
+sc_need_safec
 SAFEC=$(sc_safec)
 
 src="$SCRATCH/v.sc"
@@ -40,7 +41,7 @@ fn main() -> i32 {
 EOF
 
 bin="$SCRATCH/v"
-if ! "$SAFEC" build "$src" -o "$bin" >/dev/null 2>"$SCRATCH/err"; then
+if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" build "$src" -o "$bin" >/dev/null 2>"$SCRATCH/err"; then
     echo "FAIL ok_if_value: build failed"
     cat "$SCRATCH/err" >&2
     exit 1

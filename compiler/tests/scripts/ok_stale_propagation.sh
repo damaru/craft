@@ -18,6 +18,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 
 S=$(sc_safec)
+sc_need_safec
 D=$(mktemp -d "${TMPDIR:-/tmp}/safec-stale_propagation.XXXXXX")
 trap 'rm -rf "$D"' EXIT HUP INT TERM
 cd "$D"
@@ -45,7 +46,7 @@ fail() {
 
 # Compile one file, failing the test on any error.  Trace lines go to err.log.
 run() {
-    if ! "$S" compile --trace-io "$1" >out.log 2>err.log; then
+    if ! sc_cmd "$SC_TIMEOUT" "$S" compile --trace-io "$1" >out.log 2>err.log; then
         printf 'compile %s failed:\n' "$1" >&2
         cat err.log >&2
         exit 1
