@@ -179,6 +179,96 @@ int main(void) {
         }
     }
 
+    /* A quote body: one token keeps its lexical kind, the expected type is
+     * the category, and the children are the immediate tree elements. */
+    {
+        static const struct { const char *src; ParseCat cat; int kind; } qc[] = {
+            { "quote { fn }",    PC_EXPR,  CTK_KEYWORD },
+            { "quote { true }",  PC_EXPR,  CTK_LITERAL },
+            { "quote { 42 }",    PC_EXPR,  CTK_LITERAL },
+            { "quote { + }",     PC_EXPR,  CTK_PUNCT },
+            { "quote { 1 + 2 }", PC_EXPR,  CTK_EXPR },
+            { "quote { x; y; }", PC_STMT,  CTK_STMT },
+            { "quote { { 1; } }", PC_BLOCK, CTK_BLOCK },
+        };
+
+        for (size_t i = 0; i < sizeof qc / sizeof qc[0]; i++) {
+            FileId f = srcmap_add(e.s->map, "t.sc", qc[i].src, strlen(qc[i].src));
+            unsigned nerr = 0;
+            TokVec tv = lex_file(e.s->ast, f, &nerr);
+            ParseOpts po;
+            const Node *q;
+            TokSlice ts = { NULL, 0 };
+            CtVal *v;
+
+            memset(&po, 0, sizeof po);
+            po.splices = true;
+            q = parse_tokens(e.s->ast, tv.v, tv.n, PC_EXPR, 0, &po);
+            if (q && q->a && q->a->kind == NK_TOKTREE)
+                ts = q->a->toks;
+            v = ct_tok_new(e.cx, q, ts, qc[i].cat, 0, node_pos(q));
+            CHECK_EQ_INT(ct_tok_kind(v), qc[i].kind);
+        }
+    }
+    {
+        FileId f = srcmap_add(e.s->map, "t.sc", "quote { f(1, 2) + g }", 22);
+        unsigned nerr = 0;
+        TokVec tv = lex_file(e.s->ast, f, &nerr);
+        ParseOpts po;
+        const Node *q;
+        CtVal *v;
+
+        memset(&po, 0, sizeof po);
+        po.splices = true;
+        q = parse_tokens(e.s->ast, tv.v, tv.n, PC_EXPR, 0, &po);
+        v = ct_tok_new(e.cx, q, q->a->toks, PC_EXPR, 0, node_pos(q));
+        CHECK_EQ_INT(ct_tok_nchild(v), 4);
+        check_child(&e, v, 0, CTK_IDENT, "f");
+        check_child(&e, v, 1, CTK_GROUP, "(1, 2)");
+        CHECK_EQ_INT(ct_tok_nchild(ct_tok_child(e.cx, v, 1)), 3);
+        check_child(&e, v, 2, CTK_PUNCT, "+");
+        check_child(&e, v, 3, CTK_IDENT, "g");
+        check_text(&e, v, "f(1, 2) + g");
+    }
+
+    /* Newlines and comments collapse to one space; text is re-emitted. */
+    {
+        CtVal *v = mk(&e, "1\n+\n2", PC_EXPR, true);
+        CtVal *w = mk(&e, "1 /*x*/ + 2", PC_EXPR, true);
+
+        check_text(&e, v, "1 + 2");
+        check_text(&e, w, "1 + 2");
+    }
+
+    /* Two runs joined without a space are kept apart when their spellings
+     * would otherwise lex as one token. */
+    {
+        static const struct { const char *a, *b, *want; } glue[] = {
+            { "+", "=", "+ =" },
+            { "-", ">", "- >" },
+            { "a", "b", "a b" },
+            { "1", "2", "1 2" },
+            { ".", "5", ". 5" },
+        };
+
+        for (size_t i = 0; i < sizeof glue / sizeof glue[0]; i++) {
+            FileId fa = srcmap_add(e.s->map, "a.sc", glue[i].a, strlen(glue[i].a));
+            FileId fb = srcmap_add(e.s->map, "b.sc", glue[i].b, strlen(glue[i].b));
+            unsigned ea = 0, eb = 0;
+            TokVec ta = lex_file(e.s->ast, fa, &ea);
+            TokVec tb = lex_file(e.s->ast, fb, &eb);
+            Token toks[2];
+            CtVal *v;
+
+            toks[0] = ta.v[0];
+            toks[1] = tb.v[0];
+            toks[0].flags &= (uint16_t)~TF_SPACE_BEFORE;
+            toks[1].flags &= (uint16_t)~TF_SPACE_BEFORE;
+            v = ct_tok_new(e.cx, NULL, (TokSlice){ toks, 2 }, PC_EXPR, 0, (Pos){ fa, 0 });
+            check_text(&e, v, glue[i].want);
+        }
+    }
+
     sema_free(e.s);
 
     TEST_MAIN_END()
