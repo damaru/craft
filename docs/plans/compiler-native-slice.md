@@ -1,0 +1,255 @@
+# PRD: the native slice — compile and run real programs through C lowering
+
+Milestone: **vertical slice** (spans M0–M6 assets out of stage order)
+Status: planned
+Depends on: M0b/M0c (base, driver), M1 (front end), M2b/M2c (resolver, modules, interfaces), M3 (typer), M6a (targets, layout, cc driver), M6b (writer, mangler, literals, helpers)
+
+## Problem
+
+Today nothing lowers a program to C. `safec compile hello.sc` writes only
+`hello.sci`; `safec build` prints `not implemented`; there is no `src/sir/`.
+The M6 plan gates its emitter (M6c) behind M5e (SIR + borrow checking) and
+M4d (generics), so the whole toolchain cannot execute a single program until
+three more milestones land.
+
+That is the wrong order for finding bugs. Nearly all the value of SIR and
+borrow checking is in *diagnosing* programs that would otherwise compile, and
+we cannot currently run any program at all. Porting C-level test programs now
+would exercise the lexer, parser, resolver, typer, layout model, name
+mangling, helper emitters and the C driver against real code weeks earlier
+than the milestone order allows.
+
+## Goal
+
+A SafeC program that is semantically C-like — C-level types plus SafeC's
+declaration syntax, `const`/`var`, `if`, `while`, `for`, `match`, integer and
+float arithmetic, arrays, structs, function calls, `include` — compiles to C
+and runs, produced by the native C compiler.
+
+Concretely, all three must work from a cold checkout:
+
+```
+safec build examples/hello.sc -o hello && ./hello
+safec build examples/fizzbuzz.sc -o fizz && ./fizz
+safec build examples/printf_demo.sc -o pdemo && ./pdemo
+```
+
+and a `safec run` that builds into a temp dir and executes.
+
+## Non-goals (explicitly deferred)
+
+- **Borrow checking.** No loan, move, drop or region diagnosis. Reads and
+  writes type-check; a program that would be rejected by M5 compiles and may
+  misbehave at run time. `unsafe` is accepted and ignored. This is the price
+  of running programs now, and it is recorded in every emitted file's header.
+- **Generics and monomorphisation** (M4d). A generic item is a compile error
+  `E600-slice: generics are not lowered yet`, not silent misbehaviour.
+- **SIR.** The slice lowers typed HIR directly to C. When M5 lands, SIR
+  becomes the input of a second backend; the slice's emitter is then the
+  reference implementation and the differential oracle (see
+  `docs/design/backends.md`).
+- **Trait dispatch beyond the built-in requirement table.** `satisfy` items
+  are ignored; comparisons on aggregates fall to `E505`.
+- Closures that capture, `?`/`or` beyond what M3d already rewrites, `own`/`gc`
+  allocation semantics beyond what `libsafec` can stub, dynamic files,
+  concurrency, proofs, `test`, `safec test`.
+- **Full `cinclude`.** See Requirement 5 — a deliberate subset.
+
+## Requirements
+
+1. **A view over typed HIR.** `src/lower/view.h` (`lv_*`) — the read-only
+   accessors the emitter needs: unit items in order, a function's params,
+   result, body; statements and expressions by kind; the type of every
+   expression; a def's name, kind, flags, unit; scalar literals' values. No
+   new analysis: everything comes from the typed HIR that `safec check`
+   already produces.
+
+2. **Type spelling.** `src/lower/ctype.c`: `Type*` → C type (`lv_ctype`),
+   for primitives, `ptr`, `ref`/`mut` (as `T*`), `own`/`gc` (as `T*` for the
+   slice), arrays, slices (`{T *p; usize n;}`), tuples and structs/unions,
+   enums (tag + payload union), `str` (`{const char *p; usize n;}`),
+   function pointers, and `void`. Every spelling must agree with
+   `layout_type`, and `cw_layout_chk` assertions are emitted so a mismatch is
+   a compile error in the generated C, not silent corruption.
+
+3. **Expression and statement emission.** `src/lower/emit_expr.c`,
+   `emit_stmt.c`: literals through `cconst.h`; locals and defs through the
+   mangler; unary/binary through `chelp_*` where an operation can trap
+   (division, remainder, shifts, float→int, narrowing casts, checked index),
+   plain C where it provably cannot; assignment, `if`/`while`/`for`,
+   `match` (as a labelled `if`/`switch` chain — no SIR needed), `return`,
+   `break`/`continue` with labels, blocks with tail expressions, calls,
+   struct literals, tuple fields, array literals, indexing and range views.
+   Every emitted statement carries `#line` back to the SafeC source.
+
+4. **Function and item emission.** `src/lower/emit_fn.c`, `emit_item.c`:
+   prototypes from declarations (so call order does not matter), definitions
+   from bodies, `extern "C"` declarations as C prototypes, top-level
+   `const`/`var` as C globals with static initialisers from the constant
+   evaluator, struct/union/enum definitions from layout, and `main` as
+   `int main(void)` calling the SafeC `main` and returning its `i32`.
+
+5. **`cinclude` subset, no preprocessor.** `src/lower/cdecl.c` translates C
+   *declarations* — not macros — from a C header in a small whitelist
+   (`stdio.h`, `stdlib.h`, `string.h`, `math.h`, `stdint.h`, `stdbool.h`,
+   `stddef.h`, `limits.h`, `ctype.h`) using a declaration-only parser:
+   function prototypes, typedefs, `struct`/`enum` definitions, and object
+   declarations of the form `extern TYPE name;`. Anything else in the header
+   is skipped with a note, never a hard error — the goal is that
+   `cinclude(stdio.h)` gives you `printf`, `puts`, `putchar` and `FILE*`
+   with correct C types, not that SafeC absorbs every libc header.
+   `cinclude` of an unlisted header is `E600-slice: cinclude of this header
+   is not supported yet`.
+
+6. **A runtime.** `compiler/runtime/`: `safec_trap.h` (declarations only —
+   `chelp_*.c` already emit calls to it), `safec_rt.c` implementing the trap
+   hooks (message + exit), `sc_program_init`, `sc_alloc`/`sc_free` backed by
+   `malloc`/`free`, `sc_str` helpers for `str` literals, and bounds-check
+   helpers used by checked indexing. `libsafec.a` is built by the Makefile
+   and linked by `safec build`.
+
+7. **Driver.** `safec build FILE.sc -o OUT` and `safec run FILE.sc [args]`:
+   resolve → type-check → (`cinclude` translation) → emit C into the build
+   dir (or a temp dir for `run`) → `cc -c` each unit → link with
+   `libsafec.a` → report the C compiler's diagnostics mapped back through
+   `#line`, with the SafeC exit convention (0 ok, 1 SafeC diagnostic, 2
+   input error, and the program's own status for `run`). `--emit-c` keeps
+   the generated C; `--keep-c` implies it.
+
+8. **`include` and multi-unit programs.** `include("math.sc")` with `pub`
+   functions is emitted as one C translation unit per SafeC unit, then
+   linked, using the existing `.sci` interfaces for signatures and the
+   mangler for symbol names. This reuses M2c unchanged; no interface change.
+
+9. **A printf demonstration.** `compiler/std/io.sc` (or `libsafec`'s C side)
+   provides enough for `printf`:
+   ```safec
+   fn main() -> i32 {
+       c := cinclude(stdio.h);
+       c.printf("hello, %s: %d\n", "safec", 42);
+       return 0;
+   }
+   ```
+   Varargs through a foreign declaration must work: this is the acceptance
+   test for requirement 5 and the foreign-call path.
+
+10. **The gate.** `make test` runs a new `tests/native/` area: each `ok_`
+    case is compiled by `safec build`, executed, and its stdout compared to
+    `expected.txt`. Plus `ci.sh` exercising gcc and clang. The four
+    `examples/` programs above must pass. Nothing in `tests/native/` may use
+    a feature the slice excludes.
+
+## Interfaces
+
+```c
+/* src/lower/emit.h — the slice's entry point */
+typedef struct EmitOut {
+    Sb *c_text;      /* the generated C for one unit */
+    uint32_t nerr;   /* failures that are ours, not the C compiler's */
+} EmitOut;
+
+bool lv_emit_unit(EmitCtx *ctx, const HirUnit *u, EmitOut *out);
+/* Reads the typed HIR of one unit; appends C to out->c_text.
+   Returns false only for an unsupported construct, which is reported
+   as E600-slice naming it. */
+
+typedef struct EmitCtx {
+    Arena *arena;
+    TyCtx *tctx;
+    const LayoutModel *model;
+    const TargetCfg *tcfg;
+    Cw *w;                 /* the M6b writer, one per unit */
+    Mangler *mg;
+    struct { const char *header; const char *cdecls; } cincs[32];
+    uint32_t ncincs;
+} EmitCtx;
+```
+
+The emitter sits behind the `Backend` interface from
+`docs/design/backends.md`, so SIR's backend is a second implementation, not a
+rewrite.
+
+## Tasks
+
+Stage **N0 — prove the pipe (smallest possible)**
+
+| id | task |
+|---|---|
+| n01 | `compiler/runtime/safec_trap.h` + `safec_rt.c` + Makefile `libsafec.a` |
+| n02 | `src/lower/view.h` and `view.c` over typed HIR; unit tests |
+| n03 | `src/lower/ctype.c`: Type → C spelling, with `cw_layout_chk` assertions |
+| n04 | `emit_expr.c`/`emit_stmt.c`: int literals, locals, `+ - * /`, `return`, `fn` bodies, calls |
+| n05 | `emit_item.c`: fn prototypes/definitions, `main` wrapper |
+| n06 | driver `safec build` (emit → `cc -c` → link `libsafec.a`), `--emit-c`, `--keep-c` |
+| n07 | `tests/native/` area + `run.sh` mode; `examples/hello.sc` |
+
+Gate for N0: `safec build examples/hello.sc -o hello && ./hello` exits 0 having printed nothing, and `tests/native` has one passing case.
+
+Stage **N1 — C-level types and control flow**
+
+| id | task |
+|---|---|
+| n10 | `ctype`: arrays, structs, unions, enums, pointers, function pointers, `str`; layout assertions for each |
+| n11 | struct/union/enum definitions and struct literals, field and tuple-field access |
+| n12 | `if`/`else`, `while`, `for` (both forms), `break`/`continue` with labels, blocks with tails |
+| n13 | `match` over integers, bools, chars and enums, with `_`/`default` |
+| n14 | checked arithmetic through `chelp_*` (div, rem, shifts, casts, f2i) and checked indexing |
+| n15 | top-level `const`/`var`, and a test per type class |
+| n16 | `safec run` |
+
+Gate for N1: fizzbuzz using `match`, `for`, struct counters, integer division and a `str` field.
+
+Stage **N2 — foreign calls, headers, printf**
+
+| id | task |
+|---|---|
+| n20 | `extern "C"` declarations emitted as C prototypes; varargs support |
+| n21 | `cdecl.c`: the declaration-only C header translator (requirement 5) |
+| n22 | `cinclude`/`use c = cinclude(...)` wired through M2c's resolver |
+| n23 | `cinclude(stdio.h)` → `printf`; `examples/printf_demo.sc` |
+| n24 | `str` as `{const char*, usize}` with literal and `cinclude` interop |
+| n25 | `tests/native` cases for each translated header |
+
+Gate for N2: the printf demo prints `hello, safec: 42` and exits 0, on gcc and clang.
+
+Stage **N3 — multi-unit and hardening**
+
+| id | task |
+|---|---|
+| n30 | `include` across units: one C translation unit per SafeC unit, linked |
+| n31 | two-unit example and a `tests/native/two_unit` case |
+| n32 | diagnostics from `cc` mapped back through `#line` to SafeC positions |
+| n33 | `ci.sh` covers the native area; `--emit-c` goldens so emitted C is reviewed |
+| n34 | documentation: `compiler/docs/native.md` — what the slice supports, what it rejects, and the E600-slice list |
+
+Gate for N3: `ci.sh` green on gcc/clang × debug/opt with the native area enabled; `examples/` all build and run.
+
+## Risks
+
+- **Type spelling drift.** Mitigated by emitting `sc_layout_chk_*` assertions from
+  the same `LayoutModel` the emitter uses, so a mismatch fails the C compile.
+- **Silent semantic divergence without borrow checking.** A program that moves
+  twice or aliases a `mut` will compile and can corrupt memory. Mitigated by
+  running the native area and the ported programs under ASan/UBSan in `ci.sh`,
+  and by documenting that the slice is a testing vehicle, not a supported
+  configuration.
+- **`cinclude` translation breadth.** The declaration-only parser will meet
+  headers it cannot parse. Requirement 5 makes that a skip, not a failure, so
+  the slice degrades instead of breaking.
+- **Replacement cost when M5 lands.** The emitter is behind the `Backend`
+  interface and reads typed HIR only, so it becomes the reference backend and
+  the differential oracle rather than dead code.
+
+## Open questions
+
+1. Should `own`/`gc` in the slice be plain `T*` (leaked, no drop) or routed
+   through `sc_alloc` with an explicit `free`? Leaking is simpler and keeps
+   the programs honest about the absence of drops; the risk is that ported
+   programs look like they work when they would fail M5.
+2. Should `str` be `{const char*, usize}` (fat, bounds-checked) or
+   `const char*` (C-compatible, unchecked)? The fat form matches the spec and
+   the layout model; the thin form makes `printf` trivial. Recommendation: fat,
+   with a `cstr()` conversion emitted for foreign calls that expect
+   `const char*`.
+3. `printf` varargs against SafeC's `str`: confirmed above as the
+   `cstr()`-per-argument rule.
