@@ -214,9 +214,8 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s) {
 
 /* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
    a/b and the binder def in .def.  Map it to a half-open C loop
-   `for (T x = lo; x < hi; x++)` (the `..` form).  The typed HIR does not
-   retain NF_INCL, so `..=` is not distinguished here; view.h would need an
-   accessor for that flag. */
+   `for (T x = lo; x < hi; x++)`, or `x <= hi` when the source wrote `..=`
+   (lv_expr_range_inclusive reads NF_INCL off the retained AST node). */
 static bool emit_for_in(EmitCx *cx, const HirStmt *s) {
     const HirDef *def = lv_stmt_def(s);
     const HirExpr *range = lv_stmt_cond(s);
@@ -238,7 +237,8 @@ static bool emit_for_in(EmitCx *cx, const HirStmt *s) {
     ind(cx);
     cw_printf(cx->w, CW_FUNCS, "for (%s = ", decl);
     ok = emit_expr(cx, lo) && ok;
-    cw_printf(cx->w, CW_FUNCS, "; %s < ", nm);
+    cw_printf(cx->w, CW_FUNCS, "; %s %s ", nm,
+              lv_expr_range_inclusive(range) ? "<=" : "<");
     ok = emit_expr(cx, hi) && ok;
     cw_printf(cx->w, CW_FUNCS, "; %s++)\n", nm);
     return block_stmt(cx, lv_stmt_then(s)) && ok;

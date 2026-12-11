@@ -8,6 +8,7 @@
    existing consumer of the same fields. */
 
 #include "base.h"
+#include "syntax/ast.h"
 #include "sema/hir.h"
 #include "sema/hir_core.h"
 #include "sema/types.h"
@@ -193,6 +194,14 @@ const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n);   /* HX_MATCH arms */
 /* HX_BLOCK: the block a block expression carries.  The emitter needs it for
    if/match branches, which are block expressions in value position. */
 static inline const HirBlock *lv_expr_block(const HirExpr *e) { return e ? e->block : NULL; }
+
+/* True when a range expression was written with `..=` (NF_INCL on the AST
+   node the HIR kept).  A `..` range returns false.  Used by the for-in
+   emitter, which must pick `<` or `<=`; the flag lives only on the AST, so
+   this accessor is the seam. */
+static inline bool lv_expr_range_inclusive(const HirExpr *e) {
+    return e && e->ast && (e->ast->flags & NF_INCL) != 0;
+}
 
 
 static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
