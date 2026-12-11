@@ -8,12 +8,25 @@
 # configuration uses -j4 to catch missing rule dependencies.  Exits non-zero
 # on the first failing configuration; prints one ok/FAIL line per one.
 #
-# The native area (§ native slice) compiles SafeC to C, links libsafec.a and
-# runs the result.  It runs once, in the first configuration, with that
-# configuration's binary (SAFEC), compiler (SAFEC_CC) and runtime archive
-# (SAFEC_RT_LIB), so `--only gcc` exercises it with gcc and `--only clang`
-# with clang instead of whichever compiler `cc` happens to name.  The other
-# configurations skip it on purpose: they would only repeat the same checks.
+# Every configuration tests its own artifacts.  The suite finds the compiler
+# through $SAFEC (tests/lib/mode.sh and tests/scripts/lib.sh) and the native
+# area needs the matching libsafec.a, so the binary and archive under $(B)
+# are built first and the environment names them: SAFEC=$(B)/safec,
+# SAFEC_RT_LIB=$(B), SAFEC_CC=$cc.  Without this the suite would silently run
+# a stale compiler/build/safec built by an earlier `make`.
+#
+# The native area shells out to `safec build`, which itself runs the C
+# compiler.  SAFEC_CC makes that the configuration's compiler instead of
+# whichever `cc` happens to be first on PATH; target and binding selection
+# stay inside the driver (it resolves target constants itself and only hands
+# the C compiler -std, warnings, the runtime include directory and the
+# archive), so there are no extra target flags to forward.
+#
+# The optimised {$cc}-opt configuration additionally runs the native area
+# once with `safec build --release`: no sanitizers (-O2), NDEBUG still not
+# defined for libsafec.a, and the bounds checks in safec_bounds.c are
+# unconditional, so a trapping program must still trap.  A wrapper inserts
+# --release for every safec invocation in that pass.
 
 set -u
 
@@ -53,7 +66,6 @@ for cc in $compilers; do
 done
 
 parallel_done=0
-native_done=0
 fail=0
 
 for cc in $compilers; do
@@ -73,22 +85,39 @@ for cc in $compilers; do
         fi
 
         cfg_ok=1
+        log=$ROOT/.ci-$cc-$cfg.log
+        # Build the configuration's compiler and runtime archive before the
+        # suite, so the script-mode areas (including the native area) never
+        # fall back to a stale compiler/build/safec.
         # shellcheck disable=SC2086
-        if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs test \
-            >"$ROOT/.ci-$cc-$cfg.log" 2>&1; then
+        if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs all libsafec \
+            >"$log" 2>&1; then
             cfg_ok=0
         fi
 
-        # The native area needs the runtime archive built with the same
-        # compiler and a safec binary that can find it.  SAFEC_RT_LIB points
-        # the driver at $(B)/libsafec.a, SAFEC_CC at this configuration's cc.
-        if [ "$cfg_ok" -eq 1 ] && [ "$native_done" -eq 0 ]; then
-            native_done=1
-            if ! { make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" libsafec &&
-                   SAFEC="$ROOT/$b/safec" SAFEC_RT_LIB="$ROOT/$b" \
-                   SAFEC_CC="$cc" SAFEC_REPO="$REPO" \
-                   sh "$ROOT/tests/run.sh" native; } \
-                >"$ROOT/.ci-$cc-$cfg-native.log" 2>&1; then
+        # SAFEC/SAFEC_RT_LIB/SAFEC_CC reach tests/lib/mode.sh, the script-mode
+        # helpers and tests/cli; CC is exported to recipes as a command-line
+        # variable, so the generated-C checks use the same compiler.
+        if [ "$cfg_ok" -eq 1 ]; then
+            # shellcheck disable=SC2086
+            if ! SAFEC="$ROOT/$b/safec" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
+                SAFEC_CC="$cc" SAFEC_REPO="$REPO" \
+                make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs test \
+                >>"$log" 2>&1; then
+                cfg_ok=0
+            fi
+        fi
+
+        # Release pass: the optimised configuration runs the native area once
+        # more with --release.  The bounds checks are runtime calls, not
+        # NDEBUG assertions, so the trapping cases must still trap.
+        if [ "$cfg_ok" -eq 1 ] && [ "$cfg" = opt ]; then
+            rel=$ROOT/$b/safec-release
+            printf '#!/bin/sh\nexec "%s" --release "$@"\n' "$ROOT/$b/safec" >"$rel"
+            chmod +x "$rel"
+            if ! SAFEC="$rel" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
+                SAFEC_CC="$cc" SAFEC_REPO="$REPO" sh "$ROOT/tests/run.sh" native \
+                >"$ROOT/.ci-$cc-$cfg-release.log" 2>&1; then
                 cfg_ok=0
             fi
         fi
@@ -97,10 +126,10 @@ for cc in $compilers; do
             printf 'ok %s %s\n' "$cc" "$cfg"
         else
             printf 'FAIL %s %s\n' "$cc" "$cfg"
-            tail -n 20 "$ROOT/.ci-$cc-$cfg.log"
-            if [ -f "$ROOT/.ci-$cc-$cfg-native.log" ]; then
-                tail -n 20 "$ROOT/.ci-$cc-$cfg-native.log"
-            fi
+            tail -n 20 "$log"
+            for f in "$ROOT/.ci-$cc-$cfg-release.log"; do
+                [ -f "$f" ] && tail -n 20 "$f"
+            done
             fail=1
             break 2
         fi

@@ -149,8 +149,8 @@ static uint32_t bin_op(uint32_t op) {
 /* `p op= e` is `p = p op e`: type the operator against the already typed
    place without checking the place a second time. */
 static const Type *check_compound(Tc *tc, HirStmt *st, const Type *lt) {
-    HirExpr lhs;
-    HirExpr bin;
+    HirExpr lhs = { 0 };
+    HirExpr bin = { 0 };
     uint32_t op = bin_op(st->op);
 
     if (!op) {
