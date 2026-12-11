@@ -339,6 +339,7 @@ const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
     row = recv_row(form, mode);
     cur = ty_prune(recv);
     if (!cur || (cur->flags & TF_HAS_ERR))
+        return ty_err(tc->tctx);
 
     if (!row) {
         e->ty = ty_err(tc->tctx);
