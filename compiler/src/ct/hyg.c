@@ -1,24 +1,6 @@
 #include "hyg.h"
 
-#include <string.h>
-
 #include "sema/sema.h"
-
-HygId hyg_new(Sema *s, OriginId org, HirDef *macro, HirScope *defscope, Pos root_pos) {
-    if (s->nhyg == s->caphyg) {
-        uint32_t cap = s->caphyg ? s->caphyg * 2 : 16;
-        struct HygEntry *v = xrealloc(s->hyg, cap * sizeof *v);
-
-        s->hyg = v;
-        s->caphyg = cap;
-    }
-    s->hyg[s->nhyg].org = org;
-    s->hyg[s->nhyg].macro = macro;
-    s->hyg[s->nhyg].defscope = defscope;
-    s->hyg[s->nhyg].root_pos = root_pos;
-    s->hyg[s->nhyg].serial = s->nhyg + 1;
-    return ++s->nhyg;
-}
 
 const HygEntry *hyg_get(const Sema *s, HygId id) {
     if (id == 0 || id > s->nhyg)
