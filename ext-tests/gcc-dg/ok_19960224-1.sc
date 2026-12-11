@@ -1,0 +1,2 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/19960224-1.c
+// skip: a dg-do preprocess test whose whole content is nested "#if 0" blocks with backslash-continuation lines around "#endif"; nothing outside the disabled block remains, so there is no translatable SafeC content.

@@ -12,7 +12,7 @@ with provenance, source and destination files (regenerate with
 |---|---|---:|---|
 | `c-tests/` | `refs/c-testsuite` (single-exec) | 220 | done, all passing |
 | `gcc-torture/` | `refs/rust/src/gcc/.../gcc.c-torture/execute` | 1926 | planned |
-| `gcc-dg/` | `refs/rust/src/gcc/.../gcc.dg` (cpp, format) | 757 picked | 5/757 (trial) |
+| `gcc-dg/` | `refs/rust/src/gcc/.../gcc.dg` (cpp, format) | 757 picked | 10/757 (trial) |
 | `clang-c/` | `refs/rust/src/llvm-project/clang/test` (C, Parser, Sema) | 1424 picked | planned |
 | `zig-tests/` | `refs/zig/test` (behavior, safety, errors, c) | 1303 | planned |
 
