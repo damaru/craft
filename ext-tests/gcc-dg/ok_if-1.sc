@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/if-1.c
+// tags: portable needs-cpp
+// skip: dg-do preprocess test (-pedantic-errors) checking cpp diagnostics for invalid pp-numbers in #if lines (12wrt, 0abc, 42abc, 4uu, 124123231lll, 1234lul, 099, oversized 0xfffffffffffffffff) and a floating constant 1.2, each annotated dg-error; the well-formed guards (0xa != 10, 077 != 63, 0xabc != 2748) only carry silent dg-bogus #error lines. SafeC has no preprocessor and its checker rejects those literal forms for unrelated reasons, so the diagnostics are the whole test and no translatable content remains.
