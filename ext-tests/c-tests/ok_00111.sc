@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00111.c
 // tags: portable c89
+// review: ok
 // c-note: mixed short/long arithmetic needs an explicit cast to c_long
 fn main() -> i32 {
     var s: c_short = 1;

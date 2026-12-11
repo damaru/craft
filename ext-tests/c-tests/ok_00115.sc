@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00115.c
 // tags: portable c89 needs-cpp
+// review: ok
 // c-note: the macro B is "b"; the concatenated literal "a" "b" "c" becomes
 // one str; s[3] is the zero byte
 var s: str = "abc";

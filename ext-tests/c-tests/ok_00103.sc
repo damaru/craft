@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00103.c
 // tags: portable c89
+// review: ok
 fn main() -> i32 {
     var x: i32 = 0;
     var foo: ptr void = null;
