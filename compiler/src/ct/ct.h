@@ -42,6 +42,9 @@ int  hir_offset_of(Sema *, HirUnit *u, Pos at, const HirTy *, Sym field, uint64_
  * node (an AST block, or a nested when), or NULL when nothing is taken. */
 const struct Node *ct_when_branch(Sema *, struct HirUnit *, struct HirScope *, uint32_t seq,
                                   const struct Node *when);
+/* M2e e16: materialise a compile-time value as checked HIR; see
+   ct_materialise.h for the status codes. */
+int  ct_materialise(Sema *, const CtVal *, HirScope *, Expansion *);
 int  enum_discs(Sema *, struct HirDef *);
 
 #endif

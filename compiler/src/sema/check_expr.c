@@ -53,6 +53,7 @@ static const ExprRow expr_rows[] = {
     { HX_BLOCK, check_block_expr },
     { HX_IF, check_if },
     { HX_MATCH, check_match },
+    { HX_CTBYTES, check_core },
 
     { HK_COERCE, check_core },
     { HK_REQCALL, check_core },
