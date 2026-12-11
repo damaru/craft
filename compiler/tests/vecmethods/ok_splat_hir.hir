@@ -1,0 +1,2 @@
+fn splat(a: vec(f32, 4), k: f32) -> vec(f32, 4)
+  return (call (member (local a copy) : vec(f32, 4) splat) : vec(f32, 4) (local k copy) : f32) : vec(f32, 4)
