@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00041.c
 // tags: portable c89
+// review: ok
 fn main() -> i32 {
     var n: i32 = 0;
     var t: i32 = 0;

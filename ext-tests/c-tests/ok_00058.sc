@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00058.c
 // tags: portable c89
+// review: ok
 // c-note: the two adjacent string literals "abc" "def" are concatenated
 fn main() -> i32 {
     var s: str = "abcdef";

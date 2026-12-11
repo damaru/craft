@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00044.c
 // tags: portable c89
+// review: ok
 // c-note: the inner block's struct T { int z; } shadows the outer one in C;
 // SafeC has no block-scoped type, so the inner declaration is dropped
 struct T { x: i32 }

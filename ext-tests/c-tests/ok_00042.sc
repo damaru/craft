@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00042.c
 // tags: portable c89
+// review: ok
 // c-note: the anonymous union is named U_00042 at item level
 union U_00042 { a: i32, b: i32 }
 fn main() -> i32 {

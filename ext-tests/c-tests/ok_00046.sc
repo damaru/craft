@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00046.c
 // tags: portable c11
+// review: ok
 // c-note: the anonymous union and nested anonymous structs are named
 // U_00046 / NestA_00046 / NestB_00046 / NestC_00046; C's anonymous-member
 // access (v.b1, v.c, v.d) goes through the named members

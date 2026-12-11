@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00047.c
 // tags: portable c89
+// review: ok
 struct S_00047 { a: i32, b: i32, c: i32 }
 var s: S_00047 = S_00047 { a: 1, b: 2, c: 3 };
 fn main() -> i32 {

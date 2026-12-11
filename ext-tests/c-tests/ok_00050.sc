@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00050.c
 // tags: portable c11
+// review: ok
 struct S1 { a: i32, b: i32 }
 union U_00050 { c: i32, d: i32 }
 struct S2 { a: i32, b: i32, u: U_00050, s: S1 }

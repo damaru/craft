@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00053.c
 // tags: portable c89
+// review: ok
 // c-note: the two different struct T declarations (one with x, one with y)
 // are hoisted to item level under distinct names
 struct T_00053_a { x: i32 }

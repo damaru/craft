@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00051.c
 // tags: portable c89
+// review: ok
 // c-note: switch-without-arms becomes match with a default arm; the final
 // switch is written return match ... since a bare match is not a tail
 // expression; the C label "foo" sits before a case, here before a match

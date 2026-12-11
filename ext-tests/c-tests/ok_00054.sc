@@ -1,5 +1,6 @@
 // source: refs/c-testsuite/tests/single-exec/00054.c
 // tags: portable c89
+// review: ok
 enum E { x, y, z }
 fn main() -> i32 {
     var e: E = E.x;
