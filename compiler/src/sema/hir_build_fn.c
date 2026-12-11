@@ -5,6 +5,7 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "ct/rest.h"
 
 static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     HirGenerics g;
@@ -82,15 +83,24 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd = hdef_new(s, DK_TPARAM, p->name, node_pos(p), sc->unit);
                 pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
             } else {
+                int rc = (p->flags & NF_REST) && p->a ? ct_rest_cat_ast(s, p->a)
+                                                       : CT_REST_NONE;
+
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
+                pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
-                pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
+                /* A rest category (`expr`, `type`, ...) is syntax, not a
+                 * declared type; resolving it would be E200. */
+                pd->as.local.ty = (p->a && rc == CT_REST_NONE)
+                                      ? hir_type(s, fn_scope, p->a) : NULL;
             }
             scope_declare(fn_scope, pd);
             d->as.fn.params.v[d->as.fn.params.n++] = pd;
         }
     }
+    ct_rest_check(s, d);
+
     if (n->b)
         d->as.fn.ret = hir_type(s, fn_scope, n->b);
     if (n->c)

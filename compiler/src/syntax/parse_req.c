@@ -68,8 +68,11 @@ const Node *p_requirement(Parser *p, bool pub) {
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         if (p_at_kw(p, KW_FN)) {
-            const Node *fn = p_fn(p, false);
+            const Node *fn;
 
+            p->in_req++;
+            fn = p_fn(p, false);
+            p->in_req--;
             ((Node *)fn)->flags |= NF_REQ_OP;
             p_buf_push(p, &members, fn);
         } else if (p_at_word(p, w->law)) {

@@ -260,6 +260,26 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             return 1;
         return ct_cast(cx, a, bits, sgn, e->pos, &r) ? 1 : (*out = r, 0);
     }
+    case HX_MEMBER: {
+        const CtVal *a;
+        const char *name;
+
+        if (ct_eval_expr_ct(cx, e->a, &a))
+            return 1;
+        name = e->name ? intern_str(cx->sema->in, e->name, NULL) : "";
+        if (strcmp(name, "len") == 0 && a) {
+            if (a->k == CV_ARRAY || a->k == CV_TUPLE || a->k == CV_SLICE) {
+                *out = ctv_int(cx, (int64_t)a->as.arr.n, 64, false);
+                return 0;
+            }
+            if (a->k == CV_STR || a->k == CV_BYTES) {
+                *out = ctv_int(cx, (int64_t)a->as.s.n, 64, false);
+                return 0;
+            }
+        }
+        ct_trap(cx, 601, e->pos, "member '%s' has no compile-time value", name);
+        return 1;
+    }
     case HX_INDEX: {
         const CtVal *a, *i;
         int64_t k;

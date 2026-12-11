@@ -62,9 +62,20 @@ NodeList p_params(Parser *p) {
                     pa->kind = NK_GPARAM;
                     pa->aux = GP_TYPE;
                 } else {
-                    if (p_accept(p, P_ELLIPSIS))
+                    if (p_accept(p, P_ELLIPSIS)) {
                         pa->flags |= NF_REST;
-                    pa->a = p_type(p);
+                        if (p_at_kw(p, KW_TYPE)) {
+                            const Token *tt = p_take(p);
+                            Node *ty = p_node(p, NK_PATH, tt);
+
+                            ty->name = intern(ast_interner(p->ast), "type", 4);
+                            pa->a = p_end(p, ty);
+                        } else {
+                            pa->a = p_type(p);
+                        }
+                    } else {
+                        pa->a = p_type(p);
+                    }
                 }
             }
             p_buf_push(p, &out, p_end(p, pa));
@@ -144,7 +155,7 @@ const Node *p_fn(Parser *p, bool pub) {
             n->flags |= NF_VARIADIC;
     if (n->list.n && (n->list.v[n->list.n - 1]->flags & NF_VARIADIC))
         n->list.n--;
-    if (!(n->flags & NF_CT))
+    if (!(n->flags & NF_CT) || p->in_req)
         for (uint32_t i = 0; i < n->list.n; i++)
             if (n->list.v[i]->flags & NF_REST) {
                 Token tk = { 0 };
