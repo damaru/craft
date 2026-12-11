@@ -1,0 +1,165 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "harness.h"
+
+#include "safec_bounds.h"
+#include "safec_str.h"
+#include "safec_trap.h"
+
+#include <signal.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* Runs fn in a child with its stderr captured, and checks that the child died
+   on SIGABRT having printed the expected trap text.  abort() must not take the
+   test process down with it. */
+static int traps_in_child(void (*fn)(void), const char *expect)
+{
+    int fds[2];
+    pid_t pid;
+    char buf[512];
+    size_t got = 0;
+    ssize_t n;
+    int status;
+
+    if (pipe(fds) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        close(fds[0]);
+        if (dup2(fds[1], STDERR_FILENO) < 0)
+            _exit(127);
+        close(fds[1]);
+        fn();
+        _exit(0);
+    }
+    close(fds[1]);
+    while (got + 1 < sizeof buf && (n = read(fds[0], buf + got, sizeof buf - 1 - got)) > 0)
+        got += (size_t)n;
+    buf[got] = '\0';
+    close(fds[0]);
+    if (waitpid(pid, &status, 0) < 0)
+        return -1;
+    if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT)
+        return 0;
+    return strstr(buf, expect) != NULL;
+}
+
+static void *g_p;
+
+static void child_double_free(void)
+{
+    sc_free(g_p);
+    sc_free(g_p);
+}
+
+static void child_index_high(void)
+{
+    (void)sc_index_check(3, 3, "t.c", 1, 1);
+}
+
+static void child_slice_hi(void)
+{
+    sc_slice_check(0, 6, 1, 5, "t.c", 1, 1);
+}
+
+static void child_slice_lo_hi(void)
+{
+    sc_slice_check(2, 1, 1, 5, "t.c", 1, 1);
+}
+
+static void child_slice_zero_step(void)
+{
+    sc_slice_check(0, 1, 0, 5, "t.c", 1, 1);
+}
+
+#ifndef NDEBUG
+static void child_unterminated(void)
+{
+    char bytes[4] = { 'x', 'y', 'z', 'q' };
+    sc_str s;
+
+    s.ptr = bytes;
+    s.len = 2;
+    (void)sc_cstr(s);
+}
+#endif
+
+static void test_alloc(void)
+{
+    unsigned char *a, *b;
+
+    a = sc_alloc(16);
+    b = sc_alloc(3);
+    CHECK(a != NULL);
+    CHECK(b != NULL);
+    CHECK(a != b);
+    CHECK_EQ_U64((uintptr_t)a % (uintptr_t)_Alignof(max_align_t), 0);
+    memset(a, 0xAB, 16);
+    memset(b, 0xCD, 3);
+    CHECK_EQ_INT(a[0], 0xAB);
+    CHECK_EQ_INT(b[2], 0xCD);
+    sc_free(a);
+    sc_free(b);
+    sc_free(NULL);
+}
+
+static void test_str(void)
+{
+    sc_str hello = sc_str_from_c("hello");
+    sc_str hello2 = sc_str_from_c("hello");
+    sc_str other = sc_str_from_c("hellO");
+    static const char zeros[4] = { 'a', 0, 'b', 0 };
+    sc_str lit = sc_str_lit(zeros, 3);
+
+    CHECK_EQ_U64(hello.len, 5);
+    CHECK_EQ_STR(sc_cstr(hello), "hello");
+    CHECK_EQ_INT(sc_str_eq(hello, hello2), 1);
+    CHECK_EQ_INT(sc_str_eq(hello, other), 0);
+    CHECK_EQ_INT(sc_str_eq(hello, sc_str_from_c("hell")), 0);
+    CHECK_EQ_INT(hello.len, 5);
+    CHECK_EQ_INT(sc_str_eq(lit, sc_str_lit(zeros, 3)), 1);
+    CHECK_EQ_U64(sc_str_from_c("").len, 0);
+}
+
+static void test_index(void)
+{
+    CHECK_EQ_U64(sc_index_check(0, 3, "t.c", 1, 1), 0);
+    CHECK_EQ_U64(sc_index_check(2, 3, "t.c", 1, 1), 2);
+    CHECK_EQ_INT(traps_in_child(child_index_high, "index 3 out of bounds for length 3"), 1);
+    sc_slice_check(0, 0, 1, 0, "t.c", 1, 1);
+    sc_slice_check(2, 2, 1, 5, "t.c", 1, 1);
+    CHECK_EQ_INT(traps_in_child(child_slice_hi, "index 6 out of bounds for length 5"), 1);
+    CHECK_EQ_INT(traps_in_child(child_slice_lo_hi, "start is after its end"), 1);
+    CHECK_EQ_INT(traps_in_child(child_slice_zero_step, "step is zero"), 1);
+}
+
+int main(void)
+{
+    test_alloc();
+    test_str();
+    test_index();
+
+    g_p = sc_alloc(8);
+    CHECK(g_p != NULL);
+    CHECK_EQ_INT(traps_in_child(child_double_free, "not live"), 1);
+    sc_free(g_p);
+
+#ifndef NDEBUG
+    CHECK_EQ_INT(traps_in_child(child_unterminated, "not NUL-terminated"), 1);
+#endif
+
+    sc_program_init();
+    TEST_MAIN_END();
+}
