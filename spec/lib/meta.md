@@ -216,6 +216,28 @@ A node is never its own only child. The slice is a compile-time read-only slice 
 
 **Fuel.** `token_kind`, `ident_text` and `literal_text` cost one step (plus one per 64 bytes of text returned); `children` costs one step plus one per child. All are deterministic and read only the node.
 
+**Asking what category a token is (ISS-147).** A macro that receives `e: expr` or `t: token` often has to tell its user *"that is not an expression"* instead of surfacing the compiler's own category diagnostic. Three functions over the `Cat` enum of `language.md` §3.5:
+
+```
+pub enum Cat { Expr, Type, Stmt, Decl, Pattern, Block, Ident, Literal, Keyword, Punct, Group }
+pub fn @category(t: token) -> Cat;
+pub fn @fits(t: token, c: Cat) -> bool;
+pub fn @cat_name(c: Cat) -> str(static);
+```
+
+`category` reports the token's own category and is **for messages**. `fits` is what a decision must use, because the compiler's compatibility rule is not equality: an identifier fits every category, a block fits an expression, `Decl` and the item-list form fit each other, and a token with no category (a comma-list or a quote body) fits everything — an unknown category is not a mismatch. Writing `category(e) == Cat.Expr` therefore rejects `foo`, which is a perfectly good expression; `fits(e, Cat.Expr)` accepts it. `cat_name` spells a `Cat` for a diagnostic, so a macro can say `error(concat("expected an expression, found ", cat_name(category(e))))` rather than trapping.
+
+The prototype, which is the shape to copy:
+
+```
+fn @require_expr(t: token) -> bool {
+    if !fits(t, Cat.Expr) { error(concat("expected an expression, found ", cat_name(category(t)))); }
+    return true;
+}
+```
+
+These are compile-time reads of syntax: like `token_kind`, they cost one step and do not evaluate their argument. A `Cat` cannot be stored in a run-time value (E608).
+
 ```
 // leaves of a dialect expression such as `x + 1.5 * y`, one per line;
 // the float literal is read as text and never evaluated
@@ -325,6 +347,8 @@ pub fn @type_of(e: expr) -> type;
 ```
 
 The checked type of a value expression, as a `type`, usable wherever a compile-time `type` is: as an argument to another `meta` query, as `const U: type = meta.type_of(x);` inside a `fn @`, in `sizeof(meta.type_of(x))`, and in a `static_assert`. It exists so that a macro can tell its user what it found rather than trapping: `static_assert(fits(meta.type_of(e), T), "expected i32")` is the intended shape.
+
+**`type_of` is not `typeof`.** `typeof(e)` (`language.md` §4.2, Q199) is a *type position* operator over a **value**: after Step 4 the form is replaced by `e`'s type, it is available in run-time code (a parameter or result type, an item-level `const`, a local annotation), and the C output has no trace of it. `meta.type_of(t)` is an *expression position* intrinsic over **unevaluated syntax** whose result is a compile-time `type` **value** that can be bound, compared, printed and passed on. Neither is a spelling of the other: `typeof` is what a run-time program writes for "the type of this value"; `meta.type_of` is what a macro writes to inspect syntax it has not yet validated, including syntax that would not type-check as the thing the caller intended. A macro that only needs the type of an expression it is about to splice can use `typeof` in the spliced code instead of computing a type value at expansion time.
 
 **When it is available.** `type_of` needs the argument typed, so the argument must be an expression the compile-time evaluator can check in the definition-site scope: a local, a parameter-bound value, a literal, a const, or an operator applied to those. The argument is type-checked in the expansion context, and no loan, move, temp or use mode is recorded for it (`typeof`, `language.md` §4.2 and Q199, gives the same guarantee). An expression that depends on a parameter of an enclosing abstract item (a generic item's `T`) is E609.
 
