@@ -267,6 +267,19 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
         sub.consts = ap.c; sub.nconsts = ap.nc;
         return ty_subst(tc->tctx, tgt, &sub);
     }
+    /* A struct or union used anywhere must leave its field types elaborated,
+       for the same reason the enum payloads below are: the ADT host reads
+       them back from the declaration's `HirTy.ty`.  A type that reaches the
+       checker only as an annotation - an imported `struct R` written as a
+       parameter type, with no literal in this unit - never goes through
+       `tc_item_struct`, the one place that elaborates fields, so `x.n` saw a
+       NULL field type and `check_field` returned nothing (ISS-146).
+       `tc_item_struct` stores `it->ty` before elaborating, so a
+       self-referential field (`next: ptr Node`) terminates and re-entering
+       here is free. */
+    if (d->kind == DK_STRUCT || d->kind == DK_UNION)
+        (void)tc_item_struct(tc, (HirDef *)d);
+
     /* A use of an enum type must leave its variant payloads elaborated: the
        ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it.  A
        parameter annotated `Option(i32)` reaches this path without going

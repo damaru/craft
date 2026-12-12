@@ -7,6 +7,7 @@
 #include "interface.h"
 #include "prelude.h"
 #include "scope.h"
+#include "syntax/ast.h"
 
 static Pos pos_of(const SciCtx *cx, const SexpNode *n) {
     return (Pos){ cx ? cx->file : 0, n ? n->off : 0 };
@@ -331,6 +332,57 @@ static SexpNode *write_name(SciCtx *cx, const HirTy *t) {
     return sexp_make_list(cx->a, v, k);
 }
 
+/* A prefix type (`&T`, `^T`, `own T`, `ptr const T`, `ref(a, T)`, ...) has no
+   `def`: the operator lives in the AST node that hir_build_ty keeps on the
+   HIR type, and ty_ctor rebuilds the type from it.  Writing such a node as
+   `(anon ...)` loses the constructor - `ptr const c_char` became an anonymous
+   ADT with two arguments, `&i32` and `^i32` became the same anonymous record
+   and `own u8` repeated its operand - so the interface could not round-trip.
+   Record the constructor and its argument view exactly as ty_ctor takes them
+   (`word_args`/`one_arg` in ty_ctor.c). */
+static SexpNode *write_ctor(SciCtx *cx, const char *name, const HirTy *t,
+                            bool word) {
+    const HirTy *tup = NULL, *only = NULL;
+    SexpNode **v;
+    uint32_t n;
+
+    if (word) {
+        const HirTy *a = t->args.n ? t->args.v[0] : t->inner;
+
+        if (t->args.n <= 1 && a && a->kind == HT_TUPLE)
+            tup = a;
+        else if (t->args.n == 1)
+            only = t->args.v[0];
+        else
+            only = t->inner;
+    } else {
+        only = t->inner;
+    }
+    n = tup ? tup->args.n : (only ? 1 : 0);
+    v = arena_alloc(cx->a, (n + 2) * sizeof *v);
+    v[0] = sexp_make_atom(cx->a, "ctor");
+    v[1] = sexp_make_atom(cx->a, name);
+    for (uint32_t i = 0; i < n; i++)
+        v[i + 2] = sci_ty_to_sexp(cx, tup ? tup->args.v[i] : only);
+    return sexp_make_list(cx->a, v, n + 2);
+}
+
+static SexpNode *write_prefix(SciCtx *cx, const HirTy *t) {
+    switch (t->ast->aux) {
+    case TYPFX_AMP: return write_ctor(cx, "ref", t, false);
+    case TYPFX_CARET: return write_ctor(cx, "mut", t, false);
+    case TYPFX_WORD: {
+        const char *nm = intern_str(cx->s->in, t->ast->name, NULL);
+
+        if (nm)
+            return write_ctor(cx, nm, t, true);
+        break;
+    }
+    default: break;   /* TYPFX_CONST is HT_CONST; anything else: keep anon */
+    }
+    return NULL;
+}
+
 SexpNode *sci_ty_to_sexp(SciCtx *cx, const HirTy *t) {
     SexpNode *k[3];
 
@@ -346,6 +398,12 @@ SexpNode *sci_ty_to_sexp(SciCtx *cx, const HirTy *t) {
         }
         if (t->def)
             return write_name(cx, t);
+        if (t->ast && t->ast->kind == NK_TY_PREFIX) {
+            SexpNode *p = write_prefix(cx, t);
+
+            if (p)
+                return p;
+        }
         {
             SexpNode **v = arena_alloc(cx->a, (2 + t->args.n) * sizeof *v);
             uint32_t n = 0;

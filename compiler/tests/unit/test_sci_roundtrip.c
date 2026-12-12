@@ -159,7 +159,9 @@ static void check_tags(const char *t) {
         "(satisfy (req ", "(law pub L ", "(mode proof)", "(req-op hash req-op)",
         "(field pub x (ty (prim i32)))",
         "(generics (tparam K) (tparam V))", "(variant B (payload) (expr 5))",
-        "(anon ", "(array ", "(slice ", "(tuple ", "(name \"", "(param ",
+        /* `ptr u8` keeps its constructor: a prefix type has no `def` in HIR,
+           and writing it as `(anon ...)` lost the operator entirely (ISS-146). */
+        "(ctor ptr (prim u8))", "(array ", "(slice ", "(tuple ", "(name \"", "(param ",
         "(cparam N (prim usize))", "(var N)", "(payload)", "(prereq)",
     };
     size_t i;

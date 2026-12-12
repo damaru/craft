@@ -346,7 +346,23 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         }
         e->flags2 |= F2_NEEDS_UNSAFE;
     }
-    return e->ty = field_ty(tc, t, idx);
+    {
+        const Type *ft = field_ty(tc, t, idx);
+
+        /* Returning NULL here left the node untyped, and `check_expr` then
+           reported the construct itself as unimplemented ("expression kind
+           10"): that is how ISS-146 stayed hidden.  A field whose type was
+           never elaborated must say so. */
+        if (!ft) {
+            char ts[192];
+
+            ty_str_buf(tc->tctx, ty_prune(t), ts, sizeof ts);
+            e->ty = ty_err_of(tc);
+            return tc_err(tc, e->pos, E_399, "field '%s' of '%s' has no type",
+                          tyctx_sym_str(tc->tctx, e->name), ts);
+        }
+        return e->ty = ft;
+    }
 }
 
 /* ---- struct literals ---- */
