@@ -160,6 +160,30 @@ TokSlice ct_lex_span(Sema *s, const Node *n) {
     return (TokSlice){ tv.v, tv.n };
 }
 
+/* The scope a piece of syntax written in the interpreted `fn @` body resolves
+ * in: the innermost body block, which holds the body's DK_PARAMs and locals.
+ * Outside a body (the expansion driver reading the call site) it is the
+ * caller scope the expansion builds in, as before. */
+HirScope *ct_syntax_scope(CtCtx *cx) {
+    if (!cx)
+        return NULL;
+    return cx->block ? cx->block : cx->scope;
+}
+
+/* The definition site a token value carries: the block it was captured in (a
+ * quote's body block, or an argument written in the interpreted body, both
+ * stamped by ct_syntax_tok).  A token with no definition site came from the
+ * caller -- a `token` parameter bound at the call site -- so it resolves in the
+ * caller scope the expansion builds in, and `s->ct_defsite` is the floor for a
+ * call made while an expansion result is being built. */
+HirScope *ct_arg_scope(Sema *s, CtCtx *cx, const CtVal *v) {
+    if (v && v->k == CV_TOKEN && v->as.tok.scope)
+        return v->as.tok.scope;
+    if (cx && cx->scope)
+        return cx->scope;
+    return s ? s->ct_defsite : NULL;
+}
+
 CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
     CtVal *v = ctv_new(cx, CV_TOKEN);
 
@@ -167,6 +191,13 @@ CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
     v->as.tok.cat = cat;
     v->as.tok.hyg = hyg;
     v->as.tok.pos = pos;
+    /* Syntax captured while a `fn @` body is interpreted was written in that
+       body: record its block as the token's definition site, so an intrinsic
+       that later builds the syntax (type_of, static_assert, try_eval) resolves
+       the body's names there and not in the caller scope (Q152).  The driver
+       binds the call site's arguments outside any body (cx->block is NULL),
+       so a caller's syntax keeps no definition site of its own. */
+    v->as.tok.scope = cx->block;
     if (n) {
         if (n->kind == NK_QUOTE && n->a && n->a->kind == NK_TOKTREE)
             v->as.tok.toks = n->a->toks;
@@ -301,7 +332,7 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
     if (e->kind == HX_CALL) {
         const CtVal *tv = NULL;
 
-        if (ct_type_arg_value(cx, cx->scope, e->ast, &tv))
+        if (ct_type_arg_value(cx, ct_syntax_scope(cx), e->ast, &tv))
             return 1;
         if (tv) {
             *out = tv;
@@ -332,7 +363,7 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
             return 0;
         }
     }
-    t = ct_arg_hirty(cx->sema, cx->scope, e->ast);
+    t = ct_arg_hirty(cx->sema, ct_syntax_scope(cx), e->ast);
     if (!t)
         return wrong_arg(cx, call, "a type");
     {

@@ -34,7 +34,10 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
                 "static_assert: condition has no compile-time value");
         return 1;
     }
-    he = hir_expr(cx->sema, cx->scope, cx->seq, node);
+    /* The condition was written where the call is, so it resolves at the
+       token's definition site: a `fn @` body's block when the call is in one,
+       the caller's scope when it is the macro's argument (Q152). */
+    he = hir_expr(cx->sema, ct_arg_scope(cx->sema, cx, cond), cx->seq, node);
     if (!he || he->kind == HX_ERR)
         return 1;
     if (ct_eval_expr_ct(cx, he, &val))

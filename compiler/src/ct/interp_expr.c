@@ -348,21 +348,14 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
             return 0;
         /* The operand is written in the `fn @` body being interpreted, so its
            names (a parameter `x` of `type_of(x)`) resolve in that body's
-           block, not in the caller scope the expansion builds in. */
-        {
-            HirScope *saved = cx->scope;
-            int erc;
-
-            if (cx->block)
-                cx->scope = cx->block;
-            he = ct_hir_expr_unexpanded(cx->sema, cx->scope, cx->seq, en);
-            erc = (!he || he->kind == HX_ERR) ? 2 : ct_eval_expr_ct(cx, he, &v);
-            cx->scope = saved;
-            if (erc == 2)
-                return 0;
-            if (erc)
-                return 1;
-        }
+           block, not in the caller scope the expansion builds in -- the same
+           definition-site rule every other build of body syntax follows
+           (ct_syntax_scope, Q152).  No rebinding of cx->scope is needed. */
+        he = ct_hir_expr_unexpanded(cx->sema, ct_syntax_scope(cx), cx->seq, en);
+        if (!he || he->kind == HX_ERR)
+            return 0;
+        if (ct_eval_expr_ct(cx, he, &v))
+            return 1;
         if (v && v->k == CV_TYPE && v->as.ty)
             *out = v->as.ty;
     }

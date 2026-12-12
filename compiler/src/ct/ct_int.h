@@ -107,6 +107,16 @@ int ct_type_arg_value(CtCtx *, HirScope *, const Node *arg, const CtVal **out);
  * running a macro in it, and `try_eval` runs it *inside* its catch. */
 HirExpr *ct_hir_expr_unexpanded(Sema *, HirScope *, uint32_t seq, const Node *);
 CtVal *ct_syntax_tok(CtCtx *, const Node *, int cat, uint32_t hyg, Pos pos);
+/* Q152, the scope model of a `fn @` body.  The body is interpreted, never
+ * typed, so nothing resolves its names until something builds a piece of its
+ * syntax: an argument handed to an intrinsic (`type_of(x)`, `static_assert`,
+ * `try_eval`), or the operand of `sizeof`.  That syntax was written in the
+ * body, so it resolves in the body's innermost block (`cx->block`, holding the
+ * body's DK_PARAMs and locals) and never in the caller scope the expansion
+ * built the call site in.  `ct_syntax_scope` is that choice, and
+ * `ct_arg_scope` prefers the definition site a token value carries. */
+HirScope *ct_syntax_scope(CtCtx *cx);
+HirScope *ct_arg_scope(Sema *s, CtCtx *cx, const CtVal *v);
 /* The token run of a node's source text, position-padded: the fragment is
  * registered under the node's own path with the node's line and column, so a
  * diagnostic raised on one of the tokens names where it was written. */

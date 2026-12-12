@@ -31,18 +31,9 @@ static HirTy *type_value(Sema *s, Pos at, const Type *ty) {
     return ht;
 }
 
-/* The scope the argument's syntax is checked in.  Caller-written syntax (the
- * usual case: a macro receives `e: expr`) resolves in the caller's scope, the
- * one the expansion builds in; a token produced by a quote carries its own
- * definition-site scope (Q152) and that wins.  `s->ct_defsite` is the floor
- * for a call made while an expansion result is being built. */
-static HirScope *arg_scope(Sema *s, CtCtx *cx, const CtVal *v) {
-    if (v && v->k == CV_TOKEN && v->as.tok.scope)
-        return v->as.tok.scope;
-    if (cx->scope)
-        return cx->scope;
-    return s->ct_defsite;
-}
+/* The scope the argument's syntax is checked in is the definition site the
+ * token carries (Q152): the caller's for a macro argument, the `fn @` body's
+ * block for `type_of(x)` written in a body -- see ct_arg_scope. */
 
 /* A local or a parameter of a `fn @` body carries the HirTy it was declared
  * with but no resolved Type: a `fn @` body is interpreted, never typed, so
@@ -97,7 +88,7 @@ static int bi_type_of(CtCtx *cx, const CtCall *call, CtVal *out) {
         return 1;
     node = v->as.tok.node;
     at = node_pos(node);
-    scope = arg_scope(cx->sema, cx, v);
+    scope = ct_arg_scope(cx->sema, cx, v);
 
     /* Build the expression, then check it.  `hir_expr` resolves every name in
        SCOPE and reports what it cannot resolve itself; nothing is evaluated,
