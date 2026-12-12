@@ -1,5 +1,7 @@
 // q: Q152 Q167
 // flags: -I compiler/std -I std
+// mode: run
+// exit: 3
 // A splice of `meta.children` in item position (Option B): the position
 // re-parses the elements' tokens as items, so the token-tree elements `fn`,
 // `added`, `(`, ... of the quote's group become one item, not six.  The
@@ -9,6 +11,9 @@
 // the item the caller names arrives through `$name`, and the literal item
 // `helper_anchor` is reachable only from inside the same expansion -- which is
 // what the spliced `anchor` does.
+// The program is run (`anchor() + added()` is 1 + 2): the three items are
+// emitted as ordinary file-scope functions, and the `const SRC: token` that
+// carries the argument has no run-time storage at all.
 use meta = include(meta.sc);
 
 const SRC: token = quote {

@@ -126,6 +126,30 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
     return true;
 }
 
+/* A value of a compile-time-only type (language.md §3.2: `token`, `prop`, the
+   refinement names) has no run-time representation.  A file-scope binding of
+   one -- `const SRC: token = quote { ... };`, the argument a macro fixture
+   passes to a `fn @` -- is consumed by compile-time evaluation before
+   lowering, and sema rejects any run-time use of such a value (E608), so no
+   emitted C can name it.  Emitting it anyway fails on the unspellable type
+   and drops the whole unit to E600-slice; skipping it leaves the C well
+   formed and hands the C compiler only what a written-out program would. */
+static bool ct_only_global(const EmitCx *cx, const HirDef *d) {
+    const Type *t = lv_def_type(d);
+    const HirDef *decl;
+    const char *n;
+
+    if (lv_ty_kind(t) != TY_ADT)
+        return false;
+    decl = lv_ty_adt_decl(t);
+    if (decl == NULL)
+        return false;
+    if ((lv_def_flags(decl) & DF_COMPTIME_ONLY) != 0)
+        return true;
+    n = lv_def_text(cx->tctx, decl);
+    return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0;
+}
+
 static bool emit_global(EmitCx *cx, const HirDef *d) {
     Cw *w = cx->w;
     const HirExpr *init = lv_def_init(d);
@@ -218,6 +242,8 @@ static bool emit_items(EmitCx *cx, const HirUnit *u) {
         DefKind k = lv_def_kind(d);
 
         if (k == DK_CONST || k == DK_VAR) {
+            if (ct_only_global(cx, d))
+                continue;
             if (!emit_global(cx, d))
                 return false;
         } else if (fn_with_body(d)) {
