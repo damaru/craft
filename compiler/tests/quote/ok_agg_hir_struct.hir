@@ -1,0 +1,8 @@
+struct P
+  x : i32
+  y : i32
+fn mk_p() -> ?
+  return (quote) : ?
+fn main() -> i32
+  let (bind p : P) : P = (structlit P x=(lit 4) : i32) : P
+  return (binop + (member (local p copy) : P x) : i32 (member (local p copy) : P y) : i32) : i32

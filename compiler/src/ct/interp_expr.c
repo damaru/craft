@@ -160,9 +160,48 @@ static const CtVal *zero_of(CtCtx *cx, const Type *t) {
     return NULL;
 }
 
+/* A payload variant constructed in compile-time code: `Shape.Circle(3)`.
+ * The value is the CV_ENUM shape ct_materialise and the pattern matcher
+ * (interp_pat.c, HP_VARIANT) already read: the parent enum declaration, the
+ * variant index and the payload values in declaration order.  Before this
+ * the call fell through to "call has no compile-time value" (ISS-144
+ * item 4). */
+static int eval_variant_ctor(CtCtx *cx, const HirDef *var,
+                             const CtVal *const *args, uint32_t n, Pos at,
+                             const CtVal **out) {
+    const HirDef *en = var ? var->parent : NULL;
+    uint32_t np;
+    CtVal *v, *p;
+
+    if (!en || en->kind != DK_ENUM) {
+        ct_trap(cx, 601, at, "variant constructor without an enum declaration");
+        return 1;
+    }
+    np = var->as.variant.payload.n;
+    if (n != np) {
+        ct_trap(cx, 601, at, "variant '%s' takes %u payload value%s, got %u",
+                intern_str(cx->sema->in, var->name, NULL), np,
+                np == 1 ? "" : "s", n);
+        return 1;
+    }
+    p = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *p);
+    for (uint32_t i = 0; i < n; i++)
+        p[i] = *args[i];
+    v = ctv_new(cx, CV_ENUM);
+    v->as.agg.def = en;
+    v->as.agg.variant = variant_index(var);
+    v->as.agg.v = p;
+    v->as.agg.n = n;
+    *out = v;
+    return 0;
+}
+
 /* A compile-time aggregate literal: [a, b, ..] (HX_ARRAY), (a, b) (HX_TUPLE)
  * and P { x: 1 } (HX_STRUCTLIT).  Without these a `fn @` body cannot build an
- * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator (ISS-144). */
+ * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator (ISS-144).
+ * Every loop charges a step per element (and per field): the element
+ * evaluation charges its own steps, but the loop's own work is real too, so
+ * without this a very long literal costs time without moving the budget. */
 static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (e->kind == HX_STRUCTLIT) {
         const HirDef *d = e->def;
@@ -176,8 +215,11 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         n = d->as.agg.fields.n;
         f = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *f);
         for (k = 0; k < n; k++) {
-            const CtVal *z = zero_of(cx, d->as.agg.fields.v[k]->ty);
+            const CtVal *z;
 
+            if (ct_step(cx, e->pos))
+                return 1;
+            z = zero_of(cx, d->as.agg.fields.v[k]->ty);
             if (!z) {
                 ct_trap(cx, 601, e->pos, "field '%s' of a compile-time struct literal must be written",
                         intern_str(cx->sema->in, d->as.agg.fields.v[k]->name, NULL));
@@ -189,6 +231,8 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             const CtVal *v = NULL;
             uint32_t idx = k;
 
+            if (ct_step(cx, e->pos))
+                return 1;
             if (e->fnames) {
                 uint32_t i;
 
@@ -229,6 +273,8 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         for (k = 0; k < e->list.n; k++) {
             const CtVal *v = NULL;
 
+            if (ct_step(cx, e->pos))
+                return 1;
             if (ct_eval_expr_ct(cx, e->list.v[k], &v) || !v)
                 return 1;
             el[k] = *v;
@@ -322,6 +368,19 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         uint32_t n = 0;
         HirDef *cd = (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL))
                          ? e->a->def : NULL;
+        /* `Shape.Circle(3)`: a payload variant built as a value.  Its
+         * arguments are payload values, not a callable's, so ct_call_args
+         * does not apply (a variant is not a function). */
+        if (cd && cd->kind == DK_VARIANT) {
+            const CtVal **pa = arena_alloc(cx->sema->arena,
+                                           (e->list.n ? e->list.n : 1) * sizeof *pa);
+
+            for (uint32_t i = 0; i < e->list.n; i++)
+                if (ct_eval_expr_ct(cx, e->list.v[i], &pa[i]) || !pa[i])
+                    return 1;
+            return eval_variant_ctor(cx, cd, (const CtVal *const *)pa, e->list.n,
+                                     e->pos, out);
+        }
 
         if (ct_call_args(cx, cd, e->list.v, e->list.n, e->pos, &args, &n))
             return 1;
@@ -497,6 +556,21 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
                 *out = ctv_int(cx, (int64_t)a->as.s.n, 64, false);
                 return 0;
             }
+        }
+        /* `t.1` on a tuple value: the HIR keeps a tuple field as HX_MEMBER
+         * with no name and the field number in .op (hir_build_expr's
+         * NK_TUPLE_FIELD).  Without this a compile-time tuple could be
+         * indexed but not read by field, though both name the same
+         * element (ISS-144 item 3). */
+        if (a && a->k == CV_TUPLE && !e->name) {
+            if (e->op >= a->as.arr.n) {
+                ct_trap(cx, 601, e->pos,
+                        "tuple field .%u is out of range (len %u)",
+                        (unsigned)e->op, (unsigned)a->as.arr.n);
+                return 1;
+            }
+            *out = &a->as.arr.v[e->op];
+            return 0;
         }
         if (a && a->k == CV_STRUCT && e->name) {
             const CtVal *m = struct_member(a, e->name);
