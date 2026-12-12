@@ -152,7 +152,7 @@ static bool dyn_coerce(Tc *tc, HirExpr *e, const Type *have, const Type *want,
     return true;
 }
 
-const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
+static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     const Type *have;
     const Type *out;
 
@@ -232,4 +232,19 @@ const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
         return e->ty;
     }
     return ty_prune(want);
+}
+
+/* Q152: coercion is where a spliced expression's type mismatch is reported, and
+   check_expr has already restored the ambient stamp by the time we unify.  Wrap
+   the body so a diagnostic raised inside names the splice chain. */
+const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
+    const Type *out;
+    uint32_t hyg0 = tc ? tc->cur_hyg : 0;
+
+    if (tc && e && e->hyg != 0)
+        tc->cur_hyg = e->hyg;
+    out = coerce_impl(tc, e, want);
+    if (tc)
+        tc->cur_hyg = hyg0;
+    return out;
 }

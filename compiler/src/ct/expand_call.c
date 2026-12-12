@@ -382,8 +382,12 @@ static const Node *instantiate(Sema *s, Expansion *x, const Node *quote, int pca
        the definition-site identifiers in place cannot leak into another
        expansion of the same quote. */
     bind_idents((Node *)tmpl, binds, nbinds);
-    env.org = ast_origin_new(s->ast, quote->span, x->call ? x->call->span : quote->span, 0,
-                             x->fn ? x->fn->name : 0);
+    /* The parent is the origin of the call node itself: when this call sits
+       inside another macro's quote, the caller's node already carries that
+       expansion's origin, so the chain user <- macro1 <- macro2 is recorded
+       and sema_diag can print every frame. */
+    env.org = ast_origin_new(s->ast, quote->span, x->call ? x->call->span : quote->span,
+                             x->call ? x->call->org : 0, x->fn ? x->fn->name : 0);
     (void)hyg_new(s, env.org, x->fn, s->ct_defsite, node_pos(quote));
     env.call = at;
     env.cat = (ParseCat)pcat;

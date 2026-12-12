@@ -41,6 +41,10 @@ DiagId diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, 
     d->n++;
     return (DiagId)(d->n - 1);
 }
+DiagId diag_last(const Diags *d) {
+    return d && d->n ? (DiagId)(d->n - 1) : DIAG_NONE;
+}
+
 
 size_t diags_count(const Diags *d, Severity sev) {
     size_t c = 0;

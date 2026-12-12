@@ -14,6 +14,9 @@ typedef size_t DiagId;
 Diags *diags_new(const SrcMap *m);
 DiagId diag_add(Diags *d, Severity sev, unsigned code, Pos at, const char *fmt, ...);
 void diag_note(Diags *d, DiagId id, Pos at, const char *fmt, ...);
+/* The most recently added diagnostic, or DIAG_NONE.  A caller that knows the
+   expansion chain can attach notes to a diagnostic another layer just raised. */
+DiagId diag_last(const Diags *d);
 void diag_fix(Diags *d, DiagId id, Pos from, Pos to, const char *repl, const char *msg);
 DiagId diag_lint(Diags *d, LintId lint, Pos at, const char *fmt, ...);
 void diags_set_lint(Diags *d, LintId lint, LintLevel lv);

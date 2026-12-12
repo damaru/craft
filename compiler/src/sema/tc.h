@@ -62,6 +62,9 @@ typedef struct TcScope {
    for one body and NULL between bodies. */
 struct Tc {
     Sema *sema;
+    /* Q152: the expansion stamp of the expression currently being checked, so
+       a diagnostic raised anywhere under it can name the splice chain. */
+    uint32_t cur_hyg;
     TyCtx *tctx;
     Interner *names;
     Diags *diags;

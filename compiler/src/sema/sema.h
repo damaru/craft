@@ -65,5 +65,10 @@ HirUnit *sema_load_main(Sema *, const char *path);
 int    sema_check_unit(Sema *, HirUnit *);
 int    demand(Sema *, HirDef *, Need, Pos at);
 void   sema_diag(Sema *, Severity, unsigned code, Pos at, uint32_t hyg, const char *fmt, ...);
+/* Attach one note per expansion frame to an already-emitted diagnostic:
+   user <- macro1 <- macro2, each at its own call site.  sema_diag calls this
+   for a diagnostic that carries a hygiene id; the typer calls it for a node
+   inside spliced code, whose diagnostics it raises without one. */
+void   sema_note_chain(Sema *, DiagId, uint32_t hyg);
 
 #endif

@@ -91,12 +91,35 @@ void sema_diag(Sema *s, Severity sev, unsigned code, Pos at, uint32_t hyg, const
 
     id = diag_add(s->diags, sev, code, at, "%s", msg);
     free(msg);
-    if (hyg != 0) {
-        const HygEntry *e = hyg_get(s, hyg);
+    sema_note_chain(s, id, hyg);
+}
 
-        if (e)
-            diag_note(s->diags, id, e->root_pos, "expanded from here");
+void sema_note_chain(Sema *s, DiagId id, uint32_t hyg) {
+    const HygEntry *e;
+    OriginId org;
+    uint32_t frames = 0;
+
+    if (hyg == 0 || id == DIAG_NONE)
+        return;
+    e = hyg_get(s, hyg);
+    org = e ? e->org : 0;
+    /* Walk the whole expansion chain rather than only its root: a macro called
+       by a macro called by the user reads user -> macro1 -> macro2, each frame
+       at its own call site.  The bound guards a malformed origin graph, it is
+       not a limit on legitimate nesting. */
+    while (org != 0 && frames < 64) {
+        const Origin *o = ast_origin(s->ast, org);
+
+        if (!o)
+            break;
+        diag_note(s->diags, id, (Pos){ o->call.file, o->call.lo },
+                  "in expansion of '%s'", intern_str(s->in, o->macro, NULL));
+        frames++;
+        org = o->parent;
     }
+    /* A stamp with no origin graph keeps the single positional note. */
+    if (frames == 0 && e)
+        diag_note(s->diags, id, e->root_pos, "expanded from here");
 }
 
 HirUnit *sema_load_main(Sema *s, const char *path) {

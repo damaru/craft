@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/sema.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -168,7 +169,7 @@ static void record_use(Tc *tc, HirExpr *e, const Expect *ex) {
 
 const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *t = NULL;
-
+    uint32_t hyg0 = tc ? tc->cur_hyg : 0;
     if (!tc || !e)
         return NULL;
 
@@ -179,6 +180,11 @@ const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     dyn_omitted_local(tc, e);
+    /* Q152: everything checked below is attributed to this node's expansion
+       stamp, so tc_err can name the splice chain for a diagnostic raised at any
+       depth (unify, coerce, a child node). */
+    if (e->hyg != 0)
+        tc->cur_hyg = e->hyg;
 
     if (e->kind >= HK_EXT_BASE) {
         ExtCheck fn = tc_ext_find(e->kind);
@@ -221,5 +227,6 @@ const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!e->ty)
         e->ty = t ? t : (tc->tctx ? ty_err(tc->tctx) : NULL);
     record_use(tc, e, ex);
+    tc->cur_hyg = hyg0;
     return t ? t : e->ty;
 }

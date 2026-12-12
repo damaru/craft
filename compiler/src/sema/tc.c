@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "base/codes.h"
+#include "sema/sema.h"
 #include "sema/sugar.h"
 #include "sema/traits.h"
 
@@ -137,8 +138,12 @@ const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     tc->errors++;
-    if (tc->diags)
-        diag_add(tc->diags, SEV_ERROR, code, at, "%s", buf);
+    if (tc->diags) {
+        DiagId id = diag_add(tc->diags, SEV_ERROR, code, at, "%s", buf);
+
+        if (tc->cur_hyg != 0 && tc->sema)
+            sema_note_chain(tc->sema, id, tc->cur_hyg);
+    }
     return tc->tctx ? ty_err(tc->tctx) : NULL;
 }
 
