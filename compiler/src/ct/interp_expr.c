@@ -135,6 +135,111 @@ static const CtVal *struct_member(const CtVal *a, Sym name) {
     return NULL;
 }
 
+
+/* The zero value of a field a struct literal omits: primitives and str have
+ * one (Q52), anything else must be written out and the caller reports it. */
+static const CtVal *zero_of(CtCtx *cx, const Type *t) {
+    if (!t)
+        return NULL;
+    if (t->kind == TY_PRIM) {
+        if (t->prim == P_VOID)
+            return NULL;
+        if (t->prim == P_BOOL)
+            return ctv_bool(cx, false);
+        if (t->prim == P_CHAR)
+            return ctv_int(cx, 0, 32, false);
+        return ctv_int(cx, 0, (int)prim_bits_min(t->prim), prim_is_signed(t->prim));
+    }
+    if (t->kind == TY_STR) {
+        CtVal *v = ctv_new(cx, CV_STR);
+
+        v->as.s.p = "";
+        v->as.s.n = 0;
+        return v;
+    }
+    return NULL;
+}
+
+/* A compile-time aggregate literal: [a, b, ..] (HX_ARRAY), (a, b) (HX_TUPLE)
+ * and P { x: 1 } (HX_STRUCTLIT).  Without these a `fn @` body cannot build an
+ * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator (ISS-144). */
+static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
+    if (e->kind == HX_STRUCTLIT) {
+        const HirDef *d = e->def;
+        uint32_t n, k;
+        CtVal *f;
+
+        if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION)) {
+            ct_trap(cx, 601, e->pos, "struct literal without a declaration");
+            return 1;
+        }
+        n = d->as.agg.fields.n;
+        f = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *f);
+        for (k = 0; k < n; k++) {
+            const CtVal *z = zero_of(cx, d->as.agg.fields.v[k]->ty);
+
+            if (!z) {
+                ct_trap(cx, 601, e->pos, "field '%s' of a compile-time struct literal must be written",
+                        intern_str(cx->sema->in, d->as.agg.fields.v[k]->name, NULL));
+                return 1;
+            }
+            f[k] = *z;
+        }
+        for (k = 0; k < e->list.n; k++) {
+            const CtVal *v = NULL;
+            uint32_t idx = k;
+
+            if (e->fnames) {
+                uint32_t i;
+
+                for (i = 0; i < n; i++)
+                    if (d->as.agg.fields.v[i]->name == e->fnames[k]) {
+                        idx = i;
+                        break;
+                    }
+                if (i == n) {
+                    ct_trap(cx, 601, e->pos, "no field '%s'",
+                            intern_str(cx->sema->in, e->fnames[k], NULL));
+                    return 1;
+                }
+            }
+            if (idx >= n) {
+                ct_trap(cx, 601, e->pos, "too many fields in a compile-time struct literal");
+                return 1;
+            }
+            if (ct_eval_expr_ct(cx, e->list.v[k], &v) || !v)
+                return 1;
+            f[idx] = *v;
+        }
+        {
+            CtVal *r = ctv_new(cx, CV_STRUCT);
+
+            r->as.agg.def = d;
+            r->as.agg.v = f;
+            r->as.agg.n = n;
+            *out = r;
+            return 0;
+        }
+    }
+    {
+        CtVal *r = ctv_new(cx, e->kind == HX_TUPLE ? CV_TUPLE : CV_ARRAY);
+        CtVal *el = arena_alloc(cx->sema->arena, (e->list.n ? e->list.n : 1) * sizeof *el);
+        uint32_t k;
+
+        for (k = 0; k < e->list.n; k++) {
+            const CtVal *v = NULL;
+
+            if (ct_eval_expr_ct(cx, e->list.v[k], &v) || !v)
+                return 1;
+            el[k] = *v;
+        }
+        r->as.arr.v = el;
+        r->as.arr.n = e->list.n;
+        *out = r;
+        return 0;
+    }
+}
+
 int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (!e) {
         *out = NULL;
@@ -456,6 +561,10 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             *out = t;
         return rc;
     }
+    case HX_ARRAY:
+    case HX_TUPLE:
+    case HX_STRUCTLIT:
+        return eval_aggregate(cx, e, out);
     case HX_CTBYTES: {
         /* A compile-time byte array materialised by ct_materialise (Q168).
          * Without this case the node is opaque to the interpreter, so any
