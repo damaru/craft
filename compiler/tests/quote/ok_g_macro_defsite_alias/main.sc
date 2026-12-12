@@ -1,4 +1,6 @@
-// xfail: the imported macro body is not restored from the .sci interface (exports.c fill_ctfn skips `body`); the quote would resolve `make_int` and the private alias `Int` at the definition site, but the call is E601 "has no implementation"
+// The imported `fn @` body is restored from the interface and the private
+// alias `Int` its signature names keeps its target across the boundary, so
+// the quote resolves `make_int` at the definition site (ISS-130).
 // q: Q188
 use d = include("dep.sc");
 

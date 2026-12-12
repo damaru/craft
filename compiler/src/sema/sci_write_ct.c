@@ -471,7 +471,9 @@ typedef struct Scan {
     Sema *s;
     HirUnit *u;
     HirDefs seen;       /* reached const / fn @ items */
-    HirDefs hid;        /* private items named by quotes */
+    HirDefs hid;        /* private items the interface describes: names a
+                           quote spells, plus private types a written
+                           signature names */
     HirDefs done;       /* seen items whose body has been walked */
 } Scan;
 
@@ -665,6 +667,62 @@ static void scan_item(Scan *sc, HirDef *d) {
     defs_free(&skip);
 }
 
+/* ---- private types a written signature names (ISS-130) ---- */
+
+/* `(hidden NAME KIND)` deliberately carries no signature, so a private alias
+ * that a *written* signature mentions would reach a consumer with no target:
+ * the importer would hold an alias HirTy whose `as.alias.target` is NULL and
+ * every use of it is E300 "alias 'X' has no target type".  The quote scan
+ * above only sees names spelled in a quote's token tree, so an alias named by
+ * a return type (`pub fn make_int(v: i32) -> Int`) is invisible to it.
+ *
+ * A private alias therefore also gets a `(hidden-export NAME alias (sig T)
+ * (cname ...))` record, which the reader fills as the target (exports.c
+ * fill_hidden_export).  The walk is recursive because one alias may be
+ * spelled through another: `type A = i32; type B = A;`.
+ */
+static void ty_private_aliases(Scan *sc, HirTy *t) {
+    if (!t)
+        return;
+    if (t->kind == HT_NAME && t->def && t->def->kind == DK_ALIAS &&
+        t->def->unit == sc->u && !(t->def->flags & DF_PUB)) {
+        bool fresh = !defs_has(&sc->hid, t->def);
+
+        defs_push(&sc->hid, t->def);
+        if (fresh)
+            ty_private_aliases(sc, t->def->as.alias.target);
+    }
+    for (uint32_t i = 0; i < t->args.n; i++)
+        ty_private_aliases(sc, t->args.v[i]);
+    ty_private_aliases(sc, t->inner);
+    ty_private_aliases(sc, t->inner2);
+}
+
+/* Walk the signature of one item whose signature the interface writes. */
+static void scan_sig(Scan *sc, HirDef *d) {
+    if (!d)
+        return;
+    switch (d->kind) {
+    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN: case DK_REQ_OP:
+        for (uint32_t i = 0; i < d->as.fn.params.n; i++) {
+            HirDef *p = d->as.fn.params.v[i];
+
+            if (p)
+                ty_private_aliases(sc, p->as.local.ty);
+        }
+        ty_private_aliases(sc, d->as.fn.ret);
+        break;
+    case DK_CONST: case DK_VAR:
+        ty_private_aliases(sc, d->as.cnst.ty);
+        break;
+    case DK_ALIAS:
+        ty_private_aliases(sc, d->as.alias.target);
+        break;
+    default:
+        break;
+    }
+}
+
 static void run_scan(Sema *s, const HirUnit *u, HirDefs *closure, HirDefs *hidden) {
     Scan sc;
 
@@ -682,6 +740,18 @@ static void run_scan(Sema *s, const HirUnit *u, HirDefs *closure, HirDefs *hidde
      * appended tail. */
     for (uint32_t i = 0; i < sc.seen.n; i++)
         scan_item(&sc, sc.seen.v[i]);
+
+    /* Every signature the interface writes may name a private alias: the
+     * public items below and the hidden exports collected above.  `sc.hid`
+     * grows as aliases are found, so the index continues over the tail. */
+    for (uint32_t i = 0; i < sc.u->items.n; i++) {
+        HirDef *d = sc.u->items.v[i];
+
+        if (d && (d->flags & DF_PUB))
+            scan_sig(&sc, d);
+    }
+    for (uint32_t i = 0; i < sc.hid.n; i++)
+        scan_sig(&sc, sc.hid.v[i]);
 
     if (closure)
         *closure = sc.seen;

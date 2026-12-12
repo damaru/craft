@@ -135,11 +135,18 @@ The records below use these common forms. All are plain s-expression lists.
   `(flags)`.
 - `(hidden NAME KIND)` — a private top-level name, recorded only so a later
   name lookup can report E204. It carries no signature.
-- `(hidden-export NAME KIND (sig …) (cname "STRING"))` — a private item that
-  a `pub fn @` quote names freely (review R2-2). The `sig` shape depends on
-  kind: `(sig (params TYPE...) TYPE)` for functions, `(sig TYPE)` for
-  `const`/`var`/`alias`, `(sig)` otherwise. `cname` is a stable generated
-  spelling `__safec_ct_<16 hex>_<name>` hashed from the unit path and name.
+- `(hidden-export NAME KIND (sig …) (cname "STRING"))` — a private item whose
+  signature a consumer needs: one a `pub fn @` quote names freely (review
+  R2-2), and one that a written signature mentions as a type (ISS-130). The
+  `sig` shape depends on kind: `(sig (params TYPE...) TYPE)` for functions,
+  `(sig TYPE)` for `const`/`var`/`alias`, `(sig)` otherwise. `cname` is a
+  stable generated spelling `__safec_ct_<16 hex>_<name>` hashed from the unit
+  path and name. A private `type` alias named by an exported signature has to
+  appear here: `(hidden NAME alias)` carries no target, so without this record
+  an importer would hold an alias whose `as.alias.target` is NULL and every
+  use of it would be E300 "alias has no target type". The record for one alias
+  may name another, so the writer follows an alias target through further
+  private aliases and records each of them.
 Kinds use two spellings. The `hidden` record, `req-op` records and the
 generic-parameter tags use the short set (`fn`, `ctfn`, `method`,
 `foreign-fn`, `req-op`, `tparam`, `cparam`, `lparam`, …). The
@@ -325,10 +332,22 @@ written by the declaration writer as `init` (§4.4.6). `VALUE` is one of
 `(struct TYPE VALUE...)`, `(enum TYPE VARIANT VALUE...)`, `(type TYPE)`,
 `(token)`, `(prop)`, `(opaque)`, or the atoms `true`/`false`.
 
+```
+(hidden-export NAME KIND (sig …) (cname "__safec_ct_<16 hex>_NAME"))
+```
+
+The last group holds one record per private item a consumer must be able to
+use: each private item a quote of a `pub fn @` names, and each private type
+alias that a written signature names — including the aliases reached through
+another alias's target, as in `type Int = i32; type Count = Int;`. The reader
+fills the `hidden` stub of the same name from it (`exports.c`
+`fill_hidden_export`), so the target of an alias survives the boundary. A
+private item that only a private signature mentions gets no record.
+
 ### 4.5 `@embeds`
 
-Read by `sci_read.c`; the writer for this section is not yet wired in this
-tree (§9).
+Written by `sci_write.c` and read by `sci_read.c`; the staleness pass
+re-reads the file and checks the recorded hash (SW_EMBED / SW_CINC).
 
 ```
 (embed "REL" (root ROOT) (len N) (sha "SHA256"))
@@ -342,8 +361,8 @@ hash.
 
 ### 4.6 `@cincs`
 
-Read by `sci_read.c`; the writer for this section is not yet wired in this
-tree (§9).
+Written by `sci_write.c` and read by `sci_read.c`; the staleness pass
+re-reads the file and checks the recorded hash (SW_EMBED / SW_CINC).
 
 ```
 (cinclude "NAME" FORM (found (root ROOT) (rel "REL")) (sha "SHA256")
@@ -467,19 +486,21 @@ private item the quote names, for example:
 
 ## 9. Implementation status
 
-At this revision the writer emits `@unit`, `@config`, `@imports` and
-`@decls`, in that order. Two gaps exist between the code and the plan, and
-are called out here so a reader of an interface knows what to expect:
+At this revision `sci_write` emits `@unit`, `@config`, `@imports`, `@decls`,
+`@embeds` and `@cincs`, in that order, then one framed section per registered
+kind that has a write callback. So a document can be regenerated whole:
+`sci_write_doc(Sema *, const HirUnit *, const Sci *prev, FILE *)` in
+`sci_write.c` rewrites the sections this compiler owns and copies every
+section it does not own verbatim from the read document's `SexpSection.raw`.
 
-- `@embeds` and `@cincs` are parsed by `sci_read.c` and consume records, but
-  `sci_write.c` does not yet emit them (plan task g02 adds them).
-- `sci_write_ct_records` (`sci_write_ct.c`) builds the `ctfn`, private
-  `const` and `hidden-export` records, but `sci_write` does not yet call it,
-  and the `@decls` loop skips `DK_CTFN` items, so these records are absent
-  from files written today.
-- `sci_write` does not yet append registered sections; a registered write
-  callback is exercised by the round-trip unit test, which appends it
-  explicitly.
-- The unit path still prefers `Module.path` over the deterministic
-  `Module.rel`; the writer is only portable when the driver opens the unit
-  by a relative path.
+- `@embeds` and `@cincs` are written as well as read, so the staleness rules
+  that consume them (SW_EMBED, SW_CINC) have records to work with.
+- `sci_ctfn_record`, `sci_const_record` and `sci_hidden_export_record`
+  (`sci_write_ct.c`) produce the compile-time records, and `sci_write` appends
+  them to `@decls`; `DK_CTFN` items are not written by the declaration writer.
+- The unit path prefers `Module.rel` over `Module.path`, so the recorded path
+  is deterministic.
+- An interface is only as current as its source hash. A `.sci` left next to a
+  unit by an earlier run is used as-is when the hash matches, even if it was
+  written by an older compiler; a fixture directory must therefore not keep a
+  generated `.sci` around when the writer changes.
