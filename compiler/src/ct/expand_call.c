@@ -521,6 +521,40 @@ static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
     return 0;
 }
 
+
+/* ISS-145: a `fn @` may be called before its declaration.  The pass-0
+ * placeholder exists but its body is not built yet, so build it on demand --
+ * `hir_fn` produces a def over the same AST and `declare` would copy it over
+ * the placeholder, keeping the pointer stable (which is what resolution and
+ * every earlier expansion already hold), so do the same copy here.  A macro
+ * that expands into a call to itself is left alone: the guard makes the
+ * second attempt report "no implementation" instead of recursing. */
+static const HirDef *g_building_body[64];
+static int g_nbuilding_body;
+
+static bool build_ctfn_body(Sema *s, HirDef *d) {
+    HirDef *built;
+    const Node *ast;
+    int i;
+
+    if (!d || d->as.fn.body || !d->ast || d->ast->kind != NK_FN)
+        return false;
+    for (i = 0; i < g_nbuilding_body; i++)
+        if (g_building_body[i] == d)
+            return false;
+    if (g_nbuilding_body == 64)
+        return false;
+    ast = d->ast;
+    g_building_body[g_nbuilding_body++] = d;
+    built = hir_fn(s, d->unit ? d->unit->scope : NULL, ast);
+    g_nbuilding_body--;
+    if (!built || built == d || !built->as.fn.body)
+        return false;
+    *d = *built;
+    d->ast = ast;
+    return true;
+}
+
 int ct_expand_call(Sema *s, Expansion *x) {
     CtCtx *cx;
     const CtVal **argv = NULL;
@@ -543,6 +577,8 @@ int ct_expand_call(Sema *s, Expansion *x) {
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
     if (bind_args(s, cx, x, x->call, &argv, &nargs))
         return 1;
+    if (!x->fn->as.fn.body)
+        (void)build_ctfn_body(s, x->fn);
     if (!x->fn->as.fn.body) {
         const CtIntrinsic *in = lookup_intrinsic(s, x->fn);
 
