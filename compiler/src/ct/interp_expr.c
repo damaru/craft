@@ -438,13 +438,12 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             return 0;
         }
         if (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL) && e->a->def) {
+            /* Keyed by the callee unit's real path, so a std unit reached by
+               `-I <std-dir>` dispatches like the same unit reached as
+               `std/<file>` (see ct_intrinsic_for). */
             const char *nm = intern_str(cx->sema->in, e->a->def->name, NULL);
-            const CtIntrinsic *in = ct_intrinsic("", nm);
+            const CtIntrinsic *in = ct_intrinsic_for(e->a->def->unit, nm);
 
-            if (!in)
-                in = ct_intrinsic("std/target", nm);
-            if (!in)
-                in = ct_intrinsic("std/meta", nm);
             if (in) {
                 CtCall call;
 

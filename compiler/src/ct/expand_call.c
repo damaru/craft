@@ -76,9 +76,10 @@ static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat);
 
 /* An intrinsic is a bodiless `fn @` of a compiler-provided unit whose name
  * the compiler registered.  Expansion of such a call must run the registered
- * function rather than a (missing) body.  The unit name is not readable
- * outside sema, so the lookup follows interp_expr.c: prelude, std/target,
- * std/meta, in that order. */
+ * function rather than a (missing) body.  The registry key is derived from
+ * the callee unit's real path (ct_intrinsic_for), so a std unit reached
+ * through `-I <std-dir>` dispatches exactly like the same unit reached as
+ * `std/<file>`. */
 static Sym callee_last(const Node *n) {
     if (!n)
         return 0;
@@ -99,8 +100,7 @@ bool ct_intrinsic_is(const Sema *s, const HirDef *fn) {
     if (fn->unit && fn->unit->mod && !fn->unit->mod->provided)
         return false;
     nm = intern_str(s->in, fn->name, NULL);
-    return ct_intrinsic("", nm) || ct_intrinsic("std/target", nm) ||
-           ct_intrinsic("std/meta", nm);
+    return ct_intrinsic_for(fn->unit, nm) != NULL;
 }
 
 /* The callee of a call written `name(...)` or `mod.name(...)` when it names a
@@ -117,8 +117,7 @@ HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
     if (!nm)
         return NULL;
     t = intern_str(s->in, nm, NULL);
-    if (!ct_intrinsic("", t) && !ct_intrinsic("std/target", t) &&
-        !ct_intrinsic("std/meta", t))
+    if (!ct_intrinsic_any(t))
         return NULL;
     e = hir_expr(s, sc, UINT32_MAX, callee);
     if (!e || (e->kind != HX_DEF && e->kind != HX_QUAL) || !e->def)
@@ -478,14 +477,7 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
 }
 
 static const CtIntrinsic *lookup_intrinsic(Sema *s, HirDef *fn) {
-    const char *nm = intern_str(s->in, fn->name, NULL);
-    const CtIntrinsic *in = ct_intrinsic("", nm);
-
-    if (!in)
-        in = ct_intrinsic("std/target", nm);
-    if (!in)
-        in = ct_intrinsic("std/meta", nm);
-    return in;
+    return ct_intrinsic_for(fn->unit, intern_str(s->in, fn->name, NULL));
 }
 
 /* An intrinsic declaration has no body: its argument list is the call's, with
