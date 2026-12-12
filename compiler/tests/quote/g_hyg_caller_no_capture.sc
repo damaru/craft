@@ -1,5 +1,6 @@
 // q: Q58
-// xfail: a name written in a quote resolves in the caller scope: the caller's `K: u8` is picked up instead of the definition-site `K: i32`, reporting E300
+// A name written in a quote resolves at the definition site (Q152): the
+// quote's `K` is the `fn @` body's `K: i32`, never the caller's `K: u8`.
 fn @k() -> token {
     const K: i32 = 1;
     return quote { K };

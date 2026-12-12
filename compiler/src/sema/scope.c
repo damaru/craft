@@ -37,14 +37,18 @@ HirDef *scope_declare(HirScope *sc, HirDef *d) {
 static bool visible(const HirDef *d, uint32_t hyg, uint32_t seq_limit) {
     if (seq_limit != UINT32_MAX && d->seq >= seq_limit)
         return false;
-    /* Q152: a def introduced by an expansion (hyg != 0) is visible to uses of
-     * that same expansion, and to any use written outside expanded code
-     * (hyg == 0).  Defs from ordinary source are visible to everyone.  A use
-     * inside one expansion therefore cannot see a *different* expansion's
-     * names, which is what stops two splices of the same macro from colliding. */
-    if (hyg == 0)
-        return true;
-    return d->hyg == hyg || d->hyg == 0;
+    /* Q152: a def is visible only to a use written in the same hygiene
+     * context.  Two expansions of one macro cannot see each other's names
+     * (which is what stops their binders from colliding), and ordinary source
+     * cannot capture the names an expansion introduced.
+     *
+     * A use with no stamp is call-site source (ordinary code, or a `$x`
+     * splice, whose meaning is the caller's): it must not see an expansion's
+     * private names, or a splice inside a quote's own block would be captured
+     * by the block's `const` of the same spelling.  A stamped use looks at
+     * its own binders and then at its definition site (hyg_lookup_use), and
+     * this chain is the last resort for a name the definition site lacks. */
+    return d->hyg == hyg;
 }
 
 HirDef *scope_lookup(const HirScope *sc, Sym name, uint32_t hyg, uint32_t seq_limit) {

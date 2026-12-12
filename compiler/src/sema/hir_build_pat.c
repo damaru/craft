@@ -4,6 +4,7 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "ct/hyg.h"
 
 /* Binders of an or-pattern are one declaration: an alternative may bind the
    name (and so reuse the first alternative's HirDef) only when it is a
@@ -59,12 +60,26 @@ static bool same_branch(const Branch *a, const Branch *b) {
     return true;
 }
 
+/* A binder is compared only with defs of its own hygiene context (Q152): a
+ * name the quote writes itself is private to the expansion, so it neither
+ * clashes with nor shadows the caller's name of the same spelling (and the
+ * caller cannot name it back).  Within one expansion the usual rules apply. */
+static HirDef *member_hg(HirScope *sc, Sym name, uint32_t hyg) {
+    if (!sc)
+        return NULL;
+    for (uint32_t i = 0; i < sc->n; i++)
+        if (sc->v[i]->name == name && sc->v[i]->hyg == hyg)
+            return sc->v[i];
+    return NULL;
+}
+
 static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                         const Branch *br) {
     HirPat *p;
     HirDef *same = NULL;
     HirDef *outer = NULL;
     HirDef *d;
+    uint32_t hyg = hyg_of(s, n);
 
     if (ob)
         for (size_t i = 0; i < ob->n; i++)
@@ -77,9 +92,9 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                 ob->v[i].at = br;
                 goto done;
             }
-    same = scope_member(sc, n->name);
+    same = member_hg(sc, n->name, hyg);
     for (HirScope *q = sc->parent; q && !outer; q = q->parent)
-        outer = scope_member(q, n->name);
+        outer = member_hg(q, n->name, hyg);
     if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
         sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
                   intern_str(s->in, n->name, NULL));

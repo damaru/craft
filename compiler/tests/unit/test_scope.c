@@ -30,10 +30,14 @@ int main(void) {
     /* seq_limit hides the inner declaration, the outer one shows */
     CHECK(scope_lookup(block, x, 0, 2) == a);
     CHECK(scope_lookup(block, x, 0, 0) == NULL);
-    /* hygiene: a different key does not match a hygienic def */
+    /* Q152: a def is visible only in its own hygiene context.  A different
+       key matches neither the hygienic def nor an ordinary one -- a stamped
+       name is resolved through its definition site (hyg_lookup_use), so it
+       can never be captured by a caller's local of the same spelling. */
     b->hyg = 7;
-    CHECK(scope_lookup(block, x, 9, UINT32_MAX) == a);
+    CHECK(scope_lookup(block, x, 9, UINT32_MAX) == NULL);
     CHECK(scope_lookup(block, x, 7, UINT32_MAX) == b);
+    CHECK(scope_lookup(block, x, 0, UINT32_MAX) == a);
 
     CHECK(scope_member(unit, y) == c);
     CHECK(scope_member(NULL, y) == NULL);

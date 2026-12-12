@@ -325,7 +325,9 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     case HX_QUOTE: {
         /* A quote is a token value until the expansion driver parses it in
            the category of the position (or of the declared result type).  It
-           carries its token run so meta.children/text_of can walk it. */
+           carries its token run so meta.children/text_of can walk it, and the
+           body scope it was written in: that scope is the definition site the
+           expansion's literal names resolve in (Q152). */
         CtVal *v = ctv_new(cx, CV_TOKEN);
 
         v->as.tok.node = e->ast;
@@ -335,6 +337,7 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         v->as.tok.cat = 0;
         v->as.tok.hyg = e->hyg;
         v->as.tok.pos = e->pos;
+        v->as.tok.scope = cx->block;
         *out = v;
         return 0;
     }

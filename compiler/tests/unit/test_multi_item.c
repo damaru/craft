@@ -29,6 +29,19 @@ static const Node *items_of(Sema *s, const char *src) {
     return parse_tokens(s->ast, tv.v, tv.n, PC_ITEMS, 0, &po);
 }
 
+/* The tree an expansion receives: the parsed quote template cloned with a
+   fresh origin, exactly as expand_call instantiates one.  The origin is what
+   stamps the items and the names they write, so they are distinguishable from
+   the calling unit's names (Q152). */
+static const Node *instantiated(Sema *s, const Node *tmpl, OriginId *org) {
+    Span span = tmpl->span;
+
+    span.lo = 0;
+    span.hi = UINT32_MAX;
+    *org = ast_origin_new(s->ast, span, tmpl->span, 0, 0);
+    return ast_splice_subst(s->ast, tmpl, *org, NULL, 0);
+}
+
 static const char *sym_name(Sema *s, const HirDef *d) {
     return node_text(s->ast, d->name);
 }
@@ -36,15 +49,18 @@ static const char *sym_name(Sema *s, const HirDef *d) {
 int main(void) {
     Sema *s = sema_new(NULL);
     HirUnit *u = bare_unit(s);
-    const Node *decl = items_of(s, "struct A { n: i32 }\nstruct B { a: A }\n");
+    const Node *tmpl = items_of(s, "struct A { n: i32 }\nstruct B { a: A }\n");
+    const Node *decl;
     CtMulti m1, m2, empty;
+    OriginId org1, org2;
     Pos at = { 0, 0 };
 
-    CHECK(decl != NULL && decl->kind == NK_SEQ);
-    CHECK_EQ_INT(decl->list.n, 2);
+    CHECK(tmpl != NULL && tmpl->kind == NK_SEQ);
+    CHECK_EQ_INT(tmpl->list.n, 2);
+    decl = instantiated(s, tmpl, &org1);
 
     /* one expansion: two items, the second referring to the first */
-    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, 0, NULL, at, &m1), 0);
+    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, org1, NULL, at, &m1), 0);
     CHECK_EQ_INT(ct_multi_add(s, &m1, decl), 0);
     CHECK_EQ_INT(m1.items.n, 2);
     CHECK_EQ_STR(sym_name(s, m1.items.v[0]), "A");
@@ -61,7 +77,8 @@ int main(void) {
 
     /* a second expansion of the same macro in the same unit: same names,
      * fresh stamp, its own A, no collision */
-    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, 0, NULL, at, &m2), 0);
+    decl = instantiated(s, tmpl, &org2);
+    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, org2, NULL, at, &m2), 0);
     CHECK_EQ_INT(ct_multi_add(s, &m2, decl), 0);
     CHECK_EQ_INT(m2.items.n, 2);
     CHECK_EQ_STR(sym_name(s, m2.items.v[0]), "A");
@@ -72,7 +89,7 @@ int main(void) {
     CHECK_EQ_INT(diags_count(s->diags, SEV_ERROR), 0);
 
     /* an empty expansion yields no items and no error */
-    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, 0, NULL, at, &empty), 0);
+    CHECK_EQ_INT(ct_multi_begin(s, u, u->scope, org2, NULL, at, &empty), 0);
     CHECK_EQ_INT(ct_multi_add(s, &empty, NULL), 0);
     CHECK_EQ_INT(empty.items.n, 0);
     CHECK_EQ_INT(ct_multi_add(s, &empty, items_of(s, "")), 0);

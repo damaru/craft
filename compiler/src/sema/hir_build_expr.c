@@ -4,6 +4,7 @@
 
 #include "sema.h"
 #include "ct/hyg.h"
+#include "ct/hyg_stamp.h"
 #include "ast_view.h"
 #include "scope.h"
 #include "hir_int.h"
@@ -15,6 +16,7 @@ static HirExpr *mk(Sema *s, uint32_t kind, const Node *n) {
     HirExpr *e = hexpr_new(s, (HirExprKind)kind, node_pos(n));
 
     e->ast = n;
+    e->hyg = hyg_of(s, n);   /* Q152: the expansion stamp the node was built with */
     return e;
 }
 
@@ -49,7 +51,7 @@ static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
         e->via_alias = rp.via_alias;
         return e;
     }
-    d = scope_lookup(sc, n->name, hyg_of(s, n), UINT32_MAX);
+    d = hyg_lookup_use(s, sc, n->name, hyg_of(s, n), UINT32_MAX);
     if (!d) {
         ResolvedPath rp;
 
@@ -153,6 +155,11 @@ static HirExpr *build_closure(Sema *s, HirScope *sc, uint32_t seq, const Node *n
         HirDef *pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
 
         pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
+        /* Q152: a parameter the quote writes itself is hygienic (it cannot
+           capture or be captured by the caller's names); one that arrived
+           through `($name)` keeps the caller's hygiene. */
+        if (!(p->e && p->e->kind == NK_IDENT))
+            hdef_hyg(s, pd, p);
         pd->as.local.ty = p->a ? hir_type(s, cs, p->a) : NULL;
         scope_declare(cs, pd);
         e->params.v[e->params.n++] = pd;
@@ -164,7 +171,7 @@ static HirExpr *build_closure(Sema *s, HirScope *sc, uint32_t seq, const Node *n
             e->caps = arena_alloc(s->arena, e->ncaps * sizeof *e->caps);
         for (uint32_t i = 0; i < e->ncaps; i++) {
             const Node *c = n->list2.v[i];
-            HirDef *var = scope_lookup(sc, c->name, hyg_of(s, c), UINT32_MAX);
+            HirDef *var = hyg_lookup_use(s, sc, c->name, hyg_of(s, c), UINT32_MAX);
 
             e->caps[i] = *hir_capture_new(s, var, capture_mode(c->aux), node_pos(c));
         }

@@ -31,9 +31,18 @@ static NodeList closure_params(Parser *p) {
             pa = p_node(p, NK_PARAM, t);
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
-            if (p_peek(p)->kind != TK_IDENT)
-                p_unexpected(p, "a closure parameter");
-            pa->name = p_ident(p);
+            /* `($name) => ...` inside a quote: the binder arrives through a
+               splice (Q152), so the name is the splice's own node, kept in
+               `e` for ast_splice_subst to resolve and for the HIR builder to
+               see that the binder has the caller's hygiene. */
+            if (p_peek(p)->kind == TK_SPLICE) {
+                pa->e = p_splice(p);
+                pa->name = pa->e->name;
+            } else {
+                if (p_peek(p)->kind != TK_IDENT)
+                    p_unexpected(p, "a closure parameter");
+                pa->name = p_ident(p);
+            }
             if (p_accept(p, P_COLON))
                 pa->a = p_type(p);
             p_buf_push(p, &out, p_end(p, pa));

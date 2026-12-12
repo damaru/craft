@@ -100,6 +100,10 @@ static void put_local_name(Dump *d, const HirDef *def) {
     if (def && (def->flags & DF_GENERATED))
         sb_putc(d->sb, '$');
     sb_puts(d->sb, def_name(d, def));
+    /* Q152: a name an expansion introduced is private to it; showing the
+       stamp is what makes two same-spelled binders distinguishable here. */
+    if (def && def->hyg)
+        sb_printf(d->sb, "#h%u", def->hyg);
 }
 
 static const char *unop_sym(unsigned op) {

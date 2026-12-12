@@ -1,5 +1,6 @@
 // q: Q113 Q152
-// xfail: a splice in a binder position does not parse: the quote body `($n) => ...` is rejected with E605 before instantiation
+// A splice in binder position is a spliced binder (Q152): `($n)` and the
+// `$n` uses in the body bind to each other and to nothing at the call site.
 fn @mk(n: token) -> token {
     return quote {
         (($n) => { $n + 1 })(41)

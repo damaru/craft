@@ -13,7 +13,8 @@
 struct CtCtx {
     Sema *sema;
     HirUnit *unit;
-    HirScope *scope;
+    HirScope *scope;                            /* the caller scope the expansion builds in */
+    HirScope *block;                            /* body scope being interpreted (Q152) */
     uint32_t seq;
     uint64_t steps, budget;
     uint32_t depth, max_depth;

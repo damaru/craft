@@ -13,7 +13,9 @@ struct CtVal { CtKind k; int8_t bits; bool sgn; union { int64_t i; uint64_t u; b
     struct { const struct CtVal *v; size_t n; } arr;
     struct { const HirDef *def; const struct CtVal *v; size_t n; uint32_t variant; } agg;
     const HirTy *ty;
-    struct { const Node *node; TokSlice toks; int cat; uint32_t hyg; Pos pos; } tok;
+    /* scope: the body scope the quote was written in (Q152 definition site);
+     * NULL for a token run that came from elsewhere. */
+    struct { const Node *node; TokSlice toks; int cat; uint32_t hyg; Pos pos; HirScope *scope; } tok;
 } as; };
 
 /* printing for dumps (value.c) */

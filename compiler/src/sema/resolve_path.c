@@ -8,6 +8,7 @@
 #include "modules.h"
 #include "sema.h"
 #include "ct/hyg.h"
+#include "ct/hyg_stamp.h"
 #include "ast_view.h"
 
 static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
@@ -67,7 +68,7 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
         return 1;
     }
 
-    def = scope_lookup(scope, first, path ? hyg_of(s, path) : 0, UINT32_MAX);
+    def = hyg_lookup_use(s, scope, first, path ? hyg_of(s, path) : 0, UINT32_MAX);
     /* A name written in an imported `fn @` resolves at its definition site.
        The expansion driver sets ct_defsite while it builds the result. */
     if (!def && s->ct_defsite && s->ct_defsite != scope)

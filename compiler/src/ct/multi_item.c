@@ -32,7 +32,12 @@ int ct_multi_begin(Sema *s, HirUnit *u, HirScope *caller, OriginId org, HirDef *
                    Pos at, CtMulti *m) {
     memset(m, 0, sizeof *m);
     m->at = at;
-    m->hyg = hyg_new(s, org, macro, caller, at);
+    /* The instantiation already registered a stamp for this origin and its
+       definition site; reuse it so an item and a use inside it that share an
+       expansion share one stamp (Q152). */
+    m->hyg = hyg_of_origin(s, org);
+    if (!m->hyg)
+        m->hyg = hyg_new(s, org, macro, s->ct_defsite ? s->ct_defsite : caller, at);
     m->scope = scope_new(s, caller, 6);
     m->scope->unit = u;
     return 0;
@@ -69,7 +74,10 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
         d = hir_item(s, m->scope, decl);
         if (!d)
             return 0;
-        d->hyg = m->hyg;
+        /* A spliced name is caller source: it binds in the calling unit with
+           the caller's stamp (0), so ordinary uses there see it.  A literal
+           name keeps the expansion's stamp and stays private to it. */
+        d->hyg = spliced ? 0 : m->hyg;
         d->seq = m->items.n + 1;
         if (d->name) {
             d->flags |= DF_GENERATED;

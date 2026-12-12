@@ -320,6 +320,55 @@ static bool is_token_tree(const Node *n) {
     return n && (n->kind == NK_QUOTE || n->kind == NK_TOKTREE);
 }
 
+/* A name written in a quote means its definition-site binding (Q152).  When
+ * that binding is a compile-time one of the enclosing `fn @` -- a parameter,
+ * or a `const`/local the body bound before the quote -- it has no run-time
+ * existence at the call site, so the expansion must carry its value: the
+ * literal identifier in the template becomes a splice of that name, and the
+ * ordinary splice machinery substitutes it (with the same category checks as
+ * `$name`).  A name that is not bound there is left alone and resolves in the
+ * definition-site scope when the result is built. */
+static bool spliceable_bind(const CtSpliceBind *binds, size_t nbinds, Sym name) {
+    for (size_t i = 0; i < nbinds; i++)
+        if (binds[i].name == name) {
+            const CtVal *v = binds[i].val;
+
+            return v && (v->k == CV_TOKEN || v->k == CV_TYPE || v->k == CV_INT ||
+                         v->k == CV_BOOL || v->k == CV_STR);
+        }
+    return false;
+}
+
+static void bind_idents(Node *n, const CtSpliceBind *binds, size_t nbinds) {
+    const Node **kids[5];
+
+    if (!n)
+        return;
+    if (n->kind == NK_IDENT && spliceable_bind(binds, nbinds, n->name)) {
+        n->kind = NK_SPLICE;           /* same name, same span: a splice of it */
+        return;
+    }
+    if (n->kind == NK_TOKTREE)
+        return;                        /* a nested token run is not expression syntax */
+    kids[0] = &n->a; kids[1] = &n->b; kids[2] = &n->c; kids[3] = &n->d; kids[4] = &n->e;
+    for (int i = 0; i < 5; i++) {
+        const Node *c = *kids[i];
+
+        if (c)
+            bind_idents((Node *)c, binds, nbinds);
+    }
+    for (uint32_t i = 0; i < n->list.n; i++)
+        bind_idents((Node *)n->list.v[i], binds, nbinds);
+    for (uint32_t i = 0; i < n->list2.n; i++)
+        bind_idents((Node *)n->list2.v[i], binds, nbinds);
+}
+
+/* One expansion of one quote.  The instantiated tree carries a fresh origin,
+ * and that origin gets a fresh hygiene entry whose definition site is the
+ * scope the quote was written in (Q152).  Every node the substitution stamped
+ * with the origin and whose own span lies inside the quote is therefore
+ * definition-site hygienic, while a spliced node keeps the caller's span and
+ * so the caller's meaning. */
 static const Node *instantiate(Sema *s, Expansion *x, const Node *quote, int pcat,
                                const CtSpliceBind *binds, size_t nbinds, Pos at) {
     const Node *tmpl = ct_quote_template(s, NULL, quote, pcat, at);
@@ -329,8 +378,13 @@ static const Node *instantiate(Sema *s, Expansion *x, const Node *quote, int pca
 
     if (!tmpl)
         return NULL;
+    /* The template is parsed per instantiation (no cache here), so binding
+       the definition-site identifiers in place cannot leak into another
+       expansion of the same quote. */
+    bind_idents((Node *)tmpl, binds, nbinds);
     env.org = ast_origin_new(s->ast, quote->span, x->call ? x->call->span : quote->span, 0,
                              x->fn ? x->fn->name : 0);
+    (void)hyg_new(s, env.org, x->fn, s->ct_defsite, node_pos(quote));
     env.call = at;
     env.cat = (ParseCat)pcat;
     env.in_quote = true;
@@ -414,7 +468,7 @@ static int build_items(Sema *s, Expansion *x, const Node *n, Pos at) {
 
     memset(&m, 0, sizeof m);
     if (ct_multi_begin(s, x->unit ? x->unit : (x->scope ? x->scope->unit : NULL),
-                       x->scope, 0, x->fn, at, &m))
+                       x->scope, n ? n->org : 0, x->fn, at, &m))
         return 1;
     if (ct_multi_add(s, &m, n))
         return 1;
@@ -547,6 +601,22 @@ static bool build_ctfn_body(Sema *s, HirDef *d) {
     return true;
 }
 
+/* The scope a `fn @`'s quote was written in (Q152).  The interpreter records
+ * the innermost body block it was in when it met the quote, which carries the
+ * parameters and any `const` bound above the quote; an imported body restored
+ * from an interface keeps its block, and the unit scope is the floor. */
+static HirScope *defsite_scope(const Expansion *x, const CtVal *v) {
+    const HirScope *sc = NULL;
+
+    if (v && v->k == CV_TOKEN && v->as.tok.scope)
+        sc = v->as.tok.scope;
+    if (!sc && x->fn && x->fn->as.fn.body)
+        sc = x->fn->as.fn.body->scope;
+    if (!sc && x->fn && x->fn->unit)
+        sc = x->fn->unit->scope;
+    return (HirScope *)sc;
+}
+
 int ct_expand_call(Sema *s, Expansion *x) {
     CtCtx *cx;
     const CtVal **argv = NULL;
@@ -588,7 +658,13 @@ int ct_expand_call(Sema *s, Expansion *x) {
     {
     HirScope *saved_def = s->ct_defsite;
 
-    s->ct_defsite = (x->fn->unit ? x->fn->unit->scope : NULL);
+    /* Q152: expansion builds the quote's own tokens in the scope the quote
+       was written in -- the innermost body block the interpreter was in, or
+       the body's scope for a body restored from an interface -- and splices
+       the caller's values into it.  A name written inside the quote therefore
+       resolves at the definition site, while a spliced value keeps the
+       caller's meaning. */
+    s->ct_defsite = defsite_scope(x, v);
     if (v && v->k == CV_TOKEN) {
         rc = build_token_result(s, x, v, want, qcat, binds, nbinds, at);
     } else if (v && v->k == CV_TYPE) {

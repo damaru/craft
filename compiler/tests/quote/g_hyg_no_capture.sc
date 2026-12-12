@@ -1,5 +1,6 @@
 // q: Q58
-// xfail: expression-level hygiene is not wired: the quote-local `const t` resolves in the caller scope, shadows the caller's `t` and reports E201
+// The quote's own `const t` is private to the expansion (Q152): it does
+// not shadow the caller's `t`, and the spliced `$x` still means the caller's.
 fn @wrap(x: token) -> token {
     return quote {
         {

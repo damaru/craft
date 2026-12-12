@@ -62,6 +62,11 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
        binds in the calling unit) from a literal one (hygienic). */
     if (c->kind == NK_FN && c->e && c->e->kind == NK_IDENT)
         c->name = c->e->name;
+    /* `($name) => ...`: the parameter node keeps the splice's node in `e`;
+       after substitution it holds the bound name, which becomes the binder's
+       name and marks the binder as caller source (Q152). */
+    if (c->kind == NK_PARAM && c->e && c->e->kind == NK_IDENT)
+        c->name = c->e->name;
     if (n->toks.n) {
         Token *v = arena_alloc(ast->arena, n->toks.n * sizeof *v);
         memcpy(v, n->toks.v, n->toks.n * sizeof *v);

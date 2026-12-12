@@ -6,16 +6,28 @@ static bool truthy(const CtVal *v) {
     return v && v->k == CV_BOOL && v->as.b;
 }
 
+/* Q152: a `quote` met while this block runs is written at THIS block, so the
+ * innermost body scope is the definition site its literal names resolve in.
+ * It is kept on the context for HX_QUOTE to pick up. */
 int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
+    HirScope *saved;
+    int rc = 0;
+
     if (!b)
         return 0;
+    saved = cx->block;
+    if (b->scope)
+        cx->block = b->scope;
     for (uint32_t i = 0; i < b->stmts.n; i++) {
-        if (ct_eval_stmt_ct(cx, b->stmts.v[i]))
-            return 1;
+        if (ct_eval_stmt_ct(cx, b->stmts.v[i])) {
+            rc = 1;
+            break;
+        }
         if (cx->returned || cx->broke || cx->continued)
-            return 0;
+            break;
     }
-    return 0;
+    cx->block = saved;
+    return rc;
 }
 
 int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {

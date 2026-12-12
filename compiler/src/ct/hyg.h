@@ -11,5 +11,6 @@ typedef struct HygEntry { OriginId org; HirDef *macro; HirScope *defscope; Pos r
 HygId hyg_new(Sema *, OriginId, HirDef *macro, HirScope *defscope, Pos root_pos);
 const HygEntry *hyg_get(const Sema *, HygId);
 HygId hyg_of(Sema *, const Node *);
+HygId hyg_of_origin(const Sema *, OriginId org);
 
 #endif

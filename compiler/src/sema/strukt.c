@@ -5,6 +5,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "ct/hyg_stamp.h"
 
 /* M3b B20: struct literals and field access.  A struct literal's head names a
    struct, union or alias of one; each written field is checked against the
@@ -72,16 +73,28 @@ static const Type *field_ty(Tc *tc, const Type *adt, uint32_t i) {
     return f ? f->ty : NULL;
 }
 
-/* Fields are private to the defining unit by default (§4.3a). */
-static bool field_visible(Tc *tc, const HirDef *f) {
-    return f && ((f->flags & DF_PUB) || f->unit == tc->unit);
+/* Fields are private to the defining unit by default (§4.3a).  A field
+ * access written inside a `quote` is the defining unit's own code (Q152): the
+ * expansion carries the quote's hygiene stamp, and the stamp names the unit
+ * the quote was written in, so a macro of `std/str` may build its own private
+ * fields wherever it is expanded.  AT is the AST node of the access, NULL for
+ * a check with no written position (then the caller's unit decides). */
+static bool field_visible(Tc *tc, const HirDef *f, const Node *at) {
+    HirUnit *site;
+
+    if (!f)
+        return false;
+    if ((f->flags & DF_PUB) || f->unit == tc->unit)
+        return true;
+    site = hyg_defsite_unit(tc->sema, at);
+    return site != NULL && site == f->unit;
 }
 
-static bool any_private_field(Tc *tc, const Type *adt) {
+static bool any_private_field(Tc *tc, const Type *adt, const Node *at) {
     uint32_t n = field_count(adt);
 
     for (uint32_t i = 0; i < n; i++)
-        if (!field_visible(tc, field_at(adt, i)))
+        if (!field_visible(tc, field_at(adt, i), at))
             return true;
     return false;
 }
@@ -182,7 +195,7 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
             e->ty = ty_err_of(tc);
         return OBR_FAILED;
     }
-    if (!field_visible(tc, field_at(base, idx))) {
+    if (!field_visible(tc, field_at(base, idx), e ? e->ast : NULL)) {
         if (e)
             report_private(tc, o->at, o->name);
         if (e)
@@ -321,7 +334,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         report_no_field(tc, e->pos, e->name, t);
         return set_err(tc, e, ty_err_of(tc));
     }
-    if (!field_visible(tc, field_at(t, idx))) {
+    if (!field_visible(tc, field_at(t, idx), e->ast)) {
         report_private(tc, e->pos, e->name);
         return set_err(tc, e, ty_err_of(tc));
     }
@@ -377,11 +390,11 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                       "'%s' is not a struct or union type", ts);
     }
 
-    if (any_private_field(tc, adt)) {
+    if (any_private_field(tc, adt, e->ast)) {
         uint32_t i;
 
         for (i = 0; i < field_count(adt); i++)
-            if (!field_visible(tc, field_at(adt, i)))
+            if (!field_visible(tc, field_at(adt, i), e->ast))
                 break;
         report_private(tc, e->pos, field_at(adt, i)->name);
         check_values(tc, e);
