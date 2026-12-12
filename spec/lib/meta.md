@@ -330,6 +330,34 @@ The checked type of a value expression, as a `type`, usable wherever a compile-t
 
 **What it does not do.** It does not evaluate the expression: a call in the argument position is typed but not run, and its result type is what is returned. It does not give a run-time type — the result is a compile-time `type` and cannot be stored in a run-time value (E608). It never yields a type carrying a region (`ref`, `mut`, `slice`, `slice_mut`, `str`, a borrow of a `dyn`): such a type is returned in its region-elided form, the same form `typeof` prints and `type_name` spells, so that a macro comparing types is not defeated by two different lifetimes. An argument that does not type-check reports the diagnostic it would report anywhere else, at its real position; `type_of` does not swallow it. Comparing a `type` for equality is the `==` of the compile-time evaluator, and printing one is `type_name`.
 
+### 5.10 Recovering from a compile-time failure (ISS-147)
+
+```
+pub fn @try_eval(e: expr) -> Option(token);
+pub fn @last_error() -> str(static);
+```
+
+`try_eval` evaluates the syntax of `e` in the scope it was written in, under the same fuel and depth budget as any compile-time code. A **trap** — `error()`, a `meta` misuse (E308, E607), an arithmetic trap, a pattern that does not match — does not abort the compilation: the diagnostic is not reported, the compile-time context is restored exactly as it was (bindings, the trapping latch, the call stack, the block), the result is `Option.None`, and `last_error()` returns the text of the diagnostic the trap would have carried, so the macro can re-raise it with its own context:
+
+```
+fn @require_i32(e: expr) -> bool {
+    if try_eval(e) == Option.None {
+        error(concat("expected i32: ", last_error()));
+    }
+    return true;
+}
+```
+
+`last_error()` is `""` when the last `try_eval` succeeded or when no failure has been recovered in this expansion; it is a diagnostic's *message*, not its `file:line:col`.
+
+**Fuel and depth stay fatal.** Exhausting the budget or the call-depth limit is E600, which is never recovered: a macro loop that hides an unbounded expansion is worse than a hard error. A diagnostic the compiler raises for its own reason during the attempt — a type error, a category mismatch, E600 — also propagates; only a trap is data.
+
+**`Option.Some`** carries the token the argument evaluated to: the value itself when it is a token, otherwise the argument's own syntax. A compile-time `if` can compare the tag (`try_eval(e) == Option.None`); the payload needs a compile-time `match`, which the evaluator does not implement yet.
+
+The argument is syntax: it is built and evaluated inside `try_eval`, so a `fn @` call in it is interpreted there, under the catch, and never expanded at the call site.
+
+
 
 - **L-meta-11: the type of an expression (Q199).** **Resolved (Q199):** `meta.type_of(e: expr) -> type` (§5.9) returns the checked type of a value expression, region-elided, so a macro can name what it found in a `static_assert` message instead of trapping; the argument is typed but not evaluated, no loan or move is recorded, and an argument depending on an abstract item parameter is E609.
+- **L-meta-12: recoverable compile-time failure (ISS-147).** **Implemented (ISS-147; awaiting a question number):** `meta.try_eval(e: expr) -> Option(token)` and `meta.last_error() -> str(static)` (§5.10) turn a compile-time *trap* into data, restore the compile-time context, and expose the inner diagnostic's text; E600 fuel and depth exhaustion and any diagnostic the compiler raises for its own reason stay fatal. The smaller shape is chosen over a `catch` inside `fn @` (`language.md` §9.8) because it needs no parser or evaluator change; a `catch` remains the more expressive form for a later round.
 - **L-meta-8: compile-time-only struct types.** **Resolved (Q147):** `language.md` §3.2 states that a struct, enum, tuple or array that contains a `type`, `token` or `prop` at any depth is compile-time-only and may be declared anywhere.

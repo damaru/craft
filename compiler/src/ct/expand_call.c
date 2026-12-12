@@ -131,9 +131,6 @@ HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
     return ct_intrinsic_is(s, e->def) ? e->def : NULL;
 }
 
-/* Which arguments of an intrinsic are syntax rather than values.  The declared
- * parameter types cannot say so across an interface (a refinement type is not
- * a type), so the driver keeps the small table here. */
 /* The result category the `fn @` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
@@ -203,7 +200,7 @@ static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest,
  * parameter is `token`/`expr`.  The registry carries no argument metadata, so
  * the small table below names the intrinsics whose parameters are syntax.
  * It is deliberately explicit: a name not listed is treated as a value. */
-static bool intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
+bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
     static const struct { const char *fn; uint32_t idx; } all_syntax[] = {
         { "token_kind", 0 }, { "children", 0 }, { "ident_text", 0 },
         { "literal_text", 0 }, { "text_of", 0 }, { "concat", 0 },
@@ -211,12 +208,25 @@ static bool intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
         /* std/meta categories: arg 0 is the token, arg 1 of `fits` is a value
          * (a Cat), so only the token position is syntax. */
         { "category", 0 }, { "fits", 0 },
+        /* Q199 and the recoverable-failure entry point: both read the argument's
+         * syntax -- `type_of` types it, `try_eval` evaluates it -- so neither
+         * may be handed the evaluated value. */
+        { "type_of", 0 }, { "try_eval", 0 },
     };
 
     for (size_t k = 0; k < sizeof all_syntax / sizeof all_syntax[0]; k++)
         if (strcmp(all_syntax[k].fn, fn) == 0)
             return i == all_syntax[k].idx && !rest;
     return false;
+}
+
+/* Arguments that must arrive as the syntax the caller wrote, without even the
+ * token-value probe of token_arg_value: `type_of` types the expression and
+ * `try_eval` evaluates it, so an argument evaluated at the boundary would
+ * defeat both -- and for `try_eval` it would let a trap escape the catch it is
+ * supposed to be inside. */
+bool ct_intrinsic_raw_arg(const char *fn, uint32_t i) {
+    return i == 0 && fn && (strcmp(fn, "type_of") == 0 || strcmp(fn, "try_eval") == 0);
 }
 
 /* One token per syntax argument.  The call site already parsed the argument,
@@ -243,7 +253,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
 
         /* No AST and no type: a provided-unit intrinsic declaration. */
         if (cat == CT_REST_NONE && !p->ast &&
-            intrinsic_syntax_arg(intern_str(s->in, x->fn->name, NULL), i,
+            ct_intrinsic_syntax_arg(intern_str(s->in, x->fn->name, NULL), i,
                                  i == ps->n - 1 && rest))
             syn = true;
 

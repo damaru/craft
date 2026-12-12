@@ -341,6 +341,23 @@ static int tok_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) 
     return 0;
 }
 
+/* The caller's syntax, exactly as written -- except that a name already bound
+ * to a token value denotes that token (Q48: syntax is unevaluated only when it
+ * is written out).  Nothing is *evaluated* here: `try_eval` must evaluate its
+ * argument inside its catch, and `type_of` must type it rather than run it. */
+static int raw_arg(CtCtx *cx, HirExpr *e, int cat, const CtVal **out) {
+    const CtVal *v;
+
+    if (e && (e->kind == HX_LOCAL || e->kind == HX_DEF || e->kind == HX_QUAL) &&
+        e->def && (v = ct_lookup(cx, e->def)) != NULL && v->k == CV_TOKEN) {
+        *out = v;
+        return 0;
+    }
+    *out = ct_syntax_tok(cx, e ? e->ast : NULL, cat, e ? e->hyg : 0,
+                         e ? e->pos : (Pos){ 0, 0 });
+    return 0;
+}
+
 static int eval_arg(CtCtx *cx, HirExpr *e, const CtVal **out) {
     const CtVal *v = NULL;
 
@@ -354,11 +371,14 @@ static int eval_arg(CtCtx *cx, HirExpr *e, const CtVal **out) {
     return 0;
 }
 
-/* INTRINSIC call args are the values the intrinsic body expects, except a
- * `token` parameter (syntax).  A refinement such as `expr` is evaluated here:
- * meta.to_text(expr) and friends consume a value, not syntax. */
-static int make_arg(CtCtx *cx, HirDef *p, HirExpr *e, Pos call, bool intrinsic,
-                    const CtVal **out) {
+/* INTRINSIC call args are the values the intrinsic body expects, except the
+ * parameters a std/meta signature declares as syntax.  A `token` parameter is
+ * syntax by its written type; across an interface the written type is not
+ * visible, so ct_intrinsic_syntax_arg names the remaining ones (`text_of`'s
+ * argument, `type_of`'s `expr`, `try_eval`'s `expr`, ...).  Everything else is
+ * evaluated: `concat`'s parts are values, not syntax. */
+static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
+                    Pos call, bool intrinsic, const CtVal **out) {
     int cat;
 
     if (p && p->kind == DK_TPARAM)
@@ -366,6 +386,16 @@ static int make_arg(CtCtx *cx, HirDef *p, HirExpr *e, Pos call, bool intrinsic,
     cat = param_cat(cx->sema, p);
     if (cat == CT_REST_TOKEN)
         return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), call, out);
+    /* A rest parameter's elements are values even when the intrinsic reads
+       syntax elsewhere (`concat(parts: ...expr)` concatenates str values). */
+    if (intrinsic && fn && fn->name && !ct_rest_is(p)) {
+        const char *nm = intern_str(cx->sema->in, fn->name, NULL);
+
+        if (ct_intrinsic_raw_arg(nm, idx))
+            return raw_arg(cx, e, cat > 0 ? cat : ct_arg_cat(e ? e->ast : NULL), out);
+        if (ct_intrinsic_syntax_arg(nm, idx, false))
+            return tok_arg(cx, e, cat > 0 ? cat : ct_arg_cat(e ? e->ast : NULL), call, out);
+    }
     if (cat != CT_REST_NONE && !intrinsic)
         return tok_arg(cx, e, cat, call, out);
     return eval_arg(cx, e, out);
@@ -442,7 +472,7 @@ int ct_call_args(CtCtx *cx, HirDef *fn, HirExpr *const *exprs, uint32_t n, Pos c
                     pi = ps->n - 1;
                 p = ps->v[pi];
             }
-            if (make_arg(cx, p, exprs[i], call, true, &argv[i]))
+            if (make_arg(cx, fn, i, p, exprs[i], call, true, &argv[i]))
                 return 1;
         }
         *out = argv;
@@ -458,7 +488,7 @@ int ct_call_args(CtCtx *cx, HirDef *fn, HirExpr *const *exprs, uint32_t n, Pos c
     }
     argv = arena_alloc(cx->sema->arena, (ps->n ? ps->n : 1) * sizeof *argv);
     for (i = 0; i < fixed; i++)
-        if (make_arg(cx, ps->v[i], exprs[i], call, false, &argv[i]))
+        if (make_arg(cx, fn, i, ps->v[i], exprs[i], call, false, &argv[i]))
             return 1;
     if (rest && rest_slice(cx, ps->v[fixed], exprs + fixed, n - fixed, call, &argv[fixed]))
         return 1;

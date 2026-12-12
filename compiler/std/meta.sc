@@ -64,6 +64,25 @@ pub fn @category(t: token) -> Cat;
 pub fn @fits(t: token, c: Cat) -> bool;
 pub fn @cat_name(c: Cat) -> str(static);
 
+// The checked type of a value expression, typed but not evaluated (Q199).
+// The result is region-elided, so `ref(_, T)` comes back as `ref(_, T)`'s
+// elided form and two lifetimes never defeat an equality:
+//   static_assert(type_of(e) == i32, "expected i32");
+pub fn @type_of(e: expr) -> type;
+
+// Recoverable failure (ISS-147).  `try_eval` evaluates its argument under the
+// same fuel and depth budget as any compile-time code, but a *trap* (error(),
+// a meta misuse, an arithmetic trap) comes back as `Option.None` instead of
+// aborting, and `last_error()` then holds the diagnostic's text so the macro
+// can re-raise it with its own context:
+//   if try_eval(e) == Option.None {
+//       error(concat("expected i32: ", last_error()));
+//   }
+// Fuel (E600) and depth exhaustion stay fatal: hiding an unbounded expansion
+// is worse than a hard error.
+pub fn @try_eval(e: expr) -> Option(token);
+pub fn @last_error() -> str(static);
+
 pub fn @column() -> u32;
 pub fn @text_of(e: token) -> str(static);
 pub fn @static_assert(cond: token, msg: str) -> token;

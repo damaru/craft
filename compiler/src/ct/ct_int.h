@@ -4,6 +4,7 @@
 /* Internal interfaces shared by the M2d compile-time files. */
 
 #include "base.h"
+#include "base/diag.h"
 #include "strbuf.h"
 #include "syntax/parser.h"
 #include "ct.h"
@@ -25,6 +26,26 @@ struct CtCtx {
     struct CtBind { HirDef *def; const CtVal *val; } *binds;
     uint32_t nbinds, capbinds;
     const CtVal *ret; bool returned, broke, continued;
+    /* Recoverable failure (ISS-147, std/meta `try_eval`).  An active attempt
+       records the trap it caught here instead of reporting it; ct_catch_end
+       restores the state the attempt started from.  Fuel and depth exhaustion
+       are NOT catchable: they report E600 through sema_diag, never ct_trap, so
+       ct_catch_end sees the diagnostic count grow and lets the compile fail. */
+    struct CtCatch {
+        size_t nerr0;                   /* diags error count at entry */
+        bool failed;                    /* a ct_trap was caught */
+        bool trapping0;                 /* cx->trapping at entry */
+        uint32_t mark;                  /* binding mark (ct_bind_mark) */
+        HirScope *block, *scope;
+        HirDef *fn;
+        const CtVal *ret;
+        bool returned, broke, continued;
+        uint32_t seq;
+        char msg[512];                  /* the inner diagnostic's text */
+    } *catches;
+    uint32_t ncatches, capcatches;
+    char last_error[512];               /* the last recovered failure's text */
+    bool has_last_error;
 };
 
 struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos; };
@@ -36,6 +57,13 @@ CtVal *ctv_bool(CtCtx *cx, bool b);
 CtVal *ctv_copy(CtCtx *cx, const CtVal *v);
 bool   ctv_eq(const CtVal *a, const CtVal *b);
 
+/* Recovery (ISS-147).  ct_catch_begin opens an attempt; ct_catch_end closes it
+ * and returns 1 when the attempt failed and was recovered (last_error holds the
+ * inner diagnostic's text), 0 when it succeeded, and -1 when a diagnostic the
+ * compiler must keep was reported (E600 fuel/depth, a type error) -- the caller
+ * then lets the failure propagate. */
+bool ct_catch_begin(CtCtx *cx);
+int  ct_catch_end(CtCtx *cx, int rc);
 int ct_step(CtCtx *cx, Pos at);                 /* 1 when the budget is exhausted (E600 already reported) */
 int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call);
 void ct_frame_pop(CtCtx *cx);
@@ -66,6 +94,11 @@ int ct_call_body(CtCtx *, HirDef *, const CtVal *const *args, uint32_t n, Pos ca
 int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
                    const CtVal ***out, uint32_t *outn);
 HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
+/* Build the HIR of a piece of syntax without expanding the `fn @` calls in it.
+ * A `fn @` body is built with expansion suppressed, and the argument of
+ * `type_of`/`try_eval` must be too: `type_of` types the expression rather than
+ * running a macro in it, and `try_eval` runs it *inside* its catch. */
+HirExpr *ct_hir_expr_unexpanded(Sema *, HirScope *, uint32_t seq, const Node *);
 CtVal *ct_syntax_tok(CtCtx *, const Node *, int cat, uint32_t hyg, Pos pos);
 /* The token run of a node's source text, position-padded: the fragment is
  * registered under the node's own path with the node's line and column, so a
@@ -97,6 +130,17 @@ const char *ct_parse_cat_name(int cat);
 int  ct_cat_class(int cat);
 bool ct_cat_fits(int have, int want);
 int  ct_declared_cat(Sema *, HirDef *fn);
+
+/* Which arguments of an intrinsic are syntax rather than values (`token`,
+ * `expr`, ...).  The declared parameter types cannot say so across an
+ * interface, so the driver and the interpreter share this one table: a
+ * `fn @` call made from inside another `fn @` binds exactly what the
+ * expansion driver binds (expand_call.c, interp_call.c make_arg). */
+bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest);
+/* ...and the subset that must stay raw syntax even when the argument names a
+ * token value (`type_of`, `try_eval`): no evaluation and no token-value probe
+ * at the argument boundary. */
+bool ct_intrinsic_raw_arg(const char *fn, uint32_t i);
 /* Template splicing (e03).  One CtSpliceBind per `$name`; a template node is
  * cloned with ENV->org and each NK_SPLICE is replaced by the bound value.
  * ENV->cat is the category the template was parsed in; ENV->call is the
