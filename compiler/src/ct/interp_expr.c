@@ -456,6 +456,18 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             *out = t;
         return rc;
     }
+    case HX_CTBYTES: {
+        /* A compile-time byte array materialised by ct_materialise (Q168).
+         * Without this case the node is opaque to the interpreter, so any
+         * const whose initialiser was already materialised fails with
+         * "expression kind 35 is not supported in compile-time code yet". */
+        CtVal *v = ctv_new(cx, CV_BYTES);
+
+        v->as.s.p = (const char *)e->lit.u.s.p;
+        v->as.s.n = e->lit.u.s.n;
+        *out = v;
+        return 0;
+    }
     case HX_SIZEOF:
     case HX_ALIGNOF: {
         uint64_t n = 0;
