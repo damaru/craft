@@ -356,8 +356,15 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
             return wrong_arg(cx, call, "a type");
         }
         if (e->def && type_def(e->def)) {
-            CtVal *r = ctv_new(cx, CV_TYPE);
+            CtVal *r;
 
+            /* Receiving a type argument is using the type: demand its item
+               type now.  For an array length whose own item is still being
+               elaborated this is the demand cycle of spec/language.md §2.2
+               (E606); elsewhere it checks the item first, as Q118 requires. */
+            if (demand(cx->sema, e->def, NEED_TYPE, e->pos) != 0)
+                return 1;
+            r = ctv_new(cx, CV_TYPE);
             r->as.ty = name_ty(cx->sema, e->ast, e->def);
             *out = r;
             return 0;

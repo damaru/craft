@@ -326,7 +326,8 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
     }
     /* A `const` written inside a `fn @` body is a block binding, not an
        item: the interpreter holds its value in the binding stack. */
-    if (ht->def->kind == DK_LOCAL || ht->def->kind == DK_PARAM) {
+    if (ht->def->kind == DK_LOCAL || ht->def->kind == DK_PARAM ||
+        ht->def->kind == DK_TPARAM) {
         v = ct_lookup(cx, ht->def);
         if (v && v->k == CV_TYPE && v->as.ty)
             *out = v->as.ty;

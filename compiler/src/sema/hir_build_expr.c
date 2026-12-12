@@ -211,7 +211,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, HX_CALL, n);
         e->a = hir_expr(s, sc, seq, n->a);
         callee = e->a;
-        if (s->hooks.expand && !ct_expand_ctfn_active() && callee &&
+        if (s->hooks.expand && !ct_expand_ctfn_active() && !s->in_array_len && callee &&
             (callee->kind == HX_DEF || callee->kind == HX_QUAL) && callee->def &&
             callee->def->kind == DK_CTFN) {
             Expansion x;

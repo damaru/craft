@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "base/diag.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
 
@@ -378,7 +379,9 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         break;
     case HT_ARRAY: {
         const Type *elem = elab(tc, ht->inner, cx);
+        size_t before = tc->diags ? diags_count(tc->diags, SEV_ERROR) : 0;
         const ConstTerm *len = ht->len ? cterm_of(tc, ht->len) : NULL;
+        bool diagnosed = tc->diags && diags_count(tc->diags, SEV_ERROR) > before;
 
         if (!len) {
             /* The length expression is part of the reachable graph; if it is
@@ -386,6 +389,13 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
                diagnostic (E606 for a demand cycle, or E300 here) is lost. */
             if (ht->len && !ht->len->ty)
                 (void)check_expr(tc, (HirExpr *)(void *)ht->len, NULL);
+            if (diagnosed) {
+                /* The length already failed to evaluate and the real
+                   diagnostic (E606 for a demand cycle, say) is reported:
+                   do not add a second, misleading "not a constant" here. */
+                r = ht->len && ht->len->ty ? ht->len->ty : ty_err(tc->tctx);
+                break;
+            }
             if (ht->len && ht->len->ty &&
                 (ht->len->ty->kind == TY_ERR || (ht->len->ty->flags & TF_HAS_ERR) ||
                  /* a const whose own initialiser failed has no value: the

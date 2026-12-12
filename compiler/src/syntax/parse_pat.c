@@ -10,7 +10,7 @@ const Node *p_binder(Parser *p) {
     const Token *t = p_peek(p);
     Node *n;
 
-    if (t->kind == TK_KW)
+    if (t->kind == TK_KW && t->id != KW_TRUE && t->id != KW_FALSE)
         p_fail(p, E_113, t, "'%s' is a reserved word", kw_name((Kw)t->id));
 
     if (t->kind == TK_UNDERSCORE) {

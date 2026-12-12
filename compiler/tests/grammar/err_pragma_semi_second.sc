@@ -1,4 +1,7 @@
-// xfail: prototype case expected a second pragma to fail; several file pragmas are legal (Q203)
-// expect: E114 line 3
-const A: u32 = 1;
+// expect: E114 line 7
+// Two file pragmas in a row are legal (Q203); a file pragma must still be
+// the first item, so the one written after const A is E114 (spec/language.md
+// 3.1, Q111).
 pragma(dynamic);
+const A: u32 = 1;
+pragma(fp(contract));

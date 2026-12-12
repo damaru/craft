@@ -93,6 +93,7 @@ int demand(Sema *s, HirDef *d, Need need, Pos at) {
             d->state = DS_ERROR;
         break;
     case NEED_TYPE:
+        d->state = DS_TYPE_RESOLVING;
         if (s->hooks.item_type)
             rc = s->hooks.item_type(s, d);
         if (rc == 0)

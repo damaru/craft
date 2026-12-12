@@ -55,6 +55,12 @@ struct Sema {
     /* Building a `const` initialiser: a `fn @` call whose value is not an
        expression is left for the compile-time evaluator instead of E605. */
     bool ct_const_init;
+    /* Building an array-length expression.  A `fn @` call there is left in the
+       HIR instead of being expanded during the build: the length is a
+       compile-time evaluation that belongs to type elaboration, where the
+       items it names have their HIR and a type demanded from it is either
+       available or a genuine demand cycle (E606, spec/language.md §2.2). */
+    bool in_array_len;
     /* One diagnostic per (code, position, text).  The same syntax can be
        diagnosed on more than one path -- `meta.type_of`'s argument is built
        by the body build, again to take its type value, and again to check it,

@@ -100,11 +100,16 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         }
         return t;
     }
-    case NK_TY_ARRAY:
+    case NK_TY_ARRAY: {
+        bool prev_len = s->in_array_len;
+
         t = mk(s, HT_ARRAY, pos);
         t->inner = hir_type(s, sc, n->b);
+        s->in_array_len = true;
         t->len = n->a ? hir_expr(s, sc, UINT32_MAX, n->a) : NULL;
+        s->in_array_len = prev_len;
         return t;
+    }
     case NK_TY_SLICE:
         t = mk(s, HT_SLICE, pos);
         t->inner = hir_type(s, sc, n->a);
