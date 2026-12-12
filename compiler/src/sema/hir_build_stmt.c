@@ -86,7 +86,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         HirDef *callee = NULL;
 
         if (call && call->kind == NK_CALL && s->hooks.expand && !ct_expand_ctfn_active())
-            callee = ct_intrinsic_callee(s, sc, call->a);
+            callee = ct_ctfn_callee(s, sc, call->a);
         if (callee) {
             Expansion x;
 

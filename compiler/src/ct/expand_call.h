@@ -22,6 +22,12 @@ int  ct_expand_call(Sema *, Expansion *);
  * it is one (used by the item and statement call sites in sema). */
 bool    ct_intrinsic_is(const Sema *, const HirDef *);
 HirDef *ct_intrinsic_callee(Sema *, HirScope *, const Node *callee);
+/* The same for any compile-time function: a registered intrinsic first, then
+ * an ordinary `fn @` (a macro returning a `token`/`decl` quote).  The
+ * statement and item call sites expand through this so a user-written
+ * statement macro (`require_expr(...)`, `chk(...)`) expands in place; a call
+ * to a run-time function is not a compile-time call and builds normally. */
+HirDef *ct_ctfn_callee(Sema *, HirScope *, const Node *callee);
 
 /* A `fn @` body is compile-time code: a call to another `fn @` there is a
    value, not a place to splice.  hir_build_fn brackets the body with this

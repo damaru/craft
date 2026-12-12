@@ -2,10 +2,9 @@
 // yields a token of the item category, and Item/Items fit each other (the
 // compiler's rule, not equality).
 //
-// The token is only inspected: expanding a `-> decl` macro *in* item position
-// is a separate, older limitation (E605 on its own quote body, the same on
-// master), so the expansion side of item position is not what this fixture
-// pins down.
+// This fixture inspects the token only: expanding a `-> decl` macro *in* item
+// position still reports `E605: quote body does not parse as item`, a
+// different diagnosis from the statement-position gap fixed under ISS-147.
 use m = include("../../std/meta.sc");
 
 fn @an_item() -> decl {

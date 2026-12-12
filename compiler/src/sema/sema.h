@@ -55,6 +55,14 @@ struct Sema {
     /* Building a `const` initialiser: a `fn @` call whose value is not an
        expression is left for the compile-time evaluator instead of E605. */
     bool ct_const_init;
+    /* One diagnostic per (code, position, text).  The same syntax can be
+       diagnosed on more than one path -- `meta.type_of`'s argument is built
+       by the body build, again to take its type value, and again to check it,
+       so one unresolved name reached sema_diag three times.  Identity is
+       exact (same code, same span, same formatted message), so a genuinely
+       distinct second error is still reported. */
+    struct SemaSeenDiag { unsigned code; FileId file; uint32_t off; char *msg; }
+        *seen; uint32_t nseen, capseen;
 };
 
 Ast   *sema_ast(Sema *);

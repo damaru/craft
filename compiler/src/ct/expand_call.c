@@ -131,6 +131,23 @@ HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
     return ct_intrinsic_is(s, e->def) ? e->def : NULL;
 }
 
+HirDef *ct_ctfn_callee(Sema *s, HirScope *sc, const Node *callee) {
+    HirDef *d = ct_intrinsic_callee(s, sc, callee);
+    HirExpr *e;
+
+    if (d || !s || !sc || !callee)
+        return d;
+    /* Not a registered intrinsic; an ordinary `fn @` returning a quote still
+       expands in statement or item position.  An unresolved callee diagnoses
+       here, and sema_diag's one-per-(code, pos, text) rule keeps the caller's
+       own build from reporting the same name a second time. */
+    e = hir_expr(s, sc, UINT32_MAX, callee);
+    if (e && (e->kind == HX_DEF || e->kind == HX_QUAL) && e->def &&
+        e->def->kind == DK_CTFN)
+        return e->def;
+    return NULL;
+}
+
 /* The result category the `fn @` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */

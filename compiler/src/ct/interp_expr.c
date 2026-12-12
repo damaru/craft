@@ -756,6 +756,14 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         *out = ctv_int(cx, (int64_t)n, 64, false);
         return 0;
     }
+    case HX_ERR:
+        /* The build already diagnosed this node -- an unresolved name, a
+           rejected operand -- and replaced it with HX_ERR.  Evaluating it
+           would add a second, internal diagnostic (formerly
+           `E601: expression kind 0 is not supported...`) for syntax that has
+           already been reported once; the compile is failing anyway. */
+        cx->trapping = true;
+        return 1;
     default:
         sema_diag(cx->sema, SEV_ERROR, 601, e->pos, 0,
                   "expression kind %u is not supported in compile-time code yet", e->kind);

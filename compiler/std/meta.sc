@@ -63,6 +63,10 @@ pub fn @literal_text(t: token) -> str(static);
 pub fn @category(t: token) -> Cat;
 pub fn @fits(t: token, c: Cat) -> bool;
 pub fn @cat_name(c: Cat) -> str(static);
+// `fits` is also the answer to "would this parse as X", so there is no
+// `is_expr`/`is_type`/`is_item` spelling: `fits(e, Cat.Expr)` is is_expr,
+// `fits(e, Cat.Type)` is is_type, `fits(t, Cat.Item)` is is_item.  A second
+// name for the same rule would only let the two drift apart (ISS-147).
 
 // The checked type of a value expression, typed but not evaluated (Q199).
 // The result is region-elided, so `ref(_, T)` comes back as `ref(_, T)`'s
@@ -86,6 +90,9 @@ pub fn @last_error() -> str(static);
 pub fn @column() -> u32;
 pub fn @text_of(e: token) -> str(static);
 pub fn @static_assert(cond: token, msg: str) -> token;
+// The same intrinsic under the shorter name a library exports; returns the
+// empty token, so it expands to nothing in item or statement position.
+pub fn @assert(cond: token, msg: str) -> token;
 
 pub fn @embed(path: str) -> []u8;
 pub fn @embed_str(path: str) -> str;

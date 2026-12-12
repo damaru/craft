@@ -333,14 +333,7 @@ static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
 
     if (!s || !call || call->kind != NK_CALL || !s->hooks.expand || ct_expand_ctfn_active())
         return 0;
-    callee = ct_intrinsic_callee(s, sc, call->a);
-    if (!callee) {
-        HirExpr *ce = hir_expr(s, sc, UINT32_MAX, call->a);
-
-        if (ce && (ce->kind == HX_DEF || ce->kind == HX_QUAL) &&
-            ce->def && ce->def->kind == DK_CTFN)
-            callee = ce->def;
-    }
+    callee = ct_ctfn_callee(s, sc, call->a);
     if (!callee || callee->kind != DK_CTFN)
         return 0;
     memset(&x, 0, sizeof x);

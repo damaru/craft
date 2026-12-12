@@ -70,5 +70,10 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
 }
 
 void ct_register_meta_assert(void) {
+    /* Two spellings, one intrinsic (ISS-147): `static_assert` is the item- and
+       statement-position form a macro body reads naturally, `assert` the
+       shorter name a library exports.  Both return the empty token, so either
+       expands to nothing where it stands. */
     (void)ct_register_intrinsic("std/meta", "static_assert", bi_static_assert);
+    (void)ct_register_intrinsic("std/meta", "assert", bi_static_assert);
 }

@@ -30,6 +30,23 @@ int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
     return rc;
 }
 
+/* A `fn @` body is interpreted, never typed, so nothing else ever walks its
+ * `let`/`const` declarations and the binder defs reach meta.type_of with no
+ * declared type: `const y: i32 = 5; meta.type_of(y)` reported
+ * `E399: 'y' has no type yet`.  The statement's built `st->ty` is the type the
+ * typer would record on the binder (`let_pat.c` does exactly this), so record
+ * it here, when the declaration runs, for every binder the pattern introduces.
+ * A declaration with no annotation (`st->ty` NULL) stays untyped and is
+ * inferred as before. */
+static void record_declared_ty(HirPat *p, HirTy *ty) {
+    if (!p || !ty)
+        return;
+    if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
+        p->def->as.local.ty = ty;
+    for (uint32_t i = 0; i < p->n; i++)
+        record_declared_ty(p->kids[i], ty);
+}
+
 int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     const CtVal *v = NULL;
 
@@ -41,6 +58,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     case HS_LET:
         if (st->init && ct_eval_expr_ct(cx, st->init, &v))
             return 1;
+        record_declared_ty(st->pat, st->ty);
         return ct_bind_pat(cx, st->pat, v);
     case HS_ASSIGN: {
         const CtVal *rhs = NULL;

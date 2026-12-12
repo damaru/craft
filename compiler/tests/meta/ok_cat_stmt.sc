@@ -3,9 +3,9 @@
 // distinct categories of one class, so they fit each other (and a block), but
 // not an expression.
 //
-// The token is only inspected: expanding a `-> stmt` macro in a statement
-// position is a separate, older limitation (E605 on master too), so what a
-// call in that position does is not what this fixture pins down.
+// This fixture inspects the token only; the expansion side of a call in
+// statement position is `ok_stmt_expansion.sc` (the E605 this note used to
+// record is fixed, ISS-147).
 use m = include("../../std/meta.sc");
 
 fn @a_stmt() -> stmt {

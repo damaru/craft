@@ -101,7 +101,11 @@ These calls evaluate at Step 3 on the declaration as it stands when they run; a 
 
 ```
 pub fn @static_assert(cond: expr, msg: str) -> token;
+pub fn @assert(cond: expr, msg: str) -> token;
 ```
+
+`assert` is the same intrinsic under the name a library exports; both return
+the empty token, so either expands to nothing where it stands (ISS-147).
 
 - `static_assert(cond, msg)` is sugar for `when (!cond) { error(msg) }` (Q147). `cond` is an unevaluated `expr`; the function runs `eval(cond)` under the fuel budget (`language.md` §3.5). It must be a `bool`. If true the call expands to nothing (an empty item or statement: the result is an empty `token`, parsed in the category the context requires). If false it stops compilation with E601 whose message is `msg` followed by the source text of `cond` (`meta.text_of`, §5.6) and its span. A `cond` with no compile-time value, or one that is not a `bool`, is E511; a float in `cond` is E603 (`language.md` §3.2). `msg` must be a compile-time `str`.
 - There is no `compile_error`: the prelude `error(msg)` (`language.md` §3.1) stops compilation with E601 and `msg` (L-meta-3).
@@ -113,6 +117,8 @@ meta.static_assert(sizeof(Header) == 16, "Header must be 16 bytes");
 ```
 
 An untaken `when` branch is not parsed, so a `static_assert` there does not run (`language.md` §3.4).
+
+A `fn @` returning a `token` refinement expands **where the call stands**, and a call written as a statement is no exception: `require_expr(x);` runs the macro and expands its result in statement position, so an empty token becomes *zero* statements and a `-> stmt` quote becomes the statements it holds. A call in statement position must not be routed through the expression-position build (`E605: ... produced no expression` was that bug, fixed under ISS-147). Calls in item position, expression position and the branches of `when` behave as before.
 
 ### 5.4 Embedding files
 
@@ -350,7 +356,7 @@ The checked type of a value expression, as a `type`, usable wherever a compile-t
 
 **`type_of` is not `typeof`.** `typeof(e)` (`language.md` §4.2, Q199) is a *type position* operator over a **value**: after Step 4 the form is replaced by `e`'s type, it is available in run-time code (a parameter or result type, an item-level `const`, a local annotation), and the C output has no trace of it. `meta.type_of(t)` is an *expression position* intrinsic over **unevaluated syntax** whose result is a compile-time `type` **value** that can be bound, compared, printed and passed on. Neither is a spelling of the other: `typeof` is what a run-time program writes for "the type of this value"; `meta.type_of` is what a macro writes to inspect syntax it has not yet validated, including syntax that would not type-check as the thing the caller intended. A macro that only needs the type of an expression it is about to splice can use `typeof` in the spliced code instead of computing a type value at expansion time.
 
-**When it is available.** `type_of` needs the argument typed, so the argument must be an expression the compile-time evaluator can check in the definition-site scope: a local, a parameter-bound value, a literal, a const, or an operator applied to those. The argument is type-checked in the expansion context, and no loan, move, temp or use mode is recorded for it (`typeof`, `language.md` §4.2 and Q199, gives the same guarantee). An expression that depends on a parameter of an enclosing abstract item (a generic item's `T`) is E609.
+**When it is available.** `type_of` needs the argument typed, so the argument must be an expression the compile-time evaluator can check in the definition-site scope: a local, a parameter-bound value, a literal, a const, or an operator applied to those. A local declared inside the `fn @` body is a valid argument too: the declared type of a body `const`/`let` is recorded on its binding when the declaration runs, so `const y: i32 = 5; const U: type = meta.type_of(y);` yields `i32` and `sizeof(U)` / `variants_of(U)` work with it (before ISS-147 the query reported `E399: 'y' has no type yet`, because a compile-time body is interpreted and never typed). The argument is type-checked in the expansion context, and no loan, move, temp or use mode is recorded for it (`typeof`, `language.md` §4.2 and Q199, gives the same guarantee). An expression that depends on a parameter of an enclosing abstract item (a generic item's `T`) is E609.
 
 **What it does not do.** It does not evaluate the expression: a call in the argument position is typed but not run, and its result type is what is returned. It does not give a run-time type — the result is a compile-time `type` and cannot be stored in a run-time value (E608). It never yields a type carrying a region (`ref`, `mut`, `slice`, `slice_mut`, `str`, a borrow of a `dyn`): such a type is returned in its region-elided form, the same form `typeof` prints and `type_name` spells, so that a macro comparing types is not defeated by two different lifetimes. An argument that does not type-check reports the diagnostic it would report anywhere else, at its real position; `type_of` does not swallow it. Comparing a `type` for equality is the `==` of the compile-time evaluator, and printing one is `type_name`.
 

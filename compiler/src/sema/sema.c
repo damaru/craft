@@ -56,6 +56,7 @@ void sema_set_hooks(Sema *s, const SemaHooks *h) {
 void sema_free(Sema *s) {
     if (!s)
         return;
+    /* s->seen and its message text are arena-owned (sema_diag). */
     free(s->hyg);
     free(s->mods);
     free(s->units);
@@ -84,13 +85,37 @@ void sema_diag(Sema *s, Severity sev, unsigned code, Pos at, uint32_t hyg, const
     }
     if (len < 0)
         len = 0;
-    msg = xmalloc((size_t)len + 1);
+    /* Arena-owned: the table below keeps the text for the whole compilation,
+       and every Sema owner already frees the arena. */
+    msg = arena_alloc(s->arena, (size_t)len + 1);
     msg[0] = 0;
     vsnprintf(msg, (size_t)len + 1, fmt, ap);
     va_end(ap);
 
+    /* The same syntax can reach here once per path that resolves it (see
+       Sema.seen).  Report it once; an exact repeat carries no new
+       information, and sema_note_chain would repeat the notes too. */
+    for (uint32_t i = 0; i < s->nseen; i++)
+        if (s->seen[i].code == code && s->seen[i].file == at.file &&
+            s->seen[i].off == at.off &&
+            strcmp(s->seen[i].msg, msg) == 0)
+            return;
+    if (s->nseen == s->capseen) {
+        uint32_t cap = s->capseen ? s->capseen * 2 : 32;
+        struct SemaSeenDiag *v = arena_alloc(s->arena, cap * sizeof *v);
+
+        if (s->nseen)
+            memcpy(v, s->seen, s->nseen * sizeof *v);
+        s->seen = v;
+        s->capseen = cap;
+    }
+    s->seen[s->nseen].code = code;
+    s->seen[s->nseen].file = at.file;
+    s->seen[s->nseen].off = at.off;
+    s->seen[s->nseen].msg = msg;
+    s->nseen++;
+
     id = diag_add(s->diags, sev, code, at, "%s", msg);
-    free(msg);
     sema_note_chain(s, id, hyg);
 }
 
