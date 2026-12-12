@@ -158,6 +158,40 @@ static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat) {
     return ct_syntax_tok(cx, n, cat, 0, n ? node_pos(n) : (Pos){ 0, 0 });
 }
 
+/* The value of an argument that is itself token syntax, or NULL when the
+ * argument is syntax to capture as written.  A `token` parameter receives its
+ * argument unevaluated (spec/language.md §3.5), with one exception decided in
+ * spec/rules.md §B.1 (2026-12-04): an argument that already has type `token`
+ * -- a `quote`, or a name bound to a token value -- is passed as its value,
+ * not as the syntax of the name that denotes it.  Without this, `decl` of
+ * `reemit(SRC)` holds the identifier `SRC`, whose `meta.children` is empty by
+ * spec/lib/meta.md §5.8, and no splice can see the syntax `SRC` holds.
+ *
+ * The name is resolved with scope_lookup and never with a diagnostic: an
+ * argument such as `decls(answer)` names something the expansion is about to
+ * declare, which must stay unresolved syntax here. */
+static const CtVal *token_arg_value(Sema *s, CtCtx *cx, const Expansion *x, const Node *an) {
+    const CtVal *v;
+    HirDef *d;
+
+    if (!an)
+        return NULL;
+    if (an->kind == NK_QUOTE) {
+        /* A quote is a token value with no category of its own: the position
+         * it lands in decides (splice.c, Option B). */
+        return ct_syntax_tok(cx, an, 0, 0, node_pos(an));
+    }
+    if (an->kind != NK_IDENT || !x->scope)
+        return NULL;
+    d = scope_lookup(x->scope, an->name, 0, UINT32_MAX);
+    if (!d || (d->kind != DK_CONST && d->kind != DK_VAR))
+        return NULL;
+    v = ct_lookup(cx, d);
+    if (!v && d->kind == DK_CONST && ct_eval_const(s, d, &v))
+        return NULL;
+    return v && v->k == CV_TOKEN ? v : NULL;
+}
+
 static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest, Pos at) {
     sema_diag(s, SEV_ERROR, 601, at, 0,
               "compile-time function '%s' expects %s%u argument%s, got %u",
@@ -221,7 +255,13 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                 return 1;
             argv[i] = v;
         } else if (syn) {
-            argv[i] = tok_arg(cx, an, ct_arg_cat(an));
+            const CtVal *val = token_arg_value(s, cx, x, an);
+
+            /* An argument that already has type token (a quote, or a name bound
+             * to a token value) is passed by value, so meta.children walks it;
+             * otherwise the argument is passed as its own syntax, carrying the
+             * category it was written as. */
+            argv[i] = val ? val : tok_arg(cx, an, ct_arg_cat(an));
         } else if (cat != CT_REST_NONE) {
             const Node *pn = ct_arg_node_in(s, an, cat, (int)i);
 

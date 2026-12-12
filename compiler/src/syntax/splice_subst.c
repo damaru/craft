@@ -40,6 +40,9 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
                 return first ? b->node : ast_splice_clone(ast, b->node, org);
             if (b->list.n)
                 return first ? b->list.v[0] : ast_splice_clone(ast, b->list.v[0], org);
+            /* An empty splice stands for nothing: not for the `$name` itself
+               (Q152 empty-splice rule). */
+            return NULL;
         }
     }
     c = ast_alloc(ast, (NodeKind)n->kind, n->span);
@@ -97,6 +100,7 @@ static NodeList subst_list(Ast *ast, NodeList src, OriginId org, Sub *s) {
             } else if (b->node) {
                 v[w++] = first ? b->node : ast_splice_clone(ast, b->node, org);
             }
+            /* else: an empty splice contributes no element at all. */
             continue;
         }
         v[w++] = subst_node(ast, e, org, s);

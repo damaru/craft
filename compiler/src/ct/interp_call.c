@@ -120,8 +120,12 @@ static void extent_cb(const Node *c, const char *slot, void *ud) {
  *    registered under the original path, so a diagnostic raised while the
  *    re-lexed syntax is typed cites `file.sc:LINE:COL` where the user wrote
  *    it, not a synthetic `<ct-arg>:1:1`.  sci_write_ct.c does the same thing
- *    for `fn @` bodies serialised into a `.sci`. */
-static TokSlice lex_span(Sema *s, const Node *n) {
+ *    for `fn @` bodies serialised into a `.sci`.
+ *
+ * Shared with the sequence-splice machinery (splice_seq.c), which re-lexes a
+ * spliced value that kept no token run; a diagnostic raised on such a token
+ * must land where the syntax was written. */
+TokSlice ct_lex_span(Sema *s, const Node *n) {
     size_t len = 0, span;
     const char *txt;
     const char *path;
@@ -169,7 +173,7 @@ CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
         else if (n->kind == NK_TOKTREE)
             v->as.tok.toks = n->toks;
         else
-            v->as.tok.toks = lex_span(cx->sema, n);
+            v->as.tok.toks = ct_lex_span(cx->sema, n);
     }
     return v;
 }
@@ -207,7 +211,7 @@ HirTy *ct_arg_hirty(Sema *s, HirScope *sc, const Node *arg) {
         if (d && type_def(d))
             return name_ty(s, n, d);
     }
-    ts = lex_span(s, n);
+    ts = ct_lex_span(s, n);
     if (!ts.v)
         return NULL;
     tn = ct_quote_parse_toks(s, ts.v, ts.n, PC_TYPE, node_pos(n), -1);
@@ -224,7 +228,7 @@ const Node *ct_arg_node_in(Sema *s, const Node *arg, int cat, int elem) {
 
     if (!s || !n)
         return NULL;
-    ts = lex_span(s, n);
+    ts = ct_lex_span(s, n);
     if (!ts.v) {
         ct_quote_error(s, node_pos(n), cat, elem);
         return NULL;

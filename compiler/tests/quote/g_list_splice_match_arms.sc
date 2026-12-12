@@ -1,10 +1,15 @@
 // q: Q152
 // flags: -I compiler/std -I std
-// xfail: `meta.children` of the unevaluated argument `M` (Q48) holds no arms, so the quote expands to `match 1 { }` (E300); and a lone `1 => ...` arm over the literal scrutinee `1` is non-exhaustive (E302). The arm splice itself parses and expands: `$kids` grows to N arm siblings when the slice holds arms. Not a list-splice defect.
+// Arms arrive as the children of an arm-list quote and are spliced in the arm
+// position (Option B): the position re-parses the element tokens as arms, so
+// `1`, `=>`, `{ 10 }` are one arm and not three elements.  The catch-all makes
+// the match exhaustive over a literal scrutinee (a lone `1 => ...` arm is
+// E302, and it is E302 whether the arm is written or spliced).
 use meta = include(meta.sc);
 
-const M = quote {
-    match 1 { 1 => { 10 } }
+const ARMS: token = quote {
+    1 => { 10 }
+    _ => { 0 }
 };
 
 fn @witharm(m: token) -> token {
@@ -15,5 +20,5 @@ fn @witharm(m: token) -> token {
 }
 
 fn main() -> i32 {
-    return witharm(M);
+    return witharm(ARMS);
 }

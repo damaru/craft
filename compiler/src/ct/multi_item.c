@@ -1,9 +1,10 @@
 #include "multi_item.h"
 
 #include <string.h>
-#include "sema/sema.h"
 
+#include "hyg_stamp.h"
 #include "sema/resolve.h"
+#include "sema/sema.h"
 #include "sema/scope.h"
 #include "syntax/parser.h"
 #include "value.h"
@@ -64,12 +65,15 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
             return 1;
         return ct_multi_add(s, m, seq);
     }
-    /* A name that arrived through `$name` binds in the calling unit (Q152);
-     * a literal name is hygienic and stays private to the expansion.  The
-     * spliced-name marker is the bound name node left on NK_FN by
-     * ast_splice_subst. */
+    /* A name that arrived through a splice binds in the calling unit (Q152);
+     * a literal name is hygienic and stays private to the expansion.  There
+     * are two ways to arrive through a splice: the bound name node
+     * ast_splice_subst leaves on NK_FN (`fn $name`), and a whole item brought
+     * in by a list splice (`$parts`), which keeps origin 0 while every node
+     * cloned from the template carries the expansion's origin. */
     {
-        bool spliced = decl->kind == NK_FN && decl->e && decl->e->kind == NK_IDENT;
+        bool spliced = (decl->kind == NK_FN && decl->e && decl->e->kind == NK_IDENT) ||
+                       (m->hyg != 0 && hyg_key(s, decl) == 0);
 
         d = hir_item(s, m->scope, decl);
         if (!d)

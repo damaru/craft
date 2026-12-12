@@ -67,7 +67,7 @@ static uint32_t elem_end(const Token *v, uint32_t i, uint32_t n) {
 }
 
 /* Range of the elements: a value that is one delimited group yields its body. */
-static void body_range(const Token *v, uint32_t n, uint32_t *lo, uint32_t *hi) {
+void ct_tok_body_range(const Token *v, uint32_t n, uint32_t *lo, uint32_t *hi) {
     uint32_t a = 0, b = n;
     uint8_t close;
 
@@ -225,7 +225,7 @@ uint32_t ct_tok_nchild(const CtVal *v) {
             ast_children(v->as.tok.node, kid_count, &count);
         return count;
     }
-    body_range(toks, n, &lo, &hi);
+    ct_tok_body_range(toks, n, &lo, &hi);
     for (i = lo; i < hi; i = elem_end(toks, i, hi))
         count++;
     return count;
@@ -249,7 +249,7 @@ CtVal *ct_tok_child(CtCtx *cx, const CtVal *v, uint32_t idx) {
                                    v->as.tok.hyg, node_pos(sc.hit))
                       : NULL;
     }
-    body_range(toks, n, &lo, &hi);
+    ct_tok_body_range(toks, n, &lo, &hi);
     for (i = lo; i < hi; i = elem_end(toks, i, hi)) {
         start = i;
         end = elem_end(toks, i, hi);

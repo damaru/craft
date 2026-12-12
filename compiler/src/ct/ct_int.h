@@ -67,6 +67,10 @@ int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
                    const CtVal ***out, uint32_t *outn);
 HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
 CtVal *ct_syntax_tok(CtCtx *, const Node *, int cat, uint32_t hyg, Pos pos);
+/* The token run of a node's source text, position-padded: the fragment is
+ * registered under the node's own path with the node's line and column, so a
+ * diagnostic raised on one of the tokens names where it was written. */
+TokSlice ct_lex_span(Sema *, const Node *);
 const Node *ct_arg_node_in(Sema *, const Node *arg, int cat, int elem);
 void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
@@ -80,6 +84,10 @@ typedef struct CtQuoteEntry CtQuoteEntry;
 typedef struct CtQuoteCache { CtQuoteEntry *head; } CtQuoteCache;
 const Node *ct_quote_template(Sema *, CtQuoteCache **, const Node *, int cat, Pos at);
 const Node *ct_quote_parse_toks(Sema *, const Token *, uint32_t ntok, int cat, Pos at, int elem);
+/* The same parse without the E605: a caller that has another reading of the
+ * same tokens to try first (splice_seq.c) keeps a failure silent and reports
+ * once, at the splice. */
+const Node *ct_quote_try_toks(Sema *, const Token *, uint32_t ntok, int cat);
 void        ct_quote_error(Sema *, Pos at, int cat, int elem);
 const char *ct_parse_cat_name(int cat);
 /* The category rules (expand_call.c) and the result category a `fn @` declared

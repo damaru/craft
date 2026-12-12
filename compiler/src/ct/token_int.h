@@ -38,6 +38,12 @@ int  ct_tok_kind(const CtVal *v);                        /* CtTokKind, total */
 uint32_t ct_tok_nchild(const CtVal *v);                  /* immediate elements, delimiters excluded */
 CtVal *ct_tok_child(CtCtx *cx, const CtVal *v, uint32_t i);   /* NULL when out of range */
 
+/* Range of the elements of a token run: a run that is exactly one delimited
+ * group yields its body, delimiters excluded; anything else is the whole run.
+ * Shared with the sequence-splice machinery, which reads a spliced value that
+ * is one group (`quote { ... }`) as the group's contents. */
+void ct_tok_body_range(const Token *v, uint32_t n, uint32_t *lo, uint32_t *hi);
+
 /* Renders the token run with the spacing rules of the lexer (one space where
  * TF_SPACE_BEFORE is set, plus a separator where two tokens would otherwise
  * lex as one).  Re-emitting a token tree yields compilable source. */

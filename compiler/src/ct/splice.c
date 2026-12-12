@@ -21,6 +21,7 @@ typedef struct Slot {
     ParseCat want;
     const Node *node;
     NodeList list;
+    bool bound;                  /* node or list holds the value already */
 } Slot;
 
 typedef struct Scan {
@@ -295,8 +296,7 @@ static const CtVal *env_bind(const Scan *sc, Sym name) {
 }
 
 /* A sequence-valued binding in a list position stands for zero or more
- * elements; ct_seq_expand parses each one in the position's element grammar
- * (an arm needs the `match` wrapper, an item does not). */
+ * elements. */
 static bool is_seq_val(const CtVal *v) {
     return v && (v->k == CV_SLICE || v->k == CV_ARRAY || v->k == CV_TUPLE);
 }
@@ -322,12 +322,19 @@ static int seq_pos(const Node *p, int slot, ParseCat ctx) {
     }
 }
 
-static bool bind_list(Scan *sc, Slot *sl, int pos) {
-    CtSeqResult r = ct_seq_expand(sc->s, (CtSeqPos)pos, sl->val, sc->env->call);
+/* A value spliced in a list position: ct_seq_expand re-parses its tokens in
+ * the grammar of POS (Option B) -- a geometry the list position alone knows.
+ * A single token value arrives here too: `$decl` of a quote in item position
+ * is that quote's items, not an expression, and the splice is where that is
+ * decided. */
+static bool bind_list(Scan *sc, Slot *sl, int pos, const Node *n) {
+    CtSeqResult r = ct_seq_expand(sc->s, (CtSeqPos)pos, sl->val, node_pos(n),
+                                  sl->name);
 
     if (!r.ok)
         return false;
     sl->list = r.nodes;
+    sl->bound = true;
     return true;
 }
 
@@ -355,22 +362,26 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
         sl->name = n->name;
         sl->val = v;
         sl->want = ctx;
-        if (!cat_ok(v, ctx)) {
-            sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
-                      "splice `$%s` expects %s but the binding is %s",
-                      name, cat_desc(ctx), cat_desc(val_cat(v)));
-            return false;
-        }
-    } else if (!cat_ok(sl->val, ctx)) {
+    } else if (sl->bound) {
+        return true;
+    }
+    /* Option B: a list position re-parses the value in its own grammar, so the
+     * category stamped on the value by the quote (or the argument) it came
+     * from is not consulted.  A stamp is lossy -- `1 + 2` is both an
+     * expression and a statement, and PC_IDENT fits every category -- while
+     * the position knows exactly which grammar it needs.  Everywhere else the
+     * stamp still decides, and a mismatch is E604. */
+    if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN))
+        return bind_list(sc, sl, listpos, n);
+    if (!cat_ok(sl->val, ctx)) {
         sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
                   "splice `$%s` expects %s but the binding is %s",
                   name, cat_desc(ctx), cat_desc(val_cat(sl->val)));
         return false;
     }
-    if (listpos >= 0 && is_seq_val(sl->val))
-        return bind_list(sc, sl, listpos);
-    if (!sl->node && !sl->list.n)
-        return bind_value(sc, sl, ctx);
+    if (!bind_value(sc, sl, ctx))
+        return false;
+    sl->bound = true;
     return true;
 }
 

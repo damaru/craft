@@ -1,21 +1,30 @@
 // q: Q152 Q167
 // flags: -I compiler/std -I std
-// xfail: `meta.children` of the `token` parameter `decl` is empty: the argument `SRC` is syntax (Q48: a token argument is unevaluated, so `decl` holds the identifier `SRC`, not the const's quote), and `fn anchor` is a literal quote name that Q152 makes hygienic, so the caller cannot name it. Not a list-splice defect: the sequence machinery grows an item-list splice to N siblings when the slice holds items.
+// A splice of `meta.children` in item position (Option B): the position
+// re-parses the elements' tokens as items, so the token-tree elements `fn`,
+// `added`, `(`, ... of the quote's group become one item, not six.  The
+// argument is a `token`-typed const, passed as its value (rules.md §B.1), so
+// `decl` holds the quote and `children` walks it (meta.md §5.8).
+// Q152: a literal name written in a quote stays private to the expansion, so
+// the item the caller names arrives through `$name`, and the literal item
+// `helper_anchor` is reachable only from inside the same expansion -- which is
+// what the spliced `anchor` does.
 use meta = include(meta.sc);
 
-const SRC = quote {
+const SRC: token = quote {
     fn added() -> i32 { return 2; }
 };
 
-fn @reemit(decl: token) -> token {
+fn @reemit(decl: token, name: token) -> token {
     const parts = meta.children(decl);
     return quote {
-        fn anchor() -> i32 { return 1; }
+        fn helper_anchor() -> i32 { return 1; }
+        fn $name() -> i32 { return helper_anchor(); }
         $parts
     };
 }
 
-reemit(SRC);
+reemit(SRC, anchor);
 
 fn main() -> i32 {
     return anchor() + added();

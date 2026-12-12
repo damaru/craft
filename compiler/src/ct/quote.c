@@ -39,8 +39,12 @@ void ct_quote_error(Sema *s, Pos at, int cat, int elem) {
 /* The parser reports syntax errors to the Ast it is given.  Parse into a
  * scratch Ast that shares the real arena, interner and source map, then throw
  * those diagnostics away: a quote body that does not parse is E605, not a
- * sequence of E100-range syntax errors, and a failed parse must not abort. */
-const Node *ct_quote_parse_toks(Sema *s, const Token *v, uint32_t ntok, int cat, Pos at, int elem) {
+ * sequence of E100-range syntax errors, and a failed parse must not abort.
+ *
+ * ct_quote_try_toks is the same parse without the diagnostic: splice_seq.c
+ * tries more than one reading of one token run (Q152, Option B) and must not
+ * report a failed attempt, so it reports E605 once, at the splice. */
+const Node *ct_quote_try_toks(Sema *s, const Token *v, uint32_t ntok, int cat) {
     Ast *tast;
     Diags *td;
     ParseOpts po;
@@ -57,10 +61,14 @@ const Node *ct_quote_parse_toks(Sema *s, const Token *v, uint32_t ntok, int cat,
     ok = out != NULL && diags_count(td, SEV_ERROR) == 0;
     ast_free(tast);
     diags_free(td);
-    if (!ok) {
+    return ok ? out : NULL;
+}
+
+const Node *ct_quote_parse_toks(Sema *s, const Token *v, uint32_t ntok, int cat, Pos at, int elem) {
+    const Node *out = ct_quote_try_toks(s, v, ntok, cat);
+
+    if (!out)
         ct_quote_error(s, at, cat, elem);
-        return NULL;
-    }
     return out;
 }
 
