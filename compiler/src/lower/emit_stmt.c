@@ -158,8 +158,18 @@ bool emit_step(EmitCx *cx, const HirStmt *s) {
     if (!s)
         return true;
     switch (lv_stmt_kind(s)) {
-    case HS_EXPR:
-        return emit_expr(cx, lv_stmt_cond(s));
+    case HS_EXPR: {
+        const HirExpr *e = lv_stmt_cond(s);
+
+        /* A macro that returns `stmt` expands to a block in statement
+           position (`print(x);` -> `{ const v = ...; ... }`). Emitting it as
+           an expression gave `unsupported construct (node kind 30)` because
+           HX_BLOCK only had expression emitters inside `if`/`match`; here the
+           block's statements are the statement, so emit them directly. */
+        if (e && lv_expr_kind(e) == HX_BLOCK)
+            return emit_block(cx, lv_expr_block(e));
+        return emit_expr(cx, e);
+    }
     case HS_ASSIGN:
         op = assign_op(lv_stmt_op(s));
         if (!op)
@@ -261,14 +271,22 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s) {
         break;
     }
     switch (lv_stmt_kind(s)) {
-    case HS_EXPR:
+    case HS_EXPR: {
+        const HirExpr *e = lv_stmt_cond(s);
+
+        /* A `-> stmt` macro expands to a block in statement position; the
+           block's statements are the statement, and HX_BLOCK has no C
+           expression spelling here. */
+        if (e && lv_expr_kind(e) == HX_BLOCK)
+            return emit_block(cx, lv_expr_block(e));
         ind(cx);
-        if (!emit_expr(cx, lv_stmt_cond(s))) {
+        if (!emit_expr(cx, e)) {
             cw_printf(cx->w, CW_FUNCS, ";\n");
             return false;
         }
         cw_printf(cx->w, CW_FUNCS, ";\n");
         return true;
+    }
     case HS_LET:
         return emit_let(cx, s);
     case HS_ASSIGN:
@@ -310,8 +328,15 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
     ok = emit_stmts(cx, b);
     tail = lv_block_tail(b);
     if (tail) {
-        if (lv_expr_kind(tail) == HX_MATCH) {
+        uint32_t k = lv_expr_kind(tail);
+
+        if (k == HX_MATCH) {
             ok = emit_match(cx, tail, NULL) && ok;
+        } else if (k == HX_BLOCK) {
+            /* A block used as a block tail is a nested statement block: the
+               expansion of a `-> stmt` macro ends this way (`{ ...; unsafe {
+               print_i32(v); } }`), and it has no C expression spelling. */
+            ok = emit_block(cx, lv_expr_block(tail)) && ok;
         } else {
             ind(cx);
             if (!emit_expr(cx, tail)) {

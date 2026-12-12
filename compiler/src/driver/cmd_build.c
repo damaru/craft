@@ -167,7 +167,10 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
         else
             fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
                     srcmap_path(sema->map, u->file));
-        remove(path);
+        /* --keep-c means "leave the C behind"; keeping the partial unit on a
+           failure is what makes the E600-slice comment in it readable. */
+        if (!o->keep_c)
+            remove(path);
         free(path);
         return 1;
     }
@@ -379,7 +382,10 @@ static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
     }
 
     {
-        size_t cap = base + n + 5;
+        /* --ld-flag was parsed and then ignored, so a program calling a
+           foreign function the host provides (spec/examples/print.sc's
+           print_i32) could not be linked at all. */
+        size_t cap = base + n + 5 + o->nld_flags;
         char **argv = xcalloc(cap, sizeof *argv);
         size_t k = 0;
         CcRun r;
@@ -398,6 +404,8 @@ static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
         for (uint32_t u = 0; u < n; u++)
             argv[k++] = jobs[u].opath;
         argv[k++] = (char *)archive;
+        for (size_t i = 0; i < o->nld_flags; i++)
+            argv[k++] = (char *)o->ld_flags[i];
         argv[k++] = "-o";
         argv[k++] = (char *)out;
         argv[k] = NULL;
@@ -634,9 +642,9 @@ int cmd_build(Session *s) {
     {
         const char *cc = build_cc(o);
         char *name = unit_name(o->files[0]);
-        /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I, incdir,
-           cpath, archive, -o, out, NULL */
-        size_t n = 14 + o->ncc_flags;
+        /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I,
+           incdir, cpath, archive, --ld-flag values, -o, out, NULL */
+        size_t n = 14 + o->ncc_flags + o->nld_flags;
         char **argv = xcalloc(n, sizeof *argv);
         CcRun r;
         size_t k = 0;
@@ -658,6 +666,11 @@ int cmd_build(Session *s) {
         argv[k++] = incdir;
         argv[k++] = cpath;
         argv[k++] = archive;
+        /* --ld-flag: extra objects and libraries the program needs, e.g. the
+           host function a foreign declaration names. It was parsed and then
+           ignored, so such a program could never link. */
+        for (size_t i = 0; i < o->nld_flags; i++)
+            argv[k++] = (char *)o->ld_flags[i];
         argv[k++] = "-o";
         argv[k++] = out;
         argv[k] = NULL;

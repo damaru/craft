@@ -369,14 +369,14 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         return e;
     case NK_UNSAFE:
         /* An `unsafe { ... }` in expression or block-tail position is a block
-           that happens to be trusted. Lowering it as HX_BLOCK keeps its
-           statements and tail; the safety context is a property of the
-           tokens, not of the HIR shape (Q58), so nothing else is needed here.
-           Before this case it fell to HX_OTHER and reported
-           "AST form 78 is not registered". */
-        e = mk(s, HX_BLOCK, n);
-        e->block = hir_block(s, sc, n);
-        return e;
+           that happens to be trusted: the safety context belongs to the
+           tokens, not to the HIR shape (Q58). Its statements live in slot b,
+           where the statement form reads them too; this node has no `.list`,
+           so handing it to hir_block produced an empty block and the
+           expansion silently lost its body. */
+        if (n->b == NULL)
+            return mk(s, HX_BLOCK, n);
+        return hir_expr(s, sc, seq, n->b);
     case NK_SIZEOF:
     case NK_ALIGNOF:
         e = mk(s, n->kind == NK_SIZEOF ? HX_SIZEOF : HX_ALIGNOF, n);

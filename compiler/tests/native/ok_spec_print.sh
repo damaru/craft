@@ -1,0 +1,81 @@
+#!/bin/sh
+# Native slice: the specification's own `print` macro, end to end.
+#
+# spec/examples/print.sc is the example a new reader tries first: a `fn @`
+# that returns `stmt`, a quote, a spliced caller expression, an `unsafe` block
+# inside the quote and a foreign `print_i32` the host provides.  It exercises
+# statement-position expansion and the partial-C reporting path, so it is worth
+# pinning: this fixture builds it with the host stub linked in and checks the
+# exact bytes it prints.
+#
+# It also proves --ld-flag reaches the link: without it `print_i32` is
+# undefined and the build cannot succeed at all.
+set -eu
+
+. "$(dirname "$0")/../scripts/lib.sh"
+
+SAFEC=$(sc_safec)
+REPO=$(cd "$(dirname "$0")/../../.." && pwd)
+TMP=$(sc_scratch native_spec_print)
+sc_trap_rm "$TMP"
+sc_need_safec
+
+fail=0
+pass() { printf 'PASS ok_spec_print: %s\n' "$1"; }
+bad() {
+    printf 'FAIL ok_spec_print: %s\n' "$1" >&2
+    fail=1
+}
+
+# The host half of the example: the C function the SafeC file declares.
+cat >"$TMP/host.c" <<'EOF'
+#include <stdint.h>
+#include <stdio.h>
+
+void print_i32(int32_t x) { printf("%d\n", (int)x); }
+EOF
+
+cat >"$TMP/expect" <<'EOF'
+42
+7
+84
+EOF
+
+cc -std=c11 -c "$TMP/host.c" -o "$TMP/host.o"
+
+# Without --ld-flag the foreign function is undefined: the build must fail and
+# must say so, rather than producing a binary that cannot link.
+if "$SAFEC" build --build-dir "$TMP/need" \
+    "$REPO/spec/examples/print.sc" -o "$TMP/need/print" 2>"$TMP/err" >/dev/null; then
+    bad "build without --ld-flag should fail (print_i32 is undefined)"
+else
+    pass "build without --ld-flag fails"
+fi
+
+if "$SAFEC" build --build-dir "$TMP/b" \
+    --ld-flag "$TMP/host.o" "$REPO/spec/examples/print.sc" -o "$TMP/print" \
+    >"$TMP/out" 2>"$TMP/builderr"; then
+    pass "build exits 0"
+else
+    bad "build exits 0 (see $TMP/builderr)"
+fi
+
+if [ -x "$TMP/print" ]; then
+    pass "binary written"
+else
+    bad "binary written"
+fi
+
+if [ -x "$TMP/print" ] && "$TMP/print" >"$TMP/stdout" 2>&1; then
+    if cmp -s "$TMP/stdout" "$TMP/expect"; then
+        pass "stdout matches exactly"
+    else
+        bad "stdout matches exactly (got: $(tr '\n' ' ' <"$TMP/stdout"))"
+    fi
+else
+    bad "program runs"
+fi
+
+if [ "$fail" -ne 0 ]; then
+    exit 1
+fi
