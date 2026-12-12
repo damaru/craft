@@ -1,4 +1,5 @@
 #include "ct_int.h"
+#include "splice_seq.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -293,9 +294,46 @@ static const CtVal *env_bind(const Scan *sc, Sym name) {
     return NULL;
 }
 
+/* A sequence-valued binding in a list position stands for zero or more
+ * elements; ct_seq_expand parses each one in the position's element grammar
+ * (an arm needs the `match` wrapper, an item does not). */
+static bool is_seq_val(const CtVal *v) {
+    return v && (v->k == CV_SLICE || v->k == CV_ARRAY || v->k == CV_TUPLE);
+}
+
+/* List position of slot 5 of P, or -1 when the slot is not a list the
+ * sequence machinery knows.  Slots 0..4 and list2 are never lists of
+ * elements a splice may grow. */
+static int seq_pos(const Node *p, int slot, ParseCat ctx) {
+    if (slot != 5)
+        return -1;
+    switch (p->kind) {
+    case NK_CALL: return CTSEQ_ARGS;
+    case NK_TY_APP: case NK_TY_TUPLE: case NK_TY_FN: return CTSEQ_TYPE_ARGS;
+    case NK_FN: return CTSEQ_PARAMS;
+    case NK_WHERE: return CTSEQ_CONSTRAINTS;
+    case NK_STRUCT_LIT: return CTSEQ_FIELD_INITS;
+    case NK_ARRAY_LIT: return CTSEQ_ARRAY_ELEMS;
+    case NK_TUPLE: return CTSEQ_TUPLE_ELEMS;
+    case NK_MATCH: return CTSEQ_ARMS;
+    case NK_BLOCK: return CTSEQ_STMTS;
+    case NK_SEQ: return ctx == PC_STMTS || ctx == PC_BLOCK ? CTSEQ_STMTS : CTSEQ_ITEMS;
+    default: return -1;
+    }
+}
+
+static bool bind_list(Scan *sc, Slot *sl, int pos) {
+    CtSeqResult r = ct_seq_expand(sc->s, (CtSeqPos)pos, sl->val, sc->env->call);
+
+    if (!r.ok)
+        return false;
+    sl->list = r.nodes;
+    return true;
+}
+
 static bool scan_node(Scan *sc, const Node *n, ParseCat ctx);
 
-static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx) {
+static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
     const char *name = node_text(sc->s->ast, n->name);
     Slot *sl = find_slot(sc, n->name);
 
@@ -323,14 +361,16 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx) {
                       name, cat_desc(ctx), cat_desc(val_cat(v)));
             return false;
         }
-        return bind_value(sc, sl, ctx);
-    }
-    if (!cat_ok(sl->val, ctx)) {
+    } else if (!cat_ok(sl->val, ctx)) {
         sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
                   "splice `$%s` expects %s but the binding is %s",
                   name, cat_desc(ctx), cat_desc(val_cat(sl->val)));
         return false;
     }
+    if (listpos >= 0 && is_seq_val(sl->val))
+        return bind_list(sc, sl, listpos);
+    if (!sl->node && !sl->list.n)
+        return bind_value(sc, sl, ctx);
     return true;
 }
 
@@ -340,7 +380,7 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
     if (!n)
         return true;
     if (n->kind == NK_SPLICE)
-        return scan_splice(sc, n, ctx);
+        return scan_splice(sc, n, ctx, -1);
     kids[0] = n->a; kids[1] = n->b; kids[2] = n->c; kids[3] = n->d; kids[4] = n->e;
     for (int i = 0; i < 5; i++)
         if (!scan_node(sc, kids[i], child_cat(n, i, ctx)))
@@ -350,17 +390,32 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
             return false;
     if (n->list.n) {
         ParseCat ec = list_cat(n, 5, ctx);
+        int lp = seq_pos(n, 5, ctx);
 
-        for (uint32_t i = 0; i < n->list.n; i++)
-            if (!scan_node(sc, n->list.v[i], ec))
+        for (uint32_t i = 0; i < n->list.n; i++) {
+            const Node *e = n->list.v[i];
+
+            if (e && e->kind == NK_SPLICE) {
+                if (!scan_splice(sc, e, ec, lp))
+                    return false;
+            } else if (!scan_node(sc, e, ec)) {
                 return false;
+            }
+        }
     }
     if (n->list2.n) {
         ParseCat ec = list_cat(n, 6, ctx);
 
-        for (uint32_t i = 0; i < n->list2.n; i++)
-            if (!scan_node(sc, n->list2.v[i], ec))
+        for (uint32_t i = 0; i < n->list2.n; i++) {
+            const Node *e = n->list2.v[i];
+
+            if (e && e->kind == NK_SPLICE) {
+                if (!scan_splice(sc, e, ec, -1))
+                    return false;
+            } else if (!scan_node(sc, e, ec)) {
                 return false;
+            }
+        }
     }
     return true;
 }

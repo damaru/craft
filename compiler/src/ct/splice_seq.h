@@ -69,4 +69,11 @@ CtSeqResult ct_seq_stmts(Sema *, const Token *t, uint32_t nt,
                          const CtSpliceBind *binds, size_t nbinds,
                          bool in_quote, Pos at);
 
+/* A sequence value (a rest slice, `children()`, an array) already bound to a
+ * `$name` in list position POS: parse each element in POS's element grammar
+ * and return the nodes, cloned into SEMA's Ast.  The empty rule is the same
+ * as for a token run: a required group sets DROP, elsewhere the position's
+ * empty form decides. */
+CtSeqResult ct_seq_expand(Sema *, CtSeqPos pos, const CtVal *seq, Pos at);
+
 #endif

@@ -78,8 +78,12 @@ const Node *p_match(Parser *p) {
 
     n->a = p_cond_expr(p);
     p_expect(p, P_LBRACE);
-    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF)
-        p_buf_push(p, &arms, p_arm(p));
+    while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
+        if (p->splices && p_peek(p)->kind == TK_SPLICE)
+            p_buf_push(p, &arms, p_splice(p));
+        else
+            p_buf_push(p, &arms, p_arm(p));
+    }
     p_expect(p, P_RBRACE);
     n->list = p_freeze(p, &arms);
     return p_end(p, n);

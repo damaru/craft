@@ -180,6 +180,12 @@ static bool parse_elem(Sema *s, CtSeqPos pos, const Token *t, uint32_t n,
     case CTSEQ_TYPE_ARGS:
         root = parse_direct(s, t, n, PC_TYPE, at, elem);
         break;
+    case CTSEQ_ITEMS:
+        root = parse_direct(s, t, n, PC_ITEM, at, elem);
+        break;
+    case CTSEQ_STMTS:
+        root = parse_direct(s, t, n, PC_STMT, at, elem);
+        break;
     case CTSEQ_PARAMS:
         root = parse_wrapped(s, "fn f(", ")() {}", t, n, PC_ITEM, at, elem);
         break;
@@ -199,7 +205,7 @@ static bool parse_elem(Sema *s, CtSeqPos pos, const Token *t, uint32_t n,
     if (!root)
         return false;
     if (pos == CTSEQ_ARGS || pos == CTSEQ_ARRAY_ELEMS || pos == CTSEQ_TUPLE_ELEMS ||
-        pos == CTSEQ_TYPE_ARGS) {
+        pos == CTSEQ_TYPE_ARGS || pos == CTSEQ_ITEMS || pos == CTSEQ_STMTS) {
         *out = root;
         return true;
     }
@@ -528,4 +534,36 @@ CtSeqResult ct_seq_stmts(Sema *s, const Token *t, uint32_t nt,
                          const CtSpliceBind *binds, size_t nbinds,
                          bool in_quote, Pos at) {
     return seq_juxta(s, CTSEQ_STMTS, t, nt, binds, nbinds, in_quote, at);
+}
+
+CtSeqResult ct_seq_expand(Sema *s, CtSeqPos pos, const CtVal *seq, Pos at) {
+    CtSeqResult r = { { NULL, 0 }, true, true, false };
+    NodeVec out = { 0 };
+
+    if (!s || !seq || !is_seq_kind(seq->k)) {
+        r.ok = false;
+        r.all_spliced = false;
+        return r;
+    }
+    for (uint32_t i = 0; i < seq->as.arr.n; i++) {
+        const Node *n;
+        TokSlice ts;
+
+        if (!val_toks(s, &seq->as.arr.v[i], &ts) ||
+            !parse_elem(s, pos, ts.v, ts.n, at, (int)i, &n)) {
+            r.ok = false;
+            goto done;
+        }
+        push_node(s, &out, n);
+    }
+    if (out.n == 0) {
+        if (required_drop(pos))
+            r.drop = true;
+        else if (!empty_form_ok(s, pos, at))
+            r.ok = false;
+    }
+done:
+    r.nodes = freeze(s, &out);
+    free(out.v);
+    return r;
 }

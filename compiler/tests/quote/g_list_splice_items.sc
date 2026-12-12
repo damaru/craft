@@ -1,6 +1,6 @@
 // q: Q152 Q167
 // flags: -I compiler/std -I std
-// xfail: item-level calls to a user `fn @` are not expanded (expand_item_call handles registered intrinsics only), so the decl quote and `$parts` never instantiate
+// xfail: `meta.children` of the `token` parameter `decl` is empty: the argument `SRC` is syntax (Q48: a token argument is unevaluated, so `decl` holds the identifier `SRC`, not the const's quote), and `fn anchor` is a literal quote name that Q152 makes hygienic, so the caller cannot name it. Not a list-splice defect: the sequence machinery grows an item-list splice to N siblings when the slice holds items.
 use meta = include(meta.sc);
 
 const SRC = quote {
