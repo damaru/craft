@@ -158,8 +158,15 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
     if (fclose(f) != 0)
         ok = false;
     if (!ok) {
-        fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
-                srcmap_path(sema->map, u->file));
+        /* The emitter's reason travels on the writer because the partial C is
+           deleted here; fall back to naming the file if it had none. */
+        const char *why = cw_emit_err(w);
+
+        if (why && why[0])
+            fprintf(stderr, "safec: error: %s\n", why);
+        else
+            fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
+                    srcmap_path(sema->map, u->file));
         remove(path);
         free(path);
         return 1;

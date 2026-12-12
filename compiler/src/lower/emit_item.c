@@ -28,7 +28,12 @@ static bool fail(EmitCx *cx, const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
+    /* The comment keeps the reason beside the C that was produced; the err
+       field lets emit_unit report it even though the driver deletes that file
+       on failure -- without this every lowering gap read "cannot lower". */
     cw_printf(cx->w, CW_FUNCS, "/* E600-slice: %s */\n", msg);
+    snprintf(cx->err, sizeof cx->err, "%.*s", (int)sizeof cx->err - 1,
+             msg);
     return false;
 }
 
@@ -52,8 +57,19 @@ static bool entry_shape_ok(const HirDef *d) {
     uint32_t np = 0;
 
     lv_fn_params(d, &np);
+    if (np != 0)
+        return false;
     rt = lv_fn_result(d);
-    return np == 0 && lv_ty_kind(rt) == TY_PRIM && lv_ty_prim(rt) == P_I32;
+    if (lv_ty_kind(rt) != TY_PRIM)
+        return false;
+    /* `fn main() -> void` is what the spec's own examples use; both spellings
+       are accepted and the C entry keeps returning int (see emit_fn). */
+    return lv_ty_prim(rt) == P_I32 || lv_ty_prim(rt) == P_VOID;
+}
+static bool entry_returns_void(const HirDef *d) {
+    const Type *rt = lv_fn_result(d);
+
+    return lv_ty_kind(rt) == TY_PRIM && lv_ty_prim(rt) == P_VOID;
 }
 
 /* `<ret> <name>(<params>)` with no trailing newline.  The entry for the SafeC
@@ -226,7 +242,11 @@ static bool emit_fn(EmitCx *cx, const HirDef *d, bool entry) {
         cw_printf(w, CW_FUNCS, "%*ssc_program_init();\n", cx->indent * 2, "");
     cx->fn = d;
     ok = emit_block(cx, body);
-    cx->fn = NULL;
+    /* C's entry point returns int; a SafeC `fn main() -> void` falls off the
+       end, which in C would be an implicit `return 0` that -Werror warns
+       about, so it is written out. */
+    if (ok && entry && entry_returns_void(d))
+        cw_printf(w, CW_FUNCS, "%*sreturn 0;\n", cx->indent * 2, "");
     cx->indent--;
     cw_printf(w, CW_FUNCS, "}\n");
     return ok;
@@ -319,6 +339,15 @@ bool emit_unit(Cw *w, Tc *tc, const HirUnit *u, const CliOpts *opts) {
         ok = emit_protos(&cx, u);
     if (ok)
         ok = emit_items(&cx, u);
+    /* The reason a lowering stopped is recorded in cx.err; a caller that only
+       sees `false` (the driver, the tests) would otherwise report the same
+       "cannot lower" message for every gap. */
+    if (!ok)
+        cw_set_emit_err(w, cx.err[0]
+                               ? cx.err
+                               : "E600-slice: a construct in this unit is not "
+                                 "lowerable yet (see the emitted C for the "
+                                 "`E600-slice` comment naming it)");
     arena_free(arena);
     return ok;
 }

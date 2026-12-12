@@ -27,6 +27,10 @@ struct Cw {
     const char *unit_path;
     bool pub_external;
     bool shared_types;
+    /* Why the last emit_unit stopped. The driver deletes the partial C, so a
+       comment inside that file is never seen; the layer that reports the
+       failure reads this instead. */
+    char emit_err[256];
 
     Buf sec[CW_NSEC];
 
@@ -157,6 +161,19 @@ void cw_set_unit_path(Cw *w, const char *canon) {
 
 const char *cw_unit_path(const Cw *w) {
     return w->unit_path;
+}
+
+void cw_set_emit_err(Cw *w, const char *msg) {
+    if (w == NULL)
+        return;
+    if (msg == NULL)
+        w->emit_err[0] = '\0';
+    else
+        snprintf(w->emit_err, sizeof w->emit_err, "%s", msg);
+}
+
+const char *cw_emit_err(const Cw *w) {
+    return w != NULL ? w->emit_err : "";
 }
 
 void cw_set_pub_external(Cw *w, bool on) {

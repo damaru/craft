@@ -42,6 +42,10 @@ void cw_set_tyctx(Cw *w, TyCtx *tc);                        /* ctype: ADT names 
 TyCtx *cw_tyctx(const Cw *w);
 void cw_set_unit_path(Cw *w, const char *canon);            /* canonical unit path for mg_unit_path */
 const char *cw_unit_path(const Cw *w);
+/* Why the last emit_unit stopped ("" when it succeeded). The driver deletes a
+   partial translation unit, so this is the only place the reason survives. */
+void cw_set_emit_err(Cw *w, const char *msg);
+const char *cw_emit_err(const Cw *w);
 /* Multi-unit emission gives a pub const/var external linkage so another
    unit's reference reaches the one definition.  Off for single-unit builds,
    whose output stays byte-identical. */

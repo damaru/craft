@@ -37,9 +37,15 @@ static bool from_provided_unit(const HirUnit *u) {
 static bool foreign_decl(const HirDef *d) {
     if (!d)
         return false;
-    if (lv_def_kind(d) != DK_FOREIGN_FN && !(lv_def_flags(d) & DF_FOREIGN))
+    if (lv_fn_body(d) != NULL)
         return false;
-    return lv_fn_body(d) == NULL;
+    if (lv_def_kind(d) == DK_FOREIGN_FN)
+        return true;
+    /* `unsafe fn f(...) -> R;` with no body is a hand-written foreign
+       declaration: E116 accepts exactly this form outside a compiler unit,
+       so it is source 3 and needs a prototype -- the C function it names is
+       defined by the host. */
+    return (lv_def_flags(d) & (DF_FOREIGN | DF_UNSAFE)) != 0;
 }
 
 static bool emit_proto(EmitCx *cx, const HirDef *d) {
