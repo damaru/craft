@@ -101,6 +101,26 @@ static const char *sym_text(Sema *s, Sym sym) {
     return sym ? intern_str(s->in, sym, NULL) : "";
 }
 
+/* spec/lib/meta.md §5.2: a structure query sees the unit as it stands when it
+ * runs.  For a query written directly in a body that is the query's own call
+ * site; inside a `fn @` it is the outermost run-time call that ran the macro,
+ * so a macro defined above a type may still reflect on that type.  A type
+ * declared below that point resolves now (the whole unit is indexed before
+ * bodies are checked) but is "not yet declared" there, so the query is E607. */
+static bool declared_later(CtCtx *cx, const CtCall *call, const HirDef *d) {
+    Pos at = cx && cx->nframes > 0 ? cx->frames[0].call : call->pos;
+
+    return d && cx->unit && d->unit == cx->unit && d->pos.file == at.file &&
+           d->pos.off > at.off;
+}
+
+static int trap_later(CtCtx *cx, const CtCall *call, const char *who, const HirDef *d) {
+    ct_trap(cx, 607, call->pos,
+            "%s: '%s' is declared after this call; move the call below the declaration",
+            who, sym_text(cx->sema, d->name));
+    return 1;
+}
+
 static HirTy *hty_ty(Sema *s, Pos at, const Type *ty) {
     HirTy *ht = hty_new(s, HT_NAME, at);
 
@@ -416,6 +436,8 @@ static int bi_fields_of(CtCtx *cx, const CtCall *call, CtVal *out) {
         return 1;
     bare = bare_generic((const HirTy *)v->as.ty);
     if (bare) {
+        if (declared_later(cx, call, bare))
+            return trap_later(cx, call, "fields_of", bare);
         if (bare->kind != DK_STRUCT && bare->kind != DK_UNION) {
             ct_trap(cx, 607, call->pos, "fields_of: '%s' is not a struct",
                     sym_text(cx->sema, bare->name));
@@ -434,6 +456,8 @@ static int bi_fields_of(CtCtx *cx, const CtCall *call, CtVal *out) {
         ct_trap(cx, 607, call->pos, "fields_of: the argument is not a struct");
         return 1;
     }
+    if (declared_later(cx, call, d))
+        return trap_later(cx, call, "fields_of", d);
     h = tyctx_host(tc->tctx);
     if (!h)
         return 1;
@@ -512,6 +536,8 @@ static int bi_variants_of(CtCtx *cx, const CtCall *call, CtVal *out) {
         return 1;
     bare = bare_generic((const HirTy *)v->as.ty);
     if (bare) {
+        if (declared_later(cx, call, bare))
+            return trap_later(cx, call, "variants_of", bare);
         if (bare->kind != DK_ENUM) {
             ct_trap(cx, 607, call->pos, "variants_of: '%s' is not an enum",
                     sym_text(cx->sema, bare->name));
@@ -532,6 +558,8 @@ static int bi_variants_of(CtCtx *cx, const CtCall *call, CtVal *out) {
         ct_trap(cx, 607, call->pos, "variants_of: the argument is not an enum");
         return 1;
     }
+    if (declared_later(cx, call, d))
+        return trap_later(cx, call, "variants_of", d);
     h = tyctx_host(tc->tctx);
     if (!h)
         return 1;
@@ -583,14 +611,19 @@ static int bi_underlying_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     if (ct_step(cx, call->pos))
         return 1;
     bare = bare_generic((const HirTy *)v->as.ty);
-    if (bare)
+    if (bare) {
+        if (declared_later(cx, call, bare))
+            return trap_later(cx, call, "underlying_of", bare);
         return underlying_val(cx, bare, call->pos, out);
+    }
     if (elaborate(cx, v, &tc, &t))
         return 1;
     if (t->kind != TY_ADT || !t->decl || ((const HirDef *)t->decl)->kind != DK_ENUM) {
         ct_trap(cx, 607, call->pos, "underlying_of: the argument is not an enum");
         return 1;
     }
+    if (declared_later(cx, call, (const HirDef *)t->decl))
+        return trap_later(cx, call, "underlying_of", (const HirDef *)t->decl);
     return underlying_val(cx, t->decl, call->pos, out);
 }
 
@@ -620,6 +653,8 @@ static int bi_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     /* A concrete instantiation, a primitive or a non-generic declaration has
      * no parameters (§5.2). */
     d = ht && ht->kind == HT_NAME ? ht->def : NULL;
+    if (declared_later(cx, call, d))
+        return trap_later(cx, call, "params_of", d);
     ps = (d && ht->args.n == 0) ? gens_of(d) : NULL;
     if (!ps || ps->n == 0) {
         *out = *mk_slice(cx, 0);

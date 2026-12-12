@@ -1,6 +1,7 @@
 #include "ct_materialise.h"
 
 #include <string.h>
+#include "base/intern.h"
 
 #include "sema/sema.h"
 #include "sema/tc.h"
@@ -142,6 +143,51 @@ static int mat_bytes(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *ou
     return MAT_OK;
 }
 
+/* A structure query (`fields_of`, `variants_of`, `params_of`) yields a slice
+ * of compile-time-only structs.  Such a slice has no run-time representation
+ * (its elements hold `type`/`ident`), but `.len` is a plain `usize` and is the
+ * only legal run-time projection.  Materialise it as an HX_CTBYTES node typed
+ * as the fixed array [N]Elem: `.len` then folds to the constant length from
+ * the array type (lower/emit_struct_expr.c: the TY_ARRAY case never renders
+ * the base), and the compile-time interpreter reads the same length from the
+ * node's byte count.  Any other run-time use stays unsupported and is refused
+ * at emission, because there are no element values.
+ *
+ * A const initialiser is speculative and keeps the call, so the CT evaluator
+ * owns the whole initialiser; only a run-time expression builds this node. */
+static bool agg_query_name(Sema *s, const Expansion *out) {
+    const HirDef *fn = out ? out->fn : NULL;
+    const char *name;
+
+    if (!fn || !fn->name)
+        return false;
+    name = intern_str(s->in, fn->name, NULL);
+    return strcmp(name, "fields_of") == 0 || strcmp(name, "variants_of") == 0 ||
+           strcmp(name, "params_of") == 0;
+}
+
+static bool agg_slice(Sema *s, const CtVal *v, const Expansion *out) {
+    if (v->k != CV_SLICE)
+        return false;
+    if (v->as.arr.n > 0)
+        return v->as.arr.v[0].k == CV_STRUCT;
+    return agg_query_name(s, out);
+}
+
+static int mat_agg_len(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out) {
+    const Type *elem = ty_prim(tctx, P_U8);
+    uint32_t n = (uint32_t)v->as.arr.n;
+    HirExpr *e;
+
+    if (n > 0 && v->as.arr.v[0].k == CV_STRUCT && v->as.arr.v[0].as.agg.def)
+        elem = ty_adt(tctx, v->as.arr.v[0].as.agg.def, NULL, 0, NULL, 0, NULL, 0);
+    e = lit_new(s, HX_CTBYTES, at, ty_array(tctx, elem, cterm_val(tctx, n)));
+    e->lit.u.s.p = NULL;
+    e->lit.u.s.n = n;
+    out->out_expr = e;
+    return MAT_OK;
+}
+
 int ct_materialise(Sema *s, const CtVal *v, HirScope *scope, Expansion *out) {
     Tc *tc;
     TyCtx *tctx;
@@ -177,8 +223,11 @@ int ct_materialise(Sema *s, const CtVal *v, HirScope *scope, Expansion *out) {
         return mat_str(s, tctx, v, at, out);
     case CV_ENUM:
         return mat_enum(s, tctx, v, at, out);
-    case CV_BYTES:
     case CV_SLICE:
+        if (!out->speculative && agg_slice(s, v, out))
+            return mat_agg_len(s, tctx, v, at, out);
+        return mat_bytes(s, tctx, v, at, out);
+    case CV_BYTES:
     case CV_ARRAY:
         return mat_bytes(s, tctx, v, at, out);
     default:

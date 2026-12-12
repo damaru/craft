@@ -1,5 +1,6 @@
-// expect: E607 line 6 col 16
-// xfail: a call inside a function body is checked after every item is built, so `Later` is already declared when `fields_of` runs and no E607 is produced; source-order resolution at the call site is not implemented
+// expect: E607 line 7 col 26
+// Source order (§5.2): a structure query sees the unit as it stands at the
+// call, so a type declared below the call is not yet visible and is E607.
 use m = include("../../std/meta.sc");
 
 fn main() -> i32 {
