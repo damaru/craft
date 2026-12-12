@@ -8,6 +8,7 @@
 #include "lower/layout.h"
 #include "sema/sema.h"
 #include "sema/tcfg.h"
+#include "sema/tc.h"
 #include "syntax/ast.h"
 
 /* M2e e09: M6's layout_type needs a structural view of the HIR.  This file is
@@ -478,6 +479,44 @@ static bool layout_of(Sema *s, const HirTy *ty, Layout *out) {
     return layout_type(&m, hir_layout_ops(s), ty, s->arena, out);
 }
 
+static void add_chk(Sema *, HirUnit *, LchkKind, uint64_t, const char *);
+
+/* A type value reduced by `sizeof`/`alignof` -- `sizeof(type_of(x))` -- is a
+ * resolved Type with no HIR shape (meta_typeof.c, meta_types.c hty_ty), so the
+ * HirTy view above has nothing to classify.  Lay it out through the type
+ * layer's own ops, exactly as check_sizeof does, and keep its E609/E601
+ * wording identical. */
+static int szof_resolved(Sema *s, HirUnit *u, Pos at, const Type *t,
+                         uint64_t *out, bool align) {
+    const char *form = align ? "alignof" : "sizeof";
+    Tc *tc = tc_for_sema(s);
+    LayoutModel m;
+    Layout l;
+    char tn[192], what[240];
+
+    if (!tc || !tc->tctx)
+        return 1;
+    if (t->flags & TF_HAS_PARAM) {
+        ty_str_buf(tc->tctx, t, tn, sizeof tn);
+        sema_diag(s, SEV_ERROR, E_609, at, 0,
+                  "%s of the abstract type '%s' cannot be computed at compile time",
+                  form, tn);
+        return 1;
+    }
+    model_of(s, &m);
+    if (!layout_type(&m, tc_layout_ops(tc->tctx), t, s->arena, &l)) {
+        ty_str_buf(tc->tctx, t, tn, sizeof tn);
+        sema_diag(s, SEV_ERROR, E_601, at, 0,
+                  "cannot compute %s of type '%s' at compile time", form, tn);
+        return 1;
+    }
+    *out = align ? l.align : l.size;
+    ty_str_buf(tc->tctx, t, tn, sizeof tn);
+    snprintf(what, sizeof what, "%s %s", tn, align ? "align" : "size");
+    add_chk(s, u, align ? LC_ALIGN : LC_SIZE, *out, what);
+    return 0;
+}
+
 static void add_chk(Sema *s, HirUnit *u, LchkKind k, uint64_t expect,
                     const char *what) {
     LayoutChk *nv;
@@ -526,6 +565,10 @@ static int szof(Sema *s, HirUnit *u, Pos at, const HirTy *ty, uint64_t *out,
 
     if (!s || !ty || !out)
         return 1;
+    /* A meta query (`type_of`, `underlying_of`) hands back a resolved Type
+       with no HirTy shape; lay that out through the type layer. */
+    if (ty->kind == HT_NAME && !ty->def && ty->ty)
+        return szof_resolved(s, u, at, ty->ty, out, align);
     if (abstract_ty(s, ty, 0))
         return fail_abstract(s, at, ty, form);
     if (!layout_of(s, ty, &l))

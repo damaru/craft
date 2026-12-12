@@ -258,12 +258,22 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
             syn = true;
 
         if (p->kind == DK_TPARAM) {
-            CtVal *v = ctv_new(cx, CV_TYPE);
+            const CtVal *tv = NULL;
 
-            v->as.ty = ct_arg_hirty(s, x->scope, call->list.v[ai]);
-            if (!v->as.ty)
+            /* A type-valued expression is the type it evaluates to, not the
+               syntax of its own name (`type_name(type_of(x))`). */
+            if (ct_type_arg_value(cx, x->scope, call->list.v[ai], &tv))
                 return 1;
-            argv[i] = v;
+            if (tv) {
+                argv[i] = tv;
+            } else {
+                CtVal *v = ctv_new(cx, CV_TYPE);
+
+                v->as.ty = ct_arg_hirty(s, x->scope, call->list.v[ai]);
+                if (!v->as.ty)
+                    return 1;
+                argv[i] = v;
+            }
         } else if (syn) {
             const CtVal *val = token_arg_value(s, cx, x, an);
 

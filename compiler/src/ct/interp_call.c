@@ -245,6 +245,39 @@ static int wrong_arg(CtCtx *cx, Pos at, const char *want) {
     return 1;
 }
 
+/* A `T: type` argument that is a type-valued EXPRESSION (`type_of(x)`,
+ * `underlying_of(E)`, a user `fn @` returning a type) denotes the type value
+ * it evaluates to, not the syntax of its own name: `type_name(type_of(x))`
+ * must bind type_of's result.  Building the call without expanding it keeps
+ * the argument's own category (a `fn @` result in expression position is a
+ * value here, not a macro splice), and the interpreter already evaluates a
+ * `fn @`/intrinsic call to its CV_TYPE.  A call to anything that is not a
+ * compile-time function, or a syntax that is not a call at all, is left to
+ * ct_arg_hirty. */
+int ct_type_arg_value(CtCtx *cx, HirScope *sc, const Node *arg, const CtVal **out) {
+    const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
+    HirExpr *callee, *he;
+    const CtVal *v = NULL;
+
+    *out = NULL;
+    if (!cx || !n || n->kind != NK_CALL || !n->a)
+        return 0;
+    /* The callee alone, so an argument that is not a compile-time call falls
+       through without evaluating (or diagnosing) anything. */
+    callee = hir_expr(cx->sema, sc, cx->seq, n->a);
+    if (!callee || callee->kind == HX_ERR || !callee->def ||
+        callee->def->kind != DK_CTFN)
+        return 0;
+    he = ct_hir_expr_unexpanded(cx->sema, sc, cx->seq, n);
+    if (!he || he->kind == HX_ERR)
+        return 0;
+    if (ct_eval_expr_ct(cx, he, &v))
+        return 1;
+    if (v && v->k == CV_TYPE && v->as.ty)
+        *out = v;
+    return 0;
+}
+
 static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
     const CtVal *v = NULL;
     HirTy *t;
@@ -262,6 +295,18 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
         r->as.ty = e->tyarg;
         *out = r;
         return 0;
+    }
+    /* `type_name(type_of(x))`: the argument is a compile-time call whose
+       result is a type; bind the type it holds, not the call's own syntax. */
+    if (e->kind == HX_CALL) {
+        const CtVal *tv = NULL;
+
+        if (ct_type_arg_value(cx, cx->scope, e->ast, &tv))
+            return 1;
+        if (tv) {
+            *out = tv;
+            return 0;
+        }
     }
     if (e->kind == HX_LOCAL || e->kind == HX_DEF || e->kind == HX_QUAL) {
         if (e->def && (v = ct_lookup(cx, e->def)) != NULL && v->k == CV_TYPE) {

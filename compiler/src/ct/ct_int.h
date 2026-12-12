@@ -94,6 +94,13 @@ int ct_call_body(CtCtx *, HirDef *, const CtVal *const *args, uint32_t n, Pos ca
 int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
                    const CtVal ***out, uint32_t *outn);
 HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
+/* A `T: type` argument written as a compile-time call (`type_of(x)`,
+ * `underlying_of(E)`, a user `fn @` whose result is a type) is a type VALUE:
+ * re-reading its syntax as a type names the callee itself and reports
+ * "E308: 'type_of' is not a type".  Evaluate the argument as an expression
+ * and, when it yields a CV_TYPE, bind that.  Returns 1 on a failure already
+ * reported; *OUT is NULL otherwise, so the caller falls back to ct_arg_hirty. */
+int ct_type_arg_value(CtCtx *, HirScope *, const Node *arg, const CtVal **out);
 /* Build the HIR of a piece of syntax without expanding the `fn @` calls in it.
  * A `fn @` body is built with expansion suppressed, and the argument of
  * `type_of`/`try_eval` must be too: `type_of` types the expression rather than

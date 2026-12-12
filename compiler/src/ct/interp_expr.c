@@ -286,6 +286,89 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     }
 }
 
+/* The declared type of a `const U: type = ...` is the compile-time `type`
+ * name: a DK_STRUCT built by prelude_prim and marked DF_COMPTIME_ONLY. */
+static bool hty_ct_type(CtCtx *cx, const HirTy *t) {
+    const HirDef *d = t && t->kind == HT_NAME ? t->def : NULL;
+
+    if (!d || d->kind != DK_STRUCT || !(d->flags & DF_COMPTIME_ONLY))
+        return false;
+    return strcmp(intern_str(cx->sema->in, d->name, NULL), "type") == 0;
+}
+
+/* The type a `sizeof`/`alignof` operand names when the operand is a compile-
+ * time VALUE rather than a type name:
+ *
+ *   const U: type = i32;  ... sizeof(U)          -- the const's CV_TYPE
+ *   sizeof(meta.type_of(x))                      -- a `fn @` type query
+ *
+ * A type query is written in a type position, so its syntax is re-read in the
+ * expression category and evaluated unexpanded: the call stays a call and the
+ * interpreter runs the intrinsic, instead of the expansion driver deciding it
+ * sits in an expression position and rejecting its type result.  `sizeof(T)`
+ * of an abstract parameter is neither a const nor a call, so it keeps the
+ * E609 the layout model reports.  Returns 1 on a failure already reported. */
+static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
+    const HirTy *ht = e->tyarg;
+    const CtVal *v = NULL;
+
+    *out = NULL;
+    if (!ht || ht->kind != HT_NAME || !ht->def)
+        return 0;
+    if (ht->def->kind == DK_CONST) {
+        if (!hty_ct_type(cx, ht->def->as.cnst.ty))
+            return 0;
+        if (eval_const_def(cx, ht->def, &v))
+            return 1;
+        if (v && v->k == CV_TYPE && v->as.ty)
+            *out = v->as.ty;
+        return 0;
+    }
+    /* A `const` written inside a `fn @` body is a block binding, not an
+       item: the interpreter holds its value in the binding stack. */
+    if (ht->def->kind == DK_LOCAL || ht->def->kind == DK_PARAM) {
+        v = ct_lookup(cx, ht->def);
+        if (v && v->k == CV_TYPE && v->as.ty)
+            *out = v->as.ty;
+        return 0;
+    }
+    if (ht->def->kind == DK_CTFN) {
+        const Node *arg = e->ast ? e->ast->a : NULL;
+        const Node *en;
+        HirExpr *he;
+        TokSlice ts;
+
+        if (!arg)
+            return 0;
+        ts = ct_lex_span(cx->sema, arg);
+        if (!ts.v)
+            return 0;
+        en = ct_quote_try_toks(cx->sema, ts.v, ts.n, PC_EXPR);
+        if (!en)
+            return 0;
+        /* The operand is written in the `fn @` body being interpreted, so its
+           names (a parameter `x` of `type_of(x)`) resolve in that body's
+           block, not in the caller scope the expansion builds in. */
+        {
+            HirScope *saved = cx->scope;
+            int erc;
+
+            if (cx->block)
+                cx->scope = cx->block;
+            he = ct_hir_expr_unexpanded(cx->sema, cx->scope, cx->seq, en);
+            erc = (!he || he->kind == HX_ERR) ? 2 : ct_eval_expr_ct(cx, he, &v);
+            cx->scope = saved;
+            if (erc == 2)
+                return 0;
+            if (erc)
+                return 1;
+        }
+        if (v && v->k == CV_TYPE && v->as.ty)
+            *out = v->as.ty;
+    }
+    return 0;
+}
+
 int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (!e) {
         *out = NULL;
@@ -655,11 +738,26 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     }
     case HX_SIZEOF:
     case HX_ALIGNOF: {
+        const HirTy *ty = e->tyarg, *red = NULL;
         uint64_t n = 0;
-        int rc = e->kind == HX_SIZEOF
-                     ? hir_sizeof(cx->sema, cx->unit, e->pos, e->tyarg, &n)
-                     : hir_alignof(cx->sema, cx->unit, e->pos, e->tyarg, &n);
+        int rc;
 
+        if (size_operand_value(cx, e, &red))
+            return 1;
+        if (red)
+            ty = red;
+        if (ty != e->tyarg && cx->nframes == 0)
+            /* An item-level const initialiser keeps HX_SIZEOF in the HIR and
+               the typer elaborates `tyarg` afterwards; giving it the reduced
+               type keeps `sizeof(type_of(x))` from reporting E308 on the
+               call's own name.  A `fn @` body is interpreted more than once
+               (`s(i32)` and `s(u64)` share its nodes), so it must not be
+               rewritten for one binding: nframes == 0 is the item-level
+               constant being evaluated once, in place. */
+            ((HirExpr *)(void *)e)->tyarg = (HirTy *)ty;
+        rc = e->kind == HX_SIZEOF
+                 ? hir_sizeof(cx->sema, cx->unit, e->pos, ty, &n)
+                 : hir_alignof(cx->sema, cx->unit, e->pos, ty, &n);
         if (rc)
             return 1;
         *out = ctv_int(cx, (int64_t)n, 64, false);
