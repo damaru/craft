@@ -44,6 +44,32 @@ static HirScope *arg_scope(Sema *s, CtCtx *cx, const CtVal *v) {
     return s->ct_defsite;
 }
 
+/* A local or a parameter of a `fn @` body carries the HirTy it was declared
+ * with but no resolved Type: a `fn @` body is interpreted, never typed, so
+ * nothing ever walks its signature (`hir_fn` builds `as.local.ty`; only the
+ * typer fills `->ty`, and the typer does not visit a compile-time body).
+ * `type_of`'s own argument IS typed here, and §5.9 names "a parameter-bound
+ * value" as a valid argument, so resolve the declared type on demand -- the
+ * same Type the typer would give it, and E609 later if that type names an
+ * abstract item parameter.  Walking the built argument covers `type_of(x + 1)`
+ * as well as a bare `type_of(x)`; a node whose def already has a Type is
+ * untouched. */
+static void fill_value_tys(Tc *tc, HirExpr *e) {
+    uint32_t i;
+
+    if (!e)
+        return;
+    if ((e->kind == HX_LOCAL || e->kind == HX_DEF) && e->def &&
+        (e->def->kind == DK_PARAM || e->def->kind == DK_LOCAL) &&
+        !e->def->ty && e->def->as.local.ty)
+        e->def->ty = ty_elab(tc, e->def->as.local.ty, TYOF_LOCAL);
+    fill_value_tys(tc, e->a);
+    fill_value_tys(tc, e->b);
+    fill_value_tys(tc, e->c);
+    for (i = 0; i < e->list.n; i++)
+        fill_value_tys(tc, e->list.v[i]);
+}
+
 static int bi_type_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     const CtVal *v = call->nargs > 0 ? call->args[0] : NULL;
     const Node *node;
@@ -91,6 +117,8 @@ static int bi_type_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     tc->fn = cx->fn;
     tc->no_effect = true;              /* no loan, move, temp or use mode */
     tc_scope_push(tc);
+    fill_value_tys(tc, he);
+
 
     t = check_expr(tc, he, NULL);
     infer_solve(tc->infer);

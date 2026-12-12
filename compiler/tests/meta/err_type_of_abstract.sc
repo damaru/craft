@@ -1,12 +1,10 @@
-// expect: E609 line 18 col 27
-// xfail: unreachable today -- an expansion runs while a body is BUILT, before
-// the typer has given the caller's parameter a type: `x` here has none yet, so
-// the argument reports E399 at its own position instead of the E609 a
-// parameter-typed TY_PARAM would produce.  The E609 check is implemented in
-// ct/meta_typeof.c; it fires the moment a TY_PARAM reaches it, which needs
-// either M4's generic body checking or a caller-local type at build time.
+// expect: E609 line 16 col 27
 // spec/lib/meta.md §5.9: an argument that depends on an abstract item
-// parameter is E609.
+// parameter is E609.  `x: T` has no resolved Type when the expansion builds
+// the argument -- a body is built before the typer types its parameters -- so
+// `type_of` resolves the parameter's declared HirTy itself; the abstract `T`
+// then reaches the E609 check instead of the E399 "has no type yet" that a
+// missing Type produced.
 use m = include("../../std/meta.sc");
 
 fn @probe(e: expr) -> bool {
