@@ -23,6 +23,14 @@ typedef enum CtTokKind {
  * trailing one is ignored). */
 CtVal *ct_tok_new(CtCtx *cx, const Node *node, TokSlice t, int cat, uint32_t hyg, Pos pos);
 
+/* The category an argument's syntax has when its parameter is a bare `token`
+ * (no refinement to read it from): a name the caller wrote is PC_IDENT, a
+ * brace block is PC_BLOCK, and everything else is the neutral PC_EXPR.  Both
+ * argument boundaries (expand_call.c bind_args and interp_call.c make_arg)
+ * use it so `meta.category(e)` reports what the caller wrote instead of the
+ * neutral default.  NULL (a missing argument) is PC_EXPR. */
+int  ct_arg_cat(const Node *arg);
+
 bool ct_tok_is(const CtVal *v);                          /* v is a CV_TOKEN value */
 int  ct_tok_cat(const CtVal *v);                         /* ParseCat stored with the value */
 int  ct_tok_lexkind(const CtVal *v);                     /* TokKind of a sole token, TK_EOF if none */

@@ -8,6 +8,7 @@
 #include "sema/resolve.h"
 #include "sema/scope.h"
 #include "sema/sema.h"
+#include "token_int.h"
 
 /* e20: the one entry that turns a `fn @` call's result into HIR for the
    position that asked.  The interpreter returns a CtVal; a token result is
@@ -27,7 +28,12 @@ bool ct_expand_ctfn_active(void) {
     return g_in_ctfn;
 }
 
-static int cat_class(int c) {
+/* The category rules of the whole compile-time layer.  They are exported
+ * through ct_int.h so that std/meta's `category`/`fits` intrinsics (meta_cat.c)
+ * apply exactly the rules expansion applies: one implementation, no drift.
+ * ct_cat_class groups the categories values may be exchanged within;
+ * ct_cat_fits adds the four asymmetries (ident, block, the two item lists). */
+int ct_cat_class(int c) {
     switch (c) {
     case PC_EXPR: return 1;
     case PC_TYPE: return 2;
@@ -39,7 +45,7 @@ static int cat_class(int c) {
     }
 }
 
-static bool cat_fits(int have, int want) {
+bool ct_cat_fits(int have, int want) {
     if (!have || !want)
         return true;
     if (have == PC_IDENT)
@@ -50,7 +56,7 @@ static bool cat_fits(int have, int want) {
         return true;
     if (want == PC_ITEMS && (have == PC_ITEM || have == PC_ITEMS))
         return true;
-    return cat_class(have) == cat_class(want);
+    return ct_cat_class(have) == ct_cat_class(want);
 }
 
 static int want_cat(int pos) {
@@ -131,7 +137,7 @@ HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
 /* The result category the `fn @` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
-static int declared_cat(Sema *s, HirDef *fn) {
+int ct_declared_cat(Sema *s, HirDef *fn) {
     int c;
 
     if (!fn || !fn->ast || fn->ast->kind != NK_FN || !fn->ast->b)
@@ -164,16 +170,18 @@ static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest,
  * the small table below names the intrinsics whose parameters are syntax.
  * It is deliberately explicit: a name not listed is treated as a value. */
 static bool intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
-    static const struct { const char *fn; uint32_t n; } all_syntax[] = {
-        { "token_kind", 1 }, { "children", 1 }, { "ident_text", 1 },
-        { "literal_text", 1 }, { "text_of", 1 }, { "concat", 1 },
+    static const struct { const char *fn; uint32_t idx; } all_syntax[] = {
+        { "token_kind", 0 }, { "children", 0 }, { "ident_text", 0 },
+        { "literal_text", 0 }, { "text_of", 0 }, { "concat", 0 },
+        { "static_assert", 0 },
+        /* std/meta categories: arg 0 is the token, arg 1 of `fits` is a value
+         * (a Cat), so only the token position is syntax. */
+        { "category", 0 }, { "fits", 0 },
     };
 
     for (size_t k = 0; k < sizeof all_syntax / sizeof all_syntax[0]; k++)
         if (strcmp(all_syntax[k].fn, fn) == 0)
-            return true;
-    if (strcmp(fn, "static_assert") == 0)
-        return i == 0 && !rest;
+            return i == all_syntax[k].idx && !rest;
     return false;
 }
 
@@ -213,7 +221,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                 return 1;
             argv[i] = v;
         } else if (syn) {
-            argv[i] = tok_arg(cx, an, PC_EXPR);
+            argv[i] = tok_arg(cx, an, ct_arg_cat(an));
         } else if (cat != CT_REST_NONE) {
             const Node *pn = ct_arg_node_in(s, an, cat, (int)i);
 
@@ -491,7 +499,7 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
     if (have <= 0)
         pcat = want;
     else {
-        if (!cat_fits(have, want)) {
+        if (!ct_cat_fits(have, want)) {
             sema_diag(s, SEV_ERROR, 605, at, 0,
                       "compile-time function '%s' returns %s but the call is in %s position",
                       fn_name(s, x->fn), ct_parse_cat_name(have), ct_parse_cat_name(want));
@@ -639,7 +647,7 @@ int ct_expand_call(Sema *s, Expansion *x) {
         return 1;
     at = at_of(x);
     want = want_cat(x->pos_kind);
-    qcat = declared_cat(s, x->fn);
+    qcat = ct_declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
     if (bind_args(s, cx, x, x->call, &argv, &nargs))
         return 1;

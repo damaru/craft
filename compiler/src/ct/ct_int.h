@@ -82,6 +82,13 @@ const Node *ct_quote_template(Sema *, CtQuoteCache **, const Node *, int cat, Po
 const Node *ct_quote_parse_toks(Sema *, const Token *, uint32_t ntok, int cat, Pos at, int elem);
 void        ct_quote_error(Sema *, Pos at, int cat, int elem);
 const char *ct_parse_cat_name(int cat);
+/* The category rules (expand_call.c) and the result category a `fn @` declared
+ * (`-> expr`, `-> decl`, ...; 0 when the result type is not a refinement).
+ * std/meta's category/fits intrinsics call the same two functions so a macro
+ * author's decision matches the compiler's own (meta_cat.c, e23). */
+int  ct_cat_class(int cat);
+bool ct_cat_fits(int have, int want);
+int  ct_declared_cat(Sema *, HirDef *fn);
 /* Template splicing (e03).  One CtSpliceBind per `$name`; a template node is
  * cloned with ENV->org and each NK_SPLICE is replaced by the bound value.
  * ENV->cat is the category the template was parsed in; ENV->call is the

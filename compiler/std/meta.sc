@@ -1,6 +1,7 @@
 // std/meta: compile-time reflection and syntax helpers (M2e e17, ISS-140).
 // Each function is an intrinsic the compiler evaluates; see ct/meta_str.c,
-// ct/meta_tok.c, ct/meta_types.c, ct/meta_pos.c and ct/meta_assert.c.
+// ct/meta_tok.c, ct/meta_types.c, ct/meta_pos.c, ct/meta_assert.c and
+// ct/meta_cat.c.
 // The refinement parameters (`expr`, `ident`, ...) and `str(static)` are
 // compiler-provided unit signatures: they are syntax for `fn @` code and
 // compile-time-only types, never lowered to C.
@@ -15,6 +16,25 @@ pub enum ParamKind { Type, Lifetime, Const }
 pub enum TokenKind {
     Ident, Literal, Keyword, Punct, Group,
     Expr, Stmt, Decl, Type, Pattern, Block
+}
+
+// The category of a token: the grammar position its syntax occupies.  The
+// variants mirror the compiler's internal ParseCat values, in that order:
+// PC_EXPR, PC_TYPE, PC_STMT, PC_STMTS, PC_ITEM, PC_ITEMS, PC_BLOCK,
+// PC_PATTERN, PC_IDENT.  `Stmts` is a statement *list* (PC_STMTS), which the
+// compiler groups with PC_STMT but keeps distinct; `None` is the value for a
+// token that carries no category at all: PC_FILE, the internal comma-list
+// categories (arguments, parameters, arm lists, field initialisers, ...) and a
+// token born from a value rather than from written syntax, which has no
+// category until a position gives it one.
+//
+// `category` reports the token's own category and is for messages;
+// `fits` is what a decision must use, because the compiler's compatibility
+// rule is not equality: an identifier fits every category, a block fits an
+// expression, Item and Items fit each other, and "no category" fits
+// everything (an unknown category is not a mismatch).
+pub enum Cat {
+    Expr, Type, Stmt, Stmts, Item, Items, Block, Pattern, Ident, None
 }
 
 pub struct Field   { pub name: str(static), pub id: ident, pub ty: type, pub index: usize, pub is_pub: bool }
@@ -35,6 +55,14 @@ pub fn @token_kind(t: token) -> TokenKind;
 pub fn @children(t: token) -> []token;
 pub fn @ident_text(t: token) -> str(static);
 pub fn @literal_text(t: token) -> str(static);
+
+// Token categories.  `category(e)` is the token's exact category, `fits(e, c)`
+// the compiler's own answer to "may this token stand where a C is wanted",
+// and `cat_name(c)` the spelling for a diagnostic:
+//   error(concat("expected an expression, found ", cat_name(category(e))));
+pub fn @category(t: token) -> Cat;
+pub fn @fits(t: token, c: Cat) -> bool;
+pub fn @cat_name(c: Cat) -> str(static);
 
 pub fn @column() -> u32;
 pub fn @text_of(e: token) -> str(static);

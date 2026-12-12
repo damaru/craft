@@ -70,7 +70,7 @@ static bool is_meta_unit(const char *rel) {
     return p && (p == rel || p[-1] == '/') && p[11] == 0;
 }
 
-static HirDef *meta_decl(Sema *s, const char *name) {
+HirDef *ct_meta_decl(Sema *s, const char *name) {
     Sym sym = intern(s->in, name, strlen(name));
 
     for (uint32_t i = 0; i < s->nmods; i++) {
@@ -131,7 +131,7 @@ static HirTy *hty_ty(Sema *s, Pos at, const Type *ty) {
 static CtVal *mk_enum(CtCtx *cx, const char *decl_name, uint32_t variant) {
     CtVal *v = ctv_new(cx, CV_ENUM);
 
-    v->as.agg.def = meta_decl(cx->sema, decl_name);
+    v->as.agg.def = ct_meta_decl(cx->sema, decl_name);
     v->as.agg.variant = variant;
     v->as.agg.n = 0;
     v->as.agg.v = NULL;
@@ -390,7 +390,7 @@ static int bi_type_name(CtCtx *cx, const CtCall *call, CtVal *out) {
 
 static CtVal *field_value(CtCtx *cx, HirDef *fdef, const Type *ft, const HirTy *ht,
                           uint32_t idx, bool is_pub, Pos at) {
-    CtVal *s = mk_struct(cx, meta_decl(cx->sema, "Field"), 5);
+    CtVal *s = mk_struct(cx, ct_meta_decl(cx->sema, "Field"), 5);
 
     *agg_at(s, 0) = *mk_str_val(cx, sym_text(cx->sema, fdef->name),
                                 strlen(sym_text(cx->sema, fdef->name)));
@@ -490,7 +490,7 @@ static void prim_width(TyCtx *tc, const Type *u, int *bits, bool *sgn) {
 
 static CtVal *variant_value(CtCtx *cx, const HirDef *en, uint32_t idx, HirDef *vdef,
                             const TyHost *h, const Type *adt, Pos at) {
-    CtVal *s = mk_struct(cx, meta_decl(cx->sema, "Variant"), 5);
+    CtVal *s = mk_struct(cx, ct_meta_decl(cx->sema, "Variant"), 5);
     CtVal *payload;
     uint32_t np = h ? h->variant_nfields(h->self, adt, idx) : vdef->as.variant.payload.n;
     uint64_t disc = idx;
@@ -663,7 +663,7 @@ static int bi_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     slice = mk_slice(cx, ps->n);
     for (uint32_t i = 0; i < ps->n; i++) {
         HirDef *p = ps->v[i];
-        CtVal *s = mk_struct(cx, meta_decl(cx->sema, "Param"), 4);
+        CtVal *s = mk_struct(cx, ct_meta_decl(cx->sema, "Param"), 4);
         HirTy *sym_ht;
         const char *name = sym_text(cx->sema, p->name);
 

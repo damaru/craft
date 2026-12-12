@@ -37,6 +37,21 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
             if (ct_eval_expr_ct(cx, fn->as.fn.body->tail, &tail))
                 rc = 1;
         }
+        /* A `fn @` whose result type is a refinement (`-> decl`, `-> stmt`,
+         * `-> expr`, ...) yields a token of that category -- the rule the
+         * expansion driver applies (ct_declared_cat).  Stamping it here too lets
+         * a `fn @` inspect a helper's result (meta.category), which the
+         * driver path cannot: it parses the token immediately. */
+        if (tail && tail->k == CV_TOKEN && tail->as.tok.cat <= 0) {
+            int rcat = ct_declared_cat(cx->sema, fn);
+
+            if (rcat > 0) {
+                CtVal *c = ctv_copy(cx, tail);
+
+                c->as.tok.cat = rcat;
+                tail = c;
+            }
+        }
         *out = tail;
     }
     cx->returned = saved_ret;
@@ -287,7 +302,7 @@ static int tok_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) 
     const CtVal *v = NULL;
 
     if (!e) {
-        *out = ct_syntax_tok(cx, NULL, cat == CT_REST_TOKEN ? 0 : cat, 0, call);
+        *out = ct_syntax_tok(cx, NULL, cat, 0, call);
         return 0;
     }
     switch (e->kind) {
@@ -318,7 +333,7 @@ static int tok_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) 
     default:
         break;
     }
-    *out = ct_syntax_tok(cx, e->ast, cat == CT_REST_TOKEN ? 0 : cat, e->hyg, e->pos);
+    *out = ct_syntax_tok(cx, e->ast, cat, e->hyg, e->pos);
     return 0;
 }
 
@@ -346,7 +361,7 @@ static int make_arg(CtCtx *cx, HirDef *p, HirExpr *e, Pos call, bool intrinsic,
         return type_arg(cx, e, call, out);
     cat = param_cat(cx->sema, p);
     if (cat == CT_REST_TOKEN)
-        return tok_arg(cx, e, cat, call, out);
+        return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), call, out);
     if (cat != CT_REST_NONE && !intrinsic)
         return tok_arg(cx, e, cat, call, out);
     return eval_arg(cx, e, out);
@@ -358,7 +373,8 @@ static int rest_elem(CtCtx *cx, int cat, HirExpr *e, uint32_t idx, const CtVal *
     const Node *nd;
 
     if (cat == CT_REST_TOKEN)
-        return tok_arg(cx, e, cat, e ? e->pos : (Pos){ 0, 0 }, out);
+        return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), e ? e->pos : (Pos){ 0, 0 },
+                       out);
     nd = ct_arg_node_in(cx->sema, e ? e->ast : NULL, cat, (int)idx);
     if (!nd)
         return 1;

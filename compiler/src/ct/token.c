@@ -117,6 +117,18 @@ CtVal *ct_tok_new(CtCtx *cx, const Node *node, TokSlice t, int cat, uint32_t hyg
     return v;
 }
 
+int ct_arg_cat(const Node *arg) {
+    const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
+
+    if (!n)
+        return PC_EXPR;
+    if (n->kind == NK_IDENT)
+        return PC_IDENT;                  /* a name fits every category */
+    if (n->kind == NK_BLOCK && !(n->flags & NF_PAREN))
+        return PC_BLOCK;                  /* a block literal is an expression */
+    return PC_EXPR;
+}
+
 bool ct_tok_is(const CtVal *v) {
     return v && v->k == CV_TOKEN;
 }
