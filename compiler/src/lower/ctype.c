@@ -207,7 +207,12 @@ static Decl ptr_apply(Cw *w, Decl d) {
             r.post = s_cat2(w, ")", d.post);
         }
     } else {
-        r.pre = s_cat2(w, "*", d.pre ? d.pre : "");
+        /* Everything to the left of the name is a prefix of it, so a new
+           pointer level goes immediately before the name — appended, not
+           prepended.  That is invisible while `pre` is a run of `*`, and it is
+           what keeps a qualifier attached to the level it belongs to:
+           ptr(const(ptr(T))) is `T * const *`, not `T ** const`. */
+        r.pre = s_cat2(w, d.pre ? d.pre : "", "*");
         r.post = d.post ? d.post : "";
     }
     return r;
@@ -397,12 +402,33 @@ static Decl decl_of(Cw *w, const Type *t) {
     case TY_PTR:
         d = decl_of(w, t->elem);
         return d.base ? ptr_apply(w, d) : none;
-    case TY_CONST:
+    case TY_CONST: {
+        const char *star;
+
         d = decl_of(w, t->elem);
         if (d.base == NULL)
             return none;
-        d.base = s_cat2(w, "const ", d.base);
+        /* LH-H8: `const` qualifies the object the declarator names.  When the
+           element's declarator already carries a pointer (`pre`), that object
+           is the pointer, so the qualifier belongs after its `*`:
+           ptr(const(ptr(T))) is `T * const *`, not `const T **` — the latter
+           is a pointer to pointer to const T, a different type that C would
+           accept silently.  With no `*` to attach to, the base specifier is
+           the named object: ptr(const(T)) is `const T *`.  (const(T) is E315
+           anywhere else, so these two are the only shapes that reach here;
+           the paren form `(*` covers a const function-pointer element.) */
+        star = (d.pre != NULL) ? strchr(d.pre, '*') : NULL;
+        if (star == NULL) {
+            d.base = s_cat2(w, "const ", d.base);
+        } else {
+            /* The element has a pointer in its declarator, so the object being
+               qualified is that pointer, and the qualifier belongs at the end
+               of the declarator prefix (immediately before the name) where a
+               later pointer level is appended after it. */
+            d.pre = s_cat2(w, d.pre, " const ");
+        }
         return d;
+    }
     case TY_OWN:
     case TY_GC:
         if (cw_once(w, "ctype:own"))
@@ -455,7 +481,13 @@ static char *assemble(Cw *w, Decl d, const char *name) {
     } else if (d.post && d.post[0]) {
         b_putc(&b, ' ');
         b_puts(&b, d.post);
-    }    return b_done(&b);
+    }
+    /* A qualifier is emitted with the space it needs before the name
+       ("const "), which is a trailing space when there is no name: a type name
+       never keeps one. */
+    if (nm[0] == 0 && b.n > 0 && b.p[b.n - 1] == ' ')
+        b.p[--b.n] = 0;
+    return b_done(&b);
 }
 
 const char *ctype_of(Cw *w, const Type *t) {
