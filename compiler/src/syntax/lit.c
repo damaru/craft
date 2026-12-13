@@ -3,20 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-bool lit_int_fits(const Node *n, unsigned bits, bool is_signed) {
-    if (bits >= 64)
-        return true;
-    if (is_signed)
-        return n->val <= (1ULL << (bits - 1)) - 1;
-    return n->val <= (1ULL << bits) - 1;
-}
-
-bool lit_int_fits_neg(const Node *n, unsigned bits) {
-    if (bits >= 64)
-        return true;
-    return n->val <= (1ULL << (bits - 1));
-}
-
 double lit_float_value(const Ast *ast, const Node *n) {
     return strtod(node_text(ast, n->name), NULL);
 }

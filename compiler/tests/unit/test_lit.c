@@ -16,21 +16,6 @@ int main(void) {
     memset(&n, 0, sizeof n);
     n.kind = NK_INT;
     n.val = 42;
-    CHECK(lit_int_fits(&n, 8, false));
-    CHECK(lit_int_fits(&n, 6, false));
-    CHECK(!lit_int_fits(&n, 5, false));
-    CHECK(lit_int_fits(&n, 8, true));
-    n.val = 200;
-    CHECK(!lit_int_fits(&n, 8, true));
-    CHECK(lit_int_fits(&n, 8, false));
-    n.val = 128;
-    CHECK(lit_int_fits_neg(&n, 8));
-    n.val = 129;
-    CHECK(!lit_int_fits_neg(&n, 8));
-    n.val = 255;
-    CHECK(lit_int_fits(&n, 8, false));
-    n.val = 256;
-    CHECK(!lit_int_fits(&n, 8, false));
 
     fix_open(&f, "x");
     n.name = intern(f.in, "3.5", 3);
