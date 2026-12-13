@@ -116,14 +116,25 @@ static const Type *check_sliceop(Tc *tc, HirExpr *e, const Expect *ex) {
 
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *t;
+    bool u0;
 
     if (!e->block)
         return e->ty = tc_err(tc, e->pos, E_399,
                               "block expression has no block");
+    /* An `unsafe { ... }` block is typed with the safety context its own
+       tokens carry (Q58, §12.2), and the context stops at the closing brace.
+       The statement form is HS_UNSAFE, which sets it in check_stmt; a
+       statement or tail `unsafe { ... }` arrives here as an HX_BLOCK instead
+       (parse_stmt builds NK_EXPR_STMT/NK_UNSAFE, and hir_build_expr lowers
+       that to a block), so this is the site that must restore it (ST-M5). */
+    u0 = tc->in_unsafe;
+    if (e->flags2 & (uint32_t)F2_UNSAFE_BLOCK)
+        tc->in_unsafe = true;
     /* The returned type is the block's type; the node itself must carry it too,
        or hir_verify_core aborts on an untyped reachable expression (this bit
        `if` branches and any braced value). */
     t = check_block(tc, e->block, ex);
+    tc->in_unsafe = u0;
     if (t)
         e->ty = t;
     return e->ty;

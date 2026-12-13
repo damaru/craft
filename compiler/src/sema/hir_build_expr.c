@@ -8,6 +8,7 @@
 #include "ast_view.h"
 #include "scope.h"
 #include "hir_int.h"
+#include "sema/hir_core.h"
 #include "ct/ct.h"
 #include "ct/expand_call.h"
 #include "syntax/parser.h"
@@ -367,16 +368,25 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, HX_BLOCK, n);
         e->block = hir_block(s, sc, n);
         return e;
-    case NK_UNSAFE:
+    case NK_UNSAFE: {
         /* An `unsafe { ... }` in expression or block-tail position is a block
            that happens to be trusted: the safety context belongs to the
            tokens, not to the HIR shape (Q58). Its statements live in slot b,
            where the statement form reads them too; this node has no `.list`,
            so handing it to hir_block produced an empty block and the
-           expansion silently lost its body. */
-        if (n->b == NULL)
-            return mk(s, HX_BLOCK, n);
-        return hir_expr(s, sc, seq, n->b);
+           expansion silently lost its body.
+
+           The context has to survive into the HIR: check_block_expr reads
+           F2_UNSAFE_BLOCK to set tc->in_unsafe while it walks the block.
+           Without it the block was typed with the context clear and every
+           unsafe operation written inside it was rejected (ST-M5). */
+        HirExpr *u = n->b == NULL ? mk(s, HX_BLOCK, n)
+                                  : hir_expr(s, sc, seq, n->b);
+
+        if (u)
+            u->flags2 |= (uint32_t)F2_UNSAFE_BLOCK;
+        return u;
+    }
     case NK_SIZEOF:
     case NK_ALIGNOF:
         e = mk(s, n->kind == NK_SIZEOF ? HX_SIZEOF : HX_ALIGNOF, n);

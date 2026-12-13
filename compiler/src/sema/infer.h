@@ -21,6 +21,13 @@ typedef struct Oblig {
     const void *req;                  /* OB_REQ: requirement decl */
     uint64_t mag; bool neg;           /* OB_INT_RANGE */
     void *node;                       /* HirExpr* to patch on solve */
+    /* Safety context of the tokens that created the obligation (Q58, §12.2).
+       An obligation is solved after the walk that queued it, long after the
+       `unsafe { ... }` block it may have been written in has been left, so
+       re-reading tc->in_unsafe at solve time answers a question about a
+       different place in the program.  Set by the creator, never by the
+       solver; zero (false) for every kind that does not care. */
+    bool in_unsafe;
 } Oblig;
 typedef ObResult (*ObHandler)(Infer *in, Oblig *o, void *user);
 void infer_set_handler(Infer *in, ObKind k, ObHandler h, void *user);   /* typer: field/method; M4: OB_REQ */

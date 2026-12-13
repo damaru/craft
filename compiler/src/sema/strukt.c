@@ -202,7 +202,10 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
             e->ty = ty_err_of(tc);
         return OBR_FAILED;
     }
-    if (via_ptr && !tc->in_unsafe) {
+    /* The obligation carries the safety context it was written in (o->in_unsafe,
+       set by defer_field); tc->in_unsafe is only the context of the walk that
+       happens to be solving it, and by now that walk has left the block. */
+    if (via_ptr && !o->in_unsafe && !tc->in_unsafe) {
         if (e) {
             e->ty = ty_err_of(tc);
             tc_err(tc, o->at, E_400,
@@ -240,6 +243,7 @@ static const Type *defer_field(Tc *tc, HirExpr *e, const Type *base) {
     o.b = want;
     o.name = e->name;
     o.node = e;
+    o.in_unsafe = tc->in_unsafe;   /* Q58: the context of the tokens, not of the solver */
     infer_set_handler(tc->infer, OB_HAS_FIELD, field_ob, tc);
     infer_defer(tc->infer, &o);
     return e->ty = want;
