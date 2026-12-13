@@ -3,6 +3,7 @@
 #include "harness.h"
 
 #include "base.h"
+#include "intern.h"
 #include "strbuf.h"
 #include "vec.h"
 
@@ -103,6 +104,17 @@ static void sb_null_source(void) {
     sb_free(&b);
 }
 
+/* A name longer than UINT32_MAX bytes cannot be stored: Sym and Ent.len are
+   uint32_t.  The check runs before the bytes are hashed, so a caller that
+   names a length no buffer can hold is reported instead of read out of
+   bounds. */
+static void intern_name_too_long(void) {
+    Interner *in = intern_new();
+
+    (void)intern(in, "abc", (size_t)UINT32_MAX + 1);
+    intern_free(in);
+}
+
 /* The capacity that does fit is still a power-of-two capacity >= need. */
 static void cap_grow_ok(void) {
     CHECK_EQ_U64(base_cap_grow(0, 1, 4, "t"), 8);
@@ -121,6 +133,7 @@ int main(void) {
     CHECK(aborts_with(calloc_n_wrap, "srcmap line table: allocation size overflow"));
     CHECK(aborts_with(realloc_n_wrap, "vec: allocation size overflow"));
     CHECK(aborts_with(sb_null_source, "strbuf: NULL source with a non-zero length"));
+    CHECK(aborts_with(intern_name_too_long, "intern: name longer than UINT32_MAX bytes"));
     cap_grow_ok();
     TEST_MAIN_END()
 }

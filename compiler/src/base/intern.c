@@ -59,13 +59,17 @@ static void tab_grow(Interner *in) {
     in->tcap = ncap;
 }
 
-Sym intern(Interner *in, const char *s, size_t n) {
-    uint32_t h = fnv1a(s, n);
-    uint32_t mask = in->tcap - 1;
-    for (uint32_t i = h & mask; in->tab[i]; i = (i + 1) & mask) {
-        const Ent *e = &in->ents[in->tab[i]];
-        if (e->hash == h && e->len == n && (n == 0 || memcmp(e->p, s, n) == 0))
-            return in->tab[i];
+/* Both halves of the table index are uint32_t (Sym and Ent.len), so a name of
+   more than UINT32_MAX bytes and a symbol number past UINT32_MAX are both
+   unrepresentable.  Neither is reachable from a source file that exists, but
+   truncating rather than reporting would be silent: (uint32_t)n stores a
+   length that never compares equal again, and in->n past UINT32_MAX wraps the
+   Sym to 0, which means "no symbol", so the next name reuses a live symbol and
+   name resolution answers with the wrong name.  Report both. */
+static void intern_put(Interner *in, uint32_t h, const char *s, size_t n) {
+    if (in->n > UINT32_MAX) {
+        fputs("intern: symbol space exhausted (more than UINT32_MAX names)\n", stderr);
+        abort();
     }
     if (in->n * 4 > (size_t)in->tcap * 3)
         tab_grow(in);
@@ -78,7 +82,28 @@ Sym intern(Interner *in, const char *s, size_t n) {
     e->len = (uint32_t)n;
     e->hash = h;
     tab_put(in->tab, in->tcap - 1, h, (uint32_t)in->n);
-    return (Sym)in->n++;
+    in->n++;
+}
+
+Sym intern(Interner *in, const char *s, size_t n) {
+    uint32_t h;
+    uint32_t mask;
+
+    /* Checked before the bytes are touched: fnv1a would read n bytes from a
+       buffer that cannot be that long. */
+    if (n > UINT32_MAX) {
+        fputs("intern: name longer than UINT32_MAX bytes\n", stderr);
+        abort();
+    }
+    h = fnv1a(s, n);
+    mask = in->tcap - 1;
+    for (uint32_t i = h & mask; in->tab[i]; i = (i + 1) & mask) {
+        const Ent *e = &in->ents[in->tab[i]];
+        if (e->hash == h && e->len == n && (n == 0 || memcmp(e->p, s, n) == 0))
+            return in->tab[i];
+    }
+    intern_put(in, h, s, n);
+    return (Sym)(in->n - 1);
 }
 
 const char *intern_str(const Interner *in, Sym s, size_t *len) {
