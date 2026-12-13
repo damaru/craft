@@ -20,7 +20,7 @@ const Node *p_if(Parser *p) {
     return p_end(p, n);
 }
 
-static const Node *p_arm(Parser *p) {
+const Node *p_arm(Parser *p) {
     const Token *t = p_peek(p);
     Node *n = p_node(p, NK_ARM, t);
 

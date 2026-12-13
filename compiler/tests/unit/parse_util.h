@@ -14,7 +14,7 @@
 #include "syntax/parser.h"
 
 /* Parses SRC in category CAT and returns the dump (caller frees). */
-static char *parse_dump(const char *src, ParseCat cat, unsigned opts) {
+static inline char *parse_dump(const char *src, ParseCat cat, unsigned opts) {
     Arena *a = arena_new();
     Interner *in = intern_new();
     SrcMap *m = srcmap_new();
@@ -50,7 +50,7 @@ static char *parse_dump(const char *src, ParseCat cat, unsigned opts) {
 
 /* Parses SRC and reports the first error code and position; returns nonzero
  * when a diagnostic was reported. */
-static int parse_err(const char *src, ParseCat cat, int *code, int *line, int *col) {
+static inline int parse_err(const char *src, ParseCat cat, int *code, int *line, int *col) {
     Arena *a = arena_new();
     Interner *in = intern_new();
     SrcMap *m = srcmap_new();
@@ -100,6 +100,36 @@ static int parse_err(const char *src, ParseCat cat, int *code, int *line, int *c
     intern_free(in);
     arena_free(a);
     return *code != 0;
+}
+
+/* Number of error diagnostics a parse of SRC reports. */
+static inline int parse_nerr(const char *src, ParseCat cat) {
+    Arena *a = arena_new();
+    Interner *in = intern_new();
+    SrcMap *m = srcmap_new();
+    Diags *d = diags_new(m);
+    Ast *ast = ast_new(a, in, m, d);
+    FileId f = srcmap_add(m, "t.sc", src, strlen(src));
+    ParseOpts po;
+    int n;
+
+    memset(&po, 0, sizeof po);
+    po.splices = true;
+    if (cat == PC_FILE) {
+        parse_file(ast, f, &po);
+    } else {
+        unsigned nerr = 0;
+        TokVec tv = lex_file(ast, f, &nerr);
+
+        parse_tokens(ast, tv.v, tv.n, cat, 0, &po);
+    }
+    n = (int)diags_count(d, SEV_ERROR);
+    ast_free(ast);
+    diags_free(d);
+    srcmap_free(m);
+    intern_free(in);
+    arena_free(a);
+    return n;
 }
 
 #define CHECK_DUMP(src, cat, expected) do { \

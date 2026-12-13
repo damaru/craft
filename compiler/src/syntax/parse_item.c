@@ -31,11 +31,13 @@ static bool generics_ahead(Parser *p) {
            ((t3->kind == TK_KW && t3->id == KW_TYPE) || lifetime_word(p, t3));
 }
 
-NodeList p_params(Parser *p) {
+/* The comma list inside a parameter group, without the parentheses.  It is
+ * shared with parse_tokens' PC_PARAMS, where the tokens of a splice arrive as
+ * a bare list (Q152), so the two readings cannot drift apart. */
+NodeList p_param_list(Parser *p) {
     NodeBuf out = { 0 };
 
-    p_expect(p, P_LPAREN);
-    if (!p_at(p, P_RPAREN))
+    if (!p_at(p, P_RPAREN) && p_peek(p)->kind != TK_EOF)
         for (;;) {
             const Token *t = p_peek(p);
             Node *pa = p_node(p, NK_PARAM, t);
@@ -90,8 +92,16 @@ NodeList p_params(Parser *p) {
                 break;
             }
         }
-    p_expect(p, P_RPAREN);
     return p_freeze(p, &out);
+}
+
+NodeList p_params(Parser *p) {
+    NodeList out;
+
+    p_expect(p, P_LPAREN);
+    out = p_param_list(p);
+    p_expect(p, P_RPAREN);
+    return out;
 }
 
 const Node *p_fn(Parser *p, bool pub) {
@@ -623,6 +633,36 @@ const Node *p_gparam(Parser *p) {
     return p_end(p, n);
 }
 
+/* One constraint of a where clause: `T: R` (kept as R(T) with NF_SUGAR) or
+ * `R(args)`.  Shared with parse_tokens' PC_CONSTRAINTS (Q152). */
+const Node *p_constraint(Parser *p) {
+    const Token *ct = p_peek(p);
+    Node *c;
+
+    if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+        p_peekn(p, 1)->id == P_COLON) {
+        NodeBuf args = { 0 };
+        Node *ty;
+
+        c = p_node(p, NK_CONSTRAINT, ct);
+        c->flags |= NF_SUGAR;
+        p_take(p);
+        p_take(p);
+        c->a = p_path(p);
+        ty = p_node(p, NK_IDENT, ct);
+        ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
+                          strlen(node_text(p->ast, ct->sym)));
+        p_buf_push(p, &args, p_end(p, ty));
+        c->list = p_freeze(p, &args);
+    } else {
+        c = p_node(p, NK_CONSTRAINT, ct);
+        c->a = p_path(p);
+        if (p_at(p, P_LPAREN))
+            c->list = p_type_args(p);
+    }
+    return p_end(p, c);
+}
+
 const Node *p_where(Parser *p) {
     const Token *t;
     Node *n;
@@ -632,31 +672,7 @@ const Node *p_where(Parser *p) {
         return NULL;
     t = p_take(p);
     for (;;) {
-        const Token *ct = p_peek(p);
-        Node *c;
-
-        if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
-            p_peekn(p, 1)->id == P_COLON) {
-            NodeBuf args = { 0 };
-            Node *ty;
-
-            c = p_node(p, NK_CONSTRAINT, ct);
-            c->flags |= NF_SUGAR;
-            p_take(p);
-            p_take(p);
-            c->a = p_path(p);
-            ty = p_node(p, NK_IDENT, ct);
-            ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
-                              strlen(node_text(p->ast, ct->sym)));
-            p_buf_push(p, &args, p_end(p, ty));
-            c->list = p_freeze(p, &args);
-        } else {
-            c = p_node(p, NK_CONSTRAINT, ct);
-            c->a = p_path(p);
-            if (p_at(p, P_LPAREN))
-                c->list = p_type_args(p);
-        }
-        p_buf_push(p, &cs, p_end(p, c));
+        p_buf_push(p, &cs, p_constraint(p));
         if (!p_accept(p, P_COMMA))
             break;
     }

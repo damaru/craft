@@ -371,6 +371,13 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
     p_rec_pop(&p, &top);
     free_parser(&p);
     arena_free(p.tmp);
+    /* The contract in parser.h: NULL after reporting every syntax error.  A
+       partially recovered tree carries NK_ERROR nodes, and a caller that
+       walks it reports cascading nonsense about code that was never parsed
+       (SY-C2: `import util;` produced E114 and then E200 "unresolved name
+       'util'" because sema read the partial tree). */
+    if (p.nerr > 0)
+        return NULL;
     return file;
 }
 
@@ -380,16 +387,117 @@ const Node *parse_buffer(Ast *ast, const char *path, const char *text, size_t le
     return parse_file(ast, f, o);
 }
 
+/* One element of a Q152 list position.  The categories that name a whole
+ * list (PC_PARAMS, PC_CONSTRAINTS, PC_ARMS) are handled by their own arms in
+ * parse_cat because each element there consumes more than one token and some
+ * carry their own separator. */
+static const Node *list_elem(Parser *p, ParseCat cat) {
+    switch (cat) {
+    case PC_ARGS:
+        return p_arg_term(p);
+    case PC_TYPE_ARGS:
+        return p_type_arg(p);
+    case PC_FIELD_INITS: {
+        const Token *t = p_peek(p);
+        Node *f = p_node(p, NK_FIELD_INIT, t);
+
+        f->name = p_ident(p);
+        p_expect(p, P_COLON);
+        f->a = p_expr(p);
+        return p_end(p, f);
+    }
+    case PC_ARRAY_ELEMS:
+    case PC_TUPLE_ELEMS:
+        return p_expr(p);
+    default:
+        p_fail(p, E_114, p_peek(p), "parser not implemented for this category");
+    }
+}
+
+static const Node *seq_node(Parser *p, const Token *start, NodeList list) {
+    Node *n = p_node(p, NK_SEQ, start);
+
+    n->list = list;
+    return p_end(p, n);
+}
+
+/* A comma-separated list of list_elem readings: `a, b, c`, with an optional
+ * trailing comma.  The list may be empty. */
+static const Node *parse_list(Parser *p, ParseCat cat) {
+    const Token *t = p_peek(p);
+    NodeBuf elems = { 0 };
+
+    while (p_peek(p)->kind != TK_EOF) {
+        uint32_t start = p->i;
+
+        p_buf_push(p, &elems, list_elem(p, cat));
+        if (p->i == start)
+            break;
+        if (!p_accept(p, P_COMMA))
+            break;
+    }
+    return seq_node(p, t, p_freeze(p, &elems));
+}
+
 static const Node *parse_cat(Parser *p, ParseCat cat) {
     switch (cat) {
     case PC_FILE:
         return p_file(p);
+    case PC_ITEM:
+        return p_item(p);
     case PC_EXPR:
         return p_expr(p);
     case PC_TYPE:
         return p_type(p);
-    case PC_STMT:
-        return p_stmt(p);
+    case PC_STMT: {
+        /* A statement reading takes the whole token run: a quote body that
+           holds several statements (`-> stmt` at statement position) used to
+           yield the first one and drop the rest without a word.  One statement
+           stays that statement; several become an NK_SEQ, which is what the
+           statement position builds (ct/expand_call.c build_stmts). */
+        const Token *t = p_peek(p);
+        NodeBuf stmts = { 0 };
+
+        for (;;) {
+            uint32_t start = p->i;
+            const Node *st = p_stmt(p);
+
+            if (st)
+                p_buf_push(p, &stmts, st);
+            if (p->i == start || p_peek(p)->kind == TK_EOF)
+                break;
+        }
+        if (stmts.n == 1)
+            return stmts.v[0];
+        return seq_node(p, t, p_freeze(p, &stmts));
+    }
+    case PC_PARAMS:
+        return seq_node(p, p_peek(p), p_param_list(p));
+    case PC_CONSTRAINTS: {
+        const Token *t = p_peek(p);
+        NodeBuf cs = { 0 };
+
+        while (p_peek(p)->kind != TK_EOF) {
+            p_buf_push(p, &cs, p_constraint(p));
+            if (!p_accept(p, P_COMMA))
+                break;
+        }
+        return seq_node(p, t, p_freeze(p, &cs));
+    }
+    case PC_ARMS: {
+        const Token *t = p_peek(p);
+        NodeBuf arms = { 0 };
+
+        while (p_peek(p)->kind != TK_EOF)
+            p_buf_push(p, &arms, p_arm(p));
+        return seq_node(p, t, p_freeze(p, &arms));
+    }
+    case PC_ARGS:
+    case PC_TYPE_ARGS:
+    case PC_FIELD_INITS:
+    case PC_ARRAY_ELEMS:
+    case PC_TUPLE_ELEMS:
+        return parse_list(p, cat);
     case PC_ITEMS: {
         const Token *t = p_peek(p);
         Node *n = p_node(p, NK_SEQ, t);
@@ -490,8 +598,16 @@ const Node *parse_tokens(Ast *ast, const Token *v, uint32_t n, ParseCat cat, Ori
     }
     check_brackets(&p);
     out = parse_cat(&p, cat);
+    /* parse_tokens reads a token stream, not a file, so nothing else checks
+       that the reading took the whole input: without this test `1 2` parsed
+       as the expression `1` and the second element vanished (callers such as
+       splice_seq.c had to re-test the span themselves). */
+    if (out && p_peek(&p)->kind != TK_EOF)
+        p_unexpected(&p, "end of input");
     p_rec_pop(&p, &top);
     free_parser(&p);
     arena_free(p.tmp);
+    if (p.nerr > 0)
+        return NULL;
     return out;
 }
