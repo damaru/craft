@@ -100,23 +100,22 @@ static void add_dep(const Type *t, void *ud) {
     deps->n++;
 }
 
-/* The by-value aggregates embedded in one definition (fields of a struct or
-   union, payloads of an enum variant). */
-static Aggs aggs_of(EmitCx *cx, const Agg *a, uint32_t max) {
-    const TyHost *h = host_of(cx);
-    Aggs deps;
-    uint32_t flags, i, j;
+static void dep_count(const Type *t, void *ud) {
+    (void)t;
+    (*(uint32_t *)ud)++;
+}
 
-    deps.v = arena_alloc(cx->arena, (size_t)(max ? max : 1) * sizeof *deps.v);
-    deps.n = 0;
-    if (h == NULL)
-        return deps;
-    flags = h->flags ? h->flags(h->self, a->ty->decl, NULL) : 0;
+/* Walk the by-value field types of one definition, handing each embedded
+   aggregate to `visit`. */
+static void aggs_walk(EmitCx *cx, const Agg *a, const TyHost *h, uint32_t flags,
+                      void (*visit)(const Type *, void *), void *ud) {
+    uint32_t i, j;
+
     if (flags & (ADF_STRUCT | ADF_UNION)) {
         uint32_t n = h->nfields ? h->nfields(h->self, a->ty) : 0;
 
         for (i = 0; i < n; i++)
-            dep_walk(cx, h->field(h->self, a->ty, i), add_dep, &deps, 0);
+            dep_walk(cx, h->field(h->self, a->ty, i), visit, ud, 0);
     } else if (flags & ADF_ENUM) {
         uint32_t nv = h->nvariants ? h->nvariants(h->self, a->ty->decl) : 0;
 
@@ -124,9 +123,31 @@ static Aggs aggs_of(EmitCx *cx, const Agg *a, uint32_t max) {
             uint32_t nf = h->variant_nfields ? h->variant_nfields(h->self, a->ty, i) : 0;
 
             for (j = 0; j < nf; j++)
-                dep_walk(cx, h->variant_field(h->self, a->ty, i, j), add_dep, &deps, 0);
+                dep_walk(cx, h->variant_field(h->self, a->ty, i, j), visit, ud, 0);
         }
     }
+}
+
+/* The by-value aggregates embedded in one definition (fields of a struct or
+   union, payloads of an enum variant).  A field may name an imported or
+   prelude ADT, which is not one of this unit's aggregates, so the unit's
+   aggregate count is not a bound on the dependencies: count the visits first
+   and size the vector for them (LE-C5).  `add_dep` deduplicates, so the visit
+   count can only be larger than the number of entries stored. */
+static Aggs aggs_of(EmitCx *cx, const Agg *a) {
+    const TyHost *h = host_of(cx);
+    Aggs deps;
+    uint32_t flags, visits = 0;
+
+    deps.v = NULL;
+    deps.n = 0;
+    if (h == NULL)
+        return deps;
+    flags = h->flags ? h->flags(h->self, a->ty->decl, NULL) : 0;
+    aggs_walk(cx, a, h, flags, dep_count, &visits);
+    deps.v = arena_alloc(cx->arena,
+                         (size_t)(visits ? visits : 1) * sizeof *deps.v);
+    aggs_walk(cx, a, h, flags, add_dep, &deps);
     return deps;
 }
 
@@ -161,7 +182,7 @@ static void topo_visit(Topo *tp, uint32_t idx) {
         return;
     }
     tp->state[idx] = AG_ACTIVE;
-    deps = aggs_of(tp->cx, &tp->aggs->v[idx], tp->aggs->n);
+    deps = aggs_of(tp->cx, &tp->aggs->v[idx]);
     for (i = 0; i < deps.n; i++) {
         int j = find_agg(tp->aggs, deps.v[i].ty);
 
