@@ -82,14 +82,27 @@ static inline const HirDef *const *lv_fn_params(const HirDef *fn, uint32_t *n) {
     return (const HirDef *const *)fn->as.fn.params.v;
 }
 
+/* `as.fn` is a member of HirDef's union, so every accessor of it has to know
+   the def really is a function: reading `as.fn.body` off a struct def lands on
+   `as.agg.align`, and a `pragma(align(N))` then makes the struct look like a
+   function with a body (which is how the foreign-include scan used to SEGV).
+   DK_CTFN and DK_FOREIGN_FN share the same fn payload. */
+static inline bool lv_def_has_fn_payload(const HirDef *d) {
+    DefKind k = lv_def_kind(d);
+
+    return k == DK_FN || k == DK_CTFN || k == DK_METHOD ||
+           k == DK_FOREIGN_FN;
+}
+
 /* The declared result type.  The typed HIR keeps it as an HirTy; the checked
    Type it elaborated to is the one the emitter spells. */
 static inline const Type *lv_fn_result(const HirDef *fn) {
-    return (fn && fn->as.fn.ret) ? fn->as.fn.ret->ty : NULL;
+    return (lv_def_has_fn_payload(fn) && fn->as.fn.ret) ? fn->as.fn.ret->ty
+                                                       : NULL;
 }
 
 static inline const HirBlock *lv_fn_body(const HirDef *fn) {
-    return fn ? fn->as.fn.body : NULL;
+    return lv_def_has_fn_payload(fn) ? fn->as.fn.body : NULL;
 }
 
 static inline uint32_t lv_fn_flags2(const HirDef *fn) {
