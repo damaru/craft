@@ -1,5 +1,6 @@
 #include "resolve.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "modules.h"
@@ -7,8 +8,10 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "cinclude.h"
+#include "fsutil.h"
 #include "scope.h"
 #include "interface.h"
+#include "srcmap.h"
 
 /* `cinclude` is resolved from the compiler-provided C99 table, never from a
    rebuilt interface: prelude/c99.sc is a provided unit, its declarations are
@@ -122,9 +125,75 @@ static Module *cinclude_module(Sema *s, const char *header) {
     return m;
 }
 
+/* Where a `cinclude` header was found, in the same four terms `stale.c`
+   checks: 0 the unit's directory, 1 an `-I` directory, 2 the std directory,
+   and -1 "not a SafeC search root" — the header is a system one that only the
+   C compiler resolves.
+
+   The record used to claim `root_kind = 0` and `sha = ""` unconditionally, so
+   `cincs_stale` compared a file in the unit's directory against an empty hash
+   and *every* unit with a `cinclude` was stale for ever (SW_CINC, E404 under
+   --no-rebuild).  A header this compiler can see is now recorded with its
+   real root, relative path and content hash (so changing it invalidates the
+   interface); one it cannot see is recorded honestly as root -1 and left to
+   the configuration hash, whose `cc` key already carries the C compiler's
+   identity and predefined-macro hash. */
+static int cinc_root(Sema *s, HirUnit *u, const char *header, bool quoted,
+                     const char **rel, char sha[65]) {
+    const char *src = u && s->map ? srcmap_path(s->map, u->file) : NULL;
+    char *dir = NULL;
+
+    for (int root = 0; root < 3; root++) {
+        char *p;
+        char *buf;
+        size_t n = 0;
+
+        if (root == 0) {
+            if (!quoted || !src)
+                continue;
+            dir = fs_dirname(src);
+            p = fs_join(dir, header);
+            free(dir);
+        } else if (root == 1) {
+            p = NULL;
+            for (uint32_t i = 0; p == NULL && i < s->opts.nincdirs; i++)
+                if (s->opts.incdirs[i]) {
+                    char *q = fs_join(s->opts.incdirs[i], header);
+
+                    if (fs_is_regular(q))
+                        p = q;
+                    else
+                        free(q);
+                }
+            if (!p)
+                continue;
+        } else {
+            if (!s->opts.std_dir)
+                continue;
+            p = fs_join(s->opts.std_dir, header);
+        }
+        if (!p || !fs_is_regular(p)) {
+            free(p);
+            continue;
+        }
+        buf = fs_read_all(p, &n);
+        free(p);
+        if (!buf)
+            continue;
+        fs_sha256_hex(buf, n, sha);
+        free(buf);
+        *rel = header;
+        return root;
+    }
+    sha[0] = 0;
+    *rel = header;
+    return -1;
+}
+
 static void record_cinclude(Sema *s, HirUnit *u, const char *header, bool quoted) {
     CincRec *grown = arena_alloc(s->arena, (u->ncincs + 1) * sizeof *grown);
     CincRec *r;
+    const char *rel = header;
 
     if (u->ncincs)
         memcpy(grown, u->cincs, u->ncincs * sizeof *grown);
@@ -133,8 +202,8 @@ static void record_cinclude(Sema *s, HirUnit *u, const char *header, bool quoted
     memset(r, 0, sizeof *r);
     r->name = header;
     r->quoted = quoted;
-    r->root_kind = 0;
-    r->rel = header;
+    r->root_kind = cinc_root(s, u, header, quoted, &rel, r->sha);
+    r->rel = rel;
 }
 
 static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,

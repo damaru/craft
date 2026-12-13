@@ -59,6 +59,9 @@ static void hash_copy(char out[65], const char *s) {
     out[n] = 0;
 }
 
+/* A search root name.  `file`, `include` and `std` are the SafeC roots (0, 1,
+ * 2); `cc` (-1) says the file is one only the C compiler resolves, so this
+ * compiler has no path to re-read it from.  An unknown name is also -1. */
 static int root_of(const char *s) {
     if (!s)
         return -1;

@@ -15,12 +15,14 @@
 #include "sci_doc.h"
 #include "sci_int.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "scope.h"
 #include "resolve.h"
 #include "ct/expand_call.h"
 #include "ct/rest.h"
+#include "ct/value.h"
 #include "syntax/ast.h"
 #include "syntax/parser.h"
 
@@ -439,11 +441,202 @@ static void fill_fn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
                                        strlen(sexp_str_data(cn, NULL)));
 }
 
+/* ---- constant values ---- */
+
+static CtVal *val_new(ExpCtx *e, CtKind k) {
+    CtVal *v = arena_alloc(e->s->arena, sizeof *v);
+
+    memset(v, 0, sizeof *v);
+    v->k = k;
+    return v;
+}
+
+/* `(int TYPE N)`: TYPE is the writer's spelling of the value's width and
+ * signedness (`i32`, `u64`, `untyped`).  `isize`/`usize` are still read
+ * because an interface written before that spelling was fixed may carry them;
+ * 64 bits is what they meant. */
+static bool int_shape(const char *name, int *bits, bool *sgn) {
+    static const struct { const char *n; int bits; bool sgn; } tab[] = {
+        { "untyped", 0, true }, { "isize", 64, true }, { "usize", 64, false },
+        { "i8", 8, true },  { "i16", 16, true },  { "i32", 32, true },  { "i64", 64, true },
+        { "u8", 8, false }, { "u16", 16, false }, { "u32", 32, false }, { "u64", 64, false },
+    };
+
+    for (size_t i = 0; name && i < sizeof tab / sizeof tab[0]; i++)
+        if (strcmp(name, tab[i].n) == 0) {
+            *bits = tab[i].bits;
+            *sgn = tab[i].sgn;
+            return true;
+        }
+    return false;
+}
+
+static const CtVal *val_from(ExpCtx *e, const SexpNode *n);
+
+/* The `DEF` a `(struct (name ...) ...)` / `(enum (name ...) ...)` value names.
+ * The record stores a type, so the definition comes back through the same
+ * reader every other type reference uses. */
+static const HirDef *val_agg_def(ExpCtx *e, const SexpNode *n) {
+    HirTy *t = n ? sci_ty_from_sexp(&e->cx, n) : NULL;
+
+    return t ? t->def : NULL;
+}
+
+static const CtVal *val_seq(ExpCtx *e, const SexpNode *n, CtKind k) {
+    const SexpNode *c;
+    size_t cnt = 0, i = 0;
+    CtVal *v = val_new(e, k);
+    CtVal *items;
+
+    for (c = n->kids ? n->kids->next : NULL; c; c = c->next)
+        cnt++;
+    if (!cnt)
+        return v;
+    items = arena_alloc(e->s->arena, cnt * sizeof *items);
+    for (c = n->kids->next; c; c = c->next) {
+        const CtVal *x = (c->kind == SEXP_LIST) ? val_from(e, c) : NULL;
+
+        if (!x)
+            return NULL;
+        items[i++] = *x;
+    }
+    v->as.arr.v = items;
+    v->as.arr.n = i;
+    return v;
+}
+
+static const CtVal *val_from(ExpCtx *e, const SexpNode *n) {
+    const char *tag;
+    uint64_t u = 0;
+    size_t len = 0;
+    const char *txt;
+
+    if (!n)
+        return NULL;
+    if (n->kind == SEXP_ATOM) {
+        if (atom_is(n, "true") || atom_is(n, "false")) {
+            CtVal *v = val_new(e, CV_BOOL);
+
+            v->as.b = atom_is(n, "true");
+            return v;
+        }
+        return NULL;
+    }
+    if (n->kind != SEXP_LIST || !(tag = atom_of(n->kids)))
+        return NULL;
+    if (strcmp(tag, "void") == 0)
+        return val_new(e, CV_VOID);
+    if (strcmp(tag, "int") == 0) {
+        int bits = 0;
+        bool sgn = true;
+        /* the shape and the magnitude are atoms, not strings */
+        const char *shape = atom_of(sexp_child(n, 1));
+        const char *num = atom_of(sexp_child(n, 2));
+        CtVal *v;
+
+        if (!int_shape(shape, &bits, &sgn) || !num)
+            return NULL;
+        v = val_new(e, CV_INT);
+        v->bits = (int8_t)bits;
+        v->sgn = sgn;
+        if (sgn)
+            v->as.i = strtoll(num, NULL, 10);
+        else
+            v->as.u = strtoull(num, NULL, 10);
+        return v;
+    }
+    if (strcmp(tag, "char") == 0) {
+        CtVal *v = val_new(e, CV_CHAR);
+
+        if (!sexp_u64(sexp_child(n, 1), &u))
+            return NULL;
+        v->as.ch = (uint32_t)u;
+        return v;
+    }
+    if (strcmp(tag, "str") == 0 || strcmp(tag, "bytes") == 0) {
+        CtVal *v = val_new(e, strcmp(tag, "str") == 0 ? CV_STR : CV_BYTES);
+
+        txt = sexp_str_data(sexp_child(n, 1), &len);
+        v->as.s.p = txt ? txt : "";
+        v->as.s.n = txt ? len : 0;
+        return v;
+    }
+    if (strcmp(tag, "array") == 0)
+        return val_seq(e, n, CV_ARRAY);
+    if (strcmp(tag, "tuple") == 0)
+        return val_seq(e, n, CV_TUPLE);
+    if (strcmp(tag, "slice") == 0)
+        return val_seq(e, n, CV_SLICE);
+    if (strcmp(tag, "struct") == 0 || strcmp(tag, "enum") == 0) {
+        const SexpNode *tyn = sexp_child(n, 1);
+        const SexpNode *first = n->kids->next ? n->kids->next->next : NULL;
+        const SexpNode *c;
+        size_t cnt = 0, i = 0;
+        CtVal *v = val_new(e, strcmp(tag, "struct") == 0 ? CV_STRUCT : CV_ENUM);
+        CtVal *items;
+        const HirDef *def = val_agg_def(e, tyn);
+
+        v->as.agg.def = def;
+        if (strcmp(tag, "enum") == 0) {
+            const char *vn = atom_of(first);
+
+            if (!sexp_u64(first, &u) && vn && def && def->kind == DK_ENUM) {
+                for (uint32_t k = 0; k < def->as.en.variants.n; k++)
+                    if (def->as.en.variants.v[k] &&
+                        strcmp(intern_str(e->s->in, def->as.en.variants.v[k]->name, NULL), vn) == 0)
+                        u = k;
+            }
+            v->as.agg.variant = (uint32_t)u;
+            first = first ? first->next : NULL;
+        }
+        for (c = first; c; c = c->next)
+            cnt++;
+        if (cnt) {
+            items = arena_alloc(e->s->arena, cnt * sizeof *items);
+            for (c = first; c; c = c->next) {
+                const CtVal *x = (c->kind == SEXP_LIST) ? val_from(e, c) : NULL;
+
+                if (!x)
+                    return NULL;
+                items[i++] = *x;
+            }
+            v->as.agg.v = items;
+            v->as.agg.n = i;
+        }
+        return v;
+    }
+    if (strcmp(tag, "type") == 0) {
+        CtVal *v = val_new(e, CV_TYPE);
+
+        v->as.ty = sci_ty_from_sexp(&e->cx, sexp_child(n, 1));
+        return v->as.ty ? v : NULL;
+    }
+    if (strcmp(tag, "token") == 0)
+        return val_new(e, CV_TOKEN);
+    if (strcmp(tag, "prop") == 0)
+        return val_new(e, CV_PROP);
+    return NULL;                        /* (opaque): no value is known */
+}
+
+/* A compile-time constant's evaluated value: `(val V)` in a `const` record.
+ * The writer has recorded it since c04, but nothing read it back, so a
+ * consumer of the unit saw a constant with a type and no value — a quote that
+ * named it kept the (def ...) reference instead of folding, and lowering then
+ * emitted a C symbol the importing unit never declares. */
 static void fill_const(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *t = value_of(rec, "ty"), *init = value_of(rec, "init");
+    const SexpNode *val = value_of(rec, "val");
 
     d->as.cnst.ty = t ? sci_ty_from_sexp(&e->cx, t) : NULL;
     d->as.cnst.init = init ? sci_term_from_sexp(&e->cx, init) : NULL;
+    if (val) {
+        const CtVal *v = val_from(e, val);
+
+        if (v) {
+            d->as.cnst.cval = v;
+            d->state = DS_VALUE_DONE;
+        }
+    }
 }
 
 static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
@@ -609,15 +802,20 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *sig = tagged(rec, "sig");
     const SexpNode *cn = value_of(rec, "cname");
     const char *cname = cn ? sexp_str_data(cn, NULL) : NULL;
+    /* The `ctfn` and `const` records carry the authoritative signature: a
+     * `fn @` body rebuilds its parameters from source, so their categories
+     * and AST nodes survive.  When one of those records was already read,
+     * `(sig ...)` is only a fallback and must not replace the parameters. */
+    bool have_sig = (d->kind == DK_CONST || d->kind == DK_VAR)
+                        ? d->as.cnst.ty != NULL
+                        : d->as.fn.params.n > 0 || d->as.fn.ret != NULL || d->as.fn.body != NULL;
 
-    if (sig)
+    if (sig && !have_sig)
         switch (d->kind) {
         case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN: case DK_REQ_OP:
             read_type_params(e, d, &d->as.fn.params, tagged(sig, "params"));
             if (sig->kids && sig->kids->next && sig->kids->next->next)
                 d->as.fn.ret = sci_ty_from_sexp(&e->cx, sig->kids->next->next);
-            if (cname)
-                d->as.fn.cname = arena_strndup(e->s->arena, cname, strlen(cname));
             break;
         case DK_CONST: case DK_VAR:
             if (sig->kids && sig->kids->next)
@@ -630,6 +828,11 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
         default:
             break;
         }
+    /* Only a function-like item has a `cname` field; the record's spelling is
+     * then what the emitter uses for the generated symbol. */
+    if (cname && (d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD ||
+                  d->kind == DK_FOREIGN_FN || d->kind == DK_REQ_OP))
+        d->as.fn.cname = arena_strndup(e->s->arena, cname, strlen(cname));
     d->state = DS_SIG_DONE;
 }
 
@@ -701,6 +904,27 @@ static void add_private(ExpCtx *e, HirDef *d, bool ct) {
     defs_push(e->s, &e->exp->hidden, d);
 }
 
+/* The `(hidden NAME KIND)` record runs first and declares the private stub in
+ * DEFSCOPE so a lookup can report E204.  Every later record about the same
+ * item — `(hidden-export ...)` for its signature, `(ctfn ...)` for its body,
+ * `(const ...)` for its type and value — must fill that same stub.  Creating
+ * a second one leaves the scoped stub empty, and since `sci_resolve_name`
+ * searches the hidden list and the definition-site scope, the empty stub is
+ * the one a consumer's quote resolves: an imported `fn @` then reports E601
+ * ("has no implementation") and an imported constant has no value. */
+static HirDef *reuse_scoped(ExpCtx *e, DefKind kind, Sym name, bool ct) {
+    HirDef *ex = scope_member(e->exp->defscope, name);
+
+    if (!ex || ex->kind != kind)
+        return NULL;
+    if (ct && !(ex->flags & DF_COMPTIME_ONLY)) {
+        ex->flags |= DF_COMPTIME_ONLY;
+        defs_push(e->s, &e->exp->ctclosure, ex);
+    }
+    return ex;
+}
+
+
 static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
     bool pub = has_atom(rec, "pub");
     DefKind kind;
@@ -708,16 +932,12 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
 
     if (strcmp(tag, "hidden") == 0 || strcmp(tag, "hidden-export") == 0) {
         const SexpNode *nm = rec->kids ? rec->kids->next : NULL;
-        HirDef *ex;
 
         kind = kind_from(atom_of(nm ? nm->next : NULL));
-        /* `(hidden NAME KIND)` already declared the private stub so E204 can
-         * name it; `(hidden-export NAME KIND SIG ...)` supplies the signature
-         * of that same item.  Filling a second stub would leave the scoped
-         * one unsignatured and make a quote's call to it untypable. */
         if (strcmp(tag, "hidden-export") == 0) {
-            ex = scope_member(e->exp->defscope, rec_sym(e, rec));
-            if (ex && ex->kind == kind)
+            HirDef *ex = reuse_scoped(e, kind, rec_sym(e, rec), false);
+
+            if (ex)
                 return ex;
         }
         d = new_stub(e, kind, rec_sym(e, rec), rec);
@@ -739,6 +959,12 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
         kind = kind_from(tag);
 
     if (strcmp(tag, "ctfn") == 0 || strcmp(tag, "const") == 0 || strcmp(tag, "var") == 0) {
+        d = reuse_scoped(e, kind, rec_sym(e, rec), true);
+        if (d) {
+            if (pub)
+                add_pub(e, d);
+            return d;
+        }
         d = new_stub(e, kind, rec_sym(e, rec), rec);
         if (pub)
             add_pub(e, d);

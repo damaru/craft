@@ -200,10 +200,15 @@ Zero or more records, in source order. C includes are not imports and are
 recorded in `@cincs` instead.
 
 ```
-(import "PATH" (alias NAME|none) (found (root ROOT) (rel "REL")) (sci "SHA256"))
+(import "PATH" FORM (alias NAME|none) (found (root ROOT) (rel "REL"))
+        (sci "SHA256"))
 ```
 
 - `PATH` is the imported module's stored path.
+- `FORM` is `bare` or `quoted`: the spelling the import was written in. The
+  two search differently — a quoted path looks in the unit's own directory
+  first, a bare one starts at the `-I` roots — so the staleness rule re-checks
+  the form that was written. A record without it reads as `quoted`.
 - `alias` is the import alias atom, or `none`.
 - `found` records how the file was found: `root` is `file`, `include` or
   `std`; `rel` is the path relative to that root.
@@ -330,7 +335,10 @@ written by the declaration writer as `init` (§4.4.6). `VALUE` is one of
 `(void)`, `(int TYPE N)`, `(char N)`, `(str "…")`, `(bytes "…")`,
 `(array VALUE...)`, `(tuple VALUE...)`, `(slice VALUE...)`,
 `(struct TYPE VALUE...)`, `(enum TYPE VARIANT VALUE...)`, `(type TYPE)`,
-`(token)`, `(prop)`, `(opaque)`, or the atoms `true`/`false`.
+`(token)`, `(prop)`, `(opaque)`, or the atoms `true`/`false`. In `(int TYPE
+N)` the type names the value's own width and sign as `iN`/`uN` (`i32`, `u64`;
+`untyped` when it has none yet), never `isize`/`usize`, which a value cannot
+know — a reader still accepts those two spellings as 64 bits.
 
 ```
 (hidden-export NAME KIND (sig …) (cname "__safec_ct_<16 hex>_NAME"))
@@ -353,11 +361,14 @@ re-reads the file and checks the recorded hash (SW_EMBED / SW_CINC).
 (embed "REL" (root ROOT) (len N) (sha "SHA256"))
 ```
 
-`REL` is the path relative to the search root, `ROOT` is `file`, `include`
-or `std` (a numeric root index is also accepted on read), `len` is the file
-length, and `sha` is its lowercase hex SHA-256. The embedded bytes are never
-stored: an importer re-reads the file through the sandbox and checks the
-hash.
+`REL` is the path relative to the search root; `ROOT` is the search root as
+an index — `0` is written `file` (the unit's own directory), `1`..`nincdirs`
+are the `-I` directories in order and the `--embed-allow` entries follow —
+which is exactly `EmbedRec.root_kind` and what the staleness rule re-reads
+through. A numeric index is what keeps two `-I` roots distinct; a name such
+as `file`/`std` is still accepted on read. `len` is the file length and
+`sha` is its lowercase hex SHA-256. The embedded bytes are never stored: an
+importer re-reads the file through the sandbox and checks the hash.
 
 ### 4.6 `@cincs`
 
@@ -372,7 +383,12 @@ re-reads the file and checks the recorded hash (SW_EMBED / SW_CINC).
 `NAME` is the header name as written, `FORM` is `bare` or `quoted`, `found`
 names the search root and the root-relative path, `sha` is the header's
 lowercase hex SHA-256, and `macros` is the hash of the predefined-macro
-state the include depends on.
+state the include depends on. `ROOT` is `file`, `include`, `std` or `cc`: a
+header this compiler can see is recorded with its SafeC root and a content
+hash the staleness rule re-checks, while a header only the C compiler
+resolves (a system header) is recorded as `cc` with an empty `sha`, because
+this compiler never opens it — its identity is carried by the configuration
+hash's `cc` key.
 
 ## 5. Version policy
 
