@@ -360,7 +360,19 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
             const Node *an = arg_node(call->list.v[ai]);
 
             if (cat == CT_REST_TOKEN) {
-                elems[k] = *tok_arg(cx, an, PC_ARGS);
+                /* The same rule as a fixed `token` parameter two lines up in
+                 * the parameter loop: an argument that already has type token
+                 * -- a quote, or a name bound to a token value -- is passed by
+                 * value (rules.md §B.1), and otherwise the argument is its own
+                 * syntax, stamped with the category it was written as rather
+                 * than the internal PC_ARGS list category.  This element used
+                 * to be the one place that did neither: `rest(SRC)` with
+                 * `const SRC: token = quote { 1 + 2 }` bound the *identifier*
+                 * (meta.children -> 0) where `fixed(SRC)` bound the quote
+                 * (children -> 3). */
+                const CtVal *val = token_arg_value(s, cx, x, an);
+
+                elems[k] = val ? *val : *tok_arg(cx, an, ct_arg_cat(an));
             } else {
                 const Node *pn = ct_arg_node_in(s, an, cat, (int)k);
 
