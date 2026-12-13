@@ -1,0 +1,21 @@
+(sci 2)
+(@unit
+  (unit "ok_iface_ct_const_value.sc" (src "ce59e3e412fad7799f24ace026f6fa27dd72b303c678fb1993e6a7c97e32f3fd") (provided no) (dynamic no))
+)
+(@config
+  (config (hash "21317997b78723dee9c56202dc95f6a2b26e70d459c8e3ae662fd6b8017ecf7a") (kv "cc" "family=unknown\nmacro=\nversion=unknown\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "host") (test no) (dynamic no))
+)
+(@imports)
+(@decls
+  (hidden PICK const)
+  (hidden LIMIT const)
+  (hidden BIG const)
+  (const PICK (ty (prim bool)) (val true))
+  (const LIMIT (ty (prim i32)) (val (int i32 41)))
+  (const BIG (ty (prim u64)) (val (int u64 1099511627776)))
+  (ctfn pub pick (params (prim i32)) (prim i32) (body (origin "ok_iface_ct_const_value.sc" 11 5) "\n\n\n\n\n\n\n\n\n\n    fn @pick(v: i32) -> i32 {\n    return quote { when (PICK) { $v + LIMIT } else { $v } };\n}"))
+  (ctfn pub wide (params (prim u64)) (prim u64) (body (origin "ok_iface_ct_const_value.sc" 15 5) "\n\n\n\n\n\n\n\n\n\n\n\n\n\n    fn @wide(v: u64) -> u64 { return quote { $v + BIG }; }"))
+  (hidden-export PICK const (sig (prim bool)) (cname "__safec_ct_aac7ac7ba75f039f_PICK"))
+  (hidden-export LIMIT const (sig (prim i32)) (cname "__safec_ct_ecee511d13385209_LIMIT"))
+  (hidden-export BIG const (sig (prim u64)) (cname "__safec_ct_5c7a001496b685c8_BIG"))
+)

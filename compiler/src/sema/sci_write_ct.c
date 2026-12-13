@@ -257,13 +257,15 @@ static SexpNode *agg_type_sexp(SciCtx *cx, const HirDef *d) {
     return sci_ty_to_sexp(cx, &t);
 }
 
+/* The width and signedness a value carries, in the interface's spelling.  A
+ * `CtVal` records only `bits` and `sgn`, so the truthful name is `iN`/`uN`: a
+ * 64-bit value used to be written `isize`/`usize`, which claims something the
+ * value does not know (it may come from an `i64`, and `isize` is 32 bits on a
+ * 32-bit target), so a reader could change the width or the signedness of a
+ * value above 2^31.  `untyped` keeps meaning "no width yet". */
 static void int_type_name(char *buf, size_t n, int bits, bool sgn) {
     if (bits == 0)
         snprintf(buf, n, "untyped");
-    else if (bits == 64 && !sgn)
-        snprintf(buf, n, "usize");
-    else if (bits == 64 && sgn)
-        snprintf(buf, n, "isize");
     else
         snprintf(buf, n, "%c%d", sgn ? 'i' : 'u', bits);
 }
