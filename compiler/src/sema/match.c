@@ -217,8 +217,15 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
                      tc->unit, darms, e->narms, scrut);
     pat_report(tc, e->pos, &pr);
 
+    /* Statement position yields void: the arms are statements and their values
+       are discarded (spec/language.md §8.2, §8.4), so the match has no value
+       and no type to join — not even on a path where no arm produced one.
+       This used to fall through to ty_err(), which made the recorded type of
+       a statement `match` an *error* type: `--dump-hir` printed `: <error>`,
+       and every has_err() guard downstream treats such a node as a failed
+       expression instead of an ordinary void one. */
     if (!res)
-        res = ty_err(tc->tctx);
+        res = value ? ty_err(tc->tctx) : void_ty(tc);
     if (all_diverge) {
         res = (ex && ex->ty && !has_err(ex->ty)) ? ex->ty : void_ty(tc);
     } else if (value && ex && ex->ty && !has_err(res)) {
