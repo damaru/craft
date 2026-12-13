@@ -292,18 +292,13 @@ static const OptRow opt_table[] = {
     { NULL, false, NULL, NULL },
 };
 
-static bool inline_opt(const char *a, size_t n) {
-    static const char *const names[] = {
-        "--target", "--cc", "--cc-flag", "--gc-binding", "--thread-binding",
-        "--os-binding", "--math-binding", "--emit", "--restrict", "--simd",
-        "--out-dir", "--build-dir", "--rt-lib", "--ld-flag", "--report",
-        "--ptr-bits", "--embed-max", "--embed-allow", NULL,
-    };
-
-    for (size_t i = 0; names[i]; i++)
-        if (strlen(names[i]) == n && strncmp(names[i], a, n) == 0)
-            return true;
-    return false;
+/* `--name=value` is accepted for every option that takes an argument; a
+   boolean option written with `=` is still unknown. */
+static const OptRow *row_named(const OptRow *table, const char *a, size_t n) {
+    for (const OptRow *r = table; r->name; r++)
+        if (strlen(r->name) == n && strncmp(r->name, a, n) == 0)
+            return r;
+    return NULL;
 }
 
 int options_parse(Options *o, int argc, char **argv, FILE *err) {
@@ -322,16 +317,14 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
             const char *arg = NULL;
             const char *eq = strchr(a, '=');
 
-            if (eq && inline_opt(a, (size_t)(eq - a))) {
-                size_t n = (size_t)(eq - a);
-
-                for (const OptRow *r = opt_table; r->name; r++)
-                    if (strlen(r->name) == n && strncmp(r->name, a, n) == 0) {
-                        row = r;
-                        break;
-                    }
-                arg = eq + 1;
-            } else {
+            if (eq) {
+                row = row_named(opt_table, a, (size_t)(eq - a));
+                if (row && row->takes_arg)
+                    arg = eq + 1;
+                else
+                    row = NULL;
+            }
+            if (!row) {
                 for (const OptRow *r = opt_table; r->name; r++)
                     if (strcmp(r->name, a) == 0) {
                         row = r;

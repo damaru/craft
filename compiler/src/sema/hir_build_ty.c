@@ -5,6 +5,7 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "scope.h"
+#include "sema/prelude.h"
 #include "hir_int.h"
 
 static HirTy *mk(Sema *s, HirTyKind k, Pos pos) { return hty_new(s, k, pos); }
@@ -57,6 +58,14 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         ResolvedPath rp;
         HirDef *d;
 
+        /* Requirement 41: a name reserved only in a type position
+           (`shared`, `global`, `select`) is E209 here, never E200. */
+        if (n->name && prelude_reserved(s, n->name) == RS_TYPEPOS) {
+            sema_diag(s, SEV_ERROR, 209, pos, 0,
+                      "'%s' is reserved for a future primitive",
+                      intern_str(s->in, n->name, NULL));
+            return mk(s, HT_ERR, pos);
+        }
         if (resolve_path(s, sc, UINT32_MAX, n, &rp) != 0)
             return mk(s, HT_ERR, pos);
         d = rp.def;

@@ -204,6 +204,37 @@ static char *find_prelude_dir(Sema *s) {
     }
 }
 
+/* §4.3c: the four prelude variants are in scope unqualified everywhere, in
+   expressions and patterns.  They stay members of Option/Result as well, so
+   both spellings resolve to the same declaration.  A lazy DK_NONE stub from
+   wk_get may already own the pointer; fill it in place to keep it stable. */
+static void add_builtin_variants(Sema *s, HirDef *d) {
+    static const char *const names[] = { "None", "Some", "Ok", "Err", NULL };
+    HirScope *pre;
+
+    if (!d || d->kind != DK_ENUM)
+        return;
+    pre = prelude_scope(s);
+    for (uint32_t i = 0; i < d->as.en.variants.n; i++) {
+        HirDef *v = d->as.en.variants.v[i];
+        bool want = false;
+        HirDef *old;
+
+        if (!v || !v->name)
+            continue;
+        for (uint32_t k = 0; names[k]; k++)
+            if (v->name == intern(s->in, names[k], strlen(names[k])))
+                want = true;
+        if (!want)
+            continue;
+        old = scope_member(pre, v->name);
+        if (!old)
+            scope_declare(pre, v);
+        else if (old->kind == DK_NONE)
+            *old = *v;                    /* keep the stub pointer stable */
+    }
+}
+
 int prelude_load(Sema *s) {
     char *dir = NULL;
     int loaded = 0;
@@ -239,8 +270,12 @@ int prelude_load(Sema *s) {
                 if (m->exp) {
                     HirScope *pre = prelude_scope(s);
 
-                    for (uint32_t k = 0; k < m->exp->pub->n; k++)
-                        scope_declare(pre, m->exp->pub->v[k]);
+                    for (uint32_t k = 0; k < m->exp->pub->n; k++) {
+                        HirDef *d = m->exp->pub->v[k];
+
+                        scope_declare(pre, d);
+                        add_builtin_variants(s, d);
+                    }
                 }
                 loaded++;
             }

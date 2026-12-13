@@ -438,8 +438,8 @@ const Node *p_item_body(Parser *p, bool pub) {
         const Token *t = p_take(p);
         Node *n = p_node(p, NK_TEST, t);
 
-        if (p_peek(p)->kind != TK_STRING)
-            p_fail(p, E_114, p_peek(p), "a test name must be a string literal");
+        /* Q195: the name is any expression; E212 for a non-string is
+           reported by the HIR layer after parsing. */
         n->a = p_expr(p);
         n->b = p_block(p);
         return p_end(p, n);
@@ -580,7 +580,7 @@ const Node *p_file(Parser *p) {
                 tk.file = it->span.file;
                 tk.lo = it->span.lo;
                 tk.hi = it->span.hi;
-                p_fail(p, E_114, &tk, "a file pragma must be before any item");
+                p_fail(p, E_205, &tk, "a file pragma must be before any item");
             }
             if (it->kind != NK_PRAGMA)
                 seen_item = true;

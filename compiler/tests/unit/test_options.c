@@ -53,7 +53,7 @@ int main(void) {
         CHECK_EQ_INT(parse(&o, "--lint", "nope=deny", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", "implicit_drop=loud", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", NULL, NULL), 2);
-        CHECK_EQ_INT(parse(&o, "--lint=implicit_drop=deny", NULL, NULL), 2);
+        CHECK_EQ_INT(parse(&o, "--lint=implicit_drop=deny", NULL, NULL), 0);
     }
     {
         Options o = { 0 };
@@ -68,6 +68,15 @@ int main(void) {
         CHECK(o.no_rebuild && o.test_mode);
         CHECK_EQ_INT(parse(&o, "--stop-after", "resolve", NULL), 0);
         CHECK_EQ_STR(o.stop_after, "resolve");
+        CHECK_EQ_INT(parse(&o, "--stop-after=ct", NULL, NULL), 0);
+        CHECK_EQ_STR(o.stop_after, "ct");
+        CHECK_EQ_INT(parse(&o, "--fuel=5", NULL, NULL), 0);
+        CHECK_EQ_INT((long long)o.fuel, 5);
+        CHECK_EQ_INT(parse(&o, "--std-dir=/tmp/std", NULL, NULL), 0);
+        CHECK_EQ_STR(o.std_dir, "/tmp/std");
+        CHECK_EQ_INT(parse(&o, "-I=/tmp/inc", NULL, NULL), 0);
+        CHECK_EQ_INT((int)o.nincdirs, 1);
+        CHECK_EQ_STR(o.incdirs[0], "/tmp/inc");
         options_free(&o);
     }
 

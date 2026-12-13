@@ -177,6 +177,18 @@ done
 expect_rc "embed-max zero is the default" 0 "$SAFEC" --embed-max 0 check "$TMP/a.sc"
 expect_rc "fuel zero is accepted" 0 "$SAFEC" --fuel 0 "$TMP/a.sc"
 
+# Value options accept `--name VALUE` and `--name=VALUE` alike.
+expect_rc "stop-after equals form" 0 "$SAFEC" --stop-after=resolve "$TMP/a.sc"
+expect_rc "fuel equals form" 0 "$SAFEC" --fuel=0 "$TMP/a.sc"
+expect_rc "include equals form" 0 "$SAFEC" -I="$TMP" "$TMP/a.sc"
+
+# Requirement 8: the cycle names every unit and closes the loop.
+printf 'include("cyc_b.sc");\n' >"$TMP/cyc_a.sc"
+printf 'include("cyc_a.sc");\n' >"$TMP/cyc_b.sc"
+expect_rc "import cycle is an error" 1 "$SAFEC" check "$TMP/cyc_a.sc"
+expect_grep "import cycle names the closed loop" "$TMP/err" \
+    "import cycle: cyc_a.sc -> cyc_b.sc -> cyc_a.sc"
+
 # options_parse() has already pushed what it read when it finds a bad
 # option; the run must exit 2 with no leak report (LeakSanitizer would also
 # change the status to 1, so the exit code covers it twice).
