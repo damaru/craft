@@ -60,6 +60,81 @@ static void record_declared_ty(HirPat *p, HirTy *ty) {
         record_declared_ty(p->kids[i], ty);
 }
 
+/* Bind the loop variable of a `for` to V.  `for i in e` has no pattern: the
+ * binder is st->def, a DK_LOCAL declared in the scope enclosing the body
+ * (hir_build_stmt's NK_FOR_IN), so the `if (st->pat)` guard bound nothing and
+ * a body could not read its own loop variable ("E511: 'i' has no compile-time
+ * value").  SLOT is the binding mark taken before the loop, so later
+ * iterations overwrite that one entry instead of growing the binding stack. */
+static void bind_for_var(CtCtx *cx, const HirStmt *st, uint32_t slot, const CtVal *v) {
+    if (st->pat) {
+        (void)ct_bind_pat(cx, st->pat, v);
+        return;
+    }
+    if (!st->def)
+        return;
+    if (slot < cx->nbinds && cx->binds[slot].def == st->def)
+        cx->binds[slot].val = v;
+    else
+        ct_bind(cx, st->def, v);
+}
+
+/* `for i in lo..hi` / `for i in lo..=hi` in a compile-time body: the iterable
+ * is the range node, so its bounds are read from the node's own operands.  The
+ * old path expected a CV_INT "range value" with the low bound in `as.i` and the
+ * high bound in `as.u` -- the same union slot, so the second write overwrote
+ * the first, and no code ever produced such a value: a range loop in a `fn @`
+ * body failed with "expression kind 36 is not supported in compile-time code
+ * yet".  Each iteration charges fuel (a 10^7-iteration loop must hit E600, not
+ * hang) and a `return` in the body ends the call. */
+static int range_loop(CtCtx *cx, const HirStmt *st, uint32_t mark) {
+    const CtVal *lo = NULL, *hi = NULL;
+    const HirExpr *r = st->e;
+    bool incl = r->ast && (r->ast->flags & NF_INCL);
+    int bits;
+    bool sgn;
+    int64_t k, end;
+    uint32_t slot = cx->nbinds;
+
+    if (!r->a || !r->b) {
+        sema_diag(cx->sema, SEV_ERROR, 601, st->pos, 0, "a for-range needs both bounds");
+        cx->trapping = true;
+        ct_bind_release(cx, mark);
+        return 1;
+    }
+    if (ct_eval_expr_ct(cx, r->a, &lo) || ct_eval_expr_ct(cx, r->b, &hi)) {
+        ct_bind_release(cx, mark);
+        return 1;
+    }
+    if (!lo || !hi || lo->k != CV_INT || hi->k != CV_INT) {
+        ct_trap(cx, 601, st->pos, "range bounds must be integers");
+        ct_bind_release(cx, mark);
+        return 1;
+    }
+    /* The counter has the LOW bound's type, which is the type the checker
+     * unified both bounds and the loop variable to. */
+    bits = lo->bits >= 1 && lo->bits <= 64 ? lo->bits : 64;
+    sgn = lo->sgn;
+    end = hi->as.i;
+    for (k = lo->as.i;; k++) {
+        if (incl ? k > end : k >= end)
+            break;
+        if (ct_step(cx, st->pos)) {
+            ct_bind_release(cx, mark);
+            return 1;
+        }
+        bind_for_var(cx, st, slot, ctv_int(cx, k, bits, sgn));
+        (void)ct_eval_block_ct(cx, st->then);
+        if (cx->broke) { cx->broke = false; break; }
+        if (cx->continued) { cx->continued = false; continue; }
+        if (cx->returned) { ct_bind_release(cx, mark); return 0; }
+        if (k == INT64_MAX)
+            break;                   /* the next increment would overflow */
+    }
+    ct_bind_release(cx, mark);
+    return 0;
+}
+
 int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     const CtVal *v = NULL;
 
@@ -148,32 +223,30 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         uint32_t mark = ct_bind_mark(cx);
         const CtVal *iter = NULL;
 
+        /* A range iterable is the range node itself (HIR HX_OTHER/NK_RANGE),
+         * with its bounds as operands: read them there (range_loop). */
+        if (st->e && st->e->kind == HX_OTHER && st->e->other == NK_RANGE)
+            return range_loop(cx, st, mark);
         if (ct_eval_expr_ct(cx, st->e, &iter)) {
             ct_bind_release(cx, mark);
             return 1;
         }
         if (iter && iter->k == CV_ARRAY) {
-            for (size_t i = 0; i < iter->as.arr.n; i++) {
-                if (st->pat)
-                    (void)ct_bind_pat(cx, st->pat, &iter->as.arr.v[i]);
-                (void)ct_eval_block_ct(cx, st->then);
-                if (cx->broke) { cx->broke = false; break; }
-                if (cx->continued) cx->continued = false;
-            }
-        } else if (iter && iter->k == CV_INT && iter->bits == 0) {
-            /* a range value: low in as.i, high in as.u (interp of NK_RANGE) */
-            int64_t lo = iter->as.i, hi = (int64_t)iter->as.u;
+            uint32_t slot = cx->nbinds;
 
-            for (int64_t k = lo; k < hi; k++) {
+            for (size_t i = 0; i < iter->as.arr.n; i++) {
+                /* Every iteration costs fuel: the elements were evaluated once,
+                 * but walking them is work the budget must see, or a long loop
+                 * over a large array is free and cannot be stopped. */
                 if (ct_step(cx, st->pos)) {
                     ct_bind_release(cx, mark);
                     return 1;
                 }
-                if (st->pat)
-                    (void)ct_bind_pat(cx, st->pat, ctv_int(cx, k, 32, true));
+                bind_for_var(cx, st, slot, &iter->as.arr.v[i]);
                 (void)ct_eval_block_ct(cx, st->then);
                 if (cx->broke) { cx->broke = false; break; }
                 if (cx->continued) cx->continued = false;
+                if (cx->returned) { ct_bind_release(cx, mark); return 0; }
             }
         }
         ct_bind_release(cx, mark);
