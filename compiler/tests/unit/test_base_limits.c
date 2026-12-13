@@ -93,6 +93,16 @@ static void realloc_n_wrap(void) {
     free(p);
 }
 
+/* A NULL source with a non-zero length is reported, not left to fault inside
+   memcpy. */
+static void sb_null_source(void) {
+    Sb b;
+
+    sb_init(&b);
+    sb_putn(&b, NULL, 1);
+    sb_free(&b);
+}
+
 /* The capacity that does fit is still a power-of-two capacity >= need. */
 static void cap_grow_ok(void) {
     CHECK_EQ_U64(base_cap_grow(0, 1, 4, "t"), 8);
@@ -110,6 +120,7 @@ int main(void) {
     CHECK(aborts_with(cap_grow_wrap, "map entry: allocation size overflow"));
     CHECK(aborts_with(calloc_n_wrap, "srcmap line table: allocation size overflow"));
     CHECK(aborts_with(realloc_n_wrap, "vec: allocation size overflow"));
+    CHECK(aborts_with(sb_null_source, "strbuf: NULL source with a non-zero length"));
     cap_grow_ok();
     TEST_MAIN_END()
 }

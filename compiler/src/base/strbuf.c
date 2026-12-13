@@ -32,7 +32,23 @@ void sb_putc(Sb *b, char c) {
     b->p[b->n] = 0;
 }
 
+/* Contract: a zero-length write copies nothing and leaves the buffer
+   NUL-terminated whatever s is, because callers legitimately pass an empty
+   slice whose pointer is NULL.  memcpy(dst, NULL, 0) is still undefined (C11
+   7.24.1p2: both pointers must be valid) and is a hard
+   -fsanitize=undefined failure, so the copy is skipped.  A NULL source with a
+   non-zero length is a caller bug and is reported rather than left to fault
+   inside memcpy. */
 void sb_putn(Sb *b, const char *s, size_t n) {
+    if (n == 0) {
+        sb_reserve(b, sb_need(b, 0, "strbuf"));
+        b->p[b->n] = 0;
+        return;
+    }
+    if (!s) {
+        fputs("strbuf: NULL source with a non-zero length\n", stderr);
+        abort();
+    }
     sb_reserve(b, sb_need(b, n, "strbuf"));
     memcpy(b->p + b->n, s, n);
     b->n += n;

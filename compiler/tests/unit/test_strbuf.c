@@ -36,6 +36,17 @@ int main(void) {
     sb_puts(&b, "again");
     CHECK_EQ_STR(sb_str(&b), "again");
 
+    /* A zero-length write from a NULL source is a no-op that still leaves the
+       buffer NUL-terminated: memcpy(dst, NULL, 0) is undefined, and an empty
+       slice's pointer is NULL. */
+    sb_putn(&b, NULL, 0);
+    CHECK_EQ_INT(sb_len(&b), 5);
+    CHECK_EQ_STR(sb_str(&b), "again");
+    sb_clear(&b);
+    sb_putn(&b, NULL, 0);
+    CHECK_EQ_INT(sb_len(&b), 0);
+    CHECK_EQ_STR(sb_str(&b), "");
+
     sb_free(&b);
     CHECK(b.p == NULL);
     CHECK_EQ_INT(sb_len(&b), 0);
