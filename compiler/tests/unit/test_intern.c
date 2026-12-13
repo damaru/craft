@@ -122,11 +122,47 @@ static void many(void) {
     intern_free(in);
 }
 
+/* A long shared prefix must not make two names the same symbol: the table
+   compares the whole n bytes, not a prefix or a stored length that was
+   truncated to uint32_t. */
+static void long_prefix(void) {
+    enum { LEN = 100000 };
+    char *a = malloc(LEN + 1);
+    char *b = malloc(LEN + 1);
+    Interner *in = intern_new();
+    Sym sa, sb;
+
+    CHECK(a != NULL && b != NULL);
+    memset(a, 'p', LEN);
+    memcpy(b, a, LEN);
+    a[LEN] = b[LEN] = 0;
+    a[LEN - 1] = 'a';
+    b[LEN - 1] = 'b';
+    sa = intern(in, a, LEN);
+    sb = intern(in, b, LEN);
+    CHECK(sa != 0 && sb != 0);
+    CHECK(sa != sb);
+    CHECK(intern_count(in) == 2);
+    CHECK(intern(in, a, LEN) == sa);
+    size_t len = 0;
+    const char *p = intern_str(in, sb, &len);
+    CHECK(p != NULL);
+    CHECK(len == LEN);
+    if (p && len == LEN) {
+        CHECK(p[LEN - 1] == 'b');
+        CHECK(p[LEN] == 0);
+    }
+    free(a);
+    free(b);
+    intern_free(in);
+}
+
 int main(void) {
     basic();
     nul();
     empty();
     bad();
     many();
+    long_prefix();
     TEST_MAIN_END()
 }

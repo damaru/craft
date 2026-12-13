@@ -22,15 +22,15 @@ SrcMap *srcmap_new(void) {
 static void lines_build(struct File *f) {
     size_t cap = 16;
 
-    f->ls = xmalloc(cap * sizeof *f->ls);
+    f->ls = base_calloc_n(cap, sizeof *f->ls, "srcmap line table");
     f->ls[0] = 0;
     f->nl = 1;
     for (size_t i = 0; i < f->len; i++) {
         if (f->text[i] != '\n')
             continue;
         if (f->nl == cap) {
-            cap *= 2;
-            f->ls = xrealloc(f->ls, cap * sizeof *f->ls);
+            cap = base_cap_grow(cap, f->nl + 1, sizeof *f->ls, "srcmap line table");
+            f->ls = base_realloc_n(f->ls, cap, sizeof *f->ls, "srcmap line table");
         }
         f->ls[f->nl++] = (uint32_t)(i + 1);
     }
@@ -40,14 +40,20 @@ FileId srcmap_add(SrcMap *m, const char *path, const char *text, size_t len) {
     size_t pl;
     struct File *f;
 
-    if (len > UINT32_MAX) {
+    /* The boundary is exclusive on purpose.  A file's last byte sits at offset
+       len - 1 stored in a uint32_t (Pos.off), so len must be <= UINT32_MAX - 1;
+       and the copy below allocates len + 1 bytes, which wraps to 0 on a host
+       whose size_t is 32 bits.  With `len > UINT32_MAX` a file of exactly
+       UINT32_MAX bytes passed the check and xmalloc'd 4 GiB before copying
+       that many bytes out of the caller's buffer. */
+    if (len > UINT32_MAX - 1) {
         fprintf(stderr, "%s: file too large\n", path);
         abort();
     }
     pl = strlen(path);
     if (m->n == m->cap) {
-        m->cap = m->cap ? m->cap * 2 : 4;
-        m->f = xrealloc(m->f, m->cap * sizeof *m->f);
+        m->cap = base_cap_grow(m->cap, m->n + 1, sizeof *m->f, "srcmap file");
+        m->f = base_realloc_n(m->f, m->cap, sizeof *m->f, "srcmap file");
     }
     f = &m->f[m->n];
     f->path = xmalloc(pl + 1);

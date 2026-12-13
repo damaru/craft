@@ -6,7 +6,8 @@
 #include "base.h"
 
 /* Header-only growable array.  A zero-initialised VEC(T) is empty and
- * valid; growth doubles through xrealloc.
+ * valid; growth doubles through base_cap_grow, which reports instead of
+ * wrapping when the cap * esz byte count cannot be represented.
  *
  * Every macro evaluates its vector argument more than once, so the argument
  * must be free of side effects: vec_push(&a[i++], x) is wrong. */
@@ -14,11 +15,10 @@
 #define VEC(T) struct { T *v; size_t n, cap; }
 
 static inline void *vec_grow_(void *v, size_t *cap, size_t need, size_t esz) {
-    size_t c = *cap ? *cap : 8;
-    while (c < need)
-        c *= 2;
+    size_t c = base_cap_grow(*cap, need, esz, "vec");
+
     if (c != *cap) {
-        v = xrealloc(v, c * esz);
+        v = base_realloc_n(v, c, esz, "vec");
         *cap = c;
     }
     return v;
