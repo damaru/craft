@@ -142,7 +142,13 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
 
         cx.tc = tc;
         cx.scrut = scrut;
-        cx.mode = pat_bind_mode(scrut);
+        /* BM_VALUE, not pat_bind_mode(scrut): pat_check owns the peel of one
+           leading borrow from the scrutinee (Q124).  Pre-setting the mode made
+           its peel unreachable, so `match &s` kept `ref(T)` as the pattern
+           type: a binder became `ref(ref(T))`, a tuple pattern was rejected
+           against `ref((A, B))`, and every variant arm was typed against a
+           borrow and came back unreachable. */
+        cx.mode = BM_VALUE;
         cx.refutable = false;
         cx.binds = &binds;
 

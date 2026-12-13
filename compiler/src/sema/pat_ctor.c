@@ -223,6 +223,21 @@ static void variant_ctors(TyCtx *tc, const Type *t, uint32_t nv, PatCtorSet *set
     }
 }
 
+/* One leading borrow is peeled from a column type, exactly as pat_check peels
+   it from a pattern position (see peel_borrow in pat_check.c): no pattern
+   form matches a borrow itself, `&s`/`^s` are transparent, so the matrix must
+   split the value type.  Without this a `ref(T)` column offered one pointee
+   column while the pattern it heads was written against `T` (a struct pattern
+   with N fields, a variant arm, or an integer literal), so the arm matched no
+   constructor and a valid exhaustive match was reported as non-exhaustive
+   with every arm unreachable. */
+static const Type *peel_borrow(const Type *t) {
+    t = t ? ty_prune(t) : NULL;
+    if (t && (t->kind == TY_REF || t->kind == TY_MUT))
+        t = ty_prune(t->elem);
+    return t;
+}
+
 PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut, const DPat *const *heads,
                           uint32_t nheads) {
     PatCtorSet set;
@@ -231,6 +246,7 @@ PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut, const DPat *const *heads
     no_ctors(&set);
     if (!scrut)
         return set;
+    scrut = peel_borrow(scrut);
 
     if (scrut->kind == TY_PRIM) {
         PrimKind p = (PrimKind)scrut->prim;

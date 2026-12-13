@@ -89,7 +89,9 @@ const Type *check_let_pat(Tc *tc, HirStmt *st, const Expect *ex) {
 
     cx.tc = tc;
     cx.scrut = scrut;
-    cx.mode = pat_bind_mode(scrut);
+    /* BM_VALUE: pat_check peels one leading borrow itself (`const (a, b) =
+       &t;` binds `a`/`b` as `ref`), which a pre-set mode made unreachable. */
+    cx.mode = BM_VALUE;
     cx.refutable = false;
     cx.binds = &binds;
     (void)pat_check(&cx, st->pat);

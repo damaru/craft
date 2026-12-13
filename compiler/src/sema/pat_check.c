@@ -20,6 +20,24 @@ static const Type *fail(Tc *tc, HirPat *p, unsigned code, const char *msg) {
     return tc_err(tc, p->pos, code, "%s", msg);
 }
 
+/* One leading borrow is peeled from the type at a pattern position (Q124,
+   control-flow.md §2).  M3c's bug was that the callers computed the binding
+   mode from the *unpeeled* scrutinee and passed it in pre-set, so the peel
+   below (guarded by BM_VALUE) never ran and cx->scrut stayed `ref(T)`: a
+   `&s` scrutinee then typed binders `ref(ref(T))`, rejected a tuple pattern
+   against `ref((A, B))` and reported every variant arm unreachable.
+   The callers now pass BM_VALUE and this function owns the peel; the same
+   one-level peel is applied to the column type the exhaustiveness engine
+   splits (see peel_borrow in pat_ctor.c), so the matrix sees the shape this
+   checker typed.  A nested position inherits the peeled mode and its value
+   type, so it does not peel again. */
+static const Type *peel_borrow(const Type *t) {
+    t = t ? ty_prune(t) : NULL;
+    if (t && (t->kind == TY_REF || t->kind == TY_MUT))
+        t = ty_prune(t->elem);
+    return t;
+}
+
 static const Type *mode_ty(Tc *tc, BindMode mode, const Type *ty, const Region *rg) {
     switch (mode) {
     case BM_REF:
@@ -234,14 +252,10 @@ const Type *pat_check(PatCx *cx, HirPat *p) {
     base = raw;
     mode = cx->mode;
     rg = region_elided(tc->tctx);
-    if (mode == BM_VALUE && raw->kind == TY_REF) {
-        mode = BM_REF;
+    if (mode == BM_VALUE && (raw->kind == TY_REF || raw->kind == TY_MUT)) {
+        mode = raw->kind == TY_REF ? BM_REF : BM_MUT;
         rg = raw->rg;
-        base = raw->elem;
-    } else if (mode == BM_VALUE && raw->kind == TY_MUT) {
-        mode = BM_MUT;
-        rg = raw->rg;
-        base = raw->elem;
+        base = peel_borrow(raw);
     } else if (mode == BM_VALUE && raw->kind == TY_OWN) {
         (void)tc_err(tc, p->pos, E_300,
                      "cannot match an owned value; match &x or ^x");
