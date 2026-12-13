@@ -617,6 +617,17 @@ Text only; no code depends on it until M4d. Runs beside M4a. `done when` for tex
 
 Width: code-1 8, code-2 3, test 1, review 2. No scaffold. Critical path inside the stage: P04/P08 (generators) → P09 → P11.
 
+**Carried from M2b: b40-b45 coverage.** The twelve fixtures M2b left are M4's
+(the behaviour they cover is implemented and probed):
+`tests/modules/g_search_quoted/`, `g_search_bare/`, `g_search_std_first/`,
+`g_search_I_override/`, `err_ambiguous_import/`, `err_cycle_three/`,
+`tests/modules/err_bare_std_quoted_style/`, `tests/resolve/g_hir_all_forms.sc`,
+`g_prelude_names.sc`, `g_chain_path.sc`, `err_reserved_always.sc`, and
+`tests/modules/ok_computed_path_literal/` (delivered with ISS-156). This
+stage's P03-P08 also own the `prelude/*` unit bodies and the Q179
+integer-method intrinsics, authoritatively; the roadmap/reviewfix notes that
+call those an M2b remainder are stale.
+
 ### Stage M4b: HIR integration and conformance, pool 6
 
 Requires M4a, M4p, M2g and M3d merged (M3d's sugar routes `for`, indexing and operators on a `TY_PARAM` operand to `param_use`, which B21–B25 test; M2g provides the HIR payloads, the `.sci` registry and plugins). The conformance tests use `prelude/core.sc` and `reqs.sc`; tests that declare their own requirements need only `core.sc`.

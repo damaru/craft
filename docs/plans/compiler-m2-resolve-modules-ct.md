@@ -683,6 +683,18 @@ No scaffold (M2a owns the headers). M2's single designated driver task is b21 (i
 
 Parallel width: code-1 16, code-2 3, code-3 1, code-4 1, test 15. 37 tasks. `HS_WHEN_CT` and `HX_QUOTE` nodes are built but their evaluation waits for M2d, so M2b tests contain no `when` and no quote.
 
+**Carried to M4: b40-b45.** The behaviour is implemented and probed; only
+coverage is missing, so its fixtures are M4's batch, not M2b's:
+`tests/modules/g_search_quoted/`, `g_search_bare/`, `g_search_std_first/`,
+`g_search_I_override/`, `err_ambiguous_import/`, `err_cycle_three/`,
+`tests/modules/err_bare_std_quoted_style/`, `tests/resolve/g_hir_all_forms.sc`,
+`g_prelude_names.sc`, `g_chain_path.sc`, `err_reserved_always.sc`;
+`tests/modules/ok_computed_path_literal/` landed with ISS-156 instead and is
+listed here only so the batch starts from the full set. **Ownership settled
+here:** the `prelude/*` unit bodies and the Q179 integer-method intrinsics are
+M4 P03-P08, not an M2b remainder; `roadmap`/`reviewfix` notes that list them
+as M2b work are stale.
+
 ### Stage M2f: cinclude (24 tasks, pool 4, runs beside M2b; needs M6a for `cc_run`/`cc_probe`)
 
 | id | batch | files | depends on | done when |
