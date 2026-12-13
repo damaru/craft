@@ -28,10 +28,13 @@ static const Type *lit_int(Tc *tc, HirExpr *e, const Expect *ex, uint64_t mag, b
     const Type *t = NULL;
 
     if (e->lit.u.i.overflow) {
+        /* SY-H1: the lexer saturates such a literal to UINT64_MAX, so `mag`
+           is not the value written and printing it would name the wrong
+           number; say what is actually wrong instead. */
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_313,
-                      "integer literal %s%llu is out of range for its type",
-                      neg ? "-" : "", (unsigned long long)mag);
+                      "integer literal is out of range for every integer type "
+                      "(it does not fit in 64 bits)");
     }
     if (int_lit_type(et))
         t = et;
