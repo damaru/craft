@@ -654,9 +654,29 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         } else if (e->op == BIN_SHL || e->op == BIN_SHR) {
             wa = want;
         }
-        if (eval_expr(cx, e->a, wa, &a) || eval_expr(cx, e->b, wb, &b))
+        if (eval_expr(cx, e->a, wa, &a))
             return 1;
-        if (!a || !b) {
+        if (!a) {
+            *out = NULL;
+            return 0;
+        }
+        /* `&&` and `||` short-circuit: the right operand is not evaluated when
+         * the left one already decides the result, so the guard
+         * `n != 0 && 10 / n > 1` does not divide by zero when n is 0 (and a
+         * `falseA || sideEffect()` does not run the right side either).  The
+         * value is the bool the deciding operand implies, which is what the
+         * fully evaluated form would have produced. */
+        if (e->op == BIN_LAND || e->op == BIN_LOR) {
+            bool truth = a->k == CV_BOOL ? a->as.b : (a->k == CV_INT && a->as.i != 0);
+
+            if (e->op == BIN_LAND ? !truth : truth) {
+                *out = ctv_bool(cx, e->op == BIN_LOR);
+                return 0;
+            }
+        }
+        if (eval_expr(cx, e->b, wb, &b))
+            return 1;
+        if (!b) {
             *out = NULL;
             return 0;
         }
