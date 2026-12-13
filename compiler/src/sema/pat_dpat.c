@@ -90,6 +90,61 @@ static bool variant_index(Tc *tc, const Type *scrut, const HirPat *p,
     return false;
 }
 
+/* An HP_STRUCT row as the matrix sees it: one sub-pattern per *declared*
+   field, in declaration order.  The written order is the pattern's, not the
+   type's -- `S { b, a }` is legal and `..` omits fields entirely -- so copying
+   p->kids in written order built a row whose columns did not line up with the
+   constructor's field types.  The matrix then matched no constructor for such
+   an arm and reported a valid exhaustive match as non-exhaustive with every
+   arm unreachable (and, with two different field types, named the wrong
+   field's domain in the witness).
+
+   A field the pattern omits (with `..`, or a field the checker already
+   rejected as missing or unknown) is a wildcard of that field's type; a name
+   given twice has already been reported as E300 and contributes only its
+   first sub-pattern, so the row stays well formed. */
+static DPat *struct_dpat(Tc *tc, Arena *a, const HirPat *p) {
+    DPat *d = dpat_new(a, DP_SINGLE, p->ty, p->pos);
+    const TyHost *h = tyctx_host(tc->tctx);
+    const Type *st = p->ty ? ty_prune(p->ty) : NULL;
+    uint32_t n = 0, i;
+
+    if (h && h->nfields && h->field_name && st && st->kind == TY_ADT)
+        n = h->nfields(h->self, st);
+    if (!n) {
+        /* No field list to order against (an errored pattern): keep the
+           written order so every written sub-pattern still gets a type. */
+        d->nsub = p->n;
+        d->sub = dpat_array(a, p->n);
+        for (i = 0; i < p->n; i++)
+            d->sub[i] = pat_to_dpat(tc, a, p->kids[i]);
+        return d;
+    }
+
+    d->nsub = n;
+    d->sub = dpat_array(a, n);
+    for (i = 0; i < n; i++)
+        d->sub[i] = NULL;
+    for (i = 0; i < p->n; i++) {
+        Sym name = p->fnames ? p->fnames[i] : 0;
+        uint32_t k;
+
+        if (!name)
+            continue;
+        for (k = 0; k < n; k++)
+            if (h->field_name(h->self, st->decl, k) == name)
+                break;
+        if (k == n || d->sub[k])
+            continue;             /* unknown field, or a repeated name */
+        d->sub[k] = pat_to_dpat(tc, a, p->kids[i]);
+    }
+    for (i = 0; i < n; i++)
+        if (!d->sub[i])
+            d->sub[i] = dpat_new(a, DP_WILD,
+                                 h->field ? h->field(h->self, st, i) : NULL, p->pos);
+    return d;
+}
+
 DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
     if (!p)
         return NULL;
@@ -164,8 +219,7 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
             d->sub[i] = pat_to_dpat(tc, a, p->kids[i]);
         return d;
     }
-    case HP_TUPLE:
-    case HP_STRUCT: {
+    case HP_TUPLE: {
         DPat *d = dpat_new(a, DP_SINGLE, p->ty, p->pos);
         uint32_t i;
 
@@ -175,6 +229,8 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
             d->sub[i] = pat_to_dpat(tc, a, p->kids[i]);
         return d;
     }
+    case HP_STRUCT:
+        return struct_dpat(tc, a, p);
     case HP_OR: {
         DPat *d = dpat_new(a, DP_OR, p->ty, p->pos);
         uint32_t i;

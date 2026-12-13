@@ -113,6 +113,7 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
     uint32_t i;
     bool value;
     bool all_diverge = true;
+    bool have_value = false;
 
     if (!e)
         return NULL;
@@ -139,10 +140,17 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
         PatCx cx;
         const Type *bt;
         uint32_t j;
+        bool diverges;
 
         cx.tc = tc;
         cx.scrut = scrut;
-        cx.mode = pat_bind_mode(scrut);
+        /* BM_VALUE, not pat_bind_mode(scrut): pat_check owns the peel of one
+           leading borrow from the scrutinee (Q124).  Pre-setting the mode made
+           its peel unreachable, so `match &s` kept `ref(T)` as the pattern
+           type: a binder became `ref(ref(T))`, a tuple pattern was rejected
+           against `ref((A, B))`, and every variant arm was typed against a
+           borrow and came back unreachable. */
+        cx.mode = BM_VALUE;
         cx.refutable = false;
         cx.binds = &binds;
 
@@ -171,7 +179,14 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
             bt = ty_err(tc->tctx);
             arm->body->ty = bt;
         }
-        if (!expr_diverges(tc, arm->body))
+        /* Q149: an arm that cannot fall through (a return/break/continue, a
+           trap, a diverging call) has no value to contribute.  Joining its
+           `void` or error type with the other arms' type rejected a match
+           whose first arm was `{ return 7; }` with E300 "cannot unify 'void'
+           with '?0'".  It also must not become the expectation later arms are
+           checked against, so bex is left alone. */
+        diverges = expr_diverges(tc, arm->body);
+        if (!diverges)
             all_diverge = false;
 
         /* Only a VALUE match unifies the arm types.  In statement position
@@ -179,16 +194,18 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
            default => { true } }` must be accepted and yield void, so the
            join is skipped entirely (an arm's own errors are already
            reported by check_expr and are not lost by skipping it). */
-        if (value) {
-            if (i == 0)
+        if (value && !diverges) {
+            if (!have_value) {
                 res = bt;
-            else if (!has_err(res))
+                have_value = true;
+            } else if (!has_err(res)) {
                 res = join(tc, res, bt, arm->body->pos);
+            }
+            /* The same type drives later arms so they unify against each
+               other. */
+            if (!has_err(bt))
+                bex.ty = bt;
         }
-
-        /* The same type drives later arms so they unify against each other. */
-        if (value && !has_err(bt))
-            bex.ty = bt;
 
         darms[i].pat = pat_to_dpat(tc, a, arm->pat);
         darms[i].guarded = arm->guard != NULL;
@@ -200,8 +217,15 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
                      tc->unit, darms, e->narms, scrut);
     pat_report(tc, e->pos, &pr);
 
+    /* Statement position yields void: the arms are statements and their values
+       are discarded (spec/language.md §8.2, §8.4), so the match has no value
+       and no type to join — not even on a path where no arm produced one.
+       This used to fall through to ty_err(), which made the recorded type of
+       a statement `match` an *error* type: `--dump-hir` printed `: <error>`,
+       and every has_err() guard downstream treats such a node as a failed
+       expression instead of an ordinary void one. */
     if (!res)
-        res = ty_err(tc->tctx);
+        res = value ? ty_err(tc->tctx) : void_ty(tc);
     if (all_diverge) {
         res = (ex && ex->ty && !has_err(ex->ty)) ? ex->ty : void_ty(tc);
     } else if (value && ex && ex->ty && !has_err(res)) {

@@ -580,13 +580,15 @@ static void test_foreign(void) {
     expect_analysis("foreign one variant", one, NARM(one), f, false, false, true,
                     (const char *const[]){ "Foreign.B" }, 1, NULL, 0);
 
-    /* the check peels borrows before asking the contract; matching a borrow
-       goes through its single constructor */
+    /* A borrow scrutinee is peeled before the constructors are split, so the
+       rows are written against the value type -- which is also how pat_dpat
+       builds them, because pat_check types every pattern position against the
+       peeled scrutinee.  (The old shape here modelled the borrow as a single
+       constructor with the variants as its one column; that made the matrix
+       disagree with the checker and reported every variant arm unreachable.) */
     {
         const Type *r = ty_ref(tc, NULL, f);
-        DPat *ra = psingle(r, (DPat *[]){ a }, 1);
-        DPat *rb = psingle(r, (DPat *[]){ bb }, 1);
-        DArm rarms[] = { A(ra), A(rb) };
+        DArm rarms[] = { A(a), A(bb) };
 
         expect_analysis("foreign behind ref", rarms, NARM(rarms), r, true, false,
                         true, NULL, 0, NULL, 0);

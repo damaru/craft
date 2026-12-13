@@ -68,9 +68,18 @@ static const Type *field_ty(Tc *tc, const Type *base, uint32_t i) {
     return f ? f->ty : NULL;
 }
 
-/* A struct pattern's base: the scrutinee when it is the same instantiated ADT,
-   otherwise the declaration's own type.  Borrows are peeled because the
-   binding mode was already split off by pat_check. */
+/* A struct pattern's base: the scrutinee when it is the same instantiated ADT.
+   Borrows are peeled because the binding mode was already split off by
+   pat_check.
+
+   When the scrutinee is a *different* ADT (or not an ADT at all) the
+   scrutinee is returned so the caller reports the mismatch.  The old code
+   fell back to the pattern's own declaration type here and never compared the
+   two, so `match b { A { x } => ... }` with `b: B` type-checked by name — and
+   so did `match 42 { A { x } => ... }`.  The fallback survives only for a
+   scrutinee that carries no shape at all: an unresolved type variable (the
+   pattern pins it) or a missing/errored scrutinee (whose sub-patterns still
+   need types). */
 static const Type *pattern_base(Tc *tc, const HirPat *p, const Type *scrut) {
     const Type *s = scrut ? ty_prune(scrut) : NULL;
 
@@ -78,6 +87,8 @@ static const Type *pattern_base(Tc *tc, const HirPat *p, const Type *scrut) {
         s = ty_prune(s->elem);
     if (s && s->kind == TY_ADT && p->def && s->decl == p->def)
         return s;
+    if (s && s->kind != TY_VAR && s->kind != TY_PARAM)
+        return s;                 /* a mismatch the caller names */
     if (!p->def)
         return NULL;
     if (p->def->kind == DK_STRUCT)
@@ -131,6 +142,20 @@ const Type *pat_check_struct(PatCx *cx, HirPat *p) {
         return tc_err(tc, p->pos, E_300,
                       "struct pattern base '%s' is not a struct or union type",
                       ts);
+    }
+    /* A struct pattern names the struct it destructures; the scrutinee has to
+       be that same instantiation.  Without this the field check below ran
+       against the pattern's own declaration type and a pattern for another
+       struct with the same field names had nothing left to contradict it. */
+    if (base->decl != p->def) {
+        char ps[192];
+
+        type_kids(cx, p);
+        ty_str_buf(tc->tctx, ty_prune(base), ts, sizeof ts);
+        ty_str_buf(tc->tctx, ty_prune(tc_item_struct(tc, p->def)), ps, sizeof ps);
+        return tc_err(tc, p->pos, E_300,
+                      "struct pattern for '%s' does not match a scrutinee of type '%s'",
+                      ps, ts);
     }
 
     rest = p_rest(p);
