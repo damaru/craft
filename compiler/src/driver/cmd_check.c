@@ -1,5 +1,7 @@
 #include "cmd_sema.h"
 
+#include "cmds.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,13 +103,14 @@ int cmd_check(Session *s) {
     so.embed_allow = s->opt->embed_allow;
     so.nembed_allow = (uint32_t)s->opt->nembed_allow;
     so.embed_max = s->opt->embed_max;
-    /* `check` must see the same configuration as `compile`, or an interface it
-       reads is judged against the wrong hash (ISS-130 item 6) */
-    tcfg_host(&tcfg);
-    tcfg.debug = !s->opt->release;
-    tcfg.test_mode = s->opt->test_mode;
-    if (s->opt->ptr_bits)
-        tcfg_set(&tcfg, "ptr-bits", s->opt->ptr_bits);
+    /* `check` must see the same configuration as `compile`: the config is
+       hashed into every interface, and a field set in one command but not
+       the other judges the same source against a different hash (ISS-130
+       item 6). */
+    if (cmd_target_cfg(s->opt, &tcfg) != 0)
+        return 2;
+    if (cmd_cc_flags_check(s, &tcfg) != 0)
+        return 2;
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);

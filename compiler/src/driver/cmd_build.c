@@ -572,6 +572,14 @@ int cmd_build(Session *s) {
         fputs("safec: error: build: no input file\n", stderr);
         return 2;
     }
+    if (cmd_target_cfg(o, &tcfg) != 0)
+        return 2;
+    /* The C flags a build hands to the compiler are checked here, before any
+       work: a build that forwarded `-ffast-math` (or `-Ofast`, which implies
+       it) let the C compiler assume no NaN and no infinities, which is
+       exactly what the emitted C relies on (Q172). */
+    if (cmd_cc_flags_check(s, &tcfg) != 0)
+        return 2;
     if (!paths_find(NULL, &paths)) {
         fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
         return 2;
@@ -587,11 +595,6 @@ int cmd_build(Session *s) {
     so.no_rebuild = o->no_rebuild;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;
-    tcfg_host(&tcfg);
-    tcfg.debug = !o->release;
-    tcfg.test_mode = o->test_mode;
-    if (o->ptr_bits)
-        (void)tcfg_set(&tcfg, "ptr-bits", o->ptr_bits);
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);
