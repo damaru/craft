@@ -42,7 +42,7 @@ X(NK_FN,         "fn",          "head","result","body","where","abi", "params","
         /* name; head = NK_TYPE_HEAD for methods; body NULL for foreign/intrinsic/requirement ops; \
            abi = NK_STRING for `pub extern "C" fn`; NF_PUB NF_UNSAFE NF_CT NF_DIVERGES NF_VARIADIC \
            NF_FOREIGN NF_EXPORT NF_INTRINSIC NF_REQ_OP; params: NK_PARAM and NK_GPARAM */ \
-X(NK_TYPE_HEAD,  "type-head",   "","","","","", "params","",        AUX_NONE) /* name */ \
+X(NK_TYPE_HEAD,  "type-head",   "generics","","","","", "params","", AUX_NONE) /* name */ \
 X(NK_PARAM,      "param",       "type","","","","", "","",          AUX_NONE) /* name; NF_VAR, NF_REST (type = category) */ \
 X(NK_CONTRACT,   "contract",    "expr","","","","", "","",          AUX_CONTRACT) /* expr: expr | closure | discharge */ \
 X(NK_DISCHARGE,  "discharge",   "arg","","","","", "","",           AUX_DISCHARGE) /* name = ident of proof(x)/check(x); arg: string | domain */ \
@@ -51,8 +51,8 @@ X(NK_EXTERN,     "extern",      "","","","","", "members","",       AUX_NONE) /*
 X(NK_FOREIGN_TYPE,"foreign-type","","","","","", "","",             AUX_NONE) /* name */ \
 X(NK_REQUIREMENT,"requirement", "generics","where","","","", "members","", AUX_NONE) /* name; members: NK_FN (NF_REQ_OP), NK_LAW */ \
 X(NK_LAW,        "law",         "prop","discharge","","","", "params","", AUX_NONE) /* name; discharge NULL inside a requirement */ \
-X(NK_SATISFY,    "satisfy",     "generics","where","req","","", "members","args", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
-X(NK_SAT_LAW,    "sat-law",     "discharge","","","","", "","",     AUX_NONE) /* name */ \
+X(NK_SATISFY,    "satisfy",     "generics","where","req","","", "args","members", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
+X(NK_SAT_LAW,    "sat-law",     "prop","discharge","","","", "params","", AUX_NONE) /* name */ \
 X(NK_SAT_CONTRACT,"sat-contract","discharge","","","","", "","",    AUX_CONTRACT) /* requires | ensures */ \
 X(NK_TEST,       "test",        "name","body","","","", "","",      AUX_NONE) /* name: any expression (normally NK_STRING); M2 reports E212/E213 */ \
 X(NK_WHEN,       "when",        "cond","then","else","","", "","",  AUX_CAT) /* then/else: NK_TOKTREE; else may be NK_WHEN */ \
@@ -104,7 +104,7 @@ X(NK_IF,         "if",          "cond","then","else","","", "","",  AUX_NONE) /*
 X(NK_MATCH,      "match",       "scrutinee","","","","", "arms","", AUX_NONE) \
 X(NK_ARM,        "arm",         "pattern","guard","body","","", "","", AUX_NONE) /* NF_DEFAULT: pattern NULL; NF_EXPR_ARM: body is an expr */ \
 X(NK_BLOCK,      "block",       "tail","","","","", "stmts","",     AUX_NONE) /* NF_TAIL on the tail when block-bodied */ \
-X(NK_UNSAFE,     "unsafe",      "body","","","","", "","",          AUX_NONE) \
+X(NK_UNSAFE,     "unsafe",      "","body","","","", "","",          AUX_NONE) \
 X(NK_SCOPE,      "scope",       "timeout","body","","","", "","",   AUX_NONE) \
 X(NK_START,      "start",       "operand","","","","", "","",       AUX_NONE) \
 X(NK_SPAWN,      "spawn",       "operand","","","","", "","",       AUX_NONE) \
