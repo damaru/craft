@@ -61,6 +61,32 @@ int main(void) {
                "    - int \"1\" =1\n"
                "    - int \"2\" =2\n");
 
+    /* The nesting depth is part of the recovery state: a failed expression of
+       depth N used to leave the counter at N, so the next statement started
+       N levels down and a deep-but-legal expression after it reported
+       "expression nested too deeply" (SY-H7). */
+    {
+        char buf[1024];
+        size_t n = 0;
+        int i;
+
+        n += (size_t)snprintf(buf + n, sizeof buf - n, "fn f() -> i32 {\n    var a: i32 = ");
+        for (i = 0; i < 100; i++)
+            buf[n++] = '(';
+        buf[n++] = '@';
+        for (i = 0; i < 100; i++)
+            buf[n++] = ')';
+        n += (size_t)snprintf(buf + n, sizeof buf - n, ";\n    var b: i32 = ");
+        for (i = 0; i < 100; i++)
+            buf[n++] = '(';
+        buf[n++] = '1';
+        for (i = 0; i < 100; i++)
+            buf[n++] = ')';
+        n += (size_t)snprintf(buf + n, sizeof buf - n, ";\n    return b;\n}\n");
+        CHECK(n < sizeof buf);
+        CHECK_EQ_INT(parse_nerr(buf, PC_FILE), 1);      /* only the '@' error */
+    }
+
     CHECK(parse_err("fn bad() { const x: i32 = ; }\nfn good() { }\n", PC_FILE, &code, &line, &col));
     CHECK_EQ_INT(code, 114);
     CHECK_EQ_INT(line, 1);
