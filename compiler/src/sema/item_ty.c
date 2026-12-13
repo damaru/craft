@@ -23,7 +23,10 @@ typedef struct ItemSema {
     bool wk_filled;
 } ItemSema;
 
-static ItemSema *table;
+/* One row per Sema, held by pointer: the TyCtx/Tc pair caches addresses into
+   its own row (`tc->ct` is &row->ct, `tc->wk` is &row->wk), so growing the
+   index or compacting it after a release must not move a row. */
+static ItemSema **table;
 static size_t ntable, captable;
 
 static bool ct_eval(void *self, const void *e, uint64_t *out) {
@@ -36,8 +39,8 @@ static bool ct_eval(void *self, const void *e, uint64_t *out) {
 
 static ItemSema *state_find(Sema *s) {
     for (size_t i = 0; i < ntable; i++)
-        if (table[i].s == s)
-            return &table[i];
+        if (table[i]->s == s)
+            return table[i];
     return NULL;
 }
 
@@ -58,13 +61,12 @@ Tc *tc_for_sema(Sema *s) {
         return st->tc;
     if (ntable == captable) {
         size_t cap = captable ? captable * 2 : 4;
-        ItemSema *v = xrealloc(table, cap * sizeof *v);
 
-        table = v;
+        table = xrealloc(table, cap * sizeof *table);
         captable = cap;
     }
-    st = &table[ntable++];
-    memset(st, 0, sizeof *st);
+    st = xcalloc(1, sizeof *st);
+    table[ntable++] = st;
     st->s = s;
     tctx = tyctx_new(s->arena, s->in);
     tyctx_set_host(tctx, adt_host(tctx));
@@ -493,13 +495,20 @@ int tc_item_type(Sema *s, HirDef *it) {
 /* Release the one TyCtx/Tc pair of a Sema when the Sema is freed. */
 void tc_release_sema(Sema *s) {
     for (size_t i = 0; i < ntable; i++)
-        if (table[i].s == s) {
-            Tc *tc = table[i].tc;
-            TyCtx *tctx = tc ? tc->tctx : NULL;
+        if (table[i]->s == s) {
+            ItemSema *st = table[i];
+            TyCtx *tctx = st->tc ? st->tc->tctx : NULL;
 
-            tc_free(tc);
+            tc_free(st->tc);
             tyctx_free(tctx);
+            free(st);
             table[i] = table[--ntable];
+            table[ntable] = NULL;
+            if (ntable == 0) {
+                free(table);
+                table = NULL;
+                captable = 0;
+            }
             return;
         }
 }
