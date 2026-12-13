@@ -252,6 +252,13 @@ static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_unio
 
     b = (Sb){ 0 };
     sb_printf(&b, "typedef %s %s {\n", is_union ? "union" : "struct", tag);
+    /* Q68 / §4.3a: C99 has no empty struct, so a struct with no fields lowers
+       to a one-member uint8_t struct — one byte of padding, size and alignment
+       1, which is what the layout model reports and what the emitted
+       sc_layout_chk_N asserts.  Emitting `struct tag { }` instead made the
+       generated C fail its own assertion (gcc gives the empty struct size 0). */
+    if (n == 0)
+        sb_puts(&b, "    uint8_t _dummy;\n");
     for (i = 0; i < n; i++) {
         const Type *ft = h->field ? h->field(h->self, t, i) : NULL;
         const char *name = (h && h->field_name)

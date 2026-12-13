@@ -169,8 +169,13 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
     if (tag == NULL)
         return NULL;
     nf = h->nfields(h->self, t);
-    if (nf == 0)
-        return NULL;
+    if (nf == 0) {
+        /* Q68: a field-less struct lowers to a one-member `uint8_t` struct,
+           so its literal is one initialiser for that member.  `{ 0 }` names no
+           field, which keeps the placeholder out of the generated expression;
+           the alternative was E600-slice on a type the spec calls legal. */
+        return fmt(cx, "((%s){ 0 })", tag);
+    }
     vals = lv_expr_list(e, &nv);
     fnames = lv_expr_fnames(e, &nfn);
     if (nfn != nv || (!fnames && nv > nf))

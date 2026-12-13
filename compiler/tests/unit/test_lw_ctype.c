@@ -43,6 +43,8 @@ static void eq(Cw *w, const Type *t, const char *want) {
         sc_fails++;
         return;
     }
+    if (strcmp(got, want) != 0)
+        fprintf(stderr, "%s: ctype_of\n  got  %s\n  want %s\n", __FILE__, got, want);
     CHECK_EQ_STR(got, want);
 }
 
@@ -54,6 +56,8 @@ static void eqd(Cw *w, const Type *t, const char *name, const char *want) {
         sc_fails++;
         return;
     }
+    if (strcmp(got, want) != 0)
+        fprintf(stderr, "%s: ctype_of_decl\n  got  %s\n  want %s\n", __FILE__, got, want);
     CHECK_EQ_STR(got, want);
 }
 
@@ -128,6 +132,16 @@ static void test_array_declarators(Cw *w, TyFix *f) {
 
     arr_tuple = ty_array(f->tc, f->tuple_i32_str, cterm_val(f->tc, 2));
     eqd(w, arr_tuple, "a", "struct { int32_t f0; sc_str f1; } a[2]");
+}
+
+/* Q68 / §4.3: `[0]T` is a one-byte object with alignment 1, and C99 has no
+   zero-length array, so the element type takes no part in the declarator. */
+static void test_zero_array(Cw *w, TyFix *f) {
+    const Type *zero = ty_array(f->tc, f->prim[P_I32], cterm_val(f->tc, 0));
+
+    eqd(w, zero, "a", "uint8_t a[1]");
+    eqd(w, ty_array(f->tc, zero, cterm_val(f->tc, 2)), "a", "uint8_t a[2][1]");
+    eqd(w, ty_ptr(f->tc, zero), "p", "uint8_t (*p)[1]");
 }
 
 /* n10a: nested slice types get a deterministic, distinct typedef name and
@@ -239,6 +253,7 @@ int main(void) {
     test_array_declarators(w, &f);
     test_slice_nested(w, &f);
     test_tuple_typedef(w, &f);
+    test_zero_array(w, &f);
 
     tyfix_free(&f);
     arena_free(a);

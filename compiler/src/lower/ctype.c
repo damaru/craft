@@ -216,6 +216,14 @@ static Decl ptr_apply(Cw *w, Decl d) {
 static Decl array_of(Cw *w, Decl d, uint64_t n) {
     Buf x;
 
+    /* Q68 / §4.3: `[0]T` has no elements but is not zero-sized — C99 has no
+       zero-length array either, and the layout model gives it the size and
+       alignment of one `uint8_t` (1, 1) whatever T is.  The element type
+       therefore takes no part in the declaration; indexing a `[0]T` is E50x
+       upstream, so nothing can reach the dropped element. */
+    if (n == 0)
+        return (Decl){ s_dup(w, "uint8_t"), "", s_dup(w, "[1]") };
+
     b_init(&x, w);
     b_printf(&x, "[%" PRIu64 "]", n);
     if (d.post && d.post[0])
@@ -447,8 +455,7 @@ static char *assemble(Cw *w, Decl d, const char *name) {
     } else if (d.post && d.post[0]) {
         b_putc(&b, ' ');
         b_puts(&b, d.post);
-    }
-    return b_done(&b);
+    }    return b_done(&b);
 }
 
 const char *ctype_of(Cw *w, const Type *t) {
