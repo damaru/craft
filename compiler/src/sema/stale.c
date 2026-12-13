@@ -28,6 +28,7 @@
 #include "driver/target.h"
 #include "fsutil.h"
 #include "hash.h"
+#include "syntax/ast.h"
 
 
 static const char *src_path(const Module *m) {
@@ -236,11 +237,63 @@ uint32_t sci_config_extras(Sema *s, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp) {
     return 3;
 }
 
+/* The floating-point mode is a file pragma (`pragma(fp(NAME))`), and
+ * `pragma_file` records it on `unit->fp_mode` only while the unit is
+ * processed.  `sci_stale` runs *before* that (`ensure_current` reads the
+ * interface first), so `unit->fp_mode` is still the default there and hashing
+ * it made every unit with an `fp` pragma permanently stale (SW_CFG for ever,
+ * E404 under --no-rebuild).  The parsed file is available to this check, and
+ * the pragma is the whole input, so the mode is read from it directly — the
+ * same value `pragma_file` sets later. */
+static int fp_mode_of_unit(Sema *s, const HirUnit *u) {
+    const Node *file = u ? u->ast : NULL;
+    int mode = FPM_STRICT;
+
+    if (!s || !file)
+        return mode;
+    for (uint32_t i = 0; i < file->list.n; i++) {
+        const Node *p = file->list.v[i], *call, *arg;
+        const char *nm, *val;
+
+        if (!p || p->kind != NK_PRAGMA)
+            continue;
+        /* `pragma(fp(NAME))` puts the name on the call inside the pragma
+         * (`pragma_name` recovers it that way); a bare `pragma(fp)` keeps it
+         * on the node and has no argument, which `pragma_file` rejects. */
+        call = (p->list.n == 1 && p->list.v[0] && p->list.v[0]->kind == NK_CALL)
+                   ? p->list.v[0] : NULL;
+        if (call) {
+            const Node *callee = call->a;
+
+            nm = (callee && callee->kind == NK_IDENT)
+                     ? intern_str(s->in, callee->name, NULL) : NULL;
+        } else {
+            nm = p->name ? intern_str(s->in, p->name, NULL) : NULL;
+        }
+        if (!nm || strcmp(nm, "fp") != 0 || !call || call->list.n != 1)
+            continue;
+        arg = call->list.v[0];
+        if (!arg || (arg->kind != NK_IDENT && arg->kind != NK_STRING &&
+                     arg->kind != NK_BARE_PATH))
+            continue;
+        val = intern_str(s->in, arg->name, NULL);
+        if (!val)
+            continue;
+        if (strcmp(val, "strict") == 0)
+            mode = FPM_STRICT;
+        else if (strcmp(val, "contract") == 0)
+            mode = FPM_CONTRACT;
+        else if (strcmp(val, "reassoc") == 0)
+            mode = FPM_REASSOC;
+    }
+    return mode;
+}
+
 static bool cfg_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
     CfgKV kv[3];
     Sb cc, fp;
     char cur[65];
-    int mode = (m && m->unit) ? m->unit->fp_mode : FPM_STRICT;
+    int mode = fp_mode_of_unit(s, m ? m->unit : NULL);
 
     if (!s->opts.tcfg)
         return false;
