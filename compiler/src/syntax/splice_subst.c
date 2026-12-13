@@ -81,11 +81,26 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
 static NodeList subst_list(Ast *ast, NodeList src, OriginId org, Sub *s) {
     NodeList out = { NULL, 0 };
     const Node **v;
-    uint32_t w = 0;
+    uint32_t w = 0, cap = 0;
 
     if (!src.n)
         return out;
-    v = arena_alloc(ast->arena, src.n * sizeof *v);
+    /* A list splice contributes b->list.n elements, not the one slot it
+       occupies in `src`, so the destination is sized from what it will
+       receive and not from the template's element count (SY-C1).  This pass
+       is pure: it looks bindings up without consuming a `uses` credit, so the
+       substitution below still sees the same first/rest sequence. */
+    for (uint32_t i = 0; i < src.n; i++) {
+        const Node *e = src.v[i];
+        const SpliceBind *b;
+
+        if (e && e->kind == NK_SPLICE && (b = lookup(s, e->name)) != NULL) {
+            cap += b->list.n ? b->list.n : (b->node ? 1 : 0);
+            continue;
+        }
+        cap++;
+    }
+    v = arena_alloc(ast->arena, (cap ? cap : 1) * sizeof *v);
     for (uint32_t i = 0; i < src.n; i++) {
         const Node *e = src.v[i];
         const SpliceBind *b;
