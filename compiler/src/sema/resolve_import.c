@@ -12,6 +12,7 @@
 #include "scope.h"
 #include "interface.h"
 #include "srcmap.h"
+#include "ct/ct.h"
 
 /* `cinclude` is resolved from the compiler-provided C99 table, never from a
    rebuilt interface: prelude/c99.sc is a provided unit, its declarations are
@@ -223,6 +224,71 @@ static const char *cycle_name(const Module *m) {
     return slash ? slash + 1 : p;
 }
 
+/* A top-level `const` item of this unit named `name`, if any.  Imports are
+   resolved before the unit's items are built, so a computed path builds the
+   const declaration from its AST here. */
+static const Node *const_named(HirUnit *u, Sym name) {
+    if (!u || !u->ast)
+        return NULL;
+    for (uint32_t i = 0; i < u->ast->list.n; i++) {
+        const Node *it = u->ast->list.v[i];
+
+        if (it && it->kind == NK_CONST && it->name == name)
+            return it;
+    }
+    return NULL;
+}
+
+/* §3.3: evaluate a computed `str` include argument.  Returns 1 when the name
+   is a const and its value is a str, 2 when it is a const but the evaluation
+   or the value kind failed (a diagnostic is already emitted), and 0 when the
+   name does not denote a const at all. */
+static int eval_computed_path(Sema *s, HirUnit *u, const Node *path, bool is_c,
+                              const char **out) {
+    const Node *item = const_named(u, path->name);
+    HirDef *cd;
+    const struct CtVal *v = NULL;
+    const char *p = NULL;
+    size_t pn = 0;
+
+    if (!item || !path->name)
+        return 0;
+    cd = hir_item(s, u->scope, item);
+    if (!cd || !s->hooks.eval_const || s->hooks.eval_const(s, cd, &v) != 0)
+        return 2;                   /* the evaluator reported the failure */
+    if (v && (v->k == CV_STR || v->k == CV_BYTES)) {
+        p = v->as.s.p;
+        pn = v->as.s.n;
+    } else if (v && (v->k == CV_SLICE || v->k == CV_ARRAY)) {
+        char *buf = arena_alloc(s->arena, v->as.arr.n + 1);
+        bool bytes = true;
+
+        for (size_t i = 0; i < v->as.arr.n; i++) {
+            const struct CtVal *el = &v->as.arr.v[i];
+
+            if (!el || el->k != CV_INT || el->bits != 8 || el->sgn ||
+                el->as.u > 255) {
+                bytes = false;
+                break;
+            }
+            buf[i] = (char)el->as.u;
+        }
+        if (bytes) {
+            buf[v->as.arr.n] = 0;
+            p = buf;
+            pn = v->as.arr.n;
+        }
+    }
+    if (!p) {
+        sema_diag(s, SEV_ERROR, 308, node_pos(path), 0,
+                  "the argument of '%s' must be a str",
+                  is_c ? "cinclude" : "include");
+        return 2;
+    }
+    *out = arena_strndup(s->arena, p, pn);
+    return 1;
+}
+
 /* Resolve one `include`/`cinclude` import item: find, load, register the
  * qualifier, and process the imported unit (recursively, cycle-checked). */
 int resolve_import(Sema *s, HirUnit *u, const Node *n) {
@@ -239,11 +305,28 @@ int resolve_import(Sema *s, HirUnit *u, const Node *n) {
         text = intern_str(s->in, path->name, NULL);
         quoted = true;
     } else if (path->kind == NK_BARE_PATH) {
-        text = intern_str(s->in, path->name, NULL);
+        /* `include(P)` is a bare path syntactically.  A unit const of that
+           name is the computed form §3.3 describes; anything else stays a
+           literal path (`include(std/vec.sc)`). */
+        int k = eval_computed_path(s, u, path, is_c, &text);
+
+        if (k == 2)
+            return 1;
+        if (k == 1)
+            quoted = true;          /* a computed path is a project path */
+        else
+            text = intern_str(s->in, path->name, NULL);
     } else {
-        sema_diag(s, SEV_ERROR, 200, node_pos(path), 0,
-                  "a computed import path is not supported before M2d");
-        return 1;
+        int k = eval_computed_path(s, u, path, is_c, &text);
+
+        if (k == 2)
+            return 1;
+        if (k == 0) {
+            sema_diag(s, SEV_ERROR, 200, node_pos(path), 0,
+                      "unresolved name '%s'", intern_str(s->in, path->name, NULL));
+            return 1;
+        }
+        quoted = true;
     }
     if (is_c)
         return resolve_cinclude(s, u, text, quoted, n->name, node_pos(path));
