@@ -324,6 +324,28 @@ const char *ctype_adt_tag(Cw *w, const Type *t) {
     return adt_name(w, t);
 }
 
+/* A constructor applied to a function type is a closure type, never a pointer
+   to a function pointer (language.md §7.6 Q123).  A borrow of one -- the
+   non-escaping stack closure `ref((A) -> R)` / `mut((A) -> R)` -- is the
+   two-pointer C struct `{ fn_ptr, env_ptr }` of §9.5, so it is spelled as one
+   named typedef rather than `R (**)(A)`: every use (a field, a parameter, an
+   array element) then has the same layout, and that layout is the two words
+   layout_type models as LK_CLOSURE.  The owned `own`/`gc` forms are three
+   words per §9.5 and are not spelled here yet. */
+static char *closure_typedef(Cw *w, const Type *fn) {
+    char *name = s_cat2(w, "sc_closure_", type_suffix(w, fn));
+
+    if (cw_once(w, name)) {
+        const char *field = ctype_of_decl(w, fn, "fn");
+
+        if (field == NULL)
+            return NULL;
+        cw_printf(w, CW_TYPES, "typedef struct { %s; void *env; } %s;\n",
+                  field, name);
+    }
+    return name;
+}
+
 static char *slice_typedef(Cw *w, const Type *elem) {
     char *suffix = type_suffix(w, elem);
     char *name = s_cat2(w, "sc_slice_", suffix);
@@ -437,9 +459,19 @@ static Decl decl_of(Cw *w, const Type *t) {
         d = decl_of(w, t->elem);
         return d.base ? ptr_apply(w, d) : none;
     case TY_REF:
-    case TY_MUT:
+    case TY_MUT: {
+        const Type *e = t->elem ? ty_prune(t->elem) : NULL;
+
+        /* A borrow of a function type is a closure, not a pointer to a
+           function pointer (language.md §7.6 Q123, §9.5). */
+        if (e && e->kind == TY_FN) {
+            char *cn = closure_typedef(w, e);
+
+            return cn ? (Decl){ cn, "", "" } : none;
+        }
         d = decl_of(w, t->elem);
         return d.base ? ptr_apply(w, d) : none;
+    }
     case TY_ARRAY: {
         uint64_t n = (t->len && t->len->k == CONST_VAL) ? t->len->val : 0;
 

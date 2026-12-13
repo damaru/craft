@@ -148,16 +148,30 @@ static LayoutKind lop_kind(void *cx, const void *ty);
 
 static LayoutKind ctor_kind(void *cx, const HirTy *t, const char *n) {
     const HirTy *e;
+    LayoutKind k;
 
     if (named(n, "own") || named(n, "gc")) {
         e = arg_type(t);
-        return e && lop_kind(cx, e) == LK_FNPTR ? LK_CLOSURE : LK_PTR;
+        k = e ? lop_kind(cx, e) : LK_OPAQUE;
+        return k == LK_FNPTR ? LK_CLOSURE : LK_PTR;
     }
     if (named(n, "ptr") || named(n, "const"))
         return LK_PTR;
     if (named(n, "ref") || named(n, "mut")) {
+        /* A constructor applied to a function type is a closure type, never a
+           pointer to a function pointer (language.md §7.6 Q123): a borrow of
+           one is the non-escaping stack closure, the two-word
+           `{ fn_ptr, env_ptr }` C struct of §9.5.  This is the answer sema's
+           layout_ops.c gives for the elaborated Type; the two views must not
+           drift, because one folds `sizeof` at compile time and the other
+           decides what the emitted C actually lays out.  A borrow of a slice
+           keeps the slice representation (the typer collapses `ref([]T)` to
+           the slice). */
         e = arg_type(t);
-        return e && lop_kind(cx, e) == LK_SLICE ? LK_SLICE : LK_PTR;
+        k = e ? lop_kind(cx, e) : LK_OPAQUE;
+        if (k == LK_FNPTR)
+            return LK_CLOSURE;
+        return k == LK_SLICE ? LK_SLICE : LK_PTR;
     }
     if (named(n, "slice") || named(n, "slice_mut"))
         return LK_SLICE;
