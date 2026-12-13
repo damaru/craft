@@ -3,6 +3,13 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 
+/* interp_expr.c, the interpreter's entry point for an expression whose
+ * position has a known type: a `const`'s declared type is the expectation its
+ * initialiser is read with, so a literal in it takes that primitive type
+ * (CT-H4).  Declared here rather than in ct_int.h on purpose: nothing outside
+ * the interpreter evaluates a body expression. */
+int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+
 static uint64_t g_steps;
 static uint32_t g_consts;
 
@@ -29,7 +36,7 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
     {
         const CtVal *v = NULL;
 
-        rc = ct_eval_expr_ct(cx, cnst->as.cnst.init, &v);
+        rc = ct_eval_expr_want(cx, cnst->as.cnst.init, cnst->as.cnst.ty, &v);
         g_steps += cx->steps;
         g_consts++;
         if (rc == 0) {

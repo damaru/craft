@@ -351,6 +351,10 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
     return 0;
 }
 
+/* interp_expr.c: the value of EXPR read with WANT as the type the position
+ * expects (see ct_call_body). */
+int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+
 /* Evaluate the body and keep the bindings (parameters and locals/consts) for
    the splice scan.  ct_call_body releases its frame before returning, which
    is right for a nested call but would lose `$const` splices. */
@@ -365,6 +369,7 @@ static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, ui
     *out = NULL;
     if (ct_frame_push(cx, fn, call))
         return 1;
+    cx->fn = fn;                     /* see ct_call_body: the body is FN's */
     cx->returned = false;
     cx->ret = NULL;
     for (uint32_t i = 0; i < fn->as.fn.params.n && i < n; i++)
@@ -375,8 +380,14 @@ static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, ui
         if (cx->returned)
             *out = cx->ret;
         else if (fn->as.fn.body && fn->as.fn.body->tail) {
-            if (ct_eval_expr_ct(cx, fn->as.fn.body->tail, out))
+            HirScope *saved_block = cx->block;
+
+            /* see ct_call_body: the tail is in the body's frame */
+            if (fn->as.fn.body->scope)
+                cx->block = fn->as.fn.body->scope;
+            if (ct_eval_expr_want(cx, fn->as.fn.body->tail, fn->as.fn.ret, out))
                 rc = 1;
+            cx->block = saved_block;
         }
     }
     if (rc == 0 && binds) {
