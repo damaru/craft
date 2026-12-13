@@ -151,8 +151,18 @@ const char *hty_str(Sema *s, const HirTy *t, char *buf, size_t n) {
     return buf;
 }
 
+/* SH-H3: this walk follows DK_ALIAS targets with no visited set, so a cyclic
+   alias chain would hang it.  Such a chain can no longer be built - the
+   elaborator rejects a type expression that reaches itself (sema/ty_elab.c,
+   "cyclic type alias", E300) - so the bound below is the second line of
+   defence, for a chain that arrives from an interface or a future
+   construction path: it stops at the chain limit and returns the alias
+   itself rather than looping. */
+#define HTY_HEAD_MAX 256
+
 HirDef *hty_head(const HirTy *t) {
     const HirDef *d;
+    uint32_t steps = 0;
 
     if (!t || t->kind != HT_NAME)
         return NULL;
@@ -160,9 +170,11 @@ HirDef *hty_head(const HirTy *t) {
     while (d && d->kind == DK_ALIAS) {
         if (d->as.alias.head)
             return d->as.alias.head;
-        if (d->as.alias.target && d->as.alias.target->kind == HT_NAME)
+        if (d->as.alias.target && d->as.alias.target->kind == HT_NAME) {
+            if (++steps >= HTY_HEAD_MAX)
+                return (HirDef *)d;
             d = d->as.alias.target->def;
-        else
+        } else
             return (HirDef *)d;
     }
     return (HirDef *)d;

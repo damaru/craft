@@ -17,6 +17,7 @@ typedef struct ArgPack {
 } ArgPack;
 
 static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx);
+bool ty_elab_in_progress(const HirTy *ht);     /* defined with the cycle guard below */
 
 static const HirDefs *gens_of(const HirDef *d) {
     if (!d)
@@ -285,7 +286,16 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
        ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it.  A
        parameter annotated `Option(i32)` reaches this path without going
        through `tc_item_enum`, which is the only other place that elaborates
-       them, so `o or 0` on such a parameter used to see a void payload. */
+       them, so `o or 0` on such a parameter used to see a void payload.
+
+       ST-H3: an enum that names itself in a payload re-enters here, and
+       without the guard below the payload pass repeated until the stack ran
+       out - for the legal `enum Expr { Lit(i32), Add(own(Expr)) }` as much as
+       for the illegal `enum E { Nil, C(E) }`.  A payload behind an indirection
+       is legal and must elaborate, so the recursion is cut here: the enum
+       being elaborated skips its own payload pass, the payload that named it
+       is already on its way to a type, and the by-value case is then judged on
+       the finished declaration by sema/ty_cycle.c. */
     if (d->kind == DK_ENUM) {
         HirDef *en = (HirDef *)d;
         HirUnit *u0 = tc->unit;
@@ -300,7 +310,7 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
             for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++) {
                 HirTy *p = v->as.variant.payload.v[k];
 
-                if (p && !p->ty)
+                if (p && !p->ty && !ty_elab_in_progress(p))
                     (void)elab(tc, p, TYOF_LOCAL);
             }
         }
@@ -363,13 +373,74 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
     }
 }
 
+/* ST-H3 / SH-H3: a type expression that reaches itself again while it is being
+   elaborated has no finite expansion.  Two shapes get here:
+     type A = B; type B = A;        (the alias pair)
+     enum E { Nil, C(E) }           (an enum payload naming the enum)
+   The declaration paths of a struct do not, because tc_item_struct stores the
+   declaration's type before elaborating a field, so a field naming its own
+   struct is a *value* cycle and is reported by sema/ty_cycle.c instead.  Both
+   loops used to run the elaborator until the stack was exhausted.
+
+   The guard is the path of HirTy nodes currently being elaborated: the same
+   node again means the expansion made no progress, which is exactly a cyclic
+   type definition.  It is a path, not a visited set, so a diamond - two fields
+   naming the same type - is fine, and it is popped on every return, so it
+   cannot leak into a later declaration.
+
+   Rejecting the cycle here also keeps `hty_head`, which follows DK_ALIAS
+   targets in a `while` with no visited set (SH-H3), from ever seeing a cyclic
+   alias chain: no such chain can be built. */
+#define ELAB_PATH_MAX 128
+static const HirTy *elab_path[ELAB_PATH_MAX];
+static uint32_t elab_depth;
+
+/* Whether `ht` is on the elaboration path right now.  The enum payload pass
+   (here and in item_ty.c) asks this before it starts on a payload: an enum
+   that names itself in a payload reaches its own payload pass again, and
+   re-entering a node that is already being elaborated is what the guard below
+   would (correctly) call a cycle - but for a payload behind an indirection
+   (`enum Expr { Lit(i32), Add(own(Expr)) }`) the recursion is legal and must
+   simply stop, not be reported. */
+bool ty_elab_in_progress(const HirTy *ht) {
+    for (uint32_t i = 0; i < elab_depth; i++)
+        if (elab_path[i] == ht)
+            return true;
+    return false;
+}
+
+static const Type *elab_cycle(Tc *tc, const HirTy *ht) {
+    const HirDef *d = ht ? ht->def : NULL;
+    const char *n = d ? tyctx_sym_str(tc->tctx, d->name) : "";
+
+    /* Record the failure on the node itself: the frame that pushed it would
+       otherwise overwrite the result with the (still cyclic) type it built,
+       and the same cycle would then be reported a second time by
+       sema/ty_cycle.c. */
+    ((HirTy *)(void *)ht)->ty = ty_err(tc->tctx);
+    if (d && d->kind == DK_ALIAS && n && *n)
+        return tc_err(tc, ht->pos, E_300, "cyclic type alias '%s'", n);
+    if (n && *n)
+        return tc_err(tc, ht->pos, E_300,
+                      "type '%s' is defined in terms of itself and has no finite size", n);
+    return tc_err(tc, ht->pos, E_300,
+                  "type is defined in terms of itself and has no finite size");
+}
+
 static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
     const Type *r;
+    uint32_t depth0 = elab_depth;
 
     if (!ht)
         return NULL;
     if (ht->ty)
         return ht->ty;
+    for (uint32_t i = 0; i < elab_depth; i++)
+        if (elab_path[i] == ht)
+            return elab_cycle(tc, ht);
+    if (elab_depth == ELAB_PATH_MAX)
+        return elab_cycle(tc, ht);          /* makes the guard itself total */
+    elab_path[elab_depth++] = ht;
     switch (ht->kind) {
     case HT_ERR:
         r = ty_err(tc->tctx);
@@ -482,8 +553,10 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         r = tc_err(tc, ht->pos, E_399, "unknown HirTy kind %d", (int)ht->kind);
         break;
     }
-    ht->ty = r;
-    return r;
+    elab_depth = depth0;
+    if (!ht->ty)
+        ht->ty = r;
+    return ht->ty;
 }
 
 const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx) {

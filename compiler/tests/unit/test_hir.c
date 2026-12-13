@@ -89,6 +89,26 @@ int main(void) {
         CHECK(hty_head(NULL) == NULL);
     }
 
+    /* SH-H3: an alias chain that loops has no head.  hty_head follows
+       DK_ALIAS targets in a while loop, so before the bound it never returned
+       for this graph; the elaborator now refuses to build one from source, and
+       this is the second line of defence for any other construction path. */
+    {
+        HirDef *ma = hdef_new(&s, DK_ALIAS, intern(s.in, "M", 1), p, NULL);
+        HirDef *na = hdef_new(&s, DK_ALIAS, intern(s.in, "N", 1), p, NULL);
+        HirTy *to_n = hty_new(&s, HT_NAME, p);
+        HirTy *to_m = hty_new(&s, HT_NAME, p);
+
+        to_n->def = na;
+        to_m->def = ma;
+        ma->as.alias.target = to_n;
+        na->as.alias.target = to_m;
+        ma->as.alias.head = NULL;
+        na->as.alias.head = NULL;
+        CHECK(hty_head(to_n) != NULL);      /* bounded: returns a link */
+        CHECK(hty_head(to_m) != NULL);
+    }
+
     {
         HirArm *arm = hir_arm_new(&s, NULL, NULL, e, NULL, p);
         HirCapture *cap = hir_capture_new(&s, fn, HCAP_REF, p);

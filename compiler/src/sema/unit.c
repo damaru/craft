@@ -24,6 +24,10 @@
 
 
 
+/* sema/ty_cycle.c: the by-value recursive-type check (ST-H3).  It has no home
+   in a header yet, so the one cross-file entry point is declared here. */
+int ty_cycle_check_unit(Tc *tc, HirUnit *u);
+
 /* ---- expression width oracle (SemaHooks.expr_width) ---- */
 
 static int hook_expr_width(Sema *s, const HirExpr *e, int *bits, bool *sgn) {
@@ -171,6 +175,20 @@ int sema_check_unit(Sema *s, HirUnit *u) {
     tc->unit = u;
 
     before = s->diags ? diags_count(s->diags, SEV_ERROR) : (size_t)tc->errors;
+
+    /* ST-H3: elaborate the declarations of the unit before any body.  The
+       by-value cycle check needs the field types, and it must run before a
+       body, because the first copy of a value of a cyclic type reaches
+       is_held/adt_flags, which have no visited set and would overflow the
+       stack before the declaration could be reported.  The item loop below
+       repeats the demand; it is cached, so this costs nothing. */
+    for (uint32_t i = 0; i < u->items.n; i++) {
+        HirDef *d = u->items.v[i];
+
+        if (d && d->kind != DK_TEST)
+            (void)demand(s, d, NEED_TYPE, d->pos);
+    }
+    (void)ty_cycle_check_unit(tc, u);
 
     for (uint32_t i = 0; i < u->items.n; i++)
         check_one(tc, u->items.v[i]);

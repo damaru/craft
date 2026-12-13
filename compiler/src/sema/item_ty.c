@@ -245,10 +245,17 @@ const Type *tc_item_union(Tc *tc, HirDef *it) {
     return it->ty;
 }
 
+/* sema/ty_elab.c: is this type expression being elaborated right now?  See
+   the cycle guard there. */
+bool ty_elab_in_progress(const HirTy *ht);
+
 /* Every variant payload carries its own HirTy; its type is elaborated lazily
    and cached, so this is cheap to repeat.  It must also run when the enum's
    Type already exists, because a type use may have built that Type before the
-   declaration's own pass visited the payloads. */
+   declaration's own pass visited the payloads.  A payload already on the
+   elaboration path is skipped (ST-H3): an enum that names itself here has
+   re-entered its own payload pass, and the payload it named is being computed
+   by the frame that asked. */
 static void enum_payloads_elab(Tc *tc, HirDef *it) {
     for (uint32_t i = 0; i < it->as.en.variants.n; i++) {
         HirDef *v = it->as.en.variants.v[i];
@@ -256,7 +263,7 @@ static void enum_payloads_elab(Tc *tc, HirDef *it) {
         for (uint32_t k = 0; v && k < v->as.variant.payload.n; k++) {
             HirTy *p = v->as.variant.payload.v[k];
 
-            if (p && !p->ty)
+            if (p && !p->ty && !ty_elab_in_progress(p))
                 (void)ty_elab(tc, p, TYOF_LOCAL);
         }
     }
