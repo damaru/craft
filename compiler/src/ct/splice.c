@@ -142,6 +142,25 @@ static ParseCat child_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_FOR_C: return slot == 3 ? PC_BLOCK : PC_EXPR;
     case NK_BLOCK: return slot == 0 ? PC_EXPR : PC_STMT;
     case NK_FILE: return slot == 0 ? PC_ITEMS : PC_ITEM;
+    /* CM-H5: the type and pattern slots these seven kinds carry, which the
+     * fall-through below could only answer as "an expression".  A splice into
+     * one of them was therefore classified (and category-checked) as an
+     * expression: `fn f() -> $t`, `type A = $t`, `enum E: $t`, `(x) -> $t`,
+     * `forall(x: $t, ...)`, the pattern of a match arm, and an enum variant's
+     * payload list.  The slot map is AST_KINDS' (ast.h): a fn's result is
+     * slot 1 (its slot 0 is the method head), a type alias' type is slot 1, an
+     * enum's underlying type is slot 2, a closure's result is slot 0, a
+     * quantifier's domain is slot 0, an arm's pattern is slot 0 and a
+     * variant's payload is list slot 5.  (The language still refuses `$x`
+     * written in a type or pattern position -- the parser only builds an
+     * NK_SPLICE from p_primary -- so today these entries are what a template
+     * would need once it does; see the carry note in the batch report.) */
+    case NK_FN: return slot == 1 ? PC_TYPE : PC_EXPR;
+    case NK_TYPE_ALIAS: return slot == 1 ? PC_TYPE : PC_EXPR;
+    case NK_ENUM: return slot == 2 ? PC_TYPE : PC_EXPR;
+    case NK_CLOSURE: return slot == 0 ? PC_TYPE : PC_EXPR;
+    case NK_QUANT: return slot == 0 ? PC_TYPE : PC_EXPR;
+    case NK_ARM: return slot == 0 ? PC_PATTERN : PC_EXPR;
     default: break;
     }
     if (is_type_kind(p->kind))
@@ -157,6 +176,8 @@ static ParseCat list_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_BLOCK: return PC_STMT;
     case NK_TY_APP: case NK_TY_TUPLE: case NK_TY_FN: return PC_TYPE;
     case NK_CALL: case NK_ARRAY_LIT: case NK_TUPLE: return PC_EXPR;
+    /* CM-H5: an enum variant's payload is a list of types. */
+    case NK_VARIANT: return PC_TYPE;
     default: break;
     }
     return slot == 6 && ctx == PC_TYPE ? PC_TYPE : PC_EXPR;
