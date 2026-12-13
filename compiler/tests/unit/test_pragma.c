@@ -77,6 +77,27 @@ int main(void) {
     }
     {
         Sema *s = sema_new(NULL);
+        HirUnit *u = build(s, "pragma(align(16)) pragma(packed)\n"
+                              "struct S { a: u8, b: u32 }\n");
+
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 0);
+        {
+            HirDef *d = scope_lookup(u->scope, intern(s->in, "S", 1), 0, UINT32_MAX);
+
+            CHECK(d && d->kind == DK_STRUCT);
+            CHECK(d && (d->as.agg.pragmas & (PR_ALIGN | PR_PACKED)) ==
+                           (PR_ALIGN | PR_PACKED));
+            /* spec/language.md §3.1: align(N) is "alignment at least N" and
+               packed is "no padding between fields"; the second pragma must
+               not clear the alignment the first one asked for, which is what
+               `--dump-layout-checks` reported as align = 1 before. */
+            CHECK(d && d->as.agg.align == 16);
+            CHECK(d && d->as.agg.fields.n == 2);
+        }
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
 
         build(s, "pragma(fp(slow));\n");
         CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E208 bad argument */

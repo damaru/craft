@@ -227,7 +227,16 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
             return 1;
         }
         *prag |= row->attr;
-        if (alignp)
+        /* Only align(N) writes the alignment.  This ran for every aggregate
+           pragma with `align` left 0, so `pragma(align(16)) pragma(packed)`
+           reset the alignment to 0 (align 1 reported) and silently discarded
+           the written pragma.  spec/language.md §3.1 gives align(N) the
+           meaning "alignment at least N" and packed "no padding between
+           fields": the two are independent, and the spec never lets packed
+           cancel an explicit alignment.  The pair also has to lower to the
+           target's `packed, aligned(N)` attribute (lower/emit_type.c), which
+           keeps N, so the layout model and the emitted C stay in step. */
+        if (alignp && row->attr == PR_ALIGN)
             *alignp = align;
         return 0;
     }
