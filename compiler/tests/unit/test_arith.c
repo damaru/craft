@@ -60,7 +60,23 @@ int main(void) {
     CHECK_EQ_INT(ct_cast(cx, ctv_int(cx, -1, 32, true), 64, false, at, &out), 0);
     CHECK_EQ_INT((int)out->as.i, -1);                      /* 2^64-1 */
     CHECK_EQ_INT((int)out->sgn, 0);
-
+    /* CT-M3/arith:52 (review 2.9d).  A CtVal with `bits == 0` used to make
+     * `(uint64_t)1 << (bits - 1)` a shift by -1 -- undefined, and an abort
+     * under the sanitizers this suite builds with.  Nothing in the tree
+     * produces one today (every caller of ctv_int passes a primitive width or
+     * goes through width(), which maps 0 to 64), so this row is latent rather
+     * than reachable; the check is here so that a future producer cannot make
+     * it reachable.  width()'s rule -- anything outside 1..64 is 64 bits --
+     * is what the operations below now apply to a zero-bit operand. */
+    CHECK_EQ_INT(ct_arith_un(cx, UN_NEG, ctv_int(cx, 5, 0, true), at, &out), 0);
+    CHECK_EQ_INT((int)out->as.i, -5);
+    CHECK_EQ_INT((int)out->bits, 64);
+    CHECK_EQ_INT(ct_arith_bin(cx, BIN_DIV, ctv_int(cx, 7, 0, true), ctv_int(cx, 2, 32, true),
+                              at, &out), 0);
+    CHECK_EQ_INT((int)out->as.i, 3);
+    CHECK_EQ_INT(ct_arith_bin(cx, BIN_SHR, ctv_int(cx, -8, 0, true), ctv_int(cx, 1, 32, true),
+                              at, &out), 0);
+    CHECK_EQ_INT((int)out->as.i, -4);
 
     sema_free(s);
     TEST_MAIN_END()
