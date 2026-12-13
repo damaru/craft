@@ -3,12 +3,39 @@
 #include "embed.h"
 #include <stdarg.h>
 
-
+#include <errno.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "sema/fsutil.h"
 #include "sema/sema.h"
+
+/* The sandbox of spec/lib/meta.md §5.4 is a promise, not a best-effort guard:
+ * "An absolute path, or a path whose resolution (after `..` and symlinks)
+ * leaves every permitted root, is E611 unless the directory is permitted
+ * explicitly with `--embed-allow=DIR`", and §6 says "embed can read arbitrary
+ * files at compile time; the sandbox (§5.4) is the only protection and is on
+ * by default".  The spec names no concurrency caveat, so the check and the
+ * read must be one operation on one file.
+ *
+ * They used to be three path-based calls -- stat for regular-file, stat for
+ * the size, fopen/read for the bytes -- so a file replaced by a symlink
+ * between the first stat and the read was read from wherever the symlink
+ * pointed (CT-H8, review 3.3d).  `fs_realpath` already resolves the symlinks
+ * the *user* wrote; everything after that is resolved once and the bytes come
+ * from the descriptor that was vetted:
+ *
+ *   1. realpath(candidate) gives the path with every symlink resolved;
+ *   2. `open_vetted` opens that path component by component with O_NOFOLLOW,
+ *      so a component swapped for a symlink after the resolution is refused
+ *      (ELOOP/ENOTDIR) instead of followed outside the root;
+ *   3. fstat on the *descriptor* decides regular-file and size, and read(2)
+ *      on the same descriptor supplies the bytes, so no replacement between
+ *      the checks and the read can change what is read.
+ */
 
 static char *dup_path(const char *p) {
     size_t n = strlen(p) + 1;
@@ -16,6 +43,82 @@ static char *dup_path(const char *p) {
 
     memcpy(out, p, n);
     return out;
+}
+
+/* Open REAL, which is already free of symlinks, without following any
+ * symlink: each component is opened relative to the previous descriptor with
+ * O_NOFOLLOW. */
+static int open_vetted(const char *real) {
+    char *copy = dup_path(real);
+    char *p = copy;
+    int dir = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+    if (dir < 0) {
+        free(copy);
+        return -1;
+    }
+    while (*p) {
+        char *slash;
+        bool last;
+        int fd;
+
+        while (*p == '/')
+            p++;
+        if (!*p)
+            break;
+        slash = strchr(p, '/');
+        last = slash == NULL;
+        if (slash)
+            *slash = '\0';
+        fd = openat(dir, p, O_RDONLY | O_CLOEXEC | O_NOFOLLOW |
+                                 (last ? 0 : O_DIRECTORY));
+        close(dir);
+        if (fd < 0) {
+            free(copy);
+            return -1;
+        }
+        dir = fd;
+        if (last)
+            break;
+        p = slash + 1;
+    }
+    free(copy);
+    return dir;
+}
+
+/* Everything the descriptor holds, to EOF.  Reading to EOF rather than to the
+ * size fstat reported is what makes the bytes the file's actual content: a
+ * file whose st_size is not its readable length (procfs reports 0) still
+ * yields its bytes, and the embed limit is then enforced on them (finding 2). */
+static char *read_fd(int fd, size_t *outn, int *err) {
+    size_t cap = 4096, n = 0;
+    char *buf = xmalloc(cap);
+
+    for (;;) {
+        ssize_t r;
+
+        if (n == cap) {
+            cap *= 2;
+            buf = xrealloc(buf, cap);
+        }
+        r = read(fd, buf + n, cap - n);
+        if (r < 0) {
+            if (errno == EINTR)
+                continue;
+            free(buf);
+            *err = 1;
+            return NULL;
+        }
+        if (r == 0)
+            break;
+        n += (size_t)r;
+    }
+    if (n == cap)
+        buf = xrealloc(buf, cap + 1);
+    buf[n] = 0;
+    *outn = n;
+    *err = 0;
+    return buf;
 }
 
 static bool under(const char *root, const char *p) {
@@ -98,7 +201,8 @@ int sb_read(Sema *s, const SbRoots *roots, const char *path, uint64_t max, Pos a
 
     for (i = 0; i < ncand; i++) {
         char *real = fs_realpath(cand[i]);
-        int kind;
+        struct stat st;
+        int kind, fd, err;
         long long sz;
         size_t n;
         char *data;
@@ -111,24 +215,36 @@ int sb_read(Sema *s, const SbRoots *roots, const char *path, uint64_t max, Pos a
             free(real);
             continue;
         }
-        if (!fs_is_regular(real)) {
+        fd = open_vetted(real);
+        if (fd < 0) {
+            /* Missing, or a component became a symlink after the resolution
+               above: either way this candidate cannot be read, and the next
+               root may still supply it. */
+            free(real);
+            continue;
+        }
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
             diag(s, 612, at, "%s: '%s' is not a regular file", who, path);
+            close(fd);
             free(real);
             goto done;
         }
-        sz = fs_size(real);
+        sz = (long long)st.st_size;
         if (sz < 0) {
             diag(s, 610, at, "%s: cannot read '%s'", who, path);
+            close(fd);
             free(real);
             goto done;
         }
         if ((uint64_t)sz > max) {
             diag(s, 613, at, "%s: '%s' is %lld bytes, above the embed limit of %llu",
                  who, path, sz, (unsigned long long)max);
+            close(fd);
             free(real);
             goto done;
         }
-        data = fs_read_all(real, &n);
+        data = read_fd(fd, &n, &err);
+        close(fd);
         if (!data) {
             diag(s, 610, at, "%s: cannot read '%s'", who, path);
             free(real);
