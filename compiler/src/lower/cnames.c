@@ -71,15 +71,19 @@ static void ns_put(NameSet *s, const char *id) {
     s->n++;
 }
 
+/* Rehash into a table twice as wide.  The old slots must be read from the
+   array that held them: the fresh array is zeroed, so probing it instead
+   (as this used to) dropped every name already interned. */
 static void ns_grow(NameSet *s) {
     size_t old = s->cap, i;
+    const char **old_slot = s->slot;
 
     s->cap = old ? old * 2 : NS_INIT_CAP;
     s->slot = arena_alloc(s->a, s->cap * sizeof *s->slot);
     s->n = 0;
     for (i = 0; i < old; i++)
-        if (s->slot[i])
-            ns_put(s, s->slot[i]);
+        if (old_slot[i])
+            ns_put(s, old_slot[i]);
 }
 
 NameSet *nameset_new(Arena *a) {
