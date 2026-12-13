@@ -261,7 +261,15 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         arity(s, x, nargs, fixed, rest, at_of(x));
         return 1;
     }
-    argv = arena_alloc(s->arena, (nargs ? nargs : 1) * sizeof *argv);
+    /* One slot per argument plus the rest slice itself: `argv[fixed] = slice`
+       runs even when no argument remains (nargs == fixed), which is the common
+       shape, so the vector needs `fixed + 1` slots then (CM-C1).  The empty
+       case keeps the old one-slot guarantee for a zero-parameter callee. */
+    {
+        size_t ncap = (size_t)nargs + (rest ? 1u : 0u);
+
+        argv = arena_alloc(s->arena, (ncap ? ncap : 1) * sizeof *argv);
+    }
     for (i = 0; i < fixed; i++, ai++) {
         HirDef *p = ps->v[i];
         const Node *an = arg_node(call->list.v[ai]);
