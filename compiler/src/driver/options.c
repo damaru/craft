@@ -1,5 +1,6 @@
 #include "options.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -183,16 +184,31 @@ static bool opt_undef(Options *o, const char *arg, FILE *err) {
     return true;
 }
 
-static bool opt_fuel(Options *o, const char *arg, FILE *err) {
+/* A byte count or a step budget is a quantity, not a signed number: `-1`
+   used to parse as UINT64_MAX through strtoull and silently mean "no limit"
+   (unlimited fuel, no embed limit), and an out-of-range value saturated the
+   same way.  Both are refused as a usage error, like the other bad values of
+   these options. */
+static bool opt_u64(const char *arg, uint64_t *out, const char *what, FILE *err) {
     char *end = NULL;
-    unsigned long long v = strtoull(arg ? arg : "", &end, 10);
+    unsigned long long v;
 
-    if (!arg || !*arg || (end && *end)) {
-        fprintf(err, "safec: error: --fuel needs a number\n");
+    if (!arg || !*arg || *arg == '-') {
+        fprintf(err, "safec: error: %s needs a non-negative number\n", what);
         return false;
     }
-    o->fuel = v;
+    errno = 0;
+    v = strtoull(arg, &end, 10);
+    if (!end || *end || errno == ERANGE) {
+        fprintf(err, "safec: error: %s needs a non-negative number\n", what);
+        return false;
+    }
+    *out = v;
     return true;
+}
+
+static bool opt_fuel(Options *o, const char *arg, FILE *err) {
+    return opt_u64(arg, &o->fuel, "--fuel", err);
 }
 
 static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
@@ -205,15 +221,7 @@ static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
 }
 
 static bool opt_embed_max(Options *o, const char *arg, FILE *err) {
-    char *end = NULL;
-    unsigned long long v = strtoull(arg ? arg : "", &end, 10);
-
-    if (!arg || !*arg || (end && *end)) {
-        fprintf(err, "safec: error: --embed-max needs a number of bytes\n");
-        return false;
-    }
-    o->embed_max = v;
-    return true;
+    return opt_u64(arg, &o->embed_max, "--embed-max", err);
 }
 
 static const OptRow opt_table[] = {

@@ -165,6 +165,18 @@ expect_file "json cannot read leaves stdout to the stream" "$TMP/out" ""
 expect_rc "json compile cannot read" 2 "$SAFEC" --json compile "$TMP/missing.sc"
 expect_file "json compile cannot read leaves stdout" "$TMP/out" ""
 
+# --fuel and --embed-max take a quantity.  `-1` used to reach strtoull and
+# become UINT64_MAX, i.e. unlimited fuel and no embed limit, and an
+# out-of-range value saturated the same way; both are usage errors now.
+for opt in "--fuel -1" "--fuel 99999999999999999999999" "--embed-max -1" \
+           "--embed-max 99999999999999999999999"; do
+    # shellcheck disable=SC2086
+    expect_rc "negative or overflowing ${opt%% *}" 2 "$SAFEC" $opt check "$TMP/a.sc"
+    expect_grep "negative or overflowing ${opt%% *} message" "$TMP/err" "non-negative number"
+done
+expect_rc "embed-max zero is the default" 0 "$SAFEC" --embed-max 0 check "$TMP/a.sc"
+expect_rc "fuel zero is accepted" 0 "$SAFEC" --fuel 0 "$TMP/a.sc"
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"
