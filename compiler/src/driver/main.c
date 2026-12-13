@@ -20,8 +20,14 @@ int main(int argc, char **argv) {
     int rc;
 
     rc = options_parse(&o, argc, argv, stderr);
-    if (rc)
+    if (rc) {
+        /* options_parse() fills o before it can fail: every --inject-diag,
+           -I, -D, --cc-flag, ... already pushed into an array, and the
+           message about the bad option is the last thing it prints.  Leaving
+           without freeing leaked those arrays on every usage error (D-M6). */
+        options_free(&o);
         return rc;
+    }
     if (o.help) {
         options_usage(stdout);
         options_free(&o);

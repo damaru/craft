@@ -177,6 +177,14 @@ done
 expect_rc "embed-max zero is the default" 0 "$SAFEC" --embed-max 0 check "$TMP/a.sc"
 expect_rc "fuel zero is accepted" 0 "$SAFEC" --fuel 0 "$TMP/a.sc"
 
+# options_parse() has already pushed what it read when it finds a bad
+# option; the run must exit 2 with no leak report (LeakSanitizer would also
+# change the status to 1, so the exit code covers it twice).
+expect_rc "usage error after repeated options" 2 "$SAFEC" \
+    -I "$TMP" --inject-diag error:E105:0:x --cc-flag=-O2 --nope "$TMP/a.sc"
+expect_grep "usage error keeps its message" "$TMP/err" "unknown option"
+expect_nogrep "usage error leaks nothing" "$TMP/err" "LeakSanitizer"
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"
