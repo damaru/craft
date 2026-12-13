@@ -105,8 +105,13 @@ bool layout_array(const SzAl *elem, uint64_t n, SzAl *out) {
     size = elem->size * n;
     if (!round_up(size, elem->align, &size))
         return false;
+    /* SzAl holds uint32_t: refuse a size the model cannot represent instead
+       of narrowing the 64-bit product into it (3.4f).  layout_vec has always
+       done this through mul_u32. */
+    if (size > UINT32_MAX)
+        return false;
 
-    out->size = size;
+    out->size = (uint32_t)size;
     out->align = elem->align;
     return true;
 }

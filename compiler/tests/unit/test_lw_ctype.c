@@ -43,6 +43,8 @@ static void eq(Cw *w, const Type *t, const char *want) {
         sc_fails++;
         return;
     }
+    if (strcmp(got, want) != 0)
+        fprintf(stderr, "%s: ctype_of\n  got  %s\n  want %s\n", __FILE__, got, want);
     CHECK_EQ_STR(got, want);
 }
 
@@ -54,6 +56,8 @@ static void eqd(Cw *w, const Type *t, const char *name, const char *want) {
         sc_fails++;
         return;
     }
+    if (strcmp(got, want) != 0)
+        fprintf(stderr, "%s: ctype_of_decl\n  got  %s\n  want %s\n", __FILE__, got, want);
     CHECK_EQ_STR(got, want);
 }
 
@@ -128,6 +132,47 @@ static void test_array_declarators(Cw *w, TyFix *f) {
 
     arr_tuple = ty_array(f->tc, f->tuple_i32_str, cterm_val(f->tc, 2));
     eqd(w, arr_tuple, "a", "struct { int32_t f0; sc_str f1; } a[2]");
+}
+
+/* Q68 / §4.3: `[0]T` is a one-byte object with alignment 1, and C99 has no
+   zero-length array, so the element type takes no part in the declarator. */
+static void test_zero_array(Cw *w, TyFix *f) {
+    const Type *zero = ty_array(f->tc, f->prim[P_I32], cterm_val(f->tc, 0));
+
+    eqd(w, zero, "a", "uint8_t a[1]");
+    eqd(w, ty_array(f->tc, zero, cterm_val(f->tc, 2)), "a", "uint8_t a[2][1]");
+    eqd(w, ty_ptr(f->tc, zero), "p", "uint8_t (*p)[1]");
+}
+
+/* LH-H8: TY_CONST qualifies the object its element declarator names.  With a
+   pointer in the declarator that object is the pointer, so the qualifier goes
+   after the star (`int32_t * const *` for a pointer to a const pointer), not
+   on the base specifier — `const int32_t **` is a different type, a pointer to
+   pointer to const int, which C accepts silently. */
+static void test_const_placement(Cw *w, TyFix *f) {
+    const Type *cp = ty_const(f->tc, f->ptr_i32);         /* const(ptr(i32))    */
+    const Type *pp = ty_ptr(f->tc, f->ptr_i32);           /* ptr(ptr(i32))      */
+    const Type *cpp = ty_const(f->tc, pp);                /* const(ptr(ptr))    */
+    const Type *pcp = ty_ptr(f->tc, cp);                  /* ptr(const(ptr))    */
+    const Type *carr = ty_const(f->tc, f->array_i32_4);   /* const([4]i32)      */
+
+    /* ptr(const(i32)): no star to attach to, the base takes the qualifier */
+    eqd(w, f->ptr_const_i32, "p", "const int32_t *p");
+    /* const(ptr(i32)): the pointer itself is const */
+    eqd(w, cp, "p", "int32_t * const p");
+    CHECK_EQ_STR(ctype_of(w, cp), "int32_t * const");
+    /* ptr(const(ptr(i32))): pointer to a const pointer */
+    eqd(w, pcp, "p", "int32_t * const *p");
+    CHECK_EQ_STR(ctype_of(w, pcp), "int32_t * const *");
+    /* const(ptr(ptr(i32))): the outer pointer is const, at the right-most star */
+    eqd(w, cpp, "p", "int32_t ** const p");
+    /* const([4]i32): the qualifier stays on the base specifier */
+    eqd(w, carr, "p", "const int32_t p[4]");
+    /* ptr(const([4]i32)): pointer to an array of const int */
+    eqd(w, ty_ptr(f->tc, carr), "p", "const int32_t (*p)[4]");
+    /* and an array of const pointees keeps the qualifier on the base */
+    eqd(w, ty_array(f->tc, f->ptr_const_i32, cterm_val(f->tc, 3)), "a",
+        "const int32_t *a[3]");
 }
 
 /* n10a: nested slice types get a deterministic, distinct typedef name and
@@ -239,6 +284,8 @@ int main(void) {
     test_array_declarators(w, &f);
     test_slice_nested(w, &f);
     test_tuple_typedef(w, &f);
+    test_zero_array(w, &f);
+    test_const_placement(w, &f);
 
     tyfix_free(&f);
     arena_free(a);

@@ -111,6 +111,16 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
         lit = lv_pat_lit(p);
         if (!lit)
             return false;
+        /* LE-H10: `str` is a two-word struct, so `((a) == (b))` is a C struct
+           comparison — not pointer equality and not even valid C99 — while the
+           language compares the bytes.  The runtime helper does that. */
+        if (lv_ty_kind(sty) == TY_STR) {
+            cw_include(cx->w, "safec_str.h", false);
+            cw_printf(cx->w, CW_FUNCS, "sc_str_eq((%s), (", tmp);
+            ok = emit_expr(cx, lit);
+            cw_printf(cx->w, CW_FUNCS, "))");
+            return ok;
+        }
         cw_printf(cx->w, CW_FUNCS, "((%s) == (", tmp);
         ok = emit_expr(cx, lit);
         cw_printf(cx->w, CW_FUNCS, "))");

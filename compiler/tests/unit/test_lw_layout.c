@@ -201,6 +201,17 @@ static void test_array(Arena *a) {
     CHECK(!layout_array(&(SzAl){ 0, 1 }, 2, &out));
     CHECK(!layout_array(&(SzAl){ 1, 0 }, 2, &out));
     CHECK(!layout_array(&(SzAl){ 8, 8 }, UINT64_MAX / 4, &out));
+
+    /* 3.4f: SzAl holds uint32_t, so a 64-bit product that does not fit must be
+       refused instead of narrowed.  4 * 2^30 is 2^32 exactly. */
+    CHECK(!layout_array(&(SzAl){ 4, 4 }, UINT64_C(1) << 30, &out));
+    /* and the boundary that only rounds over: 4 * (2^32-1)/4 is 4294967292,
+       which round_up to alignment 4 turns into 4294967296. */
+    CHECK(!layout_array(&(SzAl){ 4, 4 }, (UINT64_C(1) << 32) / 4, &out));
+    /* the largest one that does fit stays accepted */
+    CHECK(layout_array(&(SzAl){ 4, 4 }, (UINT64_C(1) << 32) / 4 - 1, &out));
+    CHECK_EQ_U64(out.size, UINT64_C(4294967292));
+    CHECK_EQ_U64(out.align, 4);
 }
 
 static void test_vec_mask(void) {
@@ -303,6 +314,27 @@ static void test_enum_tag(Arena *a) {
         CHECK(layout_enum(&m, 300, tag, void_pl, a, &l));
         CHECK_EQ_U64(l.size, 1);
         CHECK_EQ_U64(l.align, 1);
+    }
+
+    /* 3.4f: the payload size is rounded up to its alignment before it is
+       stored in a uint32_t, so the guard has to run after the round_up or a
+       psize just below the limit narrows to 0. */
+    {
+        SzAl tag[1] = { { 1, 1 } };
+        Layout pl[1];
+
+        pl[0].size = UINT64_C(0xFFFFFFFC);      /* 2^32 - 4 */
+        pl[0].align = 8;                        /* rounds to 2^32 */
+        pl[0].off = NULL;
+        pl[0].n = 0;
+        CHECK(!layout_enum(&m, 1, tag, pl, a, &l));
+
+        pl[0].size = UINT64_C(0xFFFFFFF8);      /* 2^32 - 8, already aligned */
+        pl[0].align = 8;
+        /* The union member fits; the enum's own size is a uint64_t Layout, so
+           tag + payload may legitimately exceed 32 bits. */
+        CHECK(layout_enum(&m, 1, tag, pl, a, &l));
+        CHECK_EQ_U64(l.size, UINT64_C(0x100000000));
     }
 
     /* Invalid explicit or inferred tags. */

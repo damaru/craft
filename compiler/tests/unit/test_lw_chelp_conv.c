@@ -222,6 +222,7 @@ static void test_cast(void) {
     LayoutModel m;
     Cw *w = mk_w(&a, &m);
     const char *i16i8, *u8i8, *u16i8, *chari8, *i32char, *u32char;
+    const char *i32cchar, *u32cchar;
     char *src;
     CctBuf b = { 0 };
 
@@ -240,6 +241,18 @@ static void test_cast(void) {
     u32char = chelp_cast_int(w, IK_U32, IK_CHAR);
     CHECK(i16i8 && u8i8 && u16i8 && chari8 && i32char && u32char);
     if (!(i16i8 && u8i8 && u16i8 && chari8 && i32char && u32char)) {
+        arena_free(a);
+        return;
+    }
+
+    /* LH-H2: a signed c_char needs the narrow helper too.  unsigned_kind()
+       used to answer IK_COUNT for it, so the name came back with no body and
+       the program below would not link.  Where c_char is unsigned the
+       conversion is exact, so there is no helper to check. */
+    i32cchar = m.c_char_signed ? chelp_cast_int(w, IK_I32, IK_C_CHAR) : NULL;
+    u32cchar = m.c_char_signed ? chelp_cast_int(w, IK_U32, IK_C_CHAR) : NULL;
+    CHECK(!m.c_char_signed || (i32cchar != NULL && u32cchar != NULL));
+    if (m.c_char_signed && !(i32cchar && u32cchar)) {
         arena_free(a);
         return;
     }
@@ -285,6 +298,18 @@ static void test_cast(void) {
         "    TU_TRAP(SC_TRAP_INT_CONV, %s((uint32_t)0x110000, \"t\", 1u, 1u));\n",
         i32char, i32char, i32char, i32char, i32char, i32char, i32char, i32char, i32char,
         u32char, u32char, u32char, u32char);
+    if (i32cchar != NULL && u32cchar != NULL) {
+        /* the C compiler's own conversion is the oracle: value mod 256,
+           read in c_char's signedness */
+        add(&b,
+            "    { volatile int x;\n"
+            "      for (x = -300; x <= 300; x++)\n"
+            "        TU_CALL(%s((int32_t)x, \"t\", 1u, 1u), (int)(char)(uint8_t)x);\n"
+            "      for (x = -300; x <= 300; x++)\n"
+            "        TU_CALL(%s((uint32_t)(uintptr_t)(intptr_t)x, \"t\", 1u, 1u),"
+            " (int)(char)(uint8_t)x);\n"
+            "    }\n", i32cchar, u32cchar);
+    }
     cct_puts(&b, "done:\n    return sc_err;\n}\n");
 
     CHECK(run_c(b.p, "cast") == 0);

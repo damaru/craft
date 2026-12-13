@@ -184,7 +184,7 @@ int main(void) {
         CHECK(s1 != NULL);
         if (s1 != NULL) {
             snprintf(want, sizeof want,
-                     "((%s){ .tag = (uint8_t)1, .payload = { .B = n } })", tag);
+                     "((%s){ .tag = (uint8_t)1, .payload = { .B = p_n } })", tag);
             CHECK(strcmp(s1, want) == 0);
             if (strcmp(s1, want) != 0)
                 fprintf(stderr, "payload variant:\n  got  %s\n  want %s\n", s1, want);

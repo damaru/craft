@@ -44,34 +44,24 @@ static bool bare_enum(const TyHost *h, const Type *et, uint32_t nv) {
     return true;
 }
 
-/* A payload value is emitted through emit_struct_lit, the aggregate
-   expression renderer n11 owns; a nested variant goes back through
-   ex_variant so it also gets the numeric tag. */
+/* LE-C2: a payload value is a value, so it is rendered by the one expression
+   dispatcher every other value goes through (`emit_text`, the public wrapper
+   for ex()).  The payload position has no rules of its own; the aggregate
+   text builder that used to stand here printed an HX_LOCAL by its *source
+   spelling* (`.Num = y` for a local the C declares as `l_y`) and an HX_STR as
+   a bare C string (`.Text = "hi"` for a `sc_str` field), neither of which is
+   the value.  A nested variant now reaches ex_variant through the same chain
+   and still gets the numeric tag. */
 static bool put_value(EmitCx *cx, Sb *b, const HirExpr *e) {
-    Sb one = { 0 };
-    Sb *save;
-    bool ok;
+    const char *s;
 
     if (!e)
         return false;
-    if (lv_expr_kind(e) == HK_VARIANT ||
-        ((lv_expr_kind(e) == HX_DEF || lv_expr_kind(e) == HX_QUAL) &&
-         lv_def_kind(lv_expr_def(e)) == DK_VARIANT)) {
-        const char *s = ex_variant(cx, e);
-
-        if (!s)
-            return false;
-        sb_puts(b, s);
-        return true;
-    }
-    save = cx->out;
-    cx->out = &one;
-    ok = emit_struct_lit(cx, e);
-    cx->out = save;
-    if (ok)
-        sb_puts(b, sb_str(&one));
-    sb_free(&one);
-    return ok;
+    s = emit_text(cx, e);
+    if (!s)
+        return false;
+    sb_puts(b, s);
+    return true;
 }
 
 static const char *ret_dup(EmitCx *cx, Sb *b) {
