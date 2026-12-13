@@ -40,7 +40,13 @@ FileId srcmap_add(SrcMap *m, const char *path, const char *text, size_t len) {
     size_t pl;
     struct File *f;
 
-    if (len > UINT32_MAX) {
+    /* The boundary is exclusive on purpose.  A file's last byte sits at offset
+       len - 1 stored in a uint32_t (Pos.off), so len must be <= UINT32_MAX - 1;
+       and the copy below allocates len + 1 bytes, which wraps to 0 on a host
+       whose size_t is 32 bits.  With `len > UINT32_MAX` a file of exactly
+       UINT32_MAX bytes passed the check and xmalloc'd 4 GiB before copying
+       that many bytes out of the caller's buffer. */
+    if (len > UINT32_MAX - 1) {
         fprintf(stderr, "%s: file too large\n", path);
         abort();
     }

@@ -4,6 +4,7 @@
 
 #include "base.h"
 #include "intern.h"
+#include "srcmap.h"
 #include "strbuf.h"
 #include "vec.h"
 
@@ -115,6 +116,17 @@ static void intern_name_too_long(void) {
     intern_free(in);
 }
 
+/* A file of UINT32_MAX bytes has no representable last-byte offset (Pos.off is
+   uint32_t) and its len + 1 byte buffer wraps on a 32-bit host.  The check used
+   to be `len > UINT32_MAX`, so exactly UINT32_MAX passed it and the copy read
+   four gigabytes out of a shorter buffer. */
+static void srcmap_len_too_large(void) {
+    SrcMap *m = srcmap_new();
+
+    (void)srcmap_add(m, "big.sc", "", (size_t)UINT32_MAX);
+    srcmap_free(m);
+}
+
 /* The capacity that does fit is still a power-of-two capacity >= need. */
 static void cap_grow_ok(void) {
     CHECK_EQ_U64(base_cap_grow(0, 1, 4, "t"), 8);
@@ -134,6 +146,7 @@ int main(void) {
     CHECK(aborts_with(realloc_n_wrap, "vec: allocation size overflow"));
     CHECK(aborts_with(sb_null_source, "strbuf: NULL source with a non-zero length"));
     CHECK(aborts_with(intern_name_too_long, "intern: name longer than UINT32_MAX bytes"));
+    CHECK(aborts_with(srcmap_len_too_large, "big.sc: file too large"));
     cap_grow_ok();
     TEST_MAIN_END()
 }
