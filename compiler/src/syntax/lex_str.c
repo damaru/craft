@@ -67,6 +67,7 @@ static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
     case 'u': {
         unsigned cp = 0;
         size_t k = *i;
+        size_t ndigits = 0;
 
         if (!unicode_ok) {
             lex_err(c, E_100, at, "\\u{...} is only valid in a character literal");
@@ -85,9 +86,13 @@ static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
                 return 0;
             }
             cp = cp * 16 + (unsigned)d;
+            ndigits++;
             k++;
         }
-        if (k >= len || t[k] != '}' || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+        /* `\u{}` (no digits) decoded to U+0000 before (SY-M2); the form names
+           one scalar value, so it needs 1 to 6 hex digits. */
+        if (ndigits == 0 || ndigits > 6 || k >= len || t[k] != '}' || cp > 0x10ffff ||
+            (cp >= 0xd800 && cp <= 0xdfff)) {
             lex_err(c, E_100, at, "invalid \\u escape");
             return 0;
         }
@@ -190,6 +195,8 @@ size_t lex_char(LexCtx *c, size_t i) {
             break;
         }
     }
+    if (!bad && n == 0)
+        lex_err(c, E_100, start, "empty character literal");
     if (!bad) {
         if (i >= len || t[i] != '\'') {
             lex_err(c, E_100, start, "unterminated character literal");
