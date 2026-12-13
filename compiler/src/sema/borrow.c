@@ -92,12 +92,21 @@ static bool place_mutable(const HirExpr *e) {
             return false;
         switch (t->kind) {
         case TY_MUT:
+            return true;         /* reborrow of an exclusive view */
         case TY_OWN:
+            /* `^p` on an own(T) place borrows *p and needs `var p`
+               (spec/borrow-checker.md §10.4, deref-borrowing; `const` on an
+               own(T) binding is deep, §10.1), so the walk must not grant
+               exclusivity the own place itself does not have. */
+            return place_mutable(e->a);
         case TY_GC:
-        case TY_PARAM:
-            return true;
+            /* Forming `^g` on a gc(T) is E001 and "only `&g` is permitted"
+               (§10.4); that holds for `^*g` too, so a gc pointee is never an
+               exclusive place. */
+            return false;
         case TY_PTR:
-            return !(t->elem && t->elem->kind == TY_CONST);
+            t = ty_prune(t->elem);
+            return !(t && t->kind == TY_CONST);
         default:
             return false;
         }

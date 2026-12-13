@@ -177,10 +177,14 @@ bool tc_place_mutable(const HirExpr *e) {
             return false;
         switch (t->kind) {
         case TY_MUT:
+            return true;         /* reborrow of an exclusive view */
         case TY_OWN:
+            /* `^p` on an own(T) place needs `var p` (§10.4), and `const` on
+               an own(T) binding is deep (§10.1): the walk must not grant what
+               the own place itself lacks. */
+            return tc_place_mutable(e->a);
         case TY_GC:
-        case TY_PARAM:
-            return true;
+            return false;        /* §10.4: only `&g` is permitted */
         case TY_PTR:
             return !(t->elem && ty_prune(t->elem)->kind == TY_CONST);
         default:

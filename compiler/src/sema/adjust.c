@@ -110,6 +110,14 @@ static bool is_method_value(const HirExpr *e) {
     return e && e->def && e->def->kind == DK_METHOD;
 }
 
+/* `p.f` / `p[i]` on `p: ref(...)` read through the shared borrow, so they are
+   never an exclusive place (§10.4). */
+static bool base_shared(const HirExpr *e) {
+    const Type *t = (e && e->a) ? ty_prune(e->a->ty) : NULL;
+
+    return t && t->kind == TY_REF;
+}
+
 static bool place_mutable(const HirExpr *e) {
     if (!e)
         return false;
@@ -119,11 +127,11 @@ static bool place_mutable(const HirExpr *e) {
     case HX_QUAL:
         return e->def && (e->def->flags & DF_MUTABLE);
     case HX_MEMBER:
-        return !is_method_value(e) && place_mutable(e->a);
+        return !is_method_value(e) && !base_shared(e) && place_mutable(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
     case HK_FIELD_TUPLE:
-        return place_mutable(e->a);
+        return !base_shared(e) && place_mutable(e->a);
     case HX_DEREF:
     case HK_DEREF_BI: {
         const Type *t = ty_prune(e->a ? e->a->ty : NULL);
@@ -132,12 +140,16 @@ static bool place_mutable(const HirExpr *e) {
             return false;
         switch (t->kind) {
         case TY_MUT:
+            return true;         /* reborrow of an exclusive view */
         case TY_OWN:
+            /* `^p` needs `var p` (§10.4) and `const` on an own(T) is deep
+               (§10.1): do not grant what the own place itself lacks. */
+            return place_mutable(e->a);
         case TY_GC:
-        case TY_PARAM:
-            return true;
+            return false;        /* §10.4: only `&g` is permitted */
         case TY_PTR:
-            return !(t->elem && t->elem->kind == TY_CONST);
+            t = ty_prune(t->elem);
+            return !(t && t->kind == TY_CONST);
         default:
             return false;
         }
