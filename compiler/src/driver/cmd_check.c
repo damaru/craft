@@ -119,7 +119,11 @@ int cmd_check(Session *s) {
             diags_set_lint(sema->diags, id, s->opt->lint[id]);
     u = sema_load_main(sema, s->opt->files[0]);
     if (!u) {
-        diags_print(sema->diags, stderr, s->opt->json);
+        /* With --json the diagnostic stream is stdout as NDJSON, on every
+           path: writing it to stderr here split the stream across two
+           handles (D-M4).  The plain "cannot read" line stays on stderr,
+           which carries no JSON. */
+        diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
         fprintf(stderr, "safec: error: cannot read %s\n", s->opt->files[0]);
         sema_free(sema);
         return 2;

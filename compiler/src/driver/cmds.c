@@ -24,9 +24,22 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
     tcfg_host(tcfg);
     tcfg->debug = !o->release;
     tcfg->test_mode = o->test_mode;
-    if (o->ptr_bits && tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {
-        fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
-        return 2;
+    if (o->ptr_bits) {
+        if (tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {
+            fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            return 2;
+        }
+        /* The pointer width decides the width of usize/isize on every ABI the
+           compiler supports (the prim table is resized alongside it), so the
+           two constants cannot disagree.  tcfg_set's ptr-bits case resizes
+           the layout entries but leaves usize_bits at the host value, so
+           `--ptr-bits 32` used to report PTR_BITS 32 and USIZE_BITS 64 for a
+           32-bit usize (D-M4).  Driver-owned derivation, sema/tcfg.c keeps
+           the setters. */
+        if (tcfg_set(tcfg, "usize-bits", o->ptr_bits) != 0) {
+            fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            return 2;
+        }
     }
     return 0;
 }

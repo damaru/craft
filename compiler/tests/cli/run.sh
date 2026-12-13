@@ -147,6 +147,24 @@ expect_rc "unprobeable --cc json" 2 "$SAFEC" --json compile --cc "$TMP/cc-fail" 
 expect_grep "unprobeable --cc json stream" "$TMP/out" '"code":"E410"'
 expect_file "unprobeable --cc json is the only stream" "$TMP/err" ""
 
+# D-M4: --ptr-bits reaches the target configuration, including the width
+# derived from it.  tcfg_set("ptr-bits") resizes the layout entries but left
+# usize_bits at the host value, so a 32-bit target reported PTR_BITS 32 and
+# USIZE_BITS 64 for a 32-bit usize.
+printf 'use t = include("target.sc");\nconst A: u64 = t.ptr_bits();\nconst B: u64 = t.usize_bits();\nfn main() -> i32 { return 0; }\n' >"$TMP/pb.sc"
+expect_out "ptr-bits 32 derives usize" "A = 32
+B = 32" "$SAFEC" check --dump-consts --ptr-bits 32 -I "$ROOT/std" "$TMP/pb.sc"
+expect_out "ptr-bits 64 is the host width" "A = 64
+B = 64" "$SAFEC" check --dump-consts -I "$ROOT/std" "$TMP/pb.sc"
+
+# --json is one stream: diagnostics on stdout as NDJSON, and stderr carries
+# no JSON on any path.  The failure paths that print a diagnostic before a
+# source is loaded must not send it to stderr.
+expect_rc "json cannot read" 2 "$SAFEC" --json check "$TMP/missing.sc"
+expect_file "json cannot read leaves stdout to the stream" "$TMP/out" ""
+expect_rc "json compile cannot read" 2 "$SAFEC" --json compile "$TMP/missing.sc"
+expect_file "json compile cannot read leaves stdout" "$TMP/out" ""
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"

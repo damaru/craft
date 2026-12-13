@@ -150,7 +150,9 @@ int cmd_compile(Session *s) {
 
     u = sema_load_main(sema, o->files[0]);
     if (!u) {
-        diags_print(sema->diags, stderr, o->json);
+        /* As in cmd_check: --json puts diagnostics on stdout as NDJSON, and
+           only the plain reason stays on stderr (D-M4). */
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         if (have_cc) {
