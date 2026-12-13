@@ -44,9 +44,17 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
             tail = cx->ret;
         else if (fn->as.fn.body && fn->as.fn.body->tail) {
             /* The tail is the body's value: its position expects the declared
-             * result type, so the literals in it take that type. */
+             * result type, so the literals in it take that type, and it is
+             * evaluated in the body's own frame -- ct_eval_block_ct restored
+             * cx->block, so the names the statement list declared were not
+             * visible to it. */
+            HirScope *saved_block = cx->block;
+
+            if (fn->as.fn.body->scope)
+                cx->block = fn->as.fn.body->scope;
             if (ct_eval_expr_want(cx, fn->as.fn.body->tail, fn->as.fn.ret, &tail))
                 rc = 1;
+            cx->block = saved_block;
         }
         /* A `fn @` whose result type is a refinement (`-> decl`, `-> stmt`,
          * `-> expr`, ...) yields a token of that category -- the rule the

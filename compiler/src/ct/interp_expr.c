@@ -806,6 +806,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
     }
     case HX_BLOCK: {
         uint32_t mark = ct_bind_mark(cx);
+        HirScope *saved = cx->block;
         const CtVal *t = NULL;
         int rc;
 
@@ -826,7 +827,15 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             *out = cx->ret;
             return 0;
         }
+        /* The tail is part of the block, so it is evaluated in the block's
+         * own frame: ct_eval_block_ct restores cx->block on the way out, and
+         * before this the tail resolved its names in the ENCLOSING block (a
+         * `sizeof(meta.type_of(y))` tail over a `const y` declared in the body
+         * reported `E200: unresolved name 'y'`). */
+        if (e->block && e->block->scope)
+            cx->block = e->block->scope;
         rc = e->block && e->block->tail ? eval_expr(cx, e->block->tail, want, &t) : 0;
+        cx->block = saved;
         ct_bind_release(cx, mark);
         if (rc == 0)
             *out = t;

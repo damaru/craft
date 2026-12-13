@@ -380,8 +380,14 @@ static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, ui
         if (cx->returned)
             *out = cx->ret;
         else if (fn->as.fn.body && fn->as.fn.body->tail) {
+            HirScope *saved_block = cx->block;
+
+            /* see ct_call_body: the tail is in the body's frame */
+            if (fn->as.fn.body->scope)
+                cx->block = fn->as.fn.body->scope;
             if (ct_eval_expr_want(cx, fn->as.fn.body->tail, fn->as.fn.ret, out))
                 rc = 1;
+            cx->block = saved_block;
         }
     }
     if (rc == 0 && binds) {
