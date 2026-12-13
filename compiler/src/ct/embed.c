@@ -72,6 +72,19 @@ int ct_embed(Sema *s, HirUnit *u, const char *path, bool as_str, Pos at, CtVal *
         free(base);
         return 1;
     }
+    /* The limit applies to the bytes that are materialised (spec/lib/meta.md
+       §5.4: "A file larger than the embed limit is E613", per file), so it is
+       checked here on the length that was actually read as well: sb_read stops
+       one byte past `max`, but `f.len` is the length that reaches the output
+       and this is the last place that can still refuse it (review 3.3d). */
+    if (f.len > max) {
+        diag_add(s->diags, SEV_ERROR, 613, at,
+                 "%s: '%s' is %llu bytes, above the embed limit of %llu",
+                 who, path, (unsigned long long)f.len, (unsigned long long)max);
+        free(f.data);
+        free(base);
+        return 1;
+    }
     if (as_str && !utf8_valid(f.data, (size_t)f.len)) {
         diag_add(s->diags, SEV_ERROR, 610, at, "%s: '%s' is not valid UTF-8", who, path);
         free(f.data);

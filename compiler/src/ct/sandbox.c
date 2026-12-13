@@ -86,22 +86,32 @@ static int open_vetted(const char *real) {
     return dir;
 }
 
-/* Everything the descriptor holds, to EOF.  Reading to EOF rather than to the
- * size fstat reported is what makes the bytes the file's actual content: a
- * file whose st_size is not its readable length (procfs reports 0) still
- * yields its bytes, and the embed limit is then enforced on them (finding 2). */
-static char *read_fd(int fd, size_t *outn, int *err) {
-    size_t cap = 4096, n = 0;
+/* Everything the descriptor holds, stopping one byte past MAX so the caller
+ * can tell "exactly MAX" from "more than MAX".  The bytes come from the
+ * descriptor, not from the length fstat reported, so the limit is enforced on
+ * what is actually read: a file whose st_size is not its readable length
+ * (procfs reports 0) used to pass the size check however small the limit was
+ * and then be embedded whole (review 3.3d, the pre-materialisation check). */
+static char *read_fd(int fd, uint64_t max, size_t *outn, bool *over, int *err) {
+    size_t n = 0, cap = 4096;
     char *buf = xmalloc(cap);
 
+    if (max == UINT64_MAX)
+        max--;
+    *over = false;
     for (;;) {
+        uint64_t want = max - n + 1;      /* at most max+1 bytes in total */
+        size_t room;
         ssize_t r;
 
-        if (n == cap) {
-            cap *= 2;
+        if (n + 1 >= cap) {
+            cap = cap * 2 > n + 2 ? cap * 2 : n + 2;
             buf = xrealloc(buf, cap);
         }
-        r = read(fd, buf + n, cap - n);
+        room = cap - 1 - n;
+        if (want < room)
+            room = (size_t)want;
+        r = read(fd, buf + n, room);
         if (r < 0) {
             if (errno == EINTR)
                 continue;
@@ -112,9 +122,15 @@ static char *read_fd(int fd, size_t *outn, int *err) {
         if (r == 0)
             break;
         n += (size_t)r;
+        if ((uint64_t)n > max) {
+            *over = true;
+            break;
+        }
     }
-    if (n == cap)
-        buf = xrealloc(buf, cap + 1);
+    if (n + 1 > cap) {
+        cap = n + 1;
+        buf = xrealloc(buf, cap);
+    }
     buf[n] = 0;
     *outn = n;
     *err = 0;
@@ -203,6 +219,7 @@ int sb_read(Sema *s, const SbRoots *roots, const char *path, uint64_t max, Pos a
         char *real = fs_realpath(cand[i]);
         struct stat st;
         int kind, fd, err;
+        bool over;
         long long sz;
         size_t n;
         char *data;
@@ -243,10 +260,17 @@ int sb_read(Sema *s, const SbRoots *roots, const char *path, uint64_t max, Pos a
             free(real);
             goto done;
         }
-        data = read_fd(fd, &n, &err);
+        data = read_fd(fd, max, &n, &over, &err);
         close(fd);
         if (!data) {
             diag(s, 610, at, "%s: cannot read '%s'", who, path);
+            free(real);
+            goto done;
+        }
+        if (over) {
+            diag(s, 613, at, "%s: '%s' is larger than the embed limit of %llu bytes",
+                 who, path, (unsigned long long)max);
+            free(data);
             free(real);
             goto done;
         }
