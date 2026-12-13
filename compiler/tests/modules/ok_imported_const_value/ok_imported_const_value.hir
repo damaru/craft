@@ -1,0 +1,2 @@
+fn f() -> i32
+  return (binop + (lit 1) : i32 (lit 100) : i32) : i32
