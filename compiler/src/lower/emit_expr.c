@@ -282,8 +282,19 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_LE:  return s_fmt(w, "((%s) <= (%s))", l, r);
     case BIN_GT:  return s_fmt(w, "((%s) > (%s))", l, r);
     case BIN_GE:  return s_fmt(w, "((%s) >= (%s))", l, r);
-    case BIN_EQ:  return s_fmt(w, "((%s) == (%s))", l, r);
-    case BIN_NE:  return s_fmt(w, "((%s) != (%s))", l, r);
+    case BIN_EQ:
+    case BIN_NE: {
+        bool ne = op == BIN_NE;
+
+        /* LE-H10: a `str` is a struct, so a C `==` is a struct comparison
+           (rejected by C99) rather than the byte comparison the language
+           defines; sc_str_eq is that comparison.  `!=` is its negation. */
+        if (lv_ty_kind(lv_expr_type(a)) == TY_STR) {
+            cw_include(w, "safec_str.h", false);
+            return s_fmt(w, "%ssc_str_eq(%s, %s)", ne ? "!" : "", l, r);
+        }
+        return s_fmt(w, ne ? "((%s) != (%s))" : "((%s) == (%s))", l, r);
+    }
     case BIN_LAND: return s_fmt(w, "((%s) && (%s))", l, r);
     case BIN_LOR:  return s_fmt(w, "((%s) || (%s))", l, r);
     case BIN_BITAND: return s_fmt(w, "((%s) & (%s))", l, r);
