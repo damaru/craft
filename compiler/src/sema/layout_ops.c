@@ -188,7 +188,14 @@ static uint64_t lop_align_req(void *cx, const void *ty) {
     return (h && h->align) ? h->align(h->self, t->decl) : 0;
 }
 
-static LayoutTypeOps g_ops = {
+/* The entry points never vary; the context does, and every entry point gets it
+   as `cx`.  One mutable table with a shared `cx` made the adapter a
+   last-caller-wins singleton: a second TyCtx rebound the table the first one
+   was holding, so a layout question asked for the first context was answered
+   through the second one's host.  Hand out a copy per context, in that
+   context's arena, so a caller may keep the pointer for its lifetime. */
+static const LayoutTypeOps ops_kind = {
+    .cx = NULL,
     .kind = lop_kind,
     .prim = lop_prim,
     .elem = lop_elem,
@@ -202,6 +209,12 @@ static LayoutTypeOps g_ops = {
 };
 
 const LayoutTypeOps *tc_layout_ops(TyCtx *tc) {
-    g_ops.cx = tc;
-    return &g_ops;
+    LayoutTypeOps *ops;
+
+    if (!tc)
+        return NULL;
+    ops = arena_alloc(tyctx_arena(tc), sizeof *ops);
+    *ops = ops_kind;
+    ops->cx = tc;
+    return ops;
 }

@@ -11,7 +11,6 @@
 
 typedef struct AdtSelf { TyCtx *tc; } AdtSelf;
 
-static AdtSelf host_self;
 
 static bool decl_named(const AdtSelf *s, const HirDef *d, const char *want) {
     const char *n;
@@ -274,8 +273,15 @@ static Sym host_param_name(void *self, const void *decl, uint32_t idx) {
     return d ? d->name : 0;
 }
 
-static const TyHost host = {
-    .self = &host_self,
+/* The entry points are one table; what varies per context is `self`, which
+   carries the TyCtx used for name spelling and substitution.  A single
+   process-wide self made the host a last-caller-wins singleton: building a
+   second compilation rebound the first one's host to the new TyCtx, so a
+   query on the first context spelled names through the second context's
+   interner.  Each context gets its own self and its own copy of the table,
+   allocated in that context's arena and valid for its lifetime. */
+static const TyHost host_kind = {
+    .self = NULL,
     .flags = host_flags,
     .name = host_name,
     .nfields = host_nfields,
@@ -293,6 +299,15 @@ static const TyHost host = {
 };
 
 const TyHost *adt_host(TyCtx *tc) {
-    host_self.tc = tc;
-    return &host;
+    AdtSelf *self;
+    TyHost *h;
+
+    if (!tc)
+        return NULL;
+    self = arena_alloc(tyctx_arena(tc), sizeof *self);
+    h = arena_alloc(tyctx_arena(tc), sizeof *h);
+    self->tc = tc;
+    *h = host_kind;
+    h->self = self;
+    return h;
 }
