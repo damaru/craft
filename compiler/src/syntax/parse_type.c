@@ -195,10 +195,21 @@ const Node *p_type(Parser *p) {
         }
 
         for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
-            if (strcmp(text, words[i]) == 0 &&
-                ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN) ||
-                 p_peekn(p, 1)->kind != TK_PUNCT || p_peekn(p, 1)->id == P_COLON))
-                prefix = true;
+            if (strcmp(text, words[i]) == 0) {
+                const Token *nx = p_peekn(p, 1);
+
+                /* The word is a constructor prefix when a type operand
+                   follows: a name, `_`, `static`, `(`, or one of the prefix
+                   forms the operand may itself start with.  `own []u8` and
+                   `own [4]u8` used to fail here because only `(` counted as
+                   a punctuated operand, so `own` became a path and the `[`
+                   was left in the stream (SY-M4). */
+                if (nx->kind != TK_PUNCT)
+                    prefix = true;
+                else if (nx->id == P_LPAREN || nx->id == P_LBRACK || nx->id == P_AMP ||
+                         nx->id == P_CARET || nx->id == P_ANDAND || nx->id == P_COLON)
+                    prefix = true;
+            }
         if (prefix) {
             uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
 
