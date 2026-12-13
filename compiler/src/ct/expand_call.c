@@ -20,6 +20,22 @@
 
 static bool g_in_ctfn;
 
+/* CM-H1: a `fn @` whose quote expands to a call to itself -- directly or
+ * through a mutual pair -- recurses through the *caller's* hir_expr, and each
+ * level used to build a fresh CtCtx with a fresh fuel budget, so nothing
+ * bounded it but the C stack.  The spec's bound is the fuel budget of
+ * language.md §3.2 ("compile-time code runs under a fuel budget.  When the
+ * budget is used up, compilation stops with a diagnostic naming the
+ * function", E600), applied here to the whole expansion *tree*: a nested
+ * expansion inherits the steps its enclosing expansions already spent, and
+ * the tree is also bounded by the interpreter's own call-depth limit (256,
+ * ct_ctx_new).  Both diagnostics are E600, the code the interpreter already
+ * uses for fuel and depth, and both name the macro. */
+#define CT_EXPAND_MAX_DEPTH 256u
+
+static uint32_t g_expand_depth;   /* nesting of ct_expand_call */
+static uint64_t g_expand_steps;   /* steps charged to the current tree */
+
 void ct_expand_ctfn(bool on) {
     g_in_ctfn = on;
 }
@@ -725,7 +741,9 @@ static HirScope *defsite_scope(const Expansion *x, const CtVal *v) {
     return (HirScope *)sc;
 }
 
-int ct_expand_call(Sema *s, Expansion *x) {
+/* One expansion, with the tree's depth and fuel already bracketed by
+   ct_expand_call. */
+static int expand_main(Sema *s, Expansion *x) {
     CtCtx *cx;
     const CtVal **argv = NULL;
     const CtVal *v = NULL;
@@ -737,14 +755,15 @@ int ct_expand_call(Sema *s, Expansion *x) {
     Pos at;
     uint32_t nargs = 0;
 
-    if (!s || !x || !x->fn || x->fn->kind != DK_CTFN || !x->call)
-        return 1;
-    if (g_in_ctfn)
-        return 1;
     at = at_of(x);
     want = want_cat(x->pos_kind);
     qcat = ct_declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
+    /* The tree's budget (CM-H1): start where the enclosing expansions left
+       off, so nested expansion is charged against the same budget instead of
+       a fresh one.  The depth bracket in ct_expand_call is the hard backstop
+       for a recursive macro that somehow spends no step at all. */
+    cx->steps = g_expand_steps;
     if (bind_args(s, cx, x, x->call, &argv, &nargs))
         return 1;
     if (!x->fn->as.fn.body)
@@ -761,8 +780,12 @@ int ct_expand_call(Sema *s, Expansion *x) {
         if (call_intrinsic(cx, in, x->fn, argv, nargs, at, &v))
             return 1;
     } else if (run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
+        g_expand_steps = cx->steps;
         return 1;
     }
+    /* What the body (or the intrinsic) spent is the tree's to keep: the
+       expansions it builds below start from here (CM-H1). */
+    g_expand_steps = cx->steps;
     {
     HirScope *saved_def = s->ct_defsite;
 
@@ -809,5 +832,37 @@ int ct_expand_call(Sema *s, Expansion *x) {
     }
     s->ct_defsite = saved_def;
     }
+    return rc;
+}
+
+/* The expansion driver brackets one expansion tree (CM-H1).  The depth of the
+   tree is the interpreter's call-depth limit (256), and the tree's fuel is
+   the compile-time budget of language.md §3.2, so a macro that expands to
+   itself terminates with E600 instead of the C stack: recursion is legal
+   compile-time code, but it is charged like any other. */
+int ct_expand_call(Sema *s, Expansion *x) {
+    bool root = g_expand_depth == 0;
+    uint64_t saved = g_expand_steps;
+    Pos at;
+    int rc;
+
+    if (!s || !x || !x->fn || x->fn->kind != DK_CTFN || !x->call)
+        return 1;
+    if (g_in_ctfn)
+        return 1;
+    at = at_of(x);
+    if (g_expand_depth >= CT_EXPAND_MAX_DEPTH) {
+        sema_diag(s, SEV_ERROR, 600, at, 0,
+                  "compile-time expansion of '%s' nested more than %u deep: "
+                  "the macro expands to a call to itself",
+                  fn_name(s, x->fn), CT_EXPAND_MAX_DEPTH);
+        return 1;
+    }
+    if (root)
+        g_expand_steps = 0;          /* a fresh budget for this tree */
+    g_expand_depth++;
+    rc = expand_main(s, x);
+    g_expand_depth--;
+    g_expand_steps = saved;          /* a sibling tree starts fresh */
     return rc;
 }
