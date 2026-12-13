@@ -92,6 +92,24 @@ static void bad_args(Sema *s, Sym name, const Node *p) {
               intern_str(s->in, name, NULL));
 }
 
+/* HirUnit.pragmas records the file pragmas a unit has already applied so a
+   repeated one is E207: §3.1, "A pragma written twice for one target is an
+   error", and the target of a file pragma is the file.  PR_DYNAMIC is the
+   file-pragma bit the interface writer already knows; `fp` has no PR_* of its
+   own in hir.h, so it keeps its bit here rather than in that enum. */
+enum { PF_DYNAMIC = PR_DYNAMIC, PF_FP = 1u << 8 };
+
+static bool file_pragma_once(Sema *s, HirUnit *u, const Node *p, Sym name,
+                             uint32_t bit) {
+    if (u->pragmas & bit) {
+        sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return false;
+    }
+    u->pragmas |= bit;
+    return true;
+}
+
 int pragma_file(Sema *s, HirUnit *u, const Node *p) {
     const PragmaRow *row;
     Sym name;
@@ -124,27 +142,33 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
             bad_args(s, name, p);
             return 1;
         }
+        if (!file_pragma_once(s, u, p, name, PF_DYNAMIC))
+            return 1;
         u->dynamic = true;
         return 0;
     }
     if (row->file_effect == 2) {
         NodeList args = pragma_args(p);
         const char *mode = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
+        int fp_mode;
 
         if (!mode) {
             bad_args(s, name, p);
             return 1;
         }
         if (strcmp(mode, "contract") == 0)
-            u->fp_mode = FPM_CONTRACT;
+            fp_mode = FPM_CONTRACT;
         else if (strcmp(mode, "reassoc") == 0)
-            u->fp_mode = FPM_REASSOC;
+            fp_mode = FPM_REASSOC;
         else if (strcmp(mode, "strict") == 0)
-            u->fp_mode = FPM_STRICT;
+            fp_mode = FPM_STRICT;
         else {
             bad_args(s, name, p);
             return 1;
         }
+        if (!file_pragma_once(s, u, p, name, PF_FP))
+            return 1;
+        u->fp_mode = fp_mode;
         return 0;
     }
     return 0;
@@ -152,10 +176,14 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
 
 int pragma_item(Sema *s, HirDef *d, const Node *p) {
     const PragmaRow *row;
-    Sym name = pragma_name(p);
+    Sym name;
 
+    /* SM-H7a: `pragma_name` used to run before this guard, so a NULL pragma
+       node was dereferenced before it was checked.  The only caller passes an
+       AST pragma node, so the guard is defensive, but it has to come first. */
     if (!p || p->kind != NK_PRAGMA)
         return 0;
+    name = pragma_name(p);
     if (!name) {
         sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "malformed pragma");
         return 1;
@@ -176,7 +204,13 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                   intern_str(s->in, name, NULL));
         return 1;
     }
-    if (d) {
+    /* SM-H7c: the attribute, section and target_features paths below use `d`
+       with no NULL guard.  Reaching them with no def is not possible today
+       (the only caller has one), but the checks above do not need one, so stop
+       here instead of dereferencing nothing. */
+    if (!d)
+        return 0;
+    {
         bool fn = d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD ||
                   d->kind == DK_FOREIGN_FN;
         bool value = d->kind == DK_FN || d->kind == DK_VAR || d->kind == DK_CONST;
@@ -193,8 +227,6 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         NodeList args = pragma_args(p);
         uint64_t align = 0;
 
-        if (!d)
-            return 0;
         if (d->kind == DK_STRUCT || d->kind == DK_UNION) {
             prag = &d->as.agg.pragmas;
             alignp = &d->as.agg.align;
@@ -227,7 +259,16 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
             return 1;
         }
         *prag |= row->attr;
-        if (alignp)
+        /* Only align(N) writes the alignment.  This ran for every aggregate
+           pragma with `align` left 0, so `pragma(align(16)) pragma(packed)`
+           reset the alignment to 0 (align 1 reported) and silently discarded
+           the written pragma.  spec/language.md §3.1 gives align(N) the
+           meaning "alignment at least N" and packed "no padding between
+           fields": the two are independent, and the spec never lets packed
+           cancel an explicit alignment.  The pair also has to lower to the
+           target's `packed, aligned(N)` attribute (lower/emit_type.c), which
+           keeps N, so the layout model and the emitted C stay in step. */
+        if (alignp && row->attr == PR_ALIGN)
             *alignp = align;
         return 0;
     }
@@ -249,6 +290,15 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         NodeList args = pragma_args(p);
         const char *sec = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
 
+        /* §3.1: "A pragma written twice for one target is an error" (E207).
+           `section` has attr 0 in the table, so the duplicate check of the
+           row->attr branch never saw it and the second one silently replaced
+           the first.  A set section is this pragma's only marker. */
+        if (d->attrs.section) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
         if (!sec) {
             bad_args(s, name, p);
             return 1;
@@ -258,12 +308,20 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
     }
     if (strcmp(intern_str(s->in, name, NULL), "target_features") == 0) {
         NodeList args = pragma_args(p);
+        Sym *feat;
 
+        /* Same E207 rule: `target_features` also has attr 0, so it needs its
+           own marker, and the features array is the one it sets. */
+        if (d->attrs.features) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
         if (!args.n) {
             bad_args(s, name, p);
             return 1;
         }
-        d->attrs.features = arena_alloc(s->arena, args.n * sizeof *d->attrs.features);
+        feat = arena_alloc(s->arena, args.n * sizeof *feat);
         for (uint32_t i = 0; i < args.n; i++) {
             const char *f = arg_string(s, args.v[i]);
 
@@ -271,8 +329,18 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                 bad_args(s, name, p);
                 return 1;
             }
-            d->attrs.features[d->attrs.nfeatures++] = intern(s->in, f, strlen(f));
+            /* Fill the new block at its own indices.  The loop used to index
+               with d->attrs.nfeatures, which a previous pragma had already
+               advanced, so a second pragma wrote past the end of the block it
+               had just allocated: ASan reports a heap-buffer-overflow at the
+               store below for a large argument list, and the arena's rounding
+               hides it for a small one.  nfeatures is published once, after
+               the loop, so a rejected argument list also leaves no
+               half-filled array behind. */
+            feat[i] = intern(s->in, f, strlen(f));
         }
+        d->attrs.features = feat;
+        d->attrs.nfeatures = args.n;
         return 0;
     }
     if (pragma_args(p).n) {
