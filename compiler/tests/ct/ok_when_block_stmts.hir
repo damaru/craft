@@ -1,0 +1,6 @@
+const X : i32 = (lit 3) : i32
+fn main() -> i32
+  let (bind a : i32) : i32 = (lit 10) : i32
+  let (bind b : i32) : i32 = (lit 20) : i32
+  let (bind c : i32) : i32 = (lit 12) : i32
+  return (binop - (binop + (binop + (local a copy) : i32 (local b copy) : i32) : i32 (local c copy) : i32) : i32 (lit 42) : i32) : i32

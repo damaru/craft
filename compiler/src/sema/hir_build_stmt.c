@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <string.h>
 
 #include "resolve.h"
@@ -20,10 +21,24 @@ static HirStmt *mk(Sema *s, uint32_t kind, const Node *n) {
     return st;
 }
 
+/* A block's statement vector cannot be sized from the AST element count: a
+ * `when` element expands to the statements of its taken branch, so one
+ * element can become many (SH-C1).  Collect into a growable vector and copy
+ * the final contents into the arena once, so the arena block handed to the
+ * rest of the pipeline is exactly as long as the statement list. */
+static void stmts_push(HirStmts *out, uint32_t *cap, HirStmt *st) {
+    if (out->n == *cap) {
+        *cap = *cap ? *cap * 2 : 8;
+        out->v = xrealloc(out->v, (size_t)*cap * sizeof *out->v);
+    }
+    out->v[out->n++] = st;
+}
+
 HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
     HirBlock *b;
     HirScope *inner = scope_new(s, sc, 3);
     HirStmts out = { NULL, 0 };
+    uint32_t cap = 0;
 
     if (!n)
         return NULL;
@@ -31,8 +46,6 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
     b->scope = inner;
     b->pos = node_pos(n);
     if (n->kind == NK_BLOCK) {
-        if (n->list.n)
-            out.v = arena_alloc(s->arena, n->list.n * sizeof *out.v);
         for (uint32_t i = 0; i < n->list.n; i++) {
             HirStmt *st;
 
@@ -43,15 +56,22 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
                     for (uint32_t k = 0; k < seq->list.n; k++) {
                         st = hir_stmt(s, inner, seq->list.v[k]);
                         if (st)
-                            out.v[out.n++] = st;
+                            stmts_push(&out, &cap, st);
                     }
                 continue;
             }
             st = hir_stmt(s, inner, n->list.v[i]);
             if (st)
-                out.v[out.n++] = st;
+                stmts_push(&out, &cap, st);
         }
         b->tail = n->a ? hir_expr(s, inner, UINT32_MAX, n->a) : NULL;
+    }
+    if (out.n) {
+        HirStmt **v = arena_alloc(s->arena, (size_t)out.n * sizeof *v);
+
+        memcpy(v, out.v, (size_t)out.n * sizeof *v);
+        free(out.v);
+        out.v = v;
     }
     b->stmts = out;
     return b;
