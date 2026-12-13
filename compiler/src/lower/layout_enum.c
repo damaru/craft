@@ -76,9 +76,12 @@ bool layout_enum(const LayoutModel *m, size_t nvariants, const SzAl *tag,
         npl++;
     }
     if (npl != 0) {
-        if (psize > UINT32_MAX || palign > UINT32_MAX)
-            return false;
+        /* Round first, then check: the review's 3.4f is that the guard used to
+           run before round_up, so a psize just under UINT32_MAX could round
+           over and be narrowed by the cast below. */
         if (!round_up(psize, palign, &psize))
+            return false;
+        if (psize > UINT32_MAX || palign > UINT32_MAX)
             return false;
         pl.size = (uint32_t)psize;
         pl.align = (uint32_t)palign;
