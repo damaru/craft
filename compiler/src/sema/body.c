@@ -36,7 +36,7 @@ void tc_check_fn_body(Tc *tc, HirDef *fn) {
     HirUnit *u0;
     HirDef *f0;
     const Expect *ex0;
-    bool ne0;
+    bool ne0, us0;
     uint32_t dd0, ld0;
     int err0;
     Expect ex;
@@ -59,12 +59,17 @@ void tc_check_fn_body(Tc *tc, HirDef *fn) {
     dd0 = tc->defer_depth;
     ld0 = tc->loop_depth;
     err0 = tc->errors;
+    us0 = tc->in_unsafe;
 
     tc->unit = fn->unit;
     tc->fn = fn;
     tc->no_effect = false;
     tc->defer_depth = 0;
     tc->loop_depth = 0;
+    /* A function body is a fresh safety context: it starts outside any
+       `unsafe` block of the body that is being checked on demand, whatever
+       the caller's context was (spec/language.md §8.9). */
+    tc->in_unsafe = false;
     tc->infer = infer_new(tc->tctx, tc->diags);
 
     tc_scope_push(tc);
@@ -97,4 +102,5 @@ void tc_check_fn_body(Tc *tc, HirDef *fn) {
     tc->no_effect = ne0;
     tc->defer_depth = dd0;
     tc->loop_depth = ld0;
+    tc->in_unsafe = us0;
 }
