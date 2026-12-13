@@ -92,6 +92,24 @@ static void bad_args(Sema *s, Sym name, const Node *p) {
               intern_str(s->in, name, NULL));
 }
 
+/* HirUnit.pragmas records the file pragmas a unit has already applied so a
+   repeated one is E207: §3.1, "A pragma written twice for one target is an
+   error", and the target of a file pragma is the file.  PR_DYNAMIC is the
+   file-pragma bit the interface writer already knows; `fp` has no PR_* of its
+   own in hir.h, so it keeps its bit here rather than in that enum. */
+enum { PF_DYNAMIC = PR_DYNAMIC, PF_FP = 1u << 8 };
+
+static bool file_pragma_once(Sema *s, HirUnit *u, const Node *p, Sym name,
+                             uint32_t bit) {
+    if (u->pragmas & bit) {
+        sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                  intern_str(s->in, name, NULL));
+        return false;
+    }
+    u->pragmas |= bit;
+    return true;
+}
+
 int pragma_file(Sema *s, HirUnit *u, const Node *p) {
     const PragmaRow *row;
     Sym name;
@@ -124,27 +142,33 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
             bad_args(s, name, p);
             return 1;
         }
+        if (!file_pragma_once(s, u, p, name, PF_DYNAMIC))
+            return 1;
         u->dynamic = true;
         return 0;
     }
     if (row->file_effect == 2) {
         NodeList args = pragma_args(p);
         const char *mode = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
+        int fp_mode;
 
         if (!mode) {
             bad_args(s, name, p);
             return 1;
         }
         if (strcmp(mode, "contract") == 0)
-            u->fp_mode = FPM_CONTRACT;
+            fp_mode = FPM_CONTRACT;
         else if (strcmp(mode, "reassoc") == 0)
-            u->fp_mode = FPM_REASSOC;
+            fp_mode = FPM_REASSOC;
         else if (strcmp(mode, "strict") == 0)
-            u->fp_mode = FPM_STRICT;
+            fp_mode = FPM_STRICT;
         else {
             bad_args(s, name, p);
             return 1;
         }
+        if (!file_pragma_once(s, u, p, name, PF_FP))
+            return 1;
+        u->fp_mode = fp_mode;
         return 0;
     }
     return 0;

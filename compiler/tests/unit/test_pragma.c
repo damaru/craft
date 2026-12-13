@@ -105,6 +105,33 @@ int main(void) {
     }
     {
         Sema *s = sema_new(NULL);
+
+        /* §3.1: "A pragma written twice for one target is an error"; the unit
+           is the target of its file pragmas, so E207. */
+        build(s, "pragma(dynamic);\npragma(dynamic);\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(fp(contract));\npragma(fp(strict));\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+        HirUnit *u = build(s, "pragma(dynamic);\npragma(fp(contract));\n");
+
+        /* Two different file pragmas in a row are legal (Q203, the rule
+           err_pragma_semi_second records). */
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 0);
+        CHECK(u->dynamic);
+        CHECK_EQ_INT(u->fp_mode, FPM_CONTRACT);
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
         HirUnit *u = build(s, "pragma(target_features(\"sse2\", \"avx\")) fn f() { }\n");
 
         CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 0);
