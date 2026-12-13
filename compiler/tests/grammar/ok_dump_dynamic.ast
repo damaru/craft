@@ -1,0 +1,25 @@
+file
+  items:
+    - pragma "dynamic"
+      args:
+        - ident "dynamic"
+    - fn "main"
+      result: path "i32"
+        segments:
+          - ident "i32"
+      body: block
+        stmts:
+          - let const
+            binder: pat-bind "l"
+            init: dyn-list
+              elems:
+                - int "1" =1
+          - let const
+            binder: pat-bind "m"
+            init: dyn-map
+              entries:
+                - map-entry
+                  key: string "k"
+                  value: int "2" =2
+          - return
+            value: int "0" =0

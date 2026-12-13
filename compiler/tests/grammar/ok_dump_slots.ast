@@ -1,0 +1,75 @@
+file
+  items:
+    - struct "S"
+      generics: generics
+        params:
+          - gparam "T" type
+      fields:
+        - field "v"
+          type: path "T"
+            segments:
+              - ident "T"
+    - fn "get"
+      head: type-head "S"
+        generics: generics
+          params:
+            - gparam "T" type
+      result: path "T"
+        segments:
+          - ident "T"
+      body: block
+        stmts:
+          - return
+            value: dot "v"
+              base: ident "self"
+      params:
+        - param "self"
+          type: ty-prefix "ref" word
+            inner: ty-app +paren
+              head: path "S"
+                segments:
+                  - ident "S"
+              args:
+                - path "T"
+                  segments:
+                    - ident "T"
+    - satisfy
+      req: path "MyReq"
+        segments:
+          - ident "MyReq"
+      args:
+        - ty-app
+          head: path "S"
+            segments:
+              - ident "S"
+          args:
+            - path "u8"
+              segments:
+                - ident "u8"
+      members:
+        - sat-law "refl"
+          prop: bool =1
+          discharge: discharge proof
+          params:
+            - param "x"
+              type: ty-prefix "ref" word
+                inner: ty-app +paren
+                  head: path "S"
+                    segments:
+                      - ident "S"
+                  args:
+                    - path "u8"
+                      segments:
+                        - ident "u8"
+    - fn "main"
+      result: path "i32"
+        segments:
+          - ident "i32"
+      body: block
+        stmts:
+          - expr-stmt
+            expr: unsafe
+              body: block
+                stmts:
+                  - return
+                    value: int "1" =1

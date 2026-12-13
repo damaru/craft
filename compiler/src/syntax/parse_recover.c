@@ -4,12 +4,31 @@ void p_rec_push(Parser *p, Recover *r, SyncSet s, uint32_t close) {
     r->up = p->rec;
     r->set = s;
     r->close = close;
+    r->depth = p->depth;
+    r->nostruct = p->nostruct;
+    r->guard = p->guard;
+    r->allow_assign = p->allow_assign;
+    r->no_or_type = p->no_or_type;
+    r->in_req = p->in_req;
+    r->item_unsafe = p->item_unsafe;
+    r->in_extern = p->in_extern;
     p->rec = r;
 }
 
+/* Also restores the state p_fail's longjmp skipped (SY-H7).  On the normal
+   path the values are already the saved ones, so this is a no-op there. */
 void p_rec_pop(Parser *p, Recover *r) {
-    if (p->rec == r)
-        p->rec = r->up;
+    if (p->rec != r)
+        return;
+    p->rec = r->up;
+    p->depth = r->depth;
+    p->nostruct = r->nostruct;
+    p->guard = r->guard;
+    p->allow_assign = r->allow_assign;
+    p->no_or_type = r->no_or_type;
+    p->in_req = r->in_req;
+    p->item_unsafe = r->item_unsafe;
+    p->in_extern = r->in_extern;
 }
 
 static bool stmt_start(Parser *p) {

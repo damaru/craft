@@ -34,8 +34,19 @@ typedef struct Parser {
 
 /* -- parse_recover.c: recovery points (Requirement 30) -- */
 typedef enum SyncSet { SYNC_ITEM, SYNC_STMT, SYNC_LIST } SyncSet;
-typedef struct Recover { jmp_buf jb; struct Recover *up; SyncSet set; uint32_t close; } Recover;
-                                           /* close: index of the closing bracket bounding the skip */
+typedef struct Recover {
+    jmp_buf jb; struct Recover *up; SyncSet set; uint32_t close;
+    /* close: index of the closing bracket bounding the skip.
+       The parser state a failed region may have changed is saved here and put
+       back by p_rec_pop, because a p_fail longjmp skips every p_leave and
+       every flag restore on the way out: the nesting depth leaked, so a file
+       with one deep bad expression could exhaust the 256 guard for the rest of
+       the file, and a flag set inside the region (nostruct, guard,
+       allow_assign, no_or_type, in_req, item_unsafe, in_extern) stayed set
+       (SY-H7). */
+    unsigned depth;
+    uint8_t nostruct, guard, allow_assign, no_or_type, in_req, item_unsafe, in_extern;
+} Recover;
 /* Use: p_rec_push(p, &r, s, cl); if (setjmp(r.jb) == 0) { ...; p_rec_pop(p, &r); } else { n = p_recover(p, &r); }
    (two statements; setjmp only as the whole `if` condition compared with 0, C11 7.13.1.1).
    Rule: state changed inside the region lives in Parser or the arena; a local changed after setjmp
@@ -124,6 +135,9 @@ const Node *p_struct(Parser *p, bool pub);  const Node *p_enum(Parser *p, bool p
 const Node *p_union(Parser *p, bool pub);   const Node *p_type_alias(Parser *p, bool pub);
 const Node *p_fn(Parser *p, bool pub);             /* fn, fn @, method, foreign (p->in_extern), export */
 NodeList p_params(Parser *p);                      /* after `(`, up to and including `)` */
+NodeList p_param_list(Parser *p);                  /* the parameter list without its parentheses */
+const Node *p_constraint(Parser *p);               /* one where-clause constraint */
+const Node *p_arm(Parser *p);                      /* one match arm (also parse_tokens PC_ARMS) */
 void p_contracts(Parser *p, NodeBuf *out);         /* { requires | ensures | by } */
 const Node *p_discharge(Parser *p);
 const Node *p_requirement(Parser *p, bool pub);

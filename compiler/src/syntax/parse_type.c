@@ -40,6 +40,8 @@ const Node *p_path(Parser *p) {
     return p_end(p, n);
 }
 
+static const Node *p_prefix_level(Parser *p);
+
 static const Node *prefix_type(Parser *p, const Token *start) {
     Node *n = p_node(p, NK_TY_PREFIX, start);
     const Token *op = p_take(p);
@@ -51,11 +53,15 @@ static const Node *prefix_type(Parser *p, const Token *start) {
         n->aux = TYPFX_CARET;
         n->name = intern(ast_interner(p->ast), "^", 1);
     }
-    n->a = p_type(p);
+    n->a = p_prefix_level(p);
     return p_end(p, n);
 }
 
-const Node *p_type(Parser *p) {
+/* prefix_type (spec/grammar.md): a type term or a prefix applied to another
+ * prefix_type.  It does not take the `T or E` tail — that is one level up, in
+ * p_type — because the operand of `own`, `&`, `^` and `const` is a
+ * prefix_type, not a full type: `&T or E` is `(&T) or E`. */
+static const Node *p_prefix_level(Parser *p) {
     const Token *t = p_peek(p);
     Node *n;
 
@@ -69,14 +75,12 @@ const Node *p_type(Parser *p) {
             return inner;
         }
         if (t->id == P_ANDAND) {
-            Node *outer = p_node(p, NK_TY_PREFIX, t);
-
-            p_take(p);
-            outer->aux = TYPFX_AMP;
-            outer->name = intern(ast_interner(p->ast), "&", 1);
-            outer->a = p_type(p);
-            p_leave(p);
-            return p_end(p, outer);
+            /* `&&` is one token (logical AND) and the type grammar has no
+               `&&T`: prefix_type = prefix_op prefix_type with `&` as one
+               prefix_op.  The arm used to build the same node as `&T`, so a
+               doubled borrow marker was silently reduced to one and sema
+               never saw what the source said (SY-H4). */
+            p_fail(p, E_114, t, "'&&' is not a type prefix; write '& &T'");
         }
         if (t->id == P_LBRACK) {
             p_take(p);
@@ -141,20 +145,6 @@ const Node *p_type(Parser *p) {
                     core->list = p_freeze(p, &elems);
                 }
                 p_end(p, core);
-                if (p_at_kw(p, KW_OR) && !p->no_or_type) {
-                    Node *res;
-
-                    if (core->kind == NK_TY_RESULT && !(core->flags & NF_PAREN))
-                        p_fail(p, E_106, p_peek(p), "'or' does not chain");
-                    p_take(p);
-                    res = p_node(p, NK_TY_RESULT, t);
-                    res->a = core;
-                    res->b = p_type(p);
-                    if (res->b->kind == NK_TY_RESULT && !(res->b->flags & NF_PAREN))
-                        p_fail(p, E_106, p_peek(p), "'or' does not chain");
-                    p_leave(p);
-                    return p_end(p, res);
-                }
                 p_leave(p);
                 return core;
             }
@@ -195,10 +185,21 @@ const Node *p_type(Parser *p) {
         }
 
         for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
-            if (strcmp(text, words[i]) == 0 &&
-                ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN) ||
-                 p_peekn(p, 1)->kind != TK_PUNCT || p_peekn(p, 1)->id == P_COLON))
-                prefix = true;
+            if (strcmp(text, words[i]) == 0) {
+                const Token *nx = p_peekn(p, 1);
+
+                /* The word is a constructor prefix when a type operand
+                   follows: a name, `_`, `static`, `(`, or one of the prefix
+                   forms the operand may itself start with.  `own []u8` and
+                   `own [4]u8` used to fail here because only `(` counted as
+                   a punctuated operand, so `own` became a path and the `[`
+                   was left in the stream (SY-M4). */
+                if (nx->kind != TK_PUNCT)
+                    prefix = true;
+                else if (nx->id == P_LPAREN || nx->id == P_LBRACK || nx->id == P_AMP ||
+                         nx->id == P_CARET || nx->id == P_ANDAND || nx->id == P_COLON)
+                    prefix = true;
+            }
         if (prefix) {
             uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
 
@@ -211,7 +212,7 @@ const Node *p_type(Parser *p) {
             n = p_node(p, NK_TY_PREFIX, t);
             n->aux = TYPFX_WORD;
             n->name = t->sym;
-            n->a = p_type(p);
+            n->a = p_prefix_level(p);
             p_leave(p);
             return p_end(p, n);
         }
@@ -224,19 +225,6 @@ const Node *p_type(Parser *p) {
             n = p_node(p, NK_TY_APP, t);
             n->a = path;
             n->list = targs;
-            p_leave(p);
-            return p_end(p, n);
-        }
-        if (p_at_kw(p, KW_OR) && !p->no_or_type) {
-            if (path->kind == NK_TY_RESULT && !(path->flags & NF_PAREN))
-                p_fail(p, E_106, p_peek(p), "'or' does not chain");
-            n = p_node(p, NK_TY_RESULT, t);
-
-            p_take(p);
-            n->a = path;
-            n->b = p_type(p);
-            if (n->b->kind == NK_TY_RESULT && !(n->b->flags & NF_PAREN))
-                p_fail(p, E_106, p_peek(p), "'or' does not chain");
             p_leave(p);
             return p_end(p, n);
         }
@@ -273,7 +261,7 @@ const Node *p_type(Parser *p) {
         n = p_node(p, NK_TY_PREFIX, t);
         n->aux = TYPFX_CONST;
         n->name = intern(ast_interner(p->ast), "const", 5);
-        n->a = p_type(p);
+        n->a = p_prefix_level(p);
         p_leave(p);
         return p_end(p, n);
     }
@@ -284,6 +272,31 @@ const Node *p_type(Parser *p) {
         return p_end(p, n);
     }
     p_unexpected(p, "a type");
+}
+
+/* type = fn_type | result_type; result_type = prefix_type [ "or" prefix_type ].
+ * Every prefix form may be the left operand, which the two copies of this
+ * tail (one after a path, one after a parenthesised group) did not allow:
+ * `[]u8 or Err`, `&T or Err` and `own T or Err` left the `or` in the stream
+ * (SY-H5).  Non-associative: the right operand is again a prefix_type, so a
+ * second `or` is a chain error. */
+const Node *p_type(Parser *p) {
+    const Node *lhs = p_prefix_level(p);
+    Node *res;
+
+    if (!p_at_kw(p, KW_OR) || p->no_or_type)
+        return lhs;
+    if (lhs->kind == NK_TY_RESULT && !(lhs->flags & NF_PAREN))
+        p_fail(p, E_106, p_peek(p), "'or' does not chain");
+    p_take(p);
+    res = p_node(p, NK_TY_RESULT, p_prev(p));
+    res->a = lhs;
+    res->b = p_prefix_level(p);
+    /* The right operand is a prefix_type, so a further `or` is a chain:
+       `u8 or Err or X` needs parentheses (§2.1, E106). */
+    if (p_at_kw(p, KW_OR))
+        p_fail(p, E_106, p_peek(p), "'or' does not chain");
+    return p_end(p, res);
 }
 
 bool p_type_start(const Token *t) {

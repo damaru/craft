@@ -3,6 +3,36 @@
 #include "ast_priv.h"
 #include "codes.h"
 
+/* After `(params) ->`, is the run an `-> R => body` closure or an `-> R`
+ * function type?  A closure has a `=>` at the same bracket depth before the
+ * argument ends; a type stops at `,` or `)`.  Without this test
+ * `f((x: i32) -> i32 => x + 1)` was read as a type argument (SY-H6). */
+static bool arrow_then_fat_arrow(Parser *p, uint32_t j) {
+    while (j < p->n) {
+        const Token *t = &p->t[j];
+
+        if (t->kind == TK_EOF)
+            return false;
+        if (t->kind == TK_PUNCT) {
+            if (t->id == P_LPAREN || t->id == P_LBRACK) {
+                uint32_t c = p->close ? p->close[j] : UINT32_MAX;
+
+                if (c == UINT32_MAX)
+                    return false;
+                j = c + 1;
+                continue;
+            }
+            if (t->id == P_FATARROW)
+                return true;
+            if (t->id == P_COMMA || t->id == P_RPAREN || t->id == P_RBRACE ||
+                t->id == P_SEMI || t->id == P_LBRACE)
+                return false;
+        }
+        j++;
+    }
+    return false;
+}
+
 bool p_closure_ahead(Parser *p) {
     uint32_t close;
 
@@ -14,8 +44,15 @@ bool p_closure_ahead(Parser *p) {
     {
         const Token *t = &p->t[close + 1];
 
-        return (t->kind == TK_KW && t->id == KW_USE) ||
-               (t->kind == TK_PUNCT && (t->id == P_ARROW || t->id == P_FATARROW));
+        if (t->kind == TK_KW && t->id == KW_USE)
+            return true;
+        if (t->kind != TK_PUNCT)
+            return false;
+        if (t->id == P_FATARROW)
+            return true;
+        if (t->id == P_ARROW)
+            return arrow_then_fat_arrow(p, close + 2);
+        return false;
     }
 }
 

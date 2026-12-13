@@ -149,7 +149,11 @@ const Node *p_binder(Parser *p) {
     p_unexpected(p, "a pattern");
 }
 
-const Node *p_pattern(Parser *p) {
+/* One alternative of an or_pattern: a binder, or a range `lo..hi` / `lo..=hi`
+ * over binders or literals.  The range is part of the alternative, so every
+ * branch of `1..=5 | 10..=20` may be a range; before, only the first could
+ * and the second `..=` was left in the stream (SY-M5). */
+static const Node *p_alt(Parser *p) {
     const Node *first = p_binder(p);
 
     if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {
@@ -161,19 +165,27 @@ const Node *p_pattern(Parser *p) {
             p_take(p);
         r->a = first;
         r->b = p_binder(p);
-        first = p_end(p, r);
+        return p_end(p, r);
     }
-    if (!p_at(p, P_PIPE))
-        return first;
-    {
-        NodeBuf alts = { 0 };
-        Node *or_pat;
+    return first;
+}
 
-        p_buf_push(p, &alts, first);
-        while (p_accept(p, P_PIPE))
-            p_buf_push(p, &alts, p_binder(p));
-        or_pat = p_node(p, NK_PAT_OR, p_peek(p));
-        or_pat->list = p_freeze(p, &alts);
-        return p_end(p, or_pat);
+const Node *p_pattern(Parser *p) {
+    const Node *first;
+    NodeBuf alts = { 0 };
+    Node *or_pat;
+
+    p_enter(p);
+    first = p_alt(p);
+    if (!p_at(p, P_PIPE)) {
+        p_leave(p);
+        return first;
     }
+    p_buf_push(p, &alts, first);
+    while (p_accept(p, P_PIPE))
+        p_buf_push(p, &alts, p_alt(p));
+    or_pat = p_node(p, NK_PAT_OR, p_peek(p));
+    or_pat->list = p_freeze(p, &alts);
+    p_leave(p);
+    return p_end(p, or_pat);
 }

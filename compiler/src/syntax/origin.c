@@ -36,6 +36,17 @@ Pos node_call_pos(const Ast *ast, const Node *n) {
     o = ast_origin(ast, n->org);
     if (!o)
         return node_pos(n);
+    /* The *outermost* call site: an expansion can contain another expansion's
+       output, and the note says "expanded from here" for the user's code, not
+       for the intermediate macro (SY-M10).  Without the walk the note pointed
+       at the inner call, which is itself generated text. */
+    while (o->parent) {
+        const Origin *up = ast_origin(ast, o->parent);
+
+        if (!up)
+            break;
+        o = up;
+    }
     return (Pos){ o->call.file, o->call.lo };
 }
 

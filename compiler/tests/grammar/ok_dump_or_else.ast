@@ -1,0 +1,21 @@
+file
+  items:
+    - fn "main"
+      result: path "i32"
+        segments:
+          - ident "i32"
+      body: block
+        stmts:
+          - let const
+            binder: pat-bind "x"
+            type: path "i32"
+              segments:
+                - ident "i32"
+            init: or-else
+              lhs: binary add
+                lhs: int "1" =1
+                rhs: int "2" =2
+              handler: block
+                tail: int "0" =0 +tail
+          - return
+            value: ident "x"

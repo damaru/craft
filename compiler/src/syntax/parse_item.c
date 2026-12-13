@@ -31,11 +31,13 @@ static bool generics_ahead(Parser *p) {
            ((t3->kind == TK_KW && t3->id == KW_TYPE) || lifetime_word(p, t3));
 }
 
-NodeList p_params(Parser *p) {
+/* The comma list inside a parameter group, without the parentheses.  It is
+ * shared with parse_tokens' PC_PARAMS, where the tokens of a splice arrive as
+ * a bare list (Q152), so the two readings cannot drift apart. */
+NodeList p_param_list(Parser *p) {
     NodeBuf out = { 0 };
 
-    p_expect(p, P_LPAREN);
-    if (!p_at(p, P_RPAREN))
+    if (!p_at(p, P_RPAREN) && p_peek(p)->kind != TK_EOF)
         for (;;) {
             const Token *t = p_peek(p);
             Node *pa = p_node(p, NK_PARAM, t);
@@ -90,8 +92,16 @@ NodeList p_params(Parser *p) {
                 break;
             }
         }
-    p_expect(p, P_RPAREN);
     return p_freeze(p, &out);
+}
+
+NodeList p_params(Parser *p) {
+    NodeList out;
+
+    p_expect(p, P_LPAREN);
+    out = p_param_list(p);
+    p_expect(p, P_RPAREN);
+    return out;
 }
 
 const Node *p_fn(Parser *p, bool pub) {
@@ -487,22 +497,35 @@ const Node *p_item(Parser *p) {
         p_buf_push(p, &pragmas, pr);
     }
 
-    if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
-        p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
-        const Token *t = p_take(p);
-        const char *abi = node_text(p->ast, p_take(p)->sym);
-        Node *fn;
-
-        (void)abi;
-        fn = (Node *)p_fn(p, pub);
-        fn->flags |= NF_EXPORT;
-        (void)t;
-        return fn;
-    }
+    /* `pub` and `unsafe` may follow the item pragmas, so they are accepted
+       again here before the item form is chosen: `pragma(cold) pub extern
+       "C" fn ...` used to reach the extern-block branch and be rejected as
+       "an extern block cannot be pub" (SY-M9). */
     if (!pub)
         pub = p_accept_kw(p, KW_PUB);
     if (!unsafe)
         unsafe = p_accept_kw(p, KW_UNSAFE);
+    if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
+        p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
+        const Token *t = p_take(p);
+        const Token *abi_tok = p_take(p);
+        const char *abi = node_text(p->ast, abi_tok->sym);
+        Node *fn;
+
+        /* `"C"` is the only ABI the language defines (§13.3); any other
+           string used to be parsed and thrown away, so `extern "stdcall"`
+           was silently treated as C. */
+        if (strcmp(abi, "C") != 0)
+            p_fail(p, E_114, abi_tok, "unknown ABI \"%s\": SafeC defines only \"C\"", abi);
+        fn = (Node *)p_fn(p, pub);
+        fn->flags |= NF_EXPORT;
+        if (unsafe)
+            fn->flags |= NF_UNSAFE;
+        if (pragmas.n)
+            fn->pragmas = p_freeze(p, &pragmas);
+        (void)t;
+        return fn;
+    }
     p->item_unsafe = unsafe;
     n = p_item_body(p, pub);
     p->item_unsafe = 0;
@@ -610,6 +633,36 @@ const Node *p_gparam(Parser *p) {
     return p_end(p, n);
 }
 
+/* One constraint of a where clause: `T: R` (kept as R(T) with NF_SUGAR) or
+ * `R(args)`.  Shared with parse_tokens' PC_CONSTRAINTS (Q152). */
+const Node *p_constraint(Parser *p) {
+    const Token *ct = p_peek(p);
+    Node *c;
+
+    if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+        p_peekn(p, 1)->id == P_COLON) {
+        NodeBuf args = { 0 };
+        Node *ty;
+
+        c = p_node(p, NK_CONSTRAINT, ct);
+        c->flags |= NF_SUGAR;
+        p_take(p);
+        p_take(p);
+        c->a = p_path(p);
+        ty = p_node(p, NK_IDENT, ct);
+        ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
+                          strlen(node_text(p->ast, ct->sym)));
+        p_buf_push(p, &args, p_end(p, ty));
+        c->list = p_freeze(p, &args);
+    } else {
+        c = p_node(p, NK_CONSTRAINT, ct);
+        c->a = p_path(p);
+        if (p_at(p, P_LPAREN))
+            c->list = p_type_args(p);
+    }
+    return p_end(p, c);
+}
+
 const Node *p_where(Parser *p) {
     const Token *t;
     Node *n;
@@ -619,31 +672,7 @@ const Node *p_where(Parser *p) {
         return NULL;
     t = p_take(p);
     for (;;) {
-        const Token *ct = p_peek(p);
-        Node *c;
-
-        if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
-            p_peekn(p, 1)->id == P_COLON) {
-            NodeBuf args = { 0 };
-            Node *ty;
-
-            c = p_node(p, NK_CONSTRAINT, ct);
-            c->flags |= NF_SUGAR;
-            p_take(p);
-            p_take(p);
-            c->a = p_path(p);
-            ty = p_node(p, NK_IDENT, ct);
-            ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
-                              strlen(node_text(p->ast, ct->sym)));
-            p_buf_push(p, &args, p_end(p, ty));
-            c->list = p_freeze(p, &args);
-        } else {
-            c = p_node(p, NK_CONSTRAINT, ct);
-            c->a = p_path(p);
-            if (p_at(p, P_LPAREN))
-                c->list = p_type_args(p);
-        }
-        p_buf_push(p, &cs, p_end(p, c));
+        p_buf_push(p, &cs, p_constraint(p));
         if (!p_accept(p, P_COMMA))
             break;
     }

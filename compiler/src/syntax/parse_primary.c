@@ -77,15 +77,20 @@ const Node *p_primary(Parser *p) {
     case TK_IDENT: {
         Node *n;
 
-        if (t->sym == ast_words(p->ast)->list && p_peekn(p, 1)->kind == TK_PUNCT &&
-            p_peekn(p, 1)->id == P_LBRACK) {
+        /* `list` and `map` are contextual words only in a dynamic file
+           (§3.1, Q101); anywhere else they are ordinary names, so
+           `list[0]` is an index and `map{...}` is not a literal.  The test
+           was `t->sym == list`, so a static file could not use either name
+           (SY-H2). */
+        if (p->dynamic && t->sym == ast_words(p->ast)->list &&
+            p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACK) {
             const Node *dl = p_dyn_literal(p);
 
             p_leave(p);
             return dl;
         }
-        if (t->sym == ast_words(p->ast)->map && p_peekn(p, 1)->kind == TK_PUNCT &&
-            p_peekn(p, 1)->id == P_LBRACE) {
+        if (p->dynamic && t->sym == ast_words(p->ast)->map &&
+            p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) {
             const Node *dm = p_dyn_literal(p);
 
             p_leave(p);
@@ -233,13 +238,16 @@ const Node *p_primary(Parser *p) {
         if (t->id == P_LBRACK) {
             NodeBuf elems = { 0 };
             Node *n;
+            uint8_t saved = p->allow_assign;
 
+            p->allow_assign = 0;
             p_take(p);
             while (!p_at(p, P_RBRACK) && !p_at(p, P_DOTDOT) && p_peek(p)->kind != TK_EOF) {
                 p_buf_push(p, &elems, p_expr(p));
                 if (!p_accept(p, P_COMMA))
                     break;
             }
+            p->allow_assign = saved;
             n = p_node(p, NK_ARRAY_LIT, t);
             if (p_accept(p, P_DOTDOT))
                 n->flags |= NF_ZERO_FILL;

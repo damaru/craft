@@ -3,11 +3,17 @@
 #include "ast_priv.h"
 #include "codes.h"
 
-static const Node *one_stmt(Parser *p) {
+/* CLOSE is the index of the `}` that ends the block this statement belongs to
+ * (UINT32_MAX outside a block).  It used to be derived from `p->close[p->i-1]`
+ * — the partner of the previous token — which is the block's `{` for the first
+ * statement but the previous statement's last token after that: a `;` or `)`
+ * whose partner (or lack of one) has nothing to do with the block, so a failed
+ * statement could recover short of its own end (SY-H8). */
+static const Node *one_stmt(Parser *p, uint32_t close) {
     Recover r;
     const Node *n;
 
-    p_rec_push(p, &r, SYNC_STMT, p->close && p->close[p->i - 1] != UINT32_MAX ? p->close[p->i - 1] : UINT32_MAX);
+    p_rec_push(p, &r, SYNC_STMT, close);
     if (setjmp(r.jb) == 0) {
         n = p_stmt(p);
         p_rec_pop(p, &r);
@@ -19,13 +25,14 @@ static const Node *one_stmt(Parser *p) {
 
 const Node *p_block(Parser *p) {
     const Token *t = p_expect(p, P_LBRACE);
+    uint32_t close = p->close ? p->close[p->i - 1] : UINT32_MAX;
     NodeBuf stmts = { 0 };
     Node *n;
 
     p_enter(p);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         uint32_t start = p->i;
-        const Node *s = one_stmt(p);
+        const Node *s = one_stmt(p, close);
 
         if (p->i == start)
             p_take(p);

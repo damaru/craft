@@ -134,12 +134,6 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return n;
     }
-    if (t->kind == TK_KW && t->id == KW_MATCH) {
-        const Node *n = p_match(p);
-
-        p_leave(p);
-        return n;
-    }
     if (t->kind == TK_KW && t->id == KW_WHILE) {
         const Node *n = p_while(p);
 
@@ -164,7 +158,10 @@ const Node *p_stmt(Parser *p) {
         p_take(p);
         n = p_node(p, NK_DEFER, t);
         if (p_accept(p, P_LPAREN)) {
+            /* `defer (e) { ... }` runs on the Err path; the flag is what the
+               kind table documents (NF_ERR_DEFER) and nothing set it. */
             n->name = p_ident(p);
+            n->flags |= NF_ERR_DEFER;
             p_expect(p, P_RPAREN);
         }
         n->a = p_block(p);

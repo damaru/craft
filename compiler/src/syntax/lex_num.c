@@ -52,23 +52,27 @@ size_t lex_number(LexCtx *c, size_t i) {
             base = 8;
         j += 2;
         {
-            size_t digits = j;
+            size_t ndigits = 0;
 
             while (j < len && (isxdigit((unsigned char)t[j]) || t[j] == '_')) {
-            if (t[j] != '_') {
-                unsigned dv = isdigit((unsigned char)t[j])
-                                  ? (unsigned)(t[j] - '0')
-                                  : (unsigned)(tolower((unsigned char)t[j]) - 'a' + 10);
-                if ((int)dv >= base)
-                    break;
-                if (val > (UINT64_MAX - dv) / (unsigned)base)
-                    overflow = 1;
-                else
-                    val = val * (unsigned)base + dv;
-            }
+                if (t[j] != '_') {
+                    unsigned dv = isdigit((unsigned char)t[j])
+                                      ? (unsigned)(t[j] - '0')
+                                      : (unsigned)(tolower((unsigned char)t[j]) - 'a' + 10);
+
+                    if ((int)dv >= base)
+                        break;
+                    if (val > (UINT64_MAX - dv) / (unsigned)base)
+                        overflow = 1;
+                    else
+                        val = val * (unsigned)base + dv;
+                    ndigits++;
+                }
                 j++;
             }
-            if (j == digits)
+            /* A base prefix needs a digit, not only separators: `0x_` used to
+               be accepted as the value 0 (SY-M2). */
+            if (ndigits == 0)
                 lex_err(c, E_100, start, "numeric literal needs at least one digit");
         }
     } else {
@@ -120,7 +124,12 @@ size_t lex_number(LexCtx *c, size_t i) {
         for (size_t u = 0; u < sizeof units / sizeof units[0]; u++) {
             size_t ul = strlen(units[u].s);
 
-            if (j + ul <= len && memcmp(t + j, units[u].s, ul) == 0) {
+            /* The suffix must end the token: `10sec` is the number 10 followed
+               by an identifier, not the duration `10s` and the identifier `ec`
+               (SY-M1).  Without the boundary test the memcmp matched a prefix
+               of any longer word and the parser reported the wreckage. */
+            if (j + ul <= len && memcmp(t + j, units[u].s, ul) == 0 &&
+                !(j + ul < len && ident_cont((unsigned char)t[j + ul]))) {
                 uint64_t v;
 
                 if (!mul_overflow(val, units[u].mul, &v)) {

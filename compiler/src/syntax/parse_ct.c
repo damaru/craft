@@ -54,6 +54,11 @@ const Node *p_when(Parser *p, ParseCat cat) {
     const Token *t = p_expect_kw(p, KW_WHEN);
     Node *n = p_node(p, NK_WHEN, t);
 
+    /* The category the form was written in, for the dump and for the rule
+       below: NK_WHEN carries it in `aux` (AUX_CAT in the kind table), which
+       nothing set (SY-M12). */
+    if (cat <= 0xff)
+        n->aux = (uint16_t)cat;
     p_expect(p, P_LPAREN);
     n->a = p_cond_expr(p);
     p_expect(p, P_RPAREN);
@@ -63,6 +68,11 @@ const Node *p_when(Parser *p, ParseCat cat) {
             n->c = p_when(p, cat);
         else
             n->c = p_block(p);
+    } else if (cat == PC_EXPR) {
+        /* §3.4: at item and statement level the `else` is optional; in
+           expression position the selected branch is the value, so a `when`
+           without one has no value and used to be accepted silently. */
+        p_fail(p, E_114, p_peek(p), "a 'when' in expression position needs an 'else'");
     }
     return p_end(p, n);
 }
