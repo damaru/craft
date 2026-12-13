@@ -60,7 +60,7 @@ $(LIBCOMP): $(COMP_MEM)
 
 $(B)/safec: $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) -o $@
+	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
 
 # ---- Unit tests ----
 

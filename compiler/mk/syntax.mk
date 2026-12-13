@@ -6,7 +6,7 @@ ALL_TARGETS += $(B)/tools/scparse
 
 $(B)/tools/scparse: tools/scparse.c $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) -o $@
+	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
 endif
 
 HDRS := $(wildcard src/*/*.h)
