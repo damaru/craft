@@ -214,6 +214,15 @@ static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,
     m = cinclude_module(s, header);
     return modules_import(s, u, m, alias, true, at);
 }
+/* A cycle is reported with the names the user wrote, not the search path:
+   `a.sc -> b.sc -> a.sc` (Requirement 8). */
+static const char *cycle_name(const Module *m) {
+    const char *p = m && m->rel ? m->rel : (m && m->path ? m->path : "?");
+    const char *slash = strrchr(p, '/');
+
+    return slash ? slash + 1 : p;
+}
+
 /* Resolve one `include`/`cinclude` import item: find, load, register the
  * qualifier, and process the imported unit (recursively, cycle-checked). */
 int resolve_import(Sema *s, HirUnit *u, const Node *n) {
@@ -250,13 +259,22 @@ int resolve_import(Sema *s, HirUnit *u, const Node *n) {
     if (m->loading) {
         char chain[512];
         size_t off = 0;
+        uint32_t start = s->nunit_stack;
 
-        off += (size_t)snprintf(chain + off, sizeof chain - off, "import cycle:");
-        for (uint32_t i = 0; i < s->nunit_stack && off < sizeof chain; i++)
-            off += (size_t)snprintf(chain + off, sizeof chain - off, "%s%s",
-                                    i ? " -> " : " ", s->unit_stack[i]->path);
-        if (off < sizeof chain)
-            snprintf(chain + off, sizeof chain - off, " -> %s", m->path);
+        for (uint32_t i = 0; i < s->nunit_stack; i++)
+            if (s->unit_stack[i] == m) {
+                start = i;
+                break;
+            }
+        off += (size_t)snprintf(chain + off, sizeof chain - off, "import cycle: %s",
+                                cycle_name(m));
+        for (uint32_t i = start; i < s->nunit_stack && off < sizeof chain; i++)
+            off += (size_t)snprintf(chain + off, sizeof chain - off, " -> %s",
+                                    cycle_name(s->unit_stack[i]));
+        if (off < sizeof chain &&
+            (s->nunit_stack == 0 ||
+             s->unit_stack[s->nunit_stack - 1] != m))
+            snprintf(chain + off, sizeof chain - off, " -> %s", cycle_name(m));
         sema_diag(s, SEV_ERROR, 202, node_pos(path), 0, "%s", chain);
         return 1;
     }

@@ -116,7 +116,7 @@ static HirExpr *build_arms(Sema *s, HirScope *sc, uint32_t seq, const Node *n, H
            its binders must already be in scope when those are resolved, and C
            does not sequence function arguments. */
         HirScope *as = scope_new(s, sc, 4);
-        HirPat *pat = arm->a ? hir_pat(s, as, arm->a) : NULL;
+        HirPat *pat = arm->a ? hir_pat_match(s, as, arm->a) : NULL;
         HirExpr *guard = arm->b ? hir_expr(s, as, seq, arm->b) : NULL;
         HirExpr *body = arm->c ? hir_expr(s, as, seq, arm->c) : NULL;
         HirArm *a = hir_arm_new(s, pat, guard, body, as, node_pos(arm));

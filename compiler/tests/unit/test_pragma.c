@@ -5,6 +5,7 @@
 #include "sema/scope.h"
 #include "syntax/parser.h"
 #include "syntax/ast_priv.h"
+#include "base/diag_int.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,8 @@ int main(void) {
         Sema *s = sema_new(NULL);
 
         build(s, "pragma(no_such);\n");
-        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E205 unknown */
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);
+        CHECK_EQ_INT((int)s->diags->v[0].code, 208);                /* E208 unknown */
         sema_free(s);
     }
     {

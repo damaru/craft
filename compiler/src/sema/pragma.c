@@ -128,7 +128,7 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
     }
     row = find_row(s, name);
     if (!row) {
-        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "unknown pragma '%s'",
+        sema_diag(s, SEV_ERROR, 208, node_pos(p), 0, "unknown pragma '%s'",
                   intern_str(s->in, name, NULL));
         return 1;
     }
@@ -195,7 +195,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
     }
     row = find_row(s, name);
     if (!row) {
-        sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "unknown pragma '%s'",
+        sema_diag(s, SEV_ERROR, 208, node_pos(p), 0, "unknown pragma '%s'",
                   intern_str(s->in, name, NULL));
         return 1;
     }

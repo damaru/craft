@@ -110,6 +110,13 @@ static const char *stale_reason(int reason) {
     }
 }
 
+static const char *cycle_label(const Module *m) {
+    const char *p = m && m->rel ? m->rel : (m && m->path ? m->path : "?");
+    const char *slash = strrchr(p, '/');
+
+    return slash ? slash + 1 : p;
+}
+
 static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     const char **names;
     const BFrame *f;
@@ -121,14 +128,24 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     names = xmalloc((n + 1) * sizeof *names);
     i = n;
     for (f = up; f; f = f->up)
-        names[--i] = f->m->path ? f->m->path : "?";
-    names[n] = m->path ? m->path : "?";
+        names[--i] = cycle_label(f->m);
+    names[n] = cycle_label(m);
 
     sb_init(&b);
-    for (i = 0; i <= n; i++) {
-        if (i)
+    /* Requirement 8: `a.sc -> b.sc -> a.sc`.  The frame chain may omit the
+       re-entered unit, so start with `m` unless it is already first, and
+       close with it unless it is already last. */
+    if (n == 0 || strcmp(names[0], cycle_label(m)) != 0)
+        sb_puts(&b, cycle_label(m));
+    for (i = 0; i < n; i++) {
+        if (sb_len(&b))
             sb_puts(&b, " -> ");
         sb_puts(&b, names[i]);
+    }
+    if (n == 0 || strcmp(names[n - 1], cycle_label(m)) != 0) {
+        if (sb_len(&b))
+            sb_puts(&b, " -> ");
+        sb_puts(&b, cycle_label(m));
     }
     sema_diag(s, SEV_ERROR, 202, at, 0, "import cycle: %s", sb_str(&b));
     sb_free(&b);

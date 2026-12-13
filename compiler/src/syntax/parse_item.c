@@ -580,7 +580,7 @@ const Node *p_file(Parser *p) {
                 tk.file = it->span.file;
                 tk.lo = it->span.lo;
                 tk.hi = it->span.hi;
-                p_fail(p, E_114, &tk, "a file pragma must be before any item");
+                p_fail(p, E_205, &tk, "a file pragma must be before any item");
             }
             if (it->kind != NK_PRAGMA)
                 seen_item = true;

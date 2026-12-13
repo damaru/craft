@@ -17,7 +17,7 @@ typedef struct OrBind { Sym name; HirDef *def; const Branch *at; } OrBind;
 typedef VEC(OrBind) OrBinds;
 
 static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
-                         const Branch *br);
+                         const Branch *br, bool value);
 
 static HirPat *mk(Sema *s, uint32_t kind, const Node *n) {
     HirPat *p = arena_alloc(s->arena, sizeof *p);
@@ -29,13 +29,13 @@ static HirPat *mk(Sema *s, uint32_t kind, const Node *n) {
 }
 
 static void kids(Sema *s, HirScope *sc, const NodeList *nl, HirPat *p,
-                 OrBinds *ob, const Branch *br) {
+                 OrBinds *ob, const Branch *br, bool value) {
     if (!nl->n)
         return;
     p->kids = arena_alloc(s->arena, nl->n * sizeof *p->kids);
     p->n = nl->n;
     for (uint32_t i = 0; i < nl->n; i++)
-        p->kids[i] = pat_build(s, sc, nl->v[i], ob, br);
+        p->kids[i] = pat_build(s, sc, nl->v[i], ob, br, value);
 }
 
 /* True when one path is a prefix of the other: both binders sit in the same
@@ -75,12 +75,36 @@ static HirDef *member_hg(HirScope *sc, Sym name, uint32_t hyg) {
 }
 
 static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
-                        const Branch *br) {
+                        const Branch *br, bool value) {
     HirPat *p;
     HirDef *same = NULL;
     HirDef *outer = NULL;
     HirDef *d;
     uint32_t hyg = hyg_of(s, n);
+    /* b09: in a match arm an identifier pattern is a variant or a const
+       when one is in scope, and only otherwise a binder.  #4.3c makes
+       `None`/`Some`/`Ok`/`Err` real prelude names, so they must not be
+       taken as binders; a `let`/`for` binder is always a binder. */
+    if (value) {
+        HirDef *pd = scope_lookup(sc, n->name, hyg, UINT32_MAX);
+
+        if (!pd) {
+            HirDef *pre = prelude_prim(s, n->name);
+
+            if (pre && pre->kind != DK_NONE)
+                pd = pre;
+        }
+        if (pd && pd->kind == DK_VARIANT) {
+            p = mk(s, HP_VARIANT, n);
+            p->def = pd;
+            return p;
+        }
+        if (pd && pd->kind == DK_CONST) {
+            p = mk(s, HP_CONST, n);
+            p->def = pd;
+            return p;
+        }
+    }
 
     if (ob)
         for (size_t i = 0; i < ob->n; i++)
@@ -129,7 +153,7 @@ done:
 }
 
 static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
-                         const Branch *br) {
+                         const Branch *br, bool value) {
     HirPat *p;
 
     if (!n)
@@ -138,7 +162,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     case NK_PAT_WILD:
         return mk(s, HP_WILD, n);
     case NK_PAT_BIND:
-        return bind_pat(s, sc, n, ob, br);
+        return bind_pat(s, sc, n, ob, br, value);
     case NK_PAT_LIT:
         p = mk(s, HP_LIT, n);
         p->lit = hir_expr(s, sc, UINT32_MAX, n->a);
@@ -149,7 +173,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         p = mk(s, HP_VARIANT, n);
         if (n->a && resolve_path(s, sc, UINT32_MAX, n->a, &rp) == 0)
             p->def = rp.def;
-        kids(s, sc, &n->list, p, ob, br);
+        kids(s, sc, &n->list, p, ob, br, value);
         return p;
     }
     case NK_PAT_STRUCT: {
@@ -158,7 +182,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         p = mk(s, HP_STRUCT, n);
         if (n->a && resolve_path(s, sc, UINT32_MAX, n->a, &rp) == 0)
             p->def = rp.def;
-        kids(s, sc, &n->list, p, ob, br);
+        kids(s, sc, &n->list, p, ob, br, value);
         if (p->n) {
             p->fnames = arena_alloc(s->arena, p->n * sizeof *p->fnames);
             for (uint32_t i = 0; i < p->n; i++)
@@ -168,7 +192,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     }
     case NK_PAT_TUPLE:
         p = mk(s, HP_TUPLE, n);
-        kids(s, sc, &n->list, p, ob, br);
+        kids(s, sc, &n->list, p, ob, br, value);
         return p;
     case NK_PAT_OR:
         p = mk(s, HP_OR, n);
@@ -182,7 +206,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                 Branch *frame = arena_alloc(s->arena, sizeof *frame);
 
                 frame->up = br;
-                p->kids[i] = pat_build(s, sc, n->list.v[i], tab, frame);
+                p->kids[i] = pat_build(s, sc, n->list.v[i], tab, frame, value);
             }
             if (!ob)
                 vec_free(&local);
@@ -205,7 +229,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         /* `T { name }` shorthand is a binder of that name; `T { name: p }`
            carries its subpattern. */
         if (n->a)
-            return pat_build(s, sc, n->a, ob, br);
+            return pat_build(s, sc, n->a, ob, br, value);
         if (!n->name)
             return mk(s, HP_OTHER, n);
         {
@@ -213,7 +237,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
 
             bind.kind = NK_PAT_BIND;
             bind.a = NULL;
-            p = bind_pat(s, sc, &bind, ob, br);
+            p = bind_pat(s, sc, &bind, ob, br, value);
             p->ast = n;
             return p;
         }
@@ -223,5 +247,10 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
 }
 
 HirPat *hir_pat(Sema *s, HirScope *sc, const Node *n) {
-    return pat_build(s, sc, n, NULL, NULL);
+    return pat_build(s, sc, n, NULL, NULL, false);
+}
+
+/* A match arm's pattern: bare identifiers may denote a variant or a const. */
+HirPat *hir_pat_match(Sema *s, HirScope *sc, const Node *n) {
+    return pat_build(s, sc, n, NULL, NULL, true);
 }
