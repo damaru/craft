@@ -71,6 +71,11 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     case HS_LET:
         if (st->init && ct_eval_expr_want(cx, st->init, st->ty, &v))
             return 1;
+        /* The initialiser may be a block expression whose `return` ended the
+         * call (`var x: i32 = { return 1; };`): bind nothing and let the
+         * enclosing block see the flag. */
+        if (cx->returned || cx->broke || cx->continued)
+            return 0;
         record_declared_ty(st->pat, st->ty);
         return ct_bind_pat(cx, st->pat, v);
     case HS_ASSIGN: {
@@ -78,6 +83,8 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
 
         if (ct_eval_expr_ct(cx, st->init, &rhs))
             return 1;
+        if (cx->returned || cx->broke || cx->continued)
+            return 0;
         if (st->e && st->e->def) {
             for (uint32_t i = cx->nbinds; i > 0; i--)
                 if (cx->binds[i - 1].def == st->e->def) {

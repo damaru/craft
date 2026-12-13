@@ -814,9 +814,16 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             return 1;
         }
         if (cx->returned) {
+            /* A `return` written inside the block ends the CALL with that
+             * value (CT-H7).  Giving the block that value and clearing the
+             * flag made the return a plain expression result: the rest of the
+             * enclosing body kept running and its tail won, so
+             * `var x: i32 = { return 1; }; return 2;` yielded 2.  The flag
+             * stays set so every enclosing block stops too, and cx->ret is the
+             * value the call returns; the block's own bindings are released as
+             * usual (values live in the arena, not in the binding stack). */
             ct_bind_release(cx, mark);
             *out = cx->ret;
-            cx->returned = false;
             return 0;
         }
         rc = e->block && e->block->tail ? eval_expr(cx, e->block->tail, want, &t) : 0;
