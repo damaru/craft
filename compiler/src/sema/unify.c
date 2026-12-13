@@ -87,12 +87,21 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
         return U_MISMATCH;
 
     /* TY_ERR absorbs: a type that already failed keeps an expression quiet.
-       Binding a variable to it propagates the suppression. */
+       Binding a variable to it propagates the suppression.
+
+       ST-C3: the fast path must not bypass the occurs check.  `b` can contain
+       the very variable it is bound to (`?0` against `(?0, err)`), and the
+       resulting cyclic Type graph makes every later walk of it - ty_zonk,
+       ty_occurs, ty_prune chains, is_held - recurse without bound, so the
+       compiler never returns.  A cycle is not an acceptable cost of keeping a
+       failed expression quiet, and E312 here would only repeat a diagnostic
+       that already fired, so the variable is bound to the error type instead:
+       the suppression still propagates and nothing can recurse into itself. */
     if ((a->flags | b->flags) & TF_HAS_ERR) {
         if (a->kind == TY_VAR)
-            a->var->bound = b;
+            a->var->bound = ty_occurs(a, b) ? ty_err(in->tc) : b;
         else if (b->kind == TY_VAR)
-            b->var->bound = a;
+            b->var->bound = ty_occurs(b, a) ? ty_err(in->tc) : a;
         return U_OK;
     }
 

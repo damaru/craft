@@ -230,6 +230,37 @@ static void t_error_absorbs(void) {
     fix_close(&f);
 }
 
+/* ST-C3: an error-containing composite must not be able to bind a variable to
+   a type that contains it.  The TF_HAS_ERR fast path used to assign the binding
+   directly, skipping the occurs check, so the type graph became cyclic and
+   every later walk of it (ty_str_buf, ty_zonk, ty_prune chains) recursed
+   forever.  The walk below is the check: it hangs before the fix. */
+static void t_error_occurs(void) {
+    Fix f;
+    const Type *v;
+    const Type *kids[2];
+    const Type *t;
+    const Type *zonked;
+    char buf[256];
+
+    fix_open(&f);
+    v = infer_fresh(f.in, VK_GENERAL, f.p, false);
+    kids[0] = v;
+    kids[1] = ty_err(f.tc);
+    t = ty_tuple(f.tc, kids, 2);
+    CHECK(t->flags & TF_HAS_ERR);
+    CHECK(un(&f, v, t));                    /* the error stays quiet: no E312 */
+    /* Before the fix this zonk - and every other walk of the type graph -
+       recursed until the stack ran out: the binding made v contain itself. */
+    zonked = ty_zonk(f.tc, v);
+    CHECK(zonked != NULL);
+    CHECK_EQ_INT(nerr(&f), 0);
+    CHECK(ty_prune(v) != t);                /* no binding to the cyclic type */
+    CHECK(ty_prune(v) == ty_err(f.tc));     /* the failure is recorded instead */
+    ty_str_buf(f.tc, v, buf, sizeof buf);   /* terminates */
+    fix_close(&f);
+}
+
 static void t_var_generality(void) {
     Fix f;
     const Type *g;
@@ -286,6 +317,7 @@ int main(void) {
     t_regions();
     t_c_int_vs_i32();
     t_error_absorbs();
+    t_error_occurs();
     t_var_generality();
     TEST_MAIN_END()
 }
