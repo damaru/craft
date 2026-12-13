@@ -79,5 +79,121 @@ else
     ok
 fi
 
+# --- 5: --rt-lib names the directory that holds libsafec.a --------------
+# The toolchain root here has no build/ of its own, so the archive can only
+# come from --rt-lib; before, the option was parsed and then ignored and the
+# build failed with "cannot find libsafec.a".
+if [ "$EMIT_OK" = 1 ]; then
+    mkdir -p "$TMP/reloc" "$TMP/rt"
+    for d in prelude std runtime targets; do
+        ln -s "$ROOT/$d" "$TMP/reloc/$d" 2>/dev/null
+    done
+    # A root copy must not carry build/: the archive has to come from --rt-lib.
+    rm -rf "$TMP/reloc/build"
+    archive=
+    for c in "${SAFEC_RT_LIB:-}" "$ROOT/build" "$ROOT/build-ci"; do
+        [ -n "$c" ] && [ -f "$c/libsafec.a" ] && archive=$c/libsafec.a && break
+    done
+    if [ -n "$archive" ]; then
+        cp "$archive" "$TMP/rt/libsafec.a"
+        (cd "$TMP" && env -u SAFEC_RT_LIB SAFEC_HOME="$TMP/reloc" \
+            "$SAFEC" build --rt-lib "$TMP/rt" --build-dir "$TMP/rtout" \
+            "$TMP/probe.sc" -o "$TMP/rt.bin" >"$TMP/rt.out" 2>"$TMP/rt.err")
+        rc=$?
+        if [ "$rc" = 0 ] && [ -x "$TMP/rt.bin" ]; then ok; else
+            bad "--rt-lib build" "exit $rc: $(tr '\n' ' ' <"$TMP/rt.err")"
+        fi
+    else
+        skipped "--rt-lib build" "no libsafec.a to point at"
+    fi
+else
+    skipped "--rt-lib build" "emit_unit unresolved (n05 not merged)"
+fi
+
+# --- 6: --embed-max and --embed-allow reach the build's front end -------
+# Both were accepted by the option parser and dropped by `build`, so a build
+# judged the unit as if neither option had been given.
+if [ "$EMIT_OK" = 1 ] && [ -d "$ROOT/std" ]; then
+    mkdir -p "$TMP/embed"
+    printf 'payload\n' >"$TMP/embed/payload.txt"
+    cat >"$TMP/embed/e.sc" <<'SC'
+use meta = include(meta.sc);
+fn main() -> i32 {
+    const D: [8]u8 = meta.embed("payload.txt");
+    return D[0] as i32;
+}
+SC
+    (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-max 1 -I "$ROOT/std" \
+        "$TMP/embed/e.sc" >"$TMP/embed/max.out" 2>"$TMP/embed/max.err")
+    rc=$?
+    if [ "$rc" = 1 ] && grep -q 'E613' "$TMP/embed/max.err"; then ok; else
+        bad "build --embed-max" "exit $rc, wanted 1 with E613: $(tr '\n' ' ' <"$TMP/embed/max.err")"
+    fi
+
+    cat >"$TMP/embed/abs.sc" <<SC
+use meta = include(meta.sc);
+fn main() -> i32 {
+    const D: [8]u8 = meta.embed("$TMP/embed/payload.txt");
+    return D[0] as i32;
+}
+SC
+    (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-allow="$TMP/embed" \
+        -I "$ROOT/std" "$TMP/embed/abs.sc" >"$TMP/embed/allow.out" 2>"$TMP/embed/allow.err")
+    if grep -q 'E611' "$TMP/embed/allow.err"; then
+        bad "build --embed-allow" "the permitted root was still refused: $(tr '\n' ' ' <"$TMP/embed/allow.err")"
+    else
+        ok
+    fi
+else
+    skipped "build --embed-max" "emit_unit unresolved or no std/"
+    skipped "build --embed-allow" "emit_unit unresolved or no std/"
+fi
+
+# --- 7: two units that share a basename are two units -------------------
+# The unit name is a file name in the build directory; keying it by basename
+# made a/util.sc and b/util.sc emit the same util.c/util.o, and the link then
+# reported a duplicate symbol plus an undefined one.
+if [ "$EMIT_OK" = 1 ]; then
+    mkdir -p "$TMP/coll/a" "$TMP/coll/b"
+    printf 'pub fn f() -> i32 { return 1; }\n' >"$TMP/coll/a/util.sc"
+    printf 'pub fn g() -> i32 { return 2; }\n' >"$TMP/coll/b/util.sc"
+    cat >"$TMP/coll/main.sc" <<'SC'
+use u = include("a/util.sc");
+use v = include("b/util.sc");
+fn main() -> i32 { return u.f() + v.g(); }
+SC
+    (cd "$TMP/coll" && "$SAFEC" build --build-dir "$TMP/coll/out" \
+        main.sc -o "$TMP/coll/m" >"$TMP/coll/b.out" 2>"$TMP/coll/b.err")
+    rc=$?
+    if [ "$rc" = 1 ] || [ ! -x "$TMP/coll/m" ]; then
+        bad "basename collision" "exit $rc: $(tr '\n' ' ' <"$TMP/coll/b.err")"
+    else
+        "$TMP/coll/m"
+        rc=$?
+        if [ "$rc" = 3 ]; then ok; else bad "basename collision run" "exit $rc, wanted 3"; fi
+    fi
+else
+    skipped "basename collision" "emit_unit unresolved (n05 not merged)"
+fi
+
+# --- 8: more units than the table holds is refused, not truncated ------
+# The table is a fixed 64; the loop stopped there without a word, so two of
+# 66 units were silently missing from the build.
+mkdir -p "$TMP/many"
+: >"$TMP/many/uses"
+i=1
+while [ "$i" -le 66 ]; do
+    printf 'pub fn g%d() -> i32 { return %d; }\n' "$i" "$i" >"$TMP/many/m$i.sc"
+    printf 'use u%d = include("m%d.sc");\n' "$i" "$i" >>"$TMP/many/uses"
+    i=$((i + 1))
+done
+{ cat "$TMP/many/uses"; printf 'fn main() -> i32 { return 0; }\n'; } >"$TMP/many/main.sc"
+(cd "$TMP/many" && "$SAFEC" build --emit-only --build-dir "$TMP/many/out" \
+    main.sc >"$TMP/many/b.out" 2>"$TMP/many/b.err")
+rc=$?
+if [ "$rc" = 2 ] && grep -q 'more than 64 units' "$TMP/many/b.err"; then ok; else
+    bad "too many units" "exit $rc, wanted 2 with a message: $(tr '\n' ' ' <"$TMP/many/b.err")"
+fi
+
 printf 'build: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]

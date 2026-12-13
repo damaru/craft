@@ -6,6 +6,7 @@
 
 #include "driver/target.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -87,11 +88,17 @@ static char *binding_header(const char *path, const char *conf, const char *main
 
 static char *dirname_of(const char *path) {
     const char *slash = strrchr(path, '/');
-    size_t n = slash ? (size_t)(slash - path) : 1;
+    size_t n;
     char *d;
 
     if (!slash)
         return xdup(".");
+    n = (size_t)(slash - path);
+    /* "/safec_os.h" is in the root directory, not in "": the empty string
+       became the include argument "-I", which the C compiler then reads as
+       "the next word is my directory" and the probe could not run (D-M7). */
+    if (n == 0)
+        return xdup("/");
     d = xmalloc(n + 1);
     memcpy(d, path, n);
     d[n] = '\0';
@@ -125,29 +132,37 @@ static const char *macro_val(const char *out, const char *name, size_t *len) {
     return NULL;
 }
 
+/* A capability macro's value.  The dump is the C compiler's own text, so a
+   value may be written the way C writes it: `0x1` is one, `1L` and `1U` are
+   one, `0` is off.  Parsing base 10 made `0x1` stop at the `x` and read as
+   zero, i.e. a capability the header switched on was reported off (D-M7). */
 static bool macro_on(const char *out, const char *name) {
     size_t len;
     const char *s = macro_val(out, name, &len);
+    char buf[32], *end;
+    long v;
 
     if (!s)
         return false;
-    {
-        char buf[32], *end;
-        long v;
-
-        if (len >= sizeof buf)
-            return true;
-        memcpy(buf, s, len);
-        buf[len] = '\0';
-        v = strtol(buf, &end, 10);
-        if (end != buf)
-            return v != 0;
-    }
     if (len == 4 && memcmp(s, "true", 4) == 0)
         return true;
     if (len == 5 && memcmp(s, "false", 5) == 0)
         return false;
-    return true;
+    /* A value longer than this buffer is an expression; presence is all the
+       answer that can be given without evaluating it. */
+    if (len >= sizeof buf)
+        return true;
+    memcpy(buf, s, len);
+    buf[len] = '\0';
+    errno = 0;
+    v = strtol(buf, &end, 0);
+    if (end == buf)
+        return true;                    /* not a number: present means on */
+    while (*end == 'L' || *end == 'l' || *end == 'U' || *end == 'u')
+        end++;
+    if (errno != 0 || *end != '\0')
+        return true;                    /* an expression this does not evaluate */
+    return v != 0;
 }
 
 static bool probe(const char *path, const char *conf, const char *main,

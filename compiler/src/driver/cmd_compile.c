@@ -111,8 +111,20 @@ int cmd_compile(Session *s) {
     if (cmd_cc_flags_check(s, &tcfg) != 0)
         return 2;
     memset(&cci, 0, sizeof cci);
-    if (o->cc && cc_probe(o->cc, &cci, s->diags))
-        have_cc = true;
+    if (o->cc && (have_cc = cc_probe(o->cc, &cci, s->diags)) == false) {
+        /* A probe that cannot run the C compiler is a failure of the command
+           line, and cc_probe already recorded it (E410/E409).  It was dropped
+           here: `--cc /bin/false` then either succeeded silently or failed
+           later with an unrelated E600-slice or a stale-configuration
+           verdict, because the unusable compiler left the configuration hash
+           with the "unknown" family (D-M1).  The position is Pos{0,0} and
+           diags_print resolves every position through the SrcMap, which still
+           has no file, so the command line is entered first (as
+           cmd_cc_flags_check does for its own E409). */
+        (void)srcmap_add(s->map, "<command line>", "", 0);
+        diags_print(s->diags, o->json ? stdout : stderr, o->json);
+        return 2;
+    }
 
     so = (SemaOpts){ 0 };
     so.json = o->json;
@@ -138,7 +150,9 @@ int cmd_compile(Session *s) {
 
     u = sema_load_main(sema, o->files[0]);
     if (!u) {
-        diags_print(sema->diags, stderr, o->json);
+        /* As in cmd_check: --json puts diagnostics on stdout as NDJSON, and
+           only the plain reason stays on stderr (D-M4). */
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         if (have_cc) {

@@ -154,6 +154,18 @@ static void identify(CcInfo *out, const char *dump) {
     }
 }
 
+/* Release what cc_probe allocated for `out`.  A failed probe returns false
+   and nothing else ever owns these strings: the caller reads "false" as "no
+   usable C compiler", so the three strings set up before the compiler ran
+   leaked on every failed probe (D-M1). */
+static void info_release(CcInfo *out) {
+    free(out->path);
+    free(out->name);
+    free(out->version);
+    out->path = out->name = out->version = NULL;
+    out->fam = CC_UNKNOWN;
+}
+
 bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
     const char *path = cc && *cc ? cc : "cc";
     char *argv[] = {(char *)path, (char *)"-dM", (char *)"-E",
@@ -180,6 +192,7 @@ bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
         }
         free(r.out);
         free(r.err);
+        info_release(out);
         return false;
     }
 
@@ -195,6 +208,7 @@ bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
             diag_add(d, SEV_ERROR, E_409, (Pos){0, 0},
                      "C compiler '%s' reports __FLT_EVAL_METHOD__ %d; "
                      "only 0 is supported", path, out->flt_eval_method);
+        info_release(out);
         return false;
     }
     return true;

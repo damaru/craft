@@ -5,6 +5,7 @@
 #include "lint.h"
 
 typedef struct {
+    const char *argv0;                       /* the program's own path, for exe-relative lookup */
     const char *cmd;                         /* a command name of cmd_table, or NULL (= "compile") */
     const char **files; size_t nfiles;
     const char **inject; size_t ninject;     /* --inject-diag specs */

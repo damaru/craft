@@ -1,7 +1,16 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "harness.h"
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "driver/paths.h"
 #include "driver/target.h"
+#include "sema/fsutil.h"
 #include "sema/tcfg.h"
 
 static const char *const os_caps[] = {
@@ -110,7 +119,80 @@ static void ref_single(TargetCfg *c) {
     set_ok(c, "gc-binding", "0");
 }
 
+/* A PATH binding is read from its header through the C preprocessor, so a
+ * capability's value arrives as the C compiler writes it.  `0x1` is one:
+ * parsing the text base 10 stopped at the `x` and reported the capability
+ * off (D-M7).  The reference values are what `cc -dM -E -x c safec_os.h`
+ * reports for this header. */
+static void path_binding_caps(void) {
+    const char *tmp = getenv("TMPDIR");
+    char tmpl[512];
+    char *bind, *hdr;
+    FILE *f;
+    TargetCfg c;
+
+    if (!tmp || !*tmp)
+        tmp = "/tmp";
+    snprintf(tmpl, sizeof tmpl, "%s/safec-caps-XXXXXX", tmp);
+    if (!mkdtemp(tmpl)) {
+        CHECK(!"mkdtemp");
+        return;
+    }
+    bind = fs_join(tmpl, "bindings");
+    if (fs_mkdirs(bind) != 0) {
+        CHECK(!"mkdirs");
+        free(bind);
+        return;
+    }
+    hdr = fs_join(bind, "safec_os.h");
+    f = fopen(hdr, "w");
+    CHECK(f != NULL);
+    if (f) {
+        fputs("#define SC_HAS_ARGS 1\n"
+              "#define SC_HAS_ENV_READ 1\n"
+              "#define SC_HAS_ENV 0\n"
+              "#define SC_HAS_CWD 0x1\n"
+              "#define SC_HAS_SIGNALS 1\n"
+              "#define SC_HAS_SIGNALS_POSIX 0\n"
+              "#define SC_HAS_ENTROPY 0x0\n"
+              "#define SC_HAS_FS_STDC 0\n"
+              "#define SC_HAS_FS 1L\n"
+              "#define SC_HAS_SYMLINK 0\n"
+              "#define SC_HAS_PROCESS 1\n"
+              "#define SC_HAS_SHELL 0\n"
+              "#define SC_HAS_CLOCK_MONO 0\n"
+              "#define SC_HAS_CLOCK_WALL 1\n"
+              "#define SC_HAS_LOCAL_TZ 0\n"
+              "#define SC_HAS_NET 1U\n", f);
+        fclose(f);
+
+        tcfg_host(&c);
+        CHECK_EQ_INT(tcfg_set(&c, "os-binding", bind), 0);
+        CHECK_EQ_INT(tcfg_set(&c, "thread-binding", "none"), 0);
+        CHECK_EQ_INT(tcfg_set(&c, "gc-binding", "0"), 0);
+        /* "0x1" */
+        CHECK(target_cap(&c, "HAS_CWD"));
+        /* "0x0" */
+        CHECK(!target_cap(&c, "HAS_ENTROPY"));
+        /* "1L" and "1U" */
+        CHECK(target_cap(&c, "HAS_FS"));
+        CHECK(target_cap(&c, "HAS_NET"));
+        /* an expression this cannot evaluate: present, so on */
+        CHECK(target_cap(&c, "HAS_ARGS"));
+        /* "0" */
+        CHECK(!target_cap(&c, "HAS_SHELL"));
+        target_free(&c);
+    }
+    unlink(hdr);
+    rmdir(bind);
+    rmdir(tmpl);
+    free(hdr);
+    free(bind);
+}
+
 int main(void) {
+    path_binding_caps();
+
     {
         TargetCfg c;
 

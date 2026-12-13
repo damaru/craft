@@ -128,6 +128,63 @@ expect_grep "overlong inject severity message" "$TMP/err" "invalid --inject-diag
 expect_rc "missing option argument" 2 "$SAFEC" --lint
 [ "$PARSER_OK" = 1 ] && expect_rc "no leaks" 1 "$SAFEC" --inject-diag error:E999:0:x check "$TMP/a.sc"
 
+# D-M1: a --cc that cannot be probed is a command-line error.  cc_probe
+# records E410 (with the compiler's own reason as a note) and cmd_compile
+# prints it; before, the diagnostic was dropped and the run either exited 0
+# or reported an unrelated failure later.  The exit status also carries the
+# leak check: a leak makes LeakSanitizer exit 1, and the probe used to leak
+# path/name/version on exactly this path.
+cat >"$TMP/cc-fail" <<'GREP'
+#!/bin/sh
+echo 'cc-fail: preprocessor is unavailable' >&2
+exit 1
+GREP
+chmod +x "$TMP/cc-fail"
+expect_rc "unprobeable --cc" 2 "$SAFEC" compile --cc "$TMP/cc-fail" "$TMP/a.sc"
+expect_grep "unprobeable --cc code" "$TMP/err" "E410"
+expect_grep "unprobeable --cc reason" "$TMP/err" "preprocessor is unavailable"
+expect_rc "unprobeable --cc json" 2 "$SAFEC" --json compile --cc "$TMP/cc-fail" "$TMP/a.sc"
+expect_grep "unprobeable --cc json stream" "$TMP/out" '"code":"E410"'
+expect_file "unprobeable --cc json is the only stream" "$TMP/err" ""
+
+# D-M4: --ptr-bits reaches the target configuration, including the width
+# derived from it.  tcfg_set("ptr-bits") resizes the layout entries but left
+# usize_bits at the host value, so a 32-bit target reported PTR_BITS 32 and
+# USIZE_BITS 64 for a 32-bit usize.
+printf 'use t = include("target.sc");\nconst A: u64 = t.ptr_bits();\nconst B: u64 = t.usize_bits();\nfn main() -> i32 { return 0; }\n' >"$TMP/pb.sc"
+expect_out "ptr-bits 32 derives usize" "A = 32
+B = 32" "$SAFEC" check --dump-consts --ptr-bits 32 -I "$ROOT/std" "$TMP/pb.sc"
+expect_out "ptr-bits 64 is the host width" "A = 64
+B = 64" "$SAFEC" check --dump-consts -I "$ROOT/std" "$TMP/pb.sc"
+
+# --json is one stream: diagnostics on stdout as NDJSON, and stderr carries
+# no JSON on any path.  The failure paths that print a diagnostic before a
+# source is loaded must not send it to stderr.
+expect_rc "json cannot read" 2 "$SAFEC" --json check "$TMP/missing.sc"
+expect_file "json cannot read leaves stdout to the stream" "$TMP/out" ""
+expect_rc "json compile cannot read" 2 "$SAFEC" --json compile "$TMP/missing.sc"
+expect_file "json compile cannot read leaves stdout" "$TMP/out" ""
+
+# --fuel and --embed-max take a quantity.  `-1` used to reach strtoull and
+# become UINT64_MAX, i.e. unlimited fuel and no embed limit, and an
+# out-of-range value saturated the same way; both are usage errors now.
+for opt in "--fuel -1" "--fuel 99999999999999999999999" "--embed-max -1" \
+           "--embed-max 99999999999999999999999"; do
+    # shellcheck disable=SC2086
+    expect_rc "negative or overflowing ${opt%% *}" 2 "$SAFEC" $opt check "$TMP/a.sc"
+    expect_grep "negative or overflowing ${opt%% *} message" "$TMP/err" "non-negative number"
+done
+expect_rc "embed-max zero is the default" 0 "$SAFEC" --embed-max 0 check "$TMP/a.sc"
+expect_rc "fuel zero is accepted" 0 "$SAFEC" --fuel 0 "$TMP/a.sc"
+
+# options_parse() has already pushed what it read when it finds a bad
+# option; the run must exit 2 with no leak report (LeakSanitizer would also
+# change the status to 1, so the exit code covers it twice).
+expect_rc "usage error after repeated options" 2 "$SAFEC" \
+    -I "$TMP" --inject-diag error:E105:0:x --cc-flag=-O2 --nope "$TMP/a.sc"
+expect_grep "usage error keeps its message" "$TMP/err" "unknown option"
+expect_nogrep "usage error leaks nothing" "$TMP/err" "LeakSanitizer"
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"
