@@ -379,7 +379,12 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex) {
         }
     }
 
-    mutable = vi.kind != VK_STR && (excl || vi.mut_base);
+    /* A view reached through `ref` stays shared even when some `mut` appears
+       below it in the type (`ref(mut([4]T))`): `vi.shared_only` is not only a
+       guard for the exclusive request above, it also keeps the implicit form
+       from minting a `slice_mut` out of shared provenance (§10.4, "writing
+       through a ref(T) borrow is error E003"). */
+    mutable = vi.kind != VK_STR && (excl || vi.mut_base) && !vi.shared_only;
     rg = base_region(tc, base);
 
     if (vi.kind == VK_ARRAY) {
