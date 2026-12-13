@@ -3,6 +3,7 @@
 #include "lower/cnames.h"
 #include "lower/mangle.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static const char *const kw37[] = {
@@ -98,6 +99,39 @@ static void test_nameset(Arena *a) {
     CHECK_EQ_STR(cname_escape(a, "int", other), "sc_Xint");
 }
 
+/* A name set that grows past its first table keeps every name it interned
+   before the rehash: the header-name set a unit fills from its `#include`s
+   has one entry per declared name, so passing 24 is the normal case, not an
+   edge case. */
+static void test_nameset_grows(Arena *a) {
+    enum { N = 200 };
+    NameSet *hdr = nameset_new(a);
+    char id[32], esc[40];
+    size_t i;
+
+    for (i = 0; i < N; i++) {
+        snprintf(id, sizeof id, "hdr_macro_%03u", (unsigned)i);
+        nameset_add(hdr, id);
+    }
+    /* re-adding is a no-op: a discarded-then-refilled table would let the
+       duplicates below hide the loss, so check before and after. */
+    for (i = 0; i < N; i++) {
+        snprintf(id, sizeof id, "hdr_macro_%03u", (unsigned)i);
+        snprintf(esc, sizeof esc, "sc_X%s", id);
+
+        CHECK(!cname_reserved(id));
+        CHECK_EQ_STR(cname_escape(a, id, hdr), esc);
+        nameset_add(hdr, id);
+    }
+    for (i = 0; i < N; i++) {
+        snprintf(id, sizeof id, "hdr_macro_%03u", (unsigned)i);
+        snprintf(esc, sizeof esc, "sc_X%s", id);
+        CHECK_EQ_STR(cname_escape(a, id, hdr), esc);
+    }
+    /* a name that was never added is still not escaped */
+    CHECK_EQ_STR(cname_escape(a, "hdr_absent", hdr), "hdr_absent");
+}
+
 static void test_std_table(void) {
     size_t i, n = 0;
 
@@ -165,6 +199,7 @@ int main(void) {
     test_escapes(a);
     test_keywords(a);
     test_nameset(a);
+    test_nameset_grows(a);
     test_std_table();
     test_mangled(a);
 

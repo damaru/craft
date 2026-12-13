@@ -44,23 +44,41 @@ typedef struct OpNF {
 
 /* ---- per-TyCtx registry: nf_hash -> Poly and nf_hash -> OpNF ---- */
 
-#define REG_MAX 8
+/* The registry has one row per TyCtx that has ever folded a neutral node and
+   grows to fit: a process may type-check more than one compilation, and the
+   old fixed eight rows silently replaced row 0 on the ninth, discarding that
+   context's normal forms (its neutrals then rendered as `#hash`).  Rows are
+   never recycled, so a live TyCtx's row is never shared with another one. */
 
 typedef struct Reg { TyCtx *tc; Map *poly; Map *ops; } Reg;
 
-static Reg g_reg[REG_MAX];
+static Reg *g_reg;
+static size_t g_nreg, g_capreg;
 static bool g_atexit;
 
 static void reg_dispose(void) {
-    for (int i = 0; i < REG_MAX; i++) {
+    for (size_t i = 0; i < g_nreg; i++) {
         if (g_reg[i].poly)
             map_free(g_reg[i].poly);
         if (g_reg[i].ops)
             map_free(g_reg[i].ops);
-        g_reg[i].poly = NULL;
-        g_reg[i].ops = NULL;
-        g_reg[i].tc = NULL;
     }
+    free(g_reg);
+    g_reg = NULL;
+    g_nreg = g_capreg = 0;
+}
+
+static void reg_reserve(size_t want) {
+    size_t cap;
+
+    if (want <= g_capreg)
+        return;
+    cap = g_capreg ? g_capreg : 8;
+    while (cap < want)
+        cap *= 2;
+    g_reg = xrealloc(g_reg, cap * sizeof *g_reg);
+    memset(g_reg + g_capreg, 0, (cap - g_capreg) * sizeof *g_reg);
+    g_capreg = cap;
 }
 
 static uint64_t reg_hash(const void *k) {
@@ -70,32 +88,26 @@ static uint64_t reg_hash(const void *k) {
 static bool reg_eq(const void *a, const void *b) { return a == b; }
 
 static Reg *reg_entry(TyCtx *tc) {
-    int slot = -1;
+    Reg *r;
 
-    for (int i = 0; i < REG_MAX; i++) {
-        if (g_reg[i].poly && g_reg[i].tc == tc)
+    for (size_t i = 0; i < g_nreg; i++)
+        if (g_reg[i].tc == tc)
             return &g_reg[i];
-        if (!g_reg[i].poly && slot < 0)
-            slot = i;
-    }
     if (!g_atexit) {
         atexit(reg_dispose);
         g_atexit = true;
     }
-    if (slot < 0) {
-        slot = 0;
-        map_free(g_reg[slot].poly);
-        map_free(g_reg[slot].ops);
-    }
-    g_reg[slot].tc = tc;
-    g_reg[slot].poly = map_new(reg_hash, reg_eq);
-    g_reg[slot].ops = map_new(reg_hash, reg_eq);
-    return &g_reg[slot];
+    reg_reserve(g_nreg + 1);
+    r = &g_reg[g_nreg++];
+    r->tc = tc;
+    r->poly = map_new(reg_hash, reg_eq);
+    r->ops = map_new(reg_hash, reg_eq);
+    return r;
 }
 
 static Reg *reg_lookup(TyCtx *tc) {
-    for (int i = 0; i < REG_MAX; i++)
-        if (g_reg[i].poly && g_reg[i].tc == tc)
+    for (size_t i = 0; i < g_nreg; i++)
+        if (g_reg[i].tc == tc)
             return &g_reg[i];
     return NULL;
 }
