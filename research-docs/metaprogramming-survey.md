@@ -97,3 +97,309 @@ Token streams (the user's second form) can be added later as an escape for code 
 3. Quote syntax: `quote { ... }` with `$x` splices, or another form?
 4. Hygiene default: identifiers in a quote resolve at the definition site, with `$name` to bind at the call site. Is that the right default?
 5. Should `@run` be a keyword form, or should a compile-time call be written as an ordinary call inside a `const` or a `comptime` block?
+
+## 9. Addendum (2026-12-13): how the declaration itself is spelled
+
+Status: survey only, no decision. This section was added after §6 was adopted in a
+modified form: the compile-time function is `fn @name`, the result type of a quote is
+`token` (refined to `expr`, `stmt`, `decl`, `pattern`, `block`, `type`, `ident`), and the
+escape is `$x`. It does not revise §1–§8; where the two disagree, §9 is newer.
+
+### 9.1 The question
+
+§6 Layer 2 proposed `@run f(args)` — a marker on the *call*. The adopted design marks the
+*definition* instead and leaves the call plain: `fn @twice(x: i32) -> token { ... }`, called
+as `twice(21)`. The open question is whether the `@` sigil should be replaced by a word, and
+if so which word and in which position:
+
+1. `fn @twice(...)` — punctuation on the definition, call unmarked (today).
+2. `comptime fn twice(...)` — a modifier before `fn`.
+3. `comptime twice(...)` — a new item head with no `fn`.
+
+This section surveys what other languages spell, on the two axes that decide the answer.
+
+### 9.2 Method and limits
+
+Sources are primary references for Rust, C++, Swift, Scala 3, Nim, Elixir, Julia, Haskell,
+OCaml, D, C and the Lisp family. The Zig material is vendored at
+`refs/zig/doc/langref`, so every Zig claim below was read from the reference rather than
+recalled. Jai rests on secondary sources and is marked where it appears. Only the
+*declaration and call syntax* is compared here; evaluation semantics, hygiene and
+argument checking are §3 above.
+
+### 9.3 Two axes
+
+**Axis A** — is the definition marked, and with what kind of token (modifier on a function,
+or a distinct declaration head)? **Axis B** — is the call marked?
+
+SafeC's adopted corner is: **marked definition, unmarked call, syntax in and out**. The four
+rows below are the combinations that exist. Row 1 is where `comptime fn` lands; row 2 is
+where `comptime name(...)` without `fn` lands.
+
+#### Row 1 — function keyword plus a compile-time modifier, unmarked call
+
+| Language | Definition | Call |
+|---|---|---|
+| C++ | `constexpr int f(...)`; `consteval int f(...)` (C++20, must be compile-time) | `f(...)` |
+| Rust | `const fn f(...)` | `f(...)` |
+| Scala 3 | `inline def f(...)`, `transparent inline def`; quotes `'{ ... }`, `${ ... }` | `f(...)` |
+| D | no marking; an ordinary `int f(...)` is usable in a constant context (CTFE is detected) | `f(...)`, or `enum x = f();` |
+| Zig | no marking on the `fn`; the only related function-head modifier is `inline fn`, which forces inlining, not interpretation | `f(...)`, with `comptime` at the parameter, argument, local or block |
+| SafeC (adopted) | `fn @f(...)` — the only member of this row with a punctuation sigil | `f(...)` |
+
+Zig is the only mainstream language with a `comptime` keyword, and it never appears on a
+function declaration. Its langref says `comptime` before a declaration labels a variable or
+a function *parameter* as known at compile time, and guarantees that an expression or block
+runs at compile time; the function grammar is
+`(export|inline|noinline)? fn ...`, with no `comptime` slot. So `comptime fn` is a new
+combination of a familiar word in a familiar shape, not a construct borrowed wholesale.
+
+#### Row 2 — distinct declaration head, unmarked call (the `defmacro` family)
+
+| Language | Definition | Call |
+|---|---|---|
+| Nim | `macro f(...)`, `template f(...)`; also `func f(...) {.compileTime.}` | `f(...)` |
+| Elixir | `defmacro f(...)` | `f(...)`, after `require` |
+| Clojure, Common Lisp | `defmacro` | `(f ...)` |
+| Scheme | `define-syntax` / `syntax-rules` | `(f ...)` |
+| Crystal | `macro f(...)` | `f(...)` |
+| Haxe | `macro function f(...)` | `f(...)` |
+
+This row is the precedent for `comptime f(...)` with no `fn`. It is well populated. Its
+known cost, visible in the same languages, is that an unmarked call is indistinguishable
+from an ordinary call: Elixir requires `require` before a macro call, and the Lisp family
+has the definition-order problems that SafeC's source-order expansion rules (§3.2, Q118)
+exist to avoid.
+
+#### Row 3 — distinct declaration head and a marked call
+
+| Language | Definition | Call |
+|---|---|---|
+| Rust | `macro_rules! f { ... }`, `macro f { ... }`, `#[proc_macro]` | `f!(...)` |
+| Swift | `@freestanding(expression) macro f` (Swift 5.9) | `#f(...)` |
+| Julia | `macro f(...)` | `@f ...` |
+| Haskell | Template Haskell quotes and splices | `$(...)`; quote brackets `[e...]`, `[p...]`, `[t...]`, `[d...]` |
+| OCaml | ppx extension nodes | `[%ext ...]`, `[%expr ...]`, `[%pat ...]`, `[%type ...]` |
+| Jai (secondary) | `#run`, `#insert` | `#run ...` |
+| C | `#define f(...)` | `f(...)`, textually |
+
+Haskell's quote brackets are written with a pipe on each side, `[e| x + 1 |]` for an
+expression and likewise `[p| |]`, `[t| |]`, `[d| |]`; the pipe is part of the bracket, not a
+table delimiter.
+
+The pattern in this row: a language that marks the declaration with a bare keyword also
+marks the call. SafeC's adopted row-1 shape is the deliberate exception.
+
+#### Row 4 — the syntax category lives in the quote, not the declaration
+
+Haskell's `[e| |]`, `[p| |]`, `[t| |]`, `[d| |]` and OCaml's `[%expr]`, `[%pat]`, `[%type]`,
+`[%str]` put the syntactic category on the *quote*. This is the direct precedent for SafeC's
+refined `token` categories, and the reason a category name is not needed on the declaration:
+the return type `-> decl` / `-> expr` / `-> pattern` already carries it, per declaration, and
+`quote` plus `$` mark the body.
+
+### 9.4 Findings
+
+1. **`comptime` on a function head exists in no language.** The word is Zig's alone among
+   mainstream languages, and Zig applies it to parameters, expressions, variables and
+   blocks only. `comptime fn` is therefore novel as a word combination but conventional as a
+   shape: C++ `constexpr`/`consteval`, Rust `const fn` and Scala 3 `inline def` are the same
+   modifier-on-a-function form.
+2. **Zig allows `comptime var` only as a local.** `refs/zig/doc/langref`'s
+   `test_comptime_variables.zig` declares `comptime var y: i32 = 1;` inside a function.
+   Zig has no item-level mutable compile-time variable of the kind `comptime var x: i32;`
+   would create at item scope. SafeC's rejection of that form is a deliberate tightening,
+   justified by the order-independence rule of §3.2 (expansion results are spliced in source
+   order, and E606 excludes cycles), which Zig does not have.
+3. **`@` marks the call or a builtin nearly everywhere else.** Zig builtins are `@sizeOf`,
+   `@intCast`; Julia macros are called `@name`; Java and Kotlin annotations are `@Annotation`;
+   C# uses `@` as a verbatim-identifier prefix; Rust uses attributes; Python uses decorators.
+   SafeC is the odd one out by putting `@` on the *definition*. This is the strongest
+   practical argument for dropping the sigil, independent of which word replaces it.
+4. **No language names a macro after one of its result categories.** `pattern` and `grammar`
+   have zero precedent as declaration keywords, and row 4 shows why: category belongs to the
+   quote or the return type. In SafeC, `pattern` is already a prelude `token` refinement type
+   (`compiler/src/sema/prelude.c`), so it would also collide with an existing name that Q86
+   and E209 protect.
+5. **Bare-keyword declarations with unmarked calls are shipped.** Nim, Elixir, Clojure,
+   Scheme, Crystal and Haxe all do it. The desugared `comptime f(...)` form is therefore not
+   unprecedented; its cost is the one those languages pay, not a novelty risk.
+6. **Languages separate the two roles when both exist.** Rust has `const fn` for row 1 *and*
+   `macro_rules!` for row 3; C++ has `constexpr` and templates; Scala has `inline def` and
+   quoted macros. SafeC unifies them: one head, `fn @`, serves both "value computed at
+   compile time" and "syntax macro", with the result type deciding which. That unification is
+   why no single word fits perfectly — `macro` names the syntax half, `comptime` names the
+   evaluation half, and `expand` names the replacement itself.
+7. **The survey's own earlier proposal was a modifier, not a new item kind.** §1 records the
+   original `@macro NAME(args) { ... }`, and §6 Layer 2 proposed `@run f(args)`. Both mark an
+   ordinary function; neither introduces a new declaration head. `comptime f(...)` would be
+   the first departure from that line.
+
+### 9.5 What each option would mean
+
+| Option | Row | Precedent | Cost |
+|---|---|---|---|
+| Keep `fn @f(...)` | 1, punctuation | none for a definition-side `@` | the sigil; `@` occurs nowhere else, so §1.5 keeps a special case and E112 exists only to police it |
+| `comptime fn f(...)` | 1, word | C++ `consteval`, Rust `const fn`, Scala `inline def` | one contextual word in a slot with, today, one occupant; `diverges` is precedent for a word recognised in one signature position |
+| `comptime f(...)` | 2 | Nim, Elixir, Clojure, Scheme, Crystal, Haxe | a new item head, reversing §3.2's "there is no separate macro form"; the call stays unmarked, which is the row's known cost |
+| `expand fn f(...)` / `expand f(...)` | 1 or 2 | Zig `export fn` for a verb modifier on `fn`; no surveyed language heads a macro with `expand` | a proof def (`-> prop`) is checked and never replaced, so the verb is not universally true; row 2 keeps row 2's costs |
+| `macro f(...)` | 2 | Nim, Elixir, Clojure/Scheme, Crystal, Haxe (the `defmacro` family) | collides with the C-macro vocabulary already used 31× in `language.md` and 63× in `spec/*.md`; rewords Q4 and §3.2; a proof def (`-> prop`) is not an expansion |
+
+The deciding question is not syntax but what §3.2's "no separate macro form" forbids. Row 1
+keeps the function keyword, so nothing changes. Row 2 makes the declaration a distinct item
+head; that is acceptable only if "form" is read as "mechanism" (there is no second
+metaprogramming subsystem), which is the reading 9.5 uses for `macro`.
+
+`expand` is a live candidate, not a rejected one. It can take either shape — `expand fn
+f(...)` (row 1) or `expand f(...)` (row 2) — and it names what actually happens: the call is
+replaced by what the function returned. Measured evidence that it reaches beyond syntax:
+`fn @forty(x: i32) -> i32 { return 42; }` called as `forty(1)` becomes `(lit 42)` in the HIR,
+and `fn @sq(x: i32) -> i32 { return x * x; }` called as `sq(7)` becomes `(lit 49)` — exactly
+as the quote case is; the implementation file is `src/ct/expand_call.c` and the diagnostic note
+reads `in expansion of 'twice'`. The one result kind for which no replacement is observed is a
+proof def (`-> prop`): §3.1 says it is checked, never run, so there is nothing to splice.
+`comptime` covers that case by naming *when* rather than *what*. Verb modifiers on `fn` are
+precedented by Zig's `export fn`, so the verb slot is not an objection either. The real choice
+is between two frames: `expand` names the mechanism, `comptime` names the time. Neither is
+disqualified; the five-kind test prefers `comptime` only because of `-> prop`.
+
+`macro` is a live candidate too, and the definition decides it. Under the reading "a macro is
+a function whose call is replaced by its result", the word is accurate for every result kind
+except a proof def: `-> token`/`expr`/`stmt`/`decl`/`pattern`/`block`, `-> type` and `-> i32`
+are all replaced, as the `forty`/`sq` measurements show, and C's own `#define` covers value
+macros as well as syntax ones. An earlier draft of this section rejected `macro` because only
+2 of the 25 `fn @` declarations in `compiler/std` return `token`; that argument assumes
+"macro" means *syntax* macro, and it does not survive the broader definition. Two costs remain
+and neither is a misnomer: the document spends `macro` 31 times in `language.md` and 63 times
+across `spec/*.md`, always for the C preprocessor macro (object-like macro, function-like
+macro, translated macro constant — §3.3, Q67, Q119), so the keyword forces "C macro"
+everywhere that sense is meant; and `macro f(...)` is row 2, a new item head, so §3.2 and Q4
+must be reworded. Their substance survives if "no separate macro form" is read as "no separate
+mechanism", because a macro would still be a function; but Q4 currently defines macros as
+returning `token`, and under this reading it becomes "a macro is a compile-time function whose
+call is replaced by its result". The one kind the word does not cover is `-> prop`: a proof
+def is checked and never run.
+
+### 9.6 Heads considered and rejected
+
+Three other words were proposed and rejected. Each was measured against three tests that any
+head word has to pass. (`macro`, which was on this list in an earlier draft, is now a live
+candidate and is discussed in 9.5.)
+
+1. **Accurate for every result kind.** A `fn @` may return `token` (refined to `expr`,
+   `stmt`, `decl`, `pattern`, `block`), `type`, `prop`, or a plain value (`i32`, `str`,
+   `[]u8`, ...). The head word must not be true of only one of those.
+2. **Not already taken.** It must not carry another meaning in this language or in the
+   document's own rationale for the construct.
+3. **Not read as the wrong form.** Where other languages use the word, it must not denote
+   the run-time declaration.
+
+Measured usage (word-boundary, case-insensitive; counts a word, so `#define` counts as
+`define`):
+
+| Word | `language.md` | `spec/*.md` | `compiler/src` | Existing meaning in this repo |
+|---|---|---|---|---|
+| `define` | 7 | 19 | 193 (189 are C `#define`, the other 4 are comments) | the ordinary English verb; `#define` in the C-interop sections; E110 |
+| `pattern` | 29 | 79 | 123 | match patterns (§8.4), destructuring (§6.1), `meta.token_kind`'s `Pattern`, and the prelude `token` refinement type `pattern` |
+| `grammar` | 48 | 68 | 32 | `spec/grammar.md`, the normative syntax document cited at `language.md` line 6 |
+
+**`define`.** Not reserved, not contextual, not a prelude name; it has zero SafeC identifier
+uses and no grammar production (the only hit in `spec/grammar.md` is the notation line "`=`
+defines"). It fails all three tests. It has no distinguishing bit: "introduce a name" is true
+of `struct`, `enum`, `const`, `var`, `type`, `law`, `requirement` and `fn` alike. In every
+language that uses it, the bare form is the *run-time* declaration and the macro form adds a
+marker — Scheme `define` vs `define-syntax`, Clojure `defn` vs `defmacro`, Elixir `def` vs
+`defmacro`, Common Lisp `defun` vs `defmacro` — so it reads as the opposite. And the document
+already spends the word against the construct: `language.md` line 184 calls `fn @name` the
+typed replacement for "function-like `#define`", E110 is the diagnostic that names the SafeC
+form for a C directive, and §5 of this survey rejects `@define` with §7 concluding that it is
+removed. It is also a verb, and the one verb that does describe the mechanism, `expand`, is
+treated in 9.5; `define` itself says a name is introduced, not that a call is replaced.
+Structurally it is option 3: a new item head, with that option's costs.
+
+
+**`pattern`.** Disqualified outright by test 2. It is already a prelude `token` refinement
+type (`compiler/src/sema/prelude.c` lists `pattern` among `type`, `expr`, `ident`, `stmt`,
+`decl`, `block`, `prop`), and Q86 plus E209 forbid an item declared with a prelude name; the
+keyword would either collide with the type or force it to be renamed. Independently, it names
+one result category out of five (9.3 row 4), so it would misdescribe every declaration that
+returns `type`, `prop`, a value, or a different syntax category — and `language.md` line 267
+already lists "a pattern" as merely one of the things a `fn @` may return.
+
+**`grammar`.** It names the normative document (`spec/grammar.md`), i.e. the syntax definition
+as a whole, not a declaration. A macro consumes and produces syntax; it does not define a
+grammar. Q168 already uses "no grammar change" as a phrase about this feature. Like `pattern`
+it is a category noun, so it does not fit the modifier slot (`pub grammar fn` reads as "a
+function that is a grammar"), and it describes none of the result kinds, so it fails test 1 as
+well. Its count is highest in `language.md` (48), which is the point: the word is fully
+occupied.
+
+`pattern`/`grammar` also have zero precedent as declaration heads in the languages surveyed
+in §9.3 (9.4 finding 4), and Haskell and OCaml show the established alternative: the category
+belongs on the quote, which SafeC already does with refined `token` types.
+
+`comptime` passes all three tests outright. `macro` passes under the broad definition in 9.5.
+`expand` and `comptime fn` fail only on `-> prop`, and 9.7 shows that the theorem proposal
+removes that case from the surface.
+
+### 9.7 Interaction with `spec/proposals/theorem.md`
+
+`spec/proposals/theorem.md` (Proposed 2026-12-09; two commits, no Q row; the word appears
+nowhere in `spec/grammar.md`, `spec/language.md`, `spec/rules.md` or `compiler/src`) adds one
+contextual keyword, `theorem`, in four positions, each desugaring to today's canonical pair:
+
+| Position | Form | Canonical form |
+|---|---|---|
+| item, with body | `theorem f(x: T) -> P { body }` | `law f(...) -> P by proof;` + `fn @f(...) -> P { body }` |
+| item, no body | `theorem f(...) -> P [by mode];` | today's `law` line (open with no mode) |
+| inside `requirement` | `theorem f(...) -> P;` | the requirement `law` line |
+| inside `satisfy` | `theorem f by mode;` | the satisfaction `law name by mode;` line |
+
+Three consequences for the head-word decision:
+
+1. **The `-> prop` exception leaves the surface.** When a theorem carries its body, nobody
+   writes `fn @f(...) -> prop` in new code; they write `theorem f(...) -> P { ... }`. The
+   canonical form still contains the `fn @`, so the semantic point in 9.5 stands, but a word
+   chosen to describe the *written* declaration no longer has to describe a proof def. That
+   removes the only objection to `macro` and `expand`.
+2. **`theorem` is itself a keyword-led item head that desugars to two declarations.** That
+   drains most of §3.2's "no separate macro form" objection used against `macro f(...)`: the
+   language would already have a contextual head whose canonical form is `law` + `fn @`, with
+   unchanged semantics and `judge` never seeing the word. `macro` would then be its sibling —
+   `theorem` checked, `macro` expanded, both surface-only over `fn @`.
+3. **It supplies the migration pattern.** The proposal keeps `law` as a deprecated alias for a
+   window (Decision 3). The same window serves `fn @` → `macro`, and it matters more there:
+   ~758 declaration spellings against a handful of `law` lines.
+
+What does not transfer: a theorem's body is a different body *kind* (proof terms only, checked
+against a formula, never run), so `theorem` and `macro` are not symmetric. `theorem` earns its
+head by removing the duplicated law-plus-proof signature; `macro` earns it only by spelling.
+The migration cost also differs sharply — the proof core is unbuilt (E500–E504 and E507–E509
+have zero emitters in `compiler/src`), while `macro` touches the whole compiler and the 63
+`macro` mentions in `spec/*.md`.
+
+Ordering: if `theorem` lands first, the ranking in 9.5 changes — `macro` and `expand fn` become
+accurate for every head a user can write, and `comptime` loses its only remaining advantage.
+If `macro` lands first, theorem.md's "What changes in the spec" table should gain the macro
+row, and §3.2's definition sentence is rewritten once for both.
+
+### 9.8 Status
+
+Undecided. Nothing in `spec/` or `compiler/` changes on account of this section.
+
+The option set is now written up as a proposal, `spec/proposals/macro.md`: canonical
+`comptime fn`, with `macro` (expansion) and `theorem` (propositions, from
+`spec/proposals/theorem.md`) as surface heads over the same mechanism.
+
+A row-1 choice (`comptime fn` or `expand fn`) needs: the word added to the contextual-word
+list of §1.4 (not the reserved words), `fn_decl` in `spec/grammar.md` extended with the
+modifier, `macro_decl` deleted, the `@` sentence of §1.5 deleted and E112 repurposed, and
+§3.5 stating that a compile-time function's arguments are unevaluated syntax.
+
+A row-2 choice (`macro f(...)`, `comptime f(...)` or `expand f(...)`) needs all of that except
+the `fn_decl` modifier, plus a new item production, and reworded §3.2, Q4 and Q99. For `macro`
+the C-preprocessor vocabulary must become "C macro" throughout (`spec/language.md` 31 sites,
+`spec/*.md` 63).
+
+Either way the `@` sigil leaves the language and E112 loses its premise. If `theorem` (9.7)
+lands first, §1.4 gains two contextual words and the §3.2 rewrite is written once for both.
