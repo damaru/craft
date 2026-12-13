@@ -1,4 +1,5 @@
 CC ?= cc
+AR ?= ar
 B ?= build
 OPT ?= -O0
 SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=all
@@ -50,12 +51,12 @@ $(foreach o,$(BASE_OBJ) $(COMP_OBJ),$(eval $(call MEMBER_RULE,$(o))))
 $(LIBBASE): $(BASE_MEM)
 	@mkdir -p $(@D)
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 $(LIBCOMP): $(COMP_MEM)
 	@mkdir -p $(@D)
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 $(B)/safec: $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
