@@ -487,22 +487,35 @@ const Node *p_item(Parser *p) {
         p_buf_push(p, &pragmas, pr);
     }
 
-    if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
-        p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
-        const Token *t = p_take(p);
-        const char *abi = node_text(p->ast, p_take(p)->sym);
-        Node *fn;
-
-        (void)abi;
-        fn = (Node *)p_fn(p, pub);
-        fn->flags |= NF_EXPORT;
-        (void)t;
-        return fn;
-    }
+    /* `pub` and `unsafe` may follow the item pragmas, so they are accepted
+       again here before the item form is chosen: `pragma(cold) pub extern
+       "C" fn ...` used to reach the extern-block branch and be rejected as
+       "an extern block cannot be pub" (SY-M9). */
     if (!pub)
         pub = p_accept_kw(p, KW_PUB);
     if (!unsafe)
         unsafe = p_accept_kw(p, KW_UNSAFE);
+    if (p_at_kw(p, KW_EXTERN) && p_peekn(p, 1)->kind == TK_STRING &&
+        p_peekn(p, 2)->kind == TK_KW && p_peekn(p, 2)->id == KW_FN) {
+        const Token *t = p_take(p);
+        const Token *abi_tok = p_take(p);
+        const char *abi = node_text(p->ast, abi_tok->sym);
+        Node *fn;
+
+        /* `"C"` is the only ABI the language defines (§13.3); any other
+           string used to be parsed and thrown away, so `extern "stdcall"`
+           was silently treated as C. */
+        if (strcmp(abi, "C") != 0)
+            p_fail(p, E_114, abi_tok, "unknown ABI \"%s\": SafeC defines only \"C\"", abi);
+        fn = (Node *)p_fn(p, pub);
+        fn->flags |= NF_EXPORT;
+        if (unsafe)
+            fn->flags |= NF_UNSAFE;
+        if (pragmas.n)
+            fn->pragmas = p_freeze(p, &pragmas);
+        (void)t;
+        return fn;
+    }
     p->item_unsafe = unsafe;
     n = p_item_body(p, pub);
     p->item_unsafe = 0;
