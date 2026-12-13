@@ -43,6 +43,19 @@ else
     bad "no E600-slice on stderr: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
+# LE-C1: the comment inside the emitted C names the construct, not only its
+# number, so a construct the dispatcher does not know is identifiable from the
+# generated text alone.
+rc=0
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/keep" \
+    "$TMP/unsup.sc" -o "$TMP/keep/unsup" >"$TMP/keep.out" 2>"$TMP/keep.err" || rc=$?
+if grep -q 'unsupported construct HX_CLOSURE (node kind ' "$TMP/keep/unsup.c" 2>/dev/null; then
+    pass "the E600-slice comment names HX_CLOSURE and its kind"
+else
+    bad "the E600-slice comment does not name the construct"
+    grep -h 'E600-slice' "$TMP/keep"/*.c >&2 || true
+fi
+
 if [ ! -e "$TMP/unsup" ]; then
     pass "no binary produced"
 else

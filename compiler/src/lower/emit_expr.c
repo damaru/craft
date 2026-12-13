@@ -562,14 +562,26 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         const HirDef *d = lv_expr_def(e);
         DefKind dk;
 
-        if (!d)
+        /* LE-C1: a field of a value has no def of its own, so HX_QUAL with no
+           def is the member-access form and belongs to the struct emitter.
+           The old `if (!d) return NULL;` ran before that fallback, so the
+           case could never be reached. */
+        if (!d) {
+            if (k == HX_QUAL)
+                return ex_struct(cx, e);
             return NULL;
+        }
         dk = lv_def_kind(d);
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
             return emit_name(cx, d);
-        /* A field of a value has no def of its own, so HX_QUAL with no def is
-           the member-access form; the struct emitter owns the text. */
+        /* LE-C1: a path naming a variant is a variant construction, and
+           ex_variant is the only renderer that knows the numeric tag.  The
+           typer rewrites every construction to HK_VARIANT (variant.c's
+           check_variant), so this arm is the fallback that keeps a missed
+           rewrite from silently becoming a struct literal. */
+        if (dk == DK_VARIANT)
+            return ex_variant(cx, e);
         return ex_struct(cx, e);
     }
     case HK_COERCE: {
@@ -633,15 +645,79 @@ bool emit_expr(EmitCx *cx, const HirExpr *e) {
     return emit_expr_sec(cx, e, CW_FUNCS);
 }
 
+/* The HirExprKind spelling, so the E600-slice comment names the construct and
+   not only its number.  Every kind that can reach the dispatcher is listed;
+   an unlisted one still gets the number. */
+static const char *expr_kind_name(int kind) {
+    switch (kind) {
+    case HX_ERR: return "HX_ERR";
+    case HX_INT: return "HX_INT";
+    case HX_FLOAT: return "HX_FLOAT";
+    case HX_STR: return "HX_STR";
+    case HX_CHAR: return "HX_CHAR";
+    case HX_BOOL: return "HX_BOOL";
+    case HX_NULL: return "HX_NULL";
+    case HX_DURATION: return "HX_DURATION";
+    case HX_LOCAL: return "HX_LOCAL";
+    case HX_DEF: return "HX_DEF";
+    case HX_QUAL: return "HX_QUAL";
+    case HX_MEMBER: return "HX_MEMBER";
+    case HX_TYPE: return "HX_TYPE";
+    case HX_UNARY: return "HX_UNARY";
+    case HX_BINARY: return "HX_BINARY";
+    case HX_CAST: return "HX_CAST";
+    case HX_INDEX: return "HX_INDEX";
+    case HX_SLICEOP: return "HX_SLICEOP";
+    case HX_CALL: return "HX_CALL";
+    case HX_CLOSURE: return "HX_CLOSURE";
+    case HX_ARRAY: return "HX_ARRAY";
+    case HX_STRUCTLIT: return "HX_STRUCTLIT";
+    case HX_TUPLE: return "HX_TUPLE";
+    case HX_BORROW: return "HX_BORROW";
+    case HX_DEREF: return "HX_DEREF";
+    case HX_OR: return "HX_OR";
+    case HX_ORELSE: return "HX_ORELSE";
+    case HX_TRY: return "HX_TRY";
+    case HX_IF: return "HX_IF";
+    case HX_MATCH: return "HX_MATCH";
+    case HX_BLOCK: return "HX_BLOCK";
+    case HX_SIZEOF: return "HX_SIZEOF";
+    case HX_ALIGNOF: return "HX_ALIGNOF";
+    case HX_QUOTE: return "HX_QUOTE";
+    case HX_CTVAL: return "HX_CTVAL";
+    case HX_CTBYTES: return "HX_CTBYTES";
+    case HX_OTHER: return "HX_OTHER";
+    case HK_COERCE: return "HK_COERCE";
+    case HK_REQCALL: return "HK_REQCALL";
+    case HK_BORROW_CORE: return "HK_BORROW_CORE";
+    case HK_DEREF_BI: return "HK_DEREF_BI";
+    case HK_INDEX_BI: return "HK_INDEX_BI";
+    case HK_VIEW: return "HK_VIEW";
+    case HK_TEMP: return "HK_TEMP";
+    case HK_FIELD_TUPLE: return "HK_FIELD_TUPLE";
+    case HK_VARIANT: return "HK_VARIANT";
+    case HK_CLOSURE_CORE: return "HK_CLOSURE_CORE";
+    default: return NULL;
+    }
+}
+
 void emit_unsupported_sec(Cw *w, const HirExpr *e, int kind, CwSec sec) {
+    const char *name = expr_kind_name(kind);
+
     (void)e;
     if (!w)
         return;
     cw_include(w, "safec_trap.h", true);
-    cw_printf(w, sec,
-              "/* E600-slice: unsupported construct (node kind %d) */ "
-              "(sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
-              kind);
+    if (name != NULL)
+        cw_printf(w, sec,
+                  "/* E600-slice: unsupported construct %s (node kind %d) */ "
+                  "(sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
+                  name, kind);
+    else
+        cw_printf(w, sec,
+                  "/* E600-slice: unsupported construct (node kind %d) */ "
+                  "(sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
+                  kind);
 }
 
 void emit_unsupported(Cw *w, const HirExpr *e, int kind) {
