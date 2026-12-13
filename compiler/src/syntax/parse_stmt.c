@@ -33,23 +33,12 @@ const Node *p_stmt(Parser *p) {
     }
     p_check_foreign_word(p, t);
     if (t->kind == TK_KW && t->id == KW_TEST) {
-        const Token *save = t;
+        /* Q195: a `test` at statement level parses as an item; the HIR layer
+           reports E213 after parsing, not the parser. */
+        const Node *it = p_item(p);
 
-        p_take(p);
-        while (p_peek(p)->kind != TK_EOF) {
-            if (p_at(p, P_LBRACE)) {
-                uint32_t close = p->close ? p->close[p->i] : UINT32_MAX;
-
-                p->i = close == UINT32_MAX ? p->n - 1 : close + 1;
-                break;
-            }
-            if (p_at(p, P_SEMI)) {
-                p_take(p);
-                break;
-            }
-            p_take(p);
-        }
-        p_fail(p, E_113, save, "'test' items are only allowed at item level");
+        p_leave(p);
+        return it;
     }
     if (t->kind == TK_KW && (t->id == KW_FN || t->id == KW_STRUCT || t->id == KW_UNION ||
                              t->id == KW_ENUM || t->id == KW_TYPE ||

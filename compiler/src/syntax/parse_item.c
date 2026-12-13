@@ -438,8 +438,8 @@ const Node *p_item_body(Parser *p, bool pub) {
         const Token *t = p_take(p);
         Node *n = p_node(p, NK_TEST, t);
 
-        if (p_peek(p)->kind != TK_STRING)
-            p_fail(p, E_114, p_peek(p), "a test name must be a string literal");
+        /* Q195: the name is any expression; E212 for a non-string is
+           reported by the HIR layer after parsing. */
         n->a = p_expr(p);
         n->b = p_block(p);
         return p_end(p, n);

@@ -4,6 +4,7 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "sema/prelude.h"
 #include "ct/hyg.h"
 
 /* Binders of an or-pattern are one declaration: an alternative may bind the
@@ -95,6 +96,14 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     same = member_hg(sc, n->name, hyg);
     for (HirScope *q = sc->parent; q && !outer; q = q->parent)
         outer = member_hg(q, n->name, hyg);
+    /* Q128: the prelude is part of the one namespace a binder may not
+       shadow, so `const free: i32 = 1` is E201 just like an own item. */
+    if (!outer) {
+        HirDef *pre = member_hg(prelude_scope(s), n->name, hyg);
+
+        if (pre && pre->kind != DK_NONE)
+            outer = pre;
+    }
     if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
         sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
                   intern_str(s->in, n->name, NULL));
