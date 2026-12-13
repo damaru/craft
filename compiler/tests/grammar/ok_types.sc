@@ -31,7 +31,8 @@ struct S {
     ad: _,
     ae: [N]T,
     af: ptr((i32) -> i32),
-    ag: &&i32,
+    /* a double borrow is two prefix ops; `&&T` is not in the type grammar */
+    ag: & &i32,
     ah: (i32),
     ai: (i32 or bool) or str,
     aj: Pair((i32, u8), [2]u8),

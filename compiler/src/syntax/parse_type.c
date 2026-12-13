@@ -69,14 +69,12 @@ const Node *p_type(Parser *p) {
             return inner;
         }
         if (t->id == P_ANDAND) {
-            Node *outer = p_node(p, NK_TY_PREFIX, t);
-
-            p_take(p);
-            outer->aux = TYPFX_AMP;
-            outer->name = intern(ast_interner(p->ast), "&", 1);
-            outer->a = p_type(p);
-            p_leave(p);
-            return p_end(p, outer);
+            /* `&&` is one token (logical AND) and the type grammar has no
+               `&&T`: prefix_type = prefix_op prefix_type with `&` as one
+               prefix_op.  The arm used to build the same node as `&T`, so a
+               doubled borrow marker was silently reduced to one and sema
+               never saw what the source said (SY-H4). */
+            p_fail(p, E_114, t, "'&&' is not a type prefix; write '& &T'");
         }
         if (t->id == P_LBRACK) {
             p_take(p);
