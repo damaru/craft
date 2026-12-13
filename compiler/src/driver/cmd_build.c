@@ -481,7 +481,10 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     char *archive = NULL;
     char *incdir = NULL;
     char *out = NULL;
-    BUnit jobs[64];
+    /* Zeroed: `opath` is only assigned by compile_units(), which the
+       --emit-c/--emit-only paths skip, and `done:` frees cpath/opath for
+       every unit, so an uninitialised slot frees a stack pointer (D-C1). */
+    BUnit jobs[64] = { 0 };
     uint32_t n = 0;
     int rc = 0;
 
