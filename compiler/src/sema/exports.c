@@ -609,15 +609,20 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *sig = tagged(rec, "sig");
     const SexpNode *cn = value_of(rec, "cname");
     const char *cname = cn ? sexp_str_data(cn, NULL) : NULL;
+    /* The `ctfn` and `const` records carry the authoritative signature: a
+     * `fn @` body rebuilds its parameters from source, so their categories
+     * and AST nodes survive.  When one of those records was already read,
+     * `(sig ...)` is only a fallback and must not replace the parameters. */
+    bool have_sig = (d->kind == DK_CONST || d->kind == DK_VAR)
+                        ? d->as.cnst.ty != NULL
+                        : d->as.fn.params.n > 0 || d->as.fn.ret != NULL || d->as.fn.body != NULL;
 
-    if (sig)
+    if (sig && !have_sig)
         switch (d->kind) {
         case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN: case DK_REQ_OP:
             read_type_params(e, d, &d->as.fn.params, tagged(sig, "params"));
             if (sig->kids && sig->kids->next && sig->kids->next->next)
                 d->as.fn.ret = sci_ty_from_sexp(&e->cx, sig->kids->next->next);
-            if (cname)
-                d->as.fn.cname = arena_strndup(e->s->arena, cname, strlen(cname));
             break;
         case DK_CONST: case DK_VAR:
             if (sig->kids && sig->kids->next)
@@ -630,6 +635,11 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
         default:
             break;
         }
+    /* Only a function-like item has a `cname` field; the record's spelling is
+     * then what the emitter uses for the generated symbol. */
+    if (cname && (d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD ||
+                  d->kind == DK_FOREIGN_FN || d->kind == DK_REQ_OP))
+        d->as.fn.cname = arena_strndup(e->s->arena, cname, strlen(cname));
     d->state = DS_SIG_DONE;
 }
 
@@ -701,6 +711,27 @@ static void add_private(ExpCtx *e, HirDef *d, bool ct) {
     defs_push(e->s, &e->exp->hidden, d);
 }
 
+/* The `(hidden NAME KIND)` record runs first and declares the private stub in
+ * DEFSCOPE so a lookup can report E204.  Every later record about the same
+ * item — `(hidden-export ...)` for its signature, `(ctfn ...)` for its body,
+ * `(const ...)` for its type and value — must fill that same stub.  Creating
+ * a second one leaves the scoped stub empty, and since `sci_resolve_name`
+ * searches the hidden list and the definition-site scope, the empty stub is
+ * the one a consumer's quote resolves: an imported `fn @` then reports E601
+ * ("has no implementation") and an imported constant has no value. */
+static HirDef *reuse_scoped(ExpCtx *e, DefKind kind, Sym name, bool ct) {
+    HirDef *ex = scope_member(e->exp->defscope, name);
+
+    if (!ex || ex->kind != kind)
+        return NULL;
+    if (ct && !(ex->flags & DF_COMPTIME_ONLY)) {
+        ex->flags |= DF_COMPTIME_ONLY;
+        defs_push(e->s, &e->exp->ctclosure, ex);
+    }
+    return ex;
+}
+
+
 static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
     bool pub = has_atom(rec, "pub");
     DefKind kind;
@@ -708,16 +739,12 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
 
     if (strcmp(tag, "hidden") == 0 || strcmp(tag, "hidden-export") == 0) {
         const SexpNode *nm = rec->kids ? rec->kids->next : NULL;
-        HirDef *ex;
 
         kind = kind_from(atom_of(nm ? nm->next : NULL));
-        /* `(hidden NAME KIND)` already declared the private stub so E204 can
-         * name it; `(hidden-export NAME KIND SIG ...)` supplies the signature
-         * of that same item.  Filling a second stub would leave the scoped
-         * one unsignatured and make a quote's call to it untypable. */
         if (strcmp(tag, "hidden-export") == 0) {
-            ex = scope_member(e->exp->defscope, rec_sym(e, rec));
-            if (ex && ex->kind == kind)
+            HirDef *ex = reuse_scoped(e, kind, rec_sym(e, rec), false);
+
+            if (ex)
                 return ex;
         }
         d = new_stub(e, kind, rec_sym(e, rec), rec);
@@ -739,6 +766,12 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
         kind = kind_from(tag);
 
     if (strcmp(tag, "ctfn") == 0 || strcmp(tag, "const") == 0 || strcmp(tag, "var") == 0) {
+        d = reuse_scoped(e, kind, rec_sym(e, rec), true);
+        if (d) {
+            if (pub)
+                add_pub(e, d);
+            return d;
+        }
         d = new_stub(e, kind, rec_sym(e, rec), rec);
         if (pub)
             add_pub(e, d);
