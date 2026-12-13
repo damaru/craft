@@ -298,6 +298,17 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                                  i == ps->n - 1 && rest))
             syn = true;
 
+        /* CM-H7: a `const n: T` parameter of a `fn @` is recorded as
+         * DK_TPARAM by hir_fn (sema/hir_build_fn.c:86-89 gives every
+         * NK_GPARAM parameter that kind, whatever its GP_* aux), so this
+         * branch reads its argument as a *type* and `fn @m(const n: i32)` called
+         * as `m(3)` reports the nonsense `E605: quote body does not parse as
+         * type`.  The defect is the parameter's DefKind in sema (out of this
+         * batch's area: DK_CPARAM here would take the value path below and
+         * bind a CV_INT, which run_ctfn and the splice scan already handle);
+         * carried as a row rather than worked around here, because
+         * `p->ast == NULL` cannot tell an imported type parameter from a
+         * misclassified const one. */
         if (p->kind == DK_TPARAM) {
             const CtVal *tv = NULL;
 
