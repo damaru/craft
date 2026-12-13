@@ -277,6 +277,50 @@ static void test_items(void) {
     sema_free(s);
 }
 
+/* A whole item that arrives as an already-parsed node with no token run is
+ * already syntax: the cloned element keeps the origin it was parsed with
+ * (CM-H3).  push_node_as cloned with n->org and then push_node cloned the
+ * clone with 0, so the element lost its expansion stamp -- and with it the
+ * hygiene and the "in expansion of" note a diagnostic inside it needs. */
+static void test_item_keeps_origin(void) {
+    Sema *s = sema_new(NULL);
+    FileId lf = add_file(s, "decl.sc", "$d");
+    FileId df = add_file(s, "def.sc", "fn a() -> i32 { return 1; }\nfn b() -> i32 { return 2; }");
+    ParseOpts po;
+    Node *file;
+    OriginId org;
+    CtVal *d;
+    CtSeqResult r;
+
+    memset(&po, 0, sizeof po);
+    file = (Node *)parse_file(s->ast, df, &po);
+    CHECK(file && file->kind == NK_FILE && file->list.n == 2);
+    if (!file || file->list.n != 2) {
+        sema_free(s);
+        return;
+    }
+    org = ast_origin_new(s->ast, file->list.v[0]->span, file->list.v[0]->span, 0,
+                         intern(s->in, "m", 1));
+    file->org = org;
+    for (uint32_t i = 0; i < file->list.n; i++)
+        ((Node *)file->list.v[i])->org = org;
+    d = arena_alloc(s->arena, sizeof *d);
+    memset(d, 0, sizeof *d);
+    d->k = CV_TOKEN;
+    d->as.tok.node = file;              /* parsed, and no token run */
+    d->as.tok.cat = PC_ITEMS;
+
+    r = ct_seq_expand(s, CTSEQ_ITEMS, d, (Pos){ lf, 0 }, intern(s->in, "d", 1));
+    CHECK(r.ok);
+    CHECK_EQ_INT(diags_count(s->diags, SEV_ERROR), 0);
+    CHECK_EQ_INT(r.nodes.n, 2);
+    if (r.nodes.n == 2) {
+        CHECK_EQ_U64(r.nodes.v[0]->org, org);
+        CHECK_EQ_U64(r.nodes.v[1]->org, org);
+    }
+    sema_free(s);
+}
+
 int main(void) {
     test_args_splice();
     test_elem_category();
@@ -287,5 +331,6 @@ int main(void) {
     test_empty_args_ok();
     test_statements();
     test_items();
+    test_item_keeps_origin();
     TEST_MAIN_END()
 }
