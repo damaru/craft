@@ -432,6 +432,9 @@ static bool gc_carry(TyCtx *tc, const Type *t) {
     case TY_CONST:
     case TY_ARRAY:
     case TY_VEC:
+    case TY_OWN:
+        /* An `own(gc(T))` value holds a `gc` handle and is boxed, stored or
+           traced exactly like the handle it contains (memory.md §GC). */
         return gc_carry(tc, t->elem);
     case TY_TUPLE:
         for (uint32_t i = 0; i < t->n; i++)

@@ -475,13 +475,13 @@ static void test_gc(void) {
 
     expect_gc("struct no gc", ty_adt(tc, d_pair, NULL, 0, NULL, 0, NULL, 0), false);
     expect_gc("plain enum", ty_adt(tc, d_plain, NULL, 0, NULL, 0, NULL, 0), false);
-    expect_gc("own gc", ty_own(tc, gc), false);
+    expect_gc("own gc", ty_own(tc, gc), true);
     expect_gc("ref gc", ty_ref(tc, NULL, gc), false);
     expect_gc("mut gc", ty_mut(tc, NULL, gc), false);
     expect_gc("ptr gc", ty_ptr(tc, gc), false);
     expect_gc("slice gc", ty_slice(tc, NULL, gc, false), false);
     expect_gc("fn returning gc", fn_gc, false);
-    expect_gc("struct own gc", ty_adt(tc, d_gcind, NULL, 0, NULL, 0, NULL, 0), false);
+    expect_gc("struct own gc", ty_adt(tc, d_gcind, NULL, 0, NULL, 0, NULL, 0), true);
     expect_gc("held", ty_adt(tc, d_held, NULL, 0, NULL, 0, NULL, 0), false);
 }
 

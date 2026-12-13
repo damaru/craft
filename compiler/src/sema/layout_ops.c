@@ -35,7 +35,9 @@ static LayoutKind lop_kind(void *cx, const void *ty) {
     case TY_PTR: case TY_CONST:
         return LK_PTR;
     case TY_REF: case TY_MUT:
-        return LK_PTR;
+        /* A non-escaping closure `ref((A) -> R)` is the two-pointer C struct
+           { fn_ptr, env_ptr } of language.md §9.5, not one data pointer. */
+        return is_closure(t) ? LK_CLOSURE : LK_PTR;
     case TY_OWN: case TY_GC:
         return is_closure(t) ? LK_CLOSURE : LK_PTR;
     case TY_SLICE: case TY_SLICE_MUT:

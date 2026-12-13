@@ -31,7 +31,7 @@ static void prim_and_pointer(TyFix *f, const LayoutTypeOps *ops) {
     void *cx = ops->cx;
     const Type *i32 = f->prim[P_I32];
     const Type *u8 = f->prim[P_U8];
-    const Type *fn, *own_fn, *own_i32, *ref, *mut;
+    const Type *fn, *own_fn, *own_i32, *ref, *mut, *ref_fn, *mut_fn;
     uint64_t n = 99;
     const Type *params[1];
 
@@ -73,6 +73,12 @@ static void prim_and_pointer(TyFix *f, const LayoutTypeOps *ops) {
     own_fn = ty_own(f->tc, fn);
     CHECK_EQ_INT(ops->kind(cx, fn), LK_FNPTR);
     CHECK_EQ_INT(ops->kind(cx, own_fn), LK_CLOSURE);
+    /* A non-escaping closure is the two-pointer struct of language.md §9.5. */
+    ref_fn = ty_ref(f->tc, region_elided(f->tc), fn);
+    mut_fn = ty_mut(f->tc, region_elided(f->tc), fn);
+    CHECK_EQ_INT(ops->kind(cx, ref_fn), LK_CLOSURE);
+    CHECK_EQ_INT(ops->kind(cx, mut_fn), LK_CLOSURE);
+    CHECK(ops->elem(cx, ref_fn) == fn);
 }
 
 static void arrays_and_slices(TyFix *f, const LayoutTypeOps *ops) {

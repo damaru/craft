@@ -66,7 +66,11 @@ static bool has_flag(const Type *t, uint16_t f) {
 
 /* One item argument against one given argument: a given variable is an
    output position and matches anything; anything else must be the same type
-   after regions are erased. */
+   after regions are erased.  `TF_HAS_VAR` is a structural flag that stays set
+   on every type built from a variable, even after the variable is bound, so
+   it cannot decide this test: only a variable itself (after pruning) is an
+   output position.  A compound argument that merely *mentions* a variable is
+   an ordinary argument and must match by shape. */
 static bool arg_matches(Tc *tc, const HirTy *ht, const Type *given,
                         const Type **out) {
     const Type *want = ty_elab(tc, (HirTy *)(void *)ht, TYOF_LOCAL);
@@ -77,7 +81,7 @@ static bool arg_matches(Tc *tc, const HirTy *ht, const Type *given,
     given = ty_prune(given);
     if (!want || !given)
         return false;
-    if (has_flag(given, TF_HAS_VAR)) {
+    if (given->kind == TY_VAR) {
         if (out)
             *out = want;
         return true;
@@ -157,7 +161,11 @@ static SatResult simple_query(void *self, TyCtx *tctx, const void *req,
             *out_args = args;
         return SAT_MATCH;               /* error suppression */
     }
-    if (has_flag(t, TF_HAS_VAR))
+    /* Only a variable itself is undecided.  `TF_HAS_VAR` is structural and
+       stays set on every type built from a variable, so a type such as
+       `Option(?0)` that has since been resolved would otherwise read as
+       "not yet known" forever. */
+    if (t->kind == TY_VAR)
         return SAT_STUCK;
     br = sat_builtin_host.query(NULL, tctx, req, args, n, out_args, out_sat);
     if (br != SAT_NOMATCH)
