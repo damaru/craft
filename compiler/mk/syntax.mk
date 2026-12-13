@@ -1,12 +1,14 @@
 # Syntax library helpers (M1): the scparse tool, a header self-check and the
 # grammar script tests.  src/syntax/*.c are picked up by libcomp.a already.
 
+SCPARSE :=
 ifneq ($(wildcard tools/scparse.c),)
 ALL_TARGETS += $(B)/tools/scparse
 
 $(B)/tools/scparse: tools/scparse.c $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) -o $@
+	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
+SCPARSE := $(B)/tools/scparse
 endif
 
 HDRS := $(wildcard src/*/*.h)
@@ -23,7 +25,13 @@ hdrcheck:
 
 TEST_TARGETS += test-syntax-scripts
 
-test-syntax-scripts:
+# The grammar scripts drive $(B)/safec and skip silently when it is missing, so
+# the compiler is a prerequisite: under `make -j test` they would otherwise run
+# against a binary that has not been linked yet and report a skip as a pass.
+# $(B)/tools/scparse is this area's parser tool; it is built with `all`, and
+# naming it here keeps `make test` alone from running the grammar scripts with
+# no tool for a reviewer to check them against.
+test-syntax-scripts: $(B)/safec $(SCPARSE)
 	@if [ -f tests/grammar/examples.sh ]; then sh tests/grammar/examples.sh; fi
 	@if [ -f tests/grammar/trunc.sh ]; then sh tests/grammar/trunc.sh; fi
 

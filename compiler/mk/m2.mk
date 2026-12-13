@@ -5,5 +5,5 @@ ALL_TARGETS += $(B)/tools/cinctool
 
 $(B)/tools/cinctool: tools/cinctool.c $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) -o $@
+	$(CC) $(CFLAGS) $< $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
 endif

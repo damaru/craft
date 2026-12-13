@@ -39,9 +39,12 @@ mode_exec() {
     me_cc=${CC:-cc}
     me_cflags=${SAFEC_CFLAGS:-}
     # Directory tests are passed to safec as -I so units may use each other.
-    me_inc=
+    # The option and its directory are prepended to "$@" as two separate
+    # words rather than kept in one string: a repository path with a space in
+    # it must reach safec as one argument (a split path made `safec` report
+    # "cannot read ci" and the whole module area fail).
     case $me_src in
-    */main.sc) me_inc="-I $(dirname "$me_src")" ;;
+    */main.sc) set -- -I "$(dirname "$me_src")" "$@" ;;
     esac
 
     case $me_mode in
@@ -105,10 +108,10 @@ mode_exec() {
             cd "$(dirname "$me_src")" || exit 1
             if [ -n "$me_cmd" ]; then
                 # shellcheck disable=SC2086
-                "$me_bin" $me_cmd $me_inc "$@" "$(basename "$me_src")"
+                "$me_bin" $me_cmd "$@" "$(basename "$me_src")"
             else
                 # shellcheck disable=SC2086
-                "$me_bin" --dump-"$me_dump" $me_inc "$@" "$(basename "$me_src")"
+                "$me_bin" --dump-"$me_dump" "$@" "$(basename "$me_src")"
             fi
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
@@ -117,7 +120,7 @@ mode_exec() {
 
     case $me_mode in
     parse)
-        "$me_safec" --json --parse-only $me_inc "$@" "$me_src" \
+        "$me_safec" --json --parse-only "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
@@ -125,12 +128,12 @@ mode_exec() {
         # `typeck` is M2's `check` without --stop-after, i.e. it runs the
         # whole pipeline including M3's type checker.  Keeping a separate mode
         # name lets a test say which stage it is about.
-        "$me_safec" --json $me_inc check "$@" "$me_src" \
+        "$me_safec" --json check "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
     compile)
-        "$me_safec" --json compile $me_inc "$@" "$me_src" \
+        "$me_safec" --json compile "$@" "$me_src" \
             -o "$me_tmp/out.c" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
         printf '%d\n' "$me_rc" > "$me_tmp/c.rc"
@@ -145,7 +148,7 @@ mode_exec() {
         fi
         ;;
     run)
-        "$me_safec" --json build $me_inc "$@" "$me_src" \
+        "$me_safec" --json build "$@" "$me_src" \
             -o "$me_tmp/prog" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
         printf '%d\n' "$me_rc" > "$me_tmp/c.rc"

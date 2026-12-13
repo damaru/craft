@@ -17,7 +17,7 @@ $(B)/rt/%.o: runtime/%.c
 $(LIBSC): $(RT_OBJ)
 	@mkdir -p $(@D)
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 libsafec: $(LIBSC)
 

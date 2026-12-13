@@ -65,6 +65,13 @@ for cc in $compilers; do
     fi
 done
 
+# Logs live in $ROOT/.ci-*.log, one name per configuration, so a run overwrites
+# rather than appends.  They are cleared at the start of a run (a run killed
+# with SIGKILL leaves them behind) and removed again only when every
+# configuration passed: a failing run keeps the log of the failed
+# configuration, which is the only copy of the evidence.
+rm -f "$ROOT"/.ci-*.log
+
 parallel_done=0
 fail=0
 
@@ -113,7 +120,12 @@ for cc in $compilers; do
         # NDEBUG assertions, so the trapping cases must still trap.
         if [ "$cfg_ok" -eq 1 ] && [ "$cfg" = opt ]; then
             rel=$ROOT/$b/safec-release
-            printf '#!/bin/sh\nexec "%s" --release "$@"\n' "$ROOT/$b/safec" >"$rel"
+            # The wrapper is a shell script, so the compiler's path goes in as
+            # one single-quoted word: a path with a space, a '$', a backtick,
+            # a '"' or a quote of its own then reaches exec unchanged instead
+            # of being re-split or re-expanded by /bin/sh.
+            q=$(printf '%s' "$ROOT/$b/safec" | sed "s/'/'\\\\''/g")
+            printf "#!/bin/sh\nexec '%s' --release \"\$@\"\n" "$q" >"$rel"
             chmod +x "$rel"
             if ! SAFEC="$rel" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
                 SAFEC_CC="$cc" SAFEC_REPO="$REPO" sh "$ROOT/tests/run.sh" native \
@@ -136,5 +148,11 @@ for cc in $compilers; do
     done
 done
 
-rm -f "$ROOT"/.ci-*.log
+if [ "$fail" -eq 0 ]; then
+    rm -f "$ROOT"/.ci-*.log
+else
+    for f in "$ROOT"/.ci-*.log; do
+        [ -f "$f" ] && printf 'ci: log kept: %s\n' "$f"
+    done
+fi
 exit "$fail"

@@ -1,4 +1,5 @@
 CC ?= cc
+AR ?= ar
 B ?= build
 OPT ?= -O0
 SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=all
@@ -50,16 +51,16 @@ $(foreach o,$(BASE_OBJ) $(COMP_OBJ),$(eval $(call MEMBER_RULE,$(o))))
 $(LIBBASE): $(BASE_MEM)
 	@mkdir -p $(@D)
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 $(LIBCOMP): $(COMP_MEM)
 	@mkdir -p $(@D)
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 $(B)/safec: $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) -o $@
+	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
 
 # ---- Unit tests ----
 
@@ -87,7 +88,10 @@ test-unit: $(UNIT_BINS)
 	done; \
 	exit $$rc
 
-test-conf: $(B)/safec
+# test-conf's native and emitted-C areas link libsafec.a out of $(B), so the
+# library is a prerequisite here as it already is for test-cli: a `make -j`
+# would otherwise start the suite before libsafec.a exists.
+test-conf: $(B)/safec libsafec
 	sh tests/run.sh --selftest
 	sh tests/run.sh
 
