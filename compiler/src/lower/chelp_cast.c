@@ -66,6 +66,12 @@ static IntKind unsigned_kind(IntKind k) {
     case IK_I32: return IK_U32;
     case IK_I64: return IK_U64;
     case IK_ISIZE: return IK_USIZE;
+    /* LH-H2: a *signed* c_char is the same width as c_uchar and is not the
+       language `char` (that is IK_CHAR, emitted by emit_char with the Unicode
+       check).  Without this arm the unsigned kind is IK_COUNT, emit_narrow
+       returns before writing the body and chelp_cast_int still hands back the
+       name, so the emitted C called a function that was never defined. */
+    case IK_C_CHAR: return IK_C_UCHAR;
     case IK_C_SCHAR: return IK_C_UCHAR;
     case IK_C_SHORT: return IK_C_USHORT;
     case IK_C_INT: return IK_C_UINT;
