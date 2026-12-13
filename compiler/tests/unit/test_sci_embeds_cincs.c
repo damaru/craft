@@ -62,7 +62,7 @@ static void test_embeds_and_cincs_are_written(void) {
     u.embeds[0].rel = "data/a.txt";
     u.embeds[0].len = 12;
     snprintf(u.embeds[0].sha, sizeof u.embeds[0].sha, "%064d", 0);
-    u.embeds[1].root_kind = 1;
+    u.embeds[1].root_kind = 2;
     u.embeds[1].rel = "b.bin";
     u.embeds[1].len = 4096;
     snprintf(u.embeds[1].sha, sizeof u.embeds[1].sha, "%064d", 1);
@@ -82,7 +82,9 @@ static void test_embeds_and_cincs_are_written(void) {
     if (text) {
         CHECK(strstr(text, "(@embeds") != NULL);
         CHECK(strstr(text, "(embed \"data/a.txt\" (root file) (len 12)") != NULL);
-        CHECK(strstr(text, "(embed \"b.bin\" (root include) (len 4096)") != NULL);
+        /* the include root is an index, not the word `include`: the second
+           -I directory must not read back as the first one */
+        CHECK(strstr(text, "(embed \"b.bin\" (root 2) (len 4096)") != NULL);
         CHECK(strstr(text, "(@cincs") != NULL);
         CHECK(strstr(text, "(cinclude \"stdio.h\" bare (found (root std) (rel \"stdio.h\"))") != NULL);
         /* the cinclude is not an import: it must not appear under @imports */

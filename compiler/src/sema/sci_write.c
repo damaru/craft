@@ -649,20 +649,29 @@ static SexpNode *import_rec(W *w, const ImportRec *ir) {
 }
 
 /* An embedded file (Q155/Q156).  The bytes are never stored: `rel`, `len` and
-   `sha` are what a later pass re-reads and verifies. */
+   `sha` are what a later pass re-reads and verifies.
+
+   `root` is the *index* of the search root, which is exactly what
+   `EmbedRec.root_kind` means and what `stale.c:embed_root` uses: 0 is the
+   unit's directory, 1..nincdirs are the `-I` directories in order, then the
+   `--embed-allow` entries.  Every index above 0 used to be written as the
+   word `include` and read back as 1, so an embed found through the second
+   `-I` (or through `--embed-allow`) was re-read from the first one and the
+   unit looked permanently stale (SW_EMBED, E404 under --no-rebuild).  The
+   number keeps the record reversible; 0 stays spelled `file`. */
 static SexpNode *embed_rec(W *w, const EmbedRec *e) {
     Sn b;
-    const char *root;
+    char kb[16];
 
-    switch (e->root_kind) {
-    case 0: root = "file"; break;
-    case -1: root = "std"; break;
-    default: root = "include"; break;          /* 1..nincdirs, then --embed-allow */
-    }
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "embed"));
     sn_push(&b, str(w, e->rel ? e->rel : ""));
-    sn_push(&b, pair(w, "root", atom(w, root)));
+    if (e->root_kind == 0) {
+        sn_push(&b, pair(w, "root", atom(w, "file")));
+    } else {
+        snprintf(kb, sizeof kb, "%d", e->root_kind);
+        sn_push(&b, pair(w, "root", atom(w, kb)));
+    }
     {
         char nb[32];
 
