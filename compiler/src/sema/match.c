@@ -113,6 +113,7 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
     uint32_t i;
     bool value;
     bool all_diverge = true;
+    bool have_value = false;
 
     if (!e)
         return NULL;
@@ -139,6 +140,7 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
         PatCx cx;
         const Type *bt;
         uint32_t j;
+        bool diverges;
 
         cx.tc = tc;
         cx.scrut = scrut;
@@ -177,7 +179,14 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
             bt = ty_err(tc->tctx);
             arm->body->ty = bt;
         }
-        if (!expr_diverges(tc, arm->body))
+        /* Q149: an arm that cannot fall through (a return/break/continue, a
+           trap, a diverging call) has no value to contribute.  Joining its
+           `void` or error type with the other arms' type rejected a match
+           whose first arm was `{ return 7; }` with E300 "cannot unify 'void'
+           with '?0'".  It also must not become the expectation later arms are
+           checked against, so bex is left alone. */
+        diverges = expr_diverges(tc, arm->body);
+        if (!diverges)
             all_diverge = false;
 
         /* Only a VALUE match unifies the arm types.  In statement position
@@ -185,16 +194,18 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
            default => { true } }` must be accepted and yield void, so the
            join is skipped entirely (an arm's own errors are already
            reported by check_expr and are not lost by skipping it). */
-        if (value) {
-            if (i == 0)
+        if (value && !diverges) {
+            if (!have_value) {
                 res = bt;
-            else if (!has_err(res))
+                have_value = true;
+            } else if (!has_err(res)) {
                 res = join(tc, res, bt, arm->body->pos);
+            }
+            /* The same type drives later arms so they unify against each
+               other. */
+            if (!has_err(bt))
+                bex.ty = bt;
         }
-
-        /* The same type drives later arms so they unify against each other. */
-        if (value && !has_err(bt))
-            bex.ty = bt;
 
         darms[i].pat = pat_to_dpat(tc, a, arm->pat);
         darms[i].guarded = arm->guard != NULL;
