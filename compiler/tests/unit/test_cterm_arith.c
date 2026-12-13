@@ -228,6 +228,39 @@ static void test_render_param(Ctx *x) {
     CHECK(nf(tc, cterm_neutral(tc, 0xdeadbeefu)) == NULL);
 }
 
+/* A process may hold more than one compilation: each TyCtx keeps its own
+   nf_hash -> normal-form registry.  It used to be a fixed eight rows and the
+   ninth registration replaced row 0, so a context that had already interned
+   neutrals could no longer render them.  This runs first so the first row
+   registered belongs to a TyCtx created here. */
+static void test_registry_growth(Arena *a, Interner *in) {
+    enum { NT = 12 };
+    TyCtx *tc[NT];
+    TyHost host[NT];
+    const ConstTerm *t[NT];
+    size_t i;
+
+    for (i = 0; i < NT; i++) {
+        unsigned err = 0;
+
+        tc[i] = tyctx_new(a, in);
+        host[i] = (TyHost){ .self = in, .param_name = param_name };
+        tyctx_set_host(tc[i], &host[i]);
+        t[i] = cterm_arith(tc[i], CTO_ADD, cterm_param(tc[i], &tc[i], 0),
+                           cterm_val(tc[i], 1), &err);
+        CHECK_EQ_INT(err, 0);
+        CHECK(t[i] != NULL && t[i]->k == CONST_NEUTRAL);
+    }
+    for (i = 0; i < NT; i++) {
+        const char *s = nf(tc[i], t[i]);
+
+        CHECK(s != NULL);
+        CHECK_EQ_STR(s, "N+1");
+    }
+    for (i = 0; i < NT; i++)
+        tyctx_free(tc[i]);
+}
+
 int main(void) {
     Arena *a = arena_new();
     Interner *in = intern_new();
@@ -237,6 +270,7 @@ int main(void) {
 
     tyctx_set_host(tc, &host);
 
+    test_registry_growth(a, in);
     test_commutativity(&x);
     test_cancel(&x);
     test_distribute(&x);
