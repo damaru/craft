@@ -217,10 +217,22 @@ static char *rt_lib_env(void) {
     return NULL;
 }
 
-/* The archive built by mk/runtime.mk, wherever this tree keeps it. */
-static char *rt_archive(const Paths *p) {
-    char *path = rt_lib_env();
+/* The archive built by mk/runtime.mk, wherever this tree keeps it.  An
+   explicit --rt-lib names the directory that holds it and wins over both the
+   environment and every guess derived from the toolchain root: the option was
+   parsed and then ignored, so a tree whose archive lives elsewhere could not
+   be built at all (D-M2). */
+static char *rt_archive(const Paths *p, const char *rt_lib) {
+    char *path;
 
+    if (rt_lib && *rt_lib) {
+        path = fs_join(rt_lib, "libsafec.a");
+        if (fs_is_regular(path))
+            return path;
+        free(path);
+        return NULL;
+    }
+    path = rt_lib_env();
     if (path)
         return path;
     if (!p)
@@ -518,7 +530,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
         goto done;
     }
 
-    archive = rt_archive(paths);
+    archive = rt_archive(paths, o->rt_lib);
     if (!archive) {
         fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
                         "(run make -C compiler libsafec)\n");
@@ -580,7 +592,7 @@ int cmd_build(Session *s) {
        exactly what the emitted C relies on (Q172). */
     if (cmd_cc_flags_check(s, &tcfg) != 0)
         return 2;
-    if (!paths_find(NULL, &paths)) {
+    if (!paths_find(o->argv0, &paths)) {
         fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
         return 2;
     }
@@ -595,6 +607,13 @@ int cmd_build(Session *s) {
     so.no_rebuild = o->no_rebuild;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;
+    /* --embed-allow and --embed-max are the sandbox and the per-file limit
+       for `embed`; the option parser accepted them and `build` did not pass
+       them on, so a build compiled the same source the way a check with no
+       options would (D-M2). */
+    so.embed_allow = o->embed_allow;
+    so.nembed_allow = (uint32_t)o->nembed_allow;
+    so.embed_max = o->embed_max;
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);
@@ -634,7 +653,7 @@ int cmd_build(Session *s) {
         return 0;
     }
 
-    archive = rt_archive(&paths);
+    archive = rt_archive(&paths, o->rt_lib);
     if (!archive) {
         fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
                         "(run make -C compiler libsafec)\n");

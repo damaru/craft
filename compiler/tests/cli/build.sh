@@ -79,5 +79,73 @@ else
     ok
 fi
 
+# --- 5: --rt-lib names the directory that holds libsafec.a --------------
+# The toolchain root here has no build/ of its own, so the archive can only
+# come from --rt-lib; before, the option was parsed and then ignored and the
+# build failed with "cannot find libsafec.a".
+if [ "$EMIT_OK" = 1 ]; then
+    mkdir -p "$TMP/reloc/prelude" "$TMP/rt"
+    for d in std runtime targets; do
+        ln -s "$ROOT/$d" "$TMP/reloc/$d" 2>/dev/null
+    done
+    archive=
+    for c in "${SAFEC_RT_LIB:-}" "$ROOT/build" "$ROOT/build-ci"; do
+        [ -n "$c" ] && [ -f "$c/libsafec.a" ] && archive=$c/libsafec.a && break
+    done
+    if [ -n "$archive" ]; then
+        cp "$archive" "$TMP/rt/libsafec.a"
+        (cd "$TMP" && env -u SAFEC_RT_LIB SAFEC_HOME="$TMP/reloc" \
+            "$SAFEC" build --rt-lib "$TMP/rt" --build-dir "$TMP/rtout" \
+            "$TMP/probe.sc" -o "$TMP/rt.bin" >"$TMP/rt.out" 2>"$TMP/rt.err")
+        rc=$?
+        if [ "$rc" = 0 ] && [ -x "$TMP/rt.bin" ]; then ok; else
+            bad "--rt-lib build" "exit $rc: $(tr '\n' ' ' <"$TMP/rt.err")"
+        fi
+    else
+        skipped "--rt-lib build" "no libsafec.a to point at"
+    fi
+else
+    skipped "--rt-lib build" "emit_unit unresolved (n05 not merged)"
+fi
+
+# --- 6: --embed-max and --embed-allow reach the build's front end -------
+# Both were accepted by the option parser and dropped by `build`, so a build
+# judged the unit as if neither option had been given.
+if [ "$EMIT_OK" = 1 ] && [ -d "$ROOT/std" ]; then
+    mkdir -p "$TMP/embed"
+    printf 'payload\n' >"$TMP/embed/payload.txt"
+    cat >"$TMP/embed/e.sc" <<'SC'
+use meta = include(meta.sc);
+fn main() -> i32 {
+    const D: [8]u8 = meta.embed("payload.txt");
+    return D[0] as i32;
+}
+SC
+    (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-max 1 -I "$ROOT/std" \
+        "$TMP/embed/e.sc" >"$TMP/embed/max.out" 2>"$TMP/embed/max.err")
+    rc=$?
+    if [ "$rc" = 1 ] && grep -q 'E613' "$TMP/embed/max.err"; then ok; else
+        bad "build --embed-max" "exit $rc, wanted 1 with E613: $(tr '\n' ' ' <"$TMP/embed/max.err")"
+    fi
+
+    cat >"$TMP/embed/abs.sc" <<SC
+use meta = include(meta.sc);
+fn main() -> i32 {
+    const D: [8]u8 = meta.embed("$TMP/embed/payload.txt");
+    return D[0] as i32;
+}
+SC
+    (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-allow="$TMP/embed" \
+        -I "$ROOT/std" "$TMP/embed/abs.sc" >"$TMP/embed/allow.out" 2>"$TMP/embed/allow.err")
+    if grep -q 'E611' "$TMP/embed/allow.err"; then
+        bad "build --embed-allow" "the permitted root was still refused: $(tr '\n' ' ' <"$TMP/embed/allow.err")"
+    else
+        ok
+    fi
+else
+    skipped "build --embed-max" "emit_unit unresolved or no std/"
+    skipped "build --embed-allow" "emit_unit unresolved or no std/"
+fi
+
 printf 'build: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]

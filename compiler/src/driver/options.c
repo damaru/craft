@@ -300,6 +300,12 @@ static bool inline_opt(const char *a, size_t n) {
 
 int options_parse(Options *o, int argc, char **argv, FILE *err) {
     memset(o, 0, sizeof *o);
+    /* paths_find() looks for the toolchain root beside the running binary
+       when it has the path the user invoked; without it the search falls back
+       to /proc/self/exe and then to the working directory, which is why
+       `build` (the only command that passed NULL) could not find the tree it
+       was started from on a host without /proc (D-M2). */
+    o->argv0 = argc > 0 ? argv[0] : NULL;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 
