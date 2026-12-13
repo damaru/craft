@@ -61,6 +61,14 @@ int main(void) {
 
     org2 = ast_origin_new(f.ast, (Span){ f.file, 0, 1 }, (Span){ f.file, 30, 40 }, org, 0);
     CHECK_EQ_INT(org2, 2);
+    {
+        /* A node of the inner expansion (org2's parent is org) still points at
+           the outermost call site, the user's own code (SY-M10). */
+        Node *inner = (Node *)ast_splice_clone(f.ast, root, org2);
+
+        p = node_call_pos(f.ast, inner);
+        CHECK_EQ_INT(p.off, 10);
+    }
 
     ast_diag(f.ast, SEV_ERROR, 100, clone, "boom");
     CHECK_EQ_INT(diags_count(f.diags, SEV_ERROR), 1);
