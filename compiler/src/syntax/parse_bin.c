@@ -31,26 +31,42 @@ static int binop_of(const Token *t) {
     }
 }
 
+/* Binding power, one value per level of the table in spec/language.md §7.1,
+ * counted from the loosest.  The table puts `&`, `^` and `|` on one level
+ * *above* comparison (Q105: `x & MASK == 0` is `(x & MASK) == 0`), where C
+ * puts bitwise below equality; the parser used the C order and so parsed
+ * `x & MASK == 0` as `x & (MASK == 0)`, which the type checker then rejected
+ * with E300 instead of checking the program the spec describes. */
+enum {
+    PREC_OR = 1,        /* level 11: `e or fallback`, `e or else ...` */
+    PREC_AND,           /* level 10: `&&` */
+    PREC_CMP,           /* level 8: `==` `!=` `<` `<=` `>` `>=`, non-chaining */
+    PREC_BIT,           /* level 7: `&` `^` `|`, one operator per chain */
+    PREC_SHIFT,         /* level 6: `<<` `>>` */
+    PREC_ADD,           /* level 5: `+` `-` */
+    PREC_MUL            /* level 4: `*` `/` `%` */
+};
+
 static int prec_of(int op) {
     switch (op) {
-    case BIN_LOR: return 1;
-    case BIN_LAND: return 2;
-    case BIN_BITOR: return 3;
-    case BIN_BITXOR: return 4;
-    case BIN_BITAND: return 5;
+    case BIN_LOR: return PREC_OR;
+    case BIN_LAND: return PREC_AND;
+    case BIN_BITOR:
+    case BIN_BITXOR:
+    case BIN_BITAND: return PREC_BIT;
     case BIN_EQ:
-    case BIN_NE: return 6;
+    case BIN_NE:
     case BIN_LT:
     case BIN_LE:
     case BIN_GT:
-    case BIN_GE: return 7;
+    case BIN_GE: return PREC_CMP;
     case BIN_SHL:
-    case BIN_SHR: return 8;
+    case BIN_SHR: return PREC_SHIFT;
     case BIN_ADD:
-    case BIN_SUB: return 9;
+    case BIN_SUB: return PREC_ADD;
     case BIN_MUL:
     case BIN_DIV:
-    case BIN_REM: return 10;
+    case BIN_REM: return PREC_MUL;
     default: return 0;
     }
 }
@@ -88,7 +104,7 @@ static const Node *binary(Parser *p, int min) {
         if (lhs->kind == NK_BINARY && !(lhs->flags & NF_PAREN)) {
             int prev = lhs->aux;
 
-            if ((prec == 7 || prec == 6) &&
+            if (prec == PREC_CMP &&
                 (prev == BIN_LT || prev == BIN_LE || prev == BIN_GT || prev == BIN_GE ||
                  prev == BIN_EQ || prev == BIN_NE))
                 p_fail(p, E_106, t, "comparison operators do not chain");
@@ -106,12 +122,6 @@ static const Node *binary(Parser *p, int min) {
         if (t->kind == TK_KW && t->id == KW_OR)
             n->flags |= NF_SUGAR;
         n->b = binary(p, prec + 1);
-        if ((op == BIN_BITAND || op == BIN_BITOR || op == BIN_BITXOR) &&
-            n->b && n->b->kind == NK_BINARY && !(n->b->flags & NF_PAREN) &&
-            n->b->a && n->b->a->kind != NK_BINARY &&
-            (n->b->aux == BIN_BITAND || n->b->aux == BIN_BITOR || n->b->aux == BIN_BITXOR) &&
-            n->b->aux != op)
-            p_fail(p, E_108, t, "mixed bitwise operators need parentheses");
         lhs = p_end(p, n);
     }
     return lhs;
