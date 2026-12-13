@@ -101,6 +101,19 @@ static bool cat_ok(const CtVal *v, ParseCat want) {
     return !c || w == c;
 }
 
+/* Whether a value classified as HAVE may land in a WANT position.  The same
+   rules as cat_ok, for a value whose category is the one its *first* landing
+   position gave it (a `token` off a quote carries no category of its own). */
+static bool cat_fits_cat(ParseCat have, ParseCat want) {
+    if (!have || !want)
+        return true;
+    if (have == PC_IDENT)
+        return true;                      /* an identifier fits every category */
+    if (have == PC_BLOCK && want == PC_EXPR)
+        return true;                      /* a block literal is an expression */
+    return cat_class(have) == cat_class(want);
+}
+
 static bool is_type_kind(NodeKind k) {
     switch (k) {
     case NK_PATH: case NK_TY_APP: case NK_TY_PREFIX: case NK_TY_ARRAY: case NK_TY_SLICE:
@@ -129,6 +142,25 @@ static ParseCat child_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_FOR_C: return slot == 3 ? PC_BLOCK : PC_EXPR;
     case NK_BLOCK: return slot == 0 ? PC_EXPR : PC_STMT;
     case NK_FILE: return slot == 0 ? PC_ITEMS : PC_ITEM;
+    /* CM-H5: the type and pattern slots these seven kinds carry, which the
+     * fall-through below could only answer as "an expression".  A splice into
+     * one of them was therefore classified (and category-checked) as an
+     * expression: `fn f() -> $t`, `type A = $t`, `enum E: $t`, `(x) -> $t`,
+     * `forall(x: $t, ...)`, the pattern of a match arm, and an enum variant's
+     * payload list.  The slot map is AST_KINDS' (ast.h): a fn's result is
+     * slot 1 (its slot 0 is the method head), a type alias' type is slot 1, an
+     * enum's underlying type is slot 2, a closure's result is slot 0, a
+     * quantifier's domain is slot 0, an arm's pattern is slot 0 and a
+     * variant's payload is list slot 5.  (The language still refuses `$x`
+     * written in a type or pattern position -- the parser only builds an
+     * NK_SPLICE from p_primary -- so today these entries are what a template
+     * would need once it does; see the carry note in the batch report.) */
+    case NK_FN: return slot == 1 ? PC_TYPE : PC_EXPR;
+    case NK_TYPE_ALIAS: return slot == 1 ? PC_TYPE : PC_EXPR;
+    case NK_ENUM: return slot == 2 ? PC_TYPE : PC_EXPR;
+    case NK_CLOSURE: return slot == 0 ? PC_TYPE : PC_EXPR;
+    case NK_QUANT: return slot == 0 ? PC_TYPE : PC_EXPR;
+    case NK_ARM: return slot == 0 ? PC_PATTERN : PC_EXPR;
     default: break;
     }
     if (is_type_kind(p->kind))
@@ -144,6 +176,8 @@ static ParseCat list_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_BLOCK: return PC_STMT;
     case NK_TY_APP: case NK_TY_TUPLE: case NK_TY_FN: return PC_TYPE;
     case NK_CALL: case NK_ARRAY_LIT: case NK_TUPLE: return PC_EXPR;
+    /* CM-H5: an enum variant's payload is a list of types. */
+    case NK_VARIANT: return PC_TYPE;
     default: break;
     }
     return slot == 6 && ctx == PC_TYPE ? PC_TYPE : PC_EXPR;
@@ -362,8 +396,6 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
         sl->name = n->name;
         sl->val = v;
         sl->want = ctx;
-    } else if (sl->bound) {
-        return true;
     }
     /* Option B: a list position re-parses the value in its own grammar, so the
      * category stamped on the value by the quote (or the argument) it came
@@ -371,14 +403,50 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
      * expression and a statement, and PC_IDENT fits every category -- while
      * the position knows exactly which grammar it needs.  Everywhere else the
      * stamp still decides, and a mismatch is E604. */
-    if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN))
+    if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN)) {
+        /* The same list spliced a second time in another list position is the
+         * same list: nothing to re-derive, the substitution clones it. */
+        if (sl->bound)
+            return true;
         return bind_list(sc, sl, listpos, n);
+    }
+    /* Every other position takes one node.  A splice that already landed in a
+     * list position is a *sequence* here, and the substitution would silently
+     * take its first element and drop the rest; a value that landed as one
+     * node is checked again against this position's category, because the
+     * first position only proves that *it* accepted the fragment (CM-H4). */
+    if (sl->bound) {
+        uint32_t nel = sl->list.n ? sl->list.n : (sl->node ? 1u : 0u);
+        ParseCat have;
+
+        if (nel != 1) {
+            sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
+                      "splice `$%s` holds %u elements but this position takes one",
+                      name, nel);
+            return false;
+        }
+        /* A `token` off a quote carries no category of its own: it took the
+           one its first landing position asked for, and a second position
+           must agree with that one. */
+        have = val_cat(sl->val);
+        if (have == 0)
+            have = sl->want;
+        if (!cat_fits_cat(have, ctx)) {
+            sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
+                      "splice `$%s` landed in %s position and cannot be spliced "
+                      "a second time as %s",
+                      name, cat_desc(have), cat_desc(ctx));
+            return false;
+        }
+    }
     if (!cat_ok(sl->val, ctx)) {
         sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
                   "splice `$%s` expects %s but the binding is %s",
                   name, cat_desc(ctx), cat_desc(val_cat(sl->val)));
         return false;
     }
+    if (sl->bound)
+        return true;
     if (!bind_value(sc, sl, ctx))
         return false;
     sl->bound = true;

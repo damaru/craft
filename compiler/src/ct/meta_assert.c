@@ -36,7 +36,18 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
     }
     /* The condition was written where the call is, so it resolves at the
        token's definition site: a `fn @` body's block when the call is in one,
-       the caller's scope when it is the macro's argument (Q152). */
+       the caller's scope when it is the macro's argument (Q152).
+
+       hir_expr, not ct_hir_expr_unexpanded (CM-H6): the condition is
+       *evaluated*, so a `fn @` call inside it is a call to run -- the
+       expansion path is what gives ok_g_type_of's
+       `static_assert(name_of(boom()) == "i32", ...)` its meaning, where
+       `name_of` is a macro that must receive `boom()` as syntax and
+       `type_of` must type it without running it.  Building the condition
+       unexpanded instead makes the interpreter evaluate `boom()` on the way
+       to the token-value probe in interp_call.c tok_arg, which breaks that
+       fixture.  The guard belongs to the two intrinsics that read an argument
+       without evaluating it (type_of, try_eval), not here. */
     he = hir_expr(cx->sema, ct_arg_scope(cx->sema, cx, cond), cx->seq, node);
     if (!he || he->kind == HX_ERR)
         return 1;

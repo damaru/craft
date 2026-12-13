@@ -69,11 +69,15 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
      * a literal name is hygienic and stays private to the expansion.  There
      * are two ways to arrive through a splice: the bound name node
      * ast_splice_subst leaves on NK_FN (`fn $name`), and a whole item brought
-     * in by a list splice (`$parts`), which keeps origin 0 while every node
-     * cloned from the template carries the expansion's origin. */
+     * in by a list splice (`$parts`).  Every node cloned from the template
+     * carries this expansion's origin, so a literal item's stamp is m->hyg; an
+     * item whose stamp is anything else -- 0 for plain source, or another
+     * expansion's origin -- came through a splice.  (The comparison used to be
+     * `== 0`, which only held while the element clone threw its origin away;
+     * splice_seq.c's push_node_as keeps it now, CM-H3.) */
     {
         bool spliced = (decl->kind == NK_FN && decl->e && decl->e->kind == NK_IDENT) ||
-                       (m->hyg != 0 && hyg_key(s, decl) == 0);
+                       (m->hyg != 0 && hyg_key(s, decl) != m->hyg);
 
         d = hir_item(s, m->scope, decl);
         if (!d)

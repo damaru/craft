@@ -86,12 +86,15 @@ static bool required_drop(CtSeqPos pos) {
     return pos == CTSEQ_PARAMS || pos == CTSEQ_CONSTRAINTS || pos == CTSEQ_TYPE_ARGS;
 }
 
-static void push_node(Sema *s, NodeVec *v, const Node *n) {
+/* Push a clone of N with ORG as its origin.  A re-parsed element is fresh
+   syntax with no expansion origin and gets 0; a node that was already parsed
+   keeps its own (push_node_as). */
+static void push_node_org(Sema *s, NodeVec *v, const Node *n, OriginId org) {
     const Node *c;
 
     if (!n)
         return;
-    c = ast_splice_clone(s->ast, n, 0);
+    c = ast_splice_clone(s->ast, n, org);
     if (v->n == v->cap) {
         v->cap = v->cap ? v->cap * 2 : 8;
         v->v = xrealloc(v->v, v->cap * sizeof *v->v);
@@ -99,13 +102,21 @@ static void push_node(Sema *s, NodeVec *v, const Node *n) {
     v->v[v->n++] = c;
 }
 
+static void push_node(Sema *s, NodeVec *v, const Node *n) {
+    push_node_org(s, v, n, 0);
+}
+
 /* A clone that keeps the node's own origin: a node that was already parsed
  * belongs to the syntax it came from, so its hygiene must not be reset the way
- * a re-parsed element's is. */
+ * a re-parsed element's is (CM-H3).  Cloning it twice -- once with n->org and
+ * then again with 0 inside push_node -- threw the origin away, which is the
+ * opposite of what the comment promises: the element lost its expansion stamp,
+ * so hygiene (hyg_of) saw caller source and a diagnostic raised inside it had
+ * no "in expansion of" frame. */
 static void push_node_as(Sema *s, NodeVec *v, const Node *n) {
     if (!n)
         return;
-    push_node(s, v, ast_splice_clone(s->ast, n, n->org));
+    push_node_org(s, v, n, n->org);
 }
 
 /* A value that carries a parsed node but no token run is already syntax: when
