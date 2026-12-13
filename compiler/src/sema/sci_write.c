@@ -604,16 +604,42 @@ static void import_sci_hash(W *w, const Module *m, char out[65]) {
     free(p);
 }
 
-static SexpNode *import_rec(W *w, const ImportRec *ir) {
+/* Was the import of `ir` written `include("x")` or `include(x)`?  The two
+ * forms search differently — a quoted path looks in the unit's own directory
+ * first, a bare one starts at the `-I` roots — so `includes_stale` needs to
+ * know which was used, and a record that omits the form made it re-check a
+ * bare import as if it had been quoted (a file in the unit directory then
+ * looked like a different resolution: a false SW_INCLUDE).  The import record
+ * keeps no form, but `u->imports` is built in source order by
+ * `resolve_import`, so a cursor walks the file's own import nodes in the same
+ * order.  A name that does not match (a computed path, a deduplicated
+ * repeat) leaves the cursor alone and falls back to `quoted`. */
+static bool import_quoted(const HirUnit *u, const ImportRec *ir, uint32_t *cursor) {
+    const Node *file = u ? u->ast : NULL;
+
+    (void)ir;
+    while (file && cursor && *cursor < file->list.n) {
+        const Node *n = file->list.v[(*cursor)++];
+
+        if (!n || n->kind != NK_IMPORT || n->aux == IMP_CINCLUDE || !n->a)
+            continue;
+        return n->a->kind != NK_BARE_PATH;
+    }
+    return true;
+}
+
+static SexpNode *import_rec(W *w, const ImportRec *ir, const HirUnit *u, uint32_t *cursor) {
     Sn b;
     const Module *m = ir->mod;
     SexpNode *found;
     char hex[65];
+    bool quoted = import_quoted(u, ir, cursor);
 
     import_sci_hash(w, m, hex);
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "import"));
     sn_push(&b, str(w, m && m->rel ? m->rel : (m && m->path ? m->path : "")));
+    sn_push(&b, atom(w, quoted ? "quoted" : "bare"));
     if (ir->alias)
         sn_push(&b, pair(w, "alias", sym(w, ir->alias)));
     else
@@ -796,11 +822,17 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
     rc |= write_section(&b, section(&w, SCI_SECTION_CONFIG, &cfg));
 
     sn_init(&imports, a);
-    for (uint32_t i = 0; i < u->nimports; i++) {
-        ImportRec *ir = &u->imports[i];
+    {
+        /* One cursor over the file's import nodes, in the same source order
+           `u->imports` was built in (see import_quoted). */
+        uint32_t cursor = 0;
 
-        if (!ir->cinc && ir->mod)
-            sn_push(&imports, import_rec(&w, ir));
+        for (uint32_t i = 0; i < u->nimports; i++) {
+            ImportRec *ir = &u->imports[i];
+
+            if (!ir->cinc && ir->mod)
+                sn_push(&imports, import_rec(&w, ir, u, &cursor));
+        }
     }
     rc |= write_section(&b, section(&w, SCI_SECTION_IMPORTS, &imports));
 
