@@ -126,6 +126,32 @@ static void test_reject(const char *dir, const char *rel, bool as_str,
     CHECK_EQ_INT(u.nembeds, 0);
     sema_free(s);
 }
+/* The limit is enforced on the bytes that are actually read, not on the length
+ * fstat reports: a procfs file has st_size 0 and real content, so a size check
+ * alone passes however small the limit is and the whole file is embedded
+ * (review 3.3d).  /proc is Linux-only, so the case runs only where it exists. */
+static void test_limit_on_read_bytes(const char *dir) {
+    char ubuf[1024];
+    Sema *s = sema_new(NULL);
+    Module m;
+    HirUnit u;
+    Pos at;
+    CtVal *v = NULL;
+    const char *allow[1];
+
+    mk_unit(s, &m, &u, dir, ubuf, sizeof ubuf);
+    at = (Pos){ u.file, 0 };
+    allow[0] = "/proc";
+    s->opts.embed_allow = allow;
+    s->opts.nembed_allow = 1;
+    s->opts.embed_max = 8;
+    CHECK_EQ_INT(ct_embed(s, &u, "/proc/version", false, at, &v), 1);
+    if (!has_diag(s, 613))
+        fprintf(stderr, "expected E613 for /proc/version above the limit\n");
+    CHECK(has_diag(s, 613));
+    CHECK_EQ_INT(u.nembeds, 0);
+    sema_free(s);
+}
 
 int main(void) {
     char *dir = mkdtemp_copy("embed");
@@ -152,6 +178,8 @@ int main(void) {
     test_reject(dir, "link_out", false, 0, 611);
     test_reject(dir, "bin.dat", true, 0, 610);
     test_reject(dir, target, false, 0, 611);
+    if (access("/proc/version", R_OK) == 0)
+        test_limit_on_read_bytes(out);
 
     free(dir);
     free(out);

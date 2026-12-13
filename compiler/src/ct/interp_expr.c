@@ -400,6 +400,68 @@ static bool prim_of_hirty(CtCtx *cx, const HirTy *t, int *bits, bool *sgn) {
     return false;
 }
 
+/* Type equality for a compile-time `==` on two values of type `type`
+ * (spec/language.md §4.8): the same type constructor -- for a primitive or a
+ * declared type, the same name -- with equal arguments.  The interpreter has
+ * the written form (resolved names, term arguments), which is the rule's
+ * "two neutral types are equal only when their written forms are identical";
+ * a term this cannot read (a computed array length, a hole, a type still
+ * being elaborated) is *not comparable*, and §4.8 says that is E501, not a
+ * mismatch (rules.md G.5.4).  Returns 1 equal, 0 different, -1 not
+ * comparable.
+ *
+ * CT-M3: HX_BINARY had no CV_TYPE case at all, so `t == i32` fell through to
+ * ct_arith_bin and reported E601 "arithmetic on a non-integer". */
+static int len_same(const HirExpr *a, const HirExpr *b) {
+    if (a == b)
+        return 1;
+    if (!a || !b)
+        return -1;
+    if (a->kind == HX_INT && b->kind == HX_INT)
+        return a->lit.u.i.mag == b->lit.u.i.mag ? 1 : 0;
+    return -1;
+}
+
+static int hty_same(const HirTy *a, const HirTy *b, unsigned depth) {
+    int r;
+
+    if (a == b)
+        return a ? 1 : 1;
+    if (!a || !b)
+        return -1;
+    if (a->kind != b->kind)
+        return 0;
+    if (depth > 16)
+        return -1;
+    if (a->kind == HT_ERR)
+        return -1;
+    if (a->def != b->def)
+        return 0;
+    if (a->kind == HT_ARRAY) {
+        r = len_same(a->len, b->len);
+        if (r <= 0)
+            return r;
+    }
+    if (a->args.n != b->args.n)
+        return 0;
+    for (uint32_t i = 0; i < a->args.n; i++)
+        if ((r = hty_same(a->args.v[i], b->args.v[i], depth + 1)) <= 0)
+            return r;
+    if (a->inner != b->inner) {
+        if (!a->inner || !b->inner)
+            return 0;
+        if ((r = hty_same(a->inner, b->inner, depth + 1)) <= 0)
+            return r;
+    }
+    if (a->inner2 != b->inner2) {
+        if (!a->inner2 || !b->inner2)
+            return 0;
+        if ((r = hty_same(a->inner2, b->inner2, depth + 1)) <= 0)
+            return r;
+    }
+    return 1;
+}
+
 static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out);
 
 int ct_eval_expr_want(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out);
@@ -698,6 +760,22 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                 return 1;
             }
             return 0;
+        }
+        /* A type compared with a type is the defined comparison of §4.8; a
+           type compared with anything else, or the comparison of two types
+           whose terms this cannot read, is E501 "types not comparable". */
+        if (e->op == BIN_EQ || e->op == BIN_NE) {
+            if (a->k == CV_TYPE || b->k == CV_TYPE) {
+                int same = (a->k == CV_TYPE && b->k == CV_TYPE)
+                               ? hty_same(a->as.ty, b->as.ty, 0) : -1;
+
+                if (same < 0) {
+                    ct_trap(cx, 501, e->pos, "types not comparable");
+                    return 1;
+                }
+                *out = ctv_bool(cx, e->op == BIN_EQ ? same : !same);
+                return 0;
+            }
         }
         if ((e->op == BIN_EQ || e->op == BIN_NE) &&
             ((a->k == CV_ENUM && b->k == CV_ENUM) ||

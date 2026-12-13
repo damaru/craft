@@ -15,6 +15,12 @@
  * ast_splice_subst substitutes by name only and would leave an unknown or
  * mistyped splice in the output. */
 
+/* Fuel: this file has no CtCtx -- it is called from the expansion driver
+ * (expand_call.c), which charges one step per node of the tree
+ * ct_splice_instantiate returns (charge_expansion).  The work here is linear
+ * in that tree (scan, parse, clone), so the charge covers it; adding a second
+ * charge on the same nodes would double-count. */
+
 typedef struct Slot {
     Sym name;
     const CtVal *val;

@@ -479,6 +479,8 @@ static int eval_arg(CtCtx *cx, HirExpr *e, const CtVal **out) {
  * visible, so ct_intrinsic_syntax_arg names the remaining ones (`text_of`'s
  * argument, `type_of`'s `expr`, `try_eval`'s `expr`, ...).  Everything else is
  * evaluated: `concat`'s parts are values, not syntax. */
+static int syntax_arg(CtCtx *, HirExpr *, int, Pos, const CtVal **);
+
 static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
                     Pos call, bool intrinsic, const CtVal **out) {
     int cat;
@@ -486,7 +488,10 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
     if (p && p->kind == DK_TPARAM)
         return type_arg(cx, e, call, out);
     cat = param_cat(cx->sema, p);
-    if (cat == CT_REST_TOKEN)
+    /* A user `fn @`'s `token` parameter takes the build-time rule
+       (syntax_arg); an intrinsic's keeps the strict tok_arg rule, because its
+       declaration says the parameter *is* a token value. */
+    if (cat == CT_REST_TOKEN && intrinsic)
         return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), call, out);
     /* A rest parameter's elements are values even when the intrinsic reads
        syntax elsewhere (`concat(parts: ...expr)` concatenates str values). */
@@ -499,8 +504,63 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
             return tok_arg(cx, e, cat > 0 ? cat : ct_arg_cat(e ? e->ast : NULL), call, out);
     }
     if (cat != CT_REST_NONE && !intrinsic)
-        return tok_arg(cx, e, cat, call, out);
+        return syntax_arg(cx, e, cat, call, out);
     return eval_arg(cx, e, out);
+}
+
+/* A user `fn @`'s `token` argument, which is the same rule the build-time
+ * boundary applies (expand_call.c's token_arg_value, rules.md §B.1): an
+ * argument that already has type token -- a quote, or a name bound to a token
+ * value -- is passed as that value, and anything else is the argument's own
+ * syntax.  A name bound to a compile-time value of *another* type is syntax
+ * here, not a diagnosis: `fn @f(t: token)` called as `f(n)` with
+ * `const n: i32` receives the identifier `n`, exactly what `f` receives when
+ * the same call is expanded at build time.  The intrinsic boundary keeps the
+ * stricter tok_arg() rule -- `meta.category(N)` with an i32 `N` is E308
+ * (meta/err_cat_not_a_token.sc) -- because those parameters are declared
+ * `token` precisely to demand a token value.
+ *
+ * CT-C1 rest: rest_elem() handed the HirExpr to tok_arg(), which evaluated a
+ * non-token binding and reported E308 where its fixed sibling (bind_args)
+ * passed the identifier; make_arg() did the same for a fixed parameter in
+ * interpreted code, so both user-function paths now go through this. */
+static int syntax_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) {
+    const CtVal *v = NULL;
+
+    if (e) {
+        switch (e->kind) {
+        case HX_QUOTE:
+            *out = ct_syntax_tok(cx, e->ast, 0, 0, e->pos);
+            return 0;
+        case HX_LOCAL:
+        case HX_INDEX:
+        case HX_MEMBER:
+        case HX_CALL:
+            if (ct_eval_expr_ct(cx, e, &v))
+                return 1;
+            if (v && v->k == CV_TOKEN) {
+                *out = v;
+                return 0;
+            }
+            break;
+        case HX_DEF:
+        case HX_QUAL:
+            if (e->def && (e->def->kind == DK_CONST || e->def->kind == DK_VAR)) {
+                if (ct_eval_expr_ct(cx, e, &v))
+                    return 1;
+                if (v && v->k == CV_TOKEN) {
+                    *out = v;
+                    return 0;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    *out = ct_syntax_tok(cx, e ? e->ast : NULL, cat, e ? e->hyg : 0,
+                         e ? e->pos : call);
+    return 0;
 }
 
 /* One rest element of a user `fn @`: parsed in the declared category, so a
@@ -509,8 +569,8 @@ static int rest_elem(CtCtx *cx, int cat, HirExpr *e, uint32_t idx, const CtVal *
     const Node *nd;
 
     if (cat == CT_REST_TOKEN)
-        return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), e ? e->pos : (Pos){ 0, 0 },
-                       out);
+        return syntax_arg(cx, e, ct_arg_cat(e ? e->ast : NULL),
+                          e ? e->pos : (Pos){ 0, 0 }, out);
     nd = ct_arg_node_in(cx->sema, e ? e->ast : NULL, cat, (int)idx);
     if (!nd)
         return 1;

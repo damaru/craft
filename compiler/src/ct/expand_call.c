@@ -96,6 +96,63 @@ static const char *fn_name(Sema *s, HirDef *fn) {
 static const Node *arg_node(const Node *a);
 static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat);
 
+/* The token tree an expansion returns is work, and the interpreter's steps do
+ * not see it.  splice.c, splice_seq.c and the item expansion of multi_item.c
+ * copy, re-parse and hygiene-stamp one node per token, so a `fn @` that
+ * writes `$x` twice doubles the tree it was given for a constant number of
+ * interpreter steps:
+ *
+ *     fn @twice(x: expr) -> expr { return quote { $x + $x }; }
+ *     twice(twice(twice( ... 1 ... )))
+ *
+ * charges nothing per level before this, and the work grows as 2^depth: 14
+ * levels take 2.2 s and 18 take 8 minutes, from a source four bytes longer,
+ * under the default budget of 10^6 steps.  That is the CT-H1 hole again in a
+ * different place -- not recursion unbounded in depth (p4a's 256-level limit
+ * handles that) but work unbounded in the size of one expansion.
+ *
+ * So an expansion is charged one step per node of the token tree it produced,
+ * the same rate `err_fuel_agg` uses for the elements of a long array literal
+ * (ISS-144), and against the tree's budget (g_expand_steps) so nested
+ * expansions stay on one budget.  The diagnostic keeps ct_step's wording so a
+ * test that looks for "fuel exhausted ... (budget N)" sees the same shape. */
+static uint64_t count_nodes(const Node *n) {
+    const Node *kids[5];
+    uint64_t k = 1;
+
+    if (!n)
+        return 0;
+    kids[0] = n->a; kids[1] = n->b; kids[2] = n->c; kids[3] = n->d; kids[4] = n->e;
+    for (int i = 0; i < 5; i++)
+        k += count_nodes(kids[i]);
+    for (uint32_t i = 0; i < n->list.n; i++)
+        k += count_nodes(n->list.v[i]);
+    for (uint32_t i = 0; i < n->list2.n; i++)
+        k += count_nodes(n->list2.v[i]);
+    for (uint32_t i = 0; i < n->pragmas.n; i++)
+        k += count_nodes(n->pragmas.v[i]);
+    return k;
+}
+
+static int charge_expansion(Sema *s, HirDef *fn, Pos at, uint64_t n) {
+    uint64_t budget = s->opts.fuel ? s->opts.fuel : 1000000;
+
+    if (n == 0)
+        n = 1;
+    if (g_expand_steps > budget)
+        return 0;                          /* already trapped: one diagnostic */
+    g_expand_steps += n;
+    if (g_expand_steps > budget) {
+        sema_diag(s, SEV_ERROR, 600, at, 0,
+                  "compile-time fuel exhausted after %llu steps (budget %llu) in the "
+                  "expansion of '%s'",
+                  (unsigned long long)g_expand_steps, (unsigned long long)budget,
+                  fn_name(s, fn));
+        return 1;
+    }
+    return 0;
+}
+
 /* An intrinsic is a bodiless `fn @` of a compiler-provided unit whose name
  * the compiler registered.  Expansion of such a call must run the registered
  * function rather than a (missing) body.  The registry key is derived from
@@ -292,6 +349,11 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         int cat = param_cat(s, p);
         bool syn = cat == CT_REST_TOKEN;
 
+        /* Probing one argument is work even when the body ignores it, so the
+           boundary charges for it (see charge_expansion). */
+        if (ct_step(cx, an ? node_pos(an) : at_of(x)))
+            return 1;
+
         /* No AST and no type: a provided-unit intrinsic declaration. */
         if (cat == CT_REST_NONE && !p->ast &&
             ct_intrinsic_syntax_arg(intern_str(s->in, x->fn->name, NULL), i,
@@ -358,6 +420,9 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
 
         for (uint32_t k = 0; k < nrem; k++, ai++) {
             const Node *an = arg_node(call->list.v[ai]);
+
+            if (ct_step(cx, an ? node_pos(an) : at_of(x)))
+                return 1;
 
             if (cat == CT_REST_TOKEN) {
                 /* The same rule as a fixed `token` parameter two lines up in
@@ -668,6 +733,12 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
         if (!n)
             return diags_count(s->diags, SEV_ERROR) != nerr;
     }
+    /* The tree is now the one the output will hold: charge its nodes to the
+       expansion tree's budget before it is built, so the build and splice cost
+       of THIS expansion is accounted for even when a nested expansion inside
+       it later hits the same budget (see charge_expansion). */
+    if (charge_expansion(s, x->fn, at, count_nodes(n)))
+        return 1;
     switch ((CtPos)x->pos_kind) {
     case CT_POS_EXPR: return build_expr(s, x, n, at);
     case CT_POS_TYPE: return build_type(s, x, n, at);
@@ -787,6 +858,11 @@ static int expand_main(Sema *s, Expansion *x) {
        a fresh one.  The depth bracket in ct_expand_call is the hard backstop
        for a recursive macro that somehow spends no step at all. */
     cx->steps = g_expand_steps;
+    /* Already over budget when this expansion starts (a sibling of it in the
+       same tree went over): the diagnostic belongs to the trail that spent the
+       budget, so this one stops without a second copy of it. */
+    if (cx->budget && cx->steps > cx->budget)
+        return 1;
     if (bind_args(s, cx, x, x->call, &argv, &nargs))
         return 1;
     if (!x->fn->as.fn.body)
@@ -865,7 +941,6 @@ static int expand_main(Sema *s, Expansion *x) {
    compile-time code, but it is charged like any other. */
 int ct_expand_call(Sema *s, Expansion *x) {
     bool root = g_expand_depth == 0;
-    uint64_t saved = g_expand_steps;
     Pos at;
     int rc;
 
@@ -886,6 +961,13 @@ int ct_expand_call(Sema *s, Expansion *x) {
     g_expand_depth++;
     rc = expand_main(s, x);
     g_expand_depth--;
-    g_expand_steps = saved;          /* a sibling tree starts fresh */
+    /* Only the root level resets: a nested expansion must not restore the
+     * counter it inherited, or the work of an earlier sibling -- and with it
+     * the whole point of one budget per tree -- is dropped at every exit
+     * (measured: a tree whose output doubles at each level charged O(depth)
+     * steps instead of O(size), so `--fuel 2000` ran 30 s at depth 16).  A
+     * sibling top-level tree still starts fresh, which is what `root` is. */
+    if (root)
+        g_expand_steps = 0;
     return rc;
 }

@@ -23,6 +23,12 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
     HirExpr *he;
     const CtVal *val = NULL;
 
+    /* Fuel (the audit of the meta paths): the condition's evaluation charges
+       its own steps through ct_eval_expr_ct, but the intrinsic's own work --
+       building the condition and, on failure, rendering its text -- is real
+       too, so the entry costs a step like every other intrinsic entry. */
+    if (ct_step(cx, call->pos))
+        return 1;
     if (!cond || cond->k != CV_TOKEN || !msg || msg->k != CV_STR) {
         ct_trap(cx, 601, call->pos,
                 "static_assert(cond, msg) needs an expression and a string");
@@ -71,6 +77,8 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
     {
         CtVal text;
 
+        if (ct_step(cx, ct_meta_text_pos(node)))
+            return 1;
         if (ct_meta_text_of(cx, cond, &text))
             return 1;
         ct_trap(cx, 601, ct_meta_text_pos(node), "%.*s: %.*s",
