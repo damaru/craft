@@ -120,7 +120,12 @@ size_t lex_number(LexCtx *c, size_t i) {
         for (size_t u = 0; u < sizeof units / sizeof units[0]; u++) {
             size_t ul = strlen(units[u].s);
 
-            if (j + ul <= len && memcmp(t + j, units[u].s, ul) == 0) {
+            /* The suffix must end the token: `10sec` is the number 10 followed
+               by an identifier, not the duration `10s` and the identifier `ec`
+               (SY-M1).  Without the boundary test the memcmp matched a prefix
+               of any longer word and the parser reported the wreckage. */
+            if (j + ul <= len && memcmp(t + j, units[u].s, ul) == 0 &&
+                !(j + ul < len && ident_cont((unsigned char)t[j + ul]))) {
                 uint64_t v;
 
                 if (!mul_overflow(val, units[u].mul, &v)) {
