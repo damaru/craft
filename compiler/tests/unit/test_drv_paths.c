@@ -37,6 +37,9 @@ int main(void) {
     char *tree, *bin, *compiler, *marker, *exe, *want, *real;
     Paths p;
 
+    /* $SAFEC_HOME wins over the exe-relative search, and the suite exports
+       it; this test is about the latter. */
+    unsetenv("SAFEC_HOME");
     snprintf(tmpl, sizeof tmpl, "%s/safec-pathcheck-XXXXXX", tmpdir());
     tree = mkdtemp(tmpl);
     if (!tree) {

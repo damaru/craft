@@ -84,10 +84,12 @@ fi
 # come from --rt-lib; before, the option was parsed and then ignored and the
 # build failed with "cannot find libsafec.a".
 if [ "$EMIT_OK" = 1 ]; then
-    mkdir -p "$TMP/reloc/prelude" "$TMP/rt"
-    for d in std runtime targets; do
+    mkdir -p "$TMP/reloc" "$TMP/rt"
+    for d in prelude std runtime targets; do
         ln -s "$ROOT/$d" "$TMP/reloc/$d" 2>/dev/null
     done
+    # A root copy must not carry build/: the archive has to come from --rt-lib.
+    rm -rf "$TMP/reloc/build"
     archive=
     for c in "${SAFEC_RT_LIB:-}" "$ROOT/build" "$ROOT/build-ci"; do
         [ -n "$c" ] && [ -f "$c/libsafec.a" ] && archive=$c/libsafec.a && break
