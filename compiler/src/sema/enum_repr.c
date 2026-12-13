@@ -25,10 +25,10 @@ static bool under_ok(const Type *t) {
     }
 }
 
-static void split_bits(uint64_t bits, bool *neg, uint64_t *mag) {
-    *neg = (int64_t)bits < 0;
-    *mag = *neg ? (uint64_t)0 - bits : bits;
-}
+typedef struct DiscVal {
+    bool neg;
+    uint64_t mag;
+} DiscVal;
 
 static bool eval_value(CtCtx *cx, const HirExpr *e, uint64_t *bits,
                        bool *neg, uint64_t *mag) {
@@ -56,14 +56,26 @@ static bool eval_value(CtCtx *cx, const HirExpr *e, uint64_t *bits,
 }
 
 /* Fills tag/disc/has_disc for every variant.  Compile-time evaluation runs
-   against a throwaway diagnostic list so the caller alone reports E327. */
-static void fill_discs(Tc *tc, HirDef *en) {
+   against a throwaway diagnostic list so the caller alone reports E327.
+   `vals`, when given, receives each discriminant's written sign and
+   magnitude: the bit pattern in `disc` cannot tell a negative value from a
+   large unsigned one, so the E328 fit test needs the sign carried
+   separately.  For an implicit variant (previous + 1) the sign follows the
+   previous value, changing only when the increment reaches zero. */
+static void fill_discs(Tc *tc, HirDef *en, DiscVal *vals) {
     Sema *s = tc->sema;
     Diags *saved = NULL;
     CtCtx *cx = NULL;
+    const Type *under = NULL;
     uint64_t prev = 0;
+    bool prev_neg = false;
     bool have_prev = false;
 
+    if (en->as.en.underlying) {
+        under = en->as.en.underlying->ty;
+        if (under && (under->flags & TF_HAS_ERR))
+            under = NULL;
+    }
     if (s) {
         saved = s->diags;
         s->diags = diags_new(s->map);
@@ -76,26 +88,37 @@ static void fill_discs(Tc *tc, HirDef *en) {
 
         if (!v)
             continue;
+        uint64_t bits, mag;
+        bool neg;
+
         v->as.variant.tag = i;
         v->as.variant.has_disc = false;
         if (v->as.variant.value) {
-            uint64_t bits, mag;
-            bool neg;
+            Expect ex;
 
             /* The typed-HIR verifier walks discriminant expressions, so they
-               must carry types even though the value is evaluated below. */
-            (void)check_expr(tc, v->as.variant.value, NULL);
+               must carry types even though the value is evaluated below; the
+               written value is a constant of the underlying type, so the
+               literal is checked against it (E327/E313 otherwise). */
+            ex.ty = under;
+            ex.cx = CX_VALUE;
+            (void)check_expr(tc, v->as.variant.value, under ? &ex : NULL);
             if (!eval_value(cx, v->as.variant.value, &bits, &neg, &mag))
                 continue;
-            (void)neg;
-            (void)mag;
             disc = bits;
         } else {
             disc = have_prev ? prev + 1 : 0;
+            neg = have_prev && prev_neg && disc != 0;
+            mag = neg ? (uint64_t)0 - disc : disc;
         }
         v->as.variant.disc = disc;
         v->as.variant.has_disc = true;
+        if (vals) {
+            vals[i].neg = neg;
+            vals[i].mag = mag;
+        }
         prev = disc;
+        prev_neg = neg;
         have_prev = true;
     }
     if (cx)
@@ -110,6 +133,7 @@ void enum_check_decl(Tc *tc, HirItem *it) {
     const Type *u;
     PrimKind pk = P_VOID;
     uint64_t *seen;
+    DiscVal *vals;
     uint32_t n, nseen = 0;
     bool has_under, valid_under = false;
 
@@ -130,9 +154,10 @@ void enum_check_decl(Tc *tc, HirItem *it) {
                          "integer, a C ABI integer, or an alias of one", buf);
         }
     }
-    fill_discs(tc, it);
     n = it->as.en.variants.n;
     seen = n ? arena_alloc(tyctx_arena(tc->tctx), n * sizeof *seen) : NULL;
+    vals = n ? arena_alloc(tyctx_arena(tc->tctx), n * sizeof *vals) : NULL;
+    fill_discs(tc, it, vals);
     for (uint32_t i = 0; i < n; i++) {
         HirDef *v = it->as.en.variants.v[i];
         bool dup = false;
@@ -158,11 +183,7 @@ void enum_check_decl(Tc *tc, HirItem *it) {
         if (!v->as.variant.has_disc)
             continue;
         if (valid_under) {
-            bool neg;
-            uint64_t mag;
-
-            split_bits(v->as.variant.disc, &neg, &mag);
-            if (!prim_fits(pk, neg, mag))
+            if (!prim_fits(pk, vals[i].neg, vals[i].mag))
                 (void)tc_err(tc, v->pos, E_328,
                              "enum discriminant for '%s' does not fit the "
                              "underlying type", tyctx_sym_str(tc->tctx, v->name));
@@ -204,7 +225,7 @@ bool enum_disc_of(Tc *tc, const Type *enum_ty, uint32_t variant, uint64_t *out) 
     if (!v)
         return false;
     if (!v->as.variant.has_disc)
-        fill_discs(tc, (HirDef *)en);
+        fill_discs(tc, (HirDef *)en, NULL);
     if (!v->as.variant.has_disc)
         return false;
     if (out)
