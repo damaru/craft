@@ -423,15 +423,13 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
     case HX_INT: {
         /* A literal takes the type the position expects (CT-H4): with
          * `const D: i64 = 2147483647 + 1` both literals are i64 and the sum is
-         * 2147483648, where a hardcoded i32 gave -2147483648.  The value is
-         * masked to that type, so `const B: u8 = 200 + 100` wraps to 44 in u8
-         * arithmetic.  With no expected type the literal stays i32 -- exactly
-         * what the checker's lit_int does -- and a magnitude that does not fit
-         * is the checker's E313 to report, not the interpreter's. */
+         * 2147483648, where a hardcoded i32 gave -2147483648, and
+         * `const B: u8 = 200 + 100` is read in u8, so the sum wraps to 44 the
+         * way the checker's own arithmetic does.  Neither the value nor a
+         * range complaint is invented here: see the two comments below. */
         int bits = 32;
         bool sgn = true;
         uint64_t mag = e->lit.u.i.mag;
-        CtVal *r = NULL;
 
         if (!prim_of_hirty(cx, want, &bits, &sgn)) {
             /* No expectation.  The smallest type that holds the magnitude:
@@ -445,9 +443,15 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                 sgn = mag <= (uint64_t)INT64_MAX;
             }
         }
-        if (ct_cast(cx, ctv_int(cx, (int64_t)mag, 64, false), bits, sgn, e->pos, &r))
-            return 1;
-        *out = r;
+        /* The value is the one written, read as the expected type: a literal
+         * that does not FIT that type is not wrapped here.  Truncating it would
+         * hide the checker's literal range rule -- `fn @v() -> u8 { return 300; }`
+         * used as `const C: u8 = v();` silently became 44 instead of the
+         * E313 the written program earns (the folded literal is materialised
+         * at the call and checked against the declared type).  Arithmetic reads
+         * the value through the type's width, so an over-large literal still
+         * takes part in the wrapping arithmetic of its type. */
+        *out = ctv_int(cx, (int64_t)mag, bits, sgn);
         return 0;
     }
     case HX_BOOL:
