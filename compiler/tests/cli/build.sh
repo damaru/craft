@@ -147,5 +147,51 @@ else
     skipped "build --embed-allow" "emit_unit unresolved or no std/"
 fi
 
+# --- 7: two units that share a basename are two units -------------------
+# The unit name is a file name in the build directory; keying it by basename
+# made a/util.sc and b/util.sc emit the same util.c/util.o, and the link then
+# reported a duplicate symbol plus an undefined one.
+if [ "$EMIT_OK" = 1 ]; then
+    mkdir -p "$TMP/coll/a" "$TMP/coll/b"
+    printf 'pub fn f() -> i32 { return 1; }\n' >"$TMP/coll/a/util.sc"
+    printf 'pub fn g() -> i32 { return 2; }\n' >"$TMP/coll/b/util.sc"
+    cat >"$TMP/coll/main.sc" <<'SC'
+use u = include("a/util.sc");
+use v = include("b/util.sc");
+fn main() -> i32 { return u.f() + v.g(); }
+SC
+    (cd "$TMP/coll" && "$SAFEC" build --build-dir "$TMP/coll/out" \
+        main.sc -o "$TMP/coll/m" >"$TMP/coll/b.out" 2>"$TMP/coll/b.err")
+    rc=$?
+    if [ "$rc" = 1 ] || [ ! -x "$TMP/coll/m" ]; then
+        bad "basename collision" "exit $rc: $(tr '\n' ' ' <"$TMP/coll/b.err")"
+    else
+        "$TMP/coll/m"
+        rc=$?
+        if [ "$rc" = 3 ]; then ok; else bad "basename collision run" "exit $rc, wanted 3"; fi
+    fi
+else
+    skipped "basename collision" "emit_unit unresolved (n05 not merged)"
+fi
+
+# --- 8: more units than the table holds is refused, not truncated ------
+# The table is a fixed 64; the loop stopped there without a word, so two of
+# 66 units were silently missing from the build.
+mkdir -p "$TMP/many"
+: >"$TMP/many/uses"
+i=1
+while [ "$i" -le 66 ]; do
+    printf 'pub fn g%d() -> i32 { return %d; }\n' "$i" "$i" >"$TMP/many/m$i.sc"
+    printf 'use u%d = include("m%d.sc");\n' "$i" "$i" >>"$TMP/many/uses"
+    i=$((i + 1))
+done
+{ cat "$TMP/many/uses"; printf 'fn main() -> i32 { return 0; }\n'; } >"$TMP/many/main.sc"
+(cd "$TMP/many" && "$SAFEC" build --emit-only --build-dir "$TMP/many/out" \
+    main.sc >"$TMP/many/b.out" 2>"$TMP/many/b.err")
+rc=$?
+if [ "$rc" = 2 ] && grep -q 'more than 64 units' "$TMP/many/b.err"; then ok; else
+    bad "too many units" "exit $rc, wanted 2 with a message: $(tr '\n' ' ' <"$TMP/many/b.err")"
+fi
+
 printf 'build: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]

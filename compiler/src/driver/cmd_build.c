@@ -46,6 +46,17 @@ static void paths_free(Paths *p) {
     memset(p, 0, sizeof *p);
 }
 
+/* One unit of a multi-unit build: its HIR, the name it is known by (and
+   emits as) in the build directory, the writer that emitted it, and the C and
+   object paths compile_units() fills in. */
+typedef struct BUnit {
+    const HirUnit *u;
+    const char *name;
+    Cw *w;
+    char *cpath;
+    char *opath;
+} BUnit;
+
 /* The unit name: the source basename without its extension. */
 static char *unit_name(const char *path) {
     const char *base = strrchr(path, '/');
@@ -59,6 +70,75 @@ static char *unit_name(const char *path) {
         if (dot && dot != name)
             *dot = 0;
     }
+    return name;
+}
+
+/* A unit's name is a file name in the build directory ("<name>.c",
+   "<name>.o"), and the shared header keys each unit's type and prototype
+   sections under it too, so two units must never share one.  The basename
+   alone does not: `a/util.sc` and `b/util.sc` both wanted `util`, so the
+   second unit overwrote the first unit's C and the link then reported an
+   unrelated duplicate/undefined symbol (D-M3).  A clash is settled by the
+   parent directory's name, and a numeric suffix after that. */
+static bool name_taken(const BUnit *jobs, uint32_t n, const char *name) {
+    for (uint32_t i = 0; i < n; i++)
+        if (strcmp(jobs[i].name, name) == 0)
+            return true;
+    return false;
+}
+
+/* "<dirname>_<stem>", with every character that is not alphanumeric replaced
+   so the result is usable as a file name component. */
+static char *name_with_dir(const char *path, const char *stem) {
+    const char *base = strrchr(path, '/');
+    const char *start;
+    size_t dn = 0, sn = strlen(stem);
+    char *name;
+
+    if (!base || base == path)
+        return NULL;
+    start = base;
+    while (start > path && start[-1] != '/')
+        start--;
+    dn = (size_t)(base - start);
+    name = xmalloc(dn + sn + 2);
+    for (size_t i = 0; i < dn; i++) {
+        unsigned char c = (unsigned char)start[i];
+
+        name[i] = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                  (c >= 'A' && c <= 'Z') ? (char)c : '_';
+    }
+    name[dn] = '_';
+    memcpy(name + dn + 1, stem, sn + 1);
+    return name;
+}
+
+/* The name for `path` (whose basename stem is `stem`) that no unit in
+   jobs[0..n) has: the plain stem when it is free, else the directory-qualified
+   form, else that form with a numeric suffix. */
+static char *unique_unit_name(const BUnit *jobs, uint32_t n, const char *path,
+                              const char *stem) {
+    char *alt, *name;
+    size_t cap;
+    unsigned k;
+
+    if (!name_taken(jobs, n, stem))
+        return dup_str(stem);
+    alt = name_with_dir(path, stem);
+    if (!alt) {
+        alt = dup_str(stem);
+    }
+    cap = strlen(alt) + 16;
+    name = xmalloc(cap);
+    for (k = 1;; k++) {
+        if (k == 1 && !name_taken(jobs, n, alt))
+            snprintf(name, cap, "%s", alt);
+        else
+            snprintf(name, cap, "%s_%u", alt, k == 1 ? 2u : k);
+        if (!name_taken(jobs, n, name))
+            break;
+    }
+    free(alt);
     return name;
 }
 
@@ -295,14 +375,6 @@ static int run_program(const char *prog, char *const argv[]) {
 
 /* ---- multi-unit build ---- */
 
-typedef struct BUnit {
-    const HirUnit *u;
-    const char *name;
-    Cw *w;
-    char *cpath;
-    char *opath;
-} BUnit;
-
 static int unit_index(const BUnit *jobs, uint32_t n, const HirUnit *u) {
     for (uint32_t i = 0; i < n; i++)
         if (jobs[i].u == u)
@@ -504,13 +576,25 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     jobs[n].u = main;
     jobs[n].name = mainname;
     n++;
-    for (uint32_t i = 0; i < sema->nmods && n < 64; i++) {
+    for (uint32_t i = 0; i < sema->nmods; i++) {
         HirUnit *mu = sema->mods[i]->unit;
+        char *stem;
 
         if (!user_unit(mu, main) || unit_index(jobs, n, mu) >= 0)
             continue;
+        if (n == 64) {
+            /* The unit table is a fixed 64: say so instead of dropping the
+               remaining units, which used to fail much later as an undefined
+               symbol in the link (D-M3). */
+            fprintf(stderr, "safec: error: build: more than 64 units, which is "
+                            "the most a build supports\n");
+            rc = 2;
+            goto done;
+        }
+        stem = unit_name(srcmap_path(sema->map, mu->file));
         jobs[n].u = mu;
-        jobs[n].name = unit_name(srcmap_path(sema->map, mu->file));
+        jobs[n].name = unique_unit_name(jobs, n, srcmap_path(sema->map, mu->file), stem);
+        free(stem);
         n++;
     }
 
