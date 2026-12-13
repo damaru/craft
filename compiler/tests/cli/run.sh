@@ -128,6 +128,25 @@ expect_grep "overlong inject severity message" "$TMP/err" "invalid --inject-diag
 expect_rc "missing option argument" 2 "$SAFEC" --lint
 [ "$PARSER_OK" = 1 ] && expect_rc "no leaks" 1 "$SAFEC" --inject-diag error:E999:0:x check "$TMP/a.sc"
 
+# D-M1: a --cc that cannot be probed is a command-line error.  cc_probe
+# records E410 (with the compiler's own reason as a note) and cmd_compile
+# prints it; before, the diagnostic was dropped and the run either exited 0
+# or reported an unrelated failure later.  The exit status also carries the
+# leak check: a leak makes LeakSanitizer exit 1, and the probe used to leak
+# path/name/version on exactly this path.
+cat >"$TMP/cc-fail" <<'GREP'
+#!/bin/sh
+echo 'cc-fail: preprocessor is unavailable' >&2
+exit 1
+GREP
+chmod +x "$TMP/cc-fail"
+expect_rc "unprobeable --cc" 2 "$SAFEC" compile --cc "$TMP/cc-fail" "$TMP/a.sc"
+expect_grep "unprobeable --cc code" "$TMP/err" "E410"
+expect_grep "unprobeable --cc reason" "$TMP/err" "preprocessor is unavailable"
+expect_rc "unprobeable --cc json" 2 "$SAFEC" --json compile --cc "$TMP/cc-fail" "$TMP/a.sc"
+expect_grep "unprobeable --cc json stream" "$TMP/out" '"code":"E410"'
+expect_file "unprobeable --cc json is the only stream" "$TMP/err" ""
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"

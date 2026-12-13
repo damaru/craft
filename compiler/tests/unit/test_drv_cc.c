@@ -56,6 +56,32 @@ static bool mkcc(char *path, size_t n, int flt) {
     return true;
 }
 
+/* Fake compiler that refuses: exits 1 and explains itself on stderr. */
+static bool mkcc_fail(char *path, size_t n) {
+    const char *tmp = getenv("TMPDIR");
+    int fd;
+    FILE *f;
+
+    if (!tmp || !*tmp)
+        tmp = "/tmp";
+    snprintf(path, n, "%s/safec-ccfail-XXXXXX", tmp);
+    fd = mkstemp(path);
+    if (fd < 0)
+        return false;
+    f = fdopen(fd, "w");
+    if (!f) {
+        close(fd);
+        remove(path);
+        return false;
+    }
+    fputs("#!/bin/sh\necho 'cc-fail: not for you' >&2\nexit 1\n", f);
+    if (fclose(f) != 0 || chmod(path, 0755) != 0) {
+        remove(path);
+        return false;
+    }
+    return true;
+}
+
 static void probe_checks(SrcMap *m) {
     char path[512];
 
@@ -96,6 +122,35 @@ static void probe_checks(SrcMap *m) {
         CHECK(strstr(s, path) != NULL);
         CHECK(strstr(s, "2") != NULL);
         free(s);
+        /* A refused probe releases what it allocated: the caller reads false
+           as "no C compiler" and never frees these (D-M1). */
+        CHECK(c.path == NULL);
+        CHECK(c.name == NULL);
+        CHECK(c.version == NULL);
+        free(c.path);
+        free(c.name);
+        free(c.version);
+        diags_free(d);
+        remove(path);
+    } else {
+        CHECK(!"mkstemp fake compiler");
+    }
+
+    /* A compiler that cannot be run at all: E410, nothing leaked. */
+    if (mkcc_fail(path, sizeof path)) {
+        Diags *d = diags_new(m);
+        CcInfo c;
+        bool ok = cc_probe(path, &c, d);
+        char *s = render(d);
+
+        CHECK(!ok);
+        CHECK_EQ_INT(diags_count(d, SEV_ERROR), 1);
+        CHECK(strstr(s, "E410") != NULL);
+        CHECK(strstr(s, "not for you") != NULL);
+        free(s);
+        CHECK(c.path == NULL);
+        CHECK(c.name == NULL);
+        CHECK(c.version == NULL);
         free(c.path);
         free(c.name);
         free(c.version);
