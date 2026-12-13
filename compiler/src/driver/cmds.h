@@ -16,5 +16,9 @@ int cmd_pipeline(Session *s);                       /* load files, run the Stage
    source against a different hash.  Returns 0, or 2 after printing the
    diagnostic for an option it cannot honour. */
 int cmd_target_cfg(const Options *o, TargetCfg *tcfg);
+/* Validate the C-compiler flags the language refuses (E409) from every
+   source a flag can come from, for the commands that accept --cc-flag.
+   Returns 0, or 2 after printing the diagnostic. */
+int cmd_cc_flags_check(Session *s, const TargetCfg *tcfg);
 
 #endif

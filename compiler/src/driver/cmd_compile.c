@@ -108,6 +108,8 @@ int cmd_compile(Session *s) {
 
     if (cmd_target_cfg(o, &tcfg) != 0)
         return 2;
+    if (cmd_cc_flags_check(s, &tcfg) != 0)
+        return 2;
     memset(&cci, 0, sizeof cci);
     if (o->cc && cc_probe(o->cc, &cci, s->diags))
         have_cc = true;

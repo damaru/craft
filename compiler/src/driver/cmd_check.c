@@ -109,6 +109,8 @@ int cmd_check(Session *s) {
        item 6). */
     if (cmd_target_cfg(s->opt, &tcfg) != 0)
         return 2;
+    if (cmd_cc_flags_check(s, &tcfg) != 0)
+        return 2;
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);

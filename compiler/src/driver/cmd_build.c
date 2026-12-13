@@ -574,6 +574,12 @@ int cmd_build(Session *s) {
     }
     if (cmd_target_cfg(o, &tcfg) != 0)
         return 2;
+    /* The C flags a build hands to the compiler are checked here, before any
+       work: a build that forwarded `-ffast-math` (or `-Ofast`, which implies
+       it) let the C compiler assume no NaN and no infinities, which is
+       exactly what the emitted C relies on (Q172). */
+    if (cmd_cc_flags_check(s, &tcfg) != 0)
+        return 2;
     if (!paths_find(NULL, &paths)) {
         fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
         return 2;
