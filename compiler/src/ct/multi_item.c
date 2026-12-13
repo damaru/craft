@@ -20,6 +20,10 @@
  * item of the same expansion sees an earlier one, while the scope itself is
  * private to the expansion. */
 
+/* Fuel: an item expansion does one item's worth of work per element, and the
+ * elements come from the token tree the driver (expand_call.c) has already
+ * charged one step per node for, so this file charges nothing itself. */
+
 static void push(Sema *s, HirDefs *ds, HirDef *d) {
     HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
 
