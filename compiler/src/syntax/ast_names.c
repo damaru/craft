@@ -44,8 +44,11 @@ static const char *const capture_names[] = { "", "move", "ref", "mut" };
 static const char *const selop_names[] = { "", "op", "recv", "timeout", "cancelled", "default" };
 static const char *const quant_names[] = { "", "exists", "forall" };
 static const char *const let_names[] = { "", "const", "var" };
+/* Indexed by ParseCat, which counts PC_FILE first: 0 = file, 6 = expr, ...
+   (the leading empty entry this table had shifted every NK_WHEN category
+   name by one, so an expression-position `when` dumped as `+block`). */
 static const char *const cat_names[] = {
-    "", "file", "item", "items", "stmt", "stmts", "block", "expr", "type", "pattern", "ident",
+    "file", "item", "items", "stmt", "stmts", "block", "expr", "type", "pattern", "ident",
     "params", "args", "type-args", "constraints", "field-inits", "array-elems", "tuple-elems", "arms"
 };
 
@@ -73,7 +76,9 @@ const char *aux_name(NodeKind k, unsigned aux) {
     case NK_SELECT_ARM: return pick(selop_names, sizeof selop_names / sizeof selop_names[0], aux);
     case NK_QUANT: return pick(quant_names, sizeof quant_names / sizeof quant_names[0], aux);
     case NK_LET: return pick(let_names, sizeof let_names / sizeof let_names[0], aux);
-    case NK_WHEN: return pick(cat_names, sizeof cat_names / sizeof cat_names[0], aux);
+    /* PC_FILE is 0, so this family is indexed directly (no `0 = none`). */
+    case NK_WHEN:
+        return aux < sizeof cat_names / sizeof cat_names[0] ? cat_names[aux] : NULL;
     default: return NULL;
     }
 }

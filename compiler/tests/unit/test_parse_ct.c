@@ -11,7 +11,7 @@ int main(void) {
     CHECK_DUMP("when (true) { const a: i32 = 1; }\n", PC_FILE,
                "file\n"
                "  items:\n"
-               "    - when\n"
+               "    - when item\n"
                "      cond: bool =1\n"
                "      then: block\n"
                "        stmts:\n"
