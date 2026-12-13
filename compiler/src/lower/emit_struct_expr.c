@@ -10,12 +10,11 @@
 #include "syntax/ast.h"
 
 /* n1b: struct and union literals and struct-field access in expression
-   position.  The text builder is deliberately self-contained: emit_type.c's
-   emit_struct_lit prints HX_LOCAL/HX_DEF through lv_def_text (the raw source
-   spelling), while the emitted C declares them through emit_name (l_p, p_p),
-   so it cannot render a field value or a member base here.  Atom syntax follows
-   its compound-literal convention: a plain decimal integer, the source float
-   text, and `(-x)` for a negation. */
+   position.  This is the only renderer for a struct literal (LE-C2: the
+   separate text builder in emit_type.c that put_expr used to be is gone), so
+   a field value is rendered by the same expression dispatcher as any other
+   value.  Atom syntax follows its compound-literal convention: a plain decimal
+   integer, the source float text, and `(-x)` for a negation. */
 
 static const TyHost *host_of(const EmitCx *cx) {
     return cx && cx->tctx ? tyctx_host(cx->tctx) : NULL;

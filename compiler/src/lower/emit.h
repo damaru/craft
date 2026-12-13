@@ -45,7 +45,6 @@ typedef struct EmitCx {
     const LayoutModel *model;
     const TargetCfg *tcfg;
     Mangler *mg;
-    Sb *out;                    /* expression text sink for emit_struct_lit */
     uint32_t ntemp;             /* n12/n13: scrutinee and label counter */
     /* n20/n22: the in-process Sema (the C99 table lookup and the
        provided-unit test), and the last E600-slice message ("" when none). */
@@ -149,12 +148,6 @@ const char *emit_name(EmitCx *cx, const HirDef *d);
    assertions.  A by-value definition cycle is reported as a comment and returns
    false rather than emitting invalid C.  A no-op for units with no aggregates. */
 bool emit_type_defs(EmitCx *cx, const HirUnit *u);
-
-/* Appends the C expression for e to cx->out: a struct literal as a compound
-   literal, struct field access, tuple-field access, or an enum variant
-   construction (including a payload union).  Returns false on a construct this
-   task does not spell yet. */
-bool emit_struct_lit(EmitCx *cx, const HirExpr *e);
 
 /* n1a: enum variant construction in expression position (HK_VARIANT, or an
    HX_DEF/HX_QUAL naming a DK_VARIANT).  Returns a compound literal with the

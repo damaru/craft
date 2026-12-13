@@ -61,5 +61,5 @@ int main(void) {
   (l_p).y = ((int32_t)((uint32_t)((l_p).y) + (uint32_t)(((int32_t)3))));
   int32_t l_a[3] = { ((int32_t)4), ((int32_t)6), ((int32_t)8) };
   sc_tuple_2_i32_i32 l_t = { .f0 = ((int32_t)1), .f1 = ((int32_t)2) };
-  return ((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)((l_p).x) + (uint32_t)((l_p).y)))) + (uint32_t)((l_a)[sc_H5indexGP3i32E(((int32_t)1), 3u, "", 0u, 0u)])))) + (uint32_t)((l_t).f0)))) + (uint32_t)((l_t).f1)))) + (uint32_t)(sc_F4area(((sc_T5Shape){ .tag = (uint8_t)1, .payload = { .Circle = 3 } })))));
+  return ((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)(((int32_t)((uint32_t)((l_p).x) + (uint32_t)((l_p).y)))) + (uint32_t)((l_a)[sc_H5indexGP3i32E(((int32_t)1), 3u, "", 0u, 0u)])))) + (uint32_t)((l_t).f0)))) + (uint32_t)((l_t).f1)))) + (uint32_t)(sc_F4area(((sc_T5Shape){ .tag = (uint8_t)1, .payload = { .Circle = ((int32_t)3) } })))));
 }

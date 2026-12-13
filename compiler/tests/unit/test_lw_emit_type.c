@@ -120,10 +120,20 @@ static const HirExpr *let_init(const HirBlock *b, const TyCtx *tc, const char *n
     return NULL;
 }
 
+/* LE-C2: every expression — including a payload value or a struct-literal
+   field — is spelled by the one dispatcher, emit_text.  It returns the text,
+   so the case copies it into a buffer the eq() calls below can read. */
+static char ex_buf[512];
+
 static void expr_of(EmitCx *cx, const HirExpr *e) {
-    sb_clear(cx->out);
-    if (!emit_struct_lit(cx, e))
-        eq(NULL, "<expr>");
+    const char *s = emit_text(cx, e);
+
+    if (!s) {
+        ex_buf[0] = 0;
+        eq(s, "<expr>");
+        return;
+    }
+    snprintf(ex_buf, sizeof ex_buf, "%s", s);
 }
 
 int main(void) {
@@ -140,7 +150,6 @@ int main(void) {
     TargetCfg tcfg;
     Cw *w;
     EmitCx cx;
-    Sb out;
     char *text;
     uint32_t n = 0;
 
@@ -181,12 +190,11 @@ int main(void) {
     cw_set_model(w, &m);
     memset(&cx, 0, sizeof cx);
     cx.arena = a;
+    cx.tc = tc_for_sema(s);         /* def_text: the spelling emit_name prefixes */
     cx.tctx = tctx;
     cx.model = &m;
     cx.w = w;
     cx.mg = mg_new(a);
-    sb_init(&out);
-    cx.out = &out;
 
     outer = ctype_adt_tag(w, lv_def_type(outer_d));
     inner = ctype_adt_tag(w, lv_def_type(inner_d));
@@ -277,22 +285,22 @@ int main(void) {
         char want[400];
 
         expr_of(&cx, let_init(b, tctx, "i"));
-        snprintf(want, sizeof want, "(%s){ .a = n, .b = 2 }", inner);
-        eq(sb_str(&out), want);
+        snprintf(want, sizeof want, "((%s){ .a = p_n, .b = 2 })", inner);
+        eq(ex_buf, want);
 
         expr_of(&cx, ret_expr(mk_d));
-        snprintf(want, sizeof want, "(%s){ .inner = i, .tag = n }", outer);
-        eq(sb_str(&out), want);
+        snprintf(want, sizeof want, "((%s){ .inner = l_i, .tag = p_n })", outer);
+        eq(ex_buf, want);
     }
 
     /* ---- struct field access and tuple-field access ---- */
     {
 
         expr_of(&cx, ret_expr(sel_d));
-        eq(sb_str(&out), "((o).inner).a");
+        eq(ex_buf, "((p_o).inner).a");
 
         expr_of(&cx, ret_expr(pair_d));
-        eq(sb_str(&out), "(t).f0");
+        eq(ex_buf, "(p_t).f0");
     }
 
     /* ---- enum variant construction, with and without a payload ---- */
@@ -301,27 +309,26 @@ int main(void) {
 
         expr_of(&cx, ret_expr(circ_d));
         snprintf(want, sizeof want,
-                 "((%s){ .tag = (uint8_t)%s_Circle, .payload = { .Circle = n } })",
-                 shape, shape);
-        eq(sb_str(&out), want);
+                 "((%s){ .tag = (uint8_t)1, .payload = { .Circle = p_n } })",
+                 shape);
+        eq(ex_buf, want);
 
         expr_of(&cx, ret_expr(rect_d));
         snprintf(want, sizeof want,
-                 "((%s){ .tag = (uint8_t)%s_Rect, .payload = { .Rect = { .f0 = n, .f1 = n } } })",
-                 shape, shape);
-        eq(sb_str(&out), want);
+                 "((%s){ .tag = (uint8_t)2, .payload = { .Rect = { .f0 = p_n, .f1 = p_n } } })",
+                 shape);
+        eq(ex_buf, want);
 
         expr_of(&cx, ret_expr(dot_d));
-        snprintf(want, sizeof want, "((%s){ .tag = (uint8_t)%s_Dot })", shape, shape);
-        eq(sb_str(&out), want);
+        snprintf(want, sizeof want, "((%s){ .tag = (uint8_t)0 })", shape);
+        eq(ex_buf, want);
 
         expr_of(&cx, ret_expr(red_d));
         snprintf(want, sizeof want, "((%s)%s_Red)", color, color);
-        eq(sb_str(&out), want);
+        eq(ex_buf, want);
     }
 
     free(text);
-    sb_free(&out);
     sema_free(s);
     arena_free(a);
     TEST_MAIN_END()
