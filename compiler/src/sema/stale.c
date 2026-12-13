@@ -396,9 +396,18 @@ static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
             why_set(s, w, SW_CINC, "cinclude");
             return true;
         }
+        /* A header outside every SafeC search root is one only the C compiler
+         * resolves (`cinc_rec` writes it as root `cc`).  This compiler never
+         * opens it, so there is no hash to re-check; its identity reaches the
+         * interface through the configuration hash's `cc` key, and the
+         * declarations the include contributes come from the prelude table,
+         * not from the header.  Requiring a SafeC-path hit here made every
+         * unit with a system `cinclude` stale for ever. */
+        if (r->root_kind < 0)
+            continue;
         p = search_path(s, m, r->name, r->quoted, &root);
-        bad = !p || r->root_kind != root_kind(root) || !hash_file(p, h) ||
-              strcmp(h, r->sha) != 0;
+        bad = !p || r->root_kind != root_kind(root) || !r->sha[0] ||
+              !hash_file(p, h) || strcmp(h, r->sha) != 0;
         free(p);
         if (bad) {
             why_set(s, w, SW_CINC, r->name);

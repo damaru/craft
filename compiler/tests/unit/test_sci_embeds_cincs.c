@@ -86,7 +86,7 @@ static void test_embeds_and_cincs_are_written(void) {
            -I directory must not read back as the first one */
         CHECK(strstr(text, "(embed \"b.bin\" (root 2) (len 4096)") != NULL);
         CHECK(strstr(text, "(@cincs") != NULL);
-        CHECK(strstr(text, "(cinclude \"stdio.h\" bare (found (root std) (rel \"stdio.h\"))") != NULL);
+        CHECK(strstr(text, "(cinclude \"stdio.h\" bare (found (root cc) (rel \"stdio.h\"))") != NULL);
         /* the cinclude is not an import: it must not appear under @imports */
         CHECK(strstr(text, "(@imports)") != NULL);
         free(text);

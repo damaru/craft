@@ -691,7 +691,9 @@ static SexpNode *cinc_rec(W *w, const CincRec *r) {
 
     switch (r->root_kind) {
     case 0: root = "file"; break;
-    case -1: root = "std"; break;
+    case 1: root = "include"; break;
+    case 2: root = "std"; break;
+    case -1: root = "cc"; break;       /* resolved by the C compiler only */
     default: root = "include"; break;
     }
     fv[0] = pair(w, "root", atom(w, root));
