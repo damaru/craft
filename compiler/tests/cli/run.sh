@@ -120,6 +120,11 @@ expect_grep "missing file message" "$TMP/err" "cannot read"
 expect_rc "unknown command treated as file" 2 "$SAFEC" frobnicate "$TMP/a.sc"
 expect_rc "offset past end" 2 "$SAFEC" --inject-diag error:E105:99:x check "$TMP/a.sc"
 expect_rc "malformed inject" 2 "$SAFEC" --inject-diag nope check "$TMP/a.sc"
+# D-C2: the severity token is copied into a 64-byte stack buffer, so a longer
+# one must be rejected before the copy, exactly like the `lint` name token.
+long_sev=$(printf '%64s' '' | tr ' ' A)
+expect_rc "overlong inject severity" 2 "$SAFEC" --inject-diag "$long_sev:x" check "$TMP/a.sc"
+expect_grep "overlong inject severity message" "$TMP/err" "invalid --inject-diag"
 expect_rc "missing option argument" 2 "$SAFEC" --lint
 [ "$PARSER_OK" = 1 ] && expect_rc "no leaks" 1 "$SAFEC" --inject-diag error:E999:0:x check "$TMP/a.sc"
 

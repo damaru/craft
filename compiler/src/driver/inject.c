@@ -47,7 +47,7 @@ bool inject_parse(const char *spec, Inject *out, char *err, size_t errn) {
     char buf[64];
 
     memset(out, 0, sizeof *out);
-    if (!token(&p, &tok, &n))
+    if (!token(&p, &tok, &n) || n >= sizeof buf)
         goto bad;
     memcpy(buf, tok, n);
     buf[n] = 0;
