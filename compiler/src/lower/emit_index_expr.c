@@ -198,14 +198,24 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
 static const char *sub_cast(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const Type *to = lv_expr_type(e);
+    const Type *from_ty = lv_expr_type(lv_expr_a(e));
     const char *x, *ct, *fn;
     IntKind from, tk;
 
     x = sub(cx, lv_expr_a(e));
     if (!x)
         return NULL;
-    from = ik_of(lv_expr_type(lv_expr_a(e)));
+    from = ik_of(from_ty);
     tk = ik_of(to);
+    /* LE-C4: same rule as emit_expr.c's ex_cast -- this emitter was a copy
+       and had the same hole.  A float source into an integer target must
+       trap (language.md §4.8) instead of reaching C99 6.3.1.4p1's undefined
+       conversion. */
+    if (from == IK_COUNT && tk != IK_COUNT && is_float_ty(from_ty)) {
+        fn = chelp_f2i(w, tk, lv_ty_prim(from_ty) == P_F32);
+        if (fn)
+            return s_fmt(w, "%s(%s, \"\", 0u, 0u)", fn, x);
+    }
     if (from != IK_COUNT && tk != IK_COUNT) {
         fn = chelp_cast_int(w, from, tk);
         if (fn)

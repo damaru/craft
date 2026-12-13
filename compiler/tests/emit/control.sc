@@ -13,5 +13,8 @@ fn main() -> i32 {
     for i in 0..5 {
         s = s + i;
     }
+    for i in 0..=5 {
+        s = s + i;
+    }
     return x + w + s;
 }

@@ -9,6 +9,17 @@ static const Node *lit_node(Parser *p, NodeKind k) {
 
     switch (k) {
     case NK_INT:
+        n->name = t->sym;
+        n->val = t->val;
+        /* SY-H1: the lexer saturates an integer literal that exceeds u64 and
+           marks the token TF_BIGINT (lex_num.c).  The node's value is that
+           saturated UINT64_MAX, so without this flag the literal could not be
+           told apart from `18446744073709551615` and was silently accepted as
+           the maximum value; NF_OVERFLOW is what hir_build_expr.c copies into
+           the HIR and what sema/lit.c reports as E313. */
+        if (t->flags & TF_BIGINT)
+            n->flags |= NF_OVERFLOW;
+        break;
     case NK_FLOAT:
         n->name = t->sym;
         n->val = t->val;

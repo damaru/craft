@@ -238,14 +238,50 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
 
 /* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
    a/b and the binder def in .def.  Map it to a half-open C loop
-   `for (T x = lo; x < hi; x++)`, or `x <= hi` when the source wrote `..=`
-   (lv_expr_range_inclusive reads NF_INCL off the retained AST node). */
+   `for (T x = lo; x < hi; x++)`, or the inclusive form when the source wrote
+   `..=` (lv_expr_range_inclusive reads NF_INCL off the retained AST node).
+
+   LE-H6: two things forced this shape.  Each bound is now hoisted into a
+   local before the loop, so it is evaluated once, in source order, and a
+   mutation or a call inside `hi` cannot change the trip count of a loop that
+   is already running (the language evaluates a for-in's iterable once; see
+   §8.5's "e is evaluated once" for the iterator form, and Q81 for the
+   left-to-right order without which `lo` and `hi` would swap places here).
+   The inclusive form used to be `for (T x = lo; x <= hi; x++)`, where the
+   step overflows at `T::MAX` -- signed overflow is undefined, so the C
+   compiler may assume it never happens and drop the exit, and the wrapped
+   value keeps `x <= hi` true for a plain build as well.  An inclusive loop
+   therefore keeps the state update in the C for's third clause, where both
+   `continue` and a labelled `goto l_cont` reach it, and stops updating `x`
+   once it holds the last value:
+
+       bool t_2 = (lo <= hi);            -- the range is not empty
+       for (T x = lo; ; t_2 = (x < hi), x += t_2 ? 1 : 0) {
+           if (!t_2) break;              -- an empty range runs no body
+           <body>
+       }
+
+   `x += 1` only runs while `x < hi <= T::MAX`, so no step ever overflows, for
+   a signed, an unsigned and a `c_char` element alike.  The step has to live
+   in the third clause rather than at the end of the body: C's `continue`
+   jumps to the third clause, so a break at the end of the body would be
+   skipped by `continue` and the loop would never advance. */
+static bool for_in_bound(EmitCx *cx, const HirExpr *e, char *nm, size_t n,
+                         const char **decl) {
+    const Type *t = lv_expr_type(e);
+
+    snprintf(nm, n, "t_%u", cx->ntemp++);
+    *decl = ctype_of_decl(cx->w, t, nm);
+    return *decl != NULL;
+}
+
 static bool emit_for_in(EmitCx *cx, const HirStmt *s, const char *cont) {
     const HirDef *def = lv_stmt_def(s);
     const HirExpr *range = lv_stmt_cond(s);
     const HirExpr *lo, *hi;
-    const char *nm, *decl;
-    bool ok = true;
+    const char *nm, *decl, *lo_decl, *hi_decl;
+    char lo_nm[32], hi_nm[32];
+    bool incl, ok = true;
 
     if (!def || !range)
         return unsupported(cx, s);
@@ -257,15 +293,59 @@ static bool emit_for_in(EmitCx *cx, const HirStmt *s, const char *cont) {
     decl = ctype_of_decl(cx->w, lv_def_type(def), nm);
     if (!decl)
         return unsupported(cx, s);
+    if (!for_in_bound(cx, lo, lo_nm, sizeof lo_nm, &lo_decl) ||
+        !for_in_bound(cx, hi, hi_nm, sizeof hi_nm, &hi_decl))
+        return unsupported(cx, s);
+    incl = lv_expr_range_inclusive(range);
 
+    /* The bounds, then the loop, are one statement block so the hoisted
+       locals cannot leak past the loop. */
     ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "for (%s = ", decl);
+    cw_printf(cx->w, CW_FUNCS, "{\n");
+    cx->indent++;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "%s = ", lo_decl);
     ok = emit_expr(cx, lo) && ok;
-    cw_printf(cx->w, CW_FUNCS, "; %s %s ", nm,
-              lv_expr_range_inclusive(range) ? "<=" : "<");
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "%s = ", hi_decl);
     ok = emit_expr(cx, hi) && ok;
-    cw_printf(cx->w, CW_FUNCS, "; %s++)\n", nm);
-    return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+
+    if (!incl) {
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "for (%s = %s; %s < %s; %s++)\n", decl,
+                  lo_nm, nm, hi_nm, nm);
+        ok = block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
+    } else {
+        char more[32];
+
+        snprintf(more, sizeof more, "t_%u", cx->ntemp++);
+        cw_include(cx->w, "stdbool.h", true);
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "bool %s = (%s <= %s);\n", more, lo_nm,
+                  hi_nm);
+        ind(cx);
+        cw_printf(cx->w,
+                  CW_FUNCS,
+                  "for (%s = %s; ; %s = (%s < %s), %s += %s ? 1 : 0)\n", decl,
+                  lo_nm, more, nm, hi_nm, nm, more);
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "{\n");
+        cx->indent++;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "if (!%s)\n", more);
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%*sbreak;\n", 4, "");
+        ok = block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
+        cx->indent--;
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "}\n");
+    }
+    cx->indent--;
+    ind(cx);
+    cw_printf(cx->w, CW_FUNCS, "}\n");
+    return ok;
 }
 
 static bool emit_loop(EmitCx *cx, const HirStmt *s, const char *cont) {
