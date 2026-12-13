@@ -142,8 +142,14 @@ static void print_human(FILE *out, Diags *d, const Diag *e) {
     if (e->fix.set) {
         LineCol from = srcmap_linecol(d->m, e->fix.from);
         LineCol to = srcmap_linecol(d->m, e->fix.to);
+        /* The replacement span may belong to another file than the
+           diagnostic: a fix-it for a use of a name declared elsewhere points
+           at the declaration.  Print the path of the span, not the path of
+           the diagnostic. */
+        const char *fpath = srcmap_path(d->m, e->fix.from.file);
+
         fprintf(out, "  %s:%u:%u: fix: %s (replace %u:%u..%u:%u with \"%s\")\n",
-                path, (unsigned)from.line, (unsigned)from.col,
+                fpath, (unsigned)from.line, (unsigned)from.col,
                 e->fix.msg ? e->fix.msg : "",
                 (unsigned)from.line, (unsigned)from.col,
                 (unsigned)to.line, (unsigned)to.col,
@@ -151,15 +157,34 @@ static void print_human(FILE *out, Diags *d, const Diag *e) {
     }
 }
 
+static int cmp_ptr(const void *pa, const void *pb) {
+    const Diag *const *a = pa;
+    const Diag *const *b = pb;
+
+    return cmp(*a, *b);
+}
+
+/* Prints in source order without permuting d->v.  A DiagId is an index into
+   d->v, so sorting the array in place silently re-points every id a caller
+   saved before the print: diag_note(d, id, ...) after diags_print attached the
+   note to whichever diagnostic had moved into that slot. */
 void diags_print(Diags *d, FILE *out, bool json) {
+    const Diag **ord;
+
+    if (d->n == 0)
+        return;
+    ord = xmalloc(d->n * sizeof *ord);
+    for (size_t i = 0; i < d->n; i++)
+        ord[i] = &d->v[i];
     if (d->n > 1)
-        qsort(d->v, d->n, sizeof *d->v, cmp);
+        qsort(ord, d->n, sizeof *ord, cmp_ptr);
     for (size_t i = 0; i < d->n; i++) {
         if (json)
-            print_json(out, d, &d->v[i]);
+            print_json(out, d, ord[i]);
         else
-            print_human(out, d, &d->v[i]);
+            print_human(out, d, ord[i]);
     }
+    free((void *)ord);
 }
 
 void diags_free(Diags *d) {
