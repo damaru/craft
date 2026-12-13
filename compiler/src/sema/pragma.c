@@ -176,10 +176,14 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
 
 int pragma_item(Sema *s, HirDef *d, const Node *p) {
     const PragmaRow *row;
-    Sym name = pragma_name(p);
+    Sym name;
 
+    /* SM-H7a: `pragma_name` used to run before this guard, so a NULL pragma
+       node was dereferenced before it was checked.  The only caller passes an
+       AST pragma node, so the guard is defensive, but it has to come first. */
     if (!p || p->kind != NK_PRAGMA)
         return 0;
+    name = pragma_name(p);
     if (!name) {
         sema_diag(s, SEV_ERROR, 205, node_pos(p), 0, "malformed pragma");
         return 1;
@@ -200,7 +204,13 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                   intern_str(s->in, name, NULL));
         return 1;
     }
-    if (d) {
+    /* SM-H7c: the attribute, section and target_features paths below use `d`
+       with no NULL guard.  Reaching them with no def is not possible today
+       (the only caller has one), but the checks above do not need one, so stop
+       here instead of dereferencing nothing. */
+    if (!d)
+        return 0;
+    {
         bool fn = d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD ||
                   d->kind == DK_FOREIGN_FN;
         bool value = d->kind == DK_FN || d->kind == DK_VAR || d->kind == DK_CONST;
@@ -217,8 +227,6 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         NodeList args = pragma_args(p);
         uint64_t align = 0;
 
-        if (!d)
-            return 0;
         if (d->kind == DK_STRUCT || d->kind == DK_UNION) {
             prag = &d->as.agg.pragmas;
             alignp = &d->as.agg.align;

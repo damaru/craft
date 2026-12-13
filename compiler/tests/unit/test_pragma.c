@@ -164,6 +164,19 @@ int main(void) {
         CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
         sema_free(s);
     }
+    {
+        Sema *s = sema_new(NULL);
+        HirUnit *u = build(s, "pragma(inline) fn f() { }\n");
+        const Node *pr = (u->ast && u->ast->list.n) ? u->ast->list.v[0]->pragmas.v[0] : NULL;
+        HirDef *f = scope_lookup(u->scope, intern(s->in, "f", 1), 0, UINT32_MAX);
+
+        /* SM-H7a / SM-H7c: a missing pragma node or a missing def is refused,
+           not dereferenced. */
+        CHECK(pr != NULL);
+        CHECK_EQ_INT(pragma_item(s, NULL, pr), 0);
+        CHECK_EQ_INT(pragma_item(s, f, NULL), 0);
+        sema_free(s);
+    }
 
     TEST_MAIN_END()
 }
