@@ -5,6 +5,11 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 
+/* The expected-type form of ct_eval_expr_ct (defined below), for the callers
+ * that know the type of the position: a declaration, a `return`, a body tail.
+ * Not declared in ct_int.h: it is the interpreter's own entry point. */
+int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+
 CtCtx *ct_ctx_new(Sema *s, HirUnit *u, HirScope *sc, uint32_t seq) {
     CtCtx *cx = arena_alloc(s->arena, sizeof *cx);
 
@@ -65,7 +70,9 @@ static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
     d->state = DS_EVALUATING;
     {
         const CtVal *v = NULL;
-        int rc = ct_eval_expr_ct(cx, d->as.cnst.init, &v);
+        /* The declaration's type is the expectation the initialiser is read
+         * with, so a literal in it takes the declared primitive type. */
+        int rc = ct_eval_expr_want(cx, d->as.cnst.init, d->as.cnst.ty, &v);
 
         if (rc == 0) {
             ((HirDef *)d)->as.cnst.cval = v;
@@ -363,7 +370,49 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
     return 0;
 }
 
+/* The primitive type an expected HirTy names: `u8`...`i64`, `isize`, `usize`,
+ * and an alias whose head is one of them.  A `bool`, `char`, float, aggregate
+ * or absent expectation is not an integer type, so a literal keeps its default
+ * reading.  The names are the ones the prelude declares as DK_PRIM
+ * (prelude_prim); this is the interpreter's only need for them outside HX_CAST
+ * and the min_value/max_value fold below, which use the same table. */
+static bool prim_of_hirty(CtCtx *cx, const HirTy *t, int *bits, bool *sgn) {
+    static const struct { const char *name; int bits; bool sgn; } prims[] = {
+        { "i8", 8, true },  { "i16", 16, true }, { "i32", 32, true }, { "i64", 64, true },
+        { "isize", 64, true },
+        { "u8", 8, false }, { "u16", 16, false }, { "u32", 32, false }, { "u64", 64, false },
+        { "usize", 64, false },
+    };
+    const HirDef *d = t && t->kind == HT_NAME ? t->def : NULL;
+    const char *n;
+
+    if (d && d->kind == DK_ALIAS && d->as.alias.head)
+        d = d->as.alias.head;
+    if (!d || d->kind != DK_PRIM)
+        return false;
+    n = intern_str(cx->sema->in, d->name, NULL);
+    for (size_t i = 0; i < sizeof prims / sizeof prims[0]; i++)
+        if (strcmp(prims[i].name, n) == 0) {
+            *bits = prims[i].bits;
+            *sgn = prims[i].sgn;
+            return true;
+        }
+    return false;
+}
+
+static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out);
+
+int ct_eval_expr_want(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out);
+
 int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
+    return eval_expr(cx, e, NULL, out);
+}
+
+int ct_eval_expr_want(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out) {
+    return eval_expr(cx, e, want, out);
+}
+
+static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out) {
     if (!e) {
         *out = NULL;
         return 1;
@@ -371,9 +420,36 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (ct_step(cx, e->pos))
         return 1;
     switch (e->kind) {
-    case HX_INT:
-        *out = ctv_int(cx, (int64_t)e->lit.u.i.mag, 32, true);
+    case HX_INT: {
+        /* A literal takes the type the position expects (CT-H4): with
+         * `const D: i64 = 2147483647 + 1` both literals are i64 and the sum is
+         * 2147483648, where a hardcoded i32 gave -2147483648.  The value is
+         * masked to that type, so `const B: u8 = 200 + 100` wraps to 44 in u8
+         * arithmetic.  With no expected type the literal stays i32 -- exactly
+         * what the checker's lit_int does -- and a magnitude that does not fit
+         * is the checker's E313 to report, not the interpreter's. */
+        int bits = 32;
+        bool sgn = true;
+        uint64_t mag = e->lit.u.i.mag;
+        CtVal *r = NULL;
+
+        if (!prim_of_hirty(cx, want, &bits, &sgn)) {
+            /* No expectation.  The smallest type that holds the magnitude:
+             * i32 for an ordinary literal (so untyped compile-time code keeps
+             * the reading it had), i64 when it does not fit i32, u64 above
+             * INT64_MAX.  A literal with no expectation that the checker would
+             * reject as out of range for i32 (`E313`) therefore still has its
+             * written value here; the checker reports it where it matters. */
+            if (mag > (uint64_t)INT32_MAX) {
+                bits = 64;
+                sgn = mag <= (uint64_t)INT64_MAX;
+            }
+        }
+        if (ct_cast(cx, ctv_int(cx, (int64_t)mag, 64, false), bits, sgn, e->pos, &r))
+            return 1;
+        *out = r;
         return 0;
+    }
     case HX_BOOL:
         *out = ctv_bool(cx, e->lit.u.b);
         return 0;
@@ -551,7 +627,9 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         const CtVal *a;
         CtVal *r = NULL;
 
-        if (ct_eval_expr_ct(cx, e->a, &a))
+        /* `-2147483648` is a unary minus on a literal: the operand must be
+         * typed by the position, or the magnitude does not fit its i32. */
+        if (eval_expr(cx, e->a, want, &a))
             return 1;
         if (e->op == UN_NOT && a && a->k == CV_BOOL) {
             *out = ctv_bool(cx, !a->as.b);
@@ -562,8 +640,21 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     case HX_BINARY: {
         const CtVal *a, *b;
         CtVal *r = NULL;
+        /* A comparison or a logical operator yields bool, so the expected type
+         * says nothing about its operands; a shift takes its type from the
+         * left operand only; an arithmetic operator gives its operands the
+         * result's type. */
+        const HirTy *wa = NULL, *wb = NULL;
 
-        if (ct_eval_expr_ct(cx, e->a, &a) || ct_eval_expr_ct(cx, e->b, &b))
+        if (e->op == BIN_ADD || e->op == BIN_SUB || e->op == BIN_MUL ||
+            e->op == BIN_DIV || e->op == BIN_REM || e->op == BIN_BITAND ||
+            e->op == BIN_BITOR || e->op == BIN_BITXOR) {
+            wa = want;
+            wb = want;
+        } else if (e->op == BIN_SHL || e->op == BIN_SHR) {
+            wa = want;
+        }
+        if (eval_expr(cx, e->a, wa, &a) || eval_expr(cx, e->b, wb, &b))
             return 1;
         if (!a || !b) {
             *out = NULL;
@@ -691,7 +782,7 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             cx->trapping = true;
             return 1;
         }
-        return ct_eval_expr_ct(cx, c->as.b ? e->b : e->c, out);
+        return eval_expr(cx, c->as.b ? e->b : e->c, want, out);
     }
     case HX_BLOCK: {
         uint32_t mark = ct_bind_mark(cx);
@@ -708,7 +799,7 @@ int ct_eval_expr_ct(CtCtx *cx, const HirExpr *e, const CtVal **out) {
             cx->returned = false;
             return 0;
         }
-        rc = e->block && e->block->tail ? ct_eval_expr_ct(cx, e->block->tail, &t) : 0;
+        rc = e->block && e->block->tail ? eval_expr(cx, e->block->tail, want, &t) : 0;
         ct_bind_release(cx, mark);
         if (rc == 0)
             *out = t;

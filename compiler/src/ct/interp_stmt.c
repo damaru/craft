@@ -2,8 +2,21 @@
 
 #include "sema/sema.h"
 
+/* interp_expr.c: evaluate EXPR with WANT as the type the position expects, so
+ * a literal in it takes that primitive type (`const B: u8 = 200 + 100` wraps in
+ * u8, `return 2147483647 + 1` from an `-> i64` body is 2147483648).  Declared
+ * here rather than in ct_int.h: it is the interpreter's own entry point and no
+ * other translation unit evaluates an expression of the body. */
+int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+
 static bool truthy(const CtVal *v) {
     return v && v->k == CV_BOOL && v->as.b;
+}
+
+/* The declared result type of the `fn @`/`fn` body being interpreted, if it
+ * has one: the expectation a `return` value is read with. */
+static const HirTy *ct_fn_ret(CtCtx *cx) {
+    return cx->fn && cx->fn->as.fn.ret ? cx->fn->as.fn.ret : NULL;
 }
 
 /* Q152: a `quote` met while this block runs is written at THIS block, so the
@@ -56,7 +69,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         return 1;
     switch (st->kind) {
     case HS_LET:
-        if (st->init && ct_eval_expr_ct(cx, st->init, &v))
+        if (st->init && ct_eval_expr_want(cx, st->init, st->ty, &v))
             return 1;
         record_declared_ty(st->pat, st->ty);
         return ct_bind_pat(cx, st->pat, v);
@@ -79,7 +92,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     case HS_EXPR:
         return st->e ? ct_eval_expr_ct(cx, st->e, &v) : 0;
     case HS_RETURN:
-        if (st->e && ct_eval_expr_ct(cx, st->e, &v))
+        if (st->e && ct_eval_expr_want(cx, st->e, ct_fn_ret(cx), &v))
             return 1;
         cx->ret = v;
         cx->returned = true;

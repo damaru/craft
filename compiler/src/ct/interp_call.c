@@ -9,6 +9,10 @@
 #include "sema/scope.h"
 #include "syntax/lexer.h"
 
+/* interp_expr.c: the value of EXPR read with WANT as the type the position
+ * expects, so a literal takes that primitive type. */
+int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+
 int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Pos call,
                  const CtVal **out) {
     uint32_t mark = ct_bind_mark(cx);
@@ -22,6 +26,11 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
     }
     if (ct_frame_push(cx, fn, call))
         return 1;
+    /* The body being interpreted is FN's: `meta.type_of` types its argument
+     * with the enclosing function set (tc->fn), and a `return` inside it is
+     * read with FN's declared result type.  Without this assignment cx->fn
+     * stayed NULL for every call. */
+    cx->fn = fn;
     cx->returned = false;
     cx->ret = NULL;
     for (uint32_t i = 0; i < fn->as.fn.params.n && i < n; i++)
@@ -34,7 +43,9 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
         if (cx->returned)
             tail = cx->ret;
         else if (fn->as.fn.body && fn->as.fn.body->tail) {
-            if (ct_eval_expr_ct(cx, fn->as.fn.body->tail, &tail))
+            /* The tail is the body's value: its position expects the declared
+             * result type, so the literals in it take that type. */
+            if (ct_eval_expr_want(cx, fn->as.fn.body->tail, fn->as.fn.ret, &tail))
                 rc = 1;
         }
         /* A `fn @` whose result type is a refinement (`-> decl`, `-> stmt`,
