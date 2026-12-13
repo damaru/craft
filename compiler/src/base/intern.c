@@ -45,8 +45,13 @@ static void tab_put(uint32_t *tab, uint32_t mask, uint32_t h, uint32_t sym) {
 }
 
 static void tab_grow(Interner *in) {
-    uint32_t ncap = in->tcap * 2;
-    uint32_t *nt = xcalloc(ncap, sizeof *nt);
+    uint32_t *nt;
+    uint32_t ncap;
+
+    if (in->tcap > UINT32_MAX / 2)
+        base_alloc_too_large("intern table");   /* the slot count is uint32_t */
+    ncap = in->tcap * 2;
+    nt = base_calloc_n(ncap, sizeof *nt, "intern table");
     for (size_t s = 1; s < in->n; s++)
         tab_put(nt, ncap - 1, in->ents[s].hash, (uint32_t)s);
     free(in->tab);
@@ -65,8 +70,8 @@ Sym intern(Interner *in, const char *s, size_t n) {
     if (in->n * 4 > (size_t)in->tcap * 3)
         tab_grow(in);
     if (in->n == in->cap) {
-        in->cap *= 2;
-        in->ents = xrealloc(in->ents, in->cap * sizeof *in->ents);
+        in->cap = base_cap_grow(in->cap, in->n + 1, sizeof *in->ents, "intern entry");
+        in->ents = base_realloc_n(in->ents, in->cap, sizeof *in->ents, "intern entry");
     }
     Ent *e = &in->ents[in->n];
     e->p = arena_strndup(in->a, s, n);

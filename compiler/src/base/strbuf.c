@@ -4,12 +4,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* b->n + n + 1 is the buffer size a write of n bytes at the end needs.  It is
+   checked here because the sum itself can wrap, and a wrapped need reserves a
+   small buffer for a large memcpy. */
+static size_t sb_need(const Sb *b, size_t n, const char *what) {
+    if (b->n >= SIZE_MAX || n > SIZE_MAX - b->n - 1)
+        base_alloc_too_large(what);
+    return b->n + n + 1;
+}
+
 static void sb_reserve(Sb *b, size_t need) {
     if (need > b->cap) {
-        size_t c = b->cap ? b->cap : 16;
-        while (c < need)
-            c *= 2;
-        b->p = xrealloc(b->p, c);
+        size_t c = base_cap_grow(b->cap ? b->cap : 16, need, 1, "strbuf");
+        b->p = base_realloc_n(b->p, c, 1, "strbuf");
         b->cap = c;
     }
 }
@@ -20,13 +27,13 @@ void sb_init(Sb *b) {
 }
 
 void sb_putc(Sb *b, char c) {
-    sb_reserve(b, b->n + 2);
+    sb_reserve(b, sb_need(b, 1, "strbuf"));
     b->p[b->n++] = c;
     b->p[b->n] = 0;
 }
 
 void sb_putn(Sb *b, const char *s, size_t n) {
-    sb_reserve(b, b->n + n + 1);
+    sb_reserve(b, sb_need(b, n, "strbuf"));
     memcpy(b->p + b->n, s, n);
     b->n += n;
     b->p[b->n] = 0;
@@ -46,7 +53,7 @@ void sb_printf(Sb *b, const char *fmt, ...) {
         va_end(ap);
         return;
     }
-    sb_reserve(b, b->n + (size_t)n + 1);
+    sb_reserve(b, sb_need(b, (size_t)n, "strbuf"));
     vsnprintf(b->p + b->n, (size_t)n + 1, fmt, ap);
     va_end(ap);
     b->n += (size_t)n;

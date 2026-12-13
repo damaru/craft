@@ -22,15 +22,15 @@ SrcMap *srcmap_new(void) {
 static void lines_build(struct File *f) {
     size_t cap = 16;
 
-    f->ls = xmalloc(cap * sizeof *f->ls);
+    f->ls = base_calloc_n(cap, sizeof *f->ls, "srcmap line table");
     f->ls[0] = 0;
     f->nl = 1;
     for (size_t i = 0; i < f->len; i++) {
         if (f->text[i] != '\n')
             continue;
         if (f->nl == cap) {
-            cap *= 2;
-            f->ls = xrealloc(f->ls, cap * sizeof *f->ls);
+            cap = base_cap_grow(cap, f->nl + 1, sizeof *f->ls, "srcmap line table");
+            f->ls = base_realloc_n(f->ls, cap, sizeof *f->ls, "srcmap line table");
         }
         f->ls[f->nl++] = (uint32_t)(i + 1);
     }
@@ -46,8 +46,8 @@ FileId srcmap_add(SrcMap *m, const char *path, const char *text, size_t len) {
     }
     pl = strlen(path);
     if (m->n == m->cap) {
-        m->cap = m->cap ? m->cap * 2 : 4;
-        m->f = xrealloc(m->f, m->cap * sizeof *m->f);
+        m->cap = base_cap_grow(m->cap, m->n + 1, sizeof *m->f, "srcmap file");
+        m->f = base_realloc_n(m->f, m->cap, sizeof *m->f, "srcmap file");
     }
     f = &m->f[m->n];
     f->path = xmalloc(pl + 1);

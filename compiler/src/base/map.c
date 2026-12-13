@@ -44,7 +44,8 @@ static size_t find_slot(const Map *m, const void *key, uint64_t h,
 
 static void map_rehash(Map *m, size_t need) {
     size_t j = 0;
-    size_t icap = 8;
+    size_t want = need ? need : 1;
+    size_t icap;
 
     for (size_t i = 0; i < m->n; i++)
         if (!m->e[i].dead)
@@ -52,10 +53,14 @@ static void map_rehash(Map *m, size_t need) {
     m->n = j;
     m->live = j;
 
-    while (icap * 3 / 4 < (need ? need : 1))
-        icap *= 2;
+    /* Slots for `want` live entries at the 3/4 load factor, plus the doubling
+       to a power of two, with both steps checked: an unchecked slot count
+       wraps to a small table that then indexes out of bounds. */
+    if (want > SIZE_MAX / 4 * 3)
+        base_alloc_too_large("map index");
+    icap = base_cap_grow(8, want + (want + 2) / 3, sizeof *m->idx, "map index");
     free(m->idx);
-    m->idx = xmalloc(icap * sizeof *m->idx);
+    m->idx = base_calloc_n(icap, sizeof *m->idx, "map index");
     m->icap = icap;
     for (size_t i = 0; i < icap; i++)
         m->idx[i] = IDX_EMPTY;
@@ -133,8 +138,8 @@ void map_put(Map *m, const void *key, void *val) {
         return;
     }
     if (m->n == m->cap) {
-        m->cap = m->cap ? m->cap * 2 : 8;
-        m->e = xrealloc(m->e, m->cap * sizeof *m->e);
+        m->cap = base_cap_grow(m->cap, m->n + 1, sizeof *m->e, "map entry");
+        m->e = base_realloc_n(m->e, m->cap, sizeof *m->e, "map entry");
     }
     m->e[m->n].key = key;
     m->e[m->n].val = val;
