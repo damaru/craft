@@ -330,6 +330,38 @@ static void free_parser(Parser *p) {
     free((void *)p->close);
 }
 
+/* `pragma(dynamic)` is a file pragma (§3.1, Q101): the parser has to know it
+ * before it parses the first item, because it decides whether `list[` and
+ * `map{` are literals.  The pragma only reaches HirUnit.dynamic in sema, so
+ * the parser reads the leading token run itself.  `pragma` is contextual, so
+ * the test is on the identifier text; a `pragma(...)` with other arguments or
+ * a non-pragma first item ends the scan. */
+static bool file_pragma_dynamic(Parser *p) {
+    uint32_t i = 0;
+    bool dyn = false;
+
+    if (!p->t || p->n == 0)
+        return false;
+    while (i + 5 < p->n) {
+        const Token *w = &p->t[i];
+        const Token *a = &p->t[i + 2];
+
+        if (w->kind != TK_IDENT || w->sym != ast_words(p->ast)->pragma)
+            break;
+        if (p->t[i + 1].kind != TK_PUNCT || p->t[i + 1].id != P_LPAREN)
+            break;
+        if (a->kind != TK_IDENT || p->t[i + 3].kind != TK_PUNCT ||
+            p->t[i + 3].id != P_RPAREN)
+            break;
+        if (strcmp(node_text(p->ast, a->sym), "dynamic") == 0)
+            dyn = true;
+        i += 4;
+        if (i < p->n && p->t[i].kind == TK_PUNCT && p->t[i].id == P_SEMI)
+            i++;
+    }
+    return dyn;
+}
+
 /* ---- entry points ---------------------------------------------------- */
 
 static const ParseOpts no_opts;
@@ -358,6 +390,8 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
         return NULL;
     }
     build_close(&p);
+    if (file_pragma_dynamic(&p))
+        p.dynamic = 1;
 
     p_rec_push(&p, &top, SYNC_ITEM, UINT32_MAX);
     if (setjmp(top.jb) != 0) {
