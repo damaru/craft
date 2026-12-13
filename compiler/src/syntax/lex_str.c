@@ -32,12 +32,16 @@ static int hexval(int c) {
     return -1;
 }
 
-/* i points at the backslash; advances past the whole escape. */
-static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
+/* i points at the backslash; advances past the whole escape.  *byte is set
+ * for `\xHH`, which names one byte and not one scalar value: a str holds
+ * bytes (§4.4, Q14), so `\xff` is the byte 0xff and must not be re-encoded
+ * through the UTF-8 writer as U+00FF (SY-M3). */
+static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok, int *byte) {
     const char *t = c->text;
     size_t len = c->len, at = *i;
     char e;
 
+    *byte = 0;
     *i += 1;
     if (*i >= len) {
         lex_err(c, E_100, at, "unterminated escape");
@@ -62,6 +66,7 @@ static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok) {
         }
         *i += 2;
         *out = (unsigned)(hi * 16 + lo);
+        *byte = 1;
         return 1;
     }
     case 'u': {
@@ -116,12 +121,17 @@ size_t lex_string(LexCtx *c, size_t i) {
     i++;
     while (i < len && t[i] != '"') {
         unsigned cp;
+        int byte;
 
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (escape(c, &i, &cp, 0))
-                put_utf8(&b, cp);
+            if (escape(c, &i, &cp, 0, &byte)) {
+                if (byte)
+                    sb_putc(&b, (char)(unsigned char)cp);
+                else
+                    put_utf8(&b, cp);
+            }
             continue;
         }
         if ((unsigned char)t[i] >= 0x80) {
@@ -160,11 +170,12 @@ size_t lex_char(LexCtx *c, size_t i) {
     i++;
     while (i < len && t[i] != '\'') {
         unsigned e;
+        int byte;
 
         if (t[i] == '\n')
             break;
         if (t[i] == '\\') {
-            if (!escape(c, &i, &e, 1)) {
+            if (!escape(c, &i, &e, 1, &byte)) {
                 while (i < len && t[i] != '\'' && t[i] != '\n')
                     i++;
                 bad = true;
