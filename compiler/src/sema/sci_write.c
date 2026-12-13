@@ -614,18 +614,46 @@ static void import_sci_hash(W *w, const Module *m, char out[65]) {
  * `resolve_import`, so a cursor walks the file's own import nodes in the same
  * order.  A name that does not match (a computed path, a deduplicated
  * repeat) leaves the cursor alone and falls back to `quoted`. */
-static bool import_quoted(const HirUnit *u, const ImportRec *ir, uint32_t *cursor) {
+static bool import_quoted(const HirUnit *u, const ImportRec *ir, uint32_t *cursor,
+                          Sym *spelled) {
     const Node *file = u ? u->ast : NULL;
 
     (void)ir;
+    if (spelled)
+        *spelled = 0;
     while (file && cursor && *cursor < file->list.n) {
         const Node *n = file->list.v[(*cursor)++];
 
         if (!n || n->kind != NK_IMPORT || n->aux == IMP_CINCLUDE || !n->a)
             continue;
+        if (spelled)
+            *spelled = n->a->name;
         return n->a->kind != NK_BARE_PATH;
     }
     return true;
+}
+
+/* The written name and the resolved `rel` are the same text only when the
+   root is `file`; through `std` or an `-I` root the written name is what the
+   re-check must use, because `rel` is relative to a root that a later run may
+   construct differently.  Trust the written name only when it names this
+   module (identical, or the same last component), so that a deduplicated or
+   computed import never rewrites another module's spelling. */
+static const char *import_written(const W *w, const Module *m, Sym spelled) {
+    const char *s, *rel, *slash;
+
+    rel = m && m->rel ? m->rel : (m && m->path ? m->path : "");
+    if (!spelled)
+        return rel;
+    s = intern_str(w->s->in, spelled, NULL);
+    if (!s || !*s)
+        return rel;
+    if (strcmp(rel, s) == 0)
+        return rel;
+    slash = strrchr(rel, '/');
+    if (slash && strcmp(slash + 1, s) == 0)
+        return s;
+    return rel;
 }
 
 static SexpNode *import_rec(W *w, const ImportRec *ir, const HirUnit *u, uint32_t *cursor) {
@@ -633,12 +661,17 @@ static SexpNode *import_rec(W *w, const ImportRec *ir, const HirUnit *u, uint32_
     const Module *m = ir->mod;
     SexpNode *found;
     char hex[65];
-    bool quoted = import_quoted(u, ir, cursor);
+    Sym spelled = 0;
+    bool quoted = import_quoted(u, ir, cursor, &spelled);
 
     import_sci_hash(w, m, hex);
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "import"));
-    sn_push(&b, str(w, m && m->rel ? m->rel : (m && m->path ? m->path : "")));
+    /* The first atom is the *name as written*, because `includes_stale`
+       re-resolves it: a rel path is relative to whatever the root was when it
+       was written and may not resolve again.  The resolved root and rel stay
+       in `found` for display and for `--sci-dir`. */
+    sn_push(&b, str(w, import_written(w, m, spelled)));
     sn_push(&b, atom(w, quoted ? "quoted" : "bare"));
     if (ir->alias)
         sn_push(&b, pair(w, "alias", sym(w, ir->alias)));
