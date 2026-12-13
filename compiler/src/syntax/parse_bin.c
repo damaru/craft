@@ -84,6 +84,14 @@ static const Node *binary(Parser *p, int min) {
             p_peekn(p, 1)->id == KW_ELSE) {
             Node *n;
 
+            /* `or else` is level 11, the loosest level (§7.1), so it can only
+               be taken where `or` itself could be.  The branch used to run
+               before the `prec < min` test and continue unconditionally, so
+               the fallback bound a subexpression: `1 + 2 or else { 0 }`
+               parsed as `1 + (2 or else { 0 })` and sema then complained
+               about the operand type of `or else` (SY-H3). */
+            if (prec_of(BIN_LOR) < min)
+                break;
             p_take(p);
             p_take(p);
             n = p_node(p, NK_OR_ELSE, t);
