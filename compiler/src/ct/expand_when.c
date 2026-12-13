@@ -16,6 +16,12 @@ const Node *ct_when_branch(Sema *s, HirUnit *u, HirScope *scope, uint32_t seq,
     if (!when || when->kind != NK_WHEN || !when->a)
         return NULL;
     cx = ct_ctx_new(s, u, scope, seq);
+    /* hir_expr, not ct_hir_expr_unexpanded (CM-H6): the condition is
+       evaluated, so a `fn @` call in it is a call to run; see the note at the
+       same call in meta_assert.c.  Nothing is emitted into a context
+       mid-build: the built condition is evaluated here and dropped, and the
+       branches are ordinary AST blocks the caller splices as it already
+       does. */
     cond = hir_expr(s, scope, seq, when->a);
     if (!cond || ct_eval_expr_ct(cx, cond, &v))
         goto out;
