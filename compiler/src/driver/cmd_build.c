@@ -572,6 +572,8 @@ int cmd_build(Session *s) {
         fputs("safec: error: build: no input file\n", stderr);
         return 2;
     }
+    if (cmd_target_cfg(o, &tcfg) != 0)
+        return 2;
     if (!paths_find(NULL, &paths)) {
         fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
         return 2;
@@ -587,11 +589,6 @@ int cmd_build(Session *s) {
     so.no_rebuild = o->no_rebuild;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;
-    tcfg_host(&tcfg);
-    tcfg.debug = !o->release;
-    tcfg.test_mode = o->test_mode;
-    if (o->ptr_bits)
-        (void)tcfg_set(&tcfg, "ptr-bits", o->ptr_bits);
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);

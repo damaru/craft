@@ -2,6 +2,9 @@
 # Configuration staleness (M2c c38): each of --ptr-bits, --release, --cc and
 # --test-mode changes the configuration hash, makes an existing interface
 # stale (SW_CFG), and reverting the option makes it current again.
+# `check` and `compile` must build the same configuration: the interface one
+# writes is current for the other, and an option both cannot honour fails
+# both with the same status (D-M4).
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -59,8 +62,31 @@ exercise() { # exercise LABEL [OPTION...]
     import_run
     [ $? -eq 0 ] || fail "$label: reverting the option did not become current: $(cat "$D/r.err")"
 }
-
 exercise '--ptr-bits' --ptr-bits=32
 exercise '--release' --release
 exercise '--cc' --cc "$D/cc"
 exercise '--test-mode' --test-mode
+
+# `check` writes dep.sci too; the hash it records must be the one `compile`
+# computes, or alternating the two commands rebuilds the same interface and
+# --no-rebuild calls it stale.
+hash_now >/dev/null
+if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" check --test-mode "$D/main.sc" >"$D/c.out" 2>"$D/c.err"; then
+    fail "check --test-mode failed: $(cat "$D/c.err")"
+fi
+import_run --test-mode
+[ $? -eq 0 ] || fail "compile after check judged its interface stale: $(cat "$D/r.err")"
+if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" compile --test-mode "$D/main.sc" >"$D/b.out" 2>"$D/b.err"; then
+    fail "compile --test-mode failed: $(cat "$D/b.err")"
+fi
+sc_cmd "$SC_TIMEOUT" "$SAFEC" check --no-rebuild --test-mode "$D/main.sc" >"$D/c.out" 2>"$D/c.err"
+[ $? -eq 0 ] || fail "check after compile judged its interface stale: $(cat "$D/c.err")"
+
+# An option neither command can honour is refused by both, with status 2.
+for cmd in check compile; do
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" "$cmd" --ptr-bits 33 "$D/main.sc" >"$D/p.out" 2>"$D/p.err"
+    st=$?
+    [ "$st" -eq 2 ] || fail "$cmd --ptr-bits 33 exited $st, wanted 2: $(cat "$D/p.err")"
+    grep -q -- '--ptr-bits needs 32 or 64' "$D/p.err" ||
+        fail "$cmd --ptr-bits 33 said: $(cat "$D/p.err")"
+done
