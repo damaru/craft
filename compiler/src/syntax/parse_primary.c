@@ -233,13 +233,16 @@ const Node *p_primary(Parser *p) {
         if (t->id == P_LBRACK) {
             NodeBuf elems = { 0 };
             Node *n;
+            uint8_t saved = p->allow_assign;
 
+            p->allow_assign = 0;
             p_take(p);
             while (!p_at(p, P_RBRACK) && !p_at(p, P_DOTDOT) && p_peek(p)->kind != TK_EOF) {
                 p_buf_push(p, &elems, p_expr(p));
                 if (!p_accept(p, P_COMMA))
                     break;
             }
+            p->allow_assign = saved;
             n = p_node(p, NK_ARRAY_LIT, t);
             if (p_accept(p, P_DOTDOT))
                 n->flags |= NF_ZERO_FILL;

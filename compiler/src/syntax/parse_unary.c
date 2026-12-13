@@ -44,7 +44,13 @@ const Node *p_postfix(Parser *p) {
         }
         if (t->kind == TK_PUNCT && t->id == P_LBRACK) {
             Node *n;
+            /* The index is a subexpression: an assignment there is not the
+               one assignment a statement may make, so it must be rejected by
+               the postfix guard (E107) rather than left in the stream, where
+               it surfaced as `E114: expected ], found =` (SY-M7). */
+            uint8_t saved = p->allow_assign;
 
+            p->allow_assign = 0;
             p_take(p);
             n = p_node(p, NK_INDEX, t);
             n->a = e;
@@ -69,6 +75,7 @@ const Node *p_postfix(Parser *p) {
                 }
             }
             p_expect(p, P_RBRACK);
+            p->allow_assign = saved;
             e = p_end(p, n);
             continue;
         }
@@ -126,10 +133,13 @@ const Node *p_postfix(Parser *p) {
             while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
                 const Token *ft = p_peek(p);
                 Node *f = p_node(p, NK_FIELD_INIT, ft);
+                uint8_t saved = p->allow_assign;
 
                 f->name = p_ident(p);
                 p_expect(p, P_COLON);
+                p->allow_assign = 0;
                 f->a = p_expr(p);
+                p->allow_assign = saved;
                 p_buf_push(p, &fields, p_end(p, f));
                 if (!p_accept(p, P_COMMA))
                     break;
