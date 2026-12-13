@@ -298,14 +298,25 @@ static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *a = lv_expr_a(e);
     const Type *to = lv_expr_type(e);
+    const Type *from_ty = lv_expr_type(a);
     const char *x, *ct, *fn;
     IntKind from, tk;
 
     x = ex(cx, a);
     if (!x)
         return NULL;
-    from = ik_of(lv_expr_type(a));
+    from = ik_of(from_ty);
     tk = ik_of(to);
+    /* LE-C4: a float source into an integer target is C99 6.3.1.4p1
+       undefined when the truncated value is out of range or the value is
+       NaN, and language.md §4.8 requires a trap there.  chelp_f2i tests the
+       value first; a raw `((T)(x))` never did, because the integer-to-integer
+       helper below only guards the non-float cases. */
+    if (from == IK_COUNT && tk != IK_COUNT && is_float_ty(from_ty)) {
+        fn = chelp_f2i(w, tk, lv_ty_prim(from_ty) == P_F32);
+        if (fn)
+            return s_fmt(w, "%s(%s, \"\", 0u, 0u)", fn, x);
+    }
     if (from != IK_COUNT && tk != IK_COUNT) {
         fn = chelp_cast_int(w, from, tk);
         if (fn)
