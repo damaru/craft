@@ -24,6 +24,14 @@
 #
 #   pragma(packed)  struct P { a: u8, b: i32, c: u8 }   size 6,  align 1, b at 1
 #   pragma(align(32)) struct A { x: i32 }              size 32, align 32
+#   pragma(align(16)) union U { a: i32, b: f64 }       size 16, align 16
+#   pragma(packed)  union PU { a: i32, b: f64 }        size 8,  align 1
+#
+# The unions are a second model/emitter disagreement found while fixing the
+# contract: the emitter writes `__attribute__((packed/aligned(N)))` on a union
+# exactly as on a struct, but layout_type.c applied the attribute only on the
+# struct path, so an aligned union was modelled as 8/8 and its own layout
+# assertion rejected the C that was written for it.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
@@ -47,6 +55,12 @@ struct P { a: u8, b: i32, c: u8 }
 pragma(align(32))
 struct A { x: i32 }
 
+pragma(align(16))
+union U { a: i32, b: f64 }
+
+pragma(packed)
+union PU { a: i32, b: f64 }
+
 fn packed_ok() -> i32 {
     when (sizeof(P) == 6) { return 1; }
     return 0;
@@ -57,6 +71,16 @@ fn aligned_ok() -> i32 {
     return 0;
 }
 
+fn union_ok() -> i32 {
+    when (sizeof(U) == 16) { return 1; }
+    return 0;
+}
+
+fn packed_union_ok() -> i32 {
+    when (sizeof(PU) == 8) { return 1; }
+    return 0;
+}
+
 fn main() -> i32 {
     var p: P;
     p.a = 1;
@@ -64,8 +88,11 @@ fn main() -> i32 {
     p.c = 3;
     var a: A;
     a.x = 0;
-    if packed_ok() == 1 && aligned_ok() == 1 {
-        return (p.a as i32) + p.b + (p.c as i32) + a.x;
+    var u: U;
+    u.a = 0;
+    if packed_ok() == 1 && aligned_ok() == 1 && union_ok() == 1 &&
+        packed_union_ok() == 1 {
+        return (p.a as i32) + p.b + (p.c as i32) + a.x + u.a;
     }
     return 99;
 }
@@ -85,6 +112,17 @@ if [ -f "$TMP/build/pragma.c" ]; then
         pass "the packed struct carries __attribute__((packed))"
     else
         bad "no packed attribute in the emitted C"
+    fi
+    if grep -q 'sizeof(sc_T1U) == 16' "$TMP/build/pragma.c" &&
+        grep -q '_Alignof(sc_T1U) == 16' "$TMP/build/pragma.c"; then
+        pass "the aligned union is asserted at 16 bytes and alignment 16"
+    else
+        bad "no 16/16 layout assertion for the aligned union"
+    fi
+    if grep -q '_Alignof(sc_T2PU) == 1' "$TMP/build/pragma.c"; then
+        pass "the packed union is asserted at alignment 1"
+    else
+        bad "no alignment-1 assertion for the packed union"
     fi
     if grep -q '__attribute__((aligned(32)))' "$TMP/build/pragma.c"; then
         pass "the aligned struct carries __attribute__((aligned(32)))"

@@ -57,29 +57,66 @@ static bool fields_sz(const LayoutModel *m, const LayoutTypeOps *ops,
     return true;
 }
 
+static bool round_up(uint64_t v, uint64_t a, uint64_t *out) {
+    uint64_t r;
+
+    if (a == 0)
+        return false;
+    r = v % a;
+    if (r == 0) {
+        *out = v;
+        return true;
+    }
+    if (v > UINT64_MAX - (a - r))
+        return false;
+    *out = v + (a - r);
+    return true;
+}
+
+/* `pragma(packed)` and `pragma(align(N))` on an aggregate change what the
+   emitted C lays out: emit_type.c writes `__attribute__((packed))` and
+   `__attribute__((aligned(N)))` on the record, union or struct alike.  A
+   struct's rule lives in layout_struct; a union's did not look at the pragmas
+   at all, so `pragma(align(16))` on a union of an i32 and an f64 was modelled
+   as 8/8 while the C compiler measured 16/16 and rejected the layout
+   assertion.  Apply the same attribute here: packing drops the alignment to
+   the byte, an explicit alignment raises it, and the size rounds up to it. */
+static bool union_attr(LayoutAttr at, Layout *out) {
+    uint64_t align = out->align, size;
+
+    if (at.align && (at.align & (at.align - 1)) != 0)
+        return false;                   /* not a power of two */
+    if (at.packed)
+        align = 1;
+    if (at.align > align)
+        align = at.align;
+    if (align == 0 || !round_up(out->size, align, &size))
+        return false;
+    out->size = size;
+    out->align = align;
+    return true;
+}
+
 static bool layout_aggr(const LayoutModel *m, const LayoutTypeOps *ops,
                         const void *ty, Arena *a, bool is_union, Layout *out) {
     SzAl *it;
     size_t n;
+    LayoutAttr at = { false, 0 };
+    uint32_t prag = ops->pragmas ? ops->pragmas(ops->cx, ty) : 0;
 
     if (!fields_sz(m, ops, ty, a, &it, &n))
         return false;
-    if (is_union)
-        return layout_union(m, it, n, out);
-    {
-        LayoutAttr at = { false, 0 };
-        uint32_t prag = ops->pragmas ? ops->pragmas(ops->cx, ty) : 0;
+    at.packed = (prag & LP_PACKED) != 0;
+    if (prag & LP_ALIGN) {
+        uint64_t req = ops->align_req ? ops->align_req(ops->cx, ty) : 0;
 
-        at.packed = (prag & LP_PACKED) != 0;
-        if (prag & LP_ALIGN) {
-            uint64_t req = ops->align_req ? ops->align_req(ops->cx, ty) : 0;
-
-            if (req > UINT32_MAX)
-                return false;
-            at.align = (uint32_t)req;
-        }
-        return layout_struct(m, it, n, at, a, out);
+        if (req > UINT32_MAX)
+            return false;
+        at.align = (uint32_t)req;
     }
+    if (is_union)
+        return layout_union(m, it, n, out) && union_attr(at, out);
+    return layout_struct(m, it, n, at, a, out);
 }
 
 static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
