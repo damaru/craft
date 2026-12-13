@@ -54,10 +54,22 @@ static bool is_place(const HirExpr *e) {
     }
 }
 
+/* Whether `e` is a field or element projection reached by auto-deref of a
+   shared view: `p.f` and `p[i]` on `p: ref(...)` read through the shared
+   borrow, so an exclusive borrow of them would write through a `ref(T)`
+   (spec/borrow-checker.md §10.4, "Writing through a ref(T) borrow is error
+   E003").  The walk stops being exclusive at such a base. */
+static bool base_shared(const HirExpr *e) {
+    const Type *t = (e && e->a) ? ty_prune(e->a->ty) : NULL;
+
+    return t && t->kind == TY_REF;
+}
+
 /* Whether an exclusive borrow may be formed on the place: its root binding is
    `var`, or it is a temporary, or it is reached through an exclusive-capable
    pointer (`mut`, `own`, `gc`, a non-const raw pointer).  A `ref` operand is
-   rejected before this check by check_borrow. */
+   rejected before this check by check_borrow, and a projection that
+   auto-derefs a `ref` is rejected here. */
 static bool place_mutable(const HirExpr *e) {
     if (!e)
         return false;
@@ -67,11 +79,11 @@ static bool place_mutable(const HirExpr *e) {
     case HX_QUAL:
         return e->def && (e->def->flags & DF_MUTABLE);
     case HX_MEMBER:
-        return !is_method_value(e) && place_mutable(e->a);
+        return !is_method_value(e) && !base_shared(e) && place_mutable(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
     case HK_FIELD_TUPLE:
-        return place_mutable(e->a);
+        return !base_shared(e) && place_mutable(e->a);
     case HX_DEREF:
     case HK_DEREF_BI: {
         const Type *t = ty_prune(e->a ? e->a->ty : NULL);

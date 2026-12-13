@@ -138,9 +138,19 @@ bool tc_is_place(const HirExpr *e) {
     }
 }
 
+/* The projection `e` is reached by auto-deref of a shared view: `p.f` and
+   `p[i]` on `p: ref(...)` read through the shared borrow, so writing them is
+   E003 (spec/borrow-checker.md §10.4). */
+static bool base_shared(const HirExpr *e) {
+    const Type *t = (e && e->a) ? ty_prune(e->a->ty) : NULL;
+
+    return t && t->kind == TY_REF;
+}
+
 /* Whether an exclusive borrow or write may be formed on the place: its root
    binding is `var`, or it is reached through an exclusive-capable pointer
-   (`mut`, `own`, `gc`, a raw pointer to a non-const type). */
+   (`mut`, `own`, `gc`, a raw pointer to a non-const type).  A projection that
+   auto-derefs a `ref` is not exclusive. */
 bool tc_place_mutable(const HirExpr *e) {
     if (!e)
         return false;
@@ -150,11 +160,11 @@ bool tc_place_mutable(const HirExpr *e) {
     case HX_QUAL:
         return e->def && (e->def->flags & DF_MUTABLE);
     case HX_MEMBER:
-        return !is_method_value(e) && tc_place_mutable(e->a);
+        return !is_method_value(e) && !base_shared(e) && tc_place_mutable(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
     case HK_FIELD_TUPLE:
-        return tc_place_mutable(e->a);
+        return !base_shared(e) && tc_place_mutable(e->a);
     case HX_DEREF:
     case HK_DEREF_BI:
     case HX_UNARY: {
