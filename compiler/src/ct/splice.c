@@ -101,6 +101,19 @@ static bool cat_ok(const CtVal *v, ParseCat want) {
     return !c || w == c;
 }
 
+/* Whether a value classified as HAVE may land in a WANT position.  The same
+   rules as cat_ok, for a value whose category is the one its *first* landing
+   position gave it (a `token` off a quote carries no category of its own). */
+static bool cat_fits_cat(ParseCat have, ParseCat want) {
+    if (!have || !want)
+        return true;
+    if (have == PC_IDENT)
+        return true;                      /* an identifier fits every category */
+    if (have == PC_BLOCK && want == PC_EXPR)
+        return true;                      /* a block literal is an expression */
+    return cat_class(have) == cat_class(want);
+}
+
 static bool is_type_kind(NodeKind k) {
     switch (k) {
     case NK_PATH: case NK_TY_APP: case NK_TY_PREFIX: case NK_TY_ARRAY: case NK_TY_SLICE:
@@ -362,8 +375,6 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
         sl->name = n->name;
         sl->val = v;
         sl->want = ctx;
-    } else if (sl->bound) {
-        return true;
     }
     /* Option B: a list position re-parses the value in its own grammar, so the
      * category stamped on the value by the quote (or the argument) it came
@@ -371,14 +382,50 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
      * expression and a statement, and PC_IDENT fits every category -- while
      * the position knows exactly which grammar it needs.  Everywhere else the
      * stamp still decides, and a mismatch is E604. */
-    if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN))
+    if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN)) {
+        /* The same list spliced a second time in another list position is the
+         * same list: nothing to re-derive, the substitution clones it. */
+        if (sl->bound)
+            return true;
         return bind_list(sc, sl, listpos, n);
+    }
+    /* Every other position takes one node.  A splice that already landed in a
+     * list position is a *sequence* here, and the substitution would silently
+     * take its first element and drop the rest; a value that landed as one
+     * node is checked again against this position's category, because the
+     * first position only proves that *it* accepted the fragment (CM-H4). */
+    if (sl->bound) {
+        uint32_t nel = sl->list.n ? sl->list.n : (sl->node ? 1u : 0u);
+        ParseCat have;
+
+        if (nel != 1) {
+            sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
+                      "splice `$%s` holds %u elements but this position takes one",
+                      name, nel);
+            return false;
+        }
+        /* A `token` off a quote carries no category of its own: it took the
+           one its first landing position asked for, and a second position
+           must agree with that one. */
+        have = val_cat(sl->val);
+        if (have == 0)
+            have = sl->want;
+        if (!cat_fits_cat(have, ctx)) {
+            sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
+                      "splice `$%s` landed in %s position and cannot be spliced "
+                      "a second time as %s",
+                      name, cat_desc(have), cat_desc(ctx));
+            return false;
+        }
+    }
     if (!cat_ok(sl->val, ctx)) {
         sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
                   "splice `$%s` expects %s but the binding is %s",
                   name, cat_desc(ctx), cat_desc(val_cat(sl->val)));
         return false;
     }
+    if (sl->bound)
+        return true;
     if (!bind_value(sc, sl, ctx))
         return false;
     sl->bound = true;
