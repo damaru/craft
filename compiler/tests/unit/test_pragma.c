@@ -105,13 +105,36 @@ int main(void) {
     }
     {
         Sema *s = sema_new(NULL);
+        HirUnit *u = build(s, "pragma(target_features(\"sse2\", \"avx\")) fn f() { }\n");
 
-        build(s, "pragma(target_features(\"sse2\", \"avx\")) fn f() { }\n");
         CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 0);
         {
-            HirUnit *u = NULL;
-            (void)u;
+            HirDef *f = scope_lookup(u->scope, intern(s->in, "f", 1), 0, UINT32_MAX);
+
+            CHECK(f && f->attrs.nfeatures == 2);
+            CHECK(f && f->attrs.features != NULL);
+            CHECK(f && strcmp(intern_str(s->in, f->attrs.features[0], NULL), "sse2") == 0);
+            CHECK(f && strcmp(intern_str(s->in, f->attrs.features[1], NULL), "avx") == 0);
         }
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        /* §3.1: a pragma written twice for one target is E207.  The second
+           one used to continue at the old nfeatures while holding a freshly
+           allocated array, writing past its end. */
+        build(s, "pragma(target_features(\"a\", \"b\"))\n"
+                 "pragma(target_features(\"c\", \"d\"))\n"
+                 "fn f() { }\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
+        sema_free(s);
+    }
+    {
+        Sema *s = sema_new(NULL);
+
+        build(s, "pragma(section(\".a\")) pragma(section(\".b\")) const N: i32 = 1;\n");
+        CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);     /* E207 duplicate */
         sema_free(s);
     }
 

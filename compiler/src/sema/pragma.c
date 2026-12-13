@@ -258,6 +258,15 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         NodeList args = pragma_args(p);
         const char *sec = args.n == 1 ? arg_string(s, args.v[0]) : NULL;
 
+        /* §3.1: "A pragma written twice for one target is an error" (E207).
+           `section` has attr 0 in the table, so the duplicate check of the
+           row->attr branch never saw it and the second one silently replaced
+           the first.  A set section is this pragma's only marker. */
+        if (d->attrs.section) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
         if (!sec) {
             bad_args(s, name, p);
             return 1;
@@ -267,12 +276,20 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
     }
     if (strcmp(intern_str(s->in, name, NULL), "target_features") == 0) {
         NodeList args = pragma_args(p);
+        Sym *feat;
 
+        /* Same E207 rule: `target_features` also has attr 0, so it needs its
+           own marker, and the features array is the one it sets. */
+        if (d->attrs.features) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
         if (!args.n) {
             bad_args(s, name, p);
             return 1;
         }
-        d->attrs.features = arena_alloc(s->arena, args.n * sizeof *d->attrs.features);
+        feat = arena_alloc(s->arena, args.n * sizeof *feat);
         for (uint32_t i = 0; i < args.n; i++) {
             const char *f = arg_string(s, args.v[i]);
 
@@ -280,8 +297,18 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                 bad_args(s, name, p);
                 return 1;
             }
-            d->attrs.features[d->attrs.nfeatures++] = intern(s->in, f, strlen(f));
+            /* Fill the new block at its own indices.  The loop used to index
+               with d->attrs.nfeatures, which a previous pragma had already
+               advanced, so a second pragma wrote past the end of the block it
+               had just allocated: ASan reports a heap-buffer-overflow at the
+               store below for a large argument list, and the arena's rounding
+               hides it for a small one.  nfeatures is published once, after
+               the loop, so a rejected argument list also leaves no
+               half-filled array behind. */
+            feat[i] = intern(s->in, f, strlen(f));
         }
+        d->attrs.features = feat;
+        d->attrs.nfeatures = args.n;
         return 0;
     }
     if (pragma_args(p).n) {
