@@ -287,15 +287,29 @@ mode    safec invocation for FILE                                ok_ means
 parse   safec --json --parse-only FILE                           exit 0, no error/warning beyond // warn:
 check   safec --json check FILE                                  same
 typeck  safec --json check FILE (no --stop-after, so M3 runs)    same
-compile safec --json compile FILE (output into the temp dir)     same, and the generated C compiles with $CC -std=c99 -Wall -Wextra -pedantic -Werror -c
+compile safec --json build FILE --emit-only --emit-c             same, and the generated C
+        --build-dir TMP/c                                       compiles with $CC -std=c11
+                                                                -Wall -Wextra -pedantic
+                                                                -Wno-unknown-pragmas -Werror
+                                                                -I RUNTIME -c
 run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; exit = // exit: (default 0); stdout = // run: lines
 ```
 
 - The `parse`, `check` and `typeck` spellings come from M1/M2/M3; `typeck` is
   `check` without `--stop-after`, kept as its own name so a test can say which
-  stage it is about. The `compile` and `run`
-  command lines are provisional until M6 fixes the real ones in `mode.sh`;
-  this document's table is updated by that task.
+  stage it is about.
+- `compile` asks `build` for the C, not `compile`: `safec compile` writes the
+  unit's `.sci` interface for other units (`cmd_compile.c`) and never emits C,
+  so the older `compile FILE -o OUT` spelling produced no file and the C
+  compiler was handed a missing input. `build --emit-only --emit-c` writes one
+  C file per unit into `--build-dir` and prints each path on stdout; `c.out`
+  keeps only the NDJSON diagnostic records, and every emitted file is compiled.
+  A clean build that emitted no C fails the test, so this cannot regress to a
+  silently skipped C compiler. The C flags mirror `build`'s own:
+  `-std=c11` (the emitted C spells `_Alignof` and repeats a typedef, which
+  `-std=c99 -pedantic` rejects) and `-Wno-unknown-pragmas` (the file's leading
+  `#pragma STDC FP_CONTRACT ON`); `RUNTIME` is the compiler's `runtime/`
+  directory, which holds `safec_trap.h` and `safec_str.h`.
 - Sanitizer flags reach the C compiler through `SAFEC_CFLAGS` (§10); the
   runner never adds sanitizer flags itself.
 - `// dump: KIND` (§13) changes the invocation: the runner runs

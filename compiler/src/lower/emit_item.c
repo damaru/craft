@@ -249,6 +249,10 @@ static bool emit_fn(EmitCx *cx, const HirDef *d, bool entry) {
         cw_printf(w, CW_FUNCS, "%*sreturn 0;\n", cx->indent * 2, "");
     cx->indent--;
     cw_printf(w, CW_FUNCS, "}\n");
+    if (!ok && cx->err[0] == 0)
+        snprintf(cx->err, sizeof cx->err,
+                 "E600-slice: function '%s' has a statement that is not "
+                 "lowerable yet", def_text(cx, d));
     return ok;
 }
 
