@@ -33,12 +33,16 @@ bad() {
 }
 
 cat >"$TMP/pa.sc" <<'EOF'
-var i: i32 = 5;
+// `i` is a `const`: borrowing a `var` global is itself unsafe (§6.4, E401),
+// and a file-scope initialiser cannot sit in an `unsafe` block.
+const i: i32 = 5;
 var a: [2]ptr i32 = [(&i) as ptr i32, (&i) as ptr i32];
 var n: [2]ptr i32 = [null, null];
 
 fn main() -> i32 {
-    if a[0] == a[1] && n[0] == n[1] { return 0; }
+    var eq: bool = false;
+    unsafe { eq = a[0] == a[1] && n[0] == n[1]; }   // reading `a`/`n` (§6.4)
+    if eq { return 0; }
     return 1;
 }
 EOF

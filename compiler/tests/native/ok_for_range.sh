@@ -35,8 +35,11 @@ use io = cinclude("stdio.h");
 var calls: i32 = 0;
 
 fn bound() -> i32 {
-    calls = calls + 1;
-    return 3;
+    // `calls` is a `var` global: reading and writing it is unsafe (§6.4).
+    unsafe {
+        calls = calls + 1;
+        return 3;
+    }
 }
 
 fn main() -> i32 {
@@ -44,7 +47,9 @@ fn main() -> i32 {
     for i in 0..bound() {
         s = s + 1;
     }
-    io.printf("%d %d ", s, calls);
+    var c: i32 = 0;
+    unsafe { c = calls; }
+    io.printf("%d %d ", s, c);
 
     /* The inclusive form at the maximum value: exactly one iteration, and no
        step past it. */
