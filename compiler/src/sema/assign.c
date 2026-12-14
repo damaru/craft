@@ -51,8 +51,29 @@ static bool err_not_place(Tc *tc, Pos at) {
     return false;
 }
 
-static bool err_immutable(Tc *tc, Pos at) {
-    (void)tc_err(tc, at, E_003, "cannot assign to an immutable binding");
+/* §9.1: a parameter is immutable unless marked `var`, and §6.1 makes a
+   `const` binding immutable.  The write may reach the binding through a
+   field or an element projection (`s.x = 1`), and the subject of the error
+   is the binding that is not mutable — naming the projected field instead
+   (as resolving `s.x` to the field declaration once did) sent the reader to
+   the struct declaration (ISS-191 row 3).  Name the root binding and say
+   what makes it immutable. */
+static bool err_immutable(Tc *tc, Pos at, const HirDef *d) {
+    const char *hint, *name;
+
+    if (!d || !d->name) {
+        (void)tc_err(tc, at, E_003, "cannot assign to an immutable binding");
+        return false;
+    }
+    if (d->kind == DK_PARAM)
+        hint = "a parameter is immutable unless it is declared `var`";
+    else if (d->kind == DK_CONST)
+        hint = "a `const` is immutable";
+    else
+        hint = "the binding is not declared `var`";
+    name = tyctx_sym_str(tc->tctx, d->name);
+    (void)tc_err(tc, at, E_003, "cannot assign to or through '%s': %s", name,
+                 hint);
     return false;
 }
 
@@ -73,6 +94,26 @@ static bool err_const_ptr(Tc *tc, Pos at) {
 static bool err_ptr_unsafe(Tc *tc, Pos at) {
     (void)tc_err(tc, at, E_400,
                  "a write through a raw pointer requires `unsafe`");
+    return false;
+}
+
+/* §11.4: a `gc(T)` handle is `Copy` and handles alias at run time, so safe
+   code may form only shared borrows of it, and "checked mutation of
+   GC-managed data goes through a cell ... or through `unsafe`".  A direct
+   write to the pointee is therefore the unchecked route: not a binding
+   question (`var g: gc(T)` changes nothing, because the binding is never
+   assigned and the handle is shared), and not a deep-`const` question
+   either; it is an unsafe operation outside `unsafe`, which §12.4 makes
+   E400, exactly as a write through a raw pointer is.  A cell is the checked
+   spelling.  ISS-191 row 1. */
+static bool err_gc_unsafe(Tc *tc, Pos at, const Type *t) {
+    char ts[192];
+
+    ty_str_buf(tc->tctx, t, ts, sizeof ts);
+    (void)tc_err(tc, at, E_400,
+                 "a write through a '%s' handle requires `unsafe`; checked "
+                 "mutation of GC-managed data goes through a cell "
+                 "(`Cell`/`RefCell`)", ts);
     return false;
 }
 
@@ -221,13 +262,18 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
             return err_own_deep_const(tc, at, t);
         return place_ok(tc, base, at);
     case TY_MUT:
-    case TY_GC:
     case TY_PARAM:
-        /* A `gc(T)` handle is `Copy` and its pointee is reachable through
-           several handles, so mutability is not a property of the binding and
-           §10.1's deep `const` does not apply; §11.4 sends safe mutation of
-           GC-managed data through a cell, and a direct write here is an open
-           issue of its own (ISS-174 report), not something this fix changes. */
+        /* An exclusive view (`mut`) is a place whatever holds it, and an
+           unsubstituted parameter keeps its own row. */
+        return true;
+    case TY_GC:
+        /* Not the `own` answer and not a binding question: a `gc(T)` handle
+           is `Copy`, aliases at run time, and §11.4 makes safe mutation of
+           its pointee go through a cell, with `unsafe` the only direct
+           route.  So the write is an unsafe operation outside `unsafe`
+           (§12.4), whether the binding is `var` or not. */
+        if (!tc->in_unsafe)
+            return err_gc_unsafe(tc, at, t);
         return true;
     default:
         return place_ok(tc, base, at);
@@ -242,9 +288,9 @@ static bool place_ok(Tc *tc, const HirExpr *e, Pos at) {
     case HX_DEF:
     case HX_QUAL:
         if (!e->def || e->def->kind == DK_CONST)
-            return err_immutable(tc, at);
+            return err_immutable(tc, at, e->def);
         if (!(e->def->flags & DF_MUTABLE))
-            return err_immutable(tc, at);
+            return err_immutable(tc, at, e->def);
         return true;
     case HX_MEMBER:
         if (e->def && e->def->kind == DK_METHOD)

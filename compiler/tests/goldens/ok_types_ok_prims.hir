@@ -21,4 +21,4 @@ struct P
   t : c_longlong
   u : c_ulonglong
 fn f(p: P, s: str(_)) -> c_int
-  return (qual p) : c_int
+  return (member (local p copy) : P p) : c_int

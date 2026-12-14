@@ -4,6 +4,13 @@
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
 
+/* ct/interp_expr.c: records a function-local `const`'s initialiser so the
+   compile-time evaluator can fold it when a type names the binding, for
+   example an array length (ISS-167).  Declared here rather than in a header
+   because the interpreter owns the registry and no other caller needs it. */
+void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
+                             const HirTy *ty);
+
 /* M3b B22: blocks, bindings and the statement kinds whose typing needs no
    other construct.  Assignment, loops, `if` and local items are registered by
    later tasks in the statement row tables; their rows report E399 until then.
@@ -234,10 +241,15 @@ static void bind_simple(Tc *tc, HirStmt *st, const Type *t) {
     d->ty = t;
     p->ty = t;   /* the dump and later passes read the pattern's type */
     d->as.local.ty = st->ty;
-    if (mut)
+    if (mut) {
         d->flags |= DF_MUTABLE;
-    else
+    } else {
         d->flags &= ~(uint32_t)DF_MUTABLE;
+        /* A function-local `const` (the only immutable local: `let` is not a
+           keyword) is a compile-time name when a type uses it, exactly as an
+           item-level const is (§4.3, §6.1; ISS-167). */
+        ct_local_const_register(tc->sema, d, st->init, st->ty);
+    }
     tc_scope_bind(tc, d);
 }
 

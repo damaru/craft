@@ -280,10 +280,15 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, HX_MEMBER, n);
         e->name = n->name;
         e->a = base;
+        /* A field reached through the base is a place projection, not a
+           qualified name: keeping it an HX_MEMBER keeps the base, so the
+           assignment checker can name the binding a write goes through
+           instead of the field declaration (ISS-191). */
         if (base && (base->kind == HX_DEF || base->kind == HX_QUAL) && base->def) {
             ResolvedPath rp;
 
-            if (resolve_member(s, base->def, n->name, node_pos(n), &rp) == 0) {
+            if (resolve_member(s, base->def, n->name, node_pos(n), &rp) == 0 &&
+                rp.def && rp.def->kind != DK_FIELD) {
                 e->kind = HX_QUAL;
                 e->def = rp.def;
                 e->via_alias = rp.via_alias;
@@ -292,7 +297,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
             HirTy *ty = base->def->as.local.ty;
             HirDef *m = res_assoc(s, ty, n->name);
 
-            if (m) {
+            if (m && m->kind != DK_FIELD) {
                 e->kind = HX_QUAL;
                 e->def = m;
             }

@@ -580,8 +580,11 @@ static int szof(Sema *s, HirUnit *u, Pos at, const HirTy *ty, uint64_t *out,
     if (!s || !ty || !out)
         return 1;
     /* A meta query (`type_of`, `underlying_of`) hands back a resolved Type
-       with no HirTy shape; lay that out through the type layer. */
-    if (ty->kind == HT_NAME && !ty->def && ty->ty)
+       with no HirTy shape; lay that out through the type layer.  So does a
+       `typeof` the type elaborator has already resolved (ISS-167: the spec's
+       `const N: usize = sizeof(typeof(x));` spelling, which otherwise failed
+       here with E601 even at item level). */
+    if ((ty->kind == HT_TYPEOF || ty->kind == HT_NAME) && !ty->def && ty->ty)
         return szof_resolved(s, u, at, ty->ty, out, align);
     if (abstract_ty(s, ty, 0))
         return fail_abstract(s, at, ty, form);

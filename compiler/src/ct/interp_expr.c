@@ -56,6 +56,76 @@ const CtVal *ct_lookup(CtCtx *cx, HirDef *d) {
     return NULL;
 }
 
+/* ISS-167: a function-local `const` is a `DK_LOCAL` binding whose
+ * initialiser lives on the enclosing `const` statement, not on the def (a
+ * local has no `as.cnst`).  An array length is "a constant" in the term
+ * language of `[N]T` (language.md §4.3), and §4.3's `typeof` bullet names
+ * `const N: usize = sizeof(typeof(x));` as the spelling for an extent, so a
+ * length that names such a binding must fold exactly as an item-level
+ * `const` does (eval_const_def above).  The checker registers the
+ * initialiser when it binds the local (sema/stmt.c,
+ * bind_simple); the evaluator folds it on demand, once, and caches the
+ * value.  A binding that is `var` is never registered: its value is not a
+ * compile-time constant. */
+typedef struct LocalConst {
+    const HirExpr *init;
+    const HirTy *ty;                 /* the declaration's annotation */
+    const CtVal *cval;               /* folded value, once known */
+    bool evaluating;                 /* a cycle guard, as DS_EVALUATING is */
+} LocalConst;
+
+/* Called with a local's def and its `const` statement.  Idempotent, and
+ * harmless for anything that is not an immutable local with an initialiser. */
+void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
+                             const HirTy *ty) {
+    LocalConst *lc;
+
+    if (!s || !d || !init || d->kind != DK_LOCAL || (d->flags & DF_MUTABLE) ||
+        d->ext)
+        return;
+    lc = arena_alloc(s->arena, sizeof *lc);
+    lc->init = init;
+    lc->ty = ty;
+    d->ext = lc;
+}
+
+/* The value of a registered local `const`, or 1 when the def is not one.
+ * Evaluating its initialiser needs the owning unit for layout checks
+ * (`sizeof` records one), and an array length is elaborated outside any
+ * compile-time context, so the unit is lent to the context for the call. */
+static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
+    LocalConst *lc = d ? (LocalConst *)d->ext : NULL;
+    const CtVal *v = NULL;
+    HirUnit *u0;
+    int rc;
+
+    if (!lc || !lc->init)
+        return 1;
+    if (lc->cval) {
+        *out = lc->cval;
+        return 0;
+    }
+    if (lc->evaluating) {
+        sema_diag(cx->sema, SEV_ERROR, 606, d->pos, 0,
+                  "constant '%s' depends on itself",
+                  intern_str(cx->sema->in, d->name, NULL));
+        cx->trapping = true;
+        return 1;
+    }
+    lc->evaluating = true;
+    u0 = cx->unit;
+    if (!cx->unit && d->unit)
+        cx->unit = d->unit;
+    rc = ct_eval_expr_want(cx, lc->init, lc->ty, &v);
+    cx->unit = u0;
+    lc->evaluating = false;
+    if (rc != 0)
+        return 1;
+    lc->cval = v;
+    *out = v;
+    return 0;
+}
+
 static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
     if (d->state == DS_VALUE_DONE || d->as.cnst.cval) {
         *out = d->as.cnst.cval;
@@ -571,6 +641,11 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         }
         if (e->def && e->def->kind == DK_CONST)
             return eval_const_def(cx, e->def, out);
+        /* A function-local `const` (ISS-167): a registered DK_LOCAL folds
+         * exactly as the item-level case above. */
+        if (e->def && e->def->kind == DK_LOCAL &&
+            eval_local_const(cx, e->def, out) == 0)
+            return 0;
         if (eval_name_value(cx, e, out))
             return 0;
         sema_diag(cx->sema, SEV_ERROR, 511, e->pos, 0, "'%s' has no compile-time value",

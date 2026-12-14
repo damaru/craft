@@ -58,6 +58,21 @@ static const Type *err_shared(Tc *tc, Pos at, const Type *t) {
                   "cannot write through a shared reference of type '%s'", ts);
 }
 
+/* §11.4, the rule assign.c's base_ok applies to a plain place: a `gc(T)`
+   handle is `Copy` and shared, checked mutation goes through a cell, and a
+   direct write is the `unsafe` route.  An index or member write through a
+   handle is the same write, so it is the same E400 outside `unsafe`
+   (§12.4).  ISS-191. */
+static const Type *err_gc_unsafe(Tc *tc, Pos at, const Type *t) {
+    char ts[192];
+
+    ty_str_buf(tc->tctx, t, ts, sizeof ts);
+    return tc_err(tc, at, E_400,
+                  "a write through a '%s' handle requires `unsafe`; checked "
+                  "mutation of GC-managed data goes through a cell "
+                  "(`Cell`/`RefCell`)", ts);
+}
+
 static const Type *err_const_ptr(Tc *tc, Pos at) {
     return tc_err(tc, at, E_003, "cannot write through a 'ptr(const(T))'");
 }
@@ -74,7 +89,8 @@ static const Type *no_compound(Tc *tc, Pos at, const Type *T, const Type *K) {
 
 /* Whether a write may land in the base of the index target, following the
    same place rules as assign.c: the root binding must be `var`, or the base
-   must be reached through a `mut`, `own`, `gc` or non-const raw pointer. */
+   must be reached through a `mut` or `own` place, a non-const raw pointer
+   (inside `unsafe`), or a `gc` handle (inside `unsafe`, §11.4). */
 static bool base_write(Tc *tc, const HirExpr *base, Pos at);
 
 static bool place_write(Tc *tc, const HirExpr *e, Pos at) {
@@ -134,8 +150,15 @@ static bool base_write(Tc *tc, const HirExpr *base, Pos at) {
     case TY_OWN:
         return place_write(tc, base, at);
     case TY_MUT:
-    case TY_GC:
     case TY_PARAM:
+        return true;
+    case TY_GC:
+        /* Same rule as assign.c's base_ok: the pointee of a gc handle is
+           shared and its direct mutation is the `unsafe` route (§11.4). */
+        if (!tc->in_unsafe) {
+            (void)err_gc_unsafe(tc, at, t);
+            return false;
+        }
         return true;
     default:
         return place_write(tc, base, at);
