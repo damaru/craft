@@ -1,5 +1,6 @@
 #include "lower/emit.h"
 
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,6 +139,165 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
     return nm;
 }
 
+/* ISS-179: an array-typed function result or parameter is spelled with a box
+   struct, `typedef struct { T d[N]; } sc_arrw_arrN_T;`.  A C function cannot
+   return an array (`int32_t [16] f(void)` is a syntax error) and an array
+   parameter decays to a pointer, so the box gives the array a C type that can
+   be assigned, passed and returned by value.  Its only member is the array
+   itself, so its size, alignment and element offsets are exactly the array's:
+   the layout model is untouched.  Raw C arrays stay the representation of
+   every array local, field, element and global, so only the boundary of a
+   function converts, and only when a signature names the array type. */
+static const char *box_suffix(Cw *w, const Type *t) {
+    uint64_t n = 0;
+    uint32_t i;
+    const char *acc;
+
+    if (t == NULL)
+        return "x";
+    switch (lv_ty_kind(t)) {
+    case TY_PRIM:
+        return prim_name(lv_ty_prim(t));
+    case TY_STR:
+        return "str";
+    case TY_PTR:
+        return s_fmt(w, "ptr_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_CONST:
+        return s_fmt(w, "const_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_REF:
+        return s_fmt(w, "ref_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_MUT:
+        return s_fmt(w, "mut_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_OWN:
+        return s_fmt(w, "own_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_GC:
+        return s_fmt(w, "gc_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_ARRAY:
+        if (!lv_ty_len_val(t, &n))
+            n = 0;
+        return s_fmt(w, "arr%" PRIu64 "_%s", n, box_suffix(w, lv_ty_elem(t)));
+    case TY_SLICE:
+        return s_fmt(w, "slice_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_SLICE_MUT:
+        return s_fmt(w, "slicemut_%s", box_suffix(w, lv_ty_elem(t)));
+    case TY_TUPLE:
+        acc = s_fmt(w, "tuple%u", lv_ty_tuple_n(t));
+        for (i = 0; i < lv_ty_tuple_n(t); i++)
+            acc = s_fmt(w, "%s_%s", acc, box_suffix(w, lv_ty_tuple_at(t, i)));
+        return acc;
+    case TY_FN:
+        acc = s_fmt(w, "fn%u", lv_ty_fn_nparams(t));
+        for (i = 0; i < lv_ty_fn_nparams(t); i++)
+            acc = s_fmt(w, "%s_%s", acc, box_suffix(w, lv_ty_fn_param(t, i)));
+        return s_fmt(w, "%s_ret_%s", acc, box_suffix(w, lv_ty_fn_result(t)));
+    case TY_ADT: {
+        const char *tag = ctype_adt_tag(w, t);
+
+        return tag ? tag : s_fmt(w, "adt%u", t->id);
+    }
+    default:
+        return s_fmt(w, "k%u", (unsigned)lv_ty_kind(t));
+    }
+}
+
+/* The box typedef for an array type, emitted on first use.  Returns the
+   typedef name, or NULL when the array's C declaration cannot be spelled. */
+const char *emit_array_box(EmitCx *cx, const Type *t) {
+    Cw *w;
+    const char *decl, *name;
+
+    if (cx == NULL || cx->w == NULL || t == NULL ||
+        lv_ty_kind(t) != TY_ARRAY)
+        return NULL;
+    w = cx->w;
+    decl = ctype_of_decl(w, t, "d");
+    if (decl == NULL)
+        return NULL;
+    name = s_fmt(w, "sc_arrw_%s", box_suffix(w, t));
+    if (!cw_once(w, name))
+        return name;
+    cw_printf(w, CW_TYPES, "typedef struct { %s; } %s;\n", decl, name);
+    return name;
+}
+
+/* The two byte-copy helpers of a box, each emitted only where a use asks for
+   it.  They are emitted separately because clang's -Wunused-function warns
+   about a static inline that is never called, and the translated-test runner
+   turns warnings into errors: a prototype that only boxes a parameter needs
+   neither helper, a result needs only `wrap`, an assignment only `store`.
+   Copying the object representation through `unsigned char` is what C99
+   defines for any object, works recursively for nested arrays and structs,
+   and needs no <string.h> (the generated C stays within the freestanding
+   headers). */
+static const char *array_helper(EmitCx *cx, const Type *t, bool wrap) {
+    Cw *w;
+    const char *name, *fn;
+
+    name = emit_array_box(cx, t);
+    if (name == NULL)
+        return NULL;
+    w = cx->w;
+    fn = s_fmt(w, "%s_%s", name, wrap ? "wrap" : "store");
+    if (!cw_once(w, fn))
+        return fn;
+    if (wrap)
+        cw_printf(w, CW_HELPERS,
+                  "static inline %s %s(const void *src)\n"
+                  "{\n"
+                  "    %s r;\n"
+                  "    unsigned char *d = (unsigned char *)&r;\n"
+                  "    const unsigned char *s = (const unsigned char *)src;\n"
+                  "    size_t i;\n"
+                  "    for (i = 0; i < sizeof r; i++)\n"
+                  "        d[i] = s[i];\n"
+                  "    return r;\n"
+                  "}\n\n",
+                  name, fn, name);
+    else
+        cw_printf(w, CW_HELPERS,
+                  "static inline void %s(void *dst, const void *src)\n"
+                  "{\n"
+                  "    unsigned char *d = (unsigned char *)dst;\n"
+                  "    const unsigned char *s = (const unsigned char *)src;\n"
+                  "    size_t i;\n"
+                  "    for (i = 0; i < sizeof(%s); i++)\n"
+                  "        d[i] = s[i];\n"
+                  "}\n\n",
+                  fn, name);
+    return fn;
+}
+
+const char *emit_array_wrap_fn(EmitCx *cx, const Type *t) {
+    return array_helper(cx, t, true);
+}
+
+const char *emit_array_store_fn(EmitCx *cx, const Type *t) {
+    return array_helper(cx, t, false);
+}
+
+/* The wrapped-value expression text for an array-typed argument. */
+const char *emit_array_wrap(EmitCx *cx, const Type *t, const char *arr) {
+    const char *fn = emit_array_wrap_fn(cx, t);
+
+    if (fn == NULL || arr == NULL)
+        return NULL;
+    return s_fmt(cx->w, "%s(%s)", fn, arr);
+}
+
+/* ISS-179: an array-typed parameter is a box struct value, so naming the
+   parameter in an expression names its array member -- the raw C array the
+   rest of the emitter indexes, borrows and passes. */
+static const char *var_text(EmitCx *cx, const HirDef *d) {
+    const char *nm = emit_name(cx, d);
+
+    if (nm == NULL)
+        return NULL;
+    if (lv_def_kind(d) == DK_PARAM &&
+        lv_ty_kind(lv_def_type(d)) == TY_ARRAY)
+        return s_fmt(cx->w, "%s.d", nm);
+    return nm;
+}
+
 static IntKind ik_of(const Type *t) {
     if (lv_ty_kind(t) != TY_PRIM)
         return IK_COUNT;
@@ -248,6 +408,19 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_MUL: {
         char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
 
+        /* ISS-185: pointer arithmetic is part of the language inside
+           `unsafe` (language.md §7.3), and the checker gives `p + i` / `p - i`
+           on a `ptr(T)` the pointer type back (§7.1: the result has the same
+           type as its operand).  There was no arm here, so every such
+           expression fell to E600-slice HX_BINARY.  C99 6.5.6p8 defines
+           `ptr + integer` and `ptr - integer` scaled by sizeof(*ptr), which is
+           exactly the required pointer arithmetic, so the bare C operator is
+           the lowering.  A pointer pair (`p - q`) never reaches the emitter:
+           ops_bin.c rejects it with E300, and §7.3 gives the result the
+           operand's pointer type, so only ptr +- integer is in the language. */
+        if (lv_ty_kind(ot) == TY_PTR &&
+            (op == BIN_ADD || op == BIN_SUB))
+            return s_fmt(w, "((%s) %c (%s))", l, c, r);
         if (k != IK_COUNT)
             return chelp_wrap(w, k, c, l, r);
         if (is_float_ty(ot))
@@ -653,6 +826,17 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
             if (cast)
                 a = s_fmt(w, "(%s)(%s)", cast, a);
         }
+        /* ISS-179: an array-typed parameter is passed by value as the box
+           struct, so the argument's array expression (a raw C array lvalue or
+           an array compound literal) is wrapped at the call. */
+        if (cd && !foreign && i < np &&
+            lv_ty_kind(lv_ty_fn_param(ft, i)) == TY_ARRAY) {
+            const char *wa = emit_array_wrap(cx, lv_ty_fn_param(ft, i), a);
+
+            if (wa == NULL)
+                return NULL;
+            a = wa;
+        }
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
     }
     /* ISS-191: a user function declared `diverges` and a trusted foreign
@@ -662,6 +846,15 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
        expression's right operand never runs.  Only a call the checker names
        diverging takes this shape: an ordinary call is a plain C call. */
     acc = s_fmt(w, "%s(%s)", fn, acc);
+    /* ISS-179: a user function that returns an array returns the box struct;
+       the result expression is its array member, which C99 6.2.4p8 gives
+       temporary lifetime to the end of the full expression, so indexing it,
+       passing it on or copying it out all see the array. */
+    if (cd && !foreign && lv_ty_kind(lv_ty_fn_result(ft)) == TY_ARRAY) {
+        if (emit_array_box(cx, lv_ty_fn_result(ft)) == NULL)
+            return NULL;
+        acc = s_fmt(w, "(%s).d", acc);
+    }
     if (cd && (lv_def_flags(cd) & DF_DIVERGES) != 0)
         return diverge_value(cx, lv_expr_type(e), acc);
     return acc;
@@ -728,7 +921,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         dk = lv_def_kind(d);
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
-            return emit_name(cx, d);
+            return var_text(cx, d);
         /* LE-C1: a path naming a variant is a variant construction, and
            ex_variant is the only renderer that knows the numeric tag.  The
            typer rewrites every construction to HK_VARIANT (variant.c's

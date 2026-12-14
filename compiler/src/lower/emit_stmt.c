@@ -7,6 +7,12 @@
 #include "lower/ctype.h"
 #include "syntax/ast.h"
 
+/* ISS-179: emit_expr.c's box typedef for an array type (emit.h is not edited;
+   the helper is declared here and in emit_item.c). */
+const char *emit_array_box(EmitCx *cx, const Type *t);
+const char *emit_array_wrap_fn(EmitCx *cx, const Type *t);
+const char *emit_array_store_fn(EmitCx *cx, const Type *t);
+
 /* n04b: statements and blocks.  Output goes to CW_FUNCS; indentation is two
    spaces per cx->indent level.  Control flow, match and loops are n12/n13 and
    report through emit_unsupported. */
@@ -391,14 +397,31 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
     const HirDef *d = lv_pat_def(lv_stmt_pat(s));
     const Type *ty;
     const char *nm, *decl = NULL, *tn = NULL;
-    const char *hoisted_init = NULL;
+    const char *hoisted_init = NULL, *arr_box = NULL;
+    const HirExpr *init = lv_stmt_init(s);
+    bool arr_copy;
 
     if (!d)
         return stmt_unsupported(cx, s);
-    if (lv_stmt_init(s))
-        hoisted_init = emit_hoist_value(cx, lv_stmt_init(s));
+    if (init)
+        hoisted_init = emit_hoist_value(cx, init);
     nm = emit_name(cx, d);
     ty = lv_def_type(d);
+    /* ISS-179: an array local stays a raw C array, but C cannot initialise an
+       array from an array expression (`int32_t b[4] = a;` and `= f();` are
+       both rejected).  Any array initialiser that is not a literal brace list
+       is therefore written as a declaration followed by a byte copy from the
+       source array, the same helper the returned-box path uses.  A
+       non-mutable binding loses its C `const` in that one shape because the
+       copy writes into the object after its declaration; the language still
+       rejects writes to it. */
+    arr_copy = lv_ty_kind(ty) == TY_ARRAY && init != NULL &&
+               hoisted_init == NULL && !is_agg_lit(lv_expr_kind(init));
+    if (arr_copy) {
+        arr_box = emit_array_store_fn(cx, ty);
+        if (arr_box == NULL)
+            return stmt_unsupported(cx, s);
+    }
     /* ISS-194: a function-local `const` that no emitted C reads is a
        compile-time name only (typically an array length, ISS-167), so its C
        variable is dead, and gcc's and clang's -Wunused-variable -- which the
@@ -436,15 +459,13 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         return stmt_unsupported(cx, s);
 
     ind(cx);
-    if (!(lv_def_flags(d) & DF_MUTABLE))
+    if (!(lv_def_flags(d) & DF_MUTABLE) && !arr_copy)
         cw_printf(w, CW_FUNCS, "const ");
     if (tn)
         cw_printf(w, CW_FUNCS, "%s %s", tn, nm);
     else
         cw_printf(w, CW_FUNCS, "%s", decl);
-    if (lv_stmt_init(s)) {
-        const HirExpr *init = lv_stmt_init(s);
-
+    if (init && !arr_copy) {
         cw_printf(w, CW_FUNCS, " = ");
         if (hoisted_init) {
             cw_printf(w, CW_FUNCS, "%s", hoisted_init);
@@ -458,8 +479,8 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
                     snprintf(cx->err, sizeof cx->err,
                              "E600-slice: the %s initialiser of '%s' is not "
                              "lowerable yet",
-                             lv_expr_kind(init) == HX_ARRAY ? "array" : "tuple",
-                             nm);
+                            lv_expr_kind(init) == HX_ARRAY ? "array" : "tuple",
+                            nm);
                 return false;
             }
         } else if (!emit_expr(cx, init)) {
@@ -468,6 +489,15 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         }
     }
     cw_printf(w, CW_FUNCS, ";\n");
+    if (arr_copy) {
+        ind(cx);
+        cw_printf(w, CW_FUNCS, "%s(%s, ", arr_box, nm);
+        if (!emit_expr(cx, init)) {
+            cw_printf(w, CW_FUNCS, ");\n");
+            return false;
+        }
+        cw_printf(w, CW_FUNCS, ");\n");
+    }
     return true;
 }
 
@@ -688,6 +718,26 @@ bool emit_step(EmitCx *cx, const HirStmt *s) {
         op = assign_op(lv_stmt_op(s));
         if (!op)
             return false;
+        /* ISS-179: a whole-array assignment copies the array (language.md
+           §4.3), and C cannot assign a raw C array (`l_b = l_a;` is
+           rejected).  The box's store helper copies the bytes instead; the
+           left operand is an array place (a local, a parameter's `d` member,
+           a field or an element) which decays to the destination pointer. */
+        if (lv_stmt_op(s) == AS_SET &&
+            lv_ty_kind(lv_expr_type(lv_stmt_cond(s))) == TY_ARRAY) {
+            const char *bx = emit_array_store_fn(cx, lv_expr_type(lv_stmt_cond(s)));
+
+            if (bx == NULL)
+                return false;
+            cw_printf(w, CW_FUNCS, "%s(", bx);
+            if (!emit_expr(cx, lv_stmt_cond(s)))
+                return false;
+            cw_printf(w, CW_FUNCS, ", ");
+            if (!emit_expr(cx, lv_stmt_init(s)))
+                return false;
+            cw_printf(w, CW_FUNCS, ")");
+            return true;
+        }
         if (!emit_expr(cx, lv_stmt_cond(s)))
             return false;
         cw_printf(w, CW_FUNCS, " %s ", op);
@@ -713,6 +763,7 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
         const char *hoisted = NULL;
 
         if (op[0] == '=' && op[1] == 0 &&
+            lv_ty_kind(lv_expr_type(lv_stmt_cond(s))) != TY_ARRAY &&
             (k == HX_LOCAL || k == HX_DEF || k == HX_QUAL))
             hoisted = emit_hoist_value(cx, lv_stmt_init(s));
         if (hoisted) {
@@ -736,24 +787,44 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
 
 static bool emit_return(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
+    const HirExpr *val = lv_stmt_cond(s);
+    const Type *vt = val ? lv_expr_type(val) : NULL;
+    bool arr = vt != NULL && lv_ty_kind(vt) == TY_ARRAY;
+    const char *bx = NULL;
 
-    if (lv_stmt_cond(s)) {
-        const char *hoisted = emit_hoist_value(cx, lv_stmt_cond(s));
+    /* ISS-179: the function's C result type for an array is the box struct,
+       so every return path hands back the box: `return <box>_wrap(<array>);`.
+       C cannot return an array, and the box's wrap helper copies the array
+       into the struct the C caller receives by value. */
+    if (arr) {
+        bx = emit_array_wrap_fn(cx, vt);
+        if (bx == NULL)
+            return stmt_unsupported(cx, s);
+    }
+    if (val) {
+        const char *hoisted = emit_hoist_value(cx, val);
 
         if (hoisted) {
             ind(cx);
-            cw_printf(w, CW_FUNCS, "return %s;\n", hoisted);
+            if (arr)
+                cw_printf(w, CW_FUNCS, "return %s(%s);\n", bx, hoisted);
+            else
+                cw_printf(w, CW_FUNCS, "return %s;\n", hoisted);
             return true;
         }
     }
     ind(cx);
     cw_printf(w, CW_FUNCS, "return");
-    if (lv_stmt_cond(s)) {
+    if (val) {
         cw_printf(w, CW_FUNCS, " ");
-        if (!emit_expr(cx, lv_stmt_cond(s))) {
-            cw_printf(w, CW_FUNCS, ";\n");
+        if (arr)
+            cw_printf(w, CW_FUNCS, "%s(", bx);
+        if (!emit_expr(cx, val)) {
+            cw_printf(w, CW_FUNCS, arr ? ");\n" : ";\n");
             return false;
         }
+        cw_printf(w, CW_FUNCS, arr ? ");\n" : ";\n");
+        return true;
     }
     cw_printf(w, CW_FUNCS, ";\n");
     return true;
@@ -794,11 +865,22 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s) {
         if (e && lv_expr_kind(e) == HX_BLOCK)
             return emit_block(cx, lv_expr_block(e));
         ind(cx);
-        if (!emit_expr(cx, e)) {
-            cw_printf(cx->w, CW_FUNCS, ";\n");
-            return false;
+        {
+            /* ISS-179: a discarded array-returning call lowers to
+               `(f()).d;`, a member lvalue with temporary lifetime, and both C
+               compilers warn -Wunused-value for it.  An explicit cast to void
+               keeps a legal discarded call clean under -Werror. */
+            bool discarded = e != NULL &&
+                             lv_ty_kind(lv_expr_type(e)) == TY_ARRAY;
+
+            if (discarded)
+                cw_printf(cx->w, CW_FUNCS, "(void)(");
+            if (!emit_expr(cx, e)) {
+                cw_printf(cx->w, CW_FUNCS, discarded ? ");\n" : ";\n");
+                return false;
+            }
+            cw_printf(cx->w, CW_FUNCS, discarded ? ");\n" : ";\n");
         }
-        cw_printf(cx->w, CW_FUNCS, ";\n");
         return true;
     }
     case HS_LET:
@@ -865,14 +947,34 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
                        !(lv_ty_kind(lv_fn_result(cx->fn)) == TY_PRIM &&
                          lv_ty_prim(lv_fn_result(cx->fn)) == P_VOID);
 
-            ind(cx);
-            if (ret)
-                cw_printf(cx->w, CW_FUNCS, "return ");
-            if (!emit_expr(cx, tail)) {
-                cw_printf(cx->w, CW_FUNCS, ";\n");
-                return false;
+            {
+                const Type *tt = ret ? lv_expr_type(tail) : NULL;
+                bool arr = tt != NULL && lv_ty_kind(tt) == TY_ARRAY;
+                const char *bx = NULL;
+
+                /* ISS-179: a value tail that is the function's array result
+                   is wrapped into the box struct here, exactly as an explicit
+                   `return e;` is. */
+                if (arr) {
+                    bx = emit_array_wrap_fn(cx, tt);
+                    if (bx == NULL) {
+                        ind(cx);
+                        emit_unsupported(cx->w, tail, (int)k);
+                        cw_printf(cx->w, CW_FUNCS, ";\n");
+                        return false;
+                    }
+                }
+                ind(cx);
+                if (ret)
+                    cw_printf(cx->w, CW_FUNCS, "return ");
+                if (arr)
+                    cw_printf(cx->w, CW_FUNCS, "%s(", bx);
+                if (!emit_expr(cx, tail)) {
+                    cw_printf(cx->w, CW_FUNCS, arr ? ");\n" : ";\n");
+                    return false;
+                }
+                cw_printf(cx->w, CW_FUNCS, arr ? ");\n" : ";\n");
             }
-            cw_printf(cx->w, CW_FUNCS, ";\n");
         }
     }
     return ok;

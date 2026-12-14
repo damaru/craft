@@ -76,8 +76,16 @@ static const char *def_name(EmitCx *cx, const HirExpr *e) {
         return NULL;
     k = lv_def_kind(d);
     if (k == DK_LOCAL || k == DK_PARAM || k == DK_FN || k == DK_FOREIGN_FN ||
-        k == DK_CONST || k == DK_VAR)
-        return emit_name(cx, d);
+        k == DK_CONST || k == DK_VAR) {
+        const char *nm = emit_name(cx, d);
+
+        /* ISS-179: an array-typed parameter is a box struct; its array is the
+           box's `d` member. */
+        if (nm != NULL && k == DK_PARAM &&
+            lv_ty_kind(lv_def_type(d)) == TY_ARRAY)
+            return fmt(cx, "%s.d", nm);
+        return nm;
+    }
     return NULL;
 }
 
