@@ -248,6 +248,19 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_MUL: {
         char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
 
+        /* ISS-185: pointer arithmetic is part of the language inside
+           `unsafe` (language.md §7.3), and the checker gives `p + i` / `p - i`
+           on a `ptr(T)` the pointer type back (§7.1: the result has the same
+           type as its operand).  There was no arm here, so every such
+           expression fell to E600-slice HX_BINARY.  C99 6.5.6p8 defines
+           `ptr + integer` and `ptr - integer` scaled by sizeof(*ptr), which is
+           exactly the required pointer arithmetic, so the bare C operator is
+           the lowering.  A pointer pair (`p - q`) never reaches the emitter:
+           ops_bin.c rejects it with E300, and §7.3 gives the result the
+           operand's pointer type, so only ptr +- integer is in the language. */
+        if (lv_ty_kind(ot) == TY_PTR &&
+            (op == BIN_ADD || op == BIN_SUB))
+            return s_fmt(w, "((%s) %c (%s))", l, c, r);
         if (k != IK_COUNT)
             return chelp_wrap(w, k, c, l, r);
         if (is_float_ty(ot))

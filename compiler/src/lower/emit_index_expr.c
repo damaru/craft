@@ -148,6 +148,13 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_MUL: {
         char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
 
+        /* ISS-185: same pointer-arithmetic arm as emit_expr.c's ex_binary, so
+           `p + i` inside an array literal or an index key (both rendered by
+           this file's `sub`) lowers the same way.  C99 6.5.6p8 scales by
+           sizeof(*p). */
+        if (lv_ty_kind(ot) == TY_PTR &&
+            (op == BIN_ADD || op == BIN_SUB))
+            return s_fmt(w, "((%s) %c (%s))", l, c, r);
         if (k != IK_COUNT)
             return chelp_wrap(w, k, c, l, r);
         if (is_float_ty(ot))
