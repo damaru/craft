@@ -81,6 +81,11 @@ Head orphan_head(const GenCtx *g, const Type *t);           /* strips ref mut ow
 typedef enum { PLACE_OK, PLACE_BAD } Place;
 Place orphan_place(const GenCtx *g, const Sat *s);          /* H.3 places 1 and 2, UNIT_ONLY rule, prelude-as-one-unit */
 
+/* The PreludeReq that `req_bind_known` bound to `r`, or PR__COUNT when `r` is
+   not a prelude name (coherence's compiler-only rule, dispatch's builtin
+   answers, the host's requirement mapping all need it). */
+PreludeReq req_prelude_of(const GenCtx *g, ReqId r);
+
 /* Table. */
 SatId sattab_add(GenCtx *g, const Sat *s);                  /* copies; no checks */
 uint32_t sattab_count(const GenCtx *g);
@@ -114,10 +119,17 @@ bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint
 /* Compiler-provided satisfactions beyond M3's structural Copy/Zeroable/Integer. */
 bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t);     /* abstract leaves through env; plain-enum PartialEq/Eq; delegates to ty_is_copy etc. */
 bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t);            /* is t in what the compiler satisfies (E506 on a user satisfy) */
+/* Registers the ParamOracle with the TyCtx (tyctx_set_param_oracle), so that
+   ty_is_copy/ty_is_zeroable/ty_needs_drop answer for an abstract leaf from the
+   environment `gen_set_env` recorded.  Idempotent; sat_host_install calls it. */
+void param_oracle_install(GenCtx *g);
 
-/* The host M3's typer queries. */
+/* The host M3's typer queries.  gen_sat_host is a static host (no `self`): it
+   recovers the GenCtx from the TyCtx argument, which sat_host_install maps, so
+   several contexts can be installed without a shared mutable host record. */
 extern const SatHost gen_sat_host;                          /* query -> req_resolve + req_improve; op -> Sat.binds */
-void sat_host_install(GenCtx *g);                           /* tc_set_sat_host(g->tcx, &gen_sat_host) with g as self */
+void sat_host_install(GenCtx *g);                           /* tc_set_sat_host(g->tcx, &gen_sat_host) and map g->tc */
+void sat_host_forget(GenCtx *g);                            /* gen_free: drop the g->tc mapping */
 
 /* ---- diagnostics owned by diag_req.c (A14) ---- */
 
@@ -125,6 +137,14 @@ void sat_host_install(GenCtx *g);                           /* tc_set_sat_host(g
    (`n` entries; NULL and 0 when the caller has no unified tuple).  Adds one
    note per satisfaction and returns 1. */
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
+/* E506 for a satisfaction the compiler already answers for (`Copy`,
+   `Zeroable`, `Integer`, a plain enum's `PartialEq`/`Eq`: Q77, Q179, Q136,
+   Q184, decision R3-2) or for a plain `satisfy Send`/`Sync` that must be
+   `unsafe` (concurrency.md §3).  `why` becomes the note. */
+uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why);
+/* E506 for both `AsSlice(T, _)` and `AsStr(T, _)`: language Q139's
+   "range-index view satisfied twice". */
+uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
 /* E507 naming the two legal places: the unit that declares the requirement
    and the unit that declares the head type of the first argument. */
 uint32_t diag_placement(GenCtx *g, const Sat *s);

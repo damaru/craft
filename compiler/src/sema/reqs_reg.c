@@ -19,6 +19,7 @@ struct ReqReg {
     GenCtx *g;
     Req **reqs; uint32_t n, cap;         /* by id - 1 */
     Map *bydecl;                         /* Decl -> Req* */
+    Map *gens;                           /* Decl -> const Generics* (A16: gen_def/gen_of) */
     ReqId known[PR__COUNT];
 };
 
@@ -67,6 +68,41 @@ static void reqs_ensure(GenCtx *g) {
     g->reqs = arena_alloc(g->ar, sizeof *g->reqs);
     g->reqs->g = g;
     g->reqs->bydecl = map_new_ptr();
+    g->reqs->gens = map_new_ptr();
+}
+
+/* ---- the Generics of a declaration (A16) ---- */
+
+void gen_def(GenCtx *g, Decl d, const Generics *gen) {
+    if (!d)
+        return;
+    reqs_ensure(g);
+    map_put(g->reqs->gens, d, (void *)gen);
+}
+
+const Generics *gen_of(const GenCtx *g, Decl d) {
+    if (!g->reqs || !d)
+        return NULL;
+    return map_get(g->reqs->gens, d);
+}
+
+void gen_set_env(GenCtx *g, const Env *e) {
+    g->curenv = e;
+}
+
+const Env *gen_env(const GenCtx *g) {
+    return g ? g->curenv : NULL;
+}
+
+PreludeReq req_prelude_of(const GenCtx *g, ReqId r) {
+    uint32_t k;
+
+    if (!g || !r)
+        return PR__COUNT;
+    for (k = 0; k < (uint32_t)PR__COUNT; k++)
+        if (g->reqs && g->reqs->known[k] == r)
+            return (PreludeReq)k;
+    return PR__COUNT;
 }
 
 ReqId req_add(GenCtx *g, const Req *r) {
@@ -264,9 +300,12 @@ static bool hooks_send_sync_permissive(void *ud, const Type *t, uint32_t prelude
 void gen_free(GenCtx *g) {
     if (!g)
         return;
+    sat_host_forget(g);
     if (g->reqs) {
         map_free(g->reqs->bydecl);
         g->reqs->bydecl = NULL;
+        map_free(g->reqs->gens);
+        g->reqs->gens = NULL;
     }
     sattab_free(g->sats);
     insts_free(g->insts);

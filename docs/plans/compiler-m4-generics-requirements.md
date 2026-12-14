@@ -130,7 +130,7 @@ M4 is three layers, so most of it is testable without a front end and can be bui
         └── prelude/*.sc  [M4p]  real SafeC, loaded by M2's prelude loader, binds PreludeReq ids
 ```
 
-**The seam to M2/M3 is narrow and explicit.** M4a does not include HIR headers. It sees the world through `TyCtx`/`TyHost` (M3) and a `GenHost` table of six callbacks (unit, class and name of a declaration, "is this unit a prelude unit", transitive import, the declaration of a prelude name through M2's `wk_get`). Unit tests supply fakes (`tests/unit/gfix.h`, built on M3's `tests/unit/tyfix.h`). Only `collect_*.c`, `check_body.c`, `iface_sats.c`, `iface_inline.c`, `gen_hooks.c` and `gen_driver.c` read HIR or call M3's checker, so a signature change in M2/M3 costs six files, and scaffold task B01 absorbs it.
+**The seam to M2/M3 is narrow and explicit.** M4a does not include HIR headers. It sees the world through `TyCtx`/`TyHost` (M3) and a `GenHost` table of seven callbacks (unit, class and name of a declaration, "is this unit a prelude unit", transitive import, the declaration of a prelude name through M2's `wk_get`, and the printable name of a unit for the E506/E507 notes - the last added by M4a A17, see "Stage M4a as built" below; a NULL keeps the declaration-naming fallback). Unit tests supply fakes (`tests/unit/gfix.h`, built on M3's `tests/unit/tyfix.h`). Only `collect_*.c`, `check_body.c`, `iface_sats.c`, `iface_inline.c`, `gen_hooks.c` and `gen_driver.c` read HIR or call M3's checker, so a signature change in M2/M3 costs six files, and scaffold task B01 absorbs it.
 
 ### Key decisions
 
@@ -307,6 +307,7 @@ typedef struct GenHost {                      /* what M4a needs beyond TyHost; u
     bool     (*unit_is_prelude)(void *ud, Unit u);
     bool     (*unit_imports)(void *ud, Unit from, Unit to);                   /* transitive */
     Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* M2 wk_get: declaration of a prelude name, NULL if absent */
+    Sym      (*unit_name)(void *ud, Unit u);                                  /* A17: "std/vec"; NULL = describe the place by its declaration */
 } GenHost;
 
 typedef struct GenHooks {                     /* default installed by gen_new: permissive */
@@ -593,6 +594,42 @@ Up to 11 tasks in one batch, 12 in the test batch. Merged alone it adds a librar
 | A34 | review | CREATE `docs/reviews/m4a-env-builtin.md`: reviewer checks `env.c`, `req_builtin.c`, `sat_host.c` against generics.md §1/§4, language §9.8, M3's `SatHost` contract | A21–A32 | `make -C compiler test` |
 
 Width: scaffold 2, code-1 11, code-2 2, code-3 2, code-4 1, test 12, review 2. Critical path: A01 → A07 → A17 → A26 (or A06 → A16 → A18 → A20 → A31). Inherently sequential: the headers (A01) before everything; `env.c` (A16) before dispatch and builtins; dispatch (A18) before the host (A20).
+
+**Stage M4a as built (A16-A32), interface notes for M4b.**  Five additions the
+first half needed beyond the interfaces above, each with the reason it could
+not be avoided:
+
+- `GenHost.unit_name` (A17): E506 and E507 name the units a satisfaction was
+  written in (H.7), and a declaration is not a unit.  `diag_req.c` keeps the
+  declaration-naming fallback for a NULL callback.
+- `gen_def`/`gen_of` (A16, in `reqs_reg.c`'s registry): `env_add_implied` is
+  handed only `S(A1..An)` and must read the `where` of `S`'s declaration, so a
+  declaration's `Generics` has to be reachable by `Decl`.  Collect (M4b) records
+  them with `gen_def` as it builds the table; `gen_of` answers.
+- `GenCtx.curenv` with `gen_set_env`/`gen_env` (A19): M3's ParamOracle is called
+  with no `Env` argument, and `ty_is_copy(T)` inside a generic body must see the
+  body's `where`.  `gen_check_item` sets it around a body; NULL means the
+  conservative answers (a `T` is not Copy, needs no Zeroable, may need a drop).
+- `tc_set_sat_host` implemented in `tc.c` (it was declared in `typer.h` and
+  nowhere defined): A20's `sat_host_install` is its first caller.
+- `req_prelude_of` (A17/A18/A20): the ReqId-to-`PreludeReq` direction that
+  `req_bind_known` never exposed, needed by coherence's compiler-only rule,
+  dispatch's builtin answers and the host.
+
+Three decisions the tests pinned down, all spec-first:
+
+- **STUCK is about the determining prefix.**  `resolved` cannot answer while a
+  determining argument is open, but a determining requirement with its first
+  argument concrete *is* answerable when the rest are open - that is the case
+  improvement fills in (Requirement 22, `for x in it`).  So `RES_STUCK` is
+  decided by the first `ndet` arguments (all of them for a requirement that does
+  not determine), not by every argument.
+- **Query mode maps every failed `where` clause to "not satisfied"**, not only
+  `RES_WHERE_FAILED`: a predicate with no satisfaction at all is the same thing
+  to the `Iterator` query of §8.5 (Q185).
+- **`req_improve` answers true only when it learned something.**  A unique
+  candidate whose chain ends without an answer leaves the tuple as it was; the
+  caller keeps its own arguments, which is what `sat_host.c` does.
 
 ### Stage M4p: prelude sources, pool 4
 

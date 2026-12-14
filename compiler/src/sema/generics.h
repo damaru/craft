@@ -40,6 +40,11 @@ typedef struct GenHost {                      /* what M4a needs beyond TyHost; u
     bool     (*unit_is_prelude)(void *ud, Unit u);
     bool     (*unit_imports)(void *ud, Unit from, Unit to);                   /* transitive */
     Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* M2 wk_get: declaration of a prelude name, NULL if absent */
+    /* A14/A17: the printable name of a unit ("std/vec", "user.sc"), for the
+       E506/E507 notes that name where a satisfaction was written.  NULL keeps
+       diag_req.c's fallback, which describes a place by the declaration that
+       defines it (correct, only less direct). */
+    Sym      (*unit_name)(void *ud, Unit u);
 } GenHost;
 
 typedef struct GenHooks {                     /* default installed by gen_new: permissive */
@@ -55,11 +60,16 @@ typedef struct SatTable SatTable;
 typedef struct InstTable InstTable;
 typedef struct WfQueue WfQueue;
 
+struct Env;
 typedef struct GenCtx {
     Arena *ar; TyCtx *tc; Interner *in; Diags *dg;
     GenHost host; GenHooks hooks;
     ReqReg *reqs; SatTable *sats; InstTable *insts; WfQueue *wfq;
     struct Tc *tcx;                           /* M3's checker state, set by gen_hooks.c; NULL in unit tests */
+    /* The environment of the definition being checked now (A16): set by
+       gen_check_item around a generic body, read by req_builtin's ParamOracle,
+       which M3 calls without an Env argument.  NULL outside a generic body. */
+    const struct Env *curenv;
 } GenCtx;
 
 GenCtx *gen_new(Arena *ar, TyCtx *tc, Interner *in, Diags *dg, const GenHost *host);
@@ -73,15 +83,25 @@ uint32_t gen_dyn_obligations(const GenCtx *g, Decl fn, const DynOutlives **out);
 char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* "Ord(Vec(i32))" */
 
 /* Assumption environment of one definition. */
-typedef struct Env {
+struct Env {
     const Generics *gen;
     Pred *facts; uint32_t nfacts;             /* where + prerequisite closure + implied bounds, regions erased */
     Decl self_adt;                            /* the type whose own method/satisfaction this is, NULL if none */
-} Env;
+};
+typedef struct Env Env;
 Env *env_new(GenCtx *g, const Generics *gen);                                /* where + closure */
 void env_add_implied(GenCtx *g, Env *e, const Type *adt_app);                /* Q156: the where of S(params), substituted */
 void env_add(GenCtx *g, Env *e, const Pred *p);                              /* adds p and its prerequisite closure */
 bool env_has(const GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
+/* The environment M3's ParamOracle answers from while a generic body is
+   checked (gen_check_item sets it; NULL outside one). */
+void gen_set_env(GenCtx *g, const Env *e);
+const Env *gen_env(const GenCtx *g);
+
+/* The Generics of a declaration: recorded by collect (M4b) as it builds the
+   table, read by gen_of, env_add_implied (the ADT's `where`) and env_of.  Unit
+   tests record theirs with gfix.h's fx_gen_def. */
+void gen_def(GenCtx *g, Decl d, const Generics *gen);
 
 /* Instantiation bookkeeping (consumed by M6). */
 typedef struct Inst {

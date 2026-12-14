@@ -16,7 +16,12 @@
    (Q185: `for x in ^v` goes `IntoIter(mut(a, Vec(T)), _)`, then `Iterator`, then
    the `Vec`'s own satisfaction).  A non-recursive improvement passes the simple
    `Iterator(I, ?T)` case and leaves the Q185 case unresolved.  Depth-limited so
-   a malformed chain cannot loop. */
+   a malformed chain cannot loop.
+
+   The answer is `true` only when an unknown argument actually became concrete:
+   a unique candidate whose chain ends without an answer (the forwarding
+   satisfaction with nothing under it) has not improved anything, and the caller
+   should keep its own tuple. */
 
 enum { IMPROVE_MAX_DEPTH = 8 };
 
@@ -31,9 +36,11 @@ static bool is_concrete(const Type *t) {
 }
 
 /* Fills out[i] for every still-unknown argument, from the unique matching
-   candidate's arguments and then through that candidate's `where` chain. */
+   candidate's arguments and then through that candidate's `where` chain.
+   `changed` records whether anything was actually learned: a chain that ends
+   without an answer leaves the tuple as it was, which is not an improvement. */
 static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n,
-                        const Type **out, int depth) {
+                        const Type **out, int depth, bool *changed) {
     const Req *req = req_get(g, r);
     const Sat *found = NULL;
     Subst sb;
@@ -96,8 +103,10 @@ static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *arg
     for (i = 0; i < n; i++) {
         const Type *c = found->args[i] ? ty_apply(g->tc, found->args[i], &sb) : NULL;
 
-        if (is_unknown(out[i]) && is_concrete(c))
+        if (is_unknown(out[i]) && is_concrete(c)) {
             out[i] = c;
+            *changed = true;
+        }
     }
 
     /* An argument the candidate binds only through its `where` clause. */
@@ -124,11 +133,13 @@ static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *arg
         tmp = arena_alloc(g->ar, (size_t)n * sizeof *tmp);
         for (j = 0; j < n; j++)
             tmp[j] = args[j];
-        if (!improve_rec(g, e, p->req, pargs, n, tmp, depth + 1))
+        if (!improve_rec(g, e, p->req, pargs, n, tmp, depth + 1, changed))
             continue;
         for (j = 0; j < n; j++)
-            if (is_unknown(out[j]) && is_concrete(tmp[j]))
+            if (is_unknown(out[j]) && is_concrete(tmp[j])) {
                 out[j] = tmp[j];
+                *changed = true;
+            }
     }
     return true;
 }
@@ -137,6 +148,7 @@ bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint
                  const Type ***out_args) {
     const Type **out;
     uint32_t i;
+    bool changed = false;
 
     *out_args = NULL;
     if (!g || !args || n == 0)
@@ -144,7 +156,7 @@ bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint
     out = arena_alloc(g->ar, (size_t)n * sizeof *out);
     for (i = 0; i < n; i++)
         out[i] = args[i];
-    if (!improve_rec(g, e, r, args, n, out, 0))
+    if (!improve_rec(g, e, r, args, n, out, 0, &changed) || !changed)
         return false;
     *out_args = out;
     return true;
