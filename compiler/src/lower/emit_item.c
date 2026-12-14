@@ -200,18 +200,19 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
     else
         cw_printf(w, CW_DATA, "%s", decl);
     if (init != NULL) {
-        uint32_t ik = lv_expr_kind(init);
+        bool ok;
 
         cw_printf(w, CW_DATA, " = ");
-        if (ik == HX_ARRAY || ik == HX_TUPLE) {
-            /* A file-scope array/tuple uses the brace form for the same
-               reason a local does (see emit_index_expr.c). */
-            if (!emit_agg_init(cx, init, CW_DATA)) {
-                cw_printf(w, CW_DATA, ";\n");
-                return fail(cx, "global initialiser of '%s' is not lowerable",
-                            def_text(cx, d));
-            }
-        } else if (!emit_expr_sec(cx, init, CW_DATA)) {
+        /* ISS-164: C99 6.6p7 wants a constant expression here, so an aggregate
+           literal is written in the brace form (recursively) rather than as
+           the compound literal the same literal produces in an expression.
+           cx->static_init is what tells the aggregate renderers which form to
+           use; every element of the resulting brace list is itself in
+           initialiser position. */
+        cx->static_init = true;
+        ok = emit_expr_sec(cx, init, CW_DATA);
+        cx->static_init = false;
+        if (!ok) {
             /* emit_expr_sec already wrote a trap expression into CW_DATA;
                closing the declaration keeps the C well formed. */
             cw_printf(w, CW_DATA, ";\n");

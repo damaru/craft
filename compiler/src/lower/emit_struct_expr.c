@@ -174,6 +174,8 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
            so its literal is one initialiser for that member.  `{ 0 }` names no
            field, which keeps the placeholder out of the generated expression;
            the alternative was E600-slice on a type the spec calls legal. */
+        if (cx->static_init)
+            return "{ 0 }";                 /* ISS-164: file-scope initialiser */
         return fmt(cx, "((%s){ 0 })", tag);
     }
     vals = lv_expr_list(e, &nv);
@@ -189,7 +191,15 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
 
     uni = (flags & ADF_UNION) != 0;
     sb_init(&b);
-    sb_printf(&b, "((%s){", tag);
+    /* ISS-164: a file-scope initialiser must be a constant expression, so at
+       static storage duration the literal is written as the brace initialiser
+       the declaration already accepts (`= { .x = 7 }`) instead of a compound
+       literal (`= ((T){ .x = 7 })`, which is not an initializer element
+       constant).  Nested literals see the same flag through `render`. */
+    if (cx->static_init)
+        sb_puts(&b, "{");
+    else
+        sb_printf(&b, "((%s){", tag);
     for (i = 0; i < nf; i++) {
         const char *fnm = sym_of(cx, h->field_name(h->self, decl, i));
         const HirExpr *v = NULL;
@@ -226,7 +236,7 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
         sb_free(&b);
         return NULL;
     }
-    sb_puts(&b, " })");
+    sb_puts(&b, cx->static_init ? " }" : " })");
     {
         const char *r = arena_strndup(cx->arena, sb_str(&b), sb_len(&b));
 

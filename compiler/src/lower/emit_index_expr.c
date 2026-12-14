@@ -347,6 +347,8 @@ static const char *array_lit(EmitCx *cx, const HirExpr *e) {
     }
     /* C zero-fills the elements the literal did not write, which is exactly
        the NF_ZERO_FILL tail. */
+    if (cx->static_init)
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
     return s_fmt(w, "((%s){ %s })", ct, acc);
 }
 
@@ -377,6 +379,8 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
             return NULL;
         acc = s_fmt(w, "%s%s.f%u = %s", acc, i ? ", " : "", i, s);
     }
+    if (cx->static_init)
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
     return s_fmt(w, "((%s){ %s })", tn, acc);
 }
 
