@@ -326,6 +326,20 @@ const Type *check_deref(Tc *tc, HirExpr *e, const Expect *ex) {
         return mk_deref(tc, e, e->a, kind, t->elem);
     case TY_PTR:
         e->flags2 |= (uint32_t)F2_NEEDS_UNSAFE;
+        /* §12.3: dereferencing a raw pointer, reading or writing through it,
+           is an `unsafe` operation; outside an `unsafe` block it is E400
+           (§12.4).  The gate is here, at the deref itself, so it covers a
+           plain read (ISS-173) and the write that assign.c's place_ok
+           already rejected: check_assign types its target through
+           check_expr first, and this error leaves the assignment with an
+           erroneous place type, so place_ok never runs and the write is
+           reported once.  A field write `p.x = e` has no deref node and
+           stays with place_ok/base_ok in assign.c. */
+        if (!tc->in_unsafe) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_400,
+                          "dereferencing a raw pointer requires `unsafe`");
+        }
         if (t->elem && t->elem->kind == TY_CONST)
             return mk_deref(tc, e, e->a, kind, t->elem->elem);
         return mk_deref(tc, e, e->a, kind, t->elem);
