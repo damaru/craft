@@ -273,6 +273,16 @@ int prelude_load(Sema *s) {
                     for (uint32_t k = 0; k < m->exp->pub->n; k++) {
                         HirDef *d = m->exp->pub->v[k];
 
+                        /* A method or associated function is reached through
+                           its type (v.swap(i, j), u32.checked_add(a, b)) and
+                           is not a prelude name, so it does not enter the
+                           prelude scope (language §13.1 Q86/Q181): `Option.ok`
+                           must not make a user `fn ok()` E209, and the Q179
+                           table declares `checked_add` once per integer type.
+                           M4p's prelude/core.sc and prelude/ints.sc rely on
+                           this. */
+                        if (d && d->kind == DK_METHOD)
+                            continue;
                         scope_declare(pre, d);
                         add_builtin_variants(s, d);
                     }
