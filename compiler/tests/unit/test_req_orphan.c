@@ -229,13 +229,49 @@ static void unit_only(void) {
           == PLACE_OK);
 
     /* Deref(Point, i32) is Point's own business: legal in user.sc, E507 in
-       Vec's unit. */
+       Vec's unit.  These two are decided by place 2 alone and hold with or
+       without RQ_UNIT_ONLY - the two cases below are the ones that separate
+       the rule from the ordinary two-place rule (H.2/Q155). */
     args[0] = fx_ty0(f, w.point);
     args[1] = fx_prim(f, P_I32);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rderef, w.user,
                                    args, 2, NULL, 0)) == 0);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.vec_unit, 0), w.rderef, w.vec_unit,
                                    args, 2, NULL, 0)) == 1);
+
+    /* A wrapper in front of the declared type: `Deref` does not move with the
+       head, so `satisfy Deref(ref(a, Point), i32)` is E507 even in Point's own
+       unit.  Under the two-place rule alone the head of `ref(a, Point)` is
+       Point, which is in user.sc, and this was accepted. */
+    {
+        const Sat *wrapped = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rderef, w.user,
+                                        (const Type *[]){ fx_ref(f, fx_ty0(f, w.point)),
+                                                          fx_prim(f, P_I32) }, 2, NULL, 0);
+
+        CHECK(orphan_place(f->g, wrapped) == PLACE_BAD);
+        CHECK(coh_add(f->g, wrapped) == 1);
+    }
+
+    /* Place 1 is the requirement's unit, and `Deref` is declared in the
+       prelude: a prelude-unit satisfaction is still E507 unless the first
+       argument is the declared type itself.  `Vec(t)` is Vec's business, not
+       the prelude's. */
+    CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, f->prelude_unit, 1), w.rderef,
+                                   f->prelude_unit,
+                                   (const Type *[]){ fx_ty(f, w.vec, t), t }, 2,
+                                   NULL, 0)) == 1);
+    CHECK_EQ_INT(diags_count(f->tf.diags, SEV_ERROR), 4);
+
+    /* DerefMut is the same rule. */
+    {
+        const Type *margs[2];
+        ReqId rderefmut = fx_prelude_req(f, PR_DEREF_MUT, 2);
+
+        margs[0] = fx_ref(f, fx_ty0(f, w.point));
+        margs[1] = fx_prim(f, P_I32);
+        CHECK(orphan_place(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rderefmut,
+                                            w.user, margs, 2, NULL, 0)) == PLACE_BAD);
+    }
 
     world_close(&w);
 }

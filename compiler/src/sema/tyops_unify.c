@@ -12,7 +12,11 @@
    Const terms: a parameter binds like a type parameter; CONST_VAL matches by
    value; two different CONST_NEUTRAL terms are *assumed* to unify and set
    neutral_seen, so a possible overlap is reported rather than assumed away
-   (rules.md H.2, G.5.2).  Regions are never compared. */
+   (rules.md H.2, G.5.2).  A CONST_NEUTRAL term and a closed term of another
+   kind are *not* equal - the strict unif_args keeps answering false - but they
+   may be equal for some normal form of the neutral term, so `soft` mode
+   assumes them equal for the question "could these overlap" (H.2, G.5.3).
+   Regions are never compared. */
 
 typedef enum UEntKind { UE_TYPE, UE_TERM } UEntKind;
 
@@ -29,6 +33,7 @@ struct Unifier {
     UEnt *e; uint32_t n, cap;
     Decl oa, ob;
     bool neutral_seen;
+    bool soft;                       /* assume a neutral term may equal any term */
 };
 
 Unifier *unif_new(Arena *ar) {
@@ -201,6 +206,13 @@ static bool unify_term(Unifier *u, const ConstTerm *a, const ConstTerm *b) {
             return unify_term(u, a, vb);
         return bind_term_var(u, b, a);
     }
+    if (u->soft && (a->k == CONST_NEUTRAL || b->k == CONST_NEUTRAL)) {
+        /* "Could be equal": a neutral term has no known normal form, so it may
+           equal a closed one.  The conservative answer is a possible overlap
+           (rules.md H.2, G.5.3); the strict answer stays "not equal". */
+        u->neutral_seen = true;
+        return true;
+    }
     if (a->k != b->k)
         return false;
     switch (a->k) {
@@ -306,8 +318,8 @@ static bool unify_type(Unifier *u, const Type *a, const Type *b) {
     return false;
 }
 
-bool unif_args(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a,
-               const Type *const *b, uint32_t n) {
+static bool unif_run(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a,
+                     const Type *const *b, uint32_t n, bool soft) {
     uint32_t i;
 
     (void)tc;
@@ -315,10 +327,21 @@ bool unif_args(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a,
     u->neutral_seen = false;
     u->oa = oa;
     u->ob = ob;
+    u->soft = soft;
     for (i = 0; i < n; i++)
         if (!unify_type(u, a[i], b[i]))
             return false;
     return true;
+}
+
+bool unif_args(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a,
+               const Type *const *b, uint32_t n) {
+    return unif_run(u, tc, oa, ob, a, b, n, false);
+}
+
+bool unif_args_possible(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a,
+                        const Type *const *b, uint32_t n) {
+    return unif_run(u, tc, oa, ob, a, b, n, true);
 }
 
 bool unif_neutral_seen(const Unifier *u) {

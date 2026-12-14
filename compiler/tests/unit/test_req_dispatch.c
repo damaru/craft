@@ -201,7 +201,11 @@ static void stuck(void) {
 /* Q185: the prelude's forwarding `Iterator(mut(a, I), T) where Iterator(I, T)`
    matches `mut(a, Vec(T))`; when the inner `Iterator(Vec(T), T)` does not hold,
    strict mode says RES_WHERE_FAILED and query mode says "not satisfied", which
-   is what lets `for` fall through to IntoIter (§8.5). */
+   is what lets `for` fall through to IntoIter (§8.5).
+   A tuple that only *mentions* a parameter is not an abstract leaf: the
+   prelude's `satisfy(U: type) Iterator(Vec(U), VecIter(U))` holds for every
+   `U` and must answer inside a generic body (H.4 step 2, no environment
+   step). */
 static void q185(void) {
     World w;
     Fx *f;
@@ -254,6 +258,71 @@ static void q185(void) {
     world_close(&w);
 }
 
+/* A generic body's query about `Vec(T)`: the prelude's satisfaction has no
+   `where` clause and applies for every `U`, so `Iterator(Vec(T), VecIter(T))`
+   is the table's answer (rules.md H.4 step 2).  The environment answers only
+   a leaf that the `where` recursion reaches (language §9.8, Q99), never a
+   whole tuple because it mentions a parameter. */
+static void generic_vec_iterator(void) {
+    World w;
+    Fx *f;
+    Decl gd, fn, vit;
+    const Type *u, *tp, *vi;
+    Env *e;
+    FxWhere wh[1];
+    Resolution res;
+
+    world_open(&w);
+    f = &w.fx;
+    fn = fx_decl(f, "count", w.user, DC_FN, 1);
+    tp = fx_param(f, fn, 0);
+    vit = fx_adt(f, "VecIter", w.user, 1);
+    gd = fx_sat_decl(f, f->prelude_unit, 1);
+    u = fx_param(f, gd, 0);
+    CHECK(coh_add(f->g, fx_sat_rec(f, gd, w.riter, f->prelude_unit,
+                                   (const Type *[]){ fx_ty(f, w.vec, u),
+                                                     fx_ty(f, vit, u) }, 2,
+                                   NULL, 0)) == 0);
+    vi = fx_ty(f, vit, tp);
+
+    /* The body's own query: both arguments mention T, and the table answers.
+       Without the fix this was RES_NONE because any mention of a parameter
+       short-circuited to the (empty) environment. */
+    res = req_resolve(f->g, NULL, w.riter,
+                      (const Type *[]){ fx_ty(f, w.vec, tp), vi }, 2, RM_STRICT);
+    CHECK_EQ_INT(res.kind, RES_FOUND);
+    CHECK(res.sat == sat_get(f->g, 1));
+    CHECK(subst_get(&res.sb, gd, 0) != NULL);
+    CHECK(subst_get(&res.sb, gd, 0)->ty == tp);
+
+    /* `Iterator(Vec(T), ?I)` - the `for` shape - is decided by the first
+       argument, with an inference variable in the item position. */
+    res = req_resolve(f->g, NULL, w.riter,
+                      (const Type *[]){ fx_ty(f, w.vec, tp),
+                                        ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false) }, 2,
+                      RM_STRICT);
+    CHECK_EQ_INT(res.kind, RES_FOUND);
+
+    /* With the same tuple as a `where` assumption the table still comes first:
+       the environment is the fallback, not a second opinion. */
+    wh[0] = fx_where(f, w.riter, fx_ty(f, w.vec, tp), vi, NULL);
+    e = fx_env(f, wh, 1);
+    res = req_resolve(f->g, e, w.riter,
+                      (const Type *[]){ fx_ty(f, w.vec, tp), vi }, 2, RM_STRICT);
+    CHECK_EQ_INT(res.kind, RES_FOUND);
+
+    /* And a compound tuple the table cannot answer falls back to the
+       assumption instead of reporting "no satisfaction". */
+    wh[0] = fx_where(f, w.riter, fx_ty(f, w.vec, tp), fx_ty0(f, w.point), NULL);
+    e = fx_env(f, wh, 1);
+    res = req_resolve(f->g, e, w.riter,
+                      (const Type *[]){ fx_ty(f, w.vec, tp), fx_ty0(f, w.point) }, 2,
+                      RM_STRICT);
+    CHECK_EQ_INT(res.kind, RES_ASSUMED);
+
+    world_close(&w);
+}
+
 /* Dispatch reaches IntoIter too: a satisfaction of `IntoIter(mut(a, Vec(T)),
    VecIter(a, T))` with the same style of `where` clause. */
 static void into_iter(void) {
@@ -287,6 +356,8 @@ int main(void) {
     abstract_tuple();
     stuck();
     q185();
+    q185();
+    generic_vec_iterator();
     into_iter();
     TEST_MAIN_END();
 }

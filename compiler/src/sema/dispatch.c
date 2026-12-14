@@ -9,19 +9,26 @@
    recursively, and (M6) call the operation it names.  This file is steps 2 and
    3, plus the two answers that are not satisfactions at all:
 
-     - the environment, for a tuple that mentions a type parameter: inside
-       `fn f(T: type) where PartialEq(T)` the only ground for `PartialEq(T)` is
-       the assumption (Requirement 13, language §9.8).  A satisfaction can never
-       answer for an abstract tuple - a headless `satisfy(U: type) R(U)` would
-       match, and that is exactly the wrong answer;
-     - the compiler's own answers (req_builtin), for Copy, Zeroable, Integer,
-       a plain enum's PartialEq/Eq and Send/Sync.
+    - the environment, for a *leaf* predicate whose every argument is a bare
+      type parameter: inside `fn f(T: type) where PartialEq(T)` the only ground
+      for `PartialEq(T)` is the assumption (Requirement 13, language §9.8,
+      Q99).  A blanket `satisfy(U: type) R(U)` must not be taken as the answer
+      for `R(T)`, because that is exactly the wrong answer.  A tuple that
+      merely *mentions* a parameter (`Iterator(Vec(T), _)`, `Deref(Cell(T), _)`)
+      is a table question like any other (H.4 step 2 has no environment step):
+      the satisfaction matches, its `where` clause is checked recursively, and
+      the environment answers only a leaf that recursion reaches.  The
+      environment is also the fallback when no candidate matches, so a `where`
+      fact the table cannot hold still answers;
+    - the compiler's own answers (req_builtin), for Copy, Zeroable, Integer,
+      a plain enum's PartialEq/Eq and Send/Sync.
 
-   There is no fallback and no specialisation: the first matching candidate is
-   the answer, and if its `where` clause fails that is RES_WHERE_FAILED, not a
-   second attempt.  The one exception is RM_QUERY (§8.5, Q185), the
-   "satisfies `Iterator`" test of the iterator `for`, where a failed `where`
-   clause means "not satisfied" and lets the loop fall through to `IntoIter`.
+   There is no fallback among satisfactions and no specialisation: the first
+   matching candidate is the answer, and if its `where` clause fails that is
+   RES_WHERE_FAILED, not a second attempt.  The one exception is RM_QUERY
+   (§8.5, Q185), the "satisfies `Iterator`" test of the iterator `for`, where a
+   failed `where` clause means "not satisfied" and lets the loop fall through
+   to `IntoIter`.
 
    A resolution that re-enters a tuple it is already checking is a cycle
    (Requirement 12) and is reported with the chain of predicates. */
@@ -71,6 +78,23 @@ static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
             return true;
     }
     return false;
+}
+
+/* A leaf: every argument is a bare type parameter.  Only the environment can
+   answer it (language §9.8, Q99); a table entry that would match it is a
+   blanket satisfaction and must not decide a body's assumption. */
+static bool param_leaf(const Type *const *args, uint32_t n) {
+    uint32_t i;
+
+    if (!n)
+        return false;
+    for (i = 0; i < n; i++) {
+        const Type *t = ty_prune(args[i]);
+
+        if (!t || t->kind != TY_PARAM)
+            return false;
+    }
+    return true;
 }
 
 static bool any_param(const Type *const *args, uint32_t n) {
@@ -206,8 +230,11 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
         }
     }
 
-    /* An abstract tuple is answered by the environment, never by the table. */
-    if (any_param(args, n)) {
+    /* A leaf whose every argument is a bare type parameter is answered from
+       the environment and by nothing else: the assumption is its only ground,
+       and a blanket `satisfy(U) R(U)` must not answer for `R(T)` (language
+       §9.8, Q99). */
+    if (param_leaf(args, n)) {
         out->kind = env_has(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
         return;
     }
@@ -246,7 +273,15 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
         hits++;
     }
     if (!found) {
-        out->kind = RES_NONE;
+        /* H.4 step 2 has no environment step, but a `where` fact is not a
+           satisfaction and can only be in the environment: a tuple that
+           mentions a parameter (`Iterator(Vec(T), _)` inside a body) falls
+           back to the assumption when the table has no candidate.  This is
+           the last resort, not a short circuit: a satisfaction whose tuple
+           one-way matches is the answer (H.4 step 2) and its `where` clause is
+           what has to hold (step 3). */
+        out->kind = (any_param(args, n) && env_has(g, st->e, r, args, n))
+            ? RES_ASSUMED : RES_NONE;
         return;
     }
 

@@ -25,7 +25,17 @@
    requirement (Requirement 26: the vtable and M6's monomorphisation read the
    same list).  `self` is NULL: the GenCtx is recovered from the TyCtx the
    caller passes, so a context can be installed without a shared mutable host
-   record (see sat_host_install). */
+   record (see sat_host_install).  Every recovery is NULL-checked: a TyCtx
+   that was never installed (or was forgotten when its GenCtx was freed)
+   answers "nothing" instead of dereferencing a null GenCtx.
+
+   A satisfaction that claims to satisfy a requirement but does not bind one
+   of its declared operations is a *declaration* error: B.5 makes the bindings
+   complete, and M4b's check_sat (plan row B13) rejects the missing one with
+   E508.  M4a has no declaration checker yet, so until M4b lands, `op` returns
+   NULL for such an operation - the same answer as for an operation the
+   requirement does not declare - and M3 reports the missing implementation at
+   the call site. */
 
 static Map *host_map;                   /* TyCtx* -> GenCtx*, grown by sat_host_install */
 
@@ -96,15 +106,21 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
 
 static const void *host_op(void *self, TyCtx *tc, const void *sat, Sym op_name) {
     const Sat *s = sat;
+    GenCtx *g;
     const Req *r;
     int idx;
     uint32_t i;
 
     (void)self;
-    (void)tc;
     if (!s)
         return NULL;
-    r = req_get((GenCtx *)host_ctx(tc), s->req);
+    g = host_ctx(tc);
+    /* A TyCtx the host was never installed for (the state of the compiler
+       today, EB-4), one installed for another TyCtx, or one whose GenCtx has
+       been freed: there is no requirement table to read, so no operation. */
+    if (!g)
+        return NULL;
+    r = req_get(g, s->req);
     if (!r)
         return NULL;
     idx = req_op_index(r, op_name);
@@ -118,15 +134,17 @@ static const void *host_op(void *self, TyCtx *tc, const void *sat, Sym op_name) 
 
 const SatHost gen_sat_host = { NULL, host_query, host_op };
 
-void sat_host_install(GenCtx *g) {
-    if (!g)
-        return;
+bool sat_host_install(GenCtx *g) {
+    if (!g || !g->tcx || !g->tc)
+        return false;                 /* nothing installed, oracle included */
     if (!host_map)
         host_map = map_new_ptr();
+    if (!host_map)
+        return false;
     map_put(host_map, g->tc, g);
-    if (g->tcx)
-        tc_set_sat_host(g->tcx, &gen_sat_host);
+    tc_set_sat_host(g->tcx, &gen_sat_host);
     param_oracle_install(g);
+    return true;
 }
 
 void sat_host_forget(GenCtx *g) {

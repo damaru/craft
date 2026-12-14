@@ -171,6 +171,29 @@ uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *
     return 1;
 }
 
+uint32_t diag_possible_overlap(GenCtx *g, const Sat *a, const Sat *b,
+                               const Type *const *tuple, uint32_t n) {
+    const char *what = fmt_sat(g, b);
+    const Req *req = b ? req_get(g, b->req) : NULL;
+    const char *reqname = req ? tyctx_sym_str(g->tc, req->name) : "?";
+    const char *tup = tuple ? fmt_args(g, tuple, n) : "?";
+    DiagId id;
+
+    if (!g->dg)
+        return 0;
+    id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
+                  "satisfactions of `%s` may overlap on (%s)", reqname, tup);
+    if (a)
+        diag_note(g->dg, id, a->at, "first satisfaction of %s%s", fmt_sat(g, a),
+                  fmt_in_unit(g, a->unit));
+    diag_note(g->dg, id, b->at, "second satisfaction of %s%s", what,
+              fmt_in_unit(g, b->unit));
+    diag_note(g->dg, id, b->at,
+              "the two unify only if a neutral const term equals a closed one, and a "
+              "neutral term has no known normal form (rules.md G.5.3)");
+    return 1;
+}
+
 uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple,
                          uint32_t n) {
     const char *tup = tuple ? fmt_args(g, tuple, n) : "?";

@@ -33,6 +33,10 @@ typedef struct Unifier Unifier;
 Unifier *unif_new(Arena *ar);
 /* Parameters owned by oa or ob are variables, all others rigid. Regions are ignored. true = the tuples unify. */
 bool unif_args(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a, const Type *const *b, uint32_t n);
+/* The same walk, but a CONST_NEUTRAL term is assumed equal to a term of another
+   kind: the answer to "could these two overlap", not to "are they equal"
+   (rules.md H.2, G.5.3).  unif_args stays strict. */
+bool unif_args_possible(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a, const Type *const *b, uint32_t n);
 const Type *unif_apply(Unifier *u, TyCtx *tc, const Type *t);           /* t under the current bindings */
 bool unif_neutral_seen(const Unifier *u);                               /* a CONST_NEUTRAL pair was assumed to unify */
 

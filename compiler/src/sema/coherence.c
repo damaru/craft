@@ -17,6 +17,13 @@
    A wrapped form and the unwrapped form never unify (different outer
    constructors), so `R(Vec(T))` and `R(ref(a, Vec(T)))` are not an overlap.
 
+   A value argument can make the answer *possible* rather than certain: a
+   CONST_NEUTRAL term has no known normal form, so `R([n+1]i32)` and
+   `R([3]i32)` are not equal (the strict unifier is right) but they overlap
+   when `n = 2`.  H.2 wants that possible overlap reported rather than assumed
+   away, so `sat_overlap_ex` has three answers and `coh_add`/`coh_check_all`
+   report the possible one as E506 with "may overlap" (G.5.2/G.5.3).
+
    `coh_add` is the per-unit check of Requirement 8: placement first (H.3),
    then the compiler-provided names (Requirement 10), then overlap against the
    satisfactions already in the table - the bucket of the new satisfaction's
@@ -74,16 +81,38 @@ static const Type **unified(GenCtx *g, Unifier *u, const Sat *a, uint32_t n) {
     return out;
 }
 
-bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple) {
+/* Compare the leading `n` positions.  True when the two can overlap; `possible`
+   records that the overlap rests on a CONST_NEUTRAL term rather than on
+   equality (H.2, G.5.2/G.5.3).  The strict unifier stays the answer for
+   equality: a neutral term and a closed one are not equal, but they may be for
+   some normal form of the neutral term, so the same walk is repeated in its
+   soft mode. */
+static bool overlap_positions(GenCtx *g, Unifier *u, const Sat *a, const Sat *b, uint32_t n,
+                              bool *possible) {
+    if (!unif_args(u, g->tc, a->def, b->def, a->args, b->args, n)) {
+        if (!unif_args_possible(u, g->tc, a->def, b->def, a->args, b->args, n))
+            return false;
+        if (possible)
+            *possible = true;
+    } else if (possible && unif_neutral_seen(u)) {
+        /* Two distinct neutral terms are assumed to unify (G.5.2): the rule
+           makes them an overlap, but it is one the normal forms could still
+           contradict, so the report says so. */
+        *possible = true;
+    }
+    return true;
+}
+
+Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple) {
     const Req *req;
     uint32_t n, ndet, i;
     Unifier *u;
-    bool ok;
+    bool possible = false;
 
     if (tuple)
         *tuple = NULL;
     if (!g || !a || !b)
-        return false;
+        return OVERLAP_NONE;
 
     if (a->req != b->req) {
         /* The one cross-requirement rule (Q139): `AsSlice` and `AsStr` are both
@@ -92,31 +121,25 @@ bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple) {
         PreludeReq ka = req_prelude_of(g, a->req), kb = req_prelude_of(g, b->req);
 
         if (!is_view_pair(ka, kb) || !a->nargs || !b->nargs)
-            return false;
-        req = req_get(g, a->req);
+            return OVERLAP_NONE;
         u = unif_new(g->ar);
-        if (!req || !unif_args(u, g->tc, a->def, b->def, a->args, b->args, 1))
-            return false;
+        if (!overlap_positions(g, u, a, b, 1, &possible))
+            return OVERLAP_NONE;
         if (tuple)
             *tuple = unified(g, u, a, 1);
-        return true;
+        return possible ? OVERLAP_POSSIBLE : OVERLAP_YES;
     }
 
     req = req_get(g, a->req);
     if (!req || a->nargs != b->nargs)
-        return false;
+        return OVERLAP_NONE;
     n = a->nargs;
     ndet = (req->flags & RQ_DETERMINING) ? (req->ndet ? req->ndet : 1u) : 0;
     if (ndet > n)
         ndet = n;
     u = unif_new(g->ar);
-    if (ndet) {
-        ok = unif_args(u, g->tc, a->def, b->def, a->args, b->args, ndet);
-    } else {
-        ok = unif_args(u, g->tc, a->def, b->def, a->args, b->args, n);
-    }
-    if (!ok)
-        return false;
+    if (!overlap_positions(g, u, a, b, ndet ? ndet : n, &possible))
+        return OVERLAP_NONE;
     if (tuple) {
         const Type **t = arena_alloc(g->ar, (size_t)(n ? n : 1) * sizeof *t);
 
@@ -127,8 +150,11 @@ bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple) {
         }
         *tuple = t;
     }
-    (void)unif_neutral_seen(u);
-    return true;
+    return possible ? OVERLAP_POSSIBLE : OVERLAP_YES;
+}
+
+bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple) {
+    return sat_overlap_ex(g, a, b, tuple) == OVERLAP_YES;
 }
 
 static uint32_t check_overlap_against(GenCtx *g, const Sat *s, const SatId *ids, uint32_t n) {
@@ -140,12 +166,20 @@ static uint32_t check_overlap_against(GenCtx *g, const Sat *s, const SatId *ids,
 
         if (!other || other->def == s->def)
             continue;
-        if (sat_overlap(g, other, s, &tup)) {
+        Overlap ov = sat_overlap_ex(g, other, s, &tup);
+
+        if (ov == OVERLAP_NONE)
+            continue;
+        {
             PreludeReq ka = req_prelude_of(g, other->req), kb = req_prelude_of(g, s->req);
 
             if (other->req != s->req && is_view_pair(ka, kb))
-                return diag_view_twice(g, other, s, tup, tup ? 1 : 0);
-            return diag_overlap(g, other, s, tup, tup ? other->nargs : 0);
+                return ov == OVERLAP_POSSIBLE
+                    ? diag_possible_overlap(g, other, s, tup, 1)
+                    : diag_view_twice(g, other, s, tup, 1);
+            return ov == OVERLAP_POSSIBLE
+                ? diag_possible_overlap(g, other, s, tup, tup ? other->nargs : 0)
+                : diag_overlap(g, other, s, tup, tup ? other->nargs : 0);
         }
     }
     return 0;
@@ -229,10 +263,14 @@ uint32_t coh_check_all(GenCtx *g) {
             for (m = j + 1; m < l.n; m++) {
                 const Sat *b = sat_get(g, l.ids[m]);
                 const Type **tup = NULL;
+                Overlap ov;
 
                 if (!a || !b)
                     continue;
-                if (sat_overlap(g, a, b, &tup))
+                ov = sat_overlap_ex(g, a, b, &tup);
+                if (ov == OVERLAP_POSSIBLE)
+                    errs += diag_possible_overlap(g, a, b, tup, a->nargs);
+                else if (ov == OVERLAP_YES)
                     errs += diag_overlap(g, a, b, tup, a->nargs);
             }
         }
@@ -249,8 +287,14 @@ uint32_t coh_check_all(GenCtx *g) {
             for (b = 0; b < st.n; b++) {
                 const Sat *y = sat_get(g, st.ids[b]);
                 const Type **tup = NULL;
+                Overlap ov;
 
-                if (x && y && sat_overlap(g, x, y, &tup))
+                if (!x || !y)
+                    continue;
+                ov = sat_overlap_ex(g, x, y, &tup);
+                if (ov == OVERLAP_POSSIBLE)
+                    errs += diag_possible_overlap(g, x, y, tup, 1);
+                else if (ov == OVERLAP_YES)
                     errs += diag_view_twice(g, x, y, tup, 1);
             }
         }

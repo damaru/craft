@@ -239,6 +239,65 @@ static void determining(void) {
 
     world_close(&w);
 }
+/* A value argument with a neutral normal form (H.2, G.5.2/G.5.3): `R([n+1]i32)`
+   and `R([3]i32)` are not equal - the unifier is right - but they overlap when
+   n = 2, so the overlap is *possible* and is reported rather than assumed
+   away.  Two distinct neutrals are assumed to unify by the rule itself. */
+static void neutral_terms(void) {
+    World w;
+    Fx *f;
+    ReqId rq;
+    const Sat *a, *b, *c, *d;
+    const Type *i32, *u8, *na, *nb, *closed, *other_elem;
+    uint32_t before;
+
+    world_open(&w);
+    f = &w.fx;
+    i32 = fx_prim(f, P_I32);
+    u8 = fx_prim(f, P_U8);
+    rq = fx_req(f, "ArrR", w.user, 1, (ReqId)0);
+    na = ty_array(f->tf.tc, i32, cterm_neutral(f->tf.tc, 0x1111u));
+    nb = ty_array(f->tf.tc, i32, cterm_neutral(f->tf.tc, 0x2222u));
+    closed = fx_array(f, i32, 3);
+    other_elem = fx_array(f, u8, 3);
+
+    a = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rq, w.user,
+                   (const Type *[]){ na }, 1, NULL, 0);
+    b = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rq, w.user,
+                   (const Type *[]){ closed }, 1, NULL, 0);
+    c = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rq, w.user,
+                   (const Type *[]){ nb }, 1, NULL, 0);
+    d = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rq, w.user,
+                   (const Type *[]){ other_elem }, 1, NULL, 0);
+    CHECK(coh_add(f->g, a) == 0);
+
+    /* The strict unifier is right that a neutral term and a closed term are
+       not equal; the soft walk says they may be. */
+    {
+        Unifier *u = unif_new(f->ar);
+
+        CHECK(!unif_args(u, f->tf.tc, a->def, b->def, a->args, b->args, 1));
+        CHECK(unif_args_possible(u, f->tf.tc, a->def, b->def, a->args, b->args, 1));
+    }
+    CHECK(!sat_overlap(f->g, a, b, NULL));
+    CHECK_EQ_INT(sat_overlap_ex(f->g, a, b, NULL), OVERLAP_POSSIBLE);
+    before = (uint32_t)diags_count(f->tf.diags, SEV_ERROR);
+    CHECK(coh_add(f->g, b) == 1);                   /* E506: possible overlap */
+    CHECK_EQ_INT(diags_count(f->tf.diags, SEV_ERROR), before + 1);
+
+    /* Two different neutral terms: assumed to unify (G.5.2). */
+    CHECK_EQ_INT(sat_overlap_ex(f->g, a, c, NULL), OVERLAP_POSSIBLE);
+    CHECK(coh_add(f->g, c) == 1);
+
+    /* A different element type can never agree, whatever the length is: the
+       soft walk must not turn a real mismatch into an overlap. */
+    CHECK_EQ_INT(sat_overlap_ex(f->g, a, d, NULL), OVERLAP_NONE);
+    before = (uint32_t)diags_count(f->tf.diags, SEV_ERROR);
+    CHECK(coh_add(f->g, d) == 0);
+    CHECK_EQ_INT(diags_count(f->tf.diags, SEV_ERROR), before);
+
+    world_close(&w);
+}
 
 /* Q139: a type may satisfy `AsSlice` or `AsStr`, not both. */
 static void range_view_twice(void) {
@@ -344,6 +403,7 @@ int main(void) {
     where_and_lifetimes_ignored();
     wrapped_never_unifies();
     determining();
+    neutral_terms();
     range_view_twice();
     provided();
     check_all();

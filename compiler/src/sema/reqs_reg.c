@@ -41,10 +41,14 @@ const char *req_known_name(PreludeReq k) {
 
 static uint32_t flags_for(PreludeReq k) {
     switch (k) {
-    case PR_ITERATOR:
-    case PR_INTO_ITER:
     case PR_DEREF:
     case PR_DEREF_MUT:
+        /* H.2/Q155: satisfiable only in the type's own unit, with the declared
+           type itself as the first argument (user smart pointers included),
+           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere. */
+        return RQ_DETERMINING | RQ_UNIT_ONLY;
+    case PR_ITERATOR:
+    case PR_INTO_ITER:
     case PR_AS_SLICE:
     case PR_AS_SLICE_MUT:
         return RQ_DETERMINING;

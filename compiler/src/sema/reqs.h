@@ -94,8 +94,13 @@ SatList sattab_candidates(const GenCtx *g, ReqId r, const Type *first_arg);   /*
 SatList sattab_of_req(const GenCtx *g, ReqId r);    /* all buckets; coherence uses it only for a WILD first argument */
 void sattab_free(SatTable *t);                      /* frees the bucket map only */
 
-/* Coherence (H.2). */
-bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);   /* tuple: unified args, arena */
+/* Coherence (H.2).  Two satisfactions either cannot overlap, do overlap, or
+   *may* overlap: their tuples unify only under the assumption that a
+   CONST_NEUTRAL term equals a closed one (G.5.3), so the overlap is possible
+   and must be reported rather than assumed away. */
+typedef enum { OVERLAP_NONE, OVERLAP_YES, OVERLAP_POSSIBLE } Overlap;
+bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);   /* tuple: unified args, arena; true for OVERLAP_YES only */
+Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);
 uint32_t coh_add(GenCtx *g, const Sat *s);                  /* E507/E506 checks, then sattab_add; returns errors, 0 = added */
 uint32_t coh_check_all(GenCtx *g);                          /* every pair per requirement; used at link (H.3 link check) */
 
@@ -128,7 +133,13 @@ void param_oracle_install(GenCtx *g);
    recovers the GenCtx from the TyCtx argument, which sat_host_install maps, so
    several contexts can be installed without a shared mutable host record. */
 extern const SatHost gen_sat_host;                          /* query -> req_resolve + req_improve; op -> Sat.binds */
-void sat_host_install(GenCtx *g);                           /* tc_set_sat_host(g->tcx, &gen_sat_host) and map g->tc */
+/* All or nothing: installs the table host for `g->tcx` and the ParamOracle
+   together, and returns false without installing either when `g->tcx` is not
+   set (a generics plugin that installed too early).  A half-wired state - the
+   oracle answering abstract leaves while every other question goes to the
+   level-0 host - is what this prevents.  Idempotent; M4b calls it from
+   gen_stage after gen_hooks set g->tcx. */
+bool sat_host_install(GenCtx *g);
 void sat_host_forget(GenCtx *g);                            /* gen_free: drop the g->tc mapping */
 
 /* ---- diagnostics owned by diag_req.c (A14) ---- */
@@ -137,6 +148,10 @@ void sat_host_forget(GenCtx *g);                            /* gen_free: drop th
    (`n` entries; NULL and 0 when the caller has no unified tuple).  Adds one
    note per satisfaction and returns 1. */
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
+/* E506 for two satisfactions that *may* overlap: the tuples unify only when a
+   CONST_NEUTRAL term is assumed equal to a closed one (H.2, G.5.3), so the
+   overlap is possible and is reported rather than assumed away. */
+uint32_t diag_possible_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
 /* E506 for a satisfaction the compiler already answers for (`Copy`,
    `Zeroable`, `Integer`, a plain enum's `PartialEq`/`Eq`: Q77, Q179, Q136,
    Q184, decision R3-2) or for a plain `satisfy Send`/`Sync` that must be

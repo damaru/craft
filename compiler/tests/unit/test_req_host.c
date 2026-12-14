@@ -1,5 +1,7 @@
 #include "gfix.h"
 
+#include "sema/tc.h"
+
 /* M4a A31: the SatHost M3's typer queries (sat_host.c, A20, Requirement 20,
    language Q185).
 
@@ -13,6 +15,7 @@
 
 typedef struct World {
     Fx fx;
+    Tc tcx;                       /* M3's checker state: sat_host_install needs it */
     FxUnit *user;
     Decl vec, iter, peq, op, vec_equals;
     ReqId riter, rintod, rpeq;
@@ -22,6 +25,7 @@ static void world_open(World *w) {
     Fx *f = &w->fx;
 
     fx_new(f);
+    f->g->tcx = &w->tcx;                  /* gen_hooks' job in the compiler */
     w->user = fx_unit(f, "user.sc");
     w->vec = fx_adt(f, "Vec", w->user, 1);
     w->iter = fx_adt(f, "VecIter", w->user, 1);
@@ -36,6 +40,40 @@ static void world_open(World *w) {
 
 static void world_close(World *w) {
     fx_free(&w->fx);
+}
+
+/* `sat_host_install` is all or nothing and leaves visible evidence: the TyCtx
+   gets `gen_sat_host` and the GenCtx is registered, together.  With no Tc yet
+   there is nothing to install for, so nothing is installed - above all not the
+   ParamOracle alone (which would answer abstract leaves from the environment
+   while every other question went to the level-0 host). */
+static void install_sets_both(void) {
+    Fx fx;
+    Tc tc;
+    const void *req;
+
+    fx_new(&fx);
+    CHECK(fx_prelude_req(&fx, PR_COPY, 1) != 0);   /* Copy(i32) is the compiler's */
+    req = fx_wk_decl(&fx, PR_COPY);
+    /* Not installed yet: no GenCtx is mapped for this TyCtx. */
+    CHECK_EQ_INT(gen_sat_host.query(NULL, fx.tf.tc, req,
+                                    (const Type *[]){ fx_prim(&fx, P_I32) }, 1, NULL, NULL),
+                 SAT_NOMATCH);
+    CHECK(!sat_host_install(fx.g));       /* no Tc: refused, both halves */
+    CHECK_EQ_INT(gen_sat_host.query(NULL, fx.tf.tc, req,
+                                    (const Type *[]){ fx_prim(&fx, P_I32) }, 1, NULL, NULL),
+                 SAT_NOMATCH);
+
+    memset(&tc, 0, sizeof tc);
+    fx.g->tcx = &tc;
+    CHECK(sat_host_install(fx.g));
+    CHECK(tc.sat == &gen_sat_host);
+    CHECK_EQ_INT(gen_sat_host.query(NULL, fx.tf.tc, req,
+                                    (const Type *[]){ fx_prim(&fx, P_I32) }, 1, NULL, NULL),
+                 SAT_MATCH);
+    CHECK(sat_host_install(fx.g));        /* idempotent */
+    CHECK(tc.sat == &gen_sat_host);
+    fx_free(&fx);
 }
 
 /* found: SAT_MATCH with the satisfaction's arguments (improved) and the
@@ -186,6 +224,33 @@ static void bound_function(void) {
     world_close(&w);
 }
 
+/* `op` recovers the GenCtx from the TyCtx, so a TyCtx the host was never
+   installed for must answer "no function" - not dereference a null GenCtx
+   (EB-1).  This is also the compiler's state today, since M4b owns the call to
+   sat_host_install. */
+static void op_without_install(void) {
+    Fx fx;
+    FxUnit *user;
+    Decl peq, equals;
+    ReqId rpeq;
+    const Type *i32;
+    SatId id;
+
+    fx_new(&fx);                          /* fx_new does not install the host */
+    user = fx_unit(&fx, "user.sc");
+    peq = fx_decl(&fx, "Peq", user, DC_REQ, 1);
+    rpeq = fx_req_decl(&fx, peq, user, 1, NULL, 0);
+    fx_req_add_op(&fx, rpeq, "equals", NULL);
+    equals = fx_decl(&fx, "equals_fn", user, DC_FN, 0);
+    i32 = fx_prim(&fx, P_I32);
+    id = fx_sat0(&fx, rpeq, user, (const Type *[]){ i32 }, 1);
+    fx_sat_bind(&fx, id, 0, equals);
+
+    CHECK(gen_sat_host.op(NULL, fx.tf.tc, sat_get(fx.g, id),
+                          intern(fx.tf.names, "equals", 6)) == NULL);
+    fx_free(&fx);
+}
+
 /* After the fixture is freed the host must not answer for the stale TyCtx. */
 static void forgotten(void) {
     World w;
@@ -203,9 +268,11 @@ static void forgotten(void) {
 }
 
 int main(void) {
+    install_sets_both();
     match();
     four_values();
     bound_function();
+    op_without_install();
     forgotten();
     TEST_MAIN_END();
 }
