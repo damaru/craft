@@ -1,4 +1,4 @@
 fn f(a: i32) -> i32
   return (local a copy) : i32
 fn g() -> i32
-  return (call (def f) : (i32) -> i32 (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void) : i32
+  return (call (def f) : (i32) -> i32 (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : i32) : i32

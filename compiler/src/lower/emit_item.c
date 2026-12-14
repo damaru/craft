@@ -84,7 +84,13 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
         ret = "int";
         name = "main";
     } else {
-        ret = ctype_of(w, lv_fn_result(fn));
+        /* ISS-191: `fn f() diverges { ... }` writes the marker in place of
+           `-> R` (§6.3), so there is no result type to spell and the C
+           function returns void, exactly as for a foreign diverging
+           declaration (emit_foreign.c's emit_proto).  Without this the
+           emitter failed with "cannot spell the result type", so a legal
+           diverging function could not be built at all. */
+        ret = lv_fn_result(fn) ? ctype_of(w, lv_fn_result(fn)) : "void";
         name = emit_name(cx, fn);
         if (ret == NULL)
             return fail(cx, "cannot spell the result type of function '%s'",

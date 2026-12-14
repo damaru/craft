@@ -1,2 +1,2 @@
 fn g() -> i32
-  return (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : void
+  return (call (def trap) : (str(_)) -> void (lit "boom") : str(static)) : i32

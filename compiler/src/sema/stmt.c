@@ -330,7 +330,14 @@ const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
         wexp.ty = want;
         wexp.cx = CX_VALUE;
         (void)check_expr(tc, st->e, &wexp);
-        if (!has_err(st->e->ty) && !tc_expr_diverges(tc, st->e))
+        /* ISS-191: a diverging call ends a value path (§8.2), so it is legal
+           where the result type is expected.  tc_coerce recognises it and
+           stamps the call with that type without building a coercion node,
+           which is the emitter's only record of the value the `return` has to
+           supply.  Skipping the coercion for a diverging operand left the
+           call `void`, so `return trap("x")` emitted `return <void call>;`
+           and the C compiler rejected it. */
+        if (!has_err(st->e->ty))
             (void)tc_coerce(tc, st->e, want);
     }
     return void_ty(tc);

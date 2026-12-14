@@ -184,8 +184,16 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
 
     if (!e->ty)
         (void)check_expr(tc, e, NULL);
-    if (want && tc_expr_diverges(tc, e))
+    if (want && tc_expr_diverges(tc, e)) {
+        /* ISS-191: §8.2 makes a diverging call unify with every type, and no
+           coercion node is built because there is nothing to convert.  The
+           call's own result type is void, so the emitter could not tell which
+           type this position needs; stamping the expected type is what wrap()
+           already does for every coerced node, and it is the only record of
+           the value the position is for.  Nothing reads the call's result. */
+        e->ty = want;
         return want;
+    }
     have = e->ty;
     if (!have)
         return NULL;

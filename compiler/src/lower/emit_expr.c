@@ -11,6 +11,7 @@
 #include "lower/ctype.h"
 #include "lower/emit_foreign.h"
 #include "lower/mangle.h"
+#include "sema/modules.h"
 #include "syntax/ast.h"
 
 /* Expression text is built as an arena string so helpers such as chelp_wrap
@@ -456,6 +457,110 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
     return s_fmt(w, "sc_str_lit(%s, %zu)", name, n);
 }
 
+/* ISS-191: `trap(msg)` and `unreachable()` are prelude declarations with no
+   body (§13.1), so they have no C definition and no C symbol of their own:
+   the mangled name `sc_F4trap` that emit_name builds named a function nobody
+   defines, and every program whose tail or statement was a trap -- legal
+   since ISS-175, because §8.2 lets a diverging call end a value path --
+   checked clean and then failed to compile.
+
+   The lowering reaches the libsafec trap routine of §14.4 directly.  A def
+   from any other unit is an ordinary function that happens to share the
+   name, so it keeps the generic path and its mangled name. */
+enum { TRAP_NONE, TRAP_MSG, TRAP_UNREACHABLE };
+
+static int trap_builtin(EmitCx *cx, const HirDef *d) {
+    const char *n;
+
+    if (!d || !cx || !cx->tc || lv_def_kind(d) != DK_FN ||
+        lv_fn_body(d) != NULL)
+        return TRAP_NONE;
+    if (!unit_is_compiler_provided(lv_def_unit(d)))
+        return TRAP_NONE;
+    n = lv_def_text(cx->tctx, d);
+    if (!n)
+        return TRAP_NONE;
+    if (strcmp(n, "trap") == 0)
+        return TRAP_MSG;
+    if (strcmp(n, "unreachable") == 0)
+        return TRAP_UNREACHABLE;
+    return TRAP_NONE;
+}
+
+/* A result type of void: a statement position, or a `diverges` function whose
+   call stands alone.  `void` is the primitive P_VOID, not a type kind. */
+static bool is_void(const Type *t) {
+    return lv_ty_kind(t) == TY_PRIM && lv_ty_prim(t) == P_VOID;
+}
+
+/* ISS-191: a diverging call has no result in C, but §8.2 accepts it where any
+   type is expected, and coerce.c stamps the call with that expected type (it
+   builds no coercion node, since there is nothing to convert).  The position
+   needs a value of that type, so a comma expression supplies one that is
+   never evaluated: the left operand never returns.  `0` also covers a
+   pointer (C99 6.3.2.3p3) and a scalar. */
+static const char *diverge_value(EmitCx *cx, const Type *want, const char *call) {
+    const char *tn;
+
+    if (is_void(want))
+        return call;                     /* statement position: no value */
+
+    switch (lv_ty_kind(want)) {
+    case TY_ADT: case TY_ARRAY: case TY_TUPLE: case TY_STR:
+        /* An aggregate has no scalar zero.  ctype_of spells a type-id
+           (valid after sizeof and in a cast), so a compound literal gives
+           the placeholder value in one spelling for all four kinds. */
+        tn = ctype_of(cx->w, want);
+        if (tn)
+            return s_fmt(cx->w, "(%s, ((%s){0}))", call, tn);
+        return s_fmt(cx->w, "(%s, 0)", call);
+    default:
+        return s_fmt(cx->w, "(%s, 0)", call);
+    }
+}
+
+/* The `file, line, col` triple a trapped call takes, read from the call site
+   (§14.4: the report names the source position, not an empty location).  It
+   is emit_index_expr.c's loc_args again: `__LINE__` would name a line of the
+   generated C, not of the source. */
+static const char *trap_loc(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const char *file;
+    unsigned line = 0, col = 0;
+
+    cw_pos_loc(w, lv_expr_pos(e), &file, &line, &col);
+    return s_fmt(w, "%s, %uu, %uu",
+                 cstr_bytes(w, (const uint8_t *)file, strlen(file)), line, col);
+}
+
+/* The C spelling of a prelude trap call.  `unreachable()` has the kind of
+   §14.4 and no message.  `trap(msg)` passes its bytes to sc_trap_op, whose
+   `what` is the C string the routine reports; sc_cstr is the conversion the
+   foreign boundary already uses for a `str` handed to C.  Neither form
+   allocates. */
+static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
+    Cw *w = cx->w;
+    const HirExpr *const *args;
+    const char *msg, *loc;
+    uint32_t n = 0;
+
+    cw_include(w, "safec_trap.h", false);
+    loc = trap_loc(cx, e);
+    if (!loc)
+        return NULL;
+    if (kind == TRAP_UNREACHABLE)
+        return s_fmt(w, "sc_trap(%s, SC_TRAP_UNREACHABLE)", loc);
+    args = lv_expr_list(e, &n);
+    if (n != 1 || !args[0])
+        return NULL;
+    msg = ex(cx, args[0]);
+    if (!msg)
+        return NULL;
+    cw_include(w, "safec_str.h", false);
+    return s_fmt(w, "sc_trap_op(%s, SC_TRAP_UNREACHABLE, sc_cstr(%s), 0, "
+                    "sc_val_u(0), sc_val_u(0))", loc, msg);
+}
+
 static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *cal = lv_expr_a(e);
@@ -480,6 +585,15 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
                   (lv_def_kind(cd) == DK_FN && lv_fn_body(cd) == NULL &&
                    (lv_def_flags(cd) & DF_UNSAFE) != 0);
     }
+    {
+        int tk = trap_builtin(cx, cd);
+
+        if (tk != TRAP_NONE) {
+            const char *s = trap_call(cx, e, tk);
+
+            return s ? diverge_value(cx, lv_expr_type(e), s) : NULL;
+        }
+    }
     if (cd && foreign)
         fn = lv_def_text(cx->tctx, cd);      /* the C symbol, never mangled */
     else if (cd && lv_def_kind(cd) == DK_FN)
@@ -488,6 +602,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         fn = ex(cx, cal);
     if (!fn)
         return NULL;
+
 
     args = lv_expr_list(e, &n);
     for (i = 0; i < n; i++) {
@@ -518,7 +633,16 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         }
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
     }
-    return s_fmt(w, "%s(%s)", fn, acc);
+    /* ISS-191: a user function declared `diverges` and a trusted foreign
+       diverging declaration (§8.2, §13.4) return void in C too, so the same
+       placeholder value is needed when §8.2 let such a call stand where a
+       value was expected.  Nothing after it is reachable, so the comma
+       expression's right operand never runs.  Only a call the checker names
+       diverging takes this shape: an ordinary call is a plain C call. */
+    acc = s_fmt(w, "%s(%s)", fn, acc);
+    if (cd && (lv_def_flags(cd) & DF_DIVERGES) != 0)
+        return diverge_value(cx, lv_expr_type(e), acc);
+    return acc;
 }
 
 static const char *ex(EmitCx *cx, const HirExpr *e) {
