@@ -137,6 +137,15 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         } else if (is_agg_lit(lv_expr_kind(init))) {
             if (!emit_agg_init(cx, init, CW_FUNCS)) {
                 cw_printf(w, CW_FUNCS, ";\n");
+                /* emit_agg_init reports only `false`; say which initialiser
+                   failed so the driver's message does not point at a partial
+                   C file it deletes. */
+                if (cx->err[0] == 0)
+                    snprintf(cx->err, sizeof cx->err,
+                             "E600-slice: the %s initialiser of '%s' is not "
+                             "lowerable yet",
+                             lv_expr_kind(init) == HX_ARRAY ? "array" : "tuple",
+                             nm);
                 return false;
             }
         } else if (!emit_expr(cx, init)) {

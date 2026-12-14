@@ -626,6 +626,8 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
     }
 }
 
+static const char *expr_kind_name(int kind);
+
 bool emit_expr_sec(EmitCx *cx, const HirExpr *e, CwSec sec) {
     const char *s;
 
@@ -634,7 +636,24 @@ bool emit_expr_sec(EmitCx *cx, const HirExpr *e, CwSec sec) {
     bind_types(cx->w, cx->tc);
     s = ex(cx, e);
     if (!s) {
-        emit_unsupported_sec(cx->w, e, e ? (int)lv_expr_kind(e) : -1, sec);
+        int kind = e ? (int)lv_expr_kind(e) : -1;
+        const char *name = expr_kind_name(kind);
+
+        emit_unsupported_sec(cx->w, e, kind, sec);
+        /* The emitted C names the construct for a reader of the output, but
+           on a failure the driver deletes that C and reports cx->err instead,
+           so the same reason is recorded here: a message that sends the
+           reader to a file that was removed names nothing. */
+        if (cx->err[0] == 0) {
+            if (name != NULL)
+                snprintf(cx->err, sizeof cx->err,
+                         "E600-slice: unsupported construct %s (node kind %d)",
+                         name, kind);
+            else
+                snprintf(cx->err, sizeof cx->err,
+                         "E600-slice: unsupported construct (node kind %d)",
+                         kind);
+        }
         return false;
     }
     cw_printf(cx->w, sec, "%s", s);

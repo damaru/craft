@@ -138,6 +138,29 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
         return ok;
     case HP_VARIANT:
         return emit_variant_test(cx, p, tmp, sty);
+    case HP_OR: {
+        /* An or-pattern is a disjunction of tests over the same scrutinee
+           temporary, so a C `||` chain is the whole of it.  pat_supported
+           admits only alternatives that bind nothing (see pat_binds): the
+           chain says *that* an alternative matched, not which one, so a
+           binder could only be filled from the wrong alternative. */
+        uint32_t n = lv_pat_n(p), i;
+
+        if (n < 2)
+            return false;
+        cw_printf(cx->w, CW_FUNCS, "(");
+        for (i = 0; i < n; i++) {
+            if (i)
+                cw_printf(cx->w, CW_FUNCS, " || ");
+            cw_printf(cx->w, CW_FUNCS, "(");
+            ok = emit_pat_test(cx, lv_pat_kid(p, i), tmp, sty);
+            cw_printf(cx->w, CW_FUNCS, ")");
+            if (!ok)
+                return false;
+        }
+        cw_printf(cx->w, CW_FUNCS, ")");
+        return true;
+    }
     default:
         return false;
     }
@@ -214,6 +237,23 @@ static bool emit_pat_binds(EmitCx *cx, const HirPat *p, const char *tmp) {
     }
 }
 
+/* Does any alternative of this pattern bind a name?  An or-pattern whose
+   alternatives bind cannot be lowered as a `||` chain: the checker unifies
+   the binders across alternatives (sema/pat_or.c), but the chain only yields
+   a boolean, so there is no way to tell which alternative's payload the
+   binder should name.  Such an arm stays on the E600-slice path instead of
+   silently binding the first alternative's slot. */
+static bool pat_binds(const HirPat *p) {
+    if (!p)
+        return false;
+    if (lv_pat_kind(p) == HP_BIND)
+        return true;
+    for (uint32_t i = 0; i < lv_pat_n(p); i++)
+        if (pat_binds(lv_pat_kid(p, i)))
+            return true;
+    return false;
+}
+
 static bool pat_supported(const HirPat *p) {
     if (!p)
         return true;
@@ -230,6 +270,23 @@ static bool pat_supported(const HirPat *p) {
 
             if (kid && lv_pat_kind(kid) != HP_WILD &&
                 lv_pat_kind(kid) != HP_BIND)
+                return false;
+        }
+        return true;
+    case HP_OR:
+        /* Two or more alternatives, each one a supported test that binds
+           nothing: `1 | 2`, `1..=5 | 10..=20`, and a payloadless variant
+           set all lower to a `||` chain (emit_pat_test).  A wildcard or a
+           binding alternative is left to the checker (it is irrefutable or
+           duplicates an arm) and is not claimed here. */
+        if (lv_pat_n(p) < 2)
+            return false;
+        for (uint32_t i = 0; i < lv_pat_n(p); i++) {
+            const HirPat *kid = lv_pat_kid(p, i);
+            uint32_t kk = lv_pat_kind(kid);
+
+            if (!kid || kk == HP_WILD || kk == HP_BIND || pat_binds(kid) ||
+                !pat_supported(kid))
                 return false;
         }
         return true;
@@ -278,6 +335,24 @@ static bool arm_body(EmitCx *cx, const HirExpr *b, const char *target) {
     return true;
 }
 
+/* The HirPatKind spelling, so a diagnostic names the construct instead of a
+   bare number.  An unlisted kind still gets the number. */
+static const char *pat_kind_name(uint32_t k) {
+    switch (k) {
+    case HP_WILD: return "wildcard";
+    case HP_BIND: return "binding";
+    case HP_LIT: return "literal";
+    case HP_VARIANT: return "variant";
+    case HP_CONST: return "const";
+    case HP_TUPLE: return "tuple";
+    case HP_STRUCT: return "struct";
+    case HP_OR: return "or-pattern";
+    case HP_RANGE: return "range";
+    case HP_REF: return "ref";
+    default: return NULL;
+    }
+}
+
 static void match_unsupported(EmitCx *cx, const HirExpr *e, int kind,
                               const char *target) {
     ind(cx);
@@ -285,6 +360,35 @@ static void match_unsupported(EmitCx *cx, const HirExpr *e, int kind,
         cw_printf(cx->w, CW_FUNCS, "%s = ", target);
     emit_unsupported(cx->w, e, kind);
     cw_printf(cx->w, CW_FUNCS, ";\n");
+}
+
+/* An arm pattern the emitter does not claim.  The reason is written into
+   the C as an E600-slice comment and into cx->err: on a failure the driver
+   deletes the partial C, so a message pointing only at that file would point
+   at nothing, and passing the pattern kind to emit_unsupported (which
+   expects an expression kind) printed a name from the wrong enum. */
+static void match_pat_unsupported(EmitCx *cx, const HirPat *p,
+                                  const char *target) {
+    const char *nm = pat_kind_name(lv_pat_kind(p));
+    char msg[128];
+
+    if (nm)
+        snprintf(msg, sizeof msg,
+                 "E600-slice: match arm pattern '%s' is not lowerable yet", nm);
+    else
+        snprintf(msg, sizeof msg,
+                 "E600-slice: match arm pattern kind %u is not lowerable yet",
+                 (unsigned)lv_pat_kind(p));
+    ind(cx);
+    if (target)
+        cw_printf(cx->w, CW_FUNCS, "%s = ", target);
+    cw_include(cx->w, "safec_trap.h", true);
+    cw_printf(cx->w, CW_FUNCS,
+              "/* %s */ (sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
+              msg);
+    cw_printf(cx->w, CW_FUNCS, ";\n");
+    if (cx->err[0] == 0)
+        snprintf(cx->err, sizeof cx->err, "%s", msg);
 }
 
 bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
@@ -312,7 +416,7 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
     }
     for (i = 0; i < n; i++) {
         if (!pat_supported(arms[i].pat)) {
-            match_unsupported(cx, e, (int)lv_pat_kind(arms[i].pat), target);
+            match_pat_unsupported(cx, arms[i].pat, target);
             return false;
         }
         if (is_default(arms[i].pat))
@@ -338,6 +442,11 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
     for (i = 0; i < n; i++) {
         const HirArm *a = &arms[i];
         const char *next = s_fmt(cx->w, "l_m%u_%u", id, i);
+        /* Only a failed test or guard jumps to the next-arm label.  A
+           trailing `_` arm has neither, and an emitted label nothing jumps
+           to is an unused label: -Wall says so and a -Werror C compile (the
+           runner's compile mode) then fails a correct program. */
+        bool tested = !is_default(a->pat) || a->guard != NULL;
 
         if (!is_default(a->pat)) {
             ind(cx);
@@ -355,8 +464,10 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
         ok = arm_body(cx, a->body, target) && ok;
         ind(cx);
         cw_printf(cx->w, CW_FUNCS, "goto l_m%u_merge;\n", id);
-        ind(cx);
-        cw_printf(cx->w, CW_FUNCS, "%s: ;\n", next);
+        if (tested) {
+            ind(cx);
+            cw_printf(cx->w, CW_FUNCS, "%s: ;\n", next);
+        }
     }
 
     /* Emit the exhaustiveness trap even when the match is not in a value

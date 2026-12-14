@@ -49,7 +49,6 @@ int32_t sc_F4area(sc_T5Shape p_s) {
     l_m1_0: ;
     t_0 = ((int32_t)0);
     goto l_m1_merge;
-    l_m1_1: ;
     l_m1_merge: ;
   }
   return t_0;
