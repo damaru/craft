@@ -136,14 +136,37 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
    in initialiser position only when it is an aggregate literal.  Any other
    field value is an ordinary expression, so a literal inside it (a call
    argument, a cast operand) keeps its compound-literal spelling -- a bare
-   brace list there is not C.  Same rule as emit_index_expr.c's sub_init. */
+   brace list there is not C.  Same rule as emit_index_expr.c's sub_init.
+
+   ISS-190(a): the decision is made from the value's own kind, not inherited
+   from the enclosing `static_init`.  A member designator `.a = ...` is an
+   initialiser element whether the literal around it is a file-scope brace
+   initialiser (`= { ... }`) or a compound literal (`((T){ ... })`), and C99
+   6.7.9p2 initialises a member of array type only from a brace-enclosed list.
+   With the flag inherited from the outer context, `S { a: [1, 2], n: 3 }` at
+   block scope produced `.a = ((int32_t [2]){ 1, 2 })` and gcc rejected it;
+   forcing the flag here for an aggregate literal (and clearing it for
+   anything else) is the rule ISS-168 applied one level down.  A transparent
+   coercion is looked through, because `render` renders its operand directly. */
+static bool agg_lit_kind(const HirExpr *e) {
+    uint32_t k = e ? lv_expr_kind(e) : HX_ERR;
+
+    while (e != NULL && k == HK_COERCE) {
+        uint32_t co = lv_expr_co_kind(e);
+
+        if (co != CO_ADD_CONST && co != CO_FN_LIT && co != CO_REBORROW)
+            return false;
+        e = lv_expr_co_operand(e);
+        k = e ? lv_expr_kind(e) : HX_ERR;
+    }
+    return k == HX_ARRAY || k == HX_TUPLE || k == HX_STRUCTLIT;
+}
+
 static const char *render_init(EmitCx *cx, const HirExpr *e) {
     bool saved = cx->static_init;
-    uint32_t k = e ? lv_expr_kind(e) : HX_ERR;
     const char *s;
 
-    if (k != HX_ARRAY && k != HX_TUPLE && k != HX_STRUCTLIT)
-        cx->static_init = false;
+    cx->static_init = agg_lit_kind(e);
     s = render(cx, e);
     cx->static_init = saved;
     return s;
