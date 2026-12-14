@@ -15,18 +15,6 @@
    of the header even when the path contains spaces, and a byte the lexer
    cannot use becomes a CTK_BAD token instead of an abort or a loop. */
 
-/* A check the C99 rules require but the landed lexer does not satisfy yet.
-   Reported on stderr (and counted) so the gate stays green; each one is a
-   finding in the report. */
-static int sc_xfails;
-
-#define XFAIL(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "%s:%d: XFAIL (spec requires): %s\n", __FILE__, __LINE__, #cond); \
-        sc_xfails++; \
-    } \
-} while (0)
-
 typedef struct Lexed {
     Arena *ar;
     const CTok *t;
@@ -351,10 +339,9 @@ static void test_numbers(void) {
 
     CHECK(tok_is(&l, 3, CTK_FLOAT, "0x1p3"));
     CHECK(tok_is(&l, 4, CTK_FLOAT, "1.5e+3"));
-    /* C99 6.4.4.2: `.5` is a floating constant.  number() advances past the
-       leading `.` before its loop tests for one, so it comes out as an
-       integer token with the spelling `.5`. */
-    XFAIL(tok_is(&l, 5, CTK_FLOAT, ".5"));
+    /* C99 6.4.4.2: `.5` is a floating constant: a pp-number whose `.` comes
+       before any digit. */
+    CHECK(tok_is(&l, 5, CTK_FLOAT, ".5"));
 
     CHECK(tok_is(&l, 6, CTK_INT, "4294967296"));
     CHECK_EQ_U64(l.t[6].ival, 4294967296ull);
@@ -414,21 +401,24 @@ static void test_digraphs(void) {
     /* C99 6.4.6p2: `<:` is an alternative spelling of `[`, `%:` of `#`,
        `<%` of `{` and so on.  The C compiler's `-E` output keeps them
        (gcc -E prints `int a<:3:>;` unchanged), so a header written that way
-       reaches this lexer with the digraph form.  cdecl_lex.c documents
-       digraphs as deliberately absent and only justifies trigraphs (which
-       the preprocessor does translate); the parser then loses the array
-       type.  The spec-required token is `[`. */
+       reaches this lexer with the digraph form and is lexed as the primary
+       punctuator. */
     Lexed l = lex("int a<:3:>;");
 
-    XFAIL(tok_is(&l, 2, CTK_PUNCT, "["));
-    XFAIL(tok_is(&l, 4, CTK_PUNCT, "]"));
+    CHECK(tok_is(&l, 2, CTK_PUNCT, "["));
+    CHECK(tok_is(&l, 4, CTK_PUNCT, "]"));
     lex_free(&l);
 
-    /* No crash on any digraph spelling, whatever the tokens become. */
+    /* Every digraph spelling is one punctuator, never a crash. */
     {
         Lexed e = lex("<% %: %> <: :>");
 
-        CHECK(e.n >= 6);
+        CHECK_EQ_INT(e.n, 5);
+        CHECK(tok_is(&e, 0, CTK_PUNCT, "{"));
+        CHECK(tok_is(&e, 1, CTK_PUNCT, "#"));
+        CHECK(tok_is(&e, 2, CTK_PUNCT, "}"));
+        CHECK(tok_is(&e, 3, CTK_PUNCT, "["));
+        CHECK(tok_is(&e, 4, CTK_PUNCT, "]"));
         lex_free(&e);
     }
 }
@@ -443,7 +433,5 @@ int main(void) {
     test_numbers();
     test_bad_bytes();
     test_digraphs();
-    if (sc_xfails)
-        fprintf(stderr, "test_cdecl_lex: %d spec-required check(s) marked XFAIL\n", sc_xfails);
     TEST_MAIN_END()
 }

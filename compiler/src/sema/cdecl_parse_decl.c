@@ -553,7 +553,13 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
 
     cparse_expect(p, "(");
     if (cparse_accept(p, ")")) {
-        fn->has_proto = true;
+        /* C99 6.7.5.3p14: an empty parameter list in a declarator is not a
+           prototype; the parameters are unspecified.  The reader treats it
+           like the K&R identifier-list form: no prototype, variadic. */
+        fn->has_proto = false;
+        fn->variadic = true;
+        cskip_add(p->u, CSK_OTHER, 0,
+                  "a parameter list without types is treated as variadic", cpos(p));
         return fn;
     }
     if (!cparse_is_type_start(p) && !cparse_at(p, "...")) {
@@ -629,14 +635,28 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
     return fn;
 }
 
-static CType *array_suffix(CParse *p, CType *base, bool *ok) {
-    CType *t;
+/* One array dimension, parsed but not yet wrapped: the leftmost suffix of a
+   declarator is the outermost array type (C99 6.7.5.2), so suffixes() applies
+   the dimensions in reverse once every suffix is known. */
+typedef struct CDim {
+    uint64_t nelem;
+    bool flex, len_unknown;
+    const CTok *len_toks;
+    uint32_t nlen_toks;
+} CDim;
 
-    (void)ok;
+typedef struct CSuffix {
+    bool is_array;
+    CDim dim;
+    CType *fn;                   /* a function suffix, its result set on apply */
+} CSuffix;
+
+static void array_dim(CParse *p, CDim *d) {
+    uint32_t depth = 1;
     const CTok *start;
     uint32_t nstart;
-    uint32_t depth = 1;
 
+    memset(d, 0, sizeof *d);
     cparse_expect(p, "[");
     while (cparse_accept(p, "static") || cparse_accept(p, "const") ||
            cparse_accept(p, "volatile") || cparse_accept(p, "restrict"))
@@ -644,13 +664,12 @@ static CType *array_suffix(CParse *p, CType *base, bool *ok) {
     if (cparse_accept(p, "*")) {
         /* a variable length array parameter: `int a[*]` */
         cparse_expect(p, "]");
-        t = ctype_array(p, base, 0, false);
-        t->len_unknown = true;
-        return t;
+        d->len_unknown = true;
+        return;
     }
     if (cparse_accept(p, "]")) {
-        t = ctype_array(p, base, 0, true);      /* `T f[]` */
-        return t;
+        d->flex = true;                         /* `T f[]` */
+        return;
     }
     start = cparse_peek(p, 0);
     nstart = 0;
@@ -665,9 +684,8 @@ static CType *array_suffix(CParse *p, CType *base, bool *ok) {
         nstart++;
     }
     cparse_expect(p, "]");
-    t = ctype_array(p, base, 0, false);
-    t->len_toks = start;
-    t->nlen_toks = nstart;
+    d->len_toks = start;
+    d->nlen_toks = nstart;
     {
         CICEEnv tmp;
         const CICEEnv *env = p->ice;
@@ -679,25 +697,63 @@ static CType *array_suffix(CParse *p, CType *base, bool *ok) {
             env = &tmp;
         }
         if (cice_eval(start, nstart, env, &v, &uns) == CICE_OK && v >= 0)
-            t->nelem = (uint64_t)v;
+            d->nelem = (uint64_t)v;
         else
-            t->len_unknown = true;
+            d->len_unknown = true;
     }
-    return t;
 }
 
 static CType *suffixes(CParse *p, CType *base, bool *ok) {
+    CSuffix *v = NULL;
+    uint32_t n = 0, cap = 0;
+
     for (;;) {
+        if (n == cap) {
+            uint32_t ncap = cap ? cap * 2 : 8;
+            CSuffix *nv = arena_alloc(p->ar, ncap * sizeof *nv);
+
+            if (n)
+                memcpy(nv, v, n * sizeof *nv);
+            v = nv;
+            cap = ncap;
+        }
         if (cparse_at(p, "[")) {
-            base = array_suffix(p, base, ok);
+            memset(&v[n], 0, sizeof v[n]);
+            v[n].is_array = true;
+            array_dim(p, &v[n].dim);
+            n++;
             continue;
         }
         if (cparse_at(p, "(")) {
-            base = fn_suffix(p, base, ok);
+            memset(&v[n], 0, sizeof v[n]);
+            v[n].is_array = false;
+            v[n].fn = fn_suffix(p, NULL, ok);
+            n++;
             continue;
         }
-        return base;
+        break;
     }
+    /* C99 6.7.5.2: `int a[2][3]` is an array of 2 arrays of 3 int; the first
+       suffix written is the outermost wrapper, so apply them right to left. */
+    while (n > 0) {
+        CSuffix *s = &v[--n];
+        CType *t;
+
+        if (s->is_array) {
+            t = ctype_new(p, CTY_ARRAY);
+            t->of = base;
+            t->nelem = s->dim.nelem;
+            t->flex = s->dim.flex;
+            t->len_unknown = s->dim.len_unknown;
+            t->len_toks = s->dim.len_toks;
+            t->nlen_toks = s->dim.nlen_toks;
+        } else {
+            t = s->fn;
+            t->of = base;
+        }
+        base = t;
+    }
+    return base;
 }
 
 static CType *decl(CParse *p, CType *ty, CDeclr *out, bool abstract_ok, bool *ok) {

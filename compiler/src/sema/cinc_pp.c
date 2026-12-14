@@ -278,14 +278,15 @@ CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const ch
     if (st == CPP_OK)
         st = run_pp(&d.o, true, path, &out->dump, errbuf, errn);
     unlink(path);
-    free(d.dirs);
     if (st != CPP_OK) {
+        free(d.dirs);
         cpp_result_free(out);
         return st;
     }
     out->len = out->text ? strlen(out->text) : 0;
     st = cinc_macro_hash(&d.o, out->macro_hash, errbuf, errn);
     if (st != CPP_OK) {
+        free(d.dirs);
         cpp_result_free(out);
         return st;
     }
@@ -296,6 +297,9 @@ CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const ch
             out->base_dump = NULL;
         unlink(path);
     }
+    /* d.o.incdirs still points at d.dirs above: free the search list only
+       after the last preprocessor run that reads it. */
+    free(d.dirs);
     return CPP_OK;
 }
 
@@ -317,26 +321,38 @@ static void parse_define(const char *line, const char **name, size_t *nlen,
     *fn = *p == '(';
     *nparams = 0;
     if (*fn) {
+        bool any = false;
+
         p++;
         while (*p && *p != ')') {
             if (*p == ',')
                 (*nparams)++;
+            else if (*p != ' ' && *p != '\t')
+                any = true;
             p++;
         }
         if (*p == ')')
             p++;
-        (*nparams)++;
+        /* C99 6.10.3p11: `#define ZERO()` is a function-like macro with no
+           parameters; the comma count is one less than the parameter count
+           only when the list is not empty. */
+        if (any)
+            (*nparams)++;
     }
     while (is_ws((unsigned char)*p))
         p++;
     *body = p;
 }
 
+/* The length of one replacement list: up to the newline that ends its dump
+   line (the body points into the whole dump, not a NUL-terminated line),
+   with trailing horizontal whitespace trimmed. */
 static size_t line_len(const char *body) {
-    size_t n = strlen(body);
+    size_t n = 0;
 
-    while (n && (body[n - 1] == '\n' || body[n - 1] == '\r' ||
-                 body[n - 1] == ' ' || body[n - 1] == '\t'))
+    while (body[n] && body[n] != '\n' && body[n] != '\r')
+        n++;
+    while (n && (body[n - 1] == ' ' || body[n - 1] == '\t'))
         n--;
     return n;
 }

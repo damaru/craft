@@ -22,28 +22,15 @@
        enumeration constants) becomes a `const NAME: T = v;`;
      - function-like macros are not translated.
 
-   Two defects of cinc_pp.c are reported rather than exercised here because
-   they crash or corrupt the process under the sanitizers:
-     - cinc_decls() frees `d.dirs` (cinc_pp.c:281) before cinc_macro_hash()
-       reads `d.o.incdirs`, a heap-use-after-free for every quoted include
-       with a search directory (`dir != NULL`);
-     - cinc_macros() stores `CMacro.body` as a pointer into the whole dump
-       and line_len() measures to the end of the dump string, so a macro's
-       body swallows every line after it (tested below: the spec-required
-       body is XFAILed where it is not the last line of the dump).  That also
-       breaks the base_dump subtraction for every macro except the last. */
-
-/* A check Q67/C99 requires but the landed code does not satisfy yet.
-   Reported on stderr (and counted) so the gate stays green; each one is a
-   finding in the report. */
-static int sc_xfails;
-
-#define XFAIL(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "%s:%d: XFAIL (spec requires): %s\n", __FILE__, __LINE__, #cond); \
-        sc_xfails++; \
-    } \
-} while (0)
+  ISS-201: cinc_decls() used to free the temporary `d.dirs` search list
+    before cinc_macro_hash() read `d.o.incdirs`, a heap-use-after-free for
+    every quoted include with a search directory (`dir != NULL`).  That is
+    fixed, and test_quoted_include_dir() below runs the path under the
+    sanitized build.
+  ISS-202: cinc_macros() stores `CMacro.body` as a pointer into the whole
+    dump and line_len() measured to the end of the dump string, so a macro's
+    body swallowed every line after it.  That also broke the base_dump
+    subtraction for every macro except the last. */
 
 static CMacro *mac(CMacroSet *set, Interner *in, const char *name) {
     uint32_t i;
@@ -97,14 +84,13 @@ static void test_object_like(void) {
     cinc_macros_free(&set);
 
     /* Two macros in one dump: the first macro's body must be its own line
-       (Q67 translates each macro by its own full expansion).  cinc_macros()
-       does not bound the body at the newline, so `A`'s body is "1\n#define
-       B 2".  `B`, the last line, is right. */
+       (Q67 translates each macro by its own full expansion), bounded at the
+       newline that ends its dump line. */
     cinc_macros("#define A 1\n#define B 2\n", NULL, in, &set);
     CHECK_EQ_INT(set.n, 2);
     m = mac(&set, in, "A");
     CHECK(m != NULL);
-    XFAIL(m && strcmp(m->body, "1") == 0);
+    CHECK(m && strcmp(m->body, "1") == 0);
     m = mac(&set, in, "B");
     CHECK(m && strcmp(m->body, "2") == 0);
     cinc_macros_free(&set);
@@ -139,10 +125,9 @@ static void test_function_like(void) {
     cinc_macros("#define ZERO() 7\n", NULL, in, &set);
     m = mac(&set, in, "ZERO");
     CHECK(m && m->function_like);
-    /* C99 6.10.3p11: `ZERO()` is an object-like ... no, a function-like
-       macro with no parameters; the parameter count is 0.  The parser
-       increments once for the empty parameter list and reports 1. */
-    XFAIL(m && m->nparams == 0);
+    /* C99 6.10.3p11: `ZERO()` is a function-like macro with no parameters;
+       the parameter count is 0. */
+    CHECK(m && m->nparams == 0);
     cinc_macros_free(&set);
 
     intern_free(in);
@@ -185,12 +170,11 @@ static void test_base_subtraction(void) {
     cinc_macros_free(&set);
 
     /* COMMON is identical in both dumps, so it is the base's and not the
-       header's; only LATE (9 vs 8) is the header's.  The unbounded body
-       field makes COMMON's body "1\n#define LATE 9" against the base's
-       "1\n#define LATE 8", so the comparison fails and COMMON is kept too. */
+       header's; only LATE (9 vs 8) is the header's.  Each body ends at its
+       own dump line, so the comparison sees "1" against "1". */
     cinc_macros("#define COMMON 1\n#define LATE 9\n",
                 "#define COMMON 1\n#define LATE 8\n", in, &set);
-    XFAIL(set.n == 1);
+    CHECK(set.n == 1);
     cinc_macros_free(&set);
 
     /* A NULL base keeps every macro in the dump. */
@@ -412,6 +396,62 @@ static void test_probe_expansion(void) {
     rmdir(dir);
 }
 
+/* ------------------------------------- quoted include through -I */
+
+static void test_quoted_include_dir(void) {
+    char dir[] = "/tmp/sc_inc_dir_XXXXXX";
+    char inc[] = "/tmp/sc_inc_lib_XXXXXX";
+    char path[128];
+    FILE *f;
+    CPPOpts o;
+    CPPResult r;
+    char err[256];
+    const char *incs[1];
+    CPPStatus st;
+
+    if (!mkdtemp(dir)) {
+        CHECK(0 && "mkdtemp failed");
+        return;
+    }
+    if (!mkdtemp(inc)) {
+        CHECK(0 && "mkdtemp failed");
+        rmdir(dir);
+        return;
+    }
+    snprintf(path, sizeof path, "%s/q.h", inc);
+    f = fopen(path, "wb");
+    if (!f) {
+        CHECK(0 && "cannot create the included header");
+        rmdir(dir);
+        rmdir(inc);
+        return;
+    }
+    fputs("#define QH 3\nint qh_var;\n", f);
+    fclose(f);
+
+    /* `#include "q.h"` with the including file's directory `dir` (which does
+       not hold q.h) and one -I directory `inc` (which does): the quoted
+       search list is built, used by the declarations run, the macro hash and
+       the base dump, and must outlive every one of them. */
+    memset(&o, 0, sizeof o);
+    incs[0] = inc;
+    o.incdirs = incs;
+    o.nincdirs = 1;
+    memset(&r, 0, sizeof r);
+    err[0] = 0;
+    st = cinc_decls(&o, "q.h", true, dir, &r, err, sizeof err);
+    if (st != CPP_OK) {
+        fprintf(stderr, "note: cinc_decls skipped: %s\n", err);
+    } else {
+        CHECK(r.text != NULL && strstr(r.text, "qh_var") != NULL);
+        CHECK(r.macro_hash[0] != 0);
+    }
+    cpp_result_free(&r);
+    unlink(path);
+    rmdir(dir);
+    rmdir(inc);
+}
+
 int main(void) {
     test_object_like();
     test_function_like();
@@ -419,7 +459,6 @@ int main(void) {
     test_robustness();
     test_macro_bodies_as_ice();
     test_probe_expansion();
-    if (sc_xfails)
-        fprintf(stderr, "test_cmacro: %d spec-required check(s) marked XFAIL\n", sc_xfails);
+    test_quoted_include_dir();
     TEST_MAIN_END()
 }

@@ -26,18 +26,6 @@
    Q202: a GCC/Clang vector type, or an aggregate with a vector member, has no
    SafeC mapping and is refused (untranslated), never approximated. */
 
-/* A check the spec requires but the landed code does not satisfy yet.
-   Reported on stderr (and counted) so the gate stays green; each one is a
-   finding in the report. */
-static int sc_xfails;
-
-#define XFAIL(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "%s:%d: XFAIL (spec requires): %s\n", __FILE__, __LINE__, #cond); \
-        sc_xfails++; \
-    } \
-} while (0)
-
 typedef struct Csb {
     Arena *ar;
     CUnit *u;
@@ -343,8 +331,7 @@ static void test_stdint_typedefs(Sema *s) {
 
 /* Q74: a C typedef name T is translated to the SafeC type name T; the
    declaration comes from the caller.  cdecl.h says a NULL decl_for makes the
-   mapping report CMAP_OPAQUE; map_typedef() instead falls through to the
-   aliased type (`myint` becomes `c_int`), losing the typedef name. */
+   mapping report CMAP_OPAQUE (`myint` does not silently become `c_int`). */
 static void test_typedef_names(Sema *s) {
     Csb c = csb_parse(s, "typedef int myint; myint m; typedef char *cstr;");
     EnvCtx ec;
@@ -357,7 +344,7 @@ static void test_typedef_names(Sema *s) {
           strcmp(intern_str(s->in, r.ty->def->name, NULL), "myint") == 0);
 
     r = map(&c, s, "m", NULL);
-    XFAIL(r.kind == CMAP_OPAQUE);
+    CHECK(r.kind == CMAP_OPAQUE);
     csb_free(&c);
 }
 
@@ -372,26 +359,23 @@ static void test_pointers(Sema *s) {
 
     (void)env;
     /* §13.3 type mapping table: `T *` is `ptr(T)`, `const T *` is
-       `ptr const T`.  cmap_types.c builds every pointer through
-       ptr_ty(), which looks up prelude_prim(s, "ptr") -- and `ptr` is never a
-       prelude HirDef (it is a built-in type constructor in ty_ctor.c), so
-       prelude_prim() returns NULL and every pointer comes back
-       CMAP_UNTRANSLATABLE ("the `ptr` constructor is not in the prelude"). */
+       `ptr const T`.  `ptr` is the built-in type constructor of ty_ctor.c,
+       not a prelude HirDef; ptr_ty() builds the HT_NAME around it. */
     r = map(&c, s, "p", NULL);
-    XFAIL(r.kind == CMAP_TYPE);
-    XFAIL(maps_ptr(s, r.ty, "c_int"));
+    CHECK(r.kind == CMAP_TYPE);
+    CHECK(maps_ptr(s, r.ty, "c_int"));
 
     r = map(&c, s, "cp", NULL);
-    XFAIL(r.kind == CMAP_TYPE);
-    XFAIL(maps_const_ptr(s, r.ty, "c_int"));
+    CHECK(r.kind == CMAP_TYPE);
+    CHECK(maps_const_ptr(s, r.ty, "c_int"));
 
     r = map(&c, s, "cvp", NULL);
-    XFAIL(r.kind == CMAP_TYPE);
-    XFAIL(maps_const_ptr(s, r.ty, "void"));
+    CHECK(r.kind == CMAP_TYPE);
+    CHECK(maps_const_ptr(s, r.ty, "void"));
 
     r = map(&c, s, "pp", NULL);
-    XFAIL(r.kind == CMAP_TYPE);
-    XFAIL(r.ty && maps_ptr(s, r.ty, "c_int") == false &&
+    CHECK(r.kind == CMAP_TYPE);
+    CHECK(r.ty && maps_ptr(s, r.ty, "c_int") == false &&
           ptr_head(s, r.ty) != NULL && maps_ptr(s, ptr_pointee(ptr_head(s, r.ty)), "c_char"));
 
     /* Whatever happens, the result must never be CMAP_TYPE with no type. */
@@ -424,18 +408,16 @@ static void test_opaque_types(Sema *s) {
     CHECK_EQ_INT(r.kind, CMAP_OPAQUE);
 
     /* With the caller's declaration (`FILE` is the opaque type; §13.3
-       Q74), `FILE *` is `ptr(FILE)`.  This currently fails on the missing
-       `ptr` constructor (see test_pointers). */
+       Q74), `FILE *` is `ptr(FILE)`. */
     r = map(&c, s, "fp", &env);
-    XFAIL(r.kind == CMAP_TYPE && r.ty != NULL);
-    XFAIL(maps_ptr(s, r.ty, "FILE"));
+    CHECK(r.kind == CMAP_TYPE && r.ty != NULL);
+    CHECK(maps_ptr(s, r.ty, "FILE"));
 
-    /* A pointer to an opaque struct with a declaration: same gap.  The code
-       takes the "opaque behind ptr" branch and sets kind = CMAP_TYPE with
-       ty = ptr_ty(...) == NULL, i.e. success with no type at all. */
+    /* A pointer to an opaque struct with a declaration is ptr(Opaque), and
+       a CMAP_TYPE never carries a NULL type. */
     r = map(&c, s, "op", &env);
-    XFAIL(r.kind != CMAP_TYPE || r.ty != NULL);
-    XFAIL(r.kind == CMAP_TYPE && maps_ptr(s, r.ty, "Opaque"));
+    CHECK(r.kind != CMAP_TYPE || r.ty != NULL);
+    CHECK(r.kind == CMAP_TYPE && maps_ptr(s, r.ty, "Opaque"));
 
     /* Used by value an opaque type stays opaque, and carries the caller's
        declaration (it has no size and cannot be copied). */
@@ -871,7 +853,5 @@ int main(void) {
     test_enum_underlying_lp64_ilp32(s);
 
     sema_free(s);
-    if (sc_xfails)
-        fprintf(stderr, "test_cmap_types: %d spec-required check(s) marked XFAIL\n", sc_xfails);
     TEST_MAIN_END()
 }

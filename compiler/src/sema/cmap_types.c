@@ -126,15 +126,32 @@ static CMapRes res(CMapKind k, HirTy *ty, const char *why) {
 static CMapRes unmappable(const char *why) { return res(CMAP_UNTRANSLATABLE, NULL, why); }
 static CMapRes opaque(const char *why) { return res(CMAP_OPAQUE, NULL, why); }
 
-/* `ptr(T)` with `T` under a HT_NAME def, as in §13.3's table. */
+/* `ptr(T)` as §13.3's table writes it: an HT_NAME whose def is the builtin
+   `ptr` type constructor (ty_ctor.c CT_PTR) and whose arguments are the
+   pointee.  `ptr` is not a prelude HirDef -- it is a builtin constructor, not
+   a primitive -- so prelude_prim(s, "ptr") is always NULL and it is made
+   here. */
 static HirTy *ptr_ty(Sema *s, HirTy *inner) {
-    HirDef *ctor = prelude_prim(s, intern(s->in, "ptr", 3));
     HirTy *t;
+    HirDef *ctor;
 
-    if (!ctor || !inner)
+    if (!s || !inner)
         return NULL;
+    ctor = hdef_new(s, DK_CTOR, intern(s->in, "ptr", 3), (Pos){ 0, 0 }, NULL);
+    ctor->flags |= DF_PRELUDE;
     t = hty_new(s, HT_NAME, (Pos){ 0, 0 });
     t->def = ctor;
+    t->inner = inner;
+    t->args.v = arena_alloc(s->arena, sizeof *t->args.v);
+    t->args.v[0] = inner;
+    t->args.n = 1;
+    return t;
+}
+
+/* `const T` as HT_CONST (ty_ctor.c CT_CONST): the pointee of `const T *`. */
+static HirTy *const_ty(Sema *s, HirTy *inner) {
+    HirTy *t = hty_new(s, HT_CONST, (Pos){ 0, 0 });
+
     t->inner = inner;
     return t;
 }
@@ -143,8 +160,9 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
                           int depth);
 
 /* A typedef's mapping: the <stdint.h> name first (Q69, §13.2), then a
-   declaration the caller made for the typedef (§13.3 Q74 keeps the name),
-   then the mapped aliased type. */
+   declaration the caller made for the typedef (§13.3 Q74 keeps the name).
+   Without one the name is opaque; an aliased type that has no SafeC type at
+   all (Q202) keeps its refusal. */
 static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env,
                            int depth) {
     HirDef *d;
@@ -164,7 +182,15 @@ static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEn
         ht->def = d;
         return res(CMAP_TYPE, ht, NULL);
     }
-    return cmap_depth(s, cfg, t->of, env, depth + 1);
+    /* No declaration from the caller: cdecl.h's CMapEnv says the mapping
+       reports CMAP_OPAQUE, because Q74 keeps the C typedef name as its own
+       SafeC name and there is nothing to name yet.  A typedef cannot make an
+       untranslatable aliased type translatable, though (Q202): that refusal
+       passes through unchanged. */
+    r = cmap_depth(s, cfg, t->of, env, depth + 1);
+    if (r.kind == CMAP_UNTRANSLATABLE)
+        return r;
+    return opaque("no declaration was made for this C typedef");
 }
 
 /* `depth` bounds the typedef chain and the pointer/array nesting; the public
@@ -201,23 +227,39 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     case CTY_PTR: {
         CMapRes inner = cmap_depth(s, cfg, t->of, env, depth + 1);
         HirTy *pt;
+        bool cst = t->of && t->of->q.c_const;
 
         if (inner.kind == CMAP_UNTRANSLATABLE)
             return inner;                     /* `long double *` is not a pointer */
         if (inner.kind == CMAP_OPAQUE) {
-            /* A pointer to an opaque type: `ptr(T)` where T is the tag's
-               declaration.  Without one there is nothing to point at. */
+            /* A pointer to an opaque type: `ptr(T)` where T is the tag's or
+               typedef's declaration.  Without one there is nothing to point
+               at, so the pointer stays opaque rather than becoming a
+               CMAP_TYPE with no type. */
             CMapRes o = opaque(inner.why);
-            HirDef *d = env && env->decl_for ? env->decl_for(env->ctx, t->of) : NULL;
+            HirTy *pointee = inner.ty;
+            HirDef *d = NULL;
 
-            if (!d)
+            if (!pointee && env && env->decl_for) {
+                d = env->decl_for(env->ctx, t->of);
+                if (d) {
+                    pointee = hty_new(s, HT_NAME, (Pos){ 0, 0 });
+                    pointee->def = d;
+                }
+            }
+            if (!pointee)
                 return o;
-            inner.ty = hty_new(s, HT_NAME, (Pos){ 0, 0 });
-            inner.ty->def = d;
-            o.ty = ptr_ty(s, inner.ty);
+            if (cst)
+                pointee = const_ty(s, pointee);
+            pt = ptr_ty(s, pointee);
+            if (!pt)
+                return o;
+            o.ty = pt;
             o.kind = CMAP_TYPE;
             return o;
         }
+        if (cst && inner.ty)
+            inner.ty = const_ty(s, inner.ty);
         pt = ptr_ty(s, inner.ty);
         if (!pt)
             return unmappable("the `ptr` constructor is not in the prelude");

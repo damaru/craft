@@ -16,18 +16,6 @@
    reader.  The C99 rules the shapes are checked against are those of the
    declarator (C99 6.7.5) and aggregate (C99 6.7.2) sections. */
 
-/* A check C99 requires but the landed reader does not satisfy yet.  Reported
-   on stderr (and counted) so the gate stays green; each one is a finding in
-   the report. */
-static int sc_xfails;
-
-#define XFAIL(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "%s:%d: XFAIL (spec requires): %s\n", __FILE__, __LINE__, #cond); \
-        sc_xfails++; \
-    } \
-} while (0)
-
 typedef struct Parsed {
     Arena *ar;
     Interner *in;
@@ -332,19 +320,16 @@ static void test_declarators(void) {
     parsed_free(&ps);
 
     /* Arrays of arrays: C99 6.7.5.2 says `int m[2][3]` declares m as an array
-       of 2 arrays of 3 int.  The reader wraps suffixes left to right, so it
-       records the dimensions transposed (outer 3, inner 2). */
+       of 2 arrays of 3 int: the leftmost suffix is the outermost wrapper. */
     {
         Parsed e = parse("int m[2][3];");
         CDecl *d = find_decl(&e, "m");
         CType *t = d ? d->ty : NULL;
 
         CHECK(d && t && t->kind == CTY_ARRAY);
-        XFAIL(t && t->nelem == 2);
-        XFAIL(t && t->of && t->of->kind == CTY_ARRAY && t->of->nelem == 3);
-        /* Both dimensions are present, so the total size is still 2*3 ints:
-           ctype_layout agrees with the C size even though the shape is
-           transposed. */
+        CHECK(t && t->nelem == 2);
+        CHECK(t && t->of && t->of->kind == CTY_ARRAY && t->of->nelem == 3);
+        /* The total size is 2*3 ints, and the shape is no longer transposed. */
         {
             CLayout l;
             int r = t ? ctype_layout(&e.cfg, t, &l, NULL) : 0;
@@ -362,8 +347,8 @@ static void test_declarators(void) {
         CDecl *d = find_decl(&e, "a");
         CDecl *p = find_decl(&e, "p");
 
-        XFAIL(d && d->ty && d->ty->nelem == 4);
-        XFAIL(p && p->ty && p->ty->kind == CTY_PTR && p->ty->of &&
+        CHECK(d && d->ty && d->ty->nelem == 4);
+        CHECK(p && p->ty && p->ty->kind == CTY_PTR && p->ty->of &&
               p->ty->of->kind == CTY_ARRAY && p->ty->of->nelem == 2);
         parsed_free(&e);
     }
@@ -476,11 +461,11 @@ static void test_prototypes(void) {
     CHECK(skip_reason_has(&ps, CSK_OTHER, "without types"));
 
     /* C99 6.7.5.3p14: an empty parameter list in a declaration is not a
-       prototype; it declares a function whose parameters are unspecified.  The
-       reader takes it for `(void)` (has_proto true, not variadic). */
+       prototype; it declares a function whose parameters are unspecified
+       (has_proto false, treated as variadic like the K&R list). */
     d = find_decl(&ps, "old");
     CHECK(d && d->ty && d->ty->kind == CTY_FUNC);
-    XFAIL(d && d->ty && d->ty->kind == CTY_FUNC && !d->ty->has_proto);
+    CHECK(d && d->ty && d->ty->kind == CTY_FUNC && !d->ty->has_proto);
     parsed_free(&ps);
 }
 
@@ -829,7 +814,5 @@ int main(void) {
     test_enums();
     test_skips();
     test_array_bounds();
-    if (sc_xfails)
-        fprintf(stderr, "test_cdecl_parse: %d spec-required check(s) marked XFAIL\n", sc_xfails);
     TEST_MAIN_END()
 }

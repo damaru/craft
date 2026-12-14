@@ -5,11 +5,13 @@
    markers.  Nothing here can fail; a byte the lexer does not know becomes a
    CTK_BAD token and the parser records it as skipped (cdecl_parse_skip.c).
 
-   Deliberately not here: the trigraph and digraph forms (a C99 implementation
-   must translate trigraphs before tokenising, and the compiler we ask for the
-   text has already done it), and universal character names beyond passing
-   `\u` through as its bytes.  Neither can change the shape of a declaration
-   this reader has to understand. */
+  Deliberately not here: trigraphs (a C99 implementation must translate them
+  before tokenising, and the compiler we ask for the text has already done
+  it) and universal character names beyond passing `\u` through as its
+  bytes.  Neither can change the shape of a declaration this reader has to
+  understand.  The C99 digraph spellings (6.4.6p2) are the preprocessor's
+  output and are kept by `cc -E`, so they are translated here to the
+  punctuators they stand for. */
 
 #include "cdecl.h"
 
@@ -139,6 +141,10 @@ static void number(CLexer *l) {
 
     if (at(l, 0) == '0' && (at(l, 1) == 'x' || at(l, 1) == 'X'))
         ishex = true;
+    /* C99 6.4.4.2: `.5` is a floating constant; the leading `.` is part of
+       the pp-number before the loop below tests a second `.`. */
+    if (at(l, 0) == '.')
+        isflt = true;
     advance(l);
     for (;;) {
         int c = at(l, 0);
@@ -311,9 +317,27 @@ static const char *const puncts[] = {
     NULL
 };
 
+/* C99 6.4.6p2: the alternative punctuator spellings.  `cc -E` keeps them, so
+   a header written with them reaches this lexer as-is; each is one token with
+   the primary spelling, which is what the parser matches. */
+static const struct { const char *from, *to; } digraphs[] = {
+    { "%:%:", "##" }, { "<:", "[" }, { ":>", "]" }, { "<%", "{" },
+    { "%>", "}" }, { "%:", "#" }, { NULL, NULL }
+};
+
 static bool punctuator(CLexer *l) {
     size_t b = l->i;
 
+    for (uint32_t k = 0; digraphs[k].from; k++) {
+        size_t n = strlen(digraphs[k].from);
+
+        if (b + n <= l->len && memcmp(l->src + b, digraphs[k].from, n) == 0) {
+            for (size_t m = 0; m < n; m++)
+                advance(l);
+            push(l, CTK_PUNCT, digraphs[k].to, (uint32_t)strlen(digraphs[k].to));
+            return true;
+        }
+    }
     for (uint32_t k = 0; puncts[k]; k++) {
         size_t n = strlen(puncts[k]);
 

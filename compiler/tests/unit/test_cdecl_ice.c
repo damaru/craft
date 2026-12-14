@@ -20,25 +20,12 @@
    subexpression, and must evaluate to a constant in range (`1/0` is not a
    constant expression).
 
-   KNOWN CRASH, not exercised here: cice_eval() infinite-recurses on ANY
-   parenthesised operand that is not a cast, because unary() calls
-   cast_or_paren() and cast_or_paren() calls unary() again at the same token
-   when cast_ahead() is false (cdecl_ice.c:351/381).  `int a[(1+2)];`,
-   `0 && (1/0)` and `#define X (1) * 2` all overflow the stack under ASan
-   instead of evaluating; see the report (cdecl_ice.c's own header promises
-   "never loops").  A test cannot call it without crashing the suite. */
-
-/* A check C99 or Q67 requires but the landed evaluator does not satisfy yet.
-   Reported on stderr (and counted) so the gate stays green; each one is a
-   finding in the report. */
-static int sc_xfails;
-
-#define XFAIL(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "%s:%d: XFAIL (spec requires): %s\n", __FILE__, __LINE__, #cond); \
-        sc_xfails++; \
-    } \
-} while (0)
+   ISS-201: the evaluator used to infinite-recurse on any parenthesised
+   operand that was not a cast (`int a[(1+2)];`, `0 && (1/0)`, `#define X
+   (1) * 2`): unary() called cast_or_paren() which called unary() again at
+   the same token when cast_ahead() was false.  A parenthesised expression is
+   read as one (C99 6.5.1p5), and test_parser_uses_the_ice() pins an array
+   bound of the form `[(1 + 2)]`. */
 
 typedef struct Res {
     CICEStatus st;
@@ -297,20 +284,17 @@ static void test_casts(void) {
     /* A cast to a narrow unsigned type truncates modulo 2^8 (C99 6.3.1.3). */
     r = eval_env("(unsigned char)300", &env);
     CHECK(ok(&r, 44, true));
-    /* C99 6.3.1.3: converting -1 to int gives -1.  The evaluator masks the
-       value to the target width and leaves it unsigned, so `(int)-1` is
-       4294967295 -> an array bound `int g[(int)-1]` becomes 4294967295
-       elements instead of being rejected as negative. */
+    /* C99 6.3.1.3: converting -1 to int gives -1.  The value is masked to
+       the target width and sign-extended because the type-name `int` is
+       signed; `int g[(int)-1]` is then rejected as a negative bound. */
     r = eval_env("(int)-1", &env);
-    XFAIL(r.st == CICE_OK && r.v == -1 && !r.uns);
+    CHECK(r.st == CICE_OK && r.v == -1 && !r.uns);
     /* C99 6.6p6: a floating constant is allowed as the immediate operand of a
        cast in an integer constant expression, so `(int)3.5` is an ICE of
-       value 3 (gcc -std=c99 -pedantic-errors accepts `int a[(int)3.5];`).
-       The evaluator deliberately does not model floating literals and
-       returns CICE_UNSUPPORTED ("not this reader's ICE"), so a Q67 macro
-       `#define N (int)3.5` is not translated. */
+       value 3 (gcc -std=c99 -pedantic-errors accepts `int a[(int)3.5];`)
+       and a Q67 macro `#define N (int)3.5` is translated. */
     r = eval_env("(int)3.5", &env);
-    XFAIL(r.st == CICE_OK && r.v == 3);
+    CHECK(r.st == CICE_OK && r.v == 3);
     /* A cast whose type the environment cannot size is UNSUPPORTED. */
     r = eval_env("(unknown_t)3", &env);
     CHECK_EQ_INT(r.st, CICE_UNSUPPORTED);
@@ -323,15 +307,14 @@ static void test_short_circuit(void) {
        `&&` after a zero, of `||` after a non-zero, of `?:` on the untaken
        branch) may contain anything; the expression still evaluates to a
        constant.  gcc -std=c99 -pedantic-errors accepts
-       `int c[0 && 1/0 ? 2 : 1];`.  The evaluator always evaluates both
-       operands, so all four come back NOT_CONST.  (The parenthesised forms
-       `0 && (1/0)` crash instead; see the file comment.) */
+       `int c[0 && 1/0 ? 2 : 1];`.  The unevaluated operand is skipped, not
+       evaluated, so all four are constants. */
     r = eval("0 && 1/0");
-    XFAIL(ok(&r, 0, false));
+    CHECK(ok(&r, 0, false));
     r = eval("1 || 1/0");
-    XFAIL(ok(&r, 1, false));
+    CHECK(ok(&r, 1, false));
     r = eval("1 ? 2 : 1/0");
-    XFAIL(ok(&r, 2, false));
+    CHECK(ok(&r, 2, false));
 }
 
 /* ------------------------------------------- with the real layout env */
@@ -385,14 +368,13 @@ static void test_real_layout_env(void) {
             break;
     CHECK(d && d->enum_val_ok && d->enum_val == 7);
 
-    /* `sizeof("abc")` is 4 (C99 6.4.5: three characters and the NUL).  The
-       evaluator hands the whole parenthesised group, `(` included, to
-       sizeof_expr, which only accepts string-literal tokens, so the form
-       without parentheses answers and the form with parentheses does not. */
+    /* `sizeof("abc")` is 4 (C99 6.4.5: three characters and the NUL), with
+       or without the parentheses: sizeof_expr sees the operand, not the
+       enclosing group. */
     r = eval_env("sizeof \"abc\"", &env);
     CHECK(ok(&r, 4, true));
     r = eval_env("sizeof(\"abc\")", &env);
-    XFAIL(ok(&r, 4, true));
+    CHECK(ok(&r, 4, true));
 
     arena_free(ar);
     intern_free(in);
@@ -409,7 +391,8 @@ static void test_parser_uses_the_ice(void) {
     CUnit *u;
     const char *decls = "int a[1 << 4]; int b[sizeof(int)]; int c[0 && 1/0 ? 2 : 1]; "
                         "int d[1 ? 2 : 1/0]; int e[NNOT]; int f[(int)3.5]; "
-                        "int g[(int)-1]; enum { E = 1 << 4, F };";
+                        "int g[(int)-1]; int h[(1 + 2)]; "
+                        "enum { E = 1 << 4, F };";
     uint32_t n = 0;
     const CTok *t;
     CDecl *d;
@@ -428,32 +411,34 @@ static void test_parser_uses_the_ice(void) {
     d = cdecl_find(u, in, "b");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY && d->ty->nelem == 4 &&
           !d->ty->len_unknown);
-
+    /* A parenthesised operand that is not a cast is an expression, not a
+       cast: `[(1 + 2)]` bounds 3 elements and must not trap the evaluator. */
+    d = cdecl_find(u, in, "h");
+    CHECK(d && d->ty && d->ty->kind == CTY_ARRAY && d->ty->nelem == 3 &&
+          !d->ty->len_unknown);
     /* `0 && 1/0 ? 2 : 1` and `1 ? 2 : 1/0` are integer constant expressions
        (C99 6.6p3/p4) whose bounds are 1 and 2. */
     d = cdecl_find(u, in, "c");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY);
-    XFAIL(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 1);
+    CHECK(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 1);
     d = cdecl_find(u, in, "d");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY);
-    XFAIL(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 2);
+    CHECK(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 2);
 
     /* An unknown identifier is not a constant: the bound is left unknown. */
     d = cdecl_find(u, in, "e");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY && d->ty->len_unknown);
 
-    /* `(int)3.5` is an ICE of value 3 (C99 6.6p6); the evaluator cannot
-       model the float operand, so the bound is left unknown. */
+    /* `(int)3.5` is an ICE of value 3 (C99 6.6p6); the bound is 3. */
     d = cdecl_find(u, in, "f");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY);
-    XFAIL(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 3);
+    CHECK(d && d->ty && !d->ty->len_unknown && d->ty->nelem == 3);
 
     /* `(int)-1` is -1; a negative bound is a constraint violation (C99
-       6.7.5.2p1) and must never become a bound.  The evaluator records it as
-       4294967295 with len_unknown false. */
+       6.7.5.2p1) and must never become a bound, so it stays len_unknown. */
     d = cdecl_find(u, in, "g");
     CHECK(d && d->ty && d->ty->kind == CTY_ARRAY);
-    XFAIL(d && d->ty && d->ty->len_unknown);
+    CHECK(d && d->ty && d->ty->len_unknown);
 
     d = cdecl_find(u, in, "E");
     CHECK(d && d->kind == CD_ENUM_CONST && d->enum_val_ok && d->enum_val == 16);
@@ -478,7 +463,5 @@ int main(void) {
     test_short_circuit();
     test_real_layout_env();
     test_parser_uses_the_ice();
-    if (sc_xfails)
-        fprintf(stderr, "test_cdecl_ice: %d spec-required check(s) marked XFAIL\n", sc_xfails);
     TEST_MAIN_END()
 }
