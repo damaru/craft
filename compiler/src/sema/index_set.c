@@ -473,6 +473,7 @@ static const Type *compound_op(Tc *tc, HirStmt *st, const Type *lt) {
     }
 
     memset(&lhs, 0, sizeof lhs);
+    memset(&bin, 0, sizeof bin);
     lhs.kind = HK_COERCE;
     lhs.pos = st->e->pos;
     lhs.ty = lt;
@@ -481,7 +482,9 @@ static const Type *compound_op(Tc *tc, HirStmt *st, const Type *lt) {
     bin.op = op;
     bin.a = &lhs;
     bin.b = st->init;
-    return check_binary(tc, &bin, NULL);
+    /* check_expr so the operation's F2_NEEDS_UNSAFE reaches the one gate
+       (ISS-200), exactly as a standalone binary expression does. */
+    return check_expr(tc, &bin, NULL);
 }
 
 static bool key_copy(Tc *tc, const Type *K) {
@@ -556,7 +559,7 @@ static void desugar_set_compound(Tc *tc, HirStmt *st, const Type *T,
     bin->op = bin_op(st->op);
     bin->a = get_call(tc, base, T, K, V, key_read(tc, kk, at), st->pos);
     bin->b = st->init;
-    (void)check_binary(tc, bin, NULL);
+    (void)check_expr(tc, bin, NULL);
 
     memset(let, 0, sizeof *let);
     let->kind = HS_LET;

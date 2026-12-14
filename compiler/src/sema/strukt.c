@@ -343,11 +343,8 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         return set_err(tc, e, ty_err_of(tc));
     }
     if (via_ptr) {
-        if (!tc->in_unsafe) {
-            e->ty = ty_err_of(tc);
-            return tc_err(tc, e->pos, E_400,
-                          "field access through a raw pointer requires unsafe");
-        }
+        /* The flag is the operation's record; check_expr's one gate turns it
+           into E400 outside `unsafe` (ISS-200). */
         e->flags2 |= F2_NEEDS_UNSAFE;
     }
     {
