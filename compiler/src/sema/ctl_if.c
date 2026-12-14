@@ -22,17 +22,13 @@ static const Type *void_ty(Tc *tc) {
 static bool block_diverges(Tc *tc, const HirBlock *b);
 static bool expr_diverges(Tc *tc, const HirExpr *e);
 
+/* Whether a call never returns.  tc_expr_diverges is the shared answer
+   (§8.2: `trap`, `unreachable`, `longjmp` and a `diverges` function); a local
+   copy here used to read only e->def and to insist on DK_FN, so it missed a
+   builtin whose definition sits on the callee (e->a->def) and reported a
+   diverging branch as `void`, which then failed the branch join. */
 static bool call_diverges(Tc *tc, const HirExpr *e) {
-    const HirDef *d = e->def;
-    const char *name;
-
-    if (d && (d->flags & DF_DIVERGES))
-        return true;
-    if (!d || d->kind != DK_FN || !tc->names)
-        return false;
-    name = intern_str(tc->names, d->name, NULL);
-    return name && (!strcmp(name, "trap") || !strcmp(name, "unreachable") ||
-                    !strcmp(name, "longjmp"));
+    return tc_expr_diverges(tc, e);
 }
 
 static bool stmt_diverges(Tc *tc, const HirStmt *st) {
