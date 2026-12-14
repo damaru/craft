@@ -639,6 +639,32 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         return ex_cast(cx, e);
     case HX_CALL:
         return ex_call(cx, e);
+    case HX_BLOCK: {
+        /* ISS-180: `unsafe { e }` is a block expression, and the typer
+           builds it as HX_BLOCK whose body is one tail expression.  For
+           lowering the wrapper *is* the expression: the checker has already
+           decided the block's tokens are trusted (§12.1), and the emitter
+           enforces no safety rule of its own, so `unsafe { (&g) as ptr i32 }`
+           at file scope is `(&g) as ptr i32`.  Without this arm a `var`
+           global's address could be taken nowhere at file scope: the plain
+           spelling is E401 (7fa4408) and the unsafe one was "global
+           initialiser of 'p' is not lowerable".
+
+           Only the value shape is claimed -- no statements, one tail
+           expression.  A block with statements is a statement list, not a
+           value, and stays unlowerable rather than being dropped. */
+        const HirBlock *b = lv_expr_block(e);
+        uint32_t n = 0;
+        const HirExpr *tail;
+
+        if (!b)
+            return NULL;
+        (void)lv_block_stmts(b, &n);
+        tail = lv_block_tail(b);
+        if (n != 0 || tail == NULL)
+            return NULL;
+        return ex(cx, tail);
+    }
     default: {
         /* Aggregate emitters live in their own files and return NULL when they
            do not claim the node, so this chain stays the single dispatch point
