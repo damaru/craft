@@ -177,10 +177,20 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
         (void)check_expr(tc, e, &ex);
     }
 
-    /* `null` before it is typed: its only written form is a pointer. */
-    if (!e->ty && e->kind == HX_NULL && ty_prune(want)->kind == TY_PTR &&
-        !has_err(want))
-        return wrap(tc, e, CO_NULL, want);
+    /* `null` before it is typed: the expected type is the only thing that can
+       give it the pointed-to type, so hand it to check_expr instead of
+       wrapping an untyped node.  ISS-172: the old early wrap built a CO_NULL
+       whose operand was the HX_NULL still without a type, and hir_verify_core
+       aborts on a reachable expression with no type (a bare `null` argument
+       was an internal error).  A `null` with no expected type still reaches
+       lit_null without one and is E311 there. */
+    if (!e->ty && e->kind == HX_NULL && !has_err(want)) {
+        Expect ex;
+        memset(&ex, 0, sizeof ex);
+        ex.ty = want;
+        ex.cx = CX_VALUE;
+        (void)check_expr(tc, e, &ex);
+    }
 
     if (!e->ty)
         (void)check_expr(tc, e, NULL);

@@ -102,7 +102,15 @@ static const Type *lit_float(Tc *tc, HirExpr *e, const Expect *ex) {
 static const Type *lit_null(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *t = concrete(ex);
 
-    if (t && t->kind == TY_PTR) {
+    /* §4.2: null has type ptr(T) for any T.  A function pointer is a plain C
+       pointer of a function type (§4.6: "A function pointer is a plain C
+       function pointer of a function type, with no environment"), so an
+       expected function type is a null pointer of that type as well;
+       ISS-171: `var f: (i32) -> i32 = null;` was E311 even though the
+       annotation named the type.  Closure types are structs (§4.6, Q123)
+       and every other expected type still leaves null with no pointer type
+       to infer: E311. */
+    if (t && (t->kind == TY_PTR || t->kind == TY_FN)) {
         e->ty = t;
         return t;
     }

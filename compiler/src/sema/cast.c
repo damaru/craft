@@ -49,11 +49,38 @@ static bool enum_discs_fit(Tc *tc, const Type *enum_ty, PrimKind pk) {
     return true;
 }
 
+/* ISS-170: a cast operand that is still an unconstrained literal variable
+   (`1 as i32`, `0 as u64`, `1.5 as f32`) has no type for cast_class to read,
+   so every literal cast was E314 `cannot cast '?0'`.  The cast's target is
+   not the operand's expected type: `as` converts the operand's own value,
+   and spec/language.md §5 fixes that type without context ("Without a type
+   from context, an integer literal is i32", a float literal is f64) and
+   keeps the range rule for it ("After inference (including the default
+   i32), the literal's value must be representable in its type").  So bind
+   the literal variable to its default here, before the cast is classified;
+   the deferred INT_RANGE obligation still checks the value against that
+   type, so `0xFFFF_FFFF as i32` stays E313 while `0 as u64` is i32 as u64.
+   Picking the smallest integer type that holds the value instead would turn
+   `0xFFFF_FFFF as i32` into a u32->i32 wrap, which §5 says is an error, and
+   taking the cast target as the expectation would break the rows whose
+   target is not a numeric type (`1 as char`, `0 as ptr i32`, `1.5 as i32`). */
+static const Type *default_lit_operand(Tc *tc, const Type *from, Pos at) {
+    from = ty_prune(from);
+    if (!tc->infer || !from || from->kind != TY_VAR || !from->var ||
+        (from->flags & TF_HAS_ERR))
+        return from;
+    if (from->var->vk == VK_INT)
+        (void)infer_unify(tc->infer, from, ty_prim(tc->tctx, P_I32),
+                          (InferOrigin){ at, "cast operand" });
+    else if (from->var->vk == VK_FLOAT)
+        (void)infer_unify(tc->infer, from, ty_prim(tc->tctx, P_F64),
+                          (InferOrigin){ at, "cast operand" });
+    return ty_prune(from);
+}
+
 const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *from, *to;
     enum CastClass cls;
-
-    (void)ex;
     if (!e)
         return NULL;
     if (!e->tyarg) {
@@ -69,12 +96,37 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
                       "cast without an operand or target type");
     }
 
-    from = ty_prune(from);
+    from = default_lit_operand(tc, from, e->a->pos);
     to = ty_prune(to);
     if (from->kind == TY_ERR || (from->flags & TF_HAS_ERR) ||
         to->kind == TY_ERR || (to->flags & TF_HAS_ERR)) {
         e->ty = ty_err(tc->tctx);
         return e->ty;
+    }
+
+    /* A hole in the cast's target (`x as ptr _`) is filled from the expected
+       type, as a hole in a binding annotation is, and the cast node keeps
+       the unified type so the enclosing coercion resolves it.  With nothing
+       to fill it the target would stay non-ground and hir_verify_core would
+       abort the compiler (`1 as ptr _`); report E311 instead. */
+    if (to->flags & TF_HAS_VAR) {
+        const Type *et = ex && ex->ty ? ty_prune(ex->ty) : NULL;
+
+        if (et && !(et->flags & TF_HAS_ERR) && tc->infer &&
+            !infer_unify(tc->infer, to, et,
+                         (InferOrigin){ e->pos, "cast target" })) {
+            e->ty = ty_err(tc->tctx);
+            return e->ty;
+        }
+        /* TF_HAS_VAR is a structural flag fixed when the type was built, so
+           re-zonk to see whether the unification filled the hole. */
+        to = ty_zonk(tc->tctx, to);
+        if (to->flags & TF_HAS_VAR) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_311,
+                          "cannot infer the cast target type; add a type "
+                          "annotation");
+        }
     }
 
     cls = cast_class(tc->tctx, from, to);
