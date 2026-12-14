@@ -195,7 +195,12 @@ const Node *p_fn(Parser *p, bool pub) {
     if (p_at(p, P_LBRACE)) {
         n->c = p_block(p);
     } else {
-        if (n->a)
+        /* A bodiless method declaration is an intrinsic declaration in a
+           compiler-provided unit (language §6.7 and §13.1's own example
+           `fn u32.checked_add(self: u32, b: u32) -> Option(u32);`, rules.md
+           B.9), and E114 elsewhere.  M4p's prelude/ints.sc and
+           prelude/floats.sc declare the Q179 method tables this way. */
+        if (n->a && !p->opts->compiler_unit)
             p_fail(p, E_114, p_peek(p), "a method declaration needs a body");
         p_expect(p, P_SEMI);
     }
