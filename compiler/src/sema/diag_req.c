@@ -14,10 +14,30 @@
    M4b can say "required by the where clause of max" and "in the call at ...".
 
    E506 names both satisfactions and the unified argument tuple; E507 names the
-   two legal places.  A unit has no printable name in M4a's GenHost, so a place
-   is described by the declaration that defines it ("the unit that declares the
-   requirement `Ord`"), which is what a reader needs and what GenHost can
-   supply. */
+   two legal places.  GenHost.unit_name spells a unit ("std/vec", "user.sc");
+   when it is absent the place is described by the declaration that defines it
+   ("the unit that declares the requirement `Ord`"), which is what a reader
+   needs and what GenHost can always supply. */
+
+/* " in unit `std/vec`", or "" when the host has no name for it. */
+static const char *fmt_in_unit(GenCtx *g, Unit u) {
+    Sb b;
+    Sym s;
+    const char *out;
+
+    if (!u || !g->host.unit_name)
+        return "";
+    s = g->host.unit_name(g->host.ud, u);
+    if (!s)
+        return "";
+    sb_init(&b);
+    sb_puts(&b, " in unit `");
+    sb_puts(&b, tyctx_sym_str(g->tc, s));
+    sb_puts(&b, "`");
+    out = arena_strndup(g->ar, sb_str(&b), sb_len(&b));
+    sb_free(&b);
+    return out;
+}
 
 static const char *fmt_type(GenCtx *g, const Type *t, Sb *b) {
     char buf[256];
@@ -142,8 +162,41 @@ uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *
     id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
                   "satisfactions of %s overlap on (%s)", what, tup);
     if (a)
-        diag_note(g->dg, id, a->at, "first satisfaction of %s", fmt_sat(g, a));
-    diag_note(g->dg, id, b->at, "second satisfaction of %s", what);
+        diag_note(g->dg, id, a->at, "first satisfaction of %s%s", fmt_sat(g, a),
+                  fmt_in_unit(g, a->unit));
+    diag_note(g->dg, id, b->at, "second satisfaction of %s%s", what,
+              fmt_in_unit(g, b->unit));
+    return 1;
+}
+
+uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple,
+                         uint32_t n) {
+    const char *tup = tuple ? fmt_args(g, tuple, n) : "?";
+    DiagId id;
+
+    if (!g->dg || !a || !b)
+        return 0;
+    id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
+                  "the range-index view of (%s) is satisfied twice", tup);
+    diag_note(g->dg, id, a->at, "satisfaction of %s%s", fmt_sat(g, a),
+              fmt_in_unit(g, a->unit));
+    diag_note(g->dg, id, b->at, "satisfaction of %s%s", fmt_sat(g, b),
+              fmt_in_unit(g, b->unit));
+    diag_note(g->dg, id, b->at,
+              "a type may satisfy `AsSlice` or `AsStr`, not both (language Q139)");
+    return 1;
+}
+
+uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why) {
+    const char *what = fmt_sat(g, s);
+    DiagId id;
+
+    if (!g->dg || !s)
+        return 0;
+    id = diag_add(g->dg, SEV_ERROR, E_506, s->at,
+                  "`satisfy` may not be written for %s%s", what, fmt_in_unit(g, s->unit));
+    if (why && *why)
+        diag_note(g->dg, id, s->at, "%s", why);
     return 1;
 }
 
@@ -167,6 +220,12 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
         diag_note(g->dg, id, s->at,
                   "`%s` describes the representation of its type, so it does not move with "
                   "the head of a transparent wrapper", reqname);
+        if (s->nargs && s->args[0] && g->host.decl_unit && g->host.unit_name
+            && tyctx_sym_str(g->tc,
+                             g->host.unit_name(g->host.ud,
+                                               g->host.decl_unit(g->host.ud, s->args[0]->decl)))[0])
+            diag_note(g->dg, id, s->at, "`%s` is declared%s", decl,
+                      fmt_in_unit(g, g->host.decl_unit(g->host.ud, s->args[0]->decl)));
         return 1;
     }
 
@@ -175,14 +234,17 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
                   "`%s` or the unit that declares the head type of its first argument",
                   what, reqname);
     if (req)
-        diag_note(g->dg, id, req->at, "`%s` is declared here", reqname);
+        diag_note(g->dg, id, req->at, "`%s` is declared%s", reqname,
+                  fmt_in_unit(g, req->unit));
     {
         Head head = s->nargs && s->args[0] ? orphan_head(g, s->args[0]) : (Head){ false, NULL };
 
         if (head.has && g->host.decl_name)
-            diag_note(g->dg, id, s->at, "the head type of `%s` is `%s`, declared in another unit",
+            diag_note(g->dg, id, s->at, "the head type of `%s` is `%s`, declared%s in another unit",
                       fmt_args(g, s->args, s->nargs ? 1 : 0),
-                      tyctx_sym_str(g->tc, g->host.decl_name(g->host.ud, head.decl)));
+                      tyctx_sym_str(g->tc, g->host.decl_name(g->host.ud, head.decl)),
+                      g->host.decl_unit
+                          ? fmt_in_unit(g, g->host.decl_unit(g->host.ud, head.decl)) : "");
         else
             diag_note(g->dg, id, s->at,
                       "`%s` has no head type after peeling transparent wrappers, so only the "
