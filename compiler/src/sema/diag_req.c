@@ -154,13 +154,15 @@ uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r,
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple,
                       uint32_t n) {
     const char *what = fmt_sat(g, b);
+    const Req *req = b ? req_get(g, b->req) : NULL;
+    const char *reqname = req ? tyctx_sym_str(g->tc, req->name) : "?";
     const char *tup = tuple ? fmt_args(g, tuple, n) : "?";
     DiagId id;
 
     if (!g->dg)
         return 0;
     id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
-                  "satisfactions of %s overlap on (%s)", what, tup);
+                  "satisfactions of `%s` overlap on (%s)", reqname, tup);
     if (a)
         diag_note(g->dg, id, a->at, "first satisfaction of %s%s", fmt_sat(g, a),
                   fmt_in_unit(g, a->unit));
@@ -239,12 +241,18 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
     {
         Head head = s->nargs && s->args[0] ? orphan_head(g, s->args[0]) : (Head){ false, NULL };
 
-        if (head.has && g->host.decl_name)
-            diag_note(g->dg, id, s->at, "the head type of `%s` is `%s`, declared%s in another unit",
+        if (head.has && g->host.decl_name) {
+            const char *where = "";
+
+            if (g->host.decl_unit) {
+                where = fmt_in_unit(g, g->host.decl_unit(g->host.ud, head.decl));
+                if (!*where)
+                    where = " in another unit";
+            }
+            diag_note(g->dg, id, s->at, "the head type of `%s` is `%s`, declared%s",
                       fmt_args(g, s->args, s->nargs ? 1 : 0),
-                      tyctx_sym_str(g->tc, g->host.decl_name(g->host.ud, head.decl)),
-                      g->host.decl_unit
-                          ? fmt_in_unit(g, g->host.decl_unit(g->host.ud, head.decl)) : "");
+                      tyctx_sym_str(g->tc, g->host.decl_name(g->host.ud, head.decl)), where);
+        }
         else
             diag_note(g->dg, id, s->at,
                       "`%s` has no head type after peeling transparent wrappers, so only the "

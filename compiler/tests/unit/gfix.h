@@ -473,7 +473,7 @@ static inline bool fx_bind(Fx *f, ReqId r) {
 /* Registers the prelude requirement `k` and binds it through fx_wk, so
    req_known(k) answers and the RQ_* flags are set by the real
    req_bind_known path.  Returns 0 when the fixture knows no such name. */
-static inline ReqId fx_prelude_req(Fx *f, PreludeReq k) {
+static inline ReqId fx_prelude_req(Fx *f, PreludeReq k, uint32_t nparams) {
     Decl d = fx_wk_decl(f, k);
     ReqId r;
 
@@ -482,7 +482,7 @@ static inline ReqId fx_prelude_req(Fx *f, PreludeReq k) {
     r = req_by_decl(f->g, d);
     if (r)
         return r;
-    r = fx_req_decl(f, d, f->prelude_unit, 1, NULL, 0);
+    r = fx_req_decl(f, d, f->prelude_unit, nparams, NULL, 0);
     fx_bind(f, r);
     return r;
 }
@@ -497,7 +497,18 @@ static inline Decl fx_sat_decl(Fx *f, FxUnit *u, uint32_t nparams) {
 }
 
 /* The record, not added to the table.  Type parameters are taken from the
-   declaration (all GP_TYPE, named T0.. as fx_decl names them). */
+   declaration (all GP_TYPE, named T0.. as fx_decl names them).
+
+   Build a generic satisfaction's arguments from the parameters of the SAME
+   declaration the record is made under:
+
+       Decl d = fx_sat_decl(f, u, 1);
+       const Type *t = fx_param(f, d, 0);
+       fx_sat_g(f, d, req, u, (const Type *[]){ t }, 1, NULL, 0);
+
+   A parameter of a different declaration is rigid (it is not a variable of the
+   record's owner), so nothing matches or overlaps it - an easy way to write a
+   test that proves nothing. */
 static inline const Sat *fx_sat_rec(Fx *f, Decl def, ReqId req, FxUnit *u,
                                     const Type *const *args, uint32_t nargs,
                                     const FxWhere *where, uint32_t nwhere) {
@@ -511,7 +522,16 @@ static inline const Sat *fx_sat_rec(Fx *f, Decl def, ReqId req, FxUnit *u,
     s->req = req;
     s->unit = u;
     s->at = f->tf.at;
-    s->args = (const Type **)args;
+    /* The record outlives the call (the table keeps a copy of it), so the
+       argument vector is copied into the fixture's arena: `fx_sat0(f, r, u,
+       &vi, 1)` with a local array is the documented shape. */
+    if (nargs) {
+        const Type **v = fx_alloc(f, (size_t)nargs * sizeof *v);
+
+        for (i = 0; i < nargs; i++)
+            v[i] = args[i];
+        ((Sat *)s)->args = v;
+    }
     s->nargs = nargs;
     s->gen.owner = def;
     s->gen.nparams = nparams;
