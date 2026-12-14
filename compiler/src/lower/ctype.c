@@ -171,7 +171,17 @@ static char *prim_ctype(Cw *w, PrimKind p) {
     }
     case P_F32: return s_dup(w, "float");
     case P_F64: return s_dup(w, "double");
-    case P_BOOL: return s_dup(w, "bool");
+    case P_BOOL:
+        /* spec/language.md §4.1 spells `bool` as C's `bool` from
+           <stdbool.h>, and §6.4 lists that header among the ones the
+           generated code includes when it needs them.  The header is in the
+           freestanding C99 set (C99 4p6, Q172), so this keeps the promise the
+           spec makes on both hosted and freestanding targets.  The
+           alternative -- spelling the type `_Bool` with 0/1 literals -- would
+           have to spell the primitive differently from the binding the
+           language documents, so the header is the narrow fix. */
+        cw_include(w, "stdbool.h", true);
+        return s_dup(w, "bool");
     case P_CHAR: return s_dup(w, "uint32_t");   /* spec/language.md §4.1: char is uint32_t */
     case P_VOID: return s_dup(w, "void");
     default: return s_dup(w, "void");
