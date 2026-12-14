@@ -7,6 +7,11 @@
 #include "lower/emit_cinclude.h"
 #include "lower/emit_foreign.h"
 
+/* ISS-179: emit_expr.c's box typedef for an array-typed function result or
+   parameter (emit.h is left unchanged; the one cross-file helper is declared
+   here and in emit_stmt.c). */
+const char *emit_array_box(EmitCx *cx, const Type *t);
+
 /* n05: item emission.  Walks a typed unit once, emitting user prototypes
    (CW_PROTOS), file-scope const/var (CW_DATA) and function definitions
    (CW_FUNCS).  Aggregate definitions belong to emit_type_defs and foreign
@@ -90,7 +95,13 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
            declaration (emit_foreign.c's emit_proto).  Without this the
            emitter failed with "cannot spell the result type", so a legal
            diverging function could not be built at all. */
-        ret = lv_fn_result(fn) ? ctype_of(w, lv_fn_result(fn)) : "void";
+        /* ISS-179: a C function cannot return an array, so an array-typed
+           result is returned as its box struct (emit_expr.c). */
+        if (lv_fn_result(fn) != NULL &&
+            lv_ty_kind(lv_fn_result(fn)) == TY_ARRAY)
+            ret = emit_array_box(cx, lv_fn_result(fn));
+        else
+            ret = lv_fn_result(fn) ? ctype_of(w, lv_fn_result(fn)) : "void";
         name = emit_name(cx, fn);
         if (ret == NULL)
             return fail(cx, "cannot spell the result type of function '%s'",
@@ -104,9 +115,24 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
     } else {
         ps = lv_fn_params(fn, &np);
         for (i = 0; i < np; i++) {
-            const char *pd = ctype_of_decl(w, lv_def_type(ps[i]),
-                                           emit_name(cx, ps[i]));
+            const Type *pt = lv_def_type(ps[i]);
+            const char *pd;
 
+            /* ISS-179: an array parameter decays to a pointer in C, losing
+               the by-value copy and sizeof, so it is passed as the box struct
+               too; inside the body its array member is the parameter's
+               value. */
+            if (lv_ty_kind(pt) == TY_ARRAY) {
+                const char *bx = emit_array_box(cx, pt);
+
+                if (bx == NULL)
+                    return fail(cx, "cannot spell parameter %u of function '%s'",
+                                (unsigned)i + 1, def_text(cx, fn));
+                sb_printf(b, "%s%s %s", i ? ", " : "", bx,
+                          emit_name(cx, ps[i]));
+                continue;
+            }
+            pd = ctype_of_decl(w, pt, emit_name(cx, ps[i]));
             if (pd == NULL)
                 return fail(cx, "cannot spell parameter %u of function '%s'",
                             (unsigned)i + 1, def_text(cx, fn));

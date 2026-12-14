@@ -299,8 +299,16 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         }
         dk = lv_def_kind(d);
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
-            dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
-            return emit_name(cx, d);
+            dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR) {
+            const char *nm = emit_name(cx, d);
+
+            /* ISS-179: an array-typed parameter is a box struct; the raw C
+               array its operators index is the box's `d` member. */
+            if (nm != NULL && dk == DK_PARAM &&
+                lv_ty_kind(lv_def_type(d)) == TY_ARRAY)
+                return s_fmt(w, "%s.d", nm);
+            return nm;
+        }
         return NULL;
     }
     case HX_MEMBER:

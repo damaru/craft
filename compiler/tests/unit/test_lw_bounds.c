@@ -147,7 +147,7 @@ int main(void) {
         CHECK_EQ_STR(txt,
             "((sc_slice_i32){ .ptr = (sc_slice_check((size_t)(((int32_t)0)), "
             "((size_t)(((int32_t)2))), 1u, (size_t)(3u), \"bounds.sc\", 3u, 23u), "
-            "(p_a) + (size_t)(((int32_t)0))), .len = (((size_t)(((int32_t)2))) "
+            "(p_a.d) + (size_t)(((int32_t)0))), .len = (((size_t)(((int32_t)2))) "
             "- (size_t)(((int32_t)0))) })");
         CHECK(strstr(txt, "sc_slice_check") != NULL);
     }
@@ -157,7 +157,7 @@ int main(void) {
     CHECK(txt != NULL);
     if (txt) {
         CHECK_EQ_STR(txt,
-            "(p_a)[sc_H5indexGP3i32E(((int32_t)1), 3u, \"\", 0u, 0u)]");
+            "(p_a.d)[sc_H5indexGP3i32E(((int32_t)1), 3u, \"\", 0u, 0u)]");
         CHECK(strstr(txt, "sc_index_check") == NULL);
         CHECK(strstr(txt, "sc_slice_check") == NULL);
     }
