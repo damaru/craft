@@ -281,14 +281,23 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         const HirDef *d = lv_expr_def(e);
         DefKind dk;
 
-        if (!d)
+        if (!d) {
+            /* ISS-178: a field access has no def of its own, so `s.a` is
+               HX_QUAL with a null def (or HX_MEMBER).  Without this the base
+               of `s.a[i]` did not render and the whole index fell to
+               E600-slice HK_INDEX_BI even though `(s).a` is ordinary C. */
+            if (k == HX_QUAL || k == HX_MEMBER)
+                return ex_struct(cx, e);
             return NULL;
+        }
         dk = lv_def_kind(d);
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
             return emit_name(cx, d);
         return NULL;
     }
+    case HX_MEMBER:
+        return ex_struct(cx, e);
     case HX_NULL:
         /* A bare `null` is a null pointer constant in C too, and `0` is the
            spelling that stays one whatever the target pointer type is. */
