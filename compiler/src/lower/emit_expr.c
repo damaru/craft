@@ -584,11 +584,23 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
             return ex_variant(cx, e);
         return ex_struct(cx, e);
     }
+    case HX_NULL:
+        /* A `null` that no coercion wrapped is still a null pointer constant,
+           and `0` is the spelling C99 6.3.2.3p3 accepts for any pointer
+           type. */
+        return "0";
     case HK_COERCE: {
         const HirExpr *op = lv_expr_co_operand(e);
-        const char *x = ex(cx, op);
+        const char *x;
         uint32_t co = lv_expr_co_kind(e);
 
+        /* ISS-166: `null` reaches the emitter as a null coercion.  `0` is
+           emitted rather than the operand: a cast operand such as
+           `((int32_t)0)` is not a null pointer constant, and the whole point
+           of the coercion is that the value is one. */
+        if (co == CO_NULL)
+            return "0";
+        x = ex(cx, op);
         if (!x)
             return NULL;
         if (co == CO_STR_FROM_C) {
@@ -598,6 +610,26 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
             return x;
         return NULL;
+    }
+    case HK_BORROW_CORE:
+    case HK_DEREF_BI:
+    case HK_TEMP: {
+        /* ISS-166: `&place` and `*p` arrive as HK_BORROW_CORE / HK_DEREF_BI,
+           which are shapes around a sub-expression rather than values with a
+           spelling of their own.  Without an arm here a pointer-typed
+           file-scope item could not be initialised from `(&i) as ptr i32`:
+           the cast is lowered, its operand was not.  A borrow of a global or
+           a function is an address constant (C99 6.6p9), so the result is a
+           valid file-scope initialiser. */
+        const char *x = ex(cx, lv_expr_a(e));
+
+        if (!x)
+            return NULL;
+        if (k == HK_TEMP)
+            return x;
+        if (k == HK_DEREF_BI)
+            return s_fmt(w, "(*(%s))", x);
+        return s_fmt(w, "(&(%s))", x);
     }
     case HX_UNARY:
         return ex_unary(cx, e);

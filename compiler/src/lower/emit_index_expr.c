@@ -288,11 +288,22 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
             return emit_name(cx, d);
         return NULL;
     }
+    case HX_NULL:
+        /* A bare `null` is a null pointer constant in C too, and `0` is the
+           spelling that stays one whatever the target pointer type is. */
+        return "0";
     case HK_COERCE: {
         const HirExpr *op = lv_expr_co_operand(e);
-        const char *x = sub(cx, op);
+        const char *x;
         uint32_t co = lv_expr_co_kind(e);
 
+        /* ISS-165: `null` (and the integer-zero spelling the typer accepts for
+           a pointer) reaches the emitter as a CO_NULL coercion.  Emitting `0`
+           rather than the operand keeps it a null pointer constant: a cast
+           operand such as `((int32_t)0)` would no longer be one. */
+        if (co == CO_NULL)
+            return "0";
+        x = sub(cx, op);
         if (!x)
             return NULL;
         if (co == CO_STR_FROM_C) {
@@ -302,6 +313,24 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
             return x;
         return NULL;
+    }
+    case HK_BORROW_CORE:
+    case HK_DEREF_BI:
+    case HK_TEMP: {
+        /* ISS-165: the node kinds the typer builds for `&place`, `*p` and a
+           temporary have no spelling of their own, they name the shape around
+           a sub-expression.  A pointer-valued array element is exactly
+           `(&i) as ptr i32`, i.e. a cast over HK_BORROW_CORE, so without these
+           arms the element was not lowerable. */
+        const char *x = sub(cx, lv_expr_a(e));
+
+        if (!x)
+            return NULL;
+        if (k == HK_TEMP)
+            return x;
+        if (k == HK_DEREF_BI)
+            return s_fmt(w, "(*(%s))", x);
+        return s_fmt(w, "(&(%s))", x);
     }
     case HX_UNARY:
         return sub_unary(cx, e);
@@ -354,6 +383,8 @@ static const char *array_lit(EmitCx *cx, const HirExpr *e) {
     }
     /* C zero-fills the elements the literal did not write, which is exactly
        the NF_ZERO_FILL tail. */
+    if (cx->static_init)
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
     return s_fmt(w, "((%s){ %s })", ct, acc);
 }
 
@@ -384,6 +415,8 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
             return NULL;
         acc = s_fmt(w, "%s%s.f%u = %s", acc, i ? ", " : "", i, s);
     }
+    if (cx->static_init)
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
     return s_fmt(w, "((%s){ %s })", tn, acc);
 }
 

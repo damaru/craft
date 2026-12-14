@@ -65,6 +65,14 @@ typedef struct EmitCx {
         const char *hi;         /* NULL when the upper bound is implicit */
     } vb[16];
     uint32_t nvb;
+    /* ISS-164: set while lowering a file-scope initialiser.  C99 6.6p7
+       requires an object with static storage duration to be initialised by a
+       constant expression, and a compound literal is not one (gcc's
+       "initializer element is not constant" is the diagnosis).  The aggregate
+       renderers read this flag and write the brace initialiser form instead of
+       a compound literal, recursively, because every element of a brace list
+       is itself in initialiser position. */
+    bool static_init;
 } EmitCx;
 
 /* Hoists every effectful range bound in E (and its subexpressions) into
