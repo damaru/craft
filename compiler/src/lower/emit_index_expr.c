@@ -356,6 +356,28 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     }
 }
 
+/* ISS-168: an element of a brace initialiser is itself in initialiser
+   position only when it is an aggregate literal; `static_init` changes the
+   spelling of a literal, so it must not reach a literal that sits inside an
+   ordinary expression (a call argument, a cast operand, an arithmetic
+   operand) -- `f({ .x = 1 })` is not C, while `f(((sc_T1P){ .x = 1 }))` is.
+   The flag is cleared for such an element and restored afterwards, so a
+   nested literal still sees the position it really is in. */
+static bool agg_lit_kind(uint32_t k) {
+    return k == HX_ARRAY || k == HX_TUPLE || k == HX_STRUCTLIT;
+}
+
+static const char *sub_init(EmitCx *cx, const HirExpr *e) {
+    bool saved = cx->static_init;
+    const char *s;
+
+    if (e != NULL && !agg_lit_kind(lv_expr_kind(e)))
+        cx->static_init = false;
+    s = sub(cx, e);
+    cx->static_init = saved;
+    return s;
+}
+
 /* ---- literals ---- */
 
 static const char *array_lit(EmitCx *cx, const HirExpr *e) {
@@ -375,16 +397,20 @@ static const char *array_lit(EmitCx *cx, const HirExpr *e) {
     if (n == 0 || n > len)
         return NULL;
     for (i = 0; i < n; i++) {
-        const char *s = sub(cx, v[i]);
+        const char *s = sub_init(cx, v[i]);
 
         if (!s)
             return NULL;
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", s);
     }
     /* C zero-fills the elements the literal did not write, which is exactly
-       the NF_ZERO_FILL tail. */
+       the NF_ZERO_FILL tail.  A local declaration already writes the brace
+       form (emit_agg_init); static_init makes a nested literal do the same,
+       because C99 6.7.9p2 initialises an array element of array type from a
+       brace-enclosed list, not from an array expression (ISS-168, the same
+       shape ISS-164 fixed at file scope). */
     if (cx->static_init)
-        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164, ISS-168: initialiser */
     return s_fmt(w, "((%s){ %s })", ct, acc);
 }
 
@@ -409,14 +435,14 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
     if (!tn)
         return NULL;
     for (i = 0; i < n; i++) {
-        const char *s = sub(cx, v[i]);
+        const char *s = sub_init(cx, v[i]);
 
         if (!s)
             return NULL;
         acc = s_fmt(w, "%s%s.f%u = %s", acc, i ? ", " : "", i, s);
     }
     if (cx->static_init)
-        return s_fmt(w, "{ %s }", acc);   /* ISS-164: a file-scope initialiser */
+        return s_fmt(w, "{ %s }", acc);   /* ISS-164, ISS-168: initialiser */
     return s_fmt(w, "((%s){ %s })", tn, acc);
 }
 
@@ -713,16 +739,26 @@ const char *ex_index(EmitCx *cx, const HirExpr *e) {
 
 /* ---- declaration initialisers ---- */
 
-bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec) {
+/* ISS-168: the brace form a local declaration needs is the form ISS-164 gave
+   a file-scope initialiser, one level down.  `var a: [2][2]i32 = [[1, 2],
+   [3, 4]]` wrote the brace list the declaration requires but rendered each
+   element as an array expression -- a compound literal -- so gcc said "array
+   initialized from non-constant array expression" and the unit did not
+   compile.  Setting static_init here makes every nested literal a brace list
+   too; sub_init restores expression spelling below an ordinary operand, so
+   the flag never leaks into a call argument or a cast operand.
+
+   The flag's name still fits: an automatic object's initialiser is not a
+   constant expression, but the *shape* the renderers choose (a brace list
+   rather than a compound literal) is the same, and it is what C99 6.7.9p2
+   requires for an aggregate element whether the object is static or not. */
+static bool agg_init_brace(EmitCx *cx, const HirExpr *e, CwSec sec) {
     Cw *w;
     const HirExpr *const *v;
     uint32_t n, i;
     uint64_t len;
 
-    if (!cx || !cx->w || !e)
-        return false;
     w = cx->w;
-    bind_types(w, cx->tc);
     switch (lv_expr_kind(e)) {
     case HX_ARRAY: {
         const Type *t = lv_expr_type(e);
@@ -737,7 +773,7 @@ bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec) {
             return false;
         cw_printf(w, sec, "{ ");
         for (i = 0; i < n; i++) {
-            const char *s = sub(cx, v[i]);
+            const char *s = sub_init(cx, v[i]);
 
             if (!s)
                 return false;
@@ -756,7 +792,7 @@ bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec) {
             return false;
         cw_printf(w, sec, "{ ");
         for (i = 0; i < n; i++) {
-            const char *s = sub(cx, v[i]);
+            const char *s = sub_init(cx, v[i]);
 
             if (!s)
                 return false;
@@ -768,4 +804,20 @@ bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec) {
     default:
         return false;
     }
+}
+
+/* The one entry point: bind the C types, then lower the brace list with the
+   initialiser flag set, so a nested literal is spelled as a brace list too. */
+bool emit_agg_init(EmitCx *cx, const HirExpr *e, CwSec sec) {
+    bool saved;
+    bool ok;
+
+    if (!cx || !cx->w || !e)
+        return false;
+    bind_types(cx->w, cx->tc);
+    saved = cx->static_init;
+    cx->static_init = true;
+    ok = agg_init_brace(cx, e, sec);
+    cx->static_init = saved;
+    return ok;
 }

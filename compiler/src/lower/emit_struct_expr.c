@@ -66,6 +66,7 @@ static const char *zero_text(const Type *t) {
 static const char *render(EmitCx *cx, const HirExpr *e);
 static const char *lit(EmitCx *cx, const HirExpr *e);
 static const char *member(EmitCx *cx, const HirExpr *e);
+static const char *render_init(EmitCx *cx, const HirExpr *e);
 
 static const char *def_name(EmitCx *cx, const HirExpr *e) {
     const HirDef *d = lv_expr_def(e);
@@ -129,6 +130,23 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
            field initialiser or a member base instead of failing the build. */
         return emit_text(cx, e);
     }
+}
+
+/* ISS-168: the value of a designated field in a brace initialiser is itself
+   in initialiser position only when it is an aggregate literal.  Any other
+   field value is an ordinary expression, so a literal inside it (a call
+   argument, a cast operand) keeps its compound-literal spelling -- a bare
+   brace list there is not C.  Same rule as emit_index_expr.c's sub_init. */
+static const char *render_init(EmitCx *cx, const HirExpr *e) {
+    bool saved = cx->static_init;
+    uint32_t k = e ? lv_expr_kind(e) : HX_ERR;
+    const char *s;
+
+    if (k != HX_ARRAY && k != HX_TUPLE && k != HX_STRUCTLIT)
+        cx->static_init = false;
+    s = render(cx, e);
+    cx->static_init = saved;
+    return s;
 }
 
 static bool field_index(const EmitCx *cx, const TyHost *h, const void *decl,
@@ -220,7 +238,7 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
         }
         if (v == NULL && uni)
             continue;
-        txt = v ? render(cx, v) : NULL;
+        txt = v ? render_init(cx, v) : NULL;
         if (v && !txt) {
             sb_free(&b);
             return NULL;
