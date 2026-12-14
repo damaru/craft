@@ -78,6 +78,27 @@ static const Type *default_lit_operand(Tc *tc, const Type *from, Pos at) {
     return ty_prune(from);
 }
 
+/* Bind every still-free inference variable in `t` to the error type.  The
+   cast already carries its own diagnostic (E300/E311) for a target hole, so
+   leaving the variable free would make infer_finish's report_vars add a
+   second E311 at the hole for the same mistake. */
+static void poison_vars(Tc *tc, const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return;
+    if (t->kind == TY_VAR) {
+        if (t->var && !t->var->bound)
+            t->var->bound = ty_err(tc->tctx);
+        return;
+    }
+    if (!(t->flags & TF_HAS_VAR))
+        return;
+    if (t->elem)
+        poison_vars(tc, t->elem);
+    for (uint32_t i = 0; t->kids && i < t->n; i++)
+        poison_vars(tc, t->kids[i]);
+}
+
 const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *from, *to;
     enum CastClass cls;
@@ -100,6 +121,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     to = ty_prune(to);
     if (from->kind == TY_ERR || (from->flags & TF_HAS_ERR) ||
         to->kind == TY_ERR || (to->flags & TF_HAS_ERR)) {
+        poison_vars(tc, to);
         e->ty = ty_err(tc->tctx);
         return e->ty;
     }
@@ -115,6 +137,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         if (et && !(et->flags & TF_HAS_ERR) && tc->infer &&
             !infer_unify(tc->infer, to, et,
                          (InferOrigin){ e->pos, "cast target" })) {
+            poison_vars(tc, to);
             e->ty = ty_err(tc->tctx);
             return e->ty;
         }
@@ -122,6 +145,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
            re-zonk to see whether the unification filled the hole. */
         to = ty_zonk(tc->tctx, to);
         if (to->flags & TF_HAS_VAR) {
+            poison_vars(tc, to);
             e->ty = ty_err(tc->tctx);
             return tc_err(tc, e->pos, E_311,
                           "cannot infer the cast target type; add a type "

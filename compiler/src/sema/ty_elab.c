@@ -540,8 +540,12 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         r = tc_err(tc, ht->pos, E_308, "lifetime used as a type");
         break;
     case HT_HOLE:
-        r = tc->infer ? infer_fresh(tc->infer, VK_GENERAL, ht->pos, true)
-                      : ty_var(tc->tctx, VK_GENERAL, ht->pos, true);
+        if (!tc->infer) {
+            r = tc_err(tc, ht->pos, E_311,
+                       "type cannot be inferred; add a type annotation");
+            break;
+        }
+        r = infer_fresh(tc->infer, VK_GENERAL, ht->pos, false);
         break;
     case HT_VALUE:
         r = tc_err(tc, ht->pos, E_300, "constant value used as a type");

@@ -108,16 +108,6 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
-        if (t->kind == TK_KW && t->id == KW_AS) {
-            Node *n;
-
-            p_take(p);
-            n = p_node(p, NK_CAST, t);
-            n->a = e;
-            n->b = p_cast_type(p);
-            e = p_end(p, n);
-            continue;
-        }
         if (t->kind == TK_PUNCT && t->id == P_LBRACE && p->nostruct &&
             !(e->flags & NF_PAREN) && p_peekn(p, 1)->kind == TK_IDENT &&
             p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON)
@@ -154,7 +144,10 @@ const Node *p_postfix(Parser *p) {
     return e;
 }
 
-const Node *p_unary(Parser *p) {
+/* prefix_level (grammar.md §2.8, level 2): a prefix operator applies to a
+   prefix expression, so the recursion stays here rather than through
+   p_unary, which owns the looser `as` level. */
+static const Node *prefix(Parser *p) {
     const Token *t = p_peek(p);
 
     p_enter(p);
@@ -167,7 +160,7 @@ const Node *p_unary(Parser *p) {
             p_take(p);
             n = p_node(p, NK_UNARY, t);
             n->aux = (uint16_t)op;
-            n->a = p_unary(p);
+            n->a = prefix(p);
             p_leave(p);
             return p_end(p, n);
         }
@@ -178,4 +171,25 @@ const Node *p_unary(Parser *p) {
         p_leave(p);
         return e;
     }
+}
+
+/* cast_level (grammar.md §2.8, level 3): `x as T { "as" type }`.  The prefix
+   operators bind tighter than `as`, so `-x as T` is `(-x) as T` and
+   `&x as T` is `(&x) as T` (language.md §7.1, Q134). */
+const Node *p_unary(Parser *p) {
+    const Node *e = prefix(p);
+
+    for (;;) {
+        const Token *t = p_peek(p);
+        Node *n;
+
+        if (t->kind != TK_KW || t->id != KW_AS)
+            break;
+        p_take(p);
+        n = p_node(p, NK_CAST, t);
+        n->a = e;
+        n->b = p_cast_type(p);
+        e = p_end(p, n);
+    }
+    return e;
 }
