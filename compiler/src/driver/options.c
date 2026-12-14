@@ -275,7 +275,7 @@ static const OptRow opt_table[] = {
     { "--simd", true, opt_simd, "simd=portable|vector_size" },
     { "--strict-c", false, opt_strict_c, "check emitted C strictly" },
     { "-o", true, opt_out, "write the result to FILE" },
-    { "--out-dir", true, opt_out_dir, "directory for generated C" },
+    { "--out-dir", true, opt_out_dir, "directory for generated C; for build the same control as --build-dir" },
     { "--build-dir", true, opt_build_dir, "build directory" },
     { "--rt-lib", true, opt_rt_lib, "runtime library directory" },
     { "--ld-flag", true, opt_ld_flag, "append a linker option (repeatable)" },
@@ -348,6 +348,27 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
             o->cmd = a;
         } else {
             push(&o->files, &o->nfiles, a);
+        }
+    }
+    /* ISS-169: --out-dir was parsed into Options.out_dir and read by no
+       command at all, so `build --emit-only --emit-c --out-dir DIR` wrote
+       ./build/FILE.c and never created DIR (the spelling is documented, so a
+       silent no-op is worse than either honouring it or refusing it).  It is
+       now the directory the emitted C goes to, which is the same directory
+       --build-dir names: `build` writes FILE.c there and, in a multi-unit
+       build, the objects and the shared header beside it, so one run has one
+       output directory and not two.  Naming both with different values is
+       ambiguous rather than "last one wins" and is a usage error (exit 2),
+       which is what the silent ignore used to hide. */
+    if (o->out_dir != NULL && o->out_dir[0] != 0) {
+        if (o->build_dir == NULL || o->build_dir[0] == 0)
+            o->build_dir = o->out_dir;
+        else if (strcmp(o->out_dir, o->build_dir) != 0) {
+            fprintf(err, "safec: error: --out-dir %s and --build-dir %s name "
+                    "different directories; --out-dir is where the generated "
+                    "C goes for `build`, so give one of them\n",
+                    o->out_dir, o->build_dir);
+            return 2;
         }
     }
     return 0;
