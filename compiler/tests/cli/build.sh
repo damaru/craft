@@ -195,5 +195,46 @@ if [ "$rc" = 2 ] && grep -q 'more than 64 units' "$TMP/many/b.err"; then ok; els
     bad "too many units" "exit $rc, wanted 2 with a message: $(tr '\n' ' ' <"$TMP/many/b.err")"
 fi
 
+# --- 9: --out-dir names where the emitted C goes (ISS-169) -------------
+# `--out-dir DIR` was parsed into Options.out_dir and read by no command, so
+# `build --emit-only --emit-c --out-dir DIR` wrote ./build/FILE.c and never
+# created DIR.  It is now the same directory control as --build-dir for
+# `build`: the emitted C, its object and a multi-unit header all go there.
+mkdir -p "$TMP/odir-cwd"
+if (cd "$TMP/odir-cwd" && "$SAFEC" build --emit-only --emit-c \
+        --out-dir "$TMP/odir" "$TMP/probe.sc" >"$TMP/odir.out" 2>"$TMP/odir.err"); then
+    if [ -f "$TMP/odir/probe.c" ]; then ok; else
+        bad "--out-dir emitted C" "no $TMP/odir/probe.c: $(tr '\n' ' ' <"$TMP/odir.err")"
+    fi
+    if [ -d "$TMP/odir-cwd/build" ]; then
+        bad "--out-dir ignored" "the C went to ./build instead of --out-dir"
+    else
+        ok
+    fi
+else
+    bad "--out-dir status" "exit $? ($(tr '\n' ' ' <"$TMP/odir.err"))"
+fi
+# A real build through --out-dir must produce a binary that runs.
+if (cd "$TMP/odir-cwd" && "$SAFEC" build --out-dir "$TMP/odir-bin" \
+        "$TMP/probe.sc" -o "$TMP/odir.bin" >"$TMP/odirb.out" 2>"$TMP/odirb.err"); then
+    if [ -f "$TMP/odir-bin/probe.c" ]; then ok; else
+        bad "--out-dir build layout" "no $TMP/odir-bin/probe.c (a single-unit build links the C directly, so there is no object file to look for)"
+    fi
+    "$TMP/odir.bin" >/dev/null 2>&1
+    rc=$?
+    if [ "$rc" = 42 ]; then ok; else bad "--out-dir run" "exit $rc, wanted 42"; fi
+else
+    bad "--out-dir build" "exit $? ($(tr '\n' ' ' <"$TMP/odirb.err"))"
+fi
+# Naming both, with different directories, is a usage error rather than a
+# silent choice of one of them.
+"$SAFEC" build --emit-only --out-dir "$TMP/odir" --build-dir "$TMP/odir2" \
+    "$TMP/probe.sc" >"$TMP/odirx.out" 2>"$TMP/odirx.err"
+rc=$?
+if [ "$rc" = 2 ] && grep -q -- '--out-dir' "$TMP/odirx.err" \
+        && grep -q -- '--build-dir' "$TMP/odirx.err"; then ok; else
+    bad "--out-dir conflict" "exit $rc, wanted 2 naming both options: $(tr '\n' ' ' <"$TMP/odirx.err")"
+fi
+
 printf 'build: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]

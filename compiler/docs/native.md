@@ -444,6 +444,7 @@ because they are ordinary emitted calls, not C `assert`s.
 | Flag | Effect |
 |---|---|
 | `--build-dir DIR` | where the generated C is written; default `build` |
+| `--out-dir DIR` | the directory the generated C is written to; for `build` this is the same directory control as `--build-dir` |
 | `--emit-c` | write the C, print its path, stop before invoking the C compiler (no binary) |
 | `--emit-only` | same behaviour as `--emit-c` |
 | `--keep-c` | accepted; the generated C is kept in the build directory anyway, so this adds nothing today |
@@ -457,6 +458,16 @@ because they are ordinary emitted calls, not C `assert`s.
 The generated C is written to `--build-dir` as `<unit>.c` and left there after
 a successful build. `--emit-c` and `--emit-only` print the path and exit 0
 without linking; they are the way to read the C without producing a binary.
+
+`--out-dir` is the spelling the specification lists for "where outputs go"
+(`spec/modules-and-tooling.md` §5, Q194) and `--build-dir` is the one this
+driver grew for the same directory, so for `build` they name one thing: the
+directory that holds `<unit>.c` and, in a multi-unit build, the per-unit
+objects and the shared header.  Give either one; giving both with different values is a usage
+error (exit 2) rather than a silent choice between them, because before that
+`--out-dir` was parsed and then read by no command at all, so
+`build --emit-only --emit-c --out-dir DIR FILE.sc` wrote `./build/FILE.c` and
+never created `DIR`.
 
 ### 6.1 `#line` and diagnostics
 
