@@ -31,6 +31,12 @@ A=$D/a
 B=$D/b
 APP=$D/app
 mkdir -p "$A" "$B" "$APP"
+# A private copy of the std unit this case includes: compiling it under
+# --std-dir writes its .sci beside the source, and the real compiler/std is
+# shared with every other test running in parallel.
+STD=$D/std
+mkdir -p "$STD"
+cp "$SC_ROOT/std/meta.sc" "$STD/meta.sc"
 printf 'hello\n' >"$B/data.txt"
 
 cat >"$APP/dep.sc" <<'DEP'
@@ -39,22 +45,22 @@ pub const DATA: []u8 = meta.embed("data.txt");
 DEP
 printf 'include("dep.sc");\nfn f() -> i32 { return DATA[0] as i32; }\n' >"$APP/main.sc"
 
-run_ok "$SC" compile --std-dir "$SC_ROOT/std" -I "$A" -I "$B" "$APP/main.sc"
+run_ok "$SC" compile --std-dir "$STD" -I "$A" -I "$B" "$APP/main.sc"
 grep -q '(embed "data.txt" (root 2)' "$APP/dep.sci" ||
     fail "the second -I root is not recorded: $(grep embed "$APP/dep.sci")"
-run_ok "$SC" --std-dir "$SC_ROOT/std" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
 
 # --- the embedded bytes are still a dependency -------------------------
 
 printf 'hello!\n' >"$B/data.txt"
-if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --std-dir "$SC_ROOT/std" -I "$A" -I "$B" --no-rebuild \
+if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild \
     check "$APP/main.sc" 2>&1); then
     fail "--no-rebuild accepted an interface whose embedded file changed"
 fi
 printf '%s\n' "$_out" | grep -q 'embedded file changed' ||
     fail "missing SW_EMBED reason: $_out"
 
-run_ok "$SC" --std-dir "$SC_ROOT/std" -I "$A" -I "$B" check "$APP/main.sc"
-run_ok "$SC" --std-dir "$SC_ROOT/std" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" check "$APP/main.sc"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
 
 printf 'stale-embed: ok\n'

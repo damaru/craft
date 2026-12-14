@@ -5,3 +5,8 @@ PASS err/err_two
 FAIL err/err_wrong_exit: safec exited 0, expected 1
 FAIL err/err_wrong_line: missing error: E001 line 3
 conformance: 2 passed, 4 failed, 0 skipped, 0 xfail
+conformance: failing tests:
+FAIL err/err_extra: unexpected error: E002 at err_extra.sc:6:4
+FAIL err/err_missing: missing error: E001 line 2
+FAIL err/err_wrong_exit: safec exited 0, expected 1
+FAIL err/err_wrong_line: missing error: E001 line 3

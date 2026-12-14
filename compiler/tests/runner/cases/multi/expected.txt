@@ -2,3 +2,5 @@ PASS multi/err_pair
 FAIL multi/err_pair_missing: missing error: E001 line 2
 PASS multi/ok_pair
 conformance: 2 passed, 1 failed, 0 skipped, 0 xfail
+conformance: failing tests:
+FAIL multi/err_pair_missing: missing error: E001 line 2
