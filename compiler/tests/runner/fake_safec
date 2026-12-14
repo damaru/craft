@@ -10,17 +10,22 @@ mode=check
 src=
 out=
 dump=
+emit_only=0
+build_dir=
 
 for a in "$@"; do
     case $a in
     --dump-*) mode=dump; dump=${a#--dump-} ;;
     build) mode=build ;;
     compile) mode=compile ;;
-    --json|--parse-only|--check) ;;
+    --emit-only) emit_only=1 ;;
+    --json|--parse-only|--check|--emit-c) ;;
     -*) ;;
     *)
         if [ "$prev" = "-o" ]; then
             out=$a
+        elif [ "$prev" = "--build-dir" ]; then
+            build_dir=$a
         else
             src=$a
         fi
@@ -60,6 +65,23 @@ compile)
     exit "$(exit_code)"
     ;;
 build)
+    if [ "$emit_only" = 1 ]; then
+        # The real `build --emit-only --emit-c` writes one C file per unit
+        # into --build-dir and prints its path on stdout; the runner's
+        # compile mode then hands that file to $CC.  Mimic exactly that, so
+        # a runner change back to `compile -o` (which writes no C) shows up
+        # as a selftest failure instead of silently skipping the C compiler.
+        if [ -n "$build_dir" ] && [ -n "$src" ]; then
+            cfg_name=${src##*/}
+            cfg_name=${cfg_name%.*}
+            cfg_c=$build_dir/$cfg_name.c
+            mkdir -p "$build_dir" || exit 2
+            printf 'int main(void) { return 0; }\n' >"$cfg_c" || exit 2
+            printf '%s\n' "$cfg_c"
+        fi
+        diags
+        exit "$(exit_code)"
+    fi
     if [ -n "$out" ]; then
         {
             printf '#!/bin/sh\n'
