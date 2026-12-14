@@ -1,0 +1,132 @@
+#ifndef SC_SEMA_REQS_H
+#define SC_SEMA_REQS_H
+
+/* M4a A01: requirements, satisfactions, the satisfaction table, coherence,
+   dispatch and the SatHost M3's typer queries. */
+
+#include "sema/generics.h"
+
+typedef enum { SELF_NONE, SELF_REF, SELF_MUT, SELF_OWN, SELF_VAL } SelfMode;
+typedef enum { LM_PROOF, LM_TEST, LM_ASSUME, LM_CHECK } LawMode;
+
+typedef struct ReqOp {
+    Sym name; Decl def; Generics gen;         /* gen.owner = def; own params and own where; elided lifetimes stay RG_ELIDED (M5 elides) */
+    const Type *sig;                          /* TY_FN over the requirement's and the operation's own params */
+    SelfMode self; bool has_requires;
+    const void *contracts;                    /* opaque HIR of requires/ensures, unchecked */
+    Pos at;
+} ReqOp;
+typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; Pos at; } ReqLaw;
+
+enum {
+    RQ_DETERMINING   = 1,                     /* first argument determines the rest */
+    RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer; plain-enum PartialEq/Eq via req_builtin */
+    RQ_UNIT_ONLY     = 4,                     /* Drop Deref DerefMut Send Sync: type's own unit, declared type as first argument */
+    RQ_PRELUDE       = 8,
+    RQ_UNSAFE_OK     = 16,                    /* Send Sync */
+    RQ_STRUCTURAL    = 32                     /* Send Sync: answered by the hook */
+};
+typedef struct Req {
+    ReqId id; Decl def; Sym name; Unit unit;
+    Generics gen;                             /* params all GP_TYPE or GP_CONST; where = prerequisites */
+    ReqOp *ops; uint32_t nops;
+    ReqLaw *laws; uint32_t nlaws;
+    uint32_t flags; uint32_t ndet;            /* leading determining arguments: 1 when RQ_DETERMINING */
+    Pos at;
+} Req;
+
+typedef enum {
+    PR_COPY, PR_ZEROABLE, PR_INTEGER, PR_DROP, PR_SEND, PR_SYNC,
+    PR_PARTIAL_EQ, PR_EQ, PR_PARTIAL_ORD, PR_ORD,
+    PR_ADD, PR_SUB, PR_MUL, PR_DIV, PR_REM,
+    PR_INDEX, PR_INDEX_REF, PR_INDEX_MUT, PR_INDEX_SET,
+    PR_AS_SLICE, PR_AS_SLICE_MUT, PR_AS_STR,
+    PR_DEREF, PR_DEREF_MUT, PR_ITERATOR, PR_INTO_ITER, PR_ERR_FROM,
+    PR__COUNT
+} PreludeReq;
+
+ReqId req_add(GenCtx *g, const Req *r);                     /* copies; assigns id */
+const Req *req_get(const GenCtx *g, ReqId id);
+ReqId req_by_decl(const GenCtx *g, Decl d);
+uint32_t req_count(const GenCtx *g);
+ReqId req_known(const GenCtx *g, PreludeReq k);
+const char *req_known_name(PreludeReq k);                   /* "PartialEq" ... */
+bool req_bind_known(GenCtx *g, ReqId id);                   /* binds id when GenHost.wk names its decl; sets RQ_* flags */
+int req_op_index(const Req *r, Sym name);                   /* -1 if none */
+/* Prerequisites of R(args), transitively, substituted; out is arena-allocated. */
+uint32_t req_closure(GenCtx *g, ReqId r, const Type *const *args, uint32_t n, Pred **out);
+
+typedef struct SatBind { uint32_t op; Decl fn; const void *expr; Pos at; } SatBind;
+typedef struct SatLaw { uint32_t law; LawMode mode; Pos at; } SatLaw;
+typedef struct SatClause { uint32_t op; bool ensures; LawMode mode; Pos at; } SatClause;   /* `requires/ensures by MODE;` (B.5, M7) */
+typedef struct Sat {
+    SatId id; Decl def; ReqId req; Unit unit;
+    Generics gen;                             /* gen.owner = def */
+    const Type **args; uint32_t nargs;
+    bool is_unsafe, imported;
+    SatBind *binds; uint32_t nbinds;
+    SatLaw *laws; uint32_t nlaws;
+    SatClause *clauses; uint32_t nclauses;
+    Pos at;
+} Sat;
+const Sat *sat_get(const GenCtx *g, SatId id);
+
+/* (substituted operation signature, bound function) per binding, recorded by check_sat for M5's Q154 check. */
+typedef struct SatPair { uint32_t op; const Type *op_sig; Decl fn; Pos at; } SatPair;
+uint32_t sat_pairs(const GenCtx *g, SatId id, const SatPair **out);
+
+/* Placement (H.3, Q138). */
+typedef struct Head { bool has; Decl decl; } Head;
+Head orphan_head(const GenCtx *g, const Type *t);           /* strips ref mut own gc slice slice_mut array */
+typedef enum { PLACE_OK, PLACE_BAD } Place;
+Place orphan_place(const GenCtx *g, const Sat *s);          /* H.3 places 1 and 2, UNIT_ONLY rule, prelude-as-one-unit */
+
+/* Table. */
+SatId sattab_add(GenCtx *g, const Sat *s);                  /* copies; no checks */
+uint32_t sattab_count(const GenCtx *g);
+typedef struct SatList { const SatId *ids; uint32_t n; } SatList;
+SatList sattab_candidates(const GenCtx *g, ReqId r, const Type *first_arg);   /* bucket(first_arg) then WILD, insertion order */
+SatList sattab_of_req(const GenCtx *g, ReqId r);    /* all buckets; coherence uses it only for a WILD first argument */
+void sattab_free(SatTable *t);                      /* frees the bucket map only */
+
+/* Coherence (H.2). */
+bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);   /* tuple: unified args, arena */
+uint32_t coh_add(GenCtx *g, const Sat *s);                  /* E507/E506 checks, then sattab_add; returns errors, 0 = added */
+uint32_t coh_check_all(GenCtx *g);                          /* every pair per requirement; used at link (H.3 link check) */
+
+/* Dispatch (H.4). */
+typedef enum { RES_FOUND, RES_ASSUMED, RES_BUILTIN, RES_NONE, RES_WHERE_FAILED, RES_CYCLE, RES_STUCK } ResKind;
+typedef enum { RM_STRICT, RM_QUERY } ResMode;
+typedef struct Resolution {
+    ResKind kind;
+    const Sat *sat;                           /* RES_FOUND, RES_WHERE_FAILED */
+    Subst sb;                                 /* matched parameters of sat */
+    Pred failed;                              /* RES_WHERE_FAILED: innermost failing predicate; RES_CYCLE: the repeated one */
+    Pred *chain; uint32_t nchain;             /* predicates being resolved, outermost first */
+} Resolution;
+Resolution req_resolve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n, ResMode mode);
+bool req_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
+uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r, const Type *const *args, uint32_t n, const char *why);  /* E505 + notes */
+
+/* Determining improvement: with the first argument concrete, the other arguments of the unique satisfaction (Requirement 22). */
+bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n, const Type ***out_args);
+
+/* Compiler-provided satisfactions beyond M3's structural Copy/Zeroable/Integer. */
+bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t);     /* abstract leaves through env; plain-enum PartialEq/Eq; delegates to ty_is_copy etc. */
+bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t);            /* is t in what the compiler satisfies (E506 on a user satisfy) */
+
+/* The host M3's typer queries. */
+extern const SatHost gen_sat_host;                          /* query -> req_resolve + req_improve; op -> Sat.binds */
+void sat_host_install(GenCtx *g);                           /* tc_set_sat_host(g->tcx, &gen_sat_host) with g as self */
+
+/* ---- diagnostics owned by diag_req.c (A14) ---- */
+
+/* E506 for two satisfactions of one requirement that overlap on `tuple`
+   (`n` entries; NULL and 0 when the caller has no unified tuple).  Adds one
+   note per satisfaction and returns 1. */
+uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
+/* E507 naming the two legal places: the unit that declares the requirement
+   and the unit that declares the head type of the first argument. */
+uint32_t diag_placement(GenCtx *g, const Sat *s);
+
+#endif
