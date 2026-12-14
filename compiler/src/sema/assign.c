@@ -76,7 +76,118 @@ static bool err_ptr_unsafe(Tc *tc, Pos at) {
     return false;
 }
 
+/* A write through an `own(T)` is a write to the owned value, and §10.1 makes
+   `const` on an `own(T)` binding deep: only `var p: own(T)` permits mutating
+   what `p` owns, exactly as `^p` does (§10.4 deref-borrowing).  The write is
+   therefore not an immutable-*binding* error — the binding is never assigned —
+   and saying so sent the reader to the wrong place (`o` cannot be made
+   mutable when it is a parameter; `var o: own(T)` can).  Name the deep-const
+   rule and the type of the owned place instead, keeping E003, the code this
+   tree already gives an immutable place (§15.2 has no separate code for deep
+   `const`; the shared-borrow case keeps its own wording from err_shared). */
+static bool err_own_deep_const(Tc *tc, Pos at, const Type *t) {
+    char ts[192];
+
+    ty_str_buf(tc->tctx, t, ts, sizeof ts);
+    (void)tc_err(tc, at, E_003,
+                 "cannot write through '%s': a `const` `own(T)` binding is "
+                 "deep, so only a `var` owner permits mutating the owned "
+                 "value", ts);
+    return false;
+}
+
 static bool place_ok(Tc *tc, const HirExpr *e, Pos at);
+
+static int own_place_mutability(const HirExpr *e);
+
+/* The mutability of the place a projection (`e.f`, `e[i]`, `e.0`) writes
+   through, decided by the type its base auto-dereferences (§7.2): `mut` is
+   exclusive whatever holds it, `own` is the deep-`const` question of §10.1,
+   and `ref`, `ptr` and `gc` keep their own rules and diagnostics. */
+static int projection_mutability(const HirExpr *base) {
+    const Type *t = base ? ty_prune(base->ty) : NULL;
+
+    if (!t)
+        return -1;
+    switch (t->kind) {
+    case TY_MUT:
+        return 1;
+    case TY_OWN:
+        return own_place_mutability(base);
+    case TY_REF:
+    case TY_PTR:
+    case TY_GC:
+    case TY_PARAM:
+        return -1;
+    default:
+        return own_place_mutability(base);
+    }
+}
+
+/* The mutability of the place a write through `own(T)` lands in, answering the
+   deep-`const` question of §10.1 and not the "is this an unsafe operation?"
+   question of §12.3: writing through an owner is safe code (the unsafe list
+   names raw pointers, never `own`), and what it needs is a mutable owner.
+
+   Returns 1 when the owned place is mutable, 0 when it is deep-`const` because
+   its root binding is not `var`, and -1 when the walk reaches a base with its
+   own rule (`ref`, `ptr`, `gc`, a method value, a non-place): the caller then
+   defers to place_ok, which keeps the shared-borrow, const-pointee and
+   not-a-place diagnostics exactly as they were. */
+static int own_place_mutability(const HirExpr *e) {
+    const Type *t;
+
+    if (!e)
+        return -1;
+    switch (e->kind) {
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL:
+        if (!e->def)
+            return -1;
+        /* Only a binding can be deep-`const`: a name that resolved to a field
+           or another item is not one, and the existing diagnostic of place_ok
+           is left to speak there. */
+        if (e->def->kind != DK_LOCAL && e->def->kind != DK_PARAM &&
+            e->def->kind != DK_VAR && e->def->kind != DK_CONST)
+            return -1;
+        if (e->def->kind == DK_CONST)
+            return 0;
+        return (e->def->flags & DF_MUTABLE) ? 1 : 0;
+    case HX_MEMBER:
+        if (e->def && e->def->kind == DK_METHOD)
+            return -1;
+        /* A projection is as mutable as the place it projects from, and
+           auto-dereference of the base decides that place by the base type
+           (§7.2): through a `mut` borrow it is mutable whatever holds the
+           borrow, through an `own` it is the owner's deep-`const` question,
+           and through a `ref`, a raw pointer or a `gc` handle the projection
+           keeps that base's own rule and diagnostic. */
+        return projection_mutability(e->a);
+    case HX_INDEX:
+    case HK_INDEX_BI:
+    case HK_FIELD_TUPLE:
+        return projection_mutability(e->a);
+
+    case HX_DEREF:
+    case HK_DEREF_BI:
+    case HX_UNARY:
+        if (e->kind == HX_UNARY && e->op != UN_DEREF)
+            return -1;
+        t = e->a ? ty_prune(e->a->ty) : NULL;
+        if (!t)
+            return -1;
+        if (t->kind == TY_MUT)
+            return 1;    /* an exclusive view is mutable whatever holds it */
+        if (t->kind != TY_OWN)
+            return -1;   /* ref/ptr/gc keep their own rule and diagnostic */
+        return own_place_mutability(e->a);
+    case HK_TEMP:
+        return 1;
+    default:
+        return -1;
+    }
+}
 
 /* A field or deref of a base: auto-dereference decides whether the write
    lands in a shared borrow, a const raw pointee, or a mutable place. */
@@ -100,10 +211,23 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
             return err_ptr_unsafe(tc, at);
         return true;
     case TY_OWN:
+        /* Not the raw-pointer answer: writing through an owner is not on
+           §12.3's unsafe list, so it needs no `unsafe` and is never E400.
+           What §10.1 requires is a mutable owner, because `const` on an
+           `own(T)` binding is deep; a write through an owner that is not
+           `var` is that deep-`const` error, and it is described as such
+           instead of as an assignment to the binding. */
+        if (own_place_mutability(base) == 0)
+            return err_own_deep_const(tc, at, t);
         return place_ok(tc, base, at);
     case TY_MUT:
     case TY_GC:
     case TY_PARAM:
+        /* A `gc(T)` handle is `Copy` and its pointee is reachable through
+           several handles, so mutability is not a property of the binding and
+           §10.1's deep `const` does not apply; §11.4 sends safe mutation of
+           GC-managed data through a cell, and a direct write here is an open
+           issue of its own (ISS-174 report), not something this fix changes. */
         return true;
     default:
         return place_ok(tc, base, at);
