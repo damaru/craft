@@ -1,5 +1,6 @@
 // source: refs/rust/src/llvm-project/clang/test/Sema/attr-likelihood.c
 // tags: sema
+// review: ok
 // c-note: upstream expects errors for likely/unlikely attributes on a
 // declaration, on a label, and with no statement (the do/while case);
 // everywhere else the attribute is accepted on a branch statement. SafeC

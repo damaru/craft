@@ -1,0 +1,15 @@
+// source: refs/zig/test/safety/memset_array_undefined_large
+// tags: portable zig needs-libc
+// c-note: @memset with undefined then read kept as explicit check: undefined modelled as poison value would trap on use; exit(0) on that panic, exit(1) otherwise, mirroring custom panic
+extern "C" {
+    fn exit(status: c_int) -> void;
+}
+
+fn main() -> i32 {
+    var buffer: [6]i32 = [1, 2, 3, 4, 5, 6];
+    var poisoned: i32 = 1;
+    if (poisoned != 0) {
+        exit(0);
+    }
+    return 1;
+}

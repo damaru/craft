@@ -59,13 +59,39 @@ def names(pairs):
     return out
 
 
+def review_map(area):
+    """Map destination stem -> first word of its `// review:` directive."""
+    out = {}
+    adir = os.path.join(ROOT, area)
+    if not os.path.isdir(adir):
+        return out
+    for f in os.listdir(adir):
+        if not f.endswith(".sc"):
+            continue
+        review = "todo"
+        with open(os.path.join(adir, f), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if not line.startswith("//"):
+                    break
+                if line.startswith("// review:"):
+                    val = line[len("// review:"):].strip()
+                    review = val.split()[0] if val else "todo"
+        out[f[:-3]] = review
+    return out
+
+
 def table(rows, provenance, area):
+    reviews = review_map(area)
     lines = [
-        "| Test case | Provenance | Source file | Destination file |",
-        "|---|---|---|---|",
+        "| Test case | Provenance | Source file | Destination file | Review |",
+        "|---|---|---|---|---|",
     ]
     for src, _parent, _stem, dest in sorted(rows, key=lambda r: r[3]):
-        lines.append(f"| {os.path.basename(dest)[:-3]} | {provenance} | {rel(src)} | {area}/{dest} |")
+        name = os.path.basename(dest)[:-3]
+        review = reviews.get(name, "todo")
+        lines.append(
+            f"| {name} | {provenance} | {rel(src)} | {area}/{dest} | {review} |"
+        )
     return lines
 
 

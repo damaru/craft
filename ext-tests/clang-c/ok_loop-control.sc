@@ -1,5 +1,6 @@
 // source: refs/rust/src/llvm-project/clang/test/Sema/loop-control.c
 // tags: sema
+// review: ok
 // c-note: upstream expects errors for break/continue inside a GNU statement
 // expression in a loop condition/update (pr8880_1..8: 'continue'/'break'
 // not in loop), and no diagnostics for the same statements inside a nested
