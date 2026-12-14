@@ -210,6 +210,13 @@ void tc_set_gen_hooks(Tc *tc, const TcGenHooks *h) {
     tc->gen = h ? h : &gen_default;
 }
 
+/* typer.h declares this seam for M4 (M4 request R1).  M4a installs the
+   requirement-table host here with sat_host_install; sat_simple_host stays the
+   level-0 answer until then. */
+void tc_set_sat_host(Tc *tc, const SatHost *h) {
+    tc->sat = h;
+}
+
 void tc_set_dyn_hooks(Tc *tc, const DynHooks *h) {
     tc->dyn = h;
 }

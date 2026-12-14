@@ -149,6 +149,10 @@ static inline const Type *fx_mut(Fx *f, const Type *t) {
     return ty_mut(f->tf.tc, region_elided(f->tf.tc), t);
 }
 
+static inline const Type *fx_mut_r(Fx *f, const Region *rg, const Type *t) {
+    return ty_mut(f->tf.tc, rg, t);
+}
+
 static inline const Type *fx_own(Fx *f, const Type *t) {
     return ty_own(f->tf.tc, t);
 }
@@ -337,6 +341,11 @@ static inline bool fx_host_unit_imports(void *ud, Unit from, Unit to) {
     return from == to || fx_imports_find((FxUnit *)from, (FxUnit *)to, 0) != NULL;
 }
 
+static inline Sym fx_host_unit_name(void *ud, Unit u) {
+    (void)ud;
+    return u ? ((FxUnit *)u)->name : 0;
+}
+
 /* The single source of prelude names, as M2's wk_get is for the driver. */
 static inline Decl fx_wk(void *ud, uint32_t k) {
     Fx *f = ud;
@@ -361,6 +370,28 @@ static inline Decl fx_wk_decl(Fx *f, PreludeReq k) {
 }
 
 /* ---- requirements ---- */
+
+/* Adds an operation to a registered requirement (the requirement itself is
+   immutable once req_add copied it, so the copy in the registry grows). */
+static inline void fx_req_add_op(Fx *f, ReqId id, const char *name, const Type *sig) {
+    Req *r = (Req *)req_get(f->g, id);
+    ReqOp *ops;
+    uint32_t i;
+
+    if (!r)
+        return;
+    ops = fx_alloc(f, (size_t)(r->nops + 1) * sizeof *ops);
+    for (i = 0; i < r->nops; i++)
+        ops[i] = r->ops[i];
+    memset(&ops[r->nops], 0, sizeof ops[0]);
+    ops[r->nops].name = intern(f->tf.names, name, strlen(name));
+    ops[r->nops].sig = sig;
+    ops[r->nops].self = SELF_NONE;
+    ops[r->nops].at = f->tf.at;
+    r->ops = ops;
+    r->nops++;
+}
+
 
 /* A Req record bound to a declaration the caller already made (the wk one). */
 static inline ReqId fx_req_decl(Fx *f, Decl decl, FxUnit *u, uint32_t nparams,
@@ -439,6 +470,24 @@ static inline bool fx_bind(Fx *f, ReqId r) {
     return req_bind_known(f->g, r);
 }
 
+/* Registers the prelude requirement `k` and binds it through fx_wk, so
+   req_known(k) answers and the RQ_* flags are set by the real
+   req_bind_known path.  Returns 0 when the fixture knows no such name. */
+static inline ReqId fx_prelude_req(Fx *f, PreludeReq k) {
+    Decl d = fx_wk_decl(f, k);
+    ReqId r;
+
+    if (!d)
+        return 0;
+    r = req_by_decl(f->g, d);
+    if (r)
+        return r;
+    r = fx_req_decl(f, d, f->prelude_unit, 1, NULL, 0);
+    fx_bind(f, r);
+    return r;
+}
+
+
 /* ---- satisfactions ---- */
 
 /* A satisfaction declaration, which owns its parameters: build the arguments
@@ -509,6 +558,43 @@ static inline SatId fx_sat_g(Fx *f, Decl def, ReqId req, FxUnit *u, const Type *
     return fx_sat_add(f, fx_sat_rec(f, def, req, u, args, nargs, where, nwhere));
 }
 
+/* `unsafe satisfy R(...)`: the only form Send/Sync accept from a unit. */
+static inline SatId fx_sat_unsafe(Fx *f, ReqId req, FxUnit *u, const Type *const *args,
+                                  uint32_t nargs) {
+    Decl d = fx_sat_decl(f, u, 0);
+    Sat *s = (Sat *)fx_sat_rec(f, d, req, u, args, nargs, NULL, 0);
+
+    if (s)
+        s->is_unsafe = true;
+    return fx_sat_add(f, s);
+}
+
+/* The table record itself, for a test that sets `binds`, `laws` or `clauses`
+   after the satisfaction was added (the table owns a copy of the record). */
+static inline Sat *fx_sat_mut(Fx *f, SatId id) {
+    return (Sat *)sat_get(f->g, id);
+}
+
+/* Binds operation `op` of the satisfaction's requirement to the function
+   `fn` (`const equals = vec_equals;` in the source). */
+static inline void fx_sat_bind(Fx *f, SatId id, uint32_t op, Decl fn) {
+    Sat *s = fx_sat_mut(f, id);
+    SatBind *bs;
+    uint32_t i;
+
+    if (!s)
+        return;
+    bs = fx_alloc(f, (size_t)(s->nbinds + 1) * sizeof *bs);
+    for (i = 0; i < s->nbinds; i++)
+        bs[i] = s->binds[i];
+    memset(&bs[s->nbinds], 0, sizeof bs[0]);
+    bs[s->nbinds].op = op;
+    bs[s->nbinds].fn = fn;
+    bs[s->nbinds].at = f->tf.at;
+    s->binds = bs;
+    s->nbinds++;
+}
+
 /* A `where` entry: the trailing arguments are the Types, terminated by NULL. */
 static inline FxWhere fx_where(Fx *f, ReqId req, ...) {
     const Type *args[8];
@@ -540,6 +626,68 @@ static inline FxWhere fx_where(Fx *f, ReqId req, ...) {
     return w;
 }
 
+/* ---- Generics and the environment ---- */
+
+/* Records the Generics of `decl` (a struct, enum or fn) with the given `where`,
+   so env_add_implied finds it; type parameters come from the declaration. */
+static inline const Generics *fx_gen_def(Fx *f, Decl decl, const FxWhere *where,
+                                         uint32_t nwhere) {
+    FxDecl *info = fx_decl_info(f, decl);
+    TyFixDecl *td = tyfix_find(&f->tf, decl);
+    Generics *gs = fx_alloc(f, sizeof *gs);
+    uint32_t i, nparams = info ? info->nparams : 0;
+
+    memset(gs, 0, sizeof *gs);
+    gs->owner = decl;
+    if (nparams) {
+        GParam *gp = fx_alloc(f, (size_t)nparams * sizeof *gp);
+
+        for (i = 0; i < nparams; i++) {
+            memset(&gp[i], 0, sizeof gp[i]);
+            gp[i].name = td && i < TYFIX_MAX_PARAMS ? td->params[i] : 0;
+            gp[i].kind = GP_TYPE;
+        }
+        gs->params = gp;
+        gs->nparams = nparams;
+    }
+    if (nwhere) {
+        Pred *ps = fx_alloc(f, (size_t)nwhere * sizeof *ps);
+
+        for (i = 0; i < nwhere; i++) {
+            ps[i].req = where[i].req;
+            ps[i].args = (const Type **)where[i].args;
+            ps[i].nargs = where[i].n;
+            ps[i].at = f->tf.at;
+        }
+        gs->where = ps;
+        gs->nwhere = nwhere;
+    }
+    gen_def(f->g, decl, gs);
+    return gs;
+}
+
+/* An environment over a list of predicates, with no declaration behind it
+   (the shape of a function's own `where`). */
+static inline Env *fx_env(Fx *f, const FxWhere *where, uint32_t nwhere) {
+    Generics *gs = fx_alloc(f, sizeof *gs);
+    uint32_t i;
+
+    memset(gs, 0, sizeof *gs);
+    if (nwhere) {
+        Pred *ps = fx_alloc(f, (size_t)nwhere * sizeof *ps);
+
+        for (i = 0; i < nwhere; i++) {
+            ps[i].req = where[i].req;
+            ps[i].args = (const Type **)where[i].args;
+            ps[i].nargs = where[i].n;
+            ps[i].at = f->tf.at;
+        }
+        gs->where = ps;
+        gs->nwhere = nwhere;
+    }
+    return env_new(f->g, gs);
+}
+
 /* ---- lifecycle ---- */
 
 static inline void fx_free(Fx *f) {
@@ -562,11 +710,13 @@ static inline void fx_new(Fx *f) {
     f->host.unit_is_prelude = fx_host_unit_is_prelude;
     f->host.unit_imports = fx_host_unit_imports;
     f->host.wk = fx_wk;
+    f->host.unit_name = fx_host_unit_name;
     f->prelude_unit = fx_unit(f, "prelude");
     fx_unit_prelude(f, f->prelude_unit);
     for (k = 0; k < (uint32_t)PR__COUNT; k++)
         f->prelude_decl[k] = fx_decl(f, req_known_name((PreludeReq)k), f->prelude_unit, DC_REQ, 1);
     f->g = gen_new(f->ar, f->tf.tc, f->tf.names, f->tf.diags, &f->host);
+    param_oracle_install(f->g);
 }
 
 #endif
