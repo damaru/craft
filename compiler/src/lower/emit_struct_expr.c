@@ -96,6 +96,7 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
         return s ? arena_strndup(cx->arena, s, strlen(s)) : NULL;
     }
     case HX_BOOL:
+        cw_include(cx->w, "stdbool.h", true);   /* ISS-195, as in emit_expr.c */
         return lv_expr_bool(e) ? "true" : "false";
     case HX_CHAR:
         return fmt(cx, "%u", (unsigned)lv_expr_char(e));

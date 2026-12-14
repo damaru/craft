@@ -691,6 +691,14 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         return cfloat_lit(w, strtod(txt, NULL), f32);
     }
     case HX_BOOL:
+        /* ISS-195: the literal spells C's `true`/`false`, and nothing on the
+           path from a condition to the C text prints the `bool` *type*, so
+           ctype.c's include hook (ISS-157) never fired for
+           `if false { ... }` and the C compiler saw an undeclared `false`.
+           The header is asked for where the literal is written: a program
+           that never mentions `bool` and never writes a bool literal still
+           emits no <stdbool.h>. */
+        cw_include(w, "stdbool.h", true);
         return lv_expr_bool(e) ? "true" : "false";
     case HX_CHAR:
         return cint_lit(w, IK_CHAR, lv_expr_char(e), false);

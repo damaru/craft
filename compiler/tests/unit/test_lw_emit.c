@@ -24,6 +24,10 @@
    exactly as test_lv_view.c does; every read uses an lv_* accessor. */
 
 static HirUnit *load(Sema *s) {
+    /* ISS-194: every const of f is read by the tail expression, so the
+       emitter keeps its declaration and the assertions below still see the
+       expressions the consts initialise.  A const that nothing reads is a
+       compile-time name only and its declaration is dropped. */
     static const char *const src =
         "fn f(n: i32) -> i32 {\n"
         "    var s: i32 = n;\n"
@@ -32,7 +36,7 @@ static HirUnit *load(Sema *s) {
         "    const d: i32 = s / 2;\n"
         "    const c: bool = s < 10 && n > 0;\n"
         "    const b: i32 = -n;\n"
-        "    return s + d;\n"
+        "    return s + d + (t as i32) + (c as i32) + b;\n"
         "}\n"
         "fn g(n: i32) -> i32 { n + 1 }\n"
         "fn h(n: i32) -> i32 {\n"

@@ -97,6 +97,295 @@ const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
     return keep;
 }
 
+/* ---- ISS-194: is a local const's C variable read at run time? ---- */
+
+/* A function-local `const` is also a compile-time name: a type may use it
+   (an array length, ISS-167), and the checker then folds it, so the C text
+   spells the number and nothing reads the local.  Before this scan the
+   emitter wrote the declaration anyway, and `-Werror=unused-variable` --
+   which the translated-test runner passes to the C compiler -- rejected
+   `const N: usize = 16; var b: [N]i32;`, a program `safec build` accepts.
+   The question is the emitter's own: does the C it writes ever name the
+   variable?  Only a name expression (HX_LOCAL/HX_DEF) for the def is such a
+   read, and a type is not part of this tree, so an extent never counts.
+
+   The answer is a whole-function one, because one const's initialiser can
+   read another (`const M: usize = N * 2;`): drop M's declaration and its
+   initialiser goes with it, leaving l_N with no reader.  The dead set is
+   therefore the least fixpoint of "not read by the body outside a const
+   initialiser, and not read by the initialiser of a const that is still
+   emitted".  A const whose initialiser is not effect-free is always emitted
+   (as a declaration, or as a discarded value), so its reads always count,
+   and so does an aggregate-literal initialiser, which has no expression form
+   to discard.  The set is recomputed per const statement -- a few linear
+   walks of one function body, and a function has few local consts.  A
+   function with more than SC_MAX_LOCAL_CONSTS of them keeps every
+   declaration, which is the old behaviour. */
+
+#define SC_MAX_LOCAL_CONSTS 64
+
+typedef struct ConstDecl {
+    const HirDef *d;
+    const HirExpr *init;
+} ConstDecl;
+
+/* True when evaluating E can do nothing but read values, so dropping a dead
+   declaration's initialiser loses nothing.  Reading a variable is pure
+   whatever its value; a call, a borrow, an index (its bounds check traps), a
+   slice, a cast (a float-to-int conversion traps) and a division, remainder
+   or shift (their helpers trap) are not, and a construct this list does not
+   name is treated as an effect. */
+static bool no_effect(const HirExpr *e) {
+    uint32_t op;
+
+    switch (lv_expr_kind(e)) {
+    case HX_INT:
+    case HX_FLOAT:
+    case HX_STR:
+    case HX_CHAR:
+    case HX_BOOL:
+    case HX_NULL:
+    case HX_DURATION:
+        return true;
+    case HX_LOCAL:
+    case HX_DEF: {
+        DefKind k = lv_def_kind(lv_expr_def(e));
+
+        return k == DK_LOCAL || k == DK_PARAM;
+    }
+    case HK_COERCE:
+        return no_effect(lv_expr_co_operand(e));
+    case HX_UNARY:
+        op = lv_expr_op(e);
+        return (op == UN_NEG || op == UN_NOT || op == UN_BITNOT) &&
+               no_effect(lv_expr_a(e));
+    case HX_BINARY:
+        op = lv_expr_op(e);
+        if (op == BIN_DIV || op == BIN_REM || op == BIN_SHL || op == BIN_SHR)
+            return false;
+        return no_effect(lv_expr_a(e)) && no_effect(lv_expr_b(e));
+    default:
+        return false;
+    }
+}
+
+/* Does E read D's C variable?  `base` ignores the initialisers of `const`
+   declarations, whose reads belong to the fixpoint in const_is_dead rather
+   than to the body.  The walk covers every sub-expression slot the HIR has
+   -- a/b/c, list, block and the match arms, the same traversal
+   sema/capture.c uses -- and a statement kind it does not know counts as a
+   read, so an unfamiliar shape keeps the declaration instead of losing it. */
+static bool expr_reads(const HirExpr *e, const HirDef *d, bool base);
+static bool block_reads(const HirBlock *b, const HirDef *d, bool base);
+
+static bool arm_reads(const HirArm *a, uint32_t n, const HirDef *d,
+                      bool base) {
+    uint32_t i;
+
+    for (i = 0; i < n; i++)
+        if (expr_reads(a[i].guard, d, base) ||
+            expr_reads(a[i].body, d, base))
+            return true;
+    return false;
+}
+
+static bool expr_reads(const HirExpr *e, const HirDef *d, bool base) {
+    const HirExpr *const *v;
+    const HirArm *arms;
+    uint32_t n, i, k;
+
+    if (!e || !d)
+        return false;
+    k = lv_expr_kind(e);
+    if ((k == HX_LOCAL || k == HX_DEF || k == HX_QUAL) && lv_expr_def(e) == d)
+        return true;
+    if (expr_reads(lv_expr_a(e), d, base) ||
+        expr_reads(lv_expr_b(e), d, base) ||
+        expr_reads(lv_expr_c(e), d, base))
+        return true;
+    v = lv_expr_list(e, &n);
+    for (i = 0; i < n; i++)
+        if (expr_reads(v[i], d, base))
+            return true;
+    if (block_reads(lv_expr_block(e), d, base))
+        return true;
+    arms = lv_expr_arms(e, &n);
+    return arm_reads(arms, n, d, base);
+}
+
+static bool stmt_reads(const HirStmt *st, const HirDef *d, bool base) {
+    const HirStmt *const *v;
+    uint32_t n, i;
+
+    if (!st)
+        return false;
+    switch (lv_stmt_kind(st)) {
+    case HS_ITEM:
+        /* A nested item is emitted as its own C function; a local of this
+           body is not visible there. */
+        return false;
+    case HS_LET: {
+        const HirDef *cd = lv_pat_def(lv_stmt_pat(st));
+
+        /* A const declaration's initialiser is the fixpoint's business: it
+           is emitted only when that declaration is. */
+        if (base && cd != NULL && !(lv_def_flags(cd) & DF_MUTABLE))
+            return false;
+        return expr_reads(lv_stmt_init(st), d, base);
+    }
+    case HS_EXPR:
+    case HS_ASSIGN:
+    case HS_RETURN:
+        if (expr_reads(lv_stmt_cond(st), d, base) ||
+            expr_reads(lv_stmt_init(st), d, base))
+            return true;
+        break;
+    case HS_IF:
+    case HS_WHILE:
+    case HS_MATCH:
+    case HS_BLOCK:
+    case HS_UNSAFE:
+    case HS_DEFER:
+    case HS_BREAK:
+    case HS_CONTINUE:
+    case HS_GOTO:
+    case HS_LABEL:
+        if (expr_reads(lv_stmt_cond(st), d, base))
+            return true;
+        break;
+    case HS_FOR:
+        /* HS_FOR keeps its C-style init clause in the init slot as a
+           statement, so it is walked as one and never as an expression. */
+        if (expr_reads(lv_stmt_cond(st), d, base) ||
+            stmt_reads(lv_for_init(st), d, base) ||
+            stmt_reads(lv_stmt_step(st), d, base))
+            return true;
+        break;
+    default:
+        /* An unknown statement kind may hold anything; keeping the
+           declaration is the only safe answer. */
+        return true;
+    }
+    if (block_reads(lv_stmt_then(st), d, base) ||
+        block_reads(lv_stmt_els(st), d, base))
+        return true;
+    v = lv_stmt_list(st, &n);
+    for (i = 0; i < n; i++)
+        if (stmt_reads(v[i], d, base))
+            return true;
+    return false;
+}
+
+static bool block_reads(const HirBlock *b, const HirDef *d, bool base) {
+    const HirStmt *const *v;
+    uint32_t n, i;
+
+    if (!b)
+        return false;
+    if (expr_reads(lv_block_tail(b), d, base))
+        return true;
+    v = lv_block_stmts(b, &n);
+    for (i = 0; i < n; i++)
+        if (stmt_reads(v[i], d, base))
+            return true;
+    return false;
+}
+
+/* Collects the `const` declarations of one function body, nested blocks
+   included.  A decl that does not fit (SC_MAX_LOCAL_CONSTS) is left out, and
+   a def the set does not name keeps its declaration, which is safe. */
+static void gather_consts_stmt(const HirStmt *st, ConstDecl *v, uint32_t *n);
+
+static void gather_consts_block(const HirBlock *b, ConstDecl *v, uint32_t *n) {
+    const HirStmt *const *s;
+    uint32_t ns, i;
+
+    if (!b)
+        return;
+    s = lv_block_stmts(b, &ns);
+    for (i = 0; i < ns; i++)
+        gather_consts_stmt(s[i], v, n);
+}
+
+static void gather_consts_stmt(const HirStmt *st, ConstDecl *v, uint32_t *n) {
+    const HirStmt *const *kids;
+    uint32_t nk, i;
+
+    if (!st)
+        return;
+    switch (lv_stmt_kind(st)) {
+    case HS_ITEM:
+        return;
+    case HS_LET: {
+        const HirDef *d = lv_pat_def(lv_stmt_pat(st));
+
+        if (d != NULL && !(lv_def_flags(d) & DF_MUTABLE) &&
+            lv_stmt_init(st) != NULL && *n < SC_MAX_LOCAL_CONSTS) {
+            v[*n].d = d;
+            v[*n].init = lv_stmt_init(st);
+            (*n)++;
+        }
+        break;
+    }
+    case HS_FOR:
+        gather_consts_stmt(lv_for_init(st), v, n);
+        gather_consts_stmt(lv_stmt_step(st), v, n);
+        break;
+    default:
+        break;
+    }
+    gather_consts_block(lv_stmt_then(st), v, n);
+    gather_consts_block(lv_stmt_els(st), v, n);
+    kids = lv_stmt_list(st, &nk);
+    for (i = 0; i < nk; i++)
+        gather_consts_stmt(kids[i], v, n);
+}
+
+/* True when the *declaration* of the local const D (in CX->fn's body) can be
+   dropped: no emitted C ever reads it.  `live` tracks that declaration;
+   `emitted` tracks the initialiser, which is written either as part of a
+   live declaration or as a discarded value, so a const with an effectful
+   initialiser is dead as a declaration and still counts as a reader. */
+static bool const_is_dead(const EmitCx *cx, const HirDef *d) {
+    ConstDecl v[SC_MAX_LOCAL_CONSTS];
+    bool live[SC_MAX_LOCAL_CONSTS];
+    bool emitted[SC_MAX_LOCAL_CONSTS];
+    const HirBlock *body = cx ? lv_fn_body(cx->fn) : NULL;
+    uint32_t n = 0, i, j;
+    bool changed = true;
+
+    if (body == NULL || d == NULL)
+        return false;
+    gather_consts_block(body, v, &n);
+    if (n == 0)
+        return false;
+    for (i = 0; i < n; i++) {
+        live[i] = is_agg_lit(lv_expr_kind(v[i].init));
+        emitted[i] = false;
+    }
+    for (i = 0; i < n; i++)
+        if (block_reads(body, v[i].d, true))
+            live[i] = true;
+    while (changed) {
+        changed = false;
+        for (i = 0; i < n; i++)
+            emitted[i] = live[i] || !no_effect(v[i].init);
+        for (i = 0; i < n; i++) {
+            if (!emitted[i])
+                continue;
+            for (j = 0; j < n; j++)
+                if (!live[j] && expr_reads(v[i].init, v[j].d, false)) {
+                    live[j] = true;
+                    changed = true;
+                }
+        }
+    }
+    for (i = 0; i < n; i++)
+        if (v[i].d == d)
+            return !live[i];
+    return false;
+}
+
 static bool emit_let(EmitCx *cx, const HirStmt *s) {
     Cw *w = cx->w;
     const HirDef *d = lv_pat_def(lv_stmt_pat(s));
@@ -110,6 +399,31 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         hoisted_init = emit_hoist_value(cx, lv_stmt_init(s));
     nm = emit_name(cx, d);
     ty = lv_def_type(d);
+    /* ISS-194: a function-local `const` that no emitted C reads is a
+       compile-time name only (typically an array length, ISS-167), so its C
+       variable is dead, and gcc's and clang's -Wunused-variable -- which the
+       translated-test runner turns into an error -- rejected a program
+       `safec build` had already accepted.  Omit the declaration when nothing
+       is lost; otherwise keep the initialiser's effects as a discarded-value
+       statement.  const_is_dead never calls a const with an aggregate-literal
+       initialiser dead, because there is no expression form to discard. */
+    if (!(lv_def_flags(d) & DF_MUTABLE) && lv_stmt_init(s) != NULL &&
+        const_is_dead(cx, d)) {
+        const HirExpr *init = lv_stmt_init(s);
+
+        if (no_effect(init))
+            return true;
+        ind(cx);
+        cw_printf(w, CW_FUNCS, "(void)(");
+        if (hoisted_init != NULL)
+            cw_printf(w, CW_FUNCS, "%s", hoisted_init);
+        else if (!emit_expr(cx, init)) {
+            cw_printf(w, CW_FUNCS, ";\n");
+            return false;
+        }
+        cw_printf(w, CW_FUNCS, ");\n");
+        return true;
+    }
     if (lv_ty_kind(ty) == TY_TUPLE) {
         /* A tuple local and its literal must share one C type; two anonymous
            `struct { ... }` spellings would not be compatible, so both use
