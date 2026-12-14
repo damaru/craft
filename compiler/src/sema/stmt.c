@@ -72,8 +72,19 @@ static bool stmt_diverges(const HirStmt *st) {
        keeps the match expression in st->e. */
     if (st->kind == HS_MATCH)
         return expr_diverges(st->e);
-    if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE)
+    /* A label is a wrapper, not a statement of its own (grammar.md §2.6
+       `label_stmt = ident ":" stmt`): `done: return i;` at the end of a
+       value-returning body ends every path in `return` just as the bare
+       `return i;` does, so §8.2 accepts the block without a tail.  Look
+       through the label's one-statement block to the statement under it. */
+    if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE || st->kind == HS_LABEL)
         return diverges(st->then);
+    /* `unsafe { ... }` and `{ ... }` in statement position arrive as an
+       expression statement over a block expression, not as HS_UNSAFE or
+       HS_BLOCK, so a body ending `unsafe { return e; }` needs the same
+       look-through or it gets the false E300 of the label case above. */
+    if (st->kind == HS_EXPR)
+        return expr_diverges(st->e);
     /* `if cond { ... } else { ... }` diverges when both branches do; without an
        else the condition may fall through, so only the then-branch is no
        guarantee of divergence. */

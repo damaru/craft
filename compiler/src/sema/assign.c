@@ -70,6 +70,12 @@ static bool err_const_ptr(Tc *tc, Pos at) {
     return false;
 }
 
+static bool err_ptr_unsafe(Tc *tc, Pos at) {
+    (void)tc_err(tc, at, E_400,
+                 "a write through a raw pointer requires `unsafe`");
+    return false;
+}
+
 static bool place_ok(Tc *tc, const HirExpr *e, Pos at);
 
 /* A field or deref of a base: auto-dereference decides whether the write
@@ -85,7 +91,14 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
     case TY_PTR:
         if (t->elem && ty_prune(t->elem)->kind == TY_CONST)
             return err_const_ptr(tc, at);
-        return place_ok(tc, base, at);
+        /* The write lands in the pointee, not in the binding that holds the
+           pointer: `*p = e` does not require `p` itself to be mutable, so
+           this is not E003.  What it does require is `unsafe` (§12.3: writes
+           through a raw pointer), E400 outside one (§12.4), exactly as a
+           field access through a raw pointer does. */
+        if (!tc->in_unsafe)
+            return err_ptr_unsafe(tc, at);
+        return true;
     case TY_OWN:
         return place_ok(tc, base, at);
     case TY_MUT:
