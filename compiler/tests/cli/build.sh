@@ -116,6 +116,9 @@ fi
 if [ "$EMIT_OK" = 1 ] && [ -d "$ROOT/std" ]; then
     mkdir -p "$TMP/embed"
     printf 'payload\n' >"$TMP/embed/payload.txt"
+    # Keep the interface of the shared std/meta.sc in this test's temp dir;
+    # beside the source, a concurrent build of the same unit races on it.
+    mkdir -p "$TMP/embed/sci"
     cat >"$TMP/embed/e.sc" <<'SC'
 use meta = include(meta.sc);
 fn main() -> i32 {
@@ -124,6 +127,7 @@ fn main() -> i32 {
 }
 SC
     (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-max 1 -I "$ROOT/std" \
+        --sci-dir "$TMP/embed/sci" \
         "$TMP/embed/e.sc" >"$TMP/embed/max.out" 2>"$TMP/embed/max.err")
     rc=$?
     if [ "$rc" = 1 ] && grep -q 'E613' "$TMP/embed/max.err"; then ok; else
@@ -138,7 +142,8 @@ fn main() -> i32 {
 }
 SC
     (cd "$TMP/embed" && "$SAFEC" build --emit-only --embed-allow="$TMP/embed" \
-        -I "$ROOT/std" "$TMP/embed/abs.sc" >"$TMP/embed/allow.out" 2>"$TMP/embed/allow.err")
+        -I "$ROOT/std" --sci-dir "$TMP/embed/sci" \
+        "$TMP/embed/abs.sc" >"$TMP/embed/allow.out" 2>"$TMP/embed/allow.err")
     if grep -q 'E611' "$TMP/embed/allow.err"; then
         bad "build --embed-allow" "the permitted root was still refused: $(tr '\n' ' ' <"$TMP/embed/allow.err")"
     else

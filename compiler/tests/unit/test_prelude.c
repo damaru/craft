@@ -170,10 +170,14 @@ static bool word_at(const char *p, const char *w) {
 
 /* One declaration per line in prelude/NAME.sc.  `pub [unsafe] keyword` starts it:
    record the name that follows, except for a method, whose name follows the
-   receiver's parameter list and is not a prelude name. */
+   receiver's parameter list and is not a prelude name.  `named` must list
+   every named pub item form that prelude_load puts in the prelude scope
+   (fn is handled separately); a missing one makes both the scope check and
+   the duplicate check blind to that declaration. */
 static void scan_line(Decls *d, const char *unit, const char *line) {
     static const char *const named[] = {
-        "struct", "union", "enum", "requirement", "type", NULL
+        "struct", "union", "enum", "requirement", "type", "const", "var",
+        "law", NULL
     };
     const char *p = skip_space(line);
     bool pub = false;

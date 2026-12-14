@@ -2,3 +2,5 @@ PASS lint/err_lint
 FAIL lint/err_lint_wrong: missing error: lint:unwaited_child line 3
 PASS lint/ok_lint
 conformance: 2 passed, 1 failed, 0 skipped, 0 xfail
+conformance: failing tests:
+FAIL lint/err_lint_wrong: missing error: lint:unwaited_child line 3

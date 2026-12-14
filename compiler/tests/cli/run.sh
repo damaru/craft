@@ -152,10 +152,16 @@ expect_file "unprobeable --cc json is the only stream" "$TMP/err" ""
 # usize_bits at the host value, so a 32-bit target reported PTR_BITS 32 and
 # USIZE_BITS 64 for a 32-bit usize.
 printf 'use t = include("target.sc");\nconst A: u64 = t.ptr_bits();\nconst B: u64 = t.usize_bits();\nfn main() -> i32 { return 0; }\n' >"$TMP/pb.sc"
+# The two runs below compile the shared compiler/std/target.sc under two
+# different configurations.  Writing its interface beside the source
+# (compiler/std/target.sci) lets a concurrent check with the other
+# configuration read a half-written file and report a missing item; keep
+# the interface in this test's temp directory instead.
+mkdir -p "$TMP/sci"
 expect_out "ptr-bits 32 derives usize" "A = 32
-B = 32" "$SAFEC" check --dump-consts --ptr-bits 32 -I "$ROOT/std" "$TMP/pb.sc"
+B = 32" "$SAFEC" check --sci-dir "$TMP/sci" --dump-consts --ptr-bits 32 -I "$ROOT/std" "$TMP/pb.sc"
 expect_out "ptr-bits 64 is the host width" "A = 64
-B = 64" "$SAFEC" check --dump-consts -I "$ROOT/std" "$TMP/pb.sc"
+B = 64" "$SAFEC" check --sci-dir "$TMP/sci" --dump-consts -I "$ROOT/std" "$TMP/pb.sc"
 
 # d20: the four check-only dumps.  Each is `check`'s option, and naming one
 # without a command used to select `compile`, which ignores it: the run exited

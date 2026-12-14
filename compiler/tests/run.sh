@@ -159,6 +159,17 @@ run_test() { # run_test IDX KEY PATH AREA_DIR
             printf 'FAIL %s: script exited %s\n' "$rt_key" "$rt_src" \
                 >"$WORK/$rt_idx.part"
         fi
+        if [ "$rt_src" -ne 0 ] && [ "${VERBOSE:-0}" = 1 ]; then
+            {
+                printf '%s\n' "--- cmd"
+                printf '    sh %s\n' "$rt_path"
+                for rt_vf in "$WORK/$rt_idx.raw" "$WORK/$rt_idx.err"; do
+                    [ -s "$rt_vf" ] || continue
+                    printf '%s\n' "--- $(basename "$rt_vf")"
+                    sed 's/^/    /' "$rt_vf"
+                done
+            } >>"$WORK/$rt_idx.part"
+        fi
         return
     fi
     if [ -d "$rt_path" ]; then
@@ -232,4 +243,16 @@ done
 
 printf 'conformance: %d passed, %d failed, %d skipped, %d xfail\n' \
     "$pass" "$fail" "$skip" "$xfail"
+# End the log with the failing fixtures themselves: on a long run the
+# captured output sits far above the summary, and a sighting must name what
+# failed even when only the tail of the log is kept.
+if [ "$fail" -gt 0 ]; then
+    printf 'conformance: failing tests:\n'
+    i=0
+    while [ "$i" -lt "$idx" ]; do
+        i=$((i + 1))
+        [ -f "$WORK/$i.part" ] || continue
+        sed -n '/^FAIL\|^XPASS/p' "$WORK/$i.part"
+    done
+fi
 [ "$fail" -eq 0 ]

@@ -13,3 +13,8 @@ PASS run/ok_stdin
 FAIL run/ok_timeout: timeout
 XPASS run/ok_xpass
 conformance: 6 passed, 4 failed, 2 skipped, 1 xfail
+conformance: failing tests:
+FAIL run/ok_exit_wrong: program exited 0, expected 3
+FAIL run/ok_lines_mismatch: stdout mismatch
+FAIL run/ok_timeout: timeout
+XPASS run/ok_xpass

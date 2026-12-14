@@ -16,6 +16,8 @@
 #           the generated C fails the C-compiler check)
 #   run also writes p.out, p.err, p.rc (program stdout/stderr/status)
 #           and p.stdin (the program's input lines).
+#   cmd     the exact safec (and C compiler) command lines, for -v output
+#   sci/    the test's private interface directory (--sci-dir)
 #
 # The parsed test header is read from TMP/hdr (KEY<TAB>VALUE lines).
 # Keys used: dump (kind), args (program arguments, word-split),
@@ -38,6 +40,24 @@ mode_exec() {
     me_safec=${SAFEC:-build/safec}
     me_cc=${CC:-cc}
     me_cflags=${SAFEC_CFLAGS:-}
+    # Every test writes its interfaces into its own directory.  By default
+    # safec writes an imported unit's `.sci` beside that unit's source, so
+    # parallel tests share `compiler/std/meta.sc`, `compiler/std/target.sc`
+    # and `tests/lib/std/str.sc` through one truncating fopen: one test
+    # rebuilding while another reads corrupts the reader (or swaps the
+    # configuration `--ptr-bits` selects).  `--sci-dir` keeps each test's
+    # writes private.  The mirror is deep enough that the `../../std/...`
+    # includes used by the fixtures stay inside the test's temp directory.
+    me_sci=$me_tmp/sci/p/r/i/v/a/t/e
+    mkdir -p "$me_sci" || return 2
+    # An interface a fixture ships beside its source (tests/sci/
+    # err_malformed/dep.sci) must still be visible to the compiler.
+    me_tdir=$(dirname "$me_src")
+    for me_f in "$me_tdir"/*.sci; do
+        [ -f "$me_f" ] || continue
+        cp "$me_f" "$me_sci/$(basename "$me_f")" || return 2
+    done
+    : > "$me_tmp/cmd"
     # Directory tests are passed to safec as -I so units may use each other.
     # The option and its directory are prepended to "$@" as two separate
     # words rather than kept in one string: a repository path with a space in
@@ -46,6 +66,21 @@ mode_exec() {
     case $me_src in
     */main.sc) set -- -I "$(dirname "$me_src")" "$@" ;;
     esac
+
+    # Record a command line for the -v failure block.  one.sh's temp dir is
+    # the only place it goes; it never changes what runs.
+    me_log() {
+        me_l=$1
+        shift
+        {
+            printf 'cwd: %s\n' "$PWD"
+            printf '%s' "$me_l"
+            for me_a in "$@"; do
+                printf " '%s'" "$(printf '%s' "$me_a" | sed "s/'/'\\\\''/g")"
+            done
+            printf '\n'
+        } >> "$me_tmp/cmd"
+    }
 
     case $me_mode in
     parse|check|typeck|compile|run) ;;
@@ -107,11 +142,16 @@ mode_exec() {
         (
             cd "$(dirname "$me_src")" || exit 1
             if [ -n "$me_cmd" ]; then
+                me_log "$me_bin" $me_cmd --sci-dir="$me_sci" "$@" \
+                    "$(basename "$me_src")"
                 # shellcheck disable=SC2086
-                "$me_bin" $me_cmd "$@" "$(basename "$me_src")"
+                "$me_bin" $me_cmd --sci-dir="$me_sci" "$@" "$(basename "$me_src")"
             else
+                me_log "$me_bin" --dump-"$me_dump" --sci-dir="$me_sci" "$@" \
+                    "$(basename "$me_src")"
                 # shellcheck disable=SC2086
-                "$me_bin" --dump-"$me_dump" "$@" "$(basename "$me_src")"
+                "$me_bin" --dump-"$me_dump" --sci-dir="$me_sci" "$@" \
+                    "$(basename "$me_src")"
             fi
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
@@ -120,7 +160,8 @@ mode_exec() {
 
     case $me_mode in
     parse)
-        "$me_safec" --json --parse-only "$@" "$me_src" \
+        me_log "$me_safec" --json --parse-only --sci-dir="$me_sci" "$@" "$me_src"
+        "$me_safec" --json --parse-only --sci-dir="$me_sci" "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
@@ -128,7 +169,8 @@ mode_exec() {
         # `typeck` is M2's `check` without --stop-after, i.e. it runs the
         # whole pipeline including M3's type checker.  Keeping a separate mode
         # name lets a test say which stage it is about.
-        "$me_safec" --json check "$@" "$me_src" \
+        me_log "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src"
+        "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
@@ -142,8 +184,11 @@ mode_exec() {
         # safec side looked clean.
         me_cdir=$me_tmp/c
         me_paths=$me_tmp/c.paths
-        "$me_safec" --json build "$@" "$me_src" --emit-only --emit-c \
-            --build-dir "$me_cdir" > "$me_tmp/c.raw" 2> "$me_tmp/c.err"
+        me_log "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
+            --emit-only --emit-c --build-dir "$me_cdir"
+        "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
+            --emit-only --emit-c --build-dir "$me_cdir" \
+            > "$me_tmp/c.raw" 2> "$me_tmp/c.err"
         me_rc=$?
         # build prints each generated C path on stdout; c.out keeps only the
         # NDJSON diagnostic records the checker side is judged from, so an ok_
@@ -190,6 +235,9 @@ mode_exec() {
             while IFS= read -r me_c; do
                 [ -n "$me_c" ] || continue
                 me_n=$((me_n + 1))
+                me_log "$me_cc" -std=c11 -Wall -Wextra -pedantic \
+                    -Wno-unknown-pragmas -Werror $me_cflags \
+                    -I "$me_inc" -I "$me_cdir" -c "$me_c" -o "$me_tmp/out$me_n.o"
                 # shellcheck disable=SC2086
                 "$me_cc" -std=c11 -Wall -Wextra -pedantic \
                     -Wno-unknown-pragmas -Werror $me_cflags \
@@ -204,7 +252,9 @@ mode_exec() {
         fi
         ;;
     run)
-        "$me_safec" --json build "$@" "$me_src" \
+        me_log "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
+            -o "$me_tmp/prog"
+        "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
             -o "$me_tmp/prog" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
         printf '%d\n' "$me_rc" > "$me_tmp/c.rc"

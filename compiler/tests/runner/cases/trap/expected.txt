@@ -2,3 +2,6 @@ FAIL trap/trap_bad_exit: program exited 0, expected 134
 PASS trap/trap_index
 FAIL trap/trap_wrong_kind: trap line mismatch
 conformance: 1 passed, 2 failed, 0 skipped, 0 xfail
+conformance: failing tests:
+FAIL trap/trap_bad_exit: program exited 0, expected 134
+FAIL trap/trap_wrong_kind: trap line mismatch
