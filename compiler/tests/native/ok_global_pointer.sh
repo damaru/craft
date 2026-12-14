@@ -39,16 +39,26 @@ struct S { p: ptr i32, n: i32 }
 
 fn noop() -> void { }
 
-var i: i32 = 5;
+// `i` is a `const`: borrowing a `var` global is itself unsafe (§6.4, E401),
+// and a file-scope initialiser cannot sit in an `unsafe` block.  The address
+// of a `const` global is the same address constant.
+const i: i32 = 5;
 var p: ptr i32 = (&i) as ptr i32;
 var q: ptr i32 = null;
 var s: S = S { p: (&i) as ptr i32, n: 4 };
 var f: () -> void = noop;
 
 fn main() -> i32 {
-    var z: bool = q == null;
-    f();
-    if z { return *p + *s.p + s.n + i; }
+    var z: bool = false;
+    var sum: i32 = 0;
+    // Reading the globals `q`, `f`, `p`, `s` and the pointee of `p` is unsafe
+    // (§6.4, §12.3).
+    unsafe {
+        z = q == null;
+        f();
+        sum = *p + *s.p + s.n + i;
+    }
+    if z { return sum; }
     return 1;
 }
 EOF

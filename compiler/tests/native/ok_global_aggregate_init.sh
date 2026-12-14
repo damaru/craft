@@ -39,7 +39,10 @@ var h: Q = Q { p: P { x: 3 }, a: [4, 5] };
 var t: (i32, i32) = (1, 2);
 
 fn main() -> i32 {
-    return g.x + h.p.x + g.x + t.0 - 1;
+    // Reading a `var` global is unsafe (§6.4, E401).
+    var v: i32 = 0;
+    unsafe { v = g.x + h.p.x + g.x + t.0 - 1; }
+    return v;
 }
 EOF
 

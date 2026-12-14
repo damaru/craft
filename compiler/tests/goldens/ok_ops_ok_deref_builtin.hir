@@ -7,6 +7,10 @@ fn d_own(o: own(i32)) -> i32
 fn d_gc(g: gc(i32)) -> i32
   return (deref (local g copy) : gc(i32)) : i32
 fn d_ptr(p: ptr(i32)) -> i32
-  return (deref (local p copy) : ptr(i32)) : i32 +unsafe
+  return (block
+    (deref (local p copy) : ptr(i32)) : i32 +unsafe
+  ) : i32
 fn d_const_ptr(p: ptr(const(i32))) -> i32
-  return (deref (local p copy) : ptr(const(i32))) : i32 +unsafe
+  return (block
+    (deref (local p copy) : ptr(const(i32))) : i32 +unsafe
+  ) : i32

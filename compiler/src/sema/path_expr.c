@@ -56,6 +56,23 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
         return item_value(tc, e, d);
     case DK_VAR:
         (void)tc_item_var(tc, d);
+        /* §6.4: reading, writing or borrowing a top-level `var` global is an
+           `unsafe` operation (§12.3); outside an `unsafe` block it is E401
+           (§12.4).  This is the one site every route takes: a plain read is
+           check_path itself, an assignment target is typed by check_assign
+           through check_expr before place_ok runs, and `&G`/`^G` is typed by
+           check_borrow through check_expr as well.  A `DK_VAR` is an item; a
+           mutable local is DK_LOCAL and a `var` parameter is DK_PARAM, so no
+           test for the global's storage is needed here. */
+        /* `typeof(e)`/`meta.type_of(e)` type their operand without evaluating
+           it (tc->no_effect, typeof.c), so naming a global there is not the
+           read §12.3 is about: it can neither race nor observe a value. */
+        if (!tc->in_unsafe && !tc->no_effect) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_401,
+                          "reading, writing or borrowing a `var` global "
+                          "requires `unsafe`");
+        }
         return item_value(tc, e, d);
     case DK_FN:
     case DK_METHOD:

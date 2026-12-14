@@ -31,15 +31,20 @@ use io = cinclude("stdio.h");
 var count: i32 = 0;
 
 fn bump() -> usize {
-    count = count + 1;
-    return count as usize;
+    // `count` is a `var` global: reading and writing it is unsafe (§6.4).
+    unsafe {
+        count = count + 1;
+        return count as usize;
+    }
 }
 
 fn main() -> i32 {
     var a: [4]i32 = [10, 20, 30, 40];
     const s: []i32 = a[0..4];
     const v: []i32 = s[bump()..(bump() + 1)];
-    io.printf("%d %d\n", v[0], count);
+    var c: i32 = 0;
+    unsafe { c = count; }
+    io.printf("%d %d\n", v[0], c);
     return 0;
 }
 EOF
