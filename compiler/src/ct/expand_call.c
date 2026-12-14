@@ -35,6 +35,19 @@ static bool g_in_ctfn;
 
 static uint32_t g_expand_depth;   /* nesting of ct_expand_call */
 static uint64_t g_expand_steps;   /* steps charged to the current tree */
+static uint64_t g_expand_total;   /* the same, summed over finished trees */
+
+/* The expansion tree's steps so far, for `--stats` (d20).  Most compile-time
+ * work happens HERE, not in ct_eval_const: a `const` whose initialiser is a
+ * `fn @` call is folded at build time, so the driver's later evaluation of
+ * that const sees a value and spends nothing.  Reporting only ct_consts'
+ * counter made `--stats` say "1 compile-time step" for a 1000-iteration
+ * macro loop.  Read-only: it changes no budget, only the number printed.
+ * Declared in ct_consts.c rather than ct.h/ct_int.h on purpose -- the header
+ * is frozen for this batch and a new public name is not wanted there. */
+uint64_t ct_expand_steps_total(void) {
+    return g_expand_total + g_expand_steps;
+}
 
 void ct_expand_ctfn(bool on) {
     g_in_ctfn = on;
@@ -700,7 +713,15 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
         pcat = want;
     else {
         if (!ct_cat_fits(have, want)) {
-            sema_diag(s, SEV_ERROR, 605, at, 0,
+            /* E310, not E605: the *call's result* is a syntax node of the
+             * wrong kind for the position it stands in (Req 19.2, AC-19.2).
+             * E605 stays for quote and splice categories -- a body that does
+             * not parse in its declared refinement -- which is a different
+             * mistake, reported by quote.c and splice_seq.c.  The result-kind
+             * rule therefore lives here, in the expansion driver that already
+             * knows the position; a separate expand_pos.c (d19) would only
+             * duplicate this branch. */
+            sema_diag(s, SEV_ERROR, 310, at, 0,
                       "compile-time function '%s' returns %s but the call is in %s position",
                       fn_name(s, x->fn), ct_parse_cat_name(have), ct_parse_cat_name(want));
             return 1;
@@ -899,7 +920,11 @@ static int expand_main(Sema *s, Expansion *x) {
         rc = build_token_result(s, x, v, want, qcat, binds, nbinds, at);
     } else if (v && v->k == CV_TYPE) {
         if (want != PC_TYPE) {
-            sema_diag(s, SEV_ERROR, 605, at, 0,
+            /* AC-19.2: a compile-time call that yields a type in an
+             * expression position is E310, naming the expected kind.  A type
+             * is a syntax node of the wrong kind for the position just as a
+             * token result is. */
+            sema_diag(s, SEV_ERROR, 310, at, 0,
                       "compile-time function '%s' returns a type but the call is in %s position",
                       fn_name(s, x->fn), ct_parse_cat_name(want));
         } else {
@@ -967,7 +992,12 @@ int ct_expand_call(Sema *s, Expansion *x) {
      * (measured: a tree whose output doubles at each level charged O(depth)
      * steps instead of O(size), so `--fuel 2000` ran 30 s at depth 16).  A
      * sibling top-level tree still starts fresh, which is what `root` is. */
-    if (root)
+    if (root) {
+        /* Before the per-tree budget restarts, keep the work for `--stats`:
+         * g_expand_steps is a budget that must start at 0 for the next tree,
+         * so the running total lives separately (d20). */
+        g_expand_total += g_expand_steps;
         g_expand_steps = 0;
+    }
     return rc;
 }

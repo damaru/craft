@@ -1,0 +1,10 @@
+layout-check 0 size: sc_T1S size = 12
+layout-check 1 align: sc_T1S align = 4
+layout-check 2 offset: sc_T1S.a offset = 0
+layout-check 3 offset: sc_T1S.n offset = 4
+layout-check 4 offset: sc_T1S.m offset = 8
+layout-check 5 size: sc_T1T size = 16
+layout-check 6 align: sc_T1T align = 4
+layout-check 7 offset: sc_T1T.a offset = 0
+layout-check 8 offset: sc_T1T.s offset = 4
+layout-check 9 offset: sc_T1T.m offset = 12

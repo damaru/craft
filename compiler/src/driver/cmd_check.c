@@ -90,6 +90,31 @@ int cmd_check(Session *s) {
         fputs("safec: error: check: no input file\n", stderr);
         return 2;
     }
+    /* `--json` makes stdout one NDJSON stream (D-M4).  The plain-text dumps
+     * below write to stdout as well, so combining them with `--json` would
+     * interleave prose into that stream and break every reader of it --
+     * exactly what `--dump-layout-checks` did in an earlier batch.  A dump
+     * flag therefore either produces JSON or is refused here; none of them
+     * has a JSON form yet, so all four are refused.  `--dump-hir FILE` is
+     * fine: the text goes to the file, not to stdout. */
+    if (s->opt->json) {
+        const char *bad = NULL;
+
+        if (s->opt->dump_consts)
+            bad = "--dump-consts";
+        else if (s->opt->dump_expanded)
+            bad = "--dump-expanded";
+        else if (s->opt->dump_layout_checks)
+            bad = "--dump-layout-checks";
+        else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
+            bad = "--dump-hir -";
+        if (bad) {
+            fprintf(stderr,
+                    "safec: error: %s writes plain text to stdout and cannot be used "
+                    "with --json\n", bad);
+            return 2;
+        }
+    }
     so = (SemaOpts){ 0 };
     so.json = s->opt->json;
     so.incdirs = s->opt->incdirs;

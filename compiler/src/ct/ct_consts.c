@@ -9,6 +9,14 @@
  * (CT-H4).  Declared here rather than in ct_int.h on purpose: nothing outside
  * the interpreter evaluates a body expression. */
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+/* expand_call.c: the steps the current expansion tree has spent.  Compile-time
+ * work a build-time expansion did is otherwise invisible to g_steps, and it is
+ * the common case -- a `const` whose initialiser is a `fn @` call is folded
+ * before ct_eval_const ever sees it, so the driver's evaluation spends one
+ * step on the folded node.  `--stats` therefore reports both counters.
+ * Declared here rather than in ct_int.h because that header is frozen for
+ * this batch (d20). */
+uint64_t ct_expand_steps_total(void);
 
 static uint64_t g_steps;
 static uint32_t g_consts;
@@ -53,7 +61,7 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
 
 void ct_stats(uint64_t *steps, uint32_t *consts) {
     if (steps)
-        *steps = g_steps;
+        *steps = g_steps + ct_expand_steps_total();
     if (consts)
         *consts = g_consts;
 }
