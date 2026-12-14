@@ -577,6 +577,28 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         if (ck == HX_DEF || ck == HX_QUAL)
             cd = lv_expr_def(cal);
     }
+    /* ISS-190(b): a call is not a constant expression (C99 6.6p7), and an
+       object with static storage duration may only be initialised by one.  A
+       `var` initialiser at file scope reaches here through the same call
+       renderer as a call in a function body, and emitting `static int g =
+       f(1);` left the C compiler to reject the file with "initializer element
+       is not constant".  `cx->indent` is 0 exactly outside a function body
+       (emit_fn raises it around the block), so the refusal is made here, at
+       the call, and names the rule instead of surfacing as a generic
+       E600-slice from whichever aggregate happened to contain the call. */
+    if (cx->indent == 0) {
+        const char *nm = cd ? lv_def_text(cx->tctx, cd) : NULL;
+
+        if (nm != NULL)
+            snprintf(cx->err, sizeof cx->err,
+                     "E600-slice: the call to '%s' in a file-scope initialiser "
+                     "is not a constant expression (C99 6.6p7)", nm);
+        else
+            snprintf(cx->err, sizeof cx->err,
+                     "E600-slice: a call in a file-scope initialiser is not a "
+                     "constant expression (C99 6.6p7)");
+        return NULL;
+    }
     if (cd) {
         ft = lv_def_type(cd);
         np = lv_ty_fn_nparams(ft);

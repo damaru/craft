@@ -108,6 +108,11 @@ static EmitCx make_cx(Sema *s, HirUnit *u, Cw **out) {
     cx.w = w;
     cx.tctx = tctx;
     cx.sema = s;
+    /* The expressions driven here come from a function body, so the context
+       has the indentation emit_fn gives it.  The call renderer reads it to
+       tell a body (where a call is an ordinary expression) from a file-scope
+       initialiser (where C99 6.6p7 demands a constant expression, ISS-190b). */
+    cx.indent = 1;
     *out = w;
     return cx;
 }
