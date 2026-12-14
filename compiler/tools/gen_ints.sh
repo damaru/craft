@@ -42,7 +42,10 @@ set -eu
 # table is emitted as comments, which keeps this generator the single source and
 # the canonical text reviewable.  Flip to TABLE=live and regenerate once a method
 # name may be declared for more than one type.
-TABLE=blocked
+#
+# The default is read here and the environment may override it, so the flip is
+# `TABLE=live sh tools/gen_ints.sh > prelude/ints.sc` without editing the file.
+TABLE=${TABLE:-blocked}
 
 # The integer types of language §13.2 and Q179: T, the unsigned type of the
 # same width U, and the signedness class.
