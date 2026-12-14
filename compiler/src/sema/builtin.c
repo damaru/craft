@@ -18,7 +18,8 @@
    Only typing lives here; code generation and run-time checks are other
    milestones.  A rule whose result the M3 layer cannot express reports E399
    "builtin not implemented yet" instead of inventing a type.  The unsafe
-   builtins mark the call F2_NEEDS_UNSAFE for M5, as cast.c and borrow.c do.
+   builtins mark the call F2_NEEDS_UNSAFE, the operation record check_expr's
+   one gate turns into E400 outside an `unsafe` block (ISS-200).
 
    C12-C14 own the per-group files; this table remains the single mapping from
    a name to its rule id and argument kinds. */

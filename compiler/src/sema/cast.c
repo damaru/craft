@@ -6,8 +6,9 @@
 
 /* M3b B17: `e as T` (language.md §4.8).  cast_class owns the table; this file
    turns its answer into a type, rejects the unlisted rows with E314, records
-   the unsafe flag M5 reads, and checks that an enum-to-integer cast can hold
-   every discriminant (Q200). */
+   F2_NEEDS_UNSAFE for the rows §4.8 and §12.3 put behind `unsafe` (read by
+   check_expr's one gate, ISS-200), and checks that an enum-to-integer cast
+   can hold every discriminant (Q200). */
 
 static const Type *cast_err(Tc *tc, HirExpr *e, const char *fmt,
                             const Type *from, const Type *to) {
@@ -136,7 +137,15 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         return cast_err(tc, e,
                         "cannot cast '%s' to '%s': the target cannot hold "
                         "every discriminant", from, to);
-    if (cls == CAST_UNSAFE)
+    /* §4.8, §12.3: the conversions cast_class classes as CAST_UNSAFE require
+       `unsafe`, except the address-to-pointer cast (`&x as ptr T`, `^x as
+       ptr T`), which the language uses as the ordinary way to take a raw
+       pointer to a place and which stays safe (ISS-180).  The unsafe rows
+       record the operation; check_expr's one gate reports E400 outside
+       `unsafe` (ISS-200). */
+    if (cls == CAST_UNSAFE &&
+        !(to->kind == TY_PTR &&
+          (from->kind == TY_REF || from->kind == TY_MUT)))
         e->flags2 |= F2_NEEDS_UNSAFE;
 
     e->ty = to;

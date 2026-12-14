@@ -14,11 +14,13 @@
    the interned declaration name in `rule->name`, the same Sym the table
    matched, because the numeric rule ids belong to builtin.c.
 
-   Only typing lives here.  The unsafe builtins mark the call F2_NEEDS_UNSAFE
-   for M5, as cast.c and borrow.c do; §13.1 calls raw_ptr itself safe but the
-   M3 plan flags it too, and this file keeps that convention.  A rule whose
-   result the M3 layer cannot express reports E399 rather than inventing a
-   type. */
+   Only typing lives here.  The unsafe builtins mark the call F2_NEEDS_UNSAFE,
+   the operation record check_expr's single gate turns into E400 outside an
+   `unsafe` block (ISS-200).  raw_ptr is not one of them: §13.1 calls the
+   call itself safe and puts `unsafe` on using the pointer, so the flag
+   belongs to the uses (deref, arithmetic, cast, field access), not here.  A
+   rule whose result the M3 layer cannot express reports E399 rather than
+   inventing a type. */
 
 static bool has_err(const Type *t) {
     return t && (t->kind == TY_ERR || (t->flags & TF_HAS_ERR));
@@ -196,7 +198,10 @@ static const Type *run_raw_ptr(Tc *tc, HirExpr *call, const char *nm) {
 
     if (!is_place(arg_at(call, 0)))
         return no_place(tc, call);
-    call->flags2 |= F2_NEEDS_UNSAFE;
+    /* §13.1: the call itself is safe; "using the pointer requires unsafe", and
+       each use (deref, arithmetic, ordered comparison, cast, field access) is
+       itself an unsafe operation that carries F2_NEEDS_UNSAFE.  Marking this
+       call would make check_expr's gate reject every safe raw_ptr (ISS-200). */
     return rt;
 }
 

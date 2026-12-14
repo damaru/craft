@@ -358,7 +358,10 @@ static const Type *check_compound(Tc *tc, HirStmt *st, const Type *lt) {
     bin.op = op;
     bin.a = &lhs;
     bin.b = st->init;
-    return check_binary(tc, &bin, NULL);
+    /* Through check_expr, not check_binary: `p += 1` is pointer arithmetic
+       (§7.3), and the binary flag F2_NEEDS_UNSAFE must reach the one gate
+       that turns it into E400 (ISS-200). */
+    return check_expr(tc, &bin, NULL);
 }
 
 /* Index places are D06's index_check with the assignment-target flag; D07's

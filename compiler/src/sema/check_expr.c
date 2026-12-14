@@ -160,6 +160,33 @@ static bool is_place_read(const HirExpr *e) {
     }
 }
 
+/* ISS-200: the one enforcement point for `F2_NEEDS_UNSAFE`.
+   §12.4 forbids an unsafe operation outside an `unsafe` block; the producers
+   (pointer arithmetic, the unsafe casts, an ordered pointer comparison, the
+   unchecked/volatile builtins, a raw-pointer deref or field access) record
+   the operation by setting the flag on the node they type, and this gate is
+   the only place that turns the flag into E400.  A gate at each construct was
+   ISS-173's mistake: the flag existed and two operations had no gate at all.
+   The check runs after the row function returns, so every expression node is
+   seen once, with the safety context of the walk that typed it (the context
+   is saved and restored around `unsafe` blocks and resets per body).
+   typeof's operand is not evaluated (`no_effect`), so it is exempt exactly as
+   a `var` global's name is in path_expr.c.  A node whose type is already an
+   error has been reported (by the deferred field obligation of strukt.c, or
+   by another rule), so it is not reported a second time. */
+static bool needs_unsafe_gate(Tc *tc, const HirExpr *e) {
+    const Type *t;
+
+    if (!tc || !e || tc->in_unsafe || tc->no_effect)
+        return false;
+    if (!(e->flags2 & (uint32_t)F2_NEEDS_UNSAFE))
+        return false;
+    t = e->ty;
+    if (t && (t->kind == TY_ERR || (t->flags & TF_HAS_ERR)))
+        return false;
+    return true;
+}
+
 /* D7: a by-value place read carries the use mode M5 observes.  A type that is
    still an unbound variable cannot decide Copy; it is filled in by a later
    read of the same node after inference. */
@@ -237,6 +264,14 @@ const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
        rather than a diagnostic (HX_BLOCK and HX_INDEX did exactly that). */
     if (!e->ty)
         e->ty = t ? t : (tc->tctx ? ty_err(tc->tctx) : NULL);
+    /* ISS-200: the flag is the operation's record and this is the gate.  The
+       error type makes the enclosing expression propagate silently, exactly
+       as an inline gate did, so one unsafe operation gives one E400. */
+    if (needs_unsafe_gate(tc, e)) {
+        e->ty = ty_err(tc->tctx);
+        t = tc_err(tc, e->pos, E_400,
+                   "this operation requires an `unsafe` block");
+    }
     record_use(tc, e, ex);
     tc->cur_hyg = hyg0;
     return t ? t : e->ty;

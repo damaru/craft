@@ -149,7 +149,10 @@ const Type *builtin_alloc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
             return ty_err(tt);
         if (v->kind != TY_OWN)
             return fail(tc, call, name, "an own(T) pointer");
-        call->flags2 |= F2_NEEDS_UNSAFE;
+        /* §13.1, generics.md §6: unbox moves the T out of an own(T) and frees
+           the shell; it is an ownership operation, not an unsafe one, so it
+           must not carry F2_NEEDS_UNSAFE (ISS-200: check_expr now enforces
+           the flag). */
         return v->elem;
     }
     if (strcmp(name, "drop") == 0) {
