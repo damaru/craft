@@ -538,7 +538,22 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
                print_i32(v); } }`), and it has no C expression spelling. */
             ok = emit_block(cx, lv_expr_block(tail)) && ok;
         } else {
+            /* ISS-191: a value tail *is* the function's result (§8.2: a
+               diverging call ends a value path, so `fn f() -> i32 {
+               trap("x") }` is legal), and the C statement has to carry it.
+               Written as a bare expression statement the value was discarded
+               (-Wunused-value) and the function fell off its non-void end.
+               Only the function's own body block is a value position: the
+               tail of a nested block is a statement, whose value the
+               surrounding expression has already accounted for.
+               HX_MATCH and HX_BLOCK keep their own handling above. */
+            bool ret = cx->fn != NULL && b == lv_fn_body(cx->fn) &&
+                       !(lv_ty_kind(lv_fn_result(cx->fn)) == TY_PRIM &&
+                         lv_ty_prim(lv_fn_result(cx->fn)) == P_VOID);
+
             ind(cx);
+            if (ret)
+                cw_printf(cx->w, CW_FUNCS, "return ");
             if (!emit_expr(cx, tail)) {
                 cw_printf(cx->w, CW_FUNCS, ";\n");
                 return false;

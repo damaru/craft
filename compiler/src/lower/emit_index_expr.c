@@ -338,6 +338,15 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         return sub_binary(cx, e);
     case HX_CAST:
         return sub_cast(cx, e);
+    case HX_CALL:
+        /* ISS-190(b): a call is legal C as an element of a *local* brace
+           initialiser (`int a[2] = { f(1), f(2) };`), but `sub` had no arm for
+           it, so the element did not render and the declaration fell to
+           E600-slice even though nothing about it was unsupported.  The call
+           renderer is the general dispatcher's ex_call; at file scope it
+           refuses with the constant-expression rule on its own, because the
+           same arm is reached from a global initialiser (ISS-190(b)). */
+        return emit_text(cx, e);
     case HX_ARRAY:
     case HX_TUPLE:
     case HX_INDEX:

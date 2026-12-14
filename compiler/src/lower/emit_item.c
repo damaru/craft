@@ -84,7 +84,13 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
         ret = "int";
         name = "main";
     } else {
-        ret = ctype_of(w, lv_fn_result(fn));
+        /* ISS-191: `fn f() diverges { ... }` writes the marker in place of
+           `-> R` (§6.3), so there is no result type to spell and the C
+           function returns void, exactly as for a foreign diverging
+           declaration (emit_foreign.c's emit_proto).  Without this the
+           emitter failed with "cannot spell the result type", so a legal
+           diverging function could not be built at all. */
+        ret = lv_fn_result(fn) ? ctype_of(w, lv_fn_result(fn)) : "void";
         name = emit_name(cx, fn);
         if (ret == NULL)
             return fail(cx, "cannot spell the result type of function '%s'",
@@ -213,9 +219,19 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
         ok = emit_expr_sec(cx, init, CW_DATA);
         cx->static_init = false;
         if (!ok) {
+            char why[sizeof cx->err];
+
             /* emit_expr_sec already wrote a trap expression into CW_DATA;
                closing the declaration keeps the C well formed. */
             cw_printf(w, CW_DATA, ";\n");
+            /* A renderer that knows *why* the initialiser is not lowerable
+               (ex_call refuses a call under the C99 6.6p7 constant-expression
+               rule, ISS-190(b)) has already recorded the reason; keep it
+               instead of replacing it with the generic message. */
+            memcpy(why, cx->err, sizeof why);
+            cx->err[0] = 0;
+            if (why[0] != 0)
+                return fail(cx, "%s", why);
             return fail(cx, "global initialiser of '%s' is not lowerable",
                         def_text(cx, d));
         }
