@@ -313,6 +313,13 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     case HX_TUPLE:
     case HX_INDEX:
         return ex_index(cx, e);
+    case HX_STRUCTLIT:
+        /* An array or tuple literal may hold struct values: `[P { .. },
+           P { .. }]`.  Without this arm an element failed to render and the
+           declaration dropped to E600-slice after emitting half an initialiser
+           (`= { ;`).  A struct literal is the compound literal ex_struct
+           already builds for every other expression position. */
+        return ex_struct(cx, e);
     default:
         if (k == HK_INDEX_BI || k == HK_FIELD_TUPLE || k == HK_VIEW)
             return ex_index(cx, e);
