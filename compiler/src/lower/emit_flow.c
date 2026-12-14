@@ -227,8 +227,12 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
     cw_printf(cx->w, CW_FUNCS, "for (; ");
     if (cond)
         ok = emit_expr(cx, cond) && ok;
-    else
+    else {
+        /* ISS-195: `for (;;)` is spelled with a `true` condition, so the same
+           header the bool literal asks for is needed here. */
+        cw_include(cx->w, "stdbool.h", true);
         cw_printf(cx->w, CW_FUNCS, "true");
+    }
     cw_printf(cx->w, CW_FUNCS, "; ");
     if (step)
         ok = emit_step(cx, step) && ok;

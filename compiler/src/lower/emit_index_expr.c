@@ -262,6 +262,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         return cfloat_lit(w, strtod(txt, NULL), f32);
     }
     case HX_BOOL:
+        cw_include(w, "stdbool.h", true);   /* ISS-195, as in emit_expr.c */
         return lv_expr_bool(e) ? "true" : "false";
     case HX_CHAR:
         return cint_lit(w, IK_CHAR, lv_expr_char(e), false);
