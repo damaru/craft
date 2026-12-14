@@ -36,65 +36,82 @@ static const Type *result_ty(Tc *tc) {
     return NULL;
 }
 
-static bool diverges(const HirBlock *b);
 
 static void scan_expr(Tc *tc, HirExpr *e);
 static void scan_block(Tc *tc, HirBlock *b);
 
-/* Divergence of a value expression, used for match arms.  Only the shapes a
-   body actually reaches are recognised; anything else may fall through. */
-static bool expr_diverges(const HirExpr *e) {
+static bool diverges(Tc *tc, const HirBlock *b);
+
+/* Divergence of a value expression, used for match arms and for the
+   statement forms that carry a block.  Only the shapes a body actually
+   reaches are recognised; anything else may fall through.
+
+   The call arm is §8.2's "or a diverging call": `trap(msg)`, `unreachable()`
+   and `longjmp` never return (§13.1, spec/errors.md §5) and neither does a
+   function declared `diverges` (§6.3), which is what tc_expr_diverges
+   answers.  Divergence is NOT inferred from a body that happens to trap
+   everywhere: §8.2 keeps such a function an ordinary one with its declared
+   result type, and the `diverges` marker is the contract (its body is
+   checked by E019). */
+static bool expr_diverges(Tc *tc, const HirExpr *e) {
     uint32_t i;
 
     if (!e)
         return false;
+    if (tc_expr_diverges(tc, e))
+        return true;
     if (e->kind == HX_BLOCK)
-        return diverges(e->block);
+        return diverges(tc, e->block);
     if (e->kind == HX_IF)
-        return e->c && expr_diverges(e->b) && expr_diverges(e->c);
+        return e->c && expr_diverges(tc, e->b) && expr_diverges(tc, e->c);
     if (e->kind == HX_MATCH) {
         if (!e->arms || e->narms == 0)
             return false;
         for (i = 0; i < e->narms; i++)
-            if (!expr_diverges(e->arms[i].body))
+            if (!expr_diverges(tc, e->arms[i].body))
                 return false;
         return true;
     }
     return false;
 }
 
-static bool stmt_diverges(const HirStmt *st) {
+static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     if (!st)
         return false;
-    if (st->kind == HS_RETURN)
+    /* §8.2: "every path ends in `return`, `break`, `continue`, or a diverging
+       call".  A `break` or `continue` in value position leaves the block
+       without falling through its end, so it ends the path like a `return`. */
+    if (st->kind == HS_RETURN || st->kind == HS_BREAK ||
+        st->kind == HS_CONTINUE)
         return true;
     /* A statement-position match diverts when every arm does; hir_build_stmt
        keeps the match expression in st->e. */
     if (st->kind == HS_MATCH)
-        return expr_diverges(st->e);
+        return expr_diverges(tc, st->e);
     /* A label is a wrapper, not a statement of its own (grammar.md §2.6
        `label_stmt = ident ":" stmt`): `done: return i;` at the end of a
        value-returning body ends every path in `return` just as the bare
        `return i;` does, so §8.2 accepts the block without a tail.  Look
        through the label's one-statement block to the statement under it. */
     if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE || st->kind == HS_LABEL)
-        return diverges(st->then);
+        return diverges(tc, st->then);
     /* `unsafe { ... }` and `{ ... }` in statement position arrive as an
        expression statement over a block expression, not as HS_UNSAFE or
        HS_BLOCK, so a body ending `unsafe { return e; }` needs the same
-       look-through or it gets the false E300 of the label case above. */
+       look-through or it gets the false E300 of the label case above.  The
+       same statement carries a bare `trap("boom");` for the call arm. */
     if (st->kind == HS_EXPR)
-        return expr_diverges(st->e);
+        return expr_diverges(tc, st->e);
     /* `if cond { ... } else { ... }` diverges when both branches do; without an
        else the condition may fall through, so only the then-branch is no
        guarantee of divergence. */
     if (st->kind == HS_IF)
-        return st->els && diverges(st->then) && diverges(st->els);
+        return st->els && diverges(tc, st->then) && diverges(tc, st->els);
     return false;
 }
 
-static bool diverges(const HirBlock *b) {
-    return b && b->stmts.n && stmt_diverges(b->stmts.v[b->stmts.n - 1]);
+static bool diverges(Tc *tc, const HirBlock *b) {
+    return b && b->stmts.n && stmt_diverges(tc, b->stmts.v[b->stmts.n - 1]);
 }
 
 /* ---- jump out of a defer body ---- */
@@ -165,8 +182,18 @@ const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
             t = tc_coerce(tc, b->tail, ex->ty);
     } else {
         t = void_ty(tc);
-        if (ex && ex->ty && !has_err(ex->ty) && !is_void(ex->ty) &&
-            !diverges(b)) {
+        /* §8.2: a block whose every path ends in `return`, `break`,
+           `continue` or a diverging call "may stand in value position without
+           a tail; it has no value and is accepted where any type is
+           expected".  It therefore imposes no constraint on the expectation:
+           take the expected type for the block's own node (so a diverging
+           function body, branch or arm is not later rejected by a coercion
+           against the `void` it would otherwise carry) instead of unifying
+           the expectation with `void`. */
+        if (diverges(tc, b)) {
+            if (ex && ex->ty && !has_err(ex->ty))
+                t = ex->ty;
+        } else if (ex && ex->ty && !has_err(ex->ty) && !is_void(ex->ty)) {
             const Type *want = ty_prune(ex->ty);
 
             if (want && want->kind == TY_VAR && tc->infer) {
