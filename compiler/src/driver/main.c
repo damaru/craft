@@ -47,9 +47,18 @@ int main(int argc, char **argv) {
     /* `-o OUT` means "produce a program", and only `build` produces one.
        Defaulting to `compile` in that case wrote the .sci and exited 0 with
        no binary, which reads as a silent failure.  Without `-o` the default
-       stays `compile` (resolve, then write the interface). */
+       stays `compile` (resolve, then write the interface).
+       `--dump-consts`, `--dump-expanded`, `--dump-layout-checks`,
+       `--dump-hir` and `--stats` are `check`'s options only (cmd_check.c);
+       under the default `compile` they were accepted and silently ignored,
+       so `safec --dump-consts x.sc` exited 0 and printed nothing (d20).  A
+       command-line that asks for one of them and names no command means
+       `check`. */
     cmd = cmd_find(o.cmd ? o.cmd
-                         : (o.check ? "check" : (o.out ? "build" : "compile")));
+                         : ((o.check || o.stats || o.dump_consts ||
+                             o.dump_expanded || o.dump_layout_checks || o.dump_hir)
+                                ? "check"
+                                : (o.out ? "build" : "compile")));
     if (!cmd) {
         fprintf(stderr, "safec: error: unknown command %s\n", o.cmd);
         options_free(&o);

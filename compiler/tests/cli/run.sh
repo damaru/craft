@@ -157,6 +157,30 @@ B = 32" "$SAFEC" check --dump-consts --ptr-bits 32 -I "$ROOT/std" "$TMP/pb.sc"
 expect_out "ptr-bits 64 is the host width" "A = 64
 B = 64" "$SAFEC" check --dump-consts -I "$ROOT/std" "$TMP/pb.sc"
 
+# d20: the four check-only dumps.  Each is `check`'s option, and naming one
+# without a command used to select `compile`, which ignores it: the run exited
+# 0 and printed nothing.  A bare dump flag now means `check`.  `--stats` counts
+# the steps the expansion spent, not only the constants the driver
+# re-evaluated -- a `const` folded at build time cost one driver step, so a
+# 1000-iteration macro loop reported "1 compile-time steps".
+printf 'fn @sum(n: u32) -> u32 {\n    var s: u32 = 0;\n    var i: u32 = 0;\n    while (i <= n) { s = s + i; i = i + 1; }\n    return s;\n}\nconst S: u32 = sum(999);\nfn main() -> i32 { return 0; }\n' >"$TMP/loop.sc"
+expect_out "bare --dump-consts runs check" "S = 499500" "$SAFEC" --dump-consts "$TMP/loop.sc"
+"$SAFEC" --dump-expanded "$TMP/loop.sc" >"$TMP/expanded" 2>"$TMP/err"
+expect_grep "bare --dump-expanded runs check" "$TMP/expanded" "const S: u32 = 499500"
+expect_rc "bare --stats runs check" 0 "$SAFEC" --stats "$TMP/loop.sc"
+expect_grep "stats counts the expansion work" "$TMP/err" "compile-time steps"
+steps=$("$SAFEC" --stats "$TMP/loop.sc" 2>&1 | sed -n 's/.*, \([0-9]*\) compile-time steps/\1/p')
+[ "${steps:-0}" -gt 1000 ] && ok || bad "stats is over 1000 steps" "got [$steps]"
+# A dump writes plain text to stdout, so it cannot share a --json run: each is
+# refused instead of interleaving prose into the NDJSON stream.
+for d in --dump-consts --dump-expanded --dump-layout-checks; do
+    expect_rc "$d refused with --json" 2 "$SAFEC" --json "$d" "$TMP/loop.sc"
+    expect_grep "$d refusal names the flag" "$TMP/err" "cannot be used with --json"
+    expect_file "$d refusal leaves stdout empty" "$TMP/out" ""
+done
+expect_rc "--dump-hir - refused with --json" 2 "$SAFEC" --json --dump-hir - "$TMP/loop.sc"
+expect_rc "--dump-hir FILE is allowed with --json" 0 "$SAFEC" --json --dump-hir "$TMP/hir.txt" check "$TMP/loop.sc"
+
 # --json is one stream: diagnostics on stdout as NDJSON, and stderr carries
 # no JSON on any path.  The failure paths that print a diagnostic before a
 # source is loaded must not send it to stderr.
