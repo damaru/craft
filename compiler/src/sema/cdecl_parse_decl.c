@@ -144,6 +144,14 @@ CType *ctype_qual(CParse *p, CType *t, CQual q) {
     return c;
 }
 
+/* True when a type this reader could not parse is all that is known of `t`:
+   an error type, or a typedef whose alias is one. */
+static bool ctype_is_error(CType *t) {
+    CType *r = ctype_resolve(t);
+
+    return !r || r->kind == CTY_ERROR;
+}
+
 /* --------------------------------------------------------- typedef names */
 
 CType *ctypedef_lookup(CParse *p, Sym name) {
@@ -1123,11 +1131,23 @@ CDecl *cparse_extern(CParse *p) {
             alias->name = dr.name;
             alias->of = dr.ty;
             alias->pos = dr.pos;
-            d = cdecl_add(p, CD_TYPEDEF, dr.pos);
-            d->name = dr.name;
-            d->ty = alias;
-            d->flags = flags;
             ctypedef_add(p, dr.name, alias);
+            if (ctype_is_error(dr.ty)) {
+                /* An unparseable type does not become a declared typedef: a
+                   confident `typedef <error> name` would then map as a type
+                   and poison every declaration that names it.  The alias
+                   stays in the typedef table so those later declarations are
+                   still read as this refused type, and the refusal is one
+                   skip named after the typedef. */
+                cskip_add(p->u, CSK_UNKNOWN_TYPE, dr.name,
+                          "a typedef whose type did not parse is not declared", dr.pos);
+                d = NULL;
+            } else {
+                d = cdecl_add(p, CD_TYPEDEF, dr.pos);
+                d->name = dr.name;
+                d->ty = alias;
+                d->flags = flags;
+            }
         } else if (dr.ty && dr.ty->kind == CTY_FUNC) {
             d = cdecl_add(p, CD_FUNC, dr.pos);
             d->name = dr.name;

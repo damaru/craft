@@ -161,8 +161,11 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
 
 /* A typedef's mapping: the <stdint.h> name first (Q69, §13.2), then a
    declaration the caller made for the typedef (§13.3 Q74 keeps the name).
-   Without one the name is opaque; an aliased type that has no SafeC type at
-   all (Q202) keeps its refusal. */
+   An aliased type that has no SafeC type at all (Q202, or a type that did
+   not parse) keeps its refusal before any name is handed out: a typedef
+   cannot make an untranslatable type translatable, and a caller supplying a
+   declaration for the name must not hide that.  Without a declaration the
+   name is opaque. */
 static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env,
                            int depth) {
     HirDef *d;
@@ -176,6 +179,9 @@ static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEn
         r = res(CMAP_TYPE, prim_ty(s, std_name), NULL);
         return r;
     }
+    r = cmap_depth(s, cfg, t->of, env, depth + 1);
+    if (r.kind == CMAP_UNTRANSLATABLE)
+        return r;
     if (env && env->decl_for && (d = env->decl_for(env->ctx, t)) != NULL) {
         HirTy *ht = hty_new(s, HT_NAME, (Pos){ 0, 0 });
 
@@ -184,12 +190,7 @@ static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEn
     }
     /* No declaration from the caller: cdecl.h's CMapEnv says the mapping
        reports CMAP_OPAQUE, because Q74 keeps the C typedef name as its own
-       SafeC name and there is nothing to name yet.  A typedef cannot make an
-       untranslatable aliased type translatable, though (Q202): that refusal
-       passes through unchanged. */
-    r = cmap_depth(s, cfg, t->of, env, depth + 1);
-    if (r.kind == CMAP_UNTRANSLATABLE)
-        return r;
+       SafeC name and there is nothing to name yet. */
     return opaque("no declaration was made for this C typedef");
 }
 

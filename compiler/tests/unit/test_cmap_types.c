@@ -597,6 +597,28 @@ static void test_untranslatable(Sema *s) {
         CHECK(is_prim(s, r.ty->inner, "c_int"));
     }
 
+    /* A typedef cannot make an untranslatable aliased type translatable, even
+       when the caller supplies a declaration for the typedef's name: a
+       `long double` typedef and a typedef of a type that did not parse keep
+       their refusal (Q202, ISS-209 F9). */
+    {
+        Csb t = csb_parse(s, "typedef long double ld_t;");
+        EnvCtx ec;
+        CMapEnv env = make_env(&ec, s);
+        CType *err = ctype_new(&t.p, CTY_TYPEDEF);
+        CType *err_alias;
+
+        r = map(&t, s, "ld_t", &env);
+        CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
+        err->name = intern(s->in, "broken_t", 8);
+        err_alias = ctype_new(&t.p, CTY_ERROR);
+        err->of = err_alias;
+        r = cmap_ctype(s, &t.cfg, err, &env);
+        CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
+        CHECK(r.why != NULL && strstr(r.why, "did not parse") != NULL);
+        csb_free(&t);
+    }
+
     /* A type that nests too deeply or a typedef cycle is refused with a
        reason, and terminates (cdecl.h: typedef chains are bounded). */
     {

@@ -806,6 +806,52 @@ static void test_array_bounds(void) {
 
 
 
+
+/* F9 (ISS-209): a typedef whose type did not parse is not declared, so it
+   cannot be handed to the mapper as a type, and the declarations that name it
+   are still read (as the refused type) rather than lost. */
+static void test_error_typedef(void) {
+    Parsed ps = parse("typedef __builtin_va_list __gnuc_va_list;"
+                      "typedef __gnuc_va_list va_list;"
+                      "int vfprintf(int n, __gnuc_va_list ap);"
+                      "int after(int x);");
+    CDecl *d;
+    Sym gnuc = sym_of(&ps, "__gnuc_va_list");
+    Sym vl = sym_of(&ps, "va_list");
+    bool named_gnuc = false, named_va = false;
+    uint32_t i;
+
+    CHECK(find_decl(&ps, "__gnuc_va_list") == NULL);
+    CHECK(find_decl(&ps, "va_list") == NULL);
+    for (i = 0; i < ps.u->nskips; i++) {
+        const CSkip *sk = &ps.u->skips[i];
+
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == gnuc && sk->reason &&
+            strstr(sk->reason, "did not parse"))
+            named_gnuc = true;
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == vl && sk->reason &&
+            strstr(sk->reason, "did not parse"))
+            named_va = true;
+    }
+    CHECK(named_gnuc);
+    CHECK(named_va);
+
+    /* The neighbours are still parsed, and no declaration carries a bare
+       CTY_ERROR typedef. */
+    d = find_decl(&ps, "vfprintf");
+    CHECK(d && d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC);
+    CHECK(d && d->ty && d->ty->nparams == 2);
+    CHECK(d && d->ty && d->ty->params[1].ty &&
+          d->ty->params[1].ty->kind == CTY_TYPEDEF);
+    d = find_decl(&ps, "after");
+    CHECK(d && d->kind == CD_FUNC);
+    for (d = ps.u->decls; d; d = d->next) {
+        if (d->kind == CD_TYPEDEF && d->ty && d->ty->of)
+            CHECK(d->ty->of->kind != CTY_ERROR);
+    }
+    parsed_free(&ps);
+}
+
 /* F8 (ISS-209): a qualified typedef keeps its name.  `const __sigset_t *`
    must stay a pointer to the typedef, not to the anonymous struct the typedef
    named; the unqualified name always did (fd_set), and resolving in
@@ -911,9 +957,9 @@ static void test_mode_attribute(void) {
     d = find_decl(&ps, "si");
     CHECK(d && d->kind == CD_VAR && d->ty && d->ty->kind == CTY_INT);
 
-    /* A mode this reader does not model is refused by name, not kept. */
-    d = find_decl(&ps, "vec4");
-    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_ERROR);
+    /* A mode this reader does not model is refused by name, not kept: the
+       typedef is not declared (the refusal is a named skip). */
+    CHECK(find_decl(&ps, "vec4") == NULL);
     {
         bool named = false;
         Sym s = sym_of(&ps, "vec4");
@@ -940,6 +986,7 @@ int main(void) {
     test_skips();
     test_extension_member();
     test_qualified_typedef();
+    test_error_typedef();
     test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()
