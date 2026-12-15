@@ -101,6 +101,63 @@ static bool is_logic(uint32_t op) {
     return op == BIN_LAND || op == BIN_LOR;
 }
 
+/* ISS-212: the kind of a still-untyped literal variable (1 int, 2 float), and
+   of a concrete numeric primitive.  A binary operator that requires one type
+   for both operands cannot unify an integer literal with a float literal: no
+   type is both, and §4.8 has no implicit conversion between the two.  Do not
+   let tc_unify report that as an E300 between '+' and two anonymous `?0`/`?1`
+   variables; the literal is the thing whose type cannot be inferred, so that
+   is the position E311 names (type-inference.md §6 rule 3's "annotate it"). */
+static int lit_var_kind(const Type *t) {
+    t = ty_prune(t);
+    if (!t || t->kind != TY_VAR || !t->var)
+        return 0;
+    if (t->var->vk == VK_INT)
+        return 1;
+    if (t->var->vk == VK_FLOAT)
+        return 2;
+    return 0;
+}
+
+static int num_prim_kind(const Type *t) {
+    t = ty_prune(t);
+    if (!t || t->kind != TY_PRIM)
+        return 0;
+    if (ty_is_int(t))
+        return 1;
+    if (ty_is_float(t))
+        return 2;
+    return 0;
+}
+
+/* Report the mixed-kind literal conflict at the literal operand, if this
+   binary has one.  Returns true when E311 was reported. */
+static bool mixed_lit_operand(Tc *tc, HirExpr *e, const Type *l,
+                              const Type *r) {
+    int lk = lit_var_kind(l), rk = lit_var_kind(r);
+    int ln = lk ? lk : num_prim_kind(l);
+    int rn = rk ? rk : num_prim_kind(r);
+    const HirExpr *at;
+    int kind;
+
+    if (is_shift(e->op) || is_logic(e->op))
+        return false;
+    if (!ln || !rn || ln == rn || !(lk || rk))
+        return false;
+    if (rk) {
+        at = e->b;
+        kind = rk;
+    } else {
+        at = e->a;
+        kind = lk;
+    }
+    e->ty = ty_err(tc->tctx);
+    return tc_err(tc, at->pos, E_311,
+                  "cannot infer the type of this %s literal in '%s': both "
+                  "operands must have one numeric type; add a type annotation",
+                  kind == 1 ? "integer" : "float", bin_name(e->op)) != NULL;
+}
+
 static const Type *check_hint(Tc *tc, HirExpr *e, const Type *hint) {
     Expect ex = { hint, CX_VALUE };
 
@@ -321,6 +378,8 @@ const Type *check_binary(Tc *tc, HirExpr *e, const Expect *ex) {
         return e->ty = tc_err(tc, e->pos, E_399, "binary operand without a type");
     if (has_err(l) || has_err(r))
         return e->ty = ty_err(tc->tctx);
+    if (mixed_lit_operand(tc, e, l, r))
+        return e->ty;
 
     if (tc->dyn && tc->dyn->binary) {
         d = tc->dyn->binary(tc->dyn->self, tc, e, l, r);
