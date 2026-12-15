@@ -1,6 +1,6 @@
 # Proposal: Require Explicit Dereference for Raw Pointers
 
-Status: **Draft (proposal, not adopted)**
+Status: **Adopted (ISS-216, Annex Q206)** — the normative text is in `spec/language.md` §7.1, §7.2, §7.3 and §12.3; this file is kept as the design record.
 Amends: `spec/language.md` §7.1, §7.2, §7.3, §12.3, §15.2 (diagnostic notes), Annex Q23; `spec/requirements.md` FR-11.5, FR-11.7, FR-24.4, AC-11.x; `spec/rules.md` I21; `spec/borrow-checker.md` §10.4 (editorial cross-reference only).
 
 `spec/grammar.md` is **not** amended: `(*p).f` and `p[i]` already parse with the existing postfix and prefix grammar. No new keyword, token or diagnostic code is added.
