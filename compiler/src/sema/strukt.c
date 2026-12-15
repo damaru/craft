@@ -7,6 +7,7 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 #include "ct/hyg_stamp.h"
+#include "ct/ct.h"
 
 /* M3b B20: struct literals and field access.  A struct literal's head names a
    struct, union or alias of one; each written field is checked against the
@@ -16,6 +17,16 @@
    raw pointer, and defers to a HasField obligation while the base type is an
    inference variable.  M10's DynHooks.field and M4's parameter routing win
    over the static lookup. */
+
+/* ISS-675 #1: a struct literal of a generic type.  The head of `Box { v: 3 }`
+   names the declaration, whose declared type is `Box(T)`; comparing that
+   against the expected `Box(i32)` by coercion turned every generic literal
+   into E300, and a bare head in an unchecked position never got a concrete
+   type at all.  The literal's head is now instantiated: explicit type or
+   constant arguments written as `Box(i32) { ... }` are used when present,
+   and otherwise each parameter becomes a fresh inference variable, so the
+   literal's type unifies with the expected type and the fields are checked
+   against the instantiation's field types (as enum_ty does for variants). */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -147,10 +158,21 @@ static const Type *peel(const Type *t) {
     }
 }
 
-/* The declared type of a struct literal's head expression. */
-static const Type *lit_head(Tc *tc, HirExpr *head) {
-    HirDef *d = head ? head->def : NULL;
+/* The declaration a literal head names.  M1 writes a plain head as a name and
+   an applied one as a call `Box(i32)`, whose callee is the head and whose
+   arguments are the explicit type/constant arguments. */
+static HirDef *head_decl(const HirExpr *head) {
+    const HirExpr *h = head;
 
+    if (h && h->kind == HX_CALL)
+        h = h->a;
+    if (!h || (h->kind != HX_DEF && h->kind != HX_QUAL))
+        return NULL;
+    return h->def;
+}
+
+/* The declared type of a struct literal's head expression. */
+static const Type *lit_head(Tc *tc, HirDef *d) {
     if (!d)
         return NULL;
     switch (d->kind) {
@@ -159,6 +181,189 @@ static const Type *lit_head(Tc *tc, HirExpr *head) {
     case DK_ALIAS:  return tc_item_alias(tc, d);
     default:        return NULL;
     }
+}
+
+/* A declaration that names a type rather than a value (a literal head's
+   explicit argument, or its callee). */
+static bool type_def_kind(DefKind k) {
+    switch (k) {
+    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
+    case DK_ALIAS: case DK_FOREIGN_TYPE: case DK_TPARAM: case DK_CPARAM:
+    case DK_LPARAM:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* One explicit type argument of a head: either an elaborated HX_TYPE or a
+   name that resolves to a type declaration. */
+static const Type *head_type_arg(Tc *tc, HirExpr *a) {
+    HirTy *ht;
+
+    if (!a)
+        return NULL;
+    if (a->kind == HX_TYPE)
+        return a->tyarg ? ty_elab(tc, a->tyarg, TYOF_LOCAL) : NULL;
+    if ((a->kind == HX_DEF || a->kind == HX_QUAL) && a->def &&
+        type_def_kind(a->def->kind)) {
+        ht = hty_new(tc->sema, HT_NAME, a->pos);
+        if (!ht)
+            return NULL;
+        ht->def = a->def;
+        return ty_elab(tc, ht, TYOF_LOCAL);
+    }
+    return NULL;
+}
+
+/* The generics of a literal head's declaration (aggregates only: a generic
+   alias keeps its own elaboration path in alias.c). */
+static const HirGenerics *decl_generics(const HirDef *d) {
+    if (!d)
+        return NULL;
+    switch (d->kind) {
+    case DK_STRUCT:
+    case DK_UNION: return &d->as.agg.gen;
+    default:       return NULL;
+    }
+}
+
+/* Type every node of a `Box(i32)` head so the verifier never walks an
+   untyped expression: the call, its callee name and any argument whose type
+   the explicit-argument pass did not set. */
+static void type_call_head(Tc *tc, HirExpr *head, const Type *adt) {
+    if (!head || head->kind != HX_CALL)
+        return;
+    head->ty = adt;
+    if (head->a && !head->a->ty)
+        head->a->ty = adt;
+    for (uint32_t i = 0; i < head->list.n; i++)
+        if (head->list.v[i] && !head->list.v[i]->ty)
+            head->list.v[i]->ty = ty_err_of(tc);
+}
+
+/* The instantiated type of a generic struct/union literal.  Explicit head
+   arguments are taken positionally (one per parameter, by kind); an omitted
+   parameter is a fresh inference variable (or an elided region / neutral
+   constant term).  The result is unified with the expected type, so
+   `const b: Box(i32) = Box { v: 3 }` types the literal as `Box(i32)` and
+   checks `v` against `i32` (ISS-675 #1). */
+static const Type *agg_inst_ty(Tc *tc, const HirDef *d, const HirGenerics *gen,
+                               HirExpr *head, Pos at, const Expect *ex) {
+    const Type *want = (ex && ex->ty) ? ty_prune(ex->ty) : NULL;
+    const Type **ts = NULL;
+    const Region **rs = NULL;
+    const ConstTerm **cs = NULL;
+    uint32_t nt = 0, nr = 0, nc = 0, i, na = 0;
+    bool explicit_head = head && head->kind == HX_CALL;
+    const char *name = tyctx_sym_str(tc->tctx, d->name);
+    const Type *inst;
+
+    if (want && has_err(want))
+        return want;
+    if (explicit_head)
+        na = head->list.n;
+    /* The expected type already names the declaration and the head wrote no
+       arguments of its own: take it as it is.  Creating fresh variables here
+       would register them with inference and leave them unbound. */
+    if (!na && want && want->kind == TY_ADT && want->decl == (const void *)d)
+        return want;
+    if (na && gen && na > gen->params.n) {
+        tc_err(tc, at, E_300, "`%s` takes %u type and constant argument%s, got %u",
+               name, (unsigned)gen->params.n, gen->params.n == 1 ? "" : "s",
+               (unsigned)na);
+        return ty_err_of(tc);
+    }
+    if (na && gen && na < gen->params.n) {
+        uint32_t need = 0;
+
+        for (i = 0; i < gen->params.n; i++)
+            if (gen->params.v[i] && gen->params.v[i]->kind != DK_LPARAM)
+                need++;
+        if (na < need) {
+            tc_err(tc, at, E_309,
+                   "`%s` takes %u type and constant argument%s; give all of them or none "
+                   "(got %u)", name, (unsigned)need, need == 1 ? "" : "s", (unsigned)na);
+            return ty_err_of(tc);
+        }
+    }
+    if (gen && gen->params.n) {
+        ts = arena_alloc(tyctx_arena(tc->tctx), gen->params.n * sizeof *ts);
+        rs = arena_alloc(tyctx_arena(tc->tctx), gen->params.n * sizeof *rs);
+        cs = arena_alloc(tyctx_arena(tc->tctx), gen->params.n * sizeof *cs);
+        for (i = 0; i < gen->params.n; i++) {
+            const HirDef *p = gen->params.v[i];
+            HirExpr *a = (explicit_head && i < head->list.n) ? head->list.v[i] : NULL;
+            DefKind k = p ? p->kind : DK_TPARAM;
+
+            if (k == DK_CPARAM) {
+                uint64_t v = 0;
+
+                if (!a) {
+                    cs[nc++] = cterm_val(tc->tctx, 0);
+                    continue;
+                }
+                if (ct_eval_u64(tc->sema, a, &v) != 0) {
+                    a->ty = ty_err_of(tc);
+                    tc_err(tc, a->pos, E_308, "argument %u of `%s` must be a constant",
+                           (unsigned)(i + 1), name);
+                    return ty_err_of(tc);
+                }
+                cs[nc++] = cterm_val(tc->tctx, v);
+            } else if (k == DK_LPARAM) {
+                rs[nr++] = region_elided(tc->tctx);
+            } else if (a) {
+                const Type *t = head_type_arg(tc, a);
+
+                if (!t) {
+                    a->ty = ty_err_of(tc);
+                    tc_err(tc, a->pos, E_308, "argument %u of `%s` must be a type",
+                           (unsigned)(nt + 1), name);
+                    return ty_err_of(tc);
+                }
+                a->ty = t;
+                ts[nt++] = t;
+            } else {
+                ts[nt++] = tc->infer
+                    ? infer_fresh(tc->infer, VK_GENERAL, at, false)
+                    : ty_var(tc->tctx, VK_GENERAL, at, false);
+            }
+        }
+    }
+    inst = ty_adt(tc->tctx, d, ts, nt, rs, nr, cs, nc);
+    /* A head with no arguments of its own takes the expected type as the
+       instantiation (its field types are already the instantiated ones);
+       otherwise the built instantiation is unified with the expectation so
+       inference sees the same instantiation, and with no Infer (a constant
+       context or a unit fixture) the shapes must already agree. */
+    if (!na && want && want->kind == TY_ADT && want->decl == (const void *)d)
+        return want;
+    if (want && tc->infer) {
+        if (tc_unify(tc, inst, want, (InferOrigin){ at, "struct literal" }))
+            return ty_prune(want);
+        return ty_err_of(tc);
+    }
+    if (want && !tc->infer && want->shape != inst->shape) {
+        char have[192], need[192];
+
+        ty_str_buf(tc->tctx, inst, have, sizeof have);
+        ty_str_buf(tc->tctx, want, need, sizeof need);
+        return tc_err(tc, at, E_300,
+                      "struct literal yields '%s', expected '%s'", have, need);
+    }
+    return inst;
+}
+
+/* The head's nodes need types even when the head is a `Box(i32)` call. */
+static void type_head_exprs(Tc *tc, HirExpr *head, const Type *adt) {
+    if (!head)
+        return;
+    if (head->kind != HX_CALL) {
+        if (!head->ty)
+            head->ty = adt;
+        return;
+    }
+    type_call_head(tc, head, adt);
 }
 
 /* A rejected struct literal must still leave its field values typed: the
@@ -384,11 +589,11 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
 const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *adt, *ft;
     const HirDef *decl;
+    HirDef *hd;
+    const HirGenerics *gen;
     uint32_t n;
     char ts[192];
 
-
-    (void)ex;
     if (!tc || !e)
         return NULL;
     if (!e->a) {
@@ -396,20 +601,38 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_399, "struct literal without a type");
     }
 
-    adt = lit_head(tc, e->a);
+    hd = head_decl(e->a);
+    adt = hd ? lit_head(tc, hd) : NULL;
     if (!adt) {
         check_values(tc, e);
         e->ty = ty_err_of(tc);
         return tc_err(tc, e->pos, E_308,
                       "struct literal head '%s' is not a struct type",
-                      e->a->def ? tyctx_sym_str(tc->tctx, e->a->def->name) : "?");
+                      hd ? tyctx_sym_str(tc->tctx, hd->name) : "?");
     }
     if (has_err(adt)) {
         check_values(tc, e);
         return set_err(tc, e, ty_prune(adt));
     }
-    if (e->a && !e->a->ty)
-        e->a->ty = adt;
+    gen = decl_generics(hd);
+    if (gen && gen->params.n) {
+        const Type *inst = agg_inst_ty(tc, hd, gen, e->a, e->pos, ex);
+
+        if (has_err(inst)) {
+            type_head_exprs(tc, e->a, inst);
+            check_values(tc, e);
+            return set_err(tc, e, ty_prune(inst));
+        }
+        adt = inst;
+    } else if (e->a->kind == HX_CALL && e->a->list.n) {
+        tc_err(tc, e->pos, E_300,
+               "`%s` is not generic and takes no type or constant arguments",
+               tyctx_sym_str(tc->tctx, hd->name));
+        type_head_exprs(tc, e->a, ty_err_of(tc));
+        check_values(tc, e);
+        return set_err(tc, e, ty_err_of(tc));
+    }
+    type_head_exprs(tc, e->a, adt);
     decl = adt->decl;
     if (!is_agg(adt) ||
         (decl->kind != DK_STRUCT && decl->kind != DK_UNION)) {
