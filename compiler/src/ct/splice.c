@@ -28,6 +28,12 @@ typedef struct Slot {
     const Node *node;
     NodeList list;
     bool bound;                  /* node or list holds the value already */
+    /* Q167: `$xs[i]` names element I of a sequence-valued binding.  The slot
+       still holds the slice in `val`; bind_value picks the element out.  The
+       slot's name is synthesised ("xs[0]") so it cannot collide with the
+       plain `$xs` slot for the whole sequence. */
+    bool indexed;
+    int64_t index;
 } Slot;
 
 typedef struct Scan {
@@ -260,6 +266,37 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
     const char *name = node_text(sc->s->ast, sl->name);
 
     switch (v->k) {
+    /* Q167 (ISS-669b): a rest parameter, or any `[]token` const, is a
+       CV_SLICE.  `$xs[i]` in an element position splices the i-th element
+       (scan_indexed_splice carries the index on the slot); `$xs` alone in an
+       element position is not a sequence position, so it stays E604 and now
+       says how to splice one element.  The element is the same CV_TOKEN the
+       `[]token` holds, so it binds exactly as `$x` does. */
+    case CV_SLICE:
+    case CV_ARRAY:
+    case CV_TUPLE:
+        if (!sl->indexed) {
+            sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
+                      "splice `$%s` binds a slice value, which cannot be "
+                      "spliced as one element; write `$%s[i]` for one element "
+                      "or use `$%s` in a sequence position",
+                      name, name, name);
+            return false;
+        }
+        if (sl->index < 0 || (size_t)sl->index >= v->as.arr.n) {
+            sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
+                      "splice `$%s` is out of range (length %zu)",
+                      name, v->as.arr.n);
+            return false;
+        }
+        v = &v->as.arr.v[sl->index];
+        if (v->k != CV_TOKEN) {
+            sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
+                      "splice `$%s` holds a %s value, not a token",
+                      name, ctv_kind_name(v->k));
+            return false;
+        }
+        /* fall through -- the element is a token value */
     case CV_TOKEN: {
         ParseCat vc = (ParseCat)v->as.tok.cat;
         const Node *n = v->as.tok.node;
@@ -378,6 +415,28 @@ static bool bind_list(Scan *sc, Slot *sl, int pos, const Node *n) {
     return true;
 }
 
+/* The integer index of an indexed splice `$name[I]` (Q167).  I is an integer
+ * written in the quote, or a compile-time integer binding spliced there:
+ * bind_idents turns a body const name into a splice (CV_INT), so `$xs[i]`
+ * with `const i: usize = 1` is NK_INDEX(base=Splice xs, index=Splice i). */
+static bool splice_index(const Scan *sc, const Node *idx, int64_t *out) {
+    if (!idx)
+        return false;
+    if (idx->kind == NK_INT && idx->val <= (uint64_t)INT64_MAX) {
+        *out = (int64_t)idx->val;
+        return true;
+    }
+    if (idx->kind == NK_SPLICE) {
+        const CtVal *v = env_bind(sc, idx->name);
+
+        if (v && v->k == CV_INT) {
+            *out = v->as.i;
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool scan_node(Scan *sc, const Node *n, ParseCat ctx);
 
 static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
@@ -459,6 +518,55 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
     return true;
 }
 
+/* Q167 (ISS-669b): a rest parameter is "spliced with the sequence splices of
+ * Q152 (`$name` in a sequence position) or element by element".  The parser
+ * reads `$xs[0]` as an index of a splice (NK_INDEX whose base is NK_SPLICE),
+ * so the whole-slice binding used to be spliced in element position and
+ * failed with E604 "binds a slice value".  When the base names a sequence
+ * value (a rest parameter's `[]token`, or any `[]token` const), the node is
+ * rewritten in place to a splice of a synthesised slot for element I, which
+ * bind_value turns into that element's token.  A CV_TOKEN binding
+ * (`xs: token`) keeps its old reading: `$xs[0]` substitutes the token and
+ * leaves the index applied to it (g_foreach.sc). */
+static bool scan_indexed_splice(Scan *sc, Node *n, ParseCat ctx) {
+    Sym base = n->a->name;
+    const CtVal *v = env_bind(sc, base);
+    const char *bn = node_text(sc->s->ast, base);
+    Pos at = node_pos(n->a);
+    int64_t k;
+    char buf[160];
+    Sym syn;
+    Slot *sl;
+
+    if (!splice_index(sc, n->b, &k)) {
+        sema_diag(sc->s, SEV_ERROR, 604, at, 0,
+                  "splice `$%s[...]` needs an integer index in the quote", bn);
+        return false;
+    }
+    if (k < 0 || (size_t)k >= v->as.arr.n) {
+        sema_diag(sc->s, SEV_ERROR, 604, at, 0,
+                  "splice `$%s[%lld]` is out of range (length %zu)",
+                  bn, (long long)k, v->as.arr.n);
+        return false;
+    }
+    snprintf(buf, sizeof buf, "%s[%lld]", bn, (long long)k);
+    syn = intern(sc->s->in, buf, strlen(buf));
+    sl = find_slot(sc, syn);
+    if (!sl) {
+        sl = add_slot(sc);
+        sl->name = syn;
+        sl->val = v;
+        sl->want = ctx;
+        sl->indexed = true;
+        sl->index = k;
+    }
+    n->kind = NK_SPLICE;
+    n->name = syn;
+    n->a = NULL;
+    n->b = NULL;
+    return scan_splice(sc, n, ctx, -1);
+}
+
 static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
     const Node *kids[5];
 
@@ -466,6 +574,14 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
         return true;
     if (n->kind == NK_SPLICE)
         return scan_splice(sc, n, ctx, -1);
+    /* `$xs[i]` on a sequence-valued binding: element I spliced as one node
+       (Q167; see scan_indexed_splice). */
+    if (n->kind == NK_INDEX && n->a && n->a->kind == NK_SPLICE) {
+        const CtVal *v = env_bind(sc, n->a->name);
+
+        if (is_seq_val(v))
+            return scan_indexed_splice(sc, (Node *)n, ctx);
+    }
     kids[0] = n->a; kids[1] = n->b; kids[2] = n->c; kids[3] = n->d; kids[4] = n->e;
     for (int i = 0; i < 5; i++)
         if (!scan_node(sc, kids[i], child_cat(n, i, ctx)))

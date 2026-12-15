@@ -186,11 +186,96 @@ int ct_arith_un(CtCtx *cx, uint32_t op, const CtVal *a, Pos at, CtVal **out) {
     }
 }
 
+/* The source type of a plain-enum-to-integer cast (§4.8, Q200): the
+ * discriminant is read at the width and signedness of the enum's underlying
+ * type, and an enum without `: T` has an `int` discriminant (32-bit signed),
+ * the type a C enum constant has.  Names, not elaborated Types: a variant's
+ * enum declaration is what the CV_ENUM carries, and its underlying HirTy may
+ * not have been elaborated at the CT stage (`enum_disc.c`'s width_of reads
+ * the same way). */
+static const struct { const char *name; int bits; bool sgn; } enum_src[] = {
+    { "i8", 8, true }, { "i16", 16, true }, { "i32", 32, true },
+    { "i64", 64, true },
+    { "u8", 8, false }, { "u16", 16, false }, { "u32", 32, false },
+    { "u64", 64, false },
+    { "isize", 64, true }, { "usize", 64, false },
+    { "c_char", 8, true }, { "c_schar", 8, true }, { "c_uchar", 8, false },
+    { "c_short", 16, true }, { "c_ushort", 16, false },
+    { "c_int", 32, true }, { "c_uint", 32, false },
+    { "c_long", 64, true }, { "c_ulong", 64, false },
+    { "c_longlong", 64, true }, { "c_ulonglong", 64, false },
+    { "c_ssize", 64, true },
+};
+
+static void enum_source(const CtCtx *cx, const HirDef *en, int *bits, bool *sgn) {
+    const HirTy *u = en && en->kind == DK_ENUM ? en->as.en.underlying : NULL;
+    const HirDef *d = u ? u->def : NULL;
+    const char *n;
+
+    *bits = 32;
+    *sgn = true;
+    while (d && d->kind == DK_ALIAS && d->as.alias.head)
+        d = d->as.alias.head;
+    n = d ? intern_str(cx->sema->in, d->name, NULL) : NULL;
+    if (!n)
+        return;
+    for (size_t i = 0; i < sizeof enum_src / sizeof enum_src[0]; i++)
+        if (strcmp(n, enum_src[i].name) == 0) {
+            *bits = enum_src[i].bits;
+            *sgn = enum_src[i].sgn;
+            return;
+        }
+}
+
 /* A conversion reinterprets the source VALUE in the target type: a signed
  * source sign-extends (so `-1 as u64` is 2^64-1), an unsigned source
- * zero-extends, and the result is masked to the target width. */
+ * zero-extends, and the result is masked to the target width.
+ *
+ * ISS-662: a CV_ENUM (a plain enum variant) converts to its discriminant
+ * (Q200), not to 0.  Before this, every non-integer value fell through to the
+ * zero below, so `E.B as u32` gave 0 in compile-time code while the run-time
+ * cast gave the discriminant, and `meta.token_kind(t) as u32` gave 0 for
+ * every token.  The discriminant is the written `= e` (Q200) when there is
+ * one and the declaration index otherwise; the variant's own `has_disc` is
+ * preferred so a sparse enum (`A = 5`) casts to 5.  Reading it at the
+ * underlying type's width and signedness gives the same value the emitted C
+ * conversion `(T)(x)` produces: `enum E: i32 { A = -1 }` read as signed
+ * sign-extends to the target, `enum E: u8 { A = 200 }` is already 200.
+ * §4.8 makes a target that cannot hold every discriminant a compile-time
+ * error (E314, check_cast), not a run-time trap, so no range check is added
+ * here. */
 int ct_cast(CtCtx *cx, const CtVal *v, int bits, bool sgn, Pos at, CtVal **out) {
     (void)at;
+    if (v && v->k == CV_ENUM) {
+        const HirDef *en = v->as.agg.def;
+        const HirDef *var = NULL;
+        uint64_t disc = v->as.agg.variant;
+        CtVal d;
+        int sbits;
+        bool ssgn;
+
+        if (en && en->kind == DK_ENUM && v->as.agg.variant < en->as.en.variants.n) {
+            var = en->as.en.variants.v[v->as.agg.variant];
+            /* The type checker fills tag/disc/has_disc when it checks the
+               enum declaration; a CT expression evaluated before that (an
+               item-level `const` initialiser, a `comptime fn` called from
+               one) sees the variants without it, so fill them the same way
+               the checker does (ct/enum_disc.c) instead of falling back to
+               the declaration index (`E.B` is index 1 but discriminant 2). */
+            if (var && !var->as.variant.has_disc)
+                (void)enum_discs(cx->sema, (HirDef *)en);
+        }
+        if (var && var->as.variant.has_disc)
+            disc = var->as.variant.disc;
+        enum_source(cx, en, &sbits, &ssgn);
+        memset(&d, 0, sizeof d);
+        d.k = CV_INT;
+        d.bits = (int8_t)sbits;
+        d.sgn = ssgn;
+        d.as.i = (int64_t)disc;
+        *out = mk(cx, (uint64_t)sval(&d), width(bits), sgn);
+        return 0;
+    }
     if (!v || v->k != CV_INT) {
         *out = ctv_int(cx, 0, bits >= 1 && bits <= 64 ? bits : 64, sgn);
         return 0;
