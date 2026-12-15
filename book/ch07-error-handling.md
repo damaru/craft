@@ -1,12 +1,15 @@
 # Chapter 7. Error Handling
 
-SafeC has no exceptions and no hidden stack unwinding. Unrecoverable bugs (out-of-bounds index, division by zero, failed `requires`) trap; code can also trap on purpose with the prelude `trap(msg)`, whose `msg` is a `str` of any lifetime (a literal or text built at run time), or `unreachable()`. Recoverable failures are ordinary values of type `Result(T, E)` or `Option(T)` (`spec/errors.md`).
+SafeC has no exceptions and no hidden stack unwinding. Failures are split cleanly into two categories (`spec/errors.md`):
+
+- **Unrecoverable bugs** (out-of-bounds index, division by zero, failed `requires` contract, assertion failure) **trap** deterministically, terminating the process or stopping at the host boundary in embedded scripts. Code can trap explicitly with the prelude `trap(msg)` (where `msg: str` may be a literal or runtime string) or `unreachable()`.
+- **Recoverable errors** are ordinary return values of type `Result(T, E)` (or `Option(T)` when absence needs no error detail).
 
 ## 7.1 `Result(T, E)`, `T or E`, `?`, and `or`
 
-`T or E` is non-associative type sugar for `Result(T, E)`. Three expression forms keep the happy path concise while leaving every early exit explicit (`book/examples/ch-07/parse_port.sc`):
+`T or E` is non-associative type sugar for `Result(T, E)`. Three expression forms keep error-propagating code as clean as exceptions while keeping every early return visible at the call site (`book/examples/ch-07/parse_port.sc`):
 
-```
+```safec
 enum ParseErr {
     Empty,
     BadDigit,
@@ -44,15 +47,25 @@ fn main() -> i32 {
 }
 ```
 
-- **Postfix `?`:** unwraps `Ok(v)` (or `Some(v)`), or returns `Err(e)` (or `None`) from the enclosing function, running all `own(T)` drops and `defer` blocks along the exited scopes.
-- **`expr or fallback`:** short-circuits — evaluates `fallback` only when `expr` is `Err` or `None`.
-- **`expr or else (e) { ... }`:** a **block** (not a closure) binding `e: E` (`expr or else { ... }` on `Option`). Because it is a block, `return`, `break`, and `continue` leave the enclosing function or loop directly.
+How the three forms work:
 
-## 7.2 Error Conversion (`ErrFrom`) and `defer (e)`
+| Form | On `Ok(v)` / `Some(v)` | On `Err(e)` / `None` |
+|---|---|---|
+| `expr?` | Evaluates to `v` | Converts `e` via `ErrFrom` if needed, runs `defer`/`Drop` on exited scopes, and returns `Err(e)` / `None` from the enclosing function |
+| `expr or fallback` | Evaluates to `v` (`fallback` is **not** evaluated) | Evaluates and yields `fallback` |
+| `expr or else (e) { ... }` | Evaluates to `v` | Runs the block with `e: E` in scope (`expr or else { ... }` for `Option`) |
 
-When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, SafeC converts `F` to `E` through the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.sc`):
+Key details:
 
-```
+- **`or else` is a block, not a closure:** `return`, `break`, and `continue` inside `or else (e) { ... }` exit the enclosing function or loop directly, with zero closure overhead.
+- **Non-associative `or`:** chaining `a or b or c` without parentheses is error **E106** so precedence is always unambiguous.
+- **Explicit `Option`/`Result` conversion:** `Option(T)` and `Result(T, E)` never convert implicitly. Use `res.ok()` (`Result -> Option`) and `opt.ok_or(err)` (`Option -> Result`).
+
+## 7.2 Error Conversion (`ErrFrom`) and Rollback with `defer (e)`
+
+Real functions combine multiple error sources (I/O, parsing, validation). When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, SafeC converts `F` to `E` using the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.sc`):
+
+```safec
 use io = include(std/io.sc);
 use fs = include(std/fs.sc);
 use rw = include(std/rw.sc);
@@ -86,10 +99,40 @@ fn main() -> i32 {
 }
 ```
 
-`io.read_file` and `io.write_file` come from `std/io`, but their error type `IoErr` (like `Reader` and `Writer`) is declared in `std/rw`, which is why the example includes both; `remove_file` is a `std/fs` function. `defer (e) { ... }` executes **only** when the enclosing block exits via an `Err` return or `?`, lending `e: ref(_, E)`. On `Ok(raw.len())`, the rollback block is skipped. `Option` and `Result` never convert implicitly; use `.ok()` and `.ok_or(err)`.
+Notice three patterns working together here:
 
-## 7.3 Error Objects, Tuples, and `setjmp`/`longjmp`
+1. **Module homes:** `io.read_file` and `io.write_file` live in `std/io`, `fs.remove_file` lives in `std/fs`, and the shared error type `IoErr` (along with `Reader` and `Writer`) lives in `std/rw`. Because every I/O module shares `rw.IoErr`, `?` composes across `std/io`, `std/fs`, `std/net`, and `std/process` with **zero** conversion boilerplate.
+2. **`ErrFrom(AppErr, rw.IoErr)`:** lets both `io.read_file(src)?` and `io.write_file(dst, raw[..])?` convert `rw.IoErr` into `AppErr.Io(e)` automatically.
+3. **Error-only cleanup (`defer (e) { ... }`):** unlike plain `defer { ... }`, `defer (e) { ... }` executes **only** when the enclosing block exits via an `Err` return or `?`, borrowing the error as `e: ref(_, E)`. On `Ok(raw.len())`, `fs.remove_file(dst)` is skipped; if `io.write_file` fails, the partial destination file is cleaned up automatically.
 
-- **Rich errors:** `std/error` declares `requirement Error(T: type) { fn message(a: lifetime, self: ref(a, T)) -> str(a); }`, which every library error type satisfies (it is a library requirement, not a prelude one). The owned `ErrObj` lives in its own module, `std/errobj`: a heap message, a code, a source span and an `Option(own(ErrObj))` cause chain, built with `ErrObj.new(code, msg)` or `errobj.here(code, msg)` (which also records the call site). `?` converts any library error `F` with `Error(F)` into `own(ErrObj)`, so application code that wants context rather than flat enums can use `own(ErrObj)` as its `E`. All I/O modules share the one error type `rw.IoErr`, so `?` composes across them with no conversion.
-- **Multiple returns:** independent of errors, functions may return tuples `(A, B)` with destructuring `const (q, r) = divmod(a, b);`.
-- **`setjmp`/`longjmp`:** allowed only inside `unsafe`, through the compiler-provided `use sj = include(std/setjmp.sc);` (`spec/errors.md` §5; `cinclude` does not translate `setjmp`, Q131, Q157). `setjmp` is a compiler intrinsic that may appear only as the whole condition of an `if`, `match` or `while` (an `unsafe { sj.setjmp(^jb) }` block counts as the call); a `match` on it has only integer-literal arms and a required `default`, and a function that calls it declares no owner locals and has no `defer` (E407). `longjmp` has an `unsafe` precondition (Q186): it must not leave a `scope` body or a task, and must not cross a frame with live owners, guards or `defer`s, because their drops would be bypassed; a violation is undefined behaviour, as is jumping into an owned scope.
+## 7.3 Error Objects (`Error` and `ErrObj`)
+
+Flat error enums are ideal for libraries and hot paths (zero allocation, exhaustive `match`). Application code often prefers a single rich error type with messages, source locations, and cause chains:
+
+- **`std/error` (Tier 1, no allocator):** defines the library requirement:
+  ```safec
+  requirement Error(T: type) {
+      fn message(a: lifetime, self: ref(a, T)) -> str(a);
+  }
+  ```
+  Every standard library error type satisfies `Error`. `std/error` also exposes `Errno`, `errno()`, and `set_errno(v)` for C interop.
+- **`std/errobj` (Tier 2, allocating):** defines `ErrObj`, an owned error carrying a heap message, an integer code, a source span, and an `Option(own(ErrObj))` cause chain. Construct one with `ErrObj.new(code, msg)` or `errobj.here(code, msg)` (which automatically captures the call site's file and line).
+- **Universal `?` conversion:** `std/errobj` provides `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)`. A function returning `T or own(ErrObj)` can therefore use `?` on any library error directly without defining a custom wrapper enum.
+
+## 7.4 Multiple Returns and `setjmp`/`longjmp`
+
+- **Tuples for non-error multi-return:** when a function naturally produces several values (not an error), return a tuple `(A, B)` and destructure it at the call site: `const (q, r) = divmod(a, b);`.
+- **`setjmp`/`longjmp` (`std/setjmp`, `unsafe`-only):** for legacy C interop or specialized non-local control flow, import `use sj = include(std/setjmp.sc);` (requires the target capability `c_setjmp`, otherwise **E214**; `cinclude` does not translate `<setjmp.h>`). Strict compiler checks (**E407**) enforce C99 §7.13.1.1 safety:
+  - `sj.setjmp(^jb)` may appear only as the whole condition of an `if`, `match`, or `while` (an `unsafe { sj.setjmp(^jb) }` wrapper counts as the call); a `match` on it may use only integer-literal arms plus `default` without binding the value.
+  - A function calling `setjmp` may declare **no** owner locals and contain **no** `defer` blocks.
+  - `sj.longjmp` has an `unsafe` precondition: it must never leave a `scope` body or concurrent task, and must never unwind past a stack frame holding live owners, lock guards, or `defer` blocks (doing so bypasses their drops and is undefined behaviour).
+
+## 7.5 Exercises
+
+1. Extend `parse_port.sc` with a `fn parse_host_port(s: str) -> (str, u16) or ParseErr` helper (or add a `MissingColon` variant to `ParseErr`) that splits on `':'` and parses the port with `parse_u16(...)?.`
+2. In `err_from_defer.sc`, add a second `defer (e)` that logs the error before `fs.remove_file(dst)`. In what order do the two `defer (e)` blocks execute when `io.write_file` fails?
+3. Explain why `defer (e)` borrows `e` as `ref(_, E)` instead of moving `e` by value.
+4. When should a library function return `Option(T)` vs `Result(T, MyErr)` vs `Result(T, own(ErrObj))`?
+
+---
+[← Chapter 6. Structs, Enums, Unions, and Memory](ch06-structures-and-memory.md) | [Index](index.md) | [Next: Chapter 8. Generics, Requirements, and Trait Objects →](ch08-generics-and-traits.md)

@@ -1,12 +1,14 @@
 # Chapter 1. A Tutorial Introduction
 
-SafeC looks like C, lowers to C99, and keeps C's mental model of stack frames, flat structs, and explicit memory. Where C leaves behaviour undefined, SafeC either rejects the program at compile time or inserts a deterministic trap.
+SafeC looks like C, lowers to portable C99, and keeps C's mental model of stack frames, flat structs, value semantics, and explicit memory. Where C leaves behaviour undefined — signed overflow, dangling pointers, uninitialized reads, `printf` format mismatches, data races — SafeC either rejects the program at compile time or inserts a deterministic trap.
+
+This chapter introduces the core pieces of SafeC through short, complete programs. Each concept is revisited in detail in later chapters.
 
 ## 1.1 Getting Started
 
 The first program prints a line and exits with status 0 (`book/examples/ch-01/hello.sc`):
 
-```
+```safec
 use io = include(std/io.sc);
 
 fn main() -> i32 {
@@ -15,18 +17,28 @@ fn main() -> i32 {
 }
 ```
 
-Differences from C that appear already in five lines:
+Compile and run it with the driver:
 
-- **No preprocessor.** `include` is a compile-time function, not textual `#include`. Binding it with `use io = include(...)` puts the `pub` items of `std/io.sc` under the qualifier `io` and prevents name collisions. Standard-library imports use this bare form with the extension (`include(std/io.sc)`, never a quoted path).
-- **`println` is written with the `macro` head, not a C varargs function.** `io.println(a, b, ...)` takes any number of arguments of any type that can be formatted, writes them separated by one space and ends the line; `io.println()` writes just the newline. There is no format string, so there is no `printf` format mismatch. A `macro` is a compile-time function whose call is replaced by its result (Chapter 9).
-- **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`; the same strings are also available as `os.args()` from `std/os`.
-- **String literals are typed borrows.** `"hello, world"` has type `str(static)` — a pointer and a byte length (`usize`), not a NUL-terminated `char *`.
-
-## 1.2 Variables and Arithmetic
-
-A Fahrenheit-to-Celsius loop (`book/examples/ch-01/fahr.sc`):
-
+```sh
+safec build book/examples/ch-01/hello.sc
+./hello
 ```
+
+To type-check and borrow-check without producing a binary, run `safec check book/examples/ch-01/hello.sc`. To inspect the generated C99, run `safec compile --emit-c book/examples/ch-01/hello.sc` (Appendix A covers the full CLI).
+
+Five differences from C appear already in these six lines:
+
+- **No preprocessor.** `include` is a compile-time import, not textual `#include`. Binding it with `use io = include(std/io.sc);` compiles `std/io.sc` once as its own unit and exposes its `pub` items under the qualifier `io`. Standard-library imports always use this bare form with the `.sc` extension and no quotes (quoted paths search the current file's directory first and are reserved for project files). Writing `#include` or `#define` is syntax error **E110**.
+- **Type-safe `println`.** `io.println(a, b, ...)` is a `macro` (a compile-time function whose call is replaced by its expansion; Chapter 9), not a C varargs function. It accepts any number of arguments whose types satisfy `fmt.Format`, writes them separated by one space, and ends with a newline; `io.println()` writes just the newline. There is no format string, so `printf` format-string UB cannot occur.
+- **Explicit function heads and return types.** Functions begin with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments may be taken either via `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32` or through `os.args()` from `std/os`.
+- **String literals are typed borrows.** `"hello, world"` has type `str(static)` — a `{ const uint8_t *ptr; size_t len; }` fat pointer, not a NUL-terminated `char *`. Computing `s.len` is O(1) and cannot walk past a missing NUL byte.
+- **Semicolons and braces.** Statements end with `;`, and blocks always require `{ ... }` (even for a single-statement `if` or `while`).
+
+## 1.2 Variables, Constants, and Arithmetic
+
+The classic Fahrenheit-to-Celsius table introduces bindings, compile-time constants, and wrapping arithmetic (`book/examples/ch-01/fahr.sc`):
+
+```safec
 use io = include(std/io.sc);
 
 const LOWER: i32 = 0;
@@ -44,16 +56,22 @@ fn main() -> i32 {
 }
 ```
 
-- `const` binds an immutable value; `var` binds a mutable one. Top-level `const` initializers are evaluated at compile time and replace `#define` constants.
-- Local bindings omit their type when it can be inferred (`const cels = ...` infers `i32`).
-- Unlike C, signed integer overflow is **not undefined behaviour**: all integer types wrap modulo 2^N (two's complement). Division by zero traps at run time instead of invoking UB. When wrapping is not what you want, the prelude integer methods say so explicitly: `a.checked_add(b)` returns `Option(i32)` (`None` on overflow), `a.saturating_add(b)` clamps, and `a.wrapping_add(b)` documents the wrap (`spec/lib/num.md`).
-- Assignment (`fahr += STEP;`) is a statement, not an expression; `while (c = getchar())` is a syntax error (E107).
+Key rules illustrated here:
+
+- **`const` vs `var`.** `const` declares an immutable binding; `var` declares a mutable one. Top-level `const` initializers are evaluated at compile time and replace C's `#define` constants with proper types and scope. Top-level `var` globals exist, but reading or writing them requires `unsafe` because mutable globals can race across threads (Chapter 12).
+- **Local type inference.** Inside a function body, a binding may omit its type whenever it can be inferred from the initializer or subsequent uses (`const cels = ...` infers `i32`). Top-level `const` bindings and `pub` function signatures always write explicit types.
+- **No signed-overflow UB.** In C, signed integer overflow is undefined behaviour that optimizers silently exploit. In SafeC, **all** integer types wrap modulo 2^N in two's complement. Division or remainder by zero (and `INT_MIN / -1`) traps deterministically at run time. When you want checked or saturating arithmetic instead of wrapping, use the prelude integer methods (`spec/lib/num.md`):
+  - `a.checked_add(b)` returns `Option(i32)` (`None` on overflow);
+  - `a.saturating_add(b)` clamps at `i32.min_value()` / `i32.max_value()`;
+  - `a.wrapping_add(b)` documents intentional wrap-around.
+- **No assignment expressions.** `fahr += STEP;` is a statement, not an expression. Idioms like `if (x = f())` or `while (c = getchar())` are rejected at parse time (**E107**), eliminating accidental `=` for `==`.
+- **No shadowing.** Re-declaring a name already in scope in the same or an enclosing block is error **E201**. Pick distinct names (`fahr`, `cels`) rather than rebinding an outer variable.
 
 ## 1.3 Arrays and Slices
 
-Arrays carry their length in their type (`[4]i32`). A slice (`[]i32`, shorthand for `slice(_, i32)`) is a borrowed view carrying a pointer and a `usize` length (`book/examples/ch-01/sum_slice.sc`):
+Fixed-size arrays carry their length in their type: `[4]i32` is four contiguous `i32` values on the stack. A **slice** (`[]i32`, shorthand for `slice(_, i32)`) is a borrowed view pairing a pointer with a `usize` length (`book/examples/ch-01/sum_slice.sc`):
 
-```
+```safec
 fn sum_slice(xs: []i32) -> i32 {
     var acc: i32 = 0;
     for x in xs {
@@ -69,10 +87,71 @@ fn main() -> i32 {
 }
 ```
 
-- `a[1..3]` creates a half-open slice of elements `1` and `2` (`20` and `30`). Both `a[i]` and `a[lo..hi]` are bounds-checked at run time (trapping on out-of-bounds).
-- Unlike C, arrays never silently decay to raw pointers. Passing `a` to `sum_slice` requires forming a slice (`a[..]`).
-- `for x in xs` copies each element when `T` is `Copy` (`i32` is `Copy`) and binds `ref(_, T)` otherwise.
+Compare this with C's `int sum(const int *xs, size_t n)`:
 
-## 1.4 Pipeline and C99 Output
+- **No silent pointer decay.** Arrays never decay to raw pointers. Passing `a` to `sum_slice` requires forming a slice explicitly: `a[..]` for the whole array, or `a[1..3]` for the half-open sub-range of indices `1` and `2` (`20` and `30`).
+- **Bounds checking.** Both element indexing `a[i]` and range slicing `a[lo..hi]` check bounds at run time and trap on out-of-bounds access or `lo > hi`. Slices must be taken from a **place** (a variable, field, or existing slice), not a temporary rvalue (**E306**).
+- **`for` iteration.** `for x in xs` iterates over every element of `xs`. When the element type is `Copy` (such as `i32`), `x` receives a copy of each element; for non-`Copy` types, `x` borrows each element as `ref(_, T)`. To mutate elements in place, write `for x in ^xs` (giving `x: mut(_, T)`).
+- **Zero-cost length.** `xs.len` is a `usize` field carried inside the slice value itself, so a function accepting `[]i32` works on arrays of any length and sub-slices of any buffer without a separate `n` parameter.
 
-A SafeC unit is processed in eight fixed steps: read, lex, interleaved parse/expand (evaluating `when` and `comptime fn`), type check and infer, borrow check, unsafe-boundary check, proof/contract check, and C99 emission. By default the emitted C99 carries `#line` directives so standard debuggers (`gdb`, `lldb`) step directly through `.sc` source lines.
+## 1.4 Bytes, Strings, and Simple Functions
+
+Because `str` is a borrowed view of bytes (`[]u8` semantically, with its own type so text and raw byte buffers do not mix silently), iterating over a `str` yields `u8` bytes. Here is a K&R-style word counter (`book/examples/ch-01/word_count.sc`):
+
+```safec
+use io = include(std/io.sc);
+
+fn count_words(text: str) -> usize {
+    var words: usize = 0;
+    var in_word: bool = false;
+    for b in text {
+        const is_space = (b == ' ') || (b == '\n') || (b == '\t');
+        if is_space {
+            in_word = false;
+        } else {
+            if !in_word {
+                words += 1;
+                in_word = true;
+            }
+        }
+    }
+    return words;
+}
+
+fn main() -> i32 {
+    const sample = "safe systems programming\twithout UB\n";
+    const n = count_words(sample);
+    io.println("words:", n);
+    return 0;
+}
+```
+
+Notice two details:
+
+- **Byte vs Unicode scalar.** `str` does not enforce UTF-8 at the type level (Chapter 6 covers `std/utf8` for validated UTF-8 and `char` iteration). ASCII character literals like `' '` adapt cleanly when compared against `u8` bytes.
+- **Explicit booleans.** Conditions in `if` and `while` must have type `bool` — writing `if !n` on an integer is a type error (**E300**). Logical operators `&&`, `||`, and `!` operate on `bool` only.
+
+## 1.5 Compilation Pipeline and C99 Lowering
+
+Every `.sc` file is a separate compilation unit processed in eight fixed steps:
+
+1. **Read** the source file (UTF-8).
+2. **Lex** into tokens (rejecting C preprocessor directives and invalid escapes).
+3. **Interleaved parse and expand:** parse items while evaluating `when` branches and expanding `comptime fn` / `macro` calls under a deterministic fuel budget.
+4. **Type check and infer:** resolve names, run Hindley-Milner type inference for locals and private functions, and check `where` bounds.
+5. **Borrow check:** track ownership states (`Owned`, `Moved`, `Freed`), non-lexical borrow lifetimes, and static edge-inserted drops (zero drop flags).
+6. **Unsafe-boundary check:** verify that raw pointer dereferences, foreign C calls, untagged union reads, `var` globals, and `goto` appear only inside `unsafe`.
+7. **Proof and contract check:** discharge `requires`/`ensures` and `theorem` obligations (`by proof`, `by test`, `by assume`), and enforce the `--require` gate.
+8. **C99 emission:** lower the unit to portable C99 (`FILE.c`) and write its interface (`FILE.sci`).
+
+By default, emitted C99 contains `#line N "file.sc"` directives so `gdb`, `lldb`, and C compiler diagnostics point directly at `.sc` lines. Pass `--no-line-directives` to omit them, and pipe stack traces through `safec --demangle` to turn mangled C names back into SafeC paths.
+
+## 1.6 Exercises
+
+1. Modify `fahr.sc` to print the table in reverse order (from `300` down to `0`) and to use `f64` arithmetic so fractional Celsius temperatures are preserved.
+2. In `sum_slice.sc`, change `sum_slice` to return `Option(i32)` using `acc.checked_add(x)` so overflow returns `None` instead of wrapping.
+3. Extend `word_count.sc` to return a tuple `(usize, usize, usize)` containing `(lines, words, bytes)` — like Unix `wc`.
+4. Compile `hello.sc` with `safec compile --emit-c` and inspect the generated `.c` file to see how `str`, `main`, and `#line` directives lower to C99.
+
+---
+[Index](index.md) | [Next: Chapter 2. Types, Operators, and Expressions →](ch02-types-and-expressions.md)

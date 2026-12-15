@@ -1,0 +1,14 @@
+[book]
+title = "The SafeC Programming Language"
+authors = ["SafeC Contributors"]
+language = "en"
+src = "."
+
+[build]
+build-dir = "../build/book"
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "ayu"
+git-repository-url = ""

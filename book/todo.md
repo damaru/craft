@@ -11,7 +11,11 @@
 - [x] Chapter 8: `book/ch08-generics-and-traits.md` + `book/examples/ch-08/*.sc`
 - [x] Chapter 9: `book/ch09-metaprogramming.md` + `book/examples/ch-09/*.sc`
 - [x] Chapter 10: `book/ch10-laws-and-proofs.md` + `book/examples/ch-10/*.sc`
+- [x] Chapter 10.1: `book/ch10.1-laws-and-proofs.md` + `book/examples/ch-10.1/*.sc`
 - [x] Chapter 11: `book/ch11-concurrency.md` + `book/examples/ch-11/*.sc`
 - [x] Chapter 12: `book/ch12-unsafe-ffi-and-dynamic.md` + `book/examples/ch-12/*.sc`
 - [x] Retired-syntax lint verification across all `book/examples/ch-*/*.sc`
-- [x] Chapters 7-12 aligned with the standard-library specs (`spec/lib/*.md`): module homes and imports (`std/rw`, `std/fs`, `std/errobj`, `std/error`, `std/atomic`, `std/sync`, `std/dyn`, `std/meta`, `std/derive`, `std/induct`), `Vec.len()`, `Task` join/cancel results, `select` arms, array literals, `raw_ptr` on a place
+- [x] Chapters 7-12 aligned with the standard-library specs (`spec/lib/*.md`)
+- [x] Expanded Chapters 1-12 in K&R style with pitfalls, error codes, exercises, and prev/next navigation; deduplicated Chapter 10.1
+- [x] Appendices A (CLI & Tooling), B (Standard Library Tour), and C (Compiler Error Reference)
+- [x] Book verification script (`book/verify.sh`) and mdBook configuration (`book/book.toml`, `book/SUMMARY.md`)

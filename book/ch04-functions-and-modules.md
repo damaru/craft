@@ -1,12 +1,12 @@
 # Chapter 4. Functions, Methods, and Modules
 
-Functions in SafeC follow C's call-by-value semantics, methods are syntactic sugar for qualified calls without `impl` blocks, private functions participate in Hindley-Milner type inference, closures make their captures and allocation explicit, and every file is a module.
+Functions in SafeC use C's call-by-value semantics, methods are qualified functions with explicit `self` receivers (no `impl` blocks), private functions participate in Hindley-Milner type inference, closures make every capture and heap allocation explicit, and every `.sc` file is a module.
 
 ## 4.1 Functions and `var` Parameters
 
-Parameters are immutable by default. Prefixing a parameter with `var` makes the local binding mutable inside the callee without affecting the caller (`book/examples/ch-04/inference.sc`):
+Parameters are **immutable by default**. Prefixing a parameter with `var` makes the local parameter binding mutable inside the callee without mutating the caller's variable (`book/examples/ch-04/inference.sc`):
 
-```
+```safec
 fn add(a, b) {
     return a + b;
 }
@@ -27,19 +27,28 @@ fn main() -> i32 {
 }
 ```
 
-## 4.2 Type Inference
+When a function actually needs to mutate the caller's value, it takes an exclusive borrow (`x: ^i32` / `x: mut(a, i32)`) instead of `var x: i32` (Chapter 5).
+
+Functions that return no value write `-> void`. Unlike C, a non-`void` function must return a value along every reachable path; falling off the end of a non-`void` function is a compile error.
+
+## 4.2 Hindley-Milner Type Inference
 
 SafeC runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipeline (`spec/type-inference.md`):
 
-- **Local bindings** (`var x = e;`, `const x = e;`) infer bidirectionally from `e` and subsequent uses in the body.
-- **Private `fn` declarations** (such as `add` above) may omit parameter and return types. Each distinct call site (`add(10, 20)` for `i32`, `add(1.5, 2.5)` for `f64`) monomorphises the function to a concrete C99 implementation.
-- **Boundaries require explicit types:** `pub fn`, `pub` methods, `extern "C"`, `theorem`/`law`, `comptime fn` proof defs, and struct/enum fields must always write explicit types.
+- **Local bindings** (`const x = e;`, `var x = e;`) infer bidirectionally from both the initializer and how `x` is used later in the block.
+- **Private functions** (such as `add(a, b)` above) may omit parameter and return types. SafeC generalizes the inferred scheme and monomorphises each distinct call site (`add(10, 20)` for `i32`, `add(1.5, 2.5)` for `f64`) into a concrete C99 function.
+- **Explicit boundaries:** to keep interfaces readable, checkable in isolation, and fast to compile, **explicit types are required** on:
+  - `pub fn` and `pub` methods;
+  - `extern "C"` declarations;
+  - `struct` and `enum` fields;
+  - `theorem`/`law` and `comptime fn` proof definitions.
+- **Inference limits:** inference never silently guesses an ownership or borrow mode (**E305**), never allows an infinite recursive type (**E312**), and asks for an annotation whenever a type remains unconstrained (**E311**).
 
 ## 4.3 Methods
 
-A method is a function whose name is qualified by its type (`Type.name`) and whose first parameter is named `self` with an explicit receiver mode: `self: &T` (shared borrow), `self: ^T` (exclusive borrow), or `self: T` (by value) (`book/examples/ch-04/methods.sc`):
+A method is an ordinary function whose name is qualified by its receiver type (`Type.name`) and whose first parameter is named `self` with an explicit receiver mode (`book/examples/ch-04/methods.sc`):
 
-```
+```safec
 pub struct Circle {
     pub r: f64,
 }
@@ -61,25 +70,35 @@ fn main() -> i32 {
 }
 ```
 
-- `c.area()` is sugar for `Circle.area(&c)`, and `c.scale(3.0)` is sugar for `Circle.scale(^c, 3.0)`.
-- Calling a `self: ^T` method on a `const` binding, a `const own(T)`, a `ref(T)`, or a `gc(T)` is a compile error.
-- Methods must be declared in the unit that declares their type, and a method name may not clash with any field of its struct.
-- In C99 output, a method lowers to `TypeName_method`.
-
-## 4.4 Closures
-
-SafeC has four closure forms; none allocates on the heap silently:
-
-| Type | Sugar | Environment |
+| Receiver | Meaning | Valid on |
 |---|---|---|
-| `ref(a, (A) -> R)` | `&((A) -> R)` | Stack-allocated, non-escaping, shared captures |
-| `mut(a, (A) -> R)` | `^((A) -> R)` | Stack-allocated, non-escaping, exclusive captures |
-| `own((A) -> R)` | — | Heap-allocated via `box(...)`, moves captures |
-| `gc((A) -> R)` | — | GC-allocated via `gc.new(...)`, moves captures |
+| `self: &T` (`ref(a, T)`) | Shared read-only borrow | `const`, `var`, `&T`, `^T`, `own(T)`, `gc(T)` |
+| `self: ^T` (`mut(a, T)`) | Exclusive mutable borrow | `var`, `var own(T)`, `^T` only |
+| `self: T` | By-value (copies if `Copy`, moves if owner) | Any owned value |
 
-Captures are listed explicitly with `use [&x, ^y]` (`book/examples/ch-04/closures.sc`):
+Method rules to remember:
 
-```
+- **Method sugar:** `c.area()` desugars to `Circle.area(&c)`, and `c.scale(3.0)` desugars to `Circle.scale(^c, 3.0)`. Both forms are interchangeable; the qualified form is especially clear when passing a method as a function value.
+- **Associated functions:** a function named `Type.new(...)` without a `self` parameter is an associated function, called as `Type.new(...)`.
+- **Deep `const`:** calling a `self: ^T` method on a `const` binding, a `const own(T)`, a `ref(T)`, or a `gc(T)` is rejected (**E003**).
+- **Coherence & layout:** methods must be declared in the same unit as their type (**E507**), and a method name may not collide with any field of its struct. A type that satisfies `Deref` (such as a lock guard) may not declare `self` methods (**E321**), preventing method-resolution ambiguity with the inner type.
+- **C99 lowering:** `Circle.area` lowers to a mangled C function name (unmangled via `safec --demangle`).
+
+## 4.4 Closures and Function Values
+
+SafeC distinguishes plain function pointers from closures that capture outer bindings. There are **no hidden heap allocations** — every closure's storage and capture mode is visible in its type:
+
+| Type | Sugar | Environment storage | Captures allowed |
+|---|---|---|---|
+| `(A) -> R` | — | None (plain C function pointer) | None (capture-free only) |
+| `ref(a, (A) -> R)` | `&((A) -> R)` | Stack, non-escaping | Shared borrows (`&x`) |
+| `mut(a, (A) -> R)` | `^((A) -> R)` | Stack, non-escaping | Shared or exclusive borrows (`&x`, `^y`) |
+| `own((A) -> R)` | — | Heap via `box(...)` | Moves owned values (no borrows; **E014**) |
+| `gc((A) -> R)` | — | GC heap via `gc.new(...)` | Moves values (no borrows; **E014**) |
+
+Captures are always listed explicitly in `use [...]` (`book/examples/ch-04/closures.sc`):
+
+```safec
 fn apply_each(xs: []i32, f: ^((i32) -> void)) -> void {
     for x in xs {
         f(x);
@@ -97,12 +116,33 @@ fn main() -> i32 {
 }
 ```
 
-Because `acc` holds a `Mut` loan on `sum`, `sum` cannot be read or mutated directly until `acc`'s last use (`apply_each`) finishes. Capture-free function literals have plain function-pointer type `(A) -> R`.
+Key closure rules:
 
-## 4.5 Modules and Visibility
+- **Explicit capture list:** referencing an outer variable not named in `use [...]`, or writing `^x` inside a shared stack closure, is error **E018**.
+- **Borrow-checked captures:** `acc` holds a `Mut` loan on `sum` until `acc`'s last use (`apply_each`). Reading or modifying `sum` while `acc` is still live is **E001**, and letting a stack closure outlive a captured variable is **E014**.
+- **Function pointers stay thin:** passing a capturing closure where a plain C-compatible function pointer `(A) -> R` is expected is error **E016**. Capture-free literals `(x: i32) -> i32 => x + 1` have type `(i32) -> i32` and pass directly to C callbacks.
 
-Every `.sc` file is a separate unit. Top-level items and struct fields are **private by default**; `pub` exposes them to importers and gives `pub` functions and methods external C99 linkage (private items lower to `static`).
+## 4.5 Modules, Imports, and Visibility
 
-- `use io = include(std/io.sc);` imports the `pub` items of `std/io.sc` under the qualifier `io`. Standard-library modules are always named in this bare form, with the `.sc` extension and no quotes (the quoted form searches the including file's directory first and could pick up a local `std/io.sc`); `include(std/io.sc);` without `use` brings the names in unqualified.
-- `include("file.sc");` brings the `pub` items of one of your own files directly into scope.
-- Including the same canonical file multiple times loads it once; cyclic type/value imports are a compile error.
+Every `.sc` file is both a module and a compilation unit with its own compiled interface (`.sci`).
+
+- **Private by default:** top-level functions, types, constants, and struct fields are private to their file. Accessing a private item or field from another file is error **E204**. Marking an item `pub` exports it in the unit's interface and gives `pub` functions external C99 linkage (private functions lower to C `static`).
+- **Standard-library imports (bare form):**
+  - `use io = include(std/io.sc);` imports `std/io.sc`'s `pub` items under the qualifier `io`.
+  - `include(std/io.sc);` brings `pub` items directly into scope unqualified (a collision between two unqualified imports is **E203**).
+  - Always use the bare form (no quotes, with `.sc`) for standard library and `-I` wrapper modules.
+- **Project-file imports (quoted form):**
+  - `use math = include("math.sc");` or `include("math.sc");` searches the current file's directory first.
+- **Qualified C headers:** `use c = cinclude(stdlib.h);` namespaces C declarations so C names that collide with SafeC prelude names (such as `c.free`) stay reachable without ambiguity.
+- **Deduplication and cycles:** including the same canonical file multiple times loads and compiles it once. Import cycles are rejected with **E202**, naming the cycle.
+- **Qualifiers cannot be shadowed:** a `use` qualifier shares the unit's namespace with locals and items (**E201**), and user items may not reuse prelude names (**E209**).
+
+## 4.6 Exercises
+
+1. Add a `Circle.circumference(self: &Circle) -> f64` method and a `Circle.unit() -> Circle` associated function to `methods.sc`.
+2. Try passing `acc` from `closures.sc` to a helper `fn run_ptr(f: (i32) -> void) -> void`. Which error code is reported and why?
+3. Write a private generic-by-inference helper `fn min_val(a, b)` and call it with both `i32` and `f64`. Then add `pub` to `min_val` and observe why explicit types are required at module boundaries.
+4. Split `methods.sc` into two files: `geom.sc` (declaring `pub struct Circle` and its methods) and `main.sc` (importing it via `use geom = include("geom.sc");`).
+
+---
+[← Chapter 3. Control Flow and Pattern Matching](ch03-control-flow.md) | [Index](index.md) | [Next: Chapter 5. Ownership, Borrowing, and Lifetimes →](ch05-ownership-and-borrowing.md)
