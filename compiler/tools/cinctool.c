@@ -10,7 +10,7 @@
    The header is preprocessed through cinc_pp.c (which goes through M6's
    cc_run), lexed by cdecl_lex.c, parsed into declarations by cdecl_parse_*,
    its enumerator and array-bound expressions evaluated by cdecl_ice.c, its
-   types sized by cdecl_types.c and mapped to HirTy by cmap_typypes.c.
+   types sized by cdecl_types.c and mapped to HirTy by cmap_types.c.
 
    Every reader refusal is reported: the parse's CSkip list (with the kind and
    the reason the reader recorded) and a declaration the mapping refuses are
@@ -560,7 +560,7 @@ static void split_header(const char *arg, char **header, const char **dir, bool 
     if (slash) {
         size_t dn = (size_t)(slash - arg);
 
-        *keep_dir = xmalloc(dn + 1);
+        *keep_dir = xmalloc(dn + 2);
         if (dn == 0) {
             strcpy(*keep_dir, "/");
         } else {
@@ -632,24 +632,25 @@ int main(int argc, char **argv) {
             no_macros = true;
         } else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
             usage();
-            return 0;
+            rc = 0;
+            goto out_args;
         } else if (strcmp(a, "-I") == 0) {
-            if (++i >= argc) { usage(); return 2; }
+            if (++i >= argc) { usage(); rc = 2; goto out_args; }
             incs[ninc++] = argv[i];
         } else if (strncmp(a, "-I", 2) == 0) {
             incs[ninc++] = a + 2;
         } else if (strcmp(a, "-D") == 0) {
-            if (++i >= argc) { usage(); return 2; }
+            if (++i >= argc) { usage(); rc = 2; goto out_args; }
             defs[ndef++] = argv[i];
         } else if (strncmp(a, "-D", 2) == 0) {
             defs[ndef++] = a + 2;
         } else if (strcmp(a, "-U") == 0) {
-            if (++i >= argc) { usage(); return 2; }
+            if (++i >= argc) { usage(); rc = 2; goto out_args; }
             undefs[nundef++] = argv[i];
         } else if (strncmp(a, "-U", 2) == 0) {
             undefs[nundef++] = a + 2;
         } else if (strcmp(a, "--cc") == 0) {
-            if (++i >= argc) { usage(); return 2; }
+            if (++i >= argc) { usage(); rc = 2; goto out_args; }
             cc = argv[i];
         } else if (strncmp(a, "--cc=", 5) == 0) {
             cc = a + 5;
@@ -664,18 +665,21 @@ int main(int argc, char **argv) {
         } else if (a[0] == '-' && a[1]) {
             fprintf(stderr, "cinctool: unknown option %s\n", a);
             usage();
-            return 2;
+            rc = 2;
+            goto out_args;
         } else if (!file_arg) {
             file_arg = a;
         } else {
             fprintf(stderr, "cinctool: more than one header given: %s\n", a);
             usage();
-            return 2;
+            rc = 2;
+            goto out_args;
         }
     }
     if (!file_arg) {
         usage();
-        return 2;
+        rc = 2;
+        goto out_args;
     }
     if (!cc || !*cc) {
         const char *e = getenv("CC");
@@ -711,10 +715,8 @@ int main(int argc, char **argv) {
     if (pst != CPP_OK) {
         fprintf(stderr, "cinctool: %s: preprocessing failed: %s\n", file_arg,
                 err[0] ? err : "no detail");
-        cpp_result_free(&r);
-        sema_free(s);
-        arena_free(ar);
-        return 2;
+        rc = 2;
+        goto out_full;
     }
     if (dump_text)
         fputs(r.text ? r.text : "", stdout);
@@ -1001,7 +1003,7 @@ int main(int argc, char **argv) {
         fprintf(stderr,
                 "cinctool: %s: decls=%u shown=%u var=%u func=%u typedef=%u tag=%u "
                 "enumconst=%u static_assert=%u mapped=%u opaque=%u untranslatable=%u "
-                "layout_ok=%u layout_none=%u skips=%u shown=%u macros=%u ice=%u "
+                "layout_ok=%u layout_none=%u skips=%u skips_shown=%u macros=%u ice=%u "
                 "macro_skipped=%u "
                 "truncated=%s time_ms=%llu\n",
                 file_arg, cnt.decls, cnt.shown, cnt.nvar, cnt.nfunc, cnt.ntypedef, cnt.ntag,
@@ -1010,6 +1012,7 @@ int main(int argc, char **argv) {
                 cnt.macro_skip, cnt.truncated ? "yes" : "no", (unsigned long long)ms);
     }
 
+out_full:
     cpp_result_free(&r);
     for (uint32_t i = 0; i < mc.ndefs; i++)
         free(mc.defs[i].name);
@@ -1018,6 +1021,7 @@ int main(int argc, char **argv) {
     arena_free(ar);
     free(header);
     free(keep_dir);
+out_args:
     free(incs);
     free(defs);
     free(undefs);
