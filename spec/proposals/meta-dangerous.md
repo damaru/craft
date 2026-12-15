@@ -1,6 +1,8 @@
 # Proposal: `meta.parse` and `meta.eval`
 
-Status: **Draft (proposal, not adopted)**
+Status: **Adopted (ISS-218)**
+
+Adopted with these deviations, verified against the tree at adoption: `Cat` already existed in `std/meta` (ten variants mirroring the compiler's `ParseCat`), so `parse` supports its five single-fragment variants (`Expr`, `Type`, `Stmt`, `Item`, `Pattern`) and refuses the other five with E605; `CV_ENUM` construction and unit-keyed intrinsic dispatch were already in place, so Choice A stands and E615 stays unused; the specification of both facilities lives in `spec/lib/meta.md` §5.11 because §5.9 of this tree is `meta.type_of` (Q199); `--ct-eval-depth` defaults to 32 and `--ct-nodes` to four times the fuel budget.
 Amends: `spec/lib/meta.md` §3 (types), §5 (new §5.9), §6 (errors), §7 (safety), §10 (open questions); `spec/language.md` §3.2 (evaluation, fuel, determinism), §3.5 (tokens, result kinds, hygiene, positions), §15.2 (diagnostic codes).
 
 `spec/grammar.md` is **not** amended: the surface syntax does not change. Both facilities are ordinary intrinsic declarations in a compiler-provided unit (`spec/language.md` §3.1, Q147), like `meta.concat`. `spec/errors.md` is **not** amended either; that document models run-time errors and `setjmp`, not the compiler diagnostic table, which lives in `spec/language.md` §15.2.
