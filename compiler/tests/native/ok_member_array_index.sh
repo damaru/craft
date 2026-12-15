@@ -12,8 +12,9 @@
 # `sub` now delegates a def-less HX_QUAL and an HX_MEMBER to ex_struct, the
 # member renderer, so `s.a[i]` lowers to `((l_s).a)[check]` and the assignment
 # `s.a[2] = 9` lowers through the same place.  The fixture covers a field, a
-# nested field, a field reached through a raw pointer inside `unsafe`, and a
-# write to a field element.  The C is compiled with gcc and clang under
+# nested field, a field reached through an explicit raw-pointer dereference
+# (`(*p).a[3]`, ISS-216: a raw pointer never auto-dereferences), and a write
+# to a field element.  The C is compiled with gcc and clang under
 # -Wpedantic -Werror and the program exits 21 = 2 + 6 + 4 + 9.
 set -eu
 
@@ -38,7 +39,7 @@ struct S { inner: In, a: [4]i32 }
 fn main() -> i32 {
     var s: S = S { inner: In { a: [5, 6], k: 7 }, a: [1, 2, 3, 4] };
     var p: ptr S = (&s) as ptr S;
-    var v: i32 = unsafe { p.a[3] };
+    var v: i32 = unsafe { (*p).a[3] };
     s.a[2] = 9;
     return s.a[1] + s.inner.a[1] + v + s.a[2];
 }
@@ -67,8 +68,8 @@ if [ -f "$C" ]; then
         bad "no nested member-array index in the emitted C"
         grep -n 'inner' "$C" >&2 || true
     fi
-    if grep -qF '(l_p)->a)[sc_H5indexGP3i32E' "$C"; then
-        pass "a field array of a pointer base indexes through ->"
+    if grep -qF '((*(l_p))).a)[sc_H5indexGP3i32E' "$C"; then
+        pass "a field array of an explicit raw deref indexes through the member place"
     else
         bad "no pointer-member array index in the emitted C"
         grep -n 'l_p' "$C" >&2 || true

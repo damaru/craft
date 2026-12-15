@@ -186,15 +186,18 @@ C pointer operations are kept but constrained.
 - **FR-11.2** `*p` requires `p` to be a live owner or borrow. Dereferencing a raw pointer is an error outside an `unsafe` block.
 - **FR-11.3** Assigning an owner moves it (FR-7.1).
 - **FR-11.4** `free(p)` requires `p` to be a live `own(T)`. Calling it on a borrow, a raw pointer or a `gc` value is an error (E012).
-- **FR-11.5** Pointer arithmetic is allowed only on raw pointers `ptr(T)` and only inside `unsafe`. Borrows have no pointer arithmetic; sub-ranges of arrays and slices are taken by range indexing (FR-23.4) (spec/language.md §7.3).
+- **FR-11.5** Pointer arithmetic is allowed only on raw pointers `ptr(T)` and only inside `unsafe` (including `p[i]`, which denotes `*(p + i)`). Borrows have no pointer arithmetic; sub-ranges of arrays and slices are taken by range indexing (FR-23.4) (spec/language.md §7.3).
 - **FR-11.6** A raw pointer may be used for legacy patterns. Converting it to a checked borrow requires an explicit `unsafe` operation.
-- **FR-11.7** Field access and indexing auto-dereference through `own`, `ref` and `mut` (spec/language.md §7.2). Through `ptr(T)` they apply only inside `unsafe`.
+- **FR-11.7** Field access and indexing auto-dereference through `own`, `ref` and `mut` (spec/language.md §7.2). A raw `ptr(T)` never auto-dereferences: field access and method calls require an explicit `(*p)`; raw indexing `p[i]` is allowed only inside `unsafe` and denotes `*(p + i)` (FR-11.5).
 - **FR-11.8** Borrow expressions: `&x` is a shared borrow of the place `x`, and `^x` is an exclusive borrow of it. The operator states the mode; no context infers it. A conversion with `as` never changes a borrow's mode (Q26, Q27).
 
 Acceptance:
 - **AC-11.1** `*p` on a moved owner is rejected. `free(p)` on a borrow is rejected with E012. `p + 1` on a borrow is rejected, and on a `ptr(T)` outside `unsafe` is rejected.
 - **AC-11.2** Converting a raw pointer to a borrow outside `unsafe` is rejected.
 - **AC-11.3** `const b: ref(_, Chunk) = &c;` is shared; `zero_first(^c)` with `zero_first(c: mut(_, Chunk))` is exclusive; passing `&c` where `mut` is expected is an error.
+- **AC-11.x** `p.f` and `p.m()` on `p: ptr(T)` are rejected, inside and outside `unsafe`; `(*p).f` and `(*p).m()` are accepted inside `unsafe` and rejected outside with E400.
+- **AC-11.y** `p[i]` and `p[i] = e` on `ptr(T)` are accepted inside `unsafe` and rejected outside with E400; `p[i]` on `ptr const T` rejects a write with E003; `p[i]` on `ptr(void)` or a function-pointer type is rejected with E300.
+- **AC-11.z** `p.x` error diagnostic names the explicit fix `(*p).x` (or `p[0].x`); it must not merely report a missing field on the pointer type.
 
 ### REQ-12: Allocation mechanisms
 
@@ -418,7 +421,7 @@ Acceptance:
 - **FR-24.1** The entry point is `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`. The lifetime of argv is inferred, not declared.
 - **FR-24.2** External functions are declared one per function with `unsafe fn name(...) -> R;`, or grouped with `extern "C" { ... }`. Both forms are unsafe to call (FR-9.4). Foreign signatures use C-ABI types (`c_int`, `usize`, `ptr(const(c_char))`, …) that match the real C declaration (language §13.3, Q64).
 - **FR-24.3** Builtins: `box(expr)`, `box_zeroed(T)`, their non-aborting `try_` forms, `free(p)`, and `raw_ptr(place)` are prelude functions. `len` is a read-only `.len` field on slices, arrays and strings.
-- **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; through `ptr` only inside `unsafe` (FR-11.7).
+- **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; a raw `ptr(T)` never auto-dereferences: field access and method calls require an explicit `(*p)`, and raw indexing `p[i]` is allowed only inside `unsafe` and denotes `*(p + i)` (FR-11.7, FR-11.5).
 - **FR-24.5** A `mut` borrow is passed where a `ref` is expected only by an explicit `&` of the place.
 - **FR-24.6** `&&` and `||` are short-circuit on bool, with C's precedence (`&&` binds tighter).
 - **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` requirement (language §8.5, Q85); C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
@@ -542,7 +545,7 @@ Resolved questions are listed in Appendix A.
 | REQ-8 | borrow-checker.md 10.3, 10.7; language.md 9.8; control-flow.md 1 | AC-8.1 to AC-8.3 |
 | REQ-9 | language.md 6.4, 12, 14 | AC-9.1, AC-9.2 |
 | REQ-10 | language.md 9.3; borrow-checker.md 10.6 | AC-10.1 to AC-10.3 |
-| REQ-11 | language.md 4.2, 7.2, 7.3 | AC-11.1 to AC-11.3 |
+| REQ-11 | language.md 4.2, 7.2, 7.3 | AC-11.1 to AC-11.3, AC-11.x to AC-11.z |
 | REQ-12 | language.md 6.1, 11; memory.md 1 | AC-12.1 to AC-12.8 |
 | REQ-13 | language.md 4.6, 7.6, 9.5, 9.6 | AC-13.1 to AC-13.3 |
 | REQ-14 | language.md 8.4; control-flow.md 2 | AC-14.1 to AC-14.3 |

@@ -42,7 +42,7 @@ typedef enum BorrowOrigin {
 } BorrowOrigin;
 
 /* HK_INDEX_BI base form. */
-typedef enum IndexBase { IB_ARRAY, IB_SLICE, IB_STR } IndexBase;
+typedef enum IndexBase { IB_ARRAY, IB_SLICE, IB_STR, IB_PTR } IndexBase;
 
 /* HK_TEMP owner-temporary scope of §7.5. */
 typedef enum TempScope { TMP_STMT, TMP_COND, TMP_MATCH, TMP_FOR } TempScope;

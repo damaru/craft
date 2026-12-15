@@ -8,19 +8,24 @@
 
 /* M3d D02: the one auto-deref resolution order of Q155 (language.md §7.2).
 
-   An operand is first taken at its own type; if that is a built-in wrapper
-   (ref/mut/own/gc/ptr, or an array seen as a slice) the wrapper is stripped,
-   and at an ADT that satisfies the prelude `Deref(T, U)` the single user step
-   to `U` is taken, after which the built-in steps of `U` follow.  The user
-   step is taken at most once per lookup, so `Deref` never chains; callers
-   that want a second level write `*`.  `AutoDeref` reports the resolved type
-   and the steps from the operand type to it, and `user` records that the one
-   permitted Deref step was used.
+  An operand is first taken at its own type; if that is a built-in wrapper
+  (ref/mut/own/gc, or an array seen as a slice) the wrapper is stripped, and
+  at an ADT that satisfies the prelude `Deref(T, U)` the single user step to
+  `U` is taken, after which the built-in steps of `U` follow.  The user step
+  is taken at most once per lookup, so `Deref` never chains; callers that
+  want a second level write `*`.  `AutoDeref` reports the resolved type and
+  the steps from the operand type to it, and `user` records that the one
+  permitted Deref step was used.
 
-   The recorded steps distinguish them: an array-to-slice view is ADJ_VIEW, a
-   built-in wrapper deref is ADJ_DEREF, and the requirement call is
-   ADJ_USER_DEREF.  `user` still records that the one permitted Deref step was
-   used. */
+  A raw `ptr(T)` is not a built-in step (ISS-216, language.md §7.2): field
+  access and method calls through a raw pointer require an explicit `*`
+  (`(*p).f`, `(*p).m()`), and raw indexing `p[i]` is the built-in rule of
+  index.c.
+
+  The recorded steps distinguish them: an array-to-slice view is ADJ_VIEW, a
+  built-in wrapper deref is ADJ_DEREF, and the requirement call is
+  ADJ_USER_DEREF.  `user` still records that the one permitted Deref step was
+  used. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -40,7 +45,6 @@ static AdjStep builtin_step(Tc *tc, const Type *t, PlaceCx cx,
     case TY_MUT:
     case TY_OWN:
     case TY_GC:
-    case TY_PTR:
         *out = ty_prune(t->elem);
         return ADJ_DEREF;
     case TY_ARRAY:
@@ -163,6 +167,15 @@ bool tc_place_mutable(const HirExpr *e) {
         return !is_method_value(e) && !base_shared(e) && tc_place_mutable(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
+        /* A raw-pointer index `p[i]` is the place `*(p + i)`: its mutability
+           is the pointee's, exactly as for `*p`, not the binding's (ISS-216). */
+        {
+            const Type *t = e->a ? ty_prune(e->a->ty) : NULL;
+
+            if (t && t->kind == TY_PTR)
+                return !(t->elem && ty_prune(t->elem)->kind == TY_CONST);
+        }
+        return !base_shared(e) && tc_place_mutable(e->a);
     case HK_FIELD_TUPLE:
         return !base_shared(e) && tc_place_mutable(e->a);
     case HX_DEREF:

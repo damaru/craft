@@ -5,8 +5,8 @@ struct S { x: i32 }
 fn f(p: ptr(S)) -> i32 {
     var v: i32 = 0;
     unsafe {
-        v = p.x;
-        v = v + p.x;
+        v = (*p).x;
+        v = v + (*p).x;
     }
     return v;
 }

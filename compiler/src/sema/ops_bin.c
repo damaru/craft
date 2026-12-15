@@ -294,11 +294,34 @@ static const Type *logic_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     return e->ty = ty_prim(tc->tctx, P_BOOL);
 }
 
+/* A pointee type of known size (§7.3): `ptr(void)` and a pointer to a
+   function type are not valid pointer-arithmetic operands (E300); `const(T)`
+   is peeled first. */
+static bool ptr_pointee_sized(const Type *ptr) {
+    const Type *el = ptr ? ty_prune(ptr->elem) : NULL;
+
+    if (el && el->kind == TY_CONST)
+        el = ty_prune(el->elem);
+    if (!el)
+        return false;
+    if (el->kind == TY_FN)
+        return false;
+    return !(el->kind == TY_PRIM && el->prim == P_VOID);
+}
+
 static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     const Type *lt = ty_prune(l), *res;
 
     if (lt && lt->kind == TY_PTR) {
         if ((e->op == BIN_ADD || e->op == BIN_SUB) && int_like(r)) {
+            if (!ptr_pointee_sized(lt)) {
+                char ts[192];
+
+                ty_str_buf(tc->tctx, lt, ts, sizeof ts);
+                return e->ty = tc_err(tc, e->pos, E_300,
+                                      "pointer arithmetic requires a pointee "
+                                      "type of known size, found '%s'", ts);
+            }
             e->flags2 |= F2_NEEDS_UNSAFE;
             return e->ty = l;
         }

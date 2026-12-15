@@ -187,6 +187,7 @@ static const char *ibase_sym(IndexBase b) {
     case IB_ARRAY: return "array";
     case IB_SLICE: return "slice";
     case IB_STR: return "str";
+    case IB_PTR: return "ptr";
     }
     return "?";
 }

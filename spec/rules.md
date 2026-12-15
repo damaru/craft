@@ -907,7 +907,7 @@ Findings applied in `spec/language.md`:
 62. [I18] §8.4: `default` is required in every `match`, including when every variant is listed.
 63. [I19] §9.8: the `where` TBD is removed; run-time generics stay TBD.
 64. [I20] §11.2 uses `calloc` only.
-65. [I21] §7.2: auto-dereference names borrows and `own`; raw `ptr` stays under `unsafe`.
+65. [I21] §7.2: auto-dereference names borrows and `own` (not raw `ptr`); raw pointer projection requires explicit `*`, raw `p[i]` requires `unsafe`.
 66. [I22] the Q35 decisions are stated in §4.3, §4.4 and §13.3.
 67. [I23] Annex C: `cinclude` item, `~`, optional `const` type, borrow sugar; `x as T` has its own row in §7.1; the annex is stated to cover `cat.sc` only.
 68. [S1] Annex B: settled items removed.

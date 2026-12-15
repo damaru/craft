@@ -77,6 +77,11 @@ static const Type *err_const_ptr(Tc *tc, Pos at) {
     return tc_err(tc, at, E_003, "cannot write through a 'ptr(const(T))'");
 }
 
+static const Type *err_ptr_unsafe(Tc *tc, Pos at) {
+    return tc_err(tc, at, E_400,
+                  "a write through a raw pointer requires `unsafe`");
+}
+
 static const Type *no_compound(Tc *tc, Pos at, const Type *T, const Type *K) {
     char ts[192], ks[192];
 
@@ -146,7 +151,15 @@ static bool base_write(Tc *tc, const HirExpr *base, Pos at) {
             (void)err_const_ptr(tc, at);
             return false;
         }
-        return place_write(tc, base, at);
+        /* A write through `p[i]` (ISS-216) lands in the pointee, not in the
+           binding that holds the pointer, so it does not require `var p`;
+           what it requires is `unsafe` (§12.3), reported here only if the
+           index rule of index.c did not already do so. */
+        if (!tc->in_unsafe) {
+            (void)err_ptr_unsafe(tc, at);
+            return false;
+        }
+        return true;
     case TY_OWN:
         return place_write(tc, base, at);
     case TY_MUT:

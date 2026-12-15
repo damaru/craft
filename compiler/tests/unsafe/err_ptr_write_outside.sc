@@ -1,5 +1,5 @@
 // expect: E400 line 10 col 5
-// expect: E400 line 14 col 6
+// expect: E200 line 14 col 6
 // q: Q83 Q120
 // The accept cases must not become a hole: the same write outside `unsafe` is
 // still rejected, with E400 (an unsafe operation outside an `unsafe` block,
