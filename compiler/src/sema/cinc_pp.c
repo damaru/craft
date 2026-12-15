@@ -15,10 +15,13 @@
                       difference is the macro set the header itself defines;
                       the hash of the predefined dump is the macro-set hash the
                       interface records (Requirement 33, Q158).
-     3. macro probe   one generated file with `SC_STR(name)` per object-like
-                      macro.  `SC_STR` is the two-level stringify idiom, so the
-                      result is the *fully expanded* body as a C string literal,
-                      which is what Q67 decides an integer or string macro on.
+    3. macro probe   one generated file with a marker token
+                      `SC_CINC_PROBE_<i>` before `SC_STR(name)` for each
+                      object-like macro.  `SC_STR` is the two-level stringify
+                      idiom, so the result is the *fully expanded* body as a C
+                      string literal, which is what Q67 decides an integer or
+                      string macro on; the marker names the macro slot so a
+                      missing or odd expansion cannot shift another one.
 
    Deliberately not here: deciding what a macro means (cmacro.c, f10) and what
    the declarations are (cdecl_parse_*).  Nor a probe of the compiler's
@@ -36,6 +39,7 @@
 #include <unistd.h>
 
 #include "base/hash.h"
+#include "base/strbuf.h"
 #include "driver/ccdrv.h"
 
 /* --------------------------------------------------------------- plumbing */
@@ -357,8 +361,10 @@ static size_t line_len(const char *body) {
     return n;
 }
 
-/* The body `base` gives NAME, or NULL when base does not define it. */
-static const char *base_body(const char *base, const char *name, size_t nlen) {
+/* The dump line `base` gives NAME, or NULL when base does not define it.
+   A function-like definition has `(` immediately after the name, so the
+   name ends there rather than at a blank. */
+static const char *base_line(const char *base, const char *name, size_t nlen) {
     const char *p = base;
 
     while (p && *p) {
@@ -367,13 +373,9 @@ static const char *base_body(const char *base, const char *name, size_t nlen) {
         if (strncmp(p, "#define ", 8) == 0 && strncmp(p + 8, name, nlen) == 0) {
             char after = p[8 + nlen];
 
-            if (after == ' ' || after == '\t' || after == '\n' || after == 0) {
-                const char *b = p + 8 + nlen;
-
-                while (is_ws((unsigned char)*b))
-                    b++;
-                return b;
-            }
+            if (after == ' ' || after == '\t' || after == '\n' || after == 0 ||
+                after == '(' || after == '\r')
+                return p;
         }
         if (!e)
             break;
@@ -401,12 +403,24 @@ void cinc_macros(const char *dump, const char *base_dump, Interner *in, CMacroSe
 
             parse_define(p, &name, &nlen, &body, &fn, &np);
             if (nlen) {
-                const char *was = base_dump ? base_body(base_dump, name, nlen) : NULL;
+                const char *was = base_dump ? base_line(base_dump, name, nlen) : NULL;
                 bool same = false;
 
-                if (was && !fn)
-                    same = line_len(was) == line_len(body) &&
-                           memcmp(was, body, line_len(body)) == 0;
+                if (was) {
+                    const char *bname, *bbody;
+                    size_t bnlen;
+                    bool bfn;
+                    uint32_t bnp;
+
+                    parse_define(was, &bname, &bnlen, &bbody, &bfn, &bnp);
+                    /* A function-like predefined macro is subtracted on the
+                       same grounds as an object-like one: same shape, same
+                       parameter count, same replacement list. */
+                    same = bnlen == nlen && bfn == fn &&
+                           (!fn || bnp == np) &&
+                           line_len(bbody) == line_len(body) &&
+                           memcmp(bbody, body, line_len(body)) == 0;
+                }
                 if (!same) {
                     CMacro *m;
 
@@ -483,7 +497,8 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
                      CMacroSet *set, char *errbuf, size_t errn) {
     DirOpts d;
     char path[64];
-    char *src, *out = NULL;
+    Sb src;
+    char *out = NULL;
     const char *pre = "#define SC_STR(...) SC_STR_(__VA_ARGS__)\n"
                       "#define SC_STR_(...) #__VA_ARGS__\n";
     uint32_t nmac = 0;
@@ -496,29 +511,37 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
             nmac++;
     if (!nmac)
         return CPP_OK;
-    src = xmalloc(strlen(pre) + strlen(header) * 2 + nmac * 24 + 64);
-    strcpy(src, pre);
+    /* The request buffer is grown from the actual request texts: each line
+       is `SC_STR(<name>)\\n`, so the length of a name, not a per-macro
+       constant, decides how much room is needed.  Sb's append is checked for
+       overflow and reallocates geometrically, so no append can write past
+       the end (ISS-208). */
+    sb_init(&src);
+    sb_puts(&src, pre);
     {
         char *inc = include_line(header, quoted);
 
-        strcat(src, inc);
+        sb_puts(&src, inc);
         free(inc);
     }
     for (uint32_t i = 0; i < set->n; i++) {
         if (set->v[i].function_like)
             continue;
-        strcat(src, "SC_STR(");
-        strcat(src, set->v[i].text);
-        strcat(src, ")\n");
+        /* The marker is an identifier the preprocessor passes through; it
+           carries the macro's index so the answer is attributed by name,
+           not by position in the output. */
+        sb_printf(&src, "SC_CINC_PROBE_%u SC_STR(", i);
+        sb_puts(&src, set->v[i].text);
+        sb_puts(&src, ")\n");
     }
     with_dir(&d, o, quoted ? dir : NULL);
-    if (!temp_file(src, path)) {
-        free(src);
+    if (!temp_file(sb_str(&src), path)) {
+        sb_free(&src);
         free(d.dirs);
         err_set(errbuf, errn, "cannot create a temporary file", NULL);
         return CPP_TMP_FAILED;
     }
-    free(src);
+    sb_free(&src);
     st = run_pp(&d.o, false, path, &out, errbuf, errn);
     unlink(path);
     free(d.dirs);
@@ -527,50 +550,57 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
         return st;
     }
     {
-        /* One string literal per line, in the order the file asked. */
+        /* Each request line is `SC_CINC_PROBE_<i> "<expansion>"`.  The
+           header's own declarations also appear in `-E` output, and a macro's
+           expansion may be empty or contain a comma; attributing by the
+           marker index means none of those can consume another macro's slot
+           (ISS-208). */
         const char *p = out ? out : "";
+        const char *const mark = "SC_CINC_PROBE_";
+        const size_t marklen = sizeof("SC_CINC_PROBE_") - 1;
         char buf[4096];
-        uint32_t hit = 0;
 
-        while (*p && hit < set->n) {
-            while (*p && *p != '\n')
-                p++;
-            if (*p == '\n')
-                p++;
-            while (*p && *p != '\n') {
-                while (is_ws((unsigned char)*p))
-                    p++;
-                if (*p == '#') {          /* a line marker */
-                    while (*p && *p != '\n')
-                        p++;
-                    break;
-                }
-                if (*p == '"') {
-                    const char *e = decode_string(p, buf, sizeof buf);
+        while (*p) {
+            const char *eol = strchr(p, '\n');
+            const char *line = p;
+            size_t ll = eol ? (size_t)(eol - p) : strlen(p);
 
-                    while (hit < set->n && set->v[hit].function_like)
-                        hit++;
-                    if (hit < set->n && e) {
-                        set->v[hit].expanded = xmalloc(strlen(buf) + 1);
-                        strcpy((char *)set->v[hit].expanded, buf);
-                        hit++;
-                    }
-                    p = e ? e : p + 1;
-                    continue;
-                }
-                if (*p && *p != '\n' && *p != '"') {
-                    /* Not a literal: the preprocessor rejected this macro.
-                       Skip the line and leave expanded NULL. */
-                    while (hit < set->n && set->v[hit].function_like)
-                        hit++;
-                    if (hit < set->n)
-                        hit++;
-                    while (*p && *p != '\n')
-                        p++;
-                    break;
-                }
-                break;
+            while (ll && is_ws((unsigned char)*line)) {
+                line++;
+                ll--;
             }
+            if (ll > marklen && strncmp(line, mark, marklen) == 0) {
+                const char *q = line + marklen;
+                const char *end = line + ll;
+                size_t idx = 0;
+                bool digits = false, overflow = false;
+
+                while (q < end && *q >= '0' && *q <= '9') {
+                    digits = true;
+                    if (idx > set->n)
+                        overflow = true;
+                    else
+                        idx = idx * 10 + (size_t)(*q - '0');
+                    q++;
+                }
+                if (digits && !overflow && idx < set->n &&
+                    !set->v[idx].function_like) {
+                    while (q < end && is_ws((unsigned char)*q))
+                        q++;
+                    if (q < end && *q == '"') {
+                        const char *e = decode_string(q, buf, sizeof buf);
+
+                        if (e) {
+                            free((char *)set->v[idx].expanded);
+                            set->v[idx].expanded = xmalloc(strlen(buf) + 1);
+                            strcpy((char *)set->v[idx].expanded, buf);
+                        }
+                    }
+                }
+            }
+            if (!eol)
+                break;
+            p = eol + 1;
         }
     }
     free(out);
