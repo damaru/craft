@@ -121,9 +121,11 @@ const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
    therefore the least fixpoint of "not read by the body outside a const
    initialiser, and not read by the initialiser of a const that is still
    emitted".  A const whose initialiser is not effect-free is always emitted
-   (as a declaration, or as a discarded value), so its reads always count,
-   and so does an aggregate-literal initialiser, which has no expression form
-   to discard.  The set is recomputed per const statement -- a few linear
+   (as a declaration, or as a discarded value), so its reads always count.
+   ISS-196 extends the discard to an aggregate-literal initialiser: it has no
+   expression form, but a C compound literal cast to void -- `(void)((T){
+   ... });` -- evaluates its elements (so their effects survive) and keeps
+   nothing alive.  The set is recomputed per const statement -- a few linear
    walks of one function body, and a function has few local consts.  A
    function with more than SC_MAX_LOCAL_CONSTS of them keeps every
    declaration, which is the old behaviour. */
@@ -366,7 +368,7 @@ static bool const_is_dead(const EmitCx *cx, const HirDef *d) {
     if (n == 0)
         return false;
     for (i = 0; i < n; i++) {
-        live[i] = is_agg_lit(lv_expr_kind(v[i].init));
+        live[i] = false;
         emitted[i] = false;
     }
     for (i = 0; i < n; i++)
@@ -422,30 +424,48 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         if (arr_box == NULL)
             return stmt_unsupported(cx, s);
     }
-    /* ISS-194: a function-local `const` that no emitted C reads is a
+    /* ISS-194/ISS-196: a function-local `const` that no emitted C reads is a
        compile-time name only (typically an array length, ISS-167), so its C
        variable is dead, and gcc's and clang's -Wunused-variable -- which the
        translated-test runner turns into an error -- rejected a program
        `safec build` had already accepted.  Omit the declaration when nothing
        is lost; otherwise keep the initialiser's effects as a discarded-value
-       statement.  const_is_dead never calls a const with an aggregate-literal
-       initialiser dead, because there is no expression form to discard. */
+       statement.  An aggregate literal has no expression form, so it is
+       discarded as a compound literal: `(void)((T){ ... });`, whose element
+       expressions are still evaluated. */
     if (!(lv_def_flags(d) & DF_MUTABLE) && lv_stmt_init(s) != NULL &&
         const_is_dead(cx, d)) {
         const HirExpr *init = lv_stmt_init(s);
 
         if (no_effect(init))
             return true;
-        ind(cx);
-        cw_printf(w, CW_FUNCS, "(void)(");
-        if (hoisted_init != NULL)
-            cw_printf(w, CW_FUNCS, "%s", hoisted_init);
-        else if (!emit_expr(cx, init)) {
-            cw_printf(w, CW_FUNCS, ";\n");
-            return false;
+        if (is_agg_lit(lv_expr_kind(init))) {
+            const char *cast = ctype_of(w, ty);
+
+            if (cast != NULL) {
+                ind(cx);
+                cw_printf(w, CW_FUNCS, "(void)((%s)", cast);
+                if (!emit_agg_init(cx, init, CW_FUNCS)) {
+                    cw_printf(w, CW_FUNCS, ");\n");
+                    return false;
+                }
+                cw_printf(w, CW_FUNCS, ");\n");
+                return true;
+            }
+            /* The type cannot be spelled in a cast; keep the declaration
+               below, which is the old behaviour and still correct. */
+        } else {
+            ind(cx);
+            cw_printf(w, CW_FUNCS, "(void)(");
+            if (hoisted_init != NULL)
+                cw_printf(w, CW_FUNCS, "%s", hoisted_init);
+            else if (!emit_expr(cx, init)) {
+                cw_printf(w, CW_FUNCS, ";\n");
+                return false;
+            }
+            cw_printf(w, CW_FUNCS, ");\n");
+            return true;
         }
-        cw_printf(w, CW_FUNCS, ");\n");
-        return true;
     }
     if (lv_ty_kind(ty) == TY_TUPLE) {
         /* A tuple local and its literal must share one C type; two anonymous
