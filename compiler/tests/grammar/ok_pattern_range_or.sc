@@ -1,4 +1,4 @@
-// q: SY-M5
+// SY-M5
 fn classify(n: i32) -> i32 {
     return match n {
         1..=5 | 10..=20 => 1,

@@ -1,3 +1,4 @@
+// q: Q158
 // dump: consts
 // `std/target`'s intrinsic constants drive an item-level `when`: exactly one
 // of the two branches declares `P`.  The host is a 64-bit target, so the

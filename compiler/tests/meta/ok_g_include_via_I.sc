@@ -1,3 +1,4 @@
+// q: Q2
 // flags: -I compiler/std -I std
 // The registry key of an intrinsic is derived from the callee unit's real
 // path, not from the search root it was found through, so a std unit reached

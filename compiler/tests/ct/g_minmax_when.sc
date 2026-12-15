@@ -1,3 +1,4 @@
+// q: Q179
 // Q179 in a `when` condition: the folded min/max values are constants the
 // condition can be decided from, so both branches are taken.
 when (u8.max_value() == 255) {

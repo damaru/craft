@@ -1,4 +1,4 @@
-// q: SY-H5
+// SY-H5
 fn a(x: &u8 or Err) -> void { }
 fn b(x: own u8 or Err) -> void { }
 fn c(x: ptr(u8) or Err) -> void { }

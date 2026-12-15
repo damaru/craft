@@ -34,6 +34,5 @@ Q166 due M3
 Q169 due M3
 Q173 due M3
 Q175 due M3
-Q179 n/a integer methods are unimplemented (E200); due when the M2b prelude integer methods land
 Q184 due M3
 Q185 due M3

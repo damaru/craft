@@ -1,4 +1,4 @@
-// q: SY-H6
+// SY-H6
 fn apply(f: (i32) -> i32, x: i32) -> i32 { return f(x); }
 fn one(x: i32) -> i32 { return x; }
 fn main() -> i32 {
