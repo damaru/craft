@@ -118,11 +118,51 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h);                            /* 
 uint32_t gen_dyn_obligations(const GenCtx *g, Decl fn, const DynOutlives **out);   /* M5: region constraints of coercions in fn */
 char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* "Ord(Vec(i32))" */
 
-/* M4b B17: fills M3's TcGenHooks (typer.h), installs them with
-   tc_set_gen_hooks and sets g->tcx from g->tc's session checker.  Returns
-   false without touching anything when the GenCtx has no Tc (a plugin
-   installed too early).  gen_stage.c carries a stub until gen_hooks.c lands. */
+/* M4b B17: gen_hooks.c fills M3's TcGenHooks (typer.h: check_item, call,
+   param_use, ctor_dyn) and installs them with tc_set_gen_hooks; gen_stage.c
+   calls it from gen_install and then sat_host_install.  Returns false without
+   touching anything when the GenCtx has no Tc (a plugin installed too early)
+   or when nothing has been collected yet (req_count/sattab_count/inst_count
+   all 0): M4's SatHost answers from the requirement tables, so installing it
+   before collection turns every `satisfy` of the unit into an E505.  B18's
+   driver calls it again after it has collected the unit's tables.  Idempotent. */
 bool gen_hooks_install(GenCtx *g);
+
+/* ---- M4b B16: scheme.c (private functions with omitted types) ---- */
+
+/* One scheme variable of a private function with omitted types and the name
+   its generalised parameter takes (`name` 0 lets scheme_generalise synthesize
+   T0, T1, ...).  The same struct and the same generalisation entry exist in
+   B08's solve_req.c on the unmerged m4b-solve branch: on merge keep this
+   file's definition of scheme_generalise and drop solve_req.c's copy. */
+typedef struct SchemeVar { const Type *var; Sym name; } SchemeVar;
+/* Generalise the scheme variables `vars[0..nvars)` of the private function
+   `fn` into a `Generics`: one leading `T: type` parameter per variable (in
+   order) and `reqs` as the inferred `where`.  Each variable is bound to its
+   new TY_PARAM (owner `fn`, index i), so a following ty_zonk rewrites the
+   signature and the body; returns NULL when there is nothing to generalise. */
+Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
+                            const Pred *reqs, uint32_t nreqs);
+/* True when the body of `fn` calls or names `fn` itself: a recursive inferred
+   function stays monomorphic (type-inference.md §5). */
+bool scheme_recursive(GenCtx *g, Decl fn);
+/* The generalised scheme of the private function `fn`: on first use it
+   generalises the function (its still-free scheme variables become leading
+   `T: type` parameters, the requirement calls of its typed body that mention
+   one become the inferred `where`) and records the result with gen_def.
+   Returns NULL when there is nothing to generalise (not an inferred private
+   function, recursive, or no free scheme variable left).  Never reports. */
+Generics *scheme_of_fn(GenCtx *g, struct Tc *tc, struct HirDef *fn);
+/* Definition-time entry for B18's driver: generalise `fn` or report E311 for
+   a field/method access left stuck on an unconstrained scheme variable, or
+   for a recursive function that still has an unconstrained type ("write an
+   explicit return type").  Returns the errors added. */
+uint32_t scheme_check_fn(GenCtx *g, struct Tc *tc, struct HirDef *fn);
+/* The call half (Q99): substitute the instantiation `sb` into each inferred
+   `where` predicate of `gen` and resolve it once its arguments are concrete;
+   E505 through diag_unsat with `why` as the note.  Returns errors added. */
+uint32_t scheme_check_preds(GenCtx *g, struct Tc *tc, const Generics *gen, const Subst *sb,
+                            Pos at, const char *why);
 
 /* Assumption environment of one definition. */
 struct Env {
@@ -262,4 +302,18 @@ uint32_t decl_rules_unit(GenCtx *g, Unit u);
 Env *gen_body_env(GenCtx *g, Decl d);
 uint32_t gen_check_body(GenCtx *g, Decl d);
 uint32_t gen_check_bodies_unit(GenCtx *g, Unit u);
+
+/* ---- M4b B09: op_lookup.c (M3's TcGenHooks.param_use) ---- */
+
+/* The param_use hook: `self` is the GenCtx.  Resolves an operator, method
+   call, field access, index, `for` or deref on an abstract operand from the
+   constraints in the body's Env (where + prerequisite closure): an operation
+   of a requirement applied to the operand's parameter, unqualified when
+   unambiguous, qualified `R.op`, or the operator's requirement of
+   generics.md §4; anything else is E512 (gen_e512) and TY_ERR.  Declared here
+   for gen_hooks.c, which names it in the TcGenHooks table; the definition is
+   op_lookup.c's (B09, unmerged m4b-solve branch) -- gen_hooks.c carries a
+   fallback until that branch merges. */
+const Type *gen_param_use(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use,
+                          const Type *recv);
 #endif

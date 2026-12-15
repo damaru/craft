@@ -29,9 +29,11 @@
                   table wk_get reads (WkId does not name all 27 PreludeReqs)
      unit_name  = the unit's module-relative path ("std/vec.sc", "user.sc")
 
-   Three definitions here are stubs owned by later M4b tasks and must be deleted
-   when their file lands:
-     gen_hooks_install  -> B17's gen_hooks.c (fills M3's TcGenHooks)
+   gen_hooks_install is B17's gen_hooks.c: it fills M3's TcGenHooks, installs
+   them and returns true once the GenCtx holds collected tables (it returns
+   false at session init, before any collection -- see gen_install below).
+   Two definitions here are stubs owned by B18 and must be deleted when
+   gen_driver.c lands:
      gen_check_unit     -> B18's gen_driver.c
      gen_dump_reqs/gen_dump_insts -> B18's gen_driver.c */
 
@@ -146,11 +148,13 @@ static void gen_install(Sema *s) {
        together, and only once gen_hooks_install reports them installed.  The
        SatHost replaces M3's sat_simple host (tc.c), which answers `satisfy`
        from the HIR directly; M4's host answers from the requirement tables,
-       and those stay empty until gen_check_unit collects them, so installing
-       it now turns every `satisfy` in the existing suite into an E505.  The
-       stub below returns false, so M3's host stays in place until B17's
-       gen_hooks.c lands; sat_host_install (which registers the ParamOracle
-       too) is idempotent. */
+       and those are empty at session init (collection is the generics stage's
+       job), so installing the host here would turn every `satisfy` in the
+       existing suite into an E505.  gen_hooks_install (gen_hooks.c, B17)
+       therefore returns false until the GenCtx holds collected tables: this
+       call leaves M3's host in place, and B18's driver calls it again after
+       collection, when sat_host_install (which registers the ParamOracle too,
+       and is idempotent) goes in. */
     if (gen_hooks_install(st->g))
         (void)sat_host_install(st->g);
     /* M4b B32: register the `@inline` interface section with M2's registry.
@@ -193,17 +197,7 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
     g->hooks = *h;
 }
 
-/* ---- stubs owned by B17 / B18 (delete each when its file lands) ---- */
-
-/* M4b B17: gen_hooks.c defines this for real -- it builds M4's TcGenHooks
-   (check_item, call, param_use from op_lookup.c, ctor_dyn from dynobj_ctor.c
-   when linked), installs them with tc_set_gen_hooks and returns true.  This
-   stub says "M4's hooks are not installed yet", which keeps M3's sat_simple
-   host and the default gen hooks in place (see gen_install). */
-bool gen_hooks_install(GenCtx *g) {
-    (void)g;
-    return false;
-}
+/* ---- stubs owned by B18 (delete each when gen_driver.c lands) ---- */
 
 /* M4b B18: gen_driver.c defines all three for real -- gen_check_unit runs
    collect generics, collect requirements, collect satisfactions + coherence,
