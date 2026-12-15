@@ -434,20 +434,21 @@ static void test_prototypes(void) {
         CHECK(d->ty->has_proto && !d->ty->variadic);
         CHECK_EQ_INT(d->ty->nparams, 0);
     }
+    /* C99 6.7.5.3p7: an array parameter, whatever its bound, is adjusted to
+       a pointer to the element type. */
     d = find_decl(&ps, "vla");
     CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
     if (d && d->ty && d->ty->kind == CTY_FUNC) {
         CType *p = d->ty->params[0].ty;
 
-        CHECK(p && p->kind == CTY_ARRAY && p->len_unknown);
+        CHECK(p && p->kind == CTY_PTR && p->of && p->of->kind == CTY_INT);
     }
     d = find_decl(&ps, "arrp");
     CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
     if (d && d->ty && d->ty->kind == CTY_FUNC) {
         CType *p = d->ty->params[0].ty;
 
-        CHECK(p && p->kind == CTY_ARRAY && p->nelem == 4 && !p->len_unknown);
-        CHECK(p && p->of && p->of->kind == CTY_INT);
+        CHECK(p && p->kind == CTY_PTR && p->of && p->of->kind == CTY_INT);
     }
     /* A K&R identifier list has no types: recorded as a declaration without a
        prototype and treated as variadic (the reader's own documented rule). */
@@ -807,6 +808,49 @@ static void test_array_bounds(void) {
 
 
 
+
+/* F6 (ISS-209): an array in a *parameter* is an adjusted pointer (C99
+   6.7.5.3p7), not a flexible array member.  glibc's `double __loadavg[]` in
+   getloadavg was refused untranslatable as a FAM; a member `double d[]`
+   stays a FAM. */
+static void test_array_parameter(void) {
+    Parsed ps = parse("int getloadavg(double __loadavg[], int n);"
+                      "int m2(int a[2][3]); char *mk(char *argv[]);"
+                      "int fl(int a[*]);"
+                      "struct F { int n; double d[]; };");
+    CDecl *d = find_decl(&ps, "getloadavg");
+    CType *p0;
+
+    CHECK(d && d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC);
+    p0 = d && d->ty && d->ty->nparams == 2 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_DOUBLE);
+    CHECK(d && d->ty && d->ty->params[1].ty &&
+          d->ty->params[1].ty->kind == CTY_INT);
+
+    /* `int a[2][3]`: the outer array adjusts, the inner one is the pointee. */
+    d = find_decl(&ps, "m2");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_ARRAY);
+    CHECK(p0 && p0->of && p0->of->nelem == 3 && p0->of->of &&
+          p0->of->of->kind == CTY_INT);
+
+    /* `char *argv[]`: an array of pointer adjusts to pointer to pointer. */
+    d = find_decl(&ps, "mk");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_PTR);
+
+    /* A VLA parameter `int a[*]` is a pointer too. */
+    d = find_decl(&ps, "fl");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_INT);
+
+    /* A member `double d[]` is still a flexible array member. */
+    d = find_decl(&ps, "F");
+    CHECK(d && d->tag && d->tag->has_flex);
+    CHECK_EQ_INT(ps.u->nskips, 0);
+    parsed_free(&ps);
+}
+
 /* F9 (ISS-209): a typedef whose type did not parse is not declared, so it
    cannot be handed to the mapper as a type, and the declarations that name it
    are still read (as the refused type) rather than lost. */
@@ -987,6 +1031,7 @@ int main(void) {
     test_extension_member();
     test_qualified_typedef();
     test_error_typedef();
+    test_array_parameter();
     test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()

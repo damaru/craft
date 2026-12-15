@@ -645,6 +645,18 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
             dr.ty = b;
             if (!cparse_declarator(p, b, &dr, true))
                 *ok = false;
+            /* C99 6.7.5.3p7: "A declaration of a parameter as 'array of
+               type' shall be adjusted to 'qualified pointer to type'."  So
+               `double __loadavg[]` in a parameter is `double *`, not a
+               flexible array member with no size (Q68), and `int x[4]` or
+               `int x[*]` is likewise a pointer. */
+            if (dr.ty && dr.ty->kind == CTY_ARRAY) {
+                CQual none = { 0, 0, 0 };
+                CType *pt = ctype_ptr(p, dr.ty->of, none);
+
+                pt->pos = dr.ty->pos;
+                dr.ty = pt;
+            }
             if (n == cap) {
                 uint32_t ncap = cap ? cap * 2 : 8;
                 CParam *nv = arena_alloc(p->ar, ncap * sizeof *nv);
