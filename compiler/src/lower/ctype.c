@@ -302,6 +302,11 @@ static char *tuple_base(Cw *w, const Type *t) {
     return b_done(&b);
 }
 
+/* emit_type.c: an instantiated generic aggregate (`Option(E)`) is a distinct
+   C type per type-argument list, so its tag carries the arguments and the
+   definition is emitted on first use (ISS-207 from_int). */
+void emit_adt_instance(Cw *w, const Type *t, const char *tag);
+
 static char *adt_name(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
     const TyHost *h;
@@ -326,7 +331,37 @@ static char *adt_name(Cw *w, const Type *t) {
     if (cw_unit_path(w) != NULL)
         mg_unit_path(m, cw_unit_path(w));
     mg_comp(m, MK_TYPE, nm);
-    return (char *)mg_finish(m);
+    {
+        char *base = (char *)mg_finish(m);
+        char *out = base;
+        bool inst = t->n > 0 && t->nct == 0;
+        uint32_t i;
+
+        /* A declaration's own type carries its type parameters as arguments;
+           that is not an instantiation, so it keeps the declaration's name.
+           A const-generic instantiation is left alone too: its arguments do
+           not enter the tag yet, and emitting one definition under a shared
+           name would pick the first. */
+        for (i = 0; inst && i < t->n; i++) {
+            const Type *a = ty_prune(t->kids[i]);
+
+            if (a == NULL || a->kind == TY_PARAM)
+                inst = false;
+        }
+        if (inst) {
+            Buf x;
+
+            b_init(&x, w);
+            b_puts(&x, base);
+            for (i = 0; i < t->n; i++) {
+                b_putc(&x, '_');
+                b_puts(&x, type_suffix(w, t->kids[i]));
+            }
+            out = b_done(&x);
+            emit_adt_instance(w, t, out);
+        }
+        return out;
+    }
 }
 
 const char *ctype_adt_tag(Cw *w, const Type *t) {
