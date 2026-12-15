@@ -116,10 +116,14 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h);                            /* 
 uint32_t gen_dyn_obligations(const GenCtx *g, Decl fn, const DynOutlives **out);   /* M5: region constraints of coercions in fn */
 char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* "Ord(Vec(i32))" */
 
-/* M4b B17: fills M3's TcGenHooks (typer.h), installs them with
-   tc_set_gen_hooks and sets g->tcx from g->tc's session checker.  Returns
-   false without touching anything when the GenCtx has no Tc (a plugin
-   installed too early).  gen_stage.c carries a stub until gen_hooks.c lands. */
+/* M4b B17: gen_hooks.c fills M3's TcGenHooks (typer.h: check_item, call,
+   param_use, ctor_dyn) and installs them with tc_set_gen_hooks; gen_stage.c
+   calls it from gen_install and then sat_host_install.  Returns false without
+   touching anything when the GenCtx has no Tc (a plugin installed too early)
+   or when nothing has been collected yet (req_count/sattab_count/inst_count
+   all 0): M4's SatHost answers from the requirement tables, so installing it
+   before collection turns every `satisfy` of the unit into an E505.  B18's
+   driver calls it again after it has collected the unit's tables.  Idempotent. */
 bool gen_hooks_install(GenCtx *g);
 
 /* ---- M4b B16: scheme.c (private functions with omitted types) ---- */
@@ -259,4 +263,18 @@ const char *wf_union_field_violation(GenCtx *g, const Type *t);
    and satisfaction coherence, before satisfaction checks and wf. */
 uint32_t decl_rules_item(GenCtx *g, Decl d);
 uint32_t decl_rules_unit(GenCtx *g, Unit u);
+
+/* ---- M4b B09: op_lookup.c (M3's TcGenHooks.param_use) ---- */
+
+/* The param_use hook: `self` is the GenCtx.  Resolves an operator, method
+   call, field access, index, `for` or deref on an abstract operand from the
+   constraints in the body's Env (where + prerequisite closure): an operation
+   of a requirement applied to the operand's parameter, unqualified when
+   unambiguous, qualified `R.op`, or the operator's requirement of
+   generics.md §4; anything else is E512 (gen_e512) and TY_ERR.  Declared here
+   for gen_hooks.c, which names it in the TcGenHooks table; the definition is
+   op_lookup.c's (B09, unmerged m4b-solve branch) -- gen_hooks.c carries a
+   fallback until that branch merges. */
+const Type *gen_param_use(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use,
+                          const Type *recv);
 #endif
