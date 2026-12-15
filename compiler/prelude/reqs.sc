@@ -30,9 +30,12 @@ pub requirement PartialOrd(T: type) {
 //
 // One requirement per operator, one type parameter, result T; the operands are
 // shared borrows like PartialEq's (Q140's borrowed operands apply to every
-// operator requirement).  No prelude satisfaction: a concrete integer or float
-// operand lowers to the C operator inline (language §7.1), so these exist for
-// `where Add(T)`-style constraints and `typeof(a + b)` (Q199).
+// operator requirement).  The prelude satisfies them for every primitive
+// numeric type: Add..Rem for the integer types of §13.2 (prelude/ints.sc),
+// Add..Div for f32 and f64 (prelude/floats.sc; `%` is integer-only, §7.1).
+// The bound functions are intrinsic and a concrete operand lowers to the C
+// operator inline; the satisfactions make `where Add(T)`-style constraints
+// satisfiable at a primitive type and support `typeof(a + b)` (Q199).
 pub requirement Add(T: type) {
     fn add(a: ref(T), b: ref(T)) -> T;
 }

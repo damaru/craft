@@ -18,6 +18,8 @@
 #     types only, `gcd` for the unsigned types only (num.md §6.1);
 #   * the primitive PartialEq and PartialOrd satisfactions of generics.md §4,
 #     binding the intrinsic bound functions T_equals, T_lt and T_le of Q140;
+#   * the primitive Add, Sub, Mul, Div and Rem satisfactions of generics.md §4,
+#     binding the intrinsic bound functions T_add, T_sub, T_mul, T_div, T_rem;
 #   * bool with PartialEq only: it has no ordering and no PartialOrd/Ord
 #     satisfaction (language §7.1, Q191, decision R3-5).
 #
@@ -175,6 +177,26 @@ emit_methods() {
     printf 'pub fn %s.checked_from(I: type, x: I) -> Option(%s) where Integer(I);\n' "$T" "$T"
 }
 
+# The primitive arithmetic satisfactions of one type (generics.md §4): the
+# operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands (Q140),
+# and the bound functions are intrinsic.  Every integer type of §13.2 has all
+# five; `%` is not defined for floats (language §7.1), so floats satisfy only
+# Add..Div in prelude/floats.sc.
+emit_arith() {
+    T=$1
+
+    printf '\npub fn %s_add(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s_sub(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s_mul(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s_div(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s_rem(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'satisfy Add(%s) { const add = %s_add; }\n' "$T" "$T"
+    printf 'satisfy Sub(%s) { const sub = %s_sub; }\n' "$T" "$T"
+    printf 'satisfy Mul(%s) { const mul = %s_mul; }\n' "$T" "$T"
+    printf 'satisfy Div(%s) { const div = %s_div; }\n' "$T" "$T"
+    printf 'satisfy Rem(%s) { const rem = %s_rem; }\n' "$T" "$T"
+}
+
 # The primitive comparison satisfactions of one type.  `equals`, `lt` and `le`
 # are the requirement operations of prelude/reqs.sc; the bound functions take
 # their operands as shared borrows with the lifetimes elided independently
@@ -262,3 +284,18 @@ echo "$TYPES" | while read -r T U K; do
 done
 emit_cmp char yes
 emit_cmp bool no
+
+printf '\n'
+printf '%s\n' '// ---- the arithmetic satisfactions (generics.md §4, Q140) ----'
+printf '%s\n' '//'
+printf '%s\n' '// The operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands'
+printf '%s\n' '// (language §7.1, Q140); the bound functions are intrinsic, and a primitive'
+printf '%s\n' '// operand lowers inline to the C operator.  Every integer type here has all'
+printf '%s\n' '// five, as language §13.2/§7.1 says for the c_* types too; bool, char and'
+printf '%s\n' '// the floats have no Rem (language §7.1), and the floats satisfy Add..Div'
+printf '%s\n' '// in prelude/floats.sc.'
+
+echo "$TYPES" | while read -r T U K; do
+    [ -n "${T:-}" ] || continue
+    emit_arith "$T"
+done

@@ -1,14 +1,16 @@
 // SafeC prelude, unit 5 of 9: the float types (generics.md §4, Q94, Q183).
 //
-// f32 and f64 satisfy PartialEq and PartialOrd only.  They never satisfy Eq or
-// Ord: Eq's `reflexive` fails for NaN and Ord's `le_total` fails for NaN, so
-// generic code that needs a total order (`where Ord(T)`) rejects floats with
-// E505, and a float never appears in prelude/laws.sc.  The operators have IEEE
-// semantics (language §7.1): `NaN != NaN`, and every ordering with a NaN
-// operand is false, which is why `le` is its own operation and not `!(b < a)`.
+// f32 and f64 satisfy PartialEq, PartialOrd, Add, Sub, Mul and Div.  They
+// never satisfy Eq or Ord: Eq's `reflexive` fails for NaN and Ord's
+// `le_total` fails for NaN, so generic code that needs a total order
+// (`where Ord(T)`) rejects floats with E505, and a float never appears in
+// prelude/laws.sc.  They satisfy no Rem either: `%` is defined for integers
+// only (language §7.1).  The comparison operators have IEEE semantics
+// (language §7.1): `NaN != NaN`, and every ordering with a NaN operand is
+// false, which is why `le` is its own operation and not `!(b < a)`.
 //
-// No law is stated here, and none can be: PartialEq and PartialOrd carry no
-// laws (generics.md §4).
+// No law is stated here, and none can be: PartialEq, PartialOrd and the
+// arithmetic requirements carry no laws (generics.md §4).
 //
 // The bound functions take their operands as shared borrows (Q140) and return a
 // value with no lifetime, so each names no lifetime parameter of its own; the
@@ -24,6 +26,16 @@ pub fn f64_le(a: ref(f64), b: ref(f64)) -> bool;
 satisfy PartialEq(f64) { const equals = f64_equals; }
 satisfy PartialOrd(f64) { const lt = f64_lt; const le = f64_le; }
 
+pub fn f64_add(a: ref(f64), b: ref(f64)) -> f64;
+pub fn f64_sub(a: ref(f64), b: ref(f64)) -> f64;
+pub fn f64_mul(a: ref(f64), b: ref(f64)) -> f64;
+pub fn f64_div(a: ref(f64), b: ref(f64)) -> f64;
+
+satisfy Add(f64) { const add = f64_add; }
+satisfy Sub(f64) { const sub = f64_sub; }
+satisfy Mul(f64) { const mul = f64_mul; }
+satisfy Div(f64) { const div = f64_div; }
+
 // ---- f32 ----
 
 pub fn f32_equals(a: ref(f32), b: ref(f32)) -> bool;
@@ -32,6 +44,16 @@ pub fn f32_le(a: ref(f32), b: ref(f32)) -> bool;
 
 satisfy PartialEq(f32) { const equals = f32_equals; }
 satisfy PartialOrd(f32) { const lt = f32_lt; const le = f32_le; }
+
+pub fn f32_add(a: ref(f32), b: ref(f32)) -> f32;
+pub fn f32_sub(a: ref(f32), b: ref(f32)) -> f32;
+pub fn f32_mul(a: ref(f32), b: ref(f32)) -> f32;
+pub fn f32_div(a: ref(f32), b: ref(f32)) -> f32;
+
+satisfy Add(f32) { const add = f32_add; }
+satisfy Sub(f32) { const sub = f32_sub; }
+satisfy Mul(f32) { const mul = f32_mul; }
+satisfy Div(f32) { const div = f32_div; }
 
 // ---- the float methods (Q94, Q183) ----
 //
