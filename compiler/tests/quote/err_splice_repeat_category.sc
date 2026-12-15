@@ -7,7 +7,7 @@
 // `return (lit 10)`, with 20 and 30 dropped on the floor.
 // expect: E604 line 13 col 36
 // q: Q152
-fn @m(name: token, xs: ...expr) -> token {
+comptime fn m(name: token, xs: ...expr) -> token {
     return quote {
         const A: [3]i32 = [$xs];
         fn $name() -> i32 { return $xs; }

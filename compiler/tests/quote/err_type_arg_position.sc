@@ -5,7 +5,7 @@
 // elaborated must cite where the user wrote it, not the synthetic source the
 // compiler lexed it into.  This pins ISS-141: the span is copied (so adding a
 // file cannot invalidate it) and position-padded, so line and column survive.
-fn @k(x: type) -> i32 {
+comptime fn k(x: type) -> i32 {
     return quote { 1 };
 }
 

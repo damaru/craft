@@ -53,7 +53,7 @@ If added later, their C lowering depends on the compiler (`_Float16`, `__int128`
 
 ## 5. What is deliberately *not* proposed
 
-- A GPU backend, kernel language, workgroup builtins, or barriers. B1 (foreign kernels, `embed`, `fn @` host stubs) remains the route (`comptime-requirements.md` §4.2).
+- A GPU backend, kernel language, workgroup builtins, or barriers. B1 (foreign kernels, `embed`, `comptime fn` host stubs) remains the route (`comptime-requirements.md` §4.2).
 - Any change to rule 5. Every item above is either C99, a capability-gated extension listed in the build report, or a reservation.
 
 ## Acceptance

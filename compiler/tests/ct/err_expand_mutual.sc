@@ -5,11 +5,11 @@
 // C stack.
 // expect: E600 line 13
 // q: Q4
-fn @ping(n: expr) -> expr {
+comptime fn ping(n: expr) -> expr {
     return quote { pong($n) };
 }
 
-fn @pong(n: expr) -> expr {
+comptime fn pong(n: expr) -> expr {
     return quote { ping($n) };
 }
 

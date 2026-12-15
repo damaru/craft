@@ -105,8 +105,8 @@ void ct_rest_check(Sema *s, HirDef *fn) {
         if (!ct_rest_is(p))
             continue;
         /* M1's parser already reports E117 for every rest parameter outside
-         * `fn @`, including requirement operations and closures; only the
-         * non-last position inside `fn @` is still unreported. */
+         * `comptime fn`, including requirement operations and closures; only the
+         * non-last position inside `comptime fn` is still unreported. */
         if (fn->kind != DK_CTFN)
             continue;
         if (i + 1 != n)

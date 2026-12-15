@@ -71,11 +71,11 @@ const Node *p_requirement(Parser *p, bool pub) {
             const Node *fn;
 
             p->in_req++;
-            fn = p_fn(p, false);
+            fn = p_fn(p, false, false);
             p->in_req--;
             ((Node *)fn)->flags |= NF_REQ_OP;
             p_buf_push(p, &members, fn);
-        } else if (p_at_word(p, w->law)) {
+        } else if (p_at_word(p, w->law) || p_at_word(p, w->theorem)) {
             const Node *law = p_law(p, false, true);
 
             p_buf_push(p, &members, law);
@@ -124,7 +124,7 @@ const Node *p_satisfy(Parser *p) {
             m->b = p_expr(p);
             p_expect(p, P_SEMI);
             p_buf_push(p, &members, p_end(p, m));
-        } else if (p_at_word(p, w->law)) {
+        } else if (p_at_word(p, w->law) || p_at_word(p, w->theorem)) {
             law_member(p, NK_SAT_LAW, &members, false);
         } else if (p_at_word(p, w->requires) || p_at_word(p, w->ensures)) {
             int aux = p_at_word(p, w->requires) ? CT_REQUIRES : CT_ENSURES;

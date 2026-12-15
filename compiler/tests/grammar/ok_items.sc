@@ -37,8 +37,8 @@ extern "C" {
 }
 pub extern "C" fn sc_entry(x: i32) -> i32 { return x; }
 
-fn @mk(n: u32) -> u32 { return n; }
-pub fn @pk(n: u32) -> u32 { return n; }
+comptime fn mk(n: u32) -> u32 { return n; }
+pub comptime fn pk(n: u32) -> u32 { return n; }
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(x: ref(T)) -> u64;
     law stable(x: ref(T)) -> hash(x) == hash(x);

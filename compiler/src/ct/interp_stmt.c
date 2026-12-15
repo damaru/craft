@@ -13,7 +13,7 @@ static bool truthy(const CtVal *v) {
     return v && v->k == CV_BOOL && v->as.b;
 }
 
-/* The declared result type of the `fn @`/`fn` body being interpreted, if it
+/* The declared result type of the `comptime fn`/`fn` body being interpreted, if it
  * has one: the expectation a `return` value is read with. */
 static const HirTy *ct_fn_ret(CtCtx *cx) {
     return cx->fn && cx->fn->as.fn.ret ? cx->fn->as.fn.ret : NULL;
@@ -43,7 +43,7 @@ int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
     return rc;
 }
 
-/* A `fn @` body is interpreted, never typed, so nothing else ever walks its
+/* A `comptime fn` body is interpreted, never typed, so nothing else ever walks its
  * `let`/`const` declarations and the binder defs reach meta.type_of with no
  * declared type: `const y: i32 = 5; meta.type_of(y)` reported
  * `E399: 'y' has no type yet`.  The statement's built `st->ty` is the type the
@@ -83,7 +83,7 @@ static void bind_for_var(CtCtx *cx, const HirStmt *st, uint32_t slot, const CtVa
  * is the range node, so its bounds are read from the node's own operands.  The
  * old path expected a CV_INT "range value" with the low bound in `as.i` and the
  * high bound in `as.u` -- the same union slot, so the second write overwrote
- * the first, and no code ever produced such a value: a range loop in a `fn @`
+ * the first, and no code ever produced such a value: a range loop in a `comptime fn`
  * body failed with "expression kind 36 is not supported in compile-time code
  * yet".  Each iteration charges fuel (a 10^7-iteration loop must hit E600, not
  * hang) and a `return` in the body ends the call. */
@@ -263,7 +263,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
     }
     case HS_WHEN_CT:
         sema_diag(cx->sema, SEV_ERROR, 511, st->pos, 0,
-                  "a compile-time 'when' inside a fn @ needs the expansion pass");
+                  "a compile-time 'when' inside a comptime fn needs the expansion pass");
         cx->trapping = true;
         return 1;
     default:

@@ -7,7 +7,7 @@ fn add_rec(a: u32, b: u32) -> u32 {
 
 law add_rec_zero_right(a: u32) -> eq(u32, add_rec(a, 0), a) by proof;
 
-fn @add_rec_zero_right(a: u32) -> eq(u32, add_rec(a, 0), a) {
+comptime fn add_rec_zero_right(a: u32) -> eq(u32, add_rec(a, 0), a) {
     match a {
         0 => { return refl(); }
         default => {

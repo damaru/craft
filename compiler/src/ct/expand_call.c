@@ -10,9 +10,9 @@
 #include "sema/sema.h"
 #include "token_int.h"
 
-/* e20: the one entry that turns a `fn @` call's result into HIR for the
+/* e20: the one entry that turns a `comptime fn` call's result into HIR for the
    position that asked.  The interpreter returns a CtVal; a token result is
-   parsed in the position's category (or the category the `fn @` declared on
+   parsed in the position's category (or the category the `comptime fn` declared on
    its result), a `decl` result of an item call becomes a list of items, a
    rest parameter is a compile-time slice, and every other value goes through
    ct_materialise.  E605 is the category mismatch, E604 the unbound splice;
@@ -20,7 +20,7 @@
 
 static bool g_in_ctfn;
 
-/* CM-H1: a `fn @` whose quote expands to a call to itself -- directly or
+/* CM-H1: a `comptime fn` whose quote expands to a call to itself -- directly or
  * through a mutual pair -- recurses through the *caller's* hir_expr, and each
  * level used to build a fresh CtCtx with a fresh fuel budget, so nothing
  * bounded it but the C stack.  The spec's bound is the fuel budget of
@@ -39,7 +39,7 @@ static uint64_t g_expand_total;   /* the same, summed over finished trees */
 
 /* The expansion tree's steps so far, for `--stats` (d20).  Most compile-time
  * work happens HERE, not in ct_eval_const: a `const` whose initialiser is a
- * `fn @` call is folded at build time, so the driver's later evaluation of
+ * `comptime fn` call is folded at build time, so the driver's later evaluation of
  * that const sees a value and spends nothing.  Reporting only ct_consts'
  * counter made `--stats` say "1 compile-time step" for a 1000-iteration
  * macro loop.  Read-only: it changes no budget, only the number printed.
@@ -111,11 +111,11 @@ static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat);
 
 /* The token tree an expansion returns is work, and the interpreter's steps do
  * not see it.  splice.c, splice_seq.c and the item expansion of multi_item.c
- * copy, re-parse and hygiene-stamp one node per token, so a `fn @` that
+ * copy, re-parse and hygiene-stamp one node per token, so a `comptime fn` that
  * writes `$x` twice doubles the tree it was given for a constant number of
  * interpreter steps:
  *
- *     fn @twice(x: expr) -> expr { return quote { $x + $x }; }
+ *     comptime fn twice(x: expr) -> expr { return quote { $x + $x }; }
  *     twice(twice(twice( ... 1 ... )))
  *
  * charges nothing per level before this, and the work grows as 2^depth: 14
@@ -166,7 +166,7 @@ static int charge_expansion(Sema *s, HirDef *fn, Pos at, uint64_t n) {
     return 0;
 }
 
-/* An intrinsic is a bodiless `fn @` of a compiler-provided unit whose name
+/* An intrinsic is a bodiless `comptime fn` of a compiler-provided unit whose name
  * the compiler registered.  Expansion of such a call must run the registered
  * function rather than a (missing) body.  The registry key is derived from
  * the callee unit's real path (ct_intrinsic_for), so a std unit reached
@@ -223,7 +223,7 @@ HirDef *ct_ctfn_callee(Sema *s, HirScope *sc, const Node *callee) {
 
     if (d || !s || !sc || !callee)
         return d;
-    /* Not a registered intrinsic; an ordinary `fn @` returning a quote still
+    /* Not a registered intrinsic; an ordinary `comptime fn` returning a quote still
        expands in statement or item position.  An unresolved callee diagnoses
        here, and sema_diag's one-per-(code, pos, text) rule keeps the caller's
        own build from reporting the same name a second time. */
@@ -234,7 +234,7 @@ HirDef *ct_ctfn_callee(Sema *s, HirScope *sc, const Node *callee) {
     return NULL;
 }
 
-/* The result category the `fn @` declared, if its result type is a token
+/* The result category the `comptime fn` declared, if its result type is a token
    refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
 int ct_declared_cat(Sema *s, HirDef *fn) {
@@ -373,10 +373,10 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                                  i == ps->n - 1 && rest))
             syn = true;
 
-        /* CM-H7: a `const n: T` parameter of a `fn @` is recorded as
+        /* CM-H7: a `const n: T` parameter of a `comptime fn` is recorded as
          * DK_TPARAM by hir_fn (sema/hir_build_fn.c:86-89 gives every
          * NK_GPARAM parameter that kind, whatever its GP_* aux), so this
-         * branch reads its argument as a *type* and `fn @m(const n: i32)` called
+         * branch reads its argument as a *type* and `comptime fn m(const n: i32)` called
          * as `m(3)` reports the nonsense `E605: quote body does not parse as
          * type`.  The defect is the parameter's DefKind in sema (out of this
          * batch's area: DK_CPARAM here would take the value path below and
@@ -542,7 +542,7 @@ static bool is_token_tree(const Node *n) {
 }
 
 /* A name written in a quote means its definition-site binding (Q152).  When
- * that binding is a compile-time one of the enclosing `fn @` -- a parameter,
+ * that binding is a compile-time one of the enclosing `comptime fn` -- a parameter,
  * or a `const`/local the body bound before the quote -- it has no run-time
  * existence at the call site, so the expansion must carry its value: the
  * literal identifier in the template becomes a splice of that name, and the
@@ -807,7 +807,7 @@ static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
 }
 
 
-/* ISS-145: a `fn @` may be called before its declaration.  The pass-0
+/* ISS-145: a `comptime fn` may be called before its declaration.  The pass-0
  * placeholder exists but its body is not built yet, so build it on demand --
  * `hir_fn` produces a def over the same AST and `declare` would copy it over
  * the placeholder, keeping the pointer stable (which is what resolution and
@@ -840,7 +840,7 @@ static bool build_ctfn_body(Sema *s, HirDef *d) {
     return true;
 }
 
-/* The scope a `fn @`'s quote was written in (Q152).  The interpreter records
+/* The scope a `comptime fn`'s quote was written in (Q152).  The interpreter records
  * the innermost body block it was in when it met the quote, which carries the
  * parameters and any `const` bound above the quote; an imported body restored
  * from an interface keeps its block, and the unit scope is the floor. */

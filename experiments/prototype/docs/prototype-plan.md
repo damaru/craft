@@ -9,7 +9,7 @@ Build one prototype in C that tests four ideas of the language before the design
 The four ideas:
 
 1. **C lowerability.** Typed SafeC lowers to strictly conforming C99 that a C compiler accepts and that behaves like the source (REQ-5).
-2. **Meta-programming through an interpreter.** Compile-time functions (`fn @name`), `token` values, and `quote` / `$` splices run in a VM inside the compiler (REQ-18, REQ-19).
+2. **Meta-programming through an interpreter.** Compile-time functions (`comptime fn name`), `token` values, and `quote` / `$` splices run in a VM inside the compiler (REQ-18, REQ-19).
 3. **Borrow checking.** Ownership and borrow rules (REQ-2 to REQ-8, REQ-11, E001 to E003).
 4. **Bend-like rules and proofs.** Declared laws and rules checked by a general mechanism (REQ-22, FR-22.7, FR-20.5, candidate F4).
 
@@ -23,7 +23,7 @@ source (.sc)
   -> parser           (port of spike parser; Annex C grammar)
   -> AST
   -> name resolution and type checking (subset)
-  -> compile-time phase:  interpreter VM runs fn @name, quote, splices (idea 2)
+  -> compile-time phase:  interpreter VM runs comptime fn name, quote, splices (idea 2)
   -> obligation generation: borrow rules and user laws become obligations (idea 3, 4)
   -> obligation checker: one engine discharges all obligations (idea 3, 4)
   -> C99 lowering     (port of spike lowering rules, Q32)
@@ -73,7 +73,7 @@ Each experiment has a pass criterion. A failure is a result, and it goes into th
 | M1 | Lexer and parser ported from the spike; AST dump | parses `cat.sc` and all Stage 1 cases |
 | M2 | Type checker subset | rejects a wrong `cat.sc` type; accepts the right one |
 | M3 | C99 lowering | E1 passes |
-| M4 | Interpreter VM and `fn @`, `quote`, `$`, `when`, `error` | E2 passes |
+| M4 | Interpreter VM and `comptime fn`, `quote`, `$`, `when`, `error` | E2 passes |
 | M5 | Obligation engine with borrow rules and laws | E3 and E4 pass |
 | M6 | Report: four findings, design changes, what to keep | written up as `prototype-results.md` |
 
@@ -81,7 +81,7 @@ M1 to M3 are E1. M4 is E2. M5 is E3 and E4. The order matters: E1 should not wai
 
 ## 6. Decisions needed before coding
 
-1. **VM design.** Tree-walking interpreter over the AST, or a small bytecode. Recommendation: tree-walking. It is the smallest thing that runs `fn @` code, and the bytecode can come later if E2 needs speed.
+1. **VM design.** Tree-walking interpreter over the AST, or a small bytecode. Recommendation: tree-walking. It is the smallest thing that runs `comptime fn` code, and the bytecode can come later if E2 needs speed.
 2. **Value model of the VM.** Recommendation: a tagged union of `i64`, `u64`, `bool`, `str` (pointer and length), `token`, and `type`. Floats are out of scope for the prototype.
 3. **Termination of compile-time code (F2).** Recommendation: a fuel counter in the VM, with a diagnostic when it runs out. Structural checks come later.
 4. **Obligation form.** Recommendation: obligations are (program point, predicate over a small fact language, source span, origin). The fact language is limited to: owner live, borrow live, key-in-range, and user predicates over a finite domain.
@@ -100,7 +100,7 @@ M1 to M3 are E1. M4 is E2. M5 is E3 and E4. The order matters: E1 should not wai
 ## 8. Risks
 
 - **The engine may need special cases for borrows.** That would falsify the claim that ideas 3 and 4 are one mechanism. E3 is designed to surface this.
-- **Interpreter scope creep.** The VM must run only what `fn @` code uses. Keep the value model small (decision 2).
+- **Interpreter scope creep.** The VM must run only what `comptime fn` code uses. Keep the value model small (decision 2).
 - **Spec gaps found by the spike.** The six gaps in `spike-cat.md` §10 and Q32 are expected to appear again. Each one is recorded, not silently fixed.
 
 ## 9. Output

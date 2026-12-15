@@ -8,7 +8,7 @@ Related: `spec/language.md` (§4.3a, §4.3b, §6.7, §6.8, §7.1, §7.2, §9.8, 
 
 ## 1. Unified compile-time parameter syntax
 
-**The only generics mechanism (Q99).** Generic functions, methods, structs and enums are checked once at their definition, with each type parameter abstract: the body may use only the operations of its `where` constraints, moves, borrows and type construction (`spec/language.md` §9.8, E512). An instantiation reports only unsatisfied constraints (E505), failed semantic constraints (E500) and G.5 type comparisons; it never reports a type or borrow error in the generic body. Compile-time functions (`fn @`) are syntax macros and are not used for generics; templates are not part of the language.
+**The only generics mechanism (Q99).** Generic functions, methods, structs and enums are checked once at their definition, with each type parameter abstract: the body may use only the operations of its `where` constraints, moves, borrows and type construction (`spec/language.md` §9.8, E512). An instantiation reports only unsatisfied constraints (E505), failed semantic constraints (E500) and G.5 type comparisons; it never reports a type or borrow error in the generic body. Compile-time functions are syntax macros (`comptime fn`; the deprecated alias `fn @` is accepted during migration) and are not used for generics; templates are not part of the language.
 
 Generic structs, enums, functions, and methods reuse SafeC's existing compile-time parameter syntax (`T: type`, `a: lifetime`, and `const n: T` where `T` is an integer, `bool` or `char` type, as in `const n: u64`; `spec/language.md` §9.8) inside parentheses — no `<T>` angle brackets:
 
@@ -81,21 +81,21 @@ Binary and unary operators on constrained type parameters resolve through prelud
 - **Names (Q93).** The `PartialEq(T)` operation is `equals`, not `eq`: `eq(T, a, b)` is the prelude proposition constructor (`rules.md` §B.1), and a name cannot denote both (`language.md` §6.3, no overloading). `a != b` is `!equals(&a, &b)`. A requirement operation is always reachable qualified by its requirement (`PartialEq.equals(a, b)`, `PartialOrd.lt(a, b)`); the unqualified name is in scope inside a body constrained by the requirement only when no other name in scope has that spelling, otherwise the qualified form is required.
 - **Borrowed operands (Q140).** The operations take their operands by shared borrow (`ref(T)`, lifetimes elided independently), so comparing owners such as `String` or `Vec(T)` never moves them. The operators lower as `a == b` = `PartialEq.equals(&a, &b)`, `a != b` = `!PartialEq.equals(&a, &b)`, `a < b` = `lt(&a, &b)`, `a <= b` = `le(&a, &b)`, `a > b` = `lt(&b, &a)`, `a >= b` = `le(&b, &a)` (the lowering and its evaluation-order and temporary rules are `language.md` §7.1, §7.5). Operands of type `ref(T)` or `mut(T)` compare through to the pointee; borrows have no `PartialEq` of their own.
 - **Elision in requirement signatures (Q154).** The elision rules of `borrow-checker.md` §10.6 apply to every operation of a requirement: each elided lifetime is a fresh lifetime parameter of that operation (`ref(T)` in `equals` is `ref(_, T)` with an independent `_` per parameter), and result elision is unchanged. A satisfaction's bound function must equal the requirement's signature after elision on both sides and substitution of the arguments, up to renaming of lifetime parameters (`rules.md` B.3, B.5); a bound function that is more general is rejected, and the satisfaction writes a wrapper.
-- **Partial and total orders (Q94).** The operators bind to the *partial* requirements, which carry no laws, so IEEE floats can satisfy them: `a < b` is `lt(&a, &b)`, `a <= b` is `le(&a, &b)`, `a > b` is `lt(&b, &a)`, `a >= b` is `le(&b, &a)`. `le` is its own operation, never derived from `lt`, because for floats `a <= b` is not `!(b < a)` when either is NaN. The total requirements add only laws, over the partial ones they name as prerequisites (`rules.md` §B.3); laws take their arguments as `ref` parameters and write no `&` in propositions (Q140):
+- **Partial and total orders (Q94).** The operators bind to the *partial* requirements, which carry no laws, so IEEE floats can satisfy them: `a < b` is `lt(&a, &b)`, `a <= b` is `le(&a, &b)`, `a > b` is `lt(&b, &a)`, `a >= b` is `le(&b, &a)`. `le` is its own operation, never derived from `lt`, because for floats `a <= b` is not `!(b < a)` when either is NaN. The total requirements add only laws, over the partial ones they name as prerequisites (`rules.md` §B.3); laws take their arguments as `ref` parameters and write no `&` in propositions (Q140). The law lines use the canonical `theorem` form; `law` remains accepted as a deprecated alias during migration:
 
   ```
   requirement PartialEq(T: type) { fn equals(a: ref(T), b: ref(T)) -> bool; }
   requirement Eq(T: type) where PartialEq(T) {
-      law reflexive(a: ref(T)) -> holds(equals(a, a));
-      law symmetric(a: ref(T), b: ref(T)) -> (holds(equals(a, b))) -> holds(equals(b, a));
-      law transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(equals(a, b)), holds(equals(b, c))) -> holds(equals(a, c));
+      theorem reflexive(a: ref(T)) -> holds(equals(a, a));
+      theorem symmetric(a: ref(T), b: ref(T)) -> (holds(equals(a, b))) -> holds(equals(b, a));
+      theorem transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(equals(a, b)), holds(equals(b, c))) -> holds(equals(a, c));
   }
   requirement PartialOrd(T: type) { fn lt(a: ref(T), b: ref(T)) -> bool; fn le(a: ref(T), b: ref(T)) -> bool; }
   requirement Ord(T: type) where PartialOrd(T), Eq(T) {
-      law irreflexive(a: ref(T)) -> holds(!lt(a, a));
-      law transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(lt(a, b)), holds(lt(b, c))) -> holds(lt(a, c));
-      law le_total(a: ref(T), b: ref(T)) -> eq(bool, le(a, b), !lt(b, a));
-      law lt_equals(a: ref(T), b: ref(T)) -> eq(bool, equals(a, b), !lt(a, b) && !lt(b, a));
+      theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));
+      theorem transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(lt(a, b)), holds(lt(b, c))) -> holds(lt(a, c));
+      theorem le_total(a: ref(T), b: ref(T)) -> eq(bool, le(a, b), !lt(b, a));
+      theorem lt_equals(a: ref(T), b: ref(T)) -> eq(bool, equals(a, b), !lt(a, b) && !lt(b, a));
   }
   ```
 

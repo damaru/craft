@@ -63,7 +63,7 @@ pub fn ErrObj.with_cause(self: own(ErrObj), c: own(ErrObj)) -> own(ErrObj);
 pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a);
 ```
 
-- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. A plain function cannot see its caller (no `track_caller` in v1, `language.md` §3.5, Q153), so `new` records an empty span (`file` is `""`, `line` and `col` 0); use `new_at`, or the `fn @` front-end `errobj.here(code, msg)`, which expands to `ErrObj.new_at(code, msg, Location { file: file(), line: line(), col: meta.column() })` at the call site (L-errobj-1). Two allocations (message, object), O(len(msg)).
+- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. A plain function cannot see its caller (no `track_caller` in v1, `language.md` §3.5, Q153), so `new` records an empty span (`file` is `""`, `line` and `col` 0); use `new_at`, or the `comptime fn` front-end `errobj.here(code, msg)`, which expands to `ErrObj.new_at(code, msg, Location { file: file(), line: line(), col: meta.column() })` at the call site (L-errobj-1). Two allocations (message, object), O(len(msg)).
 - `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") If `self` already has a cause, `c` is appended at the end of the existing chain, so no cause is lost (group C, L-errobj-2). O(1) without an existing cause, otherwise O(depth of the chain).
 - `message`: the `Error` operation for `ErrObj`; O(1), no allocation.
 
@@ -71,7 +71,7 @@ pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a);
 
 ```
 pub fn ErrObj.new_at(a: lifetime, code: i64, msg: str(a), at: Location) -> own(ErrObj);
-pub fn @here(code: expr, msg: expr) -> expr;   // front-end: new_at with the position of the call (Q153)
+pub comptime fn here(code: expr, msg: expr) -> expr;   // front-end: new_at with the position of the call (Q153)
 pub fn ErrObj.from_error(T: type, e: &T) -> own(ErrObj) where Error(T);
 pub fn ErrObj.from_errno(code: c_int) -> own(ErrObj);
 pub fn ErrObj.code(self: &ErrObj) -> i64;
@@ -81,7 +81,7 @@ pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj))
 ```
 
 - `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here, Q153). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without a satisfaction of `ErrFrom`.
-- `here(code, msg)` (Q153, renamed from `error.here`, Q169): an `fn @` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location { ... })` with the position of the outermost run-time call of the expansion.
+- `here(code, msg)` (Q153, renamed from `error.here`, Q169): an `comptime fn` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location { ... })` with the position of the outermost run-time call of the expansion.
 - `from_errno(code)`: `code` as `i64`, and `msg` a copy of the platform's text for that `errno` value (C `strerror`; `"Unknown error N"` forms are platform text). Allocates. `std/error`'s `Errno.message` is the allocation-free short form.
 - `code`, `file`, `line`: field reads (`file` and `line` read `at.file` and `at.line`). `cause`: a shared borrow of the next link, `None` at the end. O(1).
 
@@ -140,6 +140,6 @@ fn report(e: &errobj.ErrObj) {
 
 ## Open questions
 
-- **L-errobj-1** (was L-error-2) `ErrObj.new` records "source span, from `file()` and `line()`" (`errors.md` §3). **Resolved (Q153, Q169):** a plain function cannot see its caller, so `ErrObj.new_at(code, msg, at: Location)` takes the span explicitly and the `fn @` front-end `errobj.here(code, msg)` (was `error.here`) fills it from `file()`, `line()` and `meta.column()` at the call site; `Location` is declared once in `std/meta`; `line()` is `u32`; `errors.md` §3 is updated.
+- **L-errobj-1** (was L-error-2) `ErrObj.new` records "source span, from `file()` and `line()`" (`errors.md` §3). **Resolved (Q153, Q169):** a plain function cannot see its caller, so `ErrObj.new_at(code, msg, at: Location)` takes the span explicitly and the `comptime fn` front-end `errobj.here(code, msg)` (was `error.here`) fills it from `file()`, `line()` and `meta.column()` at the call site; `Location` is declared once in `std/meta`; `line()` is `u32`; `errors.md` §3 is updated.
 - **L-errobj-2** (was L-error-3) **Resolved (group C):** `with_cause` on an object that already has a cause appends at the end of the chain (option b), lossless. `with_cause` on an object that already has a cause: (a) replace and drop the old cause (this file); (b) append at the end of the chain (O(depth), lossless). The anchor says only "chains a cause". Recommend (b).
 - **L-errobj-3** (was part of L-error-4) Conversions into `own(ErrObj)`: `?` needs `ErrFrom(own(ErrObj), F)`. **Resolved (Q138, Q169):** the head type is found by peeling `own`, so `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)` has head `ErrObj` and is legal in `std/errobj` (place 2); a user `ErrFrom(own(ErrObj), X)` is E507 in a user unit. The identity conversion needs none (a type comparison before satisfaction lookup, Q126, Q169).

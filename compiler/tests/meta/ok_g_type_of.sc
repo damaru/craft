@@ -6,17 +6,17 @@ use m = include("../../std/meta.sc");
 var G: i32 = 3;
 var A: [3]i32 = [1, 2, 3];
 
-fn @boom() -> i32 {
+comptime fn boom() -> i32 {
     error("type_of must not evaluate its argument");
     return 0;
 }
 
-fn @name_of(e: expr) -> str(static) {
+comptime fn name_of(e: expr) -> str(static) {
     const U: type = m.type_of(e);
     return m.type_name(U);
 }
 
-fn @is_i32(e: expr) -> bool {
+comptime fn is_i32(e: expr) -> bool {
     const U: type = m.type_of(e);
     return m.type_name(U) == "i32";
 }

@@ -6,7 +6,7 @@ struct Pair(K: type, V: type) {
     v: V,
 }
 
-fn @params_ok() -> bool {
+comptime fn params_ok() -> bool {
     const ps = m.params_of(Pair);
     return ps.len == 2 && ps[0].name == "K" && ps[1].name == "V";
 }

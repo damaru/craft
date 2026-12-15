@@ -133,7 +133,7 @@ const Node *p_where(Parser *p);                    /* NULL if no `where` */
 const Node *p_type_head(Parser *p);
 const Node *p_struct(Parser *p, bool pub);  const Node *p_enum(Parser *p, bool pub);
 const Node *p_union(Parser *p, bool pub);   const Node *p_type_alias(Parser *p, bool pub);
-const Node *p_fn(Parser *p, bool pub);             /* fn, fn @, method, foreign (p->in_extern), export */
+const Node *p_fn(Parser *p, bool pub, bool ct);     /* fn, comptime fn (or fn @ alias), method, foreign, export */
 NodeList p_params(Parser *p);                      /* after `(`, up to and including `)` */
 NodeList p_param_list(Parser *p);                  /* the parameter list without its parentheses */
 const Node *p_constraint(Parser *p);               /* one where-clause constraint */

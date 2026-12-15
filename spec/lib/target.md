@@ -94,7 +94,7 @@ None declared, none satisfied.
 
 There are no functions. Each constant has these rules.
 
-- **When fixed.** The values are the *target configuration* of the build. They are fixed before the first unit is lexed and are the same in every unit of the program, in every `when`, `fn @` and proof. A unit compiled under a different configuration is stale and is rebuilt (L-target-6, Q158).
+- **When fixed.** The values are the *target configuration* of the build. They are fixed before the first unit is lexed and are the same in every unit of the program, in every `when`, `comptime fn` and proof. A unit compiled under a different configuration is stale and is rebuilt (L-target-6, Q158).
 - **Source of the values (Q158).** The build gives one target configuration to the SafeC compiler and to the C compiler (`language.md` Q67), defined in `modules-and-tooling.md` §5:
   - `--target=NAME` selects a **preset**, a target-description file (`key = value` lines over a fixed key set, unknown keys an error) found in the toolchain's target directory; `--target=./board.target` (a value containing `/`) is a user file. The default is the host preset. A preset gives `ARCH`, `OS`, `ENDIAN`, `HOSTED`, `PTR_BITS`, `USIZE_BITS`, `DEBUG`, the layout-model sizes and alignments (Q146) and the three binding names;
   - the options `--endian=little|big`, `--ptr-bits=N`, `--usize-bits=N`, `--freestanding` (`HOSTED` false), `--release` (`DEBUG` false, a recorded configuration field) and the binding options override fields of the preset;

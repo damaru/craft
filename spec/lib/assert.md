@@ -43,7 +43,7 @@ Not here: test assertions with failure reports and a test runner (`std/test`, Ti
 use a = include(std/assert.sc);
 ```
 
-The macros are called qualified, `a.assert(x > 0);`, like any `fn @` of an imported module. An unqualified `include(std/assert.sc);` (the form without `use`) brings the same names into scope unqualified, so `assert(x > 0);` works (`spec/language.md` §3.3).
+The macros are called qualified, `a.assert(x > 0);`, like any `comptime fn` of an imported module. An unqualified `include(std/assert.sc);` (the form without `use`) brings the same names into scope unqualified, so `assert(x > 0);` works (`spec/language.md` §3.3).
 
 ## Types
 
@@ -61,7 +61,7 @@ None declared. `assert_eq` and `assert_ne` use the built-in `==` and `!=` of the
 
 ## Why macros, and how they behave
 
-Each operation is a compile-time function (`fn @`, `spec/language.md` §3.5) that returns a statement, not an ordinary function, for three reasons:
+Each operation is a compile-time function (`comptime fn`, `spec/language.md` §3.5) that returns a statement, not an ordinary function, for three reasons:
 1. A function call would report the trap at the line of the `trap(...)` inside the library. A macro expansion places the `trap` at the call site, so the diagnostic of §14.4 (`file:line:col: trap: explicit: message`) names the line of the failing assertion (L-assert-2).
 2. Arguments are syntax, so `debug_assert` can leave its condition unevaluated when disabled, and `assert_eq` can evaluate each operand exactly once.
 3. `assert` and `assert_msg` pass a literal `str(static)` to `trap` without a run-time string; the value-printing forms call the `fail_eq`/`fail_ne` helpers instead.
@@ -71,14 +71,14 @@ A call is a statement: `assert(cond);`. Used in an expression position it is E31
 ## Functions (macros)
 
 ```
-pub fn @assert(cond: expr) -> stmt
-pub fn @assert_msg(cond: expr, msg: expr) -> stmt
-pub fn @assert_eq(left: expr, right: expr) -> stmt
-pub fn @assert_ne(left: expr, right: expr) -> stmt
-pub fn @debug_assert(cond: expr) -> stmt
-pub fn @debug_assert_msg(cond: expr, msg: expr) -> stmt
-pub fn @debug_assert_eq(left: expr, right: expr) -> stmt
-pub fn @debug_assert_ne(left: expr, right: expr) -> stmt
+pub comptime fn assert(cond: expr) -> stmt
+pub comptime fn assert_msg(cond: expr, msg: expr) -> stmt
+pub comptime fn assert_eq(left: expr, right: expr) -> stmt
+pub comptime fn assert_ne(left: expr, right: expr) -> stmt
+pub comptime fn debug_assert(cond: expr) -> stmt
+pub comptime fn debug_assert_msg(cond: expr, msg: expr) -> stmt
+pub comptime fn debug_assert_eq(left: expr, right: expr) -> stmt
+pub comptime fn debug_assert_ne(left: expr, right: expr) -> stmt
 ```
 
 - **`assert(cond)`** expands to

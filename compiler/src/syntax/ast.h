@@ -143,7 +143,8 @@ X(NK_PAT_TUPLE,  "pat-tuple",   "","","","","", "elems","",         AUX_NONE) \
 X(NK_PAT_OR,     "pat-or",      "","","","","", "alts","",          AUX_NONE) \
 /* result of parse_tokens for sequence categories */ \
 X(NK_SEQ,        "seq",         "","","","","", "elems","",         AUX_NONE) \
-X(NK_ERROR,      "error",       "","","","","", "","",              AUX_NONE) /* skipped range after a syntax error; never in a returned tree */
+X(NK_ERROR,      "error",       "","","","","", "","",              AUX_NONE) /* skipped range after a syntax error; never in a returned tree */ \
+X(NK_THEOREM,    "theorem",     "","","","","", "items","",          AUX_NONE) /* name; items: the desugared NK_LAW and (with a body) NK_FN */
 
 typedef enum NodeKind { NK_NONE = 0,
 #define X(k, dn, a, b, c, d, e, l, l2, aux) k,
@@ -172,7 +173,7 @@ typedef enum { LET_CONST = 1, LET_VAR } LetKind;
 
 /* ---- flags (Node.flags): one bit each, global names ---- */
 enum {
-    NF_PUB = 1u << 0,       NF_UNSAFE = 1u << 1,     NF_CT = 1u << 2,         /* fn @ */
+    NF_PUB = 1u << 0,       NF_UNSAFE = 1u << 1,     NF_CT = 1u << 2,         /* comptime fn (or its alias fn @) */
     NF_DIVERGES = 1u << 3,  NF_VARIADIC = 1u << 4,   NF_FOREIGN = 1u << 5,    /* extern member */
     NF_EXPORT = 1u << 6,    NF_INTRINSIC = 1u << 7,  NF_REQ_OP = 1u << 8,
     NF_VAR = 1u << 9,       NF_REST = 1u << 10,      NF_INCL = 1u << 11,
@@ -199,9 +200,9 @@ struct Node {
 
 typedef struct Origin { Span quote; Span call; OriginId parent; Sym macro; } Origin;
 typedef struct Words {             /* pre-interned contextual words */
-    Sym requirement, satisfy, law, requires, ensures, by, old, decreases, where, timeout, pragma,
-        lifetime, exists, forall, diverges, select, cancelled, list, map, proof, assume, check,
-        all, sample, dynamic;
+    Sym requirement, satisfy, law, theorem, comptime, macro, requires, ensures, by, old, decreases,
+        where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled, list, map,
+        proof, assume, check, all, sample, dynamic;
 } Words;
 
 Ast *ast_new(Arena *arena, Interner *in, SrcMap *sm, Diags *diags);

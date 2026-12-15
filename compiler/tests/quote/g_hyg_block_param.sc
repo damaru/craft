@@ -1,5 +1,5 @@
 // q: Q58
-fn @apply(body: token) -> token {
+comptime fn apply(body: token) -> token {
     return quote {
         {
             const item: i32 = 1;

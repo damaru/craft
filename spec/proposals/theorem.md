@@ -1,8 +1,8 @@
 # Proposal: `theorem` — one keyword for propositions and their proofs
 
-Status: **Proposed** (2026-12-09; no Q row yet)
+Status: **Adopted** (2026-12-09; ISS-219, adopted with ISS-217)
 Affects: `spec/grammar.md` §1.4 (contextual words), §2.4 (`req_member`, `sat_member`, `law_decl`); `spec/rules.md` B.2, B.3, B.5, B.9, C.1, D.1; `spec/language.md` §1.4 (contextual words), §3.1 (a proof def shares its law's name), §9.9 (form list); `spec/generics.md` §4 (the `Ord`/`PartialOrd` declarations); `spec/proofs.md` (redirect); the prototype parser (`experiments/prototype/src/parser.c` `law_decl`, `ast.c` `I_LAW`).
-Source: Lean 4 (`theorem` is the only core keyword; `lemma` is a mathlib macro synonym), the mathlib declaration style guide, `research-docs/rules-vs-lean.md` §3 and §5, Bend (`fn @` proof defs, open laws).
+Source: Lean 4 (`theorem` is the only core keyword; `lemma` is a mathlib macro synonym), the mathlib declaration style guide, `research-docs/rules-vs-lean.md` §3 and §5, Bend (`comptime fn` proof defs, open laws).
 
 ## Problem
 
@@ -11,7 +11,7 @@ The most common SafeC proof is written as two declarations that repeat the same 
 ```
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-fn @count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0       => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -40,7 +40,7 @@ So the proposal adds `theorem` as *surface syntax* over the unchanged canonical 
 
 | Position | Form | Meaning | Desugars to |
 |---|---|---|---|
-| top level, with body | `[vis] theorem f(x: T) -> P { body }` | claim + proof | `[vis] law f(x: T) -> P by proof;` + `fn @f(x: T) -> P { body }` (`vis` applies to the law; the proof def is unit-local) |
+| top level, with body | `[vis] theorem f(x: T) -> P { body }` | claim + proof | `[vis] law f(x: T) -> P by proof;` + `comptime fn f(x: T) -> P { body }` (`vis` applies to the law; the proof def is unit-local) |
 | top level, no body | `[vis] theorem f(x: T) -> P [by mode];` | claim only (or open if mode omitted) | today's `law` line, verbatim (or open `by proof` with no def) |
 | inside `requirement` | `theorem f(x: T) -> P;` | interface proposition; no mode — each satisfaction supplies one (B.3) | today's requirement `law` line (no `by`) |
 | inside `satisfy` | `theorem f by mode;` | discharge of an inherited proposition | today's `satisfy` `law name by mode;` line |
@@ -64,14 +64,14 @@ Rules:
 1. **Body present implies proof mode.** With a block, the mode is `by proof` (or omitted); `by proof(other)`, `by test`, `by assume` or `by check` together with a block is an error — the body *is* the proof def, so the modes contradict (new E5xx: "theorem with a body must be discharged `by proof`").
 2. **Body absent implies a mode, with one exception** (Decision 1): `theorem f(x: T) -> P;` with neither body nor mode is an **open** theorem — `by proof` with no def — which fails the gate until the body is added (B.2: "An open law fails the gate, as in Bend"). This is the Lean-`sorry`-style TODO marker, and the report says `open` (C.6).
 3. **Hypothesis parameters are unchanged** (B.2): `theorem f(x: T, h: P) -> Q`; several hypotheses desugar right-associatively; a hypothesis type may mention only preceding value parameters; hypotheses are erased and forbidden in runtime code, structs and `const`.
-4. **The body is an `fn @` proof def**, checked exactly as today: only the C.2 proof terms and `return`; C.4 termination; C.5 scope (no floats, `own`, `gc`, `ptr`, drops, interior mutability); no loops, `var`, assignment or `defer` (C.1).
+4. **The body is an `comptime fn` proof def**, checked exactly as today: only the C.2 proof terms and `return`; C.4 termination; C.5 scope (no floats, `own`, `gc`, `ptr`, drops, interior mutability); no loops, `var`, assignment or `defer` (C.1).
 5. **Unit placement is unchanged** (Q98): a theorem and its body are items of one unit; every function the proposition unfolds is declared in that unit or is a `pub` imported function whose body the interface exports.
 
 ### Discharge modes — all of them
 
 | Mode | Meaning | Status (C.6) | Example |
 |---|---|---|---|
-| `by proof`, or a body | a proof def `fn @name` with the same name and signature exists in the same unit and checks | `proved`, or `proved assuming: ...` | `count_down_zero` below |
+| `by proof`, or a body | a proof def `comptime fn name` with the same name and signature exists in the same unit and checks | `proved`, or `proved assuming: ...` | `count_down_zero` below |
 | `by proof(other)` | the proof is the def `other` — one def serves many laws (satisfactions, contracts) | as `by proof` | `theorem irreflexive by proof(refl_at);` |
 | `by test(D)` | evaluated over domain `D`: `all()`, `lo..hi`, `sample(n)` (Q92 generator) | `tested over D` | `theorem sort_sorted(xs: [N]i32) -> holds(is_sorted(sort(xs)[0..N])) by test(sample(10000));` |
 | `by assume("reason")` | not checked; the reason is required and cites the spec section | `assumed: reason` | `theorem add_zero_u32(x: u32) -> eq(u32, x + 0, x) by assume("§4.1: wrap-around addition of 0");` |
@@ -144,7 +144,7 @@ becomes
 ```
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-fn @count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0       => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -175,7 +175,7 @@ Citation is unchanged (Q178): `Eq.reflexive(i32, &a.x)` names the law `reflexive
 
 ### What does not change
 
-- **The canonical form.** Every desugar is exactly today's `law` line (plus the `fn @` def). The report (C.6), assumption sets, the gate (G.4.5), the core file (D.3), `judge` and the parse phase (D.1) are untouched — `judge` never sees the word `theorem`.
+- **The canonical form.** Every desugar is exactly today's `law` line (plus the `comptime fn` def). The report (C.6), assumption sets, the gate (G.4.5), the core file (D.3), `judge` and the parse phase (D.1) are untouched — `judge` never sees the word `theorem`.
 - **The proof language:** terms (C.2), equality (C.3), static `requires` discharge (C.3a), termination (C.4), scope (C.5), statuses (C.6).
 - **Erasure:** propositions and proofs are erased before lowering; no run-time data holds a proof value (G.0 item 3).
 - **The prelude** (B.9): `prelude/laws.sc` keeps its file name; its law lines become theorem lines, and the trusted-base rule is unchanged.
@@ -224,7 +224,7 @@ The compiler is pre-M7 (the proof core is unbuilt; only the `by check` entry poi
 
 - Lean 4 reference — declarations (`theorem`, `example`); mathlib `Mathlib.Tactic.Lemma` (the `lemma` synonym); the leanprover-community style guide (lemma/theorem/corollary conventions); Zulip 2021 "lemma" thread (`corollary` never adopted); Stack Overflow, "Lean4 problem when replacing theorem with lemma".
 - `research-docs/rules-vs-lean.md` §3 (where they differ: tactics, automation, assumption sets, `judge`), §5 (ideas not adopted: tactics, SMT).
-- Bend — `fn @` proof defs; open laws fail the gate (B.2, "as in Bend"); Bend's two-file split is rejected in SafeC (C.1).
+- Bend — `comptime fn` proof defs; open laws fail the gate (B.2, "as in Bend"); Bend's two-file split is rejected in SafeC (C.1).
 - `spec/rules.md` — B.1 (proposition constructors), B.2 (law form, modes, the Q92 sample generator, hypothesis parameters), B.3 (requirements, satisfactions, Q178 citations), B.4 (contracts), B.5, B.6 (user checkers), B.9 (the prelude), C.1–C.6 (proof language, statuses), C.3a (static `requires`), D.1/D.3 (phases, `judge`), G.2 (decision procedures outside the core), G.4.5 (the gate), G.4.7 (`exists`), Q87 (normative status), Q92, Q98 (unit placement), Q151 (quantifiers), Q178.
 - `spec/grammar.md` §1.4 (contextual words), §2.4 (the forms), §2.9 (quantifier primaries).
 - `spec/language.md` §1.4, §3.1 (a proof def shares its law's name), §9.9 (the form list), Annex A.

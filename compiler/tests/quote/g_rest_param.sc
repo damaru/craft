@@ -1,7 +1,7 @@
 // q: Q167
 fn add(a: i32, b: i32) -> i32 { return a + b; }
 
-fn @callall(args: ...expr) -> token {
+comptime fn callall(args: ...expr) -> token {
     return quote { add($args) };
 }
 

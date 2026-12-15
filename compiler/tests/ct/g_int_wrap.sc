@@ -4,7 +4,7 @@
 // `u8` const or an `as u8` cast does, a bare literal is 32-bit signed, so
 // passing raw literals to `add` gives a folded 300 that the checker then
 // rejects as out of range (E313).
-fn @add(a: u8, b: u8) -> u8 { return a + b; }
+comptime fn add(a: u8, b: u8) -> u8 { return a + b; }
 const A: u8 = 255;
 const B: u8 = 1;
 const W: u8 = add(A, B);

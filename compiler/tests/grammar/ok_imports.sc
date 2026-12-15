@@ -9,7 +9,7 @@ use cio = cinclude(std/stdio.h);
 use v = include(path_const);
 use w = include(std/vec.sc);
 
-fn @mk(n: u32) -> u32 { return n; }
+comptime fn mk(n: u32) -> u32 { return n; }
 mk(3);
 io.setup(4);
 Vec(u8).make(1);

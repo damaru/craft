@@ -7,7 +7,7 @@ fn flip(b: bool) -> bool {
 
 law flip_twice(b: bool) -> eq(bool, flip(flip(b)), b) by proof;
 
-fn @flip_twice(b: bool) -> eq(bool, flip(flip(b)), b) {
+comptime fn flip_twice(b: bool) -> eq(bool, flip(flip(b)), b) {
     match b {
         true => { return refl(); }
         false => { return refl(); }

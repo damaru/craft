@@ -3,7 +3,7 @@
 // kind for its position is E310 at the call.  An expression result in item
 // position is the example the requirement names.  E605 stays for quote and
 // splice categories (`tests/quote/err_quote_cat.sc`).
-fn @ex() -> expr {
+comptime fn ex() -> expr {
     return quote { 1 + 2 };
 }
 ex();

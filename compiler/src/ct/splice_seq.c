@@ -607,7 +607,7 @@ static void diag_outside(Sema *s, const Token *tk) {
 
 static void diag_unbound(Sema *s, const Token *tk) {
     sema_diag(s, SEV_ERROR, 604, (Pos){ tk->file, tk->lo }, 0,
-              "splice `$%s` is not bound to a parameter or const of the enclosing `fn @`",
+              "splice `$%s` is not bound to a parameter or const of the enclosing `comptime fn`",
               node_text(s->ast, tk->sym));
 }
 

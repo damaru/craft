@@ -9,7 +9,7 @@ enum Shape {
     A,
 }
 
-fn @names() -> bool {
+comptime fn names() -> bool {
     return m.type_name(Point) == "Point" && m.type_name(Shape) == "Shape" &&
            m.type_name(u8) == "u8" && m.type_name([]u8) == "[]u8";
 }

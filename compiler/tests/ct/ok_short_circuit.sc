@@ -4,23 +4,23 @@
 // where the language says the right operand is not evaluated.
 use m = include("../../std/meta.sc");
 
-fn @over(n: i32) -> bool {
+comptime fn over(n: i32) -> bool {
     return 10 / n > 1;
 }
 
-fn @never(n: i32) -> bool {
+comptime fn never(n: i32) -> bool {
     return false && (1 / n == 1);
 }
 
-fn @always(n: i32) -> bool {
+comptime fn always(n: i32) -> bool {
     return true || (1 / n == 1);
 }
 
-fn @guard(n: i32) -> bool {
+comptime fn guard(n: i32) -> bool {
     return n != 0 && over(n);
 }
 
-fn @or_guard(n: i32) -> bool {
+comptime fn or_guard(n: i32) -> bool {
     return n == 0 || over(n);
 }
 

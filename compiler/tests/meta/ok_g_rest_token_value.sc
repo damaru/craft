@@ -10,11 +10,11 @@ use m = include("../../std/meta.sc");
 
 const SRC: token = quote { 1 + 2 };
 
-fn @fixed(t: token) -> i32 {
+comptime fn fixed(t: token) -> i32 {
     return m.children(t).len;
 }
 
-fn @rest(xs: ...token) -> i32 {
+comptime fn rest(xs: ...token) -> i32 {
     return m.children(xs[0]).len;
 }
 

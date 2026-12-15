@@ -95,19 +95,19 @@ int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
                    const CtVal ***out, uint32_t *outn);
 HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
 /* A `T: type` argument written as a compile-time call (`type_of(x)`,
- * `underlying_of(E)`, a user `fn @` whose result is a type) is a type VALUE:
+ * `underlying_of(E)`, a user `comptime fn` whose result is a type) is a type VALUE:
  * re-reading its syntax as a type names the callee itself and reports
  * "E308: 'type_of' is not a type".  Evaluate the argument as an expression
  * and, when it yields a CV_TYPE, bind that.  Returns 1 on a failure already
  * reported; *OUT is NULL otherwise, so the caller falls back to ct_arg_hirty. */
 int ct_type_arg_value(CtCtx *, HirScope *, const Node *arg, const CtVal **out);
-/* Build the HIR of a piece of syntax without expanding the `fn @` calls in it.
- * A `fn @` body is built with expansion suppressed, and the argument of
+/* Build the HIR of a piece of syntax without expanding the `comptime fn` calls in it.
+ * A `comptime fn` body is built with expansion suppressed, and the argument of
  * `type_of`/`try_eval` must be too: `type_of` types the expression rather than
  * running a macro in it, and `try_eval` runs it *inside* its catch. */
 HirExpr *ct_hir_expr_unexpanded(Sema *, HirScope *, uint32_t seq, const Node *);
 CtVal *ct_syntax_tok(CtCtx *, const Node *, int cat, uint32_t hyg, Pos pos);
-/* Q152, the scope model of a `fn @` body.  The body is interpreted, never
+/* Q152, the scope model of a `comptime fn` body.  The body is interpreted, never
  * typed, so nothing resolves its names until something builds a piece of its
  * syntax: an argument handed to an intrinsic (`type_of(x)`, `static_assert`,
  * `try_eval`), or the operand of `sizeof`.  That syntax was written in the
@@ -140,7 +140,7 @@ const Node *ct_quote_parse_toks(Sema *, const Token *, uint32_t ntok, int cat, P
 const Node *ct_quote_try_toks(Sema *, const Token *, uint32_t ntok, int cat);
 void        ct_quote_error(Sema *, Pos at, int cat, int elem);
 const char *ct_parse_cat_name(int cat);
-/* The category rules (expand_call.c) and the result category a `fn @` declared
+/* The category rules (expand_call.c) and the result category a `comptime fn` declared
  * (`-> expr`, `-> decl`, ...; 0 when the result type is not a refinement).
  * std/meta's category/fits intrinsics call the same two functions so a macro
  * author's decision matches the compiler's own (meta_cat.c, e23). */
@@ -151,7 +151,7 @@ int  ct_declared_cat(Sema *, HirDef *fn);
 /* Which arguments of an intrinsic are syntax rather than values (`token`,
  * `expr`, ...).  The declared parameter types cannot say so across an
  * interface, so the driver and the interpreter share this one table: a
- * `fn @` call made from inside another `fn @` binds exactly what the
+ * `comptime fn` call made from inside another `comptime fn` binds exactly what the
  * expansion driver binds (expand_call.c, interp_call.c make_arg). */
 bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest);
 /* ...and the subset that must stay raw syntax even when the argument names a

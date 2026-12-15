@@ -12,13 +12,13 @@ meta.static_assert(sizeof(Header) <= 16, "Header grew past 16 bytes");
 
 derive.derive_eq(Header);
 
-fn @field_count(T: type) -> usize {
+comptime fn field_count(T: type) -> usize {
     return meta.fields_of(T).len;
 }
 
 const N: usize = field_count(Header);
 
-fn @must(cond: expr) -> stmt {
+comptime fn must(cond: expr) -> stmt {
     const msg = meta.concat(
         "check failed: ", meta.text_of(cond),
         " (line ", meta.to_text(line()), ", column ", meta.to_text(meta.column()), ")"

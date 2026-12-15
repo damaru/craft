@@ -225,7 +225,7 @@ const TABLE: Mutex([16]u32) = Mutex.new([..]);
 ```
 
 - The compiler knows these four constructors by name (`Atomic.new` of `std/atomic`, `Mutex.new`, `RwLock.new` and `Condvar.new` of `std/sync`, Q170, Q182); no other function, user or library, is a constant constructor.
-- The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_COND_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
+- The lowering emits a C99 static initializer for the object. The thread binding's interface header provides one constant-initializer C macro for each opaque storage type (for example `SC_ATOMIC_U64_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_COND_INIT`), each expanding to a C99 constant initializer, so no code runs before `main`. A binding that cannot initialize a lock statically does so lazily on first use, inside the binding.
 - `Channel.new` allocates and is never a constant constructor.
 - **Global locks are never destroyed (Q143).** No drop runs for a top-level `const` or `var` (`spec/language.md` §6.4), so `sc_mutex_destroy`, `sc_rwlock_destroy` and `sc_cond_destroy` never run for a global lock. The payload `T` need not be `Zeroable` and may need a drop or contain `own(U)`; the constant initializer restricts the value, not the type, so `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);` is legal.
 
@@ -243,7 +243,7 @@ The C99 interface between generated code and the libsafec thread binding of §1 
 
 | Old section | Subject | Now |
 |---|---|---|
-| §7.1 | Header and ABI check, ABI policy (Q144), capability macros | `spec/bindings.md` §2.1 (with §1.2, §1.4) |
+| §7.1 | Header and ABI check, ABI policy (Q144), capability C macros | `spec/bindings.md` §2.1 (with §1.2, §1.4) |
 | §7.2 | Opaque storage types, all-zero state, static initializers, destruction | `spec/bindings.md` §2.2 |
 | §7.3 | Status codes and orderings | `spec/bindings.md` §2.3 |
 | §7.4 | Operations; `_nc` lock twins, cancellation hooks (Q144), `sc_thread_init` and startup (Q148), GC cooperation | `spec/bindings.md` §2.4 |

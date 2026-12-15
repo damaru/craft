@@ -1,6 +1,6 @@
 // expect: ok
 // R5-07 (spec 4.1, Q19): i32 MAX + 1 wraps to MIN before the comparison, at compile time and at run time
-fn @ct_neg() -> i32 {
+comptime fn ct_neg() -> i32 {
     var m: i32 = 2147483647;
     if m + 1 < 0 {
         return 1;

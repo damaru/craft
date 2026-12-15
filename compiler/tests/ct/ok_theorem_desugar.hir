@@ -1,0 +1,5 @@
+law count_down_zero proof
+comptime fn count_down_zero(n: ?) -> ?
+  return (local n) : ?
+fn main() -> i32
+  return (lit 0) : i32

@@ -12,7 +12,7 @@ const ARMS: token = quote {
     _ => { 0 }
 };
 
-fn @witharm(m: token) -> token {
+comptime fn witharm(m: token) -> token {
     const kids = meta.children(m);
     return quote {
         match 1 { $kids }

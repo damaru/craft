@@ -2430,7 +2430,7 @@ static void params(Parser *p, Node *fn)
     expect(p, ")");
 }
 
-/* fn_sig = ( [params] ) [-> type] [where_clause] {contract}; `->` is required for fn @. */
+/* fn_sig = ( [params] ) [-> type] [where_clause] {contract}; `->` is required for comptime fn. */
 static void fn_sig(Parser *p, Node *fn)
 {
     const Tok *t;
@@ -2621,6 +2621,49 @@ static Node *law_decl(Parser *p, const Tok *kw, int in_req)
     return n;
 }
 
+/* grammar.md theorem: `theorem name(params) -> prop [by discharge] (; | block);`.
+   Surface syntax only: a body (or `by proof`) desugars to the canonical law
+   plus a compile-time proof def; the prototype gates the law record as
+   unsupported, as it does for `law`. */
+static Node *theorem_decl(Parser *p, const Tok *kw, int in_req)
+{
+    Node *law = mk(p, I_LAWDECL, kw->line);
+    Node *fn;
+    Node *g;
+
+    take(p);
+    law->s = id(p);
+    params(p, law);
+    if (law->variadic)
+        fail(p, kw->line, "'...' is allowed only in a foreign declaration");
+    expect(p, "->");
+    law->a = expr(p);
+    if (tokis(peek(p), "by")) {
+        take(p);
+        law->b = discharge(p);
+    } else if (in_req && tokis(peek(p), ";")) {
+        law->b = NULL;
+    } else if (!tokis(peek(p), "{")) {
+        law->b = NULL;                  /* open theorem */
+    }
+    if (!tokis(peek(p), "{")) {
+        expect(p, ";");
+        return law;
+    }
+    if (law->b && strcmp(law->b->s, "proof") != 0)
+        failc(p, 515, kw->line, "a theorem with a body must be discharged 'by proof'");
+    fn = mk(p, I_FN, kw->line);
+    fn->ct = 1;
+    fn->s = law->s;
+    fn->a = law->a;
+    fn->list = law->list;
+    fn->b = fn_body(p);
+    g = mk(p, I_PROGRAM, kw->line);
+    list_push(p->ar, &g->list, law);
+    list_push(p->ar, &g->list, fn);
+    return g;
+}
+
 static Node *items_block(Parser *p)
 {
     Node *b = mk(p, I_PROGRAM, peek(p)->line);
@@ -2657,8 +2700,10 @@ static Node *requirement_item(Parser *p, const Tok *kw)
             list_push(p->ar, &n->list, f);
         } else if (tokis(m, "law")) {
             list_push(p->ar, &n->list, law_decl(p, m, 1));
+        } else if (tokis(m, "theorem")) {
+            list_push(p->ar, &n->list, theorem_decl(p, m, 1));
         } else {
-            unexpected(p, m, "'fn' or 'law' in a requirement");
+            unexpected(p, m, "'fn', 'theorem' or 'law' in a requirement");
         }
     }
     return n;
@@ -2701,7 +2746,7 @@ static Node *satisfy_item(Parser *p, const Tok *kw)
             k->b = expr(p);
             expect(p, ";");
             list_push(p->ar, &n->list, k);
-        } else if (tokis(m, "law")) {
+        } else if (tokis(m, "law") || tokis(m, "theorem")) {
             Node *l = mk(p, I_LAWDECL, take(p)->line);
 
             l->s = id(p);
@@ -2751,9 +2796,15 @@ static Node *fn_decl(Parser *p, int in_extern)
     Node *n = mk(p, I_FN, start->line);
     Node *head = NULL;
 
+    if (tokis(peek(p), "comptime") && tokis(peek1(p), "fn")) {
+        take(p);
+        n->ct = 1;
+    }
     n->flag = accept(p, "unsafe") || in_extern;
     expect(p, "fn");
-    if (accept(p, "@")) {
+    if (n->ct) {
+        /* comptime fn name(...) */
+    } else if (accept(p, "@")) {
         n->ct = 1;
     } else if (!in_extern && peek(p)->kind == TK_ID &&
                (tokis(peek1(p), ".") || (tokis(peek1(p), "(") && close_dot(p, 1)))) {
@@ -2924,16 +2975,36 @@ static Node *import_call(Parser *p)
 
 static int pubable(Parser *p, const Tok *t)
 {
-    static const char *const W[] = {"const", "var", "struct", "enum", "union", "type", "fn", "law", NULL};
+    static const char *const W[] = {"const", "var", "struct", "enum", "union", "type", "fn", "law", "theorem", "macro", NULL};
 
     for (int i = 0; W[i]; i++)
         if (tokis(t, W[i]))
             return 1;
     if (tokis(t, "unsafe"))
         return tokis(peek1(p), "fn");
+    if (tokis(t, "comptime"))
+        return tokis(peek1(p), "fn");
     if (tokis(t, "extern"))
         return peek1(p)->kind == TK_STR && tokis(peekn(p, 2), "fn");
     return tokis(t, "requirement") && peek1(p)->kind == TK_ID;
+}
+
+/* `macro name(params) -> R { block }`: the checked synonym of comptime fn
+   (grammar.md §2.3).  Returns an I_FN with ct set. */
+static Node *macro_item(Parser *p)
+{
+    const Tok *kw = take(p);
+    Node *n = mk(p, I_FN, kw->line);
+
+    n->ct = 1;
+    n->s = id(p);
+    fn_sig(p, n);
+    if (n->a && n->a->kind == T_NAME && n->a->s && strcmp(n->a->s, "prop") == 0)
+        failc(p, 112, kw->line, "a macro may not return 'prop': write 'theorem' for a proof");
+    if (!tokis(peek(p), "{"))
+        failc(p, 116, kw->line, "a body-less macro is an intrinsic: write 'comptime fn %s(...) -> ...;' in a compiler-provided unit", n->s);
+    n->b = fn_body(p);
+    return n;
 }
 
 static Node *item_body(Parser *p, int pub)
@@ -3016,6 +3087,10 @@ static Node *item_body(Parser *p, int pub)
         return typedef_item(p, t);
     if (tokis(t, "law"))
         return tokis(peekn(p, 2), "over") ? law_item(p, t) : law_decl(p, t, 0);
+    if (tokis(t, "theorem") && peek1(p)->kind == TK_ID)
+        return theorem_decl(p, t, 0);
+    if (tokis(t, "macro") && peek1(p)->kind == TK_ID)
+        return macro_item(p);
     if (tokis(t, "extern"))
         return pub ? export_fn(p) : extern_block(p);
     if (t->kind == TK_ID && !is_reserved(t) && (tokis(peek1(p), "(") || tokis(peek1(p), "."))) {

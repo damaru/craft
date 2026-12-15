@@ -6,7 +6,7 @@ enum Shape {
     Circle(i32),
 }
 
-fn @variants_ok() -> bool {
+comptime fn variants_ok() -> bool {
     const vs = m.variants_of(Shape);
     return vs.len == 2 && vs[0].name == "Dot" && vs[1].name == "Circle" &&
            vs[0].payload.len == 0 && vs[1].payload.len == 1;

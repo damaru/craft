@@ -5,7 +5,7 @@ Reviewed: `spec/language.md` (version 2026-12-02), cross-checked against `spec/b
 
 ## Summary & Core Tension
 
-SafeC aims to be a C successor that lowers to strictly conforming C99 with zero hidden runtime, replaces the preprocessor with typed AST metaprogramming, enforces Rust-style ownership/borrowing with explicit allocation, and embeds an in-language dependent-type theorem prover (`prop`, `law`, `fn @`, `judge`) with no external solver.
+SafeC aims to be a C successor that lowers to strictly conforming C99 with zero hidden runtime, replaces the preprocessor with typed AST metaprogramming, enforces Rust-style ownership/borrowing with explicit allocation, and embeds an in-language dependent-type theorem prover (`prop`, `law`, `comptime fn`, `judge`) with no external solver.
 
 The primary strategic issue is **priority inversion**: `v0.x` commits to a dependent type checker, structural termination checker, proof checker, and independent `judge` verifier, while deferring foundational systems-language features (generic structs, lifetime parameters on structs, type aliases, `defer`, `volatile`, threads, borrowing patterns in `match`, and struct-by-value FFI). That leaves the base systems language unable to express a safe `Vec<T>`, `Result<own(T), E>`, or `struct Reader { buf: ref(a, u8) }` while carrying research-compiler verification complexity.
 
@@ -46,7 +46,7 @@ The primary strategic issue is **priority inversion**: `v0.x` commits to a depen
 ### 3. Pipeline & Metaprogramming Flaws
 
 8. **[FIXED] Impossible linear compilation pipeline and buggy `foreach` example** (§2.2, §3.1, §3.4, §3.5)
-   Evaluating unscoped/unparsed `fn @` calls (which have no `@` at call sites and take typed ASTs) before parsing (§2.2 steps 3-4) is logically impossible. The `foreach` example in §3.5 has hygiene and double-evaluation bugs.
+   Evaluating unscoped/unparsed `comptime fn` calls (which have no `@` at call sites and take typed ASTs) before parsing (§2.2 steps 3-4) is logically impossible. The `foreach` example in §3.5 has hygiene and double-evaluation bugs.
    Proposal: `proposals/fix-language-spec-compilation-pipeline-and-macros.md` (8a: Choice A, 8b applied to `spec/language.md` §2.2, §3.4, §3.5).
 
 ### 4. Proofs, Control Flow, and Spec Drift

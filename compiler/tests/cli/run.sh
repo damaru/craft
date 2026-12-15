@@ -169,7 +169,7 @@ B = 64" "$SAFEC" check --sci-dir "$TMP/sci" --dump-consts -I "$ROOT/std" "$TMP/p
 # the steps the expansion spent, not only the constants the driver
 # re-evaluated -- a `const` folded at build time cost one driver step, so a
 # 1000-iteration macro loop reported "1 compile-time steps".
-printf 'fn @sum(n: u32) -> u32 {\n    var s: u32 = 0;\n    var i: u32 = 0;\n    while (i <= n) { s = s + i; i = i + 1; }\n    return s;\n}\nconst S: u32 = sum(999);\nfn main() -> i32 { return 0; }\n' >"$TMP/loop.sc"
+printf 'comptime fn sum(n: u32) -> u32 {\n    var s: u32 = 0;\n    var i: u32 = 0;\n    while (i <= n) { s = s + i; i = i + 1; }\n    return s;\n}\nconst S: u32 = sum(999);\nfn main() -> i32 { return 0; }\n' >"$TMP/loop.sc"
 expect_out "bare --dump-consts runs check" "S = 499500" "$SAFEC" --dump-consts "$TMP/loop.sc"
 "$SAFEC" --dump-expanded "$TMP/loop.sc" >"$TMP/expanded" 2>"$TMP/err"
 expect_grep "bare --dump-expanded runs check" "$TMP/expanded" "const S: u32 = 499500"

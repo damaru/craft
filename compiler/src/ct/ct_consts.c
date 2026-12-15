@@ -12,7 +12,7 @@
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
 /* expand_call.c: the steps the current expansion tree has spent.  Compile-time
  * work a build-time expansion did is otherwise invisible to g_steps, and it is
- * the common case -- a `const` whose initialiser is a `fn @` call is folded
+ * the common case -- a `const` whose initialiser is a `comptime fn` call is folded
  * before ct_eval_const ever sees it, so the driver's evaluation spends one
  * step on the folded node.  `--stats` therefore reports both counters.
  * Declared here rather than in ct_int.h because that header is frozen for

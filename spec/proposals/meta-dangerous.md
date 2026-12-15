@@ -9,7 +9,7 @@ Depends on: `quote.c`, `splice.c`, `ct_materialise.c`, the expansion driver, and
 
 ## Problem
 
-A `fn @` today builds code in exactly one way: it writes a `quote { ... }` whose shape is fixed in the source, and splices *values* and *argument tokens* into it (`spec/language.md` §3.5, Q113, Q152). Strings are values only. The only bridge from a computed string to a name is `meta.ident`, and `spec/lib/meta.md` §5.7 is explicit that it accepts a valid identifier and nothing else. `meta.children`/`ident_text`/`literal_text` can *read* syntax, but §5.8 says nodes cannot be built or evaluated: "`quote` builds syntax, `eval` evaluates an `expr`".
+A `comptime fn` today builds code in exactly one way: it writes a `quote { ... }` whose shape is fixed in the source, and splices *values* and *argument tokens* into it (`spec/language.md` §3.5, Q113, Q152). Strings are values only. The only bridge from a computed string to a name is `meta.ident`, and `spec/lib/meta.md` §5.7 is explicit that it accepts a valid identifier and nothing else. `meta.children`/`ident_text`/`literal_text` can *read* syntax, but §5.8 says nodes cannot be built or evaluated: "`quote` builds syntax, `eval` evaluates an `expr`".
 
 That is enough for `derive_eq`, whose output shape is a function of the declaration. It is not enough when the *shape* of the output depends on data:
 
@@ -33,7 +33,7 @@ This is the dangerous corner. It makes the parser reachable from compile-time co
 pub enum Cat { Expr, Type, Stmt, Item, Pattern }
 ```
 
-`pub fn @parse(text: str, cat: Cat) -> token;`
+`pub comptime fn parse(text: str, cat: Cat) -> token;`
 
 The alternative, `cat: str` (`"expr"`), makes a typo a run-time diagnostic (a new E6xx code) that a type system could have caught. Separate intrinsics (`parse_expr`, `parse_type`, ...) would put five names on `std/meta` where one enum variant suffices, and would make a table-driven category impossible. The enum is closed, compile-time, and mirrors the existing `TokenKind` (`spec/lib/meta.md` §3), whose members already name the same categories. A `str` would need error code E615; the enum does not (an invalid category is E300, an ordinary type mismatch). The cost is that `Cat` must have a compile-time value: the interpreter must evaluate a qualified enum variant (`meta.Cat.Expr`) to a `CV_ENUM`. `CV_ENUM` exists in the value model (`compiler/src/ct/value.h`) and is used by pattern binding (`interp_pat.c`), but `interp_expr.c` has no case that *constructs* a variant value at this commit; that is a general M2e gap (the §5.8 example that compares `meta.TokenKind.Expr` has the same dependency). If that gap is deferred, Choice B (`str`) is the fallback and E615 becomes necessary.
 
@@ -58,11 +58,11 @@ Added to `spec/lib/meta.md` §3 and §5.9:
 ```
 pub enum Cat { Expr, Type, Stmt, Item, Pattern }
 
-pub fn @parse(text: str, cat: Cat) -> token;
-pub fn @eval(t: token) -> expr;
+pub comptime fn parse(text: str, cat: Cat) -> token;
+pub comptime fn eval(t: token) -> expr;
 
 // ordinary helper, not an intrinsic
-pub fn @eval_text(s: str) -> expr { return meta.eval(meta.parse(s, meta.Cat.Expr)); }
+pub comptime fn eval_text(s: str) -> expr { return meta.eval(meta.parse(s, meta.Cat.Expr)); }
 ```
 
 `parse` returns `token` (the general compile-time-only syntax type), never a run-time type: a `token` value at run time is E608. `eval` returns `expr` because the language has no compile-time "any value" type. That is not a fudge: when a compile-time call's result is not a `CV_TOKEN` and the call stands in expression position, `ct_expand_call` already routes the value through `ct_materialise` (`compiler/src/ct/expand_call.c`, the `want == PC_EXPR && v` branch). `ct_materialise.c` supports `int`, `bool`, `char`, `str`, `bytes`, arrays and byte slices; it refuses `CV_STRUCT`, `CV_TUPLE` and `CV_ENUM` (comment at the end of `ct_materialise.c`). So `eval` may return a value of the materialisable subset, or a `token` (which is spliced), and a struct/tuple/enum value is refused with E605 until materialisation grows. This is a real limit of this tree and must be stated in §5.9.
@@ -100,7 +100,7 @@ where `FILE:LINE:COL` is the call site of `meta.parse` and `N` is a per-call-sit
 Two shapes make the intent concrete. A macro that contributes a computed expression:
 
 ```
-fn @plus_one() -> expr {
+comptime fn plus_one() -> expr {
     const t = meta.parse("1 + 1", meta.Cat.Expr);
     return quote { $t };
 }
@@ -111,7 +111,7 @@ declaration the caller must name is written as a quote whose *parts* are parsed;
 cannot contain a `$public`, because splices are off (§2):
 
 ```
-fn @n_const(name: str, n: i32) -> decl {
+comptime fn n_const(name: str, n: i32) -> decl {
     const public = meta.ident(name);
     const value = meta.parse(meta.to_text(n), meta.Cat.Expr);
     const body = meta.parse("return 1;", meta.Cat.Stmt);   // a parsed private helper stmt
@@ -128,12 +128,12 @@ described in §4.
 
 ### 3. What `eval` runs, and where
 
-`eval` runs **one expression**, at compile time, in the existing interpreter. It is not a `fn @` body, not a statement, not an item, and not a block. A token whose category is not `Expr` (or `0`, a bare token tree, which is parsed as `PC_EXPR` with splices disabled) is E605, naming the category and the eval call.
+`eval` runs **one expression**, at compile time, in the existing interpreter. It is not a `comptime fn` body, not a statement, not an item, and not a block. A token whose category is not `Expr` (or `0`, a bare token tree, which is parsed as `PC_EXPR` with splices disabled) is E605, naming the category and the eval call.
 
 - **Result.** The compile-time value of the expression. A `CV_TOKEN` result is spliced through the normal `build_token_result` path; a materialisable value is materialised; anything else is refused (E605), as §1 says.
-- **Free names resolve in the definition-site item scope of the `fn @` whose body is running.** Not the call site, not the caller's unit, not the `fn @`'s local frame. This follows Q152: a free name in a quote resolves at the definition site; parsed text is written by the macro, so it resolves there too. R2-2 (plan `compiler-m2-resolve-modules-ct.md`, hygiene rules) already lets a free name of an imported macro denote a private item of the macro's defining unit.
-- **The `fn @`'s parameters and locals are not visible to `eval`.** They are *spliced values*, not names: a parameter used in generated code is written into the text (e.g. `meta.to_text(n)`) and appears as a literal, or a token parameter is spliced with `$x` into a quote before evaluation. A while-loop cannot be generated by interpolating a local by name. This restriction is deliberate: it means `eval` has no ambient local frame to capture and its meaning does not depend on where inside the macro body it is called. Open question L-meta-12 asks whether to add an explicit binding mechanism later.
-- **Leader: `eval` is guarded at expansion time.** `interp_expr.c` dispatches `HX_CALL` to `ct_call_body` when the callee is a `DK_CTFN`, so a `fn @` called by evaluated code is *interpreted*, not re-expanded. That is what keeps a nested eval inside one interpreter context.
+- **Free names resolve in the definition-site item scope of the `comptime fn` whose body is running.** Not the call site, not the caller's unit, not the `comptime fn`'s local frame. This follows Q152: a free name in a quote resolves at the definition site; parsed text is written by the macro, so it resolves there too. R2-2 (plan `compiler-m2-resolve-modules-ct.md`, hygiene rules) already lets a free name of an imported macro denote a private item of the macro's defining unit.
+- **The `comptime fn`'s parameters and locals are not visible to `eval`.** They are *spliced values*, not names: a parameter used in generated code is written into the text (e.g. `meta.to_text(n)`) and appears as a literal, or a token parameter is spliced with `$x` into a quote before evaluation. A while-loop cannot be generated by interpolating a local by name. This restriction is deliberate: it means `eval` has no ambient local frame to capture and its meaning does not depend on where inside the macro body it is called. Open question L-meta-12 asks whether to add an explicit binding mechanism later.
+- **Leader: `eval` is guarded at expansion time.** `interp_expr.c` dispatches `HX_CALL` to `ct_call_body` when the callee is a `DK_CTFN`, so a `comptime fn` called by evaluated code is *interpreted*, not re-expanded. That is what keeps a nested eval inside one interpreter context.
 - **Fuel and depth.** `eval` shares the enclosing `CtCtx`: the same `steps` counter and the same frame depth (`fuel.c`). It does not get a fresh budget. A nested `eval` therefore cannot multiply work: the outer budget bounds the whole tree. The frame limit is the existing `max_depth = 256` (`interp_expr.c`). In addition, each `CtCtx` carries an eval-nesting counter with a default limit of 32 (`--ct-eval-depth`); exceeding it is E616. Note that a *new outermost expansion* calls `ct_ctx_new` and so gets a fresh budget (`expand_call.c`), which is the existing per-expansion model; `eval` does not change it.
 - **Error attribution.** A trap inside evaluated code goes through `ct_trap` (`calltrace.c`), which emits the diagnostic at the generated position and appends one `in @fn` note per interpreter frame. `eval` adds one note naming the `eval` call site. A fuel exhaustion is E600 naming the function and steps, as for any compile-time code.
 - **Floats.** `parse` can carry a float literal as a token (it is syntax); `eval` of an expression whose value would be a float is E603, because floats are not in the compile-time value subset (Q46). The token can still be spliced into run-time code, where it is an ordinary literal.
@@ -162,7 +162,7 @@ The recommendation preserves the existing escape hatch: to create a caller-visib
 
 ### 5. Threat model and mitigations
 
-**This is not "the compiler runs arbitrary user code".** Compile-time code already runs: the interpreter executes `fn @` bodies, `when` conditions, `const` initialisers and `eval` under a fuel budget (`spec/language.md` §3.2). What is genuinely new is narrower and should be stated plainly:
+**This is not "the compiler runs arbitrary user code".** Compile-time code already runs: the interpreter executes `comptime fn` bodies, `when` conditions, `const` initialisers and `eval` under a fuel budget (`spec/language.md` §3.2). What is genuinely new is narrower and should be stated plainly:
 
 1. **Syntax from bytes.** A program can turn a `str` — including one read from an embedded data file or built from translated constants — into parsed syntax. Before, strings could only become identifiers (`meta.ident`) or byte arrays.
 2. **Name creation from data at token-tree scale.** Not one validated identifier, but a whole fragment whose names and shape are data.
@@ -174,7 +174,7 @@ The recommendation preserves the existing escape hatch: to create a caller-visib
 
 **Recursion.** `eval` can evaluate code that calls `eval`. Because all nested evaluation runs in one `CtCtx`, the shared fuel and frame limits bound it, and the eval-nesting counter (E616) gives a direct, explainable limit. There is no code path in which a nested `eval` resets the budget. If a macro call inside evaluated code were expanded at build time it would create a fresh context, but `interp_expr.c` routes `DK_CTFN` calls to `ct_call_body`, so it does not.
 
-**Visibility.** Generated code cannot defeat `private`/`pub`: resolution uses the same scope chain and the same visibility checks. With private parsed names and definition-site resolution, a macro can reach private items of **its own** unit (as a quote already can, R2-2), never a private item of the caller's unit, and it cannot name a caller local. The caller controls the only exception: a name it chooses to splice through `meta.ident`. `eval` of a caller-supplied `expr` argument is a sharp edge: the token is call-site syntax, but `eval` resolves in the definition-site scope, so a same-spelled name can bind the macro's item rather than the caller's. The recommended rule is to accept only parsed tokens and tokens written in the macro (open question L-meta-13), which removes the edge at the cost of not supporting `fn @run(e: expr)` as a general evaluator.
+**Visibility.** Generated code cannot defeat `private`/`pub`: resolution uses the same scope chain and the same visibility checks. With private parsed names and definition-site resolution, a macro can reach private items of **its own** unit (as a quote already can, R2-2), never a private item of the caller's unit, and it cannot name a caller local. The caller controls the only exception: a name it chooses to splice through `meta.ident`. `eval` of a caller-supplied `expr` argument is a sharp edge: the token is call-site syntax, but `eval` resolves in the definition-site scope, so a same-spelled name can bind the macro's item rather than the caller's. The recommended rule is to accept only parsed tokens and tokens written in the macro (open question L-meta-13), which removes the edge at the cost of not supporting `comptime fn run(e: expr)` as a general evaluator.
 
 **Parser restrictions.** `parse` uses the same `parse_tokens` and grammar; it cannot produce a construct the grammar forbids, because the construct is produced *by* the parser. Disabling splices and `compiler_unit` removes the two ways parsed text differs from source text. Anything parsed is still checked where it lands (see §7), so semantic restrictions (E608, E400, E204) apply to the generated code exactly as to source.
 
@@ -198,7 +198,7 @@ No new code is needed for: a category mismatch at splice time (E605), a token re
 ### 7. Interaction with existing features
 
 - **`derive` (`spec/lib/derive.md`).** Unaffected. `derive_eq`/`derive_ord` keep writing fixed quote shapes and using `meta.ident` for public names. Once parse exists they *could* be rewritten to build satisfaction lists from data, but there is no requirement to. The hygiene rule of §4 must not change any derive output, because derive names are either literal (private) or `meta.ident`-spliced (caller-visible) exactly as today.
-- **`std/meta` `fields_of`/`variants_of`.** These return compile-time structs whose fields are read in `fn @` code. A generator can now loop over `variants_of(T)`, build a `match` arm per variant with `meta.concat`/`to_text`, `parse` the arm sequence, and splice it. That is the intended use.
+- **`std/meta` `fields_of`/`variants_of`.** These return compile-time structs whose fields are read in `comptime fn` code. A generator can now loop over `variants_of(T)`, build a `match` arm per variant with `meta.concat`/`to_text`, `parse` the arm sequence, and splice it. That is the intended use.
 - **`when`.** `parse` and `eval` are compile-time calls and are legal wherever a compile-time call is, including a `when` condition. The condition still runs under fuel and must be `bool` (E602). An untaken branch is still not parsed, so a `parse` inside it does not run (`spec/language.md` §3.4). A parsed `when` spliced into code is re-expanded normally when the output is built; its recursion is bounded by fuel/depth like any expansion.
 - **Item-level expansion and multi-item (Q152).** A `Cat.Item` token spliced at item position goes through `ct_multi_*` via `build_items`; each resulting item is checked where it lands. A parsed item that declares a run-time type is E608 if the item holds a `token`, and normal visibility/type rules otherwise. Multiple items are obtained by several parsed tokens, not by one `Item` fragment.
 - **`cinclude`-translated declarations.** Translated integer and string macro constants are compile-time constants (`spec/language.md` §3.3). A generated declaration can therefore be conditional on them (`when (C.FLAG == 1)`) and can embed their text via `meta.to_text`/`meta.concat` before `parse`. `cinclude` itself still produces typed foreign declarations, not text; no mapping changes.
@@ -212,10 +212,10 @@ The pieces exist; the work is one new parse entry, one new intrinsic file, and t
 
 **`meta.parse`.**
 
-1. `std/meta.sc`: add `pub enum Cat { ... }` and `pub fn @parse(text: str, cat: Cat) -> token;`. The front end already accepts `str` and `expr` in intrinsic signatures at this commit (verified by building and checking a file that calls `meta.concat`), and `std/meta` is compiler-provided only at its bundled path (a `-I` copy is E116, per the plan's b31 note). No signature work is needed beyond the enum.
+1. `std/meta.sc`: add `pub enum Cat { ... }` and `pub comptime fn parse(text: str, cat: Cat) -> token;`. The front end already accepts `str` and `expr` in intrinsic signatures at this commit (verified by building and checking a file that calls `meta.concat`), and `std/meta` is compiler-provided only at its bundled path (a `-I` copy is E116, per the plan's b31 note). No signature work is needed beyond the enum.
 2. New `src/ct/meta_parse.c`, `bi_parse`, registered with `ct_register_intrinsic("std/meta", "parse", bi_parse)` from `ct_install.c`. It maps `Cat` → `ParseCat` with a five-row table, reads the `CV_STR` argument, and calls a shared text entry.
 
-**What an attacker with control of a data file can do.** Suppose a macro parses text read with `embed` and evaluates it. The attacker controls syntax and therefore can (i) call any `fn @` or ordinary function visible at the macro's definition site, (ii) run it under the same fuel, (iii) use `embed` again only inside the existing sandbox, and (iv) declare names that are private to the expansion. The attacker cannot reach the caller's locals, cannot name a caller's private item, cannot grant `unsafe`, cannot read a file the sandbox forbids, and cannot make the build depend on anything not already recorded as an input. That is the intended ceiling: data-driven code generation inside the macro's own environment, not a takeover of the caller's environment. If L-meta-13 is decided the other way (caller `expr` tokens are evaluated), that ceiling rises and the proposal must say so explicitly; it is not recommended.
+**What an attacker with control of a data file can do.** Suppose a macro parses text read with `embed` and evaluates it. The attacker controls syntax and therefore can (i) call any `comptime fn` or ordinary function visible at the macro's definition site, (ii) run it under the same fuel, (iii) use `embed` again only inside the existing sandbox, and (iv) declare names that are private to the expansion. The attacker cannot reach the caller's locals, cannot name a caller's private item, cannot grant `unsafe`, cannot read a file the sandbox forbids, and cannot make the build depend on anything not already recorded as an input. That is the intended ceiling: data-driven code generation inside the macro's own environment, not a takeover of the caller's environment. If L-meta-13 is decided the other way (caller `expr` tokens are evaluated), that ceiling rises and the proposal must say so explicitly; it is not recommended.
 3. Implement `ct_splice_source` in `src/ct/ct_api.c`. It is currently a stub that returns 1 (`(void)`s then `return 1`). It should: `srcmap_add(s->map, synthetic, text, len)`; lex the virtual file with `lex_file`; create `OriginId org = ast_origin_new(s->ast, whole_text_span, call->pos, parent_org, intern("meta.parse"))`; call `parse_tokens(tast, toks, ntok, pcat, org, &po)` with `po.splices = false`; discard the parser's own diagnostics exactly as `ct_quote_parse_toks` does (`quote.c`, the scratch-`Ast` comment); on failure emit E614 at the call site with the first generated position; on success return `ct_tok_new(cx, node, toks, pcat, hyg=org, call->pos)`.
 4. `CtCtx` needs the enclosing expansion's origin so `parent_org` is right. It does not have one today (`ct_int.h`); add `OriginId expand_org` and set it in `ct_expand_call`/`ct_expand_when`/`ct_consts` where the `Expansion` or call node is known. A parent of 0 is acceptable for a first cut (the parsed origin is still fresh and private), but nesting should chain.
 5. No new splice path is needed: `build_token_result` in `expand_call.c` already accepts a `CV_TOKEN` whose `node` is non-NULL and does not re-parse it (the `else if (!n)` branch is only for token-run values). A parsed token flows through `hir_expr`/`hir_type`/`hir_stmt`/`ct_multi_*` like a quote result.
@@ -250,7 +250,7 @@ The pieces exist; the work is one new parse entry, one new intrinsic file, and t
 ### 11. Open questions
 
 - **L-meta-11: hygiene of parsed names.** Recommended private (§4). The alternative, caller-visible, is cheaper but is a general capture primitive. The decision interacts with the unfinished Q152 wiring: if the builder does not switch to `hyg_of`/`hyg_lookup_defsite`, neither choice is enforceable and `parse` must not ship.
-- **L-meta-12: may `eval` see the `fn @`'s local frame?** Recommended no (§3): spliced values, not names. Revisit only if a real macro needs to evaluate an expression that names a parameter; the workaround is to bake the value into the text.
+- **L-meta-12: may `eval` see the `comptime fn`'s local frame?** Recommended no (§3): spliced values, not names. Revisit only if a real macro needs to evaluate an expression that names a parameter; the workaround is to bake the value into the text.
 - **L-meta-13: `eval` of a caller-supplied `expr` token.** Recommended: reject it (accept only tokens written by the macro, i.e. parsed or quoted), because definition-site resolution of call-site syntax can bind a same-spelled macro item. If accepted, it needs a precise statement that free names resolve at the definition site.
 - **L-meta-14: budget scope and gating.** Recommended: per outer expansion (the current `CtCtx` model), with eval sharing it; optionally a per-compilation cap. Recommended: no language gate, a policy flag and build-report entries.
 - **L-meta-15: `parse` and declarations.** Recommended: `Cat.Item` parses one item (§1). This is the point of the facility for generated declarations; if the committee prefers no declaration generation, drop `Item` and keep the other four categories.
@@ -259,7 +259,7 @@ The pieces exist; the work is one new parse entry, one new intrinsic file, and t
 
 ## Acceptance
 
-- `const T = meta.parse("1 + 2", meta.Cat.Expr);` then a `fn @` returning a quote containing `$T` compiles, and `--dump-hir` shows the spliced expression.
+- `const T = meta.parse("1 + 2", meta.Cat.Expr);` then a `comptime fn` returning a quote containing `$T` compiles, and `--dump-hir` shows the spliced expression.
 - `meta.parse("1 +", meta.Cat.Expr)` is E614 at the call site with a generated column; `meta.parse("1 + 2 3", Cat.Expr)` is E614; `meta.parse("struct S { x: i32 }", Cat.Expr)` is E614.
 - `meta.parse("$x", Cat.Expr)` is E614 (splices are off), not a splice.
 - A parsed token spliced into a run-time signature is E608.

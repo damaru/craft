@@ -104,17 +104,22 @@ NodeList p_params(Parser *p) {
     return out;
 }
 
-const Node *p_fn(Parser *p, bool pub) {
+const Node *p_fn(Parser *p, bool pub, bool ct) {
     const Token *t = p_expect_kw(p, KW_FN);
     Node *n = p_node(p, NK_FN, t);
     NodeBuf contracts = { 0 };
+    const Words *w = ast_words(p->ast);
 
     if (pub)
         n->flags |= NF_PUB;
-    if (p_accept(p, P_AT))
+    if (ct)
+        n->flags |= NF_CT;
+    else if (p_accept(p, P_AT))
         n->flags |= NF_CT;
     if (p_accept_kw(p, KW_UNSAFE))
         n->flags |= NF_UNSAFE;
+    if ((n->flags & NF_CT) && ((n->flags & NF_UNSAFE) || p->item_unsafe))
+        p_fail(p, E_114, t, "a compile-time function cannot be 'unsafe'");
     /* `fn $name(...)` in a quote: keep the splice node so substitution can
      * give the item its name.  NK_FN.e is otherwise unused. */
     if (p_peek(p)->kind == TK_SPLICE) {
@@ -179,7 +184,7 @@ const Node *p_fn(Parser *p, bool pub) {
                 tk.file = n->list.v[i]->span.file;
                 tk.lo = n->list.v[i]->span.lo;
                 tk.hi = n->list.v[i]->span.hi;
-                p_fail(p, E_117, &tk, "rest parameters are only allowed in fn @");
+                p_fail(p, E_117, &tk, "rest parameters are only allowed in a comptime fn");
             }
     if (p_accept(p, P_ARROW)) {
         n->b = p_type(p);
@@ -189,7 +194,12 @@ const Node *p_fn(Parser *p, bool pub) {
         p_take(p);
         n->flags |= NF_DIVERGES;
     }
+    if ((n->flags & NF_CT) && p_at_word(p, w->where))
+        p_fail(p, E_114, p_peek(p), "a compile-time function has no 'where' clause");
     n->d = p_where(p);
+    if ((n->flags & NF_CT) &&
+        (p_at_word(p, w->requires) || p_at_word(p, w->ensures) || p_at_word(p, w->by)))
+        p_fail(p, E_114, p_peek(p), "a compile-time function has no contract");
     p_contracts(p, &contracts);
     n->list2 = p_freeze(p, &contracts);
     if (p_at(p, P_LBRACE)) {
@@ -365,7 +375,7 @@ const Node *p_extern_block(Parser *p) {
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         if (p_at_kw(p, KW_FN) || p_at_kw(p, KW_UNSAFE)) {
             bool unsafe = p_accept_kw(p, KW_UNSAFE);
-            const Node *fn = p_fn(p, false);
+            const Node *fn = p_fn(p, false, false);
 
             ((Node *)fn)->flags |= NF_FOREIGN;
             if (unsafe)
@@ -387,15 +397,189 @@ const Node *p_extern_block(Parser *p) {
     return p_end(p, n);
 }
 
+static Token tok_of_node(const Node *n) {
+    Token tk = { 0 };
+
+    tk.file = n->span.file;
+    tk.lo = n->span.lo;
+    tk.hi = n->span.hi;
+    return tk;
+}
+
+static bool prop_type_node(Parser *p, const Node *n) {
+    return n && n->kind == NK_PATH && n->name &&
+           strcmp(node_text(p->ast, n->name), "prop") == 0;
+}
+
+static bool builtin_type_word(Parser *p, const Node *n) {
+    static const char *const words[] = {
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize",
+        "f32", "f64", "bool", "char", "void", "c_char", "c_int", "c_long", NULL
+    };
+    const char *text;
+
+    if (!n || (n->kind != NK_PATH && n->kind != NK_IDENT) || !n->name)
+        return false;
+    text = node_text(p->ast, n->name);
+    for (uint32_t i = 0; words[i]; i++)
+        if (strcmp(text, words[i]) == 0)
+            return true;
+    return false;
+}
+
+/* `macro name(params) -> R { block }`: a checked synonym of `comptime fn`
+   (§3.1).  The result may not be `prop` (E112, naming `theorem`) and the
+   declaration may not be body-less (E116, naming the canonical form). */
+static const Node *p_macro(Parser *p, bool pub) {
+    const Token *t = p_take(p);
+    Node *n = p_node(p, NK_FN, t);
+
+    if (pub)
+        n->flags |= NF_PUB;
+    n->flags |= NF_CT;
+    if (p_peek(p)->kind != TK_IDENT)
+        p_unexpected(p, "a macro name");
+    n->name = p_ident(p);
+    n->list = p_params(p);
+    p_expect(p, P_ARROW);
+    n->b = p_type(p);
+    if (prop_type_node(p, n->b)) {
+        Token tk = tok_of_node(n->b);
+
+        p_fail(p, E_112, &tk, "a macro may not return 'prop': write 'theorem' for a proof");
+    }
+    if (!p_at(p, P_LBRACE)) {
+        if (p_at(p, P_SEMI)) {
+            Token tk = tok_of_node(n->b);
+
+            p_fail(p, E_116, &tk,
+                   "a body-less macro is an intrinsic: write 'comptime fn %s(...) -> ...;' in a compiler-provided unit",
+                   node_text(p->ast, n->name));
+        }
+        p_unexpected(p, "a macro body");
+    }
+    n->c = p_block(p);
+    return p_end(p, n);
+}
+
+/* `theorem name(params) -> P [by mode] (; | block)` (§2.4, §9.9).  The node
+   returned carries the canonical pair: an NK_LAW, and with a body the NK_FN
+   proof def `comptime fn name(...) -> P { body }` (unit-local: `vis` applies
+   to the law only).  A body implies `by proof`; a body with any other mode
+   is E515.  No body and no mode is an open theorem. */
+static const Node *p_theorem(Parser *p, bool pub) {
+    const Token *t = p_take(p);
+    const Words *w = ast_words(p->ast);
+    Node *wrap = p_node(p, NK_THEOREM, t);
+    Node *law = p_node(p, NK_LAW, t);
+    NodeBuf params = { 0 };
+    NodeBuf items = { 0 };
+    const Node *prop;
+    const Node *dis = NULL;
+
+    if (pub) {
+        law->flags |= NF_PUB;
+        wrap->flags |= NF_PUB;
+    }
+    if (p_peek(p)->kind != TK_IDENT)
+        p_unexpected(p, "a theorem name");
+    law->name = p_ident(p);
+    wrap->name = law->name;
+    p_expect(p, P_LPAREN);
+    if (!p_at(p, P_RPAREN))
+        for (;;) {
+            const Token *pt = p_peek(p);
+            Node *pa = p_node(p, NK_PARAM, pt);
+
+            pa->name = p_ident(p);
+            if (p_accept(p, P_COLON))
+                pa->a = p_type(p);
+            p_buf_push(p, &params, p_end(p, pa));
+            if (!p_accept(p, P_COMMA))
+                break;
+        }
+    p_expect(p, P_RPAREN);
+    law->list = p_freeze(p, &params);
+    p_expect(p, P_ARROW);
+    prop = p_cond_expr(p);
+    if (builtin_type_word(p, prop)) {
+        Token tk = tok_of_node(prop);
+
+        p_fail(p, E_112, &tk, "a theorem must state a proposition, not the type '%s'",
+               node_text(p->ast, prop->name));
+    }
+    law->a = prop;
+    if (p_at_word(p, w->by)) {
+        p_take(p);
+        dis = p_discharge(p);
+    }
+    if (p_at(p, P_LBRACE)) {
+        if (dis && !(dis->aux == DIS_PROOF && !dis->a)) {
+            Token tk = tok_of_node(dis);
+
+            p_fail(p, E_515, &tk, "a theorem with a body must be discharged 'by proof'");
+        }
+        if (!dis) {
+            Node *d = p_node(p, NK_DISCHARGE, t);
+
+            d->aux = DIS_PROOF;
+            d->span = (Span){ t->file, t->lo, t->hi };
+            dis = d;
+        }
+        law->b = dis;
+        {
+            Node *fn = p_node(p, NK_FN, t);
+
+            fn->flags |= NF_CT;
+            fn->name = law->name;
+            fn->list = law->list;
+            fn->b = prop;
+            fn->c = p_block(p);
+            p_buf_push(p, &items, p_end(p, law));
+            p_buf_push(p, &items, p_end(p, fn));
+        }
+        wrap->list = p_freeze(p, &items);
+        return p_end(p, wrap);
+    }
+    law->b = dis;
+    p_expect(p, P_SEMI);
+    p_buf_push(p, &items, p_end(p, law));
+    wrap->list = p_freeze(p, &items);
+    return p_end(p, wrap);
+}
+
 const Node *p_item_body(Parser *p, bool pub) {
     const Words *w = ast_words(p->ast);
 
     p_check_foreign_word(p, p_peek(p));
 
+    /* E112: a surface head outside the declaration position its form allows. */
+    if (p_at_word(p, w->comptime) && !(p_peekn(p, 1)->kind == TK_KW && p_peekn(p, 1)->id == KW_FN))
+        p_fail(p, E_112, p_peek(p),
+               "'comptime' must be followed by 'fn' in a declaration: write 'comptime fn name(...)'");
+    if (p_at_word(p, w->macro) && p_peekn(p, 1)->kind != TK_IDENT &&
+        !(p_peekn(p, 1)->kind == TK_PUNCT && (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT)))
+        p_fail(p, E_112, p_peek(p),
+               "'macro' must head a declaration: write 'macro name(...) -> R { ... }'");
     if (p_peek(p)->kind == TK_SPLICE)
         return p_splice(p);
     if (p_at_kw(p, KW_FN))
-        return p_fn(p, pub);
+        return p_fn(p, pub, false);
+    if (p_at_word(p, w->comptime) && p_peekn(p, 1)->kind == TK_KW &&
+        p_peekn(p, 1)->id == KW_FN) {
+        const Token *cttok = p_take(p);
+        const Node *fn = p_fn(p, pub, true);
+
+        /* The span starts at `comptime`, so the source slice an interface
+           carries for a comptime fn ("comptime fn name(...) ...") reparses
+           as a compile-time function. */
+        ((Node *)fn)->span.lo = cttok->lo;
+        return fn;
+    }
+    if (p_at_word(p, w->macro) && p_peekn(p, 1)->kind == TK_IDENT)
+        return p_macro(p, pub);
+    if (p_at_word(p, w->theorem) && p_peekn(p, 1)->kind == TK_IDENT)
+        return p_theorem(p, pub);
     if (p_at_kw(p, KW_STRUCT))
         return p_struct(p, pub);
     if (p_at_kw(p, KW_UNION))
@@ -456,7 +640,7 @@ const Node *p_item_body(Parser *p, bool pub) {
     if (p_at_word(p, w->law))
         return p_law(p, pub, false);
     if (p_at(p, P_AT))
-        p_fail(p, E_112, p_peek(p), "'@' is only valid after 'fn'");
+        p_fail(p, E_112, p_peek(p), "'@' is only valid in 'fn @name' (the deprecated alias for 'comptime fn')");
     if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
         (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT)) {
         const Token *t = p_peek(p);
@@ -522,7 +706,7 @@ const Node *p_item(Parser *p) {
            was silently treated as C. */
         if (strcmp(abi, "C") != 0)
             p_fail(p, E_114, abi_tok, "unknown ABI \"%s\": SafeC defines only \"C\"", abi);
-        fn = (Node *)p_fn(p, pub);
+        fn = (Node *)p_fn(p, pub, false);
         fn->flags |= NF_EXPORT;
         if (unsafe)
             fn->flags |= NF_UNSAFE;

@@ -11,15 +11,15 @@
 // the same rule must hold through a rest element and through a fixed one.
 use m = include("../../std/meta.sc");
 
-fn @fixed(t: token) -> i32 {
+comptime fn fixed(t: token) -> i32 {
     return m.children(t).len;
 }
 
-fn @rest(xs: ...token) -> i32 {
+comptime fn rest(xs: ...token) -> i32 {
     return m.children(xs[0]).len;
 }
 
-fn @probe() -> i32 {
+comptime fn probe() -> i32 {
     const n: i32 = 3;
     const A: i32 = fixed(n);
     const B: i32 = rest(n);

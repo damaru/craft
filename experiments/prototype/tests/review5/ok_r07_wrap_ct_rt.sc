@@ -1,6 +1,6 @@
 // expect: ok
 // R5-07 (spec 4.1, Q19): u8 m + m wraps to 144 before the comparison, both at compile time and at run time
-fn @ct_cmp() -> i32 {
+comptime fn ct_cmp() -> i32 {
     var m: u8 = 200;
     if m + m < 200 {
         return 1;

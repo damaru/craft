@@ -52,10 +52,10 @@ struct Sema {
     struct HirScope *prelude;
     struct HirScope *ct_defsite;    /* definition-site scope while an expansion result is built */
     struct Module *unit_stack[64]; uint32_t nunit_stack;
-    /* Building a `const` initialiser: a `fn @` call whose value is not an
+    /* Building a `const` initialiser: a `comptime fn` call whose value is not an
        expression is left for the compile-time evaluator instead of E605. */
     bool ct_const_init;
-    /* Building an array-length expression.  A `fn @` call there is left in the
+    /* Building an array-length expression.  A `comptime fn` call there is left in the
        HIR instead of being expanded during the build: the length is a
        compile-time evaluation that belongs to type elaboration, where the
        items it names have their HIR and a type demanded from it is either

@@ -394,7 +394,7 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
 
         if (!v) {
             sema_diag(sc->s, SEV_ERROR, 604, node_pos(n), 0,
-                      "splice `$%s` is not bound to a parameter or const of the enclosing `fn @`",
+                      "splice `$%s` is not bound to a parameter or const of the enclosing `comptime fn`",
                       name);
             return false;
         }

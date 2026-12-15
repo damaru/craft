@@ -41,11 +41,11 @@ static int bi_static_assert(CtCtx *cx, const CtCall *call, CtVal *out) {
         return 1;
     }
     /* The condition was written where the call is, so it resolves at the
-       token's definition site: a `fn @` body's block when the call is in one,
+       token's definition site: a `comptime fn` body's block when the call is in one,
        the caller's scope when it is the macro's argument (Q152).
 
        hir_expr, not ct_hir_expr_unexpanded (CM-H6): the condition is
-       *evaluated*, so a `fn @` call inside it is a call to run -- the
+       *evaluated*, so a `comptime fn` call inside it is a call to run -- the
        expansion path is what gives ok_g_type_of's
        `static_assert(name_of(boom()) == "i32", ...)` its meaning, where
        `name_of` is a macro that must receive `boom()` as syntax and

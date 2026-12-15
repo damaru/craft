@@ -182,7 +182,7 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
 /* A value of a compile-time-only type (language.md §3.2: `token`, `prop`, the
    refinement names) has no run-time representation.  A file-scope binding of
    one -- `const SRC: token = quote { ... };`, the argument a macro fixture
-   passes to a `fn @` -- is consumed by compile-time evaluation before
+   passes to a `comptime fn` -- is consumed by compile-time evaluation before
    lowering, and sema rejects any run-time use of such a value (E608), so no
    emitted C can name it.  Emitting it anyway fails on the unspellable type
    and drops the whole unit to E600-slice; skipping it leaves the C well

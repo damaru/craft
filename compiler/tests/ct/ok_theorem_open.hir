@@ -1,0 +1,3 @@
+law collatz open
+fn main() -> i32
+  return (lit 0) : i32

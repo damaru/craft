@@ -31,7 +31,7 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
     clash = scope_declare(sc, d);
     if (clash && clash->ast != d->ast && clash->pos.file == d->pos.file &&
         ((clash->kind == DK_FN && d->kind == DK_CTFN) || (clash->kind == DK_CTFN && d->kind == DK_FN))) {
-        sema_diag(s, SEV_ERROR, 210, d->pos, 0, "'%s' is declared both as fn and fn @",
+        sema_diag(s, SEV_ERROR, 210, d->pos, 0, "'%s' is declared both as fn and comptime fn",
                   intern_str(s->in, d->name, NULL));
         return clash;
     }
@@ -182,7 +182,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         if (!d->as.fn.body && !(d->flags & (DF_FOREIGN | DF_UNSAFE)) &&
             !(sc->unit && sc->unit->provided))
             sema_diag(s, SEV_ERROR, 116, node_pos(n), 0,
-                      "a bodiless declaration is only allowed in a compiler-provided unit");
+                      "a bodiless declaration is an intrinsic and is only allowed in a compiler-provided unit");
         d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
         return d;
@@ -321,7 +321,7 @@ static void push(Sema *s, HirDefs *ds, HirDef *d) {
     ds->v = v;
 }
 
-/* An item-level call expands where it stands when its callee is a `fn @`:
+/* An item-level call expands where it stands when its callee is a `comptime fn`:
  * a registered intrinsic (`meta.static_assert(...);`) or an ordinary macro
  * returning a `decl` quote.  Returns 1 when expanded (DST receives the
  * items), 0 when the callee is not a compile-time function, -1 after a
@@ -385,6 +385,14 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
                     if (d)
                         push(s, &u->items, d);
                 }
+            }
+            continue;
+        }
+        if (node->kind == NK_THEOREM) {
+            for (uint32_t k = 0; k < node->list.n; k++) {
+                d = hir_item(s, u->scope, node->list.v[k]);
+                if (d)
+                    push(s, &u->items, d);
             }
             continue;
         }

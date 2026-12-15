@@ -2,7 +2,7 @@
 // expect: E605 line 10 col 18
 struct S { x: i32 }
 
-fn @lit(vals: ...expr) -> token {
+comptime fn lit(vals: ...expr) -> token {
     return quote { S { $vals } };
 }
 

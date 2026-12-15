@@ -304,7 +304,7 @@ static int eval_variant_ctor(CtCtx *cx, const HirDef *var,
 }
 
 /* A compile-time aggregate literal: [a, b, ..] (HX_ARRAY), (a, b) (HX_TUPLE)
- * and P { x: 1 } (HX_STRUCTLIT).  Without these a `fn @` body cannot build an
+ * and P { x: 1 } (HX_STRUCTLIT).  Without these a `comptime fn` body cannot build an
  * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator (ISS-144).
  * Every loop charges a step per element (and per field): the element
  * evaluation charges its own steps, but the loop's own work is real too, so
@@ -452,7 +452,7 @@ static bool hty_ct_type(CtCtx *cx, const HirTy *t) {
  * time VALUE rather than a type name:
  *
  *   const U: type = i32;  ... sizeof(U)          -- the const's CV_TYPE
- *   sizeof(meta.type_of(x))                      -- a `fn @` type query
+ *   sizeof(meta.type_of(x))                      -- a `comptime fn` type query
  *
  * A type query is written in a type position, so its syntax is re-read in the
  * expression category and evaluated unexpanded: the call stays a call and the
@@ -476,7 +476,7 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
             *out = v->as.ty;
         return 0;
     }
-    /* A `const` written inside a `fn @` body is a block binding, not an
+    /* A `const` written inside a `comptime fn` body is a block binding, not an
        item: the interpreter holds its value in the binding stack. */
     if (ht->def->kind == DK_LOCAL || ht->def->kind == DK_PARAM ||
         ht->def->kind == DK_TPARAM) {
@@ -499,7 +499,7 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
         en = ct_quote_try_toks(cx->sema, ts.v, ts.n, PC_EXPR);
         if (!en)
             return 0;
-        /* The operand is written in the `fn @` body being interpreted, so its
+        /* The operand is written in the `comptime fn` body being interpreted, so its
            names (a parameter `x` of `type_of(x)`) resolve in that body's
            block, not in the caller scope the expansion builds in -- the same
            definition-site rule every other build of body syntax follows
@@ -652,7 +652,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         }
         /* The value is the one written, read as the expected type: a literal
          * that does not FIT that type is not wrapped here.  Truncating it would
-         * hide the checker's literal range rule -- `fn @v() -> u8 { return 300; }`
+         * hide the checker's literal range rule -- `comptime fn v() -> u8 { return 300; }`
          * used as `const C: u8 = v();` silently became 44 instead of the
          * E313 the written program earns (the folded literal is materialised
          * at the call and checked against the declared type).  Arithmetic reads
@@ -1113,7 +1113,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             /* An item-level const initialiser keeps HX_SIZEOF in the HIR and
                the typer elaborates `tyarg` afterwards; giving it the reduced
                type keeps `sizeof(type_of(x))` from reporting E308 on the
-               call's own name.  A `fn @` body is interpreted more than once
+               call's own name.  A `comptime fn` body is interpreted more than once
                (`s(i32)` and `s(u64)` share its nodes), so it must not be
                rewritten for one binding: nframes == 0 is the item-level
                constant being evaluated once, in place. */
@@ -1122,7 +1122,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
            evaluated here before the typer has resolved `typeof(x)`.  The
            operand elaborates independently of the enclosing const, so resolve
            it now (cached on the node for the typer that follows) rather than
-           failing with E601.  A `fn @` body is evaluated more than once with
+           failing with E601.  A `comptime fn` body is evaluated more than once with
            different bindings, so only nframes == 0 rewrites the node. */
         if (ty && ty->kind == HT_TYPEOF && !ty->ty && cx->nframes == 0) {
             Tc *tc = tc_for_sema(cx->sema);

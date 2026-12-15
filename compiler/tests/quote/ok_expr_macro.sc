@@ -11,7 +11,7 @@
 
 unsafe fn print_i32(x: i32) -> void;
 
-fn @twice(x: token) -> token {
+comptime fn twice(x: token) -> token {
     return quote { $x + $x };
 }
 

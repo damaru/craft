@@ -3,12 +3,12 @@
 // the macro raises later still reports (cx->trapping was put back).
 use m = include("../../std/meta.sc");
 
-fn @boom() -> i32 {
+comptime fn boom() -> i32 {
     error("recovered");
     return 0;
 }
 
-fn @later() -> bool {
+comptime fn later() -> bool {
     const R = m.try_eval(boom());
     if R != Option.None {
         return false;

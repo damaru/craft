@@ -360,13 +360,13 @@ const char *ex_from_int(EmitCx *cx, const HirExpr *e);
      looked up in the interpreter's own registry (ct_intrinsic_for) by the
      callee's unit and declared name.  That registry is the builtin table:
      prelude `eval`/`error`/`file`/`line`, std/target's five target queries
-     and std/meta's `fn @` queries.  Of those, the ones that fold to a value
+     and std/meta's `comptime fn` queries.  Of those, the ones that fold to a value
      with a C constant spelling and are emitted here are `line()` (CV_INT at
      the call's source line) and `file()` (CV_STR at the call's source path),
      plus std/target's ptr_bits/usize_bits/os_linux/arch_x86_64/big_endian;
      `error()` traps and does not fold, and `eval()` returns a token, so
      neither produces a spellable constant (emit_const_scalar's switch leaves
-     them on the refused expression path).  A std/meta `fn @` query is
+     them on the refused expression path).  A std/meta `comptime fn` query is
      expanded to a literal before lowering and never reaches here as a call.
 
    The callee must be a bodiless DK_FN in a provided unit, so an ordinary

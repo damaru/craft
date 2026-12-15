@@ -3,7 +3,7 @@
 // ct/meta_tok.c, ct/meta_types.c, ct/meta_pos.c, ct/meta_assert.c and
 // ct/meta_cat.c.
 // The refinement parameters (`expr`, `ident`, ...) and `str(static)` are
-// compiler-provided unit signatures: they are syntax for `fn @` code and
+// compiler-provided unit signatures: they are syntax for `comptime fn` code and
 // compile-time-only types, never lowered to C.
 
 
@@ -42,27 +42,27 @@ pub struct Variant { pub name: str(static), pub id: ident, pub tag: usize, pub v
 pub struct Param   { pub name: str(static), pub id: ident, pub kind: ParamKind }
 pub struct Location { pub file: str(static), pub line: u32, pub col: u32 }
 
-pub fn @kind_of(T: type) -> TypeKind;
-pub fn @type_name(T: type) -> str(static);
-pub fn @offset_of(T: type, field: ident) -> usize;
-pub fn @fields_of(T: type) -> []Field;
-pub fn @variants_of(T: type) -> []Variant;
-pub fn @underlying_of(E: type) -> type;
-pub fn @params_of(T: type) -> []Param;
-pub fn @uses_param(T: type, P: Param) -> bool;
-pub fn @concat(parts: ...expr) -> str(static);
-pub fn @token_kind(t: token) -> TokenKind;
-pub fn @children(t: token) -> []token;
-pub fn @ident_text(t: token) -> str(static);
-pub fn @literal_text(t: token) -> str(static);
+pub comptime fn kind_of(T: type) -> TypeKind;
+pub comptime fn type_name(T: type) -> str(static);
+pub comptime fn offset_of(T: type, field: ident) -> usize;
+pub comptime fn fields_of(T: type) -> []Field;
+pub comptime fn variants_of(T: type) -> []Variant;
+pub comptime fn underlying_of(E: type) -> type;
+pub comptime fn params_of(T: type) -> []Param;
+pub comptime fn uses_param(T: type, P: Param) -> bool;
+pub comptime fn concat(parts: ...expr) -> str(static);
+pub comptime fn token_kind(t: token) -> TokenKind;
+pub comptime fn children(t: token) -> []token;
+pub comptime fn ident_text(t: token) -> str(static);
+pub comptime fn literal_text(t: token) -> str(static);
 
 // Token categories.  `category(e)` is the token's exact category, `fits(e, c)`
 // the compiler's own answer to "may this token stand where a C is wanted",
 // and `cat_name(c)` the spelling for a diagnostic:
 //   error(concat("expected an expression, found ", cat_name(category(e))));
-pub fn @category(t: token) -> Cat;
-pub fn @fits(t: token, c: Cat) -> bool;
-pub fn @cat_name(c: Cat) -> str(static);
+pub comptime fn category(t: token) -> Cat;
+pub comptime fn fits(t: token, c: Cat) -> bool;
+pub comptime fn cat_name(c: Cat) -> str(static);
 // `fits` is also the answer to "would this parse as X", so there is no
 // `is_expr`/`is_type`/`is_item` spelling: `fits(e, Cat.Expr)` is is_expr,
 // `fits(e, Cat.Type)` is is_type, `fits(t, Cat.Item)` is is_item.  A second
@@ -72,7 +72,7 @@ pub fn @cat_name(c: Cat) -> str(static);
 // The result is region-elided, so `ref(_, T)` comes back as `ref(_, T)`'s
 // elided form and two lifetimes never defeat an equality:
 //   static_assert(type_of(e) == i32, "expected i32");
-pub fn @type_of(e: expr) -> type;
+pub comptime fn type_of(e: expr) -> type;
 
 // Recoverable failure (ISS-147).  `try_eval` evaluates its argument under the
 // same fuel and depth budget as any compile-time code, but a *trap* (error(),
@@ -84,15 +84,15 @@ pub fn @type_of(e: expr) -> type;
 //   }
 // Fuel (E600) and depth exhaustion stay fatal: hiding an unbounded expansion
 // is worse than a hard error.
-pub fn @try_eval(e: expr) -> Option(token);
-pub fn @last_error() -> str(static);
+pub comptime fn try_eval(e: expr) -> Option(token);
+pub comptime fn last_error() -> str(static);
 
-pub fn @column() -> u32;
-pub fn @text_of(e: token) -> str(static);
-pub fn @static_assert(cond: token, msg: str) -> token;
+pub comptime fn column() -> u32;
+pub comptime fn text_of(e: token) -> str(static);
+pub comptime fn static_assert(cond: token, msg: str) -> token;
 // The same intrinsic under the shorter name a library exports; returns the
 // empty token, so it expands to nothing in item or statement position.
-pub fn @assert(cond: token, msg: str) -> token;
+pub comptime fn assert(cond: token, msg: str) -> token;
 
-pub fn @embed(path: str) -> []u8;
-pub fn @embed_str(path: str) -> str;
+pub comptime fn embed(path: str) -> []u8;
+pub comptime fn embed_str(path: str) -> str;

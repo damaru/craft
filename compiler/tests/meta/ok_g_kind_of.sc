@@ -15,7 +15,7 @@ enum Tagged {
     B,
 }
 
-fn @kinds() -> bool {
+comptime fn kinds() -> bool {
     return m.kind_of(Point) == m.TypeKind.Struct &&
            m.kind_of(Plain) == m.TypeKind.PlainEnum &&
            m.kind_of(Tagged) == m.TypeKind.TaggedEnum &&

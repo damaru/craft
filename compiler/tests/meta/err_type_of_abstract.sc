@@ -7,7 +7,7 @@
 // missing Type produced.
 use m = include("../../std/meta.sc");
 
-fn @probe(e: expr) -> bool {
+comptime fn probe(e: expr) -> bool {
     const U: type = m.type_of(e);
     return m.type_name(U) == "T";
 }

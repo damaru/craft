@@ -361,7 +361,7 @@ int lex(const char *src, size_t n, Toks *out, Diag *d)
             rc = lex_err(d, tl, 103, "'$' must be directly followed by a name ($name splices inside a quote)");
         } else if (c == '@' && !(prev && prev->kind == TK_ID && prev->len == 2 && memcmp(prev->p, "fn", 2) == 0)) {
             kind = TK_OP;
-            rc = lex_err(d, tl, 112, "'@' is only valid in 'fn @name' (a compile-time function definition)");
+            rc = lex_err(d, tl, 112, "'@' is only valid in 'fn @name' (the deprecated alias for 'comptime fn name')");
         } else if ((k = match_op(src, pos, n)) > 0) {
             kind = TK_OP;
             pos += k;

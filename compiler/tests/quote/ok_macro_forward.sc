@@ -1,4 +1,4 @@
-// ISS-145: a `fn @` used before its declaration.  Items are order-independent
+// ISS-145: a `comptime fn` used before its declaration.  Items are order-independent
 // everywhere else, so the natural reading order must work too.
 // q: Q152
 fn main() -> i32 {
@@ -7,5 +7,5 @@ fn main() -> i32 {
     return a[2] + t.1;
 }
 
-fn @mk_arr() -> token { return quote { [10, 20, 30] }; }
-fn @mk_tup() -> token { return quote { (1, 2) }; }
+comptime fn mk_arr() -> token { return quote { [10, 20, 30] }; }
+comptime fn mk_tup() -> token { return quote { (1, 2) }; }

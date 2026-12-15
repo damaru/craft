@@ -1,7 +1,7 @@
 // q: Q152 Q167
 fn zero() -> i32 { return 7; }
 
-fn @call0(f: token, args: ...expr) -> token {
+comptime fn call0(f: token, args: ...expr) -> token {
     return quote { $f($args) };
 }
 

@@ -1,7 +1,7 @@
-# Writing `fn @` macros
+# Writing `comptime fn` macros
 
 Audience: a library author who has decided to ship a compile-time macro — a
-`fn @` — that other people will call. It assumes you have read
+`comptime fn` — that other people will call. It assumes you have read
 `spec/language.md` §3.5 and §9.8 and `spec/lib/meta.md`; it does not restate
 either. What it does instead is go task by task: *this* is what you want to do,
 *this* is a small complete macro that does it, and *this* is the real output of
@@ -36,11 +36,11 @@ promise a feature to your own users.
 
 ## 1. The mental model, in one page
 
-A `fn @` is not a function you call. It is a *rewrite* that runs while the
+A `comptime fn` is not a function you call. It is a *rewrite* that runs while the
 caller is being compiled.
 
 1. **It runs at expansion time, with syntax in hand.** The parameters of a
-   `fn @` that are refined types — `token`, `expr`, `stmt`, `decl`, `type`,
+   `comptime fn` that are refined types — `token`, `expr`, `stmt`, `decl`, `type`,
    `ident` — are bound to *the caller's unevaluated syntax*, not to values.
    `twice(21)` passes the three characters `21`, not the number 21.
    (`spec/language.md` §3.5, "Arguments are unevaluated".)
@@ -88,7 +88,7 @@ Two smaller facts that shape every macro you write:
 ### 2.1 A value macro: `expr`
 
 ```sc
-fn @twice(x: i32) -> expr {
+comptime fn twice(x: i32) -> expr {
     return quote { $x + $x };
 }
 
@@ -130,7 +130,7 @@ position.
 ```sc
 use io = cinclude("stdio.h");
 
-fn @show(v: expr) -> stmt {
+comptime fn show(v: expr) -> stmt {
     return quote {
         io.printf("v = %d\n", $v);
     };
@@ -171,7 +171,7 @@ category:
 ```sc
 use io = cinclude("stdio.h");
 
-fn @getter(name: ident, body: expr) -> token {
+comptime fn getter(name: ident, body: expr) -> token {
     return quote {
         fn $name() -> i32 { return $body; }
     };
@@ -216,7 +216,7 @@ nothing:
 ```sc
 use io = cinclude("stdio.h");
 
-fn @show_sum(a: expr, b: expr) -> stmt {
+comptime fn show_sum(a: expr, b: expr) -> stmt {
     return quote {
         const _sum = $a + $b;
         io.printf("sum = %d\n", _sum);
@@ -259,7 +259,7 @@ their uses inside it:
 ```sc
 use io = cinclude("stdio.h");
 
-fn @clamp(lo: expr, hi: expr, v: expr) -> stmt {
+comptime fn clamp(lo: expr, hi: expr, v: expr) -> stmt {
     return quote {
         {
             const _lo = $lo;
@@ -333,7 +333,7 @@ back to the caller in the caller's own words:
 ```sc
 use meta = include(std/meta.sc);
 
-fn @rejected(e: expr) -> token {
+comptime fn rejected(e: expr) -> token {
     error(meta.concat("cannot widen `", meta.text_of(e), "`"));
     return meta.assert(true, "");
 }
@@ -359,7 +359,7 @@ it:
 ```sc
 use meta = include(std/meta.sc);
 
-fn @kids(t: token) -> str(static) {
+comptime fn kids(t: token) -> str(static) {
     var out: str(static) = "";
     const ks = meta.children(t);
     var i: usize = 0;
@@ -392,7 +392,7 @@ stays text and never enters compile-time arithmetic:
 ```sc
 use meta = include(std/meta.sc);
 
-fn @third_literal(t: token) -> str(static) {
+comptime fn third_literal(t: token) -> str(static) {
     const ks = meta.children(t);
     return meta.literal_text(ks[2]);
 }
@@ -414,7 +414,7 @@ Two rules that will bite you:
   works. See §7.
 - **Do not bind a `const` inside a loop body.** `const k = meta.token_kind(x);`
   inside a `while` gives `E511: 'k' has no compile-time value`. Call the helper
-  inline, or move the body into its own `fn @`.
+  inline, or move the body into its own `comptime fn`.
 
 ### 3.3 Categories: `fits`, not `==`
 
@@ -432,10 +432,10 @@ use meta = include(std/meta.sc);
 
 fn helper(a: i32) -> i32 { return a; }
 
-fn @cat(t: token) -> str(static) { return meta.cat_name(meta.category(t)); }
+comptime fn cat(t: token) -> str(static) { return meta.cat_name(meta.category(t)); }
 
-fn @is_expr_by_equality(t: token) -> bool { return meta.category(t) == meta.Cat.Expr; }
-fn @is_expr_by_fits(t: token) -> bool { return meta.fits(t, meta.Cat.Expr); }
+comptime fn is_expr_by_equality(t: token) -> bool { return meta.category(t) == meta.Cat.Expr; }
+comptime fn is_expr_by_fits(t: token) -> bool { return meta.fits(t, meta.Cat.Expr); }
 
 meta.static_assert(is_expr_by_fits(helper), "fits: `helper` can stand where an expression is wanted");
 meta.static_assert(!is_expr_by_equality(helper), "==: `helper` is not an Expr token");
@@ -453,7 +453,7 @@ So a macro written as
 ```sc
 use meta = include(std/meta.sc);
 
-fn @require_expr(t: token) -> token {
+comptime fn require_expr(t: token) -> token {
     if meta.category(t) != meta.Cat.Expr {
         error(meta.concat("expected an expression, found ", meta.cat_name(meta.category(t))));
     }
@@ -471,21 +471,21 @@ and only rejects what the compiler would reject:
 ```sc
 use meta = include(std/meta.sc);
 
-fn @require_expr(t: token) -> token {
+comptime fn require_expr(t: token) -> token {
     if !meta.fits(t, meta.Cat.Expr) {
         error(meta.concat("expected an expression, found ", meta.cat_name(meta.category(t))));
     }
     return meta.assert(true, "");
 }
 
-fn @emit_stmt() -> stmt {
+comptime fn emit_stmt() -> stmt {
     return quote {
         var k: i32 = 1;
         k = k + 1;
     };
 }
 
-fn @checks() -> token {
+comptime fn checks() -> token {
     const T: token = emit_stmt();
     return require_expr(T);
 }
@@ -545,7 +545,7 @@ expression position`.
 ```sc
 use meta = include(std/meta.sc);
 
-fn @need_i32(e: expr) -> expr {
+comptime fn need_i32(e: expr) -> expr {
     const U: type = meta.type_of(e);
     if meta.type_name(U) != "i32" {
         error(meta.concat("`", meta.text_of(e), "` has type `", meta.type_name(U), "`, expected `i32`"));
@@ -573,13 +573,13 @@ two lifetimes never defeat the comparison, and a user is not shown a lifetime
 they did not write.
 
 **What `type_of` cannot see.** It types its argument in the expansion's scope.
-A literal, a global, a `const`/`var` you declare inside the `fn @` body, and an
+A literal, a global, a `const`/`var` you declare inside the `comptime fn` body, and an
 expression built from those all work. A *local of the caller* does not:
 
 ```sc
 use meta = include(std/meta.sc);
 
-fn @need_i32(e: expr) -> expr {
+comptime fn need_i32(e: expr) -> expr {
     const U: type = meta.type_of(e);
     return quote { $e };
 }
@@ -611,7 +611,7 @@ A fallback, which is what a "best effort" macro looks like:
 use io = cinclude("stdio.h");
 use meta = include(std/meta.sc);
 
-fn @value_or(e: expr, fallback: expr) -> expr {
+comptime fn value_or(e: expr, fallback: expr) -> expr {
     if meta.try_eval(e) == Option.None {
         return quote { $fallback };
     }
@@ -637,7 +637,7 @@ reason and add your own context:
 ```sc
 use meta = include(std/meta.sc);
 
-fn @folded(e: expr) -> expr {
+comptime fn folded(e: expr) -> expr {
     if meta.try_eval(e) == Option.None {
         error(meta.concat("cannot fold `", meta.text_of(e), "` at compile time: ", meta.last_error()));
     }
@@ -670,7 +670,7 @@ note names your macro.
 ```sc
 use meta = include(std/meta.sc);
 
-fn @positive(v: i32) -> token {
+comptime fn positive(v: i32) -> token {
     return meta.assert(v > 0, "the level must be positive");
 }
 
@@ -722,7 +722,7 @@ The two halves of the rule, both demonstrated by real output:
 **A literal name in a quote is private to the expansion.**
 
 ```sc
-fn @helpers() -> token {
+comptime fn helpers() -> token {
     return quote {
         fn _helper() -> i32 { return 7; }
     };
@@ -746,7 +746,7 @@ inside the same expansion works:
 ```sc
 use io = cinclude("stdio.h");
 
-fn @times_two(e: expr) -> stmt {
+comptime fn times_two(e: expr) -> stmt {
     return quote {
         {
             const _k = 2;
@@ -770,7 +770,7 @@ $ safec build times_two.sc -o times_two && ./times_two
 only way to give a caller something it can name:
 
 ```sc
-fn @getter(name: ident, body: expr) -> token {
+comptime fn getter(name: ident, body: expr) -> token {
     return quote {
         fn $name() -> i32 { return $body; }
     };
@@ -791,7 +791,7 @@ declared in `std/meta.sc`, so a call to it is `E200: module has no item
 ```sc
 use meta = include(std/meta.sc);
 
-fn @eq_name(T: type) -> ident {
+comptime fn eq_name(T: type) -> ident {
     return meta.ident(meta.concat(meta.type_name(T), "_eq"));
 }
 
@@ -829,7 +829,7 @@ The rules the compiler is trying to keep:
 quote, and names the call:
 
 ```sc
-fn @twice(e: expr) -> expr {
+comptime fn twice(e: expr) -> expr {
     return quote { $e + $e };
 }
 
@@ -852,11 +852,11 @@ real file. Line 7, column 17 is the call.
 position, and the note names the *outermost* expansion:
 
 ```sc
-fn @dbl(e: expr) -> expr {
+comptime fn dbl(e: expr) -> expr {
     return quote { $e + $e };
 }
 
-fn @quad(e: expr) -> expr {
+comptime fn quad(e: expr) -> expr {
     return dbl(dbl(e));
 }
 
@@ -882,7 +882,7 @@ whose spliced call fails names both frames, `in expansion of 'inner'` and
 expression is spliced twice it is checked twice, so you will see it twice:
 
 ```sc
-fn @twice(e: expr) -> expr {
+comptime fn twice(e: expr) -> expr {
     return quote { $e + $e };
 }
 
@@ -918,11 +918,11 @@ charges by size for strings. The budget:
 | Limit | Default | Option | Code |
 | --- | --- | --- | --- |
 | evaluation steps | 1,000,000 | `--fuel N` | `E600` |
-| call depth (nested `fn @` calls) | 256 | none | `E600` |
+| call depth (nested `comptime fn` calls) | 256 | none | `E600` |
 | bytes per embedded file | 16 MiB | `--embed-max N` | `E613` |
 
 ```sc
-fn @sum_to(n: i32) -> i32 {
+comptime fn sum_to(n: i32) -> i32 {
     var i: i32 = 0;
     var acc: i32 = 0;
     while i < n { acc = acc + i; i = i + 1; }
@@ -943,7 +943,7 @@ sum_to.sc:4:38: error: E600: compile-time fuel exhausted after 101 steps (budget
 and recursion:
 
 ```sc
-fn @down(n: i32) -> i32 {
+comptime fn down(n: i32) -> i32 {
     if n == 0 { return 0; }
     return down(n - 1);
 }
@@ -981,9 +981,9 @@ $ safec --embed-max 4 check banner.sc
 banner.sc:4:43: error: E613: embed_str: 'data.txt' is 12 bytes, above the embed limit of 4
 ```
 
-### 7.2 `fn @` and generic type parameters
+### 7.2 `comptime fn` and generic type parameters
 
-A `fn @` runs at expansion; a generic function's body is checked once, at its
+A `comptime fn` runs at expansion; a generic function's body is checked once, at its
 definition, with its type parameters abstract. So a macro may *see* an abstract
 `T`, but it cannot decide anything that needs the concrete type: there is no
 instantiation at which your macro could run again, and asking for a layout of
@@ -992,7 +992,7 @@ an abstract type is refused.
 ```sc
 use meta = include(std/meta.sc);
 
-fn @size_of_it(T: type) -> usize {
+comptime fn size_of_it(T: type) -> usize {
     return sizeof(T);
 }
 
@@ -1027,10 +1027,10 @@ known it is named; `unknown owner` means no issue covers it yet.
 | `meta.ident(s) -> ident` (`meta.md` §5.7) | `E200: module has no item 'ident'` — registered in `ct/meta_str.c`, never declared in `std/meta.sc`. Owning task: ISS-136; no dedicated issue. |
 | `meta.to_text`, `to_hex`, `bytes`, `from_bytes` (§5.7) | Same: registered, not declared. Owning task: ISS-136; no dedicated issue. |
 | `...expr` rest parameters and `$xs` splices (§3.5, Q152, Q167) | Work for **at most two elements**. Three or more abort the development build with a misaligned-access sanitizer error (`src/sema/hir_build_expr.c:29`), and in a non-sanitized build the same path segfaults or silently drops elements. Two-element cases such as `f($xs)` and `[$xs]` work. **unknown owner** — needs an issue. |
-| `meta.concat` with more than one argument, in a **top-level `const` initializer** | `E308: concat: part 1 is token, expected str`. Inside a `fn @` body it works for any number of parts. **unknown owner**. |
+| `meta.concat` with more than one argument, in a **top-level `const` initializer** | `E308: concat: part 1 is token, expected str`. Inside a `comptime fn` body it works for any number of parts. **unknown owner**. |
 | a local declared in a quote and used by a *later* spliced statement | The using statements are silently dropped (§2.4). Emit one block. **unknown owner** — needs an issue; this is a silent miscompile. |
 | `const $name = ...` / `struct $name` / `type $name` in a quote | `E605: quote body does not parse as item list`. Only `fn $name` accepts a spliced name. **unknown owner**. |
-| `for x in <token slice>` in a `fn @` body | Compiles, body never runs. Use `while`. **unknown owner**. |
+| `for x in <token slice>` in a `comptime fn` body | Compiles, body never runs. Use `while`. **unknown owner**. |
 | a `const` binding inside a loop body | `E511: '<name>' has no compile-time value`. Call inline. **unknown owner**. |
 | `meta.embed` / `meta.embed_str` (§5.4) | Produce a value that `check` accepts (`.len` in a `static_assert` is correct) but the program cannot be **built**: `embed_str` emits C the C compiler rejects (`initializer element is not constant`) and `embed` reports `global initialiser of 'RAW' is not lowerable`. **unknown owner** (ISS-143 closed the related E601; the lowering gap is new). |
 | `file()`, `line()`, `meta.column()` in emitted code (Q153) | Not lowered: the call becomes `sc_F4line()`, and the C compiler rejects it. **unknown owner**. |

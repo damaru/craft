@@ -264,7 +264,7 @@ static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const Sexp
 }
 
 /* An unnamed parameter list `(params T T ...)`, as in ctfn and hidden-export
- * signatures.  A `fn @` also writes `(tparam NAME)`, `(rest CAT)` and
+ * signatures.  A `comptime fn` also writes `(tparam NAME)`, `(rest CAT)` and
  * `(cat CAT)` so the kind and the syntax category survive the interface. */
 static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
     const SexpNode *k;
@@ -690,11 +690,11 @@ static void fill_law(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     read_generics(e, &d->as.law.gen, rec);
     read_where(e, &d->as.law.gen, rec);
     m = value_of(rec, "mode");
-    if (m && !atom_is(m, "none"))
+    if (m && !atom_is(m, "none") && !atom_is(m, "open"))
         d->as.law.mode = intern_sym(e, atom_of(m));
 }
 
-/* Rebuild a `fn @` from the padded source text its `(body (origin "REL" L C)
+/* Rebuild a `comptime fn` from the padded source text its `(body (origin "REL" L C)
  * "TEXT")` record carries.  Parsing the text through the real Ast and SrcMap
  * keeps the original file, line and column, so diagnostics and `#line` map
  * back to where the macro was written.  The HIR is built in the defining
@@ -717,17 +717,30 @@ static bool fill_ctfn_body(ExpCtx *e, HirDef *d, const SexpNode *body) {
     if (!path || !src || !len)
         return false;
     memset(&po, 0, sizeof po);
-    /* A bodiless `fn @` record is a compiler-provided declaration; the
+    /* A bodiless `comptime fn` record is a compiler-provided declaration; the
        interface is the only place it can be read back. */
     po.compiler_unit = true;
     file = parse_buffer(e->s->ast, path, src, len, &po);
     if (!file)
         return false;
-    for (uint32_t i = 0; i < file->list.n; i++)
-        if (file->list.v[i] && file->list.v[i]->kind == NK_FN) {
-            fn = file->list.v[i];
+    for (uint32_t i = 0; i < file->list.n && !fn; i++) {
+        const Node *it = file->list.v[i];
+
+        if (!it)
+            continue;
+        if (it->kind == NK_FN) {
+            fn = it;
             break;
         }
+        /* A theorem body is serialised with its `theorem` head; the proof def
+           is the NK_FN child of the desugared pair. */
+        if (it->kind == NK_THEOREM)
+            for (uint32_t k = 0; k < it->list.n; k++)
+                if (it->list.v[k] && it->list.v[k]->kind == NK_FN) {
+                    fn = it->list.v[k];
+                    break;
+                }
+    }
     if (!fn)
         return false;
 
@@ -803,7 +816,7 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *cn = value_of(rec, "cname");
     const char *cname = cn ? sexp_str_data(cn, NULL) : NULL;
     /* The `ctfn` and `const` records carry the authoritative signature: a
-     * `fn @` body rebuilds its parameters from source, so their categories
+     * `comptime fn` body rebuilds its parameters from source, so their categories
      * and AST nodes survive.  When one of those records was already read,
      * `(sig ...)` is only a fallback and must not replace the parameters. */
     bool have_sig = (d->kind == DK_CONST || d->kind == DK_VAR)
@@ -894,7 +907,7 @@ static void add_pub(ExpCtx *e, HirDef *d) {
 }
 
 /* A private name: visible in the definition-site scope for E204 and for a
- * quote of an imported `fn @`, never in `pub`. */
+ * quote of an imported `comptime fn`, never in `pub`. */
 static void add_private(ExpCtx *e, HirDef *d, bool ct) {
     d->flags |= DF_HIDDEN;
     if (ct) {
@@ -910,7 +923,7 @@ static void add_private(ExpCtx *e, HirDef *d, bool ct) {
  * `(const ...)` for its type and value — must fill that same stub.  Creating
  * a second one leaves the scoped stub empty, and since `sci_resolve_name`
  * searches the hidden list and the definition-site scope, the empty stub is
- * the one a consumer's quote resolves: an imported `fn @` then reports E601
+ * the one a consumer's quote resolves: an imported `comptime fn` then reports E601
  * ("has no implementation") and an imported constant has no value. */
 static HirDef *reuse_scoped(ExpCtx *e, DefKind kind, Sym name, bool ct) {
     HirDef *ex = scope_member(e->exp->defscope, name);

@@ -7,18 +7,18 @@
 // returns the empty token, so the call expands to zero statements.
 use m = include("../../std/meta.sc");
 
-fn @a_stmt() -> stmt {
+comptime fn a_stmt() -> stmt {
     return quote { return 1; };
 }
 
-fn @require_expr(e: token) -> token {
+comptime fn require_expr(e: token) -> token {
     if !m.fits(e, m.Cat.Expr) {
         error(m.concat("expected an expression, found ", m.cat_name(m.category(e))));
     }
     return m.assert(true, "");
 }
 
-fn @check_it(k: i32) -> token {
+comptime fn check_it(k: i32) -> token {
     const T: token = a_stmt();
     return require_expr(T);
 }

@@ -234,7 +234,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
             /* rc 2: a compile-time-only value in a const initialiser; keep
                the call so the CT evaluator can compute it. */
         }
-        /* A `fn @` call receives its arguments as syntax and parses and
+        /* A `comptime fn` call receives its arguments as syntax and parses and
          * evaluates them itself; building them here would reject an argument
          * that is only read (meta.text_of's operand, for instance). */
         build_list(s, sc, seq, &n->list, &e->list);

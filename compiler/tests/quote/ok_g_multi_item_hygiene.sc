@@ -1,5 +1,5 @@
 // q: Q152
-fn @decls(name: token) -> token {
+comptime fn decls(name: token) -> token {
     return quote {
         fn helper() -> i32 { return 5; }
         fn $name() -> i32 { return helper(); }

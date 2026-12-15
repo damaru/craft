@@ -4,19 +4,19 @@
 // `var x: i32 = { return 1; }; return 2;` yielded 2.
 use m = include("../../std/meta.sc");
 
-fn @from_let_initialiser() -> i32 {
+comptime fn from_let_initialiser() -> i32 {
     var x: i32 = { return 1; };
     return 2;
 }
 
-fn @from_statement_block() -> i32 {
+comptime fn from_statement_block() -> i32 {
     {
         return 7;
     }
     9
 }
 
-fn @from_nested_blocks() -> i32 {
+comptime fn from_nested_blocks() -> i32 {
     {
         {
             return 3;
@@ -27,7 +27,7 @@ fn @from_nested_blocks() -> i32 {
     }
 }
 
-fn @from_assignment() -> i32 {
+comptime fn from_assignment() -> i32 {
     var y: i32 = 0;
     y = { return 11; };
     return 12;
@@ -35,7 +35,7 @@ fn @from_assignment() -> i32 {
 
 // A block that does NOT return keeps its tail value, so the two paths are
 // still distinguishable.
-fn @tail_of_block() -> i32 {
+comptime fn tail_of_block() -> i32 {
     var z: i32 = { 40 + 2 };
     return z;
 }

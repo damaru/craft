@@ -5,12 +5,12 @@
 // caller runs.
 use m = include("../../std/meta.sc");
 
-fn @boom() -> i32 {
+comptime fn boom() -> i32 {
     error("not usable as a value");
     return 0;
 }
 
-fn @pick(a: expr) -> i32 {
+comptime fn pick(a: expr) -> i32 {
     if m.try_eval(a) == Option.None {
         return 0;
     }

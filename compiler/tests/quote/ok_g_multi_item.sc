@@ -1,5 +1,5 @@
 // q: Q152
-fn @decls(name: token) -> token {
+comptime fn decls(name: token) -> token {
     return quote {
         const BASE: i32 = 40;
         fn $name() -> i32 { return BASE + 2; }

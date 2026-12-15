@@ -5,7 +5,7 @@
 // clash for the same name AND the same stamp.  Before hygiene was wired into
 // the HIR builder both defs carried stamp 0 and the second expansion was
 // E201/E301.
-fn @mk() -> token {
+comptime fn mk() -> token {
     return quote { const tmp: i32 = 1; };
 }
 

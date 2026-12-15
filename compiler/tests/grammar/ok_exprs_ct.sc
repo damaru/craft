@@ -1,10 +1,10 @@
-fn @ each(items: token, body: token) -> token {
+comptime fn each(items: token, body: token) -> token {
     return quote {
         $body;
     };
 }
 
-fn @ make(n: i32) -> token {
+comptime fn make(n: i32) -> token {
     const t = quote { const x: i32 = $n; };
     const e = quote { $n + 1 };
     const u = quote { { f($n, (a) => { g(); }); } };

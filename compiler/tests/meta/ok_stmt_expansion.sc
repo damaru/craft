@@ -1,4 +1,4 @@
-// A `fn @` whose result is a token refinement expands where the call stands,
+// A `comptime fn` whose result is a token refinement expands where the call stands,
 // and a call written as a STATEMENT is the case every `require_expr`-style
 // helper needs.  An empty token (what a holding `assert` returns) must expand
 // to ZERO statements: before this, the statement call site fell through to the
@@ -8,11 +8,11 @@
 // quote of several statements (`-> stmt`) expands to each of them.
 use m = include("../../std/meta.sc");
 
-fn @chk(a: i32) -> token {
+comptime fn chk(a: i32) -> token {
     return m.assert(a > 0, "negative");
 }
 
-fn @two() -> stmt {
+comptime fn two() -> stmt {
     return quote {
         const first: i32 = 1;
         const second: i32 = 2;
@@ -20,7 +20,7 @@ fn @two() -> stmt {
 }
 
 // Expression position: a `-> expr` macro is unaffected.
-fn @dbl(e: expr) -> expr {
+comptime fn dbl(e: expr) -> expr {
     return quote { $e + $e };
 }
 

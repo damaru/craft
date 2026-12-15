@@ -1,5 +1,5 @@
 // underlying_of: the underlying type of an enum declared `enum E: T`; the
-// result is a type and needs a `const U: type` binding inside a `fn @` to be
+// result is a type and needs a `const U: type` binding inside a `comptime fn` to be
 // consumed by another query.
 use m = include("../../std/meta.sc");
 
@@ -7,12 +7,12 @@ enum Code: u16 {
     Ok,
 }
 
-fn @underlying_kind(T: type) -> m.TypeKind {
+comptime fn underlying_kind(T: type) -> m.TypeKind {
     const U: type = m.underlying_of(T);
     return m.kind_of(U);
 }
 
-fn @underlying_name(T: type) -> str(static) {
+comptime fn underlying_name(T: type) -> str(static) {
     const U: type = m.underlying_of(T);
     return m.type_name(U);
 }

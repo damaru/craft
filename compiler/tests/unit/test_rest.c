@@ -74,7 +74,7 @@ int main(void) {
     /* Zero arguments binds an empty []expr and .len is zero. */
     {
         Sema *s = sema_new(NULL);
-        HirUnit *u = load(s, "fn @ count(xs: ...expr) -> usize { xs.len }\n");
+        HirUnit *u = load(s, "comptime fn count(xs: ...expr) -> usize { xs.len }\n");
         CtCtx *cx;
         HirDef *fn;
         const CtVal *sl, *v = NULL;
@@ -95,8 +95,8 @@ int main(void) {
     /* Two arguments bind in order in the declared category. */
     {
         Sema *s = sema_new(NULL);
-        HirUnit *u = load(s, "fn @ pick(xs: ...expr) -> i32 { xs[1] }\n"
-                            "fn @ first(xs: ...expr) -> i32 { xs[0] }\n");
+        HirUnit *u = load(s, "comptime fn pick(xs: ...expr) -> i32 { xs[1] }\n"
+                            "comptime fn first(xs: ...expr) -> i32 { xs[0] }\n");
         CtCtx *cx;
         HirDef *fn;
         CtRestArg args[2];
@@ -147,7 +147,7 @@ int main(void) {
     /* A wrong-category argument is E605 naming its index. */
     {
         Sema *s = sema_new(NULL);
-        HirUnit *u = load(s, "fn @ bad(xs: ...type) -> i32 { 0 }\n");
+        HirUnit *u = load(s, "comptime fn bad(xs: ...type) -> i32 { 0 }\n");
         CtCtx *cx;
         HirDef *fn;
         CtRestArg args[2];
@@ -171,10 +171,10 @@ int main(void) {
         sema_free(s);
     }
 
-    /* A non-last rest parameter in a fn @ is E117 exactly once. */
+    /* A non-last rest parameter in a comptime fn is E117 exactly once. */
     {
         Sema *s = sema_new(NULL);
-        HirUnit *u = load(s, "fn @ bad(xs: ...token, y: u32) -> i32 { return 0; }\n");
+        HirUnit *u = load(s, "comptime fn bad(xs: ...token, y: u32) -> i32 { return 0; }\n");
         char *text;
 
         ct_install(s);

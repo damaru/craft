@@ -9,7 +9,7 @@
    The matcher is now tri-state (matched / no match / failed), so a plain
    mismatch never sets the flag and nothing has to clear it.  These cases are
    only expressible here: a `var <or-pattern>` statement does not parse, and a
-   `fn @` body cannot reach HP_OR any other way (match statements are not
+   `comptime fn` body cannot reach HP_OR any other way (match statements are not
    interpreted yet). */
 
 #include "harness.h"

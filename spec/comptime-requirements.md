@@ -12,19 +12,19 @@ in `language.md` (§3.2, §3.5, §15.2, Annex A Q168 and Annex B), `spec/lib/met
 ## Decisions
 
 1. **Architecture A1/B1 adopted.** Shaders and kernels are built by external toolchains, brought
-   in with `meta.embed`/`meta.embed_str`, run through an FFI wrapper, with a SafeC `fn @` module
+   in with `meta.embed`/`meta.embed_str`, run through an FFI wrapper, with a SafeC `comptime fn` module
    for host glue. The language gains no GPU backend, address spaces or shader dialect (the
    address-space argument is only reserved, Q204; CPU SIMD `vec(T, N)` is Q202). A2
    (in-language `glsl({...})`) and B2 (kernels in SafeC) are not pursued.
 2. **CR-1 adopted, in `std/meta`.** A small compile-time string facility, usable only in
-   compile-time code (`fn @` bodies, `eval`, `when` conditions, and initialisers of top-level
+   compile-time code (`comptime fn` bodies, `eval`, `when` conditions, and initialisers of top-level
    `const`s evaluated at compile time): `meta.concat(parts: ...expr) -> str(static)` (one variadic
    form, Q167; there is no separate binary form), `meta.to_text(v)` and `meta.to_hex(v)`
    (integer, `bool`, `char` to text), `meta.bytes(s)` and `meta.from_bytes(b)` (`str` and bytes),
    and `meta.ident(s: str) -> ident`. `meta.ident` is an error (E607) if `s` is not a valid
    identifier or is a reserved word. **Hygiene:** an identifier produced by `meta.ident` and
    spliced counts as a spliced name under Q152, so a generated item named with it binds in the
-   calling unit. A `fn @` may return a computed `str`, materialised as a static byte array of type
+   calling unit. A `comptime fn` may return a computed `str`, materialised as a static byte array of type
    `str(static)` with no implicit NUL (`cstr`, Q161, makes a C string); a computed `[N]u8`
    likewise becomes a static array. All of it is deterministic and counted against the fuel
    budget; strings have no length limit beyond fuel. This also resolves the Q152 gap: a macro
@@ -64,10 +64,10 @@ Two proposals were assessed:
 - **Kernels:** the same shape, with kernels compiled by the external toolchain and dispatched
   from SafeC.
 
-A constraint that shapes both: **a C++ library cannot define a SafeC macro.** Macros are `fn @`
+A constraint that shapes both: **a C++ library cannot define a SafeC macro.** Macros are `comptime fn`
 functions written in SafeC (`language.md` §3.5). A wrapper library is therefore two parts: the
 C++ runtime exposed through `cinclude`/`extern "C"`, and a SafeC binding module that contains the
-`fn @` helpers. "The library provides a macro" means the library ships that `.sc` module; it does
+`comptime fn` helpers. "The library provides a macro" means the library ships that `.sc` module; it does
 not mean C++ introduces syntax.
 
 ## 2. Findings in brief
@@ -77,12 +77,12 @@ not mean C++ introduces syntax.
 | Could a shader macro emit GLSL text before Q168? | **No.** No compile-time string builder, no token-stream inspection, floats excluded from compile-time code. Q168 adds the strings and the inspection; floats stay excluded (CR-2 deferred), so a generator passes float literals through as text. |
 | Can a shader wrapper use `embed` instead? | **Yes.** A build tool emits GLSL/SPIR-V, `meta.embed`/`embed_str` brings it in, the FFI wrapper compiles/loads it. No new language feature. This is the adopted route (A1). |
 | Can kernels be written in SafeC today? | **No.** No device backend, address spaces (reserved only, Q204), device vector types (CPU SIMD `vec(T, N)` exists, Q202), workgroup builtins, barriers or device ABI; lowering is C99 only (`language.md` §0.3). Not pursued (B2). |
-| Can kernels stay foreign and be wrapped? | **Yes.** External CUDA/OpenCL build produces PTX/cubin/SPIR-V; `embed` carries it; a SafeC `fn @` generates host launch stubs and argument layouts. This is the adopted route (B1). |
-| Is a full SafeC interpreter or full stdlib in `fn @` needed? | **No.** It is the wrong switch for determinism, security and cross-compilation, and does not add a GPU backend. |
+| Can kernels stay foreign and be wrapped? | **Yes.** External CUDA/OpenCL build produces PTX/cubin/SPIR-V; `embed` carries it; a SafeC `comptime fn` generates host launch stubs and argument layouts. This is the adopted route (B1). |
+| Is a full SafeC interpreter or full stdlib in `comptime fn` needed? | **No.** It is the wrong switch for determinism, security and cross-compilation, and does not add a GPU backend. |
 
 ## 3. What the language provides (after Q168)
 
-- `fn @` definitions, `quote`, `$name` splices, hygiene (including unsafe hygiene), refined
+- `comptime fn` definitions, `quote`, `$name` splices, hygiene (including unsafe hygiene), refined
   categories (`token`, `expr`, `stmt`, `decl`, `type`, `ident`), and post-splice type/borrow
   checking (`language.md` §3.5).
 - **Rest parameters** (`name: ...C`, Q167), **multi-item expansion** of a `decl` quote and
@@ -111,7 +111,7 @@ not mean C++ introduces syntax.
 
 **A1. Build tool + embed (adopted).** An external converter (`glslang`, `naga`,
 `SPIRV-Cross`, or a project tool) compiles the shader dialect to GLSL or `.spv`. SafeC embeds the
-result with `meta.embed_str` / `meta.embed`; the FFI wrapper compiles or loads it. A SafeC `fn @`
+result with `meta.embed_str` / `meta.embed`; the FFI wrapper compiles or loads it. A SafeC `comptime fn`
 may select the artifact by stage/name and generate the host-side binding structs and calls.
 **New language features: none** (embed is already decided in A10).
 
@@ -123,7 +123,7 @@ generators, but a shader dialect compiler is not a goal.
 ### 4.2 Kernels
 
 **B1. Foreign kernels + embedded binary (adopted).** CUDA/OpenCL source is built by the external
-toolchain; the PTX/cubin/SPIR-V is embedded. The SafeC side is a `fn @` that emits launch stubs,
+toolchain; the PTX/cubin/SPIR-V is embedded. The SafeC side is a `comptime fn` that emits launch stubs,
 argument structs and descriptor layouts, plus the FFI declarations. This is the only kernel route
 that does not require a new backend.
 
@@ -147,11 +147,11 @@ runtime `std/str`:
   formatted, they stay outside compile-time code, CR-2);
 - conversion between `str` and `[N]u8`: `meta.bytes(s)` and `meta.from_bytes(b)`;
 - `meta.ident(s: str) -> ident`, with the Q152 hygiene rule (a spliced name);
-- a `fn @` may return a computed `str` or `[N]u8`, materialised as a `static const` byte array
+- a `comptime fn` may return a computed `str` or `[N]u8`, materialised as a `static const` byte array
   (`str(static)`, no NUL).
 
 Needed by: generated names and generated text in wrapper modules (including B1 stubs).
-Acceptance: a `fn @` builds a multi-line string from parts, returns it, and
+Acceptance: a `comptime fn` builds a multi-line string from parts, returns it, and
 `const S: str = f(...)` produces the expected static array; output is deterministic under the
 fuel budget. Specified in `spec/lib/meta.md` §5.7 and `language.md` §3.2.
 
@@ -169,7 +169,7 @@ value). Deferred in `language.md` Annex B as "compile-time float arithmetic and 
 
 - Token lists and multi-item expansion: a `decl` quote holds any number of items, and `$xs`
   with `xs: []token` splices zero or more elements in a sequence position (Q152).
-- Variadic `fn @` parameters: the rest parameter `name: ...C` (Q167), the only variadic form.
+- Variadic `comptime fn` parameters: the rest parameter `name: ...C` (Q167), the only variadic form.
 - `meta.text_of(e: token) -> str(static)` (A18, Q153) and, from Q168, `meta.token_kind`,
   `meta.children`, `meta.ident_text`, `meta.literal_text`: a minimal inspection surface to walk
   a dialect block, not a full AST API.
@@ -197,7 +197,7 @@ language forms (A11). Enough to generate host binding structs, argument layouts 
 code. No reflection on expressions or function bodies.
 
 Needed by: A1 (bindings), B1 (argument structs).
-Acceptance: a `fn @` generates one field assignment per struct field and the generated code
+Acceptance: a `comptime fn` generates one field assignment per struct field and the generated code
 type-checks.
 
 ### CR-6. Target selection
@@ -235,7 +235,7 @@ input is a build error or is recorded and hashed.
 
 ## 6. Non-requirements
 
-- **No full stdlib in `fn @`.** No `std/fs`, `std/net`, `std/io`, `std/process`, `std/time`,
+- **No full stdlib in `comptime fn`.** No `std/fs`, `std/net`, `std/io`, `std/process`, `std/time`,
   `std/rand`, `std/os` env or `std/sync`. A10's rule ("compile-time code performs no I/O") stays.
 - **No ambient filesystem or process execution.** The only inputs are sources, interfaces,
   `cinclude` headers and `embed` files.
@@ -269,7 +269,7 @@ All answered by the decisions above.
    `xs: []token` splices a list in a sequence position; item position is the items of a `decl`
    quote.
 3. **Variadics.** Resolved before this note (Q167): the rest parameter `name: ...C`, last
-   parameter of a `fn @` only; `...` stays foreign-only elsewhere (`grammar.md`).
+   parameter of a `comptime fn` only; `...` stays foreign-only elsewhere (`grammar.md`).
 4. **Computed `str` results.** Resolved (Q168): a computed `str` is materialised as a static byte
    array of type `str(static)`, no implicit NUL (`cstr`, Q161, for C strings); a computed `[N]u8`
    likewise becomes a static array. Both are allowed return types.
@@ -284,7 +284,7 @@ All answered by the decisions above.
 ## 9. Outcome
 
 - **A1 and B1 are the target architectures:** external toolchain + `embed` + FFI wrapper + a
-  SafeC `fn @` module for host glue. This satisfies the "minimum tools" principle with the
+  SafeC `comptime fn` module for host glue. This satisfies the "minimum tools" principle with the
   smallest language surface.
 - **CR-1, token inspection and CR-8 are adopted**, small and deterministic; they are not a
   general interpreter or a stdlib port. **CR-2 is deferred**; A2-style generation of

@@ -136,7 +136,7 @@ The records below use these common forms. All are plain s-expression lists.
 - `(hidden NAME KIND)` — a private top-level name, recorded only so a later
   name lookup can report E204. It carries no signature.
 - `(hidden-export NAME KIND (sig …) (cname "STRING"))` — a private item whose
-  signature a consumer needs: one a `pub fn @` quote names freely (review
+  signature a consumer needs: one a `pub comptime fn` quote names freely (review
   R2-2), and one that a written signature mentions as a type (ISS-130). The
   `sig` shape depends on kind: `(sig (params TYPE...) TYPE)` for functions,
   `(sig TYPE)` for `const`/`var`/`alias`, `(sig)` otherwise. `cname` is a
@@ -321,7 +321,7 @@ of a unit. They are written by `sci_ctfn_record`, `sci_const_record` and
   (body (origin "REL" LINE COL) "TEXT"))
 ```
 
-A `ctfn` is a `fn @` item: the parameter types, the return type as a bare
+A `ctfn` is a `comptime fn` item: the parameter types, the return type as a bare
 `TYPE`, and its source text padded with leading newlines and spaces so that
 re-parsing reports the original line and column. `REL` is the defining
 module's root-relative path, with the source-map path as fallback.
@@ -345,7 +345,7 @@ know — a reader still accepts those two spellings as 64 bits.
 ```
 
 The last group holds one record per private item a consumer must be able to
-use: each private item a quote of a `pub fn @` names, and each private type
+use: each private item a quote of a `pub comptime fn` names, and each private type
 alias that a written signature names — including the aliases reached through
 another alias's target, as in `type Int = i32; type Count = Int;`. The reader
 fills the `hidden` stub of the same name from it (`exports.c`
@@ -491,12 +491,12 @@ one private helper. The helper is recorded as a hidden name.
 )
 ```
 
-The same module with a `fn @` quote would add, after the declaration
-records, a `ctfn` for each reached `fn @` and a `hidden-export` for each
+The same module with a `comptime fn` quote would add, after the declaration
+records, a `ctfn` for each reached `comptime fn` and a `hidden-export` for each
 private item the quote names, for example:
 
 ```
-  (ctfn pub doubled (params (prim i32)) (prim i32) (body (origin "geom/shapes.sc" 12 1) "fn @doubled(n: i32) -> i32 { return n * 2; }"))
+  (ctfn pub doubled (params (prim i32)) (prim i32) (body (origin "geom/shapes.sc" 12 1) "comptime fn doubled(n: i32) -> i32 { return n * 2; }"))
   (hidden-export helper fn (sig (params (prim i32)) (prim i32)) (cname "__safec_ct_0123456789abcdef_helper"))
 ```
 

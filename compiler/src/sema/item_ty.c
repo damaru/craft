@@ -316,7 +316,7 @@ const Type *tc_item_alias(Tc *tc, HirDef *it) {
 }
 
 /* Whether M3 can type this initialiser on its own.  The CT stage handles the
-   rest (`T.max_value()`, `eval(x)`, calls into `fn @`, sizeof in CT positions),
+   rest (`T.max_value()`, `eval(x)`, calls into `comptime fn`, sizeof in CT positions),
    and re-checking those here would report E308/E300 against constructs the
    typer has no rule for. */
 static bool m3_typeable(const HirExpr *e) {

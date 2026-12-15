@@ -5,7 +5,7 @@
 // recover from a failing assertion.
 use m = include("../../std/meta.sc");
 
-fn @chk(a: i32) -> token {
+comptime fn chk(a: i32) -> token {
     return m.assert(a > 0, "negative");
 }
 

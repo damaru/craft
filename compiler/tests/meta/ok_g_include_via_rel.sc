@@ -10,7 +10,7 @@ struct Point {
     pub z: i32,
 }
 
-fn @point_ok(T: type) -> bool {
+comptime fn point_ok(T: type) -> bool {
     const fs = m.fields_of(T);
     return fs.len == 3 && fs[0].name == "x" && fs[2].name == "z";
 }

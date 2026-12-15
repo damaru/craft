@@ -45,7 +45,7 @@ fn count_down(n: u32) -> u32 {
 
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-fn @count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0 => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -57,7 +57,7 @@ fn main() -> i32 {
 }
 ```
 
-- A proof def is a `fn @name` returning `prop`; it is checked by the proof core and never executed.
+- A proof def is a `comptime fn name` returning `prop`; it is checked by the proof core and never executed.
 - **Core proof terms (§C.2):** `refl()`, `rewrite(h, p)` (elaborated to an explicit motive in the core file), `absurd(h)`, proof application `p(h)` (and `p(v)` for a `forall` proof, `(x) => q` to build one), `const h: P = e;`, `match`/`if` case refinement, and `todo()` (marks the law `open`).
 - **Library patterns (`std/induct`):** `use induct = include(std/induct.sc);` brings the equality lemmas `induct.sym`, `induct.trans`, `induct.cong` and `induct.rewrite_at(T, motive, a, b, h, p)`, the conjunction lemmas `induct.and_intro`, `induct.and_elim_l` and `induct.and_elim_r` over `holds(a && b)`, the induction principles `induct.induct_u32` (and `_u8`, `_u16`, `_u64`, `_usize`) and `induct.induct_slice`, and the case analyses `induct.cases_option` and `induct.cases_result`. They are ordinary proof defs checked once in the library, so an application is checked only for its motive and arguments. For a function that recurses on its argument, such as `count_down` above, the direct recursive proof def is shorter.
 - **Termination (§C.4):** every proof def and unfolded function is checked for structural decrease (unsigned `n - 1` under `n != 0`, slice `s[k..]`, tagged-union payload `v` from `match x { Tag(v) => ... }`, range `for`, or `while`/`for` with `decreases(e)`).
@@ -75,7 +75,7 @@ fn is_sorted(xs: []i32) -> bool {
 
 law sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) by proof;
 
-fn @sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
+comptime fn sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
     if xs.len <= 1 {
         return refl();
     } else {

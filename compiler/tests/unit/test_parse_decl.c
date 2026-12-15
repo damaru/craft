@@ -41,7 +41,7 @@ int main(void) {
                "          expr: binary gt\n"
                "            lhs: ident \"x\"\n"
                "            rhs: int \"0\" =0\n");
-    CHECK_DUMP("fn @ twice() -> i32 { return 1; }\n", PC_FILE,
+    CHECK_DUMP("comptime fn twice() -> i32 { return 1; }\n", PC_FILE,
                "file\n"
                "  items:\n"
                "    - fn \"twice\" +ct\n"

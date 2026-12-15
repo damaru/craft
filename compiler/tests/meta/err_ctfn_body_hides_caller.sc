@@ -1,5 +1,5 @@
 // The body's block is the definition site, and it is all a body name may see:
-// a caller's local is not in scope inside a `fn @` body, so a literal name the
+// a caller's local is not in scope inside a `comptime fn` body, so a literal name the
 // body did not declare stays unresolved.  Opening the caller scope to the body
 // would make `secret` resolve here; the fix must not do that (Q152).
 //
@@ -9,7 +9,7 @@
 // expect: E200 line 13 col 34
 use m = include("../../std/meta.sc");
 
-fn @peek() -> bool {
+comptime fn peek() -> bool {
     return m.type_name(m.type_of(secret)) == "i32";
 }
 

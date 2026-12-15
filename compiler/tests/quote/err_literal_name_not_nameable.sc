@@ -1,6 +1,6 @@
 // expect: E200 line 13 col 12
 // q: Q152
-fn @decls(name: token) -> token {
+comptime fn decls(name: token) -> token {
     return quote {
         fn hidden() -> i32 { return 1; }
         fn $name() -> i32 { return hidden(); }

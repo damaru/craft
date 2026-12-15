@@ -9,13 +9,13 @@ Replaces: hand-written `==`, hash and `printf`-style boilerplate; C X-macros ove
 
 ## 1. Purpose and scope
 
-SafeC has no attributes and no `impl` blocks; a type meets a requirement by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural requirements: each function is a `fn @` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism (Q99): the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
+SafeC has no attributes and no `impl` blocks; a type meets a requirement by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural requirements: each function is a `comptime fn` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism (Q99): the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
 
 A derive is written as an item-level call, in the unit that declares the type, after the declaration:
 
 ```
 struct Point { x: i32, y: i32 }
-derive.derive_eq(Point);          // grammar.md §2.1: a call to a fn @ that yields items
+derive.derive_eq(Point);          // grammar.md §2.1: a call to a comptime fn that yields items
 derive.derive_hash(Point);
 ```
 
@@ -57,13 +57,13 @@ Every function of §5 takes `T: type`, the argument being the name of a `struct`
 
 ### 5.1 The functions
 
-All are `pub fn @derive_*(T: type) -> decl`. At item level the returned `decl` quote holds the items of the expansion, several items allowed (L-derive-1). Each runs when the call is expanded (Step 3, on demand), reads `T` with `std/meta`, and returns syntax; it has no run-time effect. The expansions below are normative in effect; the exact tokens are not (the shown form is for `struct Point { x: i32, y: i32 }`).
+All are `pub comptime fn derive_*(T: type) -> decl`. At item level the returned `decl` quote holds the items of the expansion, several items allowed (L-derive-1). Each runs when the call is expanded (Step 3, on demand), reads `T` with `std/meta`, and returns syntax; it has no run-time effect. The expansions below are normative in effect; the exact tokens are not (the shown form is for `struct Point { x: i32, y: i32 }`).
 
 ### 5.2 `derive_eq`, `derive_partial_eq`
 
 ```
-pub fn @derive_eq(T: type) -> decl;
-pub fn @derive_partial_eq(T: type) -> decl;
+pub comptime fn derive_eq(T: type) -> decl;
+pub comptime fn derive_partial_eq(T: type) -> decl;
 ```
 
 `derive_partial_eq` writes `PartialEq(T)`; `derive_eq` writes `PartialEq(T)` and `Eq(T)` (`derive_partial_eq` is **(new)**, for types with float fields, which satisfy `PartialEq` but never `Eq`, `spec/generics.md` §4). Field requirement: `PartialEq(F)` for every field type (`Eq(F)` for `derive_eq`: a float field makes `derive_eq` E505).
@@ -77,7 +77,7 @@ satisfy Eq(Point) {
     law symmetric by proof(Point_eq_symmetric);
     law transitive by proof(Point_eq_transitive);
 }
-fn @Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
+comptime fn Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
     return induct.and_intro(PartialEq.equals(&a.x, &a.x), PartialEq.equals(&a.y, &a.y),
                             Eq.reflexive(i32, &a.x), Eq.reflexive(i32, &a.y));     // concrete law citation, rules.md B.3
 }
@@ -96,7 +96,7 @@ fn @Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
 ### 5.2a `derive_ord` (Q152)
 
 ```
-pub fn @derive_ord(T: type) -> decl;
+pub comptime fn derive_ord(T: type) -> decl;
 ```
 
 One call per requirement family (there is no attribute syntax, L-derive-6): `derive_ord` writes `PartialOrd(T)` and `Ord(T)`, the way `derive_eq` writes `PartialEq(T)` and `Eq(T)`. `Eq(T)` must already be satisfied (hand-written or by `derive_eq`), because `Ord` requires it (`requirement Ord(T: type) where PartialOrd(T), Eq(T)`, Q140): otherwise the derive fails with E505, with a hint to call `derive_eq` first. Field requirement: `PartialOrd(F)` and `Ord(F)` for every field type. The order is that of `spec/generics.md` §4: structs compare lexicographically, the first field pair with `!equals` deciding; enums by variant declaration order, then by payload; `le` is not defined through `lt` for floats (a type with float fields satisfies only `PartialOrd`, so `derive_ord` is E505 on it). The expansion also emits the law line `law lt_equals by ...` of Q140: `by proof` for value types (integers, `bool`, `char`, enums and structs of them, `rules.md` §C.5), and, for a type that needs a drop (which a proof cannot unfold, §C.5), `by test(sample(256))` or `by assume("derived")`, the latter with the reason recorded in the assumption set (`rules.md` §B.9, §C.6). The other laws of `Ord` (`irreflexive`, `transitive`, `le_total`) stay `by test(sample(256))` in v1 (Q178): generated `Ord` proofs are group C item C25.
@@ -104,7 +104,7 @@ One call per requirement family (there is no attribute syntax, L-derive-6): `der
 ### 5.3 `derive_hash`
 
 ```
-pub fn @derive_hash(T: type) -> decl;
+pub comptime fn derive_hash(T: type) -> decl;
 ```
 
 Writes `Hash(T)` (`std/hash`, streaming form of Q175: `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) -> ...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
@@ -127,7 +127,7 @@ The writing order is normative and is the prefix-free encoding of `std/hash` (`h
 ### 5.4 `derive_format`
 
 ```
-pub fn @derive_format(T: type) -> decl;
+pub comptime fn derive_format(T: type) -> decl;
 ```
 
 Writes `Format(T)` (`std/fmt`: `fn fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`), no laws. Field requirement: `Format(F)` for every field type. The text is one fixed, debug-style layout, independent of `FmtKind`; each field is written with `f.put(&field)`, so the current spec (width, precision, `Debug` quoting of `str` and `char`) applies to the leaves.
@@ -151,7 +151,7 @@ satisfy Format(Point) {
 ### 5.5 `derive_dyn`
 
 ```
-pub fn @derive_dyn(T: type) -> decl;
+pub comptime fn derive_dyn(T: type) -> decl;
 ```
 
 Writes `IntoDyn(T)` and `FromDyn(T)`, both declared in `std/dyn` (`spec/dyn.md` §2.3, `dyn.md` §4, Q177), in the unit of `T` (place 2 of the orphan rule, `rules.md` §H.3), which is how a user type meets them (any other type is E505 at `Dyn.from`). It is E601 when `std/target.HAS_GC` is false, because `Dyn` is GC-backed (`language.md` §11.4, `spec/dyn.md` §2.2). Neither requirement has laws.
@@ -232,7 +232,7 @@ JSON is the composition of `std/json` with the derived conversion (there is no `
 
 ## 10. Open questions
 
-- **L-derive-1: several items from one `fn @`.** **Resolved (Q152):** a `decl` quote may hold any number of items and an item-level `fn @` call expands to all of them in order (`language.md` §3.5, `grammar.md` §2.1); names written literally in the quote are hygienic, so a derive adds no nameable item (satisfactions are unnamed).
+- **L-derive-1: several items from one `comptime fn`.** **Resolved (Q152):** a `decl` quote may hold any number of items and an item-level `comptime fn` call expands to all of them in order (`language.md` §3.5, `grammar.md` §2.1); names written literally in the quote are hygienic, so a derive adds no nameable item (satisfactions are unnamed).
 - **L-derive-2: laws `by test`, not `by proof`.** **Resolved (Q178):** `derive_eq` generates concrete per-type proof defs from the field laws for qualifying types (§5.2), status by `rules.md` §C.6; owner, drop and generic types, `derive_ord` (C25) and the `Hash` consistency law stay `by test(sample(256))`.
 - **L-derive-3: by-value `equals` and non-`Copy` types.** **Resolved (Q140):** `PartialEq.equals` takes `ref(T)` operands and `==` lowers to `equals(&a, &b)`; a derived `equals` compares field by field with `equals(&a.f, &b.f)` and never consumes an owner field.
 - **L-derive-4: constraints on generic declarations.** **Resolved (Q178):** only the parameters a field type mentions at any depth are constrained, found with the new `meta.uses_param(T, P)` (`meta.md` §5.2), plus the type's own `where` clause (§5.0).

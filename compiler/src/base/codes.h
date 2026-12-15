@@ -28,12 +28,12 @@ enum {
     E_109 = 109,   /* `switch` used; the diagnostic names `match` */
     E_110 = 110,   /* C preprocessor directive (`#include`, `#define`, `#if`, ...) in SafeC source; the diagnostic names the SafeC form */
     E_111 = 111,   /* One-element tuple or empty tuple `()` */
-    E_112 = 112,   /* `@` outside a `fn @` definition */
+    E_112 = 112,   /* A surface head outside its declaration position or with the wrong result domain: `comptime` not before `fn`, `macro` not at item start, `macro ... -> prop` (use `theorem`), `theorem` with a non-proposition result, or `@` outside the deprecated `fn @` alias */
     E_113 = 113,   /* Reserved word used as an identifier, or a word from another language (`let`, `impl`, `trait`, `case`, `do`) used as one; the diagnostic names the SafeC form */
     E_114 = 114,   /* Any other syntax error: the input does not match grammar.md */
     E_115 = 115,   /* Unterminated raw string literal: no closing `"` followed by the same number of `#` before the end of the file */
-    E_116 = 116,   /* Intrinsic declaration (an `fn` or `fn @` with `;` in place of a body, a `struct` with `;` in place of its field list (Q157), or a `const` without an initializer) outside a compiler-provided unit */
-    E_117 = 117,   /* Rest parameter (`name: ...C`) that is not the last parameter, or in anything other than a `fn @` (a run-time function, a requirement operation, a closure) */
+    E_116 = 116,   /* Intrinsic declaration (an `fn` or `comptime fn` with `;` in place of a body, a body-less `macro` naming this rule and the canonical form, a `struct` with `;` in place of its field list (Q157), or a `const` without an initializer) outside a compiler-provided unit */
+    E_117 = 117,   /* Rest parameter (`name: ...C`) that is not the last parameter, or in anything other than a `comptime fn` or `macro` (a run-time function, a requirement operation, a closure) */
     E_200 = 200,   /* Unresolved name */
     E_201 = 201,   /* Name declared twice in a block, or a name that shadows a name of an enclosing block */
     E_202 = 202,   /* Import cycle; the diagnostic names the cycle */
@@ -108,11 +108,12 @@ enum {
     E_512 = 512,   /* Generic body uses an operation its constraints do not allow */
     E_513 = 513,   /* `requires` or `ensures` expression (or a function it calls) is not contract-pure */
     E_514 = 514,   /* Obligation below the gate level, or open (a failed obligation reports its own code) */
+    E_515 = 515,   /* A `theorem` with a body is discharged with a mode other than `by proof` */
     E_600 = 600,   /* Compile-time code ran out of fuel; the diagnostic names the function and the steps used */
     E_601 = 601,   /* `error("msg")` called, or another compile-time call failed */
     E_602 = 602,   /* `when` condition is not a compile-time `bool` */
     E_603 = 603,   /* Floating-point value in compile-time code */
-    E_604 = 604,   /* Splice `$name` whose name is not a parameter or `const` of the enclosing `fn @` */
+    E_604 = 604,   /* Splice `$name` whose name is not a parameter or `const` of the enclosing `comptime fn` */
     E_605 = 605,   /* Quote of the wrong syntax category for its declared refinement */
     E_606 = 606,   /* Cycle between compile-time expansion and the type of an item it needs */
     E_607 = 607,   /* Reflection misuse: a `std/meta` structure query on a type of the wrong kind (`fields_of` of a non-struct, `variants_of` of a non-enum), or on a type not yet declared at the call; also `meta.ident` of a string that is not a valid identifier or is a reserved word, and `meta.ident_text`/`meta.literal_text` of a node of the wrong kind (Q168) */
@@ -122,7 +123,7 @@ enum {
     E_611 = 611,   /* `embed` or `embed_str`: path outside the permitted roots (sandbox escape) */
     E_612 = 612,   /* `embed` or `embed_str`: the path is not a regular file (after following symlinks) */
     E_613 = 613,   /* `embed` or `embed_str`: file larger than `--embed-max` */
-    DIAG_CODE_COUNT = 119
+    DIAG_CODE_COUNT = 120
 };
 
 /* Provisional code for Q190, outside the 15.2 table and DIAG_CODE_COUNT. */

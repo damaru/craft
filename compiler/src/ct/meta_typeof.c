@@ -32,11 +32,11 @@ static HirTy *type_value(Sema *s, Pos at, const Type *ty) {
 }
 
 /* The scope the argument's syntax is checked in is the definition site the
- * token carries (Q152): the caller's for a macro argument, the `fn @` body's
+ * token carries (Q152): the caller's for a macro argument, the `comptime fn` body's
  * block for `type_of(x)` written in a body -- see ct_arg_scope. */
 
-/* A local or a parameter of a `fn @` body carries the HirTy it was declared
- * with but no resolved Type: a `fn @` body is interpreted, never typed, so
+/* A local or a parameter of a `comptime fn` body carries the HirTy it was declared
+ * with but no resolved Type: a `comptime fn` body is interpreted, never typed, so
  * nothing ever walks its signature (`hir_fn` builds `as.local.ty`; only the
  * typer fills `->ty`, and the typer does not visit a compile-time body).
  * `type_of`'s own argument IS typed here, and §5.9 names "a parameter-bound

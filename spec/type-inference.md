@@ -38,7 +38,7 @@ Design rule 2 (`spec/requirements.md` §0) requires the source to say where a ch
 ### Explicit signatures required (boundaries)
 - **`pub fn` and `pub` methods:** explicit parameter and return types are required for separate compilation and C99 external linkage (`§6.6`).
 - **`extern "C"` declarations:** explicit types are required for C ABI lowering (`§13.1`).
-- **`law` and `fn @` proof defs:** explicit types are required for `rules.md` §B.2 and `judge` core files (§D.3).
+- **`law` and `comptime fn` proof defs:** explicit types are required for `rules.md` §B.2 and `judge` core files (§D.3).
 - **`struct` and `enum` fields:** always explicit (`§4.3a`, §4.3b).
 - **Top-level `var`/`const` globals:** explicit type or closed constant initializer (`§6.4`).
 

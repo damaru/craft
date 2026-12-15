@@ -11,7 +11,7 @@
 
 unsafe fn print_i32(x: i32) -> void;
 
-fn @print(x: token) -> token {
+comptime fn print(x: token) -> token {
     return quote {
         {
             const v: i32 = $x;

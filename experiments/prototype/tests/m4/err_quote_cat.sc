@@ -1,5 +1,5 @@
 // err_quote_cat.sc: a stmt quote returned where an expr is required: error at the quote.
-fn @bad() -> expr {
+comptime fn bad() -> expr {
     return quote {
         var z: i32 = 1;
         z = 2;

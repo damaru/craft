@@ -2,7 +2,7 @@
 
 unsafe fn print_i32(x: i32) -> void;
 
-fn @sum_to(n: i32) -> i32 {
+comptime fn sum_to(n: i32) -> i32 {
     var total: i32 = 0;
     var i: i32 = 0;
     while i < n {

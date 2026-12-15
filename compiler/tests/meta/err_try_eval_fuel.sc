@@ -5,7 +5,7 @@
 // error.  The try_eval below is the runaway body.
 use m = include("../../std/meta.sc");
 
-fn @spin() -> u32 {
+comptime fn spin() -> u32 {
     var s: u32 = 0;
     while (s < 100) {
         s = s + 1;
@@ -13,7 +13,7 @@ fn @spin() -> u32 {
     return s;
 }
 
-fn @probe() -> bool {
+comptime fn probe() -> bool {
     const R = m.try_eval(spin());
     return R != Option.None;
 }

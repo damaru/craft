@@ -1,7 +1,7 @@
 #!/bin/sh
 # Native slice: the specification's own `print` macro, end to end.
 #
-# spec/examples/print.sc is the example a new reader tries first: a `fn @`
+# spec/examples/print.sc is the example a new reader tries first: a `comptime fn`
 # that returns `stmt`, a quote, a spliced caller expression, an `unsafe` block
 # inside the quote and a foreign `print_i32` the host provides.  It exercises
 # statement-position expansion and the partial-C reporting path, so it is worth

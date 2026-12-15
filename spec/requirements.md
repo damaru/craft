@@ -32,7 +32,7 @@ Functional requirements:
   |---|---|
   | `#include <file>`, `#include "file"` | `cinclude(file)`, `cinclude("file")` for C headers; `include(file)`, `include("file")` and `use name = include(...)` for SafeC modules (language §2.1, §3.3) |
   | `#define NAME value` | `const NAME: T = value;` |
-  | `#define F(x) body` | compile-time function `fn @f(x: expr) -> expr { return quote { ... }; }` |
+  | `#define F(x) body` | compile-time function `comptime fn f(x: expr) -> expr { return quote { ... }; }` |
   | `#if / #ifdef / #else` | the special form `when (cond) { ... } else { ... }` (language §3.4) |
   | `#error "msg"` | `error("msg")` |
   | `__FILE__`, `__LINE__` | `file()`, `line()` |
@@ -309,7 +309,7 @@ Acceptance:
 
 ### REQ-18: Compile-time metaprogramming
 
-- **FR-18.1** A compile-time function is defined as `fn @name(params) -> R { ... }` and called as `name(args)`, with no `@` at the call. It runs in the SafeC interpreter (Q3) under a fuel budget. Its parameters and result may be ordinary compile-time values, types, or syntax nodes.
+- **FR-18.1** A compile-time function is defined as `comptime fn name(params) -> R { ... }` and called as `name(args)`, with no `@` at the call. It runs in the SafeC interpreter (Q3) under a fuel budget. Its parameters and result may be ordinary compile-time values, types, or syntax nodes.
 - **FR-18.2** `token` is a compiler-defined type of typed syntax objects. Code is represented by explicit `token` objects, created and inspected by compile-time code. It is never a string.
 - **FR-18.3** Code is built with the special form `quote { ... }`. `$name` splices a `token` or a compile-time constant into a quote (language §1.5, Q113).
 - **FR-18.4** An identifier written inside a quote resolves at the definition site. A call-site name enters only through a syntax parameter spliced with `$`.
@@ -335,7 +335,7 @@ Acceptance:
 - **FR-19.3** Types are compile-time values. A compile-time function whose result is a type is a type constructor (REQ-20).
 
 Acceptance:
-- **AC-19.1** The `foreach` example (`fn @foreach`, called as `foreach(...)`, language §3.5) yields a statement in a statement context.
+- **AC-19.1** The `foreach` example (`comptime fn foreach`, called as `foreach(...)`, language §3.5) yields a statement in a statement context.
 - **AC-19.2** A compile-time call that yields a type in an expression position is rejected with E310, naming the expected kind.
 
 ### REQ-20: Type constructors
@@ -374,7 +374,7 @@ Acceptance:
 
 ### REQ-22: Generics and trait objects
 
-- **FR-22.1** Run-time generics are generic functions, methods, structs and enums with compile-time parameters (`T: type`, `a: lifetime`, `const n`), monomorphised per distinct tuple of concrete arguments (language §9.8, spec/generics.md §1, Q99). A compile-time function (`fn @name`) is a syntax macro, not a generics mechanism. There are no templates.
+- **FR-22.1** Run-time generics are generic functions, methods, structs and enums with compile-time parameters (`T: type`, `a: lifetime`, `const n`), monomorphised per distinct tuple of concrete arguments (language §9.8, spec/generics.md §1, Q99). A compile-time function (`comptime fn name`) is a syntax macro, not a generics mechanism. There are no templates.
 - **FR-22.2** A generic function is checked at its definition. Its type parameters are abstract within the body, and every operation in the body must be allowed by the constraints declared for those parameters (E512).
 - **FR-22.3** Constraints are declared in a `where` clause, for example `fn max(T: type, a: T, b: T) -> T where Ord(T)`. A constraint may state a semantic property, such as an ordering law, purity, or idempotence, as a requirement with laws (REQ-31).
 - **FR-22.4** A requirement is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude requirements (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats satisfy only the partial requirements (spec/generics.md §4, Q93, Q94, Q140).

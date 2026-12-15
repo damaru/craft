@@ -158,14 +158,14 @@ pub fn CString.as_bytes_with_nul(a: lifetime, self: ref(a, CString)) -> slice(a,
 ### CStr(a) (anchor)
 
 ```
-pub fn @cstr(s: str) -> CStr(static);   // module-level compile-time function: text.cstr("hello") (Q161); replaces CStr.from_lit
+pub comptime fn cstr(s: str) -> CStr(static);   // module-level compile-time function: text.cstr("hello") (Q161); replaces CStr.from_lit
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a);
 pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char;
 pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), Utf8Err);
 pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String;
 ```
 
-- `cstr(s)` (Q161): a compile-time function over any compile-time `str` (a literal, a raw string, or a `const` of type `str(static)`) that converts it without allocation. It emits its own static `const uint8_t` array with exactly one trailing NUL and yields the `CStr(static)` over it, so it does not depend on the NUL of a literal and a sub-string such as `"abc"[0..2]` is also fine at compile time. An interior NUL is rejected at compile time with E601 naming the byte offset (there is no `NulErr` result). It is a `fn @` at module level of `std/str` (the grammar has no `fn @Type.name`), so it is called through the import alias, `text.cstr("hello")`. `CStr.from_lit` is removed.
+- `cstr(s)` (Q161): a compile-time function over any compile-time `str` (a literal, a raw string, or a `const` of type `str(static)`) that converts it without allocation. It emits its own static `const uint8_t` array with exactly one trailing NUL and yields the `CStr(static)` over it, so it does not depend on the NUL of a literal and a sub-string such as `"abc"[0..2]` is also fine at compile time. An interior NUL is rejected at compile time with E601 naming the byte offset (there is no `NulErr` result). It is a `comptime fn` at module level of `std/str` (the grammar has no `comptime fn Type.name`), so it is called through the import alias, `text.cstr("hello")`. `CStr.from_lit` is removed.
 - `from_ptr(p)`: scans for the NUL (O(len)) and views the bytes. `unsafe`: the caller asserts that `p` points at a NUL-terminated buffer that stays valid and unmodified for `a` (a conversion from a raw pointer to a borrow, `language.md` §12.3). This is how `argv` elements and `getenv` results become `str(a)`.
 - `as_ptr`: the pointer. `as_str`: the bytes without the NUL as `Result(str(a), Utf8Err)` (UTF-8 checked; see `CString.as_str`). `to_string`: copies into a `String`. Allocates; O(n).
 

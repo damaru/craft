@@ -1,9 +1,9 @@
 /* Compile-time records of the `.sci` interface (M2c c04).
  *
  * Everything in this file feeds `@decls`: the `ctfn` records that carry a
- * `fn @` body as padded source text, the ct closure (the `const` and `fn @`
- * items that a `pub fn @` can reach), constant values, and the hidden exports
- * of private items named freely by the quotes of a `pub fn @` (R2-2).
+ * `comptime fn` body as padded source text, the ct closure (the `const` and `comptime fn`
+ * items that a `pub comptime fn` can reach), constant values, and the hidden exports
+ * of private items named freely by the quotes of a `pub comptime fn` (R2-2).
  *
  * The module has no header of its own: `sci_write_ct_records` is the single
  * entry point a section writer calls, and the smaller record builders are
@@ -167,7 +167,7 @@ static SexpNode *padded_body(SciCtx *cx, const HirDef *d) {
     return ct_list_of(cx, "body", kids, 2);
 }
 
-/* A `fn @` parameter keeps its kind: a `T: type` parameter is `(tparam T)`,
+/* A `comptime fn` parameter keeps its kind: a `T: type` parameter is `(tparam T)`,
  * a syntax parameter that is not spelled by a type (`...expr`, `...token`,
  * `x: expr`) carries its category, and a plain typed parameter is its type.
  * Writing the type for a type parameter would lose the name and produce the
@@ -472,7 +472,7 @@ SexpNode *sci_hidden_export_record(SciCtx *cx, const HirDef *d) {
 typedef struct Scan {
     Sema *s;
     HirUnit *u;
-    HirDefs seen;       /* reached const / fn @ items */
+    HirDefs seen;       /* reached const / comptime fn items */
     HirDefs hid;        /* private items the interface describes: names a
                            quote spells, plus private types a written
                            signature names */
@@ -731,7 +731,7 @@ static void run_scan(Sema *s, const HirUnit *u, HirDefs *closure, HirDefs *hidde
     memset(&sc, 0, sizeof sc);
     sc.s = s;
     sc.u = (HirUnit *)u;
-    /* Seed every pub fn @; private items are reached only through its body. */
+    /* Seed every pub comptime fn; private items are reached only through its body. */
     for (uint32_t i = 0; i < u->items.n; i++) {
         HirDef *d = u->items.v[i];
 
@@ -804,7 +804,7 @@ int sci_ct_hidden_exports(Sema *s, const HirUnit *u, HirDefs *out) {
 }
 
 /* Append every compile-time record of `@decls`: a ctfn record per reached
- * fn @, a const record with its value per reached private const, then the
+ * comptime fn, a const record with its value per reached private const, then the
  * hidden exports.  Public const records belong to the general declaration
  * writer, which uses sci_const_record for their value. */
 int sci_write_ct_records(SciCtx *cx, const HirUnit *u, Sb *out) {
