@@ -324,7 +324,7 @@ evaluates its argument beyond the parse the call site already did.
 | `meta.children(t)` | the immediate sub-nodes, in source order |
 | `meta.ident_text(t)` | the spelling of an `Ident` node |
 | `meta.literal_text(t)` | a literal exactly as written (`1.50`, `"hi\n"`) |
-| `meta.token_kind(t)` | the *lexical* kind as a `str` — `"ident"`, `"int"`, `"punct"`, `"group"`, `"expr"`, … |
+| `meta.token_kind(t)` | the node's `TokenKind` variant — `meta.TokenKind.Ident`, `.Literal`, `.Keyword`, `.Punct`, `.Group`, `.Expr`, … (ISS-660) |
 | `meta.type_of(e)` | the checked type of a value expression (§4.2) |
 
 `text_of` is the one you will reach for most. It is how a macro says something
@@ -359,12 +359,28 @@ it:
 ```sc
 use meta = include(std/meta.sc);
 
+// token_kind is an enum, not a string: map the variant to its spelling
+// (the spec/lib/meta.md §5.8 leaves example branches on it the same way).
+comptime fn kind_name(k: meta.TokenKind) -> str(static) {
+    if k == meta.TokenKind.Ident { return "Ident"; }
+    if k == meta.TokenKind.Literal { return "Literal"; }
+    if k == meta.TokenKind.Keyword { return "Keyword"; }
+    if k == meta.TokenKind.Punct { return "Punct"; }
+    if k == meta.TokenKind.Group { return "Group"; }
+    if k == meta.TokenKind.Expr { return "Expr"; }
+    if k == meta.TokenKind.Stmt { return "Stmt"; }
+    if k == meta.TokenKind.Decl { return "Decl"; }
+    if k == meta.TokenKind.Type { return "Type"; }
+    if k == meta.TokenKind.Pattern { return "Pattern"; }
+    return "Block";
+}
+
 comptime fn kids(t: token) -> str(static) {
     var out: str(static) = "";
     const ks = meta.children(t);
     var i: usize = 0;
     while i < ks.len {
-        out = meta.concat(out, "[", meta.token_kind(ks[i]), " ", meta.text_of(ks[i]), "]");
+        out = meta.concat(out, "[", kind_name(meta.token_kind(ks[i])), " ", meta.text_of(ks[i]), "]");
         i = i + 1;
     }
     return out;
@@ -378,11 +394,11 @@ fn main() -> i32 { return 0; }
 
 ```
 $ safec check kids.sc
-kids.sc:14:20: error: E601: [ident x][punct +][int 1]: false
-kids.sc:15:20: error: E601: [ident f][group (a, 1.5)]: false
+kids.sc:14:20: error: E601: [Ident x][Punct +][Literal 1]: false
+kids.sc:15:20: error: E601: [Ident f][Group (a, 1.5)]: false
 ```
 
-Note the shape of `f(a, 1.5)`: the call's argument list is a single `group`
+Note the shape of `f(a, 1.5)`: the call's argument list is a single `Group`
 child; only `f` and the parentheses are visible at this level. Use the group's
 own children to descend.
 
@@ -1034,7 +1050,7 @@ known it is named; `unknown owner` means no issue covers it yet.
 | a `const` binding inside a loop body | `E511: '<name>' has no compile-time value`. Call inline. **unknown owner**. |
 | `meta.embed` / `meta.embed_str` (§5.4) | Produce a value that `check` accepts (`.len` in a `static_assert` is correct) but the program cannot be **built**: `embed_str` emits C the C compiler rejects (`initializer element is not constant`) and `embed` reports `global initialiser of 'RAW' is not lowerable`. **unknown owner** (ISS-143 closed the related E601; the lowering gap is new). |
 | `file()`, `line()`, `meta.column()` in emitted code (Q153) | Not lowered: the call becomes `sc_F4line()`, and the C compiler rejects it. **unknown owner**. |
-| `meta.token_kind(t) -> TokenKind` (§5.8) | Returns a **`str`**: `"ident"`, `"int"`, `"float"`, `"string"`, `"char"`, `"kw"`, `"punct"`, `"group"`, `"expr"`. Comparing to `meta.TokenKind.Ident` fails with `E601: arithmetic on a non-integer`; compare against the string instead. **unknown owner**. |
+| `meta.token_kind(t) -> TokenKind` (§5.8) | Returns the **`TokenKind` enum variant** (`meta.TokenKind.Ident`, `.Literal`, …), comparable with `==`. Fixed in ISS-660: it previously returned a lexical `str` (`"ident"`, `"int"`, …), so comparing to `meta.TokenKind.Ident` failed with `E601: arithmetic on a non-integer`. |
 | `meta.static_assert(meta.type_of(e) == T, ...)`, the shape `meta.md` §5.9 recommends | `E605: compile-time function 'type_of' returns a type but the call is in expression position`. Bind to `const U: type` first (§4.2). **unknown owner**. |
 | `type_of` of a caller's local | `E399: '<name>' has no type yet`. **unknown owner**. |
 | a macro called *before* its definition | `E601: compile-time function 'triple' expects 0 arguments, got 1` — misleading. Declare macros above use. ISS-145. |
