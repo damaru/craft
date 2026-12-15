@@ -2,21 +2,37 @@
 #define SC_SEMA_REQS_H
 
 /* M4a A01: requirements, satisfactions, the satisfaction table, coherence,
-   dispatch and the SatHost M3's typer queries. */
+   dispatch and the SatHost M3's typer queries.
+
+   M4b B01 reconciliation against the merged M3/M2g headers:
+     - `gen_sat_host` implements M3's `SatHost` (sema/typer.h) and is installed
+       with `tc_set_sat_host`; `sat_host_install` also registers the ParamOracle
+       (`tyctx_set_param_oracle`, types.h).
+     - The records here are filled by M4b's collect_* pass from M2's HIR and
+       AST.  M2g's hir.h carries the payloads (`as.req {gen, prereqs, ops,
+       laws}`, `as.sat {gen, req, args, ops, laws}`, `as.law {gen, prop, mode}`)
+       but fills `as.req.gen/ops/laws`, `as.sat.gen/ops/laws` and `as.law.gen`
+       only when a unit is read back from its .sci (exports.c); for the unit
+       being compiled the item's AST (`HirDef.ast`, M1's Node: NK_REQUIREMENT,
+       NK_SATISFY, NK_LAW, NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT) is the
+       authoritative form.  `ReqOp.contracts`, `ReqLaw.hir` and `SatBind.expr`
+       hold that AST / HIR pointer opaquely. */
 
 #include "sema/generics.h"
 
 typedef enum { SELF_NONE, SELF_REF, SELF_MUT, SELF_OWN, SELF_VAL } SelfMode;
+/* The `by MODE` of a law line or contract: M2 stores the word as a Sym
+   ("proof", "test", "assume", "check"; genh_law_mode_of maps it). */
 typedef enum { LM_PROOF, LM_TEST, LM_ASSUME, LM_CHECK } LawMode;
 
 typedef struct ReqOp {
     Sym name; Decl def; Generics gen;         /* gen.owner = def; own params and own where; elided lifetimes stay RG_ELIDED (M5 elides) */
     const Type *sig;                          /* TY_FN over the requirement's and the operation's own params */
     SelfMode self; bool has_requires;
-    const void *contracts;                    /* opaque HIR of requires/ensures, unchecked */
+    const void *contracts;                    /* opaque HIR/AST of requires/ensures (NK_CONTRACT), unchecked */
     Pos at;
 } ReqOp;
-typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; Pos at; } ReqLaw;
+typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; Pos at; } ReqLaw;   /* hir: the NK_LAW / NK_SAT_LAW Node */
 
 enum {
     RQ_DETERMINING   = 1,                     /* first argument determines the rest */
@@ -35,6 +51,11 @@ typedef struct Req {
     Pos at;
 } Req;
 
+/* The prelude requirements.  Their names are the prelude declarations of the
+   same spelling (req_known_name); gen_hir.h's genh_prelude_decl resolves one
+   in `prelude_scope`, which is the table M2's wk_get(Sema*, WkId) reads too.
+   WkId (prelude.h) names only 18 of these 27, so GenHost.wk must not send
+   every PreludeReq to wk_get. */
 typedef enum {
     PR_COPY, PR_ZEROABLE, PR_INTEGER, PR_DROP, PR_SEND, PR_SYNC,
     PR_PARTIAL_EQ, PR_EQ, PR_PARTIAL_ORD, PR_ORD,
