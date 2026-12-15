@@ -58,78 +58,100 @@ static bool mod_path_is_toolchain(Sema *s, const char *real) {
     return hit;
 }
 
-static int try_dir(Sema *s, const char *dir, const char *name, int form, bool is_c,
-                   const char *root, ModFind *out, const char ***tried, uint32_t *ntried, Pos at) {
-    (void)s;
-    char *joined = fs_join(dir, name);
-    char *real;
-    bool ok;
+/* Record one directory that was searched and did not hold the file. */
+static void tried_add(Sema *s, ModSearch *out, const char *dir) {
+    const char **grown = arena_alloc(s->arena, (out->ntried + 1) * sizeof *grown);
 
-    (void)form;
-    (void)at;
-    if (fs_is_regular(joined)) {
-        real = fs_realpath(joined);
-        if (!real) {
-            free(joined);
-            return -1;
-        }
-        out->path = arena_strndup(s->arena, joined, strlen(joined));
-        out->real = arena_strndup(s->arena, real, strlen(real));
-        out->root = root;
-        out->rel = name;
-        /* A toolchain unit stays compiler-provided however it was spelled.  The
-           std tree imports its own files by relative path (the meta fixtures do
-           `include("../../std/meta.sc")`), and classifying by the search root
-           made such a unit non-provided; rebuilding it from source then failed
-           with E116 on every bodiless declaration.  The real path is the
-           authority. */
-        out->sys = strcmp(root, "std") == 0 || mod_path_is_toolchain(s, real);
+    if (out->ntried)
+        memcpy(grown, out->tried, out->ntried * sizeof *grown);
+    grown[out->ntried++] = dir;
+    out->tried = grown;
+}
+
+/* Try one root: DIR joined with NAME, regular files only. */
+static bool search_dir(Sema *s, const char *dir, const char *name, ModSearch *out) {
+    char *joined, *real;
+
+    if (!dir || !*dir)
+        return false;
+    joined = fs_join(dir, name);
+    if (!fs_is_regular(joined)) {
+        tried_add(s, out, dir);
         free(joined);
-        free(real);
+        return false;
+    }
+    real = fs_realpath(joined);
+    out->path = arena_strndup(s->arena, joined, strlen(joined));
+    out->real = real ? arena_strndup(s->arena, real, strlen(real)) : out->path;
+    out->rel = name;
+    free(joined);
+    free(real);
+    return true;
+}
+
+/* The one search-root table of §3.3 (Q2, Q157): the importing unit's own
+   directory for the quoted form, then every -I directory in command-line
+   order, then the std directory.  `include` and `cinclude` share it: a header
+   this compiler cannot find through a SafeC root is reported as
+   MOD_ROOT_CC (-1) and left to the C compiler (cinclude_translate).  The
+   same call re-resolves a recorded root kind and relative path in stale.c,
+   so a record and its check can never disagree about the order. */
+int modules_search(Sema *s, const char *from_dir, const char *name, int form, ModSearch *out) {
+    static const char *const root_name[] = { "file", "include", "std" };
+
+    memset(out, 0, sizeof *out);
+    out->root_kind = MOD_ROOT_CC;
+    out->rel = name;
+    if (!s || !name)
+        return -1;
+    if (form == 1 && from_dir && *from_dir && search_dir(s, from_dir, name, out)) {
+        out->root_kind = MOD_ROOT_FILE;
+        out->root = root_name[MOD_ROOT_FILE];
         return 0;
     }
-    free(joined);
-    ok = false;
-    (void)ok;
-    (void)is_c;
-    {
-        const char **grown = arena_alloc(s->arena, (*ntried + 1) * sizeof *grown);
-
-        if (*ntried)
-            memcpy(grown, *tried, *ntried * sizeof *grown);
-        grown[(*ntried)++] = dir;
-        *tried = grown;
+    for (uint32_t i = 0; i < s->opts.nincdirs; i++)
+        if (search_dir(s, s->opts.incdirs ? s->opts.incdirs[i] : NULL, name, out)) {
+            out->root_kind = MOD_ROOT_INCLUDE;
+            out->root = root_name[MOD_ROOT_INCLUDE];
+            return 0;
+        }
+    if (search_dir(s, s->opts.std_dir, name, out)) {
+        out->root_kind = MOD_ROOT_STD;
+        out->root = root_name[MOD_ROOT_STD];
+        return 0;
     }
     return -1;
 }
 
 int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Pos at, ModFind *out) {
-    const char **tried = NULL;
-    uint32_t ntried = 0;
     const char *src = srcmap_path(s->map, from);
     char *dir = src ? fs_dirname(src) : NULL;
-    int rc = -1;
+    ModSearch ms;
 
+    (void)is_c;
     memset(out, 0, sizeof *out);
-    if (form == 1 && dir)
-        rc = try_dir(s, dir, name, form, is_c, "file", out, &tried, &ntried, at);
-    for (uint32_t i = 0; rc != 0 && i < s->opts.nincdirs; i++)
-        rc = try_dir(s, s->opts.incdirs[i], name, form, is_c, "include", out, &tried, &ntried, at);
-    if (rc != 0 && s->opts.std_dir)
-        rc = try_dir(s, s->opts.std_dir, name, form, is_c, "std", out, &tried, &ntried, at);
-    if (rc != 0) {
+    if (modules_search(s, dir, name, form, &ms) != 0) {
         DiagId id = diag_add(s->diags, SEV_ERROR, 200, at, "cannot find module '%s'", name);
 
-        for (uint32_t i = 0; i < ntried; i++)
-            diag_note(s->diags, id, at, "searched %s", tried[i]);
-        if (dir)
-            free(dir);
+        for (uint32_t i = 0; i < ms.ntried; i++)
+            diag_note(s->diags, id, at, "searched %s", ms.tried[i]);
+        free(dir);
         return -1;
     }
-    if (dir)
-        free(dir);
-    out->tried = tried;
-    out->ntried = ntried;
+    free(dir);
+    out->path = ms.path;
+    out->real = ms.real;
+    out->root = ms.root;
+    out->rel = ms.rel;
+    out->tried = ms.tried;
+    out->ntried = ms.ntried;
+    /* A toolchain unit stays compiler-provided however it was spelled.  The
+       std tree imports its own files by relative path (the meta fixtures do
+       `include("../../std/meta.sc")`), and classifying by the search root
+       made such a unit non-provided; rebuilding it from source then failed
+       with E116 on every bodiless declaration.  The real path is the
+       authority. */
+    out->sys = ms.root_kind == MOD_ROOT_STD || mod_path_is_toolchain(s, ms.real);
     return 0;
 }
 
@@ -260,6 +282,47 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
                       intern_str(s->in, alias, NULL));
     }
     return 0;
+}
+
+/* `file()` reports the unit's path relative to its search root (Q153, open
+   question 19): the root of the file holding the outermost run-time call.
+   A module found through the search table already carries that relative path
+   in `m->rel`; the main file given on the command line has no search root
+   other than its own directory, so its reported path is its name and never
+   the (possibly absolute) command-line spelling. */
+const char *modules_file_path(Sema *s, const Module *m) {
+    const char *p, *slash;
+
+    if (!m)
+        return "";
+    p = m->rel && m->rel[0] ? m->rel : (m->path ? m->path : "");
+    if (!p[0])
+        return "";
+    if (s && m->unit && s->nunits > 0 && s->units[0] == m->unit) {
+        slash = strrchr(p, '/');
+        return slash ? slash + 1 : p;
+    }
+    return p;
+}
+
+/* The same for a source file id.  A file no module owns (a virtual file a
+   macro created) still reports a name, never an absolute path. */
+const char *modules_file_path_of(Sema *s, FileId f) {
+    const char *p, *slash;
+
+    if (!s)
+        return "";
+    for (uint32_t i = 0; i < s->nmods; i++) {
+        Module *m = s->mods[i];
+
+        if (m && m->unit && m->unit->file == f)
+            return modules_file_path(s, m);
+    }
+    p = srcmap_path(s->map, f);
+    if (!p)
+        return "";
+    slash = strrchr(p, '/');
+    return slash ? slash + 1 : p;
 }
 
 bool unit_is_compiler_provided(const HirUnit *u) {
