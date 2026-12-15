@@ -199,8 +199,10 @@ static void test_line_markers(void) {
         lex_free(&l);
     }
 
-    /* `#` that is not at the start of a line, and a `#pragma` line (no digits
-       after the `#`), are ordinary tokens, not markers. */
+    /* `#` that is not at the start of a line is an ordinary token, not a
+       marker.  A `#pragma` line is a preprocessor directive that survives
+       `cc -E`; it is dropped like a marker, not lexed as declaration tokens
+       (ISS-209 F5). */
     {
         Lexed l = lex("x # 3");
 
@@ -212,11 +214,10 @@ static void test_line_markers(void) {
     {
         Lexed l = lex("#pragma once\nint x;\n");
 
-        CHECK_EQ_INT(l.n, 6);
-        CHECK(tok_is(&l, 0, CTK_PUNCT, "#"));
-        CHECK(tok_is(&l, 1, CTK_IDENT, "pragma"));
-        CHECK(tok_is(&l, 2, CTK_IDENT, "once"));
-        CHECK(tok_is(&l, 3, CTK_IDENT, "int"));
+        CHECK_EQ_INT(l.n, 3);
+        CHECK(tok_is(&l, 0, CTK_IDENT, "int"));
+        CHECK(tok_is(&l, 1, CTK_IDENT, "x"));
+        CHECK_EQ_INT(l.t[0].line, 2);
         lex_free(&l);
     }
 }
@@ -423,6 +424,43 @@ static void test_digraphs(void) {
     }
 }
 
+
+/* F5 (ISS-209): gcc keeps `#pragma GCC diagnostic push` in its preprocessed
+   output.  A pragma line is a directive, not tokens for the parser; it is
+   dropped as a whole like a line marker, and the line numbers after it are
+   unchanged. */
+static void test_pragma_lines(void) {
+    Lexed l = lex("#pragma GCC diagnostic push\nint x;\n#pragma GCC diagnostic pop\nint y;\n");
+
+    CHECK_EQ_INT(l.n, 6);
+    CHECK(tok_is(&l, 0, CTK_IDENT, "int"));
+    CHECK(tok_is(&l, 1, CTK_IDENT, "x"));
+    CHECK_EQ_INT(l.t[1].line, 2);
+    CHECK(tok_is(&l, 3, CTK_IDENT, "int"));
+    CHECK(tok_is(&l, 4, CTK_IDENT, "y"));
+    CHECK_EQ_INT(l.t[4].line, 4);
+    lex_free(&l);
+
+    /* `#pragma` needs a word boundary: `#pragmatic` is not a pragma, and a
+       `#` inside a line is still the punctuator it was. */
+    {
+        Lexed e = lex("x #pragma\n");
+
+        CHECK_EQ_INT(e.n, 3);
+        CHECK(tok_is(&e, 0, CTK_IDENT, "x"));
+        CHECK(tok_is(&e, 1, CTK_PUNCT, "#"));
+        CHECK(tok_is(&e, 2, CTK_IDENT, "pragma"));
+        lex_free(&e);
+    }
+    {
+        Lexed e = lex("#pragmatic int x;\n");
+
+        CHECK(tok_is(&e, 0, CTK_PUNCT, "#"));
+        CHECK(tok_is(&e, 1, CTK_IDENT, "pragmatic"));
+        lex_free(&e);
+    }
+}
+
 int main(void) {
     test_basic_tokens();
     test_tok_helpers();
@@ -433,5 +471,6 @@ int main(void) {
     test_numbers();
     test_bad_bytes();
     test_digraphs();
+    test_pragma_lines();
     TEST_MAIN_END()
 }

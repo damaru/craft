@@ -120,6 +120,27 @@ static bool line_marker(CLexer *l) {
     return true;
 }
 
+/* `#` [ws] `pragma` ... to the end of the line.  gcc keeps pragmas in its
+   preprocessed output (`#pragma GCC diagnostic push` in <stdint.h>), and a
+   pragma is a preprocessing directive, not a declaration: dropping the line
+   like a line marker keeps the parser from reading its words as a broken
+   declaration.  Returns false, leaving the cursor untouched, when the line
+   is not a pragma. */
+static bool pragma_line(CLexer *l) {
+    size_t j = l->i + 1;
+
+    while (j < l->len && (l->src[j] == ' ' || l->src[j] == '\t'))
+        j++;
+    if (l->len - j < 6 || memcmp(l->src + j, "pragma", 6) != 0)
+        return false;
+    j += 6;
+    if (j < l->len && identc((unsigned char)l->src[j]))
+        return false;              /* `#pragmatic`, not this directive */
+    while (l->i < l->len && l->src[l->i] != '\n')
+        advance(l);
+    return true;
+}
+
 /* ---- literals ---- */
 
 static uint32_t hexval(int c) {
@@ -380,6 +401,8 @@ const CTok *clex_run(Arena *ar, const char *src, size_t len,
         }
         if (c == '#' && bol) {
             if (line_marker(&l))
+                continue;
+            if (pragma_line(&l))
                 continue;
         }
         if (c == '/' && at(&l, 1) == '*') {
