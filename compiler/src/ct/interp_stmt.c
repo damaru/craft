@@ -154,19 +154,136 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         record_declared_ty(st->pat, st->ty);
         return ct_bind_pat(cx, st->pat, v);
     case HS_ASSIGN: {
-        const CtVal *rhs = NULL;
+        /* The place may be a name (`x = v`, `x += v`) or an element of an
+         * array/slice/tuple place (`xs[i] = v`, ISS-661): the old code only
+         * accepted the first, so `var xs: [4]u32 = [1,2,3,4]; xs[2] = 9;`
+         * failed E511 although the interpreter had already bound and read
+         * `xs` correctly.  Walk the place to its root binding, keeping the
+         * element path; store into a deep copy of the root value (values are
+         * shared arena objects, so the copy keeps the assignment local to
+         * this binding) and rebind the root.  A compound op reads the
+         * current element first, exactly as `x += v` does for a name. */
+        HirExpr *path[32];
+        uint32_t npath = 0;
+        HirExpr *cur = st->e;
+        const CtVal *rhs = NULL, *root = NULL;
+        CtVal *copy, *slot;
+        uint32_t slotidx = 0;
+        bool found = false;
 
+        while (cur && (cur->kind == HX_INDEX || cur->kind == HX_MEMBER ||
+                       cur->kind == HX_SLICEOP)) {
+            if (npath >= 32)
+                break;
+            path[npath++] = cur;
+            cur = cur->a;
+        }
+        if (!cur || !cur->def)
+            goto assign_fail;
+        for (uint32_t i = cx->nbinds; i > 0; i--)
+            if (cx->binds[i - 1].def == cur->def) {
+                root = cx->binds[i - 1].val;
+                slotidx = i - 1;
+                found = true;
+                break;
+            }
+        if (!found || !root)
+            goto assign_fail;
         if (ct_eval_expr_ct(cx, st->init, &rhs))
             return 1;
         if (cx->returned || cx->broke || cx->continued)
             return 0;
-        if (st->e && st->e->def) {
-            for (uint32_t i = cx->nbinds; i > 0; i--)
-                if (cx->binds[i - 1].def == st->e->def) {
-                    cx->binds[i - 1].val = rhs;
-                    return 0;
-                }
+        if (st->op != AS_SET && st->op) {
+            uint32_t bop;
+            const CtVal *argv = rhs, *curval = NULL;
+            CtVal *joined = NULL;
+
+            switch (st->op) {
+            case AS_ADD: bop = BIN_ADD; break;
+            case AS_SUB: bop = BIN_SUB; break;
+            case AS_MUL: bop = BIN_MUL; break;
+            case AS_DIV: bop = BIN_DIV; break;
+            case AS_REM: bop = BIN_REM; break;
+            case AS_AND: bop = BIN_BITAND; break;
+            case AS_OR: bop = BIN_BITOR; break;
+            case AS_XOR: bop = BIN_BITXOR; break;
+            case AS_SHL: bop = BIN_SHL; break;
+            case AS_SHR: bop = BIN_SHR; break;
+            default: goto assign_fail;
+            }
+            /* argv already holds the right-hand side, evaluated once above;
+             * only the place's current value is still to read. */
+            if (ct_eval_expr_ct(cx, st->e, &curval))
+                return 1;
+            if (cx->returned || cx->broke || cx->continued)
+                return 0;
+            if (ct_arith_bin(cx, bop, curval, argv, st->pos, &joined))
+                return 1;
+            rhs = joined;
         }
+        copy = ctv_copy(cx, root);
+        slot = copy;
+        for (uint32_t p = npath; p > 0; p--) {
+            HirExpr *pe = path[p - 1];
+
+            if (pe->kind == HX_INDEX) {
+                const CtVal *iv = NULL;
+                int64_t k;
+
+                if (ct_eval_expr_ct(cx, pe->b, &iv))
+                    return 1;
+                if (!iv || iv->k != CV_INT || iv->as.i < 0 ||
+                    (size_t)iv->as.i >= slot->as.arr.n ||
+                    !(slot->k == CV_ARRAY || slot->k == CV_SLICE ||
+                      slot->k == CV_TUPLE || slot->k == CV_BYTES))
+                    goto assign_fail;
+                k = iv->as.i;
+                if (p == 1) {
+                    if (slot->k == CV_BYTES) {
+                        if (!rhs || rhs->k != CV_INT)
+                            goto assign_fail;
+                        ((char *)slot->as.s.p)[k] = (char)rhs->as.i;
+                    } else {
+                        ((CtVal *)slot->as.arr.v)[k] = *rhs;
+                    }
+                } else {
+                    if (slot->k == CV_BYTES)
+                        goto assign_fail;
+                    slot = (CtVal *)&slot->as.arr.v[k];
+                }
+            } else if (pe->kind == HX_MEMBER) {
+                uint32_t fidx = 0;
+                bool member_ok = false;
+
+                if (slot->k == CV_TUPLE && !pe->name) {
+                    fidx = pe->op;
+                    member_ok = fidx < slot->as.arr.n;
+                } else if (slot->k == CV_STRUCT && pe->name) {
+                    const HirDef *sd = slot->as.agg.def;
+
+                    if (sd)
+                        for (uint32_t fi = 0; fi < sd->as.agg.fields.n; fi++)
+                            if (sd->as.agg.fields.v[fi]->name == pe->name) {
+                                fidx = fi;
+                                member_ok = fi < slot->as.agg.n;
+                                break;
+                            }
+                }
+                if (!member_ok)
+                    goto assign_fail;
+                if (p == 1)
+                    ((CtVal *)slot->as.agg.v)[fidx] = *rhs;
+                else
+                    slot = (CtVal *)&slot->as.agg.v[fidx];
+            } else {
+                goto assign_fail;   /* a slice place is not assignable */
+            }
+        }
+        if (npath == 0 && st->op == AS_SET)
+            copy = (CtVal *)rhs;
+        cx->binds[slotidx].val = copy;
+        return 0;
+    assign_fail:
         sema_diag(cx->sema, SEV_ERROR, 511, st->pos, 0, "assignment to a non compile-time place");
         cx->trapping = true;
         return 1;
@@ -231,7 +348,14 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
             ct_bind_release(cx, mark);
             return 1;
         }
-        if (iter && iter->k == CV_ARRAY) {
+        /* Arrays, slices and tuples all carry their elements in .as.arr;
+         * the old test accepted only CV_ARRAY, so a `[]token` from
+         * meta.children() (a CV_SLICE) matched nothing and the loop ran
+         * zero iterations in silence (ISS-661) while `cs.len`/`cs[i]`
+         * worked.  Accept every sequence kind the interpreter produces,
+         * and say so when the iterable is none of them. */
+        if (iter && (iter->k == CV_ARRAY || iter->k == CV_SLICE ||
+                     iter->k == CV_TUPLE)) {
             uint32_t slot = cx->nbinds;
 
             for (size_t i = 0; i < iter->as.arr.n; i++) {
@@ -248,9 +372,22 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
                 if (cx->continued) cx->continued = false;
                 if (cx->returned) { ct_bind_release(cx, mark); return 0; }
             }
+        } else if (iter) {
+            sema_diag(cx->sema, SEV_ERROR, 601, st->pos, 0,
+                      "a for loop needs an array, slice or tuple in compile-time code");
+            cx->trapping = true;
+            ct_bind_release(cx, mark);
+            return 1;
         }
         ct_bind_release(cx, mark);
         return 0;
+    }
+    case HS_MATCH: {
+        /* A statement match is its HX_MATCH expression with the value
+         * discarded (hir_build_stmt builds exactly that in st->e); the
+         * interpreter's HX_MATCH case does the arm selection, so a
+         * `match` in compile-time code is no longer E601 (ISS-661). */
+        return st->e ? ct_eval_expr_ct(cx, st->e, &v) : 0;
     }
     case HS_BREAK: cx->broke = true; return 0;
     case HS_CONTINUE: cx->continued = true; return 0;
