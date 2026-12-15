@@ -70,6 +70,11 @@ struct Sema {
        distinct second error is still reported. */
     struct SemaSeenDiag { unsigned code; FileId file; uint32_t off; char *msg; }
         *seen; uint32_t nseen, capseen;
+    /* M4b B32: `@inline` records read from an imported interface (the
+       callback `sci_read` dispatches gets no Module), waiting for
+       `iface_inline_attach` to link them onto the export stubs.  Owned by
+       `iface_inline.c`, arena-allocated, NULL until a section is read. */
+    struct IfaceInlineQ *iface_inline;
 };
 
 Ast   *sema_ast(Sema *);
