@@ -48,7 +48,7 @@ use text = include(std/str.sc);
 unsafe fn print_i32(x: i32) -> void;
 unsafe fn print_str(s: text.CStr) -> void;
 
-fn @print_num(x: token) -> token {
+comptime fn print_num(x: token) -> token {
     return quote {
         {
             const v: i32 = $x;
@@ -57,7 +57,7 @@ fn @print_num(x: token) -> token {
     };
 }
 
-fn @print_text(x: token) -> token {
+comptime fn print_text(x: token) -> token {
     return quote {
         {
             const s = $x;

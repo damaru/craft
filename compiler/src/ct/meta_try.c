@@ -61,7 +61,7 @@ static int bi_try_eval(CtCtx *cx, const CtCall *call, CtVal *out) {
     /* Building the argument is ordinary resolution: a name that does not
        resolve is a diagnostic the macro author has to fix, not a trap the
        macro can handle.  It resolves at the token's definition site (Q152), so
-       `try_eval(x)` in a `fn @` body sees that body's parameters. */
+       `try_eval(x)` in a `comptime fn` body sees that body's parameters. */
     he = ct_hir_expr_unexpanded(cx->sema, ct_arg_scope(cx->sema, cx, v), cx->seq, node);
     if (!he || he->kind == HX_ERR)
         return 1;

@@ -1,6 +1,6 @@
 // expect: ok
 // R4-12 (spec Q19, 4.1): integer arithmetic wraps at the declared width, at run time and at compile time
-fn @wrapped() -> u8 {
+comptime fn wrapped() -> u8 {
     var m: u8 = 200;
     var n: u8 = m + m;
     return n;

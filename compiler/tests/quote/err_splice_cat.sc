@@ -1,5 +1,5 @@
 // expect: E605 line 10 col 29
-fn @make_stmt() -> token {
+comptime fn make_stmt() -> token {
     return quote {
         var k: i32 = 1;
         k = k + 1;

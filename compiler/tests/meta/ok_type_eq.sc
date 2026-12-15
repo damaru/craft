@@ -14,11 +14,11 @@ use m = include("../../std/meta.sc");
 
 struct P { x: i32 }
 
-fn @same(A: type, B: type) -> bool {
+comptime fn same(A: type, B: type) -> bool {
     return A == B;
 }
 
-fn @probe() -> i32 {
+comptime fn probe() -> i32 {
     if !same(i32, i32) { return 1; }
     if same(i32, u8) { return 2; }
     if !same(P, P) { return 3; }

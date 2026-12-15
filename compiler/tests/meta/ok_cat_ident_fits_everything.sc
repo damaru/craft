@@ -12,7 +12,7 @@ struct Point {
     pub x: i32,
 }
 
-fn @ident_ok(e: token) -> bool {
+comptime fn ident_ok(e: token) -> bool {
     return m.category(e) == m.Cat.Ident &&
            m.category(e) != m.Cat.Expr &&
            m.fits(e, m.Cat.Expr) &&

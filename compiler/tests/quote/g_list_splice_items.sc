@@ -20,7 +20,7 @@ const SRC: token = quote {
     fn added() -> i32 { return 2; }
 };
 
-fn @reemit(decl: token, name: token) -> token {
+comptime fn reemit(decl: token, name: token) -> token {
     const parts = meta.children(decl);
     return quote {
         fn helper_anchor() -> i32 { return 1; }

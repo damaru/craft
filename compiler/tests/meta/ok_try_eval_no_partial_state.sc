@@ -7,13 +7,13 @@
 // (err_try_eval_fuel.sc).
 use m = include("../../std/meta.sc");
 
-fn @bind_then_fail() -> i32 {
+comptime fn bind_then_fail() -> i32 {
     const t: i32 = 40;
     error("late");
     return t;
 }
 
-fn @probe() -> bool {
+comptime fn probe() -> bool {
     const R = m.try_eval(bind_then_fail());
     const MSG = m.last_error();
     return R == Option.None && MSG == "late";

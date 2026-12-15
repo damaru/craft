@@ -559,8 +559,14 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_fn(p, pub, false);
     if (p_at_word(p, w->comptime) && p_peekn(p, 1)->kind == TK_KW &&
         p_peekn(p, 1)->id == KW_FN) {
-        p_take(p);
-        return p_fn(p, pub, true);
+        const Token *cttok = p_take(p);
+        const Node *fn = p_fn(p, pub, true);
+
+        /* The span starts at `comptime`, so the source slice an interface
+           carries for a comptime fn ("comptime fn name(...) ...") reparses
+           as a compile-time function. */
+        ((Node *)fn)->span.lo = cttok->lo;
+        return fn;
     }
     if (p_at_word(p, w->macro) && p_peekn(p, 1)->kind == TK_IDENT)
         return p_macro(p, pub);

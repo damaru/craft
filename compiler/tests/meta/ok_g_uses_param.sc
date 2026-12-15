@@ -7,7 +7,7 @@ struct Slot(K: type) {
     n: i32,
 }
 
-fn @uses_ok() -> bool {
+comptime fn uses_ok() -> bool {
     const ps = m.params_of(Slot);
     const fs = m.fields_of(Slot);
     const U0: type = fs[0].ty;

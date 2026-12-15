@@ -6,7 +6,7 @@ struct S {
     pub a: i32,
 }
 
-fn @u(T: type) -> usize {
+comptime fn u(T: type) -> usize {
     const U: type = m.underlying_of(T);
     return 0;
 }

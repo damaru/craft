@@ -3,7 +3,7 @@
 
 unsafe fn print_i32(x: i32) -> void;
 
-fn @foreach(list: token, block: token) -> token {
+comptime fn foreach(list: token, block: token) -> token {
     return quote {
         for i in 0..$list.length {
             $block($list[i]);

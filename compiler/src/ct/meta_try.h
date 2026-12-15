@@ -5,8 +5,8 @@
 
 /* std/meta recoverable failure (ISS-147).
  *
- *   pub fn @try_eval(e: expr) -> Option(token);
- *   pub fn @last_error() -> str(static);
+ *   pub comptime fn try_eval(e: expr) -> Option(token);
+ *   pub comptime fn last_error() -> str(static);
  *
  * `try_eval` evaluates the argument's syntax in the current scope under the
  * ordinary fuel and depth budget.  A *trap* -- error(), a meta misuse, an

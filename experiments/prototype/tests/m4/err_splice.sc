@@ -1,6 +1,6 @@
 // err_splice.sc: a stmt quote spliced where an expression is required (E2d).
 
-fn @make_stmt() -> token {
+comptime fn make_stmt() -> token {
     return quote {
         var k: i32 = 1;
         k = k + 1;

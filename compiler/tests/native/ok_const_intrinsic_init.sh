@@ -13,7 +13,7 @@
 #
 #   prelude    eval, error, file, line
 #   std/target ptr_bits, usize_bits, os_linux, arch_x86_64, big_endian
-#   std/meta   the `fn @` queries (static_assert, try_eval, kind_of,
+#   std/meta   the `comptime fn` queries (static_assert, try_eval, kind_of,
 #              type_name, fields_of, variants_of, underlying_of, params_of,
 #              uses_param, embed, embed_str, category, fits, cat_name, type_of,
 #              token_kind, children, ident_text, literal_text, column, text_of,
@@ -23,7 +23,7 @@
 # call) and line() (CV_INT = the 1-based source line of the call) and the five
 # std/target queries fold to a value with a C constant spelling and are
 # accepted; error() traps (does not fold) and eval() returns a token, so
-# neither yields a C constant, and the std/meta `fn @` queries are expanded to
+# neither yields a C constant, and the std/meta `comptime fn` queries are expanded to
 # a literal before lowering, never reaching the emitter as a call.  The
 # recogniser requires a bodiless DK_FN in a compiler-provided unit looked up by
 # unit and name via ct_intrinsic_for, so an ordinary user call stays refused by

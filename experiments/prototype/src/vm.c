@@ -1,5 +1,5 @@
 /* Tree-walking interpreter for compile-time code (M4; decisions 1 to 3 of prototype-plan.md).
- * Runs `fn @name` bodies, const initializers and when conditions. Values are i64, u64,
+ * Runs `comptime fn name` bodies, const initializers and when conditions. Values are i64, u64,
  * bool, str and token. Every statement and expression evaluation costs one fuel step.
  * Quotes are instantiated when they are evaluated; $x splices are resolved then. */
 #include <ctype.h>

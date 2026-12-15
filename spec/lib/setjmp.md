@@ -67,7 +67,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges;  // lowers to longjmp(
 ## Errors
 
 - The module defines no error type and returns no `Result`; a failed jump is undefined behaviour, not an error value.
-- Diagnostics: **E400** (any call of `setjmp` or `longjmp` outside `unsafe`); **E407** (`setjmp` outside the allowed positions, used as a value or function value, or in a function with an owner local or a `defer`). A `setjmp` in a position C99 allows but that the checker cannot see through (for example behind a macro-like `fn @`) is E407.
+- Diagnostics: **E400** (any call of `setjmp` or `longjmp` outside `unsafe`); **E407** (`setjmp` outside the allowed positions, used as a value or function value, or in a function with an owner local or a `defer`). A `setjmp` in a position C99 allows but that the checker cannot see through (for example behind a macro-like `comptime fn`) is E407.
 - No traps. `longjmp` does not trap and a trap does not `longjmp`.
 
 ## Safety

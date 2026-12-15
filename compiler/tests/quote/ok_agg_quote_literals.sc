@@ -3,9 +3,9 @@
 // q: Q44 Q108 Q168
 struct P { x: i32, y: i32 }
 
-fn @mk_arr() -> token { return quote { [10, 20, 30] }; }
-fn @mk_tup() -> token { return quote { (1, 2) }; }
-fn @mk_p() -> token { return quote { P { x: 4 } }; }
+comptime fn mk_arr() -> token { return quote { [10, 20, 30] }; }
+comptime fn mk_tup() -> token { return quote { (1, 2) }; }
+comptime fn mk_p() -> token { return quote { P { x: 4 } }; }
 
 fn main() -> i32 {
     const a: [3]i32 = mk_arr();

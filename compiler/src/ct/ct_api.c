@@ -24,7 +24,7 @@ Sym ct_gensym(Sema *s, const char *hint) {
     return intern(s->in, buf, strlen(buf));
 }
 
-/* The HIR of SYNTAX with no `fn @` expanded on the way (see ct_int.h).  The
+/* The HIR of SYNTAX with no `comptime fn` expanded on the way (see ct_int.h).  The
  * flag is global to the build pass, so the previous value is restored. */
 HirExpr *ct_hir_expr_unexpanded(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
     bool prev = ct_expand_ctfn_active();

@@ -110,15 +110,15 @@ $1 == "reqdecl" || $1 == "satdecl" {
     next
 }
 $1 == "reqlaw" {
-    law("    ", sprintf("law %s(%s) -> %s;", $3, $4, $5), $7);
+    law("    ", sprintf("theorem %s(%s) -> %s;", $3, $4, $5), $7);
     prev = "law"; next
 }
 $1 == "satlaw" {
-    law("    ", sprintf("law %s by %s;", $3, $6), $7);
+    law("    ", sprintf("theorem %s by %s;", $3, $6), $7);
     prev = "law"; next
 }
 $1 == "freelaw" {
-    law("", sprintf("law %s(%s) -> %s by %s;", $3, $4, $5, $6), $7);
+    law("", sprintf("theorem %s(%s) -> %s by %s;", $3, $4, $5, $6), $7);
     prev = "law"; next
 }
 END { closeblock() }

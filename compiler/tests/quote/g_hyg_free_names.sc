@@ -2,7 +2,7 @@
 // expansions of the same macro can each declare `tmp`, and the closure
 // parameter the quote writes cannot capture the caller's `item`.
 // q: Q58 Q152
-fn @mk_const() -> token {
+comptime fn mk_const() -> token {
     return quote {
         {
             const tmp: i32 = 1;
@@ -11,7 +11,7 @@ fn @mk_const() -> token {
     };
 }
 
-fn @mk_fn() -> token {
+comptime fn mk_fn() -> token {
     return quote { (item) => { item + 1 } };
 }
 

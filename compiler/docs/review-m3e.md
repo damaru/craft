@@ -78,7 +78,7 @@ E018 2, E204 5, E300 68, E301 11, E302 13, E305 2, E306 2, E307 1, E308 6,
 E311 4, E312 2, E313 2, E314 2, E315 2, E319 4, E322 1, E505 4) and E303 has 12
 warning fixtures; `tests/qrows.d/M3.txt` declares the typer-observable rows due
 M3.
-40 **deferred**: `spec/examples/print.sc` needs M2's `fn @print*` expansion,
+40 **deferred**: `spec/examples/print.sc` needs M2's `comptime fn print*` expansion,
 i.e. M2e. It is M3e task E08 and runs when M2e lands.
 41 met: `ci.sh` green on gcc/clang x debug/opt, and every build carries
 ASan/UBSan.

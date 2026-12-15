@@ -1,6 +1,6 @@
 // expect: ok
 // R5-07 (spec 4.1, 7.1, Q19): (m + m) / 2 on u8 is 72 at compile time and at run time
-fn @ct_half() -> i32 {
+comptime fn ct_half() -> i32 {
     var m: u8 = 200;
     var h: u8 = (m + m) / 2;
     return h as i32;

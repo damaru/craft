@@ -15,7 +15,7 @@
 // returns, on the one budget the tree shares, and one step per argument the
 // boundary probes, in the same accounting the range loop and `err_fuel_agg`
 // already use.  This file goes over 2000 steps at the ninth level.
-fn @twice(x: expr) -> expr {
+comptime fn twice(x: expr) -> expr {
     return quote { $x + $x };
 }
 

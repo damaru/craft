@@ -1,6 +1,6 @@
 // q: Q167
 // expect: E605 line 8 col 14
-fn @m(xs: ...type) -> token {
+comptime fn m(xs: ...type) -> token {
     return quote { 0 };
 }
 

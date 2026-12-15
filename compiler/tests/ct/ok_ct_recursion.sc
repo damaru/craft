@@ -1,4 +1,4 @@
-fn @fac(n: i32) -> i32 {
+comptime fn fac(n: i32) -> i32 {
     if (n <= 1) {
         return 1;
     }

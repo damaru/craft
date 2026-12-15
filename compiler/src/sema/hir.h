@@ -98,7 +98,7 @@ typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Re
     HX_UNARY, HX_BINARY, HX_CAST, HX_INDEX, HX_SLICEOP, HX_CALL, HX_CLOSURE,
     HX_ARRAY, HX_STRUCTLIT, HX_TUPLE, HX_BORROW, HX_DEREF, HX_OR, HX_ORELSE, HX_TRY,
     HX_IF, HX_MATCH, HX_BLOCK, HX_SIZEOF, HX_ALIGNOF,
-    HX_QUOTE,               /* only inside fn @ bodies: token tree + cached templates */
+    HX_QUOTE,               /* only inside comptime fn bodies: token tree + cached templates */
     HX_CTVAL,               /* compile-time value produced by expansion or eval */
     HX_CTBYTES,             /* computed str / [N]u8 materialised as a static array (Q168) */
     HX_OTHER                /* forms resolved by name only; AstKind kept in .other */
@@ -127,7 +127,7 @@ struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Ty
 
 typedef enum HirStmtKind { HS_EXPR, HS_LET, HS_ASSIGN, HS_RETURN, HS_IF, HS_WHILE, HS_FOR, HS_MATCH,
                          HS_BREAK, HS_CONTINUE, HS_DEFER, HS_UNSAFE, HS_GOTO, HS_LABEL, HS_BLOCK,
-                         HS_ITEM, HS_WHEN_CT /* lazy when inside fn @ */, HS_OTHER } HirStmtKind;
+                         HS_ITEM, HS_WHEN_CT /* lazy when inside comptime fn */, HS_OTHER } HirStmtKind;
 struct HirStmt { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; HirExpr *e; HirExpr *init; HirStmt *step; HirPat *pat;
                HirTy *ty; HirBlock *then, *els; HirStmts *kids; HirDef *def; uint32_t op; struct HirWhen *when; void *ext; uint32_t flags2; };
 struct HirBlock { HirScope *scope; HirStmts stmts; HirExpr *tail; Pos pos; };

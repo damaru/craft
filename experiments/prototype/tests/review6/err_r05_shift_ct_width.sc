@@ -1,6 +1,6 @@
 // expect: out of range for a 32-bit operand
 // R6-05 (spec 7.1, Q35): the shift traps in compile-time code too, with a non-constant count.
-fn @sh(x: i32, n: i32) -> i32 {
+comptime fn sh(x: i32, n: i32) -> i32 {
     return x << n;
 }
 

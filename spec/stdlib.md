@@ -76,7 +76,7 @@ Every module below is Tier 2 (it allocates; Q171). **Binding-backed** items (nam
 
 ---
 
-## 5. Compile-Time & Proof Libraries (`fn @`, Tier 1 — zero runtime cost)
+## 5. Compile-Time & Proof Libraries (`comptime fn`, Tier 1 — zero runtime cost)
 
 These modules run only during Step 3 (compile-time expansion) or Step 7 (proof checking) and emit no runtime library code:
 
@@ -84,7 +84,7 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 |---|---|---|---|
 | `std/induct` | [induct](lib/induct.md) | Specified (`rules.md` §I.2) | Library proof patterns: `sym`, `trans`, `cong`, `rewrite_at`, the conjunction lemmas `and_intro`, `and_elim_l`, `and_elim_r` (Q178), and induction principles over unsigned integers, slices, and tagged unions |
 | `std/meta` | [meta](lib/meta.md) | Candidate | Compile-time reflection & syntax helpers: `kind_of(T)`, `type_name(T)`, `offset_of(T, field)`, `fields_of(T)`, `variants_of(T)`, `params_of(T)`, `uses_param(T, P)` (Q178), `static_assert(cond, msg)`, `text_of(e)`, `column()`, `Location`, `embed(path)`/`embed_str(path)`, compile-time strings (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, Q168), token inspection (`token_kind`, `children`, `ident_text`, `literal_text`, `TokenKind`, Q168) (`sizeof`/`alignof` are language forms, `spec/language.md` §7.1, Q146) |
-| `std/derive` | [derive](lib/derive.md) | Candidate | `fn @` code-generation macros built on `std/meta` for deriving `Eq` (`derive_eq`, `derive_partial_eq`), `Ord` (`derive_ord`, Q152), `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`, Q177); the `Eq` laws of qualifying types are generated proofs (Q178) |
+| `std/derive` | [derive](lib/derive.md) | Candidate | `comptime fn` code-generation macros built on `std/meta` for deriving `Eq` (`derive_eq`, `derive_partial_eq`), `Ord` (`derive_ord`, Q152), `Hash`, `Format`, and `Dyn` conversions (JSON is `derive_dyn` plus `std/json`, Q177); the `Eq` laws of qualifying types are generated proofs (Q178) |
 | `std/target` | [target](lib/target.md) | Candidate | Compile-time target constants (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`, `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK` (Q142), `HAS_LOCK_FREE_ATOMIC64` (information only, Q170), `HAS_C_SETJMP`, `HAS_C_STDIO`, `HAS_C_STDLIB`, `HAS_C_TIME`, `HAS_C_MEM` (C-library capabilities, Q172), `HOSTED`, `DEBUG`, and the OS-binding capabilities `HAS_ARGS` ... `HAS_NET`) for `when (...)` conditional compilation |
 
 ### `embed(path)` (`std/meta`, G6)

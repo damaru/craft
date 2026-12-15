@@ -75,4 +75,4 @@ fn main() -> i32 {
 
 ## 1.4 Pipeline and C99 Output
 
-A SafeC unit is processed in eight fixed steps: read, lex, interleaved parse/expand (evaluating `when` and `fn @`), type check and infer, borrow check, unsafe-boundary check, proof/contract check, and C99 emission. By default the emitted C99 carries `#line` directives so standard debuggers (`gdb`, `lldb`) step directly through `.sc` source lines.
+A SafeC unit is processed in eight fixed steps: read, lex, interleaved parse/expand (evaluating `when` and `comptime fn`), type check and infer, borrow check, unsafe-boundary check, proof/contract check, and C99 emission. By default the emitted C99 carries `#line` directives so standard debuggers (`gdb`, `lldb`) step directly through `.sc` source lines.

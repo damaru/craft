@@ -10,7 +10,7 @@
 // main returns inc(41) == 42.
 fn inc(a: i32) -> i32 { return a + 1; }
 
-fn @call1(f: token, a: expr, rest: ...expr) -> token {
+comptime fn call1(f: token, a: expr, rest: ...expr) -> token {
     return quote { $f($a) };
 }
 

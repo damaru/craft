@@ -3,7 +3,7 @@
 // second one: the type checker's own error, at its real position.
 use m = include("../../std/meta.sc");
 
-fn @name_of(e: expr) -> str(static) {
+comptime fn name_of(e: expr) -> str(static) {
     const U: type = m.type_of(e);
     return m.type_name(U);
 }

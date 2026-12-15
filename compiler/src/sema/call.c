@@ -258,7 +258,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         if (def && def->kind == DK_VARIANT)
             return check_variant(tc, e, ex);
         if (def && def->kind == DK_CTFN) {
-            /* A `fn @` call that survived expansion is compile-time syntax:
+            /* A `comptime fn` call that survived expansion is compile-time syntax:
                its arguments are read as syntax, not typed as values, and its
                result is the declared return type.  The verifier still needs
                every reachable node typed, so the arguments get a placeholder

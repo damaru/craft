@@ -8,11 +8,11 @@ words), §1.5 (the `@` paragraph), §3.1 (the declaration form and intrinsic dec
 §3.2 (the definition of a macro), §3.5 (splices, result kinds, item expansion), §9.8
 (compile-time functions), §9.9 (proof defs), §15 (E112, E116, E117, E604); `spec/rules.md`
 B.2, C.1, D.1 (wording only); the prototype/compiler lexer, parser and printers; the
-`macro_decl` production and every `fn @` in the spec, the book and the compiler.
+`macro_decl` production and every `comptime fn` in the spec, the book and the compiler.
 
 Source: Zig (`comptime` is its only such keyword, applied to parameters, expressions, locals
 and blocks — never to a `fn` head), C++ `constexpr`/`consteval`, Rust `const fn` and
-`macro_rules!`, Lean 4 `theorem`, C `#define`, Bend (`fn @` proof defs). The cross-language
+`macro_rules!`, Lean 4 `theorem`, C `#define`, Bend (`comptime fn` proof defs). The cross-language
 measurement is in `research-docs/metaprogramming-survey.md` §9.
 
 ## Problem
@@ -20,7 +20,7 @@ measurement is in `research-docs/metaprogramming-survey.md` §9.
 The compile-time function is the only declaration in SafeC whose head is not a word:
 
 ```
-fn @twice(x: i32) -> i32 { return quote { $x + $x }; }
+comptime fn twice(x: i32) -> i32 { return quote { $x + $x }; }
 ```
 
 Three problems, in increasing order of force:
@@ -30,13 +30,13 @@ Three problems, in increasing order of force:
    identifiers, Rust uses attributes, Python uses decorators. SafeC is the only surveyed
    language that puts `@` on the *definition* side of a macro (`research-docs/
    metaprogramming-survey.md` §9.4, finding 3).
-2. **The declaration is invisible to search and to the reader.** `fn @twice` cannot be found
+2. **The declaration is invisible to search and to the reader.** `comptime fn twice` cannot be found
    with `grep "fn twice"`, and the head says nothing about what the declaration is; the
    spec's own prose calls it a "compile-time function" 32 times in `language.md` alone, but
    the syntax never says so.
 3. **Two domains have no surface head.** A proof def is a compile-time function whose result
    is `prop`, and a macro is a compile-time function whose call is replaced; both are
-   written today as `fn @`, and the reader has to read `-> R` to learn which one it is.
+   written today as `comptime fn`, and the reader has to read `-> R` to learn which one it is.
    `spec/proposals/theorem.md` already proposes a head for the first domain (`theorem`).
    This proposal supplies the canonical spelling and the second head, so all three are
    consistent.
@@ -45,7 +45,7 @@ Three problems, in increasing order of force:
 
 ### The canonical form
 
-`comptime fn` replaces `fn @` as the canonical declaration of a compile-time function:
+`comptime fn` replaces `comptime fn` as the canonical declaration of a compile-time function:
 
 ```
 comptime fn twice(x: i32) -> i32 { return quote { $x + $x }; }     // user code
@@ -57,11 +57,11 @@ everywhere except in a function declaration, immediately before `fn` (after an o
 `pub`). It is not reserved, so no existing identifier breaks, and `comptime_type_args` (a
 pragma name) is a different, unrelated contextual word.
 
-The canonical form keeps every property of `fn @`: it is an ordinary function declaration
+The canonical form keeps every property of `comptime fn`: it is an ordinary function declaration
 with a name, parameters, a signature and a body; calls are written `twice(21)` with no
 marker; `vis` applies; the `;` form is an intrinsic declaration, legal only in a
 compiler-provided unit (E116 elsewhere); rest parameters (`name: ...C`) are allowed only
-here (E117). `unsafe` remains unavailable, as it is on `fn @` today.
+here (E117). `unsafe` remains unavailable, as it is on `comptime fn` today.
 
 ### Three heads, one mechanism
 
@@ -81,7 +81,7 @@ way, the rejection of `-> prop`, so a reader can rely on `macro` naming an expan
 `theorem` differs in two ways: the result must be a proposition, and it declares the
 obligation (`law`) as well as the evidence.
 
-`macro` and `theorem` split the domains that `fn @` used to serve with one spelling:
+`macro` and `theorem` split the domains that `comptime fn` used to serve with one spelling:
 
 - **expansion** — syntax (`token` and its refinements), types (`-> type`) and values
   (`-> i32`, `-> str`, `-> []u8`). A macro is a function whose call is replaced by its
@@ -100,7 +100,7 @@ macro_decl    = vis "macro" ident "(" [ param_list ] ")" "->" type block ;
 theorem_decl  = vis "theorem" ident "(" [ param_list ] ")" "->" prop_expr
                 [ "by" discharge ] ( ";" | block ) ;
 
-(* With "comptime", the signature is the restricted one of today's fn @: no "unsafe",
+(* With "comptime", the signature is the restricted one of today's comptime fn: no "unsafe",
    no where_clause and no contract clauses. E114 for any of them. *)
 ```
 
@@ -221,14 +221,14 @@ comptime fn kind_of(T: type) -> TypeKind;
 |---|---|
 | `spec/language.md` §1.4 | add `comptime`, `macro` (and `theorem` from theorem.md) to the contextual-word list, each with its recognised position |
 | `spec/language.md` §1.5 | delete the `@` paragraph; retitle to "Literals and `$`" |
-| `spec/language.md` §3.1 | replace `fn @name` with `comptime fn name`; add the `macro`/`theorem` heads and their domains; the intrinsic rule |
+| `spec/language.md` §3.1 | replace `comptime fn name` with `comptime fn name`; add the `macro`/`theorem` heads and their domains; the intrinsic rule |
 | `spec/language.md` §3.2 | rewrite the definition: "A macro is a compile-time function whose call is replaced by its result; a theorem is a compile-time function checked against a proposition. There is one mechanism and two surface heads." |
-| `spec/language.md` §3.5 | `fn @` → `comptime fn`; splice rule and E604 text (below) |
-| `spec/language.md` §9.8, §9.9 | `fn @` → `comptime fn`; proof-def wording |
+| `spec/language.md` §3.5 | `comptime fn` → `comptime fn`; splice rule and E604 text (below) |
+| `spec/language.md` §9.8, §9.9 | `comptime fn` → `comptime fn`; proof-def wording |
 | `spec/language.md` §15 | E112 repurposed, E116 and E117 text |
 | `spec/grammar.md` §1.4, §2.3 | contextual words; `fn_decl` gains `comptime`; `macro_decl` becomes the sugar head; delete the `@` production |
 | `spec/rules.md` B.2, C.1, D.1 | wording only: the canonical proof def is `comptime fn ... -> prop` |
-| `spec/proposals/theorem.md` | its desugar target becomes `comptime fn`, not `fn @` |
+| `spec/proposals/theorem.md` | its desugar target becomes `comptime fn`, not `comptime fn` |
 | book ch09 (compile-time functions), ch10, ch10.1 (proofs) | examples and the mental model |
 | `experiments/prototype/src/parser.c`, `ast.c`; `compiler/src/*` | accept the new heads; print `comptime fn` in `--dump-hir` and `--dump-expanded` |
 
@@ -236,21 +236,21 @@ comptime fn kind_of(T: type) -> TypeKind;
 
 | Code | Today | Proposed |
 |---|---|---|
-| E112 | "`@` outside a `fn @` definition" | "a surface head outside the declaration position its form allows, or with a result type of the wrong domain: `comptime` not before `fn` at item start, `macro` not at item start, `macro ... -> prop` (use `theorem`), `theorem` with a non-proposition result; the diagnostic names the canonical form" |
-| E116 | intrinsic `fn`/`fn @` with `;` outside a compiler-provided unit | intrinsic `fn`/`comptime fn` with `;` outside a compiler-provided unit; a body-less `macro` names this rule and the canonical form |
-| E117 | rest parameter not in a `fn @` | rest parameter not in a `comptime fn` |
-| E604 | "splice `$name` is not a parameter or `const` of the enclosing `fn @`" | "... of the enclosing `comptime fn`" |
+| E112 | "`@` outside a `comptime fn` definition" | "a surface head outside the declaration position its form allows, or with a result type of the wrong domain: `comptime` not before `fn` at item start, `macro` not at item start, `macro ... -> prop` (use `theorem`), `theorem` with a non-proposition result; the diagnostic names the canonical form" |
+| E116 | intrinsic `fn`/`comptime fn` with `;` outside a compiler-provided unit | intrinsic `fn`/`comptime fn` with `;` outside a compiler-provided unit; a body-less `macro` names this rule and the canonical form |
+| E117 | rest parameter not in a `comptime fn` | rest parameter not in a `comptime fn` |
+| E604 | "splice `$name` is not a parameter or `const` of the enclosing `comptime fn`" | "... of the enclosing `comptime fn`" |
 
 `meta.token_kind` is unaffected: `comptime`, `macro` and `theorem` are contextual words and
 lex as `Ident`; the `Punct` use of `@` disappears with the sigil.
 
 ## Migration
 
-Measured declaration spellings (`fn @name`): **758** — `spec/` 330, `book/` 42,
+Measured declaration spellings (`comptime fn name`): **758** — `spec/` 330, `book/` 42,
 `compiler/` 386. The rewrite is mechanical and semantic-free:
 
 ```
-fn @NAME(...)   ->   comptime fn NAME(...)
+comptime fn NAME(...)   ->   comptime fn NAME(...)
 ```
 
 The corpus splits cleanly by domain, which is the argument for doing it in one pass:
@@ -261,15 +261,15 @@ The corpus splits cleanly by domain, which is the argument for doing it in one p
   prefers the canonical form.
 - Proof defs become `comptime fn ... -> prop`, or `theorem` where theorem.md is adopted.
 
-Proposed order: spec and grammar first, the parser second (accepting both `fn @` and
-`comptime fn` for one release and warning on `fn @`), the printers third, the corpus last.
+Proposed order: spec and grammar first, the parser second (accepting both `comptime fn` and
+`comptime fn` for one release and warning on `comptime fn`), the printers third, the corpus last.
 The alias window costs one warning and no report or E-code change; the hard cut is also
 viable, since nothing has shipped.
 
 ## Relation to other proposals
 
 - **`spec/proposals/theorem.md`.** Its canonical target becomes `comptime fn` instead of
-  `fn @`. The two proposals share the §3.2 rewrite: one sentence defines the mechanism and
+  `comptime fn`. The two proposals share the §3.2 rewrite: one sentence defines the mechanism and
   names both surface heads. `theorem` and `macro` are siblings, both surface-only.
 - **`spec/proposals/meta-dangerous.md`** (if adopted). It adds `std/meta` entries, i.e.
   more `comptime fn ...;` declarations; no head changes.
@@ -287,7 +287,7 @@ viable, since nothing has shipped.
    today (measured: `comptime` is used as an identifier nowhere in the repo).
 3. **Alias window for `fn @`.** One release with a deprecation warning (recommended), or a
    hard cut now?
-4. **`unsafe comptime fn`.** Keep it unavailable (recommended, as on `fn @`), or allow an
+4. **`unsafe comptime fn`.** Keep it unavailable (recommended, as on `comptime fn`), or allow an
    `unsafe` block inside a compile-time body?
 
 ## Risks

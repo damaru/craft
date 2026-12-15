@@ -10,7 +10,7 @@
 #include "value.h"
 
 /* Q152: "a `decl` quote may hold any number of items and an item-level
- * `fn @` call expands to all of them in order, each checked where it lands
+ * `comptime fn` call expands to all of them in order, each checked where it lands
  * ... an item declared by an item-level expansion binds its name in the
  * calling unit only when the name came from a splice (`$name`), literally
  * written names are hygienic (private to the expansion)" and "identifiers

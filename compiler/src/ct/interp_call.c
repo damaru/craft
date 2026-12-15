@@ -56,10 +56,10 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
                 rc = 1;
             cx->block = saved_block;
         }
-        /* A `fn @` whose result type is a refinement (`-> decl`, `-> stmt`,
+        /* A `comptime fn` whose result type is a refinement (`-> decl`, `-> stmt`,
          * `-> expr`, ...) yields a token of that category -- the rule the
          * expansion driver applies (ct_declared_cat).  Stamping it here too lets
-         * a `fn @` inspect a helper's result (meta.category), which the
+         * a `comptime fn` inspect a helper's result (meta.category), which the
          * driver path cannot: it parses the token immediately. */
         if (tail && tail->k == CV_TOKEN && tail->as.tok.cat <= 0) {
             int rcat = ct_declared_cat(cx->sema, fn);
@@ -139,7 +139,7 @@ static void extent_cb(const Node *c, const char *slot, void *ud) {
  *    registered under the original path, so a diagnostic raised while the
  *    re-lexed syntax is typed cites `file.sc:LINE:COL` where the user wrote
  *    it, not a synthetic `<ct-arg>:1:1`.  sci_write_ct.c does the same thing
- *    for `fn @` bodies serialised into a `.sci`.
+ *    for `comptime fn` bodies serialised into a `.sci`.
  *
  * Shared with the sequence-splice machinery (splice_seq.c), which re-lexes a
  * spliced value that kept no token run; a diagnostic raised on such a token
@@ -179,7 +179,7 @@ TokSlice ct_lex_span(Sema *s, const Node *n) {
     return (TokSlice){ tv.v, tv.n };
 }
 
-/* The scope a piece of syntax written in the interpreted `fn @` body resolves
+/* The scope a piece of syntax written in the interpreted `comptime fn` body resolves
  * in: the innermost body block, which holds the body's DK_PARAMs and locals.
  * Outside a body (the expansion driver reading the call site) it is the
  * caller scope the expansion builds in, as before. */
@@ -210,7 +210,7 @@ CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
     v->as.tok.cat = cat;
     v->as.tok.hyg = hyg;
     v->as.tok.pos = pos;
-    /* Syntax captured while a `fn @` body is interpreted was written in that
+    /* Syntax captured while a `comptime fn` body is interpreted was written in that
        body: record its block as the token's definition site, so an intrinsic
        that later builds the syntax (type_of, static_assert, try_eval) resolves
        the body's names there and not in the caller scope (Q152).  The driver
@@ -296,12 +296,12 @@ static int wrong_arg(CtCtx *cx, Pos at, const char *want) {
 }
 
 /* A `T: type` argument that is a type-valued EXPRESSION (`type_of(x)`,
- * `underlying_of(E)`, a user `fn @` returning a type) denotes the type value
+ * `underlying_of(E)`, a user `comptime fn` returning a type) denotes the type value
  * it evaluates to, not the syntax of its own name: `type_name(type_of(x))`
  * must bind type_of's result.  Building the call without expanding it keeps
- * the argument's own category (a `fn @` result in expression position is a
+ * the argument's own category (a `comptime fn` result in expression position is a
  * value here, not a macro splice), and the interpreter already evaluates a
- * `fn @`/intrinsic call to its CV_TYPE.  A call to anything that is not a
+ * `comptime fn`/intrinsic call to its CV_TYPE.  A call to anything that is not a
  * compile-time function, or a syntax that is not a call at all, is left to
  * ct_arg_hirty. */
 int ct_type_arg_value(CtCtx *cx, HirScope *sc, const Node *arg, const CtVal **out) {
@@ -364,7 +364,7 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
             return 0;
         }
         if (e->def && e->def->kind == DK_TPARAM) {
-            /* A type parameter of the calling `fn @`: pass its value
+            /* A type parameter of the calling `comptime fn`: pass its value
                (rules.md §B.1). */
             if (ct_eval_expr_ct(cx, e, &v))
                 return 1;
@@ -488,7 +488,7 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
     if (p && p->kind == DK_TPARAM)
         return type_arg(cx, e, call, out);
     cat = param_cat(cx->sema, p);
-    /* A user `fn @`'s `token` parameter takes the build-time rule
+    /* A user `comptime fn`'s `token` parameter takes the build-time rule
        (syntax_arg); an intrinsic's keeps the strict tok_arg rule, because its
        declaration says the parameter *is* a token value. */
     if (cat == CT_REST_TOKEN && intrinsic)
@@ -508,12 +508,12 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
     return eval_arg(cx, e, out);
 }
 
-/* A user `fn @`'s `token` argument, which is the same rule the build-time
+/* A user `comptime fn`'s `token` argument, which is the same rule the build-time
  * boundary applies (expand_call.c's token_arg_value, rules.md §B.1): an
  * argument that already has type token -- a quote, or a name bound to a token
  * value -- is passed as that value, and anything else is the argument's own
  * syntax.  A name bound to a compile-time value of *another* type is syntax
- * here, not a diagnosis: `fn @f(t: token)` called as `f(n)` with
+ * here, not a diagnosis: `comptime fn f(t: token)` called as `f(n)` with
  * `const n: i32` receives the identifier `n`, exactly what `f` receives when
  * the same call is expanded at build time.  The intrinsic boundary keeps the
  * stricter tok_arg() rule -- `meta.category(N)` with an i32 `N` is E308
@@ -563,7 +563,7 @@ static int syntax_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **ou
     return 0;
 }
 
-/* One rest element of a user `fn @`: parsed in the declared category, so a
+/* One rest element of a user `comptime fn`: parsed in the declared category, so a
  * mismatch is E605 naming the argument (spec/language.md §3.1). */
 static int rest_elem(CtCtx *cx, int cat, HirExpr *e, uint32_t idx, const CtVal **out) {
     const Node *nd;

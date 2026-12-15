@@ -1,6 +1,6 @@
 // R6-05 (spec 7.1, Q35): << >> & | ^ ~ at all eight widths agree at compile time and at run time.
-// The compile-time value comes from fn @ (the VM); the run-time value from argc (1 when run).
-fn @ct_i8() -> i32 {
+// The compile-time value comes from comptime fn (the VM); the run-time value from argc (1 when run).
+comptime fn ct_i8() -> i32 {
     var x: i8 = 91;
     var y: i8 = 15;
     var s: i32 = 0;
@@ -26,7 +26,7 @@ fn rt_i8(argc: i32) -> i32 {
     return s;
 }
 
-fn @ct_i16() -> i32 {
+comptime fn ct_i16() -> i32 {
     var x: i16 = 91;
     var y: i16 = 15;
     var s: i32 = 0;
@@ -52,7 +52,7 @@ fn rt_i16(argc: i32) -> i32 {
     return s;
 }
 
-fn @ct_i32() -> i32 {
+comptime fn ct_i32() -> i32 {
     var x: i32 = 91;
     var y: i32 = 15;
     var s: i32 = 0;
@@ -78,7 +78,7 @@ fn rt_i32(argc: i32) -> i32 {
     return s;
 }
 
-fn @ct_i64() -> i64 {
+comptime fn ct_i64() -> i64 {
     var x: i64 = 91;
     var y: i64 = 15;
     var s: i64 = 0;
@@ -104,7 +104,7 @@ fn rt_i64(argc: i32) -> i64 {
     return s;
 }
 
-fn @ct_u8() -> u8 {
+comptime fn ct_u8() -> u8 {
     var x: u8 = 91;
     var y: u8 = 15;
     var s: u8 = 0;
@@ -130,7 +130,7 @@ fn rt_u8(argc: i32) -> u8 {
     return s;
 }
 
-fn @ct_u16() -> u16 {
+comptime fn ct_u16() -> u16 {
     var x: u16 = 91;
     var y: u16 = 15;
     var s: u16 = 0;
@@ -156,7 +156,7 @@ fn rt_u16(argc: i32) -> u16 {
     return s;
 }
 
-fn @ct_u32() -> u32 {
+comptime fn ct_u32() -> u32 {
     var x: u32 = 91;
     var y: u32 = 15;
     var s: u32 = 0;
@@ -182,7 +182,7 @@ fn rt_u32(argc: i32) -> u32 {
     return s;
 }
 
-fn @ct_u64() -> u64 {
+comptime fn ct_u64() -> u64 {
     var x: u64 = 91;
     var y: u64 = 15;
     var s: u64 = 0;

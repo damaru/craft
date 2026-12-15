@@ -1,3 +1,3 @@
-pub fn @twice(x: token) -> token {
+pub comptime fn twice(x: token) -> token {
     return quote { $x + $x };
 }

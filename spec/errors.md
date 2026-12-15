@@ -101,7 +101,7 @@ fn main() -> i32 {
     }
     ```
 
-    `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `new` records an empty span in `at`, because a plain function cannot see its caller (Q153); `ErrObj.new_at(code, msg, at: Location)` takes it explicitly and the `fn @` front-end `errobj.here(code, msg)` (Q169, was `error.here`) fills it at the call site. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
+    `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `new` records an empty span in `at`, because a plain function cannot see its caller (Q153); `ErrObj.new_at(code, msg, at: Location)` takes it explicitly and the `comptime fn` front-end `errobj.here(code, msg)` (Q169, was `error.here`) fills it at the call site. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
 
 ---
 

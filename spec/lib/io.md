@@ -76,12 +76,12 @@ satisfy(W: type) Writer(BufWriter(W)) where Writer(W)  { const write = BufWriter
 `print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1, Q167): they take any number of arguments of any types that satisfy `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
 
 ```
-pub fn @print(args: ...expr) -> stmt;          // (new) args to standard output, separated by ' '
-pub fn @println(args: ...expr) -> stmt;        // same, then '\n'
-pub fn @eprint(args: ...expr) -> stmt;         // (new) to standard error
-pub fn @eprintln(args: ...expr) -> stmt;       // same, then '\n'
-pub fn @try_print(args: ...expr) -> expr;      // (new) as print; the expression has type Result(void, IoErr)
-pub fn @try_println(args: ...expr) -> expr;    // (new) as println; Result(void, IoErr)
+pub comptime fn print(args: ...expr) -> stmt;          // (new) args to standard output, separated by ' '
+pub comptime fn println(args: ...expr) -> stmt;        // same, then '\n'
+pub comptime fn eprint(args: ...expr) -> stmt;         // (new) to standard error
+pub comptime fn eprintln(args: ...expr) -> stmt;       // same, then '\n'
+pub comptime fn try_print(args: ...expr) -> expr;      // (new) as print; the expression has type Result(void, IoErr)
+pub comptime fn try_println(args: ...expr) -> expr;    // (new) as println; Result(void, IoErr)
 pub fn flush_stdout() -> Result(void, IoErr);  // (new)
 
 // Expansion support, public because expansions name it; not meant to be called directly (new):

@@ -6,7 +6,7 @@ enum E {
     C
 }
 
-fn @only_a(x: E) -> i32 {
+comptime fn only_a(x: E) -> i32 {
     var E.A = x;
     return 1;
 }

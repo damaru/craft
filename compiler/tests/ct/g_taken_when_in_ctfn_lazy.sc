@@ -2,7 +2,7 @@
 // `when` is not interpreted either: its `error(...)` would be E601 if it
 // were.  Laziness here is the build-time selection of the branch, not a
 // run-time `if`.
-fn @pick(n: i32) -> i32 {
+comptime fn pick(n: i32) -> i32 {
     when (true) {
         return n * 2;
     }

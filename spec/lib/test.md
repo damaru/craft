@@ -57,29 +57,29 @@ pub struct Failure { pub at: Location, pub msg: str }                           
 
 ### 6.1 Assertions
 
-Each assertion exists as a compile-time function (`fn @`) that expands at the call site and supplies the **position of the call** as a `Location` (`file()`, `line()` and `meta.column()` denote the outermost call in run-time code of the expansion, `language.md` §3.5, Q153; `Location` is declared once in `std/meta`), so the failure report names the test's line, not a line inside this module. Each expands to a call of the plain function listed with it (the *at-form*), which is also public for use from helper functions.
+Each assertion exists as a compile-time function (`comptime fn`) that expands at the call site and supplies the **position of the call** as a `Location` (`file()`, `line()` and `meta.column()` denote the outermost call in run-time code of the expansion, `language.md` §3.5, Q153; `Location` is declared once in `std/meta`), so the failure report names the test's line, not a line inside this module. Each expands to a call of the plain function listed with it (the *at-form*), which is also public for use from helper functions.
 
 ```
-pub fn @expect(cond: expr, msg: expr) -> expr;             // bool; expands to check_at(cond, msg, Location { file: file(), line: line(), col: meta.column() })
+pub comptime fn expect(cond: expr, msg: expr) -> expr;             // bool; expands to check_at(cond, msg, Location { file: file(), line: line(), col: meta.column() })
 pub fn check_at(cond: bool, msg: str, at: Location) -> bool;
 
-pub fn @expect_eq(got: expr, want: expr) -> expr;           // bool; expands to check_eq_at(got, want, <the same Location>)
+pub comptime fn expect_eq(got: expr, want: expr) -> expr;           // bool; expands to check_eq_at(got, want, <the same Location>)
 pub fn check_eq_at(T: type, got: ref(T), want: ref(T), at: Location) -> bool where PartialEq(T), Format(T);   // the macro passes &got, &want (Q140)
-pub fn @expect_ne(got: expr, want: expr) -> expr;           // bool; check_ne_at, same constraints
-pub fn @expect_str_eq(got: expr, want: expr) -> expr;       // bool; got, want: str; byte-wise equality
-pub fn @expect_bytes_eq(got: expr, want: expr) -> expr;     // bool; got, want: []u8; first differing index in the report
-pub fn @expect_near(got: expr, want: expr, eps: expr) -> expr;   // bool; f64: |got - want| <= eps; NaN never passes
-pub fn @expect_none(o: expr) -> expr;                       // bool; fails on Some
+pub comptime fn expect_ne(got: expr, want: expr) -> expr;           // bool; check_ne_at, same constraints
+pub comptime fn expect_str_eq(got: expr, want: expr) -> expr;       // bool; got, want: str; byte-wise equality
+pub comptime fn expect_bytes_eq(got: expr, want: expr) -> expr;     // bool; got, want: []u8; first differing index in the report
+pub comptime fn expect_near(got: expr, want: expr, eps: expr) -> expr;   // bool; f64: |got - want| <= eps; NaN never passes
+pub comptime fn expect_none(o: expr) -> expr;                       // bool; fails on Some
 
 // Optional fatal family (Q158): record the failure, then trap. The payload forms return the payload on success.
-pub fn @require(cond: expr, msg: expr) -> stmt;
-pub fn @require_eq(got: expr, want: expr) -> stmt;          // likewise require_ne, require_str_eq, require_bytes_eq, require_near
-pub fn @require_some(o: expr) -> expr;                      // Option(T) -> T (the payload); fails on None
-pub fn @require_ok(r: expr) -> expr;                        // Result(T, E) -> T; fails on Err
-pub fn @require_err(r: expr) -> expr;                       // Result(T, E) -> E; fails on Ok
+pub comptime fn require(cond: expr, msg: expr) -> stmt;
+pub comptime fn require_eq(got: expr, want: expr) -> stmt;          // likewise require_ne, require_str_eq, require_bytes_eq, require_near
+pub comptime fn require_some(o: expr) -> expr;                      // Option(T) -> T (the payload); fails on None
+pub comptime fn require_ok(r: expr) -> expr;                        // Result(T, E) -> T; fails on Err
+pub comptime fn require_err(r: expr) -> expr;                       // Result(T, E) -> E; fails on Ok
 
-pub fn @fail(msg: expr) -> stmt;                            // records an unconditional failure and goes on
-pub fn @skip(reason: expr) -> stmt;                         // records the Skipped outcome with the reason and goes on; the body returns after it
+pub comptime fn fail(msg: expr) -> stmt;                            // records an unconditional failure and goes on
+pub comptime fn skip(reason: expr) -> stmt;                         // records the Skipped outcome with the reason and goes on; the body returns after it
 ```
 
 Semantics:
@@ -90,7 +90,7 @@ Semantics:
 - Arguments of the macros are evaluated once, in order, before the check; the macro hygiene of `language.md` §3.5 keeps the temporaries from capturing caller names.
 - **Cost and allocation.** A passing assertion costs a comparison and does not allocate. A failure formats its message into a stack buffer of fixed size (2048 bytes, truncated with `...`), so reporting a failure does not allocate.
 - **Not cancellation points** (`concurrency.md` §4): assertions never return `Cancelled`.
-- **Relation to `std/assert` (explicit, consistency pass; the table is in `assert.md` §Purpose and scope).** `std/assert` (`assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*`) are `fn @` macros that expand to the prelude `trap`: for production code, fixed message, process ends, distinct from `law`/`requires` (`stdlib.md` §2). This module's `expect*` assertions are for test bodies only: they record the failure in the test's record and return (§6.1, §6.4), format the values with `std/fmt`, and let the body go on; `require*` record and then trap. The names are disjoint, so both modules may be included unqualified; neither calls the other. An `assert*` that fails in a test body is a trap: with isolation (the default where available) it fails only that test, reported with the trap message and location; without isolation it ends the run (§6.4). Use `assert` inside the code under test and `expect` in the test. Test code may call helper functions that use `assert`; the helper then traps the test, not just fails it.
+- **Relation to `std/assert` (explicit, consistency pass; the table is in `assert.md` §Purpose and scope).** `std/assert` (`assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*`) are `comptime fn` macros that expand to the prelude `trap`: for production code, fixed message, process ends, distinct from `law`/`requires` (`stdlib.md` §2). This module's `expect*` assertions are for test bodies only: they record the failure in the test's record and return (§6.1, §6.4), format the values with `std/fmt`, and let the body go on; `require*` record and then trap. The names are disjoint, so both modules may be included unqualified; neither calls the other. An `assert*` that fails in a test body is a trap: with isolation (the default where available) it fails only that test, reported with the trap message and location; without isolation it ends the run (§6.4). Use `assert` inside the code under test and `expect` in the test. Test code may call helper functions that use `assert`; the helper then traps the test, not just fails it.
 
 ### 6.2 Results and reporting
 

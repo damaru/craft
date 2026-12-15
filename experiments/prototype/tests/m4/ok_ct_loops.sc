@@ -2,7 +2,7 @@
 // function body's tail expression in a compile-time function; `when` picks the branch by its value.
 unsafe fn print_i32(x: i32) -> void;
 
-fn @calc(n: i32) -> i32 {
+comptime fn calc(n: i32) -> i32 {
     var s: i32 = 0;
     var i: i32 = 0;
     while i < 100 {

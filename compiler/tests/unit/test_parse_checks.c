@@ -13,7 +13,7 @@ int main(void) {
     CHECK_EQ_INT(code, 116);
     CHECK(parse_err("fn f(x: ...i32) { }\n", PC_FILE, &code, &line, &col));
     CHECK_EQ_INT(code, 117);
-    CHECK_DUMP("fn @ g(x: ...i32) { }\n", PC_FILE,
+    CHECK_DUMP("comptime fn g(x: ...i32) { }\n", PC_FILE,
                "file\n"
                "  items:\n"
                "    - fn \"g\" +ct\n"

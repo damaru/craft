@@ -12,7 +12,7 @@
 // loop is stopped) and stop on `return`.
 use m = include("../../std/meta.sc");
 
-fn @sum(n: i32) -> i32 {
+comptime fn sum(n: i32) -> i32 {
     var s: i32 = 0;
     for i in 0..n {
         s = s + i;
@@ -20,7 +20,7 @@ fn @sum(n: i32) -> i32 {
     return s;
 }
 
-fn @sum_inclusive(n: u8) -> u8 {
+comptime fn sum_inclusive(n: u8) -> u8 {
     var s: u8 = 0;
     for i in (0 as u8)..=(n as u8) {
         s = s + i;
@@ -28,7 +28,7 @@ fn @sum_inclusive(n: u8) -> u8 {
     return s;
 }
 
-fn @sum_array() -> i32 {
+comptime fn sum_array() -> i32 {
     const a: [3]i32 = [10, 20, 12];
     var s: i32 = 0;
     for v in a {
@@ -37,7 +37,7 @@ fn @sum_array() -> i32 {
     return s;
 }
 
-fn @early_return() -> i32 {
+comptime fn early_return() -> i32 {
     for i in 0..100 {
         if i == 3 {
             return 99;
@@ -46,7 +46,7 @@ fn @early_return() -> i32 {
     return 1;
 }
 
-fn @with_break() -> i32 {
+comptime fn with_break() -> i32 {
     var s: i32 = 0;
     for i in 0..100 {
         if i == 3 {
@@ -57,7 +57,7 @@ fn @with_break() -> i32 {
     return s;
 }
 
-fn @with_continue() -> i32 {
+comptime fn with_continue() -> i32 {
     var s: i32 = 0;
     for i in 0..5 {
         if i == 2 {
@@ -68,7 +68,7 @@ fn @with_continue() -> i32 {
     return s;
 }
 
-fn @empty_range() -> i32 {
+comptime fn empty_range() -> i32 {
     var s: i32 = 7;
     for i in 5..5 {
         s = s + i;

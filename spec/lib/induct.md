@@ -9,7 +9,7 @@ Replaces: none (there is no C99 counterpart; the nearest ancestor is the inducti
 
 ## 1. Purpose and scope
 
-`std/induct` is a library of proof defs. A user proof that needs symmetry or transitivity of `eq`, congruence under a function, rewriting of selected occurrences, or induction over an unsigned integer, a slice or a tagged union applies a pattern from this module instead of re-proving it (`spec/rules.md` §I.1). Each pattern is a `pub law` with a same-named `pub fn @` proof def in one unit (`rules.md` §B.2, §C.1), takes a *motive* (a proposition-valued function) where the statement is general, and is checked once, when this unit is compiled; a user proof checks only the application: the motive, the arguments and the result type (`rules.md` §I.3).
+`std/induct` is a library of proof defs. A user proof that needs symmetry or transitivity of `eq`, congruence under a function, rewriting of selected occurrences, or induction over an unsigned integer, a slice or a tagged union applies a pattern from this module instead of re-proving it (`spec/rules.md` §I.1). Each pattern is a `pub law` with a same-named `pub comptime fn` proof def in one unit (`rules.md` §B.2, §C.1), takes a *motive* (a proposition-valued function) where the statement is general, and is checked once, when this unit is compiled; a user proof checks only the application: the motive, the arguments and the result type (`rules.md` §I.3).
 
 It does not: add proof terms or rules to the checker (the core stays `refl`, `rewrite`, `absurd`, application, `lemma(args)`, `match`/`if` refinement, `todo`; `rules.md` §C.2); prove arithmetic identities (`rules.md` §G.2, §B.9: those are prelude entries); define tactics or automation; contain any run-time code.
 
@@ -27,7 +27,7 @@ A proof def is not a runtime function: its name may be shared with its law only,
 
 ## 3. Types
 
-None. The module declares no type. Motives have the function type `(T) -> prop` of `language.md` §4.6 with `prop` as result (`rules.md` §B.1, §F.2 #6, G.3 option B). A motive is a compile-time value: a function literal `(x) => P(x)` inside a proof, or a `fn @` that returns `prop`. It is checked, never run, and never lowered (`rules.md` §C.1).
+None. The module declares no type. Motives have the function type `(T) -> prop` of `language.md` §4.6 with `prop` as result (`rules.md` §B.1, §F.2 #6, G.3 option B). A motive is a compile-time value: a function literal `(x) => P(x)` inside a proof, or a `comptime fn` that returns `prop`. It is checked, never run, and never lowered (`rules.md` §C.1).
 
 ## 4. Requirements
 
@@ -76,7 +76,7 @@ pub law induct_u32(motive: (u32) -> prop, n: u32,
                    base: motive(0),
                    step: forall(k: u32, (holds(k != 0), motive(k - 1)) -> motive(k))) -> motive(n) by proof;
 
-fn @induct_u32(motive: (u32) -> prop, n: u32, base: motive(0),
+comptime fn induct_u32(motive: (u32) -> prop, n: u32, base: motive(0),
                step: forall(k: u32, (holds(k != 0), motive(k - 1)) -> motive(k))) -> motive(n) {
     match n {
         0 => { return base; }
@@ -97,7 +97,7 @@ pub law induct_slice(T: type, motive: ([]T) -> prop, s: []T,
                      base: forall(e: []T, (holds(e.len == 0)) -> motive(e)),
                      step: forall(t: []T, (holds(t.len != 0), motive(t[1..])) -> motive(t))) -> motive(s) by proof;
 
-fn @induct_slice(T: type, motive: ([]T) -> prop, s: []T, base: ..., step: ...) -> motive(s) {
+comptime fn induct_slice(T: type, motive: ([]T) -> prop, s: []T, base: ..., step: ...) -> motive(s) {
     if s.len == 0 {
         return base(s)(refl());
     } else {
@@ -143,7 +143,7 @@ No `unsafe`, no `unsafe satisfy`. The module adds nothing to the trusted base: e
 
 ## 8. C lowering and platform
 
-None. The unit contains only `pub law` items and `fn @` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.sci`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
+None. The unit contains only `pub law` items and `comptime fn` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.sci`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
 
 ## 9. Examples
 
@@ -153,7 +153,7 @@ Symmetry, then transitivity, in a user proof:
 use induct = include(std/induct.sc);
 
 law eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) by proof;
-fn @eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) {
+comptime fn eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) {
     return induct.trans(u32, a, b, c, h1, induct.sym(u32, c, b, h2));
 }
 ```
@@ -162,7 +162,7 @@ Rewriting only the first occurrence, where `rewrite(h, p)` would change both:
 
 ```
 law one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) by proof;
-fn @one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) {
+comptime fn one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) {
     return induct.rewrite_at(u32, (x) => eq(u32, x + g(a), r), g(a), c, h, p);
 }
 ```
@@ -173,7 +173,7 @@ Induction by application (the step is the law's own hypothesis):
 law zero_chain(f: (u32) -> u32, n: u32,
                h0: eq(u32, f(0), 0),
                hs: forall(k: u32, (holds(k != 0), eq(u32, f(k - 1), 0)) -> eq(u32, f(k), 0))) -> eq(u32, f(n), 0) by proof;
-fn @zero_chain(f: (u32) -> u32, n: u32, h0: eq(u32, f(0), 0),
+comptime fn zero_chain(f: (u32) -> u32, n: u32, h0: eq(u32, f(0), 0),
                hs: forall(k: u32, (holds(k != 0), eq(u32, f(k - 1), 0)) -> eq(u32, f(k), 0))) -> eq(u32, f(n), 0) {
     return induct.induct_u32((k) => eq(u32, f(k), 0), n, h0, hs);
 }
@@ -187,5 +187,5 @@ For a function defined by recursion on `n` (such as `count_down`, `rules.md` §C
 - **L-induct-2: shape of the unsigned principle.** **Resolved (group C):** keep the predecessor form; add `induct_u32_succ` only on demand. Chosen: predecessor form with `holds(k != 0)` (§5.2), no prelude law. Alternative: textbook `motive(k) -> motive(k + 1)`, which needs the prelude entry `n - 1 + 1 == n` per width (assumed, domain over 2^20) and a wrap-case obligation for users. Recommendation: keep the predecessor form, and add `induct_u32_succ` only if users ask.
 - **L-induct-3: tagged-union principles.** **Deferred (group C):** generated principles for user enums; users write the recursive proof def. Only `Option` and `Result` are provided. A generated principle for any user enum needs reflection (`std/meta` `variants_of`) and identifier synthesis (`meta.ident`, `meta.concat`, available since Q168, so the blocker is gone; the open point is whether to provide generated principles at all). Recommendation: defer; users write the recursive proof def over the payload (§5.4).
 - **L-induct-4: differences from the anchor.** **Resolved (Q151):** `rules.md` §G.3 is illustrative and now reads `induct_u32(motive, n, base, step) -> motive(n)`, which is this file's order (value parameters `motive, n` before the hypotheses `base, step`, §B.2).
-- **L-induct-5: further patterns of §I.1.** **Deferred (group C):** added on demand, each as a law with a `fn @` proof. Case analysis on a `match`, the reflexive-symmetric closure of `eq`, signed and `char` induction, strong (course-of-values) induction and `cong2`. Recommendation: add on demand, each as a law with a `fn @` proof, no change to the core.
-- **L-induct-6: function-valued law parameters.** **Resolved (Q151):** `rules.md` §C.5 states that a law may take capture-free function values (or `fn @` functions returning `prop`) as parameters, first-order only, abstract ones neutral; such laws are discharged `by proof`, `by assume` or `by check`, and `by test` is an error.
+- **L-induct-5: further patterns of §I.1.** **Deferred (group C):** added on demand, each as a law with a `comptime fn` proof. Case analysis on a `match`, the reflexive-symmetric closure of `eq`, signed and `char` induction, strong (course-of-values) induction and `cong2`. Recommendation: add on demand, each as a law with a `comptime fn` proof, no change to the core.
+- **L-induct-6: function-valued law parameters.** **Resolved (Q151):** `rules.md` §C.5 states that a law may take capture-free function values (or `comptime fn` functions returning `prop`) as parameters, first-order only, abstract ones neutral; such laws are discharged `by proof`, `by assume` or `by check`, and `by test` is an error.

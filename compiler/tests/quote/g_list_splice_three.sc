@@ -10,7 +10,7 @@
 // Two arguments fit, which is why g_list_splice_args passed either way.
 fn add3(a: i32, b: i32, c: i32) -> i32 { return a + b + c; }
 
-fn @call(f: token, args: ...expr) -> token {
+comptime fn call(f: token, args: ...expr) -> token {
     return quote { $f($args) };
 }
 

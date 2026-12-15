@@ -13,7 +13,7 @@ SafeC infers the types of locals (`const x = e;`), of private-function parameter
 | a `pub fn` signature (explicit types are required, `type-inference.md` §2) | the type must be written out, even when it is "the type of this parameter's field" |
 | a struct or enum field (always explicit) | same |
 | a generic result that follows from an operation, `-> typeof(a * b)` | no way to say it |
-| generated code in a `fn @` macro: `var tmp: ??? = $e;` | `const tmp = $e;` works, but a *declaration* generated for another item cannot |
+| generated code in a `comptime fn` macro: `var tmp: ??? = $e;` | `const tmp = $e;` works, but a *declaration* generated for another item cannot |
 | a type that depends on a C name: the type of a `cinclude`d global or field | it must be spelled out and kept in sync by hand |
 
 `std/meta` cannot help: it "does not reflect on values or expressions" (`meta.md` §1) and `fields_of` needs the type of the struct, not of an expression.
@@ -46,7 +46,7 @@ Rules:
 
 ### Form 2: `meta.type_of(e: expr) -> type` for compile-time code (not proposed now)
 
-A `fn @` that wants the type of an argument *while it runs* needs Step 4 to type that expression during Step 3. The language already runs the two steps on demand (Q118), and `eval(e)` types an expression at expansion. But there is a real obstacle: local inference is bidirectional and uses *later* statements (`type-inference.md` §2: "from `e` and from subsequent uses"), so the type of a local may not be settled when the macro runs. Rules would have to say "the type must be determined by what precedes the call", and a failure mode (E607-style "not yet known") exists in `meta.md` already for items. That is a larger design than Form 1.
+A `comptime fn` that wants the type of an argument *while it runs* needs Step 4 to type that expression during Step 3. The language already runs the two steps on demand (Q118), and `eval(e)` types an expression at expansion. But there is a real obstacle: local inference is bidirectional and uses *later* statements (`type-inference.md` §2: "from `e` and from subsequent uses"), so the type of a local may not be settled when the macro runs. Rules would have to say "the type must be determined by what precedes the call", and a failure mode (E607-style "not yet known") exists in `meta.md` already for items. That is a larger design than Form 1.
 
 Macros do not need Form 2 for the common case: a macro **emits** `typeof($e)` into the code it generates, and Form 1 resolves it in Step 4. Only a macro that must *branch* on the type of an argument needs Form 2. Deferred; recorded here so the two are not confused.
 
@@ -83,4 +83,4 @@ New codes in the E3xx type range (numbers left to the diagnostics table): `typeo
 - `struct S { a: i32, b: typeof(zero_i32()) }` is accepted when `zero_i32() -> i32`; a field cannot name a sibling field (there is no `self` in a declaration), so `typeof(a)` there is an unresolved name.
 - `-> typeof(&x)` in a `pub fn` is the lifetime error; the same in a private `fn` is accepted.
 - `typeof(a + b)` in a generic with `Add(T)` is `T`, and after monomorphisation the C output contains no trace of `typeof`.
-- A `fn @` that emits `var tmp: typeof($e) = $e;` expands, and a mismatch (wrong `$e` type) is reported at the macro's call site (§3.5).
+- A `comptime fn` that emits `var tmp: typeof($e) = $e;` expands, and a mismatch (wrong `$e` type) is reported at the macro's call site (§3.5).

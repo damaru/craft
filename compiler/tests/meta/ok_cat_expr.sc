@@ -2,7 +2,7 @@
 // category is the token's own; cat_name spells it for a diagnostic.
 use m = include("../../std/meta.sc");
 
-fn @expr_ok(e: token) -> bool {
+comptime fn expr_ok(e: token) -> bool {
     return m.category(e) == m.Cat.Expr &&
            m.fits(e, m.Cat.Expr) &&
            m.cat_name(m.category(e)) == "expression";

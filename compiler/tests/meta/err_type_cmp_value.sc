@@ -6,7 +6,7 @@
 // that cannot be decided.
 use m = include("../../std/meta.sc");
 
-fn @probe() -> i32 {
+comptime fn probe() -> i32 {
     const t: type = m.type_of(1);
 
     if t == 3 { return 1; }

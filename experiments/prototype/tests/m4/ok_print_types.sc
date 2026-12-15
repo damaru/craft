@@ -6,13 +6,13 @@
 unsafe fn print_i32(x: i32) -> void;
 unsafe fn print_str(s: ptr u8) -> void;
 
-fn @print_num(x: token) -> stmt {
+comptime fn print_num(x: token) -> stmt {
     return quote {
         unsafe { print_i32($x); }
     };
 }
 
-fn @print_text(x: token) -> stmt {
+comptime fn print_text(x: token) -> stmt {
     return quote {
         unsafe { print_str(raw_ptr($x)); }
     };

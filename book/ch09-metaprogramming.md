@@ -27,14 +27,14 @@ fn main() -> i32 {
 - Untaken `when` branches are read only as balanced token trees and need not type-check on the current target.
 - Unlike `if`, a `when` block at item or statement level introduces no inner lexical scope — `LOG_LEVEL` is visible throughout the file.
 
-## 9.2 Compile-Time Functions (`fn @`) and `quote`
+## 9.2 Compile-Time Functions (`comptime fn`) and `quote`
 
-A compile-time function is defined with `fn @name(...) -> R` and called as `name(...)` (with no `@` at the call site). A name cannot be both a runtime function and a compile-time function in the same scope (`book/examples/ch-09/hygienic_macro.sc`):
+A compile-time function is defined with `comptime fn name(...) -> R` and called as `name(...)` (with no `@` at the call site). A name cannot be both a runtime function and a compile-time function in the same scope (`book/examples/ch-09/hygienic_macro.sc`):
 
 ```
 unsafe fn print_i32(x: i32) -> void;
 
-fn @log_int(x: token) -> stmt {
+comptime fn log_int(x: token) -> stmt {
     return quote {
         {
             const v: i32 = $x;
@@ -50,13 +50,13 @@ fn main() -> i32 {
 }
 ```
 
-- **Unevaluated syntax parameters:** parameters typed `token`, `expr`, `stmt`, `decl`, `type`, or `ident` receive syntax unevaluated. Call `eval(e)` inside `fn @` when a compile-time value is needed.
+- **Unevaluated syntax parameters:** parameters typed `token`, `expr`, `stmt`, `decl`, `type`, or `ident` receive syntax unevaluated. Call `eval(e)` inside `comptime fn` when a compile-time value is needed.
 - **Name hygiene:** identifiers written inside `quote { ... }` resolve at the macro's definition site; `const v` above cannot collide with a caller's `v`. `$x` splices a parameter or compile-time `const` into the quote.
 - **Unsafe hygiene (Q58):** safety context is hygienic too. The `unsafe` block inside `log_int` covers only tokens written by the quote (`print_i32(v)`). Spliced caller tokens `$x` keep the **call site's** safety context, so `log_int(*raw_ptr)` is still rejected unless the call site itself is inside `unsafe`.
 
 ## 9.3 Type-Level Computation (`pragma(comptime_type_args)`)
 
-Array lengths and type arguments accept pure runtime `fn` calls by default (`[size_for(N)]u8`). Opting a specific type constructor into `fn @` calls requires `pragma(comptime_type_args)` on that constructor and is recorded in the proof report.
+Array lengths and type arguments accept pure runtime `fn` calls by default (`[size_for(N)]u8`). Opting a specific type constructor into `comptime fn` calls requires `pragma(comptime_type_args)` on that constructor and is recorded in the proof report.
 
 ## 9.4 The `std/meta` and `std/derive` Libraries
 
@@ -77,13 +77,13 @@ meta.static_assert(sizeof(Header) <= 16, "Header grew past 16 bytes");
 
 derive.derive_eq(Header);
 
-fn @field_count(T: type) -> usize {
+comptime fn field_count(T: type) -> usize {
     return meta.fields_of(T).len;
 }
 
 const N: usize = field_count(Header);
 
-fn @must(cond: expr) -> stmt {
+comptime fn must(cond: expr) -> stmt {
     const msg = meta.concat(
         "check failed: ", meta.text_of(cond),
         " (line ", meta.to_text(line()), ", column ", meta.to_text(meta.column()), ")"

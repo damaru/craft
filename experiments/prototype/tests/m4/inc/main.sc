@@ -1,6 +1,6 @@
 // inc/main.sc: include by a relative path and by a computed path (E2g).
 
-fn @helper_name() -> str {
+comptime fn helper_name() -> str {
     return "lib/extra.sc";
 }
 

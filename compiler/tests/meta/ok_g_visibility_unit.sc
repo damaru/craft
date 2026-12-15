@@ -5,7 +5,7 @@ struct Secret {
     key: i32,
 }
 
-fn @count(T: type) -> usize {
+comptime fn count(T: type) -> usize {
     return m.fields_of(T).len;
 }
 

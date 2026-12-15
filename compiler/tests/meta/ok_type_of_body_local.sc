@@ -1,4 +1,4 @@
-// `meta.type_of` of a body-local declaration.  A `fn @` body is interpreted,
+// `meta.type_of` of a body-local declaration.  A `comptime fn` body is interpreted,
 // never typed, so nothing else records the declared type on a `const`/`let`
 // binder and the query reported `E399: 'y' has no type yet`.  The interpreter
 // now records the statement's declared type on every binder when the
@@ -9,20 +9,20 @@ use m = include("../../std/meta.sc");
 
 enum E { A, B, C }
 
-fn @sz_local() -> usize {
+comptime fn sz_local() -> usize {
     const y: i32 = 5;
     const U: type = m.type_of(y);
     return sizeof(U);
 }
 
-fn @variants_local() -> usize {
+comptime fn variants_local() -> usize {
     const v: E = E.A;
     const U: type = m.type_of(v);
     const vs: []m.Variant = m.variants_of(U);
     return vs.len;
 }
 
-fn @name_local() -> str(static) {
+comptime fn name_local() -> str(static) {
     const y: u64 = 5;
     const U: type = m.type_of(y);
     return m.type_name(U);

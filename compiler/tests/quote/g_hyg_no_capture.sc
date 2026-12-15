@@ -1,7 +1,7 @@
 // q: Q58
 // The quote's own `const t` is private to the expansion (Q152): it does
 // not shadow the caller's `t`, and the spliced `$x` still means the caller's.
-fn @wrap(x: token) -> token {
+comptime fn wrap(x: token) -> token {
     return quote {
         {
             const t: i32 = 1;

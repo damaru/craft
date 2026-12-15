@@ -24,7 +24,7 @@ Add to §9.9: a `law` and its proof def may list parameters whose type is a prop
 
 ### B. Remove hypothesis parameters
 
-Write every hypothesis as an explicit implication: `law sorted_short(xs: []i32) -> (holds(xs.len <= 1)) -> holds(is_sorted(xs))`, and prove it with a function literal `fn @sorted_short(xs: []i32) -> (h: holds(...)) -> holds(...)`.
+Write every hypothesis as an explicit implication: `law sorted_short(xs: []i32) -> (holds(xs.len <= 1)) -> holds(is_sorted(xs))`, and prove it with a function literal `comptime fn sorted_short(xs: []i32) -> (h: holds(...)) -> holds(...)`.
 
 - Pros: no new form; §B.2 disappears; implication already exists (§B.1).
 - Cons: every such law and proof gains a nested function; `absurd` needs the hypothesis applied first; the `C.4` example and `Ord.transitive`'s shape get noisier; §B.2's argument (that the alternative was `bool` hypotheses) no longer records why the form exists.

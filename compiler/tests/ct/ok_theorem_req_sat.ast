@@ -1,0 +1,43 @@
+file
+  items:
+    - requirement "Ord"
+      generics: generics
+        params:
+          - gparam "T" type
+      members:
+        - law "irreflexive"
+          prop: call
+            callee: ident "holds"
+            args:
+              - unary not
+                operand: call
+                  callee: ident "lt"
+                  args:
+                    - ident "a"
+                    - ident "a"
+          params:
+            - param "a"
+              type: ty-prefix "ref" word
+                inner: path "T" +paren
+                  segments:
+                    - ident "T"
+    - satisfy
+      req: path "Ord"
+        segments:
+          - ident "Ord"
+      args:
+        - path "u8"
+          segments:
+            - ident "u8"
+      members:
+        - sat-law "irreflexive"
+          discharge: discharge test
+            arg: domain all
+    - fn "main"
+      result: path "i32"
+        segments:
+          - ident "i32"
+      body: block
+        stmts:
+          - return
+            value: int "0" =0

@@ -7,7 +7,7 @@ fn head_or_zero(xs: []i32) -> i32 {
 
 law head_nonempty(xs: []i32, h: holds(xs.len != 0)) -> eq(i32, head_or_zero(xs), xs[0]) by proof;
 
-fn @head_nonempty(xs: []i32, h: holds(xs.len != 0)) -> eq(i32, head_or_zero(xs), xs[0]) {
+comptime fn head_nonempty(xs: []i32, h: holds(xs.len != 0)) -> eq(i32, head_or_zero(xs), xs[0]) {
     if xs.len == 0 {
         return absurd(h);
     } else {

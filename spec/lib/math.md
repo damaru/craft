@@ -33,7 +33,7 @@ A plain enum: `Copy`, `Zeroable` (zero is `Nan`), `Send`, `Sync`, not an owner; 
 
 ## Constants
 
-All are `pub const` float constant expressions folded at compile time with the semantics of `spec/language.md` §3.2 (Q119); they are not available to `fn @` code, `when`, array lengths or propositions (E603).
+All are `pub const` float constant expressions folded at compile time with the semantics of `spec/language.md` §3.2 (Q119); they are not available to `comptime fn` code, `when`, array lengths or propositions (E603).
 
 | Name | Type | Value |
 |---|---|---|

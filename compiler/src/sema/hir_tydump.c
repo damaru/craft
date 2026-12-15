@@ -905,6 +905,10 @@ static void dump_unit_item(Dump *d, const HirDef *it) {
         }
         sb_putc(d->sb, '\n');
         break;
+    case DK_LAW:
+        sb_printf(d->sb, "law %s %s\n", def_name(d, it),
+                  it->as.law.mode ? intern_str(d->s->in, it->as.law.mode, NULL) : "open");
+        break;
     case DK_TEST:
         sb_printf(d->sb, "test %s\n", def_name(d, it));
         break;

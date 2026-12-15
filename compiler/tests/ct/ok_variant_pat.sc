@@ -4,7 +4,7 @@
 // every variant pattern mismatched:
 //
 //   enum E { A, B }
-//   fn @f(x: E) -> i32 { var E.A = x; return 1; }
+//   comptime fn f(x: E) -> i32 { var E.A = x; return 1; }
 //   const V: i32 = f(E.A);            // E601: variant pattern does not match
 //
 // A pattern now matches a value whose parent enum is the variant's parent and
@@ -23,27 +23,27 @@ enum Shape {
     Line(i32, i32)
 }
 
-fn @unit_variant(x: E) -> i32 {
+comptime fn unit_variant(x: E) -> i32 {
     var E.A = x;
     return 1;
 }
 
-fn @last_variant(x: E) -> i32 {
+comptime fn last_variant(x: E) -> i32 {
     var E.C = x;
     return 3;
 }
 
-fn @payload(x: E) -> i32 {
+comptime fn payload(x: E) -> i32 {
     var E.B(n) = x;
     return n;
 }
 
-fn @two_field_payload(s: Shape) -> i32 {
+comptime fn two_field_payload(s: Shape) -> i32 {
     var Shape.Line(w, h) = s;
     return w * h;
 }
 
-fn @tuple_pattern() -> i32 {
+comptime fn tuple_pattern() -> i32 {
     var (a, b): (i32, i32) = (4, 5);
     return a * 10 + b;
 }

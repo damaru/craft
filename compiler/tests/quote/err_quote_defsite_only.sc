@@ -3,7 +3,7 @@
 // capture and the name is unresolved.
 // expect: E200 line 7 col 20
 // q: Q152
-fn @m() -> token {
+comptime fn m() -> token {
     return quote { outer };
 }
 

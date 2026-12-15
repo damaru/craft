@@ -3,7 +3,7 @@
 // wrong type, it names what it found.
 use m = include("../../std/meta.sc");
 
-fn @require_i32(e: expr) -> bool {
+comptime fn require_i32(e: expr) -> bool {
     const U: type = m.type_of(e);
     if m.type_name(U) != "i32" {
         error(m.concat("expected i32, found ", m.type_name(U)));

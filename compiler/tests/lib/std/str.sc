@@ -4,7 +4,7 @@
 // Test units reach this file through `-I tests/lib` (see the quote area's
 // `// flags:` lines); M3e E08 reuses it instead of writing its own.
 //
-// The real std/str declares `pub fn @cstr(s: str) -> CStr(static)` as a
+// The real std/str declares `pub comptime fn cstr(s: str) -> CStr(static)` as a
 // compiler-provided intrinsic that emits a NUL-terminated static array (Q161),
 // and `CStr(a).as_ptr(self: CStr(a)) -> ptr const c_char` to lend that
 // pointer.  Neither is writable in SafeC today, which is why this stub keeps
@@ -31,6 +31,6 @@ pub struct CStr {
 }
 
 // text.cstr(s): the CStr of a compile-time str.
-pub fn @cstr(s: token) -> token {
+pub comptime fn cstr(s: token) -> token {
     return quote { CStr { s: $s } };
 }

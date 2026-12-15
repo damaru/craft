@@ -1,6 +1,6 @@
 // expect: ok
 // R4-12 (spec Q19, 4.1): i32 overflow wraps to the negative minimum, at compile time and at run time
-fn @over() -> i32 {
+comptime fn over() -> i32 {
     var m: i32 = 2147483647;
     return m + 1;
 }

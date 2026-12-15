@@ -66,10 +66,10 @@ typedef struct NodeList {
  *   I_CONST    s: name          a: type          b: init expr
  *   I_STRUCT   s: name          list: I_FIELD
  *   I_FIELD    s: name          a: type
- *   I_FN       s: name  flag: unsafe  ct: compile-time (fn @)  a: return type  list: I_PARAM  b: S_BLOCK
+ *   I_FN       s: name  flag: unsafe  ct: compile-time (comptime fn)  a: return type  list: I_PARAM  b: S_BLOCK
  *   I_EXTERN   as I_FN, with b NULL
  *   I_PARAM    s: name          a: type, or T_LIFETIME for `: lifetime`
- *   I_CALL     a: E_CALL        (top-level compile-time call: include, fn @ expansion, error)
+ *   I_CALL     a: E_CALL        (top-level compile-time call: include, comptime fn expansion, error)
  *   I_WHEN     a: cond          b: I_PROGRAM (then items)   c: I_PROGRAM or NULL (else items)
  *   I_LAW      s: name          a: domain type   b: body expr (bool, over x)
  *              c: E_SLICE (b lo, c hi) for `over T in lo..hi`, or NULL   (M5; prototype syntax)

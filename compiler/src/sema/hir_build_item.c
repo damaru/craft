@@ -321,7 +321,7 @@ static void push(Sema *s, HirDefs *ds, HirDef *d) {
     ds->v = v;
 }
 
-/* An item-level call expands where it stands when its callee is a `fn @`:
+/* An item-level call expands where it stands when its callee is a `comptime fn`:
  * a registered intrinsic (`meta.static_assert(...);`) or an ordinary macro
  * returning a `decl` quote.  Returns 1 when expanded (DST receives the
  * items), 0 when the callee is not a compile-time function, -1 after a

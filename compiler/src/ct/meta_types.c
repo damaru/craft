@@ -103,7 +103,7 @@ static const char *sym_text(Sema *s, Sym sym) {
 
 /* spec/lib/meta.md §5.2: a structure query sees the unit as it stands when it
  * runs.  For a query written directly in a body that is the query's own call
- * site; inside a `fn @` it is the outermost run-time call that ran the macro,
+ * site; inside a `comptime fn` it is the outermost run-time call that ran the macro,
  * so a macro defined above a type may still reflect on that type.  A type
  * declared below that point resolves now (the whole unit is indexed before
  * bodies are checked) but is "not yet declared" there, so the query is E607. */

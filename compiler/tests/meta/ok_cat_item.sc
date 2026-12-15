@@ -1,4 +1,4 @@
-// Item position: a `fn @` whose declared result type is the refinement `decl`
+// Item position: a `comptime fn` whose declared result type is the refinement `decl`
 // yields a token of the item category, and Item/Items fit each other (the
 // compiler's rule, not equality).
 //
@@ -7,7 +7,7 @@
 // different diagnosis from the statement-position gap fixed under ISS-147.
 use m = include("../../std/meta.sc");
 
-fn @an_item() -> decl {
+comptime fn an_item() -> decl {
     return quote {
         struct Added {
             pub x: i32,
@@ -15,7 +15,7 @@ fn @an_item() -> decl {
     };
 }
 
-fn @item_ok() -> bool {
+comptime fn item_ok() -> bool {
     return m.category(an_item()) == m.Cat.Item &&
            m.fits(an_item(), m.Cat.Item) &&
            m.fits(an_item(), m.Cat.Items) &&

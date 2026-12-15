@@ -104,7 +104,7 @@ HirDef *hyg_resolve_ref(Sema *s, HirScope *sc, const Node *ref, uint32_t seq_lim
 /* Q152: resolve one name use.  A name written inside a quote belongs to the
  * definition site: first the binders the expansion itself introduced (a
  * `const` or parameter written in the quote), then the names visible where
- * the quote was written (the `fn @` body and its unit), and never the
+ * the quote was written (the `comptime fn` body and its unit), and never the
  * caller's lexical names, which is what makes the expansion hygienic.  A
  * name that arrived through a splice has no stamp and resolves in the caller,
  * exactly as written. */

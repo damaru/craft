@@ -13,7 +13,7 @@
  * finishes.
  *
  * Audited and found bounded: the expensive part of a condition is usually a
- * `fn @` call, which is expanded at build time and charged against that
+ * `comptime fn` call, which is expanded at build time and charged against that
  * call's own tree budget (expand_call.c), not this one; each `when` condition
  * is a separate tree, exactly as each top-level macro call is.  A chain link
  * no longer gets a fresh budget for the node work it does itself. */
@@ -38,7 +38,7 @@ const Node *ct_when_branch(Sema *s, HirUnit *u, HirScope *scope, uint32_t seq,
     cx = ct_ctx_new(s, u, scope, seq);
     cx->steps = g_when_steps;
     /* hir_expr, not ct_hir_expr_unexpanded (CM-H6): the condition is
-       evaluated, so a `fn @` call in it is a call to run; see the note at the
+       evaluated, so a `comptime fn` call in it is a call to run; see the note at the
        same call in meta_assert.c.  Nothing is emitted into a context
        mid-build: the built condition is evaluated here and dropped, and the
        branches are ordinary AST blocks the caller splices as it already

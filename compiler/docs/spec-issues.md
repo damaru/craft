@@ -131,7 +131,7 @@ Open: whether the missing IDs are deliberate gaps or a lost row.
 Status: decided 2026-12-11
 
 Spec: `spec/language.md` §15.2 defines E604 as "splice `$name` whose name is
-not a parameter or `const` of the enclosing `fn @`" and E605 as "quote of the
+not a parameter or `const` of the enclosing `comptime fn`" and E605 as "quote of the
 wrong syntax category for its declared refinement". §3.5 (Q152) adds that an
 element of a sequence splice that does not parse in the list position's
 category is E605 "naming the element's index".
@@ -139,7 +139,7 @@ category is E605 "naming the element's index".
 Reading implemented: the two codes are disjoint by *cause*, not by *position*.
 
 - **E604** is about the **name**: a `$name` that does not resolve to a
-  parameter or `const` of the enclosing `fn @`, whatever the category. A
+  parameter or `const` of the enclosing `comptime fn`, whatever the category. A
   splice outside a quote is also E604 (there is no enclosing quote, so no name
   can resolve).
 - **E605** is about the **syntax**: the token run a splice stands for (or the
@@ -168,7 +168,7 @@ position ends the type. `quote { u32 }` parses normally, so the quote machinery
 itself is fine; only the type grammar is short.
 
 Consequence: type splices work only where a *value* expression is expected, and
-`fn @id(T: type) -> quote { $T }` style macros cannot be expressed.
+`comptime fn id(T: type) -> quote { $T }` style macros cannot be expressed.
 
 Open: either `parse_type.c` gains a `$name` production producing the existing
 `NK_SPLICE` node (the honest fix, and it makes `ty_elab` handle the node it

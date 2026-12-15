@@ -3,7 +3,7 @@
 // `const D: i64 = 2147483647 + 1` reported -2147483648 and
 // `const B: u8 = 200 + 100` carried 300 instead of wrapping in u8.
 // The expectation comes from the declaration (`const`/`var`), from a `return`
-// value, and from a `fn @` body's tail; with none, the literal stays i32, which
+// value, and from a `comptime fn` body's tail; with none, the literal stays i32, which
 // is what the checker's own literal typing does.
 use m = include("../../std/meta.sc");
 
@@ -13,20 +13,20 @@ const D: i64 = 2147483647 + 1;
 const E: i32 = 10 + 20;
 const NEG: i8 = -100 - 28;
 
-fn @ret_i64() -> i64 {
+comptime fn ret_i64() -> i64 {
     return 2147483647 + 1;
 }
 
-fn @tail_i64() -> i64 {
+comptime fn tail_i64() -> i64 {
     2147483647 + 1
 }
 
-fn @local_u64() -> u64 {
+comptime fn local_u64() -> u64 {
     const k: u64 = 4000000000 * 2;
     return k;
 }
 
-fn @narrow_u8() -> u8 {
+comptime fn narrow_u8() -> u8 {
     const x: u8 = 200 + 100;
     return x;
 }

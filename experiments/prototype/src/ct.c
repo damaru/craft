@@ -1,5 +1,5 @@
 /* The compile-time phase (M4; spec 3.1 to 3.5). Two passes over the translation unit:
- *   pass 1, in source order: registers `fn @` and const items with the interpreter,
+ *   pass 1, in source order: registers `comptime fn` and const items with the interpreter,
  *           evaluates `when` at the top level, runs include, and runs compile-time
  *           calls written at the top level;
  *   pass 2: rewrites the runtime bodies and const initializers: `when` in functions is

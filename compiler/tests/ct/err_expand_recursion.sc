@@ -1,4 +1,4 @@
-// CM-H1: a `fn @` whose quote expands to a call to itself recurses in the
+// CM-H1: a `comptime fn` whose quote expands to a call to itself recurses in the
 // caller's builder, and every level used to get a fresh CtCtx and so a fresh
 // fuel budget: the only bound was the C stack, which overflowed (rc 1 from
 // ASan, no diagnostic).  Compile-time code is bounded by the fuel budget of
@@ -7,7 +7,7 @@
 // program reports E600 naming the macro.
 // expect: E600 line 11
 // q: Q4
-fn @rec() -> expr {
+comptime fn rec() -> expr {
     return quote { rec() };
 }
 

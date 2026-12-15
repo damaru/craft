@@ -14,7 +14,7 @@
 
 unsafe fn print_i32(x: i32) -> void;
 
-fn @foreach(xs: token, block: token) -> token {
+comptime fn foreach(xs: token, block: token) -> token {
     return quote {
         {
             for i in 0..$xs.len {

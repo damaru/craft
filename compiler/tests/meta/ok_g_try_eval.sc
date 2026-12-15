@@ -4,12 +4,12 @@
 // behind: the macro goes on and a later try succeeds.
 use m = include("../../std/meta.sc");
 
-fn @boom() -> i32 {
+comptime fn boom() -> i32 {
     error("inner oops");
     return 0;
 }
 
-fn @twice() -> bool {
+comptime fn twice() -> bool {
     const R = m.try_eval(boom());
     const MSG = m.last_error();
     const S = m.try_eval(1 + 2);
