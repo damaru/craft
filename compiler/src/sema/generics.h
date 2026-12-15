@@ -24,6 +24,7 @@
 #include "sema/types.h"
 #include "sema/typer.h"
 #include "sema/tyops.h"
+#include "sema/infer.h"
 /* M4b B01 reconciliation: M1's syntax/ast.h already defines GParamKind with
    the same three enumerators (GP_TYPE/GP_LIFETIME/GP_CONST, GP_TYPE = 1; it is
    the NK_GPARAM auxiliary).  M4a's own typedef of that name clashed as soon as
@@ -195,4 +196,46 @@ const Generics *gen_of(const GenCtx *g, Decl d);
 const Env *env_of(GenCtx *g, Decl d);
 void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *what);
 uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *methods, uint32_t n);   /* E321 */
+/* ---- M4b B08: solve_req.c (the OB_REQ obligation handler) ---- */
+
+/* Install the OB_REQ handler on `in` for a generic call or body checked under
+   `e`.  The handler answers a requirement predicate once its arguments are
+   concrete (req_resolve), improves the rest of a determining tuple through
+   req_improve while a variable remains, returns OBR_STUCK while any argument
+   is still a variable, and reports E505 through diag_unsat on failure. */
+void solve_req_install(Infer *in, GenCtx *g, const Env *e);
+/* Queue `p` (a `where` predicate) as a deferred OB_REQ obligation.  The
+   obligation keeps a snapshot of the predicate in the GenCtx arena, so `p`
+   itself need not outlive the call.  `why` (may be NULL) becomes the E505
+   note that says where the constraint came from ("required by the where
+   clause of `max`").  It is solved by infer_solve/infer_finish. */
+void solve_req_defer(Infer *in, GenCtx *g, Pos at, const Pred *p, const char *why);
+
+/* Scheme generalisation entry for scheme.c (B16).  `vars` are the still-free
+   scheme variables of a private function (each a TY_VAR with scheme = true,
+   in the order they become the function's leading `T: type` parameters);
+   `name` may be 0 to let the routine synthesize `T0`, `T1`, ....
+
+   Returns a Generics with owner `fn` whose parameters are those variables and
+   whose `where` predicates are `reqs` with the variables replaced by the new
+   parameters, or NULL when there is nothing to generalise (no variables and
+   no predicates).  Each variable is bound to its new TY_PARAM (owner `fn`,
+   index i), so a following `ty_zonk(g->tc, t)` over the signature's types
+   yields the parameterised signature.  The caller records the result with
+   gen_def.  `infer_finish` must already have run on the body's Infer. */
+typedef struct SchemeVar { const Type *var; Sym name; } SchemeVar;
+Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
+                            const Pred *reqs, uint32_t nreqs);
+
+/* ---- M4b B09: op_lookup.c (M3's TcGenHooks.param_use) ---- */
+
+/* The param_use hook: `self` is the GenCtx.  Resolves an operator, method
+   call, field access, index, `for` or deref on an abstract operand from the
+   constraints in the body's Env (where + prerequisite closure): an operation
+   of a requirement applied to the operand's parameter, unqualified when
+   unambiguous, qualified `R.op`, or the operator's requirement of
+   generics.md §4; anything else is E512 (gen_e512) and TY_ERR. */
+const Type *gen_param_use(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use,
+                          const Type *recv);
+
 #endif
