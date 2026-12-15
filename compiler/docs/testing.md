@@ -372,6 +372,11 @@ Each script has one job and a fixed interface:
 - **`tests/lib/diags.awk`** — reads NDJSON (stdin), prints
   `SEVERITY<TAB>ID<TAB>FILE<TAB>LINE<TAB>COL` per top-level object, where ID
   is the `E` code or `lint:NAME`. Nested notes and fix objects are ignored.
+- **`tests/lib/notes.awk`** — reads the same NDJSON, prints one
+  `note<TAB>ID<TAB>FILE<TAB>LINE<TAB>COL` per entry of a record's `notes`
+  array, with the enclosing record's id and the note's own span. `check.sh`
+  reads it together with `diags.awk` for `// note:` lines, so a nested note
+  is asserted at its position (§6).
 - **`tests/lib/mode.sh`** — defines `mode_exec MODE SRC TMP FLAGS...`. It
   receives the parsed header (one line per `KEY<TAB>VALUE` directive, in
   `TMP/hdr`) for dump/run/mode-specific keys. It writes `TMP/c.out` (NDJSON,

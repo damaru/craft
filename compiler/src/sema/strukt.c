@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -164,6 +165,7 @@ static void check_values(Tc *tc, HirExpr *e) {
 
 static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     Tc *tc = user;
+    (void)in;   /* tc->infer is this same Infer; tc_unify needs the Tc for the chain */
     HirExpr *e = o->node;
     const Type *base;
     uint32_t idx;
@@ -215,8 +217,8 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     }
     if (e && via_ptr)
         e->flags2 |= F2_NEEDS_UNSAFE;
-    if (!infer_unify(in, o->b, field_ty(tc, base, idx),
-                     (InferOrigin){ o->at, "field access" })) {
+    if (!tc_unify(tc, o->b, field_ty(tc, base, idx),
+                  (InferOrigin){ o->at, "field access" })) {
         if (e)
             e->ty = ty_err_of(tc);
         return OBR_FAILED;

@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -128,7 +129,7 @@ static bool type_eq(Tc *tc, const Type *a, const Type *b, Pos at) {
         return true;
     if (tc->infer &&
         (((a->flags | b->flags) & TF_HAS_VAR) != 0))
-        return infer_unify(tc->infer, a, b, (InferOrigin){ at, "'?' error" });
+        return tc_unify(tc, a, b, (InferOrigin){ at, "'?' error" });
     return false;
 }
 

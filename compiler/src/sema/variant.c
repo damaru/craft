@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <string.h>
 
@@ -88,8 +89,8 @@ static const Type *enum_ty(Tc *tc, const HirDef *en, Pos at, const Expect *ex) {
                       have, need);
     }
     if (want) {
-        if (!infer_unify(tc->infer, inst, want,
-                         (InferOrigin){ at, "variant construction" }))
+        if (!tc_unify(tc, inst, want,
+                      (InferOrigin){ at, "variant construction" }))
             return NULL;
         inst = ty_prune(want);
     }

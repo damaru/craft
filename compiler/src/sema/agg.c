@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <string.h>
 
@@ -90,13 +91,13 @@ const Type *check_tuple(Tc *tc, HirExpr *e, const Expect *ex) {
     if (want) {
         if (want->kind == TY_TUPLE) {
             if (tc->infer &&
-                !infer_unify(tc->infer, res, want,
-                             (InferOrigin){ e->pos, "tuple literal" }))
+                !tc_unify(tc, res, want,
+                          (InferOrigin){ e->pos, "tuple literal" }))
                 return e->ty = ty_err(tc->tctx);
             res = want;
         } else if (tc->infer &&
-                   !infer_unify(tc->infer, res, want,
-                                (InferOrigin){ e->pos, "tuple literal" })) {
+                   !tc_unify(tc, res, want,
+                             (InferOrigin){ e->pos, "tuple literal" })) {
             return e->ty = ty_err(tc->tctx);
         } else {
             res = ty_prune(want);
@@ -231,8 +232,8 @@ const Type *check_array(Tc *tc, HirExpr *e, const Expect *ex) {
 
     res = ty_array(tc->tctx, elem, cterm_val(tc->tctx, (uint64_t)n));
     if (want && want->kind == TY_VAR && tc->infer &&
-        !infer_unify(tc->infer, res, want,
-                     (InferOrigin){ e->pos, "array literal" }))
+        !tc_unify(tc, res, want,
+                  (InferOrigin){ e->pos, "array literal" }))
         return e->ty = ty_err(tc->tctx);
     return e->ty = res;
 }

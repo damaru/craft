@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -245,7 +246,7 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
                       as, bs);
     }
 
-    if (!infer_unify(tc->infer, have, want, (InferOrigin){ e->pos, "coercion" })) {
+    if (!tc_unify(tc, have, want, (InferOrigin){ e->pos, "coercion" })) {
         e->ty = ty_err(tc->tctx);
         return e->ty;
     }

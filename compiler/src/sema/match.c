@@ -16,6 +16,7 @@
 #include "sema/sema.h"
 #include "sema/scope.h"
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 static bool has_err(const Type *t) {
     return t && (t->kind == TY_ERR || (t->flags & TF_HAS_ERR));
@@ -101,7 +102,7 @@ static const Type *join(Tc *tc, const Type *a, const Type *b, Pos at) {
     if (a == b || a->shape == b->shape)
         return a;
     if (tc->infer) {
-        if (infer_unify(tc->infer, a, b, (InferOrigin){ at, "match arm" }))
+        if (tc_unify(tc, a, b, (InferOrigin){ at, "match arm" }))
             return ty_prune(b);
         return ty_err(tc->tctx);
     }
@@ -179,8 +180,10 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
             if (has_err(g)) {
                 /* keep going: the arm body still needs a type */
             } else if (!ty_is_prim(g, P_BOOL)) {
-                (void)tc_err(tc, arm->guard->pos, E_300,
-                             "match guard must be bool");
+                /* Positioned on the guard, which has already returned from
+                   check_expr and so carries its own stamp (ISS-148). */
+                (void)tc_err_child(tc, arm->guard->hyg, arm->guard->pos, E_300,
+                                   "match guard must be bool");
             }
         }
 

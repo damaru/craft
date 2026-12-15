@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <string.h>
 
@@ -272,7 +273,7 @@ static bool sat_missing(Tc *tc, const void *req, const Type *t) {
     return r == SAT_NOMATCH || r == SAT_WHERE_FAILED;
 }
 
-/* The mismatch was already reported by infer_unify; mark the node as an error
+/* The mismatch was already reported by tc_unify; mark the node as an error
    without emitting a second diagnostic. */
 static const Type *bad_untyped_dupe(Tc *tc, HirExpr *e) {
     (void)tc;
@@ -399,12 +400,12 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!lc || !rc)
         return bad_untyped(tc, e);
     if (tc->infer)
-        same = infer_unify(tc->infer, lc, rc,
-                           (InferOrigin){ e->pos, bin_name(e->op) });
+        same = tc_unify(tc, lc, rc,
+                        (InferOrigin){ e->pos, bin_name(e->op) });
     else
         same = lc->shape == rc->shape;
     if (!same) {
-        /* infer_unify has already reported the mismatch at this position; a
+        /* tc_unify has already reported the mismatch at this position; a
            second diagnostic for the same operands is noise.  Only report here
            when there is no Infer (a type-level context), where nothing else
            has said anything. */

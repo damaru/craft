@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -134,8 +135,8 @@ static bool same_type(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     if (!lt || !rt)
         return false;
     if (tc->infer)
-        return infer_unify(tc->infer, l, r,
-                           (InferOrigin){ e->pos, bin_name(e->op) });
+        return tc_unify(tc, l, r,
+                        (InferOrigin){ e->pos, bin_name(e->op) });
     return lt->shape == rt->shape;
 }
 

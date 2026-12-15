@@ -3,6 +3,7 @@
 #include "base/codes.h"
 #include "sema/prelude.h"
 #include "sema/traits.h"
+#include "sema/tc_chain.h"
 #include "syntax/ast.h"
 
 /* M3d D12: `for x in e` (language.md §8.5, Q85, Q185).
@@ -158,8 +159,8 @@ static const Type *range_elem(Tc *tc, HirExpr *r) {
         return r->ty;
     }
     if (tc->infer) {
-        if (!infer_unify(tc->infer, lo, hi,
-                         (InferOrigin){ r->pos, "range bounds" })) {
+        if (!tc_unify(tc, lo, hi,
+                      (InferOrigin){ r->pos, "range bounds" })) {
             r->ty = ty_err(tc->tctx);
             return r->ty;
         }

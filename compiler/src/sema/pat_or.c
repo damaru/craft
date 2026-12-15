@@ -1,4 +1,5 @@
 #include "sema/pat_int.h"
+#include "sema/tc_chain.h"
 
 #include <stdio.h>
 
@@ -34,8 +35,8 @@ static void unify_bind(Tc *tc, const PatBind *a, const PatBind *b) {
     snprintf(what, sizeof what, "or-pattern binding '%s'",
              intern_str(tc->names, a->var->name, NULL));
     if (tc->infer) {
-        (void)infer_unify(tc->infer, a->ty, b->ty,
-                          (InferOrigin){ b->var->pos, what });
+        (void)tc_unify(tc, a->ty, b->ty,
+                       (InferOrigin){ b->var->pos, what });
         return;
     }
     {

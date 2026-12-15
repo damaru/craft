@@ -1,0 +1,7 @@
+FAIL note/err_note_extra: unexpected note: E001 at err_note_extra.sc:4:1
+FAIL note/err_note_missing: missing note: E001 line 3 col 2
+PASS note/err_note_ok
+conformance: 1 passed, 2 failed, 0 skipped, 0 xfail
+conformance: failing tests:
+FAIL note/err_note_extra: unexpected note: E001 at err_note_extra.sc:4:1
+FAIL note/err_note_missing: missing note: E001 line 3 col 2

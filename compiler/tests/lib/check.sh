@@ -29,9 +29,19 @@ chk_diags() { # chk_diags TMP KEY SEV
     chk_tmp=$1
     chk_key=$2
     chk_sev=$3
-    # shellcheck disable=SC2086
-    awk -f "${LIB:-$(dirname "$0")}/diags.awk" <"$chk_tmp/c.out" 2>/dev/null |
-        awk -F'\t' -v s="$chk_sev" '$1 == s' >"$chk_tmp/act"
+    # A note is either a top-level record of severity `note` (a lint at
+    # LINT_NOTE, printed by diags.awk) or an entry of a record's `notes`
+    # array (printed by notes.awk under the enclosing record's id).  Both
+    # are read for the note expectation, so `// note:` sees each note once.
+    chk_lib=${LIB:-$(dirname "$0")}
+    if [ "$chk_sev" = note ]; then
+        { awk -f "$chk_lib/diags.awk" "$chk_tmp/c.out" 2>/dev/null
+          awk -f "$chk_lib/notes.awk" "$chk_tmp/c.out" 2>/dev/null; } |
+            awk -F'\t' -v s="$chk_sev" '$1 == s' >"$chk_tmp/act"
+    else
+        awk -f "$chk_lib/diags.awk" <"$chk_tmp/c.out" 2>/dev/null |
+            awk -F'\t' -v s="$chk_sev" '$1 == s' >"$chk_tmp/act"
+    fi
     chk_hdr_all "$chk_tmp/hdr" "$chk_key" >"$chk_tmp/exp"
     awk -F'\t' -v sev="$chk_sev" '
     FILENAME == ARGV[1] {

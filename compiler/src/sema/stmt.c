@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -219,8 +220,8 @@ const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
             const Type *want = ty_prune(ex->ty);
 
             if (want && want->kind == TY_VAR && tc->infer) {
-                (void)infer_unify(tc->infer, want, t,
-                                  (InferOrigin){ b->pos, "body result" });
+                (void)tc_unify(tc, want, t,
+                               (InferOrigin){ b->pos, "body result" });
             } else {
                 char ts[192];
 
@@ -413,7 +414,10 @@ static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
         const Type *c = ty_prune(check_expr(tc, st->e, NULL));
 
         if (c && !has_err(c) && !ty_is_prim(c, P_BOOL))
-            (void)tc_err(tc, st->e->pos, E_300, "if condition must be bool");
+            /* Positioned on the condition, which has already returned from
+               check_expr and so carries its own expansion stamp (ISS-148). */
+            (void)tc_err_child(tc, st->e->hyg, st->e->pos, E_300,
+                               "if condition must be bool");
     }
     if (st->then)
         (void)check_block(tc, st->then, NULL);

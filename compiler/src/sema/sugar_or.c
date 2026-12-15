@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -291,7 +292,7 @@ static const Type *join(Tc *tc, const Type *a, const Type *b, Pos at) {
     if (a == b || a->shape == b->shape)
         return a;
     if (tc->infer) {
-        if (infer_unify(tc->infer, a, b, (InferOrigin){ at, "or arm" }))
+        if (tc_unify(tc, a, b, (InferOrigin){ at, "or arm" }))
             return ty_prune(b);
         return ty_err(tc->tctx);
     }
