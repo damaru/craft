@@ -39,6 +39,14 @@ static bool foreign_decl(const HirDef *d) {
         return false;
     if (lv_fn_body(d) != NULL)
         return false;
+    /* Q65: a declaration translated from a `cinclude`d header is supplied by
+       the `#include` the emitter writes; the header, not the compiler, is its
+       one C declaration, so no prototype is emitted for it (a user header's
+       translated declarations sit in the unit scope just like the C99
+       table's, and emitting a prototype crashed on their unbuilt signature
+       or duplicated the header's declaration; ISS-664). */
+    if (lv_def_flags(d) & DF_CINCLUDE)
+        return false;
     if (lv_def_kind(d) == DK_FOREIGN_FN)
         return true;
     /* `unsafe fn f(...) -> R;` with no body is a hand-written foreign

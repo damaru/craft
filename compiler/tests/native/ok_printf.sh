@@ -167,30 +167,26 @@ else
     bad "i32 format argument: a binary was produced"
 fi
 
-# Negative: an unwhitelisted header is E600-slice, exit 1, no binary.
-cat >"$TMP/bad_inc.sc" <<'EOF'
+# A POSIX header named directly by cinclude is included as written (Q65,
+# ISS-664): the build must accept it and produce the binary.
+cat >"$TMP/posix_inc.sc" <<'EOF'
 use u = cinclude("unistd.h");
 
 fn main() -> i32 { return 0; }
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/badinc/build" "$TMP/bad_inc.sc" \
-    -o "$TMP/badinc/demo" >"$TMP/badinc.out" 2>"$TMP/badinc.err" || rc=$?
-if [ "$rc" -eq 1 ]; then
-    pass "cinclude(unistd.h): build exits 1"
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/posix/build" "$TMP/posix_inc.sc" \
+    -o "$TMP/posix/demo" >"$TMP/posix.out" 2>"$TMP/posix.err" || rc=$?
+if [ "$rc" -eq 0 ]; then
+    pass "cinclude(unistd.h): build exits 0"
 else
-    bad "cinclude(unistd.h): build exited $rc, wanted 1"
+    bad "cinclude(unistd.h): build exited $rc: $(tr '\n' ' ' <"$TMP/posix.err")"
 fi
-if grep -q 'E600-slice' "$TMP/badinc.err"; then
-    pass "cinclude(unistd.h): stderr names E600-slice"
+if [ -x "$TMP/posix/demo" ]; then
+    pass "cinclude(unistd.h): binary written"
 else
-    bad "cinclude(unistd.h): no E600-slice: $(tr '\n' ' ' <"$TMP/badinc.err")"
-fi
-if [ ! -e "$TMP/badinc/demo" ]; then
-    pass "cinclude(unistd.h): no binary"
-else
-    bad "cinclude(unistd.h): a binary was produced"
+    bad "cinclude(unistd.h): no binary was produced"
 fi
 
 exit "$fail"
