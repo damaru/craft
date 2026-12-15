@@ -290,12 +290,91 @@ static const Type *op_shape(const GenCtx *g, const OpHit *h, const Type *param) 
     }
 }
 
-static const Type *hit_result(GenCtx *g, const OpHit *h, const Type *param) {
+/* M4b ISS-674: an operation's result is rebuilt in M4's (owner, position) key
+   from the fact's arguments, while M3's elaborated signature and body types
+   key a parameter by (parameter declaration, per-kind index).  Coercing the
+   result to the signature's type (the `return` of a generic body) then sees
+   two distinct TY_PARAMs with the same spelling: E300 'T' with 'T'.  Rewrite
+   every M4-keyed parameter of the body's Generics back into M3's keying so
+   the result is the very type M3's `ty_elab` produced for the signature. */
+static const HirDef *body_param_def(GenCtx *g, Decl owner, const Generics *gen, uint32_t i) {
+    const HirDef *hd = genh_def(owner);
+    const HirDefs *hp;
+    uint32_t k;
+
+    if (!g || !hd)
+        return NULL;
+    hp = genh_gparams(hd);
+    if (hp && i < hp->n)
+        return hp->v[i];
+    if (i >= gen->nparams)
+        return NULL;
+    /* A method's own parameters follow its type head's list (collect_gen.c's
+       layout), and a satisfaction's are synthesized by the collect pass and
+       have no HIR declaration to map back to. */
+    if (hd->kind != DK_FN && hd->kind != DK_CTFN && hd->kind != DK_METHOD &&
+        hd->kind != DK_FOREIGN_FN)
+        return NULL;
+    k = hp ? hp->n : 0;
+    for (uint32_t j = 0; j < hd->as.fn.params.n; j++) {
+        const HirDef *p = hd->as.fn.params.v[j];
+        DefKind dk = p ? p->kind : DK_NONE;
+
+        if (dk != DK_TPARAM && dk != DK_CPARAM && dk != DK_LPARAM)
+            continue;
+        if (k == i)
+            return p;
+        k++;
+    }
+    return NULL;
+}
+
+static uint32_t body_param_index(GenCtx *g, const HirDef *p, DefKind want) {
+    if (!g || !p)
+        return 0;
+    if (g->tcx)
+        return ty_param_index(g->tcx, p, want);
+    return 0;
+}
+
+static const Type *body_keyed(GenCtx *g, const Env *e, const Type *t) {
+    const Generics *gen;
+    Subst sb;
+
+    if (!g || !g->tc || !e || !e->gen || !e->gen->nparams || !t ||
+        !(t->flags & TF_HAS_PARAM))
+        return t;
+    gen = e->gen;
+    subst_init(&sb, g->ar);
+    for (uint32_t i = 0; i < gen->nparams; i++) {
+        const GParam *p = &gen->params[i];
+        const HirDef *pdef = body_param_def(g, gen->owner, gen, i);
+        TyArg v;
+
+        if (!pdef)
+            continue;
+        memset(&v, 0, sizeof v);
+        if (p->kind == GP_TYPE) {
+            v.k = TA_TYPE;
+            v.ty = ty_param(g->tc, pdef, body_param_index(g, pdef, DK_TPARAM));
+        } else if (p->kind == GP_CONST) {
+            v.k = TA_TERM;
+            v.term = cterm_param(g->tc, pdef, body_param_index(g, pdef, DK_CPARAM));
+        } else {
+            continue;
+        }
+        subst_bind(&sb, gen->owner, i, v);
+    }
+    return ty_apply(g->tc, t, &sb);
+}
+
+static const Type *hit_result(GenCtx *g, const Env *e, const OpHit *h,
+                              const Type *param) {
     const Type *r = op_result(g, h);
 
-    if (r)
-        return r;
-    return op_shape(g, h, param);
+    if (!r)
+        r = op_shape(g, h, param);
+    return r ? body_keyed(g, e, r) : NULL;
 }
 
 /* Collect every constraint on `param` that declares an operation called
@@ -412,7 +491,7 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
             gen_e512(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, what);
             return ty_err(g->tc);
         }
-        r = hit_result(g, &one, param);
+        r = hit_result(g, env, &one, param);
         if (r)
             return r;
         gen_e512(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, "operation");
@@ -434,7 +513,7 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
         e512_ambiguous(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, name);
         return ty_err(g->tc);
     }
-    r = hit_result(g, &hits[0], param);
+    r = hit_result(g, env, &hits[0], param);
     if (r)
         return r;
     gen_e512(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, what);
@@ -480,7 +559,7 @@ static const Type *binary_use(GenCtx *g, HirExpr *e, const Env *env, const Type 
         gen_e512(g, at, env, recv, what);
         return ty_err(g->tc);
     }
-    r = hit_result(g, &one, param);
+    r = hit_result(g, env, &one, param);
     if (r)
         return r;
     gen_e512(g, at, env, recv, what);
@@ -515,7 +594,7 @@ static const Type *index_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
         if (!rid)
             continue;
         if (collect_hits(g, env, param, 0, rid, &one, 1, &nf) == 1 && nf == 1) {
-            const Type *r = hit_result(g, &one, param);
+            const Type *r = hit_result(g, env, &one, param);
 
             if (r)
                 return r;
@@ -538,7 +617,7 @@ static const Type *index_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
             h.op = &r->ops[req_op_index(r, g->in ? intern(g->in, "get", 3) : 0)];
             h.opi = (uint32_t)req_op_index(r, h.op->name);
             {
-                const Type *res = hit_result(g, &h, param);
+                const Type *res = hit_result(g, env, &h, param);
 
                 if (res)
                     return res;
@@ -558,7 +637,7 @@ static const Type *for_use(GenCtx *g, HirExpr *e, const Env *env, const Type *pa
     uint32_t nf = 0;
 
     if (iter && collect_hits(g, env, param, 0, iter, &one, 1, &nf) == 1 && nf == 1) {
-        const Type *r = hit_result(g, &one, param);
+        const Type *r = hit_result(g, env, &one, param);
 
         if (r)
             return r;
@@ -578,12 +657,12 @@ static const Type *for_use(GenCtx *g, HirExpr *e, const Env *env, const Type *pa
                 r = req_get(g, f->req);
                 if (r) {
                     if (f->args[1])
-                        return f->args[1];
+                        return body_keyed(g, env, f->args[1]);
                 }
             }
         }
         if (one.fact->nargs >= 2 && one.fact->args[1])
-            return one.fact->args[1];
+            return body_keyed(g, env, one.fact->args[1]);
     }
     gen_e512(g, at, env, recv, "`for` loop");
     return ty_err(g->tc);
@@ -606,7 +685,7 @@ static const Type *deref_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
 
             nf = 0;
             if (rid && collect_hits(g, env, param, 0, rid, &one, 1, &nf) == 1 && nf == 1) {
-                const Type *r = hit_result(g, &one, param);
+                const Type *r = hit_result(g, env, &one, param);
 
                 if (r) {
                     /* `*p` is a place of the target type U; the operation's
@@ -617,7 +696,7 @@ static const Type *deref_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
                     return r;
                 }
                 if (one.fact->nargs >= 2 && one.fact->args[1])
-                    return one.fact->args[1];
+                    return body_keyed(g, env, one.fact->args[1]);
             }
         }
     }

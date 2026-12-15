@@ -217,6 +217,57 @@ static bool from_int_call(Tc *tc, const HirExpr *callee) {
     return n && strcmp(n, "from_int") == 0;
 }
 
+/* M4b ISS-674: a qualified requirement operation `R.op(...)` (generics.md §4,
+   Q93).  M2 leaves `PartialEq.equals(&a, &b)` as HX_MEMBER whose base is the
+   requirement declaration path, and `T.equals(&a, &b)` as the same shape on a
+   type parameter path; neither base is a value, so the ordinary member-call
+   path typed it as a path expression and reported E308 ('PartialEq' is a type
+   and cannot be used as a value).  Route the call through the generic
+   param_use hook with the abstract parameter it operates on -- the type
+   parameter of a `T.op` base, or the parameter of the first argument for
+   `R.op` -- so op_lookup's qualified_op resolves it through the requirements
+   in the body's Env (and reports E512 when the requirement is not in scope).
+   A concrete receiver falls through to the ordinary path unchanged. */
+static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
+    HirExpr *callee = e ? e->a : NULL;
+    HirExpr *base = callee ? callee->a : NULL;
+    const Type *rt, *res;
+    uint32_t i;
+
+    (void)ex;
+    if (!tc || !callee || callee->kind != HX_MEMBER || !callee->name ||
+        !base || (base->kind != HX_DEF && base->kind != HX_QUAL) || !base->def)
+        return NULL;
+    if (base->def->kind == DK_TPARAM) {
+        rt = ty_param(tc->tctx, base->def,
+                      ty_param_index(tc, base->def, DK_TPARAM));
+    } else if (base->def->kind == DK_REQ) {
+        const Type *at;
+
+        if (e->list.n == 0)
+            return NULL;
+        at = check_expr(tc, e->list.v[0], NULL);
+        if (!at || has_err(at))
+            return NULL;
+        rt = ty_prune(at);
+        while (rt && (rt->kind == TY_REF || rt->kind == TY_MUT))
+            rt = ty_prune(rt->elem);
+        if (!rt || rt->kind != TY_PARAM)
+            return NULL;              /* a concrete receiver: ordinary rules */
+    } else {
+        return NULL;
+    }
+    res = tc_param_route(tc, e, PU_METHOD, rt);
+    if (!res)
+        return NULL;
+    base->ty = ty_err(tc->tctx);
+    callee->ty = ty_err(tc->tctx);
+    for (i = 0; i < e->list.n; i++)
+        if (e->list.v[i] && !e->list.v[i]->ty)
+            (void)check_expr(tc, e->list.v[i], NULL);
+    return e->ty = res;
+}
+
 const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *ct;
     const Type *ft;
@@ -236,6 +287,12 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (from_int_call(tc, e->a))
         return check_from_int(tc, e, ex);
+    {
+        const Type *qt = check_qual_op(tc, e, ex);
+
+        if (qt)
+            return qt;
+    }
 
     /* M3d D05: member-call sugar.  `x.m(a)` and a qualified `T.m(x)` are
        resolved by method.c; a plain field of function type falls back to the

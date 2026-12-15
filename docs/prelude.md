@@ -117,8 +117,12 @@ declared anywhere (§13.1).
 
 ### `ints.sc` (generated)
 
-For each type below, `T_equals`, `T_lt`, `T_le`: the intrinsic bound functions
-of the primitive `PartialEq`/`PartialOrd` satisfactions (generics.md §4, Q140).
+For each integer type below, `T_equals`, `T_lt`, `T_le`: the intrinsic bound
+functions of the primitive `PartialEq`/`PartialOrd` satisfactions (generics.md
+§4, Q140).  Each integer type also has `T_add`, `T_sub`, `T_mul`, `T_div`,
+`T_rem`, the bound functions of its `Add`/`Sub`/`Mul`/`Div`/`Rem`
+satisfactions (generics.md §4, §7.1); `char` and `bool` have no arithmetic
+satisfaction (language §7.1).
 
 | Type | Names | Spec row |
 |---|---|---|
@@ -157,11 +161,14 @@ text" below.
 | Name(s) | Kind | Spec row |
 |---|---|---|
 | `f32_equals`, `f32_lt`, `f32_le` | bound functions of the `PartialEq`/`PartialOrd` satisfactions | generics.md §4 (Q94) |
+| `f32_add`, `f32_sub`, `f32_mul`, `f32_div` | bound functions of the `Add`/`Sub`/`Mul`/`Div` satisfactions | generics.md §4, §7.1 |
 | `f64_equals`, `f64_lt`, `f64_le` | the same | generics.md §4 (Q94) |
+| `f64_add`, `f64_sub`, `f64_mul`, `f64_div` | the same | generics.md §4, §7.1 |
 | `f32.max`, `f32.min`, `f32.total_lt`, `f64.max`, `f64.min`, `f64.total_lt` | methods (not prelude names), currently blocked | Q94, Q183 |
 
 Floats never satisfy `Eq` or `Ord`: `reflexive` fails for NaN. They appear in no
-`laws.sc` satisfaction.
+`laws.sc` satisfaction.  They satisfy no `Rem` either: `%` is defined for
+integers only (language §7.1).
 
 ### `cmp.sc`
 
