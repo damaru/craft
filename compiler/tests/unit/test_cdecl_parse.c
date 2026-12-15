@@ -803,6 +803,62 @@ static void test_array_bounds(void) {
     }
 }
 
+
+/* F7 (ISS-209): a GCC `mode` attribute fixes the declared type.  glibc's
+   `typedef int register_t __attribute__ ((__mode__ (__word__)))` is `long`;
+   dropping the attribute made it `int` silently.  An unmodelled mode must
+   refuse the declaration with a named reason, never keep the base type. */
+static void test_mode_attribute(void) {
+    Parsed ps = parse("typedef int register_t __attribute__((__mode__(__word__)));"
+                      "typedef unsigned int uword __attribute__((__mode__(__word__)));"
+                      "typedef int i8 __attribute__((__mode__(QI)));"
+                      "typedef int i64 __attribute__((__mode__(__DI__)));"
+                      "typedef unsigned int u16 __attribute__((__mode__ (__HI__)));"
+                      "typedef double dd __attribute__((__mode__(DF)));"
+                      "typedef int vec4 __attribute__((__mode__(__V4SF__)));"
+                      "int __attribute__((mode(SI))) si;");
+    CDecl *d;
+    CLayout l;
+    const char *why = NULL;
+
+    d = find_decl(&ps, "register_t");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_LONG);
+    CHECK(d && ctype_layout(&ps.cfg, d->ty, &l, &why));
+    CHECK_EQ_INT(l.size, (int)ps.cfg.prim[15].size);
+    /* The honoured mode is not also recorded as an ignored attribute. */
+    CHECK(!skip_reason_has(&ps, CSK_ATTRIBUTE, "no meaning"));
+
+    d = find_decl(&ps, "uword");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_ULONG);
+    d = find_decl(&ps, "i8");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_SCHAR);
+    d = find_decl(&ps, "i64");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_LONGLONG);
+    d = find_decl(&ps, "u16");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_USHORT);
+    d = find_decl(&ps, "dd");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_DOUBLE);
+    d = find_decl(&ps, "si");
+    CHECK(d && d->kind == CD_VAR && d->ty && d->ty->kind == CTY_INT);
+
+    /* A mode this reader does not model is refused by name, not kept. */
+    d = find_decl(&ps, "vec4");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_ERROR);
+    {
+        bool named = false;
+        Sym s = sym_of(&ps, "vec4");
+        uint32_t i;
+
+        for (i = 0; i < ps.u->nskips; i++)
+            if (ps.u->skips[i].kind == CSK_ATTRIBUTE && ps.u->skips[i].name == s &&
+                ps.u->skips[i].reason && strstr(ps.u->skips[i].reason, "mode"))
+                named = true;
+        CHECK(named);
+    }
+    parsed_free(&ps);
+}
+
 int main(void) {
     test_specifiers();
     test_qualifiers();
@@ -813,6 +869,7 @@ int main(void) {
     test_bitfields_flex_anon();
     test_enums();
     test_skips();
+    test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()
 }

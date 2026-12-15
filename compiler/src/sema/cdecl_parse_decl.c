@@ -309,7 +309,13 @@ static CType *tag_spec(CParse *p, CTyKind kind) {
     CTag *tag;
     CType *t;
 
-    cparse_attributes(p);
+    {
+        uint32_t a = cparse_attributes(p);
+
+        if (a & ATTR_MODE)
+            cskip_add(p->u, CSK_ATTRIBUTE, 0,
+                      "a mode attribute on a tag is not modelled", pos);
+    }
     if (cparse_peek(p, 0)->kind == CTK_IDENT) {
         name = cparse_sym(p, cparse_peek(p, 0));
         cparse_advance(p);
@@ -328,6 +334,8 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
     bool any = false;
     uint32_t f = 0;
     bool td = false;
+    CPos start = cpos(p);
+    const CTok *mode_tok = NULL;
 
     memset(&c, 0, sizeof c);
     if (flags)
@@ -359,7 +367,12 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
         }
         if (ctok_is(t, "__attribute__") || ctok_is(t, "__attribute") ||
             ctok_is(t, "__declspec") || ctok_is(t, "_Alignas")) {
-            cparse_attributes(p);
+            uint32_t a = cparse_attributes(p);
+
+            if (a & ATTR_MODE) {
+                mode_tok = p->attr_mode;
+                any = true;
+            }
             continue;
         }
         if (ctok_is(t, "__restrict") || ctok_is(t, "__restrict__") ||
@@ -523,6 +536,12 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
         b->q = c.q;
         *base = b;
     }
+    if (!c.bad && mode_tok) {
+        const char *why = NULL;
+        CType *mt = cparse_mode_type(p, *base, mode_tok, &why);
+
+        *base = mt ? mt : cparse_mode_fail(p, 0, start, why);
+    }
     if (flags)
         *flags = f;
     if (is_typedef)
@@ -603,7 +622,9 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
             /* `(void)`: no parameters */
             uint32_t u = cparse_attributes(p);
 
-            (void)u;
+            if (u & ATTR_MODE)
+                cskip_add(p->u, CSK_ATTRIBUTE, 0,
+                          "a mode attribute on `void` is not modelled", cpos(p));
         } else {
             memset(&dr, 0, sizeof dr);
             dr.ty = b;
@@ -623,7 +644,22 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
             v[n].pos = dr.pos;
             n++;
         }
-        cparse_attributes(p);
+        {
+            uint32_t a = cparse_attributes(p);
+
+            if (a & ATTR_MODE) {
+                const char *why = NULL;
+                CType *mt = n ? cparse_mode_type(p, v[n - 1].ty, p->attr_mode, &why) : NULL;
+
+                if (n)
+                    v[n - 1].ty = mt ? mt
+                                     : cparse_mode_fail(p, v[n - 1].name, v[n - 1].pos, why);
+                else
+                    cskip_add(p->u, CSK_ATTRIBUTE, 0,
+                              "a mode attribute on a parameter with no type is not modelled",
+                              cpos(p));
+            }
+        }
         if (cparse_accept(p, ","))
             continue;
         break;
@@ -779,6 +815,12 @@ static CType *decl(CParse *p, CType *ty, CDeclr *out, bool abstract_ok, bool *ok
         if (cparse_at(p, "__attribute__") || cparse_at(p, "__attribute")) {
             attr = cparse_attributes(p);
 
+            if ((attr & ATTR_MODE) && ty) {
+                const char *why = NULL;
+                CType *mt = cparse_mode_type(p, ty, p->attr_mode, &why);
+
+                ty = mt ? mt : cparse_mode_fail(p, 0, cpos(p), why);
+            }
             if ((attr & ATTR_VECTOR) && ty) {
                 CType *v = ctype_new(p, CTY_VECTOR);
 
@@ -977,11 +1019,17 @@ CDecl *cparse_extern(CParse *p) {
     CDecl *first = NULL;
 
     while (at_attribute(p) || cparse_at(p, ";")) {
+        uint32_t a;
+
         if (cparse_at(p, ";")) {
             cparse_advance(p);
             return NULL;
         }
-        cparse_attributes(p);
+        a = cparse_attributes(p);
+        if (a & ATTR_MODE)
+            cskip_add(p->u, CSK_ATTRIBUTE, 0,
+                      "a mode attribute before the declaration specifiers is not modelled",
+                      cpos(p));
     }
     if (cparse_at(p, "_Static_assert") || cparse_at(p, "static_assert")) {
         cparse_static_assert(p);
@@ -1019,9 +1067,15 @@ CDecl *cparse_extern(CParse *p) {
         CDeclr dr;
         CDecl *d;
         uint64_t vflags = 0;
+        const CTok *mode = NULL;
 
-        while (at_attribute(p))
-            vflags |= cparse_attributes(p);
+        while (at_attribute(p)) {
+            uint32_t a = cparse_attributes(p);
+
+            if (a & ATTR_MODE)
+                mode = p->attr_mode;
+            vflags |= a;
+        }
         memset(&dr, 0, sizeof dr);
         dr.ty = base;
         if (!cparse_declarator(p, base, &dr, false)) {
@@ -1032,10 +1086,20 @@ CDecl *cparse_extern(CParse *p) {
             break;
         }
         while (at_attribute(p) || cparse_at(p, "__asm__") || cparse_at(p, "asm")) {
-            if (at_attribute(p))
-                vflags |= cparse_attributes(p);
-            else
+            if (at_attribute(p)) {
+                uint32_t a = cparse_attributes(p);
+
+                if (a & ATTR_MODE)
+                    mode = p->attr_mode;
+                vflags |= a;
+            } else
                 asm_label(p);
+        }
+        if (mode) {
+            const char *why = NULL;
+            CType *mt = cparse_mode_type(p, dr.ty, mode, &why);
+
+            dr.ty = mt ? mt : cparse_mode_fail(p, dr.name, dr.pos, why);
         }
         if (vflags & ATTR_VECTOR) {
             CType *v = ctype_new(p, CTY_VECTOR);

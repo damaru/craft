@@ -160,10 +160,16 @@ static void struct_body(CParse *p, CTag *tag) {
                 m->ty = dr.ty;
                 m->pos = dr.pos;
                 attr = cparse_attributes(p);
+                if (attr & ATTR_MODE) {
+                    const char *why = NULL;
+                    CType *mt = cparse_mode_type(p, m->ty, p->attr_mode, &why);
+
+                    m->ty = mt ? mt : cparse_mode_fail(p, dr.name, dr.pos, why);
+                }
                 if (attr & ATTR_VECTOR) {
                     CType *v = ctype_new(p, CTY_VECTOR);
 
-                    v->of = dr.ty;
+                    v->of = m->ty;
                     m->ty = v;
                     tag->has_vector = true;
                     cskip_add(p->u, CSK_VECTOR, dr.name,
@@ -261,7 +267,13 @@ static void enum_body(CParse *p, CTag *tag) {
         v->name = cparse_sym(p, cparse_peek(p, 0));
         v->pos = cpos(p);
         cparse_advance(p);
-        cparse_attributes(p);
+        {
+            uint32_t a = cparse_attributes(p);
+
+            if (a & ATTR_MODE)
+                cskip_add(p->u, CSK_ATTRIBUTE, v->name,
+                          "a mode attribute on an enumerator is not modelled", v->pos);
+        }
         enum_value(p, v, &prev, &have_prev);
         d = cdecl_add(p, CD_ENUM_CONST, v->pos);
         d->name = v->name;
