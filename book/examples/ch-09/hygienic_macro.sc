@@ -1,6 +1,6 @@
 unsafe fn print_i32(x: i32) -> void;
 
-comptime fn log_int(x: token) -> stmt {
+macro log_int(x: token) -> stmt {
     return quote {
         {
             const v: i32 = $x;

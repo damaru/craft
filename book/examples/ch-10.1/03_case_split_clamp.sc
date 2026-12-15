@@ -14,9 +14,7 @@ fn opposite(d: Dir) -> Dir {
     }
 }
 
-law opposite_involution(d: Dir) -> eq(Dir, opposite(opposite(d)), d) by proof;
-
-comptime fn opposite_involution(d: Dir) -> eq(Dir, opposite(opposite(d)), d) {
+theorem opposite_involution(d: Dir) -> eq(Dir, opposite(opposite(d)), d) {
     match d {
         Dir.North => { return refl(); }
         Dir.South => { return refl(); }
