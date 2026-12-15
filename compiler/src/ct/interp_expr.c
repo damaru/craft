@@ -619,6 +619,130 @@ int ct_eval_expr_want(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVa
     return eval_expr(cx, e, want, out);
 }
 
+/* `match` in compile-time code (ISS-661): evaluate the scrutinee once, then
+ * take the first arm whose pattern matches (ct_bind_pat binds the pattern's
+ * binders; a failed attempt's bindings are released) and whose guard holds,
+ * and evaluate that arm's body.  A block-bodied arm has no tail to read, so
+ * its value is the body's return if it returned, else void -- which is what a
+ * statement match discards anyway.  No matching arm is E601. */
+static int eval_match(CtCtx *cx, const HirExpr *e, const HirTy *want,
+                      const CtVal **out) {
+    const CtVal *scrut = NULL;
+    HirScope *saved = cx->block;
+
+    if (ct_eval_expr_ct(cx, e->a, &scrut))
+        return 1;
+    if (!scrut || scrut->k == CV_VOID) {
+        sema_diag(cx->sema, SEV_ERROR, 601, e->pos, 0,
+                  "a match needs a value to match on in compile-time code");
+        cx->trapping = true;
+        return 1;
+    }
+    for (uint32_t i = 0; i < e->narms; i++) {
+        const HirArm *arm = &e->arms[i];
+        uint32_t mark = ct_bind_mark(cx);
+        const CtVal *g = NULL;
+        int rc;
+
+        /* Probe the pattern under a catch: ct_bind_pat traps on a plain
+         * mismatch (it is the `let` binder, where a mismatch IS an error),
+         * but a match must fall through to the next arm.  The catch turns
+         * that trap into data -- no diagnostic is recorded -- but ct_catch_end
+         * also rolls the binding stack back to the catch mark, which would
+         * undo a SUCCESSFUL probe's pattern bindings (a guard or body that
+         * reads the bound name then has no value).  So: on success, re-bind
+         * the pattern for real; on failure, the rollback has already left
+         * nothing behind and the next arm is tried.  A diagnostic the catch
+         * cannot absorb (fuel, depth) still aborts. */
+        if (arm->pat) {
+            int mrc;
+
+            if (!ct_catch_begin(cx))
+                return 1;
+            mrc = ct_bind_pat(cx, arm->pat, scrut);
+            if (ct_catch_end(cx, mrc) < 0)
+                return 1;
+            if (mrc) {
+                ct_bind_release(cx, mark);
+                continue;
+            }
+            if (ct_bind_pat(cx, arm->pat, scrut)) {
+                ct_bind_release(cx, mark);
+                return 1;
+            }
+        }
+        if (arm->guard) {
+            if (arm->scope)
+                cx->block = arm->scope;
+            rc = ct_eval_expr_ct(cx, arm->guard, &g);
+            cx->block = saved;
+            if (rc) {
+                ct_bind_release(cx, mark);
+                return 1;
+            }
+            if (!g || g->k != CV_BOOL || !g->as.b) {
+                ct_bind_release(cx, mark);
+                continue;
+            }
+        }
+        if (!arm->body) {
+            ct_bind_release(cx, mark);
+            *out = ctv_new(cx, CV_VOID);
+            return 0;
+        }
+        if (arm->body->kind == HX_BLOCK) {
+            const CtVal *t = NULL;
+
+            if (arm->scope)
+                cx->block = arm->scope;
+            rc = ct_eval_block_ct(cx, arm->body->block);
+            cx->block = saved;
+            if (rc) {
+                ct_bind_release(cx, mark);
+                return 1;
+            }
+            if (cx->returned) {
+                const CtVal *r = cx->ret;
+
+                ct_bind_release(cx, mark);
+                *out = r;
+                return 0;
+            }
+            if (cx->broke || cx->continued) {
+                ct_bind_release(cx, mark);
+                *out = ctv_new(cx, CV_VOID);
+                return 0;
+            }
+            if (arm->body->block && arm->body->block->tail) {
+                if (arm->scope)
+                    cx->block = arm->scope;
+                rc = eval_expr(cx, arm->body->block->tail, want, &t);
+                cx->block = saved;
+                if (rc) {
+                    ct_bind_release(cx, mark);
+                    return 1;
+                }
+                ct_bind_release(cx, mark);
+                *out = t;
+                return 0;
+            }
+            ct_bind_release(cx, mark);
+            *out = ctv_new(cx, CV_VOID);
+            return 0;
+        }
+        if (arm->scope)
+            cx->block = arm->scope;
+        rc = eval_expr(cx, arm->body, want, out);
+        cx->block = saved;
+        ct_bind_release(cx, mark);
+        return rc;
+    }
+    sema_diag(cx->sema, SEV_ERROR, 601, e->pos, 0,
+              "no match arm matched in compile-time code");
+    cx->trapping = true;
+    return 1;
+}
+
 static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out) {
     if (!e) {
         *out = NULL;
@@ -1034,6 +1158,56 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         *out = &a->as.arr.v[k];
         return 0;
     }
+    case HX_SLICEOP: {
+        /* `base[lo..hi]`: a sub-slice sharing the base's elements.  An
+         * omitted low bound is 0 and an omitted high bound is the base
+         * length (`..` starts at 0, `lo..` ends at the length, and `..=hi`
+         * makes the upper bound exclusive with hi + 1 -- the same reading
+         * emit_index_expr.c's view gives).  The result is a CV_SLICE over
+         * the base's element array, so the CT `for` walks it like any
+         * other slice (ISS-661). */
+        const CtVal *a = NULL, *lov = NULL, *hiv = NULL;
+        CtVal *r;
+        int64_t lo = 0, hi;
+        bool incl = e->ast && (e->ast->flags & NF_INCL);
+
+        if (ct_eval_expr_ct(cx, e->a, &a))
+            return 1;
+        if (!a || (a->k != CV_ARRAY && a->k != CV_SLICE && a->k != CV_TUPLE)) {
+            ct_trap(cx, 601, e->pos, "a range index needs an array or slice in compile-time code");
+            return 1;
+        }
+        if (e->b && ct_eval_expr_ct(cx, e->b, &lov))
+            return 1;
+        if (e->c && ct_eval_expr_ct(cx, e->c, &hiv))
+            return 1;
+        if (lov) {
+            if (lov->k != CV_INT) {
+                ct_trap(cx, 601, e->pos, "a range index bound must be an integer");
+                return 1;
+            }
+            lo = lov->as.i;
+        }
+        hi = (int64_t)a->as.arr.n;
+        if (hiv) {
+            if (hiv->k != CV_INT) {
+                ct_trap(cx, 601, e->pos, "a range index bound must be an integer");
+                return 1;
+            }
+            hi = incl ? hiv->as.i + 1 : hiv->as.i;
+        }
+        if (lo < 0 || hi < lo || (size_t)hi > a->as.arr.n) {
+            ct_trap(cx, 601, e->pos, "range index %lld..%lld out of bounds (len %llu)",
+                    (long long)lo, (long long)hi,
+                    (unsigned long long)a->as.arr.n);
+            return 1;
+        }
+        r = ctv_new(cx, CV_SLICE);
+        r->as.arr.v = a->as.arr.v ? a->as.arr.v + lo : NULL;
+        r->as.arr.n = (size_t)(hi - lo);
+        *out = r;
+        return 0;
+    }
     case HX_IF: {
         const CtVal *c;
 
@@ -1138,6 +1312,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         *out = ctv_int(cx, (int64_t)n, 64, false);
         return 0;
     }
+    case HX_MATCH:
+        return eval_match(cx, e, want, out);
     case HX_ERR:
         /* The build already diagnosed this node -- an unresolved name, a
            rejected operand -- and replaced it with HX_ERR.  Evaluating it
