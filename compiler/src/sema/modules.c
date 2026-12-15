@@ -8,6 +8,7 @@
 #include "interface.h"
 #include "sci_doc.h"
 #include "scope.h"
+#include "iface_inline.h"
 #include "syntax/parser.h"
 #include "syntax/ast.h"
 
@@ -253,6 +254,11 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
                 m->unit->provided = true;
         }
         exp = exports_from_sci(s, m, sci);
+        /* M4b B32: bodies read from the unit's `@inline` section were queued
+           by `sci_read` (it gets no Module); now that `exports_from_sci` has
+           built the stubs, link them onto `as.fn.body` before the importing
+           unit is resolved or checked. */
+        (void)iface_inline_attach(s, m);
     }
 
     r = arena_alloc(s->arena, sizeof *r);

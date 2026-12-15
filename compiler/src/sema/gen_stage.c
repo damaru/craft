@@ -7,6 +7,7 @@
 #include "sema/modules.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
+#include "sema/iface_inline.h"
 
 /* M4b B03: the `generics` SemaPlugin, the session's GenCtx and the stage entry.
 
@@ -152,6 +153,11 @@ static void gen_install(Sema *s) {
        too) is idempotent. */
     if (gen_hooks_install(st->g))
         (void)sat_host_install(st->g);
+    /* M4b B32: register the `@inline` interface section with M2's registry.
+       Registration is idempotent, so a session installs it once and a test
+       may call it too; no interface is written while gen_check_unit is a
+       stub, so existing `.sci` files stay byte-identical. */
+    (void)iface_inline_register();
 
     for (i = 0; i < nstage; i++)
         if (stage_table[i] && stage_table[i]->s == s) {
