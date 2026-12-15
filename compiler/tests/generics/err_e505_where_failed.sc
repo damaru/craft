@@ -1,5 +1,4 @@
-// expect: E505 line 1
-// skip: M4b defect: a generic satisfaction's own type parameter is unresolved (E200) in its argument list
+// expect: E505 line 19
 // q: Q156
 // A candidate satisfaction whose `where` fails gives E505 naming the failing
 // clause: `Has(Vec(P))` matches `satisfy(T) Has(Vec(T)) where Ord(T)` but P

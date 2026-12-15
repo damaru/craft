@@ -26,10 +26,11 @@
        `as.law { gen, prop, mode }`.
 
    One M2 asymmetry M4b's collect pass must know about: for a unit read from
-   source, M2 fills only `as.sat.req`, `as.sat.args` and `as.law.prop` /
-   `as.law.mode` (hir_build_item.c); `as.req.gen/ops/laws`, `as.sat.gen/ops/laws`
-   and `as.law.gen` are filled by the .sci reader (exports.c: fill_req/fill_law)
-   when a declaration is imported, and stay empty for the unit being compiled.
+   source, M2 fills `as.sat.gen`, `as.sat.req`, `as.sat.args` and
+   `as.law.prop` / `as.law.mode` (hir_build_item.c); `as.req.gen/ops/laws`,
+   `as.sat.ops/laws` and `as.law.gen` are filled by the .sci reader
+   (exports.c: fill_req/fill_law) when a declaration is imported, and stay
+   empty for the unit being compiled.
    `genh_has_ast` says which case a declaration is: a source declaration has
    `HirDef.ast` (M1's `Node`: NK_REQUIREMENT, NK_SATISFY, NK_LAW, NK_CONST,
    NK_SAT_LAW, NK_SAT_CONTRACT) and collect_* reads that; an imported one has

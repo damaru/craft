@@ -272,13 +272,80 @@ static bool hk_type_kind(DefKind k) {
     }
 }
 
+/* A type in expression form: a type name (`P`, `ref`), a type argument node
+   (`HX_TYPE`), or an applied type `Vec(P)` that the parser read as a call of
+   the type constructor. */
 static bool hk_is_type_expr(const HirExpr *a) {
+    uint32_t i;
+
     if (!a)
         return false;
     if (a->kind == HX_TYPE)
         return true;
+    if (a->kind == HX_CALL) {
+        if (!a->list.n || !a->a || (a->a->kind != HX_DEF && a->a->kind != HX_QUAL) ||
+            !a->a->def || !hk_type_kind(a->a->def->kind))
+            return false;
+        for (i = 0; i < a->list.n; i++)
+            if (!hk_is_type_expr(a->list.v[i]))
+                return false;
+        return true;
+    }
     return (a->kind == HX_DEF || a->kind == HX_QUAL) && a->def &&
            hk_type_kind(a->def->kind);
+}
+
+/* The HirTy of a type in expression form, for ty_elab.  A call-shaped type
+   application `Vec(P)` becomes `HT_NAME Vec [P]`. */
+static HirTy *hk_hty_of_expr(Tc *tc, const HirExpr *a, int depth) {
+    HirTy *ht;
+    uint32_t i;
+
+    if (!a || !tc || !tc->sema || depth > 32)
+        return NULL;
+    if (a->kind == HX_TYPE)
+        return a->tyarg;
+    if (a->kind != HX_CALL) {
+        if ((a->kind != HX_DEF && a->kind != HX_QUAL) || !a->def ||
+            !hk_type_kind(a->def->kind))
+            return NULL;
+        ht = hty_new(tc->sema, HT_NAME, a->pos);
+        if (ht)
+            ht->def = a->def;
+        return ht;
+    }
+    if (!hk_is_type_expr(a->a) || !a->a->def || !a->list.n)
+        return NULL;
+    ht = hty_new(tc->sema, HT_NAME, a->pos);
+    if (!ht)
+        return NULL;
+    ht->def = a->a->def;
+    ht->args.v = arena_alloc(tc->sema->arena, (size_t)a->list.n * sizeof *ht->args.v);
+    for (i = 0; i < a->list.n; i++) {
+        HirTy *k = hk_hty_of_expr(tc, a->list.v[i], depth + 1);
+
+        if (!k)
+            return NULL;
+        ht->args.v[ht->args.n++] = k;
+    }
+    return ht;
+}
+
+/* The verifier requires every reachable expression to carry a type; the
+   operands of a type applied as an explicit type argument are type syntax,
+   not values, so they get the same error type a bare `HX_TYPE` does. */
+static void hk_type_child_tys(Tc *tc, HirExpr *a) {
+    uint32_t i;
+
+    if (!a)
+        return;
+    if (a->kind == HX_CALL) {
+        hk_type_child_tys(tc, a->a);
+        for (i = 0; i < a->list.n; i++)
+            hk_type_child_tys(tc, a->list.v[i]);
+    }
+    if (!a->ty)
+        a->ty = ty_err(tc->tctx);
 }
 
 static const Type *hk_elab_type_arg(Tc *tc, HirExpr *a) {
@@ -288,6 +355,15 @@ static const Type *hk_elab_type_arg(Tc *tc, HirExpr *a) {
         return NULL;
     if (a->kind == HX_TYPE)
         return a->tyarg ? ty_elab(tc, a->tyarg, TYOF_LOCAL) : NULL;
+    if (a->kind == HX_CALL) {
+        ht = hk_hty_of_expr(tc, a, 0);
+        if (!ht)
+            return NULL;
+        hk_type_child_tys(tc, a->a);
+        for (uint32_t i = 0; i < a->list.n; i++)
+            hk_type_child_tys(tc, a->list.v[i]);
+        return ty_elab(tc, ht, TYOF_LOCAL);
+    }
     if (a->kind != HX_DEF && a->kind != HX_QUAL)
         return NULL;
     if (!a->def || !hk_type_kind(a->def->kind))

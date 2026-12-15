@@ -36,6 +36,7 @@ static const HirDefs *gens_of(const HirDef *d) {
     case DK_CTFN:
     case DK_METHOD:
     case DK_FOREIGN_FN: return &d->as.fn.gen.params;
+    case DK_SATISFY: return &d->as.sat.gen.params;
     default:        return NULL;
     }
 }

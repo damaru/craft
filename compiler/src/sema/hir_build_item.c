@@ -272,9 +272,30 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         return declare(s, sc, d);
     case NK_SATISFY: {
         ResolvedPath rp;
+        HirScope *sat_scope = scope_new(s, sc, 2);
 
         d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);
         d->ast = n;
+        /* The satisfaction's own parameters are in scope for its argument
+           list: `satisfy(T: type) Has(Vec(T))` resolves T to the
+           satisfaction's parameter, not a unit name. */
+        if (n->a && n->a->kind == NK_GENERICS && n->a->list.n) {
+            uint32_t ng = n->a->list.n;
+
+            d->as.sat.gen.params.v = arena_alloc(s->arena, ng * sizeof *d->as.sat.gen.params.v);
+            for (uint32_t i = 0; i < ng; i++) {
+                const Node *gp = n->a->list.v[i];
+                HirDef *gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM
+                                        : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
+                                      gp->name, node_pos(gp), sc->unit);
+
+                gd->parent = d;
+                if (gp->a)
+                    gd->as.local.ty = hir_type(s, sat_scope, gp->a);
+                scope_declare(sat_scope, gd);
+                d->as.sat.gen.params.v[d->as.sat.gen.params.n++] = gd;
+            }
+        }
         if (n->c) {
             const Node *pth = n->c;
 
@@ -297,7 +318,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
             uint32_t k = 0;
 
             for (uint32_t i = 0; i < n->list.n; i++) {
-                HirTy *t = hir_type(s, sc, n->list.v[i]);
+                HirTy *t = hir_type(s, sat_scope, n->list.v[i]);
 
                 if (t)
                     v[k++] = t;

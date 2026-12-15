@@ -16,9 +16,11 @@
    because an implied bound of S holds only inside S's own methods and in
    satisfactions whose first argument is S(params) (Q156).  A holder type
    propagates the constraint through its fields: `wf_check_unit` checks the
-   fields and variant payloads of every declaration in the unit with the
-   declaration's own environment, and `wf_note`/`wf_drain` are the queued
-   form for expression sites and bodies after collection (Key decision 7).
+   fields and variant payloads of every declaration in the unit, and the
+   parameter and result types of every declared function, method and foreign
+   function, each with the declaration's own environment (a method of `S`
+   carries `S`'s implied bounds); `wf_note`/`wf_drain` are the queued form
+   for expression sites and bodies after collection (Key decision 7).
 
    An instantiation of a generic union is additionally checked against the
    untagged-union field rules of generics.md §3; a violating field is E505
@@ -558,34 +560,78 @@ static uint32_t check_fields(GenCtx *g, const HirDef *d, const Env *e) {
     return errs;
 }
 
+/* The written parameter and result types of one declared function, method or
+   foreign function, checked with the declaration's own environment (Q156).
+   The environment of a method of `S` carries `S`'s implied bounds, so
+   `fn Cell(T: type).get(self: ref(Cell(T)))` needs no restated `where`,
+   while an arbitrary function naming `Cell(T)` does. */
+static uint32_t check_sig(GenCtx *g, const HirDef *d, const Env *e) {
+    uint32_t errs = 0;
+    uint32_t i;
+
+    for (i = 0; i < d->as.fn.params.n; i++) {
+        const HirDef *p = d->as.fn.params.v[i];
+        const HirTy *pt;
+        const Type *ty;
+
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        pt = p->as.local.ty;
+        ty = p->ty ? p->ty : (pt ? pt->ty : NULL);
+        if (ty)
+            errs += wf_check(g, e, ty, pt ? pt->pos : p->pos, WF_SIGNATURE);
+    }
+    if (d->as.fn.ret && d->as.fn.ret->ty)
+        errs += wf_check(g, e, d->as.fn.ret->ty, d->as.fn.ret->pos, WF_SIGNATURE);
+    return errs;
+}
+
+static uint32_t check_sig_decl(GenCtx *g, const HirDef *d) {
+    Env *e = gen_body_env(g, genh_decl(d));   /* the declaration's own where + implied */
+
+    return check_sig(g, d, e);
+}
+
+/* A private declaration is in both `items` and `hidden`; its signature is
+   checked once, in the `items` pass. */
+static bool in_items(const HirUnit *hu, const HirDef *d) {
+    uint32_t i;
+
+    for (i = 0; i < hu->items.n; i++)
+        if (hu->items.v[i] == d)
+            return true;
+    return false;
+}
+
 uint32_t wf_check_unit(GenCtx *g, Unit u) {
     const HirUnit *hu = genh_unit(u);
     uint32_t errs = 0;
     uint32_t i;
+    uint32_t pass;
 
     if (!g || !g->tc || !hu)
         return 0;
-    for (i = 0; i < hu->items.n; i++) {
-        const HirDef *d = hu->items.v[i];
-        const Generics *gen;
-        Env *e;
+    for (pass = 0; pass < 2; pass++) {
+        const HirDefs *ds = pass == 0 ? &hu->items : &hu->hidden;
 
-        if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM))
-            continue;
-        gen = gen_of(g, genh_decl(d));
-        e = env_new(g, gen);
-        errs += check_fields(g, d, e);
-    }
-    for (i = 0; i < hu->hidden.n; i++) {
-        const HirDef *d = hu->hidden.v[i];
-        const Generics *gen;
-        Env *e;
+        for (i = 0; i < ds->n; i++) {
+            const HirDef *d = ds->v[i];
+            const Generics *gen;
+            Env *e;
 
-        if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM))
-            continue;
-        gen = gen_of(g, genh_decl(d));
-        e = env_new(g, gen);
-        errs += check_fields(g, d, e);
+            if (!d)
+                continue;
+            if (d->kind == DK_FN || d->kind == DK_METHOD || d->kind == DK_FOREIGN_FN) {
+                if (pass == 0 || !in_items(hu, d))
+                    errs += check_sig_decl(g, d);
+                continue;
+            }
+            if (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM)
+                continue;
+            gen = gen_of(g, genh_decl(d));
+            e = env_new(g, gen);
+            errs += check_fields(g, d, e);
+        }
     }
     return errs;
 }

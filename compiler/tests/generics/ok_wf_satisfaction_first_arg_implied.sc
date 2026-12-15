@@ -1,5 +1,4 @@
 // q: Q156
-// skip: M4b defect: a generic satisfaction's own type parameter is unresolved (E200) in its argument list
 // Implied bounds hold in a satisfaction whose first argument is `S(params)`:
 // the `where Copy(T)` of `Cell(T)` is available inside the satisfaction.
 requirement Has(T: type) { }
