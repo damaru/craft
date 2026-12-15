@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "base/diag_int.h"
+#include "base/codes.h"
 #include "sema/sema.h"
 
 /* Core HIR builders (the only producers of the HK_* nodes), the zonk pass
@@ -130,6 +131,8 @@ HirExpr *hir_mk_loop_break(Sema *s, Pos pos, HirDef *label, const Type *ty) {
 typedef struct Visit {
     TyCtx *tc;              /* non-NULL: zonk every type in place */
     const Diags *d;         /* non-NULL: verify the checked body */
+    const TyVar **seen;     /* verify pass: scheme variables already reported */
+    uint32_t nseen, cseen;
 } Visit;
 
 static void walk_expr(Visit *v, HirExpr *e);
@@ -246,7 +249,69 @@ static bool sugar_expr_kind(uint32_t k) {
 }
 
 
+/* Every free inference variable still in a type after inference.  `found`
+   says one was seen, `other` that one of them is not a signature scheme
+   variable (a bug the internal-error path still owns). */
+static void free_vars(const Type *t, bool *found, bool *other) {
+    t = ty_prune(t);
+    if (!t)
+        return;
+    if (t->kind == TY_VAR) {
+        if (t->var && !t->var->bound) {
+            *found = true;
+            if (!t->var->scheme)
+                *other = true;
+        }
+        return;
+    }
+    if (!(t->flags & TF_HAS_VAR))
+        return;
+    free_vars(t->elem, found, other);
+    for (uint32_t i = 0; t->kids && i < t->n; i++)
+        free_vars(t->kids[i], found, other);
+}
+
+/* A generalized scheme variable still free in an expression type is a
+   signature hole or omitted type the body never solved (sig.c's
+   prep_holes/mk_scheme create these, deliberately outside Infer's
+   report_vars).  It is a hole the programmer must annotate, not an internal
+   error: report E311 at the variable's origin, once per variable (ISS-204). */
+static void report_scheme_vars(Visit *v, const Type *t, Pos at) {
+    const TyVar *tv;
+    Pos p;
+    uint32_t i;
+
+    t = ty_prune(t);
+    if (!t)
+        return;
+    if (t->kind == TY_VAR) {
+        if (!t->var || t->var->bound || !t->var->scheme)
+            return;
+        tv = t->var;
+        for (i = 0; i < v->nseen; i++)
+            if (v->seen[i] == tv)
+                return;
+        if (v->nseen == v->cseen) {
+            v->cseen = v->cseen ? v->cseen * 2 : 8;
+            v->seen = xrealloc(v->seen, v->cseen * sizeof *v->seen);
+        }
+        v->seen[v->nseen++] = tv;
+        p = (tv->origin.file || tv->origin.off) ? tv->origin : at;
+        if (v->d)
+            diag_add((Diags *)(void *)v->d, SEV_ERROR, E_311, p,
+                     "type cannot be inferred; add a type annotation");
+        return;
+    }
+    if (!(t->flags & TF_HAS_VAR))
+        return;
+    report_scheme_vars(v, t->elem, at);
+    for (i = 0; t->kids && i < t->n; i++)
+        report_scheme_vars(v, t->kids[i], at);
+}
+
 static void verify_expr(Visit *v, HirExpr *e) {
+    bool found = false, other = false;
+
     if (sugar_expr_kind(e->kind)) {
         ice(v->d, e->pos, "surface sugar kind %u survived typing", (unsigned)e->kind);
         return;
@@ -255,9 +320,14 @@ static void verify_expr(Visit *v, HirExpr *e) {
        TF_HAS_PARAM is not checked here: a generic declaration legitimately
        mentions its parameters, and a use-site leak is tracked separately. */
     if (e->ty && e->kind != HX_ERR && e->ty->kind != TY_ERR &&
-        (e->ty->flags & TF_HAS_VAR))
-        ice(v->d, e->pos, "expression kind %u has a non-ground type (flags %u)",
-            (unsigned)e->kind, (unsigned)e->ty->flags);
+        (e->ty->flags & TF_HAS_VAR)) {
+        free_vars(e->ty, &found, &other);
+        if (found && !other)
+            report_scheme_vars(v, e->ty, e->pos);
+        else
+            ice(v->d, e->pos, "expression kind %u has a non-ground type (flags %u)",
+                (unsigned)e->kind, (unsigned)e->ty->flags);
+    }
 }
 
 static void walk_expr(Visit *v, HirExpr *e) {
@@ -394,7 +464,7 @@ static void walk_item(Visit *v, HirDef *d) {
 }
 
 void hir_zonk(TyCtx *tc, struct HirUnit *u) {
-    Visit v = { tc, NULL };
+    Visit v = { tc, NULL, NULL, 0, 0 };
 
     if (!tc || !u)
         return;
@@ -417,7 +487,7 @@ static bool diags_have_error(const Diags *d) {
 }
 
 void hir_verify_core(struct HirUnit *u, const Diags *d) {
-    Visit v = { NULL, d };
+    Visit v = { NULL, d, NULL, 0, 0 };
 
     if (!u || diags_have_error(d))
         return;
@@ -425,4 +495,5 @@ void hir_verify_core(struct HirUnit *u, const Diags *d) {
         walk_item(&v, u->items.v[i]);
     for (uint32_t i = 0; i < u->hidden.n; i++)
         walk_item(&v, u->hidden.v[i]);
+    free(v.seen);
 }

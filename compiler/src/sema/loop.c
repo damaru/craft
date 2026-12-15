@@ -20,11 +20,10 @@
        for source labels; a label that does arrive (e.g. from
        hir_mk_loop_break) is accepted without a target check, because Tc has
        no label stack.
-   A loop with a literal `true` condition and no reachable `break` diverges;
-   the result is marked in st->flags2 with M3's private bit, but no consumer
-   reads it yet (stmt.c's block-divergence query predates loop typing). */
-
-#define F2_LOOP_DIVERGES (1u << 31)     /* HirStmt.flags2, owned by M3 */
+   A loop with the literal `true` condition and no `break` that targets it
+   has no exit edge (spec/borrow-checker.md §10.3); tc_loop_diverges answers
+   that for the block-divergence predicates of stmt.c, ctl_if.c, match.c and
+   sugar_or.c. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -51,36 +50,175 @@ static void check_body(Tc *tc, HirBlock *b) {
 
 /* ---- divergence ---- */
 
-static bool block_breaks(const HirBlock *b);
-
-static bool stmt_breaks(const HirStmt *st) {
-    if (!st)
-        return false;
-    if (st->kind == HS_BREAK)
-        return true;
-    /* A break in a nested loop belongs to that loop, not to the outer one. */
-    if (st->kind == HS_WHILE || st->kind == HS_FOR)
-        return false;
-    if (block_breaks(st->then) || block_breaks(st->els))
-        return true;
-    if (st->kids)
-        for (uint32_t i = 0; i < st->kids->n; i++)
-            if (stmt_breaks(st->kids->v[i]))
-                return true;
-    return false;
+static bool cond_true(const HirExpr *e) {
+    return e && e->kind == HX_BOOL && e->lit.u.b;
 }
 
-static bool block_breaks(const HirBlock *b) {
-    if (!b)
+/* spec/borrow-checker.md §10.3: "A `while` with the literal condition `true`
+   and no `break` that targets it has no exit edge."  §6.3 relies on the same
+   fact for a `diverges` function.  §8.2's block rule ("a block whose every
+   path ends in `return`, `break`, `continue`, or a diverging call may stand
+   in value position without a tail") is about paths that reach the end of
+   the block: with no exit edge, such a loop as the last statement has no
+   path that reaches the end (ISS-197).  A `for` with no condition, or the
+   literal `true`, is the same shape (§8.5: an absent condition is `true`).
+
+   "targets it" is the difficulty.  An unlabelled `break` leaves the
+   innermost enclosing loop, so inside a nested loop it binds to the inner
+   one; a labelled `break L;` leaves whichever loop carries label L, even
+   from inside a nested loop.  A loop does not store its own label
+   (NK_LABEL builds an HS_LABEL wrapper whose `then` block holds the loop),
+   so this resolver follows the label chain and collects every label on it.
+   A `continue` does not leave the loop and is not counted.
+
+   Called for an HS_WHILE, HS_FOR or HS_LABEL statement.  Returns 1 for a
+   loop with no exit edge, 0 for a loop that has one, and -1 when the label
+   chain (if any) does not end in a loop, so a caller looking through a
+   label for a non-loop can fall back to its own rule. */
+
+typedef struct BreakScan {
+    const HirDef *const *labels;    /* labels of the loop under test */
+    uint32_t nlabels;
+    bool found;                     /* a break that targets it exists */
+} BreakScan;
+
+static bool break_names_loop(const BreakScan *s, const HirDef *lab) {
+    uint32_t i;
+
+    if (!lab)
         return false;
-    for (uint32_t i = 0; i < b->stmts.n; i++)
-        if (stmt_breaks(b->stmts.v[i]))
+    for (i = 0; i < s->nlabels; i++)
+        if (s->labels[i] == lab)
             return true;
     return false;
 }
 
-static bool cond_true(const HirExpr *e) {
-    return e && e->kind == HX_BOOL && e->lit.u.b;
+static void bscan_stmt(BreakScan *s, const HirStmt *st, bool nested);
+static void bscan_expr(BreakScan *s, const HirExpr *e, bool nested);
+
+static void bscan_block(BreakScan *s, const HirBlock *b, bool nested) {
+    uint32_t i;
+
+    if (!b || s->found)
+        return;
+    for (i = 0; i < b->stmts.n && !s->found; i++)
+        bscan_stmt(s, b->stmts.v[i], nested);
+    bscan_expr(s, b->tail, nested);
+}
+
+static void bscan_stmt(BreakScan *s, const HirStmt *st, bool nested) {
+    uint32_t i;
+
+    if (!st || s->found)
+        return;
+    if (st->kind == HS_BREAK) {
+        /* A labelled break targets the loop that carries the label; an
+           unlabelled one targets the innermost enclosing loop, which is the
+           tested one only when no nested loop has been entered. */
+        if (st->def)
+            s->found = break_names_loop(s, st->def);
+        else if (!nested)
+            s->found = true;
+        return;
+    }
+    if (st->kind == HS_WHILE || st->kind == HS_FOR) {
+        /* Nested loop: an unlabelled break inside belongs to it. */
+        bscan_expr(s, st->e, true);
+        if (st->kind == HS_FOR && !(st->ast && st->ast->kind == NK_FOR_IN)) {
+            bscan_stmt(s, (const HirStmt *)(const void *)st->init, true);
+            bscan_stmt(s, st->step, true);
+        }
+        bscan_block(s, st->then, true);
+        for (i = 0; st->kids && i < st->kids->n && !s->found; i++)
+            bscan_stmt(s, st->kids->v[i], true);
+        return;
+    }
+    /* HS_FOR's init is a HirStmt and was handled above; everywhere else
+       init is an expression (a `let` initializer or an assignment). */
+    bscan_expr(s, st->init, nested);
+    bscan_expr(s, st->e, nested);
+    bscan_block(s, st->then, nested);
+    bscan_block(s, st->els, nested);
+    for (i = 0; st->kids && i < st->kids->n && !s->found; i++)
+        bscan_stmt(s, st->kids->v[i], nested);
+}
+
+static void bscan_expr(BreakScan *s, const HirExpr *e, bool nested) {
+    const HirCore *c;
+    uint32_t i;
+
+    if (!e || s->found)
+        return;
+    /* A closure body is another function's scope: a break there is outside
+       every loop (and already reported E300), so it does not exit this one. */
+    if (e->kind == HX_CLOSURE)
+        return;
+    bscan_expr(s, e->a, nested);
+    bscan_expr(s, e->b, nested);
+    bscan_expr(s, e->c, nested);
+    for (i = 0; i < e->list.n && !s->found; i++)
+        bscan_expr(s, e->list.v[i], nested);
+    bscan_block(s, e->block, nested);
+    for (i = 0; i < e->narms && !s->found; i++) {
+        bscan_expr(s, e->arms[i].guard, nested);
+        bscan_expr(s, e->arms[i].body, nested);
+    }
+    c = hir_core(e);
+    if (!c || s->found)
+        return;
+    switch (c->kind) {
+    case HK_REQCALL:
+        for (i = 0; i < c->u.reqcall.args.n && !s->found; i++)
+            bscan_expr(s, c->u.reqcall.args.v[i], nested);
+        break;
+    case HK_INDEX_BI:
+        bscan_expr(s, c->u.index.key, nested);
+        break;
+    case HK_VIEW:
+        bscan_expr(s, c->u.view.lo, nested);
+        bscan_expr(s, c->u.view.hi, nested);
+        break;
+    default:
+        break;
+    }
+}
+
+int tc_loop_diverges(const HirStmt *st, const HirDef *label) {
+    const HirDef *labels[8];
+    uint32_t n = 0;
+    BreakScan s;
+
+    if (!st)
+        return -1;
+    if (label && n < 8)
+        labels[n++] = label;
+    while (st && st->kind == HS_LABEL) {
+        if (st->def && n < 8)
+            labels[n++] = st->def;
+        st = (st->then && st->then->stmts.n == 1) ? st->then->stmts.v[0] : NULL;
+    }
+    if (!st)
+        return -1;
+    if (st->kind == HS_WHILE) {
+        if (!cond_true(st->e))
+            return 0;
+    } else if (st->kind == HS_FOR) {
+        if (st->ast && st->ast->kind == NK_FOR_IN)
+            return 0;                  /* the iterator rewrite has a break */
+        if (st->e && !cond_true(st->e))
+            return 0;
+    } else {
+        return -1;
+    }
+    s.labels = labels;
+    s.nlabels = n;
+    s.found = false;
+    if (st->kind == HS_FOR) {
+        bscan_stmt(&s, (const HirStmt *)(const void *)st->init, false);
+        bscan_stmt(&s, st->step, false);
+    }
+    bscan_block(&s, st->then, false);
+    return s.found ? 0 : 1;
 }
 
 /* ---- while ---- */
@@ -94,8 +232,6 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
         (void)tc_err(tc, st->pos, E_399, "while without a condition");
     } else {
         cond_check(tc, st->e, "while");
-        if (cond_true(st->e) && !block_breaks(st->then))
-            st->flags2 |= F2_LOOP_DIVERGES;
     }
 
     check_body(tc, st->then);
@@ -126,8 +262,6 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
             cond_check(tc, st->e, "for");
         if (st->step)
             (void)check_stmt(tc, st->step, NULL);
-        if ((!st->e || cond_true(st->e)) && !block_breaks(st->then))
-            st->flags2 |= F2_LOOP_DIVERGES;
     }
 
     check_body(tc, st->then);

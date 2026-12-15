@@ -31,6 +31,9 @@ static bool call_diverges(Tc *tc, const HirExpr *e) {
     return tc_expr_diverges(tc, e);
 }
 
+/* loop.c's answer for a loop or a label chain around one (§10.3). */
+int tc_loop_diverges(const HirStmt *st, const HirDef *label);
+
 static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     if (!st)
         return false;
@@ -48,6 +51,14 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_BLOCK:
     case HS_UNSAFE:
         return block_diverges(tc, st->then);
+    case HS_LABEL: {
+        int d = tc_loop_diverges(st, NULL);
+
+        return d >= 0 ? d != 0 : block_diverges(tc, st->then);
+    }
+    case HS_WHILE:
+    case HS_FOR:
+        return tc_loop_diverges(st, NULL) > 0;
     case HS_MATCH:
         /* hir_build_stmt keeps the match expression in st->e. */
         return expr_diverges(tc, st->e);

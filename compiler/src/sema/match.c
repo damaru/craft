@@ -26,6 +26,10 @@ static bool has_err(const Type *t) {
    both diverge. */
 static bool stmt_diverges(Tc *tc, const HirStmt *st);
 
+/* loop.c's answer for a loop or a label chain around one (§10.3), tri-state:
+   1 = no exit edge, 0 = has one, -1 = not a loop. */
+int tc_loop_diverges(const HirStmt *st, const HirDef *label);
+
 static bool block_diverges(Tc *tc, const HirBlock *b) {
     return b && b->stmts.n && stmt_diverges(tc, b->stmts.v[b->stmts.n - 1]);
 }
@@ -67,7 +71,16 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_EXPR:
         return expr_diverges(tc, st->e);
     case HS_BLOCK:
+    case HS_UNSAFE:
         return block_diverges(tc, st->then);
+    case HS_LABEL: {
+        int d = tc_loop_diverges(st, NULL);
+
+        return d >= 0 ? d != 0 : block_diverges(tc, st->then);
+    }
+    case HS_WHILE:
+    case HS_FOR:
+        return tc_loop_diverges(st, NULL) > 0;
     case HS_IF:
         return st->els && block_diverges(tc, st->then) &&
                block_diverges(tc, st->els);

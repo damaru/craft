@@ -210,6 +210,10 @@ static void mark_read_use(Tc *tc, HirExpr *e) {
 static bool block_diverges(Tc *tc, const HirBlock *b);
 static bool expr_diverges(Tc *tc, const HirExpr *e);
 
+/* loop.c's answer for a loop or a label chain around one (§10.3), tri-state:
+   1 = no exit edge, 0 = has one, -1 = not a loop. */
+int tc_loop_diverges(const HirStmt *st, const HirDef *label);
+
 static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     if (!st)
         return false;
@@ -227,6 +231,14 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_BLOCK:
     case HS_UNSAFE:
         return block_diverges(tc, st->then);
+    case HS_LABEL: {
+        int d = tc_loop_diverges(st, NULL);
+
+        return d >= 0 ? d != 0 : block_diverges(tc, st->then);
+    }
+    case HS_WHILE:
+    case HS_FOR:
+        return tc_loop_diverges(st, NULL) > 0;
     default:
         return false;
     }

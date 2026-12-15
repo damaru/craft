@@ -49,6 +49,11 @@ static void scan_block(Tc *tc, HirBlock *b);
 
 static bool diverges(Tc *tc, const HirBlock *b);
 
+/* loop.c's answer for a loop or a label chain around one (§10.3), tri-state:
+   1 = no exit edge, 0 = has one, -1 = not a loop.  Declared here rather than
+   in tc.h to keep this change off the shared header. */
+int tc_loop_diverges(const HirStmt *st, const HirDef *label);
+
 /* Divergence of a value expression, used for match arms and for the
    statement forms that carry a block.  Only the shapes a body actually
    reaches are recognised; anything else may fall through.
@@ -100,8 +105,18 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
        value-returning body ends every path in `return` just as the bare
        `return i;` does, so §8.2 accepts the block without a tail.  Look
        through the label's one-statement block to the statement under it. */
-    if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE || st->kind == HS_LABEL)
+    if (st->kind == HS_LABEL) {
+        int d = tc_loop_diverges(st, NULL);   /* the label may wrap a loop */
+
+        return d >= 0 ? d != 0 : diverges(tc, st->then);
+    }
+    if (st->kind == HS_BLOCK || st->kind == HS_UNSAFE)
         return diverges(tc, st->then);
+    /* §10.3: a `while` with the literal condition `true` (or a `for` with no
+       condition) and no `break` that targets it has no exit edge, so the
+       block's end is unreachable just as for a diverging call (ISS-197). */
+    if (st->kind == HS_WHILE || st->kind == HS_FOR)
+        return tc_loop_diverges(st, NULL) > 0;
     /* `unsafe { ... }` and `{ ... }` in statement position arrive as an
        expression statement over a block expression, not as HS_UNSAFE or
        HS_BLOCK, so a body ending `unsafe { return e; }` needs the same
