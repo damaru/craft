@@ -130,6 +130,70 @@ static const Type *bad(Tc *tc, HirExpr *e, unsigned code, const char *msg,
     return tc_err(tc, e->pos, code, "%s '%s'", msg, ts);
 }
 
+/* Whether an exclusive access reaches gc-managed data through `e`: the place
+   itself is a gc(T) handle, or a deref, field, index or tuple projection whose
+   base is one.  Walking the base types, not just the place root, catches
+   `^*g`, `^g.x`, `^g[0]` and `^(h).x` with `h: var gc(T)` alike. */
+static bool place_gc(const HirExpr *e) {
+    const Type *bt;
+
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL:
+    case HK_TEMP: {
+        bt = ty_prune(e->ty);
+        return bt && bt->kind == TY_GC;
+    }
+    case HX_MEMBER:
+        if (is_method_value(e))
+            return false;
+        goto through;
+    case HX_INDEX:
+    case HK_INDEX_BI:
+    case HK_FIELD_TUPLE:
+        goto through;
+    case HX_DEREF:
+    case HK_DEREF_BI:
+        goto through;
+    case HX_UNARY:
+        if (e->op != UN_DEREF)
+            return false;
+    through:
+        bt = ty_prune(e->a ? e->a->ty : NULL);
+        if (bt && bt->kind == TY_GC)
+            return true;
+        return place_gc(e->a);
+    default:
+        return false;
+    }
+}
+
+/* ISS-210: the one decision point for §10.4/§11.4's rule that safe code may
+   form only shared borrows of gc-managed data -- forming an exclusive borrow
+   of it in safe code is E001, and inside `unsafe` the access is the unchecked
+   route the spec names.  Both `^g` (the handle itself) and `^*g` / `^g.x` /
+   `^g[0]` / `^g[..]` (the pointee through a handle) are the same rule, so they
+   reach this one gate instead of each construct re-deciding it (the ISS-173
+   mistake).  Returns true when the access is gc-managed and therefore handled
+   here: allowed inside `unsafe`, or already reported as E001 (e->ty is the
+   error type) in safe code.  Returns false for every other place, which keeps
+   the ordinary E003 immutability rule for a genuinely immutable non-gc place. */
+bool tc_excl_gc_gate(Tc *tc, HirExpr *e, const HirExpr *place, const Type *t) {
+    const Type *pt = t ? ty_prune(t) : NULL;
+
+    if (!(pt && pt->kind == TY_GC) && !place_gc(place))
+        return false;
+    if (tc->in_unsafe)
+        return true;
+    bad(tc, e, E_001,
+        "cannot form an exclusive borrow of gc-managed data in safe code "
+        "(use `unsafe` or a cell) of type", pt ? pt : t);
+    return true;
+}
+
 static HirCore *core_new(Tc *tc, HirExpr *e, uint32_t kind) {
     HirCore *c = arena_alloc(tc->sema->arena, sizeof *c);
 
@@ -269,12 +333,13 @@ const Type *check_borrow(Tc *tc, HirExpr *e, const Expect *ex) {
     if (excl && t->kind == TY_REF)
         return bad(tc, e, E_003,
                    "cannot exclusively borrow through a shared reference of type", t);
-    if (excl && t->kind == TY_GC)
-        return bad(tc, e, E_001,
-                   "cannot exclusively borrow a gc owner of type", t);
-    if (excl && t->kind != TY_MUT && !place_mutable(place))
+    if (excl && tc_excl_gc_gate(tc, e, place, t)) {
+        if (e->ty && e->ty->kind == TY_ERR)
+            return e->ty;
+    } else if (excl && t->kind != TY_MUT && !place_mutable(place)) {
         return bad(tc, e, E_003,
                    "cannot exclusively borrow an immutable place of type", t);
+    }
     if (!excl && t->kind == TY_REF) {
         *e = *place;
         e->ty = t;
