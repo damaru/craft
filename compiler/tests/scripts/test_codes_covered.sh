@@ -1,6 +1,6 @@
 #!/bin/sh
-# codes-covered (M2g g36): Requirement 35 of docs/plans/compiler-m2-resolve-modules-ct.md
-# (M2's requirement list) names the diagnostic codes that must each have at
+# codes-covered (M2g g36): Requirement 35 (spec/requirements.md, M2's
+# requirement list) names the diagnostic codes that must each have at
 # least one `err_*` test:
 #
 #   E116 E117 E200..E213 E308 E310 E402 E404 E511 E600..E613
