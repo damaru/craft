@@ -302,7 +302,8 @@ static CType *make_basic(CParse *p, SpecCnt *c) {
     } else if (c->nlong == 1) {
         k = c->nunsigned ? CTY_ULONG : CTY_LONG;
     } else {
-        /* `int`, `unsigned`, `signed`, or the implicit int of `static x;` */
+        /* `int`, `unsigned`, `signed`; a specifier sequence with no type
+           keyword at all is refused in cparse_specs, not read as int. */
         k = c->nunsigned ? CTY_UINT : CTY_INT;
     }
     return ctype_new(p, k);
@@ -540,6 +541,23 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
         (*base)->q = c.q;
     } else if (c.named) {
         *base = ctype_qual(p, c.named, c.q);
+    } else if (!c.nvoid && !c.nchar && !c.nshort && !c.nint && !c.nlong &&
+               !c.nfloat && !c.ndouble && !c.nsigned && !c.nunsigned && !c.nbool &&
+               !c.nint128) {
+        /* Only storage classes, qualifiers or attributes were read, so there
+           is no type specifier at all.  C11 removed implicit int: an unknown
+           identifier here is a name the reader does not know as a type, not
+           an `int` declarator.  Record it by name (F9) and let the caller
+           recover; guessing `int` here is how `typedef notatype foo;` became
+           the confident declaration `typedef int notatype`. */
+        const CTok *t = cparse_peek(p, 0);
+
+        if (t->kind == CTK_IDENT)
+            cskip_add(p->u, CSK_UNKNOWN_TYPE, cparse_sym(p, t),
+                      "no type specifier: this name is not a declared type and "
+                      "implicit int is not inferred", cpos(p));
+        *base = NULL;
+        return false;
     } else {
         CType *b = make_basic(p, &c);
 
