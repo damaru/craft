@@ -224,7 +224,7 @@ A node is never its own only child. The slice is a compile-time read-only slice 
 - `ident_text(t)`: the spelling of an `Ident` node as a `str(static)`. Any other kind is E607.
 - `literal_text(t)`: the spelling of a `Literal` node exactly as written (a string literal with its quotes and escapes, a float with its digits and suffix). Any other kind is E607. It is how a generator passes a float literal through as text without evaluating it: reading one is not compile-time float arithmetic, and a float literal read this way is not E603 (CR-2 is deferred, `language.md` Annex B). `text_of` of the same node gives the same bytes; these two functions exist so that a dialect reader checks the kind in the same call.
 
-**Fuel.** `token_kind`, `ident_text` and `literal_text` cost one step (plus one per 64 bytes of text returned); `children` costs one step plus one per child. All are deterministic and read only the node.
+**Fuel.** `token_kind` costs one step (it returns an enum variant, no text); `ident_text` and `literal_text` cost one step plus one per 64 bytes of text returned; `children` costs one step plus one per child. All are deterministic and read only the node.
 
 **Asking what category a token is (ISS-147).** A macro that receives `e: expr` or `t: token` often has to tell its user *"that is not an expression"* instead of surfacing the compiler's own category diagnostic. Three functions over the `Cat` enum of `language.md` §3.5:
 

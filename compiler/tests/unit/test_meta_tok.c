@@ -100,7 +100,12 @@ static char *render(Sema *s) {
     return buf;
 }
 
-static void check_kind(const char *src, ParseCat cat, bool parse, const char *want) {
+/* token_kind returns a CV_ENUM over TokenKind; the variant index is the
+ * TokenKind declaration order in std/meta.sc (Ident 0, Literal 1,
+ * Keyword 2, Punct 3, Group 4, Expr 5, Stmt 6, Decl 7, Type 8, Pattern 9,
+ * Block 10).  The meta unit is not loaded in this harness, so the enum's
+ * declaration pointer is NULL; the variant is what is under test. */
+static void check_kind(const char *src, ParseCat cat, bool parse, uint32_t want) {
     Env e;
     CtVal *v;
     CtVal out;
@@ -108,7 +113,9 @@ static void check_kind(const char *src, ParseCat cat, bool parse, const char *wa
     env_open(&e);
     v = mk(&e, src, cat, parse);
     CHECK_EQ_INT(run(&e, "token_kind", v, &out), 0);
-    check_str(&out, want);
+    CHECK_EQ_INT(out.k, CV_ENUM);
+    if (out.k == CV_ENUM)
+        CHECK_EQ_U64(out.as.agg.variant, want);
     CHECK_EQ_INT((int)diags_count(e.s->diags, SEV_ERROR), 0);
     sema_free(e.s);
 }
@@ -130,13 +137,16 @@ static void check_wrong_ident_text(const char *src, ParseCat cat, bool parse) {
 }
 
 int main(void) {
-    /* token_kind: the lexical-kind spelling the --dump-tokens table uses. */
-    check_kind("x", PC_EXPR, true, "ident");
-    check_kind("fn", PC_EXPR, false, "kw");
-    check_kind("42", PC_EXPR, true, "int");
-    check_kind("\"a b\"", PC_EXPR, true, "string");
-    check_kind("+", PC_EXPR, false, "punct");
-    check_kind("1.50", PC_EXPR, true, "float");
+    /* token_kind: the TokenKind variant for the node (ISS-660).  Leaf
+     * kinds win over the parsed refinement: 42 and 1.50 parse as Expr
+     * but report Literal. */
+    check_kind("x", PC_EXPR, true, 0);        /* Ident */
+    check_kind("fn", PC_EXPR, false, 2);      /* Keyword */
+    check_kind("42", PC_EXPR, true, 1);       /* Literal */
+    check_kind("\"a b\"", PC_EXPR, true, 1);  /* Literal */
+    check_kind("+", PC_EXPR, false, 3);       /* Punct */
+    check_kind("1.50", PC_EXPR, true, 1);     /* Literal */
+    check_kind("a + b", PC_EXPR, true, 5);    /* Expr */
 
     /* children of a call-like token tree: f and the group, in order. */
     {

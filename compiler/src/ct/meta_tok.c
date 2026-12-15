@@ -3,14 +3,17 @@
 #include <string.h>
 
 #include "ct_int.h"
+#include "meta_types.h"
 #include "sema/sema.h"
 #include "syntax/tok.h"
 #include "token_int.h"
 
-/* tok_dump.c owns the single spelling table for lexical token kinds.  tok.h
- * declares no accessor for it and headers outside src/ct stay untouched, so
- * bind the symbol directly instead of duplicating the names. */
-extern const char *tok_kind_name(TokKind k);
+/* token_kind returns the TokenKind enum variant (std/meta.sc), the way
+ * category returns Cat (meta_cat.c put_cat).  CtTokKind (token_int.h) is
+ * already in TokenKind declaration order -- Ident, Literal, Keyword,
+ * Punct, Group, Expr, Stmt, Decl, Type, Pattern, Block -- and ct_tok_kind
+ * applies the §5.8 leaf-wins rule, so the variant index is the CtTokKind
+ * value itself. */
 
 static const CtVal *arg1(const CtCall *call) {
     return call && call->nargs ? call->args[0] : NULL;
@@ -46,23 +49,6 @@ static int text_steps(CtCtx *cx, Pos at, size_t n) {
     return 0;
 }
 
-static const char *kind_name_of(const CtVal *v) {
-    switch (ct_tok_kind(v)) {
-    case CTK_IDENT:
-    case CTK_LITERAL:
-    case CTK_KEYWORD:
-    case CTK_PUNCT:
-        return tok_kind_name((TokKind)ct_tok_lexkind(v));
-    case CTK_GROUP: return "group";
-    case CTK_BLOCK: return "block";
-    case CTK_EXPR: return "expr";
-    case CTK_STMT: return "stmt";
-    case CTK_DECL: return "decl";
-    case CTK_TYPE: return "type";
-    case CTK_PATTERN: return "pattern";
-    }
-    return "group";
-}
 
 static int tok_text(CtCtx *cx, const CtVal *v, Pos at, CtVal *out) {
     Sb sb = { 0 };
@@ -80,14 +66,16 @@ static int tok_text(CtCtx *cx, const CtVal *v, Pos at, CtVal *out) {
 
 static int bi_token_kind(CtCtx *cx, const CtCall *call, CtVal *out) {
     const CtVal *v;
-    const char *name;
 
     if (need_tok(cx, call, &v, "token_kind"))
         return 1;
-    name = kind_name_of(v);
-    if (text_steps(cx, call->pos, strlen(name)))
+    if (ct_step(cx, call->pos))
         return 1;
-    put_str(cx, out, name, strlen(name));
+    out->k = CV_ENUM;
+    out->as.agg.def = ct_meta_decl(cx->sema, "TokenKind");
+    out->as.agg.variant = (uint32_t)ct_tok_kind(v);
+    out->as.agg.n = 0;
+    out->as.agg.v = NULL;
     return 0;
 }
 
