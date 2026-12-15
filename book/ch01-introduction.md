@@ -18,7 +18,7 @@ fn main() -> i32 {
 Differences from C that appear already in five lines:
 
 - **No preprocessor.** `include` is a compile-time function, not textual `#include`. Binding it with `use io = include(...)` puts the `pub` items of `std/io.sc` under the qualifier `io` and prevents name collisions. Standard-library imports use this bare form with the extension (`include(std/io.sc)`, never a quoted path).
-- **`println` is a compile-time macro, not a C varargs function.** `io.println(a, b, ...)` takes any number of arguments of any type that can be formatted, writes them separated by one space and ends the line; `io.println()` writes just the newline. There is no format string, so there is no `printf` format mismatch.
+- **`println` is written with the `macro` head, not a C varargs function.** `io.println(a, b, ...)` takes any number of arguments of any type that can be formatted, writes them separated by one space and ends the line; `io.println()` writes just the newline. There is no format string, so there is no `printf` format mismatch. A `macro` is a compile-time function whose call is replaced by its result (Chapter 9).
 - **Explicit return type.** Functions start with `fn` and place the return type after `->`. `main` returns `i32` (or `void`, which lowers to `int main(int argc, char **argv)` returning `0`). Command-line arguments take the signature `fn main(argc: i32, argv: slice(_, ptr u8)) -> i32`; the same strings are also available as `os.args()` from `std/os`.
 - **String literals are typed borrows.** `"hello, world"` has type `str(static)` — a pointer and a byte length (`usize`), not a NUL-terminated `char *`.
 

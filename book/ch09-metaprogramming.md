@@ -27,14 +27,13 @@ fn main() -> i32 {
 - Untaken `when` branches are read only as balanced token trees and need not type-check on the current target.
 - Unlike `if`, a `when` block at item or statement level introduces no inner lexical scope — `LOG_LEVEL` is visible throughout the file.
 
-## 9.2 Compile-Time Functions (`comptime fn`) and `quote`
+## 9.2 Compile-Time Functions (`comptime fn`, `macro`) and `quote`
 
-A compile-time function is defined with `comptime fn name(...) -> R` and called as `name(...)` (with no `@` at the call site). A name cannot be both a runtime function and a compile-time function in the same scope (`book/examples/ch-09/hygienic_macro.sc`):
-
+There is one mechanism — a compile-time function run by the compiler's interpreter — with two heads for writing an expansion. The canonical head is `comptime fn name(...) -> R`; the ordinary spelling for a function whose call is replaced by its result is `macro name(...) -> R`. Both are called as `name(...)` (with no marker at the call site), and a name cannot be both a runtime function and a compile-time function in the same scope. The `hygienic_macro` example uses the `macro` head (`book/examples/ch-09/hygienic_macro.sc`):
 ```
 unsafe fn print_i32(x: i32) -> void;
 
-comptime fn log_int(x: token) -> stmt {
+macro log_int(x: token) -> stmt {
     return quote {
         {
             const v: i32 = $x;
@@ -50,7 +49,18 @@ fn main() -> i32 {
 }
 ```
 
-- **Unevaluated syntax parameters:** parameters typed `token`, `expr`, `stmt`, `decl`, `type`, or `ident` receive syntax unevaluated. Call `eval(e)` inside `comptime fn` when a compile-time value is needed.
+The same declaration with the canonical head, `comptime fn log_int(x: token) -> stmt { ... }`, is the identical function: `judge`, the checker and `spec/rules.md` never see which head you wrote.
+
+**Which head when?** Write `macro` for an expansion: returning syntax (`token` and its refinements such as `expr`/`stmt`/`decl`), a `type`, or a plain compile-time value (`i32`, `str`, `[]u8`, ...) whose call is replaced by the result. Write `comptime fn` when you want the canonical form — an intrinsic declaration in a compiler-provided unit, or a result that varies. Two rules guard the short head:
+
+- **`macro` may not return `prop` (E112).** A proof def is not an expansion — the checker consumes it and nothing is replaced — so `macro f(...) -> prop` is rejected and the diagnostic names `theorem` (Chapter 10). `comptime fn f(...) -> prop` stays legal as the canonical proof-def form, paired with its `law`/`theorem` line.
+- **A `macro` must have a body (E116).** `macro f(...) -> R;` would be an intrinsic declaration, and intrinsics are canonical-only: write `comptime fn f(...) -> R;` in a compiler-provided unit. (Rest parameters — the variadic `...C` form, as in `io.println` — are allowed in both heads; E117 elsewhere.)
+
+The old spelling `fn @name(...)` is still accepted as a deprecated alias of `comptime fn name(...)` during the migration window, with no warning; new code writes `macro` or `comptime fn`.
+
+The hygiene material below is shown on the `log_int` example — read `comptime fn` there as either head:
+
+- **Unevaluated syntax parameters:** parameters typed `token`, `expr`, `stmt`, `decl`, `type`, or `ident` receive syntax unevaluated. Call `eval(e)` inside a compile-time function body when a compile-time value is needed.
 - **Name hygiene:** identifiers written inside `quote { ... }` resolve at the macro's definition site; `const v` above cannot collide with a caller's `v`. `$x` splices a parameter or compile-time `const` into the quote.
 - **Unsafe hygiene (Q58):** safety context is hygienic too. The `unsafe` block inside `log_int` covers only tokens written by the quote (`print_i32(v)`). Spliced caller tokens `$x` keep the **call site's** safety context, so `log_int(*raw_ptr)` is still rejected unless the call site itself is inside `unsafe`.
 

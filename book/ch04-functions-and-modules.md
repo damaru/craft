@@ -33,7 +33,7 @@ SafeC runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipel
 
 - **Local bindings** (`var x = e;`, `const x = e;`) infer bidirectionally from `e` and subsequent uses in the body.
 - **Private `fn` declarations** (such as `add` above) may omit parameter and return types. Each distinct call site (`add(10, 20)` for `i32`, `add(1.5, 2.5)` for `f64`) monomorphises the function to a concrete C99 implementation.
-- **Boundaries require explicit types:** `pub fn`, `pub` methods, `extern "C"`, `law`, `comptime fn` proof defs, and struct/enum fields must always write explicit types.
+- **Boundaries require explicit types:** `pub fn`, `pub` methods, `extern "C"`, `theorem`/`law`, `comptime fn` proof defs, and struct/enum fields must always write explicit types.
 
 ## 4.3 Methods
 

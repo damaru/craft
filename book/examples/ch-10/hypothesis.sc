@@ -4,9 +4,7 @@ fn is_sorted(xs: []i32) -> bool {
     return is_sorted(xs[1..]);
 }
 
-law sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) by proof;
-
-comptime fn sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
+theorem sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
     if xs.len <= 1 {
         return refl();
     } else {

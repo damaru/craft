@@ -2,7 +2,7 @@ fn is_even(n: u8) -> bool {
     return (n % 2) == 0;
 }
 
-law double_is_even(n: u8) -> holds(is_even(n + n)) by test(all());
+theorem double_is_even(n: u8) -> holds(is_even(n + n)) by test(all());
 
 fn safe_div(a: u32, b: u32) -> u32
     requires(b != 0)
