@@ -122,6 +122,7 @@ int cmd_check(Session *s) {
     so.std_dir = s->opt->std_dir;
     so.out_dir = s->opt->sci_dir;
     so.fuel = s->opt->fuel;
+    so.ct_eval_depth = (uint32_t)s->opt->ct_eval_depth;
     so.ct_nodes = s->opt->ct_nodes;
     so.no_rebuild = s->opt->no_rebuild;
     so.test_mode = s->opt->test_mode;

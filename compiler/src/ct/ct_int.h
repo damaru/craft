@@ -19,6 +19,7 @@ struct CtCtx {
     uint32_t seq;
     uint64_t steps, budget;
     uint32_t depth, max_depth;
+    uint32_t eval_depth, max_eval_depth;        /* meta.eval nesting (E616) */
     OriginId expand_org;                        /* the enclosing expansion's origin (meta.parse parent) */
     HirDef *fn;                                 /* the function being interpreted */
     struct CtFrame { HirDef *fn; Pos call; } *frames;

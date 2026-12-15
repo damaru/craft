@@ -213,6 +213,10 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->fuel, "--fuel", err);
 }
 
+static bool opt_ct_eval_depth(Options *o, const char *arg, FILE *err) {
+    return opt_u64(arg, &o->ct_eval_depth, "--ct-eval-depth", err);
+}
+
 static bool opt_ct_nodes(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->ct_nodes, "--ct-nodes", err);
 }
@@ -367,6 +371,7 @@ static const OptRow opt_table[] = {
     { "-D", true, opt_def, "define a target macro" },
     { "-U", true, opt_undef, "undefine a target macro" },
     { "--fuel", true, opt_fuel, "compile-time fuel budget" },
+    { "--ct-eval-depth", true, opt_ct_eval_depth, "maximum nested meta.eval calls (default 32)" },
     { "--ct-nodes", true, opt_ct_nodes, "expansion output node budget per outer expansion" },
     { "--embed-max", true, opt_embed_max, "per-file embed limit in bytes (default 16 MiB)" },
     { "--embed-allow", true, opt_embed_allow, "permit an embed search root (repeatable)" },
