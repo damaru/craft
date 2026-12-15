@@ -18,6 +18,11 @@ typedef struct ArgPack {
 
 static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx);
 bool ty_elab_in_progress(const HirTy *ht);     /* defined with the cycle guard below */
+/* ct/interp_expr.c: true when a named function-local `const` was registered
+   and its initialiser already failed to fold (ISS-213).  Declared here rather
+   than in a header because the local-const registry lives in the interpreter
+   and no other caller needs it. */
+bool ct_local_const_failed(const HirDef *d);
 
 static const HirDefs *gens_of(const HirDef *d) {
     if (!d)
@@ -467,16 +472,28 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
                 r = ht->len && ht->len->ty ? ht->len->ty : ty_err(tc->tctx);
                 break;
             }
-            if (ht->len && ht->len->ty &&
-                (ht->len->ty->kind == TY_ERR || (ht->len->ty->flags & TF_HAS_ERR) ||
-                 /* a const whose own initialiser failed has no value: the
-                    real diagnostic is on the initialiser, not here */
-                 (ht->len->def && ht->len->def->kind == DK_CONST &&
-                  ht->len->def->state == DS_ERROR))) {
-                /* The length already failed to type: do not add a second,
-                   misleading "not a compile-time constant" diagnostic. */
-                r = ht->len->ty;
-                break;
+            {
+                bool lcf = ht->len && ht->len->def &&
+                           ht->len->def->kind == DK_LOCAL &&
+                           ct_local_const_failed(ht->len->def);
+
+                if (ht->len && ht->len->ty &&
+                    (ht->len->ty->kind == TY_ERR ||
+                     (ht->len->ty->flags & TF_HAS_ERR) ||
+                     /* a const whose own initialiser failed has no value: the
+                        real diagnostic is on the initialiser, not here */
+                     (ht->len->def && ht->len->def->kind == DK_CONST &&
+                      ht->len->def->state == DS_ERROR) ||
+                     /* ISS-213: likewise a function-local const whose fold
+                        already failed; its culprit's diagnostic was reported
+                        the first time.  The type is error-typed so the binding
+                        and its initialiser stay quiet, not `usize`. */
+                     lcf)) {
+                    /* The length already failed to type: do not add a second,
+                       misleading "not a compile-time constant" diagnostic. */
+                    r = lcf ? ty_err(tc->tctx) : ht->len->ty;
+                    break;
+                }
             }
             r = tc_err(tc, ht->pos, E_300,
                        "array length is not a compile-time constant; write '[]T' for a slice");
