@@ -382,6 +382,9 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
             } else {
                 ex[k].term = cterm_val(tc->tctx, 0);
                 a->ty = ty_err(tc->tctx);
+                (void)tc_err(tc, a->pos, E_308,
+                             "argument %u of `%s` must be a constant",
+                             (unsigned)(k + 1), sym_of(tc, def->name));
                 ok = false;
             }
         } else if (is_lifetime_arg(a)) {
@@ -399,9 +402,14 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
             if (!t)
                 ok = false;
         } else {
+            /* A value written where a type argument belongs (`id(true, 3)`):
+               the kind mismatch is E308, not a silent TY_ERR (ISS-675 #4). */
             ex[k].k = TA_TYPE;
             ex[k].ty = ty_err(tc->tctx);
             a->ty = ex[k].ty;
+            (void)tc_err(tc, a->pos, E_308,
+                         "argument %u of `%s` must be a type",
+                         (unsigned)(k + 1), sym_of(tc, def->name));
             ok = false;
         }
     }
