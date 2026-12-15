@@ -89,12 +89,14 @@ typedef struct ReqReg ReqReg;
 typedef struct SatTable SatTable;
 typedef struct InstTable InstTable;
 typedef struct WfQueue WfQueue;
+typedef struct SatPairTable SatPairTable;
 
 struct Env;
 typedef struct GenCtx {
     Arena *ar; TyCtx *tc; Interner *in; Diags *dg;
     GenHost host; GenHooks hooks;
     ReqReg *reqs; SatTable *sats; InstTable *insts; WfQueue *wfq;
+    SatPairTable *satpairs;                    /* B13: the pairs sat_check recorded for M5 (`sat_pairs`) */
     struct Tc *tcx;                           /* M3's checker state, set by gen_hooks.c; NULL in unit tests */
     /* The environment of the definition being checked now (A16): set by
        gen_check_item around a generic body, read by req_builtin's ParamOracle,
@@ -197,6 +199,14 @@ uint32_t sat_collect_unit(GenCtx *g, Unit u);
    that may live in a prelude unit that was never passed to
    req_collect_unit).  0 when `req_decl` is not a requirement. */
 ReqId gen_collect_req(GenCtx *g, Decl req_decl);
+/* M4b B13 (check_sat.c): the satisfaction checks (Requirement 11).  `sat_check`
+   checks one collected satisfaction by id; `sat_check_unit` checks every
+   satisfaction of the unit that is not imported and records their
+   (operation signature, bound function) pairs for M5 (`sat_pairs`, reqs.h).
+   B18 calls `sat_check_unit` after satisfaction coherence and the declaration
+   rules, before `wf_drain` and the bodies. */
+uint32_t sat_check(GenCtx *g, SatId id);
+uint32_t sat_check_unit(GenCtx *g, Unit u);
 uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, satisfactions, wf, bodies */
 /* The two golden dumps (`--dump-reqs`, `--dump-insts`; B29's ok_reqs_dump,
    D14's ok_inst_dump).  B18's gen_driver.c fills both; gen_stage.c carries
