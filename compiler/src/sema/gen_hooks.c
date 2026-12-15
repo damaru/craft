@@ -314,21 +314,3 @@ bool gen_hooks_install(GenCtx *g) {
     return true;
 }
 
-/* ---- temporary: B09's op_lookup.c defines gen_param_use ----
-
-   m4b-solve (f4795cd) adds op_lookup.c with the real hook, reading the
-   operation from the body's Env; the declaration is the one in generics.h and
-   the table above already names it.  Until that branch merges, this fallback
-   keeps the hook table complete and answers exactly what M3's default hook
-   answers for a TY_PARAM operand: the internal E399.  DELETE this definition
-   when op_lookup.c lands. */
-
-const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, const Type *recv) {
-    (void)self;
-    (void)use;
-    (void)recv;
-    if (!tc)
-        return NULL;
-    return tc_err(tc, e ? e->pos : (Pos){ 0, 0 }, E_399,
-                  "use of a type parameter is not implemented yet");
-}

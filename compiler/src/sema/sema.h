@@ -75,6 +75,11 @@ struct Sema {
        `iface_inline_attach` to link them onto the export stubs.  Owned by
        `iface_inline.c`, arena-allocated, NULL until a section is read. */
     struct IfaceInlineQ *iface_inline;
+    /* M4b B11: `@sats` records read from an interface and not yet attached to
+       a module (iface_sats.c: the `SatsQueue` behind this pointer).  NULL
+       until the first `@sats` section is read; `iface_sats_attach` drains it
+       right after the interface load. */
+    void *iface_sats;
 };
 
 Ast   *sema_ast(Sema *);

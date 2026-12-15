@@ -6,6 +6,7 @@
 #include "fsutil.h"
 #include "sema.h"
 #include "interface.h"
+#include "iface_sats.h"
 #include "sci_doc.h"
 #include "scope.h"
 #include "iface_inline.h"
@@ -259,6 +260,9 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
            built the stubs, link them onto `as.fn.body` before the importing
            unit is resolved or checked. */
         (void)iface_inline_attach(s, m);
+        /* M4b B11: the imported unit's satisfactions enter the table with
+           `imported = true` before the importing unit's own coherence check. */
+        (void)iface_sats_attach(s, m);
     }
 
     r = arena_alloc(s->arena, sizeof *r);
