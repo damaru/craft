@@ -4,11 +4,16 @@
 
 #include "sema/sema.h"
 #include "sema/resolve.h"
+#include "sema/tc.h"
 
 /* The expected-type form of ct_eval_expr_ct (defined below), for the callers
  * that know the type of the position: a declaration, a `return`, a body tail.
  * Not declared in ct_int.h: it is the interpreter's own entry point. */
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
+/* ct_consts.c: the declared width of a float const (ISS-184).  A float
+   constant is folded by Q119, never by the interpreter, so reaching it here
+   is the E603 the spec asks for. */
+int ct_const_float_bits(Sema *, const HirDef *);
 
 CtCtx *ct_ctx_new(Sema *s, HirUnit *u, HirScope *sc, uint32_t seq) {
     CtCtx *cx = arena_alloc(s->arena, sizeof *cx);
@@ -127,6 +132,12 @@ static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
 }
 
 static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
+    if (ct_const_float_bits(cx->sema, d) != 0) {
+        sema_diag(cx->sema, SEV_ERROR, 603, d->pos, 0,
+                  "a float in compile-time code");
+        cx->trapping = true;
+        return 1;
+    }
     if (d->state == DS_VALUE_DONE || d->as.cnst.cval) {
         *out = d->as.cnst.cval;
         return *out ? 0 : 1;
@@ -281,7 +292,18 @@ static int eval_variant_ctor(CtCtx *cx, const HirDef *var,
  * without this a very long literal costs time without moving the budget. */
 static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (e->kind == HX_STRUCTLIT) {
+        /* ISS-181: the type head of a struct literal is `e->a`, the name
+           expression the typer resolves; `e->def` is not set on HX_STRUCTLIT
+           until check_structlit runs, which is after the CT stage has
+           evaluated an item-level const initialiser.  Read the declaration
+           from the type head (following an alias to its head, as the typer
+           does) so the literal has its declaration in time. */
         const HirDef *d = e->def;
+
+        if (!d && e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL))
+            d = e->a->def;
+        while (d && d->kind == DK_ALIAS && d->as.alias.head)
+            d = d->as.alias.head;
         uint32_t n, k;
         CtVal *f;
 
@@ -291,46 +313,80 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         }
         n = d->as.agg.fields.n;
         f = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *f);
-        for (k = 0; k < n; k++) {
-            const CtVal *z;
+        {
+            /* ISS-181: only an *omitted* field needs a zero value (Q52 gives
+               one to primitives and str); a field the literal writes may be
+               any compile-time value, including a nested struct or array.
+               Deciding zero_of for every field regardless made a nested
+               struct field fail with "must be written" even when it was
+               written, so resolve the written fields first and zero only the
+               rest. */
+            bool *given = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *given);
+            uint32_t *idxs = arena_alloc(cx->sema->arena,
+                                         (e->list.n ? e->list.n : 1) * sizeof *idxs);
 
-            if (ct_step(cx, e->pos))
-                return 1;
-            z = zero_of(cx, d->as.agg.fields.v[k]->ty);
-            if (!z) {
-                ct_trap(cx, 601, e->pos, "field '%s' of a compile-time struct literal must be written",
-                        intern_str(cx->sema->in, d->as.agg.fields.v[k]->name, NULL));
-                return 1;
-            }
-            f[k] = *z;
-        }
-        for (k = 0; k < e->list.n; k++) {
-            const CtVal *v = NULL;
-            uint32_t idx = k;
+            memset(given, 0, (n ? n : 1) * sizeof *given);
+            for (k = 0; k < e->list.n; k++) {
+                uint32_t idx = k;
 
-            if (ct_step(cx, e->pos))
-                return 1;
-            if (e->fnames) {
-                uint32_t i;
+                if (ct_step(cx, e->pos))
+                    return 1;
+                if (e->fnames) {
+                    uint32_t i;
 
-                for (i = 0; i < n; i++)
-                    if (d->as.agg.fields.v[i]->name == e->fnames[k]) {
-                        idx = i;
-                        break;
+                    for (i = 0; i < n; i++)
+                        if (d->as.agg.fields.v[i]->name == e->fnames[k]) {
+                            idx = i;
+                            break;
+                        }
+                    if (i == n) {
+                        ct_trap(cx, 601, e->pos, "no field '%s'",
+                                intern_str(cx->sema->in, e->fnames[k], NULL));
+                        return 1;
                     }
-                if (i == n) {
-                    ct_trap(cx, 601, e->pos, "no field '%s'",
-                            intern_str(cx->sema->in, e->fnames[k], NULL));
+                }
+                if (idx >= n) {
+                    ct_trap(cx, 601, e->pos, "too many fields in a compile-time struct literal");
                     return 1;
                 }
+                idxs[k] = idx;
+                given[idx] = true;
             }
-            if (idx >= n) {
-                ct_trap(cx, 601, e->pos, "too many fields in a compile-time struct literal");
-                return 1;
+            for (k = 0; k < n; k++) {
+                const CtVal *z;
+                const HirDef *fd;
+                const Type *ft;
+
+                if (given[k])
+                    continue;
+                if (ct_step(cx, e->pos))
+                    return 1;
+                /* The field's M3 type (`HirDef.ty`) is filled by the type
+                   checker, which has not run yet at the CT stage; elaborate
+                   the declared HirTy on demand so a zero value is decided on
+                   the resolved type rather than on a missing one. */
+                fd = d->as.agg.fields.v[k];
+                ft = fd->ty;
+                if (!ft && fd->as.field.ty)
+                    ft = ty_elab(tc_for_sema(cx->sema), fd->as.field.ty,
+                                 TYOF_LOCAL);
+                z = zero_of(cx, ft);
+                if (!z) {
+                    ct_trap(cx, 601, e->pos, "field '%s' of a compile-time struct literal must be written",
+                            intern_str(cx->sema->in, d->as.agg.fields.v[k]->name, NULL));
+                    return 1;
+                }
+                f[k] = *z;
             }
-            if (ct_eval_expr_ct(cx, e->list.v[k], &v) || !v)
-                return 1;
-            f[idx] = *v;
+            for (k = 0; k < e->list.n; k++) {
+                const CtVal *v = NULL;
+
+                if (ct_step(cx, e->pos))
+                    return 1;
+                if (ct_eval_expr_ct(cx, e->list.v[k], &v) || !v)
+                    return 1;
+                f[idxs[k]] = *v;
+            }
         }
         {
             CtVal *r = ctv_new(cx, CV_STRUCT);
@@ -1033,6 +1089,18 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                rewritten for one binding: nframes == 0 is the item-level
                constant being evaluated once, in place. */
             ((HirExpr *)(void *)e)->tyarg = (HirTy *)ty;
+        /* ISS-192: an item-level `const N: usize = sizeof(typeof(x));` is
+           evaluated here before the typer has resolved `typeof(x)`.  The
+           operand elaborates independently of the enclosing const, so resolve
+           it now (cached on the node for the typer that follows) rather than
+           failing with E601.  A `fn @` body is evaluated more than once with
+           different bindings, so only nframes == 0 rewrites the node. */
+        if (ty && ty->kind == HT_TYPEOF && !ty->ty && cx->nframes == 0) {
+            Tc *tc = tc_for_sema(cx->sema);
+
+            if (tc)
+                (void)ty_elab(tc, (HirTy *)(void *)ty, TYOF_LOCAL);
+        }
         rc = e->kind == HX_SIZEOF
                  ? hir_sizeof(cx->sema, cx->unit, e->pos, ty, &n)
                  : hir_alignof(cx->sema, cx->unit, e->pos, ty, &n);

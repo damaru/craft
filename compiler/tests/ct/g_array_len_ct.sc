@@ -4,6 +4,6 @@
 const N: u64 = u8.max_value();
 fn @mk() -> u64 { return 3; }
 const M: u64 = mk();
-const A: [N]u8 = [];
+const A: [N]u8 = [..];
 const B: [M]i32 = [1, 2, 3];
 fn main() -> i32 { return B[0]; }

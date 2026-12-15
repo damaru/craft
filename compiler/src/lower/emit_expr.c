@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ct/value.h"
 #include "lower/cconst.h"
 #include "lower/chelp.h"
 #include "lower/cint.h"
@@ -13,6 +14,9 @@
 #include "lower/emit_foreign.h"
 #include "lower/mangle.h"
 #include "sema/modules.h"
+#include "sema/hir.h"
+#include "sema/sema.h"
+#include "sema/tc.h"
 #include "syntax/ast.h"
 
 /* Expression text is built as an arena string so helpers such as chelp_wrap
@@ -339,12 +343,147 @@ static bool is_float_ty(const Type *t) {
 }
 
 static const char *ex(EmitCx *cx, const HirExpr *e);
+static const char *expr_kind_name(int kind);
+
+/* ISS-193: a top-level `const` is a compile-time constant, and the CT stage
+   has already folded its initialiser.  Re-lowering the written expression as
+   run-time code can produce a call to a checked-arithmetic helper (division,
+   remainder, a shift, a narrowing cast all lower to a `sc_*` helper), and C99
+   6.6p7 rejects a call in the initialiser of an object with static storage
+   duration.  For a scalar constant the folded value is already a C constant
+   expression, so it is written instead.  Kinds with no scalar spelling
+   (aggregates, str, enum) keep the expression path below. */
+static bool expr_has_call(const HirExpr *e) {
+    const HirExpr *const *v;
+    uint32_t n = 0, i;
+
+    if (!e)
+        return false;
+    if (lv_expr_kind(e) == HX_CALL)
+        return true;
+    if (expr_has_call(lv_expr_a(e)) || expr_has_call(lv_expr_b(e)) ||
+        expr_has_call(lv_expr_c(e)))
+        return true;
+    v = lv_expr_list(e, &n);
+    for (i = 0; i < n; i++)
+        if (expr_has_call(v[i]))
+            return true;
+    return false;
+}
+
+const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
+    Cw *w;
+    const CtVal *v;
+
+    if (!cx || !cx->w || !d || lv_def_kind(d) != DK_CONST)
+        return NULL;
+    /* A call written in a const initialiser keeps its existing answer from
+       the expression path (a file-scope call is refused with the C99 6.6p7
+       rule); this path only replaces the run-time lowering of a folded
+       expression that is already not a call. */
+    if (expr_has_call(d->as.cnst.init))
+        return NULL;
+    w = cx->w;
+    v = d->as.cnst.cval;
+    if (!v)
+        return NULL;
+    switch (v->k) {
+    case CV_BOOL:
+        cw_include(w, "stdbool.h", true);
+        return v->as.b ? "true" : "false";
+    case CV_CHAR:
+        return cint_lit(w, IK_CHAR, v->as.ch, false);
+    case CV_INT: {
+        IntKind k = ik_of(lv_def_type(d));
+        bool neg = v->sgn && v->as.i < 0;
+        uint64_t mag = neg ? (uint64_t)0 - (uint64_t)v->as.i
+                           : (uint64_t)v->as.i;
+
+        if (k == IK_COUNT)
+            return NULL;
+        return cint_lit(w, k, mag, neg);
+    }
+    default:
+        return NULL;
+    }
+}
 
 /* Public wrapper for the specialised emitters (emit_struct_expr.c,
    emit_index_expr.c).  Keeping `ex` private means the dispatch stays in one
    translation unit while callers get the same rules. */
 const char *emit_text(EmitCx *cx, const HirExpr *e) {
     return ex(cx, e);
+}
+
+/* ISS-192(a): an operator whose operand failed used to return NULL, so the
+   top-level emit_expr_sec reported the enclosing node (`unsupported construct
+   HX_BINARY`) instead of the unsupported operand that is the actual cause.
+   The first failure records the deepest failing node in cx->err; the
+   top-level reporter only fills an empty message, so its own kind cannot
+   overwrite this one.  Exposed for emit_index_expr.c's sub_binary. */
+void emit_note_unsupported(EmitCx *cx, const HirExpr *e) {
+    int kind;
+    const char *name;
+
+    if (!cx || !e || cx->err[0] != 0)
+        return;
+    kind = (int)lv_expr_kind(e);
+    name = expr_kind_name(kind);
+    if (name != NULL)
+        snprintf(cx->err, sizeof cx->err,
+                 "E600-slice: unsupported construct %s (node kind %d)",
+                 name, kind);
+    else
+        snprintf(cx->err, sizeof cx->err,
+                 "E600-slice: unsupported construct (node kind %d)", kind);
+}
+
+/* ISS-192(b): sizeof/alignof lower to the constant the layout model already
+   produced for the type (the same model cdecl_types.c and ct/hir_layout.c's
+   szof consult).  The model is the one the type checker used (the target's
+   configuration), falling back to the host model when a writer carries none
+   -- the same fallback cint.c and chelp_arith.c take.  A type whose layout
+   the model cannot decide was already reported by the checker, so no number
+   is invented here. */
+static const LayoutModel *sizeof_model(const EmitCx *cx, LayoutModel *hostm) {
+    TargetCfg host;
+    const TargetCfg *cfg = NULL;
+
+    if (cx->model != NULL)
+        return cx->model;
+    if (cx->sema != NULL)
+        cfg = cx->sema->opts.tcfg;
+    if (cfg == NULL) {
+        tcfg_host(&host);
+        cfg = &host;
+    }
+    layout_model_from(cfg, hostm);
+    return hostm;
+}
+
+static const char *ex_sizeof(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirTy *ht = e->tyarg;
+    const Type *t = ht ? ht->ty : NULL;
+    const LayoutTypeOps *ops;
+    const LayoutModel *m;
+    LayoutModel hostm;
+    Layout l;
+    bool align = lv_expr_kind(e) == HX_ALIGNOF;
+
+    /* The type checker elaborates tyarg and caches the result; a path that
+       reaches the emitter without a checked type re-elaborates the same way
+       check_sizeof does rather than guessing a layout. */
+    if (t == NULL && ht != NULL && cx->tc != NULL)
+        t = ty_elab(cx->tc, (HirTy *)(void *)ht, TYOF_LOCAL);
+    if (t == NULL || (t->flags & TF_HAS_PARAM))
+        return NULL;
+    ops = tc_layout_ops(cx->tctx);
+    m = sizeof_model(cx, &hostm);
+    if (ops == NULL || m == NULL ||
+        !layout_type(m, ops, t, cx->arena, &l))
+        return NULL;
+    return s_fmt(w, "((size_t)%" PRIu64 ")", align ? l.align : l.size);
 }
 
 static const char *ex_unary(EmitCx *cx, const HirExpr *e) {
@@ -394,11 +533,15 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
     unsigned op = lv_expr_op(e);
 
     l = ex(cx, a);
-    if (!l)
+    if (!l) {
+        emit_note_unsupported(cx, a);
         return NULL;
+    }
     r = ex(cx, b);
-    if (!r)
+    if (!r) {
+        emit_note_unsupported(cx, b);
         return NULL;
+    }
     ot = lv_expr_type(a);
     k = ik_of(ot);
 
@@ -978,6 +1121,9 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
             return s_fmt(w, "(*(%s))", x);
         return s_fmt(w, "(&(%s))", x);
     }
+    case HX_SIZEOF:
+    case HX_ALIGNOF:
+        return ex_sizeof(cx, e);
     case HX_UNARY:
         return ex_unary(cx, e);
     case HX_BINARY:

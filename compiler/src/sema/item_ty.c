@@ -320,6 +320,8 @@ const Type *tc_item_alias(Tc *tc, HirDef *it) {
    and re-checking those here would report E308/E300 against constructs the
    typer has no rule for. */
 static bool m3_typeable(const HirExpr *e) {
+    uint32_t i;
+
     if (!e)
         return false;
     switch (e->kind) {
@@ -333,6 +335,31 @@ static bool m3_typeable(const HirExpr *e) {
     case HX_CAST:
         return m3_typeable(e->a);
     case HX_LOCAL: case HX_DEF: case HX_QUAL:
+        return true;
+    /* ISS-181/ISS-186: an aggregate literal is typeable when every element is.
+       Leaving HX_ARRAY/HX_TUPLE/HX_STRUCTLIT out made const_ty skip
+       init_check after the CT stage had stored a folded aggregate value (the
+       condition is `!cval || m3_typeable(init)`), so the initialiser kept no
+       types on its nodes and lowering refused it with E600-slice HX_ARRAY
+       (ISS-186), while an untyped struct literal reached lowering with no
+       declaration (ISS-181).  The type head of a struct literal is a type
+       name, not a value, so only its field values are checked. */
+    case HX_ARRAY:
+    case HX_TUPLE:
+        for (i = 0; i < e->list.n; i++)
+            if (!m3_typeable(e->list.v[i]))
+                return false;
+        return true;
+    case HX_STRUCTLIT:
+        for (i = 0; i < e->list.n; i++)
+            if (!m3_typeable(e->list.v[i]))
+                return false;
+        return true;
+    /* ISS-192: sizeof/alignof are typed by check_sizeof/check_alignof, which
+       also elaborates the type operand; a const initialised from one must be
+       typed here so its tyarg carries the resolved Type at lowering. */
+    case HX_SIZEOF:
+    case HX_ALIGNOF:
         return true;
     default:
         return false;
@@ -364,12 +391,22 @@ static void init_check(Tc *tc, HirDef *it, const Type *want) {
 static const Type *const_ty(Tc *tc, HirDef *it) {
     const char *kind = it->kind == DK_VAR ? "global" : "constant";
     const Type *t = NULL;
+    bool ty_bad = false;
 
     if (it->ty)
         return it->ty;
-    if (it->as.cnst.ty)
+    if (it->as.cnst.ty) {
+        size_t before = tc->diags ? diags_count(tc->diags, SEV_ERROR) : 0;
+
         t = ty_elab(tc, it->as.cnst.ty,
                     (it->flags & DF_PUB) ? TYOF_PUB : TYOF_LOCAL);
+        /* ISS-186: a declared type that just failed (an array bound that
+           was not a compile-time constant, say) can leave `t` holding the
+           bound's own type; typing the initialiser against that would add a
+           second, misleading "array literal cannot initialize" error. */
+        if (tc->diags && diags_count(tc->diags, SEV_ERROR) > before)
+            ty_bad = true;
+    }
     if (!it->as.cnst.init && !t)
         return err_item(tc, it, E_300, "%s '%s' has no type", kind,
                         tyctx_sym_str(tc->tctx, it->name));
@@ -380,7 +417,8 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
            expression has that type, so `const N: i32 = true;` must be E300 and
            `const N: u8 = 300;` must be E313.  CT-only forms (calls, member
            access on a type, sizeof) stay the CT stage's business. */
-        if (!it->as.cnst.cval || m3_typeable(it->as.cnst.init))
+        if (!it->as.cnst.cval ||
+            (!ty_bad && m3_typeable(it->as.cnst.init)))
             init_check(tc, it, t);
         /* A CT-only initialiser is left entirely to the CT stage: typing it
            here reports E308 on `u8.max_value()` and E300 on `eval(x)`, which

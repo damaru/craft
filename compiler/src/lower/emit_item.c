@@ -12,6 +12,11 @@
    here and in emit_stmt.c). */
 const char *emit_array_box(EmitCx *cx, const Type *t);
 
+/* ISS-193: emit_expr.c's folded scalar rendering of a top-level const, used
+   instead of the written expression when the value is a scalar (a checked
+   helper call is not a C constant expression). */
+const char *emit_const_scalar(EmitCx *cx, const HirDef *d);
+
 /* n05: item emission.  Walks a typed unit once, emitting user prototypes
    (CW_PROTOS), file-scope const/var (CW_DATA) and function definitions
    (CW_FUNCS).  Aggregate definitions belong to emit_type_defs and foreign
@@ -232,18 +237,28 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
     else
         cw_printf(w, CW_DATA, "%s", decl);
     if (init != NULL) {
+        const char *folded = emit_const_scalar(cx, d);
         bool ok;
 
         cw_printf(w, CW_DATA, " = ");
-        /* ISS-164: C99 6.6p7 wants a constant expression here, so an aggregate
-           literal is written in the brace form (recursively) rather than as
-           the compound literal the same literal produces in an expression.
-           cx->static_init is what tells the aggregate renderers which form to
-           use; every element of the resulting brace list is itself in
-           initialiser position. */
-        cx->static_init = true;
-        ok = emit_expr_sec(cx, init, CW_DATA);
-        cx->static_init = false;
+        if (folded != NULL) {
+            /* ISS-193: the CT stage's folded scalar value is a C constant
+               expression, where the written expression may lower to a
+               checked-arithmetic helper call that C99 6.6p7 rejects in a
+               static initialiser. */
+            cw_printf(w, CW_DATA, "%s", folded);
+            ok = true;
+        } else {
+            /* ISS-164: C99 6.6p7 wants a constant expression here, so an
+               aggregate literal is written in the brace form (recursively)
+               rather than as the compound literal the same literal produces
+               in an expression.  cx->static_init is what tells the aggregate
+               renderers which form to use; every element of the resulting
+               brace list is itself in initialiser position. */
+            cx->static_init = true;
+            ok = emit_expr_sec(cx, init, CW_DATA);
+            cx->static_init = false;
+        }
         if (!ok) {
             char why[sizeof cx->err];
 

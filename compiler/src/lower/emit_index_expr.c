@@ -11,6 +11,10 @@
 #include "lower/ctype.h"
 #include "lower/view.h"
 
+/* emit_expr.c: records the deepest failing operand of an operator in cx->err
+   (ISS-192(a)), so the diagnostic names it rather than the enclosing node. */
+void emit_note_unsupported(EmitCx *cx, const HirExpr *e);
+
 /* n1c: array and tuple literals, array/slice/str indexing and tuple fields.
    Each entry point returns the C text for one expression, or NULL for a
    construct this file does not claim; the caller then reports E600-slice
@@ -134,11 +138,15 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
     unsigned op = lv_expr_op(e);
 
     l = sub(cx, a);
-    if (!l)
+    if (!l) {
+        emit_note_unsupported(cx, a);
         return NULL;
+    }
     r = sub(cx, b);
-    if (!r)
+    if (!r) {
+        emit_note_unsupported(cx, b);
         return NULL;
+    }
     ot = lv_expr_type(a);
     k = ik_of(ot);
 
@@ -371,6 +379,11 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
            renderer is the general dispatcher's ex_call; at file scope it
            refuses with the constant-expression rule on its own, because the
            same arm is reached from a global initialiser (ISS-190(b)). */
+        return emit_text(cx, e);
+    case HX_SIZEOF:
+    case HX_ALIGNOF:
+        /* ISS-192(b): sizeof/alignof lower to a layout constant; `sub` has no
+           layout machinery of its own but the general dispatcher does. */
         return emit_text(cx, e);
     case HX_ARRAY:
     case HX_TUPLE:
