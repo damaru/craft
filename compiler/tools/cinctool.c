@@ -41,9 +41,30 @@
    `c` and, when the fully expanded body is an integer constant expression
    (Q67), its value; every refusal says why.
 
+   The translated view.  After the reader records the tool runs the real
+   translator, cinclude_translate (src/sema/cinclude.c), over the same header
+   and prints what it produces:
+
+     xlate kind=fn name=printf safec="(fmt: ptr const c_char, ...) -> c_int" cname=printf
+     xlate kind=struct name=struct_Point safec="struct_Point" fields="x: c_int, y: c_int"
+     xlate kind=type name=struct_Opaque safec="struct_Opaque"
+     xlate kind=alias name=my_int safec="c_int"
+     xlate kind=const name=EOF safec="c_int" value=-1
+     prelude-skip kind=fn name=free safec="(p: ptr void) -> void"
+     untranslated kind=macro name=MAX hdr=macros.h why="a function-like macro is not translated (Q67)"
+
+   `xlate` is a HirDef cinclude_translate produces (the SafeC name is `name`,
+   `safec` its signature or type, `fields` a transparent aggregate's fields);
+   `prelude-skip` is a declaration whose name the prelude reserves (Q86), kept
+   out of the unqualified imports; `untranslated` is a declaration or macro Q67
+   or Q74 refuses, with the header and the reason, and `code=402` for the E402
+   of a vector aggregate (Q202).  Diagnostics the translator raised are printed
+   to stderr.  `--no-macros` keeps macro constants and macro refusals out of
+   the translated view as well.
+
    A summary line goes to stderr: the counts per declaration kind, the mapping
-   verdicts, the skip count, the macro count, whether the reader truncated the
-   parse, and the wall-clock time. */
+   verdicts, the skip count, the macro count, the translated view's counts,
+   whether the reader truncated the parse, and the wall-clock time. */
 
 #define _XOPEN_SOURCE 700
 #define _POSIX_C_SOURCE 200809L
@@ -54,9 +75,13 @@
 #include <time.h>
 
 #include "base.h"
+#include "base/diag_int.h"
 #include "base/json.h"
 #include "base/strbuf.h"
+#include "ct/value.h"
 #include "sema/cdecl.h"
+#include "sema/cinclude.h"
+#include "sema/cinclude_int.h"
 #include "sema/hir.h"
 #include "sema/prelude.h"
 #include "sema/sema.h"
@@ -420,6 +445,7 @@ typedef struct Counts {
     uint32_t layout_ok, layout_fail;
     uint32_t skips, skips_shown;
     uint32_t macros, macro_ice, macro_skip;
+    uint32_t xlate, xshown, xprelude, xuntr;
     bool truncated;
 } Counts;
 
@@ -492,25 +518,74 @@ static HirDef *map_decl_for(void *ctx, CType *t) {
     return d;
 }
 
-/* The SafeC spelling of a mapped HirTy.  hty_str is the diagnostic printer;
-   an array's length is not in it ([<len>]), so it is filled in here from the
-   array's own literal length. */
-static void hty_sb(Sb *b, Sema *s, const HirTy *t) {
-    char buf[1024];
+/* The SafeC spelling of a mapped HirTy: names, applications, arrays with
+   their length, pointers, const, function types and lifetimes.  (hty_str's
+   diagnostic printer writes `[<len>]` for an array; the tool prints the
+   length, so the walk is repeated here and used everywhere.) */
+static const char *dname(Sema *s, const HirDef *d) {
+    return (d && d->name) ? intern_str(s->in, d->name, NULL) : "?";
+}
 
+static void hty_sb(Sb *b, Sema *s, const HirTy *t) {
     if (!t) {
         sb_puts(b, "?");
         return;
     }
-    if (t->kind == HT_ARRAY && t->len && t->len->kind == HX_INT) {
+    switch (t->kind) {
+    case HT_ERR: sb_puts(b, "<error>"); break;
+    case HT_NAME:
+        sb_puts(b, dname(s, t->def));
+        if (t->args.n) {
+            sb_putc(b, '(');
+            for (uint32_t i = 0; i < t->args.n; i++) {
+                if (i)
+                    sb_puts(b, ", ");
+                hty_sb(b, s, t->args.v[i]);
+            }
+            sb_putc(b, ')');
+        }
+        break;
+    case HT_ARRAY:
         sb_putc(b, '[');
-        sb_printf(b, "%llu", (unsigned long long)t->len->lit.u.i.mag);
+        if (t->len && t->len->kind == HX_INT)
+            sb_printf(b, "%llu", (unsigned long long)t->len->lit.u.i.mag);
+        else
+            sb_putc(b, '?');
         sb_putc(b, ']');
         hty_sb(b, s, t->inner);
-        return;
+        break;
+    case HT_SLICE: sb_puts(b, "[]"); hty_sb(b, s, t->inner); break;
+    case HT_TUPLE:
+        sb_putc(b, '(');
+        for (uint32_t i = 0; i < t->args.n; i++) {
+            if (i)
+                sb_puts(b, ", ");
+            hty_sb(b, s, t->args.v[i]);
+        }
+        sb_putc(b, ')');
+        break;
+    case HT_FN:
+        sb_putc(b, '(');
+        for (uint32_t i = 0; i < t->args.n; i++) {
+            if (i)
+                sb_puts(b, ", ");
+            hty_sb(b, s, t->args.v[i]);
+        }
+        sb_puts(b, ") -> ");
+        hty_sb(b, s, t->inner);
+        break;
+    case HT_RESULT:
+        hty_sb(b, s, t->inner);
+        sb_puts(b, " or ");
+        hty_sb(b, s, t->inner2);
+        break;
+    case HT_CONST: sb_puts(b, "const "); hty_sb(b, s, t->inner); break;
+    case HT_PARAM: sb_puts(b, dname(s, t->def)); break;
+    case HT_LIFE: sb_puts(b, t->def ? dname(s, t->def) : "static"); break;
+    case HT_HOLE: sb_puts(b, "_"); break;
+    case HT_VALUE: sb_puts(b, "<value>"); break;
+    case HT_TYPEOF: sb_puts(b, "typeof(...)"); break;
     }
-    hty_str(s, t, buf, sizeof buf);
-    sb_puts(b, buf);
 }
 
 /* How a CMapRes reads in the record. */
@@ -529,6 +604,176 @@ static bool want_name(char **names, uint32_t nnames, const char *name) {
     for (uint32_t i = 0; i < nnames; i++)
         if (strcmp(names[i], name) == 0)
             return true;
+    return false;
+}
+
+/* ------------------------------------------------ the translated view */
+
+typedef struct XRec {
+    const char *kind, *name, *safec, *fields, *cname, *why, *hdr;
+    bool has_value, value_quote;
+    long long ival;
+    const char *sval;
+    unsigned code;
+} XRec;
+
+static void xrec_emit(const char *rec, const XRec *r) {
+    if (g_json) {
+        fputc('{', stdout);
+        fputs("\"rec\":", stdout);
+        json_str(stdout, rec);
+        jfield_str(stdout, "kind", r->kind);
+        jfield_str(stdout, "name", r->name);
+        jfield_str(stdout, "safec", r->safec);
+        jfield_str(stdout, "fields", r->fields);
+        jfield_str(stdout, "cname", r->cname);
+        jfield_str(stdout, "why", r->why);
+        jfield_str(stdout, "hdr", r->hdr);
+        if (r->has_value) {
+            if (r->value_quote)
+                jfield_str(stdout, "value", r->sval);
+            else
+                fprintf(stdout, ",\"value\":%lld", r->ival);
+        }
+        if (r->code)
+            fprintf(stdout, ",\"code\":%u", r->code);
+        fputs("}\n", stdout);
+        return;
+    }
+    fprintf(stdout, "%s", rec);
+    kv(stdout, "kind", r->kind, false);
+    kv(stdout, "name", r->name, false);
+    kv(stdout, "safec", r->safec, true);
+    kv(stdout, "fields", r->fields, true);
+    kv(stdout, "cname", r->cname, false);
+    kv(stdout, "why", r->why, true);
+    kv(stdout, "hdr", r->hdr, false);
+    if (r->has_value) {
+        if (r->value_quote)
+            kv(stdout, "value", r->sval, true);
+        else
+            fprintf(stdout, " value=%lld", r->ival);
+    }
+    if (r->code)
+        fprintf(stdout, " code=%u", r->code);
+    fputc('\n', stdout);
+}
+
+static const char *xlate_kind(const HirDef *d) {
+    switch (d->kind) {
+    case DK_FOREIGN_FN: return "fn";
+    case DK_STRUCT: return "struct";
+    case DK_UNION: return "union";
+    case DK_ALIAS: return "alias";
+    case DK_FOREIGN_TYPE: return "type";
+    case DK_CONST: return "const";
+    case DK_VAR: return "var";
+    default: return "def";
+    }
+}
+
+static void xlate_sig(Sb *b, Sema *s, const HirDef *d) {
+    sb_clear(b);
+    switch (d->kind) {
+    case DK_FOREIGN_FN: {
+        const HirDefs *ps = &d->as.fn.params;
+
+        sb_putc(b, '(');
+        for (uint32_t i = 0; i < ps->n; i++) {
+            const HirDef *p = ps->v[i];
+
+            if (i)
+                sb_puts(b, ", ");
+            sb_puts(b, dname(s, p));
+            sb_puts(b, ": ");
+            hty_sb(b, s, p->as.local.ty);
+        }
+        if (d->ast && (d->ast->flags & NF_VARIADIC)) {
+            if (ps->n)
+                sb_puts(b, ", ");
+            sb_puts(b, "...");
+        }
+        sb_puts(b, ") -> ");
+        hty_sb(b, s, d->as.fn.ret);
+        break;
+    }
+    case DK_ALIAS: hty_sb(b, s, d->as.alias.target); break;
+    case DK_FOREIGN_TYPE: sb_puts(b, dname(s, d)); break;
+    case DK_CONST:
+    case DK_VAR: hty_sb(b, s, d->as.cnst.ty); break;
+    default: sb_puts(b, dname(s, d)); break;
+    }
+}
+
+static void xlate_fields(Sb *b, Sema *s, const HirDef *d) {
+    sb_clear(b);
+    if (d->kind != DK_STRUCT && d->kind != DK_UNION)
+        return;
+    for (uint32_t i = 0; i < d->as.agg.fields.n; i++) {
+        const HirDef *f = d->as.agg.fields.v[i];
+
+        if (i)
+            sb_puts(b, ", ");
+        sb_puts(b, dname(s, f));
+        sb_puts(b, ": ");
+        hty_sb(b, s, f->as.field.ty);
+    }
+}
+
+static void xlate_def_emit(const char *rec, const HirDef *d, Sema *s) {
+    Sb sig, fld;
+    XRec x;
+
+    memset(&x, 0, sizeof x);
+    sb_init(&sig);
+    sb_init(&fld);
+    x.kind = xlate_kind(d);
+    x.name = dname(s, d);
+    xlate_sig(&sig, s, d);
+    x.safec = sb_str(&sig);
+    xlate_fields(&fld, s, d);
+    if (sb_len(&fld))
+        x.fields = sb_str(&fld);
+    if (d->kind == DK_FOREIGN_FN)
+        x.cname = d->as.fn.cname;
+    if (d->kind == DK_CONST && d->as.cnst.cval) {
+        const CtVal *v = d->as.cnst.cval;
+
+        if (v->k == CV_INT) {
+            x.has_value = true;
+            x.ival = (long long)v->as.i;
+        } else if (v->k == CV_STR) {
+            x.has_value = true;
+            x.value_quote = true;
+            x.sval = v->as.s.p;
+        }
+    }
+    xrec_emit(rec, &x);
+    sb_free(&sig);
+    sb_free(&fld);
+}
+
+static void xlate_untr_emit(const CIncUntr *u, Interner *in) {
+    XRec x;
+
+    memset(&x, 0, sizeof x);
+    x.kind = u->kind;
+    x.name = intern_str(in, u->name, NULL);
+    x.hdr = u->hdr;
+    x.why = u->why;
+    x.code = u->code;
+    xrec_emit("untranslated", &x);
+}
+
+static bool macro_named(const CMacroSet *set, Interner *in, const char *name) {
+    if (!name)
+        return false;
+    for (uint32_t i = 0; i < set->n; i++) {
+        const char *mn = intern_str(in, set->v[i].name, NULL);
+
+        if (mn && strcmp(mn, name) == 0)
+            return true;
+    }
     return false;
 }
 
@@ -627,12 +872,21 @@ int main(int argc, char **argv) {
     CICEEnv env;
     MapCtx mc;
     CMapEnv menv;
+    SemaOpts so;
+    CincResult cr;
+    CIncUntrSet uset;
+    CMacroSet mset;
+    bool have_mset = false;
+    char *rec_name = NULL;
     Counts cnt;
     uint64_t t0;
     int rc = 0;
 
     memset(&cnt, 0, sizeof cnt);
     memset(&mc, 0, sizeof mc);
+    memset(&cr, 0, sizeof cr);
+    memset(&uset, 0, sizeof uset);
+    memset(&mset, 0, sizeof mset);
     incs = xcalloc((size_t)argc, sizeof *incs);
     defs = xcalloc((size_t)argc, sizeof *defs);
     undefs = xcalloc((size_t)argc, sizeof *undefs);
@@ -721,6 +975,8 @@ int main(int argc, char **argv) {
         cc = e && *e ? e : "cc";
     }
     split_header(file_arg, &header, &dir, &quoted, &keep_dir);
+    rec_name = xmalloc(strlen(header) + 1);
+    strcpy(rec_name, header);
     if (quoted && dir) {
         char *abs = abs_header(dir, header);
 
@@ -735,13 +991,24 @@ int main(int argc, char **argv) {
 
     t0 = now_ms();
     ar = arena_new();
-    s = sema_new(NULL);
+    tcfg_host(&cfg);
+    memset(&so, 0, sizeof so);
+    so.cc = cc;
+    so.incdirs = incs;
+    so.nincdirs = ninc;
+    so.defs = defs;
+    so.ndefs = ndef;
+    so.undefs = undefs;
+    so.nundefs = nundef;
+    so.tcfg = &cfg;
+    so.cflags = (const char **)cfg.cflags;
+    so.ncflags = cfg.ncflags;
+    s = sema_new(&so);
     /* One interner for the parse and the mapping: cmap_types.c interns the C
        typedef and tag names in Sema's interner, so a Sym made in any other
        one names a different string. */
     in = s->in;
     g_in = in;
-    tcfg_host(&cfg);
 
     /* 1. the preprocessor half (cinc_pp.c, through M6's cc_run). */
     memset(&o, 0, sizeof o);
@@ -1042,6 +1309,66 @@ int main(int argc, char **argv) {
         cinc_macros_free(&set);
     }
 
+    /* 7. the translated view: cinclude_translate (M2f f11) over the same
+       header, the SafeC declarations and macro constants it produces, the
+       prelude-name skips and the untranslated list with reasons. */
+    {
+        int trc;
+
+        if (no_macros) {
+            cinc_macros(r.dump, r.base_dump, in, &mset);
+            have_mset = true;
+        }
+        trc = cinclude_translate_full(s, quoted ? header : NULL, rec_name, quoted,
+                                      &so, &cr, &uset, (Pos){ 0, 0 });
+        if (trc != 0) {
+            fprintf(stderr, "cinctool: %s: cinclude_translate failed (status %d)\n",
+                    file_arg, trc);
+        } else {
+            for (uint32_t i = 0; i < cr.defs.n; i++) {
+                const HirDef *d = cr.defs.v[i];
+                const char *nm = d ? dname(s, d) : "";
+
+                if (!want_name((char **)names, nnames, nm))
+                    continue;
+                if (no_macros && have_mset && d->kind == DK_CONST &&
+                    macro_named(&mset, in, nm))
+                    continue;
+                cnt.xshown++;
+                xlate_def_emit("xlate", d, s);
+            }
+            for (uint32_t i = 0; i < cr.skipped_prelude.n; i++) {
+                const HirDef *d = cr.skipped_prelude.v[i];
+                const char *nm = d ? dname(s, d) : "";
+
+                if (!want_name((char **)names, nnames, nm))
+                    continue;
+                if (no_macros && have_mset && d->kind == DK_CONST &&
+                    macro_named(&mset, in, nm))
+                    continue;
+                xlate_def_emit("prelude-skip", d, s);
+            }
+            for (uint32_t i = 0; i < uset.n; i++) {
+                const char *nm = intern_str(in, uset.v[i].name, NULL);
+
+                if (!want_name((char **)names, nnames, nm ? nm : ""))
+                    continue;
+                if (no_macros && have_mset && macro_named(&mset, in, nm))
+                    continue;
+                xlate_untr_emit(&uset.v[i], in);
+            }
+        }
+        cnt.xlate = cr.defs.n;
+        cnt.xprelude = cr.skipped_prelude.n;
+        cnt.xuntr = uset.n;
+        for (size_t i = 0; i < s->diags->n; i++) {
+            const Diag *dg = &s->diags->v[i];
+
+            if (dg->sev == SEV_ERROR)
+                fprintf(stderr, "cinctool: %s: error E%u: %s\n", file_arg, dg->code, dg->msg);
+        }
+    }
+
     {
         uint64_t ms = now_ms() - t0;
 
@@ -1049,15 +1376,19 @@ int main(int argc, char **argv) {
                 "cinctool: %s: decls=%u shown=%u var=%u func=%u typedef=%u tag=%u "
                 "enumconst=%u static_assert=%u mapped=%u opaque=%u untranslatable=%u "
                 "layout_ok=%u layout_none=%u skips=%u skips_shown=%u macros=%u ice=%u "
-                "macro_skipped=%u "
+                "macro_skipped=%u xlate=%u xlate_shown=%u prelude_skips=%u untranslated=%u "
                 "truncated=%s time_ms=%llu\n",
                 file_arg, cnt.decls, cnt.shown, cnt.nvar, cnt.nfunc, cnt.ntypedef, cnt.ntag,
                 cnt.nenumconst, cnt.nstatic, cnt.mapped, cnt.opaque, cnt.untrans, cnt.layout_ok,
                 cnt.layout_fail, cnt.skips, cnt.skips_shown, cnt.macros, cnt.macro_ice,
-                cnt.macro_skip, cnt.truncated ? "yes" : "no", (unsigned long long)ms);
+                cnt.macro_skip, cnt.xlate, cnt.xshown, cnt.xprelude, cnt.xuntr,
+                cnt.truncated ? "yes" : "no", (unsigned long long)ms);
     }
 
 out_full:
+    cinc_untr_free(&uset);
+    if (have_mset)
+        cinc_macros_free(&mset);
     cpp_result_free(&r);
     for (uint32_t i = 0; i < mc.ndefs; i++)
         free(mc.defs[i].name);
@@ -1066,6 +1397,7 @@ out_full:
     arena_free(ar);
     free(header);
     free(keep_dir);
+    free(rec_name);
 out_args:
     for (uint32_t i = 0; i < nnames; i++)
         free((char *)names[i]);

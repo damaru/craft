@@ -34,11 +34,16 @@ while [ "$i" -lt 40 ]; do
 done
 "$TOOL" "$TMP/h.h" --no-macros --names="$names" >"$TMP/out" 2>"$TMP/err" ||
     fail "40-name run failed: $(tail -n 1 "$TMP/err")"
-[ "$(wc -l <"$TMP/out")" -eq 3 ] || fail "40-name run showed $(wc -l <"$TMP/out") decls, wanted 3"
+# The output carries a `decl` record for the reader and an `xlate` record for
+# the translator (M2f f20); --names selects three declarations in both.
+[ "$(grep -c '^decl ' "$TMP/out")" -eq 3 ] ||
+    fail "40-name run showed $(grep -c '^decl ' "$TMP/out") decls, wanted 3"
+[ "$(grep -c '^xlate ' "$TMP/out")" -eq 3 ] ||
+    fail "40-name run showed $(grep -c '^xlate ' "$TMP/out") translated defs, wanted 3"
 grep -q 'decl kind=var name=n0 ' "$TMP/out" || fail "n0 was not selected"
 grep -q 'decl kind=var name=n1 ' "$TMP/out" || fail "n1 was not selected"
 grep -q 'decl kind=var name=n39 ' "$TMP/out" || fail "n39 was not selected"
-if grep -q 'name=other ' "$TMP/out"; then
+if grep -E -q '^(decl|xlate) .*name=other ' "$TMP/out"; then
     fail "an unrequested name was shown"
 fi
 
@@ -51,6 +56,7 @@ while [ "$i" -lt 2000 ]; do
 done
 "$TOOL" "$TMP/h.h" --no-macros --names="$names" >"$TMP/out2" 2>"$TMP/err2" ||
     fail "2000-name run failed: $(tail -n 1 "$TMP/err2")"
-[ "$(wc -l <"$TMP/out2")" -eq 3 ] || fail "2000-name run showed $(wc -l <"$TMP/out2") decls, wanted 3"
+[ "$(grep -c '^decl ' "$TMP/out2")" -eq 3 ] ||
+    fail "2000-name run showed $(grep -c '^decl ' "$TMP/out2") decls, wanted 3"
 
 printf 'cinctool: ok\n'
