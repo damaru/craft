@@ -99,12 +99,10 @@ static inline const HirDefs *genh_gparams(const HirDef *d) {
     return g ? &g->params : NULL;
 }
 
-/* True when the declaration has at least one generic parameter (M3's
-   item_ty.c:is_generic, made public here for M4b). */
+/* True when the declaration has at least one generic parameter (the shared
+   item_ty.c / unit.c test in tc.h). */
 static inline bool genh_is_generic(const HirDef *d) {
-    const HirDefs *p = genh_gparams(d);
-
-    return p && p->n > 0;
+    return hir_def_is_generic(d);
 }
 
 /* The `where` constraints of a declaration and how many.  `n` may be NULL.

@@ -1,6 +1,12 @@
 struct Point
   x : i32
   y : i32
+fn point_eq(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop == (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
+fn point_lt(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop < (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
+fn point_le(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop <= (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
 fn mk(n: i32) -> Point
   return (structlit Point x=(local n copy) : i32 y=(local n copy) : i32) : Point
 fn cmp(a: Point) -> bool

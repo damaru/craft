@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "ct/ct.h"
 
 /* M4b B17: the TcGenHooks M4 installs in M3's typer (typer.h, Requirement 12,
    Requirement 13, Requirement 17, decision R2-9: registration, not weak
@@ -95,14 +96,19 @@ static bool open_type(const Type *t) {
 /* ---- check_item ---- */
 
 static bool hooks_check_item(void *self, Tc *tc, HirDef *it) {
-    (void)self;
+    GenCtx *g = self;
+
+    /* M3 calls this from tc_item_type once a generic item's signature is
+       elaborated.  The item's body is checked here, once, in its Env (B15's
+       gen_check_body): M3's unit pass skips a generic body, and its verify
+       pass needs every reachable expression typed before we return. */
     (void)tc;
-    (void)it;
-    /* Not handled: M3 skips the generic body (sema_check_unit), and B18's
-       driver checks the item after collection.  B15's check_body.c replaces
-       this function with the real one (Env, implied bounds, tc_set_genv,
-       tc_check_fn_body, wf_drain) when it lands. */
-    return false;
+    if (!g || !it)
+        return false;
+    if (gen_hooks_install(g))
+        (void)sat_host_install(g);
+    (void)gen_check_body(g, genh_decl(it));
+    return true;
 }
 
 /* ---- the argument list of a scheme instantiation ---- */
@@ -253,21 +259,182 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
 
 /* ---- call of a declared generic function ---- */
 
-static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
-    uint32_t i;
+/* A declaration that names a type rather than a value (M3's check_call.c and
+   builtin.c use the same test). */
+static bool hk_type_kind(DefKind k) {
+    switch (k) {
+    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
+    case DK_ALIAS: case DK_FOREIGN_TYPE: case DK_TPARAM: case DK_CPARAM:
+    case DK_LPARAM: case DK_REQ:
+        return true;
+    default:
+        return false;
+    }
+}
 
-    (void)g;
-    /* M4b B14's check_call.c opens and closes the GCall here (gcall_open,
-       gcall_close -- declared in generics.h): explicit arguments all-or-none
-       E309, kinds E308, omitted type arguments as fresh variables, then each
-       `where` predicate substituted and resolved (E505) and the instantiation
-       interned.  Until that file lands, a call of a declared generic keeps
-       M3's default answer.  The arguments are typed here so the verifier never
-       sees an untyped node. */
-    for (i = 0; i < e->list.n; i++)
-        if (e->list.v[i] && !e->list.v[i]->ty)
-            (void)check_expr(tc, e->list.v[i], NULL);
-    return tc_err(tc, e->pos, E_399, "call to generic code is not implemented yet");
+static bool hk_is_type_expr(const HirExpr *a) {
+    if (!a)
+        return false;
+    if (a->kind == HX_TYPE)
+        return true;
+    return (a->kind == HX_DEF || a->kind == HX_QUAL) && a->def &&
+           hk_type_kind(a->def->kind);
+}
+
+static const Type *hk_elab_type_arg(Tc *tc, HirExpr *a) {
+    HirTy *ht;
+
+    if (!a)
+        return NULL;
+    if (a->kind == HX_TYPE)
+        return a->tyarg ? ty_elab(tc, a->tyarg, TYOF_LOCAL) : NULL;
+    if (a->kind != HX_DEF && a->kind != HX_QUAL)
+        return NULL;
+    if (!a->def || !hk_type_kind(a->def->kind))
+        return NULL;
+    ht = hty_new(tc->sema, HT_NAME, a->pos);
+    if (!ht)
+        return NULL;
+    ht->def = a->def;
+    return ty_elab(tc, ht, TYOF_LOCAL);
+}
+
+static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
+    HirDef *def = e->a ? e->a->def : NULL;
+    const Generics *gen;
+    const Type *ft, *inst;
+    GCall c;
+    TyArg *ex = NULL;
+    HirExpr **vals = NULL;
+    uint32_t i, k, own_n = 0, first_explicit, start, extra, nv = 0;
+    bool method, ok = true;
+
+    if (!g || !tc || !def)
+        return NULL;
+    gen = gen_of(g, genh_decl(def));
+    if (!gen || gen->nparams == 0)
+        return NULL;
+    ft = sig_of(tc, def);
+    if (!ft || ft->kind != TY_FN)
+        return NULL;
+
+    /* Q109: explicit type/const arguments are the leading arguments, and the
+       compiler decides between all explicit and none by the argument count:
+       a call with `ft->n` arguments infers every parameter, and any extra
+       leading arguments are explicit.  A method's rewritten argument list
+       starts with its receiver, which is not one of those leading arguments. */
+    method = (def->kind == DK_METHOD);
+    first_explicit = method ? gen->nhead : 0;
+    if (first_explicit > gen->nparams)
+        first_explicit = gen->nparams;
+    for (i = first_explicit; i < gen->nparams; i++)
+        if (gen->params[i].kind != GP_LIFETIME)
+            own_n++;
+    start = method && e->list.n > 0 ? 1 : 0;
+    extra = e->list.n > ft->n ? e->list.n - ft->n : 0;
+
+    if (extra) {
+        ex = arena_alloc(g->ar, (size_t)extra * sizeof *ex);
+        memset(ex, 0, (size_t)extra * sizeof *ex);
+    }
+    for (k = 0; k < extra; k++) {
+        HirExpr *a = start + k < e->list.n ? e->list.v[start + k] : NULL;
+        GParamKind pk = k < own_n ? gen->params[first_explicit + k].kind : GP_TYPE;
+
+        if (!a) {
+            ex[k].k = TA_TYPE;
+            ex[k].ty = ty_err(tc->tctx);
+            ok = false;
+            continue;
+        }
+        if (pk == GP_CONST) {
+            uint64_t v = 0;
+
+            ex[k].k = TA_TERM;
+            if (ct_eval_u64(tc->sema, a, &v) == 0) {
+                ex[k].term = cterm_val(tc->tctx, v);
+            } else {
+                ex[k].term = cterm_val(tc->tctx, 0);
+                a->ty = ty_err(tc->tctx);
+                ok = false;
+            }
+        } else if (pk == GP_LIFETIME) {
+            ex[k].k = TA_REGION;           /* gcall_open reports E308 */
+        } else if (hk_is_type_expr(a)) {
+            const Type *t = hk_elab_type_arg(tc, a);
+
+            ex[k].k = TA_TYPE;
+            ex[k].ty = t ? t : ty_err(tc->tctx);
+            a->ty = ex[k].ty;
+            if (!t)
+                ok = false;
+        } else {
+            ex[k].k = TA_TYPE;
+            ex[k].ty = ty_err(tc->tctx);
+            a->ty = ex[k].ty;
+            ok = false;
+        }
+    }
+    if (!gcall_open(g, &c, genh_decl(def), gen, ex, extra, e->pos))
+        ok = false;
+
+    /* The value arguments in signature order: the receiver (for a method)
+       first, then everything after the explicit leading arguments. */
+    vals = arena_alloc(g->ar, (size_t)(e->list.n ? e->list.n : 1) * sizeof *vals);
+    if (method && e->list.n > 0)
+        vals[nv++] = e->list.v[0];
+    for (i = start + extra; i < e->list.n; i++)
+        vals[nv++] = e->list.v[i];
+
+    inst = ty_apply(tc->tctx, ft, &c.sb);
+    if (!inst || inst->kind != TY_FN) {
+        for (i = 0; i < e->list.n; i++)
+            if (e->list.v[i] && !e->list.v[i]->ty)
+                (void)check_expr(tc, e->list.v[i], NULL);
+        return e->ty = ty_err(tc->tctx);
+    }
+    if (ok && nv != inst->n) {
+        (void)tc_err(tc, e->pos, E_300, "call expects %u argument%s, found %u",
+                     (unsigned)inst->n, inst->n == 1 ? "" : "s", (unsigned)nv);
+        ok = false;
+    }
+    for (i = 0; i < nv; i++) {
+        HirExpr *arg = vals[i];
+
+        if (!arg)
+            continue;
+        if (arg->kind == HX_TYPE) {
+            arg->ty = ty_err(tc->tctx);
+            (void)tc_err(tc, arg->pos, E_308,
+                         "a type was given where a value is expected");
+            ok = false;
+            continue;
+        }
+        if (i < inst->n)
+            (void)tc_coerce(tc, arg, inst->kids[i]);
+        else
+            (void)check_expr(tc, arg, NULL);
+        if (has_err(arg->ty))
+            ok = false;
+    }
+    if (!ok) {
+        /* Type anything still untyped so the verifier never sees a hole. */
+        for (i = 0; i < e->list.n; i++)
+            if (e->list.v[i] && !e->list.v[i]->ty)
+                (void)check_expr(tc, e->list.v[i], NULL);
+        return e->ty = ty_err(tc->tctx);
+    }
+    {
+        const Env *env = tc ? (const Env *)tc_genv(tc) : NULL;
+
+        if (!env)
+            env = gen_env(g);
+        if (!env && tc && tc->fn)
+            env = gen_body_env(g, genh_decl(tc->fn));
+        if (gcall_close(g, env, &c, e->pos))
+            return e->ty = ty_err(tc->tctx);
+    }
+    return e->ty = inst->elem;
 }
 
 static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) {
@@ -282,7 +449,7 @@ static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) 
     def = e->a->def;
     if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
         return NULL;
-    if (genh_is_generic(def))
+    if (gen_of(g, genh_decl(def)) && gen_of(g, genh_decl(def))->nparams)
         return generic_call(g, tc, e);
     return scheme_call(g, tc, e, def);
 }

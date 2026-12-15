@@ -19,6 +19,7 @@
 #include "lower/emit.h"
 #include "options.h"
 #include "sema/fsutil.h"
+#include "sema/gen_hir.h"
 #include "sema/modules.h"
 #include "sema/prelude.h"
 #include "sema/resolve.h"
@@ -169,14 +170,28 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
     if (rc == 0) {
+        GenCtx *g;
+
         typeck_plugin.install(sema);
+        generics_plugin.install(sema);
+        g = gen_ctx(sema);
+        /* B18: collect requirements/satisfactions and install M4's TcGenHooks
+           before M3 types bodies (a call to a generic resolves its `where`
+           clauses against the tables); the rest of the generics stage runs
+           after typeck, as in cmd_check.c. */
+        if (g)
+            (void)gen_prepare_unit(g, genh_unit_handle(u));
         (void)sema_check_unit(sema, u);
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
+        if (rc == 0 && g &&
+            gen_check_unit(g, genh_unit_handle(u)) > 0)
+            rc = 1;
     }
     /* Every user unit reachable from the main unit is emitted, so its HIR
        must be typed too.  Importing only reads the interface; the module's
        own unit has been processed by ensure_current but not checked. */
     if (rc == 0) {
+        GenCtx *g = gen_ctx(sema);
         for (uint32_t i = 0; i < sema->nmods; i++) {
             HirUnit *mu = sema->mods[i]->unit;
 
@@ -184,7 +199,11 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
                 continue;
             if (!sema->mods[i]->loaded)
                 (void)unit_process(sema, mu);
+            if (g)
+                (void)gen_prepare_unit(g, genh_unit_handle(mu));
             (void)sema_check_unit(sema, mu);
+            if (g && diags_count(sema->diags, SEV_ERROR) == 0)
+                (void)gen_check_unit(g, genh_unit_handle(mu));
         }
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }

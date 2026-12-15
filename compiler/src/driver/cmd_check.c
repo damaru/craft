@@ -244,6 +244,17 @@ int cmd_check(Session *s) {
     if (rc == 0 && typeck_stage(s->opt->stop_after)) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);   /* M4 (B03): before the bodies are typed */
+        /* M4b B18: collect the requirements/satisfactions and install M4's
+           TcGenHooks before M3 types bodies: a call to a generic resolves its
+           `where` clauses against the tables.  The table-backed SatHost goes
+           in later (gen_check_unit), so M3's non-generic bodies keep the
+           legacy sat_simple host; see gen_driver.c's ordering note. */
+        {
+            GenCtx *g = gen_ctx(sema);
+
+            if (g)
+                (void)gen_prepare_unit(g, genh_unit_handle(u));
+        }
         (void)sema_check_unit(sema, u);
         if (diags_count(sema->diags, SEV_ERROR) > 0)
             rc = 1;

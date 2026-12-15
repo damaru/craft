@@ -33,6 +33,7 @@ typedef struct SemaHooks {
     int  (*item_type)(Sema *, HirDef *);
     int  (*expr_width)(Sema *, const HirExpr *, int *bits, bool *sgn);
     void (*dump_hir)(Sema *, const HirUnit *, FILE *);
+    void (*free_sema)(Sema *);
 } SemaHooks;
 
 typedef enum Need { NEED_DECLARED, NEED_SIG, NEED_BODY, NEED_VALUE, NEED_TYPE } Need;

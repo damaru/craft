@@ -103,6 +103,9 @@ typedef struct GenCtx {
        gen_check_item around a generic body, read by req_builtin's ParamOracle,
        which M3 calls without an Env argument.  NULL outside a generic body. */
     const struct Env *curenv;
+    /* B18: the units whose tables gen_prepare_unit already collected, so a
+       session that checks several user modules collects each unit once. */
+    Unit *prepared_units; uint32_t nprepared, capprepared;
 } GenCtx;
 
 GenCtx *gen_new(Arena *ar, TyCtx *tc, Interner *in, Diags *dg, const GenHost *host);
@@ -259,9 +262,13 @@ ReqId gen_collect_req(GenCtx *g, Decl req_decl);
 uint32_t sat_check(GenCtx *g, SatId id);
 uint32_t sat_check_unit(GenCtx *g, Unit u);
 uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, satisfactions, wf, bodies */
+/* B18: collect the unit's requirements and satisfactions and install M4's
+   TcGenHooks/SatHost; cmd_check calls it before sema_check_unit types the
+   non-generic bodies (their calls to generics need the hooks and the tables).
+   gen_check_unit calls it too when it has not run yet. */
+uint32_t gen_prepare_unit(GenCtx *g, Unit u);
 /* The two golden dumps (`--dump-reqs`, `--dump-insts`; B29's ok_reqs_dump,
-   D14's ok_inst_dump).  B18's gen_driver.c fills both; gen_stage.c carries
-   no-op stubs until then, so the stage links and prints nothing. */
+   D14's ok_inst_dump), filled by gen_driver.c. */
 void gen_dump_reqs(GenCtx *g, FILE *out);
 void gen_dump_insts(GenCtx *g, FILE *out);
 const Generics *gen_of(const GenCtx *g, Decl d);

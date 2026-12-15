@@ -1,5 +1,10 @@
 struct Slot
   x : i32
+fn slot_has(self: ref(_, Slot), key: i32) -> bool
+  return (binop == (local key copy) : i32 (lit 0) : i32) : bool
+fn slot_get_mut(self: mut(_, Slot), key: i32) -> mut(_, i32)
+  let (bind s : mut(_, Slot)) : mut(_, Slot) = (coerce reborrow (local self move) : mut(_, Slot)) : mut(_, Slot)
+  return (borrow excl user (member (local s) : mut(_, Slot) x) : i32) : mut(_, i32)
 fn write() -> void
   let (bind s : Slot) : Slot = (structlit Slot x=(lit 0) : i32) : Slot
   (assign = (deref (reqcall IndexMut.get_mut (borrow excl index (local s) : Slot) : mut(_, Slot) (lit 0) : i32) : mut(_, i32)) : i32 (lit 5) : i32)

@@ -1,5 +1,7 @@
 struct Box
   x : i32
+fn box_has(self: ref(_, Box), k: i32) -> bool
+  return (binop == (local k copy) : i32 (lit 0) : i32) : bool
 fn box_get(self: ref(_, Box), k: i32) -> i32
   return (binop + (member (local self copy) : ref(_, Box) x) : i32 (local k copy) : i32) : i32
 fn box_set(self: mut(_, Box), k: i32, v: i32) -> void
@@ -10,6 +12,6 @@ fn bump() -> void
   let (bind b : Box) : Box = (structlit Box x=(lit 0) : i32) : Box
   let (bind i : i32) : i32 = (lit 0) : i32
   (block
-    let (bind $kk526 : i32) : i32 = (call (def next_key) : () -> i32) : i32
-    (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (local $kk526 copy) : i32 (binop + (reqcall Index.get (borrow shared index (local b) : Box) : ref(_, Box) (local $kk526 copy) : i32) : i32 (lit 1) : i32) : i32) : void)
+    let (bind $kk609 : i32) : i32 = (call (def next_key) : () -> i32) : i32
+    (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (local $kk609 copy) : i32 (binop + (reqcall Index.get (borrow shared index (local b) : Box) : ref(_, Box) (local $kk609 copy) : i32) : i32 (lit 1) : i32) : i32) : void)
   (assign += (index (local b) : Box (local i) : i32) : i32 (lit 2) : i32)

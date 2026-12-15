@@ -9,7 +9,7 @@ fn It.next(self: mut(It)) -> Option(i32) {
     self.i = self.i + 1;
     return Option.Some(v);
 }
-satisfy Iterator(It, i32) { }
+satisfy Iterator(It, i32) { const next = It.next; }
 fn Cnt.into_iter(self: Cnt) -> It { return It { i: 0, n: self.n }; }
 satisfy IntoIter(Cnt, It) { const into_iter = Cnt.into_iter; }
 fn sum(c: Cnt) -> i32 {

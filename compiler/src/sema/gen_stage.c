@@ -33,10 +33,8 @@
    gen_hooks_install is B17's gen_hooks.c: it fills M3's TcGenHooks, installs
    them and returns true once the GenCtx holds collected tables (it returns
    false at session init, before any collection -- see gen_install below).
-   Two definitions here are stubs owned by B18 and must be deleted when
-   gen_driver.c lands:
-     gen_check_unit     -> B18's gen_driver.c
-     gen_dump_reqs/gen_dump_insts -> B18's gen_driver.c */
+   The stage entry, its driver and the two golden dumps are B18's
+   gen_driver.c. */
 
 /* ---- the per-session record ---- */
 
@@ -123,6 +121,17 @@ static Sym host_unit_name(void *ud, Unit u) {
 
 /* ---- the plugin ---- */
 
+static void gen_free_sema(Sema *s) {
+    size_t i;
+
+    for (i = 0; i < nstage; i++)
+        if (stage_table[i] && stage_table[i]->s == s) {
+            gen_free(stage_table[i]->g);
+            stage_table[i] = NULL;
+            return;
+        }
+}
+
 static void gen_install(Sema *s) {
     Tc *tc;
     GenStage *st;
@@ -149,6 +158,12 @@ static void gen_install(Sema *s) {
     if (!st->g)
         return;
     st->g->tcx = tc;
+    {
+        SemaHooks fh = { 0 };
+
+        fh.free_sema = gen_free_sema;
+        sema_set_hooks(s, &fh);
+    }
     /* M4b B03/B17: M4's TcGenHooks, the SatHost and the ParamOracle go in
        together, and only once gen_hooks_install reports them installed.  The
        SatHost replaces M3's sat_simple host (tc.c), which answers `satisfy`
@@ -202,28 +217,6 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
     g->hooks = *h;
 }
 
-/* ---- stubs owned by B18 (delete each when gen_driver.c lands) ---- */
-
-/* M4b B18: gen_driver.c defines all three for real -- gen_check_unit runs
-   collect generics, collect requirements, collect satisfactions + coherence,
-   the declaration rules, the satisfaction checks, wf, bodies; gen_dump_reqs
-   and gen_dump_insts write the two sorted golden formats.  Until then the
-   stage is a no-op that links and prints nothing. */
-uint32_t gen_check_unit(GenCtx *g, Unit u) {
-    (void)g;
-    (void)u;
-    return 0;
-}
-
-void gen_dump_reqs(GenCtx *g, FILE *out) {
-    (void)g;
-    (void)out;
-}
-
-void gen_dump_insts(GenCtx *g, FILE *out) {
-    (void)g;
-    (void)out;
-}
 
 /* ---- the stage ---- */
 

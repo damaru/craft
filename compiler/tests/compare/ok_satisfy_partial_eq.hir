@@ -1,6 +1,8 @@
 struct Point
   x : i32
   y : i32
+fn point_eq(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop == (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
 fn eq(a: Point, b: Point) -> bool
   return (reqcall PartialEq.equals user-written (borrow shared arg-reborrow (local a copy) : Point) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool
 fn ne(a: Point, b: Point) -> bool

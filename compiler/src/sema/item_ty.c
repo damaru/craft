@@ -108,12 +108,6 @@ static const HirDefs *gens_of(const HirDef *d) {
     }
 }
 
-static bool is_generic(const HirDef *d) {
-    const HirDefs *ps = gens_of(d);
-
-    return ps && ps->n > 0;
-}
-
 /* The declaration's own type: its parameters as arguments, in kind order. */
 static const Type *decl_ty(Tc *tc, HirDef *it) {
     const HirDefs *ps = gens_of(it);
@@ -525,7 +519,7 @@ int tc_item_type(Sema *s, HirDef *it) {
     ensure_wk(tc);
     before = tc->errors;
     (void)item_run(tc, it);
-    if (is_generic(it) && tc->gen && tc->gen->check_item)
+    if (hir_def_is_generic(it) && tc->gen && tc->gen->check_item)
         (void)tc->gen->check_item(tc->gen->self, tc, it);
     return tc->errors > before ? 1 : 0;
 }

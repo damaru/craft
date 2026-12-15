@@ -9,11 +9,11 @@ fn Circle.area(self: &Circle) -> f32 {
     return self.r * self.r;
 }
 
-fn Wrapper.deref(self: &Wrapper) -> ref(Circle) {
+fn wrapper_deref(self: ref(Wrapper)) -> ref(Circle) {
     return &self.inner;
 }
 
-satisfy Deref(Wrapper, Circle) { const deref = Wrapper.deref; }
+satisfy Deref(Wrapper, Circle) { const deref = wrapper_deref; }
 
 fn f(w: Wrapper) -> f32 {
     const x: Wrapper = w;

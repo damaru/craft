@@ -4,6 +4,7 @@
 
 #include "sema/hir.h"
 #include "sema/modules.h"
+#include "syntax/ast.h"
 
 /* Declaration answers over the resolved HIR.  The raw field and payload types
    are the `Type` nodes that ty_elab/item_ty store on the declaration; this
@@ -265,12 +266,127 @@ static uint64_t host_align(void *self, const void *decl) {
 }
 
 
+/* The declared name of the parameter TY_PARAM/CONST_PARAM `idx` belongs to.
+   M3 keys a parameter by its own declaration (decl is DK_TPARAM/CPARAM/LPARAM
+   and idx is unused); M4 keys it by (owner declaration, position in the
+   owner's Generics.params), so `decl` is the owner and `idx` selects the
+   parameter.  The owner's parameters live in M2's HIR where it builds them
+   (aggregates, enum, alias, functions/methods) and otherwise in the source
+   AST (requirements, requirement operations, satisfactions and source
+   aliases), which is the same layout collect_gen.c / collect_req.c /
+   collect_sat.c use. */
+static Sym ast_gen_param_name(const Node *gen, uint32_t idx) {
+    if (!gen || gen->kind != NK_GENERICS || idx >= gen->list.n)
+        return 0;
+    return gen->list.v[idx] ? gen->list.v[idx]->name : 0;
+}
+
+static bool ast_is_lifetime_param(const AdtSelf *a, const Node *p) {
+    const Node *ty;
+    const char *w;
+
+    if (!p || p->kind != NK_PARAM || !p->a)
+        return false;
+    ty = p->a;
+    if (ty->kind != NK_PATH || !ty->name || ty->list.n > 1)
+        return false;
+    w = a && a->tc ? tyctx_sym_str(a->tc, ty->name) : NULL;
+    return w && strcmp(w, "lifetime") == 0;
+}
+
+/* Function/method parameters: a method's head parameters are in as.fn.gen,
+   followed by the function's own DK_TPARAM/CPARAM/LPARAM entries in
+   as.fn.params (collect_gen.c's layout). */
+static Sym fn_param_name(const HirDef *d, uint32_t idx) {
+    const HirDefs *hg = &d->as.fn.gen.params;
+    uint32_t i, k = 0;
+
+    if (idx < hg->n)
+        return hg->v[idx] ? hg->v[idx]->name : 0;
+    for (i = 0; i < d->as.fn.params.n; i++) {
+        const HirDef *p = d->as.fn.params.v[i];
+        DefKind dk = p ? p->kind : DK_NONE;
+
+        if (dk != DK_TPARAM && dk != DK_CPARAM && dk != DK_LPARAM)
+            continue;
+        if (hg->n + k == idx)
+            return p->name;
+        k++;
+    }
+    return 0;
+}
+
+/* A function AST's generic parameters are NK_GPARAM entries mixed with
+   NK_PARAM entries in node->list; a lifetime parameter counts as one of them
+   (collect_req.c's op_add_param). */
+static Sym ast_fn_param_name(const AdtSelf *a, const Node *fn, uint32_t idx) {
+    uint32_t i, k = 0;
+
+    if (!fn || fn->kind != NK_FN)
+        return 0;
+    for (i = 0; i < fn->list.n; i++) {
+        const Node *p = fn->list.v[i];
+
+        if (!p || (p->kind != NK_GPARAM && !ast_is_lifetime_param(a, p)))
+            continue;
+        if (k == idx)
+            return p->name;
+        k++;
+    }
+    return 0;
+}
+
 static Sym host_param_name(void *self, const void *decl, uint32_t idx) {
+    const AdtSelf *a = self;
     const HirDef *d = decl;
 
-    (void)self;
-    (void)idx;
-    return d ? d->name : 0;
+    if (!d)
+        return 0;
+    switch (d->kind) {
+    case DK_TPARAM:
+    case DK_CPARAM:
+    case DK_LPARAM:
+        return d->name;
+    case DK_STRUCT:
+    case DK_UNION:
+        if (idx < d->as.agg.gen.params.n && d->as.agg.gen.params.v[idx])
+            return d->as.agg.gen.params.v[idx]->name;
+        return d->ast ? ast_gen_param_name(d->ast->a, idx) : 0;
+    case DK_ENUM:
+        if (idx < d->as.en.gen.params.n && d->as.en.gen.params.v[idx])
+            return d->as.en.gen.params.v[idx]->name;
+        return d->ast ? ast_gen_param_name(d->ast->a, idx) : 0;
+    case DK_ALIAS:
+        if (idx < d->as.alias.gen.params.n && d->as.alias.gen.params.v[idx])
+            return d->as.alias.gen.params.v[idx]->name;
+        return d->ast ? ast_gen_param_name(d->ast->a, idx) : 0;
+    case DK_FN:
+    case DK_CTFN:
+    case DK_METHOD:
+    case DK_FOREIGN_FN: {
+        Sym n = fn_param_name(d, idx);
+
+        if (n)
+            return n;
+        return d->ast ? ast_fn_param_name(a, d->ast, idx) : 0;
+    }
+    case DK_REQ:
+        if (idx < d->as.req.gen.params.n && d->as.req.gen.params.v[idx])
+            return d->as.req.gen.params.v[idx]->name;
+        return d->ast ? ast_gen_param_name(d->ast->a, idx) : 0;
+    case DK_REQ_OP:
+        return ast_fn_param_name(a, d->ast, idx);
+    case DK_SATISFY:
+        if (idx < d->as.sat.gen.params.n && d->as.sat.gen.params.v[idx])
+            return d->as.sat.gen.params.v[idx]->name;
+        return d->ast ? ast_gen_param_name(d->ast->a, idx) : 0;
+    case DK_LAW:
+        if (idx < d->as.law.gen.params.n && d->as.law.gen.params.v[idx])
+            return d->as.law.gen.params.v[idx]->name;
+        return 0;
+    default:
+        return 0;
+    }
 }
 
 /* The entry points are one table; what varies per context is `self`, which

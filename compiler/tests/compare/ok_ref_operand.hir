@@ -1,5 +1,11 @@
 struct Point
   x : i32
   y : i32
+fn point_eq(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop == (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
+fn point_lt(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop < (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
+fn point_le(a: ref(_, Point), b: ref(_, Point)) -> bool
+  return (binop <= (member (local a copy) : ref(_, Point) x) : i32 (member (local b copy) : ref(_, Point) x) : i32) : bool
 fn cmp(r: ref(_, Point), b: Point) -> bool
   return (reqcall PartialOrd.lt user-written (local r copy) : ref(_, Point) (borrow shared arg-reborrow (local b copy) : Point) : ref(_, Point)) : bool

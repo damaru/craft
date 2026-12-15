@@ -233,6 +233,38 @@ void tc_item_test(Tc *tc, HirDef *it);
 /* B10 hir_core.c: the hir_mk_* builders, hir_zonk and hir_verify_core are
    declared in sema/hir_core.h; nothing new crosses this header. */
 
+/* A declaration with generic parameters: an aggregate/alias/enum gen list, or
+   for a function/method any DK_TPARAM/DK_CPARAM/DK_LPARAM in as.fn.params
+   (M2 stores a function's own generic parameters there; only a method's head
+   parameters live in as.fn.gen.params).  Shared by item_ty.c and unit.c. */
+static inline bool hir_def_is_generic(const HirDef *d) {
+    uint32_t i;
+
+    if (!d)
+        return false;
+    switch (d->kind) {
+    case DK_STRUCT:
+    case DK_UNION: return d->as.agg.gen.params.n > 0;
+    case DK_ENUM: return d->as.en.gen.params.n > 0;
+    case DK_ALIAS: return d->as.alias.gen.params.n > 0;
+    case DK_FN:
+    case DK_CTFN:
+    case DK_METHOD:
+    case DK_FOREIGN_FN:
+        if (d->as.fn.gen.params.n > 0)
+            return true;
+        for (i = 0; i < d->as.fn.params.n; i++) {
+            DefKind k = d->as.fn.params.v[i] ? d->as.fn.params.v[i]->kind : DK_NONE;
+
+            if (k == DK_TPARAM || k == DK_CPARAM || k == DK_LPARAM)
+                return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
 /* B11 check_expr.c: check_expr is declared with the expression checkers above;
    tc_register_ext, tc_register_other and tc_set_const_ctor stay in
    sema/typer.h. */

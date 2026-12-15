@@ -76,6 +76,12 @@ static const Env *body_env(GenCtx *g, Tc *tc) {
 
     if (!e)
         e = g ? g->curenv : NULL;
+    /* M3's unit check types a free generic function's body itself (its
+       item-generic test looks only at head generics), without the
+       check_body wrapper that sets tc_genv.  Derive the body's Env from the
+       function being typed so the hooks see its where clauses there too. */
+    if (!e && g && tc && tc->fn)
+        e = gen_body_env(g, genh_decl(tc->fn));
     return e;
 }
 
@@ -119,11 +125,44 @@ static ReqId known_req(const GenCtx *g, PreludeReq k) {
     return 0;
 }
 
+/* The environment's facts key a parameter in M4's (owner, position) form,
+   while an operand's elaborated type carries M3's (parameter declaration,
+   per-kind index) key.  Normalise the operand the way check_wf.c's
+   normalize_arg does: replace each TY_PARAM by index with the owner-keyed
+   parameter of the body's Generics. */
+static const Type *normalize_param(GenCtx *g, const Env *e, const Type *t) {
+    const Generics *gen;
+    const Type **ty;
+    const ConstTerm **ct;
+    uint32_t nty = 0, nct = 0, i;
+    TySubst sub;
+
+    if (!g || !g->tc || !e || !e->gen || !e->gen->nparams || !t)
+        return t;
+    gen = e->gen;
+    ty = arena_alloc(g->ar, (size_t)gen->nparams * sizeof *ty);
+    ct = arena_alloc(g->ar, (size_t)gen->nparams * sizeof *ct);
+    for (i = 0; i < gen->nparams; i++) {
+        const GParam *p = &gen->params[i];
+
+        if (p->kind == GP_TYPE)
+            ty[nty++] = ty_param(g->tc, gen->owner, i);
+        else if (p->kind == GP_CONST)
+            ct[nct++] = cterm_param(g->tc, gen->owner, i);
+    }
+    memset(&sub, 0, sizeof sub);
+    sub.types = ty;
+    sub.ntypes = nty;
+    sub.consts = ct;
+    sub.nconsts = nct;
+    return ty_subst(g->tc, t, &sub);
+}
+
 /* The action of a fact on `param`: its first argument is that parameter. */
-static bool fact_on(const Pred *f, const Type *param) {
+static bool fact_on(GenCtx *g, const Env *e, const Pred *f, const Type *param) {
     if (!f || !f->nargs || !f->args || !f->args[0])
         return false;
-    return same_type(f->args[0], param);
+    return same_type(f->args[0], normalize_param(g, e, param));
 }
 
 /* ---- E512 ---- */
@@ -276,7 +315,7 @@ static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym nam
 
         if (want_req && f->req != want_req)
             continue;
-        if (!fact_on(f, param))
+        if (!fact_on(g, e, f, param))
             continue;
         r = req_get(g, f->req);
         if (!r)
@@ -488,7 +527,7 @@ static const Type *index_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
         const Pred *f = &env->facts[i];
         const Req *r;
 
-        if (!fact_on(f, param))
+        if (!fact_on(g, env, f, param))
             continue;
         r = req_get(g, f->req);
         if (r && req_op_index(r, g->in ? intern(g->in, "get", 3) : 0) >= 0) {

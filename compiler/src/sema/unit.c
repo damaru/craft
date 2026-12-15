@@ -79,20 +79,7 @@ static int hook_expr_width(Sema *s, const HirExpr *e, int *bits, bool *sgn) {
 /* ---- item order ---- */
 
 static bool item_generic(const HirDef *d) {
-    const HirDefs *ps = NULL;
-
-    switch (d->kind) {
-    case DK_STRUCT:
-    case DK_UNION:  ps = &d->as.agg.gen.params; break;
-    case DK_ENUM:   ps = &d->as.en.gen.params; break;
-    case DK_ALIAS:  ps = &d->as.alias.gen.params; break;
-    case DK_FN:
-    case DK_CTFN:
-    case DK_METHOD:
-    case DK_FOREIGN_FN: ps = &d->as.fn.gen.params; break;
-    default: return false;
-    }
-    return ps && ps->n > 0;
+    return hir_def_is_generic(d);
 }
 
 static bool body_item(const HirDef *d) {

@@ -51,11 +51,15 @@ void sema_set_hooks(Sema *s, const SemaHooks *h) {
         s->hooks.expr_width = h->expr_width;
     if (h->dump_hir)
         s->hooks.dump_hir = h->dump_hir;
+    if (h->free_sema)
+        s->hooks.free_sema = h->free_sema;
 }
 
 void sema_free(Sema *s) {
     if (!s)
         return;
+    if (s->hooks.free_sema)
+        s->hooks.free_sema(s);
     /* s->seen and its message text are arena-owned (sema_diag). */
     free(s->hyg);
     free(s->mods);
