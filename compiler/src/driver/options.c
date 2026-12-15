@@ -1,8 +1,11 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "options.h"
 
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "cmds.h"
 #include "version.h"
@@ -92,7 +95,6 @@ M2_BOOL(dump_safec_c, dump_safec_c)
 M2_BOOL(check, check)   /* `safec --check FILE` == `safec check FILE` (plan R38) */
 M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
-M2_STR(sci_dir, sci_dir)
 M2_STR(prelude, prelude)
 M2_STR(ptr_bits, ptr_bits)
 M2_STR(stop_after, stop_after)
@@ -222,6 +224,121 @@ static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
 
 static bool opt_embed_max(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->embed_max, "--embed-max", err);
+}
+
+/* ---- ISS-203: --sci-dir is resolved once, at parse time ---- */
+
+/* Lexically normalise P relative to BASE (or from the filesystem root when
+   BASE is NULL): collapse repeated slashes, `.` and `..`, and return a
+   freshly allocated absolute path.  `escaped` (may be NULL) is set when a
+   relative P climbs above BASE.  There is no filesystem access: the
+   directory may not exist yet, and --sci-dir is a placement policy rather
+   than a lookup.  A path resolved once here is independent of any later
+   working-directory view of a path, and the interface writer joins module
+   paths onto a stable absolute base. */
+static char *resolve_path(const char *base, const char *p, bool *escaped) {
+    size_t cap = (base ? strlen(base) : 0) + strlen(p) + 2;
+    char **comp = xmalloc(cap * sizeof *comp);
+    size_t n = 0, base_n = 0, i, total;
+    char *out;
+    const char *s;
+
+    if (escaped)
+        *escaped = false;
+    for (i = 0; i < 2; i++) {
+        const char *q = i == 0 ? base : p;
+
+        if (i == 1)
+            base_n = n;
+        if (!q)
+            continue;
+        for (s = q; *s;) {
+            const char *b;
+            size_t len;
+            char *c;
+
+            while (*s == '/')
+                s++;
+            if (!*s)
+                break;
+            b = s;
+            while (*s && *s != '/')
+                s++;
+            len = (size_t)(s - b);
+            if (len == 1 && b[0] == '.')
+                continue;
+            if (len == 2 && b[0] == '.' && b[1] == '.') {
+                if (base != NULL && i == 1 && n <= base_n) {
+                    if (escaped)
+                        *escaped = true;
+                    continue;
+                }
+                if (n > 0)
+                    free(comp[--n]);
+                continue;
+            }
+            c = xmalloc(len + 1);
+            memcpy(c, b, len);
+            c[len] = 0;
+            comp[n++] = c;
+        }
+    }
+    total = n ? 1 : 2;
+    for (i = 0; i < n; i++)
+        total += strlen(comp[i]) + 1;
+    out = xmalloc(total);
+    if (n == 0) {
+        strcpy(out, "/");
+    } else {
+        size_t off = 0;
+
+        for (i = 0; i < n; i++) {
+            out[off++] = '/';
+            memcpy(out + off, comp[i], strlen(comp[i]));
+            off += strlen(comp[i]);
+        }
+        out[off] = 0;
+    }
+    for (i = 0; i < n; i++)
+        free(comp[i]);
+    free(comp);
+    return out;
+}
+
+/* --sci-dir writes every interface below one directory.  A relative value
+   is anchored to the working directory once, at parse time, so the joins
+   in iface_path_for cannot be reinterpreted later; a relative value whose
+   `..` components climb above that directory is refused on the existing
+   usage-error path (exit 2) instead of escaping the tree it named.  An
+   absolute value is normalised (`.`/`..` collapsed) but otherwise left as
+   the caller wrote it. */
+static bool opt_sci_dir(Options *o, const char *arg, FILE *err) {
+    char *cwd = NULL, *res;
+    bool escaped = false;
+
+    if (!arg || !*arg) {
+        fprintf(err, "safec: error: --sci-dir needs a directory\n");
+        return false;
+    }
+    if (arg[0] != '/') {
+        cwd = getcwd(NULL, 0);
+        if (!cwd) {
+            fprintf(err, "safec: error: --sci-dir: cannot determine the "
+                    "working directory\n");
+            return false;
+        }
+    }
+    res = resolve_path(cwd, arg, &escaped);
+    free(cwd);
+    if (escaped) {
+        fprintf(err, "safec: error: --sci-dir %s is a relative path that "
+                "climbs out of the working directory\n", arg);
+        free(res);
+        return false;
+    }
+    free((char *)o->sci_dir);
+    o->sci_dir = res;
+    return true;
 }
 
 static const OptRow opt_table[] = {
@@ -394,6 +511,7 @@ void options_free(Options *o) {
     free(o->embed_allow);
     free(o->cc_flags);
     free(o->ld_flags);
+    free((char *)o->sci_dir);
     o->files = NULL;
     o->inject = NULL;
     o->incdirs = NULL;
@@ -402,6 +520,7 @@ void options_free(Options *o) {
     o->embed_allow = NULL;
     o->cc_flags = NULL;
     o->ld_flags = NULL;
+    o->sci_dir = NULL;
     o->nfiles = o->ninject = 0;
     o->nincdirs = o->ndefs = o->nundefs = 0;
     o->nembed_allow = 0;

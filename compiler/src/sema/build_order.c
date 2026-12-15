@@ -20,11 +20,15 @@
  * M2c c22 `cmd_compile`; until it lands, the writer records the plain
  * configuration hash and import hashes as `sci_write.c` currently emits. */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include "interface.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "ast_view.h"
 #include "diag.h"
@@ -152,25 +156,65 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     free(names);
 }
 
-static int write_iface(Sema *s, const Module *m, const char *path) {
+/* ISS-203: write an interface atomically.  A truncating fopen() exposed a
+   half-written `.sci` to any reader running at the same time; concurrent
+   `safec check` runs of a fixture that shared an imported unit saw an empty
+   or partial interface and reported a missing item.  The bytes now go to a
+   unique temporary file in the same directory (mkstemp: a fixed
+   `NAME.sci.tmp` would itself be shared by concurrent writers and corrupt
+   their temporary) and rename() moves it over the target, which is atomic on
+   POSIX within one filesystem.  Every failure path removes the temporary
+   before returning, and an unwritable directory fails at mkstemp exactly as
+   fopen failed before.  The mode matches what fopen with the process umask
+   would have produced.  Non-static so cmd_compile.c can share it without an
+   edit to interface.h. */
+int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
     char *dir = fs_dirname(path);
+    char *tmp;
     FILE *f;
-    int rc;
+    int fd, rc;
 
     (void)fs_mkdirs(dir);
     free(dir);
-    if (s->opts.trace_io)
-        fprintf(stderr, "safec: trace-io: write interface %s\n", path);
-    f = fopen(path, "wb");
-    if (!f) {
-        sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
-                  "cannot write interface '%s'", path);
+    tmp = xmalloc(strlen(path) + sizeof ".tmpXXXXXX");
+    strcpy(tmp, path);
+    strcat(tmp, ".tmpXXXXXX");
+    fd = mkstemp(tmp);
+    if (fd < 0) {
+        free(tmp);
         return 2;
     }
-    rc = sci_write(s, m->unit, f);
+    {
+        mode_t um = umask(0);
+
+        (void)umask(um);
+        (void)fchmod(fd, (mode_t)(0666 & ~um));
+    }
+    f = fdopen(fd, "wb");
+    if (!f) {
+        close(fd);
+        (void)unlink(tmp);
+        free(tmp);
+        return 2;
+    }
+    rc = sci_write(s, u, f);
     if (fclose(f) != 0)
         rc = 1;
+    if (rc == 0 && rename(tmp, path) != 0)
+        rc = 1;
     if (rc) {
+        (void)unlink(tmp);
+        free(tmp);
+        return 2;
+    }
+    free(tmp);
+    return 0;
+}
+
+static int write_iface(Sema *s, const Module *m, const char *path) {
+    if (s->opts.trace_io)
+        fprintf(stderr, "safec: trace-io: write interface %s\n", path);
+    if (iface_write_atomic(s, m->unit, path) != 0) {
         sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
                   "cannot write interface '%s'", path);
         return 2;

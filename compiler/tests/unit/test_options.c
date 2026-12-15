@@ -79,6 +79,23 @@ int main(void) {
         CHECK_EQ_STR(o.incdirs[0], "/tmp/inc");
         options_free(&o);
     }
+    {
+        Options o = { 0 };
+        size_t n;
+
+        /* ISS-203: --sci-dir is resolved once at parse time; a relative
+           value that climbs above the working directory is a usage error. */
+        CHECK_EQ_INT(parse(&o, "--sci-dir", "/tmp/a/../b", NULL), 0);
+        CHECK_EQ_STR(o.sci_dir, "/tmp/b");
+        CHECK_EQ_INT(parse(&o, "--sci-dir", "x/../y", NULL), 0);
+        n = strlen(o.sci_dir);
+        CHECK(o.sci_dir[0] == '/');
+        CHECK(n >= 2 && strcmp(o.sci_dir + n - 2, "/y") == 0);
+        CHECK_EQ_INT(parse(&o, "--sci-dir", "../escape", NULL), 2);
+        CHECK_EQ_INT(parse(&o, "--sci-dir", "a/../../escape", NULL), 2);
+        CHECK_EQ_INT(parse(&o, "--sci-dir", "", NULL), 2);
+        options_free(&o);
+    }
 
     TEST_MAIN_END()
 }
