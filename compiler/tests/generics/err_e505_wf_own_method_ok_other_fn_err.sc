@@ -1,5 +1,4 @@
-// expect: E505 line 1
-// skip: M4b defect: well-formedness is not checked on a function signature, so the second fn passes
+// expect: E505 line 12
 // q: Q156
 // Implied bounds hold inside the type's own methods (the method needs no
 // `where Copy(T)`), but an arbitrary generic function that names `Cell(T)`
