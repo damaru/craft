@@ -468,6 +468,53 @@ static bool emit_one_def(EmitCx *cx, const Type *t) {
     return true;              /* opaque foreign: the header declares it */
 }
 
+/* Q200 / ISS-207: a generic aggregate at an instantiation (`Option(E)`) is a
+   distinct C type per type-argument list (ctype.c appends the arguments to
+   the tag).  Its definition is emitted on first use: ctype.c calls this from
+   adt_name, so a type that appears only inside a function body or an
+   expression still gets its typedef in CW_TYPES.  cw_once makes the call
+   idempotent and also breaks the recursion when a field names the same
+   instantiation through a pointer (a forward typedef is written first).  The
+   host substitutes the arguments for every field, payload and discriminant
+   query, so the emitted body is the monomorphised one. */
+void emit_adt_instance(Cw *w, const Type *t, const char *tag) {
+    EmitCx cx;
+    const TyHost *h;
+    uint32_t flags;
+    Sb key;
+
+    if (!w || !t || !tag || t->kind != TY_ADT)
+        return;
+    if (t->n == 0 || t->nct != 0)
+        return;
+    key = (Sb){ 0 };
+    sb_printf(&key, "adtinst:%s", tag);
+    if (!cw_once(w, sb_str(&key))) {
+        sb_free(&key);
+        return;
+    }
+    sb_free(&key);
+    memset(&cx, 0, sizeof cx);
+    cx.w = w;
+    cx.tctx = cw_tyctx(w);
+    cx.arena = cw_arena(w);
+    cx.model = cw_model(w);
+    h = cx.tctx ? tyctx_host(cx.tctx) : NULL;
+    if (!h)
+        return;
+    flags = h->flags ? h->flags(h->self, t->decl, NULL) : 0;
+    if ((flags & (ADF_STRUCT | ADF_UNION)) ||
+        ((flags & ADF_ENUM) && !bare_enum(&cx, t)))
+        cw_printf(w, CW_TYPES_FWD, "typedef %s %s %s;\n",
+                  (flags & ADF_UNION) ? "union" : "struct", tag, tag);
+    if (!emit_one_def(&cx, t)) {
+        cw_printf(w, CW_TYPES,
+                  "/* E600-slice: cannot lower the instantiation %s */\n", tag);
+        return;
+    }
+    ctype_layout_checks(w, t, tag);
+}
+
 bool emit_type_defs(EmitCx *cx, const HirUnit *u) {
     Aggs aggs;
     Topo tp;

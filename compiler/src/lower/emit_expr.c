@@ -346,6 +346,9 @@ static bool is_float_ty(const Type *t) {
 static const char *ex(EmitCx *cx, const HirExpr *e);
 static const char *expr_kind_name(int kind);
 
+/* emit_variant.c: Q127 / ISS-207 lowers the implicit `E.from_int(n)`. */
+const char *ex_from_int(EmitCx *cx, const HirExpr *e);
+
 /* ISS-205(2)/ISS-211(2): Q179 / language.md §3.2 and §6.4 make a folded
    prelude intrinsic a compile-time constant expression: the interpreter
    folds its value (ct/interp_expr.c's HX_CALL case) and the value, not the
@@ -978,6 +981,30 @@ static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
                     "sc_val_u(0), sc_val_u(0))", loc, msg);
 }
 
+/* Q127 / ISS-207: `E.from_int(n)` is the implicit plain-enum associated
+   function, not a method dispatch; hir_core.c leaves its HX_CALL/HX_MEMBER
+   shape in place and emit_variant.c lowers it.  Recognised here with the same
+   shape the typer uses (call.c's from_int_call) so a plain function-field
+   member call is not claimed. */
+static bool from_int_call(const EmitCx *cx, const HirExpr *cal) {
+    const HirExpr *b;
+    const HirDef *d;
+    const char *nm;
+    uint32_t k;
+
+    if (!cal || lv_expr_kind(cal) != HX_MEMBER)
+        return false;
+    b = lv_expr_a(cal);
+    k = lv_expr_kind(b);
+    if (k != HX_DEF && k != HX_QUAL)
+        return false;
+    d = lv_expr_def(b);
+    if (!d || lv_def_kind(d) != DK_ENUM)
+        return false;
+    nm = cx && cx->tctx ? tyctx_sym_str(cx->tctx, lv_expr_name(cal)) : NULL;
+    return nm != NULL && strcmp(nm, "from_int") == 0;
+}
+
 static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *cal = lv_expr_a(e);
@@ -1016,6 +1043,8 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
                      "constant expression (C99 6.6p7)");
         return NULL;
     }
+    if (from_int_call(cx, cal))
+        return ex_from_int(cx, e);
     if (cd) {
         ft = lv_def_type(cd);
         np = lv_ty_fn_nparams(ft);
