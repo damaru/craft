@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "lower/ctype.h"
+#include "lower/enum_c.h"
 #include "sema/adt_host.h"
 
 /* n13: `match` over integers, bools, chars and enums.  Lowering is a block
@@ -70,7 +71,9 @@ static bool emit_variant_test(EmitCx *cx, const HirPat *p, const char *tmp,
     const void *decl;
     const HirDef *vdef = lv_pat_def(p);
     const char *vn, *tagty;
-    uint64_t disc;
+    const Type *under;
+    uint64_t disc = 0;
+    bool has_disc;
     uint32_t nv, tag;
 
     if (!vdef || lv_ty_kind(sty) != TY_ADT || !cx->tc || !cx->tc->tctx)
@@ -81,22 +84,40 @@ static bool emit_variant_test(EmitCx *cx, const HirPat *p, const char *tmp,
         return false;
     nv = h->nvariants(h->self, decl);
     vn = lv_def_text(cx->tc->tctx, vdef);
-    tag = lv_def_variant_disc(vdef, &disc) ? (uint32_t)disc
-                                           : lv_def_variant_tag(vdef);
+    has_disc = lv_def_variant_disc(vdef, &disc);
+    tag = has_disc ? (uint32_t)disc : lv_def_variant_tag(vdef);
+    under = enum_underlying_ty(cx->tc->tctx, h, sty);
 
     if (enum_has_payload(h, sty, nv)) {
-        const Type *under = h->enum_underlying ? h->enum_underlying(h->self, decl) : NULL;
-
         tagty = under ? ctype_of(cx->w, under) : NULL;
         if (!tagty)
             tagty = tag_ctype(nv);
-        cw_printf(cx->w, CW_FUNCS, "((%s).tag == ((%s)%u))", tmp, tagty, tag);
+        if (under != NULL) {
+            const char *lit = enum_disc_lit(cx->w, under, has_disc ? disc : tag);
+
+            if (lit == NULL)
+                return false;
+            cw_printf(cx->w, CW_FUNCS, "((%s).tag == %s)", tmp, lit);
+        } else {
+            cw_printf(cx->w, CW_FUNCS, "((%s).tag == ((%s)%u))", tmp, tagty, tag);
+        }
     } else {
         const char *tn = ctype_of(cx->w, sty);
 
         if (!tn)
             return false;
-        cw_printf(cx->w, CW_FUNCS, "((%s) == (%s_%s))", tmp, tn, vn);
+        /* Q200 / ISS-207: a `: T` plain enum is a typedef of T' and carries
+           no C enum members, so the variant test compares against the
+           literal value cast to T'. */
+        if (under != NULL) {
+            const char *lit = enum_disc_lit(cx->w, under, has_disc ? disc : tag);
+
+            if (lit == NULL)
+                return false;
+            cw_printf(cx->w, CW_FUNCS, "((%s) == %s)", tmp, lit);
+        } else {
+            cw_printf(cx->w, CW_FUNCS, "((%s) == (%s_%s))", tmp, tn, vn);
+        }
     }
     return true;
 }

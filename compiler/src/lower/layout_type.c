@@ -123,7 +123,18 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
                            const void *ty, Arena *a, Layout *out) {
     uint32_t k = ops->nvariants ? ops->nvariants(ops->cx, ty) : 0;
     Layout *pl = NULL;
+    SzAl tag, *ptag = NULL;
+    PrimKind up = ops->prim ? ops->prim(ops->cx, ty) : P_VOID;
 
+    /* Q200: an enum declared `: T` has T as its tag type (a plain enum is
+       laid out as T itself; a payload enum as `{ T tag; union u; }`).  The
+       adapter answers the underlying primitive through `prim`; P_VOID means
+       there is no written `: T`, so layout_enum keeps the Q50 by-count tag. */
+    if (up != P_VOID) {
+        if ((unsigned)up >= P_COUNT || !sz_of(m, prim_of[up], &tag))
+            return false;
+        ptag = &tag;
+    }
     if (k != 0) {
         if ((size_t)k * sizeof *pl / sizeof *pl != k)
             return false;
@@ -141,7 +152,7 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
             }
         }
     }
-    return layout_enum(m, k, NULL, pl, a, out);
+    return layout_enum(m, k, ptag, pl, a, out);
 }
 
 static bool layout_pair(const LayoutModel *m, LayoutPrim x, LayoutPrim y,

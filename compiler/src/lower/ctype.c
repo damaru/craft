@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "lower/cint.h"
+#include "lower/enum_c.h"
 #include "lower/mangle.h"
 #include "sema/tcfg.h"
 #include "sema/typer.h"
@@ -616,10 +617,12 @@ static unsigned adt_flags(Cw *w, const Type *t) {
 
     return (h && h->flags) ? h->flags(h->self, t->decl, NULL) : 0;
 }
-/* A payloadless enum is emitted as a real C `enum`, whose width is the C
-   implementation's int width, while layout_enum models the tag by variant
-   count.  The two cannot agree in portable C, so no size/align check is
-   registered for that form; a payload enum is a struct and is checked. */
+/* A payloadless enum without `: T` is emitted as a real C `enum`, whose
+   width is the C implementation's int width, while layout_enum models the
+   tag by variant count.  The two cannot agree in portable C, so no size/align
+   check is registered for that form.  With `: T` (Q200, ISS-207) the enum is
+   `typedef T' E;` and its layout is T's, so it is checked like any other
+   aggregate; a payload enum is a struct and is checked. */
 static bool bare_enum(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
     const TyHost *h = tc ? tyctx_host(tc) : NULL;
@@ -634,6 +637,13 @@ static bool bare_enum(Cw *w, const Type *t) {
         if (h->variant_nfields(h->self, t, v) != 0)
             return false;
     return true;
+}
+
+static bool enum_has_under(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+
+    return enum_under_prim_type(h, t) != P_VOID;
 }
 
 static void check_offset(Cw *w, const char *cn, const char *field, uint64_t off) {
@@ -660,7 +670,7 @@ void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     cn = cname_for_checks ? cname_for_checks : ctype_of(w, t);
     if (cn == NULL)
         return;
-    if (bare_enum(w, t))
+    if (bare_enum(w, t) && !enum_has_under(w, t))
         return;
 
     expr = s_fmt(w, "sizeof(%s)", cn);

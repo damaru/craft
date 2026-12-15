@@ -1,5 +1,6 @@
 #include "sema/typer.h"
 
+#include "sema/enum_under.h"
 #include "sema/types.h"
 
 /* M3b B39: the LayoutTypeOps adapter over Type and TyHost.  The lowerer owns
@@ -67,8 +68,15 @@ static LayoutKind lop_kind(void *cx, const void *ty) {
 static PrimKind lop_prim(void *cx, const void *ty) {
     const Type *t = prune(ty);
 
-    (void)cx;
-    return (t && t->kind == TY_PRIM) ? (PrimKind)t->prim : P_VOID;
+    if (!t)
+        return P_VOID;
+    if (t->kind == TY_PRIM)
+        return (PrimKind)t->prim;
+    /* Q200: layout_type asks `prim` for an enum's declared underlying type
+       (`enum E: T`); P_VOID is "no : T", so the by-count tag rule applies. */
+    if (t->kind == TY_ADT)
+        return enum_under_prim_type(tyctx_host(cx), t);
+    return P_VOID;
 }
 
 static const void *lop_elem(void *cx, const void *ty) {

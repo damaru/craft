@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "lower/ctype.h"
+#include "lower/enum_c.h"
 #include "sema/typer.h"
 
 /* n1a: enum variant construction in expression position.  The emitted shape
@@ -73,7 +74,7 @@ static const char *ret_dup(EmitCx *cx, Sb *b) {
 
 const char *ex_variant(EmitCx *cx, const HirExpr *e) {
     const TyHost *h;
-    const Type *et;
+    const Type *et, *under;
     const void *decl;
     const HirExpr *const *args = NULL;
     const char *tag, *vn, *tagty;
@@ -135,19 +136,44 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e) {
     if (vn[0] == 0)
         return NULL;
 
+    under = enum_underlying_ty(cx->tctx, h, et);
     b = (Sb){ 0 };
-    if (bare_enum(h, et, nv)) {
-        sb_printf(&b, "((%s)%s_%s)", tag, tag, vn);
-        return ret_dup(cx, &b);
-    }
-
     if (h->variant_disc != NULL && h->variant_disc(h->self, decl, idx, &disc))
         ;
     else
         disc = idx;
+    if (bare_enum(h, et, nv)) {
+        /* Q200 / ISS-207: a `: T` enum is a typedef of T', so a variant is
+           its literal value cast to T' (generated code never needs the C
+           enum member).  Without `: T` the C enum member stays. */
+        if (under != NULL) {
+            const char *lit = enum_disc_lit(cx->w, under, disc);
 
-    tagty = tag_ctype(nv);
-    sb_printf(&b, "((%s){ .tag = (%s)%" PRIu64, tag, tagty, disc);
+            if (lit == NULL)
+                return NULL;
+            sb_puts(&b, lit);
+            return ret_dup(cx, &b);
+        }
+        sb_printf(&b, "((%s)%s_%s)", tag, tag, vn);
+        return ret_dup(cx, &b);
+    }
+
+    tagty = under ? ctype_of(cx->w, under) : tag_ctype(nv);
+    if (tagty == NULL) {
+        sb_free(&b);
+        return NULL;
+    }
+    if (under != NULL) {
+        const char *lit = enum_disc_lit(cx->w, under, disc);
+
+        if (lit == NULL) {
+            sb_free(&b);
+            return NULL;
+        }
+        sb_printf(&b, "((%s){ .tag = %s", tag, lit);
+    } else {
+        sb_printf(&b, "((%s){ .tag = (%s)%" PRIu64, tag, tagty, disc);
+    }
     nf = h->variant_nfields(h->self, et, idx);
     if (nf > 0) {
         sb_printf(&b, ", .payload = { .%s = ", vn);
