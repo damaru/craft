@@ -30,20 +30,26 @@ static const Type *cast_err(Tc *tc, HirExpr *e, const char *fmt,
 static bool enum_discs_fit(Tc *tc, const Type *enum_ty, PrimKind pk) {
     const HirDef *en = enum_ty->decl;
     const Type *under;
-    bool sgn = false;
+    bool sgn = false, inferred;
 
     if (!en || en->kind != DK_ENUM)
         return true;
     under = en->as.en.underlying ? ty_prune(en->as.en.underlying->ty) : NULL;
     if (under && under->kind == TY_PRIM)
         sgn = prim_is_signed((PrimKind)under->prim);
+    /* Q200 / ISS-207: without `: T` the discriminant's own sign is the
+       enum's.  The emission of such an enum already reads a pattern whose
+       sign bit is set as a written negative constant (`A = -1`), so a cast
+       to a signed target must see it as negative here too instead of
+       treating every pattern as an unsigned magnitude. */
+    inferred = under == NULL;
     for (uint32_t i = 0; i < en->as.en.variants.n; i++) {
         uint64_t bits, mag;
         bool neg;
 
         if (!enum_disc_of(tc, enum_ty, i, &bits))
             continue;
-        neg = sgn && (int64_t)bits < 0;
+        neg = (sgn || inferred) && (int64_t)bits < 0;
         mag = neg ? (uint64_t)0 - bits : bits;
         if (!prim_fits(pk, neg, mag))
             return false;

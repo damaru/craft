@@ -6,6 +6,7 @@
 #include "base/codes.h"
 #include "lower/cwriter.h"
 #include "lower/layout.h"
+#include "sema/enum_under.h"
 #include "sema/sema.h"
 #include "sema/tcfg.h"
 #include "sema/tc.h"
@@ -230,8 +231,47 @@ static PrimKind lop_prim(void *cx, const void *ty) {
     const char *n;
     PrimKind p;
 
-    if (!t || t->kind != HT_NAME || !t->def || t->def->kind != DK_PRIM)
+    if (!t || t->kind != HT_NAME || !t->def)
         return P_VOID;
+    /* Q200: layout_type asks `prim` for an enum's declared underlying type
+       (`enum E: T`); P_VOID is "no : T", so the by-count tag rule applies. */
+    if (t->def->kind == DK_ENUM) {
+        const HirTy *u = t->def->as.en.underlying
+            ? deref(s, t->def->as.en.underlying) : NULL;
+
+        if (u != NULL) {
+            if (u->kind != HT_NAME || !u->def || u->def->kind != DK_PRIM)
+                return P_VOID;
+            t = u;
+        } else {
+            bool any = false, neg = false;
+            uint64_t maxneg = 0, maxpos = 0;
+            const HirDefs *vs = &t->def->as.en.variants;
+
+            for (uint32_t i = 0; i < vs->n; i++) {
+                const HirDef *v = vs->v[i];
+                uint64_t bits, mag;
+                bool n;
+
+                if (!v || !v->as.variant.has_disc)
+                    continue;
+                any = true;
+                bits = v->as.variant.disc;
+                n = (int64_t)bits < 0;
+                mag = n ? (uint64_t)0 - bits : bits;
+                if (n) {
+                    neg = true;
+                    if (mag > maxneg)
+                        maxneg = mag;
+                } else if (mag > maxpos) {
+                    maxpos = mag;
+                }
+            }
+            return enum_under_from_discs(any, neg, maxneg, maxpos);
+        }
+    } else if (t->def->kind != DK_PRIM) {
+        return P_VOID;
+    }
     n = defname(s, t->def);
     return prim_by_name(n, strlen(n), &p) ? p : P_VOID;
 }

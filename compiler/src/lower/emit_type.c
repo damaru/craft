@@ -1,6 +1,8 @@
 #include "lower/emit.h"
+#include "lower/enum_c.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <string.h>
 
 #include "lower/view.h"
@@ -298,16 +300,73 @@ static void put_enum_member(Sb *b, const char *tag, const char *variant) {
    without `: T` a pattern whose sign bit is set can only be a negative
    constant (`enum E { A = -1 }`), since a value above INT64_MAX is not
    representable in the C enum either way. */
+/* Q200 / ISS-207: a plain enum with `: T` is `typedef T' E;` with each
+   variant a literal cast to T'.  The optional anonymous `enum { E_A = v };`
+   is a debugger convenience only: C99 6.7.2.2p2 restricts an enumerator to
+   the range of `int`, so a discriminant outside that range is left to the
+   literal path (generated code never names these constants). */
+static bool emit_typedef_enum(EmitCx *cx, const Type *t, const char *tag,
+                              const Type *under) {
+    const TyHost *h = host_of(cx);
+    uint32_t nv = h->nvariants(h->self, t->decl);
+    const char *ut = ctype_of(cx->w, under);
+    uint32_t v;
+    Sb b, cs;
+    bool any = false;
+
+    if (ut == NULL)
+        return false;
+    cw_include(cx->w, "stdint.h", true);
+    b = (Sb){ 0 };
+    cs = (Sb){ 0 };
+    sb_printf(&b, "typedef %s %s;\n", ut, tag);
+    for (v = 0; v < nv; v++) {
+        const char *vn = sym_of(cx, h->variant_name(h->self, t->decl, v));
+        uint64_t disc;
+        bool neg;
+        uint64_t mag;
+
+        if (!h->variant_disc || !h->variant_disc(h->self, t->decl, v, &disc))
+            continue;
+        neg = enum_disc_neg(under, disc);
+        mag = enum_disc_mag(disc, neg);
+        if (neg) {
+            if (mag > (uint64_t)INT_MAX + 1)
+                continue;
+        } else if (mag > (uint64_t)INT_MAX) {
+            continue;
+        }
+        sb_puts(&cs, "    ");
+        put_enum_member(&cs, tag, vn);
+        if (neg)
+            sb_printf(&cs, " = -%llu", (unsigned long long)mag);
+        else
+            sb_printf(&cs, " = %llu", (unsigned long long)mag);
+        sb_puts(&cs, v + 1 < nv ? ",\n" : "\n");
+        any = true;
+    }
+    if (any) {
+        sb_puts(&b, "enum {\n");
+        sb_puts(&b, sb_str(&cs));
+        sb_puts(&b, "};\n");
+    }
+    sb_free(&cs);
+    cw_printf(cx->w, CW_TYPES, "%s", sb_str(&b));
+    sb_free(&b);
+    return true;
+}
+
 static bool emit_bare_enum(EmitCx *cx, const Type *t, const char *tag) {
     const TyHost *h = host_of(cx);
     uint32_t nv = h->nvariants(h->self, t->decl);
-    const Type *under = h->enum_underlying
-        ? h->enum_underlying(h->self, t->decl) : NULL;
+    const Type *under = enum_underlying_ty(cx->tctx, h, t);
     bool sgn = under && under->kind == TY_PRIM &&
                prim_is_signed((PrimKind)under->prim);
     uint32_t v;
     Sb b;
 
+    if (under != NULL)
+        return emit_typedef_enum(cx, t, tag, under);
     b = (Sb){ 0 };
     sb_printf(&b, "typedef enum %s {\n", tag);
     for (v = 0; v < nv; v++) {
@@ -342,10 +401,15 @@ static bool emit_payload_enum(EmitCx *cx, const Type *t, const char *tag) {
     Sb b;
     bool any = false;
 
+    const Type *under = enum_underlying_ty(cx->tctx, h, t);
+    const char *tagty = under ? ctype_of(cx->w, under) : tag_ctype(nv);
+
+    if (tagty == NULL)
+        return false;
     cw_include(cx->w, "stdint.h", true);
     b = (Sb){ 0 };
     sb_printf(&b, "typedef struct %s {\n    %s tag;\n    union {\n",
-              tag, tag_ctype(nv));
+              tag, tagty);
     for (v = 0; v < nv; v++) {
         uint32_t nf = h->variant_nfields(h->self, t, v);
         const char *vn = sym_of(cx, h->variant_name(h->self, t->decl, v));
