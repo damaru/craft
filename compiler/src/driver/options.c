@@ -92,6 +92,7 @@ M2_BOOL(dump_consts, dump_consts)
 M2_BOOL(dump_expanded, dump_expanded)
 M2_BOOL(dump_sci, dump_sci)
 M2_BOOL(dump_safec_c, dump_safec_c)
+M2_BOOL(dump_cinclude, dump_cinclude)
 M2_BOOL(check, check)   /* `safec --check FILE` == `safec check FILE` (plan R38) */
 M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
@@ -385,6 +386,7 @@ static const OptRow opt_table[] = {
     { "--dump-expanded", false, opt_dump_expanded, "print the expanded items" },
     { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
     { "--dump-safec-c", false, opt_dump_safec_c, "print the emitted C sections (includes, foreign prototypes)" },
+    { "--dump-cinclude", false, opt_dump_cinclude, "print the unit's cinclude records to stdout" },
     { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check|typeck" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { "--target", true, opt_target, "select a target preset or file" },

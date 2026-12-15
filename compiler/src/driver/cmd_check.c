@@ -19,6 +19,7 @@
 #include "ct/value.h"
 #include "strbuf.h"
 #include "session.h"
+#include "sema/cinclude.h"
 #include "lower/cwriter.h"
 #include "lower/ctype.h"
 #include "lower/emit_cinclude.h"
@@ -29,6 +30,36 @@
 
 static bool typeck_stage(const char *after) {
     return !after || strcmp(after, "typeck") == 0;
+}
+
+/* The root kind of a cinclude record, in the same words the interface
+   record writes (sci_write.c:cinc_rec): 0 the unit's directory, 1 an `-I`
+   directory, 2 the std directory, -1 a header only the C compiler finds. */
+static const char *cinc_root_name(int kind) {
+    switch (kind) {
+    case 0: return "file";
+    case 1: return "include";
+    case 2: return "std";
+    case -1: return "cc";
+    default: return "include";
+    }
+}
+
+/* `--dump-cinclude`: one line per cinclude record in source order, the same
+   fields the `.sci` `@cincs` section records (never an absolute path, never
+   the header bytes).  The record is filled by the resolver; nothing is
+   re-derived here, so the dump shows what staleness and the emitter read. */
+static void dump_cinclude(const HirUnit *u) {
+    if (!u)
+        return;
+    for (uint32_t i = 0; i < u->ncincs; i++) {
+        const CincRec *r = &u->cincs[i];
+
+        printf("cinclude %s %s root=%s rel=%s sha=%s macros=%s\n",
+               r->name ? r->name : "?", r->quoted ? "quoted" : "bare",
+               cinc_root_name(r->root_kind), r->rel ? r->rel : "",
+               r->sha, r->macros);
+    }
 }
 /* The checks the emitter writes as `sc_layout_chk_N` typedefs: what a
  * `compile` produces for every aggregate of the unit (size, align, and each
@@ -106,6 +137,8 @@ int cmd_check(Session *s) {
             bad = "--dump-expanded";
         else if (s->opt->dump_layout_checks)
             bad = "--dump-layout-checks";
+        else if (s->opt->dump_cinclude)
+            bad = "--dump-cinclude";
         else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
             bad = "--dump-hir -";
         if (bad) {
@@ -254,6 +287,8 @@ int cmd_check(Session *s) {
             }
         }
     }
+    if (s->opt->dump_cinclude)
+        dump_cinclude(u);
     if (s->opt->dump_expanded && !s->opt->dump_hir) {
         hir_dump_unit(sema, u, stdout);
     }

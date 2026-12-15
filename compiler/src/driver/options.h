@@ -27,7 +27,7 @@ typedef struct {
     uint64_t embed_max;                              /* --embed-max bytes, 0 = default */
     bool dump_layout_checks;
     bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
-    bool dump_safec_c;
+    bool dump_safec_c, dump_cinclude;
     bool check;   /* --check: the `check` command without naming it (plan R38) */
     /* M6 */
     const char *target;
