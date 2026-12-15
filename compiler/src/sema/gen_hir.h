@@ -16,8 +16,10 @@
    What the merged M2g HIR gives (src/sema/hir.h):
      - `HirGenerics { params (DK_TPARAM/DK_CPARAM/DK_LPARAM), where, nwhere }` on
        aggregate, function (incl. method, foreign fn), requirement, satisfaction
-       and law items; the same parameter list is reached through a method's type
-       head (`HirDef.parent`), so `genh_gen` on the head carries it;
+       and law items.  A method's `as.fn.gen` is built from its type head's
+       generics (hir_build_fn.c: build_generics(n->a->a)), which is what M4's
+       `Generics.nhead` counts; the method's OWN `T: type` parameters arrive as
+       DK_TPARAM entries in `as.fn.params`, not in `as.fn.gen.params`;
      - `struct HirConstraint { req, args (HirTys), pos }`: `T: R` is already
        normalised to `R(T)`;
      - `as.req { gen, prereqs, ops, laws }`, `as.sat { gen, req, args, ops, laws }`,
