@@ -12,8 +12,9 @@
      SW_IMPORT   an imported interface's hash changed or is gone
      SW_CFG      the configuration hash (target + cc + fp + test) changed
      SW_EMBED    an embedded file moved root, path or content, or is gone
-     SW_INCLUDE  a source `include` resolves through a different root
-     SW_CINC     a `cinclude` resolves to a different file or header hash
+     SW_INCLUDE  a source `include` re-resolves to another root or file
+     SW_CINC     a `cinclude` re-resolves to another file, its header hash
+                 changed, or its macro set was computed with another cc config
 */
 
 #include "sci_int.h"
@@ -25,9 +26,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cdecl.h"
 #include "driver/target.h"
 #include "fsutil.h"
 #include "hash.h"
+#include "modules.h"
 #include "syntax/ast.h"
 
 
@@ -112,62 +115,43 @@ static char *iface_path(const Module *m, const SciImport *im) {
     return p;
 }
 
-/* Re-run the source search order of §3.3: the unit directory for the quoted
-   form, then -I, then the std directory.  Returns the first regular file. */
-static char *search_path(Sema *s, const Module *m, const char *name, bool quoted,
-                         const char **root) {
-    const char *base;
-    char *dir, *p;
-    uint32_t i;
+/* Re-run the one search-root table of §3.3 (Q2, Q157) — `modules_search` in
+   `modules.c`, the same call the loader used when the unit was found — from
+   the unit's own directory.  The returned path is arena-owned; `kind`
+   receives the root index (MOD_ROOT_*) and `rel` the path relative to that
+   root.  NULL when the file no longer resolves. */
+static const char *search_path(Sema *s, const Module *m, const char *name,
+                               bool quoted, int *kind) {
+    const char *src = src_path(m);
+    char *dir = src ? fs_dirname(src) : NULL;
+    ModSearch ms;
+    int rc;
 
-    if (root)
-        *root = NULL;
-    if (!s || !name)
-        return NULL;
-    if (quoted && (base = src_path(m)) != NULL) {
-        dir = fs_dirname(base);
-        p = fs_join(dir, name);
+    if (kind)
+        *kind = MOD_ROOT_CC;
+    if (!s || !name) {
         free(dir);
-        if (fs_is_regular(p)) {
-            if (root)
-                *root = "file";
-            return p;
-        }
-        free(p);
+        return NULL;
     }
-    for (i = 0; i < s->opts.nincdirs; i++) {
-        if (!s->opts.incdirs[i])
-            continue;
-        p = fs_join(s->opts.incdirs[i], name);
-        if (fs_is_regular(p)) {
-            if (root)
-                *root = "include";
-            return p;
-        }
-        free(p);
-    }
-    if (s->opts.std_dir) {
-        p = fs_join(s->opts.std_dir, name);
-        if (fs_is_regular(p)) {
-            if (root)
-                *root = "std";
-            return p;
-        }
-        free(p);
-    }
-    return NULL;
+    rc = modules_search(s, dir, name, quoted ? 1 : 0, &ms);
+    free(dir);
+    if (rc != 0)
+        return NULL;
+    if (kind)
+        *kind = ms.root_kind;
+    return ms.path;
 }
 
 static int root_kind(const char *root) {
     if (!root)
-        return -1;
+        return MOD_ROOT_CC;
     if (strcmp(root, "file") == 0)
-        return 0;
+        return MOD_ROOT_FILE;
     if (strcmp(root, "include") == 0)
-        return 1;
+        return MOD_ROOT_INCLUDE;
     if (strcmp(root, "std") == 0)
-        return 2;
-    return -1;
+        return MOD_ROOT_STD;
+    return MOD_ROOT_CC;
 }
 
 static bool source_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
@@ -362,17 +346,35 @@ static bool embeds_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) 
     return false;
 }
 
+/* A source `include` is re-resolved through the current roots and hashed
+   (`spec/modules-and-tooling.md` §5: the re-resolution of `include` is the
+   one rule defined there).  The interface of the included unit records the
+   hash of its source, so the file the search order selects now must still
+   have that content: a removed file, a root that moved to another directory,
+   or an edited source all make the including unit stale (SW_INCLUDE), and
+   `ensure_current` rebuilds the dependency first and then the unit. */
 static bool includes_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
     uint32_t i;
 
     for (i = 0; i < sci->nimports; i++) {
         const SciImport *im = &sci->imports[i];
         const char *name = im->name ? im->name : im->rel;
-        const char *root = NULL;
-        char *p = search_path(s, m, name, im->quoted, &root);
-        bool bad = !p || root_kind(root) < 0 || root_kind(root) != root_kind(im->root);
+        int kind = MOD_ROOT_CC;
+        const char *p = search_path(s, m, name, im->quoted, &kind);
+        bool bad = !p || kind < 0 || kind != root_kind(im->root);
 
-        free(p);
+        if (!bad) {
+            char h[65];
+            char *ip = iface_path(m, im);
+            Sci *is = (ip && fs_is_regular(ip)) ? iface_load(s, ip) : NULL;
+
+            /* An interface without a recorded source hash (a hand-assembled
+               fixture) has nothing to compare; the root check still applies. */
+            if (!hash_file(p, h) ||
+                (is && is->source_hash[0] && strcmp(h, is->source_hash) != 0))
+                bad = true;
+            free(ip);
+        }
         if (bad) {
             why_set(s, w, SW_INCLUDE,
                     im->rel ? im->rel : (name ? name : "include"));
@@ -382,13 +384,44 @@ static bool includes_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w
     return false;
 }
 
+/* The preprocessor options `cinclude_translate` runs with (cinclude.c): the
+   configured C compiler, the target's own C flags, then -I, -D and -U.
+   Only the macro-set hash is recomputed here, with the same options the
+   translator used, so `--cc`, a `-D`/`-U` change or an `-I` that changes a
+   predefined macro makes the unit stale. */
+static void cinc_pp_opts(const Sema *s, CPPOpts *po) {
+    const TargetCfg *cfg = s->opts.tcfg;
+
+    memset(po, 0, sizeof *po);
+    po->cc = s->opts.cc && *s->opts.cc ? s->opts.cc : "cc";
+    po->incdirs = s->opts.incdirs;
+    po->nincdirs = s->opts.nincdirs;
+    po->defs = s->opts.defs;
+    po->ndefs = s->opts.ndefs;
+    po->undefs = s->opts.undefs;
+    po->nundefs = s->opts.nundefs;
+    if (s->opts.ncflags) {
+        po->cflags = s->opts.cflags;
+        po->ncflags = s->opts.ncflags;
+    } else if (cfg && cfg->ncflags) {
+        po->cflags = (const char **)cfg->cflags;
+        po->ncflags = cfg->ncflags;
+    }
+}
+
 static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
+    CPPOpts po;
+    char cur_macros[65];
+    bool have_macros = false, tried_macros = false;
     uint32_t i;
 
+    cinc_pp_opts(s, &po);
+    cur_macros[0] = 0;
     for (i = 0; i < sci->ncincs; i++) {
         const CincRec *r = &sci->cincs[i];
-        const char *root = NULL;
-        char *p;
+        const char *rel = r->rel && r->rel[0] ? r->rel : r->name;
+        int kind = MOD_ROOT_CC;
+        const char *p;
         char h[65];
         bool bad;
 
@@ -405,10 +438,24 @@ static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
          * unit with a system `cinclude` stale for ever. */
         if (r->root_kind < 0)
             continue;
-        p = search_path(s, m, r->name, r->quoted, &root);
-        bad = !p || r->root_kind != root_kind(root) || !r->sha[0] ||
+        p = search_path(s, m, rel, r->quoted, &kind);
+        bad = !p || r->root_kind != kind || !r->sha[0] ||
               !hash_file(p, h) || strcmp(h, r->sha) != 0;
-        free(p);
+        if (!bad && r->macros[0]) {
+            if (!tried_macros) {
+                char err[256] = "";
+
+                tried_macros = true;
+                have_macros = cinc_macro_hash(&po, cur_macros, err, sizeof err) == CPP_OK &&
+                              cur_macros[0];
+            }
+            /* The predefined-macro set under the cinclude flags is part of
+               the record (Q158).  When it cannot be recomputed (the C
+               compiler is unavailable) the configuration hash's `cc` key is
+               the remaining authority, not a reason to fail here. */
+            if (have_macros && strcmp(cur_macros, r->macros) != 0)
+                bad = true;
+        }
         if (bad) {
             why_set(s, w, SW_CINC, r->name);
             return true;
