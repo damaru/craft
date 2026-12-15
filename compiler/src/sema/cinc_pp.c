@@ -36,6 +36,7 @@
 #include <unistd.h>
 
 #include "base/hash.h"
+#include "base/strbuf.h"
 #include "driver/ccdrv.h"
 
 /* --------------------------------------------------------------- plumbing */
@@ -483,7 +484,8 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
                      CMacroSet *set, char *errbuf, size_t errn) {
     DirOpts d;
     char path[64];
-    char *src, *out = NULL;
+    Sb src;
+    char *out = NULL;
     const char *pre = "#define SC_STR(...) SC_STR_(__VA_ARGS__)\n"
                       "#define SC_STR_(...) #__VA_ARGS__\n";
     uint32_t nmac = 0;
@@ -496,29 +498,34 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
             nmac++;
     if (!nmac)
         return CPP_OK;
-    src = xmalloc(strlen(pre) + strlen(header) * 2 + nmac * 24 + 64);
-    strcpy(src, pre);
+    /* The request buffer is grown from the actual request texts: each line
+       is `SC_STR(<name>)\\n`, so the length of a name, not a per-macro
+       constant, decides how much room is needed.  Sb's append is checked for
+       overflow and reallocates geometrically, so no append can write past
+       the end (ISS-208). */
+    sb_init(&src);
+    sb_puts(&src, pre);
     {
         char *inc = include_line(header, quoted);
 
-        strcat(src, inc);
+        sb_puts(&src, inc);
         free(inc);
     }
     for (uint32_t i = 0; i < set->n; i++) {
         if (set->v[i].function_like)
             continue;
-        strcat(src, "SC_STR(");
-        strcat(src, set->v[i].text);
-        strcat(src, ")\n");
+        sb_puts(&src, "SC_STR(");
+        sb_puts(&src, set->v[i].text);
+        sb_puts(&src, ")\n");
     }
     with_dir(&d, o, quoted ? dir : NULL);
-    if (!temp_file(src, path)) {
-        free(src);
+    if (!temp_file(sb_str(&src), path)) {
+        sb_free(&src);
         free(d.dirs);
         err_set(errbuf, errn, "cannot create a temporary file", NULL);
         return CPP_TMP_FAILED;
     }
-    free(src);
+    sb_free(&src);
     st = run_pp(&d.o, false, path, &out, errbuf, errn);
     unlink(path);
     free(d.dirs);

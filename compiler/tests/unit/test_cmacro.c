@@ -30,7 +30,11 @@
   ISS-202: cinc_macros() stores `CMacro.body` as a pointer into the whole
     dump and line_len() measured to the end of the dump string, so a macro's
     body swallowed every line after it.  That also broke the base_dump
-    subtraction for every macro except the last. */
+    subtraction for every macro except the last.
+  ISS-208: cinc_probe() sized its request buffer from a per-macro constant
+    rather than the request text, so any macro name longer than ~14
+    characters overflowed the heap.  test_long_macro_probe() below runs the
+    path as a real header under the sanitized build. */
 
 static CMacro *mac(CMacroSet *set, Interner *in, const char *name) {
     uint32_t i;
@@ -396,6 +400,66 @@ static void test_probe_expansion(void) {
     rmdir(dir);
 }
 
+/* ISS-208: a real header with a long macro name.  The old probe buffer was
+   `nmac * 24` bytes per macro, while a request line is `SC_STR(<name>)\n`;
+   this header crashes the sanitized build before the fix. */
+static void test_long_macro_probe(void) {
+    char dir[] = "/tmp/sc_long_XXXXXX";
+    char path[128];
+    FILE *f;
+    Interner *in;
+    CMacroSet set;
+    CMacro *m;
+    CPPOpts o;
+    CPPResult r;
+    char err[256];
+    const char *incs[1];
+    CPPStatus st;
+
+    if (!mkdtemp(dir)) {
+        CHECK(0 && "mkdtemp failed");
+        return;
+    }
+    snprintf(path, sizeof path, "%s/long.h", dir);
+    f = fopen(path, "wb");
+    if (!f) {
+        rmdir(dir);
+        CHECK(0 && "cannot create the long-macro header");
+        return;
+    }
+    fputs("#define SC_A_VERY_LONG_MACRO_NAME_FOR_THE_PROBE 77\n"
+          "#define SC_S 5\n", f);
+    fclose(f);
+
+    memset(&o, 0, sizeof o);
+    incs[0] = dir;
+    o.incdirs = incs;
+    o.nincdirs = 1;
+    memset(&r, 0, sizeof r);
+    err[0] = 0;
+    st = cinc_decls(&o, "long.h", false, NULL, &r, err, sizeof err);
+    if (st != CPP_OK) {
+        fprintf(stderr, "note: cinc_decls skipped: %s\n", err);
+    } else {
+        in = intern_new();
+        cinc_macros(r.dump, r.base_dump, in, &set);
+        st = cinc_probe(&o, "long.h", false, NULL, &set, err, sizeof err);
+        if (st != CPP_OK) {
+            fprintf(stderr, "note: cinc_probe skipped: %s\n", err);
+        } else {
+            m = mac(&set, in, "SC_A_VERY_LONG_MACRO_NAME_FOR_THE_PROBE");
+            CHECK(m && m->expanded && strcmp(m->expanded, "77") == 0);
+            m = mac(&set, in, "SC_S");
+            CHECK(m && m->expanded && strcmp(m->expanded, "5") == 0);
+        }
+        cinc_macros_free(&set);
+        intern_free(in);
+    }
+    cpp_result_free(&r);
+    unlink(path);
+    rmdir(dir);
+}
+
 /* ------------------------------------- quoted include through -I */
 
 static void test_quoted_include_dir(void) {
@@ -459,6 +523,7 @@ int main(void) {
     test_robustness();
     test_macro_bodies_as_ice();
     test_probe_expansion();
+    test_long_macro_probe();
     test_quoted_include_dir();
     TEST_MAIN_END()
 }
