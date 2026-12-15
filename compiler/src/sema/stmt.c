@@ -278,7 +278,23 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
         return tc_slot(tc, TC_SLOT_LET_PAT)->fn.let_pat(tc, st, ex);
 
     if (st->ty) {
+        size_t before = tc->diags ? diags_count(tc->diags, SEV_ERROR) : 0;
+        bool ty_bad;
+
         t = ty_elab(tc, st->ty, TYOF_LOCAL);
+        /* ISS-213: a declared type that just failed -- an array bound whose
+           length is not a compile-time constant, say -- can leave `t` holding
+           the bound's own type (the local `const N: usize = x as usize;`
+           leaves `[N]i32` as `usize`).  Typing the initialiser against that
+           would add a misleading E300 "array literal cannot initialize type
+           'usize'" and a later E505 on the binding's use; the length's E511
+           at the culprit already said what is wrong.  Error-type the binding
+           (the same rule ISS-186 applied to an item const's declared type)
+           and check the initialiser against that error type so its own
+           sub-expressions are still typed, quietly. */
+        ty_bad = tc->diags && diags_count(tc->diags, SEV_ERROR) > before;
+        if (ty_bad)
+            t = ty_err(tc->tctx);
         if (is_void(t))
             t = tc_err(tc, st->pos, E_319,
                        "a binding cannot have type 'void'");
@@ -287,7 +303,10 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
 
             want.ty = t;
             want.cx = CX_VALUE;
-            (void)check_expr(tc, st->init, has_err(t) ? NULL : &want);
+            /* An error-typed expectation keeps the initialiser's own checks
+               quiet (check_array returns on an error type rather than
+               reporting E300/E311 against a type the declaration never had). */
+            (void)check_expr(tc, st->init, &want);
             if (!has_err(t) && !has_err(st->init->ty))
                 (void)tc_coerce(tc, st->init, t);
         } else if (!has_err(t)) {

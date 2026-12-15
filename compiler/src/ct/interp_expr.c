@@ -77,6 +77,7 @@ typedef struct LocalConst {
     const HirTy *ty;                 /* the declaration's annotation */
     const CtVal *cval;               /* folded value, once known */
     bool evaluating;                 /* a cycle guard, as DS_EVALUATING is */
+    bool failed;                     /* its initialiser already reported */
 } LocalConst;
 
 /* Called with a local's def and its `const` statement.  Idempotent, and
@@ -94,10 +95,13 @@ void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
     d->ext = lc;
 }
 
-/* The value of a registered local `const`, or 1 when the def is not one.
- * Evaluating its initialiser needs the owning unit for layout checks
- * (`sizeof` records one), and an array length is elaborated outside any
- * compile-time context, so the unit is lent to the context for the call. */
+/* The value of a registered local `const`: 0 with *out set, 1 when the def
+ * is not one, 2 when it is one but its initialiser could not be folded and
+ * has already reported the reason (ISS-213: the caller must not add a second
+ * E511 naming the local on top of the culprit's own diagnostic).  Evaluating
+ * its initialiser needs the owning unit for layout checks (`sizeof` records
+ * one), and an array length is elaborated outside any compile-time context,
+ * so the unit is lent to the context for the call. */
 static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
     LocalConst *lc = d ? (LocalConst *)d->ext : NULL;
     const CtVal *v = NULL;
@@ -110,12 +114,14 @@ static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
         *out = lc->cval;
         return 0;
     }
+    if (lc->failed)
+        return 2;
     if (lc->evaluating) {
         sema_diag(cx->sema, SEV_ERROR, 606, d->pos, 0,
                   "constant '%s' depends on itself",
                   intern_str(cx->sema->in, d->name, NULL));
         cx->trapping = true;
-        return 1;
+        return 2;
     }
     lc->evaluating = true;
     u0 = cx->unit;
@@ -124,11 +130,24 @@ static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
     rc = ct_eval_expr_want(cx, lc->init, lc->ty, &v);
     cx->unit = u0;
     lc->evaluating = false;
-    if (rc != 0)
-        return 1;
+    if (rc != 0) {
+        /* Its initialiser has already reported the real diagnostic; remember
+           that so another use of the binding does not repeat it either. */
+        lc->failed = true;
+        return 2;
+    }
     lc->cval = v;
     *out = v;
     return 0;
+}
+
+/* ISS-213: the checker's array-length elaboration asks whether a named local
+   const already failed to fold, so a second use of the binding does not add a
+   misleading E300 after its initialiser's own diagnostic. */
+bool ct_local_const_failed(const HirDef *d) {
+    const LocalConst *lc = d ? (const LocalConst *)d->ext : NULL;
+
+    return lc != NULL && lc->failed;
 }
 
 static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
@@ -698,10 +717,20 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         if (e->def && e->def->kind == DK_CONST)
             return eval_const_def(cx, e->def, out);
         /* A function-local `const` (ISS-167): a registered DK_LOCAL folds
-         * exactly as the item-level case above. */
-        if (e->def && e->def->kind == DK_LOCAL &&
-            eval_local_const(cx, e->def, out) == 0)
-            return 0;
+         * exactly as the item-level case above.  ISS-213: when its
+         * initialiser could not be folded, the culprit's own diagnostic has
+         * been reported (E511 on `x`, or the cycle's E606); reporting one
+         * here naming the local too would only be a cascade. */
+        if (e->def && e->def->kind == DK_LOCAL) {
+            int lr = eval_local_const(cx, e->def, out);
+
+            if (lr == 0)
+                return 0;
+            if (lr == 2) {
+                cx->trapping = true;
+                return 1;
+            }
+        }
         if (eval_name_value(cx, e, out))
             return 0;
         sema_diag(cx->sema, SEV_ERROR, 511, e->pos, 0, "'%s' has no compile-time value",
