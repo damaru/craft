@@ -203,4 +203,11 @@ uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *method
    the reason a type is not allowed as an untagged union field, or NULL. */
 uint32_t wf_check_unit(GenCtx *g, Unit u);
 const char *wf_union_field_violation(GenCtx *g, const Type *t);
+
+/* M4b B12 (decl_rules.c): the definition-time declaration rules (Requirement
+   2, B.3 prerequisite cycles, requirement parameter kinds, B.5 parameter
+   occurrence, E321).  B18's driver calls `decl_rules_unit` after collection
+   and satisfaction coherence, before satisfaction checks and wf. */
+uint32_t decl_rules_item(GenCtx *g, Decl d);
+uint32_t decl_rules_unit(GenCtx *g, Unit u);
 #endif
