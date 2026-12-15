@@ -77,6 +77,30 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
     return b;
 }
 
+/* ISS-669: a declared type on a local is visible to `meta.type_of` before
+ * the type checker reaches the binding.  The typer records `st->ty` on each
+ * binder when it checks the declaration (let_pat.c bind_simple), but a
+ * compile-time call in a run-time body is expanded while the body's HIR is
+ * built (hir_expr's NK_CALL hook), which is before the typer walks the
+ * statement: with `tn(t: expr) -> str(static) { return type_name(type_of(t)); }`,
+ * `const a: i32 = 1; const s = tn(a);` in a run-time body gave
+ * `E399: 'a' has no type yet`.  `meta.type_of`'s own fill_value_tys
+ * (ct/meta_typeof.c) elaborates `as.local.ty` on demand, so recording the
+ * annotation here -- where hir_build_fn.c already records a parameter's --
+ * makes an annotated local behave like a parameter.  An unannotated local
+ * keeps no `as.local.ty` (st->ty is NULL): its type is not known until
+ * inference, so `type_of` still reports the checker's E399. */
+static void record_local_ty(HirPat *p, HirTy *ty) {
+    /* Only a simple binder: for a destructuring pattern `st->ty` is the
+       type of the whole pattern, not of each field binder it introduces,
+       so recording it on those would give `type_of(field)` the tuple type.
+       A destructured binder keeps E399 until the typer has its field type. */
+    if (!p || !ty || p->kind != HP_BIND)
+        return;
+    if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
+        p->def->as.local.ty = ty;
+}
+
 HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
     HirStmt *st;
 
@@ -87,6 +111,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st = mk(s, HS_LET, n);
         st->pat = hir_pat(s, sc, n->a);
         st->ty = n->b ? hir_type(s, sc, n->b) : NULL;
+        record_local_ty(st->pat, st->ty);
         {
             bool prev = s->ct_const_init;
 
