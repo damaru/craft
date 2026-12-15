@@ -10,6 +10,7 @@ typedef struct Node Node;  typedef struct Ast Ast;   /* syntax/ast.h (M1) */
 typedef struct Sema Sema;                       /* sema/sema.h */
 typedef struct EmbedRec EmbedRec;
 typedef struct CincRec CincRec;
+typedef struct CincXlate CincXlate;
 typedef struct LayoutChk LayoutChk;
 typedef struct ImportRec ImportRec;
 typedef struct Type Type;                       /* sema/types.h, M3 (hash-consed, const Type*); NULL until then */
@@ -142,6 +143,7 @@ struct HirUnit {
     uint32_t pragmas; bool provided;     /* compiler-provided unit */
     struct EmbedRec *embeds; uint32_t nembeds;
     struct CincRec *cincs; uint32_t ncincs;                    /* cinclude records in source order (Q65) */
+    struct CincXlate *cinx; uint32_t ncinx;                    /* translated C headers of this unit (M2g g01) */
     struct LayoutChk *layouts; uint32_t nlayouts;               /* Q146 */
     struct ImportRec *imports; uint32_t nimports;
     bool dynamic, test_mode;               /* NF_DYNAMIC on NK_FILE; --test-mode */
@@ -170,6 +172,7 @@ struct Module {
     const char *rel;                            /* path relative to the root */
     HirUnit *unit;
     struct Exports *exp;
+    struct CincXlate *cinx;                     /* the cinclude translation a qualifier names (M2g) */
     bool is_c, provided, in_std, loading, loaded;
 };
 

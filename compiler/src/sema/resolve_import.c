@@ -8,6 +8,7 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "cinclude.h"
+#include "cinclude_int.h"
 #include "fsutil.h"
 #include "scope.h"
 #include "interface.h"
@@ -104,7 +105,8 @@ static Module *cinclude_module(Sema *s, const char *header) {
 
     for (uint32_t i = 0; i < s->nmods; i++)
         if (s->mods[i]->root && strcmp(s->mods[i]->root, "cinclude") == 0 &&
-            s->mods[i]->rel && strcmp(s->mods[i]->rel, header) == 0)
+            s->mods[i]->rel && strcmp(s->mods[i]->rel, header) == 0 &&
+            s->mods[i]->real && strcmp(s->mods[i]->real, header) == 0)
             return s->mods[i];
     m = arena_alloc(s->arena, sizeof *m);
     memset(m, 0, sizeof *m);
@@ -126,94 +128,207 @@ static Module *cinclude_module(Sema *s, const char *header) {
     return m;
 }
 
-/* Where a `cinclude` header was found, in the same four terms `stale.c`
-   checks: 0 the unit's directory, 1 an `-I` directory, 2 the std directory,
-   and -1 "not a SafeC search root" — the header is a system one that only the
-   C compiler resolves.
-
-   The record used to claim `root_kind = 0` and `sha = ""` unconditionally, so
-   `cincs_stale` compared a file in the unit's directory against an empty hash
-   and *every* unit with a `cinclude` was stale for ever (SW_CINC, E404 under
-   --no-rebuild).  A header this compiler can see is now recorded with its
-   real root, relative path and content hash (so changing it invalidates the
-   interface); one it cannot see is recorded honestly as root -1 and left to
-   the configuration hash, whose `cc` key already carries the C compiler's
-   identity and predefined-macro hash. */
-static int cinc_root(Sema *s, HirUnit *u, const char *header, bool quoted,
-                     const char **rel, char sha[65]) {
+/* Where a `cinclude` header is found on the SafeC search path (§3.3, Q2):
+   the unit's directory for a quoted include, then the -I directories, then
+   the std directory.  NULL when no SafeC root holds it — a system header
+   only the C compiler resolves, which the compiler-provided C99 table
+   answers (Q73). */
+static char *cinc_locate(Sema *s, HirUnit *u, const char *header, bool quoted) {
     const char *src = u && s->map ? srcmap_path(s->map, u->file) : NULL;
-    char *dir = NULL;
+    char *p, *real = NULL;
 
-    for (int root = 0; root < 3; root++) {
-        char *p;
-        char *buf;
-        size_t n = 0;
+    if (quoted && src) {
+        char *dir = fs_dirname(src);
 
-        if (root == 0) {
-            if (!quoted || !src)
-                continue;
-            dir = fs_dirname(src);
-            p = fs_join(dir, header);
-            free(dir);
-        } else if (root == 1) {
-            p = NULL;
-            for (uint32_t i = 0; p == NULL && i < s->opts.nincdirs; i++)
-                if (s->opts.incdirs[i]) {
-                    char *q = fs_join(s->opts.incdirs[i], header);
-
-                    if (fs_is_regular(q))
-                        p = q;
-                    else
-                        free(q);
-                }
-            if (!p)
-                continue;
-        } else {
-            if (!s->opts.std_dir)
-                continue;
-            p = fs_join(s->opts.std_dir, header);
-        }
-        if (!p || !fs_is_regular(p)) {
-            free(p);
-            continue;
-        }
-        buf = fs_read_all(p, &n);
+        p = fs_join(dir, header);
+        free(dir);
+        if (fs_is_regular(p))
+            real = fs_realpath(p);
         free(p);
-        if (!buf)
-            continue;
-        fs_sha256_hex(buf, n, sha);
-        free(buf);
-        *rel = header;
-        return root;
+        if (real)
+            return real;
     }
-    sha[0] = 0;
-    *rel = header;
-    return -1;
+    for (uint32_t i = 0; !real && i < s->opts.nincdirs; i++) {
+        if (!s->opts.incdirs[i])
+            continue;
+        p = fs_join(s->opts.incdirs[i], header);
+        if (fs_is_regular(p))
+            real = fs_realpath(p);
+        free(p);
+    }
+    if (!real && s->opts.std_dir) {
+        p = fs_join(s->opts.std_dir, header);
+        if (fs_is_regular(p))
+            real = fs_realpath(p);
+        free(p);
+    }
+    return real;
 }
 
-static void record_cinclude(Sema *s, HirUnit *u, const char *header, bool quoted) {
-    CincRec *grown = arena_alloc(s->arena, (u->ncincs + 1) * sizeof *grown);
-    CincRec *r;
-    const char *rel = header;
+static void cdefs_push(Sema *s, HirDefs *ds, HirDef *d) {
+    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
 
-    if (u->ncincs)
-        memcpy(grown, u->cincs, u->ncincs * sizeof *grown);
-    u->cincs = grown;
-    r = &grown[u->ncincs++];
-    memset(r, 0, sizeof *r);
-    r->name = header;
-    r->quoted = quoted;
-    r->root_kind = cinc_root(s, u, header, quoted, &rel, r->sha);
-    r->rel = rel;
+    if (ds->n)
+        memcpy(v, ds->v, ds->n * sizeof *v);
+    v[ds->n++] = d;
+    ds->v = v;
+}
+
+/* Translate `header` once for this unit and keep the partition the resolver
+   needs: the declarations an unqualified `cinclude` brings into scope, the
+   prelude-name skips (Q86) a qualified `use c = cinclude(...)` reaches, and
+   the names the translator refused (Q67).  A header no SafeC root holds is
+   answered by the compiler-provided C99 table and is not translated. */
+static CincXlate *cinc_xlate(Sema *s, HirUnit *u, const char *header, bool quoted, Pos at) {
+    CincXlate *grown, *x;
+    char *real;
+
+    for (uint32_t i = 0; i < u->ncinx; i++)
+        if (u->cinx[i].name && strcmp(u->cinx[i].name, header) == 0 &&
+            u->cinx[i].quoted == quoted)
+            return &u->cinx[i];
+    grown = arena_alloc(s->arena, (u->ncinx + 1) * sizeof *grown);
+    if (u->ncinx)
+        memcpy(grown, u->cinx, u->ncinx * sizeof *grown);
+    u->cinx = grown;
+    x = &grown[u->ncinx++];
+    memset(x, 0, sizeof *x);
+    x->name = arena_strndup(s->arena, header, strlen(header));
+    x->quoted = quoted;
+    real = cinc_locate(s, u, header, quoted);
+    if (real) {
+        CIncUntrSet untr;
+
+        x->real = arena_strndup(s->arena, real, strlen(real));
+        memset(&untr, 0, sizeof untr);
+        if (cinclude_translate_full(s, real, header, quoted, &s->opts, &x->res,
+                                    &untr, at) == 0) {
+            x->defs = x->res.defs;
+            x->skipped = x->res.skipped_prelude;
+            if (untr.n) {
+                x->untr = arena_alloc(s->arena, untr.n * sizeof *x->untr);
+                for (uint32_t k = 0; k < untr.n; k++) {
+                    x->untr[k].name = untr.v[k].name;
+                    x->untr[k].hdr = untr.v[k].hdr;
+                    x->untr[k].macro = strcmp(untr.v[k].kind, "macro") == 0;
+                }
+                x->nuntr = untr.n;
+            }
+        }
+        cinc_untr_free(&untr);
+        free(real);
+    } else {
+        Module *m = cinclude_module(s, header);
+
+        if (m && m->exp && m->exp->pub)
+            for (uint32_t i = 0; i < m->exp->pub->n; i++) {
+                HirDef *d = m->exp->pub->v[i];
+
+                if (!d || !d->name)
+                    continue;
+                if (cinclude_prelude_name(s, d->name))
+                    cdefs_push(s, &x->skipped, d);
+                else
+                    cdefs_push(s, &x->defs, d);
+            }
+    }
+    return x;
+}
+
+/* The module a qualifier `use c = cinclude(...)` names: a synthetic Module
+   whose exports are every translated declaration of the header, including
+   the prelude-name skips (Q86: `c.free(p)` is how a C function whose name is
+   a prelude name is reached).  A table-answered header uses the table
+   module `cinclude_module` already built. */
+static Module *cinc_module(Sema *s, CincXlate *x) {
+    Module *m;
+    Exports *exp;
+
+    if (x->mod)
+        return x->mod;
+    if (!x->real) {
+        x->mod = cinclude_module(s, x->name);
+        if (x->mod)
+            x->mod->cinx = x;
+        return x->mod;
+    }
+    m = arena_alloc(s->arena, sizeof *m);
+    memset(m, 0, sizeof *m);
+    m->name = intern(s->in, x->name, strlen(x->name));
+    m->path = x->name;
+    m->real = x->real;
+    m->root = "cinclude";
+    m->rel = x->name;
+    m->is_c = true;
+    m->loaded = true;
+    exp = arena_alloc(s->arena, sizeof *exp);
+    memset(exp, 0, sizeof *exp);
+    exp->pub = scope_new(s, NULL, 1);
+    exp->defscope = scope_new(s, NULL, 1);
+    for (uint32_t i = 0; i < x->defs.n; i++)
+        if (x->defs.v[i] && x->defs.v[i]->name)
+            scope_declare(exp->pub, x->defs.v[i]);
+    for (uint32_t i = 0; i < x->skipped.n; i++)
+        if (x->skipped.v[i] && x->skipped.v[i]->name)
+            scope_declare(exp->pub, x->skipped.v[i]);
+    m->exp = exp;
+    m->cinx = x;
+    if (s->nmods == s->capmods) {
+        uint32_t cap = s->capmods ? s->capmods * 2 : 8;
+
+        s->mods = xrealloc(s->mods, cap * sizeof *s->mods);
+        s->capmods = cap;
+    }
+    s->mods[s->nmods++] = m;
+    x->mod = m;
+    return m;
+}
+
+/* An unqualified `cinclude` brings the header's declarations into the
+   unit's scope as foreign items; the prelude-name skips stay out (Q86), so
+   `free` still resolves to the SafeC prelude name. */
+static void cinc_declare(Sema *s, HirUnit *u, CincXlate *x, Pos at) {
+    if (x->declared)
+        return;
+    x->declared = true;
+    for (uint32_t i = 0; i < x->defs.n; i++) {
+        HirDef *d = x->defs.v[i];
+        HirDef *clash;
+
+        if (!d || !d->name)
+            continue;
+        if (x->real)
+            d->unit = u;                    /* the translated def belongs to this unit */
+        clash = scope_declare(u->scope, d);
+        if (clash && clash != d)
+            sema_diag(s, SEV_ERROR, 201, at, 0, "'%s' is already declared",
+                      intern_str(s->in, d->name, NULL));
+    }
 }
 
 static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,
                             bool quoted, Sym alias, Pos at) {
-    Module *m;
+    CincXlate *x = cinc_xlate(s, u, header, quoted, at);
+    CincResult tab;
+    CincRec *grown, *rec;
+    const char *src = s->map ? srcmap_path(s->map, u->file) : NULL;
+    char *ud = src ? fs_dirname(src) : NULL;
 
-    record_cinclude(s, u, header, quoted);
-    m = cinclude_module(s, header);
-    return modules_import(s, u, m, alias, true, at);
+    memset(&tab, 0, sizeof tab);
+    if (!x->real)
+        (void)cinclude_macro_hash(s, &s->opts, tab.macro_hash, &tab.cc_id);
+    grown = arena_alloc(s->arena, (u->ncincs + 1) * sizeof *grown);
+    if (u->ncincs)
+        memcpy(grown, u->cincs, u->ncincs * sizeof *grown);
+    u->cincs = grown;
+    rec = &grown[u->ncincs++];
+    cinclude_fill_rec(s, &s->opts, ud, x->real, header, quoted,
+                      x->real ? &x->res : &tab, rec);
+    free(ud);
+    if (alias)
+        return modules_import(s, u, cinc_module(s, x), alias, true, at);
+    cinc_declare(s, u, x, at);
+    return 0;
 }
 /* A cycle is reported with the names the user wrote, not the search path:
    `a.sc -> b.sc -> a.sc` (Requirement 8). */

@@ -10,6 +10,7 @@
 #include "ct/hyg.h"
 #include "ct/hyg_stamp.h"
 #include "ast_view.h"
+#include "cinclude.h"
 
 static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
     HirDef *m = NULL;
@@ -51,10 +52,43 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
     }
 }
 
+/* Q67: naming a C macro (or a C declaration) a `cinclude`d header carries
+   but the translator refused is an error that names the name, its header
+   and the libsafec wrapper.  No diagnostic code is assigned to it (the plan
+   leaves it codeless).  Reported at the use. */
+static bool untr_report(Sema *s, Sym name, const char *hdr, bool macro, Pos at) {
+    if (macro)
+        sema_diag(s, SEV_ERROR, 0, at, 0,
+                  "C macro '%s' in header '%s' has no SafeC translation (Q67); "
+                  "write a libsafec wrapper function and call it instead",
+                  intern_str(s->in, name, NULL), hdr ? hdr : "?");
+    else
+        sema_diag(s, SEV_ERROR, 0, at, 0,
+                  "C declaration '%s' in header '%s' has no SafeC translation (Q65); "
+                  "write a libsafec wrapper function and call it instead",
+                  intern_str(s->in, name, NULL), hdr ? hdr : "?");
+    return true;
+}
+
+static bool untr_use(Sema *s, const HirUnit *u, Sym name, Pos at) {
+    const char *hdr = NULL;
+    bool macro = false;
+
+    if (!cinclude_untranslated(u, name, &hdr, &macro))
+        return false;
+    return untr_report(s, name, hdr, macro, at);
+}
+
 int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, ResolvedPath *out) {
+    const HirScope *uroot = scope;
+    HirUnit *uhu = NULL;
     HirDef *def;
     Sym first;
 
+    while (uroot && uroot->parent)
+        uroot = uroot->parent;
+    if (uroot)
+        uhu = uroot->unit;
     if (!out)
         return 1;
     memset(out, 0, sizeof *out);
@@ -129,6 +163,8 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
     }
     if (!def)
         def = prelude_prim(s, first);
+    if (!def && untr_use(s, uhu, first, node_pos(path)))
+        return 1;
     if (!def) {
         sema_diag(s, SEV_ERROR, 200, node_pos(path), 0, "unresolved name '%s'",
                   intern_str(s->in, first, NULL));
@@ -147,6 +183,12 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
     for (uint32_t i = 1; i < (path->kind == NK_PATH ? path->list.n : 1); i++) {
         Sym name = path->list.v[i]->name;
 
+        if (def && def->kind == DK_MODULE && def->as.mod.mod &&
+            def->as.mod.mod->root && strcmp(def->as.mod.mod->root, "cinclude") == 0 &&
+            untr_use(s, uhu, name, node_pos(path->list.v[i]))) {
+            out->def = NULL;
+            return 1;
+        }
         def = member_of(s, def, name, node_pos(path->list.v[i]));
         if (!def) {
             out->def = NULL;
@@ -158,6 +200,18 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
 }
 
 int resolve_member(Sema *s, HirDef *base, Sym name, Pos at, ResolvedPath *out) {
+    if (base && base->kind == DK_MODULE && base->as.mod.mod &&
+        base->as.mod.mod->cinx) {
+        const char *hdr = NULL;
+        bool macro = false;
+
+        if (cinclude_xlate_untranslated(base->as.mod.mod->cinx, name, &hdr, &macro) &&
+            untr_report(s, name, hdr, macro, at)) {
+            if (out)
+                memset(out, 0, sizeof *out);
+            return 1;
+        }
+    }
     HirDef *d = member_of(s, base, name, at);
 
     if (out) {

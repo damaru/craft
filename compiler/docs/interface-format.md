@@ -377,18 +377,23 @@ re-reads the file and checks the recorded hash (SW_EMBED / SW_CINC).
 
 ```
 (cinclude "NAME" FORM (found (root ROOT) (rel "REL")) (sha "SHA256")
-  (macros "SHA256"))
+  (macros "SHA256") (cc "IDENTITY"))
 ```
 
 `NAME` is the header name as written, `FORM` is `bare` or `quoted`, `found`
-names the search root and the root-relative path, `sha` is the header's
-lowercase hex SHA-256, and `macros` is the hash of the predefined-macro
-state the include depends on. `ROOT` is `file`, `include`, `std` or `cc`: a
+names the search root and the root-relative path (never an absolute path),
+`sha` is the header's lowercase hex SHA-256, `macros` is the hash of the
+predefined-macro state the include depends on, and `cc` is the C compiler
+identity (`family`, `macro` and `version` keys, the same text as the
+configuration hash's `cc` key) under which the header was translated; both
+`macros` and `cc` are empty when neither the translation nor the
+preprocessor probe could run. `ROOT` is `file`, `include`, `std` or `cc`: a
 header this compiler can see is recorded with its SafeC root and a content
 hash the staleness rule re-checks, while a header only the C compiler
 resolves (a system header) is recorded as `cc` with an empty `sha`, because
-this compiler never opens it — its identity is carried by the configuration
-hash's `cc` key.
+this compiler never opens it — its declarations come from the
+compiler-provided C99 table and its identity is carried by `cc` and
+`macros`, as well as by the configuration hash's `cc` key.
 
 ## 5. Version policy
 

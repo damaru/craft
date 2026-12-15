@@ -742,11 +742,16 @@ static SexpNode *embed_rec(W *w, const EmbedRec *e) {
 }
 
 /* A C header brought in by `cinclude` (Q65).  Source order matters on the
-   emission side, so the records are written in `u->cincs` order. */
+   emission side, so the records are written in `u->cincs` order.  The
+   record holds roots and relative paths only — never the header bytes and
+   never an absolute path (Requirement 10) — plus the header's SHA-256, the
+   SHA-256 of the predefined-macro state it depends on, and the C compiler
+   identity the translation ran under (Requirement 33, Q158). */
 static SexpNode *cinc_rec(W *w, const CincRec *r) {
     Sn b;
     SexpNode *fv[2], *found;
     const char *root;
+    const char *rel = r->rel ? r->rel : "";
 
     switch (r->root_kind) {
     case 0: root = "file"; break;
@@ -755,8 +760,13 @@ static SexpNode *cinc_rec(W *w, const CincRec *r) {
     case -1: root = "cc"; break;       /* resolved by the C compiler only */
     default: root = "include"; break;
     }
+    if (rel[0] == '/') {
+        const char *slash = strrchr(rel, '/');
+
+        rel = slash ? slash + 1 : rel;   /* never an absolute path */
+    }
     fv[0] = pair(w, "root", atom(w, root));
-    fv[1] = pair(w, "rel", str(w, r->rel ? r->rel : ""));
+    fv[1] = pair(w, "rel", str(w, rel));
     found = sexp_make_list(w->a, (SexpNode *[3]){ atom(w, "found"), fv[0], fv[1] }, 3);
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "cinclude"));
@@ -765,6 +775,7 @@ static SexpNode *cinc_rec(W *w, const CincRec *r) {
     sn_push(&b, found);
     sn_push(&b, pair(w, "sha", str(w, r->sha)));
     sn_push(&b, pair(w, "macros", str(w, r->macros)));
+    sn_push(&b, pair(w, "cc", str(w, r->cc ? r->cc : "")));
     return sn_done(&b);
 }
 
