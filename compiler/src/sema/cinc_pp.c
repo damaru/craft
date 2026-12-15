@@ -358,8 +358,10 @@ static size_t line_len(const char *body) {
     return n;
 }
 
-/* The body `base` gives NAME, or NULL when base does not define it. */
-static const char *base_body(const char *base, const char *name, size_t nlen) {
+/* The dump line `base` gives NAME, or NULL when base does not define it.
+   A function-like definition has `(` immediately after the name, so the
+   name ends there rather than at a blank. */
+static const char *base_line(const char *base, const char *name, size_t nlen) {
     const char *p = base;
 
     while (p && *p) {
@@ -368,13 +370,9 @@ static const char *base_body(const char *base, const char *name, size_t nlen) {
         if (strncmp(p, "#define ", 8) == 0 && strncmp(p + 8, name, nlen) == 0) {
             char after = p[8 + nlen];
 
-            if (after == ' ' || after == '\t' || after == '\n' || after == 0) {
-                const char *b = p + 8 + nlen;
-
-                while (is_ws((unsigned char)*b))
-                    b++;
-                return b;
-            }
+            if (after == ' ' || after == '\t' || after == '\n' || after == 0 ||
+                after == '(' || after == '\r')
+                return p;
         }
         if (!e)
             break;
@@ -402,12 +400,24 @@ void cinc_macros(const char *dump, const char *base_dump, Interner *in, CMacroSe
 
             parse_define(p, &name, &nlen, &body, &fn, &np);
             if (nlen) {
-                const char *was = base_dump ? base_body(base_dump, name, nlen) : NULL;
+                const char *was = base_dump ? base_line(base_dump, name, nlen) : NULL;
                 bool same = false;
 
-                if (was && !fn)
-                    same = line_len(was) == line_len(body) &&
-                           memcmp(was, body, line_len(body)) == 0;
+                if (was) {
+                    const char *bname, *bbody;
+                    size_t bnlen;
+                    bool bfn;
+                    uint32_t bnp;
+
+                    parse_define(was, &bname, &bnlen, &bbody, &bfn, &bnp);
+                    /* A function-like predefined macro is subtracted on the
+                       same grounds as an object-like one: same shape, same
+                       parameter count, same replacement list. */
+                    same = bnlen == nlen && bfn == fn &&
+                           (!fn || bnp == np) &&
+                           line_len(bbody) == line_len(body) &&
+                           memcmp(bbody, body, line_len(body)) == 0;
+                }
                 if (!same) {
                     CMacro *m;
 
