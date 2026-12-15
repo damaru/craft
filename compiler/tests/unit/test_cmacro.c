@@ -39,7 +39,11 @@
     because the base lookup did not accept `(` after the name and the
     comparison skipped every function-like definition;
     test_no_macros_header() pins the zero result for a header with no
-    macros of its own. */
+    macros of its own.  cinc_probe() attributed expansions by position in
+    the `-E` output, so header declarations and odd expansions shifted the
+    slots; each request now carries its index, and
+    test_probe_attribution() pins literal, comma-bearing, empty and
+    following macros against a header with declarations. */
 
 static CMacro *mac(CMacroSet *set, Interner *in, const char *name) {
     uint32_t i;
@@ -433,6 +437,75 @@ static void test_probe_expansion(void) {
     rmdir(dir);
 }
 
+/* ISS-208: probe results belong to the macro the request named.  A header
+   with declarations puts non-literal lines in the -E output, and an empty or
+   comma-bearing expansion must not consume the next macro's slot. */
+static void test_probe_attribution(void) {
+    char dir[] = "/tmp/sc_attrib_XXXXXX";
+    char path[128];
+    FILE *f;
+    Interner *in;
+    CMacroSet set;
+    CMacro *m;
+    CPPOpts o;
+    CPPResult r;
+    char err[256];
+    const char *incs[1];
+    CPPStatus st;
+
+    if (!mkdtemp(dir)) {
+        CHECK(0 && "mkdtemp failed");
+        return;
+    }
+    snprintf(path, sizeof path, "%s/attr.h", dir);
+    f = fopen(path, "wb");
+    if (!f) {
+        rmdir(dir);
+        CHECK(0 && "cannot create the attribution header");
+        return;
+    }
+    fputs("int sc_probe_decl_1;\n"
+          "#define SC_PROBE_LIT 42\n"
+          "int sc_probe_decl_2;\n"
+          "#define SC_PROBE_PAIR 1, 2\n"
+          "#define SC_PROBE_EMPTY\n"
+          "#define SC_PROBE_AFTER 7\n", f);
+    fclose(f);
+
+    memset(&o, 0, sizeof o);
+    incs[0] = dir;
+    o.incdirs = incs;
+    o.nincdirs = 1;
+    memset(&r, 0, sizeof r);
+    err[0] = 0;
+    st = cinc_decls(&o, "attr.h", false, NULL, &r, err, sizeof err);
+    if (st != CPP_OK) {
+        fprintf(stderr, "note: cinc_decls skipped: %s\n", err);
+    } else {
+        in = intern_new();
+        cinc_macros(r.dump, r.base_dump, in, &set);
+        CHECK_EQ_INT(set.n, 4);
+        st = cinc_probe(&o, "attr.h", false, NULL, &set, err, sizeof err);
+        if (st != CPP_OK) {
+            fprintf(stderr, "note: cinc_probe skipped: %s\n", err);
+        } else {
+            m = mac(&set, in, "SC_PROBE_LIT");
+            CHECK(m && m->expanded && strcmp(m->expanded, "42") == 0);
+            m = mac(&set, in, "SC_PROBE_PAIR");
+            CHECK(m && m->expanded && strcmp(m->expanded, "1, 2") == 0);
+            m = mac(&set, in, "SC_PROBE_EMPTY");
+            CHECK(m && m->expanded && strcmp(m->expanded, "") == 0);
+            m = mac(&set, in, "SC_PROBE_AFTER");
+            CHECK(m && m->expanded && strcmp(m->expanded, "7") == 0);
+        }
+        cinc_macros_free(&set);
+        intern_free(in);
+    }
+    cpp_result_free(&r);
+    unlink(path);
+    rmdir(dir);
+}
+
 /* ISS-208: a real header with a long macro name.  The old probe buffer was
    `nmac * 24` bytes per macro, while a request line is `SC_STR(<name>)\n`;
    this header crashes the sanitized build before the fix. */
@@ -609,6 +682,7 @@ int main(void) {
     test_robustness();
     test_macro_bodies_as_ice();
     test_probe_expansion();
+    test_probe_attribution();
     test_long_macro_probe();
     test_no_macros_header();
     test_quoted_include_dir();
