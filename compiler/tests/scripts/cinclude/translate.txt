@@ -1,0 +1,50 @@
+=== basic.h
+decl kind=func name=add c="int add(int, int)" map=type safec="(c_int, c_int) -> c_int" file=basic.h line=20
+decl kind=func name=count c="int count(int *, int)" map=type safec="(ptr(c_int), c_int) -> c_int" file=basic.h line=23
+decl kind=func name=greet c="const char *greet(const char *)" map=type safec="(ptr(const c_char)) -> ptr(const c_char)" file=basic.h line=22
+decl kind=func name=scale c="double scale(double, float)" map=type safec="(f64, f32) -> f64" file=basic.h line=21
+decl kind=typedef name=Pair c="typedef struct Pair Pair" map=type safec="Pair" layout=none layout_why="an incomplete aggregate" file=basic.h line=18
+decl kind=typedef name=binop_fn c="typedef double (*binop_fn)(double, double)" map=untranslatable why="a C function type has no SafeC type; declare an unsafe fn instead" layout=size=8,align=8,complete=yes file=basic.h line=16
+decl kind=typedef name=cstr_t c="typedef const char *cstr_t" map=type safec="cstr_t" layout=size=8,align=8,complete=yes file=basic.h line=15
+decl kind=typedef name=int4 c="typedef int int4[4]" map=type safec="int4" layout=size=16,align=4,complete=yes file=basic.h line=14
+decl kind=typedef name=my_int c="typedef int my_int" map=type safec="my_int" layout=size=4,align=4,complete=yes file=basic.h line=11
+decl kind=typedef name=my_int_alias c="typedef my_int my_int_alias" map=type safec="my_int_alias" layout=size=4,align=4,complete=yes file=basic.h line=13
+decl kind=typedef name=my_ulong c="typedef unsigned long my_ulong" map=type safec="my_ulong" layout=size=8,align=8,complete=yes file=basic.h line=12
+untranslated kind=decl name=binop_fn why="a typedef of an untranslated C type" hdr=basic.h
+xlate kind=alias name=cstr_t safec="ptr(const c_char)"
+xlate kind=alias name=int4 safec="[4]c_int"
+xlate kind=alias name=my_int safec="c_int"
+xlate kind=alias name=my_int_alias safec="my_int"
+xlate kind=alias name=my_ulong safec="c_ulong"
+xlate kind=fn name=add safec="(a: c_int, b: c_int) -> c_int" cname=add
+xlate kind=fn name=count safec="(xs: ptr(c_int), n: c_int) -> c_int" cname=count
+xlate kind=fn name=greet safec="(who: ptr(const c_char)) -> ptr(const c_char)" cname=greet
+xlate kind=fn name=scale safec="(v: f64, s: f32) -> f64" cname=scale
+xlate kind=type name=Pair safec="Pair"
+--- stderr
+cinctool: basic.h: decls=11 shown=11 var=0 func=4 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=10 opaque=0 untranslatable=1 layout_ok=6 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=11 xlate_shown=10 prelude_skips=0 untranslated=2 truncated=no
+=== tags.h
+decl kind=enum name=Color c="enum Color" map=type safec="enum_Color" layout=size=4,align=4,complete=yes underlying=c_int file=tags.h line=31
+decl kind=enumconst name=COLOR_GREEN c="enum constant" map=ice value=3 file=tags.h line=29
+decl kind=struct name=Fwd c="struct Fwd" map=opaque safec="struct_Fwd" why="an incomplete C type (Q74)" layout=none layout_why="an incomplete aggregate" file=tags.h line=39
+decl kind=struct name=Nested c="struct Nested" map=type safec="struct_Nested" layout=size=24,align=4,complete=yes file=tags.h line=25
+decl kind=struct name=Point c="struct Point" map=type safec="struct_Point" layout=size=8,align=4,complete=yes file=tags.h line=13
+decl kind=struct name=Rect c="struct Rect" map=type safec="struct_Rect" layout=size=8,align=4,complete=yes file=tags.h line=37
+decl kind=struct name=UsesFwd c="struct UsesFwd" map=type safec="struct_UsesFwd" layout=size=8,align=8,complete=yes file=tags.h line=42
+decl kind=typedef name=Color c="typedef enum Color Color" map=type safec="Color" layout=size=4,align=4,complete=yes file=tags.h line=32
+decl kind=typedef name=Point c="typedef struct Point Point" map=type safec="Point" layout=size=8,align=4,complete=yes file=tags.h line=14
+decl kind=typedef name=PointPtr c="typedef struct Point *PointPtr" map=type safec="PointPtr" layout=size=8,align=8,complete=yes file=tags.h line=15
+decl kind=union name=Value c="union Value" map=type safec="union_Value" layout=size=4,align=4,complete=yes file=tags.h line=20
+xlate kind=alias name=Color safec="enum_Color"
+xlate kind=alias name=Point safec="struct_Point"
+xlate kind=alias name=PointPtr safec="ptr(struct_Point)"
+xlate kind=alias name=enum_Color safec="c_int"
+xlate kind=const name=COLOR_GREEN safec="c_int" value=3
+xlate kind=struct name=struct_Nested safec="struct_Nested" fields="origin: struct_Point, corners: [2]struct_Point"
+xlate kind=struct name=struct_Point safec="struct_Point" fields="x: c_int, y: c_int"
+xlate kind=struct name=struct_Rect safec="struct_Rect" fields="c: enum_Color, w: c_ushort, h: c_ushort"
+xlate kind=struct name=struct_UsesFwd safec="struct_UsesFwd" fields="p: ptr(struct_Fwd)"
+xlate kind=type name=struct_Fwd safec="struct_Fwd"
+xlate kind=union name=union_Value safec="union_Value" fields="i: c_int, f: f32"
+--- stderr
+cinctool: tags.h: decls=13 shown=11 var=0 func=0 typedef=3 tag=7 enumconst=3 static_assert=0 mapped=9 opaque=1 untranslatable=0 layout_ok=9 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=13 xlate_shown=11 prelude_skips=0 untranslated=1 truncated=no

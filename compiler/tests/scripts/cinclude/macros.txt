@@ -1,0 +1,37 @@
+=== macros.h
+macro name=CINC_CAST c="((unsigned int)0xffffffff)" map=ice why="the value is unsigned" value=4294967295
+macro name=CINC_CHAR c="'A'" map=ice value=65
+macro name=CINC_EMPTY c="" map=skipped why="no full expansion from cinc_probe (the macro has none, or the preprocessor run did not answer for it)"
+macro name=CINC_ENUM c="DIR_UP" map=ice value=1
+macro name=CINC_FLOAT c="1.5" map=skipped why="an operator this reader's ICE evaluator does not model"
+macro name=CINC_FLOAT32 c="0.5f" map=skipped why="an operator this reader's ICE evaluator does not model"
+macro name=CINC_FLOAT_EXPR c="(1.0 / 4.0)" map=skipped why="an operator this reader's ICE evaluator does not model"
+macro name=CINC_FUNC c="((x) + 1)" map=skipped why="a function-like macro is not translated (Q67)"
+macro name=CINC_HEX c="0x10UL" map=ice why="the value is unsigned" value=16
+macro name=CINC_INT c="42" map=ice value=42
+macro name=CINC_JOINED c="\"a\" \"b\"" map=skipped why="the macro is not an integer constant expression (C99 6.6)"
+macro name=CINC_LONG_DOUBLE c="1.0L" map=skipped why="an operator this reader's ICE evaluator does not model"
+macro name=CINC_MACRO_OF_MACRO c="(CINC_INT + 1)" map=ice value=43
+macro name=CINC_NEG c="(-7)" map=ice value=-7
+macro name=CINC_RUNTIME c="(cinc_extern_var + 1)" map=skipped why="the macro is not an integer constant expression (C99 6.6)"
+macro name=CINC_STRING c="\"hello\"" map=skipped why="the macro is not an integer constant expression (C99 6.6)"
+macro name=CINC_SUM c="(1 + 2 * 3)" map=ice value=7
+untranslated kind=macro name=CINC_EMPTY why="an empty macro has no value to translate (Q67)" hdr=macros.h
+untranslated kind=macro name=CINC_FUNC why="a function-like macro is not translated (Q67)" hdr=macros.h
+untranslated kind=macro name=CINC_LONG_DOUBLE why="a long double constant has no SafeC type (Q67)" hdr=macros.h
+untranslated kind=macro name=CINC_RUNTIME why="the expansion is not an integer, string or float constant expression (Q67)" hdr=macros.h
+xlate kind=const name=CINC_CAST safec="c_uint" value=4294967295
+xlate kind=const name=CINC_CHAR safec="c_int" value=65
+xlate kind=const name=CINC_ENUM safec="c_int" value=1
+xlate kind=const name=CINC_FLOAT safec="f64"
+xlate kind=const name=CINC_FLOAT32 safec="f32"
+xlate kind=const name=CINC_FLOAT_EXPR safec="f64"
+xlate kind=const name=CINC_HEX safec="c_ulong" value=16
+xlate kind=const name=CINC_INT safec="c_int" value=42
+xlate kind=const name=CINC_JOINED safec="str(static)" value="ab"
+xlate kind=const name=CINC_MACRO_OF_MACRO safec="c_int" value=43
+xlate kind=const name=CINC_NEG safec="c_int" value=-7
+xlate kind=const name=CINC_STRING safec="str(static)" value="hello"
+xlate kind=const name=CINC_SUM safec="c_int" value=7
+--- stderr
+cinctool: macros.h: decls=20 shown=0 var=1 func=0 typedef=2 tag=4 enumconst=13 static_assert=0 mapped=0 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=0 skips_shown=0 macros=19 ice=8 macro_skipped=9 xlate=32 xlate_shown=13 prelude_skips=0 untranslated=6 truncated=no

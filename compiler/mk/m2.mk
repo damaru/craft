@@ -14,5 +14,10 @@ TEST_TARGETS += test-cinctool
 test-cinctool: $(B)/tools/cinctool
 	@sh tests/tools/cinctool.sh "$(abspath $(B)/tools/cinctool)"
 
+# The script-mode cinclude cases drive $(B)/tools/cinctool.  It is built with
+# `all`; naming it here keeps `make test` alone from running those cases with
+# no tool for them to drive (the same reason syntax.mk names scparse).
+test-conf: $(B)/tools/cinctool
+
 .PHONY: test-cinctool
 endif
