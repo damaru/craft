@@ -184,7 +184,19 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at);       /* E
 const Type *alias_expand(GenCtx *g, const Env *e, Decl alias, const TyArg *args, uint32_t n, Pos at);
 
 /* Definition-time checks and the stage entry (M4b). */
+/* collect_gen.c (B04): the `Generics` of every item of the unit (and gen_def);
+   collect_req.c (B05): the `Req` of every requirement item, bound to the
+   prelude names through GenHost.wk; collect_sat.c (B06): the `Sat` records of
+   the unit and their coherence check (coh_add, after all are collected).
+   B18's gen_check_unit calls them in this order. */
 void gen_collect_unit(GenCtx *g, Unit u);
+uint32_t req_collect_unit(GenCtx *g, Unit u);
+uint32_t sat_collect_unit(GenCtx *g, Unit u);
+/* The ReqId of one requirement declaration, collected on demand (a
+   prerequisite or a `where` constraint of another item names a requirement
+   that may live in a prelude unit that was never passed to
+   req_collect_unit).  0 when `req_decl` is not a requirement. */
+ReqId gen_collect_req(GenCtx *g, Decl req_decl);
 uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, satisfactions, wf, bodies */
 /* The two golden dumps (`--dump-reqs`, `--dump-insts`; B29's ok_reqs_dump,
    D14's ok_inst_dump).  B18's gen_driver.c fills both; gen_stage.c carries
