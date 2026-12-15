@@ -345,28 +345,51 @@ static bool is_float_ty(const Type *t) {
 static const char *ex(EmitCx *cx, const HirExpr *e);
 static const char *expr_kind_name(int kind);
 
+/* ISS-205(2): Q179 / language.md §3.2 make `T.min_value()` and
+   `T.max_value()` of an integer type a compile-time constant expression: the
+   interpreter folds them by their member-call shape (ct/interp_expr.c's
+   HX_CALL case) and the value, not the call, is what the CT stage holds.
+   This recognises exactly the calls that fold leaves no call for, so a
+   folded bound may be written as its folded value while an ordinary call
+   still reaches the expression path and its C99 6.6p7 refusal. */
+static bool call_is_folded_intrinsic(const EmitCx *cx, const HirExpr *e) {
+    const HirExpr *cal;
+    uint32_t ck;
+    const char *nm;
+
+    if (!e || lv_expr_kind(e) != HX_CALL)
+        return false;
+    cal = lv_expr_a(e);
+    ck = lv_expr_kind(cal);
+    if (ck != HX_QUAL && ck != HX_MEMBER)
+        return false;
+    nm = cx && cx->tctx ? tyctx_sym_str(cx->tctx, lv_expr_name(cal)) : NULL;
+    return nm != NULL &&
+           (strcmp(nm, "min_value") == 0 || strcmp(nm, "max_value") == 0);
+}
+
 /* ISS-193: a top-level `const` is a compile-time constant, and the CT stage
    has already folded its initialiser.  Re-lowering the written expression as
    run-time code can produce a call to a checked-arithmetic helper (division,
    remainder, a shift, a narrowing cast all lower to a `sc_*` helper), and C99
    6.6p7 rejects a call in the initialiser of an object with static storage
    duration.  For a scalar constant the folded value is already a C constant
-   expression, so it is written instead.  Kinds with no scalar spelling
-   (aggregates, str, enum) keep the expression path below. */
-static bool expr_has_call(const HirExpr *e) {
+   expression, so it is written instead.  Kinds with no constant spelling
+   (aggregates, enum) keep the expression path below. */
+static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
     const HirExpr *const *v;
     uint32_t n = 0, i;
 
     if (!e)
         return false;
-    if (lv_expr_kind(e) == HX_CALL)
+    if (lv_expr_kind(e) == HX_CALL && !call_is_folded_intrinsic(cx, e))
         return true;
-    if (expr_has_call(lv_expr_a(e)) || expr_has_call(lv_expr_b(e)) ||
-        expr_has_call(lv_expr_c(e)))
+    if (expr_has_call(cx, lv_expr_a(e)) || expr_has_call(cx, lv_expr_b(e)) ||
+        expr_has_call(cx, lv_expr_c(e)))
         return true;
     v = lv_expr_list(e, &n);
     for (i = 0; i < n; i++)
-        if (expr_has_call(v[i]))
+        if (expr_has_call(cx, v[i]))
             return true;
     return false;
 }
@@ -377,11 +400,11 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
 
     if (!cx || !cx->w || !d || lv_def_kind(d) != DK_CONST)
         return NULL;
-    /* A call written in a const initialiser keeps its existing answer from
-       the expression path (a file-scope call is refused with the C99 6.6p7
-       rule); this path only replaces the run-time lowering of a folded
-       expression that is already not a call. */
-    if (expr_has_call(d->as.cnst.init))
+    /* An ordinary call written in a const initialiser keeps its existing
+       answer from the expression path (a file-scope call is refused with the
+       C99 6.6p7 rule); a folded intrinsic has no call left, so the folded
+       value is written. */
+    if (expr_has_call(cx, d->as.cnst.init))
         return NULL;
     w = cx->w;
     v = d->as.cnst.cval;
@@ -393,6 +416,18 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
         return v->as.b ? "true" : "false";
     case CV_CHAR:
         return cint_lit(w, IK_CHAR, v->as.ch, false);
+    case CV_STR:
+        /* ISS-205(1): a `str` const used to lower to `sc_str_from_c("hi")`,
+           a call, which C99 6.6p7 rejects in a static initialiser.  The
+           runtime's sc_str is `{ const char *ptr; size_t len; }`
+           (runtime/safec_str.h, pinned to the TY_STR layout) and the literal's
+           bytes are a static array with a trailing NUL, so the braced form is
+           a constant expression for every byte sequence, an embedded NUL
+           included (`len` is explicit; nothing calls strlen). */
+        cw_include(w, "safec_str.h", false);
+        return s_fmt(w, "{ .ptr = %s, .len = %zu }",
+                     cstr_bytes(w, (const uint8_t *)v->as.s.p, v->as.s.n),
+                     v->as.s.n);
     case CV_INT: {
         IntKind k = ik_of(lv_def_type(d));
         bool neg = v->sgn && v->as.i < 0;
