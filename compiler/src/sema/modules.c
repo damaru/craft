@@ -6,6 +6,7 @@
 #include "fsutil.h"
 #include "sema.h"
 #include "interface.h"
+#include "iface_sats.h"
 #include "sci_doc.h"
 #include "scope.h"
 #include "syntax/parser.h"
@@ -253,6 +254,9 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
                 m->unit->provided = true;
         }
         exp = exports_from_sci(s, m, sci);
+        /* M4b B11: the imported unit's satisfactions enter the table with
+           `imported = true` before the importing unit's own coherence check. */
+        (void)iface_sats_attach(s, m);
     }
 
     r = arena_alloc(s->arena, sizeof *r);

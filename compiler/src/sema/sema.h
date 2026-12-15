@@ -70,6 +70,11 @@ struct Sema {
        distinct second error is still reported. */
     struct SemaSeenDiag { unsigned code; FileId file; uint32_t off; char *msg; }
         *seen; uint32_t nseen, capseen;
+    /* M4b B11: `@sats` records read from an interface and not yet attached to
+       a module (iface_sats.c: the `SatsQueue` behind this pointer).  NULL
+       until the first `@sats` section is read; `iface_sats_attach` drains it
+       right after the interface load. */
+    void *iface_sats;
 };
 
 Ast   *sema_ast(Sema *);

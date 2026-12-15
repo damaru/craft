@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "driver/pipeline.h"
+#include "sema/iface_sats.h"
 #include "sema/modules.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
@@ -126,6 +127,10 @@ static void gen_install(Sema *s) {
 
     if (!s)
         return;
+    /* M4b B11: the `@sats` section of the `.sci` registry.  Registration is
+       once per process (idempotent here); B10's `iface_inline_register()`
+       belongs right before this call once `iface_inline.c` lands. */
+    (void)iface_sats_register();
     tc = tc_for_sema(s);
     st = arena_alloc(s->arena, sizeof *st);
     st->s = s;
