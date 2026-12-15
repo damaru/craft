@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/traits.h"
@@ -71,11 +72,11 @@ static const Type *default_lit_operand(Tc *tc, const Type *from, Pos at) {
         (from->flags & TF_HAS_ERR))
         return from;
     if (from->var->vk == VK_INT)
-        (void)infer_unify(tc->infer, from, ty_prim(tc->tctx, P_I32),
-                          (InferOrigin){ at, "cast operand" });
+        (void)tc_unify(tc, from, ty_prim(tc->tctx, P_I32),
+                       (InferOrigin){ at, "cast operand" });
     else if (from->var->vk == VK_FLOAT)
-        (void)infer_unify(tc->infer, from, ty_prim(tc->tctx, P_F64),
-                          (InferOrigin){ at, "cast operand" });
+        (void)tc_unify(tc, from, ty_prim(tc->tctx, P_F64),
+                       (InferOrigin){ at, "cast operand" });
     return ty_prune(from);
 }
 
@@ -136,8 +137,8 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         const Type *et = ex && ex->ty ? ty_prune(ex->ty) : NULL;
 
         if (et && !(et->flags & TF_HAS_ERR) && tc->infer &&
-            !infer_unify(tc->infer, to, et,
-                         (InferOrigin){ e->pos, "cast target" })) {
+            !tc_unify(tc, to, et,
+                      (InferOrigin){ e->pos, "cast target" })) {
             poison_vars(tc, to);
             e->ty = ty_err(tc->tctx);
             return e->ty;

@@ -5,6 +5,7 @@
 
 #include "base/codes.h"
 #include "sema/sema.h"
+#include "sema/tc_chain.h"
 #include "sema/sugar.h"
 #include "sema/traits.h"
 
@@ -130,21 +131,63 @@ void tc_warn(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
         diag_add(tc->diags, SEV_WARNING, code, at, "%s", buf);
 }
 
-const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
+/* The one reporting path: count the error, add the diagnostic, and attach the
+   expansion chain of `hyg` (the caller's cur_hyg, or a child's own stamp). */
+static const Type *tc_verr(Tc *tc, uint32_t hyg, Pos at, unsigned code,
+                           const char *fmt, va_list ap) {
     char buf[TC_FMT_BUF];
-    va_list ap;
 
-    va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
     tc->errors++;
     if (tc->diags) {
         DiagId id = diag_add(tc->diags, SEV_ERROR, code, at, "%s", buf);
 
-        if (tc->cur_hyg != 0 && tc->sema)
-            sema_note_chain(tc->sema, id, tc->cur_hyg);
+        if (hyg != 0 && tc->sema)
+            sema_note_chain(tc->sema, id, hyg);
     }
     return tc->tctx ? ty_err(tc->tctx) : NULL;
+}
+
+const Type *tc_err(Tc *tc, Pos at, unsigned code, const char *fmt, ...) {
+    va_list ap;
+    const Type *t;
+
+    va_start(ap, fmt);
+    t = tc_verr(tc, tc ? tc->cur_hyg : 0, at, code, fmt, ap);
+    va_end(ap);
+    return t;
+}
+
+const Type *tc_err_child(Tc *tc, uint32_t hyg, Pos at, unsigned code,
+                         const char *fmt, ...) {
+    va_list ap;
+    const Type *t;
+
+    va_start(ap, fmt);
+    t = tc_verr(tc, hyg ? hyg : (tc ? tc->cur_hyg : 0), at, code, fmt, ap);
+    va_end(ap);
+    return t;
+}
+
+/* ISS-148: `infer_unify` reports E300 through diag_add, so a mismatch on
+   spliced code arrived without the expansion chain tc_err attaches.  The
+   Infer holds only TyCtx and Diags, never the Tc that owns it; this wrapper
+   sees both.  Attach the chain only to a diagnostic the unify itself added
+   (diag_last moved), so a mismatch already reported deeper is not given a
+   second, duplicated chain, and the notes ride the same cur_hyg the
+   check_expr / tc_coerce frames publish. */
+bool tc_unify(Tc *tc, const Type *a, const Type *b, InferOrigin o) {
+    Diags *d = tc ? tc->diags : NULL;
+    DiagId before = d ? diag_last(d) : DIAG_NONE;
+    bool ok = infer_unify(tc ? tc->infer : NULL, a, b, o);
+
+    if (!ok && d && tc->sema && tc->cur_hyg != 0) {
+        DiagId id = diag_last(d);
+
+        if (id != before)
+            sema_note_chain(tc->sema, id, tc->cur_hyg);
+    }
+    return ok;
 }
 
 static const char *what_or(const char *what) {

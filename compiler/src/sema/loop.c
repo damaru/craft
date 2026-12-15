@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
@@ -39,7 +40,10 @@ static void cond_check(Tc *tc, HirExpr *e, const char *what) {
     if (!t || has_err(t))
         return;
     if (!ty_is_prim(t, P_BOOL))
-        (void)tc_err(tc, e->pos, E_300, "%s condition must be bool", what);
+        /* Positioned on the condition, which has already returned from
+           check_expr and so carries its own expansion stamp (ISS-148). */
+        (void)tc_err_child(tc, e->hyg, e->pos, E_300,
+                           "%s condition must be bool", what);
 }
 
 static void check_body(Tc *tc, HirBlock *b) {

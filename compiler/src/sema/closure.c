@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "sema/tc_chain.h"
 
 #include "base/codes.h"
 #include "sema/closure.h"
@@ -241,8 +242,8 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
 
         if (ret && !has_err(ret) && !has_err(dr) && dr != ret) {
             bool ok = tc->infer
-                ? infer_unify(tc->infer, ret, dr,
-                              (InferOrigin){ e->pos, "closure result" })
+                ? tc_unify(tc, ret, dr,
+                           (InferOrigin){ e->pos, "closure result" })
                 : ty_prune(ret)->shape == ty_prune(dr)->shape;
 
             if (!ok) {
