@@ -202,12 +202,40 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
         return d;
-    case NK_TYPE_ALIAS:
+    case NK_TYPE_ALIAS: {
+        /* ISS-675 #4: the alias's own compile-time parameters are declared in
+           a child scope before the target type is built.  They were never
+           built at all, so `type P2(A: type, B: type) = Option(A)` resolved
+           `A` in the enclosing scope and reported E200. */
+        HirScope *targs = scope_new(s, sc, 3);
+
         d = hdef_new(s, DK_ALIAS, n->name, node_pos(n), sc->unit);
         d->ast = n;
         d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
-        d->as.alias.target = n->b ? hir_type(s, sc, n->b) : NULL;
+        if (n->a && n->a->kind == NK_GENERICS && n->a->list.n) {
+            uint32_t ng = n->a->list.n;
+
+            d->as.alias.gen.params.v =
+                arena_alloc(s->arena, ng * sizeof *d->as.alias.gen.params.v);
+            for (uint32_t i = 0; i < ng; i++) {
+                const Node *gp = n->a->list.v[i];
+                HirDef *gd;
+
+                if (!gp || gp->kind != NK_GPARAM)
+                    continue;
+                gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM
+                                  : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
+                              gp->name, node_pos(gp), sc->unit);
+                gd->ast = gp;
+                if (gp->a)
+                    gd->as.local.ty = hir_type(s, targs, gp->a);
+                scope_declare(targs, gd);
+                d->as.alias.gen.params.v[d->as.alias.gen.params.n++] = gd;
+            }
+        }
+        d->as.alias.target = n->b ? hir_type(s, targs, n->b) : NULL;
         return declare(s, sc, d);
+    }
     case NK_CONST:
     case NK_VAR:
         d = hdef_new(s, n->kind == NK_CONST ? DK_CONST : DK_VAR, n->name, node_pos(n), sc->unit);

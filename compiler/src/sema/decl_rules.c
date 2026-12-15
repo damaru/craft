@@ -847,6 +847,22 @@ uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *method
     return errs;
 }
 
+/* A private item is recorded twice in a unit: in `items`, and in `hidden`
+   (resolve_unit.c keeps the private names for the interface).  Visiting it
+   in both lists reported each declaration rule twice, and `check_methods_for`
+   also collected a private method from both lists, so one offending method
+   produced E321 four times (ISS-675 #3). */
+static bool defs_have(const HirDefs *ds, const HirDef *d) {
+    uint32_t i;
+
+    if (!ds || !d)
+        return false;
+    for (i = 0; i < ds->n; i++)
+        if (ds->v[i] == d)
+            return true;
+    return false;
+}
+
 static uint32_t check_methods_for(GenCtx *g, const HirDef *d) {
     const HirUnit *hu = d && d->unit ? d->unit : NULL;
     const Type *adt = d ? d->ty : NULL;
@@ -860,9 +876,15 @@ static uint32_t check_methods_for(GenCtx *g, const HirDef *d) {
     for (pass = 0; pass < 2; pass++) {
         const HirDefs *ds = pass == 0 ? &hu->items : &hu->hidden;
 
-        for (i = 0; i < ds->n; i++)
-            if (method_of(ds->v[i], d))
-                n++;
+        for (i = 0; i < ds->n; i++) {
+            const HirDef *m = ds->v[i];
+
+            if (!method_of(m, d))
+                continue;
+            if (pass == 1 && defs_have(&hu->items, m))
+                continue;   /* already seen in `items` */
+            n++;
+        }
     }
     if (!n)
         return 0;
@@ -871,9 +893,15 @@ static uint32_t check_methods_for(GenCtx *g, const HirDef *d) {
     for (pass = 0; pass < 2; pass++) {
         const HirDefs *ds = pass == 0 ? &hu->items : &hu->hidden;
 
-        for (i = 0; i < ds->n; i++)
-            if (method_of(ds->v[i], d))
-                ms[n++] = genh_decl(ds->v[i]);
+        for (i = 0; i < ds->n; i++) {
+            const HirDef *m = ds->v[i];
+
+            if (!method_of(m, d))
+                continue;
+            if (pass == 1 && defs_have(&hu->items, m))
+                continue;
+            ms[n++] = genh_decl(m);
+        }
     }
     errs += deref_check_self_methods(g, adt, ms, n);
     return errs;
@@ -932,7 +960,8 @@ uint32_t decl_rules_unit(GenCtx *g, Unit u) {
     for (i = 0; i < hu->items.n; i++)
         errs += decl_rules_item(g, genh_decl(hu->items.v[i]));
     for (i = 0; i < hu->hidden.n; i++)
-        errs += decl_rules_item(g, genh_decl(hu->hidden.v[i]));
+        if (!defs_have(&hu->items, hu->hidden.v[i]))
+            errs += decl_rules_item(g, genh_decl(hu->hidden.v[i]));
     errs += check_prereq_cycles(g, u);
     return errs;
 }

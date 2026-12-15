@@ -7,6 +7,7 @@
 #include "ast_view.h"
 #include "ct/rest.h"
 #include "ct/expand_call.h"
+#include "collect.h"
 
 static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     HirGenerics g;
@@ -83,9 +84,25 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
             const Node *p = n->list.v[i];
             HirDef *pd;
 
-            if (p->kind == NK_GPARAM) {
-                pd = hdef_new(s, DK_TPARAM, p->name, node_pos(p), sc->unit);
-                pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
+            if (p->kind == NK_GPARAM || collect_is_lifetime_param(s, p)) {
+                DefKind k = DK_TPARAM;
+
+                if (p->kind == NK_GPARAM)
+                    k = p->aux == GP_CONST ? DK_CPARAM
+                      : p->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM;
+                else
+                    k = DK_LPARAM;
+                pd = hdef_new(s, k, p->name, node_pos(p), sc->unit);
+                pd->ast = p;
+                /* ISS-675 #4: every compile-time parameter of a function's
+                   own list used to become a DK_TPARAM.  A `const n: usize`
+                   was then a type named n, so `[n]i32` rejected the length
+                   (E308), and `a: lifetime` was elaborated as a type named
+                   `lifetime` (E200).  A lifetime parameter has no type; a
+                   const parameter writes its value type; a type parameter
+                   its optional bound. */
+                if (k != DK_LPARAM && p->a)
+                    pd->as.local.ty = hir_type(s, fn_scope, p->a);
             } else {
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
                 hdef_hyg(s, pd, p);   /* Q152: a parameter from a splice */

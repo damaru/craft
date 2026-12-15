@@ -6,6 +6,7 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 #include "sema/prelude.h"
+#include "sema/scope.h"
 #include "sema/sema.h"
 #include "sema/sugar.h"
 
@@ -429,4 +430,58 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
     if (is_bool(lc))
         return bad_bool_order(tc, e);
     return req_compare(tc, e, u);
+}
+
+/* The prelude requirement declaration of one arithmetic operator requirement
+   (Add, Sub, Mul, Div, Rem).  WellKnown covers comparisons, indexing, Deref
+   and the iterators; the arithmetic ones are looked up by name, the same
+   table genh_prelude_decl reads. */
+static const void *req_named(Tc *tc, const char *name) {
+    HirDef *d;
+
+    if (!tc || !tc->sema || !tc->names)
+        return NULL;
+    d = scope_member(prelude_scope(tc->sema), sym(tc, name));
+    return d && d->kind == DK_REQ ? d : NULL;
+}
+
+const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t) {
+    const char *reqname, *opname;
+    const void *req;
+    HirExpr *a, *b, *call;
+    HirExprs args;
+    Pos pos = e->pos;
+    uint32_t f2 = e->flags2, hyg = e->hyg;
+    const Node *ast = e->ast;
+
+    switch (e->op) {
+    case BIN_ADD: reqname = "Add"; opname = "add"; break;
+    case BIN_SUB: reqname = "Sub"; opname = "sub"; break;
+    case BIN_MUL: reqname = "Mul"; opname = "mul"; break;
+    case BIN_DIV: reqname = "Div"; opname = "div"; break;
+    case BIN_REM: reqname = "Rem"; opname = "rem"; break;
+    default: return NULL;
+    }
+    if (t && (t->flags & TF_HAS_ERR))
+        return NULL;
+    req = req_named(tc, reqname);
+    if (!req)
+        return NULL;
+    /* The same borrowed-operand shape comparisons use (Q140): the operations
+       take `ref(T)`, so a non-place operand becomes a temporary first. */
+    a = cmp_arg(tc, e->a, t, pos);
+    b = cmp_arg(tc, e->b, t, pos);
+    args.v = arena_alloc(tc->sema->arena, 2 * sizeof *args.v);
+    args.n = 2;
+    args.v[0] = a;
+    args.v[1] = b;
+    call = hir_mk_reqcall(tc->sema, pos, req, sym(tc, opname),
+                          one_tyarg(tc, t, pos), args, RQ_USER_WRITTEN);
+    call->ty = t;
+    *e = *call;
+    e->flags2 = f2;
+    e->hyg = hyg;
+    e->ast = ast;
+    e->pos = pos;
+    return e->ty;
 }

@@ -329,8 +329,23 @@ static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     }
     if (!unify_operands(tc, e, l, r, &res))
         return e->ty;
-    if (!numeric_like(res) || (e->op == BIN_REM && !int_like(res)))
+    if (!numeric_like(res) || (e->op == BIN_REM && !int_like(res))) {
+        /* A free scheme variable of a private inferred function has no
+           numeric type yet: the operator becomes the requirement call
+           `Add.add(&a, &b)` (or Sub..Rem) so scheme.c infers `Add(T)` as a
+           `where` constraint (type-inference.md §5, ISS-675 #5).  A concrete
+           operand that is not numeric is still E300. */
+        const Type *pr = ty_prune(res);
+
+        if (pr && pr->kind == TY_VAR && pr->var && !pr->var->bound &&
+            pr->var->scheme) {
+            const Type *rt = req_binop_call(tc, e, res);
+
+            if (rt)
+                return e->ty = rt;
+        }
         return bad_type(tc, e, l, r);
+    }
     if ((e->op == BIN_DIV || e->op == BIN_REM) && !float_like(res)) {
         if (is_zero_lit(e->b))
             return e->ty = tc_err(tc, e->b->pos, E_300,

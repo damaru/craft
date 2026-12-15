@@ -79,6 +79,14 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
         if (!g->hooks.send_sync)
             return false;
         return g->hooks.send_sync(g->hooks.ud, t, (uint32_t)k);
+    case PR_ADD: case PR_SUB: case PR_MUL: case PR_DIV: case PR_REM:
+        /* The arithmetic requirements are the operator form of language §7.1,
+           which defines `+ - * / %` inline for every integer and float type.
+           Answering them for the numeric primitives (as PartialEq/Ord are
+           answered for the patched primitives in the prelude) lets a generic
+           or inferred scheme constrained by `Add(T)` be called at `i32` and
+           friends (ISS-675 #5); no other concrete type satisfies them. */
+        return ty_is_numeric(t);
     default:
         return false;
     }
