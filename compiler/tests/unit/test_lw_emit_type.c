@@ -231,7 +231,11 @@ int main(void) {
 
         snprintf(buf, sizeof buf, "typedef enum %s {\n", color);
         has(text, buf);
-        snprintf(buf, sizeof buf, "    %s_Red,\n    %s_Green\n} %s;\n", color, color, color);
+        /* ISS-176: every C member carries its discriminant, even when the
+           source wrote none, so C's implicit numbering is never the value. */
+        snprintf(buf, sizeof buf,
+                 "    %s_Red = 0,\n    %s_Green = 1\n} %s;\n",
+                 color, color, color);
         has(text, buf);
 
         /* the slice field pulls in its deterministic typedef */

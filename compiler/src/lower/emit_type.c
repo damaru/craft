@@ -293,9 +293,18 @@ static void put_enum_member(Sb *b, const char *tag, const char *variant) {
     sb_printf(b, "%s_%s", tag, variant);
 }
 
+/* The discriminant is a bit pattern of the enum's underlying type, or of
+   C `int` when no `: T` is written.  A signed type prints its signed value;
+   without `: T` a pattern whose sign bit is set can only be a negative
+   constant (`enum E { A = -1 }`), since a value above INT64_MAX is not
+   representable in the C enum either way. */
 static bool emit_bare_enum(EmitCx *cx, const Type *t, const char *tag) {
     const TyHost *h = host_of(cx);
     uint32_t nv = h->nvariants(h->self, t->decl);
+    const Type *under = h->enum_underlying
+        ? h->enum_underlying(h->self, t->decl) : NULL;
+    bool sgn = under && under->kind == TY_PRIM &&
+               prim_is_signed((PrimKind)under->prim);
     uint32_t v;
     Sb b;
 
@@ -303,9 +312,21 @@ static bool emit_bare_enum(EmitCx *cx, const Type *t, const char *tag) {
     sb_printf(&b, "typedef enum %s {\n", tag);
     for (v = 0; v < nv; v++) {
         const char *vn = sym_of(cx, h->variant_name(h->self, t->decl, v));
+        uint64_t disc;
 
         sb_puts(&b, "    ");
         put_enum_member(&b, tag, vn);
+        /* ISS-176: the C member must carry the declared discriminant.  The
+           typed HIR has every variant's value (an implicit one is previous
+           + 1), so writing it explicitly makes the C name's value the
+           language value even when the source wrote `= e`, instead of
+           relying on C's implicit 0,1,2 numbering. */
+        if (h->variant_disc && h->variant_disc(h->self, t->decl, v, &disc)) {
+            if (sgn || (under == NULL && (int64_t)disc < 0))
+                sb_printf(&b, " = %" PRId64, (int64_t)disc);
+            else
+                sb_printf(&b, " = %" PRIu64, disc);
+        }
         sb_puts(&b, v + 1 < nv ? ",\n" : "\n");
     }
     sb_printf(&b, "} %s;\n", tag);
