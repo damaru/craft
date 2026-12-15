@@ -54,6 +54,18 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
     case DK_CONST:
         (void)tc_item_const(tc, d);
         return item_value(tc, e, d);
+    case DK_CPARAM:
+        /* A `const` parameter names a compile-time value: `ty_elab` reads it
+           for an array length (`[n]i32`) or a type argument, and where the
+           length expression is typed for the verifier (or written as a
+           value) it has the declared type (ISS-675 #4). */
+        if (d->as.local.ty) {
+            e->ty = ty_elab(tc, d->as.local.ty, TYOF_LOCAL);
+            if (e->ty && !has_err(e->ty))
+                return e->ty;
+        }
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
     case DK_VAR:
         (void)tc_item_var(tc, d);
         /* §6.4: reading, writing or borrowing a top-level `var` global is an

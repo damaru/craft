@@ -299,6 +299,19 @@ static const Type *hk_elab_type_arg(Tc *tc, HirExpr *a) {
     return ty_elab(tc, ht, TYOF_LOCAL);
 }
 
+/* An explicit lifetime argument written at a call: a name that resolves to a
+   lifetime parameter (`a` of `fn f(a: lifetime, ...)`), or a lifetime type
+   argument.  The call passes it as TA_REGION so gcall_open reports E308
+   (borrow-checker.md §10.6: lifetimes are inferred, never passed). */
+static bool is_lifetime_arg(const HirExpr *a) {
+    if (!a)
+        return false;
+    if (a->kind == HX_TYPE)
+        return a->tyarg && a->tyarg->kind == HT_LIFE;
+    return (a->kind == HX_DEF || a->kind == HX_QUAL) && a->def &&
+           a->def->kind == DK_LPARAM;
+}
+
 static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
     HirDef *def = e->a ? e->a->def : NULL;
     const Generics *gen;
@@ -306,7 +319,7 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
     GCall c;
     TyArg *ex = NULL;
     HirExpr **vals = NULL;
-    uint32_t i, k, own_n = 0, first_explicit, start, extra, nv = 0;
+    uint32_t i, k, first_explicit, start, extra, nv = 0;
     bool method, ok = true;
 
     if (!g || !tc || !def)
@@ -327,9 +340,6 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
     first_explicit = method ? gen->nhead : 0;
     if (first_explicit > gen->nparams)
         first_explicit = gen->nparams;
-    for (i = first_explicit; i < gen->nparams; i++)
-        if (gen->params[i].kind != GP_LIFETIME)
-            own_n++;
     start = method && e->list.n > 0 ? 1 : 0;
     extra = e->list.n > ft->n ? e->list.n - ft->n : 0;
 
@@ -337,9 +347,22 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
         ex = arena_alloc(g->ar, (size_t)extra * sizeof *ex);
         memset(ex, 0, (size_t)extra * sizeof *ex);
     }
+    {
+    uint32_t pj = first_explicit;
+
     for (k = 0; k < extra; k++) {
         HirExpr *a = start + k < e->list.n ? e->list.v[start + k] : NULL;
-        GParamKind pk = k < own_n ? gen->params[first_explicit + k].kind : GP_TYPE;
+        GParamKind pk = GP_TYPE;
+
+        /* A lifetime parameter is never passed at a call (borrow-checker.md
+           §10.6): the k-th explicit argument goes to the k-th non-lifetime
+           parameter.  Indexing gen->params[first_explicit + k] directly put
+           a lifetime parameter in the slot of a type parameter after it. */
+        while (pj < gen->nparams && gen->params[pj].kind == GP_LIFETIME)
+            pj++;
+        if (pj < gen->nparams)
+            pk = gen->params[pj++].kind;
+
 
         if (!a) {
             ex[k].k = TA_TYPE;
@@ -351,6 +374,9 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
             uint64_t v = 0;
 
             ex[k].k = TA_TERM;
+            /* The argument is part of the reachable tree; give it a type so
+               the verifier never sees an untyped literal. */
+            a->ty = ty_prim(tc->tctx, P_USIZE);
             if (ct_eval_u64(tc->sema, a, &v) == 0) {
                 ex[k].term = cterm_val(tc->tctx, v);
             } else {
@@ -358,8 +384,12 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
                 a->ty = ty_err(tc->tctx);
                 ok = false;
             }
-        } else if (pk == GP_LIFETIME) {
-            ex[k].k = TA_REGION;           /* gcall_open reports E308 */
+        } else if (is_lifetime_arg(a)) {
+            /* Writing a lifetime name as an explicit argument: gcall_open
+               reports E308 (an explicit lifetime argument is not allowed at
+               a call; borrow-checker.md §10.6). */
+            ex[k].k = TA_REGION;
+            a->ty = ty_err(tc->tctx);
         } else if (hk_is_type_expr(a)) {
             const Type *t = hk_elab_type_arg(tc, a);
 
@@ -374,6 +404,7 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
             a->ty = ex[k].ty;
             ok = false;
         }
+    }
     }
     if (!gcall_open(g, &c, genh_decl(def), gen, ex, extra, e->pos))
         ok = false;
