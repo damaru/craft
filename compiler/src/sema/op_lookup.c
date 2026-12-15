@@ -299,19 +299,25 @@ static const Type *hit_result(GenCtx *g, const OpHit *h, const Type *param) {
 }
 
 /* Collect every constraint on `param` that declares an operation called
-   `name`, restricted to `want_req` when nonzero.  Returns the number of
+   `name`, restricted to `want_req` when nonzero.  A zero `name` matches any
+   operation of the requirement (the fact itself is the witness: a `for`
+   loop, an index expression or a dereference names no operation), and the
+   hit then carries no operation so `hit_result` answers from the fact's
+   declared shape.  Refusing a zero name here made every no-name lookup
+   return nothing, so a `for` over a constrained parameter was always E512
+   even with `Iterator(I, T)` in scope (ISS-675 #2).  Returns the number of
    hits (capped at `max` collected in `out`); *nfound counts all hits. */
 static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym name,
                              ReqId want_req, OpHit *out, uint32_t max, uint32_t *nfound) {
     uint32_t got = 0, total = 0;
 
     *nfound = 0;
-    if (!g || !e || !name)
+    if (!g || !e)
         return 0;
     for (uint32_t i = 0; i < e->nfacts; i++) {
         const Pred *f = &e->facts[i];
         const Req *r;
-        int oi;
+        int oi = -1;
 
         if (want_req && f->req != want_req)
             continue;
@@ -320,15 +326,17 @@ static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym nam
         r = req_get(g, f->req);
         if (!r)
             continue;
-        oi = req_op_index(r, name);
-        if (oi < 0)
-            continue;
+        if (name) {
+            oi = req_op_index(r, name);
+            if (oi < 0)
+                continue;
+        }
         total++;
         if (got < max) {
             out[got].fact = f;
             out[got].req = r;
-            out[got].op = &r->ops[oi];
-            out[got].opi = (uint32_t)oi;
+            out[got].op = oi >= 0 ? &r->ops[oi] : NULL;
+            out[got].opi = oi >= 0 ? (uint32_t)oi : 0;
             got++;
         }
     }
@@ -625,12 +633,113 @@ static const Type *deref_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
     return ty_err(g->tc);
 }
 
+/* ---- body keying ---- */
+
+/* The body-keyed declaration of generics position `i`: the inverse of
+   normalize_param.  A fact stores its arguments as `ty_param(gen->owner, i)`
+   (M4's key), while the body's own types name a parameter by its declaration
+   and per-kind index (M3's key).  Returning a fact argument unchanged
+   therefore failed to unify with the very parameter it names ("cannot unify
+   'T' with 'T'", ISS-675 #2). */
+static const HirDef *body_param_def(GenCtx *g, const Env *e, uint32_t i,
+                                    DefKind want, uint32_t *kidx) {
+    const Generics *gen = e ? e->gen : NULL;
+    const HirDef *hd;
+    uint32_t ordinal = 0, seen = 0, j;
+
+    *kidx = 0;
+    if (!gen || !g || i >= gen->nparams)
+        return NULL;
+    for (j = 0; j < i; j++)
+        if ((want == DK_TPARAM && gen->params[j].kind == GP_TYPE) ||
+            (want == DK_CPARAM && gen->params[j].kind == GP_CONST))
+            ordinal++;
+    hd = genh_def(gen->owner);
+    if (!hd)
+        return NULL;
+    {
+        const HirDefs *hp = genh_gparams(hd);
+
+        for (j = 0; hp && j < hp->n; j++) {
+            const HirDef *p = hp->v[j];
+
+            if (!p || p->kind != want)
+                continue;
+            if (seen == ordinal) {
+                /* M3's index is per kind within the same list. */
+                uint32_t k = 0, q;
+
+                for (q = 0; q < j; q++)
+                    if (hp->v[q] && hp->v[q]->kind == want)
+                        k++;
+                *kidx = k;
+                return p;
+            }
+            seen++;
+        }
+    }
+    if (hd->kind == DK_FN || hd->kind == DK_METHOD) {
+        for (j = 0; j < hd->as.fn.params.n; j++) {
+            const HirDef *p = hd->as.fn.params.v[j];
+
+            if (!p || p->kind != want)
+                continue;
+            if (seen == ordinal) {
+                *kidx = 0;   /* a method's own parameter elaborates at index 0 */
+                return p;
+            }
+            seen++;
+        }
+    }
+    return NULL;
+}
+
+/* Rewrite a result type from the facts' M4 keying into the body's M3 keying.
+   A type already in the body's keying is untouched: ty_apply matches on the
+   (owner, position) pair, which only the facts use. */
+static const Type *body_keyed(GenCtx *g, const Env *e, const Type *t) {
+    Subst sb;
+    uint32_t i;
+    bool any = false;
+
+    if (!t || !g || !e || !e->gen || !e->gen->nparams || !g->tc)
+        return t;
+    subst_init(&sb, g->ar);
+    for (i = 0; i < e->gen->nparams; i++) {
+        TyArg v;
+        uint32_t kidx = 0;
+        const HirDef *p;
+
+        memset(&v, 0, sizeof v);
+        if (e->gen->params[i].kind == GP_TYPE) {
+            p = body_param_def(g, e, i, DK_TPARAM, &kidx);
+            if (!p)
+                continue;
+            v.k = TA_TYPE;
+            v.ty = ty_param(g->tc, p, kidx);
+        } else if (e->gen->params[i].kind == GP_CONST) {
+            p = body_param_def(g, e, i, DK_CPARAM, &kidx);
+            if (!p)
+                continue;
+            v.k = TA_TERM;
+            v.term = cterm_param(g->tc, p, kidx);
+        } else {
+            continue;
+        }
+        subst_bind(&sb, e->gen->owner, i, v);
+        any = true;
+    }
+    if (!any)
+        return t;
+    return ty_apply(g->tc, t, &sb);
+}
+
 /* ---- the hook ---- */
 
 const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, const Type *recv) {
     GenCtx *g = self;
     const Env *env;
-    const Type *param;
+    const Type *param, *r;
     Pos at = e ? e->pos : (Pos){ 0, 0 };
 
     if (!g || !g->tc)
@@ -647,21 +756,29 @@ const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, const Ty
 
     switch (use) {
     case PU_METHOD:
-        return method_use(g, tc, e, env, param, recv);
+        r = method_use(g, tc, e, env, param, recv);
+        break;
     case PU_FIELD:
         gen_e512(g, at, env, recv, "field access");
         return ty_err(g->tc);
     case PU_UNARY:
-        return unary_use(g, e, env, recv);
+        r = unary_use(g, e, env, recv);
+        break;
     case PU_BINARY:
-        return binary_use(g, e, env, param, recv);
+        r = binary_use(g, e, env, param, recv);
+        break;
     case PU_INDEX:
-        return index_use(g, e, env, param, recv);
+        r = index_use(g, e, env, param, recv);
+        break;
     case PU_FOR:
-        return for_use(g, e, env, param, recv);
+        r = for_use(g, e, env, param, recv);
+        break;
     case PU_DEREF:
-        return deref_use(g, e, env, param, recv);
+        r = deref_use(g, e, env, param, recv);
+        break;
+    default:
+        gen_e512(g, at, env, recv, "operation");
+        return ty_err(g->tc);
     }
-    gen_e512(g, at, env, recv, "operation");
-    return ty_err(g->tc);
+    return body_keyed(g, env, r);
 }
