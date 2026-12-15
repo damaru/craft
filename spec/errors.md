@@ -124,7 +124,7 @@ const (q, r) = divmod(17, 5);
 
 ## 5. `setjmp` and `longjmp`
 
-- `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). The only interface is the `libsafec` module `std/setjmp` (decided Q131):
+- `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a C macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). The only interface is the `libsafec` module `std/setjmp` (decided Q131):
 
   ```
   use sj = include(std/setjmp.sc);

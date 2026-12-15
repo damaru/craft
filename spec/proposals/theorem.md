@@ -1,6 +1,6 @@
 # Proposal: `theorem` — one keyword for propositions and their proofs
 
-Status: **Proposed** (2026-12-09; no Q row yet)
+Status: **Adopted** (2026-12-09; ISS-219, adopted with ISS-217)
 Affects: `spec/grammar.md` §1.4 (contextual words), §2.4 (`req_member`, `sat_member`, `law_decl`); `spec/rules.md` B.2, B.3, B.5, B.9, C.1, D.1; `spec/language.md` §1.4 (contextual words), §3.1 (a proof def shares its law's name), §9.9 (form list); `spec/generics.md` §4 (the `Ord`/`PartialOrd` declarations); `spec/proofs.md` (redirect); the prototype parser (`experiments/prototype/src/parser.c` `law_decl`, `ast.c` `I_LAW`).
 Source: Lean 4 (`theorem` is the only core keyword; `lemma` is a mathlib macro synonym), the mathlib declaration style guide, `research-docs/rules-vs-lean.md` §3 and §5, Bend (`fn @` proof defs, open laws).
 
@@ -11,7 +11,7 @@ The most common SafeC proof is written as two declarations that repeat the same 
 ```
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-fn @count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0       => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -40,7 +40,7 @@ So the proposal adds `theorem` as *surface syntax* over the unchanged canonical 
 
 | Position | Form | Meaning | Desugars to |
 |---|---|---|---|
-| top level, with body | `[vis] theorem f(x: T) -> P { body }` | claim + proof | `[vis] law f(x: T) -> P by proof;` + `fn @f(x: T) -> P { body }` (`vis` applies to the law; the proof def is unit-local) |
+| top level, with body | `[vis] theorem f(x: T) -> P { body }` | claim + proof | `[vis] law f(x: T) -> P by proof;` + `comptime fn f(x: T) -> P { body }` (`vis` applies to the law; the proof def is unit-local) |
 | top level, no body | `[vis] theorem f(x: T) -> P [by mode];` | claim only (or open if mode omitted) | today's `law` line, verbatim (or open `by proof` with no def) |
 | inside `requirement` | `theorem f(x: T) -> P;` | interface proposition; no mode — each satisfaction supplies one (B.3) | today's requirement `law` line (no `by`) |
 | inside `satisfy` | `theorem f by mode;` | discharge of an inherited proposition | today's `satisfy` `law name by mode;` line |
@@ -144,7 +144,7 @@ becomes
 ```
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-fn @count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0       => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -175,7 +175,7 @@ Citation is unchanged (Q178): `Eq.reflexive(i32, &a.x)` names the law `reflexive
 
 ### What does not change
 
-- **The canonical form.** Every desugar is exactly today's `law` line (plus the `fn @` def). The report (C.6), assumption sets, the gate (G.4.5), the core file (D.3), `judge` and the parse phase (D.1) are untouched — `judge` never sees the word `theorem`.
+- **The canonical form.** Every desugar is exactly today's `law` line (plus the `comptime fn` def). The report (C.6), assumption sets, the gate (G.4.5), the core file (D.3), `judge` and the parse phase (D.1) are untouched — `judge` never sees the word `theorem`.
 - **The proof language:** terms (C.2), equality (C.3), static `requires` discharge (C.3a), termination (C.4), scope (C.5), statuses (C.6).
 - **Erasure:** propositions and proofs are erased before lowering; no run-time data holds a proof value (G.0 item 3).
 - **The prelude** (B.9): `prelude/laws.sc` keeps its file name; its law lines become theorem lines, and the trusted-base rule is unchanged.

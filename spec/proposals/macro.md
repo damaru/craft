@@ -1,6 +1,6 @@
 # Proposal: `comptime fn`, with `macro` and `theorem` as surface heads
 
-Status: **Proposed** (2026-12-13; no Q row yet)
+Status: **Adopted** (2026-12-13; ISS-217, adopted with ISS-219)
 
 Affects: `spec/grammar.md` §1.4 (contextual words), §2.3 (`fn_decl`, `macro_decl`), §2.4
 (`theorem_decl`, from `spec/proposals/theorem.md`); `spec/language.md` §1.4 (contextual

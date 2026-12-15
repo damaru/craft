@@ -40,9 +40,9 @@ escape         = "\n" | "\t" | "\r" | "\0" | "\\" | '\"' | "\'" | "\x" hex_digit
 Lexical rules:
 - A numeric literal must not be followed directly by an identifier character, except for a duration suffix on a decimal integer and the exponent of a float (`10u8`, `5sec`, `0x10s` and `1.5s` are errors, §5).
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5, Q141).
-- `@` is a token only in `fn @` (§1.5); `$` only as part of `splice`.
+- `@` is reserved for the deprecated alias `fn @name` of a compile-time function, accepted during the migration window only (§2.3, language.md §1.5); `$` only as part of `splice`.
 - The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct switch test true type union unsafe use var when while`.
-- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy law requires ensures by old decreases where timeout pragma lifetime`, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9, Q151), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4, Q101).
+- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy law theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9, Q151), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4, Q101).
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
 - Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? @ $` and the operators of §2.8.
 
@@ -65,10 +65,10 @@ item_body      = import
                | struct_decl | enum_decl | union_decl | type_alias
                | fn_decl | method_decl | extern_block | export_fn
                | macro_decl
-               | requirement_decl | satisfy_decl | law_decl
+               | requirement_decl | satisfy_decl | theorem_decl | law_decl
                | test_item
                | when_form                         (* item-level conditional, §3.4 *)
-               | postfix_level ";" ;               (* a call to a fn @ that yields one or more items, §3.5, Q152 *)
+               | postfix_level ";" ;               (* a call to a comptime fn that yields one or more items, §3.5, Q152 *)
 
 import         = ( "include" | "cinclude" ) "(" import_path ")" ";"
                | "use" ident "=" ( "include" | "cinclude" ) "(" import_path ")" ";" ;
@@ -116,8 +116,14 @@ constraint     = path "(" type_list ")"
 
 ```
 fn_decl        = vis [ "unsafe" ] "fn" ident fn_sig ( block | ";" ) ;
+               | vis "comptime" "fn" ident fn_sig ( block | ";" ) ;
                                                    (* ";" for a foreign declaration, §13.3, or an intrinsic
-                                                      declaration in a compiler-provided unit (E116 elsewhere), §3.1, Q147 *)
+                                                      declaration in a compiler-provided unit (E116 elsewhere), §3.1, Q147.
+                                                      With "comptime" the signature is restricted: no "unsafe", no
+                                                      where clause and no contract clauses (E114); a second
+                                                      "comptime" is a syntax error; "unsafe comptime fn" is
+                                                      unavailable.  "fn @name ..." is the deprecated alias of
+                                                      "comptime fn name ...", accepted during migration. *)
 method_decl    = vis [ "unsafe" ] "fn" type_head "." ident fn_sig block ;
 type_head      = ident [ "(" generic_param { "," generic_param } ")" ] ;
                                                    (* fn List(T: type).push_front(...), generics.md §1 *)
@@ -127,7 +133,7 @@ result         = "->" type
 param_list     = param { "," param } [ "," [ "..." ] ] | "..." ;
                                                    (* "..." only in a foreign declaration, §13.3 *)
 param          = [ "var" ] ident [ ":" type ]      (* type omitted only in private fns, §6.1 *)
-               | ident ":" "..." type              (* rest parameter: last parameter of a fn @ only, type is token or a refinement, E117, Q167 *)
+               | ident ":" "..." type              (* rest parameter: last parameter of a comptime fn only, type is token or a refinement, E117, Q167 *)
                | generic_param ;                    (* compile-time params come first, §9.8 *)
 contract       = "requires" "(" expr ")"
                | "ensures" "(" closure ")"
@@ -138,10 +144,47 @@ extern_member  = "fn" ident fn_sig ";"
                | "type" ident ";" ;                 (* opaque foreign type, §13.3, Q74 *)
 export_fn      = "pub" "extern" string_literal "fn" ident fn_sig block ;   (* §6.8 *)
 
-macro_decl     = vis "fn" "@" ident "(" [ param_list ] ")" "->" type ( block | ";" ) ;
-                                                   (* compile-time function; a proof def when the result is a prop, §3.1;
-                                                      ";" is an intrinsic declaration, legal only in a compiler-provided unit
-                                                      (prelude/*, std/meta, std/target, std/setjmp; modules-and-tooling.md §5), else E116, §3.1, Q147 *)
+macro_decl     = vis "macro" ident "(" [ param_list ] ")" "->" type block ;
+                                                   (* sugar for the canonical form with the same signature, §3.1;
+                                                      a checked synonym: "-> prop" is E112 and names "theorem";
+                                                      it must have a body, since a bodiless declaration is an
+                                                      intrinsic and intrinsics are written "comptime fn ...;" in a
+                                                      compiler-provided unit (E116 elsewhere) *)
+```
+
+### 2.4 Requirements, satisfactions, theorems and tests
+
+```
+requirement_decl = vis "requirement" ident generic_params [ where_clause ]
+                   "{" { req_member } "}" ;
+req_member     = "fn" ident fn_sig ";"
+               | "theorem" ident "(" [ param_list ] ")" "->" prop_expr ";" ;
+
+satisfy_decl   = [ "unsafe" ] "satisfy" [ generic_params ] path "(" type_list ")"
+                 [ where_clause ] "{" { sat_member } "}" ;
+                                                   (* "unsafe" only for Send/Sync, Q57; generic form, Q97 *)
+sat_member     = "const" ident "=" expr ";"
+               | "theorem" ident "by" discharge ";"
+               | ( "requires" | "ensures" ) "by" discharge ";" ;
+
+theorem_decl   = vis "theorem" ident "(" [ param_list ] ")" "->" prop_expr
+                 [ "by" discharge ] ( ";" | block ) ;
+                                                   (* a body implies "by proof"; a body with any other mode is
+                                                      E515; no body and no mode is an open theorem (the report
+                                                      says open, and it fails the gate), §9.9, rules.md B.2 *)
+law_decl       = vis "law" ident "(" [ param_list ] ")" "->" prop_expr "by" discharge ";" ;
+                                                   (* deprecated alias of theorem_decl during migration;
+                                                      the requirement and satisfaction lines accept "law" too *)
+discharge      = "proof" [ "(" ident ")" ]
+               | "test" "(" test_domain ")"
+               | "assume" "(" string_literal ")"
+               | "check" "(" ident ")" ;
+test_domain    = "all" "(" ")" | expr range_op expr | "sample" "(" expr ")" ;
+prop_expr      = expr ;                             (* a compile-time expression of type prop, rules.md B.1 *)
+
+test_item      = "test" expr block ;                (* at item start, §1.4; also accepted in statement position.
+                                                      E212 (name not a string literal) and E213 (not at
+                                                      item level) are checks after parsing, Q195 *)
 ```
 
 ### 2.4 Requirements, satisfactions, laws and tests
@@ -357,7 +400,7 @@ dyn_literal    = "list" "[" [ expr_list ] "]"
 map_entry      = expr ":" expr ;
 ```
 
-A compile-time call is not a separate production: a call `name(args)` whose callee resolves to a `fn @` (§3.1) is parsed as a `postfix_level` call and expanded during name resolution (§2.2).
+A compile-time call is not a separate production: a call `name(args)` whose callee resolves to a `comptime fn` (§3.1) is parsed as a `postfix_level` call and expanded during name resolution (§2.2).
 
 **Condition position.** `expr_nostruct` is `expr` with one change: at its top level (outside parentheses, brackets and argument lists) the postfix operator `"{" [ field_init_list ] "}"` is not available, so a `{` after a path or call ends the expression and opens the following block (§8.3, Q103).
 

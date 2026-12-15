@@ -53,7 +53,7 @@ Modules marked **Specified** are already anchored in `spec/*.md`; modules marked
 | `std/rc` | [rc](lib/rc.md) | Specified (`memory.md` §2) | — | `Rc(T)`, `Arc(T)` (two-count layout, `Atomic(usize)` count), `Weak(T)`, `ArcWeak(T)` (Q170, Q180) |
 | `std/arena` | [arena](lib/arena.md) | Specified (`memory.md` §1) | — | `Arena` bump allocator (split from `std/mem`, Q170) |
 | `std/dyn` | [dyn](lib/dyn.md) | Specified (`dyn.md`) | — | `Dyn`, `DynList`, `DynMap`, `HostObj` (GC-backed), `IntoDyn`, `FromDyn`, `DynErr` (Q177) |
-| `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `json.lit` compile-time literal macro |
+| `std/json` | [json](lib/json.md) | Specified (`dyn.md`) | — | `json.parse`, `json.stringify`, `json.lit` compile-time literal macro (a `comptime fn`) |
 
 ---
 
