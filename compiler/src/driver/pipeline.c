@@ -7,8 +7,17 @@
 #include "inject.h"
 #include "stage_parse.h"
 
+/* M4's `generics` stage (B03, gen_stage.c).  This table drives M1's
+   parse-only modes; the check pipeline is cmd_check.c, which installs M3's
+   typeck_plugin and M4's generics_plugin and calls stage_generics_unit right
+   after sema_check_unit.  The row is a no-op here and keeps the stage order
+   the M4/M5 plans name (generics after typeck) in the one table
+   docs/architecture.md points to. */
+int stage_generics_pipeline(Session *s, FileId root);
+
 static Stage stages[] = {
     { "parse", stage_parse },
+    { "generics", stage_generics_pipeline },
     { NULL, NULL },
 };
 

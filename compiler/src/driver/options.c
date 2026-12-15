@@ -101,6 +101,13 @@ M2_STR(ptr_bits, ptr_bits)
 M2_STR(stop_after, stop_after)
 M2_STR(dump_hir, dump_hir)
 
+/* M4: the generics stage's two golden dumps (B03). */
+#define M4_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_bool(o, a, e, offsetof(Options, field)); }
+
+M4_BOOL(dump_reqs, dump_reqs)
+M4_BOOL(dump_insts, dump_insts)
+
 #define M6_STR(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
     return opt_set_str(o, a, e, offsetof(Options, field)); }
 
@@ -387,6 +394,8 @@ static const OptRow opt_table[] = {
     { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
     { "--dump-safec-c", false, opt_dump_safec_c, "print the emitted C sections (includes, foreign prototypes)" },
     { "--dump-cinclude", false, opt_dump_cinclude, "print the unit's cinclude records to stdout" },
+    { "--dump-reqs", false, opt_dump_reqs, "print the requirement table of the generics stage to stdout" },
+    { "--dump-insts", false, opt_dump_insts, "print the instantiation table of the generics stage to stdout" },
     { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check|typeck" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { "--target", true, opt_target, "select a target preset or file" },

@@ -14,6 +14,7 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 #include "sema/typeck.h"
+#include "sema/gen_hir.h"   /* M4: generics_plugin, stage_generics_unit (B03) */
 #include "sema/prelude.h"
 #include "ct/ct.h"
 #include "ct/value.h"
@@ -139,6 +140,10 @@ int cmd_check(Session *s) {
             bad = "--dump-layout-checks";
         else if (s->opt->dump_cinclude)
             bad = "--dump-cinclude";
+        else if (s->opt->dump_reqs)
+            bad = "--dump-reqs";
+        else if (s->opt->dump_insts)
+            bad = "--dump-insts";
         else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
             bad = "--dump-hir -";
         if (bad) {
@@ -238,8 +243,14 @@ int cmd_check(Session *s) {
     }
     if (rc == 0 && typeck_stage(s->opt->stop_after)) {
         typeck_plugin.install(sema);
+        generics_plugin.install(sema);   /* M4 (B03): before the bodies are typed */
         (void)sema_check_unit(sema, u);
         if (diags_count(sema->diags, SEV_ERROR) > 0)
+            rc = 1;
+        /* M4's generics stage, after M3's typeck (M4b B03).  The two golden
+           dumps are written to stdout after a clean unit. */
+        if (rc == 0 && stage_generics_unit(sema, u, s->opt->dump_reqs,
+                                           s->opt->dump_insts) > 0)
             rc = 1;
     }
     if (s->opt->dump_layout_checks && u)

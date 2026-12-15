@@ -48,17 +48,20 @@ int main(int argc, char **argv) {
        Defaulting to `compile` in that case wrote the .sci and exited 0 with
        no binary, which reads as a silent failure.  Without `-o` the default
        stays `compile` (resolve, then write the interface).
-       `--dump-consts`, `--dump-expanded`, `--dump-layout-checks`,
-       `--dump-cinclude`, `--dump-hir` and `--stats` are `check`'s options
-       only (cmd_check.c); under the default `compile` they were accepted and
-       silently ignored, so `safec --dump-consts x.sc` exited 0 and printed
-       nothing (d20).  A command-line that asks for one of them and names no
-       command means `check` (`--dump-cinclude` is also printed by an explicit
-       `compile`, like `--dump-sci`). */
+      `--dump-consts`, `--dump-expanded`, `--dump-layout-checks`,
+      `--dump-cinclude`, `--dump-hir`, `--dump-reqs`, `--dump-insts` and
+      `--stats` are `check`'s options only (cmd_check.c); under the default
+      `compile` they were accepted and silently ignored, so
+      `safec --dump-consts x.sc` exited 0 and printed nothing (d20).  A
+      command-line that asks for one of them and names no command means
+      `check` (`--dump-cinclude` is also printed by an explicit `compile`,
+      like `--dump-sci`).  `--dump-reqs`/`--dump-insts` are M4's generics
+      stage dumps (`// dump: reqs|insts` in the runner). */
     cmd = cmd_find(o.cmd ? o.cmd
                          : ((o.check || o.stats || o.dump_consts ||
                              o.dump_expanded || o.dump_layout_checks ||
-                             o.dump_cinclude || o.dump_hir)
+                             o.dump_cinclude || o.dump_hir ||
+                             o.dump_reqs || o.dump_insts)
                                 ? "check"
                                 : (o.out ? "build" : "compile")));
     if (!cmd) {
