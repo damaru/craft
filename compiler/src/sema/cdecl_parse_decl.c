@@ -131,12 +131,11 @@ CType *ctype_qual(CParse *p, CType *t, CQual q) {
 
     if (!t || (!q.c_const && !q.c_volatile && !q.c_restrict))
         return t;
-    if (t->kind == CTY_TYPEDEF) {
-        CType *r = ctype_resolve(t);
-
-        if (r)
-            t = r;
-    }
+    /* The qualifiers go on a copy of this node, never on a resolved alias:
+       `const __sigset_t *` must keep the typedef's name (and its identity as
+       the anonymous struct the typedef named), as the unqualified `fd_set`
+       does.  ctype_resolve and the layout both ignore a typedef node's
+       qualifiers, which never change a size. */
     c = arena_alloc(p->ar, sizeof *c);
     *c = *t;
     c->q.c_const = c->q.c_const || q.c_const;

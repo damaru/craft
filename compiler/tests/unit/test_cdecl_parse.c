@@ -805,6 +805,43 @@ static void test_array_bounds(void) {
 
 
 
+
+/* F8 (ISS-209): a qualified typedef keeps its name.  `const __sigset_t *`
+   must stay a pointer to the typedef, not to the anonymous struct the typedef
+   named; the unqualified name always did (fd_set), and resolving in
+   ctype_qual lost it only when a qualifier was present. */
+static void test_qualified_typedef(void) {
+    Parsed ps = parse("typedef struct { int a; } sigset_t;"
+                      "int pselect(const sigset_t *restrict m);"
+                      "const sigset_t cm;");
+    CDecl *d = find_decl(&ps, "pselect");
+    CType *p0;
+    CLayout l;
+    const char *why = NULL;
+
+    CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->q.c_restrict);
+    CHECK(p0 && p0->of && p0->of->kind == CTY_TYPEDEF);
+    CHECK(p0 && p0->of && p0->of->q.c_const);
+    CHECK(p0 && p0->of && p0->of->of && p0->of->of->kind == CTY_STRUCT);
+    CHECK(p0 && p0->of && p0->of->name &&
+          strcmp(sym_str(&ps, p0->of->name), "sigset_t") == 0);
+
+    /* Qualifying a use does not mutate the typedef itself. */
+    d = find_decl(&ps, "sigset_t");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && !d->ty->q.c_const);
+
+    /* A qualified typedef still sizes through its alias. */
+    d = find_decl(&ps, "cm");
+    CHECK(d && d->kind == CD_VAR && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && d->ty->q.c_const);
+    CHECK(d && ctype_layout(&ps.cfg, d->ty, &l, &why));
+    CHECK_EQ_INT(l.size, 4);
+    parsed_free(&ps);
+}
+
 /* F4 (ISS-209): `__extension__` before a member's type is a no-op prefix, not
    the end of the member's specifiers.  glibc writes the last member of
    `struct drand48_data` as `__extension__ unsigned long long int __a;`;
@@ -902,6 +939,7 @@ int main(void) {
     test_enums();
     test_skips();
     test_extension_member();
+    test_qualified_typedef();
     test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()
