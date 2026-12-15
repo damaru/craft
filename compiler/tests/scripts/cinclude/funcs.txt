@@ -1,0 +1,76 @@
+=== funcs.h
+decl kind=func name=apply c="int apply(int (*)(int, int), int, int)" map=untranslatable safec="(?, c_int, c_int) -> c_int" why="a C function type has no SafeC type; declare an unsafe fn instead" file=funcs.h line=21
+decl kind=func name=cint_fn c="int cint_fn(cint_t)" map=type safec="(cint_t) -> c_int" file=funcs.h line=25
+decl kind=func name=fill c="void fill(char *restrict, const char *restrict, size_t)" map=type safec="(ptr(c_char), ptr(const c_char), usize) -> void" file=funcs.h line=20
+decl kind=func name=free c="void free(void *)" map=type safec="(ptr(void)) -> void" file=funcs.h line=30
+decl kind=func name=ll_fn c="int ll_fn(sc_ll_t)" map=type safec="(sc_ll_t) -> c_int" file=funcs.h line=24
+decl kind=func name=mode_fn c="int mode_fn(register_t)" map=type safec="(register_t) -> c_int" file=funcs.h line=23
+decl kind=func name=printf_like c="int printf_like(const char *, ...)" map=type safec="(ptr(const c_char), ...) -> c_int" file=funcs.h line=19
+decl kind=func name=sum4 c="int sum4(int *, int)" map=type safec="(ptr(c_int), c_int) -> c_int" file=funcs.h line=22
+decl kind=func name=twice c="int twice(int)" map=type safec="(c_int) -> c_int" file=funcs.h line=28
+decl kind=typedef name=cint_t c="typedef const int cint_t" map=type safec="cint_t" layout=size=4,align=4,complete=yes file=funcs.h line=14
+decl kind=typedef name=my_ptrdiff c="typedef long my_ptrdiff" map=type safec="my_ptrdiff" layout=size=8,align=8,complete=yes file=funcs.h line=13
+decl kind=typedef name=register_t c="typedef long register_t" map=type safec="register_t" layout=size=8,align=8,complete=yes file=funcs.h line=17
+decl kind=typedef name=sc_ll_t c="typedef long long sc_ll_t" map=type safec="sc_ll_t" layout=size=8,align=8,complete=yes file=funcs.h line=16
+decl kind=typedef name=size_t c="typedef unsigned long size_t" map=type safec="usize" layout=size=8,align=8,complete=yes file=funcs.h line=12
+decl kind=var name=mode_var c="int mode_var" map=type safec="c_int" layout=size=4,align=4,complete=yes file=funcs.h line=26
+prelude-skip kind=fn name=free safec="(p: ptr(void)) -> void" cname=free
+skip kind=body name="" why="a function body is not translated" file=funcs.h line=28
+untranslated kind=decl name=apply why="a C function type has no SafeC type; declare an unsafe fn instead" hdr=funcs.h
+xlate kind=alias name=cint_t safec="c_int"
+xlate kind=alias name=my_ptrdiff safec="c_long"
+xlate kind=alias name=register_t safec="c_long"
+xlate kind=alias name=sc_ll_t safec="c_longlong"
+xlate kind=fn name=cint_fn safec="(v: cint_t) -> c_int" cname=cint_fn
+xlate kind=fn name=fill safec="(dst: ptr(c_char), src: ptr(const c_char), n: usize) -> void" cname=fill
+xlate kind=fn name=ll_fn safec="(v: sc_ll_t) -> c_int" cname=ll_fn
+xlate kind=fn name=mode_fn safec="(r: register_t) -> c_int" cname=mode_fn
+xlate kind=fn name=printf_like safec="(fmt: ptr(const c_char), ...) -> c_int" cname=printf_like
+xlate kind=fn name=sum4 safec="(xs: ptr(c_int), n: c_int) -> c_int" cname=sum4
+xlate kind=fn name=twice safec="(x: c_int) -> c_int" cname=twice
+xlate kind=var name=mode_var safec="c_int"
+--- stderr
+cinctool: funcs.h: decls=15 shown=15 var=1 func=9 typedef=5 tag=0 enumconst=0 static_assert=0 mapped=14 opaque=0 untranslatable=1 layout_ok=6 layout_none=0 skips=1 skips_shown=1 macros=0 ice=0 macro_skipped=0 xlate=12 xlate_shown=12 prelude_skips=1 untranslated=2 truncated=no
+=== preproc.h default
+decl kind=func name=cinc_plain c="int cinc_plain()" map=type safec="() -> c_int" file=preproc.h line=16
+decl kind=func name=cinc_present c="int cinc_present()" map=type safec="() -> c_int" file=preproc.h line=20
+decl kind=func name=cinc_use c="int cinc_use(int)" map=type safec="(c_int) -> c_int" file=preproc.h line=31
+xlate kind=fn name=cinc_plain safec="() -> c_int" cname=cinc_plain
+xlate kind=fn name=cinc_present safec="() -> c_int" cname=cinc_present
+xlate kind=fn name=cinc_use safec="(v: c_int) -> c_int" cname=cinc_use
+--- stderr
+cinctool: preproc.h: decls=14 shown=3 var=0 func=7 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=3 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=3 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=15 xlate_shown=3 prelude_skips=0 untranslated=3 truncated=no
+=== preproc.h -D CINC_WITH_EXTRA -D CINC_LEVEL=2
+decl kind=func name=cinc_extra c="int cinc_extra()" map=type safec="() -> c_int" file=preproc.h line=14
+decl kind=func name=cinc_high c="int cinc_high()" map=type safec="() -> c_int" file=preproc.h line=24
+decl kind=func name=cinc_present c="int cinc_present()" map=type safec="() -> c_int" file=preproc.h line=20
+decl kind=func name=cinc_use c="int cinc_use(int)" map=type safec="(c_int) -> c_int" file=preproc.h line=31
+xlate kind=fn name=cinc_extra safec="() -> c_int" cname=cinc_extra
+xlate kind=fn name=cinc_high safec="() -> c_int" cname=cinc_high
+xlate kind=fn name=cinc_present safec="() -> c_int" cname=cinc_present
+xlate kind=fn name=cinc_use safec="(v: c_int) -> c_int" cname=cinc_use
+--- stderr
+cinctool: preproc.h: decls=15 shown=4 var=0 func=8 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=4 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=3 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=16 xlate_shown=4 prelude_skips=0 untranslated=3 truncated=no
+=== preproc.h -D CINC_WITH_EXTRA -U CINC_WITH_EXTRA
+decl kind=func name=cinc_plain c="int cinc_plain()" map=type safec="() -> c_int" file=preproc.h line=16
+decl kind=func name=cinc_present c="int cinc_present()" map=type safec="() -> c_int" file=preproc.h line=20
+decl kind=func name=cinc_use c="int cinc_use(int)" map=type safec="(c_int) -> c_int" file=preproc.h line=31
+xlate kind=fn name=cinc_plain safec="() -> c_int" cname=cinc_plain
+xlate kind=fn name=cinc_present safec="() -> c_int" cname=cinc_present
+xlate kind=fn name=cinc_use safec="(v: c_int) -> c_int" cname=cinc_use
+--- stderr
+cinctool: preproc.h: decls=14 shown=3 var=0 func=7 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=3 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=3 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=15 xlate_shown=3 prelude_skips=0 untranslated=3 truncated=no
+=== preproc.h -D CINC_SKIP_THIS
+decl kind=func name=cinc_plain c="int cinc_plain()" map=type safec="() -> c_int" file=preproc.h line=16
+decl kind=func name=cinc_use c="int cinc_use(int)" map=type safec="(c_int) -> c_int" file=preproc.h line=31
+xlate kind=fn name=cinc_plain safec="() -> c_int" cname=cinc_plain
+xlate kind=fn name=cinc_use safec="(v: c_int) -> c_int" cname=cinc_use
+--- stderr
+cinctool: preproc.h: decls=13 shown=2 var=0 func=6 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=2 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=3 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=14 xlate_shown=2 prelude_skips=0 untranslated=3 truncated=no
+=== -I include
+decl kind=func name=dep_fn c="int dep_fn(int)" map=type safec="(c_int) -> c_int" file=inc/dep.h line=1
+decl kind=func name=top_fn c="int top_fn()" map=type safec="() -> c_int" file=top.h line=2
+xlate kind=fn name=dep_fn safec="(arg0: c_int) -> c_int" cname=dep_fn
+xlate kind=fn name=top_fn safec="() -> c_int" cname=top_fn
+--- stderr
+cinctool: top.h: decls=2 shown=2 var=0 func=2 typedef=0 tag=0 enumconst=0 static_assert=0 mapped=2 opaque=0 untranslatable=0 layout_ok=0 layout_none=0 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=2 xlate_shown=2 prelude_skips=0 untranslated=0 truncated=no
