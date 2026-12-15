@@ -45,6 +45,7 @@
    verdicts, the skip count, the macro count, whether the reader truncated the
    parse, and the wall-clock time. */
 
+#define _XOPEN_SOURCE 700
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdio.h>
@@ -579,6 +580,23 @@ static void split_header(const char *arg, char **header, const char **dir, bool 
     strcpy(*header, arg);
 }
 
+/* cinc_decls and cinc_probe write `#include "<header>"` into a temporary file
+   in $TMPDIR and run the preprocessor on it.  A quoted include is searched
+   relative to the including file first, so a bare basename would resolve
+   against the temp directory, not against `dir`: a same-named file in /tmp
+   silently wins and the tool reports the wrong header.  Name the file
+   absolutely instead — `dir/header`, resolved by realpath, is unambiguous. */
+static char *abs_header(const char *dir, const char *header) {
+    size_t n = strlen(dir) + strlen(header) + 2;
+    char *p = xmalloc(n);
+    char *rp;
+
+    snprintf(p, n, "%s/%s", dir, header);
+    rp = realpath(p, NULL);
+    free(p);
+    return rp;
+}
+
 static uint64_t now_ms(void) {
     struct timespec ts;
 
@@ -687,6 +705,17 @@ int main(int argc, char **argv) {
         cc = e && *e ? e : "cc";
     }
     split_header(file_arg, &header, &dir, &quoted, &keep_dir);
+    if (quoted && dir) {
+        char *abs = abs_header(dir, header);
+
+        if (abs) {
+            free(header);
+            header = abs;
+            free(keep_dir);
+            keep_dir = NULL;
+            dir = NULL;
+        }
+    }
 
     t0 = now_ms();
     ar = arena_new();
