@@ -872,8 +872,11 @@ nested_err.sc:2:23: error: E300: operator '+' is not defined for 'str(_)' and 's
   nested_err.sc:11:16: note: in expansion of 'quad'
 ```
 
-The intermediate `dbl` is not named — see §7, ISS-148: the chain is traced for
-interpreter traps but not yet for typer diagnostics on spliced code.
+The intermediate `dbl` is not named: `dbl(dbl(e))` is a direct call in a macro
+body, and a direct call opens no expansion frame — only a *splice* does. A
+typer diagnostic on spliced code carries the same chain (ISS-148): a `quote`
+whose spliced call fails names both frames, `in expansion of 'inner'` and
+`in expansion of 'outer'`.
 
 **A diagnostic about the caller's own code** points at the caller. When the same
 expression is spliced twice it is checked twice, so you will see it twice:
@@ -1035,7 +1038,7 @@ known it is named; `unknown owner` means no issue covers it yet.
 | `meta.static_assert(meta.type_of(e) == T, ...)`, the shape `meta.md` §5.9 recommends | `E605: compile-time function 'type_of' returns a type but the call is in expression position`. Bind to `const U: type` first (§4.2). **unknown owner**. |
 | `type_of` of a caller's local | `E399: '<name>' has no type yet`. **unknown owner**. |
 | a macro called *before* its definition | `E601: compile-time function 'triple' expects 0 arguments, got 1` — misleading. Declare macros above use. ISS-145. |
-| a full expansion chain in typer diagnostics | Only the outermost expansion is named (§6). ISS-148. |
+| an expansion frame for a direct call in a macro body | Only *spliced* expansions are frames, so `dbl(dbl(e))` names only `quad` (§6). ISS-148. |
 
 If you are writing a library against this layer, the safe subset is: `expr`,
 `stmt` and item (`-> token`) macros; `quote` with `$x` splices; one block per
