@@ -363,6 +363,18 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
             return x;
         if (k == HK_DEREF_BI)
             return s_fmt(w, "(*(%s))", x);
+        /* A borrow of a pointer-wrapping place is a deref-borrow (own/gc,
+           Q122) or a reborrow (mut, Q124): the C value is already `T *` (or
+           the const equivalent), so emitting `&(x)` would make it `T **`.
+           ISS-210 accepts `^g` inside `unsafe`; that exposed this lowering
+           shape on an accepted construct. */
+        {
+            const Type *ot = ty_prune(lv_expr_type(lv_expr_a(e)));
+
+            if (ot && (ot->kind == TY_OWN || ot->kind == TY_GC ||
+                       ot->kind == TY_MUT))
+                return x;
+        }
         return s_fmt(w, "(&(%s))", x);
     }
     case HX_UNARY:

@@ -9,6 +9,11 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
+/* ISS-210: declared in borrow.c; the exclusive-view path applies the same
+   gc/unsafe gate as `^g` and `^*g`.  (A declaration belongs in sema/sugar.h;
+   that header was left untouched here.) */
+bool tc_excl_gc_gate(Tc *tc, HirExpr *e, const HirExpr *place, const Type *t);
+
 /* M3d D08: range indexing `a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`
    and `a[..]` (language.md §4.3, §6.7, Q106, Q139).
 
@@ -371,8 +376,11 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex) {
             return tc_err(tc, e->pos, E_003,
                           "cannot take a mutable view of a shared slice");
         }
-        if ((vi.kind == VK_ARRAY || vi.kind == VK_USER) && !vi.mut_base &&
-            !tc_place_mutable(e->a)) {
+        if (tc_excl_gc_gate(tc, e, e->a, base)) {
+            if (has_err(e->ty))
+                return e->ty;
+        } else if ((vi.kind == VK_ARRAY || vi.kind == VK_USER) &&
+                   !vi.mut_base && !tc_place_mutable(e->a)) {
             e->ty = ty_err(tc->tctx);
             return tc_err(tc, e->pos, E_003,
                           "cannot take a mutable view of an immutable place");
