@@ -233,4 +233,23 @@ const char *wf_union_field_violation(GenCtx *g, const Type *t);
    and satisfaction coherence, before satisfaction checks and wf. */
 uint32_t decl_rules_item(GenCtx *g, Decl d);
 uint32_t decl_rules_unit(GenCtx *g, Unit u);
+
+/* M4b B15 (check_body.c): the assumption environment and the body pass.
+   `gen_body_env` builds the `Env` of one definition: its `where` predicates
+   and their prerequisite closure (`env_new`), plus the implied bounds of
+   S(params) when the definition is a method of `S` (the `where` of S's head
+   application, substituted with the method's leading `nhead` parameters) or a
+   satisfaction whose first argument is `S(params)` (`env_add_implied`, Q156).
+   `env_of` is the same environment (the accessor declared above).
+   `gen_check_body` checks one generic definition's body once, with that
+   environment installed through `tc_set_genv` (and `gen_set_env`), through
+   M3's `tc_check_fn_body`, then drains `wf` (`wf_drain`); a satisfaction
+   checks the bodies of its bound functions in its environment.  It skips a
+   declaration that is not generic, has no body, or is an instantiation: the
+   body is checked once here and never per instantiation.  `gen_check_bodies_unit`
+   runs it over the generic items of a unit; B18's driver calls it after wf.
+   Both return the errors added. */
+Env *gen_body_env(GenCtx *g, Decl d);
+uint32_t gen_check_body(GenCtx *g, Decl d);
+uint32_t gen_check_bodies_unit(GenCtx *g, Unit u);
 #endif
