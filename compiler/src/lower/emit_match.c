@@ -395,9 +395,9 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
     const HirExpr *scrut;
     const Type *sty;
     const HirArm *arms;
-    const char *tmp, *decl;
+    const char *tmp = NULL, *decl = NULL;
     uint32_t n, i, id;
-    bool ok = true, have_default = false;
+    bool ok = true, have_default = false, tmp_used = false;
 
     if (!cx || !e || lv_expr_kind(e) != HX_MATCH) {
         if (cx)
@@ -421,23 +421,46 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
         }
         if (is_default(arms[i].pat))
             have_default = true;
+        /* ISS-196: the scrutinee temporary is read only by a pattern test
+           (every non-default pattern) or by a binding arm's declaration
+           (`emit_bind` copies the temporary into the binder).  A match whose
+           arms are all plain wildcards -- the common `match x { _ => ... }`
+           -- never names it, and gcc/clang -Werror=unused-variable rejected
+           the emitted C. */
+        if (!is_default(arms[i].pat) ||
+            lv_pat_kind(arms[i].pat) == HP_BIND)
+            tmp_used = true;
     }
 
     id = cx->ntemp++;
-    tmp = s_fmt(cx->w, "sc_m%u", id);
-    decl = ctype_of_decl(cx->w, sty, tmp);
-    if (!decl) {
-        match_unsupported(cx, e, (int)lv_expr_kind(e), target);
-        return false;
+    if (tmp_used) {
+        tmp = s_fmt(cx->w, "sc_m%u", id);
+        decl = ctype_of_decl(cx->w, sty, tmp);
+        if (!decl) {
+            match_unsupported(cx, e, (int)lv_expr_kind(e), target);
+            return false;
+        }
     }
 
     ind(cx);
     cw_printf(cx->w, CW_FUNCS, "{\n");
     cx->indent++;
-    ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "%s = ", decl);
-    ok = emit_expr(cx, scrut) && ok;
-    cw_printf(cx->w, CW_FUNCS, ";\n");
+    if (tmp_used) {
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "%s = ", decl);
+        ok = emit_expr(cx, scrut) && ok;
+        cw_printf(cx->w, CW_FUNCS, ";\n");
+    } else {
+        /* Nobody reads the temporary, but the scrutinee's own effects must
+           still happen: `(void)(...)` evaluates it and silences
+           -Wunused-value.  A `_` arm beside others still reads the temporary
+           through the tested arm, and a `_` arm with a guard keeps working
+           because the guard is emitted below. */
+        ind(cx);
+        cw_printf(cx->w, CW_FUNCS, "(void)(");
+        ok = emit_expr(cx, scrut) && ok;
+        cw_printf(cx->w, CW_FUNCS, ");\n");
+    }
 
     for (i = 0; i < n; i++) {
         const HirArm *a = &arms[i];

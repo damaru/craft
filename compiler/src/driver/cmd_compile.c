@@ -19,31 +19,22 @@
 #include "sema/tcfg.h"
 #include "session.h"
 
+/* build_order.c's atomic interface writer (ISS-203).  interface.h is not
+   edited in this change, so the helper is declared here. */
+int iface_write_atomic(Sema *s, const HirUnit *u, const char *path);
+
 /* Write `FILE.sci` for the processed unit.  `iface_path_for` owns the
  * `--sci-dir`/beside-the-source policy, so the writer and `ensure_current`
  * always agree on where an interface lives. */
 static int write_interface(Sema *sema, Module *m) {
     char *path = iface_path_for(sema, m);
-    char *dir;
-    FILE *f;
     int rc;
 
     if (!path) {
         fputs("safec: error: compile: no interface path\n", stderr);
         return 2;
     }
-    dir = fs_dirname(path);
-    (void)fs_mkdirs(dir);
-    free(dir);
-    f = fopen(path, "wb");
-    if (!f) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
-        free(path);
-        return 2;
-    }
-    rc = sci_write(sema, m->unit, f);
-    if (fclose(f) != 0)
-        rc = 1;
+    rc = iface_write_atomic(sema, m->unit, path);
     if (rc)
         fprintf(stderr, "safec: error: cannot write %s\n", path);
     free(path);
