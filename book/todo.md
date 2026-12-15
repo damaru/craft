@@ -19,3 +19,4 @@
 - [x] Expanded Chapters 1-12 in K&R style with pitfalls, error codes, exercises, and prev/next navigation; deduplicated Chapter 10.1
 - [x] Appendices A (CLI & Tooling), B (Standard Library Tour), and C (Compiler Error Reference)
 - [x] Book verification script (`book/verify.sh`) and mdBook configuration (`book/book.toml`, `book/SUMMARY.md`)
+- [x] Single-page LLM / coding-agent quick reference and EBNF grammar (`book/llm-guide.md`)

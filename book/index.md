@@ -4,6 +4,10 @@ A concise guide to SafeC for programmers who already know C, C++, Rust, or Go.
 
 SafeC compiles to C99, enforces memory and thread safety statically without hidden runtime state, replaces the C preprocessor with typed compile-time execution, and integrates contracts and machine-checked proofs directly into the language. Every complete example in this book is stored as a standalone source file under `book/examples/ch-xx/` and verified by `book/verify.sh`.
 
+## Quick Reference (LLMs & Coding Agents)
+
+- [SafeC Quick Reference & Grammar](llm-guide.md) — single-page terse feature overview, critical differences from C/Rust/Go/C++, canonical idioms, and complete EBNF grammar.
+
 ## Table of Contents
 
 - [Chapter 1. A Tutorial Introduction](ch01-introduction.md) — `main`, bindings, wrapping arithmetic, slices, `str`, and the 8-step C99 pipeline (`book/examples/ch-01/`).
