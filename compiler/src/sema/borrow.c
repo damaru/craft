@@ -81,7 +81,15 @@ static bool place_mutable(const HirExpr *e) {
     case HX_MEMBER:
         return !is_method_value(e) && !base_shared(e) && place_mutable(e->a);
     case HX_INDEX:
-    case HK_INDEX_BI:
+    case HK_INDEX_BI: {
+        /* `p[i]` on a raw pointer is the place `*(p + i)` (ISS-216): its
+           mutability is the pointee's, as for `*p`, whatever holds `p`. */
+        const Type *t = e->a ? ty_prune(e->a->ty) : NULL;
+
+        if (t && t->kind == TY_PTR)
+            return !(t->elem && ty_prune(t->elem)->kind == TY_CONST);
+        return !base_shared(e) && place_mutable(e->a);
+    }
     case HK_FIELD_TUPLE:
         return !base_shared(e) && place_mutable(e->a);
     case HX_DEREF:

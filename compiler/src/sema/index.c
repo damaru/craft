@@ -12,18 +12,22 @@
 /* M3d D06: `x[k]` in value, shared-place and exclusive-place context
    (language.md §4.3, §7.1, Q106, Q139).
 
-   A built-in array, slice or str index is typed here and rewritten to
-   HK_INDEX_BI with its key; a constant out-of-range key is E300.  Any other
-   base type is resolved through the prelude requirements Index, IndexRef,
-   IndexMut and IndexSet with the satisfaction host; the host answers NOMATCH
-   for the level-0 requirements until D13 installs the full table, so that
-   path only types and leaves the node in place.
+  A built-in array, slice, str or raw-pointer index is typed here and
+  rewritten to HK_INDEX_BI with its key; a constant out-of-range array key is
+  E300.  Raw-pointer indexing (ISS-216, language.md §7.2) is the built-in
+  form `p[i]` = `*(p + i)`: it requires `unsafe` (E400 outside one), has no
+  bounds check, rejects `ptr(void)` and function-pointer pointees (E300), and
+  a `ptr(const(T))` base is read-only (E003 on write).  Any other base type is
+  resolved through the prelude requirements Index, IndexRef, IndexMut and
+  IndexSet with the satisfaction host; the host answers NOMATCH for the
+  level-0 requirements until D13 installs the full table, so that path only
+  types and leaves the node in place.
 
-   An array or slice base behind a shared borrow, and str, are read-only: an
-   exclusive-place index or an assignment target through one is E003.  The
-   assignment-target flag selects IndexSet (and stops the copy fallback) but
-   changes nothing for the built-in forms, where exclusive context already
-   names the element place. */
+  An array or slice base behind a shared borrow, and str, are read-only: an
+  exclusive-place index or an assignment target through one is E003.  The
+  assignment-target flag selects IndexSet (and stops the copy fallback) but
+  changes nothing for the built-in forms, where exclusive context already
+  names the element place. */
 
 static bool has_err(const Type *t) {
     return t && (t->kind == TY_ERR || (t->flags & TF_HAS_ERR));
@@ -105,14 +109,29 @@ static const Type *check_bounds(Tc *tc, HirExpr *e, const ConstTerm *len) {
     return NULL;
 }
 
-/* ---- built-in array, slice and str ---- */
+/* ---- built-in array, slice, str and raw pointer ---- */
 
 typedef struct IdxBase {
     IndexBase base;
     const Type *elem;
     const ConstTerm *len;
-    bool ro;                        /* shared view: no write through it */
+    const Type *ptr;                /* IB_PTR: the pointer type indexed */
+    bool ro;                        /* shared view or const pointee: no write */
 } IdxBase;
+
+/* A pointee type of known size (§7.3): `ptr(void)` and a pointer to a function
+   type are rejected (E300); `const(T)` is peeled first. */
+static bool ptr_pointee_sized(const Type *ptr) {
+    const Type *el = ptr ? ty_prune(ptr->elem) : NULL;
+
+    if (el && el->kind == TY_CONST)
+        el = ty_prune(el->elem);
+    if (!el)
+        return false;
+    if (el->kind == TY_FN)
+        return false;
+    return !(el->kind == TY_PRIM && el->prim == P_VOID);
+}
 
 static bool builtin_base(Tc *tc, const Type *t, IdxBase *b) {
     const Type *u;
@@ -144,6 +163,21 @@ static bool builtin_base(Tc *tc, const Type *t, IdxBase *b) {
         b->len = NULL;
         b->ro = true;
         return true;
+    case TY_PTR: {
+        const Type *el = ty_prune(t->elem);
+
+        b->base = IB_PTR;
+        b->ptr = t;
+        b->len = NULL;
+        if (el && el->kind == TY_CONST) {
+            b->ro = true;
+            b->elem = ty_prune(el->elem);
+        } else {
+            b->ro = false;
+            b->elem = el;
+        }
+        return true;
+    }
     case TY_REF:
         u = ty_prune(t->elem);
         if (!builtin_base(tc, u, b))
@@ -173,11 +207,29 @@ static const Type *builtin_index(Tc *tc, HirExpr *e, const IdxBase *b,
                                  PlaceCx cx, bool assign_target) {
     HirCore *c;
 
+    if (b->base == IB_PTR) {
+        if (!ptr_pointee_sized(b->ptr)) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_300,
+                          "pointer indexing requires a pointee type of known "
+                          "size");
+        }
+        e->flags2 |= (uint32_t)F2_NEEDS_UNSAFE;
+        if (!tc->in_unsafe && !tc->no_effect) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_400,
+                          "indexing a raw pointer requires `unsafe` "
+                          "(`p[i]` is `*(p + i)`)");
+        }
+    }
     if (b->ro && (assign_target || cx == CX_EXCL)) {
         e->ty = ty_err(tc->tctx);
         if (b->base == IB_STR)
             return tc_err(tc, e->pos, E_003,
                           "cannot write an element of a str");
+        if (b->base == IB_PTR)
+            return tc_err(tc, e->pos, E_003,
+                          "cannot write through a 'ptr(const(T))'");
         return tc_err(tc, e->pos, E_003,
                       "cannot write through a shared reference");
     }
@@ -191,7 +243,7 @@ static const Type *builtin_index(Tc *tc, HirExpr *e, const IdxBase *b,
     e->ty = b->elem;
     c = core_new(tc, e, HK_INDEX_BI);
     c->u.index.base = b->base;
-    c->u.index.bounds_check = true;
+    c->u.index.bounds_check = b->base != IB_PTR;
     c->u.index.key = e->b;
     return e->ty;
 }

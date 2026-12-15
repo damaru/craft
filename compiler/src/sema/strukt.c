@@ -113,9 +113,23 @@ static void report_no_field(Tc *tc, Pos at, Sym name, const Type *base) {
            tyctx_sym_str(tc->tctx, name));
 }
 
+/* ISS-216 (language.md §7.2, AC-11.z): a raw pointer does not auto-dereference
+   for field access.  The diagnostic names the explicit form rather than
+   reporting a missing field on the pointer type. */
+static void report_ptr_field(Tc *tc, Pos at, Sym name, const Type *ptr) {
+    char ts[192];
+
+    ty_str_buf(tc->tctx, ty_prune(ptr), ts, sizeof ts);
+    tc_err(tc, at, E_200,
+           "cannot access field `%s` through raw pointer `%s`; "
+           "dereference explicitly with `(*p).%s`",
+           tyctx_sym_str(tc->tctx, name), ts, tyctx_sym_str(tc->tctx, name));
+}
+
 /* Peel the borrow and owner wrappers that field access looks through.  A raw
-   pointer is peeled only inside `unsafe`; *via_ptr reports the dereference. */
-static const Type *peel(const Type *t, bool *via_ptr) {
+   pointer is not peeled (ISS-216): `p.f` on `p: ptr(T)` is E200 naming
+   `(*p).f`. */
+static const Type *peel(const Type *t) {
     for (;;) {
         t = ty_prune(t);
         if (!t)
@@ -125,11 +139,6 @@ static const Type *peel(const Type *t, bool *via_ptr) {
         case TY_MUT:
         case TY_OWN:
         case TY_GC:
-            t = t->elem;
-            continue;
-        case TY_PTR:
-            if (via_ptr)
-                *via_ptr = true;
             t = t->elem;
             continue;
         default:
@@ -169,7 +178,7 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     HirExpr *e = o->node;
     const Type *base;
     uint32_t idx;
-    bool via_ptr = false;
+
 
     base = ty_prune(o->a);
     if (!base || base->kind == TY_VAR)
@@ -180,7 +189,7 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
         return OBR_SOLVED;
     }
 
-    base = peel(base, &via_ptr);
+    base = peel(base);
     if (!base || base->kind == TY_VAR)
         return OBR_STUCK;
     if (base->kind == TY_ERR || has_err(base)) {
@@ -190,6 +199,14 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     }
     if (base->kind == TY_PARAM)
         return OBR_STUCK;   /* an inferred parameter cannot name a field (E311) */
+    if (base->kind == TY_PTR) {
+        /* ISS-216: a raw pointer does not auto-dereference for a field. */
+        if (e) {
+            report_ptr_field(tc, o->at, o->name, base);
+            e->ty = ty_err_of(tc);
+        }
+        return OBR_FAILED;
+    }
     if (!is_agg(base) || !field_lookup(base, o->name, &idx)) {
         if (e)
             report_no_field(tc, o->at, o->name, base);
@@ -204,19 +221,12 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
             e->ty = ty_err_of(tc);
         return OBR_FAILED;
     }
-    /* The obligation carries the safety context it was written in (o->in_unsafe,
-       set by defer_field); tc->in_unsafe is only the context of the walk that
-       happens to be solving it, and by now that walk has left the block. */
-    if (via_ptr && !o->in_unsafe && !tc->in_unsafe) {
-        if (e) {
+    if (!tc_unify(tc, o->b, field_ty(tc, base, idx),
+                  (InferOrigin){ o->at, "field access" })) {
+        if (e)
             e->ty = ty_err_of(tc);
-            tc_err(tc, o->at, E_400,
-                   "field access through a raw pointer requires unsafe");
-        }
         return OBR_FAILED;
     }
-    if (e && via_ptr)
-        e->flags2 |= F2_NEEDS_UNSAFE;
     if (!tc_unify(tc, o->b, field_ty(tc, base, idx),
                   (InferOrigin){ o->at, "field access" })) {
         if (e)
@@ -284,7 +294,7 @@ static bool is_len_sym(Tc *tc, Sym s) {
 const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *base, *t, *d;
     uint32_t idx;
-    bool via_ptr = false;
+
 
     if (!tc || !e)
         return NULL;
@@ -323,7 +333,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     if (t && t->kind == TY_VAR)
         return defer_field(tc, e, base);
 
-    t = peel(t, &via_ptr);
+    t = peel(t);
     if (!t)
         return set_err(tc, e, ty_err_of(tc));
     if (t->kind == TY_VAR)
@@ -335,6 +345,12 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     }
     if (t->kind == TY_ERR || has_err(t))
         return set_err(tc, e, ty_err_of(tc));
+    if (t->kind == TY_PTR) {
+        /* ISS-216 (language.md §7.2, AC-11.z): a raw pointer does not
+           auto-dereference for field access; the message names `(*p).f`. */
+        report_ptr_field(tc, e->pos, e->name, t);
+        return set_err(tc, e, ty_err_of(tc));
+    }
 
     if (!is_agg(t) || !field_lookup(t, e->name, &idx)) {
         report_no_field(tc, e->pos, e->name, t);
@@ -343,11 +359,6 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!field_visible(tc, field_at(t, idx), e->ast)) {
         report_private(tc, e->pos, e->name);
         return set_err(tc, e, ty_err_of(tc));
-    }
-    if (via_ptr) {
-        /* The flag is the operation's record; check_expr's one gate turns it
-           into E400 outside `unsafe` (ISS-200). */
-        e->flags2 |= F2_NEEDS_UNSAFE;
     }
     {
         const Type *ft = field_ty(tc, t, idx);

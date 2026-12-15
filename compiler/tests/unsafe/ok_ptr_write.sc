@@ -18,7 +18,7 @@ fn set_deep(p: ptr(ptr(i32))) -> void {
 }
 
 fn set_field(p: ptr(S)) -> void {
-    unsafe { p.x = 5; }
+    unsafe { (*p).x = 5; }
 }
 
 // The same write reached through an exclusive borrow of the pointer: `q` is

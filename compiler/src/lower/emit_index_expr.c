@@ -590,6 +590,14 @@ static const char *index_read(EmitCx *cx, const HirExpr *e) {
             return NULL;
         call = checked_index(cx, e, s_fmt(w, "(%s).len", b));
         return call ? s_fmt(w, "(%s).ptr[%s]", b, call) : NULL;
+    case TY_PTR: {
+        /* ISS-216: raw-pointer indexing `p[i]` is the built-in `*(p + i)`;
+           C's subscript scales by the pointee size exactly as §7.3 requires,
+           and there is no bounds check.  The base and key each occur once. */
+        const char *k = sub(cx, key);
+
+        return k ? s_fmt(w, "((%s)[%s])", b, k) : NULL;
+    }
     default:
         return NULL;                  /* a user Index/IndexSet, or an untyped base */
     }

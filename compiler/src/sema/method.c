@@ -76,11 +76,33 @@ static const Type *peel(const Type *t) {
         case TY_OWN:
         case TY_GC:
         case TY_CONST:
-        case TY_PTR:
             t = t->elem;
             continue;
         default:
             return t;
+        }
+    }
+}
+
+/* The raw pointer a receiver goes through, or NULL (ISS-216): the built-in
+   borrow/owner steps are still peeled, but a `ptr(T)` is returned as it is
+   so the failure path can name the explicit `(*p).m()` fix. */
+static const Type *raw_ptr_of(const Type *t) {
+    for (;;) {
+        t = ty_prune(t);
+        if (!t)
+            return NULL;
+        switch (t->kind) {
+        case TY_REF:
+        case TY_MUT:
+        case TY_OWN:
+        case TY_GC:
+            t = t->elem;
+            continue;
+        case TY_PTR:
+            return t;
+        default:
+            return NULL;
         }
     }
 }
@@ -103,7 +125,9 @@ static bool field_present(Tc *tc, const Type *t, Sym name) {
 
 /* One built-in auto-deref step of Q155.  Arrays are viewed as shared slices;
    method lookup only needs the element type's methods, so the slice's own
-   type is used for the rest of the chain. */
+   type is used for the rest of the chain.  A raw `ptr(T)` is not a step
+   (ISS-216, language.md §7.2): `p.m()` on a raw pointer is E200 with the
+   `(*p).m()` suggestion. */
 static const Type *builtin_step(Tc *tc, const Type *t) {
     t = ty_prune(t);
     if (!t)
@@ -113,7 +137,6 @@ static const Type *builtin_step(Tc *tc, const Type *t) {
     case TY_MUT:
     case TY_OWN:
     case TY_GC:
-    case TY_PTR:
         return ty_prune(t->elem);
     case TY_ARRAY:
         return ty_slice(tc->tctx, region_elided(tc->tctx), t->elem, false);
@@ -575,6 +598,20 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
         if (!pt || pt->kind == TY_VAR || pt->kind == TY_PARAM)
             return NULL;
+        if (raw_ptr_of(rt)) {
+            /* ISS-216 (language.md §7.2): a raw pointer does not
+               auto-dereference for a method call, and the diagnostic names
+               the explicit form (AC-11.z). */
+            ty_str_buf(tc->tctx, raw_ptr_of(rt), tn, sizeof tn);
+            type_args(tc, e);
+            callee->ty = ty_err(tc->tctx);
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_200,
+                          "cannot call method `%s` through raw pointer `%s`; "
+                          "dereference explicitly with `(*p).%s()`",
+                          sym_name(tc, callee->name), tn,
+                          sym_name(tc, callee->name));
+        }
         ty_str_buf(tc->tctx, pt, tn, sizeof tn);
         type_args(tc, e);
         callee->ty = ty_err(tc->tctx);

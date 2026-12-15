@@ -4,7 +4,7 @@
 // function needs one too.
 struct S { x: i32 }
 unsafe fn get(p: ptr(S)) -> i32 {
-    return unsafe { p.x };
+    return unsafe { (*p).x };
 }
 fn f(p: ptr(S)) -> i32 {
     return unsafe { get(p) };
