@@ -213,6 +213,10 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->fuel, "--fuel", err);
 }
 
+static bool opt_ct_nodes(Options *o, const char *arg, FILE *err) {
+    return opt_u64(arg, &o->ct_nodes, "--ct-nodes", err);
+}
+
 static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
     if (!arg || !*arg) {
         fprintf(err, "safec: error: --embed-allow needs a directory\n");
@@ -363,6 +367,7 @@ static const OptRow opt_table[] = {
     { "-D", true, opt_def, "define a target macro" },
     { "-U", true, opt_undef, "undefine a target macro" },
     { "--fuel", true, opt_fuel, "compile-time fuel budget" },
+    { "--ct-nodes", true, opt_ct_nodes, "expansion output node budget per outer expansion" },
     { "--embed-max", true, opt_embed_max, "per-file embed limit in bytes (default 16 MiB)" },
     { "--embed-allow", true, opt_embed_allow, "permit an embed search root (repeatable)" },
     { "--dump-layout-checks", false, opt_dump_layout_checks, "print the compile-time layout checks" },

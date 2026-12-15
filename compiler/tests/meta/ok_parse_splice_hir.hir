@@ -1,0 +1,6 @@
+comptime fn one() -> ?
+  let (bind T : ?) : ? = (call (qual parse) : ? (lit "1 + 2") : ? (qual Expr) : ?) : ?
+  return (quote) : ?
+const X : i32 = (binop + (lit 1) : i32 (lit 2) : i32) : i32
+fn main() -> i32
+  return (def X) : i32

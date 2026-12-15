@@ -60,7 +60,11 @@ static const Node *clone(Ast *ast, const Node *n, OriginId org) {
     c = ast_alloc(ast, (NodeKind)n->kind, n->span);
     c->aux = n->aux;
     c->flags = n->flags;
-    c->org = org;
+    /* A node that already carries an origin keeps it: a template node has none
+       and takes ORG, while a spliced token from meta.parse (ISS-218) or from
+       another expansion is private to the context it was written in, and must
+       not become ordinary source on a repeated splice. */
+    c->org = n->org ? n->org : org;
     c->name = n->name;
     c->val = n->val;
     c->a = clone(ast, n->a, org);

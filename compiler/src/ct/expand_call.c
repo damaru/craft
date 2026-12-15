@@ -36,6 +36,17 @@ static bool g_in_ctfn;
 static uint32_t g_expand_depth;   /* nesting of ct_expand_call */
 static uint64_t g_expand_steps;   /* steps charged to the current tree */
 static uint64_t g_expand_total;   /* the same, summed over finished trees */
+/* The nodes one outer expansion emitted, including duplicated splice trees
+ * (E617).  The fuel budget already charges one step per node, so by default
+ * this is a wider cap (4x the fuel budget); --ct-nodes sets an explicit one,
+ * which is how a build bounds output size directly. */
+static uint64_t g_expand_nodes;
+
+static uint64_t node_budget(Sema *s) {
+    uint64_t fuel = s->opts.fuel ? s->opts.fuel : 1000000;
+
+    return s->opts.ct_nodes ? s->opts.ct_nodes : fuel * 4;
+}
 
 /* The expansion tree's steps so far, for `--stats` (d20).  Most compile-time
  * work happens HERE, not in ct_eval_const: a `const` whose initialiser is a
@@ -149,9 +160,20 @@ static uint64_t count_nodes(const Node *n) {
 
 static int charge_expansion(Sema *s, HirDef *fn, Pos at, uint64_t n) {
     uint64_t budget = s->opts.fuel ? s->opts.fuel : 1000000;
+    uint64_t nbud = node_budget(s);
 
     if (n == 0)
         n = 1;
+    if (g_expand_nodes > nbud)
+        return 0;                          /* already trapped: one diagnostic */
+    if (g_expand_nodes + n > nbud) {
+        g_expand_nodes += n;
+        sema_diag(s, SEV_ERROR, 617, at, 0,
+                  "expansion of '%s' emitted more than %llu syntax nodes (--ct-nodes)",
+                  fn_name(s, fn), (unsigned long long)nbud);
+        return 1;
+    }
+    g_expand_nodes += n;
     if (g_expand_steps > budget)
         return 0;                          /* already trapped: one diagnostic */
     g_expand_steps += n;
@@ -874,6 +896,7 @@ static int expand_main(Sema *s, Expansion *x) {
     want = want_cat(x->pos_kind);
     qcat = ct_declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
+    cx->expand_org = x->call ? x->call->org : 0;
     /* The tree's budget (CM-H1): start where the enclosing expansions left
        off, so nested expansion is charged against the same budget instead of
        a fresh one.  The depth bracket in ct_expand_call is the hard backstop
@@ -981,8 +1004,10 @@ int ct_expand_call(Sema *s, Expansion *x) {
                   fn_name(s, x->fn), CT_EXPAND_MAX_DEPTH);
         return 1;
     }
-    if (root)
+    if (root) {
         g_expand_steps = 0;          /* a fresh budget for this tree */
+        g_expand_nodes = 0;
+    }
     g_expand_depth++;
     rc = expand_main(s, x);
     g_expand_depth--;

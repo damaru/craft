@@ -124,6 +124,7 @@ int cmd_compile(Session *s) {
     so.std_dir = o->std_dir;
     so.out_dir = o->sci_dir;
     so.fuel = o->fuel;
+    so.ct_nodes = o->ct_nodes;
     so.no_rebuild = o->no_rebuild;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;

@@ -22,6 +22,7 @@ typedef struct {
     const char *stop_after;
     const char *dump_hir;
     uint64_t fuel;
+    uint64_t ct_nodes;                 /* --ct-nodes */
     const char **embed_allow; size_t nembed_allow;   /* --embed-allow, repeatable */
     uint64_t embed_max;                              /* --embed-max bytes, 0 = default */
     bool dump_layout_checks;

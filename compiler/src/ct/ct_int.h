@@ -19,6 +19,7 @@ struct CtCtx {
     uint32_t seq;
     uint64_t steps, budget;
     uint32_t depth, max_depth;
+    OriginId expand_org;                        /* the enclosing expansion's origin (meta.parse parent) */
     HirDef *fn;                                 /* the function being interpreted */
     struct CtFrame { HirDef *fn; Pos call; } *frames;
     uint32_t nframes, capframes;
@@ -65,6 +66,12 @@ bool   ctv_eq(const CtVal *a, const CtVal *b);
 bool ct_catch_begin(CtCtx *cx);
 int  ct_catch_end(CtCtx *cx, int rc);
 int ct_step(CtCtx *cx, Pos at);                 /* 1 when the budget is exhausted (E600 already reported) */
+/* meta.parse: lex and parse TEXT as one fragment of PCAT in a synthetic
+ * virtual file, with splices and compiler-unit declarations off; the result
+ * is a CV_TOKEN with a fresh hygiene origin whose definition site is the
+ * enclosing `comptime fn`'s defining unit (or CX->scope outside a body).
+ * Reports E614 at AT and returns 1 on failure. */
+int ct_parse_text(CtCtx *cx, const char *text, size_t len, int pcat, Pos at, CtVal *out);
 int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call);
 void ct_frame_pop(CtCtx *cx);
 void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...);

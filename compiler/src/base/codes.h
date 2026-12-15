@@ -123,7 +123,8 @@ enum {
     E_611 = 611,   /* `embed` or `embed_str`: path outside the permitted roots (sandbox escape) */
     E_612 = 612,   /* `embed` or `embed_str`: the path is not a regular file (after following symlinks) */
     E_613 = 613,   /* `embed` or `embed_str`: file larger than `--embed-max` */
-    DIAG_CODE_COUNT = 120
+    E_614 = 614,   /* `meta.parse`: the text is not exactly one fragment of the requested category -- a lexical error, an unbalanced token tree, empty/whitespace-only text, trailing tokens, or a construct the grammar rejects (E615 stays reserved for a `cat: str` fallback and is unused) */
+    DIAG_CODE_COUNT = 121
 };
 
 /* Provisional code for Q190, outside the 15.2 table and DIAG_CODE_COUNT. */

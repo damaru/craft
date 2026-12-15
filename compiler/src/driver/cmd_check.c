@@ -122,6 +122,7 @@ int cmd_check(Session *s) {
     so.std_dir = s->opt->std_dir;
     so.out_dir = s->opt->sci_dir;
     so.fuel = s->opt->fuel;
+    so.ct_nodes = s->opt->ct_nodes;
     so.no_rebuild = s->opt->no_rebuild;
     so.test_mode = s->opt->test_mode;
     so.trace_io = s->opt->trace_io;
