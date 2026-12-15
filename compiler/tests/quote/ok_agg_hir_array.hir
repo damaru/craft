@@ -1,4 +1,4 @@
-fn mk_arr() -> ?
+comptime fn mk_arr() -> ?
   return (quote) : ?
 fn main() -> i32
   let (bind a : [2]i32) : [2]i32 = (array (lit 1) : i32 (lit 2) : i32) : [2]i32

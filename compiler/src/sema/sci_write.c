@@ -476,7 +476,7 @@ static SexpNode *law_rec(W *w, const HirDef *d) {
     sn_push(&b, generics_rec(w, &d->as.law.gen));
     if ((wh = where_rec(w, &d->as.law.gen)) != NULL)
         sn_push(&b, wh);
-    sn_push(&b, pair(w, "mode", d->as.law.mode ? sym(w, d->as.law.mode) : atom(w, "none")));
+    sn_push(&b, pair(w, "mode", d->as.law.mode ? sym(w, d->as.law.mode) : atom(w, "open")));
     return sn_done(&b);
 }
 

@@ -690,7 +690,7 @@ static void fill_law(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     read_generics(e, &d->as.law.gen, rec);
     read_where(e, &d->as.law.gen, rec);
     m = value_of(rec, "mode");
-    if (m && !atom_is(m, "none"))
+    if (m && !atom_is(m, "none") && !atom_is(m, "open"))
         d->as.law.mode = intern_sym(e, atom_of(m));
 }
 

@@ -45,6 +45,9 @@ void words_init(Interner *in, Words *w) {
     W(requirement, "requirement");
     W(satisfy, "satisfy");
     W(law, "law");
+    W(theorem, "theorem");
+    W(comptime, "comptime");
+    W(macro, "macro");
     W(requires, "requires");
     W(ensures, "ensures");
     W(by, "by");

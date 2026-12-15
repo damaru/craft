@@ -1,7 +1,7 @@
 struct P
   x : i32
   y : i32
-fn mk_p() -> ?
+comptime fn mk_p() -> ?
   return (quote) : ?
 fn main() -> i32
   let (bind p : P) : P = (structlit P x=(lit 4) : i32) : P

@@ -815,7 +815,7 @@ static void dump_block(Dump *d, const HirBlock *b, int ind) {
 static void dump_unit_item(Dump *d, const HirDef *it);
 
 static void dump_fn(Dump *d, const HirDef *fn) {
-    sb_printf(d->sb, "fn %s(", def_name(d, fn));
+    sb_printf(d->sb, "%s %s(", fn->kind == DK_CTFN ? "comptime fn" : "fn", def_name(d, fn));
     for (uint32_t i = 0; i < fn->as.fn.params.n; i++) {
         const HirDef *p = fn->as.fn.params.v[i];
 

@@ -19,7 +19,7 @@ static const char *def_kind_name(DefKind k) {
     case DK_VARIANT: return "variant";
     case DK_FIELD: return "field";
     case DK_FN: return "fn";
-    case DK_CTFN: return "fn@";
+    case DK_CTFN: return "comptime fn";
     case DK_METHOD: return "method";
     case DK_FOREIGN_FN: return "foreign-fn";
     case DK_FOREIGN_TYPE: return "foreign-type";
@@ -65,6 +65,8 @@ static void dump_def(Sema *s, const HirDef *d, FILE *out, int depth) {
             sb_free(&sb);
         }
     }
+    if (d->kind == DK_LAW)
+        fprintf(out, " %s", d->as.law.mode ? intern_str(s->in, d->as.law.mode, NULL) : "open");
     if (d->kind == DK_FN || d->kind == DK_CTFN || d->kind == DK_METHOD || d->kind == DK_FOREIGN_FN) {
         fputc('(', out);
         for (uint32_t i = 0; i < d->as.fn.params.n; i++) {

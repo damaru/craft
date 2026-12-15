@@ -31,7 +31,7 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
     clash = scope_declare(sc, d);
     if (clash && clash->ast != d->ast && clash->pos.file == d->pos.file &&
         ((clash->kind == DK_FN && d->kind == DK_CTFN) || (clash->kind == DK_CTFN && d->kind == DK_FN))) {
-        sema_diag(s, SEV_ERROR, 210, d->pos, 0, "'%s' is declared both as fn and fn @",
+        sema_diag(s, SEV_ERROR, 210, d->pos, 0, "'%s' is declared both as fn and comptime fn",
                   intern_str(s->in, d->name, NULL));
         return clash;
     }
@@ -385,6 +385,14 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
                     if (d)
                         push(s, &u->items, d);
                 }
+            }
+            continue;
+        }
+        if (node->kind == NK_THEOREM) {
+            for (uint32_t k = 0; k < node->list.n; k++) {
+                d = hir_item(s, u->scope, node->list.v[k]);
+                if (d)
+                    push(s, &u->items, d);
             }
             continue;
         }

@@ -14,12 +14,25 @@ HirScope *scope_new(Sema *s, HirScope *parent, int kind) {
     return sc;
 }
 
+/* A law and its proof def are one entity and share one name (rules.md B.2,
+   C.1); nothing else may share a name.  The two declarations coexist in one
+   scope, so a duplicate declaration may pair only a DK_LAW with a DK_CTFN. */
+static bool law_pair(const HirDef *a, const HirDef *b) {
+    return (a->kind == DK_LAW && b->kind == DK_CTFN) ||
+           (a->kind == DK_CTFN && b->kind == DK_LAW);
+}
+
 HirDef *scope_declare(HirScope *sc, HirDef *d) {
     for (uint32_t i = 0; i < sc->n; i++) {
         HirDef *it = sc->v[i];
 
-        if (it->name == d->name && it->hyg == d->hyg)
-            return it;
+        if (it->name != d->name || it->hyg != d->hyg)
+            continue;
+        if (it->ast && d->ast && it->ast == d->ast)
+            return it;              /* pass-0 placeholder for this very item */
+        if (law_pair(it, d))
+            continue;               /* the law and its proof def share the name */
+        return it;
     }
     if (sc->n == sc->cap) {
         uint32_t cap = sc->cap ? sc->cap * 2 : 8;
@@ -53,12 +66,23 @@ static bool visible(const HirDef *d, uint32_t hyg, uint32_t seq_limit) {
 
 HirDef *scope_lookup(const HirScope *sc, Sym name, uint32_t hyg, uint32_t seq_limit) {
     for (; sc; sc = sc->parent) {
+        const HirDef *law = NULL;
+
         for (uint32_t i = 0; i < sc->n; i++) {
             HirDef *d = sc->v[i];
 
-            if (d->name == name && visible(d, hyg, seq_limit))
+            if (d->name != name || !visible(d, hyg, seq_limit))
+                continue;
+            /* A name shared by a law and its proof def resolves to the proof
+               def in an expression (the recursive call in the body, for one);
+               the law is the fallback. */
+            if (d->kind != DK_LAW)
                 return d;
+            if (!law)
+                law = d;
         }
+        if (law)
+            return (HirDef *)law;
     }
     return NULL;
 }

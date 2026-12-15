@@ -16,6 +16,11 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
 
     if (!item)
         return;
+    if (item->kind == NK_THEOREM) {
+        for (uint32_t i = 0; i < item->list.n; i++)
+            predeclare(s, u, item->list.v[i]);
+        return;
+    }
     switch (item->kind) {
     case NK_FN: name = item->name; kind = (item->flags & NF_CT) ? DK_CTFN : DK_FN; break;
     case NK_STRUCT: name = item->name; kind = DK_STRUCT; break;
