@@ -29,6 +29,8 @@ typedef struct {
     bool no_rebuild, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
     bool dump_safec_c, dump_cinclude;
     bool check;   /* --check: the `check` command without naming it (plan R38) */
+    /* M4 */
+    bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps (B03) */
     /* M6 */
     const char *target;
     const char *cc;

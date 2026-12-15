@@ -4,7 +4,19 @@
 /* M4a A01: the requirement core's context, parameters, environment and
    instantiation table.  M4a does not include HIR headers: everything it needs
    from M2 arrives through GenHost (six callbacks), and unit tests fake it with
-   tests/unit/gfix.h. */
+   tests/unit/gfix.h.
+
+   M4b B01 reconciled.  `Decl` and `Unit` (tyops.h) are opaque `const void *`
+   so that the M4a library (coherence, dispatch, orphan, sattab, env,
+   req_builtin, sat_host) stays HIR-free.  In the compiler a `Decl` is M2's
+   `HirDef *` (the `HirItem` alias) and a `Unit` is `HirUnit *` -- the same
+   handles `Type.decl` and M3's `SatHost` carry.  `sema/gen_hir.h` is the one
+   place that names that mapping and reads M2's HIR payloads
+   (`HirGenerics`, `as.req`, `as.sat`, `as.law`); `gen_stage.c` is the one
+   place that builds a `GenCtx` for a session and supplies the `GenHost` over
+   the merged M2/M3 headers. */
+
+#include <stdio.h>
 
 #include "arena.h"
 #include "intern.h"
@@ -12,13 +24,19 @@
 #include "sema/types.h"
 #include "sema/typer.h"
 #include "sema/tyops.h"
+/* M4b B01 reconciliation: M1's syntax/ast.h already defines GParamKind with
+   the same three enumerators (GP_TYPE/GP_LIFETIME/GP_CONST, GP_TYPE = 1; it is
+   the NK_GPARAM auxiliary).  M4a's own typedef of that name clashed as soon as
+   a translation unit included sema.h and reqs.h together, so M4 shares M1's
+   type -- and a collect pass copies a parameter's `aux` straight into
+   `GParam.kind` without a translation table. */
+#include "syntax/ast.h"
 
 typedef uint32_t ReqId;                       /* 0 = none */
 typedef uint32_t SatId;
 
-typedef enum { GP_TYPE, GP_LIFETIME, GP_CONST } GParamKind;
 typedef struct GParam {
-    Sym name; GParamKind kind;
+    Sym name; GParamKind kind;                /* GParamKind: syntax/ast.h */
     const Type *cty;                          /* GP_CONST: integer, bool or char type */
     const uint32_t *outlives; uint32_t nout;  /* GP_LIFETIME: indices of the lifetimes it must outlive */
 } GParam;
@@ -32,14 +50,26 @@ typedef struct Generics {
 
 typedef enum { DC_ADT, DC_ALIAS, DC_FN, DC_REQ, DC_SAT, DC_OTHER } DefClass;
 
-typedef struct GenHost {                      /* what M4a needs beyond TyHost; unit tests fake it */
+/* What M4a needs beyond M3's TyHost; unit tests fake it with tests/unit/gfix.h
+   and gen_stage.c supplies the one over the merged M2 HIR (a `Decl` is
+   `const HirDef *`, a `Unit` is `const HirUnit *`; see sema/gen_hir.h).
+   M4b B01 reconciliation against the merged headers:
+     - `wk` takes a PreludeReq value, but M2's `WkId` (prelude.h) does not name
+       every PreludeReq (Add Sub Mul Div Rem IndexRef IndexSet AsSliceMut AsStr
+       have no WkId), so the host resolves `req_known_name(k)` in
+       `prelude_scope`, the same table `wk_get` reads (genh_prelude_decl).
+     - `unit_imports` is transitive, while modules.h's `unit_imports` is the
+       direct edge only; gen_hir.h's genh_unit_imports takes the closure.
+     - `unit_is_prelude` maps to `unit_is_compiler_provided` (all prelude/ units
+       are marked `provided` by prelude_load). */
+typedef struct GenHost {
     void *ud;
-    Unit     (*decl_unit)(void *ud, Decl d);
-    DefClass (*decl_class)(void *ud, Decl d);
-    Sym      (*decl_name)(void *ud, Decl d);
-    bool     (*unit_is_prelude)(void *ud, Unit u);
+    Unit     (*decl_unit)(void *ud, Decl d);                                  /* HirDef.unit */
+    DefClass (*decl_class)(void *ud, Decl d);                                 /* genh_def_class */
+    Sym      (*decl_name)(void *ud, Decl d);                                  /* HirDef.name */
+    bool     (*unit_is_prelude)(void *ud, Unit u);                            /* unit_is_compiler_provided */
     bool     (*unit_imports)(void *ud, Unit from, Unit to);                   /* transitive */
-    Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* M2 wk_get: declaration of a prelude name, NULL if absent */
+    Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* a PreludeReq: declaration of a prelude name, NULL if absent */
     /* A14/A17: the printable name of a unit ("std/vec", "user.sc"), for the
        E506/E507 notes that name where a satisfaction was written.  NULL keeps
        diag_req.c's fallback, which describes a place by the declaration that
@@ -49,7 +79,7 @@ typedef struct GenHost {                      /* what M4a needs beyond TyHost; u
 
 typedef struct GenHooks {                     /* default installed by gen_new: permissive */
     void *ud;
-    bool (*send_sync)(void *ud, const Type *t, uint32_t prelude_req);   /* M5 installs the structural table */
+    bool (*send_sync)(void *ud, const Type *t, uint32_t prelude_req);   /* M5 installs the structural table; prelude_req is a PreludeReq (reqs.h: PR_SEND/PR_SYNC) */
 } GenHooks;
 
 /* own(T) -> dyn_own(R + a): lifetimes of T must outlive a. Recorded per definition for M5 (Requirement 25). */
@@ -77,10 +107,20 @@ GenCtx *gen_new(Arena *ar, TyCtx *tc, Interner *in, Diags *dg, const GenHost *ho
    call it from their fixture teardown so the suite is leak-clean. */
 void gen_free(GenCtx *g);
 struct Sema;
+/* Defined in gen_stage.c: the `generics` SemaPlugin creates the session's
+   GenCtx at install and keeps it in a small per-Sema table; gen_ctx returns
+   it (NULL before install or for another session).  gen_set_hooks is M5's
+   entry: it replaces the permissive default `send_sync` answer. */
 GenCtx *gen_ctx(struct Sema *s);                                             /* the session's GenCtx, created by M4's `generics` plugin at session init */
 void gen_set_hooks(GenCtx *g, const GenHooks *h);                            /* M5 calls it from its plugin install */
 uint32_t gen_dyn_obligations(const GenCtx *g, Decl fn, const DynOutlives **out);   /* M5: region constraints of coercions in fn */
 char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* "Ord(Vec(i32))" */
+
+/* M4b B17: fills M3's TcGenHooks (typer.h), installs them with
+   tc_set_gen_hooks and sets g->tcx from g->tc's session checker.  Returns
+   false without touching anything when the GenCtx has no Tc (a plugin
+   installed too early).  gen_stage.c carries a stub until gen_hooks.c lands. */
+bool gen_hooks_install(GenCtx *g);
 
 /* Assumption environment of one definition. */
 struct Env {
@@ -115,6 +155,16 @@ Inst *inst_intern(GenCtx *g, Decl def, const Type *const *targs, uint32_t n,
 void insts_free(InstTable *t);               /* frees the key map only */
 uint32_t inst_count(const GenCtx *g);
 const Inst *inst_get(const GenCtx *g, uint32_t id);
+/* M4b B01 (ISS-650 carry): const accessors for the two argument vectors the
+   dump format (gen_dump_insts) and M6's monomorphiser read.  `n` may be NULL. */
+static inline const Type *const *inst_targs(const Inst *in, uint32_t *n) {
+    if (n) *n = in ? in->ntargs : 0;
+    return in ? in->targs : NULL;
+}
+static inline const ConstTerm *const *inst_cargs(const Inst *in, uint32_t *n) {
+    if (n) *n = in ? in->ncargs : 0;
+    return in ? in->cargs : NULL;
+}
 
 /* Well-formedness of written types (Q156). */
 typedef enum { WF_SIGNATURE, WF_LOCAL, WF_FIELD, WF_CAST, WF_ARG, WF_ALIAS, WF_DYN } WfWhere;
@@ -136,6 +186,11 @@ const Type *alias_expand(GenCtx *g, const Env *e, Decl alias, const TyArg *args,
 /* Definition-time checks and the stage entry (M4b). */
 void gen_collect_unit(GenCtx *g, Unit u);
 uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, satisfactions, wf, bodies */
+/* The two golden dumps (`--dump-reqs`, `--dump-insts`; B29's ok_reqs_dump,
+   D14's ok_inst_dump).  B18's gen_driver.c fills both; gen_stage.c carries
+   no-op stubs until then, so the stage links and prints nothing. */
+void gen_dump_reqs(GenCtx *g, FILE *out);
+void gen_dump_insts(GenCtx *g, FILE *out);
 const Generics *gen_of(const GenCtx *g, Decl d);
 const Env *env_of(GenCtx *g, Decl d);
 void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *what);
