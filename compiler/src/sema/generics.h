@@ -207,4 +207,20 @@ const Generics *gen_of(const GenCtx *g, Decl d);
 const Env *env_of(GenCtx *g, Decl d);
 void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *what);
 uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *methods, uint32_t n);   /* E321 */
+
+/* M4b B07 (check_wf.c): declaration-level well-formedness.  `wf_check_unit`
+   checks the fields and variant payloads of every declaration of the unit
+   with the declaration's own environment (propagation through fields, Q156)
+   and returns the errors added; `wf_note`/`wf_drain` are the queued form for
+   body checks.  `wf_union_field_violation` returns the reason a type is not
+   allowed as an untagged union field, or NULL. */
+uint32_t wf_check_unit(GenCtx *g, Unit u);
+const char *wf_union_field_violation(GenCtx *g, const Type *t);
+
+/* M4b B12 (decl_rules.c): the definition-time declaration rules (Requirement
+   2, B.3 prerequisite cycles, requirement parameter kinds, B.5 parameter
+   occurrence, E321).  B18's driver calls `decl_rules_unit` after collection
+   and satisfaction coherence, before satisfaction checks and wf. */
+uint32_t decl_rules_item(GenCtx *g, Decl d);
+uint32_t decl_rules_unit(GenCtx *g, Unit u);
 #endif
