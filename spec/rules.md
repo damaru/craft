@@ -10,7 +10,7 @@ Related: `spec/language.md` (§3, §4.2, §4.3b, §4.8, §6.7, §7.1, §8.4, §9
 
 **Decided** (by the user or by the spec; not reopened here):
 - D1. Rules, laws and proofs are written in SafeC. There is no separate proof language and no external prover (Z3, Viper, CBMC, Lean). Proofs go through SafeC's parser, type checker and interpreter (user, 2026-12-02).
-- D2. A compile-time function is defined `comptime fnname(...)` and called `name(...)` (§3.1, §3.5, Q20).
+- D2. A compile-time function is defined `comptime fn name(...)` and called `name(...)` (§3.1, §3.5, Q20).
 - D3. A constraint is not limited to types; it may state a semantic property such as ordering, purity or idempotence (§9.8, FR-22.3).
 - D4. A semantic constraint is proved by the checker or assumed by the programmer, and the source says which (§9.8, FR-22.7, design rule 2).
 - D5. User-defined checkers, linters, rules and proof or constraint verifiers are compile-time functions; they may read the program but may not change its types, ownership, access or lifetimes (FR-20.5).
@@ -53,7 +53,7 @@ A proposition is a compile-time value of the compiler-defined type `prop`. Like 
 - **Quantifiers (Q151).** `forall(x: T, P(x))` and `exists(x: T, P(x))` have the same binder syntax (a quantifier primary, `spec/grammar.md` §2.9) and are allowed wherever a proposition type is allowed, including the types of hypothesis parameters: `step: forall(k: u32, (motive(k)) -> motive(k + 1))`. The rule of B.2 that a hypothesis type mentions only earlier value parameters still holds (`k` is bound inside the quantifier). `T` must be a C.5-admissible value type (integers, `bool`, `char`, enums, structs, fixed arrays, read-only slices, `str`, shared borrows of these); it may not be `prop`, `type`, a function type or a requirement. The quantifier is first-order: quantification over predicates is only through law parameters (motives, C.5). `forall` is a reserved prelude name next to `exists` (language §1.4, Q86, E209).
 
 - The expression arguments of `eq` and `holds` are `token` parameters: they receive the argument's syntax, unevaluated, under Q48. (Q48: `expr` parameters are unevaluated too, so either declaration works; F.2 #16 is settled.) The elaborator then requires each token to be an expression. Inside them, the law's parameters are free variables.
-- **Decided (2026-12-04):** an argument that already has type `token` (a `quote`, or a `token` parameter) is passed as its value, not as the syntax of the `quote` form. This lets a user define a proposition constructor as a compile-time function returning `prop`, for example `comptime fnsorted(xs: token) -> prop { return holds(quote { is_sorted($xs) }); }`. This is the user-defined constraint kind of FR-22.4.
+- **Decided (2026-12-04):** an argument that already has type `token` (a `quote`, or a `token` parameter) is passed as its value, not as the syntax of the `quote` form. This lets a user define a proposition constructor as a compile-time function returning `prop`, for example `comptime fn sorted(xs: token) -> prop { return holds(quote { is_sorted($xs) }); }`. This is the user-defined constraint kind of FR-22.4.
 - The functions and types a proposition may mention are limited by Q-P1 (G.1): pure functions over value types, with no floats.
 
 ### B.2 Law
@@ -401,7 +401,7 @@ fn count_down(n: u32) -> u32 {
 
 law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
-comptime fncount_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
+comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0 => { return refl(); }
         default => { return count_down_zero(n - 1); }
@@ -423,7 +423,7 @@ Example with a hypothesis parameter and `absurd`:
 ```
 law sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) by proof;
 
-comptime fnsorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
+comptime fn sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
     if xs.len <= 1 {
         return refl();     // fact (xs.len <= 1, true): is_sorted(xs) takes its first return, so true
     } else {
@@ -437,7 +437,7 @@ Example with `rewrite` (no `refl()` alone works here: `count_down(n)` is stuck, 
 ```
 law count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) by proof;
 
-comptime fncount_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) {
+comptime fn count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) {
     return rewrite(count_down_zero(n), refl());
 }
 ```
@@ -580,7 +580,7 @@ M9 can be built before M8, since indexing is the smallest case (indexing, rules.
 
 ### F.1 Consistent
 
-- `comptime fn` definitions and calls without `@` (§1.5, §3.1, Q20): proof defs and proposition constructors use them. `@` appears only in `comptime fn` definitions, and there is no other exception: `include` is a compile-time function, `comptime fninclude`, called as `include(...)` (I.2), and the checker domain is named `lint` (B.6, G.4.4).
+- `comptime fn` definitions and calls (§3.1, Q20): proof defs and proposition constructors use them. `@` is only the deprecated alias `fn @name` of `comptime fn name`, accepted during migration, and there is no other exception: `include` is a compile-time function, `comptime fn include`, called as `include(...)` (I.2), and the checker domain is named `lint` (B.6, G.4.4).
 - Generic functions and `where` (§9.8, FR-22.2, FR-22.5; templates were removed by Q99): `where T: Ord` keeps its form. The body may use only the requirement's operations, and an instantiation without a satisfaction is rejected at the call, naming the constraint and the definition site.
 - A constraint states a semantic property, proved or assumed, and the source says which (§9.8, FR-22.3, FR-22.7): the `by` clause.
 - Q48 token parameters: `eq` and `holds` receive their expressions as `token` parameters (B.1).
@@ -660,7 +660,7 @@ The risk of A: definitional equality is only as correct as the evaluator. The pr
 Decided by the user: C, both. Induction principles are library functions (option B), and each is proved with the recursive proof defs of option A. Under Q-P1 option B, a motive may be a proposition-valued function, so the earlier reason against B no longer applies (the text below that said otherwise is superseded).
 
 - **A. Recursive proof defs.** The recursive call is the induction hypothesis, under the structural check of C.4 (Bend).
-- **B. Induction principles as library functions**, for example `comptime fninduct_u32(motive, n, base, step) -> motive(n)` (illustrative; the library signature is `spec/lib/induct.md`, Q151). The motive is a function from a value to a proposition, which Q-P1 option B allows (the draft's earlier note that option A excludes it is superseded). The step hypothesis is `step: forall(k: u32, (motive(k)) -> motive(k + 1))`, and the value parameters `motive, n` come before the hypotheses `base, step` (B.2); the law is discharged `by proof` (C.5, function-valued parameters).
+- **B. Induction principles as library functions**, for example `comptime fn induct_u32(motive, n, base, step) -> motive(n)` (illustrative; the library signature is `spec/lib/induct.md`, Q151). The motive is a function from a value to a proposition, which Q-P1 option B allows (the draft's earlier note that option A excludes it is superseded). The step hypothesis is `step: forall(k: u32, (motive(k)) -> motive(k + 1))`, and the value parameters `motive, n` come before the hypotheses `base, step` (B.2); the law is discharged `by proof` (C.5, function-valued parameters).
 - **C. Both,** with B's principles proved in the library by A.
 
 Recommendation (superseded by the decision above): A was the recommendation under the earlier Q-P1 option A. Its reasons still hold for the recursive part of C.
@@ -705,7 +705,7 @@ Decided (user accepted the recommendations, 2026-12-02):
 - Built in: `lint` for whole-declaration checkers (B.6). It returns only `verdict` and `diag`.
 - Not built in: `gen`. A checker may not emit code (FR-20.5). Generation stays with `quote` and `$` (section 3.2).
 - Naming: the separate verification program is `judge` (D.3, `safec --judge`). `verdict` is only the result type, so the two words no longer clash.
-- Conflicts, applied in the sections above: F.1 "`@` appears nowhere else" is settled by naming the domain `lint` and calling `include(...)` with no `@`, so `comptime fn` definitions are the only use of `@`; FR-20.5 forbids `gen` for checkers.
+- Conflicts, applied in the sections above: F.1's `fn @` sigil is replaced by the word head `comptime fn`; the deprecated alias `fn @name` is its only survivor, and the checker domain is named `lint`; FR-20.5 forbids `gen` for checkers.
 
 **G.4.5 Gate strictness.** `--require=LEVEL` fails the build when any obligation is below LEVEL. Levels, strongest first: `proved`, `tested` (and `runtime`, ranked at the same gate tier), `assumed`. The default is `tested`.
 - An obligation's level is the weakest of its own status and its assumption set (C.6). `proved assuming: a` has the level of `a`.
@@ -746,7 +746,7 @@ Under option B a type may contain a term, so the checker must decide when two ty
 **G.5.5 Effect on the trusted core.** G.5 adds no arithmetic. Type equality uses the same normaliser as C.3, so the trusted core grows only by the type-argument syntax and the constructor unfolding. The normaliser needs fuel for type-level unfolding too. Integer `+ - * / %` over `const` parameters in type arguments (`TensorView(a, T, R - 1)`, Q205) is compared with the integer operations the C.3 normaliser already has; it adds no new trusted arithmetic, and two arguments whose normal forms differ are unequal or neutral as in G.5.3.
 
 **Decisions (user):**
-1. Decided: type constructors take value arguments only through pure `fn` calls by default. `@` compile-time functions may also be allowed, but only when opted in by a compiler flag or a pragma in the file. Consequences:
+1. Decided: type constructors take value arguments only through pure `fn` calls by default. Compile-time functions may also be allowed, but only when opted in by a compiler flag or a pragma in the file. Consequences:
    - Default builds keep G.5.5: the normaliser's input stays in the C.3 term language, and the checker never runs compile-time code while comparing types.
    - An opted-in build puts compile-time execution into the trusted core for the types that use it. The proof report must list that opt-in, like any other assumption (D.2, B.9), so a reader sees which guarantee depends on it.
    - The flag and the pragma are open details: the flag name, whether the pragma is per file or per type constructor, and whether a file with the pragma may be imported by a default build. The draft recommends per type constructor, so the trust cost stays local.
@@ -754,7 +754,7 @@ Under option B a type may contain a term, so the checker must decide when two ty
 3. Decided: G.5 stays in `spec/rules.md` until M7.
 
 **Decisions recorded from the user's answers (2026-12-02):**
-- The opt-in for `@` functions in type constructors is `pragma(comptime_type_args)`, per type constructor (not per file). It is an item pragma written immediately before the constructor's definition, which names the constructor it applies to (language §3.1, Q111).
+- The opt-in for compile-time calls in type constructors is `pragma(comptime_type_args)`, per type constructor (not per file). It is an item pragma written immediately before the constructor's definition, which names the constructor it applies to (language §3.1, Q111).
 - A default build may import a file that opts in. The trust cost stays with the type constructor that uses it, as the proof report shows.
 - G.5 is accepted as drafted (G.5.1 to G.5.5), with the decisions above.
 
@@ -806,7 +806,7 @@ Common rule patterns are written once as library functions in SafeC, and user pr
 
 **I.1 What a library pattern is.** A pattern is a proof def that takes a motive (a proposition-valued function, allowed by Q-P1 option B), the parameters it needs, and returns a proof of a general proposition. Induction principles (G.3 option B) are the first patterns. Others, to be written as needed: congruence over a constructor, case analysis on a `match`, and the reflexive and symmetric closure of `eq`.
 
-**I.2 Inclusion.** A user proof includes a library pattern with the same `include` call as any other library code (`include(std/induct.sc)`, path to be decided with the module rules). `include` is a compile-time function, `comptime fninclude`, and its calls carry no `@` (§1.5). Inclusion imports the pattern's unit (language §2.1, Q98): its `pub` laws and proof defs become usable through the unit's interface, with their statuses; it does not copy text, and the pattern is not re-checked in the importing unit (I.3).
+**I.2 Inclusion.** A user proof includes a library pattern with the same `include` call as any other library code (`include(std/induct.sc)`, path to be decided with the module rules). `include` is a compile-time function, `comptime fn include`, and its calls carry no `@` (§1.5). Inclusion imports the pattern's unit (language §2.1, Q98): its `pub` laws and proof defs become usable through the unit's interface, with their statuses; it does not copy text, and the pattern is not re-checked in the importing unit (I.3).
 
 **I.3 Checking.** A pattern's own proof is checked once, when its library is compiled, by the checker of section D. A user proof that applies a pattern checks only the application: the motive, the arguments, and the result type. The pattern's proof obligations appear in the proof report as the pattern's name and its unit.
 
@@ -863,9 +863,9 @@ Sources. Local: `research-docs/bend2.md` (Laws and Proofs; Recursion and Termina
 
 Round of 2026-12-02, applying decisions D1 to D6 and the findings of the review of `spec/language.md` (finding ids in brackets). Decisions first:
 
-24. D1: `include` is a compile-time function, `comptime fninclude`, and is called `include(...)`; `@include` is replaced in F.1 and I.2 (and in `requirements.md`); I.5 uses `include`.
-25. D2: the checker domain is `lint`, not `@lint` (F.1, G.4.4); the only use of `@` is the `comptime fn` definition.
-26a. I6 (user decision): compile-time function arguments are unevaluated syntax; the builtin `eval(e)` gives a value when needed (language 3.5, Q48). I19 (user decision): `comptime fnname` is a plain compile-time function that the compiler runs; it is not monomorphised and does not match types; the call is replaced by the returned token stream. Template generics are not yet defined (language 9.8, FR-22.1 TBD). (Superseded in part: monomorphised generics are defined in `spec/generics.md` and Q71.)
+24. D1: `include` is a compile-time function, `comptime fn include`, and is called `include(...)`; no call carries a marker; I.5 uses `include`.
+25. D2: the checker domain is `lint`, not `@lint` (F.1, G.4.4); `@` survives only in the deprecated alias `fn @name`.
+26a. I6 (user decision): compile-time function arguments are unevaluated syntax; the builtin `eval(e)` gives a value when needed (language 3.5, Q48). I19 (user decision): `comptime fn name` is a plain compile-time function that the compiler runs; it is not monomorphised and does not match types; the call is replaced by the returned token stream. Template generics are not yet defined (language 9.8, FR-22.1 TBD). (Superseded in part: monomorphised generics are defined in `spec/generics.md` and Q71.)
 27a. Templates (user decision): a template is a compile-time function whose value parameters are evaluated once at the call; its body is checked once at definition (E512 for disallowed operations); each call is spliced in the first implementation; instantiation strategy is an implementation detail; type arguments are explicit; Copy, operators, constant parameters and generic structs stay TBD (language 9.8). H.4 no longer says monomorphisation. (Superseded in part: type arguments may be inferred at a call, language §9.8 and `spec/type-inference.md` §2; Copy is Q77, operators are `spec/generics.md` §4 and Q94, constant parameters and generic structs are `spec/generics.md` §1; templates themselves were removed by Q99.)
 26b. D3: `&T` and `^T` are type sugar for `ref(_, T)` and `mut(_, T)`; F.2 #5 records that this resolves [C18] and [I8]; B.3 notes the receiver spelling.
 27b. D4: tagged unions are defined in `spec/language.md` §4.3b; [I12] points enums there; the C.4 and F.2 #9 notes on tagged-union induction are unchanged (H13).

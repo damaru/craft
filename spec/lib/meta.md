@@ -25,7 +25,7 @@ It does not: evaluate an argument's syntax implicitly (the syntax of an argument
 use meta = include(std/meta.sc);
 ```
 
-Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the `@` appears only in definitions, `language.md` §1.5, Q20). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
+Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the old `@` sigil is only the deprecated alias `fn @name`, `language.md` §3.1, Q20). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
 
 **Declaration convention (Q147).** The functions of §5 are compiler intrinsics: their behaviour needs the compiler's symbol table, so they have no SafeC body. They are written as `pub comptime fn name(params) -> R;`, an intrinsic declaration (`language.md` §3.1, `grammar.md` §2.3), which is legal because `std/meta` is a compiler-provided unit (`modules-and-tooling.md` §5). The compiler binds each declaration by unit and name, the declared signature is normative and type-checked, and a declaration the compiler does not implement is an error when the unit is built (L-meta-4). The unit keeps an interface and a hash like every unit; helpers that are not intrinsics are ordinary SafeC beside the declarations.
 
