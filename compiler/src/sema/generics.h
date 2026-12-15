@@ -179,6 +179,16 @@ typedef struct GCall {
 } GCall;
 bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen, const TyArg *explicit_args, uint32_t n, Pos at);   /* E309/E308 */
 uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at);       /* E505 per predicate; interns the instantiation */
+/* M4b B14 (check_call.c): E305 at a call of an inferred function
+   (type-inference.md §2, Q100).  `callee` is a private function whose
+   signature omits whole parameter or result types (a scheme from B16);
+   `inst_sig` is its signature with the scheme's fresh variables instantiated
+   (a TY_FN).  Every parameter, or the result, that the definition omitted or
+   wrote as a whole-type hole and that this instantiation solves to a
+   non-plain-value type is E305 at `at`, naming the witness to write in the
+   callee's signature (M3's sig_finish reports the same rule at the definition
+   for a variable the body already solved).  Returns the errors added. */
+uint32_t gcall_inferred_e305(GenCtx *g, Decl callee, const Type *inst_sig, Pos at);
 
 /* Alias expansion (generics.md §3). */
 const Type *alias_expand(GenCtx *g, const Env *e, Decl alias, const TyArg *args, uint32_t n, Pos at);
@@ -223,4 +233,23 @@ const char *wf_union_field_violation(GenCtx *g, const Type *t);
    and satisfaction coherence, before satisfaction checks and wf. */
 uint32_t decl_rules_item(GenCtx *g, Decl d);
 uint32_t decl_rules_unit(GenCtx *g, Unit u);
+
+/* M4b B15 (check_body.c): the assumption environment and the body pass.
+   `gen_body_env` builds the `Env` of one definition: its `where` predicates
+   and their prerequisite closure (`env_new`), plus the implied bounds of
+   S(params) when the definition is a method of `S` (the `where` of S's head
+   application, substituted with the method's leading `nhead` parameters) or a
+   satisfaction whose first argument is `S(params)` (`env_add_implied`, Q156).
+   `env_of` is the same environment (the accessor declared above).
+   `gen_check_body` checks one generic definition's body once, with that
+   environment installed through `tc_set_genv` (and `gen_set_env`), through
+   M3's `tc_check_fn_body`, then drains `wf` (`wf_drain`); a satisfaction
+   checks the bodies of its bound functions in its environment.  It skips a
+   declaration that is not generic, has no body, or is an instantiation: the
+   body is checked once here and never per instantiation.  `gen_check_bodies_unit`
+   runs it over the generic items of a unit; B18's driver calls it after wf.
+   Both return the errors added. */
+Env *gen_body_env(GenCtx *g, Decl d);
+uint32_t gen_check_body(GenCtx *g, Decl d);
+uint32_t gen_check_bodies_unit(GenCtx *g, Unit u);
 #endif
