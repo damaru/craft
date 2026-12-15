@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ct/ct.h"
 #include "ct/value.h"
 #include "lower/cconst.h"
 #include "lower/chelp.h"
@@ -345,15 +346,33 @@ static bool is_float_ty(const Type *t) {
 static const char *ex(EmitCx *cx, const HirExpr *e);
 static const char *expr_kind_name(int kind);
 
-/* ISS-205(2): Q179 / language.md §3.2 make `T.min_value()` and
-   `T.max_value()` of an integer type a compile-time constant expression: the
-   interpreter folds them by their member-call shape (ct/interp_expr.c's
-   HX_CALL case) and the value, not the call, is what the CT stage holds.
-   This recognises exactly the calls that fold leaves no call for, so a
-   folded bound may be written as its folded value while an ordinary call
-   still reaches the expression path and its C99 6.6p7 refusal. */
+/* ISS-205(2)/ISS-211(2): Q179 / language.md §3.2 and §6.4 make a folded
+   prelude intrinsic a compile-time constant expression: the interpreter
+   folds its value (ct/interp_expr.c's HX_CALL case) and the value, not the
+   call, is what the CT stage holds.  Two call shapes fold there:
+
+   - the member-call shape `T.min_value()` / `T.max_value()` of an integer
+     type, recognised by name as before;
+   - a plain call of an intrinsic declaration in a compiler-provided unit,
+     looked up in the interpreter's own registry (ct_intrinsic_for) by the
+     callee's unit and declared name.  That registry is the builtin table:
+     prelude `eval`/`error`/`file`/`line`, std/target's five target queries
+     and std/meta's `fn @` queries.  Of those, the ones that fold to a value
+     with a C constant spelling and are emitted here are `line()` (CV_INT at
+     the call's source line) and `file()` (CV_STR at the call's source path),
+     plus std/target's ptr_bits/usize_bits/os_linux/arch_x86_64/big_endian;
+     `error()` traps and does not fold, and `eval()` returns a token, so
+     neither produces a spellable constant (emit_const_scalar's switch leaves
+     them on the refused expression path).  A std/meta `fn @` query is
+     expanded to a literal before lowering and never reaches here as a call.
+
+   The callee must be a bodiless DK_FN in a provided unit, so an ordinary
+   user function (or a provided unit's ordinary helper) is never recognised
+   and still reaches the expression path and its C99 6.6p7 refusal; a user
+   function cannot even be named `line` (E209). */
 static bool call_is_folded_intrinsic(const EmitCx *cx, const HirExpr *e) {
     const HirExpr *cal;
+    const HirDef *cd;
     uint32_t ck;
     const char *nm;
 
@@ -361,11 +380,22 @@ static bool call_is_folded_intrinsic(const EmitCx *cx, const HirExpr *e) {
         return false;
     cal = lv_expr_a(e);
     ck = lv_expr_kind(cal);
-    if (ck != HX_QUAL && ck != HX_MEMBER)
-        return false;
     nm = cx && cx->tctx ? tyctx_sym_str(cx->tctx, lv_expr_name(cal)) : NULL;
-    return nm != NULL &&
-           (strcmp(nm, "min_value") == 0 || strcmp(nm, "max_value") == 0);
+    if ((ck == HX_QUAL || ck == HX_MEMBER) && nm != NULL &&
+        (strcmp(nm, "min_value") == 0 || strcmp(nm, "max_value") == 0))
+        return true;
+    if (ck != HX_DEF && ck != HX_QUAL)
+        return false;
+    cd = lv_expr_def(cal);
+    if (!cd || lv_def_kind(cd) != DK_FN || lv_fn_body(cd) != NULL)
+        return false;
+    /* unit_is_compiler_provided reads the module's flag; it is the authority
+       when a std unit was loaded through an interface whose unit copy did not
+       carry the flag. */
+    if (!unit_is_compiler_provided(cd->unit))
+        return false;
+    nm = cx && cx->tctx ? tyctx_sym_str(cx->tctx, cd->name) : NULL;
+    return nm != NULL && ct_intrinsic_for(cd->unit, nm) != NULL;
 }
 
 /* ISS-193: a top-level `const` is a compile-time constant, and the CT stage
@@ -394,6 +424,49 @@ static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
     return false;
 }
 
+/* ISS-205(1)/ISS-211(1): the braced constant spelling of a `str` value.  The
+   runtime's sc_str is `{ const char *ptr; size_t len; }` (runtime/safec_str.h,
+   pinned to the TY_STR layout); the literal's bytes are a static array with a
+   trailing NUL, so the braced form is a constant expression for every byte
+   sequence, an embedded NUL included (`len` is explicit; nothing calls
+   strlen).  This is the form a static initialiser must use instead of the
+   `sc_str_from_c(...)` call, and the aggregate renderers (emit_struct_expr.c,
+   emit_index_expr.c) ask emit_str_const_init for it at a field or element
+   position. */
+static const char *emit_str_braced(EmitCx *cx, const uint8_t *p, size_t n) {
+    Cw *w = cx->w;
+
+    cw_include(w, "safec_str.h", false);
+    return s_fmt(w, "{ .ptr = %s, .len = %zu }", cstr_bytes(w, p, n), n);
+}
+
+/* ISS-211(1): a string literal standing where an aggregate initialiser wants
+   a value (struct field, array/tuple element), rendered as the braced sc_str
+   constant when the enclosing aggregate is written as a brace list.  Anything
+   that is not a literal (a runtime str expression) returns NULL so the caller
+   keeps the ordinary expression path.  Transparent coercions and the
+   C-string-to-str coercion (`c"..."`) are looked through: their value is the
+   literal's bytes too. */
+const char *emit_str_const_init(EmitCx *cx, const HirExpr *e) {
+    const uint8_t *p;
+    size_t n = 0;
+
+    if (!cx || !cx->w)
+        return NULL;
+    while (e != NULL && lv_expr_kind(e) == HK_COERCE) {
+        uint32_t co = lv_expr_co_kind(e);
+
+        if (co != CO_ADD_CONST && co != CO_FN_LIT && co != CO_REBORROW &&
+            co != CO_STR_FROM_C)
+            return NULL;
+        e = lv_expr_co_operand(e);
+    }
+    if (e == NULL || lv_expr_kind(e) != HX_STR)
+        return NULL;
+    p = lv_expr_str(e, &n);
+    return p ? emit_str_braced(cx, p, n) : NULL;
+}
+
 const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
     Cw *w;
     const CtVal *v;
@@ -419,15 +492,8 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
     case CV_STR:
         /* ISS-205(1): a `str` const used to lower to `sc_str_from_c("hi")`,
            a call, which C99 6.6p7 rejects in a static initialiser.  The
-           runtime's sc_str is `{ const char *ptr; size_t len; }`
-           (runtime/safec_str.h, pinned to the TY_STR layout) and the literal's
-           bytes are a static array with a trailing NUL, so the braced form is
-           a constant expression for every byte sequence, an embedded NUL
-           included (`len` is explicit; nothing calls strlen). */
-        cw_include(w, "safec_str.h", false);
-        return s_fmt(w, "{ .ptr = %s, .len = %zu }",
-                     cstr_bytes(w, (const uint8_t *)v->as.s.p, v->as.s.n),
-                     v->as.s.n);
+           braced constant form is the static-initialiser spelling. */
+        return emit_str_braced(cx, (const uint8_t *)v->as.s.p, v->as.s.n);
     case CV_INT: {
         IntKind k = ik_of(lv_def_type(d));
         bool neg = v->sgn && v->as.i < 0;

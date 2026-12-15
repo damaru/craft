@@ -15,6 +15,11 @@
    (ISS-192(a)), so the diagnostic names it rather than the enclosing node. */
 void emit_note_unsupported(EmitCx *cx, const HirExpr *e);
 
+/* ISS-211(1): emit_expr.c's braced constant spelling of a `str` literal, for
+   a brace initialiser's element position (declared here as the other
+   cross-file emitter helpers are, leaving emit.h unchanged). */
+const char *emit_str_const_init(EmitCx *cx, const HirExpr *e);
+
 /* n1c: array and tuple literals, array/slice/str indexing and tuple fields.
    Each entry point returns the C text for one expression, or NULL for a
    construct this file does not claim; the caller then reports E600-slice
@@ -416,8 +421,13 @@ static bool agg_lit_kind(uint32_t k) {
 
 static const char *sub_init(EmitCx *cx, const HirExpr *e) {
     bool saved = cx->static_init;
-    const char *s;
+    const char *s, *lit;
 
+    /* ISS-211(1): an array or tuple element of a brace initialiser that is a
+       string literal must be the braced sc_str constant, not the
+       `sc_str_from_c(...)` call a static initialiser rejects (C99 6.6p7). */
+    if (saved && (lit = emit_str_const_init(cx, e)) != NULL)
+        return lit;
     if (e != NULL && !agg_lit_kind(lv_expr_kind(e)))
         cx->static_init = false;
     s = sub(cx, e);

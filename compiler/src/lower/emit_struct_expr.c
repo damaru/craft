@@ -9,6 +9,12 @@
 #include "sema/types.h"
 #include "syntax/ast.h"
 
+/* ISS-211(1): emit_expr.c's braced constant spelling of a `str` literal, used
+   at a field position of a brace initialiser so a `str` inside an aggregate
+   is a constant expression instead of a `sc_str_from_c` call (declared here
+   as the other cross-file emitter helpers are, leaving emit.h unchanged). */
+const char *emit_str_const_init(EmitCx *cx, const HirExpr *e);
+
 /* n1b: struct and union literals and struct-field access in expression
    position.  This is the only renderer for a struct literal (LE-C2: the
    separate text builder in emit_type.c that put_expr used to be is gone), so
@@ -173,8 +179,14 @@ static bool agg_lit_kind(const HirExpr *e) {
 
 static const char *render_init(EmitCx *cx, const HirExpr *e) {
     bool saved = cx->static_init;
-    const char *s;
+    const char *s, *lit;
 
+    /* ISS-211(1): the value of a designated field is a brace-initialiser
+       element when the enclosing literal is written as a brace list.  A
+       string literal there must be the braced sc_str constant -- C99 6.6p7
+       rejects the `sc_str_from_c(...)` call in a static initialiser. */
+    if (saved && (lit = emit_str_const_init(cx, e)) != NULL)
+        return lit;
     cx->static_init = agg_lit_kind(e);
     s = render(cx, e);
     cx->static_init = saved;
