@@ -122,6 +122,42 @@ char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* 
    installed too early).  gen_stage.c carries a stub until gen_hooks.c lands. */
 bool gen_hooks_install(GenCtx *g);
 
+/* ---- M4b B16: scheme.c (private functions with omitted types) ---- */
+
+/* One scheme variable of a private function with omitted types and the name
+   its generalised parameter takes (`name` 0 lets scheme_generalise synthesize
+   T0, T1, ...).  The same struct and the same generalisation entry exist in
+   B08's solve_req.c on the unmerged m4b-solve branch: on merge keep this
+   file's definition of scheme_generalise and drop solve_req.c's copy. */
+typedef struct SchemeVar { const Type *var; Sym name; } SchemeVar;
+/* Generalise the scheme variables `vars[0..nvars)` of the private function
+   `fn` into a `Generics`: one leading `T: type` parameter per variable (in
+   order) and `reqs` as the inferred `where`.  Each variable is bound to its
+   new TY_PARAM (owner `fn`, index i), so a following ty_zonk rewrites the
+   signature and the body; returns NULL when there is nothing to generalise. */
+Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
+                            const Pred *reqs, uint32_t nreqs);
+/* True when the body of `fn` calls or names `fn` itself: a recursive inferred
+   function stays monomorphic (type-inference.md §5). */
+bool scheme_recursive(GenCtx *g, Decl fn);
+/* The generalised scheme of the private function `fn`: on first use it
+   generalises the function (its still-free scheme variables become leading
+   `T: type` parameters, the requirement calls of its typed body that mention
+   one become the inferred `where`) and records the result with gen_def.
+   Returns NULL when there is nothing to generalise (not an inferred private
+   function, recursive, or no free scheme variable left).  Never reports. */
+Generics *scheme_of_fn(GenCtx *g, struct Tc *tc, struct HirDef *fn);
+/* Definition-time entry for B18's driver: generalise `fn` or report E311 for
+   a field/method access left stuck on an unconstrained scheme variable, or
+   for a recursive function that still has an unconstrained type ("write an
+   explicit return type").  Returns the errors added. */
+uint32_t scheme_check_fn(GenCtx *g, struct Tc *tc, struct HirDef *fn);
+/* The call half (Q99): substitute the instantiation `sb` into each inferred
+   `where` predicate of `gen` and resolve it once its arguments are concrete;
+   E505 through diag_unsat with `why` as the note.  Returns errors added. */
+uint32_t scheme_check_preds(GenCtx *g, struct Tc *tc, const Generics *gen, const Subst *sb,
+                            Pos at, const char *why);
+
 /* Assumption environment of one definition. */
 struct Env {
     const Generics *gen;
