@@ -804,6 +804,38 @@ static void test_array_bounds(void) {
 }
 
 
+
+/* F4 (ISS-209): `__extension__` before a member's type is a no-op prefix, not
+   the end of the member's specifiers.  glibc writes the last member of
+   `struct drand48_data` as `__extension__ unsigned long long int __a;`;
+   dropping it made the struct 16/2 instead of 24/8. */
+static void test_extension_member(void) {
+    Parsed ps = parse("struct S { unsigned short x[3]; unsigned short y[3]; "
+                      "unsigned short c; unsigned short init; "
+                      "__extension__ unsigned long long int a; };"
+                      "__extension__ typedef long long int ll;");
+    CDecl *d = find_decl(&ps, "S");
+    CTag *tag = d ? d->tag : NULL;
+    CLayout l;
+    const char *why = NULL;
+
+    CHECK(d && d->kind == CD_TAG && tag && tag->complete);
+    if (tag) {
+        CHECK_EQ_INT(tag->nmembers, 5);
+        CHECK(tag->members[4].ty && tag->members[4].ty->kind == CTY_ULONGLONG);
+        CHECK_EQ_STR(sym_str(&ps, tag->members[4].name), "a");
+    }
+    CHECK(ctype_layout(&ps.cfg, d ? d->ty : NULL, &l, &why));
+    CHECK_EQ_INT(l.size, 24);
+    CHECK_EQ_INT(l.align, 8);
+    /* At file scope the prefix is a no-op too, and neither is a skip. */
+    d = find_decl(&ps, "ll");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF &&
+          d->ty->of && d->ty->of->kind == CTY_LONGLONG);
+    CHECK_EQ_INT(ps.u->nskips, 0);
+    parsed_free(&ps);
+}
+
 /* F7 (ISS-209): a GCC `mode` attribute fixes the declared type.  glibc's
    `typedef int register_t __attribute__ ((__mode__ (__word__)))` is `long`;
    dropping the attribute made it `int` silently.  An unmodelled mode must
@@ -869,6 +901,7 @@ int main(void) {
     test_bitfields_flex_anon();
     test_enums();
     test_skips();
+    test_extension_member();
     test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()

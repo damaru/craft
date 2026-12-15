@@ -348,6 +348,14 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
 
         if (t->kind == CTK_EOF)
             break;
+        if (ctok_is(t, "__extension__") || ctok_is(t, "__extension")) {
+            /* The GNU `__extension__` prefix is a no-op spelled like
+               whitespace: glibc writes `__extension__ long long int __a;` as
+               a struct member.  Skipped without counting as a specifier, so
+               a bare `__extension__ ;` is still not a declaration. */
+            cparse_advance(p);
+            continue;
+        }
         if (in_list(storage_class, t)) {
             if (ctok_is(t, "typedef"))
                 td = true;
