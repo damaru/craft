@@ -434,20 +434,21 @@ static void test_prototypes(void) {
         CHECK(d->ty->has_proto && !d->ty->variadic);
         CHECK_EQ_INT(d->ty->nparams, 0);
     }
+    /* C99 6.7.5.3p7: an array parameter, whatever its bound, is adjusted to
+       a pointer to the element type. */
     d = find_decl(&ps, "vla");
     CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
     if (d && d->ty && d->ty->kind == CTY_FUNC) {
         CType *p = d->ty->params[0].ty;
 
-        CHECK(p && p->kind == CTY_ARRAY && p->len_unknown);
+        CHECK(p && p->kind == CTY_PTR && p->of && p->of->kind == CTY_INT);
     }
     d = find_decl(&ps, "arrp");
     CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
     if (d && d->ty && d->ty->kind == CTY_FUNC) {
         CType *p = d->ty->params[0].ty;
 
-        CHECK(p && p->kind == CTY_ARRAY && p->nelem == 4 && !p->len_unknown);
-        CHECK(p && p->of && p->of->kind == CTY_INT);
+        CHECK(p && p->kind == CTY_PTR && p->of && p->of->kind == CTY_INT);
     }
     /* A K&R identifier list has no types: recorded as a declaration without a
        prototype and treated as variadic (the reader's own documented rule). */
@@ -803,6 +804,220 @@ static void test_array_bounds(void) {
     }
 }
 
+
+
+
+
+
+/* F6 (ISS-209): an array in a *parameter* is an adjusted pointer (C99
+   6.7.5.3p7), not a flexible array member.  glibc's `double __loadavg[]` in
+   getloadavg was refused untranslatable as a FAM; a member `double d[]`
+   stays a FAM. */
+static void test_array_parameter(void) {
+    Parsed ps = parse("int getloadavg(double __loadavg[], int n);"
+                      "int m2(int a[2][3]); char *mk(char *argv[]);"
+                      "int fl(int a[*]);"
+                      "struct F { int n; double d[]; };");
+    CDecl *d = find_decl(&ps, "getloadavg");
+    CType *p0;
+
+    CHECK(d && d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC);
+    p0 = d && d->ty && d->ty->nparams == 2 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_DOUBLE);
+    CHECK(d && d->ty && d->ty->params[1].ty &&
+          d->ty->params[1].ty->kind == CTY_INT);
+
+    /* `int a[2][3]`: the outer array adjusts, the inner one is the pointee. */
+    d = find_decl(&ps, "m2");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_ARRAY);
+    CHECK(p0 && p0->of && p0->of->nelem == 3 && p0->of->of &&
+          p0->of->of->kind == CTY_INT);
+
+    /* `char *argv[]`: an array of pointer adjusts to pointer to pointer. */
+    d = find_decl(&ps, "mk");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_PTR);
+
+    /* A VLA parameter `int a[*]` is a pointer too. */
+    d = find_decl(&ps, "fl");
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->of && p0->of->kind == CTY_INT);
+
+    /* A member `double d[]` is still a flexible array member. */
+    d = find_decl(&ps, "F");
+    CHECK(d && d->tag && d->tag->has_flex);
+    CHECK_EQ_INT(ps.u->nskips, 0);
+    parsed_free(&ps);
+}
+
+/* F9 (ISS-209): a typedef whose type did not parse is not declared, so it
+   cannot be handed to the mapper as a type, and the declarations that name it
+   are still read (as the refused type) rather than lost. */
+static void test_error_typedef(void) {
+    Parsed ps = parse("typedef __builtin_va_list __gnuc_va_list;"
+                      "typedef __gnuc_va_list va_list;"
+                      "int vfprintf(int n, __gnuc_va_list ap);"
+                      "int after(int x);");
+    CDecl *d;
+    Sym gnuc = sym_of(&ps, "__gnuc_va_list");
+    Sym vl = sym_of(&ps, "va_list");
+    bool named_gnuc = false, named_va = false;
+    uint32_t i;
+
+    CHECK(find_decl(&ps, "__gnuc_va_list") == NULL);
+    CHECK(find_decl(&ps, "va_list") == NULL);
+    for (i = 0; i < ps.u->nskips; i++) {
+        const CSkip *sk = &ps.u->skips[i];
+
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == gnuc && sk->reason &&
+            strstr(sk->reason, "did not parse"))
+            named_gnuc = true;
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == vl && sk->reason &&
+            strstr(sk->reason, "did not parse"))
+            named_va = true;
+    }
+    CHECK(named_gnuc);
+    CHECK(named_va);
+
+    /* The neighbours are still parsed, and no declaration carries a bare
+       CTY_ERROR typedef. */
+    d = find_decl(&ps, "vfprintf");
+    CHECK(d && d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC);
+    CHECK(d && d->ty && d->ty->nparams == 2);
+    CHECK(d && d->ty && d->ty->params[1].ty &&
+          d->ty->params[1].ty->kind == CTY_TYPEDEF);
+    d = find_decl(&ps, "after");
+    CHECK(d && d->kind == CD_FUNC);
+    for (d = ps.u->decls; d; d = d->next) {
+        if (d->kind == CD_TYPEDEF && d->ty && d->ty->of)
+            CHECK(d->ty->of->kind != CTY_ERROR);
+    }
+    parsed_free(&ps);
+}
+
+/* F8 (ISS-209): a qualified typedef keeps its name.  `const __sigset_t *`
+   must stay a pointer to the typedef, not to the anonymous struct the typedef
+   named; the unqualified name always did (fd_set), and resolving in
+   ctype_qual lost it only when a qualifier was present. */
+static void test_qualified_typedef(void) {
+    Parsed ps = parse("typedef struct { int a; } sigset_t;"
+                      "int pselect(const sigset_t *restrict m);"
+                      "const sigset_t cm;");
+    CDecl *d = find_decl(&ps, "pselect");
+    CType *p0;
+    CLayout l;
+    const char *why = NULL;
+
+    CHECK(d && d->ty && d->ty->kind == CTY_FUNC && d->ty->nparams == 1);
+    p0 = d && d->ty && d->ty->nparams == 1 ? d->ty->params[0].ty : NULL;
+    CHECK(p0 && p0->kind == CTY_PTR && p0->q.c_restrict);
+    CHECK(p0 && p0->of && p0->of->kind == CTY_TYPEDEF);
+    CHECK(p0 && p0->of && p0->of->q.c_const);
+    CHECK(p0 && p0->of && p0->of->of && p0->of->of->kind == CTY_STRUCT);
+    CHECK(p0 && p0->of && p0->of->name &&
+          strcmp(sym_str(&ps, p0->of->name), "sigset_t") == 0);
+
+    /* Qualifying a use does not mutate the typedef itself. */
+    d = find_decl(&ps, "sigset_t");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && !d->ty->q.c_const);
+
+    /* A qualified typedef still sizes through its alias. */
+    d = find_decl(&ps, "cm");
+    CHECK(d && d->kind == CD_VAR && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && d->ty->q.c_const);
+    CHECK(d && ctype_layout(&ps.cfg, d->ty, &l, &why));
+    CHECK_EQ_INT(l.size, 4);
+    parsed_free(&ps);
+}
+
+/* F4 (ISS-209): `__extension__` before a member's type is a no-op prefix, not
+   the end of the member's specifiers.  glibc writes the last member of
+   `struct drand48_data` as `__extension__ unsigned long long int __a;`;
+   dropping it made the struct 16/2 instead of 24/8. */
+static void test_extension_member(void) {
+    Parsed ps = parse("struct S { unsigned short x[3]; unsigned short y[3]; "
+                      "unsigned short c; unsigned short init; "
+                      "__extension__ unsigned long long int a; };"
+                      "__extension__ typedef long long int ll;");
+    CDecl *d = find_decl(&ps, "S");
+    CTag *tag = d ? d->tag : NULL;
+    CLayout l;
+    const char *why = NULL;
+
+    CHECK(d && d->kind == CD_TAG && tag && tag->complete);
+    if (tag) {
+        CHECK_EQ_INT(tag->nmembers, 5);
+        CHECK(tag->members[4].ty && tag->members[4].ty->kind == CTY_ULONGLONG);
+        CHECK_EQ_STR(sym_str(&ps, tag->members[4].name), "a");
+    }
+    CHECK(ctype_layout(&ps.cfg, d ? d->ty : NULL, &l, &why));
+    CHECK_EQ_INT(l.size, 24);
+    CHECK_EQ_INT(l.align, 8);
+    /* At file scope the prefix is a no-op too, and neither is a skip. */
+    d = find_decl(&ps, "ll");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF &&
+          d->ty->of && d->ty->of->kind == CTY_LONGLONG);
+    CHECK_EQ_INT(ps.u->nskips, 0);
+    parsed_free(&ps);
+}
+
+/* F7 (ISS-209): a GCC `mode` attribute fixes the declared type.  glibc's
+   `typedef int register_t __attribute__ ((__mode__ (__word__)))` is `long`;
+   dropping the attribute made it `int` silently.  An unmodelled mode must
+   refuse the declaration with a named reason, never keep the base type. */
+static void test_mode_attribute(void) {
+    Parsed ps = parse("typedef int register_t __attribute__((__mode__(__word__)));"
+                      "typedef unsigned int uword __attribute__((__mode__(__word__)));"
+                      "typedef int i8 __attribute__((__mode__(QI)));"
+                      "typedef int i64 __attribute__((__mode__(__DI__)));"
+                      "typedef unsigned int u16 __attribute__((__mode__ (__HI__)));"
+                      "typedef double dd __attribute__((__mode__(DF)));"
+                      "typedef int vec4 __attribute__((__mode__(__V4SF__)));"
+                      "int __attribute__((mode(SI))) si;");
+    CDecl *d;
+    CLayout l;
+    const char *why = NULL;
+
+    d = find_decl(&ps, "register_t");
+    CHECK(d && d->kind == CD_TYPEDEF && d->ty && d->ty->kind == CTY_TYPEDEF);
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_LONG);
+    CHECK(d && ctype_layout(&ps.cfg, d->ty, &l, &why));
+    CHECK_EQ_INT(l.size, (int)ps.cfg.prim[15].size);
+    /* The honoured mode is not also recorded as an ignored attribute. */
+    CHECK(!skip_reason_has(&ps, CSK_ATTRIBUTE, "no meaning"));
+
+    d = find_decl(&ps, "uword");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_ULONG);
+    d = find_decl(&ps, "i8");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_SCHAR);
+    d = find_decl(&ps, "i64");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_LONGLONG);
+    d = find_decl(&ps, "u16");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_USHORT);
+    d = find_decl(&ps, "dd");
+    CHECK(d && d->ty && d->ty->of && d->ty->of->kind == CTY_DOUBLE);
+    d = find_decl(&ps, "si");
+    CHECK(d && d->kind == CD_VAR && d->ty && d->ty->kind == CTY_INT);
+
+    /* A mode this reader does not model is refused by name, not kept: the
+       typedef is not declared (the refusal is a named skip). */
+    CHECK(find_decl(&ps, "vec4") == NULL);
+    {
+        bool named = false;
+        Sym s = sym_of(&ps, "vec4");
+        uint32_t i;
+
+        for (i = 0; i < ps.u->nskips; i++)
+            if (ps.u->skips[i].kind == CSK_ATTRIBUTE && ps.u->skips[i].name == s &&
+                ps.u->skips[i].reason && strstr(ps.u->skips[i].reason, "mode"))
+                named = true;
+        CHECK(named);
+    }
+    parsed_free(&ps);
+}
+
 int main(void) {
     test_specifiers();
     test_qualifiers();
@@ -813,6 +1028,11 @@ int main(void) {
     test_bitfields_flex_anon();
     test_enums();
     test_skips();
+    test_extension_member();
+    test_qualified_typedef();
+    test_error_typedef();
+    test_array_parameter();
+    test_mode_attribute();
     test_array_bounds();
     TEST_MAIN_END()
 }

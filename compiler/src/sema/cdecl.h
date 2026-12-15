@@ -201,6 +201,8 @@ typedef struct CParse {
     CUnit *u;
     int depth; uint32_t maxdepth;    /* recursion limit: beyond it CSK_LIMIT */
     const CICEEnv *ice;              /* evaluates the array sizes; NULL means "none" */
+    const CTok *attr_mode;           /* ATTR_MODE: the mode name the last
+                                        cparse_attributes saw */
 } CParse;
 
 enum { CPARSE_MAX_DEPTH = 200 };
@@ -244,10 +246,18 @@ void  cparse_tag_body(CParse *p, CTag *tag);                     /* struct/union
 void  cparse_enum_body(CParse *p, CTag *tag);
 
 /* ---- cdecl_parse_skip.c ---- */
-enum { ATTR_VECTOR = 1 };                     /* cparse_attributes's findings */
+enum { ATTR_VECTOR = 1, ATTR_MODE = 2 };      /* cparse_attributes's findings */
 /* Consumes __attribute__((...)), __declspec(...), __extension__ and
-   __asm__(...) at the cursor; returns ATTR_* bits it recognised. */
+   __asm__(...) at the cursor; returns ATTR_* bits it recognised.  A
+   `mode(MODE)` attribute is reported as ATTR_MODE rather than as a skip,
+   with its MODE token left in p->attr_mode for the caller to apply to the
+   declared type (cparse_mode_type below). */
 uint32_t cparse_attributes(CParse *p);
+/* The type a GCC `mode` attribute denotes for `base`, or NULL with *why
+   naming the refusal; cparse_mode_fail turns that refusal into the error type
+   and a named CSK_ATTRIBUTE skip. */
+CType *cparse_mode_type(CParse *p, CType *base, const CTok *mode, const char **why);
+CType *cparse_mode_fail(CParse *p, Sym name, CPos pos, const char *why);
 bool  cparse_skip_balanced(CParse *p);        /* to the `;` of the current declaration */
 void  cparse_recover(CParse *p);
 void  cparse_static_assert(CParse *p);
