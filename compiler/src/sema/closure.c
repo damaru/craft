@@ -213,8 +213,15 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
             pt = ty_elab(tc, p->as.local.ty, TYOF_LOCAL);
         else if (p && p->ty)
             pt = p->ty;
+        /* The variable is created through the body's Infer so that a
+           parameter the expected type and the body both leave open is
+           reported as the ambiguity it is (E311, type-inference.md 6.3).
+           A bare ty_var is invisible to Infer's report_vars, which left the
+           unconstrained variable in the closure type and made
+           hir_verify_core abort on it (ISS-206). */
         else if (tc->infer)
-            pt = ty_var(tc->tctx, VK_GENERAL, p ? p->pos : e->pos, false);
+            pt = infer_fresh(tc->infer, VK_GENERAL, p ? p->pos : e->pos,
+                             false);
         pv[i] = pt;
         if (p)
             p->ty = pt;
