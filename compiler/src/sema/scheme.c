@@ -546,8 +546,15 @@ Generics *scheme_of_fn(GenCtx *g, Tc *tc, HirDef *fn) {
         return NULL;
     if (!inferred_private(fn))
         return NULL;
+    /* gen_collect_unit registers a `Generics` for every declaration, so a
+       private inferred function already has one -- with no parameters.  Only
+       a generalised function (or one with a written `where` clause) has
+       anything in it; taking the empty collected entry as "already done"
+       returned a scheme with nparams == 0, and every call then unified with
+       the function's own scheme variables monomorphically, so a second call
+       at another type was E300 (ISS-675 #5). */
     old = gen_of(g, genh_decl(fn));
-    if (old)
+    if (old && (old->nparams || old->nwhere))
         return (Generics *)(void *)old;
     if (scheme_recursive(g, genh_decl(fn)))
         return NULL;                  /* recursive: monomorphic (type-inference.md §5) */

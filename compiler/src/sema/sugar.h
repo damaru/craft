@@ -162,6 +162,12 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex);
 /* Non-primitive comparisons: Q140 evaluation order, swap/negate, temporaries
    and the HK_REQCALL form (D09 cmp.c). */
 const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex);
+/* `a + b`, `a - b`, ... on an operand that is still a scheme variable of a
+   private inferred function: the Q140 rewrite to `Add.add(&a, &b)` etc., so
+   scheme.c infers the `Add(T)` predicate from the requirement call
+   (type-inference.md §5, ISS-675 #5).  Returns NULL when the operator is not
+   one of `+ - * / %` or the prelude requirement is missing. */
+const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t);
 /* `?` on Option and Result, Q126 conversion and the Q169 compare first
    (D10 sugar_try.c). */
 const Type *check_try(Tc *tc, HirExpr *e, const Expect *ex);
