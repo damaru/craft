@@ -76,6 +76,7 @@ static void test_embeds_and_cincs_are_written(void) {
     u.cincs[0].rel = "stdio.h";
     snprintf(u.cincs[0].sha, sizeof u.cincs[0].sha, "%064d", 2);
     snprintf(u.cincs[0].macros, sizeof u.cincs[0].macros, "%064d", 3);
+    u.cincs[0].cc = "family=gcc\nmacro=x\nversion=1\n";
 
     text = write_unit(s, &u, NULL);
     CHECK(text != NULL);
@@ -89,6 +90,39 @@ static void test_embeds_and_cincs_are_written(void) {
         CHECK(strstr(text, "(cinclude \"stdio.h\" bare (found (root cc) (rel \"stdio.h\"))") != NULL);
         /* the cinclude is not an import: it must not appear under @imports */
         CHECK(strstr(text, "(@imports)") != NULL);
+        CHECK(strstr(text, "(macros \"") != NULL);
+        CHECK(strstr(text, "(cc \"family=gcc\\nmacro=x\\nversion=1\\n\")") != NULL);
+        {
+            /* the reader round-trips what the writer produced: the embed
+               roots/rels/hashes and the cinclude's root, rel, sha, macro
+               hash and compiler identity */
+            Sci *sc = sci_read(s, "<test>", text, strlen(text));
+
+            CHECK(sc != NULL);
+            if (sc) {
+                CHECK_EQ_INT(sc->nembeds, 2);
+                CHECK_EQ_INT(sc->ncincs, 1);
+                if (sc->nembeds == 2) {
+                    CHECK_EQ_INT(sc->embeds[0].root_kind, 0);
+                    CHECK_EQ_STR(sc->embeds[0].rel, "data/a.txt");
+                    CHECK_EQ_INT(sc->embeds[0].len, 12);
+                    CHECK_EQ_INT(sc->embeds[1].root_kind, 2);
+                    CHECK_EQ_STR(sc->embeds[1].rel, "b.bin");
+                    CHECK_EQ_INT(sc->embeds[1].len, 4096);
+                }
+                if (sc->ncincs == 1) {
+                    const CincRec *cr = &sc->cincs[0];
+
+                    CHECK_EQ_STR(cr->name, "stdio.h");
+                    CHECK_EQ_INT(cr->quoted, 0);
+                    CHECK_EQ_INT(cr->root_kind, -1);
+                    CHECK_EQ_STR(cr->rel, "stdio.h");
+                    CHECK_EQ_STR(cr->sha, u.cincs[0].sha);
+                    CHECK_EQ_STR(cr->macros, u.cincs[0].macros);
+                    CHECK_EQ_STR(cr->cc, "family=gcc\nmacro=x\nversion=1\n");
+                }
+            }
+        }
         free(text);
     }
     sema_free(s);

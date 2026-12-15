@@ -5,7 +5,7 @@
 #include "hir.h"
 #include "sema.h"
 
-typedef struct CincRec { const char *name; bool quoted; int root_kind; const char *rel; char sha[65]; char macros[65]; } CincRec;
+typedef struct CincRec { const char *name; bool quoted; int root_kind; const char *rel; char sha[65]; char macros[65]; const char *cc; } CincRec;
 typedef struct CincResult { HirDefs defs; HirDefs skipped_prelude; Sym *untranslated; const char **untranslated_hdr; uint32_t nuntr;
                             char macro_hash[65]; const char *cc_id; } CincResult;
 

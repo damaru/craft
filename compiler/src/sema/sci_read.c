@@ -203,6 +203,9 @@ static void read_cincs(Sci *sc, Arena *a, const SexpNode *form) {
         r->rel = dup(a, field_val(found, "rel"));
         hash_copy(r->sha, field_val(k, "sha"));
         hash_copy(r->macros, field_val(k, "macros"));
+        /* the C compiler identity the translation ran under (M2g g02); an
+           interface written before the field existed reads it as NULL */
+        r->cc = dup(a, field_val(k, "cc"));
         i++;
     }
 }

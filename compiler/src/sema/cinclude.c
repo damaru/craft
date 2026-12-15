@@ -362,6 +362,14 @@ bool cinclude_untranslated(const HirUnit *u, Sym name, const char **hdr, bool *m
 }
 
 /* --------------------------------------------------------- the CincRec */
+/* The last component of a path: a record's `rel` is a path relative to a
+   search root and never an absolute path (Requirement 10), so a header name
+   written as an absolute path is recorded by its file name. */
+static const char *cinc_base(const char *p) {
+    const char *s = p ? strrchr(p, '/') : NULL;
+
+    return s ? s + 1 : (p ? p : "");
+}
 
 void cinclude_fill_rec(Sema *s, const SemaOpts *o, const char *unit_dir,
                        const char *real, const char *name, bool quoted,
@@ -373,7 +381,8 @@ void cinclude_fill_rec(Sema *s, const SemaOpts *o, const char *unit_dir,
     memset(rec, 0, sizeof *rec);
     rec->name = arena_strndup(s->arena, nm, strlen(nm));
     rec->quoted = quoted;
-    rec->rel = rec->name;
+    rec->rel = rec->name[0] == '/' ? arena_strndup(s->arena, cinc_base(nm), strlen(cinc_base(nm)))
+                                   : rec->name;
     rec->root_kind = -1;
     if (quoted && unit_dir && real) {
         char *ud = fs_realpath(unit_dir);
@@ -423,4 +432,8 @@ void cinclude_fill_rec(Sema *s, const SemaOpts *o, const char *unit_dir,
     }
     if (res && res->macro_hash[0])
         memcpy(rec->macros, res->macro_hash, sizeof rec->macros);
+    /* the C compiler identity the translation ran under (Requirement 33);
+       the configuration hash's `cc` key carries it too when --cc probed */
+    if (res && res->cc_id)
+        rec->cc = res->cc_id;
 }
