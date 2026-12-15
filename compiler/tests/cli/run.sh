@@ -219,6 +219,15 @@ expect_rc "import cycle is an error" 1 "$SAFEC" check "$TMP/cyc_a.sc"
 expect_grep "import cycle names the closed loop" "$TMP/err" \
     "import cycle: cyc_a.sc -> cyc_b.sc -> cyc_a.sc"
 
+# ... and a three-unit chain (the err_include_cycle_chain fixture's
+# diagnostic text) names every unit in order and closes the loop.
+printf 'include("cyc3_b.sc");\n' >"$TMP/cyc3_a.sc"
+printf 'include("cyc3_c.sc");\n' >"$TMP/cyc3_b.sc"
+printf 'include("cyc3_a.sc");\n' >"$TMP/cyc3_c.sc"
+expect_rc "three-unit import cycle is an error" 1 "$SAFEC" check "$TMP/cyc3_a.sc"
+expect_grep "three-unit import cycle names the chain" "$TMP/err" \
+    "import cycle: cyc3_a.sc -> cyc3_b.sc -> cyc3_c.sc -> cyc3_a.sc"
+
 # options_parse() has already pushed what it read when it finds a bad
 # option; the run must exit 2 with no leak report (LeakSanitizer would also
 # change the status to 1, so the exit code covers it twice).
