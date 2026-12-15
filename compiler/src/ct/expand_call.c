@@ -36,6 +36,17 @@ static bool g_in_ctfn;
 static uint32_t g_expand_depth;   /* nesting of ct_expand_call */
 static uint64_t g_expand_steps;   /* steps charged to the current tree */
 static uint64_t g_expand_total;   /* the same, summed over finished trees */
+/* The nodes one outer expansion emitted, including duplicated splice trees
+ * (E617).  The fuel budget already charges one step per node, so by default
+ * this is a wider cap (4x the fuel budget); --ct-nodes sets an explicit one,
+ * which is how a build bounds output size directly. */
+static uint64_t g_expand_nodes;
+
+static uint64_t node_budget(Sema *s) {
+    uint64_t fuel = s->opts.fuel ? s->opts.fuel : 1000000;
+
+    return s->opts.ct_nodes ? s->opts.ct_nodes : fuel * 4;
+}
 
 /* The expansion tree's steps so far, for `--stats` (d20).  Most compile-time
  * work happens HERE, not in ct_eval_const: a `const` whose initialiser is a
@@ -149,9 +160,20 @@ static uint64_t count_nodes(const Node *n) {
 
 static int charge_expansion(Sema *s, HirDef *fn, Pos at, uint64_t n) {
     uint64_t budget = s->opts.fuel ? s->opts.fuel : 1000000;
+    uint64_t nbud = node_budget(s);
 
     if (n == 0)
         n = 1;
+    if (g_expand_nodes > nbud)
+        return 0;                          /* already trapped: one diagnostic */
+    if (g_expand_nodes + n > nbud) {
+        g_expand_nodes += n;
+        sema_diag(s, SEV_ERROR, 617, at, 0,
+                  "expansion of '%s' emitted more than %llu syntax nodes (--ct-nodes)",
+                  fn_name(s, fn), (unsigned long long)nbud);
+        return 1;
+    }
+    g_expand_nodes += n;
     if (g_expand_steps > budget)
         return 0;                          /* already trapped: one diagnostic */
     g_expand_steps += n;
@@ -270,26 +292,61 @@ static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat) {
  * The name is resolved with scope_lookup and never with a diagnostic: an
  * argument such as `decls(answer)` names something the expansion is about to
  * declare, which must stay unresolved syntax here. */
-static const CtVal *token_arg_value(Sema *s, CtCtx *cx, const Expansion *x, const Node *an) {
-    const CtVal *v;
+static bool fn_yields_syntax(Sema *s, HirDef *fn) {
+    int c;
+
+    if (!fn || !fn->ast || fn->ast->kind != NK_FN || !fn->ast->b)
+        return true;                       /* unknown (imported): try the value */
+    c = ct_rest_cat_ast(s, fn->ast->b);
+    return c != CT_REST_NONE;              /* token or one of its refinements */
+}
+
+/* 1 when evaluating the argument failed with a diagnostic already reported. */
+static int token_arg_value(Sema *s, CtCtx *cx, const Expansion *x, const Node *an,
+                           const CtVal **out) {
+    const CtVal *v = NULL;
     HirDef *d;
 
+    *out = NULL;
     if (!an)
-        return NULL;
+        return 0;
     if (an->kind == NK_QUOTE) {
         /* A quote is a token value with no category of its own: the position
          * it lands in decides (splice.c, Option B). */
-        return ct_syntax_tok(cx, an, 0, 0, node_pos(an));
+        *out = ct_syntax_tok(cx, an, 0, 0, node_pos(an));
+        return 0;
+    }
+    /* A call whose result is a token value -- meta.parse(...), meta.ident(...),
+       a helper `comptime fn` returning a token or refinement -- is passed by
+       its value, the same rule the interpreter applies (interp_call.c tok_arg
+       evaluates HX_CALL).  Without this, `meta.eval(meta.parse("2*21", ...))`
+       at item or const level handed eval the syntax of the parse call instead
+       of the token it returns.  Built unexpanded so the call reaches the
+       interpreter's intrinsic/body dispatch, not the expansion driver. */
+    if (an->kind == NK_CALL && an->a) {
+        HirExpr *he = ct_hir_expr_unexpanded(s, x->scope, x->seq, an);
+
+        if (he && he->kind == HX_CALL && he->a &&
+            (he->a->kind == HX_DEF || he->a->kind == HX_QUAL) && he->a->def &&
+            he->a->def->kind == DK_CTFN && fn_yields_syntax(s, he->a->def)) {
+            if (ct_eval_expr_ct(cx, he, &v))
+                return 1;
+            if (v && v->k == CV_TOKEN)
+                *out = v;
+        }
+        return 0;
     }
     if (an->kind != NK_IDENT || !x->scope)
-        return NULL;
+        return 0;
     d = scope_lookup(x->scope, an->name, 0, UINT32_MAX);
     if (!d || (d->kind != DK_CONST && d->kind != DK_VAR))
-        return NULL;
+        return 0;
     v = ct_lookup(cx, d);
     if (!v && d->kind == DK_CONST && ct_eval_const(s, d, &v))
-        return NULL;
-    return v && v->k == CV_TOKEN ? v : NULL;
+        return 0;
+    if (v && v->k == CV_TOKEN)
+        *out = v;
+    return 0;
 }
 
 static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest, Pos at) {
@@ -402,12 +459,14 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                 argv[i] = v;
             }
         } else if (syn) {
-            const CtVal *val = token_arg_value(s, cx, x, an);
+            const CtVal *val = NULL;
 
-            /* An argument that already has type token (a quote, or a name bound
-             * to a token value) is passed by value, so meta.children walks it;
-             * otherwise the argument is passed as its own syntax, carrying the
-             * category it was written as. */
+            /* An argument that already has type token (a quote, a name bound
+             * to a token value, or a call returning one) is passed by value,
+             * so meta.children walks it; otherwise the argument is passed as
+             * its own syntax, carrying the category it was written as. */
+            if (token_arg_value(s, cx, x, an, &val))
+                return 1;
             argv[i] = val ? val : tok_arg(cx, an, ct_arg_cat(an));
         } else if (cat != CT_REST_NONE) {
             const Node *pn = ct_arg_node_in(s, an, cat, (int)i);
@@ -448,8 +507,10 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                  * `const SRC: token = quote { 1 + 2 }` bound the *identifier*
                  * (meta.children -> 0) where `fixed(SRC)` bound the quote
                  * (children -> 3). */
-                const CtVal *val = token_arg_value(s, cx, x, an);
+                const CtVal *val = NULL;
 
+                if (token_arg_value(s, cx, x, an, &val))
+                    return 1;
                 elems[k] = val ? *val : *tok_arg(cx, an, ct_arg_cat(an));
             } else {
                 const Node *pn = ct_arg_node_in(s, an, cat, (int)k);
@@ -874,6 +935,7 @@ static int expand_main(Sema *s, Expansion *x) {
     want = want_cat(x->pos_kind);
     qcat = ct_declared_cat(s, x->fn);
     cx = ct_ctx_new(s, x->unit, x->scope, x->seq);
+    cx->expand_org = x->call ? x->call->org : 0;
     /* The tree's budget (CM-H1): start where the enclosing expansions left
        off, so nested expansion is charged against the same budget instead of
        a fresh one.  The depth bracket in ct_expand_call is the hard backstop
@@ -981,8 +1043,10 @@ int ct_expand_call(Sema *s, Expansion *x) {
                   fn_name(s, x->fn), CT_EXPAND_MAX_DEPTH);
         return 1;
     }
-    if (root)
+    if (root) {
         g_expand_steps = 0;          /* a fresh budget for this tree */
+        g_expand_nodes = 0;
+    }
     g_expand_depth++;
     rc = expand_main(s, x);
     g_expand_depth--;

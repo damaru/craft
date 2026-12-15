@@ -245,9 +245,16 @@ CtVal *ct_tok_child(CtCtx *cx, const CtVal *v, uint32_t idx) {
         if (!ast_body(v))
             return NULL;
         ast_children(v->as.tok.node, kid_pick, &sc);
-        return sc.hit ? ct_tok_new(cx, sc.hit, (TokSlice){ NULL, 0 }, v->as.tok.cat,
-                                   v->as.tok.hyg, node_pos(sc.hit))
-                      : NULL;
+        if (!sc.hit)
+            return NULL;
+        {
+            CtVal *c = ct_tok_new(cx, sc.hit, (TokSlice){ NULL, 0 }, v->as.tok.cat,
+                                  v->as.tok.hyg, node_pos(sc.hit));
+
+            if (c)
+                c->as.tok.scope = v->as.tok.scope;
+            return c;
+        }
     }
     ct_tok_body_range(toks, n, &lo, &hi);
     for (i = lo; i < hi; i = elem_end(toks, i, hi)) {
@@ -255,9 +262,12 @@ CtVal *ct_tok_child(CtCtx *cx, const CtVal *v, uint32_t idx) {
         end = elem_end(toks, i, hi);
         if (k++ == idx) {
             Pos pos = { toks[start].file, toks[start].lo };
+            CtVal *c = ct_tok_new(cx, NULL, (TokSlice){ toks + start, end - start },
+                                  v->as.tok.cat, v->as.tok.hyg, pos);
 
-            return ct_tok_new(cx, NULL, (TokSlice){ toks + start, end - start },
-                              v->as.tok.cat, v->as.tok.hyg, pos);
+            if (c)
+                c->as.tok.scope = v->as.tok.scope;   /* a child is the parent's syntax */
+            return c;
         }
     }
     return NULL;

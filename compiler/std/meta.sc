@@ -94,5 +94,30 @@ pub comptime fn static_assert(cond: token, msg: str) -> token;
 // empty token, so it expands to nothing in item or statement position.
 pub comptime fn assert(cond: token, msg: str) -> token;
 
+// Compile-time strings and identifier construction (§5.7, Q168).  `ident` is
+// the one supported way to make a caller-visible name: a spliced `meta.ident`
+// result counts as a spliced name (Q152), while a literal name in a quote
+// stays private to the expansion.
+pub comptime fn ident(s: str) -> ident;
+
+// Syntax from text and compile-time evaluation (ISS-218, §5.11).
+//   parse(text, cat): lex and parse `text` as exactly one fragment of `cat`
+//     (Expr, Type, Stmt, Item or Pattern), with splices off (`$` is E614) and
+//     no intrinsic declarations.  Anything else is E614 at the call site,
+//     naming the generated line, column and reason.  Every call gets a fresh
+//     hygiene origin, so names declared in parsed text are private to the
+//     expansion and free names resolve at the enclosing macro's definition
+//     site; use `ident` for a name the caller must see.
+//   eval(t): evaluate one expression at compile time, at the definition site
+//     of the enclosing `comptime fn` (its unit, never its local frame).  The
+//     result is a materialisable value or a token; a struct, tuple or
+//     payload-carrying enum value is E605.  Fuel and depth are shared with
+//     the enclosing expansion; nesting past `--ct-eval-depth` (default 32) is
+//     E616.  Only parsed or quoted tokens are accepted.
+pub comptime fn parse(text: str, cat: Cat) -> token;
+pub comptime fn eval(t: token) -> expr;
+// The ordinary helper, not an intrinsic: eval of one expression of text.
+pub comptime fn eval_text(s: str) -> expr { return eval(parse(s, Cat.Expr)); }
+
 pub comptime fn embed(path: str) -> []u8;
 pub comptime fn embed_str(path: str) -> str;

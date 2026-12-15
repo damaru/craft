@@ -495,6 +495,12 @@ static bool splice_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at
     TokSlice whole;
     NodeList l;
     NodeVec tmp = { 0 };
+    /* A token value produced by meta.parse (ISS-218) carries a hygiene origin
+       whose span is the whole synthetic text.  Its elements are re-parsed from
+       that text here, so the fresh nodes must be stamped with the same origin:
+       without it their org is 0, hyg_of sees caller source, and a declaration
+       parsed into an item list becomes visible to the caller. */
+    OriginId org = (v && v->k == CV_TOKEN && v->as.tok.node) ? v->as.tok.node->org : 0;
 
     if (v && v->k == CV_TOKEN && !v->as.tok.toks.n && v->as.tok.node) {
         NodeList l0;
@@ -514,8 +520,8 @@ static bool splice_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at
     whole = run_concat(s, runs, nr);
     ct_tok_body_range(whole.v, whole.n, &lo, &hi);
     if (hi > lo && list_of_run(s, pos, whole.v + lo, hi - lo, &l) && l.n) {
-            for (i = 0; i < l.n; i++)
-            push_node(s, out, l.v[i]);
+        for (i = 0; i < l.n; i++)
+            push_node_org(s, out, l.v[i], org);
         return true;
     }
     for (i = 0; i < nr; i++) {
@@ -526,10 +532,10 @@ static bool splice_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at
             free(tmp.v);
             return false;
         }
-        push_node(s, &tmp, e);
+        push_node_org(s, &tmp, e, org);
     }
     for (i = 0; i < tmp.n; i++)
-        push_node(s, out, tmp.v[i]);
+        push_node_as(s, out, tmp.v[i]);
     free(tmp.v);
     return true;
 }

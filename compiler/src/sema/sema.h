@@ -16,6 +16,7 @@ typedef struct SemaOpts {
     const char **defs; uint32_t ndefs; const char **undefs; uint32_t nundefs;
     const char **embed_allow; uint32_t nembed_allow; uint64_t embed_max;
     uint64_t fuel; bool no_rebuild, test_mode, trace_io, json;
+    uint32_t ct_eval_depth; uint64_t ct_nodes;   /* meta.parse/meta.eval limits (0 = default) */
     int stop_after;
     struct TargetCfg *tcfg;
     const struct CcInfo *cc_info;

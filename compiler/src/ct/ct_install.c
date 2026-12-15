@@ -5,6 +5,8 @@
 #include "meta_types.h"
 #include "meta_assert.h"
 #include "meta_cat.h"
+#include "meta_parse.h"
+#include "meta_eval.h"
 #include "meta_typeof.h"
 #include "meta_try.h"
 #include "meta_types.h"
@@ -48,6 +50,8 @@ void ct_install(Sema *s) {
     ct_register_meta_types();
     ct_register_meta_assert();
     ct_register_meta_cat();
+    ct_register_meta_parse();
+    ct_register_meta_eval();
     ct_register_meta_typeof();
     ct_register_meta_try();
     ct_register_meta_types();

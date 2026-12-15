@@ -161,6 +161,10 @@ int resolve_member(Sema *s, HirDef *base, Sym name, Pos at, ResolvedPath *out) {
     HirDef *d = member_of(s, base, name, at);
 
     if (out) {
+        /* Start from the empty path, as resolve_path does: a caller's stack
+           ResolvedPath (hir_build_expr.c's NK_DOT) is otherwise left with
+           garbage in via_alias, which the HIR and sci_write_ct then read. */
+        memset(out, 0, sizeof *out);
         out->base = base;
         out->def = d;
         out->used = 2;
