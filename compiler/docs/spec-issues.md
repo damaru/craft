@@ -174,3 +174,364 @@ Open: either `parse_type.c` gains a `$name` production producing the existing
 `NK_SPLICE` node (the honest fix, and it makes `ty_elab` handle the node it
 already knows), or M2e's plan formally defers type splices to a later
 milestone. Recorded after two independent task reports (`e02`, `e03`) hit it.
+
+## SI-012. Forward references among top-level items
+
+Status: decided 2026-12-15 (user, review R2-1)
+
+Spec: `spec/language.md` §6.2 says a name is visible from its declaration to
+the end of its block, §9.7 allows mutually recursive run-time functions, and
+§3.2 says compile-time calls run in source order. The three do not agree on
+whether an item may name one declared later.
+
+Reading implemented: resolution of signatures and bodies sees the whole unit
+(every item written in the source is declared in pass 0 of
+`resolve_unit.c`); compile-time *evaluation* sees only items declared so far
+in source order (`HirScope.seq` compared against the evaluation's
+`seq_limit`). An E200 raised by compile-time code for a later item carries
+the note "compile-time code sees items in source order".
+
+Open: the spec sentence for §3.2/§6.2 is added by the spec-edit pass.
+
+## SI-013. Constant values in the interface
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §2.1 lists signatures and `fn @` bodies
+as interface content but not the value of a `pub const`, which an importer
+needs for array lengths and `when`.
+
+Reading implemented: `sci_write_ct.c:sci_const_record` writes `(val V)`
+when the constant is compile-time evaluable; a constant with no value is
+written with its type only. `exports.c` reads the value back and an
+importer's constant therefore folds without the source.
+
+Open: whether the value is normative interface content.
+
+## SI-014. Private helpers of a `pub fn @`
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §2.1 exports public declarations; but an
+importer runs a `pub fn @` body, so it needs the `fn @`s and constants that
+body reaches, public or not.
+
+Reading implemented: the whole transitive closure (the "ct closure") is in
+the interface (`sci_write_ct.c`); the private members stay invisible to
+importers by name (E204).
+
+Open: the spec does not say the closure is part of the interface.
+
+## SI-015. Free names in an imported quote
+
+Status: decided 2026-12-15 (user, review R2-2)
+
+Spec: `spec/language.md` §3.5 says a name written in a quote "resolves at the
+definition site" and is silent on privacy.
+
+Reading implemented: any item of the defining unit is reachable. A private
+one becomes a hidden export: `sci_write_ct.c:sci_hidden_export_record` writes
+`(hidden-export NAME KIND SIG (cname "…"))` with an unnameable mangled C name
+(`__safec_ct_<hash>_<name>`) in `@decls`, and `exports.c` binds it only in the
+definition-site scope of the imported macro. Importers still cannot name it
+(E204). M6 gives hidden exports external linkage.
+
+## SI-016. Locals that equal a prelude name, or an own item that equals an unqualified imported name
+
+Status: open
+
+Spec: `spec/language.md` Q128 gives one namespace and no shadowing; E209 is
+for items only.
+
+Reading implemented: both are E201. A local declaration whose name equals a
+prelude name is E201 in `scope.c:scope_declare` (the no-shadowing rule
+applies along the whole lookup chain including prelude names), and an own
+item colliding with a name an unqualified import makes visible is E201 as
+well.
+
+Open: whether a local may reuse a prelude name at all is not stated.
+
+## SI-017. Codes for a method named like a field, a method on a builtin constructor outside the prelude, an unimplemented intrinsic and a missing `include` file
+
+Status: open
+
+Spec: `spec/language.md` §6.7, §6.8, §15.2 and `spec/modules-and-tooling.md`
+§5 name none of these four cases.
+
+Reading implemented: a method named like a field of the same type is E201;
+a method on a builtin constructor outside the prelude is E209; an intrinsic
+declaration with no implementation is a codeless error naming the intrinsic
+(`src/ct/expand_call.c`, "has no implementation"); a `missing` include file
+is E200 naming the path and every directory tried (`src/sema/modules.c`).
+
+Open: codes for the last two in particular.
+
+## SI-018. Fuel: default budget, scope and frame limit
+
+Status: open
+
+Spec: `spec/language.md` §3.2 requires a deterministic budget but fixes
+neither the number, the scope nor the call-depth limit, nor whether the
+budget belongs in the configuration hash.
+
+Reading implemented: 1,000,000 steps per outermost evaluation (an item-level
+call, a `when` condition, a constant, an `eval`), 256 nested interpreter
+frames, both in `src/ct/fuel.c`; `--fuel=N` changes the budget; neither
+number is part of the configuration hash.
+
+Open: whether the fuel limit affects reproducibility enough to be hashed.
+
+## SI-019. `cinclude` flags
+
+Status: open
+
+Spec: `spec/language.md` Q67 says the preprocessor sees the C compiler's
+flags but not which `-std=` or feature macros the C output is built with.
+
+Reading implemented: exactly the flags given by `--cc`, `--cc-flag`, `-D`,
+`-U` and `-I`, through `src/sema/cinc_pp.c` and M6's `cc_run`; the resulting
+predefined-macro set is hashed into the record's `macros` field.
+
+Open: whether the C output's own `-std=` is supposed to be included.
+
+## SI-020. `cinclude` staleness and header hashes
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §5 lists the compiler identity and the
+macro hash for a C header but not the header contents.
+
+Reading implemented: `CincRec.sha` records the header file's SHA-256 (when
+it is found through a SafeC search root) and `stale.c:cinсs_stale` compares
+root, relative path and hash (SW_CINC). Headers that the header itself
+includes are not hashed or checked.
+
+Open: whether transitively included headers belong in the hash.
+
+## SI-021. `cinclude` details: untranslated macro, `noreturn`, `static inline`, `long double`, `_Bool`
+
+Status: open
+
+Spec: `spec/language.md` Q67/Q74 name none of these mappings.
+
+Reading implemented (`src/sema/cmacro.c`, `cmap_types.c`, `cmap_decls.c`):
+naming a macro the translator refused is a codeless error naming the macro,
+its header and the libsafec wrapper; a function marked `noreturn` is a plain
+function; a `static inline` body is skipped and the function is declared; a
+`long double` makes the declaration opaque and unusable; `_Bool` maps to
+`bool`.
+
+Open: codes and mappings still need normative text.
+
+## SI-022. Names of private items in the interface
+
+Status: open
+
+Spec: the interface format (`spec/modules-and-tooling.md` §2.1) does not
+mention private names.
+
+Reading implemented: `@decls` carries `(hidden NAME KIND)` records for
+private top-level items, needed only to tell E204 from E200 across units.
+The record layout (`sci_write.c`, `exports.c`) is an implementation detail.
+
+Open: whether the format must keep them at all.
+
+## SI-023. `test` items
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §5 says a test item is compiled only in
+test mode and never appears in an interface.
+
+Reading implemented: `HirUnit.test_mode` (from `--test-mode`), `DK_TEST`
+defs are recorded in the unit's HIR and dropped from `.sci` by
+`sci_write.c`'s declaration filter; `--test-mode` is a key of the
+configuration hash (`@config` "(test yes|no)").
+
+Open: nothing; recorded so the reading is fixed.
+
+## SI-024. A module qualifier used as a value
+
+Status: open
+
+Spec: `spec/language.md` §6.2 does not say what `io` alone means.
+
+Reading implemented: E200 "module `io` is not a value".
+
+Open: whether E200 is the intended code.
+
+## SI-025. Layout of tagged enums, closures and trait objects in compile-time `sizeof`
+
+Status: resolved by review R2
+
+Spec: `spec/language.md` §3.2 requires compile-time `sizeof`/`alignof` to
+match the emitted layout, and `spec/lib/meta.md` does not say how the
+compile-time evaluator knows it.
+
+Reading implemented: M2e runs after M6a and `src/ct/hir_layout.c` uses M6's
+`layout_type` (through `src/sema/layout_ops.h`) for every type, so the
+compile-time layout is the emitted one.
+
+## SI-026. `when` inside `fn @` bodies
+
+Status: open
+
+Spec: `spec/language.md` §3.4 says the untaken branch is not parsed;
+`spec/lib/meta.md` §5.8 uses `when` on an interpreter local.
+
+Reading implemented: `src/ct/expand_when.c:ct_when_branch` evaluates the
+condition when the `when` is processed during the build (item, statement and
+expression positions), selects the taken branch, and that branch alone is
+resolved; the untaken branch is not resolved. Two limits differ from the
+plan's wording: M1's parser parses both branches eagerly (so the untaken
+branch is an AST block, not kept as tokens), and a condition that depends on
+a `fn @` parameter is E511 "has no compile-time value" because the body is
+expanded before the interpreter binds the parameter. There is no cache per
+`(when, side)`.
+
+Open: whether the spec wants lazy token-level parsing and postponed
+evaluation of a `when` on an interpreter local.
+
+## SI-027. Visibility judged by which unit
+
+Status: open
+
+Spec: `spec/lib/meta.md` §5.2 says `fields_of` returns private fields "in the
+unit that declares `T`".
+
+Reading implemented: for a macro defined in unit A and expanded in unit B,
+the unit judged is unit B, the unit whose output holds the expansion
+(`src/ct/meta_types.c`).
+
+Open: the spec sentence does not distinguish the two units.
+
+## SI-028. Prelude ownership
+
+Status: resolved by the reconcile
+
+Spec: `spec/language.md` §13.1 lists the prelude names but no ownership of
+the prelude files by milestone.
+
+Reading implemented: M2 writes the declaration skeletons `prelude/core.sc`
+and `std/meta.sc`, `std/target.sc` (and the other prelude files `prelude_load`
+in `src/sema/prelude.c` already lists); M4 edits `core.sc` and writes the
+remaining prelude units.
+
+## SI-029. Derived contracts in the interface
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §2.1 says contracts are part of
+signatures; propositions are M7 (`spec/rules.md`).
+
+Reading implemented: contracts are kept on the AST (`NK_FN`'s `list2`) and
+requirement operations keep them as opaque HIR (`src/sema/reqs.h`); the M2
+`.sci` records signatures (params and result) only and do not yet write a
+`(contracts …)` field.
+
+Open: the record shape for contracts and whether M2 or M7 writes it.
+
+## SI-030. `file()` root
+
+Status: open
+
+Spec: `spec/language.md` Q153 says `file()` is "the path relative to its
+search root (project root or the `-I` directory it came through), `/`
+separators, never absolute", and the search-root sentence for a file in
+another unit's quote is not explicit.
+
+Reading implemented: `src/ct/ct_builtin.c:bi_file` returns the path the
+`SrcMap` recorded for the file holding the call: for the main file the path
+given on the command line, for an imported unit the path found by
+`modules_find` (`m->path`, not relativised to the search root). For the main
+file given on the command line that makes the root the directory of that
+file. `m->rel` (the root-relative path used by the interface and
+`--dump-sci`) is recorded beside it and is the value a later change would
+return.
+
+Open: whether `file()` must return `m->rel` instead of the SrcMap path.
+
+## SI-031. Interface location
+
+Status: open
+
+Spec: `spec/modules-and-tooling.md` §5 calls `FILE.sci` conventional but a
+read-only toolchain `std` directory cannot hold them.
+
+Reading implemented: `--sci-dir` writes every interface below one directory
+(a relative value is anchored to the working directory at parse time and may
+not climb out of it); the default is beside the source root
+(`build_order.c:iface_path_for`).
+
+Open: whether the spec names the default directory.
+
+## SI-032. Diagnostic notes
+
+Status: resolved by the reconcile
+
+Spec: `spec/modules-and-tooling.md` §3 gives a `notes` array but not how a
+note stays attached to its error when diagnostics are sorted.
+
+Reading implemented: M0b's `diag_note(d, id, pos, fmt, ...)` attaches each
+note to its error's `DiagId`, so sorting never detaches it.
+
+## SI-033. Unknown `.sci` version
+
+Status: decided 2026-12-15 (user, review R2-4)
+
+Spec: `spec/modules-and-tooling.md` §5 says an interface with an unknown
+version is rebuilt; it does not say whether an unreadable file is an error.
+
+Reading implemented: an unknown or newer version is stale and rebuilt from
+source (`stale.c` SW_VERSION); exit 2 only when the source is missing or the
+file is malformed.
+
+## SI-034. Compiler-provided units found through `-I`
+
+Status: decided 2026-12-15 (user, review R2-3)
+
+Spec: `spec/modules-and-tooling.md` §5 lists the compiler-provided units but
+not what a copy of the same name found elsewhere is.
+
+Reading implemented: only the toolchain copies of `prelude/*`, `std/meta`,
+`std/target` and `std/setjmp` are compiler-provided (`modules.c`
+`m->provided = f->sys` and `unit_is_compiler_provided`); any other copy found
+through `-I` or the project directory is an ordinary unit, and intrinsic
+declarations in it are E116.
+
+## SI-035. Q119 and Q179
+
+Status: decided 2026-12-15 (user, review R2-8)
+
+Spec: `spec/language.md` §3.2, Q119 and Q179 do not say which component owns
+float constant folding and the integer `min_value`/`max_value` folds.
+
+Reading implemented: M2 owns both: `src/ct/fold_float.c:ct_fold_float` (not
+the interpreter) for Q119, and `src/ct/interp_expr.c`'s `T.min_value()` /
+`T.max_value()` fold (for `i*`, `u*`, `isize`, `usize`) for Q179.
+
+## SI-036. `std/setjmp.sc`
+
+Status: decided 2026-12-15 (user, review R2-10)
+
+Spec: `spec/modules-and-tooling.md` §5 names `std/setjmp` a compiler-provided
+unit but no milestone owns writing it.
+
+Reading implemented: M6 writes and lowers `std/setjmp.sc`; M2 only treats it
+as compiler-provided (`unit_is_compiler_provided`), and the file does not
+exist yet.
+
+## SI-037. E310
+
+Status: open
+
+Spec: `spec/language.md` §15.2 defines E310 but no section says which errors
+use it.
+
+Reading implemented: M2's `src/ct/expand_call.c` raises E310 for a
+compile-time call whose syntax result has the wrong kind for its position
+(e.g. an `expr` result in item position); E605 stays for quote and splice
+categories.
+
+Open: whether a syntax-result category mismatch should stay distinct from
+E605.
