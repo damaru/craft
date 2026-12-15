@@ -97,8 +97,10 @@ static void publish_untr(Sema *s, const CIncUntrSet *set, CincResult *out) {
 
 /* The names an unqualified import may not bring into scope: the check
    hir_build_item.c's declare() makes for a hand-written foreign declaration
-   (E209), plus the names the loaded prelude scope declares. */
-static bool prelude_name(Sema *s, Sym name) {
+   (E209), plus the names the loaded prelude scope declares.  Exported for
+   the resolver (M2g g01), which applies the same partition to the rows of
+   the compiler-provided C99 table. */
+bool cinclude_prelude_name(Sema *s, Sym name) {
     ReservedClass r;
     HirDef *pre;
 
@@ -150,6 +152,35 @@ static void defs_push(Sema *s, HirDefs *ds, HirDef *d) {
     ds->v = v;
 }
 
+/* The preprocessor options common to every cinclude run: the configured C
+   compiler, its target C flags and the -I/-D/-U the user gave (Q67, Q158). */
+static void cinc_opts(const TargetCfg *cfg_in, TargetCfg *local_cfg, const SemaOpts *o,
+                      const TargetCfg **cfg, CPPOpts *po) {
+    if (cfg_in)
+        *cfg = cfg_in;
+    else {
+        tcfg_host(local_cfg);
+        *cfg = local_cfg;
+    }
+    memset(po, 0, sizeof *po);
+    po->cc = (o && o->cc && *o->cc) ? o->cc : "cc";
+    if (o) {
+        po->incdirs = o->incdirs;
+        po->nincdirs = o->nincdirs;
+        po->defs = o->defs;
+        po->ndefs = o->ndefs;
+        po->undefs = o->undefs;
+        po->nundefs = o->nundefs;
+        if (o->ncflags) {
+            po->cflags = o->cflags;
+            po->ncflags = o->ncflags;
+        } else if (o->tcfg) {
+            po->cflags = (const char **)o->tcfg->cflags;
+            po->ncflags = o->tcfg->ncflags;
+        }
+    }
+}
+
 int cinclude_translate_full(Sema *s, const char *real, const char *name, bool quoted,
                             const SemaOpts *o, CincResult *out, CIncUntrSet *untr,
                             Pos at) {
@@ -183,29 +214,7 @@ int cinclude_translate_full(Sema *s, const char *real, const char *name, bool qu
        without loading the units, leaving the scope created but empty. */
     (void)prelude_load(s);
 
-    if (o && o->tcfg)
-        cfg = o->tcfg;
-    else {
-        tcfg_host(&local_cfg);
-        cfg = &local_cfg;
-    }
-    memset(&po, 0, sizeof po);
-    po.cc = (o && o->cc && *o->cc) ? o->cc : "cc";
-    if (o) {
-        po.incdirs = o->incdirs;
-        po.nincdirs = o->nincdirs;
-        po.defs = o->defs;
-        po.ndefs = o->ndefs;
-        po.undefs = o->undefs;
-        po.nundefs = o->nundefs;
-        if (o->ncflags) {
-            po.cflags = o->cflags;
-            po.ncflags = o->ncflags;
-        } else if (o->tcfg) {
-            po.cflags = (const char **)o->tcfg->cflags;
-            po.ncflags = o->tcfg->ncflags;
-        }
-    }
+    cinc_opts(o ? o->tcfg : NULL, &local_cfg, o, &cfg, &po);
     /* A quoted include is named by its canonical path, so the temporary file
        cinc_decls writes resolves against the header's own directory and not
        against $TMPDIR. */
@@ -272,7 +281,7 @@ int cinclude_translate_full(Sema *s, const char *real, const char *name, bool qu
 
         if (!d)
             continue;
-        if (prelude_name(s, d->name))
+        if (cinclude_prelude_name(s, d->name))
             defs_push(s, &out->skipped_prelude, d);
         else
             defs_push(s, &out->defs, d);
@@ -297,6 +306,59 @@ int cinclude_translate(Sema *s, const char *real, const char *name, bool quoted,
         cinc_untr_free(&untr);
         return rc;
     }
+}
+
+/* The macro-set hash of a header the C99 table answers (M2g g01, Q158): no
+   translation runs, but the interface still records the predefined-macro
+   state the include depends on.  A preprocessor that cannot run leaves the
+   hash empty and raises no diagnostic — the table path does not need a C
+   compiler. */
+int cinclude_macro_hash(Sema *s, const SemaOpts *o, char out[65], const char **cc_id) {
+    TargetCfg local_cfg;
+    const TargetCfg *cfg;
+    CPPOpts po;
+    char err[256];
+
+    if (out)
+        out[0] = 0;
+    if (cc_id)
+        *cc_id = NULL;
+    if (!s)
+        return 1;
+    cinc_opts(o ? o->tcfg : NULL, &local_cfg, o, &cfg, &po);
+    (void)cfg;
+    err[0] = 0;
+    if (cinc_macro_hash(&po, out, err, sizeof err) != CPP_OK) {
+        if (out)
+            out[0] = 0;
+        return 1;
+    }
+    if (cc_id)
+        *cc_id = cc_identity(s, o, po.cc);
+    return 0;
+}
+
+bool cinclude_xlate_untranslated(const CincXlate *x, Sym name, const char **hdr, bool *macro) {
+    if (!x || !name)
+        return false;
+    for (uint32_t k = 0; k < x->nuntr; k++)
+        if (x->untr[k].name == name) {
+            if (hdr)
+                *hdr = x->untr[k].hdr;
+            if (macro)
+                *macro = x->untr[k].macro;
+            return true;
+        }
+    return false;
+}
+
+bool cinclude_untranslated(const HirUnit *u, Sym name, const char **hdr, bool *macro) {
+    if (!u || !name)
+        return false;
+    for (uint32_t i = 0; i < u->ncinx; i++)
+        if (cinclude_xlate_untranslated(&u->cinx[i], name, hdr, macro))
+            return true;
+    return false;
 }
 
 /* --------------------------------------------------------- the CincRec */
