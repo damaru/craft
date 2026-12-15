@@ -252,9 +252,15 @@ mode_exec() {
         fi
         ;;
     run)
+        # The generated C and objects go to this test's own build directory:
+        # run.sh backgrounds every test, so the default "build" in the
+        # repository root is shared and two tests whose units share a
+        # basename (main.sc, dep.sc) overwrite each other's C between
+        # emission and compilation.
         me_log "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
-            -o "$me_tmp/prog"
+            --build-dir "$me_tmp/build" -o "$me_tmp/prog"
         "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
+            --build-dir "$me_tmp/build" \
             -o "$me_tmp/prog" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
         printf '%d\n' "$me_rc" > "$me_tmp/c.rc"

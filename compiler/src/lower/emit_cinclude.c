@@ -135,16 +135,20 @@ bool emit_cinclude(EmitCx *cx, const HirUnit *u) {
     for (uint32_t i = 0; i < u->ncincs; i++) {
         const CincRec *r = &recs[i];
 
-        if (!r->name) {
+        if (!r->name || !r->name[0]) {
             set_err(cx, "E600-slice: cinclude has no header name");
             return false;
         }
-        if (!cinc_header_supported(cx->sema, r->name)) {
-            set_err(cx, "E600-slice: cinclude of '%s' is not supported yet", r->name);
-            return false;
-        }
+        /* Q65: the output #includes every cinclude'd header, in the same
+           form and order the source wrote it.  The header supplies the C
+           declarations of the names it declares, and a header found through
+           -I or beside the unit is no less emittable than a C99 table
+           header; the build passes the -I directories to the C compiler
+           (ISS-664). */
         cw_include(cx->w, r->name, !r->quoted);
     }
+    /* note_omissions walks the C99 table's declarations by their `// header:`
+       comment, so it only has a verdict for a table header. */
     for (uint32_t i = 0; i < u->ncincs; i++)
         if (recs[i].name && cinc_header_supported(cx->sema, recs[i].name))
             note_omissions(cx, recs[i].name);

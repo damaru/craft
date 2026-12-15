@@ -191,6 +191,9 @@ static int test_main_slice(void) {
     return 0;
 }
 
+/* ISS-664: a header that is not in the C99 table is still emitted as the
+   `#include` the source wrote, in the same form and order (Q65).  Only a
+   record with no header name is un-emittable. */
 static int test_unwhitelisted(void) {
     static const char *src =
         "use bad = cinclude(\"unistd.h\");\n"
@@ -200,6 +203,7 @@ static int test_unwhitelisted(void) {
     HirUnit *u;
     Cw *w;
     EmitCx cx;
+    char *out;
 
     memset(&o, 0, sizeof o);
     o.plugins = &typeck_plugin;
@@ -218,9 +222,13 @@ static int test_unwhitelisted(void) {
     CHECK_EQ_INT(unit_process(s, u), 0);
     CHECK_EQ_INT(sema_check_unit(s, u), 0);
     cx = make_cx(s, u, &w);
-    CHECK(!emit_cinclude(&cx, u));
-    CHECK_EQ_STR(cx.err,
-                 "E600-slice: cinclude of 'unistd.h' is not supported yet");
+    CHECK(emit_cinclude(&cx, u));
+    out = render(w);
+    CHECK(out != NULL);
+    if (out) {
+        CHECK(strstr(out, "#include \"unistd.h\"\n") != NULL);
+        free(out);
+    }
     sema_free(s);
     return 0;
 }

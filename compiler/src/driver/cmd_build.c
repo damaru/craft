@@ -423,7 +423,7 @@ static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
                          const char *incdir, const char *archive,
                          const char *out) {
     const char *cc = build_cc(o);
-    size_t base = 8 + o->ncc_flags;
+    size_t base = 8 + o->ncc_flags + 2 * o->nincdirs;
 
     for (uint32_t u = 0; u < n; u++) {
         size_t cap = base + 6;
@@ -441,6 +441,12 @@ static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
         argv[k++] = "-Wno-unknown-pragmas";
         for (size_t i = 0; i < o->ncc_flags; i++)
             argv[k++] = (char *)o->cc_flags[i];
+        /* Q65/Q67: the C compiler must find a cinclude'd header with the
+           same -I directories the SafeC search used (ISS-664). */
+        for (size_t i = 0; i < o->nincdirs; i++) {
+            argv[k++] = "-I";
+            argv[k++] = (char *)o->incdirs[i];
+        }
         argv[k++] = "-I";
         argv[k++] = (char *)incdir;
         argv[k++] = "-c";
@@ -483,6 +489,10 @@ static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
         argv[k++] = "-Wno-unknown-pragmas";
         for (size_t i = 0; i < o->ncc_flags; i++)
             argv[k++] = (char *)o->cc_flags[i];
+        for (size_t i = 0; i < o->nincdirs; i++) {
+            argv[k++] = "-I";
+            argv[k++] = (char *)o->incdirs[i];
+        }
         argv[k++] = "-I";
         argv[k++] = (char *)incdir;
         for (uint32_t u = 0; u < n; u++)
@@ -753,9 +763,10 @@ int cmd_build(Session *s) {
     {
         const char *cc = build_cc(o);
         char *name = unit_name(o->files[0]);
-        /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I,
-           incdir, cpath, archive, --ld-flag values, -o, out, NULL */
-        size_t n = 14 + o->ncc_flags + o->nld_flags;
+        /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I
+           incdirs (2 per -I), -I, incdir, cpath, archive, --ld-flag values,
+           -o, out, NULL */
+        size_t n = 14 + o->ncc_flags + o->nld_flags + 2 * o->nincdirs;
         char **argv = xcalloc(n, sizeof *argv);
         CcRun r;
         size_t k = 0;
@@ -773,6 +784,12 @@ int cmd_build(Session *s) {
         argv[k++] = "-Wno-unknown-pragmas";
         for (size_t i = 0; i < o->ncc_flags; i++)
             argv[k++] = (char *)o->cc_flags[i];
+        /* Q65/Q67: the C compiler needs the same -I directories cinclude
+           searched (ISS-664). */
+        for (size_t i = 0; i < o->nincdirs; i++) {
+            argv[k++] = "-I";
+            argv[k++] = (char *)o->incdirs[i];
+        }
         argv[k++] = "-I";
         argv[k++] = incdir;
         argv[k++] = cpath;
