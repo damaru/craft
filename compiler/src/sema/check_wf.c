@@ -15,10 +15,10 @@
    Requirement 14) - the E505 carries the "restate the constraint" hint,
    because an implied bound of S holds only inside S's own methods and in
    satisfactions whose first argument is S(params) (Q156).  A holder type
-   propagates the constraint through its fields: `wf_check_unit` queues the
+   propagates the constraint through its fields: `wf_check_unit` checks the
    fields and variant payloads of every declaration in the unit with the
-   declaration's own environment, and the caller drains them with `wf_drain`
-   after collection (Key decision 7).
+   declaration's own environment, and `wf_note`/`wf_drain` are the queued
+   form for expression sites and bodies after collection (Key decision 7).
 
    An instantiation of a generic union is additionally checked against the
    untagged-union field rules of generics.md §3; a violating field is E505

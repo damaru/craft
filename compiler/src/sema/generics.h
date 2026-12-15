@@ -197,10 +197,11 @@ void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *wha
 uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *methods, uint32_t n);   /* E321 */
 
 /* M4b B07 (check_wf.c): declaration-level well-formedness.  `wf_check_unit`
-   queues the fields and variant payloads of every declaration of the unit
-   with the declaration's own environment (propagation through fields, Q156);
-   `wf_drain` reports the queued entries.  `wf_union_field_violation` returns
-   the reason a type is not allowed as an untagged union field, or NULL. */
+   checks the fields and variant payloads of every declaration of the unit
+   with the declaration's own environment (propagation through fields, Q156)
+   and returns the errors added; `wf_note`/`wf_drain` are the queued form for
+   body checks.  `wf_union_field_violation` returns the reason a type is not
+   allowed as an untagged union field, or NULL. */
 uint32_t wf_check_unit(GenCtx *g, Unit u);
 const char *wf_union_field_violation(GenCtx *g, const Type *t);
 
