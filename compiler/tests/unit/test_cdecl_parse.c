@@ -896,6 +896,45 @@ static void test_error_typedef(void) {
     parsed_free(&ps);
 }
 
+/* ISS-214: an unknown type name in specifier position is not implicit int.
+   `typedef notatype foo;` was read as the confident declaration
+   `typedef int notatype` (notatype taken as the declarator under the C89
+   implicit-int rule) with only a trailing recovery skip.  C11 removed
+   implicit int, so the unknown name is a named CSK_UNKNOWN_TYPE skip and no
+   declaration is made.  A bare `static other;` is refused the same way. */
+static void test_no_implicit_int(void) {
+    Parsed ps = parse("typedef notatype foo; static other; int after(int x);");
+    Sym notatype = sym_of(&ps, "notatype");
+    Sym other = sym_of(&ps, "other");
+    bool named_notatype = false, named_other = false;
+    uint32_t i;
+    CDecl *d;
+
+    CHECK(find_decl(&ps, "notatype") == NULL);
+    CHECK(find_decl(&ps, "foo") == NULL);
+    CHECK(find_decl(&ps, "other") == NULL);
+    for (d = ps.u->decls; d; d = d->next)
+        CHECK(d->kind != CD_TYPEDEF);
+    d = find_decl(&ps, "after");
+    CHECK(d && d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC);
+    CHECK(d && d->ty && d->ty->nparams == 1 && d->ty->params[0].ty &&
+          d->ty->params[0].ty->kind == CTY_INT);
+
+    for (i = 0; i < ps.u->nskips; i++) {
+        const CSkip *sk = &ps.u->skips[i];
+
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == notatype && sk->reason &&
+            strstr(sk->reason, "implicit int"))
+            named_notatype = true;
+        if (sk->kind == CSK_UNKNOWN_TYPE && sk->name == other && sk->reason &&
+            strstr(sk->reason, "implicit int"))
+            named_other = true;
+    }
+    CHECK(named_notatype);
+    CHECK(named_other);
+    parsed_free(&ps);
+}
+
 /* F8 (ISS-209): a qualified typedef keeps its name.  `const __sigset_t *`
    must stay a pointer to the typedef, not to the anonymous struct the typedef
    named; the unqualified name always did (fd_set), and resolving in
@@ -1031,6 +1070,7 @@ int main(void) {
     test_extension_member();
     test_qualified_typedef();
     test_error_typedef();
+    test_no_implicit_int();
     test_array_parameter();
     test_mode_attribute();
     test_array_bounds();

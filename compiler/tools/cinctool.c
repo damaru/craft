@@ -608,9 +608,8 @@ static uint64_t now_ms(void) {
 int main(int argc, char **argv) {
     const char *file_arg = NULL;
     const char **incs, **defs, **undefs, **names;
-    uint32_t ninc = 0, ndef = 0, nundef = 0, nnames = 0;
+    uint32_t ninc = 0, ndef = 0, nundef = 0, nnames = 0, capnames = 0;
     const char *cc = NULL;
-    char *names_dup = NULL;
     bool dump_text = false, no_macros = false;
     char *header = NULL, *keep_dir = NULL;
     const char *dir = NULL;
@@ -637,7 +636,10 @@ int main(int argc, char **argv) {
     incs = xcalloc((size_t)argc, sizeof *incs);
     defs = xcalloc((size_t)argc, sizeof *defs);
     undefs = xcalloc((size_t)argc, sizeof *undefs);
-    names = xcalloc((size_t)argc, sizeof *names);
+    /* incs/defs/undefs take at most one slot per argv element, so argc slots
+       are an upper bound.  A single --names=a,b holds any number of names,
+       so its list grows with the tokens it yields, not with argc. */
+    names = NULL;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -673,13 +675,27 @@ int main(int argc, char **argv) {
         } else if (strncmp(a, "--cc=", 5) == 0) {
             cc = a + 5;
         } else if (strncmp(a, "--names=", 8) == 0) {
-            char *tok, *save = NULL;
+            const char *q = a + 8;
 
-            names_dup = xmalloc(strlen(a + 8) + 1);
-            strcpy(names_dup, a + 8);
-            for (tok = strtok_r(names_dup, ",", &save); tok;
-                 tok = strtok_r(NULL, ",", &save))
-                names[nnames++] = tok;
+            while (*q) {
+                const char *end = strchr(q, ',');
+                size_t len = end ? (size_t)(end - q) : strlen(q);
+
+                if (len) {
+                    char *copy = xmalloc(len + 1);
+
+                    memcpy(copy, q, len);
+                    copy[len] = 0;
+                    if (nnames == capnames) {
+                        capnames = capnames ? capnames * 2 : 8;
+                        names = xrealloc(names, capnames * sizeof *names);
+                    }
+                    names[nnames++] = copy;
+                }
+                if (!end)
+                    break;
+                q = end + 1;
+            }
         } else if (a[0] == '-' && a[1]) {
             fprintf(stderr, "cinctool: unknown option %s\n", a);
             usage();
@@ -1051,11 +1067,12 @@ out_full:
     free(header);
     free(keep_dir);
 out_args:
+    for (uint32_t i = 0; i < nnames; i++)
+        free((char *)names[i]);
     free(incs);
     free(defs);
     free(undefs);
     free(names);
-    free(names_dup);
     fflush(stdout);
     return rc;
 }
