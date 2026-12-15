@@ -12,12 +12,14 @@
 #include "inject.h"
 #include "options.h"
 #include "sema/fsutil.h"
+#include "sema/cinclude.h"
 #include "sema/interface.h"
 #include "sema/prelude.h"
 #include "sema/resolve.h"
 #include "sema/sema.h"
 #include "sema/tcfg.h"
 #include "session.h"
+#include "ct/embed.h"
 
 /* build_order.c's atomic interface writer (ISS-203).  interface.h is not
    edited in this change, so the helper is declared here. */
@@ -79,6 +81,88 @@ static int apply_injects(Sema *sema, const Options *o, HirUnit *u) {
     return 0;
 }
 
+/* The root kind of a cinclude record, in the same words the interface
+   record writes (sci_write.c:cinc_rec): 0 the unit's directory, 1 an `-I`
+   directory, 2 the std directory, -1 a header only the C compiler finds. */
+static const char *cinc_root_name(int kind) {
+    switch (kind) {
+    case 0: return "file";
+    case 1: return "include";
+    case 2: return "std";
+    case -1: return "cc";
+    default: return "include";
+    }
+}
+
+/* `--dump-cinclude`: one line per cinclude record in source order, the same
+   fields the `.sci` `@cincs` section records (never an absolute path, never
+   the header bytes).  Mirrors cmd_check.c's dump so the bare flag (routed to
+   `check` by main.c) and an explicit `compile --dump-cinclude` agree. */
+static void dump_cinclude(const HirUnit *u) {
+    if (!u)
+        return;
+    for (uint32_t i = 0; i < u->ncincs; i++) {
+        const CincRec *r = &u->cincs[i];
+
+        printf("cinclude %s %s root=%s rel=%s sha=%s macros=%s\n",
+               r->name ? r->name : "?", r->quoted ? "quoted" : "bare",
+               cinc_root_name(r->root_kind), r->rel ? r->rel : "",
+               r->sha, r->macros);
+    }
+}
+
+/* The M2 slice of the build report (`--report`): the embedded files and the
+   included C headers of the unit, with their resolved root, path relative to
+   that root and SHA-256 — no absolute path and never the embedded bytes.
+   M6's report.c (compiler-m6-emit-build.md d23) owns the full build report;
+   until it exists this is what `compile --report` writes.  `root` for an
+   embed is the index EmbedRec uses (0 the unit's directory, 1..n the `-I`
+   directories, then the --embed-allow entries). */
+static void write_unit_report(FILE *out, const HirUnit *u) {
+    uint32_t i;
+
+    if (!u)
+        return;
+    for (i = 0; i < u->nembeds; i++) {
+        const EmbedRec *e = &u->embeds[i];
+
+        fprintf(out, "embed %s root=%d len=%llu sha256=%s\n",
+                e->rel ? e->rel : "", e->root_kind,
+                (unsigned long long)e->len, e->sha);
+    }
+    for (i = 0; i < u->ncincs; i++) {
+        const CincRec *r = &u->cincs[i];
+
+        fprintf(out, "header %s %s root=%s rel=%s sha256=%s macros=%s\n",
+                r->name ? r->name : "?", r->quoted ? "quoted" : "bare",
+                cinc_root_name(r->root_kind), r->rel ? r->rel : "",
+                r->sha, r->macros);
+    }
+}
+
+/* Writes the lines above to `--report=FILE` when a file was named, else to
+   stdout.  Nothing is written when neither `--report` nor a file was asked
+   for, and a file that cannot be opened is a reported I/O failure, not a
+   crash.  Returns 0, or 2 after printing the reason. */
+static int write_report(const Options *o, const HirUnit *u) {
+    FILE *out;
+
+    if (!o->report && !o->report_file)
+        return 0;
+    if (!o->report_file) {
+        write_unit_report(stdout, u);
+        return 0;
+    }
+    out = fopen(o->report_file, "w");
+    if (!out) {
+        fprintf(stderr, "safec: error: cannot write %s\n", o->report_file);
+        return 2;
+    }
+    write_unit_report(out, u);
+    fclose(out);
+    return 0;
+}
+
 int cmd_compile(Session *s) {
     const Options *o = s ? s->opt : NULL;
     SemaOpts so;
@@ -96,6 +180,17 @@ int cmd_compile(Session *s) {
     /* M1's parse-only and dump modes still belong to the stage pipeline. */
     if (o->parse_only || o->dump_ast || o->dump_tokens)
         return cmd_pipeline(s);
+
+    /* `--json` makes stdout one NDJSON stream; the build report and the
+       dump below are plain text on stdout, so writing them together would
+       break every reader of the stream (the same rule as cmd_check). */
+    if (o->json && ((o->report && !o->report_file) || o->dump_cinclude)) {
+        fprintf(stderr,
+                "safec: error: %s writes plain text to stdout and cannot be used "
+                "with --json\n",
+                o->dump_cinclude ? "--dump-cinclude" : "--report");
+        return 2;
+    }
 
     if (cmd_target_cfg(o, &tcfg) != 0)
         return 2;
@@ -184,6 +279,15 @@ int cmd_compile(Session *s) {
         }
     } else if (rc == 0 && u->mod) {
         rc = write_interface(sema, u->mod);
+    }
+    if (o->dump_cinclude)
+        dump_cinclude(u);
+    /* a report file that cannot be written is an I/O failure (exit 2) */
+    if (rc == 0) {
+        int rrc = write_report(o, u);
+
+        if (rrc)
+            rc = rrc;
     }
 
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);

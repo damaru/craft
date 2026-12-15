@@ -1,3 +1,4 @@
+// q: Q2
 // The reference side of the -I pair: std/meta reached as a path relative to
 // this file, exactly as the other meta fixtures do it.  The twin fixture
 // ok_g_include_via_I.sc has the same text (only the include differs) and

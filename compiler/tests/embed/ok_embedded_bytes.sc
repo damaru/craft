@@ -1,4 +1,4 @@
-// q: Q168
+// q: Q168 Q145
 // flags: -I compiler/std -I std
 // A const initialised from embed() is materialised to HX_CTBYTES; the
 // compile-time evaluator must hand the bytes back rather than report

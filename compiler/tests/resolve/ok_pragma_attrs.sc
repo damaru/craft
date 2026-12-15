@@ -1,3 +1,4 @@
+// q: Q111
 pragma(inline)
 pragma(cold)
 fn f() -> i32 { return 0; }
