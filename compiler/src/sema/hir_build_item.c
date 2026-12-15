@@ -182,7 +182,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         if (!d->as.fn.body && !(d->flags & (DF_FOREIGN | DF_UNSAFE)) &&
             !(sc->unit && sc->unit->provided))
             sema_diag(s, SEV_ERROR, 116, node_pos(n), 0,
-                      "a bodiless declaration is only allowed in a compiler-provided unit");
+                      "a bodiless declaration is an intrinsic and is only allowed in a compiler-provided unit");
         d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
         return d;

@@ -553,6 +553,14 @@ const Node *p_item_body(Parser *p, bool pub) {
 
     p_check_foreign_word(p, p_peek(p));
 
+    /* E112: a surface head outside the declaration position its form allows. */
+    if (p_at_word(p, w->comptime) && !(p_peekn(p, 1)->kind == TK_KW && p_peekn(p, 1)->id == KW_FN))
+        p_fail(p, E_112, p_peek(p),
+               "'comptime' must be followed by 'fn' in a declaration: write 'comptime fn name(...)'");
+    if (p_at_word(p, w->macro) && p_peekn(p, 1)->kind != TK_IDENT &&
+        !(p_peekn(p, 1)->kind == TK_PUNCT && (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT)))
+        p_fail(p, E_112, p_peek(p),
+               "'macro' must head a declaration: write 'macro name(...) -> R { ... }'");
     if (p_peek(p)->kind == TK_SPLICE)
         return p_splice(p);
     if (p_at_kw(p, KW_FN))
