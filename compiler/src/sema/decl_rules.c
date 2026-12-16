@@ -282,11 +282,22 @@ static bool constraint_is_copy(GenCtx *g, const HirDef *d, const Node *c) {
     return true;
 }
 
+/* True when `t` is the parameter name itself: `T` parses as a one-segment
+   path (or a bare identifier, for the sugar `T: Copy`).  A mention nested in
+   another constructor's argument (`ref(T)`, `[]T`, `Option(T)`) does not make
+   `T` `Copy` (rules.md B.5, generics.md §3). */
+static bool type_node_is_param(const Node *t, Sym pname) {
+    if (!t || !pname)
+        return false;
+    if (t->kind == NK_IDENT)
+        return t->name == pname;
+    if (t->kind == NK_PATH)
+        return t->list.n == 1 && t->list.v[0] && t->list.v[0]->name == pname;
+    return false;
+}
+
 static bool constraint_copy_has_param(GenCtx *g, const HirDef *d, const Node *c,
                                       Sym pname) {
-    const Node *gen;
-    uint32_t i;
-
     if (!constraint_is_copy(g, d, c))
         return false;
     if (c->flags & NF_SUGAR) {
@@ -294,11 +305,9 @@ static bool constraint_copy_has_param(GenCtx *g, const HirDef *d, const Node *c,
 
         return lhs && lhs->name == pname;
     }
-    for (i = 0; i < c->list.n; i++)
-        if (ast_node_mentions(c->list.v[i], pname))
-            return true;
-    (void)gen;
-    return false;
+    /* `Copy(T)`: the parameter itself must be the (single) argument, not a
+       name mentioned anywhere inside an argument such as `Copy(ref(T))`. */
+    return c->list.n == 1 && type_node_is_param(c->list.v[0], pname);
 }
 
 static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
