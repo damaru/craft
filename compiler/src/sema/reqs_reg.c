@@ -25,7 +25,7 @@ struct ReqReg {
 
 /* Display spellings only; binding never reads this table (see above). */
 static const char *const prelude_req_names[PR__COUNT] = {
-    "Copy", "Zeroable", "Integer", "Drop", "Send", "Sync",
+    "Copy", "Zeroable", "Integer", "Drop", "Send", "Sync", "Plain",
     "PartialEq", "Eq", "PartialOrd", "Ord",
     "Add", "Sub", "Mul", "Div", "Rem",
     "Index", "IndexRef", "IndexMut", "IndexSet",
@@ -52,6 +52,7 @@ static uint32_t flags_for(PreludeReq k) {
     case PR_COPY:
     case PR_ZEROABLE:
     case PR_INTEGER:
+    case PR_PLAIN:
         return RQ_COMPILER_ONLY;
     case PR_SEND:
     case PR_SYNC:

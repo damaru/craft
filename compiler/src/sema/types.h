@@ -106,7 +106,7 @@ const char *tyctx_param_name(const TyCtx *tc, const void *decl, uint32_t idx);  
 /* M4 request R3: one Copy/Zeroable implementation. traits.c asks the oracle for a TY_PARAM leaf
    (answer from the where-environment of the current generic body); without an oracle a param is
    neither Copy nor Zeroable. */
-typedef enum ParamQ { PQ_COPY, PQ_ZEROABLE, PQ_NEEDS_DROP } ParamQ;
+typedef enum ParamQ { PQ_COPY, PQ_ZEROABLE, PQ_NEEDS_DROP, PQ_PLAIN } ParamQ;
 typedef bool (*ParamOracle)(void *self, const Type *param, ParamQ q);
 void tyctx_set_param_oracle(TyCtx *tc, ParamOracle f, void *self);
 Arena *tyctx_arena(const TyCtx *tc);

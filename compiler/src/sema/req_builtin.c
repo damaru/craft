@@ -69,6 +69,10 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
         return ty_is_zeroable(g->tc, t);
     case PR_INTEGER:
         return ty_is_integer_req(t);
+    case PR_PLAIN:
+        /* Plain(T) (ISS-682): no borrow, no GC handle, no `Drop` - exactly
+           the types generics.md §3 admits as untagged union fields. */
+        return wf_union_field_violation(g, t) == NULL;
     case PR_PARTIAL_EQ:
     case PR_EQ:
         return is_plain_enum(g, t);
@@ -97,6 +101,7 @@ bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t) {
     case PR_COPY:
     case PR_ZEROABLE:
     case PR_INTEGER:
+    case PR_PLAIN:
         /* The compiler is the only satisfier for every type - including a
            blanket `satisfy(T: type) Copy(T)`, which would overlap every
            answer (Requirement 10, decision R3-2). */
@@ -132,6 +137,8 @@ static bool param_oracle(void *self, const Type *param, ParamQ q) {
         return env_leaf(g, e, PR_ZEROABLE, param);
     case PQ_NEEDS_DROP:
         return !env_leaf(g, e, PR_COPY, param);
+    case PQ_PLAIN:
+        return env_leaf(g, e, PR_PLAIN, param);
     }
     return false;
 }

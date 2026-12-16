@@ -27,7 +27,7 @@
      unit_imports = the transitive closure (genh_unit_imports; modules.h's
                   unit_imports is the direct edge only)
      wk         = genh_prelude_decl: req_known_name(k) in prelude_scope, the
-                  table wk_get reads (WkId does not name all 27 PreludeReqs)
+                  table wk_get reads (WkId does not name all 28 PreludeReqs)
      unit_name  = the unit's module-relative path ("std/vec.sc", "user.sc")
 
    gen_hooks_install is B17's gen_hooks.c: it fills M3's TcGenHooks, installs

@@ -22,6 +22,8 @@ typedef bool (*TyPred)(TyCtx *tc, const Type *t);
 static bool ty_copy(TyCtx *tc, const Type *t);
 static bool ty_zeroable(TyCtx *tc, const Type *t);
 static bool ty_drop(TyCtx *tc, const Type *t);
+static bool ty_plain(TyCtx *tc, const Type *t);
+static bool gc_carry(TyCtx *tc, const Type *t);
 
 static bool fields_all(TyCtx *tc, const TyHost *h, const Type *t, TyPred pred) {
     uint32_t n;
@@ -382,6 +384,88 @@ static const Type *zero_blame(TyCtx *tc, const Type *t) {
     }
 }
 
+/* Plain(T) (ISS-682): the structural marker of the inert value types an
+   untagged union may hold - no borrow, no lifetime, no GC handle, no `Drop`
+   (hence Copy).  Every leaf is a primitive, a raw pointer or a function
+   pointer; arrays, tuples, const and vec types inherit it from their
+   elements, and an ADT is plain when it is Copy, needs no drop, is not
+   GC-carrying and all its fields (variant payloads) are plain. */
+static bool plain_fields_all(TyCtx *tc, const TyHost *h, const Type *t) {
+    uint32_t n;
+
+    if (!h->nfields || !h->field)
+        return false;
+    n = h->nfields(h->self, t);
+    for (uint32_t i = 0; i < n; i++)
+        if (!ty_plain(tc, h->field(h->self, t, i)))
+            return false;
+    return true;
+}
+
+static bool adt_plain(TyCtx *tc, const Type *t) {
+    uint32_t f = adt_flags(tc, t);
+    const TyHost *h;
+
+    if (f & (ADF_NO_COPY | ADF_HAS_DROP | ADF_OPAQUE | ADF_HELD | ADF_GC_CARRYING))
+        return false;
+    if (ty_drop(tc, t) || gc_carry(tc, t))
+        return false;
+    h = tyctx_host(tc);
+    if (!h)
+        return false;
+    if (f & ADF_ENUM) {
+        uint32_t nv = h->nvariants ? h->nvariants(h->self, t->decl) : 0;
+
+        for (uint32_t v = 0; v < nv; v++)
+            if (!variant_all(tc, h, t, v, ty_plain))
+                return false;
+        return true;
+    }
+    return plain_fields_all(tc, h, t);
+}
+
+static bool ty_plain(TyCtx *tc, const Type *t) {
+    t = ty_prune(t);
+    if (!t)
+        return false;
+    switch (t->kind) {
+    case TY_ERR:
+    case TY_PRIM:
+    case TY_PTR:
+    case TY_FN:
+    case TY_MASK:
+        return true;
+    case TY_REF:
+    case TY_MUT:
+    case TY_SLICE:
+    case TY_SLICE_MUT:
+    case TY_STR:
+    case TY_GC:
+    case TY_DYN:
+    case TY_OWN:
+    case TY_VAR:
+        return false;
+    case TY_CONST:
+    case TY_ARRAY:
+    case TY_VEC:
+        return ty_plain(tc, t->elem);
+    case TY_TUPLE:
+        for (uint32_t i = 0; i < t->n; i++)
+            if (!ty_plain(tc, t->kids[i]))
+                return false;
+        return true;
+    case TY_PARAM:
+        return param_q(tc, t, PQ_PLAIN);
+    case TY_ADT:
+        return adt_plain(tc, t);
+    case TY_COUNT:
+    default:
+        return false;
+    }
+}
+
+bool ty_is_plain(TyCtx *tc, const Type *t) { return ty_plain(tc, t); }
+
 bool ty_is_copy(TyCtx *tc, const Type *t) { return ty_copy(tc, t); }
 
 bool ty_is_zeroable(TyCtx *tc, const Type *t) { return ty_zeroable(tc, t); }
@@ -393,8 +477,6 @@ const Type *ty_zeroable_blame(TyCtx *tc, const Type *t) {
 }
 
 bool ty_needs_drop(TyCtx *tc, const Type *t) { return ty_drop(tc, t); }
-
-static bool gc_carry(TyCtx *tc, const Type *t);
 
 static bool elem_same(const Type *a, const Type *b) {
     if (a == b)

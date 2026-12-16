@@ -78,6 +78,11 @@ pub struct Cancelled { }
 // operations (Q156, Q175).
 pub requirement Copy(T: type) { }
 pub requirement Zeroable(T: type) { }
+// Plain(T) (ISS-682): the inert value types - Copy, no lifetime or borrow,
+// no GC handle, no `Drop`.  A compiler-satisfied structural requirement like
+// Copy; it is the exact set of types an untagged union may hold
+// (generics.md §3), and `Copy` is its prerequisite.
+pub requirement Plain(T: type) where Copy(T) { }
 pub requirement Integer(T: type) { }
 pub requirement Send(T: type) { }
 pub requirement Sync(T: type) { }

@@ -37,7 +37,7 @@ typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; P
 enum {
     /* (bit 1 retired: ISS-681 - determining is no longer a prelude-name flag
        but the `out` parameter shape of the requirement's signature.) */
-    RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer; plain-enum PartialEq/Eq via req_builtin */
+    RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer Plain; plain-enum PartialEq/Eq via req_builtin */
     RQ_UNIT_ONLY     = 4,                     /* Drop Deref DerefMut Send Sync: type's own unit, declared type as first argument */
     RQ_PRELUDE       = 8,
     RQ_UNSAFE_OK     = 16,                    /* Send Sync */
@@ -55,10 +55,10 @@ typedef struct Req {
 /* The prelude requirements.  Their names are the prelude declarations of the
    same spelling (req_known_name); gen_hir.h's genh_prelude_decl resolves one
    in `prelude_scope`, which is the table M2's wk_get(Sema*, WkId) reads too.
-   WkId (prelude.h) names only 18 of these 27, so GenHost.wk must not send
+   WkId (prelude.h) names only 18 of these 28, so GenHost.wk must not send
    every PreludeReq to wk_get. */
 typedef enum {
-    PR_COPY, PR_ZEROABLE, PR_INTEGER, PR_DROP, PR_SEND, PR_SYNC,
+    PR_COPY, PR_ZEROABLE, PR_INTEGER, PR_DROP, PR_SEND, PR_SYNC, PR_PLAIN,
     PR_PARTIAL_EQ, PR_EQ, PR_PARTIAL_ORD, PR_ORD,
     PR_ADD, PR_SUB, PR_MUL, PR_DIV, PR_REM,
     PR_INDEX, PR_INDEX_REF, PR_INDEX_MUT, PR_INDEX_SET,
