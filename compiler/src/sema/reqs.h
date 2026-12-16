@@ -93,8 +93,18 @@ typedef struct Sat {
 } Sat;
 const Sat *sat_get(const GenCtx *g, SatId id);
 
-/* (substituted operation signature, bound function) per binding, recorded by check_sat for M5's Q154 check. */
-typedef struct SatPair { uint32_t op; const Type *op_sig; Decl fn; Pos at; } SatPair;
+/* (substituted operation signature, bound function) per binding, recorded by
+   check_sat for M5's Q154 check.  `fn_sig` (ISS-683) is the instantiated
+   bound-function signature with its regions: M4 compares the non-lifetime
+   structure (exact `shape` equality) and decides the region-kind direction
+   rules it can (`static` outlives every region, nothing else outlives
+   `static`); `life_deferred` marks that a named/elided region pair still
+   needs M5's variance solver.  M5 enforces lifetime subsumption from
+   `(op_sig, fn_sig)` (borrow-checker.md §10.6, rules.md B.3 Q154). */
+typedef struct SatPair {
+    uint32_t op; const Type *op_sig; Decl fn; const Type *fn_sig;
+    bool life_deferred; Pos at;
+} SatPair;
 uint32_t sat_pairs(const GenCtx *g, SatId id, const SatPair **out);
 
 /* Placement (H.3, Q138). */
