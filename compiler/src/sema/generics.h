@@ -178,6 +178,7 @@ struct Env {
 typedef struct Env Env;
 Env *env_new(GenCtx *g, const Generics *gen);                                /* where + closure */
 void env_add_implied(GenCtx *g, Env *e, const Type *adt_app);                /* Q156: the where of S(params), substituted */
+void env_add_implied_type(GenCtx *g, Env *e, const Type *t);                 /* Q156 (ISS-683): every S(args...) in t, recursively */
 void env_add(GenCtx *g, Env *e, const Pred *p);                              /* adds p and its prerequisite closure */
 bool env_has(const GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
 /* The environment M3's ParamOracle answers from while a generic body is
@@ -257,7 +258,8 @@ ReqId gen_collect_req(GenCtx *g, Decl req_decl);
 /* M4b B13 (check_sat.c): the satisfaction checks (Requirement 11).  `sat_check`
    checks one collected satisfaction by id; `sat_check_unit` checks every
    satisfaction of the unit that is not imported and records their
-   (operation signature, bound function) pairs for M5 (`sat_pairs`, reqs.h).
+   (substituted operation signature, bound function signature, deferred
+   lifetime check) pairs for M5 (`sat_pairs`, reqs.h; ISS-683).
    B18 calls `sat_check_unit` after satisfaction coherence and the declaration
    rules, before `wf_drain` and the bodies. */
 uint32_t sat_check(GenCtx *g, SatId id);
@@ -297,8 +299,11 @@ uint32_t decl_rules_unit(GenCtx *g, Unit u);
    `gen_body_env` builds the `Env` of one definition: its `where` predicates
    and their prerequisite closure (`env_new`), plus the implied bounds of
    S(params) when the definition is a method of `S` (the `where` of S's head
-   application, substituted with the method's leading `nhead` parameters) or a
-   satisfaction whose first argument is `S(params)` (`env_add_implied`, Q156).
+   application, substituted with the method's leading `nhead` parameters), a
+   satisfaction whose first argument is `S(params)`, or - ISS-683 - any
+   function or method whose parameter or return types mention `S(args...)`
+   anywhere, recursively through type arguments (the `where` of every such
+   application, `env_add_implied_type`, Q156).
    `env_of` is the same environment (the accessor declared above).
    `gen_check_body` checks one generic definition's body once, with that
    environment installed through `tc_set_genv` (and `gen_set_env`), through

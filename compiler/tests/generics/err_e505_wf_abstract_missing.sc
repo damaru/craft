@@ -1,11 +1,13 @@
-// expect: E505 line 7
+// expect: E505 line 9
 // q: Q156
-// An abstract use of `Cell(T)` without `Copy(T)` in scope is E505 with the
-// hint to restate the constraint.
+// Implied bounds come only from a function's parameter and return types
+// (ISS-683): a `Cell(T)` written only in the body, when the signature never
+// mentions it, still needs `Copy(T)` in the `where` clause.
 struct Cell(T: type) where Copy(T) { v: T }
 
-fn bad(T: type, v: T) -> Cell(T) {
-    unreachable();
+fn bad(T: type, v: T) -> T {
+    const c: Cell(T) = Cell(T) { v: v };
+    return v;
 }
 
 fn main() -> i32 {

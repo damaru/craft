@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sema/collect.h"
 #include "sema/gen_hir.h"
 
 /* M4b B15: the bodies of generic definitions (Requirement 14, Requirement 16,
@@ -18,13 +19,16 @@
 
      - the definition's own `where` predicates and their prerequisite closure
        (`env_new`: `Hash(K)` implies `Eq(K)` and `PartialEq(K)`), and
-     - the **implied bounds** of the type whose own definition this is (Q156):
-       for a method of `S`, the `where` clause of `S(head parameters)`
-       substituted with the method's leading `nhead` parameters; for a
-       satisfaction whose first argument is `S(params)`, the `where` of that
-       first argument (`env_add_implied`).  Implied bounds hold only there; an
-       arbitrary generic function that names `S(T)` restates `S`'s constraint
-       (B07's E505 says so).
+    - the **implied bounds** of the type whose own definition this is (Q156):
+      for a method of `S`, the `where` clause of `S(head parameters)`
+      substituted with the method's leading `nhead` parameters; for a
+      satisfaction whose first argument is `S(params)`, the `where` of that
+      first argument (`env_add_implied`); and - ISS-683 - every type
+      constructor application `S(args...)` in a function's or method's
+      parameter or return types, recursively through type arguments and the
+      constructors that wrap them (`env_add_implied_type`), so a generic
+      function that merely accepts `&Map(K, i32)` gets `Hash(K)` and `Eq(K)`
+      without restating them.
 
    `gen_check_body` installs that environment (`tc_set_genv` for M3, whose
    SatHost and ParamOracle read it through `tc_genv`, and `gen_set_env` for
@@ -124,6 +128,101 @@ static void add_method_implied(GenCtx *g, Env *e, const HirDef *hd,
     env_add_implied(g, e, app);
 }
 
+/* The CollectPK mapping a declaration's parameter declarations (M3's key) to
+   (declaration, index in its M4 `Generics`): the HirGenerics parameters
+   first, then the type/const/lifetime parameters written in the function's
+   own parameter list.  Built the same way collect_gen.c builds the
+   `Generics` (check_sat.c's fn_pk is the same table). */
+static uint32_t fn_pk(GenCtx *g, const HirDef *fd, const CollectPK **out) {
+    const HirGenerics *hg = genh_gen(fd);
+    uint32_t n, no = 0, i, k = 0;
+    CollectPK *pk;
+
+    *out = NULL;
+    if (!fd)
+        return 0;
+    n = hg ? hg->params.n : 0;
+    if (fd->kind == DK_FN || fd->kind == DK_CTFN || fd->kind == DK_METHOD ||
+        fd->kind == DK_FOREIGN_FN) {
+        for (i = 0; i < fd->as.fn.params.n; i++) {
+            DefKind dk = fd->as.fn.params.v[i] ? fd->as.fn.params.v[i]->kind : DK_NONE;
+
+            if (dk == DK_TPARAM || dk == DK_CPARAM || dk == DK_LPARAM)
+                no++;
+        }
+    }
+    if (!n && !no)
+        return 0;
+    pk = arena_alloc(g->ar, (size_t)(n + no) * sizeof *pk);
+    for (i = 0; i < n; i++) {
+        pk[k].def = hg->params.v[i];
+        pk[k].owner = genh_decl(fd);
+        pk[k].idx = k;
+        k++;
+    }
+    if (fd->kind == DK_FN || fd->kind == DK_CTFN || fd->kind == DK_METHOD ||
+        fd->kind == DK_FOREIGN_FN) {
+        for (i = 0; i < fd->as.fn.params.n; i++) {
+            const HirDef *p = fd->as.fn.params.v[i];
+            DefKind dk = p ? p->kind : DK_NONE;
+
+            if (dk != DK_TPARAM && dk != DK_CPARAM && dk != DK_LPARAM)
+                continue;
+            pk[k].def = p;
+            pk[k].owner = genh_decl(fd);
+            pk[k].idx = k;
+            k++;
+        }
+    }
+    *out = pk;
+    return k;
+}
+
+/* Q156 (ISS-683): the implied bounds a function's or method's signature
+   contributes: every type constructor application `S(args...)` in its
+   parameter or return types, walked recursively through type arguments and
+   the wrapping constructors (`ref(a, S(T))`, `[]S(T)`, tuples, function
+   types, `dyn_ref`).  The walked types are rekeyed into the declaration's M4
+   keying (owner = the declaration, position in its `Generics`) so the
+   implied facts compare with the elaborated body types' normalized
+   parameters (check_wf.c's normalize_arg, op_lookup.c's normalize_param). */
+static void add_sig_implied(GenCtx *g, Env *e, const HirDef *hd) {
+    const CollectPK *pk = NULL;
+    uint32_t npk, i;
+    bool any = false;
+
+    if (!g || !e || !hd)
+        return;
+    npk = fn_pk(g, hd, &pk);
+    if (hd->ty && hd->ty->kind == TY_FN) {
+        const Type *ft = npk ? collect_rekey(g, hd->ty, pk, npk) : hd->ty;
+
+        env_add_implied_type(g, e, ft);
+        return;
+    }
+    for (i = 0; i < hd->as.fn.params.n; i++) {
+        const HirDef *p = hd->as.fn.params.v[i];
+        const HirTy *pt;
+        const Type *ty;
+
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        pt = p->as.local.ty;
+        ty = p->ty ? p->ty : (pt ? pt->ty : NULL);
+        if (!ty)
+            continue;
+        env_add_implied_type(g, e, npk ? collect_rekey(g, ty, pk, npk) : ty);
+        any = true;
+    }
+    if (hd->as.fn.ret && hd->as.fn.ret->ty) {
+        const Type *ty = hd->as.fn.ret->ty;
+
+        env_add_implied_type(g, e, npk ? collect_rekey(g, ty, pk, npk) : ty);
+        any = true;
+    }
+    (void)any;
+}
+
 Env *gen_body_env(GenCtx *g, Decl d) {
     const HirDef *hd = genh_def(d);
     const Generics *gen;
@@ -140,16 +239,19 @@ Env *gen_body_env(GenCtx *g, Decl d) {
         if (sat) {
             e = env_new(g, &sat->gen);
             /* Q156: a satisfaction whose first argument is S(params) has S's
-               `where` clause implied (env_add_implied ignores a first
-               argument that is not an application). */
+               `where` clause implied, transitively through its arguments
+               (env_add_implied_type ignores a first argument that is not an
+               application). */
             if (sat->nargs && sat->args && sat->args[0])
-                env_add_implied(g, e, sat->args[0]);
+                env_add_implied_type(g, e, sat->args[0]);
             return e;
         }
     }
     e = env_new(g, gen);
     if (hd->kind == DK_METHOD)
         add_method_implied(g, e, hd, gen);
+    if (hd->kind == DK_FN || hd->kind == DK_METHOD)
+        add_sig_implied(g, e, hd);
     return e;
 }
 

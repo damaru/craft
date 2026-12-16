@@ -34,13 +34,20 @@
         first unified against the operation signature by `sig_bind_generic`
         (its parameters flexible, the operation's own and the satisfaction's
         arguments rigid, rules.md B.5); the resulting signature is compared
-        with the operation's region-erased (`Type.shape`), with no
-        subsumption (E300 at the `const` line).  The (substituted operation
-        signature, bound function) pair is recorded for M5's lifetime half
-        of Q154 (`sat_pairs`).  A bound expression that is not a named
-        declaration (an anonymous closure, or a name M2 could not resolve)
-        has no HIR signature in M2's HIR and is skipped - recorded as a
-        carry rather than given a diagnostic the spec does not name;
+        with the operation's region-erased (`Type.shape`): the non-lifetime
+        structure must match exactly (E300 at the `const` line), and - ISS-683
+        - the region-kind direction rules of Q154 are checked on the
+        elaborated regions where they are decidable without M5 (`static`
+        outlives every region, nothing else outlives `static`, Q154's
+        lifetime subsumption, borrow-checker.md §10.6).  A named/elided
+        region pair needs M5's variance solver: it is accepted here and
+        recorded on the pair with `life_deferred`.  The (substituted
+        operation signature, instantiated bound-function signature) pair is
+        recorded for M5's lifetime half of Q154 (`sat_pairs`).  A bound
+        expression that is not a named declaration (an anonymous closure, or
+        a name M2 could not resolve) has no HIR signature in M2's HIR and is
+        skipped - recorded as a carry rather than given a diagnostic the
+        spec does not name;
      5. the bound function's own `where` predicates, substituted with the
         substitution (4) found, must be implied by the satisfaction's
         environment plus the operation's own `where` (Q175), E505 at the
@@ -166,7 +173,7 @@ static Env *sat_env(GenCtx *g, const Sat *s) {
     Env *e = env_new(g, &s->gen);
 
     if (s->nargs && s->args && s->args[0])
-        env_add_implied(g, e, s->args[0]);
+        env_add_implied_type(g, e, s->args[0]);
     return e;
 }
 
@@ -358,7 +365,7 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
         return 0;
     be = env_new(g, &s->gen);
     if (s->nargs && s->args && s->args[0])
-        env_add_implied(g, be, s->args[0]);
+        env_add_implied_type(g, be, s->args[0]);
     for (i = 0; i < op->gen.nwhere; i++)
         env_add(g, be, &op->gen.where[i]);
     for (i = 0; i < fgen->nwhere; i++) {
@@ -396,50 +403,16 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
     return errs;
 }
 
-/* The bound function's body, checked once in its own Env (its `where`,
-   closure, and - for a method of a generic type - the implied bounds of that
-   type, Q156).  A non-generic bound function's body was already checked by
-   M3's unit pass (sema_check_unit); a generic one was skipped by M3's
-   check_item and is typed here.  tc_check_fn_body is idempotent through
-   `fn->state`, so a body is never checked twice.  B18's driver installs M4's
-   TcGenHooks (B17) before the satisfactions are checked, so abstract
-   operations in the body are routed to op_lookup's param_use. */
-static const Type *method_self_app(GenCtx *g, const HirDef *fd, const Generics *fgen) {
-    const HirDef *td;
-    const Generics *tg;
-    uint32_t nt = 0, nr = 0, nc = 0, i, it = 0, ir = 0, ic = 0;
-    const Type **kids;
-    const Region **rgs;
-    const ConstTerm **cargs;
-
-    if (!fd || fd->kind != DK_METHOD || !fd->as.fn.self_ty || !fgen || !fgen->nhead)
-        return NULL;
-    td = fd->as.fn.self_ty;
-    tg = gen_of(g, genh_decl(td));
-    if (!tg || fgen->nhead < tg->nparams)
-        return NULL;
-    for (i = 0; i < tg->nparams; i++) {
-        switch (tg->params[i].kind) {
-        case GP_TYPE: nt++; break;
-        case GP_LIFETIME: nr++; break;
-        case GP_CONST: nc++; break;
-        }
-    }
-    kids = nt ? arena_alloc(g->ar, (size_t)nt * sizeof *kids) : NULL;
-    rgs = nr ? arena_alloc(g->ar, (size_t)nr * sizeof *rgs) : NULL;
-    cargs = nc ? arena_alloc(g->ar, (size_t)nc * sizeof *cargs) : NULL;
-    for (i = 0; i < tg->nparams; i++) {
-        const GParam *pm = &fgen->params[i];
-
-        switch (tg->params[i].kind) {
-        case GP_TYPE: kids[it++] = ty_param(g->tc, fgen->owner, i); break;
-        case GP_LIFETIME: rgs[ir] = region_named(g->tc, pm->name, ir); ir++; break;
-        case GP_CONST: cargs[ic++] = cterm_param(g->tc, fgen->owner, i); break;
-        }
-    }
-    return ty_adt(g->tc, genh_decl(td), kids, nt, rgs, nr, cargs, nc);
-}
-
+/* The bound function's body, checked once in its own Env (its `where`, and -
+   ISS-683 - the implied bounds of every type constructor in its signature
+   plus, for a method of a generic type, that type's head application; the
+   same environment `gen_body_env` builds for any function).  A non-generic
+   bound function's body was already checked by M3's unit pass
+   (sema_check_unit); a generic one was skipped by M3's check_item and is
+   typed here.  tc_check_fn_body is idempotent through `fn->state`, so a body
+   is never checked twice.  B18's driver installs M4's TcGenHooks (B17)
+   before the satisfactions are checked, so abstract operations in the body
+   are routed to op_lookup's param_use. */
 static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fgen, HirUnit *hu) {
     Tc *tc = collect_tc(g);
     Env *e;
@@ -457,13 +430,9 @@ static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fg
         return 0;
     if (!fgen->nparams)
         return 0;                      /* non-generic: M3 already checked it */
-    e = env_new(g, fgen);
-    if (fd->kind == DK_METHOD) {
-        const Type *app = method_self_app(g, fd, fgen);
-
-        if (app)
-            env_add_implied(g, e, app);
-    }
+    e = gen_body_env(g, genh_decl(fd));
+    if (!e)
+        return 0;
     genv0 = tc_genv(tc);
     curenv0 = gen_env(g);
     before = g->dg ? diags_count(g->dg, SEV_ERROR) : 0;
@@ -475,6 +444,108 @@ static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fg
     if (!g->dg)
         return 0;
     return (uint32_t)(diags_count(g->dg, SEV_ERROR) - before);
+}
+
+/* ---- ISS-683: Q154 lifetime subsumption on the region kinds M4 has ---- */
+
+enum { V_COV, V_CONTRA, V_INV };
+typedef struct LifeCtx { bool deferred; } LifeCtx;
+
+/* `long_rg` must outlive `short_rg` (borrow-checker.md §10.6): equality of
+   the interned region (both elided, or the same named parameter) or `static`
+   on the long side decides now; nothing else outlives `static`.  Any other
+   named/elided pair needs M5's solver and is deferred, not rejected. */
+static bool life_region(LifeCtx *c, const Region *long_rg, const Region *short_rg) {
+    if (long_rg == short_rg)
+        return true;
+    if (long_rg && long_rg->k == RG_STATIC)
+        return true;
+    if (short_rg && short_rg->k == RG_STATIC)
+        return false;
+    c->deferred = true;
+    return true;
+}
+
+/* The two types' regions at one node: COV requires f's region to outlive
+   op's, CONTRA requires op's to outlive f's, INV both. */
+static bool life_at(LifeCtx *c, const Type *f, const Type *op, int v) {
+    const Region *fr = f ? f->rg : NULL;
+    const Region *or = op ? op->rg : NULL;
+
+    if (v == V_COV)
+        return life_region(c, fr, or);
+    if (v == V_CONTRA)
+        return life_region(c, or, fr);
+    return life_region(c, fr, or) && life_region(c, or, fr);
+}
+
+/* f <: op when `v` is V_COV, op <: f when it is V_CONTRA, following the
+   variance rules of borrow-checker.md §10.6 (ref, slice, str, dyn_ref
+   covariant in the region and the element; mut, slice_mut covariant in the
+   region and invariant in the element; own, gc, array, tuple covariant;
+   ptr invariant; function types contravariant in parameters and covariant in
+   the result).  The payloads of an ADT, a `dyn` object or a `vec` have a
+   variance computed by M5 from the type's fields, so a region inside one is
+   deferred. */
+static bool life_pairs(LifeCtx *c, const Type *f, const Type *op, int v, int depth) {
+    uint32_t i;
+    int flip = v == V_COV ? V_CONTRA : V_COV;
+
+    f = ty_prune(f);
+    op = ty_prune(op);
+    if (!f || !op || depth > 32 || f->kind != op->kind)
+        return true;
+    switch (f->kind) {
+    case TY_STR:
+        return life_at(c, f, op, v);
+    case TY_REF:
+    case TY_SLICE:
+        return life_at(c, f, op, v) && life_pairs(c, f->elem, op->elem, v, depth + 1);
+    case TY_MUT:
+    case TY_SLICE_MUT:
+    case TY_PTR:
+        return life_at(c, f, op, v) && life_pairs(c, f->elem, op->elem, v, depth + 1) &&
+               life_pairs(c, f->elem, op->elem, flip, depth + 1);
+    case TY_OWN:
+    case TY_GC:
+    case TY_ARRAY:
+        return life_pairs(c, f->elem, op->elem, v, depth + 1);
+    case TY_TUPLE:
+        for (i = 0; i < f->n && i < op->n; i++)
+            if (!life_pairs(c, f->kids[i], op->kids[i], v, depth + 1))
+                return false;
+        return true;
+    case TY_FN:
+        for (i = 0; i < f->n && i < op->n; i++)
+            if (!life_pairs(c, f->kids[i], op->kids[i], flip, depth + 1))
+                return false;
+        return life_pairs(c, f->elem, op->elem, v, depth + 1);
+    case TY_ADT:
+    case TY_DYN:
+    case TY_VEC:
+        if (f->kind == TY_DYN && !life_at(c, f, op, v))
+            return false;
+        if ((f->flags | op->flags) & TF_HAS_REGION)
+            c->deferred = true;
+        return true;
+    default:
+        return true;
+    }
+}
+
+/* The Q154 lifetime check of one bound signature against the operation's
+   substituted signature: `fn_sig` must be a lifetime subtype of `op_sig`.
+   Returns false for a direction the region kinds alone disprove; sets
+   `*deferred` when any named/elided region pair is left to M5. */
+static bool sig_lifetime_ok(const Type *fn_sig, const Type *op_sig, bool *deferred) {
+    LifeCtx c;
+
+    c.deferred = false;
+    if (!life_pairs(&c, fn_sig, op_sig, V_COV, 0))
+        return false;
+    if (deferred)
+        *deferred = c.deferred;
+    return true;
 }
 
 /* ---- one binding's signature (E300) and pair record ---- */
@@ -544,22 +615,45 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
             diag_note(g->dg, id, op->at, "the operation's signature is `%s`", a);
             diag_note(g->dg, id, b->at, "the bound function's signature is `%s`", c);
             diag_note(g->dg, id, b->at,
-                "the signatures are compared region-erased with no subsumption; a bound "
-                "function more general than the signature is a mismatch (rules.md B.3)");
+                "the non-lifetime types of a bound function must match the operation's "
+                "signature exactly (rules.md B.3, B.5); lifetimes are compared by "
+                "subsumption (borrow-checker.md §10.6)");
         }
         errs++;
-    } else if (out_pairs) {
-        SatPair *np = arena_alloc(g->ar, (size_t)(*npairs + 1) * sizeof *np);
-        uint32_t k;
+    } else {
+        bool deferred = false;
 
-        for (k = 0; k < *npairs; k++)
-            np[k] = (*out_pairs)[k];
-        np[*npairs].op = b->op;
-        np[*npairs].op_sig = op_sig;
-        np[*npairs].fn = b->fn;
-        np[*npairs].at = b->at;
-        *out_pairs = np;
-        (*npairs)++;
+        if (!sig_lifetime_ok(fn_app, op_sig, &deferred)) {
+            ty_spell(g, op_sig, a, sizeof a);
+            ty_spell(g, fn_app, c, sizeof c);
+            if (g->dg) {
+                DiagId id = diag_add(g->dg, SEV_ERROR, E_300, b->at,
+                    "bound function `%s` is not a lifetime subtype of operation `%s` of `%s`",
+                    fname, oname, fmt_sat(g, s));
+
+                diag_note(g->dg, id, op->at, "the operation's signature is `%s`", a);
+                diag_note(g->dg, id, b->at, "the bound function's signature is `%s`", c);
+                diag_note(g->dg, id, b->at,
+                    "a bound function must be at least as general in its lifetimes as the "
+                    "operation: `static` outlives every region and nothing else outlives "
+                    "`static` (borrow-checker.md §10.6, Q154)");
+            }
+            errs++;
+        } else if (out_pairs) {
+            SatPair *np = arena_alloc(g->ar, (size_t)(*npairs + 1) * sizeof *np);
+            uint32_t k;
+
+            for (k = 0; k < *npairs; k++)
+                np[k] = (*out_pairs)[k];
+            np[*npairs].op = b->op;
+            np[*npairs].op_sig = op_sig;
+            np[*npairs].fn = b->fn;
+            np[*npairs].fn_sig = fn_app;
+            np[*npairs].life_deferred = deferred;
+            np[*npairs].at = b->at;
+            *out_pairs = np;
+            (*npairs)++;
+        }
     }
     if (!errs) {
         const Generics *fgen = gen_of(g, b->fn);
