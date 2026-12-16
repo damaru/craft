@@ -15,5 +15,8 @@ fn main() -> i32 {
     a.assert_msg(bump(1), "must hold");
     a.debug_assert(bump(1));
     a.debug_assert_msg(bump(1), "debug must hold");
-    unsafe { return calls - 4; }
+    if a.DEBUG_ASSERTIONS {
+        unsafe { return calls - 4; }
+    }
+    unsafe { return calls - 2; }
 }
