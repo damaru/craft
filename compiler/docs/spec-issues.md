@@ -535,3 +535,33 @@ categories.
 
 Open: whether a syntax-result category mismatch should stay distinct from
 E605.
+
+## SI-038. `std/...` resolution root and `std_dir` plumbing
+
+Status: decided 2026-12-16 (ISS-687)
+
+Spec: `spec/language.md` §3.3 and `spec/modules-and-tooling.md` §5 name the
+toolchain std directory as a search root but not how a driver locates it
+without `--std-dir`, nor how the `std/<name>.sc` spelling joins to it.
+
+Reading implemented: `cmd_check`, `cmd_compile` and `cmd_build` populate
+`SemaOpts.std_dir` from `Paths.std_dir` (an explicit `--std-dir` still wins).
+`modules_search` joins a `std/...` name to `std_dir` with the prefix removed
+(`rel` is the remainder); a relative or `-I` copy of the same name still
+resolves first. A unit under a `/std/...` path keeps the compiler-provided
+marking, so the std tree's intrinsics and test fixtures' private std copies
+stay compiler-provided.
+
+## SI-039. Standard-library test area and runner
+
+Status: decided 2026-12-16 (ISS-688)
+
+Spec: the testing convention describes conformance areas but not where the
+runnable standard-library cases live.
+
+Reading implemented: a new `compiler/tests/stdlib/` area in script mode,
+modeled on `tests/native/`: each `*.sh` case calls `std_case` from
+`tests/stdlib/lib.sh`, which builds a fixture under `tests/stdlib/fixtures/`
+with `safec build` (no `-I`), runs it and compares stdout, stderr and
+exit/trap status. `tests/run.sh` discovers it, `make test-conf`/`test` runs
+it, `ci.sh` runs it in the release pass, and fixtures carry `// q:` tags.
