@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "sema/resolve.h"
+#include "sema/interface.h"
 #include "syntax/ast.h"
 
 /* M4b B04: the `Generics` of every item, and the shared collection helpers.
@@ -642,6 +643,25 @@ static void gen_collect_item(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d)
     resolve_typeof_item(g, tc, d);
 }
 
+/* A declaration of an imported unit lives in the module's Exports, not in
+   its `items`: the source parsed for an interface-loaded module is never
+   processed.  Collect its `Generics` (hence its `where`) so gen_of() answers
+   for an imported generic struct or function too (SW-1 cases d and e). */
+static void gen_collect_exported(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d) {
+    if (!d || gen_of(g, genh_decl(d)))
+        return;
+    switch (d->kind) {
+    case DK_STRUCT: case DK_UNION: case DK_ENUM:
+    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:
+    case DK_ALIAS:
+        tc->fn = d;
+        gen_collect_item(g, s, tc, hu, d);
+        break;
+    default:
+        break;
+    }
+}
+
 void gen_collect_unit(GenCtx *g, Unit u) {
     const HirUnit *hu = genh_unit(u);
     Sema *s = collect_sema(g);
@@ -673,7 +693,18 @@ void gen_collect_unit(GenCtx *g, Unit u) {
     }
     /* The hidden list holds private generated items too; the item loop above
        covers the declarations `gen_of` is asked about (Type.decl of a field
-       or a call is one of `items`). */
+       or a call is one of `items`).  The module's exported stubs come after:
+       an imported declaration is not in this unit's `items`. */
+    if (hu->mod && hu->mod->exp) {
+        const Exports *exp = hu->mod->exp;
+
+        for (i = 0; i < exp->pub->n; i++)
+            gen_collect_exported(g, s, tc, (HirUnit *)hu, exp->pub->v[i]);
+        for (i = 0; i < exp->hidden.n; i++)
+            gen_collect_exported(g, s, tc, (HirUnit *)hu, exp->hidden.v[i]);
+        for (i = 0; i < exp->ctclosure.n; i++)
+            gen_collect_exported(g, s, tc, (HirUnit *)hu, exp->ctclosure.v[i]);
+    }
     tc->unit = tcu0;
     tc->fn = f0;
 }
