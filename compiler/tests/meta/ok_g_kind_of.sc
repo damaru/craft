@@ -5,7 +5,7 @@ struct Point {
     pub x: i32,
 }
 
-enum Plain {
+enum Kind {
     A,
     B,
 }
@@ -17,7 +17,7 @@ enum Tagged {
 
 comptime fn kinds() -> bool {
     return m.kind_of(Point) == m.TypeKind.Struct &&
-           m.kind_of(Plain) == m.TypeKind.PlainEnum &&
+           m.kind_of(Kind) == m.TypeKind.PlainEnum &&
            m.kind_of(Tagged) == m.TypeKind.TaggedEnum &&
            m.kind_of(i32) == m.TypeKind.Int &&
            m.kind_of([]u8) == m.TypeKind.Slice;

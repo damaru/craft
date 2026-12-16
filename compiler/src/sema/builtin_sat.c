@@ -57,6 +57,9 @@ static SatResult builtin_query(void *self, TyCtx *tc, const void *req, const Typ
     } else if (strcmp(nm, "Integer") == 0) {
         if (!ty_is_integer_req(t))
             return SAT_NOMATCH;
+    } else if (strcmp(nm, "Plain") == 0) {
+        if (!ty_is_plain(tc, t))
+            return SAT_NOMATCH;
     } else {
         return SAT_NOMATCH;
     }
@@ -70,7 +73,7 @@ static const void *builtin_op(void *self, TyCtx *tc, const void *sat, Sym op_nam
     (void)tc;
     (void)sat;
     (void)op_name;
-    return NULL;    /* Copy, Zeroable and Integer have no operations */
+    return NULL;    /* Copy, Zeroable, Integer and Plain have no operations */
 }
 
 const SatHost sat_builtin_host = { NULL, builtin_query, builtin_op };
