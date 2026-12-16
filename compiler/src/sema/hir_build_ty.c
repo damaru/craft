@@ -154,6 +154,20 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         t = mk(s, HT_TYPEOF, pos);
         t->expr = hir_expr(s, sc, UINT32_MAX, n->a);
         return t;
+    case NK_DYN_BOUND: {
+        /* A trait-object bound list `R + Send + Sync + a` (M4c C08).  Kept as
+           an HT_TUPLE of the bound paths/lifetimes; ty_ctor_dyn.c reads it.
+           (NK_DYN_BOUND was already in is_type_node but had no case here, so
+           every bound list arrived as HT_ERR.) */
+        t = mk(s, HT_TUPLE, pos);
+        if (n->list.n) {
+            t->args.v = arena_alloc(s->arena, n->list.n * sizeof *t->args.v);
+            t->args.n = n->list.n;
+            for (uint32_t i = 0; i < n->list.n; i++)
+                t->args.v[i] = hir_type(s, sc, n->list.v[i]);
+        }
+        return t;
+    }
     case NK_GPARAM: {
         ResolvedPath rp;
 

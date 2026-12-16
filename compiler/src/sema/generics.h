@@ -107,6 +107,10 @@ typedef struct GenCtx {
     /* B18: the units whose tables gen_prepare_unit already collected, so a
        session that checks several user modules collects each unit once. */
     Unit *prepared_units; uint32_t nprepared, capprepared;
+    /* M4c: the per-definition `dyn_own(R + a)` obligations `dyn_coerce`
+       records and `gen_dyn_obligations` returns for M5 (dynobj_coerce.c owns
+       the layout). */
+    struct DynObligTable *dynob;
 } GenCtx;
 
 GenCtx *gen_new(Arena *ar, TyCtx *tc, Interner *in, Diags *dg, const GenHost *host);

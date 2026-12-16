@@ -404,9 +404,10 @@ static uint32_t walk_type(GenCtx *g, const Env *e, const Type *t, Pos at,
                 errs += walk_type(g, e, t->kids[i], at, where, depth + 1);
         break;
     case TY_DYN:
-        for (i = 0; i < t->n; i++)
-            if (t->kids && t->kids[i])
-                errs += walk_type(g, e, t->kids[i], at, where, depth + 1);
+        /* M4c: a trait object's written payload type argument (dyn_ref(a,
+           Talk(Cell(String)))) was checked once at construction: dynobj_ctor.c
+           queues it with wf_note(..., WF_DYN) and wf_drain checks it.  Walking
+           it again here would report the same E505 twice. */
         break;
     case TY_TUPLE:
         for (i = 0; i < t->n; i++)
