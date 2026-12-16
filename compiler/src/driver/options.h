@@ -37,7 +37,7 @@ typedef struct {
     const char **cc_flags; size_t ncc_flags;
     const char *gc_binding, *thread_binding, *os_binding, *math_binding;
     const char *emit_name, *simd_mode, *restrict_mode;
-    bool emit_c, release, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
+    bool emit_c, release, freestanding, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
     /* n06: the safec build driver */
     bool emit_only, run, verbose;
     const char *out, *out_dir, *build_dir, *rt_lib;

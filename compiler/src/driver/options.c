@@ -127,6 +127,7 @@ M6_STR(build_dir, build_dir)
 M6_STR(rt_lib, rt_lib)
 M6_BOOL(emit_c, emit_c)
 M6_BOOL(release, release)
+M6_BOOL(freestanding, freestanding)
 M6_BOOL(strict_c, strict_c)
 M6_BOOL(no_line_directives, no_line_directives)
 M6_BOOL(f_disable_boundscheck, f_disable_boundscheck)
@@ -409,6 +410,7 @@ static const OptRow opt_table[] = {
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
     { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },
     { "--release", false, opt_release, "disable debug assertions" },
+    { "--freestanding", false, opt_freestanding, "target has no hosted C library (HOSTED is false)" },
     { "--restrict", true, opt_restrict, "restrict=on|off" },
     { "--simd", true, opt_simd, "simd=portable|vector_size" },
     { "--strict-c", false, opt_strict_c, "check emitted C strictly" },

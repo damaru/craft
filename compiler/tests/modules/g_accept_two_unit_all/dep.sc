@@ -11,7 +11,7 @@ const LEN: usize = meta.embed("payload.txt").len;
 meta.static_assert(LEN > 0, "payload.txt is not empty");
 meta.static_assert(CINC_INT == 42, "macros.h CINC_INT is 42");
 
-when (t.ptr_bits() == 64) {
+when (t.PTR_BITS == 64) {
     const WORD: i32 = 64;
 } else {
     const WORD: i32 = 32;

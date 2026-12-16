@@ -12,7 +12,7 @@
 # (ct/intrinsic.c) is the builtin table:
 #
 #   prelude    eval, error, file, line
-#   std/target ptr_bits, usize_bits, os_linux, arch_x86_64, big_endian
+#   std/target ARCH, OS, ENDIAN, PTR_BITS, USIZE_BITS, HOSTED, DEBUG, HAS_*
 #   std/meta   the `comptime fn` queries (static_assert, try_eval, kind_of,
 #              type_name, fields_of, variants_of, underlying_of, params_of,
 #              uses_param, embed, embed_str, category, fits, cat_name, type_of,
@@ -31,7 +31,7 @@
 #
 # The fixture checks the folded values in the emitted C, compiles it on gcc
 # and clang under -Wpedantic -Werror, and runs it: exit 15 = 1+2+4+8 for line
-# arithmetic, file()'s bytes, ptr_bits and os_linux.  line()'s value is the
+# arithmetic, file()'s bytes, PTR_BITS and OS.  line()'s value is the
 # line the call was written on, computed from the generated source.
 set -eu
 
@@ -55,8 +55,8 @@ use t = include("target.sc");
 const L: u32 = line();
 const L2: u32 = line() + 1;
 const F: str = file();
-const BITS: u64 = t.ptr_bits();
-const LINUX: bool = t.os_linux();
+const BITS: u32 = t.PTR_BITS;
+const LINUX: bool = t.OS == t.Os.Linux;
 
 fn tagfile(s: str) -> i32 {
     match s {
@@ -109,7 +109,7 @@ if [ -f "$C" ]; then
         bad "g_F is not the folded braced sc_str for '$SRC'"
         grep -n 'g_F' "$C" >&2 || true
     fi
-    if grep -qF 'g_BITS = ((uint64_t)64ull);' "$C"; then
+    if grep -qF 'g_BITS = ((uint32_t)64u);' "$C"; then
         pass "a std/target intrinsic folds to its value"
     else
         bad "g_BITS is not the folded target pointer width"
@@ -121,9 +121,9 @@ if [ -f "$C" ]; then
         bad "g_LINUX is not the folded target flag"
         grep -n 'g_LINUX' "$C" >&2 || true
     fi
-    if grep -qE '^static const [^=]*g_(L|L2|F|BITS|LINUX)\b.*\b(line|file|ptr_bits|os_linux)\(' "$C"; then
+    if grep -qE '^static const [^=]*g_(L|L2|F|BITS|LINUX)\b.*\b(line|file|PTR_BITS|OS)\(' "$C"; then
         bad "the emitted C still names an intrinsic call"
-        grep -nE 'g_(L|L2|F|BITS|LINUX)\b.*\b(line|file|ptr_bits|os_linux)\(' "$C" >&2 || true
+        grep -nE 'g_(L|L2|F|BITS|LINUX)\b.*\b(line|file|PTR_BITS|OS)\(' "$C" >&2 || true
     else
         pass "the emitted C has no folded intrinsic call left"
     fi

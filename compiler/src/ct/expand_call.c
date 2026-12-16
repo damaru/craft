@@ -860,6 +860,7 @@ static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
     call.args = flat;
     call.nargs = nf;
     call.pos = at;
+    call.def = fn;
     r = ctv_new(cx, CV_VOID);
     if (in->fn(cx, &call, r))
         return 1;

@@ -50,7 +50,8 @@ struct CtCtx {
     bool has_last_error;
 };
 
-struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos; };
+struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos;
+                const HirDef *def; /* callee, or the const evaluated (ct_const_intrinsic) */ };
 struct CtArg { HirDef *param; const CtVal *val; };
 
 CtVal *ctv_new(CtCtx *cx, CtKind k);
@@ -133,6 +134,11 @@ const Node *ct_arg_node_in(Sema *, const Node *arg, int cat, int elem);
 void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);
+/* Evaluate a bodiless `const` of a compiler-provided unit from the CT
+ * intrinsic registry (std/target's constants).  Returns 1 when D is not such
+ * a constant (caller's ordinary path), 0 on success (*out set and cached),
+ * -1 after a diagnostic. */
+int  ct_const_intrinsic(CtCtx *cx, HirDef *d, const CtVal **out);
 
 /* Quote templates (e02).  A cache is owned by the caller (e20 keeps one on the
  * HX_QUOTE node's ext); its entries live in the Sema arena.  ct_quote_parse_toks
