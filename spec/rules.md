@@ -177,14 +177,23 @@ satisfy Ord(i8) {
 - A satisfaction is checked where it is written, not where it is used. Coherence (at most one satisfaction for each requirement and argument list, and no overlapping generic satisfactions) is settled by H.2 and H.3.
 - The prelude gives the satisfactions of the primitive types (`Ord(i32)` and so on). Their law lines are prelude entries under B.9.
 
-### B.6 User checkers (entry point only)
+### B.6 User checkers and proof-producing tactics
 
-`by check(name)` runs the compile-time function `comptime fn name(item: decl) -> verdict` on the law. `decl` is the token category of §3.5. The checker returns one of three things:
-1. a proof token: the core checks it (part C), and the law gets the status of a `by proof` law (C.6). A checker that returns proofs (a decision procedure, say) is untrusted, because its output is checked;
-2. a pass or a fail with diagnostics: the law is `checked by name`, and that checker is listed as trusted for it;
-3. an error: the law fails.
+`by check(name)` runs a compile-time function `comptime fn name(...) -> verdict` on the obligation. The checker accepts either of two parameter shapes (dispatched by its declared parameter type):
+- `comptime fn name(item: decl) -> verdict` — receives the raw syntax declaration (`decl`, token category of §3.5), intended for syntactic linters and whole-declaration checkers.
+- `comptime fn name(goal: Goal) -> verdict` — receives the **elaborated goal AST** constructed from the checked proposition and context, intended for untrusted proof-producing tactics and decision procedures (e.g., algebraic or linear-arithmetic solvers in `std/proof`).
 
-Linters over whole declarations use the same function shape, under the built-in domain `lint`. Checkers register by name, and the types `verdict` and `diag` are built in (G.4.4). FR-20.5 limits a checker to reading the program.
+The built-in compile-time types for checkers (`G.4.4`, read-only compile-time values) are:
+- **`Goal`**: `{ name: str, params: []ParamInfo, hyps: []HypInfo, target: PropAst, decl: decl }`, where `ParamInfo = { name: str, ty: type }`, `HypInfo = { name: str, prop: PropAst }`, and `PropAst` is a read-only algebraic view of the elaborated proposition and pure term tree (`Eq(ty, lhs, rhs)`, `Holds(term)`, `Imp(a, b)`, `Forall(name, ty, body)`, `Exists(name, ty, body)`, plus pure term nodes `Var`, `IntLit`, `BoolLit`, `BinOp`, `UnOp`, `Call`, `Field`, `Index`, `If`, `Match`, and `Opaque(token)` for constructs outside the pure term subset).
+- **`verdict`**: `Pass | Fail([]diag) | Proof(token)`.
+- **`diag`**: `{ span: Span, message: str }`.
+
+The checker returns one of three things:
+1. `Proof(tok)` (a proof body token): the core checks it against the obligation's elaborated proposition (part C) and emits the verified core proof term for `safec --judge`. The law gets the status of a `by proof` law (C.6). A checker that returns proofs (a tactic or decision procedure) is **untrusted**, because its output is checked by the kernel and `judge` with zero TCB growth;
+2. `Pass` or `Fail(diags)`: on `Pass` the law is `checked by name`, and that checker is listed as trusted for it; on `Fail` the diagnostics are reported and the law fails;
+3. a compile-time error: the law fails.
+
+Linters over whole declarations use the `item: decl` shape, under the built-in domain `lint`. Checkers register by name. FR-20.5 limits a checker to reading the program.
 
 ### B.7 Worked example: indexing `directory["John"]`
 
