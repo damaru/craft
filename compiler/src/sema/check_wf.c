@@ -628,6 +628,10 @@ uint32_t wf_check_unit(GenCtx *g, Unit u) {
             }
             if (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM)
                 continue;
+            /* A private aggregate is in both `items` and `hidden`; its fields
+               are checked once, in the `items` pass (ISS-680 SW-3). */
+            if (pass == 1 && in_items(hu, d))
+                continue;
             gen = gen_of(g, genh_decl(d));
             e = env_new(g, gen);
             errs += check_fields(g, d, e);
