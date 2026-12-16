@@ -19,9 +19,15 @@
    fields and variant payloads of every declaration in the unit, and the
    parameter and result types of every declared function, method and foreign
    function, each with the declaration's own environment (a method of `S`
-   carries `S`'s implied bounds); `wf_note`/`wf_drain` are the queued form
-   for expression sites and bodies after collection (Key decision 7).
-
+   carries `S`'s implied bounds).  Every written type expression in a body
+   is checked too (ISS-680 SW-2): the annotation of a binding (`WF_LOCAL`),
+   the target of a cast (`WF_CAST`), an explicit type argument of a generic
+   call (`WF_ARG`) and a closure's parameter or result annotation, each with
+   the body's own environment (`gen_body_env`).  A body the typer finishes
+   after `wf_check_unit` is walked from `wf_drain` (the drain check_body.c
+   runs after each body).  `wf_note`/`wf_drain` are also the queued form for
+   expression sites and bodies after collection (Key decision 7); a
+   trait-object payload (`WF_DYN`) is M4c's site).
    An instantiation of a generic union is additionally checked against the
    untagged-union field rules of generics.md §3; a violating field is E505
    naming the field and the reason (`wf_union_field_violation` is shared with
@@ -37,6 +43,12 @@ typedef struct WfEnt {
 struct WfQueue {
     WfEnt *v;
     uint32_t n, head, cap;
+    /* SW-2: the unit whose function bodies were walked, and the bodies
+       already walked, so a body typed after wf_check_unit is walked once
+       when its check_body drain runs (a generic body whose unit collected
+       no requirement yet has its hooks installed only in gen_check_unit). */
+    const HirUnit *unit;
+    const HirDef **walked; uint32_t nwalked, capwalked;
 };
 
 /* ---- small spelling helpers ---- */
@@ -467,6 +479,203 @@ uint32_t wf_check(GenCtx *g, const Env *e, const Type *t, Pos at, WfWhere where)
     return walk_type(g, e, t, at, where, 0);
 }
 
+/* ---- expression sites: locals, casts and explicit generic arguments ---- */
+
+/* Requirement 15 / Q156: every written type expression is checked after
+   substitution.  Members, signatures and aliases are walked by the passes
+   above/below; the type expressions a body writes are the annotation of a
+   binding, the target of a cast, an explicit type argument of a generic call
+   (and the annotation of a closure parameter or result).  The typed HIR keeps
+   each of them as a HirTy whose `ty` the typer already elaborated, so the
+   walk reads those types with the body's environment (`gen_body_env`).  A
+   trait-object payload (`WF_DYN`) is M4c's. */
+
+static bool body_type_def(DefKind k) {
+    switch (k) {
+    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
+    case DK_ALIAS: case DK_FOREIGN_TYPE: case DK_TPARAM: case DK_CPARAM:
+    case DK_LPARAM:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* A type written in expression position: an elaborated `HX_TYPE`, a name of
+   a type declaration, or an application `S(A)` that the parser built as a
+   call of a type head.  Mirrors gen_hooks.c's hk_is_type_expr. */
+static bool body_is_type_expr(const HirExpr *a) {
+    uint32_t i;
+
+    if (!a)
+        return false;
+    if (a->kind == HX_TYPE)
+        return true;
+    if (a->kind == HX_CALL) {
+        if (!a->list.n || !a->a ||
+            (a->a->kind != HX_DEF && a->a->kind != HX_QUAL) || !a->a->def ||
+            !body_type_def(a->a->def->kind))
+            return false;
+        for (i = 0; i < a->list.n; i++)
+            if (!body_is_type_expr(a->list.v[i]))
+                return false;
+        return true;
+    }
+    return (a->kind == HX_DEF || a->kind == HX_QUAL) && a->def &&
+           body_type_def(a->def->kind);
+}
+
+/* The written type of one explicit generic argument.  `a->ty` is the type
+   gcall_open's caller elaborated for it (gen_hooks.c); an `HX_TYPE` also
+   keeps its HirTy. */
+static uint32_t body_check_arg(GenCtx *g, const Env *e, const HirExpr *a) {
+    const Type *t;
+    Pos at;
+
+    if (!a || !body_is_type_expr(a))
+        return 0;
+    if (a->kind == HX_TYPE) {
+        if (!a->tyarg)
+            return 0;
+        t = a->tyarg->ty;
+        at = a->tyarg->pos;
+    } else {
+        t = a->ty;
+        at = a->pos;
+    }
+    if (!t)
+        return 0;
+    return wf_check(g, e, t, at, WF_ARG);
+}
+
+/* The explicit type arguments of a generic call: as in gen_hooks.c's
+   generic_call, a method's leading receiver is not one of them, and a call
+   whose argument count exceeds the signature's carries `list.n - ft.n` of
+   them at the head of the argument list. */
+static uint32_t body_check_call(GenCtx *g, const Env *e, const HirExpr *x, Tc *tc) {
+    const HirDef *def;
+    const Generics *gen;
+    const Type *ft;
+    uint32_t start, extra, k, errs = 0;
+
+    if (!tc || !x->a || (x->a->kind != HX_DEF && x->a->kind != HX_QUAL))
+        return 0;
+    def = x->a->def;
+    if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return 0;
+    gen = gen_of(g, genh_decl(def));
+    if (!gen || !gen->nparams)
+        return 0;
+    ft = sig_of(tc, (HirDef *)(void *)def);
+    if (!ft || ft->kind != TY_FN)
+        return 0;
+    start = def->kind == DK_METHOD && x->list.n > 0 ? 1 : 0;
+    extra = x->list.n > ft->n ? x->list.n - ft->n : 0;
+    for (k = 0; k < extra; k++) {
+        const HirExpr *a = start + k < x->list.n ? x->list.v[start + k] : NULL;
+
+        errs += body_check_arg(g, e, a);
+    }
+    return errs;
+}
+
+static uint32_t body_check_expr(GenCtx *g, const Env *e, const HirExpr *x, int depth);
+static uint32_t body_check_block(GenCtx *g, const Env *e, const HirBlock *b, int depth);
+
+static uint32_t body_check_expr(GenCtx *g, const Env *e, const HirExpr *x, int depth) {
+    uint32_t errs = 0, i;
+
+    if (!x || depth > 64)
+        return 0;
+    switch (x->kind) {
+    case HX_CAST:
+        if (x->tyarg && x->tyarg->ty)
+            errs += wf_check(g, e, x->tyarg->ty, x->tyarg->pos, WF_CAST);
+        break;
+    case HX_CALL:
+        errs += body_check_call(g, e, x, g->tcx);
+        break;
+    case HX_CLOSURE:
+        for (i = 0; i < x->params.n; i++) {
+            const HirDef *p = x->params.v[i];
+            const HirTy *pt = p && p->kind == DK_PARAM ? p->as.local.ty : NULL;
+
+            if (pt && pt->ty)
+                errs += wf_check(g, e, pt->ty, pt->pos, WF_LOCAL);
+        }
+        if (x->ret && x->ret->ty)
+            errs += wf_check(g, e, x->ret->ty, x->ret->pos, WF_LOCAL);
+        break;
+    default:
+        break;
+    }
+    errs += body_check_expr(g, e, x->a, depth + 1);
+    errs += body_check_expr(g, e, x->b, depth + 1);
+    errs += body_check_expr(g, e, x->c, depth + 1);
+    for (i = 0; i < x->list.n; i++)
+        errs += body_check_expr(g, e, x->list.v[i], depth + 1);
+    errs += body_check_block(g, e, x->block, depth + 1);
+    for (i = 0; i < x->narms; i++) {
+        errs += body_check_expr(g, e, x->arms[i].guard, depth + 1);
+        errs += body_check_expr(g, e, x->arms[i].body, depth + 1);
+    }
+    return errs;
+}
+
+static uint32_t body_check_stmt(GenCtx *g, const Env *e, const HirStmt *st, int depth) {
+    uint32_t errs = 0, i;
+
+    if (!st || depth > 64)
+        return 0;
+    /* The written annotation of a binding is its HirTy; a destructuring
+       `const (a, b): T` keeps the same one on the statement. */
+    if (st->ty && st->ty->ty)
+        errs += wf_check(g, e, st->ty->ty, st->ty->pos, WF_LOCAL);
+    errs += body_check_expr(g, e, st->e, depth + 1);
+    if (st->kind == HS_FOR)
+        errs += body_check_stmt(g, e, (const HirStmt *)(const void *)st->init, depth + 1);
+    else
+        errs += body_check_expr(g, e, st->init, depth + 1);
+    errs += body_check_stmt(g, e, st->step, depth + 1);
+    errs += body_check_block(g, e, st->then, depth + 1);
+    errs += body_check_block(g, e, st->els, depth + 1);
+    for (i = 0; st->kids && i < st->kids->n; i++)
+        errs += body_check_stmt(g, e, st->kids->v[i], depth + 1);
+    return errs;
+}
+
+static uint32_t body_check_block(GenCtx *g, const Env *e, const HirBlock *b, int depth) {
+    uint32_t errs = 0, i;
+
+    if (!b || depth > 64)
+        return 0;
+    for (i = 0; i < b->stmts.n; i++)
+        errs += body_check_stmt(g, e, b->stmts.v[i], depth + 1);
+    errs += body_check_expr(g, e, b->tail, depth + 1);
+    return errs;
+}
+
+/* Walk the written type expressions of one function or method body with the
+   declaration's own environment (its `where`, and S's implied bounds for a
+   method of S, which is what `gen_body_env` builds). */
+static uint32_t body_check_fn(GenCtx *g, const HirDef *d) {
+    const Env *e;
+
+    if (!g || !g->tc || !g->tcx || !d)
+        return 0;
+    if (d->kind != DK_FN && d->kind != DK_METHOD)
+        return 0;
+    if ((d->flags & DF_FOREIGN) || !d->as.fn.body)
+        return 0;
+    e = gen_body_env(g, genh_decl(d));
+    return body_check_block(g, e, d->as.fn.body, 0);
+}
+
+/* A body the typer has already typed (the state `tc_check_fn_body` leaves). */
+static bool body_typed(const HirDef *d) {
+    return d && (d->state == DS_BODY_DONE || d->state == DS_ERROR);
+}
+
 /* ---- the queue ---- */
 
 static WfQueue *wfq_of(GenCtx *g) {
@@ -505,6 +714,61 @@ void wf_note(GenCtx *g, const Env *e, const Type *t, Pos at, WfWhere where) {
     q->n++;
 }
 
+static bool body_walk_listed(const WfQueue *q, const HirDef *d) {
+    uint32_t i;
+
+    if (!q || !d)
+        return false;
+    for (i = 0; i < q->nwalked; i++)
+        if (q->walked[i] == d)
+            return true;
+    return false;
+}
+
+static void body_walk_mark(GenCtx *g, WfQueue *q, const HirDef *d) {
+    if (!q || !d)
+        return;
+    if (q->nwalked == q->capwalked) {
+        uint32_t cap = q->capwalked ? q->capwalked * 2u : 16u;
+        const HirDef **nv = arena_alloc(g->ar, (size_t)cap * sizeof *nv);
+
+        if (q->nwalked)
+            memcpy(nv, q->walked, (size_t)q->nwalked * sizeof *nv);
+        q->walked = nv;
+        q->capwalked = cap;
+    }
+    q->walked[q->nwalked++] = d;
+}
+
+/* A body of the recorded unit whose expression sites have not been walked
+   yet and that the typer has since finished (a generic body typed by
+   gen_check_bodies_unit after wf_check_unit).  `gen_env` is the environment
+   the body was just checked in (check_body.c installs it before its drain),
+   or NULL. */
+static uint32_t body_check_pending(GenCtx *g, WfQueue *q) {
+    uint32_t errs = 0, i;
+
+    if (!g || !q || !q->unit || !g->tc || !g->tcx)
+        return 0;
+    for (i = 0; i < q->unit->items.n; i++) {
+        const HirDef *d = q->unit->items.v[i];
+        const Env *e;
+
+        if (!d || (d->kind != DK_FN && d->kind != DK_METHOD))
+            continue;
+        if ((d->flags & DF_FOREIGN) || !d->as.fn.body || !body_typed(d))
+            continue;
+        if (body_walk_listed(q, d))
+            continue;
+        e = gen_env(g);
+        if (!e)
+            e = gen_body_env(g, genh_decl(d));
+        errs += body_check_block(g, e, d->as.fn.body, 0);
+        body_walk_mark(g, q, d);
+    }
+    return errs;
+}
+
 uint32_t wf_drain(GenCtx *g) {
     WfQueue *q = g ? g->wfq : NULL;
     uint32_t errs = 0;
@@ -518,6 +782,7 @@ uint32_t wf_drain(GenCtx *g) {
     }
     q->head = 0;
     q->n = 0;
+    errs += body_check_pending(g, q);
     return errs;
 }
 
@@ -605,14 +870,22 @@ static bool in_items(const HirUnit *hu, const HirDef *d) {
 
 uint32_t wf_check_unit(GenCtx *g, Unit u) {
     const HirUnit *hu = genh_unit(u);
+    WfQueue *q;
     uint32_t errs = 0;
     uint32_t i;
     uint32_t pass;
 
     if (!g || !g->tc || !hu)
         return 0;
+    /* SW-2: record the unit so the drain after each body walks a body that
+       the typer finishes after this pass (a generic body of a unit whose
+       hooks went in at gen_check_unit). */
+    q = wfq_of(g);
+    q->unit = hu;
+    q->nwalked = 0;
     for (pass = 0; pass < 2; pass++) {
         const HirDefs *ds = pass == 0 ? &hu->items : &hu->hidden;
+
 
         for (i = 0; i < ds->n; i++) {
             const HirDef *d = ds->v[i];
@@ -622,11 +895,25 @@ uint32_t wf_check_unit(GenCtx *g, Unit u) {
             if (!d)
                 continue;
             if (d->kind == DK_FN || d->kind == DK_METHOD || d->kind == DK_FOREIGN_FN) {
-                if (pass == 0 || !in_items(hu, d))
+                if (pass == 0 || !in_items(hu, d)) {
                     errs += check_sig_decl(g, d);
+                    /* SW-2: the written types in the body (local annotations,
+                       cast targets, explicit generic arguments) are checked
+                       with the body's own environment. */
+                    if ((d->kind == DK_FN || d->kind == DK_METHOD) &&
+                        (d->flags & DF_FOREIGN) == 0 && d->as.fn.body &&
+                        body_typed(d) && !body_walk_listed(q, d)) {
+                        errs += body_check_fn(g, d);
+                        body_walk_mark(g, q, d);
+                    }
+                }
                 continue;
             }
             if (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM)
+                continue;
+            /* A private aggregate is in both `items` and `hidden`; its fields
+               are checked once, in the `items` pass (ISS-680 SW-3). */
+            if (pass == 1 && in_items(hu, d))
                 continue;
             gen = gen_of(g, genh_decl(d));
             e = env_new(g, gen);
