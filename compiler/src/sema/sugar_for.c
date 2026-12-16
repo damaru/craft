@@ -213,9 +213,15 @@ static const Type *user_elem(Tc *tc, HirStmt *st, const Type *it) {
 
     if (r == SAT_STUCK) {
         /* An integer literal is already an integer, so it can never be
-           iterable; a general variable may still resolve to an iterator. */
+           iterable; a general variable may still resolve to an iterator.  A
+           hole inside a constructor (`Option(_)`) is not a bare variable: the
+           range head is known and no satisfaction of Iterator or IntoIter has
+           it, so the loop reports E505 rather than typing its body with an
+           error type. */
         if (it->kind == TY_VAR && it->var && it->var->vk == VK_INT)
             return not_iterable(tc, st, ty_prim(tc->tctx, P_I32));
+        if (it->kind != TY_VAR)
+            return not_iterable(tc, st, it);
         return ty_err(tc->tctx);
     }
     if (r == SAT_MATCH && outs && outs[1])

@@ -184,10 +184,9 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
             ov[i].at = od->pos;
             /* An operation signature carried by the interface: elaborate its
                parameter and result types in the requirement's scope
-               (ISS-671 item 5).  An older interface without signatures keeps
-               sig == NULL. */
-            if (!od->as.fn.ret)
-                continue;
+               (ISS-671 item 5).  A result the interface leaves unwritten
+               (`ret _`) is the operation's `void`; an operation with no
+               written result type is a valid declaration. */
             for (k = 0; k < od->as.fn.params.n; k++) {
                 const HirDef *p = od->as.fn.params.v[k];
 
@@ -240,12 +239,88 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                     if (j < nval)
                         ptys[j++] = t;
                 }
-                ret = ty_elab(tc, od->as.fn.ret, TYOF_LOCAL);
+                ret = od->as.fn.ret ? ty_elab(tc, od->as.fn.ret, TYOF_LOCAL)
+                                    : ty_prim(g->tc, P_VOID);
                 if (ret && nbind)
                     ret = ty_apply(tc->tctx, ret, &sb);
                 tc->fn = f0save;
             }
             ov[i].sig = ty_fn(g->tc, ptys, nval, ret ? ret : ty_err(g->tc), 0);
+            /* M4d D05: the operation's own type/const parameters and its own
+               `where` (Q175).  The interface carries both since req_op_rec
+               writes them; an operation without them keeps an empty record. */
+            {
+                const HirGenerics *og = &od->as.fn.gen;
+                uint32_t nh = 0, nown = 0, j;
+                CollectPK *opk = NULL;
+
+                /* The operation's own parameters: hir_fn keeps a
+                   parameter-list generic (`fn hash(H: type, ...)`) among
+                   as.fn.params, and the interface reader rebuilds them the
+                   same way. */
+                for (j = 0; j < od->as.fn.params.n; j++) {
+                    const HirDef *p = od->as.fn.params.v[j];
+
+                    if (p && (p->kind == DK_TPARAM || p->kind == DK_CPARAM ||
+                              p->kind == DK_LPARAM))
+                        nh++;
+                }
+                if (nh) {
+                    GParam *ogp = arena_alloc(g->ar, (size_t)nh * sizeof *ogp);
+                    uint32_t oi = 0, ti = 0;
+
+                    memset(ogp, 0, (size_t)nh * sizeof *ogp);
+                    for (j = 0; j < od->as.fn.params.n; j++) {
+                        const HirDef *p = od->as.fn.params.v[j];
+
+                        if (!p || (p->kind != DK_TPARAM && p->kind != DK_CPARAM &&
+                                   p->kind != DK_LPARAM))
+                            continue;
+                        ogp[oi].name = p->name;
+                        ogp[oi].kind = p->kind == DK_CPARAM ? GP_CONST
+                                     : p->kind == DK_LPARAM ? GP_LIFETIME : GP_TYPE;
+                        if (p->kind == DK_TPARAM)
+                            ti++;
+                        oi++;
+                    }
+                    ov[i].gen.params = ogp;
+                    ov[i].gen.nparams = nh;
+                    (void)ti;
+                }
+                nown = npk + nh;
+                if (nown) {
+                    uint32_t oi = 0, kidx = 0;
+
+                    opk = arena_alloc(g->ar, (size_t)nown * sizeof *opk);
+                    if (npk)
+                        memcpy(opk, pk, (size_t)npk * sizeof *opk);
+                    for (j = 0; j < od->as.fn.params.n; j++) {
+                        const HirDef *p = od->as.fn.params.v[j];
+
+                        if (!p || (p->kind != DK_TPARAM && p->kind != DK_CPARAM &&
+                                   p->kind != DK_LPARAM))
+                            continue;
+                        opk[npk + oi].def = p;
+                        opk[npk + oi].owner = genh_decl(od);
+                        opk[npk + oi].idx = p->kind == DK_TPARAM ? kidx : oi;
+                        if (p->kind == DK_TPARAM)
+                            kidx++;
+                        oi++;
+                    }
+                }
+                if (og && og->nwhere) {
+                    Tc *otc = collect_tc(g);
+                    HirDef *f0 = otc ? otc->fn : NULL;
+
+                    /* The operation's own parameters resolve in its scope. */
+                    if (otc)
+                        otc->fn = (HirDef *)od;
+                    collect_hir_where(g, og, opk, nown, &ov[i].gen.where,
+                                      &ov[i].gen.nwhere);
+                    if (otc)
+                        otc->fn = f0;
+                }
+            }
         }
         rr->ops = ov;
         rr->nops = ops->n;

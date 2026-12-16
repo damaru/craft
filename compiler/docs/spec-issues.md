@@ -817,3 +817,118 @@ the requirement and the access mode (it uses `Q` from the source), so a
 mismatch is accepted; recorded as MC-3 in `docs/reviews/m4c-dyn.md` for the
 decision of M4d's checker (the likely outcome is `DCO_MODE` at the type
 level).
+
+## SI-051. Declaration-level error codes (ISS-323, M4d D16; decision R3-2)
+
+The spec says "an error at the declaration" for a proposition or lifetime
+outlives constraint in a type's `where` (Q156), a generic union without
+`Copy(T)` or with a lifetime parameter (generics.md §3), a prerequisite cycle
+(rules.md B.3), a missing `law` line (B.5), a parameter not occurring in the
+argument list (B.5), a user `satisfy Copy`/`Zeroable`/`Integer` (G.4.0) and an
+explicit lifetime argument at a call (borrow-checker.md §10.6).  M4 uses E505
+for the `where`, union and cycle cases; E506 for compiler-provided requirements
+and a plain `satisfy Send`/`Sync`; E508 for a missing law line and a parameter
+not in the arguments; E308 for an explicit lifetime argument at a call
+(provisional; §15.2 numbers may replace them).
+
+## SI-052. Prelude units as one unit and where laws live (ISS-323, M4d D16; R3-3)
+
+All `prelude/*.sc` units count as one unit for H.3 place 1 and for G.4.0, and
+each imports the earlier ones so C1 sees every satisfaction.  The unit list of
+modules-and-tooling.md §5 is extended accordingly (`c99.sc` stays M2/M6's).
+B.9 is read literally: every prelude item that states a law (`Eq`/`Ord`
+requirements, satisfactions with law lines, the B.9 entries) lives in
+`prelude/laws.sc`, generated from `tools/laws.tab`; `reqs.sc` and the other
+files state none.
+
+## SI-053. Implied bounds for a wrapped first argument (ISS-323, M4d D16; Q156)
+
+Q156 says implied bounds hold "in satisfactions whose first argument is
+`S(params)`".  Satisfactions such as `IntoIter(ref(a, Vec(T)), …)` have
+`ref(a, S(T))`.  Reading: literal — only a first argument that is exactly
+`S(params)`; the wrapped form restates the constraint.  Widening later is
+compatible, as Q156 notes.  (ISS-683 later widened the function-signature half
+of Q156; the reading here is the satisfaction half.)
+
+## SI-054. `Index*` are not determining (ISS-323, M4d D16; R3-4)
+
+Only the six requirements that carry `out` parameters (`Iterator`, `IntoIter`,
+`Deref`, `DerefMut`, `AsSlice`, `AsSliceMut`) are determining (H.2 literally).
+M3's index desugaring queries M4's satisfaction host, which takes the unique
+candidate for `(T, K)` and reports E311 at the use when two exist; the element
+type `V` is filled from the matched satisfaction's argument tuple.
+
+## SI-055. Contract refinement identity (ISS-323, M4d D16)
+
+B.5 discharges "at once" when the bound function's `requires` equals the
+operation's after substitution, but `Map.get`'s `requires(self.has(key))` and
+`Index.get`'s `requires(has(self, key))` differ syntactically (a method call
+versus a requirement operation).  M4 stores both and checks nothing; M7 must
+decide whether to normalise requirement operations to the satisfaction's bound
+functions.
+
+## SI-056. `spec/examples/map.sc` was corrected (ISS-323, M4d D16; R3-1)
+
+`spec/examples/map.sc` did not type-check as first written.  Decision R3-1: the
+spec file is corrected (`PartialEq`/`Eq` for `Key` with the three `Eq` laws,
+the `equals` binding and the `consistent` law line).  D05 checks the corrected
+file; `tests/generics/err_map_missing_eq.sc` keeps an E505 test for a missing
+prerequisite.
+
+## SI-057. Trait objects over requirements with several parameters (ISS-323, M4d D16)
+
+`dyn_bound = path {+ path}` has no argument list, and object safety speaks of
+one `T`.  Reading: only a single-type-parameter requirement is allowed in
+`dyn_*`; any other is E505 "multi-parameter requirement".
+
+## SI-058. Tuple arity of prelude satisfactions (ISS-323, M4d D16)
+
+generics.md §4 says "tuples per arity" with no bound.  Reading: arities 2–8 in
+`prelude/cmp.sc` and `laws.sc`; a larger tuple has no satisfaction.  (M4d's
+unblocked `cmp.sc` provides PartialEq/PartialOrd for 2..8.)
+
+## SI-059. Unqualified requirement operations from two constraints (ISS-323, M4d D16)
+
+generics.md §4 allows the unqualified name only "when no other name in scope
+has that spelling"; two constraints that both declare, say, `write`, are not
+covered.  Reading: ambiguity asks for the qualified form (E512 with that hint).
+
+## SI-060. No requirements for unary and bitwise operators (ISS-323, M4d D16)
+
+generics.md §4 binds `+ - * / %`, `== != < <= > >=` only.  In a generic body
+`-x`, `!x`, `~x`, `&`, `|`, `^`, `<<`, `>>` have no requirement and are E512
+(language §9.8 says only constrained operators are allowed).  Library code that
+needs them (`Wrapping`-style) is blocked; likely a future C-row.
+
+## SI-061. Const-term equality in overlap (ISS-323, M4d D16)
+
+H.2 uses G.5.2 equality for `[N]T`; the normaliser is M3/M7.  Until it exists
+M4 compares by `term_eq` and treats other neutral pairs as unifying (a possible
+overlap is reported, as H.2 says so).  A false E506 is possible for terms that
+G.5.2 would separate.
+
+## SI-062. `Send`/`Sync` structure and `dyn_own` lifetimes (ISS-323, M4d D16)
+
+The structural rule (concurrency.md §3) and region constraints are M5's.  M5's
+plugin installs `GenHooks.send_sync` through `gen_set_hooks`; `dyn_own(R + a)`
+coercions are recorded as `DynOutlives` for M5.  M4 checks no region itself.
+
+## SI-063. Forwarding satisfaction body (ISS-323, M4d D16)
+
+`Iterator(mut(a, I), T)`'s bound function calls `next` through `mut(mut(a, I))`;
+it must type-check in the prelude (`prelude/reqs.sc`) but its implicit reborrow
+(language §9.8 Copy bullet) is a borrow-checker rule.  The prelude declares it
+as an intrinsic (`fn iter_mut_next(I, T, it) -> Option(T) where Iterator(I, T);`)
+and the satisfaction binds it; its body belongs to the library plan.
+
+## SI-064. Trait objects and the checker: what M4d could and could not wire (ISS-334, ISS-335)
+
+`ty_ctor_dyn` reports E505 for a non-object-safe requirement (including
+`PartialEq`, an operation with own type/const parameters, and a multi-parameter
+requirement) at type formation, and the three constructors and their bounds
+elaborate.  Coercing `&x`/`^x`/`own(x)` into a `dyn_*` target, resolving a
+method or qualified operation call on a `dyn_*` value through `dyn_vtable`,
+and reborrowing `&d`/`^d` are NOT wired into M3's `coerce.c`/`method.c`/`call.c`
+at M4d: M3's coercion and call paths know nothing of `TY_DYN`.  `tests/dynobj`
+therefore covers the type-level and formation rules only; the coercion/call/
+reborrow conformance (D11/D12 remainder) is open work.

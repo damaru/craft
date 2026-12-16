@@ -79,11 +79,25 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
         if (out_args) {
             /* Requirement 22: a determining requirement improves the rest of
                the tuple from the unique satisfaction, so `for x in it` needs no
-               annotation of the item type. */
-            if (req_improve(g, e, r, args, n, &improved))
+               annotation of the item type.  Otherwise Requirement 20's
+               `out_args` is the matched satisfaction's argument tuple after
+               substitution, which fills a hole the caller passed (M3's index
+               desugar queries `Index*` with a fresh variable for the element
+               type and reads it back from here; the host contract,
+               typer.h, says out_args "may bind variables"). */
+            if (req_improve(g, e, r, args, n, &improved)) {
                 *out_args = improved;
-            else
+            } else if (res.sat && res.sat->nargs == n) {
+                const Type **matched = arena_alloc(g->ar, (size_t)n * sizeof *matched);
+                uint32_t i;
+
+                for (i = 0; i < n; i++)
+                    matched[i] = res.sat->args[i]
+                        ? ty_apply(g->tc, res.sat->args[i], &res.sb) : args[i];
+                *out_args = matched;
+            } else {
                 *out_args = args;
+            }
         }
         return SAT_MATCH;
     case RES_ASSUMED:

@@ -133,17 +133,9 @@ pub requirement IntoIter(C: type, out I: type) {
 // not part of this declaration-only slice).
 pub fn iter_mut_next(I: type, T: type, it: mut(mut(I))) -> Option(T) where Iterator(I, T);
 
-// BLOCKED(M2-satgen): a satisfaction's own compile-time parameters are not yet
-// in scope for its argument list (E200: HirDef.as.sat.gen, .ops and .laws are
-// never built, which is M2g's HIR payloads; M4b depends on the same batch).  The
-// canonical text follows, commented, and is the only change needed once M2g
-// lands.  A type parameter of a satisfaction is what rules.md B.5 means by
-// "the parameters are universally quantified over the satisfaction" (Q97).
-
 // The elided `mut(I)` is `mut(_, I)` with a fresh lifetime (§4.2), which is
 // the spec's `mut(a, I)` with the parameter elided: coherence and dispatch
 // ignore lifetimes (rules.md H.2).
-//
-// satisfy(I: type, T: type) Iterator(mut(I), T) where Iterator(I, T) {
-//     const next = iter_mut_next;
-// }
+satisfy(I: type, T: type) Iterator(mut(I), T) where Iterator(I, T) {
+    const next = iter_mut_next;
+}

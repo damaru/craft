@@ -1,6 +1,8 @@
 #include <string.h>
+#include <stdlib.h>
 
 #include "sema/reqs.h"
+#include "sema/gen_hir.h"
 
 /* M4a A18: dispatch (rules.md H.4, language Q185, Requirement 12).
 
@@ -67,7 +69,15 @@ static bool same_args(const Type *const *a, uint32_t na, const Type *const *b, u
 
 /* Is one of the first `ndet` arguments unknown?  `ndet` 0 means every argument
    (a requirement that does not determine its first argument cannot answer while
-   any of them is open). */
+   any of them is open).
+
+   `bare` asks whether the deciding argument itself is an unsolved variable.  A
+   variable *inside* a constructor (`Option(_)`, `Index(Box, i32, _)`) is not a
+   bare unknown: the head is known and one-way matching (H.4 step 2) can still
+   find the candidate the satisfaction table holds, while `ty_match` treats the
+   hole as a wildcard that binds nothing.  `index.c` queries `Index*` with a
+   fresh variable for the element type and reads the type back from
+   out_args; a satisfaction that matches the known positions settles it. */
 static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
     uint32_t i, m = ndet == 0 ? n : (ndet < n ? ndet : n);
 
@@ -78,6 +88,24 @@ static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
             return true;
     }
     return false;
+}
+
+/* An unsolved variable in a deciding position that the table could still
+   settle: only a bare variable (or a type that mentions one) is undecided
+   before matching. */
+static bool bare_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
+    (void)ndet;
+    if (n == 0)
+        return false;
+    {
+        const Type *t = ty_prune(args[0]);
+
+        /* The first argument selects the bucket (H.2): while it is an unsolved
+           variable nothing is decided.  A later argument that is a variable is
+           a hole the matched satisfaction fills in (Requirement 20's out_args;
+           M3's index desugar queries `Index*` that way). */
+        return !t || t->kind == TY_VAR;
+    }
 }
 
 /* A leaf: every argument is a bare type parameter.  Only the environment can
@@ -95,6 +123,81 @@ static bool param_leaf(const Type *const *args, uint32_t n) {
             return false;
     }
     return true;
+}
+
+/* The environment's facts key a parameter in M4's owner form
+   `(gen->owner, position)`, while an operand the typer hands dispatch
+   carries M3's parameter-declaration key `(param decl, index)`.  The two
+   spell the same parameter under different owners, and M3's index is not the
+   owner's position (it counts within the declaration's own list).  The
+   fallback matches the parameter by name against the body's Generics and
+   rewrites the argument through `ty_apply`; `check_call.c`'s env_holds
+   carries the index-keyed form for gcall.  Needed for an abstract key with
+   `where Integer(K)` (`a[k]`, prelude/index.sc). */
+static void bind_param_names(GenCtx *g, const Env *e, const Type *t, Subst *sb) {
+    uint32_t i;
+
+    t = ty_prune(t);
+    if (!t)
+        return;
+    if (t->kind == TY_PARAM) {
+        const HirDef *d = genh_def(t->decl);
+        const Generics *gen = e->gen;
+
+        if (!d || !d->name || !gen)
+            return;
+        for (i = 0; i < gen->nparams; i++) {
+            const GParam *p = &gen->params[i];
+            TyArg v;
+
+            if (p->kind != GP_TYPE || p->name != d->name)
+                continue;
+            memset(&v, 0, sizeof v);
+            v.k = TA_TYPE;
+            v.ty = ty_param(g->tc, gen->owner, i);
+            subst_bind(sb, t->decl, t->idx, v);
+            return;
+        }
+        return;
+    }
+    switch (t->kind) {
+    case TY_PTR: case TY_CONST: case TY_OWN: case TY_GC: case TY_REF: case TY_MUT:
+    case TY_SLICE: case TY_SLICE_MUT: case TY_ARRAY: case TY_VEC: case TY_MASK:
+        bind_param_names(g, e, t->elem, sb);
+        return;
+    case TY_FN:
+        for (i = 0; i < t->n; i++)
+            bind_param_names(g, e, t->kids[i], sb);
+        bind_param_names(g, e, t->elem, sb);
+        return;
+    case TY_TUPLE: case TY_ADT: case TY_DYN:
+        for (i = 0; i < t->n; i++)
+            bind_param_names(g, e, t->kids[i], sb);
+        return;
+    default:
+        return;
+    }
+}
+
+static bool env_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args,
+                      uint32_t n) {
+    Subst sb;
+    const Type **np;
+    uint32_t i;
+
+    if (env_has(g, e, r, args, n))
+        return true;
+    if (!e || !e->gen || !e->gen->nparams || !n)
+        return false;
+    subst_init(&sb, g->ar);
+    for (i = 0; i < n; i++)
+        bind_param_names(g, e, args[i], &sb);
+    if (!sb.n)
+        return false;
+    np = arena_alloc(g->ar, (size_t)n * sizeof *np);
+    for (i = 0; i < n; i++)
+        np[i] = args[i] ? ty_apply(g->tc, args[i], &sb) : NULL;
+    return env_has(g, e, r, (const Type *const *)np, n);
 }
 
 static bool any_param(const Type *const *args, uint32_t n) {
@@ -208,6 +311,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
     Subst match;
     SatList cands;
     uint32_t i, hits = 0;
+    uint32_t ndet = 0;
 
     memset(out, 0, sizeof *out);
     out->kind = RES_NONE;
@@ -220,7 +324,6 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
        (Requirement 22, `for x in it` with no annotation of the item type). */
     {
         const Req *req = req_get(g, r);
-        uint32_t ndet = 0;
 
         /* ISS-681: a requirement with `out` parameters decides its answer from
            the input tuple alone, so a variable in an `out` position does not
@@ -229,7 +332,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
            every argument must be known. */
         if (req && req_nout(req) > 0)
             ndet = req_nin(req);
-        if (any_unknown(args, n, ndet)) {
+        if (bare_unknown(args, n, ndet)) {
             out->kind = RES_STUCK;
             return;
         }
@@ -240,7 +343,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
        and a blanket `satisfy(U) R(U)` must not answer for `R(T)` (language
        §9.8, Q99). */
     if (param_leaf(args, n)) {
-        out->kind = env_has(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
+        out->kind = env_holds(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
         return;
     }
 
@@ -285,8 +388,14 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
            the last resort, not a short circuit: a satisfaction whose tuple
            one-way matches is the answer (H.4 step 2) and its `where` clause is
            what has to hold (step 3). */
-        out->kind = (any_param(args, n) && env_has(g, st->e, r, args, n))
-            ? RES_ASSUMED : RES_NONE;
+        if (any_param(args, n) && env_holds(g, st->e, r, args, n)) {
+            out->kind = RES_ASSUMED;
+            return;
+        }
+        /* No candidate matched.  A variable inside a deciding argument may
+           still resolve to a type that matches; a concrete head with none is
+           NONE (the table holds no satisfaction for it). */
+        out->kind = any_unknown(args, n, ndet) ? RES_STUCK : RES_NONE;
         return;
     }
 

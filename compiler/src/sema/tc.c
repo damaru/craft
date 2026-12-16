@@ -45,8 +45,15 @@ static const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, c
                   "use of a type parameter is not implemented yet");
 }
 
+static const Type *gen_req_op_default(void *self, Tc *tc, HirExpr *e) {
+    (void)self;
+    (void)tc;
+    (void)e;
+    return NULL;
+}
+
 static const TcGenHooks gen_default = {
-    NULL, gen_check_item, gen_call, gen_ctor_dyn, gen_param_use
+    NULL, gen_check_item, gen_call, gen_ctor_dyn, gen_param_use, gen_req_op_default
 };
 
 /* B46: the vec/mask method table lives behind a Sym-only lookup, so it needs

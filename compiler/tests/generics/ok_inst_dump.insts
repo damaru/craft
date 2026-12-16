@@ -1,1 +1,3 @@
 inst id targs=[i32] cargs=[]
+inst width targs=[] cargs=[2]
+inst width targs=[] cargs=[3]

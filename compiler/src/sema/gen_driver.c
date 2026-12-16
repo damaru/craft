@@ -396,7 +396,8 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
         }
     }
     prepare_one(g, u, &errs);
-    (void)gen_hooks_install(g);
+    if (gen_hooks_install(g))
+        (void)sat_host_install(g);
     return errs;
 }
 
