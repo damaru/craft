@@ -1,0 +1,29 @@
+# M4's only due/waiver file (M4d D16).  Every Annex A row named in the M4
+# plan's Related line is listed: `due M4` for the rows M4 tests, the deferred
+# rows with their milestone, and the rows with no typer-observable M4 effect.
+Q71 due M6
+Q77 due M4
+Q85 due M4
+Q93 due M4
+Q94 due M4
+Q95 due M4
+Q97 due M4
+Q98 due M4
+Q99 due M4
+Q100 due M4
+Q109 due M4
+Q126 due M3
+Q135 due M4
+Q136 due M4
+Q138 due M4
+Q139 due M4
+Q140 due M4
+Q147 due M2
+Q154 due M4
+Q155 due M4
+Q156 due M4
+Q175 due M4
+Q178 due M7
+Q179 due M4
+Q184 due M4
+Q185 due M4
