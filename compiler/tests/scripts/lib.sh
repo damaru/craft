@@ -1,4 +1,4 @@
-# Helpers shared by the script-mode cases (tests/scripts, tests/native).
+# Helpers shared by the script-mode cases (tests/scripts, tests/native, tests/stdlib).
 #
 #	SCRATCH=$(sc_scratch "name")   fresh temp directory
 #	sc_trap_rm "$SCRATCH"          remove it on exit and on signals
