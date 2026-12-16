@@ -28,10 +28,10 @@
    runs after each body).  `wf_note`/`wf_drain` are also the queued form for
    expression sites and bodies after collection (Key decision 7); a
    trait-object payload (`WF_DYN`) is M4c's site).
-   An instantiation of a generic union is additionally checked against the
-   untagged-union field rules of generics.md §3; a violating field is E505
-   naming the field and the reason (`wf_union_field_violation` is shared with
-   B12's declaration-level check of a non-generic union). */
+   `wf_union_field_violation` returns the reason a type is not allowed as an
+   untagged union field (generics.md §3, and the `Plain` predicate of ISS-682);
+   B12 checks every union's fields with it at the declaration, generic or not,
+   so no instantiation-time union check exists (generics.md §3). */
 
 typedef struct WfEnt {
     const Env *e;
@@ -239,7 +239,7 @@ static const char *union_bad(GenCtx *g, const Type *t, int depth) {
     case TY_FN:
     case TY_MASK:
     case TY_VAR:
-    case TY_PARAM:                  /* constrained `Copy` by the union's where */
+    case TY_PARAM:                  /* constrained `Plain(T)` by the union's where */
         return NULL;
     case TY_REF:
     case TY_MUT:
@@ -284,7 +284,7 @@ static bool has_param_rec(const Type *t) {
     return t && (t->flags & (TF_HAS_PARAM | TF_HAS_VAR | TF_HAS_ERR)) != 0;
 }
 
-static uint32_t check_app(GenCtx *g, const Env *e, const Type *adt, Pos at, int depth) {
+static uint32_t check_app(GenCtx *g, const Env *e, const Type *adt, Pos at) {
     const Generics *gen = gen_of(g, adt->decl);
     const char *dn = decl_name(g, adt->decl);
     uint32_t errs = 0;
@@ -375,47 +375,6 @@ static uint32_t check_app(GenCtx *g, const Env *e, const Type *adt, Pos at, int 
         }
     }
 
-    /* A generic union's fields are checked at each instantiation; a field
-       violating the untagged-union rules is E505 naming the field.  When a
-       `where` predicate already failed, stay quiet about the fields that the
-       same substitution made ill-formed. */
-    if (!errs && depth <= 16 && adt->decl) {
-        const HirDef *hd = genh_def(adt->decl);
-
-        if (hd && hd->kind == DK_UNION && gen && gen->nparams > 0) {
-            const TyHost *h = tyctx_host(g->tc);
-
-            if (h && h->nfields && h->field && h->field_name) {
-                uint32_t n = h->nfields(h->self, adt);
-
-                for (i = 0; i < n; i++) {
-                    const Type *ft = h->field(h->self, adt, i);
-                    const char *bad = wf_union_field_violation(g, ft);
-
-                    if (!bad)
-                        continue;
-                    {
-                        char tb[256], ub[256];
-                        Sym fn = h->field_name(h->self, adt->decl, i);
-                        const char *fname = fn ? tyctx_sym_str(g->tc, fn) : "?";
-
-                        (void)type_spelling(g, ft, tb, sizeof tb);
-                        (void)type_spelling(g, adt, ub, sizeof ub);
-                        if (g->dg) {
-                            DiagId id = diag_add(g->dg, SEV_ERROR, E_505, at,
-                                "field `%s` of union instantiation `%s` has type `%s`, which an "
-                                "untagged union may not hold: %s", fname, ub, tb, bad);
-
-                            diag_note(g->dg, id, hd->pos,
-                                      "the field rules of generics.md §3 apply to every "
-                                      "instantiation of a generic union");
-                        }
-                        errs++;
-                    }
-                }
-            }
-        }
-    }
     return errs;
 }
 
@@ -434,7 +393,7 @@ static uint32_t walk_type(GenCtx *g, const Env *e, const Type *t, Pos at,
         return 0;
     switch (t->kind) {
     case TY_ADT:
-        errs += check_app(g, e, t, at, depth);
+        errs += check_app(g, e, t, at);
         for (i = 0; i < t->n; i++)
             if (t->kids && t->kids[i])
                 errs += walk_type(g, e, t->kids[i], at, where, depth + 1);

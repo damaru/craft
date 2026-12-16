@@ -16,9 +16,12 @@
        constraints only (a proposition constraint or a lifetime-outlives
        constraint is E505, provisional by decision R3-2);
      - a generic `union` takes no lifetime parameter, and every type
-       parameter must occur in a `Copy(T)` constraint of its `where`; the
-       untagged-union field rules of generics.md §3 are checked at a
-       non-generic declaration here and per instantiation by B07;
+       parameter must occur in a `Plain(T)` constraint of its `where`; the
+       untagged-union field rules of generics.md §3 are checked at the
+       declaration for every union, generic or not (ISS-682: a type
+       parameter is `Plain` only under the declaration's own `Plain(T)`
+       constraint, so a definition-site violation is E505 here instead of
+       at each instantiation);
      - requirements' prerequisites (`where` of a requirement) may not form a
        cycle (E505);
      - a requirement's parameter kinds are `type` or `const` (a lifetime
@@ -267,14 +270,14 @@ static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
 
 /* ---- generic union declaration rules ---- */
 
-static bool constraint_is_copy(GenCtx *g, const HirDef *d, const Node *c) {
+static bool constraint_is_plain(GenCtx *g, const HirDef *d, const Node *c) {
     const Node *lhs = NULL;
     HirDef *head;
 
     if (!c || c->kind != NK_CONSTRAINT)
         return false;
     head = resolve_head(g, d, c->a);
-    if (!head || !is_prelude_req(g, head, PR_COPY))
+    if (!head || !is_prelude_req(g, head, PR_PLAIN))
         return false;
     if ((c->flags & NF_SUGAR) && c->list.n)
         lhs = c->list.v[0];
@@ -283,9 +286,9 @@ static bool constraint_is_copy(GenCtx *g, const HirDef *d, const Node *c) {
 }
 
 /* True when `t` is the parameter name itself: `T` parses as a one-segment
-   path (or a bare identifier, for the sugar `T: Copy`).  A mention nested in
+   path (or a bare identifier, for the sugar `T: Plain`).  A mention nested in
    another constructor's argument (`ref(T)`, `[]T`, `Option(T)`) does not make
-   `T` `Copy` (rules.md B.5, generics.md §3). */
+   `T` `Plain` (rules.md B.5, generics.md §3). */
 static bool type_node_is_param(const Node *t, Sym pname) {
     if (!t || !pname)
         return false;
@@ -296,17 +299,17 @@ static bool type_node_is_param(const Node *t, Sym pname) {
     return false;
 }
 
-static bool constraint_copy_has_param(GenCtx *g, const HirDef *d, const Node *c,
-                                      Sym pname) {
-    if (!constraint_is_copy(g, d, c))
+static bool constraint_plain_has_param(GenCtx *g, const HirDef *d, const Node *c,
+                                       Sym pname) {
+    if (!constraint_is_plain(g, d, c))
         return false;
     if (c->flags & NF_SUGAR) {
         const Node *lhs = c->list.n ? c->list.v[0] : NULL;
 
         return lhs && lhs->name == pname;
     }
-    /* `Copy(T)`: the parameter itself must be the (single) argument, not a
-       name mentioned anywhere inside an argument such as `Copy(ref(T))`. */
+    /* `Plain(T)`: the parameter itself must be the (single) argument, not a
+       name mentioned anywhere inside an argument such as `Plain(ref(T))`. */
     return c->list.n == 1 && type_node_is_param(c->list.v[0], pname);
 }
 
@@ -314,7 +317,7 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
     uint32_t errs = 0;
     const Node *gen = ast ? ast_generics_of(ast) : NULL;
     const Node *w = ast ? ast_where_of(ast) : NULL;
-    bool has_type_param = false, bad_life = false;
+    bool bad_life = false;
     uint32_t i;
 
     if (!ast || ast->kind != NK_UNION)
@@ -339,10 +342,9 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
                 bool found = false;
                 uint32_t k;
 
-                has_type_param = true;
                 if (w && w->kind == NK_WHERE) {
                     for (k = 0; k < w->list.n; k++)
-                        if (constraint_copy_has_param(g, d, w->list.v[k], gp->name)) {
+                        if (constraint_plain_has_param(g, d, w->list.v[k], gp->name)) {
                             found = true;
                             break;
                         }
@@ -350,11 +352,12 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
                 if (!found) {
                     if (g->dg) {
                         DiagId id = diag_add(g->dg, SEV_ERROR, E_505, node_pos(gp),
-                            "type parameter `%s` of union `%s` must occur in a `Copy(%s)` "
+                            "type parameter `%s` of union `%s` must occur in a `Plain(%s)` "
                             "constraint in its `where` clause", sym_text(g, gp->name),
                             decl_name(g, d), sym_text(g, gp->name));
                         diag_note(g->dg, id, d->pos,
-                                  "every type parameter of a generic union is `Copy` "
+                                  "every type parameter of a generic union is `Plain`: it "
+                                  "has no borrow, no `gc` handle and no `Drop` "
                                   "(generics.md §3, Q136)");
                     }
                     errs++;
@@ -362,9 +365,12 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
             }
         }
     }
-    if (!has_type_param && !bad_life) {
-        /* A non-generic union (or one over const parameters only): the
-           untagged-union field rules are checkable at the declaration. */
+    if (!bad_life) {
+        /* The untagged-union field rules of generics.md §3 are checked at the
+           declaration, generic or not: a field mentioning a type parameter is
+           `Plain` under the syntactic `Plain(T)` constraint above (ISS-682),
+           so every instantiation is well-formed and no check is needed at the
+           instantiation. */
         for (i = 0; i < d->as.agg.fields.n; i++) {
             const HirDef *f = d->as.agg.fields.v[i];
             const Type *ft;
