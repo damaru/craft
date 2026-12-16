@@ -169,6 +169,18 @@ bool paths_find(const char *argv0, Paths *out) {
     return true;
 }
 
+void paths_free(Paths *p) {
+    if (!p)
+        return;
+    free(p->root);
+    free(p->target_dir);
+    free(p->std_dir);
+    free(p->prelude_dir);
+    free(p->rt_include);
+    free(p->rt_lib);
+    memset(p, 0, sizeof *p);
+}
+
 char *paths_rt_archive(const Paths *p, const char *group, const char *name) {
     size_t gn, nn = 0, cap;
     char *file, *path;

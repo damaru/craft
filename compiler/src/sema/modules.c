@@ -91,13 +91,22 @@ static bool search_dir(Sema *s, const char *dir, const char *name, ModSearch *ou
     return true;
 }
 
+/* The `std/NAME` spelling names a unit in the toolchain std directory: the
+   prefix is not a subdirectory inside std_dir (ISS-687).  The name as
+   written still reaches the file and -I roots first, so a local or -I copy
+   of `std/NAME` shadows the toolchain unit. */
+static bool is_std_spelling(const char *name) {
+    return name && strncmp(name, "std/", 4) == 0 && name[4] != 0;
+}
+
 /* The one search-root table of §3.3 (Q2, Q157): the importing unit's own
    directory for the quoted form, then every -I directory in command-line
    order, then the std directory.  `include` and `cinclude` share it: a header
    this compiler cannot find through a SafeC root is reported as
    MOD_ROOT_CC (-1) and left to the C compiler (cinclude_translate).  The
    same call re-resolves a recorded root kind and relative path in stale.c,
-   so a record and its check can never disagree about the order. */
+   so a record and its check can never disagree about the order.  In the std
+   root, `std/NAME` is joined to std_dir as NAME. */
 int modules_search(Sema *s, const char *from_dir, const char *name, int form, ModSearch *out) {
     static const char *const root_name[] = { "file", "include", "std" };
 
@@ -117,7 +126,8 @@ int modules_search(Sema *s, const char *from_dir, const char *name, int form, Mo
             out->root = root_name[MOD_ROOT_INCLUDE];
             return 0;
         }
-    if (search_dir(s, s->opts.std_dir, name, out)) {
+    if (search_dir(s, s->opts.std_dir,
+                   is_std_spelling(name) ? name + 4 : name, out)) {
         out->root_kind = MOD_ROOT_STD;
         out->root = root_name[MOD_ROOT_STD];
         return 0;

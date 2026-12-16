@@ -37,16 +37,6 @@ static char *dup_str(const char *s) {
     return p;
 }
 
-static void paths_free(Paths *p) {
-    free(p->root);
-    free(p->target_dir);
-    free(p->std_dir);
-    free(p->prelude_dir);
-    free(p->rt_include);
-    free(p->rt_lib);
-    memset(p, 0, sizeof *p);
-}
-
 /* One unit of a multi-unit build: its HIR, the name it is known by (and
    emits as) in the build directory, the writer that emitted it, and the C and
    object paths compile_units() fills in. */
@@ -714,7 +704,7 @@ int cmd_build(Session *s) {
     so.json = o->json;
     so.incdirs = o->incdirs;
     so.nincdirs = (uint32_t)o->nincdirs;
-    so.std_dir = o->std_dir;
+    so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;

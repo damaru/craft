@@ -88,7 +88,7 @@ test-unit: $(UNIT_BINS)
 	done; \
 	exit $$rc
 
-# test-conf's native and emitted-C areas link libsafec.a out of $(B), so the
+# test-conf's native, stdlib and emitted-C areas link libsafec.a out of $(B), so the
 # library is a prerequisite here as it already is for test-cli: a `make -j`
 # would otherwise start the suite before libsafec.a exists.
 test-conf: $(B)/safec libsafec

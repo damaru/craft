@@ -10,20 +10,20 @@
 #
 # Every configuration tests its own artifacts.  The suite finds the compiler
 # through $SAFEC (tests/lib/mode.sh and tests/scripts/lib.sh) and the native
-# area needs the matching libsafec.a, so the binary and archive under $(B)
-# are built first and the environment names them: SAFEC=$(B)/safec,
-# SAFEC_RT_LIB=$(B), SAFEC_CC=$cc.  Without this the suite would silently run
-# a stale compiler/build/safec built by an earlier `make`.
+# and stdlib areas need the matching libsafec.a, so the binary and archive
+# under $(B) are built first and the environment names them:
+# SAFEC=$(B)/safec, SAFEC_RT_LIB=$(B), SAFEC_CC=$cc.  Without this the suite
+# would silently run a stale compiler/build/safec built by an earlier `make`.
 #
-# The native area shells out to `safec build`, which itself runs the C
-# compiler.  SAFEC_CC makes that the configuration's compiler instead of
+# The native and stdlib areas shell out to `safec build`, which itself runs
+# the C compiler.  SAFEC_CC makes that the configuration's compiler instead of
 # whichever `cc` happens to be first on PATH; target and binding selection
 # stay inside the driver (it resolves target constants itself and only hands
 # the C compiler -std, warnings, the runtime include directory and the
 # archive), so there are no extra target flags to forward.
 #
-# The optimised {$cc}-opt configuration additionally runs the native area
-# once with `safec build --release`: no sanitizers (-O2), NDEBUG still not
+# The optimised {$cc}-opt configuration additionally runs the native and
+# stdlib areas once with `safec build --release`: no sanitizers (-O2), NDEBUG still not
 # defined for libsafec.a, and the bounds checks in safec_bounds.c are
 # unconditional, so a trapping program must still trap.  A wrapper inserts
 # --release for every safec invocation in that pass.
@@ -94,8 +94,8 @@ for cc in $compilers; do
         cfg_ok=1
         log=$ROOT/.ci-$cc-$cfg.log
         # Build the configuration's compiler and runtime archive before the
-        # suite, so the script-mode areas (including the native area) never
-        # fall back to a stale compiler/build/safec.
+        # suite, so the script-mode areas (including the native and stdlib
+        # areas) never fall back to a stale compiler/build/safec.
         # shellcheck disable=SC2086
         if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs all libsafec \
             >"$log" 2>&1; then
@@ -115,8 +115,8 @@ for cc in $compilers; do
             fi
         fi
 
-        # Release pass: the optimised configuration runs the native area once
-        # more with --release.  The bounds checks are runtime calls, not
+        # Release pass: the optimised configuration runs the native and stdlib
+        # areas once more with --release.  The bounds checks are runtime calls, not
         # NDEBUG assertions, so the trapping cases must still trap.
         if [ "$cfg_ok" -eq 1 ] && [ "$cfg" = opt ]; then
             rel=$ROOT/$b/safec-release
@@ -128,7 +128,7 @@ for cc in $compilers; do
             printf "#!/bin/sh\nexec '%s' --release \"\$@\"\n" "$q" >"$rel"
             chmod +x "$rel"
             if ! SAFEC="$rel" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
-                SAFEC_CC="$cc" SAFEC_REPO="$REPO" sh "$ROOT/tests/run.sh" native \
+                SAFEC_CC="$cc" SAFEC_REPO="$REPO" sh "$ROOT/tests/run.sh" native stdlib \
                 >"$ROOT/.ci-$cc-$cfg-release.log" 2>&1; then
                 cfg_ok=0
             fi

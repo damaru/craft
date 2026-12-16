@@ -236,6 +236,71 @@ expect_rc "usage error after repeated options" 2 "$SAFEC" \
 expect_grep "usage error keeps its message" "$TMP/err" "unknown option"
 expect_nogrep "usage error leaks nothing" "$TMP/err" "LeakSanitizer"
 
+# --- p01: std/<name> resolves in the toolchain std tree without -I -----
+# Before, the driver passed std_dir to Sema only from --std-dir and
+# modules_search joined the written name under it, so include(std/meta.sc)
+# looked for compiler/std/std/meta.sc and failed with E200 unless the unit
+# was imported through an -I root under another spelling.
+mkdir -p "$TMP/stdimp/cwd" "$TMP/stdimp/sci"
+cat >"$TMP/stdimp/use_std.sc" <<'SC'
+use m = include(std/meta.sc);
+
+struct Point { pub x: i32, pub y: i32, pub z: i32 }
+
+fn main() -> i32 {
+    return m.fields_of(Point).len as i32;
+}
+SC
+( cd "$TMP/stdimp/cwd" && "$SAFEC" check --sci-dir "$TMP/stdimp/sci" \
+    "$TMP/stdimp/use_std.sc" ) >"$TMP/stdimp/check.out" 2>"$TMP/stdimp/check.err"
+rc=$?
+if [ "$rc" = 0 ]; then ok; else
+    bad "bare std import (check, other cwd)" \
+        "exit $rc: $(tr '\n' ' ' <"$TMP/stdimp/check.err")"
+fi
+( cd "$TMP/stdimp/cwd" && "$SAFEC" compile --sci-dir "$TMP/stdimp/sci" \
+    "$TMP/stdimp/use_std.sc" ) >"$TMP/stdimp/compile.out" 2>"$TMP/stdimp/compile.err"
+rc=$?
+if [ "$rc" = 0 ]; then ok; else
+    bad "bare std import (compile, other cwd)" \
+        "exit $rc: $(tr '\n' ' ' <"$TMP/stdimp/compile.err")"
+fi
+
+cat >"$TMP/stdimp/unknown.sc" <<'SC'
+use m = include(std/nope.sc);
+
+fn main() -> i32 { return 0; }
+SC
+expect_rc "unknown std/nope.sc" 1 "$SAFEC" check --sci-dir "$TMP/stdimp/sci" \
+    "$TMP/stdimp/unknown.sc"
+expect_grep "unknown std/nope.sc is E200" "$TMP/err" \
+    "E200: cannot find module 'std/nope.sc'"
+expect_grep "unknown std/nope.sc searched the std tree" "$TMP/err" "searched .*std"
+
+# A relative file still wins over the toolchain copy when it resolves first
+# (quoted form: the importing unit's own directory), and an -I copy wins for
+# the bare form.  The shadow is an ordinary unit, so its item is visible and
+# the compiler-provided std/meta does not answer.
+mkdir -p "$TMP/stdimp/shadow/std" "$TMP/stdimp/shadow/sci"
+cat >"$TMP/stdimp/shadow/std/meta.sc" <<'SC'
+pub const LOCAL: i32 = 7;
+SC
+cat >"$TMP/stdimp/shadow/local.sc" <<'SC'
+use m = include("std/meta.sc");
+
+fn main() -> i32 { return m.LOCAL; }
+SC
+cat >"$TMP/stdimp/shadow/viainc.sc" <<'SC'
+use m = include(std/meta.sc);
+
+fn main() -> i32 { return m.LOCAL; }
+SC
+expect_rc "relative file shadows std/..." 0 "$SAFEC" check \
+    --sci-dir "$TMP/stdimp/shadow/sci" "$TMP/stdimp/shadow/local.sc"
+expect_rc "-I file shadows std/... (bare)" 0 "$SAFEC" check \
+    --sci-dir "$TMP/stdimp/shadow/sci" -I "$TMP/stdimp/shadow" \
+    "$TMP/stdimp/shadow/viainc.sc"
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"

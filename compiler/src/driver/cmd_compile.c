@@ -10,6 +10,7 @@
 #include "diag.h"
 #include "driver/target.h"
 #include "inject.h"
+#include "driver/paths.h"
 #include "options.h"
 #include "sema/fsutil.h"
 #include "sema/cinclude.h"
@@ -166,6 +167,7 @@ static int write_report(const Options *o, const HirUnit *u) {
 int cmd_compile(Session *s) {
     const Options *o = s ? s->opt : NULL;
     SemaOpts so;
+    Paths paths;
     Sema *sema;
     HirUnit *u;
     TargetCfg tcfg;
@@ -212,11 +214,12 @@ int cmd_compile(Session *s) {
         return 2;
     }
 
+    (void)paths_find(o->argv0, &paths);
     so = (SemaOpts){ 0 };
     so.json = o->json;
     so.incdirs = o->incdirs;
     so.nincdirs = (uint32_t)o->nincdirs;
-    so.std_dir = o->std_dir;
+    so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
@@ -243,6 +246,7 @@ int cmd_compile(Session *s) {
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
+        paths_free(&paths);
         if (have_cc) {
             free(cci.path);
             free(cci.name);
@@ -252,6 +256,7 @@ int cmd_compile(Session *s) {
     }
     if ((rc = apply_injects(sema, o, u)) != 0) {
         sema_free(sema);
+        paths_free(&paths);
         if (have_cc) {
             free(cci.path);
             free(cci.name);
@@ -292,6 +297,7 @@ int cmd_compile(Session *s) {
 
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);
     sema_free(sema);
+    paths_free(&paths);
     if (have_cc) {
         free(cci.path);
         free(cci.name);
