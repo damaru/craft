@@ -3,9 +3,11 @@
 #include "harness.h"
 
 #include "safec_bounds.h"
+#include "safec_platform.h"
 #include "safec_str.h"
 #include "safec_trap.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stddef.h>
@@ -240,11 +242,26 @@ static void test_index(void)
     CHECK_EQ_INT(traps_in_child(child_slice_zero_step, "step is zero"), 1);
 }
 
+/* The libsafec errno shim (ISS-690): C `errno` is a macro and cannot be named
+   from SafeC, so `std/error` calls these two functions. */
+static void test_platform(void)
+{
+    sc_errno_set(0);
+    CHECK_EQ_INT(sc_errno_get(), 0);
+    sc_errno_set(EDOM);
+    CHECK_EQ_INT(sc_errno_get(), EDOM);
+    sc_errno_set(ERANGE);
+    CHECK_EQ_INT(sc_errno_get(), ERANGE);
+    sc_errno_set(0);
+    CHECK_EQ_INT(sc_errno_get(), 0);
+}
+
 int main(void)
 {
     test_alloc();
     test_str();
     test_index();
+    test_platform();
 
     g_p = sc_alloc(8);
     CHECK(g_p != NULL);
