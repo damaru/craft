@@ -584,7 +584,7 @@ static SexpNode *wr_expr(InlineWr *w, const HirExpr *e) {
 }
 
 static SexpNode *wr_stmt(InlineWr *w, const HirStmt *st) {
-    SexpNode *k[3];
+    SexpNode *k[4];
     bool for_c;
 
     if (!st)
