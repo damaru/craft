@@ -105,6 +105,12 @@ static bool hooks_check_item(void *self, Tc *tc, HirDef *it) {
     (void)tc;
     if (!g || !it)
         return false;
+    /* The table-backed SatHost goes in at the first generic item's
+       declaration during M3's item sweep (gen_hooks_install is true once
+       gen_prepare_unit has collected the unit).  This is the deliberate lazy
+       switch documented in gen_driver.c (CB-4): a unit with a generic item
+       types its non-generic bodies under M4's host, a unit without one keeps
+       M3's sat_simple host until gen_check_unit. */
     if (gen_hooks_install(g))
         (void)sat_host_install(g);
     (void)gen_check_body(g, genh_decl(it));

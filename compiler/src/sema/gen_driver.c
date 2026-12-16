@@ -19,7 +19,7 @@
 
      gen_prepare_unit  -> gen_collect_unit, req_collect_unit, sat_collect_unit
                           (+ coh_add), then gen_hooks_install
-     gen_check_unit    -> the table-backed SatHost goes in, then
+     gen_check_unit    -> sat_host_install (if not already in), then
      decl_rules_unit   -> definition-time declaration rules (E321, B.3, B.5)
      sat_check_unit    -> satisfaction checks (E505, E508, E300)
      wf_check_unit     -> declaration-level well-formedness (Q156)
@@ -33,13 +33,19 @@
    each user module) skips it; collect_* elaborate their signatures on demand
    with ty_elab, so the sweep can touch a unit before M3's item pass.
 
-   Host installation is split for the legacy M3 fixtures: prepare installs M4's
-   TcGenHooks, while the table-backed SatHost waits for gen_check_unit so M3
-   types non-generic bodies under its older sat_simple host (existing `satisfy`
-   tests expect that).  No hook path consults the SatHost during that window:
-   check_item installs it itself before checking a generic body, hooks_call
-   uses gcall_open/gcall_close and req_resolve directly, and param_use reads
-   the Env facts; ctor_dyn is not installed yet.
+   Host installation is a deliberate lazy switch (CB-4).  gen_prepare_unit
+   installs M4's TcGenHooks after collecting the unit's tables.  The
+   table-backed SatHost (and the ParamOracle) replaces M3's sat_simple host
+   at the first generic item's declaration during typeck: hooks_check_item
+   calls gen_hooks_install (true once prepare has collected) and
+   sat_host_install, so that item's body is checked under M4's host.  A unit
+   with no generic item never reaches check_item; its non-generic bodies
+   keep M3's sat_simple host, and gen_check_unit installs the table-backed
+   host after typeck for the sat_check pass.  This split is kept on purpose:
+   installing the table-backed host before typeck changes how the legacy
+   `satisfy` fixtures resolve methods and indexing (methods/ok_satisfy,
+   desugar/ok_user_indexset and friends), which still expect M3's host for a
+   non-generic body.
 
    Generic calls are checked where they occur by B14's gcall_open/gcall_close.
 
