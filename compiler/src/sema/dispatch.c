@@ -67,7 +67,15 @@ static bool same_args(const Type *const *a, uint32_t na, const Type *const *b, u
 
 /* Is one of the first `ndet` arguments unknown?  `ndet` 0 means every argument
    (a requirement that does not determine its first argument cannot answer while
-   any of them is open). */
+   any of them is open).
+
+   `bare` asks whether the deciding argument itself is an unsolved variable.  A
+   variable *inside* a constructor (`Option(_)`, `Index(Box, i32, _)`) is not a
+   bare unknown: the head is known and one-way matching (H.4 step 2) can still
+   find the candidate the satisfaction table holds, while `ty_match` treats the
+   hole as a wildcard that binds nothing.  `index.c` queries `Index*` with a
+   fresh variable for the element type and reads the type back from
+   out_args; a satisfaction that matches the known positions settles it. */
 static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
     uint32_t i, m = ndet == 0 ? n : (ndet < n ? ndet : n);
 
@@ -78,6 +86,24 @@ static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
             return true;
     }
     return false;
+}
+
+/* An unsolved variable in a deciding position that the table could still
+   settle: only a bare variable (or a type that mentions one) is undecided
+   before matching. */
+static bool bare_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
+    (void)ndet;
+    if (n == 0)
+        return false;
+    {
+        const Type *t = ty_prune(args[0]);
+
+        /* The first argument selects the bucket (H.2): while it is an unsolved
+           variable nothing is decided.  A later argument that is a variable is
+           a hole the matched satisfaction fills in (Requirement 20's out_args;
+           M3's index desugar queries `Index*` that way). */
+        return !t || t->kind == TY_VAR;
+    }
 }
 
 /* A leaf: every argument is a bare type parameter.  Only the environment can
@@ -208,6 +234,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
     Subst match;
     SatList cands;
     uint32_t i, hits = 0;
+    uint32_t ndet = 0;
 
     memset(out, 0, sizeof *out);
     out->kind = RES_NONE;
@@ -220,7 +247,6 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
        (Requirement 22, `for x in it` with no annotation of the item type). */
     {
         const Req *req = req_get(g, r);
-        uint32_t ndet = 0;
 
         /* ISS-681: a requirement with `out` parameters decides its answer from
            the input tuple alone, so a variable in an `out` position does not
@@ -229,7 +255,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
            every argument must be known. */
         if (req && req_nout(req) > 0)
             ndet = req_nin(req);
-        if (any_unknown(args, n, ndet)) {
+        if (bare_unknown(args, n, ndet)) {
             out->kind = RES_STUCK;
             return;
         }
@@ -285,8 +311,14 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
            the last resort, not a short circuit: a satisfaction whose tuple
            one-way matches is the answer (H.4 step 2) and its `where` clause is
            what has to hold (step 3). */
-        out->kind = (any_param(args, n) && env_has(g, st->e, r, args, n))
-            ? RES_ASSUMED : RES_NONE;
+        if (any_param(args, n) && env_has(g, st->e, r, args, n)) {
+            out->kind = RES_ASSUMED;
+            return;
+        }
+        /* No candidate matched.  A variable inside a deciding argument may
+           still resolve to a type that matches; a concrete head with none is
+           NONE (the table holds no satisfaction for it). */
+        out->kind = any_unknown(args, n, ndet) ? RES_STUCK : RES_NONE;
         return;
     }
 

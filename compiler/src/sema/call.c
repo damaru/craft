@@ -294,6 +294,18 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
             return qt;
     }
 
+    /* M4d D05: a qualified requirement operation call `R.op(args)` whose
+       receiver is not an abstract parameter (`Hash.hash(SipHash13, &k, ^h)`,
+       spec/examples/map.sc).  M4 resolves the requirement through the
+       satisfaction table; NULL falls through to M3's ordinary rules. */
+    if (e->a->kind == HX_MEMBER && e->a->a && e->a->a->def &&
+        e->a->a->def->kind == DK_REQ && tc->gen && tc->gen->req_op) {
+        const Type *qt = tc->gen->req_op(tc->gen->self, tc, e);
+
+        if (qt)
+            return qt;
+    }
+
     /* M3d D05: member-call sugar.  `x.m(a)` and a qualified `T.m(x)` are
        resolved by method.c; a plain field of function type falls back to the
        ordinary callee path below (check_method_call returns NULL). */

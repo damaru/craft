@@ -3,12 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/codes.h"
 #include "driver/pipeline.h"
 #include "sema/iface_sats.h"
 #include "sema/modules.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
 #include "sema/iface_inline.h"
+#include "sema/reqs.h"
 
 /* M4b B03: the `generics` SemaPlugin, the session's GenCtx and the stage entry.
 
@@ -214,6 +216,34 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
 }
 
 
+/* ---- D02: every PreludeReq must be bound ---- */
+
+/* After the prelude units have been prepared (gen_check_unit prepares every
+   loaded unit before checking the one in hand), every PreludeReq must name a
+   prelude declaration: the prelude is real SafeC (Requirement 28), and a
+   requirement missing from the prelude units or spelled differently would silently
+   leave M4's answers absent.  An internal gap, reported as E399 naming the
+   missing name.  One pass over the enum, so a missing name is one diagnostic. */
+static uint32_t prelude_reqs_bound(GenCtx *g) {
+    uint32_t errs = 0;
+    unsigned k;
+
+    if (!g)
+        return 0;
+    for (k = 0; k < (unsigned)PR__COUNT; k++) {
+        PreludeReq pr = (PreludeReq)k;
+
+        if (req_known(g, pr))
+            continue;
+        if (g->dg)
+            (void)diag_add(g->dg, SEV_ERROR, E_399, (Pos){ 0, 0 },
+                           "internal error: prelude requirement '%s' is not bound",
+                           req_known_name(pr));
+        errs++;
+    }
+    return errs;
+}
+
 /* ---- the stage ---- */
 
 int stage_generics_unit(Sema *s, HirUnit *u, bool dump_reqs, bool dump_insts) {
@@ -226,6 +256,7 @@ int stage_generics_unit(Sema *s, HirUnit *u, bool dump_reqs, bool dump_insts) {
     if (!g)
         return 0;                     /* the plugin was not installed for s */
     errs = gen_check_unit(g, genh_unit_handle(u));
+    errs += prelude_reqs_bound(g);
     if (errs)
         return (int)errs;
     if (dump_reqs)

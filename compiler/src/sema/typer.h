@@ -45,6 +45,12 @@ typedef struct TcGenHooks {
     /* M4 request R1: an operator, method call, field access, index, `for` or deref whose operand type
        is TY_PARAM (or a borrow of one) is routed here; M4 decides E512 vs E505 and returns the type. */
     const Type *(*param_use)(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use, const Type *recv);
+    /* M4d D05: a call of a requirement operation written `R.op(args...)` whose receiver is not
+       an abstract parameter (check_qual_op's param route did not take it), e.g.
+       `Hash.hash(SipHash13, &k, ^h)` (spec/examples/map.sc).  M4 resolves the operation's own
+       type parameters and checks the requirement through the satisfaction table.  NULL: M3's
+       ordinary error path. */
+    const Type *(*req_op)(void *self, struct Tc *tc, struct HirExpr *call);
 } TcGenHooks;
 void tc_set_gen_hooks(struct Tc *tc, const TcGenHooks *h);
 

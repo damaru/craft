@@ -732,6 +732,7 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
                 e->cx.params = opsc;
                 read_generics(e, &nd->as.fn.gen, k);
                 read_typed_params(e, nd, &nd->as.fn.params, ps);
+                read_where(e, &nd->as.fn.gen, k);
                 if (value_of(k, "ret"))
                     nd->as.fn.ret = sci_ty_from_sexp(&e->cx, value_of(k, "ret"));
                 read_fn_flags(nd, k);

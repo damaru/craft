@@ -101,6 +101,19 @@ sat Eq(u32) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit
 sat Eq(u64) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(u8) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
 sat Eq(usize) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
+sat Index([]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=slice_has, get=slice_get] laws=[] clauses=[] unit=index.sc imported=0
+sat Index([n]T, K, T) params=(n:const, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=array_has, get=array_get] laws=[] clauses=[] unit=index.sc imported=0
+sat Index(^[]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=slice_mut_has, get=slice_mut_get] laws=[] clauses=[] unit=index.sc imported=0
+sat Index(str(a), K, u8) params=(a:lifetime, K:type) where=[Integer(K)] binds=[has=str_has, get=str_get] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexMut([n]T, K, T) params=(n:const, T:type, K:type) where=[Integer(K)] binds=[has=array_has, get_mut=array_get_mut] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexMut(^[]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K)] binds=[has=slice_mut_has, get_mut=slice_mut_get_mut] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexRef([]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K)] binds=[has=slice_has, get_ref=slice_get_ref] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexRef([n]T, K, T) params=(n:const, T:type, K:type) where=[Integer(K)] binds=[has=array_has, get_ref=array_get_ref] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexRef(^[]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K)] binds=[has=slice_mut_has, get_ref=slice_mut_get_ref] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexRef(str(a), K, u8) params=(a:lifetime, K:type) where=[Integer(K)] binds=[has=str_has, get_ref=str_get_ref] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexSet([n]T, K, T) params=(n:const, T:type, K:type) where=[Integer(K)] binds=[set=array_set] laws=[] clauses=[] unit=index.sc imported=0
+sat IndexSet(^[]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K)] binds=[set=slice_mut_set] laws=[] clauses=[] unit=index.sc imported=0
+sat Iterator(mut(_, I), T) params=(I:type, T:type) where=[Iterator(I, T)] binds=[next=iter_mut_next] laws=[] clauses=[] unit=reqs.sc imported=0
 sat Mul(c_char) params=() where=[-] binds=[mul=c_char_mul] laws=[] clauses=[] unit=ints.sc imported=0
 sat Mul(c_int) params=() where=[-] binds=[mul=c_int_mul] laws=[] clauses=[] unit=ints.sc imported=0
 sat Mul(c_long) params=() where=[-] binds=[mul=c_long_mul] laws=[] clauses=[] unit=ints.sc imported=0
@@ -148,6 +161,17 @@ sat Ord(u32) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:ass
 sat Ord(u64) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat Ord(u8) params=() where=[-] binds=[] laws=[irreflexive:test, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
 sat Ord(usize) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat PartialEq((A, B)) params=(A:type, B:type) where=[PartialEq(A), PartialEq(B)] binds=[equals=tuple2_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C)) params=(A:type, B:type, C:type) where=[PartialEq(A), PartialEq(B), PartialEq(C)] binds=[equals=tuple3_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C, D)) params=(A:type, B:type, C:type, D:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D)] binds=[equals=tuple4_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C, D, E)) params=(A:type, B:type, C:type, D:type, E:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E)] binds=[equals=tuple5_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C, D, E, F)) params=(A:type, B:type, C:type, D:type, E:type, F:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F)] binds=[equals=tuple6_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C, D, E, F, G)) params=(A:type, B:type, C:type, D:type, E:type, F:type, G:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G)] binds=[equals=tuple7_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq((A, B, C, D, E, F, G, H)) params=(A:type, B:type, C:type, D:type, E:type, F:type, G:type, H:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H)] binds=[equals=tuple8_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq(Option(T)) params=(T:type) where=[PartialEq(T)] binds=[equals=option_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq(Result(T, E)) params=(T:type, E:type) where=[PartialEq(T), PartialEq(E)] binds=[equals=result_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq([]T) params=(a:lifetime, T:type) where=[PartialEq(T)] binds=[equals=slice_equals] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialEq([n]T) params=(n:const, T:type) where=[PartialEq(T)] binds=[equals=array_equals] laws=[] clauses=[] unit=cmp.sc imported=0
 sat PartialEq(bool) params=() where=[-] binds=[equals=bool_equals] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialEq(c_char) params=() where=[-] binds=[equals=c_char_equals] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialEq(c_int) params=() where=[-] binds=[equals=c_int_equals] laws=[] clauses=[] unit=ints.sc imported=0
@@ -175,6 +199,17 @@ sat PartialEq(u32) params=() where=[-] binds=[equals=u32_equals] laws=[] clauses
 sat PartialEq(u64) params=() where=[-] binds=[equals=u64_equals] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialEq(u8) params=() where=[-] binds=[equals=u8_equals] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialEq(usize) params=() where=[-] binds=[equals=usize_equals] laws=[] clauses=[] unit=ints.sc imported=0
+sat PartialOrd((A, B)) params=(A:type, B:type) where=[PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B)] binds=[lt=tuple2_lt, le=tuple2_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C)) params=(A:type, B:type, C:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C)] binds=[lt=tuple3_lt, le=tuple3_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C, D)) params=(A:type, B:type, C:type, D:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D)] binds=[lt=tuple4_lt, le=tuple4_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C, D, E)) params=(A:type, B:type, C:type, D:type, E:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E)] binds=[lt=tuple5_lt, le=tuple5_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C, D, E, F)) params=(A:type, B:type, C:type, D:type, E:type, F:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F)] binds=[lt=tuple6_lt, le=tuple6_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C, D, E, F, G)) params=(A:type, B:type, C:type, D:type, E:type, F:type, G:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G)] binds=[lt=tuple7_lt, le=tuple7_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd((A, B, C, D, E, F, G, H)) params=(A:type, B:type, C:type, D:type, E:type, F:type, G:type, H:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H)] binds=[lt=tuple8_lt, le=tuple8_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd(Option(T)) params=(T:type) where=[PartialEq(T), PartialOrd(T)] binds=[lt=option_lt, le=option_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd(Result(T, E)) params=(T:type, E:type) where=[PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E)] binds=[lt=result_lt, le=result_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd([]T) params=(a:lifetime, T:type) where=[PartialEq(T), PartialOrd(T)] binds=[lt=slice_lt, le=slice_le] laws=[] clauses=[] unit=cmp.sc imported=0
+sat PartialOrd([n]T) params=(n:const, T:type) where=[PartialEq(T), PartialOrd(T)] binds=[lt=array_lt, le=array_le] laws=[] clauses=[] unit=cmp.sc imported=0
 sat PartialOrd(c_char) params=() where=[-] binds=[lt=c_char_lt, le=c_char_le] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialOrd(c_int) params=() where=[-] binds=[lt=c_int_lt, le=c_int_le] laws=[] clauses=[] unit=ints.sc imported=0
 sat PartialOrd(c_long) params=() where=[-] binds=[lt=c_long_lt, le=c_long_le] laws=[] clauses=[] unit=ints.sc imported=0

@@ -1,6 +1,7 @@
 #include "sema/gen_hir.h"
 #include "sema/hir_core.h"
 #include "sema/infer.h"
+#include "sema/collect.h"
 #include "sema/tc.h"
 
 #include <stdio.h>
@@ -570,6 +571,270 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
     return e->ty = inst->elem;
 }
 
+/* ---- M4d D05: qualified requirement operation call `R.op(args...)` ---- */
+
+/* A fresh variable for an inferred type parameter of the operation (M3's
+   check_call.c has the same helper for generic functions). */
+static const Type *rop_fresh_var(GenCtx *g, Pos at) {
+    Infer *in = g->tcx ? g->tcx->infer : NULL;
+
+    if (in)
+        return infer_fresh(in, VK_GENERAL, at, false);
+    return g->tc ? ty_var(g->tc, VK_GENERAL, at, false) : NULL;
+}
+
+/* The requirement-operation call form of spec/examples/map.sc:
+   `Hash.hash(SipHash13, &k, ^h)` and `Hash.hash(H, &x.id, h)`.  M3's
+   check_qual_op routes `R.op(...)` here only when the first argument is an
+   abstract parameter (the body's constraints answer it); a call whose first
+   value argument is concrete or a borrow of a parameter has no receiver
+   route, so M4 answers it from the tables:
+
+     - the operation's own type/const parameters are the leading explicit
+       arguments (all or none, Q109); with none they are fresh variables the
+       value arguments bind through unification;
+     - the requirement's parameters are matched from the operation's declared
+       value parameter types against the actual argument types (the receiver
+       expression gives `T`);
+     - the requirement `R(args)` is resolved by dispatch: to a satisfaction the
+       body imports, or to an environment assumption (generics.md §4, H.4).
+       Its `where` clause is checked by req_resolve; a failure is E505 at the
+       call naming the requirement and arguments;
+     - the operation's own `where` (Q175), substituted, is checked the same
+       way (`Hasher(H)`).
+   The result is the substituted operation result type.  Contracts
+   (`requires`/`ensures`) are not checked (M7). */
+static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
+    GenCtx *g = self;
+    HirExpr *callee;
+    const HirDef *base;
+    ReqId rid;
+    const Req *r;
+    const ReqOp *op;
+    const Type *ft, *inst;
+    Subst sb;
+    uint32_t own_n = 0, i, nval, nex;
+    HirExpr *vals[16];
+    const Type *argty[16];
+    bool ok = true;
+    Pos at;
+
+    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op_call entered\n");
+    if (!g || !tc || !e || !e->a)
+        return NULL;
+    callee = e->a;
+    /* `Hash.hash(...)` reaches here as a member of the requirement declaration
+       (HX_MEMBER with a DK_REQ base) or as a resolved requirement operation
+       (HX_QUAL whose definition is the DK_REQ_OP). */
+    if (callee->kind == HX_QUAL && callee->def && callee->def->kind == DK_REQ_OP) {
+        base = callee->def->parent;
+        callee = callee;              /* name from the definition below */
+    } else if (callee->kind == HX_MEMBER) {
+        base = callee->a ? callee->a->def : NULL;
+    } else {
+        return NULL;
+    }
+    if (!base || base->kind != DK_REQ)
+        return NULL;
+    /* The requirement may come from an included unit, in which case the
+       declaration here is the .sci stub and gen_collect_req collects it from
+       the interface's record on demand (the same path a `where` predicate
+       takes). */
+    rid = gen_collect_req(g, base);
+    if (!rid)
+        rid = req_by_decl(g, base);
+    r = rid ? req_get(g, rid) : NULL;
+    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op rid=%u r=%p nops=%u\n", (unsigned)rid, (const void*)r, r?(unsigned)r->nops:0u);
+    if (!r)
+        return NULL;
+    {
+        Sym opname = callee->name ? callee->name : callee->def->name;
+        int oi = opname ? req_op_index(r, opname) : -1;
+
+        if (oi < 0)
+            return NULL;
+        op = &r->ops[oi];
+    }
+    ft = op->sig;
+    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op op sig=%p\n", (const void*)ft);
+    if (!ft || ft->kind != TY_FN)
+        return NULL;
+    at = e->pos;
+    nval = ft->n;
+    if (e->list.n < nval) {
+        for (i = 0; i < e->list.n; i++)
+            if (e->list.v[i] && !e->list.v[i]->ty)
+                (void)check_expr(tc, e->list.v[i], NULL);
+        callee->a->ty = ty_err(tc->tctx);
+        callee->ty = ty_err(tc->tctx);
+        return e->ty = tc_err(tc, at, E_300,
+                              "`%s` expects %u argument%s, found %u",
+                              sym_of(tc, callee->name), (unsigned)nval,
+                              nval == 1 ? "" : "s", (unsigned)e->list.n);
+    }
+    for (i = 0; i < op->gen.nparams; i++)
+        if (op->gen.params[i].kind == GP_TYPE || op->gen.params[i].kind == GP_CONST)
+            own_n++;
+    nex = e->list.n - nval;
+    if (nex > 0 && nex != own_n) {
+        for (i = 0; i < e->list.n; i++)
+            if (e->list.v[i] && !e->list.v[i]->ty)
+                (void)check_expr(tc, e->list.v[i], NULL);
+        callee->a->ty = ty_err(tc->tctx);
+        callee->ty = ty_err(tc->tctx);
+        return e->ty = tc_err(tc, at, nex < own_n ? E_309 : E_300,
+                              "`%s` takes %u type and constant argument%s; give all of "
+                              "them or none (got %u)",
+                              sym_of(tc, callee->name), (unsigned)own_n,
+                              own_n == 1 ? "" : "s", (unsigned)nex);
+    }
+    subst_init(&sb, g->ar);
+    {
+        uint32_t pi = 0, ai = 0;
+
+        for (i = 0; i < op->gen.nparams; i++) {
+            const GParam *p = &op->gen.params[i];
+            TyArg v;
+
+            memset(&v, 0, sizeof v);
+            if (p->kind == GP_LIFETIME)
+                continue;
+            if (p->kind == GP_TYPE) {
+                HirExpr *a = pi < nex ? e->list.v[pi] : NULL;
+                const Type *t = NULL;
+
+                if (a) {
+                    t = hk_elab_type_arg(tc, a);
+                    if (!t) {
+                        (void)tc_err(tc, a->pos, E_308,
+                                     "argument %u of `%s` must be a type",
+                                     (unsigned)(pi + 1), sym_of(tc, callee->name));
+                        t = ty_err(tc->tctx);
+                        ok = false;
+                    }
+                    a->ty = t;
+                    if (a->kind == HX_CALL)
+                        hk_type_child_tys(tc, a);
+                } else {
+                    t = rop_fresh_var(g, at);
+                }
+                v.k = TA_TYPE;
+                v.ty = t;
+            } else {
+                HirExpr *a = pi < nex ? e->list.v[pi] : NULL;
+                const ConstTerm *ct = NULL;
+
+                if (a) {
+                    uint64_t cv = 0;
+
+                    a->ty = ty_prim(tc->tctx, P_USIZE);
+                    if (ct_eval_u64(tc->sema, a, &cv) == 0)
+                        ct = cterm_val(g->tc, cv);
+                    else {
+                        a->ty = ty_err(tc->tctx);
+                        (void)tc_err(tc, a->pos, E_308,
+                                     "argument %u of `%s` must be a constant",
+                                     (unsigned)(pi + 1), sym_of(tc, callee->name));
+                        ok = false;
+                        ct = cterm_val(g->tc, 0);
+                    }
+                } else {
+                    ct = NULL; (void)ai;
+                }
+                v.k = TA_TERM;
+                v.term = ct;
+            }
+            subst_bind(&sb, op->gen.owner, i, v);
+            pi++;
+            ai++;
+        }
+    }
+    for (i = 0; i < nval; i++)
+        vals[i] = e->list.v[nex + i];
+    inst = ty_apply(g->tc, ft, &sb);
+    if (!inst || inst->kind != TY_FN)
+        return NULL;
+    /* The actual argument types, then the requirement's parameters from the
+       operation's declared parameter types (one-way match, H.4's rule). */
+    for (i = 0; i < nval; i++) {
+        const Type *t = vals[i] ? check_expr(tc, vals[i], NULL) : NULL;
+
+        argty[i] = t ? t : ty_err(tc->tctx);
+        if (has_err(argty[i]))
+            ok = false;
+    }
+    for (i = 0; i < nval && ok; i++)
+        (void)ty_match(g->tc, inst->kids[i], argty[i], r->def, &sb);
+    inst = ty_apply(g->tc, ft, &sb);
+    if (!inst || inst->kind != TY_FN)
+        return NULL;
+    {
+        const Type **rargs = r->gen.nparams
+            ? arena_alloc(g->ar, (size_t)r->gen.nparams * sizeof *rargs) : NULL;
+        uint32_t nr = 0;
+        const Env *env = (const Env *)tc_genv(tc);
+
+        if (!env)
+            env = gen_body_env(g, genh_decl(tc->fn));
+        for (i = 0; i < r->gen.nparams; i++) {
+            const GParam *p = &r->gen.params[i];
+            const TyArg *v;
+
+            if (p->kind == GP_LIFETIME)
+                continue;
+            v = subst_get(&sb, r->def, i);
+            if (p->kind == GP_TYPE)
+                rargs[nr++] = v && v->k == TA_TYPE && v->ty ? v->ty : ty_err(g->tc);
+            else if (p->kind == GP_CONST)
+                rargs[nr++] = NULL;
+        }
+        if (nr && ok) {
+            Resolution res = req_resolve(g, env, rid, rargs, nr, RM_STRICT);
+
+            if (res.kind != RES_FOUND && res.kind != RES_ASSUMED &&
+                res.kind != RES_BUILTIN) {
+                if (g->dg) {
+                    const char *rn = r->name && g->in ? intern_str(g->in, r->name, NULL) : "?";
+
+                    (void)diag_unsat(g, at, &res, rid, rargs, nr, rn);
+                }
+                ok = false;
+            }
+        }
+        /* The operation's own `where` (Q175), substituted. */
+        for (i = 0; i < op->gen.nwhere && ok; i++) {
+            const Pred *p = &op->gen.where[i];
+            const Type **pa = p->nargs
+                ? arena_alloc(g->ar, (size_t)p->nargs * sizeof *pa) : NULL;
+            uint32_t j;
+            Resolution res;
+
+            for (j = 0; j < p->nargs; j++)
+                pa[j] = p->args[j] ? ty_apply(g->tc, p->args[j], &sb) : NULL;
+            res = req_resolve(g, env, p->req, pa, p->nargs, RM_STRICT);
+            if (res.kind == RES_FOUND || res.kind == RES_ASSUMED ||
+                res.kind == RES_BUILTIN)
+                continue;
+            if (g->dg)
+                (void)diag_unsat(g, at, &res, p->req, pa, p->nargs,
+                                 "requirement operation");
+            ok = false;
+        }
+    }
+    /* Coerce the value arguments against the substituted signature. */
+    for (i = 0; i < nval; i++) {
+        if (!vals[i] || has_err(argty[i]) || has_err(inst->kids[i]))
+            continue;
+        if (!tc_coerce(tc, vals[i], inst->kids[i]))
+            ok = false;
+    }
+    callee->a->ty = ty_err(tc->tctx);
+    callee->ty = ty_err(tc->tctx);
+    if (!ok)
+        return e->ty = ty_err(tc->tctx);
+    return e->ty = inst->elem;
+}
+
 static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) {
     GenCtx *g = self;
     HirDef *def;
@@ -617,6 +882,7 @@ bool gen_hooks_install(GenCtx *g) {
     h->call = hooks_call;
     h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, M4c) */
     h->param_use = gen_param_use;     /* op_lookup.c (B09); see the fallback below */
+    h->req_op = req_op_call;          /* M4d D05: qualified requirement operation call */
     tc_set_gen_hooks(tc, h);
     return true;
 }

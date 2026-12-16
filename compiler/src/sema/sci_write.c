@@ -693,8 +693,32 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
     od = hir_fn(w->s, sc, m);
     if (od) {
         SexpNode *gen = generics_rec(w, &od->as.fn.gen);
+        SexpNode *wh = NULL;
 
+        /* M4d D05: the operation's own `where` (Q175, e.g. `Hash.hash`'s
+           `where Hasher(H)`).  M2 leaves a function's where clause in the AST
+           (node field .d), so it is read from there with a scope that also
+           holds the operation's own parameters. */
+        {
+            HirScope *opsc = scope_new(w->s, sc, 2);
+            struct HirConstraint *ocs = NULL;
+            uint32_t noc, gi;
+
+            /* hir_fn keeps a function's parameter-list generics (`fn
+               hash(H: type, ...)`) as generic-kind entries of as.fn.params. */
+            for (gi = 0; gi < od->as.fn.params.n; gi++) {
+                HirDef *gp = od->as.fn.params.v[gi];
+
+                if (gp && (gp->kind == DK_TPARAM || gp->kind == DK_CPARAM ||
+                           gp->kind == DK_LPARAM))
+                    scope_declare(opsc, gp);
+            }
+            noc = ast_constraints(w, opsc, m->d, &ocs);
+            wh = constraints_where_rec(w, ocs, noc);
+        }
         sn_push(&b, gen);
+        if (wh)
+            sn_push(&b, wh);
         sn_push(&b, params_rec(w, &od->as.fn.params));
         sn_push(&b, pair(w, "ret", ty(w, od->as.fn.ret)));
         sn_push(&b, fn_flags(od, w));
