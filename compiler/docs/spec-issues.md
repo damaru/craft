@@ -238,18 +238,26 @@ definition-site scope of the imported macro. Importers still cannot name it
 
 ## SI-016. Locals that equal a prelude name, or an own item that equals an unqualified imported name
 
-Status: open
+Status: resolved by ISS-685
 
 Spec: `spec/language.md` Q128 gives one namespace and no shadowing; E209 is
 for items only.
 
-Reading implemented: both are E201. A local declaration whose name equals a
-prelude name is E201 in `scope.c:scope_declare` (the no-shadowing rule
-applies along the whole lookup chain including prelude names), and an own
-item colliding with a name an unqualified import makes visible is E201 as
-well.
+Reading implemented: a local, parameter or pattern binder may shadow a
+prelude name (ISS-685, proposal
+`spec/proposals/prelude-shadowing-for-locals.md`): the prelude is an outer
+ambient scope, so the binder wins by ordinary scope lookup in
+`hir_build_pat.c:bind_pat`, and new prelude additions cannot break user
+locals. Primitive scalar type names (`i8`..`u64`, `isize`, `usize`, `f32`,
+`f64`, `bool`, `char`, the `c_*` types, `void`) stay unshadowable (E201);
+`str`/`vec` and other prelude names may be shadowed. Shadowing an own-unit
+item, a module qualifier, an unqualified import or an enclosing local is
+still E201, and an own item colliding with a name an unqualified import
+makes visible is still E201. The `spec/` text is not edited here; the
+proposal records the reading for a spec amendment.
 
-Open: whether a local may reuse a prelude name at all is not stated.
+Open: none for the compiler reading. `prelude.<name>` qualification for a
+shadowed prelude item is proposal text only and is not implemented.
 
 ## SI-017. Codes for a method named like a field, a method on a builtin constructor outside the prelude, an unimplemented intrinsic and a missing `include` file
 
