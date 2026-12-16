@@ -606,6 +606,24 @@ static bool want_name(char **names, uint32_t nnames, const char *name) {
             return true;
     return false;
 }
+/* --names also matches a C tag given by its xlate spelling's suffix: the
+   translated view spells the derived struct_X/union_X/enum_X name. */
+static bool want_xname(char **names, uint32_t nnames, const char *name) {
+    static const char *const pre[] = { "struct_", "union_", "enum_" };
+    size_t i;
+
+    if (want_name(names, nnames, name))
+        return true;
+    for (i = 0; i < sizeof pre / sizeof pre[0]; i++) {
+        size_t n = strlen(pre[i]);
+
+        if (strncmp(name, pre[i], n) == 0 &&
+            want_name(names, nnames, name + n))
+            return true;
+    }
+    return false;
+}
+
 
 /* ------------------------------------------------ the translated view */
 
@@ -1329,7 +1347,7 @@ int main(int argc, char **argv) {
                 const HirDef *d = cr.defs.v[i];
                 const char *nm = d ? dname(s, d) : "";
 
-                if (!want_name((char **)names, nnames, nm))
+                if (!want_xname((char **)names, nnames, nm))
                     continue;
                 if (no_macros && have_mset && d->kind == DK_CONST &&
                     macro_named(&mset, in, nm))
@@ -1341,7 +1359,7 @@ int main(int argc, char **argv) {
                 const HirDef *d = cr.skipped_prelude.v[i];
                 const char *nm = d ? dname(s, d) : "";
 
-                if (!want_name((char **)names, nnames, nm))
+                if (!want_xname((char **)names, nnames, nm))
                     continue;
                 if (no_macros && have_mset && d->kind == DK_CONST &&
                     macro_named(&mset, in, nm))
@@ -1351,7 +1369,7 @@ int main(int argc, char **argv) {
             for (uint32_t i = 0; i < uset.n; i++) {
                 const char *nm = intern_str(in, uset.v[i].name, NULL);
 
-                if (!want_name((char **)names, nnames, nm ? nm : ""))
+                if (!want_xname((char **)names, nnames, nm ? nm : ""))
                     continue;
                 if (no_macros && have_mset && macro_named(&mset, in, nm))
                     continue;

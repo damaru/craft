@@ -21,8 +21,9 @@ xlate kind=fn name=count safec="(xs: ptr(c_int), n: c_int) -> c_int" cname=count
 xlate kind=fn name=greet safec="(who: ptr(const c_char)) -> ptr(const c_char)" cname=greet
 xlate kind=fn name=scale safec="(v: f64, s: f32) -> f64" cname=scale
 xlate kind=type name=Pair safec="Pair"
+xlate kind=type name=struct_Pair safec="struct_Pair"
 --- stderr
-cinctool: basic.h: decls=11 shown=11 var=0 func=4 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=10 opaque=0 untranslatable=1 layout_ok=6 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=11 xlate_shown=10 prelude_skips=0 untranslated=2 truncated=no
+cinctool: basic.h: decls=11 shown=11 var=0 func=4 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=10 opaque=0 untranslatable=1 layout_ok=6 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=11 xlate_shown=11 prelude_skips=0 untranslated=2 truncated=no
 === tags.h
 decl kind=enum name=Color c="enum Color" map=type safec="enum_Color" layout=size=4,align=4,complete=yes underlying=c_int file=tags.h line=31
 decl kind=enumconst name=COLOR_GREEN c="enum constant" map=ice value=3 file=tags.h line=29

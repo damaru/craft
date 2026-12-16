@@ -59,4 +59,12 @@ done
 [ "$(grep -c '^decl ' "$TMP/out2")" -eq 3 ] ||
     fail "2000-name run showed $(grep -c '^decl ' "$TMP/out2") decls, wanted 3"
 
+# --names also matches the C tag of a translated struct (ISS-656).
+printf 'struct VecBox { int x; };\n' >"$TMP/t.h"
+"$TOOL" "$TMP/t.h" --no-macros --names=VecBox >"$TMP/out3" 2>"$TMP/err3" ||
+    fail "tag-name run failed: $(tail -n 1 "$TMP/err3")"
+grep -q '^decl kind=struct name=VecBox ' "$TMP/out3" ||
+    fail "--names=VecBox did not show the decl"
+grep -q '^xlate kind=struct name=struct_VecBox ' "$TMP/out3" ||
+    fail "--names=VecBox did not show the xlate struct_VecBox"
 printf 'cinctool: ok\n'
