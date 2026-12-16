@@ -10,6 +10,7 @@
 #include "sema/sema.h"
 #include "sema/tc.h"
 #include "sema/types.h"
+#include "syntax/tok.h"
 #include "token_int.h"
 
 /* spec/lib/meta.md §5.1 and §5.2.  `T: type` arguments arrive as CV_TYPE
@@ -719,6 +720,57 @@ static int bi_uses_param(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+/* offset_of(T, field): the byte offset of a declared field in the struct's
+ * layout under the target model (spec/lib/meta.md §5.1).  `hir_offset_of`
+ * (ct/hir_layout.c) is the one implementation and records the Q146 layout
+ * check on the unit that asked.  The field argument is an `ident`
+ * refinement, so it arrives as the argument's syntax token. */
+static int field_name_of(const CtVal *v, Sym *out) {
+    uint32_t n;
+
+    if (!v || v->k != CV_TOKEN)
+        return 1;
+    if (v->as.tok.node && v->as.tok.node->kind == NK_IDENT) {
+        *out = v->as.tok.node->name;
+        return *out != 0 ? 0 : 1;
+    }
+    n = v->as.tok.toks.n;
+    while (n && v->as.tok.toks.v[n - 1].kind == TK_EOF)
+        n--;
+    if (n == 1 && v->as.tok.toks.v[0].kind == TK_IDENT) {
+        *out = v->as.tok.toks.v[0].sym;
+        return *out != 0 ? 0 : 1;
+    }
+    return 1;
+}
+
+static int bi_offset_of(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *tv, *fv;
+    const HirTy *ht;
+    Sym field = 0;
+    uint64_t off = 0;
+
+    if (need_type(cx, call, 0, "offset_of", &tv))
+        return 1;
+    fv = call->nargs > 1 ? call->args[1] : NULL;
+    if (field_name_of(fv, &field) != 0) {
+        ct_trap(cx, 308, call->pos, "offset_of() needs a field name (an ident)");
+        return 1;
+    }
+    if (ct_step(cx, call->pos))
+        return 1;
+    ht = (const HirTy *)tv->as.ty;
+    if (ht->kind != HT_NAME && ht->kind != HT_PARAM && ht->kind != HT_TYPEOF &&
+        ht->kind != HT_ERR && !ht->ty) {
+        /* A tuple or constructor syntax with no name; let hir_offset_of
+         * report it as "needs a struct type". */
+    }
+    if (hir_offset_of(cx->sema, cx->unit, call->pos, ht, field, &off))
+        return 1;
+    *out = *mk_int_val(cx, (int64_t)off, 64, false);
+    return 0;
+}
+
 void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "kind_of", bi_kind_of);
     (void)ct_register_intrinsic("std/meta", "type_name", bi_type_name);
@@ -727,4 +779,5 @@ void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "underlying_of", bi_underlying_of);
     (void)ct_register_intrinsic("std/meta", "params_of", bi_params_of);
     (void)ct_register_intrinsic("std/meta", "uses_param", bi_uses_param);
+    (void)ct_register_intrinsic("std/meta", "offset_of", bi_offset_of);
 }

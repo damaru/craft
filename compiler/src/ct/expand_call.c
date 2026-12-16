@@ -364,10 +364,12 @@ bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
     static const struct { const char *fn; uint32_t idx; } all_syntax[] = {
         { "token_kind", 0 }, { "children", 0 }, { "ident_text", 0 },
         { "literal_text", 0 }, { "text_of", 0 }, { "concat", 0 },
-        { "static_assert", 0 },
+        { "static_assert", 0 }, { "assert", 0 },
         /* std/meta categories: arg 0 is the token, arg 1 of `fits` is a value
          * (a Cat), so only the token position is syntax. */
         { "category", 0 }, { "fits", 0 },
+        /* std/meta.offset_of(T, field): arg 1 is an `ident` refinement. */
+        { "offset_of", 1 },
         /* Q199 and the recoverable-failure entry point: both read the argument's
          * syntax -- `type_of` types it, `try_eval` evaluates it -- so neither
          * may be handed the evaluated value. */
@@ -378,6 +380,48 @@ bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
         if (strcmp(all_syntax[k].fn, fn) == 0)
             return i == all_syntax[k].idx && !rest;
     return false;
+}
+
+/* A refinement parameter whose argument the intrinsic evaluates as a value
+ * (spec/lib/meta.md §5.7: to_text/to_hex/from_bytes/embed evaluate with eval;
+ * concat evaluates each part).  The declaration still names `expr`; the
+ * boundary here is what the registered intrinsic's C code expects. */
+bool ct_intrinsic_value_arg(const char *fn, uint32_t i, bool rest) {
+    (void)i;
+    if (!fn)
+        return false;
+    if (strcmp(fn, "concat") == 0)
+        return true;
+    if (rest)
+        return false;
+    return strcmp(fn, "to_text") == 0 || strcmp(fn, "to_hex") == 0 ||
+           strcmp(fn, "from_bytes") == 0 || strcmp(fn, "embed") == 0 ||
+           strcmp(fn, "embed_str") == 0;
+}
+
+bool ct_arg_is_syntax(Sema *s, const HirDef *fn, uint32_t i) {
+    const HirDefs *ps;
+    const HirDef *p;
+    const char *nm;
+    bool rest;
+    uint32_t pi;
+
+    if (!s || !fn || fn->kind != DK_CTFN)
+        return false;
+    ps = &fn->as.fn.params;
+    rest = ps->n && ct_rest_is(ps->v[ps->n - 1]);
+    pi = i < ps->n ? i : (rest && ps->n ? ps->n - 1 : ps->n);
+    if (pi >= ps->n)
+        return false;
+    p = ps->v[pi];
+    if (!p || p->kind != DK_PARAM)
+        return false;
+    nm = fn->name ? intern_str(s->in, fn->name, NULL) : NULL;
+    if (ct_intrinsic_value_arg(nm, pi, rest))
+        return false;
+    if (!fn->as.fn.body)
+        return ct_intrinsic_syntax_arg(nm, pi, rest);
+    return ct_param_cat(s, p) != CT_REST_NONE;
 }
 
 /* Arguments that must arrive as the syntax the caller wrote, without even the
@@ -417,7 +461,9 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         HirDef *p = ps->v[i];
         const Node *an = arg_node(call->list.v[ai]);
         int cat = param_cat(s, p);
-        bool syn = cat == CT_REST_TOKEN;
+        const char *fnm = x->fn->name ? intern_str(s->in, x->fn->name, NULL) : NULL;
+        bool val = ct_intrinsic_value_arg(fnm, i, rest);
+        bool syn = cat == CT_REST_TOKEN && !val;
 
         /* Probing one argument is work even when the body ignores it, so the
            boundary charges for it (see charge_expansion). */
@@ -425,9 +471,8 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
             return 1;
 
         /* No AST and no type: a provided-unit intrinsic declaration. */
-        if (cat == CT_REST_NONE && !p->ast &&
-            ct_intrinsic_syntax_arg(intern_str(s->in, x->fn->name, NULL), i,
-                                 i == ps->n - 1 && rest))
+        if (cat == CT_REST_NONE && !p->ast && !val &&
+            ct_intrinsic_syntax_arg(fnm, i, i == ps->n - 1 && rest))
             syn = true;
 
         /* CM-H7: a `const n: T` parameter of a `comptime fn` is recorded as
@@ -468,7 +513,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
             if (token_arg_value(s, cx, x, an, &val))
                 return 1;
             argv[i] = val ? val : tok_arg(cx, an, ct_arg_cat(an));
-        } else if (cat != CT_REST_NONE) {
+        } else if (cat != CT_REST_NONE && !val) {
             const Node *pn = ct_arg_node_in(s, an, cat, (int)i);
 
             if (!pn)
@@ -485,6 +530,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
     }
     if (rest) {
         HirDef *p = ps->v[ps->n - 1];
+        const char *fnm = x->fn->name ? intern_str(s->in, x->fn->name, NULL) : NULL;
         int cat = ct_rest_cat(s, p);
         uint32_t nrem = nargs - fixed;
         CtVal *slice = ctv_new(cx, CV_SLICE);
@@ -496,7 +542,14 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
             if (ct_step(cx, an ? node_pos(an) : at_of(x)))
                 return 1;
 
-            if (cat == CT_REST_TOKEN) {
+            if (ct_intrinsic_value_arg(fnm, k, true)) {
+                const CtVal *v = NULL;
+                HirExpr *he = an ? hir_expr(s, x->scope, x->seq, an) : NULL;
+
+                if (!he || he->kind == HX_ERR || ct_eval_expr_ct(cx, he, &v))
+                    return 1;
+                elems[k] = *v;
+            } else if (cat == CT_REST_TOKEN) {
                 /* The same rule as a fixed `token` parameter two lines up in
                  * the parameter loop: an argument that already has type token
                  * -- a quote, or a name bound to a token value -- is passed by
@@ -537,7 +590,8 @@ int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
    the splice scan.  ct_call_body releases its frame before returning, which
    is right for a nested call but would lose `$const` splices. */
 static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n,
-                    Pos call, const CtVal **out, CtSpliceBind **binds, size_t *nbinds) {
+                    Pos call, const Node *call_node, const CtVal **out,
+                    CtSpliceBind **binds, size_t *nbinds) {
     uint32_t mark = ct_bind_mark(cx);
     HirDef *saved_fn = cx->fn;
     bool saved_ret = cx->returned;
@@ -545,7 +599,7 @@ static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, ui
     int rc = 0;
 
     *out = NULL;
-    if (ct_frame_push(cx, fn, call))
+    if (ct_frame_push(cx, fn, call, call_node))
         return 1;
     cx->fn = fn;                     /* see ct_call_body: the body is FN's */
     cx->returned = false;
@@ -837,7 +891,8 @@ static const CtIntrinsic *lookup_intrinsic(Sema *s, HirDef *fn) {
 /* An intrinsic declaration has no body: its argument list is the call's, with
  * a rest parameter spread back to one call argument per element. */
 static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
-                          const CtVal **argv, uint32_t n, Pos at, const CtVal **out) {
+                          const CtVal **argv, uint32_t n, Pos at, const Node *call_node,
+                          const CtVal **out) {
     const HirDefs *ps = &fn->as.fn.params;
     bool rest = ps->n && ct_rest_is(ps->v[ps->n - 1]);
     const CtVal **flat = argv;
@@ -860,6 +915,8 @@ static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
     call.args = flat;
     call.nargs = nf;
     call.pos = at;
+    call.def = fn;
+    call.node = call_node;
     r = ctv_new(cx, CV_VOID);
     if (in->fn(cx, &call, r))
         return 1;
@@ -959,9 +1016,9 @@ static int expand_main(Sema *s, Expansion *x) {
                       fn_name(s, x->fn));
             return 1;
         }
-        if (call_intrinsic(cx, in, x->fn, argv, nargs, at, &v))
+        if (call_intrinsic(cx, in, x->fn, argv, nargs, at, x->call, &v))
             return 1;
-    } else if (run_ctfn(s, cx, x->fn, argv, nargs, at, &v, &binds, &nbinds)) {
+    } else if (run_ctfn(s, cx, x->fn, argv, nargs, at, x->call, &v, &binds, &nbinds)) {
         g_expand_steps = cx->steps;
         return 1;
     }

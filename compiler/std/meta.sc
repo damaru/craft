@@ -89,16 +89,20 @@ pub comptime fn last_error() -> str(static);
 
 pub comptime fn column() -> u32;
 pub comptime fn text_of(e: token) -> str(static);
-pub comptime fn static_assert(cond: token, msg: str) -> token;
+pub comptime fn static_assert(cond: expr, msg: str) -> token;
 // The same intrinsic under the shorter name a library exports; returns the
 // empty token, so it expands to nothing in item or statement position.
-pub comptime fn assert(cond: token, msg: str) -> token;
+pub comptime fn assert(cond: expr, msg: str) -> token;
 
 // Compile-time strings and identifier construction (§5.7, Q168).  `ident` is
 // the one supported way to make a caller-visible name: a spliced `meta.ident`
 // result counts as a spliced name (Q152), while a literal name in a quote
 // stays private to the expansion.
 pub comptime fn ident(s: str) -> ident;
+pub comptime fn to_text(v: expr) -> str(static);
+pub comptime fn to_hex(v: expr) -> str(static);
+pub comptime fn bytes(s: str) -> expr;
+pub comptime fn from_bytes(b: expr) -> str(static);
 
 // Syntax from text and compile-time evaluation (ISS-218, §5.11).
 //   parse(text, cat): lex and parse `text` as exactly one fragment of `cat`
@@ -119,5 +123,5 @@ pub comptime fn eval(t: token) -> expr;
 // The ordinary helper, not an intrinsic: eval of one expression of text.
 pub comptime fn eval_text(s: str) -> expr { return eval(parse(s, Cat.Expr)); }
 
-pub comptime fn embed(path: str) -> []u8;
-pub comptime fn embed_str(path: str) -> str;
+pub comptime fn embed(path: expr) -> expr;
+pub comptime fn embed_str(path: expr) -> expr;

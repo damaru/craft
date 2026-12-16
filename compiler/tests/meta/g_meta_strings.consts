@@ -1,0 +1,8 @@
+T_INT = "-255"
+T_BOOL = "true"
+T_CHAR = "A"
+H_POS = "ff"
+H_ZERO = "0"
+H_NEG = "-10"
+BYTES = "abc"
+ROUND = "roundtrip"

@@ -1,0 +1,5 @@
+INNER_B = 4
+PACKED_B = 1
+OUTER_Z = 12
+ARR = []
+VIA_CTFN = 4

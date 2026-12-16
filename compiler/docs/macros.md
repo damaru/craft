@@ -1037,13 +1037,16 @@ Everything in this table was tried against the compiler at the commit this
 document ships with. The transcript is the evidence. Where an owning issue is
 known it is named; `unknown owner` means no issue covers it yet.
 
+Closed since the first draft (std-prototype p21, ISS-658/ISS-696):
+`meta.ident`, `meta.to_text`, `meta.to_hex`, `meta.bytes`, `meta.from_bytes`,
+`meta.offset_of` are declared and registered; `meta.concat` with any number of
+parts works in a top-level `const` initialiser; and `meta.type_of` of a
+caller's local is typed from the binder's declared type.
+
 | What the spec says | What happens today |
 | --- | --- |
 | `-> decl` item quotes (§3.5) | `E605: quote body does not parse as item`. Use `-> token`. Recorded as a known gap in `tests/meta/ok_cat_item.sc`. Owning task: the M2e umbrella ISS-136; no dedicated issue. |
-| `meta.ident(s) -> ident` (`meta.md` §5.7) | `E200: module has no item 'ident'` — registered in `ct/meta_str.c`, never declared in `std/meta.sc`. Owning task: ISS-136; no dedicated issue. |
-| `meta.to_text`, `to_hex`, `bytes`, `from_bytes` (§5.7) | Same: registered, not declared. Owning task: ISS-136; no dedicated issue. |
 | `...expr` rest parameters and `$xs` splices (§3.5, Q152, Q167) | Work for **at most two elements**. Three or more abort the development build with a misaligned-access sanitizer error (`src/sema/hir_build_expr.c:29`), and in a non-sanitized build the same path segfaults or silently drops elements. Two-element cases such as `f($xs)` and `[$xs]` work. **unknown owner** — needs an issue. |
-| `meta.concat` with more than one argument, in a **top-level `const` initializer** | `E308: concat: part 1 is token, expected str`. Inside a `comptime fn` body it works for any number of parts. **unknown owner**. |
 | a local declared in a quote and used by a *later* spliced statement | The using statements are silently dropped (§2.4). Emit one block. **unknown owner** — needs an issue; this is a silent miscompile. |
 | `const $name = ...` / `struct $name` / `type $name` in a quote | `E605: quote body does not parse as item list`. Only `fn $name` accepts a spliced name. **unknown owner**. |
 | `for x in <token slice>` in a `comptime fn` body | Compiles, body never runs. Use `while`. **unknown owner**. |
@@ -1052,7 +1055,6 @@ known it is named; `unknown owner` means no issue covers it yet.
 | `file()`, `line()`, `meta.column()` in emitted code (Q153) | Not lowered: the call becomes `sc_F4line()`, and the C compiler rejects it. **unknown owner**. |
 | `meta.token_kind(t) -> TokenKind` (§5.8) | Returns the **`TokenKind` enum variant** (`meta.TokenKind.Ident`, `.Literal`, …), comparable with `==`. Fixed in ISS-660: it previously returned a lexical `str` (`"ident"`, `"int"`, …), so comparing to `meta.TokenKind.Ident` failed with `E601: arithmetic on a non-integer`. |
 | `meta.static_assert(meta.type_of(e) == T, ...)`, the shape `meta.md` §5.9 recommends | `E605: compile-time function 'type_of' returns a type but the call is in expression position`. Bind to `const U: type` first (§4.2). **unknown owner**. |
-| `type_of` of a caller's local | `E399: '<name>' has no type yet`. **unknown owner**. |
 | a macro called *before* its definition | `E601: compile-time function 'triple' expects 0 arguments, got 1` — misleading. Declare macros above use. ISS-145. |
 | an expansion frame for a direct call in a macro body | Only *spliced* expansions are frames, so `dbl(dbl(e))` names only `quad` (§6). ISS-148. |
 

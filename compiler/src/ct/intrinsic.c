@@ -5,7 +5,10 @@
 #include "sema/modules.h"
 #include "sema/sema.h"
 
-static CtIntrinsic table[64];
+/* Room for every prelude, target and meta intrinsic (the target module alone
+ * registers 32 constants).  Overflow used to fail the registration silently. */
+#define CT_INTRINSIC_MAX 256u
+static CtIntrinsic table[CT_INTRINSIC_MAX];
 static uint32_t ntable;
 
 const CtIntrinsic *ct_intrinsic(const char *unit, const char *name) {
@@ -16,7 +19,7 @@ const CtIntrinsic *ct_intrinsic(const char *unit, const char *name) {
 }
 
 int ct_register_intrinsic(const char *unit, const char *name, CtIntrinsicFn fn) {
-    if (!unit || !name || !fn || ntable == 64)
+    if (!unit || !name || !fn || ntable == CT_INTRINSIC_MAX)
         return -1;
     if (ct_intrinsic(unit, name))
         return -1;

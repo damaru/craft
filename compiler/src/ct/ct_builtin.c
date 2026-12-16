@@ -5,6 +5,7 @@
 
 #include "sema/sema.h"
 #include "srcmap.h"
+#include "syntax/ast.h"
 
 static int bi_error(CtCtx *cx, const CtCall *call, CtVal *out) {
     const CtVal *msg = call->nargs ? call->args[0] : NULL;
@@ -18,10 +19,23 @@ static int bi_error(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 1;
 }
 
-static int bi_file(CtCtx *cx, const CtCall *call, CtVal *out) {
-    const char *path = srcmap_path(cx->sema->map, call->pos.file);
+/* Q153: file(), line(), meta.column() denote the outermost call in run-time
+ * code of the expansion that produced them, or their own position when no
+ * expansion produced them.  Inside a `comptime fn` body the frame records the
+ * macro call node (its origin chain reaches the user's call); a call in
+ * expanded run-time code carries its own origin on the AST node. */
+Pos ct_call_site_pos(CtCtx *cx, const CtCall *call) {
+    if (cx && cx->nframes > 0 && cx->frames[0].call_node)
+        return node_call_pos(cx->sema->ast, cx->frames[0].call_node);
+    if (cx && call && call->node)
+        return node_call_pos(cx->sema->ast, call->node);
+    return call ? call->pos : (Pos){ 0, 0 };
+}
 
-    (void)call;
+static int bi_file(CtCtx *cx, const CtCall *call, CtVal *out) {
+    Pos at = ct_call_site_pos(cx, call);
+    const char *path = srcmap_path(cx->sema->map, at.file);
+
     out->k = CV_STR;
     out->as.s.p = path ? path : "";
     out->as.s.n = path ? strlen(path) : 0;
@@ -29,12 +43,12 @@ static int bi_file(CtCtx *cx, const CtCall *call, CtVal *out) {
 }
 
 static int bi_line(CtCtx *cx, const CtCall *call, CtVal *out) {
-    const char *text = srcmap_text(cx->sema->map, call->pos.file, NULL);
+    Pos at = ct_call_site_pos(cx, call);
+    const char *text = srcmap_text(cx->sema->map, at.file, NULL);
     uint32_t line = 1;
 
-    (void)cx;
     if (text)
-        for (uint32_t i = 0; i < call->pos.off && text[i]; i++)
+        for (uint32_t i = 0; i < at.off && text[i]; i++)
             if (text[i] == '\n')
                 line++;
     out->k = CV_INT;

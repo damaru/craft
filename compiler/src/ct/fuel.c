@@ -19,7 +19,7 @@ int ct_step(CtCtx *cx, Pos at) {
     return 0;
 }
 
-int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call) {
+int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call, const Node *call_node) {
     if (cx->nframes == cx->capframes) {
         uint32_t cap = cx->capframes ? cx->capframes * 2 : 16;
         struct CtFrame *v = arena_alloc(cx->sema->arena, cap * sizeof *v);
@@ -38,6 +38,7 @@ int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call) {
     }
     cx->frames[cx->nframes].fn = fn;
     cx->frames[cx->nframes].call = call;
+    cx->frames[cx->nframes].call_node = call_node;
     cx->nframes++;
     return 0;
 }

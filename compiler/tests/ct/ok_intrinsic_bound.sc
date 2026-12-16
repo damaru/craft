@@ -1,12 +1,12 @@
 // dump: consts
-// A provided unit's intrinsic is bound by name: every constant of target.md
-// section 3 answers through the alias, so none of them falls through to the
-// 'has no implementation' branch.  The values are the host configuration
-// (64-bit, linux, x86_64, little endian); `g_target_override.sc` moves them
-// with `--ptr-bits`.
+// A provided unit's intrinsic constant is bound by name: every constant of
+// target.md section 3 answers through the alias, so none of them falls
+// through to the 'has no implementation' branch.  The values are the host
+// configuration (64-bit, linux, x86_64, little endian); the per-configuration
+// fixtures move them with `--ptr-bits`, `--release` and `--freestanding`.
 use t = include("../../std/target.sc");
-const A: u64 = t.ptr_bits();
-const B: u64 = t.usize_bits();
-const C: bool = t.os_linux();
-const D: bool = t.arch_x86_64();
-const E: bool = t.big_endian();
+const A: u32 = t.PTR_BITS;
+const B: u32 = t.USIZE_BITS;
+const C: bool = t.OS == t.Os.Linux;
+const D: bool = t.ARCH == t.Arch.X86_64;
+const E: bool = t.ENDIAN == t.Endian.Big;

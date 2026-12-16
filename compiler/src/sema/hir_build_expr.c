@@ -10,6 +10,7 @@
 #include "hir_int.h"
 #include "sema/hir_core.h"
 #include "ct/ct.h"
+#include "ct/rest.h"
 #include "ct/expand_call.h"
 #include "syntax/parser.h"
 
@@ -34,6 +35,61 @@ static void build_list(Sema *s, HirScope *sc, uint32_t seq, const NodeList *nl, 
             out->v[out->n++] = e;
         } else {
             out->v[out->n++] = hir_expr(s, sc, seq, nl->v[i]);
+        }
+    }
+}
+
+/* A call to a `comptime fn` whose argument I is syntax (an `expr`, `token`,
+ * `ident`, ... parameter of a macro or a listed intrinsic) keeps the raw AST
+ * node in the argument slot: a macro argument is not a name expression, so
+ * building it as one reported E200 for a field name or a spliceable word the
+ * macro is supposed to read as text.  Value and type parameters build as
+ * usual.  Used where expansion is suppressed (a `comptime fn` body, an array
+ * length) or was left for the CT evaluator. */
+/* A bare name that names nothing in scope: in a syntax argument it is text
+ * (a field name, a name the macro will bind), not an expression to resolve. */
+static bool syntax_bare_unresolved(Sema *s, HirScope *sc, const Node *a) {
+    Sym nm;
+    uint32_t hyg;
+
+    if (!a)
+        return false;
+    if (a->kind == NK_IDENT)
+        nm = a->name;
+    else if (a->kind == NK_PATH && a->list.n == 1)
+        nm = a->list.v[0]->name;
+    else
+        return false;
+    hyg = hyg_of(s, a);
+    if (hyg_lookup_use(s, sc, nm, hyg, UINT32_MAX))
+        return false;
+    if (scope_lookup(sc, nm, hyg, UINT32_MAX))
+        return false;
+    return true;
+}
+
+static void build_call_args(Sema *s, HirScope *sc, uint32_t seq, const HirExpr *callee,
+                            const NodeList *nl, HirExprs *out) {
+    out->v = NULL;
+    out->n = 0;
+    if (!nl->n)
+        return;
+    out->v = arena_alloc(s->arena, nl->n * sizeof *out->v);
+    out->n = 0;
+    for (uint32_t i = 0; i < nl->n; i++) {
+        const Node *arg = nl->v[i];
+
+        if (arg && arg->kind == NK_TYPE_ARG) {
+            HirExpr *e = mk(s, HX_TYPE, arg);
+
+            e->tyarg = hir_type(s, sc, arg->a);
+            out->v[out->n++] = e;
+        } else if (arg && callee && callee->def && callee->def->kind == DK_CTFN &&
+                   ct_arg_is_syntax(s, callee->def, i) &&
+                   syntax_bare_unresolved(s, sc, arg)) {
+            out->v[out->n++] = mk(s, HX_ERR, arg);
+        } else {
+            out->v[out->n++] = hir_expr(s, sc, seq, arg);
         }
     }
 }
@@ -257,7 +313,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         /* A `comptime fn` call receives its arguments as syntax and parses and
          * evaluates them itself; building them here would reject an argument
          * that is only read (meta.text_of's operand, for instance). */
-        build_list(s, sc, seq, &n->list, &e->list);
+        build_call_args(s, sc, seq, callee, &n->list, &e->list);
         return e;
     }
     case NK_BINARY:

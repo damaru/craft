@@ -151,7 +151,7 @@ expect_file "unprobeable --cc json is the only stream" "$TMP/err" ""
 # derived from it.  tcfg_set("ptr-bits") resizes the layout entries but left
 # usize_bits at the host value, so a 32-bit target reported PTR_BITS 32 and
 # USIZE_BITS 64 for a 32-bit usize.
-printf 'use t = include("target.sc");\nconst A: u64 = t.ptr_bits();\nconst B: u64 = t.usize_bits();\nfn main() -> i32 { return 0; }\n' >"$TMP/pb.sc"
+printf 'use t = include("target.sc");\nconst A: u32 = t.PTR_BITS;\nconst B: u32 = t.USIZE_BITS;\nfn main() -> i32 { return 0; }\n' >"$TMP/pb.sc"
 # The two runs below compile the shared compiler/std/target.sc under two
 # different configurations.  Writing its interface beside the source
 # (compiler/std/target.sci) lets a concurrent check with the other

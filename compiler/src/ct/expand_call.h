@@ -35,4 +35,11 @@ HirDef *ct_ctfn_callee(Sema *, HirScope *, const Node *callee);
 void ct_expand_ctfn(bool on);
 bool ct_expand_ctfn_active(void);
 
+/* True when argument I of a call to the `comptime fn` FN is received as
+ * syntax rather than a value (a syntax refinement parameter of a user macro,
+ * or an intrinsic's registered syntax argument).  The HIR builder uses it to
+ * keep such an argument's syntax unresolved: a field name or a keyword-shaped
+ * operand is not a name in the caller's scope. */
+bool ct_arg_is_syntax(Sema *s, const HirDef *fn, uint32_t i);
+
 #endif

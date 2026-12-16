@@ -205,6 +205,35 @@ safec trap: index 3 out of bounds for length 2 at oob.sc:4:13
 
 on stderr. The same program with `s[1]` exits 0.
 
+### 2.7 Standard-library units and target constants
+
+`include(std/<name>.sc)` resolves against the toolchain's `compiler/std`
+without any `-I` flag (a relative or `-I` copy still wins).  A std unit with
+run-time definitions (`std/error`, `std/encoding`) is emitted as its own C
+translation unit and linked like a user unit; `std/meta`, `std/target` and
+`std/assert` have no run-time definitions.
+
+`std/target` exposes the build's target configuration as intrinsic
+`pub const` items (`ARCH`, `OS`, `ENDIAN`, `PTR_BITS`, `USIZE_BITS`,
+`HOSTED`, `DEBUG`, `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK`,
+`HAS_LOCK_FREE_ATOMIC64`, `HAS_C_*`, and the OS-binding `HAS_*`
+capabilities).  They work in `when`, array lengths, `const` initialisers,
+`comptime fn` code and patterns; a use at run time folds to the value, and
+no C object is emitted for the module.  `--ptr-bits 32` flips
+`PTR_BITS`/`USIZE_BITS`, `--release` makes `DEBUG` false and `--freestanding`
+makes `HOSTED` false.  The `--target` preset loader and the `--endian` /
+`--usize-bits` / binding options are not wired into the configuration yet
+(`compiler/docs/spec-issues.md` SI-044).
+
+`std/assert` provides `assert`, `assert_msg`, `debug_assert` and
+`debug_assert_msg` as `comptime fn` macros that expand at the call site to
+an `if` plus `trap`; a failing check aborts with exit 134 and reports the
+caller's file, line and column.  `debug_*` are guarded by `DEBUG_ASSERTIONS`
+(the target `DEBUG` flag): under `--release` the condition is still parsed
+and checked but is not evaluated and the program does not trap.  The
+equality forms (`assert_eq`/`assert_ne`/`debug_assert_eq`/`debug_assert_ne`)
+are not in the unit yet; they need `std/fmt`.
+
 ## 3. What does not work yet
 
 The slice is deliberate about failure: a construct it cannot lower must not
@@ -427,9 +456,12 @@ real `.sc` position.
 
 ### 5.4 `--release`
 
-`--release` sets the target model's debug flag; it does **not** define
-`NDEBUG` and does **not** remove any check. A bounds violation under
-`--release` still aborts:
+`--release` sets the target model's debug flag, which `std/target` reports as
+`DEBUG == false` and `std/assert` uses for `DEBUG_ASSERTIONS`: `debug_assert`
+and `debug_assert_msg` expand to a guard on that constant, so the condition is
+still parsed and type-checked but is not evaluated and the program does not
+trap. It does **not** define `NDEBUG` and does **not** remove any other
+check. A bounds violation under `--release` still aborts:
 
 ```
 safec trap: index 3 out of bounds for length 2 at oob.sc:4:13
@@ -450,7 +482,9 @@ because they are ordinary emitted calls, not C `assert`s.
 | `--keep-c` | accepted; the generated C is kept in the build directory anyway, so this adds nothing today |
 | `--cc CC` | the C compiler to run; default `cc` |
 | `--cc-flag FLAG` | append one C compiler option; repeatable |
-| `--release` | target debug flag; checks stay on (§5.4) |
+| `--release` | target `DEBUG` false: `debug_assert*` compiled out, other checks stay on (§5.4) |
+| `--freestanding` | target `HOSTED` false (the OS-binding capabilities follow it) |
+| `--std-dir DIR` | the toolchain std directory (default: the `std` beside the `safec` binary) |
 | `--run` | build, then run the binary, passing any further file arguments to it; the program's exit status is returned |
 | `-v` | print the generated C path |
 | `--f-disable-boundscheck` | accepted but currently ignored; checks still run |

@@ -363,7 +363,7 @@ const char *ex_from_int(EmitCx *cx, const HirExpr *e);
      and std/meta's `comptime fn` queries.  Of those, the ones that fold to a value
      with a C constant spelling and are emitted here are `line()` (CV_INT at
      the call's source line) and `file()` (CV_STR at the call's source path),
-     plus std/target's ptr_bits/usize_bits/os_linux/arch_x86_64/big_endian;
+     plus std/target's intrinsic constants (folded as const definitions);
      `error()` traps and does not fold, and `eval()` returns a token, so
      neither produces a spellable constant (emit_const_scalar's switch leaves
      them on the refused expression path).  A std/meta `comptime fn` query is
@@ -484,6 +484,12 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
         return NULL;
     w = cx->w;
     v = d->as.cnst.cval;
+    /* An intrinsic constant (`pub const` of a compiler-provided unit, no
+     * initialiser) has no defining C unit: its value is folded here from the
+     * CT intrinsic registry, or taken from the interface's recorded value. */
+    if (!v && d->as.cnst.init == NULL && cx->sema &&
+        ct_eval_const(cx->sema, (HirDef *)d, &v) != 0)
+        v = NULL;
     if (!v)
         return NULL;
     switch (v->k) {
@@ -497,6 +503,23 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
            a call, which C99 6.6p7 rejects in a static initialiser.  The
            braced constant form is the static-initialiser spelling. */
         return emit_str_braced(cx, (const uint8_t *)v->as.s.p, v->as.s.n);
+    case CV_ENUM: {
+        /* A unit enum variant (a std/target constant, or a folded enum
+         * constant): ex_variant renders the same value a written variant
+         * does, from a one-node view of it. */
+        const HirDef *en = v->as.agg.def;
+        const Type *et = lv_def_type(d);
+        HirExpr tmp;
+
+        if (!en || lv_def_kind(en) != DK_ENUM || lv_ty_kind(et) != TY_ADT ||
+            v->as.agg.variant >= en->as.en.variants.n)
+            return NULL;
+        memset(&tmp, 0, sizeof tmp);
+        tmp.kind = HX_DEF;
+        tmp.ty = et;
+        tmp.def = en->as.en.variants.v[v->as.agg.variant];
+        return ex_variant(cx, &tmp);
+    }
     case CV_INT: {
         IntKind k = ik_of(lv_def_type(d));
         bool neg = v->sgn && v->as.i < 0;
@@ -947,8 +970,14 @@ static const char *trap_loc(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const char *file;
     unsigned line = 0, col = 0;
+    Pos at = lv_expr_pos(e);
 
-    cw_pos_loc(w, lv_expr_pos(e), &file, &line, &col);
+    /* A trap written in a macro's quote reports the outer call site in
+     * run-time code (spec/lib/assert.md L-assert-2, Q153): the node carries
+     * the quote's origin chain, whose outermost link is the user's call. */
+    if (cx->sema && e->ast)
+        at = node_call_pos(cx->sema->ast, e->ast);
+    cw_pos_loc(w, at, &file, &line, &col);
     return s_fmt(w, "%s, %uu, %uu",
                  cstr_bytes(w, (const uint8_t *)file, strlen(file)), line, col);
 }
@@ -1320,6 +1349,14 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
             return NULL;
         }
         dk = lv_def_kind(d);
+        /* An intrinsic constant (no initialiser, provided unit) has no C
+         * object: fold its value where it is used (spec/lib/target.md §8). */
+        if (dk == DK_CONST && d->as.cnst.init == NULL) {
+            const char *folded = emit_const_scalar(cx, d);
+
+            if (folded != NULL)
+                return folded;
+        }
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
             dk == DK_METHOD || dk == DK_FOREIGN_FN || dk == DK_CONST ||
             dk == DK_VAR)

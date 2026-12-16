@@ -97,6 +97,22 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
         return 1;
     }
     cx = ct_ctx_new(s, cnst->unit, cnst->unit ? cnst->unit->scope : NULL, UINT32_MAX);
+    if (!cnst->as.cnst.init) {
+        const CtVal *iv = NULL;
+        int ir = ct_const_intrinsic(cx, cnst, &iv);
+
+        if (ir == 0) {
+            *out = iv;
+            cnst->state = DS_VALUE_DONE;
+            ct_ctx_free(cx);
+            return 0;
+        }
+        if (ir < 0) {
+            cnst->state = DS_ERROR;
+            ct_ctx_free(cx);
+            return 1;
+        }
+    }
     cnst->state = DS_EVALUATING;
     {
         const CtVal *v = NULL;

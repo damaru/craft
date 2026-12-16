@@ -22,7 +22,7 @@ struct CtCtx {
     uint32_t eval_depth, max_eval_depth;        /* meta.eval nesting (E616) */
     OriginId expand_org;                        /* the enclosing expansion's origin (meta.parse parent) */
     HirDef *fn;                                 /* the function being interpreted */
-    struct CtFrame { HirDef *fn; Pos call; } *frames;
+    struct CtFrame { HirDef *fn; Pos call; const Node *call_node; } *frames;
     uint32_t nframes, capframes;
     bool trapping;                              /* a trap already reported */
     struct CtBind { HirDef *def; const CtVal *val; } *binds;
@@ -50,7 +50,9 @@ struct CtCtx {
     bool has_last_error;
 };
 
-struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos; };
+struct CtCall { const CtIntrinsic *in; const CtVal *const *args; uint32_t nargs; Pos pos;
+                const HirDef *def; /* callee, or the const evaluated (ct_const_intrinsic) */
+                const Node *node; /* the call's AST node, when a call expression was evaluated */ };
 struct CtArg { HirDef *param; const CtVal *val; };
 
 CtVal *ctv_new(CtCtx *cx, CtKind k);
@@ -67,13 +69,17 @@ bool   ctv_eq(const CtVal *a, const CtVal *b);
 bool ct_catch_begin(CtCtx *cx);
 int  ct_catch_end(CtCtx *cx, int rc);
 int ct_step(CtCtx *cx, Pos at);                 /* 1 when the budget is exhausted (E600 already reported) */
+/* Q153: the position of the outermost call in run-time code of the expansion
+ * that produced the current intrinsic call, or the call's own position when no
+ * expansion produced it (file(), line(), meta.column()). */
+Pos  ct_call_site_pos(CtCtx *cx, const CtCall *call);
 /* meta.parse: lex and parse TEXT as one fragment of PCAT in a synthetic
  * virtual file, with splices and compiler-unit declarations off; the result
  * is a CV_TOKEN with a fresh hygiene origin whose definition site is the
  * enclosing `comptime fn`'s defining unit (or CX->scope outside a body).
  * Reports E614 at AT and returns 1 on failure. */
 int ct_parse_text(CtCtx *cx, const char *text, size_t len, int pcat, Pos at, CtVal *out);
-int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call);
+int ct_frame_push(CtCtx *cx, HirDef *fn, Pos call, const Node *call_node);
 void ct_frame_pop(CtCtx *cx);
 void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...);
 
@@ -133,6 +139,11 @@ const Node *ct_arg_node_in(Sema *, const Node *arg, int cat, int elem);
 void ct_register_builtins(void);
 int  enum_discs(Sema *, HirDef *);
 void ct_register_target(void);
+/* Evaluate a bodiless `const` of a compiler-provided unit from the CT
+ * intrinsic registry (std/target's constants).  Returns 1 when D is not such
+ * a constant (caller's ordinary path), 0 on success (*out set and cached),
+ * -1 after a diagnostic. */
+int  ct_const_intrinsic(CtCtx *cx, HirDef *d, const CtVal **out);
 
 /* Quote templates (e02).  A cache is owned by the caller (e20 keeps one on the
  * HX_QUOTE node's ext); its entries live in the Sema arena.  ct_quote_parse_toks
@@ -162,6 +173,12 @@ int  ct_declared_cat(Sema *, HirDef *fn);
  * `comptime fn` call made from inside another `comptime fn` binds exactly what the
  * expansion driver binds (expand_call.c, interp_call.c make_arg). */
 bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest);
+/* The complementary table: a refinement parameter whose argument the intrinsic
+ * evaluates as a value (to_text, to_hex, from_bytes, embed, embed_str, and the
+ * rest parts of concat).  Without it a `v: expr` declaration would be bound to
+ * its syntax token by the refinement rule and the intrinsic's value check
+ * would reject it. */
+bool ct_intrinsic_value_arg(const char *fn, uint32_t i, bool rest);
 /* ...and the subset that must stay raw syntax even when the argument names a
  * token value (`type_of`, `try_eval`): no evaluation and no token-value probe
  * at the argument boundary. */

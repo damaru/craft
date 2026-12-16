@@ -25,9 +25,10 @@ static int bill(CtCtx *cx, size_t n, Pos at) {
 
 static int bi_column(CtCtx *cx, const CtCall *call, CtVal *out) {
     uint32_t col = 1;
+    Pos at = ct_call_site_pos(cx, call);
 
-    if (call->pos.file) {
-        LineCol lc = srcmap_linecol(cx->sema->map, call->pos);
+    if (at.file) {
+        LineCol lc = srcmap_linecol(cx->sema->map, at);
 
         col = lc.col;
     }

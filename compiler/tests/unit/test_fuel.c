@@ -28,11 +28,11 @@ int main(void) {
 
     s = sema_new(NULL);
     cx = cx_new(s, 1000);
-    CHECK_EQ_INT(ct_frame_push(cx, NULL, at), 0);
-    CHECK_EQ_INT(ct_frame_push(cx, NULL, at), 0);
-    CHECK_EQ_INT(ct_frame_push(cx, NULL, at), 0);
-    CHECK_EQ_INT(ct_frame_push(cx, NULL, at), 0);
-    CHECK_EQ_INT(ct_frame_push(cx, NULL, at), 1);            /* depth 4 exceeded */
+    CHECK_EQ_INT(ct_frame_push(cx, NULL, at, NULL), 0);
+    CHECK_EQ_INT(ct_frame_push(cx, NULL, at, NULL), 0);
+    CHECK_EQ_INT(ct_frame_push(cx, NULL, at, NULL), 0);
+    CHECK_EQ_INT(ct_frame_push(cx, NULL, at, NULL), 0);
+    CHECK_EQ_INT(ct_frame_push(cx, NULL, at, NULL), 1);            /* depth 4 exceeded */
     CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);  /* E600 */
     ct_frame_pop(cx);
     CHECK_EQ_INT((int)cx->nframes, 3);

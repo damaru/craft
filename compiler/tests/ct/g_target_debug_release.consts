@@ -1,0 +1,3 @@
+DBG = false
+HOSTED = true
+BITS = 64

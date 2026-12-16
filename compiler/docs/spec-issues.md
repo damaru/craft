@@ -71,6 +71,12 @@ Reading implemented: the trap line is `FILE:LINE:COL: trap: KIND...`; the
 conformance runner matches `KIND` as a prefix, and takes "the exit status of
 `abort`" as 134 under `sh` on Linux. Tests do not pin `LINE`/`COL`.
 
+Reading implemented (p22, ISS-697): the native runtime actually prints
+`safec trap: <message> at <file>:<line>:<col>` (runtime/safec_rt.c); a trap
+written in a macro's quote reports the outermost call site in run-time code
+(`trap_loc` via `node_call_pos`), so `std/assert`'s expansion names the
+caller's line, as L-assert-2 requires.
+
 Open: the exact message per trap kind needs one normative list.
 
 ## SI-005. Severity of a `deny` lint and `--lint` syntax
@@ -637,3 +643,58 @@ parameter is immutable unless marked `var`.
 Reading implemented: a `slice_mut` (`^[]T`) view is an exclusive place like
 `mut(T)`: `assign.c` and `index_set.c` allow `dst[i] = v` through a `^[]T`
 parameter without `var`, so the library signatures keep the spec spelling.
+
+## SI-044. `std/target` constants and the driver's target-option surface
+
+Status: decided 2026-12-16 (ISS-695)
+
+Spec: `spec/lib/target.md` §3 and §5 and `spec/modules-and-tooling.md` §5
+describe one target configuration built from `--target=NAME|PATH` presets,
+`--endian`, `--ptr-bits`, `--usize-bits`, `--freestanding`, `--release` and
+the GC/thread/OS/math binding options.
+
+Reading implemented: every `std/target` constant of target.md §3 is a
+bodiless `pub const` of the compiler-provided unit, evaluated through
+`target_const`/`target_cap` (`driver/target_caps.c`) from the `TargetCfg` in
+the sema options; `ARCH`/`OS`/`ENDIAN` are `CV_ENUM` values over the declared
+enums, `PTR_BITS`/`USIZE_BITS` are `u32`, the rest `bool`. The five old
+function-style stopgaps (`ptr_bits`, `usize_bits`, `os_linux`,
+`arch_x86_64`, `big_endian`) are removed and fixtures use the constants. The
+driver applies `--ptr-bits`, `--release` (`DEBUG = false`) and the new
+`--freestanding` (`HOSTED = false`) to `TargetCfg`; `--target`, `--endian`,
+`--usize-bits` and the binding options are parsed into `Options` but not yet
+copied into `TargetCfg` (the default host binding tables are used), so the
+other target presets and custom binding paths do not yet change the
+constants. No `HAS_GC`/`HAS_THREADS` runtime truth from M9 either.
+
+Open: the driver should build `TargetCfg` through `target_load` and the
+binding options so the remaining keys follow the spec.
+
+## SI-045. Intrinsic refinement parameters: syntax versus evaluated values
+
+Status: decided 2026-12-16 (ISS-696, ISS-658)
+
+Spec: `spec/lib/meta.md` §5.7 declares `to_text(v: expr)`, `to_hex(v: expr)`,
+`bytes(s: str)`, `from_bytes(b: expr)`, `embed(path: expr)`,
+`embed_str(path: expr)` and `concat(parts: ...expr)`, and says their
+arguments are evaluated with `eval`; the declaration convention (§2) says a
+refinement parameter is received as syntax. It does not say how an intrinsic
+whose registered C implementation consumes a value distinguishes the two.
+
+Reading implemented: the CT arg boundary has two explicit tables next to the
+existing syntax table in `ct/expand_call.c`: `ct_intrinsic_syntax_arg` (the
+parameters a macro/intrinsic reads as syntax) and `ct_intrinsic_value_arg`
+(`to_text`/`to_hex`/`from_bytes`/`embed`/`embed_str` and every `concat`
+part, which the intrinsic evaluates as values). `std/meta.sc` declares the
+signatures of meta.md (including `static_assert(cond: expr, ...)` and
+`embed(path: expr) -> expr`); `offset_of(T, field: ident)` takes its field as
+an `ident` syntax token and reads the layout model through `hir_offset_of`,
+recording the Q146 layout check; a bare unresolved identifier handed to a
+syntax parameter stays raw syntax rather than resolving as a name (so a field
+name such as `offset_of(S, b)` is not E200). `file()`, `line()` and
+`meta.column()` now denote the outermost call in run-time code of the
+expansion (origin chain / frame call node, Q153).
+
+Open: `meta.embed`/`embed_str` still do not lower at build when their value
+is materialised as a static aggregate (the H1/M5 gap recorded in
+`compiler/docs/stdlib.md`).

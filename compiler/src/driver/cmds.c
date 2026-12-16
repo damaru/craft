@@ -23,6 +23,8 @@ int cmd_unimplemented(Session *s) {
 int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
     tcfg_host(tcfg);
     tcfg->debug = !o->release;
+    if (o->freestanding)
+        tcfg->hosted = false;
     tcfg->test_mode = o->test_mode;
     if (o->ptr_bits) {
         if (tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {

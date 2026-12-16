@@ -167,6 +167,18 @@ static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
         cx->trapping = true;
         return 1;
     }
+    if (!d->as.cnst.init) {
+        /* An intrinsic constant of a compiler-provided unit: the value comes
+         * from the CT intrinsic registry (std/target, ct_target.c). */
+        int ir = ct_const_intrinsic(cx, d, out);
+
+        if (ir == 0)
+            return 0;
+        if (ir < 0) {
+            cx->trapping = true;
+            return 1;
+        }
+    }
     d->state = DS_EVALUATING;
     {
         const CtVal *v = NULL;
@@ -957,6 +969,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                 call.args = (const CtVal *const *)args;
                 call.nargs = n;
                 call.pos = e->pos;
+                call.def = e->a->def;
+                call.node = e->ast;
                 {
                     CtVal *r = ctv_new(cx, CV_VOID);
 

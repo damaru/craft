@@ -1,0 +1,6 @@
+HOSTED = false
+HOSTED_IS = false
+CWD = false
+ARGS = false
+DBG = true
+BITS = 64
