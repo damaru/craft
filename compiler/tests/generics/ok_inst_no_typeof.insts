@@ -1,0 +1,2 @@
+inst twice targs=[f64] cargs=[]
+inst twice targs=[i32] cargs=[]
