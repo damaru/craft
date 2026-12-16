@@ -38,6 +38,22 @@ static void build_list(Sema *s, HirScope *sc, uint32_t seq, const NodeList *nl, 
     }
 }
 
+/* CB-5: an unqualified requirement operation resolved by resolve_path's
+   fallback carries the type parameter it belongs to as rp.base.  Build the
+   `T.op` call shape that check_qual_op routes through op_lookup's param_use
+   hook (Q93, generics.md §4). */
+static HirExpr *reqop_member(Sema *s, const Node *n, const ResolvedPath *rp) {
+    HirExpr *base = mk(s, HX_DEF, n);
+    HirExpr *e;
+
+    base->def = rp->base;
+    e = mk(s, HX_MEMBER, n);
+    e->name = rp->def->name;
+    e->a = base;
+    e->def = rp->def;
+    return e;
+}
+
 static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
     HirDef *d;
     HirExpr *e;
@@ -47,6 +63,8 @@ static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
 
         if (resolve_path(s, sc, UINT32_MAX, n, &rp) != 0)
             return mk(s, HX_ERR, n);
+        if (rp.def && rp.def->kind == DK_REQ_OP && rp.base && rp.base->kind == DK_TPARAM)
+            return reqop_member(s, n, &rp);
         e = mk(s, rp.used > 1 ? HX_QUAL : HX_DEF, n);
         e->def = rp.def;
         e->via_alias = rp.via_alias;
@@ -57,6 +75,8 @@ static HirExpr *name_expr(Sema *s, HirScope *sc, const Node *n) {
         ResolvedPath rp;
 
         if (resolve_path(s, sc, UINT32_MAX, n, &rp) == 0) {
+            if (rp.def && rp.def->kind == DK_REQ_OP && rp.base && rp.base->kind == DK_TPARAM)
+                return reqop_member(s, n, &rp);
             e = mk(s, rp.used > 1 ? HX_QUAL : HX_DEF, n);
             e->def = rp.def;
             e->via_alias = rp.via_alias;

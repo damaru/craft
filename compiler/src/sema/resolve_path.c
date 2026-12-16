@@ -79,7 +79,115 @@ static bool untr_use(Sema *s, const HirUnit *u, Sym name, Pos at) {
     return untr_report(s, name, hdr, macro, at);
 }
 
-int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, ResolvedPath *out) {
+/* ---- M4b B31 CB-5: unqualified requirement operation (Q93, generics.md §4) ----
+   A requirement's operation is not a module-scope name, so an unqualified
+   `speak(x)` in a body constrained by `where Talk(T)` would be E200 before
+   typeck can route it.  When ordinary resolution has failed, a single-segment
+   name that names an operation of a requirement in the enclosing function's
+   `where` clause, applied to one of its type parameters, resolves to a
+   synthetic requirement-operation declaration whose base is that parameter;
+   hir_build_expr turns that into the `T.op` call shape check_qual_op routes
+   through op_lookup.  The ordinary lookup has already run, so a plain name in
+   scope still wins and the collision case keeps its E300/E512 behaviour. */
+
+static const Node *enclosing_fn_ast(const HirScope *scope) {
+    for (; scope; scope = scope->parent)
+        if (scope->fn_ast)
+            return scope->fn_ast;
+    return NULL;
+}
+
+static HirDef *find_type_param(const HirScope *scope, Sym name) {
+    for (; scope; scope = scope->parent)
+        for (uint32_t i = 0; i < scope->n; i++) {
+            HirDef *d = scope->v[i];
+
+            if (d && d->name == name && d->kind == DK_TPARAM)
+                return d;
+        }
+    return NULL;
+}
+
+static bool req_declares_op(const HirDef *req, Sym name) {
+    if (!req || req->kind != DK_REQ || !name)
+        return false;
+    if (req->ast && req->ast->kind == NK_REQUIREMENT) {
+        for (uint32_t i = 0; i < req->ast->list.n; i++) {
+            const Node *m = req->ast->list.v[i];
+
+            if (m && m->kind == NK_FN && m->name == name)
+                return true;
+        }
+    }
+    for (uint32_t i = 0; i < req->as.req.ops.n; i++)
+        if (req->as.req.ops.v[i] && req->as.req.ops.v[i]->name == name)
+            return true;
+    return false;
+}
+
+static Sym type_node_name(const Node *t) {
+    if (!t)
+        return 0;
+    if (t->kind == NK_IDENT)
+        return t->name;
+    if (t->kind == NK_PATH && t->list.n == 1)
+        return t->list.v[0]->name;
+    return 0;
+}
+
+static int resolve_path_impl(Sema *s, HirScope *scope, uint32_t seq, const Node *path,
+                             ResolvedPath *out, bool allow_req_op);
+
+static HirDef *req_op_fallback(Sema *s, HirScope *scope, const Node *path, Sym name,
+                               HirDef **out_tparam) {
+    const Node *fn;
+    const Node *where;
+    HirUnit *uhu = NULL;
+    const HirScope *root = scope;
+
+    if (!s || !scope || !path || !name)
+        return NULL;
+    if (path->kind == NK_PATH && path->list.n != 1)
+        return NULL;
+    fn = enclosing_fn_ast(scope);
+    if (!fn || fn->kind != NK_FN)
+        return NULL;
+    where = fn->d;
+    if (!where || where->kind != NK_WHERE)
+        return NULL;
+    while (root && root->parent)
+        root = root->parent;
+    if (root)
+        uhu = root->unit;
+    for (uint32_t i = 0; i < where->list.n; i++) {
+        const Node *c = where->list.v[i];
+        ResolvedPath rp;
+        HirDef *tp;
+
+        if (!c || c->kind != NK_CONSTRAINT || !c->a || !c->list.n)
+            continue;
+        if (resolve_path_impl(s, scope, UINT32_MAX, c->a, &rp, false) != 0 ||
+            !rp.def || rp.def->kind != DK_REQ)
+            continue;
+        tp = find_type_param(scope, type_node_name(c->list.v[0]));
+        if (!tp)
+            continue;
+        if (!req_declares_op(rp.def, name))
+            continue;
+        if (out_tparam)
+            *out_tparam = tp;
+        {
+            HirDef *op = hdef_new(s, DK_REQ_OP, name, node_pos(path), uhu);
+
+            op->parent = rp.def;
+            return op;
+        }
+    }
+    return NULL;
+}
+
+static int resolve_path_impl(Sema *s, HirScope *scope, uint32_t seq, const Node *path,
+                             ResolvedPath *out, bool allow_req_op) {
     const HirScope *uroot = scope;
     HirUnit *uhu = NULL;
     HirDef *def;
@@ -165,6 +273,16 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
         def = prelude_prim(s, first);
     if (!def && untr_use(s, uhu, first, node_pos(path)))
         return 1;
+    if (!def && allow_req_op) {
+        HirDef *tp = NULL;
+
+        def = req_op_fallback(s, scope, path, first, &tp);
+        if (def) {
+            out->def = def;
+            out->base = tp;
+            return 0;
+        }
+    }
     if (!def) {
         sema_diag(s, SEV_ERROR, 200, node_pos(path), 0, "unresolved name '%s'",
                   intern_str(s->in, first, NULL));
@@ -197,6 +315,10 @@ int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, Resol
         out->def = def;
     }
     return out->def ? 0 : 1;
+}
+
+int resolve_path(Sema *s, HirScope *scope, uint32_t seq, const Node *path, ResolvedPath *out) {
+    return resolve_path_impl(s, scope, seq, path, out, true);
 }
 
 int resolve_member(Sema *s, HirDef *base, Sym name, Pos at, ResolvedPath *out) {
