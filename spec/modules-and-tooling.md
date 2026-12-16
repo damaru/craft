@@ -57,6 +57,7 @@ Lints are named warnings without codes. Each lint has a level `allow`, `note`, `
 - `implicit_drop` (default `note`): a drop the compiler inserted at a join (`spec/borrow-checker.md` §10.7). `safec --explain-drops` lists every inserted drop with its position.
 - `unreachable_code` (default `warn`): a statement or `match` arm that no path reaches (`spec/language.md` §8.2, Q192).
 - `unused_scope_result` (default `warn`) and `unwaited_child` (default `warn`): the concurrency lints of `spec/concurrency.md` (Q194).
+- `unused_fn` (default `warn`): a private function (inferred or explicitly typed) that is unreferenced in non-test mode (`spec/type-inference.md` §5).
 
 A `deny` lint is reported with severity `error` and counts as an error for the exit status. When `--lint` names the same lint twice, the last one wins.
 
