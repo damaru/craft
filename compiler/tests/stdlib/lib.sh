@@ -72,7 +72,9 @@ std_case() {
             shift 2
             ;;
         --trap)
+            # A trap is abort(): exit 134, and the stderr line names the trap.
             sc_trap=1
+            sc_want_exit=134
             shift
             ;;
         --)

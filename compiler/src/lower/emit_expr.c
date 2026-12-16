@@ -970,8 +970,14 @@ static const char *trap_loc(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const char *file;
     unsigned line = 0, col = 0;
+    Pos at = lv_expr_pos(e);
 
-    cw_pos_loc(w, lv_expr_pos(e), &file, &line, &col);
+    /* A trap written in a macro's quote reports the outer call site in
+     * run-time code (spec/lib/assert.md L-assert-2, Q153): the node carries
+     * the quote's origin chain, whose outermost link is the user's call. */
+    if (cx->sema && e->ast)
+        at = node_call_pos(cx->sema->ast, e->ast);
+    cw_pos_loc(w, at, &file, &line, &col);
     return s_fmt(w, "%s, %uu, %uu",
                  cstr_bytes(w, (const uint8_t *)file, strlen(file)), line, col);
 }
