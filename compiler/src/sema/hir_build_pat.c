@@ -6,6 +6,7 @@
 #include "ast_view.h"
 #include "sema/prelude.h"
 #include "ct/hyg.h"
+#include <string.h>
 
 /* Binders of an or-pattern are one declaration: an alternative may bind the
    name (and so reuse the first alternative's HirDef) only when it is a
@@ -120,13 +121,26 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     same = member_hg(sc, n->name, hyg);
     for (HirScope *q = sc->parent; q && !outer; q = q->parent)
         outer = member_hg(q, n->name, hyg);
-    /* Q128: the prelude is part of the one namespace a binder may not
-       shadow, so `const free: i32 = 1` is E201 just like an own item. */
+    /* ISS-685 (SI-016, proposal prelude-shadowing-for-locals): a binder may
+       shadow a prelude name -- the prelude is an outer ambient scope, so a
+       local/parameter/match/for binder wins by ordinary scope lookup and
+       new prelude additions cannot break user locals.  Only a hit in the
+       unit's own scopes (locals, parameters, qualifiers, unit items,
+       unqualified imports) is E201 above.  Primitive scalar type names
+       stay unshadowable (proposal §2.1/§5): they are DK_PRIM defs, so a
+       binder spelled i32/u8/bool/... is still E201.  `str` is DK_PRIM too
+       but is a view type, not a scalar, so it may be shadowed like any
+       other prelude name; a `str` type use still resolves through the
+       type path, which does not consult value scopes. */
     if (!outer) {
         HirDef *pre = member_hg(prelude_scope(s), n->name, hyg);
 
-        if (pre && pre->kind != DK_NONE)
-            outer = pre;
+        if (pre && pre->kind == DK_PRIM) {
+            const char *pn = intern_str(s->in, n->name, NULL);
+
+            if (pn && strcmp(pn, "str") != 0)
+                outer = pre;
+        }
     }
     if (same && same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
         sema_diag(s, SEV_ERROR, 201, node_pos(n), 0, "'%s' is already declared here",
