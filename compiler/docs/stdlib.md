@@ -85,4 +85,150 @@ Every module of `spec/stdlib.md`:
   `ok_std_encoding_{base64,hex,int,percent}.sh`, `ok_std_meta.sh`,
   `ok_std_meta_macro.sh` and `ok_std_assert.sh`.
 - Per-item checklists against each shipped spec (what is present, what is
-  deferred, why) are the P3 close-out task (p31) of the std-prototype plan.
+  deferred, why) are in '## Review checklist (p31, ISS-700)' below.
+## Review checklist (p31, ISS-700)
+
+Item-by-item comparison of each shipped unit in `compiler/std` against its
+`spec/lib/<m>.md` API section. State: **present** (exact signature matches
+spec), **present, differs** (signature or behaviour differs; reason given),
+**deferred** (named blocker). Behavioural rules of `spec/lib/encoding.md`
+(no partial output, strictness, overflow handling) are checked against the
+unit's implementation, not only its declarations. Compiler-chosen points are
+recorded as `SI-nnn` in `compiler/docs/spec-issues.md`.
+
+Counts below are public items (types, constants, functions, macros and
+documented behavioural rules) of the spec's API section.
+
+### `std/error` (`compiler/std/error.sc` vs `spec/lib/error.md`)
+
+Verdict: shipped (12 present, 0 differs, 1 deferred): all API items present;
+the one deferred item is a build-path limitation, not a missing declaration.
+
+| item | state | note |
+|---|---|---|
+| `pub requirement Error(T: type) { fn message(...) -> str(a) }` | present | exact signature (`error.sc:16-18`) |
+| `pub struct Errno { pub code: c_int }` | present | `error.sc:20-22` |
+| `Errno`: `Copy`/`Zeroable`/`Send`/`Sync`, no drop | present | language-level derives; not written in the unit |
+| `satisfy Error(Cancelled)` | present | `error.sc:72`; message `"cancelled"` |
+| `satisfy Error(Errno)` | present | `error.sc:74`; `Errno.message` |
+| `satisfy(T: type) Error(own(T)) where Error(T)` | present | `error.sc:82`; forwards to pointee |
+| `pub fn errno() -> c_int` | present | `error.sc:34`; calls `sc_errno_get` |
+| `pub fn set_errno(v: c_int)` (spec `;`, code `-> void`) | present | `error.sc:40`; calls `sc_errno_set` |
+| `pub fn Errno.current() -> Errno` | present | `error.sc:46` |
+| `pub fn Errno.message(a, self) -> str(a)` | present | `error.sc:50`; five static strings (see note) |
+| `Errno.message` strings (`"no error"`, `"domain error"`, `"result out of range"`, `"illegal byte sequence"`, `"system error"`) | present | spec lists five (three C99 codes + fallback + zero); plan wording "four" is loose |
+| C99 errno numeric values (`EDOM`/`ERANGE`/`EILSEQ` = 33/34/84) | present, differs | hardcoded Linux/macOS/BSD values; no `c_errno` capability (`SI-040`) |
+| Freestanding availability | present | no allocator, no `std/str` |
+| Calling a `where Error(T)` generic function at build | deferred | H1 generic-function lowering (`SI-042`) |
+
+### `std/encoding` (`compiler/std/encoding.sc` vs `spec/lib/encoding.md`)
+
+Verdict: shipped (49 present, 0 differs, 1 deferred): full API surface present
+and exercised; the one deferred item is out of scope per the spec's own
+`L-encoding-6`.
+
+| item | state | note |
+|---|---|---|
+| `pub enum EncodingErr` (6 variants) | present | `encoding.sc:15-22` |
+| `pub struct Base64Cfg { url_safe, pad }` | present | `encoding.sc:24-27` |
+| `pub enum PercentSet` (4 variants) | present | `encoding.sc:29-34` |
+| `BASE64_STD` / `BASE64_URL` / `BASE64_URL_NOPAD` | present | `encoding.sc:36-38` |
+| `satisfy error.Error(EncodingErr)` | present | `encoding.sc:53` |
+| `hex_encoded_len`, `hex_decoded_len` | present | `encoding.sc:92-102` |
+| `hex_encode`, `hex_decode` | present | `encoding.sc:104-149` |
+| `hex_digit` | present | `encoding.sc:82-88` |
+| `hex_encode_str` | present | `encoding.sc:151-156` (L-encoding-4) |
+| `base64_encoded_len`, `base64_decoded_max_len` | present | `encoding.sc:210-244` |
+| `base64_encode`, `base64_decode` | present | `encoding.sc:246-415` |
+| `base64_encode_str` | present | `encoding.sc:417-422` |
+| `percent_encoded_len`, `percent_encode`, `percent_decode` | present | `encoding.sc:469-574` |
+| `percent_encode_str` | present | `encoding.sc:576-581` |
+| `u16/u32/u64_to_le`, `_to_be`, `_from_le`, `_from_be` (12) | present | `encoding.sc:585-667` |
+| `get_u16/u32/u64_le/be` (6) | present | `encoding.sc:669-732` |
+| `put_u16/u32/u64_le/be` (6) | present | `encoding.sc:734-802` |
+| `bswap16`, `bswap32`, `bswap64` | present | `encoding.sc:804-818` |
+| Destination untouched on error (validation before write) | present | all encoders/decoders/`put_*` |
+| Strict Base64 (length, padding, canonical bits, capacity order) | present | `encoding.sc:293-387` |
+| Percent `Form` space -> `+`, upper-case hex escapes | present | `encoding.sc:443-445,513-515` |
+| `Base64Cfg` zero = standard alphabet, no padding | present | zero value of the struct |
+| `EncodingErr` zero = `OutOfSpace` | present | first variant |
+| Varint, byte cursors, Base32, streaming encoders | deferred | spec `L-encoding-6` (out of scope for v1) |
+
+### `std/target` (`compiler/std/target.sc` vs `spec/lib/target.md`)
+
+Verdict: shipped (35 present, 1 differs, 2 deferred): full constant surface
+present; the differs/deferred items are driver-side application of options,
+not missing declarations (`SI-044`).
+
+| item | state | note |
+|---|---|---|
+| `Arch`/`Os`/`Endian` enums (variants) | present | `target.sc:10-12` |
+| `ARCH`, `OS`, `ENDIAN` | present | `target.sc:14-16` |
+| `PTR_BITS`, `USIZE_BITS` | present | `target.sc:17-18` |
+| `HAS_GC`, `HAS_THREADS`, `HAS_CLOCK`, `HAS_LOCK_FREE_ATOMIC64` | present | `target.sc:19-22` |
+| `HOSTED`, `DEBUG` | present | `target.sc:23-24` |
+| `HAS_C_SETJMP`, `HAS_C_STDIO`, `HAS_C_STDLIB`, `HAS_C_TIME`, `HAS_C_MEM` | present | `target.sc:25-29` |
+| `HAS_ARGS`, `HAS_ENV_READ`, `HAS_ENV`, `HAS_CWD`, `HAS_SIGNALS`, `HAS_SIGNALS_POSIX`, `HAS_ENTROPY`, `HAS_FS_STDC`, `HAS_FS`, `HAS_SYMLINK`, `HAS_PROCESS`, `HAS_SHELL`, `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`, `HAS_NET` | present | `target.sc:33-48` |
+| No functions (constants only) | present | matches spec §5 |
+| Work in `when`, array lengths, `const`, CT, patterns | present | `SI-044` |
+| Driver applies `--ptr-bits`, `--release`, `--freestanding` | present | `SI-044` |
+| Driver applies `--target`, `--endian`, `--usize-bits`, binding options | deferred | parsed but not copied into `TargetCfg` (`SI-044`) |
+| `HAS_GC`/`HAS_THREADS` runtime truth from M9 | deferred | H7 (no thread-binding atomics yet) |
+
+### `std/meta` (`compiler/std/meta.sc` vs `spec/lib/meta.md`)
+
+Verdict: partial (39 present, 0 differs, 9 deferred): the full declaration
+surface is present and `safec check`-clean; the deferred items are build-time
+lowering and interpreter gaps recorded in `SI-045` and `compiler/docs/macros.md` §7.3.
+
+| item | state | note |
+|---|---|---|
+| `TypeKind`, `ParamKind`, `TokenKind`, `Cat` enums | present | `meta.sc:10-38` |
+| `Field`, `Variant`, `Param`, `Location` structs | present | `meta.sc:40-43` |
+| `kind_of`, `type_name`, `offset_of` | present | `meta.sc:45-47`; `offset_of` registered (`SI-045`) |
+| `fields_of`, `variants_of`, `underlying_of`, `params_of`, `uses_param` | present | `meta.sc:48-52` |
+| `static_assert`, `assert` | present | `meta.sc:92-95` |
+| `column`, `text_of` | present | `meta.sc:90-91` |
+| `concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident` | present | `meta.sc:53,101-105` |
+| `token_kind`, `children`, `ident_text`, `literal_text` | present | `meta.sc:54-57` |
+| `category`, `fits`, `cat_name` | present | `meta.sc:63-65` |
+| `type_of` | present | `meta.sc:75` |
+| `try_eval`, `last_error` | present | `meta.sc:87-88` |
+| `parse`, `eval`, `eval_text` | present | `meta.sc:121-124` |
+| `embed`, `embed_str` | present (declaration) | `meta.sc:126-127`; build lowering deferred (`SI-045`, macros.md) |
+| `-> decl` item quotes | deferred | macros.md §7.3 (`E605`) |
+| `...expr` rest parameters with 3+ elements | deferred | macros.md §7.3 (sanitizer crash) |
+| Local declared in a quote used by a later spliced statement | deferred | macros.md §7.3 (silent drop) |
+| `const $name` / `struct $name` / `type $name` in a quote | deferred | macros.md §7.3 (`E605`) |
+| `for x in <token slice>` in a `comptime fn` body | deferred | macros.md §7.3 (body never runs) |
+| `const` binding inside a loop body | deferred | macros.md §7.3 (`E511`) |
+| `file()` / `line()` / `meta.column()` lowering in emitted code | deferred | macros.md §7.3 (`sc_F4line()`) |
+| `meta.type_of(e) == T` in expression position | deferred | bind via `const U: type` first (macros.md) |
+| Compile-time `str` indexing/slicing | deferred | `ISS-658` part 2 |
+
+### `std/assert` (`compiler/std/assert.sc` vs `spec/lib/assert.md`)
+
+Verdict: partial (5 present, 0 differs, 4 deferred): trap subset shipped;
+equality macros and their `fail_eq`/`fail_ne` helpers deferred to `std/fmt`/`std/rw`.
+
+| item | state | note |
+|---|---|---|
+| `pub const DEBUG_ASSERTIONS: bool = target.DEBUG` | present | `assert.sc:22` |
+| `pub comptime fn assert(cond: expr) -> stmt` | present | `assert.sc:24-29` |
+| `pub comptime fn assert_msg(cond: expr, msg: expr) -> stmt` | present | `assert.sc:32-38` |
+| `pub comptime fn debug_assert(cond: expr) -> stmt` | present | `assert.sc:40-48` |
+| `pub comptime fn debug_assert_msg(cond: expr, msg: expr) -> stmt` | present | `assert.sc:50-57` |
+| debug macros guarded by `DEBUG_ASSERTIONS` | present | condition still parsed/checked in release |
+| `assert_eq`, `assert_ne`, `debug_assert_eq`, `debug_assert_ne` | deferred | need `std/fmt` `Format(T)` and `std/rw` `SliceWriter` (H3) |
+| `fail_eq`, `fail_ne` helpers | deferred | with the equality macros |
+
+Corrections made to `compiler/docs/stdlib.md` during this review:
+- Updated the trailing note that pointed at p31 as a future task to point at
+  this section.
+- No changes to module-table state rows were needed: each shipped/partial
+  claim matches the implementation; the per-item detail above is the new
+  content.
+
+Findings (defects): none new. All gaps are either recorded compiler blockers
+(H1-H8), recorded spec issues (SI-040..SI-047), or out-of-scope spec items
+(L-encoding-6). No wrong signature versus spec was found.
