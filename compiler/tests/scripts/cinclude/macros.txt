@@ -23,9 +23,9 @@ untranslated kind=macro name=CINC_RUNTIME why="the expansion is not an integer, 
 xlate kind=const name=CINC_CAST safec="c_uint" value=4294967295
 xlate kind=const name=CINC_CHAR safec="c_int" value=65
 xlate kind=const name=CINC_ENUM safec="c_int" value=1
-xlate kind=const name=CINC_FLOAT safec="f64"
-xlate kind=const name=CINC_FLOAT32 safec="f32"
-xlate kind=const name=CINC_FLOAT_EXPR safec="f64"
+xlate kind=const name=CINC_FLOAT safec="f64" value=1.5
+xlate kind=const name=CINC_FLOAT32 safec="f32" value=0.5
+xlate kind=const name=CINC_FLOAT_EXPR safec="f64" value=0.25
 xlate kind=const name=CINC_HEX safec="c_ulong" value=16
 xlate kind=const name=CINC_INT safec="c_int" value=42
 xlate kind=const name=CINC_JOINED safec="str(static)" value="ab"

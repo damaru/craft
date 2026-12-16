@@ -50,6 +50,7 @@
      xlate kind=type name=struct_Opaque safec="struct_Opaque"
      xlate kind=alias name=my_int safec="c_int"
      xlate kind=const name=EOF safec="c_int" value=-1
+     (a float macro const also prints value=<float>, folded via ct_fold_float)
      prelude-skip kind=fn name=free safec="(p: ptr void) -> void"
      untranslated kind=macro name=MAX hdr=macros.h why="a function-like macro is not translated (Q67)"
 
@@ -79,6 +80,9 @@
 #include "base/json.h"
 #include "base/strbuf.h"
 #include "ct/value.h"
+#include "ct/ct.h"
+/* ct_const_float_bits defined in src/ct/ct_consts.c (no public header). */
+int ct_const_float_bits(Sema *, const HirDef *);
 #include "sema/cdecl.h"
 #include "sema/cinclude.h"
 #include "sema/cinclude_int.h"
@@ -632,6 +636,9 @@ typedef struct XRec {
     bool has_value, value_quote;
     long long ival;
     const char *sval;
+    bool has_fvalue;
+    double fval;
+    int fbits;
     unsigned code;
 } XRec;
 
@@ -653,6 +660,12 @@ static void xrec_emit(const char *rec, const XRec *r) {
             else
                 fprintf(stdout, ",\"value\":%lld", r->ival);
         }
+        if (r->has_fvalue) {
+            if (r->fbits == 32)
+                fprintf(stdout, ",\"value\":%.9g", r->fval);
+            else
+                fprintf(stdout, ",\"value\":%.17g", r->fval);
+        }
         if (r->code)
             fprintf(stdout, ",\"code\":%u", r->code);
         fputs("}\n", stdout);
@@ -671,6 +684,12 @@ static void xrec_emit(const char *rec, const XRec *r) {
             kv(stdout, "value", r->sval, true);
         else
             fprintf(stdout, " value=%lld", r->ival);
+    }
+    if (r->has_fvalue) {
+        if (r->fbits == 32)
+            fprintf(stdout, " value=%.9g", r->fval);
+        else
+            fprintf(stdout, " value=%.17g", r->fval);
     }
     if (r->code)
         fprintf(stdout, " code=%u", r->code);
@@ -754,16 +773,43 @@ static void xlate_def_emit(const char *rec, const HirDef *d, Sema *s) {
         x.fields = sb_str(&fld);
     if (d->kind == DK_FOREIGN_FN)
         x.cname = d->as.fn.cname;
-    if (d->kind == DK_CONST && d->as.cnst.cval) {
-        const CtVal *v = d->as.cnst.cval;
+    if (d->kind == DK_CONST) {
+        if (d->as.cnst.cval) {
+            const CtVal *v = d->as.cnst.cval;
 
-        if (v->k == CV_INT) {
-            x.has_value = true;
-            x.ival = (long long)v->as.i;
-        } else if (v->k == CV_STR) {
-            x.has_value = true;
-            x.value_quote = true;
-            x.sval = v->as.s.p;
+            if (v->k == CV_INT) {
+                x.has_value = true;
+                x.ival = (long long)v->as.i;
+            } else if (v->k == CV_STR) {
+                x.has_value = true;
+                x.value_quote = true;
+                x.sval = v->as.s.p;
+            }
+        } else {
+            /* ISS-656: a float macro has no CtVal (Q119); fold it here so the
+               translated view prints a checkable value. */
+            int bits = ct_const_float_bits(s, d);
+
+            if (bits != 0) {
+                uint64_t ieee = 0;
+
+                if (ct_fold_float(s, d->as.cnst.init, bits, &ieee) == 0) {
+                    x.has_fvalue = true;
+                    x.fbits = bits;
+                    if (bits == 32) {
+                        uint32_t u = (uint32_t)ieee;
+                        float f;
+
+                        memcpy(&f, &u, sizeof f);
+                        x.fval = (double)f;
+                    } else {
+                        double dv;
+
+                        memcpy(&dv, &ieee, sizeof dv);
+                        x.fval = dv;
+                    }
+                }
+            }
         }
     }
     xrec_emit(rec, &x);
