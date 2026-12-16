@@ -717,3 +717,46 @@ the level-0 host and `PQ_PLAIN` for the ParamOracle.  No semantic conflict
 with the proposal; only the file location and the `where Copy(T)`
 prerequisite (which the proposal's "equivalent" definition implies) differ
 from its wording.
+
+## SI-047. Q156 implied bounds on function signatures and Q154 lifetime subsumption in `satisfy` (ISS-683)
+
+Status: M4 half implemented 2026-12-16 (ISS-683, proposal
+`spec/proposals/generics-implied-bounds-and-lifetime-subsumption.md`); the
+named/elided lifetime comparison is M5's.
+
+Spec: `spec/generics.md` §1 (Q156), §4 (Q154), `spec/rules.md` B.3 and
+`spec/language.md` §9.8 / Q154 / Q156 amended per proposal §3.
+
+Reading implemented (Q156): `env_add_implied_type` walks an elaborated type
+and adds `S`'s `where` substituted with the arguments of every `S(args...)`
+it finds, recursively through type arguments (`Option(Map(K, V))`) and
+through the constructors that wrap an element (`ref`, `mut`, `own`, `gc`,
+`ptr`, slices, arrays, `vec`, tuples, function types, `dyn`).  `gen_body_env`
+applies it to a function's or method's parameter and return types (rekeyed to
+M4's `(owner, position)` parameter key) and, recursively, to a satisfaction's
+first argument; the existing method head application remains.  Struct, enum
+and union fields and type expressions written only in a body (local
+annotation, cast, explicit generic argument) do not imply bounds.
+
+Reading implemented (Q154): `check_bound_sig` keeps exact region-erased
+`shape` equality for the non-lifetime structure (E300) and adds
+`sig_lifetime_ok`, which compares the bound function's instantiated signature
+as a lifetime subtype of the substituted operation signature under the
+variance rules of `borrow-checker.md` §10.6 where the region kinds alone
+decide it (`static` outlives every region; nothing else outlives `static`);
+a named/elided region pair is accepted and marked deferred.  `SatPair`
+(`reqs.h`) carries two new fields for M5: `fn_sig` (the instantiated
+bound-function signature the lifetime comparison reads against `op_sig`) and
+`life_deferred`.
+
+Carries for M5:
+- named/elided lifetime pairs (including the proposal's `str(static)` against
+  `str(a)` result and an elided receiver against `ref(a, T)`) are not solved
+  in M4: `life_deferred` says the binding needs M5's variance solver;
+- operation outlives bounds ("requires fewer outlives bounds than op", §2.2)
+  are not compared in M4 (a `ReqOp` keeps no outlives list in this tree);
+- a `const m = Type.method` binding has `SatBind.fn == NULL` in this tree
+  (`collect_sat.c`'s `resolve_bound` does not resolve the member), so item 4's
+  signature checks are skipped for method bindings, including the subsumption
+  check; the proposal's §4 method example is therefore accepted without the
+  check, and M5 (or a method-binding resolution fix) must compare it.
