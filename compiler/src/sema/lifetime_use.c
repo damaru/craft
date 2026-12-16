@@ -1,6 +1,9 @@
 #include "sema/tc.h"
 
+#include <string.h>
+
 #include "base/codes.h"
+#include "syntax/ast.h"
 
 /* M3b B45: lifetime parameter use (Q205, Requirement 53). */
 
@@ -83,11 +86,31 @@ static const HirDefs *gen_params(const HirDef *it) {
     }
 }
 
+/* The two declarations whose fields cannot show their lifetime use (Q205):
+   the prelude marker `Held(a, T)` itself, which has no data and exists only
+   to name an unused lifetime, and an intrinsic type declaration (`struct
+   Task(s, R);`, Q157) whose representation and satisfactions belong to the
+   compiler, so the source has no field list to inspect.  Without this the
+   diagnostic fired on the prelude while elaborating any `Held(a, T)` field
+   (E332 at core.sc:54) and on any mention of `Task`. */
+static bool fields_opaque(const Tc *tc, const HirItem *it) {
+    const Module *m = it && it->unit ? it->unit->mod : NULL;
+    const char *root = m ? m->root : NULL;
+
+    if (it->ast && (it->ast->flags & NF_INTRINSIC))
+        return true;
+    if (!root || strcmp(root, "prelude") != 0)
+        return false;
+    return strcmp(tyctx_sym_str(tc->tctx, it->name), "Held") == 0;
+}
+
 void lifetime_use_check(Tc *tc, HirItem *it) {
     const HirDefs *ps;
     const char *tn;
 
     if (!tc || !it)
+        return;
+    if (fields_opaque(tc, it))
         return;
     ps = gen_params(it);
     if (!ps)

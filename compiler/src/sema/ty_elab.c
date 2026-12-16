@@ -192,13 +192,24 @@ static const Type *prim_ty(Tc *tc, const char *n) {
     return ty_prim(tc->tctx, pk);
 }
 
+/* A lifetime argument written as a name (`a` of `S(a, T)`, `ref(a, T)`,
+   `str(a)`) arrives as an HT_NAME whose def is the DK_LPARAM, and `static`
+   as an HT_LIFE with no def.  Both are lifetimes: ty_ctor's is_lifetime /
+   life_region accept the same two shapes for the borrow constructors, so the
+   named-application path (`fill_args`) must accept them too (Q205: a struct
+   field `Held(a, T)`). */
+static bool is_life_arg(const HirTy *a) {
+    return a && (a->kind == HT_LIFE ||
+                 (a->kind == HT_NAME && a->def && a->def->kind == DK_LPARAM));
+}
+
 static const Region *arg_region(Tc *tc, HirTy *ht, uint32_t i) {
     HirTy *a = ht && i < ht->args.n ? ht->args.v[i] : NULL;
     uint32_t idx;
 
-    if (!a || a->kind != HT_LIFE)
+    if (!is_life_arg(a))
         return region_elided(tc->tctx);
-    if (!a->def)
+    if (a->kind == HT_LIFE && !a->def)
         return region_static(tc->tctx);
     idx = ty_param_index(tc, a->def, DK_LPARAM);
     return region_named(tc->tctx, a->def->name, idx);
@@ -227,7 +238,10 @@ static bool fill_args(Tc *tc, HirTy *ht, const HirDefs *ps, TypeofCx cx, ArgPack
 
         switch (ps->v[i]->kind) {
         case DK_LPARAM:
-            if (!a || a->kind != HT_LIFE) {
+            /* `_` elides the lifetime, as in `SliceIter(_, T)` and as
+               ty_ctor's borrow constructors already accept (borrow-checker
+               §10.6, Elision). */
+            if (!is_life_arg(a) && !(a && a->kind == HT_HOLE)) {
                 tc_err(tc, ht->pos, E_308, "argument %u must be a lifetime", i + 1);
                 ap->r[ap->nr++] = region_elided(tc->tctx);
             } else {
@@ -245,7 +259,7 @@ static bool fill_args(Tc *tc, HirTy *ht, const HirDefs *ps, TypeofCx cx, ArgPack
             break;
         }
         default:
-            if (!a || a->kind == HT_LIFE || a->kind == HT_VALUE) {
+            if (!a || is_life_arg(a) || a->kind == HT_VALUE) {
                 tc_err(tc, ht->pos, E_308, "argument %u must be a type", i + 1);
                 ap->t[ap->nt++] = ty_err(tc->tctx);
             } else {
@@ -344,10 +358,7 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
         const Type *t;
 
         if (strcmp(n, "str") == 0 && ht->args.n) {
-            if (ht->args.n == 1 &&
-                (ht->args.v[0]->kind == HT_LIFE ||
-                 (ht->args.v[0]->kind == HT_NAME && ht->args.v[0]->def &&
-                  ht->args.v[0]->def->kind == DK_LPARAM)))
+            if (ht->args.n == 1 && is_life_arg(ht->args.v[0]))
                 return ty_str(tc->tctx, arg_region(tc, ht, 0));
             return tc_err(tc, ht->pos, E_308, "'str' takes at most one lifetime");
         }
