@@ -13,13 +13,17 @@
    by the satisfaction table (`req_resolve`; a failure is `diag_unsat`'s
    E505); abstract arguments only by the definition's environment (`env_has`,
    Requirement 14) - the E505 carries the "restate the constraint" hint,
-   because an implied bound of S holds only inside S's own methods and in
-   satisfactions whose first argument is S(params) (Q156).  A holder type
-   propagates the constraint through its fields: `wf_check_unit` checks the
-   fields and variant payloads of every declaration in the unit, and the
-   parameter and result types of every declared function, method and foreign
-   function, each with the declaration's own environment (a method of `S`
-   carries `S`'s implied bounds).  Every written type expression in a body
+   because an implied bound of S holds only in S's own methods, in
+   satisfactions whose first argument is S(params), and - ISS-683 - in a
+   function or method whose parameter or result types mention `S(args...)`
+   (Q156).  A holder type propagates the constraint through its fields:
+   `wf_check_unit` checks the fields and variant payloads of every
+   declaration in the unit, and the parameter and result types of every
+   declared function, method and foreign function, each with the
+   declaration's own environment (a function or method whose signature
+   names `S(args...)` carries `S`'s implied bounds; a method of `S` also
+   carries those of `S`'s head application).  Every written type expression
+   in a body
    is checked too (ISS-680 SW-2): the annotation of a binding (`WF_LOCAL`),
    the target of a cast (`WF_CAST`), an explicit type argument of a generic
    call (`WF_ARG`) and a closure's parameter or result annotation, each with
@@ -365,9 +369,10 @@ static uint32_t check_app(GenCtx *g, const Env *e, const Type *adt, Pos at) {
                         diag_note(g->dg, id, p->at,
                                   "the `where` clause of `%s` is `%s`", dn, what);
                         diag_note(g->dg, id, at,
-                                  "the implied bound of `%s` holds only inside its own methods "
-                                  "and satisfactions whose first argument is `%s(...)`; restate "
-                                  "`%s` in the `where` clause", dn, dn, what);
+                                  "the implied bound of `%s` holds in its own methods, in a "
+                                  "function, method or satisfaction whose parameter or result "
+                                  "types mention `%s(...)`; restate `%s` in the `where` "
+                                  "clause", dn, dn, what);
                     }
                     errs++;
                 }

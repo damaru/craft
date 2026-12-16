@@ -85,11 +85,10 @@ Env *env_new(GenCtx *g, const Generics *gen) {
     return e;
 }
 
-/* The arguments of an application, in parameter order: type parameters take
-   the type arguments in order, lifetime parameters the lifetime arguments and
-   const parameters the const arguments (a struct's parameters are written in
-   one list, so each kind advances its own counter). */
-void env_add_implied(GenCtx *g, Env *e, const Type *adt_app) {
+/* Add S's `where` (substituted with the application's arguments) for one
+   application `S(args...)`, without claiming `S` as the definition's own
+   type (`Env.self_adt`). */
+static void add_implied_app(GenCtx *g, Env *e, const Type *adt_app) {
     const Generics *ag;
     Subst sb;
     uint32_t i, ti = 0, ri = 0, ci = 0;
@@ -99,9 +98,8 @@ void env_add_implied(GenCtx *g, Env *e, const Type *adt_app) {
     adt_app = ty_prune(adt_app);
     if (!adt_app || adt_app->kind != TY_ADT || !adt_app->decl)
         return;
-    e->self_adt = adt_app->decl;
     ag = gen_of(g, adt_app->decl);
-    if (!ag)
+    if (!ag || !ag->nwhere)
         return;
 
     subst_init(&sb, g->ar);
@@ -148,6 +146,66 @@ void env_add_implied(GenCtx *g, Env *e, const Type *adt_app) {
         np.args = na;
         env_add(g, e, &np);
     }
+}
+
+/* Q156 (ISS-683): every type constructor application `S(args...)` anywhere
+   in a type expression contributes S's `where` clause as an implied bound,
+   recursively through the type arguments (`Option(Map(K, V))` implies
+   `Hash(K)` and `Eq(K)`).  Also through the type constructors that wrap an
+   element (`ref(a, S(T))`, `[]S(T)`, tuples, function types, `dyn_ref`). */
+static void add_implied_rec(GenCtx *g, Env *e, const Type *t, int depth) {
+    uint32_t i;
+
+    t = ty_prune(t);
+    if (!t || depth > 32)
+        return;
+    switch (t->kind) {
+    case TY_ADT:
+        add_implied_app(g, e, t);
+        for (i = 0; t->kids && i < t->n; i++)
+            add_implied_rec(g, e, t->kids[i], depth + 1);
+        break;
+    case TY_DYN:
+    case TY_TUPLE:
+        for (i = 0; t->kids && i < t->n; i++)
+            add_implied_rec(g, e, t->kids[i], depth + 1);
+        break;
+    case TY_FN:
+        for (i = 0; t->kids && i < t->n; i++)
+            add_implied_rec(g, e, t->kids[i], depth + 1);
+        add_implied_rec(g, e, t->elem, depth + 1);
+        break;
+    case TY_REF:
+    case TY_MUT:
+    case TY_OWN:
+    case TY_GC:
+    case TY_PTR:
+    case TY_CONST:
+    case TY_SLICE:
+    case TY_SLICE_MUT:
+    case TY_ARRAY:
+    case TY_VEC:
+        add_implied_rec(g, e, t->elem, depth + 1);
+        break;
+    default:
+        break;
+    }
+}
+
+void env_add_implied_type(GenCtx *g, Env *e, const Type *t) {
+    if (!e || !t)
+        return;
+    add_implied_rec(g, e, t, 0);
+}
+
+void env_add_implied(GenCtx *g, Env *e, const Type *adt_app) {
+    if (!e || !adt_app)
+        return;
+    adt_app = ty_prune(adt_app);
+    if (!adt_app || adt_app->kind != TY_ADT || !adt_app->decl)
+        return;
+    e->self_adt = adt_app->decl;
+    add_implied_app(g, e, adt_app);
 }
 
 bool env_has(const GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n) {

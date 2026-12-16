@@ -178,6 +178,7 @@ struct Env {
 typedef struct Env Env;
 Env *env_new(GenCtx *g, const Generics *gen);                                /* where + closure */
 void env_add_implied(GenCtx *g, Env *e, const Type *adt_app);                /* Q156: the where of S(params), substituted */
+void env_add_implied_type(GenCtx *g, Env *e, const Type *t);                 /* Q156 (ISS-683): every S(args...) in t, recursively */
 void env_add(GenCtx *g, Env *e, const Pred *p);                              /* adds p and its prerequisite closure */
 bool env_has(const GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
 /* The environment M3's ParamOracle answers from while a generic body is

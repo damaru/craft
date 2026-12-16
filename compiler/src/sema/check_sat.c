@@ -166,7 +166,7 @@ static Env *sat_env(GenCtx *g, const Sat *s) {
     Env *e = env_new(g, &s->gen);
 
     if (s->nargs && s->args && s->args[0])
-        env_add_implied(g, e, s->args[0]);
+        env_add_implied_type(g, e, s->args[0]);
     return e;
 }
 
@@ -358,7 +358,7 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
         return 0;
     be = env_new(g, &s->gen);
     if (s->nargs && s->args && s->args[0])
-        env_add_implied(g, be, s->args[0]);
+        env_add_implied_type(g, be, s->args[0]);
     for (i = 0; i < op->gen.nwhere; i++)
         env_add(g, be, &op->gen.where[i]);
     for (i = 0; i < fgen->nwhere; i++) {
@@ -396,50 +396,16 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
     return errs;
 }
 
-/* The bound function's body, checked once in its own Env (its `where`,
-   closure, and - for a method of a generic type - the implied bounds of that
-   type, Q156).  A non-generic bound function's body was already checked by
-   M3's unit pass (sema_check_unit); a generic one was skipped by M3's
-   check_item and is typed here.  tc_check_fn_body is idempotent through
-   `fn->state`, so a body is never checked twice.  B18's driver installs M4's
-   TcGenHooks (B17) before the satisfactions are checked, so abstract
-   operations in the body are routed to op_lookup's param_use. */
-static const Type *method_self_app(GenCtx *g, const HirDef *fd, const Generics *fgen) {
-    const HirDef *td;
-    const Generics *tg;
-    uint32_t nt = 0, nr = 0, nc = 0, i, it = 0, ir = 0, ic = 0;
-    const Type **kids;
-    const Region **rgs;
-    const ConstTerm **cargs;
-
-    if (!fd || fd->kind != DK_METHOD || !fd->as.fn.self_ty || !fgen || !fgen->nhead)
-        return NULL;
-    td = fd->as.fn.self_ty;
-    tg = gen_of(g, genh_decl(td));
-    if (!tg || fgen->nhead < tg->nparams)
-        return NULL;
-    for (i = 0; i < tg->nparams; i++) {
-        switch (tg->params[i].kind) {
-        case GP_TYPE: nt++; break;
-        case GP_LIFETIME: nr++; break;
-        case GP_CONST: nc++; break;
-        }
-    }
-    kids = nt ? arena_alloc(g->ar, (size_t)nt * sizeof *kids) : NULL;
-    rgs = nr ? arena_alloc(g->ar, (size_t)nr * sizeof *rgs) : NULL;
-    cargs = nc ? arena_alloc(g->ar, (size_t)nc * sizeof *cargs) : NULL;
-    for (i = 0; i < tg->nparams; i++) {
-        const GParam *pm = &fgen->params[i];
-
-        switch (tg->params[i].kind) {
-        case GP_TYPE: kids[it++] = ty_param(g->tc, fgen->owner, i); break;
-        case GP_LIFETIME: rgs[ir] = region_named(g->tc, pm->name, ir); ir++; break;
-        case GP_CONST: cargs[ic++] = cterm_param(g->tc, fgen->owner, i); break;
-        }
-    }
-    return ty_adt(g->tc, genh_decl(td), kids, nt, rgs, nr, cargs, nc);
-}
-
+/* The bound function's body, checked once in its own Env (its `where`, and -
+   ISS-683 - the implied bounds of every type constructor in its signature
+   plus, for a method of a generic type, that type's head application; the
+   same environment `gen_body_env` builds for any function).  A non-generic
+   bound function's body was already checked by M3's unit pass
+   (sema_check_unit); a generic one was skipped by M3's check_item and is
+   typed here.  tc_check_fn_body is idempotent through `fn->state`, so a body
+   is never checked twice.  B18's driver installs M4's TcGenHooks (B17)
+   before the satisfactions are checked, so abstract operations in the body
+   are routed to op_lookup's param_use. */
 static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fgen, HirUnit *hu) {
     Tc *tc = collect_tc(g);
     Env *e;
@@ -457,13 +423,9 @@ static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fg
         return 0;
     if (!fgen->nparams)
         return 0;                      /* non-generic: M3 already checked it */
-    e = env_new(g, fgen);
-    if (fd->kind == DK_METHOD) {
-        const Type *app = method_self_app(g, fd, fgen);
-
-        if (app)
-            env_add_implied(g, e, app);
-    }
+    e = gen_body_env(g, genh_decl(fd));
+    if (!e)
+        return 0;
     genv0 = tc_genv(tc);
     curenv0 = gen_env(g);
     before = g->dg ? diags_count(g->dg, SEV_ERROR) : 0;

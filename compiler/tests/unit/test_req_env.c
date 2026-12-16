@@ -149,6 +149,44 @@ static void implied_bounds(void) {
     world_close(&w);
 }
 
+/* Q156 (ISS-683): env_add_implied_type walks a written type expression,
+   collecting the `where` of every S(args...) in it recursively through the
+   type arguments and through the constructors that wrap an element, and it
+   does not claim S as the definition's own type (Env.self_adt). */
+static void implied_type_walk(void) {
+    World w;
+    Fx *f;
+    const Type *t, *i32, *cell_t, *cell_i32;
+    Env *e, *e2;
+    FxWhere wh[1];
+
+    world_open(&w);
+    f = &w.fx;
+    i32 = fx_prim(f, P_I32);
+    t = fx_param(f, w.cell, 0);
+    cell_t = fx_ty(f, w.cell, t);
+    cell_i32 = fx_ty(f, w.cell, i32);
+
+    /* struct Cell(T: type) where PartialEq(T) */
+    wh[0] = fx_where(f, w.rpeq, t, NULL);
+    fx_gen_def(f, w.cell, wh, 1);
+
+    /* Through a wrapper: ref(Cell(i32)) gives PartialEq(i32). */
+    e = env_new(f->g, NULL);
+    env_add_implied_type(f->g, e, fx_ref(f, cell_i32));
+    CHECK(env_has(f->g, e, w.rpeq, (const Type *[]){ i32 }, 1));
+    CHECK_EQ_INT(e->self_adt, NULL);
+
+    /* Recursively through type arguments: (i32, Cell(t)) gives PartialEq(t). */
+    e2 = env_new(f->g, NULL);
+    env_add_implied_type(f->g, e2, fx_tuple(f, i32, cell_t, NULL));
+    CHECK(env_has(f->g, e2, w.rpeq, (const Type *[]){ t }, 1));
+    CHECK(!env_has(f->g, e2, w.rpeq, (const Type *[]){ i32 }, 1));
+    CHECK_EQ_INT(e2->self_adt, NULL);
+
+    world_close(&w);
+}
+
 /* Facts are compared modulo regions: `ref(a, T)` and `ref(b, T)` are one fact
    (Key decision 1, H.2 "lifetime arguments are ignored"). */
 static void regions(void) {
@@ -180,6 +218,7 @@ static void regions(void) {
 int main(void) {
     prerequisite_closure();
     implied_bounds();
+    implied_type_walk();
     regions();
     TEST_MAIN_END();
 }
