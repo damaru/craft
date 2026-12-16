@@ -6,6 +6,7 @@
 #include "base/diag.h"
 #include "sema/hir_core.h"
 #include "sema/sema.h"
+#include "sema/generics.h"
 #include "sema/tc.h"
 #include "sema/typeck.h"
 
@@ -179,6 +180,25 @@ int sema_check_unit(Sema *s, HirUnit *u) {
 
     for (uint32_t i = 0; i < u->items.n; i++)
         check_one(tc, u->items.v[i]);
+
+    /* ISS-684: generalise every private inferred fn now, even if it was never
+       called, so Step 4 runs on it (type-inference.md §5).  Called inferred
+       fns are generalised at their call site; uncalled ones reach here with
+       their scheme variables still free and would otherwise be reported as
+       E311 by hir_verify_core.  scheme_check_fn is a no-op for non-inferred
+       items. */
+    {
+        GenCtx *g = gen_ctx(s);
+
+        if (g) {
+            for (uint32_t i = 0; i < u->items.n; i++) {
+                HirDef *d = u->items.v[i];
+
+                if (d && (d->kind == DK_FN || d->kind == DK_METHOD))
+                    (void)scheme_check_fn(g, tc, d);
+            }
+        }
+    }
 
     hir_zonk(tc->tctx, u);
     hir_verify_core(u, s->diags);
