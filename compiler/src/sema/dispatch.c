@@ -1,6 +1,8 @@
 #include <string.h>
+#include <stdlib.h>
 
 #include "sema/reqs.h"
+#include "sema/gen_hir.h"
 
 /* M4a A18: dispatch (rules.md H.4, language Q185, Requirement 12).
 
@@ -121,6 +123,81 @@ static bool param_leaf(const Type *const *args, uint32_t n) {
             return false;
     }
     return true;
+}
+
+/* The environment's facts key a parameter in M4's owner form
+   `(gen->owner, position)`, while an operand the typer hands dispatch
+   carries M3's parameter-declaration key `(param decl, index)`.  The two
+   spell the same parameter under different owners, and M3's index is not the
+   owner's position (it counts within the declaration's own list).  The
+   fallback matches the parameter by name against the body's Generics and
+   rewrites the argument through `ty_apply`; `check_call.c`'s env_holds
+   carries the index-keyed form for gcall.  Needed for an abstract key with
+   `where Integer(K)` (`a[k]`, prelude/index.sc). */
+static void bind_param_names(GenCtx *g, const Env *e, const Type *t, Subst *sb) {
+    uint32_t i;
+
+    t = ty_prune(t);
+    if (!t)
+        return;
+    if (t->kind == TY_PARAM) {
+        const HirDef *d = genh_def(t->decl);
+        const Generics *gen = e->gen;
+
+        if (!d || !d->name || !gen)
+            return;
+        for (i = 0; i < gen->nparams; i++) {
+            const GParam *p = &gen->params[i];
+            TyArg v;
+
+            if (p->kind != GP_TYPE || p->name != d->name)
+                continue;
+            memset(&v, 0, sizeof v);
+            v.k = TA_TYPE;
+            v.ty = ty_param(g->tc, gen->owner, i);
+            subst_bind(sb, t->decl, t->idx, v);
+            return;
+        }
+        return;
+    }
+    switch (t->kind) {
+    case TY_PTR: case TY_CONST: case TY_OWN: case TY_GC: case TY_REF: case TY_MUT:
+    case TY_SLICE: case TY_SLICE_MUT: case TY_ARRAY: case TY_VEC: case TY_MASK:
+        bind_param_names(g, e, t->elem, sb);
+        return;
+    case TY_FN:
+        for (i = 0; i < t->n; i++)
+            bind_param_names(g, e, t->kids[i], sb);
+        bind_param_names(g, e, t->elem, sb);
+        return;
+    case TY_TUPLE: case TY_ADT: case TY_DYN:
+        for (i = 0; i < t->n; i++)
+            bind_param_names(g, e, t->kids[i], sb);
+        return;
+    default:
+        return;
+    }
+}
+
+static bool env_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args,
+                      uint32_t n) {
+    Subst sb;
+    const Type **np;
+    uint32_t i;
+
+    if (env_has(g, e, r, args, n))
+        return true;
+    if (!e || !e->gen || !e->gen->nparams || !n)
+        return false;
+    subst_init(&sb, g->ar);
+    for (i = 0; i < n; i++)
+        bind_param_names(g, e, args[i], &sb);
+    if (!sb.n)
+        return false;
+    np = arena_alloc(g->ar, (size_t)n * sizeof *np);
+    for (i = 0; i < n; i++)
+        np[i] = args[i] ? ty_apply(g->tc, args[i], &sb) : NULL;
+    return env_has(g, e, r, (const Type *const *)np, n);
 }
 
 static bool any_param(const Type *const *args, uint32_t n) {
@@ -266,7 +343,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
        and a blanket `satisfy(U) R(U)` must not answer for `R(T)` (language
        §9.8, Q99). */
     if (param_leaf(args, n)) {
-        out->kind = env_has(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
+        out->kind = env_holds(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
         return;
     }
 
@@ -311,7 +388,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
            the last resort, not a short circuit: a satisfaction whose tuple
            one-way matches is the answer (H.4 step 2) and its `where` clause is
            what has to hold (step 3). */
-        if (any_param(args, n) && env_has(g, st->e, r, args, n)) {
+        if (any_param(args, n) && env_holds(g, st->e, r, args, n)) {
             out->kind = RES_ASSUMED;
             return;
         }

@@ -44,6 +44,20 @@ static bool int_like(const Type *t) {
            (t && t->kind == TY_VAR && t->var && t->var->vk == VK_INT);
 }
 
+/* An abstract key type: `Integer(K)` must hold as a constraint of the body
+   (language §7.1, §4.3: an array takes a key of any integer type, generics.md
+   §4: `Integer` is a requirement, so a generic key carries it in `where`).
+   The satisfaction host answers from the body's environment. */
+static bool key_integer(Tc *tc, const Type *k) {
+    const void *req = tc && tc->wk ? tc->wk->req_integer : NULL;
+    const Type *args[1];
+
+    if (!req || !k || k->kind != TY_PARAM)
+        return false;
+    args[0] = k;
+    return tc_sat_query(tc, req, args, 1, NULL, NULL) == SAT_MATCH;
+}
+
 /* The key of an index accepts any integer type; a literal still an integer
    variable counts, because defaulting settles it after the body. */
 static const Type *bad_key(Tc *tc, HirExpr *e, const Type *k) {
@@ -381,7 +395,7 @@ const Type *index_check(Tc *tc, HirExpr *e, const Expect *ex,
     if (r)
         return e->ty = r;
 
-    if (!int_like(key))
+    if (!int_like(key) && !key_integer(tc, ty_prune(key)))
         return bad_key(tc, e, key);
 
     if (builtin_base(tc, base, &ib))
