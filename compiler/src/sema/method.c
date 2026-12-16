@@ -194,23 +194,45 @@ static HirDef *bound_op(Tc *tc, const HirDef *sat, Sym name) {
 }
 
 static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
-    HirUnit *units[2];
-    uint32_t nu = 1;
+    HirUnit *units[2 + 64];
+    uint32_t nu = 0, i, u;
+    const HirDef *decl;
 
-    if (!tc->sema)
+    if (!tc || !tc->sema)
         return NULL;
-    units[0] = tc->unit;
-    if (t->kind == TY_ADT && t->decl &&
-        ((const HirDef *)t->decl)->unit != tc->unit) {
-        units[1] = ((const HirDef *)t->decl)->unit;
-        nu = 2;
+    /* The unit under check first (source satisfactions), then the type's
+       unit and its source unit (an imported type's declaration stub lives
+       in a stub unit whose module still points at the source), then every
+       loaded module: a satisfaction is a program-wide fact, and the type
+       that owns one may live in a third unit such as std/error's
+       Error(Cancelled) for a prelude type (ISS-692). */
+    if (tc->unit)
+        units[nu++] = tc->unit;
+    decl = (t && t->kind == TY_ADT) ? (const HirDef *)t->decl : NULL;
+    if (decl && decl->unit) {
+        units[nu++] = decl->unit;
+        if (decl->unit->mod && decl->unit->mod->unit &&
+            decl->unit->mod->unit != decl->unit &&
+            nu < sizeof units / sizeof units[0])
+            units[nu++] = decl->unit->mod->unit;
     }
-    for (uint32_t u = 0; u < nu; u++) {
+    for (i = 0; i < tc->sema->nmods && nu < sizeof units / sizeof units[0]; i++) {
+        HirUnit *mu = tc->sema->mods[i] ? tc->sema->mods[i]->unit : NULL;
+
+        if (!mu)
+            continue;
+        for (u = 0; u < nu; u++)
+            if (units[u] == mu)
+                break;
+        if (u == nu)
+            units[nu++] = mu;
+    }
+    for (u = 0; u < nu; u++) {
         HirUnit *unit = units[u];
 
         if (!unit)
             continue;
-        for (uint32_t i = 0; i < unit->items.n; i++) {
+        for (i = 0; i < unit->items.n; i++) {
             HirDef *s = unit->items.v[i];
             const Type *args[1];
             const Type *const *out = NULL;
@@ -221,10 +243,18 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
                 s->as.sat.args.n != 1)
                 continue;
             args[0] = t;
-            if (tc_sat_query(tc, s->as.sat.req, args, 1, &out, &hit) != SAT_MATCH ||
-                hit != s)
+            if (tc_sat_query(tc, s->as.sat.req, args, 1, &out, &hit) != SAT_MATCH)
                 continue;
-            op = bound_op(tc, s, name);
+            /* The level-0 host answers with the `satisfy` item itself
+               (`hit == s`) and keeps its bindings in the AST; the table-backed
+               M4 host answers with a `Sat *` and binds the operation there.
+               `hit != s` was treated as "another satisfaction matched", so as
+               soon as M4's host was installed (any generic item, or a
+               requirement operation with a lifetime parameter) every method
+               bound by a `satisfy` was E200 (ISS-692). */
+            op = (HirDef *)tc_sat_op(tc, hit, name);
+            if (!op && hit == (const void *)s)
+                op = bound_op(tc, s, name);
             if (op)
                 return op;
         }

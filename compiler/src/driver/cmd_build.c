@@ -133,11 +133,15 @@ static char *unique_unit_name(const BUnit *jobs, uint32_t n, const char *path,
     return name;
 }
 
-/* A user unit is anything the user wrote: the main unit is passed separately,
-   and the compiler-provided units and the std directory are not linked. */
+/* A user unit is anything the user wrote, plus a toolchain std unit that
+   carries run-time definitions.  The main unit is passed separately, and the
+   compiler-provided interface-only units are not linked. */
 static bool user_unit(const HirUnit *u, const HirUnit *main) {
-    return u && u != main && !unit_is_compiler_provided(u) &&
-           !unit_in_std_dir(u);
+    if (!u || u == main)
+        return false;
+    if (!unit_is_compiler_provided(u) && !unit_in_std_dir(u))
+        return true;
+    return unit_in_std_dir(u) && lv_unit_has_runtime_defs(u);
 }
 
 static int front_end(Sema *sema, const char *path, HirUnit **out) {
@@ -208,7 +212,7 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
    type and prototype sections into that header. */
 static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
                        const char *name, const char *header, bool multi,
-                       char **out_path, Cw **out_w) {
+                       Cw *share, char **out_path, Cw **out_w) {
     const char *dir = o->build_dir && *o->build_dir ? o->build_dir : "build";
     char *file = xmalloc(strlen(name) + 3);
     char *path;
@@ -229,6 +233,8 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
     tc = tc_for_sema(sema);
     w = cw_new(sema->arena, sema->map, srcmap_path(sema->map, u->file),
                !o->no_line_directives);
+    if (share)
+        cw_share_with(w, share);
     ctype_bind(w, tc ? tc->tctx : NULL, NULL);
     cw_set_pub_external(w, multi);
     cw_set_shared_types(w, multi);
@@ -273,7 +279,7 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
 
 static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_path) {
     char *name = unit_name(o->files[0]);
-    int rc = emit_unit_c(sema, u, o, name, NULL, false, out_path, NULL);
+    int rc = emit_unit_c(sema, u, o, name, NULL, false, NULL, out_path, NULL);
 
     free(name);
     return rc;
@@ -619,7 +625,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
 
     for (uint32_t i = 0; i < n; i++) {
         rc = emit_unit_c(sema, jobs[i].u, o, jobs[i].name, header_file, true,
-                         &jobs[i].cpath, &jobs[i].w);
+                         i ? jobs[0].w : NULL, &jobs[i].cpath, &jobs[i].w);
         if (rc != 0)
             goto done;
     }

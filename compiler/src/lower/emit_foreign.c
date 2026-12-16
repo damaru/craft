@@ -31,6 +31,13 @@ static void cputs(Cw *w, CwSec s, const char *t) {
    covered by an `#include`, so emitting a prototype would duplicate the
    declaration (Q65).  A def built from any other unit is source 3. */
 static bool from_provided_unit(const HirUnit *u) {
+    /* The prelude's C99 table is covered by the `#include`s its entries
+       carry, so its own declarations emit no prototype.  A toolchain std
+       unit with run-time definitions is compiled like a user unit and its
+       own `extern "C"` declarations (std/error's errno shim) need their C
+       prototypes here (ISS-692). */
+    if (lv_unit_has_runtime_defs(u))
+        return false;
     return unit_is_compiler_provided(u) || unit_in_std_dir(u);
 }
 

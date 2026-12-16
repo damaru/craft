@@ -10,6 +10,7 @@
 #include "interface.h"
 #include "sci_sections.h"
 #include "scope.h"
+#include "sema/prelude.h"
 #include "resolve.h"
 #include "syntax/ast.h"
 #include "ct/embed.h"   /* EmbedRec fields (Q155) */
@@ -591,8 +592,29 @@ static SexpNode *fn_rec(W *w, const HirDef *d, const char *tag) {
     if (d->flags & DF_PUB)
         sn_push(&b, atom(w, "pub"));
     sn_push(&b, sym(w, d->name));
-    if (d->as.fn.self_ty)
-        sn_push(&b, pair(w, "self", def_ref(w, d->as.fn.self_ty)));
+    /* A method's `self_ty` is set when its signature is elaborated, which has
+       not happened yet when `ensure_current` writes the interface (it runs
+       after `unit_process`, before M3).  Derive it from the type head of the
+       declaration the way sig.c does, so an imported method still names its
+       type (ISS-692: `err.Errno.current()` was E200 across units). */
+    {
+        const HirDef *self_ty = d->as.fn.self_ty;
+
+        if (!self_ty && d->kind == DK_METHOD && d->ast &&
+            d->ast->kind == NK_FN && d->ast->a &&
+            d->ast->a->kind == NK_TYPE_HEAD) {
+            Sym tn = d->ast->a->name;
+            const HirDef *td = (d->unit && d->unit->scope)
+                                   ? scope_member(d->unit->scope, tn)
+                                   : NULL;
+
+            if (!td && w->s)
+                td = prelude_prim(w->s, tn);
+            self_ty = td;
+        }
+        if (self_ty)
+            sn_push(&b, pair(w, "self", def_ref(w, self_ty)));
+    }
     sn_push(&b, generics_rec(w, &d->as.fn.gen));
     if (d->ast && d->ast->kind == NK_FN) {
         HirScope *sc = where_scope(w, d);
@@ -652,6 +674,32 @@ static void named_defs(Sn *b, W *w, const char *tag, const HirDefs *ds) {
     }
 }
 
+/* One operation of a source requirement, with its signature so an imported
+   requirement's operations can be typed (ISS-671 item 5, ISS-692).  The
+   signature is built from the AST the way the check builds the unit's own:
+   `sc` already declares the requirement's parameters.  The record keeps the
+   leading `(op NAME req-op ...)` shape so a reader of the old form still
+   finds the name and kind. */
+static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
+    Sn b;
+    HirDef *od;
+
+    sn_init(&b, w->a);
+    sn_push(&b, atom(w, "op"));
+    sn_push(&b, sym(w, m->name));
+    sn_push(&b, atom(w, "req-op"));
+    od = hir_fn(w->s, sc, m);
+    if (od) {
+        SexpNode *gen = generics_rec(w, &od->as.fn.gen);
+
+        sn_push(&b, gen);
+        sn_push(&b, params_rec(w, &od->as.fn.params));
+        sn_push(&b, pair(w, "ret", ty(w, od->as.fn.ret)));
+        sn_push(&b, fn_flags(od, w));
+    }
+    return sn_done(&b);
+}
+
 static SexpNode *requirement_rec(W *w, const HirDef *d) {
     Sn b;
     SexpNode *wh;
@@ -681,7 +729,7 @@ static SexpNode *requirement_rec(W *w, const HirDef *d) {
             if (!m)
                 continue;
             if (m->kind == NK_FN)
-                sn_push(&b, named_def1(w, "op", m->name, "req-op"));
+                sn_push(&b, req_op_rec(w, sc, m));
             else if (m->kind == NK_LAW)
                 sn_push(&b, named_def1(w, "law", m->name, "law"));
         }

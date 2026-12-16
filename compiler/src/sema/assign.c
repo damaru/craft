@@ -152,6 +152,7 @@ static int projection_mutability(const HirExpr *base) {
         return -1;
     switch (t->kind) {
     case TY_MUT:
+    case TY_SLICE_MUT:
         return 1;
     case TY_OWN:
         return own_place_mutability(base);
@@ -262,6 +263,7 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
             return err_own_deep_const(tc, at, t);
         return place_ok(tc, base, at);
     case TY_MUT:
+    case TY_SLICE_MUT:
     case TY_PARAM:
         /* An exclusive view (`mut`) is a place whatever holds it, and an
            unsubstituted parameter keeps its own row. */

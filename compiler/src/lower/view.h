@@ -73,6 +73,8 @@ static inline const HirExpr *lv_def_init(const HirDef *d) {
 
 const char *lv_def_text(const TyCtx *tc, const HirDef *d);   /* interned spelling, "" for none */
 bool lv_def_is_generic(const HirDef *d);                     /* has type/const/lifetime parameters */
+bool lv_unit_has_runtime_defs(const HirUnit *u);              /* defines a run-time fn/method/global */
+bool lv_fn_needs_mono(const HirDef *d);                       /* type/const parameter: emitted per instantiation */
 
 /* ---- fn ---- */
 

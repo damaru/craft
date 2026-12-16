@@ -171,6 +171,9 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
         memset(ov, 0, (size_t)ops->n * sizeof *ov);
         for (i = 0; i < ops->n; i++) {
             const HirDef *od = ops->v[i];
+            uint32_t k, nval = 0;
+            const Type **ptys = NULL;
+            const Type *ret;
 
             if (!od)
                 continue;
@@ -178,6 +181,70 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
             ov[i].def = genh_decl(od);
             ov[i].gen.owner = genh_decl(od);
             ov[i].at = od->pos;
+            /* An operation signature carried by the interface: elaborate its
+               parameter and result types in the requirement's scope
+               (ISS-671 item 5).  An older interface without signatures keeps
+               sig == NULL. */
+            if (!od->as.fn.ret)
+                continue;
+            for (k = 0; k < od->as.fn.params.n; k++) {
+                const HirDef *p = od->as.fn.params.v[k];
+
+                if (p && p->kind == DK_PARAM)
+                    nval++;
+            }
+            ptys = nval ? arena_alloc(g->ar, (size_t)nval * sizeof *ptys) : NULL;
+            {
+                uint32_t j = 0;
+                HirDef *f0save = tc->fn;
+                Subst sb;
+                TyArg *av;
+                uint32_t nbind = 0, bi;
+
+                /* ty_elab keys an HT_NAME parameter by its declaration def;
+                   the requirement's substitution in `ty_apply` keys it by
+                   the requirement declaration and its parameter index.  Bind
+                   each requirement parameter def to the owner-keyed form. */
+                subst_init(&sb, g->ar);
+                av = d->as.req.gen.params.n
+                         ? arena_alloc(g->ar, d->as.req.gen.params.n * sizeof *av)
+                         : NULL;
+                for (bi = 0; bi < d->as.req.gen.params.n; bi++) {
+                    const HirDef *gd = d->as.req.gen.params.v[bi];
+                    uint32_t ti = 0, x;
+
+                    if (!gd || gd->kind != DK_TPARAM)
+                        continue;
+                    for (x = 0; x < bi; x++)
+                        if (d->as.req.gen.params.v[x] &&
+                            d->as.req.gen.params.v[x]->kind == DK_TPARAM)
+                            ti++;
+                    memset(&av[nbind], 0, sizeof av[nbind]);
+                    av[nbind].k = TA_TYPE;
+                    av[nbind].ty = ty_param(tc->tctx, (const HirDef *)d, ti);
+                    subst_bind(&sb, gd, ti, av[nbind]);
+                    nbind++;
+                }
+                tc->fn = (HirDef *)od;
+                for (k = 0; k < od->as.fn.params.n; k++) {
+                    const HirDef *p = od->as.fn.params.v[k];
+                    const Type *t;
+
+                    if (!p || p->kind != DK_PARAM)
+                        continue;
+                    t = p->as.local.ty ? ty_elab(tc, p->as.local.ty, TYOF_LOCAL)
+                                       : ty_err(g->tc);
+                    if (t && nbind)
+                        t = ty_apply(tc->tctx, t, &sb);
+                    if (j < nval)
+                        ptys[j++] = t;
+                }
+                ret = ty_elab(tc, od->as.fn.ret, TYOF_LOCAL);
+                if (ret && nbind)
+                    ret = ty_apply(tc->tctx, ret, &sb);
+                tc->fn = f0save;
+            }
+            ov[i].sig = ty_fn(g->tc, ptys, nval, ret ? ret : ty_err(g->tc), 0);
         }
         rr->ops = ov;
         rr->nops = ops->n;

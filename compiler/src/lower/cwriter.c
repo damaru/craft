@@ -27,6 +27,8 @@ struct Cw {
     const char *unit_path;
     bool pub_external;
     bool shared_types;
+    Cw *share;                 /* keys shared across a multi-unit build */
+    bool hir_units;            /* real HIR unit emission, not a unit-test fixture */
     /* Why the last emit_unit stopped. The driver deletes the partial C, so a
        comment inside that file is never seen; the layer that reports the
        failure reads this instead. */
@@ -211,6 +213,19 @@ void cw_printf(Cw *w, CwSec s, const char *fmt, ...) {
     vsnprintf(b->p + b->n, b->cap - b->n, fmt, ap2);
     va_end(ap2);
     b->n += (size_t)n;
+}
+
+bool cw_once_shared(Cw *w, const char *key) {
+    if (!w)
+        return false;
+    if (w->share && w->share != w)
+        return cw_once(w->share, key);
+    return cw_once(w, key);
+}
+
+void cw_share_with(Cw *w, Cw *owner) {
+    if (w && owner && owner != w)
+        w->share = owner;
 }
 
 bool cw_once(Cw *w, const char *key) {
@@ -419,4 +434,13 @@ void cw_set_line_directives(Cw *w, bool on) {
 
 const LayoutModel *cw_model(const Cw *w) {
     return w->model;
+}
+
+void cw_set_hir_units(Cw *w, bool on) {
+    if (w)
+        w->hir_units = on;
+}
+
+bool cw_hir_units(const Cw *w) {
+    return w && w->hir_units;
 }
