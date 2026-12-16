@@ -11,8 +11,11 @@
    `(decl, index)` (Key decision 2): the two satisfactions have different
    owners, so `unif_args` treats both sets as variables and nothing can be
    captured.  For a determining requirement (`Iterator`, `IntoIter`, `Deref`,
-   `DerefMut`, `AsSlice`, `AsSliceMut`) only the leading determining arguments
-   are compared, whatever the rest are.
+   `DerefMut`, `AsSlice`, `AsSliceMut`, or any user requirement with `out`
+   parameters, ISS-681) only the input arguments - the leading `req_nin()`
+   parameters - are compared, whatever the `out` arguments are: two
+   satisfactions whose input tuples unify overlap even when their `out` types
+   differ.
 
    A wrapped form and the unwrapped form never unify (different outer
    constructors), so `R(Vec(T))` and `R(ref(a, Vec(T)))` are not an overlap.
@@ -134,7 +137,7 @@ Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tupl
     if (!req || a->nargs != b->nargs)
         return OVERLAP_NONE;
     n = a->nargs;
-    ndet = (req->flags & RQ_DETERMINING) ? (req->ndet ? req->ndet : 1u) : 0;
+    ndet = req_nout(req) ? req_nin(req) : 0;
     if (ndet > n)
         ndet = n;
     u = unif_new(g->ar);

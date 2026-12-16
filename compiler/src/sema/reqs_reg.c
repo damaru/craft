@@ -45,13 +45,10 @@ static uint32_t flags_for(PreludeReq k) {
     case PR_DEREF_MUT:
         /* H.2/Q155: satisfiable only in the type's own unit, with the declared
            type itself as the first argument (user smart pointers included),
-           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere. */
-        return RQ_DETERMINING | RQ_UNIT_ONLY;
-    case PR_ITERATOR:
-    case PR_INTO_ITER:
-    case PR_AS_SLICE:
-    case PR_AS_SLICE_MUT:
-        return RQ_DETERMINING;
+           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere.  That the
+           second parameter is `out` (determining) is the prelude's own
+           declaration now (ISS-681), not a flag set here. */
+        return RQ_UNIT_ONLY;
     case PR_COPY:
     case PR_ZEROABLE:
     case PR_INTEGER:
@@ -176,13 +173,39 @@ bool req_bind_known(GenCtx *g, ReqId id) {
         if (g->reqs->known[k] == 0)
             g->reqs->known[k] = id;
         ((Req *)r)->flags |= flags_for((PreludeReq)k);
-        if (flags_for((PreludeReq)k) & RQ_DETERMINING)
-            ((Req *)r)->ndet = 1;
         if (g->host.unit_is_prelude && g->host.unit_is_prelude(g->host.ud, r->unit))
             ((Req *)r)->flags |= RQ_PRELUDE;
         bound = true;
     }
     return bound;
+}
+
+/* ISS-681: the `out` shape of a requirement.  Inputs come first and `out`
+   parameters last; a requirement with no `out` parameter is not determining. */
+uint32_t req_nout(const Req *r) {
+    uint32_t i, n, nout = 0;
+
+    if (!r || !r->gen.params)
+        return 0;
+    n = r->gen.nparams;
+    for (i = n; i > 0; i--)
+        if (r->gen.params[i - 1].is_out)
+            nout++;
+        else
+            break;
+    /* an `out` in the middle is malformed: treat the requirement as plain */
+    for (i = 0; i < n; i++)
+        if (r->gen.params[i].is_out && i + nout < n)
+            return 0;
+    return nout;
+}
+
+uint32_t req_nin(const Req *r) {
+    uint32_t nout = req_nout(r);
+
+    if (!r || !r->gen.params)
+        return 0;
+    return r->gen.nparams - nout;
 }
 
 int req_op_index(const Req *r, Sym name) {

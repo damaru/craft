@@ -139,6 +139,8 @@ static void put_params(Sb *b, const GenCtx *g, const Generics *gen) {
 
         if (i)
             sb_puts(b, ", ");
+        if (p->is_out)
+            sb_puts(b, "out ");
         if (p->name)
             sb_puts(b, sym_text(g, p->name));
         else
@@ -173,7 +175,6 @@ static const char *law_mode_name(LawMode m) {
 
 static void put_flags(Sb *b, uint32_t f) {
     static const struct { uint32_t bit; const char *name; } tab[] = {
-        { RQ_DETERMINING, "DETERMINING" },
         { RQ_COMPILER_ONLY, "COMPILER_ONLY" },
         { RQ_UNIT_ONLY, "UNIT_ONLY" },
         { RQ_PRELUDE, "PRELUDE" },

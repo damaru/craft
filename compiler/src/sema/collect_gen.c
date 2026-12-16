@@ -264,6 +264,9 @@ void collect_ast_generics(GenCtx *g, Sema *s, HirScope *sc, Decl owner,
         memset(out, 0, sizeof *out);
         out->name = gp->name;
         out->kind = k;
+        out->is_out = (gp->flags & NF_OUT) != 0;
+        if (out->is_out)
+            pd->flags |= DF_OUT;
         pd->ast = gp;
         if (k == GP_CONST && gp->a)
             pd->as.local.ty = hir_type(s, sc, gp->a);

@@ -470,9 +470,28 @@ static inline bool fx_bind(Fx *f, ReqId r) {
     return req_bind_known(f->g, r);
 }
 
+/* Mark parameter `idx` of the registered requirement `id` as an `out`
+   (determining) parameter - the fixture counterpart of an `out` prefix in the
+   source declaration (ISS-681).  The requirement record is immutable once
+   req_add copied it, so the registry's copy grows a fresh GParam vector. */
+static inline void fx_req_out(Fx *f, ReqId id, uint32_t idx) {
+    Req *r = (Req *)req_get(f->g, id);
+    GParam *gp;
+
+    if (!r || idx >= r->gen.nparams)
+        return;
+    gp = fx_alloc(f, (size_t)r->gen.nparams * sizeof *gp);
+    if (r->gen.nparams)
+        memcpy(gp, r->gen.params, (size_t)r->gen.nparams * sizeof *gp);
+    gp[idx].is_out = true;
+    r->gen.params = gp;
+}
+
 /* Registers the prelude requirement `k` and binds it through fx_wk, so
    req_known(k) answers and the RQ_* flags are set by the real
-   req_bind_known path.  Returns 0 when the fixture knows no such name. */
+   req_bind_known path.  Returns 0 when the fixture knows no such name.  The
+   prelude's six determining requirements declare their second parameter `out`
+   (ISS-681), so the fixture marks it the same way. */
 static inline ReqId fx_prelude_req(Fx *f, PreludeReq k, uint32_t nparams) {
     Decl d = fx_wk_decl(f, k);
     ReqId r;
@@ -484,6 +503,9 @@ static inline ReqId fx_prelude_req(Fx *f, PreludeReq k, uint32_t nparams) {
         return r;
     r = fx_req_decl(f, d, f->prelude_unit, nparams, NULL, 0);
     fx_bind(f, r);
+    if (nparams >= 2 && (k == PR_ITERATOR || k == PR_INTO_ITER || k == PR_AS_SLICE ||
+                         k == PR_AS_SLICE_MUT || k == PR_DEREF || k == PR_DEREF_MUT))
+        fx_req_out(f, r, 1);
     return r;
 }
 

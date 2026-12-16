@@ -21,10 +21,10 @@
    payload.  Callers never build an Oblig themselves: `solve_req_defer` is the
    one entry point, so the convention cannot drift.
 
-   Resolution follows rules.md H.4.  A determining requirement
-   (RQ_DETERMINING: Iterator, IntoIter, Deref, DerefMut, AsSlice, AsSliceMut)
-   improves the remaining argument positions through `req_improve` while one
-   of them is still a variable, and the bound variables are unified with the
+   Resolution follows rules.md H.4.  A requirement with `out` parameters
+   (ISS-681; the prelude's Iterator, IntoIter, Deref, DerefMut, AsSlice,
+   AsSliceMut and any user requirement) improves the `out` argument positions
+   through `req_improve` while one of them is still a variable, and the bound variables are unified with the
    improved tuple so other obligations see the concrete answer.  While anything
    is still a variable the handler returns OBR_STUCK (the fixed point retries
    it).  Only when the tuple is concrete does it call `req_resolve` and, for
@@ -86,7 +86,7 @@ static ObResult req_ob(Infer *in, Oblig *o, void *user) {
             open = true;
             break;
         }
-    if (open && (req->flags & RQ_DETERMINING) && n > 0) {
+    if (open && req_nout(req) > 0 && n > 0) {
         const Type **out = NULL;
 
         if (req_improve(g, rs->env, r, (const Type *const *)ro->args, n, &out) && out) {

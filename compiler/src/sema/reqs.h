@@ -35,7 +35,8 @@ typedef struct ReqOp {
 typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; Pos at; } ReqLaw;   /* hir: the NK_LAW / NK_SAT_LAW Node */
 
 enum {
-    RQ_DETERMINING   = 1,                     /* first argument determines the rest */
+    /* (bit 1 retired: ISS-681 - determining is no longer a prelude-name flag
+       but the `out` parameter shape of the requirement's signature.) */
     RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer; plain-enum PartialEq/Eq via req_builtin */
     RQ_UNIT_ONLY     = 4,                     /* Drop Deref DerefMut Send Sync: type's own unit, declared type as first argument */
     RQ_PRELUDE       = 8,
@@ -47,7 +48,7 @@ typedef struct Req {
     Generics gen;                             /* params all GP_TYPE or GP_CONST; where = prerequisites */
     ReqOp *ops; uint32_t nops;
     ReqLaw *laws; uint32_t nlaws;
-    uint32_t flags; uint32_t ndet;            /* leading determining arguments: 1 when RQ_DETERMINING */
+    uint32_t flags;
     Pos at;
 } Req;
 
@@ -139,7 +140,18 @@ Resolution req_resolve(GenCtx *g, const Env *e, ReqId r, const Type *const *args
 bool req_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
 uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r, const Type *const *args, uint32_t n, const char *why);  /* E505 + notes */
 
-/* Determining improvement: with the first argument concrete, the other arguments of the unique satisfaction (Requirement 22). */
+/* Functional dependencies (ISS-681, rules.md H.2): a requirement's `out`
+   parameters are determined by its input (non-`out`) tuple.  `req_nin` is the
+   number of leading input parameters (all parameters when nothing is `out`);
+   `req_nout` the number of `out` parameters (0 when the requirement is not
+   determining).  `out` parameters are trailing: the parser, the prelude and
+   the `.sci` reader all keep that order, and a requirement with an `out`
+   parameter anywhere but the tail is treated as having none. */
+uint32_t req_nin(const Req *r);
+uint32_t req_nout(const Req *r);
+
+/* Determining improvement: with the input tuple concrete, the `out` arguments
+   of the unique satisfaction (Requirement 22). */
 bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n, const Type ***out_args);
 
 /* Compiler-provided satisfactions beyond M3's structural Copy/Zeroable/Integer. */

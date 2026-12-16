@@ -80,13 +80,13 @@ pub requirement IndexSet(T: type, K: type, V: type) {
 // ---- Range-index views (language §4.3, Q139) ----
 //
 // A family separate from Index*: `v[lo..hi]` on a library type is
-// `T.as_slice(&v)[lo..hi]`.  Determining on T, and a type may not satisfy both
+// `T.as_slice(&v)[lo..hi]`.  `E` is `out`: determining on T, and a type may not satisfy both
 // AsSlice and AsStr (E506, "range-index view satisfied twice").
-pub requirement AsSlice(T: type, E: type) {
+pub requirement AsSlice(T: type, out E: type) {
     fn as_slice(a: lifetime, self: ref(a, T)) -> slice(a, E);
 }
 
-pub requirement AsSliceMut(T: type, E: type) where AsSlice(T, E) {
+pub requirement AsSliceMut(T: type, out E: type) where AsSlice(T, E) {
     fn as_slice_mut(a: lifetime, self: mut(a, T)) -> slice_mut(a, E);
 }
 
@@ -96,22 +96,23 @@ pub requirement AsStr(T: type) {
 
 // ---- Smart-pointer dereference (language §7.2, Q155) ----
 //
-// Determining on T.  The prelude satisfies neither for own(T) or gc(T), so a
+// `U` is `out`: determining on T.  The prelude satisfies neither for own(T) or gc(T), so a
 // user Deref never overlaps the built-in deref-borrow.
-pub requirement Deref(T: type, U: type) {
+pub requirement Deref(T: type, out U: type) {
     fn deref(a: lifetime, self: ref(a, T)) -> ref(a, U);
 }
 
-pub requirement DerefMut(T: type, U: type) where Deref(T, U) {
+pub requirement DerefMut(T: type, out U: type) where Deref(T, U) {
     fn deref_mut(a: lifetime, self: mut(a, T)) -> mut(a, U);
 }
 
 // ---- Iteration (language §8.5, Q85) ----
-pub requirement Iterator(I: type, T: type) {
+// `T`/`I` are `out`: the iterated type determines the item and iterator type.
+pub requirement Iterator(I: type, out T: type) {
     fn next(self: mut(I)) -> Option(T);
 }
 
-pub requirement IntoIter(C: type, I: type) {
+pub requirement IntoIter(C: type, out I: type) {
     fn into_iter(c: C) -> I;
 }
 

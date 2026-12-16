@@ -886,3 +886,49 @@ const Node *p_generics(Parser *p) {
     n->list = p_freeze(p, &gs);
     return p_end(p, n);
 }
+
+/* `out` is a contextual word (a plain identifier) in a requirement's
+   parameter list only (ISS-681, grammar.md): `requirement R(T: type, out U: type)`. */
+static bool req_out_word(Parser *p) {
+    const Token *t = p_peek(p);
+
+    return t->kind == TK_IDENT && strcmp(node_text(p->ast, t->sym), "out") == 0 &&
+           p_peekn(p, 1)->kind == TK_IDENT && p_peekn(p, 2)->kind == TK_PUNCT &&
+           p_peekn(p, 2)->id == P_COLON;
+}
+
+const Node *p_req_generics(Parser *p) {
+    const Token *t = p_expect(p, P_LPAREN);
+    NodeBuf gs = { 0 };
+    Node *n;
+    bool saw_out = false;
+
+    if (!p_at(p, P_RPAREN))
+        for (;;) {
+            Node *gp;
+
+            if (req_out_word(p)) {
+                if (gs.n == 0)
+                    p_fail(p, E_114, p_peek(p),
+                           "a requirement needs at least one input parameter before `out`");
+                p_take(p);
+                gp = (Node *)p_gparam(p);
+                if (gp->aux != GP_TYPE)
+                    p_fail(p, E_114, t, "`out` applies only to a `type` parameter");
+                gp->flags |= NF_OUT;
+                saw_out = true;
+            } else {
+                gp = (Node *)p_gparam(p);
+                if (saw_out)
+                    p_fail(p, E_114, p_peek(p),
+                           "an `out` parameter must follow the input parameters");
+            }
+            p_buf_push(p, &gs, gp);
+            if (!p_accept(p, P_COMMA))
+                break;
+        }
+    p_expect(p, P_RPAREN);
+    n = p_node(p, NK_GENERICS, t);
+    n->list = p_freeze(p, &gs);
+    return p_end(p, n);
+}

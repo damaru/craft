@@ -40,6 +40,7 @@ typedef struct GParam {
     Sym name; GParamKind kind;                /* GParamKind: syntax/ast.h */
     const Type *cty;                          /* GP_CONST: integer, bool or char type */
     const uint32_t *outlives; uint32_t nout;  /* GP_LIFETIME: indices of the lifetimes it must outlive */
+    bool is_out;                              /* requirement `out` parameter: determined by the input tuple (rules.md H.2) */
 } GParam;
 typedef struct Pred { ReqId req; const Type **args; uint32_t nargs; Pos at; } Pred;
 typedef struct Generics {
