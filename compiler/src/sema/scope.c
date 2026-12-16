@@ -11,6 +11,7 @@ HirScope *scope_new(Sema *s, HirScope *parent, int kind) {
     sc->kind = kind;
     sc->arena = s->arena;
     sc->unit = parent ? parent->unit : NULL;
+    sc->fn_ast = NULL;
     return sc;
 }
 

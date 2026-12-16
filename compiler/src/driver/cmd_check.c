@@ -247,8 +247,9 @@ int cmd_check(Session *s) {
         /* M4b B18: collect the requirements/satisfactions and install M4's
            TcGenHooks before M3 types bodies: a call to a generic resolves its
            `where` clauses against the tables.  The table-backed SatHost goes
-           in later (gen_check_unit), so M3's non-generic bodies keep the
-           legacy sat_simple host; see gen_driver.c's ordering note. */
+           in lazily at the first generic item during typeck (or in
+           gen_check_unit for a unit with none); see gen_driver.c's ordering
+           note. */
         {
             GenCtx *g = gen_ctx(sema);
 

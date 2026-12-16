@@ -654,12 +654,19 @@ uint32_t scheme_check_preds(GenCtx *g, Tc *tc, const Generics *gen, const Subst 
             if (has_open_var(args[k]))
                 open = true;
         }
-        /* Still a variable: the predicate cannot be answered yet.  B08's
-           solve_req_defer queues it as an OB_REQ obligation; until the
-           m4b-solve branch merges it is left to the end of inference, where an
-           unresolved variable is M3's E311. */
-        if (open)
+        /* Still a variable: the predicate cannot be answered yet.  Queue it
+           as an OB_REQ obligation (B08, solve_req.c) so the fixed point
+           re-solves it once inference has bound the variable. */
+        if (open) {
+            if (tc->infer) {
+                Pred dp = *p;
+
+                dp.args = args;
+                solve_req_install(tc->infer, g, env);
+                solve_req_defer(tc->infer, g, at, &dp, why);
+            }
             continue;
+        }
         res = req_resolve(g, env, p->req, (const Type *const *)args, p->nargs, RM_STRICT);
         switch (res.kind) {
         case RES_FOUND:

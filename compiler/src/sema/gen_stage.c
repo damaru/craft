@@ -164,17 +164,13 @@ static void gen_install(Sema *s) {
         fh.free_sema = gen_free_sema;
         sema_set_hooks(s, &fh);
     }
-    /* M4b B03/B17: M4's TcGenHooks, the SatHost and the ParamOracle go in
-       together, and only once gen_hooks_install reports them installed.  The
-       SatHost replaces M3's sat_simple host (tc.c), which answers `satisfy`
-       from the HIR directly; M4's host answers from the requirement tables,
-       and those are empty at session init (collection is the generics stage's
-       job), so installing the host here would turn every `satisfy` in the
-       existing suite into an E505.  gen_hooks_install (gen_hooks.c, B17)
-       therefore returns false until the GenCtx holds collected tables: this
-       call leaves M3's host in place, and B18's driver calls it again after
-       collection, when sat_host_install (which registers the ParamOracle too,
-       and is idempotent) goes in. */
+    /* M4b B03/B17: at session init nothing has been collected yet, so
+       gen_hooks_install returns false and M3's sat_simple host stays in place.
+       B18's gen_prepare_unit calls gen_hooks_install again after collection;
+       the table-backed SatHost (which registers the ParamOracle too) is
+       installed lazily by the first generic item's check_item during typeck,
+       or by gen_check_unit when the unit has no generic item (CB-4; see
+       gen_driver.c's ordering note). */
     if (gen_hooks_install(st->g))
         (void)sat_host_install(st->g);
     /* M4b B32: register the `@inline` interface section with M2's registry.

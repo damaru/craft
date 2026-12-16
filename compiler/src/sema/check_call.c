@@ -40,8 +40,9 @@
    is `diag_unsat`'s E505, with the generic's definition and the call site),
    abstract arguments through `env_has` (the definition's environment, with
    the same keying fallback `check_wf.c` uses).  A predicate that still holds
-   a variable or an error is left to inference (B08's obligtion handler and
-   M3's E311) and reports nothing here.  When every argument is known the
+   an inference variable is deferred to B08's OB_REQ handler (solve_req.c),
+   which re-solves it at the fixed point; a predicate with an error argument
+   reports nothing here.  When every argument is known the
    instantiation is interned with `inst_intern` (erased type arguments and
    const arguments; Requirement 18).
 
@@ -463,10 +464,24 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
             else if (a->flags & TF_HAS_PARAM)
                 any_param = true;
         }
-        /* An error in an argument was already reported; a variable is for
-           inference to solve (B08's OB_REQ handler, M3's E311). */
-        if (bad_err || has_unknown)
+        /* An error in an argument was already reported.  A predicate whose
+           argument is still an inference variable cannot be answered yet:
+           queue it as a B08 OB_REQ obligation, so the fixed point re-solves
+           it once inference has bound the variable (solve_req.c). */
+        if (bad_err)
             continue;
+        if (has_unknown) {
+            Infer *in = g->tcx ? g->tcx->infer : NULL;
+
+            if (in) {
+                char why[256];
+
+                snprintf(why, sizeof why, "required by the `where` clause of `%s`", name);
+                solve_req_install(in, g, e);
+                solve_req_defer(in, g, call_at, &sp, why);
+            }
+            continue;
+        }
         if (!any_param) {
             Resolution res = req_resolve(g, e, sp.req, (const Type *const *)ap, nargs,
                                          RM_STRICT);

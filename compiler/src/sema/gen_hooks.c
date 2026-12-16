@@ -105,6 +105,12 @@ static bool hooks_check_item(void *self, Tc *tc, HirDef *it) {
     (void)tc;
     if (!g || !it)
         return false;
+    /* The table-backed SatHost goes in at the first generic item's
+       declaration during M3's item sweep (gen_hooks_install is true once
+       gen_prepare_unit has collected the unit).  This is the deliberate lazy
+       switch documented in gen_driver.c (CB-4): a unit with a generic item
+       types its non-generic bodies under M4's host, a unit without one keeps
+       M3's sat_simple host until gen_check_unit. */
     if (gen_hooks_install(g))
         (void)sat_host_install(g);
     (void)gen_check_body(g, genh_decl(it));
@@ -153,8 +159,8 @@ static bool coerce_args(Tc *tc, HirExpr *e, const Type *ft) {
    is inferred only to a plain value type.  The check is M3's E305
    (tc_require_plain); a hole inside a written constructor (`x: ref(_)`) is
    unrestricted. */
-static void plain_slots(Tc *tc, HirExpr *e, const HirDef *def, const Type *inst) {
-    uint32_t i, k = 0;
+static uint32_t plain_slots(Tc *tc, HirExpr *e, const HirDef *def, const Type *inst) {
+    uint32_t i, k = 0, errs = 0;
     char what[128];
 
     for (i = 0; i < def->as.fn.params.n; i++) {
@@ -167,14 +173,17 @@ static void plain_slots(Tc *tc, HirExpr *e, const HirDef *def, const Type *inst)
         if (k < inst->n && k < e->list.n && (!ht || ht->kind == HT_HOLE)) {
             snprintf(what, sizeof what, "argument %u of '%s'", (unsigned)(k + 1),
                      sym_of(tc, def->name));
-            (void)tc_require_plain(tc, inst->kids[k], e->pos, what);
+            if (!tc_require_plain(tc, inst->kids[k], e->pos, what))
+                errs++;
         }
         k++;
     }
     if (!def->as.fn.ret || def->as.fn.ret->kind == HT_HOLE) {
         snprintf(what, sizeof what, "the result of '%s'", sym_of(tc, def->name));
-        (void)tc_require_plain(tc, inst->elem, e->pos, what);
+        if (!tc_require_plain(tc, inst->elem, e->pos, what))
+            errs++;
     }
+    return errs;
 }
 
 /* M6 monomorphises each concrete instantiation of an inferred function, so
@@ -250,7 +259,11 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
         return NULL;
     if (coerce_args(tc, e, inst))
         return e->ty = ty_err(tc->tctx);
-    plain_slots(tc, e, def, inst);
+    /* Q100: every call of the scheme checks the plain-value rule, not only
+       the call that happened to generalise it (CB-2).  A non-plain slot is
+       already the error; the predicates would only restate it. */
+    if (plain_slots(tc, e, def, inst))
+        return e->ty = ty_err(tc->tctx);
     snprintf(why, sizeof why, "inferred from the body of '%s'", sym_of(tc, def->name));
     (void)scheme_check_preds(g, tc, gen, &sb, e->pos, why);
     intern_inst(g, tc, def, gen, &sb, e->pos);
@@ -564,7 +577,14 @@ static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) 
     def = e->a->def;
     if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
         return NULL;
-    if (gen_of(g, genh_decl(def)) && gen_of(g, genh_decl(def))->nparams)
+    /* A declared generic function goes through gcall_open/gcall_close.  A
+       private function with omitted types is generalised into a scheme on
+       its first call, and every later call must still take the scheme path:
+       routing it through generic_call would drop the call-site plain-value
+       check (Q100, CB-2).  Decide by the declaration, not by whether
+       generalisation has since filled the Generics. */
+    if (genh_is_generic(def) && gen_of(g, genh_decl(def)) &&
+        gen_of(g, genh_decl(def))->nparams)
         return generic_call(g, tc, e);
     return scheme_call(g, tc, e, def);
 }
