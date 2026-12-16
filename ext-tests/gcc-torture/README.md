@@ -34,8 +34,10 @@ and `// c-note:` comments explaining decisions.
 
 ## Status
 
-0 of 1926 translated. First batch: `20000112-1.c`, `20000217-1.c`,
-`20000402-1.c` (see `../survey.md`).
+1741 of 1926 translated and passing `safec check` (`check` mode); 185
+skipped (`// skip:`: `__builtin_*` harness tests under `builtins/`,
+`vector_size` types, computed goto, setjmp, inline asm, bit-field layout,
+variadic forwarding, and C UB the checker traps on). 0 xfail.
 
 ## Running
 

@@ -270,9 +270,8 @@ int stage_generics_unit(Sema *s, HirUnit *u, bool dump_reqs, bool dump_insts) {
    drives M1's parse-only modes (--parse-only, --dump-ast, --dump-tokens), where
    no unit is resolved or typed, so the row is a no-op; the real generics stage
    is stage_generics_unit, which cmd_check.c calls after M3's typeck.  The row
-   keeps the stage order of docs/plans/compiler-m4-generics-requirements.md
-   (resolve, ct, check, typeck, generics, borrowck) visible in the one table
-   docs/architecture.md names. */
+   keeps the M4 stage order (resolve, ct, check, typeck, generics, borrowck)
+   visible in the one table docs/architecture.md names. */
 int stage_generics_pipeline(Session *s, FileId root) {
     (void)s;
     (void)root;

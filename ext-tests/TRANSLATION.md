@@ -3,8 +3,8 @@
 This is the C→SafeC contract for every area under `ext-tests/`.  The
 `c-tests/` area is the reference: every `ok_NNNNN.sc` there is the
 translation of `refs/c-testsuite/tests/single-exec/NNNNN.c`, keeping the
-original number.  `clang-c/`, `gcc-dg/` and `zig-tests/` follow the same
-rules.  The translation must stay inside the C-equivalent subset of SafeC: no
+original number.  `gcc-torture/`, `clang-c/`, `gcc-dg/` and `zig-tests/`
+follow the same rules.  The translation must stay inside the C-equivalent subset of SafeC: no
 borrow checker, no generics/templates, no requirements or proofs, no
 `own`/`gc`, no `Option`/`Result`, no `defer`, no `when`/`quote`, no methods,
 no slices or ranges as values. `match` replaces C `switch` (it is the same
@@ -18,12 +18,18 @@ passed, and the `// run:` lines record the C test's `.expected` stdout.
 
 This suite has two gates, and they are not the same:
 
-* **`safec check`** — the mode of every area except `c-tests` today. A test
-  passes when the checker reports no errors. Measured 2026-12-14 after the
-  corpus review: `c-tests` 220/220 and `clang-c`
-  **1424/1424 passing** (858 reviewed `ok`, 566 `fixed`; the review is
-  complete). Re-measure after any compiler change that touches the E401
-  `unsafe` gate, since that migrated every area once already.
+* **`safec check`** — the mode of every area today. A test passes when the
+  checker reports no errors (and no unlisted warnings). Re-measured
+  2026-12-16 at master `94d2610`: `gcc-torture` **1741 passed, 185 skipped,
+  0 failed** of 1926, and `clang-c` 1423/1424. The older `c-tests`
+  translations were 220/220 when measured 2026-12-14 at `9e6464c`, but most
+  fail now: the E400/E401 `unsafe` gates landed after that area was
+  reviewed, so its bare pointer dereferences and `var` global accesses are
+  rejected until wrapped in `unsafe`. Re-measure after any compiler change
+  that touches the `unsafe` gate, since that migrates every area at once.
+  In check mode an `// xfail:` only makes sense for a file that actually
+  fails `safec check`; an emitter-only gap that passes check must not be
+  marked (it would be an XPASS failure).
 * **`safec build` + run** — the C emitter (native slice). Measured
   2026-12-14 at `a0ace8c`: **136 of 220 `c-tests` build** (62 `E600-slice`,
   22 generated-C errors, the rest succeed). Do not switch an area's mode to
@@ -53,9 +59,11 @@ A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
   file has a non-empty `.c.expected`. The runner ignores `exit:`/`run:` in
   `check` mode and honours them when the area's mode becomes `run`.
 * `xfail:` — the file is translated but the compiler cannot accept it yet,
-  either because the checker rejects the form (see "Translation-level gaps")
-  or because the emitter cannot lower it yet ("Emitter gaps"). The reason
-  names which. Drop the directive once the gap closes and the test passes.
+  because the checker rejects the form (see "Translation-level gaps").
+  In a `check`-mode area an emitter-only gap ("Emitter gaps") is not an
+  `xfail:` — the file passes `check`, so marking it would be an XPASS
+  failure; emitter gaps matter once the area's mode is `run`. The reason
+  names the gap. Drop the directive once the gap closes and the test passes.
 * `skip:` — no translation is possible; the reason says why. Prefer
   translating with `unsafe`/`ptr` over skipping.
 * `c-note:` — free text recording any place where the SafeC code had to be
@@ -77,7 +85,8 @@ that does not start with `//`.
 | `size_t` | `usize` |
 | `ptrdiff_t` | `isize` |
 | `float` / `double` | `f32` / `f64` |
-| `_Bool`, and `int` used as a predicate | `bool` for the predicate; but a `bool` **local or parameter** does not build yet (see "Emitter gaps"), so keep the value in an `i32` 0/1 where the test needs to name it |
+| `long double` | `f64` (there is no wider float type) |
+| `_Bool`, and `int` used as a predicate | `bool` for the predicate (locals and parameters build fine) |
 | `int a[5]` | `var a: [5]i32 = [...]` |
 | `int a[5][2]` | `var a: [5][2]i32 = [[..], [..]]` |
 | `enum E` | `enum E { A, B = 3 }` |
@@ -90,6 +99,13 @@ that does not start with `//`.
 Use the `c_*` type whenever the C source names the C type, so the widths match;
 `i32` is only for C `int`.
 
+Integer literals are range-checked against the C99 minimum widths, not the
+host widths (`E313`): a literal in a `c_uint` context tops out at 65535,
+and literals above i32 max are rejected even with an `as` cast. Write large
+constants as a typed `u64`/`c_ulonglong` local with no cast suffix, or
+compose them from 16-bit chunks. Enum members are not in scope
+unqualified: write `E.A` in values and in `match` patterns alike (`E200`).
+
 ## Declarations and statements
 
 * `int x;` → `var x: i32 = 0;` (SafeC needs a value; C locals are
@@ -97,7 +113,9 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
   when the test relies on the value being set later).
 * `int x = 1;` → `var x: i32 = 1;`; a value never re-assigned → `const`.
 * File-scope definitions (`int x = 0;`, `struct S s = {...};`) become item
-  level `var` / `const` / `struct` / `enum` items.
+  level `var` / `const` / `struct` / `enum` items. A `const` rejects float
+  fields (`E603`), `null` elements (`E601`) and function-pointer tables
+  (`E511`); use a file-scope `var` for those and read it inside `unsafe`.
 * `int a, b;` → two `var` lines.
 * Designated initialisers `struct S s = { .b = 2, .a = 1 };` → `var s: S =
   S { b: 2, a: 1 };`. Omitted fields stay omitted (they zero-fill); C `{0}`
@@ -109,9 +127,14 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
   note it in a `c-note:`.
 * Comma expressions `a = (b, c)` → separate statements.
 * `e ? x : y` → `if (e) { x } else { y }` (an expression in SafeC).
+* A nested `if` expression as the tail of an `else` block, or as the sole
+  statement of an `if` branch, fails `E300` ("block has no tail
+expression"): sequence it through a temporary `var`, or flatten to an
+  `else if` chain.
 * `for (;;)` → `while (true)`. `for (i = 0; i < n; i++)` →
   `for (var i: i32 = 0; i < n; i += 1)`. `for (i in 0..n)` is also fine when the
-  loop counter only counts.
+  loop counter only counts. A second `for (var i: ...)` in the same block
+  is a redeclaration (`E201`): give later loops a distinct counter name.
 * `do { B } while (c);` → `while (true) { B; if (!c) { break; } }`, with a
   `c-note:`.
 * `switch` → `match (v) { 1 => { ... } 2 | 3 => { ... } default => { ... } }`.
@@ -123,23 +146,28 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
   Fall-through does not exist: repeat the shared tail in each arm and record it
   in a `c-note:`. `break` inside a C `switch` becomes the end of the arm.
   `true`/`false` are not usable as match patterns — use `if`/`else` on `bool`.
+  Enum patterns must be qualified (`E.A`). Negative literal patterns can
+  draw spurious `E303` unreachable-arm warnings; match on a shifted value
+  (`v + 2`) with nonnegative patterns instead.
 * Labeled `break`/`continue` (`outer: while ... { break outer; }`) replace C
   gotos that leave a loop; record the rewrite in a `c-note:`.
-* `sizeof` / `alignof` take a **type**, never an expression
-  (`spec/language.md:769`), so a C `sizeof(expr)` can only be spelled
+* `sizeof` / `alignof` take a **type** (`spec/language.md` §7.1, Q146),
+  never an expression, so a C `sizeof(expr)` is spelled
   `sizeof(typeof(expr))` (`alignof(typeof(expr))`); for an array, name the
   type directly: C `sizeof(a)` on `i8 a[16]` is `sizeof([16]i8)`. The result
-  is `usize`. **No form lowers yet**: every `sizeof`/`alignof` type-checks and
-  then fails with `E600-slice`, and a `typeof` argument also fails at compile
-  time with `E601` — mark the test `// xfail:` (see "Known gaps"). An array
-  *length* must be a literal or an item-level `const`: a function-local
-  `const N: usize = 16;` used as `[N]i32` is `E511` (tracked as ISS-167).
+  is `usize`. Both forms type-check, build and run now (re-checked
+  2026-12-16) — do not mark them `xfail:`. An array *length* may be a
+  literal, an item-level `const`, or a function-local `const`
+  (`const N: usize = 16;` used as `[N]i32` checks and builds).
 * `!`, `-`, `~`, `&`, `|`, `^`, `<<`, `>>` keep their C spellings. Mixed
   bitwise operators at one level need parentheses (`a & b == c` in C is
   `(a & b) == c`, written `((a & b)) == c` is not enough — SafeC parses `&`
   tighter than `==`, so `x & y == 0` already means `(x & y) == 0`; writing
   `x & (y == 0)` would be the C meaning). Never chain two different bitwise
-  operators without parentheses: it is error E108.
+  operators without parentheses: it is error E108. `^` and `|` are not
+  defined on `bool` (`E300`): use `!=`/`||` on predicates, or convert to
+  `i32` for xor. Integer `&&`/`||` operands need `!= 0`, with the `bool`
+  result cast back with `as i32`/`as c_int` when the C value is used.
 * Integer conversions are never implicit: every C conversion needs `as`.
   `x = x + 1` on a `c_short` is `x = (x + 1) as c_short;`, mixing `usize` and
   an `i32` needs `as usize`, comparing a `c_char` with a character literal
@@ -148,21 +176,35 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
   overflow UB; that difference never changes the result of these tests.
 * Traps: SafeC bounds-checks every index, traps on `/ 0`, `% 0`, a bad shift
   count and a trapping `as`. A C test that relies on such UB cannot be given a
-  passing `ok_` translation: use `// skip:` naming the UB.
+  passing `ok_` translation: use `// skip:` naming the UB. Indexing a
+  `[0]T` member is `E300` even when the read is dead: widen the member to
+  `[1]T` or read the following member instead.
+* A label directly before a `var` declaration makes later uses of that
+  variable unresolved (`E200`): declare the variable before the label.
 
 ## Pointers
 
-C raw pointers become `ptr T`. Bare dereference (`*p` as a read and as an
-assignment target), taking an address (`&x as ptr T`), `**pp`, assignment and
-a comparison with `null` all **build and run** now (verified on master
-`9e6464c`). What still does not: indexing a pointer (`p[i]` is `E505`, `ptr`
-has no `Index` satisfaction), a field through a pointer outside `unsafe`
-(`E400`; inside `unsafe` it works, but a `return` written inside the `unsafe`
-block trips `E300`), and `raw_ptr(arr)`, which emits an undefined
-`sc_F7raw_ptr`.
+C raw pointers become `ptr T`. At current HEAD every raw-pointer operation
+except forming and assigning the pointer requires an `unsafe` block:
+dereferencing (`*p`, `**pp`, read or write), indexing `p[i]`, pointer
+arithmetic (`p = p + 1`), pointer-to-integer and integer-to-pointer casts,
+and pointer ordering comparisons fail outside `unsafe` with `E400`.
+`return` and `break` inside `unsafe { ... }` are fine. These are safe:
+taking an address (`(&x) as ptr T`), assigning a pointer variable, calling
+through a pointer, and comparing a pointer with `null`. Differences of two
+pointers are not defined (`E300` even inside `unsafe`): cast both to
+`usize` inside `unsafe` and subtract. `p[i]` inside `unsafe` is exactly
+`*(p + i)` and builds and runs. A field through a pointer is always
+explicit: `(*p).f` inside `unsafe`; `p.f` is `E200` everywhere.
 
-Write the translation in that shape — bare `*p`, `&x as ptr T`, `p = p + 1`,
-and `unsafe { ... }` around every field access through a pointer:
+Reading, writing or borrowing a file-scope `var` is likewise `unsafe`-only
+(`E401`), and an item-level initializer has no `unsafe` context at all: a
+global `var p: ptr T = (&x) as ptr T;` does not check. Initialize such
+globals in `main` inside `unsafe`, or make a never-written global `const`.
+
+Write the translation in that shape — `(&x) as ptr T` outside `unsafe`,
+and `unsafe { ... }` around every dereference, index, pointer arithmetic
+and pointer/integer cast:
 
 ```c
 int x = 5, *p = &x; (*p)++; return x;
@@ -173,20 +215,27 @@ fn main() -> i32 {
     var x: i32 = 5;
     var p: ptr i32 = null;
     p = (&x) as ptr i32;
-    *p = *p + 1;
+    unsafe {
+        *p = *p + 1;
+    }
     return x;
 }
 ```
 
-`p++` → `p = p + 1`. `**pp` → `**pp` (two derefs, no nesting of blocks).
-`T *p = arr;` → `var p: ptr T = raw_ptr(arr);` — the checker accepts
-`raw_ptr`, but the emitted C calls an undefined `sc_F7raw_ptr`, so mark such
-a test `// xfail: cannot lower yet`. A pointer compared to `0`/`NULL`
-compares to `null`. Keep
-`ptr` + dereferences; do not swap in borrows (`&x`, `mut(x)`, `ref`) or
-`own`, that is the C-level translation.  A `ptr` **parameter** cannot be
-dereferenced on the left of an assignment (the binding is immutable, `E003`);
-record that shape in a `c-note:` and use a local pointer instead.
+`p++` → inside `unsafe`, `p = p + 1`. `**pp` → `**pp` inside `unsafe` (two
+derefs, no nesting of blocks). `T *p = arr;` →
+`var p: ptr T = (&arr[0]) as ptr T;` (or keep a local pointer from
+`(&x) as ptr T`). `raw_ptr(arr)` type-checks but the emitted C calls an
+undefined `sc_F7raw_ptr`, so it still does not build — prefer
+`(&arr[0]) as ptr T`; `raw_ptr` of a string literal needs a place (`E306`):
+use a named `str` const or a `[N]c_char` array. A pointer compared to
+`0`/`NULL` compares to `null`. Keep `ptr` + dereferences; do not swap in
+borrows (`&x`, `mut(x)`, `ref`) or `own`, that is the C-level translation.
+A `ptr` **parameter** is immutable like any parameter (`E003`): declare it
+`var` (`fn f(var p: ptr T)`) when the body steps it or writes through it,
+or copy it into a local pointer, and record the shape in a `c-note:`.
+Casting a function value itself to an integer or to `ptr void` is `E314`:
+take its address first, `((&f) as ptr void) as c_ulong`, inside `unsafe`.
 
 ## Foreign code and the preprocessor
 
@@ -215,47 +264,78 @@ extern "C" {
 Declare only what the test uses. Use the spellings of the C99 table in
 `compiler/prelude/c99.sc` for the parameter types.
 
+Two current-compiler wrinkles: a string literal binds to an `extern "C"`
+`ptr const c_char` parameter but not to a SafeC-defined `fn`'s (`E300`) —
+pass `(&arr[0]) as ptr const c_char` from a local `[N]c_char` array
+instead. The `cinclude` `stdlib.h` `free` rejects a `ptr void` argument
+(it expects `own(T)`, `E300`), and declaring `fn free` in an `extern "C"`
+block is a prelude-name collision (`E209`): drop such `free()` calls with
+a `c-note:` (`calloc` works fine).
+
 `#define NAME value` → `const NAME: T = value;`. A function-like macro becomes
 a plain `fn`. `#if`/`#ifdef` are resolved by hand: keep the branch that the
 C99 configuration takes and drop the rest, with a `c-note:`.
 
-## Known gaps (measured 2026-12-14, re-checked at master `9e6464c`)
+## Known gaps (measured 2026-12-14, re-checked at master `94d2610` on
+2026-12-16)
 
-Two kinds of gap, and only the first belongs in a `// xfail:` or `// skip:`.
+Two kinds of gap. In a `check`-mode area only the first is ever marked
+(`// xfail:`/`// skip:`); the second decides whether the area may flip to
+`run`.
 
 **Translation-level gaps** (the checker rejects these; mark them):
 
-* inline `asm` — `E399: construct not implemented yet`. A test whose whole
-  point is asm has no SafeC equivalent: `// skip:` it, or keep only the
-  non-asm shape with a `c-note:`.
-* a `ptr` parameter dereferenced as an assignment target — `E003` (the
-  parameter binding is immutable). Use a local pointer and a `c-note:`.
+* inline `asm` dominating the test — no C-subset equivalent: `// skip:`
+  it, or keep only the non-asm shape with a `c-note:`. Empty `asm("")`
+  barriers may simply be dropped with a `c-note:`.
 * a `str` value used where `[]u8` is expected — `E300`; index the `str`
   directly instead of taking a slice.
 
-**Emitter gaps** (the checker accepts these, `safec build` fails; mark them
-`// xfail: cannot lower yet` and keep the translation):
+Not gaps (translate around them, with a `c-note:`): a `ptr` parameter is
+immutable (`E003`) — declare it `var` or copy it to a local pointer;
+forward function prototypes are rejected (`E116`, then `E201` on the
+definition) and a forward struct declaration followed by its definition
+is `E201` — order definitions first, using globals for mutual recursion;
+`pragma(align(N))` applies to type/struct declarations only (`E206` on a
+`var` item, `E114` inside a function) — move it to a type alias or drop
+it when layout is unobserved; identifiers colliding with prelude names
+or reserved words (`test`, `type`, `fn`, `var`, `start`, `in`, `error`,
+`eval`, `lane`, `space`, `line`, `token`, `file`, `u8`/`u32`/`i8`/`f16`
+as names or aliases) fail `E114`/`E201`/`E209` — rename.
+
+**Emitter gaps** (the checker accepts these, `safec build` fails; in a
+`run`-mode area mark them `// xfail: cannot lower yet` and keep the
+translation):
 
 * `raw_ptr(arr)` — the emitted C calls an undefined `sc_F7raw_ptr`, so this
-  fails at the C compiler rather than with `E600-slice`. Bare `*p`, `&x as
-  ptr T`, `**pp` and a `null` comparison build; `p[i]` is `E505` (no `Index`
-  for `ptr`) and a field through a pointer needs `unsafe` (`E400`).
-* `sizeof` / `alignof` of a type — `E600-slice: unsupported construct
-  HX_SIZEOF` (every form type-checks, none lowers; a `typeof` argument also
-  gives `E601` at compile time)
+  fails at the C compiler rather than with `E600-slice` (re-checked
+  2026-12-16). Prefer `(&arr[0]) as ptr T`.
 * `goto` inside `unsafe` — checks, but the emitter gives `E600-slice`
+  (re-checked 2026-12-16). Rewrite with loops or labeled `break`/`continue`
+  where possible, with a `c-note:`.
+* file-scope `const` initializers built from chunk multiplication
+  mis-evaluate in the emitter (wrong low bytes at run time); a `const`
+  `[N]c_char` array whose elements are `'x' as c_char` fails the C compile
+  ("initializer element is not constant"); a file-scope pointer-array
+  initializer holding `(&arr[0]) as ptr const c_char` does not lower. Use
+  `var` globals filled in `main`, or integer codes, instead.
 * `s[f()..g()]` — `E600-slice`; bounds must be places or literals
+* a `match` arm whose `|` alternatives bind a name — `E600-slice`; spell
+  it as a range when the values are contiguous, or repeat the arm
 
-Closed since `6defc23` (do not mark these any more), re-checked on master
-`9e6464c`: `unsafe` blocks type-check; `goto`, `break label` and `continue
-label` type-check; `x as c_char` builds; `match` with literal and range arms
-builds; a struct value builds; an **array of structs** builds, including
-`[P { .. }, ..]` (`8caf711`); a **`match` arm with an or-pattern** builds for
-literal and range alternatives (`8caf711`) — only an alternative that binds a
-name is still `E600`; a **`bool` local or parameter** builds, the emitted C
-now includes `<stdbool.h>` (`9e6464c`); a **file-scope aggregate or pointer
-initialiser** builds as a constant expression (`9e6464c`), though an unused
-emitted global still warns under `-Werror`.
+Closed since the 2026-12-14 measurement (do not mark these any more),
+re-checked at master `94d2610` on 2026-12-16: `unsafe` blocks (required
+for pointer dereference/index/arithmetic/casts, `var` globals, union
+reads); `return`/`break` inside `unsafe`; `goto` and labeled
+`break`/`continue` **in check mode** (build still `E600`, see above);
+`p[i]` on a raw pointer inside `unsafe`; `x as c_char`; `match` with
+literal and range arms, and or-patterns whose alternatives bind no names;
+a struct value; an **array of structs**, including `[P { .. }, ..]`;
+a **`bool` local or parameter** (the emitted C includes `<stdbool.h>`);
+`sizeof`/`alignof` of a type and of `typeof(expr)` (check, build and run);
+a function-local `const` as an array length; `var` parameters for
+stepping or writing through a `ptr` parameter; file-scope aggregate
+initializers (subject to the `const` limits in "Declarations").
 
 Anything else the checker rejects is a translation bug: fix the translation.
 If you find a new gap, report it in your summary instead of inventing a
