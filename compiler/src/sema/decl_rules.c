@@ -646,12 +646,34 @@ static void rg_build_pre(RGraph *gr, uint32_t u) {
     }
 }
 
-static uint32_t rg_dfs(RGraph *gr, uint32_t u, uint32_t *stack, uint32_t depth) {
+/* The DFS path.  The graph grows during the walk (rg_build_pre adds each
+   prerequisite head, including one declared in another unit), so the path is
+   sized from the graph's own node count and grown whenever the graph has
+   grown past it: it can never be shorter than the depth of the walk. */
+typedef struct RStack {
+    uint32_t *v;
+    uint32_t cap;
+} RStack;
+
+static void rstack_set(RGraph *gr, RStack *st, uint32_t depth, uint32_t u) {
+    if (depth >= st->cap) {
+        uint32_t cap = gr->n > depth ? gr->n + 1 : depth + 1;
+        uint32_t *nv = arena_alloc(gr->g->ar, (size_t)cap * sizeof *nv);
+
+        if (st->v && st->cap)
+            memcpy(nv, st->v, (size_t)st->cap * sizeof *nv);
+        st->v = nv;
+        st->cap = cap;
+    }
+    st->v[depth] = u;
+}
+
+static uint32_t rg_dfs(RGraph *gr, uint32_t u, RStack *st, uint32_t depth) {
     uint32_t errs = 0;
     uint32_t i;
 
     gr->v[u].color = 1;
-    stack[depth] = u;
+    rstack_set(gr, st, depth, u);
     rg_build_pre(gr, u);
     for (i = 0; i < gr->v[u].npre; i++) {
         const HirDef *pr = gr->v[u].pre[i];
@@ -663,7 +685,7 @@ static uint32_t rg_dfs(RGraph *gr, uint32_t u, uint32_t *stack, uint32_t depth) 
             uint32_t k, start = 0;
 
             for (k = 0; k <= depth; k++)
-                if (stack[k] == w) {
+                if (st->v[k] == w) {
                     start = k;
                     break;
                 }
@@ -673,10 +695,10 @@ static uint32_t rg_dfs(RGraph *gr, uint32_t u, uint32_t *stack, uint32_t depth) 
                     decl_name(gr->g, gr->v[u].d));
 
                 for (k = start; k + 1 <= depth; k++)
-                    diag_note(gr->g->dg, id, gr->v[stack[k]].d->pos,
+                    diag_note(gr->g->dg, id, gr->v[st->v[k]].d->pos,
                               "`%s` requires `%s`",
-                              decl_name(gr->g, gr->v[stack[k]].d),
-                              decl_name(gr->g, gr->v[stack[k + 1]].d));
+                              decl_name(gr->g, gr->v[st->v[k]].d),
+                              decl_name(gr->g, gr->v[st->v[k + 1]].d));
                 diag_note(gr->g->dg, id, gr->v[w].d->pos, "`%s` requires `%s` again",
                           decl_name(gr->g, gr->v[u].d), decl_name(gr->g, gr->v[w].d));
             }
@@ -684,7 +706,7 @@ static uint32_t rg_dfs(RGraph *gr, uint32_t u, uint32_t *stack, uint32_t depth) 
             continue;
         }
         if (gr->v[w].color == 0)
-            errs += rg_dfs(gr, w, stack, depth + 1);
+            errs += rg_dfs(gr, w, st, depth + 1);
     }
     gr->v[u].color = 2;
     return errs;
@@ -693,7 +715,7 @@ static uint32_t rg_dfs(RGraph *gr, uint32_t u, uint32_t *stack, uint32_t depth) 
 static uint32_t check_prereq_cycles(GenCtx *g, Unit u) {
     const HirUnit *hu = genh_unit(u);
     RGraph gr;
-    uint32_t *stack;
+    RStack st;
     uint32_t errs = 0;
     uint32_t i;
     uint32_t nreq = 0;
@@ -716,10 +738,10 @@ static uint32_t check_prereq_cycles(GenCtx *g, Unit u) {
     for (i = 0; i < hu->hidden.n; i++)
         if (hu->hidden.v[i] && hu->hidden.v[i]->kind == DK_REQ)
             (void)rg_add(&gr, hu->hidden.v[i]);
-    stack = arena_alloc(g->ar, (size_t)(gr.n + 1) * sizeof *stack);
+    memset(&st, 0, sizeof st);
     for (i = 0; i < gr.n; i++)
         if (gr.v[i].color == 0)
-            errs += rg_dfs(&gr, i, stack, 0);
+            errs += rg_dfs(&gr, i, &st, 0);
     return errs;
 }
 
