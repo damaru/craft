@@ -9,6 +9,9 @@
 #include "fsutil.h"
 #include "interface.h"
 #include "sci_sections.h"
+#include "scope.h"
+#include "resolve.h"
+#include "syntax/ast.h"
 #include "ct/embed.h"   /* EmbedRec fields (Q155) */
 
 typedef struct {
@@ -231,6 +234,187 @@ static SexpNode *where_rec(W *w, const HirGenerics *g) {
     return sn_done(&b);
 }
 
+/* ---- source items: the AST fallback (M4b SW-1) ----
+   M2 builds the generics of aggregates/functions from source, but never
+   their `where` clauses, and for a requirement it builds neither its
+   parameters, its `where`, its prerequisites nor its operations: those live
+   only in the AST for the unit being compiled (gen_hir.h records the
+   asymmetry, collect_gen.c/collect_req.c read the AST).  Serialising the HIR
+   fields alone therefore wrote every source requirement as
+   `(requirement Q (generics) (prereq))` and dropped every source `where`.
+   The helpers below read the same AST through the same resolve/elaborate
+   calls collect_* uses, so the records carry the real data across the unit
+   boundary. */
+
+static HirScope *item_scope(W *w, const HirDef *d) {
+    return scope_new(w->s, (d && d->unit) ? d->unit->scope : NULL, 2);
+}
+
+static void declare_params(HirScope *sc, const HirGenerics *g) {
+    for (uint32_t i = 0; g && i < g->params.n; i++)
+        if (g->params.v[i])
+            scope_declare(sc, g->params.v[i]);
+}
+
+/* The scope a source item's `where` clause is resolved in: its unit scope
+   plus its parameter declarations (head generics and, for a function, the
+   `T: type`/`const`/lifetime parameters written in its parameter list). */
+static HirScope *where_scope(W *w, const HirDef *d) {
+    HirScope *sc = item_scope(w, d);
+
+    switch (d->kind) {
+    case DK_STRUCT: case DK_UNION: declare_params(sc, &d->as.agg.gen); break;
+    case DK_ENUM: declare_params(sc, &d->as.en.gen); break;
+    case DK_ALIAS: declare_params(sc, &d->as.alias.gen); break;
+    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:
+        declare_params(sc, &d->as.fn.gen);
+        for (uint32_t i = 0; i < d->as.fn.params.n; i++) {
+            HirDef *p = d->as.fn.params.v[i];
+
+            if (p && (p->kind == DK_TPARAM || p->kind == DK_CPARAM || p->kind == DK_LPARAM))
+                scope_declare(sc, p);
+        }
+        break;
+    case DK_REQ: declare_params(sc, &d->as.req.gen); break;
+    default: break;
+    }
+    return sc;
+}
+
+static HirTy *ast_arg_type(W *w, HirScope *sc, const Node *an) {
+    ResolvedPath rp;
+    HirTy *t;
+
+    if (!an)
+        return NULL;
+    if (an->kind == NK_IDENT) {
+        /* `T: R` is stored as `R(T)` with a bare identifier argument, which
+           hir_type does not accept; resolve it the way collect_ast_type does. */
+        if (resolve_path(w->s, sc, UINT32_MAX, an, &rp) != 0 || !rp.def)
+            return NULL;
+        t = hty_new(w->s, HT_NAME, node_pos(an));
+        t->def = rp.def;
+        return t;
+    }
+    return hir_type(w->s, sc, an);
+}
+
+/* One HirConstraint per resolvable `R(A1..An)` of a source `where` clause. */
+static uint32_t ast_constraints(W *w, HirScope *sc, const Node *where,
+                                struct HirConstraint **out) {
+    struct HirConstraint *cs = NULL;
+    uint32_t n = 0, i;
+
+    *out = NULL;
+    if (!where || where->kind != NK_WHERE)
+        return 0;
+    for (i = 0; i < where->list.n; i++) {
+        const Node *c = where->list.v[i];
+        ResolvedPath rp;
+        struct HirConstraint *grown;
+        uint32_t k;
+
+        if (!c || c->kind != NK_CONSTRAINT || !c->a)
+            continue;
+        if (resolve_path(w->s, sc, UINT32_MAX, c->a, &rp) != 0 || !rp.def)
+            continue;
+        if (rp.def->kind != DK_REQ)
+            continue;                  /* declaration rules report this */
+        grown = arena_alloc(w->a, (n + 1) * sizeof *grown);
+        if (n)
+            memcpy(grown, cs, n * sizeof *grown);
+        cs = grown;
+        memset(&cs[n], 0, sizeof cs[n]);
+        cs[n].req = rp.def;
+        cs[n].pos = node_pos(c);
+        if (c->list.n) {
+            HirTy **args = arena_alloc(w->s->arena, c->list.n * sizeof *args);
+            uint32_t na = 0;
+
+            for (k = 0; k < c->list.n; k++) {
+                HirTy *t = ast_arg_type(w, sc, c->list.v[k]);
+
+                if (t)
+                    args[na++] = t;
+            }
+            cs[n].args.v = args;
+            cs[n].args.n = na;
+        }
+        n++;
+    }
+    *out = cs;
+    return n;
+}
+
+static SexpNode *constraints_where_rec(W *w, struct HirConstraint *cs, uint32_t n) {
+    HirGenerics g;
+
+    memset(&g, 0, sizeof g);
+    g.where = cs;
+    g.nwhere = n;
+    return where_rec(w, &g);
+}
+
+static SexpNode *constraints_prereq_rec(W *w, struct HirConstraint *cs, uint32_t n) {
+    Sn pr;
+
+    sn_init(&pr, w->a);
+    sn_push(&pr, atom(w, "prereq"));
+    for (uint32_t i = 0; i < n; i++) {
+        HirTy *t = hty_new(w->s, HT_NAME, cs[i].pos);
+
+        t->def = cs[i].req;
+        t->args = cs[i].args;
+        sn_push(&pr, ty(w, t));
+    }
+    return sn_done(&pr);
+}
+
+/* The `(generics ...)` record of a source requirement, whose parameters M2
+   does not build.  The synthetic defs are declared in `sc` so the `where`
+   clause and operation signatures resolve `T`. */
+static SexpNode *ast_req_generics(W *w, const Node *gen, HirScope *sc, HirGenerics *out) {
+    const Node **gn;
+    uint32_t n, i;
+
+    memset(out, 0, sizeof *out);
+    if (!gen || gen->kind != NK_GENERICS || !gen->list.n)
+        return generics_rec(w, out);
+    n = gen->list.n;
+    out->params.v = arena_alloc(w->a, n * sizeof *out->params.v);
+    gn = arena_alloc(w->a, n * sizeof *gn);
+    for (i = 0; i < n; i++) {
+        const Node *gp = gen->list.v[i];
+        DefKind k;
+        HirDef *gd;
+
+        if (!gp || gp->kind != NK_GPARAM)
+            continue;
+        k = gp->aux == GP_CONST ? DK_CPARAM
+          : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM;
+        gd = hdef_new(w->s, k, gp->name, node_pos(gp), sc->unit);
+        scope_declare(sc, gd);
+        gn[out->params.n] = gp;
+        out->params.v[out->params.n++] = gd;
+    }
+    for (i = 0; i < out->params.n; i++) {
+        HirDef *gd = out->params.v[i];
+
+        if (gd->kind == DK_CPARAM && gn[i]->a)
+            gd->as.local.ty = hir_type(w->s, sc, gn[i]->a);
+    }
+    return generics_rec(w, out);
+}
+
+static SexpNode *named_def1(W *w, const char *tag, Sym name, const char *kind) {
+    SexpNode *v[3];
+
+    v[0] = atom(w, tag);
+    v[1] = sym(w, name);
+    v[2] = atom(w, kind);
+    return sexp_make_list(w->a, v, 3);
+}
+
 static SexpNode *field_rec(W *w, const HirDef *f) {
     SexpNode *v[4];
     uint32_t n = 0;
@@ -276,8 +460,16 @@ static SexpNode *agg_rec(W *w, const HirDef *d, const char *tag) {
     sn_push(&b, sym(w, d->name));
     sn_push(&b, pragmas_rec(w, d->as.agg.pragmas, d->as.agg.align));
     sn_push(&b, generics_rec(w, &d->as.agg.gen));
-    if ((wh = where_rec(w, &d->as.agg.gen)) != NULL)
+    if (d->ast && (d->ast->kind == NK_STRUCT || d->ast->kind == NK_UNION)) {
+        HirScope *sc = where_scope(w, d);
+        struct HirConstraint *cs = NULL;
+        uint32_t n = ast_constraints(w, sc, d->ast->b, &cs);
+
+        if ((wh = constraints_where_rec(w, cs, n)) != NULL)
+            sn_push(&b, wh);
+    } else if ((wh = where_rec(w, &d->as.agg.gen)) != NULL) {
         sn_push(&b, wh);
+    }
     for (uint32_t i = 0; i < d->as.agg.fields.n; i++)
         sn_push(&b, field_rec(w, d->as.agg.fields.v[i]));
     return sn_done(&b);
@@ -296,8 +488,16 @@ static SexpNode *enum_rec(W *w, const HirDef *d) {
         sn_push(&b, pair(w, "underlying", ty(w, d->as.en.underlying)));
     sn_push(&b, pragmas_rec(w, d->as.en.pragmas, 0));
     sn_push(&b, generics_rec(w, &d->as.en.gen));
-    if ((wh = where_rec(w, &d->as.en.gen)) != NULL)
+    if (d->ast && d->ast->kind == NK_ENUM) {
+        HirScope *sc = where_scope(w, d);
+        struct HirConstraint *cs = NULL;
+        uint32_t n = ast_constraints(w, sc, d->ast->b, &cs);
+
+        if ((wh = constraints_where_rec(w, cs, n)) != NULL)
+            sn_push(&b, wh);
+    } else if ((wh = where_rec(w, &d->as.en.gen)) != NULL) {
         sn_push(&b, wh);
+    }
     for (uint32_t i = 0; i < d->as.en.variants.n; i++)
         sn_push(&b, variant_rec(w, d->as.en.variants.v[i]));
     return sn_done(&b);
@@ -319,6 +519,12 @@ static SexpNode *alias_rec(W *w, const HirDef *d) {
     return sn_done(&b);
 }
 
+/* A function's parameter list.  A type, const or lifetime parameter written
+   in the list keeps its kind with the `(tparam NAME)`, `(cparam NAME TY)` and
+   `(lparam NAME)` entries `sci_write_ct.c` already uses for a comptime fn;
+   writing them as `(param NAME _)` turned them into value parameters on
+   import, so no generic function could be called across a unit boundary
+   (SW-1 case e). */
 static SexpNode *params_rec(W *w, const HirDefs *ps) {
     Sn b;
 
@@ -329,6 +535,27 @@ static SexpNode *params_rec(W *w, const HirDefs *ps) {
         Sn x;
 
         sn_init(&x, w->a);
+        if (p->kind == DK_TPARAM) {
+            sn_push(&x, atom(w, "tparam"));
+            sn_push(&x, sym(w, p->name));
+            if (p->as.local.ty)
+                sn_push(&x, ty(w, p->as.local.ty));
+            sn_push(&b, sn_done(&x));
+            continue;
+        }
+        if (p->kind == DK_CPARAM) {
+            sn_push(&x, atom(w, "cparam"));
+            sn_push(&x, sym(w, p->name));
+            sn_push(&x, ty(w, p->as.local.ty));
+            sn_push(&b, sn_done(&x));
+            continue;
+        }
+        if (p->kind == DK_LPARAM) {
+            sn_push(&x, atom(w, "lparam"));
+            sn_push(&x, sym(w, p->name));
+            sn_push(&b, sn_done(&x));
+            continue;
+        }
         sn_push(&x, atom(w, "param"));
         if (p->flags & DF_REST)
             sn_push(&x, atom(w, "rest"));
@@ -367,8 +594,16 @@ static SexpNode *fn_rec(W *w, const HirDef *d, const char *tag) {
     if (d->as.fn.self_ty)
         sn_push(&b, pair(w, "self", def_ref(w, d->as.fn.self_ty)));
     sn_push(&b, generics_rec(w, &d->as.fn.gen));
-    if ((wh = where_rec(w, &d->as.fn.gen)) != NULL)
+    if (d->ast && d->ast->kind == NK_FN) {
+        HirScope *sc = where_scope(w, d);
+        struct HirConstraint *cs = NULL;
+        uint32_t n = ast_constraints(w, sc, d->ast->d, &cs);
+
+        if ((wh = constraints_where_rec(w, cs, n)) != NULL)
+            sn_push(&b, wh);
+    } else if ((wh = where_rec(w, &d->as.fn.gen)) != NULL) {
         sn_push(&b, wh);
+    }
     sn_push(&b, params_rec(w, &d->as.fn.params));
     sn_push(&b, pair(w, "ret", ty(w, d->as.fn.ret)));
     sn_push(&b, fn_flags(d, w));
@@ -426,6 +661,32 @@ static SexpNode *requirement_rec(W *w, const HirDef *d) {
     if (d->flags & DF_PUB)
         sn_push(&b, atom(w, "pub"));
     sn_push(&b, sym(w, d->name));
+    if (d->ast && d->ast->kind == NK_REQUIREMENT) {
+        /* A source requirement keeps its parameters, `where`, prerequisites,
+           operations and laws only in the AST (hir_build_item.c:283). */
+        const Node *ast = d->ast;
+        HirScope *sc = item_scope(w, d);
+        HirGenerics hg;
+        struct HirConstraint *cs = NULL;
+        uint32_t n, i;
+
+        sn_push(&b, ast_req_generics(w, ast->a, sc, &hg));
+        n = ast_constraints(w, sc, ast->b, &cs);
+        if ((wh = constraints_where_rec(w, cs, n)) != NULL)
+            sn_push(&b, wh);
+        sn_push(&b, constraints_prereq_rec(w, cs, n));
+        for (i = 0; i < ast->list.n; i++) {
+            const Node *m = ast->list.v[i];
+
+            if (!m)
+                continue;
+            if (m->kind == NK_FN)
+                sn_push(&b, named_def1(w, "op", m->name, "req-op"));
+            else if (m->kind == NK_LAW)
+                sn_push(&b, named_def1(w, "law", m->name, "law"));
+        }
+        return sn_done(&b);
+    }
     sn_push(&b, generics_rec(w, &d->as.req.gen));
     if ((wh = where_rec(w, &d->as.req.gen)) != NULL)
         sn_push(&b, wh);

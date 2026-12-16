@@ -230,6 +230,12 @@ static HirDef *read_ref(ExpCtx *e, const SexpNode *n) {
     return sci_resolve_name(&e->cx, sexp_str_data(r, NULL), intern_sym(e, atom_of(nm)));
 }
 
+static bool param_entry(const SexpNode *k) {
+    return k && k->kind == SEXP_LIST &&
+           (atom_is(k->kids, "param") || atom_is(k->kids, "tparam") ||
+            atom_is(k->kids, "cparam") || atom_is(k->kids, "lparam"));
+}
+
 static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
     const SexpNode *k, *x;
     uint32_t n = 0;
@@ -237,17 +243,24 @@ static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const Sexp
     if (!ps)
         return;
     for (k = ps->kids; k; k = k->next)
-        if (k->kind == SEXP_LIST && atom_is(k->kids, "param"))
+        if (param_entry(k))
             n++;
     if (!n)
         return;
     out->v = arena_alloc(e->s->arena, n * sizeof *out->v);
     for (k = ps->kids; k; k = k->next) {
         HirDef *p;
+        DefKind kind = DK_PARAM;
 
-        if (k->kind != SEXP_LIST || !atom_is(k->kids, "param"))
+        if (!param_entry(k))
             continue;
-        p = hdef_new(e->s, DK_PARAM, 0, pos_of(k), e->unit);
+        if (atom_is(k->kids, "tparam"))
+            kind = DK_TPARAM;
+        else if (atom_is(k->kids, "cparam"))
+            kind = DK_CPARAM;
+        else if (atom_is(k->kids, "lparam"))
+            kind = DK_LPARAM;
+        p = hdef_new(e->s, kind, 0, pos_of(k), e->unit);
         p->parent = owner;
         for (x = k->kids->next; x; x = x->next) {
             if (atom_is(x, "rest"))
@@ -259,6 +272,8 @@ static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const Sexp
             else if (x->kind == SEXP_LIST)
                 p->as.local.ty = sci_ty_from_sexp(&e->cx, x);
         }
+        if (kind != DK_PARAM && p->name)
+            scope_declare(e->cx.params, p);
         out->v[out->n++] = p;
     }
 }
@@ -429,8 +444,12 @@ static void fill_fn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     if (self)
         d->as.fn.self_ty = read_ref(e, self);
     read_generics(e, &d->as.fn.gen, rec);
-    read_where(e, &d->as.fn.gen, rec);
+    /* The parameter list before the `where` clause: a type parameter written
+       in the list (`fn f(T: type, x: T) where Q(T)`) is declared in the
+       reader's parameter scope by read_typed_params, and the constraint's
+       argument has to resolve to it (SW-1). */
     read_typed_params(e, d, &d->as.fn.params, tagged(rec, "params"));
+    read_where(e, &d->as.fn.gen, rec);
     r = value_of(rec, "ret");
     if (r)
         d->as.fn.ret = sci_ty_from_sexp(&e->cx, r);

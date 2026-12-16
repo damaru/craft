@@ -129,8 +129,12 @@ The records below use these common forms. All are plain s-expression lists.
   `(generics)`. `KIND` is one of `tparam`, `cparam`, `lparam`, `param`.
 - `(where (req REF TYPE...)...)` — present only when the declaration has
   requirements. `REF` is `(ref "REL" NAME)`, or `_` when unresolved.
-- `(params (param [rest] NAME TYPE [var])...)` — function parameters.
-  `rest` marks a rest parameter, `var` a mutable binding.
+- `(params ENTRY...)` — function parameters. A value parameter is
+  `(param [rest] NAME TYPE [var])`; `rest` marks a rest parameter, `var` a
+  mutable binding. A type, const or lifetime parameter written in the
+  parameter list keeps its kind as `(tparam NAME [TYPE])`,
+  `(cparam NAME TYPE)` or `(lparam NAME)`, the spelling the comptime-fn
+  parameter list already uses. Only `tparam` may carry a type.
 - `(flags [unsafe] [diverges] [intrinsic])` — function flags, empty as
   `(flags)`.
 - `(hidden NAME KIND)` — a private top-level name, recorded only so a later
