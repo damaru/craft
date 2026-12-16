@@ -51,11 +51,13 @@ During Step 4, each omitted type creates a fresh unification variable `?T`. The 
 | Obligation | Meaning | Solved by |
 |---|---|---|
 | `TyEq(T1, T2)` | `T1` and `T2` must be the same type (`§4.8`) | Robinson unification (union-find + occurs check) |
-| `Req(R(T1, ...))` | types must satisfy requirement `R` (`rules.md` §B.3) | Satisfaction lookup (§H.4) once arguments are concrete |
+| `Req(R(T1, ...))` | types must satisfy requirement `R` (`rules.md` §B.3) | Satisfaction lookup (§H.4) once arguments are concrete; with `out` parameters, improvement first derives the `out` arguments from the concrete input tuple (`rules.md` §H.2) |
 | `HasField(T, f, F)` | `T` is a struct with visible field `f: F` | Struct lookup once `T` is concrete |
 | `HasMethod(T, m, Sig)` | `T` declares visible method `m` with signature `Sig` | Method lookup (§6.7) once `T` is concrete |
 
 Each obligation carries its source `span` and `origin`, reusing the structured diagnostic format of `spec/language.md` §15.1.
+
+- **`out` parameters (`rules.md` §H.2, ISS-681).** A requirement may declare trailing output type parameters with `out`, `R(In_1, ..., In_m, out Out_1, ..., out Out_k)`. When solving `Req(R(In_1, ..., In_m, ?Out_1, ..., ?Out_k))` in Step 4, as soon as all input parameters are known (ground, or matched against an in-scope `where` bound or the unique satisfaction) and an `out` position is still a variable, the solver looks up the unique satisfaction whose input tuple matches the inputs and `TyEq`-unifies each `?Out_j` with that satisfaction's determined output type, before the obligation is dispatched. So a call of `fn first_edge(G: type, N: type, E: type, g: &G, n: N) -> Option(E) where Graph(G, N, E)` with `(g, n)` infers `N` and `E` from `g`'s type without explicit type arguments. With no unique satisfaction for the concrete input tuple nothing is improved: the obligation is unresolved while an `out` position is a variable (ambiguity, `§6`) and, once every argument is known, it fails as an unsatisfied constraint (E505, `rules.md` §H.4). The same rule covers the prelude's `Iterator`, `IntoIter`, `Deref`, `DerefMut`, `AsSlice` and `AsSliceMut` and every user requirement alike.
 
 ---
 

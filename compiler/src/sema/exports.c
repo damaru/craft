@@ -664,6 +664,19 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
 
     read_generics(e, &d->as.req.gen, rec);
     read_where(e, &d->as.req.gen, rec);
+    /* ISS-681: the `out` parameter mask restores each parameter's DF_OUT. */
+    {
+        const SexpNode *om = value_of(rec, "out");
+        uint64_t mask = 0;
+
+        if (om && sexp_u64(om, &mask)) {
+            uint32_t oi;
+
+            for (oi = 0; oi < d->as.req.gen.params.n && oi < 64; oi++)
+                if (mask & ((uint64_t)1 << oi))
+                    d->as.req.gen.params.v[oi]->flags |= DF_OUT;
+        }
+    }
     pr = tagged(rec, "prereq");
     for (x = pr ? pr->kids->next : NULL; x; x = x->next) {
         HirTy **grown;

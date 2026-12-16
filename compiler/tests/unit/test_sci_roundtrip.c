@@ -143,7 +143,7 @@ static const char *rich_src =
     "pub unsafe fn raw(p: ptr u8) -> void { }\n"
     "pub fn S.get(self: ref(S)) -> i32 { return 1; }\n"
     "pub fn gen(T: type, x: T) -> T { return x; }\n"
-    "pub requirement Req(T: type) { fn op(x: ref(T)) -> u64; }\n"
+    "pub requirement Req(T: type, out U: type) { fn op(x: ref(T)) -> U; }\n"
     "satisfy Req(u32) { const op = f; }\n"
     "pub law L(x: u32) -> x >= 0 by proof;\n"
     "fn hidden_fn() { }\n";
@@ -156,6 +156,7 @@ static void check_tags(const char *t) {
         "(union pub U ", "(enum pub E ", "(alias pub Alias ", "(fn pub f ",
         "(method pub get ", "(foreign pub cputs ", "(foreign type pub FILE ",
         "(const pub C ", "(var pub V ", "(requirement pub Req ",
+        "(out 2)",  /* ISS-681: the `out` parameter mask of a requirement */
         "(satisfy (req ", "(law pub L ", "(mode proof)", "(req-op hash req-op)",
         "(field pub x (ty (prim i32)))",
         "(generics (tparam K) (tparam V))", "(variant B (payload) (expr 5))",
