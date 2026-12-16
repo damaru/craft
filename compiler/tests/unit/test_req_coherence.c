@@ -213,6 +213,22 @@ static void determining(void) {
                                    (const Type *[]){ fx_ty0(f, w.point), fx_prim(f, P_U8) }, 2,
                                    NULL, 0)) == 1);
 
+    /* ISS-681: a user requirement with an `out` parameter is determining on
+       its input tuple: two satisfactions for one input overlap even when the
+       out types differ. */
+    {
+        ReqId rpeek = fx_req(f, "Peek", w.user, 2, (ReqId)0);
+
+        fx_req_out(f, rpeek, 1);
+        CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rpeek, w.user,
+                                       (const Type *[]){ fx_ty0(f, w.point), i32 }, 2,
+                                       NULL, 0)) == 0);
+        CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rpeek, w.user,
+                                       (const Type *[]){ fx_ty0(f, w.point),
+                                                         fx_prim(f, P_U8) }, 2,
+                                       NULL, 0)) == 1);
+    }
+
     /* A generic forwarding satisfaction and a user's: `Iterator(mut(a, I), T)`
        against `Iterator(mut(a, Vec(T)), T)` overlaps on the first argument. */
     {
