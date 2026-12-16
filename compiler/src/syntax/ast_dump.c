@@ -9,7 +9,7 @@ static const char *const flag_names[] = {
     "pub", "unsafe", "ct", "diverges", "variadic", "foreign", "export", "intrinsic",
     "req-op", "var", "rest", "incl", "paren", "neg", "zero-fill", "err-defer",
     "default", "expr-arm", "has-captures", "file-pragma", "sugar", "bare",
-    "overflow", "raw", "tail", "dynamic", "rest-splice"
+    "overflow", "raw", "tail", "dynamic", "rest-splice", "out"
 };
 
 static void indent(FILE *out, int depth) {

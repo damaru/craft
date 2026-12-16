@@ -188,7 +188,7 @@ static void two_candidates(void) {
 }
 
 /* A requirement that does not determine its first argument is never improved
-   (`Peq`, and every user requirement: the rule is prelude-only, H.2). */
+   (`Peq`: no `out` parameter, H.2). */
 static void non_determining(void) {
     World w;
     Fx *f;
@@ -208,11 +208,87 @@ static void non_determining(void) {
     world_close(&w);
 }
 
+/* ISS-681: a user requirement with an `out` parameter is determining too.
+   `requirement Peek(T: type, out Item: type)` improves `Item` from `T` once
+   the input tuple is concrete, through the same unique satisfaction. */
+static void user_out(void) {
+    World w;
+    Fx *f;
+    const Type *i32, *u8;
+    const Type **out;
+    const Type *args[2];
+    ReqId rpeek;
+
+    world_open(&w);
+    f = &w.fx;
+    i32 = fx_prim(f, P_I32);
+    rpeek = fx_req(f, "Peek", w.user, 2, (ReqId)0);
+    CHECK_EQ_INT(req_nout(req_get(f->g, rpeek)), 0);   /* not yet: no `out` */
+    fx_req_out(f, rpeek, 1);
+    CHECK_EQ_INT(req_nout(req_get(f->g, rpeek)), 1);
+    CHECK_EQ_INT(req_nin(req_get(f->g, rpeek)), 1);
+
+    CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rpeek, w.user,
+                                   (const Type *[]){ fx_ty0(f, w.point), i32 }, 2,
+                                   NULL, 0)) == 0);
+    args[0] = fx_ty0(f, w.point);
+    args[1] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
+    CHECK(req_improve(f->g, NULL, rpeek, args, 2, &out));
+    CHECK(out[1] == i32);
+
+    /* The input argument must be concrete; the out position may be unknown. */
+    args[0] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
+    CHECK(!req_improve(f->g, NULL, rpeek, args, 2, &out));
+
+    /* An out parameter with no satisfaction for the input: nothing to learn. */
+    u8 = fx_prim(f, P_U8);
+    args[0] = fx_ty(f, w.vec, u8);
+    args[1] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
+    CHECK(!req_improve(f->g, NULL, rpeek, args, 2, &out));
+
+    world_close(&w);
+}
+
+/* ISS-681: two `out` parameters - `Graph(G, out Node, out Edge)` - improve
+   both outputs from the input tuple. */
+static void user_two_out(void) {
+    World w;
+    Fx *f;
+    const Type *i32, *u8;
+    const Type **out;
+    const Type *args[3];
+    ReqId rgraph;
+
+    world_open(&w);
+    f = &w.fx;
+    i32 = fx_prim(f, P_I32);
+    u8 = fx_prim(f, P_U8);
+    rgraph = fx_req(f, "Graph", w.user, 3, (ReqId)0);
+    fx_req_out(f, rgraph, 1);
+    fx_req_out(f, rgraph, 2);
+    CHECK_EQ_INT(req_nin(req_get(f->g, rgraph)), 1);
+    CHECK_EQ_INT(req_nout(req_get(f->g, rgraph)), 2);
+
+    CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), rgraph, w.user,
+                                   (const Type *[]){ fx_ty0(f, w.point), i32, u8 }, 3,
+                                   NULL, 0)) == 0);
+    args[0] = fx_ty0(f, w.point);
+    args[1] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
+    args[2] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
+    CHECK(req_improve(f->g, NULL, rgraph, args, 3, &out));
+    CHECK(out[1] == i32);
+    CHECK(out[2] == u8);
+
+    world_close(&w);
+}
+
 int main(void) {
     direct();
     into_iter();
     forwarding_chain();
     two_candidates();
     non_determining();
+    user_out();
+    user_two_out();
     TEST_MAIN_END();
 }

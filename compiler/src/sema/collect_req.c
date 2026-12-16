@@ -136,6 +136,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
             gps[i].name = p->name;
             gps[i].kind = p->kind == DK_CPARAM ? GP_CONST
                         : p->kind == DK_LPARAM ? GP_LIFETIME : GP_TYPE;
+            gps[i].is_out = (p->flags & DF_OUT) != 0;
             pk[i].def = p;
             pk[i].owner = genh_decl(d);
             pk[i].idx = i;

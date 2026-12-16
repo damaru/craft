@@ -63,7 +63,7 @@ const Node *p_requirement(Parser *p, bool pub) {
         n->flags |= NF_PUB;
     n->name = p_ident(p);
     if (p_at(p, P_LPAREN))
-        n->a = p_generics(p);
+        n->a = p_req_generics(p);
     n->b = p_where(p);
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {

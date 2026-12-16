@@ -155,8 +155,14 @@ macro_decl     = vis "macro" ident "(" [ param_list ] ")" "->" type block ;
 ### 2.4 Requirements, satisfactions, theorems and tests
 
 ```
-requirement_decl = vis "requirement" ident generic_params [ where_clause ]
+requirement_decl = vis "requirement" ident req_generics [ where_clause ]
                    "{" { req_member } "}" ;
+req_generics   = "(" [ req_generic_param { "," req_generic_param } [ "," ] ] ")" ;
+req_generic_param = [ "out" ] ident ":" "type"     (* "out" is a contextual word here only: an output
+                                                      parameter, rules.md H.2.  Outputs trail the inputs,
+                                                      and at least one input comes before them. *)
+               | ident ":" "lifetime" { "+" ident }
+               | "const" ident ":" type ;
 req_member     = "fn" ident fn_sig ";"
                | "theorem" ident "(" [ param_list ] ")" "->" prop_expr ";" ;
 
@@ -190,8 +196,10 @@ test_item      = "test" expr block ;                (* at item start, §1.4; als
 ### 2.4 Requirements, satisfactions, laws and tests
 
 ```
-requirement_decl = vis "requirement" ident generic_params [ where_clause ]
+requirement_decl = vis "requirement" ident req_generics [ where_clause ]
                    "{" { req_member } "}" ;
+                                                   (* req_generics: §2.4 above; `out` contextual in a requirement's
+                                                      parameter list only, rules.md H.2 *)
 req_member     = "fn" ident fn_sig ";"
                | "law" ident "(" [ param_list ] ")" "->" prop_expr ";" ;
 

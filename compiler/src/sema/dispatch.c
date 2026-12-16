@@ -222,8 +222,13 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
         const Req *req = req_get(g, r);
         uint32_t ndet = 0;
 
-        if (req && (req->flags & RQ_DETERMINING))
-            ndet = req->ndet ? req->ndet : 1u;
+        /* ISS-681: a requirement with `out` parameters decides its answer from
+           the input tuple alone, so a variable in an `out` position does not
+           stop it: that is exactly the case improvement fills in (Requirement
+           22).  `ndet` is the number of leading input parameters; 0 means
+           every argument must be known. */
+        if (req && req_nout(req) > 0)
+            ndet = req_nin(req);
         if (any_unknown(args, n, ndet)) {
             out->kind = RES_STUCK;
             return;

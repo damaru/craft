@@ -1,10 +1,13 @@
 #include "sema/reqs.h"
 
-/* M4a A15: determining improvement (Requirement 22, rules.md H.2).
+/* M4a A15 / ISS-681: functional-dependency improvement (Requirement 22, rules.md H.2).
 
-   For a requirement with a determining first argument, once the first argument
-   is concrete the remaining arguments are those of the unique satisfaction:
-   `for x in it` needs no annotation of the item type.
+   A requirement declares output parameters with `out` (`requirement Iterator(I:
+   type, out T: type)`).  Once the input (non-`out`) tuple is concrete, the
+   `out` arguments are those of the unique satisfaction: `for x in it` needs no
+   annotation of the item type, and a user requirement like `Graph(G, out Node,
+   out Edge)` improves both outputs from G.  Any requirement may declare `out`
+   parameters; there is no hardcoded list of names.
 
    The recursion through the candidate's `where` clause is essential, not a
    refinement.  The prelude's forwarding satisfaction
@@ -47,12 +50,14 @@ static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *arg
     SatList cands;
     uint32_t i, hits = 0;
 
+    uint32_t nin = req ? req_nin(req) : 0, nout = req ? req_nout(req) : 0;
+
     (void)e;                              /* the environment answers first at dispatch, not here */
-    if (!req || !(req->flags & RQ_DETERMINING) || req->ndet == 0 || n == 0)
+    if (!req || nout == 0 || nin == 0 || n != nin + nout)
         return false;
     if (depth > IMPROVE_MAX_DEPTH)
         return false;
-    for (i = 0; i < req->ndet && i < n; i++)
+    for (i = 0; i < nin; i++)
         if (!is_concrete(args[i]))
             return false;
 
@@ -124,7 +129,7 @@ static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *arg
         {
             bool ok = true;
 
-            for (j = 0; j < req->ndet && j < n; j++)
+            for (j = 0; j < nin; j++)
                 if (!is_concrete(pargs[j]))
                     ok = false;
             if (!ok)

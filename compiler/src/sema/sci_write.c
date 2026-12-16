@@ -394,6 +394,8 @@ static SexpNode *ast_req_generics(W *w, const Node *gen, HirScope *sc, HirGeneri
         k = gp->aux == GP_CONST ? DK_CPARAM
           : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM;
         gd = hdef_new(w->s, k, gp->name, node_pos(gp), sc->unit);
+        if (gp->flags & NF_OUT)
+            gd->flags |= DF_OUT;
         scope_declare(sc, gd);
         gn[out->params.n] = gp;
         out->params.v[out->params.n++] = gd;
@@ -700,9 +702,31 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
     return sn_done(&b);
 }
 
+/* ISS-681: the `out` parameter mask of a requirement - bit i set for the
+   parameter at position i declared `out` (the trailing output parameters of
+   `requirement R(In..., out Out...)`).  Recorded in the interface so an
+   importing unit keeps the functional dependency and coherence rule H.2. */
+static SexpNode *req_out_mask_rec(W *w, const HirGenerics *g) {
+    uint64_t mask = 0;
+    uint32_t i;
+
+    for (i = 0; g && i < g->params.n && i < 64; i++)
+        if (g->params.v[i] && (g->params.v[i]->flags & DF_OUT))
+            mask |= (uint64_t)1 << i;
+    if (!mask)
+        return NULL;
+    {
+        SexpNode *v[2];
+
+        v[0] = atom(w, "out");
+        v[1] = u64(w, mask);
+        return sexp_make_list(w->a, v, 2);
+    }
+}
+
 static SexpNode *requirement_rec(W *w, const HirDef *d) {
     Sn b;
-    SexpNode *wh;
+    SexpNode *wh, *om;
 
     sn_init(&b, w->a);
     sn_push(&b, atom(w, "requirement"));
@@ -716,9 +740,12 @@ static SexpNode *requirement_rec(W *w, const HirDef *d) {
         HirScope *sc = item_scope(w, d);
         HirGenerics hg;
         struct HirConstraint *cs = NULL;
+        SexpNode *om;
         uint32_t n, i;
 
         sn_push(&b, ast_req_generics(w, ast->a, sc, &hg));
+        if ((om = req_out_mask_rec(w, &hg)) != NULL)
+            sn_push(&b, om);
         n = ast_constraints(w, sc, ast->b, &cs);
         if ((wh = constraints_where_rec(w, cs, n)) != NULL)
             sn_push(&b, wh);
@@ -736,6 +763,8 @@ static SexpNode *requirement_rec(W *w, const HirDef *d) {
         return sn_done(&b);
     }
     sn_push(&b, generics_rec(w, &d->as.req.gen));
+    if ((om = req_out_mask_rec(w, &d->as.req.gen)) != NULL)
+        sn_push(&b, om);
     if ((wh = where_rec(w, &d->as.req.gen)) != NULL)
         sn_push(&b, wh);
     {
