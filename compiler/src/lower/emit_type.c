@@ -489,7 +489,7 @@ void emit_adt_instance(Cw *w, const Type *t, const char *tag) {
         return;
     key = (Sb){ 0 };
     sb_printf(&key, "adtinst:%s", tag);
-    if (!cw_once(w, sb_str(&key))) {
+    if (!cw_once_shared(w, sb_str(&key))) {
         sb_free(&key);
         return;
     }
@@ -510,6 +510,52 @@ void emit_adt_instance(Cw *w, const Type *t, const char *tag) {
     if (!emit_one_def(&cx, t)) {
         cw_printf(w, CW_TYPES,
                   "/* E600-slice: cannot lower the instantiation %s */\n", tag);
+        return;
+    }
+    ctype_layout_checks(w, t, tag);
+}
+
+/* A non-generic aggregate declared in a compiler-provided unit (the prelude's
+   `Cancelled`, `Option`, `Result`, `Held`, ...) has no translation unit of
+   its own, so its C definition was never emitted anywhere: a build that named
+   `Cancelled` in a signature used `sc_T9Cancelled` without declaring it
+   (ISS-692).  Emit such a definition on first use in the writer, like a
+   generic instantiation; a toolchain std unit with runtime definitions owns
+   its types and is skipped here. */
+void emit_prelude_adt(Cw *w, const Type *t, const char *tag) {
+    EmitCx cx;
+    const HirDef *d;
+    const HirUnit *u;
+    Sb key;
+
+    if (!w || !t || !tag || t->kind != TY_ADT || t->n != 0 || t->nct != 0)
+        return;
+    if (!cw_hir_units(w))
+        return;
+    d = lv_ty_adt_decl(t);
+    u = lv_def_unit(d);
+    /* A stub read from an interface has its own stub unit; the module's
+       source unit is the authority for whether it is compiler-provided and
+       whether it emits its own types. */
+    if (u && u->mod && u->mod->unit)
+        u = u->mod->unit;
+    if (!u || !u->provided || lv_unit_has_runtime_defs(u))
+        return;
+    key = (Sb){ 0 };
+    sb_printf(&key, "preludeadt:%s", tag);
+    if (!cw_once_shared(w, sb_str(&key))) {
+        sb_free(&key);
+        return;
+    }
+    sb_free(&key);
+    memset(&cx, 0, sizeof cx);
+    cx.w = w;
+    cx.tctx = cw_tyctx(w);
+    cx.arena = cw_arena(w);
+    cx.model = cw_model(w);
+    if (!emit_one_def(&cx, t)) {
+        cw_printf(w, CW_TYPES,
+                  "/* E600-slice: cannot lower prelude type %s */\n", tag);
         return;
     }
     ctype_layout_checks(w, t, tag);

@@ -573,3 +573,67 @@ modeled on `tests/native/`: each `*.sh` case calls `std_case` from
 with `safec build` (no `-I`), runs it and compares stdout, stderr and
 exit/trap status. `tests/run.sh` discovers it, `make test-conf`/`test` runs
 it, `ci.sh` runs it in the release pass, and fixtures carry `// q:` tags.
+
+## SI-040. `std/error` errno shim and the errno code constants
+
+Status: decided 2026-12-16 (ISS-690, ISS-702)
+
+Spec: `spec/lib/error.md` names `sc_errno_get`/`sc_errno_set` and the C99
+`EDOM`, `ERANGE`, `EILSEQ` messages; `spec/bindings.md` §1.4 (Q172) has no
+`c_errno` capability and C `<errno.h>` is not one of the translated headers.
+
+Reading implemented: the two shim functions live in
+`compiler/runtime/safec_platform.{c,h}` (not a binding header: no capability
+macro, always available), are built into `libsafec.a` by the runtime glob and
+tested in `tests/unit/test_rt.c`. `std/error.sc` writes the Linux/macOS/BSD
+errno values (33, 34, 84) as private constants and uses no `strerror` or
+allocation; a target with different values needs a `c_errno` target field or
+shim accessors.
+
+## SI-041. Toolchain std units with runtime definitions, and imported requirement signatures
+
+Status: decided 2026-12-16 (ISS-692, ISS-702)
+
+Spec: `spec/modules-and-tooling.md` §5 describes the toolchain std directory
+and interfaces, but P0 kept every std unit compiler-provided (no run-time
+emission), and `interface-format.md` §4.4.7 wrote requirement operations as
+`(op NAME KIND)` with no signature.
+
+Reading implemented:
+- a std unit is still compiler-provided (intrinsics and E214 exemption), but
+  `cmd_build` emits and links one that has run-time definitions; the prelude
+  and interface-only units stay unlinked; its foreign declarations emit their
+  prototypes;
+- a requirement operation record carries `(generics ...) (params ...)
+  (ret TYPE) (flags ...)` after the leading `(op NAME req-op)`; the reader
+  accepts the old three-element form with a NULL signature, and
+  `collect_imported` rebuilds the operation's `TY_FN` with the requirement's
+  parameters keyed to the requirement declaration;
+- on-demand type definitions (generic instantiations, slice/array/tuple
+  definitions, prelude non-generic ADTs) are deduplicated across a multi-unit
+  build's shared header by one shared once-table.
+
+## SI-042. Lowering gaps deferred from P1
+
+Status: open (ISS-701)
+
+Spec: nothing in `spec/` forbids generic function lowering; it is the M6
+handoff item ("no generic function/struct lowering").
+
+Reading implemented: P1's shipped units are non-generic except the checked
+`Error(own(T))` satisfaction; a `where Error(T)` function that calls
+`e.message()` checks (with SI-041's imported operation signatures and the
+`method.c` satisfaction lookup fix) but a call to it fails at build with
+`E600-slice: call to generic function ... is not lowered yet`. The stdlib
+fixture for that form is check-only until M6.
+
+## SI-043. Writes through an exclusive slice view
+
+Status: decided 2026-12-16 (ISS-702)
+
+Spec: `spec/lib/encoding.md` writes into `dst: ^[]u8` while §9.1 says a
+parameter is immutable unless marked `var`.
+
+Reading implemented: a `slice_mut` (`^[]T`) view is an exclusive place like
+`mut(T)`: `assign.c` and `index_set.c` allow `dst[i] = v` through a `^[]T`
+parameter without `var`, so the library signatures keep the spec spelling.

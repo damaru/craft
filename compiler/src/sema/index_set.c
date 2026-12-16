@@ -163,6 +163,7 @@ static bool base_write(Tc *tc, const HirExpr *base, Pos at) {
     case TY_OWN:
         return place_write(tc, base, at);
     case TY_MUT:
+    case TY_SLICE_MUT:
     case TY_PARAM:
         return true;
     case TY_GC:

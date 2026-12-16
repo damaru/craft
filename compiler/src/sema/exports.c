@@ -696,10 +696,33 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
         nd = hdef_new(e->s, is_op ? DK_REQ_OP : DK_LAW,
                       intern_sym(e, atom_of(k->kids->next)), pos_of(k), e->unit);
         nd->parent = d;
-        if (is_op)
+        if (is_op) {
+            const SexpNode *ps = tagged(k, "params");
+
+            if (ps) {
+                HirScope *saved = e->cx.params;
+                HirScope *opsc = scope_new(e->s, saved, 2);
+                uint32_t gi;
+
+                /* sci_ty's resolver reads cx->params directly, not through
+                   parents, so the requirement's parameters are visible in
+                   the operation's scope too. */
+                for (gi = 0; gi < d->as.req.gen.params.n; gi++)
+                    if (d->as.req.gen.params.v[gi])
+                        scope_declare(opsc, d->as.req.gen.params.v[gi]);
+                e->cx.params = opsc;
+                read_generics(e, &nd->as.fn.gen, k);
+                read_typed_params(e, nd, &nd->as.fn.params, ps);
+                if (value_of(k, "ret"))
+                    nd->as.fn.ret = sci_ty_from_sexp(&e->cx, value_of(k, "ret"));
+                read_fn_flags(nd, k);
+                e->cx.params = saved;
+                nd->state = DS_SIG_DONE;
+            }
             d->as.req.ops.v[d->as.req.ops.n++] = nd;
-        else
+        } else {
             d->as.req.laws.v[d->as.req.laws.n++] = nd;
+        }
     }
 }
 
@@ -1073,6 +1096,18 @@ Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
         if (stub[i])
             fill_def(&e, stub[i], rec, tag);
         i++;
+    }
+
+    /* The stub unit's item list is what a method lookup walks
+       (method.c:inherent_on reads decl->unit->items for a method of the
+       receiver's type).  Without this every method of an imported type was
+       E200 even though its record is in the interface (ISS-692). */
+    if (i) {
+        e.unit->items.v = arena_alloc(s->arena, i * sizeof *e.unit->items.v);
+        e.unit->items.n = 0;
+        for (uint32_t k = 0; k < i; k++)
+            if (stub[k])
+                e.unit->items.v[e.unit->items.n++] = stub[k];
     }
 
     return exp;

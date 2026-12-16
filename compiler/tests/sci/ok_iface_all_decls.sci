@@ -16,6 +16,6 @@
   (fn pub add (generics) (params (param a (prim i32)) (param b (prim i32))) (ret (prim i32)) (flags))
   (fn pub ident (generics) (params (tparam T) (param x (name "ok_iface_all_decls.sc" T))) (ret (name "ok_iface_all_decls.sc" T)) (flags))
   (fn pub many (generics) (params (cparam N (prim usize)) (param x (prim i32) var) (param y _)) (ret (prim i32)) (flags))
-  (method pub origin (generics) (params) (ret (name "ok_iface_all_decls.sc" Point)) (flags))
+  (method pub origin (self (ref "ok_iface_all_decls.sc" Point)) (generics) (params) (ret (name "ok_iface_all_decls.sc" Point)) (flags))
   (fn pub raw (generics) (params (param p (ctor ptr (prim u8)))) (ret (prim void)) (flags unsafe))
 )

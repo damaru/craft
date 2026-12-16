@@ -16,6 +16,11 @@ typedef struct Cw Cw;
 Cw *cw_new(Arena *a, const SrcMap *sm, const char *display_path, bool line_directives);
 void cw_printf(Cw *w, CwSec s, const char *fmt, ...);
 bool cw_once(Cw *w, const char *key);                        /* true the first time */
+/* A key shared by every unit writer of one multi-unit build: a type
+   definition, forward declaration or layout check lives once in the shared
+   header, so the second unit that needs it must not emit it again. */
+bool cw_once_shared(Cw *w, const char *key);
+void cw_share_with(Cw *w, Cw *owner);                        /* share owner's keys */
 void cw_include(Cw *w, const char *hdr, bool angle);         /* dedupe, keep first order */
 void cw_line(Cw *w, CwSec s, Pos p);                         /* #line N "file" when it changes */
 /* The path and 1-based line/column of p, for the file/line/col arguments a
@@ -55,5 +60,10 @@ bool cw_pub_external(const Cw *w);
    lives once in the shared header, so a unit's own .c omits those sections
    and includes the header instead. */
 void cw_set_shared_types(Cw *w, bool on);
+/* True when the writer belongs to a real unit emission (EmitCx over HIR), so
+   an ADT declaration is a HirDef with a unit; unit-test writers with fake
+   declarations keep it off. */
+void cw_set_hir_units(Cw *w, bool on);
+bool cw_hir_units(const Cw *w);
 
 #endif

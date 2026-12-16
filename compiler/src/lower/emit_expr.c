@@ -75,12 +75,12 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
             return cx->nname[i];
 
     txt = def_text(cx, d);
-    if (k == DK_FN) {
+    if (k == DK_FN || k == DK_METHOD) {
         Mangler *m = mg_new(a);
 
         if (cw_unit_path(w) != NULL)
             mg_unit_path(m, cw_unit_path(w));
-        mg_comp(m, MK_FN, txt);
+        mg_comp(m, k == DK_METHOD ? MK_METHOD : MK_FN, txt);
         nm = dup(w, mg_finish(m));
     } else if (k == DK_FOREIGN_FN) {
         nm = dup(w, txt);
@@ -219,7 +219,7 @@ const char *emit_array_box(EmitCx *cx, const Type *t) {
     if (decl == NULL)
         return NULL;
     name = s_fmt(w, "sc_arrw_%s", box_suffix(w, t));
-    if (!cw_once(w, name))
+    if (!cw_once_shared(w, name))
         return name;
     cw_printf(w, CW_TYPES, "typedef struct { %s; } %s;\n", decl, name);
     return name;
@@ -1005,6 +1005,63 @@ static bool from_int_call(const EmitCx *cx, const HirExpr *cal) {
     return nm != NULL && strcmp(nm, "from_int") == 0;
 }
 
+/* Q166: `str.from_bytes(b)` is the unchecked byte view over a u8 array or
+   slice.  It has no HirDef body (method.c's str_associated types it), so the
+   generic call path could not name it and failed with HX_CALL unsupported.
+   Lower it to a static inline view helper that keeps the pointer and length
+   (ISS-692). */
+static const char *ex_str_from_bytes(EmitCx *cx, const HirExpr *e) {
+    Cw *w = cx->w;
+    const HirExpr *cal = lv_expr_a(e), *base, *arg, *const *args;
+    const HirDef *bd;
+    const Type *at;
+    const char *nm, *x, *p;
+    uint32_t n = 0;
+    uint64_t alen = 0;
+
+    if (!cal || lv_expr_kind(cal) != HX_MEMBER)
+        return NULL;
+    nm = cx->tctx ? tyctx_sym_str(cx->tctx, lv_expr_name(cal)) : NULL;
+    if (!nm || strcmp(nm, "from_bytes") != 0)
+        return NULL;
+    base = lv_expr_a(cal);
+    if (!base || lv_expr_kind(base) != HX_DEF)
+        return NULL;
+    bd = lv_expr_def(base);
+    if (!bd || lv_def_kind(bd) != DK_PRIM ||
+        strcmp(lv_def_text(cx->tctx, bd), "str") != 0)
+        return NULL;
+    args = lv_expr_list(e, &n);
+    if (n != 1 || !args[0])
+        return NULL;
+    arg = args[0];
+    at = ty_prune(lv_expr_type(arg));
+    if (!at)
+        return NULL;
+    x = ex(cx, arg);
+    if (!x)
+        return NULL;
+    cw_include(w, "safec_str.h", false);
+    if (cw_once(w, "helper:str_view_bytes"))
+        cw_printf(w, CW_HELPERS,
+                  "static inline sc_str sc_str_bytes_view(const uint8_t *p, "
+                  "size_t n)\n{\n    sc_str s;\n\n    s.ptr = "
+                  "(const char *)p;\n    s.len = n;\n    return s;\n}\n\n");
+    switch (lv_ty_kind(at)) {
+    case TY_ARRAY:
+        if (!lv_ty_len_val(at, &alen))
+            return NULL;
+        p = s_fmt(w, "(const uint8_t *)(%s)", x);
+        return s_fmt(w, "sc_str_bytes_view(%s, %" PRIu64 "u)", p, alen);
+    case TY_SLICE:
+    case TY_SLICE_MUT:
+        p = s_fmt(w, "(const uint8_t *)((%s).ptr)", x);
+        return s_fmt(w, "sc_str_bytes_view(%s, (%s).len)", p, x);
+    default:
+        return NULL;
+    }
+}
+
 static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *cal = lv_expr_a(e);
@@ -1045,6 +1102,12 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     }
     if (from_int_call(cx, cal))
         return ex_from_int(cx, e);
+    {
+        const char *sb = ex_str_from_bytes(cx, e);
+
+        if (sb)
+            return sb;
+    }
     if (cd) {
         ft = lv_def_type(cd);
         np = lv_ty_fn_nparams(ft);
@@ -1064,9 +1127,15 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     }
     if (cd && foreign)
         fn = lv_def_text(cx->tctx, cd);      /* the C symbol, never mangled */
-    else if (cd && lv_def_kind(cd) == DK_FN)
+    else if (cd && (lv_def_kind(cd) == DK_FN || lv_def_kind(cd) == DK_METHOD)) {
+        if (lv_fn_needs_mono(cd)) {
+            snprintf(cx->err, sizeof cx->err,
+                     "E600-slice: call to generic function '%s' is not lowered yet",
+                     lv_def_text(cx->tctx, cd));
+            return NULL;
+        }
         fn = emit_name(cx, cd);
-    else
+    } else
         fn = ex(cx, cal);
     if (!fn)
         return NULL;
@@ -1133,6 +1202,65 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     return acc;
 }
 
+/* Is E an lvalue in the C the emitter writes, so `&(E)` is an address?  A
+   call, a literal, an aggregate literal or an arithmetic expression is not;
+   the borrow of such a value needs a temporary (HK_BORROW_CORE). */
+static bool borrow_lvalue(const HirExpr *e) {
+    const HirDef *d;
+
+    if (!e)
+        return false;
+    switch (lv_expr_kind(e)) {
+    case HX_LOCAL:
+        return true;
+    case HX_DEF:
+        d = lv_expr_def(e);
+        if (!d)
+            return false;
+        switch (lv_def_kind(d)) {
+        case DK_LOCAL: case DK_PARAM: case DK_CONST: case DK_VAR:
+            return true;
+        default:
+            return false;
+        }
+    case HK_DEREF_BI:
+    case HK_INDEX_BI:
+    case HK_FIELD_TUPLE:
+    case HX_INDEX:
+        if (lv_expr_kind(e) == HK_DEREF_BI)
+            return true;
+        return lv_expr_a(e) != NULL && borrow_lvalue(lv_expr_a(e));
+    case HX_DEREF:
+        return true;
+    case HX_UNARY:
+        return lv_expr_op(e) == UN_DEREF && lv_expr_a(e) != NULL &&
+               borrow_lvalue(lv_expr_a(e));
+    case HK_COERCE: {
+        uint32_t co = lv_expr_co_kind(e);
+
+        if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
+            return borrow_lvalue(lv_expr_co_operand(e));
+        return false;
+    }
+    case HX_MEMBER:
+        return lv_expr_a(e) != NULL && borrow_lvalue(lv_expr_a(e));
+    case HX_QUAL:
+        if (lv_expr_name(e) != 0 && lv_expr_a(e) != NULL)
+            return borrow_lvalue(lv_expr_a(e));
+        d = lv_expr_def(e);
+        if (!d)
+            return false;
+        switch (lv_def_kind(d)) {
+        case DK_LOCAL: case DK_PARAM: case DK_CONST: case DK_VAR:
+            return true;
+        default:
+            return false;
+        }
+    default:
+        return false;
+    }
+}
+
 static const char *ex(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     uint32_t k;
@@ -1193,7 +1321,8 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         }
         dk = lv_def_kind(d);
         if (dk == DK_LOCAL || dk == DK_PARAM || dk == DK_FN ||
-            dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR)
+            dk == DK_METHOD || dk == DK_FOREIGN_FN || dk == DK_CONST ||
+            dk == DK_VAR)
             return var_text(cx, d);
         /* LE-C1: a path naming a variant is a variant construction, and
            ex_variant is the only renderer that knows the numeric tag.  The
@@ -1241,7 +1370,8 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
            the cast is lowered, its operand was not.  A borrow of a global or
            a function is an address constant (C99 6.6p9), so the result is a
            valid file-scope initialiser. */
-        const char *x = ex(cx, lv_expr_a(e));
+        const HirExpr *base = lv_expr_a(e);
+        const char *x = ex(cx, base);
 
         if (!x)
             return NULL;
@@ -1255,11 +1385,26 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
            ISS-210 accepts `^g` inside `unsafe`; that exposed this lowering
            shape on an accepted construct. */
         {
-            const Type *ot = ty_prune(lv_expr_type(lv_expr_a(e)));
+            const Type *ot = ty_prune(lv_expr_type(base));
 
             if (ot && (ot->kind == TY_OWN || ot->kind == TY_GC ||
                        ot->kind == TY_MUT))
                 return x;
+        }
+        /* A method call on a temporary receiver (`err.Errno.current()
+           .message()`) borrows a value with no C lvalue, so `&(call())` is
+           not C.  A C99 compound literal has the temporary lifetime the
+           checker gave the receiver to the end of the statement, and its
+           address is a valid `T *` (ISS-692).  A one-element array compound
+           literal is the form that accepts a struct-valued expression: a
+           struct compound literal `(T){e}` initialises the first member
+           instead. */
+        if (k == HK_BORROW_CORE && !borrow_lvalue(base)) {
+            const Type *bt = ty_prune(lv_expr_type(base));
+            const char *ct = bt ? ctype_of(w, bt) : NULL;
+
+            if (ct != NULL)
+                return s_fmt(w, "(&((%s[1]){%s})[0])", ct, x);
         }
         return s_fmt(w, "(&(%s))", x);
     }

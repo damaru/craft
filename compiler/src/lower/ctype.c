@@ -306,6 +306,7 @@ static char *tuple_base(Cw *w, const Type *t) {
    C type per type-argument list, so its tag carries the arguments and the
    definition is emitted on first use (ISS-207 from_int). */
 void emit_adt_instance(Cw *w, const Type *t, const char *tag);
+void emit_prelude_adt(Cw *w, const Type *t, const char *tag);
 
 static char *adt_name(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
@@ -359,6 +360,8 @@ static char *adt_name(Cw *w, const Type *t) {
             }
             out = b_done(&x);
             emit_adt_instance(w, t, out);
+        } else {
+            emit_prelude_adt(w, t, out);
         }
         return out;
     }
@@ -381,7 +384,7 @@ const char *ctype_adt_tag(Cw *w, const Type *t) {
 static char *closure_typedef(Cw *w, const Type *fn) {
     char *name = s_cat2(w, "sc_closure_", type_suffix(w, fn));
 
-    if (cw_once(w, name)) {
+    if (cw_once_shared(w, name)) {
         const char *field = ctype_of_decl(w, fn, "fn");
 
         if (field == NULL)
@@ -396,7 +399,7 @@ static char *slice_typedef(Cw *w, const Type *elem) {
     char *suffix = type_suffix(w, elem);
     char *name = s_cat2(w, "sc_slice_", suffix);
 
-    if (cw_once(w, name)) {
+    if (cw_once_shared(w, name)) {
         Decl d = decl_of(w, elem);
 
         cw_include(w, "stddef.h", true);
@@ -450,7 +453,7 @@ const char *ctype_tuple_typedef(Cw *w, const Type *t) {
     b_puts(&body, " } ");
     b_puts(&body, name);
     b_puts(&body, ";\n");
-    if (cw_once(w, name))
+    if (cw_once_shared(w, name))
         cw_printf(w, CW_TYPES, "%s", b_done(&body));
     return name;
 }

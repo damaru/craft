@@ -291,8 +291,17 @@ A foreign type's `cname` defaults to the item's own spelling.
   (op NAME KIND)... (law NAME KIND)...)
 ```
 
-`prereq` is always present, empty as `(prereq)`. Each `op` and `law` names a
-member requirement and its short kind spelling.
+`prereq` is always present, empty as `(prereq)`. Each `law` names a member
+requirement and its short kind spelling. An operation is
+
+```
+(op NAME req-op [(generics ...) (params ...) (ret TYPE) (flags ...)])
+```
+
+where the signature fields are written by the current writer (the older
+three-element `(op NAME req-op)` is still read, with no signature). The
+signature is rebuilt as the operation's `TY_FN` on import so a constraint on
+an imported requirement can be resolved (SI-041).
 
 #### 4.4.8 Satisfy
 

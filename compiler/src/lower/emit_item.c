@@ -89,6 +89,7 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
     const HirDef *const *ps;
     const char *ret, *name;
     uint32_t np = 0, i;
+    bool nparams_done = false;
 
     if (entry) {
         ret = "int";
@@ -120,8 +121,18 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
     } else {
         ps = lv_fn_params(fn, &np);
         for (i = 0; i < np; i++) {
-            const Type *pt = lv_def_type(ps[i]);
+            const Type *pt;
             const char *pd;
+            /* A lifetime or compile-time parameter is not a C parameter:
+               it has no run-time representation and lv_fn_params keeps it
+               in the written parameter list (hir_build_fn).  Writing it
+               out failed every `fn f(a: lifetime, ...)` with "cannot spell
+               parameter" (p12, ISS-692). */
+            if (ps[i] == NULL || lv_def_kind(ps[i]) == DK_LPARAM ||
+                lv_def_kind(ps[i]) == DK_TPARAM ||
+                lv_def_kind(ps[i]) == DK_CPARAM)
+                continue;
+            pt = lv_def_type(ps[i]);
 
             /* ISS-179: an array parameter decays to a pointer in C, losing
                the by-value copy and sizeof, so it is passed as the box struct
@@ -133,17 +144,19 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
                 if (bx == NULL)
                     return fail(cx, "cannot spell parameter %u of function '%s'",
                                 (unsigned)i + 1, def_text(cx, fn));
-                sb_printf(b, "%s%s %s", i ? ", " : "", bx,
-                          emit_name(cx, ps[i]));
+                sb_printf(b, "%s%s %s", sb_len(b) && nparams_done ? ", " : "",
+                          bx, emit_name(cx, ps[i]));
+                nparams_done = true;
                 continue;
             }
             pd = ctype_of_decl(w, pt, emit_name(cx, ps[i]));
             if (pd == NULL)
                 return fail(cx, "cannot spell parameter %u of function '%s'",
                             (unsigned)i + 1, def_text(cx, fn));
-            sb_printf(b, "%s%s", i ? ", " : "", pd);
+            sb_printf(b, "%s%s", nparams_done ? ", " : "", pd);
+            nparams_done = true;
         }
-        if (np == 0)
+        if (!nparams_done)
             sb_puts(b, "void");
     }
     sb_putc(b, ')');
@@ -164,9 +177,12 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
 
         if (!fn_with_body(d) || is_entry(cx, d))
             continue;
-        if (lv_def_is_generic(d))
-            return fail(cx, "generic function '%s' is not lowered yet",
-                        def_text(cx, d));
+        /* A generic function is emitted per instantiation, and the M6
+           monomorphiser is not here yet: its declaration is skipped rather
+           than failing the unit, and a call to it reports the gap at the
+           call (emit_expr.c). */
+        if (lv_fn_needs_mono(d))
+            continue;
         ok = fn_sig(cx, d, false, &b);
         if (ok) {
             sb_puts(&b, ";\n");
@@ -329,9 +345,8 @@ static bool emit_items(EmitCx *cx, const HirUnit *u) {
             if (!emit_global(cx, d))
                 return false;
         } else if (fn_with_body(d)) {
-            if (lv_def_is_generic(d))
-                return fail(cx, "generic function '%s' is not lowered yet",
-                            def_text(cx, d));
+            if (lv_fn_needs_mono(d))
+                continue;   /* no monomorphiser yet; see emit_protos */
             if (!emit_fn(cx, d, is_entry(cx, d)))
                 return false;
         }
@@ -352,7 +367,7 @@ static bool validate_entry(EmitCx *cx, const HirUnit *u) {
 
         if (!is_entry(cx, d) || lv_fn_body(d) == NULL)
             continue;
-        if (lv_def_is_generic(d))
+        if (lv_fn_needs_mono(d))
             return fail(cx, "generic main is not lowered yet");
         if (!entry_shape_ok(d))
             return fail(cx, "main must be declared fn main() -> i32");
@@ -376,6 +391,7 @@ bool emit_unit(Cw *w, Tc *tc, const HirUnit *u, const CliOpts *opts) {
     arena = arena_new();
     cx.w = w;
     cx.tc = tc;
+    cw_set_hir_units(w, true);
     cx.u = u;
     cx.tctx = tc->tctx;
     cx.model = cw_model(w);
