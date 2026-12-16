@@ -1,6 +1,6 @@
-# PRD: SafeC compiler M8, linking and bindings at scale (capability analysis, E214, link-time coherence and pairing, libsafec bindings, CORE-MATH, freestanding)
+# PRD: SafeC compiler M8, linking and bindings at scale (capability analysis, E214, link-time coherence and pairing, libsafec bindings, CORE-MATH, freestanding, shared/static libraries)
 
-Status: draft (reviews R4/R5 applied, 2026-12-07)
+Status: draft (reviews R4/R5 applied, 2026-12-07; shared/static library emission added 2026-12-16)
 Workspace: existing (`compiler/` on master)
 Parent: docs/plans/safec-compiler.md (milestone M8; Requirements 22–25 in their M8 part)
 Depends on: M0 (build layout contract, driver tables), M2 (`.sci` registry, `TargetCfg`, `iface_config_hash`, `unit_in_std_dir`), M3 (`traits.h` `ty_is_gc_carrying`, `ADF_GC_CARRYING`), M4 (`@sats` reader, `sat_overlap`, `coh_check_all`, `Inst.at`), M5 (`sir/intrin.h` `IN_*`, `SirUnit`), M6 (every driver and link mechanism, `sumry.h`, `unit_pipe.h`, `mk/runtime.mk`, the runtime headers, presets), M9.0 (ABI-1 `safec_thread.h`). Names follow the owner plans as reconciled after reviews R1–R5.
@@ -14,6 +14,7 @@ M6 builds the driver and link mechanisms (C compiler probe with macro-set hash, 
 - **Link-time coherence** (rules.md H.3, program check 1) and the **thread × GC pairing** rule (`spec/bindings.md` §1.6) are empty rows of M6's link-check table.
 - The bindings M6 does not ship: the **posix and c11 thread bindings** (§2.4) against M9.0's ABI-1 header, the **Boehm GC adapter** (§4) implementing M6's `safec_gc.h`, the **`none` stubs** for the OS families (§1.5), and the **math binding** (§5) with its exact operations. The user chose **CORE-MATH** (MIT, correctly rounded) as the math source (decision R4-1; FreeBSD msun was rejected).
 - The binding table (archives, libraries, link pins, capability macros) and the binding-selection options for the bindings M8 adds.
+- **Shared and static library builds for C/C++/Rust hosts**: `safec build` currently only targets executables rooted at `main`; there is no `--emit-lib=static|shared` mode, no exported-root reachability from `pub extern "C" fn`, no default hidden symbol visibility / `SC_EXPORT` macro to prevent internal symbol collisions across `.so` boundaries, and no `--emit-header=PATH` C/C++ header generator.
 
 ## Goal
 
@@ -23,6 +24,7 @@ At the end of M8:
 2. `safec build` over a multi-unit program (generics instantiated in several units, a wrapper library through `-I`) re-checks coherence from the interfaces, rejects incompatible thread × GC pairs, and links exactly the bindings the program uses (selected ∩ used, M6's `link_set.c` with M8's capability map).
 3. libsafec ships the `posix` and `c11` thread bindings, the Boehm GC adapter, the `none` stubs, the `core-math` math binding (CORE-MATH ports, correctly rounded, f64 and f32), the exact operations and the `system` forwarders, one function per object file, tested under ASan/UBSan (TSan for threads).
 4. The freestanding suite builds hook-only examples with user-defined `sc_platform_trap`/`sc_platform_abort`, `libsc_mem.a` and no libc, and the generated C for `arm32-none` passes a syntax check.
+5. `safec build --emit-lib=static|shared [--emit-header=PATH]` builds C-ABI static (`.a`) and shared (`.so`) libraries rooted at `pub extern "C" fn` (with full link checks, `linked = selected ∩ used`, lazy-init-compatible bindings, hidden internal visibility, and a C/C++-compatible generated header), verified by linking and calling from C and C++ hosts (and Rust-compatible `extern "C"` ABI).
 
 ## Non-goals
 
@@ -76,10 +78,18 @@ Each is yes/no checkable. Suites are directories under `compiler/tests/`.
 27. **`system` math binding** (`runtime/math/system`): generated one-function forwarders `sc_math_NAME` → `NAME` (compiled with `-fno-builtin`); a test checks they agree bit for bit with libm.
 28. **Freestanding.** With `hosted = false` (M6's freestanding link), generated C plus the linked libsafec members of the freestanding examples reference no libc symbol (`nm -u` check), a build without `sc_platform_trap` fails with E406 naming the hook (M6's `ldmsg.c`), and the user hook receives the whole Q160 trap line.
 
+### Shared and static library emission (C / C++ / Rust FFI)
+
+29. **Library build modes.** `safec build --emit-lib=static|shared -o OUT` builds a static archive (`.a`, via `ar rcs` over the compiled unit objects, generated `sc_program_init` object, and linked runtime archive members or documented companion archives) or a shared library (`.so`, compiled with `-fPIC -fvisibility=hidden` and linked with `-shared`) without requiring `main`. `--emit-lib` is recorded in `Options` (M8's driver task `f02`).
+30. **Exported-root reachability.** When `--emit-lib` is set, M6's `link_set.c` takes all `pub extern "C" fn` declarations recorded in `@cexports` of the root unit(s) as the reachability roots (instead of `main`), runs every program link check (`cnames`, `prelude`, `coherence`, `pairs`, `proofdeps`, `gate`), computes `linked = selected ∩ used`, and generates `sc_program_init` for that linked set. A library unit with zero `pub extern "C" fn` exports under `--emit-lib` is a clear diagnostic error.
+31. **Symbol visibility and `SC_EXPORT`.** Generated C defines `SC_EXPORT` (`__attribute__((visibility("default")))` on GCC/Clang ELF/Mach-O, `__declspec(dllexport)` on Windows/MSVC, empty otherwise) and annotates every `pub extern "C" fn` definition and `sc_program_init` with `SC_EXPORT`. Under `--emit-lib=shared`, both generated unit `.c` files and PIC runtime archives (`build/rt/pic/libsc_*.a`, compiled with `-fPIC -fvisibility=hidden`) hide all internal `sc_*` and `libsafec` symbols; `nm -D --defined-only` on the resulting `.so` exports **only** the `pub extern "C" fn` symbols and `sc_program_init`.
+32. **C/C++ header generation (`--emit-header=PATH`).** Emits a self-contained, deterministic C99 header guarded by `#ifndef`/`#define` and `#ifdef __cplusplus extern "C" { #endif`, including `<stdint.h>`, `<stdbool.h>`, `<stddef.h>`, all C-ABI `struct`/underlying-typed `enum` definitions referenced by `pub extern "C" fn` signatures (in topological dependency order), every `pub extern "C" fn` prototype, and `void sc_program_init(int argc, char **argv);`. Compatible with C99, C++ (`extern "C"`), and Rust `bindgen`.
+33. **C-hosted lazy init & FFI tests.** End-to-end tests in `tests/link/lib/` build a SafeC `.so` and `.a` with `--emit-header`, link and call them from (a) a C host calling `sc_program_init`, (b) a C host *not* calling `sc_program_init` (verifying lazy init of bindings on first use per `spec/bindings.md` §1.7), and (c) a C++ host (`g++`/`clang++` when present, skipped cleanly otherwise) including the generated header.
+
 ### Conformance
 
-29. Suites `tests/link/` (multi-unit `ok_`, E214 `err_`, link `err_`), `tests/runtime/` (binding tests), `tests/freestanding/` pass in `make -C compiler test`. Rows Q148, Q158, Q171, Q172 and the link parts of Q144/Q176 are named by `// q:` tags; `tests/qrows.d/m8.txt` lists `Qn due M8` for them (task i20), and `make qcheck STRICT=1 DUE=M8` passes.
-30. `make -C compiler test` is green after every stage; runtime tests run under ASan+UBSan, thread tests also under TSan.
+34. Suites `tests/link/` (multi-unit `ok_`, E214 `err_`, link `err_`, shared/static library `lib/`), `tests/runtime/` (binding tests), `tests/freestanding/` pass in `make -C compiler test`. Rows Q148, Q158, Q171, Q172 and the link parts of Q144/Q176 are named by `// q:` tags; `tests/qrows.d/m8.txt` lists `Qn due M8` for them (task i20), and `make qcheck STRICT=1 DUE=M8` passes.
+35. `make -C compiler test` is green after every stage; runtime tests run under ASan+UBSan, thread tests also under TSan.
 
 ## Design / Approach
 
@@ -173,6 +183,8 @@ const BindDesc *bindtab_none_stubs(void);                       /* libsc_os_none
 
 **`src/driver/lchk_pairs.c`**: `int lchk_pairs(LinkCtx *c);` (row `pairs` of `link_checks[]`).
 
+**`src/driver/hdr_emit.h` / `hdr_emit.c`**: `int hdr_emit_write(const LinkCtx *c, const char *out_path, Diags *d);` (emits deterministic C99/C++-guarded header for all `pub extern "C" fn` exports and their C-ABI struct/enum types).
+
 **Runtime internals**: `runtime/thread/common/tcb.h`, `impl.h`, `prim.h` (as designed: `sc_tcb`, `tcb_self`, `tcb_cancelled`, `tcb_budget_ms`, `tcb_cancel`, `tcb_wait`; `prim_thread_start/join`, `prim_mu_*`, `prim_cv_*` with `timedwait(cv, mu, abs_ms)`, `prim_now_ms`, `prim_tls_get/set`), `runtime/thread/{posix,c11}/{prim_types.h,safec_thread_conf.h}`, `runtime/math/core/core_priv.h`, `runtime/math/names.def`.
 
 ### Edits of other milestones' files (one dedicated task each)
@@ -181,12 +193,14 @@ const BindDesc *bindtab_none_stubs(void);                       /* libsc_os_none
 |---|---|---|
 | `src/driver/sumry.h`, `sumry.c` (M6) | g03 | `summary_use_at(Summary*, Cap, Pos)`, `summary_call_at(Summary*, const char *callee, Pos)`; `typedef uint32_t (*IntrinCapFn)(uint16_t)` + `summary_set_intrin_fn`; read accessors `summary_nfn`, `summary_fn_name`, `summary_fn_own`, `summary_fn_nedges`, `summary_fn_edge`, `summary_fn_set_closed`; the `@fnsum` record gains the closed set |
 | `src/lower/sumry_note.c` (M6) | g03 | pass the SIR origin position; call the intrinsic hook for `CL_INTRINSIC` callees |
-| `src/driver/options.h`/`options.c`/`pipeline.c` (M0c) | f02 | M8's single driver task: `Options` M8 section, rows `--gc-binding --thread-binding --os-binding --math-binding --check-target`, Stage row `caps` → `caps_install` |
+| `src/driver/options.h`/`options.c`/`pipeline.c` (M0c) | f02 | M8's single driver task: `Options` M8 section, rows `--gc-binding --thread-binding --os-binding --math-binding --check-target --emit-lib --emit-header`, Stage row `caps` → `caps_install` |
 | `src/driver/target_caps.c` (M6) | f04 | capability rows for `posix`, `c11`, `boehm`, `core-math`, `system` |
 | `src/sema/tcfg.c` (M2), `targets/*.target` (M6) | f05 | verify `core-math|system` and default `core-math` (edit only if stale `fdlibm` remains) |
 | `src/driver/lchk_coh.c` (M6 stub) | h03 | fill program check 1 |
 | `src/driver/link_checks.c` (M6) | h04 | add the `pairs` row |
-| `src/driver/link_run.c` (M6) | h11 | archives, libs and pins from `bindtab`; `none` stubs for unselected families |
+| `src/driver/link_run.c` (M6) | h11, j03 | archives, libs and pins from `bindtab`; `none` stubs for unselected families; `--emit-lib=static|shared` (`ar rcs` / `-fPIC -fvisibility=hidden -shared`, PIC runtime archives) |
+| `src/driver/link_set.c` (M6) | j02 | exported-root reachability from `@cexports` (`pub extern "C" fn`) when `--emit-lib` is set |
+| `src/lower/emit_fn.c` (M6) | j01 | emit `SC_EXPORT` macro definition and annotate `pub extern "C" fn` and `sc_program_init` |
 | `src/driver/report.c` (M6) | h12 | per binding: selected, used, linked; pairing note for `PATH` |
 | `runtime/include/safec_gc.h`, `safec_math.h` (M6) | a02, c01 | comments/attributes; add a missing declaration only |
 | `runtime/include/safec_thread.h` (M9.0) | b03 | audit; add only a declaration M9.0 left out |
@@ -216,8 +230,9 @@ const BindDesc *bindtab_none_stubs(void);                       /* libsc_os_none
 | M8g | capability analysis and E214 | M8f, M3e, M4d, M5e, M6c2, M6d2 | – |
 | M8h | link checks (coherence, pairing), binding table in the link, report, multi-unit programs | M8g, M8a, M8b, M8c, M8d, M8e | code batches after M8g; tests need the runtime stages |
 | M8i | freestanding suite, E214 suite, docs, Q rows | M8h, M6e | – |
+| M8j | shared/static library emission (`--emit-lib`, `--emit-header`), `SC_EXPORT` visibility, C/C++/Rust FFI suite | M8h | parallel with M8i |
 
-Order: M8a-scaffold, then {M8a rest, M8b, M8c} beside {M8f, then M8g}; then {M8d, M8e}; M8h after M8g and the runtime stages; M8i last.
+Order: M8a-scaffold, then {M8a rest, M8b, M8c} beside {M8f, then M8g}; then {M8d, M8e}; M8h after M8g and the runtime stages; {M8i, M8j} last.
 
 **Critical path (one line):** M6d2/M5e → M8f → M8g scaffold (summary positions) → M8g code (capclose, capuse) → M8g test → M8h code (coherence, pairs, link_run) → M8h tests → M8i E214 and freestanding suites → review. The runtime stages are off the critical path unless the CORE-MATH gap list is long.
 
@@ -374,7 +389,7 @@ Pool size 3. Widths: scaffold 1, scaffold-2 1, code-1 3, test 3, review 1.
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|
 | f01 | scaffold | CREATE `src/driver/bindtab.h`, `src/caps/caps.h` (Interfaces), `src/caps/caps_install.c` (stub returning 0; M8g fills it) | – | `make -C compiler` |
-| f02 | scaffold-2 | M8's single driver task: EDIT `src/driver/options.h` (M8's marked `Options` section), `options.c` (rows `--gc-binding`, `--thread-binding`, `--os-binding`, `--math-binding` through M2's `tcfg_set` keys; `--check-target FILE` loading the file with M6's `target_load` and printing the result), `pipeline.c` (Stage row `caps` → `caps_install`) | f01 | `make -C compiler && compiler/build/safec --check-target compiler/targets/linux-x86_64.target` |
+| f02 | scaffold-2 | M8's single driver task: EDIT `src/driver/options.h` (M8's marked `Options` section), `options.c` (rows `--gc-binding`, `--thread-binding`, `--os-binding`, `--math-binding` through M2's `tcfg_set` keys; `--check-target FILE` loading the file with M6's `target_load` and printing the result; `--emit-lib=static|shared`; `--emit-header=PATH`), `pipeline.c` (Stage row `caps` → `caps_install`) | f01 | `make -C compiler && compiler/build/safec --check-target compiler/targets/linux-x86_64.target` |
 | f03 | code-1 | CREATE `src/driver/bindtab.c` (rows of R16, `bindtab_none_stubs`) | f01 | `make -C compiler` |
 | f04 | code-1 | EDIT `src/driver/target_caps.c` (M6's; capability rows for thread `posix`, `c11`, GC `boehm`, math `core-math`, `system`, read from the binding conf headers where they exist) | f01 | `make -C compiler` |
 | f05 | code-1 | VERIFY/EDIT `src/sema/tcfg.c` (M2's) and `targets/linux-x86_64.target`, `linux-aarch64.target`, `arm32-none.target` (M6's): ensure math values are `core-math` and `system` (default `core-math`, `fdlibm` rejected per Q187) | – | `make -C compiler` |
@@ -459,6 +474,24 @@ Pool size 3. Widths: scaffold 2, test 15, test-2 1, review 2. (Former tasks i03/
 | i21 | review | run the whole `make -C compiler test`, the runtime sanitizer runs (incl. `test-rt-thread TSAN=1`) and the freestanding suite on a clean tree | i05–i20 | report only |
 | i22 | review | spec compliance sweep against `spec/bindings.md` and `spec/modules-and-tooling.md` §5; list differences for the Open questions | i05–i20 | report only |
 
+### Stage M8j: shared/static library emission and C/C++/Rust FFI
+
+Pool size 3. Widths: scaffold 1, code-1 4, code-2 1, test 4, review 1. Runs in parallel with M8i after M8h.
+
+| id | batch | files | depends on | done when |
+|---|---|---|---|---|
+| j00 | scaffold | CREATE `src/driver/hdr_emit.h`, `tests/link/lib/README` | – | `make -C compiler` |
+| j01 | code-1 | EDIT `src/lower/emit_fn.c` (M6's; emit `SC_EXPORT` macro guard `#if defined(_WIN32)... #elif defined(__GNUC__)...` and annotate `pub extern "C" fn` and `sc_program_init` definitions) | – | `make -C compiler test` |
+| j02 | code-1 | EDIT `src/driver/link_set.c` (M6's; when `--emit-lib` is set, seed reachability from all `pub extern "C" fn` entries in `@cexports` of the root units instead of `main`; error if zero exports) | f02 | `make -C compiler test` |
+| j03 | code-1 | EDIT `src/driver/link_run.c` (M6's; handle `--emit-lib=static` via `ar rcs` and `--emit-lib=shared` via `-fPIC -fvisibility=hidden -shared`, selecting `build/rt/pic/libsc_*.a` PIC runtime archives) and `mk/runtime.mk` (PIC archive rule `$(B)/rt/pic/libsc_*.a` with `-fPIC -fvisibility=hidden`) | f02, h05 | `make -C compiler build` |
+| j04 | code-1 | CREATE `src/driver/hdr_emit.c` (`hdr_emit_write`: deterministic C99/C++-guarded header emitting C-ABI `struct`/underlying-typed `enum` definitions in dependency order, `pub extern "C" fn` prototypes, and `sc_program_init`) | j00 | `make -C compiler` |
+| j05 | code-2 | EDIT `src/driver/cmd_build.c` (M6's; invoke `hdr_emit_write` when `--emit-header=PATH` is passed, after link checks succeed) | j01–j04 | `make -C compiler test` |
+| j06 | test | CREATE `tests/unit/test_hdr_emit.c` (header guard, `extern "C"` C++ wrapper, topological struct ordering, C-ABI primitive/pointer/enum mapping, determinism) | j04 | `make -C compiler test-unit ONLY=test_hdr_emit` |
+| j07 | test | CREATE `tests/link/lib/ok_shared_c.sh` (build SafeC `.so` + `.h` with `--emit-lib=shared --emit-header`; verify `nm -D --defined-only` exports ONLY `pub extern "C" fn` + `sc_program_init` with zero leaked `sc_*` symbols; link & run C host calling `sc_program_init` AND a second C host relying on lazy init) | j05 | `sh compiler/tests/link/lib/ok_shared_c.sh` |
+| j08 | test | CREATE `tests/link/lib/ok_static_c.sh` (build SafeC `.a` + `.h` with `--emit-lib=static --emit-header`; link into C host with `cc`; run and verify output + binding lazy init) | j05 | `sh compiler/tests/link/lib/ok_static_c.sh` |
+| j09 | test | CREATE `tests/link/lib/ok_shared_cxx.sh` (compile a C++ host including the generated `.h` against the SafeC `.so` with `c++`/`g++`/`clang++` when present, skip cleanly if no C++ compiler; also test `err_no_exports` when `--emit-lib` has zero `pub extern "C" fn`) | j05 | `sh compiler/tests/link/lib/ok_shared_cxx.sh` |
+| j10 | review | read; verify symbol visibility, lazy init without `sc_program_init`, and header C99/C++/`bindgen` compatibility | j06–j09 | report only |
+
 ### Totals
 
 | Stage | Tasks | Max width (batch) | Pool |
@@ -472,7 +505,8 @@ Pool size 3. Widths: scaffold 2, test 15, test-2 1, review 2. (Former tasks i03/
 | M8g | 20 | 7 | 4 |
 | M8h | 15 | 7 | 4 |
 | M8i | 20 | 15 | 3 |
-| **M8** | **172** | **23** | up to 5 per run |
+| M8j | 11 | 4 | 3 |
+| **M8** | **183** | **23** | up to 5 per run |
 
 Parallel width of the milestone: after M8a's scaffold, M8a, M8b and M8c run beside M8f/M8g (about 15 workers if the orchestrator allows several pools); M8d and M8e run side by side. CORE-MATH gap tasks (from `SOURCE.md`) are added to M8d/M8e at run time.
 
@@ -488,7 +522,7 @@ These go to `compiler/docs/spec-issues.md` (an orchestrator action).
 6. **User C flags and E409.** Decided (R4-8): `--cc-flag` and `SAFEC_CFLAGS` are M6's.
 7. **Cross compiler for arm32-none.** The preset has no compiler key; `--cc`/`--cc-flag` (M6) carry it.
 8. **Vtables and address-taken items (§1.4).** Taking a function's address counts as using it; applied also to vtable construction for `dyn_*` coercions, which the spec does not mention.
-9. **Reachability roots.** Roots are `main` (and `test` items in test mode); for a library link without `main`, exported `extern "C"` functions are the roots.
+9. **Reachability roots.** Decided: roots are `main` (and `test` items in test mode); for `--emit-lib=static|shared` without `main`, exported `pub extern "C" fn` functions in `@cexports` are the roots (Stage M8j, R30).
 10. **Stub trap line.** Decided: M6's `sc_trap_stub(family, fn)` with the line `FN: trap: binding not selected: FAMILY`.
 11. **Names of the exact math C functions.** `bindings.md` §5.2 names only the transcendentals; `sc_math_` plus the C name is used (`sc_math_round_even`).
 12. **"f32 computed in f32" (`math.md`, Accuracy).** Decided by R4-1: CORE-MATH results are correctly rounded, so each call returns the single IEEE `f32` result whatever the internal precision.
@@ -501,3 +535,4 @@ These go to `compiler/docs/spec-issues.md` (an orchestrator action).
 19. **CORE-MATH coverage at the pinned commit.** Functions missing upstream are listed in `SOURCE.md`; each gets an own implementation task (correctly rounded, or with its error bound stated in the report and in `spec-issues.md`).
 20. **`@defs` dropped.** M6's `@cexports` lists external C names and `lchk_cnames.c` checks them, so M8 writes no `@defs`; M2's registry list and the index should drop the name.
 21. **Deadlines.** Decided (R5-10): lazy; hooks do not fire at expiry; the spec edit records it.
+22. **Dynamic unloading (`dlclose`) & multi-`.so` runtime isolation.** With `-fvisibility=hidden`, two independent SafeC `.so`s loaded into one host process do not collide on internal `sc_*` symbols, but bindings hold process/library-local state (env snapshot, thread slots, optional Boehm GC) with no `atexit`/teardown hook (`spec/bindings.md` §1.7). M8j guarantees safe single-`.so` and multi-`.so` symbol isolation for non-GC libraries; `dlclose` unloading and shared-runtime `libsafec.so` deduplication are deferred post-M8.
