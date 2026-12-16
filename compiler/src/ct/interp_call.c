@@ -24,7 +24,7 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
         *out = NULL;
         return 0;
     }
-    if (ct_frame_push(cx, fn, call))
+    if (ct_frame_push(cx, fn, call, NULL))
         return 1;
     /* The body being interpreted is FN's: `meta.type_of` types its argument
      * with the enclosing function set (tc->fn), and a `return` inside it is
@@ -487,6 +487,12 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
 
     if (p && p->kind == DK_TPARAM)
         return type_arg(cx, e, call, out);
+    if (intrinsic && fn && fn->name) {
+        const char *fnm = intern_str(cx->sema->in, fn->name, NULL);
+
+        if (ct_intrinsic_value_arg(fnm, idx, ct_rest_is(p)))
+            return eval_arg(cx, e, out);
+    }
     cat = param_cat(cx->sema, p);
     /* A user `comptime fn`'s `token` parameter takes the build-time rule
        (syntax_arg); an intrinsic's keeps the strict tok_arg rule, because its

@@ -970,6 +970,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                 call.nargs = n;
                 call.pos = e->pos;
                 call.def = e->a->def;
+                call.node = e->ast;
                 {
                     CtVal *r = ctv_new(cx, CV_VOID);
 

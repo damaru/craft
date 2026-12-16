@@ -124,6 +124,7 @@ int ct_const_intrinsic(CtCtx *cx, HirDef *d, const CtVal **out) {
     call.nargs = 0;
     call.pos = d->pos;
     call.def = d;
+    call.node = NULL;
     r = ctv_new(cx, CV_VOID);
     if (in->fn(cx, &call, r))
         return -1;
