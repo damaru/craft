@@ -619,7 +619,6 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     bool ok = true;
     Pos at;
 
-    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op_call entered\n");
     if (!g || !tc || !e || !e->a)
         return NULL;
     callee = e->a;
@@ -628,7 +627,6 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
        (HX_QUAL whose definition is the DK_REQ_OP). */
     if (callee->kind == HX_QUAL && callee->def && callee->def->kind == DK_REQ_OP) {
         base = callee->def->parent;
-        callee = callee;              /* name from the definition below */
     } else if (callee->kind == HX_MEMBER) {
         base = callee->a ? callee->a->def : NULL;
     } else {
@@ -644,7 +642,6 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     if (!rid)
         rid = req_by_decl(g, base);
     r = rid ? req_get(g, rid) : NULL;
-    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op rid=%u r=%p nops=%u\n", (unsigned)rid, (const void*)r, r?(unsigned)r->nops:0u);
     if (!r)
         return NULL;
     {
@@ -656,7 +653,6 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
         op = &r->ops[oi];
     }
     ft = op->sig;
-    if (getenv("SC_DBG")) fprintf(stderr, "DBG req_op op sig=%p\n", (const void*)ft);
     if (!ft || ft->kind != TY_FN)
         return NULL;
     at = e->pos;
