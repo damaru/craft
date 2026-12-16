@@ -10,6 +10,7 @@
 
 #include "diag.h"
 #include "inject.h"
+#include "driver/paths.h"
 #include "options.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
@@ -114,6 +115,7 @@ static void dump_layout_checks(Sema *sema, const HirUnit *u, const TargetCfg *tc
 int cmd_check(Session *s) {
     SemaOpts so;
     TargetCfg tcfg;
+    Paths paths;
     Sema *sema;
     HirUnit *u;
     int rc;
@@ -153,11 +155,13 @@ int cmd_check(Session *s) {
             return 2;
         }
     }
+    (void)paths_find(s->opt->argv0, &paths);
     so = (SemaOpts){ 0 };
     so.json = s->opt->json;
     so.incdirs = s->opt->incdirs;
     so.nincdirs = (uint32_t)s->opt->nincdirs;
-    so.std_dir = s->opt->std_dir;
+    so.std_dir = (s->opt->std_dir && s->opt->std_dir[0]) ? s->opt->std_dir
+                                                         : paths.std_dir;
     so.out_dir = s->opt->sci_dir;
     so.fuel = s->opt->fuel;
     so.ct_eval_depth = (uint32_t)s->opt->ct_eval_depth;
@@ -172,10 +176,14 @@ int cmd_check(Session *s) {
        hashed into every interface, and a field set in one command but not
        the other judges the same source against a different hash (ISS-130
        item 6). */
-    if (cmd_target_cfg(s->opt, &tcfg) != 0)
+    if (cmd_target_cfg(s->opt, &tcfg) != 0) {
+        paths_free(&paths);
         return 2;
-    if (cmd_cc_flags_check(s, &tcfg) != 0)
+    }
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        paths_free(&paths);
         return 2;
+    }
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);
@@ -191,6 +199,7 @@ int cmd_check(Session *s) {
         diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
         fprintf(stderr, "safec: error: cannot read %s\n", s->opt->files[0]);
         sema_free(sema);
+        paths_free(&paths);
         return 2;
     }
     if (s->opt->ninject) {
@@ -206,6 +215,7 @@ int cmd_check(Session *s) {
                     inject_free(&inj[k]);
                 free(inj);
                 sema_free(sema);
+                paths_free(&paths);
                 return 2;
             }
         }
@@ -220,6 +230,7 @@ int cmd_check(Session *s) {
                     inject_free(&inj[k]);
                 free(inj);
                 sema_free(sema);
+                paths_free(&paths);
                 return 2;
             }
             inject_apply(sema->diags, u->file, &inj[i]);
@@ -321,6 +332,7 @@ int cmd_check(Session *s) {
         if (!out) {
             fprintf(stderr, "safec: error: cannot write %s\n", s->opt->dump_hir);
             sema_free(sema);
+            paths_free(&paths);
             return 2;
         }
         if (sema->hooks.dump_hir)
@@ -340,5 +352,6 @@ int cmd_check(Session *s) {
     }
     diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);
+    paths_free(&paths);
     return rc == 0 ? 0 : 1;
 }

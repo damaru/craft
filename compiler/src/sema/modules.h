@@ -17,11 +17,12 @@ typedef struct ModFind { const char *path, *real, *root, *rel; const char **trie
 enum { MOD_ROOT_CC = -1, MOD_ROOT_FILE = 0, MOD_ROOT_INCLUDE = 1, MOD_ROOT_STD = 2 };
 
 /* One search of the root table.  `root_kind` is the root's index (one of the
-   MOD_ROOT_* values) and `rel` the path relative to that root — the name as
-   written, because every root is joined with the written name.  The strings
-   are arena-owned.  A record that keeps the root kind and `rel` can be
-   re-resolved through `modules_search` and reproduces the same file (g03,
-   `stale.c`); `tried` lists the directories that were searched on a miss. */
+   MOD_ROOT_* values) and `rel` the path relative to that root - the name as
+   written, except that the `std/NAME` spelling under the std root is `NAME`
+   relative to std_dir.  The strings are arena-owned.  A record that keeps the
+   root kind and `rel` can be re-resolved through `modules_search` and
+   reproduces the same file (g03, `stale.c`); `tried` lists the directories
+   that were searched on a miss. */
 typedef struct ModSearch {
     const char *path, *real, *root, *rel;
     int root_kind;
