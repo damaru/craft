@@ -1,5 +1,4 @@
-// expect: E505 line 1
-// skip: M4c
+// expect: E505 line 11
 // q: Q156
 // Well-formedness through an alias: `CellOf(T) = Cell(T)` inherits `Cell`'s
 // `where Copy(T)`, so `CellOf(String)` is E505 at the alias use.

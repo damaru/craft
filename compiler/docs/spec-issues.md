@@ -760,3 +760,60 @@ Carries for M5:
   signature checks are skipped for method bindings, including the subsumption
   check; the proposal's §4 method example is therefore accepted without the
   check, and M5 (or a method-binding resolution fix) must compare it.
+
+## SI-048. Trait-object payload argument and the trait-object bound list (ISS-309, M4c C08)
+
+`spec/generics.md` §5 writes the trait-object forms `dyn_ref(a, R)`,
+`dyn_mut(a, R)`, `dyn_own(R)` / `dyn_own(R + a)` / `dyn_own(R + Send + Sync +
+a)`.  The parser already admits a *requirement application* as a type
+argument (`R(P)`, grammar `path [ "(" type_arg_list ")" ]`), and M3's
+`TY_DYN` carries type arguments and `test_ty_print.c` prints `Req(i32)`; the
+spec does not say whether a written payload `P` is accepted in a trait-object
+type.  M4c's `ty_ctor_dyn` accepts it: `dyn_ref(a, R)` keeps `TY_DYN`'s type
+arguments empty and `dyn_ref(a, R(P))` stores `[P]` from the written
+requirement application, checks `P` as a written type with
+`wf_note(..., WF_DYN)` (Requirement 15, Q156), and the type is still erased
+for dispatch (coercion and `dyn_vtable` use the payload from the coercion
+source).  `tests/generics/err_e505_wf_dyn_payload_wf.sc` writes the payload
+this way (`Talk(Cell(own(i32)))`) so that the payload's `where` clause is
+observable.
+
+Also unspecified, and chosen by M4c: the three constructors are registered as
+contextual `dyn_ref`/`dyn_mut`/`dyn_own` type constructors in the prelude
+scope (like `vec`/`mask`); a `+ X` bound must be the prelude `Send` or `Sync`
+requirement (any other requirement is E300), while `+ static` is the static
+lifetime bound; a requirement-level `const` parameter or a second lifetime
+bound is rejected (E505 / E300); `dyn_own(R)` without a lifetime bound has the
+`static` region in `TY_DYN.rg`; and a bound list (`+ Send`, `+ a`) is accepted
+on all three constructors, not only `dyn_own` (the `DB_SEND`/`DB_SYNC` bits and
+the region live in `TY_DYN` for all kinds).
+
+## SI-049. Trait objects over compiler-satisfied or assumed requirements and the static `dyn_own(R)` obligation (ISS-309, M4c C05/C06)
+
+Two points `spec/generics.md` §5 leaves open:
+
+- `dyn_object_safe` accepts any requirement with one type parameter and
+  receiver-only operations, including the operation-free prelude markers
+  (`dyn_ref(a, Copy)` is accepted at type formation), but `dyn_vtable` builds
+  a `Vtable` only from a satisfaction record (`RES_FOUND`).  A compiler-
+  satisfied requirement (`RES_BUILTIN`) and an abstract payload whose `R(T)`
+  is only an environment assumption (`RES_ASSUMED`) therefore have no vtable
+  and `dyn_coerce` answers `DCO_NO_SAT`.  The spec does not say whether a
+  trait object over a marker or assumed requirement may be formed.
+- `own(T)` -> `dyn_own(R)` requires every lifetime in `T` static (§5), but the
+  `DynOutlives` record M4 keeps for M5 (`reqs.h`/`generics.h`,
+  `gen_dyn_obligations`) is described only for `dyn_own(R + a)`: `dyn_coerce`
+  records an obligation when the object has a named lifetime bound, and none
+  for `dyn_own(R)` (region `static`).  M5's region check of the static case
+  needs either that obligation with a `static` bound or another hook; this is
+  recorded as MC-1 in `docs/reviews/m4c-dyn.md`.
+
+## SI-050. Written payload versus the coercion source payload (ISS-309, M4c C06)
+
+If a trait object is written with a payload (`dyn_ref(a, R(P))`, SI-048),
+`spec/generics.md` §5 does not say what happens when the coercion source's
+payload type `Q` differs from `P`.  M4c's `dyn_coerce` currently compares only
+the requirement and the access mode (it uses `Q` from the source), so a
+mismatch is accepted; recorded as MC-3 in `docs/reviews/m4c-dyn.md` for the
+decision of M4d's checker (the likely outcome is `DCO_MODE` at the type
+level).

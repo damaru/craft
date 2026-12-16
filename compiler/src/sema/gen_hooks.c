@@ -53,6 +53,11 @@
    installs the same table (idempotent).  `gen_stage.c` installs the SatHost
    itself, right after this returns true. */
 
+/* M4c C08: the strong dyn_* type-constructor hook (dynobj_ctor.c).  It is
+   declared here, not in dynobj.h (the interface of generics.md §5's data),
+   because only this table needs its address. */
+extern const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t);
+
 /* ---- small helpers ---- */
 
 static const char *sym_of(const Tc *tc, Sym s) {
@@ -610,7 +615,7 @@ bool gen_hooks_install(GenCtx *g) {
     h->self = g;
     h->check_item = hooks_check_item;
     h->call = hooks_call;
-    h->ctor_dyn = NULL;               /* dynobj_ctor.c (D08, M4c) when it lands */
+    h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, M4c) */
     h->param_use = gen_param_use;     /* op_lookup.c (B09); see the fallback below */
     tc_set_gen_hooks(tc, h);
     return true;

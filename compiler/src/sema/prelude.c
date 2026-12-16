@@ -74,9 +74,13 @@ HirDef *prelude_prim(Sema *s, Sym name) {
             scope_declare(sc, d);
             return d;
         }
-    /* Q202: contextual type constructors, never ordinary names in a scope. */
+    /* Q202: contextual type constructors, never ordinary names in a scope.
+       M4c: the three trait-object constructors are contextual too; ty_ctor.c
+       routes a DK_CTOR named `dyn_*` to M4's ctor_dyn hook (dynobj_ctor.c). */
     if (strcmp(n, "vec") == 0 || strcmp(n, "mask") == 0 ||
-        strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0) {
+        strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0 ||
+        strcmp(n, "dyn_ref") == 0 || strcmp(n, "dyn_mut") == 0 ||
+        strcmp(n, "dyn_own") == 0) {
         d = hdef_new(s, DK_CTOR, name, (Pos){ 0, 0 }, NULL);
         d->flags |= DF_PRELUDE;
         scope_declare(sc, d);
