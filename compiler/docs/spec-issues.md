@@ -259,8 +259,9 @@ locals. Primitive scalar type names (`i8`..`u64`, `isize`, `usize`, `f32`,
 `str`/`vec` and other prelude names may be shadowed. Shadowing an own-unit
 item, a module qualifier, an unqualified import or an enclosing local is
 still E201, and an own item colliding with a name an unqualified import
-makes visible is still E201. The `spec/` text is not edited here; the
-proposal records the reading for a spec amendment.
+makes visible is still E201. Spec amended under ISS-685: `spec/language.md`
+§6.2 (new shadowing bullet and the Q128 namespace bullet), §13.1 (prelude
+names and the task-names bullet) and the Q128 row record this reading.
 
 Open: none for the compiler reading. `prelude.<name>` qualification for a
 shadowed prelude item is proposal text only and is not implemented.
