@@ -698,3 +698,22 @@ expansion (origin chain / frame call node, Q153).
 Open: `meta.embed`/`embed_str` still do not lower at build when their value
 is materialised as a static aggregate (the H1/M5 gap recorded in
 `compiler/docs/stdlib.md`).
+
+
+## SI-046. `Plain(T)` placement and flags (ISS-682)
+
+`spec/proposals/generic-union-definition-site-checking.md` asks for the
+`Plain(T)` prelude requirement to be declared "alongside `Copy`/`Zeroable`/
+`Send`/`Sync`" in `prelude/reqs.sc`/`laws.sc`.  In the current tree the
+operation-free marker requirements (`Copy`, `Zeroable`, `Integer`, `Send`,
+`Sync`, `AtomicValue`) are declared in `compiler/prelude/core.sc`; `reqs.sc`
+holds only the requirements with operations.  `Plain` is therefore declared
+in `prelude/core.sc` as `pub requirement Plain(T: type) where Copy(T) { }`
+with `RQ_COMPILER_ONLY` (compiler-owned domain: user `satisfy Plain` is
+E506, unlike `Send`/`Sync`, which admit `unsafe satisfy`), and answered by
+`req_builtin`/`req_builtin_domain` through `wf_union_field_violation` (the
+same predicate as the untagged-union field rules) plus `ty_is_plain` for
+the level-0 host and `PQ_PLAIN` for the ParamOracle.  No semantic conflict
+with the proposal; only the file location and the `where Copy(T)`
+prerequisite (which the proposal's "equivalent" definition implies) differ
+from its wording.
