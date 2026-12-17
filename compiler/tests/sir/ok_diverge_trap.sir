@@ -4,7 +4,7 @@ fn explicit_trap decl=9348 at=9:169 entry=B0 locals=2 args=0 blocks=1 points=4 f
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
     P0: storage-live _0 @9:169#9348
-    P1: storage-live _1 @9:205#4294967295
+    P1: storage-live _1 @9:205#9353
     P2: assign _1 = box op=5 traced=0 const 1 @9:222#9358
     P3: trap explicit const "boom" @9:235#9361
 end
@@ -14,7 +14,7 @@ fn unreachable_trap decl=9365 at=9:248 entry=B0 locals=2 args=0 blocks=1 points=
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
     P0: storage-live _0 @9:248#9365
-    P1: storage-live _1 @9:287#4294967295
+    P1: storage-live _1 @9:287#9370
     P2: assign _1 = box op=5 traced=0 const 2 @9:304#9375
     P3: trap unreachable - @9:324#9378
 end

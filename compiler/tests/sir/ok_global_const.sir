@@ -19,13 +19,13 @@ fn borrow decl=9364 at=9:255 entry=B0 locals=3 args=0 blocks=1 points=10 flags=-
   loan l0 shared flavor=user place=g0 reserve=- activate=- @9:300#9373
   block B0 first=P0
     P0: storage-live _0 @9:255#9364
-    P1: storage-live _1 @9:286#4294967295
+    P1: storage-live _1 @9:286#9369
     P2: storage-live _2 @9:300#9373
     P3: assign _2 = ref shared g0 loan=l0 @9:300#9373
     P4: assign _1 = use copy _2 @9:300#9373
-    P5: storage-dead _2 @9:300#4294967295
+    P5: storage-dead _2 @9:300#9373
     P6: assign _0 = binary op=1 copy _1.*, copy g1 @9:318#9378
-    P7: storage-dead _1 @9:286#4294967295/e3
+    P7: storage-dead _1 @9:286#9369/e3
     P8: storage-dead _0 @9:255#9364/e3
     P9: return @9:318#9378
 end
@@ -43,8 +43,8 @@ fn main decl=9381 at=9:326 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
     P4: call fn decl=9364 args=() dest=_2 target=B2 activate=() @9:371#9389
   block B2 first=P5
     P5: assign _0 = binary op=1 copy _1, copy _2 @9:363#9387
-    P6: storage-dead _2 @9:371#4294967295/e3
-    P7: storage-dead _1 @9:360#4294967295/e3
+    P6: storage-dead _2 @9:371#9389/e3
+    P7: storage-dead _1 @9:360#9386/e3
     P8: storage-dead _0 @9:326#9381/e3
     P9: return @9:363#9387
 end

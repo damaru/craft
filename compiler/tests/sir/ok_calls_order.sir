@@ -11,7 +11,7 @@ fn bump decl=9352 at=9:306 entry=B0 locals=4 args=2 blocks=1 points=11 flags=-
     P3: storage-live _3 @9:364#9368
     P4: assign _3 = binary op=1 copy _1.*.0, copy _2 @9:364#9368
     P5: assign _1.*.0 = use copy _3 @9:352#9364
-    P6: storage-dead _3 @9:364#4294967295
+    P6: storage-dead _3 @9:364#9368
     P7: storage-dead _2 @9:326#9358
     P8: storage-dead _1 @9:316#9354
     P9: storage-dead _0 @9:306#9352
@@ -63,9 +63,9 @@ fn chain decl=9394 at=9:467 entry=B0 locals=5 args=1 blocks=3 points=15 flags=-
     P7: call fn decl=9385 args=(copy _4) dest=_3 target=B2 activate=() @9:518#9406
   block B2 first=P8
     P8: assign _0 = binary op=1 copy _2, copy _3 @9:512#9404
-    P9: storage-dead _4 @9:521#4294967295/e3
-    P10: storage-dead _3 @9:518#4294967295/e3
-    P11: storage-dead _2 @9:508#4294967295/e3
+    P9: storage-dead _4 @9:521#9408/e3
+    P10: storage-dead _3 @9:518#9406/e3
+    P11: storage-dead _2 @9:508#9402/e3
     P12: storage-dead _1 @9:476#9395/e3
     P13: storage-dead _0 @9:467#9394/e3
     P14: return @9:512#9404
@@ -83,7 +83,7 @@ fn main decl=9411 at=9:530 entry=B0 locals=8 args=0 blocks=7 points=26 flags=-
   loan l0 mut-2phase flavor=recv place=_1 reserve=- activate=- @9:580#9423
   block B0 first=P0
     P0: storage-live _0 @9:530#9411
-    P1: storage-live _1 @9:557#4294967295
+    P1: storage-live _1 @9:557#9416
     P2: assign _1 = agg struct S (const 1) @9:566#9420
     P3: storage-live _2 @9:580#9423
     P4: assign _2 = ref mut-2phase _1 loan=l0 @9:580#9423
@@ -92,9 +92,9 @@ fn main decl=9411 at=9:530 entry=B0 locals=8 args=0 blocks=7 points=26 flags=-
   block B1 first=P7
     P7: call fn decl=9352 args=(move _2, copy _3) dest=- target=B2 activate=(l0) @9:586#9425
   block B2 first=P8
-    P8: storage-dead _3 @9:591#4294967295
-    P9: storage-dead _2 @9:580#4294967295
-    P10: storage-live _4 @9:607#4294967295
+    P8: storage-dead _3 @9:591#9427
+    P9: storage-dead _2 @9:580#9423
+    P10: storage-live _4 @9:607#9432
     P11: storage-live _5 @9:624#9438
     P12: call fn decl=9385 args=(const 3) dest=_5 target=B3 activate=() @9:624#9438
   block B3 first=P13
@@ -103,15 +103,15 @@ fn main decl=9411 at=9:530 entry=B0 locals=8 args=0 blocks=7 points=26 flags=-
   block B4 first=P15
     P15: call fn decl=9371 args=(copy _5, copy _6) dest=_4 target=B5 activate=() @9:619#9436
   block B5 first=P16
-    P16: storage-dead _6 @9:633#4294967295
-    P17: storage-dead _5 @9:624#4294967295
+    P16: storage-dead _6 @9:633#9441
+    P17: storage-dead _5 @9:624#9438
     P18: storage-live _7 @9:655#9445
     P19: call fn decl=9394 args=(copy _4) dest=_7 target=B6 activate=() @9:655#9445
   block B6 first=P20
     P20: assign _0 = binary op=1 copy _7, copy _1.0 @9:659#9447
-    P21: storage-dead _7 @9:655#4294967295/e3
-    P22: storage-dead _4 @9:607#4294967295/e3
-    P23: storage-dead _1 @9:557#4294967295/e3
+    P21: storage-dead _7 @9:655#9445/e3
+    P22: storage-dead _4 @9:607#9432/e3
+    P23: storage-dead _1 @9:557#9416/e3
     P24: storage-dead _0 @9:530#9411/e3
     P25: return @9:659#9447
 end

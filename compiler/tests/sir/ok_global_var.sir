@@ -49,8 +49,8 @@ fn main decl=9383 at=9:360 entry=B0 locals=3 args=0 blocks=4 points=11 flags=-
     P5: call fn decl=9371 args=() dest=_2 target=B3 activate=() @9:416#9394
   block B3 first=P6
     P6: assign _0 = binary op=1 copy _1, copy _2 @9:410#9392
-    P7: storage-dead _2 @9:416#4294967295/e3
-    P8: storage-dead _1 @9:407#4294967295/e3
+    P7: storage-dead _2 @9:416#9394/e3
+    P8: storage-dead _1 @9:407#9391/e3
     P9: storage-dead _0 @9:360#9383/e3
     P10: return @9:410#9392
 end
