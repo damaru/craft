@@ -358,13 +358,13 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
        keyed by the declaration name; builtin.c owns the check. */
     if (item && def && def->unit && def->unit->provided &&
         builtin_lookup(def->name)) {
-        e->a->ty = sig_of(tc, def);
+        e->a->ty = sema_sig_of(tc, def);
         return check_builtin_call(tc, e, ex);
     }
 
     if (item) {
         gen = generic_fn(def);
-        ct = gen ? sig_of(tc, def) : sig_callee(tc, def, e->a->pos);
+        ct = gen ? sema_sig_of(tc, def) : sig_callee(tc, def, e->a->pos);
         diverges = (def->flags & DF_DIVERGES) != 0 || prelude_diverges(tc, def);
     } else {
         ct = check_expr(tc, e->a, NULL);

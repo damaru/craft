@@ -223,7 +223,7 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
     uint32_t i;
     char why[160];
 
-    ft = sig_of(tc, def);
+    ft = sema_sig_of(tc, def);
     if (!ft || ft->kind != TY_FN)
         return NULL;
     /* A recursive call (the body being checked is the callee) or a recursive
@@ -246,7 +246,7 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
         return NULL;
     /* Generalisation rewrote the signature to TY_PARAM(owner = def): read it
        again and instantiate each parameter with a fresh variable. */
-    ft = sig_of(tc, def);
+    ft = sema_sig_of(tc, def);
     if (!ft || ft->kind != TY_FN)
         return NULL;
     subst_init(&sb, g->ar);
@@ -423,7 +423,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     gen = gen_of(g, genh_decl(def));
     if (!gen || gen->nparams == 0)
         return NULL;
-    ft = sig_of(tc, def);
+    ft = sema_sig_of(tc, def);
     if (!ft || ft->kind != TY_FN)
         return NULL;
 
@@ -630,7 +630,7 @@ static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
         def = (e->a && (e->a->kind == HX_QUAL || e->a->kind == HX_DEF)) ? e->a->def : NULL;
     if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
         return NULL;
-    sig = sig_of(tc, (HirDef *)def);
+    sig = sema_sig_of(tc, (HirDef *)def);
     if (!sig || (sig->flags & TF_HAS_ERR))
         return e->ty = ty_err(tc->tctx);
     gen = gen_of(g, genh_decl(def));

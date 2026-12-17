@@ -501,7 +501,7 @@ static const Type *item_run(Tc *tc, HirDef *it) {
         return it->ty;
     default:
         if (fn_kind(it->kind))
-            return sig_of(tc, it);
+            return sema_sig_of(tc, it);
         return it->ty;
     }
 }
@@ -525,7 +525,7 @@ int tc_item_type(Sema *s, HirDef *it) {
     if (fresh)
         (void)item_run(tc, it);
     /* MD-1: a generic item referenced from an earlier body already has its
-       signature (`it->ty`) filled by sig_of, so the item-type pass is not
+       signature (`it->ty`) filled by sema_sig_of, so the item-type pass is not
        fresh when it reaches it; the generics hook still owns checking its
        body once.  A demand retry re-enters item_type for the same item, so
        skip the hook when this item already went through it here. */

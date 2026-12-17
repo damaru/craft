@@ -531,7 +531,7 @@ static uint32_t body_check_call(GenCtx *g, const Env *e, const HirExpr *x, Tc *t
     gen = gen_of(g, genh_decl(def));
     if (!gen || !gen->nparams)
         return 0;
-    ft = sig_of(tc, (HirDef *)(void *)def);
+    ft = sema_sig_of(tc, (HirDef *)(void *)def);
     if (!ft || ft->kind != TY_FN)
         return 0;
     start = def->kind == DK_METHOD && x->list.n > 0 ? 1 : 0;

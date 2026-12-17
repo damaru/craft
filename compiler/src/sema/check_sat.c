@@ -578,7 +578,7 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
         }
         return 1;
     }
-    fsig = fd->ty ? fd->ty : sig_of(tc, (HirDef *)fd);
+    fsig = fd->ty ? fd->ty : sema_sig_of(tc, (HirDef *)fd);
     if (ty_bad(fsig) || ty_bad(op_sig))
         return 0;                      /* an earlier error already reported the type */
     npk = fn_pk(g, fd, &pk);

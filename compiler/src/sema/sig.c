@@ -93,7 +93,7 @@ static const char *plain_hint(const Type *t) {
     }
 }
 
-const Type *sig_of(Tc *tc, HirDef *fn) {
+const Type *sema_sig_of(Tc *tc, HirDef *fn) {
     const Type **pt;
     const Type *ret;
     TypeofCx cx;
@@ -191,7 +191,7 @@ const Type *sig_demand(Tc *tc, HirDef *fn, Pos at) {
         return NULL;
     if (demand(tc->sema, fn, NEED_SIG, at) != 0)
         return ty_err(tc->tctx);
-    return sig_of(tc, fn);
+    return sema_sig_of(tc, fn);
 }
 
 static bool ty_has_scheme(const Type *t) {
