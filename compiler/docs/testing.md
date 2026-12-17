@@ -287,6 +287,7 @@ mode    safec invocation for FILE                                ok_ means
 parse   safec --json --parse-only FILE                           exit 0, no error/warning beyond // warn:
 check   safec --json check FILE                                  same
 typeck  safec --json check FILE (no --stop-after, so M3 runs)    same
+borrowck safec --json check FILE (through M5's borrowck row)     same
 compile safec --json build FILE --emit-only --emit-c             same, and the generated C
         --build-dir TMP/c                                       compiles with $CC -std=c11
                                                                 -Wall -Wextra -pedantic
@@ -295,9 +296,11 @@ compile safec --json build FILE --emit-only --emit-c             same, and the g
 run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; exit = // exit: (default 0); stdout = // run: lines
 ```
 
-- The `parse`, `check` and `typeck` spellings come from M1/M2/M3; `typeck` is
-  `check` without `--stop-after`, kept as its own name so a test can say which
-  stage it is about.
+- The `parse`, `check`, `typeck` and `borrowck` spellings come from
+  M1/M2/M3/M5; `typeck` is `check` without `--stop-after`, and `borrowck` is
+  the same `safec --check` invocation run through every Stage row (including
+  M5's `borrowck` row after M4's `generics`). Keeping them as separate names
+  lets a test say which stage it is about.
 - `compile` asks `build` for the C, not `compile`: `safec compile` writes the
   unit's `.sci` interface for other units (`cmd_compile.c`) and never emits C,
   so the older `compile FILE -o OUT` spelling produced no file and the C
@@ -315,6 +318,10 @@ run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; ex
 - `// dump: KIND` (§13) changes the invocation: the runner runs
   `safec --dump-KIND FILE` (no `--json`) and compares stdout to the golden
   (§13). `mode_exec` writes the dump text to `TMP/c.out` in place of NDJSON.
+  M5's dumps are checker dumps and run the `check` command explicitly:
+  `dump: sir` -> `safec check --dump-sir FILE`, `dump: drops` ->
+  `safec check --explain-drops FILE`, `dump: facts` ->
+  `safec check --dump-facts FILE`; `dump: hir` uses `check --dump-hir -`.
 
 **Mode-specific keys.** A mode may read extra keys from the same test header
 — `mode.sh` receives the parsed header (§11). The task that adds a mode
@@ -323,9 +330,10 @@ declares its keys in this document (for example, the `proof` mode's
 `qcheck` unknown-key warning (§8). A mode key that is not declared here is a
 documentation bug: the declaring task must add it.
 
-**Mode ownership.** M1 adds `parse`; M2 adds `check` and `script`; M6 adds
-`compile` and `run`; M7 adds `proof` and `judge`; M10 adds `testmode`. One
-designated task per milestone edits `tests/lib/mode.sh` and this document.
+**Mode ownership.** M1 adds `parse`; M2 adds `check` and `script`; M5 adds
+`borrowck`; M6 adds `compile` and `run`; M7 adds `proof` and `judge`; M10
+adds `testmode`. One designated task per milestone edits
+`tests/lib/mode.sh` and this document.
 The runner scripts `run.sh`, `one.sh`, `check.sh`, `hdr.awk` and `diags.awk`
 are not edited after M0.
 
@@ -419,12 +427,16 @@ runs it writes the `fake-diag` NDJSON records to stdout and exits with
 
 ## 13. Golden files
 
-A test with `// dump: KIND` compares the stdout of
-`safec --dump-KIND FILE` (no `--json`, §9) to the golden file `NAME.KIND`
-next to the test (for a directory test, `main.KIND` inside the test
-directory). With `--update` (§2), the runner rewrites the golden from the
-actual output instead of comparing. A test with `// skip: REASON` is counted
-as skipped and is never run, golden comparison included.
+A test with `// dump: KIND` compares the stdout of the dump invocation of
+§9 (by default `safec --dump-KIND FILE`, no `--json`) to the golden file
+`NAME.KIND` next to the test (for a directory test, `main.KIND` inside the
+test directory). The checker dumps of §9 use their own flags (`sir` ->
+`--dump-sir`, `drops` -> `--explain-drops`, `facts` -> `--dump-facts`, and
+`hir` -> `check --dump-hir -`); the golden names are still `NAME.sir`,
+`NAME.drops`, `NAME.facts`, `NAME.hir`. With `--update` (§2), the runner
+rewrites the golden from the actual output instead of comparing. A test with
+`// skip: REASON` is counted as skipped and is never run, golden comparison
+included.
 
 ## 14. Q-rows
 

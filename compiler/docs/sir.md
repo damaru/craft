@@ -1,19 +1,784 @@
 # SIR (SafeC intermediate representation)
 
-Status: placeholder
+Status: specification (milestone M5)
 Owner: M5 (SIR and the borrow checker)
 
-SIR sits between the typed core and the generated C: it is the form the
-borrow checker runs on and the form later passes report against.
+SIR sits between the typed core/HIR of M2-M4 and the C emitter of M6. It is
+the form the borrow checker and the unsafe-boundary check run on, the form
+`--dump-sir`, `--explain-drops` and `--dump-facts` report, and the form M6
+emits (with drops already elaborated, invariants I1-I7 below).
 
-What the spec already fixes:
+Normative sources for what SIR has to preserve:
 
-- `spec/borrow-checker.md` (ownership, moves, borrows, lifetimes and the
-  checker's rules) is normative for what SIR must preserve.
-- `spec/rules.md` §D.3 states the core/SIR obligations the checker depends
-  on (laws, contracts, satisfactions).
-- `spec/language.md` §12 (`unsafe`) and §14.4 (run-time traps) bound what
-  may remain explicit in SIR.
+- `spec/borrow-checker.md` §10 (ownership, moves, borrows, lifetimes, the
+  checker's rules).
+- `spec/memory.md` §1, §2a, §2b (owners, borrows, GC, arenas).
+- `spec/language.md` §4.2, §6.4, §6.7, §7.1, §7.2, §7.5, §7.6, §8.2,
+  §8.4-§8.9, §9.3, §9.5, §9.8, §10-§12, §14.4, §15.2, and Annex A.
+- `spec/control-flow.md` §1-§3 (scopes, exits, loops, `defer`).
+- `spec/concurrency.md` §3 (scopes, tasks, Send/Sync).
+- `spec/rules.md` §C.3a, §D.1, §D.3 (facts for M7, core obligations).
+- `spec/generics.md` §2, §5 (generic bodies, trait objects, dyn outlives).
 
-M5 states the SIR node set, the invariants, and the dump form used by
-`--dump-sir` tests. This file is replaced by that text.
+This file is the definition of the SIR node set, its invariants, the
+ownership dataflow and drop elaboration, the diagnostic classification, and
+the dump formats. The region-inference section is reserved for `c31`; see
+"Region inference" below.
+
+## Position in the pipeline
+
+```
+typed HIR (M2-M4) --sir_build_fn--> SirBody (raw: unconditional drops)
+   verify
+   diverge_run   reachability, unreachable_code lint, E019
+   moves_run     ownership dataflow, E002/E012              -> OwnInfo
+   elab_run      static drops at joins; delete no-op drops; renumber points
+   verify
+   regions_run   region vars, liveness, constraints, solve, loan scope
+   conflict_run  access vs loans, escape/universal checks, E001/E003/E010/E014/E017
+   unsafe_run    E400 E401 E407
+   sendsync_run  E304 (IN_TASK_START, top-level const)
+   gcroots_run   E012 E013 E320
+   registered    passes added with check_register_pass (none in M5)
+   facts_build   BodyFacts for M7
+   (dump_sir / explain_drops / facts_dump)
+```
+
+The driver's `borrowck` Stage row runs after M4's `generics` row, so the
+requirement tables, generics context and Send/Sync hook are installed. One
+function body is one `check_fn` call. Closure bodies are children of their
+parent body and are checked recursively, with the parent's loans visible
+through the upvar types. Ownership errors do not stop the borrow pass (a
+single body can report E001 and E002 together); build errors do. Duplicate
+E002 diagnostics for one `(local, move site)` pair are suppressed.
+
+`check_unit` fills a `SirUnit` (top-level bodies plus their `BodyFacts`).
+`DK_TEST` bodies are built and checked only when `HirUnit.test_mode` is set.
+`sir_build_body` lowers one body without the borrow passes (build, verify,
+`moves_run`, `elab_run`; diagnostics suppressed) for imported generic bodies
+that M6 instantiates.
+
+SIR is a CFG of basic blocks over places and operands, with explicit storage,
+drop, `defer`, loan and trap/divergence semantics. SIR is generic: types are
+M3 `Type *` values seen through `TyView`; regions do not appear in SIR but in
+the checker's side tables (`src/check/region.h`). There are no fixed
+per-function limits (unlike the prototype's 64 symbols per function).
+
+## Types and locals
+
+SIR sees types only through the `TyView` vtable (`src/sir/tyview.h`), so the
+type layer and the checker are separated; only `tyview_real.c` reads M3/M4
+headers. `SirTy` is an opaque type handle. The `TyView` answers kind
+(`SirTyKind`; `STK_HELD` is `Held(a, T)`, handled as `mut(a, T)` for slots,
+variance and loans), argument/field/variant counts and types, `Copy`,
+`needs_drop`, direct `Drop` satisfaction, `gc_carrying`, `interior_mut`,
+requirement satisfaction (`SirReq`), canonical region slots (`slots`),
+drop-live slots (`drop_slots`) and printing.
+
+Every body has a vector of locals `_0 .. _n-1`:
+
+- `_0` is the return slot. A `return` assigns `_0` and then terminates with
+  `TM_RETURN`; there is no return operand on the terminator.
+- `_1 .. _nargs` are the arguments, in declaration order.
+- The rest are named bindings and compiler temporaries. A temporary is a
+  non-place owner that is borrowed (receiver adjustment, comparison operand,
+  range-index delegation, explicit `&e`/`^e`), or a value materialised where
+  an operand is needed. Temporaries belong to a temp scope: the condition for
+  `if`/`while` (dropped before the block runs), the whole statement for a
+  `match` scrutinee or `for` iterable, otherwise the enclosing statement.
+  There is no `let` extension; a borrow of a temporary that outlives its
+  scope is E010 with a note suggesting a binding (Q140).
+
+Each local declaration carries its type, name, source position, binding HIR
+id, scope kind, and flags computed once by `sir_classify_locals`:
+
+| flag | meaning |
+|---|---|
+| `LF_ARG` | parameter local (`_1 .. _nargs`) |
+| `LF_RET` | return slot `_0` |
+| `LF_VAR` | mutable binding (`var`) |
+| `LF_TEMP` | compiler temporary |
+| `LF_OWNER` | owned value whose ownership is tracked and dropped |
+| `LF_NEEDS_DROP` | type needs a drop in the current view (abstract `T` assumes it unless `Copy`) |
+| `LF_COPY` | type is `Copy` (Q77 list, `pragma(no_copy)`, where-env) |
+| `LF_EXCL_VIEW` | exclusive view (`mut`, `slice_mut`, `dyn_mut`) |
+| `LF_GC_CARRYING` | type contains a GC reference (`ADF_GC_CARRYING`) |
+| `LF_UPVAR` | closure upvar, typed by its capture mode |
+
+Globals referenced by `PB_GLOBAL` places live in `SirBody.globals`:
+`SirGlobal { decl, name, type, is_var, pos }`. A `var` global is never in the
+loan table; a top-level `const` has lifetime `static`.
+
+## Places
+
+A place is a rooted path (`SirPlace`):
+
+```
+base    PB_LOCAL _<i> | PB_GLOBAL g<k>
+proj*   PJ_FIELD idx
+        PJ_INDEX idx (key == SIR_NONE for a run-time index, collapsed to [*])
+        PJ_DEREF
+        PJ_DOWNCAST idx (variant)
+```
+
+- `PJ_FIELD` covers struct fields and tuple elements (index order; the SIR
+  field index is the M3 field index).
+- `PJ_INDEX` carries the index local in `key`; a runtime index collapses to
+  `[*]` in overlap checks so that any two dynamic indices may alias.
+- `PJ_DEREF` is an explicit dereference projection (`*r`, `*p`, `*g`).
+- `PJ_DOWNCAST` narrows an enum place to variant `idx`.
+
+Two places **overlap** iff one is a prefix of the other after runtime indices
+are collapsed to `[*]`. Consequently `s.a` and `s.b` are disjoint, as are
+`a[*].x` and `a[*].y`; `a[0]` and `a[i]` overlap; `s` and `s.a` overlap.
+`place_through_deref` reports the first deref projection and whether the
+dereferenced root is a non-owner pointer (used for loan kills). The helpers
+`place_overlaps`, `sir_place_root`, `sir_place_local`, `sir_place_proj`
+implement these rules (`src/sir/place.c`).
+
+Writes and `self: mut` calls through a `ref`/`dyn_ref` place are E003.
+`const` on an `own(T)` binding is deep: `^p`, `p.f = v` and `self: mut(T)`
+calls through a `const own` are rejected (E003). Packed-struct field borrows,
+`^g` on `gc(T)` and writes to `const` places have the provisional codes in
+the diagnostic table.
+
+## Operands
+
+An operand (`SirOperand`) is one of:
+
+- `SO_COPY place` — copy the value out of a place (requires `Copy`).
+- `SO_MOVE place` — move the value out of a place (only whole owners move;
+  see ownership below).
+- `SO_CONST k` — a constant, with its type.
+
+Two operand flags exist:
+
+- `SOF_DESTRUCT` — a part move inside a consuming by-value destructure, the
+  only place where a field/element part may be moved (see `CONSUME`).
+- `SOF_REBORROW` — an implicit reborrow of an exclusive view passed directly
+  as a call argument (Q77).
+
+## Rvalues
+
+Rvalues (`SirRvalue`) are the right-hand sides of `ST_ASSIGN`:
+
+| kind | fields | meaning |
+|---|---|---|
+| `RV_USE` | `ops[0]` | copy/move/constant of an operand |
+| `RV_REF` | `sub` = `SB_SHARED`/`SB_MUT`/`SB_MUT_2PHASE`, `place`, `loan` | form a borrow loan on `place` (`&p`, `^p`, two-phase `^p`) |
+| `RV_UNARY` | `sub` = operator id, `ops[0]` | unary operator |
+| `RV_BINARY` | `sub` = operator id, `ops[0]`, `ops[1]` | binary operator |
+| `RV_CAST` | `sub` = `SCK_NUMERIC`/`SCK_BORROW_TO_RAW`/`SCK_RAW_TO_BORROW`/`SCK_DYN`/`SCK_OTHER`, `ops[0]` | conversion; borrow-to-raw is an exposure event for M7 |
+| `RV_AGG` | `sub` = `SAG_STRUCT`/`SAG_TUPLE`/`SAG_ARRAY`/`SAG_VARIANT`, `n`, `ops` | aggregate literal; `SAG_VARIANT` includes the discriminant in the first operand slot as the builder defines |
+| `RV_BOX` | `traced`, `ops[0]` | allocation (`box`/`box_zeroed`); `traced` is 1 for a GC-carrying pointee (I3) |
+| `RV_LEN` | `place` | slice/array/str length |
+| `RV_DISCR` | `place` | discriminant read of an enum place |
+| `RV_CLOSURE` | `closure`, `ops` | construct a closure value: operands are the capture temps (borrow captures are `REF` temps formed before it) and by-value captures, all moved; `closure` indexes `SirBody.closures` |
+
+Borrows and loans: `&p` is `SB_SHARED`, `^p` is `SB_MUT` (active at once), and
+the two-phase forms (receiver adjustment `^c`, the `^x` of the `get_mut`/
+`set` desugaring, and the implicit reborrow of an exclusive view argument,
+Q77) are `SB_MUT_2PHASE`: reserved where formed, checked as shared until
+activated at the call terminator that lists the loan in `activate[]`. A
+written `^x` is active at once. `BO_RECV`, `BO_INDEX`, `BO_ARG_REBORROW` and
+`BO_DEREF_CALL` origins map to the loan flavors below; `HK_REQCALL` with
+`RQ_USER_WRITTEN` is a written call and forms no two-phase loan.
+
+Loan flavors (`SirLoanInfo.flavor`): `LV_USER`, `LV_RECV`, `LV_INDEX`,
+`LV_ARG_REBORROW`, `LV_DEREF_CALL`, `LV_CAPTURE`, `LV_TASK_CAPTURE`,
+`LV_GUARD`, `LV_TEMP_BORROW`. Each loan has its place, `two_phase`, origin
+site, and `reserve`/`activate` points computed after the final numbering.
+`&g`/`^g` on a type satisfying `Deref`/`DerefMut` are lowered as calls of
+`deref`/`deref_mut` with the loan on `g` carried by the result lifetime; the
+source cannot be moved, dropped or reassigned while a derived borrow lives
+(Q155).
+
+Evaluation order follows `spec/language.md` §7.5/Q81:
+
+- callee, receiver and its adjustment, arguments left to right, then the
+  call;
+- `p = e`: subexpressions of `p`, then `e`, then any place-forming call
+  (`get_mut`/`set`/`deref_mut`), then the store;
+- compound assignment evaluates the place once;
+- non-place values go into a temp registered in the current temp scope.
+
+## Points and numbering
+
+`SirPt` is a `uint32_t` point id. Each basic block is a sequence of
+statements followed by exactly one terminator. `sir_number` assigns each
+statement and each terminator a `SirPt` consecutively, block by block, and
+records the block's `first` point and the body's `npoints`. Elaboration
+renumbers with `sir_number` after it edits the CFG, so every later pass and
+M7 see the final numbering. Point ids are never reused or sparse in the
+final body.
+
+- A statement's point is the point **before** it executes for state queries.
+- A terminator's point is the point at the end of its block.
+- Regions and loan sets are bitsets over points plus universal end markers.
+- `SIR_NONE` (`0xFFFFFFFFu`) marks an absent id, target, point, local or
+  loan.
+
+`BodyFacts` stores state and loan bitsets at block entries and replays them
+to a point on query; the dump prints the final point ids.
+
+## Statements
+
+Every statement has a `SirStmtKind`, an origin (`SirOrigin`) and an
+`unsafe` flag (`SF_UNSAFE`). The statement kind set is **closed**: later
+milestones add intrinsic rows (`intrin.def`), not statement kinds.
+
+| kind | payload | meaning |
+|---|---|---|
+| `ST_ASSIGN` | `dst`, `rv` | `dst = rv`; assignment to a whole owner reinitialises it |
+| `ST_STORAGE_LIVE` | `place` | storage becomes live for a local/place |
+| `ST_STORAGE_DEAD` | `place` | storage ends; a loan live at the `StorageDead` of its source is E017 |
+| `ST_DROP` | `place`, `dk` | drop of a whole place, with drop kind `dk` |
+| `ST_FREE` | `place` | explicit `free(p)` of an `own` place |
+| `ST_CONSUME` | `place` | end of a by-value destructure: the scrutinee is consumed (moved) |
+| `ST_DEFER_ARM` | `id` | marker that a `defer` body was registered at its source site |
+| `ST_UNSAFE_BEGIN` / `ST_UNSAFE_END` | — | enter/leave an `unsafe` block |
+
+An origin (`SirOrigin`) carries `{ pos, hir, hexpr, defer, edge }`: the
+source position, the M1 `NodeId` of the HIR node's `ast`, the `HirExpr *`
+itself (synthetic M3 nodes share a `NodeId`, so `hexpr` is kept), the defer
+copy id (`SIR_NONE` outside a copied `defer` body), and the exit-edge kind
+for a statement inserted on an edge. Every statement and terminator also has
+an `in_unsafe` bit, set inside `unsafe { ... }`.
+
+Overwriting assignment (Q43): for a needs-drop destination, the old value is
+dropped after the new one is evaluated and before the store. The builder
+emits `ST_DROP DROP_OVERWRITE` then `ST_ASSIGN`; elaboration deletes the drop
+if the root is not `Owned` there. Compound assignment evaluates the place
+once and does not drop the old value before reading it.
+
+Exit sequences (`break`, `continue`, labelled forms, `return`, `?`, `goto`
+and fall-through) leave every scope they cross, innermost first:
+
+1. `pre_exit` calls registered with `bld_scope_pre_exit` (M9 scope barrier),
+   in registration order;
+2. `defer` bodies in reverse `defer`-registration order, each a fresh copy
+   lowered on that edge with its own copy id;
+3. local drops in reverse declaration order (owners and temporaries
+   interleaved LIFO);
+4. `ST_STORAGE_DEAD` for the left locals.
+
+`unsafe` blocks still drop their owner locals. A `defer` creates no loan and
+moves nothing at its statement. `defer (e)` runs behind a run-time tag test
+of the returned value on each `return` edge and binds `e` as a shared borrow
+of the error. Errors inside a defer copy are reported once, at the `defer`,
+naming the exit edge (Q79). Globals are never dropped at exit.
+
+## Terminators
+
+Every block ends with exactly one terminator (`SirTerm`); terminator kinds
+are **closed**:
+
+| kind | payload | meaning |
+|---|---|---|
+| `TM_GOTO` | `go` | unconditional edge |
+| `TM_SWITCH` | `discr`, `cases[]`, `otherwise`, `origin_kind`, `cond`, `cond_whole`, `loop` | conditional/multi-way branch |
+| `TM_CALL` | `callee`, `args`, `dest`, `target`, `activate[]` | call; `target` is `SIR_NONE` for a diverging call; `activate[]` lists the two-phase loans activated at the call |
+| `TM_RETURN` | — | return from the function; the value is in `_0` |
+| `TM_TRAP` | `trap_kind`, `msg` | explicit `trap`/`unreachable`/run-time trap; no successors, no drops |
+
+`TM_SWITCH` details:
+
+- `origin_kind` is the source construct (`SW_IF`, `SW_WHILE`, `SW_CFOR`,
+  `SW_MATCH`, `SW_FOR_ITER`, `SW_DEFER_ERR`, `SW_OTHER`).
+- `cond` is the HIR id of the tested sub-condition; `cond_whole` is the HIR
+  id of the whole written condition, so lowering `a && b` into two `SWITCH`es
+  leaves both naming `a && b` for M7.
+- `loop` identifies the source loop for condition provenance.
+- A literal `while true` without a targeting `break` has no exit edge. A
+  literal `false` edge is omitted.
+- A `SWITCH` has one point (its terminator point).
+- `pending` condition temps are dropped before the branch runs.
+
+`TM_CALL` details:
+
+- `callee.kind` is `CL_FN` (direct), `CL_INDIRECT` (function value in
+  `fnval`), or `CL_INTRINSIC` (an `IntrinId` from `intrin.def`).
+- A callee marked `diverges`, or a call of `trap`, `unreachable` or
+  `longjmp`, gets target `SIR_NONE` and no drop points (Q133, Q149).
+- An `unsafe`/foreign callee outside `unsafe` is E400.
+- `activate[]` holds the `SirLoan` ids of two-phase loans activated at this
+  call; before this point they are treated as shared, at this terminator
+  they are checked as exclusive against all other in-scope loans.
+
+Implicit run-time checks (bounds, overflow, division, shift, conversion,
+run-time `requires`) are not SIR edges: a trap has no successor and no drop
+points, so omitting them changes no ownership or loan fact; M6 emits them
+from the rvalue kinds.
+
+A `diverges` function whose body has a reachable exit node or a `return` is
+E019 and names one path to the exit. Unreachable code is the lint
+`unreachable_code` (a warning; language §8.2).
+
+## Intrinsics
+
+An intrinsic call is a `TM_CALL` with `CL_INTRINSIC` and an `IntrinId` from
+`src/sir/intrin.def` (X-macro `IN(name, id, flags)`). `intrin.def` is the
+single table; `intrin_flags`, `intrin_name` and `intrin_by_name` expose it.
+SIR has no extension kinds (`SIR_EXT_BASE` does not exist): later milestones
+add rows here, not in the node set.
+
+Flags (`IntrinFlag`):
+
+| flag | meaning to every pass |
+|---|---|
+| `IF_DIVERGES` | call has target `SIR_NONE`, no successors, no drops (`trap`, `unreachable`, `longjmp`) |
+| `IF_UNSAFE` | operation requires an `unsafe` region; E400 outside one |
+| `IF_SCOPE_ENTER` | returns a scope token whose type carries a fresh scope region |
+| `IF_SCOPE_ARG` | takes the scope token as an argument |
+| `IF_CAPTURES` | operand list includes task captures; borrow captures are explicit `REF` temps, each a loan (`LV_TASK_CAPTURE`), and every Mut capture emits a `FEV_MUT_LOAN` event |
+| `IF_BARRIER` | call is a use of every `Task` handle of the scope (scope barrier, concurrency §3) |
+| `IF_MAY_BLOCK` | call may block; the checker treats it as a may-block use for liveness/scope rules |
+| `IF_FREES` | call releases ownership (`free`); the place's owner transitions to `Freed` |
+| `IF_ALLOCS` | call allocates (`box`, `box_zeroed`, GC allocation) |
+
+The rows (`IntrinId`; `IN_COUNT` is the final sentinel) are:
+
+| row | flags | source builtin |
+|---|---|---|
+| `IN_FREE` | `IF_FREES` | `free(p)` |
+| `IN_DROP` | — | `drop(x)` |
+| `IN_SWAP` | — | `swap(a, b)` |
+| `IN_REPLACE` | — | `replace(dst, v)` |
+| `IN_TAKE` | — | `take(dst)` |
+| `IN_BOX` | `IF_ALLOCS` | `box(v)` |
+| `IN_BOX_ZEROED` | `IF_ALLOCS` | `box_zeroed(T)` |
+| `IN_TRAP` | `IF_DIVERGES` | `trap(msg)` |
+| `IN_UNREACHABLE` | `IF_DIVERGES` | `unreachable()` |
+| `IN_LONGJMP` | `IF_DIVERGES \| IF_UNSAFE` | `longjmp` |
+| `IN_SETJMP` | `IF_UNSAFE` | `setjmp` |
+| `IN_RAW_PTR` | — | `raw_ptr(s)` |
+| `IN_GC_NEW` | `IF_ALLOCS` | `gc.new(v)` |
+| `IN_GC_ZEROED` | `IF_ALLOCS` | `gc.zeroed(T)` |
+| `IN_GC_TRY_NEW` | `IF_ALLOCS` | `gc.try_new(v)` |
+| `IN_GC_FROM_BOX` | — | `gc.from_box(p)` |
+| `IN_VOLATILE_READ` | `IF_UNSAFE` | `volatile_read(p)` |
+| `IN_VOLATILE_WRITE` | `IF_UNSAFE` | `volatile_write(p, v)` |
+| `IN_GET_UNCHECKED` | `IF_UNSAFE` | `get_unchecked(s, i)` |
+| `IN_GET_UNCHECKED_MUT` | `IF_UNSAFE` | `get_unchecked_mut(s, i)` |
+| `IN_SCOPE_ENTER` | `IF_SCOPE_ENTER` | M9 `scope`/`start` lowering |
+| `IN_SCOPE_BARRIER` | `IF_SCOPE_ARG \| IF_BARRIER \| IF_MAY_BLOCK` | M9 scope barrier |
+| `IN_SCOPE_TAKE_ERR` | `IF_SCOPE_ARG` | M9 scope error slot |
+| `IN_TASK_START` | `IF_SCOPE_ARG \| IF_CAPTURES` | M9 `start`/`spawn` |
+| `IN_TASK_JOIN` | `IF_MAY_BLOCK` | `Task.join` |
+| `IN_TASK_CANCEL` | — | `Task.cancel` |
+| `IN_CHECKPOINT` | `IF_MAY_BLOCK` | `checkpoint()` |
+| `IN_SLEEP` | `IF_MAY_BLOCK` | `sleep(dur)` |
+| `IN_SELECT` | `IF_SCOPE_ARG \| IF_MAY_BLOCK` | M9 `select` |
+| `IN_ASM` | `IF_UNSAFE` | M6 `asm` statement (operands are uses) |
+| `IN_VEC_METHOD` | — | M3 built-in `vec`/`mask` methods; operand 0 is M3's method id (Q202) |
+| `IN_VEC_LOAD_UNCHECKED` | `IF_UNSAFE` | M3 unchecked `vec` load (Q202) |
+| `IN_VEC_STORE_UNCHECKED` | `IF_UNSAFE` | M3 unchecked `vec` store (Q202) |
+
+The prelude's allocation forms `try_box`, `try_box_zeroed` and `unbox` map
+to this table as well when present as rows (`IN_TRY_BOX`, `IN_TRY_BOX_ZEROED`,
+`IN_UNBOX`); a builtin with no row cannot be an intrinsic call. The prelude
+names map through `intrin_by_name`: `Task.join -> IN_TASK_JOIN`,
+`Task.cancel -> IN_TASK_CANCEL`, `sleep -> IN_SLEEP`,
+`checkpoint -> IN_CHECKPOINT`, and the `gc` associated functions to their
+`IN_GC_*` rows. `intrin_name` is what the dump prints.
+
+Concurrency is intrinsic calls, not SIR kinds (decision D8): `IN_SCOPE_ENTER`
+creates a fresh scope region variable containing the points of the scope;
+`IN_TASK_START` takes the scope token and the captures (borrow captures as
+`REF` temps, as in closures), imposes capture-loan containment in the scope
+region, and is the E304 site; `IN_SCOPE_BARRIER` is a use of every `Task`
+handle of the scope; `IN_SELECT` and the may-block rows are uses for liveness.
+M9 owns the lowering (`bld_register_ext`), the runtime and the end-to-end
+tests; M5 gives the rows their region, liveness, fact and Send/Sync meaning on
+hand-built SIR. `IN_ASM` is M6's statement; `IN_VEC_*` and the
+`target_features` rule (Q204) are M5/M6's unsafe-boundary checks.
+
+Unsafe builtins and calls: `volatile_read/write`, `get_unchecked[_mut]`,
+`IN_VEC_*_UNCHECKED`, `asm`, `setjmp`, `longjmp`, raw-pointer deref,
+pointer arithmetic, borrow-to-raw/raw-to-borrow conversions, union field
+reads, and calls of `unsafe`/foreign functions and of `target_features`
+functions whose required features are absent are E400 outside `unsafe`. The
+body of an `unsafe fn` is not itself an unsafe region (§12.2).
+
+## Ownership dataflow
+
+Ownership is tracked per root owner local (`LF_OWNER`), forward over the
+CFG, with a finite lattice:
+
+- `OS_NONE` — not an owner / not tracked (bottom for non-owners);
+- `OS_OWNED` — the local holds a value that must be dropped;
+- `OS_FREED` — explicitly released (`free`, explicit `drop`);
+- `OS_MOVED` — moved out, or a join of `Owned` and `Freed`.
+
+`OS_FREED` and `OS_OWNED` are below `OS_MOVED`. Join is:
+
+| join | `NONE` | `OWNED` | `FREED` | `MOVED` |
+|---|---|---|---|---|
+| `NONE` | `NONE` | `OWNED` | `FREED` | `MOVED` |
+| `OWNED` | `OWNED` | `OWNED` | `MOVED` | `MOVED` |
+| `FREED` | `FREED` | `MOVED` | `FREED` | `MOVED` |
+| `MOVED` | `MOVED` | `MOVED` | `MOVED` | `MOVED` |
+
+Unreachable predecessors do not contribute to a join. The transfer function
+per statement and terminator:
+
+- `SO_MOVE` of a whole local: `Owned -> Moved`; the move site is recorded
+  as provenance (`OwnInfo.move_site`, kept beside the lattice, not part of
+  it).
+- `ST_FREE` or an explicit drop: `Owned -> Freed`; `free`/drop of a
+  non-`Owned` local is E002 (`free` of a non-`own` value is E012).
+- `ST_ASSIGN` to a whole local: `-> Owned` (initialisation; no overwrite
+  drop when it was `Moved`/`Freed`; when it was `Owned` the builder's
+  `DROP_OVERWRITE` drops the old value first, Q43).
+- `ST_CONSUME`: `Owned -> Moved` (end of a by-value destructure).
+- `ST_DROP` does not change an `Owned` local (the drop is the release);
+  elaboration removes drops of non-`Owned` locals.
+
+There are no partial-move states: only whole owners move. Moving a field,
+element or deref place is E002 unless it is a part of a destructure sequence
+flagged `SOF_DESTRUCT` by the builder (Q36/Q37/Q42). Use, borrow, move or
+`free` of a `Moved`/`Freed` local is E002; the diagnostic names the move or
+release site. `match s` and destructuring consume `s` (Q124). `swap`,
+`replace`, `take` leave their places `Owned` (Q78).
+
+A by-value `match` guard sees by-value bindings only as shared borrows of
+the scrutinee parts; moves and drops of unbound owner parts happen only
+after the guard succeeds, and unbound parts drop in reverse field order at
+arm start (`DROP_UNBOUND`). A guard that moves, frees or drops a binding is
+E002; a guard that forms `^` on a binding is E001.
+
+Loops: the loop header is a join. Moving or freeing an outer `Owned` owner in
+the body without reassigning on every path back is E002; the diagnostic names
+the back-edge (taken from the provenance of the move site) and suggests
+reassigning on every path. `break`/`continue`/`return`/`?`/`goto` exits drop
+live owners on the exit sequence. A `while true` without a targeting `break`
+has no exit edge and no drop points after a trap/diverging call.
+
+### Static drop elaboration
+
+The builder emits a `ST_DROP` for every needs-drop local at every exit it
+knows (raw SIR); elaboration decides which are real. After the dataflow
+converges, `elab_run`:
+
+1. Splits critical edges where needed (`BF_INSERTED` blocks).
+2. At a join where a local is `Owned` on some incoming edges and `Moved`/
+   `Freed` on others, inserts a drop on each `Owned` edge, after the scope
+   exits and `defer`s of that edge; after the join the local is `Moved`
+   (`DROP_INSERTED`, Q82/Q137).
+3. Deletes every `ST_DROP` whose local is not `Owned` at that point (a
+   moved or freed value is never dropped again).
+4. Renumbers points with `sir_number` and re-verifies.
+
+No run-time drop flag exists. The loop-header rule needs no special case:
+entry `Owned`, back-edge `Moved` makes the join `Moved`; the entry edge
+receives the inserted drop and the body's use is E002, naming the back-edge
+provenance. The `implicit_drop` lint (default `note`) reports
+`drop of x inserted at end of branch ...` for each inserted drop.
+
+### Drop kinds
+
+| kind | emitted by | meaning |
+|---|---|---|
+| `DROP_SCOPE` | builder at scope exit | an owner local's drop at the end of its scope (reverse declaration order, LIFO with `defer`) |
+| `DROP_TEMP` | builder at temp-scope end | a temporary's drop in reverse creation order; a moved temporary is not dropped |
+| `DROP_OVERWRITE` | builder for `x = e` on a needs-drop place | the old value is dropped after `e` is evaluated and before the store (Q43); elaboration deletes it when the root is not `Owned` |
+| `DROP_EXPLICIT` | builder for `drop(x)`/`free(x)` | an explicit release |
+| `DROP_INSERTED` | elaboration at a join | a static drop inserted on an `Owned` edge into a `Moved` join (Q82) |
+| `DROP_UNBOUND` | builder for by-value destructuring | an unbound owner part dropped at arm start in reverse field order (Q124) |
+
+After elaboration, every `ST_DROP` in the body is unconditional: the place
+is `Owned` there on every path (I1). `ST_DROP` is of a whole place; M6
+expands the glue (own `Drop` satisfaction, then fields in reverse
+declaration order, arrays in reverse index order; Q41/Q137). A `ST_DROP`,
+`ST_FREE` and `RV_BOX` of a GC-carrying type carry `traced = 1` so M6 picks
+the traced allocation/release (I3). In a generic body an abstract `T` is
+assumed to need a drop; M6 elides the drop when the instantiated type needs
+none (I2).
+
+## Closures
+
+A closure literal lowers to a `RV_CLOSURE` rvalue plus a child `SirBody`
+whose upvars are locals typed by capture mode (language §7.6, §9.5, Q84).
+Capture lists override defaults entry by entry. Each borrow capture is
+lowered first to an explicit `REF` into a temp: one loan per capture, with
+flavor `LV_CAPTURE` (or `LV_TASK_CAPTURE` for a task), so facts and conflict
+checks see a Mut loan per `mut` capture (rules.md C.3a rule 2). `RV_CLOSURE`
+takes those temps and the by-value captures by move. A captured borrow flows
+into the closure value's regions; a closure that outlives a captured borrow
+is E014, and a `mut` closure cannot be aliased or called re-entrantly (E001).
+A `ref(a, f)`/`mut(a, f)` stack closure holds Shared/Mut loans with lifetime
+`a`; `own`/`gc` closures move captures and cannot capture a borrow (E014).
+
+## Globals, GC and Send/Sync
+
+Globals (Q143):
+
+- A `PB_GLOBAL` place indexes `SirBody.globals`; `var` globals are outside
+  the loan table and are E401 for every read, write or borrow outside
+  `unsafe`.
+- A top-level `const` has the `static` lifetime (`&G: ref(static, T)`);
+  writes to static data outside `unsafe` are E003.
+- An overwriting assignment to a `var` global drops the old value; globals
+  are never dropped at exit; initializers stay constant.
+
+GC roots (§11.4):
+
+- `gc(T)` where `T` needs a drop is E013.
+- An arena `alloc`/`alloc_slice` of a needs-drop type is E320, of a
+  GC-carrying type E013.
+- `free` of a `gc` value (or of a non-`own`/`ref`/`mut`/`ptr`) is E012.
+- `box`/`box_zeroed` of a GC-carrying type and the matching `free`/drop are
+  marked `traced` in SIR (I3).
+
+Send/Sync (concurrency §3):
+
+- The structural table is data (`src/check/tab/`), including explicit
+  `unsafe satisfy Send`/`Sync` of library types.
+- At every `IN_TASK_START` call every moved value and every captured borrow
+  and the task result are checked; a violation is E304 naming the value,
+  its type and the missing requirement. A top-level `const` must be `Sync`
+  (E304).
+- `FEV_MUT_LOAN` is emitted for every Mut loan, including closure captures
+  and `IN_TASK_START` captures (C.3a rule 2).
+
+## Unsafe boundary
+
+After the borrow check and before laws:
+
+- **E400** — an unsafe operation outside `unsafe`: raw-pointer deref,
+  pointer arithmetic, pointer-to-borrow conversion, union field read,
+  `get_unchecked`/`get_unchecked_mut`, `volatile_*`, `IN_VEC_LOAD_UNCHECKED`/
+  `IN_VEC_STORE_UNCHECKED`, `asm`, and a call of an `unsafe`/foreign
+  function or of a `target_features(...)` function whose features the
+  selected target/caller lacks (Q202/Q204). The body of an `unsafe fn` is
+  not an unsafe region (§12.2).
+- **E401** — access to a `var` global outside `unsafe`.
+- **E403** — `goto` outside `unsafe`, into the scope of an owner or `defer`,
+  or backward over an owner declaration or `defer` of the label's block.
+- **E407** — `setjmp` outside the C99 positions (`spec/errors.md` §5) and an
+  owner local or `defer` in a function that calls `setjmp`.
+
+## Region inference
+
+> **Reserved for `c31`.** This section is intentionally a placeholder in
+> `a05`; `c31` fills it with the normative region-inference text (canonical
+> slots, universal regions, liveness constraints, outlives constraints, the
+> solver, the universal check, loans in scope, conflicts, the diagnostics
+> pass, and decision D10: abstract `T` holds no local borrow). Until then the
+> data structures and interfaces are those of `src/check/region.h`; the
+> borrow rules themselves are normative in `spec/borrow-checker.md` §10.
+> The design uses NLL regions (not a location-sensitive solver) and keeps a
+> location-insensitive pass for diagnostics only.
+
+## Diagnostic classification
+
+| situation | code |
+|---|---|
+| access conflicts with a live loan (6x2 matrix) | **E001**; **E015** when the access is a growth call (a row of `tab/growth.def`: qualified `unit.Type.method` names of `std/vec` and `std/map`) and the loan is an element borrow |
+| `^g` on `gc(T)`; `^pi` on a `const` place or write to one; borrow stored through a `mut` parameter; borrow of a field of a `pragma(packed)` struct | **E001** (the `const` write and packed-field cases are provisional codes) |
+| write or `self: mut` call through `ref`/`dyn_ref`; write to static data outside `unsafe` | **E003** |
+| use of moved/freed; field, element, deref or borrowed move; guard moves a binding; `free`/drop of a non-`Owned` owner | **E002** |
+| missing, ambiguous or unsound lifetime; needs an unstated outlives relation; borrow of a temporary outliving its scope | **E010** |
+| `free` of a non-`own` or of `gc`/`ref`/`mut`/`ptr` | **E012** |
+| `gc(T)` with an owner inside; GC-carrying type in an arena | **E013** |
+| closure outlives a captured borrow; borrow captured by an `own`/`gc` closure | **E014** |
+| local borrow reaches the result or an outliving place; loan live at `StorageDead` of its source | **E017** |
+| `diverges` function may return (exit reachable or a `return` in the body) | **E019** |
+| at `IN_TASK_START`: moved/captured value not `Send` (borrow not `Sync`); task result not `Send`; top-level `const` not `Sync` | **E304** |
+| unsafe operation or unsafe call outside `unsafe`; `var` global access outside `unsafe` | **E400**; **E401** |
+| `goto` rules; `setjmp` rules | **E403**; **E407** |
+| arena `alloc`/`alloc_slice` of a needs-drop type | **E320** |
+
+E304, the `const`-write and packed-field E001 cases are provisional codes
+recorded in `compiler/docs/spec-issues.md`. E402/E404-E406/E408/E409 belong
+to other milestones, not M5.
+
+## Dump formats
+
+All three dumps are deterministic: the same input produces the same bytes.
+They write to stdout, without `--json` (combining a plain-text dump with
+`--json` is a usage error). `// dump: KIND` goldens compare them to
+`NAME.KIND`.
+
+Positions are `Pos` values (`FileId` and byte offset, no absolute path):
+written as `<file>:<off>` with decimal numbers. Origins use the suffix
+` @<file>:<off>#<hir>`, followed by `^d<defer-copy-id>` when `defer` is not
+`SIR_NONE` and `/e<edge>` when `edge` is non-zero. This keeps dumps
+independent of the caller's working directory.
+
+### `--dump-sir` (`sir_dump`)
+
+`sir_dump(out, body)` prints one body and then, recursively, each of its
+closure bodies (in `SirBody.closures` order). `--dump-sir` calls it for each
+element of `SirUnit.bodies` in order. There are no blank lines.
+
+A body is:
+
+```
+fn <name> decl=<hir> at=<pos> entry=B<entry> locals=<n> args=<n> blocks=<n> points=<n> flags=<flags>
+  sig recv=<none|value|ref|mut|own> params=(<ty>, ...) ret=<ty> diverges=<0|1> unsafe=<0|1>
+  local _<i> <name> : <ty> flags=<flags>
+  global g<k> <name> : <ty> <var|const> decl=<hir> at=<pos>
+  loan l<k> <shared|mut|mut-2phase> flavor=<flavor> place=<place> reserve=<P<n>|-> activate=<P<n>|-> @<origin>
+  defer d<k> at=<pos> block=B<n> edges=<fall|break|continue|return|try|goto,...|->
+  closure c<k> <name>
+  block B<n> first=P<first> <loop-header> <inserted>
+    P<pt>: <statement> [unsafe] @<origin>
+    ...
+    P<pt>: <terminator> [unsafe] @<origin>
+end
+```
+
+- Body flags, in fixed order, are `unsafe-fn`, `diverges`, `generic`,
+  `closure`, or `-`.
+- Local flags are printed in the fixed order of the `LF_*` enum
+  (`arg,ret,var,temp,owner,needs-drop,copy,excl-view,gc-carrying,upvar`) with
+  `-` when none. A missing/empty name prints `-`. Types are printed through
+  `TyView.print`. Lifetime slots and bounds of `sig` are not printed here
+  (the signature line gives only value types and receiver mode).
+- Loan flavors print as `user`, `recv`, `index`, `arg-reborrow`,
+  `deref-call`, `capture`, `task-capture`, `guard`, `temp-borrow`.
+- Block flags print as the literal words `loop-header` and `inserted` when
+  set, in that order; omitted otherwise.
+- A place prints `_<i>` (local) or `g<k>` (global), followed by projections
+  in order: `.<idx>` (field/tuple), `[*]` (collapsed runtime index),
+  `[<_<key>]` (index local), `.*` (deref), `#v<idx>` (downcast).
+- An operand prints `copy <place>` or `move <place>`, followed by
+  `[destruct]` and/or `[reborrow]` when its flags are set, or
+  `const <literal>` (the literal in the canonical spelling for its type:
+  decimal integers, `true`/`false`, quoted char/string with C escapes,
+  shortest decimal float). A missing operand prints `-`.
+- Statements print as:
+
+  ```
+  P<n>: assign <place> = <rvalue>
+  P<n>: storage-live <place>
+  P<n>: storage-dead <place>
+  P<n>: drop <scope|temp|overwrite|explicit|inserted|unbound> <place>
+  P<n>: free <place>
+  P<n>: consume <place>
+  P<n>: defer-arm <id>
+  P<n>: unsafe-begin
+  P<n>: unsafe-end
+  ```
+
+  Rvalues print as: `use <operand>`; `ref <shared|mut|mut-2phase> <place>
+  loan=l<k>`; `unary op=<sub> <operand>`; `binary op=<sub> <op0>, <op1>`;
+  `cast <numeric|borrow-to-raw|raw-to-borrow|dyn|other> <operand>`;
+  `agg <struct|tuple|array|variant> <ty> (<op>, ...)`; `box op=<sub>
+  traced=<0|1> <operand>`; `len <place>`; `discr <place>`;
+  `closure c<k> (<op>, ...)`. Operator `sub` values are decimal ids from the
+  shared operator enum.
+- Terminators print as:
+
+  ```
+  P<n>: goto B<n>
+  P<n>: switch <operand> origin=<if|while|cfor|match|for-iter|defer-err|other> cond=<hir> whole=<hir> loop=<id|-> cases=(<value> -> B<n>, ...) else B<n>
+  P<n>: call <callee> args=(<op>, ...) dest=<place|-> target=<B<n>|none> activate=(l<k>, ...)
+  P<n>: return
+  P<n>: trap <trap-kind> <operand|->
+  ```
+
+  A `<callee>` is `fn decl=<hir>` (with ` targs=(<ty>, ...)` when it has
+  type arguments, and ` unsafe`/` diverges` when marked), `intrin <name>`
+  (the name from `intrin_name`), or `indirect <operand>`. `activate=()` when
+  empty. `trap-kind` is the compiler trap mnemonic (`unreachable`,
+  `explicit`, `bounds`, `divzero`, `shift`, `cast`, `requires`, `key`, ...).
+
+A worked fragment:
+
+```
+fn add decl=7 at=1:10 entry=B0 locals=3 args=2 blocks=1 points=5 flags=-
+  sig recv=none params=(i32, i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret
+  local _1 a : i32 flags=arg,copy
+  local _2 b : i32 flags=arg,copy
+  block B0 first=P0
+    P0: assign _0 = binary op=0 copy _1, copy _2 @1:42#19
+    P1: return @1:42#19
+end
+```
+
+(The example omits storage statements for brevity; a real dump prints every
+point.)
+
+### `--explain-drops` (`explain_drops`; alias `--dump-drops`)
+
+One line per `ST_DROP` in the final elaborated SIR of every body, in body
+order, block order, point order:
+
+```
+drop <kind> <place> in <body-name> P<pt> @<origin>
+```
+
+`<kind>` is the drop kind word of the dump above (`scope`, `temp`,
+`overwrite`, `explicit`, `inserted`, `unbound`); `<origin>` is the full
+origin suffix (including any defer-copy id and edge). Bodies with no drops
+print nothing. No header or footer lines.
+
+### `--dump-facts` (`facts_dump`)
+
+The M7 event list per body:
+
+```
+facts <body-name>
+P<pt>: <kind> root=<_<local>|-> loan=<l<k>|-> hir=<hir|-> at=<pos>
+...
+```
+
+Events are ordered by `SirPt` (then recorded order at the same point).
+`<kind>` is `mut-loan`, `raw-expose`, `assign`, `unsafe-enter` or
+`unsafe-exit`. `loan=-` for events without a loan; `root=-` for events
+without a root. A two-phase loan's `mut-loan` event is at its activation
+point, which is the call terminator. Facts describe state before the point
+executes (`facts_state`) and the live loan set at the point
+(`facts_loan_live`); the query API replays from block entry rather than
+storing per-point bitsets. `facts_loop_invalidated` returns, for a loop
+header, the roots assigned or Mut-loaned anywhere in the loop body and step.
+
+## Handoff to M6 (invariants after `check_fn` succeeds)
+
+- **I1.** Every `ST_DROP` is unconditional: the local is `Owned` there on
+  every path. No drop flags are needed.
+- **I2.** In a generic body an abstract `T` needs a drop; M6 elides drops of
+  locals whose instantiated type needs none (`drop(x)` of such a value is a
+  no-op move, §13.1).
+- **I3.** `RV_BOX`, `ST_DROP` and `ST_FREE` of a GC-carrying owner carry
+  `traced = 1`.
+- **I4.** `ST_DROP` is of a whole place; M6 expands the glue (own `Drop`,
+  then fields in reverse declaration order, arrays in reverse index order,
+  Q41/Q137).
+- **I5.** Trap and diverging-call terminators have no successors; no code may
+  be emitted that continues after them, except `sc_trap_unreachable()` of
+  language §8.2.
+- **I6.** `defer` bodies appear inlined on each exit edge; M6 does not re-run
+  them.
+- **I7.** Point numbering is final; a pass that edits blocks calls
+  `sir_number` and `sir_verify`.
+
+## Design decisions
+
+- **D1. Adapter over the type layer.** SIR and the checker see types only
+  through `TyView`; only `tyview_real.c` reads M3/M4 headers; unit tests use
+  a mock `TyView` with hand-built SIR.
+- **D2. Stubs and one pass table.** Stage M5a fixes the final pass order; a
+  later stage replaces a stub by deleting the stub file and creating the
+  real file with the same function names.
+- **D3. NLL, not Origins.** The checker solves NLL regions with loans in
+  scope by reachability inside the region, and keeps a location-insensitive
+  pass for diagnostics; `BodyFacts` can derive `Origins[P]` later.
+- **D4. No per-field ownership state.** The specification forbids partial
+  moves (E002), so state is per root owner; field assignment drops the old
+  field only when the root is `Owned`.
+- **D5. Defer by copying.** Each exit edge gets its own lowered copy of the
+  `defer` body, so no run-time flag is needed.
+- **D6. Loops and joins use one rule.** No special loop-header code beyond
+  diagnostic wording.
+- **D7. Table-driven classification.** Send/Sync, unsafe-operation and
+  growth-method lists are `.def` files included as X-macros.
+- **D8. Concurrency as intrinsic calls.** SIR kinds are closed; scope, task,
+  join, cancel, sleep and checkpoint are rows of `intrin.def`.
+- **D9. Registration, not weak symbols.** `bld_register_ext`,
+  `check_register_pass` and the `borrowck` SemaPlugin are explicit calls at
+  session init.
+- **D10.** Recorded in the region-inference section (`c31`).

@@ -5,9 +5,10 @@
 #
 #   mode_exec MODE SRC TMP [FLAGS...]
 #
-# MODE is one of parse, check, compile, run (anything else: message on
-# stderr, return 2). SRC is the test source file. FLAGS are extra safec
-# flags from the // flags: directive, already word-split by the caller.
+# MODE is one of parse, check, typeck, borrowck, compile, run (anything
+# else: message on stderr, return 2). SRC is the test source file. FLAGS
+# are extra safec flags from the // flags: directive, already word-split
+# by the caller.
 #
 # Writes in TMP:
 #   c.out   stdout of the safec run (NDJSON, or dump text for // dump:)
@@ -83,7 +84,7 @@ mode_exec() {
     }
 
     case $me_mode in
-    parse|check|typeck|compile|run) ;;
+    parse|check|typeck|borrowck|compile|run) ;;
     *)
         printf 'mode_exec: unknown mode %s\n' "$me_mode" >&2
         return 2
@@ -128,12 +129,19 @@ mode_exec() {
         # independent of the caller's working directory.
         me_bin=$me_safec
         # The typed HIR dump is produced by the checker and goes to stdout
-        # (`--dump-hir -`); every other dump keeps the historical bare form,
-        # because `--dump-sci` belongs to compile and the runner's own
-        # fixtures drive a fake compiler that expects no command at all.
+        # (`--dump-hir -`).  M5's three plain-text dumps also belong to the
+        # checker and take the `check` command explicitly:
+        # `--dump-sir` (SIR), `--explain-drops` (drop list, `// dump: drops`)
+        # and `--dump-facts` (M7 events).  Every other dump keeps the
+        # historical bare form, because `--dump-sci` belongs to compile and
+        # the runner's own fixtures drive a fake compiler that expects no
+        # command at all.
         case $me_dump in
-        hir)  me_cmd='check --dump-hir -' ;;
-        *)    me_cmd= ;;
+        hir)   me_cmd='check --dump-hir -' ;;
+        sir)   me_cmd='check --dump-sir' ;;
+        drops) me_cmd='check --explain-drops' ;;
+        facts) me_cmd='check --dump-facts' ;;
+        *)     me_cmd= ;;
         esac
         case $me_bin in
         */*) me_bin=$(cd "$(dirname "$me_bin")" && pwd)/$(basename "$me_bin") ;;
@@ -165,10 +173,12 @@ mode_exec() {
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
-    check|typeck)
+    check|typeck|borrowck)
         # `typeck` is M2's `check` without --stop-after, i.e. it runs the
-        # whole pipeline including M3's type checker.  Keeping a separate mode
-        # name lets a test say which stage it is about.
+        # whole pipeline including M3's type checker.  `borrowck` (M5) is
+        # the same `safec --check` invocation, run through every Stage row
+        # so M5's `borrowck` row (after M4's `generics`) executes.  Keeping
+        # separate mode names lets a test say which stage it is about.
         me_log "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src"
         "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
