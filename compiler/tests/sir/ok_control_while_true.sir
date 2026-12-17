@@ -1,0 +1,65 @@
+fn spin decl=9348 at=9:135 entry=B0 locals=4 args=1 blocks=7 points=22 flags=-
+  sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 begin : i32 flags=arg,copy
+  local _2 n : i32 flags=var,copy
+  local _3 - : bool flags=temp,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:135#9348
+    P1: storage-live _1 @9:143#9349
+    P2: storage-live _2 @9:172#9356
+    P3: assign _2 = use copy _1 @9:181#9359
+    P4: goto B1 @0:0#4294967295
+  block B1 first=P5 loop-header
+    P5: goto B3 @0:0#4294967295
+  block B2 first=P6
+    P6: storage-dead _2 @9:172#9356
+    P7: storage-dead _1 @9:143#9349
+    P8: storage-dead _0 @9:135#9348
+    P9: return @9:162#9348
+  block B3 first=P10 loop-header
+    P10: storage-live _3 @9:243#9366
+    P11: assign _3 = binary op=13 copy _2, const 0 @9:243#9366
+    P12: storage-dead _3 @9:243#9366
+    P13: switch copy _3 origin=if cond=9366 whole=9366 loop=- cases=(1 -> B5) else B6 @9:243#9366
+  block B4 first=P14
+    P14: goto B1 @0:0#4294967295
+  block B5 first=P15
+    P15: assign _0 = use copy _2 @9:256#9369
+    P16: storage-dead _2 @9:172#9356/e3
+    P17: storage-dead _1 @9:143#9349/e3
+    P18: storage-dead _0 @9:135#9348/e3
+    P19: return @9:256#9369
+  block B6 first=P20
+    P20: assign _2 = binary op=1 copy _2, const 1 @9:273#9371
+    P21: goto B3 @0:0#4294967295
+end
+fn once decl=9377 at=9:300 entry=B0 locals=4 args=1 blocks=5 points=17 flags=-
+  sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 begin : i32 flags=arg,copy
+  local _2 n : i32 flags=var,copy
+  local _3 - : bool flags=temp,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:300#9377
+    P1: storage-live _1 @9:308#9378
+    P2: storage-live _2 @9:337#9385
+    P3: assign _2 = use copy _1 @9:346#9388
+    P4: goto B1 @0:0#4294967295
+  block B1 first=P5 loop-header
+    P5: assign _2 = binary op=1 copy _2, const 1 @9:378#9391
+    P6: storage-live _3 @9:399#9396
+    P7: assign _3 = binary op=13 copy _2, const 3 @9:399#9396
+    P8: storage-dead _3 @9:399#9396
+    P9: switch copy _3 origin=if cond=9396 whole=9396 loop=- cases=(1 -> B3) else B4 @9:399#9396
+  block B2 first=P10
+    P10: assign _0 = use copy _2 @9:431#9402
+    P11: storage-dead _2 @9:337#9385/e3
+    P12: storage-dead _1 @9:308#9378/e3
+    P13: storage-dead _0 @9:300#9377/e3
+    P14: return @9:431#9402
+  block B3 first=P15
+    P15: goto B2 @9:405#9398
+  block B4 first=P16
+    P16: goto B1 @0:0#4294967295
+end

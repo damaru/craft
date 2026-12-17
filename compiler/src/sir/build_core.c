@@ -171,8 +171,25 @@ SirLocal bld_local_of(Bld *b, const struct HirDef *def) {
     if (!b->locals)
         b->locals = map_new_ptr();
     slot = map_get(b->locals, def);
-    if (slot)
-        return (SirLocal)((uintptr_t)slot - 1u);
+    if (slot) {
+        SirLocal had = (SirLocal)((uintptr_t)slot - 1u);
+
+        /* A `defer` body is lowered afresh on every exit edge; its local
+         * definitions map to the same SirLocal.  When a previous copy has
+         * retired the local, make it available again for this copy so the
+         * next scope sync emits its StorageLive at the declaration site
+         * (build_scope.c: BS_RETIRED = 0x80 in scope_kind, depth tag in
+         * bits 10..15 of flags). */
+        if (had != SIR_NONE && had < b->body->nlocals) {
+            SirLocalDecl *d = &b->body->locals[had];
+
+            if (d->scope_kind & 0x80u) {
+                d->scope_kind &= (uint8_t)~0x80u;
+                d->flags &= (uint16_t)~(0x3Fu << 10);
+            }
+        }
+        return had;
+    }
 
     ty = def->ty;
     if (!ty && def->as.local.ty)
@@ -189,7 +206,7 @@ SirLocal bld_local_of(Bld *b, const struct HirDef *def) {
     if (id < b->body->nlocals) {
         SirLocalDecl *d = &b->body->locals[id];
 
-        d->bind = def->ast ? def->ast->id : SIR_NONE;
+        d->bind = def->ast ? def->ast->id : 0;  /* 0: synthetic / no binding AST node */
         kind = (b->scopes.n && b->scopes.v) ? b->scopes.v[b->scopes.n - 1].kind : 0;
         d->scope_kind = kind;
     }

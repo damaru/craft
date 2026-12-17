@@ -1,0 +1,97 @@
+fn choose decl=9348 at=9:160 entry=B0 locals=12 args=2 blocks=20 points=62 flags=-
+  sig recv=none params=(i32, i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 a : i32 flags=arg,copy
+  local _2 b : i32 flags=arg,copy
+  local _3 r : i32 flags=var,copy
+  local _4 - : bool flags=temp,copy
+  local _5 - : bool flags=temp,copy
+  local _6 v : i32 flags=copy
+  local _7 - : bool flags=temp,copy
+  local _8 - : bool flags=temp,copy
+  local _9 - : bool flags=temp,copy
+  local _10 - : bool flags=temp,copy
+  local _11 - : bool flags=temp,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:160#9348
+    P1: storage-live _1 @9:170#9349
+    P2: storage-live _2 @9:178#9352
+    P3: storage-live _3 @9:203#9359
+    P4: assign _3 = use const 0 @9:212#9362
+    P5: storage-live _4 @9:224#9365
+    P6: assign _4 = binary op=13 copy _1, copy _2 @9:224#9365
+    P7: storage-dead _4 @9:224#9365
+    P8: switch copy _4 origin=if cond=9365 whole=9365 loop=- cases=(1 -> B1) else B2 @9:224#9365
+  block B1 first=P9
+    P9: assign _3 = use copy _1 @9:238#9367
+    P10: goto B3 @0:0#4294967295
+  block B2 first=P11
+    P11: storage-live _5 @9:261#9373
+    P12: assign _5 = binary op=15 copy _1, copy _2 @9:261#9373
+    P13: storage-dead _5 @9:261#9373
+    P14: switch copy _5 origin=if cond=9373 whole=9373 loop=- cases=(1 -> B4) else B5 @9:261#9373
+  block B3 first=P15
+    P15: storage-live _6 @9:327#9385
+    P16: storage-live _7 @9:341#9390
+    P17: assign _7 = binary op=13 copy _3, const 10 @9:341#9390
+    P18: storage-dead _7 @9:341#9390
+    P19: switch copy _7 origin=if cond=9390 whole=9390 loop=- cases=(1 -> B7) else B8 @9:341#9390
+  block B4 first=P20
+    P20: assign _3 = use const 0 @9:276#9375
+    P21: goto B6 @0:0#4294967295
+  block B5 first=P22
+    P22: assign _3 = use copy _2 @9:304#9379
+    P23: goto B6 @0:0#4294967295
+  block B6 first=P24
+    P24: goto B3 @0:0#4294967295
+  block B7 first=P25
+    P25: assign _6 = use const 1 @9:348#9392
+    P26: goto B9 @0:0#4294967295
+  block B8 first=P27
+    P27: assign _6 = use const 2 @9:359#9395
+    P28: goto B9 @0:0#4294967295
+  block B9 first=P29
+    P29: storage-live _8 @9:373#9400
+    P30: assign _8 = binary op=13 copy _1, const 0 @9:373#9400
+    P31: storage-dead _8 @9:373#9400
+    P32: switch copy _8 origin=if cond=9400 whole=9402 loop=- cases=(1 -> B12) else B11 @9:373#9400
+  block B10 first=P33
+    P33: assign _3 = binary op=1 copy _3, copy _6 @9:396#9406
+    P34: goto B11 @0:0#4294967295
+  block B11 first=P35
+    P35: storage-live _10 @9:419#9412
+    P36: assign _10 = binary op=15 copy _1, const 0 @9:419#9412
+    P37: storage-dead _10 @9:419#9412
+    P38: switch copy _10 origin=if cond=9412 whole=9414 loop=- cases=(1 -> B13) else B15 @9:419#9412
+  block B12 first=P39
+    P39: storage-live _9 @9:382#9404
+    P40: assign _9 = binary op=13 copy _2, const 0 @9:382#9404
+    P41: storage-dead _9 @9:382#9404
+    P42: switch copy _9 origin=if cond=9404 whole=9402 loop=- cases=(1 -> B10) else B11 @9:382#9404
+  block B13 first=P43
+    P43: assign _3 = binary op=1 copy _3, const 3 @9:444#9418
+    P44: goto B14 @0:0#4294967295
+  block B14 first=P45
+    P45: goto B16 @0:0#4294967295
+  block B15 first=P46
+    P46: storage-live _11 @9:429#9416
+    P47: assign _11 = binary op=15 copy _2, const 0 @9:429#9416
+    P48: storage-dead _11 @9:429#9416
+    P49: switch copy _11 origin=if cond=9416 whole=9414 loop=- cases=(1 -> B13) else B14 @9:429#9416
+  block B16 first=P50
+    P50: assign _3 = binary op=1 copy _3, const 1 @9:480#9424
+    P51: goto B17 @0:0#4294967295
+  block B17 first=P52
+    P52: goto B19 @0:0#4294967295
+  block B18 first=P53
+    P53: assign _3 = binary op=2 copy _3, const 1 @9:517#9430
+    P54: goto B19 @0:0#4294967295
+  block B19 first=P55
+    P55: assign _0 = use copy _3 @9:542#9435
+    P56: storage-dead _6 @9:327#9385/e3
+    P57: storage-dead _3 @9:203#9359/e3
+    P58: storage-dead _2 @9:178#9352/e3
+    P59: storage-dead _1 @9:170#9349/e3
+    P60: storage-dead _0 @9:160#9348/e3
+    P61: return @9:542#9435
+end

@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "sirbuild.h"
+#include "syntax/ast.h"
 
 /* Bits 10..15 of SirLocalDecl.flags: 1-based scope depth of the owning
  * scope (0 = not yet attributed).  LF_* occupies bits 0..9. */
@@ -198,16 +199,17 @@ static BldScope *bs_temp_scope(Bld *b) {
     return (b && b->scopes.n) ? &b->scopes.v[b->scopes.n - 1] : NULL;
 }
 
-/* Emit the drops of one scope, interleaving owners and temporaries in
- * reverse declaration order (larger SirLocal first). */
-static void bs_emit_drops(Bld *b, uint8_t edge) {
-    BldScope *s = bld_scope_top(b);
+/* Emit the drops of the scope at index SI, interleaving owners and
+ * temporaries in reverse declaration order (larger SirLocal first). */
+static void bs_emit_drops_at(Bld *b, size_t si, uint8_t edge) {
+    BldScope *s;
     size_t oi, ti;
     SirLocal last = SIR_NONE;
     bool have_last = false;
 
-    if (!s || !b->body)
+    if (!b || !b->body || si >= b->scopes.n)
         return;
+    s = &b->scopes.v[si];
     oi = s->owners.n;
     ti = s->temps.n;
     while (oi > 0 || ti > 0) {
@@ -237,6 +239,91 @@ static void bs_emit_drops(Bld *b, uint8_t edge) {
             continue;
         bs_emit_drop(b, local, owner ? (uint8_t)DROP_SCOPE : (uint8_t)DROP_TEMP, edge);
     }
+}
+
+/* Emit the drops of the top scope. */
+static void bs_emit_drops(Bld *b, uint8_t edge) {
+    if (!b || b->scopes.n == 0)
+        return;
+    bs_emit_drops_at(b, b->scopes.n - 1, edge);
+}
+
+/* Emit ST_STORAGE_DEAD for the locals tagged with depth TAG, reverse
+ * declaration order, without changing their tags (non-destructive exit). */
+static void bs_emit_dead_tag(Bld *b, uint16_t tag, uint8_t edge) {
+    uint32_t i;
+
+    if (!b || !b->body)
+        return;
+    i = b->body->nlocals;
+    while (i-- > 0) {
+        SirLocalDecl *d = &b->body->locals[i];
+
+        if ((d->flags & BS_TAG_MASK) != tag)
+            continue;
+        if (b->cur != SIR_NONE)
+            bs_emit_storage(b, ST_STORAGE_DEAD, i, edge);
+    }
+}
+
+static void bs_leave_one(Bld *b, BldExitKind kind);
+
+/* Run the exit sequence of the scope at index SI on the current edge
+ * without popping it or retiring its locals.  bld_exit uses this so a jump
+ * (break, continue, return, goto) leaves the lexical scope stack and local
+ * liveness intact for sibling blocks and the rest of the function; the
+ * ordinary bld_scope_pop remains destructive. */
+static void bs_emit_scope_exit(Bld *b, size_t si, BldExitKind kind) {
+    uint8_t edge = (uint8_t)kind;
+    uint16_t tag;
+    size_t limit, i, n, base;
+    uint32_t copy, depth;
+
+    if (!b || si >= b->scopes.n)
+        return;
+    base = b->scopes.n;
+    n = si + 1;
+    tag = bs_tag_for(n);
+
+    /* 1. pre_exit calls, in registration order. */
+    limit = b->scopes.v[si].pre_exit.n;
+    for (i = 0; i < limit && b->cur != SIR_NONE; i++) {
+        const struct HirExpr *call = b->scopes.v[si].pre_exit.v[i];
+
+        if (call)
+            bld_expr(b, call, NULL);
+    }
+    if (b->scopes.n != base)
+        return;
+
+    /* 2. defer bodies in reverse registration order, each a fresh copy. */
+    limit = b->scopes.v[si].defers.n;
+    for (i = limit; i-- > 0;) {
+        const struct HirBlock *body = b->scopes.v[si].defers.v[i];
+
+        if (b->cur == SIR_NONE || b->scopes.n != base)
+            break;
+        if (!body)
+            continue;
+        if (b->next_defer_copy == SIR_NONE)
+            b->next_defer_copy = 0;
+        copy = b->next_defer_copy++;
+        depth = (uint32_t)b->scopes.n;
+        bld_scope_push(b, BS_DEFER_COPY, copy);
+        bld_defer_copy(b, body, copy);
+        while ((uint32_t)b->scopes.n > depth) {
+            bs_sync_locals(b);
+            bs_leave_one(b, kind);
+        }
+    }
+
+    /* 3. local drops, reverse declaration order, owners and temps LIFO. */
+    if (b->cur != SIR_NONE)
+        bs_emit_drops_at(b, si, edge);
+
+    /* 4. ST_STORAGE_DEAD for the left locals, without retiring them. */
+    if (b->cur != SIR_NONE)
+        bs_emit_dead_tag(b, tag, edge);
 }
 
 /* Run one scope's exit sequence and pop it.  `kind` is the edge kind that
@@ -353,6 +440,7 @@ SirLocal bld_temp(Bld *b, SirTy ty, const struct HirExpr *at) {
                           at ? at->pos : (Pos){0, 0});
     if (local == SIR_NONE || local >= b->body->nlocals)
         return SIR_NONE;
+    b->body->locals[local].bind = (at && at->ast) ? (HirId)at->ast->id : 0;
     tag = bs_tag_for(b->scopes.n);
     b->body->locals[local].flags |= tag;
     ts = bs_temp_scope(b);
@@ -362,10 +450,16 @@ SirLocal bld_temp(Bld *b, SirTy ty, const struct HirExpr *at) {
     }
     memset(&st, 0, sizeof st);
     st.kind = ST_STORAGE_LIVE;
-    st.org = bs_expr_origin(b, at, 0);
+    st.org = at ? bs_expr_origin(b, at, 0) : bs_local_origin(b, local, 0);
     st.u.local = local;
     bld_emit(b, st);
     return local;
+}
+
+void bld_local_live(Bld *b, SirLocal local) {
+    (void)local;
+    if (b)
+        bs_sync_locals(b);
 }
 
 void bld_reg_owner(Bld *b, SirLocal local) {
@@ -421,12 +515,18 @@ void bld_scope_pre_exit(Bld *b, const struct HirExpr *call) {
 }
 
 void bld_exit(Bld *b, uint32_t to_depth, BldExitKind kind) {
+    size_t n;
+
     if (!b)
         return;
-    if (to_depth > b->scopes.n)
-        to_depth = (uint32_t)b->scopes.n;
-    while ((uint32_t)b->scopes.n > to_depth) {
-        bs_sync_locals(b);
-        bs_leave_one(b, kind);
+    n = b->scopes.n;
+    if (to_depth > n)
+        to_depth = (uint32_t)n;
+    if (n == 0)
+        return;
+    bs_sync_locals(b);
+    while (n > to_depth) {
+        bs_emit_scope_exit(b, n - 1, kind);
+        n--;
     }
 }
