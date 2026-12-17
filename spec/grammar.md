@@ -268,8 +268,9 @@ stmt           = ";"
                | item ;                              (* local const and named items only where language.md allows them *)
 
 let_stmt       = ( "const" | "var" ) binder [ ":" type ] [ "=" expr ] ";" ;
-binder         = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")" ;
-                                                   (* tuple destructuring, §6.1, Q108 *)
+binder         = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")"
+               | struct_pattern ;                  (* tuple and struct destructuring, §6.1, Q31, Q108; a struct pattern here must be irrefutable, E300 *)
+                                                   (* field-pattern syntax is the struct_pattern of §2.7 *)
 assign_stmt    = place assign_op expr ";" ;
 assign_op      = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 place          = expr ;                             (* must denote a place, §7.2 *)
@@ -323,12 +324,13 @@ single_pattern = "_"                                  (* wildcard, allowed at an
                | string_literal                       (* only where language.md allows it *)
                | ident                                (* binding, or a unit variant / constant *)
                | path [ "(" pattern_list ")" ]        (* enum variant, Shape.Circle(r), Some(x) *)
-               | path "{" [ field_pattern_list ] "}"  (* struct destructuring *)
+               | struct_pattern                       (* struct destructuring, §4.3a; also a binder, §2.6 *)
                                                       (* outside the declaring unit: names pub fields only, ".." skips private ones, §6.6, E204 *)
                | "(" pattern "," pattern { "," pattern } [ "," ] ")" ;   (* tuple pattern *)
 pattern_list   = pattern { "," pattern } [ "," ] ;
 field_pattern_list = field_pattern { "," field_pattern } [ "," ] [ ".." ] | ".." ;
 field_pattern  = ident [ ":" pattern ] ;
+struct_pattern = path "{" [ field_pattern_list ] "}" ;   (* struct destructuring of §4.3a *)
 ```
 
 ### 2.8 Expressions
@@ -472,3 +474,4 @@ These rules decide every place where the context-free grammar above has two read
 10. **`or`**: in type position `T or E` is `Result(T, E)`; in expression position `e or f` is the level-11 fallback. Neither chains without parentheses.
 11. **`test`**: at item start, `test string_literal block` is a test item; after `by`, `test(D)` is a discharge mode.
 12. **`list` and `map`**: only in a dynamic file, and only immediately before `[` or `{`, they begin a `dyn_literal`.
+13. **Struct pattern or name in a binder** (§2.6, §6.1): in a `const`/`var` binder, a `path` immediately followed by `{` is a `struct_pattern`; a `path` not followed by `{` is a single binder name, and `(` begins a tuple binder. A struct pattern in a binder must be irrefutable (semantic rule, E300).

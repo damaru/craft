@@ -1,8 +1,8 @@
 # Proposal: Targeted Ergonomics for Constant-Index Disjoint Borrows and Destructuring Moves Without Drop Flags
 
-Status: **Draft proposal, 2026-12-16**
-Target phase: **M5 (`sir-borrowck` — Tier 2, decide before M5 starts, order #7)** — build constant-index places `a[K]` and atomic whole-struct destructuring moves directly into M5's SIR place model and borrow checker.
-Amends: `spec/borrow-checker.md` §10.1, §10.2, §10.7; `spec/language.md` §4.3b, §6.1.
+Status: **Adopted and applied (ISS-706, SI-065), 2026-12-16**: normative in `spec/borrow-checker.md` §10.1, §10.2, §10.4, §10.7, §10.12, `spec/language.md` §4.3a, §6.1 and `spec/grammar.md` §2.6, §2.7; the constant-index place model, destructuring moves and the E002 note are M5 borrow-checker work.
+Target phase: **M5 (`sir-borrowck` — Tier 2, order #7)** — build constant-index places `a[K]` and atomic whole-struct destructuring moves directly into M5's SIR place model and borrow checker.
+Amends: `spec/borrow-checker.md` §10.1, §10.2, §10.4, §10.7, §10.12; `spec/language.md` §4.3a (structs, not §4.3b), §6.1; `spec/grammar.md` §2.6, §2.7.
 
 ---
 

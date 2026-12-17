@@ -933,3 +933,37 @@ and reborrowing `&d`/`^d` are NOT wired into M3's `coerce.c`/`method.c`/`call.c`
 at M4d: M3's coercion and call paths know nothing of `TY_DYN`.  `tests/dynobj`
 therefore covers the type-level and formation rules only; the coercion/call/
 reborrow conformance (D11/D12 remainder) is open work.
+
+## SI-065. Constant-index places and whole-struct destructuring moves (ISS-706)
+
+Proposal `spec/proposals/conditional-moves-partial-moves-and-disjoint-indexing.md`
+was accepted and written into `spec/borrow-checker.md` §10.1, §10.2, §10.7,
+§10.12, `spec/language.md` §4.3a, §6.1 and `spec/grammar.md` §2.6, §2.7.
+Details decided there:
+
+- `pi[K]` is a place segment only for the built-in indexing of `[N]T`, `[]T`
+  and `slice_mut(a, T)` (`language.md` §4.3).  Indexing through an `Index` /
+  `IndexSet` satisfaction remains the method call it desugars to and borrows
+  the base place as a whole; raw-pointer `p[k]` remains `*(p + k)`.
+- `K` is the constant index of §4.3 (a literal or constant expression the
+  compiler evaluates to an integer).  For `[N]T` bounds are static; for a
+  slice `K` must be non-negative at compile time but the run-time
+  `K < a.len()` check stays.  The proposal's open question (disjointness for
+  slices) is answered yes, so `s[K1]` and `s[K2]` with `K1 != K2` are disjoint.
+- A struct pattern in a `const`/`var` binder destructures by value only when
+  every struct type it destructures has no `Drop` satisfaction of its own;
+  this restriction is stated for by-value `match` struct patterns too
+  (`borrow-checker.md` §10.2, E002).  The diagnostic note for an E002 use
+  after a join-edge drop suggests `var opt = Some(x);` + `opt.take()`.
+
+Implementation status at M4 (no borrow checker yet): the parser (`p_binder`,
+`compiler/src/syntax/parse_pat.c`), HIR pattern builder
+(`compiler/src/sema/hir_build_pat.c`) and type checker (`check_let_pat` in
+`compiler/src/sema/let_pat.c` plus `pat_struct.c`) already accept
+`const`/`var` struct-pattern binders, including `_`, `..`, qualified paths
+and nested patterns, and reject refutable ones with E300.  C lowering of a
+patterned `HS_LET` is still missing: `emit_let` in
+`compiler/src/lower/emit_stmt.c` requires `lv_pat_def(lv_stmt_pat(s))` and
+falls to `stmt_unsupported` for patterns (M6).  Constant-index places,
+destructuring moves, the Drop restriction and the E002 note belong to M5's
+SIR place model and borrow checker; none is implemented yet.
