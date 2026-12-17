@@ -22,15 +22,12 @@
  * moves_place.c.  During the fixed-point iterations `oc->report` is false:
  * states are updated but no diagnostics are emitted or counted. */
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "own_int.h"
 
-#include "base/codes.h"
-#include "intern.h"
 #include "sir/intrin.h"
 
 /* ---- context and small helpers ---- */
@@ -41,6 +38,8 @@ bool own_ctx_init(OwnCx *oc, CheckCx *cx, const SirBody *b, OwnInfo *own) {
     if (!oc)
         return false;
     memset(oc, 0, sizeof *oc);
+    oc->cur_block = SIR_NONE;
+    oc->cur_pt = SIR_NONE;
     oc->cx = cx;
     oc->b = b;
     oc->own = own;
@@ -71,12 +70,16 @@ void own_ctx_free(OwnCx *oc) {
     free(oc->out_site);
     free(oc->reach);
     free(oc->dedupe);
+    free(oc->diag_keys);
     oc->out = NULL;
     oc->out_site = NULL;
     oc->reach = NULL;
     oc->dedupe = NULL;
     oc->ndedupe = 0;
     oc->capdedupe = 0;
+    oc->diag_keys = NULL;
+    oc->ndiag_keys = 0;
+    oc->capdiag_keys = 0;
 }
 
 void own_state_init(const OwnCx *oc, OwnState *state, SirPt *site) {
@@ -130,23 +133,6 @@ bool own_point_origin(const SirBody *b, SirPt pt, Pos *pos, HirId *hir) {
     return false;
 }
 
-static const char *local_name(const SirBody *b, SirLocal local) {
-    const char *p;
-
-    if (!b || local >= b->nlocals || !b->locals)
-        return "?";
-    p = b->locals[local].name ? intern_str_any(b->locals[local].name) : NULL;
-    return p && p[0] ? p : "?";
-}
-
-static Pos org_pos(const SirOrigin *org) {
-    return org ? org->pos : (Pos){ 0, 0 };
-}
-
-static HirId org_hir(const SirOrigin *org) {
-    return org ? org->hir : SIR_NONE;
-}
-
 /* Same absence test as sir/dump.c: a zeroed or SIR_NONE place with no type
  * is an omitted operand (a trap message, a discarded call result, ...). */
 static bool operand_absent(const SirOperand *op) {
@@ -158,105 +144,6 @@ static bool operand_absent(const SirOperand *op) {
         return true;
     return op->place.base == PB_LOCAL && op->place.id == SIR_NONE &&
            op->place.nproj == 0;
-}
-
-/* ---- diagnostics ---- */
-
-static void vreport(OwnCx *oc, unsigned code, Pos at, const char *fmt,
-                    va_list ap) {
-    char buf[512];
-
-    if (!oc || !oc->report)
-        return;
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    oc->nerr++;
-    if (oc->cx && oc->cx->diags)
-        (void)diag_add(oc->cx->diags, SEV_ERROR, code, at, "%s", buf);
-}
-
-void own_report_e002(OwnCx *oc, Pos at, HirId hir, const char *fmt, ...) {
-    va_list ap;
-
-    (void)hir;
-    va_start(ap, fmt);
-    vreport(oc, E_002, at, fmt, ap);
-    va_end(ap);
-}
-
-void own_report_e012(OwnCx *oc, Pos at, HirId hir, const char *fmt, ...) {
-    va_list ap;
-
-    (void)hir;
-    va_start(ap, fmt);
-    vreport(oc, E_012, at, fmt, ap);
-    va_end(ap);
-}
-
-static uint64_t dedupe_key(SirLocal local, SirPt site) {
-    return ((uint64_t)local << 32) | (uint64_t)(uint32_t)site;
-}
-
-static bool dedupe_seen(OwnCx *oc, SirLocal local, SirPt site) {
-    uint64_t key = dedupe_key(local, site);
-    size_t i;
-
-    for (i = 0; i < oc->ndedupe; i++)
-        if (oc->dedupe[i] == key)
-            return true;
-    if (oc->ndedupe == oc->capdedupe) {
-        size_t cap = oc->capdedupe ? oc->capdedupe * 2 : 16;
-
-        oc->dedupe = (uint64_t *)xrealloc(oc->dedupe, cap * sizeof *oc->dedupe);
-        oc->capdedupe = cap;
-    }
-    oc->dedupe[oc->ndedupe++] = key;
-    return false;
-}
-
-void own_report_moved(OwnCx *oc, SirLocal local, OwnState st, SirPt site,
-                      Pos at, HirId hir, const char *what) {
-    const SirBody *b;
-    const char *nm, *word;
-    bool freed = st == OS_FREED;
-    bool loop;
-    SirBlock header = SIR_NONE;
-    char buf[512];
-    DiagId id = DIAG_NONE;
-
-    (void)hir;
-    if (!oc || !oc->report)
-        return;
-    if (dedupe_seen(oc, local, site))
-        return;
-    b = oc->b;
-    nm = local_name(b, local);
-    word = freed ? "freed" : "moved";
-    loop = own_loop_provenance(oc, local, site, &header);
-    if (loop) {
-        snprintf(buf, sizeof buf,
-                 "%s of %s value `%s` in a loop: the back-edge %s it at P%u; "
-                 "reassign `%s` on every path back, or move it only on a path "
-                 "that leaves the loop",
-                 what, word, nm, freed ? "released" : "moved",
-                 (unsigned)site, nm);
-    } else if (site != SIR_NONE) {
-        snprintf(buf, sizeof buf, "%s of %s value `%s` (at P%u)",
-                 what, word, nm, (unsigned)site);
-    } else {
-        snprintf(buf, sizeof buf, "%s of %s value `%s`", what, word, nm);
-    }
-    oc->nerr++;
-    if (!oc->cx || !oc->cx->diags)
-        return;
-    id = diag_add(oc->cx->diags, SEV_ERROR, E_002, at, "%s", buf);
-    if (id != DIAG_NONE && site != SIR_NONE) {
-        Pos mp;
-        HirId mh;
-
-        if (own_point_origin(b, site, &mp, &mh))
-            diag_note(oc->cx->diags, id, mp, "value %s here",
-                      freed ? "freed" : "moved");
-    }
 }
 
 /* ---- state updates ---- */
@@ -285,8 +172,9 @@ static bool root_usable(OwnCx *oc, const SirPlace *p, const SirOrigin *org,
     if (!own_is_tracked(oc->b, root))
         return true;
     if (state[root] == OS_MOVED || state[root] == OS_FREED) {
-        own_report_moved(oc, root, state[root], site ? site[root] : SIR_NONE,
-                         org_pos(org), org_hir(org), what ? what : "use");
+        own_report_moved_org(oc, root, state[root],
+                             site ? site[root] : SIR_NONE, org,
+                             what ? what : "use");
         return false;
     }
     return true;
@@ -417,13 +305,12 @@ static void xfer_free_place(OwnCx *oc, const SirPlace *p, const SirOrigin *org,
         return;
     s = state[root];
     if (s == OS_MOVED || s == OS_FREED) {
-        own_report_moved(oc, root, s, site ? site[root] : SIR_NONE,
-                         org_pos(org), org_hir(org), "free");
+        own_report_moved_org(oc, root, s, site ? site[root] : SIR_NONE,
+                             org, "free");
         return;
     }
     if (s != OS_OWNED) {
-        own_report_e002(oc, org_pos(org), org_hir(org),
-                        "free of a value that is not owned");
+        own_report_e002_org(oc, org, "free of a value that is not owned");
         return;
     }
     set_state(oc, state, site, root, OS_FREED, pt);
@@ -457,15 +344,14 @@ static void xfer_explicit_drop(OwnCx *oc, const SirPlace *p,
         return;
     s = state[root];
     if (s == OS_MOVED || s == OS_FREED) {
-        own_report_moved(oc, root, s, site ? site[root] : SIR_NONE,
-                         org_pos(org), org_hir(org), "drop");
+        own_report_moved_org(oc, root, s, site ? site[root] : SIR_NONE,
+                             org, "drop");
         return;
     }
     needs = local_needs_drop(oc, root, ty);
     if (needs) {
         if (s != OS_OWNED) {
-            own_report_e002(oc, org_pos(org), org_hir(org),
-                            "drop of a value that is not owned");
+            own_report_e002_org(oc, org, "drop of a value that is not owned");
             return;
         }
         set_state(oc, state, site, root, OS_FREED, pt);
@@ -518,8 +404,8 @@ static void xfer_free_operand(OwnCx *oc, const SirOperand *op,
     OwnState s;
 
     if (!op || op->kind == SO_CONST || operand_absent(op)) {
-        own_report_e012(oc, org_pos(org), org_hir(org),
-                        "free applied to a non-own value; only an own(T) value can be freed");
+        own_report_e012_org(oc, org,
+                            "free applied to a non-own value; only an own(T) value can be freed");
         return;
     }
     if (!own_place_free_check(oc, &op->place, org))
@@ -531,13 +417,12 @@ static void xfer_free_operand(OwnCx *oc, const SirOperand *op,
         return;
     s = state[root];
     if (s == OS_MOVED || s == OS_FREED) {
-        own_report_moved(oc, root, s, site ? site[root] : SIR_NONE,
-                         org_pos(org), org_hir(org), "free");
+        own_report_moved_org(oc, root, s, site ? site[root] : SIR_NONE,
+                             org, "free");
         return;
     }
     if (s != OS_OWNED) {
-        own_report_e002(oc, org_pos(org), org_hir(org),
-                        "free of a value that is not owned");
+        own_report_e002_org(oc, org, "free of a value that is not owned");
         return;
     }
     set_state(oc, state, site, root, OS_FREED, pt);
@@ -571,15 +456,14 @@ static void xfer_drop_operand(OwnCx *oc, const SirOperand *op,
         return;
     s = state[root];
     if (s == OS_MOVED || s == OS_FREED) {
-        own_report_moved(oc, root, s, site ? site[root] : SIR_NONE,
-                         org_pos(org), org_hir(org), "drop");
+        own_report_moved_org(oc, root, s, site ? site[root] : SIR_NONE,
+                             org, "drop");
         return;
     }
     needs = local_needs_drop(oc, root, ty);
     if (needs) {
         if (s != OS_OWNED) {
-            own_report_e002(oc, org_pos(org), org_hir(org),
-                            "drop of a value that is not owned");
+            own_report_e002_org(oc, org, "drop of a value that is not owned");
             return;
         }
         set_state(oc, state, site, root, OS_FREED, pt);
@@ -710,14 +594,17 @@ void own_xfer_block(OwnCx *oc, SirBlock blk, const OwnState *in,
     if (blk >= b->nblocks)
         return;
     bd = &b->blocks[blk];
+    oc->cur_block = blk;
     for (i = 0; i < bd->nstmt; i++) {
         SirPt pt = bd->first == SIR_NONE ? SIR_NONE : bd->first + i;
 
+        oc->cur_pt = pt;
         own_xfer_stmt(oc, &bd->stmt[i], pt, out, out_site);
     }
     {
         SirPt pt = bd->first == SIR_NONE ? SIR_NONE : bd->first + bd->nstmt;
 
+        oc->cur_pt = pt;
         own_xfer_term(oc, &bd->term, pt, out, out_site);
     }
 }

@@ -8,6 +8,7 @@
 // `trap(msg)` and `unreachable()` are the two callees translated C reaches
 // (§13.1), and a function declared `diverges` (§6.3) is the general form: the
 // marker is the contract, not the body (see err_diverge_ordinary.sc).
+// warn: lint:unreachable_code line 37
 struct S { x: i32 }
 
 fn trap_body() -> i32 {

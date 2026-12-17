@@ -55,7 +55,7 @@ fn builtins decl=9348 at=9:181 entry=B0 locals=10 args=0 blocks=6 points=34 flag
     P32: storage-dead _0 @9:181#9348/e3
     P33: return @9:414#9413
 end
-fn release decl=9415 at=9:422 entry=B0 locals=2 args=0 blocks=2 points=8 flags=-
+fn release decl=9415 at=9:422 entry=B0 locals=2 args=0 blocks=2 points=7 flags=-
   sig recv=none params=() ret=void diverges=0 unsafe=0
   local _0 - : void flags=ret,copy
   local _1 p : own(i32) flags=var,owner,needs-drop
@@ -65,10 +65,9 @@ fn release decl=9415 at=9:422 entry=B0 locals=2 args=0 blocks=2 points=8 flags=-
     P2: assign _1 = box op=5 traced=0 const 7 @9:470#9425
     P3: call intrin free args=(move _1) dest=- target=B1 activate=() @9:483#9428
   block B1 first=P4
-    P4: drop scope _1 @9:453#9420
-    P5: storage-dead _1 @9:453#9420
-    P6: storage-dead _0 @9:422#9415
-    P7: return @9:443#9415
+    P4: storage-dead _1 @9:453#9420
+    P5: storage-dead _0 @9:422#9415
+    P6: return @9:443#9415
 end
 fn main decl=9432 at=9:491 entry=B0 locals=2 args=0 blocks=3 points=8 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0

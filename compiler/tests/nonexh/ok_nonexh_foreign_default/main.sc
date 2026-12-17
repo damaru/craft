@@ -1,4 +1,5 @@
 // q: Q173
+// warn: lint:unreachable_code line 11
 use d = include("dep.sc");
 
 fn main() -> i32 {

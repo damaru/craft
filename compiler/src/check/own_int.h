@@ -34,6 +34,11 @@
 #include "own.h"
 #include "check.h"
 
+typedef struct OwnDiagKey {
+    uint32_t code, file, off, local;
+    uint64_t msg;
+} OwnDiagKey;
+
 typedef struct OwnCx {
     CheckCx *cx;                 /* may be NULL in a hand-built test */
     const SirBody *b;
@@ -46,6 +51,10 @@ typedef struct OwnCx {
     uint8_t *reach;              /* [nblocks] reachable from entry */
     uint64_t *dedupe;            /* (local << 32) | move_site keys */
     size_t ndedupe, capdedupe;
+    SirBlock cur_block;          /* block whose points are being transferred */
+    SirPt cur_pt;                /* point being transferred */
+    OwnDiagKey *diag_keys;       /* position-level dedupe keys */
+    size_t ndiag_keys, capdiag_keys;
 } OwnCx;
 
 /* Context lifetime.  Allocates out/out_site/reach for B; returns false when
@@ -81,15 +90,26 @@ void own_state_init(const OwnCx *oc, OwnState *state, SirPt *site);
  * Returns false when PT is SIR_NONE or outside the body. */
 bool own_point_origin(const SirBody *b, SirPt pt, Pos *pos, HirId *hir);
 
-/* ---- diagnostics (moves_xfer.c; b16 may refine the wording) ---- */
+/* ---- diagnostics (own_diag.c) ---- */
 
 void own_report_e002(OwnCx *oc, Pos at, HirId hir, const char *fmt, ...);
 void own_report_e012(OwnCx *oc, Pos at, HirId hir, const char *fmt, ...);
+/* Origin-aware variants: they add the Q79 `defer` copy wording (naming the
+ * exit edge) and dedupe identical diagnostics at one source position. */
+void own_report_e002_org(OwnCx *oc, const SirOrigin *org, const char *fmt, ...);
+void own_report_e012_org(OwnCx *oc, const SirOrigin *org, const char *fmt, ...);
 /* E002 for a use/borrow/move/free/drop of a Moved or Freed local; suppressed
- * when the same (LOCAL, SITE) pair was already reported.  WHAT is the verb
- * phrase ("use", "borrow", "move", "free", "drop", "consume", "write"). */
+ * when the same (LOCAL, SITE) pair or source position was already reported.
+ * WHAT is the verb phrase ("use", "borrow", "move", "free", "drop",
+ * "consume", "write"). */
 void own_report_moved(OwnCx *oc, SirLocal local, OwnState st, SirPt site,
                       Pos at, HirId hir, const char *what);
+void own_report_moved_org(OwnCx *oc, SirLocal local, OwnState st, SirPt site,
+                          const SirOrigin *org, const char *what);
+/* The `implicit_drop` lint for one drop inserted on BRANCH's edge into the
+ * join JOIN (BRANCH SIR_NONE: the implicit function-entry edge). */
+void own_report_implicit_drop(CheckCx *cx, const SirBody *b, SirLocal local,
+                              SirBlock branch, SirBlock join, Pos at);
 
 /* ---- place rules (moves_place.c) ---- */
 
@@ -145,5 +165,28 @@ bool own_edge_inserts_drop(OwnState join_state, OwnState pred_out);
  * entry state for LOCAL (the back-edge loop wording). */
 bool own_loop_provenance(const OwnCx *oc, SirLocal local, SirPt site,
                          SirBlock *header);
+
+/* ---- drop elaboration (elab.c, elab_apply.c) ---- */
+
+/* One static drop inserted on the edge PRED -> SUCC into a Moved join
+ * (Q82).  PRED == SIR_NONE is the implicit function-entry edge into the
+ * entry block. */
+typedef struct ElabDropReq {
+    SirBlock pred;
+    SirBlock succ;
+    SirLocal local;
+} ElabDropReq;
+
+typedef struct ElabPlan {
+    ElabDropReq *reqs;
+    size_t nreq, capreq;
+    uint32_t old_nblocks;
+} ElabPlan;
+
+bool elab_plan_add(ElabPlan *p, SirBlock pred, SirBlock succ, SirLocal local);
+void elab_plan_free(ElabPlan *p);
+/* Apply the plan to B: split critical edges, insert the drops (with the
+ * implicit_drop lint), grow OWN for the new blocks, renumber and verify. */
+int  elab_apply(CheckCx *cx, SirBody *b, OwnInfo *own, OwnCx *oc, ElabPlan *p);
 
 #endif /* SC_CHECK_OWN_INT_H */
