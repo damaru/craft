@@ -108,6 +108,15 @@ M2_STR(dump_hir, dump_hir)
 M4_BOOL(dump_reqs, dump_reqs)
 M4_BOOL(dump_insts, dump_insts)
 
+/* M5: the checker's three golden dumps (a41).  --dump-drops is an alias for
+   --explain-drops and sets the same field. */
+#define M5_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
+    return opt_set_bool(o, a, e, offsetof(Options, field)); }
+
+M5_BOOL(dump_sir, dump_sir)
+M5_BOOL(explain_drops, explain_drops)
+M5_BOOL(dump_facts, dump_facts)
+
 #define M6_STR(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
     return opt_set_str(o, a, e, offsetof(Options, field)); }
 
@@ -397,6 +406,10 @@ static const OptRow opt_table[] = {
     { "--dump-cinclude", false, opt_dump_cinclude, "print the unit's cinclude records to stdout" },
     { "--dump-reqs", false, opt_dump_reqs, "print the requirement table of the generics stage to stdout" },
     { "--dump-insts", false, opt_dump_insts, "print the instantiation table of the generics stage to stdout" },
+    { "--dump-sir", false, opt_dump_sir, "print the SIR of each function to stdout" },
+    { "--explain-drops", false, opt_explain_drops, "list every drop point of every function" },
+    { "--dump-drops", false, opt_explain_drops, "alias for --explain-drops" },
+    { "--dump-facts", false, opt_dump_facts, "print the fact events of every function (for M7)" },
     { "--stop-after", true, opt_stop_after, "stop after resolve|ct|check|typeck" },
     { "--dump-hir", true, opt_dump_hir, "print the HIR to a file (or -)" },
     { "--target", true, opt_target, "select a target preset or file" },
