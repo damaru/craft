@@ -112,7 +112,7 @@ const Node *p_select(Parser *p);                   /* at `select` followed by `{
 
 /* -- parse_pat.c -- */
 const Node *p_pattern(Parser *p);                  /* or_pattern */
-const Node *p_binder(Parser *p);                   /* ident | _ | (binder, ...) */
+const Node *p_binder(Parser *p);                   /* ident | _ | (binder, ...) | path { f, .. } (grammar.md 2.6) */
 
 /* -- parse_block.c, parse_stmt.c, parse_if.c, parse_loop.c -- */
 const Node *p_block(Parser *p);                    /* `{ stmts [tail] }` */
