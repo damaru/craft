@@ -32,13 +32,13 @@
 // ---- the requirements Eq and Ord (generics.md §4, rules.md B.3) ----
 pub requirement Eq(T: type) where PartialEq(T) {
     theorem reflexive(a: ref(T)) -> holds(equals(a, a));
-    // BLOCKED: theorem symmetric(a: ref(T), b: ref(T)) -> (holds(equals(a, b))) -> holds(equals(b, a));
-    // BLOCKED: theorem transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(equals(a, b)), holds(equals(b, c))) -> holds(equals(a, c));
+    theorem symmetric(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> holds(equals(b, a));
+    theorem transitive(a: ref(T), b: ref(T), c: ref(T), h1: holds(equals(a, b)), h2: holds(equals(b, c))) -> holds(equals(a, c));
 }
 
 pub requirement Ord(T: type) where PartialOrd(T), Eq(T) {
     theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));
-    // BLOCKED: theorem transitive(a: ref(T), b: ref(T), c: ref(T)) -> (holds(lt(a, b)), holds(lt(b, c))) -> holds(lt(a, c));
+    theorem transitive(a: ref(T), b: ref(T), c: ref(T), h1: holds(lt(a, b)), h2: holds(lt(b, c))) -> holds(lt(a, c));
     theorem le_total(a: ref(T), b: ref(T)) -> eq(bool, le(a, b), !lt(b, a));
     theorem lt_equals(a: ref(T), b: ref(T)) -> eq(bool, equals(a, b), !lt(a, b) && !lt(b, a));
 }
@@ -55,13 +55,13 @@ pub requirement Ord(T: type) where PartialOrd(T), Eq(T) {
 // i8
 satisfy Eq(i8) {
     theorem reflexive by test(all());
-    // BLOCKED: theorem symmetric by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: == on i8 is transitive");
+    theorem symmetric by test(all());
+    theorem transitive by assume("§4.1: == on i8 is transitive");
 }
 
 satisfy Ord(i8) {
     theorem irreflexive by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: < on i8 is transitive");
+    theorem transitive by assume("§4.1: < on i8 is transitive");
     theorem le_total by test(all());
     theorem lt_equals by test(all());
 }
@@ -69,13 +69,13 @@ satisfy Ord(i8) {
 // i16
 satisfy Eq(i16) {
     theorem reflexive by test(all());
-    // BLOCKED: theorem symmetric by assume("§4.1: == on i16 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on i16 is transitive");
+    theorem symmetric by assume("§4.1: == on i16 is symmetric");
+    theorem transitive by assume("§4.1: == on i16 is transitive");
 }
 
 satisfy Ord(i16) {
     theorem irreflexive by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: < on i16 is transitive");
+    theorem transitive by assume("§4.1: < on i16 is transitive");
     theorem le_total by assume("§4.1: <= on i16 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on i16 is neither less, Q140");
 }
@@ -83,13 +83,13 @@ satisfy Ord(i16) {
 // i32
 satisfy Eq(i32) {
     theorem reflexive by assume("§4.1: == on i32 is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on i32 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on i32 is transitive");
+    theorem symmetric by assume("§4.1: == on i32 is symmetric");
+    theorem transitive by assume("§4.1: == on i32 is transitive");
 }
 
 satisfy Ord(i32) {
     theorem irreflexive by assume("§4.1: < on i32 is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on i32 is transitive");
+    theorem transitive by assume("§4.1: < on i32 is transitive");
     theorem le_total by assume("§4.1: <= on i32 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on i32 is neither less, Q140");
 }
@@ -97,13 +97,13 @@ satisfy Ord(i32) {
 // i64
 satisfy Eq(i64) {
     theorem reflexive by assume("§4.1: == on i64 is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on i64 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on i64 is transitive");
+    theorem symmetric by assume("§4.1: == on i64 is symmetric");
+    theorem transitive by assume("§4.1: == on i64 is transitive");
 }
 
 satisfy Ord(i64) {
     theorem irreflexive by assume("§4.1: < on i64 is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on i64 is transitive");
+    theorem transitive by assume("§4.1: < on i64 is transitive");
     theorem le_total by assume("§4.1: <= on i64 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on i64 is neither less, Q140");
 }
@@ -111,13 +111,13 @@ satisfy Ord(i64) {
 // isize
 satisfy Eq(isize) {
     theorem reflexive by assume("§4.1: == on isize is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on isize is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on isize is transitive");
+    theorem symmetric by assume("§4.1: == on isize is symmetric");
+    theorem transitive by assume("§4.1: == on isize is transitive");
 }
 
 satisfy Ord(isize) {
     theorem irreflexive by assume("§4.1: < on isize is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on isize is transitive");
+    theorem transitive by assume("§4.1: < on isize is transitive");
     theorem le_total by assume("§4.1: <= on isize is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on isize is neither less, Q140");
 }
@@ -125,13 +125,13 @@ satisfy Ord(isize) {
 // u8
 satisfy Eq(u8) {
     theorem reflexive by test(all());
-    // BLOCKED: theorem symmetric by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: == on u8 is transitive");
+    theorem symmetric by test(all());
+    theorem transitive by assume("§4.1: == on u8 is transitive");
 }
 
 satisfy Ord(u8) {
     theorem irreflexive by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: < on u8 is transitive");
+    theorem transitive by assume("§4.1: < on u8 is transitive");
     theorem le_total by test(all());
     theorem lt_equals by test(all());
 }
@@ -139,13 +139,13 @@ satisfy Ord(u8) {
 // u16
 satisfy Eq(u16) {
     theorem reflexive by test(all());
-    // BLOCKED: theorem symmetric by assume("§4.1: == on u16 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on u16 is transitive");
+    theorem symmetric by assume("§4.1: == on u16 is symmetric");
+    theorem transitive by assume("§4.1: == on u16 is transitive");
 }
 
 satisfy Ord(u16) {
     theorem irreflexive by test(all());
-    // BLOCKED: theorem transitive by assume("§4.1: < on u16 is transitive");
+    theorem transitive by assume("§4.1: < on u16 is transitive");
     theorem le_total by assume("§4.1: <= on u16 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on u16 is neither less, Q140");
 }
@@ -153,13 +153,13 @@ satisfy Ord(u16) {
 // u32
 satisfy Eq(u32) {
     theorem reflexive by assume("§4.1: == on u32 is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on u32 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on u32 is transitive");
+    theorem symmetric by assume("§4.1: == on u32 is symmetric");
+    theorem transitive by assume("§4.1: == on u32 is transitive");
 }
 
 satisfy Ord(u32) {
     theorem irreflexive by assume("§4.1: < on u32 is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on u32 is transitive");
+    theorem transitive by assume("§4.1: < on u32 is transitive");
     theorem le_total by assume("§4.1: <= on u32 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on u32 is neither less, Q140");
 }
@@ -167,13 +167,13 @@ satisfy Ord(u32) {
 // u64
 satisfy Eq(u64) {
     theorem reflexive by assume("§4.1: == on u64 is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on u64 is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on u64 is transitive");
+    theorem symmetric by assume("§4.1: == on u64 is symmetric");
+    theorem transitive by assume("§4.1: == on u64 is transitive");
 }
 
 satisfy Ord(u64) {
     theorem irreflexive by assume("§4.1: < on u64 is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on u64 is transitive");
+    theorem transitive by assume("§4.1: < on u64 is transitive");
     theorem le_total by assume("§4.1: <= on u64 is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on u64 is neither less, Q140");
 }
@@ -181,13 +181,13 @@ satisfy Ord(u64) {
 // usize
 satisfy Eq(usize) {
     theorem reflexive by assume("§4.1: == on usize is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on usize is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on usize is transitive");
+    theorem symmetric by assume("§4.1: == on usize is symmetric");
+    theorem transitive by assume("§4.1: == on usize is transitive");
 }
 
 satisfy Ord(usize) {
     theorem irreflexive by assume("§4.1: < on usize is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on usize is transitive");
+    theorem transitive by assume("§4.1: < on usize is transitive");
     theorem le_total by assume("§4.1: <= on usize is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on usize is neither less, Q140");
 }
@@ -195,13 +195,13 @@ satisfy Ord(usize) {
 // c_char
 satisfy Eq(c_char) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_char is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_char is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_char is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_char is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_char is transitive");
 }
 
 satisfy Ord(c_char) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_char is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_char is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_char is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_char is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_char is neither less, Q140");
 }
@@ -209,13 +209,13 @@ satisfy Ord(c_char) {
 // c_schar
 satisfy Eq(c_schar) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_schar is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_schar is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_schar is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_schar is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_schar is transitive");
 }
 
 satisfy Ord(c_schar) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_schar is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_schar is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_schar is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_schar is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_schar is neither less, Q140");
 }
@@ -223,13 +223,13 @@ satisfy Ord(c_schar) {
 // c_uchar
 satisfy Eq(c_uchar) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_uchar is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uchar is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uchar is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uchar is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uchar is transitive");
 }
 
 satisfy Ord(c_uchar) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_uchar is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uchar is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uchar is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_uchar is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_uchar is neither less, Q140");
 }
@@ -237,13 +237,13 @@ satisfy Ord(c_uchar) {
 // c_short
 satisfy Eq(c_short) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_short is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_short is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_short is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_short is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_short is transitive");
 }
 
 satisfy Ord(c_short) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_short is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_short is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_short is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_short is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_short is neither less, Q140");
 }
@@ -251,13 +251,13 @@ satisfy Ord(c_short) {
 // c_ushort
 satisfy Eq(c_ushort) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ushort is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ushort is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ushort is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ushort is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ushort is transitive");
 }
 
 satisfy Ord(c_ushort) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ushort is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ushort is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ushort is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ushort is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_ushort is neither less, Q140");
 }
@@ -265,13 +265,13 @@ satisfy Ord(c_ushort) {
 // c_int
 satisfy Eq(c_int) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_int is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_int is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_int is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_int is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_int is transitive");
 }
 
 satisfy Ord(c_int) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_int is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_int is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_int is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_int is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_int is neither less, Q140");
 }
@@ -279,13 +279,13 @@ satisfy Ord(c_int) {
 // c_uint
 satisfy Eq(c_uint) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_uint is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uint is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uint is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uint is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uint is transitive");
 }
 
 satisfy Ord(c_uint) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_uint is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uint is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uint is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_uint is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_uint is neither less, Q140");
 }
@@ -293,13 +293,13 @@ satisfy Ord(c_uint) {
 // c_long
 satisfy Eq(c_long) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_long is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_long is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_long is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_long is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_long is transitive");
 }
 
 satisfy Ord(c_long) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_long is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_long is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_long is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_long is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_long is neither less, Q140");
 }
@@ -307,13 +307,13 @@ satisfy Ord(c_long) {
 // c_ulong
 satisfy Eq(c_ulong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ulong is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulong is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulong is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulong is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulong is transitive");
 }
 
 satisfy Ord(c_ulong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ulong is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulong is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ulong is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_ulong is neither less, Q140");
 }
@@ -321,13 +321,13 @@ satisfy Ord(c_ulong) {
 // c_longlong
 satisfy Eq(c_longlong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_longlong is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_longlong is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_longlong is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_longlong is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_longlong is transitive");
 }
 
 satisfy Ord(c_longlong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_longlong is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_longlong is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_longlong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_longlong is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_longlong is neither less, Q140");
 }
@@ -335,13 +335,13 @@ satisfy Ord(c_longlong) {
 // c_ulonglong
 satisfy Eq(c_ulonglong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is transitive");
 }
 
 satisfy Ord(c_ulonglong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ulonglong is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulonglong is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulonglong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ulonglong is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is neither less, Q140");
 }
@@ -349,13 +349,13 @@ satisfy Ord(c_ulonglong) {
 // c_ssize
 satisfy Eq(c_ssize) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ssize is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ssize is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ssize is transitive");
+    theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ssize is symmetric");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ssize is transitive");
 }
 
 satisfy Ord(c_ssize) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ssize is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ssize is transitive");
+    theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ssize is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ssize is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1 and §13.2 at the target width: == on c_ssize is neither less, Q140");
 }
@@ -363,13 +363,13 @@ satisfy Ord(c_ssize) {
 // char
 satisfy Eq(char) {
     theorem reflexive by assume("§4.1: == on char is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.1: == on char is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.1: == on char is transitive");
+    theorem symmetric by assume("§4.1: == on char is symmetric");
+    theorem transitive by assume("§4.1: == on char is transitive");
 }
 
 satisfy Ord(char) {
     theorem irreflexive by assume("§4.1: < on char is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.1: < on char is transitive");
+    theorem transitive by assume("§4.1: < on char is transitive");
     theorem le_total by assume("§4.1: <= on char is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on char is neither less, Q140");
 }
@@ -378,8 +378,8 @@ satisfy Ord(char) {
 // PartialOrd (language §7.1, Q191, decision R3-5).
 satisfy Eq(bool) {
     theorem reflexive by test(all());
-    // BLOCKED: theorem symmetric by test(all());
-    // BLOCKED: theorem transitive by assume("§7.1: == on bool is transitive");
+    theorem symmetric by test(all());
+    theorem transitive by assume("§7.1: == on bool is transitive");
 }
 
 // ---- the generic Eq and Ord satisfactions (generics.md §4, "Content

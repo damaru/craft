@@ -1,5 +1,6 @@
 #include "sema/tc.h"
 
+
 #include <string.h>
 
 #include "base/codes.h"
@@ -343,7 +344,7 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
 /* ---- the dispatcher ---- */
 
 static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
-    const HirDef *d = ht->def;
+    const HirDef *d = genh_canon_def(ht->def);
     const char *n;
 
     if (!d) {

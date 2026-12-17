@@ -1,4 +1,5 @@
 #include <string.h>
+#include "sema/gen_hir.h"
 
 #include "sema/reqs.h"
 
@@ -67,7 +68,7 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
         *out_sat = NULL;
     if (!g || !req)
         return SAT_NOMATCH;
-    r = req_by_decl(g, req);
+    r = req_by_decl(g, genh_canon_def(req));
     if (!r)
         return SAT_NOMATCH;
     e = gen_env(g);

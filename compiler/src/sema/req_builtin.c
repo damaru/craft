@@ -47,8 +47,39 @@ static bool is_plain_enum(GenCtx *g, const Type *t) {
 
 static bool env_leaf(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
     ReqId r = req_known(g, k);
+    uint32_t i;
 
-    return r != 0 && env_has(g, e, r, &t, 1);
+    if (!r)
+        return false;
+    if (env_has(g, e, r, &t, 1))
+        return true;
+    /* MD-1: the body's operand carries M3's parameter-declaration key while
+       the environment facts are keyed (gen->owner, position).  Normalize by
+       parameter name exactly as dispatch's `env_holds`/`bind_param_names`
+       does, so structural Copy of an ADT over abstract parameters
+       (`Copy(Entry(K, V))` with `where Copy(K), Copy(V)`) consults the
+       assumption. */
+    if (!t || t->kind != TY_PARAM || !e || !e->gen || !e->gen->nparams || !g->host.decl_name)
+        return false;
+    {
+        Sym nm = g->host.decl_name(g->host.ud, t->decl);
+        const Generics *gen = e->gen;
+
+        if (!nm)
+            return false;
+        for (i = 0; i < gen->nparams; i++) {
+            const GParam *p = &gen->params[i];
+
+            if (p->kind != GP_TYPE || p->name != nm)
+                continue;
+            {
+                const Type *cand = ty_param(g->tc, gen->owner, i);
+
+                return env_has(g, e, r, &cand, 1);
+            }
+        }
+    }
+    return false;
 }
 
 bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {

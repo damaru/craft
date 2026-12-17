@@ -215,6 +215,7 @@ const Type *tc_item_struct(Tc *tc, HirDef *it) {
 
     if (!tc || !it)
         return NULL;
+    it = (HirDef *)genh_canon_def(it);
     if (it->ty)
         return it->ty;
     u0 = tc->unit;
@@ -231,6 +232,7 @@ const Type *tc_item_union(Tc *tc, HirDef *it) {
 
     if (!tc || !it)
         return NULL;
+    it = (HirDef *)genh_canon_def(it);
     if (it->ty)
         return it->ty;
     u0 = tc->unit;
@@ -271,6 +273,7 @@ const Type *tc_item_enum(Tc *tc, HirDef *it) {
 
     if (!tc || !it)
         return NULL;
+    it = (HirDef *)genh_canon_def(it);
     u0 = tc->unit;
     tc->unit = it->unit;
     if (it->ty) {
@@ -295,6 +298,7 @@ const Type *tc_item_alias(Tc *tc, HirDef *it) {
 
     if (!tc || !it)
         return NULL;
+    it = (HirDef *)genh_canon_def(it);
     if (it->ty)
         return it->ty;
     if (!it->as.alias.target)
@@ -491,6 +495,7 @@ static const Type *item_run(Tc *tc, HirDef *it) {
     case DK_CONST:  return tc_item_const(tc, it);
     case DK_VAR:    return tc_item_var(tc, it);
     case DK_FOREIGN_TYPE:
+        it = (HirDef *)genh_canon_def(it);
         if (!it->ty)
             it->ty = decl_ty(tc, it);
         return it->ty;
@@ -508,19 +513,27 @@ int tc_item_type(Sema *s, HirDef *it) {
 
     if (!tc || !it)
         return 0;
+    it = (HirDef *)genh_canon_def(it);
     if (it->kind == DK_TEST) {
         if (it->unit && it->unit->test_mode)
             tc_item_test(tc, it);
         return 0;
     }
     fresh = it->ty == NULL;
-    if (!fresh)
-        return 0;
     ensure_wk(tc);
     before = tc->errors;
-    (void)item_run(tc, it);
-    if (hir_def_is_generic(it) && tc->gen && tc->gen->check_item)
+    if (fresh)
+        (void)item_run(tc, it);
+    /* MD-1: a generic item referenced from an earlier body already has its
+       signature (`it->ty`) filled by sig_of, so the item-type pass is not
+       fresh when it reaches it; the generics hook still owns checking its
+       body once.  A demand retry re-enters item_type for the same item, so
+       skip the hook when this item already went through it here. */
+    if (hir_def_is_generic(it) && tc->gen && tc->gen->check_item &&
+        !it->item_body_checked) {
+        it->item_body_checked = true;
         (void)tc->gen->check_item(tc->gen->self, tc, it);
+    }
     return tc->errors > before ? 1 : 0;
 }
 

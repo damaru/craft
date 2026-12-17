@@ -24,9 +24,9 @@ pub requirement Hash(T: type) where Eq(T) {
 // satisfaction.
 pub struct SipHash13 { k0: u64, k1: u64, state: u64 }
 
-fn SipHash13.keyed(k0: u64, k1: u64) -> SipHash13 { return unreachable(); }
-fn SipHash13.write(self: mut(SipHash13), bytes: []u8) { unreachable(); }
-fn SipHash13.finish(self: ref(SipHash13)) -> u64 { return self.state; }
+pub fn SipHash13.keyed(k0: u64, k1: u64) -> SipHash13 { return unreachable(); }
+pub fn SipHash13.write(self: mut(SipHash13), bytes: []u8) { unreachable(); }
+pub fn SipHash13.finish(self: ref(SipHash13)) -> u64 { return self.state; }
 
 satisfy Hasher(SipHash13) {
     const keyed = SipHash13.keyed;

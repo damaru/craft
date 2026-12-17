@@ -78,7 +78,20 @@ static Decl resolve_bound(Sema *s, HirScope *sc, const Node *e) {
         return genh_decl(rp.def);
     }
     if (e->kind == NK_DOT && e->a) {
-        if (resolve_path(s, sc, UINT32_MAX, e->a, &rp) != 0 || !rp.def)
+        const Node *base = e->a;
+
+        /* MD-1: a binding through a type-application receiver,
+           `const has = Map(K, V).has;` — the parser reads `Map(K, V)` as a
+           call of the type head, and the member is the method on that type
+           (or, through a transparent alias, on its target, Q175). */
+        if (base->kind == NK_CALL && base->a) {
+            if (resolve_path(s, sc, UINT32_MAX, base->a, &rp) != 0 || !rp.def)
+                return NULL;
+            if (resolve_member(s, rp.def, e->name, node_pos(e), &rp) != 0 || !rp.def)
+                return NULL;
+            return genh_decl(rp.def);
+        }
+        if (resolve_path(s, sc, UINT32_MAX, base, &rp) != 0 || !rp.def)
             return NULL;
         if (resolve_member(s, rp.def, e->name, node_pos(e), &rp) != 0 || !rp.def)
             return NULL;

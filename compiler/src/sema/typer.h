@@ -51,6 +51,16 @@ typedef struct TcGenHooks {
        type parameters and checks the requirement through the satisfaction table.  NULL: M3's
        ordinary error path. */
     const Type *(*req_op)(void *self, struct Tc *tc, struct HirExpr *call);
+    /* MD-1: a method call `Type(args).m(vargs...)` through a type
+       application: `call` is the rewritten qualified call, `head_ty` the
+       elaborated applied type whose head parameters bind the method's. */
+    const Type *(*type_app_call)(void *self, struct Tc *tc, struct HirExpr *call,
+                                 const Type *head_ty, const struct Expect *ex);
+    /* MD-1: a method referenced as a value through a type application
+       (`Map(K, V).has`): the result is the method's signature with its head
+       parameters substituted from `head_ty` (own parameters stay abstract). */
+    const Type *(*type_app_value)(void *self, struct Tc *tc, struct HirExpr *mem,
+                                  const Type *head_ty, const struct Expect *ex);
 } TcGenHooks;
 void tc_set_gen_hooks(struct Tc *tc, const TcGenHooks *h);
 

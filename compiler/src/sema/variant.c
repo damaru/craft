@@ -116,8 +116,13 @@ static const Type *payload_ty(Tc *tc, const Type *inst, const HirTy *ht) {
 }
 
 static uint32_t variant_index(const HirDef *en, const HirDef *v) {
-    for (uint32_t i = 0; i < en->as.en.variants.n; i++)
+    uint32_t i;
+
+    for (i = 0; i < en->as.en.variants.n; i++)
         if (en->as.en.variants.v[i] == v)
+            return i;
+    for (i = 0; i < en->as.en.variants.n; i++)
+        if (en->as.en.variants.v[i] && v && en->as.en.variants.v[i]->name == v->name)
             return i;
     return 0;
 }
@@ -183,7 +188,7 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_308,
                       "this expression is not a variant construction");
     }
-    en = v->parent;
+    en = genh_canon_def(v->parent);
     if (!en || en->kind != DK_ENUM) {
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_399,
@@ -191,6 +196,16 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex) {
                       tyctx_sym_str(tc->tctx, v->name));
     }
     vn = tyctx_sym_str(tc->tctx, v->name);
+    if (v->parent != en) {
+        uint32_t vi;
+
+        for (vi = 0; vi < en->as.en.variants.n; vi++)
+            if (en->as.en.variants.v[vi] &&
+                en->as.en.variants.v[vi]->name == v->name) {
+                v = en->as.en.variants.v[vi];
+                break;
+            }
+    }
 
     if (!en->ty)
         (void)tc_item_enum(tc, (HirDef *)en);

@@ -52,8 +52,29 @@ static const Type *gen_req_op_default(void *self, Tc *tc, HirExpr *e) {
     return NULL;
 }
 
+static const Type *gen_type_app_call_default(void *self, Tc *tc, HirExpr *e,
+                                             const Type *head_ty, const Expect *ex) {
+    (void)self;
+    (void)tc;
+    (void)e;
+    (void)head_ty;
+    (void)ex;
+    return NULL;
+}
+
+static const Type *gen_type_app_value_default(void *self, Tc *tc, HirExpr *e,
+                                              const Type *head_ty, const Expect *ex) {
+    (void)self;
+    (void)tc;
+    (void)e;
+    (void)head_ty;
+    (void)ex;
+    return NULL;
+}
+
 static const TcGenHooks gen_default = {
-    NULL, gen_check_item, gen_call, gen_ctor_dyn, gen_param_use, gen_req_op_default
+    NULL, gen_check_item, gen_call, gen_ctor_dyn, gen_param_use, gen_req_op_default,
+    gen_type_app_call_default, gen_type_app_value_default
 };
 
 /* B46: the vec/mask method table lives behind a Sym-only lookup, so it needs

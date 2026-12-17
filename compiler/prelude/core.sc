@@ -101,11 +101,6 @@ pub requirement ErrFrom(E: type, F: type) {
     fn from_err(f: F) -> E;
 }
 
-// ---- Names the compiler table still names (M2's skeleton, kept here) ----
-//
-// Hash: see above.
-pub requirement Hash(T: type) { }
-
 // `token` is the compile-time-only type of §3.5.  `error`, `eval`, `file` and
 // `line` are the compile-time builtins of §3.1/§3.5; they are not rows of the
 // §13.1 table, so no other prelude unit declares them.

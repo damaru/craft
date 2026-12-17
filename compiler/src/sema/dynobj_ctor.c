@@ -226,7 +226,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
     reqd = genh_decl(req->def);
     rname = sym_text(tc, req->def->name);
 
-    rid = req_by_decl(g, reqd);
+    rid = req_by_decl(g, genh_canon_def(reqd));
     if (!rid)
         rid = gen_collect_req(g, reqd);
     if (!rid)
@@ -248,7 +248,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
        is not a trait-object bound (spec §5: `R + Send + Sync + a`). */
     for (i = 0; i < sp.nb; i++) {
         HirTy *b = sp.bounds[i];
-        ReqId br = req_by_decl(g, genh_decl(b->def));
+        ReqId br = req_by_decl(g, genh_canon_def(genh_decl(b->def)));
 
         if (!br)
             br = gen_collect_req(g, genh_decl(b->def));

@@ -19,7 +19,7 @@ static const char *const types[] = {
 
 static const char *const reqs[] = {
     "Copy", "Zeroable", "Plain", "Eq", "PartialEq", "Ord", "PartialOrd",
-    "Iterator", "IntoIter", "Hash", "Send", "Sync", "Drop",
+    "Iterator", "IntoIter", "Send", "Sync", "Drop",
     "Deref", "DerefMut", "Index", "IndexMut", "AsSlice",
     "ErrFrom", "Integer", NULL
 };

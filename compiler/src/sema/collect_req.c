@@ -289,7 +289,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                 }
                 nown = npk + nh;
                 if (nown) {
-                    uint32_t oi = 0, kidx = 0;
+                    uint32_t oi = 0;
 
                     opk = arena_alloc(g->ar, (size_t)nown * sizeof *opk);
                     if (npk)
@@ -302,11 +302,25 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                             continue;
                         opk[npk + oi].def = p;
                         opk[npk + oi].owner = genh_decl(od);
-                        opk[npk + oi].idx = p->kind == DK_TPARAM ? kidx : oi;
-                        if (p->kind == DK_TPARAM)
-                            kidx++;
+                        opk[npk + oi].idx = oi;
                         oi++;
                     }
+                }
+                /* The signature types were elaborated before the operation's
+                   own parameters had their CollectPK table; rekey them from
+                   M3's parameter-declaration key to M4's (owner, index) so
+                   `ty_apply` substitutes the operation's own type parameters
+                   (`Hash.hash(H, ...)`). */
+                if (opk && nown) {
+                    uint32_t pk_i;
+
+                    for (pk_i = 0; pk_i < nval; pk_i++)
+                        if (ptys[pk_i])
+                            ptys[pk_i] = collect_rekey(g, ptys[pk_i], opk, nown);
+                    if (ret)
+                        ret = collect_rekey(g, ret, opk, nown);
+                    ov[i].sig = ty_fn(g->tc, ptys, nval,
+                                      ret ? ret : ty_err(g->tc), 0);
                 }
                 if (og && og->nwhere) {
                     Tc *otc = collect_tc(g);
@@ -647,6 +661,10 @@ ReqId gen_collect_req(GenCtx *g, Decl req_decl) {
 
     if (!g || !d || d->kind != DK_REQ)
         return 0;
+    /* An interface import resolves to a stub declaration; the source
+       declaration is the canonical identity of the requirement (RS-1). */
+    d = genh_canon_def(d);
+    req_decl = genh_decl(d);
     id = req_by_decl(g, req_decl);
     if (id)
         return id;

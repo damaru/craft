@@ -77,8 +77,18 @@ static bool place_mutable(const HirExpr *e) {
     switch (e->kind) {
     case HX_LOCAL:
     case HX_DEF:
-    case HX_QUAL:
+    case HX_QUAL: {
+        const Type *t = ty_prune(e->ty);
+
+        /* An exclusive view (`mut(a, T)`) is itself a mutable place: a
+           method parameter `self: mut(S)` or a `mut` binding can assign its
+           fields and borrow them exclusively (§6.7, §10.4).  A binding is a
+           `var` or its type carries the exclusive right; `ref`, `own` and
+           `gc` do not become mutable by name alone. */
+        if (t && t->kind == TY_MUT)
+            return true;
         return e->def && (e->def->flags & DF_MUTABLE);
+    }
     case HX_MEMBER:
         return !is_method_value(e) && !base_shared(e) && place_mutable(e->a);
     case HX_INDEX:

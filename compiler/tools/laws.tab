@@ -48,12 +48,12 @@
 # ---- the requirements Eq and Ord (generics.md §4, rules.md B.3) ----
 reqdecl	Eq	-	Eq(T: type)	where PartialEq(T)	-	-
 reqlaw	Eq	reflexive	a: ref(T)	holds(equals(a, a))	-	-
-reqlaw	Eq	symmetric	a: ref(T), b: ref(T)	(holds(equals(a, b))) -> holds(equals(b, a))	-	blocked
-reqlaw	Eq	transitive	a: ref(T), b: ref(T), c: ref(T)	(holds(equals(a, b)), holds(equals(b, c))) -> holds(equals(a, c))	-	blocked
+reqlaw	Eq	symmetric	a: ref(T), b: ref(T), h: holds(equals(a, b))	holds(equals(b, a))	-	-
+reqlaw	Eq	transitive	a: ref(T), b: ref(T), c: ref(T), h1: holds(equals(a, b)), h2: holds(equals(b, c))	holds(equals(a, c))	-	-
 
 reqdecl	Ord	-	Ord(T: type)	where PartialOrd(T), Eq(T)	-	-
 reqlaw	Ord	irreflexive	a: ref(T)	holds(!lt(a, a))	-	-
-reqlaw	Ord	transitive	a: ref(T), b: ref(T), c: ref(T)	(holds(lt(a, b)), holds(lt(b, c))) -> holds(lt(a, c))	-	blocked
+reqlaw	Ord	transitive	a: ref(T), b: ref(T), c: ref(T), h1: holds(lt(a, b)), h2: holds(lt(b, c))	holds(lt(a, c))	-	-
 reqlaw	Ord	le_total	a: ref(T), b: ref(T)	eq(bool, le(a, b), !lt(b, a))	-	-
 reqlaw	Ord	lt_equals	a: ref(T), b: ref(T)	eq(bool, equals(a, b), !lt(a, b) && !lt(b, a))	-	-
 
@@ -70,253 +70,253 @@ reqlaw	Ord	lt_equals	a: ref(T), b: ref(T)	eq(bool, equals(a, b), !lt(a, b) && !l
 # i8
 satdecl	Eq	-	Eq(i8)	-	-	-
 satlaw	Eq(i8)	reflexive	-	-	test(all())	-
-satlaw	Eq(i8)	symmetric	-	-	test(all())	blocked
-satlaw	Eq(i8)	transitive	-	-	assume("§4.1: == on i8 is transitive")	blocked
+satlaw	Eq(i8)	symmetric	-	-	test(all())
+satlaw	Eq(i8)	transitive	-	-	assume("§4.1: == on i8 is transitive")
 satdecl	Ord	-	Ord(i8)	-	-	-
 satlaw	Ord(i8)	irreflexive	-	-	test(all())	-
-satlaw	Ord(i8)	transitive	-	-	assume("§4.1: < on i8 is transitive")	blocked
+satlaw	Ord(i8)	transitive	-	-	assume("§4.1: < on i8 is transitive")
 satlaw	Ord(i8)	le_total	-	-	test(all())	-
 satlaw	Ord(i8)	lt_equals	-	-	test(all())	-
 
 # i16
 satdecl	Eq	-	Eq(i16)	-	-	-
 satlaw	Eq(i16)	reflexive	-	-	test(all())	-
-satlaw	Eq(i16)	symmetric	-	-	assume("§4.1: == on i16 is symmetric")	blocked
-satlaw	Eq(i16)	transitive	-	-	assume("§4.1: == on i16 is transitive")	blocked
+satlaw	Eq(i16)	symmetric	-	-	assume("§4.1: == on i16 is symmetric")
+satlaw	Eq(i16)	transitive	-	-	assume("§4.1: == on i16 is transitive")
 satdecl	Ord	-	Ord(i16)	-	-	-
 satlaw	Ord(i16)	irreflexive	-	-	test(all())	-
-satlaw	Ord(i16)	transitive	-	-	assume("§4.1: < on i16 is transitive")	blocked
+satlaw	Ord(i16)	transitive	-	-	assume("§4.1: < on i16 is transitive")
 satlaw	Ord(i16)	le_total	-	-	assume("§4.1: <= on i16 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(i16)	lt_equals	-	-	assume("§4.1: == on i16 is neither less, Q140")	-
 
 # i32
 satdecl	Eq	-	Eq(i32)	-	-	-
 satlaw	Eq(i32)	reflexive	-	-	assume("§4.1: == on i32 is reflexive")	-
-satlaw	Eq(i32)	symmetric	-	-	assume("§4.1: == on i32 is symmetric")	blocked
-satlaw	Eq(i32)	transitive	-	-	assume("§4.1: == on i32 is transitive")	blocked
+satlaw	Eq(i32)	symmetric	-	-	assume("§4.1: == on i32 is symmetric")
+satlaw	Eq(i32)	transitive	-	-	assume("§4.1: == on i32 is transitive")
 satdecl	Ord	-	Ord(i32)	-	-	-
 satlaw	Ord(i32)	irreflexive	-	-	assume("§4.1: < on i32 is irreflexive")	-
-satlaw	Ord(i32)	transitive	-	-	assume("§4.1: < on i32 is transitive")	blocked
+satlaw	Ord(i32)	transitive	-	-	assume("§4.1: < on i32 is transitive")
 satlaw	Ord(i32)	le_total	-	-	assume("§4.1: <= on i32 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(i32)	lt_equals	-	-	assume("§4.1: == on i32 is neither less, Q140")	-
 
 # i64
 satdecl	Eq	-	Eq(i64)	-	-	-
 satlaw	Eq(i64)	reflexive	-	-	assume("§4.1: == on i64 is reflexive")	-
-satlaw	Eq(i64)	symmetric	-	-	assume("§4.1: == on i64 is symmetric")	blocked
-satlaw	Eq(i64)	transitive	-	-	assume("§4.1: == on i64 is transitive")	blocked
+satlaw	Eq(i64)	symmetric	-	-	assume("§4.1: == on i64 is symmetric")
+satlaw	Eq(i64)	transitive	-	-	assume("§4.1: == on i64 is transitive")
 satdecl	Ord	-	Ord(i64)	-	-	-
 satlaw	Ord(i64)	irreflexive	-	-	assume("§4.1: < on i64 is irreflexive")	-
-satlaw	Ord(i64)	transitive	-	-	assume("§4.1: < on i64 is transitive")	blocked
+satlaw	Ord(i64)	transitive	-	-	assume("§4.1: < on i64 is transitive")
 satlaw	Ord(i64)	le_total	-	-	assume("§4.1: <= on i64 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(i64)	lt_equals	-	-	assume("§4.1: == on i64 is neither less, Q140")	-
 
 # isize
 satdecl	Eq	-	Eq(isize)	-	-	-
 satlaw	Eq(isize)	reflexive	-	-	assume("§4.1: == on isize is reflexive")	-
-satlaw	Eq(isize)	symmetric	-	-	assume("§4.1: == on isize is symmetric")	blocked
-satlaw	Eq(isize)	transitive	-	-	assume("§4.1: == on isize is transitive")	blocked
+satlaw	Eq(isize)	symmetric	-	-	assume("§4.1: == on isize is symmetric")
+satlaw	Eq(isize)	transitive	-	-	assume("§4.1: == on isize is transitive")
 satdecl	Ord	-	Ord(isize)	-	-	-
 satlaw	Ord(isize)	irreflexive	-	-	assume("§4.1: < on isize is irreflexive")	-
-satlaw	Ord(isize)	transitive	-	-	assume("§4.1: < on isize is transitive")	blocked
+satlaw	Ord(isize)	transitive	-	-	assume("§4.1: < on isize is transitive")
 satlaw	Ord(isize)	le_total	-	-	assume("§4.1: <= on isize is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(isize)	lt_equals	-	-	assume("§4.1: == on isize is neither less, Q140")	-
 
 # u8
 satdecl	Eq	-	Eq(u8)	-	-	-
 satlaw	Eq(u8)	reflexive	-	-	test(all())	-
-satlaw	Eq(u8)	symmetric	-	-	test(all())	blocked
-satlaw	Eq(u8)	transitive	-	-	assume("§4.1: == on u8 is transitive")	blocked
+satlaw	Eq(u8)	symmetric	-	-	test(all())
+satlaw	Eq(u8)	transitive	-	-	assume("§4.1: == on u8 is transitive")
 satdecl	Ord	-	Ord(u8)	-	-	-
 satlaw	Ord(u8)	irreflexive	-	-	test(all())	-
-satlaw	Ord(u8)	transitive	-	-	assume("§4.1: < on u8 is transitive")	blocked
+satlaw	Ord(u8)	transitive	-	-	assume("§4.1: < on u8 is transitive")
 satlaw	Ord(u8)	le_total	-	-	test(all())	-
 satlaw	Ord(u8)	lt_equals	-	-	test(all())	-
 
 # u16
 satdecl	Eq	-	Eq(u16)	-	-	-
 satlaw	Eq(u16)	reflexive	-	-	test(all())	-
-satlaw	Eq(u16)	symmetric	-	-	assume("§4.1: == on u16 is symmetric")	blocked
-satlaw	Eq(u16)	transitive	-	-	assume("§4.1: == on u16 is transitive")	blocked
+satlaw	Eq(u16)	symmetric	-	-	assume("§4.1: == on u16 is symmetric")
+satlaw	Eq(u16)	transitive	-	-	assume("§4.1: == on u16 is transitive")
 satdecl	Ord	-	Ord(u16)	-	-	-
 satlaw	Ord(u16)	irreflexive	-	-	test(all())	-
-satlaw	Ord(u16)	transitive	-	-	assume("§4.1: < on u16 is transitive")	blocked
+satlaw	Ord(u16)	transitive	-	-	assume("§4.1: < on u16 is transitive")
 satlaw	Ord(u16)	le_total	-	-	assume("§4.1: <= on u16 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(u16)	lt_equals	-	-	assume("§4.1: == on u16 is neither less, Q140")	-
 
 # u32
 satdecl	Eq	-	Eq(u32)	-	-	-
 satlaw	Eq(u32)	reflexive	-	-	assume("§4.1: == on u32 is reflexive")	-
-satlaw	Eq(u32)	symmetric	-	-	assume("§4.1: == on u32 is symmetric")	blocked
-satlaw	Eq(u32)	transitive	-	-	assume("§4.1: == on u32 is transitive")	blocked
+satlaw	Eq(u32)	symmetric	-	-	assume("§4.1: == on u32 is symmetric")
+satlaw	Eq(u32)	transitive	-	-	assume("§4.1: == on u32 is transitive")
 satdecl	Ord	-	Ord(u32)	-	-	-
 satlaw	Ord(u32)	irreflexive	-	-	assume("§4.1: < on u32 is irreflexive")	-
-satlaw	Ord(u32)	transitive	-	-	assume("§4.1: < on u32 is transitive")	blocked
+satlaw	Ord(u32)	transitive	-	-	assume("§4.1: < on u32 is transitive")
 satlaw	Ord(u32)	le_total	-	-	assume("§4.1: <= on u32 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(u32)	lt_equals	-	-	assume("§4.1: == on u32 is neither less, Q140")	-
 
 # u64
 satdecl	Eq	-	Eq(u64)	-	-	-
 satlaw	Eq(u64)	reflexive	-	-	assume("§4.1: == on u64 is reflexive")	-
-satlaw	Eq(u64)	symmetric	-	-	assume("§4.1: == on u64 is symmetric")	blocked
-satlaw	Eq(u64)	transitive	-	-	assume("§4.1: == on u64 is transitive")	blocked
+satlaw	Eq(u64)	symmetric	-	-	assume("§4.1: == on u64 is symmetric")
+satlaw	Eq(u64)	transitive	-	-	assume("§4.1: == on u64 is transitive")
 satdecl	Ord	-	Ord(u64)	-	-	-
 satlaw	Ord(u64)	irreflexive	-	-	assume("§4.1: < on u64 is irreflexive")	-
-satlaw	Ord(u64)	transitive	-	-	assume("§4.1: < on u64 is transitive")	blocked
+satlaw	Ord(u64)	transitive	-	-	assume("§4.1: < on u64 is transitive")
 satlaw	Ord(u64)	le_total	-	-	assume("§4.1: <= on u64 is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(u64)	lt_equals	-	-	assume("§4.1: == on u64 is neither less, Q140")	-
 
 # usize
 satdecl	Eq	-	Eq(usize)	-	-	-
 satlaw	Eq(usize)	reflexive	-	-	assume("§4.1: == on usize is reflexive")	-
-satlaw	Eq(usize)	symmetric	-	-	assume("§4.1: == on usize is symmetric")	blocked
-satlaw	Eq(usize)	transitive	-	-	assume("§4.1: == on usize is transitive")	blocked
+satlaw	Eq(usize)	symmetric	-	-	assume("§4.1: == on usize is symmetric")
+satlaw	Eq(usize)	transitive	-	-	assume("§4.1: == on usize is transitive")
 satdecl	Ord	-	Ord(usize)	-	-	-
 satlaw	Ord(usize)	irreflexive	-	-	assume("§4.1: < on usize is irreflexive")	-
-satlaw	Ord(usize)	transitive	-	-	assume("§4.1: < on usize is transitive")	blocked
+satlaw	Ord(usize)	transitive	-	-	assume("§4.1: < on usize is transitive")
 satlaw	Ord(usize)	le_total	-	-	assume("§4.1: <= on usize is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(usize)	lt_equals	-	-	assume("§4.1: == on usize is neither less, Q140")	-
 
 # c_char
 satdecl	Eq	-	Eq(c_char)	-	-	-
 satlaw	Eq(c_char)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is reflexive")	-
-satlaw	Eq(c_char)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is symmetric")	blocked
-satlaw	Eq(c_char)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is transitive")	blocked
+satlaw	Eq(c_char)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is symmetric")
+satlaw	Eq(c_char)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is transitive")
 satdecl	Ord	-	Ord(c_char)	-	-	-
 satlaw	Ord(c_char)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_char is irreflexive")	-
-satlaw	Ord(c_char)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_char is transitive")	blocked
+satlaw	Ord(c_char)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_char is transitive")
 satlaw	Ord(c_char)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_char is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_char)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_char is neither less, Q140")	-
 
 # c_schar
 satdecl	Eq	-	Eq(c_schar)	-	-	-
 satlaw	Eq(c_schar)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is reflexive")	-
-satlaw	Eq(c_schar)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is symmetric")	blocked
-satlaw	Eq(c_schar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is transitive")	blocked
+satlaw	Eq(c_schar)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is symmetric")
+satlaw	Eq(c_schar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is transitive")
 satdecl	Ord	-	Ord(c_schar)	-	-	-
 satlaw	Ord(c_schar)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_schar is irreflexive")	-
-satlaw	Ord(c_schar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_schar is transitive")	blocked
+satlaw	Ord(c_schar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_schar is transitive")
 satlaw	Ord(c_schar)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_schar is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_schar)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_schar is neither less, Q140")	-
 
 # c_uchar
 satdecl	Eq	-	Eq(c_uchar)	-	-	-
 satlaw	Eq(c_uchar)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is reflexive")	-
-satlaw	Eq(c_uchar)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is symmetric")	blocked
-satlaw	Eq(c_uchar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is transitive")	blocked
+satlaw	Eq(c_uchar)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is symmetric")
+satlaw	Eq(c_uchar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is transitive")
 satdecl	Ord	-	Ord(c_uchar)	-	-	-
 satlaw	Ord(c_uchar)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uchar is irreflexive")	-
-satlaw	Ord(c_uchar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uchar is transitive")	blocked
+satlaw	Ord(c_uchar)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uchar is transitive")
 satlaw	Ord(c_uchar)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_uchar is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_uchar)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_uchar is neither less, Q140")	-
 
 # c_short
 satdecl	Eq	-	Eq(c_short)	-	-	-
 satlaw	Eq(c_short)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is reflexive")	-
-satlaw	Eq(c_short)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is symmetric")	blocked
-satlaw	Eq(c_short)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is transitive")	blocked
+satlaw	Eq(c_short)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is symmetric")
+satlaw	Eq(c_short)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is transitive")
 satdecl	Ord	-	Ord(c_short)	-	-	-
 satlaw	Ord(c_short)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_short is irreflexive")	-
-satlaw	Ord(c_short)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_short is transitive")	blocked
+satlaw	Ord(c_short)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_short is transitive")
 satlaw	Ord(c_short)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_short is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_short)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_short is neither less, Q140")	-
 
 # c_ushort
 satdecl	Eq	-	Eq(c_ushort)	-	-	-
 satlaw	Eq(c_ushort)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is reflexive")	-
-satlaw	Eq(c_ushort)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is symmetric")	blocked
-satlaw	Eq(c_ushort)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is transitive")	blocked
+satlaw	Eq(c_ushort)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is symmetric")
+satlaw	Eq(c_ushort)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is transitive")
 satdecl	Ord	-	Ord(c_ushort)	-	-	-
 satlaw	Ord(c_ushort)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ushort is irreflexive")	-
-satlaw	Ord(c_ushort)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ushort is transitive")	blocked
+satlaw	Ord(c_ushort)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ushort is transitive")
 satlaw	Ord(c_ushort)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_ushort is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_ushort)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_ushort is neither less, Q140")	-
 
 # c_int
 satdecl	Eq	-	Eq(c_int)	-	-	-
 satlaw	Eq(c_int)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is reflexive")	-
-satlaw	Eq(c_int)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is symmetric")	blocked
-satlaw	Eq(c_int)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is transitive")	blocked
+satlaw	Eq(c_int)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is symmetric")
+satlaw	Eq(c_int)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is transitive")
 satdecl	Ord	-	Ord(c_int)	-	-	-
 satlaw	Ord(c_int)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_int is irreflexive")	-
-satlaw	Ord(c_int)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_int is transitive")	blocked
+satlaw	Ord(c_int)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_int is transitive")
 satlaw	Ord(c_int)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_int is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_int)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_int is neither less, Q140")	-
 
 # c_uint
 satdecl	Eq	-	Eq(c_uint)	-	-	-
 satlaw	Eq(c_uint)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is reflexive")	-
-satlaw	Eq(c_uint)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is symmetric")	blocked
-satlaw	Eq(c_uint)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is transitive")	blocked
+satlaw	Eq(c_uint)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is symmetric")
+satlaw	Eq(c_uint)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is transitive")
 satdecl	Ord	-	Ord(c_uint)	-	-	-
 satlaw	Ord(c_uint)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uint is irreflexive")	-
-satlaw	Ord(c_uint)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uint is transitive")	blocked
+satlaw	Ord(c_uint)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_uint is transitive")
 satlaw	Ord(c_uint)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_uint is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_uint)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_uint is neither less, Q140")	-
 
 # c_long
 satdecl	Eq	-	Eq(c_long)	-	-	-
 satlaw	Eq(c_long)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is reflexive")	-
-satlaw	Eq(c_long)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is symmetric")	blocked
-satlaw	Eq(c_long)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is transitive")	blocked
+satlaw	Eq(c_long)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is symmetric")
+satlaw	Eq(c_long)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is transitive")
 satdecl	Ord	-	Ord(c_long)	-	-	-
 satlaw	Ord(c_long)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_long is irreflexive")	-
-satlaw	Ord(c_long)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_long is transitive")	blocked
+satlaw	Ord(c_long)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_long is transitive")
 satlaw	Ord(c_long)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_long is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_long)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_long is neither less, Q140")	-
 
 # c_ulong
 satdecl	Eq	-	Eq(c_ulong)	-	-	-
 satlaw	Eq(c_ulong)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is reflexive")	-
-satlaw	Eq(c_ulong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is symmetric")	blocked
-satlaw	Eq(c_ulong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is transitive")	blocked
+satlaw	Eq(c_ulong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is symmetric")
+satlaw	Eq(c_ulong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is transitive")
 satdecl	Ord	-	Ord(c_ulong)	-	-	-
 satlaw	Ord(c_ulong)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulong is irreflexive")	-
-satlaw	Ord(c_ulong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulong is transitive")	blocked
+satlaw	Ord(c_ulong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulong is transitive")
 satlaw	Ord(c_ulong)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_ulong is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_ulong)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulong is neither less, Q140")	-
 
 # c_longlong
 satdecl	Eq	-	Eq(c_longlong)	-	-	-
 satlaw	Eq(c_longlong)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is reflexive")	-
-satlaw	Eq(c_longlong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is symmetric")	blocked
-satlaw	Eq(c_longlong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is transitive")	blocked
+satlaw	Eq(c_longlong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is symmetric")
+satlaw	Eq(c_longlong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is transitive")
 satdecl	Ord	-	Ord(c_longlong)	-	-	-
 satlaw	Ord(c_longlong)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_longlong is irreflexive")	-
-satlaw	Ord(c_longlong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_longlong is transitive")	blocked
+satlaw	Ord(c_longlong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_longlong is transitive")
 satlaw	Ord(c_longlong)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_longlong is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_longlong)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_longlong is neither less, Q140")	-
 
 # c_ulonglong
 satdecl	Eq	-	Eq(c_ulonglong)	-	-	-
 satlaw	Eq(c_ulonglong)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is reflexive")	-
-satlaw	Eq(c_ulonglong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is symmetric")	blocked
-satlaw	Eq(c_ulonglong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is transitive")	blocked
+satlaw	Eq(c_ulonglong)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is symmetric")
+satlaw	Eq(c_ulonglong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is transitive")
 satdecl	Ord	-	Ord(c_ulonglong)	-	-	-
 satlaw	Ord(c_ulonglong)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulonglong is irreflexive")	-
-satlaw	Ord(c_ulonglong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulonglong is transitive")	blocked
+satlaw	Ord(c_ulonglong)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ulonglong is transitive")
 satlaw	Ord(c_ulonglong)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_ulonglong is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_ulonglong)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_ulonglong is neither less, Q140")	-
 
 # c_ssize
 satdecl	Eq	-	Eq(c_ssize)	-	-	-
 satlaw	Eq(c_ssize)	reflexive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is reflexive")	-
-satlaw	Eq(c_ssize)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is symmetric")	blocked
-satlaw	Eq(c_ssize)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is transitive")	blocked
+satlaw	Eq(c_ssize)	symmetric	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is symmetric")
+satlaw	Eq(c_ssize)	transitive	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is transitive")
 satdecl	Ord	-	Ord(c_ssize)	-	-	-
 satlaw	Ord(c_ssize)	irreflexive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ssize is irreflexive")	-
-satlaw	Ord(c_ssize)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ssize is transitive")	blocked
+satlaw	Ord(c_ssize)	transitive	-	-	assume("§4.1 and §13.2 at the target width: < on c_ssize is transitive")
 satlaw	Ord(c_ssize)	le_total	-	-	assume("§4.1 and §13.2 at the target width: <= on c_ssize is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(c_ssize)	lt_equals	-	-	assume("§4.1 and §13.2 at the target width: == on c_ssize is neither less, Q140")	-
 
 # char
 satdecl	Eq	-	Eq(char)	-	-	-
 satlaw	Eq(char)	reflexive	-	-	assume("§4.1: == on char is reflexive")	-
-satlaw	Eq(char)	symmetric	-	-	assume("§4.1: == on char is symmetric")	blocked
-satlaw	Eq(char)	transitive	-	-	assume("§4.1: == on char is transitive")	blocked
+satlaw	Eq(char)	symmetric	-	-	assume("§4.1: == on char is symmetric")
+satlaw	Eq(char)	transitive	-	-	assume("§4.1: == on char is transitive")
 satdecl	Ord	-	Ord(char)	-	-	-
 satlaw	Ord(char)	irreflexive	-	-	assume("§4.1: < on char is irreflexive")	-
-satlaw	Ord(char)	transitive	-	-	assume("§4.1: < on char is transitive")	blocked
+satlaw	Ord(char)	transitive	-	-	assume("§4.1: < on char is transitive")
 satlaw	Ord(char)	le_total	-	-	assume("§4.1: <= on char is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(char)	lt_equals	-	-	assume("§4.1: == on char is neither less, Q140")	-
 
@@ -324,8 +324,8 @@ satlaw	Ord(char)	lt_equals	-	-	assume("§4.1: == on char is neither less, Q140")
 # PartialOrd (language §7.1, Q191, decision R3-5).
 satdecl	Eq	-	Eq(bool)	-	-	-
 satlaw	Eq(bool)	reflexive	-	-	test(all())	-
-satlaw	Eq(bool)	symmetric	-	-	test(all())	blocked
-satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")	blocked
+satlaw	Eq(bool)	symmetric	-	-	test(all())
+satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")
 
 # ---- the generic Eq and Ord satisfactions (generics.md §4, "Content
 # equality and order for builtin types") ----
@@ -340,135 +340,135 @@ satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")	blocked
 # is `str(_)` with the lifetime elided (§4.4), and coherence and dispatch ignore
 # lifetimes (rules.md H.2), so the elided form is the spec's str(a).
 satdecl	Eq	-	Eq(str)	-	-	blocked
-satlaw	Eq(str)	reflexive	-	-	assume("§4.4: bytewise == on a str is reflexive")	blocked
-satlaw	Eq(str)	symmetric	-	-	assume("§4.4: bytewise == on a str is symmetric")	blocked
-satlaw	Eq(str)	transitive	-	-	assume("§4.4: bytewise == on a str is transitive")	blocked
+satlaw	Eq(str)	reflexive	-	-	assume("§4.4: bytewise == on a str is reflexive")
+satlaw	Eq(str)	symmetric	-	-	assume("§4.4: bytewise == on a str is symmetric")
+satlaw	Eq(str)	transitive	-	-	assume("§4.4: bytewise == on a str is transitive")
 satdecl	Ord	-	Ord(str)	-	-	blocked
-satlaw	Ord(str)	irreflexive	-	-	assume("§4.4: bytewise < on a str is irreflexive")	blocked
-satlaw	Ord(str)	transitive	-	-	assume("§4.4: bytewise < on a str is transitive")	blocked
-satlaw	Ord(str)	le_total	-	-	assume("§4.4: bytewise <= on a str is the memcmp order")	blocked
-satlaw	Ord(str)	lt_equals	-	-	assume("§4.4, Q140: bytewise equals is neither less")	blocked
+satlaw	Ord(str)	irreflexive	-	-	assume("§4.4: bytewise < on a str is irreflexive")
+satlaw	Ord(str)	transitive	-	-	assume("§4.4: bytewise < on a str is transitive")
+satlaw	Ord(str)	le_total	-	-	assume("§4.4: bytewise <= on a str is the memcmp order")
+satlaw	Ord(str)	lt_equals	-	-	assume("§4.4, Q140: bytewise equals is neither less")
 
 # []T, that is slice(_, T)
 satdecl	Eq	-	(T: type) Eq([]T)	where PartialEq(T)	-	blocked
-satlaw	Eq([]T)	reflexive	-	-	assume("§4.3: element-wise == on a slice is reflexive")	blocked
-satlaw	Eq([]T)	symmetric	-	-	assume("§4.3: element-wise == on a slice is symmetric")	blocked
-satlaw	Eq([]T)	transitive	-	-	assume("§4.3: element-wise == on a slice is transitive")	blocked
+satlaw	Eq([]T)	reflexive	-	-	assume("§4.3: element-wise == on a slice is reflexive")
+satlaw	Eq([]T)	symmetric	-	-	assume("§4.3: element-wise == on a slice is symmetric")
+satlaw	Eq([]T)	transitive	-	-	assume("§4.3: element-wise == on a slice is transitive")
 satdecl	Ord	-	(T: type) Ord([]T)	where PartialEq(T), PartialOrd(T)	-	blocked
-satlaw	Ord([]T)	irreflexive	-	-	assume("§4.3: the content order of a slice is irreflexive")	blocked
-satlaw	Ord([]T)	transitive	-	-	assume("§4.3: the content order of a slice is transitive")	blocked
-satlaw	Ord([]T)	le_total	-	-	assume("§4.3: the first differing index, then the length")	blocked
-satlaw	Ord([]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")	blocked
+satlaw	Ord([]T)	irreflexive	-	-	assume("§4.3: the content order of a slice is irreflexive")
+satlaw	Ord([]T)	transitive	-	-	assume("§4.3: the content order of a slice is transitive")
+satlaw	Ord([]T)	le_total	-	-	assume("§4.3: the first differing index, then the length")
+satlaw	Ord([]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")
 
 # [N]T, that is array(T, N)
 satdecl	Eq	-	(const n: u64, T: type) Eq([n]T)	where PartialEq(T)	-	blocked
-satlaw	Eq([n]T)	reflexive	-	-	assume("§4.3: element-wise == on an array is reflexive")	blocked
-satlaw	Eq([n]T)	symmetric	-	-	assume("§4.3: element-wise == on an array is symmetric")	blocked
-satlaw	Eq([n]T)	transitive	-	-	assume("§4.3: element-wise == on an array is transitive")	blocked
+satlaw	Eq([n]T)	reflexive	-	-	assume("§4.3: element-wise == on an array is reflexive")
+satlaw	Eq([n]T)	symmetric	-	-	assume("§4.3: element-wise == on an array is symmetric")
+satlaw	Eq([n]T)	transitive	-	-	assume("§4.3: element-wise == on an array is transitive")
 satdecl	Ord	-	(const n: u64, T: type) Ord([n]T)	where PartialEq(T), PartialOrd(T)	-	blocked
-satlaw	Ord([n]T)	irreflexive	-	-	assume("§4.3: the content order of an array is irreflexive")	blocked
-satlaw	Ord([n]T)	transitive	-	-	assume("§4.3: the content order of an array is transitive")	blocked
-satlaw	Ord([n]T)	le_total	-	-	assume("§4.3: equal lengths, so the first differing index decides")	blocked
-satlaw	Ord([n]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")	blocked
+satlaw	Ord([n]T)	irreflexive	-	-	assume("§4.3: the content order of an array is irreflexive")
+satlaw	Ord([n]T)	transitive	-	-	assume("§4.3: the content order of an array is transitive")
+satlaw	Ord([n]T)	le_total	-	-	assume("§4.3: equal lengths, so the first differing index decides")
+satlaw	Ord([n]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")
 
 # the 2-tuple
 satdecl	Eq	-	(A: type, B: type) Eq((A, B))	where PartialEq(A), PartialEq(B)	-	blocked
-satlaw	Eq((A, B))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type) Ord((A, B))	where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B)	-	blocked
-satlaw	Ord((A, B))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 3-tuple
 satdecl	Eq	-	(A: type, B: type, C: type) Eq((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C)	-	blocked
-satlaw	Eq((A, B, C))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type) Ord((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C)	-	blocked
-satlaw	Ord((A, B, C))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 4-tuple
 satdecl	Eq	-	(A: type, B: type, C: type, D: type) Eq((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D)	-	blocked
-satlaw	Eq((A, B, C, D))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C, D))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C, D))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C, D))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C, D))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C, D))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type, D: type) Ord((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D)	-	blocked
-satlaw	Ord((A, B, C, D))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C, D))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C, D))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C, D))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C, D))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C, D))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C, D))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C, D))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 5-tuple
 satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E)	-	blocked
-satlaw	Eq((A, B, C, D, E))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C, D, E))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C, D, E))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C, D, E))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C, D, E))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C, D, E))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E)	-	blocked
-satlaw	Ord((A, B, C, D, E))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C, D, E))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C, D, E))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C, D, E))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C, D, E))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C, D, E))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C, D, E))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C, D, E))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 6-tuple
 satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F)	-	blocked
-satlaw	Eq((A, B, C, D, E, F))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C, D, E, F))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C, D, E, F))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C, D, E, F))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F)	-	blocked
-satlaw	Ord((A, B, C, D, E, F))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C, D, E, F))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C, D, E, F))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C, D, E, F))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C, D, E, F))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C, D, E, F))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 7-tuple
 satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G)	-	blocked
-satlaw	Eq((A, B, C, D, E, F, G))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C, D, E, F, G))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C, D, E, F, G))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C, D, E, F, G))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G)	-	blocked
-satlaw	Ord((A, B, C, D, E, F, G))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C, D, E, F, G))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C, D, E, F, G))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C, D, E, F, G))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C, D, E, F, G))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C, D, E, F, G))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 8-tuple
 satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H)	-	blocked
-satlaw	Eq((A, B, C, D, E, F, G, H))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")	blocked
-satlaw	Eq((A, B, C, D, E, F, G, H))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")	blocked
-satlaw	Eq((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")	blocked
+satlaw	Eq((A, B, C, D, E, F, G, H))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
+satlaw	Eq((A, B, C, D, E, F, G, H))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
+satlaw	Eq((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
 satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H)	-	blocked
-satlaw	Ord((A, B, C, D, E, F, G, H))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")	blocked
-satlaw	Ord((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")	blocked
-satlaw	Ord((A, B, C, D, E, F, G, H))	le_total	-	-	assume("§4.3d: the first differing element decides the order")	blocked
-satlaw	Ord((A, B, C, D, E, F, G, H))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")	blocked
+satlaw	Ord((A, B, C, D, E, F, G, H))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
+satlaw	Ord((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
+satlaw	Ord((A, B, C, D, E, F, G, H))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
+satlaw	Ord((A, B, C, D, E, F, G, H))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # Option(T): variant declaration order first (None < Some), then the payload
 satdecl	Eq	-	(T: type) Eq(Option(T))	where PartialEq(T)	-	blocked
-satlaw	Eq(Option(T))	reflexive	-	-	assume("§4.3c: structural == on Option is reflexive")	blocked
-satlaw	Eq(Option(T))	symmetric	-	-	assume("§4.3c: structural == on Option is symmetric")	blocked
-satlaw	Eq(Option(T))	transitive	-	-	assume("§4.3c: structural == on Option is transitive")	blocked
+satlaw	Eq(Option(T))	reflexive	-	-	assume("§4.3c: structural == on Option is reflexive")
+satlaw	Eq(Option(T))	symmetric	-	-	assume("§4.3c: structural == on Option is symmetric")
+satlaw	Eq(Option(T))	transitive	-	-	assume("§4.3c: structural == on Option is transitive")
 satdecl	Ord	-	(T: type) Ord(Option(T))	where PartialEq(T), PartialOrd(T)	-	blocked
-satlaw	Ord(Option(T))	irreflexive	-	-	assume("§4.3c: None < Some and the payload order is irreflexive")	blocked
-satlaw	Ord(Option(T))	transitive	-	-	assume("§4.3c: None < Some and the payload order is transitive")	blocked
-satlaw	Ord(Option(T))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")	blocked
-satlaw	Ord(Option(T))	lt_equals	-	-	assume("§4.3c, Q140: variant order then payload decides both orders")	blocked
+satlaw	Ord(Option(T))	irreflexive	-	-	assume("§4.3c: None < Some and the payload order is irreflexive")
+satlaw	Ord(Option(T))	transitive	-	-	assume("§4.3c: None < Some and the payload order is transitive")
+satlaw	Ord(Option(T))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")
+satlaw	Ord(Option(T))	lt_equals	-	-	assume("§4.3c, Q140: variant order then payload decides both orders")
 
 # Result(T, E): variant declaration order first (Ok < Err), then the payload
 satdecl	Eq	-	(T: type, E: type) Eq(Result(T, E))	where PartialEq(T), PartialEq(E)	-	blocked
-satlaw	Eq(Result(T, E))	reflexive	-	-	assume("§4.3c: structural == on Result is reflexive")	blocked
-satlaw	Eq(Result(T, E))	symmetric	-	-	assume("§4.3c: structural == on Result is symmetric")	blocked
-satlaw	Eq(Result(T, E))	transitive	-	-	assume("§4.3c: structural == on Result is transitive")	blocked
+satlaw	Eq(Result(T, E))	reflexive	-	-	assume("§4.3c: structural == on Result is reflexive")
+satlaw	Eq(Result(T, E))	symmetric	-	-	assume("§4.3c: structural == on Result is symmetric")
+satlaw	Eq(Result(T, E))	transitive	-	-	assume("§4.3c: structural == on Result is transitive")
 satdecl	Ord	-	(T: type, E: type) Ord(Result(T, E))	where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E)	-	blocked
-satlaw	Ord(Result(T, E))	irreflexive	-	-	assume("§4.3c: Ok < Err and the payload order is irreflexive")	blocked
-satlaw	Ord(Result(T, E))	transitive	-	-	assume("§4.3c: Ok < Err and the payload order is transitive")	blocked
-satlaw	Ord(Result(T, E))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")	blocked
-satlaw	Ord(Result(T, E))	lt_equals	-	-	assume("§4.3c, Q140: variant order then payload decides both orders")	blocked
+satlaw	Ord(Result(T, E))	irreflexive	-	-	assume("§4.3c: Ok < Err and the payload order is irreflexive")
+satlaw	Ord(Result(T, E))	transitive	-	-	assume("§4.3c: Ok < Err and the payload order is transitive")
+satlaw	Ord(Result(T, E))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")
+satlaw	Ord(Result(T, E))	lt_equals	-	-	assume("§4.3c, Q140: variant order then payload decides both orders")
 
 # ---- the B.9 entries on primitive arithmetic (rules.md B.9, decision R5-11) ----
 #

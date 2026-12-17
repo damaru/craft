@@ -471,7 +471,7 @@ static bool qualified_op(GenCtx *g, HirExpr *e, ReqId *rid, Sym *opname) {
     }
     if (!base || base->kind != DK_REQ || !callee->name)
         return false;
-    *rid = req_by_decl(g, base);
+    *rid = req_by_decl(g, genh_canon_def(base));
     *opname = callee->name;
     return *rid != 0;
 }

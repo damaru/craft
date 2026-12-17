@@ -65,6 +65,19 @@ through the satisfaction table or the environment (`Hash.hash(SipHash13, &k,
 ^h)`, `Hash.hash(H, &x.id, h)`), checks the operation's own `where` (`Hasher(H)`)
 and coerces the value arguments.
 
+**MD-1 additions (ISS-704; SI-068).** A type-application receiver
+(`Vec(usize).new()`, `Map(K, V).new()`, `Vec(usize).get(...)`) is elaborated by
+`type_expr.c` and its head parameters bind the method's head generics
+(`gcall_apply_head`, the `type_app_call` hook); a method value through a type
+application (`const has = Map(K, V).has;`) resolves to the method declaration
+and the `type_app_value` hook substitutes the head parameters. Imported source
+units are resolved so the interface stubs map to their source declarations
+(`genh_canon_def`), giving one `req_by_decl` identity for requirements,
+satisfactions and types across an import; the ParamOracle normalises parameter
+keys by name. `Hash` is no longer declared in `prelude/core.sc` (Q156 places it
+in `std/hash`), and the Eq/Ord symmetric/transitive laws are enabled through
+the rules.md B.2 hypothesis parameter spelling.
+
 **The prelude** (`compiler/prelude/*.sc`, 9 units + `c99.sc`). Real SafeC
 compiled like any unit, with intrinsic declarations legal only in
 compiler-provided units (Q147). M4d unblocked the generic satisfactions of

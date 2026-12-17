@@ -8,9 +8,8 @@ req Deref(T:type, out U:type) where=[-] flags=UNIT_ONLY,PRELUDE ops=[deref] laws
 req DerefMut(T:type, out U:type) where=[Deref(T, U)] flags=UNIT_ONLY,PRELUDE ops=[deref_mut] laws=[]
 req Div(T:type) where=[-] flags=PRELUDE ops=[div] laws=[]
 req Drop(T:type) where=[-] flags=UNIT_ONLY,PRELUDE ops=[drop] laws=[]
-req Eq(T:type) where=[PartialEq(T)] flags=PRELUDE ops=[] laws=[reflexive]
+req Eq(T:type) where=[PartialEq(T)] flags=PRELUDE ops=[] laws=[reflexive, symmetric, transitive]
 req ErrFrom(E:type, F:type) where=[-] flags=PRELUDE ops=[from_err] laws=[]
-req Hash(T:type) where=[-] flags=- ops=[] laws=[]
 req Index(T:type, K:type, V:type) where=[-] flags=PRELUDE ops=[has, get] laws=[]
 req IndexMut(T:type, K:type, V:type) where=[-] flags=PRELUDE ops=[has, get_mut] laws=[]
 req IndexRef(T:type, K:type, V:type) where=[-] flags=PRELUDE ops=[has, get_ref] laws=[]
@@ -19,7 +18,7 @@ req Integer(T:type) where=[-] flags=COMPILER_ONLY,PRELUDE ops=[] laws=[]
 req IntoIter(C:type, out I:type) where=[-] flags=PRELUDE ops=[into_iter] laws=[]
 req Iterator(I:type, out T:type) where=[-] flags=PRELUDE ops=[next] laws=[]
 req Mul(T:type) where=[-] flags=PRELUDE ops=[mul] laws=[]
-req Ord(T:type) where=[PartialOrd(T), Eq(T)] flags=PRELUDE ops=[] laws=[irreflexive, le_total, lt_equals]
+req Ord(T:type) where=[PartialOrd(T), Eq(T)] flags=PRELUDE ops=[] laws=[irreflexive, transitive, le_total, lt_equals]
 req PartialEq(T:type) where=[-] flags=PRELUDE ops=[equals] laws=[]
 req PartialOrd(T:type) where=[-] flags=PRELUDE ops=[lt, le] laws=[]
 req Plain(T:type) where=[Copy(T)] flags=COMPILER_ONLY,PRELUDE ops=[] laws=[]
@@ -77,30 +76,30 @@ sat Div(u32) params=() where=[-] binds=[div=u32_div] laws=[] clauses=[] unit=int
 sat Div(u64) params=() where=[-] binds=[div=u64_div] laws=[] clauses=[] unit=ints.sc imported=0
 sat Div(u8) params=() where=[-] binds=[div=u8_div] laws=[] clauses=[] unit=ints.sc imported=0
 sat Div(usize) params=() where=[-] binds=[div=usize_div] laws=[] clauses=[] unit=ints.sc imported=0
-sat Eq(bool) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
-sat Eq(c_char) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_int) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_long) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_longlong) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_schar) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_short) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_ssize) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_uchar) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_uint) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_ulong) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_ulonglong) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(c_ushort) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(char) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(i16) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
-sat Eq(i32) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(i64) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(i8) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
-sat Eq(isize) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(u16) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
-sat Eq(u32) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(u64) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
-sat Eq(u8) params=() where=[-] binds=[] laws=[reflexive:test] clauses=[] unit=laws.sc imported=0
-sat Eq(usize) params=() where=[-] binds=[] laws=[reflexive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(bool) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:test, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_char) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_int) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_long) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_longlong) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_schar) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_short) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_ssize) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_uchar) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_uint) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_ulong) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_ulonglong) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(c_ushort) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(char) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(i16) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(i32) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(i64) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(i8) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:test, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(isize) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(u16) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(u32) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(u64) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(u8) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:test, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(usize) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Index([]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=slice_has, get=slice_get] laws=[] clauses=[] unit=index.sc imported=0
 sat Index([n]T, K, T) params=(n:const, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=array_has, get=array_get] laws=[] clauses=[] unit=index.sc imported=0
 sat Index(^[]T, K, T) params=(a:lifetime, T:type, K:type) where=[Integer(K), Copy(T)] binds=[has=slice_mut_has, get=slice_mut_get] laws=[] clauses=[] unit=index.sc imported=0
@@ -138,29 +137,29 @@ sat Mul(u32) params=() where=[-] binds=[mul=u32_mul] laws=[] clauses=[] unit=int
 sat Mul(u64) params=() where=[-] binds=[mul=u64_mul] laws=[] clauses=[] unit=ints.sc imported=0
 sat Mul(u8) params=() where=[-] binds=[mul=u8_mul] laws=[] clauses=[] unit=ints.sc imported=0
 sat Mul(usize) params=() where=[-] binds=[mul=usize_mul] laws=[] clauses=[] unit=ints.sc imported=0
-sat Ord(c_char) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_int) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_long) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_longlong) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_schar) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_short) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_ssize) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_uchar) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_uint) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_ulong) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_ulonglong) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(c_ushort) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(char) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(i16) params=() where=[-] binds=[] laws=[irreflexive:test, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(i32) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(i64) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(i8) params=() where=[-] binds=[] laws=[irreflexive:test, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
-sat Ord(isize) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(u16) params=() where=[-] binds=[] laws=[irreflexive:test, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(u32) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(u64) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
-sat Ord(u8) params=() where=[-] binds=[] laws=[irreflexive:test, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
-sat Ord(usize) params=() where=[-] binds=[] laws=[irreflexive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_char) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_int) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_long) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_longlong) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_schar) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_short) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_ssize) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_uchar) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_uint) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_ulong) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_ulonglong) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(c_ushort) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(char) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(i16) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(i32) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(i64) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(i8) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
+sat Ord(isize) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(u16) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(u32) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(u64) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(u8) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
+sat Ord(usize) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat PartialEq((A, B)) params=(A:type, B:type) where=[PartialEq(A), PartialEq(B)] binds=[equals=tuple2_equals] laws=[] clauses=[] unit=cmp.sc imported=0
 sat PartialEq((A, B, C)) params=(A:type, B:type, C:type) where=[PartialEq(A), PartialEq(B), PartialEq(C)] binds=[equals=tuple3_equals] laws=[] clauses=[] unit=cmp.sc imported=0
 sat PartialEq((A, B, C, D)) params=(A:type, B:type, C:type, D:type) where=[PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D)] binds=[equals=tuple4_equals] laws=[] clauses=[] unit=cmp.sc imported=0

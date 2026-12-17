@@ -9,6 +9,7 @@
 #include "iface_sats.h"
 #include "sci_doc.h"
 #include "scope.h"
+#include "resolve.h"
 #include "iface_inline.h"
 #include "syntax/parser.h"
 #include "syntax/ast.h"
@@ -242,6 +243,19 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
 
         if (rc)
             return rc;
+        /* M4 (MD-1): source declarations are the canonical names for the
+           requirement and satisfaction tables.  An interface that is current
+           skips the rebuild in ensure_current, but its source was parsed by
+           modules_load and resolving it here gives the imported unit its
+           source items, so M4 can collect them and `genh_canon_def` can map
+           the interface stubs onto them.  A module already processed by a
+           rebuild is left alone. */
+        if (m && m->unit && !m->loaded) {
+            rc = unit_process(s, m->unit);
+            if (rc)
+                return rc;
+            m->loaded = true;
+        }
         ip = iface_path_for(s, m);
         sci = ip ? iface_load(s, ip) : NULL;
         free(ip);
