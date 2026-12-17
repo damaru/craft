@@ -283,6 +283,11 @@ int cmd_check(Session *s) {
         if (rc == 0 && stage_generics_unit(sema, u, s->opt->dump_reqs,
                                            s->opt->dump_insts) > 0)
             rc = 1;
+        /* M5's borrowck stage runs after the generics stage.  The Stage row
+           in pipeline.c covers the parse-only pipeline; the check command
+           drives its stages directly, so it calls the same entry point. */
+        if (rc == 0 && stage_check(s, u->file) > 0)
+            rc = 1;
     }
     if (s->opt->dump_layout_checks && u)
         dump_layout_checks(sema, u, &tcfg);
