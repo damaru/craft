@@ -21,9 +21,10 @@ Normative sources for what SIR has to preserve:
 - `spec/generics.md` §2, §5 (generic bodies, trait objects, dyn outlives).
 
 This file is the definition of the SIR node set, its invariants, the
-ownership dataflow and drop elaboration, the diagnostic classification, and
-the dump formats. The region-inference section is reserved for `c31`; see
-"Region inference" below.
+ownership dataflow and drop elaboration, region inference, the diagnostic
+classification, and the dump formats. The region-inference section below
+defines the canonical slots, region variables, liveness and outlives
+constraints, solver, loan flow and first-cause diagnostics.
 
 ## Position in the pipeline
 
@@ -560,15 +561,235 @@ After the borrow check and before laws:
 
 ## Region inference
 
-> **Reserved for `c31`.** This section is intentionally a placeholder in
-> `a05`; `c31` fills it with the normative region-inference text (canonical
-> slots, universal regions, liveness constraints, outlives constraints, the
-> solver, the universal check, loans in scope, conflicts, the diagnostics
-> pass, and decision D10: abstract `T` holds no local borrow). Until then the
-> data structures and interfaces are those of `src/check/region.h`; the
-> borrow rules themselves are normative in `spec/borrow-checker.md` §10.
-> The design uses NLL regions (not a location-sensitive solver) and keeps a
-> location-insensitive pass for diagnostics only.
+Borrow checking inside a body uses non-lexical lifetimes (NLL): every local
+borrow lifetime is a set of CFG points, solved as one region variable per
+region slot over bitsets of points and universal end markers
+(`src/check/region.h`). There is no location-sensitive solver; diagnostics
+keep a location-insensitive first-cause view of the same constraint graph
+for notes. The rules are those of `spec/borrow-checker.md` §10.4-§10.6 and
+§10.12; this section describes the checker's data structures and passes.
+
+### 1. Canonical slots and variance
+
+A type's region occurrences are listed in a canonical depth-first order by
+`TyView.slots` (`src/check/tyslots.c`), each with its variance relative to
+the whole type (`src/check/variance.c`):
+
+- `str(a)` has its one lifetime slot; `ref`, `mut`, `slice` and `slice_mut`
+  have their borrow slot followed by the element's slots; `own`, `gc`,
+  `array` and `ptr` have the element's slots (and `ptr` makes them
+  invariant);
+- `mut` and `slice_mut` are covariant in the lifetime and invariant in the
+  pointee; `Held(a, T)` (Q205) is treated exactly like `mut(a, T)` for
+  slots, variance and loans;
+- function types are contravariant in parameter slots and covariant in the
+  result; closure types follow the outer borrow rule and the function rule
+  for the pointee (`mut` makes the pointee invariant);
+- an ADT's lifetime arguments come first, then its type arguments' slots.
+  A declaration's parameter variance is the fixed point over its fields and
+  variant payloads; interior-mutability heads (`Mutex`, `Atomic`, `Cell`,
+  `RefCell`, ...) are invariant in their type parameters; `dyn_own(R + a)`
+  is covariant in `a`, while `dyn_ref`/`dyn_mut` are covariant in the
+  lifetime and invariant in erased payload arguments;
+- a type parameter `T` has no slots: an abstract `T` holds no body-local
+  region occurrence (decision D10 below).
+
+Two types that differ only in their regions have the same slot sequence.
+`SirSlot` in a `SirSig` names one slot as `SG_STATIC`, `SG_LIFE` with a
+lifetime index, or `SG_TPARAM` with a type-argument index; the later expands
+to every slot of that type argument.
+
+### 2. Region variables and universal regions
+
+`regions_alloc` (`src/check/regvars.c`) gives one body its region-variable
+layout in `RegionCx`:
+
+- variable 0 is `static`; it contains every point and every end marker;
+- variables `1..nuniv` are the universal regions, one per lifetime parameter
+  of the body signature (`sig->nlife`, declared and freshly elided alike);
+- each local `l` has `local_nslots[l]` consecutive slot variables starting
+  at `local_var0[l]`, one per canonical slot occurrence.  `regions_slot_var`
+  maps a static slot to 0, a named lifetime slot (`SRK_PARAM`) to its
+  universal variable `1 + id`, and an elided slot to its allocated local
+  variable;
+- one trailing variable is reserved per `IN_SCOPE_ENTER` call, in block
+  order (`regions_scope_var`, `regions_scope_count`).
+
+`regions_new_vars` appends fresh zeroed variables for call instantiations,
+scope regions and loan regions while keeping the arena-owned `val` table
+contiguous.  `RegionCx.val[var]` is a bitset over `nelem` elements: the
+body's `npoints` point elements first, then the `nuniv` universal end
+markers.  Element `npoints + i` is `end(i)`, the end marker of universal
+variable `i + 1` (`src/check/univ.c`).
+
+Universal variables are seeded by `univ_init`: each contains every body
+point, its own end marker, and the end marker of every lifetime it outlives
+through the transitive closure of the signature's declared bounds
+(`sig->bound`) and implied bounds (`sig->implied`).  `static` contains every
+element.  `univ_declared_outlives` answers the closure relation and
+`univ_justified` says whether an element of a universal region is justified
+by the declared/implied closure.
+
+### 3. Liveness constraints
+
+`live_compute` (`src/check/liveness.c`) runs two backward dataflows over the
+final numbered CFG, per local:
+
+- use-live: a local is use-live before a point when some path reads it (an
+  operand place, a borrowed/indexed/projected place, an index-key local, or
+  the return slot at `TM_RETURN`) before a whole-local definition;
+- drop-live: a local is drop-live before a point when some path executes
+  `ST_DROP` of it before a definition.
+
+Whole-local `ST_ASSIGN`, `ST_STORAGE_LIVE`/`ST_STORAGE_DEAD`, and a
+whole-local `ST_FREE`/`ST_CONSUME` are definitions and kill both flows; a
+projected destination is a use of its root and index-key locals.  `ST_DROP`
+is a drop-live use and not a use-live.  The result `Live` stores block entry
+and exit sets and the set live before every point, indexed by the final
+`SirPt`.
+
+`regions_liveness` (`src/check/liveregions.c`) turns liveness into region
+values:
+
+- for each point `P` and local `X` that is use-live before `P`, `P` is added
+  to every slot region of `X`;
+- for each local `X` that is drop-live before `P` and not use-live, `P` is
+  added only to the slot regions selected by `TyView.drop_slots`
+  (`src/check/dropck.c`): the lifetime parameters of types with a `Drop`
+  satisfaction, recursively through fields and type arguments, with a
+  satisfaction's `may_dangle` parameters treated as dangling on drop (SI-067).
+  Leaf borrows (`ref`, `mut`, slices, `str`, `dyn_ref`, `dyn_mut`, `ptr`)
+  use no lifetime on drop, so `Vec(ref(a, T))` does not keep a borrow in `a`
+  live at its drop, while an arena or `Scratch(a)` guard does.
+
+### 4. Outlives constraints
+
+`RegionCx.cons` is a vector of `Outlives { longer, shorter, at, reason }`,
+read as `region(longer) contains region(shorter)`.  `at` is the point that
+produced the constraint and `reason` is one of `RS_ASSIGN`, `RS_CALL`,
+`RS_RETURN`, `RS_STORE`, `RS_CAPTURE`, `RS_LIVE`, `RS_BOUND`.  Constraints
+are generated by a walk of every statement and terminator:
+
+- `dst = src` of a `USE` flows slots according to variance: `src` into
+  `dst` for covariant slots, both ways for invariant slots, reversed for
+  contravariant slots;
+- `dst = &place` creates a fresh loan region `rl` with `rl` containing the
+  destination's slot 0; a reborrow through `*m` with `m: mut(a, T)` also
+  constrains `a` to contain `rl`;
+- a call instantiates the callee's signature (`sig_instantiate`,
+  `src/check/sigcache.c`): fresh variables for the callee's lifetime
+  parameters and type-argument slots, arguments flow into parameter slots,
+  the result flows out of return slots, and the callee's bounds become
+  constraints with a recorded obligation;
+- `RETURN` constrains the return slot's slots against the universal regions
+  of the result type;
+- `RV_CLOSURE` constrains each capture temp's loan region against the
+  closure value's slots;
+- `IN_SCOPE_ENTER` creates the scope region variable containing the points
+  of the scope, and an `IN_TASK_START` call constrains each capture loan
+  region to contain that scope region;
+- an `SCK_DYN` cast constrains the payload region against the lifetime
+  bound recorded by M4's `dyn_own(R + a)` obligations.
+
+### 5. Solver
+
+`regions_solve` (`src/check/regsolve.c`) computes the least fixed point of
+`value[longer] |= value[shorter]` for every `Outlives` constraint by a
+worklist over variables.  Duplicate constraints (same `longer`/`shorter`)
+are removed in place keeping the first occurrence, so the recorded site and
+reason of the first cause survive for diagnostics; constraints with an
+out-of-range variable are ignored.  A cycle converges after every element
+has propagated once around each strongly connected component.  The solver
+returns 0 on success and 1 when a body has variables but no value table.
+The result is an NLL region value for every variable; liveness points and
+universal end markers flow together through the same fixed point.
+
+### 6. Universal check
+
+After solving, `univ_justified` compares each universal region's value with
+the declared/implied bound closure.  For each universal `U`:
+
+- an end marker `end(V)` in `region(U)` that `U` does not outlive by the
+  closure is **E010**, naming both lifetimes, with the constraint chain from
+  `region_explain`;
+- a loan whose region contains `end(U)` for a universal region and whose
+  borrowed place is a local (or a body-local region) is **E017**, or
+  **E001** if the first universal-reaching constraint is a store through a
+  `mut` parameter, or **E014** if the loan is a closure capture;
+- a loan live at the `StorageDead` of its source is **E017**.
+
+### 7. Loans in scope
+
+`loanflow_compute` (`src/check/loanscope.c`) first fills each
+`SirLoanInfo.reserve` and `activate` point from the final numbering: a loan
+is reserved at the `RV_REF` statement that creates it, and a two-phase loan
+is activated at the `TM_CALL` terminator that lists it in `activate[]`.  A
+loan active where it is formed has both points at its creation point.
+
+It then runs a forward dataflow over loan bitsets (`LoanFlow`, one bitset
+pair per block: `in_scope_entry` and `active_entry`):
+
+- a loan is generated after its `RV_REF` statement; an immediate loan is
+  active as soon as it is in scope, while a two-phase loan is only reserved
+  until its activation call sets the parallel active bit;
+- a loan survives to a point only if that point is in the loan's region
+  value and is reachable from creation without leaving the region.  The
+  loan's region is the slot-0 region variable of the destination local of
+  its creating `RV_REF` (`RegionCx` has no separate per-loan map; the
+  destination slot variable is the `dst_slot0` side of the fresh-loan
+  constraint `rl: dst_slot0`).  This is what makes
+  `r = &a; use(r); r = &b; ^a; use(r)` accepted: `r` is not live at the
+  reassignment, so the path to `^a` leaves the loan's region;
+- an assignment whose destination is a prefix of the loan's place that
+  passes through a `PJ_DEREF` projection kills the loan and clears its
+  activation bit.
+
+`in_scope_entry[b]` and `active_entry[b]` are the block-entry states,
+already filtered to the block's first point; propagation filters the state
+at each successor's first point.  `loan_in_scope` replays a single loan from
+the block entry to a queried point (including loop back-edges, which the
+fixed point already accounts for).
+
+### 8. Conflicts
+
+For each statement and terminator, the access pass lists the place accesses
+(read, write, move, free, shared borrow, exclusive borrow, scope-end drop)
+and checks them against the loans in scope that overlap, using the 6x2
+conflict matrix of `spec/borrow-checker.md` §10.4.  A reserved two-phase
+loan is checked as `Shared` until its activation point; at activation it is
+checked as `^pi` against all other in-scope overlapping loans, including a
+shared borrow of `pi` passed as another argument of the call (which is live
+at the call).  The loan being accessed through (`*r` where `r = ^x` is a
+loan on `x`, not on `r`) does not conflict with accesses through `r`;
+reborrows add loans on `*r`.  A growth call to a row of `tab/growth.def`
+with an element loan live is reported as **E015**, otherwise a conflict is
+**E001**; writes and `self: mut` calls through `ref`/`dyn_ref` are **E003**.
+
+### 9. Diagnostics pass
+
+`region_explain` (`src/check/regdiag.c`) explains why an element `ELEM` is
+in a solved region `R` without re-running the solver (a location-insensitive
+first-cause chain).  It walks the recorded constraints backwards from `R`:
+at each step it takes the first constraint in `RegionCx.cons` order whose
+longer region is the current variable and whose shorter region's final
+value already contains `ELEM`, skipping variables already visited so a
+cycle terminates.  The walk stops at the variable that carries `ELEM`
+without an incoming explanation (a liveness seed or a universal seed).
+Notes are emitted at each constraint's source point with its reason, from
+the seed outwards, followed by a seed note naming the live local/region,
+the seed point, or the universal lifetime and its end marker.  Because the
+walk reads the final `val` table and constraint list, its notes are
+deterministic and independent of solver iteration order.
+
+### D10. Abstract `T` holds no local borrow
+
+A type parameter has no body-local region occurrence: its slot sequence is
+empty (only the function's universal lifetime parameters exist).  A generic
+body is checked once at its definition with abstract types, so it cannot
+store a borrow of a local in a field of type `T`; such a flow reaches no
+region slot of `T` and is rejected as **E017** (or **E001** when the store
+goes through a `mut` parameter).  This is the same rule that makes a
+generic body's checking independent of instantiation.
 
 ## Diagnostic classification
 
@@ -781,4 +1002,6 @@ header, the roots assigned or Mut-loaned anywhere in the loop body and step.
 - **D9. Registration, not weak symbols.** `bld_register_ext`,
   `check_register_pass` and the `borrowck` SemaPlugin are explicit calls at
   session init.
-- **D10.** Recorded in the region-inference section (`c31`).
+- **D10. Abstract `T` holds no local borrow.** A type parameter has no
+  body-local region occurrence; recorded and explained in "Region
+  inference" below.
