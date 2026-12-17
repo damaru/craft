@@ -9,12 +9,16 @@
  *                 for a `var` parameter), typed by the signature
  *   rest          named bindings and temporaries created while building
  *
- * The function scope is pushed before any of those locals exist, so the
- * final exit sequence (drops of parameters that need one, `defer` copies,
- * and `ST_STORAGE_DEAD`) covers them.  `_0` is deliberately not registered as
- * an owner: a returned value is moved into the caller's slot and is never
+ * `_0` is created before the BS_FN scope is pushed so build_scope's storage
+ * sync attributes it to the function scope and emits its StorageLive; the
+ * parameters are created through `bld_local_of` inside the scope and
+ * registered as owners (the scope's exit drops only parameters whose type
+ * needs a drop, `bs_needs_drop`).  `_0` is deliberately not registered as an
+ * owner: a returned value is moved into the caller's slot and is never
  * dropped by the callee (spec/language.md §9.2, §8.7; the drop-elaboration
- * pass owns raw drops).
+ * pass owns raw drops).  The final exit sequence (drops of parameters that
+ * need one, `defer` copies and `ST_STORAGE_DEAD`) is emitted by
+ * `bld_scope_pop`.
  *
  * The signature is attached as `body->sig`.  SIR stores no regions, so the
  * named lifetime parameters and their bounds of the signature are the
@@ -26,8 +30,9 @@
  * Globals: `SirBody.globals` is a per-body table indexed by `PB_GLOBAL`
  * places.  This file prepopulates it with every top-level `const`/`var`
  * declaration referenced anywhere in the function body (including const
- * patterns), in deterministic first-reference order, deduplicated by
- * canonical `HirDef *`.  Nested closure bodies are skipped: each child
+ * patterns), in deterministic first-reference order, deduplicated by the
+ * `HirDef *` the place builder sees (`build_place.c`'s `global_of`).  Nested
+ * closure bodies are skipped: each child
  * `SirBody` has its own globals table and is built by `bld_closure`.  The
  * table is an ordinary arena array (`SirGlobal *`, `nglobals`); the place
  * builder may append a global it discovers later as long as it checks the
@@ -118,20 +123,18 @@ static bool is_global_def(const HirDef *d) {
 
 /* Returns the `SirBody.globals` index of D, appending it when absent.  A
  * global's type is its elaborated M3 type (`HirDef.ty`), kept opaque here and
- * read only through the TyView. */
+ * read only through the TyView.  The decl pointer is recorded exactly as the
+ * HIR reference names it, which is the pointer `build_place.c`'s `global_of`
+ * compares against, so pre-scanned entries are reused rather than repeated. */
 static uint32_t global_slot(Bld *b, const HirDef *d) {
     SirBody *body = b->body;
-    const HirDef *canon;
     SirGlobal *arr;
     uint32_t i;
 
     if (!is_global_def(d))
         return SIR_NONE;
-    canon = genh_canon_def(d);
-    if (!is_global_def(canon))
-        canon = d;
     for (i = 0; i < body->nglobals; i++)
-        if (body->globals[i].decl == canon)
+        if (body->globals[i].decl == d)
             return i;
     if (body->nglobals == UINT32_MAX)
         return SIR_NONE;
@@ -140,11 +143,11 @@ static uint32_t global_slot(Bld *b, const HirDef *d) {
         memcpy(arr, body->globals, (size_t)body->nglobals * sizeof *arr);
     i = body->nglobals;
     memset(&arr[i], 0, sizeof arr[i]);
-    arr[i].decl = canon;
-    arr[i].name = canon->name;
-    arr[i].ty = canon->ty;
-    arr[i].is_var = (uint8_t)(canon->kind == DK_VAR ? 1 : 0);
-    arr[i].pos = canon->pos;
+    arr[i].decl = d;
+    arr[i].name = d->name;
+    arr[i].ty = d->ty;
+    arr[i].is_var = (uint8_t)(d->kind == DK_VAR ? 1 : 0);
+    arr[i].pos = d->pos;
     body->globals = arr;
     body->nglobals = i + 1;
     return i;
@@ -293,7 +296,6 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     SirPlace ret_place;
     uint32_t nargs = 0, i;
     bool ret_void;
-    SirOrigin fn_org;
 
     if (!cx || !cx->s || !fn_buildable(fn))
         return NULL;
@@ -342,44 +344,37 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     bld.locals = map_new_ptr();
     bld.labels = map_new_ptr();
 
-    /* Entry block and the function scope.  The scope is pushed before the
-     * locals exist so that its `first_local` is 0 and the final exit covers
-     * the return slot and every parameter (sir_scope_pop emits their drops,
-     * defer copies and STORAGE_DEAD). */
+    /* Entry block, return slot and function scope.  `_0` exists before the
+     * scope push: `bld_scope_push` runs build_scope's storage sync first, so
+     * the push attributes the return slot to the function scope and emits
+     * its ST_STORAGE_LIVE at the entry block.  It is not registered as an
+     * owner (see the comment at the top). */
     body->entry = bld_new_block(&bld);
     bld_set_cur(&bld, body->entry);
-    bld_scope_push(&bld, BS_FN, SIR_NONE);
-
-    /* Return slot `_0`.  Its type is the signature's result type (void for
-     * a void or `diverges` function). */
     ret_ty = sig ? sig->ret : (fn->as.fn.ret ? fn->as.fn.ret->ty : NULL);
-    fn_org = origin_at(fn->pos, def_node_id(fn), NULL);
     {
         SirLocal zero = sir_new_local(body, ret_ty, 0, (uint16_t)LF_RET, fn->pos);
-        SirStmt live;
 
-        if (zero != SIR_NONE) {
+        if (zero != SIR_NONE && zero < body->nlocals) {
             body->locals[zero].bind = def_node_id(fn);
             body->locals[zero].scope_kind = (uint8_t)BS_FN;
         }
-        memset(&live, 0, sizeof live);
-        live.kind = ST_STORAGE_LIVE;
-        live.org = fn_org;
-        live.u.local = zero;
-        bld_emit(&bld, live);
     }
+    bld_scope_push(&bld, BS_FN, SIR_NONE);
 
     /* Value parameters `_1 .. _nargs`, in declaration order.  Type
      * parameters and const/lifetime parameters in `as.fn.params` are not
      * value arguments and get no local.  `bld_local_of` creates the local
-     * and enters it in the local table with the builder's own key encoding;
-     * this function then fills the declaration fields from the signature. */
+     * with the declaration site's flags/name/bind and enters it in the
+     * local table; the signature's parameter type is authoritative when a
+     * signature is available (elided/omitted parameter types).  Registering
+     * the parameter as an owner also drives build_scope's storage sync,
+     * which emits its ST_STORAGE_LIVE; the exit sequence drops only
+     * parameters whose type needs a drop. */
     for (i = 0; i < fn->as.fn.params.n; i++) {
         const HirDef *p = fn->as.fn.params.v[i];
         SirTy pty;
         SirLocal l;
-        SirStmt live;
-        uint16_t flags;
 
         if (!p || p->kind != DK_PARAM)
             continue;
@@ -388,36 +383,23 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
                                                               : (p->as.local.ty ? p->as.local.ty->ty : NULL));
         l = bld_local_of(&bld, p);
         if (l == SIR_NONE || l >= body->nlocals) {
-            l = sir_new_local(body, pty, p->name, (uint16_t)LF_ARG, p->pos);
-        }
-        flags = (uint16_t)LF_ARG;
-        if (p->flags & DF_MUTABLE)
-            flags |= (uint16_t)LF_VAR;
-        if (l != SIR_NONE && l < body->nlocals) {
+            uint16_t flags = (uint16_t)LF_ARG;
+
+            if (p->flags & DF_MUTABLE)
+                flags |= (uint16_t)LF_VAR;
+            l = sir_new_local(body, pty, p->name, flags, p->pos);
+            if (l != SIR_NONE && l < body->nlocals) {
+                body->locals[l].bind = def_node_id(p);
+                body->locals[l].scope_kind = (uint8_t)BS_FN;
+            }
+        } else {
             body->locals[l].ty = pty;
-            body->locals[l].name = p->name;
-            body->locals[l].flags = flags;
-            body->locals[l].pos = p->pos;
-            body->locals[l].bind = def_node_id(p);
-            body->locals[l].scope_kind = (uint8_t)BS_FN;
         }
-        memset(&live, 0, sizeof live);
-        live.kind = ST_STORAGE_LIVE;
-        live.org = origin_at(p->pos, def_node_id(p), NULL);
-        live.u.local = l;
-        bld_emit(&bld, live);
+        if (l != SIR_NONE && l < body->nlocals)
+            bld_reg_owner(&bld, l);
         nargs++;
     }
     body->nargs = nargs;
-
-    /* Classify the argument locals before registering owners: `LF_NEEDS_DROP`
-     * is derived from the TyView, and only needs-drop parameters (own(T),
-     * Drop types, aggregates holding one) are dropped by the exit sequence.
-     * A parameter that is a leaf borrow or Copy is not registered. */
-    sir_classify_locals(body);
-    for (i = 1; i <= nargs && i < body->nlocals; i++)
-        if (body->locals[i].flags & LF_NEEDS_DROP)
-            bld_reg_owner(&bld, i);
 
     /* Globals referenced by this body (not by nested closure bodies). */
     scan.b = &bld;
@@ -447,9 +429,11 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
         bld_term(&bld, t);
     }
 
-    /* Final classification covers every local the builders created, and the
-     * initial numbering makes the raw body verifiable (sir_verify checks
-     * `first`/`npoints`); elaboration renumbers after editing the CFG. */
+    /* The scope stack is now empty: build_scope has cleared its depth tags
+     * and retired marks, so the final classification sets only the LF_*
+     * flags for every local.  The initial numbering makes the raw body
+     * verifiable (sir_verify checks `first`/`npoints`); elaboration renumbers
+     * after editing the CFG. */
     sir_classify_locals(body);
     (void)sir_number(body);
 
