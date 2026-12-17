@@ -15,6 +15,10 @@ with provenance, source and destination files (regenerate with
 | `gcc-dg/` | `refs/rust/src/gcc/.../gcc.dg` (cpp, format) | 757 picked | 130/757 (cpp) |
 | `clang-c/` | `refs/rust/src/llvm-project/clang/test` (C, Parser, Sema) | 1424 picked | done, 1424/1424 reviewed, all passing |
 | `zig-tests/` | `refs/zig/test` (behavior, safety, errors, c) | 1303 | planned |
+| `chibicc/` | `refs/chibicc/test` | 41 | done, 34 passing, 7 skipped |
+| `8cc/` | `refs/8cc/test` | 43 | done, 42 passing, 1 skipped |
+| `tinycc/` | `refs/tinycc/tests/tests2` | 151 | done, 112 passing, 39 skipped |
+| `gcc-compile/` | `refs/rust/src/gcc/.../gcc.c-torture/compile` | 2017 | done, 1750 passing, 267 skipped |
 
 Every area stays in `check` mode until `safec build` covers it, then flips
 to `run` for the executable suites. Today `safec build` handles 136 of the

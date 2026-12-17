@@ -160,6 +160,34 @@ def main():
     out.extend(table(rows, "clang", "clang-c"))
     w("")
 
+    # --- chibicc ---------------------------------------------------------
+    w("## chibicc — chibicc test/ (41 cases)")
+    w("")
+    rows = names(list(walk("chibicc", ["refs/chibicc/test"], {".c"})))
+    out.extend(table(rows, "chibicc", "chibicc"))
+    w("")
+
+    # --- 8cc -------------------------------------------------------------
+    w("## 8cc — 8cc test/ (43 cases)")
+    w("")
+    rows = names(list(walk("8cc", ["refs/8cc/test"], {".c"})))
+    out.extend(table(rows, "8cc", "8cc"))
+    w("")
+
+    # --- tinycc ----------------------------------------------------------
+    w("## tinycc — TinyCC tests/tests2 (151 cases)")
+    w("")
+    rows = names(list(walk("tinycc", ["refs/tinycc/tests/tests2"], {".c"})))
+    out.extend(table(rows, "tinycc", "tinycc"))
+    w("")
+
+    # --- gcc-compile -----------------------------------------------------
+    w("## gcc-compile — gcc.c-torture/compile (2017 cases)")
+    w("")
+    rows = names(list(walk("gcc-compile", [GCC + "/gcc.c-torture/compile"], {".c"})))
+    out.extend(table(rows, "gcc.c-torture", "gcc-compile"))
+    w("")
+
     # --- zig-tests -------------------------------------------------------
     w("## zig-tests — zig/test behavior + safety + errors + c (1303 planned)")
     w("")
