@@ -543,7 +543,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
                 return r;
         }
         {
-            const Type *sig = sig_of(tc, m);
+            const Type *sig = sema_sig_of(tc, m);
 
             if (!sig) {
                 e->ty = ty_err_of(tc);

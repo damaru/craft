@@ -160,14 +160,14 @@ const Type *ty_ctor_check(Tc *tc, const Type *t, Pos at);
    must not carry a lifetime-bearing type). */
 const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx);
 
-/* Function, method and foreign signatures (B07 sig.c).  sig_of caches the
+/* Function, method and foreign signatures (B07 sig.c).  sema_sig_of caches the
    TY_FN in fn->ty and types every parameter; sig_demand routes through M2's
    demand(fn, NEED_SIG) first.  sig_callee additionally types an inferred
    callee body before its first caller uses the signature (D6 order rule).
    sig_finish runs after infer_finish: E305 on an omitted or standalone-hole
    type solved to a non-plain type, and F2_NEEDS_GENERALISE when a scheme
    variable is still free.  All are idempotent. */
-const Type *sig_of(Tc *tc, HirDef *fn);
+const Type *sema_sig_of(Tc *tc, HirDef *fn);
 const Type *sig_demand(Tc *tc, HirDef *fn, Pos at);
 const Type *sig_callee(Tc *tc, HirDef *fn, Pos at);
 void sig_finish(Tc *tc, HirDef *fn);

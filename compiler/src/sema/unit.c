@@ -97,7 +97,7 @@ static void item_direct(Tc *tc, HirDef *d) {
     case DK_VAR:    (void)tc_item_var(tc, d); break;
     case DK_FN:
     case DK_METHOD:
-    case DK_FOREIGN_FN: (void)sig_of(tc, d); break;
+    case DK_FOREIGN_FN: (void)sema_sig_of(tc, d); break;
     case DK_FOREIGN_TYPE:
         if (!d->ty)
             d->ty = ty_prim(tc->tctx, P_VOID);

@@ -89,7 +89,7 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
     case DK_FN:
     case DK_METHOD:
     case DK_FOREIGN_FN:
-        t = sig_of(tc, d);
+        t = sema_sig_of(tc, d);
         if (!t) {
             e->ty = ty_err(tc->tctx);
             return tc_err(tc, e->pos, E_399, "function '%s' has no signature",

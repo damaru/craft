@@ -47,7 +47,7 @@ void tc_check_fn_body(Tc *tc, HirDef *fn) {
     if (!body || (fn->flags & DF_FOREIGN) || body_done(fn->state))
         return;
 
-    sig = sig_of(tc, fn);
+    sig = sema_sig_of(tc, fn);
     fn->state = DS_BODY_RESOLVING;
 
     in0 = tc->infer;
