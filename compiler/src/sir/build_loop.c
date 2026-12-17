@@ -281,8 +281,12 @@ void bld_loop(Bld *b, const struct HirStmt *s) {
         nlab++;
         t = label_inner_stmt(t);
     }
-    if (!t)
+    if (!t) {
+        /* The label chain wraps a block with several statements or a tail;
+         * build_goto.c defines the labels and lowers the block. */
+        bld_goto_stmt(b, s);
         return;
+    }
 
     if (t->kind == HS_FOR && stmt_is_for_in(t)) {
         /* Built-in range/element and iterator `for` belong to build_for.c.
@@ -292,9 +296,9 @@ void bld_loop(Bld *b, const struct HirStmt *s) {
         return;
     }
     if (t->kind != HS_WHILE && t->kind != HS_FOR) {
-        /* An HS_LABEL on a non-loop statement: the labelled statement is
-         * still lowered, but the goto target is build_goto.c's concern. */
-        bld_stmt(b, t);
+        /* An HS_LABEL on a non-loop statement: build_goto.c defines the
+         * label target and lowers the labelled statement. */
+        bld_goto_stmt(b, s);
         return;
     }
     if (nlab) {
