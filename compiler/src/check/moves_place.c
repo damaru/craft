@@ -188,14 +188,6 @@ bool own_place_type(const SirBody *b, const SirPlace *p, SirTy *out) {
 
 /* ---- diagnostics classification ---- */
 
-static Pos org_pos(const SirOrigin *org) {
-    return org ? org->pos : (Pos){ 0, 0 };
-}
-
-static HirId org_hir(const SirOrigin *org) {
-    return org ? org->hir : SIR_NONE;
-}
-
 static bool kind_is_borrow(const SirBody *b, SirTy t) {
     SirTyKind k = ty_kind(b, t);
 
@@ -287,27 +279,27 @@ static void report_partial(OwnCx *oc, const SirPlace *p, const SirOrigin *org,
     }
     if (forbidden && borrowed) {
         if (destructure)
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot destructure through a borrow: moving out of a place reached through a borrow is not allowed");
         else
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot move out of a place reached through a borrow");
     } else if (forbidden && deref) {
         if (destructure)
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot destructure through a dereference: moving out of `*p` is not allowed");
         else
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot move out of a dereference (`*p`)");
     } else if (forbidden) {
         if (destructure)
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot destructure through an indexed place: moving out of `a[i]` is not allowed");
         else
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "cannot move out of an indexed place (`a[i]`)");
     } else {
-        own_report_e002(oc, org_pos(org), org_hir(org),
+        own_report_e002_org(oc, org,
                         "cannot move out of a field; move the whole value or use replace/take/swap");
     }
 }
@@ -326,7 +318,7 @@ OwnMoveResult own_place_move_check(OwnCx *oc, const SirPlace *p, uint8_t op_flag
         return OWN_MOVE_REJECT;
     if (!has_proj) {
         if (destructure) {
-            own_report_e002(oc, org_pos(org), org_hir(org),
+            own_report_e002_org(oc, org,
                             "invalid destructuring part move of a whole place");
             return OWN_MOVE_REJECT;
         }
@@ -345,7 +337,7 @@ OwnMoveResult own_place_move_check(OwnCx *oc, const SirPlace *p, uint8_t op_flag
         return OWN_MOVE_REJECT;
     }
     if (path_through_drop(b, p)) {
-        own_report_e002(oc, org_pos(org), org_hir(org),
+        own_report_e002_org(oc, org,
                         "cannot destructure a type that satisfies Drop");
         return OWN_MOVE_REJECT;
     }
@@ -376,7 +368,7 @@ bool own_place_consume_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org)
         return false;
     }
     if (own_type_is_drop(b, ty)) {
-        own_report_e002(oc, org_pos(org), org_hir(org),
+        own_report_e002_org(oc, org,
                         "cannot destructure a type that satisfies Drop");
         return false;
     }
@@ -396,7 +388,7 @@ bool own_place_free_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org) {
             ty = b->globals[p->id].ty;
     }
     if (!own_type_is_own(b, ty)) {
-        own_report_e012(oc, org_pos(org), org_hir(org),
+        own_report_e012_org(oc, org,
                         "free applied to a %s value; only an own(T) value can be freed",
                         place_kind_word(b, ty));
         return false;

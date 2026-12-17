@@ -1,4 +1,6 @@
 // q: Q149
+// warn: lint:unreachable_code line 7
+// warn: lint:unreachable_code line 14
 fn fatal(msg: str) diverges { trap(msg); }
 
 fn from_match(n: i32) -> i32 {

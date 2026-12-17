@@ -1,6 +1,7 @@
-// warn: E303 line 6
+// warn: E303 line 7
 // q: Q121
 // Every variant is listed, so the default arm is redundant (E303).
+// warn: lint:unreachable_code line 12
 enum E { A, B }
 fn f(e: E) -> i32 {
     match e {

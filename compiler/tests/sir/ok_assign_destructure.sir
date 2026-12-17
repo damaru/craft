@@ -44,7 +44,7 @@ fn whole decl=9386 at=9:404 entry=B0 locals=5 args=1 blocks=1 points=16 flags=-
     P14: storage-dead _0 @9:404#9386/e3
     P15: return @9:475#9401
 end
-fn unbound decl=9415 at=9:536 entry=B0 locals=5 args=1 blocks=1 points=19 flags=-
+fn unbound decl=9415 at=9:536 entry=B0 locals=5 args=1 blocks=1 points=17 flags=-
   sig recv=none params=(Holder) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 h : Holder flags=arg,owner,needs-drop
@@ -63,14 +63,12 @@ fn unbound decl=9415 at=9:536 entry=B0 locals=5 args=1 blocks=1 points=19 flags=
     P8: drop unbound _4 @9:577#9424
     P9: consume _2 @9:577#9424
     P10: assign _0 = use copy _3 @9:613#9428
-    P11: drop temp _2 @9:599#9426/e3
-    P12: storage-dead _4 @0:0#0/e3
-    P13: storage-dead _3 @9:586#9425/e3
-    P14: storage-dead _2 @9:599#9426/e3
-    P15: drop scope _1 @9:547#9416/e3
-    P16: storage-dead _1 @9:547#9416/e3
-    P17: storage-dead _0 @9:536#9415/e3
-    P18: return @9:613#9428
+    P11: storage-dead _4 @0:0#0/e3
+    P12: storage-dead _3 @9:586#9425/e3
+    P13: storage-dead _2 @9:599#9426/e3
+    P14: storage-dead _1 @9:547#9416/e3
+    P15: storage-dead _0 @9:536#9415/e3
+    P16: return @9:613#9428
 end
 fn main decl=9430 at=9:622 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0

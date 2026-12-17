@@ -10,6 +10,7 @@
 // `for (;;)` spelling has no condition in the HIR (an absent condition is
 // `true`, §8.5), and a `while` with a non-literal condition still needs a
 // tail (err_while_true_break.sc).
+// warn: lint:unreachable_code line 41
 fn tail_while() -> i32 {
     while (true) {
         return 7;
