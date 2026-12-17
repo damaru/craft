@@ -167,6 +167,7 @@ static const char *co_sym(CoKind k) {
     case CO_REBORROW: return "reborrow";
     case CO_NULL: return "null";
     case CO_STR_FROM_C: return "str-from-c";
+    case CO_DYN: return "dyn";
     }
     return "?";
 }
@@ -389,6 +390,7 @@ static void dump_core(Dump *d, const HirExpr *e, int ind) {
             if (f & RQ_NEGATE) sb_puts(d->sb, "negate ");
             if (f & RQ_ORDER_AB) sb_puts(d->sb, "order-ab ");
             if (f & RQ_USER_WRITTEN) sb_puts(d->sb, "user-written ");
+            if (f & RQ_DYN) sb_puts(d->sb, "dyn ");
             /* the loop left a trailing space; drop it */
             d->sb->n--;
             d->sb->p[d->sb->n] = '\0';

@@ -1055,3 +1055,65 @@ implementation, and what M4 does now versus what M5 must do:
   (or finish B18) before cross-unit drop-liveness is enforced.  (5) Decide
   whether `Arena`/`Scratch` guards need any explicit mask (the spec already
   says their lifetimes are not `may_dangle`).
+
+## SI-068. Trait-object coercion, dispatch and reborrow in the checker (ISS-334, ISS-335, M4d MD-2)
+
+The spec sentences of `spec/generics.md` §5 leave several implementation
+choices open; M4d wires the M3 checker to the M4c library (`dyn_coerce`,
+`dyn_can_call`, `dyn_reborrow_type`, `dyn_vtable`) as follows.  This entry
+answers SI-050's open case and closes SI-064's "not wired" status, and records
+the resolution of carries MC-3, MC-4 and MC-5 of `docs/reviews/m4c-dyn.md`.
+
+- **Coercion sites and mode.** `dyn_*` coercions run at every `tc_coerce` site
+  (let/assignment initialiser, argument, return, struct field, array/tuple
+  element, variant payload) and through the explicit `as` cast; the source
+  expression's type fixes the access mode (`ref` -> `dyn_ref`, `mut` ->
+  `dyn_mut`, `own` -> `dyn_own`).  A shared borrow coerced to `dyn_mut` is E300
+  (Q27).  A `dyn_mut` value passed where `dyn_ref` is expected is **not** an
+  implicit coercion (nor a `dyn_ref`/`dyn_own` value passed to `dyn_mut`): §5
+  lists only the three borrow/own forms, and the shared view of an exclusive
+  trait object is the explicit reborrow `&d`; the implicit call-argument
+  reborrow of `spec/language.md` §9.8 applies only to a parameter of the same
+  exclusive type.  The coercion is recorded as a `CO_DYN` coercion node (like `RQ_DYN`, a
+  type-checker record only; C lowering of trait objects is M6's).  All
+  other cases are E300 (including a non-borrow source); an unsatisfied
+  requirement or a failed `Send`/`Sync` bound is E505.
+- **Written payload (MC-3, SI-048/SI-050).** A written payload `R(P)` names the
+  payload: coercing a source whose payload is `Q` is E300 unless `P` and `Q`
+  are the same type (regions ignored, the `shape` equality used everywhere in
+  M3/M4).  This is the outcome SI-050 recommended.
+- **Dispatch.** `d.m()` on a `dyn_ref`/`dyn_mut`/`dyn_own` receiver resolves
+  `m` as an operation of the object's requirement; `R.op(d, ...)` with a
+  trait-object receiver of `R` is the same dispatch, while `R.op(x)` with a
+  non-trait-object first argument stays M4's ordinary requirement-operation
+  call.  The operation is checked against the object's mode with
+  `dyn_can_call`: a `self: mut` operation through `dyn_ref` or a non-`var`
+  `dyn_own` binding is E003; a `self: own` operation through a non-owning mode
+  is the E300 cell of the receiver table.  The receiver is reborrowed when the
+  call needs a different view (`dyn_mut`/`dyn_own` with `self: ref` -> dyn_ref,
+  `dyn_mut` and `var dyn_own` with `self: mut` -> dyn_mut), and a `self: own`
+  call records the move.  The call is rewritten to an `HK_REQCALL` node with
+  the new flag `RQ_DYN`; its type arguments are left erased (there is no
+  concrete payload in a trait object's type), so M6 resolves the operation
+  through the vtable.
+- **Reborrow.** `&d` on a `dyn_ref`, `dyn_mut` or `dyn_own` place yields
+  `dyn_ref(b, R)` and `^d` on a `dyn_mut` place or a `var dyn_own` place yields
+  `dyn_mut(b, R)`, via `dyn_reborrow_type`; `^d` on a `dyn_ref` place and on a
+  non-`var` `dyn_own` place is E003.
+- **Marker and assumed requirements (MC-4, SI-049).** A requirement answered by
+  the compiler (`RES_BUILTIN`) or assumed by the body's environment
+  (`RES_ASSUMED`) has no satisfaction record, but §5 does not exclude it from
+  a trait object: `dyn_vtable` yields an empty table for an operation-free
+  marker requirement (Copy, Zeroable, Integer, Plain, Send, Sync) and, for an
+  assumed requirement over an abstract payload, one entry per operation with
+  `fn == NULL`, which M6 instantiates from the concrete satisfaction.  The
+  structural `Send`/`Sync` answer remains M5's hook; until that table is
+  installed coercion to `R + Send`/`R + Sync` follows the permissive default
+  exactly as a `where Send` predicate does.
+- **Object-safety message (MC-5).** A requirement-level `const` parameter is
+  reported as the requirement's own failure (`OBJ_REQ_CONST_PARAM`, "it has a
+  const parameter"); an operation's own type/const parameters name that
+  operation.  The code remains E505.
+- **Obligation attribution (MC-2).** A `dyn_own(R + a)` coercion inside a
+  non-generic body records its `DynOutlives` under the function M3 is checking
+  (`Tc.fn`) when no generic `Env` is installed, instead of the NULL key.

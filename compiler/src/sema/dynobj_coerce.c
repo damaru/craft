@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "sema/dynobj.h"
+#include "sema/tc.h"
 #include "sema/traits.h"
 
 /* M4c C06: coercion to a trait object (generics.md §5, Q135, Q154;
@@ -122,11 +123,16 @@ static bool dyn_bound_ok(GenCtx *g, const Env *e, PreludeReq k, const Type *src)
     return req_builtin(g, e, k, src);
 }
 
+/* The definition whose coercion this is: the generic body's environment
+   when one is installed, else M3's current function (MC-2: a non-generic
+   body's obligation used to land under the NULL declaration). */
 static Decl enclosing_decl(GenCtx *g) {
     if (!g)
         return NULL;
     if (g->curenv)
         return g->curenv->gen ? g->curenv->gen->owner : NULL;
+    if (g->tcx && g->tcx->fn)
+        return g->tcx->fn;
     return NULL;
 }
 
@@ -184,6 +190,15 @@ DynCoerceRes dyn_coerce(GenCtx *g, const Env *e, const Type *src, const Type *dy
         return DCO_NOT_OBJECT_SAFE;
     payload = src->elem;
     if (!payload)
+        return DCO_MODE;
+    /* MC-3: a written payload `R(P)` names the payload, so the source's
+       payload Q must be the same type (SI-050).  Regions are ignored as
+       everywhere in H4's type comparisons (shape). */
+    if (dyn_ty->n > 1)
+        return DCO_MODE;
+    if (dyn_ty->n == 1 && (!dyn_ty->kids || !dyn_ty->kids[0] ||
+                           ty_prune(payload)->shape !=
+                               ty_prune(dyn_ty->kids[0])->shape))
         return DCO_MODE;
     vt = dyn_vtable(g, e, rid, payload);
     if (!vt)

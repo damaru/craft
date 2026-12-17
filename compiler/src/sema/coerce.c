@@ -4,6 +4,7 @@
 #include "sema/tc_chain.h"
 
 #include "base/codes.h"
+#include "dyn_check.h"
 #include "sema/hir_core.h"
 
 /* M3b B12: expected-type coercions.  The four conversions of the closed
@@ -139,8 +140,8 @@ static const Type *wrap(Tc *tc, HirExpr *e, CoKind kind, const Type *want) {
 
 /* M10's dynamic hook may replace the node pointer itself; copy a replacement
    back into the caller's node so the in-place contract still holds. */
-static bool dyn_coerce(Tc *tc, HirExpr *e, const Type *have, const Type *want,
-                       const Type **out) {
+static bool dyn_hook_coerce(Tc *tc, HirExpr *e, const Type *have, const Type *want,
+                            const Type **out) {
     HirExpr *cur = e;
 
     if (!tc->dyn || !tc->dyn->coerce)
@@ -209,11 +210,23 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     if (!have)
         return NULL;
 
-    if (dyn_coerce(tc, e, have, want, &out))
+    if (dyn_hook_coerce(tc, e, have, want, &out))
         return out;
 
     if (has_err(have) || has_err(want))
         return have;
+
+    /* M4d MD-2: a borrow or owned value to a trait-object target
+       (spec/generics.md §5): `&x` -> dyn_ref, `^x` -> dyn_mut and an owned
+       value -> dyn_own.  A receiver that is already a trait object takes the
+       ordinary shape/unify path below. */
+    if (ty_prune(want)->kind == TY_DYN && ty_prune(have)->kind != TY_DYN) {
+        unsigned rc = tc_dyn_coerce_into(tc, e, have, want);
+
+        if (rc != 0)
+            return e->ty ? e->ty : ty_err(tc->tctx);
+        return wrap(tc, e, CO_DYN, want);
+    }
 
     if (e->kind == HX_NULL && ty_prune(want)->kind == TY_PTR)
         return wrap(tc, e, CO_NULL, want);

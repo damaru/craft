@@ -4,7 +4,8 @@
 
 typedef struct DynBounds { uint8_t bits; const Region *outlives; } DynBounds;   /* outlives NULL when none */
 
-typedef enum { OBJ_OK, OBJ_T_NOT_RECEIVER, OBJ_OWN_PARAMS, OBJ_OWN_CONSTRAINT, OBJ_MULTI_PARAM_REQ } ObjWhy;
+typedef enum { OBJ_OK, OBJ_T_NOT_RECEIVER, OBJ_OWN_PARAMS, OBJ_OWN_CONSTRAINT, OBJ_MULTI_PARAM_REQ,
+               OBJ_REQ_CONST_PARAM } ObjWhy;
 bool dyn_object_safe(GenCtx *g, ReqId r, uint32_t *bad_op, ObjWhy *why);     /* E505 reported by the caller */
 bool dyn_can_call(DynKind m, bool binding_is_var, SelfMode op);              /* false -> E003 */
 bool dyn_consumes(DynKind m, SelfMode op);                                   /* dyn_own + self: own: payload moves, no vtable drop */

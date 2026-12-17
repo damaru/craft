@@ -169,6 +169,30 @@ static void own_params_and_constraints(void) {
     CHECK(!dyn_object_safe(fx.g, r, &bad, &why));
     CHECK_EQ_INT(why, OBJ_OWN_CONSTRAINT);
     CHECK_EQ_INT(bad, 1);
+
+    /* A requirement-level `const` parameter is the requirement's own failure,
+       not an operation's (MC-5): OBJ_REQ_CONST_PARAM names it. */
+    r = fx_req(&fx, "Fixed", u, 1, (ReqId)0);
+    {
+        Req *qr = (Req *)req_get(fx.g, r);
+        Generics *gen = fx_alloc(&fx, sizeof *gen);
+        GParam *gp = fx_alloc(&fx, 2 * sizeof *gp);
+
+        *gen = qr->gen;
+        gp[0] = gen->params[0];
+        memset(&gp[1], 0, sizeof gp[1]);
+        gp[1].kind = GP_CONST;
+        gp[1].name = intern(fx.tf.names, "N", 1);
+        gp[1].cty = i32;
+        gen->params = gp;
+        gen->nparams = 2;
+        qr->gen = *gen;
+    }
+    t = fx_param(&fx, ((const Req *)req_get(fx.g, r))->def, 0);
+    ref_t[0] = fx_ref(&fx, t);
+    (void)add_op(&fx, r, "f", SELF_REF, ty_fn(fx.tf.tc, ref_t, 1, i32, 0));
+    CHECK(!dyn_object_safe(fx.g, r, &bad, &why));
+    CHECK_EQ_INT(why, OBJ_REQ_CONST_PARAM);
     fx_free(&fx);
 }
 

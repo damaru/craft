@@ -99,9 +99,10 @@ bool dyn_object_safe(GenCtx *g, ReqId r, uint32_t *bad_op, ObjWhy *why) {
     }
     if (nconst) {
         /* A const parameter of the requirement is an own `const` parameter
-           the erased object cannot supply. */
+           the erased object cannot supply.  It is a failure of the
+           requirement itself, not of an operation (MC-5 names it so). */
         if (why)
-            *why = OBJ_OWN_PARAMS;
+            *why = OBJ_REQ_CONST_PARAM;
         return false;
     }
     for (i = 0; i < q->nops; i++) {

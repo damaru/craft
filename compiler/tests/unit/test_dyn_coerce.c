@@ -154,6 +154,19 @@ static void outcomes(void) {
     CHECK_EQ_INT(dyn_coerce(f->g, NULL, src, makes(&w, DYN_REF, w.pt, a, 0), &out, NULL, f->tf.at),
                  DCO_NOT_OBJECT_SAFE);
 
+    /* MC-3 (SI-050): a written payload `R(P)` must name the source payload. */
+    {
+        const Type *other = fx_ty0(f, fx_adt(f, "Other", w.u, 0));
+        const Type *match = ty_dyn(f->tf.tc, DYN_REF, w.reqd, &w.pt_ty, 1, a, 0);
+        const Type *bad = ty_dyn(f->tf.tc, DYN_REF, w.reqd, &other, 1, a, 0);
+
+        CHECK_EQ_INT(dyn_coerce(f->g, NULL, fx_ref_r(f, a, w.pt_ty), match, &out, NULL,
+                                f->tf.at), DCO_OK);
+        CHECK_EQ_INT(dyn_coerce(f->g, NULL, fx_ref_r(f, a, w.pt_ty), bad, &out, NULL,
+                                f->tf.at), DCO_MODE);
+        CHECK(out.vt == NULL);
+    }
+
     /* DCO_NO_SAT: object-safe, but R(payload) has no satisfaction. */
     src = fx_ref(f, w.pt_ty);
     CHECK_EQ_INT(dyn_coerce(f->g, NULL, src, makes(&w, DYN_REF, ((const Req *)req_get(f->g, w.lonely))->def, a, 0),

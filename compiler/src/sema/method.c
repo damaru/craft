@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "dyn_check.h"
 #include "sema/hir_core.h"
 #include "sema/prelude.h"
 #include "sema/resolve.h"
@@ -573,6 +574,20 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         callee->ty = ty_err(tc->tctx);
         e->ty = ty_err(tc->tctx);
         return e->ty;
+    }
+
+    /* M4d MD-2: a method call on a trait-object receiver is an operation of
+       its requirement, dispatched through the vtable (generics.md §5). */
+    {
+        const Type *dt = ty_prune(rt);
+
+        if (dt && dt->kind == TY_DYN) {
+            const Type *dr = tc_dyn_method_call(tc, e, rt, callee->name);
+
+            if (dr)
+                return dr;
+            return e->ty = ty_err(tc->tctx);
+        }
     }
 
     /* M10: a dynamic hook may own this receiver before any static rule runs. */

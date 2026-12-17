@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "dyn_check.h"
 #include "sema/hir_core.h"
 #include "sema/sema.h"
 #include "syntax/ast.h"
@@ -336,6 +337,27 @@ const Type *check_borrow(Tc *tc, HirExpr *e, const Expect *ex) {
         place = e->a;
     } else {
         place = e->a;
+    }
+
+    /* M4d MD-2: reborrow of a trait-object place (generics.md §5).  `&d` on a
+       dyn_ref, dyn_mut or dyn_own place yields dyn_ref(b, R); `^d` on a
+       dyn_mut place or a `var` dyn_own place yields dyn_mut(b, R); `^d` on a
+       dyn_ref place is E003. */
+    if (t->kind == TY_DYN) {
+        const Type *rt;
+
+        if (excl && (t->aux & 3) == DYN_REF)
+            return bad(tc, e, E_003,
+                       "cannot exclusively borrow through a shared trait object of type", t);
+        if (excl && (t->aux & 3) == DYN_OWN && !place_mutable(place))
+            return bad(tc, e, E_003,
+                       "cannot exclusively borrow an immutable place of type", t);
+        rt = tc_dyn_reborrow_type(tc, t, excl);
+        if (!rt) {
+            e->ty = ty_err(tc->tctx);
+            return e->ty;
+        }
+        return mk_borrow(tc, e, place, excl, temp, BO_USER, rt);
     }
 
     if (excl && t->kind == TY_REF)
