@@ -42,7 +42,10 @@
  *     and `HS_LABEL` open their own scopes in the loop/match builders;
  *   - `HS_DEFER` registers its body on the enclosing scope and must not be
  *     wrapped in a temporary scope;
- *   - `HS_GOTO` goes to the M5d goto builder.
+ *   - `HS_GOTO` and `HS_LABEL` go to the M5d goto builder (build_goto.c),
+ *     which defines label targets and delegates a labelled loop to
+ *     `bld_loop`.  An `HS_LABEL` is dispatched even when the fall-through
+ *     path is unreachable, because a forward `goto` can target it.
  *
  * An `HS_IF` statement keeps its branches as `HirBlock *` while `bld_if`
  * takes an `HX_IF` whose branches are expressions.  The dispatcher presents
@@ -818,8 +821,21 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
 
     if (!b || !s)
         return;
-    if (b->cur == SIR_NONE)
+    /* A label defines a jump target even when the fall-through path is
+     * already terminated: a forward `goto` can make it reachable.  The goto
+     * builder defines the label block (and delegates a labelled loop to
+     * bld_loop, which owns loop labels for break/continue). */
+    if (s->kind == HS_LABEL) {
+        bld_goto_stmt(b, s);
         return;
+    }
+    if (b->cur == SIR_NONE) {
+        /* Unreachable code is not lowered, but a `defer` or owner binding
+         * between a forward `goto` and its label is still lexically visible
+         * to the E403 rules; build_goto.c records them. */
+        bld_goto_stmt(b, s);
+        return;
+    }
 
     switch (s->kind) {
     case HS_EXPR:
@@ -878,9 +894,8 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
         bld_goto_stmt(b, s);
         return;
     case HS_LABEL:
-        /* The loop builder unwraps a label chain; a label on a non-loop
-         * statement delegates the labelled statement to bld_stmt. */
-        bld_loop(b, s);
+        /* Handled above, before the reachability check. */
+        bld_goto_stmt(b, s);
         return;
     case HS_BLOCK:
         d = bld_temp_begin(b);
