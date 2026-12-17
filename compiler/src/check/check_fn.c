@@ -322,7 +322,7 @@ static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
  * when the caller asks for facts. */
 static int build_and_check(CheckCx *cx, const struct HirDef *fn,
                            SirBody **out_body, BodyFacts **out_facts) {
-    size_t before;
+    size_t before, after_build;
     SirBody *body;
     bool fatal = false;
     int errs;
@@ -335,12 +335,15 @@ static int build_and_check(CheckCx *cx, const struct HirDef *fn,
         return 1;
     before = err_count(cx);
     body = sir_build_fn(cx, fn);
+    after_build = err_count(cx);
     if (!body) {
-        if (err_count(cx) == before)
+        if (after_build == before)
             internal_build_error(cx, fn);
         return 1;
     }
     errs = process_body(cx, body, out_facts, true, &fatal);
+    if (after_build > before)
+        errs += (int)(after_build - before);
     if (fatal) {
         if (out_facts)
             *out_facts = NULL;

@@ -26,14 +26,14 @@ fn lifo decl=9348 at=9:139 entry=B0 locals=8 args=1 blocks=3 points=47 flags=-
     P14: switch copy _5 origin=if cond=9398 whole=9398 loop=- cases=(1 -> B1) else B2 @9:351#9398
   block B1 first=P15
     P15: assign _0 = binary op=1 copy _2.*, copy _3.* @9:375#9403
-    P16: storage-live _6 @9:313#9388^d0
-    P17: assign _6 = box op=5 traced=0 const 2 @9:331#9393^d0
-    P18: drop scope _6 @9:313#9388^d0
-    P19: storage-dead _6 @9:313#9388^d0
-    P20: storage-live _7 @9:222#9366^d1
-    P21: assign _7 = box op=5 traced=0 const 1 @9:240#9371^d1
-    P22: drop scope _7 @9:222#9366^d1
-    P23: storage-dead _7 @9:222#9366^d1
+    P16: storage-live _6 @9:313#9388^d0/e3
+    P17: assign _6 = box op=5 traced=0 const 2 @9:331#9393^d0/e3
+    P18: drop scope _6 @9:313#9388^d0/e3
+    P19: storage-dead _6 @9:313#9388^d0/e3
+    P20: storage-live _7 @9:222#9366^d1/e3
+    P21: assign _7 = box op=5 traced=0 const 1 @9:240#9371^d1/e3
+    P22: drop scope _7 @9:222#9366^d1/e3
+    P23: storage-dead _7 @9:222#9366^d1/e3
     P24: drop scope _3 @9:261#9376/e3
     P25: drop scope _2 @9:174#9356/e3
     P26: storage-dead _3 @9:261#9376/e3
@@ -43,14 +43,14 @@ fn lifo decl=9348 at=9:139 entry=B0 locals=8 args=1 blocks=3 points=47 flags=-
     P30: return @9:375#9403
   block B2 first=P31
     P31: assign _0 = use copy _3.* @9:398#9408
-    P32: storage-live _6 @9:313#9388^d2
-    P33: assign _6 = box op=5 traced=0 const 2 @9:331#9393^d2
-    P34: drop scope _6 @9:313#9388^d2
-    P35: storage-dead _6 @9:313#9388^d2
-    P36: storage-live _7 @9:222#9366^d3
-    P37: assign _7 = box op=5 traced=0 const 1 @9:240#9371^d3
-    P38: drop scope _7 @9:222#9366^d3
-    P39: storage-dead _7 @9:222#9366^d3
+    P32: storage-live _6 @9:313#9388^d2/e3
+    P33: assign _6 = box op=5 traced=0 const 2 @9:331#9393^d2/e3
+    P34: drop scope _6 @9:313#9388^d2/e3
+    P35: storage-dead _6 @9:313#9388^d2/e3
+    P36: storage-live _7 @9:222#9366^d3/e3
+    P37: assign _7 = box op=5 traced=0 const 1 @9:240#9371^d3/e3
+    P38: drop scope _7 @9:222#9366^d3/e3
+    P39: storage-dead _7 @9:222#9366^d3/e3
     P40: drop scope _3 @9:261#9376/e3
     P41: drop scope _2 @9:174#9356/e3
     P42: storage-dead _3 @9:261#9376/e3

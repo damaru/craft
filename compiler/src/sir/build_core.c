@@ -147,6 +147,7 @@ SirOrigin bld_origin(Bld *b, const struct HirExpr *e) {
     memset(&o, 0, sizeof o);
     o.hir = SIR_NONE;
     o.defer = bld_defer_copy_of(b);
+    o.edge = b ? b->exit_edge : 0;
     if (e) {
         o.pos = e->pos;
         /* Synthetic M3 nodes have no AST node and therefore id 0; `hexpr`
