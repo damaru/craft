@@ -68,9 +68,11 @@ expect_rc "help rc" 0 "$SAFEC" --help
 "$SAFEC" --help >"$TMP/help" 2>&1
 expect_grep "help usage" "$TMP/help" "usage: safec"
 expect_out "list-lints" "implicit_drop note
+unreachable_code warn
 unused_scope_result warn
 unwaited_child warn" "$SAFEC" --list-lints
 expect_out "list-lints override" "implicit_drop deny
+unreachable_code warn
 unused_scope_result warn
 unwaited_child warn" "$SAFEC" --lint implicit_drop=deny --list-lints
 

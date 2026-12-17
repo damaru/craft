@@ -7,6 +7,7 @@ typedef enum { LINT_ALLOW, LINT_NOTE, LINT_WARN, LINT_DENY } LintLevel;
 
 #define LINT_LIST(X) \
     X(IMPLICIT_DROP, "implicit_drop", LINT_NOTE) \
+    X(UNREACHABLE_CODE, "unreachable_code", LINT_WARN) \
     X(UNUSED_SCOPE_RESULT, "unused_scope_result", LINT_WARN) \
     X(UNWAITED_CHILD, "unwaited_child", LINT_WARN)
 
