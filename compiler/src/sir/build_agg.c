@@ -291,8 +291,13 @@ static void agg_logic_into(Bld *b, const HirExpr *e, SirPlace dest,
     agg_use(b, e, dest, agg_const(e->ty, agg_bool_val(b, !is_and)), e->ty);
     bld_goto(b, b_join);
 
-    /* Right arm: evaluate the right operand into the destination. */
+    /* Right arm: evaluate the right operand into the destination.  The
+       right operand's temporaries belong to this arm only: they must be
+       StorageDead before the join, or the short-circuit path (which never
+       created them) would reach the join with a different storage state
+       (Q140). */
     bld_set_cur(b, b_rhs);
+    bld_scope_push(b, BS_COND_TEMP, SIR_NONE);
     if (agg_is_logic(e->b)) {
         agg_logic_into(b, e->b, dest, whole);
     } else {
@@ -300,6 +305,7 @@ static void agg_logic_into(Bld *b, const HirExpr *e, SirPlace dest,
                    : agg_const(e->ty, agg_bool_val(b, is_and));
         agg_use(b, e, dest, rhs, e->ty);
     }
+    bld_scope_pop(b);
     bld_goto(b, b_join);
 
     bld_set_cur(b, b_join);

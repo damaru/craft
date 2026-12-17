@@ -27,24 +27,24 @@ fn nested decl=9348 at=9:155 entry=B0 locals=7 args=1 blocks=6 points=43 flags=-
     P14: switch copy _4 origin=if cond=9388 whole=9388 loop=- cases=(1 -> B4) else B5 @9:360#9388
   block B3 first=P15
     P15: assign _0 = use copy _2 @9:432#9398
-    P16: storage-live _6 @9:208#9357^d3
-    P17: assign _6 = box op=5 traced=0 const 1 @9:229#9362^d3
-    P18: drop scope _6 @9:208#9357^d3
-    P19: storage-dead _6 @9:208#9357^d3
+    P16: storage-live _6 @9:208#9357^d3/e3
+    P17: assign _6 = box op=5 traced=0 const 1 @9:229#9362^d3/e3
+    P18: drop scope _6 @9:208#9357^d3/e3
+    P19: storage-dead _6 @9:208#9357^d3/e3
     P20: storage-dead _2 @9:248#9367/e3
     P21: storage-dead _1 @9:165#9349/e3
     P22: storage-dead _0 @9:155#9348/e3
     P23: return @9:432#9398
   block B4 first=P24
     P24: assign _0 = use copy _2 @9:386#9391
-    P25: storage-live _5 @9:312#9378^d0
-    P26: assign _5 = box op=5 traced=0 const 2 @9:332#9383^d0
-    P27: drop scope _5 @9:312#9378^d0
-    P28: storage-dead _5 @9:312#9378^d0
-    P29: storage-live _6 @9:208#9357^d1
-    P30: assign _6 = box op=5 traced=0 const 1 @9:229#9362^d1
-    P31: drop scope _6 @9:208#9357^d1
-    P32: storage-dead _6 @9:208#9357^d1
+    P25: storage-live _5 @9:312#9378^d0/e3
+    P26: assign _5 = box op=5 traced=0 const 2 @9:332#9383^d0/e3
+    P27: drop scope _5 @9:312#9378^d0/e3
+    P28: storage-dead _5 @9:312#9378^d0/e3
+    P29: storage-live _6 @9:208#9357^d1/e3
+    P30: assign _6 = box op=5 traced=0 const 1 @9:229#9362^d1/e3
+    P31: drop scope _6 @9:208#9357^d1/e3
+    P32: storage-dead _6 @9:208#9357^d1/e3
     P33: storage-dead _2 @9:248#9367/e3
     P34: storage-dead _1 @9:165#9349/e3
     P35: storage-dead _0 @9:155#9348/e3
@@ -101,10 +101,10 @@ fn loop_defers decl=9400 at=9:438 entry=B0 locals=9 args=1 blocks=9 points=47 fl
     P25: storage-dead _0 @9:438#9400/e3
     P26: return @9:670#9444
   block B5 first=P27
-    P27: storage-live _7 @9:544#9419^d0
-    P28: assign _7 = box op=5 traced=0 const 3 @9:561#9424^d0
-    P29: drop scope _7 @9:544#9419^d0
-    P30: storage-dead _7 @9:544#9419^d0
+    P27: storage-live _7 @9:544#9419^d0/e2
+    P28: assign _7 = box op=5 traced=0 const 3 @9:561#9424^d0/e2
+    P29: drop scope _7 @9:544#9419^d0/e2
+    P30: storage-dead _7 @9:544#9419^d0/e2
     P31: goto B3 @9:596#9431
   block B6 first=P32
     P32: storage-live _8 @9:621#9435
@@ -112,10 +112,10 @@ fn loop_defers decl=9400 at=9:438 entry=B0 locals=9 args=1 blocks=9 points=47 fl
     P34: storage-dead _8 @9:621#9435
     P35: switch copy _8 origin=if cond=9435 whole=9435 loop=- cases=(1 -> B7) else B8 @9:621#9435
   block B7 first=P36
-    P36: storage-live _7 @9:544#9419^d1
-    P37: assign _7 = box op=5 traced=0 const 3 @9:561#9424^d1
-    P38: drop scope _7 @9:544#9419^d1
-    P39: storage-dead _7 @9:544#9419^d1
+    P36: storage-live _7 @9:544#9419^d1/e1
+    P37: assign _7 = box op=5 traced=0 const 3 @9:561#9424^d1/e1
+    P38: drop scope _7 @9:544#9419^d1/e1
+    P39: storage-dead _7 @9:544#9419^d1/e1
     P40: goto B4 @9:628#9437
   block B8 first=P41
     P41: assign _2 = binary op=1 copy _2, copy _3 @9:645#9439

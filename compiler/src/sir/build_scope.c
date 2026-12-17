@@ -79,7 +79,7 @@ static SirOrigin bs_origin(Bld *b, Pos pos, HirId hir, const struct HirExpr *hex
     o.hir = hir;
     o.hexpr = hexpr;
     o.defer = bs_active_copy(b);
-    o.edge = edge;
+    o.edge = edge ? edge : (b ? b->exit_edge : 0);
     return o;
 }
 
@@ -281,6 +281,8 @@ static void bs_emit_scope_exit(Bld *b, size_t si, BldExitKind kind) {
 
     if (!b || si >= b->scopes.n)
         return;
+    if (edge == 0 && b->exit_edge != 0)
+        edge = b->exit_edge;
     base = b->scopes.n;
     n = si + 1;
     tag = bs_tag_for(n);
@@ -309,8 +311,14 @@ static void bs_emit_scope_exit(Bld *b, size_t si, BldExitKind kind) {
             b->next_defer_copy = 0;
         copy = b->next_defer_copy++;
         depth = (uint32_t)b->scopes.n;
-        bld_scope_push(b, BS_DEFER_COPY, copy);
-        bld_defer_copy(b, body, copy);
+        {
+            uint8_t saved_edge = b->exit_edge;
+
+            b->exit_edge = edge;
+            bld_scope_push(b, BS_DEFER_COPY, copy);
+            bld_defer_copy(b, body, copy);
+            b->exit_edge = saved_edge;
+        }
         while ((uint32_t)b->scopes.n > depth) {
             bs_sync_locals(b);
             bs_leave_one(b, kind);
@@ -337,6 +345,8 @@ static void bs_leave_one(Bld *b, BldExitKind kind) {
 
     if (n == 0)
         return;
+    if (edge == 0 && b->exit_edge != 0)
+        edge = b->exit_edge;
     tag = bs_tag_for(n);
 
     /* 1. pre_exit calls, in registration order. */
@@ -370,8 +380,14 @@ static void bs_leave_one(Bld *b, BldExitKind kind) {
             b->next_defer_copy = 0;
         copy = b->next_defer_copy++;
         depth = (uint32_t)b->scopes.n;
-        bld_scope_push(b, BS_DEFER_COPY, copy);
-        bld_defer_copy(b, body, copy);
+        {
+            uint8_t saved_edge = b->exit_edge;
+
+            b->exit_edge = edge;
+            bld_scope_push(b, BS_DEFER_COPY, copy);
+            bld_defer_copy(b, body, copy);
+            b->exit_edge = saved_edge;
+        }
         /* bld_defer_copy owns the body scope; restore the depth even if it
          * left a scope open, then leave our defer-copy scope. */
         while ((uint32_t)b->scopes.n > depth) {

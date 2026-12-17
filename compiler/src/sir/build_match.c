@@ -29,6 +29,9 @@
 #include "sirbuild.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
+#include "base/codes.h"
+#include "intern.h"
+#include "sir/intrin.h"
 
 #include <string.h>
 
@@ -320,6 +323,198 @@ static bool mb_pat_has_range_type(const Bld *b, const HirPat *p, SirTy *out, boo
             if (mb_pat_has_range_type(b, p->kids[i], out, want_bool))
                 return true;
     return false;
+}
+
+/* ---- Q124 guard rule ----
+ *
+ * A by-value match guard sees its by-value bindings only as shared borrows
+ * of the scrutinee parts, and the scrutinee itself is not moved either: a
+ * guard may not move, free or drop a binding or the scrutinee (E002), and
+ * may not form `^` on them (E001).  The builder lowers the guard bindings
+ * with BA_SHARED (RV_REF SB_SHARED into the binding local) and then the
+ * guard expression; the SIR of the guard is scanned once before the arm body
+ * is lowered, while the binding locals are still the guard views.  (The
+ * checker's ownership pass sees the guard views as borrow-valued locals, so
+ * the rule is enforced here, where the guard region is known exactly.) */
+
+typedef struct GuardScope {
+    Bld *b;
+    uint32_t first_local, bind_end;
+    SirLocal scrut;
+} GuardScope;
+
+static const char *mb_local_name(const Bld *b, SirLocal local) {
+    const char *p;
+
+    if (!b || !b->body || local >= b->body->nlocals || !b->body->locals)
+        return "?";
+    p = b->body->locals[local].name
+            ? intern_str_any(b->body->locals[local].name)
+            : NULL;
+    return p && p[0] ? p : "?";
+}
+
+static bool mb_guard_protected(const GuardScope *g, SirLocal local) {
+    if (local == SIR_NONE || !g || !g->b || !g->b->body)
+        return false;
+    if (local >= g->b->body->nlocals)
+        return false;
+    return (local >= g->first_local && local < g->bind_end) ||
+           local == g->scrut;
+}
+
+static void mb_guard_diag(const GuardScope *g, unsigned code, Pos at,
+                          const char *what, SirLocal local) {
+    char buf[256];
+
+    if (!g || !g->b || !g->b->diags)
+        return;
+    snprintf(buf, sizeof buf,
+             "%s of `%s` in a match guard; a guard sees bindings only as "
+             "shared borrows and may not move, free or drop them or form `^` "
+             "on them",
+             what, mb_local_name(g->b, local));
+    (void)diag_add(g->b->diags, SEV_ERROR, code, at, "%s", buf);
+}
+
+static void mb_guard_place(const GuardScope *g, const SirPlace *p,
+                           unsigned code, const char *what, Pos at) {
+    if (!p || p->base != PB_LOCAL)
+        return;
+    if (mb_guard_protected(g, p->id))
+        mb_guard_diag(g, code, at, what, p->id);
+}
+
+static void mb_guard_operand(const GuardScope *g, const SirOperand *op,
+                             bool force_move, Pos at) {
+    if (!op || op->kind == SO_CONST)
+        return;
+    if (!force_move && op->kind != SO_MOVE)
+        return;
+    mb_guard_place(g, &op->place, E_002, "move", at);
+}
+
+static void mb_guard_rvalue(const GuardScope *g, const SirRvalue *rv, Pos at) {
+    uint32_t i;
+
+    if (!rv)
+        return;
+    switch (rv->kind) {
+    case RV_REF:
+        if (rv->sub == SB_MUT || rv->sub == SB_MUT_2PHASE)
+            mb_guard_place(g, &rv->place, E_001, "exclusive borrow", at);
+        break;
+    case RV_USE:
+    case RV_UNARY:
+    case RV_CAST:
+    case RV_BOX:
+        if (rv->n && rv->ops)
+            mb_guard_operand(g, &rv->ops[0], false, at);
+        break;
+    case RV_BINARY:
+    case RV_AGG:
+        for (i = 0; rv->ops && i < rv->n; i++)
+            mb_guard_operand(g, &rv->ops[i], false, at);
+        break;
+    case RV_CLOSURE:
+        for (i = 0; rv->ops && i < rv->n; i++)
+            mb_guard_operand(g, &rv->ops[i], true, at);
+        break;
+    case RV_LEN:
+    case RV_DISCR:
+        mb_guard_place(g, &rv->place, E_002, "move", at);
+        break;
+    default:
+        break;
+    }
+}
+
+static void mb_guard_term(const GuardScope *g, const SirTerm *t) {
+    uint32_t i;
+
+    if (!t)
+        return;
+    switch (t->kind) {
+    case TM_SWITCH:
+        mb_guard_operand(g, &t->u.sw.discr, false, t->org.pos);
+        break;
+    case TM_TRAP:
+        mb_guard_operand(g, &t->u.trap.msg, false, t->org.pos);
+        break;
+    case TM_CALL: {
+        bool is_free = t->u.call.callee.kind == CL_INTRINSIC &&
+                       t->u.call.callee.intrinsic == (uint16_t)IN_FREE;
+        bool is_drop = t->u.call.callee.kind == CL_INTRINSIC &&
+                       t->u.call.callee.intrinsic == (uint16_t)IN_DROP;
+
+        if (t->u.call.callee.kind == CL_INDIRECT)
+            mb_guard_operand(g, &t->u.call.callee.fnval, false, t->org.pos);
+        for (i = 0; t->u.call.args && i < t->u.call.nargs; i++) {
+            const SirOperand *a = &t->u.call.args[i];
+
+            if (i == 0 && (is_free || is_drop)) {
+                if (a->kind != SO_CONST)
+                    mb_guard_place(g, &a->place, E_002,
+                                   is_free ? "free" : "drop", t->org.pos);
+            } else {
+                mb_guard_operand(g, a, false, t->org.pos);
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+static void mb_guard_stmt(const GuardScope *g, const SirStmt *s) {
+    if (!s)
+        return;
+    switch (s->kind) {
+    case ST_ASSIGN:
+        mb_guard_rvalue(g, &s->u.assign.rv, s->org.pos);
+        break;
+    case ST_FREE:
+        mb_guard_place(g, &s->u.place, E_002, "free", s->org.pos);
+        break;
+    case ST_DROP:
+        mb_guard_place(g, &s->u.drop.place, E_002, "drop", s->org.pos);
+        break;
+    case ST_CONSUME:
+        mb_guard_place(g, &s->u.place, E_002, "move", s->org.pos);
+        break;
+    default:
+        break;
+    }
+}
+
+static void mb_check_guard(Bld *b, uint32_t body_blk, uint32_t extra_start,
+                           uint32_t first_local, uint32_t bind_end,
+                           SirLocal scrut) {
+    GuardScope g;
+    uint32_t i, j, nb;
+
+    if (!b || !b->body || !b->diags)
+        return;
+    g.b = b;
+    g.first_local = first_local;
+    g.bind_end = bind_end;
+    g.scrut = scrut;
+    nb = b->body->nblocks;
+    if (body_blk < nb) {
+        const SirBlockData *bd = &b->body->blocks[body_blk];
+
+        for (j = 0; j < bd->nstmt; j++)
+            mb_guard_stmt(&g, &bd->stmt[j]);
+        mb_guard_term(&g, &bd->term);
+    }
+    for (i = extra_start; i < nb; i++) {
+        const SirBlockData *bd = &b->body->blocks[i];
+
+        for (j = 0; j < bd->nstmt; j++)
+            mb_guard_stmt(&g, &bd->stmt[j]);
+        mb_guard_term(&g, &bd->term);
+    }
 }
 
 static SirTy mb_first_guard_ty(const Bld *b, const HirExpr *e) {
@@ -1052,15 +1247,20 @@ void bld_match(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         if (arm->guard) {
             uint32_t first_local = b->body->nlocals;
             uint32_t bind_end;
+            uint32_t extra_start;
             SirBlock ok_blk = bld_new_block(b);
             SirBlock fail_blk = bld_new_block(b);
+            SirLocal scrut_root = SIR_NONE;
             SirPlace gplace;
 
             if (arm->pat)
                 bld_pat_bind(b, arm->pat, m.scrut, BA_SHARED);
             mb_sync_locals(&m, arm->guard);
             bind_end = b->body->nlocals;
+            if (m.scrut.base == PB_LOCAL)
+                scrut_root = m.scrut.id;
             gplace = mb_local_place(b, m.guard_tmp);
+            extra_start = b->body->nblocks;
             if (m.guard_tmp != SIR_NONE && b->cur != SIR_NONE)
                 bld_expr_into(b, arm->guard, gplace);
             if (b->cur != SIR_NONE && m.guard_tmp != SIR_NONE)
@@ -1068,6 +1268,8 @@ void bld_match(Bld *b, const struct HirExpr *e, SirPlace *dst) {
                            1, ok_blk, fail_blk);
             else if (b->cur != SIR_NONE)
                 bld_goto(b, ok_blk);
+            mb_check_guard(b, body_blk, extra_start, first_local, bind_end,
+                           scrut_root);
 
             /* Guard failure leaves the arm after dropping the shared-borrow
              * bindings made for the guard. */

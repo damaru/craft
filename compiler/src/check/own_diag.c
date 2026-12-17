@@ -66,13 +66,6 @@ static void defer_suffix(const SirOrigin *org, char *out, size_t cap) {
     out[0] = '\0';
     if (!org || org->defer == SIR_NONE)
         return;
-    if (org->edge == 0) {
-        /* The builder records the exit-edge kind on exit-sequence statements
-         * of a defer copy, but ordinary expressions in the copied body carry
-         * edge 0; do not misreport them as the fall-through edge. */
-        snprintf(out, cap, " in the `defer` body on the exit edge");
-        return;
-    }
     snprintf(out, cap, " in the `defer` body on the %s exit edge",
              edge_word(org->edge));
 }

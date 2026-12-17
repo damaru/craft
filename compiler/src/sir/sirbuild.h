@@ -100,6 +100,7 @@ typedef struct Bld {
     Map *locals;                                            /* const HirDef * (DK_LOCAL/DK_PARAM) -> SirLocal */
     Map *labels;                                            /* label HirId -> scope depth (goto: M5d) */
     uint32_t next_defer_copy;
+    uint8_t exit_edge;                                      /* exit-edge kind while lowering a defer copy (0 outside) */
 } Bld;
 typedef void (*BldExtFn)(Bld*, const struct HirExpr*, SirPlace *dst);   /* dst NULL: value discarded */
 
