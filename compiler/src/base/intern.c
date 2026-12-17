@@ -15,7 +15,11 @@ struct Interner {
     size_t n, cap;
     uint32_t *tab;
     uint32_t tcap;
+    struct Interner *next;
 };
+
+/* Live interners, newest first; intern_str_any searches this list. */
+static Interner *g_live;
 
 static uint32_t fnv1a(const char *s, size_t n) {
     uint32_t h = 2166136261u;
@@ -34,6 +38,8 @@ Interner *intern_new(void) {
     in->n = 1;
     in->tcap = 64;
     in->tab = xcalloc(in->tcap, sizeof *in->tab);
+    in->next = g_live;
+    g_live = in;
     return in;
 }
 
@@ -114,6 +120,15 @@ const char *intern_str(const Interner *in, Sym s, size_t *len) {
     return in->ents[s].p;
 }
 
+const char *intern_str_any(Sym s) {
+    if (s == 0)
+        return NULL;
+    for (const Interner *in = g_live; in; in = in->next)
+        if (s < in->n)
+            return in->ents[s].p;
+    return NULL;
+}
+
 size_t intern_count(const Interner *in) {
     return in->n - 1;
 }
@@ -121,6 +136,16 @@ size_t intern_count(const Interner *in) {
 void intern_free(Interner *in) {
     if (!in)
         return;
+    if (g_live == in) {
+        g_live = in->next;
+    } else {
+        for (Interner *p = g_live; p; p = p->next) {
+            if (p->next == in) {
+                p->next = in->next;
+                break;
+            }
+        }
+    }
     free(in->tab);
     free(in->ents);
     arena_free(in->a);
