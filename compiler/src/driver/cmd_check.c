@@ -16,6 +16,7 @@
 #include "sema/resolve.h"
 #include "sema/typeck.h"
 #include "sema/gen_hir.h"   /* M4: generics_plugin, stage_generics_unit (B03) */
+#include "check/check.h"    /* M5: borrowck_plugin (a41) */
 #include "sema/prelude.h"
 #include "ct/ct.h"
 #include "ct/value.h"
@@ -146,6 +147,12 @@ int cmd_check(Session *s) {
             bad = "--dump-reqs";
         else if (s->opt->dump_insts)
             bad = "--dump-insts";
+        else if (s->opt->dump_sir)
+            bad = "--dump-sir";
+        else if (s->opt->explain_drops)
+            bad = "--explain-drops";
+        else if (s->opt->dump_facts)
+            bad = "--dump-facts";
         else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
             bad = "--dump-hir -";
         if (bad) {
@@ -255,6 +262,7 @@ int cmd_check(Session *s) {
     if (rc == 0 && typeck_stage(s->opt->stop_after)) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);   /* M4 (B03): before the bodies are typed */
+        borrowck_plugin.install(sema);   /* M5 (a41): CheckCx state and the Send/Sync hook */
         /* M4b B18: collect the requirements/satisfactions and install M4's
            TcGenHooks before M3 types bodies: a call to a generic resolves its
            `where` clauses against the tables.  The table-backed SatHost goes

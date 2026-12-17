@@ -31,6 +31,8 @@ typedef struct {
     bool check;   /* --check: the `check` command without naming it (plan R38) */
     /* M4 */
     bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps (B03) */
+    /* M5 */
+    bool dump_sir, explain_drops, dump_facts;   /* --dump-sir, --explain-drops/--dump-drops, --dump-facts: the checker's dumps (a41) */
     /* M6 */
     const char *target;
     const char *cc;
