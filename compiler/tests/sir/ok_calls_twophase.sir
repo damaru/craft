@@ -1,0 +1,194 @@
+fn bump decl=9352 at=9:242 entry=B0 locals=4 args=2 blocks=1 points=11 flags=-
+  sig recv=mut params=(mut(_, S), i32) ret=void diverges=0 unsafe=0
+  local _0 - : void flags=ret,copy
+  local _1 self : mut(_, S) flags=arg,excl-view
+  local _2 d : i32 flags=arg,copy
+  local _3 - : i32 flags=temp,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:242#9352
+    P1: storage-live _1 @9:252#9354
+    P2: storage-live _2 @9:262#9358
+    P3: storage-live _3 @9:300#9368
+    P4: assign _3 = binary op=1 copy _1.*.0, copy _2 @9:300#9368
+    P5: assign _1.*.0 = use copy _3 @9:288#9364
+    P6: storage-dead _3 @9:300#4294967295
+    P7: storage-dead _2 @9:262#9358
+    P8: storage-dead _1 @9:252#9354
+    P9: storage-dead _0 @9:242#9352
+    P10: return @9:278#9352
+end
+fn get decl=9371 at=9:308 entry=B0 locals=2 args=1 blocks=1 points=6 flags=-
+  sig recv=ref params=(ref(_, S)) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 self : ref(_, S) flags=arg,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:308#9371
+    P1: storage-live _1 @9:317#9373
+    P2: assign _0 = use copy _1.*.0 @9:351#9381
+    P3: storage-dead _1 @9:317#9373/e3
+    P4: storage-dead _0 @9:308#9371/e3
+    P5: return @9:351#9381
+end
+fn slot_has decl=9387 at=9:382 entry=B0 locals=3 args=2 blocks=1 points=8 flags=-
+  sig recv=none params=(ref(_, Slot), i32) ret=bool diverges=0 unsafe=0
+  local _0 - : bool flags=ret,copy
+  local _1 self : ref(_, Slot) flags=arg,copy
+  local _2 k : i32 flags=arg,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:382#9387
+    P1: storage-live _1 @9:394#9388
+    P2: storage-live _2 @9:411#9392
+    P3: assign _0 = binary op=15 copy _2, const 0 @9:442#9399
+    P4: storage-dead _2 @9:411#9392/e3
+    P5: storage-dead _1 @9:394#9388/e3
+    P6: storage-dead _0 @9:382#9387/e3
+    P7: return @9:442#9399
+end
+fn slot_get decl=9402 at=9:451 entry=B0 locals=3 args=2 blocks=1 points=8 flags=-
+  sig recv=none params=(ref(_, Slot), i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 self : ref(_, Slot) flags=arg,copy
+  local _2 k : i32 flags=arg,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:451#9402
+    P1: storage-live _1 @9:463#9403
+    P2: storage-live _2 @9:480#9407
+    P3: assign _0 = use copy _1.*.0 @9:512#9414
+    P4: storage-dead _2 @9:480#9407/e3
+    P5: storage-dead _1 @9:463#9403/e3
+    P6: storage-dead _0 @9:451#9402/e3
+    P7: return @9:512#9414
+end
+fn slot_get_mut decl=9416 at=9:519 entry=B0 locals=5 args=2 blocks=1 points=14 flags=-
+  sig recv=none params=(mut(_, Slot), i32) ret=mut(_, i32) diverges=0 unsafe=0
+  local _0 - : mut(_, i32) flags=ret,excl-view
+  local _1 self : mut(_, Slot) flags=arg,excl-view
+  local _2 k : i32 flags=arg,copy
+  local _3 s : mut(_, Slot) flags=var,excl-view
+  local _4 - : mut(_, i32) flags=temp,excl-view
+  loan l0 mut flavor=user place=_3.*.0 reserve=- activate=- @9:614#9435
+  block B0 first=P0
+    P0: storage-live _0 @9:519#9416
+    P1: storage-live _1 @9:535#9417
+    P2: storage-live _2 @9:552#9421
+    P3: storage-live _3 @9:582#4294967295
+    P4: assign _3 = use move _1 [reborrow] @9:597#0
+    P5: storage-live _4 @9:614#9435
+    P6: assign _4 = ref mut _3.*.0 loan=l0 @9:614#9435
+    P7: assign _0 = use move _4 @9:614#9435
+    P8: storage-dead _4 @9:614#4294967295/e3
+    P9: storage-dead _3 @9:582#4294967295/e3
+    P10: storage-dead _2 @9:552#9421/e3
+    P11: storage-dead _1 @9:535#9417/e3
+    P12: storage-dead _0 @9:519#9416/e3
+    P13: return @9:614#9435
+end
+fn len decl=9439 at=9:623 entry=B0 locals=2 args=1 blocks=1 points=6 flags=-
+  sig recv=ref params=(ref(_, Slot)) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 self : ref(_, Slot) flags=arg,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:623#9439
+    P1: storage-live _1 @9:635#9441
+    P2: assign _0 = use const 1 @9:672#9448
+    P3: storage-dead _1 @9:635#9441/e3
+    P4: storage-dead _0 @9:623#9439/e3
+    P5: return @9:672#9448
+end
+fn recv_twophase decl=9476 at=9:846 entry=B0 locals=5 args=0 blocks=3 points=17 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 s : S flags=var,copy
+  local _2 - : mut(_, S) flags=temp,excl-view
+  local _3 - : i32 flags=temp,copy
+  local _4 - : ref(_, S) flags=temp,copy
+  loan l0 mut-2phase flavor=recv place=_1 reserve=- activate=- @9:905#9488
+  loan l1 shared flavor=recv place=_1 reserve=- activate=- @9:912#9491
+  block B0 first=P0
+    P0: storage-live _0 @9:846#9476
+    P1: storage-live _1 @9:882#4294967295
+    P2: assign _1 = agg struct S (const 1) @9:891#9485
+    P3: storage-live _2 @9:905#9488
+    P4: assign _2 = ref mut-2phase _1 loan=l0 @9:905#9488
+    P5: storage-live _3 @9:917#9493
+    P6: storage-live _4 @9:912#9491
+    P7: assign _4 = ref shared _1 loan=l1 @9:912#9491
+    P8: call fn decl=9371 args=(copy _4) dest=_3 target=B1 activate=() @9:917#9493
+  block B1 first=P9
+    P9: call fn decl=9352 args=(move _2, copy _3) dest=- target=B2 activate=(l0) @9:911#9490
+  block B2 first=P10
+    P10: storage-dead _4 @9:912#4294967295
+    P11: storage-dead _3 @9:917#4294967295
+    P12: storage-dead _2 @9:905#4294967295
+    P13: assign _0 = use copy _1.0 @9:934#9497
+    P14: storage-dead _1 @9:882#4294967295/e3
+    P15: storage-dead _0 @9:846#9476/e3
+    P16: return @9:934#9497
+end
+fn index_twophase decl=9499 at=9:941 entry=B0 locals=9 args=0 blocks=4 points=29 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 s : Slot flags=var,copy
+  local _2 - : i32 flags=temp,copy
+  local _3 - : i32 flags=temp,copy
+  local _4 - : ref(_, Slot) flags=temp,copy
+  local _5 - : mut(_, i32) flags=temp,excl-view
+  local _6 - : mut(_, Slot) flags=temp,excl-view
+  local _7 - : i32 flags=temp,copy
+  local _8 - : ref(_, Slot) flags=temp,copy
+  loan l0 shared flavor=recv place=_1 reserve=- activate=- @9:1014#9515
+  loan l1 mut-2phase flavor=index place=_1 reserve=- activate=- @9:1007#0
+  loan l2 shared flavor=index place=_1 reserve=- activate=- @9:1035#9519
+  block B0 first=P0
+    P0: storage-live _0 @9:941#9499
+    P1: storage-live _1 @9:978#4294967295
+    P2: assign _1 = agg struct Slot (const 1) @9:993#9508
+    P3: storage-live _2 @9:1009#9513
+    P4: assign _2 = use const 0 @9:1009#9513
+    P5: storage-live _3 @9:1019#9517
+    P6: storage-live _4 @9:1014#9515
+    P7: assign _4 = ref shared _1 loan=l0 @9:1014#9515
+    P8: call fn decl=9439 args=(copy _4) dest=_3 target=B1 activate=() @9:1019#9517
+  block B1 first=P9
+    P9: storage-live _5 @9:1007#0
+    P10: storage-live _6 @9:1007#0
+    P11: assign _6 = ref mut-2phase _1 loan=l1 @9:1007#0
+    P12: call fn decl=358 targs=(Slot, i32, i32) args=(move _6, copy _2) dest=_5 target=B2 activate=(l1) @9:1007#0
+  block B2 first=P13
+    P13: assign _5.* = use copy _3 @9:1007#0
+    P14: storage-dead _6 @9:1007#4294967295
+    P15: storage-dead _5 @9:1007#4294967295
+    P16: storage-dead _4 @9:1014#4294967295
+    P17: storage-dead _3 @9:1019#4294967295
+    P18: storage-dead _2 @9:1009#4294967295
+    P19: storage-live _7 @9:1035#9520
+    P20: storage-live _8 @9:1035#9519
+    P21: assign _8 = ref shared _1 loan=l2 @9:1035#9519
+    P22: call fn decl=288 targs=(Slot, i32, i32) args=(copy _8, const 0) dest=_7 target=B3 activate=() @9:1035#9520
+  block B3 first=P23
+    P23: assign _0 = use copy _7 @9:1035#9520
+    P24: storage-dead _8 @9:1035#4294967295/e3
+    P25: storage-dead _7 @9:1035#4294967295/e3
+    P26: storage-dead _1 @9:978#4294967295/e3
+    P27: storage-dead _0 @9:941#9499/e3
+    P28: return @9:1035#9520
+end
+fn main decl=9523 at=9:1043 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 - : i32 flags=temp,copy
+  local _2 - : i32 flags=temp,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:1043#9523
+    P1: storage-live _1 @9:1086#9528
+    P2: call fn decl=9476 args=() dest=_1 target=B1 activate=() @9:1086#9528
+  block B1 first=P3
+    P3: storage-live _2 @9:1105#9531
+    P4: call fn decl=9499 args=() dest=_2 target=B2 activate=() @9:1105#9531
+  block B2 first=P5
+    P5: assign _0 = binary op=1 copy _1, copy _2 @9:1089#9529
+    P6: storage-dead _2 @9:1105#4294967295/e3
+    P7: storage-dead _1 @9:1086#4294967295/e3
+    P8: storage-dead _0 @9:1043#9523/e3
+    P9: return @9:1089#9529
+end
