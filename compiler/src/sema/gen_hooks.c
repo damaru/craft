@@ -9,6 +9,7 @@
 
 #include "base/codes.h"
 #include "ct/ct.h"
+#include "dyn_check.h"
 
 /* M4b B17: the TcGenHooks M4 installs in M3's typer (typer.h, Requirement 12,
    Requirement 13, Requirement 17, decision R2-9: registration, not weak
@@ -758,6 +759,16 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
         argty[i] = t ? t : ty_err(tc->tctx);
         if (has_err(argty[i]))
             ok = false;
+    }
+    /* M4d MD-2: `R.op(d, ...)` whose receiver is a trait object of R is a
+       virtual dispatch through the object's vtable (generics.md §5), not a
+       resolution of `R(dyn_ref(...))` (which is not a satisfaction). */
+    if (ok && nval >= 1 && argty[0] && ty_prune(argty[0])->kind == TY_DYN) {
+        const Type *dt = tc_dyn_qual_call(tc, e, r, op, (uint32_t)(op - r->ops),
+                                          vals, nval);
+
+        if (dt)
+            return e->ty = dt;
     }
     for (i = 0; i < nval && ok; i++)
         (void)ty_match(g->tc, inst->kids[i], argty[i], r->def, &sb);

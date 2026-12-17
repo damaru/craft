@@ -162,8 +162,9 @@ static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool
 static const char *obj_why_text(ObjWhy why) {
     switch (why) {
     case OBJ_MULTI_PARAM_REQ: return "it must have exactly one type parameter";
-    case OBJ_OWN_PARAMS: return "an operation has its own type or const parameters";
-    case OBJ_OWN_CONSTRAINT: return "an operation has a requirement constraint of its own";
+    case OBJ_REQ_CONST_PARAM: return "it has a const parameter";
+    case OBJ_OWN_PARAMS: return "the operation has its own type or const parameters";
+    case OBJ_OWN_CONSTRAINT: return "the operation has a requirement constraint of its own";
     case OBJ_T_NOT_RECEIVER: return "a type parameter appears other than as the receiver";
     case OBJ_OK: break;
     }
@@ -235,7 +236,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
         const char *opname = (q && bad < q->nops && q->ops[bad].name)
                                  ? sym_text(tc, q->ops[bad].name) : "?";
 
-        if (why == OBJ_MULTI_PARAM_REQ || why == OBJ_OWN_PARAMS)
+        if (why == OBJ_MULTI_PARAM_REQ || why == OBJ_REQ_CONST_PARAM)
             return tc_err(tc, t->pos, E_505,
                           "requirement `%s` is not object safe: %s", rname, obj_why_text(why));
         return tc_err(tc, t->pos, E_505,

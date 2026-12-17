@@ -34,7 +34,10 @@ enum { F2_USE_MASK = F2_USE_COPY | F2_USE_MOVE };
 typedef enum UseMode { UM_NONE, UM_COPY, UM_MOVE } UseMode;
 
 /* The closed coercion list of tc_coerce (D9). */
-typedef enum CoKind { CO_NONE, CO_ADD_CONST, CO_FN_LIT, CO_REBORROW, CO_NULL, CO_STR_FROM_C } CoKind;
+/* CO_DYN: a borrow or owned value coerced into a trait object (`&x` -> dyn_ref,
+   `^x` -> dyn_mut, own(T) -> dyn_own; spec/generics.md §5), M4d MD-2. */
+typedef enum CoKind { CO_NONE, CO_ADD_CONST, CO_FN_LIT, CO_REBORROW, CO_NULL, CO_STR_FROM_C,
+                      CO_DYN } CoKind;
 
 /* HK_BORROW_CORE origin (Q81, Requirement 46). */
 typedef enum BorrowOrigin {
@@ -48,7 +51,8 @@ typedef enum IndexBase { IB_ARRAY, IB_SLICE, IB_STR, IB_PTR } IndexBase;
 typedef enum TempScope { TMP_STMT, TMP_COND, TMP_MATCH, TMP_FOR } TempScope;
 
 /* HK_REQCALL flags. */
-enum { RQ_SWAP = 1, RQ_NEGATE = 2, RQ_ORDER_AB = 4, RQ_USER_WRITTEN = 8 };
+enum { RQ_SWAP = 1, RQ_NEGATE = 2, RQ_ORDER_AB = 4, RQ_USER_WRITTEN = 8,
+       RQ_DYN = 16 /* dispatch through a trait object's vtable (generics.md §5) */ };
 
 typedef struct HirCoreReqCall {
     const void *req;                 /* requirement declaration */

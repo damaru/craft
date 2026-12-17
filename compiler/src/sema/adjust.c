@@ -271,7 +271,9 @@ static void set_use(HirExpr *e, bool copy) {
 }
 
 /* A trait object has no structural pointee in M3; M4 owns its representation,
-   so the borrow steps leave a dyn_* receiver expression unchanged. */
+   so the borrow steps leave a dyn_* receiver expression unchanged.  (M4d's
+   trait-object dispatch in dyn_check.c reborrows the object itself per
+   generics.md §5 before this table runs.) */
 static const Type *as_borrow(Tc *tc, HirExpr *e, bool excl, const Type *cur) {
     HirExpr *op;
     HirCore *c;

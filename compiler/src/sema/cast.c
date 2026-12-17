@@ -2,6 +2,7 @@
 #include "sema/tc_chain.h"
 
 #include "base/codes.h"
+#include "dyn_check.h"
 #include "sema/traits.h"
 #include "sema/hir_core.h"
 
@@ -159,6 +160,20 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
                           "cannot infer the cast target type; add a type "
                           "annotation");
         }
+    }
+
+    /* M4d MD-2: an explicit trait-object coercion `&x as dyn_ref(a, R)` /
+       `^x as dyn_mut(a, R)` / value as `dyn_own(R)` (generics.md §5). */
+    if (to->kind == TY_DYN) {
+        unsigned rc = tc_dyn_cast(tc, e, from, to);
+
+        if (rc != 0) {
+            if (!e->ty)
+                e->ty = ty_err(tc->tctx);
+            return e->ty;
+        }
+        e->ty = to;
+        return to;
     }
 
     cls = cast_class(tc->tctx, from, to);
