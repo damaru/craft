@@ -1,4 +1,4 @@
-(sci 2)
+(sci 3)
 (@unit
   (unit "ok_iface_all_decls.sc" (src "b2f8df41a36bd905784b68d9c9dcdcbc3fd6c1ee73539bf0b8735b58445791d9") (provided no) (dynamic no))
 )

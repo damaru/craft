@@ -12,6 +12,7 @@
 #include "scope.h"
 #include "sema/prelude.h"
 #include "resolve.h"
+#include "dropck.h"
 #include "syntax/ast.h"
 #include "ct/embed.h"   /* EmbedRec fields (Q155) */
 
@@ -821,6 +822,24 @@ static SexpNode *satisfy_rec(W *w, const HirDef *d) {
         sn_push(&b, sn_done(&ar));
     }
     sn_push(&b, generics_rec(w, &d->as.sat.gen));
+    {
+        /* ISS-705 (Q192/Q207): the may_dangle bitmask of a Drop satisfaction,
+           computed from the AST so it is written even by the pre-generics
+           interface path (ensure_current).  Absent means zero: every
+           parameter is used on drop, which is sound. */
+        uint32_t md = dropck_may_dangle_mask(w->s, d);
+
+        if (md) {
+            char mb[16];
+            Sn m;
+
+            snprintf(mb, sizeof mb, "%u", (unsigned)md);
+            sn_init(&m, w->a);
+            sn_push(&m, atom(w, "may-dangle"));
+            sn_push(&m, atom(w, mb));
+            sn_push(&b, sn_done(&m));
+        }
+    }
     named_defs(&b, w, "op", &d->as.sat.ops);
     named_defs(&b, w, "law", &d->as.sat.laws);
     return sn_done(&b);

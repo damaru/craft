@@ -1,4 +1,4 @@
-(sci 2)
+(sci 3)
 (@unit
   (unit "ok_iface_private_alias.sc" (src "d86b456f9664babcc685d05d90800b0b5b5223b237b42fe8497813bd0e64a388") (provided no) (dynamic no))
 )

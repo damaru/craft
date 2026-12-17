@@ -6,7 +6,7 @@
    code.  A section constant is the bare name; the file spelling is `"@"` plus
    the constant, which C string-literal concatenation builds. */
 
-#define SCI_VERSION 2
+#define SCI_VERSION 3
 
 #define SCI_STR_(x) #x
 #define SCI_STR(x) SCI_STR_(x)

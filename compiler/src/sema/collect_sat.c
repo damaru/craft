@@ -5,6 +5,7 @@
 
 #include "sema/resolve.h"
 #include "syntax/ast.h"
+#include "sema/dropck.h"
 
 /* M4b B06: `Sat` from `satisfy` items, and coherence.
 
@@ -179,6 +180,7 @@ static void collect_one(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d, Sat 
     sat->args = args;
     sat->nargs = nargs;
     sat->is_unsafe = (d->flags & DF_UNSAFE) != 0 || (ast->flags & NF_UNSAFE) != 0;
+    sat->may_dangle = dropck_may_dangle_mask(s, d);
     sat->imported = false;
     sat->at = d->pos;
 

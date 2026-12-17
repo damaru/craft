@@ -57,7 +57,7 @@ file           = [ file_pragma ] { item } ;
 file_pragma    = "pragma" "(" pragma_name [ "(" const_expr_list ")" ] ")" ";" ;
                                                    (* must be the first item, §3.1, Q111 *)
 item_pragma    = "pragma" "(" pragma_name [ "(" const_expr_list ")" ] ")" ;   (* no ";" *)
-pragma_name    = ident ;                           (* dynamic | comptime_type_args | packed | align | non_exhaustive | no_copy *)
+pragma_name    = ident ;                           (* dynamic | comptime_type_args | packed | align | non_exhaustive | no_copy | may_dangle *)
 
 item           = { item_pragma } item_body ;
 item_body      = import

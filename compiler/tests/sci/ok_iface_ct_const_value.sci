@@ -1,4 +1,4 @@
-(sci 2)
+(sci 3)
 (@unit
   (unit "ok_iface_ct_const_value.sc" (src "94ddf900bd0aef6749e302a20ddfe9f6c768587f75c109b5e4fe2aa21961fce0") (provided no) (dynamic no))
 )

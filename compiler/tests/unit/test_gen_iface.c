@@ -210,6 +210,7 @@ int main(void) {
     sat.args = NULL;
     sat.nargs = 0;
     sat.is_unsafe = true;
+    sat.may_dangle = 1;
     sat.binds = binds;
     sat.nbinds = 1;
     sat.laws = laws;
@@ -232,6 +233,7 @@ int main(void) {
     CHECK(strstr(text, "(bind dog_speak speak)") != NULL);
     CHECK(strstr(text, "(law refl assume)") != NULL);
     CHECK(strstr(text, "(clause speak requires test)") != NULL);
+    CHECK(strstr(text, "(may-dangle 1)") != NULL);
     CHECK(strstr(text, "unsafe)") != NULL);
 
     /* A fresh Sema reads the text back; the record is queued and attached
@@ -254,6 +256,7 @@ int main(void) {
             CHECK_EQ_INT(got->nargs, 0);
             CHECK_EQ_INT(got->imported, 1);
             CHECK_EQ_INT(got->is_unsafe, 1);
+            CHECK_EQ_INT(got->may_dangle, 1);
         }
         sema_free(s2);
     }
