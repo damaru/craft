@@ -30,14 +30,17 @@
  * (the Env of `fn`, built by `env_of`), installed temporarily around the M3
  * trait queries so the ParamOracle sees the same assumptions as M4.
  *
- * `slots` and `drop_slots` are placeholders returning 0 until the region
- * slot wiring of the later M5c stage replaces them. */
+ * `slots` and `drop_slots` delegate to the canonical region-slot enumeration
+ * (`check/tyslots.c`) and the Drop-Check Rule slot mask (`check/dropck.c`);
+ * `drop_slots` runs with the body's where-environment, so a `Drop`
+ * satisfaction carrying `may_dangle` is answered exactly. */
 
 #include <stdio.h>
 #include <string.h>
 
 #include "base.h"
 #include "check/check.h"
+#include "check/slots.h"
 #include "sema/generics.h"
 #include "sema/hir.h"
 #include "sema/reqs.h"
@@ -623,22 +626,24 @@ static bool tv_interior_mut(void *cx, SirTy t) {
     return im_walk(&w, (const Type *)t);
 }
 
-/* ---- region slots: wired by the M5c stage ---- */
+/* ---- region slots and the Drop-Check Rule mask ---- */
 
 static uint32_t tv_slots(void *cx, SirTy t, SirSlot *out, uint32_t cap) {
-    (void)cx;
-    (void)t;
-    (void)out;
-    (void)cap;
-    return 0;
+    TvReal *r = cx;
+
+    if (!r || !r->tc)
+        return 0;
+    return ty_slots(r->tc, (const Type *)t, out, cap);
 }
 
 static uint32_t tv_drop_slots(void *cx, SirTy t, uint8_t *mask, uint32_t cap) {
-    (void)cx;
-    (void)t;
-    (void)mask;
-    (void)cap;
-    return 0;
+    TvReal *r = cx;
+    GenCtx *g;
+
+    if (!r || !r->tc)
+        return 0;
+    g = r->cx ? r->cx->gen : NULL;
+    return drop_slots(r->tc, g, r->env, (const Type *)t, mask, cap);
 }
 
 static void tv_print(void *cx, SirTy t, FILE *out) {
