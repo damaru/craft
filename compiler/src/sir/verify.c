@@ -370,10 +370,11 @@ static void check_stmt(BodyCheck *c, const SirStmt *s, const char *where) {
     case ST_DROP:
         if (s->u.drop.dk > DROP_UNBOUND)
             vmsg(v, "%s: invalid drop kind %u", where, (unsigned)s->u.drop.dk);
+        /* ST_DROP names the place whose value is released: a whole local for
+           scope/temp/inserted drops, and a field/element/deref place for
+           overwrite assignment (Q43, docs/sir.md D4) and unbound parts of a
+           by-value destructure (Q124, DROP_UNBOUND). */
         check_place(v, b, &s->u.drop.place, where, false);
-        if (s->u.drop.place.nproj != 0)
-            vmsg(v, "%s: drop place has %u projections (drops are whole places)",
-                 where, s->u.drop.place.nproj);
         break;
     case ST_FREE:
     case ST_CONSUME:
