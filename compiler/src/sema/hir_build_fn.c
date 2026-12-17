@@ -77,7 +77,11 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
     d->flags |= (n->flags & NF_UNSAFE) ? DF_UNSAFE : 0;
     d->flags |= (n->flags & NF_FOREIGN) ? DF_FOREIGN : 0;
     d->flags |= (n->flags & NF_DIVERGES) ? DF_DIVERGES : 0;
-    d->as.fn.gen = build_generics(s, sc, (n->a && n->a->kind == NK_TYPE_HEAD) ? n->a->a : NULL);
+    /* The head parameters belong to this method's scope: declaring them in
+       the unit scope (sc) made every later method's parameter types mention
+       the first method's T (`Vec(T).push` used `new`'s T), so one generic
+       type's methods could not share a head parameter name. */
+    d->as.fn.gen = build_generics(s, fn_scope, (n->a && n->a->kind == NK_TYPE_HEAD) ? n->a->a : NULL);
 
     if (nparams) {
         d->as.fn.params.v = arena_alloc(s->arena, nparams * sizeof *d->as.fn.params.v);

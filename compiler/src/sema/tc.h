@@ -215,6 +215,12 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex);
 
+/* Type expressions written in value position (`Vec(usize)`, `Map(K, V).has`):
+   recognition and elaboration of the parser's call-shaped type application
+   (spec/language.md §6.7, spec/generics.md §1). */
+bool tc_is_type_expr(const HirExpr *e);
+const Type *tc_elab_type_expr(Tc *tc, HirExpr *e);
+
 /* ---- M3b code entry points (B09-B15) ---- */
 
 /* B09 item_ty.c: item types, reached through M2's demand(def, NEED_TYPE); a

@@ -121,11 +121,22 @@ const Type *pat_check_variant(PatCx *cx, HirPat *p) {
         return err_kids(cx, p);
     }
 
-    en = v->parent;
+    en = genh_canon_def(v->parent);
     if (!en || en->kind != DK_ENUM) {
         (void)tc_err(tc, p->pos, E_399,
                      "variant '%s' has no enclosing enum declaration", vn);
         return err_kids(cx, p);
+    }
+    if (v->parent != en) {
+        uint32_t vi;
+
+        for (vi = 0; vi < en->as.en.variants.n; vi++)
+            if (en->as.en.variants.v[vi] &&
+                en->as.en.variants.v[vi]->name == v->name) {
+                v = en->as.en.variants.v[vi];
+                break;
+            }
+        p->def = (HirDef *)v;
     }
     if (!en->ty)
         (void)tc_item_enum(tc, (HirDef *)en);

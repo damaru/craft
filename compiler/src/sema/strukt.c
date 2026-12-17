@@ -6,6 +6,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sugar.h"
 #include "ct/hyg_stamp.h"
 #include "ct/ct.h"
 
@@ -96,10 +97,10 @@ static bool field_visible(Tc *tc, const HirDef *f, const Node *at) {
 
     if (!f)
         return false;
-    if ((f->flags & DF_PUB) || f->unit == tc->unit)
+    if ((f->flags & DF_PUB) || hir_unit_same(f->unit, tc->unit))
         return true;
     site = hyg_defsite_unit(tc->sema, at);
-    return site != NULL && site == f->unit;
+    return site != NULL && hir_unit_same(site, f->unit);
 }
 
 static bool any_private_field(Tc *tc, const Type *adt, const Node *at) {
@@ -168,7 +169,7 @@ static HirDef *head_decl(const HirExpr *head) {
         h = h->a;
     if (!h || (h->kind != HX_DEF && h->kind != HX_QUAL))
         return NULL;
-    return h->def;
+    return (HirDef *)genh_canon_def(h->def);
 }
 
 /* The declared type of a struct literal's head expression. */
@@ -506,6 +507,51 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!e->a) {
         e->ty = ty_err_of(tc);
         return tc_err(tc, e->pos, E_399, "field access without a base");
+    }
+
+    /* MD-1: a method referenced as a value through a type application or a
+       type expression (`Map(K, V).has`, `str.from_bytes`).  The head type
+       supplies the method's head parameters; the result is the method's
+       function type, like a bare `Type.name` value. */
+    if (tc_is_type_expr(e->a)) {
+        const Type *head = tc_elab_type_expr(tc, e->a);
+        HirDef *m;
+
+        if (!head || has_err(head))
+            return set_err(tc, e, ty_err_of(tc));
+        m = method_lookup(tc, head, e->name, e->pos);
+        if (!m) {
+            char ts[192];
+
+            ty_str_buf(tc->tctx, ty_prune(head), ts, sizeof ts);
+            e->ty = ty_err_of(tc);
+            return tc_err(tc, e->pos, E_200, "type '%s' has no method '%s'",
+                          ts, tyctx_sym_str(tc->tctx, e->name));
+        }
+        if (m->unit && m->unit != tc->unit && !(m->flags & DF_PUB)) {
+            e->ty = ty_err_of(tc);
+            return tc_err(tc, e->pos, E_204,
+                          "method '%s' is private to its unit",
+                          tyctx_sym_str(tc->tctx, e->name));
+        }
+        e->kind = HX_QUAL;
+        e->def = m;
+        if (tc->gen && tc->gen->type_app_value) {
+            const Type *r = tc->gen->type_app_value(tc->gen->self, tc, e, head, ex);
+
+            if (r)
+                return r;
+        }
+        {
+            const Type *sig = sig_of(tc, m);
+
+            if (!sig) {
+                e->ty = ty_err_of(tc);
+                return tc_err(tc, e->pos, E_399, "method '%s' has no signature",
+                              tyctx_sym_str(tc->tctx, e->name));
+            }
+            return e->ty = sig;
+        }
     }
 
     base = check_expr(tc, e->a, ex);

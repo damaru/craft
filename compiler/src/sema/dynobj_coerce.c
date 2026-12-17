@@ -1,4 +1,5 @@
 #include <string.h>
+#include "sema/gen_hir.h"
 
 #include "sema/dynobj.h"
 #include "sema/traits.h"
@@ -177,7 +178,7 @@ DynCoerceRes dyn_coerce(GenCtx *g, const Env *e, const Type *src, const Type *dy
         return DCO_MODE;
     }
 
-    rid = req_by_decl(g, dyn_ty->decl);
+    rid = req_by_decl(g, genh_canon_def(dyn_ty->decl));
     if (!rid)
         return DCO_NOT_OBJECT_SAFE;
     if (!dyn_object_safe(g, rid, &bad, &why))

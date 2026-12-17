@@ -1,4 +1,5 @@
 #include <string.h>
+#include "sema/gen_hir.h"
 
 #include "sema/dynobj.h"
 #include "sema/traits.h"
@@ -21,7 +22,7 @@ static bool has_drop_req(GenCtx *g, const Env *e, const Type *payload) {
         Decl dd = g->host.wk(g->host.ud, (uint32_t)PR_DROP);
 
         if (dd)
-            d = req_by_decl(g, dd);
+            d = req_by_decl(g, genh_canon_def(dd));
     }
     if (d)
         return req_holds(g, e, d, &payload, 1);

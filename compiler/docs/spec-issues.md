@@ -1055,3 +1055,72 @@ implementation, and what M4 does now versus what M5 must do:
   (or finish B18) before cross-unit drop-liveness is enforced.  (5) Decide
   whether `Arena`/`Scratch` guards need any explicit mask (the spec already
   says their lifetimes are not `may_dangle`).
+
+## SI-068. Type-application receivers, stub/source declaration identity, and the Eq/Ord law lines in `map.sc` (ISS-704 MD-1; Q99, Q97, Q156, Q175)
+
+Status: decided 2026-12-17 (ISS-704 MD-1)
+
+Spec: `spec/language.md` §6.7 ("methods on generic types", lookup through a
+type alias Q175), §6.2/§1.4 (prelude names Q86), §9.9 and `spec/rules.md` B.1,
+B.2, B.5; `spec/generics.md` §1, §3, §4; `spec/lib/vec.md` §3; `spec/lib/hash.md`
+§Requirements; `spec/examples/map.sc`; `docs/reviews/m4d-final.md` MD-1.
+
+Reading implemented:
+
+- **Type-application receivers and method values.**  The parser reads
+  `Vec(usize)` in value position as a call of the type head.  `type_expr.c`
+  recognises the call-shaped type application (`HX_CALL` of a type declaration
+  with type/constant arguments) and elaborates it as a `HirTy` application.
+  For a method call `Vec(usize).new(...)`/`Map(K, V).new()` (and the
+  qualified form `Vec(usize).get(v, i)`), method.c looks the method up on the
+  applied type and the M4 `type_app_call` hook binds the method's leading
+  head parameters from the applied type's arguments (`gcall_apply_head`),
+  then checks arguments and the method's `where` clause like any generic
+  call.  A method referenced as a value through a type application
+  (`const has = Map(K, V).has;`) is resolved to the method declaration in
+  `collect_sat.resolve_bound` and `check_field`, and its value type is the
+  method signature with the head parameters substituted (`type_app_value`);
+  its own parameters, if any, stay abstract for the bound-function check.
+  There is no receiver adjustment for a type-application receiver.
+- **Stub and source declaration identity.**  Importing a module now resolves
+  its parsed source unit when the interface is current (an interface already
+  rebuilt by `ensure_current` is left alone), so the source declarations M4
+  collects are present.  `genh_canon_def` maps the interface stub declarations
+  (`exports_from_sci`) onto the source item with the same name and kind, and
+  `ty_elab`, the requirement collector, the item-type entry points, struct
+  literals, variants and patterns use the canonical declaration.  Requirements
+  and satisfactions are therefore keyed by one source declaration identity on
+  both sides of the import (RS-1 `req_by_decl`), and `@sats` still does not
+  need to rebuild ADT arguments (ISS-702 item 5 is avoided rather than only
+  worked around).  The ParamOracle also normalises an operand's M3 parameter
+  key by name to the environment's `(owner, index)` key, so a structural
+  `Copy(Entry(K, V))` consults `where Copy(K), Copy(V)`.
+- **`Hash` is not a prelude name.**  `spec/language.md` Q156 puts `Hash` in
+  `std/hash`; the leftover M2 skeleton declaration in `prelude/core.sc` was
+  removed (and `WK_HASH` with it), and the two Q156 fixtures that named `Hash`
+  without an import declare a local stand-in requirement.  `SipHash13`'s
+  `keyed`/`write`/`finish` are `pub` in the D04 stub, as `spec/lib/hash.md`
+  writes them.
+- **Eq/Ord law names.**  `spec/generics.md` §4 declares `Eq` with `reflexive`,
+  `symmetric` and `transitive`, and `Ord` with `irreflexive`, `transitive`,
+  `le_total` and `lt_equals`; `spec/examples/map.sc` lines all four of Eq's
+  (three) and the code of `satisfy Eq(Key)`.  The law table had the
+  implications commented out as blocked because `spec/grammar.md` §2.9 makes
+  `prop_expr = expr` while rules.md B.1 spells implication `(P) -> Q` as a
+  type.  Rules.md B.2 gives an equivalent spelling: hypothesis parameters
+  `theorem symmetric(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> holds(equals(b, a))`
+  state the same proposition.  The Eq/Ord law entries and their prelude
+  satisfaction lines in `tools/laws.tab` now use that spelling (the remaining
+  generic-satisfaction blocks are M2-satgen's, not these); `prelude/laws.sc`
+  is regenerated and `ok_reqs_dump.reqs` updated.  The grammar's missing
+  expression form for `(P) -> Q` remains a front-end item for M7.
+- **D03 stub field name.**  `spec/lib/vec.md` §3 names a private field `len`
+  and §5.2 a method `Vec.len`; language §6.7 makes a method and a field of
+  the same name an error at the declaration, and a field also wins over a
+  method at a use (Q128).  The rule is kept; the D03 stub's private field is
+  named `n` (its public API unchanged).  The library spec should not give the
+  struct literal field the same name as its `len` method.
+
+Also recorded: fixtures for the `map.sc` check (D05) and the transparent
+alias test (D13) are in `tests/scripts/ok_map_check.sh` and
+`tests/generics/ok_alias_hashmap.sc`.

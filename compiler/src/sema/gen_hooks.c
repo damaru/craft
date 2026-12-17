@@ -407,7 +407,7 @@ static bool is_lifetime_arg(const HirExpr *a) {
            a->def->kind == DK_LPARAM;
 }
 
-static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
+static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *head_ty) {
     HirDef *def = e->a ? e->a->def : NULL;
     const Generics *gen;
     const Type *ft, *inst;
@@ -511,6 +511,11 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
     }
     if (!gcall_open(g, &c, genh_decl(def), gen, ex, extra, e->pos))
         ok = false;
+    /* MD-1: a type-application receiver supplies the method's head
+       parameters (`Vec(usize).new()` binds T = usize). */
+    if (ok && head_ty &&
+        !gcall_apply_head(g, &c.sb, genh_decl(def), gen, head_ty, e->pos))
+        ok = false;
 
     /* The value arguments in signature order: the receiver (for a method)
        first, then everything after the explicit leading arguments. */
@@ -569,6 +574,71 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
             return e->ty = ty_err(tc->tctx);
     }
     return e->ty = inst->elem;
+}
+
+static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
+    return generic_call_ex(g, tc, e, NULL);
+}
+
+/* MD-1: a method call through a type-application receiver
+   (`Vec(usize).new()`, `Map(K, V).new()`).  method.c has rewritten the call to
+   the qualified method; the applied head type binds the method's head
+   parameters, while the method's own parameters are inferred by generic_call.
+   NULL hands the call back to M3's ordinary path when the method is not
+   generic (or M4's hooks are not installed). */
+static const Type *hooks_type_app_call(void *self, Tc *tc, HirExpr *e,
+                                       const Type *head_ty, const Expect *ex) {
+    GenCtx *g = self;
+    HirDef *def;
+    const Generics *gen;
+
+    (void)ex;
+    if (!g || !tc || !e || !e->a || !head_ty)
+        return NULL;
+    if (e->a->kind != HX_QUAL && e->a->kind != HX_DEF)
+        return NULL;
+    def = e->a->def;
+    if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return NULL;
+    if (!genh_is_generic(def))
+        return NULL;
+    gen = gen_of(g, genh_decl(def));
+    if (!gen || !gen->nparams)
+        return NULL;
+    return generic_call_ex(g, tc, e, head_ty);
+}
+
+/* MD-1: a method referenced as a value through a type application
+   (`const has = Map(K, V).has;` in a satisfaction).  The head parameters are
+   substituted from the applied type; a method with own parameters keeps them
+   abstract in the signature (the bound-function check unifies them). */
+static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
+                                        const Type *head_ty, const Expect *ex) {
+    GenCtx *g = self;
+    const HirDef *def;
+    const Generics *gen;
+    const Type *sig, *inst;
+    Subst sb;
+
+    (void)ex;
+    if (!g || !tc || !e)
+        return NULL;
+    if (e->kind == HX_QUAL || e->kind == HX_DEF)
+        def = e->def;
+    else
+        def = (e->a && (e->a->kind == HX_QUAL || e->a->kind == HX_DEF)) ? e->a->def : NULL;
+    if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return NULL;
+    sig = sig_of(tc, (HirDef *)def);
+    if (!sig || (sig->flags & TF_HAS_ERR))
+        return e->ty = ty_err(tc->tctx);
+    gen = gen_of(g, genh_decl(def));
+    subst_init(&sb, g->ar);
+    if (gen && gen->nhead && head_ty &&
+        !gcall_apply_head(g, &sb, genh_decl(def), gen, head_ty, e->pos))
+        return e->ty = ty_err(tc->tctx);
+    inst = ty_apply(tc->tctx, sig, &sb);
+    return e->ty = inst ? inst : ty_err(tc->tctx);
 }
 
 /* ---- M4d D05: qualified requirement operation call `R.op(args...)` ---- */
@@ -879,6 +949,8 @@ bool gen_hooks_install(GenCtx *g) {
     h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, M4c) */
     h->param_use = gen_param_use;     /* op_lookup.c (B09); see the fallback below */
     h->req_op = req_op_call;          /* M4d D05: qualified requirement operation call */
+    h->type_app_call = hooks_type_app_call;    /* MD-1: Type(args).method(...) */
+    h->type_app_value = hooks_type_app_value;  /* MD-1: Type(args).method as a value */
     tc_set_gen_hooks(tc, h);
     return true;
 }

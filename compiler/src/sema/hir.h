@@ -182,4 +182,48 @@ HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope
 HirCapture *hir_capture_new(Sema *, HirDef *, int mode, Pos);
 const char *hir_field_name(Sema *, Sym);
 
+
+/* The canonical declaration of an imported name.  `exports_from_sci` builds
+   stub declarations in a separate stub unit; M4's requirement, satisfaction
+   and type tables are keyed by the source declarations of the imported unit
+   (RS-1 `req_by_decl` identity), and the source unit is resolved whenever its
+   interface is imported (modules_import).  This maps a stub declaration to
+   the source item with the same name and kind when the source unit has one,
+   so a type or requirement resolved through the interface and one collected
+   from source are the same `Decl`. */
+/* True when two unit handles denote the same source module: a stub unit
+   built by `exports_from_sci` and the module's source unit both carry the
+   same `mod` pointer.  Visibility and definition-site checks treat them as
+   one unit. */
+static inline bool hir_unit_same(const HirUnit *a, const HirUnit *b) {
+    return a == b || (a && b && a->mod && a->mod == b->mod);
+}
+
+static inline const HirDef *genh_canon_def(const HirDef *d) {
+    const HirUnit *u;
+    const Module *m;
+    uint32_t i;
+
+    if (!d || !d->name)
+        return d;
+    u = d->unit;
+    m = u ? u->mod : NULL;
+    if (!m || !m->unit || m->unit == u || !m->unit->items.v)
+        return d;
+    for (i = 0; i < m->unit->items.n; i++) {
+        const HirDef *s = m->unit->items.v[i];
+
+        if (s && s->name == d->name && s->kind == d->kind)
+            return s;
+    }
+    for (i = 0; i < m->unit->hidden.n; i++) {
+        const HirDef *s = m->unit->hidden.v[i];
+
+        if (s && s->name == d->name && s->kind == d->kind)
+            return s;
+    }
+    return d;
+}
+
+
 #endif

@@ -301,7 +301,7 @@ static void scan_reqcall(SScan *s, HirExpr *e, const HirCore *c) {
     }
     if (!open)
         return;
-    r = req_by_decl(g, c->u.reqcall.req);
+    r = req_by_decl(g, genh_canon_def(c->u.reqcall.req));
     if (!r)
         r = gen_collect_req(g, c->u.reqcall.req);
     if (!r)

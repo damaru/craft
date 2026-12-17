@@ -1,4 +1,5 @@
 #include "sema/reqs.h"
+#include "sema/gen_hir.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -73,7 +74,7 @@ static ObResult req_ob(Infer *in, Oblig *o, void *user) {
 
     if (!in || !g || !g->tc || !o || !ro)
         return OBR_FAILED;
-    r = ro->req ? ro->req : req_by_decl(g, o->req);
+    r = ro->req ? ro->req : req_by_decl(g, genh_canon_def(o->req));
     req = req_get(g, r);
     if (!req)
         return OBR_FAILED;

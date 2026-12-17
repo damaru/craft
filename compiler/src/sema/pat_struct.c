@@ -82,19 +82,20 @@ static const Type *field_ty(Tc *tc, const Type *base, uint32_t i) {
    need types). */
 static const Type *pattern_base(Tc *tc, const HirPat *p, const Type *scrut) {
     const Type *s = scrut ? ty_prune(scrut) : NULL;
+    const HirDef *pd = genh_canon_def(p ? p->def : NULL);
 
     while (s && (s->kind == TY_REF || s->kind == TY_MUT))
         s = ty_prune(s->elem);
-    if (s && s->kind == TY_ADT && p->def && s->decl == p->def)
+    if (s && s->kind == TY_ADT && pd && s->decl == pd)
         return s;
     if (s && s->kind != TY_VAR && s->kind != TY_PARAM)
         return s;                 /* a mismatch the caller names */
-    if (!p->def)
+    if (!pd)
         return NULL;
-    if (p->def->kind == DK_STRUCT)
-        return tc_item_struct(tc, p->def);
-    if (p->def->kind == DK_UNION)
-        return tc_item_union(tc, p->def);
+    if (pd->kind == DK_STRUCT)
+        return tc_item_struct(tc, (HirDef *)pd);
+    if (pd->kind == DK_UNION)
+        return tc_item_union(tc, (HirDef *)pd);
     return NULL;
 }
 
@@ -122,11 +123,15 @@ static void type_kids(PatCx *cx, HirPat *p) {
 const Type *pat_check_struct(PatCx *cx, HirPat *p) {
     Tc *tc = cx ? cx->tc : NULL;
     const Type *base;
+    const HirDef *pdef;
     bool rest;
     char ts[192];
 
     if (!cx || !p)
         return NULL;
+    pdef = genh_canon_def(p->def);
+    if (pdef != p->def)
+        p->def = (HirDef *)pdef;
     base = pattern_base(tc, p, cx->scrut);
     if (!base || base->kind == TY_ERR || (base->flags & TF_HAS_ERR)) {
         p->ty = base ? base : ty_err(tc->tctx);
@@ -135,8 +140,8 @@ const Type *pat_check_struct(PatCx *cx, HirPat *p) {
     }
     p->ty = base;
 
-    if (base->kind != TY_ADT || (p->def->kind != DK_STRUCT &&
-                                 p->def->kind != DK_UNION)) {
+    if (base->kind != TY_ADT || !pdef ||
+        (pdef->kind != DK_STRUCT && pdef->kind != DK_UNION)) {
         type_kids(cx, p);
         ty_str_buf(tc->tctx, ty_prune(base), ts, sizeof ts);
         return tc_err(tc, p->pos, E_300,
@@ -147,12 +152,12 @@ const Type *pat_check_struct(PatCx *cx, HirPat *p) {
        be that same instantiation.  Without this the field check below ran
        against the pattern's own declaration type and a pattern for another
        struct with the same field names had nothing left to contradict it. */
-    if (base->decl != p->def) {
+    if (base->decl != pdef) {
         char ps[192];
 
         type_kids(cx, p);
         ty_str_buf(tc->tctx, ty_prune(base), ts, sizeof ts);
-        ty_str_buf(tc->tctx, ty_prune(tc_item_struct(tc, p->def)), ps, sizeof ps);
+        ty_str_buf(tc->tctx, ty_prune(tc_item_struct(tc, (HirDef *)pdef)), ps, sizeof ps);
         return tc_err(tc, p->pos, E_300,
                       "struct pattern for '%s' does not match a scrutinee of type '%s'",
                       ps, ts);
@@ -185,7 +190,7 @@ const Type *pat_check_struct(PatCx *cx, HirPat *p) {
         {
             const HirDef *f = decl_field(base, idx);
 
-            if (f && !((f->flags & DF_PUB) || f->unit == tc->unit))
+            if (f && !((f->flags & DF_PUB) || hir_unit_same(f->unit, tc->unit)))
                 tc_err(tc, p->pos, E_204, "'%s' is private to its unit",
                        tyctx_sym_str(tc->tctx, name));
         }

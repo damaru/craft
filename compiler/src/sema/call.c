@@ -246,6 +246,12 @@ static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
 
         if (e->list.n == 0)
             return NULL;
+        /* MD-1: an operation with its own type/const parameters writes them
+           as leading explicit arguments (`Hash.hash(SipHash13, &k, ^h)`,
+           `Hash.hash(H, ...)`).  A type argument is not a receiver: leave
+           the call to the generic requirement-operation hook. */
+        if (tc_is_type_expr(e->list.v[0]))
+            return NULL;
         at = check_expr(tc, e->list.v[0], NULL);
         if (!at || has_err(at))
             return NULL;

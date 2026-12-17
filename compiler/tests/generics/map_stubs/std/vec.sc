@@ -8,7 +8,7 @@
 
 include(std/hash.sc);
 
-pub struct Vec(T: type) { ptr: ptr(T), len: usize, cap: usize }
+pub struct Vec(T: type) { ptr: ptr(T), n: usize, cap: usize }
 pub struct VecIntoIter(T: type) { v: Vec(T), i: usize }
 pub struct VecIter(a: lifetime, T: type) { held: Held(a, Vec(T)), i: usize }
 pub struct VecIterMut(a: lifetime, T: type) { held: Held(a, Vec(T)), i: usize }
@@ -19,9 +19,9 @@ pub fn Vec(T: type).new() -> Vec(T) { return unreachable(); }
 
 pub fn Vec(T: type).push(self: mut(Vec(T)), x: T) { unreachable(); }
 
-pub fn Vec(T: type).len(self: ref(Vec(T))) -> usize { return self.len; }
+pub fn Vec(T: type).len(self: ref(Vec(T))) -> usize { return self.n; }
 
-pub fn Vec(T: type).has(self: ref(Vec(T)), key: usize) -> bool { return key < self.len; }
+pub fn Vec(T: type).has(self: ref(Vec(T)), key: usize) -> bool { return key < self.n; }
 
 pub fn Vec(T: type).get(self: ref(Vec(T)), key: usize) -> T where Copy(T) { return unreachable(); }
 

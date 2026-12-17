@@ -1,4 +1,7 @@
 // q: Q156
+// A local requirement stands in for std/hash's Hash, which Q156 places in
+// std/hash rather than the prelude.
+requirement Hash(T: type) { }
 // ISS-683: a constrained type's `where` bounds are implied in any function
 // whose parameter or return types mention it, recursively through type
 // arguments and the constructors that wrap them.  `&Map(K, i32)` in the

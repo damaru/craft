@@ -1,5 +1,6 @@
 #include "sema/tc.h"
 
+
 #include <string.h>
 
 #include "base/codes.h"
@@ -153,7 +154,7 @@ static HirDef *inherent_on(Tc *tc, const Type *t, Sym name) {
     t = ty_prune(t);
     if (!t || t->kind != TY_ADT || !t->decl)
         return NULL;
-    decl = (const HirDef *)t->decl;
+    decl = genh_canon_def((const HirDef *)t->decl);
     u = decl->unit;
     if (!u)
         return NULL;
@@ -436,24 +437,10 @@ static const Type *str_associated(Tc *tc, HirExpr *e, HirDef *head, Sym name) {
 
 /* ---- the call ---- */
 
-static bool type_head_kind(DefKind k) {
-    switch (k) {
-    case DK_PRIM: case DK_CTOR: case DK_STRUCT: case DK_ENUM: case DK_UNION:
-    case DK_ALIAS:
-        return true;
-    default:
-        return false;
-    }
-}
-
-static bool is_type_expr(const HirExpr *e) {
-    return e && (e->kind == HX_DEF || e->kind == HX_QUAL) && e->def &&
-           type_head_kind(e->def->kind);
-}
-
 static const Type *type_of_head(Tc *tc, HirDef *d) {
     const char *n;
 
+    d = (HirDef *)genh_canon_def(d);
     switch (d->kind) {
     case DK_STRUCT: return tc_item_struct(tc, d);
     case DK_UNION:  return tc_item_union(tc, d);
@@ -519,13 +506,23 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!callee->name || !base)
         return NULL;
 
-    /* A qualified call `T.m(x)`: resolve on the type, no receiver adjustment. */
-    if (is_type_expr(base) && !(callee->kind == HX_QUAL && callee->def &&
+    /* A qualified call `T.m(x)` or a type-application receiver
+       `T(args).m(x)` (spec/language.md §6.7, spec/examples/map.sc): resolve
+       on the type, no receiver adjustment.  The parser reads `T(args)` as a
+       call of the type head, so the base is an HX_CALL type expression. */
+    if (tc_is_type_expr(base) && !(callee->kind == HX_QUAL && callee->def &&
                                 callee->def->kind == DK_METHOD)) {
-        const Type *tt = type_of_head(tc, base->def);
+        bool app = base->kind == HX_CALL || base->kind == HX_TYPE;
+        HirDef *head = (base->kind == HX_CALL || base->kind == HX_TYPE)
+                           ? (base->a ? (base->a->kind == HX_DEF || base->a->kind == HX_QUAL
+                                             ? base->a->def : NULL)
+                                      : NULL)
+                           : base->def;
+        const Type *tt = app ? tc_elab_type_expr(tc, base)
+                             : type_of_head(tc, head);
         const Type *r;
 
-        r = str_associated(tc, e, base->def, callee->name);
+        r = head ? str_associated(tc, e, head, callee->name) : NULL;
         if (r) {
             base->ty = tt ? tt : ty_err(tc->tctx);
             return r;
@@ -539,7 +536,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
             callee->ty = ty_err(tc->tctx);
             e->ty = ty_err(tc->tctx);
             return tc_err(tc, e->pos, E_200, "type '%s' has no method '%s'",
-                          sym_name(tc, base->def->name),
+                          head ? sym_name(tc, head->name) : "?",
                           sym_name(tc, callee->name));
         }
         ft = fn_kind(hit.def->kind) ? sig_callee(tc, hit.def, e->pos)
@@ -551,7 +548,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
             return tc_err(tc, e->pos, E_399, "method '%s' has no signature",
                           sym_name(tc, callee->name));
         }
-        if (hit.def->unit && hit.def->unit != tc->unit &&
+        if (hit.def->unit && !hir_unit_same(hit.def->unit, tc->unit) &&
             !(hit.def->flags & DF_PUB)) {
             type_args(tc, e);
             callee->ty = ty_err(tc->tctx);
@@ -561,6 +558,12 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
                           sym_name(tc, callee->name));
         }
         rewrite(tc, e, hit.def, NULL);
+        if (app && tc->gen && tc->gen->type_app_call) {
+            const Type *tr = tc->gen->type_app_call(tc->gen->self, tc, e, tt, ex);
+
+            if (tr)
+                return tr;
+        }
         return check_call(tc, e, ex);
     }
 
@@ -649,7 +652,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_200, "type '%s' has no method '%s'",
                       tn, sym_name(tc, callee->name));
     }
-    if (hit.def->unit && hit.def->unit != tc->unit &&
+    if (hit.def->unit && !hir_unit_same(hit.def->unit, tc->unit) &&
         !(hit.def->flags & DF_PUB)) {
         type_args(tc, e);
         callee->ty = ty_err(tc->tctx);

@@ -231,6 +231,11 @@ typedef struct GCall {
 } GCall;
 bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen, const TyArg *explicit_args, uint32_t n, Pos at);   /* E309/E308 */
 uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at);       /* E505 per predicate; interns the instantiation */
+/* Bind a method's leading type-head parameters (gen->nhead) in `sb` from an
+   applied receiver type `head_ty` (`Vec(usize)` in `Vec(usize).new()`), the
+   same two-key way gcall_open does for an explicit parameter. */
+bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
+                      const Type *head_ty, Pos at);
 /* M4b B14 (check_call.c): E305 at a call of an inferred function
    (type-inference.md §2, Q100).  `callee` is a private function whose
    signature omits whole parameter or result types (a scheme from B16);

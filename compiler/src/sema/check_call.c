@@ -4,6 +4,7 @@
 #include "base/codes.h"
 #include "hash.h"
 #include "sema/gen_hir.h"
+#include "sema/tc_chain.h"
 #include "sema/infer.h"
 #include "sema/tc.h"
 
@@ -324,6 +325,82 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
         }
     }
     return ok;
+}
+
+/* MD-1: bind a method's head parameters from a type-application receiver.
+   The applied type `Vec(usize)` is a TY_ADT whose type, lifetime and const
+   arguments are in the type declaration's parameter order; gcall_open bound
+   the head parameters to fresh variables (they belong to the type head, not
+   to the call's explicit argument list), so overwrite those bindings with the
+   applied arguments, keyed both by Generics.owner and by the M3 parameter
+   declaration like every other gcall binding. */
+bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
+                      const Type *head_ty, Pos at) {
+    const HirDef *hd;
+    const HirDefs *hp;
+    const HirDef **defs;
+    const Type *ht;
+    uint32_t i, ti = 0, ri = 0, ci = 0;
+
+    (void)at;
+    if (!g || !g->tc || !sb || !gen || !gen->nhead)
+        return true;
+    ht = head_ty ? ty_prune(head_ty) : NULL;
+    if (!ht || ht->kind != TY_ADT)
+        return true;
+    hd = genh_def(callee);
+    hp = hd ? genh_gparams(hd) : NULL;
+    defs = gen_param_defs(g, callee, gen);
+    for (i = 0; i < gen->nhead && i < gen->nparams; i++) {
+        const GParam *p = &gen->params[i];
+        const HirDef *pdef = defs ? defs[i] : NULL;
+        TyArg v;
+
+        memset(&v, 0, sizeof v);
+        if (p->kind == GP_LIFETIME) {
+            const Region *to = ri < ht->nrg && ht->rgs ? ht->rgs[ri] : NULL;
+            uint32_t kidx = pdef ? m3_param_index(hp, pdef, DK_LPARAM) : 0;
+
+            ri++;
+            if (!to)
+                to = region_elided(g->tc);
+            subst_bind_rg(sb, region_named(g->tc, p->name, kidx), to);
+            continue;
+        }
+        if (p->kind == GP_CONST) {
+            v.k = TA_TERM;
+            v.term = ci < ht->nct && ht->cargs ? ht->cargs[ci] : NULL;
+            ci++;
+        } else {
+            v.k = TA_TYPE;
+            v.ty = ti < ht->n ? ht->kids[ti] : NULL;
+            ti++;
+        }
+        /* gcall_open made a fresh inference variable for a head
+           parameter; bind it to the applied argument so it does not remain
+           an unresolved variable at the end of inference. */
+        {
+            const TyArg *old = subst_get(sb, gen->owner, i);
+
+            if (old && old->k == TA_TYPE && old->ty && ty_prune(old->ty)->kind == TY_VAR) {
+                const Type *nt = p->kind == GP_CONST ? NULL : v.ty;
+
+                if (nt && g->tcx)
+                    (void)tc_unify((Tc *)g->tcx, old->ty, nt,
+                                   (InferOrigin){ at, "type application" });
+            }
+        }
+        subst_bind(sb, gen->owner, i, v);
+        if (pdef) {
+            DefKind dk = p->kind == GP_CONST ? DK_CPARAM : DK_TPARAM;
+            uint32_t kidx = m3_param_index(hp, pdef, dk);
+
+            subst_bind(sb, genh_decl(pdef), kidx, v);
+            if (kidx != 0)
+                subst_bind(sb, genh_decl(pdef), 0, v);
+        }
+    }
+    return true;
 }
 
 /* ---- gcall_close ---- */
