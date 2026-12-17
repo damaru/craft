@@ -141,7 +141,7 @@ static void test_rewrite_keeps_foreign_sections(void) {
     SrcMap *map = srcmap_new();
     Diags *d = diags_new(map);
     const char *iface =
-        "(sci 2)\n"
+        "(sci 3)\n"
         "(@unit)\n"
         "(@decls)\n"
         "(@sats\n"
@@ -166,7 +166,7 @@ static void test_rewrite_keeps_foreign_sections(void) {
     CHECK(text != NULL);
     if (text) {
         /* owned sections are regenerated */
-        CHECK(strstr(text, "(sci 2)") != NULL);
+        CHECK(strstr(text, "(sci 3)") != NULL);
         /* foreign sections survive byte for byte */
         CHECK(strstr(text, "(@sats\n  (sat Copy (prim i32))\n)") != NULL);
         CHECK(strstr(text, "(@x-future\n  (whatever \"kept verbatim\")\n)") != NULL);

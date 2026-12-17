@@ -5,8 +5,9 @@
 #include "sema.h"
 #include "scope.h"
 #include "ast_view.h"
+#include "dropck.h"
 
-typedef enum { P_FILE, P_FN, P_FN_VALUE, P_AGG, P_ANY_ITEM } PPlace;
+typedef enum { P_FILE, P_FN, P_FN_VALUE, P_AGG, P_SAT, P_ANY_ITEM } PPlace;
 
 typedef struct PragmaRow {
     const char *name;
@@ -33,6 +34,7 @@ static const PragmaRow rows[] = {
     { "align",       P_AGG,     PR_ALIGN, 0 },
     { "non_exhaustive", P_AGG,  PR_NON_EXHAUSTIVE, 0 },
     { "no_copy",     P_AGG,     PR_NO_COPY, 0 },
+    { "may_dangle",  P_SAT,     0, 0 },
     { "comptime_type_args", P_AGG, PR_COMPTIME_TYPE_ARGS, 0 },
     { "weak",        P_FN_VALUE, PA_WEAK, 0 },
     { "used",        P_FN_VALUE, PA_USED, 0 },
@@ -220,6 +222,76 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                       intern_str(s->in, name, NULL));
             return 1;
         }
+    }
+    if (row->place == P_SAT) {
+        /* ISS-705 (Q192/Q207): pragma(may_dangle(P, ...)) applies only to an
+           `unsafe satisfy` of `Drop` and names type parameters of that
+           satisfaction that appear in no `where` constraint of it. */
+        const Node *sn = d->ast;
+        NodeList args = pragma_args(p);
+        uint32_t k;
+
+        if (d->kind != DK_SATISFY) {
+            sema_diag(s, SEV_ERROR, 206, node_pos(p), 0, "'%s' does not apply here",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+        if (!dropck_is_drop_sat(s, d)) {
+            sema_diag(s, SEV_ERROR, 505, node_pos(p), 0,
+                      "'may_dangle' applies only to a Drop satisfaction");
+            return 1;
+        }
+        if (!sn || sn->kind != NK_SATISFY || !(sn->flags & NF_UNSAFE)) {
+            sema_diag(s, SEV_ERROR, 505, node_pos(p), 0,
+                      "'may_dangle' requires an 'unsafe satisfy'");
+            return 1;
+        }
+        if (d->as.sat.may_dangle) {
+            sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
+                      intern_str(s->in, name, NULL));
+            return 1;
+        }
+        if (!args.n) {
+            sema_diag(s, SEV_ERROR, 505, node_pos(p), 0,
+                      "'may_dangle' needs at least one type parameter");
+            return 1;
+        }
+        for (k = 0; k < args.n; k++) {
+            const Node *a = args.v[k];
+            int idx;
+
+            if (!a || a->kind != NK_IDENT) {
+                sema_diag(s, SEV_ERROR, 505, node_pos(a ? a : p), 0,
+                          "'may_dangle' arguments must name type parameters");
+                return 1;
+            }
+            idx = dropck_may_dangle_param(s, d, a->name);
+            if (idx == DROPCK_NOT_PARAM) {
+                sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
+                          "'may_dangle' parameter '%s' is not a parameter of this satisfaction",
+                          intern_str(s->in, a->name, NULL));
+                return 1;
+            }
+            if (idx == DROPCK_NOT_TYPE) {
+                sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
+                          "'may_dangle' parameter '%s' is not a type parameter",
+                          intern_str(s->in, a->name, NULL));
+                return 1;
+            }
+            if (idx == DROPCK_IN_WHERE) {
+                sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
+                          "'may_dangle' parameter '%s' appears in this satisfaction's `where` clause",
+                          intern_str(s->in, a->name, NULL));
+                return 1;
+            }
+            if (idx >= 32) {
+                sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
+                          "'may_dangle' parameter index is too large");
+                return 1;
+            }
+            d->as.sat.may_dangle |= 1u << (uint32_t)idx;
+        }
+        return 0;
     }
     if (row->place == P_AGG) {
         uint32_t *prag;

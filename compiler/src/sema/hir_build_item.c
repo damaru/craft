@@ -354,6 +354,9 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
             d->as.sat.args.v = v;
             d->as.sat.args.n = k;
         }
+        if (n->flags & NF_UNSAFE)
+            d->flags |= DF_UNSAFE;
+        apply_item_pragmas(s, d, n);
         return d;
     }
     default:

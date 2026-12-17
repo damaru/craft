@@ -83,7 +83,7 @@ compile_ok "$d"
 bump_version "$d/dep.sci"
 printf 'pub const A: i32 = 7;\n' >"$d/dep.sc"
 compile_ok "$d"
-[ "$(head -n 1 "$d/dep.sci")" = "(sci 2)" ] ||
+[ "$(head -n 1 "$d/dep.sci")" = "(sci 3)" ] ||
     bad "version: rebuilt dep.sci still carries the bumped version"
 grep -q '(init 7)' "$d/dep.sci" ||
     bad "version: dep.sci was not rebuilt from the current source"

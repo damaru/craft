@@ -868,18 +868,20 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
         errs++;
     }
 
-    /* 8. `unsafe satisfy` only for Send/Sync */
+    /* 8. `unsafe satisfy` only for Send/Sync, and for Drop with may_dangle
+       (ISS-705, Q207: `pragma(may_dangle(P)) unsafe satisfy (...) Drop(...)`). */
     prelude_of = (uint32_t)req_prelude_of(g, s->req);
     if (s->is_unsafe && !(req->flags & RQ_UNSAFE_OK) &&
-        prelude_of != (uint32_t)PR_SEND && prelude_of != (uint32_t)PR_SYNC) {
+        prelude_of != (uint32_t)PR_SEND && prelude_of != (uint32_t)PR_SYNC &&
+        prelude_of != (uint32_t)PR_DROP) {
         if (g->dg) {
             DiagId id = diag_add(g->dg, SEV_ERROR, E_508, s->at,
-                "`unsafe satisfy` is only allowed for `Send` and `Sync`, not for `%s`",
+                "`unsafe satisfy` is only allowed for `Send`, `Sync` and `Drop`, not for `%s`",
                 req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
             diag_note(g->dg, id, s->at,
-                      "a satisfaction is trusted unless `unsafe`, and `Send`/`Sync` are the only "
-                      "requirements whose satisfaction is the `unsafe` claim itself (concurrency.md §3)");
+                      "a satisfaction is trusted unless `unsafe`; `Send`/`Sync` assert thread safety "
+                      "and `Drop` supports `pragma(may_dangle)` (concurrency.md §3, borrow-checker.md §10.4)");
         }
         errs++;
     }

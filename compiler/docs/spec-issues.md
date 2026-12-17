@@ -984,3 +984,74 @@ falls to `stmt_unsupported` for patterns (M6).  Constant-index places,
 destructuring moves, the Drop restriction and the E002 note belong to M5's
 SIR place model and borrow checker; none is implemented yet.
 
+
+## SI-067. Drop-check soundness: `pragma(may_dangle)`, mask serialization, M4/M5 split (ISS-705; Q192, Q207)
+
+The Drop-Check Rule (`spec/borrow-checker.md` §10.4), `may_dangle`
+(`spec/generics.md` §4, `spec/language.md` §3.1/§9.8) and the interface mask
+(§2.1) are normative as written.  The decisions the spec leaves to the
+implementation, and what M4 does now versus what M5 must do:
+
+- **Error codes.**  `pragma(may_dangle(...))` is an item pragma on a
+  `satisfy` only; on any other item it is the Q111 placement error **E206**
+  (`'may_dangle' does not apply here`).  The satisfaction-specific failures
+  use **E505** (as the proposal names): no arguments, a non-`Drop`
+  satisfaction, a `satisfy` not declared `unsafe`, an argument that is not a
+  type parameter of the satisfaction, and a parameter named in the
+  satisfaction's `where` clause.  A second `may_dangle` on one satisfaction
+  is the duplicate-pragma error **E207**.  A non-identifier argument is also
+  E505.  This keeps Q111's E206 for placement and uses E505 for rule
+  violations rather than adding a code.
+- **Type parameters only.**  `may_dangle` names type parameters of the
+  satisfaction.  A lifetime parameter of a `Drop` satisfaction is always
+  used (there is no `may_dangle(b)` for a lifetime argument); naming one is
+  E505 (`not a type parameter`).  The proposal's "any lifetime argument `b`
+  not marked `may_dangle(b)`" is therefore read as "every lifetime argument
+  of `C` is used".
+- **Automatic `may_dangle`.**  M4 computes the mask from the AST in
+  `src/sema/dropck.c`.  The bound `drop` function is found in the same unit's
+  top-level AST: `const drop = f;` names a top-level `fn`, and
+  `const drop = C(T).m;` or `C.m` names the method `m` of `C` (`C(T).drop`
+  is not writable because `drop` is a prelude name).  A body is safe when it
+  is a block, the function is not `unsafe fn`, and an AST walk finds no
+  `NK_UNSAFE` block (an `asm` node also counts).  When the body cannot be
+  found in this unit (an imported function or an unusual binding
+  expression), the parameter is **not** automatically `may_dangle`; the
+  explicit pragma is always available.  Unsafe reached transitively through
+  a call to another safe function is not detected (the proposal's
+  parametricity assumption); a sound future extension could carry a
+  per-function `uses_unsafe` summary.  These are conservative gaps, not
+  unsoundness.
+- **Bitmask shape and `.sci`.**  Bit `i` is parameter `i` of the
+  satisfaction's written `(generics ...)` list (all kinds, so a lifetime
+  parameter before `T` shifts `T`'s bit).  The mask is written as
+  `(may-dangle N)` in the `@decls` `(satisfy ...)` record (computed from the
+  AST, so it is present even on the pre-generics interface path) and in the
+  M4 `@sats` `(sat ...)` record; absent means 0, the conservative reading.
+  Adding an optional child to existing records changes their grammar, so
+  `SCI_VERSION` is bumped **2 -> 3** per `docs/interface-format.md` §5;
+  goldens and version literals are updated.  The `(may-dangle N)` reader in
+  `iface_sats.c` validates one integer with no extra children.
+- **What M4 implements now.**  Parsing and validation of the pragma; the
+  explicit and automatic masks on `HirDef.as.sat.may_dangle` and `Sat.may_dangle`;
+  `unsafe satisfy` allowed for `Drop` beside `Send`/`Sync` (`check_sat.c`);
+  serialization and reading of the mask in `.sci`; documentation and
+  fixtures.  No borrow checker exists yet, so no drop-liveness enforcement.
+- **What M5 (`sir-borrowck`) must do.**  (1) Implement the Drop-Check Rule
+  in Q192: at every drop point, compute the lifetimes a drop uses from the
+  fields/elements recursively and from the `Drop` satisfaction's `may_dangle`
+  mask, and check the loans they keep live against E017/E001.  (2) Populate
+  the `may_dangle` bitmask in the `judge` core file (§10.12) and have
+  `judge` apply the identical rule without inspecting drop bodies.  (3) Add
+  the E017 fixtures (the proposal's `Audit` with `where Inspect(T)` is
+  rejected; `Vec(ref(a, T))` with `may_dangle(T)` is accepted).  (4) Complete
+  the imported-satisfaction path for `Drop`: `iface_sats_attach` still skips
+  imported satisfactions whose argument tuple names an ADT (`TODO(B18)` in
+  `iface_sats.c` rebuilds only primitives and requirement parameters), and
+  the `@sats` section is filled only when a unit has been through
+  `gen_prepare_unit`; until that is wired into the interface writer, a
+  cross-unit `Drop` satisfaction's mask lives in `@decls` and is not in the
+  `Sat` table.  M5's drop-check must read it from the imported interface
+  (or finish B18) before cross-unit drop-liveness is enforced.  (5) Decide
+  whether `Arena`/`Scratch` guards need any explicit mask (the spec already
+  says their lifetimes are not `may_dangle`).

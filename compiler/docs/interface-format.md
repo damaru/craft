@@ -38,7 +38,7 @@ section is one top-level s-expression whose head is an atom beginning with
 The exact bytes are fixed by the canonical writer (`sexp_write`):
 
 - The version line is `(sci N)` followed by a newline, where `N` is
-  `SCI_VERSION` (`src/sema/sci_sections.h`; currently `2`).
+  `SCI_VERSION` (`src/sema/sci_sections.h`; currently `3`).
 - A section opens with `(` immediately followed by the head atom (`@unit`),
   then a newline.
 - Every record is written on its own line, indented by exactly two spaces,
@@ -306,12 +306,22 @@ an imported requirement can be resolved (SI-041).
 #### 4.4.8 Satisfy
 
 ```
-(satisfy (req REF) (args TYPE...) (generics ...)
+(satisfy (req REF) (args TYPE...) (generics ...) [(may-dangle N)]
   (op NAME KIND)... (law NAME KIND)...)
 ```
 
 A satisfaction has no name or `pub` flag and is recorded even when private.
 `req` is `_` when the requirement is unresolved.
+
+`(may-dangle N)` is written for a `Drop` satisfaction whose `may_dangle`
+parameter bitmask `N` is non-zero (ISS-705, Q192/Q207,
+`spec/borrow-checker.md` §10.4): bit `i` (counted from 0) is set when the
+`i`-th entry of `(generics ...)` is a `may_dangle` type parameter. The child
+is omitted when the mask is zero; a reader that does not know the child
+ignores the satisfy record as before, and an absent mask means zero (every
+parameter is used on drop, the conservative reading). The same bitmask is
+carried by the `(sat ...)` record of the `@sats` section (§6) as
+`(may-dangle N)`.
 
 #### 4.4.9 Law and requirement operator
 
@@ -410,7 +420,7 @@ compiler-provided C99 table and its identity is carried by `cc` and
 
 ## 5. Version policy
 
-The version line is `(sci N)` with `N = SCI_VERSION` (currently `2`). The
+The version line is `(sci N)` with `N = SCI_VERSION` (currently `3`). The
 writer always emits the current version; there is no downgrade or in-place
 migration.
 
@@ -437,6 +447,19 @@ typedef int (*IfaceWriteFn)(Sema *, const HirUnit *, Sb *out);
 typedef int (*IfaceReadFn)(Sema *, Module *, const struct SexpNode *section);
 int iface_register_kind(const char *section, IfaceWriteFn, IfaceReadFn);
 ```
+
+The M4 `@sats` section writes one record per satisfaction of the unit:
+
+```
+(@sats
+  (sat "REQ" [(args "TYPE"...)] [(may-dangle N)] (bind FN OP)... (law NAME MODE)...
+       (clause OP requires|ensures MODE)... [unsafe])
+)
+```
+
+`(may-dangle N)` is the same parameter bitmask as in §4.4.8, omitted when
+zero. `iface_sats.c` validates it on read: a single non-negative decimal or
+hex integer with no extra children, at most once per record.
 
 Rules:
 
@@ -491,7 +514,7 @@ Module `geom/shapes.sc`, opened by a root-relative path, importing
 one private helper. The helper is recorded as a hidden name.
 
 ```
-(sci 2)
+(sci 3)
 (@unit
   (unit "geom/shapes.sc" (src "9f2c1d7b5a4e0c3f8b6a2d1e4c7f0b9a3d5e8c1f2a4b6d7e9f0c3a5b7d8e1f2a") (provided no) (dynamic no))
 )

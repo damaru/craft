@@ -1,0 +1,81 @@
+#!/bin/sh
+# ISS-705 (Q192/Q207): the may_dangle bitmask of a Drop satisfaction is
+# written into the unit interface and an importer reads it back:
+#   - explicit `pragma(may_dangle(T))` on `unsafe satisfy ... Drop` -> (may-dangle 1)
+#   - safe unconstrained drop body -> automatic may_dangle -> (may-dangle 1)
+#   - unsafe drop body without the pragma -> no mask (conservative)
+# `safec compile` writes the declaring unit's interface from its AST, and a
+# second unit `safec check` imports that interface.
+set -u
+. "$(dirname "$0")/lib.sh"
+
+SAFEC=$(sc_safec)
+TMP=$(sc_scratch dropck_sci)
+sc_trap_rm "$TMP"
+sc_need_safec
+fail=0
+
+bad() {
+    printf 'ok_dropck_sci_mask: %s\n' "$*" >&2
+    fail=1
+}
+
+compile_ok() { # compile_ok DIR FILE
+    _rc=0
+    (cd "$1" && sc_cmd "$SC_TIMEOUT" "$SAFEC" compile "$2" >out 2>err) || _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+        bad "$1: compile $2 exited $_rc"
+        sed 's/^/  /' "$1/err" >&2
+    fi
+    return "$_rc"
+}
+
+# --- explicit pragma ----------------------------------------------------
+
+d=$TMP/explicit
+mkdir -p "$d"
+cat >"$d/dep.sc" <<'SC'
+pub struct Box(T: type) { pub val: T }
+fn box_drop(T: type, self: mut(Box(T))) -> void { unsafe { } }
+pragma(may_dangle(T))
+unsafe satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+SC
+cat >"$d/main.sc" <<'SC'
+include("dep.sc");
+struct Holder { b: Box(i32) }
+fn main() -> i32 { return 0; }
+SC
+compile_ok "$d" dep.sc || exit 1
+[ "$(head -n 1 "$d/dep.sci")" = "(sci 3)" ] || bad "explicit: interface version is not 3"
+grep -q '(may-dangle 1)' "$d/dep.sci" || bad "explicit: dep.sci lacks (may-dangle 1)"
+rc=0
+(cd "$d" && sc_cmd "$SC_TIMEOUT" "$SAFEC" check main.sc >out 2>err) || rc=$?
+[ "$rc" -eq 0 ] || { bad "explicit: importer check failed"; sed 's/^/  /' "$d/err" >&2; }
+
+# --- automatic classification (safe unconstrained body) -----------------
+
+d=$TMP/auto
+mkdir -p "$d"
+cat >"$d/dep.sc" <<'SC'
+pub struct Box(T: type) { pub val: T }
+fn box_drop(T: type, self: mut(Box(T))) -> void { }
+satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+SC
+compile_ok "$d" dep.sc || exit 1
+grep -q '(may-dangle 1)' "$d/dep.sci" || bad "auto: dep.sci lacks (may-dangle 1)"
+
+# --- unsafe body without pragma: conservative, no mask ------------------
+
+d=$TMP/unsafe
+mkdir -p "$d"
+cat >"$d/dep.sc" <<'SC'
+pub struct Box(T: type) { pub val: T }
+fn box_drop(T: type, self: mut(Box(T))) -> void { unsafe { } }
+satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+SC
+compile_ok "$d" dep.sc || exit 1
+if grep -q 'may-dangle' "$d/dep.sci"; then
+    bad "unsafe: dep.sci records may-dangle for an unsafe body"
+fi
+
+exit "$fail"

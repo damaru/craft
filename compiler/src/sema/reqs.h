@@ -86,6 +86,7 @@ typedef struct Sat {
     Generics gen;                             /* gen.owner = def */
     const Type **args; uint32_t nargs;
     bool is_unsafe, imported;
+    uint32_t may_dangle;                      /* Drop satisfaction: may_dangle bitmask over gen.params (Q192/Q207) */
     SatBind *binds; uint32_t nbinds;
     SatLaw *laws; uint32_t nlaws;
     SatClause *clauses; uint32_t nclauses;

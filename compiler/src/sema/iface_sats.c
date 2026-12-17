@@ -44,6 +44,7 @@
 
 #include "sema/iface_sats.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "arena.h"
@@ -66,6 +67,7 @@ typedef struct SatsRec {
     const char **bfn, **bop; uint32_t nbind;
     const char **lname; uint8_t *lmode; uint32_t nlaw;
     const char **cop; bool *cens; uint8_t *cmode; uint32_t nclause;
+    uint32_t may_dangle; bool has_may_dangle;
     bool is_unsafe, done;
     struct SatsRec *next;
 } SatsRec;
@@ -210,6 +212,15 @@ static SexpNode *sat_rec(const GenCtx *g, Sema *s, Arena *a, const Sat *sat, con
         }
         nodes_push(&top, nodes_done(&ar));
     }
+    if (sat->may_dangle) {
+        char mb[16];
+        SexpNode *k[2];
+
+        snprintf(mb, sizeof mb, "%u", (unsigned)sat->may_dangle);
+        k[0] = sexp_make_atom(a, "may-dangle");
+        k[1] = sexp_make_atom(a, mb);
+        nodes_push(&top, sexp_make_list(a, k, 2));
+    }
     for (i = 0; i < sat->nbinds; i++) {
         const SatBind *b = &sat->binds[i];
         const char *fn = NULL, *op = NULL;
@@ -306,6 +317,15 @@ static SatsRec *parse_rec(Sema *s, const SexpNode *node) {
     for (k = sexp_child(node, 2); k; k = k->next) {
         if (k->kind == SEXP_ATOM && sexp_is_atom(k, "unsafe"))
             r->is_unsafe = true;
+        else if (is_list_tagged(k, "may-dangle")) {
+            uint64_t v = 0;
+
+            if (r->has_may_dangle || sexp_child(k, 2) ||
+                !sexp_u64(sexp_child(k, 1), &v) || v > 0xffffffffu)
+                return NULL;
+            r->may_dangle = (uint32_t)v;
+            r->has_may_dangle = true;
+        }
         else if (is_list_tagged(k, "args")) {
             const SexpNode *c;
             uint32_t n = 0, i = 0;
@@ -517,6 +537,7 @@ uint32_t iface_sats_attach(Sema *s, Module *m) {
         sat.args = args;
         sat.nargs = r->narg;
         sat.is_unsafe = r->is_unsafe;
+        sat.may_dangle = r->may_dangle;
         sat.imported = true;
         /* sattab_add, not coh_add: the file header records the coherence
            ordering this relies on (imports first, the unit's own coh_add

@@ -150,7 +150,7 @@ static const char *rich_src =
 
 static void check_tags(const char *t) {
     static const char *const tags[] = {
-        "(sci 2)", "(@unit", "(unit \"", "(src \"", "(@config", "(config (hash",
+        "(sci 3)", "(@unit", "(unit \"", "(src \"", "(@config", "(config (hash",
         "(@imports", "(import ", "(@decls", "(hidden hidden_fn fn)",
         "(struct pub S ", "(struct pub Pair ", "(struct pub Types ", "(struct pub Arr ",
         "(union pub U ", "(enum pub E ", "(alias pub Alias ", "(fn pub f ",

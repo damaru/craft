@@ -45,7 +45,6 @@ where_hit() {
 waiver() {
     case $1 in
     E203) printf '%s' 'tests/unit/test_imports.c asserts E203 (ambiguous import); no err_* conformance fixture in this tree (the M2b b40 fixture err_ambiguous_import is carried to M4)' ;;
-    E207) printf '%s' 'tests/unit/test_pragma.c asserts E207 (duplicate pragma); no err_* conformance fixture in this tree' ;;
     E402) printf '%s' 'tests/scripts/test_cinclude_opaque.sh and its golden tests/scripts/cinclude/opaque.txt assert E402 (Q202); a script case, not an err_* fixture' ;;
     E610) printf '%s' 'tests/unit/test_embed.c asserts E610; no err_* conformance fixture in this tree' ;;
     E611) printf '%s' 'tests/unit/test_embed.c asserts E611; tests/cli/build.sh checks the permitted-root path is accepted; no err_* fixture' ;;

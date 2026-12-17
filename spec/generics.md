@@ -111,6 +111,15 @@ Binary and unary operators on constrained type parameters resolve through prelud
 
 **`Plain(T)` (ISS-682).** A compiler-provided structural prelude requirement with no operations and no laws, under the same rules as `Copy` (user code may not write `satisfy Plain`): it holds for exactly the plain value types with no borrow, no `gc` handle and no `Drop` (`spec/language.md` §4.3a, §13.1), and it is the bound every generic `union` type parameter carries (§3).
 
+**`Drop` and `may_dangle` (Q192, Q207).** A generic satisfaction `satisfy (T: type) Drop(C(T))` gives `C(T)` a destructor, and the Drop-Check Rule of `spec/borrow-checker.md` §10.4 decides which lifetimes of its type arguments a drop of `C(T)` uses: all of them unless the parameter is `may_dangle`. A type parameter `P` of a `Drop` satisfaction is `may_dangle` when it appears in no `where` constraint of the satisfaction and the bound `drop` body contains no `unsafe` block (checked at the definition, where generic bodies are checked, §1), or when the satisfaction is explicitly marked:
+
+```
+pragma(may_dangle(T))
+unsafe satisfy (T: type) Drop(Vec(T)) { const drop = ...; }
+```
+
+`may_dangle` is an item pragma (`spec/language.md` §3.1) on a `satisfy` of `Drop`; every argument names a type parameter of that satisfaction. It is an error (**E505**) to put `may_dangle` on a satisfaction of any requirement other than `Drop`, on a `satisfy` not declared `unsafe`, with no argument, on a parameter that is not a type parameter of the satisfaction, or on a parameter named in the satisfaction's `where` clause; a `may_dangle` on any other item is the pragma-placement error **E206** (Q111), and a repeated `may_dangle` on one satisfaction is **E207**. `unsafe satisfy` is otherwise only for `Send` and `Sync` (`spec/rules.md` §H); `Drop` joins them for this pragma. The compiler records the satisfaction's `may_dangle` parameter bitmask in the unit interface (`spec/language.md` §2.1) so a cross-unit drop is checked exactly.
+
 Primitive types receive compiler-provided satisfactions in the prelude only (`rules.md` §G.4.0). User types may satisfy these requirements in their declaring unit, and a user requirement may be satisfied in its own unit for any type, primitives included (orphan rule, `rules.md` §H.3, Q95). A generic type is satisfied by a generic satisfaction, `satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T) { ... }`; satisfactions whose argument tuples unify overlap and are an error (E506), so a generic satisfaction cannot be specialised for one argument (`rules.md` §B.5, §H.2, Q97).
 
 ---

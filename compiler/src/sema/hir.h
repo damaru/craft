@@ -72,7 +72,7 @@ struct HirDef {
         struct { HirTy *ty; HirExpr *init; const CtVal *cval; } cnst;            /* CONST, VAR */
         struct { Module *mod; struct Exports *exp; } mod;
         struct { HirTy *ty; } local;
-        struct { HirGenerics gen; HirDef *req; HirTys args; HirDefs ops; HirDefs laws; } sat;     /* DK_SATISFY: requirement, argument tuple, bound ops, law lines */
+        struct { HirGenerics gen; HirDef *req; HirTys args; HirDefs ops; HirDefs laws; uint32_t may_dangle; } sat;     /* DK_SATISFY: requirement, argument tuple, bound ops, law lines; may_dangle: explicit pragma bitmask */
         struct { HirGenerics gen; HirTys prereqs; HirDefs ops; HirDefs laws; } req;               /* DK_REQ; ops are DK_REQ_OP defs */
         struct { HirGenerics gen; const Node *prop; Sym mode; } law;                               /* DK_LAW: proposition kept as AST for M7 */
     } as;
