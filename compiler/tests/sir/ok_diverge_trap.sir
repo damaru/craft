@@ -1,0 +1,29 @@
+fn explicit_trap decl=9348 at=9:169 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 p : own(i32) flags=var,owner,needs-drop
+  block B0 first=P0
+    P0: storage-live _0 @9:169#9348
+    P1: storage-live _1 @9:205#4294967295
+    P2: assign _1 = box op=5 traced=0 const 1 @9:222#9358
+    P3: trap explicit const "boom" @9:235#9361
+end
+fn unreachable_trap decl=9365 at=9:248 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 p : own(i32) flags=var,owner,needs-drop
+  block B0 first=P0
+    P0: storage-live _0 @9:248#9365
+    P1: storage-live _1 @9:287#4294967295
+    P2: assign _1 = box op=5 traced=0 const 2 @9:304#9375
+    P3: trap unreachable - @9:324#9378
+end
+fn main decl=9381 at=9:331 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  block B0 first=P0
+    P0: storage-live _0 @9:331#9381
+    P1: assign _0 = use const 0 @9:361#9385
+    P2: storage-dead _0 @9:331#9381/e3
+    P3: return @9:361#9385
+end

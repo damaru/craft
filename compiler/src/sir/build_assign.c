@@ -168,7 +168,7 @@ static HirExpr *temp_local_expr(Bld *b, SirLocal t, const HirExpr *at) {
     e->flags2 = type_is_copy(b, ty) ? (uint32_t)F2_USE_COPY
                                     : (uint32_t)F2_USE_MOVE;
     if (b->locals)
-        map_put(b->locals, d, (void *)(uintptr_t)t);
+        map_put(b->locals, d, (void *)(uintptr_t)(t + 1u));
     return e;
 }
 

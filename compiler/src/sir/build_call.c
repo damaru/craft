@@ -654,6 +654,24 @@ static void lower_vec_call(CallState *cs, const HirExpr *call, const HirExpr *ca
     finish_call(cs, cal, dest, call, false);
 }
 
+/* The AST of requirement operation OP in REQ, when the requirement carries
+ * its source AST (M2 leaves as.req.ops empty for a source requirement; M4's
+ * collected operation declarations are not visible here).  The operation's
+ * own NodeId is the callee `decl` the dump records. */
+static const Node *req_op_ast(const HirDef *req, Sym op) {
+    uint32_t i;
+
+    if (!req || !req->ast || req->ast->kind != NK_REQUIREMENT)
+        return NULL;
+    for (i = 0; i < req->ast->list.n; i++) {
+        const Node *m = req->ast->list.v[i];
+
+        if (m && m->kind == NK_FN && m->name == op)
+            return m;
+    }
+    return NULL;
+}
+
 static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
     const HirCore *c = hir_core(call);
     const HirCoreReqCall *rc;
@@ -702,8 +720,10 @@ static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
     if (opdef)
         cal = fn_callee(opdef);
     else {
+        const Node *opast = req_op_ast(req, rc->op);
+
         cal.kind = CL_FN;
-        cal.decl = SIR_NONE;
+        cal.decl = opast ? (HirId)opast->id : SIR_NONE;
     }
     set_targs(cs, &cal);
     finish_call(cs, cal, dest, call, (rc->flags & RQ_NEGATE) != 0);
