@@ -15,6 +15,7 @@ Related: `spec/language.md` (§8.4, §8.5, §8.8, Annex A), `spec/borrow-checker
 
 ### Ordering and borrow rules
 - **LIFO interleaving:** `defer` blocks and owner scope-end drops (`own(T)` and `Drop` types, `borrow-checker.md` §10.3) run in strict reverse declaration order within each exited block. Only `defer` statements already executed along the control-flow path run.
+- **Unique active stack (Q86):** because a `goto` may not jump forward over a `defer` statement to a label later in the same or an enclosing block (`spec/language.md` §8.6, E403), whether a `defer` statement has executed is statically determined at every CFG point. The active `defer` stack is therefore unique: conditional path-splitting of exit edges does not exist, and no run-time execution flag is used.
 - **No non-local jumps:** `return`, `break`, `continue`, and `?` are forbidden inside a `defer` body.
 - **Checking at exit edges (Q79):** a `defer` body is type-checked and name-resolved once, at the `defer` statement, against the names in scope there. Its ownership and borrow effects are checked as if the body were inlined on each exit edge of the enclosing block that leaves through it (fall-through, `break`, `continue`, `return`, `?`), at its LIFO position among the other `defer` bodies and owner drops of that block (`borrow-checker.md` §10.3, §10.12):
   - The `defer` statement itself creates no loan, moves nothing and reads nothing. The places the body uses stay usable, and freely mutable, in the rest of the block.
@@ -22,6 +23,7 @@ Related: `spec/language.md` (§8.4, §8.5, §8.8, Annex A), `spec/borrow-checker
   - Every place the body uses must be usable (not `Moved` or `Freed`) on every exit edge on which the body runs; otherwise the `defer` is error **E002**, naming the exit edge and the move or release.
   - An owner the body moves or releases (for example `drop(x)`, `free(p)` or a call taking `own(T)`) is `Moved`/`Freed` from that point of the exit sequence, so the automatic scope-end drop of that local does not run. Exit edges on which the `defer` statement was not executed run neither the body nor its effects.
   - `defer (e)` is checked the same way on every `return` edge of the block (each may return an `Err`); the body runs under the run-time tag test, and `e: ref(_, E)` borrows the error value being returned for the duration of the body.
+- **C99 lowering (implementation quality):** because each exit runs a suffix of its block's LIFO `defer` stack, the C99 lowering may share a block's cleanup sequence with C labels and `goto`: an exit whose active `defer` depth is `k` jumps to the ladder entry that runs `D_k`, ..., `D_1` in exact LIFO order, interleaved with that block's owner drops. Ladder sharing changes no semantics: it preserves exact LIFO order, introduces zero run-time flags, and keeps the run-time `Err` tag test of the returned value for `defer (e)`. Code size is `O(exits + defers)` instead of `O(exits * defers)`. When one inner `defer` set is reached by multiple targets (for example a `break` of a loop and a `return` of the function), the lowering may emit two ladders or inline the small inner `defer` once per target.
 
 ---
 

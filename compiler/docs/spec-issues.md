@@ -933,3 +933,18 @@ and reborrowing `&d`/`^d` are NOT wired into M3's `coerce.c`/`method.c`/`call.c`
 at M4d: M3's coercion and call paths know nothing of `TY_DYN`.  `tests/dynobj`
 therefore covers the type-level and formation rules only; the coercion/call/
 reborrow conformance (D11/D12 remainder) is open work.
+
+## SI-065. Forward `goto` over `defer`: error code and scope (ISS-707, proposal #8)
+
+The proposal (`spec/proposals/defer-lowering-blowup-control.md` §2.1) names
+E006 or E407 for a forward `goto` that skips a `defer`.  E407 is the
+`setjmp` rule and E006 is not a `goto` code in §15.2, while E403 is the
+existing `goto` scoping/`defer` code (§8.6, §15.2).  The amendment therefore
+uses **E403**.  "Forward over a `defer` to a later label" is read as: the
+`defer` statement belongs to the block that holds the target label and lies
+lexically between the `goto` and the label; skipping a `defer` of a block the
+jump leaves is not an error, because leaving runs that block's executed
+`defer`s.  The M5 SIR CFG/borrow stage enforces the rule (and the existing
+backward-over-owner/`defer` rule, neither of which is in sema yet); M6 may
+share LIFO cleanup ladders as an implementation-quality choice
+(`spec/control-flow.md` §1).
