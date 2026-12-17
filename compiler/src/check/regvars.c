@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "regvars.h"
+#include "intrin_rules.h"
 #include "univ.h"
 
 #include "sema/sema.h"
@@ -202,12 +203,6 @@ RVar regions_new_vars(RegionCx *rcx, uint32_t n) {
 
 /* ---- regions_alloc ---- */
 
-static bool term_is_scope_enter(const SirTerm *t) {
-    return t && t->kind == TM_CALL &&
-           t->u.call.callee.kind == CL_INTRINSIC &&
-           t->u.call.callee.intrinsic == (uint16_t)IN_SCOPE_ENTER;
-}
-
 void regions_alloc(RegionCx *rcx, CheckCx *cx) {
     SirBody *b;
     Arena *ar;
@@ -246,7 +241,7 @@ void regions_alloc(RegionCx *rcx, CheckCx *cx) {
             return;
     }
     for (i = 0; i < b->nblocks; i++)
-        if (term_is_scope_enter(&b->blocks[i].term))
+        if (ir_is_scope_enter(&b->blocks[i].term))
             nscope++;
     nvars64 = 1u + (uint64_t)rcx->nuniv + total_slots + (uint64_t)nscope;
     if (nvars64 > (uint64_t)UINT32_MAX)
@@ -336,7 +331,7 @@ RVar regions_scope_var(const RegionCx *rcx, SirBlock blk) {
         total_slots += rcx->local_nslots ? rcx->local_nslots[i] : 0;
     base = 1u + (uint64_t)rcx->nuniv + total_slots;
     for (i = 0; i <= blk; i++) {
-        if (!term_is_scope_enter(&b->blocks[i].term))
+        if (!ir_is_scope_enter(&b->blocks[i].term))
             continue;
         if (i == blk)
             return (uint32_t)(base + rank);
@@ -351,7 +346,7 @@ uint32_t regions_scope_count(const RegionCx *rcx) {
     if (!rcx || !rcx->body)
         return 0;
     for (i = 0; i < rcx->body->nblocks; i++)
-        if (term_is_scope_enter(&rcx->body->blocks[i].term))
+        if (ir_is_scope_enter(&rcx->body->blocks[i].term))
             n++;
     return n;
 }

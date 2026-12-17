@@ -1,0 +1,53 @@
+/* Growth/reallocation method table (spec/language.md §11.6,
+ * spec/borrow-checker.md §10.4, spec/lib/vec.md §5, spec/lib/map.md §6;
+ * compiler/docs/sir.md "Diagnostic classification"; M5d d01, used by e20).
+ *
+ * Format:
+ *
+ *   GROWTH("unit.Type.method")
+ *
+ * Each row is the qualified name of a `self: mut` method of `std/vec` or
+ * `std/map` that may reallocate its storage (a growth or rehash).  The
+ * conflict pass reports an element borrow live across such a call as E015
+ * instead of the plain E001 of §10.4.
+ *
+ * `std/map` declares its methods once on `HashMap(K, V, H)` with the alias
+ * `Map(K, V) = HashMap(K, V, SipHash13)` (spec/lib/map.md §3); both the
+ * declared `HashMap` names and the `Map` spelling used by the specification
+ * are listed, and the `Set` insertion that may grow its table is listed too.
+ * `std/vec` rows include the `Vec(u8)` writer operation `write_bytes`, which
+ * appends through the vector and may grow it.
+ *
+ * No include guard: this file is included as an X-macro with a different
+ * definition of GROWTH (the X-macro convention of sir/intrin.def). */
+
+/* std/vec.Vec: methods that may grow or reallocate the buffer */
+GROWTH("std/vec.Vec.push")
+GROWTH("std/vec.Vec.try_push")
+GROWTH("std/vec.Vec.reserve")
+GROWTH("std/vec.Vec.try_reserve")
+GROWTH("std/vec.Vec.shrink_to_fit")
+GROWTH("std/vec.Vec.insert")
+GROWTH("std/vec.Vec.append")
+GROWTH("std/vec.Vec.extend_from_slice")
+GROWTH("std/vec.Vec.resize")
+GROWTH("std/vec.Vec.write_bytes")
+
+/* std/map.HashMap: methods that may rehash or reallocate the table */
+GROWTH("std/map.HashMap.set")
+GROWTH("std/map.HashMap.insert")
+GROWTH("std/map.HashMap.try_insert")
+GROWTH("std/map.HashMap.get_or_insert")
+GROWTH("std/map.HashMap.reserve")
+GROWTH("std/map.HashMap.shrink_to_fit")
+
+/* std/map.Map: the alias spelling of the same methods */
+GROWTH("std/map.Map.set")
+GROWTH("std/map.Map.insert")
+GROWTH("std/map.Map.try_insert")
+GROWTH("std/map.Map.get_or_insert")
+GROWTH("std/map.Map.reserve")
+GROWTH("std/map.Map.shrink_to_fit")
+
+/* std/map.Set: insertion may grow and rehash its table */
+GROWTH("std/map.Set.insert")
