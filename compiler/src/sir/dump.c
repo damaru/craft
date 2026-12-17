@@ -273,6 +273,43 @@ static void put_const(Dump *d, const SirConst cv) {
     }
 }
 
+/* A float constant is stored in the SIR constant tree as the IEEE-754
+ * binary64 bit pattern of the literal (CtVal has no float kind, see
+ * build_operand.c): the operand type says it is a float.  Print the shortest
+ * decimal that reads back to the same double, as docs/sir.md specifies. */
+static void put_float_const(Dump *d, const SirConst cv) {
+    Sb *b = d->sb;
+    const struct CtVal *v = cv;
+    char buf[64];
+    double x = 0.0;
+    int prec;
+
+    if (!v || v->k != CV_INT) {
+        put_const(d, cv);
+        return;
+    }
+    {
+        uint64_t bits = (uint64_t)v->as.i;
+
+        memcpy(&x, &bits, sizeof x);
+    }
+    for (prec = 1; prec <= 17; prec++) {
+        snprintf(buf, sizeof buf, "%.*g", prec, x);
+        if (strtod(buf, NULL) == x)
+            break;
+    }
+    if (buf[0] && !strpbrk(buf, ".eE")) {
+        size_t n = strlen(buf);
+
+        if (n + 2 < sizeof buf) {
+            buf[n] = '.';
+            buf[n + 1] = '0';
+            buf[n + 2] = '\0';
+        }
+    }
+    sb_puts(b, buf);
+}
+
 static bool operand_missing(const SirOperand *o) {
     if (!o)
         return true;
@@ -292,7 +329,11 @@ static void put_operand(Dump *d, const SirOperand *o) {
     }
     if (o->kind == SO_CONST) {
         sb_puts(b, "const ");
-        put_const(d, o->k);
+        if (d->tv && d->tv->kind && o->ty &&
+            d->tv->kind(d->tv->cx, o->ty) == STK_FLOAT)
+            put_float_const(d, o->k);
+        else
+            put_const(d, o->k);
         return;
     }
     if (o->kind == SO_COPY)

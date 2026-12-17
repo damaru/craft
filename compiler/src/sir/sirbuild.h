@@ -130,6 +130,7 @@ void      bld_scope_push(Bld*, BldScopeKind, HirId label);
 void      bld_scope_pop(Bld*);                             /* emits the fall-through exit sequence */
 SirLocal  bld_temp(Bld*, SirTy, const struct HirExpr *at);
 void      bld_reg_owner(Bld*, SirLocal);
+void      bld_local_live(Bld*, SirLocal);                 /* sync: emit StorageLive at the declaration point */
 void      bld_reg_defer(Bld*, const struct HirBlock *body, HirId id);
 void      bld_exit(Bld*, uint32_t to_depth, BldExitKind);  /* exit sequence for every scope left */
 void      bld_scope_pre_exit(Bld*, const struct HirExpr *call);   /* M9 scope barrier: runs before the scope's defers and drops */

@@ -391,6 +391,13 @@ static void bind_one(PatCtx *c, const HirPat *pat, SirPlace part) {
     local = bld_local_of(b, def);
     if (local == SIR_NONE)
         return;
+    if (local < b->body->nlocals &&
+        (b->body->locals[local].bind == SIR_NONE ||
+         b->body->locals[local].bind == 0) && pat->ast)
+        b->body->locals[local].bind = (HirId)pat->ast->id;
+    /* The binding's StorageLive belongs before the ST_ASSIGN that stores the
+     * bound value, not at the next unrelated scope sync. */
+    bld_local_live(b, local);
     org = pat_origin(b, pat);
     memset(&rv, 0, sizeof rv);
     memset(&s, 0, sizeof s);

@@ -758,6 +758,10 @@ static void bld_let(Bld *b, const HirStmt *s) {
             SirTy lty = (local != SIR_NONE && local < b->body->nlocals)
                             ? b->body->locals[local].ty : NULL;
 
+            if (local != SIR_NONE && local < b->body->nlocals &&
+                (b->body->locals[local].bind == SIR_NONE ||
+                 b->body->locals[local].bind == 0) && pat->ast)
+                b->body->locals[local].bind = (HirId)pat->ast->id;
             if (local == SIR_NONE) {
                 if (init) {
                     d = bld_temp_begin(b);
