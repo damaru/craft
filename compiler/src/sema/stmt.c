@@ -488,10 +488,11 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return void_ty(tc);
     case HS_GOTO:
         /* §8.6: `goto` is allowed only inside an `unsafe` block; a `goto`
-           outside one is E403 (§12.4).  The block and label scope rules, and
-           the backward-jump rules over owners and `defer`, belong to the
-           drop/control-flow stage; target resolution is there too, and a
-           goto itself has no type and transfers no value. */
+           outside one is E403 (§12.4).  The block and label scope rules,
+           goto into the scope of an owner or a `defer`, and the backward and
+           forward-jump rules over owners and `defer` (E403) belong to the
+           SIR CFG/borrow-checker stage (§10.12); target resolution is there
+           too, and a goto itself has no type and transfers no value. */
         if (!tc->in_unsafe)
             (void)tc_err(tc, st->pos, E_403,
                          "`goto` requires `unsafe`");
