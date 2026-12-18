@@ -138,6 +138,10 @@ static void add_common_flags(ArgVec *a, const Options *o, const TargetCfg *cfg,
         if (fp && fp[i])
             vec_push(a, fp[i]);
 
+    if (o) {
+        for (i = 0; i < (size_t)o->nincdirs; i++)
+            add_include(a, o->incdirs ? o->incdirs[i] : NULL);
+    }
     if (paths) {
         add_include(a, paths->rt_include);
         add_binding_include(a, cfg, paths, "gc",

@@ -10,8 +10,11 @@
 #include "ct/ct.h"
 #include "ct/value.h"
 #include "diag.h"
+#include "driver/build.h"
 #include "driver/ccdrv.h"
+#include "driver/link.h"
 #include "driver/paths.h"
+#include "driver/report.h"
 #include "target.h"
 #include "driver/target.h"
 #include "cmds.h"
@@ -677,6 +680,99 @@ done:
     return rc;
 }
 
+static const char *build_unit_label(Sema *sema, const HirUnit *u) {
+    if (u && u->mod && u->mod->rel && *u->mod->rel)
+        return u->mod->rel;
+    if (u && sema && sema->map)
+        return srcmap_path(sema->map, u->file);
+    return "?";
+}
+
+/* Write the build report when --report or --report=FILE was given.  The
+   compiler is probed here so the report names its family, version and macro
+   hash even when no explicit --cc was supplied. */
+static int emit_build_report(Session *s, Sema *sema, HirUnit *main_u,
+                             const TargetCfg *tcfg, const Paths *paths,
+                             const Options *o) {
+    const HirUnit **units = NULL;
+    const char **names = NULL;
+    size_t cap = 1 + (sema ? sema->nmods : 0), n = 0;
+    CcInfo cci;
+    bool have_cc = false;
+    LinkSet set;
+    ReportCtx ctx;
+    int rc;
+
+    if (!o || (!o->report && !o->report_file))
+        return 0;
+    if (o->json && o->report && !o->report_file) {
+        fputs("safec: error: --report writes plain text to stdout and cannot "
+              "be used with --json\n", stderr);
+        return 2;
+    }
+    units = xcalloc(cap, sizeof *units);
+    names = xcalloc(cap, sizeof *names);
+    if (main_u) {
+        units[n] = main_u;
+        names[n] = build_unit_label(sema, main_u);
+        n++;
+    }
+    if (sema) {
+        for (uint32_t i = 0; i < sema->nmods; i++) {
+            HirUnit *mu = sema->mods[i] ? sema->mods[i]->unit : NULL;
+            bool seen = false;
+            size_t j;
+
+            if (!mu)
+                continue;
+            for (j = 0; j < n; j++)
+                if (units[j] == mu) {
+                    seen = true;
+                    break;
+                }
+            if (seen)
+                continue;
+            units[n] = mu;
+            names[n] = build_unit_label(sema, mu);
+            n++;
+        }
+    }
+
+    memset(&cci, 0, sizeof cci);
+    if (cc_probe(build_cc(o), &cci, s ? s->diags : NULL)) {
+        have_cc = true;
+    } else {
+        if (s) {
+            (void)srcmap_add(s->map, "<command line>", "", 0);
+            diags_print(s->diags, o->json ? stdout : stderr, o->json);
+        }
+        free(units);
+        free(names);
+        return 2;
+    }
+    memset(&set, 0, sizeof set);
+    (void)link_set_compute(NULL, 0, "main", tcfg, &set);
+    memset(&ctx, 0, sizeof ctx);
+    ctx.opt = o;
+    ctx.cfg = tcfg;
+    ctx.cc = have_cc ? &cci : NULL;
+    ctx.paths = paths;
+    ctx.set = &set;
+    ctx.units = (const HirUnit *const *)units;
+    ctx.unit_names = (const char *const *)names;
+    ctx.nunits = n;
+    ctx.sema = sema;
+    rc = report_emit(&ctx);
+    if (have_cc) {
+        free(cci.path);
+        free(cci.name);
+        free(cci.version);
+    }
+    free(units);
+    free(names);
+    return rc;
+}
+
 int cmd_build(Session *s) {
     const Options *o = s ? s->opt : NULL;
     SemaOpts so;
@@ -731,6 +827,7 @@ int cmd_build(Session *s) {
     so.embed_max = o->embed_max;
     so.tcfg = &tcfg;
     sema = sema_new(&so);
+    (void)srcmap_add(sema->map, "<command line>", "", 0);
     (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)
         if (o->lint_set[id])
@@ -745,6 +842,26 @@ int cmd_build(Session *s) {
         paths_free(&paths);
         target_free(&tcfg);
         return rc == 2 ? 2 : 1;
+    }
+
+    {
+        BuildPlan *plan = build_plan_new(sema, o->files[0]);
+
+        if (!plan) {
+            diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+            sema_free(sema);
+            paths_free(&paths);
+            target_free(&tcfg);
+            return 1;
+        }
+        build_plan_free(plan);
+    }
+    rc = emit_build_report(s, sema, u, &tcfg, &paths, o);
+    if (rc != 0) {
+        sema_free(sema);
+        paths_free(&paths);
+        target_free(&tcfg);
+        return rc;
     }
 
     for (uint32_t i = 0; i < sema->nmods; i++)

@@ -11,6 +11,7 @@
 #include "driver/target.h"
 #include "inject.h"
 #include "driver/paths.h"
+#include "driver/report.h"
 #include "target.h"
 #include "options.h"
 #include "sema/fsutil.h"
@@ -113,56 +114,57 @@ static void dump_cinclude(const HirUnit *u) {
     }
 }
 
-/* The M2 slice of the build report (`--report`): the embedded files and the
-   included C headers of the unit, with their resolved root, path relative to
-   that root and SHA-256 — no absolute path and never the embedded bytes.
-   M6's report.c (compiler-m6-emit-build.md d23) owns the full build report;
-   until it exists this is what `compile --report` writes.  `root` for an
-   embed is the index EmbedRec uses (0 the unit's directory, 1..n the `-I`
-   directories, then the --embed-allow entries). */
-static void write_unit_report(FILE *out, const HirUnit *u) {
-    uint32_t i;
-
-    if (!u)
-        return;
-    for (i = 0; i < u->nembeds; i++) {
-        const EmbedRec *e = &u->embeds[i];
-
-        fprintf(out, "embed %s root=%d len=%llu sha256=%s\n",
-                e->rel ? e->rel : "", e->root_kind,
-                (unsigned long long)e->len, e->sha);
-    }
-    for (i = 0; i < u->ncincs; i++) {
-        const CincRec *r = &u->cincs[i];
-
-        fprintf(out, "header %s %s root=%s rel=%s sha256=%s macros=%s\n",
-                r->name ? r->name : "?", r->quoted ? "quoted" : "bare",
-                cinc_root_name(r->root_kind), r->rel ? r->rel : "",
-                r->sha, r->macros);
-    }
-}
-
-/* Writes the lines above to `--report=FILE` when a file was named, else to
-   stdout.  Nothing is written when neither `--report` nor a file was asked
-   for, and a file that cannot be opened is a reported I/O failure, not a
-   crash.  Returns 0, or 2 after printing the reason. */
-static int write_report(const Options *o, const HirUnit *u) {
-    FILE *out;
+/* Write the build report when --report or --report=FILE was asked for.  The
+   report names the configuration, compiler, flags, bindings, prelude hashes,
+   embedded files and extension uses of the compiled unit. */
+static int write_report(const Options *o, Sema *sema, const HirUnit *u,
+                        const TargetCfg *tcfg, const Paths *paths,
+                        const CcInfo *cci) {
+    CcInfo tmp;
+    bool own = false;
+    LinkSet set;
+    ReportCtx ctx;
+    const HirUnit *units[1];
+    const char *names[1];
+    int rc;
 
     if (!o->report && !o->report_file)
         return 0;
-    if (!o->report_file) {
-        write_unit_report(stdout, u);
-        return 0;
+    if (!cci) {
+        const char *cc = o->cc && *o->cc ? o->cc : getenv("CC");
+
+        if (!cc || !*cc)
+            cc = "cc";
+        memset(&tmp, 0, sizeof tmp);
+        if (!cc_probe(cc, &tmp, sema->diags)) {
+            (void)srcmap_add(sema->map, "<command line>", "", 0);
+            return 2;
+        }
+        cci = &tmp;
+        own = true;
     }
-    out = fopen(o->report_file, "w");
-    if (!out) {
-        fprintf(stderr, "safec: error: cannot write %s\n", o->report_file);
-        return 2;
+    memset(&set, 0, sizeof set);
+    (void)link_set_compute(NULL, 0, "main", tcfg, &set);
+    units[0] = u;
+    names[0] = u && u->mod && u->mod->rel && *u->mod->rel
+                   ? u->mod->rel : srcmap_path(sema->map, u ? u->file : 0);
+    memset(&ctx, 0, sizeof ctx);
+    ctx.opt = o;
+    ctx.cfg = tcfg;
+    ctx.cc = cci;
+    ctx.paths = paths;
+    ctx.set = &set;
+    ctx.units = units;
+    ctx.unit_names = names;
+    ctx.nunits = 1;
+    ctx.sema = sema;
+    rc = report_emit(&ctx);
+    if (own) {
+        free(tmp.path);
+        free(tmp.name);
+        free(tmp.version);
     }
-    write_unit_report(out, u);
-    fclose(out);
-    return 0;
+    return rc;
 }
 
 int cmd_compile(Session *s) {
@@ -295,7 +297,7 @@ int cmd_compile(Session *s) {
         dump_cinclude(u);
     /* a report file that cannot be written is an I/O failure (exit 2) */
     if (rc == 0) {
-        int rrc = write_report(o, u);
+        int rrc = write_report(o, sema, u, &tcfg, &paths, have_cc ? &cci : NULL);
 
         if (rrc)
             rc = rrc;

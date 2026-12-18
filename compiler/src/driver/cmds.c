@@ -106,8 +106,9 @@ static const Cmd cmd_table[] = {
     { "compile", cmd_compile, "process a unit and write its interface" },
     { "check", cmd_check, "parse and check sources" },
     { "build", cmd_build, "build an executable" },
-    { "link", cmd_unimplemented, "link objects into a program" },
+    { "link", cmd_link, "link compiled units into a program" },
     { "test", cmd_unimplemented, "run the program's tests" },
+    { "demangle", cmd_demangle, "demangle SafeC C names" },
     { NULL, NULL, NULL },
 };
 

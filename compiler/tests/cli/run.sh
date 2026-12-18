@@ -102,10 +102,12 @@ expect_file "tab column position" "$TMP/err" "$TMP/tab.sc:2:2: error: E105: tabb
 for c in compile check; do
     expect_rc "$c command" 0 "$SAFEC" "$c" "$TMP/a.sc"
 done
-for c in link test; do
-    expect_rc "$c unimplemented" 2 "$SAFEC" "$c" "$TMP/a.sc"
-    expect_grep "$c message" "$TMP/err" "not implemented"
-done
+expect_rc "test unimplemented" 2 "$SAFEC" test "$TMP/a.sc"
+expect_grep "test message" "$TMP/err" "not implemented"
+# `link` is a real command now: without a compiled unit object it reports
+# the missing object as an error rather than the old stub message.
+expect_rc "link needs an object" 1 "$SAFEC" link --build-dir "$TMP/link" "$TMP/a.sc"
+expect_grep "link missing object message" "$TMP/err" "missing compiled object"
 
 else
     : # the parse stub reports E114 on every file; these checks return in M1b

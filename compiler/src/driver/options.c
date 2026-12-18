@@ -155,7 +155,14 @@ M6_BOOL(keep_c, keep_c)
 M6_BOOL(emit_only, emit_only)
 M6_BOOL(run, run)
 M6_BOOL(verbose, verbose)
-M6_BOOL(demangle, demangle)
+static bool opt_demangle(Options *o, const char *a, FILE *e) {
+    (void)a;
+    (void)e;
+    o->demangle = true;
+    if (!o->cmd)
+        o->cmd = "demangle";
+    return true;
+}
 M6_BOOL(link, link)
 M6_BOOL(no_link, no_link)
 
@@ -484,7 +491,8 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
 
             if (eq) {
                 row = row_named(opt_table, a, (size_t)(eq - a));
-                if (row && row->takes_arg)
+                if (row && (row->takes_arg ||
+                            strcmp(row->name, "--report") == 0))
                     arg = eq + 1;
                 else
                     row = NULL;
