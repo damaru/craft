@@ -1,8 +1,10 @@
 #include "cmds.h"
 
 #include "base/diag.h"
+#include "base/srcmap.h"
 #include "ccdrv.h"
 #include "cmd_sema.h"
+#include "driver/paths.h"
 #include "target.h"
 
 #include <stdio.h>
@@ -18,15 +20,74 @@ int cmd_unimplemented(Session *s) {
     return 2;
 }
 
+/* Load the selected target preset or file.  With no --target the host
+   configuration is used; a named preset resolves in the toolchain's targets
+   directory and a value containing '/' is a user file (Q158). */
+static int target_cfg_load(const Options *o, TargetCfg *tcfg) {
+    Paths paths;
+    bool have_paths;
+    SrcMap *sm;
+    Diags *d;
+    TargetCfg loaded;
+    bool ok;
+
+    if (!o->target) {
+        tcfg_host(tcfg);
+        return 0;
+    }
+    have_paths = paths_find(o->argv0, &paths);
+    sm = srcmap_new();
+    d = diags_new(sm);
+    (void)srcmap_add(sm, "<command line>", "", 0);
+    memset(&loaded, 0, sizeof loaded);
+    ok = target_load(have_paths ? &paths : NULL, o->target, &loaded, d);
+    if (!ok) {
+        diags_print(d, o->json ? stdout : stderr, o->json);
+        diags_free(d);
+        srcmap_free(sm);
+        if (have_paths)
+            paths_free(&paths);
+        return 2;
+    }
+    diags_free(d);
+    srcmap_free(sm);
+    if (have_paths)
+        paths_free(&paths);
+    *tcfg = loaded;
+    return 0;
+}
+
+static int target_cfg_set(TargetCfg *tcfg, const char *key, const char *val) {
+    if (!val)
+        return 0;
+    if (tcfg_set(tcfg, key, val) != 0) {
+        fprintf(stderr, "safec: error: invalid %s '%s'\n", key, val);
+        target_free(tcfg);
+        return 2;
+    }
+    return 0;
+}
+
 /* `debug` and `test_mode` are fields of the hashed text, and `--ptr-bits`
    is the one option that can be unhonourable; every command that checks or
    compiles goes through this one construction so the hash is the same. */
 int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
-    tcfg_host(tcfg);
+    if (target_cfg_load(o, tcfg) != 0)
+        return 2;
     tcfg->debug = !o->release;
     if (o->freestanding)
         tcfg->hosted = false;
     tcfg->test_mode = o->test_mode;
+    if (target_cfg_set(tcfg, "gc-binding", o->gc_binding) != 0)
+        return 2;
+    if (target_cfg_set(tcfg, "thread-binding", o->thread_binding) != 0)
+        return 2;
+    if (target_cfg_set(tcfg, "os-binding", o->os_binding) != 0)
+        return 2;
+    if (target_cfg_set(tcfg, "math-binding", o->math_binding) != 0)
+        return 2;
+    if (target_cfg_set(tcfg, "simd", o->simd_mode) != 0)
+        return 2;
     for (size_t i = 0; i < o->ntarget_keys; i++) {
         const char *arg = o->target_keys[i];
         const char *eq = arg ? strchr(arg, '=') : NULL;
@@ -56,6 +117,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
     if (o->ptr_bits) {
         if (tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {
             fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            target_free(tcfg);
             return 2;
         }
         /* The pointer width decides the width of usize/isize on every ABI the
@@ -67,6 +129,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
            the setters. */
         if (tcfg_set(tcfg, "usize-bits", o->ptr_bits) != 0) {
             fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            target_free(tcfg);
             return 2;
         }
     }

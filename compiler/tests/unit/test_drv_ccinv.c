@@ -74,7 +74,7 @@ static void compile_basic(void) {
     const char *incs[] = { "/u1", "/rt/inc", "/u2" };
     const char *ccf[] = { "-O2" };
     const char *want[] = {
-        "opt-cc", "-std=c99", "-Wall", "-Wextra", "-pedantic", "-Werror",
+        "opt-cc", "-std=c99", "-Wno-unknown-pragmas", "-Wall", "-Wextra", "-pedantic", "-Werror",
         "-ffp-contract=off",
         "-I", "/u1", "-I", "/rt/inc", "-I", "/u2",
         "-O2", "-g", "-DFOO=1", "-fno-strict-aliasing", "-g1",
@@ -118,22 +118,22 @@ static void program_and_family(void) {
     SrcMap *m;
     CcInv inv;
     const char *want0[] = {
-        "/cc/path", "-std=c99", "-ffp-contract=off",
+        "/cc/path", "-std=c99", "-Wno-unknown-pragmas", "-ffp-contract=off",
         "-c", "x.c", "-o", "x.o"
     };
     const char *wante[] = {
-        "env-cc", "-std=c99", "-ffp-contract=off",
+        "env-cc", "-std=c99", "-Wno-unknown-pragmas", "-ffp-contract=off",
         "-c", "x.c", "-o", "x.o"
     };
     const char *wanto[] = {
-        "opt-cc", "-std=c99", "-ffp-contract=off",
+        "opt-cc", "-std=c99", "-Wno-unknown-pragmas", "-ffp-contract=off",
         "-c", "x.c", "-o", "x.o"
     };
     const char *wantcc[] = {
-        "cc", "-std=c99", "-c", "x.c", "-o", "x.o"
+        "cc", "-std=c99", "-Wno-unknown-pragmas", "-c", "x.c", "-o", "x.o"
     };
     const char *wantmsvc[] = {
-        "cl.exe", "-std=c99", "-c", "x.c", "-o", "x.o"
+        "cl.exe", "-std=c99", "-Wno-unknown-pragmas", "-c", "x.c", "-o", "x.o"
     };
 
     memset(&o, 0, sizeof o);
@@ -202,11 +202,11 @@ static void relaxed_modes(void) {
     SrcMap *m;
     CcInv inv;
     const char *want_contract[] = {
-        "gcc", "-std=c99", "-ffp-contract=fast",
+        "gcc", "-std=c99", "-Wno-unknown-pragmas", "-ffp-contract=fast",
         "-c", "a.c", "-o", "a.o"
     };
     const char *want_reassoc[] = {
-        "gcc", "-std=c99",
+        "gcc", "-std=c99", "-Wno-unknown-pragmas",
         "-ffp-contract=fast", "-fassociative-math",
         "-fno-signed-zeros", "-fno-trapping-math",
         "-c", "a.c", "-o", "a.o"
@@ -243,7 +243,7 @@ static void relaxed_modes(void) {
                          FPM_CONTRACT, &inv, d));
     {
         const char *want_msvc[] = {
-            "cl.exe", "-std=c99", "-c", "a.c", "-o", "a.o"
+            "cl.exe", "-std=c99", "-Wno-unknown-pragmas", "-c", "a.c", "-o", "a.o"
         };
 
         check_argv(&inv, want_msvc, sizeof want_msvc / sizeof want_msvc[0]);
@@ -348,6 +348,7 @@ static void binding_includes(void) {
                          FPM_STRICT, &inv, d));
     want[nw++] = "ccx";
     want[nw++] = "-std=c99";
+    want[nw++] = "-Wno-unknown-pragmas";
     want[nw++] = "-ffp-contract=off";
     want[nw++] = "-I"; want[nw++] = rti;
     want[nw++] = "-I"; want[nw++] = gcdir;
@@ -392,7 +393,7 @@ static void link_checks(void) {
     const char *inputs[] = { "a.o", NULL, "b.o" };
     const char *ld[] = { "-L/tmp/lib", "-lgc" };
     const char *want[] = {
-        "clang", "-std=c99", "-ffp-contract=off",
+        "clang", "-std=c99", "-Wno-unknown-pragmas", "-ffp-contract=off",
         "a.o", "b.o", "-lfoo", "libbar.a", "-L/tmp/lib", "-lgc",
         "-o", "prog"
     };

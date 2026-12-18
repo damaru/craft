@@ -14,6 +14,8 @@
 #include "base/codes.h"
 #include "base/srcmap.h"
 #include "driver/ccdrv.h"
+#include "driver/ccerr.h"
+#include "driver/ccinv.h"
 #include "driver/paths.h"
 #include "session.h"
 #include "sema/fsutil.h"
@@ -24,20 +26,6 @@
    the unit's output object is opaque to this file. */
 typedef struct UnitOut UnitOut;
 extern int unit_compile(Session *s, FileId root, UnitOut *out);
-
-typedef struct Argv {
-    char **v;
-    size_t n, cap;
-} Argv;
-
-static void arg_add(Argv *a, char *s) {
-    if (a->n + 2 > a->cap) {
-        a->cap = a->cap ? a->cap * 2 : 32;
-        a->v = xrealloc(a->v, a->cap * sizeof *a->v);
-    }
-    a->v[a->n++] = s;
-    a->v[a->n] = NULL;
-}
 
 char *build_out_dir(const Options *opt) {
     const char *d = NULL;
@@ -84,20 +72,6 @@ void build_artifact_free(BuildArtifact *a) {
     free(a->obj_path);
     free(a->strict_obj_path);
     memset(a, 0, sizeof *a);
-}
-
-static const char *cc_path(const BuildRunCtx *ctx) {
-    const char *cc = NULL;
-
-    if (ctx && ctx->cc && ctx->cc->path && *ctx->cc->path)
-        return ctx->cc->path;
-    if (ctx && ctx->opt && ctx->opt->cc && *ctx->opt->cc)
-        cc = ctx->opt->cc;
-    if (!cc || !*cc)
-        cc = getenv("SAFEC_CC");
-    if (!cc || !*cc)
-        cc = getenv("CC");
-    return cc && *cc ? cc : "cc";
 }
 
 static void skip_trivia(const char *s, size_t n, size_t *ip) {
@@ -205,46 +179,17 @@ static int source_fp_mode(const char *path) {
     return mode;
 }
 
-static void free_flags(char **v, size_t n) {
-    size_t i;
-
-    for (i = 0; i < n; i++)
-        free(v[i]);
-    free(v);
-}
-
-static void add_temp_include(Argv *a, char **owned, size_t *nown,
-                             const char *path, bool take_ownership) {
-    if (!path || !fs_exists(path)) {
-        if (take_ownership)
-            free((void *)path);
-        return;
-    }
-    if (take_ownership)
-        owned[(*nown)++] = (char *)path;
-    arg_add(a, (char *)"-I");
-    arg_add(a, (char *)path);
-}
-
 int build_run_cc_file(const BuildRunCtx *ctx, const char *c_path,
                       const char *obj_path, int fp_mode) {
     Diags *d = ctx ? ctx->diags : NULL;
+    const Options *o = ctx ? ctx->opt : NULL;
     SrcMap *own_map = NULL;
     bool own_diags = false;
-    char **uf = NULL;
-    size_t nuf = 0;
-    const char *const *fp = NULL;
-    size_t nfp = 0;
-    Argv argv;
+    CcInv inv;
     CcRun r;
     int rc = 0, st;
-    size_t i;
-    char *tmp[8];
-    size_t ntmp = 0;
-    const char *cc;
-    const Options *o = ctx ? ctx->opt : NULL;
 
-    memset(&argv, 0, sizeof argv);
+    memset(&inv, 0, sizeof inv);
     memset(&r, 0, sizeof r);
     if (!ctx || !c_path || !obj_path)
         return 2;
@@ -253,88 +198,32 @@ int build_run_cc_file(const BuildRunCtx *ctx, const char *c_path,
         d = diags_new(own_map);
         own_diags = true;
     }
-
-    if (!cc_options(ctx->cfg, o, &uf, &nuf, d)) {
+    if (!cc_inv_compile(o, ctx->cfg, ctx->cc, ctx->paths, c_path, obj_path,
+                        fp_mode, &inv, d)) {
         rc = 2;
         goto done;
     }
-    if (fp_mode == FPM_STRICT) {
-        fp = cc_fp_flags(ctx->cc, &nfp);
-    } else if (!cc_fp_relaxed(ctx->cc, fp_mode, &fp, &nfp, d)) {
-        rc = 1;
-        goto done;
-    }
-
-    cc = cc_path(ctx);
-    arg_add(&argv, (char *)cc);
-    arg_add(&argv, (char *)"-std=c99");
-    arg_add(&argv, (char *)"-Wno-unknown-pragmas");
-    if (o && o->strict_c) {
-        arg_add(&argv, (char *)"-Wall");
-        arg_add(&argv, (char *)"-Wextra");
-        arg_add(&argv, (char *)"-pedantic");
-        arg_add(&argv, (char *)"-Werror");
-    }
-    for (i = 0; i < nuf; i++)
-        arg_add(&argv, uf[i]);
-    if (o) {
-        for (i = 0; i < o->nincdirs; i++) {
-            arg_add(&argv, (char *)"-I");
-            arg_add(&argv, (char *)o->incdirs[i]);
-        }
-    }
-    if (ctx->paths && ctx->paths->rt_include)
-        add_temp_include(&argv, tmp, &ntmp, ctx->paths->rt_include, false);
-    if (ctx->paths && ctx->paths->root) {
-        char *p;
-
-        p = fs_join(ctx->paths->root, "runtime/thread/single");
-        if (ntmp < sizeof tmp / sizeof tmp[0])
-            add_temp_include(&argv, tmp, &ntmp, p, true);
-        else
-            free(p);
-        p = fs_join(ctx->paths->root, "runtime/os/posix");
-        if (ntmp < sizeof tmp / sizeof tmp[0])
-            add_temp_include(&argv, tmp, &ntmp, p, true);
-        else
-            free(p);
-        p = fs_join(ctx->paths->root, "runtime/os/stdc");
-        if (ntmp < sizeof tmp / sizeof tmp[0])
-            add_temp_include(&argv, tmp, &ntmp, p, true);
-        else
-            free(p);
-    }
-    for (i = 0; i < nfp; i++)
-        if (fp && fp[i])
-            arg_add(&argv, (char *)fp[i]);
-    arg_add(&argv, (char *)"-c");
-    arg_add(&argv, (char *)c_path);
-    arg_add(&argv, (char *)"-o");
-    arg_add(&argv, (char *)obj_path);
-
-    st = cc_run(argv.v, &r);
+    st = cc_run(inv.argv, &r);
     if (st == -1) {
         diag_add(d, SEV_ERROR, E_405, (Pos){ 0, 0 },
-                 "cannot run C compiler '%s'", cc);
+                 "cannot run C compiler '%s'",
+                 inv.argc && inv.argv && inv.argv[0] ? inv.argv[0] : "cc");
         rc = 2;
     } else if (st != 0) {
-        DiagId id = diag_add(d, SEV_ERROR, E_405, (Pos){ 0, 0 },
-                             "C compiler rejected '%s'", c_path);
+        const char *text = (r.err && r.nerr) ? r.err
+                          : (r.out && *r.out ? r.out : "");
 
-        if (r.err && r.nerr)
-            diag_note(d, id, (Pos){ 0, 0 }, "%s", r.err);
-        else if (r.out && *r.out)
-            diag_note(d, id, (Pos){ 0, 0 }, "%s", r.out);
+        (void)ccerr_report(d, text,
+                           ctx->cfg && ctx->cfg->name && *ctx->cfg->name
+                               ? ctx->cfg->name : "target",
+                           NULL, 0, c_path);
         rc = 2;
     }
+    cc_inv_free(&inv);
 
 done:
-    for (i = 0; i < ntmp; i++)
-        free(tmp[i]);
-    free(argv.v);
     free(r.out);
     free(r.err);
-    free_flags(uf, nuf);
     if (own_diags) {
         if (diags_count(d, SEV_ERROR) > 0)
             diags_print(d, (o && o->json) ? stdout : stderr, o && o->json);

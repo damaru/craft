@@ -12,6 +12,7 @@
 #include "diag.h"
 #include "driver/build.h"
 #include "driver/ccdrv.h"
+#include "driver/ccerr.h"
 #include "driver/link.h"
 #include "driver/paths.h"
 #include "driver/sumry.h"
@@ -435,108 +436,152 @@ static void print_cc(CcRun *r, int rc) {
         return;
     if (r->err && r->nerr)
         fputs(r->err, stderr);
-    if (r->out && *r->out)
-        fputs(r->out, stdout);
 }
 
-static int compile_units(const Options *o, BUnit *jobs, uint32_t n,
-                         const char *incdir, const char *archive,
-                         const char *out) {
-    const char *cc = build_cc(o);
-    size_t base = 8 + o->ncc_flags + 2 * o->nincdirs;
+static void build_cc_info_free(CcInfo *cci) {
+    if (!cci)
+        return;
+    free(cci->path);
+    free(cci->name);
+    free(cci->version);
+    memset(cci, 0, sizeof *cci);
+}
 
+static void build_cc_common(const Options *o, const CcInfo *cci,
+                            char *const *uf, size_t nuf, char **argv,
+                            size_t *kp, size_t *nfp_out) {
+    const char *const *fp = cc_fp_flags(cci, nfp_out);
+    size_t k = *kp, i;
+
+    argv[k++] = (char *)"-std=c99";
+    /* The emitted C carries #pragma STDC FP_CONTRACT OFF; GCC warns about it
+       as an unknown pragma. */
+    argv[k++] = (char *)"-Wno-unknown-pragmas";
+    argv[k++] = (char *)"-Wall";
+    argv[k++] = (char *)"-Wextra";
+    argv[k++] = (char *)"-pedantic";
+    if (o && o->strict_c)
+        argv[k++] = (char *)"-Werror";
+    for (i = 0; i < nuf; i++)
+        argv[k++] = uf[i];
+    for (i = 0; i < *nfp_out; i++)
+        if (fp && fp[i])
+            argv[k++] = (char *)fp[i];
+    *kp = k;
+}
+
+static int compile_units(const Options *o, const TargetCfg *tcfg,
+                         const CcInfo *cci, char *const *uf, size_t nuf,
+                         BUnit *jobs, uint32_t n, const char *incdir,
+                         const char *archive, const char *out, Diags *d) {
+    const char *cc = build_cc(o);
+    size_t nfp = 0;
+    size_t base;
+
+    (void)cc_fp_flags(cci, &nfp);
+    base = 20 + nuf + 2 * o->nincdirs + nfp;
     for (uint32_t u = 0; u < n; u++) {
-        size_t cap = base + 6;
+        size_t cap = base + 10;
         char **argv = xcalloc(cap, sizeof *argv);
-        size_t k = 0;
+        size_t k = 0, nf = 0, i;
         CcRun r;
         int rc;
 
         jobs[u].opath = obj_path(jobs[u].cpath);
         argv[k++] = (char *)cc;
-        argv[k++] = "-std=c11";
-        argv[k++] = "-Wall";
-        argv[k++] = "-Wextra";
-        argv[k++] = "-Wpedantic";
-        argv[k++] = "-Wno-unknown-pragmas";
-        for (size_t i = 0; i < o->ncc_flags; i++)
-            argv[k++] = (char *)o->cc_flags[i];
+        build_cc_common(o, cci, uf, nuf, argv, &k, &nf);
         /* Q65/Q67: the C compiler must find a cinclude'd header with the
            same -I directories the SafeC search used (ISS-664). */
-        for (size_t i = 0; i < o->nincdirs; i++) {
-            argv[k++] = "-I";
+        for (i = 0; i < (size_t)o->nincdirs; i++) {
+            argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];
         }
-        argv[k++] = "-I";
+        argv[k++] = (char *)"-I";
         argv[k++] = (char *)incdir;
-        argv[k++] = "-c";
+        argv[k++] = (char *)"-c";
         argv[k++] = jobs[u].cpath;
-        argv[k++] = "-o";
+        argv[k++] = (char *)"-o";
         argv[k++] = jobs[u].opath;
         argv[k] = NULL;
 
         rc = cc_run(argv, &r);
         free(argv);
-        print_cc(&r, rc);
-        free(r.out);
-        free(r.err);
-        if (rc == -1) {
-            fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+        if (rc != 0) {
+            const char *text = (r.err && r.nerr) ? r.err
+                              : (r.out && *r.out ? r.out : "");
+
+            if (d) {
+                (void)ccerr_report(d, text,
+                                   tcfg && tcfg->name && *tcfg->name
+                                       ? tcfg->name : "target",
+                                   NULL, 0, jobs[u].cpath);
+                diags_print(d, o->json ? stdout : stderr, o->json);
+            } else if (text[0]) {
+                fputs(text, stderr);
+            }
+            free(r.out);
+            free(r.err);
+            if (rc == -1)
+                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
             remove(out);
             return 2;
         }
-        if (rc != 0) {
-            remove(out);
-            return rc;
-        }
+        print_cc(&r, rc);
+        free(r.out);
+        free(r.err);
     }
 
     {
         /* --ld-flag was parsed and then ignored, so a program calling a
            foreign function the host provides (spec/examples/print.sc's
            print_i32) could not be linked at all. */
-        size_t cap = base + n + 5 + o->nld_flags;
+        size_t cap = base + n + 10 + o->nld_flags;
         char **argv = xcalloc(cap, sizeof *argv);
-        size_t k = 0;
+        size_t k = 0, nf = 0, i;
         CcRun r;
         int rc;
 
         argv[k++] = (char *)cc;
-        argv[k++] = "-std=c11";
-        argv[k++] = "-Wall";
-        argv[k++] = "-Wextra";
-        argv[k++] = "-Wpedantic";
-        argv[k++] = "-Wno-unknown-pragmas";
-        for (size_t i = 0; i < o->ncc_flags; i++)
-            argv[k++] = (char *)o->cc_flags[i];
-        for (size_t i = 0; i < o->nincdirs; i++) {
-            argv[k++] = "-I";
+        build_cc_common(o, cci, uf, nuf, argv, &k, &nf);
+        for (i = 0; i < (size_t)o->nincdirs; i++) {
+            argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];
         }
-        argv[k++] = "-I";
+        argv[k++] = (char *)"-I";
         argv[k++] = (char *)incdir;
         for (uint32_t u = 0; u < n; u++)
             argv[k++] = jobs[u].opath;
         argv[k++] = (char *)archive;
-        for (size_t i = 0; i < o->nld_flags; i++)
+        for (i = 0; i < (size_t)o->nld_flags; i++)
             argv[k++] = (char *)o->ld_flags[i];
-        argv[k++] = "-o";
+        argv[k++] = (char *)"-o";
         argv[k++] = (char *)out;
         argv[k] = NULL;
 
         rc = cc_run(argv, &r);
         free(argv);
-        print_cc(&r, rc);
-        free(r.out);
-        free(r.err);
-        if (rc == -1) {
-            fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+        if (rc != 0) {
+            const char *text = (r.err && r.nerr) ? r.err
+                              : (r.out && *r.out ? r.out : "");
+
+            if (d && text[0]) {
+                (void)ccerr_report(d, text,
+                                   tcfg && tcfg->name && *tcfg->name
+                                       ? tcfg->name : "target",
+                                   NULL, 0, NULL);
+                diags_print(d, o->json ? stdout : stderr, o->json);
+            }
+            if (rc == -1)
+                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+            free(r.out);
+            free(r.err);
             remove(out);
             return 2;
         }
-        if (rc != 0)
-            remove(out);
-        return rc;
+        print_cc(&r, rc);
+        free(r.out);
+        free(r.err);
+        return 0;
     }
 }
 
@@ -589,12 +634,16 @@ static int write_header(const Options *o, BUnit *jobs, uint32_t n,
 }
 
 static int build_multi(Sema *sema, HirUnit *main, const Options *o,
-                       const Paths *paths) {
+                       const Paths *paths, const TargetCfg *tcfg) {
     char *mainname = unit_name(o->files[0]);
     char *header_file = xmalloc(strlen(mainname) + 3);
     char *archive = NULL;
     char *incdir = NULL;
     char *out = NULL;
+    CcInfo cci;
+    bool have_cci = false;
+    char **uf = NULL;
+    size_t nuf = 0;
     /* Zeroed: `opath` is only assigned by compile_units(), which the
        --emit-c/--emit-only paths skip, and `done:` frees cpath/opath for
        every unit, so an uninitialised slot frees a stack pointer (D-C1). */
@@ -602,6 +651,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     uint32_t n = 0;
     int rc = 0;
 
+    memset(&cci, 0, sizeof cci);
     sprintf(header_file, "%s.h", mainname);
     jobs[n].u = main;
     jobs[n].name = mainname;
@@ -644,6 +694,18 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
         goto done;
     }
 
+    (void)srcmap_add(sema->map, "<command line>", "", 0);
+    if (!cc_probe(build_cc(o), &cci, sema->diags)) {
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+        rc = 2;
+        goto done;
+    }
+    have_cci = true;
+    if (!cc_options(tcfg, o, &uf, &nuf, sema->diags)) {
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+        rc = 2;
+        goto done;
+    }
     archive = rt_archive(paths, o->rt_lib);
     if (!archive) {
         fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
@@ -653,7 +715,8 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     }
     incdir = rt_include(paths);
     out = o->out && *o->out ? dup_str(o->out) : dup_str(mainname);
-    rc = compile_units(o, jobs, n, incdir, archive, out);
+    rc = compile_units(o, tcfg, &cci, uf, nuf, jobs, n, incdir, archive, out,
+                       sema->diags);
     if (rc == 0 && o->run) {
         char **pargv = xcalloc(o->nfiles + 1, sizeof *pargv);
         size_t m = 0;
@@ -667,6 +730,11 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     }
 
 done:
+    for (size_t i = 0; i < nuf; i++)
+        free(uf[i]);
+    free(uf);
+    if (have_cci)
+        build_cc_info_free(&cci);
     for (uint32_t i = 0; i < n; i++) {
         free(jobs[i].cpath);
         free(jobs[i].opath);
@@ -868,7 +936,7 @@ int cmd_build(Session *s) {
 
     for (uint32_t i = 0; i < sema->nmods; i++)
         if (user_unit(sema->mods[i]->unit, u)) {
-            rc = build_multi(sema, u, o, &paths);
+            rc = build_multi(sema, u, o, &paths, &tcfg);
             sema_free(sema);
             paths_free(&paths);
             target_free(&tcfg);
@@ -906,68 +974,106 @@ int cmd_build(Session *s) {
     {
         const char *cc = build_cc(o);
         char *name = unit_name(o->files[0]);
-        /* cc, -std, -Wall, -Wextra, -Wpedantic, -Wno-unknown-pragmas, -I
-           incdirs (2 per -I), -I, incdir, cpath, archive, --ld-flag values,
-           -o, out, NULL */
-        size_t n = 14 + o->ncc_flags + o->nld_flags + 2 * o->nincdirs;
-        char **argv = xcalloc(n, sizeof *argv);
+        CcInfo cci;
+        bool have_cci = false;
+        char **uf = NULL;
+        size_t nuf = 0, nfp = 0, i;
+        size_t n;
+        char **argv;
         CcRun r;
-        size_t k = 0;
+        size_t k = 0, nf = 0;
 
+        memset(&cci, 0, sizeof cci);
+        memset(&r, 0, sizeof r);
+        (void)cc_fp_flags(NULL, &nfp);
         out = o->out && *o->out ? dup_str(o->out) : name;
         if (out != name)
             free(name);
+        (void)srcmap_add(s->map, "<command line>", "", 0);
+        if (!cc_probe(cc, &cci, s->diags)) {
+            diags_print(s->diags, o->json ? stdout : stderr, o->json);
+            free(cpath);
+            free(out);
+            free(archive);
+            free(incdir);
+            target_free(&tcfg);
+            return 2;
+        }
+        have_cci = true;
+        if (!cc_options(&tcfg, o, &uf, &nuf, s->diags)) {
+            diags_print(s->diags, o->json ? stdout : stderr, o->json);
+            build_cc_info_free(&cci);
+            free(cpath);
+            free(out);
+            free(archive);
+            free(incdir);
+            target_free(&tcfg);
+            return 2;
+        }
+        (void)cc_fp_flags(&cci, &nfp);
+        /* cc, -std, pragma flag, optional strict flags, user flags, fp flags,
+           -I incdirs (2 per), -I incdir, cpath, archive, --ld-flag values,
+           -o, out, NULL. */
+        n = 20 + nuf + nfp + o->nld_flags + 2 * o->nincdirs;
+        argv = xcalloc(n, sizeof *argv);
         argv[k++] = (char *)cc;
-        argv[k++] = "-std=c11";
-        argv[k++] = "-Wall";
-        argv[k++] = "-Wextra";
-        argv[k++] = "-Wpedantic";
-        /* We emit `#pragma STDC FP_CONTRACT OFF` for every unit; gcc does not
-           implement it, so silence the unknown-pragma warning it produces. */
-        argv[k++] = "-Wno-unknown-pragmas";
-        for (size_t i = 0; i < o->ncc_flags; i++)
-            argv[k++] = (char *)o->cc_flags[i];
+        build_cc_common(o, &cci, uf, nuf, argv, &k, &nf);
         /* Q65/Q67: the C compiler needs the same -I directories cinclude
            searched (ISS-664). */
-        for (size_t i = 0; i < o->nincdirs; i++) {
-            argv[k++] = "-I";
+        for (i = 0; i < (size_t)o->nincdirs; i++) {
+            argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];
         }
-        argv[k++] = "-I";
+        argv[k++] = (char *)"-I";
         argv[k++] = incdir;
         argv[k++] = cpath;
         argv[k++] = archive;
         /* --ld-flag: extra objects and libraries the program needs, e.g. the
-           host function a foreign declaration names. It was parsed and then
-           ignored, so such a program could never link. */
-        for (size_t i = 0; i < o->nld_flags; i++)
+           host function a foreign declaration names. */
+        for (i = 0; i < (size_t)o->nld_flags; i++)
             argv[k++] = (char *)o->ld_flags[i];
-        argv[k++] = "-o";
+        argv[k++] = (char *)"-o";
         argv[k++] = out;
         argv[k] = NULL;
 
         rc = cc_run(argv, &r);
         free(argv);
-        if (r.err && r.nerr)
-            fputs(r.err, stderr);
-        if (r.out && *r.out)
-            fputs(r.out, stdout);
-        free(r.out);
-        free(r.err);
-        if (rc == -1) {
-            fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+        if (rc != 0) {
+            const char *text = (r.err && r.nerr) ? r.err
+                              : (r.out && *r.out ? r.out : "");
+
+            if (text[0]) {
+                (void)ccerr_report(s->diags, text,
+                                   tcfg.name && *tcfg.name ? tcfg.name
+                                                           : "target",
+                                   NULL, 0, cpath);
+                diags_print(s->diags, o->json ? stdout : stderr, o->json);
+            }
+            if (rc == -1)
+                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+            remove(out);
             rc = 2;
-        } else if (rc == 0 && o->run) {
+        } else if (o->run) {
             char **pargv = xcalloc(o->nfiles + 1, sizeof *pargv);
             size_t m = 0;
 
+            print_cc(&r, rc);
             pargv[m++] = out;
-            for (size_t i = 1; i < o->nfiles; i++)
+            for (i = 1; i < o->nfiles; i++)
                 pargv[m++] = (char *)o->files[i];
             pargv[m] = NULL;
             rc = run_program(out, pargv);
             free(pargv);
+        } else {
+            print_cc(&r, rc);
         }
+        free(r.out);
+        free(r.err);
+        for (i = 0; i < nuf; i++)
+            free(uf[i]);
+        free(uf);
+        if (have_cci)
+            build_cc_info_free(&cci);
     }
     free(cpath);
     free(out);

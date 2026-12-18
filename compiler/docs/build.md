@@ -222,8 +222,7 @@ The compiler identity, floating-point flags, `restrict` mode, SIMD mode and
 per-unit relaxed mode are part of the configuration hash compared by
 staleness.
 
-Generated C is passed to the C compiler with `-std=c99` (the current
-`build` command compiles its emitted C with `-std=c11`), `-Wno-unknown-pragmas`,
+Generated C is passed to the C compiler with `-std=c99`, `-Wno-unknown-pragmas`,
 the runtime include directory, user `-I` directories and the binding include
 directories.
 `--strict-c` adds `-Wall -Wextra -pedantic -Werror`.

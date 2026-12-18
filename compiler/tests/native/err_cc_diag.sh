@@ -47,10 +47,10 @@ rc=0
     --build-dir build diag.sc -o prog ) \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
-if [ "$rc" -eq 1 ]; then
-    pass "build exits 1 (cc rejected the generated C)"
+if [ "$rc" -eq 2 ]; then
+    pass "build exits 2 (cc rejected the generated C)"
 else
-    bad "build exited $rc, wanted 1"
+    bad "build exited $rc, wanted 2"
 fi
 
 if grep -Eq 'diag\.sc:[0-9]+:[0-9]+: (error|warning|fatal error)' "$TMP/build.err"; then
