@@ -1,0 +1,9 @@
+#include "safec_thread.h"
+#include "single.h"
+
+void **sc_task_slot(void)
+{
+    struct sc_ctl *t = sc_cur != NULL ? sc_cur : &sc_single_main;
+
+    return &t->slot;
+}
