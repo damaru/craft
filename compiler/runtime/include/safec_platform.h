@@ -1,0 +1,12 @@
+#ifndef SC_SAFEC_PLATFORM_H
+#define SC_SAFEC_PLATFORM_H
+
+#include "safec_base.h"
+
+void sc_platform_trap(const uint8_t *msg, size_t len);
+SC_NORETURN void sc_platform_abort(void);
+int sc_platform_entropy(uint8_t *buf, size_t n);
+int sc_errno_get(void);
+void sc_errno_set(int v);
+
+#endif
