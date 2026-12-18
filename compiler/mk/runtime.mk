@@ -37,15 +37,16 @@ endef
 # archives for archive NAME.  SRCS is an explicit list.  FLAGS is appended to
 # RTFLAGS (extra include or -D flags for this archive).
 define sc_rt_archive
+$(if $(strip $(2)),\
 $(foreach s,$(2),\
   $(if $(filter atomic_%.c,$(notdir $(s))),\
     $(foreach w,8 16 32 64,\
       $(eval $(call _rt_rule,$(1),$(s),$(RT_B),$(basename $(notdir $(s))).$(w),$(RTFLAGS) $(3) -DSC_W=$(w)))\
       $(eval $(call _rt_rule,$(1),$(s),$(RT_SAN),$(basename $(notdir $(s))).$(w),$(RT_SANFLAGS) $(3) -DSC_W=$(w)))),\
     $(eval $(call _rt_rule,$(1),$(s),$(RT_B),$(basename $(notdir $(s))),$(RTFLAGS) $(3)))\
-    $(eval $(call _rt_rule,$(1),$(s),$(RT_SAN),$(basename $(notdir $(s))),$(RT_SANFLAGS) $(3)))))
-$(eval $(call _rt_archive,$(RT_B)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_B)))))
-$(eval $(call _rt_archive,$(RT_SAN)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_SAN)))))
+    $(eval $(call _rt_rule,$(1),$(s),$(RT_SAN),$(basename $(notdir $(s))),$(RT_SANFLAGS) $(3)))))\
+$(eval $(call _rt_archive,$(RT_B)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_B)))))\
+$(eval $(call _rt_archive,$(RT_SAN)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_SAN))))))
 endef
 
 # Explicit per-archive source lists.
@@ -82,9 +83,27 @@ ifneq ($(strip $(RT_OS_STDC_SRC)),)
 ALL_TARGETS += $(RT_B)/libsc_os_stdc.a
 endif
 
-rt-archives: $(RT_B)/libsc_trap.a $(RT_B)/libsc_platform.a $(RT_B)/libsc_mem.a \
-             $(RT_B)/libsc_thread_single.a $(RT_B)/libsc_os_posix.a \
-             $(RT_B)/libsc_os_stdc.a
+RT_ARCHIVES :=
+ifneq ($(strip $(RT_TRAP_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_trap.a
+endif
+ifneq ($(strip $(RT_PLATFORM_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_platform.a
+endif
+ifneq ($(strip $(RT_MEM_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_mem.a
+endif
+ifneq ($(strip $(RT_THREAD_SINGLE_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_thread_single.a
+endif
+ifneq ($(strip $(RT_OS_POSIX_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_os_posix.a
+endif
+ifneq ($(strip $(RT_OS_STDC_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_os_stdc.a
+endif
+
+rt-archives: $(RT_ARCHIVES)
 
 # ---- Runtime tests ----
 
