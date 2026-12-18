@@ -109,6 +109,12 @@ endif
 
 rt-archives: $(RT_ARCHIVES)
 
+# test_drv_init runs the generated sc_program_init against the single thread
+# archive; make it a prerequisite so a clean test-unit run finds it.
+ifneq ($(strip $(RT_THREAD_SINGLE_SRC)),)
+$(B)/unit/test_drv_init: $(RT_B)/libsc_thread_single.a
+endif
+
 # ---- Runtime tests ----
 
 # Tests compile their runtime sources with sanitizers into $(B)/rt-san/ and
