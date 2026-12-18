@@ -30,7 +30,9 @@
 #include "check/regvars.h"
 #include "check/sigcache.h"
 
+#include "sema/generics.h"
 #include "sema/hir.h"
+#include "sema/reqs.h"
 #include "sema/sema.h"
 #include "sir/sir.h"
 #include "sir/tyview.h"
@@ -294,6 +296,44 @@ static void slots_emit(const SigSlots *sl, const CallInst *ci, RVar *out,
     *pos = w;
 }
 
+/* A requirement operation lowered as a direct call carries the AST NodeId of
+ * its operation declaration; source units keep requirement operations in the
+ * M4 Req table (HirDef.as.req.ops is filled only for imported interfaces), so
+ * that NodeId is not found by the unit-scope lookup `sig_of` performs.  Find
+ * the operation's HIR definition through the requirement table instead. */
+static const struct HirDef *req_op_def_of_decl(CheckCx *cx, HirId decl) {
+    GenCtx *g = cx ? cx->gen : NULL;
+    uint32_t n, i, j;
+
+    if (!g || decl == SIR_NONE || decl == 0)
+        return NULL;
+    n = req_count(g);
+    for (i = 1; i <= n; i++) {
+        const Req *r = req_get(g, (ReqId)i);
+
+        if (!r)
+            continue;
+        for (j = 0; j < r->nops; j++) {
+            const struct HirDef *d = (const struct HirDef *)r->ops[j].def;
+
+            if (d && d->ast && (HirId)d->ast->id == decl)
+                return d;
+        }
+    }
+    return NULL;
+}
+
+static const SirSig *elide_def_quiet(CheckCx *cx, const struct HirDef *def) {
+    Diags *sink = diags_new(NULL);
+    CheckCx tmp = *cx;
+    const SirSig *r;
+
+    tmp.diags = sink;
+    r = sig_elide(&tmp, def, sink);
+    diags_free(sink);
+    return r;
+}
+
 static const SirSig *callee_sig(CheckCx *cx, const SirCallee *cal) {
     const SirSig *s;
 
@@ -311,14 +351,13 @@ static const SirSig *callee_sig(CheckCx *cx, const SirCallee *cal) {
          * tables (for example a method of a test stub imported by `include`)
          * still has its HIR definition; elide it into a private sink so the
          * region pass never adds diagnostics here. */
-        Diags *sink = diags_new(NULL);
-        CheckCx tmp = *cx;
-        const SirSig *r;
+        return elide_def_quiet(cx, cal->def);
+    }
+    {
+        const struct HirDef *op = req_op_def_of_decl(cx, cal->decl);
 
-        tmp.diags = sink;
-        r = sig_elide(&tmp, cal->def, sink);
-        diags_free(sink);
-        return r;
+        if (op)
+            return elide_def_quiet(cx, op);
     }
     return NULL;
 }
