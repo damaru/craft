@@ -16,7 +16,7 @@ fn borrow decl=9364 at=9:255 entry=B0 locals=3 args=0 blocks=1 points=10 flags=-
   local _2 - : ref(_, i32) flags=temp,copy
   global g0 C : i32 const decl=9348 at=9:178
   global g1 D : i32 const decl=9352 at=9:196
-  loan l0 shared flavor=user place=g0 reserve=- activate=- @9:300#9373
+  loan l0 shared flavor=user place=g0 reserve=P3 activate=P3 @9:300#9373
   block B0 first=P0
     P0: storage-live _0 @9:255#9364
     P1: storage-live _1 @9:286#9369

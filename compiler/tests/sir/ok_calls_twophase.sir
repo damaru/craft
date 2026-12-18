@@ -66,7 +66,7 @@ fn slot_get_mut decl=9416 at=9:519 entry=B0 locals=5 args=2 blocks=1 points=14 f
   local _2 k : i32 flags=arg,copy
   local _3 s : mut(_, Slot) flags=var,excl-view
   local _4 - : mut(_, i32) flags=temp,excl-view
-  loan l0 mut flavor=user place=_3.*.0 reserve=- activate=- @9:614#9435
+  loan l0 mut flavor=user place=_3.*.0 reserve=P6 activate=P6 @9:614#9435
   block B0 first=P0
     P0: storage-live _0 @9:519#9416
     P1: storage-live _1 @9:535#9417
@@ -102,8 +102,8 @@ fn recv_twophase decl=9476 at=9:846 entry=B0 locals=5 args=0 blocks=3 points=17 
   local _2 - : mut(_, S) flags=temp,excl-view
   local _3 - : i32 flags=temp,copy
   local _4 - : ref(_, S) flags=temp,copy
-  loan l0 mut-2phase flavor=recv place=_1 reserve=- activate=- @9:905#9488
-  loan l1 shared flavor=recv place=_1 reserve=- activate=- @9:912#9491
+  loan l0 mut-2phase flavor=recv place=_1 reserve=P4 activate=P9 @9:905#9488
+  loan l1 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:912#9491
   block B0 first=P0
     P0: storage-live _0 @9:846#9476
     P1: storage-live _1 @9:882#9481
@@ -136,9 +136,9 @@ fn index_twophase decl=9499 at=9:941 entry=B0 locals=9 args=0 blocks=4 points=29
   local _6 - : mut(_, Slot) flags=temp,excl-view
   local _7 - : i32 flags=temp,copy
   local _8 - : ref(_, Slot) flags=temp,copy
-  loan l0 shared flavor=recv place=_1 reserve=- activate=- @9:1014#9515
-  loan l1 mut-2phase flavor=index place=_1 reserve=- activate=- @9:1007#0
-  loan l2 shared flavor=index place=_1 reserve=- activate=- @9:1035#9519
+  loan l0 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:1014#9515
+  loan l1 mut-2phase flavor=index place=_1 reserve=P11 activate=P12 @9:1007#0
+  loan l2 shared flavor=index place=_1 reserve=P21 activate=P21 @9:1035#9519
   block B0 first=P0
     P0: storage-live _0 @9:941#9499
     P1: storage-live _1 @9:978#9504

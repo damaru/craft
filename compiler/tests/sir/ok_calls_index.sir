@@ -34,7 +34,7 @@ fn box_get_ref decl=9383 at=9:442 entry=B0 locals=4 args=2 blocks=1 points=11 fl
   local _1 self : ref(_, Box) flags=arg,copy
   local _2 k : i32 flags=arg,copy
   local _3 - : ref(_, i32) flags=temp,copy
-  loan l0 shared flavor=user place=_1.*.0 reserve=- activate=- @9:506#9395
+  loan l0 shared flavor=user place=_1.*.0 reserve=P4 activate=P4 @9:506#9395
   block B0 first=P0
     P0: storage-live _0 @9:442#9383
     P1: storage-live _1 @9:457#9384
@@ -97,8 +97,8 @@ fn read_local decl=9466 at=9:875 entry=B0 locals=7 args=0 blocks=3 points=22 fla
   local _4 - : ref(_, Box) flags=temp,copy
   local _5 - : i32 flags=temp,copy
   local _6 - : ref(_, Box) flags=temp,copy
-  loan l0 shared flavor=index place=_1 reserve=- activate=- @9:957#9485
-  loan l1 shared flavor=index place=_1 reserve=- activate=- @9:979#9492
+  loan l0 shared flavor=index place=_1 reserve=P6 activate=P6 @9:957#9485
+  loan l1 shared flavor=index place=_1 reserve=P13 activate=P13 @9:979#9492
   block B0 first=P0
     P0: storage-live _0 @9:875#9466
     P1: storage-live _1 @9:908#9471
@@ -134,8 +134,8 @@ fn write_local decl=9496 at=9:987 entry=B0 locals=7 args=0 blocks=5 points=23 fl
   local _4 - : i32 flags=temp,copy
   local _5 - : i32 flags=temp,copy
   local _6 - : ref(_, Box) flags=temp,copy
-  loan l0 mut-2phase flavor=index place=_1 reserve=- activate=- @9:1048#0
-  loan l1 shared flavor=index place=_1 reserve=- activate=- @9:1078#9516
+  loan l0 mut-2phase flavor=index place=_1 reserve=P4 activate=P9 @9:1048#0
+  loan l1 shared flavor=index place=_1 reserve=P15 activate=P15 @9:1078#9516
   block B0 first=P0
     P0: storage-live _0 @9:987#9496
     P1: storage-live _1 @9:1021#9501

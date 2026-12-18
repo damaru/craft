@@ -10,10 +10,10 @@ fn builtins decl=9348 at=9:181 entry=B0 locals=10 args=0 blocks=6 points=34 flag
   local _7 o : Option(i32) flags=var,copy
   local _8 t : Option(i32) flags=copy
   local _9 - : mut(_, Option(i32)) flags=temp,excl-view
-  loan l0 mut flavor=user place=_1 reserve=- activate=- @9:253#9365
-  loan l1 mut flavor=user place=_2 reserve=- activate=- @9:257#9367
-  loan l2 mut flavor=user place=_1 reserve=- activate=- @9:291#9377
-  loan l3 mut flavor=user place=_7 reserve=- activate=- @9:372#9402
+  loan l0 mut flavor=user place=_1 reserve=P6 activate=P6 @9:253#9365
+  loan l1 mut flavor=user place=_2 reserve=P8 activate=P8 @9:257#9367
+  loan l2 mut flavor=user place=_1 reserve=P14 activate=P14 @9:291#9377
+  loan l3 mut flavor=user place=_7 reserve=P21 activate=P21 @9:372#9402
   block B0 first=P0
     P0: storage-live _0 @9:181#9348
     P1: storage-live _1 @9:212#9353
