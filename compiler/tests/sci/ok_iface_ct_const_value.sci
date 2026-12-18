@@ -19,3 +19,10 @@
   (hidden-export LIMIT const (sig (prim i32)) (cname "__safec_ct_ecee511d13385209_LIMIT"))
   (hidden-export BIG const (sig (prim u64)) (cname "__safec_ct_5c7a001496b685c8_BIG"))
 )
+(@cexports
+  (cexport pick ctfn "sc_U23ok_iface_ct_const_valueU2scF4pick" pub)
+  (cexport wide ctfn "sc_U23ok_iface_ct_const_valueU2scF4wide" pub)
+  (cexport PICK const "__safec_ct_aac7ac7ba75f039f_PICK" hidden)
+  (cexport LIMIT const "__safec_ct_ecee511d13385209_LIMIT" hidden)
+  (cexport BIG const "__safec_ct_5c7a001496b685c8_BIG" hidden)
+)

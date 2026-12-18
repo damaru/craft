@@ -27,6 +27,9 @@ struct Sema;
    configuration or dependency changed, and E200 for an unresolved import.
    Returns NULL when an error was reported or MAIN_PATH cannot be read. */
 BuildPlan *build_plan_new(struct Sema *s, const char *main_path);
+/* A plan over interfaces named directly on a link command line (no source
+   closure); the link checks read the same accessors. */
+BuildPlan *build_plan_from_ifaces(const char *const *paths, size_t n);
 void build_plan_free(BuildPlan *p);
 
 size_t build_plan_count(const BuildPlan *p);

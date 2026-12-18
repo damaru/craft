@@ -624,6 +624,38 @@ BuildPlan *build_plan_new(Sema *s, const char *main_path) {
     return p;
 }
 
+/* A check-only plan over interfaces given directly to `link`: one node per
+   `.sci` path, named by its source spelling so a diagnostic names the unit. */
+BuildPlan *build_plan_from_ifaces(const char *const *paths, size_t n) {
+    BuildPlan *p;
+    size_t i;
+
+    p = xcalloc(1, sizeof *p);
+    p->arena = arena_new();
+    for (i = 0; i < n; i++) {
+        const char *f = paths ? paths[i] : NULL;
+        PlanNode *node;
+        char *src, *stem;
+
+        if (!f || !*f || plan_find(p, f))
+            continue;
+        node = plan_add_node(p, f);
+        node->iface_path = dup_arena(p->arena, f);
+        src = to_src_path(f);
+        node->src_path = dup_arena(p->arena, src ? src : f);
+        node->rel = dup_arena(p->arena, src ? src : f);
+        free(src);
+        stem = stem_of(node->rel);
+        node->name = dup_arena(p->arena, stem);
+        free(stem);
+        node->has_source = false;
+        node->state = BUILD_UNIT_CURRENT;
+        node->dfs_state = 2;
+        plan_add_order(p, node);
+    }
+    return p;
+}
+
 void build_plan_free(BuildPlan *p) {
     size_t i;
 

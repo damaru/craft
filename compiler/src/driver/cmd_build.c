@@ -14,6 +14,7 @@
 #include "driver/ccdrv.h"
 #include "driver/link.h"
 #include "driver/paths.h"
+#include "driver/sumry.h"
 #include "driver/report.h"
 #include "target.h"
 #include "driver/target.h"
@@ -826,6 +827,7 @@ int cmd_build(Session *s) {
     so.nembed_allow = (uint32_t)o->nembed_allow;
     so.embed_max = o->embed_max;
     so.tcfg = &tcfg;
+    sci_m6_register();
     sema = sema_new(&so);
     (void)srcmap_add(sema->map, "<command line>", "", 0);
     (void)prelude_load(sema);

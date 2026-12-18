@@ -15,3 +15,9 @@
   (hidden-export Int alias (sig (prim i32)) (cname "__safec_ct_5b00a8e2a8bf7017_Int"))
   (hidden-export Count alias (sig (name "ok_iface_private_alias.sc" Int)) (cname "__safec_ct_beceeb306b690abf_Count"))
 )
+(@cexports
+  (cexport make_int fn "sc_U22ok_iface_private_aliasU2scF8make_int" pub)
+  (cexport add fn "sc_U22ok_iface_private_aliasU2scF3add" pub)
+  (cexport Int alias "__safec_ct_5b00a8e2a8bf7017_Int" hidden)
+  (cexport Count alias "__safec_ct_beceeb306b690abf_Count" hidden)
+)

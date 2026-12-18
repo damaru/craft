@@ -12,3 +12,6 @@
   (hidden main fn)
   (satisfy (req (ref "core.sc" Drop)) (args (name "ok_dropck_sci_dump.sc" Box (name "ok_dropck_sci_dump.sc" T))) (generics (tparam T)) (may-dangle 1))
 )
+(@cexports
+  (cexport main fn "main")
+)

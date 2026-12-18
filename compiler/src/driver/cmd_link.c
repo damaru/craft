@@ -211,7 +211,7 @@ static int compile_c_to_obj(Sema *sema, const Options *o, const TargetCfg *cfg,
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         free(r.out);
         free(r.err);
-        return 1;
+        return 2;
     }
     free(r.out);
     free(r.err);
@@ -254,6 +254,8 @@ int cmd_link(Session *s) {
     Options lopt;
     const char **extra_inc = NULL;
     char *rt_root = NULL;
+    const char **sci_paths = NULL;
+    size_t nsci = 0, capsci = 0;
 
     if (!o || !o->nfiles) {
         fputs("safec: error: link: no input file\n", stderr);
@@ -306,7 +308,7 @@ int cmd_link(Session *s) {
     sema = sema_new(&so);
     (void)srcmap_add(sema->map, "<command line>", "", 0);
     (void)prelude_load(sema);
-    (void)sci_fnsum_register();
+    sci_m6_register();
 
     lopt = *o;
     rt_root = paths.root ? fs_join(paths.root, "runtime") : NULL;
@@ -393,6 +395,11 @@ int cmd_link(Session *s) {
         } else if (ends_with(f, ".sci")) {
             Summary *sum = NULL;
 
+            if (nsci == capsci) {
+                capsci = capsci ? capsci * 2 : 8;
+                sci_paths = xrealloc(sci_paths, capsci * sizeof *sci_paths);
+            }
+            sci_paths[nsci++] = f;
             if (!summary_from_iface(sema, sarena, f, &sum, sema->diags)) {
                 diags_print(sema->diags, o->json ? stdout : stderr, o->json);
                 rc = 1;
@@ -427,6 +434,34 @@ int cmd_link(Session *s) {
     }
 
     (void)link_set_compute((const Summary *const *)sums, nsums, "main", &tcfg, &set);
+
+    {
+        BuildPlan *check_tmp = NULL;
+        const BuildPlan *check_plan = plan;
+
+        if (!check_plan && nsci > 0) {
+            check_tmp = build_plan_from_ifaces(sci_paths, nsci);
+            check_plan = check_tmp;
+        }
+        if (check_plan) {
+            LinkCtx lc;
+
+            memset(&lc, 0, sizeof lc);
+            lc.plan = check_plan;
+            lc.cfg = &tcfg;
+            lc.set = &set;
+            lc.d = sema->diags;
+            rc = link_checks_run(&lc);
+            if (rc != 0) {
+                diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+                if (check_tmp)
+                    build_plan_free(check_tmp);
+                goto done;
+            }
+        }
+        if (check_tmp)
+            build_plan_free(check_tmp);
+    }
 
     out_dir = link_out_dir(o);
     if (fs_mkdirs(out_dir) != 0) {
@@ -501,7 +536,6 @@ int cmd_link(Session *s) {
     }
     if (st != 0) {
         Sb b;
-        int lrc;
 
         sb_init(&b);
         if (run.err && *run.err)
@@ -514,19 +548,22 @@ int cmd_link(Session *s) {
         size_t tl = strlen(target_label(&tcfg));
         target = xmalloc(tl + 1);
         memcpy(target, target_label(&tcfg), tl + 1);
-        lrc = ldmsg_report(sema->diags, sb_str(&b), target);
+        (void)ldmsg_report(sema->diags, sb_str(&b), target);
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         sb_free(&b);
         free(run.out);
         free(run.err);
         remove(out);
-        rc = lrc ? 1 : 1;
+        rc = 2;
         goto done;
     }
     free(run.out);
     free(run.err);
 
 done:
+    if (init_c && !(o && (o->keep_c || o->emit_c)))
+        remove(init_c);
+    free(sci_paths);
     free(extra_inc);
     free(rt_root);
     free(init_c);
