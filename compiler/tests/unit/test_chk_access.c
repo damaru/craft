@@ -586,6 +586,127 @@ static void test_static_rules(void) {
     fxa_free(&t);
 }
 
+/* ---- Q124 guard loan liveness ---- */
+
+static int run_guard_flow(AFx *t, SirBody *b, SirLoan l) {
+    LoanFlow lf;
+    RegionCx rcx;
+    Bits *ins, *act;
+    uint32_t i;
+
+    ins = arena_alloc(t->f.a, (size_t)b->nblocks * sizeof *ins);
+    act = arena_alloc(t->f.a, (size_t)b->nblocks * sizeof *act);
+    for (i = 0; i < b->nblocks; i++) {
+        ins[i] = *bits_new(t->f.a, b->nloans);
+        act[i] = *bits_new(t->f.a, b->nloans);
+        bits_set(&ins[i], l);           /* over-approximate like loanscope */
+    }
+    memset(&lf, 0, sizeof lf);
+    lf.in_scope_entry = ins;
+    lf.active_entry = act;
+    memset(&rcx, 0, sizeof rcx);
+    return conflict_run(&t->cx, b, &rcx, &lf);
+}
+
+static void test_guard_loan_liveness(void) {
+    AFx t;
+    SirBody *b;
+    SirLocal x, y, bnd, tt;
+    SirBlock b0, b1, b2, b3;
+    SirStmt s;
+    SirTerm tm;
+    SirLoan l;
+    SirCase cs[1];
+    int rc;
+
+    /* The guard binding local `bnd` is used only during the guard; the arm
+     * body overwrites it before the scrutinee is moved. */
+    fxa_init(&t);
+    b = HB_body(&t.f, "guard_ok");
+    x = HB_local(&t.f, b, t.f.t_i32, "x", LF_VAR);
+    y = HB_local(&t.f, b, t.f.t_i32, "y", LF_VAR);
+    bnd = HB_local(&t.f, b, t.f.t_i32, "bnd", LF_VAR);
+    tt = HB_local(&t.f, b, t.f.t_i32, "t", LF_VAR);
+    b0 = HB_block(b);
+    b1 = HB_block(b);
+    b2 = HB_block(b);
+    b3 = HB_block(b);
+    b->entry = b0;
+    l = HB_loan(&t.f, b, SB_SHARED, LV_GUARD, false, HB_place(&t.f, b, x));
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, bnd),
+                     HB_rv_ref(&t.f, t.f.t_i32, SB_SHARED,
+                               HB_place(&t.f, b, x), l), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b0, s);
+    tm = HB_goto(&t.f, b1);
+    term_pos(&t, &tm);
+    HB_term(b, b0, tm);
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, tt),
+                     HB_rv_use(&t.f, t.f.t_i32, HB_op_copy(&t.f, b, bnd)), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b1, s);
+    cs[0].value = 1;
+    cs[0].target = b2;
+    tm = HB_switch(&t.f, HB_op_const(t.f.t_bool), cs, 1, b3,
+                   SW_IF, SIR_NONE, SIR_NONE, SIR_NONE);
+    term_pos(&t, &tm);
+    HB_term(b, b1, tm);
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, bnd),
+                     HB_rv_use(&t.f, t.f.t_i32, HB_op_const(t.f.t_i32)), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b2, s);
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, y),
+                     HB_rv_use(&t.f, t.f.t_i32, HB_op_move(&t.f, b, x)), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b2, s);
+    tm = HB_return(&t.f);
+    term_pos(&t, &tm);
+    HB_term(b, b2, tm);
+    tm = HB_return(&t.f);
+    term_pos(&t, &tm);
+    HB_term(b, b3, tm);
+    HB_finish(b);
+    rc = run_guard_flow(&t, b, l);
+    CHECK_EQ_INT(rc, 0);
+    fxa_free(&t);
+
+    /* While the guard binding is still live, moving the scrutinee conflicts
+     * with the shared guard loan. */
+    fxa_init(&t);
+    b = HB_body(&t.f, "guard_conflict");
+    x = HB_local(&t.f, b, t.f.t_i32, "x", LF_VAR);
+    y = HB_local(&t.f, b, t.f.t_i32, "y", LF_VAR);
+    bnd = HB_local(&t.f, b, t.f.t_i32, "bnd", LF_VAR);
+    tt = HB_local(&t.f, b, t.f.t_i32, "t", LF_VAR);
+    b0 = HB_block(b);
+    b1 = HB_block(b);
+    b->entry = b0;
+    l = HB_loan(&t.f, b, SB_SHARED, LV_GUARD, false, HB_place(&t.f, b, x));
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, bnd),
+                     HB_rv_ref(&t.f, t.f.t_i32, SB_SHARED,
+                               HB_place(&t.f, b, x), l), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b0, s);
+    tm = HB_goto(&t.f, b1);
+    term_pos(&t, &tm);
+    HB_term(b, b0, tm);
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, y),
+                     HB_rv_use(&t.f, t.f.t_i32, HB_op_move(&t.f, b, x)), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b1, s);
+    s = HB_st_assign(&t.f, HB_place(&t.f, b, tt),
+                     HB_rv_use(&t.f, t.f.t_i32, HB_op_copy(&t.f, b, bnd)), 0);
+    st_pos(&t, &s);
+    HB_stmt(b, b1, s);
+    tm = HB_return(&t.f);
+    term_pos(&t, &tm);
+    HB_term(b, b1, tm);
+    HB_finish(b);
+    rc = run_guard_flow(&t, b, l);
+    CHECK_EQ_INT(rc, 1);
+    fxa_free(&t);
+}
+
 /* ---- Q155 derived borrow (Deref guard) and null contexts ---- */
 
 static void test_guard_and_empty(void) {
@@ -654,6 +775,7 @@ int main(void) {
     test_disjoint_fields();
     test_two_phase_activation();
     test_static_rules();
+    test_guard_loan_liveness();
     test_guard_and_empty();
     TEST_MAIN_END();
 }

@@ -33,6 +33,7 @@
 
 #include "base/codes.h"
 #include "intern.h"
+#include "liveness.h"
 #include "sir/bits.h"
 #include "sir/tyview.h"
 
@@ -845,6 +846,82 @@ static void cf_note_term_write(ConflictCtx *ctx, const SirTerm *t) {
     cf_note_write_origin(ctx, &t->u.call.dest, &t->org);
 }
 
+/* ---- Q124 guard loans ----
+ *
+ * A by-value match guard binds a non-Copy part as an `RV_REF SB_SHARED`
+ * loan of flavor LV_GUARD stored into the by-value binding local (SI-071:
+ * the local has the value type, so region inference allocates no slot
+ * variable for it and `loanscope.c` treats the loan as live at every
+ * point).  The guard borrow is only the read-only view the guard sees until
+ * the guard finishes or the arm body re-binds the local; the builder
+ * enforces the Q124 read-only rule in the guard blocks, and here the loan's
+ * live points are bounded by the use-liveness of its binding local so the
+ * guard borrow does not conflict with the arm body's bindings and moves. */
+
+static SirLocal *cf_guard_locals(const SirBody *b, bool *any_out) {
+    SirLocal *gl;
+    uint32_t blk;
+
+    if (any_out)
+        *any_out = false;
+    if (!b || b->nloans == 0 || !b->loans)
+        return NULL;
+    gl = (SirLocal *)xmalloc((size_t)b->nloans * sizeof *gl);
+    for (uint32_t l = 0; l < b->nloans; l++)
+        gl[l] = SIR_NONE;
+    for (blk = 0; blk < b->nblocks; blk++) {
+        const SirBlockData *bd = &b->blocks[blk];
+        uint32_t si;
+
+        for (si = 0; si < bd->nstmt; si++) {
+            const SirStmt *s = &bd->stmt[si];
+            const SirRvalue *rv;
+
+            if (s->kind != ST_ASSIGN)
+                continue;
+            rv = &s->u.assign.rv;
+            if (rv->kind != RV_REF || rv->loan == SIR_NONE ||
+                rv->loan >= b->nloans)
+                continue;
+            if (b->loans[rv->loan].flavor != (uint8_t)LV_GUARD)
+                continue;
+            if (s->u.assign.dst.base == (uint8_t)PB_LOCAL &&
+                s->u.assign.dst.id != SIR_NONE &&
+                s->u.assign.dst.id < b->nlocals &&
+                (s->u.assign.dst.proj == NULL ||
+                 s->u.assign.dst.nproj == 0)) {
+                gl[rv->loan] = s->u.assign.dst.id;
+                if (any_out)
+                    *any_out = true;
+            }
+        }
+    }
+    return gl;
+}
+
+static void cf_filter_guard(const SirBody *b, const SirLocal *gl,
+                            const Live *live, Bits *scope, Bits *active,
+                            SirPt pt) {
+    uint32_t l;
+
+    if (!b || !gl || !live || pt == SIR_NONE || !scope)
+        return;
+    for (l = bits_next(scope, 0); l < scope->n; l = bits_next(scope, l + 1)) {
+        SirLocal local;
+
+        if (l >= b->nloans)
+            continue;
+        local = gl[l];
+        if (local == SIR_NONE)
+            continue;
+        if (live_use_at(live, pt, local))
+            continue;
+        bits_clear(scope, l);
+        if (active)
+            bits_clear(active, l);
+    }
+}
+
 /* ---- entry point ---- */
 
 int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
@@ -855,6 +932,8 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
     Bits *scope = NULL, *active = NULL;
     Bits **init_in = NULL;
     Bits *cur_init = NULL;
+    SirLocal *guard_locals = NULL;
+    Live *guard_live = NULL;
     AccessList list;
     bool use_flow;
     uint32_t bi;
@@ -891,6 +970,13 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
     init_in = cf_init_in(b, scratch, NULL);
     cur_init = bits_new(scratch, b->nlocals * 2u);
     ctx.write_counts = cf_write_counts(b, scratch);
+    {
+        bool any_guard = false;
+
+        guard_locals = cf_guard_locals(b, &any_guard);
+        if (any_guard)
+            guard_live = live_compute(b);
+    }
     if (b->nlocals) {
         ctx.init_origin_set = (uint8_t *)base_calloc_n(b->nlocals, 1,
                                                        "conflict init origins");
@@ -923,6 +1009,9 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
             cf_init_bits(scope, NULL);
             cf_init_bits(active, NULL);
         }
+        if (use_flow && guard_live)
+            cf_filter_guard(b, guard_locals, guard_live, scope, active,
+                            bd->first);
         for (si = 0; si < bd->nstmt; si++) {
             const SirStmt *s = &bd->stmt[si];
             bool in_unsafe;
@@ -945,6 +1034,9 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
             if (use_flow) {
                 access_apply_stmt_loans(b, s, scope, active);
                 cf_filter(rcx, ctx.loan_var, scope, active, next_pt);
+                if (guard_live)
+                    cf_filter_guard(b, guard_locals, guard_live, scope,
+                                    active, next_pt);
             }
         }
         {
@@ -970,6 +1062,7 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
     free(ctx.init_origin_set);
     free(ctx.init_origin_pos);
     free(ctx.init_origin_hir);
+    free(guard_locals);
     free(ctx.seen);
     return ctx.errs;
 }
