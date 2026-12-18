@@ -8,6 +8,7 @@
 #include "rt.h"
 
 #include "safec_platform.h"
+#include "safec_trap.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -126,6 +127,11 @@ static void child_abort_only(void)
     sc_platform_abort();
 }
 
+static void child_trap_routine(void)
+{
+    sc_trap("x.sc", 1, 2, SC_TRAP_UNREACHABLE);
+}
+
 static void test_platform_trap(void)
 {
     Capture c;
@@ -152,6 +158,18 @@ static void test_platform_trap(void)
     CHECK_EQ_INT(c.sig, SIGABRT);
     CHECK_EQ_U64(c.len, sizeof g_line - 1u);
     CHECK_EQ_MEM(c.buf, g_line, sizeof g_line - 1u);
+
+    /* A trap routine must call the trap hook first and the abort hook next;
+       calling abort first or returning would fail the status check. */
+    run_child(child_trap_routine, &c);
+    CHECK(c.signaled);
+    CHECK_EQ_INT(c.sig, SIGABRT);
+    {
+        static const char want[] = "x.sc:1:2: trap: unreachable\n";
+
+        CHECK_EQ_U64(c.len, sizeof want - 1u);
+        CHECK_EQ_MEM(c.buf, want, sizeof want - 1u);
+    }
 }
 
 static void test_platform_abort(void)

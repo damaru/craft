@@ -235,7 +235,7 @@ BEGIN {
     }
 
     if (out ~ /^[ \t]*#/) {
-        if (out ~ /^[ \t]*#[ \t]*define[ \t]/) {
+        if (out ~ /^[ \t]*#[ \t]*define[ \t]*/) {
             rest = out
             sub(/^[ \t]*#[ \t]*define[ \t]+/, "", rest)
             if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/))
@@ -244,9 +244,9 @@ BEGIN {
                 printf "%s:%d: malformed #define\n", FILENAME, NR > "/dev/stderr"
                 fail = 1
             }
-        } else if (out ~ /^[ \t]*#[ \t]*include[ \t]/) {
+        } else if (out ~ /^[ \t]*#[ \t]*include[ \t]*/) {
             rest = out
-            sub(/^[ \t]*#[ \t]*include[ \t]+/, "", rest)
+            sub(/^[ \t]*#[ \t]*include[ \t]*/, "", rest)
             if (rest ~ /^<stddef\.h>/ || rest ~ /^<stdint\.h>/) {
                 # allowed
             } else if (rest ~ /^"[^"]*safec_[A-Za-z0-9_]+\.h"/) {

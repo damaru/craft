@@ -8,6 +8,10 @@ RTFLAGS := -std=c99 -Wall -Wextra -pedantic -Werror -O2 -g
 RT_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all
 RT_SANFLAGS := $(RTFLAGS) $(RT_SANITIZE)
 RT_INC := -Iruntime/include
+# -fno-tree-loop-distribute-patterns is a GCC flag; probe it so the freestanding
+# mem functions build under compilers that reject it (D13: where supported).
+RT_LOOP_DISTRIB := $(shell printf 'int sc_rt_probe;\n' | $(CC) -std=c99 -fno-tree-loop-distribute-patterns -fsyntax-only -x c - >/dev/null 2>&1 && printf '%s' -fno-tree-loop-distribute-patterns)
+RT_MEM_FLAGS := -fno-builtin $(RT_LOOP_DISTRIB)
 RT_B := $(B)/rt
 RT_SAN := $(B)/rt-san
 
@@ -59,7 +63,7 @@ RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c)
 
 $(call sc_rt_archive,trap,$(RT_TRAP_SRC),)
 $(call sc_rt_archive,platform,$(RT_PLATFORM_SRC),)
-$(call sc_rt_archive,mem,$(RT_MEM_SRC),-fno-builtin -fno-tree-loop-distribute-patterns)
+$(call sc_rt_archive,mem,$(RT_MEM_SRC),$(RT_MEM_FLAGS))
 $(call sc_rt_archive,thread_single,$(RT_THREAD_SINGLE_SRC),-Iruntime/thread/single)
 $(call sc_rt_archive,os_posix,$(RT_OS_POSIX_SRC),-D_GNU_SOURCE -Iruntime/os/posix -Iruntime/thread/single)
 $(call sc_rt_archive,os_stdc,$(RT_OS_STDC_SRC),-Iruntime/os/stdc -Iruntime/thread/single)
@@ -168,7 +172,7 @@ test-rt-core: $(RT_CORE_BINS)
 	done; \
 	if [ -z "$(ONLY)" ] && [ -f tests/runtime/hdrcheck.sh ]; then \
 	  printf 'RUN  hdrcheck\n'; \
-	  if sh tests/runtime/hdrcheck.sh; then printf 'PASS hdrcheck\n'; else printf 'FAIL hdrcheck\n'; rc=1; fi; \
+	  if CC="$(CC)" sh tests/runtime/hdrcheck.sh; then printf 'PASS hdrcheck\n'; else printf 'FAIL hdrcheck\n'; rc=1; fi; \
 	fi; \
 	exit $$rc
 

@@ -39,9 +39,10 @@ sanitizer archive `$(B)/rt-san/libsc_NAME.a`, with objects in
 sanitizer flags because generated programs link them; only `tests/runtime/`
 uses the `rt-san` builds.
 
-Each function lives in its own `.c` file so a static archive pulls in only the
-objects a program references.  The link step assembles archives in the order
-thread, GC, OS, math, trap, platform, mem.
+Each public entry point lives in its own `.c` file so a static archive pulls in
+only the objects a program references; the trap archive's shared, allocation-free
+formatting helpers live together in `runtime/trap/trapfmt.c`.  The link step
+assembles archives in the order thread, GC, OS, math, trap, platform, mem.
 
 ### Atomic templates
 
@@ -63,9 +64,11 @@ compiled once.  `SC_W` is defined only for these template objects.
 Every runtime object also sees `-Iruntime/include`.  The third argument of
 `sc_rt_archive` appends archive-specific flags:
 
-- `mem`: `-fno-builtin -fno-tree-loop-distribute-patterns`, so the optimiser
-  cannot turn the freestanding `memcpy`, `memmove`, `memset` and `memcmp`
-  implementations into calls to themselves;
+- `mem`: `-fno-builtin` and, when the C compiler accepts it (probed by a
+  syntax-only test, since GCC has it and Clang rejects it),
+  `-fno-tree-loop-distribute-patterns`, so the optimiser cannot turn the
+  freestanding `memcpy`, `memmove`, `memset` and `memcmp` implementations into
+  calls to themselves;
 - `os_posix`: `-D_GNU_SOURCE -Iruntime/os/posix -Iruntime/thread/single`;
 - `os_stdc`: `-Iruntime/os/stdc -Iruntime/thread/single`;
 - `thread_single`: `-Iruntime/thread/single`.
@@ -108,6 +111,12 @@ int  sc_platform_entropy(uint8_t *buf, size_t n);   /* optional */
   uses it only when the target file selects `entropy = hook`, and a missing
   definition is a link error (E406).
 
+The same header declares the C `errno` shim `int sc_errno_get(void)` and
+`void sc_errno_set(int)` (`spec/language.md` §13.4, `spec/lib/error.md`):
+`errno` is a macro and cannot be named from SafeC, so `std/error` reaches it
+through these two functions, implemented in `runtime/platform/` beside the
+hook objects (one function per object).
+
 The hosted defaults live in `runtime/platform/` — one object per function,
 `fwrite` of the bytes to `stderr`, then `abort()` — and are linked whenever a
 program contains a trap site.  On a freestanding target the program or board
@@ -119,9 +128,13 @@ The trap formatting routines in `runtime/trap/` compose the line
 (`FILE:LINE:COL: trap: KIND`, bounds as `index I out of range for length N`,
 explicit messages escaped as `\xNN` and truncated after 1024 bytes with `...`)
 into a bounded local buffer and then call `sc_platform_trap` and
-`sc_platform_abort`.  The archive also provides `sc_trap_stub(family, fn)` for
-the `none` stubs (`FN: trap: binding not selected: FAMILY`) and
-`sc_trap_deadlock(what)` for the `single` thread binding.
+`sc_platform_abort`; the dynamic text of the startup, stub and deadlock forms
+is escaped and truncated the same way.  The archive also provides
+`sc_trap_startup(binding, reason)` (`startup: BINDING binding init failed:
+REASON`), `sc_trap_stub(family, fn)` for the `none` stubs
+(`FN: trap: binding not selected: FAMILY`) and `sc_trap_deadlock(what)`
+(`deadlock: WHAT would block forever (single thread binding)`) for the `single`
+thread binding.
 
 ### Test capture
 
@@ -183,9 +196,9 @@ Public headers are `runtime/include/safec_base.h`, `safec_platform.h`,
    the sizes, capability macros and ABI constants of the binding; include it
    from the public `runtime/include/safec_<area>.h`.  Do not put platform
    headers in either header.
-3. **Write the sources.** One function per `.c` file, one object per file.
-   Put shared non-binding helpers in explicitly named source files, not in an
-   implicit `common/` fold.  Any width-templated atomic source must be named
+3. **Write the sources.** One public entry point per `.c` file, one object per
+   file.  Put shared non-binding helpers in explicitly named source files, not
+   in an implicit `common/` fold.  Any width-templated atomic source must be named
    `atomic_*.c` and use `SC_W`.  Define the binding's ABI marker object
    (`sc_<area>_abi_1`) in its own source; an OS binding also references
    `sc_thread_abi_1` so a mismatched pairing fails at link (E406).
@@ -195,8 +208,10 @@ Public headers are `runtime/include/safec_base.h`, `safec_platform.h`,
 
    ```make
    RT_FOO_SRC := $(wildcard runtime/foo/bar/*.c) runtime/foo/common/util.c
+   ifneq ($(strip $(RT_FOO_SRC)),)
    $(call sc_rt_archive,foo_bar,$(RT_FOO_SRC),-Iruntime/foo/bar)
    ALL_TARGETS += $(B)/rt/libsc_foo_bar.a
+   endif
    ```
 
    Do not edit `compiler/Makefile` and do not redefine `test-rt`.  If the

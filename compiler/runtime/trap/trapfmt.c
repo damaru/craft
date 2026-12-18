@@ -40,6 +40,53 @@ static uint8_t hex_digit(unsigned v)
     return digits[v & 0x0fu];
 }
 
+size_t trapfmt_esc(uint8_t *dst, size_t cap, const uint8_t *src, size_t n)
+{
+    size_t o = 0, i, k, limit;
+
+    if (!src)
+        n = 0;
+    limit = n < 1024u ? n : 1024u;
+    for (i = 0; i < limit; i++) {
+        uint8_t c = src[i];
+
+        if (is_control(c)) {
+            uint8_t out[4];
+
+            out[0] = (uint8_t)'\\';
+            out[1] = (uint8_t)'x';
+            out[2] = hex_digit(c >> 4);
+            out[3] = hex_digit(c);
+            for (k = 0; k < 4u; k++) {
+                if (o < cap)
+                    dst[o++] = out[k];
+            }
+        } else if (o < cap) {
+            dst[o++] = c;
+        }
+    }
+    if (n > 1024u) {
+        static const char dots[] = "...";
+
+        for (k = 0; k < 3u; k++) {
+            if (o < cap)
+                dst[o++] = (uint8_t)dots[k];
+        }
+    }
+    return o;
+}
+
+size_t trapfmt_esc_str(uint8_t *dst, size_t cap, const char *s)
+{
+    size_t n = 0;
+
+    if (!s)
+        return 0;
+    while (s[n] != '\0')
+        n++;
+    return trapfmt_esc(dst, cap, (const uint8_t *)s, n);
+}
+
 size_t trapfmt_u64(uint8_t *buf, size_t cap, uint64_t v)
 {
     uint8_t tmp[24];
@@ -86,7 +133,7 @@ size_t trapfmt_line(uint8_t *buf, size_t cap, const char *file, unsigned line,
 {
     TrapWriter w;
     uint8_t num[24];
-    size_t n, i, limit;
+    size_t n;
 
     w.buf = buf;
     w.cap = cap;
@@ -102,21 +149,7 @@ size_t trapfmt_line(uint8_t *buf, size_t cap, const char *file, unsigned line,
     tw_puts(&w, text ? text : "");
     if (msg != NULL) {
         tw_puts(&w, ": ");
-        limit = msglen < 1024u ? msglen : 1024u;
-        for (i = 0; i < limit; i++) {
-            uint8_t c = msg[i];
-
-            if (is_control(c)) {
-                tw_putc(&w, (uint8_t)'\\');
-                tw_putc(&w, (uint8_t)'x');
-                tw_putc(&w, hex_digit(c >> 4));
-                tw_putc(&w, hex_digit(c));
-            } else {
-                tw_putc(&w, c);
-            }
-        }
-        if (msglen > 1024u)
-            tw_puts(&w, "...");
+        w.n += trapfmt_esc(w.buf + w.n, w.cap - w.n, msg, msglen);
     }
     tw_putc(&w, (uint8_t)'\n');
     if (w.n < w.cap)
