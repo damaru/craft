@@ -38,12 +38,18 @@ typed HIR (M2-M4) --sir_build_fn--> SirBody (raw: unconditional drops)
    regions_run   region vars, liveness, constraints, solve, loan scope
    conflict_run  access vs loans, escape/universal checks, E001/E003/E010/E014/E017
    unsafe_run    E400 E401 E407
-   sendsync_run  E304 (IN_TASK_START, top-level const)
+   sendsync_run  E304 (IN_TASK_START captures and task result)
    gcroots_run   E012 E013 E320
    registered    passes added with check_register_pass (none in M5)
    facts_build   BodyFacts for M7
    (dump_sir / explain_drops / facts_dump)
 ```
+
+After all bodies of a unit are checked, `unit_checks` runs the unit-level
+obligations: every non-foreign top-level `const` must have a `Sync` type
+(E304), and every satisfaction's bound function is compared with the
+elided requirement-operation signature (E300, Q154) through M4's
+`sat_pairs`.
 
 The driver's `borrowck` Stage row runs after M4's `generics` row, so the
 requirement tables, generics context and Send/Sync hook are installed. One
@@ -53,7 +59,8 @@ through the upvar types. Ownership errors do not stop the borrow pass (a
 single body can report E001 and E002 together); build errors do. Duplicate
 E002 diagnostics for one `(local, move site)` pair are suppressed.
 
-`check_unit` fills a `SirUnit` (top-level bodies plus their `BodyFacts`).
+`check_unit` fills a `SirUnit` (top-level bodies plus their `BodyFacts`)
+and then runs `unit_checks`.
 `DK_TEST` bodies are built and checked only when `HirUnit.test_mode` is set.
 `sir_build_body` lowers one body without the borrow passes (build, verify,
 `moves_run`, `elab_run`; diagnostics suppressed) for imported generic bodies
@@ -243,8 +250,11 @@ An origin (`SirOrigin`) carries `{ pos, hir, hexpr, defer, edge }`: the
 source position, the M1 `NodeId` of the HIR node's `ast`, the `HirExpr *`
 itself (synthetic M3 nodes share a `NodeId`, so `hexpr` is kept), the defer
 copy id (`SIR_NONE` outside a copied `defer` body), and the exit-edge kind
-for a statement inserted on an edge. Every statement and terminator also has
-an `in_unsafe` bit, set inside `unsafe { ... }`.
+for a statement inserted on an edge. Every statement and terminator also
+carries the `SF_UNSAFE` bit in its flags, set inside `unsafe { ... }`; the
+builder also emits
+`ST_UNSAFE_BEGIN`/`ST_UNSAFE_END` markers, and the checker treats the marker
+range as unsafe as well (so hand-built SIR and builder SIR behave alike).
 
 Overwriting assignment (Q43): for a needs-drop destination, the old value is
 dropped after the new one is evaluated and before the store. The builder
@@ -342,7 +352,7 @@ The rows (`IntrinId`; `IN_COUNT` is the final sentinel) are:
 | row | flags | source builtin |
 |---|---|---|
 | `IN_FREE` | `IF_FREES` | `free(p)` |
-| `IN_DROP` | — | `drop(x)` |
+| `IN_DROP` | `IF_FREES` | `drop(x)` |
 | `IN_SWAP` | — | `swap(a, b)` |
 | `IN_REPLACE` | — | `replace(dst, v)` |
 | `IN_TAKE` | — | `take(dst)` |
@@ -356,7 +366,7 @@ The rows (`IntrinId`; `IN_COUNT` is the final sentinel) are:
 | `IN_GC_NEW` | `IF_ALLOCS` | `gc.new(v)` |
 | `IN_GC_ZEROED` | `IF_ALLOCS` | `gc.zeroed(T)` |
 | `IN_GC_TRY_NEW` | `IF_ALLOCS` | `gc.try_new(v)` |
-| `IN_GC_FROM_BOX` | — | `gc.from_box(p)` |
+| `IN_GC_FROM_BOX` | `IF_ALLOCS \| IF_FREES` | `gc.from_box(p)` |
 | `IN_VOLATILE_READ` | `IF_UNSAFE` | `volatile_read(p)` |
 | `IN_VOLATILE_WRITE` | `IF_UNSAFE` | `volatile_write(p, v)` |
 | `IN_GET_UNCHECKED` | `IF_UNSAFE` | `get_unchecked(s, i)` |
@@ -375,10 +385,9 @@ The rows (`IntrinId`; `IN_COUNT` is the final sentinel) are:
 | `IN_VEC_LOAD_UNCHECKED` | `IF_UNSAFE` | M3 unchecked `vec` load (Q202) |
 | `IN_VEC_STORE_UNCHECKED` | `IF_UNSAFE` | M3 unchecked `vec` store (Q202) |
 
-The prelude's allocation forms `try_box`, `try_box_zeroed` and `unbox` map
-to this table as well when present as rows (`IN_TRY_BOX`, `IN_TRY_BOX_ZEROED`,
-`IN_UNBOX`); a builtin with no row cannot be an intrinsic call. The prelude
-names map through `intrin_by_name`: `Task.join -> IN_TASK_JOIN`,
+A builtin with no row cannot be an intrinsic call; the prelude's
+`try_box`, `try_box_zeroed` and `unbox` have no intrinsic rows in M5. The
+prelude names map through `intrin_by_name`: `Task.join -> IN_TASK_JOIN`,
 `Task.cancel -> IN_TASK_CANCEL`, `sleep -> IN_SLEEP`,
 `checkpoint -> IN_CHECKPOINT`, and the `gc` associated functions to their
 `IN_GC_*` rows. `intrin_name` is what the dump prints.
@@ -490,9 +499,10 @@ provenance. The `implicit_drop` lint (default `note`) reports
 After elaboration, every `ST_DROP` in the body is unconditional: the place
 is `Owned` there on every path (I1). `ST_DROP` is of a whole place; M6
 expands the glue (own `Drop` satisfaction, then fields in reverse
-declaration order, arrays in reverse index order; Q41/Q137). A `ST_DROP`,
-`ST_FREE` and `RV_BOX` of a GC-carrying type carry `traced = 1` so M6 picks
-the traced allocation/release (I3). In a generic body an abstract `T` is
+declaration order, arrays in reverse index order; Q41/Q137). An `RV_BOX`
+whose pointee is GC-carrying carries `traced = 1`; `ST_DROP` and `ST_FREE`
+have no traced bit, and M6 derives the traced release/drop from the type
+(`TyView.gc_carrying`, I3). In a generic body an abstract `T` is
 assumed to need a drop; M6 elides the drop when the instantiated type needs
 none (I2).
 
@@ -528,8 +538,9 @@ GC roots (§11.4):
 - An arena `alloc`/`alloc_slice` of a needs-drop type is E320, of a
   GC-carrying type E013.
 - `free` of a `gc` value (or of a non-`own`/`ref`/`mut`/`ptr`) is E012.
-- `box`/`box_zeroed` of a GC-carrying type and the matching `free`/drop are
-  marked `traced` in SIR (I3).
+- `box`/`box_zeroed` of a GC-carrying type sets `RV_BOX.traced = 1`; the
+  matching `free`/drop have no traced bit in SIR, and M6 derives the traced
+  release from `TyView.gc_carrying` (I3).
 
 Send/Sync (concurrency §3):
 
@@ -538,7 +549,7 @@ Send/Sync (concurrency §3):
 - At every `IN_TASK_START` call every moved value and every captured borrow
   and the task result are checked; a violation is E304 naming the value,
   its type and the missing requirement. A top-level `const` must be `Sync`
-  (E304).
+  (E304, checked by `unit_checks`).
 - `FEV_MUT_LOAN` is emitted for every Mut loan, including closure captures
   and `IN_TASK_START` captures (C.3a rule 2).
 
@@ -964,8 +975,9 @@ header, the roots assigned or Mut-loaned anywhere in the loop body and step.
 - **I2.** In a generic body an abstract `T` needs a drop; M6 elides drops of
   locals whose instantiated type needs none (`drop(x)` of such a value is a
   no-op move, §13.1).
-- **I3.** `RV_BOX`, `ST_DROP` and `ST_FREE` of a GC-carrying owner carry
-  `traced = 1`.
+- **I3.** `RV_BOX` of a GC-carrying pointee carries `traced = 1`;
+  `ST_DROP` and `ST_FREE` carry no traced bit, so M6 derives the traced
+  release/drop from the declared type (`TyView.gc_carrying`).
 - **I4.** `ST_DROP` is of a whole place; M6 expands the glue (own `Drop`,
   then fields in reverse declaration order, arrays in reverse index order,
   Q41/Q137).
@@ -1003,5 +1015,5 @@ header, the roots assigned or Mut-loaned anywhere in the loop body and step.
   `check_register_pass` and the `borrowck` SemaPlugin are explicit calls at
   session init.
 - **D10. Abstract `T` holds no local borrow.** A type parameter has no
-  body-local region occurrence; recorded and explained in "Region
-  inference" below.
+  body-local region occurrence; recorded and explained in the "D10" section
+  of "Region inference" above.

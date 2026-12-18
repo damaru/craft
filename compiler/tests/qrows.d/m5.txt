@@ -1,0 +1,44 @@
+# Q rows due at M5 (plan requirement 27 and requirement 34).
+#
+# Every row named in the M5 plan's Requirement 27 is declared due at M5.  A
+# row an earlier milestone already declared keeps that earlier due date (qcheck
+# takes the earliest declaration): Q86 is M2's and Q154 is M4's in m2.txt and
+# m4.txt, while the M5 suites carry the `// q:` tags for all of them.
+Q36 due M5
+Q37 due M5
+Q41 due M5
+Q42 due M5
+Q43 due M5
+Q75 due M5
+Q76 due M5
+Q77 due M5
+Q78 due M5
+Q79 due M5
+Q81 due M5
+Q82 due M5
+Q84 due M5
+Q86 due M5
+Q122 due M5
+Q124 due M5
+Q133 due M5
+Q137 due M5
+Q140 due M5
+Q143 due M5
+Q149 due M5
+Q154 due M5
+Q155 due M5
+# Requirement 32/34: Held(a, T) is M5's borrow-checker row (e55).
+Q205 due M5
+
+# Rows only observable later.  Q57 (Send/Sync) is covered for top-level
+# `const` and closure values in the M5 tests, but the end-to-end task and
+# scope forms that exercise its capture/result checks are M9's; the parked
+# tests/borrow/*.pending cases carry `// skip: needs M9`.
+Q57 due M9
+# Requirement 34: the vec and target_features rows belong to M3 and M6; M5's
+# unsafe-boundary tests carry their `// q:` tags (Q202, Q204).
+Q202 due M3
+Q204 due M6
+
+# No n/a waivers are needed for this milestone: every Q row named in the M5
+# plan is observable by the M5 conformance or unit suites.

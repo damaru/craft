@@ -1186,3 +1186,1229 @@ Reading implemented:
 Also recorded: fixtures for the `map.sc` check (D05) and the transparent
 alias test (D13) are in `tests/scripts/ok_map_check.sh` and
 `tests/generics/ok_alias_hashmap.sc`.
+
+## SI-070. Defer-copy expression origins lacked the exit-edge kind (ISS-406; Q79)
+
+Status: decided 2026-12-17
+
+Spec: `spec/borrow-checker.md` §10.3 (Q79: a diagnostic inside a copied
+`defer` body is reported once, at the `defer`, naming the exit edge);
+`compiler/docs/sir.md` "Origins" (`SirOrigin.defer` copy id and `edge` exit
+kind).
+
+Reading implemented: the M5a builder stamped the exit-edge kind on the
+exit-sequence statements of a copy (`ST_STORAGE_DEAD`, scope drops) but
+ordinary expressions inside the copied `defer` body had `edge == 0`. The
+b16 diagnostic workaround therefore said only "on the exit edge" for those
+expressions. b50 propagates the edge kind into the copy through
+`Bld.exit_edge` (`build_core.c`, `build_scope.c`), so every statement and
+terminator in a copied `defer` body carries the exit-edge kind (including
+nested defer copies on the same edge). `own_diag.c` again names the exact
+edge (`return`, `try`, `break`, `continue`, `goto`, `fall`). Affected SIR
+goldens `tests/sir/ok_defer_lifo.sir`, `ok_defer_nested.sir`,
+`ok_defer_err.sir` and the `.drops` goldens `ok_defer_lifo_drops.drops`,
+`ok_defer_err_drops.drops` were refreshed; the changes are only the added
+`/eN` suffix.
+
+## SI-071. Guard read-only rule enforcement point (ISS-406; Q124, SI-066)
+
+Status: decided 2026-12-17 (with an open M3/TyView cleanup)
+
+Spec: `spec/borrow-checker.md` §10.2 (Q124): a guard sees each by-value
+binding only as a shared borrow of the corresponding scrutinee part; a guard
+may not move, `free` or `drop` any binding or the scrutinee (**E002**) and
+may not form `^` on them (**E001**).
+
+Reading implemented: M3 types a pattern binding once, by value, for the arm
+and the guard, and `TyView` has no borrow-type constructor, so the M5a
+`build_pat.c` `BA_SHARED` fallback cannot give the guard binding a
+`ref(_, T)` local type; the guard view is an `RV_REF SB_SHARED` with loan
+flavor `LV_GUARD` stored into the by-value local. The ownership dataflow
+therefore saw a normal move of that local and did not reject `eat(v)` in a
+guard. b50 enforces the Q124 rule in `src/sir/build_match.c`: after lowering
+a guard (and before the arm body is lowered), the guard blocks are scanned
+for moves, `free`, `drop`, `consume` and exclusive borrows (`SB_MUT` /
+`SB_MUT_2PHASE`) of the guard binding locals or the scrutinee root, emitting
+**E002** for move/free/drop/consume and **E001** for `^`. The fixtures
+`tests/ownership/err_guard_move_binding.sc` and
+`err_guard_excl_scrutinee.sc` assert the exact codes and lines;
+`ok_match_guard.sc` covers the accepted guard shapes (including the
+short-circuit guard fixed in SI-072).
+
+Open: `^v` on an immutable pattern binding is rejected by M3 as **E003**
+("cannot exclusively borrow an immutable place") before SIR, whereas Q124
+names **E001**; `^o` on a mutable scrutinee reaches SIR and is E001. A
+complete fix would let M3 type a guard binding as `ref(_, T)` (and add a
+borrow-type constructor to `TyView`), after which the ordinary borrow rules
+would handle both E002 and E001 without a builder-side scan. Until then the
+builder check is the single enforcement point.
+
+## SI-072. Short-circuit expression right operand temporaries at the join (ISS-406; Q140)
+
+Status: decided 2026-12-17
+
+Spec: `spec/language.md` §7.5 (Q140: temporaries have a statement/condition
+scope and are dropped before the branch/join); `compiler/docs/sir.md`
+"Points and numbering"/"Terminators"; `sir_verify` storage-state invariant.
+
+Reading implemented: `build_agg.c`'s `agg_logic_into` lowered the right
+operand of `a && b` / `a || b` in a branch block but left temporaries it
+created in the enclosing scope. A comparison temp was therefore
+`StorageLive` only on the right-operand edge and `StorageDead` only after
+the join, so `sir_verify` rejected the body (`inconsistent storage state at
+block entry`, `storage-dead of local ... that is not live`). This was the
+root cause of the E399 builder-verification failures for short-circuit
+conditions in guards (e.g. `Option.Some(v) if c && v.x > 0` and the same in
+struct-pattern guards). b50 pushes a `BS_COND_TEMP` scope around the right
+operand and pops it before the `GOTO` to the join, so its temporaries are
+live and dead on that branch only. No golden changed; `ok_match_guard.sc`
+now exercises this shape and builds/verifies.
+
+## SI-073. E012 cannot be reached from a `.sc` fixture (ISS-406; §10.3)
+
+Status: open (M3/M5 boundary)
+
+Spec: `spec/borrow-checker.md` §10.3: `free` of a non-`own` value is
+**E012**; `spec/language.md` §13.1 gives `free(p)` the parameter type
+`own(T)`.
+
+Reading implemented: M3's builtin typing of `free` rejects a non-`own`
+argument with **E300** ("builtin 'free' expects an own(T) pointer") before
+the borrow pass runs, so a conformance fixture cannot observe E012 through
+`safec --check`. E012 is covered by the ownership unit tests
+(`test_moves_impl.c`, `test_chk_moves.c`, hand SIR with `ST_FREE`/`IN_FREE`
+on a `gc` or non-own local). Conformance fixtures cover the reachable
+`free`/`drop` cases: move-after-free, double free, drop-after-move, and the
+Q124 guard cases.
+
+Open: either M3 should accept a wider `free` parameter type and let the
+borrow checker classify E012, or the spec should say E012 is reachable only
+through generic/FFI or hand SIR. This is an M3/M5 boundary decision, not a
+change made by M5b.
+
+## SI-074. M3 pattern checker rejects by-value binding of `own` fields (ISS-406; Q124, SI-066)
+
+Status: open (M3 gap)
+
+Spec: `spec/borrow-checker.md` §10.2 (Q124/SI-066): a by-value struct
+destructure or `match s` moves non-`Copy` payloads, including `own` fields,
+into fresh bindings; only a type satisfying `Drop` may not be destructured.
+
+Reading implemented: M3's `pat_check.c` rejects a pattern binder whose
+scrutinee part has type `own(T)` with **E300** "cannot match an owned value;
+match &x or ^x". Consequently the b39 SI-066 conformance fixtures use
+`pragma(no_copy)` struct fields (which are move-only but not `TY_OWN`) for
+the accepted whole-struct destructure and for the Drop-type E002; a struct
+whose fields are directly `own(T)` cannot be destructured by value through
+`.sc`. The builder and ownership pass do implement the SI-066 part moves
+(`SOF_DESTRUCT`, `ST_CONSUME`, `DROP_UNBOUND`) and are exercised by the
+`pragma(no_copy)` fixtures and hand SIR unit tests.
+
+Open: M3 should permit a by-value binder for an `own(T)` part in a
+by-value struct/variant destructure or `match` (and still reject binding a
+`Drop` type by value with E002 in the borrow pass), so SI-066's `own`-field
+case can be tested end to end.
+
+## SI-075. M5b review notes: invariants, codes, and pre-existing failures (ISS-406)
+
+Status: decided 2026-12-17
+
+Spec: `spec/borrow-checker.md` §10.1-§10.7, §10.12; plan "Handoff to M6"
+(I1-I7).
+
+Reading implemented and verified:
+
+- Ownership lattice and joins: `own_join` 4x4 table and move-site
+  provenance are covered by `tests/unit/test_chk_own.c`; move transfer,
+  loop fixed point, reassignment, E002/E012 cases by
+  `tests/unit/test_chk_moves.c`; drop elaboration, deletion, critical-edge
+  splitting, implicit entry edges, renumbering and post-elaboration
+  `sir_verify` by `tests/unit/test_chk_elab.c`.
+- Q82/Q137 elaboration and `--explain-drops`: ownership fixtures under
+  `tests/ownership/` (44 tests, 17 `.drops` goldens) pass; inserted drops appear as `DROP_INSERTED`, `implicit_drop`
+  notes are emitted, and `explain_drops` prints the documented format.
+- Invariants after `check_fn`: **I1** every surviving `ST_DROP` is of an
+  `Owned` local (unreachable blocks are vacuous); **I5** trap/diverging
+  calls have no successors and no drop points; **I7** elaboration calls
+  `sir_number` and `sir_verify`; the targeted suites (`ownership`, `flow`,
+  `match`, `exhaust`, `sir`) pass 140/140.
+- `make -C compiler hdrcheck`, `make -C compiler test-unit -j8` and the
+  targeted conformance run pass.
+
+Pre-existing, unrelated full-conformance failures recorded (not addressed
+by M5b; mostly M5a builder verification E399 and M4 generic-body debt):
+`aggregates/ok_array`, `builtins/ok_from_int`,
+`demand/ok_array_len_type`, `demand/ok_const_init_out_of_order`,
+`demand/ok_expr_width_reentrant`, `generics/ok_add_constraint`,
+`generics/ok_for_iterator_next`, `generics/ok_generic_construct`,
+`generics/ok_index_constraint_has`, `generics/ok_index_generic_types`,
+`generics/ok_inst_no_typeof`, `generics/ok_iterator_next`,
+`generics/ok_methods_generic_type`, `generics/ok_out_two_improve`,
+`generics/ok_qualified_op`, `generics/ok_qualified_op_user_requirement`,
+`generics/ok_sat_method_lifetime`, `generics/ok_smoke_generic_fn`,
+`generics/ok_unqualified_req_op`, `goldens/ok_aggregates_ok_array`,
+`meta/g_meta_strings`, `meta/ok_g_fields_of`, `meta/ok_g_include_via_I`,
+`meta/ok_g_include_via_rel`, `meta/ok_g_params_of`,
+`meta/ok_g_variants_of`, `methods/ok_str_result`,
+`quote/g_foreach_hand`, `quote/g_foreach`, `scripts/ok_map_check`,
+`stdlib/ok_std_user_error`, `typeof/ok_local_const_array_len`,
+`types/ok_rec_adt_indirect`. Full suite: 1259 passed, 33 failed.
+
+## SI-076. Loan region mapping is the destination local's slot-0 variable (ISS-430; §10.6, §10.12)
+
+Status: decided 2026-12-17 (with an open destination-shape assumption)
+
+Spec: `spec/borrow-checker.md` §10.6, §10.12 phase 4;
+`compiler/docs/sir.md` "Region inference" item 7.
+
+Reading implemented: `RegionCx` has no per-loan map. `loanscope.c` recovers
+the region of a loan `l` by finding the `ST_ASSIGN` whose rvalue is
+`RV_REF` with `rv->loan == l` and taking the slot-0 region variable of its
+destination place's root local (`build_lvar`, `loan_region_var`,
+`dst_place_var`). `slot0_var` maps a static first slot to variable 0 and a
+named lifetime slot to its universal variable (`1 + id`); an elided slot
+uses `local_var0[local]`. This matches every builder-produced borrow:
+`build_borrow.c`, `build_call.c`, `build_closure.c`, `build_for.c`,
+`build_defer.c` and `build_pat.c` all assign `RV_REF` into a fresh borrow
+temporary or binding local whose first canonical slot is the loan's region.
+
+Assumptions / gaps:
+
+- The mapping takes slot 0 of the root local and ignores place projections.
+  If a future builder assigns an `RV_REF` directly into a field or another
+  slot of an aggregate local (slot index > 0), the loan would be mapped to
+  the wrong region. Today no builder does so; a per-loan `RVar` table in
+  `RegionCx` would remove the assumption.
+- An `RV_REF` whose destination local has no region slot (notably a
+  by-value guard binding in `build_pat.c`, SI-071, whose loan is
+  `LV_GUARD`) maps to `SIR_NONE`; `region_has` then treats the loan as in
+  scope at every point (conservative). This is compatible with Q124's guard
+  rule but is not region-precise.
+- The lookup is linear in the number of blocks and statements per loan;
+  `build_lvar` is O(statements) once per `loanflow_compute`, while
+  `loan_region_var` inside `loan_in_scope` re-scans the body on every
+  query. Fine for the unit-sized bodies of M5; e33's stress test should
+  measure it.
+
+## SI-077. Loan points and immediate-loan activation (ISS-430; §10.4, §10.12)
+
+Status: decided 2026-12-17
+
+Spec: `spec/borrow-checker.md` §10.4, §10.12 phase 4; Q81;
+`compiler/docs/sir.md` "Region inference" item 7 and "Terminators".
+
+Reading implemented: `loanflow_compute` first resets `reserve`/`activate`
+to `SIR_NONE` and fills them from the final `sir_number` numbering:
+
+- `reserve` is the `RV_REF` statement's own point (`block.first + si`, the
+  state before the statement executes);
+- a two-phase loan (`SB_MUT_2PHASE` or `two_phase != 0`) gets `activate` at
+  the `TM_CALL` terminator whose `activate[]` first lists it
+  (`block.first + nstmt`); a reserved loan never activated keeps
+  `activate == SIR_NONE`;
+- an immediate loan has `activate == reserve`, i.e. both at its creating
+  `RV_REF` statement point.
+
+The flow sets a loan's in-scope bit after its `RV_REF` statement, sets the
+active bit immediately for a non-two-phase loan, and sets it at the call
+terminator for a two-phase loan (only if still in scope). A block entry
+state is the state before the block's first point executes;
+`loan_in_scope(rcx, lf, l, pt)` therefore reports whether the loan is in
+scope *before* point `pt` executes.
+
+Consequences: an immediate Mut loan's `FEV_MUT_LOAN` event and its
+`activate` point are the creating statement point, consistent with
+`facts.c`'s event scan; a two-phase loan's event is the call terminator as
+Design requires. `loan_in_scope` replays only in-scope (not active) bits, so
+e15 must consult `LoanFlow.active_entry` or replay activation itself when
+it needs "is this reserved/activated loan active at `pt`"; there is no
+public `loan_active_at` API yet.
+
+## SI-078. Loan flow is a may-analysis with entry-only bitsets (ISS-430; §10.4, §10.12)
+
+Status: decided 2026-12-17 (with an e15 interface note)
+
+Spec: `spec/borrow-checker.md` §10.4, §10.12 phase 4;
+`compiler/docs/sir.md` "Region inference" item 7.
+
+Reading implemented: the forward dataflow over loan bitsets joins block
+entries with bitwise OR, so a loan is in scope at a point if some path from
+its creation that stays inside its solved region reaches the point without
+being killed. A `PJ_DEREF`-prefixed assignment to a prefix of the loan's
+place kills the loan and clears its active bit. The result is filtered by
+the solved region value at every statement successor point and at each
+successor's first point. This is what accepts
+`r = &a; use(r); r = &b; ^a; use(r)` and makes a loan escaping across a
+loop back-edge live on the back-edge path.
+
+Notes:
+
+- `LoanFlow` stores only the block-entry `in_scope_entry` and
+  `active_entry` bitsets. `loan_in_scope` replays a single loan through
+  one block; there is no per-point query for the active bit and no API that
+  returns the in-scope set at a point. e15 may use the entry bitsets plus
+  replay or add a helper; e12/e21 may need the same.
+- Union at joins is deliberately a may-analysis; conflict checks must treat
+  "in scope on any path" as a conflict candidate, and diagnostics name the
+  path/provenance rather than an intersection.
+
+## SI-079. `region_explain` is a greedy first-cause walk, not a proof chain (ISS-430; §10.5, §10.12)
+
+Status: decided 2026-12-17
+
+Spec: `spec/borrow-checker.md` §10.5, §10.12 phase 3;
+`compiler/docs/sir.md` "Region inference" item 9.
+
+Reading implemented: `region_explain(rcx, var, elem, id, diags)` walks
+`RegionCx.cons` backwards from `var`, taking at each step the first
+constraint (in recorded constraint order) whose `longer` is the current
+variable, whose `shorter` already contains `elem` in the final solved
+`val`, and whose `shorter` has not been visited. It stops at the variable
+that has no such incoming constraint and prints the notes from that seed
+outwards with each constraint's `reason` and source point, plus a seed note
+(live local/point, universal lifetime/end marker, or `static`).
+
+Limitations, accepted for M5 diagnostics:
+
+- The walk is greedy and does not search for a shortest or unique chain.
+  With multiple incoming constraints or a cycle it can reach a variable
+  that still has an explanation but whose alternate incoming path was
+  already visited; that variable is then described as a seed. The chain is
+  therefore a valid derivation under the recorded `val`/`cons` for the
+  common case, but not a guaranteed certificate.
+- It ignores variance direction: it uses only solved containments, so it is
+  sound as an explanation of containment but does not by itself prove that
+  a particular variance rule fired.
+- It reads the final `val` table and `cons` list, so it is deterministic
+  and independent of solver iteration order, as required for diagnostics.
+  `test_chk_regsolve.c` covers a linear chain and cycle termination.
+
+## SI-080. Facts replay differs from the loan/region state (ISS-430; §10.12 phase 6)
+
+Status: open (M5d/M5e integration)
+
+Spec: `spec/borrow-checker.md` §10.12 phase 6; `compiler/docs/sir.md`
+"--dump-facts"; plan Design "The M7 event interface", row e21.
+
+Reading implemented: `facts.c` (d19) implements not only `facts_build`,
+`facts_at`, `facts_body` but also `facts_state`, `facts_loan_live` and
+`facts_loop_invalidated`, which the plan assigned to e21 (`facts_state.c`;
+that file does not exist). Both state and loan sets are stored per block
+entry and replayed by walking the block's statements from the entry.
+
+Divergences found:
+
+- `facts_loan_live` copies `LoanFlow.in_scope_entry[blk]` and replays only
+  `RV_REF` creation and deref-prefix kills. It does not re-apply the
+  per-point solved-region filter that `loanscope.c` applies, so a loan
+  created inside a block can be reported live at later points of the same
+  block after its solved region has ended. It also exposes in-scope status
+  only; two-phase activation is available only through
+  `SirLoanInfo.activate`.
+- `facts_state` replays statement transfers only (whole-local assign,
+  `SO_MOVE`/`RV_CLOSURE` operands, `ST_FREE`, `DROP_EXPLICIT`,
+  `ST_CONSUME`). A call terminator's argument moves and destination write
+  are already reflected in the entry state of successor blocks, so queries
+  within a block are correct for state *before* each point; a query at a
+  call terminator point sees the state before the call's own transfers,
+  matching `State[P] before the point executes`.
+- `facts_build(NULL, body, NULL, NULL)` is supported (zeroed entry tables,
+  empty loan sets) and used by unit tests; it must not be treated as a full
+  M7 fact set.
+
+Open: e21 should reconcile facts replay with the loan flow (either replay
+the region filter, store per-point loan sets, or document that M7 must
+also consult `BodyFacts`/`SirLoanInfo`). No M5c conformance fixture depends
+on facts yet.
+
+## SI-081. `sig_alpha_equal` assumes non-region shape equality and pairs >8 free lifetimes by index (ISS-430; Q154, §10.6)
+
+Status: decided 2026-12-17 (with an e22 precondition)
+
+Spec: `spec/borrow-checker.md` §10.6, Q154; `spec/generics.md` (satisfaction
+bound functions).
+
+Reading implemented: `sig_alpha_equal(a, b)` compares receiver mode,
+`diverges`/`unsafe`, parameter count and lifetime count; every canonical
+slot of every parameter and of the result (`SG_STATIC` only with
+`SG_STATIC`, `SG_TPARAM` with the same index, `SG_LIFE` under a consistent
+bijection of lifetime indices); and exact equality of the declared and
+implied outlives-bound sets under that bijection. It rejects subsumption
+(`static` in place of a named lifetime, extra/missing bounds) and
+out-of-range indices.
+
+Assumptions / limits:
+
+- **Shape precondition.** It compares slot sequences only; it does not
+  compare the non-region type shape (element/pointee types, ADT identity,
+  tuple/parameter counts, const arguments). Two signatures such as
+  `fn(ref(a, i32)) -> ref(a, i32)` and `fn(ref(a, u32)) -> ref(a, u32)` have
+  identical slots and compare equal. The caller (`unit_checks`, e22) must
+  verify that the two callable types are equal modulo regions before
+  calling this function. The c46 tests only exercise hand-built
+  `SirSig` slot patterns, not shape mismatches.
+- **Free lifetime search.** Lifetimes that appear only in bounds and not in
+  a slot type are searched exhaustively up to 8 unmatched parameters; with
+  more than 8 they are paired in index order and the bounds checked under
+  that pairing. That can reject a signature that has some other valid
+  renaming (false negative), and accepts only when the index-order pairing
+  itself satisfies the bounds. A signature with >8 lifetime parameters
+  occurring only in bounds is therefore treated conservatively.
+
+## SI-082. Requirement-operation elision is tested through the hand-built fallback (ISS-430; Q154, §10.6)
+
+Status: open (M5c/M5d-M4 integration)
+
+Spec: `spec/borrow-checker.md` §10.6, Q154, SI-047; plan c13/c42.
+
+Reading implemented: `sig_elide` handles `DK_REQ_OP` through `src_from_op`:
+when a `GenCtx` requirement table is available it looks up the `Req` and
+`ReqOp` by declaration, takes `rop->sig` as the `TY_FN`, `rop->self` as
+the receiver mode, and the requirement's and operation's declared
+`GParam` lifetimes/bounds (`fill_op_lifetimes`); otherwise it falls back to
+the operation's own `TY_FN` and the receiver encoded in its first
+parameter.
+
+Unit coverage: `test_chk_elide.c::test_requirement_op_elision` builds a
+`HirDef` with `kind = DK_REQ_OP` and a bare `TY_FN` while
+`CheckCx.gen` points at a zeroed `GenCtx` (empty requirement table), so it
+exercises only the fallback path (one elided lifetime, `SG_LIFE`/`SG_TPARAM`
+slots, result ambiguity E010). The primary path through real M4 `Req`/
+`ReqOp` records — requirement-level lifetime parameters, `rop->self`,
+declared bounds, `ast_self_index` — has no unit or conformance test yet.
+e22/e60 (or a real requirement-operation fixture) should add one before
+relying on Q154 E300 in `unit_checks`. e60 update: the conformance fixtures
+`tests/borrow/ok_requirement_lifetime_sig.sc` and
+`err_requirement_lifetime_sig.sc` now exercise the real M4 requirement
+operation path, and the unit fallback remains as recorded (SI-100).
+
+## SI-083. Drop-Check profile: fixed-point cap and coverage (ISS-430; §10.4, Q192/Q207, SI-067)
+
+Status: decided 2026-12-17 (with an M5e coverage note)
+
+Spec: `spec/borrow-checker.md` §10.4, Q192/Q207, SI-067;
+`compiler/docs/sir.md` "Region inference" item 3.
+
+Reading implemented: `drop_slots` computes a per-declaration profile (one
+bit per lifetime parameter, `NONE`/`REC`/`FULL` per type parameter) by a
+monotone fixed point over fields and variant payloads plus the `Drop`
+satisfaction (`dk_rule2`): a `Drop` satisfaction makes every lifetime
+argument live and every type argument live unless the satisfaction's
+`may_dangle` bit (in the satisfaction's full generics list, SI-067) says
+otherwise; `own`/`gc` recurse (treat the argument as `may_dangle`);
+`Held(a, T)` has no data and no drop; leaf borrows (`ref`, `mut`, slices,
+`str`, `ptr`, `fn`) use no lifetime; `dyn_own` is fully live, `dyn_ref`/
+`dyn_mut` not. A drop-bearing declaration whose `Drop` satisfaction is not
+in the table is read conservatively (all slots live).
+
+Coverage in `test_chk_slots.c`: `Vec(ref(a, T))` with `may_dangle(T)`
+accepted; non-`may_dangle` `Audit(ref(a, T))` live; a guard `Scratch(a)`
+and a wrapping struct; leaf borrow rows; `own(Audit(ref(a, i32)))`;
+`Held`; recursive `Rec(a)`/`RecPlain(a)`; conservative missing table;
+`may_dangle` bit offset (bit 1 after a leading lifetime vs bit 0). Also
+`test_chk_liveness.c::test_dropck_leaf_borrows` checks drop-live slots.
+
+Gaps:
+
+- The fixed point runs at most 64 passes without checking convergence. The
+  lattice height bounds the number of passes needed by a dependency chain
+  longer than 64 declarations; such a chain would under-approximate
+  silently (conservative in the wrong direction). No test reaches the cap.
+- The `may_dangle` test ignores bits >= 32 (`pj->idx < 32`); a satisfaction
+  with more than 32 generics treats higher type parameters as not
+  may-dangle.
+- No test covers `gc(T)` on drop, a satisfaction with const arguments, or
+  mutual recursion through two drop-bearing types; there are no `.sc`
+  conformance fixtures for `drop_slots` yet (the e4x ownership suites use
+  hand SIR/mock types).
+
+## SI-084. M5c review notes: invariants, verified tests, and stage boundary (ISS-430)
+
+Status: decided 2026-12-17
+
+Spec: `spec/borrow-checker.md` §10.4-§10.6, §10.12; plan Design
+"Region inference" items 1-9, D10; `compiler/docs/sir.md` "Region inference".
+
+Invariants verified by reading and the unit suites:
+
+- **No region data in SIR.** Regions live only in `RegionCx`; `SirTy` is an
+  M3 type seen through `TyView`, and `tyview_real.c` wires `slots` and
+  `drop_slots` to `ty_slots`/`drop_slots` (c30, checked by
+  `test_chk_slots.c::tyview_real_wiring`). A type parameter has no slots
+  (D10).
+- **Variable layout.** Variable 0 is `static` and contains every element;
+  variables `1..nuniv` are universal lifetime parameters seeded with every
+  body point plus their closure's end markers; then one chunk per local
+  (`local_nslots[l]` = `ty_slots` count) then one scope variable per
+  `IN_SCOPE_ENTER` terminator in block order (`test_chk_region_core.c`
+  covers allocation and `regions_scope_var`/count; `test_chk_regsolve.c`
+  covers universal seeding/justification and E010).
+- **Liveness.** `live_compute` runs backward use-live and drop-live over
+  the numbered CFG; `regions_liveness` adds every use-live point to all
+  slot regions, and for drop-live-only locals only the slots selected by
+  `drop_slots` (`test_chk_liveness.c` covers loops, joins, projected
+  destinations, `ST_FREE`/`ST_CONSUME`/`ST_STORAGE_*`, drop-live, leaf
+  borrows; `test_chk_slots.c` covers masks).
+- **Solver.** `regions_solve` deduplicates constraints in place keeping the
+  first occurrence, computes the least fixed point of `longer |= shorter`
+  with a worklist, and ignores out-of-range ids; returns 1 only when
+  variables exist without a value table (`test_chk_regsolve.c`: fixed
+  point, duplicate dedup, cycles, universal regions, chain explanation).
+- **Elision and slots.** `sig_elide` is the only elision pass and reports
+  E010; `sig_of` caches positives and negative entries per declaration id;
+  `sig_instantiate` allocates a fresh contiguous block per call and expands
+  `SG_TPARAM` through the caller's type arguments
+  (`test_chk_elide.c`, `test_chk_region_core.c`,
+  `test_chk_variance.c` for variance tables and `Held`/`dyn_own`/
+  recursion/interior invariance).
+- **Stubs boundary.** `regions_run` and `conflict_run` remain no-ops
+  (`stub_regions.c`, `stub_conflict.c`) as the stage plan requires ("No
+  pass changes yet"). Consequently M5c has **no conformance fixtures**: all
+  region, elision and loan coverage is unit-level over hand-built SIR and
+  the mock `TyView` (`test_chk_variance`, `test_chk_slots`,
+  `test_chk_elide`, `test_chk_regsolve`, `test_chk_liveness`,
+  `test_chk_loanscope`, `test_chk_sigcmp`, `test_chk_region_core`).
+
+Commands run at review time (branch `safec-m5-c50`, base `118bea7`):
+
+- `make -C compiler -j8 build` — pass.
+- `make -C compiler hdrcheck` — pass.
+- `make -C compiler test-unit -j8` — 168 passed, 0 failed (includes all
+  eight M5c unit binaries plus M5a/M5b/M5d unit tests).
+- `sh compiler/tests/run.sh sir` — 32 passed, 0 failed.
+- `sh compiler/tests/run.sh ownership` — 44 passed, 0 failed.
+- `sh compiler/tests/run.sh -j 8` (full baseline, repeated after the
+  comment fixes) — 1253 passed, 39 failed, 0 skipped, 0 xfail; the 39
+  failures are pre-existing M5a/M5d/M4 debt recorded in SI-091,
+  not M5c (no region pass is active). A first full run reported 1252/40
+  because `native/ok_bounds` failed transiently; it passed in the rerun
+  and in the isolated `native` area run.
+
+Remaining M5c gaps (to be closed by e12/e13/e15/e21/e22/e33):
+
+- `regions_run`/`conflict_run` are still stubs; no end-to-end `.sc`
+  borrower diagnostics exist yet.
+- No constraint generation consumes `sig_instantiate` / `CallInst` yet; no
+  `IN_SCOPE_ENTER` scope-point fill; no loan-region constraint
+  (`rl: dst_slot0`) is generated by a pass yet. The unit tests build
+  `RegionCx` values directly.
+- `loan_in_scope` has no active-bit query and uses O(body) lookups per
+  call (SI-076, SI-078).
+- `facts_loan_live` does not apply the region filter (SI-080).
+- Requirement-op elision primary path untested (SI-082).
+- `region_explain` is heuristic (SI-079); drop profile cap (SI-083).
+- Closure child signatures carry no region slots (`build_closure.c`
+  comment); M5c's slot code takes named declaration signatures.
+- Stale comments fixed during review: `variance.c`/`tyslots.c`/`dropck.c`
+  now name `check/slots.h` as the declaration header, `sigcache.[ch]`
+  reference design item 4 (not the nonexistent item 17), `regvars.c` names
+  the d12/e12 constraint pass, `check.h` states the three registered-pass
+  phases and the actual `check_fn` order, and `build_expr.c`/`build_call.c`
+  no longer claim the closure/goto/intrinsic accessors are unimplemented.
+
+## SI-085. M5c header additions beyond the a03 scaffold (ISS-430)
+
+Status: decided 2026-12-17
+
+Spec: plan Interfaces "Headers owned by M5" (a03 scaffolds `check.h`,
+`facts.h`, `region.h`, `sig.h`, `own.h`).
+
+Reading implemented: the M5c tasks added private headers without editing
+the a03 scaffold signatures: `check/slots.h` (variance/slots/drop_slots),
+`check/sigcache.h` (`CallInst`, `sig_instantiate`), `check/regvars.h`
+(`regions_new_vars`, `regions_slot_var`, `regions_scope_var`,
+`regions_scope_count`), `check/univ.h`, `check/liveness.h` (`Live` API),
+`check/intrin_rules.h` (d12) and `check/unsafe_setjmp.h` (d15). The public
+entry points in `region.h`/`sig.h`/`check.h` match the plan's names and
+signatures. `regions_new_vars` appends variables to the arena-owned
+`RegionCx.val` table and keeps a process-global capacity side table keyed
+by `(RegionCx *, val)`; this is single-threaded-compiler safe but is a
+process-lifetime allocation, not per-body state.
+
+## SI-086. M5a stage review: exit criteria and verified tests (ISS-383)
+
+Status: decided 2026-12-17
+
+Spec: `compiler/docs/sir.md`; plan Design "Position in the pipeline",
+"Builder rules", "The M7 event interface", "Handoff to M6"; stage M5a exit.
+
+Stage exit criteria status:
+
+- **Every function of every `tests/sir` case lowers, verifies and dumps to
+  its golden** — satisfied: `sh compiler/tests/run.sh sir` reports 32
+  passed, 0 failed (the a52-a58 suites cover straight/control/exits/defer/
+  calls/assign/diverge/generic/global, and every `.sc` has its `.sir`
+  golden).
+- **The passes after the build are stubs** — true when a58 landed; at this
+  review (base `118bea7`) M5b's diverge/moves/elab/explain and M5d's
+  unsafe/goto/facts have replaced their stubs, M5c's `regions_run` and
+  `conflict_run` and M5d's `sendsync_run`/`gcroots_run`/`unit_checks`/
+  `ssapi` stubs remain as the plan's staged boundary requires.
+- **`safec --check --dump-sir` works on the grammar-valid subset M3 types**
+  — satisfied for the typed subset exercised by `tests/sir` (mode
+  `borrowck`; runner uses `safec --check --dump-sir` and compares the
+  golden).
+- **No `docs/plans` references in `compiler/src/` or `compiler/tests/`** —
+  verified with a grep over both trees (no matches).
+
+Tests run at review time (branch `safec-m5-c50`, base `118bea7`):
+
+- `make -C compiler -j8 build` — pass.
+- `make -C compiler hdrcheck` — pass.
+- `make -C compiler test-unit -j8` — 168 passed, 0 failed (includes
+  `test_sir_body`, `test_sir_dump`, `test_sir_hdrs`, `test_sir_closure`,
+  `test_m5d_goto`, `test_m5d_facts`, all `test_chk_*`).
+- `sh compiler/tests/run.sh sir` — 32 passed, 0 failed.
+- `sh compiler/tests/run.sh ownership` — 44 passed, 0 failed.
+- `sh compiler/tests/run.sh -j 8` (full baseline, final run) — 1253
+  passed, 39 failed, 0 skipped, 0 xfail (see SI-091; not tackled by this
+  review; an earlier run reported 1252/40 because of a transient
+  `native/ok_bounds` script failure).
+- The full `make -C compiler test` (which also runs test-cli and fragment
+  tests) was not run in this review; the conformance baseline above is not
+  green because of pre-existing debt.
+
+## SI-087. User `Iterator`/`IntoIter` `for` silently lowers no loop body (ISS-383; Q85, Q185)
+
+Status: open (M3/M5 boundary gap)
+
+Spec: `spec/language.md` §8.5, Q85, Q185; `compiler/docs/sir.md` "Builder
+rules" (`for` row).
+
+Reading implemented: M3's `sugar_for.c` types a `for x in e` over a user
+`Iterator(I, T)` or `IntoIter(C, I)` + `Iterator(I, T)` type and keeps it
+as `HS_FOR` with `NK_FOR_IN`. The M5a builder `build_expr.c` dispatches
+`HS_FOR` + `NK_FOR_IN` to `bld_for`, and `bld_for`'s `for_elem` only
+handles built-in ranges, arrays, slices, `slice_mut` and `str`: for any
+other iterable type it returns immediately (`build_for.c` line 423,
+"user Iterator/IntoIter protocol"). No loop blocks, no `next()` calls and
+no body are emitted; the function's remaining statements continue as if
+the loop were not written.
+
+Observed with a small probe (a `for x in it` over a `struct It` with an
+`Iterator(It, i32)` satisfaction): `safec --check --dump-sir` exited 0 and
+`main`'s SIR contained no loop, no `next` call and no body. The existing
+`tests/generics/ok_for_*.sc` fixtures are check-only and do not dump SIR,
+so this silent omission is not caught by them. Implementing the protocol
+loop is not a small fix; it belongs with the protocol lowering (M4/M5e or
+a follow-up SIR task). Until then, a user `for` loop has no SIR semantics.
+
+## SI-088. `defer (e)` lowering workarounds and known gaps (ISS-383; Q79, Q81)
+
+Status: open (sirbuild.h interface gaps)
+
+Spec: `spec/control-flow.md` §1; `spec/borrow-checker.md` §10.3, §10.4
+(Q79/Q81), §10.12 phase 1; `compiler/docs/sir.md` "Statements".
+
+Reading implemented in `build_defer.c` (a30), with the workarounds recorded
+in its header:
+
+1. `BldScope.defers` stores only `const HirBlock *`, so an error-defer bit
+   and its binder have no slot. `bld_defer` registers a private
+   `ErrDeferBlock` (whose first member is the `HirBlock`) with a sentinel
+   scope kind `DEFER_ERR_SCOPE_KIND` (real M2 scope kinds are small
+   non-negative integers; the SIR builder never reads `HirBlock.scope`);
+   `bld_defer_copy` recognizes it. A plain `defer` registers `s->then`.
+2. `bld_defer_copy` is not told which exit edge it is lowering for and
+   `sirbuild.h` has no `bld_defer_is_err` predicate, so the run-time tag
+   switch (`SW_DEFER_ERR` on `_0`'s discriminant) is emitted on **every**
+   copy of a `defer (e)`, including fall-through, `break`, `continue` and
+   `goto` edges. Per `control-flow.md` §1 it must run only on `return`/`?`
+   edges; on other edges `_0` is not the value being returned. `bld_exit`
+   must skip the body on non-return edges (or the header must pass the
+   `BldExitKind`/predicate).
+3. `TyView` has neither a discriminant/tag type accessor nor a borrow-type
+   constructor. `sir_verify` requires a non-NULL type on every rvalue and
+   operand, so the discriminant read and switch operand borrow an existing
+   no-drop scalar local's type when present and otherwise use the result
+   enum type; the discriminant scratch local falls back to a NULL type so a
+   drop-bearing enum is not made a drop owner. `build_match.c` needs the
+   same tag type for enum decisions; a `TyView` tag hook resolves both.
+4. The front end does not declare the `defer (e)` binder `e` in the body
+   scope (M2/M3 reports E200 on a use of `e`), so `bld_defer_copy` emits the
+   binding only when the front end has put a `DK_LOCAL` named `e` in the
+   block's scope (typed `ref(_, E)`). The tag switch itself does not depend
+   on it. The `e` borrow uses `LV_USER` (no defer-specific loan flavor
+   exists); it is formed inside the copy so its loan lives only during the
+   body (Q79: no loan at the `defer` statement).
+
+Covered by the `tests/sir/ok_defer_lifo.sir`, `ok_defer_nested.sir` and
+`ok_defer_err.sir` goldens and the M5b ownership defer fixtures; the
+error-defer edge restriction remains an open M5a header gap.
+
+## SI-089. Builder placeholders for constructs without SIR kinds (ISS-383; §7.1, Q146, §7.5)
+
+Status: decided 2026-12-17 (M6/M7 follow-up)
+
+Spec: `spec/language.md` §7.1/Q146, §7.5; `spec/borrow-checker.md` §10.4;
+`compiler/docs/sir.md` "Rvalues"/"Places".
+
+Reading implemented (recorded in the a35/a21/a32 headers):
+
+- **`HK_VIEW` (range-index slice/str view)** has no SIR rvalue, builder or
+  place representation. `build_expr.c` evaluates the base place and both
+  bounds for their side effects and records an opaque constant of the view
+  type, preserving the `HK_VIEW` node in `SirOrigin.hexpr` for M6.
+- **Non-place item designator** (function or method used as a value) has
+  no SIR rvalue; it lowers to an opaque constant of the function type with
+  the designator in the origin.
+- **`sizeof`/`alignof` in run-time position** lower to an opaque constant
+  of type `usize` (`SO_CONST` with `k == NULL`); no TyView query reports
+  layout. M6 lowers the concrete value from the origin.
+- **Raw-pointer indexing** cannot carry an offset in `PJ_INDEX` while
+  keeping `p[k]` out of the constant-index disjointness rule, so it is
+  lowered to the loan place `*p` (`borrow-checker.md` §10.4: loan rules
+  are those of `*p`) and the key is evaluated only for side effects.
+- **Constant-index dump spelling**: `place.c` encodes a compile-time index
+  as `PJ_INDEX` with `key == SIR_NONE` and `idx == K` (ISS-706);
+  `dump.c` prints `[*]` for `key == SIR_NONE`, i.e. a constant index dumps
+  as `[*]` and a run-time key as `[_k]`. This is the opposite of the
+  intuitive spelling; the comment in `build_place.c` records it and the
+  goldens encode the current output. Changing it is an M6/dump follow-up
+  touching every golden with an index.
+- **Place-forming calls and assignment order**: `build_assign.c` evaluates
+  place operands, then the RHS, then the place-forming call, and has a
+  `deferred_fallback` path for residual unsupported spines that lowers the
+  target after the RHS. M3/M4 index desugaring is expected to eliminate
+  those spines; the fallback keeps SIR valid when it is reached.
+
+## SI-090. Builder interface workarounds around the a02 `sirbuild.h` (ISS-383)
+
+Status: decided 2026-12-17 (header is frozen; workarounds documented)
+
+Spec: plan Interface `src/sir/sirbuild.h`, D2 (shared scaffold headers are
+not edited by code tasks); `compiler/docs/sir.md`.
+
+Reading implemented:
+
+- **No `in_unsafe` bit on `Bld`.** `build_ctrl.c` records the statement
+  and block ranges emitted while lowering an `unsafe` block and stamps
+  `SF_UNSAFE` on their statements and terminators afterwards, skipping the
+  `ST_UNSAFE_BEGIN`/`ST_UNSAFE_END` markers. `build_call.c` leaves the
+  `SF_UNSAFE` flag of call terminators 0 for the same reason; the M5d
+  unsafe pass must therefore treat the marker ranges as the unsafe region
+  (it does — `tests/unsafe` 28/28 in the full baseline).
+- **No goto label table / scope serial on `Bld`.** `build_goto.c` reuses
+  `Bld.labels` for label targets and a reserved key for its serial, and
+  borrows `BldScope.brk` on non-loop scopes. `build_scope.c` exposes no
+  "leave scope without popping" primitive, so the snapshot exit sequence
+  repeats drop/retire order and reads the scope-depth tag stored in the
+  high bits of `SirLocalDecl.flags` (bits 10..15) and the retired bit
+  (bit 7) of `SirLocalDecl.scope_kind`.
+- **M3 does not resolve `goto` labels or reject undefined labels.** An
+  unresolved forward label leaves the placeholder trap and produces no
+  diagnostic; a later sema pass should resolve labels (break/continue
+  labels are resolved already).
+- **Guard by-value binding type.** `TyView` has no borrow-type constructor;
+  `build_pat.c` gives a by-value guard binder a copy for `Copy` parts or an
+  `LV_GUARD` shared loan, and `build_match.c` enforces Q124 with a
+  block-scan (SI-071 in covers the open M3/TyView fix).
+- **Closure captures (M5d d10).** Borrow captures use `ref(_, V)`/`mut(_,
+  V)` uniformly; the Q122 reborrow/deref-borrow shapes of capturing an
+  `own`/`gc`/`mut`/`ref` variable are a known gap (the HIR still refers to
+  the variable with its declared type). The child closure signature is
+  built from its function type and has no region slots filled
+  (`build_closure.c`), which is an M5c/M5d boundary note.
+- **Match tag type.** `build_match.c` uses the same scratch-type workaround
+  as `build_defer.c` for enum discriminants (no TyView tag accessor).
+
+## SI-091. M5a stage conformance baseline at 118bea7 (ISS-383)
+
+Status: decided 2026-12-17 (pre-existing debt; not addressed here)
+
+Spec: `compiler/docs/testing.md`; SI-075 baseline; issue
+ISS-406/ISS-430.
+
+Reading implemented: the full conformance run
+`sh compiler/tests/run.sh -j 8` at base `118bea7` reports **1253 passed,
+39 failed, 0 skipped, 0 xfail** in the final run (per-area: `sir` 32/32,
+`ownership` 44/44, `borrow` 14/14, `unsafe` 28/28; the remaining failures
+are outside those areas). An earlier full run reported 1252 passed, 40
+failed: the only difference was `native/ok_bounds` (`safec build` script),
+which passed on the rerun and in the isolated `native` area (58/58); it is
+a parallel-run timing/build flake, not a semantic failure.
+
+33 of the 39 failures are exactly the pre-existing M5a/M4 debt listed in
+SI-075 (`aggregates/ok_array`, `builtins/ok_from_int`,
+`demand/*` 3, `generics/*` 14, `goldens/ok_aggregates_ok_array`, `meta/*`
+6, `methods/ok_str_result`, `quote/g_foreach_hand`, `quote/g_foreach`,
+`scripts/ok_map_check`, `stdlib/ok_std_user_error`,
+`typeof/ok_local_const_array_len`, `types/ok_rec_adt_indirect`).
+
+6 additional deterministic failures appeared after SI-075 was written,
+all caused by M5d's `unsafe_run` (d14, merged in `118bea7`) reporting
+**E400** on foreign and raw-pointer calls in tests that do not wrap them
+in `unsafe`: `cinclude/g_cinclude_unqualified_skips_free`,
+`cinclude/g_use_c_cinclude`, `quote/g_print`, `quote/g_print_types`,
+`quote/ok_expr_macro`, `resolve/ok_unsafe_foreign`. They report "calling
+an `unsafe` or foreign function requires `unsafe`" or "reinterpreting
+memory through a pointer cast requires `unsafe`". These are outside
+M5a/M5c scope and are left to the agent that owns M5a conformance debt.
+
+## SI-092. M5a remaining gaps and pending integration (ISS-383)
+
+Status: open
+
+Spec: plan stages M5a-M5e; `compiler/docs/sir.md`.
+
+- **User `Iterator`/`IntoIter` `for`** silently emits no body (SI-087).
+- **`defer (e)`** tag switch fires on every exit edge and binder handling
+  depends on front-end scope plumbing (SI-088).
+- **Opaque SIR values** for `HK_VIEW`, item designators, `sizeof`/`alignof`
+  and raw-pointer index places need M6 lowering (SI-089).
+- **Frozen-header workarounds** (unsafe bits, goto table/serial, guard
+  borrow type, match/defer tag type, closure capture shapes, closure child
+  signature slots) remain until the headers and TyView are extended
+  (SI-090).
+- **Remaining stubs** at this review: `regions_run`/`conflict_run` (M5e
+  e13/e15), `sendsync_run` (d17), `gcroots_run` (d18), `unit_checks` (e22)
+  and `stub_ssapi.c` (d16); facts replay lives in `facts.c` rather than the
+  planned e21 `facts_state.c` (see SI-080).
+- **Pass order comment**: `check_fn.c` runs registered passes in three
+  phases (`CP_AFTER_ELAB`, `CP_AFTER_CONFLICT`, `CP_AFTER_UNSAFE`); the
+  `check.h` header comment was updated to match (the plan diagram lists
+  only one registered-pass slot).
+- **Full `make -C compiler test`** and the CLI/fragment suites were not
+  re-run in this review; the conformance baseline remains red for the
+  pre-existing failures in SI-091.
+- Stale-comment fixes made during review: `build_expr.c`/`build_call.c`
+  now state that the closure, goto and intrinsic-table accessors are
+  implemented in their own files; `check.h` states the three registered
+  pass phases and actual `check_fn` order.
+
+## SI-093. M5d stage review: coverage, verified tests and residual baseline (ISS-454)
+
+Status: decided 2026-12-18
+
+Spec: plan Design items 20-26 and 33, rows d40-d50; `compiler/docs/testing.md`;
+`compiler/docs/spec-issues.md` SI-075/SI-091/SI-036.
+
+Implementation covered by the review:
+
+- **Send/Sync (`sendsync.c`, `sendsync_check.c`, `tab/sendsync.def`).** The
+  13 structural rows of concurrency.md §3 are represented in the table and
+  exercised in `test_chk_sendsync.c` (every row, nested aggregates/arrays/
+  tuples/enums/recursive ADTs, `Task(s,T)`, guards, `Cell`/`RefCell`/`Rc`,
+  `dyn_*` bounds, explicit `unsafe satisfy Send/Sync` and its propagation
+  through a containing aggregate/borrow, the M4 `GenHooks` installation and
+  multiple E304 violations in one hand-built `IN_TASK_START`).
+- **Unsafe boundary, target features and setjmp (`unsafe.c`,
+  `unsafe_setjmp.c`, `unsafe_ops.def`).** `test_chk_unsafe.c` now exercises
+  every operation class both outside and inside `unsafe`, including
+  `SCK_BORROW_TO_RAW` and `SCK_OTHER` pointer reinterpretation, all
+  `IF_UNSAFE` intrinsic rows, `var` global read/write/borrow vs `const`,
+  unsafe markers carried across a terminator, the `target_features` target/
+  caller-superset/in-unsafe cases, and an `unsafe fn` body proving that the
+  body is not an unsafe region. The E407 position/transparent-unsafe/owner/
+  `defer` rules are covered in `test_chk_unsafe.c` and in the new
+  `tests/unsafe/` fixtures.
+- **Facts (`facts.c`, `facts_dump.c`).** The new `test_chk_facts.c` covers
+  two-phase Mut loan events at the activation call terminator, raw exposure
+  from both `RV_CAST` and `raw_ptr`, unsafe enter/exit markers, closure and
+  task capture Mut loans, CSR ordering, deterministic dump, block-entry
+  replay of ownership and loans (including RV_CLOSURE moves and a deref
+  kill) and natural-loop invalidation from statements and call terminators.
+  The earlier `test_m5d_facts.c` remains as the d19/d20 dump/kill suite.
+- **Conformance wave d43-d49.** New `tests/unsafe` fixtures cover review6
+  R6-08 (3) and R6-14 call (2), E400 variants (extern call, unsafe-fn body,
+  raw-to-owner conversion, union read, volatile write, reinterpret cast),
+  E401 globals and Q143 drop behavior, E403 goto variants and goto exit
+  drops, E407 setjmp forms, E400 vec-unchecked and target-features forms.
+  New `tests/borrow` fixtures cover E013 (owner payload in `gc`), E320/E013
+  arena calls and the drop-free accept side; `tests/borrow/*.pending` park
+  the E304/scope cases with `// skip: needs M9`. New `tests/sir` closure
+  goldens cover `ref`, `mut`, `own`, `gc` and a multi-entry capture list.
+
+Commands run at review time (branch `safec-m5-d40`, base `4444bf8` plus the
+task changes):
+
+- `make -C compiler -j8` — pass (`-std=c11 -Wall -Wextra -Wpedantic -Werror`
+  with ASan/UBSan; no leaks).
+- `make -C compiler hdrcheck` — pass.
+- `make -C compiler test-unit -j8` — **171 passed, 0 failed** (includes the
+  new `test_chk_facts`, and the extended `test_chk_sendsync` /
+  `test_chk_unsafe`).
+- `sh compiler/tests/run.sh unsafe sir borrow` — **115 passed, 0 failed**
+  (unsafe 58, sir 38, borrow 19).
+- `sh compiler/tests/run.sh --selftest` — all nine runner selftests ok.
+- `make -C compiler qcheck` — exit 0, no unknown rows (rows: 205 total,
+  125 covered, 80 untested; the pre-existing `// q: Q143 Q401` typo in
+  `tests/sir/ok_global_var.sc` was corrected to Q53 with the same header
+  length so the SIR golden offsets stay unchanged).
+- `sh compiler/tests/run.sh -j 8` — **1315 passed, 18 failed, 0 skipped,
+  0 xfail**. The 18 residual failures are all pre-existing and outside M5d
+  diagnostics (none is E304/E400/E401/E403/E407):
+  - E399 SIR verification after the builder (M5a/b builder or generic-body
+    lowering): `builtins/ok_from_int`, `generics/ok_for_iterator_next`,
+    `generics/ok_index_constraint_has`, `generics/ok_iterator_next`,
+    `generics/ok_out_two_improve`, `generics/ok_qualified_op`,
+    `generics/ok_qualified_op_user_requirement`,
+    `generics/ok_unqualified_req_op`, and `scripts/ok_map_check`
+    (`spec/examples/map.sc` `slot_of`/`hash_key`).
+  - E002 ownership false positives on generic bodies (M5b/M3 boundary):
+    `generics/ok_add_constraint`, `generics/ok_generic_construct`,
+    `generics/ok_index_generic_types`,
+    `generics/ok_methods_generic_type`, `generics/ok_smoke_generic_fn`.
+  - E010 lifetime inference in an M3 method body: `methods/ok_str_result`.
+  - C-emission name collision and a where-body E399:
+    `stdlib/ok_std_user_error`.
+  - ASan stack overflow in recursive GC-carrying ADT classification:
+    `types/ok_rec_adt_indirect`.
+  Eight earlier E400 false failures (cinclude/quote/resolve tests calling
+  foreign functions without `unsafe`) were fixed by wrapping the calls in
+  `unsafe`, per §12.2.
+
+## SI-094. `--target-key=K=V` was documented in M2's plan but not implemented (ISS-454; Q204, Q202)
+
+Status: decided 2026-12-18 (driver gap fixed here)
+
+Spec: `spec/memory.md` §3, `spec/modules-and-tooling.md` §5, Q158;
+`docs/plans/compiler-m2-resolve-modules-ct.md` b21 lists
+`--target-key=K=V` overrides; M5d d49 uses
+`--target-key=features=avx2,fma`.
+
+Reading implemented: `Options` in `src/driver/options.h` had `--ptr-bits`
+but no `target_keys`, and no option row existed. `options.c` now has a
+repeatable `--target-key=K=V` row, and `cmd_target_cfg` applies every
+override through `tcfg_set` after the host defaults, `--release`,
+`--freestanding`, `--test-mode` and `--ptr-bits`. A malformed key/value is
+a usage error (exit 2). Because `tcfg_set` allocates lists/strings, all
+three commands that build a `TargetCfg` (`check`, `compile`, `build`) and
+the error paths of `cmd_target_cfg` now call `target_free`; this keeps the
+ASan leak checks clean.
+
+Assumption: the M2 plan's other target-file overrides named in SI-044
+(`--endian`, `--usize-bits`, named binding options) remain unimplemented;
+only `--target-key` is added because d49 requires it.
+
+## SI-095. Imported compiler-provided unit stubs lost `provided`, so `std/setjmp` intrinsics became foreign calls (ISS-454; Q157, E407)
+
+Status: decided 2026-12-18 (M2/M5 boundary bug fixed)
+
+Spec: `spec/modules-and-tooling.md` §5, `spec/lib/setjmp.md`,
+`spec/language.md` §3.1/Q147; plan `check/tab`, d15/d16.
+
+Reading implemented: `exports_from_sci` builds `HirDef` stubs in a fresh
+`HirUnit` but never copied `mod->provided` to `e.unit->provided`. A unit
+imported from its `.sci` therefore had `unit->provided == false` even when
+`modules_load` had read `(provided yes)`. `build_call.c:def_intrin` tests
+`d->unit && d->unit->provided || d->flags & DF_INTRINSIC`; a bodiless
+`pub unsafe fn setjmp` has `DF_UNSAFE` but not `DF_INTRINSIC`, so the call
+lowered as `CL_FN` (a foreign/unsafe call) instead of `CL_INTRINSIC
+IN_SETJMP`. E407 checks never ran and the call carried the wrong lowering.
+`exports.c` now sets `e.unit->provided = mod->provided`.
+
+Notes:
+
+- `std/setjmp.sc` itself is M6's unit (SI-036); M5d's E407 conformance
+  fixtures use a test-local stub at `compiler/tests/lib/std/setjmp.sc`
+  reached with `-I tests/lib -I compiler/tests/lib`. The current
+  `mod_path_is_toolchain` heuristic classifies any path whose directory
+  ends in `/std` or `/prelude` as provided; the stub relies on that
+  heuristic. When M6 adds the real `compiler/std/setjmp.sc`, the fixtures
+  can drop the test-local stub and flags.
+- The same flag gap would affect any other intrinsic declaration imported
+  from a compiler-provided unit through its interface; the one-line fix is
+  in the shared export path, not in setjmp.
+
+## SI-096. GC/arena conformance stand-ins and M3/M6/M8 boundary gaps (ISS-454; Q55, Q127, Q143)
+
+Status: open (boundary notes for d44/d48/e60)
+
+Spec: `spec/language.md` §11.4, `spec/memory.md` §1,
+`spec/lib/arena.md`, `spec/lib/setjmp.md`.
+
+Reading implemented and test coverage:
+
+- `gc(own(i32))` and `gc(Holder)` with an owner field are E013 at the
+  type use; `tests/borrow/err_gc_owner_payload.sc` asserts both. A
+  drop-free `gc(i32)` shared borrow/read is accepted
+  (`ok_gc_no_owner.sc`).
+- M3 has no Q166 associated-function resolution for the builtin type
+  constructor `gc` (`src/sema/builtin_ty.c` says `gc.new(x)` stops at E200
+  before a builtin rule). Consequently the M5d conformance tests cannot
+  construct a `gc(T)` value with `gc.new`/`gc.zeroed`/`gc.try_new`, and
+  `gc.from_box` is likewise unreachable from `.sc`. The d48 tests use `gc`
+  only as parameter/local types and for E013/E320 type-level checks; the
+  value-level GC rules remain unit-tested (`test_chk_gcroots.c`).
+- E012 (`free` applied to a `gc` value) still cannot be observed from a
+  `.sc` fixture because M3 types `free` as taking `own(T)` and reports
+  E300 first (the same boundary recorded for M5b in SI-073). The
+  d48 E012 expectation is therefore covered by `test_chk_gcroots.c`, not
+  by a conformance `err_e012_*` fixture.
+- `std/arena.sc` is the real library unit's job (M8, currently blocked in
+  `compiler/docs/stdlib.md`). The d48 arena fixtures use the test-local
+  stub `compiler/tests/lib/std/arena.sc` with `-I tests/lib -I
+  compiler/tests/lib`; `gcroots.c` recognizes `Arena.alloc`/`alloc_slice`
+  by the qualified name and accepts the stub because its path contains
+  `std/arena`. `alloc` E320 (`own(i32)`) and E013 (`gc(i32)`) are asserted,
+  plus a plain `alloc(i32)` accept. `alloc_slice` first requires
+  `Zeroable(T)` (E505 for `gc(T)`), so the GC arena E013 case is tested
+  through `alloc`; an `Option(own(i32))` `alloc_slice` E320 case is not
+  written because the allocator stub's body is `unreachable()` and the
+  type is only needed at the call; the covered `alloc` E320 already
+  exercises the same `needs_drop` predicate.
+
+## SI-097. Facts replay remains entry-only and may over-report loans (ISS-454; §10.12 phase 6, SI-080)
+
+Status: open (M5e e21 handoff)
+
+Spec: `spec/borrow-checker.md` §10.12 phase 6; plan Design "The M7 event
+interface"; SI-080.
+
+Reading implemented: `facts_build` scans events and precomputes loop
+invalidation from the final numbered SIR; `facts_state` and
+`facts_loan_live` copy the block-entry tables from `OwnInfo`/`LoanFlow`
+and replay statements to the queried point. `test_chk_facts.c` verifies the
+event kinds, activation timing, capture loans, raw exposure, CSR ordering,
+dump determinism, replay and loop roots.
+
+Assumptions / gaps (unchanged from SI-080, now covered by new tests):
+
+- `facts_loan_live` replays `RV_REF` creation and deref-prefix kills but
+  not the per-point solved-region filter; a loan created inside a block can
+  be reported live after its solved region ends. e21 must reconcile this
+  (replay the region value, store per-point loan sets, or expose that M7
+  must also consult `BodyFacts`/`SirLoanInfo`).
+- `facts_build(NULL, body, NULL, NULL)` remains valid for unit tests and
+  means "zero entry tables, empty loan flow", not a complete M7 fact set.
+- `facts_state` replays assignment/move/free/drop/consume and `RV_CLOSURE`
+  operands; call-terminator transfers are reflected in successor block
+  entries, so a query at the call point sees the pre-call state. This
+  matches "State[P] before the point executes".
+- Loop invalidation collects the natural loop of back edges and includes
+  call-destination assignments and activated Mut loans (the new
+  `test_chk_facts.c` covers both); condition-provenance fields on SWITCH
+  are populated by the builder and are not additional M5d fact events.
+
+## SI-098. Unsafe/goto/setjmp review notes and remaining diagnostic gaps (ISS-454; §8.6, §12.2-§12.4, §15.2)
+
+Status: decided 2026-12-18 (with open M3 gaps)
+
+Spec: `spec/language.md` §8.6, §12.2-§12.4, §15.2; `spec/errors.md` §5;
+`spec/control-flow.md` §1.
+
+Reading implemented:
+
+- **E400.** All `unsafe_ops.def` rows are reachable from hand-built SIR
+  and the source fixtures: unsafe/foreign calls, raw dereference (also
+  through indexing), pointer arithmetic, ordered pointer comparison,
+  pointer-to-borrow/owner conversion, reinterpretation casts, union field
+  read, volatile read/write, unchecked element access, asm, unchecked vec
+  load/store and target-features calls. The body of an `unsafe fn` is not
+  an unsafe region (unit test plus `err_e400_unsafe_fn_*`/`ok_e400_unsafe_fn_block`).
+- **E401.** A `var` global read/write/borrow outside `unsafe` is E401; a
+  `const` global is readable/borrowable in safe code; globals are never
+  dropped at exit while an overwriting assignment to a `var` global drops
+  the old value (`ok_global_never_dropped`, `ok_global_overwrite_drop`).
+- **E403.** `goto` outside `unsafe` is reported by M3; the builder reports
+  a forward jump into an owner's scope, forward/backward over a `defer`,
+  backward over an owner declaration, and a jump to a sibling block's
+  label. Leaving an inner block runs its owner drops/defer copies on the
+  exit edge (`ok_goto_runs_drops.drops`).
+- **E407.** `setjmp` outside the allowed controlling-expression/statement
+  positions, an owner local or `defer` in the same function, and a
+  non-transparent `unsafe` block are E407; transparent `unsafe { setjmp }`
+  forms are accepted (`err_e407_setjmp_*`, `ok_setjmp_*`). The fixture
+  stub is described in SI-095.
+- **asm variant.** `asm(...)` parses (`grammar/ok_stmts.sc`) but lowering
+  is M6 (E499 in `grammar/unsup_asm.sc`); the E400 asm row is covered by
+  hand-built SIR in `test_chk_unsafe.c` only.
+
+Remaining gaps (not closed by M5d tests):
+
+- **Undefined `goto` labels.** M3 does not resolve labels or reject an
+  undefined label; the builder leaves a structurally valid trap and reports
+  no diagnostic (`test_m5d_goto.c` documents this). A later sema pass
+  should report the unresolved label.
+- **`goto` scope diagnostics depend on the builder's lexical notes.** The
+  builder handles the shapes the unit tests cover, but M3 still does not
+  resolve `goto` targets, so malformed label uses outside those shapes may
+  silently fall back to the placeholder trap.
+- **`longjmp` has no position rule of its own:** E400 covers calls outside
+  `unsafe`, and the C99 position restrictions are for `setjmp`; the
+  owner/defer ban is function-wide once any `setjmp` is present. Q186's
+  `longjmp` preconditions remain caller obligations, not E407.
+
+## SI-099. Send/Sync closure captures and top-level `const` Sync handoff (ISS-454; Q57, §10.9)
+
+Status: open (e22 handoff; no M5d conformance E304 yet)
+
+Spec: `spec/concurrency.md` §3, `spec/borrow-checker.md` §10.9;
+plan Design item 23; d16/d17/d40.
+
+Reading implemented: `sendsync.c` answers the structural table for types;
+a non-GC closure type is accepted structurally because `TyView`/`Type`
+carry only the signature, and `sendsync_run` checks every task capture
+operand and the child/result value at `IN_TASK_START`. The unit tests cover
+`ref`/`mut`/`own`/`gc` closure values, all table rows, explicit `unsafe
+satisfy` and E304 naming value/type/reason.
+
+Gaps:
+
+- **Top-level `const` must be `Sync` (E304)** is a unit-level declaration
+  obligation assigned to `unit_checks` (e22); at the M5d review `stub_unit.c`
+  was still a no-op, so no `.sc` fixture could assert it yet. e22 implemented
+  `unit_checks` and `tests/borrow/err_global_const_not_sync.sc` now asserts
+  E304 (SI-100). The `sendsync_run` body check intentionally does not report
+  it per referencing function.
+- **Task surface is M9's.** M9 lowers `scope`/`start`/`spawn` to
+  `IN_SCOPE_*`/`IN_TASK_START`; the E304 conformance cases are parked as
+  `tests/borrow/*.pending` with `// skip: needs M9` (and are not enumerated
+  by the runner until renamed to `.sc` by M9's G18). Until then E304 is
+  covered by hand-built SIR in `test_chk_sendsync.c`.
+- **GC binding Send/Sync override.** `tab/sendsync.def` has the
+  `SS_F_GC_BINDING` flag, but no thread-aware binding override is modelled
+  in the structural engine; a GC-carrying type is always `Send == false`,
+  `Sync == false` unless explicitly satisfied. This matches the default
+  binding and Q55; a future binding-provided answer is not wired.
+- **Closure capture modes inside nested closures.** The task capture check
+  inspects the immediate `IN_TASK_START` operands; captures already
+  flattened into the child closure's own capture list by M9 are not
+  re-walked. Type-level non-GC closures still answer Send/Sync yes.
+
+## SI-100. M5e final review: gate results, merged stage notes and residual failures (ISS-489)
+
+Status: decided 2026-12-18
+
+Spec: plan Requirements 25-34, stage exit criteria; `compiler/docs/testing.md`;
+SI-070..SI-099.
+
+Reading implemented: the M5 stage fragments (`m5a.md` SI-086..092, `m5b.md`
+SI-070..075, `m5c.md` SI-076..085, `m5d.md` SI-093..099) are merged into this
+file in numeric order and the `compiler/docs/spec-issues.d/` fragment
+directory is removed. The merged entries keep their stage-review findings;
+their open items remain as recorded there and are summarised here:
+
+- M5b/M5c/M5d open boundary items still tracked: SI-071 (guard by-value
+  binding typed by M3 as a value; the Q124 rule is enforced by the builder
+  scan), SI-073/SI-096 (E012 is unreachable from a `.sc` fixture; GC/arena
+  value-level forms are unit-tested), SI-074 (M3 rejects by-value binding of
+  `own` fields), SI-076/SI-078 (loan-region assumption, entry-only loan
+  bitsets), SI-079 (greedy `region_explain`), SI-080/SI-097 (facts replay is
+  entry-only and may over-report live loans), SI-081 (`sig_alpha_equal`
+  shape precondition and >8 bound-only lifetimes), SI-083 (drop-check fixed
+  point cap), SI-088 (`defer (e)` edge rule), SI-089/SI-090 (M6 opaque values
+  and frozen-header builder workarounds), SI-096/SI-098 (GC/arena stand-ins;
+  unresolved `goto` labels; `longjmp` position), SI-099 (GC binding Send/Sync
+  override and nested task capture flattening).
+- SI-082's requirement-operation elision primary path is now exercised end
+  to end by `tests/borrow/ok_requirement_lifetime_sig.sc` and
+  `tests/borrow/err_requirement_lifetime_sig.sc` (E300 at the binding), in
+  addition to the hand-built fallback unit test.
+- SI-099's top-level `const` `Sync` obligation is implemented by e22's
+  `unit_checks` and asserted by `tests/borrow/err_global_const_not_sync.sc`
+  (E304).
+- SI-087 (user `Iterator`/`IntoIter` `for` silently lowers no body) remains
+  open; see SI-102.
+
+Commands run at this review (branch `safec-m5-e60`, base `2fba330` plus the
+e60 changes):
+
+- `make -C compiler -j8 build` — pass (strict C11 `-Werror`, ASan/UBSan).
+- `make -C compiler hdrcheck` — pass.
+- `make -C compiler test-unit -j8` — **177 passed, 0 failed**.
+- `sh compiler/tests/run.sh sir` — 38/38; `ownership` 44/44; `borrow`
+  111/111; `unsafe` 58/58.
+- `sh compiler/tests/run.sh --selftest` — all 9 runner selftests ok.
+- `make -C compiler test-cli` — `cli: 93 passed, 0 failed`; `build: 18
+  passed, 0 failed, 0 skipped`.
+- `make -C compiler qcheck` and `make -C compiler qcheck STRICT=1 DUE=M5` —
+  exit 0; rows 205 total, 126 covered, 0 waived, 79 untested; codes 28 of 123
+  §15.2 codes have no `err_` test.
+- `sh compiler/tests/run.sh -j 8` — **1407 passed, 18 failed, 0 skipped, 0
+  xfail**. The 18 residual failures are non-M5-diagnostic debt carried from
+  SI-093 (plus the one `generics/ok_inst_no_typeof` E399 case that the SI-093
+  list omitted):
+  - E399 SIR verification (builder/generic-body lowering): `builtins/ok_from_int`,
+    `generics/ok_for_iterator_next`, `generics/ok_index_constraint_has`,
+    `generics/ok_inst_no_typeof`, `generics/ok_iterator_next`,
+    `generics/ok_out_two_improve`, `generics/ok_qualified_op`,
+    `generics/ok_qualified_op_user_requirement`,
+    `generics/ok_unqualified_req_op`, `scripts/ok_map_check`.
+  - E002 ownership false positives on generic bodies: `generics/ok_add_constraint`,
+    `generics/ok_generic_construct`, `generics/ok_index_generic_types`,
+    `generics/ok_methods_generic_type`, `generics/ok_smoke_generic_fn`.
+  - E010 lifetime inference in an M3 method body: `methods/ok_str_result`.
+  - C-emission name collision / where-body E399: `stdlib/ok_std_user_error`.
+  - ASan stack overflow in recursive GC-carrying ADT classification:
+    `types/ok_rec_adt_indirect`.
+- `bash book/verify.sh` — pass (book untouched).
+
+## SI-101. Single-lifetime `ref(static)` variance flow was accepted (e48 follow-up; fixed)
+
+Status: decided 2026-12-18 (fixed in e60)
+
+Spec: `spec/borrow-checker.md` §10.6 ("Region subsumption", "Checking a body
+against its signature"), `spec/language.md` Q76; SI-047/Q154.
+
+Problem confirmed from the e48 report: a flow from a non-static lifetime to a
+destination whose region is `static` (for example
+`fn f(a: lifetime, x: ref(a, i32)) -> ref(static, i32) { return x; }`, the
+same through a single-lifetime struct `S(a)`, or passing a body borrow where
+`ref(static)` is required) was accepted when the enclosing body had exactly
+one lifetime parameter, and with two or more lifetimes it reported a spurious
+E010 naming an unrelated lifetime pair (`a` does not outlive `b`). The cause
+was the `U: static` constraint: the solver propagated the `static` region's
+value (all points and end markers) into `U`, and the universal check only
+looked for end markers in universal regions, skipping `u == evar`; with one
+lifetime there was no other end marker to observe, and with two the unrelated
+one was blamed. The case through an aggregate temporary (`Wrap(_)`) was also
+missed when the temporary's elided region absorbed the flow before the call.
+
+Fix: `escape_run` (`src/check/escape.c`) scans the final constraint set for
+any constraint `longer: static` (`shorter == 0`, `longer != 0`), walks the
+constraint graph backwards to the universal lifetime(s) whose value reaches
+that `longer`, reports **E010** at the flow point naming that lifetime and
+`static` ("lifetime `a` does not outlive the `static` lifetime: a borrow of
+lifetime `a` cannot be used where `static` is required"), and suppresses the
+end-marker diagnostics for that universal (whose value was inflated by the
+`static` propagation). A flow with no universal ancestor is a local loan and
+is left to the existing **E017** loan-escape diagnosis, so existing E017
+cases are unchanged. Added `tests/borrow/err_static_variance.sc` (ref,
+single-lifetime struct, aggregate argument) and
+`tests/borrow/ok_static_variance.sc` (static accepted where a shorter
+lifetime is expected). No existing fixture changed; borrow area 111/111 and
+unit tests 177/177 pass.
+
+## SI-102. User `Iterator`/`IntoIter` `for` lowering gap remains open (carried from SI-087; Q85, Q185)
+
+Status: open (M3/M5 boundary gap; carried into the M5 close-out)
+
+Spec: `spec/language.md` §8.5, Q85, Q185; SI-087.
+
+Reading implemented: unchanged from SI-087. An e60 probe of
+`for x in it` over a user `struct It` with an `Iterator(It, i32)` satisfaction
+still produces no loop blocks, no `next` call and no body in `main`'s SIR
+(`--check --dump-sir` exits 0). M3 types the form (the `generics` area's
+`ok_for_iterator_next` fixture exercises the requirement operation and fails
+only at SIR verification E399); lowering the protocol loop belongs with the
+protocol lowering follow-up (M4/M5e or a later SIR task), not e60. The M5
+tests for built-in ranges/arrays/slices/str are unaffected.
+
+## SI-103. M9-owned pending skips and the M5 Q-row due map (ISS-489)
+
+Status: decided 2026-12-18
+
+Spec: plan Requirement 27, Requirement 34, task d48/e60;
+`compiler/docs/testing.md` §14.
+
+Reading implemented:
+
+- All `tests/**/*.pending` files were inspected. The only three are
+  `tests/borrow/ok_scope_task_send.pending`, `ok_scope_borrow_join.pending`
+  and `err_e304_task_not_send.pending`; each carries `// q: Q57` and
+  `// skip: needs M9`, and each needs M9's `scope`/`start` lowering (E304 and
+  scope-region cases, d48). They are M9-owned and are kept unchanged; no
+  pending skip was removed.
+- `tests/qrows.d/m5.txt` is created. It declares `due M5` for Q36, Q37,
+  Q41-Q43, Q75-Q79, Q81, Q82, Q84, Q86, Q122, Q124, Q133, Q137, Q140, Q143,
+  Q149, Q154, Q155 (Requirement 27) and Q205 (Requirement 32/34); Q86 and
+  Q154 keep their earlier M2/M4 due dates under qcheck's earliest-declaration
+  rule. It also records the rows only observable later: `Q57 due M9`
+  (Send/Sync task/scope end-to-end, the three parked cases), `Q202 due M3`
+  (vec/mask) and `Q204 due M6` (target features), per Requirement 34. No
+  `n/a` waiver is needed: every Q row named in the M5 plan is observable by
+  the M5 suites. `make -C compiler qcheck` and
+  `make -C compiler qcheck STRICT=1 DUE=M5` both exit 0 (rows: 205 total,
+  126 covered, 0 waived, 79 untested).
