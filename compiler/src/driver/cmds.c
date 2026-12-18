@@ -3,6 +3,7 @@
 #include "base/diag.h"
 #include "ccdrv.h"
 #include "cmd_sema.h"
+#include "target.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,32 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
     if (o->freestanding)
         tcfg->hosted = false;
     tcfg->test_mode = o->test_mode;
+    for (size_t i = 0; i < o->ntarget_keys; i++) {
+        const char *arg = o->target_keys[i];
+        const char *eq = arg ? strchr(arg, '=') : NULL;
+        char *key;
+        size_t klen;
+        int rc;
+
+        if (!arg || !eq || eq == arg) {
+            fputs("safec: error: --target-key needs K=V\n", stderr);
+            target_free(tcfg);
+            return 2;
+        }
+        klen = (size_t)(eq - arg);
+        key = (char *)xmalloc(klen + 1);
+        memcpy(key, arg, klen);
+        key[klen] = '\0';
+        rc = tcfg_set(tcfg, key, eq + 1);
+        if (rc != 0) {
+            fprintf(stderr, "safec: error: invalid --target-key value '%s'\n",
+                    eq + 1);
+            free(key);
+            target_free(tcfg);
+            return 2;
+        }
+        free(key);
+    }
     if (o->ptr_bits) {
         if (tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {
             fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);

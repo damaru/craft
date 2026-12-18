@@ -11,6 +11,7 @@
 #include "diag.h"
 #include "inject.h"
 #include "driver/paths.h"
+#include "target.h"
 #include "options.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
@@ -188,6 +189,7 @@ int cmd_check(Session *s) {
         return 2;
     }
     if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
         paths_free(&paths);
         return 2;
     }
@@ -207,6 +209,7 @@ int cmd_check(Session *s) {
         fprintf(stderr, "safec: error: cannot read %s\n", s->opt->files[0]);
         sema_free(sema);
         paths_free(&paths);
+        target_free(&tcfg);
         return 2;
     }
     if (s->opt->ninject) {
@@ -346,6 +349,7 @@ int cmd_check(Session *s) {
             fprintf(stderr, "safec: error: cannot write %s\n", s->opt->dump_hir);
             sema_free(sema);
             paths_free(&paths);
+            target_free(&tcfg);
             return 2;
         }
         if (sema->hooks.dump_hir)
@@ -366,5 +370,6 @@ int cmd_check(Session *s) {
     diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);
     paths_free(&paths);
+    target_free(&tcfg);
     return rc == 0 ? 0 : 1;
 }

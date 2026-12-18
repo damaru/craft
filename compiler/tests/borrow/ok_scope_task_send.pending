@@ -1,0 +1,4 @@
+// skip: needs M9
+// q: Q57
+// M5d d48 pending: a task start moving Send values and shared borrows of Sync
+// data is accepted; M9 adds the scope/start surface.

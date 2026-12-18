@@ -370,6 +370,13 @@ static void test_unsafe_ops(void) {
     HB_finish(b);
     CHECK_EQ_INT(unsafe_run(&x.cx, b), 2);
     expect_codes(&x, 2, 2, 0, 0);
+    diags_free(x.d);
+    x.d = diags_new(x.sm);
+    x.cx.diags = x.d;
+    b->blocks[b0].stmt[0].flags = SF_UNSAFE;
+    b->blocks[b0].stmt[1].flags = SF_UNSAFE;
+    CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+    expect_codes(&x, 0, 0, 0, 0);
     fix_close(&x);
 
     /* Raw-pointer to borrow cast. */
@@ -388,6 +395,52 @@ static void test_unsafe_ops(void) {
     HB_finish(b);
     CHECK_EQ_INT(unsafe_run(&x.cx, b), 1);
     expect_codes(&x, 1, 1, 0, 0);
+    diags_free(x.d);
+    x.d = diags_new(x.sm);
+    x.cx.diags = x.d;
+    b->blocks[b0].stmt[0].flags = SF_UNSAFE;
+    CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+    expect_codes(&x, 0, 0, 0, 0);
+    fix_close(&x);
+
+    /* Reinterpreting pointer cast: own/ptr and ptr/integer casts are E400
+     * outside unsafe and clean inside. */
+    fix_open(&x);
+    pty = HB_ptr(&x.f, x.f.t_i32);
+    {
+        SirTy oty = HB_own(&x.f, x.f.t_i32);
+        SirLocal o;
+
+        b = HB_body(&x.f, "ptr_cast_reinterpret");
+        o = HB_local(&x.f, b, oty, "o", LF_VAR);
+        p = HB_local(&x.f, b, pty, "p", LF_VAR);
+        v = HB_local(&x.f, b, x.f.t_i64, "n", LF_VAR);
+        b0 = HB_block(b);
+        b->entry = b0;
+        /* P0: reinterpret an own pointer as a raw pointer. */
+        s = HB_st_assign(&x.f, HB_place(&x.f, b, p),
+                         HB_rv_cast(&x.f, pty, SCK_BORROW_TO_RAW,
+                                    HB_op_copy(&x.f, b, o)), 0);
+        s.org.pos.off = 1;
+        HB_stmt(b, b0, s);
+        /* P1: reinterpret raw pointer as integer. */
+        s = HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                         HB_rv_cast(&x.f, x.f.t_i64, SCK_OTHER,
+                                    HB_op_copy(&x.f, b, p)), 0);
+        s.org.pos.off = 2;
+        HB_stmt(b, b0, s);
+        HB_term(b, b0, HB_return(&x.f));
+        HB_finish(b);
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 2);
+        expect_codes(&x, 2, 2, 0, 0);
+        diags_free(x.d);
+        x.d = diags_new(x.sm);
+        x.cx.diags = x.d;
+        b->blocks[b0].stmt[0].flags = SF_UNSAFE;
+        b->blocks[b0].stmt[1].flags = SF_UNSAFE;
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
+    }
     fix_close(&x);
 
     /* Union field read is E400; a union field write is safe. */
@@ -416,6 +469,17 @@ static void test_unsafe_ops(void) {
     b->blocks[b0].stmt[0] = s;
     CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
     expect_codes(&x, 0, 0, 0, 0);
+    /* A union field read inside unsafe is accepted. */
+    diags_free(x.d);
+    x.d = diags_new(x.sm);
+    x.cx.diags = x.d;
+    s = HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                     HB_rv_use(&x.f, x.f.t_i32,
+                               HB_op_place(uf, x.f.t_i32, SO_COPY)), 0);
+    s.flags = SF_UNSAFE;
+    b->blocks[b0].stmt[0] = s;
+    CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+    expect_codes(&x, 0, 0, 0, 0);
     fix_close(&x);
 
     /* Unsafe/foreign call and IF_UNSAFE intrinsics. */
@@ -435,24 +499,45 @@ static void test_unsafe_ops(void) {
     HB_finish(b);
     CHECK_EQ_INT(unsafe_run(&x.cx, b), 1);
     expect_codes(&x, 1, 1, 0, 0);
+    diags_free(x.d);
+    x.d = diags_new(x.sm);
+    x.cx.diags = x.d;
+    b->blocks[0].term.flags = SF_UNSAFE;
+    CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+    expect_codes(&x, 0, 0, 0, 0);
     fix_close(&x);
 
     fix_open(&x);
     b = HB_body(&x.f, "intrinsics");
     {
         SirBlock b0 = HB_block(b), b1 = HB_block(b), b2 = HB_block(b);
-        SirBlock b3 = HB_block(b), b4 = HB_block(b);
+        SirBlock b3 = HB_block(b), b4 = HB_block(b), b5 = HB_block(b);
+        SirBlock b6 = HB_block(b), b7 = HB_block(b);
 
         b->entry = b0;
         HB_term(b, b0, HB_intrin_call0(&x.f, IN_VOLATILE_READ, HB_no_place(), b1));
-        HB_term(b, b1, HB_intrin_call0(&x.f, IN_GET_UNCHECKED, HB_no_place(), b2));
-        HB_term(b, b2, HB_intrin_call0(&x.f, IN_ASM, HB_no_place(), b3));
-        HB_term(b, b3, HB_intrin_call0(&x.f, IN_VEC_LOAD_UNCHECKED, HB_no_place(), b4));
-        HB_term(b, b4, HB_return(&x.f));
+        HB_term(b, b1, HB_intrin_call0(&x.f, IN_VOLATILE_WRITE, HB_no_place(), b2));
+        HB_term(b, b2, HB_intrin_call0(&x.f, IN_GET_UNCHECKED, HB_no_place(), b3));
+        HB_term(b, b3, HB_intrin_call0(&x.f, IN_GET_UNCHECKED_MUT, HB_no_place(), b4));
+        HB_term(b, b4, HB_intrin_call0(&x.f, IN_ASM, HB_no_place(), b5));
+        HB_term(b, b5, HB_intrin_call0(&x.f, IN_VEC_LOAD_UNCHECKED, HB_no_place(), b6));
+        HB_term(b, b6, HB_intrin_call0(&x.f, IN_VEC_STORE_UNCHECKED, HB_no_place(), b7));
+        HB_term(b, b7, HB_return(&x.f));
+        for (uint32_t k = 0; k < 7; k++) {
+            b->blocks[k].term.org.pos.off = k + 1;
+        }
+        /* Every intrinsic is E400 outside unsafe ... */
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 7);
+        expect_codes(&x, 7, 7, 0, 0);
+        /* ... and accepted inside it. */
+        diags_free(x.d);
+        x.d = diags_new(x.sm);
+        x.cx.diags = x.d;
+        for (uint32_t k = 0; k + 1 < b->nblocks; k++)
+            b->blocks[k].term.flags = SF_UNSAFE;
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
     }
-    HB_finish(b);
-    CHECK_EQ_INT(unsafe_run(&x.cx, b), 4);
-    expect_codes(&x, 4, 4, 0, 0);
     fix_close(&x);
 
     /* A var global read/write/borrow is E401; a const global is fine. */
@@ -469,23 +554,141 @@ static void test_unsafe_ops(void) {
         b->globals = gs;
         b->nglobals = 1;
     }
-    b0 = HB_block(b);
-    b->entry = b0;
-    s = HB_st_assign(&x.f, HB_place(&x.f, b, v),
-                     HB_rv_use(&x.f, x.f.t_i32,
-                               HB_op_place(HB_place_global(&x.f, b, 0),
-                                           x.f.t_i32, SO_COPY)), 0);
-    HB_stmt(b, b0, s);
-    HB_term(b, b0, HB_return(&x.f));
-    HB_finish(b);
-    CHECK_EQ_INT(unsafe_run(&x.cx, b), 1);
-    expect_codes(&x, 1, 0, 1, 0);
-    diags_free(x.d);
-    x.d = diags_new(x.sm);
-    x.cx.diags = x.d;
-    b->globals[0].is_var = 0;
-    CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
-    expect_codes(&x, 0, 0, 0, 0);
+    {
+        SirLocal rr = HB_local(&x.f, b, HB_ref(&x.f, x.f.t_i32), "rr", LF_VAR);
+
+        b0 = HB_block(b);
+        b->entry = b0;
+        /* P0: read G. */
+        s = HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                         HB_rv_use(&x.f, x.f.t_i32,
+                                   HB_op_place(HB_place_global(&x.f, b, 0),
+                                               x.f.t_i32, SO_COPY)), 0);
+        HB_stmt(b, b0, s);
+        /* P1: write G. */
+        s = HB_st_assign(&x.f, HB_place_global(&x.f, b, 0),
+                         HB_rv_use(&x.f, x.f.t_i32, HB_op_const(x.f.t_i32)), 0);
+        HB_stmt(b, b0, s);
+        /* P2: borrow &G. */
+        s = HB_st_assign(&x.f, HB_place(&x.f, b, rr),
+                         HB_rv_ref(&x.f, x.f.t_i32, SB_SHARED,
+                                   HB_place_global(&x.f, b, 0), SIR_NONE), 0);
+        HB_stmt(b, b0, s);
+        HB_term(b, b0, HB_return(&x.f));
+        for (uint32_t k = 0; k < 3; k++) {
+            b->blocks[b0].stmt[k].org.pos.off = k + 1;
+        }
+        HB_finish(b);
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 3);
+        expect_codes(&x, 3, 0, 3, 0);
+        /* Inside unsafe all three are accepted. */
+        diags_free(x.d);
+        x.d = diags_new(x.sm);
+        x.cx.diags = x.d;
+        for (uint32_t k = 0; k < 3; k++)
+            b->blocks[b0].stmt[k].flags = SF_UNSAFE;
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
+        /* A const global is accepted outside unsafe as well. */
+        b->globals[0].is_var = 0;
+        for (uint32_t k = 0; k < 3; k++)
+            b->blocks[b0].stmt[k].flags = 0;
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
+    }
+    fix_close(&x);
+
+    /* Unsafe markers (`in_unsafe` on SIR statements/blocks): a marker region
+     * covers the enclosed dereference and carries across a terminator until
+     * the matching END. */
+    fix_open(&x);
+    pty = HB_ptr(&x.f, x.f.t_i32);
+    b = HB_body(&x.f, "unsafe_markers");
+    p = HB_local(&x.f, b, pty, "p", LF_VAR);
+    v = HB_local(&x.f, b, x.f.t_i32, "v", LF_VAR);
+    {
+        SirBlock b0 = HB_block(b), b1 = HB_block(b), b2 = HB_block(b);
+
+        b->entry = b0;
+        HB_stmt(b, b0, HB_st_unsafe(&x.f, true, 0));
+        HB_stmt(b, b0, HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                                    HB_rv_use(&x.f, x.f.t_i32,
+                                              HB_op_place(HB_deref(&x.f, b, HB_place(&x.f, b, p), pty),
+                                                          x.f.t_i32, SO_COPY)), 0));
+        HB_stmt(b, b0, HB_st_unsafe(&x.f, false, 0));
+        HB_term(b, b0, HB_goto(&x.f, b1));
+        /* b1: entering with no marker (outside). */
+        HB_stmt(b, b1, HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                                    HB_rv_use(&x.f, x.f.t_i32,
+                                              HB_op_place(HB_deref(&x.f, b, HB_place(&x.f, b, p), pty),
+                                                          x.f.t_i32, SO_COPY)), 0));
+        HB_term(b, b1, HB_goto(&x.f, b2));
+        HB_term(b, b2, HB_return(&x.f));
+        HB_finish(b);
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 1);
+        expect_codes(&x, 1, 1, 0, 0);
+        /* A BEGIN carried across a terminator stays inside until END. */
+        diags_free(x.d);
+        x.d = diags_new(x.sm);
+        x.cx.diags = x.d;
+        b->blocks[b1].stmt[0].flags = 0;
+        b->blocks[b0].stmt[2].kind = ST_DEFER_ARM;  /* remove END */
+        HB_stmt(b, b2, HB_st_unsafe(&x.f, false, 0));
+        HB_finish(b);
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
+    }
+    fix_close(&x);
+
+    /* The body of an `unsafe fn` is not an unsafe region: raw dereference is
+     * E400 in it unless its own `unsafe` block marks the operation. */
+    fix_open(&x);
+    pty = HB_ptr(&x.f, x.f.t_i32);
+    b = HB_body(&x.f, "unsafe_fn_body");
+    b->decl = 77;
+    p = HB_local(&x.f, b, pty, "p", LF_VAR);
+    v = HB_local(&x.f, b, x.f.t_i32, "v", LF_VAR);
+    {
+        HirUnit unit;
+        HirUnit *units[1];
+        HirDef fn;
+        HirDef *items[1];
+        Node fnnode;
+        Sema sema;
+        SirBlock b0 = HB_block(b);
+
+        memset(&unit, 0, sizeof unit);
+        memset(&fn, 0, sizeof fn);
+        memset(&fnnode, 0, sizeof fnnode);
+        fn.kind = DK_FN;
+        fn.flags = DF_UNSAFE;
+        fn.ast = &fnnode;
+        fnnode.id = 77;
+        items[0] = &fn;
+        unit.items.v = items;
+        unit.items.n = 1;
+        units[0] = &unit;
+        memset(&sema, 0, sizeof sema);
+        sema.units = units;
+        sema.nunits = 1;
+        x.cx.sema = &sema;
+        b->entry = b0;
+        s = HB_st_assign(&x.f, HB_place(&x.f, b, v),
+                         HB_rv_use(&x.f, x.f.t_i32,
+                                   HB_op_place(HB_deref(&x.f, b, HB_place(&x.f, b, p), pty),
+                                               x.f.t_i32, SO_COPY)), 0);
+        HB_stmt(b, b0, s);
+        HB_term(b, b0, HB_return(&x.f));
+        HB_finish(b);
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 1);
+        expect_codes(&x, 1, 1, 0, 0);
+        diags_free(x.d);
+        x.d = diags_new(x.sm);
+        x.cx.diags = x.d;
+        b->blocks[b0].stmt[0].flags = SF_UNSAFE;
+        CHECK_EQ_INT(unsafe_run(&x.cx, b), 0);
+        expect_codes(&x, 0, 0, 0, 0);
+    }
     fix_close(&x);
 
     (void)t;

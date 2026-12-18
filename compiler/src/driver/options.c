@@ -98,6 +98,17 @@ M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
 M2_STR(prelude, prelude)
 M2_STR(ptr_bits, ptr_bits)
+
+static bool opt_target_key(Options *o, const char *arg, FILE *err) {
+    const char *eq = arg ? strchr(arg, '=') : NULL;
+
+    if (!arg || !eq || eq == arg) {
+        fprintf(err, "safec: error: --target-key needs K=V\n");
+        return false;
+    }
+    push(&o->target_keys, &o->ntarget_keys, arg);
+    return true;
+}
 M2_STR(stop_after, stop_after)
 M2_STR(dump_hir, dump_hir)
 
@@ -384,6 +395,7 @@ static const OptRow opt_table[] = {
     { "-I", true, opt_incdir, "add a module search directory" },
     { "--std-dir", true, opt_std_dir, "the toolchain std directory" },
     { "--ptr-bits", true, opt_ptr_bits, "override the pointer width (32 or 64)" },
+    { "--target-key", true, opt_target_key, "override one target key (K=V; repeatable)" },
     { "--sci-dir", true, opt_sci_dir, "where interfaces are written" },
     { "--prelude", true, opt_prelude, "override the prelude file" },
     { "-D", true, opt_def, "define a target macro" },
@@ -547,6 +559,7 @@ void options_free(Options *o) {
     free(o->embed_allow);
     free(o->cc_flags);
     free(o->ld_flags);
+    free(o->target_keys);
     free((char *)o->sci_dir);
     o->files = NULL;
     o->inject = NULL;
@@ -556,9 +569,11 @@ void options_free(Options *o) {
     o->embed_allow = NULL;
     o->cc_flags = NULL;
     o->ld_flags = NULL;
+    o->target_keys = NULL;
     o->sci_dir = NULL;
     o->nfiles = o->ninject = 0;
     o->nincdirs = o->ndefs = o->nundefs = 0;
     o->nembed_allow = 0;
     o->ncc_flags = o->nld_flags = 0;
+    o->ntarget_keys = 0;
 }

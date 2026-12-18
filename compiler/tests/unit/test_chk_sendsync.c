@@ -222,6 +222,40 @@ static void test_rows(void) {
     CHECK(!ss_tv_is_send(&f.view, jmp, &why));
     CHECK(!ss_tv_is_sync(&f.view, jmp, &why));
 
+    /* Nested types: a guard, a Task or a same-row component nested in a
+     * struct, tuple or array inherits the component's answer. */
+    {
+        SirTy st_guard, st_task, st_task_ok, st_guard_ok, arr_guard, tup_guard;
+        SirTy ref_own, cell_cell;
+
+        st_guard = HB_struct(&f, &ref_guard, 1);
+        CHECK(!ss_tv_is_send(&f.view, st_guard, &why));
+        CHECK(!ss_tv_is_sync(&f.view, st_guard, &why));
+        st_task = HB_struct(&f, &task_i, 1);
+        CHECK(!ss_tv_is_send(&f.view, st_task, &why));
+        CHECK(ss_tv_is_sync(&f.view, st_task, &why));
+        st_task_ok = HB_struct(&f, &task_p, 1);
+        CHECK(!ss_tv_is_sync(&f.view, st_task_ok, &why));
+        st_guard_ok = HB_struct(&f, &mg_i, 1);
+        CHECK(!ss_tv_is_send(&f.view, st_guard_ok, &why));
+        CHECK(ss_tv_is_sync(&f.view, st_guard_ok, &why));
+        arr_guard = HB_array(&f, ref_guard, 4);
+        CHECK(!ss_tv_is_send(&f.view, arr_guard, &why));
+        {
+            SirTy te[2] = { f.t_i32, jmp };
+
+            tup_guard = HB_tuple(&f, te, 2);
+        }
+        CHECK(!ss_tv_is_send(&f.view, tup_guard, &why));
+        CHECK(!ss_tv_is_sync(&f.view, tup_guard, &why));
+        ref_own = HB_ref(&f, own_i);
+        CHECK(ss_tv_is_send(&f.view, ref_own, &why));
+        CHECK(ss_tv_is_sync(&f.view, ref_own, &why));
+        cell_cell = named1(&f, STK_STRUCT, "Cell", cell_i);
+        CHECK(ss_tv_is_send(&f.view, cell_cell, &why));
+        CHECK(!ss_tv_is_sync(&f.view, cell_cell, &why));
+    }
+
     /* Recursive ADT: coinductive yes. */
     CHECK(ss_tv_is_send(&f.view, node, &why));
     CHECK(ss_tv_is_sync(&f.view, node, &why));
@@ -251,6 +285,20 @@ static void test_rows(void) {
     CHECK(!ss_tv_is_sync(&f.view, lock, &why));
     HB_set_sat(lock, SRQ_SYNC, true);
     CHECK(ss_tv_is_sync(&f.view, lock, &why));
+    /* Explicit satisfaction propagates through a containing struct and a
+     * borrow; an opt-in applies to the exact component, not every raw
+     * pointer field. */
+    {
+        SirTy lock_struct = HB_struct(&f, &lock, 1);
+        SirTy ref_lock = HB_ref(&f, lock);
+        SirTy ref_ptr = HB_ref(&f, ptr);
+
+        CHECK(ss_tv_is_send(&f.view, lock_struct, &why));
+        CHECK(ss_tv_is_sync(&f.view, lock_struct, &why));
+        CHECK(ss_tv_is_send(&f.view, ref_lock, &why));
+        CHECK(ss_tv_is_sync(&f.view, ref_lock, &why));
+        CHECK(!ss_tv_is_send(&f.view, ref_ptr, &why));
+    }
 
     HB_free(&f);
 }
@@ -527,6 +575,21 @@ static void test_run_e304(void) {
         CHECK_EQ_INT(run_task(&x, x.f.t_i32, caps, 1, x.f.t_i32), 0);
     }
     CHECK_EQ_INT(e304_count(&x), 0);
+    fix_close(&x);
+
+    /* Several violations in one task call are each reported (two bad
+     * captures and a non-Send result). */
+    fix_open(&x);
+    ptr = HB_ptr(&x.f, x.f.t_i32);
+    mut_p = HB_mut(&x.f, ptr);
+    fn_ret_ptr = mk_fn(&x.f, NULL, 0, ptr);
+    clo_ptr = HB_wrap(&x.f, STK_CLOSURE_REF, fn_ret_ptr);
+    {
+        SirTy caps[2] = { ptr, mut_p };
+
+        CHECK_EQ_INT(run_task(&x, clo_ptr, caps, 2, x.f.t_i32), 3);
+    }
+    CHECK_EQ_INT(e304_count(&x), 3);
     fix_close(&x);
 
     (void)why;

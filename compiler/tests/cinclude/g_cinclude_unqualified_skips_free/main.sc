@@ -15,9 +15,11 @@ fn prelude_free() -> void {
 }
 
 fn c_free(p: ptr(void)) -> void {
-    cf.free(p);
+    unsafe {
+        cf.free(p);
+    }
 }
 
 fn header_call(a: c_int) -> c_int {
-    return twice(a);
+    return unsafe { twice(a) };
 }

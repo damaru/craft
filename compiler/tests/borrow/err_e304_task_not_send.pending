@@ -1,0 +1,4 @@
+// skip: needs M9
+// q: Q57
+// M5d d48 pending: a task start capturing a raw pointer is E304; M9 adds the
+// scope/start surface.

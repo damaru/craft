@@ -1,0 +1,40 @@
+fn main decl=9348 at=9:172 entry=B0 locals=4 args=0 blocks=2 points=13 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 n : i32 flags=var,copy
+  local _2 f : mut(_, (i32) -> i32) flags=-
+  local _3 - : mut(_, i32) flags=temp,excl-view
+  loan l0 mut flavor=capture place=_1 reserve=- activate=- @9:244#9366
+  closure c0 -
+  block B0 first=P0
+    P0: storage-live _0 @9:172#9348
+    P1: storage-live _1 @9:199#9353
+    P2: assign _1 = use const 0 @9:208#9356
+    P3: storage-live _2 @9:221#9359
+    P4: storage-live _3 @9:244#9366
+    P5: assign _3 = ref mut _1 loan=l0 @9:244#9366
+    P6: assign _2 = closure c0 (move _3) @9:244#9366
+    P7: storage-dead _3 @9:244#9366
+    P8: call indirect move _2 args=(const 3) dest=_0 target=B1 activate=() @9:298#9381
+  block B1 first=P9
+    P9: storage-dead _2 @9:221#9359/e3
+    P10: storage-dead _1 @9:199#9353/e3
+    P11: storage-dead _0 @9:172#9348/e3
+    P12: return @9:298#9381
+end
+fn - decl=4294967295 at=9:244 entry=B0 locals=3 args=1 blocks=1 points=9 flags=closure
+  sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 x : i32 flags=arg,copy
+  local _2 n : mut(_, i32) flags=excl-view,upvar
+  block B0 first=P0
+    P0: storage-live _0 @9:244#9366
+    P1: storage-live _1 @9:245#0
+    P2: storage-live _2 @9:199#4294967295
+    P3: assign _2.* = use copy _1 @9:274#9373
+    P4: assign _0 = use copy _2.* @9:281#9376
+    P5: storage-dead _2 @9:199#4294967295
+    P6: storage-dead _1 @9:245#0
+    P7: storage-dead _0 @9:244#9366
+    P8: return @9:244#9366
+end

@@ -69,6 +69,8 @@ comptime fn print_text(x: token) -> token {
 fn main() -> void {
     const n: i32 = 42;
     const hello = text.cstr("hello");
-    print_num(n);
-    print_text(hello);
+    unsafe {
+        print_num(n);
+        print_text(hello);
+    }
 }

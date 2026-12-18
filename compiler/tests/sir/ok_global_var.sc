@@ -1,5 +1,5 @@
 // dump: sir
-// q: Q143 Q401
+// q: Q143 Q53 
 // A top-level `var` global is marked `var` in the body's globals table; its
 // access is inside `unsafe`, and globals are never dropped at exit.
 var G: i32 = 1;

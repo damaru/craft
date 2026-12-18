@@ -22,6 +22,8 @@ comptime fn print(x: token) -> token {
 
 fn main() -> void {
     const a: i32 = 40 + 2;
-    print(a);
-    print(7);
+    unsafe {
+        print(a);
+        print(7);
+    }
 }

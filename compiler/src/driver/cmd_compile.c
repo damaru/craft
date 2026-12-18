@@ -11,6 +11,7 @@
 #include "driver/target.h"
 #include "inject.h"
 #include "driver/paths.h"
+#include "target.h"
 #include "options.h"
 #include "sema/fsutil.h"
 #include "sema/cinclude.h"
@@ -196,8 +197,10 @@ int cmd_compile(Session *s) {
 
     if (cmd_target_cfg(o, &tcfg) != 0)
         return 2;
-    if (cmd_cc_flags_check(s, &tcfg) != 0)
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
         return 2;
+    }
     memset(&cci, 0, sizeof cci);
     if (o->cc && (have_cc = cc_probe(o->cc, &cci, s->diags)) == false) {
         /* A probe that cannot run the C compiler is a failure of the command
@@ -211,6 +214,7 @@ int cmd_compile(Session *s) {
            cmd_cc_flags_check does for its own E409). */
         (void)srcmap_add(s->map, "<command line>", "", 0);
         diags_print(s->diags, o->json ? stdout : stderr, o->json);
+        target_free(&tcfg);
         return 2;
     }
 
@@ -252,6 +256,7 @@ int cmd_compile(Session *s) {
             free(cci.name);
             free(cci.version);
         }
+        target_free(&tcfg);
         return 2;
     }
     if ((rc = apply_injects(sema, o, u)) != 0) {
@@ -262,6 +267,7 @@ int cmd_compile(Session *s) {
             free(cci.name);
             free(cci.version);
         }
+        target_free(&tcfg);
         return rc;
     }
 
@@ -303,5 +309,6 @@ int cmd_compile(Session *s) {
         free(cci.name);
         free(cci.version);
     }
+    target_free(&tcfg);
     return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
 }

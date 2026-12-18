@@ -25,5 +25,5 @@ comptime fn foreach(xs: token, block: token) -> token {
 }
 
 fn main() -> void {
-    foreach([1, 2, 3], (item) => { print_i32(item); });
+    foreach([1, 2, 3], (item) => { unsafe { print_i32(item); } });
 }
