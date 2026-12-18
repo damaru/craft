@@ -519,11 +519,83 @@ static void test_replay_kill(void) {
     HB_free(&f);
 }
 
+/* When the loan flow carries its solved region table, replay applies the
+ * per-point loan-region filter: a loan created inside a block is reported
+ * live only while the queried point is in its solved region. */
+static void test_replay_region_filter(void) {
+    Hb f;
+    SirBody *b;
+    SirTy x_ty, r_ty;
+    SirLocal x, r, y;
+    SirLoan l;
+    SirBlock b0, b1;
+    LoanFlow lf;
+    RegionCx rcx;
+    BodyFacts *facts;
+    SirSlot slot = { SRK_ELIDED, 0, 0 };
+    uint32_t i;
+
+    HB_init(&f);
+    x_ty = own_i32(&f);
+    r_ty = HB_ref(&f, f.t_i32);
+    HB_tyof(r_ty)->slots = &slot;
+    HB_tyof(r_ty)->nslots = 1;
+    b = HB_body(&f, "region_filter");
+    x = HB_local(&f, b, x_ty, "x", LF_VAR);
+    r = HB_local(&f, b, r_ty, "r", LF_VAR);
+    y = HB_local(&f, b, f.t_i32, "y", LF_VAR);
+    b0 = HB_block(b);
+    b1 = HB_block(b);
+    b->entry = b0;
+    l = HB_loan(&f, b, SB_MUT, LV_USER, false, HB_place(&f, b, x));
+    /* P0: r = ref mut x (creates l).  P1: y = 1.  P2: return. */
+    HB_stmt(b, b0, HB_st_assign(&f, HB_place(&f, b, r),
+                                HB_rv_ref(&f, f.t_i32, SB_MUT,
+                                          HB_place(&f, b, x), l), 0));
+    HB_stmt(b, b0, HB_st_assign(&f, HB_place(&f, b, y),
+                                HB_rv_use(&f, f.t_i32,
+                                          HB_op_const(f.t_i32)), 0));
+    HB_term(b, b0, HB_goto(&f, b1));
+    HB_term(b, b1, HB_return(&f));
+    HB_finish(b);
+
+    memset(&lf, 0, sizeof lf);
+    memset(&rcx, 0, sizeof rcx);
+    rcx.body = b;
+    rcx.nvars = 1;
+    rcx.nelem = b->npoints;
+    rcx.val = arena_alloc(f.a, sizeof *rcx.val);
+    rcx.val[0] = *bits_new(f.a, b->npoints);
+    /* Region value contains points 0 and 1 but not point 2. */
+    bits_set(&rcx.val[0], 0);
+    bits_set(&rcx.val[0], 1);
+    rcx.local_var0 = arena_alloc(f.a, (size_t)b->nlocals * sizeof *rcx.local_var0);
+    rcx.local_nslots = arena_alloc(f.a, (size_t)b->nlocals * sizeof *rcx.local_nslots);
+    for (i = 0; i < b->nlocals; i++) {
+        rcx.local_var0[i] = 0;
+        rcx.local_nslots[i] = 0;
+    }
+    rcx.local_nslots[r] = 1;
+    lf.regions = &rcx;
+
+    facts = facts_build(NULL, b, NULL, &lf);
+    CHECK(facts != NULL);
+    if (!facts) {
+        HB_free(&f);
+        return;
+    }
+    CHECK(!facts_loan_live(facts, 0, l));    /* before REF */
+    CHECK(facts_loan_live(facts, 1, l));     /* in region at P1 */
+    CHECK(!facts_loan_live(facts, 2, l));    /* filtered at P2 */
+    HB_free(&f);
+}
+
 int main(void) {
     test_event_scan();
     test_raw_ptr_term();
     test_closure_replay();
     test_loop_invalidation();
     test_replay_kill();
+    test_replay_region_filter();
     TEST_MAIN_END();
 }

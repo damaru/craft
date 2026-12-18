@@ -44,7 +44,7 @@ typedef struct RegionCx {
     uint32_t *local_var0; uint32_t *local_nslots;               /* per SirLocal */
     VEC(struct CallInst) calls;                                 /* instantiated signatures, for diagnostics */
 } RegionCx;
-typedef struct LoanFlow { Bits *in_scope_entry; Bits *active_entry; } LoanFlow;   /* per block */
+typedef struct LoanFlow { Bits *in_scope_entry; Bits *active_entry; const RegionCx *regions; } LoanFlow;   /* per block; regions: solved region table attached by loanflow_compute (M5e e21) */
 void  regions_alloc(RegionCx*, CheckCx*);        /* regvars.c, univ.c */
 void  regions_liveness(RegionCx*, const Live*);  /* liveregions.c */
 int   regions_solve(RegionCx*);                  /* regsolve.c */

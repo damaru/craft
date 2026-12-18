@@ -683,13 +683,15 @@ static void src_from_op(const CheckCx *cx, const HirDef *op, FnSigSrc *src,
         }
     }
     if (r && rop) {
+        const Type *fsig = (op->ty && op->ty->kind == TY_FN) ? op->ty : rop->sig;
+
         *out_req = r;
         *out_rop = rop;
-        if (rop->sig && rop->sig->kind == TY_FN) {
-            src->fn_ty = rop->sig;
-            src->nparam = rop->sig->n;
-            src->param = rop->sig->kids;
-            src->ret = rop->sig->elem;
+        if (fsig && fsig->kind == TY_FN) {
+            src->fn_ty = fsig;
+            src->nparam = fsig->n;
+            src->param = fsig->kids;
+            src->ret = fsig->elem;
         }
         if (rop->self == SELF_REF)
             src->recv = 2;
