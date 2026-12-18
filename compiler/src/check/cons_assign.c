@@ -166,7 +166,19 @@ static void cons_cast(ConsCtx *cc, const SirRvalue *rv, const SirPlace *dst,
     case (uint8_t)SCK_DYN:
         if (tv_kind_is(tv, rv->ty, STK_DYN_OWN)) {
             /* dyn_own(R + a): the payload obligations arrive from M4's table
-             * (`cons_dyn_obligations`). */
+             * (`cons_dyn_obligations`).  The cast's own lifetime bound is
+             * covariant in `a` (§10.6), so its slot flows into the
+             * destination's slot like any other region occurrence. */
+            SirOperand cast_ty;
+            ConsSlot *ts = NULL;
+            uint32_t nt;
+
+            memset(&cast_ty, 0, sizeof cast_ty);
+            cast_ty.kind = (uint8_t)SO_CONST;
+            cast_ty.ty = rv->ty;
+            nt = cons_operand_slots(cc, &cast_ty, &ts);
+            cons_flow_between(cc, ts, nt, ds, nd, false, at, RS_ASSIGN);
+            free(ts);
             break;
         }
         /* dyn_ref/dyn_mut: slot 0 is the lifetime bound, the rest are the
