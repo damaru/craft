@@ -40,6 +40,7 @@ typedef struct ConflictCtx {
     Pos *init_origin_pos;               /* [nlocals] */
     HirId *init_origin_hir;             /* [nlocals] */
     SirPt cur_pt;                       /* point being checked */
+    const SirTerm *cur_term;            /* terminator being checked, else NULL */
     ConflictDiagKey *seen;
     size_t nseen, capseen;
 } ConflictCtx;

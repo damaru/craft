@@ -60,6 +60,51 @@ static bool idx_in(const HirDefs *ps, const HirDef *p, DefKind want, uint32_t *o
     return false;
 }
 
+/* Lifetime parameters written in a function's own parameter list
+   (`fn f(a: lifetime, b: lifetime, ...)`) live in `as.fn.params` rather than
+   in `as.fn.gen.params`.  Their indices continue after the function's
+   generic lifetime parameters in `as.fn.gen.params`, matching the order in
+   which `check/elide.c` collects them for `SirSig.life_name`. */
+static bool idx_in_fn_lifetimes(const HirDef *d, const HirDef *p,
+                                uint32_t *out) {
+    uint32_t k = 0, i;
+
+    if (!d || !p)
+        return false;
+    switch (d->kind) {
+    case DK_FN:
+    case DK_CTFN:
+    case DK_METHOD:
+    case DK_FOREIGN_FN:
+        break;
+    default:
+        return false;
+    }
+    for (i = 0; i < d->as.fn.gen.params.n; i++) {
+        const HirDef *v = d->as.fn.gen.params.v[i];
+
+        if (!v || v->kind != DK_LPARAM)
+            continue;
+        if (v == p) {
+            *out = k;
+            return true;
+        }
+        k++;
+    }
+    for (i = 0; i < d->as.fn.params.n; i++) {
+        const HirDef *v = d->as.fn.params.v[i];
+
+        if (!v || v->kind != DK_LPARAM)
+            continue;
+        if (v == p) {
+            *out = k;
+            return true;
+        }
+        k++;
+    }
+    return false;
+}
+
 /* A parameter definition carries no back-pointer to its owner in M2's HIR, so
    the owner is found by searching the current unit's generic lists. */
 uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
@@ -68,6 +113,11 @@ uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
 
     owners[0] = p ? p->parent : NULL;
     owners[1] = tc->fn;
+    if (want == DK_LPARAM) {
+        for (int i = 0; i < 2; i++)
+            if (owners[i] && idx_in_fn_lifetimes(owners[i], p, &out))
+                return out;
+    }
     for (int i = 0; i < 2; i++)
         if (owners[i] && idx_in(gens_of(owners[i]), p, want, &out))
             return out;
@@ -75,9 +125,13 @@ uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
         const HirDefs *lists[2] = { &tc->unit->items, &tc->unit->hidden };
 
         for (int l = 0; l < 2; l++)
-            for (uint32_t i = 0; i < lists[l]->n; i++)
+            for (uint32_t i = 0; i < lists[l]->n; i++) {
+                if (want == DK_LPARAM &&
+                    idx_in_fn_lifetimes(lists[l]->v[i], p, &out))
+                    return out;
                 if (idx_in(gens_of(lists[l]->v[i]), p, want, &out))
                     return out;
+            }
     }
     return 0;
 }

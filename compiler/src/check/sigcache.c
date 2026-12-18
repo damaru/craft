@@ -115,6 +115,21 @@ static const struct HirDef *find_decl_def(const struct Sema *sema, HirId decl) {
                 return hit;
         }
     }
+    if (sema->mods) {
+        for (i = 0; i < sema->nmods; i++) {
+            const struct Module *m = sema->mods[i];
+            const HirUnit *u = m ? m->unit : NULL;
+
+            if (!u)
+                continue;
+            hit = def_in_list(&u->items, decl);
+            if (hit)
+                return hit;
+            hit = def_in_list(&u->hidden, decl);
+            if (hit)
+                return hit;
+        }
+    }
     hit = def_in_scope(sema->prelude, decl);
     return hit;
 }
@@ -280,14 +295,31 @@ static void slots_emit(const SigSlots *sl, const CallInst *ci, RVar *out,
 }
 
 static const SirSig *callee_sig(CheckCx *cx, const SirCallee *cal) {
+    const SirSig *s;
+
     if (!cal)
         return NULL;
     if (cal->sig)
         return cal->sig;
-    if (cal->decl != SIR_NONE)
-        return sig_of(cx, cal->decl);   /* cached, including a cached failure */
-    if (cal->def)
-        return sig_elide(cx, cal->def, cx ? cx->diags : NULL);
+    if (cal->decl != SIR_NONE) {
+        s = sig_of(cx, cal->decl);      /* cached, including a cached failure */
+        if (s)
+            return s;
+    }
+    if (cal->def) {
+        /* A declaration carried by the SIR but not found through the unit
+         * tables (for example a method of a test stub imported by `include`)
+         * still has its HIR definition; elide it into a private sink so the
+         * region pass never adds diagnostics here. */
+        Diags *sink = diags_new(NULL);
+        CheckCx tmp = *cx;
+        const SirSig *r;
+
+        tmp.diags = sink;
+        r = sig_elide(&tmp, cal->def, sink);
+        diags_free(sink);
+        return r;
+    }
     return NULL;
 }
 
