@@ -174,7 +174,7 @@ static bool is_method_value(const HirExpr *e) {
  * tc_is_place and the borrow checker's place walk).  HK_TEMP is an owner
  * temporary wrapper over a value, not a place; a method designator is a
  * value, not a field place. */
-static bool is_place_expr(const HirExpr *e) {
+static bool is_place_expr(const Bld *b, const HirExpr *e) {
     switch (e->kind) {
     case HX_LOCAL:
         return true;
@@ -183,7 +183,7 @@ static bool is_place_expr(const HirExpr *e) {
         return e->def &&
                (e->def->kind == DK_VAR || e->def->kind == DK_CONST);
     case HX_MEMBER:
-        return !is_method_value(e);
+        return !is_method_value(e) && !bld_is_len_member(b, e);
     case HX_INDEX:
     case HX_DEREF:
     case HK_DEREF_BI:
@@ -215,8 +215,8 @@ static const HirExpr *reborrow_operand(const HirExpr *e) {
     return c->u.coerce.operand ? c->u.coerce.operand : e->a;
 }
 
-static bool is_direct_operand(const HirExpr *e) {
-    return is_constant_kind(e) || is_borrow_expr(e) || is_place_expr(e) ||
+static bool is_direct_operand(const Bld *b, const HirExpr *e) {
+    return is_constant_kind(e) || is_borrow_expr(e) || is_place_expr(b, e) ||
            reborrow_operand(e) != NULL;
 }
 
@@ -298,7 +298,7 @@ SirOperand bld_operand(Bld *b, const struct HirExpr *e) {
     if (is_borrow_expr(e)) {
         return bld_borrow(b, e);
     }
-    if (is_place_expr(e)) {
+    if (is_place_expr(b, e)) {
         if (!b || !b->body)
             return o;
         p = bld_place(b, e, BA_VALUE);
@@ -332,7 +332,7 @@ static void emit_use(Bld *b, const HirExpr *e, SirPlace dst, SirOperand op) {
 void bld_expr_into(Bld *b, const struct HirExpr *e, SirPlace dst) {
     if (!b || !e)
         return;
-    if (is_direct_operand(e)) {
+    if (is_direct_operand(b, e)) {
         emit_use(b, e, dst, bld_operand(b, e));
         return;
     }

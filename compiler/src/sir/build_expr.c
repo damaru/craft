@@ -282,13 +282,15 @@ static bool bld_is_borrow_kind(uint32_t k) {
  * is_direct_operand): constant, borrow, place, or a reborrow coercion.  The
  * dispatcher must agree with it exactly, because `bld_expr_into` sends every
  * other kind back to `bld_expr`. */
-static bool bld_is_direct_operand(const HirExpr *e) {
+static bool bld_is_direct_operand(Bld *b, const HirExpr *e) {
     const HirCore *c;
 
     if (!e)
         return false;
     if (bld_is_const_kind(e->kind) || bld_is_borrow_kind(e->kind))
         return true;
+    if (e->kind == HX_MEMBER && bld_is_len_member(b, e))
+        return false;
     switch (e->kind) {
     case HX_LOCAL:
         return true;
@@ -455,7 +457,7 @@ static void bld_coerce(Bld *b, const HirExpr *e, SirPlace *dst) {
     const HirExpr *operand;
 
     if (!c || c->kind != HK_COERCE) {
-        if (bld_is_direct_operand(e)) {
+        if (bld_is_direct_operand(b, e)) {
             if (dst)
                 bld_expr_into(b, e, *dst);
             else
@@ -534,7 +536,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         return;
     }
 
-    if (bld_is_direct_operand(e)) {
+    if (bld_is_direct_operand(b, e)) {
         if (dst) {
             bld_expr_into(b, e, *dst);
         } else if (bld_is_const_kind(e->kind)) {
@@ -592,6 +594,11 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         return;
     }
     case HX_MEMBER:
+        /* A built-in `.len` is a length rvalue, not a field place. */
+        if (bld_is_len_member(b, e)) {
+            bld_agg(b, e, dst);
+            return;
+        }
         /* A method designator is a function value, not a field place. */
         if (e->def && e->def->kind == DK_METHOD) {
             bld_opaque_value(b, e, dst);
