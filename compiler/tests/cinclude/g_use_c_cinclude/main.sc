@@ -9,15 +9,15 @@ use b = cinclude("basic.h");
 use t = cinclude("tags.h");
 
 fn sum(xs: ptr(c_int), n: c_int) -> c_int {
-    return f.sum4(xs, n);
+    return unsafe { f.sum4(xs, n) };
 }
 
 fn add2(a: b.my_int, b0: b.my_int) -> b.my_int {
-    return b.add(a, b0);
+    return unsafe { b.add(a, b0) };
 }
 
 fn cint_fn(v: f.cint_t) -> c_int {
-    return f.cint_fn(v);
+    return unsafe { f.cint_fn(v) };
 }
 
 fn point(p: t.struct_Point) -> t.struct_Point {

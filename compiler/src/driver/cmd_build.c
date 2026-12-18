@@ -12,6 +12,7 @@
 #include "diag.h"
 #include "driver/ccdrv.h"
 #include "driver/paths.h"
+#include "target.h"
 #include "driver/target.h"
 #include "cmds.h"
 #include "lower/ctype.h"
@@ -699,10 +700,13 @@ int cmd_build(Session *s) {
        work: a build that forwarded `-ffast-math` (or `-Ofast`, which implies
        it) let the C compiler assume no NaN and no infinities, which is
        exactly what the emitted C relies on (Q172). */
-    if (cmd_cc_flags_check(s, &tcfg) != 0)
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
         return 2;
+    }
     if (!paths_find(o->argv0, &paths)) {
         fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
+        target_free(&tcfg);
         return 2;
     }
 
@@ -739,6 +743,7 @@ int cmd_build(Session *s) {
             fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
+        target_free(&tcfg);
         return rc == 2 ? 2 : 1;
     }
 
@@ -747,6 +752,7 @@ int cmd_build(Session *s) {
             rc = build_multi(sema, u, o, &paths);
             sema_free(sema);
             paths_free(&paths);
+            target_free(&tcfg);
             return rc;
         }
 
@@ -754,6 +760,7 @@ int cmd_build(Session *s) {
     sema_free(sema);
     if (rc != 0) {
         paths_free(&paths);
+        target_free(&tcfg);
         return rc;
     }
 
@@ -761,6 +768,7 @@ int cmd_build(Session *s) {
         printf("%s\n", cpath);
         free(cpath);
         paths_free(&paths);
+        target_free(&tcfg);
         return 0;
     }
 
@@ -770,6 +778,7 @@ int cmd_build(Session *s) {
                         "(run make -C compiler libsafec)\n");
         free(cpath);
         paths_free(&paths);
+        target_free(&tcfg);
         return 2;
     }
     incdir = rt_include(&paths);
@@ -845,5 +854,6 @@ int cmd_build(Session *s) {
     free(out);
     free(archive);
     free(incdir);
+    target_free(&tcfg);
     return rc;
 }

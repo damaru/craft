@@ -1,0 +1,4 @@
+// skip: needs M9
+// q: Q57
+// M5d d48 pending: borrows captured by a task must outlive the scope region
+// and are checked against that region at the join; M9 adds scope/start.

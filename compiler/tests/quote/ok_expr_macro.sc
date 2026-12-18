@@ -17,5 +17,5 @@ comptime fn twice(x: token) -> token {
 
 fn main() -> void {
     const v: i32 = twice(21);
-    print_i32(v);
+    unsafe { print_i32(v); }
 }

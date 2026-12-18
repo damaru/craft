@@ -1085,6 +1085,7 @@ Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
     e.cx.file = 0;
     e.unit = arena_alloc(s->arena, sizeof *e.unit);
     e.unit->mod = mod;
+    e.unit->provided = mod->provided;
     e.unit->scope = exp->defscope;
     exp->defscope->unit = e.unit;
     exp->pub->unit = e.unit;

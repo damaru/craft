@@ -1,0 +1,34 @@
+fn main decl=9352 at=9:184 entry=B0 locals=3 args=0 blocks=2 points=10 flags=-
+  sig recv=none params=() ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 s : S flags=copy
+  local _2 f : gc((i32) -> i32) flags=copy,gc-carrying
+  closure c0 -
+  block B0 first=P0
+    P0: storage-live _0 @9:184#9352
+    P1: storage-live _1 @9:213#9357
+    P2: assign _1 = agg struct S (const 1) @9:222#9361
+    P3: storage-live _2 @9:242#9366
+    P4: assign _2 = closure c0 (copy _1) @9:264#9373
+    P5: call indirect copy _2 args=(const 3) dest=_0 target=B1 activate=() @9:312#9386
+  block B1 first=P6
+    P6: storage-dead _2 @9:242#9366/e3
+    P7: storage-dead _1 @9:213#9357/e3
+    P8: storage-dead _0 @9:184#9352/e3
+    P9: return @9:312#9386
+end
+fn - decl=4294967295 at=9:264 entry=B0 locals=3 args=1 blocks=1 points=8 flags=closure
+  sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
+  local _0 - : i32 flags=ret,copy
+  local _1 x : i32 flags=arg,copy
+  local _2 s : S flags=copy,upvar
+  block B0 first=P0
+    P0: storage-live _0 @9:264#9373
+    P1: storage-live _1 @9:265#0
+    P2: storage-live _2 @9:213#4294967295
+    P3: assign _0 = binary op=1 copy _2.0, copy _1 @9:295#9382
+    P4: storage-dead _2 @9:213#4294967295
+    P5: storage-dead _1 @9:265#0
+    P6: storage-dead _0 @9:264#9373
+    P7: return @9:264#9373
+end

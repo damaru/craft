@@ -17,6 +17,7 @@ typedef struct {
     const char **incdirs; size_t nincdirs;
     const char *std_dir, *sci_dir, *prelude;
     const char *ptr_bits;
+    const char **target_keys; size_t ntarget_keys;   /* --target-key=K=V overrides */
     const char **defs; size_t ndefs;
     const char **undefs; size_t nundefs;
     const char *stop_after;

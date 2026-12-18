@@ -14,6 +14,6 @@ unsafe fn print_i32(x: i32) -> void;
 fn main() -> void {
     const xs: [3]i32 = [1, 2, 3];
     for i in 0..xs.len {
-        print_i32(xs[i]);
+        unsafe { print_i32(xs[i]); }
     }
 }
