@@ -13,6 +13,12 @@
 size_t trapfmt_line(uint8_t *buf, size_t cap, const char *file, unsigned line,
                     unsigned col, const char *text, const uint8_t *msg, size_t msglen);
 
+/* Escape and truncate a message per Q160: C0 bytes and DEL as lowercase
+   \\xNN, at most the first 1024 bytes followed by "...".  Writes at most
+   cap bytes and returns the number stored. */
+size_t trapfmt_esc(uint8_t *dst, size_t cap, const uint8_t *src, size_t n);
+size_t trapfmt_esc_str(uint8_t *dst, size_t cap, const char *s);
+
 /* Decimal rendering of an unsigned magnitude, optionally signed. */
 size_t trapfmt_u64(uint8_t *buf, size_t cap, uint64_t v);
 size_t trapfmt_val(uint8_t *buf, size_t cap, uint64_t mag, int neg);

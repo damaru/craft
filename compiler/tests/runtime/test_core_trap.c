@@ -188,6 +188,32 @@ static void test_startup_stub_deadlock(void)
                 sc_trap_deadlock("sc_mutex_lock"));
     EXPECT_TRAP("deadlock:  would block forever (single thread binding)\n",
                 sc_trap_deadlock(NULL));
+    EXPECT_TRAP("startup: os\\x0a binding init failed: bad\\x7f\n",
+                sc_trap_startup("os\n", "bad\x7f"));
+    EXPECT_TRAP("f\\x0a: trap: binding not selected: fa\\x09m\n",
+                sc_trap_stub("fa\tm", "f\n"));
+    EXPECT_TRAP("deadlock: x\\x0dy would block forever (single thread binding)\n",
+                sc_trap_deadlock("x\ry"));
+    {
+        static char reason[2000];
+        static char exp[2048];
+        const char *prefix = "startup: os binding init failed: ";
+        size_t pn = strlen(prefix), i, o = 0;
+
+        for (i = 0; i < sizeof reason - 1u; i++)
+            reason[i] = 'A';
+        reason[sizeof reason - 1u] = '\0';
+        for (i = 0; i < pn; i++)
+            exp[o++] = prefix[i];
+        for (i = 0; i < 1024u; i++)
+            exp[o++] = 'A';
+        exp[o++] = '.';
+        exp[o++] = '.';
+        exp[o++] = '.';
+        exp[o++] = '\n';
+        exp[o] = '\0';
+        EXPECT_TRAP(exp, sc_trap_startup("os", reason));
+    }
 }
 
 int main(void)
