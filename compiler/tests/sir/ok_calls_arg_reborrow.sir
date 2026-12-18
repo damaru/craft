@@ -21,8 +21,8 @@ fn main decl=9363 at=9:286 entry=B0 locals=5 args=0 blocks=2 points=17 flags=-
   local _2 m : mut(_, i32) flags=var,excl-view
   local _3 - : mut(_, i32) flags=temp,excl-view
   local _4 - : mut(_, i32) flags=temp,excl-view
-  loan l0 mut flavor=user place=_1 reserve=- activate=- @9:347#9378
-  loan l1 mut-2phase flavor=arg-reborrow place=_2.* reserve=- activate=- @9:360#0
+  loan l0 mut flavor=user place=_1 reserve=P5 activate=P5 @9:347#9378
+  loan l1 mut-2phase flavor=arg-reborrow place=_2.* reserve=P9 activate=P10 @9:360#0
   block B0 first=P0
     P0: storage-live _0 @9:286#9363
     P1: storage-live _1 @9:313#9368

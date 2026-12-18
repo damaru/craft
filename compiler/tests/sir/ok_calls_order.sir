@@ -80,7 +80,7 @@ fn main decl=9411 at=9:530 entry=B0 locals=8 args=0 blocks=7 points=26 flags=-
   local _5 - : i32 flags=temp,copy
   local _6 - : i32 flags=temp,copy
   local _7 - : i32 flags=temp,copy
-  loan l0 mut-2phase flavor=recv place=_1 reserve=- activate=- @9:580#9423
+  loan l0 mut-2phase flavor=recv place=_1 reserve=P4 activate=P7 @9:580#9423
   block B0 first=P0
     P0: storage-live _0 @9:530#9411
     P1: storage-live _1 @9:557#9416
