@@ -5,11 +5,16 @@
  *
  * After the region solve, the universal check runs over the solved values:
  *
- *   E010  for every universal lifetime `U` (1..nuniv), an end marker
- *         `end(V)` in region(`U`) that the declared/implied bounds do not
- *         justify (`univ_justified`) means a value would need `U: V`; the
- *         diagnostic names both lifetimes, suggests the bound `U: V`, and
- *         prints the constraint chain through `region_explain`;
+ *   E010  for every universal lifetime `U` (1..nuniv), a flow that requires
+ *         `U` to outlive `static` (a constraint `U: static`), or an end
+ *         marker `end(V)` in region(`U`) that the declared/implied bounds do
+ *         not justify (`univ_justified`) means a value would need `U: V`;
+ *         the diagnostic names the lifetimes, suggests the bound (or names
+ *         `static`), and for end markers prints the constraint chain through
+ *         `region_explain`.  A direct `U: static` flow is reported once and
+ *         suppresses the end-marker diagnostics for `U`, whose inflated value
+ *         (`static` propagated into `U`) would otherwise name unrelated
+ *         lifetimes;
  *
  *   E014  a loan with flavor `LV_CAPTURE` whose region reaches a universal
  *         end marker (a stack closure outlives its captured borrow), or a
@@ -416,46 +421,112 @@ int escape_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
         !rcx->val || rcx->nvars == 0)
         return 0;
 
-    /* 1. Missing universal outlives relation: end(V) in region(U). */
-    for (u = 1; u <= rcx->nuniv && u < rcx->nvars; u++) {
-        uint32_t k;
+    /* 1a. Flow of a named lifetime into `static`: covariance into a
+     * destination slot whose region is `static` constrains U: static, which
+     * no universal lifetime satisfies.  `static` is variable 0; its solved
+     * value contains every element, so propagating it into U (the solver)
+     * would also make U contain every other lifetime's end marker.  Report
+     * the flow directly and skip the end-marker pass for U.
+     *
+     * A flow can go through a body-local variable first (for example an
+     * aggregate temporary whose type has an elided lifetime); walk the
+     * constraint graph back from that variable to the universal lifetime(s)
+     * whose value reaches it.  A flow with no universal ancestor comes from a
+     * local loan and is diagnosed as E017 by the loan pass below. */
+    if (rcx->nuniv) {
+        uint8_t *static_flow = (uint8_t *)xcalloc(rcx->nuniv + 1u, 1);
+        uint8_t *seen = (uint8_t *)xcalloc(rcx->nvars, 1);
+        RVar *stack = (RVar *)xcalloc(rcx->nvars, sizeof *stack);
+        size_t ci;
 
-        for (k = 0; k < rcx->nuniv; k++) {
-            uint32_t elem = b->npoints + k;
-            RVar evar = k + 1u;
-            char nu[64], nv[64];
-            Pos at = b->pos;
-            const Outlives *cause = NULL;
-            DiagId id;
-            size_t i;
+        for (ci = 0; ci < rcx->cons.n; ci++) {
+            const Outlives *flow = &rcx->cons.v[ci];
+            uint32_t sp = 0;
 
-            if (u == evar)
+            if (flow->shorter != 0 || flow->longer == 0 ||
+                flow->longer >= rcx->nvars)
                 continue;
-            if (!region_contains_elem(rcx, u, elem))
-                continue;
-            if (univ_justified(rcx, u, elem))
-                continue;
-            /* Find the first direct constraint from U whose shorter region
-             * carries this end marker; its point is the offending flow. */
-            for (i = 0; i < rcx->cons.n; i++) {
-                const Outlives *c = &rcx->cons.v[i];
+            memset(seen, 0, rcx->nvars);
+            stack[sp++] = flow->longer;
+            seen[flow->longer] = 1;
+            while (sp > 0) {
+                RVar v = stack[--sp];
+                size_t k;
 
-                if (c->longer == u &&
-                    region_contains_elem(rcx, c->shorter, elem)) {
-                    cause = c;
-                    break;
+                if (v >= 1 && v <= rcx->nuniv) {
+                    char nu[64];
+                    Pos at = b->pos;
+
+                    if (static_flow[v])
+                        continue;
+                    static_flow[v] = 1;
+                    (void)point_pos(b, flow->at, &at);
+                    life_name(rcx, v, nu, sizeof nu);
+                    (void)diag_add(cx->diags, SEV_ERROR, E_010, at,
+                                   "lifetime `%s` does not outlive the `static` lifetime: a borrow of lifetime `%s` cannot be used where `static` is required",
+                                   nu, nu);
+                    errs++;
+                    continue;
+                }
+                for (k = 0; k < rcx->cons.n; k++) {
+                    const Outlives *c = &rcx->cons.v[k];
+
+                    if (c->shorter != v || c->longer >= rcx->nvars ||
+                        seen[c->longer])
+                        continue;
+                    seen[c->longer] = 1;
+                    stack[sp++] = c->longer;
                 }
             }
-            if (cause)
-                (void)point_pos(b, cause->at, &at);
-            life_name(rcx, u, nu, sizeof nu);
-            life_name(rcx, evar, nv, sizeof nv);
-            id = diag_add(cx->diags, SEV_ERROR, E_010, at,
-                          "lifetime `%s` does not outlive lifetime `%s`: a borrow needs the bound `%s: %s`",
-                          nu, nv, nu, nv);
-            region_explain(rcx, u, elem, id, cx->diags);
-            errs++;
         }
+        free(seen);
+        free(stack);
+
+        /* 1b. Missing universal outlives relation: end(V) in region(U). */
+        for (u = 1; u <= rcx->nuniv && u < rcx->nvars; u++) {
+            uint32_t k;
+
+            if (static_flow[u])
+                continue;
+            for (k = 0; k < rcx->nuniv; k++) {
+                uint32_t elem = b->npoints + k;
+                RVar evar = k + 1u;
+                char nu[64], nv[64];
+                Pos at = b->pos;
+                const Outlives *cause = NULL;
+                DiagId id;
+                size_t i;
+
+                if (u == evar)
+                    continue;
+                if (!region_contains_elem(rcx, u, elem))
+                    continue;
+                if (univ_justified(rcx, u, elem))
+                    continue;
+                /* Find the first direct constraint from U whose shorter
+                 * region carries this end marker; its point is the offending
+                 * flow. */
+                for (i = 0; i < rcx->cons.n; i++) {
+                    const Outlives *c = &rcx->cons.v[i];
+
+                    if (c->longer == u &&
+                        region_contains_elem(rcx, c->shorter, elem)) {
+                        cause = c;
+                        break;
+                    }
+                }
+                if (cause)
+                    (void)point_pos(b, cause->at, &at);
+                life_name(rcx, u, nu, sizeof nu);
+                life_name(rcx, evar, nv, sizeof nv);
+                id = diag_add(cx->diags, SEV_ERROR, E_010, at,
+                              "lifetime `%s` does not outlive lifetime `%s`: a borrow needs the bound `%s: %s`",
+                              nu, nv, nu, nv);
+                region_explain(rcx, u, elem, id, cx->diags);
+                errs++;
+            }
+        }
+        free(static_flow);
     }
 
     if (b->nloans)
