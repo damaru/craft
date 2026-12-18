@@ -413,10 +413,10 @@ void cons_flow_var(ConsCtx *cc, RVar src, RVar dst, uint8_t variance,
         return;
     switch (variance) {
     case (uint8_t)SV_CO:
-        cons_add(cc->rcx, dst, src, at, reason);
+        cons_add(cc->rcx, src, dst, at, reason);
         break;
     case (uint8_t)SV_CONTRA:
-        cons_add(cc->rcx, src, dst, at, reason);
+        cons_add(cc->rcx, dst, src, at, reason);
         break;
     case (uint8_t)SV_INV:
         cons_add(cc->rcx, dst, src, at, reason);

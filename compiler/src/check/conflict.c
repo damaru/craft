@@ -31,6 +31,11 @@
 
 #include "conflict_int.h"
 
+#include "diag_borrow.h"
+#include "escape.h"
+#include "growth.h"
+#include "temps.h"
+
 #include "base/codes.h"
 #include "intern.h"
 #include "liveness.h"
@@ -224,21 +229,6 @@ bool conflict_point_pos(const SirBody *b, SirPt pt, Pos *out) {
         }
     }
     return false;
-}
-
-static Pos loan_created_pos(const ConflictCtx *ctx, SirLoan l) {
-    const SirLoanInfo *li;
-    Pos pos = ctx && ctx->b ? ctx->b->pos : (Pos){ 0, 0 };
-
-    if (!ctx || !ctx->b || !ctx->b->loans || l >= ctx->b->nloans)
-        return pos;
-    li = &ctx->b->loans[l];
-    if (li->org.pos.file != 0 || li->org.pos.off != 0)
-        return li->org.pos;
-    if (li->reserve != SIR_NONE &&
-        conflict_point_pos(ctx->b, li->reserve, &pos))
-        return pos;
-    return pos;
 }
 
 /* ---- loan region variables and replay (mirror of loanscope.c) ---- */
@@ -451,78 +441,90 @@ static const char *cf_loan_kind_words(const SirBody *b, SirLoan l,
 static void cf_report_conflict(ConflictCtx *ctx, const Access *a, SirLoan l,
                                bool mut_eff, SirPt pt) {
     const SirBody *b = ctx->b;
-    char pbuf[256], lbuf[256], msg[1024];
+    char pbuf[256], lbuf[256], gname[256];
     const char *kind = cf_loan_kind_words(b, l, mut_eff);
-    const char *verb;
     Pos at = a->pos;
-    Pos lpos;
-    DiagId id;
+    unsigned code = E_001;
+    const char *gn = NULL;
+    BorrowDiag bd;
 
     conflict_place_name(b, &a->place, pbuf, sizeof pbuf);
     conflict_place_name(b, &b->loans[l].place, lbuf, sizeof lbuf);
     if (a->pos.file == 0 && a->pos.off == 0 && b->pos.file != 0)
         at = b->pos;
-    switch (a->action) {
-    case ACC_READ:
-        verb = "cannot read `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_WRITE:
-        verb = "cannot write `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_MOVE:
-        verb = "cannot move `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_FREE:
-        verb = "cannot free `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_DROP:
-        verb = "cannot drop `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_BORROW_SHARED:
-        verb = "cannot borrow `%s` as shared while a %s loan of `%s` is live";
-        break;
-    case ACC_BORROW_MUT:
-        verb = "cannot borrow `%s` as exclusive while a %s loan of `%s` is live";
-        break;
-    case ACC_BORROW_RESERVED:
-        verb = "cannot reserve an exclusive borrow of `%s` while a %s loan of `%s` is live";
-        break;
-    case ACC_ACTIVATE:
-        verb = "cannot activate the exclusive borrow of `%s` while a %s loan of `%s` is live";
-        break;
-    default:
-        verb = "cannot access `%s` while a %s loan of `%s` is live";
-        break;
+    if (growth_loan_is_element(b, l)) {
+        const SirTerm *gt = NULL;
+
+        if (ctx->cur_term &&
+            growth_call_name(ctx->cx, b, ctx->cur_term, gname,
+                             sizeof gname) &&
+            growth_access_conflicts(b, ctx->cur_term, a)) {
+            gt = ctx->cur_term;
+        } else if (a->loan != SIR_NONE) {
+            /* A reserved receiver borrow conflicts at its RV_REF statement,
+             * before the call terminator that activates it and makes the
+             * growth call explicit.  Find that call. */
+            uint32_t bi;
+
+            for (bi = 0; bi < b->nblocks && !gt; bi++) {
+                const SirTerm *t = &b->blocks[bi].term;
+                uint32_t k;
+
+                if (t->kind != (uint8_t)TM_CALL)
+                    continue;
+                for (k = 0; k < t->u.call.nact; k++) {
+                    if (t->u.call.act &&
+                        t->u.call.act[k] == a->loan &&
+                        growth_call_name(ctx->cx, b, t, gname,
+                                         sizeof gname) &&
+                        growth_access_conflicts(b, t, a)) {
+                        gt = t;
+                        break;
+                    }
+                }
+            }
+        }
+        if (gt) {
+            code = E_015;
+            gn = gname;
+        }
     }
-    (void)snprintf(msg, sizeof msg, verb, pbuf, kind, lbuf);
-    if (cf_seen(ctx, E_001, at, (uint32_t)a->action + 1u, l, pt))
+    if (cf_seen(ctx, code, at, (uint32_t)a->action + 1u, l, pt))
         return;
-    id = diag_add(ctx->diags, SEV_ERROR, E_001, at, "%s", msg);
-    ctx->errs++;
+    memset(&bd, 0, sizeof bd);
+    bd.cx = ctx->cx;
+    bd.b = b;
+    bd.rcx = ctx->rcx;
+    bd.lf = ctx->lf;
+    bd.accessed = &a->place;
+    bd.action = a->action;
+    bd.loan_kind = b->loans[l].kind;
+    bd.mut_eff = mut_eff;
+    bd.loan_two_phase = access_loan_two_phase(b, l);
+    bd.at = at;
+    bd.loan = l;
+    bd.loan_var = (ctx->loan_var && l < ctx->nloans) ? ctx->loan_var[l]
+                                                     : SIR_NONE;
+    bd.pt = pt;
+    bd.code = code;
+    bd.growth_name = gn;
+    if (diag_borrow_conflict(&bd) != DIAG_NONE)
+        ctx->errs++;
+    else
+        ctx->errs++;
+    (void)kind;
+}
 
-    lpos = loan_created_pos(ctx, l);
-    if (access_loan_two_phase(b, l) &&
-        b->loans[l].reserve != SIR_NONE &&
-        b->loans[l].activate == SIR_NONE) {
-        diag_note(ctx->diags, id, lpos,
-                  "the exclusive borrow of `%s` is reserved here", lbuf);
-    } else {
-        diag_note(ctx->diags, id, lpos,
-                  "the conflicting %s loan of `%s` is created here", kind,
-                  lbuf);
-    }
-    if (access_loan_two_phase(b, l) && b->loans[l].activate != SIR_NONE) {
-        Pos apos;
-
-        if (conflict_point_pos(b, b->loans[l].activate, &apos))
-            diag_note(ctx->diags, id, apos,
-                      "the exclusive borrow of `%s` is activated here", lbuf);
-    }
-    if (ctx->rcx && ctx->rcx->body == b && ctx->rcx->val &&
-        ctx->loan_var && l < ctx->nloans &&
-        ctx->loan_var[l] != SIR_NONE && pt != SIR_NONE)
-        region_explain(ctx->rcx, ctx->loan_var[l], (uint32_t)pt, id,
-                       ctx->diags);
+/* A place rooted at a `var` global is never in the loan table
+ * (spec/borrow-checker.md §10.9): inside `unsafe` exclusivity of a global is
+ * the programmer's responsibility, so these loans do not conflict. */
+static bool cf_loan_is_var_global(const SirBody *b, SirLoan l) {
+    if (!b || !b->loans || l >= b->nloans)
+        return false;
+    if (b->loans[l].place.base != (uint8_t)PB_GLOBAL ||
+        !b->globals || b->loans[l].place.id >= b->nglobals)
+        return false;
+    return b->globals[b->loans[l].place.id].is_var != 0;
 }
 
 static void cf_check_accesses(ConflictCtx *ctx, const AccessList *list,
@@ -553,6 +555,10 @@ static void cf_check_accesses(ConflictCtx *ctx, const AccessList *list,
 
                 if (l == self)
                     continue;
+                if (cf_loan_is_var_global(b, l))
+                    continue;
+                if (temps_loan_escapes(b, ctx->rcx, ctx->lf, l))
+                    continue;
                 if (!place_overlaps(&a->place, &b->loans[l].place))
                     continue;
                 mut_eff = cf_loan_is_mut_effective(b, l, active);
@@ -571,6 +577,10 @@ static void cf_check_accesses(ConflictCtx *ctx, const AccessList *list,
 
                 if (a->loan != SIR_NONE && l == a->loan)
                     continue;               /* self-exclusion */
+                if (cf_loan_is_var_global(b, l))
+                    continue;
+                if (temps_loan_escapes(b, ctx->rcx, ctx->lf, l))
+                    continue;
                 if (!place_overlaps(&a->place, &b->loans[l].place))
                     continue;
                 mut_eff = cf_loan_is_mut_effective(b, l, active);
@@ -1048,10 +1058,19 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
             vec_clear(&list);
             access_term(b, t, in_unsafe, &list);
             ctx.cur_pt = tpt;
+            ctx.cur_term = t;
             conflict_rules_call(&ctx, t, in_unsafe);
             cf_check_accesses(&ctx, &list, tpt, scope, active, use_flow);
+            ctx.cur_term = NULL;
             cf_note_term_write(&ctx, t);
         }
+    }
+
+    /* The universal-region/escape checks (e17) and the temporary-scope
+     * check (e18) run as part of the conflict pass (plan Design pipeline). */
+    if (rcx && rcx->body == b && rcx->val && rcx->nvars > 0) {
+        ctx.errs += escape_run(cx, b, rcx, lf);
+        ctx.errs += temps_run(cx, b, rcx, lf);
     }
 
     access_list_free(&list);

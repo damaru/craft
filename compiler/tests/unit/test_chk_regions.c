@@ -83,13 +83,15 @@ static void test_regions_use_ref_flow(void) {
     rv = regions_slot_var(&rcx, r, 0);
     sv = regions_slot_var(&rcx, s, 0);
     CHECK(rv != SIR_NONE && sv != SIR_NONE);
-    /* r is live before P1 and P2; s receives r's region through the USE. */
+    /* r is live before P1 and P2.  A covariant USE from r to s requires
+     * region(r) to contain region(s) (src: dst), so the recorded constraint
+     * is rv: sv; s itself is never used and stays empty. */
     CHECK(bits_test(&rcx.val[rv], 1));
     CHECK(bits_test(&rcx.val[rv], 2));
     CHECK(!bits_test(&rcx.val[rv], 0));
-    CHECK(bits_test(&rcx.val[sv], 1));
-    CHECK(bits_test(&rcx.val[sv], 2));
-    CHECK(has_cons(&rcx, sv, rv, RS_ASSIGN));
+    CHECK(!bits_test(&rcx.val[sv], 1));
+    CHECK(!bits_test(&rcx.val[sv], 2));
+    CHECK(has_cons(&rcx, rv, sv, RS_ASSIGN));
     CHECK_EQ_INT(body->loans[l0].reserve, 0);
     CHECK_EQ_INT(body->loans[l0].activate, 0);
     CHECK(loan_in_scope(&rcx, &lf, l0, 2));
@@ -143,7 +145,9 @@ static void test_regions_return_universal(void) {
     CHECK_EQ_INT(rcx.nuniv, 1);
     svar = regions_slot_var(&rcx, ret, 0);
     CHECK(svar != SIR_NONE);
-    CHECK(has_cons(&rcx, 1, svar, RS_RETURN));
+    /* The return slot's region must outlive the universal result lifetime
+     * (src: dst, here svar: 1). */
+    CHECK(has_cons(&rcx, svar, 1, RS_RETURN));
     HB_free(&f);
 }
 

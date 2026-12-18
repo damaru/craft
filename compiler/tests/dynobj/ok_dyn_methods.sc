@@ -44,9 +44,12 @@ fn qualified(a: lifetime, d: dyn_mut(a, Writer)) -> i32 {
 fn run_all() -> i32 {
     var b: Buf = Buf { n: 1 };
     const r: dyn_ref(_, Writer) = &b;
+    const rv: i32 = on_ref(r);
     var m: dyn_mut(_, Writer) = ^b;
     const o: dyn_own(Writer) = box(Buf { n: 8 });
-    return on_ref(r) + on_mut(m) + on_own(o) + qualified(m);
+    const mv: i32 = on_mut(m);
+    const qv: i32 = qualified(m);
+    return rv + mv + on_own(o) + qv;
 }
 
 fn main() -> i32 {

@@ -24,8 +24,10 @@ fn run_all() -> i32 {
     var d: dyn_mut(_, Writer) = ^b;
     const x: i32 = d.bump();
     const y: i32 = d.value();
+    const t: i32 = take_mut(d);
+    const k: i32 = mk_mut(^b).bump();
     const e: dyn_mut(_, Writer) = ^b as dyn_mut(_, Writer);
-    return x + y + take_mut(d) + mk_mut(^b).bump() + e.bump();
+    return x + y + t + k + e.bump();
 }
 
 fn main() -> i32 {

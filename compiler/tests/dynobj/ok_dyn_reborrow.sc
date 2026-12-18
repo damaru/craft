@@ -37,10 +37,12 @@ fn run_all() -> i32 {
     var b: Buf = Buf { n: 1 };
     var d: dyn_mut(_, Writer) = ^b;
     const r: dyn_ref(_, Writer) = &d;
+    const rv: i32 = r.value();
     var o: dyn_own(Writer) = box(Buf { n: 2 });
     var m: dyn_mut(_, Writer) = ^o;
-    return r.value() + share(d) + keep_mut(d) + share_own(box(Buf { n: 3 })) +
-           mut_own(o) + m.bump();
+    const mv: i32 = m.bump();
+    const sv: i32 = share(d) + keep_mut(d);
+    return rv + sv + share_own(box(Buf { n: 3 })) + mut_own(o) + mv;
 }
 
 fn main() -> i32 {

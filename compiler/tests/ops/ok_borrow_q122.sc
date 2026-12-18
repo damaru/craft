@@ -14,8 +14,9 @@ fn ref_copy(r: ref(_, i32)) -> i32 {
 }
 fn mut_reborrow(m: mut(_, i32)) -> i32 {
     const s = &m;
+    const first = *s;
     const t = ^m;
-    return *s + *t;
+    return first + *t;
 }
 fn own_deref(o: own(i32)) -> i32 {
     const r = &o;

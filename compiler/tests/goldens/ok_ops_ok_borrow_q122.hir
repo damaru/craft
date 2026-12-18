@@ -10,8 +10,9 @@ fn ref_copy(r: ref(_, i32)) -> i32
   return (deref (local s copy) : ref(_, i32)) : i32
 fn mut_reborrow(m: mut(_, i32)) -> i32
   let (bind s : ref(_, i32)) : ref(_, i32) = (borrow shared user (local m) : mut(_, i32)) : ref(_, i32)
+  let (bind first : i32) : i32 = (deref (local s copy) : ref(_, i32)) : i32
   let (bind t : mut(_, i32)) : mut(_, i32) = (borrow excl user (local m) : mut(_, i32)) : mut(_, i32)
-  return (binop + (deref (local s copy) : ref(_, i32)) : i32 (deref (local t move) : mut(_, i32)) : i32) : i32
+  return (binop + (local first copy) : i32 (deref (local t move) : mut(_, i32)) : i32) : i32
 fn own_deref(o: own(i32)) -> i32
   let (bind r : ref(_, i32)) : ref(_, i32) = (borrow shared user (local o) : own(i32)) : ref(_, i32)
   return (deref (local r copy) : ref(_, i32)) : i32

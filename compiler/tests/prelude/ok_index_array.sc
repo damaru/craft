@@ -10,7 +10,9 @@ fn main() -> i32 {
     const x: i32 = a[i];
     const y: i32 = a[k];
     const p: ref(i32) = &a[i];
+    const px: i32 = *p;
     var m = ^a[k];
+    const mx: i32 = *m;
     a[n] = 9;
-    return x + y + *p + *m;
+    return x + y + px + mx;
 }
