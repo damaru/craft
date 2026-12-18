@@ -1,0 +1,26 @@
+#include "net_internal.h"
+
+int sc_net_peername(sc_handle_t h, sc_sockaddr *a)
+{
+    struct sockaddr_storage ss;
+    socklen_t slen = (socklen_t)sizeof ss;
+    int fd;
+    int rc;
+
+    if (a == NULL) {
+        errno = EINVAL;
+        return -SC_E_INVAL;
+    }
+    memset(a, 0, sizeof *a);
+    rc = net_handle_fd(h, &fd);
+    if (rc != SC_OK)
+        return rc;
+    for (;;) {
+        if (getpeername(fd, (struct sockaddr *)&ss, &slen) == 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        return net_fail_errno(errno);
+    }
+    return net_addr_from_sa((const struct sockaddr *)&ss, slen, a);
+}
