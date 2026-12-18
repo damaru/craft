@@ -8,6 +8,7 @@
 #include "base/diag.h"
 #include "base/strbuf.h"
 #include "ccdrv.h"
+#include "ccerr.h"
 #include "ccinv.h"
 #include "cmds.h"
 #include "driver/build.h"
@@ -201,13 +202,13 @@ static int compile_c_to_obj(Sema *sema, const Options *o, const TargetCfg *cfg,
         return 2;
     }
     if (rc != 0) {
-        DiagId id = diag_add(sema->diags, SEV_ERROR, E_405, (Pos){ 0, 0 },
-                             "C compiler rejected '%s'", cfile);
+        const char *text = (r.err && r.nerr) ? r.err
+                          : (r.out && *r.out ? r.out : "");
 
-        if (r.err && r.nerr)
-            diag_note(sema->diags, id, (Pos){ 0, 0 }, "%s", r.err);
-        else if (r.out && *r.out)
-            diag_note(sema->diags, id, (Pos){ 0, 0 }, "%s", r.out);
+        (void)ccerr_report(sema->diags, text,
+                           cfg && cfg->name && *cfg->name ? cfg->name
+                                                           : "target",
+                           NULL, 0, cfile);
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         free(r.out);
         free(r.err);
@@ -256,6 +257,7 @@ int cmd_link(Session *s) {
     char *rt_root = NULL;
     const char **sci_paths = NULL;
     size_t nsci = 0, capsci = 0;
+    size_t capsums = 128;
 
     if (!o || !o->nfiles) {
         fputs("safec: error: link: no input file\n", stderr);
@@ -287,7 +289,6 @@ int cmd_link(Session *s) {
         }
         have_cc = true;
     }
-    (void)have_cc;
 
     memset(&so, 0, sizeof so);
     so.json = o->json;
@@ -305,6 +306,8 @@ int cmd_link(Session *s) {
     so.nembed_allow = (uint32_t)o->nembed_allow;
     so.embed_max = o->embed_max;
     so.tcfg = &tcfg;
+    if (have_cc)
+        so.cc_info = (const struct CcInfo *)(const void *)&cci;
     sema = sema_new(&so);
     (void)srcmap_add(sema->map, "<command line>", "", 0);
     (void)prelude_load(sema);
@@ -325,7 +328,7 @@ int cmd_link(Session *s) {
     memset(&owned, 0, sizeof owned);
     memset(&set, 0, sizeof set);
     sarena = arena_new();
-    sums = xcalloc(128, sizeof *sums);
+    sums = xcalloc(capsums, sizeof *sums);
 
     /* A `.sc` main gives a build plan; compiled units may also be named
        directly as objects, C files, or interfaces. */
@@ -337,6 +340,8 @@ int cmd_link(Session *s) {
         if (ends_with(f, ".sc")) {
             size_t n, k;
 
+            if (plan)
+                build_plan_free(plan);
             plan = build_plan_new(sema, f);
             if (!plan) {
                 diags_print(sema->diags, o->json ? stdout : stderr, o->json);
@@ -357,14 +362,12 @@ int cmd_link(Session *s) {
                                 o->json);
                     free(obj);
                     free(cfile);
-                    rc = 1;
-                    goto done;
-                }
-                if (nsums >= 128) {
-                    free(obj);
-                    free(cfile);
                     rc = 2;
                     goto done;
+                }
+                if (nsums == capsums) {
+                    capsums *= 2;
+                    sums = xrealloc(sums, capsums * sizeof *sums);
                 }
                 sums[nsums++] = sum;
                 if (!fs_is_regular(obj)) {
@@ -390,6 +393,16 @@ int cmd_link(Session *s) {
                 }
                 inputs_add(&in, obj);
                 owned_add(&owned, obj);
+                {
+                    char *sobj = link_unit_path(o, name, ".strict.o");
+
+                    if (fs_is_regular(sobj)) {
+                        inputs_add(&in, sobj);
+                        owned_add(&owned, sobj);
+                    } else {
+                        free(sobj);
+                    }
+                }
                 free(cfile);
             }
         } else if (ends_with(f, ".sci")) {
@@ -402,11 +415,14 @@ int cmd_link(Session *s) {
             sci_paths[nsci++] = f;
             if (!summary_from_iface(sema, sarena, f, &sum, sema->diags)) {
                 diags_print(sema->diags, o->json ? stdout : stderr, o->json);
-                rc = 1;
+                rc = 2;
                 goto done;
             }
-            if (nsums < 128)
-                sums[nsums++] = sum;
+            if (nsums == capsums) {
+                capsums *= 2;
+                sums = xrealloc(sums, capsums * sizeof *sums);
+            }
+            sums[nsums++] = sum;
             {
                 size_t n = strlen(f);
                 char *obj;
@@ -505,8 +521,14 @@ int cmd_link(Session *s) {
     if (set.thread)
         add_archive_if_present(&in, &owned, &paths, "thread",
                                set.thread_name ? set.thread_name : "single");
-    if (set.gc)
-        add_archive_if_present(&in, &owned, &paths, "gc", "none");
+    if (set.gc) {
+        const char *gn = tcfg.binding_path[0] && *tcfg.binding_path[0]
+                             ? tcfg.binding_path[0] : "boehm";
+        const char *slash = strrchr(gn, '/');
+
+        add_archive_if_present(&in, &owned, &paths, "gc",
+                               slash ? slash + 1 : gn);
+    }
     if (set.os && set.os_name)
         add_archive_if_present(&in, &owned, &paths, "os", set.os_name);
     if (set.math)

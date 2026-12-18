@@ -231,9 +231,9 @@ int lchk_prelude(LinkCtx *c) {
                 have_base = true;
             } else if (strcmp(base_hash, hash) != 0) {
                 chk_diag(c->d, E_406,
-                         "program check prelude failed: unit '%s' was compiled "
-                         "against prelude/laws.sc sha256 %s, but unit '%s' "
-                         "recorded %s", label, hash, base_label, base_hash);
+                         "program check prelude failed: unit '%s' recorded "
+                         "prelude/laws.sc sha256 %s, but unit '%s' recorded %s",
+                         label, hash, base_label, base_hash);
                 rc = 1;
             }
         } else if (!first_missing) {
@@ -244,7 +244,7 @@ int lchk_prelude(LinkCtx *c) {
     }
     if (rc == 0 && have_base && first_missing) {
         chk_diag(c->d, E_406,
-                 "program check prelude failed: unit '%s' records no "
+                 "program check prelude failed: unit '%s' recorded no "
                  "prelude/laws.sc hash, but unit '%s' recorded %s",
                  first_missing, base_label, base_hash);
         rc = 1;

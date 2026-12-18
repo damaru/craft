@@ -27,6 +27,7 @@ static bool find_check(const char *text, const LayoutChk *checks, size_t nchecks
     const char *p = text;
     static const char pfx[] = "sc_layout_chk_";
 
+    (void)nchecks;
     if (!text || !checks)
         return false;
     while ((p = strstr(p, pfx)) != NULL) {
@@ -48,7 +49,7 @@ static bool find_check(const char *text, const LayoutChk *checks, size_t nchecks
             digits++;
         }
         if (digits && (q == text + strlen(text) || !ident_char(*q)) &&
-            v <= UINT32_MAX && v < nchecks) {
+            v <= UINT32_MAX) {
             *at = (size_t)(p - text);
             *cid = (unsigned)v;
             return true;
@@ -58,18 +59,32 @@ static bool find_check(const char *text, const LayoutChk *checks, size_t nchecks
     return false;
 }
 
+static const LayoutChk *check_by_id(const LayoutChk *checks, size_t nchecks,
+                                    unsigned id) {
+    size_t i;
+
+    for (i = 0; i < nchecks; i++)
+        if (checks[i].id == id)
+            return &checks[i];
+    return NULL;
+}
+
 unsigned ccerr_classify(const char *text, const LayoutChk *checks,
                         size_t nchecks, unsigned *check_id) {
     size_t at = 0;
     unsigned id = UINT32_MAX;
+    const LayoutChk *c;
 
     if (check_id)
         *check_id = UINT32_MAX;
     if (!find_check(text, checks, nchecks, &at, &id))
         return E_405;
+    c = check_by_id(checks, nchecks, id);
+    if (!c)
+        return E_405;
     if (check_id)
         *check_id = id;
-    return checks[id].kind == LC_WIDTH ? E_405 : E_408;
+    return c->kind == LC_WIDTH ? E_405 : E_408;
 }
 
 int ccerr_report(Diags *d, const char *text, const char *target,
@@ -84,7 +99,8 @@ int ccerr_report(Diags *d, const char *text, const char *target,
         return 0;
     if (!text)
         text = "";
-    if (!find_check(text, checks, nchecks, &at, &id)) {
+    if (!find_check(text, checks, nchecks, &at, &id) ||
+        !(check_by_id(checks, nchecks, id) != NULL)) {
         if (c_file && *c_file)
             did = diag_add(d, SEV_ERROR, E_405, (Pos){ 0, 0 },
                            "C compiler rejected generated C file '%s'", c_file);
@@ -93,9 +109,14 @@ int ccerr_report(Diags *d, const char *text, const char *target,
                            "C compiler rejected generated C");
         code = E_405;
     } else {
-        const LayoutChk *c = &checks[id];
-        const char *what = c->what && *c->what ? c->what : "layout";
-        const char *expr = c->c_expr && *c->c_expr ? c->c_expr : "the C value";
+        const LayoutChk *c = check_by_id(checks, nchecks, id);
+        const char *what;
+        const char *expr;
+
+        if (!c)
+            return 0;
+        what = c->what && *c->what ? c->what : "layout";
+        expr = c->c_expr && *c->c_expr ? c->c_expr : "the C value";
 
         if (c->kind == LC_WIDTH) {
             did = diag_add(d, SEV_ERROR, E_405, (Pos){ 0, 0 },

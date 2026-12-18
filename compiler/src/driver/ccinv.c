@@ -122,6 +122,9 @@ static void add_common_flags(ArgVec *a, const Options *o, const TargetCfg *cfg,
 
     vec_push(a, cc_program(o, cc));
     vec_push(a, "-std=c99");
+    /* The emitted C carries #pragma STDC FP_CONTRACT OFF (Q72); GCC warns
+       about it as an unknown pragma, which -Werror would turn into an error. */
+    vec_push(a, "-Wno-unknown-pragmas");
     if (o && o->strict_c)
         for (i = 0; i < sizeof warnings / sizeof warnings[0]; i++)
             vec_push(a, warnings[i]);
