@@ -57,9 +57,8 @@
  * Known header gap (not redesigned here): Bld has no unsafe-region bit, so
  * the SF_UNSAFE flag of the emitted call terminator/statements is left 0;
  * build_ctrl.c emits ST_UNSAFE_BEGIN/END.  The intrinsic table accessors
- * intrin_flags/intrin_name/intrin_by_name are declared in intrin.h but no
- * M5a task owns an implementation file; this builder calls them as the
- * interface requires.
+ * intrin_flags/intrin_name/intrin_by_name live in intrin.c; this builder
+ * calls them as the interface requires.
  */
 
 #include <stddef.h>

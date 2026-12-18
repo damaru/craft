@@ -19,7 +19,7 @@
  * `IN_SCOPE_ENTER` intrinsic calls (intrin.def IF_SCOPE_ENTER) are found in
  * TM_CALL terminators; one variable is reserved for each and the block-order
  * index maps it through `regions_scope_var`.  Filling the scope variable
- * with the points of its scope is the constraint pass's job (c12/e12). */
+ * with the points of its scope is the constraint pass's job (d12/e12). */
 
 #include <stdlib.h>
 #include <string.h>

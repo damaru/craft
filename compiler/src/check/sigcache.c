@@ -1,6 +1,6 @@
 /* M5c c14: signature cache and call-site instantiation
  * (spec/borrow-checker.md §10.6; Q76; compiler/docs/sir.md "Region
- * inference" design item 17).
+ * inference" design item 4).
  *
  * `sig_of(CheckCx*, HirId decl)` returns the elided `SirSig` of a callable
  * declaration, cached in `CheckCx.sigs`.  The declaration is looked up by its

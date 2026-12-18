@@ -36,7 +36,7 @@
  * drop, so slot `a` is not drop-live.  A non-may_dangle destructor such as
  * `Audit(T)` uses all slots of Ti, so `Audit(ref(a, T))` keeps `a` live.
  *
- * Exposed prototype (no shared header declares it yet):
+ * Declared in check/slots.h:
  *   uint32_t drop_slots(TyCtx *tc, GenCtx *g, const struct Env *env,
  *                       const Type *t, uint8_t *mask, uint32_t cap);
  * The callback returns the total slot count (same as ty_slots(t)); up to
