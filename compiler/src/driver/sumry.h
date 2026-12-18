@@ -18,4 +18,13 @@ typedef Cap (*LeafCapFn)(const char *foreign_cname);
 void summary_set_leaf_fn(LeafCapFn fn);                            /* M8g installs its capmap (exact libc names) */
 void sci_m6_register(void);                                        /* iface_register_kind for @fnsum, @layout, @cexports */
 
+/* Read accessors over a built Summary.  `summary_fn_own` returns a bitmask
+   with bit (1u << cap) set for each capability the function uses directly;
+   edges are callee C names in insertion order. */
+uint32_t summary_nfn(const Summary *s);
+const char *summary_fn_name(const Summary *s, uint32_t fn);
+uint32_t summary_fn_own(const Summary *s, uint32_t fn);
+uint32_t summary_fn_nedges(const Summary *s, uint32_t fn);
+const char *summary_fn_edge(const Summary *s, uint32_t fn, uint32_t edge);
+
 #endif
