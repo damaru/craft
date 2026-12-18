@@ -11,6 +11,7 @@
 #include "driver/target.h"
 #include "inject.h"
 #include "driver/paths.h"
+#include "driver/sumry.h"
 #include "driver/report.h"
 #include "target.h"
 #include "options.h"
@@ -239,6 +240,7 @@ int cmd_compile(Session *s) {
     so.tcfg = &tcfg;
     if (have_cc)
         so.cc_info = (const struct CcInfo *)(const void *)&cci;
+    sci_m6_register();
     sema = sema_new(&so);
     (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)

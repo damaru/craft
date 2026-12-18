@@ -11,6 +11,7 @@
 #include "diag.h"
 #include "inject.h"
 #include "driver/paths.h"
+#include "driver/sumry.h"
 #include "target.h"
 #include "options.h"
 #include "sema/sema.h"
@@ -194,6 +195,7 @@ int cmd_check(Session *s) {
         return 2;
     }
     so.tcfg = &tcfg;
+    sci_m6_register();
     sema = sema_new(&so);
     (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)

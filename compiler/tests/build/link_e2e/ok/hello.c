@@ -1,0 +1,6 @@
+/* Hand-written C lowering of hello.sc's unit and the program entry point. */
+extern int sc_U5helloU2scF6answer(void);
+
+int sc_U5helloU2scF6answer(void) { return 42; }
+
+int main(void) { return sc_U5helloU2scF6answer(); }
