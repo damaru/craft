@@ -5,7 +5,7 @@ fn main decl=9352 at=9:181 entry=B0 locals=5 args=0 blocks=2 points=16 flags=-
   local _2 s : S flags=copy
   local _3 f : ref(_, (i32) -> i32) flags=copy
   local _4 - : ref(_, i32) flags=temp,copy
-  loan l0 shared flavor=capture place=_1 reserve=- activate=- @9:282#9379
+  loan l0 shared flavor=capture place=_1 reserve=P7 activate=P7 @9:282#9379
   closure c0 -
   block B0 first=P0
     P0: storage-live _0 @9:181#9352

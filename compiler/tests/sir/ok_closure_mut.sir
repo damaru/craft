@@ -4,7 +4,7 @@ fn main decl=9348 at=9:172 entry=B0 locals=4 args=0 blocks=2 points=13 flags=-
   local _1 n : i32 flags=var,copy
   local _2 f : mut(_, (i32) -> i32) flags=-
   local _3 - : mut(_, i32) flags=temp,excl-view
-  loan l0 mut flavor=capture place=_1 reserve=- activate=- @9:244#9366
+  loan l0 mut flavor=capture place=_1 reserve=P5 activate=P5 @9:244#9366
   closure c0 -
   block B0 first=P0
     P0: storage-live _0 @9:172#9348
