@@ -68,9 +68,8 @@
  *     has no SIR rvalue; it lowers to an opaque constant of the function
  *     type with the designator in the origin, like `sizeof`.
  *   - `bld_closure` (d10), `bld_goto_stmt` (d13) and the intrinsic table
- *     accessors of `build_call.c` are declared in the shared headers but
- *     are implemented by later stages; the dispatcher calls them as the
- *     interfaces require.
+ *     accessors (intrin.c) are implemented in their own files; the
+ *     dispatcher calls them as the interfaces require.
  */
 
 #include <stdarg.h>

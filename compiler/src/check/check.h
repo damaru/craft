@@ -4,8 +4,9 @@
 /* M5 checker entry points and side-table context (M5a a03;
  * spec/borrow-checker.md §10).  One function body is one `check_fn` call:
  * build the SIR (`sir_build_fn`), verify, then run the passes in the order
- * of the pipeline: diverge, moves, elab, regions, conflict, unsafe,
- * sendsync, registered passes, gcroots, facts_build, and the dumps.
+ * of the pipeline: diverge, moves, elab, registered passes (CP_AFTER_ELAB),
+ * regions, conflict, registered passes (CP_AFTER_CONFLICT), unsafe, sendsync,
+ * gcroots, registered passes (CP_AFTER_UNSAFE), facts_build, and the dumps.
  *
  * `CheckCx` carries the session and the context pointers of the earlier
  * milestones (`Sema`, `GenCtx`, `TyCtx`, diagnostics) plus the signature

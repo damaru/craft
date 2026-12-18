@@ -3,7 +3,7 @@
 
 /* Call-site signature instantiation (M5c c14; spec/borrow-checker.md §10.6
  * implicit lifetime arguments, Q76; compiler/docs/sir.md "Region inference"
- * design items 4 and 17).
+ * design item 4).
  *
  * `sig_of` (declared in sig.h) caches `sig_elide` per HIR declaration id in
  * `CheckCx.sigs`.  `sig_instantiate` turns one cached signature plus the

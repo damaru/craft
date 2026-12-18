@@ -28,7 +28,7 @@
  * (Mutex, Atomic, Cell, RefCell, ... and GC-carrying container heads) are
  * invariant in their type parameters regardless of their declared fields.
  *
- * Exposed prototypes (the shared check headers predate c10 and declare none):
+ * Declared in check/slots.h:
  *
  *   SirVariance variance_compose(SirVariance outer, SirVariance inner);
  *   SirVariance variance_join(SirVariance a, SirVariance b);
