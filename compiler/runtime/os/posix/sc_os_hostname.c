@@ -11,6 +11,7 @@
 int sc_os_hostname(uint8_t *buf, size_t cap, size_t *need)
 {
     char tmp[1024];
+    int saved = errno;
     size_t len;
     size_t m;
 
@@ -29,12 +30,15 @@ int sc_os_hostname(uint8_t *buf, size_t cap, size_t *need)
     tmp[sizeof tmp - 1] = '\0';
     len = strlen(tmp);
     *need = len;
-    if (cap == 0)
+    if (cap == 0) {
+        errno = saved;
         return SC_OK;
+    }
     m = len < cap ? len : cap;
     if (m > 0)
         memcpy(buf, tmp, m);
     if (cap > m)
         buf[m] = '\0';
+    errno = saved;
     return SC_OK;
 }

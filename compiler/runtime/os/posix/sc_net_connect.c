@@ -7,6 +7,7 @@ int sc_net_connect(const sc_sockaddr *a, uint64_t timeout_ms, int has_timeout,
     struct net_deadline dl;
     struct sc_wake *w;
     socklen_t slen;
+    int saved = errno;
     int domain;
     int fd;
     int rc;
@@ -32,6 +33,7 @@ int sc_net_connect(const sc_sockaddr *a, uint64_t timeout_ms, int has_timeout,
     for (;;) {
         if (connect(fd, (const struct sockaddr *)&ss, slen) == 0) {
             *out = SC_OS_HANDLE(fd);
+            errno = saved;
             return SC_OK;
         }
         if (errno == EINTR)
@@ -64,6 +66,7 @@ int sc_net_connect(const sc_sockaddr *a, uint64_t timeout_ms, int has_timeout,
         }
         if (soerr == 0) {
             *out = SC_OS_HANDLE(fd);
+            errno = saved;
             return SC_OK;
         }
         if (soerr == EINPROGRESS || soerr == EALREADY || soerr == EINTR ||

@@ -11,7 +11,7 @@ source file per public function. `mk/runtime.mk` builds:
 
 | Archive | Source directory | Flags beyond `RTFLAGS` |
 |---|---|---|
-| `libsc_os_posix.a` | `runtime/os/posix/*.c` | `-D_GNU_SOURCE -Iruntime/os/posix -Iruntime/thread/single` |
+| `libsc_os_posix.a` | `runtime/os/posix/*.c` | `-D_DEFAULT_SOURCE -Iruntime/os/posix -Iruntime/thread/single` |
 | `libsc_os_stdc.a` | `runtime/os/stdc/*.c` | `-Iruntime/os/stdc -Iruntime/thread/single` |
 
 Each archive also compiles `sc_os_abi.c` (`sc_os_abi_1`, `SC_OS_ABI = 1`) and
@@ -200,6 +200,12 @@ Behaviour of the functions it provides:
   `clock()` CPU time until the requested timeout elapses, returning
   `-SC_E_TIMEDOUT` (a zero timeout polls once and immediately times out).
   `SC_E_CANCELLED` is returned only if cancellation is observable.
+  `sc_sig_ignore` and `sc_sig_default` set `SIG_IGN` and `SIG_DFL` for the two
+  supported variants, rejecting a watched or raw-held signal with
+  `-SC_E_EXISTS`; `sc_sig_raise` sends the variant with C99 `raise` and
+  `sc_sig_raw_install`/`sc_sig_raw_restore` swap the C handler with the same
+  watched/raw exclusivity, restoring the previous disposition through
+  `signal()`.
 - **Wall clock.** `sc_time_wall` uses C99 `time()`: whole seconds with
   `nanos == 0` and a reported resolution of one second (`res_ns =
   1000000000`), and `-SC_E_INVAL` for NULL output pointers. Its failure path

@@ -171,6 +171,9 @@ int sc_sig_tab_add(unsigned set, int *id);
    the slot.  Out-of-range or unused ids are ignored. */
 void sc_sig_tab_remove(int id);
 
+/* Nonzero when id names a live watch (range-checked and used). */
+int sc_sig_tab_is_used(int id);
+
 /* Pending variant bitset for a watch id (0 for an invalid id). */
 unsigned sc_sig_tab_pending(int id);
 

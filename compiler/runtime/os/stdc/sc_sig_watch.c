@@ -6,6 +6,7 @@
 
 struct sc_stdc_sig_watch sc_stdc_sig_watch_tab[SC_STDC_SIG_MAX];
 volatile unsigned sc_stdc_sig_pending_bits;
+unsigned sc_stdc_sig_raw_bits;
 
 static int sc_stdc_sig_num(int variant)
 {
@@ -47,11 +48,8 @@ int sc_sig_watch(unsigned set, int *id)
         return -SC_E_INVAL;
     if ((set & ~SC_STDC_SIG_SUPPORTED) != 0)
         return -SC_E_UNSUPPORTED;
-    for (i = 0; i < SC_STDC_SIG_MAX; i++) {
-        if (sc_stdc_sig_watch_tab[i].used &&
-            (sc_stdc_sig_watch_tab[i].set & set) != 0)
-            return -SC_E_EXISTS;
-    }
+    if ((set & sc_stdc_sig_raw_bits) != 0 || sc_stdc_sig_watched(set))
+        return -SC_E_EXISTS;
     for (i = 0; i < SC_STDC_SIG_MAX; i++) {
         if (!sc_stdc_sig_watch_tab[i].used) {
             slot = i;

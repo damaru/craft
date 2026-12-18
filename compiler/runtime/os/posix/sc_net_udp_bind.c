@@ -5,6 +5,7 @@ int sc_net_udp_bind(const sc_sockaddr *a, sc_handle_t *h, sc_sockaddr *bound)
     struct sockaddr_storage ss;
     socklen_t slen;
     socklen_t blen;
+    int saved = errno;
     int fd;
     int domain;
     int rc;
@@ -59,5 +60,6 @@ int sc_net_udp_bind(const sc_sockaddr *a, sc_handle_t *h, sc_sockaddr *bound)
         }
     }
     *h = SC_OS_HANDLE(fd);
+    errno = saved;
     return SC_OK;
 }

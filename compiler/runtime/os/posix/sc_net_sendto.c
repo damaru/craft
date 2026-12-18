@@ -6,6 +6,7 @@ int sc_net_sendto(sc_handle_t h, const void *buf, size_t n,
     struct sockaddr_storage ss;
     struct sc_wake *w;
     socklen_t slen;
+    int saved = errno;
     int fd;
     int rc;
 
@@ -31,6 +32,7 @@ int sc_net_sendto(sc_handle_t h, const void *buf, size_t n,
 
         if (r >= 0) {
             *sent = (size_t)r;
+            errno = saved;
             return SC_OK;
         }
         e = errno;

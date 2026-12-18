@@ -47,6 +47,22 @@ static inline int net_handle_fd(sc_handle_t h, int *fd)
     return SC_OK;
 }
 
+/* Require the socket to have a default peer (UDP connect / accepted stream):
+   send and recv without a prior connect are InvalidInput. */
+static inline int net_require_peer(int fd)
+{
+    struct sockaddr_storage ss;
+    socklen_t slen = (socklen_t)sizeof ss;
+
+    if (getpeername(fd, (struct sockaddr *)&ss, &slen) == 0)
+        return SC_OK;
+    if (errno == ENOTCONN || errno == EINVAL) {
+        errno = EINVAL;
+        return -SC_E_INVAL;
+    }
+    return sc_errmap(errno);
+}
+
 /* Map an sc_sockaddr family to an address family. */
 static inline int net_domain(int family, int *domain)
 {

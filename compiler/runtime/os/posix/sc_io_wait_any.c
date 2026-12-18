@@ -18,6 +18,7 @@ int sc_io_wait_any(const sc_handle_t *hs, size_t n, uint64_t timeout_ms,
     int allocated = 0;
     size_t i;
     size_t idx = 0;
+    int saved = errno;
     int r;
 
     if (n > 0 && hs == NULL) {
@@ -80,6 +81,7 @@ int sc_io_wait_any(const sc_handle_t *hs, size_t n, uint64_t timeout_ms,
                     *ready = i;
                 if (allocated)
                     free(fds);
+                errno = saved;
                 return SC_OK;
             }
         }
@@ -89,8 +91,11 @@ int sc_io_wait_any(const sc_handle_t *hs, size_t n, uint64_t timeout_ms,
     }
 
     r = sc_wake_poll(sc_wake_get(), fds, n, timeout_ms, has_timeout, 1, &idx);
-    if (r == SC_OK && ready != NULL)
-        *ready = idx;
+    if (r == SC_OK) {
+        if (ready != NULL)
+            *ready = idx;
+        errno = saved;
+    }
     if (allocated)
         free(fds);
     return r;

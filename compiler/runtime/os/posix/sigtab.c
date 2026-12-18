@@ -242,6 +242,18 @@ void sc_sig_tab_remove(int id)
     sc_sig_lock_release();
 }
 
+int sc_sig_tab_is_used(int id)
+{
+    int used;
+
+    if (id < 0 || id >= SC_SIG_MAX)
+        return 0;
+    sc_sig_lock_acquire();
+    used = sc_sig_tab[id].used;
+    sc_sig_lock_release();
+    return used;
+}
+
 unsigned sc_sig_tab_pending(int id)
 {
     unsigned set;

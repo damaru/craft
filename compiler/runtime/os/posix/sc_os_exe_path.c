@@ -45,6 +45,7 @@ int sc_os_exe_path(uint8_t *buf, size_t cap, size_t *need)
 #endif
     size_t size = 256;
     char *tmp;
+    int saved = errno;
 
     if (need == NULL || (buf == NULL && cap > 0)) {
         errno = EINVAL;
@@ -70,6 +71,8 @@ int sc_os_exe_path(uint8_t *buf, size_t cap, size_t *need)
             size_t len = (size_t)r;
             int rc = sc_os_exe_emit(tmp, len, buf, cap, need);
 
+            if (rc == SC_OK)
+                errno = saved;
             free(tmp);
             return rc;
         }

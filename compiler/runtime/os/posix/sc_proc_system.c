@@ -12,6 +12,7 @@ int sc_proc_system(const uint8_t *cmd, size_t n, int *raw)
 {
     char stack[SC_PATHZ_STACK];
     char *z = NULL;
+    int saved = errno;
     int r;
     int st;
 
@@ -40,5 +41,6 @@ int sc_proc_system(const uint8_t *cmd, size_t n, int *raw)
         else
             *raw = 0;
     }
+    errno = saved;
     return SC_OK;
 }

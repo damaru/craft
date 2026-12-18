@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@ int sc_proc_system(const uint8_t *cmd, size_t n, int *raw)
 {
     char stack[4096];
     char *s = stack;
+    int saved = errno;
     int r;
 
     if (raw != NULL)
@@ -41,5 +43,6 @@ int sc_proc_system(const uint8_t *cmd, size_t n, int *raw)
        child is never reported as signaled (spec/lib/process.md section 9). */
     if (raw != NULL)
         *raw = r;
+    errno = saved;
     return SC_OK;
 }

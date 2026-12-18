@@ -522,6 +522,21 @@ static void test_timeout_and_kill(void)
                  -SC_E_INVAL);
 }
 
+static void test_system(void)
+{
+    static const uint8_t nulcmd[] = { 'e', 'c', 'h', 'o', 0, 'x' };
+    int raw = -99;
+
+    CHECK_EQ_INT(sc_proc_system((const uint8_t *)"exit 3", 6u, &raw), SC_OK);
+    CHECK_EQ_INT(raw, 3);
+    CHECK_EQ_INT(sc_proc_system((const uint8_t *)"kill -TERM $$", 13u, &raw),
+                 SC_OK);
+    CHECK_EQ_INT(raw, -SIGTERM);
+    CHECK_EQ_INT(sc_proc_system((const uint8_t *)"exit 0", 6u, NULL), SC_OK);
+    CHECK_EQ_INT(sc_proc_system(nulcmd, sizeof nulcmd, &raw), -SC_E_INVAL);
+    CHECK_EQ_INT(sc_proc_system(NULL, 1u, &raw), -SC_E_INVAL);
+}
+
 static void test_detach_reaping(void)
 {
     sc_child_t c;
@@ -571,6 +586,7 @@ int main(void)
     test_spawn_errors();
     test_try_wait_status();
     test_timeout_and_kill();
+    test_system();
     test_detach_reaping();
     TEST_MAIN_END();
 }

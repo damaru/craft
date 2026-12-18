@@ -31,6 +31,7 @@ static int sc_os_home_emit(const char *s, size_t len, uint8_t *buf, size_t cap,
 int sc_os_home_dir(uint8_t *buf, size_t cap, size_t *need)
 {
     const char *h;
+    int saved = errno;
 
     if (need == NULL || (buf == NULL && cap > 0)) {
         errno = EINVAL;
@@ -40,5 +41,11 @@ int sc_os_home_dir(uint8_t *buf, size_t cap, size_t *need)
     h = getenv("HOME");
     if (h == NULL || h[0] == '\0')
         return -SC_E_NOTFOUND;
-    return sc_os_home_emit(h, strlen(h), buf, cap, need);
+    {
+        int r = sc_os_home_emit(h, strlen(h), buf, cap, need);
+
+        if (r == SC_OK)
+            errno = saved;
+        return r;
+    }
 }

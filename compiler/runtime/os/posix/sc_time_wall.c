@@ -8,6 +8,7 @@ int sc_time_wall(int64_t *secs, uint32_t *nanos, uint32_t *res_ns)
 {
     struct timespec ts;
     struct timespec res;
+    int saved = errno;
     int r;
     int e;
 
@@ -31,7 +32,7 @@ int sc_time_wall(int64_t *secs, uint32_t *nanos, uint32_t *res_ns)
     *nanos = (uint32_t)ts.tv_nsec;
     if (res_ns != NULL && clock_getres(CLOCK_REALTIME, &res) == 0) {
         if (res.tv_sec == 0 && res.tv_nsec > 0 &&
-            res.tv_nsec <= (long)UINT32_MAX) {
+            (uint64_t)res.tv_nsec <= (uint64_t)UINT32_MAX) {
             *res_ns = (uint32_t)res.tv_nsec;
         } else if (res.tv_sec > 0 && res.tv_nsec >= 0) {
             uint64_t total = (uint64_t)res.tv_sec * 1000000000ull +
@@ -41,5 +42,6 @@ int sc_time_wall(int64_t *secs, uint32_t *nanos, uint32_t *res_ns)
                 *res_ns = (uint32_t)total;
         }
     }
+    errno = saved;
     return SC_OK;
 }

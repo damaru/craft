@@ -5,6 +5,7 @@ int sc_net_recv(sc_handle_t h, void *buf, size_t n, uint64_t timeout_ms,
 {
     struct net_deadline dl;
     struct sc_wake *w;
+    int saved = errno;
     int fd;
     int rc;
 
@@ -18,6 +19,9 @@ int sc_net_recv(sc_handle_t h, void *buf, size_t n, uint64_t timeout_ms,
         return rc;
     if (sc_task_cancelled())
         return -SC_E_CANCELLED;
+    rc = net_require_peer(fd);
+    if (rc != SC_OK)
+        return rc;
 
     net_deadline_init(&dl, timeout_ms, has_timeout);
     w = sc_wake_get();
@@ -27,6 +31,7 @@ int sc_net_recv(sc_handle_t h, void *buf, size_t n, uint64_t timeout_ms,
 
         if (r >= 0) {
             *got = (size_t)r;
+            errno = saved;
             return SC_OK;
         }
         e = errno;

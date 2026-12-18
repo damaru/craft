@@ -9,6 +9,7 @@
 int sc_proc_kill(sc_child_t *c, int force)
 {
     struct sc_child_impl *im;
+    int saved = errno;
     int sig = force ? SIGKILL : SIGTERM;
 
     sc_proc_reap();
@@ -21,13 +22,16 @@ int sc_proc_kill(sc_child_t *c, int force)
         errno = EINVAL;
         return -SC_E_INVAL;
     }
-    if (im->reaped)
+    if (im->reaped) {
+        errno = saved;
         return SC_OK;
+    }
     if (kill((pid_t)im->pid, sig) != 0) {
         int e = errno;
 
         errno = e;
         return sc_errmap(e);
     }
+    errno = saved;
     return SC_OK;
 }
