@@ -20,7 +20,7 @@ static bool has_word(const char *text, const char *w) {
 
 static char *extract_quoted(const char *p) {
     const char *start, *end;
-    char q = 0;
+    char q = 0, close;
 
     if (!p)
         return NULL;
@@ -31,8 +31,11 @@ static char *extract_quoted(const char *p) {
     if (*p == ' ')
         return NULL;
     q = *p;
+    close = q == '`' ? '\'' : q;
     start = ++p;
-    end = strchr(start, q);
+    end = strchr(start, close);
+    if (!end && close != q)
+        end = strchr(start, q);
     if (!end || end == start)
         return NULL;
     return dup_strn(start, (size_t)(end - start));
@@ -42,6 +45,7 @@ static char *extract_quoted(const char *p) {
 static char *extract_symbol(const char *text) {
     static const char *const phrases[] = {
         "multiple definition of ",
+        "duplicate symbol: ",
         "duplicate symbol ",
         "redefinition of ",
         "already defined:",
@@ -105,8 +109,14 @@ static char *find_abi_marker(const char *text) {
         const char *q, *e;
 
         if (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '_')) {
-            p += 3;
-            continue;
+            bool macho = p[-1] == '_' &&
+                         (p - 1 == text ||
+                          !(isalnum((unsigned char)p[-2]) || p[-2] == '_'));
+
+            if (!macho) {
+                p += 3;
+                continue;
+            }
         }
         q = p + 3;
         while (isalnum((unsigned char)*q) || *q == '_')
