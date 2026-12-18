@@ -113,7 +113,7 @@ RT_SAN_CORE_LIBS := $(RT_SAN)/libsc_thread_single.a $(RT_SAN)/libsc_trap.a \
                     $(RT_SAN)/libsc_platform.a $(RT_SAN)/libsc_mem.a
 RT_SAN_POSIX_LIBS := $(RT_SAN)/libsc_os_posix.a $(RT_SAN_CORE_LIBS)
 RT_SAN_STDC_LIBS := $(RT_SAN)/libsc_os_stdc.a $(RT_SAN_CORE_LIBS)
-RT_TEST_INC := $(RT_INC) -Iruntime/thread/single -Iruntime/os/posix -Iruntime/os/stdc
+RT_TEST_INC := $(RT_INC) -Iruntime/mem -Iruntime/thread/single -Iruntime/os/posix -Iruntime/os/stdc
 
 RT_CORE_TEST_SRC := $(wildcard tests/runtime/test_core_*.c) \
                     $(wildcard tests/runtime/test_single_hooks.c)
@@ -132,6 +132,16 @@ RT_OS_TEST_NAMES := $(basename $(notdir $(RT_OS_TEST_SRC)))
 $(RT_SAN)/test_core_%: tests/runtime/test_core_%.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
 	@mkdir -p $(@D)
 	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_CORE_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
+
+# The sanitizer runtime is linked ahead of the archives and exports its own
+# memcpy/memmove/memset/memcmp, so the mem test must pull the whole member list
+# explicitly to exercise the libsc_mem.a implementations rather than libasan's.
+$(RT_SAN)/test_core_mem: tests/runtime/test_core_mem.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< \
+	  $(filter-out $(RT_SAN)/libsc_mem.a,$(RT_SAN_CORE_LIBS)) \
+	  -Wl,--whole-archive $(RT_SAN)/libsc_mem.a -Wl,--no-whole-archive \
+	  $(RT_SANITIZE) $(LDFLAGS) -o $@
 
 $(RT_SAN)/test_single_hooks: tests/runtime/test_single_hooks.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
 	@mkdir -p $(@D)
