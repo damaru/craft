@@ -1,20 +1,172 @@
-# Native runtime (slice n01): compiler/runtime/*.c -> $(B)/libsafec.a.
-# The library is linked by generated programs, so it is kept out of `all`;
-# `build` and the native driver pull it in.
+# libsafec build (M6r1): archives under $(B)/rt from explicit source lists.
+# Archive names follow the binding contract: libsc_<family>.a for families
+# without a binding, libsc_<family>_<binding>.a for a bound family.  Every
+# archive lists its own sources; there is no implicit common/ fold.  M8 and
+# M9 add mk/rt_*.mk fragments that call sc_rt_archive with their source lists.
+
+RTFLAGS := -std=c99 -Wall -Wextra -pedantic -Werror -O2 -g
+RT_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all
+RT_SANFLAGS := $(RTFLAGS) $(RT_SANITIZE)
+RT_INC := -Iruntime/include
+RT_B := $(B)/rt
+RT_SAN := $(B)/rt-san
+
+# _rt_obj_stem(SRC): the object stem for one source; atomic_*.c templates are
+# instantiated once per width with -DSC_W=n.
+_rt_obj_stem = $(if $(filter atomic_%.c,$(notdir $(1))),$(foreach w,8 16 32 64,$(basename $(notdir $(1))).$(w)),$(basename $(notdir $(1))))
+
+# _rt_obj(NAME,SRC,ROOT): object path(s) for one source.
+_rt_obj = $(foreach st,$(call _rt_obj_stem,$(2)),$(3)/obj/$(1)/$(st).o)
+
+# _rt_rule(NAME,SRC,ROOT,STEM,FLAGS): one object rule.
+define _rt_rule
+$(3)/obj/$(1)/$(4).o: $(2)
+	@mkdir -p $$(@D)
+	$$(CC) $(5) $$(RT_INC) -c $$< -o $$@
+endef
+
+# _rt_archive(ARCHIVE,OBJS): one archive rule.
+define _rt_archive
+$(1): $(2)
+	@mkdir -p $$(@D)
+	@rm -f $$@
+	$$(AR) rcs $$@ $$^
+endef
+
+# sc_rt_archive(NAME,SRCS,FLAGS): define release and sanitizer objects and
+# archives for archive NAME.  SRCS is an explicit list.  FLAGS is appended to
+# RTFLAGS (extra include or -D flags for this archive).
+define sc_rt_archive
+$(foreach s,$(2),\
+  $(if $(filter atomic_%.c,$(notdir $(s))),\
+    $(foreach w,8 16 32 64,\
+      $(eval $(call _rt_rule,$(1),$(s),$(RT_B),$(basename $(notdir $(s))).$(w),$(RTFLAGS) $(3) -DSC_W=$(w)))\
+      $(eval $(call _rt_rule,$(1),$(s),$(RT_SAN),$(basename $(notdir $(s))).$(w),$(RT_SANFLAGS) $(3) -DSC_W=$(w)))),\
+    $(eval $(call _rt_rule,$(1),$(s),$(RT_B),$(basename $(notdir $(s))),$(RTFLAGS) $(3)))\
+    $(eval $(call _rt_rule,$(1),$(s),$(RT_SAN),$(basename $(notdir $(s))),$(RT_SANFLAGS) $(3)))))
+$(eval $(call _rt_archive,$(RT_B)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_B)))))
+$(eval $(call _rt_archive,$(RT_SAN)/libsc_$(1).a,$(foreach s,$(2),$(call _rt_obj,$(1),$(s),$(RT_SAN)))))
+endef
+
+# Explicit per-archive source lists.
+RT_TRAP_SRC := $(wildcard runtime/trap/*.c)
+RT_PLATFORM_SRC := $(wildcard runtime/platform/*.c)
+RT_MEM_SRC := $(wildcard runtime/mem/*.c)
+RT_THREAD_SINGLE_SRC := $(wildcard runtime/thread/single/*.c)
+RT_OS_POSIX_SRC := $(wildcard runtime/os/posix/*.c)
+RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c)
+
+$(call sc_rt_archive,trap,$(RT_TRAP_SRC),)
+$(call sc_rt_archive,platform,$(RT_PLATFORM_SRC),)
+$(call sc_rt_archive,mem,$(RT_MEM_SRC),-fno-builtin -fno-tree-loop-distribute-patterns)
+$(call sc_rt_archive,thread_single,$(RT_THREAD_SINGLE_SRC),-Iruntime/thread/single)
+$(call sc_rt_archive,os_posix,$(RT_OS_POSIX_SRC),-D_GNU_SOURCE -Iruntime/os/posix -Iruntime/thread/single)
+$(call sc_rt_archive,os_stdc,$(RT_OS_STDC_SRC),-Iruntime/os/stdc -Iruntime/thread/single)
+
+ifneq ($(strip $(RT_TRAP_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_trap.a
+endif
+ifneq ($(strip $(RT_PLATFORM_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_platform.a
+endif
+ifneq ($(strip $(RT_MEM_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_mem.a
+endif
+ifneq ($(strip $(RT_THREAD_SINGLE_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_thread_single.a
+endif
+ifneq ($(strip $(RT_OS_POSIX_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_os_posix.a
+endif
+ifneq ($(strip $(RT_OS_STDC_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_os_stdc.a
+endif
+
+rt-archives: $(RT_B)/libsc_trap.a $(RT_B)/libsc_platform.a $(RT_B)/libsc_mem.a \
+             $(RT_B)/libsc_thread_single.a $(RT_B)/libsc_os_posix.a \
+             $(RT_B)/libsc_os_stdc.a
+
+# ---- Runtime tests ----
+
+# Tests compile their runtime sources with sanitizers into $(B)/rt-san/ and
+# link the sanitizer archive of the family their name selects.
+RT_SAN_CORE_LIBS := $(RT_SAN)/libsc_thread_single.a $(RT_SAN)/libsc_trap.a \
+                    $(RT_SAN)/libsc_platform.a $(RT_SAN)/libsc_mem.a
+RT_SAN_POSIX_LIBS := $(RT_SAN)/libsc_os_posix.a $(RT_SAN_CORE_LIBS)
+RT_SAN_STDC_LIBS := $(RT_SAN)/libsc_os_stdc.a $(RT_SAN_CORE_LIBS)
+RT_TEST_INC := $(RT_INC) -Iruntime/thread/single -Iruntime/os/posix -Iruntime/os/stdc
+
+RT_CORE_TEST_SRC := $(wildcard tests/runtime/test_core_*.c) \
+                    $(wildcard tests/runtime/test_single_hooks.c)
+RT_OS_TEST_SRC := $(wildcard tests/runtime/test_posix_*.c tests/runtime/test_stdc_*.c)
+
+ifneq ($(ONLY),)
+RT_CORE_TEST_SRC := $(filter tests/runtime/$(ONLY).c,$(RT_CORE_TEST_SRC))
+RT_OS_TEST_SRC := $(filter tests/runtime/$(ONLY).c,$(RT_OS_TEST_SRC))
+endif
+
+RT_CORE_BINS := $(patsubst tests/runtime/%.c,$(RT_SAN)/%,$(RT_CORE_TEST_SRC))
+RT_OS_BINS := $(patsubst tests/runtime/%.c,$(RT_SAN)/%,$(RT_OS_TEST_SRC))
+RT_CORE_TEST_NAMES := $(basename $(notdir $(RT_CORE_TEST_SRC)))
+RT_OS_TEST_NAMES := $(basename $(notdir $(RT_OS_TEST_SRC)))
+
+$(RT_SAN)/test_core_%: tests/runtime/test_core_%.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_CORE_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
+
+$(RT_SAN)/test_single_hooks: tests/runtime/test_single_hooks.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_CORE_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
+
+$(RT_SAN)/test_posix_%: tests/runtime/test_posix_%.c tests/runtime/rt.h $(RT_SAN_POSIX_LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_POSIX_LIBS) $(RT_SANITIZE) $(LDFLAGS) -lpthread -o $@
+
+$(RT_SAN)/test_stdc_%: tests/runtime/test_stdc_%.c tests/runtime/rt.h $(RT_SAN_STDC_LIBS)
+	@mkdir -p $(@D)
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_STDC_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
+
+TEST_TARGETS += test-rt-core
+ifneq ($(strip $(RT_OS_TEST_SRC)),)
+TEST_TARGETS += test-rt-os
+endif
+
+test-rt-core: $(RT_CORE_BINS)
+	@rc=0; \
+	for t in $(RT_CORE_TEST_NAMES); do \
+	  printf 'RUN  %s\n' "$$t"; \
+	  if $(RT_SAN)/$$t; then printf 'PASS %s\n' "$$t"; else printf 'FAIL %s\n' "$$t"; rc=1; fi; \
+	done; \
+	if [ -z "$(ONLY)" ] && [ -f tests/runtime/hdrcheck.sh ]; then \
+	  printf 'RUN  hdrcheck\n'; \
+	  if sh tests/runtime/hdrcheck.sh; then printf 'PASS hdrcheck\n'; else printf 'FAIL hdrcheck\n'; rc=1; fi; \
+	fi; \
+	exit $$rc
+
+test-rt-os: $(RT_OS_BINS)
+	@rc=0; \
+	for t in $(RT_OS_TEST_NAMES); do \
+	  printf 'RUN  %s\n' "$$t"; \
+	  if $(RT_SAN)/$$t; then printf 'PASS %s\n' "$$t"; else printf 'FAIL %s\n' "$$t"; rc=1; fi; \
+	done; \
+	exit $$rc
+
+.PHONY: test-rt-core test-rt-os rt-archives
+
+# ---- Native slice runtime (transitional monolithic libsafec.a) ----
+# The native driver and tests still link build/libsafec.a from runtime/*.c.
 
 LIBSC := $(B)/libsafec.a
-RT_SRC := $(wildcard runtime/*.c)
-RT_OBJ := $(patsubst runtime/%.c,$(B)/rt/%.o,$(RT_SRC))
-# libsafec.a is linked into ordinary programs by `safec build`, so it must
-# not require the development sanitizer runtime.  Keep the instrumentation in
-# the compiler and its tests, not in the library handed to generated code.
-RT_CFLAGS := $(filter-out $(SAN),$(CFLAGS))
+RT_NATIVE_SRC := runtime/safec_bounds.c runtime/safec_platform.c \
+                 runtime/safec_rt.c runtime/safec_str.c
+RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC))
+RT_NATIVE_CFLAGS := $(filter-out $(SAN),$(CFLAGS))
 
-$(B)/rt/%.o: runtime/%.c
+$(B)/rt-native/%.o: runtime/%.c
 	@mkdir -p $(@D)
-	$(CC) $(RT_CFLAGS) -c $< -o $@
+	$(CC) $(RT_NATIVE_CFLAGS) -c $< -o $@
 
-$(LIBSC): $(RT_OBJ)
+$(LIBSC): $(RT_NATIVE_OBJ)
 	@mkdir -p $(@D)
 	@rm -f $@
 	$(AR) rcs $@ $^
@@ -23,8 +175,6 @@ libsafec: $(LIBSC)
 
 build: all libsafec
 
-# test_rt exercises the runtime directly, so it links libsafec.a instead of the
-# compiler libraries and needs runtime/ on its include path.
 $(B)/unit/test_rt: tests/unit/test_rt.c tests/unit/harness.h $(LIBSC)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -Iruntime $< $(LIBSC) $(LDFLAGS) -o $@
@@ -35,9 +185,9 @@ hdrcheck-runtime:
 	@set -e; for h in $(wildcard runtime/*.h); do \
 	  printf 'check %s\n' "$$h"; \
 	  printf '#include "%s"\nint sc_hdrcheck_dummy;\n' "$$(basename "$$h")" > $(B)/hdrcheck-rt.c; \
-	  $(CC) $(CFLAGS) -MF $(B)/hdrcheck-rt.d -Iruntime -fsyntax-only $(B)/hdrcheck-rt.c; \
+	  $(CC) $(CFLAGS) -MMD -MF $(B)/hdrcheck-rt.d -Iruntime -fsyntax-only $(B)/hdrcheck-rt.c; \
 	done
 
 .PHONY: libsafec build hdrcheck-runtime
 
--include $(RT_OBJ:.o=.d)
+-include $(RT_NATIVE_OBJ:.o=.d)
