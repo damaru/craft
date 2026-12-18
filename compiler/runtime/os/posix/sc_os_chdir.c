@@ -12,6 +12,7 @@ int sc_os_chdir(const uint8_t *p, size_t n)
 {
     char stack[SC_PATHZ_STACK];
     char *z = NULL;
+    int saved = errno;
     int r;
     int e;
 
@@ -29,5 +30,6 @@ int sc_os_chdir(const uint8_t *p, size_t n)
     }
     if (z != stack)
         free(z);
+    errno = saved;
     return SC_OK;
 }

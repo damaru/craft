@@ -5,6 +5,7 @@ int sc_net_recvfrom(sc_handle_t h, void *buf, size_t n, uint64_t timeout_ms,
 {
     struct net_deadline dl;
     struct sc_wake *w;
+    int saved = errno;
     int fd;
     int rc;
 
@@ -40,6 +41,7 @@ int sc_net_recvfrom(sc_handle_t h, void *buf, size_t n, uint64_t timeout_ms,
                     return rc;
             }
             *got = (size_t)r;
+            errno = saved;
             return SC_OK;
         }
         e = errno;

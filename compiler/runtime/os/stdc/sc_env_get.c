@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@ int sc_env_get(const uint8_t *k, size_t kn, const uint8_t **v, size_t *vn)
 {
     char stack[256];
     char *key = stack;
+    int saved = errno;
     const char *val;
 
     if (v != NULL)
@@ -39,5 +41,6 @@ int sc_env_get(const uint8_t *k, size_t kn, const uint8_t **v, size_t *vn)
         return -SC_E_NOTFOUND;
     *v = (const uint8_t *)val;
     *vn = strlen(val);
+    errno = saved;
     return SC_OK;
 }

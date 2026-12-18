@@ -279,6 +279,7 @@ int sc_net_resolve(const uint8_t *host, size_t n, uint16_t port,
     struct sc_wake *w;
     pthread_t th;
     char hostbuf[NET_HOST_MAX + 1];
+    int saved = errno;
     int rc;
     int st;
     int p[2];
@@ -360,10 +361,12 @@ int sc_net_resolve(const uint8_t *host, size_t n, uint16_t port,
         }
     }
     st = j->status;
-    if (st == SC_OK)
+    if (st == SC_OK) {
         net_resolve_emit(j->addrs, j->count, out, cap, count);
-    else
+        errno = saved;
+    } else {
         *count = 0;
+    }
     net_job_unref(j);
     return st;
 }
@@ -376,6 +379,7 @@ int sc_net_resolve(const uint8_t *host, size_t n, uint16_t port,
     sc_sockaddr *arr = NULL;
     size_t cnt = 0;
     char hostbuf[NET_HOST_MAX + 1];
+    int saved = errno;
     int rc;
     int st;
 
@@ -393,6 +397,7 @@ int sc_net_resolve(const uint8_t *host, size_t n, uint16_t port,
         return st;
     net_resolve_emit(arr, cnt, out, cap, count);
     free(arr);
+    errno = saved;
     return SC_OK;
 }
 

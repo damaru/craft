@@ -5,6 +5,7 @@ int sc_net_accept(sc_handle_t h, uint64_t timeout_ms, int has_timeout,
 {
     struct net_deadline dl;
     struct sc_wake *w;
+    int saved = errno;
     int lfd;
     int rc;
 
@@ -48,6 +49,7 @@ int sc_net_accept(sc_handle_t h, uint64_t timeout_ms, int has_timeout,
                 }
             }
             *out = SC_OS_HANDLE(cfd);
+            errno = saved;
             return SC_OK;
         }
         e = errno;

@@ -290,6 +290,23 @@ static void test_udp_loopback(void)
     CHECK_EQ_U64(sn.port, ba.port);
     CHECK_EQ_MEM(sn.addr, ba.addr, 4);
 
+    /* send/recv without a prior connect are InvalidInput. */
+    rc = sc_net_send(b, msg, 1u, 1000, 1, &sent);
+    CHECK_EQ_INT(rc, -SC_E_INVAL);
+    rc = sc_net_sendto(a, msg, sizeof msg - 1u, &bb, &sent);
+    CHECK_EQ_INT(rc, SC_OK);
+    got = 99u;
+    rc = sc_net_recv(b, buf, sizeof buf, 1000, 1, &got);
+    CHECK_EQ_INT(rc, -SC_E_INVAL);
+    CHECK_EQ_U64(got, 0u);
+    got = 0;
+    rc = sc_net_recvfrom(b, buf, sizeof buf, 1000, 1, &got, &from);
+    CHECK_EQ_INT(rc, SC_OK);
+    CHECK_EQ_U64(got, sizeof msg - 1u);
+    CHECK_EQ_MEM(buf, msg, sizeof msg - 1u);
+    CHECK(is_loopback_v4(&from));
+    CHECK_EQ_U64(from.port, ba.port);
+
     rc = sc_net_sendto(a, msg, sizeof msg - 1u, &bb, &sent);
     CHECK_EQ_INT(rc, SC_OK);
     CHECK_EQ_U64(sent, sizeof msg - 1u);

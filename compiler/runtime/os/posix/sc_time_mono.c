@@ -7,6 +7,7 @@
 int sc_time_mono(uint64_t *secs, uint32_t *nanos)
 {
     struct timespec ts;
+    int saved = errno;
     int r;
     int e;
 
@@ -30,5 +31,6 @@ int sc_time_mono(uint64_t *secs, uint32_t *nanos)
     }
     *secs = (uint64_t)ts.tv_sec;
     *nanos = (uint32_t)ts.tv_nsec;
+    errno = saved;
     return SC_OK;
 }

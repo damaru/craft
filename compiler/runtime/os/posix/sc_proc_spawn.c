@@ -18,6 +18,10 @@
 
 #include "internal.h"
 
+#if defined(__GLIBC__) && !defined(_GNU_SOURCE)
+extern int execvpe(const char *file, char *const argv[], char *const envp[]);
+#endif
+
 #ifndef NSIG
 #define NSIG 65
 #endif
@@ -114,6 +118,7 @@ int sc_proc_spawn(const sc_proc_spec *spec, sc_child_t *c,
     int child_end[3] = {-1, -1, -1};
     int parent_end[3] = {-1, -1, -1};
     int errp[2] = {-1, -1};
+    int saved = errno;
     int status = SC_OK;
     pid_t child;
     int child_err = 0;
@@ -407,6 +412,7 @@ child_err:
     if (envp != NULL)
         sc_proc_spawn_free(envp, made_env);
     free(dirz);
+    errno = saved;
     return SC_OK;
 
 fail:

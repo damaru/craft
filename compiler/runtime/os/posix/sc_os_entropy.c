@@ -23,6 +23,7 @@
 int sc_os_entropy(uint8_t *buf, size_t n)
 {
     size_t done = 0;
+    int saved = errno;
     int fd;
     int e;
 
@@ -30,8 +31,10 @@ int sc_os_entropy(uint8_t *buf, size_t n)
         errno = EINVAL;
         return -SC_E_INVAL;
     }
-    if (n == 0)
+    if (n == 0) {
+        errno = saved;
         return SC_OK;
+    }
 #if defined(__linux__)
     while (done < n) {
         ssize_t r = getrandom(buf + done, n - done, 0);
@@ -45,11 +48,14 @@ int sc_os_entropy(uint8_t *buf, size_t n)
             break;
         done += (size_t)r;
     }
-    if (done == n)
+    if (done == n) {
+        errno = saved;
         return SC_OK;
+    }
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || \
     defined(__NetBSD__) || defined(__DragonFly__)
     arc4random_buf(buf, n);
+    errno = saved;
     return SC_OK;
 #endif
     fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
@@ -77,5 +83,6 @@ int sc_os_entropy(uint8_t *buf, size_t n)
         done += (size_t)r;
     }
     (void)close(fd);
+    errno = saved;
     return SC_OK;
 }

@@ -4,6 +4,7 @@ int sc_net_shutdown(sc_handle_t h, int how)
 {
     int fd;
     int rc;
+    int saved = errno;
     int posix_how;
 
     rc = net_handle_fd(h, &fd);
@@ -24,8 +25,10 @@ int sc_net_shutdown(sc_handle_t h, int how)
         return -SC_E_INVAL;
     }
     for (;;) {
-        if (shutdown(fd, posix_how) == 0)
+        if (shutdown(fd, posix_how) == 0) {
+            errno = saved;
             return SC_OK;
+        }
         if (errno == EINTR)
             continue;
         return net_fail_errno(errno);

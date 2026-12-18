@@ -22,6 +22,8 @@ int sc_sig_wait(int id, uint64_t timeout_ms, int has_timeout)
 
     if (id < 0 || id >= SC_SIG_MAX)
         return -SC_E_INVAL;
+    if (!sc_sig_tab_is_used(id))
+        return -SC_E_INVAL;
     if (sc_task_cancelled())
         return -SC_E_CANCELLED;
     v = sc_sig_tab_take(id);

@@ -28,6 +28,7 @@ int sc_proc_wait(sc_child_t *c, uint64_t timeout_ms, int has_timeout,
 {
     struct sc_child_impl *im;
     struct sc_wake *w;
+    int saved = errno;
     uint64_t deadline = 0;
     int has_deadline = 0;
     int done = 0;
@@ -60,6 +61,7 @@ int sc_proc_wait(sc_child_t *c, uint64_t timeout_ms, int has_timeout,
             *raw = rraw;
         if (signaled != NULL)
             *signaled = rsig;
+        errno = saved;
         return SC_OK;
     }
     if (has_timeout && timeout_ms == 0)
@@ -85,6 +87,7 @@ int sc_proc_wait(sc_child_t *c, uint64_t timeout_ms, int has_timeout,
                 *raw = rraw;
             if (signaled != NULL)
                 *signaled = rsig;
+            errno = saved;
             return SC_OK;
         }
 

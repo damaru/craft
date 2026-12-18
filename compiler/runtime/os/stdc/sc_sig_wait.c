@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdint.h>
 #include <time.h>
 
@@ -36,6 +37,7 @@ static void sc_stdc_spin_ms(uint64_t ms)
 int sc_sig_wait(int id, uint64_t timeout_ms, int has_timeout)
 {
     uint64_t deadline = 0;
+    int saved = errno;
     int v;
 
     if (id < 0 || id >= SC_STDC_SIG_MAX)
@@ -45,8 +47,10 @@ int sc_sig_wait(int id, uint64_t timeout_ms, int has_timeout)
     if (sc_task_cancelled())
         return -SC_E_CANCELLED;
     v = sc_sig_take(id);
-    if (v >= 0)
+    if (v >= 0) {
+        errno = saved;
         return v;
+    }
     if (has_timeout) {
         uint64_t now;
 
@@ -66,8 +70,10 @@ int sc_sig_wait(int id, uint64_t timeout_ms, int has_timeout)
         if (sc_task_cancelled())
             return -SC_E_CANCELLED;
         v = sc_sig_take(id);
-        if (v >= 0)
+        if (v >= 0) {
+            errno = saved;
             return v;
+        }
         if (has_timeout) {
             uint64_t now = sc_stdc_now_ms();
 

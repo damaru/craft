@@ -4,6 +4,7 @@ int sc_net_connect_udp(sc_handle_t h, const sc_sockaddr *a)
 {
     struct sockaddr_storage ss;
     socklen_t slen;
+    int saved = errno;
     int fd;
     int rc;
     int e;
@@ -21,8 +22,10 @@ int sc_net_connect_udp(sc_handle_t h, const sc_sockaddr *a)
 
     rc = SC_OK;
     for (;;) {
-        if (connect(fd, (const struct sockaddr *)&ss, slen) == 0)
+        if (connect(fd, (const struct sockaddr *)&ss, slen) == 0) {
+            errno = saved;
             return SC_OK;
+        }
         e = errno;
         if (e == EINTR)
             continue;
@@ -37,8 +40,10 @@ int sc_net_connect_udp(sc_handle_t h, const sc_sockaddr *a)
                 return rc;
             if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &soerr_len) != 0)
                 return net_fail_errno(errno);
-            if (soerr == 0)
+            if (soerr == 0) {
+                errno = saved;
                 return SC_OK;
+            }
             if (soerr == EINPROGRESS || soerr == EALREADY ||
                 soerr == EAGAIN || soerr == EWOULDBLOCK)
                 continue;

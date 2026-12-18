@@ -219,6 +219,7 @@ static void test_sig_watch_take_wait(void)
     sc_sig_unwatch(999);
     CHECK_EQ_INT(sc_sig_pending(id), 0);
     CHECK_EQ_INT(sc_sig_take(id), -1);
+    CHECK_EQ_INT(sc_sig_wait(id, 0, 1), -SC_E_INVAL);
 }
 
 static void test_sig_wait_child(void)

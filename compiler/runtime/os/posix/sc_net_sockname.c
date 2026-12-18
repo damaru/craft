@@ -4,6 +4,7 @@ int sc_net_sockname(sc_handle_t h, sc_sockaddr *a)
 {
     struct sockaddr_storage ss;
     socklen_t slen = (socklen_t)sizeof ss;
+    int saved = errno;
     int fd;
     int rc;
 
@@ -22,5 +23,8 @@ int sc_net_sockname(sc_handle_t h, sc_sockaddr *a)
             continue;
         return net_fail_errno(errno);
     }
-    return net_addr_from_sa((const struct sockaddr *)&ss, slen, a);
+    rc = net_addr_from_sa((const struct sockaddr *)&ss, slen, a);
+    if (rc == SC_OK)
+        errno = saved;
+    return rc;
 }

@@ -69,7 +69,7 @@ Every runtime object also sees `-Iruntime/include`.  The third argument of
   `-fno-tree-loop-distribute-patterns`, so the optimiser cannot turn the
   freestanding `memcpy`, `memmove`, `memset` and `memcmp` implementations into
   calls to themselves;
-- `os_posix`: `-D_GNU_SOURCE -Iruntime/os/posix -Iruntime/thread/single`;
+- `os_posix`: `-D_DEFAULT_SOURCE -Iruntime/os/posix -Iruntime/thread/single`;
 - `os_stdc`: `-Iruntime/os/stdc -Iruntime/thread/single`;
 - `thread_single`: `-Iruntime/thread/single`.
 

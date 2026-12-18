@@ -11,6 +11,7 @@
 int sc_proc_try_wait(sc_child_t *c, int *done, int *raw, int *signaled)
 {
     struct sc_child_impl *im;
+    int saved = errno;
     int st;
     pid_t r;
 
@@ -37,6 +38,7 @@ int sc_proc_try_wait(sc_child_t *c, int *done, int *raw, int *signaled)
             *raw = im->raw;
         if (signaled != NULL)
             *signaled = im->signaled;
+        errno = saved;
         return SC_OK;
     }
 
@@ -44,6 +46,7 @@ int sc_proc_try_wait(sc_child_t *c, int *done, int *raw, int *signaled)
         r = waitpid((pid_t)im->pid, &st, WNOHANG);
     } while (r < 0 && errno == EINTR);
     if (r == 0) {
+        errno = saved;
         return SC_OK;
     }
     if (r < 0) {
@@ -77,5 +80,6 @@ int sc_proc_try_wait(sc_child_t *c, int *done, int *raw, int *signaled)
         *raw = im->raw;
     if (signaled != NULL)
         *signaled = im->signaled;
+    errno = saved;
     return SC_OK;
 }

@@ -34,6 +34,7 @@ int sc_os_cwd(uint8_t *buf, size_t cap, size_t *need)
     char stack[256];
     char *tmp = stack;
     size_t size = sizeof stack;
+    int saved = errno;
 
     if (need == NULL || (buf == NULL && cap > 0)) {
         errno = EINVAL;
@@ -45,6 +46,8 @@ int sc_os_cwd(uint8_t *buf, size_t cap, size_t *need)
             size_t len = strlen(tmp);
             int rc = sc_os_cwd_emit(tmp, len, buf, cap, need);
 
+            if (rc == SC_OK)
+                errno = saved;
             if (tmp != stack)
                 free(tmp);
             return rc;

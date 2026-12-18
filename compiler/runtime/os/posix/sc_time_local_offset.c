@@ -8,6 +8,7 @@ int sc_time_local_offset(int64_t unix_secs, int *offset_min)
 {
     time_t t;
     struct tm lt;
+    int saved = errno;
     int e;
 
     if (offset_min == NULL) {
@@ -35,5 +36,6 @@ int sc_time_local_offset(int64_t unix_secs, int *offset_min)
     errno = ENOSYS;
     return -SC_E_UNSUPPORTED;
 #endif
+    errno = saved;
     return SC_OK;
 }

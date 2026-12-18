@@ -36,6 +36,11 @@ int sc_platform_entropy(uint8_t *buf, size_t n)
     return SC_OK;
 }
 
+static void stdc_raw_handler(int s)
+{
+    (void)s;
+}
+
 static uint64_t mono_ms(void)
 {
     struct timespec ts;
@@ -213,6 +218,7 @@ static void test_signals_polling(void)
 {
     int id1 = -1;
     int id2 = -1;
+    void *prev = NULL;
     uint64_t t0;
     uint64_t t1;
 
@@ -223,6 +229,9 @@ static void test_signals_polling(void)
 
     CHECK_EQ_INT(sc_sig_watch(1u << 0, &id1), SC_OK);
     CHECK(id1 >= 0);
+    CHECK_EQ_INT(sc_sig_ignore(0), -SC_E_EXISTS);
+    CHECK_EQ_INT(sc_sig_raw_install(0, stdc_raw_handler, &prev),
+                 -SC_E_EXISTS);
     CHECK_EQ_INT(sc_sig_watch(1u << 0, &id2), -SC_E_EXISTS);
     CHECK_EQ_INT(sc_sig_watch(1u << 1, &id2), SC_OK);
     CHECK(id2 >= 0);
@@ -296,6 +305,24 @@ static void test_signals_polling(void)
     sc_sig_unwatch(id1);
     sc_sig_unwatch(-1);
     sc_sig_unwatch(9999);
+
+    /* Ignore/default/raise and the raw handler swap work for the two
+       supported variants, with the same watch/raw exclusivity. */
+    CHECK_EQ_INT(sc_sig_ignore(-1), -SC_E_INVAL);
+    CHECK_EQ_INT(sc_sig_ignore(2), -SC_E_UNSUPPORTED);
+    CHECK_EQ_INT(sc_sig_default(9), -SC_E_INVAL);
+    CHECK_EQ_INT(sc_sig_raise(-1), -SC_E_INVAL);
+    CHECK_EQ_INT(sc_sig_raise(2), -SC_E_UNSUPPORTED);
+    CHECK_EQ_INT(sc_sig_ignore(0), SC_OK);
+    CHECK_EQ_INT(sc_sig_raise(0), SC_OK);
+    CHECK_EQ_INT(sc_sig_default(0), SC_OK);
+    CHECK_EQ_INT(sc_sig_raw_install(0, stdc_raw_handler, &prev), SC_OK);
+    CHECK_EQ_INT(sc_sig_raw_install(0, stdc_raw_handler, &prev),
+                 -SC_E_EXISTS);
+    CHECK_EQ_INT(sc_sig_watch(1u << 0, &id1), -SC_E_EXISTS);
+    CHECK_EQ_INT(sc_sig_raw_restore(0, prev), SC_OK);
+    CHECK_EQ_INT(sc_sig_raw_restore(0, prev), -SC_E_INVAL);
+    CHECK_EQ_INT(sc_sig_default(0), SC_OK);
 }
 
 static void test_wall_clock(void)

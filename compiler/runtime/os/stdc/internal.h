@@ -51,4 +51,21 @@ extern struct sc_stdc_sig_watch sc_stdc_sig_watch_tab[SC_STDC_SIG_MAX];
    i is delivered and cleared by sc_sig_take.  Delivery is coalescing. */
 extern volatile unsigned sc_stdc_sig_pending_bits;
 
+/* Raw handler occupancy (sc_sig_raw_install/raw_restore): bit i is set while
+   variant i has a live raw handler. */
+extern unsigned sc_stdc_sig_raw_bits;
+
+/* Nonzero when any live watch covers a signal in set. */
+static inline int sc_stdc_sig_watched(unsigned set)
+{
+    int i;
+
+    for (i = 0; i < SC_STDC_SIG_MAX; i++) {
+        if (sc_stdc_sig_watch_tab[i].used &&
+            (sc_stdc_sig_watch_tab[i].set & set) != 0)
+            return 1;
+    }
+    return 0;
+}
+
 #endif

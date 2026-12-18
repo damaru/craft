@@ -6,6 +6,7 @@ int sc_net_listen(const sc_sockaddr *a, unsigned backlog, sc_handle_t *h,
     struct sockaddr_storage ss;
     socklen_t slen;
     socklen_t blen;
+    int saved = errno;
     int fd;
     int domain;
     int rc;
@@ -76,5 +77,6 @@ int sc_net_listen(const sc_sockaddr *a, unsigned backlog, sc_handle_t *h,
         }
     }
     *h = SC_OS_HANDLE(fd);
+    errno = saved;
     return SC_OK;
 }
