@@ -123,21 +123,26 @@ RT_SAN_CORE_LIBS := $(RT_SAN)/libsc_thread_single.a $(RT_SAN)/libsc_trap.a \
                     $(RT_SAN)/libsc_platform.a $(RT_SAN)/libsc_mem.a
 RT_SAN_POSIX_LIBS := $(RT_SAN)/libsc_os_posix.a $(RT_SAN_CORE_LIBS)
 RT_SAN_STDC_LIBS := $(RT_SAN)/libsc_os_stdc.a $(RT_SAN_CORE_LIBS)
-RT_TEST_INC := $(RT_INC) -Iruntime/mem -Iruntime/thread/single -Iruntime/os/posix -Iruntime/os/stdc
+RT_TEST_INC := $(RT_INC) -Iruntime/mem -Iruntime/thread/single
+RT_TEST_POSIX_INC := $(RT_TEST_INC) -Iruntime/os/posix
+RT_TEST_STDC_INC := $(RT_TEST_INC) -Iruntime/os/stdc
 
 RT_CORE_TEST_SRC := $(wildcard tests/runtime/test_core_*.c) \
                     $(wildcard tests/runtime/test_single_hooks.c)
 RT_OS_TEST_SRC := $(wildcard tests/runtime/test_posix_*.c tests/runtime/test_stdc_*.c)
+RT_OS_SH_TEST_SRC := $(wildcard tests/runtime/test_posix_*.sh tests/runtime/test_stdc_*.sh)
 
 ifneq ($(ONLY),)
 RT_CORE_TEST_SRC := $(filter tests/runtime/$(ONLY).c,$(RT_CORE_TEST_SRC))
 RT_OS_TEST_SRC := $(filter tests/runtime/$(ONLY).c,$(RT_OS_TEST_SRC))
+RT_OS_SH_TEST_SRC := $(filter tests/runtime/$(ONLY).sh,$(RT_OS_SH_TEST_SRC))
 endif
 
 RT_CORE_BINS := $(patsubst tests/runtime/%.c,$(RT_SAN)/%,$(RT_CORE_TEST_SRC))
 RT_OS_BINS := $(patsubst tests/runtime/%.c,$(RT_SAN)/%,$(RT_OS_TEST_SRC))
 RT_CORE_TEST_NAMES := $(basename $(notdir $(RT_CORE_TEST_SRC)))
 RT_OS_TEST_NAMES := $(basename $(notdir $(RT_OS_TEST_SRC)))
+RT_OS_SH_TEST_NAMES := $(basename $(notdir $(RT_OS_SH_TEST_SRC)))
 
 $(RT_SAN)/test_core_%: tests/runtime/test_core_%.c tests/runtime/rt.h $(RT_SAN_CORE_LIBS)
 	@mkdir -p $(@D)
@@ -159,14 +164,14 @@ $(RT_SAN)/test_single_hooks: tests/runtime/test_single_hooks.c tests/runtime/rt.
 
 $(RT_SAN)/test_posix_%: tests/runtime/test_posix_%.c tests/runtime/rt.h $(RT_SAN_POSIX_LIBS)
 	@mkdir -p $(@D)
-	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_POSIX_LIBS) $(RT_SANITIZE) $(LDFLAGS) -lpthread -o $@
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_POSIX_INC) $< $(RT_SAN_POSIX_LIBS) $(RT_SANITIZE) $(LDFLAGS) -lpthread -o $@
 
 $(RT_SAN)/test_stdc_%: tests/runtime/test_stdc_%.c tests/runtime/rt.h $(RT_SAN_STDC_LIBS)
 	@mkdir -p $(@D)
-	$(CC) $(RT_SANFLAGS) $(RT_TEST_INC) $< $(RT_SAN_STDC_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
+	$(CC) $(RT_SANFLAGS) $(RT_TEST_STDC_INC) $< $(RT_SAN_STDC_LIBS) $(RT_SANITIZE) $(LDFLAGS) -o $@
 
 TEST_TARGETS += test-rt-core
-ifneq ($(strip $(RT_OS_TEST_SRC)),)
+ifneq ($(strip $(RT_OS_TEST_SRC) $(RT_OS_SH_TEST_SRC)),)
 TEST_TARGETS += test-rt-os
 endif
 
@@ -187,6 +192,10 @@ test-rt-os: $(RT_OS_BINS)
 	for t in $(RT_OS_TEST_NAMES); do \
 	  printf 'RUN  %s\n' "$$t"; \
 	  if $(RT_SAN)/$$t; then printf 'PASS %s\n' "$$t"; else printf 'FAIL %s\n' "$$t"; rc=1; fi; \
+	done; \
+	for t in $(RT_OS_SH_TEST_NAMES); do \
+	  printf 'RUN  %s\n' "$$t"; \
+	  if B="$(abspath $(B))" CC="$(CC)" sh "tests/runtime/$$t.sh"; then printf 'PASS %s\n' "$$t"; else printf 'FAIL %s\n' "$$t"; rc=1; fi; \
 	done; \
 	exit $$rc
 
