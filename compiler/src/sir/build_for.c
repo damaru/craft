@@ -419,8 +419,14 @@ static void for_elem(Bld *b, const HirStmt *s) {
     base_kind = (it_kind == STK_REF || it_kind == STK_MUT) && tv->arg
                     ? tv->kind(tv->cx, tv->arg(tv->cx, it_ty, 0))
                     : it_kind;
-    if (!for_elem_kind(base_kind))
-        return;                         /* user Iterator/IntoIter protocol */
+    if (!for_elem_kind(base_kind)) {
+        /* User Iterator/IntoIter protocol: HIR keeps the raw `for` statement
+           (no desugared `into_iter`/`next` calls), and the builder's TyView
+           exposes no satisfaction-to-operation binding.  Lowering needs the
+           protocol desugaring from M3/M4 (operation defs and `Option`
+           matching) so this loop cannot be built correctly here yet. */
+        return;
+    }
 
     bld_scope_push(b, BS_LOOP, SIR_NONE);
     sc = bld_scope_top(b);

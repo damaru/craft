@@ -28,7 +28,7 @@
  * The callback returns the total number of slots; when `out` is non-NULL and
  * `cap` is smaller than the total, only the first `cap` slots are written.
  *
- * Exposed prototype (no shared header declares it yet):
+ * Declared in check/slots.h:
  *   uint32_t ty_slots(TyCtx *tc, const Type *t, SirSlot *out, uint32_t cap);
  */
 
