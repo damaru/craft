@@ -399,6 +399,7 @@ void loanflow_compute(const RegionCx *rcx, LoanFlow *lf) {
 
     if (!rcx || !rcx->body || !lf)
         return;
+    lf->regions = rcx;
     b = rcx->body;
     nblocks = b->nblocks;
     nloans = b->nloans;
