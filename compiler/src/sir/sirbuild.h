@@ -158,6 +158,7 @@ void       bld_defer(Bld*, const struct HirStmt *s);                  /* HS_DEFE
 void       bld_defer_copy(Bld*, const struct HirBlock *body, uint32_t copy);   /* one lowered copy per exit edge */
 void       bld_ctrl(Bld*, const struct HirStmt *s, const struct HirExpr *e, SirPlace *dst);
 void       bld_agg(Bld*, const struct HirExpr *e, SirPlace *dst);
+bool       bld_is_len_member(const Bld*, const struct HirExpr *e);   /* `.len` builtin on array/slice/str */
 void       bld_for(Bld*, const struct HirStmt *s);
 
 /* M5d: build_closure.c build_capture.c build_goto.c */

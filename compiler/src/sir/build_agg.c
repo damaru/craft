@@ -549,6 +549,59 @@ static void agg_box(Bld *b, const HirExpr *e, SirPlace *dst, bool zeroed) {
     agg_assign(b, e, place, rv);
 }
 
+/* `.len` on an array, slice, slice_mut or str (spec/language.md §4.4, §4.3,
+   Q164): a built-in length rvalue, not a field projection.  M3 types the
+   member as `usize` without rewriting the node, so the builder recognises the
+   same four base kinds M3's check_field does before field lookup. */
+bool bld_is_len_member(const Bld *b, const struct HirExpr *e) {
+    const HirExpr *base;
+    const char *nm;
+    SirTyKind k;
+
+    if (!e || e->kind != HX_MEMBER || !e->name || !e->a)
+        return false;
+    if (e->def && e->def->kind != DK_FIELD)
+        return false;
+    nm = intern_str_any(e->name);
+    if (!nm || strcmp(nm, "len") != 0)
+        return false;
+    base = e->a;
+    if (!base->ty)
+        return false;
+    if (b && b->tv && b->tv->kind) {
+        k = b->tv->kind(b->tv->cx, base->ty);
+    } else {
+        const Type *t = ty_prune((const Type *)base->ty);
+
+        if (!t)
+            return false;
+        switch (t->kind) {
+        case TY_ARRAY: k = STK_ARRAY; break;
+        case TY_SLICE: k = STK_SLICE; break;
+        case TY_SLICE_MUT: k = STK_SLICE_MUT; break;
+        case TY_STR: k = STK_STR; break;
+        default: return false;
+        }
+    }
+    return k == STK_ARRAY || k == STK_SLICE || k == STK_SLICE_MUT ||
+           k == STK_STR;
+}
+
+/* Lower `base.len` into DST by reading the place's length.  The base is a
+   place (a local, field, element or global) or is materialised into a
+   temporary by bld_place; no borrow or loan is formed. */
+static void agg_len(Bld *b, const HirExpr *e, SirPlace *dst) {
+    SirPlace base = bld_place(b, e->a, BA_VALUE);
+    SirPlace place = agg_dst(b, e, dst);
+    SirRvalue rv;
+
+    memset(&rv, 0, sizeof rv);
+    rv.kind = RV_LEN;
+    rv.ty = e->ty;
+    rv.place = base;
+    agg_assign(b, e, place, rv);
+}
+
 /* ---- entry point ---- */
 
 void bld_agg(Bld *b, const HirExpr *e, SirPlace *dst) {
@@ -577,6 +630,10 @@ void bld_agg(Bld *b, const HirExpr *e, SirPlace *dst) {
         break;
     case HK_VARIANT:
         agg_variant(b, e, dst);
+        break;
+    case HX_MEMBER:
+        if (bld_is_len_member(b, e))
+            agg_len(b, e, dst);
         break;
     case HX_SIZEOF:
     case HX_ALIGNOF:
