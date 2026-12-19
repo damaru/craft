@@ -16,6 +16,7 @@
 #include "driver/ccinv.h"
 #include "driver/options.h"
 #include "driver/paths.h"
+#include "driver/sci_fnsum.h"
 #include "driver/sumry.h"
 #include "driver/target.h"
 #include "inject.h"
@@ -573,6 +574,27 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
         !(u->mod->provided || u->mod->in_std)) {
         char *ip = iface_path_for(sema, u->mod);
 
+        if (out && out->summary) {
+            uint32_t fi, nf = summary_nfn(out->summary);
+
+            sci_fnsum_reset(sema, u);
+            for (fi = 0; fi < nf; fi++) {
+                uint32_t ei, ne = summary_fn_nedges(out->summary, fi);
+                const char **callees = NULL;
+                SciFnsumRec rec;
+
+                if (ne) {
+                    callees = arena_alloc(sema->arena, ne * sizeof *callees);
+                    for (ei = 0; ei < ne; ei++)
+                        callees[ei] = summary_fn_edge(out->summary, fi, ei);
+                }
+                rec.cname = summary_fn_name(out->summary, fi);
+                rec.bits = summary_fn_own(out->summary, fi);
+                rec.callees = callees;
+                rec.ncallees = ne;
+                (void)sci_fnsum_add(sema, u, &rec);
+            }
+        }
         if (!ip)
             rc = 2;
         else if (iface_write_atomic(sema, u, ip) != 0) {

@@ -307,6 +307,7 @@ int cmd_build(Session *s) {
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
     so.ct_nodes = o->ct_nodes;
     so.no_rebuild = o->no_rebuild;
+    so.force = o->force;
     so.test_mode = o->test_mode;
     so.trace_io = o->trace_io;
     so.embed_allow = o->embed_allow;

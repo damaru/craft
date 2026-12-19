@@ -85,6 +85,7 @@ M1_BOOL(spans, spans)
     return opt_set_bool(o, a, e, offsetof(Options, field)); }
 
 M2_BOOL(no_rebuild, no_rebuild)
+M2_BOOL(force, force)
 M2_BOOL(test_mode, test_mode)
 M2_BOOL(trace_io, trace_io)
 M2_BOOL(stats, stats)
@@ -461,6 +462,7 @@ static const OptRow opt_table[] = {
     { "--dump-layout-checks", false, opt_dump_layout_checks, "print the compile-time layout checks" },
     { "--check", false, opt_check, "same as the `check` command" },
     { "--no-rebuild", false, opt_no_rebuild, "do not rebuild a stale interface" },
+    { "--force", false, opt_force, "rebuild all units regardless of staleness" },
     { "--test-mode", false, opt_test_mode, "compile tests" },
     { "--trace-io", false, opt_trace_io, "trace file access" },
     { "--stats", false, opt_stats, "print statistics" },

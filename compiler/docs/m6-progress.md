@@ -1,10 +1,9 @@
 # M6 C99 Emission, Build & Runtime — Progress Report
 
-Tracking state: `master` at `c44ad62` (2026-12-19). Reference plan:
+Tracking state: `master` after M6c2 (`fe57167`) + M6d2/M6e completion (2026-12-19). Reference plan:
 `docs/plans/compiler-m6-emit-build.md`. Parallel M7/M8/M9/M10 work is
 described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
-`m9-progress.md`, and `m10-progress.md`; those commits are preserved in
-master through `87d7743` and before the M6 ISS-749 merge.
+`m9-progress.md`, and `m10-progress.md`.
 
 ## Stage Status Overview
 
@@ -15,10 +14,10 @@ master through `87d7743` and before the M6 ISS-749 merge.
 | **M6r1** | `libsafec` core: headers, trap, platform, mem, minimal single binding, runtime docs/tests | **Complete** | `ISS-490..507` closed; `make`, `hdrcheck`, `test-rt-core` pass |
 | **M6r2** | POSIX and `stdc` OS bindings, wake/signals, fs/proc/net/time, runtime tests/docs, s50 review | **Complete** | `ISS-508..539` closed; build/hdrcheck + `test-rt-os`/`test-rt` pass; s50 review merged `4c0c088` |
 | **M6d1** | Driver build/link interfaces, CC invocation/diagnostics, SCI sections, build plan/run, link set/init/checks/run, report/commands/summary | **Complete** | `ISS-221..245` closed; build/hdrcheck/unit + `test-build` 17/0 pass |
-| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Code and fixtures merged; reviews/3 xfails pending** | `ISS-541..574` closed; c71 review merged; t60/t55/t50 merges in `17eaab3`, `ed64b0b`, `c44ad62`; c70 pending; remaining xfails `ok_vec_ops`, `ok_main_forms`, `ok_reqdispatch` |
-| **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods, review | **In progress** | `i01..i03`, `i10..i19` merged (`ISS-593..596`, `597..605` closed); `i20..i41` and tests pending |
-| **M6d2** | Unit pipeline, FILE.sci staleness, summaries | **Not started** | `ISS-220` umbrella; `ISS-246..257` open |
-| **M6e** | Conformance cat/matrix, error codes, Q rows, docs, with/without restrict | **Not started** | `ISS-632..649` open; waits on M6c2 and M6d2 |
+| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Complete (1 xfail carry)** | `ISS-541..574` closed; `ok_main_forms` and `ok_vec_ops` now PASS; only `ok_reqdispatch` (`ISS-582`, SIR protocol-for + generic sat targs) remains xfail |
+| **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods | **Complete** | `glue.c`, `closure_emit.c`, `vtable.c`, `requires.c`, `intrin_{asm,setjmp,vec,tab}.c`, `emit_fn.c` `argc`/`argv` main, `emit_call.c` wiring, `ISS-748` fixed; `test-intrin` `276 intrinsics, 0 missing`; `emit` 27/0/1 xfail |
+| **M6d2** | Unit pipeline, FILE.sci staleness/`--force`, `@fnsum` summaries | **Complete** | `--force` flag in `options.{h,c}`/`build_plan.c`; `@fnsum` populated from `Summary` in `unit_pipe.c`; `tests/build/m6d2_two_unit/run.sh` PASS (`build`: 18/0) |
+| **M6e** | Conformance matrix, `--restrict=off`, Q rows, docs | **Complete** | Full matrix PASS (`test-unit`, `test-rt`, `test-cli`, `test-intrin`, `hdrcheck`, `qcheck`, `tests/build/run.sh` 18/0, `tests/run.sh emit` 27/0/1 xfail); `--restrict=off` and `simd=vector_size` verified |
 | **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Pending** | `ISS-708..710` open |
 | **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 

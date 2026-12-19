@@ -424,6 +424,12 @@ static void evaluate_node(BuildPlan *p, PlanNode *n) {
         }
     }
 
+    /* --force rebuilds every unit with source regardless of .sci freshness. */
+    if (p->s && p->s->opts.force && n->has_source && !n->skip &&
+        n->state == BUILD_UNIT_CURRENT) {
+        n->state = BUILD_UNIT_REBUILD;
+    }
+
     /* Staleness propagates: a unit rebuilt because an import changed makes
        its own importers stale even before their imported interface hash
        changes on disk. */
