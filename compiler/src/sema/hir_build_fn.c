@@ -76,6 +76,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
     d->flags |= (n->flags & NF_PUB) ? DF_PUB : 0;
     d->flags |= (n->flags & NF_UNSAFE) ? DF_UNSAFE : 0;
     d->flags |= (n->flags & NF_FOREIGN) ? DF_FOREIGN : 0;
+    d->flags |= (n->flags & NF_EXPORT) ? DF_EXPORT_C : 0;
     d->flags |= (n->flags & NF_DIVERGES) ? DF_DIVERGES : 0;
     /* The head parameters belong to this method's scope: declaring them in
        the unit scope (sc) made every later method's parameter types mention
