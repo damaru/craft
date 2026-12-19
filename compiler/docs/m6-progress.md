@@ -1,6 +1,6 @@
 # M6 C99 Emission, Build & Runtime — Progress Report
 
-Tracking state: `master` after M6c2 (`fe57167`) + M6d2/M6e completion (2026-12-19). Reference plan:
+Tracking state: `master` after Waves 1–2 (`32fa932`, 2026-12-19). Reference plan:
 `docs/plans/compiler-m6-emit-build.md`. Parallel M7/M8/M9/M10 work is
 described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
 `m9-progress.md`, and `m10-progress.md`.
@@ -14,19 +14,19 @@ described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
 | **M6r1** | `libsafec` core: headers, trap, platform, mem, minimal single binding, runtime docs/tests | **Complete** | `ISS-490..507` closed; `make`, `hdrcheck`, `test-rt-core` pass |
 | **M6r2** | POSIX and `stdc` OS bindings, wake/signals, fs/proc/net/time, runtime tests/docs, s50 review | **Complete** | `ISS-508..539` closed; build/hdrcheck + `test-rt-os`/`test-rt` pass; s50 review merged `4c0c088` |
 | **M6d1** | Driver build/link interfaces, CC invocation/diagnostics, SCI sections, build plan/run, link set/init/checks/run, report/commands/summary | **Complete** | `ISS-221..245` closed; build/hdrcheck/unit + `test-build` 17/0 pass |
-| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Complete (1 xfail carry)** | `ISS-541..574` closed; `ok_main_forms` and `ok_vec_ops` now PASS; only `ok_reqdispatch` (`ISS-582`, SIR protocol-for + generic sat targs) remains xfail |
-| **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods | **Complete** | `glue.c`, `closure_emit.c`, `vtable.c`, `requires.c`, `intrin_{asm,setjmp,vec,tab}.c`, `emit_fn.c` `argc`/`argv` main, `emit_call.c` wiring, `ISS-748` fixed; `test-intrin` `276 intrinsics, 0 missing`; `emit` 27/0/1 xfail |
-| **M6d2** | Unit pipeline, FILE.sci staleness/`--force`, `@fnsum` summaries | **Complete** | `--force` flag in `options.{h,c}`/`build_plan.c`; `@fnsum` populated from `Summary` in `unit_pipe.c`; `tests/build/m6d2_two_unit/run.sh` PASS (`build`: 18/0) |
-| **M6e** | Conformance matrix, `--restrict=off`, Q rows, docs | **Complete** | Full matrix PASS (`test-unit`, `test-rt`, `test-cli`, `test-intrin`, `hdrcheck`, `qcheck`, `tests/build/run.sh` 18/0, `tests/run.sh emit` 27/0/1 xfail); `--restrict=off` and `simd=vector_size` verified |
-| **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Pending** | `ISS-708..710` open |
+| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Complete** | `ISS-541..574`, `ISS-582` (`ok_reqdispatch.sc`), `ISS-747` (`view.h` include cleanup) closed; `emit` **33/0/0 xfail** |
+| **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods | **Complete** | `glue.c`, `closure_emit.c`, `vtable.c`, `requires.c`, `intrin_{asm,setjmp,vec,tab}.c`, `emit_fn.c` `argc`/`argv` main, `emit_call.c` wiring, `ISS-748`, `ISS-653` (plain/stack closures), `ISS-712` (`raw_ptr`), `ISS-713` (`goto`), `ISS-177`/`ISS-128` (layout) fixed; `test-intrin` `276 intrinsics, 0 missing` |
+| **M6d2** | Unit pipeline, FILE.sci staleness/`--force`, `@fnsum` summaries | **Complete** | `--force` flag in `options.{h,c}`/`build_plan.c`; `@fnsum` populated from `Summary` in `unit_pipe.c`; `tests/build/m6d2_two_unit/run.sh` PASS (`build`: 23/0) |
+| **M6e** | Conformance matrix, `--restrict=off`, Q rows, docs | **Complete** | Full matrix PASS (`test-unit`, `test-rt`, `test-cli`, `test-intrin`, `hdrcheck`, `qcheck` 166/205, `tests/build/run.sh` 23/0, `tests/run.sh emit` 33/0/0, full conformance 1509/0/0) |
+| **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Complete (`923b0aa`)** | `test_lw_restrict`, `test_lw_defer_ladder`, `unsafe/` 63/0, `spec/memory.md` §3 & `spec/errors.md` §5 updated |
 | **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 
-Latest verified master state at `5e32f28`: `make -C compiler -j8`,
-`hdrcheck`, full `test-unit`, `test-rt`, `qcheck`, `test-cli`,
-`test-intrin` (`276 intrinsics, 0 missing`), `tests/build/run.sh` (18/0),
-and `tests/run.sh emit` (27 pass, 0 failed, 1 known xfail:
-`ok_reqdispatch`). `ok_vec_ops` also verified under
-`--target-key=simd=vector_size --strict-c`.
+Latest verified master state at `32fa932`: `check_prelude.sh`,
+`make -C compiler -j8 build rt-archives judge hdrcheck test-unit test-rt
+test-cli test-intrin qcheck` (`276 intrinsics, 0 missing`; `166/205`
+Q-rows), `tests/scripts/test_codes_covered.sh` (35/35, 0 waived),
+`tests/build/run.sh` (23/0), `tests/run.sh emit` (33/0, 0 xfail), and full
+conformance (1,509/0/0).
 
 ## Completed Work
 

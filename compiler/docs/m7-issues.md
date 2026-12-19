@@ -19,4 +19,4 @@ Tracks compiler bugs, header/API mismatches, or spec ambiguities discovered whil
 ### M7-003: `HS_WHILE` in `HirStmt` does not yet carry a dedicated `decreases` HIR field
 - **Location:** `compiler/src/sema/hir.h:137`
 - **Symptom:** `HirStmt` has `e` (condition), `init`, `step`, `then`, `els`, but no dedicated `decreases` `HirExpr *` slot for `while c decreases(e) { ... }`.
-- **Resolution:** `from_hir_stmt.c` currently sets `CK_WHILE` decreases child to `0` (`none`); M7e will extract `decreases` from `s->ast` (or add a slot to `HirStmt`) once M1/M2 loop-decreases HIR lowering is wired.
+- **Resolution (FIXED in Wave 2, `580c97e`):** `from_hir_stmt.c` now extracts `decreases(e)` from `s->ast->e` into `CK_WHILE` `kid[1]` for both `HS_WHILE` and `HS_FOR`, verified by `test_m7_003_while_decreases()` in `tests/unit/test_proof_proposals.c`.
