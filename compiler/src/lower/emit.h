@@ -184,4 +184,50 @@ const char *emit_text(EmitCx *cx, const HirExpr *e);
    turns the #line mapping off. */
 bool emit_unit(Cw *w, Tc *tc, const HirUnit *u, const CliOpts *opts);
 
+/* ---- M6c1 SIR emitter interfaces (c03; D1, D4, D5, D14) ----
+   `Emit` is one unit's emitter state; defined by the M6c1 emitter.  The
+   per-kind entry points emit into `e->cw` through the writer.  The native
+   slice above keeps its own `EmitCx` interface. */
+
+typedef struct Emit Emit;
+
+void emit_printf(Emit *e, const char *fmt, ...);
+const char *emit_type_name(Emit *e, Type *t);
+void emit_drop(Emit *e, Type *t, const char *place);
+
+const char *emit_fn_attrs(Emit *e, const HirDef *fn);
+const char *emit_vec_type(Emit *e, const Type *t);
+
+/* Rvalue emitters: evaluate `rv` and store the result into `dst`. */
+bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_unop(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_cast(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_ref(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_aggr(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_slice(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_closure(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+bool emit_rv_other(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+
+/* Terminators. */
+bool emit_term_goto(Emit *e, const SirTerm *t);
+bool emit_term_switch(Emit *e, const SirTerm *t);
+bool emit_term_call(Emit *e, const SirTerm *t);
+bool emit_term_return(Emit *e, const SirTerm *t);
+bool emit_term_trap(Emit *e, const SirTerm *t);
+
+/* Call lowering by callee kind. */
+bool emit_call_direct(Emit *e, const SirTerm *t);
+bool emit_call_indirect(Emit *e, const SirTerm *t);
+bool emit_call_foreign(Emit *e, const SirTerm *t);
+bool emit_call_intrinsic(Emit *e, const SirTerm *t);
+
+/* Statements. */
+bool emit_stmt_assign(Emit *e, const SirStmt *s);
+bool emit_stmt_drop(Emit *e, const SirStmt *s);
+bool emit_stmt_storage(Emit *e, const SirStmt *s);
+bool emit_stmt_noop(Emit *e, const SirStmt *s);
+
+/* Lane-wise vector operations (Q202). */
+bool emit_vec_op(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+
 #endif
