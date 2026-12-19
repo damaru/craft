@@ -38,7 +38,16 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `compiler/tests/unit/test_proof_intops.c` — PASS
 - `compiler/tests/unit/test_proof_eval.c` — PASS
 - `compiler/tests/unit/test_proof_norm.c` — PASS
-- `compiler/tests/judge/indep.sh` — PASS
+- `compiler/tests/unit/test_proof_proposals.c` — PASS (proposals #12, #14, #15)
+- `compiler/tests/judge/indep.sh` — PASS (1,000 LOC, zero `src/` includes)
+- `safec check compiler/std/proof.sc` — PASS
+
+### Spec Proposals Integrated (#12–#16)
+- **#12 (`prelude-laws-and-require-proved`):** Added `MD_AXIOM` (`by axiom`, E116 outside compiler-provided `prelude/laws.sc`), `ST_PROVED_PRELUDE` / `ST_AXIOM`, and `GL_PROVED_STRICT` (`--require=proved-strict`) in `obl.h`, `modes.c`, `mode_assume.c`, `mode_proof.c`, `options.c`, `pcx.c`, and `judge/j_main.c`.
+- **#13 (`judge-evaluator-alignment`):** Pinned `(target ... (endian little))` and `(eval (fuel N) (max-depth N))` in `docs/core-format.md`, `proof_dump_core`, and `judge/j_check.c`; added `--dump-c99-axioms` audit flag to `judge`.
+- **#14 (`decreases-termination-verification`):** Implemented `src/proof/facts_judge.h` / `facts_judge.c` with C.3a structural rules + all 5 fuel-free monotonicity rules (`DR_MONO_SUB`, `DR_MONO_ADD`, `DR_MONO_INTERVAL`, `DR_MONO_DIV_SHR`, `DR_MONO_MOD`), verified on binary search (both branches) and Euclid's GCD.
+- **#15 (`old-and-mut-contracts`):** Added `CK_OLD`, relaxed `policy.c` for pure value-type `TY_MUT` parameters, and implemented `src/proof/ssa_mut.h` / `ssa_mut.c` (`ssa_lower_mut_fn`) proving `inc_in_place` by `refl()`.
+- **#16 (`proof-ergonomics-and-dependent-arithmetic`):** Added `CK_CAST_EQ` (`(cast-eq ...)`) to Core IR + printer and created Tier-1 comptime draft `compiler/std/proof.sc` (`ring`/`calc` descriptors).
 
 ## Next Steps (When M6e Lands or Continuing M7)
 1. Implement `mode_check.c` (`by check(name)` invoking `ct_call` with elaborated `Goal`/`PropAst` per `spec/rules.md` §B.6).

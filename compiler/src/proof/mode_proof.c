@@ -35,7 +35,20 @@ void mode_run_proof(ProofCx *pcx, Obl *obl) {
         obl->st = ST_OPEN;
         obl->level = GL_NONE;
     } else {
-        obl->st = (obl->deps.n > 0) ? ST_PROVED_ASSUMING : ST_PROVED;
+        bool only_prelude = true;
+        uint32_t i;
+        for (i = 0; i < obl->deps.n; i++) {
+            if (obl->deps.v[i].kind != AS_PRELUDE) {
+                only_prelude = false;
+                break;
+            }
+        }
+        if (obl->deps.n == 0)
+            obl->st = ST_PROVED;
+        else if (only_prelude)
+            obl->st = ST_PROVED_PRELUDE;
+        else
+            obl->st = ST_PROVED_ASSUMING;
         obl->level = obl_level(obl);
     }
 

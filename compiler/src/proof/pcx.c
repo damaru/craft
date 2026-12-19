@@ -27,9 +27,10 @@ void proof_opts_from(ProofOpts *o, const void *driver_opts) {
         o->fuel = opt->fuel;
     o->nobounds = opt->f_disable_boundscheck;
     if (opt->require) {
-        if (strcmp(opt->require, "proved") == 0)       o->require = GL_PROVED;
-        else if (strcmp(opt->require, "assumed") == 0) o->require = GL_ASSUMED;
-        else                                           o->require = GL_TESTED;
+        if (strcmp(opt->require, "proved-strict") == 0) o->require = GL_PROVED_STRICT;
+        else if (strcmp(opt->require, "proved") == 0)   o->require = GL_PROVED;
+        else if (strcmp(opt->require, "assumed") == 0)  o->require = GL_ASSUMED;
+        else                                            o->require = GL_TESTED;
     }
     if (opt->test_seed_set)
         o->seed = opt->test_seed;

@@ -284,6 +284,20 @@ void core_print_node(const Core *c, CId id, FILE *out) {
         core_print_ty(c, nd->n ? nd->kid[0] : 0, out);
         fputc(')', out);
         break;
+    case CK_OLD:
+        fputs("(old ", out);
+        core_print_node(c, nd->n ? nd->kid[0] : 0, out);
+        fputc(')', out);
+        break;
+    case CK_CAST_EQ:
+        fputs("(cast-eq ", out);
+        core_print_node(c, nd->n > 0 ? nd->kid[0] : 0, out);
+        fputc(' ', out);
+        core_print_ty(c, nd->n > 1 ? nd->kid[1] : 0, out);
+        fputc(' ', out);
+        core_print_node(c, nd->n > 2 ? nd->kid[2] : 0, out);
+        fputc(')', out);
+        break;
     case CK_LAM:
         fprintf(out, "(lam %s ", sym_txt(c, nd->name));
         core_print_ty(c, nd->n > 0 ? nd->kid[0] : 0, out);

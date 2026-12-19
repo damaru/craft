@@ -59,6 +59,11 @@ typedef struct JEnv {
     size_t nlaws;
     JCert *certs;
     size_t ncerts;
+    unsigned ptr_bits;
+    unsigned cint_bits;
+    unsigned clong_bits;
+    unsigned fuel_limit;
+    unsigned max_depth;
     char prelude_sha[65];
 } JEnv;
 

@@ -23,6 +23,7 @@ typedef enum Mode {
     MD_PROOF = 0,
     MD_TEST,
     MD_ASSUME,
+    MD_AXIOM, /* prelude/laws.sc only (E116 elsewhere) */
     MD_CHECK,
     MD_STATIC,
     MD_RUNTIME,
@@ -31,9 +32,11 @@ typedef enum Mode {
 
 typedef enum Status {
     ST_PROVED = 0,
+    ST_PROVED_PRELUDE,  /* proved using only prelude/laws.sc `by axiom` entries */
     ST_PROVED_ASSUMING,
     ST_TESTED,
     ST_ASSUMED,
+    ST_AXIOM,           /* prelude/laws.sc `by axiom` */
     ST_CHECKED_BY,
     ST_RUNTIME,
     ST_OPEN,
@@ -41,10 +44,11 @@ typedef enum Status {
 } Status;
 
 typedef enum GateLevel {
-    GL_NONE    = -1,
-    GL_ASSUMED = 0,
-    GL_TESTED  = 1, /* runtime ranks as GL_TESTED (spec/rules.md §G.4.5) */
-    GL_PROVED  = 2
+    GL_NONE          = -1,
+    GL_ASSUMED       = 0,
+    GL_TESTED        = 1, /* runtime ranks as GL_TESTED (spec/rules.md §G.4.5) */
+    GL_PROVED        = 2, /* accepts proved + proved (prelude axioms only) */
+    GL_PROVED_STRICT = 3  /* requires empty assumption set (zero prelude axioms) */
 } GateLevel;
 
 typedef enum AssumeKind {

@@ -6,6 +6,7 @@ const ModeOps mode_ops[MD_COUNT] = {
     { MD_PROOF,   "proof",   mode_run_proof   },
     { MD_TEST,    "test",    mode_run_test    },
     { MD_ASSUME,  "assume",  mode_run_assume  },
+    { MD_AXIOM,   "axiom",   mode_run_axiom   },
     { MD_CHECK,   "check",   mode_run_check   },
     { MD_STATIC,  "static",  mode_run_static  },
     { MD_RUNTIME, "runtime", mode_run_runtime },
@@ -14,6 +15,10 @@ const ModeOps mode_ops[MD_COUNT] = {
 GateLevel status_level(Status st) {
     switch (st) {
     case ST_PROVED:
+        return GL_PROVED_STRICT;
+    case ST_PROVED_PRELUDE:
+    case ST_AXIOM:
+        return GL_PROVED;
     case ST_PROVED_ASSUMING:
         return GL_PROVED;
     case ST_TESTED:
@@ -41,7 +46,9 @@ GateLevel obl_level(const Obl *o) {
     for (i = 0; i < o->deps.n; i++) {
         GateLevel dl = status_level(o->deps.v[i].st);
 
-        if (o->deps.v[i].kind == AS_TERMINATION || o->deps.v[i].kind == AS_ASSUMED)
+        if (o->deps.v[i].kind == AS_PRELUDE)
+            dl = GL_PROVED; /* accepted by --require=proved, rejected by proved-strict */
+        else if (o->deps.v[i].kind == AS_TERMINATION || o->deps.v[i].kind == AS_ASSUMED)
             dl = GL_ASSUMED;
         else if (o->deps.v[i].kind == AS_OPEN)
             dl = GL_NONE;
@@ -54,9 +61,11 @@ GateLevel obl_level(const Obl *o) {
 const char *status_name(Status st) {
     switch (st) {
     case ST_PROVED:          return "proved";
+    case ST_PROVED_PRELUDE:  return "proved (prelude axioms)";
     case ST_PROVED_ASSUMING: return "proved assuming";
     case ST_TESTED:          return "tested";
     case ST_ASSUMED:         return "assumed";
+    case ST_AXIOM:           return "axiom";
     case ST_CHECKED_BY:      return "checked by";
     case ST_RUNTIME:         return "checked at run time";
     case ST_OPEN:            return "open";

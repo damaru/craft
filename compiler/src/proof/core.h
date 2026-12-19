@@ -59,6 +59,8 @@ typedef enum CKind {
     CK_LEN,         /* kid[0] = base */
     CK_SIZEOF,      /* kid[0] = type */
     CK_ALIGNOF,     /* kid[0] = type */
+    CK_OLD,         /* kid[0] = expr (entry snapshot in ensures, old-and-mut-contracts) */
+    CK_CAST_EQ,     /* kid[0] = val, kid[1] = target ty, kid[2] = eq proof (proof-ergonomics) */
     CK_LAM,         /* name = param sym, kid[0] = param ty, kid[1] = body (de Bruijn) */
     CK_APP,         /* kid[0] = fn, kid[1] = arg */
     /* Patterns (inside CK_ARM) */

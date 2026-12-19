@@ -30,7 +30,9 @@ Version `1` is fixed for M7. Unknown section tags are rejected by `judge`.
 target  = "(" "target"
             "(" "usize" N ")" "(" "isize" N ")"
             "(" "cshort" N ")" "(" "cint" N ")" "(" "clong" N ")" "(" "clonglong" N ")"
-            "(" "ptr" N ")" ")" ;
+            "(" "ptr" N ")" "(" "endian" ( "little" | "big" ) ")" ")" ;
+
+eval    = "(" "eval" "(" "fuel" N ")" "(" "max-depth" N ")" ")" ;
 
 tests   = "(" "tests" "(" "seed" HEX64 ")" "(" "maxlen" N ")" ")" ;
 

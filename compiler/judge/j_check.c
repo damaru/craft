@@ -30,12 +30,33 @@ bool j_load_env(const JSx *root, JEnv *env) {
     size_t i;
 
     memset(env, 0, sizeof *env);
+    env->ptr_bits = 64;
+    env->cint_bits = 32;
+    env->clong_bits = 64;
+    env->fuel_limit = 2000000u;
+    env->max_depth = 256u;
     if (!j_is_tag(root, "core") || root->n < 2 || !j_atom_is(root->kids[1], "1"))
         return false;
 
     for (i = 2; i < root->n; i++) {
         const JSx *sec = root->kids[i];
-        if (j_is_tag(sec, "prelude")) {
+        if (j_is_tag(sec, "target")) {
+            uint64_t v = 0;
+            const JSx *f;
+            if ((f = find_tagged(sec, "ptr")) && f->n >= 2 && j_parse_u64(f->kids[1]->text, &v))
+                env->ptr_bits = (unsigned)v;
+            if ((f = find_tagged(sec, "cint")) && f->n >= 2 && j_parse_u64(f->kids[1]->text, &v))
+                env->cint_bits = (unsigned)v;
+            if ((f = find_tagged(sec, "clong")) && f->n >= 2 && j_parse_u64(f->kids[1]->text, &v))
+                env->clong_bits = (unsigned)v;
+        } else if (j_is_tag(sec, "eval")) {
+            uint64_t v = 0;
+            const JSx *f;
+            if ((f = find_tagged(sec, "fuel")) && f->n >= 2 && j_parse_u64(f->kids[1]->text, &v))
+                env->fuel_limit = (unsigned)v;
+            if ((f = find_tagged(sec, "max-depth")) && f->n >= 2 && j_parse_u64(f->kids[1]->text, &v))
+                env->max_depth = (unsigned)v;
+        } else if (j_is_tag(sec, "prelude")) {
             const JSx *sh = find_tagged(sec, "sha256");
             if (sh && sh->n >= 2 && sh->kids[1]->text) {
                 strncpy(env->prelude_sha, sh->kids[1]->text, 64);
@@ -262,7 +283,7 @@ static JSx *j_norm(JCtx *cx, const JSx *t) {
 
         for (i = 0; i < cx->env->nfns; i++) {
             const JFn *f = &cx->env->fns[i];
-            if (strcmp(f->name, fn_nm) == 0 && f->body && f->np == na && cx->depth < 128) {
+            if (strcmp(f->name, fn_nm) == 0 && f->body && f->np == na && cx->depth < cx->env->max_depth) {
                 JSx *body = j_sx_clone(f->body);
                 size_t k;
                 bool did_ret = false;
@@ -415,7 +436,7 @@ int j_check_law(const JEnv *env, const JLaw *law, const char **out_reason) {
         return 0; /* non-proof laws are not re-proved by judge */
     memset(&cx, 0, sizeof cx);
     cx.env = env;
-    cx.fuel = 2000000u;
+    cx.fuel = env->fuel_limit ? env->fuel_limit : 2000000u;
     r = check_pt(&cx, law, law->prop, law->proof, &why);
     if (out_reason) *out_reason = why;
     return r;

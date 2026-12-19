@@ -250,9 +250,9 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
 }
 
 static bool opt_require(Options *o, const char *arg, FILE *err) {
-    if (!arg || (strcmp(arg, "proved") != 0 && strcmp(arg, "tested") != 0 &&
-                 strcmp(arg, "assumed") != 0)) {
-        fprintf(err, "safec: error: --require needs proved, tested, or assumed\n");
+    if (!arg || (strcmp(arg, "proved") != 0 && strcmp(arg, "proved-strict") != 0 &&
+                 strcmp(arg, "tested") != 0 && strcmp(arg, "assumed") != 0)) {
+        fprintf(err, "safec: error: --require needs proved, proved-strict, tested, or assumed\n");
         return false;
     }
     o->require = arg;

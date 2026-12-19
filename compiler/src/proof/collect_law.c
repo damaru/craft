@@ -29,6 +29,11 @@ static Mode parse_discharge_mode(const ProofCx *pcx, const Node *disch,
             *out_reason = sym_str_of(pcx, disch->a->name);
         return MD_ASSUME;
     }
+    if (strcmp(nm, "axiom") == 0) {
+        if (out_reason && disch->a && disch->a->name)
+            *out_reason = sym_str_of(pcx, disch->a->name);
+        return MD_AXIOM;
+    }
     if (strcmp(nm, "test") == 0) {
         if (out_domain && disch->a) {
             if (disch->a->aux == DOM_ALL)

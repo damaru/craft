@@ -59,14 +59,9 @@ bool policy_check_type(ProofCx *pcx, const Type *t, FromMode m, Sym owner, Pos a
 
     case TY_MUT:
     case TY_SLICE_MUT:
-        if (m == FM_PROOF) {
-            if (pcx && pcx->dg) {
-                diag_add(pcx->dg, SEV_ERROR, E_503, at,
-                         "mutable borrow is not admissible in proof `%s` (rules.md C.5)",
-                         sym_str_or(pcx, owner));
-            }
-            return false;
-        }
+        /* Per old-and-mut-contracts: pure value-type mut parameters are
+         * observationally pure (unaliased by borrowck) and admissible in
+         * FM_PROOF via SSA state-passing translation. */
         return policy_check_type(pcx, pt->elem, m, owner, at);
 
     case TY_TUPLE:

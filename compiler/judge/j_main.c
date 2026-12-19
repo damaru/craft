@@ -5,6 +5,8 @@
 
 int main(int argc, char **argv) {
     const char *path = NULL;
+    bool strict_proved = false;
+    bool dump_c99 = false;
     int i;
     JSx *root;
     JEnv env;
@@ -16,12 +18,23 @@ int main(int argc, char **argv) {
             i++;
         } else if (strcmp(argv[i], "--json") == 0) {
             /* accepted */
+        } else if (strcmp(argv[i], "--require=proved-strict") == 0) {
+            strict_proved = true;
+        } else if (strcmp(argv[i], "--require=proved") == 0) {
+            strict_proved = false;
+        } else if (strcmp(argv[i], "--dump-c99-axioms") == 0) {
+            dump_c99 = true;
         } else {
             path = argv[i];
         }
     }
+    if (dump_c99) {
+        printf("c99-axioms: two's-complement wrapping arithmetic, trap-on-div0, trap-on-signed-min-div-neg1, trap-on-overshift\n");
+        if (!path)
+            return 0;
+    }
     if (!path) {
-        fprintf(stderr, "usage: judge [--prelude PATH] [--json] FILE.core\n");
+        fprintf(stderr, "usage: judge [--prelude PATH] [--require=proved|proved-strict] [--dump-c99-axioms] [--json] FILE.core\n");
         return 2;
     }
 
@@ -49,6 +62,8 @@ int main(int argc, char **argv) {
                 for (j = 0; j < l->nclaims; j++)
                     printf("%s %s", j ? "," : "", l->claims[j]);
                 printf("\n");
+                if (strict_proved)
+                    all_ok = false;
             }
         } else if (r > 0) {
             printf("law %s: open\n", l->name);

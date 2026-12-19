@@ -9,6 +9,7 @@
 void mode_run_proof(ProofCx *pcx, Obl *obl);
 void mode_run_test(ProofCx *pcx, Obl *obl);
 void mode_run_assume(ProofCx *pcx, Obl *obl);
+void mode_run_axiom(ProofCx *pcx, Obl *obl);
 void mode_run_check(ProofCx *pcx, Obl *obl);
 void mode_run_static(ProofCx *pcx, Obl *obl);
 void mode_run_runtime(ProofCx *pcx, Obl *obl);

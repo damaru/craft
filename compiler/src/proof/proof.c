@@ -75,9 +75,11 @@ void proof_dump_core(const ProofCx *pcx, const ProofResult *res, FILE *out) {
     if (!pcx || !res || !out)
         return;
     fputs("(core 1\n", out);
-    fprintf(out, "  (target (usize %u) (isize %u) (cshort %u) (cint %u) (clong %u) (clonglong %u) (ptr %u))\n",
+    fprintf(out, "  (target (usize %u) (isize %u) (cshort %u) (cint %u) (clong %u) (clonglong %u) (ptr %u) (endian little))\n",
             res->tgt.usize_bits, res->tgt.isize_bits, res->tgt.cshort, res->tgt.cint,
             res->tgt.clong, res->tgt.clonglong, res->tgt.ptr_bits);
+    fprintf(out, "  (eval (fuel %llu) (max-depth 256))\n",
+            (unsigned long long)(pcx->opt ? pcx->opt->fuel : PROOF_DEFAULT_FUEL));
     fprintf(out, "  (tests (seed 0x%016llx) (maxlen %u))\n",
             (unsigned long long)res->seed, res->max_len);
     fprintf(out, "  (prelude (sha256 %s) (entries %u))\n",
