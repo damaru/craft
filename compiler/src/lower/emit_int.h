@@ -247,4 +247,10 @@ const char *restrict_prologue_decl(Emit *e, const struct HirDef *fn,
                                    const Type *param_ty, const char *param_cname,
                                    uint32_t idx);
 
+/* ---- unit assembly, roots, worklist and CExport list (emit_unit.c) ---- */
+
+bool emit_unit_run(Emit *e, LowerOut *out);
+int emit_unit_lower(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d,
+                    LowerOut *out);
+
 #endif

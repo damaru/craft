@@ -31,6 +31,7 @@ const LayoutChk *cw_checks(const Cw *w, size_t *n);
 Arena *cw_arena(const Cw *w);                              /* the writer's arena: expression text lives here */
 void cw_set_model(Cw *w, const LayoutModel *m);            /* target widths for cint_get */
 void cw_set_line_directives(Cw *w, bool on);               /* the #line switch */
+void cw_set_fp_contract(Cw *w, bool on);                 /* #pragma STDC FP_CONTRACT ON (relaxed units, Q203) */
 const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
 /* A multi-unit build writes one shared header: every unit's includes, then
