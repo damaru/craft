@@ -83,10 +83,11 @@ bool j_ty_int(const JSx *ty, unsigned *bits, bool *sgn);
 bool j_int_bin(const char *op, unsigned bits, bool sgn, uint64_t a, uint64_t b, uint64_t *out);
 bool j_int_un(const char *op, unsigned bits, bool sgn, uint64_t a, uint64_t *out);
 
-/* Law and certificate checker (j_check.c). */
+/* Law and certificate checker (j_check.c) & SHA-256 (j_sha.c). */
 bool j_load_env(const JSx *root, JEnv *env);
 void j_env_free(JEnv *env);
 int  j_check_law(const JEnv *env, const JLaw *law, const char **out_reason);
 bool j_check_cert(const JCert *cert, const char **out_reason);
+bool j_sha256_file(const char *path, char out_hex[65]);
 
 #endif

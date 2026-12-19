@@ -84,7 +84,7 @@ mode_exec() {
     }
 
     case $me_mode in
-    parse|check|typeck|borrowck|compile|run) ;;
+    parse|check|typeck|borrowck|compile|run|proof|judge) ;;
     *)
         printf 'mode_exec: unknown mode %s\n' "$me_mode" >&2
         return 2
@@ -289,6 +289,18 @@ mode_exec() {
                 > "$me_tmp/p.err"
             printf '127\n' > "$me_tmp/p.rc"
         fi
+        ;;
+    proof)
+        me_log "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src"
+        "$me_safec" --json check --sci-dir="$me_sci" "$@" "$me_src" \
+            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
+        ;;
+    judge)
+        me_judge=$(dirname "$me_safec")/judge
+        me_log "$me_judge" "$@" "$me_src"
+        "$me_judge" "$@" "$me_src" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
     esac
     return 0

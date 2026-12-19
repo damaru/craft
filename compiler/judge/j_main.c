@@ -5,6 +5,7 @@
 
 int main(int argc, char **argv) {
     const char *path = NULL;
+    const char *prelude_path = NULL;
     bool strict_proved = false;
     bool dump_c99 = false;
     int i;
@@ -15,7 +16,7 @@ int main(int argc, char **argv) {
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--prelude") == 0 && i + 1 < argc) {
-            i++;
+            prelude_path = argv[++i];
         } else if (strcmp(argv[i], "--json") == 0) {
             /* accepted */
         } else if (strcmp(argv[i], "--require=proved-strict") == 0) {
@@ -47,6 +48,21 @@ int main(int argc, char **argv) {
         fprintf(stderr, "judge: invalid core file header in %s\n", path);
         j_sx_free(root);
         return 2;
+    }
+
+    if (prelude_path) {
+        char actual[65];
+        if (!j_sha256_file(prelude_path, actual)) {
+            fprintf(stderr, "judge: cannot read prelude file %s\n", prelude_path);
+            j_env_free(&env);
+            j_sx_free(root);
+            return 2;
+        }
+        if (env.prelude_sha[0] && strcmp(actual, env.prelude_sha) != 0) {
+            printf("prelude: FAIL sha256 mismatch (expected %s, got %s)\n",
+                   env.prelude_sha, actual);
+            all_ok = false;
+        }
     }
 
     for (k = 0; k < env.nlaws; k++) {

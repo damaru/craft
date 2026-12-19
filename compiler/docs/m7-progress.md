@@ -39,7 +39,10 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `compiler/tests/unit/test_proof_eval.c` — PASS
 - `compiler/tests/unit/test_proof_norm.c` — PASS
 - `compiler/tests/unit/test_proof_proposals.c` — PASS (proposals #12, #14, #15)
-- `compiler/tests/judge/indep.sh` — PASS (1,000 LOC, zero `src/` includes)
+- `compiler/tests/unit/test_proof_check_and_judge.c` — PASS (`by check(Goal)` + `core_file_write` + `judge_run` + `--prelude` SHA-256)
+- `compiler/tests/judge/indep.sh` — PASS (1,133 LOC, zero `src/` includes)
+- `compiler/tests/judge/diff_int.sh` — PASS (3-way C99 == `judge` == `intops`, 12/12 laws)
+- `sh tests/run.sh proof judge` — PASS (`tests/lib/mode.sh` `proof` & `judge` modes + `tests/qrows.d/m7.txt`)
 - `safec check compiler/std/proof.sc` — PASS
 
 ### Spec Proposals Integrated (#12–#16)

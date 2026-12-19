@@ -1,0 +1,2 @@
+# M7 Annex A Q-row waivers (spec/rules.md §D.3, §G.4.3).
+Q124 n/a: post-M10 (spec M14)
