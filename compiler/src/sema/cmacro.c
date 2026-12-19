@@ -526,13 +526,20 @@ int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena 
         } else {
             /* a single string literal (C99 6.4.5 adjacent literals concatenate) */
             bool all_str = nin > 0;
+            bool is_ptr_cast = false;
 
-            for (uint32_t i = 0; i < nin && all_str; i++)
+            for (uint32_t i = 0; i < nin; i++) {
                 if (inner[i].kind != CTK_STRING)
                     all_str = false;
+                if (ctok_is(&inner[i], "*"))
+                    is_ptr_cast = true;
+            }
             if (all_str)
                 d = string_const(s, m->name, inner, nin, at);
-            else
+            else if (is_ptr_cast && nin >= 4 && ctok_is(&inner[0], "(") &&
+                     ctok_is(&inner[nin - 1], "0")) {
+                why = "a null pointer constant is not an integer constant expression (Q67)";
+            } else
                 d = float_const(s, m->name, toks, nt, at, &why);
         }
         if (!d) {

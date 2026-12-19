@@ -93,7 +93,7 @@ CId tr_stmt(ProofCx *pcx, const HirStmt *s, FromMode m, TrEnv *env) {
 
     case HS_WHILE: {
         CId cond = tr_expr(pcx, s->e, m, env);
-        CId dec = 0; /* decreases expression extracted from AST when present */
+        CId dec = (s->ast && s->ast->e) ? proof_ast_expr(pcx, s->ast->e, m, env) : 0;
         CId body = tr_block(pcx, s->then, m, env);
         CId wk[3] = { cond, dec, body };
         return core_mk(c, CK_WHILE, 0, OP_NONE, 0, 0, wk, 3, s->pos);
@@ -103,7 +103,8 @@ CId tr_stmt(ProofCx *pcx, const HirStmt *s, FromMode m, TrEnv *env) {
         CId body = tr_block(pcx, s->then, m, env);
         if (s->e) {
             CId cond = tr_expr(pcx, s->e, m, env);
-            CId wk[3] = { cond, 0, body };
+            CId dec = (s->ast && s->ast->e) ? proof_ast_expr(pcx, s->ast->e, m, env) : 0;
+            CId wk[3] = { cond, dec, body };
             return core_mk(c, CK_WHILE, 0, OP_NONE, 0, 0, wk, 3, s->pos);
         }
         return body;

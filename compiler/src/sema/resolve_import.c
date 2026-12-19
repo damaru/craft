@@ -196,12 +196,14 @@ static CincXlate *cinc_xlate(Sema *s, HirUnit *u, const char *header, bool quote
     x->name = arena_strndup(s->arena, header, strlen(header));
     x->quoted = quoted;
     real = cinc_locate(s, u, header, quoted);
-    if (real) {
+    if (real || strcmp(header, "limits.h") == 0) {
         CIncUntrSet untr;
+        bool use_quoted = real ? quoted : false;
 
-        x->real = arena_strndup(s->arena, real, strlen(real));
+        if (real)
+            x->real = arena_strndup(s->arena, real, strlen(real));
         memset(&untr, 0, sizeof untr);
-        if (cinclude_translate_full(s, real, header, quoted, &s->opts, &x->res,
+        if (cinclude_translate_full(s, real, header, use_quoted, &s->opts, &x->res,
                                     &untr, at) == 0) {
             x->defs = x->res.defs;
             x->skipped = x->res.skipped_prelude;
@@ -246,7 +248,7 @@ static Module *cinc_module(Sema *s, CincXlate *x) {
 
     if (x->mod)
         return x->mod;
-    if (!x->real) {
+    if (!x->real && x->defs.n == 0 && x->skipped.n == 0 && x->nuntr == 0) {
         x->mod = cinclude_module(s, x->name);
         if (x->mod)
             x->mod->cinx = x;
@@ -256,7 +258,7 @@ static Module *cinc_module(Sema *s, CincXlate *x) {
     memset(m, 0, sizeof *m);
     m->name = intern(s->in, x->name, strlen(x->name));
     m->path = x->name;
-    m->real = x->real;
+    m->real = x->real ? x->real : x->name;
     m->root = "cinclude";
     m->rel = x->name;
     m->is_c = true;

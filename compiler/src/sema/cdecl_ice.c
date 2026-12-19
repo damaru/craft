@@ -394,6 +394,15 @@ static bool cast_or_paren(Ice *e, int depth) {
         e->cast_operand = saved;
         if (!ok)
             return false;
+        /* C99 6.6p6: a cast in an integer constant expression may only convert
+           to an integer type; a pointer cast such as `(void *)0` (NULL) is a
+           pointer constant, not an integer constant expression. */
+        for (uint32_t k = 0; k < n; k++) {
+            if (ctok_is(&e->t[inner + k], "*") || ctok_is(&e->t[inner + k], "[")) {
+                stop(e, CICE_UNSUPPORTED);
+                return false;
+            }
+        }
         if (!e->env || !e->env->type_layout ||
             !e->env->type_layout(e->env->ctx, &e->t[inner], n, &size, &align)) {
             stop(e, CICE_UNSUPPORTED);        /* a width this reader cannot apply */
