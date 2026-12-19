@@ -185,93 +185,31 @@ mode_exec() {
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
     compile)
-        # `safec compile FILE -o OUT` does not write C: cmd_compile.c's
-        # contract is "write FILE.sci for the processed unit".  C emission is
-        # build's job, so the mode asks build for the C only (--emit-only
-        # --emit-c, into this test's temp dir) and compiles what it wrote.
-        # Calling `compile -o` here was why this mode never reached $CC: the
-        # C file did not exist, and $CC failed on a missing input while the
-        # safec side looked clean.
+        # The compile mode drives `safec compile`: c43 makes the M6 unit
+        # pipeline write FILE.c into --out-dir and, with --strict-c, run the
+        # configured C compiler over the generated C with the strict flag
+        # set.  SAFEC_CFLAGS is read from the environment by the driver, so
+        # sanitizer flags reach the C compiler unchanged.
         me_cdir=$me_tmp/c
-        me_paths=$me_tmp/c.paths
-        me_log "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
-            --emit-only --emit-c --build-dir "$me_cdir"
-        "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
-            --emit-only --emit-c --build-dir "$me_cdir" \
-            > "$me_tmp/c.raw" 2> "$me_tmp/c.err"
-        me_rc=$?
-        # build prints each generated C path on stdout; c.out keeps only the
-        # NDJSON diagnostic records the checker side is judged from, so an ok_
-        # test is not failed by a path line and a golden dump is unaffected.
-        grep '^{' "$me_tmp/c.raw" > "$me_tmp/c.out"
-        grep '/.*\.c$' "$me_tmp/c.raw" > "$me_paths"
-        rm -f "$me_tmp/c.raw"
-        if [ "$me_rc" -eq 0 ] && [ ! -s "$me_paths" ]; then
-            # Upstream promise broken: a clean build that emitted no C.  Fail
-            # loudly here instead of handing $CC a file that is not there.
-            printf 'mode_exec: build emitted no C for %s\n' "$me_src" \
-                >> "$me_tmp/c.err"
-            me_rc=1
-        fi
-        printf '%d\n' "$me_rc" > "$me_tmp/c.rc"
-        if [ "$me_rc" -eq 0 ]; then
-            # The generated C must compile; its stderr is appended to c.err.
-            # -std=c11 matches what `build` uses: the emitted C spells
-            # _Alignof and repeats a typedef, both of which -std=c99
-            # -pedantic rejects.  -Wno-unknown-pragmas covers the file's
-            # leading `#pragma STDC FP_CONTRACT ON`; -I is the runtime
-            # directory (safec_trap.h, safec_str.h) plus the build dir for a
-            # multi-unit build's shared header.
-            # SAFEC_REPO means the repository root to the make targets and
-            # the compiler root to one.sh's own default, so every candidate
-            # is tried in turn; the one holding safec_trap.h wins.  Each
-            # candidate is tested in place (not through a word-split list) so
-            # a repository path with a space still reaches $CC intact.
-            if [ -n "${SAFEC_HOME:-}" ] &&
-                [ -f "$SAFEC_HOME/runtime/safec_trap.h" ]; then
-                me_inc=$SAFEC_HOME/runtime
-            elif [ -n "${SAFEC_REPO:-}" ] &&
-                [ -f "$SAFEC_REPO/compiler/runtime/safec_trap.h" ]; then
-                me_inc=$SAFEC_REPO/compiler/runtime
-            elif [ -n "${SAFEC_REPO:-}" ] &&
-                [ -f "$SAFEC_REPO/runtime/safec_trap.h" ]; then
-                me_inc=$SAFEC_REPO/runtime
-            elif [ -f "$(dirname "$me_safec")/../runtime/safec_trap.h" ]; then
-                me_inc=$(dirname "$me_safec")/../runtime
-            else
-                me_inc=runtime
-            fi
-            me_n=0
-            while IFS= read -r me_c; do
-                [ -n "$me_c" ] || continue
-                me_n=$((me_n + 1))
-                me_log "$me_cc" -std=c11 -Wall -Wextra -pedantic \
-                    -Wno-unknown-pragmas -Werror $me_cflags \
-                    -I "$me_inc" -I "$me_cdir" -c "$me_c" -o "$me_tmp/out$me_n.o"
-                # shellcheck disable=SC2086
-                "$me_cc" -std=c11 -Wall -Wextra -pedantic \
-                    -Wno-unknown-pragmas -Werror $me_cflags \
-                    -I "$me_inc" -I "$me_cdir" \
-                    -c "$me_c" -o "$me_tmp/out$me_n.o" 2>> "$me_tmp/c.err"
-                me_crc=$?
-                if [ "$me_crc" -ne 0 ]; then
-                    printf '%d\n' "$me_crc" > "$me_tmp/c.rc"
-                    break
-                fi
-            done < "$me_paths"
-        fi
+        me_log "$me_safec" --json compile --sci-dir="$me_sci" \
+            --out-dir "$me_cdir" --strict-c "$@" "$me_src"
+        "$me_safec" --json compile --sci-dir="$me_sci" \
+            --out-dir "$me_cdir" --strict-c "$@" "$me_src" \
+            > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
     run)
-        # The generated C and objects go to this test's own build directory:
-        # run.sh backgrounds every test, so the default "build" in the
-        # repository root is shared and two tests whose units share a
-        # basename (main.sc, dep.sc) overwrite each other's C between
-        # emission and compilation.
-        me_log "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
-            --build-dir "$me_tmp/build" -o "$me_tmp/prog"
-        "$me_safec" --json build --sci-dir="$me_sci" "$@" "$me_src" \
-            --build-dir "$me_tmp/build" \
-            -o "$me_tmp/prog" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
+        # Build into this test's own directory: run.sh backgrounds every test,
+        # so the default output directory in the repository root is shared.
+        # --out-dir names the generated-C/object directory, -o the binary, and
+        # --strict-c checks the C output strictly; SAFEC_CFLAGS is read by the
+        # driver's C compiler invocation (cc_options).
+        me_log "$me_safec" --json build --sci-dir="$me_sci" \
+            --out-dir "$me_tmp/build" -o "$me_tmp/prog" --strict-c \
+            "$@" "$me_src"
+        "$me_safec" --json build --sci-dir="$me_sci" \
+            --out-dir "$me_tmp/build" -o "$me_tmp/prog" --strict-c \
+            "$@" "$me_src" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
         printf '%d\n' "$me_rc" > "$me_tmp/c.rc"
         if [ -f "$me_hdr" ]; then
