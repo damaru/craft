@@ -30,6 +30,9 @@
 // pointee of ptr/ptr const, with no fields, size or Zeroable satisfaction.
 extern "C" {
     type FILE;                                                                // header: <stdio.h>
+    var stdin: ptr FILE;                                                      // header: <stdio.h>
+    var stdout: ptr FILE;                                                     // header: <stdio.h>
+    var stderr: ptr FILE;                                                     // header: <stdio.h>
 }
 
 unsafe fn printf(fmt: ptr const c_char, ...) -> c_int;                        // header: <stdio.h>
@@ -55,16 +58,24 @@ unsafe fn exit(status: c_int) diverges;                                       //
 unsafe fn abort() diverges;                                                   // header: <stdlib.h>
 unsafe fn atoi(s: ptr const c_char) -> c_int;                                 // header: <stdlib.h>
 unsafe fn strtol(s: ptr const c_char, end: ptr ptr c_char, base: c_int) -> c_long; // header: <stdlib.h>
+unsafe fn strtoul(s: ptr const c_char, end: ptr ptr c_char, base: c_int) -> c_ulong; // header: <stdlib.h>
+unsafe fn getenv(name: ptr const c_char) -> ptr c_char;                       // header: <stdlib.h>
+unsafe fn rand() -> c_int;                                                    // header: <stdlib.h>
 
 // ---- <string.h> ----
 
 unsafe fn memcpy(d: ptr void, s: ptr const void, n: usize) -> ptr void;       // header: <string.h>
 unsafe fn memmove(d: ptr void, s: ptr const void, n: usize) -> ptr void;      // header: <string.h>
 unsafe fn memset(d: ptr void, c: c_int, n: usize) -> ptr void;                // header: <string.h>
+unsafe fn memcmp(a: ptr const void, b: ptr const void, n: usize) -> c_int;    // header: <string.h>
+unsafe fn memchr(s: ptr const void, c: c_int, n: usize) -> ptr void;          // header: <string.h>
 unsafe fn strlen(s: ptr const c_char) -> usize;                               // header: <string.h>
 unsafe fn strcmp(a: ptr const c_char, b: ptr const c_char) -> c_int;          // header: <string.h>
 unsafe fn strncmp(a: ptr const c_char, b: ptr const c_char, n: usize) -> c_int; // header: <string.h>
 unsafe fn strcpy(d: ptr c_char, s: ptr const c_char) -> ptr c_char;           // header: <string.h>
+unsafe fn strncpy(d: ptr c_char, s: ptr const c_char, n: usize) -> ptr c_char; // header: <string.h>
+unsafe fn strcat(d: ptr c_char, s: ptr const c_char) -> ptr c_char;           // header: <string.h>
+unsafe fn strerror(errnum: c_int) -> ptr c_char;                              // header: <string.h>
 
 // ---- <math.h> ----
 //
@@ -77,11 +88,14 @@ unsafe fn floor(x: f64) -> f64;                                               //
 unsafe fn ceil(x: f64) -> f64;                                                // header: <math.h>
 unsafe fn pow(x: f64, y: f64) -> f64;                                         // header: <math.h>
 unsafe fn fmod(x: f64, y: f64) -> f64;                                        // header: <math.h>
+unsafe fn sin(x: f64) -> f64;                                                 // header: <math.h>
+unsafe fn cos(x: f64) -> f64;                                                 // header: <math.h>
 
 // ---- <ctype.h> ----
 
 unsafe fn isalpha(c: c_int) -> c_int;                                         // header: <ctype.h>
 unsafe fn isdigit(c: c_int) -> c_int;                                         // header: <ctype.h>
 unsafe fn isspace(c: c_int) -> c_int;                                         // header: <ctype.h>
+unsafe fn isascii(c: c_int) -> c_int;                                         // header: <ctype.h>
 unsafe fn toupper(c: c_int) -> c_int;                                         // header: <ctype.h>
 unsafe fn tolower(c: c_int) -> c_int;                                         // header: <ctype.h>

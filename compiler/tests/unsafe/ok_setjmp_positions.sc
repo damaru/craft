@@ -1,5 +1,5 @@
 // flags: -I tests/lib -I compiler/tests/lib
-// q: Q157
+// q: Q157 Q131
 // Spec §11.4/errors.md §5: setjmp is allowed as an expression statement and as the
 // whole controlling expression of `if` and `match` (literal arms plus default).
 use sj = include(std/setjmp.sc);

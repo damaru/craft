@@ -1,6 +1,6 @@
 // flags: -I tests/lib -I compiler/tests/lib
 // expect: E407 line 9 col 11
-// q: Q157 Q79
+// q: Q157 Q79 Q131
 // errors.md §5: a function that calls setjmp may not contain `defer`.
 use sj = include(std/setjmp.sc);
 

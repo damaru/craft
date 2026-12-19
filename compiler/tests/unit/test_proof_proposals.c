@@ -3,10 +3,13 @@
 #include "proof/check.h"
 #include "proof/core.h"
 #include "proof/facts_judge.h"
+#include "proof/from_hir.h"
 #include "proof/modes.h"
 #include "proof/norm.h"
 #include "proof/proof.h"
 #include "proof/ssa_mut.h"
+#include "proof/termin.h"
+#include "syntax/ast.h"
 #include "harness.h"
 
 #include <string.h>
@@ -215,9 +218,73 @@ static void test_p15_ssa_mut_proof(void) {
     arena_free(a);
 }
 
+/* M7-003: HS_WHILE extracts decreases(e) from s->ast->e into CK_WHILE kid[1] */
+static void test_m7_003_while_decreases(void) {
+    Arena *a = arena_new();
+    Interner *in = intern_new();
+    ProofOpts opts;
+    ProofTarget tgt = { 64, 64, 16, 32, 64, 64, 64 };
+    ProofCx pcx;
+    TrEnv env;
+    NormCx ncx;
+    Sym sn = intern(in, "n", 1);
+    Node dec_ast, while_ast;
+    HirStmt hs;
+    HirBlock body;
+    CId tu64, loop_id;
+    const CNode *nd;
+    const char *why = NULL;
+
+    proof_opts_default(&opts);
+    proof_cx_init(&pcx, a, in, NULL, &opts, tgt);
+    tu64 = core_ty_int(pcx.core, 64, false);
+    tr_env_init(&env, intern(in, "f", 1));
+    tr_env_push(&env, NULL, sn, 42, tu64);
+
+    memset(&dec_ast, 0, sizeof dec_ast);
+    dec_ast.kind = NK_IDENT;
+    dec_ast.name = sn;
+
+    memset(&while_ast, 0, sizeof while_ast);
+    while_ast.kind = NK_WHILE;
+    while_ast.e = &dec_ast;
+
+    memset(&body, 0, sizeof body);
+    memset(&hs, 0, sizeof hs);
+    hs.kind = HS_WHILE;
+    hs.ast = &while_ast;
+    hs.then = &body;
+
+    loop_id = tr_stmt(&pcx, &hs, FM_PROOF, &env);
+    nd = core_get(pcx.core, loop_id);
+    CHECK(nd != NULL && nd->k == CK_WHILE && nd->n == 3);
+    CHECK(nd->kid[1] != 0);
+    {
+        const CNode *dec = core_get(pcx.core, nd->kid[1]);
+        CHECK(dec != NULL && dec->k == CK_VAR && dec->name == sn && dec->lit == 42);
+    }
+
+    memset(&ncx, 0, sizeof ncx);
+    ncx.pcx = &pcx;
+    CHECK(term_loop_ok(&ncx, loop_id, &why));
+    CHECK(why == NULL);
+
+    /* Without decreases, term_loop_ok rejects the loop. */
+    while_ast.e = NULL;
+    loop_id = tr_stmt(&pcx, &hs, FM_PROOF, &env);
+    CHECK(!term_loop_ok(&ncx, loop_id, &why));
+    CHECK(why != NULL);
+
+    tr_env_free(&env);
+    proof_cx_free(&pcx);
+    intern_free(in);
+    arena_free(a);
+}
+
 int main(void) {
     test_p12_prelude_axioms_gate();
     test_p14_decreases_five_rules();
     test_p15_ssa_mut_proof();
+    test_m7_003_while_decreases();
     return sc_fails != 0;
 }

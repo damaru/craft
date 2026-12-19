@@ -43,12 +43,7 @@ where_hit() {
 # waiver CODE: prints the justification and returns 0 if CODE is a known
 # exception with no err_* fixture in this tree.
 waiver() {
-    case $1 in
-    E203) printf '%s' 'tests/unit/test_imports.c asserts E203 (ambiguous import); no err_* conformance fixture in this tree (the M2b b40 fixture err_ambiguous_import is carried to M4)' ;;
-    E402) printf '%s' 'tests/scripts/test_cinclude_opaque.sh and its golden tests/scripts/cinclude/opaque.txt assert E402 (Q202); a script case, not an err_* fixture' ;;
-    E613) printf '%s' 'tests/cli/build.sh (build --embed-max) and tests/unit/test_embed.c assert E613; no err_* conformance fixture in this tree' ;;
-    *) return 1 ;;
-    esac
+    return 1
 }
 
 fail=0

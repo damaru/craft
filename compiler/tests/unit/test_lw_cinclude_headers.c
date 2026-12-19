@@ -231,6 +231,12 @@ int main(void) {
             CHECK(scope_member(m->exp->pub,
                                intern(s->in, hdrs[i].first,
                                       strlen(hdrs[i].first))) != NULL);
+        } else if (strcmp(hdrs[i].name, "limits.h") == 0) {
+            /* ISS-729 (TI-31): limits.h macro constants are probed from the C
+               preprocessor and exported through the alias. */
+            CHECK(m->exp->pub->n > 0);
+            CHECK(scope_member(m->exp->pub, intern(s->in, "INT_MAX", 7)) != NULL);
+            CHECK(scope_member(m->exp->pub, intern(s->in, "CHAR_BIT", 8)) != NULL);
         } else {
             /* macro-only header: it declares nothing to resolve */
             CHECK_EQ_INT(m->exp->pub->n, 0);

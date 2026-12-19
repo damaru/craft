@@ -415,7 +415,13 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
            expression has that type, so `const N: i32 = true;` must be E300 and
            `const N: u8 = 300;` must be E313.  CT-only forms (calls, member
            access on a type, sizeof) stay the CT stage's business. */
-        if (!it->as.cnst.cval ||
+        if ((it->flags & DF_CINCLUDE) && it->as.cnst.cval) {
+            /* cinclude macro constants are already range-checked against the
+               target C ABI widths in cmacro.c; do not re-check against C99
+               minimum ranges for c_int/c_uint/c_long. */
+            if (it->as.cnst.init)
+                it->as.cnst.init->ty = t;
+        } else if (!it->as.cnst.cval ||
             (!ty_bad && m3_typeable(it->as.cnst.init)))
             init_check(tc, it, t);
         /* A CT-only initialiser is left entirely to the CT stage: typing it
