@@ -26,6 +26,7 @@ typedef struct LowerOpts {
     const TargetCfg *cfg;
     const CcInfo *cc;
     bool line_directives, test_mode, bounds_checks;
+    bool restrict_off;
     const char *display_path;
     bool (*discharged)(void *cx, uint32_t call_id);
     void *discharged_cx;

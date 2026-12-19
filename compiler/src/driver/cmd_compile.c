@@ -12,6 +12,7 @@
 #include "inject.h"
 #include "driver/paths.h"
 #include "driver/sumry.h"
+#include "driver/unit_pipe.h"
 #include "driver/report.h"
 #include "target.h"
 #include "options.h"
@@ -287,6 +288,11 @@ int cmd_compile(Session *s) {
         }
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
+    if (rc == 0) {
+        UnitOut uout;
+
+        rc = unit_pipe_lower(s, sema, u, &uout);
+    }
     if (rc == 0 && o->dump_sci) {
         if (sci_write(sema, u, stdout) != 0) {
             fputs("safec: error: cannot write interface\n", stderr);
@@ -306,6 +312,8 @@ int cmd_compile(Session *s) {
     }
 
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+    if (diags_count(s->diags, SEV_ERROR) > 0)
+        diags_print(s->diags, o->json ? stdout : stderr, o->json);
     sema_free(sema);
     paths_free(&paths);
     if (have_cc) {

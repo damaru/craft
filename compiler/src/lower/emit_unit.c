@@ -1,0 +1,632 @@
+/* M6c1 c41: unit emission assembly.
+ *
+ * One unit is lowered into memory: the writers of lower/cwriter.h collect the
+ * sections, this file walks the unit's top-level SIR bodies from the roots
+ * (public non-generic items, main, extern "C" exports and, in test mode,
+ * test items), pulls in the private bodies reachable from them, and drains
+ * the monomorphiser worklist.  A relaxed unit (Q203) emits its own
+ * non-generic definitions into the main writer and every generic instance
+ * into the strict writer, so the second file is compiled with strict flags
+ * while the main file's FP_CONTRACT pragma follows the unit mode.
+ *
+ * The CExport list records the external C names defined by the unit. */
+
+#include "lower/emit_int.h"
+#include "lower/mono.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "base/codes.h"
+#include "base/intern.h"
+#include "driver/sumry.h"
+#include "lower/consts.h"
+#include "lower/ctype.h"
+#include "lower/layout.h"
+#include "lower/names.h"
+#include "sema/generics.h"
+#include "sema/hir.h"
+#include "sema/tc.h"
+
+typedef struct UnitBody {
+    const SirBody *body;
+    const HirDef *def;
+    bool root;
+    bool reach;
+} UnitBody;
+
+typedef struct UnitExport {
+    CExport rec;
+    bool set;
+} UnitExport;
+
+static const char *sym_text(const Emit *e, Sym s) {
+    const TyCtx *tc = e ? (e->tctx ? e->tctx : (e->tc ? e->tc : NULL)) : NULL;
+
+    if (!s)
+        return "";
+    if (tc) {
+        const char *p = tyctx_sym_str(tc, s);
+
+        if (p && p[0])
+            return p;
+    }
+    {
+        const char *p = intern_str_any(s);
+
+        return p ? p : "";
+    }
+}
+
+static bool has_body(const HirDef *d) {
+    if (!d || (d->flags & DF_FOREIGN))
+        return false;
+    if (d->kind != DK_FN && d->kind != DK_METHOD && d->kind != DK_TEST)
+        return false;
+    return d->as.fn.body != NULL;
+}
+
+static bool pos_eq(Pos a, Pos b) {
+    return a.file == b.file && a.off == b.off;
+}
+
+static bool def_matches_body(const HirDef *d, const SirBody *b) {
+    HirId id;
+
+    if (!d || !b || !has_body(d))
+        return false;
+    id = d->ast ? d->ast->id : SIR_NONE;
+    if (id != SIR_NONE && id == lv_body_decl(b))
+        return true;
+    return lv_def_name(d) == lv_body_name(b) &&
+           pos_eq(lv_def_pos(d), lv_body_pos(b));
+}
+
+static const HirDef *find_body_def(const HirUnit *hu, const SirBody *b) {
+    uint32_t i, k, n = 0;
+    const HirDef *const *items;
+
+    if (!hu || !b)
+        return NULL;
+    items = lv_unit_items(hu, &n);
+    for (i = 0; i < n; i++) {
+        const HirDef *d = items ? items[i] : NULL;
+
+        if (!d)
+            continue;
+        if (def_matches_body(d, b))
+            return d;
+        if (d->kind == DK_SATISFY) {
+            for (k = 0; k < d->as.sat.ops.n; k++) {
+                const HirDef *op = d->as.sat.ops.v ? d->as.sat.ops.v[k] : NULL;
+
+                if (op && (op->kind == DK_FN || op->kind == DK_METHOD) &&
+                    def_matches_body(op, b))
+                    return op;
+            }
+        }
+    }
+    return NULL;
+}
+
+static bool is_main_def(const Emit *e, const HirDef *d) {
+    const char *nm;
+
+    if (!d || lv_def_kind(d) != DK_FN)
+        return false;
+    nm = sym_text(e, lv_def_name(d));
+    return nm && strcmp(nm, "main") == 0;
+}
+
+static bool def_external(const Emit *e, const HirDef *d) {
+    if (!d)
+        return false;
+    if (lv_fn_needs_mono(d) || lv_def_is_generic(d))
+        return false;
+    if (lv_fn_needs_mono(d))
+        return false;
+    if (lv_def_flags(d) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN))
+        return true;
+    return is_main_def(e, d);
+}
+
+static bool body_generic(const HirDef *d, const SirBody *b) {
+    if (b && (lv_body_flags(b) & BODY_GENERIC))
+        return true;
+    if (d && (lv_def_is_generic(d) || lv_fn_needs_mono(d)))
+        return true;
+    return false;
+}
+
+static const char *display_path_of(Emit *e, const HirUnit *hu) {
+    Sema *s;
+
+    if (e && e->o && e->o->display_path && e->o->display_path[0])
+        return e->o->display_path;
+    s = emitx_sema(e);
+    if (s && s->map && hu)
+        return srcmap_path(s->map, hu->file);
+    return "";
+}
+
+static const char *canon_path_of(const HirUnit *hu, const char *display) {
+    const Module *m = hu ? hu->mod : NULL;
+
+    if (m) {
+        if (m->rel && m->rel[0])
+            return m->rel;
+        if (m->path && m->path[0])
+            return m->path;
+    }
+    return display ? display : "";
+}
+
+static void prepare_context(Emit *e) {
+    Sema *s;
+    Tc *stc = NULL;
+    Arena *a;
+
+    if (!e)
+        return;
+    if (!e->o && e->opts)
+        e->o = e->opts;
+    if (!e->opts && e->o)
+        e->opts = e->o;
+    if (!e->a && e->arena)
+        e->a = e->arena;
+    if (!e->arena && e->a)
+        e->arena = e->a;
+    a = e->a ? e->a : (e->cw ? cw_arena(e->cw) : NULL);
+    e->a = a;
+    e->arena = a;
+    if (!e->u && e->unit)
+        e->u = e->unit;
+    if (!e->unit && e->u)
+        e->unit = e->u;
+    if (!e->hu && e->u)
+        e->hu = lv_s_unit_hir(e->u);
+    if (!e->d && e->o && e->o->chk)
+        e->d = e->o->chk->diags;
+    s = emitx_sema(e);
+    if (!e->sema && s)
+        e->sema = s;
+    if (s)
+        stc = tc_for_sema(s);
+    if (!e->sema_tc)
+        e->sema_tc = stc;
+    if (!e->tctx && stc)
+        e->tctx = stc->tctx;
+    if (!e->tc)
+        e->tc = e->tctx ? e->tctx : (e->sema_tc ? e->sema_tc->tctx : NULL);
+    if (!e->gen && e->o)
+        e->gen = e->o->gen;
+    if (!e->gen && s)
+        e->gen = gen_ctx(s);
+    if (!e->mg && a)
+        e->mg = mg_new(a);
+    if (!e->hdr && a)
+        e->hdr = nameset_new(a);
+    if (!e->sum && a)
+        e->sum = summary_new(a);
+    if (e->o) {
+        e->line_directives = e->o->line_directives;
+        e->test_mode = e->o->test_mode;
+        e->bounds_checks = e->o->bounds_checks;
+        e->restrict_off = e->o->restrict_off;
+        if (!e->display_path)
+            e->display_path = display_path_of(e, e->hu);
+    }
+}
+
+static Cw *make_writer(Emit *e, bool relaxed) {
+    Cw *w;
+    Sema *s = emitx_sema(e);
+    const char *display = display_path_of(e, e->hu);
+    const char *canon = canon_path_of(e->hu, display);
+
+    w = cw_new(e->a, s ? s->map : NULL, display,
+               e->o ? e->o->line_directives : false);
+    ctype_bind(w, e->tctx, canon);
+    cw_set_model(w, e->model);
+    cw_set_hir_units(w, true);
+    cw_set_line_directives(w, e->o ? e->o->line_directives : false);
+    cw_set_fp_contract(w, relaxed);
+    return w;
+}
+
+static void scan_body_edges(const SirBody *b, const UnitBody *ents, uint32_t n,
+                            uint32_t from, bool *changed) {
+    uint32_t blk, nb = lv_body_nblocks(b), ns, si;
+
+    for (blk = 0; blk < nb; blk++) {
+        const SirTerm *t = lv_block_term(b, blk);
+        const SirCallee *cal;
+        const HirDef *def;
+        uint32_t i;
+
+        if (!t || lv_term_kind(t) != TM_CALL)
+            continue;
+        cal = lv_term_call_callee(t);
+        if (!cal || lv_callee_kind(cal) != CL_FN)
+            continue;
+        def = lv_callee_def(cal);
+        if (!def)
+            continue;
+        for (i = 0; i < n; i++) {
+            if (ents[i].def != def || ents[i].reach)
+                continue;
+            if (body_generic(ents[i].def, ents[i].body))
+                continue;
+            ((UnitBody *)ents)[i].reach = true;
+            *changed = true;
+            (void)from;
+            break;
+        }
+        ns = lv_block_nstmt(b, blk);
+        (void)ns;
+        (void)si;
+    }
+}
+
+static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
+    uint32_t i;
+    bool changed = true;
+
+    for (i = 0; i < n; i++) {
+        UnitBody *u = &ents[i];
+
+        if (!u->body || !u->def || body_generic(u->def, u->body))
+            continue;
+        if (lv_def_is_test(u->def))
+            u->root = e->test_mode;
+        else if (is_main_def(e, u->def))
+            u->root = true;
+        else if (lv_def_flags(u->def) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN))
+            u->root = true;
+        u->reach = u->root;
+    }
+    while (changed) {
+        changed = false;
+        for (i = 0; i < n; i++) {
+            if (!ents[i].reach || !ents[i].body)
+                continue;
+            scan_body_edges(ents[i].body, ents, n, i, &changed);
+        }
+    }
+}
+
+static bool emit_blocks(Emit *e) {
+    const SirBody *b = e->body;
+    uint32_t nb, blk;
+
+    if (!b)
+        return false;
+    nb = lv_body_nblocks(b);
+    for (blk = 0; blk < nb; blk++) {
+        uint32_t ns, si;
+
+        if (emit_fn_label_used(e, blk)) {
+            const char *lbl = emitx_block(e, blk);
+
+            cw_printf(e->cw, CW_FUNCS, "%s: ;\n", lbl ? lbl : "sc_bb0");
+        }
+        ns = lv_block_nstmt(b, blk);
+        for (si = 0; si < ns; si++) {
+            const SirStmt *st = lv_block_stmt(b, blk, si);
+
+            if (!st)
+                continue;
+            e->org = lv_stmt_origin(st);
+            if (!emit_sir_stmt(e, st))
+                return false;
+        }
+        {
+            const SirTerm *t = lv_block_term(b, blk);
+
+            if (t) {
+                e->org = lv_term_origin(t);
+                if (!emit_sir_term(e, t))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool emit_body(Emit *e, const HirDef *fn, const SirBody *b,
+                      const char *cname, bool is_static) {
+    if (!e || !e->cw || !b)
+        return false;
+    e->fn = fn;
+    e->body = b;
+    sumry_note_start(e, cname);
+    emit_fn_begin(e, b, fn, cname, is_static);
+    if (!emit_blocks(e)) {
+        emit_fn_end(e);
+        return false;
+    }
+    emit_fn_end(e);
+    return !e->failed;
+}
+
+static bool add_export(UnitExport *exps, size_t cap, size_t *n,
+                       const char *name, Type *ty, bool pub) {
+    if (!exps || !n || *n >= cap || !name || !*name)
+        return false;
+    exps[*n].rec.name = name;
+    exps[*n].rec.ty = ty;
+    exps[*n].rec.pub = pub;
+    exps[*n].set = true;
+    (*n)++;
+    return true;
+}
+
+static bool emit_statics(Emit *e, UnitExport *exps, size_t cap, size_t *nexp) {
+    uint32_t i, n = lv_unit_nstatics(e->u);
+
+    for (i = 0; i < n; i++) {
+        const HirDef *d = lv_unit_static(e->u, i);
+        const char *nm;
+
+        if (!d)
+            continue;
+        e->cw = e->cw_main;
+        nm = const_static_decl(e, d);
+        if (!nm) {
+            emitx_error(e, E_405, lv_def_pos(d),
+                        "cannot lower static '%s'", sym_text(e, lv_def_name(d)));
+            return false;
+        }
+        if (lv_def_flags(d) & (DF_PUB | DF_EXPORT_C)) {
+            const char *cname = name_def(e, d);
+
+            (void)add_export(exps, cap, nexp, cname,
+                             (Type *)lv_def_type(d),
+                             (lv_def_flags(d) & DF_PUB) != 0);
+        }
+    }
+    return true;
+}
+
+static bool emit_roots_phase(Emit *e, UnitBody *ents, uint32_t n,
+                             UnitExport *exps, size_t cap, size_t *nexp) {
+    uint32_t i;
+
+    for (i = 0; i < n; i++) {
+        UnitBody *u = &ents[i];
+        const char *cname;
+        bool is_static;
+
+        if (!u->reach || !u->body || !u->def)
+            continue;
+        if (body_generic(u->def, u->body))
+            continue;
+        e->cw = e->cw_main;
+        e->inst = NULL;
+        e->fn = u->def;
+        e->body = u->body;
+        if (e->mono)
+            mono_set_current(e->mono, NULL);
+        cname = name_def(e, u->def);
+        is_static = !def_external(e, u->def);
+        emit_fn_proto(e, u->def, u->body, cname, is_static);
+        if (!emit_body(e, u->def, u->body, cname, is_static))
+            return false;
+        if (!is_static)
+            (void)add_export(exps, cap, nexp, cname,
+                             (Type *)lv_def_type(u->def),
+                             (lv_def_flags(u->def) & DF_PUB) != 0);
+    }
+    return true;
+}
+
+static bool emit_instances_phase(Emit *e) {
+    Mono *m = e->mono;
+    const Inst *in;
+
+    if (!m)
+        return true;
+    while ((in = mono_next(m)) != NULL) {
+        const HirDef *def = in && in->def ? (const HirDef *)in->def : NULL;
+        const SirBody *body;
+        Cw *target;
+        const char *cname;
+        uint32_t i;
+
+        if (!def) {
+            emitx_error(e, E_405, (Pos){ 0, 0 },
+                        "instantiation has no definition");
+            return false;
+        }
+        body = mono_body(m, in);
+        if (!body) {
+            emitx_error(e, E_405, lv_def_pos(def),
+                        "cannot build the body of instantiation '%s'",
+                        sym_text(e, lv_def_name(def)));
+            return false;
+        }
+        mono_set_current(m, in);
+        target = e->strict_cw ? e->strict_cw : e->cw_main;
+        e->cw = target;
+        e->inst = in;
+        e->fn = def;
+        e->body = body;
+        cname = name_inst(e, in);
+        if (!cname || !*cname)
+            cname = name_def(e, def);
+        /* A strict file is a separate translation unit of the same unit:
+           its instances stay internal to the unit's two files but the
+           non-generic file needs an extern prototype to call one. */
+        if (target == e->strict_cw) {
+            emit_fn_proto(e, def, body, cname, false);
+            e->cw = e->cw_main;
+            emit_fn_proto(e, def, body, cname, false);
+            e->cw = target;
+        } else {
+            emit_fn_proto(e, def, body, cname, true);
+        }
+        /* Children of an instance body are not separate top-level bodies;
+           emit_blocks writes the top-level body and the closure emitter
+           (M6c2) owns child bodies. */
+        (void)i;
+        if (!emit_body(e, def, body, cname, target != e->strict_cw))
+            return false;
+    }
+    e->inst = NULL;
+    e->cw = e->cw_main;
+    return true;
+}
+
+bool emit_unit_run(Emit *e, LowerOut *out) {
+    Sema *s;
+    Arena *a;
+    const HirUnit *hu;
+    const char *display, *canon;
+    bool relaxed;
+    UnitBody *ents = NULL;
+    uint32_t nb, i;
+    UnitExport *exps = NULL;
+    size_t nexp = 0, cap = 0;
+
+    if (!e || !e->u)
+        return false;
+    prepare_context(e);
+    a = e->a;
+    if (!a)
+        return false;
+    e->u = e->u ? e->u : e->unit;
+    hu = e->hu ? e->hu : lv_s_unit_hir(e->u);
+    e->hu = hu;
+    s = emitx_sema(e);
+    if (!e->sema && s)
+        e->sema = s;
+    if (e->o && !e->model && e->o->cfg) {
+        LayoutModel *m = arena_alloc(a, sizeof *m);
+
+        layout_model_from(e->o->cfg, m);
+        e->model = m;
+    }
+    e->cfg = e->o ? e->o->cfg : e->cfg;
+    e->cc = e->o ? e->o->cc : e->cc;
+    if (!e->mono)
+        e->mono = mono_new(a, e->o);
+    if (e->mono && e->tctx)
+        mono_set_tyctx(e->mono, e->tctx);
+
+    display = display_path_of(e, hu);
+    canon = canon_path_of(hu, display);
+    e->display_path = display;
+    relaxed = hu && hu->fp_mode != FPM_STRICT;
+
+    if (!e->cw_main && e->cw)
+        e->cw_main = e->cw;
+    if (!e->cw_main)
+        e->cw_main = make_writer(e, relaxed);
+    if (!e->cw_main)
+        return false;
+    if (relaxed && !e->strict_cw)
+        e->strict_cw = make_writer(e, false);
+    e->cw_strict = e->strict_cw;
+    if (e->strict_cw) {
+        /* The two files of a relaxed unit are compiled separately; public
+           globals of the unit must have external linkage so an instance in
+           the strict file can reach them. */
+        cw_set_pub_external(e->cw_main, true);
+        cw_set_pub_external(e->strict_cw, true);
+        cw_set_fp_contract(e->cw_main, relaxed);
+        cw_set_fp_contract(e->strict_cw, false);
+    } else if (relaxed) {
+        cw_set_fp_contract(e->cw_main, true);
+    }
+    e->cw = e->cw_main;
+
+    cw_printf(e->cw_main, CW_INCLUDES, "/* Generated by safec. */\n");
+    if (e->strict_cw)
+        cw_printf(e->strict_cw, CW_INCLUDES, "/* Generated by safec. */\n");
+    if (!emit_headers(e))
+        return false;
+    if (e->strict_cw) {
+        Cw *save = e->cw;
+
+        e->cw = e->strict_cw;
+        if (!emit_headers(e))
+            return false;
+        e->cw = save;
+    }
+
+    nb = lv_unit_nbodies(e->u);
+    if (nb) {
+        ents = arena_alloc(a, (size_t)nb * sizeof *ents);
+        memset(ents, 0, (size_t)nb * sizeof *ents);
+        for (i = 0; i < nb; i++) {
+            ents[i].body = lv_unit_body(e->u, i);
+            ents[i].def = find_body_def(hu, ents[i].body);
+        }
+    }
+    reachability(e, ents, nb);
+
+    cap = (size_t)nb + lv_unit_nstatics(e->u) + 8;
+    exps = arena_alloc(a, cap * sizeof *exps);
+    if (exps)
+        memset(exps, 0, cap * sizeof *exps);
+
+    if (!emit_statics(e, exps, cap, &nexp))
+        return false;
+    if (!emit_roots_phase(e, ents, nb, exps, cap, &nexp))
+        return false;
+    if (!emit_instances_phase(e))
+        return false;
+    (void)canon;
+
+    e->cw = e->cw_main;
+    if (out) {
+        size_t k;
+        CExport *pub = NULL;
+
+        if (nexp) {
+            pub = arena_alloc(a, nexp * sizeof *pub);
+            for (k = 0; k < nexp; k++)
+                pub[k] = exps[k].rec;
+        }
+        out->cw = e->cw_main;
+        out->strict_cw = e->strict_cw;
+        out->sum = e->sum;
+        out->exports = pub;
+        out->nexports = nexp;
+    }
+    if (e->failed || e->errors > 0)
+        return false;
+    return true;
+}
+
+int emit_unit_lower(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d,
+                    LowerOut *out) {
+    Emit e;
+
+    if (!o || !u || !a || !out)
+        return 1;
+    memset(&e, 0, sizeof e);
+    memset(out, 0, sizeof *out);
+    e.o = o;
+    e.opts = o;
+    e.u = u;
+    e.unit = u;
+    e.a = a;
+    e.arena = a;
+    e.d = d;
+    e.cfg = o->cfg;
+    e.cc = o->cc;
+    e.sema = o->chk ? o->chk->sema : NULL;
+    e.gen = o->gen;
+    e.mono = NULL;
+    if (o->chk)
+        e.tctx = o->chk->tc;
+    if (e.sema && !e.sema_tc)
+        e.sema_tc = tc_for_sema(e.sema);
+    if (!e.tctx && e.sema_tc)
+        e.tctx = e.sema_tc->tctx;
+    e.tc = e.tctx;
+    if (!emit_unit_run(&e, out))
+        return 1;
+    return 0;
+}

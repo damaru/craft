@@ -1,0 +1,545 @@
+#include "unit_pipe.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "base/codes.h"
+#include "base/srcmap.h"
+#include "check/check.h"
+#include "cmds.h"
+#include "ct/ct.h"
+#include "ct/embed.h"
+#include "ct/value.h"
+#include "driver/ccdrv.h"
+#include "driver/ccerr.h"
+#include "driver/ccinv.h"
+#include "driver/options.h"
+#include "driver/paths.h"
+#include "driver/sumry.h"
+#include "driver/target.h"
+#include "inject.h"
+#include "lower/cwriter.h"
+#include "lower/emit.h"
+#include "lower/emit_int.h"
+#include "lower/lower.h"
+#include "sema/fsutil.h"
+#include "sema/gen_hir.h"
+#include "sema/generics.h"
+#include "sema/interface.h"
+#include "sema/prelude.h"
+#include "sema/resolve.h"
+#include "sema/sema.h"
+#include "sema/tc.h"
+#include "sema/tcfg.h"
+#include "sema/typeck.h"
+#include "sir/sir.h"
+
+/* The lowering entry point is defined by M6c1's lower_api.c.  When that file
+   and the c40 dispatch file are present in the source tree the reference is
+   an ordinary strong one, so the linker pulls the archive member in; while
+   this driver slice is built alone (before those code-2 files land) a weak
+   reference keeps the build linkable and the check-only path still runs. */
+#if defined(__has_include)
+# if __has_include("lower/lower_api.c") && __has_include("lower/emit_c.c")
+#  define SC_HAVE_LOWER_API 1
+# endif
+#endif
+#ifndef SC_HAVE_LOWER_API
+# if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak)) extern int lower_unit(const LowerOpts *o, const SirUnit *u,
+                                            Arena *a, Diags *d, LowerOut *out);
+# endif
+#endif
+
+#define UP_MAX_HOOKS 16
+static UnitPipeFn up_hooks[2][UP_MAX_HOOKS];
+static size_t up_nhooks[2];
+
+void unit_pipe_hook(UnitPipePoint at, UnitPipeFn fn) {
+    int idx;
+
+    if (!fn || (at != UP_AFTER_CHECKS && at != UP_AFTER_LOWER))
+        return;
+    idx = (int)at;
+    if (up_nhooks[idx] >= UP_MAX_HOOKS)
+        return;
+    up_hooks[idx][up_nhooks[idx]++] = fn;
+}
+
+static int run_hooks(UnitPipePoint at, Session *s, const SirUnit *u,
+                     const LowerOut *lo) {
+    size_t i;
+    int idx = (int)at;
+
+    for (i = 0; i < up_nhooks[idx]; i++) {
+        int rc = up_hooks[idx][i](s, u, lo);
+
+        if (rc != 0)
+            return rc;
+    }
+    return 0;
+}
+
+static bool have_errors(const Diags *d) {
+    return d && diags_count(d, SEV_ERROR) > 0;
+}
+
+/* The full check_unit pass needs the SirUnit kept for lowering. */
+static int unit_pipe_check_sir(Session *s, Sema *sema, HirUnit *u,
+                               CheckCx **out_cx, SirUnit *su) {
+    const Options *o = s ? s->opt : NULL;
+    GenCtx *g;
+    CheckCx *cx;
+    Tc *tc;
+
+    typeck_plugin.install(sema);
+    generics_plugin.install(sema);
+    g = gen_ctx(sema);
+    cx = arena_alloc(sema->arena, sizeof *cx);
+    memset(cx, 0, sizeof *cx);
+    cx->s = s;
+    cx->sema = sema;
+    cx->gen = g;
+    tc = tc_for_sema(sema);
+    cx->tc = tc ? tc->tctx : NULL;
+    cx->diags = sema->diags;
+    if (o) {
+        cx->opt.dump_sir = o->dump_sir;
+        cx->opt.explain_drops = o->explain_drops;
+        cx->opt.dump_facts = o->dump_facts;
+    }
+    check_register_gen_hooks(cx);
+    if (g)
+        (void)gen_prepare_unit(g, genh_unit_handle(u));
+    (void)sema_check_unit(sema, u);
+    if (have_errors(sema->diags))
+        return 1;
+    if (stage_generics_unit(sema, u, o ? o->dump_reqs : false,
+                            o ? o->dump_insts : false) > 0)
+        return 1;
+    if (have_errors(sema->diags))
+        return 1;
+    if (check_unit(cx, u, su) > 0)
+        return 1;
+    if (have_errors(sema->diags))
+        return 1;
+    *out_cx = cx;
+    return 0;
+}
+
+static char *unit_stem(Arena *a, const char *path) {
+    const char *base = path ? strrchr(path, '/') : NULL;
+    const char *dot;
+    size_t n;
+
+    base = base ? base + 1 : (path ? path : "unit");
+    dot = strrchr(base, '.');
+    n = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    return arena_strndup(a, base, n);
+}
+
+static bool want_c_output(const Options *o) {
+    if (!o)
+        return false;
+    if (o->emit_c || o->emit_only)
+        return true;
+    if (o->out_dir && *o->out_dir)
+        return true;
+    if (o->build_dir && *o->build_dir)
+        return true;
+    if (o->cmd && strcmp(o->cmd, "build") == 0)
+        return true;
+    return false;
+}
+
+static const char *c_out_dir(const Options *o) {
+    if (o) {
+        if (o->out_dir && *o->out_dir)
+            return o->out_dir;
+        if (o->build_dir && *o->build_dir)
+            return o->build_dir;
+    }
+    return "sc-out";
+}
+
+static int write_cw(Session *s, Cw *w, const char *path) {
+    FILE *f;
+
+    if (!w || !path)
+        return 2;
+    f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        return 2;
+    }
+    cw_write(w, f);
+    if (fclose(f) != 0) {
+        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        return 2;
+    }
+    if (s && s->opt && s->opt->verbose)
+        fprintf(stderr, "safec: C: %s\n", path);
+    return 0;
+}
+
+static const char *cc_program_name(const Options *o) {
+    const char *cc = o && o->cc && *o->cc ? o->cc : NULL;
+
+    if (!cc)
+        cc = getenv("SAFEC_CC");
+    if (!cc || !*cc)
+        cc = getenv("CC");
+    return cc && *cc ? cc : "cc";
+}
+
+static int check_one_c(Session *s, const Cw *w, const char *c_path, int fp_mode,
+                       CcInfo *probed, bool *have_probed) {
+    const Options *o = s ? s->opt : NULL;
+    Sema *sema = NULL;
+    const TargetCfg *cfg = NULL;
+    const CcInfo *cci = NULL;
+    Paths paths;
+    CcInv inv;
+    CcRun r;
+    const LayoutChk *checks = NULL;
+    size_t nchecks = 0, clen;
+    char *obj;
+    int rc = 0, st;
+
+    if (!o || !c_path)
+        return 2;
+    if (!paths_find(o->argv0, &paths)) {
+        fprintf(stderr, "safec: error: --strict-c: cannot locate the toolchain root\n");
+        return 2;
+    }
+    if (have_probed && *have_probed)
+        cci = probed;
+    else {
+        const char *cc = cc_program_name(o);
+
+        memset(probed, 0, sizeof *probed);
+        if (!cc_probe(cc, probed, s ? s->diags : NULL)) {
+            if (s) {
+                (void)srcmap_add(s->map, "<command line>", "", 0);
+                diags_print(s->diags, o->json ? stdout : stderr, o->json);
+            }
+            paths_free(&paths);
+            return 2;
+        }
+        *have_probed = true;
+        cci = probed;
+    }
+    clen = strlen(c_path);
+    obj = xmalloc(clen + 8);
+    memcpy(obj, c_path, clen);
+    memcpy(obj + clen, ".chk.o", 7);
+    memset(&inv, 0, sizeof inv);
+    memset(&r, 0, sizeof r);
+    if (!cc_inv_compile(o, cfg, cci, &paths, c_path, obj, fp_mode, &inv,
+                        s ? s->diags : NULL)) {
+        if (s)
+            diags_print(s->diags, o->json ? stdout : stderr, o->json);
+        free(obj);
+        paths_free(&paths);
+        return 2;
+    }
+    st = cc_run(inv.argv, &r);
+    if (st == -1) {
+        fprintf(stderr, "safec: error: cannot run C compiler '%s'\n",
+                inv.argv && inv.argc ? inv.argv[0] : "cc");
+        rc = 2;
+    } else if (st != 0) {
+        const char *text = (r.err && r.nerr) ? r.err
+                          : (r.out && *r.out ? r.out : "");
+
+        if (w)
+            checks = cw_checks(w, &nchecks);
+        if (s)
+            (void)ccerr_report(s->diags, text, "target", checks, nchecks, c_path);
+        else
+            fputs(text, stderr);
+        rc = 2;
+    }
+    remove(obj);
+    free(obj);
+    free(r.out);
+    free(r.err);
+    cc_inv_free(&inv);
+    paths_free(&paths);
+    (void)sema;
+    return rc;
+}
+
+int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
+    const Options *o = s ? s->opt : NULL;
+    CheckCx *cx = NULL;
+    SirUnit su;
+    LowerOpts lo;
+    LowerOut lo_out;
+    Arena *a;
+    int rc;
+
+    if (out)
+        memset(out, 0, sizeof *out);
+    if (!s || !sema || !u || !out || !o)
+        return 2;
+    if (have_errors(sema->diags))
+        return 1;
+    memset(&su, 0, sizeof su);
+    rc = unit_pipe_check_sir(s, sema, u, &cx, &su);
+    if (rc != 0)
+        return 1;
+    rc = run_hooks(UP_AFTER_CHECKS, s, &su, NULL);
+    if (rc != 0)
+        return rc;
+    if (have_errors(sema->diags))
+        return 1;
+
+    memset(&lo, 0, sizeof lo);
+    lo.cfg = sema->opts.tcfg;
+    lo.cc = sema->opts.cc_info ? (const CcInfo *)sema->opts.cc_info : NULL;
+    lo.line_directives = !o->no_line_directives;
+    lo.test_mode = o->test_mode;
+    lo.bounds_checks = !o->f_disable_boundscheck;
+    lo.restrict_off = o->restrict_mode && strcmp(o->restrict_mode, "off") == 0;
+    lo.display_path = srcmap_path(sema->map, u->file);
+    lo.discharged = NULL;
+    lo.discharged_cx = NULL;
+    lo.gen = gen_ctx(sema);
+    lo.chk = cx;
+    a = s->arena ? s->arena : sema->arena;
+    memset(&lo_out, 0, sizeof lo_out);
+
+#ifndef SC_HAVE_LOWER_API
+    if (!lower_unit) {
+        /* lower_api.c is not in this compiler slice yet: every check above
+           ran, and the C write waits for the merged lowering entry point. */
+        out->lowered = false;
+        out->fp_mode = u->fp_mode;
+        return 0;
+    }
+#endif
+    rc = lower_unit(&lo, &su, a, sema->diags, &lo_out);
+    if (rc != 0) {
+        if (have_errors(sema->diags))
+            return 1;
+        {
+            const char *why = lo_out.cw ? cw_emit_err(lo_out.cw) : "";
+
+            if (why && why[0])
+                fprintf(stderr, "safec: error: %s\n", why);
+            else
+                fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
+                        lo.display_path ? lo.display_path : "<input>");
+        }
+        return 1;
+    }
+    out->cw = lo_out.cw;
+    out->strict_cw = lo_out.strict_cw;
+    out->summary = lo_out.sum;
+    out->exports = lo_out.exports;
+    out->nexports = lo_out.nexports;
+    out->fp_mode = u->fp_mode;
+    out->lowered = true;
+
+    rc = run_hooks(UP_AFTER_LOWER, s, &su, &lo_out);
+    if (rc != 0)
+        return rc;
+    if (have_errors(sema->diags))
+        return 1;
+    if (!want_c_output(o))
+        return 0;
+    {
+        const char *dir = c_out_dir(o);
+        char *stem = unit_stem(s->arena, srcmap_path(sema->map, u->file));
+        char *file = xmalloc(strlen(stem) + 3);
+        char *path;
+        char *spath = NULL;
+        int wr;
+
+        sprintf(file, "%s.c", stem);
+        if (fs_mkdirs(dir) != 0) {
+            fprintf(stderr, "safec: error: cannot create %s\n", dir);
+            free(file);
+            return 2;
+        }
+        path = fs_join(dir, file);
+        wr = write_cw(s, lo_out.cw, path);
+        if (wr == 0 && lo_out.strict_cw) {
+            char *sfile = xmalloc(strlen(stem) + 10);
+
+            sprintf(sfile, "%s.strict.c", stem);
+            spath = fs_join(dir, sfile);
+            free(sfile);
+            wr = write_cw(s, lo_out.strict_cw, spath);
+        }
+        if (wr == 0) {
+            out->c_path = arena_strndup(s->arena, path, strlen(path));
+            if (spath)
+                out->strict_c_path = arena_strndup(s->arena, spath,
+                                                   strlen(spath));
+        }
+        if (wr == 0 && o->strict_c) {
+            CcInfo probed;
+            bool have_probed = false;
+
+            if (out->c_path)
+                wr = check_one_c(s, lo_out.cw, out->c_path, u->fp_mode,
+                                 &probed, &have_probed);
+            if (wr == 0 && out->strict_c_path)
+                wr = check_one_c(s, lo_out.strict_cw, out->strict_c_path,
+                                 FPM_STRICT, &probed, &have_probed);
+            if (have_probed) {
+                free(probed.path);
+                free(probed.name);
+                free(probed.version);
+            }
+        }
+        free(path);
+        free(spath);
+        free(file);
+        if (wr != 0)
+            return wr;
+    }
+    return 0;
+}
+
+static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
+    Inject *inj;
+    size_t i;
+
+    if (!o->ninject)
+        return 0;
+    inj = xcalloc(o->ninject, sizeof *inj);
+    for (i = 0; i < o->ninject; i++) {
+        char err[256];
+
+        if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
+            fprintf(stderr, "safec: error: %s\n", err);
+            for (size_t k = 0; k < i; k++)
+                inject_free(&inj[k]);
+            free(inj);
+            return 2;
+        }
+    }
+    for (i = 0; i < o->ninject; i++) {
+        size_t len = 0;
+
+        (void)srcmap_text(sema->map, u->file, &len);
+        if (inj[i].off > len) {
+            fprintf(stderr,
+                    "safec: error: --inject-diag offset %u is past the end of %s\n",
+                    (unsigned)inj[i].off, o->files[0]);
+            for (size_t k = 0; k < o->ninject; k++)
+                inject_free(&inj[k]);
+            free(inj);
+            return 2;
+        }
+        inject_apply(sema->diags, u->file, &inj[i]);
+    }
+    for (i = 0; i < o->ninject; i++)
+        inject_free(&inj[i]);
+    free(inj);
+    return 0;
+}
+
+int unit_compile(Session *s, FileId root, UnitOut *out) {
+    const Options *o = s ? s->opt : NULL;
+    SemaOpts so;
+    Paths paths;
+    TargetCfg tcfg;
+    CcInfo cci;
+    bool have_cc = false;
+    Sema *sema = NULL;
+    HirUnit *u = NULL;
+    int rc;
+
+    (void)root;
+    if (out)
+        memset(out, 0, sizeof *out);
+    if (!s || !o || !o->nfiles)
+        return 2;
+    if (cmd_target_cfg(o, &tcfg) != 0)
+        return 2;
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
+        return 2;
+    }
+    memset(&cci, 0, sizeof cci);
+    if (o->cc) {
+        if (!cc_probe(o->cc, &cci, s->diags)) {
+            (void)srcmap_add(s->map, "<command line>", "", 0);
+            diags_print(s->diags, o->json ? stdout : stderr, o->json);
+            target_free(&tcfg);
+            return 2;
+        }
+        have_cc = true;
+    }
+    (void)paths_find(o->argv0, &paths);
+    so = (SemaOpts){ 0 };
+    so.json = o->json;
+    so.incdirs = o->incdirs;
+    so.nincdirs = (uint32_t)o->nincdirs;
+    so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
+    so.out_dir = o->sci_dir;
+    so.fuel = o->fuel;
+    so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
+    so.ct_nodes = o->ct_nodes;
+    so.no_rebuild = o->no_rebuild;
+    so.test_mode = o->test_mode;
+    so.trace_io = o->trace_io;
+    so.embed_allow = o->embed_allow;
+    so.nembed_allow = (uint32_t)o->nembed_allow;
+    so.embed_max = o->embed_max;
+    so.tcfg = &tcfg;
+    if (have_cc)
+        so.cc_info = (const struct CcInfo *)(const void *)&cci;
+    sci_m6_register();
+    sema = sema_new(&so);
+    (void)prelude_load(sema);
+    for (LintId id = 0; id < LINT_COUNT; id++)
+        if (o->lint_set[id])
+            diags_set_lint(sema->diags, id, o->lint[id]);
+    u = sema_load_main(sema, o->files[0]);
+    if (!u) {
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+        fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+        sema_free(sema);
+        paths_free(&paths);
+        if (have_cc) {
+            free(cci.path);
+            free(cci.name);
+            free(cci.version);
+        }
+        target_free(&tcfg);
+        return 2;
+    }
+    rc = apply_injects_local(sema, o, u);
+    if (rc == 0) {
+        ct_install(sema);
+        rc = u->ast ? unit_process(sema, u) : 1;
+        if (rc == 0) {
+            for (uint32_t i = 0; i < u->items.n; i++) {
+                HirDef *d = u->items.v[i];
+                const CtVal *v = NULL;
+
+                if (d && d->kind == DK_CONST)
+                    (void)ct_eval_const(sema, d, &v);
+            }
+            rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
+        }
+    }
+    if (rc == 0)
+        rc = unit_pipe_lower(s, sema, u, out);
+    diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+    sema_free(sema);
+    paths_free(&paths);
+    if (have_cc) {
+        free(cci.path);
+        free(cci.name);
+        free(cci.version);
+    }
+    target_free(&tcfg);
+    return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
+}

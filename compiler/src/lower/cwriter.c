@@ -29,6 +29,7 @@ struct Cw {
     bool shared_types;
     Cw *share;                 /* keys shared across a multi-unit build */
     bool hir_units;            /* real HIR unit emission, not a unit-test fixture */
+    bool fp_contract_on;       /* relaxed unit: #pragma STDC FP_CONTRACT ON (Q203) */
     /* Why the last emit_unit stopped. The driver deletes the partial C, so a
        comment inside that file is never seen; the layer that reports the
        failure reads this instead. */
@@ -385,7 +386,8 @@ static void write_sec(Cw *w, FILE *out, CwSec s) {
 void cw_write(Cw *w, FILE *out) {
     int s;
 
-    fputs("#pragma STDC FP_CONTRACT OFF\n", out);
+    fputs(w->fp_contract_on ? "#pragma STDC FP_CONTRACT ON\n"
+                            : "#pragma STDC FP_CONTRACT OFF\n", out);
     for (s = 0; s < CW_NSEC; s++) {
         if (w->shared_types &&
             (s == CW_TYPES_FWD || s == CW_TYPES || s == CW_PROTOS))
@@ -430,6 +432,11 @@ void cw_set_model(Cw *w, const LayoutModel *m) {
 void cw_set_line_directives(Cw *w, bool on) {
     if (w)
         w->line_directives = on;
+}
+
+void cw_set_fp_contract(Cw *w, bool on) {
+    if (w)
+        w->fp_contract_on = on;
 }
 
 const LayoutModel *cw_model(const Cw *w) {
