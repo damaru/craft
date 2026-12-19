@@ -114,7 +114,7 @@ pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize,
         self.pos = 0;
         self.filled = 0;
         const buf_sl: ^[]u8 = ^(*self).buf[0..4096];
-        match rw.Reader.read(^(*self).inner, buf_sl) {
+        match self.inner.read(buf_sl) {
             Err(e) => { return Err(e); }
             Ok(n) => { self.filled = n; }
         }

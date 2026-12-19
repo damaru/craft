@@ -7,11 +7,10 @@ fn Circle.label(self: &Circle) -> str {
     return "circle";
 }
 
-fn bytes(a: [4]u8) -> str {
+fn bytes(a: []u8) -> str {
     return str.from_bytes(a);
 }
 
-fn f() -> str {
-    const c: Circle = Circle{ r: 1.0 };
+fn f(c: &Circle) -> str {
     return c.label();
 }

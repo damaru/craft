@@ -74,7 +74,7 @@ grep -q 'E404' "$D/err" || fail "E404 not reported: $(cat "$D/err")"
 # --- 2: a usage error or an I/O failure of the tool --------------------
 
 expect_rc 2 "unknown option" "$SC" --no-such-option "$OK"
-expect_rc 2 "unimplemented command (link)" "$SC" link "$OK"
+expect_rc 2 "link without an input file" "$SC" link
 expect_rc 2 "check without an input file" "$SC" check
 expect_rc 2 "compile without an input file" "$SC" compile
 expect_rc 2 "no arguments at all" "$SC"

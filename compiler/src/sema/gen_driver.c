@@ -372,6 +372,8 @@ static void prepare_one(GenCtx *g, Unit u, uint32_t *errs) {
     mark_prepared(g, u);
 }
 
+extern const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t);
+
 uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     Sema *s;
     uint32_t errs = 0, i;
@@ -380,6 +382,18 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
         return 0;
     if (unit_prepared(g, u))
         return 0;
+    /* Install ty_ctor_dyn before collecting imported units: collecting a
+       requirement op signature can demand a struct whose field uses
+       `dyn_ref`/`dyn_mut`/`dyn_own`, while SatHost must wait until the
+       tables below are filled. */
+    if (g->tcx && g->tcx->gen && g->tcx->gen->ctor_dyn != ty_ctor_dyn) {
+        TcGenHooks *h = arena_alloc(g->ar, sizeof *h);
+
+        *h = *g->tcx->gen;
+        h->self = g;
+        h->ctor_dyn = ty_ctor_dyn;
+        tc_set_gen_hooks(g->tcx, h);
+    }
     s = collect_sema(g);
     /* Source units other than the one being compiled (the prelude and
        imported units loaded from source) carry their own declarations and

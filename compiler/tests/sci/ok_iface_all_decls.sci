@@ -1,6 +1,6 @@
 (sci 3)
 (@unit
-  (unit "ok_iface_all_decls.sc" (src "b2f8df41a36bd905784b68d9c9dcdcbc3fd6c1ee73539bf0b8735b58445791d9") (provided no) (dynamic no))
+  (unit "ok_iface_all_decls.sc" (src "6d759dbcc8fa9cb67932470ba10970a029cccca59bd5476fd376c5cbdebb105a") (provided no) (dynamic no))
 )
 (@config
   (config (hash "21317997b78723dee9c56202dc95f6a2b26e70d459c8e3ae662fd6b8017ecf7a") (kv "cc" "family=unknown\nmacro=\nversion=unknown\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "host") (test no) (dynamic no))
@@ -12,10 +12,10 @@
   (const pub ANSWER (ty (prim i32)) (init 42))
   (var pub counter (ty (prim u64)) (init 0))
   (struct pub Point (pragmas) (generics) (field pub x (ty (prim i32))) (field pub y (ty (prim i32))))
-  (enum pub Mode (underlying (prim u8)) (pragmas) (generics) (variant Idle (payload) (expr 0)) (variant Run (payload) (expr 1)) (variant Sleep (payload) (expr 3)))
+  (enum pub Mode (underlying (prim u8)) (pragmas) (generics) (variant Idle (payload) (value 0)) (variant Run (payload) (value 1)) (variant Sleep (payload) (value 3)))
   (fn pub add (generics) (params (param a (prim i32)) (param b (prim i32))) (ret (prim i32)) (flags))
   (fn pub ident (generics) (params (tparam T) (param x (name "ok_iface_all_decls.sc" T))) (ret (name "ok_iface_all_decls.sc" T)) (flags))
-  (fn pub many (generics) (params (cparam N (prim usize)) (param x (prim i32) var) (param y _)) (ret (prim i32)) (flags))
+  (fn pub many (generics) (params (cparam N (prim usize)) (param x (prim i32) var) (param y (prim i32))) (ret (prim i32)) (flags))
   (method pub origin (self (ref "ok_iface_all_decls.sc" Point)) (generics) (params) (ret (name "ok_iface_all_decls.sc" Point)) (flags))
   (fn pub raw (generics) (params (param p (ctor ptr (prim u8)))) (ret (prim void)) (flags unsafe))
 )
@@ -29,4 +29,10 @@
   (cexport many fn "sc_U18ok_iface_all_declsU2scF4many" pub)
   (cexport origin method "sc_U18ok_iface_all_declsU2scM6origin" pub)
   (cexport raw fn "sc_U18ok_iface_all_declsU2scF3raw" pub)
+)
+(@inline
+  (fn "ok_iface_all_decls.sc" add (body (block (stmts (return (binary 1 (local (local a)) (local (local b))))) (tail _))))
+  (fn "ok_iface_all_decls.sc" ident (body (block (stmts (return (local (local x)))) (tail _))))
+  (fn "ok_iface_all_decls.sc" many (body (block (stmts (return (local (local x)))) (tail _))))
+  (method "ok_iface_all_decls.sc" origin (self Point) (body (block (stmts (return (structlit (def (ref "ok_iface_all_decls.sc" Point)) (field x (int 0 0 0 _)) (field y (int 0 0 0 _))))) (tail _))))
 )

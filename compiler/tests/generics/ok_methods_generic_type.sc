@@ -2,7 +2,7 @@
 // `Box(i32)` parameter (spec/generics.md §1).
 struct Box(T: type) { v: T }
 
-fn Box(T: type).get(self: ref(Box(T))) -> T {
+fn Box(T: type).get(self: ref(Box(T))) -> T where Copy(T) {
     return self.v;
 }
 

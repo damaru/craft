@@ -8,7 +8,7 @@ fn counter_next(self: mut(Counter)) -> Option(i32) {
 }
 satisfy Iterator(Counter, i32) { const next = counter_next; }
 
-fn nextv(I: type, T: type, it: I) -> Option(T) where Iterator(I, T) {
+fn nextv(I: type, T: type, var it: I) -> Option(T) where Iterator(I, T) {
     return it.next();
 }
 

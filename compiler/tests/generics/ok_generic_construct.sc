@@ -6,7 +6,7 @@ struct Box(T: type) { v: T }
 struct Pair(A: type, B: type) { a: A, b: B }
 
 fn wrap(T: type, x: T) -> Box(T) { return Box { v: x }; }
-fn unwrap(T: type, b: Box(T)) -> T { return b.v; }
+fn unwrap(T: type, b: Box(T)) -> T where Copy(T) { return b.v; }
 
 fn main() -> i32 {
     const b: Box(i32) = Box { v: 3 };

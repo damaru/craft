@@ -146,38 +146,22 @@ satisfy rw.Writer(CountWriter) {
     const flush = CountWriter.flush;
 }
 
-// TODO(M4c): Replace manual 2-pointer fat pointer + Held(a, u8) with
-// `sink: dyn_mut(a, rw.Writer)` once dyn_mut is implemented in ty_elab.c.
 pub struct Formatter(a: lifetime) {
-    sink_ptr: ptr void,
-    write_fn: (ptr void, []u8) -> Result(usize, rw.IoErr),
+    sink: dyn_mut(a, rw.Writer),
     cur_spec: FmtSpec,
     count: usize,
-    _hold: Held(a, u8),
 }
 
 pub requirement Format(T: type) {
     fn format(a: lifetime, self: &T, f: ^Formatter(a)) -> Result(void, FmtErr);
 }
 
-fn writer_thunk(W: type, p: ptr void, b: []u8) -> Result(usize, rw.IoErr) where rw.Writer(W) {
-    unsafe {
-        const w: ptr W = (p as ptr W);
-        return rw.Writer.write(^*w, b);
-    }
-}
-
 pub fn Formatter(a: lifetime).new(W: type, w: mut(a, W)) -> Formatter(a) where rw.Writer(W) {
-    unsafe {
-        const p: ptr void = ((w as ptr W) as ptr void);
-        return Formatter {
-            sink_ptr: p,
-            write_fn: writer_thunk,
-            cur_spec: FmtSpec.new(),
-            count: 0,
-            _hold: Held {},
-        };
-    }
+    return Formatter {
+        sink: w,
+        cur_spec: FmtSpec.new(),
+        count: 0,
+    };
 }
 
 pub fn Formatter(a: lifetime).spec(self: &Formatter(a)) -> FmtSpec {
@@ -194,9 +178,8 @@ pub fn Formatter(a: lifetime).written(self: &Formatter(a)) -> usize {
 
 pub fn Formatter(a: lifetime).write_bytes(self: ^Formatter(a), b: []u8) -> Result(void, FmtErr) {
     var off: usize = 0;
-    const wf = self.write_fn;
     while off < b.len {
-        match wf(self.sink_ptr, b[off..b.len]) {
+        match self.sink.write(b[off..b.len]) {
             Ok(n) => {
                 if n == 0 {
                     return Err(FmtErr.Full);
@@ -479,31 +462,21 @@ satisfy Format(f32) { const format = fmt_f32; }
 // ---- Top-level formatting entry points ----
 
 pub fn write(T: type, W: type, w: ^W, v: &T) -> Result(void, FmtErr) where Format(T), rw.Writer(W) {
-    unsafe {
-        const p: ptr void = ((w as ptr W) as ptr void);
-        var fm: Formatter(_) = Formatter {
-            sink_ptr: p,
-            write_fn: writer_thunk,
-            cur_spec: FmtSpec.new(),
-            count: 0,
-            _hold: Held {},
-        };
-        return fm.put(v);
-    }
+    var fm: Formatter(_) = Formatter {
+        sink: w,
+        cur_spec: FmtSpec.new(),
+        count: 0,
+    };
+    return fm.put(v);
 }
 
 pub fn write_with(T: type, W: type, w: ^W, v: &T, spec: FmtSpec) -> Result(void, FmtErr) where Format(T), rw.Writer(W) {
-    unsafe {
-        const p: ptr void = ((w as ptr W) as ptr void);
-        var fm: Formatter(_) = Formatter {
-            sink_ptr: p,
-            write_fn: writer_thunk,
-            cur_spec: spec,
-            count: 0,
-            _hold: Held {},
-        };
-        return fm.put(v);
-    }
+    var fm: Formatter(_) = Formatter {
+        sink: w,
+        cur_spec: spec,
+        count: 0,
+    };
+    return fm.put(v);
 }
 
 // TODO(M7-RULES): Revisit in M7: ensures(Ok(n) => n <= buf.len)

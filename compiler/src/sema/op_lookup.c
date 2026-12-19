@@ -5,6 +5,9 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "sema/hir_core.h"
+
+extern bool tc_is_place(const HirExpr *e);
 
 /* M4b B09: the `param_use` hook M3's TcGenHooks exposes for an operand of
    abstract type (Requirement 21, language §9.8, rules.md H.5, generics.md §4).
@@ -486,6 +489,58 @@ static bool qualified_op(GenCtx *g, HirExpr *e, ReqId *rid, Sym *opname) {
 
 /* ---- per-kind entries ---- */
 
+/* Determine the receiver passing mode of a matched requirement operation.
+   Prefer the elaborated operation signature when present so imported
+   requirements and `self: ^T`/`&T` forms agree with source `self: mut(T)`. */
+static SelfMode op_self_mode(const OpHit *h) {
+    if (!h || !h->op)
+        return SELF_NONE;
+    if (h->op->self == SELF_REF || h->op->self == SELF_MUT ||
+        h->op->self == SELF_OWN)
+        return h->op->self;
+    if (h->op->sig) {
+        const Type *sig = ty_prune(h->op->sig);
+
+        if (sig && sig->kind == TY_FN && sig->n > 0 && sig->kids && sig->kids[0]) {
+            const Type *p0 = ty_prune(sig->kids[0]);
+
+            if (p0 && p0->kind == TY_REF)
+                return SELF_REF;
+            if (p0 && p0->kind == TY_MUT)
+                return SELF_MUT;
+            if (p0 && p0->kind == TY_OWN)
+                return SELF_OWN;
+        }
+    }
+    return h->op->self;
+}
+
+/* Auto-borrow a TY_PARAM method receiver (`x.m(...)`) when the matched
+   requirement operation takes `self: ref(T)` or `self: mut(T)`. */
+static void autoborrow_param_recv(GenCtx *g, Tc *tc, HirExpr *e, const OpHit *h) {
+    HirExpr *recv_e, *br;
+    const Type *rt;
+    SelfMode sm;
+    bool excl;
+
+    if (!g || !g->tc || !tc || !tc->sema || !e || e->kind != HX_CALL ||
+        !e->a || e->a->kind != HX_MEMBER || !e->a->a)
+        return;
+    recv_e = e->a->a;
+    rt = ty_prune(recv_e->ty);
+    if (!rt || rt->kind != TY_PARAM)
+        return;
+    sm = op_self_mode(h);
+    if (sm != SELF_REF && sm != SELF_MUT)
+        return;
+    excl = (sm == SELF_MUT);
+    br = hir_mk_borrow(tc->sema, recv_e->pos, excl, recv_e,
+                       !tc_is_place(recv_e), BO_RECV);
+    br->ty = excl ? ty_mut(g->tc, region_elided(g->tc), rt)
+                  : ty_ref(g->tc, region_elided(g->tc), rt);
+    e->a->a = br;
+}
+
 static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
                               const Type *param, const Type *recv) {
     char what[160];
@@ -496,7 +551,6 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
     const Type *r;
     const char *ns;
 
-    (void)tc;
     if (qualified_op(g, e, &qreq, &qname)) {
         if (!hit_in_req(g, env, param, qreq, qname, &one)) {
             const Req *qr = req_get(g, qreq);
@@ -530,8 +584,10 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
         return ty_err(g->tc);
     }
     r = hit_result(g, env, &hits[0], param);
-    if (r)
+    if (r) {
+        autoborrow_param_recv(g, tc, e, &hits[0]);
         return r;
+    }
     gen_e512(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, what);
     return ty_err(g->tc);
 }

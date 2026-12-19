@@ -311,6 +311,16 @@ static void agg_logic_into(Bld *b, const HirExpr *e, SirPlace dest,
     bld_set_cur(b, b_join);
 }
 
+static bool agg_binop_borrows(uint8_t op) {
+    switch (op) {
+    case BIN_ADD: case BIN_SUB: case BIN_MUL: case BIN_DIV: case BIN_REM:
+    case BIN_EQ: case BIN_NE: case BIN_LT: case BIN_LE: case BIN_GT: case BIN_GE:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void agg_binary(Bld *b, const HirExpr *e, SirPlace *dst) {
     SirOperand *ops;
     SirPlace place;
@@ -329,6 +339,15 @@ static void agg_binary(Bld *b, const HirExpr *e, SirPlace *dst) {
     ops = agg_ops(b, 2);
     ops[0] = bld_operand(b, e->a);
     ops[1] = bld_operand(b, e->b);
+    /* Q140 / prelude/reqs.sc: arithmetic and comparison requirements on a
+       TY_PARAM take ref(T) operands, so they read rather than move. */
+    if (agg_binop_borrows((uint8_t)e->op) && b->tv && b->tv->kind) {
+        for (uint32_t i = 0; i < 2; i++) {
+            if (ops[i].kind == SO_MOVE && ops[i].flags == 0 && ops[i].ty &&
+                b->tv->kind(b->tv->cx, ops[i].ty) == STK_PARAM)
+                ops[i].kind = SO_COPY;
+        }
+    }
     place = agg_dst(b, e, dst);
     memset(&rv, 0, sizeof rv);
     rv.kind = RV_BINARY;

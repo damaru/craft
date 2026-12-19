@@ -15,7 +15,7 @@ pub fn add(a: i32, b: i32) -> i32 { return a + b; }
 
 pub fn ident(T: type, x: T) -> T { return x; }
 
-pub fn many(const N: usize, var x: i32, y) -> i32 { return x; }
+pub fn many(const N: usize, var x: i32, y: i32) -> i32 { return x; }
 
 pub fn Point.origin() -> Point { return Point { x: 0, y: 0 }; }
 
