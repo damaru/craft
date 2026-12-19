@@ -49,4 +49,37 @@ float sc_math_powf(float x, float y);
 float sc_math_cbrtf(float x);
 float sc_math_hypotf(float x, float y);
 
+/* Exact IEEE 754 operations (spec/bindings.md §5.2, libsc_math_exact.a). */
+double sc_math_sqrt(double x);
+double sc_math_fabs(double x);
+double sc_math_copysign(double x, double y);
+double sc_math_floor(double x);
+double sc_math_ceil(double x);
+double sc_math_trunc(double x);
+double sc_math_round(double x);
+double sc_math_round_even(double x);
+double sc_math_fmod(double x, double y);
+double sc_math_fmin(double x, double y);
+double sc_math_fmax(double x, double y);
+double sc_math_fma(double x, double y, double z);
+double sc_math_ldexp(double x, int exp);
+double sc_math_frexp(double x, int *exp);
+double sc_math_modf(double x, double *iptr);
+
+float sc_math_sqrtf(float x);
+float sc_math_fabsf(float x);
+float sc_math_copysignf(float x, float y);
+float sc_math_floorf(float x);
+float sc_math_ceilf(float x);
+float sc_math_truncf(float x);
+float sc_math_roundf(float x);
+float sc_math_round_evenf(float x);
+float sc_math_fmodf(float x, float y);
+float sc_math_fminf(float x, float y);
+float sc_math_fmaxf(float x, float y);
+float sc_math_fmaf(float x, float y, float z);
+float sc_math_ldexpf(float x, int exp);
+float sc_math_frexpf(float x, int *exp);
+float sc_math_modff(float x, float *iptr);
+
 #endif
