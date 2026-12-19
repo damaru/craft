@@ -517,6 +517,11 @@ int cmd_build(Session *s) {
     }
 
     bopt = *o;
+    /* `build` writes objects into the `build/` default; the internal link
+       step must look there too (link alone defaults to `sc-out/`). */
+    if (!(bopt.out_dir && *bopt.out_dir) &&
+        !(bopt.build_dir && *bopt.build_dir))
+        bopt.build_dir = "build";
     memset(&cci, 0, sizeof cci);
     if (!o->emit_c && !o->emit_only) {
         bopt.cc = build_cc(o);

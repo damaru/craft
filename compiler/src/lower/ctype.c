@@ -168,6 +168,7 @@ static char *prim_ctype(Cw *w, PrimKind p) {
     case P_C_SSIZE: {
         const CInt *ci = cint_get(model_of(w), IK_C_SSIZE);
 
+        cw_include(w, "sys/types.h", true);
         return s_dup(w, ci ? ci->ctype : "ptrdiff_t");
     }
     case P_F32: return s_dup(w, "float");

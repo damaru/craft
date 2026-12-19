@@ -20,6 +20,7 @@ typedef struct CincUse { Sym name; const char *hdr; bool macro; } CincUse;
    reports from; `res` keeps the translation result for the record. */
 typedef struct CincXlate {
     const char *name; bool quoted; const char *real;
+    bool translated;
     HirDefs defs; HirDefs skipped;
     CincUse *untr; uint32_t nuntr;
     CincResult res;

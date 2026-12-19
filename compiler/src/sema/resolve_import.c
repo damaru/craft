@@ -8,6 +8,7 @@
 #include "sema.h"
 #include "ast_view.h"
 #include "cinclude.h"
+#include "lower/cinc_headers.h"
 #include "cinclude_int.h"
 #include "fsutil.h"
 #include "scope.h"
@@ -178,7 +179,9 @@ static void cdefs_push(Sema *s, HirDefs *ds, HirDef *d) {
    needs: the declarations an unqualified `cinclude` brings into scope, the
    prelude-name skips (Q86) a qualified `use c = cinclude(...)` reaches, and
    the names the translator refused (Q67).  A header no SafeC root holds is
-   answered by the compiler-provided C99 table and is not translated. */
+   answered by the compiler-provided C99 table (Q73) when the table lists it;
+   any other system header is translated through the C compiler's own search
+   (Q65 source 1, Q67), except limits.h whose macros are probed too. */
 static CincXlate *cinc_xlate(Sema *s, HirUnit *u, const char *header, bool quoted, Pos at) {
     CincXlate *grown, *x;
     char *real;
@@ -196,10 +199,11 @@ static CincXlate *cinc_xlate(Sema *s, HirUnit *u, const char *header, bool quote
     x->name = arena_strndup(s->arena, header, strlen(header));
     x->quoted = quoted;
     real = cinc_locate(s, u, header, quoted);
-    if (real || strcmp(header, "limits.h") == 0) {
+    if (real || strcmp(header, "limits.h") == 0 || !cinc_header_supported(s, header)) {
         CIncUntrSet untr;
         bool use_quoted = real ? quoted : false;
 
+        x->translated = true;
         if (real)
             x->real = arena_strndup(s->arena, real, strlen(real));
         memset(&untr, 0, sizeof untr);
@@ -248,7 +252,7 @@ static Module *cinc_module(Sema *s, CincXlate *x) {
 
     if (x->mod)
         return x->mod;
-    if (!x->real && x->defs.n == 0 && x->skipped.n == 0 && x->nuntr == 0) {
+    if (!x->translated && x->defs.n == 0 && x->skipped.n == 0 && x->nuntr == 0) {
         x->mod = cinclude_module(s, x->name);
         if (x->mod)
             x->mod->cinx = x;
@@ -299,7 +303,7 @@ static void cinc_declare(Sema *s, HirUnit *u, CincXlate *x, Pos at) {
 
         if (!d || !d->name)
             continue;
-        if (x->real)
+        if (x->translated)
             d->unit = u;                    /* the translated def belongs to this unit */
         clash = scope_declare(u->scope, d);
         if (clash && clash != d)
@@ -317,7 +321,7 @@ static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,
     char *ud = src ? fs_dirname(src) : NULL;
 
     memset(&tab, 0, sizeof tab);
-    if (!x->real)
+    if (!x->translated)
         (void)cinclude_macro_hash(s, &s->opts, tab.macro_hash, &tab.cc_id);
     grown = arena_alloc(s->arena, (u->ncincs + 1) * sizeof *grown);
     if (u->ncincs)
@@ -325,7 +329,7 @@ static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,
     u->cincs = grown;
     rec = &grown[u->ncincs++];
     cinclude_fill_rec(s, &s->opts, ud, x->real, header, quoted,
-                      x->real ? &x->res : &tab, rec);
+                      x->translated ? &x->res : &tab, rec);
     free(ud);
     if (alias)
         return modules_import(s, u, cinc_module(s, x), alias, true, at);

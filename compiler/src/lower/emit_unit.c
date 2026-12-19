@@ -123,8 +123,6 @@ static bool is_main_def(const Emit *e, const HirDef *d) {
 static bool def_external(const Emit *e, const HirDef *d) {
     if (!d)
         return false;
-    if (lv_fn_needs_mono(d) || lv_def_is_generic(d))
-        return false;
     if (lv_fn_needs_mono(d))
         return false;
     if (lv_def_flags(d) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN))
@@ -137,7 +135,7 @@ static bool def_external(const Emit *e, const HirDef *d) {
 static bool body_generic(const HirDef *d, const SirBody *b) {
     if (b && (lv_body_flags(b) & BODY_GENERIC))
         return true;
-    if (d && (lv_def_is_generic(d) || lv_fn_needs_mono(d)))
+    if (d && lv_fn_needs_mono(d))
         return true;
     return false;
 }

@@ -88,6 +88,21 @@ static const char *hv_name(Emit *e, const HirExpr *hx) {
     return NULL;
 }
 
+/* Auto-dereference for the HIR fallback's member access: a `ref`, `mut`,
+   `own` or `gc` base is a C pointer, so its field is reached with `->`. */
+static bool hv_field_derefs(const Type *t) {
+    while (t) {
+        t = ty_prune(t);
+        if (t && t->kind == TY_CONST) {
+            t = t->elem;
+            continue;
+        }
+        break;
+    }
+    return t && (t->kind == TY_REF || t->kind == TY_MUT ||
+                 t->kind == TY_OWN || t->kind == TY_GC);
+}
+
 static const char *hv_expr(Emit *e, const HirExpr *hx) {
     uint32_t k;
 
@@ -104,7 +119,9 @@ static const char *hv_expr(Emit *e, const HirExpr *hx) {
     case HK_COERCE:
         return hv_expr(e, lv_expr_co_operand(hx));
     case HX_MEMBER: {
-        const char *b = hv_expr(e, lv_expr_a(hx));
+        const HirExpr *hxb = lv_expr_a(hx);
+        const char *b = hv_expr(e, hxb);
+        const Type *bt = hxb ? em_ty(e, lv_expr_type(hxb)) : NULL;
         Sym s = lv_expr_name(hx);
         const HirDef *d = lv_expr_def(hx);
         TyCtx *tc = tc_of(e);
@@ -117,6 +134,8 @@ static const char *hv_expr(Emit *e, const HirExpr *hx) {
                              tyctx_sym_str(tc, lv_def_name(d)), e->hdr);
         if (!b || !nm)
             return NULL;
+        if (hv_field_derefs(bt))
+            return em_fmt(e, "((%s)->%s)", b, nm);
         return em_fmt(e, "((%s).%s)", b, nm);
     }
     case HX_INDEX:

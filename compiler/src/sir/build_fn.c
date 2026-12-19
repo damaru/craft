@@ -73,19 +73,25 @@ static bool fn_buildable(const HirDef *fn) {
 }
 
 /* A generic function is lowered once with abstract types
- * (spec/language.md §9.8): a type/const/lifetime parameter may appear in
+ * (spec/language.md §9.8): a type/const parameter may appear in
  * `as.fn.gen.params` (a type head's parameters) or among `as.fn.params`
- * (the function's own list; M2 keeps both there for methods). */
+ * (the function's own list; M2 keeps both there for methods).  A lifetime
+ * parameter is erased in C, so it alone does not make the function generic
+ * (`fn filled(a: lifetime, ...)` is an ordinary function). */
 static bool fn_is_generic(const HirDef *fn) {
     uint32_t i;
 
-    if (fn->as.fn.gen.params.n)
-        return true;
+    for (i = 0; i < fn->as.fn.gen.params.n; i++) {
+        const HirDef *p = fn->as.fn.gen.params.v[i];
+
+        if (p && p->kind != DK_LPARAM)
+            return true;
+    }
     for (i = 0; i < fn->as.fn.params.n; i++) {
         const HirDef *p = fn->as.fn.params.v[i];
         DefKind k = p ? p->kind : DK_NONE;
 
-        if (k == DK_TPARAM || k == DK_CPARAM || k == DK_LPARAM)
+        if (k == DK_TPARAM || k == DK_CPARAM)
             return true;
     }
     return false;
