@@ -602,11 +602,23 @@ bool emit_unit_run(Emit *e, LowerOut *out) {
 int emit_unit_lower(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d,
                     LowerOut *out) {
     Emit e;
+    TargetCfg hostcfg;
+    const TargetCfg *cfg;
+    LayoutModel *model;
 
     if (!o || !u || !a || !out)
         return 1;
     memset(&e, 0, sizeof e);
     memset(out, 0, sizeof *out);
+    cfg = o->cfg;
+    if (!cfg) {
+        tcfg_host(&hostcfg);
+        cfg = &hostcfg;
+    }
+    model = arena_alloc(a, sizeof *model);
+    if (!model)
+        return 1;
+    layout_model_from(cfg, model);
     e.o = o;
     e.opts = o;
     e.u = u;
@@ -614,8 +626,12 @@ int emit_unit_lower(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d,
     e.a = a;
     e.arena = a;
     e.d = d;
-    e.cfg = o->cfg;
+    e.cfg = cfg;
     e.cc = o->cc;
+    e.chk = o->chk;
+    e.discharged = o->discharged;
+    e.discharged_cx = o->discharged_cx;
+    e.model = model;
     e.sema = o->chk ? o->chk->sema : NULL;
     e.gen = o->gen;
     e.mono = NULL;
@@ -627,6 +643,8 @@ int emit_unit_lower(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d,
         e.tctx = e.sema_tc->tctx;
     e.tc = e.tctx;
     if (!emit_unit_run(&e, out))
+        return 1;
+    if (d && diags_count(d, SEV_ERROR) > 0)
         return 1;
     return 0;
 }

@@ -272,13 +272,21 @@ static const char *float_const(Emit *e, uint64_t bits, bool is_f32) {
     return cfloat_lit(e->cw, d, false);
 }
 
+static const char *zero_const(Emit *e, const Type *ty);
+
 static const char *string_const(Emit *e, const uint8_t *p, size_t n, const Type *ty) {
-    const char *lit = cstr_bytes(e->cw, p, n);
+    const char *lit;
     const Type *t = ty ? ty_prune(ty) : NULL;
     const char *ct = t ? ctype_of(e->cw, t) : NULL;
     const char *ptr_ty = "const uint8_t *";
     const char *elem = NULL;
 
+    /* An aggregate-query result (meta.fields_of/variants_of/params_of) has
+       no run-time element values: the materialiser keeps a typed [N]Elem
+       node with a NULL byte payload; only its length is meaningful. */
+    if (!p && n)
+        return zero_const(e, ty);
+    lit = cstr_bytes(e->cw, p, n);
     if (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT) && t->elem) {
         elem = ctype_of(e->cw, t->elem);
         if (elem)

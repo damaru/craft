@@ -13,26 +13,6 @@
 #include "sir/sir.h"
 #include "tyfix.h"
 
-/* Stubs for the M6c2 and c40 symbols the emitter module references but the
-   minimal body used here never needs. */
-void emit_drop(Emit *e, Type *t, const char *place) {
-    (void)e;
-    (void)t;
-    (void)place;
-}
-bool emit_rv_closure(Emit *e, const SirPlace *d, const SirRvalue *rv) {
-    (void)e;
-    (void)d;
-    (void)rv;
-    return false;
-}
-bool emit_rv_other(Emit *e, const SirPlace *d, const SirRvalue *rv) {
-    (void)e;
-    (void)d;
-    (void)rv;
-    return false;
-}
-
 static char *render(Cw *w) {
     char *buf = NULL;
     size_t len = 0;
