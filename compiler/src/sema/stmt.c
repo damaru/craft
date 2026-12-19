@@ -452,6 +452,20 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return NULL;
 
     switch (st->kind) {
+    case HS_ITEM:
+        if (st->def) {
+            switch (st->def->kind) {
+            case DK_STRUCT: (void)tc_item_struct(tc, st->def); break;
+            case DK_UNION:  (void)tc_item_union(tc, st->def); break;
+            case DK_ENUM:   (void)tc_item_enum(tc, st->def); break;
+            case DK_ALIAS:  (void)tc_item_alias(tc, st->def); break;
+            case DK_CONST:  (void)tc_item_const(tc, st->def); break;
+            case DK_VAR:    (void)tc_item_var(tc, st->def); break;
+            default:
+                break;
+            }
+        }
+        return void_ty(tc);
     case HS_EXPR:
         if (st->e)
             (void)check_expr(tc, st->e, NULL);

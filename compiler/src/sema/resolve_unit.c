@@ -84,13 +84,17 @@ static bool hidden_nameable(DefKind k) {
     }
 }
 
-static void hidden_push(Sema *s, HirDefs *ds, HirDef *d) {
-    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+static void hidden_push(Sema *s, HirDefs *ds, uint32_t *cap, HirDef *d) {
+    if (ds->n == *cap) {
+        uint32_t ncap = *cap ? *cap * 2 : 16;
+        HirDef **v = arena_alloc(s->arena, (size_t)ncap * sizeof *v);
 
-    if (ds->n)
-        memcpy(v, ds->v, ds->n * sizeof *v);
-    v[ds->n++] = d;
-    ds->v = v;
+        if (ds->n)
+            memcpy(v, ds->v, (size_t)ds->n * sizeof *v);
+        ds->v = v;
+        *cap = ncap;
+    }
+    ds->v[ds->n++] = d;
 }
 
 int unit_process(Sema *s, HirUnit *u) {
@@ -126,17 +130,22 @@ int unit_process(Sema *s, HirUnit *u) {
             exp->ctclosure = (HirDefs){ NULL, 0 };
             u->mod->exp = exp;
         }
-        for (uint32_t i = 0; i < u->items.n; i++) {
-            HirDef *d = u->items.v[i];
+        {
+            uint32_t uh_cap = u->hidden.n;
+            uint32_t eh_cap = exp->hidden.n;
 
-            if (!d || !d->name)
-                continue;
-            scope_declare(exp->defscope, d);
-            if (d->flags & DF_PUB)
-                scope_declare(exp->pub, d);
-            else if (hidden_nameable(d->kind)) {
-                hidden_push(s, &u->hidden, d);
-                hidden_push(s, &exp->hidden, d);
+            for (uint32_t i = 0; i < u->items.n; i++) {
+                HirDef *d = u->items.v[i];
+
+                if (!d || !d->name)
+                    continue;
+                scope_declare(exp->defscope, d);
+                if (d->flags & DF_PUB)
+                    scope_declare(exp->pub, d);
+                else if (hidden_nameable(d->kind)) {
+                    hidden_push(s, &u->hidden, &uh_cap, d);
+                    hidden_push(s, &exp->hidden, &eh_cap, d);
+                }
             }
         }
     }

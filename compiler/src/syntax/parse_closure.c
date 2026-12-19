@@ -138,9 +138,39 @@ const Node *p_paren(Parser *p) {
     const Token *t = p_peek(p);
     NodeBuf elems = { 0 };
     Node *n;
+    uint32_t peeled = 0;
 
     if (p_closure_ahead(p))
         return p_closure_at(p);
+
+    /* Iteratively unwrap redundant outer grouping parens `(((...)))` so
+       arbitrarily deep parenthesized expressions (e.g. 10,000 levels) do not
+       overflow the C stack or hit p->depth. */
+    while (p->close && p->i + 1 < p->n &&
+           p_at(p, P_LPAREN) &&
+           p->t[p->i + 1].kind == TK_PUNCT && p->t[p->i + 1].id == P_LPAREN) {
+        uint32_t c_outer = p->close[p->i];
+        uint32_t c_inner = p->close[p->i + 1];
+
+        if (c_outer == UINT32_MAX || c_inner == UINT32_MAX ||
+            c_outer != c_inner + 1)
+            break;
+        if (c_outer + 1 < p->n && p->t[c_outer + 1].kind == TK_PUNCT &&
+            p->t[c_outer + 1].id == P_FATARROW)
+            break;
+        p_take(p);
+        peeled++;
+    }
+
+    if (peeled && p_closure_ahead(p)) {
+        Node *e = (Node *)p_closure_at(p);
+
+        while (peeled--)
+            p_expect(p, P_RPAREN);
+        e->flags |= NF_PAREN;
+        return e;
+    }
+
     bool trailing = false;
 
     p_expect(p, P_LPAREN);
@@ -162,6 +192,8 @@ const Node *p_paren(Parser *p) {
                 break;
         }
     p_expect(p, P_RPAREN);
+    while (peeled--)
+        p_expect(p, P_RPAREN);
     if (elems.n == 1 && trailing)
         p_fail(p, E_111, t, "a tuple needs two or more elements");
     if (elems.n == 1) {
