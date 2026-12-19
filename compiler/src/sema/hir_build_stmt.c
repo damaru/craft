@@ -248,18 +248,18 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->e = NULL;
         return st;
     case NK_LABEL: {
-        /* `outer: while c { }` -- the label names a following statement.
-           It used to be dropped (then = NULL), so the body was never typed. */
-        HirScope *inner = scope_new(s, sc, 3);
+        /* `outer: while c { }` or `lbl: var x = 1;` -- the label names a
+           following statement.  A labeled declaration remains in the enclosing
+           block's scope, so do not wrap it in a throwaway child scope. */
         HirBlock *b = arena_alloc(s->arena, sizeof *b);
 
         st = mk(s, HS_LABEL, n);
         st->def = hdef_new(s, DK_LABEL, n->name, node_pos(n), sc->unit);
         scope_declare(sc, st->def);
-        b->scope = inner;
+        b->scope = sc;
         b->pos = node_pos(n);
         if (n->a) {
-            HirStmt *body = hir_stmt(s, inner, n->a);
+            HirStmt *body = hir_stmt(s, sc, n->a);
 
             if (body) {
                 b->stmts.v = arena_alloc(s->arena, sizeof *b->stmts.v);
