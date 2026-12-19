@@ -228,13 +228,15 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
     if (init_obj)
         input_push(in, dup_str(init_obj));
 
-    /* Archives in link order: thread, GC, OS, math, trap, platform, mem. */
+    /* Archives in link order: thread, dyn, GC, OS, math, trap, platform, mem.
+       libsc_dyn.a calls sc_gc_alloc so it precedes libsc_gc_boehm.a. */
     if (set && set->thread) {
         const char *tn = set->thread_name && *set->thread_name
                              ? base_name(set->thread_name) : "single";
 
         add_archive(in, paths, "thread", tn);
     }
+    add_archive(in, paths, "dyn", NULL);
     if (set && set->gc) {
         const char *g = cfg ? cfg->binding_path[0] : NULL;
         const char *gn = g && *g ? base_name(g) : "boehm";
@@ -253,9 +255,8 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
     if (set && set->math)
         add_math_archives(in, paths, cfg);
 
-    /* The trap archive is always on the line: an archive pulls in only the
-       members the program references, so a program without a trap site
-       links nothing from it. */
+    /* The trap archive is always on the line: static archives pull in only
+       referenced members, so programs without traps link nothing. */
     add_archive(in, paths, "trap", NULL);
     if (cfg && cfg->hosted)
         add_archive(in, paths, "platform", NULL);

@@ -1,4 +1,4 @@
-// q: Q76
+// q: Q76 Q7
 // §10.6 / Q76: elision gives one borrow parameter's result its lifetime, and
 // a method receiver `self: ref(T)` / `self: mut(T)` supplies the result
 // lifetime when the elided result has no other source.

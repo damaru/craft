@@ -63,3 +63,7 @@ IN("asm",               IN_ASM,               IF_UNSAFE)
 IN("vec_method",        IN_VEC_METHOD,        0)
 IN("vec_load_unchecked",  IN_VEC_LOAD_UNCHECKED,  IF_UNSAFE)
 IN("vec_store_unchecked", IN_VEC_STORE_UNCHECKED, IF_UNSAFE)
+
+/* Dynamic dialect constructors (spec/dyn.md §3, Q101; lowered by M10) */
+IN("dyn_list",          IN_DYN_LIST,          IF_ALLOCS)
+IN("dyn_map",           IN_DYN_MAP,           IF_ALLOCS)

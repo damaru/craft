@@ -1,4 +1,4 @@
-// q: Q77 Q122
+// q: Q77 Q122 Q26 Q28
 // §10.4/Q77: `&p` on `p: ref(i32)` is `p` itself (a Copy shared view), and an
 // exclusive view `m: mut(i32)` passed directly as a call argument of the same
 // exclusive type is implicitly reborrowed for the call; writing `^m` is the

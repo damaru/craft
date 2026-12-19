@@ -5,6 +5,7 @@
 #include "sema/sema.h"
 #include "sema/tc.h"
 #include "sema/types.h"
+#include "sir/intrin.h"
 #include "sir/sirbuild.h"
 #include "strbuf.h"
 #include "syntax/ast.h"
@@ -129,22 +130,33 @@ static const Type *dyn_hook_omitted(void *self, Tc *tc, const HirDef *d) {
 }
 
 static void bld_dyn_lit(Bld *b, const HirExpr *e, SirPlace *dst) {
-    uint32_t i;
-    for (i = 0; i < e->list.n; i++) {
-        if (e->list.v[i])
-            (void)bld_operand(b, e->list.v[i]);
+    uint32_t i, nargs = 0;
+    SirOperand *args = NULL;
+    SirBlock next;
+    SirTerm tm;
+    SirPlace dest;
+    IntrinId iid = (e->kind == HK_DYN_LIST) ? IN_DYN_LIST : IN_DYN_MAP;
+
+    if (e->list.n > 0) {
+        args = (SirOperand *)arena_alloc(b->a, (size_t)e->list.n * sizeof *args);
+        for (i = 0; i < e->list.n; i++) {
+            if (e->list.v[i])
+                args[nargs++] = bld_operand(b, e->list.v[i]);
+        }
     }
-    if (dst) {
-        SirStmt st;
-        memset(&st, 0, sizeof st);
-        st.kind = ST_ASSIGN;
-        st.org = bld_origin(b, e);
-        st.u.assign.dst = *dst;
-        st.u.assign.rv.kind = RV_AGG;
-        st.u.assign.rv.sub = SAG_STRUCT;
-        st.u.assign.rv.ty = e->ty;
-        bld_emit(b, st);
-    }
+    dest = dst ? *dst : sir_place_local(b->body, bld_temp(b, e->ty, e));
+    next = bld_new_block(b);
+    memset(&tm, 0, sizeof tm);
+    tm.kind = TM_CALL;
+    tm.org = bld_origin(b, e);
+    tm.u.call.callee.kind = CL_INTRINSIC;
+    tm.u.call.callee.intrinsic = (uint16_t)iid;
+    tm.u.call.args = args;
+    tm.u.call.nargs = nargs;
+    tm.u.call.dest = dest;
+    tm.u.call.target = next;
+    bld_term(b, tm);
+    bld_set_cur(b, next);
 }
 
 static void dump_dyn_ext(struct Sb *out_p, const HirExpr *e) {
@@ -180,6 +192,7 @@ void dyn_register_all(void) {
     hir_dump_register_ext(HK_DYN_MAP,  dump_dyn_ext);
     bld_register_ext(HK_DYN_LIST, bld_dyn_lit);
     bld_register_ext(HK_DYN_MAP,  bld_dyn_lit);
+    dyn_register_emit();
 }
 
 static void dyn_install(Sema *s) {

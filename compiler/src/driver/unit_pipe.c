@@ -210,11 +210,11 @@ static const char *cc_program_name(const Options *o) {
     return cc && *cc ? cc : "cc";
 }
 
-static int check_one_c(Session *s, const Cw *w, const char *c_path, int fp_mode,
+static int check_one_c(Session *s, const TargetCfg *cfg, const Cw *w,
+                       const char *c_path, int fp_mode,
                        CcInfo *probed, bool *have_probed) {
     const Options *o = s ? s->opt : NULL;
     Sema *sema = NULL;
-    const TargetCfg *cfg = NULL;
     const CcInfo *cci = NULL;
     Paths paths;
     CcInv inv;
@@ -545,11 +545,12 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
             bool have_probed = false;
 
             if (out->c_path)
-                wr = check_one_c(s, lo_out.cw, out->c_path, u->fp_mode,
-                                 &probed, &have_probed);
+                wr = check_one_c(s, sema->opts.tcfg, lo_out.cw, out->c_path,
+                                 u->fp_mode, &probed, &have_probed);
             if (wr == 0 && out->strict_c_path)
-                wr = check_one_c(s, lo_out.strict_cw, out->strict_c_path,
-                                 FPM_STRICT, &probed, &have_probed);
+                wr = check_one_c(s, sema->opts.tcfg, lo_out.strict_cw,
+                                 out->strict_c_path, FPM_STRICT,
+                                 &probed, &have_probed);
             if (have_probed) {
                 free(probed.path);
                 free(probed.name);
