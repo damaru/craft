@@ -1,10 +1,10 @@
 # M6 C99 Emission, Build & Runtime — Progress Report
 
-Tracking state: `master` at `75b093f` (2026-12-19). Reference plan:
+Tracking state: `master` at `c44ad62` (2026-12-19). Reference plan:
 `docs/plans/compiler-m6-emit-build.md`. Parallel M7/M8/M9/M10 work is
 described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
-`m9-progress.md`, and `m10-progress.md`; preserve those master commits on
-rebase/merge.
+`m9-progress.md`, and `m10-progress.md`; those commits are preserved in
+master through `87d7743` and before the M6 ISS-749 merge.
 
 ## Stage Status Overview
 
@@ -15,19 +15,19 @@ rebase/merge.
 | **M6r1** | `libsafec` core: headers, trap, platform, mem, minimal single binding, runtime docs/tests | **Complete** | `ISS-490..507` closed; `make`, `hdrcheck`, `test-rt-core` pass |
 | **M6r2** | POSIX and `stdc` OS bindings, wake/signals, fs/proc/net/time, runtime tests/docs, s50 review | **Complete** | `ISS-508..539` closed; build/hdrcheck + `test-rt-os`/`test-rt` pass; s50 review merged `4c0c088` |
 | **M6d1** | Driver build/link interfaces, CC invocation/diagnostics, SCI sections, build plan/run, link set/init/checks/run, report/commands/summary | **Complete** | `ISS-221..245` closed; build/hdrcheck/unit + `test-build` 17/0 pass |
-| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Code complete; tests/reviews partial** | `ISS-541..574` closed; `c71` review merged; `t60`/`t55` merged (`17eaab3`, `ed64b0b`); `t50` pending `ISS-749`; `c70` pending |
+| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Code and fixtures merged; reviews/3 xfails pending** | `ISS-541..574` closed; c71 review merged; t60/t55/t50 merges in `17eaab3`, `ed64b0b`, `c44ad62`; c70 pending; remaining xfails `ok_vec_ops`, `ok_main_forms`, `ok_reqdispatch` |
 | **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods, review | **In progress** | `i01..i03`, `i10..i19` merged (`ISS-593..596`, `597..605` closed); `i20..i41` and tests pending |
 | **M6d2** | Unit pipeline, FILE.sci staleness, summaries | **Not started** | `ISS-220` umbrella; `ISS-246..257` open |
 | **M6e** | Conformance cat/matrix, error codes, Q rows, docs, with/without restrict | **Not started** | `ISS-632..649` open; waits on M6c2 and M6d2 |
 | **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Pending** | `ISS-708..710` open |
-| **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **In progress, unmerged** | Worktree `safec-wt-m6-749`, branch `safec-m6-749` (base `e816b7d`; uncommitted changes); hold on merging |
+| **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 
-Latest M6-verified state at `ed64b0b`/`dbccb9e` (before parallel M8/M9/M10
-master commits): `make -C compiler -j8`, `hdrcheck`, full `test-unit`,
-`qcheck`, `test-build` (17/0) pass; `tests/run.sh emit` is 9 pass / 4 xfail
-(see below). CLI was 93/0 at the c40/c41 code merge. Re-verify current master
-after rebasing branches because parallel commits have advanced beyond the M6
-merge point.
+Latest verified master state at `c44ad62`: `make -C compiler -j8`,
+`hdrcheck`, full `test-unit` (198 pass), `qcheck`, `test-cli` (93 CLI + 18
+build), `tests/build/run.sh` (17/0), and `tests/run.sh emit` (22 pass, 0
+failed, 3 known xfail: `ok_main_forms`, `ok_reqdispatch`, `ok_vec_ops`).
+`ISS-749` also reports the remaining full-conformance failures are
+pre-existing on its parent `e816b7d` and outside this change.
 
 ## Completed Work
 
@@ -38,9 +38,9 @@ merge point.
   `ccflags`, `ccprobe`, `ccrun`, driver options, `docs/target-format.md`).
 - C writer, mangling, reserved names, layout checks and helper emission
   (`cwriter.*`, `mangle.*`, `cnames.*`, `cconst.*`, `chelp*.*`).
-- Native slice foundations remain in `emit_expr.c`, `emit_type.c`,
-  `emit_item.c` etc.; the M6c1 SIR emitter coexists until `safec build` is
-  switched over (ISS-749).
+- The native slice foundations remain in `emit_expr.c`, `emit_type.c`,
+  `emit_item.c` etc.; `safec build` now routes through the M6c1 SIR lowering
+  (`ISS-749`), with the legacy path retained only in `cmd_build_legacy.c`.
 
 ### M6r1 — libsafec core (`ISS-490..507` closed)
 
@@ -79,11 +79,12 @@ merge point.
 - Tests/docs: `tests/build/run.sh` / `link_e2e`, `mk/build.mk`,
   `docs/build.md`, driver unit tests (`test_drv_opts`, `ccinv`, `ccerr`,
   `sci`, `plan`, `linkset`, `init`).
-- Caveat: `cmd_build.c` still calls the legacy `emit_unit`/`emit_unit_c`
-  path and monolithic `libsafec.a`; `build_run.c`/`build_plan.c` exist but
-  are not yet driving `cmd_build` (ISS-749).
+- `ISS-749` replaced the legacy `emit_unit`/`emit_unit_c` + monolithic
+  `libsafec.a` path in `cmd_build.c` with `build_plan` / `build_run_plan` /
+  `unit_compile` + M6r1 `libsc_*` archives; legacy code is now in
+  `cmd_build_legacy.c`.
 
-### M6c1 — SIR lowering and C emission (code complete; tests partial)
+### M6c1 — SIR lowering and C emission (code + fixtures merged; reviews/3 xfails pending)
 
 Code tasks (`ISS-541..574` closed; merged `74f7753`, `618ad5a`, `953be12`,
 `372b092`, `cdd707e`, `2eb0408`, integration `7c857e2`):
@@ -107,37 +108,39 @@ Code tasks (`ISS-541..574` closed; merged `74f7753`, `618ad5a`, `953be12`,
 - Integration fixes `7c857e2`: `lower_unit` delegates to `emit_unit_lower`,
   hook/discharge defaults, duplicate unit-test stubs removed, null
   `CV_BYTES`/`CV_STR` aggregate `.len` guard.
-- Post-merge fixes from t60: per-body local C-name cache in `emit_int.h`/
-  `emit_fn.c`; `em_type_name`/`em_type_decl` in `emit_operand.c` used across
-  SIR emitters (ADT/wrapper/vec type spelling); Held temp `(void)` cast;
-  `test_lw_emit_rv` const-ref cast expectation corrected to
-  `const int32_t *`; obsolete c17 `restrict_param`/`emit_fn_attrs` stubs
-  removed from `test_lw_emit_fn`/`test_lw_emit_rv`.
+- Post-merge fixes from t60 and ISS-749: per-body local C-name cache in
+  `emit_int.h`/`emit_fn.c`; `em_type_name`/`em_type_decl` in
+  `emit_operand.c` used across SIR emitters (ADT/wrapper/vec type spelling);
+  Held temp `(void)` cast; `test_lw_emit_rv` const-ref cast expectation
+  corrected to `const int32_t *`; obsolete c17
+  `restrict_param`/`emit_fn_attrs` stubs removed from
+  `test_lw_emit_fn`/`test_lw_emit_rv`; c50-c54 SIR/zero-length/checker fixes
+  and M6r1 archive linking from ISS-749.
 
-Tests/reviews merged so far:
+Tests/reviews merged:
 
 - **t60 — c60–c64** (`ad29399` → rebased `897f261`; final `f5c0c7c`; merged
   `17eaab3`):
   - c60 `ok_restrict.sc` PASS (`// q: Q201`)
-  - c61 `ok_vec_ops.sc` XFAIL (`q: Q202`; vec methods/`i31` + native emitter;
-    pure lane-wise operators lower/compile in SIR in both `portable` and
+  - c61 `ok_vec_ops.sc` XFAIL (`q: Q202`; vec methods/`i31` pending; pure
+    lane-wise operators lower/compile in SIR in both `portable` and
     `simd=vector_size`)
   - c62 `ok_attrs.sc` PASS (`q: Q204`; `test_lw_attrs.c` extended with
     GNU/MSVC/clang family table)
-  - c63 `ok_held.sc` XFAIL (`q: Q205`; native emitter still emits Held field;
-    SIR ctype already omits Held)
+  - c63 `ok_held.sc` PASS after ISS-749 (`q: Q205`; was xfail under native
+    emitter, now SIR build omits Held correctly; `ISS-588` closed)
   - c64 `tests/build/fp_relax/*` PASS 9/9; wired into `tests/build/run.sh`
     (`q: Q203`; contract/reassoc/strict flags, report, strict C file, SCI
     hash)
-  - Closed `ISS-585/587/589`; `ISS-586/588` remain open xfail carries.
+  - Closed `ISS-585/587/589`; `ISS-588` closed after ISS-749; only
+    `ISS-586` (ok_vec_ops) remains xfail from t60.
 - **t55 — c55–c59** (`deba281` → rebased `a1f4fe1`; merged `ed64b0b`):
   - c55 `ok_enum_match.sc`, `ok_tuple.sc` PASS (`q: Q50`)
-  - c56 `ok_const_static.sc`, `ok_float_const.sc` PASS (`q: Q155 Q161`,
-    values; legacy nonfinite text via division remains a legacy-build note)
-  - c57 `ok_names.sc`, `ok_foreign.sc` PASS; `ok_main_forms.sc` XFAIL (legacy
-    build rejects argc/argv main; SIR emit_main pending) (`q: Q70 Q148`)
-  - c58 `ok_reqdispatch.sc` XFAIL (check passes; legacy build lacks SIR
-    generic/where/Iterator lowering) (`q: Q71`)
+  - c56 `ok_const_static.sc`, `ok_float_const.sc` PASS (`q: Q155 Q161`)
+  - c57 `ok_names.sc`, `ok_foreign.sc` PASS; `ok_main_forms.sc` XFAIL
+    (`q: Q70 Q148`; SIR emit_main pending in M6c2)
+  - c58 `ok_reqdispatch.sc` XFAIL (check passes; SIR generic/where/Iterator
+    lowering pending) (`q: Q71`)
   - c59 `ok_enum_repr.sc` + `tests/build/enum_cabi` PASS (`q: Q200`; C ABI
     cross-check); also fixed `NF_EXPORT` → `DF_EXPORT_C` exact C names in
     `sema/hir_build_fn.c` and `lower/emit_expr.c`
@@ -146,28 +149,33 @@ Tests/reviews merged so far:
   - Report `docs/reviews/m6c1-view.md`; 243 `lv_*` accessors; found 13
     `src/lower/*.c` direct `sema/hir.h` includes, 2 non-view headers, and
     accessor gaps. Follow-up filed as **ISS-747**.
-- **t50 — c50–c54** (`8ccb457`, branch `safec-m6-t50`, worktree
-  `safec-wt-m6-t50`; **unmerged** pending ISS-749):
+- **t50 — c50–c54** (`8ccb457`, rebased `26914d6`; merged via ISS-749
+  `c44ad62`):
   - Fixtures `ok_int_wrap.sc/.out`, `ok_div_shift_cast.sc`, `trap_div0.sc`,
     `trap_div_min.sc`, `trap_shift.sc`, `trap_f2i.sc`, `trap_char_cast.sc`,
     `ok_struct_array.sc`, `ok_zero_len.sc`, `ok_slice_str.sc`,
     `trap_bounds.sc`, `trap_bounds_neg.sc`, plus `tests/lib/mode.sh` real
     compile/run modes (`safec compile --out-dir --strict-c`; `safec build
     --out-dir -o --strict-c`).
-  - Targeted validation: only `ok_div_shift_cast` and `ok_slice_str` pass;
-    other 10 fail because `safec build` is still legacy (strict-C duplicate
-    typedefs/`_Alignof`, zero-len E600-slice, old trap runtime/format).
-  - Blocked by **ISS-749**; `ISS-575..579` remain open.
+  - With ISS-749, all 12 fixtures pass: strict-C compile, `.out` output,
+    and exact Q160 trap messages via the M6r1 runtime; `ISS-575..579`
+    closed.
+- **ISS-749** (`fbda4bb` → rebased `34b619a`; merged `c44ad62`): `safec
+  build` now routes through `build_plan`/`build_run_plan`/`unit_compile` and
+  links M6r1 `libsc_*` archives in the required order, selecting posix/stdc
+  bindings; legacy build retained in `cmd_build_legacy.c`. Supporting fixes
+  in `build_plan.c`, `build_run.c`, `unit_pipe.c`, `link_run.c`, SIR
+  lowering (`consts.c`, `ctype.c`, `ctype_agg.c`, `emit_*`), `sir/build_operand.c`,
+  checker/sema modules, and runtime `safec_base.h`. `ISS-749` closed.
 
 Pending M6c1 items:
 
-- Merge t50 after ISS-749; remove its blockers.
 - **c70** emitted-C review under GCC and Clang `-Wall -Wextra -pedantic
   -Werror -O2` and lowering-rule comparison (`ISS-590`).
 - **ISS-747** view.h include/accessor cleanup.
-- Resolve xfails `ok_vec_ops` (ISS-586), `ok_held` (ISS-588),
-  `ok_main_forms` (ISS-583), `ok_reqdispatch` (ISS-582) once M6c2/SIR
-  build wiring lands.
+- Remaining xfails: `ok_vec_ops` (`ISS-586`), `ok_main_forms` (`ISS-583`),
+  `ok_reqdispatch` (`ISS-582`) once M6c2/SIR emit_main + dispatch/vec
+  emitters land.
 
 ### M6c2 — intrinsics, glue, closures, trait objects (in progress)
 
@@ -217,7 +225,8 @@ Remaining M6c2:
 - Tests **i50–i70** (`ISS-620..631`): exhaustive integer methods u8/i8,
   box/free, drops/defer, closures, dyn, option/result, traps, nested
   generics, setjmp, packed/align/asm, vec methods, intrinsics review.
-- Resolve c50–c64 carry/xfail tests when the SIR build path lands.
+- Remaining c50–c64 carry/xfail tests: `ok_vec_ops` (i31/vec),
+  `ok_main_forms` (emit_main), `ok_reqdispatch` (dispatch/Iterator).
 
 ### M6d2 / M6e / Tier-3
 
@@ -231,30 +240,29 @@ Remaining M6c2:
   auto-volatile/E407, `ISS-710` shared goto cleanup ladders for defer.
 - **ext-tests / stdlib-v2 carries**: `ISS-711..746`.
 
-## In-progress branch: ISS-749 (`safec build` runtime/SIR path)
+## Completed branch: ISS-749 (`safec build` runtime/SIR path)
 
-Worktree `/home/damaru/Projects/safec-wt-m6-749`, branch `safec-m6-749`,
-base `e816b7d` (merge of t50 fixtures onto M6c1/master before parallel
-M8/M9/M10 commits). **Uncommitted** at the time of this report (parallel
-work on master `75b093f` must be preserved; rebase before merge; hold on
-merging until instructed).
+Merged as master `c44ad62` (branch commit `34b619a`, rebased onto master
+`87d7743`; includes t50 commit `26914d6`). Worktree
+`safec-wt-m6-749` and the rewritten `safec-m6-t50` branch were removed.
 
-Observed modified files in the worktree include:
+Key changes:
 
-- `runtime/include/safec_base.h`
-- `src/check/check.h`, `src/check/check_fn.c`
-- `src/driver/build.h`, `build_plan.c`, `build_run.c`, `cmd_build.c`,
-  `lchk_cnames.c`, `lchk_prelude.c`, `link_run.c`, `unit_pipe.c/.h`
-- `src/lower/chelp_shift.c`, `consts.c`, `ctype.c`, `ctype_agg.c`,
-  `emit_call.c`, `emit_fn.c`, `emit_int.h`, `emit_operand.c`,
-  `emit_stmts`/`emit_places`/etc. (plus other lower files; see `git status`
-  in the worktree)
-
-Goal: wire `safec build` through `build_plan`/`build_run`/`unit_compile`
-and the M6r1 `libsc_*` runtime (trap/platform/mem/thread/os archives) rather
-than legacy `emit_unit`/`monolithic libsafec.a`; fix Q160 trap text and
-c50–c54 strict-C/zero-length blockers; validate t50 fixtures and existing
-build/CLI/conformance tests; preserve parallel M7–M10 master commits.
+- `compiler/src/driver/cmd_build.c` rewritten to use
+  `build_plan`/`build_run_plan`/`unit_compile` SIR pipeline; legacy build
+  implementation moved to `cmd_build_legacy.c`.
+- `build.h`, `build_plan.c`, `build_run.c`, `unit_pipe.c/.h`, `link_run.c`
+  updated for archive planning/linking of M6r1 `libsc_*` archives in required
+  order and target-selected posix/stdc bindings.
+- SIR/lowerer/checker/sema fixes required by c50-c54: `chelp_shift.c`,
+  `consts.c`, `ctype.c`, `ctype_agg.c`, `emit_call.c`, `emit_fn.c`,
+  `emit_int.h`, `emit_operand.c`, `emit_place.c`, `emit_sir_stmt.c`,
+  `emit_term.c`, `emit_type.c`, `emit_unit.c`, `sir/build_operand.c`,
+  `check/check.h`, `check/check_fn.c`, `sema/modules.c/.h`, `sema/sema.c`,
+  runtime `safec_base.h` additions.
+- Validation: build, hdrcheck, full unit (198), `qcheck`, CLI (93 + 18 build),
+  `tests/build/run.sh` 17/0, emit 22 pass / 3 known xfail; c50-c54 + `ok_held`
+  pass with exact Q160 trap messages and strict-C compile.
 
 ## Test/verification commands
 
@@ -274,23 +282,23 @@ make -C compiler test-rt
 make -C compiler test-intrin
 ```
 
-Known current expected emit results on the merged M6 branch: c60/c62/c64 and
-c55/c56/c57(partial)/c59 pass; c61/c63/c57-main_forms/c58-reqdispatch are
-xfail pending M6c2/build wiring; t50 c50-c54 await ISS-749. Parallel M8/M9/M10
-have their own status in `compiler/docs/m{8,9,10}-progress.md` and new tracker
-issues `ISS-750..757`.
+Known current expected emit results on master `c44ad62`: c50-c54, c55,
+c56, c57 (`ok_names`/`ok_foreign`), c59, c60, c62, c63, c64 pass; remaining
+xfail are `ok_main_forms` (c57, `ISS-583`), `ok_reqdispatch` (c58,
+`ISS-582`), and `ok_vec_ops` (c61, `ISS-586`). Parallel M8/M9/M10 have their
+own status in `compiler/docs/m{8,9,10}-progress.md` and tracker issues
+`ISS-750..757` (`ISS-755` closed).
 
 ## Open issue map
 
-- **M6c1**: `ISS-540` umbrella; `575..579` (t50); `582/583` (c58/main_forms
-  xfail); `586/588` (c61/c63 xfail); `590` (c70 review); `747` (c71
-  include/accessor follow-up).
+- **M6c1**: `ISS-540` umbrella; `582/583` (c58/main_forms xfail); `586`
+  (c61 ok_vec_ops xfail); `590` (c70 review); `747` (c71 include/accessor
+  follow-up). `ISS-575..579` and `588` closed.
 - **M6c2**: `ISS-592` umbrella; `606..619` code i20–i41; `620..631` tests
   i50–i70; `748` integer carry.
 - **M6d2**: `ISS-220`, `246..257`.
 - **M6e**: `ISS-632..649`.
 - **Tier-3**: `ISS-708..710`; ext-tests/CB: `ISS-711..746`.
-- **High-priority active fix**: `ISS-749` (safec build legacy path; branch
-  `safec-m6-749` in worktree `safec-wt-m6-749`).
+- **Closed by ISS-749**: `ISS-749`, `ISS-575..579`, `ISS-588`.
 - **Parallel milestones**: `ISS-750` (M7 remaining), `ISS-751/752` (M8),
-  `ISS-753` (M9), `ISS-754..757` (M10).
+  `ISS-753` (M9), `ISS-754`, `ISS-756/757` (M10; `ISS-755` closed).
