@@ -74,6 +74,56 @@ else
     fi
 fi
 
+# --- enum C-ABI boundary (Q200): SafeC and C agree on the layout --------
+mkdir -p "$TMP/enum_cabi/sci" "$TMP/enum_cabi/out" "$TMP/enum_cabi/c"
+cp "$HERE/enum_cabi/enum.sc" "$TMP/enum_cabi/enum.sc"
+cp "$HERE/enum_cabi/cabi.c" "$TMP/enum_cabi/cabi.c"
+( cd "$TMP/enum_cabi" && sc_run e.out e.err "$SAFEC" build --emit-only \
+    --emit-c --build-dir "$TMP/enum_cabi/c" enum.sc )
+rc=$?
+if [ "$rc" != 0 ] || [ ! -f "$TMP/enum_cabi/c/enum.c" ]; then
+    bad "enum_cabi emit C" "exit $rc: $(tr '\n' ' ' <"$TMP/enum_cabi/e.err")"
+else
+    ok
+    if "$SAFEC_CC" -std=c11 -Wall -Wextra -pedantic -Wno-unknown-pragmas \
+        -I "$ROOT/runtime/include" -I "$ROOT/runtime" \
+        -c "$TMP/enum_cabi/c/enum.c" -o "$TMP/enum_cabi/out/enum.o" \
+        2>"$TMP/enum_cabi/cc.err"; then
+        ok
+    else
+        bad "enum_cabi compile C" "$(tr '\n' ' ' <"$TMP/enum_cabi/cc.err")"
+    fi
+    ( cd "$TMP/enum_cabi" && sc_run c.out c.err "$SAFEC" compile \
+        --sci-dir "$TMP/enum_cabi/sci" enum.sc )
+    rc=$?
+    if [ "$rc" != 0 ] || [ ! -f "$TMP/enum_cabi/sci/enum.sci" ]; then
+        bad "enum_cabi compile unit" "exit $rc: $(tr '\n' ' ' <"$TMP/enum_cabi/c.err")"
+    else
+        ok
+        ( cd "$TMP/enum_cabi" && sc_run l.out l.err "$SAFEC" link \
+            --out-dir "$TMP/enum_cabi/out" sci/enum.sci \
+            "$TMP/enum_cabi/out/enum.o" cabi.c \
+            -o "$TMP/enum_cabi/out/enum_cabi" )
+        rc=$?
+        if [ "$rc" != 0 ]; then
+            bad "enum_cabi link" "exit $rc: $(tr '\n' ' ' <"$TMP/enum_cabi/l.err")"
+        elif [ ! -x "$TMP/enum_cabi/out/enum_cabi" ]; then
+            bad "enum_cabi link output" "no executable written"
+        else
+            ok
+            sc_run "$TMP/enum_cabi/r.out" "$TMP/enum_cabi/r.err" \
+                "$TMP/enum_cabi/out/enum_cabi"
+            rc=$?
+            if [ "$rc" = 0 ] &&
+               [ "$(cat "$TMP/enum_cabi/r.out")" = "enum_cabi ok" ]; then
+                ok
+            else
+                bad "enum_cabi run" "exit $rc: $(tr '\n' ' ' <"$TMP/enum_cabi/r.err") $(tr '\n' ' ' <"$TMP/enum_cabi/r.out")"
+            fi
+        fi
+    fi
+fi
+
 # --- duplicate external C name names both units -------------------------
 mkdir -p "$TMP/dup/sci"
 cp "$HERE/link_e2e/dup/dup_a.sc" "$TMP/dup/dup_a.sc"

@@ -75,7 +75,10 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
             return cx->nname[i];
 
     txt = def_text(cx, d);
-    if (k == DK_FN || k == DK_METHOD) {
+    if ((k == DK_FN || k == DK_METHOD) &&
+        (lv_def_flags(d) & DF_EXPORT_C) != 0) {
+        nm = dup(w, txt);               /* Q70: pub extern "C" keeps its name */
+    } else if (k == DK_FN || k == DK_METHOD) {
         Mangler *m = mg_new(a);
 
         if (cw_unit_path(w) != NULL)
