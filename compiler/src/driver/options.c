@@ -141,6 +141,17 @@ M6_STR(gc_binding, gc_binding)
 M6_STR(thread_binding, thread_binding)
 M6_STR(os_binding, os_binding)
 M6_STR(math_binding, math_binding)
+M6_BOOL(check_target, check_target)
+M6_STR(emit_header, emit_header)
+
+static bool opt_emit_lib(Options *o, const char *arg, FILE *err) {
+    if (!arg || (strcmp(arg, "static") != 0 && strcmp(arg, "shared") != 0)) {
+        fprintf(err, "safec: error: --emit-lib needs static or shared\n");
+        return false;
+    }
+    o->emit_lib = arg;
+    return true;
+}
 M6_STR(emit_name, emit_name)
 M6_STR(out, out)
 M6_STR(out_dir, out_dir)
@@ -486,6 +497,9 @@ static const OptRow opt_table[] = {
     { "--thread-binding", true, opt_thread_binding, "select the thread binding" },
     { "--os-binding", true, opt_os_binding, "select the OS binding" },
     { "--math-binding", true, opt_math_binding, "select the math binding" },
+    { "--check-target", false, opt_check_target, "verify unit capabilities against the target configuration" },
+    { "--emit-lib", true, opt_emit_lib, "emit a static or shared library (static|shared)" },
+    { "--emit-header", true, opt_emit_header, "emit a C99/C++ FFI header for exported C symbols" },
     { "--emit", true, opt_emit_name, "select the code emitter" },
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
     { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },

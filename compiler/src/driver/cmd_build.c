@@ -14,6 +14,7 @@
 #include "driver/build.h"
 #include "driver/ccdrv.h"
 #include "driver/ccerr.h"
+#include "driver/hdr_emit.h"
 #include "driver/link.h"
 #include "driver/paths.h"
 #include "driver/report.h"
@@ -254,6 +255,158 @@ static int emit_build_report(Session *s, Sema *sema, HirUnit *main_u,
     return rc;
 }
 
+static const char *prim_c_type(const Type *t) {
+    if (!t)
+        return "void";
+    if (t->kind == TY_PRIM) {
+        switch ((PrimKind)t->prim) {
+        case P_VOID: return "void";
+        case P_BOOL: return "bool";
+        case P_I8: return "int8_t";
+        case P_I16: return "int16_t";
+        case P_I32: return "int32_t";
+        case P_I64: return "int64_t";
+        case P_U8: return "uint8_t";
+        case P_U16: return "uint16_t";
+        case P_U32: return "uint32_t";
+        case P_U64: return "uint64_t";
+        case P_ISIZE: return "ptrdiff_t";
+        case P_USIZE: return "size_t";
+        case P_F32: return "float";
+        case P_F64: return "double";
+        case P_C_INT: return "int";
+        case P_C_UINT: return "unsigned int";
+        case P_C_LONG: return "long";
+        case P_C_ULONG: return "unsigned long";
+        case P_C_CHAR: return "char";
+        default: break;
+        }
+    }
+    if (t->kind == TY_PTR)
+        return "void *";
+    return "intptr_t";
+}
+
+static int emit_ffi_header(Sema *sema, HirUnit *u, const char *path) {
+    Arena *a = arena_new();
+    HdrFnProto *fns = NULL;
+    size_t nfns = 0, cap = 0;
+    uint32_t i, j;
+    HdrSpec spec;
+    int rc;
+
+    for (i = 0; u && i < u->items.n; i++) {
+        const HirDef *d = u->items.v[i];
+        const Type *ft;
+        Sb ps;
+
+        if (!d || d->kind != DK_FN || !(d->flags & DF_EXPORT_C))
+            continue;
+        ft = d->ty;
+        if (!ft || ft->kind != TY_FN)
+            continue;
+        if (nfns == cap) {
+            cap = base_cap_grow(cap, cap + 1, sizeof *fns, "emit_ffi_header");
+            fns = base_realloc_n(fns, cap, sizeof *fns, "emit_ffi_header");
+        }
+        fns[nfns].ret_c = prim_c_type(ft->elem);
+        fns[nfns].cname = (lv_def_cname(d) && lv_def_cname(d)[0])
+            ? lv_def_cname(d)
+            : intern_str(sema->in, d->name, NULL);
+        sb_init(&ps);
+        if (ft->n == 0) {
+            sb_puts(&ps, "void");
+        } else {
+            for (j = 0; j < ft->n; j++) {
+                if (j > 0)
+                    sb_puts(&ps, ", ");
+                sb_printf(&ps, "%s p%u", prim_c_type(ft->kids[j]), (unsigned)j);
+            }
+        }
+        fns[nfns].params_c = arena_strndup(a, sb_str(&ps), ps.n);
+        sb_free(&ps);
+        nfns++;
+    }
+    memset(&spec, 0, sizeof spec);
+    spec.guard = "SAFEC_EXPORTS_H";
+    spec.fns = fns;
+    spec.nfns = nfns;
+    rc = hdr_emit_file(&spec, path);
+    free(fns);
+    arena_free(a);
+    return rc == 0 ? 0 : 2;
+}
+
+static int build_library(const Options *o, const BuildPlan *plan,
+                         const Paths *paths, const char *out_path) {
+    size_t n = build_plan_count(plan), i;
+    bool is_shared = strcmp(o->emit_lib, "shared") == 0;
+    char **argv = xcalloc(n + 16, sizeof *argv);
+    size_t ac = 0;
+    char *inc_rt = NULL;
+    CcRun r;
+    int st;
+
+    if (is_shared) {
+        argv[ac++] = dup_str(build_cc(o));
+        argv[ac++] = dup_str("-shared");
+        argv[ac++] = dup_str("-fPIC");
+        argv[ac++] = dup_str("-std=c99");
+        if (paths && paths->rt_include) {
+            inc_rt = xmalloc(strlen(paths->rt_include) + 3);
+            sprintf(inc_rt, "-I%s", paths->rt_include);
+            argv[ac++] = inc_rt;
+        }
+        argv[ac++] = dup_str("-o");
+        argv[ac++] = dup_str(out_path);
+        for (i = 0; i < n; i++) {
+            const char *nm;
+
+            if (build_plan_skip(plan, i))
+                continue;
+            nm = build_plan_name(plan, i);
+            if (nm && *nm) {
+                char *cp = build_unit_path(o, nm, ".c");
+
+                if (fs_is_regular(cp))
+                    argv[ac++] = cp;
+                else
+                    free(cp);
+            }
+        }
+    } else {
+        argv[ac++] = dup_str("ar");
+        argv[ac++] = dup_str("rcs");
+        argv[ac++] = dup_str(out_path);
+        for (i = 0; i < n; i++) {
+            const char *nm;
+
+            if (build_plan_skip(plan, i))
+                continue;
+            nm = build_plan_name(plan, i);
+            if (nm && *nm) {
+                char *op = build_unit_path(o, nm, ".o");
+
+                if (fs_is_regular(op))
+                    argv[ac++] = op;
+                else
+                    free(op);
+            }
+        }
+    }
+    argv[ac] = NULL;
+    memset(&r, 0, sizeof r);
+    st = cc_run(argv, &r);
+    if (st != 0 && r.err && r.nerr)
+        fputs(r.err, stderr);
+    free(r.out);
+    free(r.err);
+    for (i = 0; i < ac; i++)
+        free(argv[i]);
+    free(argv);
+    return st == 0 ? 0 : 2;
+}
+
 int cmd_build_legacy(Session *s);
 
 static bool use_legacy_build(const Options *o) {
@@ -391,6 +544,26 @@ int cmd_build(Session *s) {
     rc = build_run_plan(&ctx, plan);
     if (rc != 0)
         goto fallback;
+
+    if (o->emit_header && *o->emit_header) {
+        rc = emit_ffi_header(sema, u, o->emit_header);
+        if (rc != 0)
+            goto done;
+    }
+
+    if (o->emit_lib && *o->emit_lib) {
+        const char *oname = o->out && *o->out ? o->out : NULL;
+        char *defname = NULL;
+
+        if (!oname) {
+            defname = unit_name(o->files[0]);
+            oname = defname;
+        }
+        out = dup_str(oname);
+        rc = build_library(o, plan, &paths, out);
+        free(defname);
+        goto done;
+    }
 
     if (o->emit_c || o->emit_only) {
         size_t n = build_plan_count(plan), i;

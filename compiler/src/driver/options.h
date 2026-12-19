@@ -47,6 +47,10 @@ typedef struct {
     const char **ld_flags; size_t nld_flags;
     bool link, no_link;
     bool report; const char *report_file;
+    /* M8 */
+    bool check_target;
+    const char *emit_lib;        /* --emit-lib=static|shared */
+    const char *emit_header;     /* --emit-header=PATH */
     /* M7 */
     const char *require;         /* --require=proved|tested|assumed */
     uint64_t test_seed;          /* --test-seed=N */

@@ -6,6 +6,7 @@
 
 #include "base/codes.h"
 #include "base/srcmap.h"
+#include "caps/caps.h"
 #include "check/check.h"
 #include "cmds.h"
 #include "ct/ct.h"
@@ -452,6 +453,7 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
         return 0;
     }
 #endif
+    summary_set_leaf_fn(capmap_leaf);
     rc = lower_unit(&lo, &su, a, sema->diags, &lo_out);
     if (have_pcx)
         proof_cx_free(&pcx);
@@ -476,6 +478,24 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     out->nexports = lo_out.nexports;
     out->fp_mode = u->fp_mode;
     out->lowered = true;
+
+    if (o->check_target && out->summary && sema->opts.tcfg) {
+        CapSet avail = caps_selected(sema->opts.tcfg);
+        CapClose *cc = caps_close(out->summary, NULL, 0, sema->arena);
+        uint32_t fi, nf = summary_nfn(out->summary);
+
+        for (fi = 0; fi < nf; fi++) {
+            const char *fn = summary_fn_name(out->summary, fi);
+            CapSet need = caps_closed(cc, fn);
+            CapSet miss = need & ~avail;
+
+            if (miss != 0)
+                capmsg_e214(sema->diags, (Pos){ u->file, 0 }, fn ? fn : "?",
+                            miss, sema->opts.tcfg);
+        }
+        if (have_errors(sema->diags))
+            return 1;
+    }
 
     rc = run_hooks(UP_AFTER_LOWER, s, &su, &lo_out);
     if (rc != 0)
