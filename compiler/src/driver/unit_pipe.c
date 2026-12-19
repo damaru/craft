@@ -8,6 +8,7 @@
 #include "base/srcmap.h"
 #include "caps/caps.h"
 #include "check/check.h"
+#include "conc/conc.h"
 #include "cmds.h"
 #include "ct/ct.h"
 #include "ct/embed.h"
@@ -99,6 +100,7 @@ static int unit_pipe_check_sir(Session *s, Sema *sema, HirUnit *u,
 
     typeck_plugin.install(sema);
     generics_plugin.install(sema);
+    conc_plugin.install(sema);
     g = gen_ctx(sema);
     cx = arena_alloc(sema->arena, sizeof *cx);
     memset(cx, 0, sizeof *cx);

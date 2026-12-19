@@ -29,6 +29,7 @@ void conc_register_all(void) {
     g_conc_registered = true;
     conc_register_types();
     conc_register_sir();
+    conc_register_emit();
 }
 
 static void conc_install(Sema *s) {

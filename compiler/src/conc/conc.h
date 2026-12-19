@@ -57,6 +57,7 @@ extern const struct SemaPlugin conc_plugin;
 
 void conc_register_types(void);
 void conc_register_sir(void);
+void conc_register_emit(void);
 void conc_register_all(void);
 
 #endif

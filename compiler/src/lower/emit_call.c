@@ -419,11 +419,18 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
         }
         return true;
     }
-    default:
+    default: {
+        IntrinEmitFn reg = intrin_get_emit(id);
+
+        if (reg) {
+            reg(e, t, dst);
+            return true;
+        }
         cw_printf(e->cw, CW_FUNCS,
                   "/* E600-slice: SIR intrinsic %u not lowered here */\n",
                   (unsigned)id);
         return false;
+    }
     }
 }
 

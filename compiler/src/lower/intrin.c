@@ -43,3 +43,9 @@ void intrin_register_emit(uint16_t intrin_id, IntrinEmitFn fn) {
         return;
     intrin_emits[intrin_id] = fn;
 }
+
+IntrinEmitFn intrin_get_emit(uint16_t intrin_id) {
+    if (intrin_id >= IN_COUNT)
+        return NULL;
+    return intrin_emits[intrin_id];
+}
