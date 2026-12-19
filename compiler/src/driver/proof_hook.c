@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "codes.h"
 #include "check/check.h"
@@ -56,7 +57,12 @@ int proof_hook_run(Session *s, Sema *sema, const HirUnit *u, const TargetCfg *tc
         proof_dump_core(&pcx, res, stdout);
 
     if (popts.emit_core || popts.judge) {
-        const char *cpath = popts.core_path ? popts.core_path : "/tmp/safec_m7_out.core";
+        char tmp_core[128];
+        const char *cpath = popts.core_path;
+        if (!cpath) {
+            snprintf(tmp_core, sizeof tmp_core, "/tmp/safec_m7_%lu.core", (unsigned long)getpid());
+            cpath = tmp_core;
+        }
         if (core_file_write(&pcx, res, cpath) != 0) {
             fprintf(stderr, "safec: error: cannot write core file %s\n", cpath);
             rc = 2;

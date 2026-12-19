@@ -20,6 +20,7 @@
 #include "sema/typeck.h"
 #include "sema/gen_hir.h"   /* M4: generics_plugin, stage_generics_unit (B03) */
 #include "check/check.h"    /* M5: borrowck_plugin (a41) */
+#include "conc/conc.h"      /* M9: conc_plugin */
 #include "sema/prelude.h"
 #include "ct/ct.h"
 #include "ct/value.h"
@@ -269,6 +270,7 @@ int cmd_check(Session *s) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);   /* M4 (B03): before the bodies are typed */
         borrowck_plugin.install(sema);   /* M5 (a41): CheckCx state and the Send/Sync hook */
+        conc_plugin.install(sema);       /* M9: structured concurrency typing & SIR builders */
         /* M4b B18: collect the requirements/satisfactions and install M4's
            TcGenHooks before M3 types bodies: a call to a generic resolves its
            `where` clauses against the tables.  The table-backed SatHost goes

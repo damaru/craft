@@ -491,6 +491,38 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e2->a = hir_expr(s, sc, seq, n->a);
         return e2;
     }
+    case NK_SCOPE: {
+        HirExpr *eo = mk(s, HX_OTHER, n);
+        eo->other = (uint32_t)NK_SCOPE;
+        eo->a = n->a ? hir_expr(s, sc, seq, n->a) : NULL;
+        eo->block = n->b ? hir_block(s, sc, n->b) : NULL;
+        return eo;
+    }
+    case NK_START:
+    case NK_SPAWN: {
+        HirExpr *eo = mk(s, HX_OTHER, n);
+        eo->other = (uint32_t)n->kind;
+        eo->a = n->a ? hir_expr(s, sc, seq, n->a) : NULL;
+        return eo;
+    }
+    case NK_SELECT: {
+        HirExpr *eo = mk(s, HX_OTHER, n);
+        eo->other = (uint32_t)NK_SELECT;
+        if (n->list.n) {
+            eo->arms = (HirArm *)arena_alloc(s->arena, n->list.n * sizeof *eo->arms);
+            eo->narms = n->list.n;
+            for (uint32_t i = 0; i < n->list.n; i++) {
+                const Node *an = n->list.v[i];
+                HirScope *asc = scope_new(s, sc, 4);
+                eo->arms[i].pat = (an && an->a) ? hir_pat(s, asc, an->a) : NULL;
+                eo->arms[i].guard = (an && an->b) ? hir_expr(s, sc, seq, an->b) : NULL;
+                eo->arms[i].body = (an && an->c) ? hir_expr(s, asc, seq, an->c) : NULL;
+                eo->arms[i].scope = asc;
+                eo->arms[i].pos = an ? node_pos(an) : node_pos(n);
+            }
+        }
+        return eo;
+    }
     case NK_QUOTE:
     case NK_TOKTREE:
         return mk(s, HX_QUOTE, n);
