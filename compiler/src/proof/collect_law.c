@@ -23,18 +23,12 @@ static Mode parse_discharge_mode(const ProofCx *pcx, const Node *disch,
     if (out_reason) *out_reason = NULL;
     if (!disch)
         return MD_PROOF;
-    nm = sym_str_of(pcx, disch->name);
-    if (strcmp(nm, "assume") == 0) {
+    switch ((DischargeKind)disch->aux) {
+    case DIS_ASSUME:
         if (out_reason && disch->a && disch->a->name)
             *out_reason = sym_str_of(pcx, disch->a->name);
         return MD_ASSUME;
-    }
-    if (strcmp(nm, "axiom") == 0) {
-        if (out_reason && disch->a && disch->a->name)
-            *out_reason = sym_str_of(pcx, disch->a->name);
-        return MD_AXIOM;
-    }
-    if (strcmp(nm, "test") == 0) {
+    case DIS_TEST:
         if (out_domain && disch->a) {
             if (disch->a->aux == DOM_ALL)
                 *out_domain = "all()";
@@ -44,13 +38,43 @@ static Mode parse_discharge_mode(const ProofCx *pcx, const Node *disch,
                 *out_domain = "range";
         }
         return MD_TEST;
+    case DIS_CHECK:
+        if (out_reason && disch->name)
+            *out_reason = sym_str_of(pcx, disch->name);
+        return MD_CHECK;
+    case DIS_PROOF:
+        return MD_PROOF;
+    default:
+        break;
     }
-    if (strcmp(nm, "check") == 0) {
+    nm = sym_str_of(pcx, disch->name);
+    if (strcmp(nm, "axiom") == 0) {
         if (out_reason && disch->a && disch->a->name)
             *out_reason = sym_str_of(pcx, disch->a->name);
-        return MD_CHECK;
+        return MD_AXIOM;
     }
     return MD_PROOF;
+}
+
+static CId law_param_ty(ProofCx *pcx, const Node *ty_node) {
+    const char *nm;
+
+    if (!ty_node)
+        return core_ty_int(pcx->core, 32, true);
+    nm = sym_str_of(pcx, ty_node->name);
+    if (strcmp(nm, "bool") == 0)  return core_ty_prim(pcx->core, CTY_BOOL);
+    if (strcmp(nm, "char") == 0)  return core_ty_prim(pcx->core, CTY_CHAR);
+    if (strcmp(nm, "u8") == 0)    return core_ty_int(pcx->core, 8, false);
+    if (strcmp(nm, "u16") == 0)   return core_ty_int(pcx->core, 16, false);
+    if (strcmp(nm, "u32") == 0)   return core_ty_int(pcx->core, 32, false);
+    if (strcmp(nm, "u64") == 0)   return core_ty_int(pcx->core, 64, false);
+    if (strcmp(nm, "i8") == 0)    return core_ty_int(pcx->core, 8, true);
+    if (strcmp(nm, "i16") == 0)   return core_ty_int(pcx->core, 16, true);
+    if (strcmp(nm, "i32") == 0)   return core_ty_int(pcx->core, 32, true);
+    if (strcmp(nm, "i64") == 0)   return core_ty_int(pcx->core, 64, true);
+    if (strcmp(nm, "usize") == 0) return core_ty_int(pcx->core, pcx->tgt.usize_bits, false);
+    if (strcmp(nm, "isize") == 0) return core_ty_int(pcx->core, pcx->tgt.isize_bits, true);
+    return core_ty_int(pcx->core, 32, true);
 }
 
 static const char *make_qname(ProofCx *pcx, const HirUnit *unit, Sym name) {
@@ -111,7 +135,7 @@ void collect_laws(ProofCx *pcx, const HirUnit *unit) {
                 const Node *pn = ast->list.v[j];
                 obl->params[j] = proof_cx_fresh_var(pcx);
                 obl->pnames[j] = pn ? pn->name : 0;
-                obl->ptys[j]   = core_ty_int(pcx->core, 32, true);
+                obl->ptys[j]   = law_param_ty(pcx, pn ? pn->a : NULL);
                 tr_env_push(&env, NULL, obl->pnames[j], obl->params[j], obl->ptys[j]);
             }
         }

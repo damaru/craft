@@ -63,7 +63,8 @@ int main(int argc, char **argv) {
                              o.dump_expanded || o.dump_layout_checks ||
                              o.dump_cinclude || o.dump_hir ||
                              o.dump_reqs || o.dump_insts ||
-                             o.dump_sir || o.explain_drops || o.dump_facts)
+                             o.dump_sir || o.explain_drops || o.dump_facts ||
+                             o.dump_core)
                                 ? "check"
                                 : (o.out ? "build" : "compile")));
     if (!cmd) {

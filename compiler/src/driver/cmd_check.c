@@ -10,6 +10,7 @@
 
 #include "diag.h"
 #include "inject.h"
+#include "driver/proof_hook.h"
 #include "driver/paths.h"
 #include "driver/sumry.h"
 #include "target.h"
@@ -368,6 +369,11 @@ int cmd_check(Session *s) {
         ct_stats(&steps, &consts);
         fprintf(stderr, "stats: %u constants evaluated, %llu compile-time steps\n",
                 consts, (unsigned long long)steps);
+    }
+    if (rc == 0 && proof_hook_requested(s->opt)) {
+        int prc = proof_hook_run(s, sema, u, &tcfg);
+        if (prc != 0)
+            rc = prc;
     }
     diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);

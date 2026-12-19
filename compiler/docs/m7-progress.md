@@ -31,6 +31,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 
 ### Driver & Docs
 - `compiler/src/driver/options.h`, `options.c` — added M7 CLI flags (`--require`, `--test-seed`, `--test-max-len`, `--proof-report`, `--emit-core`, `--judge`, `--dump-core`).
+- `compiler/src/driver/proof_hook.h`, `proof_hook.c`, `cmd_check.c`, `main.c` — opt-in M7 CLI hook running `proof_run_unit`, `--dump-core`, `--emit-core`, `--judge`, `--proof-report=text|json`, and `--require=...` (`E_514`) with zero impact on non-M7 runs.
 - `compiler/docs/core-format.md` — full normative v1 `.core` S-expression grammar & `count_down_zero` example.
 
 ### Tests
@@ -42,7 +43,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `compiler/tests/unit/test_proof_check_and_judge.c` — PASS (`by check(Goal)` + `core_file_write` + `judge_run` + `--prelude` SHA-256)
 - `compiler/tests/judge/indep.sh` — PASS (1,133 LOC, zero `src/` includes)
 - `compiler/tests/judge/diff_int.sh` — PASS (3-way C99 == `judge` == `intops`, 12/12 laws)
-- `sh tests/run.sh proof judge` — PASS (`tests/lib/mode.sh` `proof` & `judge` modes + `tests/qrows.d/m7.txt`)
+- `compiler/tests/proof/` (`ok_assume_gate.sc`, `err_assume_below_tested.sc`, `ok_by_test_add_zero.sc`) — 3/3 PASS via `sh tests/run.sh proof`
 - `safec check compiler/std/proof.sc` — PASS
 
 ### Spec Proposals Integrated (#12–#16)
