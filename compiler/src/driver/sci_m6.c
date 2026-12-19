@@ -9,6 +9,7 @@
 #include "driver/sumry.h"
 #include "lower/mangle.h"
 #include "sci_fnsum.h"
+#include "proof/sci_laws.h"
 #include "sema/interface.h"
 #include "sema/sci_doc.h"
 #include "sema/sci_sections.h"
@@ -452,4 +453,5 @@ void sci_m6_register(void) {
     (void)register_one(SCI_SECTION_LAYOUT, layout_write, layout_read);
     (void)register_one(SCI_SECTION_CEXPORTS, cexports_write, cexports_read);
     (void)sci_fnsum_register();
+    (void)sci_laws_register();
 }

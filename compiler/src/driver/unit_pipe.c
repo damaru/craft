@@ -24,6 +24,8 @@
 #include "lower/emit.h"
 #include "lower/emit_int.h"
 #include "lower/lower.h"
+#include "proof/proof.h"
+#include "proof/sci_laws.h"
 #include "sema/fsutil.h"
 #include "sema/gen_hir.h"
 #include "sema/generics.h"
@@ -283,6 +285,89 @@ static int check_one_c(Session *s, const Cw *w, const char *c_path, int fp_mode,
     return rc;
 }
 
+static bool unit_proof_discharged(void *cx, uint32_t call_id) {
+    return proof_discharged((const ProofResult *)cx, call_id);
+}
+
+static const char *sci_law_status_str(Status st) {
+    switch (st) {
+    case ST_PROVED: return "proved";
+    case ST_PROVED_PRELUDE: return "proved-prelude";
+    case ST_PROVED_ASSUMING: return "proved-assuming";
+    case ST_TESTED: return "tested";
+    case ST_ASSUMED: return "assumed";
+    case ST_AXIOM: return "axiom";
+    case ST_CHECKED_BY: return "checked";
+    case ST_RUNTIME: return "runtime";
+    case ST_OPEN: return "open";
+    case ST_FAILED: return "failed";
+    }
+    return "assumed";
+}
+
+static void unit_record_sci_laws(Sema *sema, HirUnit *u, const Options *o,
+                                 const ProofResult *pr) {
+    SciLawsData d;
+    uint32_t i, j;
+
+    if (!sema || !u || !pr)
+        return;
+    memset(&d, 0, sizeof d);
+    if (pr->prelude_sha256[0])
+        d.prelude_sha256 = pr->prelude_sha256;
+    if (o && o->require && o->require[0])
+        d.gate = o->require;
+    if (pr->nobls > 0 && pr->obls) {
+        d.laws = arena_alloc(sema->arena, pr->nobls * sizeof *d.laws);
+        d.nlaws = pr->nobls;
+        for (i = 0; i < pr->nobls; i++) {
+            const Obl *ob = &pr->obls[i];
+            const char *nm = ob->name ? intern_str(sema->in, ob->name, NULL) : "";
+
+            d.laws[i].name = nm ? nm : "";
+            d.laws[i].status = sci_law_status_str(ob->st);
+            d.laws[i].nassumes = ob->deps.n;
+            if (ob->deps.n > 0 && ob->deps.v) {
+                const char **av = arena_alloc(sema->arena,
+                                              ob->deps.n * sizeof *av);
+                for (j = 0; j < ob->deps.n; j++) {
+                    const char *an = ob->deps.v[j].name
+                        ? intern_str(sema->in, ob->deps.v[j].name, NULL)
+                        : "";
+                    av[j] = an ? an : "";
+                }
+                d.laws[i].assumes = av;
+            } else {
+                d.laws[i].assumes = NULL;
+            }
+        }
+    }
+    sci_laws_reset(sema, u);
+    (void)sci_laws_set(sema, u, &d);
+}
+
+static bool unit_wants_proof(const Options *o, const HirUnit *u) {
+    uint32_t i;
+
+    if (o && (o->require || o->judge || o->proof_report || o->emit_core_set ||
+              o->dump_core))
+        return true;
+    if (!u)
+        return false;
+    for (i = 0; i < u->items.n; i++) {
+        const HirDef *d = u->items.v[i];
+
+        if (!d)
+            continue;
+        if (d->kind == DK_LAW)
+            return true;
+        if ((d->kind == DK_FN || d->kind == DK_METHOD) &&
+            d->ast && d->ast->kind == NK_FN && d->ast->list2.n > 0)
+            return true;
+    }
+    return false;
+}
+
 int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
                           const char *unit_name, UnitOut *out) {
     const Options *o = s ? s->opt : NULL;
@@ -291,6 +376,9 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     LowerOpts lo;
     LowerOut lo_out;
     Arena *a;
+    ProofCx pcx;
+    bool have_pcx = false;
+    ProofResult *pr = NULL;
     int rc;
 
     if (out)
@@ -309,6 +397,30 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     if (have_errors(sema->diags))
         return 1;
 
+    if (unit_wants_proof(o, u)) {
+        ProofOpts po;
+        ProofTarget pt;
+
+        proof_opts_from(&po, o);
+        proof_target_from(&pt, sema->opts.tcfg);
+        proof_cx_init(&pcx, sema->arena, sema->in, sema->diags, &po, pt);
+        pcx.sema = sema;
+        have_pcx = true;
+        pr = proof_run_unit(&pcx, u, &su);
+        if (pr)
+            unit_record_sci_laws(sema, u, o, pr);
+        if (have_errors(sema->diags)) {
+            proof_cx_free(&pcx);
+            return 1;
+        }
+        if (pr && o->require && gate_exit(pr, po.require) != 0) {
+            diag_add(sema->diags, SEV_ERROR, E_514, (Pos){0, 0},
+                     "proof obligations do not meet --require=%s", o->require);
+            proof_cx_free(&pcx);
+            return 1;
+        }
+    }
+
     memset(&lo, 0, sizeof lo);
     lo.cfg = sema->opts.tcfg;
     lo.cc = sema->opts.cc_info ? (const CcInfo *)sema->opts.cc_info : NULL;
@@ -322,8 +434,8 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
 
         lo.display_path = slash ? slash + 1 : (dp ? dp : "");
     }
-    lo.discharged = NULL;
-    lo.discharged_cx = NULL;
+    lo.discharged = pr ? unit_proof_discharged : NULL;
+    lo.discharged_cx = pr;
     lo.gen = gen_ctx(sema);
     lo.chk = cx;
     a = s->arena ? s->arena : sema->arena;
@@ -335,10 +447,14 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
            ran, and the C write waits for the merged lowering entry point. */
         out->lowered = false;
         out->fp_mode = u->fp_mode;
+        if (have_pcx)
+            proof_cx_free(&pcx);
         return 0;
     }
 #endif
     rc = lower_unit(&lo, &su, a, sema->diags, &lo_out);
+    if (have_pcx)
+        proof_cx_free(&pcx);
     if (rc != 0) {
         if (have_errors(sema->diags))
             return 1;
