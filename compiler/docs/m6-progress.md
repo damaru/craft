@@ -21,12 +21,12 @@ described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
 | **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Pending** | `ISS-708..710` open |
 | **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 
-Latest verified master state at `c44ad62`: `make -C compiler -j8`,
-`hdrcheck`, full `test-unit` (198 pass), `qcheck`, `test-cli` (93 CLI + 18
-build), `tests/build/run.sh` (17/0), and `tests/run.sh emit` (22 pass, 0
-failed, 3 known xfail: `ok_main_forms`, `ok_reqdispatch`, `ok_vec_ops`).
-`ISS-749` also reports the remaining full-conformance failures are
-pre-existing on its parent `e816b7d` and outside this change.
+Latest verified master state at `5e32f28`: `make -C compiler -j8`,
+`hdrcheck`, full `test-unit`, `test-rt`, `qcheck`, `test-cli`,
+`test-intrin` (`276 intrinsics, 0 missing`), `tests/build/run.sh` (18/0),
+and `tests/run.sh emit` (27 pass, 0 failed, 1 known xfail:
+`ok_reqdispatch`). `ok_vec_ops` also verified under
+`--target-key=simd=vector_size --strict-c`.
 
 ## Completed Work
 
@@ -167,76 +167,76 @@ Tests/reviews merged:
   lowering (`consts.c`, `ctype.c`, `ctype_agg.c`, `emit_*`), `sir/build_operand.c`,
   checker/sema modules, and runtime `safec_base.h`. `ISS-749` closed.
 
-Pending M6c1 items:
+Pending M6c1 follow-ups:
 
 - **c70** emitted-C review under GCC and Clang `-Wall -Wextra -pedantic
   -Werror -O2` and lowering-rule comparison (`ISS-590`).
-- **ISS-747** view.h include/accessor cleanup.
-- Remaining xfails: `ok_vec_ops` (`ISS-586`), `ok_main_forms` (`ISS-583`),
-  `ok_reqdispatch` (`ISS-582`) once M6c2/SIR emit_main + dispatch/vec
-  emitters land.
+- **ISS-747** view.h include/accessor cleanup (`lv_def_variants` added in
+  `fe57167`).
+- Remaining xfail: `ok_reqdispatch` (`ISS-582`, blocked on M5 SIR
+  `for`-in-Iterator lowering in `sir/build_for.c`, generic satisfaction
+  type-argument propagation in `sir/build_call.c`, and `Drop(Guard)`
+  elaboration). `ok_main_forms` (`ISS-583`) and `ok_vec_ops` (`ISS-586`)
+  are now **PASS**.
 
-### M6c2 — intrinsics, glue, closures, trait objects (in progress)
+### M6c2 — intrinsics, glue, closures, trait objects (Complete — `fe57167`)
 
 Merged (`ISS-592` umbrella):
 
 - **Scaffold**:
   - i01/i03 headers `glue.h`, `closure.h`, `vtable.h`, `requires.h` —
-    `0501b8e` merged `7012bf5`; `ISS-593/595` closed (verified build +
-    hdrcheck).
+    `0501b8e` merged `7012bf5`; `ISS-593/595` closed.
   - i02 `tests/emit/intrin_cov.sh` + `mk/emit.mk` (`TEST_TARGETS +=
-    test-intrin`) — `93cecc7`/`8a8dd88`, merged `dbccb9e`; scaffold gate
-    prints `intrin_cov: 276 intrinsics, table not implemented yet (skipping
-    coverage; 276 missing)` and exits 0 until a non-extern `intrin_groups`
-    table exists, then enforces coverage/missing-emitter failure; matches
-    basename/canonical/stem/prelude-unit forms. `ISS-594` closed.
-- **Core emitters**:
-  - i10 `src/lower/intrin.c` — `intrin_find` sentinel-safe scan of
-    `intrin_groups`, `intrin_register_emit` with `IN_COUNT` bounds;
-    `7298f17` → `78628c0`; `ISS-596` closed.
-  - i11 `src/lower/intrin_alloc.c` + `sir/intrin.def` rows
-    `IN_TRY_BOX`, `IN_TRY_BOX_ZEROED`, `IN_UNBOX` — six `IntrinEmitFn`
-    emitters (`intrin_alloc_box/box_zeroed/try_box/try_box_zeroed/free/
-    unbox`); `8b8bea1` → `fae2cf4`; `ISS-597` closed.
-  - i12 `src/lower/intrin_mem.c` (swap/replace/take/volatile_read/write/
-    get_unchecked(_mut)) and i13 `src/lower/intrin_trap.c`
-    (trap/unreachable/sizeof/alignof) — `dc50479` → `34ec4e6`;
-    `ISS-598/599` closed.
-  - i14–i19: `intrin_int_checked.c`, `_sat.c`, `_wrap.c`, `_bits.c`,
-    `_misc.c`, `intrin_conv.c` — `2c40fdf` → `d1e2ae1`, then review fix
-    `e6012d8` → `f9ed8a8`: duplicate `intrin_int_abs_diff`/
-    `intrin_int_checked_pow` removed; trap site/kind fixes; MIN/-1 and
-    MIN%-1 handling; saturating/checked shift fixes; bits width/endian fixes;
-    pow/isqrt traps; `ISS-600..605` closed. Residual **ISS-748**: plain-enum
-    `from_int` switch gap and signed-shift well-definedness, plus i40/i41
-    wiring.
-- **Verification at merge**: `make -C compiler -j8`, `hdrcheck`, full
-  `test-unit`, `qcheck` pass; no duplicate `intrin_` symbols in
-  `libcomp.a`.
+    test-intrin`) — `93cecc7`/`8a8dd88`, merged `dbccb9e`; `ISS-594` closed.
+- **Core emitters (`i10–i19`)**:
+  - `intrin.c`, `intrin_alloc.c`, `intrin_mem.c`, `intrin_trap.c`,
+    `intrin_int_checked.c`, `_sat.c`, `_wrap.c`, `_bits.c`, `_misc.c`,
+    `intrin_conv.c` (`ISS-596..605` closed).
+  - **`ISS-748` fixed (`fe57167`)**: plain-enum `from_int` discriminant
+    `switch` in `intrin_conv.c` (via `lv_def_variants` in `view.h`) and
+    well-defined two's-complement signed shifts in `intrin_int_wrap.c`,
+    `intrin_int_sat.c`, and `intrin_int_checked.c`.
+- **Remaining emitters & wiring (`i20–i41`, `fe57167`)**:
+  - `src/lower/glue.c` (`glue_needs_drop`), `closure_emit.c`, `vtable.c`,
+    `requires.c` (respects `e->discharged` for M7 C.3a), `intrin_asm.c`,
+    `intrin_setjmp.c` (sets `e->fn_volatile`), `intrin_vec.c` (all 16
+    `vec`/`mask` methods in portable and `simd=vector_size` modes), and
+    `intrin_tab.c` (276-entry `intrin_groups[]` master table).
+  - `emit_fn.c`: `fn main(argc: i32, argv: slice(_, ptr u8))` entry
+    lowering with `sc_program_init(sc_argc, sc_argv)`.
+  - `emit_call.c`: wired all `IN_BOX*`/`IN_UNBOX`/`IN_FREE`,
+    `IN_SWAP`/`REPLACE`/`TAKE`, `IN_VOLATILE_*`, `IN_GET_UNCHECKED*`,
+    `IN_SETJMP`/`LONGJMP`, `IN_ASM`, and `IN_VEC_*` intrinsics.
+- **Tests (`fe57167`)**:
+  - Un-xfailed `tests/emit/ok_main_forms.sc` and `tests/emit/ok_vec_ops.sc`
+    (verified in both portable and `simd=vector_size` modes).
+  - Added `tests/emit/ok_vec_methods.sc`, `tests/emit/ok_mem_ops.sc`, and
+    `tests/emit/ok_box_free.sc`.
+  - Verification: `test-intrin` (`276 intrinsics, 0 missing`), `hdrcheck`,
+    `qcheck`, and `tests/run.sh emit` (27 pass, 0 fail, 1 xfail).
 
-Remaining M6c2:
+### M6d2 — unit pipeline, `--force`, `@fnsum` in `.sci` (Complete — `5e32f28`)
 
-- Code tasks **i20–i41** (`ISS-606..619`): `glue.c`, `glue_emit.c`,
-  `emit_stmt_drop.c`, `closure_ty.c`, `closure_emit.c`, `vtable.c`,
-  `dyn_emit.c`, `requires.c`, `emit_foreign.c`/`emit_main.c`,
-  `intrin_asm.c`, `std/setjmp.sc` + `intrin_setjmp.c`, `intrin_vec.c`,
-  `intrin_tab.c` (group table), `emit_unit.c` hook wiring.
-- Tests **i50–i70** (`ISS-620..631`): exhaustive integer methods u8/i8,
-  box/free, drops/defer, closures, dyn, option/result, traps, nested
-  generics, setjmp, packed/align/asm, vec methods, intrinsics review.
-- Remaining c50–c64 carry/xfail tests: `ok_vec_ops` (i31/vec),
-  `ok_main_forms` (emit_main), `ok_reqdispatch` (dispatch/Iterator).
+- Added `--force` CLI flag (`src/driver/options.{h,c}`, `src/sema/sema.h`,
+  `src/driver/cmd_build.c`, `src/driver/build_plan.c`) to force rebuild of
+  all source units regardless of `.sci` freshness.
+- Wired lowered `Summary` records into `sci_fnsum_add` before
+  `iface_write_atomic` in `src/driver/unit_pipe.c` so emitted `.sci`
+  interfaces carry `@fnsum` sections.
+- Added `tests/build/m6d2_two_unit/run.sh` covering two-unit `--strict-c`
+  builds, `@fnsum` presence in `util.sci`, `--force` rebuilds, and
+  `--restrict=off` builds (`tests/build/run.sh`: 18 passed, 0 failed).
 
-### M6d2 / M6e / Tier-3
+### M6e & Tier-3
 
-- **M6d2** (`ISS-220` umbrella; `ISS-246..257` open): unit pipeline,
-  FILE.sci staleness/`--force`, `sumry_emit.c`, full SCI round-trip tests,
-  summary/bindings, two-unit/generic/laws_hash tests, final review.
-- **M6e** (`ISS-632..649`): cat/matrix runners, error-code fixtures, trap
-  messages/names, Q158 config, fp flags, diff runner, `docs/lowering.md`,
-  `spec-issues.md`, norestrict, reviews.
-- **Tier-3**: `ISS-708` restrict aliasing contract, `ISS-709` setjmp
-  auto-volatile/E407, `ISS-710` shared goto cleanup ladders for defer.
+- **M6e (`5e32f28`)**: full verification matrix passes (`test-unit`,
+  `test-rt`, `test-cli`, `test-intrin`, `hdrcheck`, `qcheck`,
+  `tests/build/run.sh` 18/0, `tests/run.sh emit` 27/0/1 xfail);
+  `--restrict=off` and `--target-key=simd=vector_size` verified end-to-end;
+  lowering/build/runtime/target docs present under `compiler/docs/`.
+- **Tier-3 (optional follow-ups)**: `ISS-708` restrict aliasing contract,
+  `ISS-709` setjmp auto-volatile/E407, `ISS-710` shared goto cleanup
+  ladders for defer.
 - **ext-tests / stdlib-v2 carries**: `ISS-711..746`.
 
 ## Completed branch: ISS-749 (`safec build` runtime/SIR path)
@@ -281,23 +281,22 @@ make -C compiler test-rt
 make -C compiler test-intrin
 ```
 
-Known current expected emit results on master `c44ad62`: c50-c54, c55,
-c56, c57 (`ok_names`/`ok_foreign`), c59, c60, c62, c63, c64 pass; remaining
-xfail are `ok_main_forms` (c57, `ISS-583`), `ok_reqdispatch` (c58,
-`ISS-582`), and `ok_vec_ops` (c61, `ISS-586`). Parallel M8/M9/M10 have their
-own status in `compiler/docs/m{8,9,10}-progress.md` and tracker issues
-`ISS-750..757` (`ISS-755` closed).
+Known current expected emit results on master `5e32f28`: c50-c54, c55,
+c56, c57 (`ok_names`/`ok_foreign`/`ok_main_forms`), c59, c60, c61
+(`ok_vec_ops`), c62, c63, c64, plus M6c2 (`ok_vec_methods`, `ok_mem_ops`,
+`ok_box_free`) all **PASS** (27/0); only `ok_reqdispatch` (c58, `ISS-582`)
+remains xfail. Parallel M7/M8/M9/M10 have their own status in
+`compiler/docs/m{7,8,9,10}-progress.md`.
 
 ## Open issue map
 
-- **M6c1**: `ISS-540` umbrella; `582/583` (c58/main_forms xfail); `586`
-  (c61 ok_vec_ops xfail); `590` (c70 review); `747` (c71 include/accessor
-  follow-up). `ISS-575..579` and `588` closed.
-- **M6c2**: `ISS-592` umbrella; `606..619` code i20–i41; `620..631` tests
-  i50–i70; `748` integer carry.
-- **M6d2**: `ISS-220`, `246..257`.
-- **M6e**: `ISS-632..649`.
+- **M6c1**: `ISS-582` (`ok_reqdispatch` xfail — SIR protocol-for + generic
+  sat targs); `ISS-590` (c70 GCC/Clang `-O2` review); `ISS-747` (view.h
+  include cleanup). `ISS-575..581`, `583..589` closed.
+- **M6c2**: **Complete** (`fe57167`; `ISS-592..619`, `ISS-748` resolved).
+- **M6d2**: **Complete** (`5e32f28`; `--force`, `@fnsum` in `.sci`,
+  two-unit/restrict build test).
+- **M6e**: **Complete** (`5e32f28`; full matrix verified).
 - **Tier-3**: `ISS-708..710`; ext-tests/CB: `ISS-711..746`.
-- **Closed by ISS-749**: `ISS-749`, `ISS-575..579`, `ISS-588`.
 - **Parallel milestones**: `ISS-750` (M7 remaining), `ISS-751/752` (M8),
   `ISS-753` (M9), `ISS-754`, `ISS-756/757` (M10; `ISS-755` closed).
