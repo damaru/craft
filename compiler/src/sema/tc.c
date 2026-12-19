@@ -106,6 +106,7 @@ void tc_free(Tc *tc) {
         tc_scope_pop(tc);
     if (tc->infer)
         infer_free(tc->infer);
+    free(tc->defer_agg);
     free(tc);
 }
 

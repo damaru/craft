@@ -5,6 +5,7 @@
 #include "dyn_check.h"
 #include "sema/traits.h"
 #include "sema/hir_core.h"
+#include "syntax/ast.h"
 
 /* M3b B17: `e as T` (language.md §4.8).  cast_class owns the table; this file
    turns its answer into a type, rejects the unlisted rows with E314, records
@@ -108,9 +109,29 @@ static void poison_vars(Tc *tc, const Type *t) {
         poison_vars(tc, t->kids[i]);
 }
 
+static bool int_lit_val(const HirExpr *e, bool *neg, uint64_t *mag) {
+    if (!e)
+        return false;
+    if (e->kind == HX_INT && !e->lit.u.i.overflow) {
+        *neg = false;
+        *mag = e->lit.u.i.mag;
+        return true;
+    }
+    if (e->kind == HX_UNARY && e->op == UN_NEG && e->a &&
+        e->a->kind == HX_INT && !e->a->lit.u.i.overflow) {
+        *neg = true;
+        *mag = e->a->lit.u.i.mag;
+        return true;
+    }
+    return false;
+}
+
 const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *from, *to;
     enum CastClass cls;
+    bool lit_neg = false;
+    uint64_t lit_mag = 0;
+
     if (!e)
         return NULL;
     if (!e->tyarg) {
@@ -118,8 +139,27 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_399, "cast without a target type");
     }
 
-    from = check_expr(tc, e->a, NULL);
-    to = ty_elab(tc, e->tyarg, TYOF_LOCAL);
+    if (int_lit_val(e->a, &lit_neg, &lit_mag)) {
+        /* Widening cast of an integer literal (e.g. 0xffffffff as c_ulong,
+           9223372036854775807 as c_longlong): when the target integer type
+           can represent the literal value directly, type the literal at that
+           target rather than defaulting it to i32 first.  Narrowing or
+           same-type out-of-range casts (e.g. 0xFFFF_FFFF as i32) and sign
+           changes (e.g. -1 as u32) keep the default i32 rule so E313 and
+           explicit wrapping conversions stay unchanged. */
+        to = ty_elab(tc, e->tyarg, TYOF_LOCAL);
+        if (to && to->kind == TY_PRIM && ty_is_int(to) &&
+            prim_fits((PrimKind)to->prim, lit_neg, lit_mag)) {
+            Expect lit_ex = { to, CX_VALUE };
+
+            from = check_expr(tc, e->a, &lit_ex);
+        } else {
+            from = check_expr(tc, e->a, NULL);
+        }
+    } else {
+        from = check_expr(tc, e->a, NULL);
+        to = ty_elab(tc, e->tyarg, TYOF_LOCAL);
+    }
     if (!from || !to) {
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_399,

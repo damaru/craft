@@ -424,7 +424,7 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
         if (!it->as.cnst.init) {
             bool provided = it->unit && it->unit->provided;
 
-            if (!(provided && it->kind == DK_CONST)) {
+            if (!(provided && it->kind == DK_CONST) && !(it->flags & DF_FOREIGN)) {
                 char what[256];
 
                 snprintf(what, sizeof what, "%s '%s'", kind,

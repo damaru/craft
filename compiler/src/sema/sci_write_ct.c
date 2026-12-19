@@ -696,7 +696,8 @@ static void ty_private_aliases(Scan *sc, HirTy *t) {
     }
     for (uint32_t i = 0; i < t->args.n; i++)
         ty_private_aliases(sc, t->args.v[i]);
-    ty_private_aliases(sc, t->inner);
+    if (!(t->args.n == 1 && t->args.v[0] == t->inner))
+        ty_private_aliases(sc, t->inner);
     ty_private_aliases(sc, t->inner2);
 }
 

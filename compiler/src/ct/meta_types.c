@@ -693,7 +693,9 @@ static bool hty_mentions(const HirTy *t, const HirDef *p, int d) {
     for (uint32_t i = 0; i < t->args.n; i++)
         if (hty_mentions(t->args.v[i], p, d + 1))
             return true;
-    return hty_mentions(t->inner, p, d + 1) || hty_mentions(t->inner2, p, d + 1);
+    return (!(t->args.n == 1 && t->args.v[0] == t->inner) &&
+            hty_mentions(t->inner, p, d + 1)) ||
+           hty_mentions(t->inner2, p, d + 1);
 }
 
 static int bi_uses_param(CtCtx *cx, const CtCall *call, CtVal *out) {

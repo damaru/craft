@@ -85,7 +85,8 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
             mg_unit_path(m, cw_unit_path(w));
         mg_comp(m, k == DK_METHOD ? MK_METHOD : MK_FN, txt);
         nm = dup(w, mg_finish(m));
-    } else if (k == DK_FOREIGN_FN) {
+    } else if (k == DK_FOREIGN_FN ||
+               ((k == DK_VAR || k == DK_CONST) && (lv_def_flags(d) & DF_FOREIGN) != 0)) {
         nm = dup(w, txt);
     } else {
         const char *pfx;
@@ -783,6 +784,13 @@ static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
     ct = ctype_of(w, to);
     if (!ct)
         return NULL;
+    if ((lv_ty_kind(from_ty) == TY_FN &&
+         (lv_ty_kind(to) == TY_FN || lv_ty_kind(to) == TY_PTR || tk != IK_COUNT)) ||
+        (lv_ty_kind(to) == TY_FN &&
+         (lv_ty_kind(from_ty) == TY_PTR || from != IK_COUNT))) {
+        cw_include(w, "stdint.h", true);
+        return s_fmt(w, "((%s)(uintptr_t)(%s))", ct, x);
+    }
     return s_fmt(w, "((%s)(%s))", ct, x);
 }
 

@@ -81,6 +81,8 @@ static bool exact_def(const struct HirDef *d) {
         return true;
     if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
         return true;
+    if ((d->kind == DK_VAR || d->kind == DK_CONST) && (d->flags & DF_FOREIGN))
+        return true;
     if (d->kind == DK_FN && !d->parent) {
         t = intern_str_any(d->name);
         if (t && strcmp(t, "main") == 0)

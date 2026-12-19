@@ -42,9 +42,9 @@ static bool from_provided_unit(const HirUnit *u) {
 }
 
 static bool foreign_decl(const HirDef *d) {
+    DefKind k;
+
     if (!d)
-        return false;
-    if (lv_fn_body(d) != NULL)
         return false;
     /* Q65: a declaration translated from a `cinclude`d header is supplied by
        the `#include` the emitter writes; the header, not the compiler, is its
@@ -54,7 +54,12 @@ static bool foreign_decl(const HirDef *d) {
        or duplicated the header's declaration; ISS-664). */
     if (lv_def_flags(d) & DF_CINCLUDE)
         return false;
-    if (lv_def_kind(d) == DK_FOREIGN_FN)
+    k = lv_def_kind(d);
+    if (k == DK_VAR || k == DK_CONST)
+        return (lv_def_flags(d) & DF_FOREIGN) != 0;
+    if (lv_fn_body(d) != NULL)
+        return false;
+    if (k == DK_FOREIGN_FN)
         return true;
     /* `unsafe fn f(...) -> R;` with no body is a hand-written foreign
        declaration: E116 accepts exactly this form outside a compiler unit,
@@ -69,6 +74,39 @@ static bool emit_proto(EmitCx *cx, const HirDef *d) {
     const HirDef *const *ps;
     const char *ret, *name;
     uint32_t np = 0, i;
+
+    if (lv_def_kind(d) == DK_VAR || lv_def_kind(d) == DK_CONST) {
+        const Type *vt;
+        const char *decl;
+
+        if (cx->sema && !lv_def_type(d)) {
+            Tc *tc = tc_for_sema(cx->sema);
+
+            if (tc)
+                (void)(lv_def_kind(d) == DK_VAR ? tc_item_var(tc, (HirDef *)d)
+                                                : tc_item_const(tc, (HirDef *)d));
+        }
+        vt = lv_def_type(d);
+        name = lv_def_text(cx->tctx, d);
+        if (!name || !name[0]) {
+            set_err(cx, "E600-slice: foreign data declaration has no C name");
+            return false;
+        }
+        decl = vt ? ctype_of_decl(w, vt, name) : NULL;
+        if (!decl) {
+            set_err(cx, "E600-slice: cannot spell the type of foreign data declaration '%s'",
+                    name);
+            return false;
+        }
+        if (lv_def_kind(d) == DK_CONST) {
+            const char *q = strncmp(decl, "const ", 6) == 0 ? "" : "const ";
+
+            cw_printf(w, CW_FOREIGN, "extern %s%s;\n", q, decl);
+        } else {
+            cw_printf(w, CW_FOREIGN, "extern %s;\n", decl);
+        }
+        return true;
+    }
 
     /* A declaration no call reached is not typed yet.  Signature
        elaboration is the typer's, not a new analysis (Requirement 1). */
