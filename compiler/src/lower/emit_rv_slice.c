@@ -39,7 +39,7 @@ static bool emit_len(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     const SirPlace *base = lv_rvalue_place(rv);
     const Type *bt = emit_place_type(e, base);
     const Type *rt = em_ty(e, lv_rvalue_ty(rv));
-    const char *ct = rt ? ctype_of(e->cw, rt) : NULL;
+    const char *ct = rt ? em_type_name(e, rt) : NULL;
     const char *le = len_of_place(e, base, bt);
     const char *expr;
 
@@ -200,7 +200,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     bt = em_ty(e, lv_expr_type(bh));
     if (!rt || !bt)
         return false;
-    ct = ctype_of(e->cw, rt);
+    ct = em_type_name(e, rt);
     if (!ct)
         return false;
     base = hv_expr(e, bh);
@@ -243,7 +243,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
               t0, fn, lo, hi, len, em_file(e), line, col);
     em_printf(e, "size_t sc_t%u = (size_t)(%s);", t1, hi);
     {
-        const char *ect = ctype_of(e->cw, elem);
+        const char *ect = em_type_name(e, elem);
         const char *pbase;
 
         if (rt->kind == TY_STR) {

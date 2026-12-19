@@ -30,7 +30,7 @@ bool emit_rv_cast(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     to = em_ty(e, lv_rvalue_ty(rv));
     from = em_ty(e, (const Type *)lv_operand_ty(o));
     sub = lv_rvalue_sub(rv);
-    ct = to ? ctype_of(e->cw, to) : NULL;
+    ct = to ? em_type_name(e, to) : NULL;
 
     if (sub == SCK_NUMERIC) {
         bool from_payload_enum = from && from->kind == TY_ADT &&

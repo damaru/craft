@@ -33,7 +33,7 @@ bool emit_rv_ref(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     p = lv_rvalue_place(rv);
     rt = em_ty(e, lv_rvalue_ty(rv));
     pt = emit_place_type(e, p);
-    ct = rt ? ctype_of(e->cw, rt) : NULL;
+    ct = rt ? em_type_name(e, rt) : NULL;
     body = emit_place_text(e, p);
     if (owner_type(pt) && em_is_ptr(rt))
         expr = em_fmt(e, "((%s)(%s))", ct ? ct : "void *", body);

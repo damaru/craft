@@ -124,6 +124,8 @@ struct Emit {
     uint8_t *param_hoist;
     const char **hoist_name;
     uint32_t nhoist;
+    const char **local_name;     /* per-local cached C name for this body */
+    uint32_t nlocal_name;
 };
 
 static inline Cw *emit_get_cw(Emit *e) { return e ? e->cw : NULL; }
@@ -148,6 +150,8 @@ void emit_unit_ctx_done(Emit *e);
 /* ---- unit type spelling (c17/c19 helper) ---- */
 
 const Type *em_ty(const Emit *e, const Type *t);
+const char *em_type_name(Emit *e, const Type *t);
+const char *em_type_decl(Emit *e, const Type *t, const char *name);
 
 /* ---- low-level output and shared text helpers (emit_operand.c) ---- */
 

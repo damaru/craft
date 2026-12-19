@@ -104,6 +104,38 @@ const Type *em_ty(const Emit *e, const Type *t) {
     return t;
 }
 
+const char *em_type_name(Emit *e, const Type *t) {
+    if (!e || !t)
+        return NULL;
+    t = em_ty(e, t);
+    t = t ? ty_prune(t) : NULL;
+    if (!t)
+        return NULL;
+    if (t->kind == TY_VEC || t->kind == TY_MASK)
+        return emit_vec_type(e, t);
+    if (e->cw)
+        return cty_name(e->cw, t);
+    return NULL;
+}
+
+const char *em_type_decl(Emit *e, const Type *t, const char *name) {
+    const char *base;
+
+    if (!e || !t)
+        return NULL;
+    t = em_ty(e, t);
+    t = t ? ty_prune(t) : NULL;
+    if (!t)
+        return NULL;
+    if (t->kind == TY_VEC || t->kind == TY_MASK) {
+        base = emit_vec_type(e, t);
+        return base ? em_fmt(e, "%s %s", base, name ? name : "") : NULL;
+    }
+    if (e->cw)
+        return cty_decl(e->cw, t, name);
+    return NULL;
+}
+
 IntKind em_int_kind(const Type *t) {
     if (!t)
         return IK_COUNT;
@@ -277,7 +309,7 @@ static const char *zero_const(Emit *e, const Type *ty);
 static const char *string_const(Emit *e, const uint8_t *p, size_t n, const Type *ty) {
     const char *lit;
     const Type *t = ty ? ty_prune(ty) : NULL;
-    const char *ct = t ? ctype_of(e->cw, t) : NULL;
+    const char *ct = t ? em_type_name(e, t) : NULL;
     const char *ptr_ty = "const uint8_t *";
     const char *elem = NULL;
 
@@ -288,7 +320,7 @@ static const char *string_const(Emit *e, const uint8_t *p, size_t n, const Type 
         return zero_const(e, ty);
     lit = cstr_bytes(e->cw, p, n);
     if (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT) && t->elem) {
-        elem = ctype_of(e->cw, t->elem);
+        elem = em_type_name(e, t->elem);
         if (elem)
             ptr_ty = em_fmt(e, "%s *", elem);
     } else {
@@ -305,7 +337,7 @@ static const char *zero_const(Emit *e, const Type *ty) {
 
     if (!ty)
         return "0";
-    ct = ctype_of(e->cw, ty);
+    ct = em_type_name(e, ty);
     if (!ct)
         return "0";
     if (em_is_aggregate(ty) || em_is_void(ty))
@@ -345,7 +377,7 @@ const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
             {
                 /* plain enum (or an unknown integer-like type): cast the
                    written discriminant to the C enum type (Q200). */
-                const char *ct = ty ? ctype_of(e->cw, ty) : NULL;
+                const char *ct = ty ? em_type_name(e, ty) : NULL;
 
                 if (!ct)
                     return cint_lit(e->cw, IK_U64, mag, neg);
@@ -358,7 +390,7 @@ const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
     case CV_BOOL:
         if (em_is_bool(ty) || !ty)
             return k->as.b ? "true" : "false";
-        return em_fmt(e, "((%s)%s)", ctype_of(e->cw, ty), k->as.b ? "true" : "false");
+        return em_fmt(e, "((%s)%s)", em_type_name(e, ty), k->as.b ? "true" : "false");
     case CV_CHAR:
         return cint_lit(e->cw, IK_CHAR, (uint64_t)k->as.ch, false);
     case CV_STR:
@@ -366,7 +398,7 @@ const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
         return string_const(e, (const uint8_t *)k->as.s.p, k->as.s.n, ty);
     case CV_ARRAY:
     case CV_TUPLE: {
-        const char *ct = ty ? ctype_of(e->cw, ty) : NULL;
+        const char *ct = ty ? em_type_name(e, ty) : NULL;
         char *s = NULL;
 
         if (!ct || k->as.arr.n == 0)
@@ -385,7 +417,7 @@ const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
         return em_fmt(e, "((%s){ %s })", ct, s ? s : "");
     }
     case CV_STRUCT: {
-        const char *ct = ty ? ctype_of(e->cw, ty) : NULL;
+        const char *ct = ty ? em_type_name(e, ty) : NULL;
         char *s = NULL;
 
         if (!ct || k->as.agg.n == 0)
@@ -410,7 +442,7 @@ const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
         return em_fmt(e, "((%s){ %s })", ct, s ? s : "");
     }
     case CV_ENUM: {
-        const char *ct = ty ? ctype_of(e->cw, ty) : NULL;
+        const char *ct = ty ? em_type_name(e, ty) : NULL;
 
         if (!ct)
             return "0";
@@ -433,7 +465,7 @@ static const char *size_align_text(Emit *e, const Type *ty) {
     if (!t)
         return zero_const(e, ty);
     t = em_ty(e, t);
-    ct = ctype_of(e->cw, t);
+    ct = em_type_name(e, t);
     if (!ct)
         return zero_const(e, ty);
     if (kind == HX_ALIGNOF) {
