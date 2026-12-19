@@ -347,6 +347,28 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
 
     if (!e || !e->cw || !t)
         return false;
+    extern void intrin_alloc_box(Emit *, const SirCall *, const char *);
+    extern void intrin_alloc_box_zeroed(Emit *, const SirCall *, const char *);
+    extern void intrin_alloc_try_box(Emit *, const SirCall *, const char *);
+    extern void intrin_alloc_try_box_zeroed(Emit *, const SirCall *, const char *);
+    extern void intrin_alloc_free(Emit *, const SirCall *, const char *);
+    extern void intrin_alloc_unbox(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_swap(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_replace(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_take(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_volatile_read(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_volatile_write(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_get_unchecked(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_get_unchecked_mut(Emit *, const SirCall *, const char *);
+    extern void intrin_setjmp_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_longjmp_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_asm_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_vec_method_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_vec_load_unchecked_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_vec_store_unchecked_emit(Emit *, const SirCall *, const char *);
+    const char *dst = emitx_place_present(lv_term_call_dest(t))
+                    ? emitx_place(e, lv_term_call_dest(t)) : NULL;
+
     id = lv_call_intrinsic(t);
     switch (id) {
     case IN_UNREACHABLE:
@@ -359,12 +381,26 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
         else
             emitx_trap_unreachable(e, lv_origin_pos(lv_term_origin(t)));
         return true;
+    case IN_BOX:             intrin_alloc_box(e, t, dst); return true;
+    case IN_BOX_ZEROED:      intrin_alloc_box_zeroed(e, t, dst); return true;
+    case IN_TRY_BOX:         intrin_alloc_try_box(e, t, dst); return true;
+    case IN_TRY_BOX_ZEROED:  intrin_alloc_try_box_zeroed(e, t, dst); return true;
+    case IN_UNBOX:           intrin_alloc_unbox(e, t, dst); return true;
+    case IN_SWAP:            intrin_mem_swap(e, t, dst); return true;
+    case IN_REPLACE:         intrin_mem_replace(e, t, dst); return true;
+    case IN_TAKE:            intrin_mem_take(e, t, dst); return true;
+    case IN_VOLATILE_READ:   intrin_mem_volatile_read(e, t, dst); return true;
+    case IN_VOLATILE_WRITE:  intrin_mem_volatile_write(e, t, dst); return true;
+    case IN_GET_UNCHECKED:   intrin_mem_get_unchecked(e, t, dst); return true;
+    case IN_GET_UNCHECKED_MUT: intrin_mem_get_unchecked_mut(e, t, dst); return true;
+    case IN_SETJMP:          intrin_setjmp_emit(e, t, dst); return true;
+    case IN_LONGJMP:         intrin_longjmp_emit(e, t, dst); return true;
+    case IN_ASM:             intrin_asm_emit(e, t, dst); return true;
+    case IN_VEC_METHOD:      intrin_vec_method_emit(e, t, dst); return true;
+    case IN_VEC_LOAD_UNCHECKED: intrin_vec_load_unchecked_emit(e, t, dst); return true;
+    case IN_VEC_STORE_UNCHECKED: intrin_vec_store_unchecked_emit(e, t, dst); return true;
     case IN_FREE: {
-        const char *ex = lv_term_call_nargs(t) > 0
-                             ? emitx_operand(e, lv_term_call_arg(t, 0)) : "0";
-
-        cw_include(e->cw, "stdlib.h", true);
-        cw_printf(e->cw, CW_FUNCS, "free((void *)%s);\n", ex ? ex : "0");
+        intrin_alloc_free(e, t, dst);
         return true;
     }
     case IN_DROP: {

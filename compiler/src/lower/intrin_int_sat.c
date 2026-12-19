@@ -159,13 +159,17 @@ void intrin_int_saturating_shl(Emit *e, const SirCall *c, const char *dst) {
         em_printf(e, "  if (sc_a%u == 0) %s = 0; else %s = ~(%s)0;", n,dst,dst,ct);
     em_printf(e, "} else {");
     if (sg) {
-        em_printf(e, "  unsigned sc_shifted%u = (unsigned)(sizeof(%s)*8) - sc_n%u;", n,ct,n);
-        em_printf(e, "  if (sc_a%u >= 0 && (sc_a%u >> sc_shifted%u) != 0) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,n,n,dst,ct,ct);
-        em_printf(e, "  else if (sc_a%u < 0 && (sc_a%u >> sc_shifted%u) != -1) %s = (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,dst,ct,ct);
-        em_printf(e, "  else %s = sc_a%u << sc_n%u;", dst,n,n);
+        em_printf(e, "  if (sc_n%u == 0) %s = sc_a%u;", n,dst,n);
+        em_printf(e, "  else { unsigned sc_sh%u = (unsigned)(sizeof(%s)*8) - sc_n%u;", n,ct,n);
+        em_printf(e, "    unsigned long long sc_ua%u = (unsigned long long)sc_a%u;", n,n);
+        em_printf(e, "    unsigned long long sc_hi%u = (sc_a%u >= 0) ? (sc_ua%u >> sc_sh%u) : ((~sc_ua%u) >> sc_sh%u);", n,n,n,n,n,n);
+        em_printf(e, "    if (sc_a%u >= 0 && (sc_hi%u != 0 || ((sc_ua%u << sc_n%u) & (1ULL << (sizeof(%s)*8-1))) != 0)) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,n,n,n,ct,dst,ct,ct);
+        em_printf(e, "    else if (sc_a%u < 0 && (sc_hi%u != 0 || ((sc_ua%u << sc_n%u) & (1ULL << (sizeof(%s)*8-1))) == 0)) %s = (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,n,ct,dst,ct,ct);
+        em_printf(e, "    else %s = (%s)(sc_ua%u << sc_n%u); }", dst,ct,n,n);
     } else {
-        em_printf(e, "  if ((sc_a%u >> ((unsigned)(sizeof(%s)*8) - sc_n%u)) != 0) %s = ~(%s)0;", n,ct,n,dst,ct);
-        em_printf(e, "  else %s = sc_a%u << sc_n%u;", dst,n,n);
+        em_printf(e, "  if (sc_n%u == 0) %s = sc_a%u;", n,dst,n);
+        em_printf(e, "  else if (((unsigned long long)sc_a%u >> ((unsigned)(sizeof(%s)*8) - sc_n%u)) != 0) %s = ~(%s)0;", n,ct,n,dst,ct);
+        em_printf(e, "  else %s = (%s)((unsigned long long)sc_a%u << sc_n%u);", dst,ct,n,n);
     }
     em_printf(e, "}");
     em_printf(e, "}");
@@ -182,6 +186,9 @@ void intrin_int_saturating_shr(Emit *e, const SirCall *c, const char *dst) {
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s;", ct,n,a,n,b);
     em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) %s = (sc_a%u < 0) ? (%s)-1 : 0;", n,ct,dst,n,ct);
-    em_printf(e, "else %s = sc_a%u >> sc_n%u;", dst,n,n);
+    if (ty_is_signed(t))
+        em_printf(e, "else %s = (sc_n%u == 0) ? sc_a%u : (sc_a%u >= 0 ? (%s)((unsigned long long)sc_a%u >> sc_n%u) : (%s)~((~((unsigned long long)sc_a%u)) >> sc_n%u));", dst,n,n,n,ct,n,n,ct,n,n);
+    else
+        em_printf(e, "else %s = (%s)((unsigned long long)sc_a%u >> sc_n%u);", dst,ct,n,n);
     em_printf(e, "}");
 }

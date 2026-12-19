@@ -80,7 +80,25 @@ void intrin_conv_from_int(Emit *e, const SirCall *c, const char *dst) {
     if (!ct || lv_call_nargs(c) < 1) { cfail(e); return; }
     a = emit_operand_text(e, lv_call_arg(c,0));
     if (!a) { cfail(e); return; }
-    /* Plain enum from_int lowering lives in emit_variant.c; this covers the
-       integer conversion spelling only. */
+    if (t && t->kind == TY_ADT && lv_ty_adt_decl(t) &&
+        lv_def_kind(lv_ty_adt_decl(t)) == DK_ENUM) {
+        const HirDef *ed = (const HirDef *)lv_ty_adt_decl(t);
+        uint32_t i, nv = 0, n = e->ntmp++;
+        const HirDef *const *vs = lv_def_variants(ed, &nv);
+
+        em_printf(e, "{ long long sc_v%u = (long long)(%s); switch (sc_v%u) {",
+                  n, a, n);
+        for (i = 0; i < nv; i++) {
+            uint64_t udisc = 0;
+            int64_t disc = lv_def_variant_disc(vs[i], &udisc)
+                         ? (int64_t)udisc : (int64_t)lv_def_variant_tag(vs[i]);
+
+            em_printf(e, " case %lldLL:", (long long)disc);
+        }
+        em_printf(e, " %s.tag = (uint8_t)1; %s.payload.Some = (%s)sc_v%u; break; "
+                     "default: %s.tag = (uint8_t)0; break; } }",
+                  dst, dst, ct, n, dst);
+        return;
+    }
     em_printf(e, "%s = (%s)%s;", dst,ct,a);
 }

@@ -330,6 +330,11 @@ const HirPat *lv_pat_kid(const HirPat *p, uint32_t i);   /* NULL out of range */
 static inline uint32_t lv_def_variant_tag(const HirDef *d) {
     return (d && d->kind == DK_VARIANT) ? d->as.variant.tag : 0;
 }
+static inline const HirDef *const *lv_def_variants(const HirDef *d, uint32_t *n) {
+    if (!d || d->kind != DK_ENUM) { if (n) *n = 0; return NULL; }
+    if (n) *n = d->as.en.variants.n;
+    return (const HirDef *const *)d->as.en.variants.v;
+}
 static inline bool lv_def_variant_disc(const HirDef *d, uint64_t *out) {
     if (!d || d->kind != DK_VARIANT || !d->as.variant.has_disc)
         return false;

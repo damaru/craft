@@ -345,8 +345,11 @@ static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
     const char *attrs = fn ? emit_fn_attrs(e, fn) : "";
     const char *attr_txt = "";
     bool entry = emit_fn_is_main(e, fn);
+    uint32_t nargs = b ? lv_body_nargs(b) : 0;
     const char *ret = entry ? "int" : ret_spelling(e, b);
-    const char *params = entry ? "void" : param_list(e, fn, b);
+    const char *params = entry
+                       ? (nargs == 2 ? "int sc_argc, char **sc_argv" : "void")
+                       : param_list(e, fn, b);
     size_t alen;
 
     if (fn && (fn->attrs.flags & PA_WEAK))
@@ -415,7 +418,23 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
         if (cw_once(e->cw, "sc_program_init:proto"))
             cw_printf(e->cw, CW_PROTOS,
                       "void sc_program_init(int argc, char **argv);\n");
-        em_printf(e, "sc_program_init(0, 0);");
+        if (nargs == 2) {
+            const Type *p1t = em_ty(e, (const Type *)lv_body_local_ty(b, 1));
+            const Type *p2t = em_ty(e, (const Type *)lv_body_local_ty(b, 2));
+            const char *p1n = emit_local_cname(e, 1);
+            const char *p2n = emit_local_cname(e, 2);
+            const char *p1d = em_type_decl(e, p1t, p1n);
+            const char *p2d = em_type_decl(e, p2t, p2n);
+            const char *p2ty = em_type_name(e, p2t);
+            em_printf(e, "sc_program_init(sc_argc, sc_argv);");
+            if (p1d)
+                em_printf(e, "%s = (int32_t)sc_argc;", p1d);
+            if (p2d && p2ty)
+                em_printf(e, "%s = (%s){ (uint8_t **)sc_argv, (size_t)(sc_argc > 0 ? sc_argc : 0) };",
+                          p2d, p2ty);
+        } else {
+            em_printf(e, "sc_program_init(0, 0);");
+        }
     }
     for (i = 0; i < nlocals; i++) {
         const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));

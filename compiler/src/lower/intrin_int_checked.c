@@ -161,9 +161,12 @@ void intrin_int_checked_shr(Emit *e, const SirCall *c, const char *dst) {
     nsh = emit_operand_text(e, lv_call_arg(c,1));
     n = e->ntmp++;
     em_printf(e, "{");
-    em_printf(e, "unsigned sc_n%u = (unsigned)%s;", n, nsh);
+    em_printf(e, "%s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s;", ct, n, a, n, nsh);
     em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) %s.tag = (uint8_t)0;", n, ct, dst);
-    em_printf(e, "else { %s.tag = (uint8_t)1; %s.payload.Some = (%s)((%s)%s >> sc_n%u); }", dst,dst,ct,ct,a,n);
+    if (ty_is_signed(t))
+        em_printf(e, "else { %s.tag = (uint8_t)1; %s.payload.Some = (sc_n%u == 0) ? sc_a%u : (sc_a%u >= 0 ? (%s)((unsigned long long)sc_a%u >> sc_n%u) : (%s)~((~((unsigned long long)sc_a%u)) >> sc_n%u)); }", dst,dst,n,n,n,ct,n,n,ct,n,n);
+    else
+        em_printf(e, "else { %s.tag = (uint8_t)1; %s.payload.Some = (%s)((unsigned long long)sc_a%u >> sc_n%u); }", dst,dst,ct,n,n);
     em_printf(e, "}");
 }
 

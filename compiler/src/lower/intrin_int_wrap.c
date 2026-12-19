@@ -100,11 +100,11 @@ void intrin_int_wrapping_shr(Emit *e, const SirCall *c, const char *dst) {
     if(!ct||!a||!b){wfail(e);return;}
     sg=ty_is_signed(t);
     n=e->ntmp++;
-    em_printf(e, "{ unsigned sc_n%u = (unsigned)%s %% (sizeof(%s)*8);", n,b,ct);
+    em_printf(e, "{ %s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s %% (sizeof(%s)*8);", ct,n,a,n,b,ct);
     if (sg)
-        em_printf(e, "  %s = (sc_n%u == 0) ? %s : ( %s)((%s)%s >> 1) >> (sc_n%u - 1); }", dst,a,ct,ct,a,n); // avoid UB? still shift
+        em_printf(e, "  %s = (sc_n%u == 0) ? sc_a%u : (sc_a%u >= 0 ? (%s)((unsigned long long)sc_a%u >> sc_n%u) : (%s)~((~((unsigned long long)sc_a%u)) >> sc_n%u)); }", dst,n,n,n,ct,n,n,ct,n,n);
     else
-        em_printf(e, "  %s = (%s)((unsigned long long)%s >> sc_n%u); }", dst,ct,a,n);
+        em_printf(e, "  %s = (%s)((unsigned long long)sc_a%u >> sc_n%u); }", dst,ct,n,n);
 }
 void intrin_int_abs(Emit *e, const SirCall *c, const char *dst) {
     const Type *t; const char *ct,*a;
