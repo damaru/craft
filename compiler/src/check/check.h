@@ -56,6 +56,7 @@ SirBody *sir_build_body(CheckCx*, const struct HirDef *fn);        /* a40: build
 void check_register_pass(const char *name, CheckPassFn, CheckPhase); /* a40: explicit registration (R2-9); none registered by M5 */
 extern const struct SemaPlugin borrowck_plugin;                    /* a40: install(Sema*) creates CheckCx state, calls check_register_gen_hooks */
 int  stage_check(Session*, FileId);                                /* the Stage table entry `borrowck` */
+const SirUnit *check_last_sir(void);                               /* last SirUnit produced by stage_check */
 /* passes, one stub file each until its stage lands */
 int diverge_run(CheckCx*, SirBody*);                               /* b17 */
 int moves_run(CheckCx*, SirBody*, OwnInfo*);                       /* b10 */

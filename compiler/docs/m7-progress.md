@@ -10,8 +10,8 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 | **M7a** | Core IR, `intops`, `core-format.md`, `mk/judge.mk`, `from_hir*`, C.5 policy, `collect_law`, driver options & proof orchestrator | **Complete (foundation)** | `hdrcheck`, `test_options`, `test_proof_core`, `test_proof_intops` PASS |
 | **M7b** | Concrete evaluator (`eval.c`), SplitMix64 `by test(D)` generator (`testgen.c`), `mode_test.c`, D.2 report & G.4.5 gate (`report.c`) | **Complete (foundation)** | `test_proof_eval` PASS (all(), sample() boundary-first counterex, gate_exit) |
 | **M7c** | Symbolic C.3 normaliser (`norm.c`), C.2 bidirectional proof checker (`check.c`), C.4 termination (`termin.c`), `mode_proof.c` | **Complete (foundation)** | `test_proof_norm` PASS (u8 wrap, neutral x+0, `count_down_zero` induction) |
-| **M7d** | Standalone C99 `compiler/judge/` executable (959 lines, zero `src/` includes) + `tests/judge/indep.sh` | **Complete (foundation)** | `make judge`, `tests/judge/indep.sh` PASS (accepts `count_down_zero`, rejects `bad_refl`/`bad_ih`/`open_todo`) |
-| **M7e** | Contracts (`requires`/`ensures`), satisfactions, C.3a `requires` discharge (`facts_flow`/`facts_judge`), `@laws` `.sci`, `by check(Goal)`, link checks (`lchk_proofdeps`, `lchk_gate`), full driver/book conformance | **Pending M6e** | Deferred until M6e merges to `master` |
+| **M7d** | Standalone C99 `compiler/judge/` executable (1,133 lines, zero `src/` includes) + `j_sha.c` + `tests/judge/{indep,diff_int}.sh` | **Complete** | `make judge`, `tests/judge/indep.sh`, `tests/judge/diff_int.sh` (12/12) PASS |
+| **M7e** | Contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut`), satisfactions, C.3a `facts_flow` + `collect_call` + `(dcert ...)`, `by check(Goal)`, `tests/proof/` (12 tests); remaining: `@laws` `.sci` + `lchk_proofdeps`/`lchk_gate` | **In Progress (M6e link-check slots pending)** | 12/12 `tests/proof/` PASS, 0 regressions in `grammar`/`stdlib`/`test-unit` |
 
 ## Files Added / Updated on `m7-proofs`
 
@@ -23,7 +23,8 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `eval.h`, `eval.c`, `testgen.h`, `testgen.c`, `mode_test.c` — concrete evaluator with `PM_MUT` copy-in/copy-out, SplitMix64 + FNV-1a stream seeding, boundary-first generation, `all()` $2^{20}$ cap, counterexample formatting.
 - `norm.h`, `norm.c`, `termin.h`, `termin.c`, `check.h`, `check.c`, `mode_proof.c` — C.3 symbolic normaliser (neutral preservation + fact refinement + function unfolding), C.4 structural/arithmetic smaller-arg & Q91 loop termination, C.2 proof checker (`refl`, `rewrite`, `absurd`, `plam`, `ih`, `match`/`if`, `todo`).
 - `proof.h`, `proof.c`, `report.c` — `proof_run_unit`, `proof_discharged`, `proof_dump_core`, D.2 text/JSON reports, G.4.5 `gate_exit`.
-- Stubs ready for M7e: `mode_assume.c`, `mode_check.c`, `mode_static.c`, `mode_runtime.c`, `collect_contract.c`, `collect_sat.c`, `collect_call.c`.
+- `collect_contract.c`, `collect_sat.c`, `facts_flow.h`, `facts_flow.c`, `collect_call.c` — function contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut` `by proof`), `satisfy` law/contract lines, forward C.3a dataflow over `SirBody` + `BodyFacts`, call-site discharge (`(dcert ...)` emission and `proof_discharged`).
+- `corefile.h`, `corefile.c`, `mode_check.h`, `mode_check.c`, `mode_assume.c`, `mode_runtime.c`, `mode_static.c` — `.core` emission + `judge_run` (`E_509`), `by check(Goal)` runner, `by assume`/`by axiom` (`E_116`), `by runtime`.
 
 ### `compiler/judge/` & Build Fragment
 - `compiler/mk/judge.mk` — builds `build/judge` with `-std=c99 -Wall -Wextra -Wpedantic -Werror -Ijudge` (no `src/` includes).
@@ -43,7 +44,12 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `compiler/tests/unit/test_proof_check_and_judge.c` — PASS (`by check(Goal)` + `core_file_write` + `judge_run` + `--prelude` SHA-256)
 - `compiler/tests/judge/indep.sh` — PASS (1,133 LOC, zero `src/` includes)
 - `compiler/tests/judge/diff_int.sh` — PASS (3-way C99 == `judge` == `intops`, 12/12 laws)
-- `compiler/tests/proof/` (`ok_assume_gate.sc`, `err_assume_below_tested.sc`, `ok_by_test_add_zero.sc`) — 3/3 PASS via `sh tests/run.sh proof`
+- `compiler/tests/proof/` — 12/12 PASS via `sh tests/run.sh proof`:
+  - `ok_assume_gate.sc`, `err_assume_below_tested.sc`, `ok_by_test_add_zero.sc`
+  - `err_policy_float.sc` (`E603`), `err_policy_unsafe.sc` (`E503`), `err_policy_sizeof_abstract.sc` (`E609`)
+  - `ok_by_proof_refl_judge.sc` (`--require=proved-strict --judge`), `err_axiom_outside_prelude.sc` (`E116`)
+  - `ok_contract_ensures_runtime.sc` (`old(x)` + `by runtime`), `ok_contract_call_discharged.sc` (C.3a `(dcert ...)` + `--judge`), `err_contract_call_undischarged.sc` (`E514`)
+  - `ok_satisfy_law_tested.sc` (`satisfy` law line `by test(all())`)
 - `safec check compiler/std/proof.sc` — PASS
 
 ### Spec Proposals Integrated (#12–#16)
@@ -53,7 +59,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - **#15 (`old-and-mut-contracts`):** Added `CK_OLD`, relaxed `policy.c` for pure value-type `TY_MUT` parameters, and implemented `src/proof/ssa_mut.h` / `ssa_mut.c` (`ssa_lower_mut_fn`) proving `inc_in_place` by `refl()`.
 - **#16 (`proof-ergonomics-and-dependent-arithmetic`):** Added `CK_CAST_EQ` (`(cast-eq ...)`) to Core IR + printer and created Tier-1 comptime draft `compiler/std/proof.sc` (`ring`/`calc` descriptors).
 
-## Next Steps (When M6e Lands or Continuing M7)
-1. Implement `mode_check.c` (`by check(name)` invoking `ct_call` with elaborated `Goal`/`PropAst` per `spec/rules.md` §B.6).
-2. Implement `src/proof/corefile.c` (`core_file_write` + `judge_run` via `posix_spawn` + E509 cross-check) and add SHA-256 verification to `judge/j_sha.c`.
-3. Rebase onto M6e and implement **M7e**: `facts_flow.c` / `facts_judge.c` (C.3a `requires`), `collect_contract.c`, `collect_sat.c`, `collect_call.c`, `@laws` `.sci` section, `lchk_proofdeps.c`, `lchk_gate.c`, `tests/lib/mode.sh` `proof`/`judge` modes, and `book/examples/ch-10*` conformance tests.
+## Next Steps (When M6e Lands)
+1. Rebase onto M6e and register the `@laws` `.sci` section.
+2. Fill M6's link-check slots `src/driver/lchk_proofdeps.c` and `src/driver/lchk_gate.c`.
+3. Enable default M7 proof checking / `book/examples/ch-10*` conformance tests once M6e is integrated.

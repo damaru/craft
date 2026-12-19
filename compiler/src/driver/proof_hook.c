@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "codes.h"
+#include "check/check.h"
 #include "proof/corefile.h"
 #include "proof/pcx.h"
 #include "proof/proof.h"
@@ -45,7 +46,7 @@ int proof_hook_run(Session *s, Sema *sema, const HirUnit *u, const TargetCfg *tc
     proof_cx_init(&pcx, sema->arena, sema->in, sema->diags, &popts, ptgt);
     pcx.sema = sema;
 
-    res = proof_run_unit(&pcx, u, NULL);
+    res = proof_run_unit(&pcx, u, check_last_sir());
     if (!res) {
         proof_cx_free(&pcx);
         return 1;

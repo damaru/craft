@@ -1,10 +1,18 @@
 #include "proof.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "facts_judge.h"
 #include "from_hir.h"
 #include "modes.h"
+
+static int cmp_u32(const void *a, const void *b) {
+    uint32_t x = *(const uint32_t *)a;
+    uint32_t y = *(const uint32_t *)b;
+    return (x > y) - (x < y);
+}
 
 ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const struct SirUnit *sir) {
     ProofResult *res;
@@ -33,6 +41,12 @@ ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const stru
     res->nobls = pcx->nobls;
     res->fns = pcx->fns;
     res->nfns = pcx->nfns;
+    res->dcerts = pcx->dcerts;
+    res->ndcerts = pcx->ndcerts;
+    if (pcx->ndischarged > 1)
+        qsort(pcx->discharged, pcx->ndischarged, sizeof(uint32_t), cmp_u32);
+    res->discharged = pcx->discharged;
+    res->ndischarged = pcx->ndischarged;
     res->nobounds = pcx->opt ? pcx->opt->nobounds : false;
     res->seed = pcx->opt ? pcx->opt->seed : PROOF_DEFAULT_SEED;
     res->max_len = pcx->opt ? pcx->opt->max_len : PROOF_DEFAULT_MAX_LEN;
@@ -129,6 +143,23 @@ void proof_dump_core(const ProofCx *pcx, const ProofResult *res, FILE *out) {
         for (j = 0; j < o->deps.n; j++) {
             fprintf(out, " %s", sym_name(pcx, o->deps.v[j].name));
         }
+        fputs("))\n", out);
+    }
+    for (i = 0; i < res->ndcerts; i++) {
+        const DCert *dc = &res->dcerts[i];
+        fprintf(out, "  (dcert %u (req ", dc->call_id);
+        core_print_node(pcx->core, dc->req, out);
+        fputs(") (facts", out);
+        for (j = 0; j < dc->nfacts; j++) {
+            fputs(" (", out);
+            core_print_node(pcx->core, dc->facts[j], out);
+            fprintf(out, " %s)", dc->fvals[j] ? "true" : "false");
+        }
+        fputs(") (deriv ", out);
+        if (dc->rule == DR_FACT)
+            fprintf(out, "(d-fact %u)", dc->fact_idx);
+        else
+            fputs("(d-closed)", out);
         fputs("))\n", out);
     }
     fputs(")\n", out);

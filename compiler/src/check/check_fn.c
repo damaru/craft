@@ -625,16 +625,23 @@ static HirUnit *stage_unit(Sema *sema, FileId root) {
     return sema->units[sema->nunits - 1];
 }
 
+static SirUnit g_last_sir;
+static bool g_has_last_sir;
+
+const SirUnit *check_last_sir(void) {
+    return g_has_last_sir ? &g_last_sir : NULL;
+}
+
 /* The `borrowck` Stage row: run M5's checker on the session's unit after the
  * generics stage.  In the parse-only stage pipeline no Sema has installed
  * `borrowck_plugin`, so there is no CheckCx and the row is a no-op. */
 int stage_check(Session *s, FileId root) {
     CheckCx *cx;
     HirUnit *u;
-    SirUnit su;
     size_t before, after;
     int rc;
 
+    g_has_last_sir = false;
     if (!s || !s->opt)
         return 0;
     cx = cx_last();
@@ -655,8 +662,9 @@ int stage_check(Session *s, FileId root) {
     cx->opt.dump_facts = s->opt->dump_facts;
 
     before = err_count(cx);
-    memset(&su, 0, sizeof su);
-    rc = check_unit(cx, u, &su);
+    memset(&g_last_sir, 0, sizeof g_last_sir);
+    rc = check_unit(cx, u, &g_last_sir);
+    g_has_last_sir = (rc == 0);
     after = err_count(cx);
     return rc != 0 || after > before ? 1 : 0;
 }

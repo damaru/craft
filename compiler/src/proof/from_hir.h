@@ -76,6 +76,16 @@ CId  tr_prop(ProofCx *pcx, const HirExpr *e, TrEnv *env);
 CId  tr_prop_node(ProofCx *pcx, const Node *n, TrEnv *env);
 CFn *tr_fn(ProofCx *pcx, const HirDef *f, FromMode m);
 
+/* Shared AST / discharge / proof-term helpers for collectors. */
+Mode proof_parse_discharge(const ProofCx *pcx, const Node *disch,
+                           const char **out_domain, const char **out_reason,
+                           Sym *out_proof_fn);
+CId  proof_ast_ty(ProofCx *pcx, const Node *ty_node, FromMode m, Sym owner);
+CId  proof_ast_expr(ProofCx *pcx, const Node *n, FromMode m, TrEnv *env);
+const char *proof_make_qname(ProofCx *pcx, const HirUnit *unit, Sym name);
+CId  proof_build_proof_term(ProofCx *pcx, const HirUnit *unit, Sym proof_fn,
+                            CId prop, Pos at);
+
 /* Law & proof collectors. */
 void collect_laws(ProofCx *pcx, const HirUnit *unit);
 

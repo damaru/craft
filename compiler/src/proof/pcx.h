@@ -47,11 +47,35 @@ typedef struct Fuel {
     Sym where;
 } Fuel;
 
+typedef struct FnReq {
+    Sym fn_name;
+    VarId *params;
+    Sym *pnames;
+    CId *ptys;
+    uint32_t np;
+    CId *reqs;
+    uint32_t nreqs;
+    Pos at;
+} FnReq;
+
+typedef struct DCert {
+    uint32_t call_id;
+    Sym callee;
+    CId req;
+    CId *facts;
+    uint8_t *fvals;
+    uint32_t nfacts;
+    uint8_t rule;     /* DRule from facts_judge.h */
+    uint32_t fact_idx;
+} DCert;
+
 typedef struct ProofResult {
     Obl *obls;
     uint32_t nobls;
     CFn **fns;
     uint32_t nfns;
+    DCert *dcerts;
+    uint32_t ndcerts;
     uint32_t *discharged; /* sorted HirId call ids (M7e C.3a) */
     uint32_t ndischarged;
     bool nobounds;
@@ -81,6 +105,15 @@ struct ProofCx {
     CFn **fns;
     uint32_t nfns;
     uint32_t cap_fns;
+    FnReq *fn_reqs;
+    uint32_t nfn_reqs;
+    uint32_t cap_fn_reqs;
+    DCert *dcerts;
+    uint32_t ndcerts;
+    uint32_t cap_dcerts;
+    uint32_t *discharged;
+    uint32_t ndischarged;
+    uint32_t cap_discharged;
     VarId next_var;
 };
 
@@ -97,6 +130,10 @@ void proof_cx_free(ProofCx *pcx);
 Obl *proof_cx_add_obl(ProofCx *pcx);
 void proof_cx_add_fn(ProofCx *pcx, CFn *fn);
 CFn *proof_cx_find_fn(const ProofCx *pcx, Sym name);
+FnReq *proof_cx_add_fn_req(ProofCx *pcx, Sym fn_name);
+const FnReq *proof_cx_find_fn_req(const ProofCx *pcx, Sym fn_name);
+void proof_cx_add_dcert(ProofCx *pcx, DCert dc);
+void proof_cx_mark_discharged(ProofCx *pcx, uint32_t call_id);
 VarId proof_cx_fresh_var(ProofCx *pcx);
 bool proof_fuel_step(ProofCx *pcx, Sym where, Pos at);
 

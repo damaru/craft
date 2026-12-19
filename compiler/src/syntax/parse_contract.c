@@ -1,5 +1,7 @@
 #include "parser_state.h"
 
+#include <string.h>
+
 #include "ast_priv.h"
 #include "codes.h"
 
@@ -78,6 +80,22 @@ const Node *p_discharge(Parser *p) {
         n->aux = DIS_TEST;
         p_expect(p, P_LPAREN);
         n->a = p_domain(p);
+        p_expect(p, P_RPAREN);
+    } else if (t->kind == TK_IDENT && strcmp(node_text(p->ast, t->sym), "runtime") == 0) {
+        p_take(p);
+        n->aux = DIS_RUNTIME;
+    } else if (t->kind == TK_IDENT && strcmp(node_text(p->ast, t->sym), "axiom") == 0) {
+        p_take(p);
+        n->aux = DIS_AXIOM;
+        p_expect(p, P_LPAREN);
+        {
+            const Token *s = p_peek(p);
+            Node *e = p_node(p, NK_STRING, s);
+
+            e->name = p_take(p)->sym;
+            e->span.hi = s->hi;
+            n->a = e;
+        }
         p_expect(p, P_RPAREN);
     } else {
         p_unexpected(p, "a discharge");

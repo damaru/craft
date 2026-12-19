@@ -29,7 +29,7 @@ const char *nk_slot(NodeKind k, int slot) {
 static const char *const import_names[] = { "", "include", "cinclude" };
 static const char *const gparam_names[] = { "", "type", "lifetime", "const" };
 static const char *const contract_names[] = { "", "requires", "ensures", "by" };
-static const char *const discharge_names[] = { "", "proof", "test", "assume", "check" };
+static const char *const discharge_names[] = { "", "proof", "test", "assume", "check", "runtime", "axiom" };
 static const char *const domain_names[] = { "", "all", "range", "sample" };
 static const char *const typfx_names[] = { "", "const", "&", "^", "word" };
 static const char *const unop_names[] = { "", "neg", "not", "bitnot", "addr", "mutaddr", "deref" };

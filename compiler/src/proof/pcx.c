@@ -76,9 +76,15 @@ void proof_cx_free(ProofCx *pcx) {
     core_free(pcx->core);
     free(pcx->obls);
     free(pcx->fns);
+    free(pcx->fn_reqs);
+    free(pcx->dcerts);
+    free(pcx->discharged);
     pcx->core = NULL;
     pcx->obls = NULL;
     pcx->fns = NULL;
+    pcx->fn_reqs = NULL;
+    pcx->dcerts = NULL;
+    pcx->discharged = NULL;
 }
 
 Obl *proof_cx_add_obl(ProofCx *pcx) {
@@ -125,6 +131,60 @@ CFn *proof_cx_find_fn(const ProofCx *pcx, Sym name) {
         if (pcx->fns[i]->name == name)
             return pcx->fns[i];
     return NULL;
+}
+
+FnReq *proof_cx_add_fn_req(ProofCx *pcx, Sym fn_name) {
+    FnReq *r;
+
+    if (!pcx)
+        return NULL;
+    if (pcx->nfn_reqs == pcx->cap_fn_reqs) {
+        size_t ncap = base_cap_grow(pcx->cap_fn_reqs, pcx->nfn_reqs + 1, sizeof *pcx->fn_reqs, "proof fn_reqs");
+        pcx->fn_reqs = (FnReq *)base_realloc_n(pcx->fn_reqs, ncap, sizeof *pcx->fn_reqs, "proof fn_reqs");
+        pcx->cap_fn_reqs = (uint32_t)ncap;
+    }
+    r = &pcx->fn_reqs[pcx->nfn_reqs++];
+    memset(r, 0, sizeof *r);
+    r->fn_name = fn_name;
+    return r;
+}
+
+const FnReq *proof_cx_find_fn_req(const ProofCx *pcx, Sym fn_name) {
+    uint32_t i;
+
+    if (!pcx || !fn_name)
+        return NULL;
+    for (i = 0; i < pcx->nfn_reqs; i++)
+        if (pcx->fn_reqs[i].fn_name == fn_name)
+            return &pcx->fn_reqs[i];
+    return NULL;
+}
+
+void proof_cx_add_dcert(ProofCx *pcx, DCert dc) {
+    if (!pcx)
+        return;
+    if (pcx->ndcerts == pcx->cap_dcerts) {
+        size_t ncap = base_cap_grow(pcx->cap_dcerts, pcx->ndcerts + 1, sizeof *pcx->dcerts, "proof dcerts");
+        pcx->dcerts = (DCert *)base_realloc_n(pcx->dcerts, ncap, sizeof *pcx->dcerts, "proof dcerts");
+        pcx->cap_dcerts = (uint32_t)ncap;
+    }
+    pcx->dcerts[pcx->ndcerts++] = dc;
+}
+
+void proof_cx_mark_discharged(ProofCx *pcx, uint32_t call_id) {
+    uint32_t i;
+
+    if (!pcx || call_id == 0)
+        return;
+    for (i = 0; i < pcx->ndischarged; i++)
+        if (pcx->discharged[i] == call_id)
+            return;
+    if (pcx->ndischarged == pcx->cap_discharged) {
+        size_t ncap = base_cap_grow(pcx->cap_discharged, pcx->ndischarged + 1, sizeof *pcx->discharged, "proof discharged");
+        pcx->discharged = (uint32_t *)base_realloc_n(pcx->discharged, ncap, sizeof *pcx->discharged, "proof discharged");
+        pcx->cap_discharged = (uint32_t)ncap;
+    }
+    pcx->discharged[pcx->ndischarged++] = call_id;
 }
 
 VarId proof_cx_fresh_var(ProofCx *pcx) {
