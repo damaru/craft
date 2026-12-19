@@ -355,8 +355,26 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
        `tc_item_struct` stores `it->ty` before elaborating, so a
        self-referential field (`next: ptr Node`) terminates and re-entering
        here is free. */
-    if (d->kind == DK_STRUCT || d->kind == DK_UNION)
-        (void)tc_item_struct(tc, (HirDef *)d);
+    if (d->kind == DK_STRUCT || d->kind == DK_UNION) {
+        if (!d->ty) {
+            if (tc->ty_depth > 1 || tc->defer_agg_draining) {
+                if (tc->defer_agg_n == tc->defer_agg_cap) {
+                    size_t ncap = base_cap_grow(tc->defer_agg_cap, tc->defer_agg_n + 1,
+                                                sizeof *tc->defer_agg, "defer_agg");
+
+                    tc->defer_agg = base_realloc_n(tc->defer_agg, ncap,
+                                                   sizeof *tc->defer_agg, "defer_agg");
+                    tc->defer_agg_cap = (uint32_t)ncap;
+                }
+                tc->defer_agg[tc->defer_agg_n++] = (HirDef *)d;
+            } else {
+                if (d->kind == DK_UNION)
+                    (void)tc_item_union(tc, (HirDef *)d);
+                else
+                    (void)tc_item_struct(tc, (HirDef *)d);
+            }
+        }
+    }
 
     /* A use of an enum type must leave its variant payloads elaborated: the
        ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it.  A
@@ -464,9 +482,43 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
    Rejecting the cycle here also keeps `hty_head`, which follows DK_ALIAS
    targets in a `while` with no visited set (SH-H3), from ever seeing a cyclic
    alias chain: no such chain can be built. */
-#define ELAB_PATH_MAX 128
-static const HirTy *elab_path[ELAB_PATH_MAX];
+#define ELAB_PATH_INLINE 128
+static const HirTy *elab_buf[ELAB_PATH_INLINE];
+static const HirTy **elab_heap;
+static uint32_t elab_cap;
 static uint32_t elab_depth;
+
+static const HirTy *const *elab_arr(void) {
+    return elab_heap ? elab_heap : elab_buf;
+}
+
+static void elab_push(const HirTy *ht) {
+    if (elab_depth >= ELAB_PATH_INLINE && elab_depth >= elab_cap) {
+        size_t ncap = base_cap_grow(elab_cap ? elab_cap : ELAB_PATH_INLINE,
+                                    elab_depth + 1, sizeof *elab_heap, "elab_path");
+
+        if (!elab_heap) {
+            elab_heap = base_realloc_n(NULL, ncap, sizeof *elab_heap, "elab_path");
+            memcpy(elab_heap, elab_buf, elab_depth * sizeof *elab_heap);
+        } else {
+            elab_heap = base_realloc_n(elab_heap, ncap, sizeof *elab_heap, "elab_path");
+        }
+        elab_cap = (uint32_t)ncap;
+    }
+    if (elab_heap)
+        elab_heap[elab_depth++] = ht;
+    else
+        elab_buf[elab_depth++] = ht;
+}
+
+static void elab_pop_to(uint32_t depth0) {
+    elab_depth = depth0;
+    if (elab_depth == 0 && elab_heap) {
+        free(elab_heap);
+        elab_heap = NULL;
+        elab_cap = 0;
+    }
+}
 
 /* Whether `ht` is on the elaboration path right now.  The enum payload pass
    (here and in item_ty.c) asks this before it starts on a payload: an enum
@@ -476,8 +528,10 @@ static uint32_t elab_depth;
    (`enum Expr { Lit(i32), Add(own(Expr)) }`) the recursion is legal and must
    simply stop, not be reported. */
 bool ty_elab_in_progress(const HirTy *ht) {
+    const HirTy *const *arr = elab_arr();
+
     for (uint32_t i = 0; i < elab_depth; i++)
-        if (elab_path[i] == ht)
+        if (arr[i] == ht)
             return true;
     return false;
 }
@@ -508,12 +562,9 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         return NULL;
     if (ht->ty)
         return ht->ty;
-    for (uint32_t i = 0; i < elab_depth; i++)
-        if (elab_path[i] == ht)
-            return elab_cycle(tc, ht);
-    if (elab_depth == ELAB_PATH_MAX)
-        return elab_cycle(tc, ht);          /* makes the guard itself total */
-    elab_path[elab_depth++] = ht;
+    if (ty_elab_in_progress(ht))
+        return elab_cycle(tc, ht);
+    elab_push(ht);
     switch (ht->kind) {
     case HT_ERR:
         r = ty_err(tc->tctx);
@@ -642,7 +693,7 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         r = tc_err(tc, ht->pos, E_399, "unknown HirTy kind %d", (int)ht->kind);
         break;
     }
-    elab_depth = depth0;
+    elab_pop_to(depth0);
     if (!ht->ty)
         ht->ty = r;
     return ht->ty;
@@ -661,6 +712,26 @@ const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         if (chk != t) {
             ht->ty = chk;
             t = chk;
+        }
+        /* Ensure ht->ty is cached before draining deferred aggregates so a
+           pointer- or fn-mediated alias cycle hits the cache instead of
+           re-entering elab on this same node. */
+        if (!ht->ty)
+            ht->ty = t;
+        if (!tc->defer_agg_draining && tc->defer_agg_n > 0) {
+            tc->defer_agg_draining = true;
+            for (uint32_t i = 0; i < tc->defer_agg_n; i++) {
+                HirDef *d = tc->defer_agg[i];
+
+                if (!d || d->ty)
+                    continue;
+                if (d->kind == DK_UNION)
+                    (void)tc_item_union(tc, d);
+                else
+                    (void)tc_item_struct(tc, d);
+            }
+            tc->defer_agg_n = 0;
+            tc->defer_agg_draining = false;
         }
     }
     return t;

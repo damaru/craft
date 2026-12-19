@@ -2,8 +2,10 @@
 
 #include <string.h>
 
+#include "base/base.h"
 #include "base/codes.h"
 #include "base/diag.h"
+#include "base/map.h"
 #include "sema/hir.h"
 
 /* ST-H3 / SH-H3 / gemini 3.5b: a type that contains itself by value.
@@ -33,20 +35,33 @@
  * is finite on its own, and `struct S { w: W(S) }` is caught by expanding
  * W(S) to S.  A field that is only a type parameter is a leaf.
  *
+ * The DFS is iterative with a heap-allocated stack and a memoized set of
+ * verified-acyclic `Type` pointers, so deeply nested acyclic structs neither
+ * trigger false E300s nor overflow the C call stack, and diamonds are checked
+ * in linear time.
+ *
  * This pass must run after the declarations of a unit are elaborated and
  * before any function body: a body that so much as copies a value of the
  * cyclic type reaches `is_held` first.  sema_check_unit demands every item
  * type, calls this, and only then checks bodies. */
 
-#define CYC_MAX 64
+typedef struct CycFrame {
+    const Type *t;                     /* TY_ADT or TY_TUPLE being explored */
+    const HirDef *d;                   /* ADT decl in `active`, or NULL for tuple */
+    uint32_t i;                        /* field / tuple element / variant index */
+    uint32_t k;                        /* variant payload index for DK_ENUM */
+} CycFrame;
 
 typedef struct Cyc {
     Tc *tc;
     const HirDef *root;                /* the declaration being checked */
     HirTy *root_ht;                    /* its field whose expansion is running */
     HirDef *root_field;                /* ... and the field definition, if any */
-    const HirDef *stack[CYC_MAX];      /* declarations on the current path */
-    uint32_t depth;
+    CycFrame *frames;                  /* explicit DFS stack */
+    size_t nframes;
+    size_t cap;
+    Map *active;                       /* const HirDef* -> (void*)1 on current path */
+    Map *safe;                         /* const Type* -> (void*)1 proven acyclic */
     bool hit;
 } Cyc;
 
@@ -67,83 +82,139 @@ static const Type *inst_field(Tc *tc, const Type *adt, const Type *raw) {
     return ty_subst(tc->tctx, raw, &s);
 }
 
-static bool walk(Cyc *c, const Type *t);
+static void push_frame(Cyc *c, const Type *t, const HirDef *d) {
+    if (c->nframes == c->cap) {
+        size_t ncap = base_cap_grow(c->cap, c->nframes + 1, sizeof *c->frames, "ty_cycle frames");
 
-static bool walk_fields(Cyc *c, const Type *adt, const HirDef *d) {
+        c->frames = base_realloc_n(c->frames, ncap, sizeof *c->frames, "ty_cycle frames");
+        c->cap = ncap;
+    }
+    c->frames[c->nframes].t = t;
+    c->frames[c->nframes].d = d;
+    c->frames[c->nframes].i = 0;
+    c->frames[c->nframes].k = 0;
+    c->nframes++;
+    if (d)
+        map_put(c->active, d, (void *)(uintptr_t)1);
+}
+
+static void clear_active(Cyc *c) {
+    while (c->nframes > 0) {
+        CycFrame *f = &c->frames[--c->nframes];
+
+        if (f->d)
+            map_del(c->active, f->d);
+    }
+}
+
+/* Yield the next child Type of frame `f`, or NULL when exhausted. */
+static const Type *next_child(Cyc *c, CycFrame *f) {
+    const Type *t = f->t;
+    const HirDef *d = f->d;
+
+    if (!d) {
+        if (f->i < t->n && t->kids)
+            return t->kids[f->i++];
+        return NULL;
+    }
     if (d->kind == DK_ENUM) {
-        for (uint32_t i = 0; i < d->as.en.variants.n; i++) {
-            HirDef *v = d->as.en.variants.v[i];
+        while (f->i < d->as.en.variants.n) {
+            HirDef *v = d->as.en.variants.v[f->i];
 
-            for (uint32_t k = 0; v && v->kind == DK_VARIANT && k < v->as.variant.payload.n; k++) {
-                HirTy *p = v->as.variant.payload.v[k];
+            while (v && v->kind == DK_VARIANT && f->k < v->as.variant.payload.n) {
+                HirTy *p = v->as.variant.payload.v[f->k++];
 
-                if (p && walk(c, inst_field(c->tc, adt, p->ty)))
-                    return true;
+                if (p && p->ty)
+                    return inst_field(c->tc, t, p->ty);
             }
+            f->i++;
+            f->k = 0;
         }
-        return false;
+        return NULL;
     }
     if (d->kind != DK_STRUCT && d->kind != DK_UNION)
-        return false;                  /* a foreign (opaque) type stores no value here */
-    for (uint32_t i = 0; i < d->as.agg.fields.n; i++) {
-        HirDef *f = d->as.agg.fields.v[i];
+        return NULL;                   /* a foreign (opaque) type stores no value here */
+    while (f->i < d->as.agg.fields.n) {
+        HirDef *fld = d->as.agg.fields.v[f->i++];
         const Type *raw = NULL;
 
-        if (!f || f->kind != DK_FIELD)
+        if (!fld || fld->kind != DK_FIELD)
             continue;
-        if (f->ty)
-            raw = f->ty;
-        else if (f->as.field.ty)
-            raw = f->as.field.ty->ty;
-        if (walk(c, inst_field(c->tc, adt, raw)))
-            return true;
+        if (fld->ty)
+            raw = fld->ty;
+        else if (fld->as.field.ty)
+            raw = fld->as.field.ty->ty;
+        if (raw)
+            return inst_field(c->tc, t, raw);
     }
+    return NULL;
+}
+
+/* Peels array/vec wrappers and checks if `t` should be pushed onto the DFS.
+   Returns true if a cycle is immediately hit. */
+static bool visit(Cyc *c, const Type *t) {
+    for (;;) {
+        t = ty_prune(t);
+        if (!t)
+            return false;
+        if (t->kind == TY_ARRAY || t->kind == TY_VEC) {
+            t = t->elem;
+            continue;
+        }
+        break;
+    }
+    if (map_has(c->safe, t))
+        return false;
+    if (t->kind == TY_TUPLE) {
+        if (t->kids && t->n > 0)
+            push_frame(c, t, NULL);
+        return false;
+    }
+    if (t->kind == TY_ADT) {
+        const HirDef *d = t->decl;
+
+        if (!d)
+            return false;
+        if (map_has(c->active, d))
+            return true;               /* the same declaration, by value: infinite */
+        push_frame(c, t, d);
+        return false;
+    }
+    /* TY_PRIM, TY_STR, TY_PTR, TY_CONST, TY_OWN, TY_GC, TY_REF, TY_MUT,
+       TY_SLICE, TY_SLICE_MUT, TY_FN, TY_DYN, TY_MASK: a pointer, a borrow
+       or no data, so the cycle is broken.  TY_PARAM: a leaf here (an
+       instantiation is expanded where the argument is substituted).
+       TY_ERR/TY_VAR: already failed or still open; nothing to follow. */
     return false;
 }
 
 /* Does the value graph of `t` return to a declaration already on the path? */
 static bool walk(Cyc *c, const Type *t) {
-    const HirDef *d;
-
-    t = ty_prune(t);
-    if (!t)
-        return false;
-    switch (t->kind) {
-    case TY_ARRAY:
-    case TY_VEC:
-        return walk(c, t->elem);
-
-    case TY_TUPLE:
-        for (uint32_t i = 0; t->kids && i < t->n; i++)
-            if (walk(c, t->kids[i]))
-                return true;
-        return false;
-
-    case TY_ADT:
-        d = t->decl;
-        if (!d)
-            return false;
-        for (uint32_t i = 0; i < c->depth; i++)
-            if (c->stack[i] == d)
-                return true;           /* the same declaration, by value: infinite */
-        if (c->depth == CYC_MAX)
-            return true;               /* a bound that makes the check itself total */
-        c->stack[c->depth++] = d;
-        {
-            bool hit = walk_fields(c, t, d);
-
-            c->depth--;
-            return hit;
-        }
-
-    default:
-        /* TY_PRIM, TY_STR, TY_PTR, TY_CONST, TY_OWN, TY_GC, TY_REF, TY_MUT,
-           TY_SLICE, TY_SLICE_MUT, TY_FN, TY_DYN, TY_MASK: a pointer, a borrow
-           or no data, so the cycle is broken.  TY_PARAM: a leaf here (an
-           instantiation is expanded where the argument is substituted).
-           TY_ERR/TY_VAR: already failed or still open; nothing to follow. */
-        return false;
+    if (visit(c, t)) {
+        clear_active(c);
+        return true;
     }
+    while (c->nframes > 0) {
+        CycFrame *top = &c->frames[c->nframes - 1];
+        const Type *child = next_child(c, top);
+
+        if (!child) {
+            /* All children completed with no cycle reachable: memoize. */
+            const Type *done_t = top->t;
+            const HirDef *done_d = top->d;
+
+            c->nframes--;
+            if (done_d)
+                map_del(c->active, done_d);
+            map_put(c->safe, done_t, (void *)(uintptr_t)1);
+            continue;
+        }
+        if (visit(c, child)) {
+            clear_active(c);
+            return true;
+        }
+    }
+    return false;
 }
 
 static void report(Cyc *c) {
@@ -165,21 +236,20 @@ static void report(Cyc *c) {
         c->root_field->ty = ty_err(c->tc->tctx);
 }
 
-static void check_decl(Tc *tc, HirDef *d) {
-    Cyc c;
-
+static void check_decl(Cyc *c, HirDef *d) {
     if (!d || (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM))
         return;
     if (!d->ty || d->ty->kind == TY_ERR)
         return;
-    memset(&c, 0, sizeof c);
-    c.tc = tc;
-    c.root = d;
+    c->root = d;
+    c->root_ht = NULL;
+    c->root_field = NULL;
+    c->hit = false;
     if (d->kind == DK_ENUM) {
         /* The instance with the declaration's own parameters as arguments:
            a cycle that appears at the declaration already is a cycle for every
            instantiation. */
-        for (uint32_t i = 0; i < d->as.en.variants.n && !c.hit; i++) {
+        for (uint32_t i = 0; i < d->as.en.variants.n && !c->hit; i++) {
             HirDef *v = d->as.en.variants.v[i];
 
             for (uint32_t k = 0; v && v->kind == DK_VARIANT && k < v->as.variant.payload.n; k++) {
@@ -187,44 +257,50 @@ static void check_decl(Tc *tc, HirDef *d) {
 
                 if (!p || !p->ty)
                     continue;
-                c.root_ht = p;
-                c.root_field = NULL;
-                c.depth = 0;
-                if (walk(&c, p->ty)) {
-                    report(&c);
+                c->root_ht = p;
+                c->root_field = NULL;
+                if (walk(c, p->ty)) {
+                    report(c);
                     break;
                 }
             }
         }
         return;
     }
-    for (uint32_t i = 0; i < d->as.agg.fields.n && !c.hit; i++) {
+    for (uint32_t i = 0; i < d->as.agg.fields.n && !c->hit; i++) {
         HirDef *f = d->as.agg.fields.v[i];
 
         if (!f || f->kind != DK_FIELD || !f->as.field.ty)
             continue;
-        c.root_ht = f->as.field.ty;
-        c.root_field = f;
-        c.depth = 0;
-        if (walk(&c, f->ty ? f->ty : f->as.field.ty->ty))
-            report(&c);
+        c->root_ht = f->as.field.ty;
+        c->root_field = f;
+        if (walk(c, f->ty ? f->ty : f->as.field.ty->ty))
+            report(c);
     }
 }
 
 /* Runs over a unit's declarations and reports every by-value cycle once, at
    the field that opens it.  Returns the number of diagnostics added. */
 int ty_cycle_check_unit(Tc *tc, HirUnit *u) {
+    Cyc c;
     size_t before;
     const HirDefs *lists[2];
 
     if (!tc || !u)
         return 0;
     before = tc->diags ? diags_count(tc->diags, SEV_ERROR) : 0;
+    memset(&c, 0, sizeof c);
+    c.tc = tc;
+    c.active = map_new_ptr();
+    c.safe = map_new_ptr();
     lists[0] = &u->items;
     lists[1] = &u->hidden;
     for (int l = 0; l < 2; l++)
         for (uint32_t i = 0; i < lists[l]->n; i++)
-            check_decl(tc, lists[l]->v[i]);
+            check_decl(&c, lists[l]->v[i]);
+    free(c.frames);
+    map_free(c.active);
+    map_free(c.safe);
     if (tc->diags)
         return (int)(diags_count(tc->diags, SEV_ERROR) - before);
     return 0;

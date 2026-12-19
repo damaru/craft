@@ -166,6 +166,25 @@ done:
     return p;
 }
 
+static HirExpr *pat_lit_expr(Sema *s, HirScope *sc, const Node *n) {
+    HirExpr *e;
+
+    if (!n)
+        return NULL;
+    e = hir_expr(s, sc, UINT32_MAX, n);
+    if (n->kind == NK_INT && (n->flags & NF_NEG) && e && e->kind == HX_INT) {
+        HirExpr *u = arena_alloc(s->arena, sizeof *u);
+
+        u->kind = HX_UNARY;
+        u->op = UN_NEG;
+        u->a = e;
+        u->pos = node_pos(n);
+        u->ast = n;
+        return u;
+    }
+    return e;
+}
+
 static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
                          const Branch *br, bool value) {
     HirPat *p;
@@ -179,7 +198,7 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         return bind_pat(s, sc, n, ob, br, value);
     case NK_PAT_LIT:
         p = mk(s, HP_LIT, n);
-        p->lit = hir_expr(s, sc, UINT32_MAX, n->a);
+        p->lit = pat_lit_expr(s, sc, n->a);
         return p;
     case NK_PAT_VARIANT: {
         ResolvedPath rp;
@@ -235,8 +254,8 @@ static HirPat *pat_build(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
         const Node *hi = n->b && n->b->kind == NK_PAT_LIT ? n->b->a : n->b;
 
         p = mk(s, HP_RANGE, n);
-        p->lit = lo ? hir_expr(s, sc, UINT32_MAX, lo) : NULL;
-        p->lit2 = hi ? hir_expr(s, sc, UINT32_MAX, hi) : NULL;
+        p->lit = pat_lit_expr(s, sc, lo);
+        p->lit2 = pat_lit_expr(s, sc, hi);
         return p;
     }
     case NK_FIELD_PAT:

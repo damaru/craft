@@ -40,7 +40,7 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
         for (uint32_t i = 0; i < item->list.n; i++) {
             const Node *m = item->list.v[i];
 
-            if (m->kind == NK_FN)
+            if (m->kind == NK_FN || m->kind == NK_VAR || m->kind == NK_CONST)
                 predeclare(s, u, m);
             else if (m->kind == NK_FOREIGN_TYPE) {
                 HirDef *d = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), u);

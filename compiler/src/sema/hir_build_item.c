@@ -272,6 +272,16 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
                 td->ast = m;
                 td->flags |= DF_FOREIGN;
                 (void)declare(s, sc, td);
+            } else if (m->kind == NK_VAR || m->kind == NK_CONST) {
+                HirDef *vd = hdef_new(s, m->kind == NK_CONST ? DK_CONST : DK_VAR,
+                                      m->name, node_pos(m), sc->unit);
+
+                vd->ast = m;
+                vd->flags |= DF_FOREIGN;
+                if (m->kind == NK_VAR)
+                    vd->flags |= DF_MUTABLE;
+                vd->as.cnst.ty = m->a ? hir_type(s, sc, m->a) : NULL;
+                (void)declare(s, sc, vd);
             }
         }
         return blk;

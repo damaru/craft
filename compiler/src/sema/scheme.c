@@ -174,7 +174,8 @@ static void holes_add(GenCtx *g, SVars *sv, const HirTy *ht) {
     }
     for (i = 0; i < ht->args.n; i++)
         holes_add(g, sv, ht->args.v[i]);
-    holes_add(g, sv, ht->inner);
+    if (!(ht->args.n == 1 && ht->args.v[0] == ht->inner))
+        holes_add(g, sv, ht->inner);
     holes_add(g, sv, ht->inner2);
 }
 

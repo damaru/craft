@@ -340,7 +340,7 @@ static bool emit_items(EmitCx *cx, const HirUnit *u) {
         DefKind k = lv_def_kind(d);
 
         if (k == DK_CONST || k == DK_VAR) {
-            if (ct_only_global(cx, d))
+            if ((lv_def_flags(d) & DF_FOREIGN) != 0 || ct_only_global(cx, d))
                 continue;
             if (!emit_global(cx, d))
                 return false;

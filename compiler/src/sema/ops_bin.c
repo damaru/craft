@@ -313,6 +313,8 @@ static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     const Type *lt = ty_prune(l), *res;
 
     if (lt && lt->kind == TY_PTR) {
+        const Type *rt = ty_prune(r);
+
         if ((e->op == BIN_ADD || e->op == BIN_SUB) && int_like(r)) {
             if (!ptr_pointee_sized(lt)) {
                 char ts[192];
@@ -324,6 +326,20 @@ static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
             }
             e->flags2 |= F2_NEEDS_UNSAFE;
             return e->ty = l;
+        }
+        if (e->op == BIN_SUB && rt && rt->kind == TY_PTR) {
+            if (!ptr_pointee_sized(lt)) {
+                char ts[192];
+
+                ty_str_buf(tc->tctx, lt, ts, sizeof ts);
+                return e->ty = tc_err(tc, e->pos, E_300,
+                                      "pointer arithmetic requires a pointee "
+                                      "type of known size, found '%s'", ts);
+            }
+            if (!unify_operands(tc, e, l, r, &res))
+                return e->ty;
+            e->flags2 |= F2_NEEDS_UNSAFE;
+            return e->ty = ty_prim(tc->tctx, P_ISIZE);
         }
         return bad_type(tc, e, l, r);
     }

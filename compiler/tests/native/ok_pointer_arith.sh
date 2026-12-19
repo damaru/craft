@@ -112,10 +112,17 @@ fi
 rc=0
 sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/pair-build" \
     "$TMP/pair.sc" -o "$TMP/pair" >"$TMP/pair.out" 2>"$TMP/pair.err" || rc=$?
-if [ "$rc" -ne 0 ] && grep -q "E300: operator '-' is not defined for 'ptr(i32)' and 'ptr(i32)'" "$TMP/pair.err"; then
-    pass "a pointer pair p - q is refused at checking with E300"
+if [ "$rc" -eq 0 ]; then
+    pass "a pointer pair p - q builds inside unsafe"
+    prc=0
+    sc_cmd 30 "$TMP/pair" >"$TMP/pair_run.out" 2>"$TMP/pair_run.err" || prc=$?
+    if [ "$prc" -eq 255 ]; then
+        pass "p - q returns -1 (exit 255) for adjacent i32 elements"
+    else
+        bad "p - q exit $prc, wanted 255 (stderr: $(tr '\n' ' ' <"$TMP/pair_run.err"))"
+    fi
 else
-    bad "p - q was not refused with E300 (rc=$rc): $(tr '\n' ' ' <"$TMP/pair.err")"
+    bad "p - q failed to build (rc=$rc): $(tr '\n' ' ' <"$TMP/pair.err")"
 fi
 
 cc_list=

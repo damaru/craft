@@ -388,6 +388,17 @@ const Node *p_extern_block(Parser *p) {
             ft->name = p_ident(p);
             p_expect(p, P_SEMI);
             p_buf_push(p, &members, p_end(p, ft));
+        } else if (p_at_kw(p, KW_VAR) || p_at_kw(p, KW_CONST)) {
+            bool is_var = p_at_kw(p, KW_VAR);
+            const Token *vt = p_take(p);
+            Node *vd = p_node(p, is_var ? NK_VAR : NK_CONST, vt);
+
+            vd->name = p_ident(p);
+            p_expect(p, P_COLON);
+            vd->a = p_type(p);
+            vd->flags |= NF_FOREIGN;
+            p_expect(p, P_SEMI);
+            p_buf_push(p, &members, p_end(p, vd));
         } else {
             p_unexpected(p, "a foreign member");
         }

@@ -258,6 +258,7 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
     uint8_t base;
     const Type *pend_en = NULL;
     uint32_t pend_v = SIR_NONE;
+    bool raw_c_arr = false;
 
     if (!e || !p)
         return "";
@@ -272,6 +273,9 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
                            lv_place_id(p) < e->body->nglobals)
                               ? e->body->globals[lv_place_id(p)].decl
                               : NULL;
+        raw_c_arr = d &&
+                    (lv_def_kind(d) == DK_VAR || lv_def_kind(d) == DK_CONST) &&
+                    (lv_def_flags(d) & DF_FOREIGN) != 0;
         b.s = (char *)(d ? name_def(e, d)
                          : em_fmt(e, "g_%u", lv_place_id(p)));
         b.cur = global_type(e, lv_place_id(p));
@@ -291,6 +295,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
         case PJ_DEREF: {
             const Type *pt;
 
+            raw_c_arr = false;
+
             if (b.ptr)
                 pb_resolve(&b);
             if (src && src->kind == TY_REF && em_interior_mut(e, src->elem)) {
@@ -305,6 +311,7 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
             break;
         }
         case PJ_FIELD: {
+            raw_c_arr = false;
             if (pend_v != SIR_NONE && pend_en) {
                 const TyHost *h = host_of(e);
                 uint32_t nf = (h && h->variant_nfields)
@@ -341,6 +348,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
         case PJ_DOWNCAST: {
             const char *vn = emit_variant_cname(e, src, lv_proj_index(pr));
 
+            raw_c_arr = false;
+
             if (b.ptr) {
                 b.s = em_fmt(e, "(%s)->payload.%s", b.s, vn);
                 b.ptr = false;
@@ -363,7 +372,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
 
                 if (src->len && lv_ty_len_val(src, &k))
                     len_expr = em_fmt(e, "%" PRIu64 "u", k);
-                base_s = em_fmt(e, "(%s).a", b.s);
+                base_s = raw_c_arr ? em_fmt(e, "(%s)", b.s)
+                                   : em_fmt(e, "(%s).a", b.s);
             } else if (src && (src->kind == TY_SLICE ||
                                src->kind == TY_SLICE_MUT ||
                                src->kind == TY_STR)) {

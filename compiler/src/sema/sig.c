@@ -55,7 +55,8 @@ static void prep_holes(Tc *tc, HirTy *ht) {
     }
     for (uint32_t i = 0; i < ht->args.n; i++)
         prep_holes(tc, ht->args.v[i]);
-    prep_holes(tc, ht->inner);
+    if (!(ht->args.n == 1 && ht->args.v[0] == ht->inner))
+        prep_holes(tc, ht->inner);
     prep_holes(tc, ht->inner2);
 }
 
@@ -67,7 +68,8 @@ static bool ty_hole(const HirTy *ht) {
     for (uint32_t i = 0; i < ht->args.n; i++)
         if (ty_hole(ht->args.v[i]))
             return true;
-    return ty_hole(ht->inner) || ty_hole(ht->inner2);
+    return (!(ht->args.n == 1 && ht->args.v[0] == ht->inner) && ty_hole(ht->inner)) ||
+           ty_hole(ht->inner2);
 }
 
 static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {

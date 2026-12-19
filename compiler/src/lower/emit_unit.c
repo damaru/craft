@@ -380,9 +380,45 @@ static bool ct_only_static(Emit *e, const HirDef *d) {
     return nm && (strcmp(nm, "token") == 0 || strcmp(nm, "prop") == 0);
 }
 
+static void emit_foreign_data(Emit *e) {
+    const HirUnit *hu = lv_s_unit_hir(e->u);
+    uint32_t i, n;
+
+    if (!hu || !hu->scope)
+        return;
+    n = hu->scope->n;
+    for (i = 0; i < n; i++) {
+        const HirDef *d = hu->scope->v[i];
+        DefKind k;
+        const Type *vt;
+        const char *nm, *decl;
+
+        if (!d || (lv_def_flags(d) & DF_CINCLUDE))
+            continue;
+        k = lv_def_kind(d);
+        if ((k != DK_VAR && k != DK_CONST) || !(lv_def_flags(d) & DF_FOREIGN))
+            continue;
+        vt = lv_def_type(d);
+        nm = name_def(e, d);
+        if (!vt || !nm || !nm[0])
+            continue;
+        decl = ctype_of_decl(e->cw_main, vt, nm);
+        if (!decl)
+            continue;
+        if (k == DK_CONST) {
+            const char *q = strncmp(decl, "const ", 6) == 0 ? "" : "const ";
+
+            cw_printf(e->cw_main, CW_FOREIGN, "extern %s%s;\n", q, decl);
+        } else {
+            cw_printf(e->cw_main, CW_FOREIGN, "extern %s;\n", decl);
+        }
+    }
+}
+
 static bool emit_statics(Emit *e, UnitExport *exps, size_t cap, size_t *nexp) {
     uint32_t i, n = lv_unit_nstatics(e->u);
 
+    emit_foreign_data(e);
     for (i = 0; i < n; i++) {
         const HirDef *d = lv_unit_static(e->u, i);
         const char *nm;

@@ -377,7 +377,8 @@ static void resolve_typeof_tree(GenCtx *g, Tc *tc, HirTy *ht) {
             (void)ty_elab(tc, ht, TYOF_LOCAL);
         return;
     }
-    resolve_typeof_tree(g, tc, ht->inner);
+    if (!(ht->args.n == 1 && ht->args.v[0] == ht->inner))
+        resolve_typeof_tree(g, tc, ht->inner);
     resolve_typeof_tree(g, tc, ht->inner2);
     for (i = 0; i < ht->args.n; i++)
         resolve_typeof_tree(g, tc, ht->args.v[i]);

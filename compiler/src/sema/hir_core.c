@@ -172,7 +172,8 @@ static void walk_hty(Visit *v, HirTy *t) {
     walk_expr(v, t->expr);
     for (uint32_t i = 0; i < t->args.n; i++)
         walk_hty(v, t->args.v[i]);
-    walk_hty(v, t->inner);
+    if (!(t->args.n == 1 && t->args.v[0] == t->inner))
+        walk_hty(v, t->inner);
     walk_hty(v, t->inner2);
 }
 

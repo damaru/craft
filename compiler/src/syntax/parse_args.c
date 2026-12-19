@@ -16,10 +16,6 @@ static bool type_after_close(Parser *p) {
 
     if (!p->close || p_peek(p)->kind != TK_PUNCT)
         return false;
-    if (p_peek(p)->id == P_LPAREN) {
-        close = p->close[j];
-        return close != UINT32_MAX && close + 1 < p->n && p_type_start(&p->t[close + 1]);
-    }
     if (p_peek(p)->id != P_LBRACK)
         return false;
     for (;;) {

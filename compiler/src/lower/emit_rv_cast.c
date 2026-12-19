@@ -87,7 +87,15 @@ bool emit_rv_cast(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         x = emit_operand_text(e, o);
         if (!ct)
             return false;
-        expr = em_fmt(e, "((%s)(%s))", ct, x);
+        if (from && to &&
+            ((from->kind == TY_FN &&
+              (to->kind == TY_FN || to->kind == TY_PTR || em_is_int(to))) ||
+             (to->kind == TY_FN && (from->kind == TY_PTR || em_is_int(from))))) {
+            cw_include(e->cw, "stdint.h", true);
+            expr = em_fmt(e, "((%s)(uintptr_t)(%s))", ct, x);
+        } else {
+            expr = em_fmt(e, "((%s)(%s))", ct, x);
+        }
     }
     if (!expr)
         return false;

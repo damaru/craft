@@ -591,6 +591,10 @@ enum CastClass cast_class(TyCtx *tc, const Type *from, const Type *to) {
         return CAST_UNSAFE;
     if ((ty_is_int(from) || borrow_like(from)) && to->kind == TY_PTR)
         return CAST_UNSAFE;
+    if (from->kind == TY_FN && (to->kind == TY_FN || to->kind == TY_PTR || ty_is_int(to)))
+        return CAST_UNSAFE;
+    if ((from->kind == TY_PTR || ty_is_int(from)) && to->kind == TY_FN)
+        return CAST_UNSAFE;
     if (ty_is_int(from)) {
         if (ty_is_int(to))
             return CAST_INT_INT;
