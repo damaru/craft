@@ -35,6 +35,7 @@
 #include "sir/tyview.h"
 
 struct GenCtx;
+struct CheckCx;
 
 typedef struct EmitNote {
     const char *kind;
@@ -75,6 +76,9 @@ struct Emit {
     const TyView *tv;
     struct Mono *mono;
     struct GenCtx *gen;
+    struct CheckCx *chk;
+    bool (*discharged)(void *cx, uint32_t call_id);
+    void *discharged_cx;
     Mangler *mg;
     NameSet *hdr;
     const LayoutModel *model;
@@ -130,6 +134,16 @@ static inline Arena *emit_get_arena(Emit *e) {
     if (e->arena) return e->arena;
     return e->cw ? cw_arena(e->cw) : NULL;
 }
+
+/* ---- unit context lifecycle (emit_c.c, c40) ---- */
+
+/* Fills `e` for one unit: options and writers, the TyCtx, the monomorphiser
+   and the summary.  `cw` is the main writer and `strict_cw` the second writer
+   for a relaxed unit's generic instances (NULL for a strict unit, Q203). */
+void emit_unit_ctx_init(Emit *e, const LowerOpts *o, const SirUnit *u,
+                        Arena *a, Cw *cw, Cw *strict_cw, Diags *d,
+                        const LayoutModel *model);
+void emit_unit_ctx_done(Emit *e);
 
 /* ---- unit type spelling (c17/c19 helper) ---- */
 
@@ -220,6 +234,11 @@ bool emit_sir_stmt(Emit *e, const SirStmt *s);
 bool emit_sir_block(Emit *e, SirBlock b);
 bool emit_sir_term(Emit *e, const SirTerm *t);
 bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+
+/* c41: the whole-unit SIR emitter (emit_unit.c).  Returns false when a
+   construct could not be lowered; the reason is recorded in the diagnostics
+   and `e->failed`. */
+bool emit_sir_unit(Emit *e);
 
 /* ---- restrict prologue (restrict.c) ---- */
 

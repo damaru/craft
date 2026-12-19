@@ -45,8 +45,12 @@ typedef struct LowerOut {
 
 int lower_unit(const LowerOpts *o, const SirUnit *u, Arena *a, Diags *d, LowerOut *out);
 
+/* c41: lowers the whole unit into `e`'s writers in memory. */
+bool emit_sir_unit(Emit *e);
+
 typedef void (*MainEmitFn)(Emit *e, const char *main_cname);
 void lower_set_main_emitter(MainEmitFn fn);
+MainEmitFn lower_get_main_emitter(void);
 
 typedef bool (*ConstInitFn)(Emit *e, const struct HirExpr *init, const Type *ty);
 void lower_register_const_init(ConstInitFn fn);
