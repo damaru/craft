@@ -1,0 +1,483 @@
+#include "lower/emit_int.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "base/codes.h"
+#include "base/strbuf.h"
+#include "lower/cconst.h"
+#include "lower/chelp.h"
+#include "sema/hir.h"
+#include "syntax/ast.h"
+
+/* c31: requirement dispatch at monomorphisation (D14, Requirement 37).
+
+   mono_reqcall returns the C call expression for a requirement-operation
+   call, or NULL when the call is not a requirement operation.  An empty
+   string means the lowering emitted its statement itself (Drop glue). */
+
+static const char *fmt_arena(Emit *e, const char *fmt, ...) {
+    va_list ap, ap2;
+    int n;
+    char *out;
+    Arena *a = e && e->a ? e->a : (e && e->cw ? cw_arena(e->cw) : NULL);
+
+    if (!a)
+        return NULL;
+    va_start(ap, fmt);
+    va_copy(ap2, ap);
+    n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        va_end(ap2);
+        return NULL;
+    }
+    out = arena_alloc(a, (size_t)n + 1);
+    vsnprintf(out, (size_t)n + 1, fmt, ap2);
+    va_end(ap2);
+    return out;
+}
+
+static IntKind int_kind_of(const Type *t) {
+    if (!t || t->kind != TY_PRIM)
+        return IK_COUNT;
+    switch ((PrimKind)t->prim) {
+    case P_I8: return IK_I8;
+    case P_I16: return IK_I16;
+    case P_I32: return IK_I32;
+    case P_I64: return IK_I64;
+    case P_U8: return IK_U8;
+    case P_U16: return IK_U16;
+    case P_U32: return IK_U32;
+    case P_U64: return IK_U64;
+    case P_USIZE: return IK_USIZE;
+    case P_ISIZE: return IK_ISIZE;
+    case P_CHAR: return IK_CHAR;
+    case P_C_CHAR: return IK_C_CHAR;
+    case P_C_SCHAR: return IK_C_SCHAR;
+    case P_C_UCHAR: return IK_C_UCHAR;
+    case P_C_SHORT: return IK_C_SHORT;
+    case P_C_USHORT: return IK_C_USHORT;
+    case P_C_INT: return IK_C_INT;
+    case P_C_UINT: return IK_C_UINT;
+    case P_C_LONG: return IK_C_LONG;
+    case P_C_ULONG: return IK_C_ULONG;
+    case P_C_LLONG: return IK_C_LLONG;
+    case P_C_ULLONG: return IK_C_ULLONG;
+    case P_C_SSIZE: return IK_C_SSIZE;
+    default: return IK_COUNT;
+    }
+}
+
+static const Type *mono_t(Mono *m, const Type *t) {
+    if (m && t)
+        t = mono_ty(m, t);
+    return t;
+}
+
+static const char *req_sym_text(Emit *e, Sym s) {
+    const TyCtx *tc = NULL;
+
+    if (!s)
+        return "";
+    if (e) {
+        if (e->tctx)
+            tc = e->tctx;
+        else if (e->tc && e->tc->tctx)
+            tc = e->tc->tctx;
+        else if (e->cw)
+            tc = cw_tyctx(e->cw);
+    }
+    return tc ? tyctx_sym_str(tc, s) : intern_str_any(s);
+}
+
+static const char *loc_file(Emit *e, Pos p, unsigned *line, unsigned *col) {
+    const char *file = NULL;
+
+    if (e && e->cw) {
+        cw_pos_loc(e->cw, p, &file, line, col);
+        if (!file)
+            file = "";
+        return cstr_bytes(e->cw, (const uint8_t *)file, strlen(file));
+    }
+    *line = 1;
+    *col = 1;
+    return "\"\"";
+}
+
+static uint32_t req_of_op(GenCtx *g, const HirDef *opdef, int *opi) {
+    const HirDef *reqd;
+    ReqId rid;
+    uint32_t i, j;
+
+    *opi = -1;
+    if (!g || !opdef)
+        return 0;
+    reqd = opdef->parent && opdef->parent->kind == DK_REQ ? opdef->parent : NULL;
+    if (reqd) {
+        rid = req_by_decl(g, reqd);
+        if (rid) {
+            const Req *r = req_get(g, rid);
+
+            *opi = r ? req_op_index(r, opdef->name) : -1;
+            return rid;
+        }
+    }
+    for (i = 1; i <= req_count(g); i++) {
+        const Req *r = req_get(g, i);
+
+        if (!r)
+            continue;
+        if (r->def == reqd || (!reqd && opdef->name && r->name == opdef->name)) {
+            /* prefer an operation pointer match */
+            for (j = 0; j < r->nops; j++)
+                if (r->ops[j].def == opdef) {
+                    *opi = (int)j;
+                    return i;
+                }
+        }
+        for (j = 0; j < r->nops; j++)
+            if (r->ops[j].def == opdef) {
+                *opi = (int)j;
+                return i;
+            }
+    }
+    return 0;
+}
+
+static const Type *val_type(const Type *t) {
+    if (t && (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_PTR))
+        return t->elem;
+    return t;
+}
+
+static bool operand_is_indirect(const SirOperand *o) {
+    const Type *t = o ? lv_operand_ty(o) : NULL;
+
+    return t && (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_PTR);
+}
+
+static const char *operand_val(Emit *e, const SirOperand *o) {
+    const char *ex = emitx_operand(e, o);
+
+    if (!ex)
+        return "0";
+    if (operand_is_indirect(o))
+        return fmt_arena(e, "(*%s)", ex);
+    return ex;
+}
+
+static bool binop_of(PreludeReq pr, const char *op, uint32_t *bo) {
+    if (!op)
+        return false;
+    switch (pr) {
+    case PR_ADD:
+        if (strcmp(op, "add") == 0) { *bo = BIN_ADD; return true; }
+        break;
+    case PR_SUB:
+        if (strcmp(op, "sub") == 0) { *bo = BIN_SUB; return true; }
+        break;
+    case PR_MUL:
+        if (strcmp(op, "mul") == 0) { *bo = BIN_MUL; return true; }
+        break;
+    case PR_DIV:
+        if (strcmp(op, "div") == 0) { *bo = BIN_DIV; return true; }
+        break;
+    case PR_REM:
+        if (strcmp(op, "rem") == 0) { *bo = BIN_REM; return true; }
+        break;
+    case PR_PARTIAL_EQ:
+    case PR_EQ:
+        if (strcmp(op, "equals") == 0 || strcmp(op, "eq") == 0) {
+            *bo = BIN_EQ;
+            return true;
+        }
+        break;
+    case PR_PARTIAL_ORD:
+    case PR_ORD:
+        if (strcmp(op, "lt") == 0) { *bo = BIN_LT; return true; }
+        if (strcmp(op, "le") == 0) { *bo = BIN_LE; return true; }
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+static bool binop_of_fnname(const char *fn, uint32_t *bo) {
+    static const struct { const char *suf; uint32_t op; } tab[] = {
+        { "_equals", BIN_EQ }, { "_lt", BIN_LT }, { "_le", BIN_LE },
+        { "_add", BIN_ADD }, { "_sub", BIN_SUB }, { "_mul", BIN_MUL },
+        { "_div", BIN_DIV }, { "_rem", BIN_REM }
+    };
+    size_t i;
+
+    if (!fn)
+        return false;
+    for (i = 0; i < sizeof tab / sizeof tab[0]; i++) {
+        size_t n = strlen(tab[i].suf);
+
+        if (strlen(fn) > n && strcmp(fn + strlen(fn) - n, tab[i].suf) == 0) {
+            *bo = tab[i].op;
+            return true;
+        }
+    }
+    return false;
+}
+
+
+static const char *build_binop(Emit *e, const SirCall *c, uint32_t bo) {
+    const SirOperand *oa = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
+    const SirOperand *ob = lv_call_nargs(c) > 1 ? lv_call_arg(c, 1) : NULL;
+    const Type *at = oa ? val_type(mono_t(e->mono, lv_operand_ty(oa))) : NULL;
+    const char *l = operand_val(e, oa);
+    const char *r = operand_val(e, ob);
+    const char *op;
+    Pos pos = lv_origin_pos(lv_term_origin(c));
+
+    switch (bo) {
+    case BIN_ADD: op = "+"; break;
+    case BIN_SUB: op = "-"; break;
+    case BIN_MUL: op = "*"; break;
+    case BIN_DIV: op = "/"; break;
+    case BIN_REM: op = "%"; break;
+    case BIN_EQ: op = "=="; break;
+    case BIN_LT: op = "<"; break;
+    case BIN_LE: op = "<="; break;
+    default: return NULL;
+    }
+    if (at && at->kind == TY_PRIM) {
+        IntKind ik = int_kind_of(at);
+
+        if (ik != IK_COUNT) {
+            if (bo == BIN_ADD || bo == BIN_SUB || bo == BIN_MUL) {
+                char ch = bo == BIN_ADD ? '+' : bo == BIN_SUB ? '-' : '*';
+                const char *w = chelp_wrap(e->cw, ik, ch, l, r);
+
+                return w ? fmt_arena(e, "(%s)", w) : NULL;
+            }
+            if (bo == BIN_DIV || bo == BIN_REM) {
+                const char *helper = chelp_div(e->cw, ik, bo == BIN_REM);
+                unsigned line = 1, col = 1;
+                const char *fl;
+
+                if (!helper)
+                    return NULL;
+                fl = loc_file(e, pos, &line, &col);
+                return fmt_arena(e, "%s(%s, %s, %s, %u, %u)",
+                                 helper, l, r, fl, line, col);
+            }
+        }
+    }
+    return fmt_arena(e, "((%s) %s (%s))", l, op, r);
+}
+
+static bool is_prelude_intrinsic(const HirDef *fn) {
+    if (!fn)
+        return false;
+    if (fn->flags & DF_INTRINSIC)
+        return true;
+    if (fn->unit && fn->unit->provided && !lv_fn_body(fn))
+        return true;
+    return false;
+}
+
+static const char *build_direct_call(Emit *e, Mono *m, const SirCall *c,
+                                    const HirDef *fn) {
+    const char *name;
+    Sb sb;
+    uint32_t i, n = lv_call_nargs(c);
+    Arena *a = e && e->a ? e->a : (e && e->cw ? cw_arena(e->cw) : NULL);
+
+    if (!fn)
+        return NULL;
+    if (m && lv_fn_needs_mono(fn)) {
+        uint32_t nt = lv_call_ntargs(c), k;
+        const Type **ta = nt && a ? arena_alloc(a, nt * sizeof *ta) : NULL;
+
+        for (k = 0; k < nt; k++)
+            ta[k] = mono_t(m, lv_call_targ(c, k));
+        {
+            const Inst *in = mono_request(m, fn, ta, nt, NULL, 0);
+
+            name = in ? name_inst(e, in) : name_def(e, fn);
+        }
+    } else {
+        name = name_def(e, fn);
+    }
+    if (!name || !*name)
+        return NULL;
+    sb_init(&sb);
+    sb_puts(&sb, name);
+    sb_putc(&sb, '(');
+    for (i = 0; i < n; i++) {
+        const char *ex = emitx_operand(e, lv_call_arg(c, i));
+
+        if (i)
+            sb_puts(&sb, ", ");
+        sb_puts(&sb, ex ? ex : "0");
+    }
+    sb_putc(&sb, ')');
+    {
+        char *out = a ? arena_strndup(a, sb_str(&sb), sb.n) : NULL;
+
+        sb_free(&sb);
+        if (out)
+            sumry_note_call(e, name);
+        return out;
+    }
+}
+
+static const char *emit_drop_req(Mono *m, Emit *e, const SirCall *c,
+                                 const Type *const *ra, uint32_t nra) {
+    const Type *target = nra ? ra[0] : NULL;
+    const SirOperand *arg = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
+    const char *ex;
+
+    (void)m;
+    if (!target || !e || !e->cw)
+        return NULL;
+    if (!arg)
+        return "";
+    ex = emitx_operand(e, arg);
+    if (!ex)
+        return "";
+    if (operand_is_indirect(arg))
+        emit_drop(e, (Type *)target, fmt_arena(e, "(*%s)", ex));
+    else
+        emit_drop(e, (Type *)target, ex);
+    return "";
+}
+
+const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
+    const SirCallee *cal;
+    const HirDef *opdef;
+    GenCtx *g;
+    const Env *env;
+    ReqId rid;
+    int opi = -1;
+    const Req *req;
+    const Type *rtargs[16];
+    uint32_t nra = 0, i;
+    Resolution res;
+    PreludeReq pr;
+    uint32_t bo = 0;
+    const char *opname;
+
+    if (!e || !c)
+        return NULL;
+    cal = lv_call_callee(c);
+    opdef = lv_callee_def(cal);
+    if (!opdef || opdef->kind != DK_REQ_OP)
+        return NULL;
+    g = e->gen ? e->gen : (e->opt ? e->opt->gen : NULL);
+    if (!g) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: requirement call without a GenCtx */\n");
+        return "";
+    }
+    rid = req_of_op(g, opdef, &opi);
+    req = req_get(g, rid);
+    if (!rid || !req) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: requirement operation '%s' has no collected requirement */\n",
+                  req_sym_text(e, opdef->name));
+        e->failed = true;
+        return "";
+    }
+    nra = lv_call_ntargs(c);
+    if (nra > sizeof rtargs / sizeof rtargs[0])
+        nra = (uint32_t)(sizeof rtargs / sizeof rtargs[0]);
+    for (i = 0; i < nra; i++)
+        rtargs[i] = mono_t(m ? m : e->mono, lv_call_targ(c, i));
+    if (nra == 0 && req->gen.nparams) {
+        /* fall back to the requirement parameters' pattern? Without type
+           arguments the call cannot be resolved; leave a comment. */
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: requirement call '%s' has no type arguments */\n",
+                  req_sym_text(e, opdef->name));
+        e->failed = true;
+        return "";
+    }
+    env = e->fn ? env_of(g, e->fn) : gen_env(g);
+    if (!env)
+        env = gen_env(g);
+    res = req_resolve(g, env, rid, (const Type *const *)rtargs, nra, RM_STRICT);
+    pr = req_prelude_of(g, rid);
+    opname = req_sym_text(e, opdef->name);
+
+    if (pr == PR_DROP && (res.kind == RES_FOUND || res.kind == RES_BUILTIN ||
+                          res.kind == RES_ASSUMED)) {
+        return emit_drop_req(m ? m : e->mono, e, c, (const Type *const *)rtargs, nra);
+    }
+
+    if (res.kind == RES_BUILTIN) {
+        if (binop_of(pr, opname, &bo)) {
+            const char *ex = build_binop(e, c, bo);
+
+            if (ex)
+                return ex;
+        }
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: built-in requirement '%s.%s' not lowered */\n",
+                  req_sym_text(e, req->name), opname);
+        e->failed = true;
+        return "";
+    }
+    if (res.kind == RES_FOUND && res.sat) {
+        const Sat *sat = res.sat;
+        const HirDef *bound = NULL;
+
+        for (i = 0; i < sat->nbinds; i++) {
+            if ((int)sat->binds[i].op == opi) {
+                bound = (const HirDef *)sat->binds[i].fn;
+                break;
+            }
+        }
+        if (!bound && opi < 0 && sat->nbinds == 1)
+            bound = (const HirDef *)sat->binds[0].fn;
+        if (bound && is_prelude_intrinsic(bound)) {
+            if (binop_of(pr, opname, &bo) ||
+                binop_of_fnname(req_sym_text(e, bound->name), &bo)) {
+                const char *ex = build_binop(e, c, bo);
+
+                if (ex)
+                    return ex;
+            }
+            cw_printf(e->cw, CW_FUNCS,
+                      "/* E600-slice: intrinsic bound function '%s' of '%s.%s' not lowered */\n",
+                      req_sym_text(e, bound->name), req_sym_text(e, req->name),
+                      opname);
+            e->failed = true;
+            return "";
+        }
+        if (bound) {
+            const char *ex = build_direct_call(e, m ? m : e->mono, c, bound);
+
+            if (ex)
+                return ex;
+        }
+        /* A built-in satisfaction may be recorded with no bound function
+           (for an operation-free requirement or an environment answer); try
+           the operator by requirement/op name as the last built-in step. */
+        if (binop_of(pr, opname, &bo)) {
+            const char *ex = build_binop(e, c, bo);
+
+            if (ex)
+                return ex;
+        }
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: requirement '%s.%s' resolved without a bound function */\n",
+                  req_sym_text(e, req->name), opname);
+        e->failed = true;
+        return "";
+    }
+    /* RES_ASSUMED / RES_NONE / RES_WHERE_FAILED: an internal error at this
+       point (M4 already checked the generic body). */
+    cw_printf(e->cw, CW_FUNCS,
+              "/* E600-slice: requirement resolution failed for '%s.%s' (kind %d) */\n",
+              req_sym_text(e, req->name), opname, (int)res.kind);
+    e->failed = true;
+    return "";
+}
