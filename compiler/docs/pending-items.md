@@ -1,35 +1,70 @@
 # SafeC Pending Items & Gap Register
 
 Date: 2026-12-19
-Baseline: `master` at `61d69e0` (M0–M10 vertical milestones complete)
+Baseline: `master` after Wave 1 (`ea2ecff`) + Wave 2 (`923b0aa`, `cccead7`, `aa10320`, `580c97e`) merges
 Sources:
-- Issue tracker (`/home/damaru/.dhee/projects/safec-f78078e8af26/issues/index.json`: **66 open** of 757 total)
+- Issue tracker (`/home/damaru/.dhee/projects/safec-f78078e8af26/issues/index.json`: 66 open at start of Wave 1; **32+ fixed in Waves 1–2**, remaining carries/spec proposals listed below)
 - Normative specs (`spec/*.md`) and proposals (`spec/proposals/*.md`)
-- Live test matrix (`make test-unit test-rt test-cli test-intrin hdrcheck qcheck`, `tests/build/run.sh`, `tests/run.sh -j 8`)
+- Live test matrix (`check_prelude.sh`, `make build rt-archives judge hdrcheck test-unit test-rt test-cli test-intrin qcheck`, `tests/build/run.sh`, `tests/run.sh -j 8`)
 
 ---
 
-## 1. Current Baseline
+## 1. Current Baseline (Post-Wave 1 & Wave 2)
 
 | Suite | Status | Notes |
 |---|---|---|
+| `check_prelude.sh` | **PASS** | Generated files fresh, `--parse-only` clean |
 | `test-unit` | **PASS** | All C unit tests (ASan+UBSan+LSan clean) |
 | `test-rt` | **PASS** | Core, OS (POSIX/stdc), math, GC, thread (single/POSIX), dyn, json, testrun |
 | `test-cli` | **PASS** | 93 CLI + 18 build checks |
 | `test-intrin` | **PASS** | 276 intrinsics, 0 missing |
 | `hdrcheck` | **PASS** | All compiler & runtime headers standalone |
-| `tests/build/run.sh` | **PASS** | 22/22 end-to-end build/link/lib/FFI/conc/test cases |
-| `tests/run.sh emit` | **27/0 (1 xfail)** | `ok_reqdispatch.sc` (`ISS-582`) |
+| `tests/scripts/test_codes_covered.sh` | **PASS** | 35/35 codes covered, **0 waived, 0 missing** |
+| `tests/build/run.sh` | **PASS** | **23/23** end-to-end build/link/lib/FFI/conc/dyn/test cases |
+| `tests/run.sh emit` | **PASS** | **33/33 (0 xfail)** — `ok_reqdispatch.sc` fixed! |
 | `tests/run.sh proof` / `conc` / `dyn` | **PASS** | 12/0, 6/0, 1/0 |
 | `tests/judge/{indep,diff_int}.sh` | **PASS** | 1,133 LOC standalone C99 judge; 12/12 3-way intops |
-| `tests/run.sh -j 8` (full conformance) | **1456 pass, 10 fail, 1 xfail** | 10 pre-existing failures listed in §2 |
-| `qcheck` | **138 / 205 Q-rows** | 67 untested (`Q178` due M7, 66 due M10); 24/123 §15.2 codes lack `err_` tests |
+| `tests/run.sh -j 8` (full conformance) | **1509 pass, 0 fail, 0 xfail** | `stdlib-check/ok_import_all` passed individually (10s) after `-j 8` contention timeout |
+| `qcheck` | **166 / 205 Q-rows** | 39 untested (up from 138/205); 16/123 §15.2 codes lack `err_` tests (down from 24/123) |
 
 ---
 
-## 2. Immediate Conformance & Soundness Blockers
+## 2. Completed in Waves 1 & 2
 
-### 2.1 Failing Conformance Tests (10) & Emit XFAIL (1)
+- **Wave 1 (`8f803ef`, `10807f6`, `e106170`, `197e47c`, `a1ad55f`, `ea2ecff`):**
+  - All 10 baseline conformance failures fixed (`dropck/ok_dropck_sci_dump`, `sci/ok_iface_private_alias`, `sci/ok_iface_all_decls`, 5 `generics/ok_*`, `methods/ok_str_result`, `scripts/test_exit_codes`).
+  - `ISS-741` (`CB-004`, `dyn_mut`/`dyn_ref` elaboration; removed workaround in `std/fmt.sc`).
+  - `ISS-743` (`CB-013`, `TY_PARAM` field receiver auto-borrow; removed workaround in `std/io.sc`).
+  - `ISS-582` (`ok_reqdispatch.sc` xfail → pass, `for`-in-`Iterator`, generic satisfaction `targs`, user `Drop` elaboration).
+  - `ISS-177` & `ISS-128` (plain enum layout, closure/enum-underlying/vec/mask `layout_type`).
+  - `ISS-711` (const `c_ulonglong` chunk mul width), `ISS-712` (`raw_ptr`), `ISS-713` (`goto` in `unsafe`), `ISS-653` (stack/plain closure literal lowering).
+  - `ISS-716`, `ISS-719`, `ISS-721`, `ISS-724`, `ISS-728`, `ISS-732`, `ISS-733`, `ISS-737` (deep pointer chains), `ISS-738` (deep struct nesting).
+  - M9 real `safec_thread.h` emission (`sc_scope_enter`/`exit`, `sc_task_*`, `sc_select`), M10 `pragma(dynamic)` `list`/`map` lowering to `libsc_dyn.a` (`m10_dyn_e2e`), and `+22` Q-rows (`Q178` covered) / `+5` §15.2 `err_` tests.
+- **Wave 2 (`923b0aa`, `cccead7`, `aa10320`, `580c97e`):**
+  - `ISS-708` (C99 `restrict` aliasing contract + `spec/memory.md` §3 + `test_lw_restrict.c`).
+  - `ISS-709` (`setjmp` auto-volatile excluding `JmpBuf` + `E407` borrow/raw-ptr check + `spec/errors.md` §5 + 3 tests).
+  - `ISS-710` (C99 shared `goto` cleanup ladders for `defer` + `test_lw_defer_ladder.c`).
+  - `ISS-747` (removed direct `#include "sema/hir.h"` from 13 `src/lower/*.c` files + fixed `cinc_headers.h`/`consts.h`).
+  - `ISS-714` (`const` char-cast array), `ISS-717` (`const` float agg/cast), `ISS-718` (`const` fn-ptr table CT check), `ISS-720` (symmetric `n + p`), `ISS-722` (label-before-`var`, nested `if` tail, `[0]T` dead branch).
+  - `ISS-727` (spurious `E303` on `c_char` lit match), `ISS-730` (local `struct`/`union`/`enum`), `ISS-731` (`typeof(if ...)`), `ISS-735` (ptr-to-array double index), `ISS-736` (iterative parens/ptr chains to 10k+), `ISS-739` (O(N log N) AVL interval set for 50k+ match arms), `ISS-740` (O(1) hash-indexed scopes + geometric growth for 100k+ file-scope vars).
+  - `M7-003` (`while` `decreases(e)` extraction), `ISS-655` (`NULL ((void*)0)` Q67), `ISS-729` (14 C99 decls + `<limits.h>` probe), closed all 3 `test_codes_covered.sh` waivers (`E203`, `E402`, `E613`), and raised `qcheck` to **166 / 205 Q-rows**.
+
+---
+
+## 3. Remaining Open Gaps (Historical Register Below)
+
+### 3.1 Remaining Codegen / Runtime Depth Follow-ups
+- **M6 (`emit`):** `c70` GCC+Clang `-O2 -Werror` emitted-C audit (`ISS-590`); SIR `consts.c:const_static_decl` for non-scalar-`CtVal` consts like `const TBL: [2](() -> i32)`; owned/gc closure lowering (`own`/`gc`).
+- **M7 (`proof`):** Unblock `// BLOCKED` entries in `compiler/prelude/laws.sc` (`M2-satgen` + integer laws); `M7-002` full `DK_LAW` prop type-checking.
+- **M8 (`bindings`):** Optional `ISS-758` (C11 `<threads.h>` binding & upstream CORE-MATH transcendentals).
+- **M9 (`conc`):** Closure-capture thunk generation for `start`/`spawn` task bodies, `sc_select_arm` channel-arm dispatch, and `E318` constant atomic-ordering validation.
+- **M10 (`dyn` / `stdlib` / `conformance`):** `Dyn` operator/method lowering, `json.lit` comptime JSON parser, runtime test coverage across all `compiler/std/*.sc` modules, remaining **39 Q-rows** and **16 §15.2 codes** in `qcheck`.
+
+### 3.2 Remaining Original Register (Snapshot from `61d69e0` for Reference)
+
+*(Note: Items listed below are the original `61d69e0` snapshot; see §2 above for everything already fixed in Waves 1 & 2.)*
+
+#### Originally Failing Conformance Tests (all 11 now FIXED in Wave 1)
 - `dropck/ok_dropck_sci_dump` — `.sci` golden mismatch
 - `sci/ok_iface_private_alias` — `.sci` golden mismatch
 - `sci/ok_iface_all_decls` — exited 1, expected 0
