@@ -523,6 +523,26 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         }
         return eo;
     }
+    case NK_DYN_LIST: {
+        HirExpr *eo = mk(s, HX_OTHER, n);
+        eo->other = (uint32_t)NK_DYN_LIST;
+        build_list(s, sc, seq, &n->list, &eo->list);
+        return eo;
+    }
+    case NK_DYN_MAP: {
+        HirExpr *eo = mk(s, HX_OTHER, n);
+        eo->other = (uint32_t)NK_DYN_MAP;
+        if (n->list.n) {
+            eo->list.v = (HirExpr **)arena_alloc(s->arena, (size_t)n->list.n * 2u * sizeof *eo->list.v);
+            eo->list.n = n->list.n * 2u;
+            for (uint32_t i = 0; i < n->list.n; i++) {
+                const Node *en = n->list.v[i];
+                eo->list.v[2u * i]     = (en && en->a) ? hir_expr(s, sc, seq, en->a) : NULL;
+                eo->list.v[2u * i + 1] = (en && en->b) ? hir_expr(s, sc, seq, en->b) : NULL;
+            }
+        }
+        return eo;
+    }
     case NK_QUOTE:
     case NK_TOKTREE:
         return mk(s, HX_QUOTE, n);
