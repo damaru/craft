@@ -52,4 +52,20 @@ const char *ctype_tuple_typedef(Cw *w, const Type *t);
    Nothing is registered when the type has no layout (vec/mask, dyn, param). */
 void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks);
 
+/* ---- M6c1 SIR type layer (cty_*): D5 ----
+   The native slice above keeps ctype_of/ctype_of_decl unchanged; the SIR
+   emitter uses the cty_* spellings: arrays are named struct wrappers, tuples
+   have _0/_1 members, payload enums carry `tag` and `union u`, and [0]T and
+   empty structs are one-byte structs.  Helper type names are H-mangled. */
+
+const char *cty_name(Cw *w, const Type *t);              /* type-id spelling; emits definitions once */
+const char *cty_decl(Cw *w, const Type *t, const char *name);
+const char *cty_adt_tag(Cw *w, const Type *t);          /* mangled tag/typedef name */
+void cty_define(Cw *w, const Type *t);                  /* define an aggregate (dependency order) */
+bool cty_define_all(Cw *w, const Type *const *roots, size_t n);
+const char *cty_array_name(Cw *w, const Type *t);       /* wrapper typedef for TY_ARRAY */
+const char *cty_slice_name(Cw *w, const Type *t);       /* TY_SLICE / TY_SLICE_MUT */
+const char *cty_tuple_name(Cw *w, const Type *t);
+const char *cty_closure_name(Cw *w, const Type *t);     /* REF/MUT/OWN/GC of TY_FN */
+
 #endif

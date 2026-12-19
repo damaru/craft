@@ -23,5 +23,7 @@ const char *name_block_label(Emit *e, uint32_t block);
 const char *name_field(Emit *e, const struct HirDef *field);
 const char *name_type_component(Emit *e, const Type *t);
 const char *name_helper(Emit *e, const char *op, const Type *const *targs, uint32_t n);
+/* Encoding of one type argument for mg_arg_type (no "sc_" prefix). */
+const char *name_type_arg(Emit *e, const Type *t);
 
 #endif

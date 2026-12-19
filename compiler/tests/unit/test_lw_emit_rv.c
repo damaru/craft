@@ -11,26 +11,8 @@
 #include "sir/sir.h"
 #include "tyfix.h"
 
-/* ---- stubs for the sibling modules absent in a unit build ---- */
+/* ---- stubs for the sibling c34/c35 modules absent in a unit build ---- */
 
-const Type *mono_ty(const Mono *m, const Type *t) { (void)m; return t; }
-const char *name_escape(Arena *a, const char *id, const NameSet *hdr) {
-    (void)a;
-    (void)hdr;
-    return id;
-}
-const char *name_def(Emit *e, const struct HirDef *d) {
-    (void)e;
-    (void)d;
-    return "g_global";
-}
-const char *name_local(Emit *e, const SirLocalDecl *local, uint32_t idx) {
-    char b[24];
-
-    (void)local;
-    snprintf(b, sizeof b, "l_%u", idx);
-    return arena_strndup(cw_arena(e->cw), b, strlen(b));
-}
 RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *pt) {
     (void)e;
     (void)fn;
@@ -168,21 +150,21 @@ int main(void) {
 
         p1[0] = proj(PJ_FIELD, 1, SIR_NONE, f.point);
         pl = mkp(b, 4, p1, 1);
-        CHECK_EQ_STR(emit_place_text(&e, &pl), "(l_4).y");
+        CHECK_EQ_STR(emit_place_text(&e, &pl), "(tmp_4).y");
 
         p2[0] = proj(PJ_DEREF, 0, SIR_NONE, ptr_point);
         p2[1] = proj(PJ_FIELD, 0, SIR_NONE, f.point);
         pl = mkp(b, 12, p2, 2);
-        CHECK_EQ_STR(emit_place_text(&e, &pl), "(l_12)->x");
+        CHECK_EQ_STR(emit_place_text(&e, &pl), "(tmp_12)->x");
 
         p1[0] = proj(PJ_INDEX, 2, SIR_NONE, f.array_i32_4);
         pl = mkp(b, 2, p1, 1);
-        CHECK_EQ_STR(emit_place_text(&e, &pl), "(l_2).a[((size_t)2u)]");
+        CHECK_EQ_STR(emit_place_text(&e, &pl), "(tmp_2).a[((size_t)2u)]");
 
         p1[0] = proj(PJ_INDEX, 0, 3, f.array_i32_4);
         pl = mkp(b, 2, p1, 1);
         CHECK(strstr(emit_place_text(&e, &pl),
-                     "sc_H5indexGP3i32E(l_3, (size_t)(4u), sc_H4file, 1u, 1u)") != NULL);
+                     "sc_H5indexGP3i32E(tmp_3, (size_t)(4u), sc_H4file, 1u, 1u)") != NULL);
         CHECK(strstr(emit_place_text(&e, &pl), ").a[") != NULL);
 
         p1[0] = proj(PJ_INDEX, 0, 3, f.slice_i32);
@@ -192,7 +174,7 @@ int main(void) {
 
         p1[0] = proj(PJ_DOWNCAST, 0, SIR_NONE, f.opt_i32);
         pl = mkp(b, 9, p1, 1);
-        CHECK_EQ_STR(emit_place_text(&e, &pl), "(l_9).payload.Some");
+        CHECK_EQ_STR(emit_place_text(&e, &pl), "(tmp_9).payload.Some");
         CHECK(emit_place_type(&e, &pl) == f.prim[P_I32]);
     }
 
@@ -378,29 +360,29 @@ int main(void) {
     }
 
     out = render(w);
-    CHECK(strstr(out, "l_0 = l_1;\n") != NULL);
-    CHECK(strstr(out, "l_0 = ((int32_t)5);\n") != NULL);
-    CHECK(strstr(out, "(uint32_t)(l_1) + (uint32_t)(((int32_t)5))") != NULL);
-    CHECK(strstr(out, "sc_H3divGP3i32E(l_1, ((int32_t)5), sc_H4file,") != NULL);
+    CHECK(strstr(out, "tmp_0 = tmp_1;\n") != NULL);
+    CHECK(strstr(out, "tmp_0 = ((int32_t)5);\n") != NULL);
+    CHECK(strstr(out, "(uint32_t)(tmp_1) + (uint32_t)(((int32_t)5))") != NULL);
+    CHECK(strstr(out, "sc_H3divGP3i32E(tmp_1, ((int32_t)5), sc_H4file,") != NULL);
     CHECK(strstr(out, "sc_H3shlGP3i32P3i32E(") != NULL);
-    CHECK(strstr(out, "((bool)((l_1) < (") != NULL);
-    CHECK(strstr(out, "((bool)((l_5) == (l_5)))") != NULL);
-    CHECK(strstr(out, "((double)((l_7) + (l_7)))") != NULL);
-    CHECK(strstr(out, "((int32_t)((uint32_t)0 - (uint32_t)(l_1)))") != NULL);
-    CHECK(strstr(out, "((int32_t)(~(uint32_t)(l_1)))") != NULL);
-    CHECK(strstr(out, "((bool)(!(l_13)))") != NULL);
-    CHECK(strstr(out, "sc_H4castGP3i32P2i8E(l_1, sc_H4file,") != NULL);
-    CHECK(strstr(out, "((uint32_t)(l_1))") != NULL);
-    CHECK(strstr(out, "sc_H3f2iGP3i32P3f64E(l_7, sc_H4file,") != NULL);
-    CHECK(strstr(out, "((int32_t *)(l_5))") != NULL);
-    CHECK(strstr(out, "l_10 = ((int32_t *)(&(l_1)));") != NULL);
-    CHECK(strstr(out, "l_10 = ((int32_t *)(l_11));") != NULL);
+    CHECK(strstr(out, "((bool)((tmp_1) < (") != NULL);
+    CHECK(strstr(out, "((bool)((tmp_5) == (tmp_5)))") != NULL);
+    CHECK(strstr(out, "((double)((tmp_7) + (tmp_7)))") != NULL);
+    CHECK(strstr(out, "((int32_t)((uint32_t)0 - (uint32_t)(tmp_1)))") != NULL);
+    CHECK(strstr(out, "((int32_t)(~(uint32_t)(tmp_1)))") != NULL);
+    CHECK(strstr(out, "((bool)(!(tmp_13)))") != NULL);
+    CHECK(strstr(out, "sc_H4castGP3i32P2i8E(tmp_1, sc_H4file,") != NULL);
+    CHECK(strstr(out, "((uint32_t)(tmp_1))") != NULL);
+    CHECK(strstr(out, "sc_H3f2iGP3i32P3f64E(tmp_7, sc_H4file,") != NULL);
+    CHECK(strstr(out, "((int32_t *)(tmp_5))") != NULL);
+    CHECK(strstr(out, "tmp_10 = ((int32_t *)(&(tmp_1)));") != NULL);
+    CHECK(strstr(out, "tmp_10 = ((int32_t *)(tmp_11));") != NULL);
     CHECK(strstr(out, "{ .x = ((int32_t)1), .y = ((int32_t)2) }") != NULL);
     CHECK(strstr(out, ".tag = (uint8_t)0, .payload = { .Some = ((int32_t)7) }") != NULL);
     CHECK(strstr(out, "{ .a = { ((int32_t)1), ((int32_t)2) } }") != NULL);
     CHECK(strstr(out, "public_never") == NULL);
-    CHECK(strstr(out, "l_0 = ((size_t)(4u));") != NULL);
-    CHECK(strstr(out, "l_0 = ((size_t)((l_6).len));") != NULL);
+    CHECK(strstr(out, "tmp_0 = ((size_t)(4u));") != NULL);
+    CHECK(strstr(out, "tmp_0 = ((size_t)((tmp_6).len));") != NULL);
     CHECK(strstr(out, "((sc_str){ (const uint8_t *)\"hi\", (size_t)2u })") != NULL);
     CHECK_EQ_INT(count(out, "static inline int32_t sc_H3divGP3i32E"), 1);
     free(out);

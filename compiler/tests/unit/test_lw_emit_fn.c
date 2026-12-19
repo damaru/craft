@@ -11,27 +11,8 @@
 #include "sir/intrin.h"
 #include "tyfix.h"
 
-/* ---- stubs for the sibling c15/c34/c35 modules absent in a unit build ---- */
+/* ---- stubs for the sibling c34/c35 modules absent in a unit build ---- */
 
-const Type *mono_ty(const Mono *m, const Type *t) { (void)m; return t; }
-const char *name_escape(Arena *a, const char *id, const NameSet *hdr) {
-    (void)a;
-    (void)hdr;
-    return id;
-}
-const char *name_def(Emit *e, const struct HirDef *d) {
-    (void)e;
-    (void)d;
-    return "g_global";
-}
-const char *name_local(Emit *e, const SirLocalDecl *local, uint32_t idx) {
-    char b[24];
-
-    (void)local;
-    snprintf(b, sizeof b, "%s_%u",
-             (e->body && idx >= 1 && idx <= e->body->nargs) ? "p" : "l", idx);
-    return arena_strndup(cw_arena(e->cw), b, strlen(b));
-}
 RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *pt) {
     (void)e;
     (void)fn;
@@ -132,14 +113,14 @@ int main(void) {
     emit_fn_end(&e);
     out = render(w);
 
-    CHECK(strstr(out, "static int32_t add(int32_t p_1, int32_t p_2);\n") != NULL);
-    CHECK(strstr(out, "static int32_t add(int32_t p_1, int32_t p_2)\n{\n") != NULL);
-    CHECK(strstr(out, "int32_t l_0 = {0};\n") != NULL);
-    CHECK(strstr(out, "int32_t l_3 = {0};\n") != NULL);
-    CHECK(strstr(out, "(void)p_1;\n") != NULL);
-    CHECK(strstr(out, "(void)p_2;\n") != NULL);
-    CHECK(strstr(out, "(void)l_0;\n") != NULL);
-    CHECK(strstr(out, "(void)l_3;\n") == NULL);
+    CHECK(strstr(out, "static int32_t add(int32_t a, int32_t b);\n") != NULL);
+    CHECK(strstr(out, "static int32_t add(int32_t a_1, int32_t b_2)\n{\n") != NULL);
+    CHECK(strstr(out, "int32_t tmp_0 = {0};\n") != NULL);
+    CHECK(strstr(out, "int32_t x = {0};\n") != NULL);
+    CHECK(strstr(out, "(void)a_1;\n") != NULL);
+    CHECK(strstr(out, "(void)b_2;\n") != NULL);
+    CHECK(strstr(out, "(void)tmp_0;\n") != NULL);
+    CHECK(strstr(out, "(void)x;\n") == NULL);
     CHECK(strstr(out, "}\n") != NULL);
     free(out);
 
@@ -179,8 +160,8 @@ int main(void) {
         emit_fn_begin(&e, b2, NULL, "sj", true);
         emit_fn_end(&e);
         out = render(w);
-        CHECK(strstr(out, "volatile int32_t l_1 = {0};\n") != NULL);
-        CHECK(strstr(out, "volatile int l_0 = {0};\n") != NULL);
+        CHECK(strstr(out, "volatile int32_t v = {0};\n") != NULL);
+        CHECK(strstr(out, "volatile int tmp_0 = {0};\n") != NULL);
         free(out);
     }
 

@@ -9,6 +9,7 @@
  * SC_NAN_ macros of safec_base.h and never need <math.h> (requirement 9). */
 
 #include "lower/emit_int.h"
+#include "lower/mono.h"
 
 #include <inttypes.h>
 #include <math.h>

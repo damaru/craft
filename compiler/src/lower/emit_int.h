@@ -1,14 +1,14 @@
 #ifndef SC_LOWER_EMIT_INT_H
 #define SC_LOWER_EMIT_INT_H
 
-/* Internal convention shared by the M6c1 SIR emitters (c17..c35, c40).
-   The public entry points live in lower/emit.h; this header defines the
-   unit-level Emit state and the small helper API the per-kind emitters
-   share.  It is a private header: no other stage includes it. */
+/* Internal convention shared by the M6c1 SIR emitters (c10..c40).
+   The public entry points live in lower/emit.h; this private header defines
+   the unit-level Emit state and the small helper API the modules share. */
 
 #include "base.h"
 #include "base/arena.h"
 #include "base/diag.h"
+#include "base/intern.h"
 #include "base/srcmap.h"
 #include "lower/cconst.h"
 #include "lower/chelp.h"
@@ -19,16 +19,19 @@
 #include "lower/emit.h"
 #include "lower/layout.h"
 #include "lower/lower.h"
-#include "lower/mono.h"
+#include "lower/mangle.h"
 #include "lower/names.h"
 #include "lower/restrict.h"
 #include "lower/view.h"
+#include "sema/tcfg.h"
 #include "sema/types.h"
 #include "sir/intrin.h"
 
 /* One unit's emitter state.  `cw` is the writer receiving output; a relaxed
-   unit (Q203) has a second writer for its generic instances in
-   `cw_strict`, which the unit emitter swaps in for that pass.
+   unit (Q203) has a second writer in `strict_cw` (also `cw_strict`), which
+   the unit emitter swaps in for that pass.  The c10 type/name helpers use the
+   field names first listed below; the c17..c35 per-kind emitters use the
+   aliases documented under "aliases".
    `org` is the origin of the statement or terminator whose expression is
    being rendered: the statement emitters (c28) and terminator emitters
    (c26) set it before calling a rvalue or call emitter, so a run-time check
@@ -36,20 +39,38 @@
    The per-function arrays (local_used, label_used, param_hoist) are filled
    by emit_fn_analyze/emit_fn_begin and are valid until emit_fn_end. */
 struct Emit {
-    Arena *a;                    /* string arena; the writer's arena when set */
+    /* c10 naming/type helpers */
     Cw *cw;                      /* current writer */
+    Cw *strict_cw;               /* Q203 strict writer, NULL when strict */
+    TyCtx *tc;                   /* type context for host queries */
+    const SirUnit *unit;         /* unit being emitted */
+    const SirBody *body;         /* body being emitted */
+    const struct HirDef *fn;     /* definition of that body, or NULL */
+    const struct Inst *inst;     /* current instance, or NULL */
+    struct Mono *mono;           /* monomorphiser: em_ty applies substitution */
+    Arena *arena;                /* string arena */
+    Mangler *mg;                 /* mangler for item names */
+    NameSet *hdr;                /* header-declared names for escaping */
+    const LayoutModel *model;    /* target layout model */
+    const TargetCfg *cfg;        /* target configuration */
+    const struct LowerOpts *opts;
+
+    /* names.c scratch for the current body: locals whose SafeC names collide
+       get a deterministic index suffix after the first binding. */
+    const void *name_body;
+    struct {
+        Sym sym;
+        const char *name;
+    } *name_loc;
+    uint32_t nname_loc, capname_loc;
+
+    Arena *a;                    /* string arena; the writer's arena when set */
     Cw *cw_main;                 /* the unit's own writer */
     Cw *cw_strict;               /* Q203 strict writer, NULL when strict */
     const LowerOpts *o;          /* options, target configuration */
     Diags *d;                    /* diagnostics (E410 and friends) */
-    Mono *mono;                  /* monomorphiser: em_ty applies substitution */
     const SirUnit *u;            /* unit being emitted */
-    const SirBody *body;         /* body being emitted */
-    const HirDef *fn;            /* definition of that body, or NULL */
     const TyView *tv;            /* body's TyView, or NULL */
-    TyCtx *tc;                   /* type context for host queries */
-    const LayoutModel *model;    /* target layout model */
-    NameSet *hdr;                /* header-declared names for escaping */
     const SirOrigin *org;        /* origin of the site being emitted */
     unsigned indent;             /* indentation level of em_printf (4 spaces each) */
     uint32_t ntmp;               /* per-function temporary counter */
@@ -63,6 +84,15 @@ struct Emit {
     uint32_t nhoist;
     bool fn_volatile;            /* the function calls setjmp: locals volatile */
 };
+
+static inline Cw *emit_get_cw(Emit *e) { return e ? e->cw : NULL; }
+static inline TyCtx *emit_get_tc(Emit *e) { return e ? e->tc : NULL; }
+static inline Arena *emit_get_arena(Emit *e) {
+    if (!e) return NULL;
+    if (e->a) return e->a;
+    if (e->arena) return e->arena;
+    return e->cw ? cw_arena(e->cw) : NULL;
+}
 
 /* ---- unit type spelling (c17/c19 helper) ---- */
 

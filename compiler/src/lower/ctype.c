@@ -750,3 +750,467 @@ void ctype_bind(Cw *w, TyCtx *tc, const char *unit_canon) {
     cw_set_tyctx(w, tc);
     cw_set_unit_path(w, unit_canon);
 }
+
+/* ==========================================================================
+ * M6c1 SIR type layer (cty_*): D5, Q68, Q200, Q205.
+ *
+ * The spellings here are separate from the native slice's ctype_of: arrays
+ * are named struct wrappers, tuples use _0/_1 members, payload enums carry
+ * `tag` and `union u`, ref(T) is const-qualified, and helper type names are
+ * built through the mangler's H component.
+ * ======================================================================== */
+
+#include "lower/ctype_int.h"
+#include "lower/emit_int.h"
+#include "lower/names_int.h"
+#include "sema/typer.h"
+
+const char *name_unit_path_of(const struct HirDef *d, const Cw *w);
+
+/* Strip the leading "sc_" when the result is used as a mangling argument. */
+static const char *cty_no_prefix(const char *s) {
+    if (s && strncmp(s, "sc_", 3) == 0)
+        return s + 3;
+    return s ? s : "";
+}
+
+static const char *cty_sym_text(const TyCtx *tc, Sym s) {
+    if (!s)
+        return "";
+    if (tc)
+        return tyctx_sym_str(tc, s);
+    {
+        const char *p = intern_str_any(s);
+
+        return p ? p : "";
+    }
+}
+
+static void cty_mg_args(Mangler *m, Cw *w, const Type *const *targs, uint32_t n,
+                        const ConstTerm *const *cargs, uint32_t nc) {
+    uint32_t i;
+
+    if (n == 0 && nc == 0)
+        return;
+    mg_gen_begin(m);
+    for (i = 0; i < n; i++) {
+        const char *code = cty_type_code(w, targs[i]);
+
+        mg_arg_type(m, code ? code : "P3err");
+    }
+    for (i = 0; i < nc; i++) {
+        const ConstTerm *c = cargs[i];
+        int64_t v = 0;
+        bool uns = false;
+
+        if (c) {
+            if (c->k == CONST_VAL) {
+                v = (int64_t)c->val;
+                uns = false;
+            } else if (c->k == CONST_NEUTRAL) {
+                v = (int64_t)c->nf_hash;
+            } else {
+                v = (int64_t)c->idx;
+            }
+        }
+        mg_arg_const(m, v, uns);
+    }
+    mg_gen_end(m);
+}
+
+const char *cty_helper_name(Cw *w, const char *op, const Type *const *targs,
+                            uint32_t n, const ConstTerm *const *cargs, uint32_t nc) {
+    Mangler *m;
+    const char *name;
+
+    if (!w || !op)
+        return NULL;
+    m = mg_new(cw_arena(w));
+    mg_helper(m, op);
+    cty_mg_args(m, w, targs, n, cargs, nc);
+    name = mg_finish(m);
+    return name;
+}
+
+static char *cty_helper_code(Cw *w, const char *op, const Type *const *targs,
+                             uint32_t n, const ConstTerm *const *cargs, uint32_t nc) {
+    const char *full = cty_helper_name(w, op, targs, n, cargs, nc);
+
+    return full ? (char *)cty_no_prefix(full) : s_dup(w, "H4err");
+}
+
+static bool cty_type_is_closure(const Type *t) {
+    const Type *e;
+
+    if (!t)
+        return false;
+    if (t->kind != TY_REF && t->kind != TY_MUT && t->kind != TY_OWN && t->kind != TY_GC)
+        return false;
+    e = t->elem ? ty_prune(t->elem) : NULL;
+    return e && e->kind == TY_FN;
+}
+
+const char *cty_type_code(Cw *w, const Type *t) {
+    if (!w || !t)
+        return s_dup(w, "P3err");
+    switch (t->kind) {
+    case TY_PRIM: {
+        const char *pn = prim_name((PrimKind)t->prim);
+        Buf b;
+
+        b_init(&b, w);
+        b_putc(&b, 'P');
+        b_printf(&b, "%u", (unsigned)strlen(pn));
+        b_puts(&b, pn);
+        return b_done(&b);
+    }
+    case TY_STR:
+        return s_dup(w, "P3str");
+    case TY_ADT: {
+        const char *tag = cty_adt_tag(w, t);
+
+        return tag ? cty_no_prefix(tag) : s_dup(w, "P3err");
+    }
+    case TY_PTR: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_helper_code(w, "ptr", a, 1, NULL, 0);
+    }
+    case TY_CONST: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_helper_code(w, "const", a, 1, NULL, 0);
+    }
+    case TY_OWN: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_type_is_closure(t) ? cty_helper_code(w, "closure_own", a, 1, NULL, 0)
+                                      : cty_helper_code(w, "own", a, 1, NULL, 0);
+    }
+    case TY_GC: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_type_is_closure(t) ? cty_helper_code(w, "closure_gc", a, 1, NULL, 0)
+                                      : cty_helper_code(w, "gc", a, 1, NULL, 0);
+    }
+    case TY_REF: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_type_is_closure(t) ? cty_helper_code(w, "closure_ref", a, 1, NULL, 0)
+                                      : cty_helper_code(w, "ref", a, 1, NULL, 0);
+    }
+    case TY_MUT: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_type_is_closure(t) ? cty_helper_code(w, "closure_mut", a, 1, NULL, 0)
+                                      : cty_helper_code(w, "mut", a, 1, NULL, 0);
+    }
+    case TY_SLICE:
+    case TY_SLICE_MUT: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_helper_code(w, "slice", a, 1, NULL, 0);
+    }
+    case TY_ARRAY: {
+        const Type *a[1];
+        const ConstTerm *c[1];
+
+        a[0] = t->elem;
+        c[0] = t->len;
+        return cty_helper_code(w, "array", a, 1, c, 1);
+    }
+    case TY_TUPLE:
+        return cty_helper_code(w, "tuple", t->kids, t->n, NULL, 0);
+    case TY_FN: {
+        const Type **a;
+        uint32_t i;
+        char *r;
+
+        a = arena_alloc(cw_arena(w), (size_t)(t->n + 1) * sizeof *a);
+        for (i = 0; i < t->n; i++)
+            a[i] = t->kids[i];
+        a[t->n] = t->elem;
+        r = cty_helper_code(w, "fn", a, t->n + 1, NULL, 0);
+        return r;
+    }
+    case TY_VEC: {
+        const Type *a[1];
+        const ConstTerm *c[1];
+
+        a[0] = t->elem;
+        c[0] = t->len;
+        return cty_helper_code(w, "vec", a, 1, c, 1);
+    }
+    case TY_MASK: {
+        const ConstTerm *c[1];
+
+        c[0] = t->len;
+        return cty_helper_code(w, "mask", NULL, 0, c, 1);
+    }
+    case TY_DYN: {
+        const Type *a[1];
+
+        a[0] = t->elem;
+        return cty_helper_code(w, "dyn", a, 1, NULL, 0);
+    }
+    default:
+        return s_dup(w, "P3err");
+    }
+}
+
+static char *cty_adt_name(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h;
+    Sym s;
+    const char *nm, *path;
+    Mangler *m;
+
+    if (!w || !t || t->kind != TY_ADT)
+        return NULL;
+    tc = cw_tyctx(w);
+    h = tc ? tyctx_host(tc) : NULL;
+    if (!h || !h->name)
+        return NULL;
+    s = h->name(h->self, t->decl);
+    if (!s)
+        return NULL;
+    nm = cty_sym_text(tc, s);
+    if (!nm || !nm[0])
+        return NULL;
+    if (h->flags && (h->flags(h->self, t->decl, NULL) & ADF_OPAQUE))
+        return s_dup(w, nm);
+    if (cw_hir_units(w))
+        path = name_unit_path_of((const struct HirDef *)t->decl, w);
+    else
+        path = cw_unit_path(w);
+    m = mg_new(cw_arena(w));
+    if (path && path[0])
+        mg_unit_path(m, path);
+    mg_comp(m, MK_TYPE, nm);
+    cty_mg_args(m, w, t->kids, t->n, t->cargs, t->nct);
+    return (char *)mg_finish(m);
+}
+
+const char *cty_adt_tag(Cw *w, const Type *t) {
+    if (!w || !t || t->kind != TY_ADT)
+        return NULL;
+    return cty_adt_name(w, t);
+}
+
+/* ---- new declarator machinery ---- */
+
+static Decl cty_decl_of(Cw *w, const Type *t, bool complete);
+
+static Decl cty_apply_const(Cw *w, Decl d) {
+    const char *star;
+
+    if (!d.base)
+        return d;
+    star = (d.pre != NULL) ? strchr(d.pre, '*') : NULL;
+    if (star == NULL) {
+        d.base = s_cat2(w, "const ", d.base);
+    } else {
+        d.pre = s_cat2(w, d.pre, " const ");
+    }
+    return d;
+}
+
+static Decl cty_fn_of(Cw *w, const Type *t) {
+    Decl r = cty_decl_of(w, t->elem, true);
+    Decl f;
+    Buf p, q;
+    uint32_t i;
+
+    if (!r.base)
+        return r;
+    b_init(&p, w);
+    if (t->n == 0)
+        b_puts(&p, "void");
+    for (i = 0; i < t->n; i++) {
+        const char *s = cty_name(w, t->kids[i]);
+
+        if (i != 0)
+            b_puts(&p, ", ");
+        b_puts(&p, s ? s : "void");
+    }
+    if (t->aux & FN_VARIADIC) {
+        if (t->n != 0)
+            b_puts(&p, ", ");
+        b_puts(&p, "...");
+    }
+    b_init(&q, w);
+    b_puts(&q, ")(");
+    b_puts(&q, b_done(&p));
+    b_putc(&q, ')');
+    if (r.post && r.post[0])
+        b_puts(&q, r.post);
+
+    f.base = r.base;
+    f.pre = s_cat2(w, r.pre ? r.pre : "", "(*");
+    f.post = b_done(&q);
+    return f;
+}
+
+static Decl cty_decl_of(Cw *w, const Type *t, bool complete) {
+    Decl none = { NULL, NULL, NULL };
+    Decl d;
+
+    if (!w || !t)
+        return none;
+    switch (t->kind) {
+    case TY_PRIM:
+        return (Decl){ prim_ctype(w, (PrimKind)t->prim), "", "" };
+    case TY_STR:
+        cty_agg_str(w);
+        return (Decl){ s_dup(w, "sc_str"), "", "" };
+    case TY_PTR:
+        d = cty_decl_of(w, t->elem, false);
+        return d.base ? ptr_apply(w, d) : none;
+    case TY_CONST:
+        d = cty_decl_of(w, t->elem, complete);
+        return d.base ? cty_apply_const(w, d) : none;
+    case TY_OWN:
+    case TY_GC:
+        if (cty_type_is_closure(t)) {
+            const char *cn = cty_agg_closure(w, t);
+
+            return cn ? (Decl){ (char *)cn, "", "" } : none;
+        }
+        d = cty_decl_of(w, t->elem, false);
+        return d.base ? ptr_apply(w, d) : none;
+    case TY_REF:
+    case TY_MUT:
+        if (cty_type_is_closure(t)) {
+            const char *cn = cty_agg_closure(w, t);
+
+            return cn ? (Decl){ (char *)cn, "", "" } : none;
+        }
+        d = cty_decl_of(w, t->elem, false);
+        if (!d.base)
+            return none;
+        if (t->kind == TY_REF)
+            d = cty_apply_const(w, d);
+        return ptr_apply(w, d);
+    case TY_ARRAY: {
+        const char *nm = cty_agg_array(w, t);
+
+        return nm ? (Decl){ (char *)nm, "", "" } : none;
+    }
+    case TY_SLICE:
+    case TY_SLICE_MUT: {
+        const char *nm = cty_agg_slice(w, t);
+
+        return nm ? (Decl){ (char *)nm, "", "" } : none;
+    }
+    case TY_TUPLE: {
+        const char *nm = cty_agg_tuple(w, t);
+
+        return nm ? (Decl){ (char *)nm, "", "" } : none;
+    }
+    case TY_FN:
+        return cty_fn_of(w, t);
+    case TY_ADT: {
+        const char *tag = cty_adt_tag(w, t);
+
+        if (!tag)
+            return none;
+        if (complete)
+            (void)cty_order_ensure(w, t);
+        else
+            cty_agg_forward(w, t, tag);
+        return (Decl){ (char *)tag, "", "" };
+    }
+    default:
+        return none;
+    }
+}
+
+const char *cty_name(Cw *w, const Type *t) {
+    return assemble(w, cty_decl_of(w, t, true), "");
+}
+
+const char *cty_decl(Cw *w, const Type *t, const char *name) {
+    return assemble(w, cty_decl_of(w, t, true), name);
+}
+
+char *cty_decl_array_member(Cw *w, const Type *elem, uint64_t n, const char *name) {
+    Decl d = cty_decl_of(w, elem, true);
+    Buf x;
+
+    if (!d.base)
+        return NULL;
+    if (n == 0)
+        return s_fmt(w, "uint8_t %s[1]", name ? name : "");
+    b_init(&x, w);
+    b_puts(&x, d.base);
+    if (d.pre && d.pre[0]) {
+        b_putc(&x, ' ');
+        b_puts(&x, d.pre);
+    } else if (name && name[0]) {
+        b_putc(&x, ' ');
+    }
+    b_puts(&x, name ? name : "");
+    b_printf(&x, "[%llu]", (unsigned long long)n);
+    if (d.post)
+        b_puts(&x, d.post);
+    return b_done(&x);
+}
+
+char *cty_decl_ptr(Cw *w, const Type *elem, const char *name) {
+    Decl d = cty_decl_of(w, elem, false);
+
+    if (!d.base)
+        return NULL;
+    return assemble(w, ptr_apply(w, d), name);
+}
+
+char *cty_decl_const_ptr(Cw *w, const Type *elem, const char *name) {
+    Decl d = cty_decl_of(w, elem, false);
+
+    if (!d.base)
+        return NULL;
+    d = cty_apply_const(w, d);
+    return assemble(w, ptr_apply(w, d), name);
+}
+
+/* ---- public wrappers ---- */
+
+void cty_define(Cw *w, const Type *t) {
+    if (w && t)
+        (void)cty_order_ensure(w, t);
+}
+
+bool cty_define_all(Cw *w, const Type *const *roots, size_t n) {
+    if (!w)
+        return false;
+    return cty_order_roots(w, roots, n);
+}
+
+const char *cty_array_name(Cw *w, const Type *t) {
+    return t && t->kind == TY_ARRAY ? cty_agg_array(w, t) : NULL;
+}
+
+const char *cty_slice_name(Cw *w, const Type *t) {
+    return (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT))
+               ? cty_agg_slice(w, t)
+               : NULL;
+}
+
+const char *cty_tuple_name(Cw *w, const Type *t) {
+    return t && t->kind == TY_TUPLE ? cty_agg_tuple(w, t) : NULL;
+}
+
+const char *cty_closure_name(Cw *w, const Type *t) {
+    return cty_type_is_closure(t) ? cty_agg_closure(w, t) : NULL;
+}
+
+const char *emit_type_name(Emit *e, Type *t) {
+    return (e && e->cw) ? cty_name(e->cw, t) : NULL;
+}
