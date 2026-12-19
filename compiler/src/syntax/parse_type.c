@@ -42,38 +42,124 @@ const Node *p_path(Parser *p) {
 
 static const Node *p_prefix_level(Parser *p);
 
-static const Node *prefix_type(Parser *p, const Token *start) {
-    Node *n = p_node(p, NK_TY_PREFIX, start);
-    const Token *op = p_take(p);
+/* Collect consecutive prefix constructors (`&`, `^`, `own`, `ptr`, `gc`,
+ * `ref`, `mut`) iteratively so arbitrarily deep pointer chains (e.g. 10,000
+ * levels of `ptr`) do not overflow the C stack or hit p->depth. */
+static bool try_prefix_word(Parser *p, const Token *t) {
+    static const char *const words[] = { "own", "ptr", "gc", "ref", "mut" };
+    const char *text = node_text(p->ast, t->sym);
 
-    if (op->id == P_AMP) {
-        n->aux = TYPFX_AMP;
-        n->name = intern(ast_interner(p->ast), "&", 1);
-    } else {
-        n->aux = TYPFX_CARET;
-        n->name = intern(ast_interner(p->ast), "^", 1);
+    if (strcmp(text, "typeof") == 0 && p_peekn(p, 1)->kind == TK_PUNCT &&
+        p_peekn(p, 1)->id == P_LPAREN)
+        return false;
+
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
+        if (strcmp(text, words[i]) == 0) {
+            const Token *nx = p_peekn(p, 1);
+
+            if (nx->kind != TK_PUNCT)
+                return true;
+            if (nx->id == P_LPAREN || nx->id == P_LBRACK || nx->id == P_AMP ||
+                nx->id == P_CARET || nx->id == P_ANDAND || nx->id == P_COLON)
+                return true;
+        }
     }
-    n->a = p_prefix_level(p);
-    return p_end(p, n);
+    return false;
 }
 
-/* prefix_type (spec/grammar.md): a type term or a prefix applied to another
- * prefix_type.  It does not take the `T or E` tail — that is one level up, in
- * p_type — because the operand of `own`, `&`, `^` and `const` is a
- * prefix_type, not a full type: `&T or E` is `(&T) or E`. */
+static const Node *wrap_prefixes(Parser *p, Node **pfx, uint32_t npfx, const Node *inner) {
+    const Node *cur = inner;
+
+    for (uint32_t i = npfx; i > 0; i--) {
+        Node *w = pfx[i - 1];
+
+        w->a = cur;
+        cur = p_end(p, w);
+    }
+    return cur;
+}
+
 static const Node *p_prefix_level(Parser *p) {
-    const Token *t = p_peek(p);
+    Node **pfx = NULL;
+    uint32_t npfx = 0, cappfx = 0;
+    const Token *t;
     Node *n;
+
+    for (;;) {
+        t = p_peek(p);
+        if (t->kind == TK_PUNCT && (t->id == P_AMP || t->id == P_CARET)) {
+            Node *w = p_node(p, NK_TY_PREFIX, t);
+            const Token *op = p_take(p);
+
+            if (op->id == P_AMP) {
+                w->aux = TYPFX_AMP;
+                w->name = intern(ast_interner(p->ast), "&", 1);
+            } else {
+                w->aux = TYPFX_CARET;
+                w->name = intern(ast_interner(p->ast), "^", 1);
+            }
+            if (npfx == cappfx) {
+                uint32_t ncap = cappfx ? cappfx * 2 : 8;
+                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
+
+                if (npfx)
+                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
+                pfx = nv;
+                cappfx = ncap;
+            }
+            pfx[npfx++] = w;
+            continue;
+        }
+        if (t->kind == TK_KW && t->id == KW_CONST) {
+            Node *w = p_node(p, NK_TY_PREFIX, t);
+
+            p_take(p);
+            w->aux = TYPFX_CONST;
+            w->name = intern(ast_interner(p->ast), "const", 5);
+            if (npfx == cappfx) {
+                uint32_t ncap = cappfx ? cappfx * 2 : 8;
+                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
+
+                if (npfx)
+                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
+                pfx = nv;
+                cappfx = ncap;
+            }
+            pfx[npfx++] = w;
+            continue;
+        }
+        if (t->kind == TK_IDENT && try_prefix_word(p, t)) {
+            const char *text = node_text(p->ast, t->sym);
+            uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
+            Node *w;
+
+            if (p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN &&
+                close != UINT32_MAX && close + 1 < p->n && p->t[close + 1].kind == TK_PUNCT &&
+                p->t[close + 1].id == P_ARROW)
+                p_fail(p, E_114, p_peekn(p, 1),
+                       "a function type after '%s' needs parentheses", text);
+            p_take(p);
+            w = p_node(p, NK_TY_PREFIX, t);
+            w->aux = TYPFX_WORD;
+            w->name = t->sym;
+            if (npfx == cappfx) {
+                uint32_t ncap = cappfx ? cappfx * 2 : 8;
+                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
+
+                if (npfx)
+                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
+                pfx = nv;
+                cappfx = ncap;
+            }
+            pfx[npfx++] = w;
+            continue;
+        }
+        break;
+    }
 
     p_enter(p);
     switch (t->kind) {
     case TK_PUNCT:
-        if (t->id == P_AMP || t->id == P_CARET) {
-            const Node *inner = prefix_type(p, t);
-
-            p_leave(p);
-            return inner;
-        }
         if (t->id == P_ANDAND) {
             /* `&&` is one token (logical AND) and the type grammar has no
                `&&T`: prefix_type = prefix_op prefix_type with `&` as one
@@ -94,7 +180,7 @@ static const Node *p_prefix_level(Parser *p) {
                 n->b = p_type(p);
             }
             p_leave(p);
-            return p_end(p, n);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
         }
         if (t->id == P_LPAREN) {
             NodeBuf elems = { 0 };
@@ -107,11 +193,11 @@ static const Node *p_prefix_level(Parser *p) {
                     n = p_node(p, NK_TY_FN, t);
                     n->a = p_type(p);
                     p_leave(p);
-                    return p_end(p, n);
+                    return wrap_prefixes(p, pfx, npfx, p_end(p, n));
                 }
                 n = p_node(p, NK_TY_TUPLE, t);
                 p_leave(p);
-                return p_end(p, n);
+                return wrap_prefixes(p, pfx, npfx, p_end(p, n));
             } else {
                 bool trailing = false;
 
@@ -132,7 +218,7 @@ static const Node *p_prefix_level(Parser *p) {
                 n->list = p_freeze(p, &elems);
                 n->a = p_type(p);
                 p_leave(p);
-                return p_end(p, n);
+                return wrap_prefixes(p, pfx, npfx, p_end(p, n));
             }
             {
                 Node *core;
@@ -146,7 +232,7 @@ static const Node *p_prefix_level(Parser *p) {
                 }
                 p_end(p, core);
                 p_leave(p);
-                return core;
+                return wrap_prefixes(p, pfx, npfx, core);
             }
         }
         break;
@@ -158,7 +244,7 @@ static const Node *p_prefix_level(Parser *p) {
             n->a = p_type(p);
             p_expect(p, P_RPAREN);
             p_leave(p);
-            return p_end(p, n);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
         }
         break;
     default:
@@ -166,9 +252,7 @@ static const Node *p_prefix_level(Parser *p) {
     }
 
     if (t->kind == TK_IDENT) {
-        static const char *const words[] = { "own", "ptr", "gc", "ref", "mut" };
         const char *text = node_text(p->ast, t->sym);
-        bool prefix = false;
 
         /* `typeof` is contextual (Q199): in a type position it is a type only
            when it is immediately followed by `(`; anywhere else it is an
@@ -181,40 +265,7 @@ static const Node *p_prefix_level(Parser *p) {
             n->a = p_expr(p);
             p_expect(p, P_RPAREN);
             p_leave(p);
-            return p_end(p, n);
-        }
-
-        for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
-            if (strcmp(text, words[i]) == 0) {
-                const Token *nx = p_peekn(p, 1);
-
-                /* The word is a constructor prefix when a type operand
-                   follows: a name, `_`, `static`, `(`, or one of the prefix
-                   forms the operand may itself start with.  `own []u8` and
-                   `own [4]u8` used to fail here because only `(` counted as
-                   a punctuated operand, so `own` became a path and the `[`
-                   was left in the stream (SY-M4). */
-                if (nx->kind != TK_PUNCT)
-                    prefix = true;
-                else if (nx->id == P_LPAREN || nx->id == P_LBRACK || nx->id == P_AMP ||
-                         nx->id == P_CARET || nx->id == P_ANDAND || nx->id == P_COLON)
-                    prefix = true;
-            }
-        if (prefix) {
-            uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
-
-            if (p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN &&
-                close != UINT32_MAX && close + 1 < p->n && p->t[close + 1].kind == TK_PUNCT &&
-                p->t[close + 1].id == P_ARROW)
-                p_fail(p, E_114, p_peekn(p, 1),
-                       "a function type after '%s' needs parentheses", text);
-            p_take(p);
-            n = p_node(p, NK_TY_PREFIX, t);
-            n->aux = TYPFX_WORD;
-            n->name = t->sym;
-            n->a = p_prefix_level(p);
-            p_leave(p);
-            return p_end(p, n);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
         }
         {
         const Node *path = p_path(p);
@@ -226,10 +277,10 @@ static const Node *p_prefix_level(Parser *p) {
             n->a = path;
             n->list = targs;
             p_leave(p);
-            return p_end(p, n);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
         }
         p_leave(p);
-        return path;
+        return wrap_prefixes(p, pfx, npfx, path);
         }
     }
     if (t->kind == TK_KW && t->id == KW_STATIC) {
@@ -237,7 +288,7 @@ static const Node *p_prefix_level(Parser *p) {
         n = p_node(p, NK_LIFETIME, t);
         n->name = intern(ast_interner(p->ast), "static", 6);
         p_leave(p);
-        return p_end(p, n);
+        return wrap_prefixes(p, pfx, npfx, p_end(p, n));
     }
     /* A refinement category (§3.2, §3.5): `type`, `expr`, `ident`, `stmt`,
        `decl`, `pattern`, `block`.  They are written like type names and
@@ -254,22 +305,13 @@ static const Node *p_prefix_level(Parser *p) {
         p_buf_push(p, &segs, p_end(p, id));
         n->list = p_freeze(p, &segs);
         p_leave(p);
-        return p_end(p, n);
-    }
-    if (t->kind == TK_KW && t->id == KW_CONST) {
-        p_take(p);
-        n = p_node(p, NK_TY_PREFIX, t);
-        n->aux = TYPFX_CONST;
-        n->name = intern(ast_interner(p->ast), "const", 5);
-        n->a = p_prefix_level(p);
-        p_leave(p);
-        return p_end(p, n);
+        return wrap_prefixes(p, pfx, npfx, p_end(p, n));
     }
     if (t->kind == TK_UNDERSCORE) {
         p_take(p);
         n = p_node(p, NK_TY_HOLE, t);
         p_leave(p);
-        return p_end(p, n);
+        return wrap_prefixes(p, pfx, npfx, p_end(p, n));
     }
     p_unexpected(p, "a type");
 }

@@ -381,13 +381,17 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
     }
 }
 
-static void push(Sema *s, HirDefs *ds, HirDef *d) {
-    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+static void push(Sema *s, HirDefs *ds, uint32_t *cap, HirDef *d) {
+    if (ds->n == *cap) {
+        uint32_t ncap = *cap ? *cap * 2 : 16;
+        HirDef **v = arena_alloc(s->arena, (size_t)ncap * sizeof *v);
 
-    if (ds->n)
-        memcpy(v, ds->v, ds->n * sizeof *v);
-    v[ds->n++] = d;
-    ds->v = v;
+        if (ds->n)
+            memcpy(v, ds->v, (size_t)ds->n * sizeof *v);
+        ds->v = v;
+        *cap = ncap;
+    }
+    ds->v[ds->n++] = d;
 }
 
 /* An item-level call expands where it stands when its callee is a `comptime fn`:
@@ -399,6 +403,7 @@ static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
                             HirDefs *dst) {
     HirDef *callee;
     Expansion x;
+    uint32_t dcap = 0;
 
     if (!s || !call || call->kind != NK_CALL || !s->hooks.expand || ct_expand_ctfn_active())
         return 0;
@@ -415,11 +420,13 @@ static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
     if (s->hooks.expand(s, &x) != 0)
         return -1;
     for (uint32_t i = 0; i < x.out_items.n; i++)
-        push(s, dst, x.out_items.v[i]);
+        push(s, dst, &dcap, x.out_items.v[i]);
     return 1;
 }
 
 void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
+    uint32_t cap = u->items.n;
+
     if (!u->scope)
         u->scope = scope_new(s, NULL, 1);
     for (uint32_t i = 0; i < n; i++) {
@@ -446,13 +453,13 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
                     if (call && (r = expand_item_call(s, u, u->scope, call, &x)) != 0) {
                         if (r > 0)
                             for (uint32_t j = 0; j < x.n; j++)
-                                push(s, &u->items, x.v[j]);
+                                push(s, &u->items, &cap, x.v[j]);
                         continue;
                     }
                     d = el->kind == NK_LET ? item_from_let(s, u->scope, el)
                                            : hir_item(s, u->scope, el);
                     if (d)
-                        push(s, &u->items, d);
+                        push(s, &u->items, &cap, d);
                 }
             }
             continue;
@@ -461,7 +468,7 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
             for (uint32_t k = 0; k < node->list.n; k++) {
                 d = hir_item(s, u->scope, node->list.v[k]);
                 if (d)
-                    push(s, &u->items, d);
+                    push(s, &u->items, &cap, d);
             }
             continue;
         }
@@ -471,7 +478,7 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
 
             if (r > 0) {
                 for (uint32_t j = 0; j < x.n; j++)
-                    push(s, &u->items, x.v[j]);
+                    push(s, &u->items, &cap, x.v[j]);
                 continue;
             }
             if (r < 0)
@@ -479,6 +486,6 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
         }
         d = hir_item(s, u->scope, node);
         if (d)
-            push(s, &u->items, d);
+            push(s, &u->items, &cap, d);
     }
 }

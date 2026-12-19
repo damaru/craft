@@ -184,9 +184,15 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
             return dpat_new(a, DP_OPAQUE, p->ty, p->pos);
         }
         if (pat_char(p->lit, &ch)) {
-            d = dpat_new(a, DP_RANGE, p->ty, p->pos);
-            d->lo = d->hi = pat_bias(NULL, false, ch);
-            return d;
+            const Type *t = p->ty ? ty_prune(p->ty) : NULL;
+
+            if (t && t->kind == TY_PRIM &&
+                (t->prim <= P_C_SSIZE || t->prim == P_CHAR)) {
+                d = dpat_new(a, DP_RANGE, p->ty, p->pos);
+                d->lo = d->hi = pat_bias(t, false, ch);
+                return d;
+            }
+            return dpat_new(a, DP_OPAQUE, p->ty, p->pos);
         }
         return dpat_new(a, DP_OPAQUE, p->ty, p->pos);
     }
@@ -200,9 +206,11 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
         if (pat_number(p->lit, &n1, &m1) && pat_number(p->lit2, &n2, &m2)) {
             d->lo = pat_bias(t, n1, m1);
             d->hi = pat_bias(t, n2, m2);
-        } else if (pat_char(p->lit, &c1) && pat_char(p->lit2, &c2)) {
-            d->lo = pat_bias(NULL, false, c1);
-            d->hi = pat_bias(NULL, false, c2);
+        } else if (pat_char(p->lit, &c1) && pat_char(p->lit2, &c2) &&
+                   t && t->kind == TY_PRIM &&
+                   (t->prim <= P_C_SSIZE || t->prim == P_CHAR)) {
+            d->lo = pat_bias(t, false, c1);
+            d->hi = pat_bias(t, false, c2);
         } else {
             d->k = DP_OPAQUE;
         }

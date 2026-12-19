@@ -163,7 +163,9 @@ void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable t
 
 /* Small constructors/helpers added by M2a a25 for M2 and later stages. */
 /* HirScope is opaque elsewhere; its layout lives here so scope.c and resolve can share it. */
-struct HirScope { HirScope *parent; int kind; Arena *arena; HirDef **v; uint32_t n, cap; Module *owner; HirUnit *unit;
+struct HirScope { HirScope *parent; int kind; Arena *arena; HirDef **v; uint32_t n, cap;
+                  uint32_t *idx; uint32_t idx_cap;  /* lazy hash index when n >= 16 */
+                  Module *owner; HirUnit *unit;
                   const Node *fn_ast;  /* enclosing fn item while its body is resolved, NULL outside */ };
 
 struct ImportRec { Module *mod; Sym alias; bool cinc; Pos pos; };
