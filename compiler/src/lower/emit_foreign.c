@@ -7,7 +7,6 @@
 #include "lower/cconst.h"
 #include "lower/ctype.h"
 #include "lower/view.h"
-#include "sema/hir.h"
 #include "sema/modules.h"
 #include "sema/tc.h"
 #include "syntax/ast.h"

@@ -304,8 +304,8 @@ static const char *param_decl(Emit *e, const HirDef *fn, uint32_t idx,
             return decl;
     }
     if (pt && q == RSQ_HOIST &&
-        (pt->kind == TY_SLICE || pt->kind == TY_SLICE_MUT || pt->kind == TY_STR) &&
-        pt->elem) {
+        (pt->kind == TY_STR ||
+         ((pt->kind == TY_SLICE || pt->kind == TY_SLICE_MUT) && pt->elem))) {
         *hoist = true;
     }
     decl = em_type_decl(e, pt, name);
@@ -389,8 +389,30 @@ static bool slice_like_hoist(Emit *e, uint32_t idx, const Type *pt) {
     }
     if (!elem_ct)
         return false;
-    em_printf(e, "%s *restrict %s = (%s).ptr;", elem_ct, hname, name);
+    if (pt->kind == TY_SLICE)
+        em_printf(e, "const %s *restrict %s = (%s).ptr;", elem_ct, hname, name);
+    else
+        em_printf(e, "%s *restrict %s = (%s).ptr;", elem_ct, hname, name);
     return true;
+}
+
+static bool is_jmpbuf_ty(Emit *e, const Type *t) {
+    const TyCtx *tc;
+    const TyHost *h;
+    Sym nm;
+    const char *s;
+
+    if (!e || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    tc = e->tctx ? e->tctx : (e->tc ? e->tc : (e->cw ? cw_tyctx(e->cw) : NULL));
+    if (!tc)
+        return false;
+    h = tyctx_host(tc);
+    if (!h || !h->name)
+        return false;
+    nm = h->name(h->self, t->decl);
+    s = nm ? tyctx_sym_str(tc, nm) : NULL;
+    return s && strcmp(s, "JmpBuf") == 0;
 }
 
 void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
@@ -449,7 +471,9 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
         decl = em_type_decl(e, t, name);
         if (!decl)
             continue;
-        em_printf(e, "%s%s = {0};", e->fn_volatile ? "volatile " : "", decl);
+        em_printf(e, "%s%s = {0};",
+                  (e->fn_volatile && !is_jmpbuf_ty(e, t)) ? "volatile " : "",
+                  decl);
     }
     /* Declare C99 storage for concurrency scopes and tasks at function scope
        so pointers remain valid across CFG blocks and never follow a label. */

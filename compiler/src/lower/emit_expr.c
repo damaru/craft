@@ -15,7 +15,6 @@
 #include "lower/emit_foreign.h"
 #include "lower/mangle.h"
 #include "sema/modules.h"
-#include "sema/hir.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
 #include "syntax/ast.h"

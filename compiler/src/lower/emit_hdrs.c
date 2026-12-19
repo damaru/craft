@@ -6,7 +6,6 @@
 #include "base/intern.h"
 #include "base/srcmap.h"
 #include "check/check.h"
-#include "sema/hir.h"
 #include "sema/sema.h"
 #include "sir/intrin.h"
 

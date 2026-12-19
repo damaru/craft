@@ -9,7 +9,6 @@
 #include "base/intern.h"
 #include "base/strbuf.h"
 #include "lower/cconst.h"
-#include "sema/hir.h"
 #include "syntax/ast.h"
 
 /* c27: call lowering.  Direct SafeC calls (generic instances through

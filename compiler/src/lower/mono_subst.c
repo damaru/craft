@@ -5,7 +5,6 @@
 #include "check/check.h"
 #include "lower/mono_int.h"
 #include "sema/iface_inline.h"
-#include "sema/hir.h"
 
 /* M6c1 type substitution, const argument keys and imported generic bodies. */
 

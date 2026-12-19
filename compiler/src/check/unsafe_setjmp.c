@@ -33,16 +33,19 @@
  * defer statement with org.defer set, or body->ndefers). */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "unsafe_setjmp.h"
 
+#include "base/base.h"
 #include "check.h"
 #include "intern.h"
 #include "base/codes.h"
 #include "sema/hir.h"
 #include "sema/hir_core.h"
 #include "sir/intrin.h"
+#include "sir/tyview.h"
 #include "syntax/ast.h"
 
 /* ---- small queries ---- */
@@ -463,6 +466,138 @@ static void sj_err(SjDiag *sd, Pos pos, const char *fmt, const char *arg) {
     sd->errs++;
 }
 
+static void sj_check_borrows(SjDiag *sd, const SirBody *b) {
+    const TyView *tv = b->tv;
+    SirLocal *ref_src;
+    bool *is_jmpbuf;
+    bool *reported;
+    uint32_t bi, si, n = b->nlocals;
+
+    if (n == 0)
+        return;
+    ref_src = xcalloc(n, sizeof *ref_src);
+    is_jmpbuf = xcalloc(n, sizeof *is_jmpbuf);
+    reported = xcalloc(n, sizeof *reported);
+    for (bi = 0; bi < n; bi++)
+        ref_src[bi] = SIR_NONE;
+
+    /* Pass 1: record temporary <- RV_REF(local) chains. */
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirBlockData *bd = &b->blocks[bi];
+
+        for (si = 0; si < bd->nstmt; si++) {
+            const SirStmt *s = &bd->stmt[si];
+
+            if (s->kind != (uint8_t)ST_ASSIGN)
+                continue;
+            if (s->u.assign.rv.kind != (uint8_t)RV_REF)
+                continue;
+            if (s->u.assign.rv.place.base != (uint8_t)PB_LOCAL)
+                continue;
+            if (s->u.assign.rv.place.id >= n)
+                continue;
+            {
+                SirLocal dst = place_whole_local(&s->u.assign.dst, b);
+
+                if (dst != SIR_NONE && dst < n)
+                    ref_src[dst] = s->u.assign.rv.place.id;
+            }
+        }
+    }
+
+    /* Pass 2: mark JmpBuf locals passed to setjmp/longjmp. */
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirTerm *t = &b->blocks[bi].term;
+        uint16_t iid;
+        const SirOperand *arg;
+
+        if (t->kind != (uint8_t)TM_CALL ||
+            t->u.call.callee.kind != (uint8_t)CL_INTRINSIC)
+            continue;
+        iid = t->u.call.callee.intrinsic;
+        if (iid != (uint16_t)IN_SETJMP && iid != (uint16_t)IN_LONGJMP)
+            continue;
+        if (!t->u.call.args || t->u.call.nargs < 1)
+            continue;
+        arg = &t->u.call.args[0];
+        if ((arg->kind == (uint8_t)SO_COPY || arg->kind == (uint8_t)SO_MOVE) &&
+            arg->place.base == (uint8_t)PB_LOCAL && arg->place.id < n) {
+            SirLocal l = arg->place.id;
+
+            is_jmpbuf[l] = true;
+            if (ref_src[l] != SIR_NONE && ref_src[l] < n)
+                is_jmpbuf[ref_src[l]] = true;
+        }
+    }
+
+    /* Pass 3: reject ^x, raw-pointer-to-x, and interior-mutable &x on locals. */
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirBlockData *bd = &b->blocks[bi];
+
+        for (si = 0; si < bd->nstmt; si++) {
+            const SirStmt *s = &bd->stmt[si];
+            const SirRvalue *rv;
+            Pos p;
+
+            if (s->kind != (uint8_t)ST_ASSIGN)
+                continue;
+            rv = &s->u.assign.rv;
+            p = s->org.pos;
+            if (p.file == 0 && p.off == 0)
+                p = b->pos;
+
+            if (rv->kind == (uint8_t)RV_REF &&
+                rv->place.base == (uint8_t)PB_LOCAL &&
+                rv->place.id < n) {
+                SirLocal src = rv->place.id;
+                uint16_t fl = b->locals[src].flags;
+
+                if ((fl & (uint16_t)(LF_RET | LF_ARG | LF_TEMP)) || is_jmpbuf[src])
+                    continue;
+                if (rv->sub == (uint8_t)SB_MUT ||
+                    rv->sub == (uint8_t)SB_MUT_2PHASE) {
+                    reported[src] = true;
+                    sj_err(sd, p,
+                           "cannot mutably borrow local `%s` in a function that calls `setjmp`",
+                           sj_local_name(b, src));
+                } else if (rv->sub == (uint8_t)SB_SHARED && tv &&
+                           tv->interior_mut &&
+                           tv->interior_mut(tv->cx, b->locals[src].ty)) {
+                    reported[src] = true;
+                    sj_err(sd, p,
+                           "cannot borrow interior-mutable local `%s` in a function that calls `setjmp`",
+                           sj_local_name(b, src));
+                }
+            } else if (rv->kind == (uint8_t)RV_CAST &&
+                       rv->sub == (uint8_t)SCK_BORROW_TO_RAW &&
+                       rv->n >= 1 && rv->ops) {
+                const SirOperand *op = &rv->ops[0];
+
+                if ((op->kind == (uint8_t)SO_COPY ||
+                     op->kind == (uint8_t)SO_MOVE) &&
+                    op->place.base == (uint8_t)PB_LOCAL &&
+                    op->place.id < n) {
+                    SirLocal src = ref_src[op->place.id];
+
+                    if (src != SIR_NONE && src < n && !reported[src] &&
+                        !is_jmpbuf[src] &&
+                        !(b->locals[src].flags &
+                          (uint16_t)(LF_RET | LF_ARG | LF_TEMP))) {
+                        reported[src] = true;
+                        sj_err(sd, p,
+                               "cannot form a raw pointer to local `%s` in a function that calls `setjmp`",
+                               sj_local_name(b, src));
+                    }
+                }
+            }
+        }
+    }
+
+    free(ref_src);
+    free(is_jmpbuf);
+    free(reported);
+}
+
 /* ---- entry point ---- */
 
 uint32_t unsafe_setjmp_check(CheckCx *cx, const SirBody *b) {
@@ -535,6 +670,9 @@ uint32_t unsafe_setjmp_check(CheckCx *cx, const SirBody *b) {
                    sj_local_name(b, i));
         }
     }
+
+    /* Mutable/interior-mutable borrows and raw pointers to locals (E407). */
+    sj_check_borrows(&sd, b);
 
     /* A defer anywhere in the function. */
     {

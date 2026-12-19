@@ -6,7 +6,6 @@
 
 #include "base/intern.h"
 #include "lower/ctype.h"
-#include "sema/hir.h"
 
 /* c34: Q201 parameter qualifiers and the freeze analysis.  The closed list
    of interior-mutable heads is the one of language.md §7.2 / Q155 and M5's
@@ -216,6 +215,8 @@ RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *param_
         if (!elem || elem->kind == TY_FN)
             return RSQ_NONE;
         return ty_is_freeze(e, elem) ? RSQ_HOIST : RSQ_NONE;
+    case TY_STR:
+        return RSQ_HOIST;
     default:
         return RSQ_NONE;
     }
@@ -261,15 +262,37 @@ const char *restrict_prologue_decl(Emit *e, const struct HirDef *fn,
     if (q != RSQ_HOIST)
         return NULL;
     t = e->mono ? mono_ty(e->mono, param_ty) : param_ty;
-    if (!t || !t->elem)
+    if (!t)
+        return NULL;
+    a = e->a ? e->a : (e->cw ? cw_arena(e->cw) : NULL);
+    if (!a)
+        return NULL;
+    if (t->kind == TY_STR) {
+        n = snprintf(NULL, 0, "const uint8_t *restrict p%u = %s.ptr;",
+                     (unsigned)idx, param_cname);
+        if (n < 0)
+            return NULL;
+        out = arena_alloc(a, (size_t)n + 1);
+        snprintf(out, (size_t)n + 1, "const uint8_t *restrict p%u = %s.ptr;",
+                 (unsigned)idx, param_cname);
+        return out;
+    }
+    if (!t->elem)
         return NULL;
     elem = t->elem;
     ts = type_text(e, elem);
     if (!ts)
         return NULL;
-    a = e->a ? e->a : (e->cw ? cw_arena(e->cw) : NULL);
-    if (!a)
-        return NULL;
+    if (t->kind == TY_SLICE) {
+        n = snprintf(NULL, 0, "const %s *restrict p%u = %s.ptr;", ts,
+                     (unsigned)idx, param_cname);
+        if (n < 0)
+            return NULL;
+        out = arena_alloc(a, (size_t)n + 1);
+        snprintf(out, (size_t)n + 1, "const %s *restrict p%u = %s.ptr;", ts,
+                 (unsigned)idx, param_cname);
+        return out;
+    }
     n = snprintf(NULL, 0, "%s *restrict p%u = %s.ptr;", ts,
                  (unsigned)idx, param_cname);
     if (n < 0)

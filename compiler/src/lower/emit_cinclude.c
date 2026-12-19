@@ -8,7 +8,6 @@
 #include "lower/view.h"
 #include "lower/cinc_headers.h"
 #include "sema/cinclude.h"
-#include "sema/hir.h"
 #include "sema/sema.h"
 
 static void set_err(EmitCx *cx, const char *fmt, ...) {

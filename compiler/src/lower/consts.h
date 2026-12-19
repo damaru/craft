@@ -8,7 +8,7 @@
 #include "base/arena.h"
 #include "ct/value.h"
 #include "lower/cwriter.h"
-#include "sema/hir.h"
+#include "lower/view.h"
 #include "sema/types.h"
 
 typedef struct Emit Emit;

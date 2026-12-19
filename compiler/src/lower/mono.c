@@ -4,7 +4,6 @@
 
 #include "check/check.h"
 #include "lower/mono_int.h"
-#include "sema/hir.h"
 
 /* M6c1 monomorphiser worklist (D3). */
 

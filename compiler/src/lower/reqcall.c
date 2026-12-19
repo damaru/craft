@@ -10,7 +10,6 @@
 #include "base/strbuf.h"
 #include "lower/cconst.h"
 #include "lower/chelp.h"
-#include "sema/hir.h"
 #include "syntax/ast.h"
 
 /* c31: requirement dispatch at monomorphisation (D14, Requirement 37).

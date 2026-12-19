@@ -15,7 +15,6 @@
 #include "lower/emit_int.h"
 #include "lower/mono.h"
 #include "lower/chelp.h"
-#include "sema/hir.h"
 #include "syntax/ast.h"
 
 static char *dup_arena(Emit *e, const char *s, size_t n) {

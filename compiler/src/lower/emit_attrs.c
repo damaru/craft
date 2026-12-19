@@ -8,7 +8,6 @@
 #include "base/intern.h"
 #include "base/strbuf.h"
 #include "lower/cconst.h"
-#include "sema/hir.h"
 
 /* c35: item attributes and target features (Requirement 44, Q204).  The
    text returned by emit_fn_attrs is the C declaration-specifier fragment

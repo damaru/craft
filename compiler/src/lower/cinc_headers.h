@@ -1,7 +1,9 @@
 #ifndef SC_LOWER_CINC_HEADERS_H
 #define SC_LOWER_CINC_HEADERS_H
 
-#include "sema/hir.h"
+#include "base.h"
+
+typedef struct Sema Sema;
 
 /* The C headers the cinclude slice supports, derived from the `// header:`
    comments in prelude/c99.sc (the table is the only declaration of them). */

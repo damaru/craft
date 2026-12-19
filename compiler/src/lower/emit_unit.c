@@ -16,6 +16,7 @@
 #include "lower/mono.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "base/codes.h"
@@ -27,7 +28,6 @@
 #include "lower/names.h"
 #include "sema/generics.h"
 #include "sema/reqs.h"
-#include "sema/hir.h"
 #include "sema/tc.h"
 
 typedef struct UnitBody {
@@ -326,41 +326,249 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
     }
 }
 
+typedef struct LadderCand {
+    uint32_t blk;
+    uint32_t split;
+    uint32_t ns;
+    uint32_t len;
+    uint32_t redirect_lbl; /* 0 = owner (not redirected), >0 = target label id */
+} LadderCand;
+
+typedef struct LadderLbl {
+    uint32_t blk;
+    uint32_t stmt_idx;
+    uint32_t id;
+} LadderLbl;
+
+static bool ladder_place_eq(const SirPlace *a, const SirPlace *b) {
+    uint32_t i;
+
+    if (!a || !b)
+        return a == b;
+    if (a->base != b->base || a->id != b->id || a->nproj != b->nproj)
+        return false;
+    for (i = 0; i < a->nproj; i++) {
+        if (a->proj[i].kind != b->proj[i].kind ||
+            a->proj[i].idx != b->proj[i].idx ||
+            a->proj[i].key != b->proj[i].key)
+            return false;
+    }
+    return true;
+}
+
+static bool ladder_op_eq(const SirOperand *a, const SirOperand *b) {
+    if (!a || !b)
+        return a == b;
+    if (a->kind != b->kind || a->flags != b->flags)
+        return false;
+    if (a->kind == (uint8_t)SO_CONST)
+        return memcmp(&a->k, &b->k, sizeof a->k) == 0;
+    return ladder_place_eq(&a->place, &b->place);
+}
+
+static bool ladder_stmt_eq(const SirStmt *a, const SirStmt *b) {
+    uint32_t i;
+
+    if (!a || !b)
+        return false;
+    if (a->kind != b->kind)
+        return false;
+    if (a->org.hir != b->org.hir ||
+        a->org.pos.file != b->org.pos.file ||
+        a->org.pos.off != b->org.pos.off)
+        return false;
+    switch (a->kind) {
+    case ST_DROP:
+        return ladder_place_eq(&a->u.drop.place, &b->u.drop.place);
+    case ST_FREE:
+    case ST_CONSUME:
+        return ladder_place_eq(&a->u.place, &b->u.place);
+    case ST_STORAGE_LIVE:
+    case ST_STORAGE_DEAD:
+        return a->u.local == b->u.local;
+    case ST_ASSIGN:
+        if (!ladder_place_eq(&a->u.assign.dst, &b->u.assign.dst))
+            return false;
+        if (a->u.assign.rv.kind != b->u.assign.rv.kind ||
+            a->u.assign.rv.sub != b->u.assign.rv.sub ||
+            a->u.assign.rv.n != b->u.assign.rv.n)
+            return false;
+        if ((a->u.assign.rv.kind == (uint8_t)RV_REF ||
+             a->u.assign.rv.kind == (uint8_t)RV_LEN ||
+             a->u.assign.rv.kind == (uint8_t)RV_DISCR) &&
+            !ladder_place_eq(&a->u.assign.rv.place, &b->u.assign.rv.place))
+            return false;
+        for (i = 0; i < a->u.assign.rv.n; i++) {
+            if (!ladder_op_eq(&a->u.assign.rv.ops[i], &b->u.assign.rv.ops[i]))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 static bool emit_blocks(Emit *e) {
     const SirBody *b = e->body;
-    uint32_t nb, blk;
+    uint32_t nb, blk, i, j, nc = 0, nl = 0, next_lbl = 1;
+    LadderCand *cands = NULL;
+    LadderLbl *lbls = NULL;
+    uint32_t *cand_for_blk = NULL;
+    Arena *a;
 
     if (!b)
         return false;
     nb = lv_body_nblocks(b);
+    a = e->a ? e->a : cw_arena(e->cw);
+    if (nb > 0 && a) {
+        cands = xcalloc(nb, sizeof *cands);
+        lbls = xcalloc(nb, sizeof *lbls);
+        cand_for_blk = xcalloc(nb, sizeof *cand_for_blk);
+        for (blk = 0; blk < nb; blk++)
+            cand_for_blk[blk] = SIR_NONE;
+
+        /* 1. Identify blocks ending in TM_RETURN with a defer-copy suffix. */
+        for (blk = 0; blk < nb; blk++) {
+            const SirTerm *t = lv_block_term(b, blk);
+            uint32_t ns, split;
+
+            if (!t || lv_term_kind(t) != TM_RETURN)
+                continue;
+            ns = lv_block_nstmt(b, blk);
+            if (ns == 0)
+                continue;
+            split = ns;
+            while (split > 0) {
+                const SirStmt *st = lv_block_stmt(b, blk, split - 1);
+
+                if (!st || lv_origin_defer(lv_stmt_origin(st)) == SIR_NONE)
+                    break;
+                split--;
+            }
+            if (split < ns) {
+                cand_for_blk[blk] = nc;
+                cands[nc].blk = blk;
+                cands[nc].split = split;
+                cands[nc].ns = ns;
+                cands[nc].len = ns - split;
+                cands[nc].redirect_lbl = 0;
+                nc++;
+            }
+        }
+
+        /* 2. Sort candidate indices by descending suffix length so longer
+              ladders become canonical owners for shorter matching suffixes. */
+        for (i = 0; i < nc; i++) {
+            for (j = i + 1; j < nc; j++) {
+                if (cands[j].len > cands[i].len) {
+                    LadderCand tmp = cands[i];
+                    cands[i] = cands[j];
+                    cands[j] = tmp;
+                }
+            }
+        }
+        for (i = 0; i < nc; i++)
+            cand_for_blk[cands[i].blk] = i;
+
+        /* 3. Match each candidate suffix against an existing owner suffix. */
+        for (i = 0; i < nc; i++) {
+            LadderCand *c = &cands[i];
+
+            for (j = 0; j < i; j++) {
+                LadderCand *own = &cands[j];
+                uint32_t off, k;
+                bool match = true;
+
+                if (own->redirect_lbl != 0 || own->len < c->len)
+                    continue;
+                off = own->ns - c->len;
+                for (k = 0; k < c->len; k++) {
+                    if (!ladder_stmt_eq(lv_block_stmt(b, c->blk, c->split + k),
+                                        lv_block_stmt(b, own->blk, off + k))) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    uint32_t id = 0, m;
+
+                    for (m = 0; m < nl; m++) {
+                        if (lbls[m].blk == own->blk &&
+                            lbls[m].stmt_idx == off) {
+                            id = lbls[m].id;
+                            break;
+                        }
+                    }
+                    if (id == 0) {
+                        id = next_lbl++;
+                        lbls[nl].blk = own->blk;
+                        lbls[nl].stmt_idx = off;
+                        lbls[nl].id = id;
+                        nl++;
+                    }
+                    c->redirect_lbl = id;
+                    break;
+                }
+            }
+        }
+    }
+
     for (blk = 0; blk < nb; blk++) {
-        uint32_t ns, si;
+        uint32_t ns, si, m;
+        uint32_t ci = cand_for_blk ? cand_for_blk[blk] : SIR_NONE;
+        uint32_t stop_at = SIR_NONE;
+        uint32_t redir_id = 0;
 
         if (emit_fn_label_used(e, blk)) {
             const char *lbl = emitx_block(e, blk);
 
             cw_printf(e->cw, CW_FUNCS, "%s: ;\n", lbl ? lbl : "sc_bb0");
         }
+        if (ci != SIR_NONE && cands[ci].redirect_lbl != 0) {
+            stop_at = cands[ci].split;
+            redir_id = cands[ci].redirect_lbl;
+        }
         ns = lv_block_nstmt(b, blk);
         for (si = 0; si < ns; si++) {
-            const SirStmt *st = lv_block_stmt(b, blk, si);
+            const SirStmt *st;
 
+            if (si == stop_at) {
+                em_printf(e, "goto sc_defer_lbl_%u;", redir_id);
+                break;
+            }
+            for (m = 0; m < nl; m++) {
+                if (lbls[m].blk == blk && lbls[m].stmt_idx == si)
+                    cw_printf(e->cw, CW_FUNCS, "sc_defer_lbl_%u: ;\n",
+                              lbls[m].id);
+            }
+            st = lv_block_stmt(b, blk, si);
             if (!st)
                 continue;
             e->org = lv_stmt_origin(st);
-            if (!emit_sir_stmt(e, st))
+            if (!emit_sir_stmt(e, st)) {
+                free(cands);
+                free(lbls);
+                free(cand_for_blk);
                 return false;
+            }
         }
-        {
+        if (redir_id == 0) {
             const SirTerm *t = lv_block_term(b, blk);
 
             if (t) {
                 e->org = lv_term_origin(t);
-                if (!emit_sir_term(e, t))
+                if (!emit_sir_term(e, t)) {
+                    free(cands);
+                    free(lbls);
+                    free(cand_for_blk);
                     return false;
+                }
             }
         }
     }
+    free(cands);
+    free(lbls);
+    free(cand_for_blk);
     return true;
 }
 

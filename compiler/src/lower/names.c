@@ -9,7 +9,6 @@
 #include "lower/mono_int.h"
 #include "lower/names_int.h"
 #include "sema/generics.h"
-#include "sema/hir.h"
 
 /* M6c1 names (D6, Q70). */
 
