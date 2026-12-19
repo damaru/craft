@@ -191,11 +191,39 @@ const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
     if (!b)
         return void_ty(tc);
 
+    bool tail_if = !expect_void(ex) && !b->tail && b->stmts.n > 0 &&
+                   ex && ex->ty && !has_err(ex->ty) && !is_void(ex->ty) &&
+                   b->stmts.v[b->stmts.n - 1] &&
+                   b->stmts.v[b->stmts.n - 1]->kind == HS_IF &&
+                   b->stmts.v[b->stmts.n - 1]->els != NULL &&
+                   !diverges(tc, b);
+    uint32_t nstmt = tail_if ? b->stmts.n - 1 : b->stmts.n;
+
     tc_scope_push(tc);
-    for (uint32_t i = 0; i < b->stmts.n; i++)
+    for (uint32_t i = 0; i < nstmt; i++)
         (void)check_stmt(tc, b->stmts.v[i], NULL);
 
-    if (expect_void(ex)) {
+    if (tail_if) {
+        HirStmt *st = b->stmts.v[b->stmts.n - 1];
+        HirExpr *ife = hexpr_new(tc->sema, HX_IF, st->pos);
+        HirExpr *tb = hexpr_new(tc->sema, HX_BLOCK,
+                                st->then ? st->then->pos : st->pos);
+        HirExpr *eb = hexpr_new(tc->sema, HX_BLOCK,
+                                st->els ? st->els->pos : st->pos);
+
+        tb->block = st->then;
+        eb->block = st->els;
+        ife->hyg = st->hyg;
+        ife->ast = st->ast;
+        ife->a = st->e;
+        ife->b = tb;
+        ife->c = eb;
+        b->tail = ife;
+        b->stmts.n--;
+        t = check_expr(tc, b->tail, ex);
+        if (ex && ex->ty && !has_err(ex->ty) && !has_err(t))
+            t = tc_coerce(tc, b->tail, ex->ty);
+    } else if (expect_void(ex)) {
         if (b->tail)
             (void)check_expr(tc, b->tail, NULL);
         t = void_ty(tc);
@@ -482,9 +510,15 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
     case HS_FOR:
         return check_for(tc, st, ex);
     case HS_LABEL:
-        /* A label names a following statement; the builder keeps it in then. */
-        if (st->then)
-            (void)check_block(tc, st->then, NULL);
+        /* A label names a following statement; the builder keeps it in then.
+           Check it in the enclosing scope so `lbl: var x = 1;` stays visible
+           to subsequent statements in the same block. */
+        if (st->then) {
+            for (uint32_t i = 0; i < st->then->stmts.n; i++)
+                (void)check_stmt(tc, st->then->stmts.v[i], NULL);
+            if (st->then->tail)
+                (void)check_expr(tc, st->then->tail, NULL);
+        }
         return void_ty(tc);
     case HS_GOTO:
         /* §8.6: `goto` is allowed only inside an `unsafe` block; a `goto`

@@ -219,12 +219,26 @@ static bool ct_only_global(const EmitCx *cx, const HirDef *d) {
     return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0;
 }
 
+static bool has_fn_declarator(const Type *t) {
+    while (t) {
+        TyKind k = lv_ty_kind(t);
+
+        if (k == TY_FN)
+            return true;
+        if (k == TY_ARRAY)
+            t = lv_ty_elem(t);
+        else
+            break;
+    }
+    return false;
+}
+
 static bool emit_global(EmitCx *cx, const HirDef *d) {
     Cw *w = cx->w;
     const HirExpr *init = lv_def_init(d);
     const Type *ty = lv_def_type(d);
     const char *decl = NULL, *nm, *tn = NULL;
-    const char *cst = lv_def_kind(d) == DK_CONST ? "const " : "";
+    const char *cst = (lv_def_kind(d) == DK_CONST && !has_fn_declarator(ty)) ? "const " : "";
     bool ext = cw_pub_external(w) && (lv_def_flags(d) & DF_PUB) != 0;
 
     nm = emit_name(cx, d);

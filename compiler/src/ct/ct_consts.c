@@ -71,6 +71,137 @@ static int eval_float_const(Sema *s, HirDef *cnst, const CtVal **out) {
     return 0;
 }
 
+static bool static_const_ty_agg(const HirTy *t) {
+    const HirDef *td;
+
+    if (!t)
+        return false;
+    if (t->kind == HT_ARRAY || t->kind == HT_TUPLE)
+        return true;
+    if (t->kind == HT_NAME && t->def) {
+        td = t->def;
+        while (td && td->kind == DK_ALIAS && td->as.alias.head)
+            td = td->as.alias.head;
+        if (td && (td->kind == DK_STRUCT || td->kind == DK_UNION))
+            return true;
+    }
+    return false;
+}
+
+static bool static_const_lvalue(const HirExpr *e, bool *has_special) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_DEF:
+    case HX_QUAL:
+        if (!e->def)
+            return false;
+        if (e->def->kind == DK_CONST || e->def->kind == DK_VAR ||
+            e->def->kind == DK_FN) {
+            *has_special = true;
+            return true;
+        }
+        return false;
+    case HX_INDEX:
+        return static_const_lvalue(e->a, has_special) && e->b != NULL;
+    case HX_MEMBER:
+        return static_const_lvalue(e->a, has_special);
+    default:
+        return false;
+    }
+}
+
+/* Check whether a top-level `const` initializer is a valid C99 static
+ * constant expression containing forms that have no CtVal representation
+ * (float fields in aggregates, `null` pointers/elements, address-of static
+ * items, and function pointers/tables).  Pure integer/bool/char/str/array
+ * constants leave *has_special false so they keep going through the CT
+ * interpreter and produce a full CtVal. */
+static bool static_const_check(Sema *s, const HirExpr *e, bool allow_float,
+                               bool *has_special, int depth) {
+    if (!e || depth > 16)
+        return false;
+    switch (e->kind) {
+    case HX_INT:
+    case HX_CHAR:
+    case HX_BOOL:
+    case HX_STR:
+    case HX_DURATION:
+        return true;
+    case HX_FLOAT:
+        if (!allow_float)
+            return false;
+        *has_special = true;
+        return true;
+    case HX_NULL:
+        *has_special = true;
+        return true;
+    case HX_DEF:
+    case HX_QUAL:
+        if (!e->def)
+            return false;
+        if (e->def->kind == DK_FN) {
+            *has_special = true;
+            return true;
+        }
+        if (e->def->kind == DK_CONST) {
+            if (e->def->as.cnst.cval)
+                return true;
+            if (e->def->state == DS_VALUE_DONE) {
+                *has_special = true;
+                return true;
+            }
+            if (ct_const_float_bits(s, e->def) != 0) {
+                if (!allow_float)
+                    return false;
+                *has_special = true;
+                return true;
+            }
+            return e->def->state != DS_EVALUATING &&
+                   e->def->as.cnst.init != NULL &&
+                   static_const_check(s, e->def->as.cnst.init, allow_float,
+                                      has_special, depth + 1);
+        }
+        return false;
+    case HX_UNARY:
+        if (e->op == UN_ADDR || e->op == UN_MUTADDR)
+            return static_const_lvalue(e->a, has_special);
+        if (e->op == UN_NEG || e->op == UN_NOT || e->op == UN_BITNOT)
+            return static_const_check(s, e->a, allow_float, has_special, depth + 1);
+        return false;
+    case HX_BINARY:
+        return static_const_check(s, e->a, allow_float, has_special, depth + 1) &&
+               static_const_check(s, e->b, allow_float, has_special, depth + 1);
+    case HX_CAST: {
+        bool cast_float = allow_float;
+
+        if (e->tyarg && e->tyarg->kind == HT_NAME && e->tyarg->def) {
+            const HirDef *td = e->tyarg->def;
+            const char *n;
+
+            while (td && td->kind == DK_ALIAS && td->as.alias.head)
+                td = td->as.alias.head;
+            if (td && td->kind == DK_PRIM) {
+                n = intern_str(s->in, td->name, NULL);
+                if (n && (strcmp(n, "f32") == 0 || strcmp(n, "f64") == 0))
+                    cast_float = true;
+            }
+        }
+        return static_const_check(s, e->a, cast_float, has_special, depth + 1);
+    }
+    case HX_ARRAY:
+    case HX_TUPLE:
+    case HX_STRUCTLIT:
+        for (uint32_t i = 0; i < e->list.n; i++) {
+            if (!static_const_check(s, e->list.v[i], true, has_special, depth + 1))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 static uint64_t g_steps;
 static uint32_t g_consts;
 
@@ -90,6 +221,10 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
        compile-time code; the interpreter is never asked to evaluate it. */
     if (ct_const_float_bits(s, cnst) != 0)
         return eval_float_const(s, cnst, out);
+    if (cnst->state == DS_VALUE_DONE) {
+        *out = NULL;
+        return 0;
+    }
     if (cnst->state == DS_EVALUATING) {
         sema_diag(s, SEV_ERROR, 606, cnst->pos, 0, "constant '%s' depends on itself",
                   intern_str(s->in, cnst->name, NULL));
@@ -111,6 +246,18 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
             cnst->state = DS_ERROR;
             ct_ctx_free(cx);
             return 1;
+        }
+    }
+    {
+        bool has_special = false;
+        bool allow_float = static_const_ty_agg(cnst->as.cnst.ty);
+
+        if (cnst->as.cnst.init &&
+            static_const_check(s, cnst->as.cnst.init, allow_float, &has_special, 0) &&
+            has_special) {
+            cnst->state = DS_VALUE_DONE;
+            *out = NULL;
+            return 0;
         }
     }
     cnst->state = DS_EVALUATING;

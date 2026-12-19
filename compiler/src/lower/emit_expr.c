@@ -777,6 +777,14 @@ static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
             return s_fmt(w, "%s(%s, \"\", 0u, 0u)", fn, x);
     }
     if (from != IK_COUNT && tk != IK_COUNT) {
+        if (cx->static_init) {
+            /* C99 6.6p7 rejects inline helper calls in static initializers;
+               fold to a plain C cast when emitting a const aggregate item. */
+            ct = ctype_of(w, to);
+            if (!ct)
+                return NULL;
+            return s_fmt(w, "((%s)(%s))", ct, x);
+        }
         fn = chelp_cast_int(w, from, tk);
         if (fn)
             return s_fmt(w, "%s(%s, \"\", 0u, 0u)", fn, x);
