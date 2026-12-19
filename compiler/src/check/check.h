@@ -45,7 +45,7 @@ typedef struct Type Type;                               /* sema/types.h, M3 */
 struct HirDef;                                          /* sema/hir.h, M2 */
 struct HirUnit;                                         /* sema/hir.h, M2 */
 
-typedef struct { bool dump_sir, explain_drops, dump_facts; } CheckOpts;
+typedef struct { bool dump_sir, explain_drops, dump_facts, skip_unsafe; } CheckOpts;
 typedef struct CheckCx { Session *s; struct Sema *sema; struct GenCtx *gen; struct TyCtx *tc; Diags *diags;
                          CheckOpts opt; Map *sigs; /* decl -> SirSig */ } CheckCx;
 typedef int (*CheckPassFn)(CheckCx*, SirBody*);

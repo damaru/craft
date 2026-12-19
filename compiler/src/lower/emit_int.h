@@ -193,6 +193,7 @@ void emit_fn_analyze(Emit *e, const SirBody *b);
 bool emit_fn_local_used(const Emit *e, uint32_t idx);
 bool emit_fn_label_used(const Emit *e, SirBlock blk);
 const char *emit_local_cname(Emit *e, uint32_t idx);
+bool emit_fn_is_main(Emit *e, const HirDef *fn);
 void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b, const char *cname, bool is_static);
 void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn, const char *cname, bool is_static);
 void emit_fn_end(Emit *e);

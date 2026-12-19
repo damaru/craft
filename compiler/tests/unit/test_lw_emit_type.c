@@ -212,18 +212,18 @@ int main(void) {
     {
         char buf[256];
 
-        snprintf(buf, sizeof buf, "typedef struct %s {\n", inner);
+        snprintf(buf, sizeof buf, "struct %s {\n", inner);
         has(text, buf);
-        snprintf(buf, sizeof buf, "typedef struct %s {\n", outer);
+        snprintf(buf, sizeof buf, "struct %s {\n", outer);
         has(text, buf);
         snprintf(buf, sizeof buf, "    %s inner;\n", inner);
         has(text, buf);
         has(text, "    int32_t tag;\n");
 
-        snprintf(buf, sizeof buf, "typedef union %s {\n", bits);
+        snprintf(buf, sizeof buf, "union %s {\n", bits);
         has(text, buf);
 
-        snprintf(buf, sizeof buf, "typedef struct %s {\n    uint8_t tag;\n    union {\n", shape);
+        snprintf(buf, sizeof buf, "struct %s {\n    uint8_t tag;\n    union {\n", shape);
         has(text, buf);
         snprintf(buf, sizeof buf, "        int32_t Circle;\n");
         has(text, buf);
@@ -254,8 +254,8 @@ int main(void) {
         char bi[256], bo[256];
         const char *pi, *po;
 
-        snprintf(bi, sizeof bi, "typedef struct %s {\n", inner);
-        snprintf(bo, sizeof bo, "typedef struct %s {\n", outer);
+        snprintf(bi, sizeof bi, "struct %s {\n", inner);
+        snprintf(bo, sizeof bo, "struct %s {\n", outer);
         pi = strstr(text, bi);
         po = strstr(text, bo);
         CHECK(pi && po && pi < po);
@@ -267,7 +267,7 @@ int main(void) {
 
         snprintf(buf, sizeof buf, "(sizeof(%s) == 12)", outer);
         has(text, buf);
-        snprintf(buf, sizeof buf, "(_Alignof(%s) == 4)", outer);
+        snprintf(buf, sizeof buf, "(SC_ALIGNOF(%s) == 4)", outer);
         has(text, buf);
         snprintf(buf, sizeof buf, "(offsetof(%s, inner) == 0)", outer);
         has(text, buf);

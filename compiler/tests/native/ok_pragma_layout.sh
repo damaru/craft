@@ -114,12 +114,12 @@ if [ -f "$TMP/build/pragma.c" ]; then
         bad "no packed attribute in the emitted C"
     fi
     if grep -q 'sizeof(sc_T1U) == 16' "$TMP/build/pragma.c" &&
-        grep -q '_Alignof(sc_T1U) == 16' "$TMP/build/pragma.c"; then
+        grep -q 'SC_ALIGNOF(sc_T1U) == 16' "$TMP/build/pragma.c"; then
         pass "the aligned union is asserted at 16 bytes and alignment 16"
     else
         bad "no 16/16 layout assertion for the aligned union"
     fi
-    if grep -q '_Alignof(sc_T2PU) == 1' "$TMP/build/pragma.c"; then
+    if grep -q 'SC_ALIGNOF(sc_T2PU) == 1' "$TMP/build/pragma.c"; then
         pass "the packed union is asserted at alignment 1"
     else
         bad "no alignment-1 assertion for the packed union"

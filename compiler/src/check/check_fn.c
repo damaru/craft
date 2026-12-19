@@ -269,8 +269,10 @@ static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
 
     errs += run_registered(cx, b, CP_AFTER_CONFLICT);
 
-    CHECK_PASS(cx, errs, unsafe_run(cx, b));
-    CHECK_PASS(cx, errs, sendsync_run(cx, b));
+    if (!cx->opt.skip_unsafe) {
+        CHECK_PASS(cx, errs, unsafe_run(cx, b));
+        CHECK_PASS(cx, errs, sendsync_run(cx, b));
+    }
     CHECK_PASS(cx, errs, gcroots_run(cx, b));
 
     errs += run_registered(cx, b, CP_AFTER_UNSAFE);
@@ -543,6 +545,7 @@ SirBody *sir_build_body(CheckCx *cx, const struct HirDef *fn) {
     tmp.opt.dump_sir = false;
     tmp.opt.explain_drops = false;
     tmp.opt.dump_facts = false;
+    tmp.opt.skip_unsafe = false;
     body = sir_build_fn(&tmp, fn);
     if (body && !body_build_only(&tmp, body))
         body = NULL;

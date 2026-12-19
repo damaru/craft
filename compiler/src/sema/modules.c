@@ -22,8 +22,7 @@ static struct Module *module_by_real(Sema *s, const char *real) {
 }
 
 /* True when `real` lives under the toolchain's std or prelude directory. */
-static bool mod_path_is_toolchain(Sema *s, const char *real) {
-    static const char *const tails[] = { "/std", "/prelude", NULL };
+bool mod_path_is_toolchain(Sema *s, const char *real) {
     char *dir = NULL;
     bool hit = false;
 
@@ -36,24 +35,19 @@ static bool mod_path_is_toolchain(Sema *s, const char *real) {
             hit = true;
     }
     if (!hit) {
-        /* No --std-dir: recognise the tree by its shape (…/compiler/std/x.sc). */
-        for (size_t i = 0; tails[i]; i++) {
-            size_t tl = strlen(tails[i]);
-            size_t rl = strlen(real);
+        /* No --std-dir: recognise the source checkout by its shape
+           (…/compiler/std/x.sc or …/compiler/prelude/x.sc).  A test fixture
+           under tests/prelude is not a toolchain unit. */
+        static const char *const marks[] = {
+            "/std/", "/compiler/prelude/"
+        };
 
-            if (rl > tl + 1 && strcmp(real + rl - tl, tails[i]) != 0) {
-                const char *slash = strrchr(real, '/');
+        for (size_t i = 0; i < sizeof marks / sizeof marks[0]; i++) {
+            const char *q = strstr(real, marks[i]);
 
-                if (!slash)
-                    continue;
-                {
-                    size_t dl = (size_t)(slash - real);
-
-                    if (dl > tl && strncmp(real + dl - tl, tails[i], tl) == 0) {
-                        hit = true;
-                        break;
-                    }
-                }
+            if (q && strchr(q + strlen(marks[i]), '/') == NULL) {
+                hit = true;
+                break;
             }
         }
     }

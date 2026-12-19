@@ -33,6 +33,8 @@
 
 #include "sirbuild.h"
 #include "sema/hir_core.h"
+#include "check/check.h"
+#include "ct/ct.h"
 #include "ct/value.h"
 
 /* A constant operand's literal value.  SirConst is M2's CtVal tree; the
@@ -271,6 +273,21 @@ static SirOperand materialise(Bld *b, const HirExpr *e) {
     return o;
 }
 
+static const CtVal *const_def_value(Bld *b, const HirExpr *e) {
+    const HirDef *d;
+    const CtVal *v = NULL;
+
+    if (!e || (e->kind != HX_DEF && e->kind != HX_QUAL))
+        return NULL;
+    d = e->def;
+    if (!d || d->kind != DK_CONST || d->as.cnst.init != NULL)
+        return NULL;
+    v = d->as.cnst.cval;
+    if (!v && b && b->cx && b->cx->sema)
+        (void)ct_eval_const(b->cx->sema, (HirDef *)d, &v);
+    return v;
+}
+
 SirOperand bld_operand(Bld *b, const struct HirExpr *e) {
     const HirExpr *inner;
     SirOperand o;
@@ -294,6 +311,16 @@ SirOperand bld_operand(Bld *b, const struct HirExpr *e) {
         o.ty = e->ty;
         o.k = literal_cval(b, e);
         return o;
+    }
+    {
+        const CtVal *cv = const_def_value(b, e);
+
+        if (cv) {
+            o.kind = SO_CONST;
+            o.ty = e->ty;
+            o.k = cv;
+            return o;
+        }
     }
     if (is_borrow_expr(e)) {
         return bld_borrow(b, e);

@@ -1,6 +1,6 @@
 // q: Q68
 // Arrays, nested arrays, struct fields and assignment copies.
-// run: 1 9 6 6 5 6
+// run: 2 9 6 6 5 6
 use io = cinclude("stdio.h");
 
 struct Pair { a: i32, b: i32 }

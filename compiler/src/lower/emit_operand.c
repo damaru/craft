@@ -318,13 +318,13 @@ static const char *string_const(Emit *e, const uint8_t *p, size_t n, const Type 
        node with a NULL byte payload; only its length is meaningful. */
     if (!p && n)
         return zero_const(e, ty);
+    if (t && t->kind == TY_STR)
+        (void)em_type_name(e, t);
     lit = cstr_bytes(e->cw, p, n);
     if (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT) && t->elem) {
         elem = em_type_name(e, t->elem);
         if (elem)
             ptr_ty = em_fmt(e, "%s *", elem);
-    } else {
-        cw_include(e->cw, "safec_str.h", false);
     }
     if (!ct)
         ct = (t && t->kind == TY_STR) ? "sc_str" : "sc_str";

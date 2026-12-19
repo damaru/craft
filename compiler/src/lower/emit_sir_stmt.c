@@ -471,12 +471,13 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
 
         if (!w)
             return "0";
-        cw_include(w, "safec_str.h", false);
+        if (t && t->kind == TY_STR)
+            (void)em_type_name(e, t);
         lit = cstr_bytes(w, p ? p : (const uint8_t *)"", n);
         {
-            char tmp[96];
+            char tmp[128];
             int m = snprintf(tmp, sizeof tmp,
-                             "((sc_str){ (const char *)%s, (size_t)%zu })",
+                             "((sc_str){ (const uint8_t *)%s, (size_t)%zu })",
                              lit, n);
 
             buf = dup_arena(e, tmp, m > 0 ? (size_t)m : 0);
@@ -571,7 +572,6 @@ void emitx_trap_explicit(Emit *e, Pos pos, const SirOperand *msg) {
         const char *ex = emitx_operand(e, msg);
         char tn[32];
 
-        cw_include(e->cw, "safec_str.h", false);
         snprintf(tn, sizeof tn, "sc_tmp%u", (unsigned)e->ntemp++);
         cw_printf(e->cw, CW_FUNCS, "{\n");
         cw_printf(e->cw, CW_FUNCS, "    sc_str %s = %s;\n", tn, ex ? ex : "((sc_str){ 0, 0 })");

@@ -192,7 +192,11 @@ int lchk_prelude(LinkCtx *c) {
     base_hash[0] = '\0';
     n = build_plan_count(c->plan);
     for (i = 0; i < n; i++) {
-        const char *iface = build_plan_iface(c->plan, i);
+        const char *iface;
+
+        if (build_plan_skip(c->plan, i) || build_plan_provided(c->plan, i))
+            continue;
+        iface = build_plan_iface(c->plan, i);
         const char *label = unit_label(c->plan, i, iface);
         char *text;
         size_t len = 0;

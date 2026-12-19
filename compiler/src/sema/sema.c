@@ -8,6 +8,7 @@
 #include "ct/hyg.h"
 #include "fsutil.h"
 #include "syntax/ast.h"
+#include "modules.h"
 #include "sema/tc.h"
 #include "syntax/parser.h"
 
@@ -164,7 +165,13 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
     f = srcmap_add(s->map, path, text, len);
     free(text);
     memset(&po, 0, sizeof po);
-    po.compiler_unit = false;
+    {
+        char *real0 = fs_realpath(path);
+        const char *rp = real0 ? real0 : path;
+
+        po.compiler_unit = mod_path_is_toolchain(s, rp);
+        free(real0);
+    }
     file = (Node *)parse_file(s->ast, f, &po);
     u = arena_alloc(s->arena, sizeof *u);
     memset(u, 0, sizeof *u);
@@ -177,6 +184,8 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
         memset(m, 0, sizeof *m);
         m->path = arena_strndup(s->arena, path, strlen(path));
         m->real = real ? arena_strndup(s->arena, real, strlen(real)) : m->path;
+        m->provided = mod_path_is_toolchain(s, m->real);
+        m->in_std = m->provided;
         m->root = "file";
         /* display path: relative to the working directory when possible, so
            interfaces are deterministic across build directories */
@@ -184,7 +193,12 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
             char *cwd = getcwd(NULL, 0);
             size_t n = cwd ? strlen(cwd) : 0;
 
-            if (cwd && path[0] == '/' && strncmp(path, cwd, n) == 0 && path[n] == '/')
+            if (m->provided) {
+                const char *base = strrchr(m->real, '/');
+
+                base = base ? base + 1 : m->real;
+                m->rel = arena_strndup(s->arena, base, strlen(base));
+            } else if (cwd && path[0] == '/' && strncmp(path, cwd, n) == 0 && path[n] == '/')
                 m->rel = arena_strndup(s->arena, path + n + 1, strlen(path + n + 1));
             else if (path[0] == '/')
                 m->rel = arena_strndup(s->arena, path + 1, strlen(path + 1));
@@ -196,6 +210,7 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
         m->loaded = true;
         free(real);
         u->mod = m;
+        u->provided = m->provided;
         if (s->nmods == s->capmods) {
             uint32_t cap = s->capmods ? s->capmods * 2 : 8;
             struct Module **v = xrealloc(s->mods, cap * sizeof *v);

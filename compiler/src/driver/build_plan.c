@@ -17,7 +17,9 @@
 #include "sema/ast_view.h"
 #include "sema/fsutil.h"
 #include "sema/hir.h"
+#include "lower/view.h"
 #include "sema/interface.h"
+#include "sema/modules.h"
 #include "sema/modules.h"
 #include "sema/sci_doc.h"
 #include "sema/sema.h"
@@ -42,6 +44,7 @@ struct PlanNode {
     const char *why_what;
     bool has_source;
     bool propagated;
+    bool skip;
 };
 
 struct BuildPlan {
@@ -614,6 +617,16 @@ BuildPlan *build_plan_new(Sema *s, const char *main_path) {
         build_plan_free(p);
         return NULL;
     }
+    for (i = 0; i < p->norder; i++) {
+        PlanNode *n = p->order[i];
+        const HirUnit *hu = n->mod ? n->mod->unit : NULL;
+
+        if (n == root || !hu)
+            continue;
+        if ((unit_is_compiler_provided(hu) || unit_in_std_dir(hu)) &&
+            !lv_unit_has_runtime_defs(hu))
+            n->skip = true;
+    }
     for (i = 0; i < p->norder; i++)
         evaluate_node(p, p->order[i]);
     if (p->failed) {
@@ -713,6 +726,19 @@ bool build_plan_has_source(const BuildPlan *p, size_t i) {
     const PlanNode *n = plan_at(p, i);
 
     return n ? n->has_source : false;
+}
+
+bool build_plan_skip(const BuildPlan *p, size_t i) {
+    const PlanNode *n = plan_at(p, i);
+
+    return n ? n->skip : false;
+}
+
+bool build_plan_provided(const BuildPlan *p, size_t i) {
+    const PlanNode *n = plan_at(p, i);
+    const HirUnit *hu = (n && n->mod) ? n->mod->unit : NULL;
+
+    return hu && (unit_is_compiler_provided(hu) || unit_in_std_dir(hu));
 }
 
 int build_plan_why(const BuildPlan *p, size_t i) {
