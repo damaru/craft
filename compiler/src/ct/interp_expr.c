@@ -534,27 +534,7 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
  * (prelude_prim); this is the interpreter's only need for them outside HX_CAST
  * and the min_value/max_value fold below, which use the same table. */
 static bool prim_of_hirty(CtCtx *cx, const HirTy *t, int *bits, bool *sgn) {
-    static const struct { const char *name; int bits; bool sgn; } prims[] = {
-        { "i8", 8, true },  { "i16", 16, true }, { "i32", 32, true }, { "i64", 64, true },
-        { "isize", 64, true },
-        { "u8", 8, false }, { "u16", 16, false }, { "u32", 32, false }, { "u64", 64, false },
-        { "usize", 64, false },
-    };
-    const HirDef *d = t && t->kind == HT_NAME ? t->def : NULL;
-    const char *n;
-
-    if (d && d->kind == DK_ALIAS && d->as.alias.head)
-        d = d->as.alias.head;
-    if (!d || d->kind != DK_PRIM)
-        return false;
-    n = intern_str(cx->sema->in, d->name, NULL);
-    for (size_t i = 0; i < sizeof prims / sizeof prims[0]; i++)
-        if (strcmp(prims[i].name, n) == 0) {
-            *bits = prims[i].bits;
-            *sgn = prims[i].sgn;
-            return true;
-        }
-    return false;
+    return ct_int_prim(cx->sema, t, bits, sgn);
 }
 
 /* Type equality for a compile-time `==` on two values of type `type`
@@ -932,22 +912,15 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             (strcmp(intern_str(cx->sema->in, e->a->name, NULL), "min_value") == 0 ||
              strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0)) {
             const HirDef *ty = e->a->a && e->a->a->def ? e->a->a->def : NULL;
-            const char *tn = ty ? intern_str(cx->sema->in, ty->name, NULL) : "";
             int bits = 32;
             bool sgn = true;
             uint64_t m;
             bool is_max = strcmp(intern_str(cx->sema->in, e->a->name, NULL), "max_value") == 0;
 
-            if (strcmp(tn, "i8") == 0) bits = 8;
-            else if (strcmp(tn, "i16") == 0) bits = 16;
-            else if (strcmp(tn, "i32") == 0) bits = 32;
-            else if (strcmp(tn, "i64") == 0) bits = 64;
-            else if (strcmp(tn, "u8") == 0) { bits = 8; sgn = false; }
-            else if (strcmp(tn, "u16") == 0) { bits = 16; sgn = false; }
-            else if (strcmp(tn, "u32") == 0) { bits = 32; sgn = false; }
-            else if (strcmp(tn, "u64") == 0) { bits = 64; sgn = false; }
-            else if (strcmp(tn, "usize") == 0) { bits = 64; sgn = false; }
-            else if (strcmp(tn, "isize") == 0) { bits = 64; }
+            while (ty && ty->kind == DK_ALIAS && ty->as.alias.head)
+                ty = ty->as.alias.head;
+            if (ty && ty->kind == DK_PRIM)
+                (void)ct_int_name(cx->sema, intern_str(cx->sema->in, ty->name, NULL), &bits, &sgn);
             m = bits >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << bits) - 1);
             if (sgn)
                 *out = ctv_int(cx, is_max ? (int64_t)(m >> 1) : -(int64_t)(m >> 1) - 1, bits, true);
@@ -1092,20 +1065,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         int bits = 32;
         bool sgn = true;
 
-        if (e->tyarg && e->tyarg->def) {
-            const char *n = intern_str(cx->sema->in, e->tyarg->def->name, NULL);
-
-            if (strcmp(n, "i8") == 0) bits = 8;
-            else if (strcmp(n, "i16") == 0) bits = 16;
-            else if (strcmp(n, "i32") == 0) bits = 32;
-            else if (strcmp(n, "i64") == 0) bits = 64;
-            else if (strcmp(n, "u8") == 0) { bits = 8; sgn = false; }
-            else if (strcmp(n, "u16") == 0) { bits = 16; sgn = false; }
-            else if (strcmp(n, "u32") == 0) { bits = 32; sgn = false; }
-            else if (strcmp(n, "u64") == 0) { bits = 64; sgn = false; }
-            else if (strcmp(n, "usize") == 0) { bits = 64; sgn = false; }
-            else if (strcmp(n, "isize") == 0) bits = 64;
-        }
+        if (e->tyarg)
+            (void)ct_int_prim(cx->sema, e->tyarg, &bits, &sgn);
         if (ct_eval_expr_ct(cx, e->a, &a))
             return 1;
         return ct_cast(cx, a, bits, sgn, e->pos, &r) ? 1 : (*out = r, 0);

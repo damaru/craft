@@ -178,6 +178,10 @@ static LayoutKind ctor_kind(void *cx, const HirTy *t, const char *n) {
         return LK_SLICE;
     if (named(n, "str"))
         return LK_STR;
+    if (named(n, "vec"))
+        return LK_VEC;
+    if (named(n, "mask"))
+        return LK_MASK;
     if (strncmp(n, "dyn_", 4) == 0)
         return LK_DYN;
     return LK_OPAQUE;
@@ -291,7 +295,7 @@ static const void *lop_elem(void *cx, const void *ty) {
         n = defname(s, t->def);
         if (named(n, "own") || named(n, "gc") || named(n, "ptr") ||
             named(n, "const") || named(n, "ref") || named(n, "mut") ||
-            named(n, "slice") || named(n, "slice_mut"))
+            named(n, "slice") || named(n, "slice_mut") || named(n, "vec"))
             return arg_type(t);
     } else if (is_prefix(t)) {
         return t->inner;
@@ -324,6 +328,12 @@ static bool lop_array_len(void *cx, const void *ty, uint64_t *out) {
     if (t->kind == HT_NAME && t->def && t->def->kind == DK_CTOR &&
         named(defname(s, t->def), "vec") && t->args.n >= 2) {
         const HirTy *a = t->args.v[1];
+
+        return a && a->kind == HT_VALUE && eval_u(s, a->expr, out);
+    }
+    if (t->kind == HT_NAME && t->def && t->def->kind == DK_CTOR &&
+        named(defname(s, t->def), "mask") && t->args.n >= 1) {
+        const HirTy *a = t->args.v[0];
 
         return a && a->kind == HT_VALUE && eval_u(s, a->expr, out);
     }
@@ -436,6 +446,21 @@ static uint64_t lop_align_req(void *cx, const void *ty) {
     return 0;
 }
 
+static bool lop_closure_owned(void *cx, const void *ty) {
+    Sema *s = cx;
+    const HirTy *t = deref(s, ty);
+    const char *n;
+    const HirTy *e;
+
+    if (!t || t->kind != HT_NAME || !t->def || t->def->kind != DK_CTOR)
+        return false;
+    n = defname(s, t->def);
+    if (!named(n, "own") && !named(n, "gc"))
+        return false;
+    e = arg_type(t);
+    return e && lop_kind(cx, e) == LK_FNPTR;
+}
+
 static LayoutTypeOps g_ops;
 
 const LayoutTypeOps *hir_layout_ops(Sema *s) {
@@ -452,6 +477,7 @@ const LayoutTypeOps *hir_layout_ops(Sema *s) {
     g_ops.variant_payload = lop_payload;
     g_ops.pragmas = lop_pragmas;
     g_ops.align_req = lop_align_req;
+    g_ops.closure_owned = lop_closure_owned;
     return &g_ops;
 }
 
@@ -471,6 +497,10 @@ static bool abstract_ty(Sema *s, const HirTy *ty, int d) {
     switch (k) {
     case LK_ARRAY:
         return abstract_ty(s, t->inner, d + 1);
+    case LK_VEC:
+        return abstract_ty(s, lop_elem(s, t), d + 1);
+    case LK_MASK:
+        return false;
     case LK_TUPLE:
         for (uint32_t i = 0; i < t->args.n; i++)
             if (abstract_ty(s, t->args.v[i], d + 1))

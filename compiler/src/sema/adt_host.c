@@ -52,6 +52,36 @@ static bool is_gc_carrying(const AdtSelf *s, const HirDef *d) {
            decl_named(s, d, "DynMap");
 }
 
+static bool is_has_drop(const AdtSelf *s, const HirDef *d) {
+    const HirUnit *u;
+    uint32_t i;
+
+    if (!s || !d || !d->unit)
+        return false;
+    if (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM)
+        return false;
+    u = d->unit;
+    for (i = 0; i < u->items.n; i++) {
+        const HirDef *it = u->items.v[i];
+        const HirDef *rq, *argd;
+
+        if (!it || it->kind != DK_SATISFY)
+            continue;
+        rq = it->as.sat.req;
+        if (!rq || !rq->unit || !rq->unit->provided ||
+            !decl_named(s, rq, "Drop"))
+            continue;
+        if (it->as.sat.args.n < 1 || !it->as.sat.args.v[0])
+            continue;
+        argd = it->as.sat.args.v[0]->def;
+        while (argd && argd->kind == DK_ALIAS && argd->as.alias.head)
+            argd = argd->as.alias.head;
+        if (argd == d)
+            return true;
+    }
+    return false;
+}
+
 static uint32_t host_flags(void *self, const void *decl, const void *from_unit) {
     AdtSelf *s = self;
     const HirDef *d = decl;
@@ -87,6 +117,8 @@ static uint32_t host_flags(void *self, const void *decl, const void *from_unit) 
         flags |= ADF_HELD;
     if (is_gc_carrying(s, d))
         flags |= ADF_GC_CARRYING;
+    if (is_has_drop(s, d))
+        flags |= ADF_HAS_DROP;
     return flags;
 }
 

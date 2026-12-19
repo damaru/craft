@@ -473,6 +473,74 @@ static void test_pointer_sizes(Arena *a) {
     }
 }
 
+typedef struct FakeTy {
+    LayoutKind kind;
+    PrimKind prim;
+    const struct FakeTy *elem;
+    uint64_t len;
+    uint32_t nvariants;
+    bool owned_closure;
+} FakeTy;
+
+static LayoutKind fk_kind(void *cx, const void *ty) { (void)cx; return ((const FakeTy *)ty)->kind; }
+static PrimKind fk_prim(void *cx, const void *ty) { (void)cx; return ((const FakeTy *)ty)->prim; }
+static const void *fk_elem(void *cx, const void *ty) { (void)cx; return ((const FakeTy *)ty)->elem; }
+static bool fk_len(void *cx, const void *ty, uint64_t *out) {
+    (void)cx; *out = ((const FakeTy *)ty)->len; return ((const FakeTy *)ty)->len != 0;
+}
+static uint32_t fk_nv(void *cx, const void *ty) { (void)cx; return ((const FakeTy *)ty)->nvariants; }
+static const void *fk_vp(void *cx, const void *ty, uint32_t v) { (void)cx; (void)ty; (void)v; return NULL; }
+static bool fk_cl_owned(void *cx, const void *ty) { (void)cx; return ((const FakeTy *)ty)->owned_closure; }
+
+static void test_layout_type_extensions(Arena *a) {
+    LayoutModel m;
+    TargetCfg t;
+    LayoutTypeOps ops;
+    Layout l;
+    FakeTy f32_ty = { LK_PRIM, P_F32, NULL, 0, 0, false };
+    FakeTy vec_ty = { LK_VEC, P_VOID, &f32_ty, 4, 0, false };
+    FakeTy mask_ty = { LK_MASK, P_VOID, NULL, 8, 0, false };
+    FakeTy cl_stack = { LK_CLOSURE, P_VOID, NULL, 0, 0, false };
+    FakeTy cl_own = { LK_CLOSURE, P_VOID, NULL, 0, 0, true };
+    FakeTy plain_enum = { LK_ENUM, P_VOID, NULL, 0, 2, false };
+    FakeTy under_enum = { LK_ENUM, P_U16, NULL, 0, 2, false };
+
+    tcfg_host(&t);
+    layout_model_from(&t, &m);
+    memset(&ops, 0, sizeof ops);
+    ops.kind = fk_kind;
+    ops.prim = fk_prim;
+    ops.elem = fk_elem;
+    ops.array_len = fk_len;
+    ops.nvariants = fk_nv;
+    ops.variant_payload = fk_vp;
+    ops.closure_owned = fk_cl_owned;
+
+    CHECK(layout_type(&m, &ops, &vec_ty, a, &l));
+    CHECK_EQ_U64(l.size, 16);
+    CHECK_EQ_U64(l.align, 4);
+
+    CHECK(layout_type(&m, &ops, &mask_ty, a, &l));
+    CHECK_EQ_U64(l.size, 8);
+    CHECK_EQ_U64(l.align, 1);
+
+    CHECK(layout_type(&m, &ops, &cl_stack, a, &l));
+    CHECK_EQ_U64(l.size, 2 * m.p[LP_PTR].size);
+    CHECK_EQ_U64(l.align, m.p[LP_PTR].align);
+
+    CHECK(layout_type(&m, &ops, &cl_own, a, &l));
+    CHECK_EQ_U64(l.size, 3 * m.p[LP_PTR].size);
+    CHECK_EQ_U64(l.align, m.p[LP_PTR].align);
+
+    CHECK(layout_type(&m, &ops, &plain_enum, a, &l));
+    CHECK_EQ_U64(l.size, m.p[LP_C_INT].size);
+    CHECK_EQ_U64(l.align, m.p[LP_C_INT].align);
+
+    CHECK(layout_type(&m, &ops, &under_enum, a, &l));
+    CHECK_EQ_U64(l.size, 2);
+    CHECK_EQ_U64(l.align, 2);
+}
+
 int main(void) {
     Arena *a = arena_new();
 
@@ -484,6 +552,7 @@ int main(void) {
     test_enum_tag(a);
     test_enum_payload(a);
     test_pointer_sizes(a);
+    test_layout_type_extensions(a);
 
     arena_free(a);
     TEST_MAIN_END()

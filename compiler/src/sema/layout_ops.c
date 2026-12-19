@@ -60,6 +60,10 @@ static LayoutKind lop_kind(void *cx, const void *ty) {
         return LK_OPAQUE;
     case TY_DYN:
         return LK_DYN;
+    case TY_VEC:
+        return LK_VEC;
+    case TY_MASK:
+        return LK_MASK;
     default:
         return LK_OPAQUE;
     }
@@ -99,7 +103,7 @@ static bool lop_array_len(void *cx, const void *ty, uint64_t *out) {
     const Type *t = prune(ty);
 
     (void)cx;
-    if (!t || !out || (t->kind != TY_ARRAY && t->kind != TY_VEC))
+    if (!t || !out || (t->kind != TY_ARRAY && t->kind != TY_VEC && t->kind != TY_MASK))
         return false;
     if (!t->len || t->len->k != CONST_VAL)
         return false;
@@ -196,6 +200,15 @@ static uint64_t lop_align_req(void *cx, const void *ty) {
     return (h && h->align) ? h->align(h->self, t->decl) : 0;
 }
 
+static bool lop_closure_owned(void *cx, const void *ty) {
+    const Type *t = prune(ty);
+
+    (void)cx;
+    if (!t || !is_closure(t))
+        return false;
+    return t->kind == TY_OWN || t->kind == TY_GC;
+}
+
 /* The entry points never vary; the context does, and every entry point gets it
    as `cx`.  One mutable table with a shared `cx` made the adapter a
    last-caller-wins singleton: a second TyCtx rebound the table the first one
@@ -214,6 +227,7 @@ static const LayoutTypeOps ops_kind = {
     .variant_payload = lop_variant_payload,
     .pragmas = lop_pragmas,
     .align_req = lop_align_req,
+    .closure_owned = lop_closure_owned,
 };
 
 const LayoutTypeOps *tc_layout_ops(TyCtx *tc) {

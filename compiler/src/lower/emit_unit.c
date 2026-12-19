@@ -12,6 +12,7 @@
  * The CExport list records the external C names defined by the unit. */
 
 #include "lower/emit_int.h"
+#include "lower/closure.h"
 #include "lower/mono.h"
 
 #include <stdio.h>
@@ -25,6 +26,7 @@
 #include "lower/layout.h"
 #include "lower/names.h"
 #include "sema/generics.h"
+#include "sema/reqs.h"
 #include "sema/hir.h"
 #include "sema/tc.h"
 
@@ -236,37 +238,64 @@ static Cw *make_writer(Emit *e, bool relaxed) {
     return w;
 }
 
-static void scan_body_edges(const SirBody *b, const UnitBody *ents, uint32_t n,
+static void mark_def_reach(const HirDef *def, UnitBody *ents, uint32_t n,
+                           bool *changed) {
+    uint32_t i;
+
+    if (!def)
+        return;
+    for (i = 0; i < n; i++) {
+        if (ents[i].def != def || ents[i].reach)
+            continue;
+        if (body_generic(ents[i].def, ents[i].body))
+            continue;
+        ents[i].reach = true;
+        *changed = true;
+        break;
+    }
+}
+
+static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t n,
                             uint32_t from, bool *changed) {
     uint32_t blk, nb = lv_body_nblocks(b), ns, si;
+    ReqId drop_rid = (e && e->gen) ? req_known(e->gen, PR_DROP) : 0;
 
+    (void)from;
     for (blk = 0; blk < nb; blk++) {
         const SirTerm *t = lv_block_term(b, blk);
         const SirCallee *cal;
         const HirDef *def;
-        uint32_t i;
 
-        if (!t || lv_term_kind(t) != TM_CALL)
-            continue;
-        cal = lv_term_call_callee(t);
-        if (!cal || lv_callee_kind(cal) != CL_FN)
-            continue;
-        def = lv_callee_def(cal);
-        if (!def)
-            continue;
-        for (i = 0; i < n; i++) {
-            if (ents[i].def != def || ents[i].reach)
-                continue;
-            if (body_generic(ents[i].def, ents[i].body))
-                continue;
-            ((UnitBody *)ents)[i].reach = true;
-            *changed = true;
-            (void)from;
-            break;
+        if (t && lv_term_kind(t) == TM_CALL) {
+            cal = lv_term_call_callee(t);
+            if (cal && lv_callee_kind(cal) == CL_FN) {
+                def = lv_callee_def(cal);
+                mark_def_reach(def, ents, n, changed);
+            }
         }
         ns = lv_block_nstmt(b, blk);
-        (void)ns;
-        (void)si;
+        for (si = 0; si < ns; si++) {
+            const SirStmt *st = lv_block_stmt(b, blk, si);
+            const SirPlace *p;
+            const Type *ty;
+
+            if (!drop_rid || !st || lv_stmt_kind(st) != ST_DROP)
+                continue;
+            p = lv_stmt_drop_place(st);
+            if (!p || p->id == SIR_NONE || p->id >= b->nlocals)
+                continue;
+            ty = b->locals[p->id].ty ? ty_prune(b->locals[p->id].ty) : NULL;
+            if (!ty || ty->kind != TY_ADT)
+                continue;
+            {
+                const Env *env = gen_env(e->gen);
+                Resolution res = req_resolve(e->gen, env, drop_rid, &ty, 1, RM_STRICT);
+
+                if (res.kind == RES_FOUND && res.sat && res.sat->nbinds > 0)
+                    mark_def_reach((const HirDef *)res.sat->binds[0].fn,
+                                   ents, n, changed);
+            }
+        }
     }
 }
 
@@ -292,7 +321,7 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
         for (i = 0; i < n; i++) {
             if (!ents[i].reach || !ents[i].body)
                 continue;
-            scan_body_edges(ents[i].body, ents, n, i, &changed);
+            scan_body_edges(e, ents[i].body, ents, n, i, &changed);
         }
     }
 }
@@ -335,10 +364,130 @@ static bool emit_blocks(Emit *e) {
     return true;
 }
 
+static bool emit_closure_body(Emit *e, const SirBody *parent,
+                              const char *parent_cname, uint32_t ci,
+                              const SirBody *cb) {
+    Emit saved = *e;
+    const char *cname, *ename = NULL, *ret_ct;
+    const Type *rt;
+    uint32_t i, nargs, nlocals, k = 0;
+    bool need_env;
+    Sb sig;
+    char proto_key[256];
+
+    if (!cb || !e->cw)
+        return false;
+    need_env = emit_closure_needs_env_param(parent, ci, cb);
+    cname = emit_closure_cname(e, parent_cname, ci);
+    if (emit_closure_upvar_count(cb) > 0)
+        ename = emit_closure_ensure_env(e, cb, parent_cname, ci);
+    if (!cname)
+        return false;
+
+    e->fn = NULL;
+    e->body = cb;
+    emit_fn_analyze(e, cb);
+    nlocals = lv_body_nlocals(cb);
+    nargs = lv_body_nargs(cb);
+    e->nlocal_name = nlocals;
+    e->local_name = nlocals ? arena_alloc(e->a ? e->a : cw_arena(e->cw),
+                                          (size_t)nlocals * sizeof *e->local_name)
+                            : NULL;
+    if (e->local_name)
+        memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
+
+    rt = nlocals ? em_ty(e, lv_body_local_ty(cb, 0)) : NULL;
+    ret_ct = (rt && !em_is_void(rt)) ? em_type_name(e, rt) : "void";
+    sb_init(&sig);
+    sb_printf(&sig, "static %s %s(", ret_ct ? ret_ct : "void", cname);
+    if (need_env) {
+        sb_puts(&sig, "void *sc_env_p");
+        for (i = 1; i <= nargs; i++) {
+            const Type *pt = em_ty(e, lv_body_local_ty(cb, i));
+            const char *pn = emit_local_cname(e, i);
+            const char *pd = pt ? em_type_decl(e, pt, pn) : NULL;
+
+            sb_puts(&sig, ", ");
+            sb_puts(&sig, pd ? pd : "int");
+        }
+    } else if (nargs == 0) {
+        sb_puts(&sig, "void");
+    } else {
+        for (i = 1; i <= nargs; i++) {
+            const Type *pt = em_ty(e, lv_body_local_ty(cb, i));
+            const char *pn = emit_local_cname(e, i);
+            const char *pd = pt ? em_type_decl(e, pt, pn) : NULL;
+
+            if (i > 1)
+                sb_puts(&sig, ", ");
+            sb_puts(&sig, pd ? pd : "int");
+        }
+    }
+    sb_putc(&sig, ')');
+    snprintf(proto_key, sizeof proto_key, "clproto:%s", cname);
+    if (cw_once(e->cw, proto_key))
+        cw_printf(e->cw, CW_PROTOS, "%s;\n", sb_str(&sig));
+    cw_printf(e->cw, CW_FUNCS, "%s\n{\n", sb_str(&sig));
+    sb_free(&sig);
+    e->indent = 1;
+    e->ntmp = 0;
+
+    if (need_env) {
+        if (ename)
+            em_printf(e, "%s *sc_env = (%s *)sc_env_p;", ename, ename);
+        else
+            em_printf(e, "(void)sc_env_p;");
+    }
+    for (i = 0; i < nlocals; i++) {
+        const Type *t = em_ty(e, lv_body_local_ty(cb, i));
+        const char *name, *decl;
+
+        if (i >= 1 && i <= nargs)
+            continue;
+        if (!t || em_is_void(t))
+            continue;
+        name = emit_local_cname(e, i);
+        decl = em_type_decl(e, t, name);
+        if (!decl)
+            continue;
+        if ((cb->locals[i].flags & LF_UPVAR) && ename)
+            em_printf(e, "%s = sc_env->f%u;", decl, k++);
+        else
+            em_printf(e, "%s = {0};", decl);
+    }
+    for (i = 0; i < nlocals; i++) {
+        const Type *t = em_ty(e, lv_body_local_ty(cb, i));
+
+        if (!t || em_is_void(t))
+            continue;
+        if ((cb->locals[i].flags & LF_UPVAR) || emit_fn_local_used(e, i))
+            continue;
+        em_printf(e, "(void)%s;", emit_local_cname(e, i));
+    }
+    if (!emit_blocks(e)) {
+        emit_fn_end(e);
+        *e = saved;
+        return false;
+    }
+    emit_fn_end(e);
+    *e = saved;
+    return !e->failed;
+}
+
 static bool emit_body(Emit *e, const HirDef *fn, const SirBody *b,
                       const char *cname, bool is_static) {
+    uint32_t ci;
+
     if (!e || !e->cw || !b)
         return false;
+    /* Emit closure bodies (and their prototypes/env types) before the parent
+       body so every RV_CLOSURE reference is already declared. */
+    for (ci = 0; ci < b->nclosures; ci++) {
+        if (b->closures && b->closures[ci]) {
+            if (!emit_closure_body(e, b, cname, ci, b->closures[ci]))
+                return false;
+        }
+    }
     e->fn = fn;
     e->body = b;
     sumry_note_start(e, cname);

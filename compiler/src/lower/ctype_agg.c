@@ -307,6 +307,28 @@ static bool cty_layout(Cw *w, const Type *t, Layout *out, int depth) {
                 } else {
                     return true;
                 }
+            } else {
+                bool any = false;
+
+                if (nv && h && h->variant_nfields)
+                    for (v = 0; v < nv; v++)
+                        if (h->variant_nfields(h->self, p, v) != 0)
+                            any = true;
+                if (!any) {
+                    /* Plain payloadless enum without `: T`: emitted as a C
+                       `enum` (int width/align) unless its discriminants exceed
+                       C `int`, in which case enum_under_prim_type gives the
+                       fixed-width integer type. */
+                    PrimKind up = enum_under_prim_type(h, p);
+
+                    if (!prim_sz(m, up != P_VOID ? up : P_C_INT, &tag))
+                        return false;
+                    out->size = tag.size;
+                    out->align = tag.align;
+                    out->off = NULL;
+                    out->n = 0;
+                    return true;
+                }
             }
             if (u) {
                 Layout ul;
@@ -849,7 +871,29 @@ const char *cty_agg_closure(Cw *w, const Type *t) {
     fn_decl = cty_decl(w, t->elem, "fn");
     if (!fn_decl)
         return NULL;
-    cw_printf(w, CW_TYPES, "typedef struct %s { %s;", name, fn_decl);
+    {
+        const Type *ft = ty_prune(t->elem);
+        Sb fnsb;
+        const char *rs;
+        uint32_t i;
+
+        sb_init(&fnsb);
+        rs = (ft && ft->kind == TY_FN && ft->elem) ? cty_name(w, ft->elem) : "void";
+        sb_printf(&fnsb, "%s (*fn)(void *", rs ? rs : "void");
+        if (ft && ft->kind == TY_FN) {
+            for (i = 0; i < ft->n; i++) {
+                const char *ps = cty_name(w, ft->kids[i]);
+
+                sb_puts(&fnsb, ", ");
+                sb_puts(&fnsb, ps ? ps : "void");
+            }
+            if (ft->aux & FN_VARIADIC)
+                sb_puts(&fnsb, ", ...");
+        }
+        sb_putc(&fnsb, ')');
+        cw_printf(w, CW_TYPES, "typedef struct %s { %s;", name, sb_str(&fnsb));
+        sb_free(&fnsb);
+    }
     if (owned)
         cw_printf(w, CW_TYPES, " void (*drop)(void *);");
     cw_printf(w, CW_TYPES, " void *env; } %s;\n", name);

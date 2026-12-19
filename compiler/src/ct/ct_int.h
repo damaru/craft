@@ -86,6 +86,8 @@ void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...);
 int ct_arith_bin(CtCtx *cx, uint32_t op, const CtVal *a, const CtVal *b, Pos at, CtVal **out);
 int ct_arith_un(CtCtx *cx, uint32_t op, const CtVal *a, Pos at, CtVal **out);
 int ct_cast(CtCtx *cx, const CtVal *v, int bits, bool sgn, Pos at, CtVal **out);
+bool ct_int_name(Sema *s, const char *name, int *bits, bool *sgn);
+bool ct_int_prim(Sema *s, const HirTy *t, int *bits, bool *sgn);
 
 CtCtx *ct_ctx_new(Sema *, HirUnit *, HirScope *, uint32_t seq);
 void   ct_ctx_free(CtCtx *);

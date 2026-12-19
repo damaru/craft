@@ -15,6 +15,7 @@
  * Attribute text comes from emit_fn_attrs (c35). */
 
 #include "lower/emit_int.h"
+#include "lower/closure.h"
 
 #include <string.h>
 
@@ -449,6 +450,19 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
         if (!decl)
             continue;
         em_printf(e, "%s%s = {0};", e->fn_volatile ? "volatile " : "", decl);
+    }
+    if (b->nclosures && b->closures) {
+        uint32_t ci;
+
+        for (ci = 0; ci < b->nclosures; ci++) {
+            const SirBody *cb = b->closures[ci];
+            const char *ename = cb ? emit_closure_ensure_env(e, cb, cname, ci) : NULL;
+
+            if (ename) {
+                em_printf(e, "%s sc_clenv_%u = {0};", ename, ci);
+                em_printf(e, "(void)sc_clenv_%u;", ci);
+            }
+        }
     }
     for (i = 1; i <= nargs; i++) {
         const Type *pt = em_ty(e, (const Type *)lv_body_local_ty(b, i));

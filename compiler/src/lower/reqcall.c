@@ -285,8 +285,10 @@ static bool is_prelude_intrinsic(const HirDef *fn) {
     return false;
 }
 
-static const char *build_direct_call(Emit *e, Mono *m, const SirCall *c,
-                                    const HirDef *fn) {
+static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
+                                           const HirDef *fn,
+                                           const Type *const *sat_ta,
+                                           uint32_t sat_nt) {
     const char *name;
     Sb sb;
     uint32_t i, n = lv_call_nargs(c);
@@ -295,13 +297,23 @@ static const char *build_direct_call(Emit *e, Mono *m, const SirCall *c,
     if (!fn)
         return NULL;
     if (m && lv_fn_needs_mono(fn)) {
-        uint32_t nt = lv_call_ntargs(c), k;
-        const Type **ta = nt && a ? arena_alloc(a, nt * sizeof *ta) : NULL;
+        const Type *const *use_ta = sat_ta;
+        uint32_t use_nt = sat_nt;
+        const Type **ta = NULL;
 
-        for (k = 0; k < nt; k++)
-            ta[k] = mono_t(m, lv_call_targ(c, k));
+        if (!use_nt) {
+            uint32_t nt = lv_call_ntargs(c), k;
+
+            if (nt && a) {
+                ta = arena_alloc(a, nt * sizeof *ta);
+                for (k = 0; k < nt; k++)
+                    ta[k] = mono_t(m, lv_call_targ(c, k));
+                use_ta = ta;
+                use_nt = nt;
+            }
+        }
         {
-            const Inst *in = mono_request(m, fn, ta, nt, NULL, 0);
+            const Inst *in = mono_request(m, fn, use_ta, use_nt, NULL, 0);
 
             name = in ? name_inst(e, in) : name_def(e, fn);
         }
@@ -329,6 +341,29 @@ static const char *build_direct_call(Emit *e, Mono *m, const SirCall *c,
             sumry_note_call(e, name);
         return out;
     }
+}
+
+static uint32_t sat_mono_targs(const Resolution *res, const Type **out,
+                               uint32_t cap) {
+    const Sat *sat = res ? res->sat : NULL;
+    uint32_t i, n = 0;
+
+    if (!sat || !sat->gen.nparams)
+        return 0;
+    for (i = 0; i < sat->gen.nparams && n < cap; i++) {
+        const TyArg *ta;
+
+        if (sat->gen.params[i].kind != GP_TYPE)
+            continue;
+        ta = subst_get(&res->sb, sat->def, i);
+        if (!ta && sat->gen.owner && sat->gen.owner != sat->def)
+            ta = subst_get(&res->sb, sat->gen.owner, i);
+        if (ta && ta->k == TA_TYPE && ta->ty)
+            out[n++] = ta->ty;
+        else
+            return 0;
+    }
+    return n;
 }
 
 static const char *emit_drop_req(Mono *m, Emit *e, const SirCall *c,
@@ -455,7 +490,10 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
             return "";
         }
         if (bound) {
-            const char *ex = build_direct_call(e, m ? m : e->mono, c, bound);
+            const Type *sta[16];
+            uint32_t nsta = sat_mono_targs(&res, sta, 16);
+            const char *ex = build_direct_call_targs(e, m ? m : e->mono, c,
+                                                     bound, sta, nsta);
 
             if (ex)
                 return ex;

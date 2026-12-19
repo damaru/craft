@@ -124,12 +124,13 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
     uint32_t k = ops->nvariants ? ops->nvariants(ops->cx, ty) : 0;
     Layout *pl = NULL;
     SzAl tag, *ptag = NULL;
+    bool any_payload = false;
     PrimKind up = ops->prim ? ops->prim(ops->cx, ty) : P_VOID;
 
     /* Q200: an enum declared `: T` has T as its tag type (a plain enum is
        laid out as T itself; a payload enum as `{ T tag; union u; }`).  The
        adapter answers the underlying primitive through `prim`; P_VOID means
-       there is no written `: T`, so layout_enum keeps the Q50 by-count tag. */
+       there is no written `: T` and discriminants fit C `int`. */
     if (up != P_VOID) {
         if ((unsigned)up >= P_COUNT || !sz_of(m, prim_of[up], &tag))
             return false;
@@ -149,8 +150,18 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
                 pl[v].n = 0;
             } else if (!layout_type(m, ops, p, a, &pl[v])) {
                 return false;
+            } else if (pl[v].size != 0) {
+                any_payload = true;
             }
         }
+    }
+    /* A plain payloadless enum without `: T` (whose discriminants fit C `int`)
+       is emitted as `typedef enum E { ... } E;`, which C lays out as `int`.
+       Payload enums without `: T` keep Q50's by-count tag (`u8`/`u16`/`u32`). */
+    if (ptag == NULL && !any_payload) {
+        if (!sz_of(m, LP_C_INT, &tag))
+            return false;
+        ptag = &tag;
     }
     return layout_enum(m, k, ptag, pl, a, out);
 }
@@ -246,11 +257,51 @@ bool layout_type(const LayoutModel *m, const LayoutTypeOps *ops,
     case LK_STR:
         return layout_pair(m, LP_PTR, LP_USIZE, a, out);
     case LK_CLOSURE:
-        /* fn_ptr + env_ptr; the owned (three-pointer) form is not
-           distinguishable through LayoutTypeOps yet. */
+        /* Stack/borrowed closures (`ref`/`mut`) are { fn_ptr, env_ptr };
+           owned/GC closures (`own`/`gc`) are { fn_ptr, env_ptr, drop_fn }. */
+        if (ops->closure_owned && ops->closure_owned(ops->cx, ty)) {
+            SzAl it[3];
+            LayoutAttr at = { false, 0 };
+
+            if (!sz_of(m, LP_PTR, &it[0]))
+                return false;
+            it[1] = it[0];
+            it[2] = it[0];
+            return layout_struct(m, it, 3, at, a, out);
+        }
         return layout_pair(m, LP_PTR, LP_PTR, a, out);
     case LK_DYN:
         return layout_pair(m, LP_PTR, LP_PTR, a, out);
+    case LK_VEC: {
+        const void *elem = ops->elem ? ops->elem(ops->cx, ty) : NULL;
+        uint64_t n;
+        SzAl lane, s;
+
+        if (elem == NULL || ops->array_len == NULL ||
+            !ops->array_len(ops->cx, ty, &n) || n == 0 || n > UINT32_MAX)
+            return false;
+        if (!type_sz(m, ops, elem, a, &lane) ||
+            !layout_vec(&lane, (uint32_t)n, false, 0, &s))
+            return false;
+        out->size = s.size;
+        out->align = s.align;
+        out->off = NULL;
+        out->n = 0;
+        return true;
+    }
+    case LK_MASK: {
+        uint64_t n;
+        SzAl s;
+
+        if (ops->array_len == NULL || !ops->array_len(ops->cx, ty, &n) ||
+            n == 0 || n > UINT32_MAX || !layout_mask((uint32_t)n, &s))
+            return false;
+        out->size = s.size;
+        out->align = s.align;
+        out->off = NULL;
+        out->n = 0;
+        return true;
+    }
     case LK_OPAQUE:
         return false;
     }
