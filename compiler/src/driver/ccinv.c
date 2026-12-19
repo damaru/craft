@@ -80,10 +80,18 @@ static void add_binding_include(ArgVec *a, const TargetCfg *cfg,
                                 const char *slot, int kind) {
     char *cand;
 
-    if (!cfg || !paths || kind == BIND_NONE)
+    if (!paths)
         return;
-    if (!slot || !*slot || strcmp(slot, "none") == 0)
+    if (strcmp(area, "thread") == 0) {
+        if (kind == BIND_NONE || !slot || !*slot || strcmp(slot, "none") == 0) {
+            char *pa = paths_rt_archive(paths, "thread", "posix");
+
+            slot = (pa && (kind != BIND_NONE || !cfg)) ? "posix" : "single";
+            free(pa);
+        }
+    } else if (!cfg || kind == BIND_NONE || !slot || !*slot || strcmp(slot, "none") == 0) {
         return;
+    }
     if (strchr(slot, '/')) {
         if (fs_is_regular(slot)) {
             cand = fs_dirname(slot);
@@ -231,6 +239,19 @@ bool cc_inv_link(const Options *o, const TargetCfg *cfg, const CcInfo *cc,
     for (i = 0; i < ninputs && inputs; i++)
         if (inputs[i])
             vec_push(&a, inputs[i]);
+    for (i = 0; i < ninputs && inputs; i++) {
+        if (inputs[i] && (strstr(inputs[i], "libsc_thread_posix.a") ||
+                          strstr(inputs[i], "libsc_thread_c11.a"))) {
+            vec_push(&a, "-lpthread");
+            break;
+        }
+    }
+    for (i = 0; i < ninputs && inputs; i++) {
+        if (inputs[i] && strstr(inputs[i], "libsc_gc_boehm.a")) {
+            vec_push(&a, "-lgc");
+            break;
+        }
+    }
 
     if (cfg) {
         for (i = 0; i < cfg->nlink; i++)

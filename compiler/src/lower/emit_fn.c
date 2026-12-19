@@ -450,6 +450,31 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
             continue;
         em_printf(e, "%s%s = {0};", e->fn_volatile ? "volatile " : "", decl);
     }
+    /* Declare C99 storage for concurrency scopes and tasks at function scope
+       so pointers remain valid across CFG blocks and never follow a label. */
+    for (i = 0; i < lv_body_nblocks(b); i++) {
+        const SirTerm *tm = lv_block_term(b, i);
+        const SirCallee *cal;
+        const SirPlace *dest;
+        uint16_t iid;
+
+        if (!tm || lv_term_kind(tm) != TM_CALL)
+            continue;
+        cal = lv_term_call_callee(tm);
+        if (!cal || lv_callee_kind(cal) != CL_INTRINSIC)
+            continue;
+        dest = lv_term_call_dest(tm);
+        if (!emitx_place_present(dest) || dest->base != PB_LOCAL)
+            continue;
+        iid = lv_call_intrinsic(tm);
+        if (iid == IN_SCOPE_ENTER) {
+            em_printf(e, "sc_scope_t sc_scope_%u = SC_SCOPE_INIT;", dest->id);
+            em_printf(e, "(void)sc_scope_%u;", dest->id);
+        } else if (iid == IN_TASK_START) {
+            em_printf(e, "sc_task_t sc_task_%u = {{0}};", dest->id);
+            em_printf(e, "(void)sc_task_%u;", dest->id);
+        }
+    }
     for (i = 1; i <= nargs; i++) {
         const Type *pt = em_ty(e, (const Type *)lv_body_local_ty(b, i));
 

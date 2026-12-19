@@ -14,6 +14,7 @@ enum {
 struct SemaPlugin;
 extern const struct SemaPlugin dyn_plugin;
 
+void dyn_register_emit(void);
 void dyn_register_all(void);
 
 #endif

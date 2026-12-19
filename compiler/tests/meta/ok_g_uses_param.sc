@@ -1,3 +1,4 @@
+// q: Q178
 // uses_param: a pure syntax query over the field types of a generic
 // declaration; a phantom parameter is not mentioned and is false.
 use m = include("../../std/meta.sc");

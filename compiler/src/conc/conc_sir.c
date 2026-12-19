@@ -4,6 +4,7 @@
 
 #include "check/check.h"
 #include "codes.h"
+#include "ct/value.h"
 #include "sir/intrin.h"
 #include "sir/sirbuild.h"
 #include "syntax/ast.h"
@@ -135,25 +136,67 @@ static void bld_conc_task(Bld *b, const HirExpr *e, SirPlace *dst) {
     emit_intrin_call(b, IN_TASK_START, args, nargs, dest, e);
 }
 
+static SirOperand u64_const_op(Bld *b, uint64_t val, const HirExpr *at) {
+    CtVal *cv = (CtVal *)arena_alloc(b->a, sizeof *cv);
+    SirOperand op;
+
+    memset(cv, 0, sizeof *cv);
+    cv->k = CV_INT;
+    cv->bits = 64;
+    cv->sgn = false;
+    cv->as.i = (int64_t)val;
+    memset(&op, 0, sizeof op);
+    op.kind = SO_CONST;
+    op.ty = ty_prim(b->cx->tc, P_U64);
+    op.k = cv;
+    (void)at;
+    return op;
+}
+
 static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
     const ConcSelect *cs = (const ConcSelect *)e->ext;
     SirLocal sel_idx;
     SirCase *cases;
     SirBlock join, otherwise;
+    SirOperand args[3];
+    uint64_t has_timeout = 0, has_default = 0;
+    SirOperand timeout_op;
     uint32_t i;
 
     if (!cs || cs->narms == 0)
         return;
 
-    sel_idx = bld_temp(b, ty_prim(b->cx->tc, P_U32), e);
-    emit_intrin_call(b, IN_SELECT, NULL, 0, sir_place_local(b->body, sel_idx), e);
-
-    join = bld_new_block(b);
+    timeout_op = u64_const_op(b, 0, e);
     cases = (SirCase *)arena_alloc(b->a, cs->narms * sizeof *cases);
     for (i = 0; i < cs->narms; i++) {
-        cases[i].value = (int64_t)i;
+        switch ((SelectOp)cs->arms[i].op_kind) {
+        case SEL_DEFAULT:
+            cases[i].value = -3; /* SC_SELECT_DEFAULT */
+            has_default = 1;
+            break;
+        case SEL_CANCELLED:
+            cases[i].value = -2; /* SC_SELECT_CANCELLED */
+            break;
+        case SEL_TIMEOUT:
+            cases[i].value = -1; /* SC_SELECT_TIMEOUT */
+            has_timeout = 1;
+            if (cs->arms[i].op)
+                timeout_op = bld_operand(b, cs->arms[i].op);
+            break;
+        default:
+            cases[i].value = (int64_t)i;
+            break;
+        }
         cases[i].target = bld_new_block(b);
     }
+
+    args[0] = timeout_op;
+    args[1] = u64_const_op(b, has_timeout, e);
+    args[2] = u64_const_op(b, has_default, e);
+    sel_idx = bld_temp(b, ty_prim(b->cx->tc, P_I32), e);
+    emit_intrin_call(b, IN_SELECT, args, 3, sir_place_local(b->body, sel_idx), e);
+
+    join = bld_new_block(b);
     otherwise = join;
 
     bld_switch(b, local_copy_op(b, sel_idx), cases, cs->narms, otherwise,

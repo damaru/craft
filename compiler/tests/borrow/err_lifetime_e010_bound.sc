@@ -1,4 +1,4 @@
-// q: Q76
+// q: Q76 Q9
 // expect: E010 line 7
 // §10.6: returning a value of `ref(b, T)` where the result is `ref(a, T)`
 // needs the bound `b: a`; without it the body is E010 naming both lifetimes

@@ -1,4 +1,4 @@
-// q: Q70 Q148
+// q: Q70 Q148 Q33 Q40
 // Hand-declared foreign functions: a variadic declaration keeps its `...`
 // and gets the C default argument promotions; a hand prototype for a name no
 // cinclude'd header declares is emitted by the compiler, while a function

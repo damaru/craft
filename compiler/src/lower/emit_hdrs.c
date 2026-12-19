@@ -19,7 +19,7 @@
 
 typedef struct HdrScan {
     Emit *e;
-    bool trap, setjmp, stdlib;
+    bool trap, setjmp, stdlib, thread, dyn;
 } HdrScan;
 
 Sema *emitx_sema(Emit *e) {
@@ -174,6 +174,21 @@ static void scan_callee(HdrScan *hs, const SirCallee *cal) {
         case IN_LONGJMP:
             hs->trap = true;
             break;
+        case IN_SCOPE_ENTER:
+        case IN_SCOPE_BARRIER:
+        case IN_SCOPE_TAKE_ERR:
+        case IN_TASK_START:
+        case IN_TASK_JOIN:
+        case IN_TASK_CANCEL:
+        case IN_CHECKPOINT:
+        case IN_SLEEP:
+        case IN_SELECT:
+            hs->thread = true;
+            break;
+        case IN_DYN_LIST:
+        case IN_DYN_MAP:
+            hs->dyn = true;
+            break;
         default:
             break;
         }
@@ -311,6 +326,10 @@ bool emit_headers(Emit *e) {
         cw_include(w, "setjmp.h", true);
     if (hs.trap)
         cw_include(w, "safec_trap.h", false);
+    if (hs.thread)
+        cw_include(w, "safec_thread.h", false);
+    if (hs.dyn)
+        cw_include(w, "safec_dyn.h", false);
     emit_config_layout_checks(e);
     return true;
 }

@@ -1,5 +1,5 @@
 // dump: hir
-// q: Q66 Q69
+// q: Q66 Q69 Q13 Q19
 // Every primitive type that the prelude names, in a struct field and a
 // signature position: the type checker prints them from the canonical
 // constructor form.

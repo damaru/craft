@@ -1,4 +1,4 @@
-// q: Q84
+// q: Q84 Q10 Q11
 // §10.6/Q84: a shared stack closure captures read places by shared borrow,
 // an exclusive stack closure captures written places by exclusive borrow (and
 // the rest shared), and `own`/`gc` closures capture by value (copy or move).
