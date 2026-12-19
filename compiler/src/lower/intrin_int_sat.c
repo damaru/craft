@@ -1,0 +1,162 @@
+/* M6c2 i15: saturating integer intrinsic emitters. */
+
+#include "lower/emit_int.h"
+
+#include <stdio.h>
+
+#include "sir/intrin.h"
+
+static void sfail(Emit *e) { if (e) e->failed = true; }
+static const Type *int_ty(Emit *e, const SirCall *c) {
+    const Type *t = NULL;
+    if (lv_call_ntargs(c) > 0) t = lv_call_targ(c, 0);
+    if (!t && lv_call_nargs(c) > 0) { const SirOperand *a = lv_call_arg(c, 0); t = a ? ty_prune(lv_operand_ty(a)) : NULL; }
+    if (!t) t = ty_prune(emitx_place_type(e, lv_call_dest(c)));
+    return t;
+}
+static const char *cty(Emit *e, const Type *t) { return (e && e->cw && t) ? ctype_of(e->cw, t) : NULL; }
+#define SG(e,c,dst) if (!e || !e->cw || !c || !dst) { sfail(e); return; }
+
+void intrin_int_saturating_add(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s, sc_b%u = %s, sc_r%u;", ct,n,a,n,b,n);
+    em_printf(e, "if (__builtin_add_overflow(sc_a%u, sc_b%u, &sc_r%u)) {", n,n,n);
+    if (sg)
+        em_printf(e, "  sc_r%u = (sc_a%u > 0 && sc_b%u > 0) ? (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1) : (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,ct,ct,ct,ct);
+    else
+        em_printf(e, "  sc_r%u = ~(%s)0;", n,ct);
+    em_printf(e, "}");
+    em_printf(e, "%s = sc_r%u;", dst,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_sub(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s, sc_b%u = %s, sc_r%u;", ct,n,a,n,b,n);
+    em_printf(e, "if (__builtin_sub_overflow(sc_a%u, sc_b%u, &sc_r%u)) {", n,n,n);
+    if (sg)
+        em_printf(e, "  sc_r%u = (sc_a%u > sc_b%u) ? (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1) : (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,ct,ct,ct,ct);
+    else
+        em_printf(e, "  sc_r%u = 0;", n);
+    em_printf(e, "}");
+    em_printf(e, "%s = sc_r%u;", dst,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_mul(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s, sc_b%u = %s, sc_r%u;", ct,n,a,n,b,n);
+    em_printf(e, "if (__builtin_mul_overflow(sc_a%u, sc_b%u, &sc_r%u)) {", n,n,n);
+    if (sg)
+        em_printf(e, "  sc_r%u = ((sc_a%u > 0) == (sc_b%u > 0)) ? (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1) : (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,ct,ct,ct,ct);
+    else
+        em_printf(e, "  sc_r%u = ~(%s)0;", n,ct);
+    em_printf(e, "}");
+    em_printf(e, "%s = sc_r%u;", dst,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_div(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
+    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, 1u, 1u, 1);", n, em_file(e));
+    if (sg)
+        em_printf(e, "else if (sc_b%u == (%s)-1 && sc_a%u == (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)))) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,ct,n,ct,ct,dst,ct,ct);
+    em_printf(e, "else %s = sc_a%u / sc_b%u;", dst,n,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_rem(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
+    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, 1u, 1u, 1);", n, em_file(e));
+    em_printf(e, "else %s = sc_a%u %% sc_b%u;", dst,n,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_neg(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a; uint32_t n; bool sg;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 1) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    sg = ty_is_signed(t);
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s;", ct,n,a);
+    if (sg)
+        em_printf(e, "if (sc_a%u == (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)))) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,ct,ct,dst,ct,ct);
+    else
+        em_printf(e, "%s = 0;", dst);
+    em_printf(e, "else %s = -sc_a%u;", dst,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_shl(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s;", ct,n,a,n,b);
+    em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) %s = (sc_a%u < 0) ? (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1))) : (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,ct,dst,n,ct,ct,ct,ct);
+    em_printf(e, "else %s = sc_a%u << sc_n%u;", dst,n,n);
+    em_printf(e, "}");
+}
+
+void intrin_int_saturating_shr(Emit *e, const SirCall *c, const char *dst) {
+    const Type *t; const char *ct; const char *a,*b; uint32_t n;
+    SG(e,c,dst);
+    t = int_ty(e,c); ct = cty(e,t);
+    if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
+    a = emit_operand_text(e, lv_call_arg(c,0));
+    b = emit_operand_text(e, lv_call_arg(c,1));
+    n = e->ntmp++;
+    em_printf(e, "{");
+    em_printf(e, "%s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s;", ct,n,a,n,b);
+    em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) %s = (sc_a%u < 0) ? (%s)-1 : 0;", n,ct,dst,n,ct);
+    em_printf(e, "else %s = sc_a%u >> sc_n%u;", dst,n,n);
+    em_printf(e, "}");
+}
