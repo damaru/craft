@@ -1,0 +1,422 @@
+/* M6c1 c17: function prototypes, parameters, locals, frame and the
+ * per-function analysis.
+ *
+ * D1: one C function per SIR body; every local is declared at the top and
+ * zero-initialised, so -Wmaybe-uninitialized never fires, and a local that is
+ * never read gets a `(void)x;` cast so -Wunused-variable, -Wunused-parameter
+ * and -Wunused-but-set-variable stay quiet.  A function that calls setjmp
+ * makes every local volatile (requirement 39, Q172).
+ *
+ * Q201: restrict_param decides the `restrict`/`const` qualifiers of a
+ * parameter, and RSQ_HOIST keeps a slice parameter's struct while a prologue
+ * line hoists its pointer (`T *restrict p_N_r = p_N.ptr;`).  The place
+ * emitter reads the hoisted name for element access.
+ *
+ * Attribute text comes from emit_fn_attrs (c35). */
+
+#include "lower/emit_int.h"
+
+#include <string.h>
+
+/* ---- local names ---- */
+
+const char *emit_local_cname(Emit *e, uint32_t idx) {
+    const SirLocalDecl *d = e->body ? lv_body_local(e->body, idx) : NULL;
+
+    if (!d)
+        return em_fmt(e, "l_%u", idx);
+    return name_local(e, d, idx);
+}
+
+/* ---- used-local and label analysis ---- */
+
+static void mark_local(Emit *e, uint32_t id) {
+    if (e->local_used && id < e->nlocal_used)
+        e->local_used[id] = 1;
+}
+
+static void mark_label(Emit *e, SirBlock b) {
+    if (e->label_used && b != SIR_NONE && b < e->nlabel_used)
+        e->label_used[b] = 1;
+}
+
+static void scan_place(Emit *e, const SirPlace *p, bool write) {
+    uint32_t i, n;
+    bool through_deref = false;
+
+    if (!p)
+        return;
+    n = lv_place_nproj(p);
+    for (i = 0; i < n; i++) {
+        const SirProj *pr = lv_place_proj(p, i);
+
+        if (!pr)
+            break;
+        if (lv_proj_kind(pr) == PJ_DEREF)
+            through_deref = true;
+        if (lv_proj_kind(pr) == PJ_INDEX) {
+            SirLocal key = lv_proj_key(pr);
+
+            if (key != SIR_NONE)
+                mark_local(e, key);
+        }
+    }
+    if (lv_place_base(p) == PB_LOCAL) {
+        if (!write || through_deref)
+            mark_local(e, lv_place_id(p));
+    }
+}
+
+static void scan_operand(Emit *e, const SirOperand *o) {
+    if (!o)
+        return;
+    if (lv_operand_kind(o) == SO_COPY || lv_operand_kind(o) == SO_MOVE)
+        scan_place(e, lv_operand_place(o), false);
+}
+
+static void scan_rv(Emit *e, const SirRvalue *rv) {
+    uint32_t i, n;
+
+    if (!rv)
+        return;
+    switch (lv_rvalue_kind(rv)) {
+    case RV_REF:
+    case RV_LEN:
+    case RV_DISCR:
+        scan_place(e, lv_rvalue_place(rv), false);
+        break;
+    default:
+        break;
+    }
+    n = lv_rvalue_nops(rv);
+    for (i = 0; i < n; i++)
+        scan_operand(e, lv_rvalue_op(rv, i));
+}
+
+static bool callee_is_setjmp(Emit *e, const SirTerm *t) {
+    const SirCallee *cal = lv_term_call_callee(t);
+    const HirDef *d;
+
+    if (!cal)
+        return false;
+    if (lv_callee_kind(cal) == CL_INTRINSIC &&
+        lv_callee_intrinsic(cal) == IN_SETJMP)
+        return true;
+    d = lv_callee_def(cal);
+    if (d) {
+        Sym s = lv_def_name(d);
+        TyCtx *tc = e->tc ? e->tc : (e->cw ? cw_tyctx(e->cw) : NULL);
+
+        if (tc && s) {
+            const char *nm = tyctx_sym_str(tc, s);
+
+            if (nm && strcmp(nm, "setjmp") == 0)
+                return true;
+        }
+    }
+    return false;
+}
+
+static void scan_term(Emit *e, const SirTerm *t) {
+    uint32_t i, n;
+
+    if (!t)
+        return;
+    switch (lv_term_kind(t)) {
+    case TM_GOTO:
+        mark_label(e, lv_term_goto_target(t));
+        break;
+    case TM_SWITCH:
+        scan_operand(e, lv_term_switch_discr(t));
+        n = lv_term_switch_ncase(t);
+        for (i = 0; i < n; i++)
+            mark_label(e, lv_case_target(lv_term_switch_case(t, i)));
+        mark_label(e, lv_term_switch_otherwise(t));
+        break;
+    case TM_CALL: {
+        const SirCallee *cal = lv_term_call_callee(t);
+
+        if (cal)
+            scan_operand(e, lv_callee_fnval(cal));
+        n = lv_term_call_nargs(t);
+        for (i = 0; i < n; i++)
+            scan_operand(e, lv_term_call_arg(t, i));
+        scan_place(e, lv_term_call_dest(t), true);
+        mark_label(e, lv_term_call_target(t));
+        if (callee_is_setjmp(e, t))
+            e->fn_volatile = true;
+        break;
+    }
+    case TM_TRAP:
+        scan_operand(e, lv_term_trap_msg(t));
+        break;
+    default:
+        break;
+    }
+}
+
+void emit_fn_analyze(Emit *e, const SirBody *b) {
+    uint32_t nb, nlocals, bi, si;
+    Arena *a = e->a ? e->a : cw_arena(e->cw);
+
+    if (!e)
+        return;
+    if (b)
+        e->body = b;
+    b = e->body;
+    nlocals = b ? lv_body_nlocals(b) : 0;
+    nb = b ? lv_body_nblocks(b) : 0;
+    e->nlocal_used = nlocals;
+    e->local_used = nlocals ? arena_alloc(a, nlocals) : NULL;
+    if (e->local_used)
+        memset(e->local_used, 0, nlocals);
+    e->nlabel_used = nb;
+    e->label_used = nb ? arena_alloc(a, nb) : NULL;
+    if (e->label_used)
+        memset(e->label_used, 0, nb);
+    e->fn_volatile = false;
+    if (!b)
+        return;
+    for (bi = 0; bi < nb; bi++) {
+        uint32_t ns = lv_block_nstmt(b, bi);
+
+        for (si = 0; si < ns; si++) {
+            const SirStmt *st = lv_block_stmt(b, bi, si);
+            uint8_t k;
+
+            if (!st)
+                continue;
+            k = lv_stmt_kind(st);
+            switch (k) {
+            case ST_ASSIGN:
+                scan_place(e, lv_stmt_assign_dst(st), true);
+                scan_rv(e, lv_stmt_rvalue(st));
+                break;
+            case ST_DROP:
+            case ST_FREE:
+            case ST_CONSUME:
+                scan_place(e, lv_stmt_place(st), false);
+                break;
+            case ST_STORAGE_LIVE:
+            case ST_STORAGE_DEAD:
+                /* storage markers mention the place but do not read its
+                   value: an otherwise unused local still gets `(void)`. */
+                break;
+            default:
+                break;
+            }
+        }
+        scan_term(e, lv_block_term(b, bi));
+    }
+}
+
+bool emit_fn_local_used(const Emit *e, uint32_t idx) {
+    if (!e || !e->local_used || idx >= e->nlocal_used)
+        return false;
+    return e->local_used[idx] != 0;
+}
+
+bool emit_fn_label_used(const Emit *e, SirBlock blk) {
+    if (!e || !e->label_used || blk == SIR_NONE || blk >= e->nlabel_used)
+        return false;
+    return e->label_used[blk] != 0;
+}
+
+/* ---- signature spelling ---- */
+
+static const char *fn_cname(Emit *e, const HirDef *fn, const SirBody *b,
+                            const char *cname) {
+    if (cname && cname[0])
+        return cname;
+    if (fn)
+        return name_def(e, fn);
+    if (b && lv_body_name(b)) {
+        /* A body without a definition (a hand-built test body): its name is
+           the interned spelling. */
+        TyCtx *tc = e->tc ? e->tc : (e->cw ? cw_tyctx(e->cw) : NULL);
+
+        if (tc)
+            return tyctx_sym_str(tc, lv_body_name(b));
+    }
+    return "sc_fn";
+}
+
+static const char *ret_spelling(Emit *e, const SirBody *b) {
+    const Type *ret = em_ty(e, (const Type *)lv_body_ret_ty(b));
+    const char *ct;
+
+    if (!ret || em_is_void(ret))
+        return "void";
+    ct = ctype_of(e->cw, ret);
+    return ct ? ct : "void";
+}
+
+/* One parameter declarator, with the Q201 qualifiers of restrict_param. */
+static const char *param_decl(Emit *e, const HirDef *fn, uint32_t idx,
+                              const Type *pt, bool *hoist) {
+    const char *name = emit_local_cname(e, idx);
+    RestrictQual q = fn ? restrict_param(e, fn, pt) : RSQ_NONE;
+    const char *decl;
+
+    *hoist = false;
+    if (pt && q == RSQ_RESTRICT && pt->kind == TY_MUT && pt->elem) {
+        decl = ctype_of_decl(e->cw, pt->elem, em_fmt(e, "*restrict %s", name));
+        if (decl)
+            return decl;
+    }
+    if (pt && q == RSQ_CONST_RESTRICT && pt->kind == TY_REF && pt->elem) {
+        decl = ctype_of_decl(e->cw, pt->elem, em_fmt(e, "const *restrict %s", name));
+        if (decl)
+            return decl;
+    }
+    if (pt && q == RSQ_HOIST &&
+        (pt->kind == TY_SLICE || pt->kind == TY_SLICE_MUT || pt->kind == TY_STR) &&
+        pt->elem) {
+        *hoist = true;
+    }
+    decl = ctype_of_decl(e->cw, pt, name);
+    if (decl)
+        return decl;
+    return em_fmt(e, "void *%s", name);
+}
+
+static const char *param_list(Emit *e, const HirDef *fn, const SirBody *b) {
+    uint32_t nargs = lv_body_nargs(b), i;
+    char *s = NULL;
+    Arena *a = e->a ? e->a : cw_arena(e->cw);
+
+    if (nargs == 0)
+        return "void";
+    e->nhoist = nargs + 1;
+    e->param_hoist = arena_alloc(a, nargs + 1);
+    e->hoist_name = arena_alloc(a, (size_t)(nargs + 1) * sizeof *e->hoist_name);
+    memset(e->param_hoist, 0, nargs + 1);
+    memset(e->hoist_name, 0, (size_t)(nargs + 1) * sizeof *e->hoist_name);
+    for (i = 1; i <= nargs; i++) {
+        const Type *pt = em_ty(e, (const Type *)lv_body_local_ty(b, i));
+        bool hoist = false;
+        const char *decl = param_decl(e, fn, i, pt, &hoist);
+
+        if (hoist) {
+            e->param_hoist[i] = 1;
+            e->hoist_name[i] = em_fmt(e, "%s_r", emit_local_cname(e, i));
+        }
+        s = s ? em_fmt(e, "%s, %s", s, decl) : em_fmt(e, "%s", decl);
+    }
+    return s ? s : "void";
+}
+
+static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
+                                const char *cname, bool is_static) {
+    const char *name = fn_cname(e, fn, b, cname);
+    const char *attrs = fn ? emit_fn_attrs(e, fn) : "";
+    const char *attr_txt = "";
+    const char *ret = ret_spelling(e, b);
+    const char *params = param_list(e, fn, b);
+    size_t alen;
+
+    if (attrs && attrs[0]) {
+        alen = strlen(attrs);
+        attr_txt = (attrs[alen - 1] == ' ') ? attrs : em_fmt(e, "%s ", attrs);
+    }
+    return em_fmt(e, "%s%s%s %s(%s)", is_static ? "static " : "", attr_txt,
+                  ret, name, params);
+}
+
+void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b,
+                   const char *cname, bool is_static) {
+    const char *sig;
+
+    if (!e || !e->cw)
+        return;
+    if (b)
+        e->body = b;
+    e->fn = fn;
+    sig = fn_signature(e, fn, b ? b : e->body, cname, is_static);
+    cw_printf(e->cw, CW_PROTOS, "%s;\n", sig);
+}
+
+static bool slice_like_hoist(Emit *e, uint32_t idx, const Type *pt) {
+    const char *hname = e->hoist_name[idx];
+    const char *elem_ct = pt && pt->elem ? ctype_of(e->cw, pt->elem) : NULL;
+    const char *name = emit_local_cname(e, idx);
+
+    if (!hname || !pt)
+        return false;
+    if (pt->kind == TY_STR) {
+        em_printf(e, "const uint8_t *restrict %s = (%s).ptr;", hname, name);
+        return true;
+    }
+    if (!elem_ct)
+        return false;
+    em_printf(e, "%s *restrict %s = (%s).ptr;", elem_ct, hname, name);
+    return true;
+}
+
+void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
+                   const char *cname, bool is_static) {
+    const char *sig;
+    uint32_t nlocals, nargs, i;
+
+    if (!e || !e->cw || !b)
+        return;
+    e->body = b;
+    e->fn = fn;
+    emit_fn_analyze(e, b);
+    sig = fn_signature(e, fn, b, cname, is_static);
+    cw_printf(e->cw, CW_FUNCS, "%s\n{\n", sig);
+    e->indent = 1;
+    e->ntmp = 0;
+    nlocals = lv_body_nlocals(b);
+    nargs = lv_body_nargs(b);
+    for (i = 0; i < nlocals; i++) {
+        const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));
+        const char *name, *decl;
+
+        if (i >= 1 && i <= nargs)
+            continue;                     /* parameters are declared above */
+        if (!t || em_is_void(t))
+            continue;
+        name = emit_local_cname(e, i);
+        decl = ctype_of_decl(e->cw, t, name);
+        if (!decl)
+            continue;
+        em_printf(e, "%s%s = {0};", e->fn_volatile ? "volatile " : "", decl);
+    }
+    for (i = 1; i <= nargs; i++) {
+        const Type *pt = em_ty(e, (const Type *)lv_body_local_ty(b, i));
+
+        if (e->param_hoist && i < e->nhoist && e->param_hoist[i])
+            (void)slice_like_hoist(e, i, pt);
+    }
+    /* Unused locals and parameters: `(void)x;` quietens -Wunused-variable,
+       -Wunused-parameter and -Wunused-but-set-variable. */
+    for (i = 0; i < nlocals; i++) {
+        const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));
+
+        if (!t || em_is_void(t))
+            continue;
+        if (emit_fn_local_used(e, i))
+            continue;
+        em_printf(e, "(void)%s;", emit_local_cname(e, i));
+    }
+}
+
+void emit_fn_end(Emit *e) {
+    if (!e)
+        return;
+    if (e->cw)
+        cw_printf(e->cw, CW_FUNCS, "}\n\n");
+    e->indent = 0;
+    e->body = NULL;
+    e->fn = NULL;
+    e->nlocal_used = 0;
+    e->local_used = NULL;
+    e->nlabel_used = 0;
+    e->label_used = NULL;
+    e->nhoist = 0;
+    e->param_hoist = NULL;
+    e->hoist_name = NULL;
+    e->fn_volatile = false;
+    e->org = NULL;
+}
