@@ -5,22 +5,22 @@ Tracks the implementation and verification status of all **38** modules defined 
 > [!WARNING]
 > All `checked-draft` modules below were authored during the M6 stdlib prototype pass and verified with **`safec check` only** (parse, resolve, typecheck, trait/coherence check, SIR lowering, and M5 borrowck). They are **NOT yet runtime-tested** and carry a `STATUS: EARLY DRAFT` header plus `REVISIT-M7-RULES` / `// TODO(M7-RULES):` annotations for the M7 rules/proofs pass and M8/M9/M10 runtime verification.
 
-## Module Status Matrix (38 Total: 35 Green, 1 Pre-existing v1 Issue, 2 Blocked on M7)
+## Module Status Matrix (38 Total: 36 Green, 2 Blocked on M7)
 
 | # | Module | File | Tier | Status | Notes / Known Issues |
 |---|---|---|---|---|---|
-| 1 | `std/error` | `compiler/std/error.sc` | T1 | `shipped-v1` | Green (`safec check`) |
-| 2 | `std/encoding` | `compiler/std/encoding.sc` | T1 | `shipped-v1` | Pre-existing M5 borrowck `E001` on `dst: slice_mut(a, u8)` (CB-008) |
-| 3 | `std/meta` | `compiler/std/meta.sc` | T1 | `shipped-v1` | Compiler-provided; green via importer |
+| 1 | `std/error` | `compiler/std/error.sc` | T1 | `shipped-v1` | Green (`safec check` + runtime tests) |
+| 2 | `std/encoding` | `compiler/std/encoding.sc` | T1 | `shipped-v1` | Green (`safec check` + 4 runtime tests; CB-008 fixed) |
+| 3 | `std/meta` | `compiler/std/meta.sc` | T1 | `shipped-v1` | Compiler-provided; green via importer + runtime tests |
 | 4 | `std/target` | `compiler/std/target.sc` | T1 | `shipped-v1` | Compiler-provided; green via importer |
-| 5 | `std/assert` | `compiler/std/assert.sc` | T1 | `checked-draft` | Updated with `assert_eq`/`assert_ne` (CB-007 workaround); green |
+| 5 | `std/assert` | `compiler/std/assert.sc` | T1 | `checked-draft` | Updated with `assert_eq`/`assert_ne`; green (`safec check` + 4 runtime tests) |
 | 6 | `std/mem` | `compiler/std/mem.sc` | T1 | `checked-draft` | Green |
 | 7 | `std/rw` | `compiler/std/rw.sc` | T1 | `checked-draft` | Green |
 | 8 | `std/fmt` | `compiler/std/fmt.sc` | T1 | `checked-draft` | Manual 2-ptr fat pointer workaround for `dyn_mut` (CB-004); green |
 | 9 | `std/utf8` | `compiler/std/utf8.sc` | T1 | `checked-draft` | Green |
 | 10 | `std/cell` | `compiler/std/cell.sc` | T1 | `checked-draft` | Green |
 | 11 | `std/slice` | `compiler/std/slice.sc` | T1 | `checked-draft` | Green |
-| 12 | `std/hash` | `compiler/std/hash.sc` | T1 | `checked-draft` | `where Eq(T)` on `Hash` deferred pending `Eq(str(a))` in prelude (CB-011); green |
+| 12 | `std/hash` | `compiler/std/hash.sc` | T1 | `checked-draft` | `where Eq(T)` on `Hash` restored (CB-011 fixed); green |
 | 13 | `std/num` | `compiler/std/num.sc` | T1 | `checked-draft` | Green |
 | 14 | `std/rand` | `compiler/std/rand.sc` | T1 | `checked-draft` | `shuffle` named `shuffle_slice` pending Q204 conflict (CB-010); green |
 | 15 | `std/vec` | `compiler/std/vec.sc` | T2 | `checked-draft` | Green |
@@ -54,7 +54,7 @@ Tracks the implementation and verification status of all **38** modules defined 
   ```sh
   sh compiler/tests/stdlib-check/check_all.sh
   ```
-- Multi-module cross-import smoke test (all 35 green modules imported together):
+- Multi-module cross-import smoke test (all 36 green modules imported together):
   ```sh
   compiler/build/safec check compiler/tests/stdlib-check/ok_import_all.sc
   ```

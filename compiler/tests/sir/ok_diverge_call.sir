@@ -1,26 +1,26 @@
-fn fatal decl=9348 at=9:155 entry=B0 locals=1 args=0 blocks=1 points=2 flags=diverges
+fn fatal decl=9379 at=9:155 entry=B0 locals=1 args=0 blocks=1 points=2 flags=diverges
   sig recv=none params=() ret=void diverges=1 unsafe=0
   local _0 - : void flags=ret,copy
   block B0 first=P0
-    P0: storage-live _0 @9:155#9348
-    P1: trap explicit const "fatal" @9:185#9350
+    P0: storage-live _0 @9:155#9379
+    P1: trap explicit const "fatal" @9:185#9381
 end
-fn caller decl=9354 at=9:199 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
+fn caller decl=9385 at=9:199 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:199#9354
-    P1: storage-live _1 @9:228#9359
-    P2: assign _1 = box op=5 traced=0 const 1 @9:245#9364
-    P3: call fn decl=9348 diverges args=() dest=- target=none activate=() @9:259#9367
+    P0: storage-live _0 @9:199#9385
+    P1: storage-live _1 @9:228#9390
+    P2: assign _1 = box op=5 traced=0 const 1 @9:245#9395
+    P3: call fn decl=9379 diverges args=() dest=- target=none activate=() @9:259#9398
 end
-fn main decl=9370 at=9:266 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+fn main decl=9401 at=9:266 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   block B0 first=P0
-    P0: storage-live _0 @9:266#9370
-    P1: assign _0 = use const 0 @9:296#9374
-    P2: storage-dead _0 @9:266#9370/e3
-    P3: return @9:296#9374
+    P0: storage-live _0 @9:266#9401
+    P1: assign _0 = use const 0 @9:296#9405
+    P2: storage-dead _0 @9:266#9401/e3
+    P3: return @9:296#9405
 end

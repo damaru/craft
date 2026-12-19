@@ -63,17 +63,18 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 
 ## CB-007. Imported module free function collides with method of the same name across `.sci` (`E308`)
 
-- **Status:** Open (worked around in `std/assert.sc` via `Formatter.new` + `fm.put`)
-- **Symptom:** In `std/assert.sc`, calling `fmt.write(^sw, lhs)` failed with `E308: 'fmt' is a type and cannot be used as a value`, even though `fmt` is a module alias (`use fmt = include(std/fmt.sc);`) and `pub fn write` is exported by `std/fmt.sc`.
-- **Root cause:** `std/fmt.sc` declares both a method `CountWriter.write` and a free function `pub fn write`; when imported from `.sci`, `exports.c` / `resolve_path.c` resolves `fmt.write` to `CountWriter.write` (`DK_METHOD`), causing `fmt` to be treated as a receiver type expression.
-- **Workaround:** Call `var fm = fmt.Formatter.new(^sw); fm.put(lhs);` in `std/assert.sc`.
+- **Status:** Fixed in `stdlib-v2`
+- **Symptom:** Calling `fmt.write(^sw, lhs)` failed with `E308: 'fmt' is a type and cannot be used as a value`, even though `fmt` is a module alias (`use fmt = include(std/fmt.sc);`) and `pub fn write` is exported by `std/fmt.sc`.
+- **Root cause:** `src/sema/exports.c:add_pub` and `make_stub` declared `DK_METHOD` items into the module's flat `exp->pub` and `exp->defscope` scopes, so `CountWriter.write` shadowed free function `pub fn write`.
+- **Fix:** Skip `scope_declare` on `exp->pub` and `exp->defscope` when `d->kind == DK_METHOD` in `src/sema/exports.c` (methods remain registered on `unit->defs` for receiver-based method lookup).
 
 ---
 
 ## CB-008. Pre-existing v1 `std/encoding.sc` `E001` on `dst: slice_mut(a, u8)` reborrow
 
-- **Status:** Open (pre-existing v1 file `compiler/std/encoding.sc` lines 152, 418, 577)
-- **Symptom:** `hex_encode_str`, `base64_encode_str`, `percent_encode_str` take `dst: slice_mut(a, u8)` (immutable binding) and pass `dst` to `hex_encode(..., dst, ...)` then read `dst[0..n]`, failing M5's borrow checker with `E001: cannot exclusively borrow 'dst': it is not a mutable place`. (Parameter needs `var dst: slice_mut(a, u8)` and explicit `^dst[0..dst.len]` reborrow.)
+- **Status:** Fixed in `stdlib-v2`
+- **Symptom:** `hex_encode_str`, `base64_encode_str`, `percent_encode_str` in `compiler/std/encoding.sc` took `dst: slice_mut(a, u8)` (immutable binding) and passed `dst` to `*_encode` then read `dst[0..n]`, failing M5's borrow checker with `E001: cannot exclusively borrow 'dst': it is not a mutable place`.
+- **Fix:** Marked the parameter `var dst: slice_mut(a, u8)` in those three functions; both `safec check` and all 4 `stdlib/ok_std_encoding_*` runtime tests pass.
 
 ---
 
@@ -94,10 +95,11 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 
 ---
 
-## CB-011. Missing `satisfy(a: lifetime) Eq(str(a))` in `compiler/prelude/laws.sc`
+## CB-011. Missing `satisfy Eq(str)` in `compiler/prelude/laws.sc`
 
-- **Status:** Open (worked around in `std/hash.sc` by temporarily omitting `where Eq(T)` on `Hash`)
-- **Symptom:** `satisfy(a: lifetime) Hash(str(a))` fails with `E505: no satisfaction of Eq(str(a))` when `Hash(T)` has prerequisite `where Eq(T)` because `prelude/laws.sc` does not yet declare `Eq(str(a))` (only `PartialEq(str(a))` in `prelude/cmp.sc`).
+- **Status:** Fixed in `stdlib-v2`
+- **Symptom:** `satisfy(a: lifetime) Hash(str(a))` failed with `E505: no satisfaction of Eq(str(a))` when `Hash(T)` had prerequisite `where Eq(T)` because `Eq(str)` and `Ord(str)` were still marked `blocked` in `compiler/tools/laws.tab`.
+- **Fix:** Unblocked `Eq(str)` and `Ord(str)` in `compiler/tools/laws.tab`, regenerated `compiler/prelude/laws.sc` via `tools/gen_laws.sh`, verified `tools/check_prelude.sh`, and restored `where Eq(T)` on `Hash(T)` in `std/hash.sc`.
 
 ---
 
@@ -137,11 +139,11 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 - **Workaround:** Named `Dyn.nil` with `// TODO(CB-016)` comment.
 
 ### CB-017: Bare `include(std/test.sc)` fails to parse because `test` is a keyword (`E114`)
-- **Status:** Open (worked around with quoted `include("std/test.sc")` in `ok_import_all.sc`)
+- **Status:** Fixed in `stdlib-v2`
 - **Severity:** Medium (syntax/stdlib conflict)
-- **Symptom:** `use m_test = include(std/test.sc);` fails with `E114: expected ), found /`.
-- **Root cause:** `src/syntax/parse_import.c` only accepts `TOK_IDENT` segments in bare `include(...)` paths, whereas `test` is lexed as a keyword (`TOK_TEST`).
-- **Workaround:** Use quoted string path `include("std/test.sc")` (or allow keyword segments in `parse_import.c`).
+- **Symptom:** `use m_test = include(std/test.sc);` failed with `E114: expected ), found /`.
+- **Root cause:** `src/syntax/parse_import.c` only accepted `TK_IDENT` segments in bare `include(...)` paths, whereas `test` is lexed as `TK_KW`.
+- **Fix:** Extended `import_path` in `src/syntax/parse_import.c` to accept `TK_KW` path segments (via `kw_name`) in bare `include(...)` paths; `use m_test = include(std/test.sc);` now parses cleanly.
 
 
 

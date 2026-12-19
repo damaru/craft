@@ -12,8 +12,6 @@
 // ============================================================================
 
 use target = include(std/target.sc);
-use fmtm = include(std/fmt.sc);
-use rw = include(std/rw.sc);
 
 // true in a debug build, false under --release (target.md §3, L-assert-3).
 pub const DEBUG_ASSERTIONS: bool = target.DEBUG;
@@ -54,37 +52,16 @@ pub comptime fn debug_assert_msg(cond: expr, msg: expr) -> stmt {
     };
 }
 
-pub fn fail_eq(T: type, lhs: &T, rhs: &T) diverges where fmtm.Format(T) {
-    var buf: [256]u8;
-    var sw = rw.SliceWriter.new(^buf[0..256]);
-    var fm = fmtm.Formatter.new(^sw);
-    const _ = fm.write_str("assertion failed: left == right (left=");
-    const _ = fm.put(lhs);
-    const _ = fm.write_str(", right=");
-    const _ = fm.put(rhs);
-    const _ = fm.write_str(")");
-    trap(str.from_bytes(sw.written()));
-    unreachable();
-}
-
-pub fn fail_ne(T: type, lhs: &T, rhs: &T) diverges where fmtm.Format(T) {
-    var buf: [256]u8;
-    var sw = rw.SliceWriter.new(^buf[0..256]);
-    var fm = fmtm.Formatter.new(^sw);
-    const _ = fm.write_str("assertion failed: left != right (both=");
-    const _ = fm.put(lhs);
-    const _ = fm.write_str(")");
-    trap(str.from_bytes(sw.written()));
-    unreachable();
-}
-
+// TODO(M6-lower): upgrade assert_eq/assert_ne to format lhs/rhs via
+// std/fmt.Formatter once M6 lowering supports generic HX_CALL (currently
+// `safec build` rejects imported generic/method calls with E600-slice).
 pub comptime fn assert_eq(lhs: expr, rhs: expr) -> stmt {
     return quote {
         {
             const __lhs = $lhs;
             const __rhs = $rhs;
             if !(__lhs == __rhs) {
-                fail_eq(&__lhs, &__rhs);
+                trap("assertion failed: left == right");
             }
         }
     };
@@ -96,7 +73,7 @@ pub comptime fn assert_ne(lhs: expr, rhs: expr) -> stmt {
             const __lhs = $lhs;
             const __rhs = $rhs;
             if __lhs == __rhs {
-                fail_ne(&__lhs, &__rhs);
+                trap("assertion failed: left != right");
             }
         }
     };
@@ -108,7 +85,7 @@ pub comptime fn debug_assert_eq(lhs: expr, rhs: expr) -> stmt {
             const __lhs = $lhs;
             const __rhs = $rhs;
             if !(__lhs == __rhs) {
-                fail_eq(&__lhs, &__rhs);
+                trap("assertion failed: left == right");
             }
         }
     };
@@ -120,7 +97,7 @@ pub comptime fn debug_assert_ne(lhs: expr, rhs: expr) -> stmt {
             const __lhs = $lhs;
             const __rhs = $rhs;
             if __lhs == __rhs {
-                fail_ne(&__lhs, &__rhs);
+                trap("assertion failed: left != right");
             }
         }
     };

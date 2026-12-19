@@ -95,6 +95,7 @@ sat Eq(i32) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assum
 sat Eq(i64) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(i8) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:test, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(isize) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
+sat Eq(str(_)) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(u16) params=() where=[-] binds=[] laws=[reflexive:test, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(u32) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
 sat Eq(u64) params=() where=[-] binds=[] laws=[reflexive:assume, symmetric:assume, transitive:assume] clauses=[] unit=laws.sc imported=0
@@ -155,6 +156,7 @@ sat Ord(i32) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:a
 sat Ord(i64) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat Ord(i8) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:test, lt_equals:test] clauses=[] unit=laws.sc imported=0
 sat Ord(isize) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
+sat Ord(str(_)) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat Ord(u16) params=() where=[-] binds=[] laws=[irreflexive:test, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat Ord(u32) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0
 sat Ord(u64) params=() where=[-] binds=[] laws=[irreflexive:assume, transitive:assume, le_total:assume, lt_equals:assume] clauses=[] unit=laws.sc imported=0

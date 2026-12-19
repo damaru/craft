@@ -148,7 +148,7 @@ pub fn hex_decode(src: str, dst: ^[]u8) -> Result(usize, EncodingErr) {
     return Ok(need);
 }
 
-pub fn hex_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr) {
+pub fn hex_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr) {
     match hex_encode(src, dst, upper) {
         Ok(n) => { return Ok(str.from_bytes(dst[0..n])); }
         Err(e) => { return Err(e); }
@@ -414,7 +414,7 @@ pub fn base64_decode(src: str, dst: ^[]u8, cfg: Base64Cfg) -> Result(usize, Enco
     return Ok(out_len);
 }
 
-pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr) {
+pub fn base64_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr) {
     match base64_encode(src, dst, cfg) {
         Ok(n) => { return Ok(str.from_bytes(dst[0..n])); }
         Err(e) => { return Err(e); }
@@ -573,7 +573,7 @@ pub fn percent_decode(src: str, dst: ^[]u8, plus_as_space: bool) -> Result(usize
     return Ok(out_len);
 }
 
-pub fn percent_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr) {
+pub fn percent_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr) {
     match percent_encode(src, dst, set) {
         Ok(n) => { return Ok(str.from_bytes(dst[0..n])); }
         Err(e) => { return Err(e); }

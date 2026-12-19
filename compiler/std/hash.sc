@@ -46,10 +46,9 @@ pub requirement Hasher(H: type) {
     fn finish(self: &H) -> u64;
 }
 
-// TODO(M7-RULES / CB-011): Restore `where Eq(T)` prerequisite once prelude/laws.sc
-// declares `satisfy(a: lifetime) Eq(str(a))`, and attach Hash consistency law:
+// TODO(M7-RULES): Attach Hash consistency law in M7:
 //   theorem hash_eq(a: &T, b: &T) -> (holds(*a == *b)) -> eq(u64, hash_one(a), hash_one(b));
-pub requirement Hash(T: type) {
+pub requirement Hash(T: type) where Eq(T) {
     fn hash(H: type, self: &T, h: ^H) -> void where Hasher(H);
 }
 

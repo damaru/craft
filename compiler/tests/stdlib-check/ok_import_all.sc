@@ -1,8 +1,9 @@
-// Multi-module cross-import smoke test: imports all 35 passing stdlib modules
+// Multi-module cross-import smoke test: imports all 36 passing stdlib modules
 // together to verify there are no cross-module coherence (E506) or symbol-name
-// collisions. (std/encoding.sc is excluded pending CB-008.)
+// collisions.
 
-use m_error   = include(std/error.sc);
+use m_error    = include(std/error.sc);
+use m_encoding = include(std/encoding.sc);
 use m_meta    = include(std/meta.sc);
 use m_target  = include(std/target.sc);
 use m_mem     = include(std/mem.sc);
@@ -34,7 +35,7 @@ use m_process = include(std/process.sc);
 use m_net     = include(std/net.sc);
 use m_cli     = include(std/cli.sc);
 use m_log     = include(std/log.sc);
-use m_test    = include("std/test.sc");
+use m_test    = include(std/test.sc);
 use m_dyn     = include(std/dyn.sc);
 use m_json    = include(std/json.sc);
 

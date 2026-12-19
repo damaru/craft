@@ -1,4 +1,4 @@
-fn lens decl=9348 at=9:142 entry=B0 locals=8 args=3 blocks=1 points=22 flags=-
+fn lens decl=9379 at=9:142 entry=B0 locals=8 args=3 blocks=1 points=22 flags=-
   sig recv=none params=([4]i32, []i32, str(_)) ret=usize diverges=0 unsafe=0
   local _0 - : usize flags=ret,copy
   local _1 a : [4]i32 flags=arg,copy
@@ -9,26 +9,26 @@ fn lens decl=9348 at=9:142 entry=B0 locals=8 args=3 blocks=1 points=22 flags=-
   local _6 z : usize flags=copy
   local _7 - : usize flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:142#9348
-    P1: storage-live _1 @9:150#9349
-    P2: storage-live _2 @9:161#9354
-    P3: storage-live _3 @9:171#9358
-    P4: storage-live _4 @9:200#9365
-    P5: assign _4 = len _1 @9:212#9369
-    P6: storage-live _5 @9:228#9372
-    P7: assign _5 = len _2 @9:240#9376
-    P8: storage-live _6 @9:256#9379
-    P9: assign _6 = len _3 @9:268#9383
-    P10: storage-live _7 @9:287#9386
-    P11: assign _7 = binary op=1 copy _4, copy _5 @9:287#9386
-    P12: assign _0 = binary op=1 copy _7, copy _6 @9:291#9388
-    P13: storage-dead _7 @9:287#9386/e3
-    P14: storage-dead _6 @9:256#9379/e3
-    P15: storage-dead _5 @9:228#9372/e3
-    P16: storage-dead _4 @9:200#9365/e3
-    P17: storage-dead _3 @9:171#9358/e3
-    P18: storage-dead _2 @9:161#9354/e3
-    P19: storage-dead _1 @9:150#9349/e3
-    P20: storage-dead _0 @9:142#9348/e3
-    P21: return @9:291#9388
+    P0: storage-live _0 @9:142#9379
+    P1: storage-live _1 @9:150#9380
+    P2: storage-live _2 @9:161#9385
+    P3: storage-live _3 @9:171#9389
+    P4: storage-live _4 @9:200#9396
+    P5: assign _4 = len _1 @9:212#9400
+    P6: storage-live _5 @9:228#9403
+    P7: assign _5 = len _2 @9:240#9407
+    P8: storage-live _6 @9:256#9410
+    P9: assign _6 = len _3 @9:268#9414
+    P10: storage-live _7 @9:287#9417
+    P11: assign _7 = binary op=1 copy _4, copy _5 @9:287#9417
+    P12: assign _0 = binary op=1 copy _7, copy _6 @9:291#9419
+    P13: storage-dead _7 @9:287#9417/e3
+    P14: storage-dead _6 @9:256#9410/e3
+    P15: storage-dead _5 @9:228#9403/e3
+    P16: storage-dead _4 @9:200#9396/e3
+    P17: storage-dead _3 @9:171#9389/e3
+    P18: storage-dead _2 @9:161#9385/e3
+    P19: storage-dead _1 @9:150#9380/e3
+    P20: storage-dead _0 @9:142#9379/e3
+    P21: return @9:291#9419
 end

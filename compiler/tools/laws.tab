@@ -339,11 +339,11 @@ satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")
 # str: bytewise, which is code-point order for valid UTF-8 (§4.4).  A bare `str`
 # is `str(_)` with the lifetime elided (§4.4), and coherence and dispatch ignore
 # lifetimes (rules.md H.2), so the elided form is the spec's str(a).
-satdecl	Eq	-	Eq(str)	-	-	blocked
+satdecl	Eq	-	Eq(str)	-	-	-
 satlaw	Eq(str)	reflexive	-	-	assume("§4.4: bytewise == on a str is reflexive")
 satlaw	Eq(str)	symmetric	-	-	assume("§4.4: bytewise == on a str is symmetric")
 satlaw	Eq(str)	transitive	-	-	assume("§4.4: bytewise == on a str is transitive")
-satdecl	Ord	-	Ord(str)	-	-	blocked
+satdecl	Ord	-	Ord(str)	-	-	-
 satlaw	Ord(str)	irreflexive	-	-	assume("§4.4: bytewise < on a str is irreflexive")
 satlaw	Ord(str)	transitive	-	-	assume("§4.4: bytewise < on a str is transitive")
 satlaw	Ord(str)	le_total	-	-	assume("§4.4: bytewise <= on a str is the memcmp order")

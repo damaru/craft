@@ -12,6 +12,14 @@ static bool word_is(Parser *p, const char *w) {
     return t->kind == TK_IDENT && strcmp(node_text(p->ast, t->sym), w) == 0;
 }
 
+static bool path_seg_tok(const Token *t) {
+    return t->kind == TK_IDENT || t->kind == TK_KW;
+}
+
+static const char *path_seg_text(Parser *p, const Token *t) {
+    return t->kind == TK_KW ? kw_name((Kw)t->id) : node_text(p->ast, t->sym);
+}
+
 static const Node *import_path(Parser *p) {
     const Token *t = p_peek(p);
 
@@ -21,7 +29,11 @@ static const Node *import_path(Parser *p) {
         n->name = p_take(p)->sym;
         return p_end(p, n);
     }
-    if (t->kind == TK_IDENT) {
+    if (t->kind == TK_IDENT ||
+        (t->kind == TK_KW &&
+         (p_peekn(p, 1)->kind == TK_PUNCT &&
+          (p_peekn(p, 1)->id == P_SLASH || p_peekn(p, 1)->id == P_DOT ||
+           p_peekn(p, 1)->id == P_MINUS)))) {
         Sb buf;
         Node *n;
 
@@ -30,9 +42,9 @@ static const Node *import_path(Parser *p) {
             const Token *id = p_take(p);
             const Token *sep;
 
-            sb_puts(&buf, node_text(p->ast, id->sym));
+            sb_puts(&buf, path_seg_text(p, id));
             if (!(p_at(p, P_SLASH) || p_at(p, P_DOT) || p_at(p, P_MINUS)) ||
-                p_peekn(p, 1)->kind != TK_IDENT)
+                !path_seg_tok(p_peekn(p, 1)))
                 break;
             sep = p_take(p);
             sb_putc(&buf, sep->id == P_SLASH ? '/' : sep->id == P_DOT ? '.' : '-');

@@ -393,26 +393,26 @@ satisfy Eq(bool) {
 // str: bytewise, which is code-point order for valid UTF-8 (§4.4).  A bare `str`
 // is `str(_)` with the lifetime elided (§4.4), and coherence and dispatch ignore
 // lifetimes (rules.md H.2), so the elided form is the spec's str(a).
+satisfy Eq(str) {
+    theorem reflexive by assume("§4.4: bytewise == on a str is reflexive");
+    theorem symmetric by assume("§4.4: bytewise == on a str is symmetric");
+    theorem transitive by assume("§4.4: bytewise == on a str is transitive");
+}
+
+satisfy Ord(str) {
+    theorem irreflexive by assume("§4.4: bytewise < on a str is irreflexive");
+    theorem transitive by assume("§4.4: bytewise < on a str is transitive");
+    theorem le_total by assume("§4.4: bytewise <= on a str is the memcmp order");
+    theorem lt_equals by assume("§4.4, Q140: bytewise equals is neither less");
+}
+
+// []T, that is slice(_, T)
 // BLOCKED(M2-satgen): a satisfaction's own compile-time parameters are not in
 // scope for its argument list today (E200: HirDef.as.sat.gen, .ops and .laws
 // are never built, which is M2g's HIR payloads).  The canonical text of each
 // generic satisfaction follows, commented, and unblocking is the removal of the
 // blocked flag in tools/laws.tab once M2g lands.
 //
-// satisfy Eq(str) {
-    // BLOCKED: theorem reflexive by assume("§4.4: bytewise == on a str is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.4: bytewise == on a str is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.4: bytewise == on a str is transitive");
-// }
-
-// satisfy Ord(str) {
-    // BLOCKED: theorem irreflexive by assume("§4.4: bytewise < on a str is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.4: bytewise < on a str is transitive");
-    // BLOCKED: theorem le_total by assume("§4.4: bytewise <= on a str is the memcmp order");
-    // BLOCKED: theorem lt_equals by assume("§4.4, Q140: bytewise equals is neither less");
-// }
-
-// []T, that is slice(_, T)
 // satisfy (T: type) Eq([]T) where PartialEq(T) {
     // BLOCKED: theorem reflexive by assume("§4.3: element-wise == on a slice is reflexive");
     // BLOCKED: theorem symmetric by assume("§4.3: element-wise == on a slice is symmetric");

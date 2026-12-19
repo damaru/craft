@@ -965,7 +965,8 @@ static HirDef *new_stub(ExpCtx *e, DefKind kind, Sym name, const SexpNode *rec) 
 
 static void add_pub(ExpCtx *e, HirDef *d) {
     d->flags |= DF_PUB;
-    scope_declare(e->exp->pub, d);
+    if (d->kind != DK_METHOD)
+        scope_declare(e->exp->pub, d);
 }
 
 /* A private name: visible in the definition-site scope for E204 and for a
@@ -1054,7 +1055,8 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
     if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
         d->flags |= DF_FOREIGN;
     add_pub(e, d);
-    scope_declare(e->exp->defscope, d);
+    if (d->kind != DK_METHOD)
+        scope_declare(e->exp->defscope, d);
     return d;
 }
 
