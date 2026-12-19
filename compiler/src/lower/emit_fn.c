@@ -15,6 +15,7 @@
  * Attribute text comes from emit_fn_attrs (c35). */
 
 #include "lower/emit_int.h"
+#include "lower/closure.h"
 
 #include <string.h>
 
@@ -473,6 +474,19 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
         } else if (iid == IN_TASK_START) {
             em_printf(e, "sc_task_t sc_task_%u = {{0}};", dest->id);
             em_printf(e, "(void)sc_task_%u;", dest->id);
+        }
+    }
+    if (b->nclosures && b->closures) {
+        uint32_t ci;
+
+        for (ci = 0; ci < b->nclosures; ci++) {
+            const SirBody *cb = b->closures[ci];
+            const char *ename = cb ? emit_closure_ensure_env(e, cb, cname, ci) : NULL;
+
+            if (ename) {
+                em_printf(e, "%s sc_clenv_%u = {0};", ename, ci);
+                em_printf(e, "(void)sc_clenv_%u;", ci);
+            }
         }
     }
     for (i = 1; i <= nargs; i++) {

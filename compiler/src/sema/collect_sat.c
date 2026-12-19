@@ -66,6 +66,26 @@ static LawMode mode_of_discharge(GenCtx *g, const Node *dis) {
     return genh_law_mode_of(g->in, m);
 }
 
+static Decl find_type_method(const HirUnit *u, const HirDef *ty, Sym name) {
+    uint32_t i;
+
+    if (!u || !ty || !name)
+        return NULL;
+    for (i = 0; i < u->items.n; i++) {
+        const HirDef *d = u->items.v[i];
+
+        if (!d || d->kind != DK_METHOD || d->name != name)
+            continue;
+        if (d->parent == ty)
+            return genh_decl(d);
+        if (!d->parent && d->ast && d->ast->kind == NK_FN &&
+            d->ast->a && d->ast->a->kind == NK_TYPE_HEAD &&
+            d->ast->a->name == ty->name)
+            return genh_decl(d);
+    }
+    return NULL;
+}
+
 /* The declaration a binding's right-hand side names, or NULL. */
 static Decl resolve_bound(Sema *s, HirScope *sc, const Node *e) {
     ResolvedPath rp;
@@ -73,9 +93,20 @@ static Decl resolve_bound(Sema *s, HirScope *sc, const Node *e) {
     if (!s || !sc || !e)
         return NULL;
     if (e->kind == NK_IDENT || e->kind == NK_PATH) {
-        if (resolve_path(s, sc, UINT32_MAX, e, &rp) != 0 || !rp.def)
-            return NULL;
-        return genh_decl(rp.def);
+        if (resolve_path(s, sc, UINT32_MAX, e, &rp) == 0 && rp.def)
+            return genh_decl(rp.def);
+        if (e->kind == NK_PATH && e->list.n >= 2) {
+            const Node *head = e->list.v[0];
+            const Node *mem = e->list.v[e->list.n - 1];
+            HirDef *base = (head && head->name) ? scope_member(sc, head->name) : NULL;
+
+            if (base && mem && mem->name) {
+                if (resolve_member(s, base, mem->name, node_pos(e), &rp) == 0 && rp.def)
+                    return genh_decl(rp.def);
+                return find_type_method(base->unit ? base->unit : sc->unit, base, mem->name);
+            }
+        }
+        return NULL;
     }
     if (e->kind == NK_DOT && e->a) {
         const Node *base = e->a;
@@ -85,17 +116,24 @@ static Decl resolve_bound(Sema *s, HirScope *sc, const Node *e) {
            call of the type head, and the member is the method on that type
            (or, through a transparent alias, on its target, Q175). */
         if (base->kind == NK_CALL && base->a) {
+            HirDef *bd;
+
             if (resolve_path(s, sc, UINT32_MAX, base->a, &rp) != 0 || !rp.def)
                 return NULL;
-            if (resolve_member(s, rp.def, e->name, node_pos(e), &rp) != 0 || !rp.def)
-                return NULL;
-            return genh_decl(rp.def);
+            bd = rp.def;
+            if (resolve_member(s, bd, e->name, node_pos(e), &rp) == 0 && rp.def)
+                return genh_decl(rp.def);
+            return find_type_method(bd->unit ? bd->unit : sc->unit, bd, e->name);
         }
         if (resolve_path(s, sc, UINT32_MAX, base, &rp) != 0 || !rp.def)
             return NULL;
-        if (resolve_member(s, rp.def, e->name, node_pos(e), &rp) != 0 || !rp.def)
-            return NULL;
-        return genh_decl(rp.def);
+        {
+            HirDef *bd = rp.def;
+
+            if (resolve_member(s, bd, e->name, node_pos(e), &rp) == 0 && rp.def)
+                return genh_decl(rp.def);
+            return find_type_method(bd->unit ? bd->unit : sc->unit, bd, e->name);
+        }
     }
     return NULL;
 }

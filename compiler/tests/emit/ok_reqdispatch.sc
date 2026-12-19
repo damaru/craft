@@ -7,7 +7,6 @@
 // and `for v in c` goes through `IntoIter(Cnt, It)` / `Iterator(It, i32)`.
 // The emitted instantiations are `static` C definitions in the using unit.
 // run: prim=1
-// xfail: ISS-749 legacy build path: the argc/argv entry form and generic/iterator lowering are not in the HIR-slice build (M6c2/SIR build switch)
 use io = cinclude("stdio.h");
 
 requirement Talk(T: type) {

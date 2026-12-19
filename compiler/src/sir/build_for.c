@@ -21,6 +21,8 @@
 #include "base.h"
 #include "check/check.h"
 #include "sirbuild.h"
+#include "sema/generics.h"
+#include "sema/reqs.h"
 #include "sema/types.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
@@ -395,6 +397,319 @@ static void for_elem_bind(Bld *b, const HirStmt *s, const HirExpr *iter,
     }
 }
 
+/* ---- user Iterator / IntoIter `for x in c` (Q85, Q185) ---- */
+
+static const HirDef *for_sat_bind_fn(const GenCtx *g, ReqId rid,
+                                     const Sat *sat, const char *op_name) {
+    const Req *req = g ? req_get(g, rid) : NULL;
+    int opi = -1;
+    uint32_t i;
+
+    if (!sat || !req)
+        return NULL;
+    for (i = 0; i < req->nops; i++) {
+        const char *nm = req->ops[i].name ? intern_str_any(req->ops[i].name) : NULL;
+
+        if (nm && strcmp(nm, op_name) == 0) {
+            opi = (int)i;
+            break;
+        }
+    }
+    for (i = 0; i < sat->nbinds; i++) {
+        if ((int)sat->binds[i].op == opi || (opi < 0 && sat->nbinds == 1))
+            return (const HirDef *)sat->binds[i].fn;
+    }
+    return NULL;
+}
+
+static bool for_resolve_req(GenCtx *g, const Env *env, ReqId rid,
+                            const Type *recv_ty, const Type *second_ty,
+                            const Sat **out_sat, const Type **out_second,
+                            const HirDef **out_fn, const char *op_name) {
+    const Type *args[2];
+    Resolution res;
+    SatList cands;
+    uint32_t i;
+
+    if (!g || !rid || !recv_ty)
+        return false;
+    if (second_ty) {
+        args[0] = recv_ty;
+        args[1] = second_ty;
+        res = req_resolve(g, env, rid, args, 2, RM_STRICT);
+        if (res.kind == RES_FOUND && res.sat) {
+            *out_sat = res.sat;
+            *out_second = second_ty;
+            *out_fn = for_sat_bind_fn(g, rid, res.sat, op_name);
+            return *out_fn != NULL;
+        }
+        return false;
+    }
+    /* Unknown second type (IntoIter's iterator type I or Iterator's Item):
+       one-way match the first argument against each candidate satisfaction. */
+    cands = sattab_candidates(g, rid, recv_ty);
+    for (i = 0; i < cands.n; i++) {
+        const Sat *sat = sat_get(g, cands.ids[i]);
+        Subst m;
+        const Type *sec;
+        const HirDef *fn;
+
+        if (!sat || sat->nargs != 2)
+            continue;
+        subst_init(&m, g->ar);
+        if (!ty_match(g->tc, sat->args[0], recv_ty, sat->def, &m))
+            continue;
+        sec = ty_apply(g->tc, sat->args[1], &m);
+        fn = for_sat_bind_fn(g, rid, sat, op_name);
+        if (sec && fn) {
+            *out_sat = sat;
+            *out_second = sec;
+            *out_fn = fn;
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint32_t for_some_variant(const Type *opt_ty) {
+    const HirDef *d;
+    uint32_t i;
+
+    if (!opt_ty || opt_ty->kind != TY_ADT || !opt_ty->decl)
+        return 1;
+    d = (const HirDef *)opt_ty->decl;
+    if (d->kind != DK_ENUM)
+        return 1;
+    for (i = 0; i < d->as.en.variants.n; i++) {
+        const HirDef *v = d->as.en.variants.v[i];
+        const char *nm = (v && v->name) ? intern_str_any(v->name) : NULL;
+
+        if (nm && strcmp(nm, "Some") == 0)
+            return i;
+    }
+    return 1;
+}
+
+static const Type *for_fn_ret_ty(TyCtx *tc, const HirDef *fn, const Type *it_ty) {
+    const Type *rt = NULL;
+
+    if (fn->ty && fn->ty->kind == TY_FN)
+        rt = fn->ty->elem;
+    else if (fn->as.fn.ret && fn->as.fn.ret->ty)
+        rt = fn->as.fn.ret->ty;
+    if (rt && rt->kind == TY_ADT && rt->n == 1 && rt->kids &&
+        rt->kids[0] && rt->kids[0]->kind == TY_PARAM && it_ty) {
+        /* generic next: substitute item type later if needed */
+        (void)tc;
+    }
+    return rt;
+}
+
+static void for_iter_call(Bld *b, const HirDef *fn, const SirOperand *args,
+                          uint32_t nargs, SirPlace dst, SirBlock target,
+                          const HirExpr *at) {
+    SirOperand *a = NULL;
+    SirCallee cal;
+    SirTerm t;
+
+    if (nargs) {
+        a = arena_alloc(b->a, (size_t)nargs * sizeof *a);
+        memcpy(a, args, (size_t)nargs * sizeof *a);
+    }
+    memset(&cal, 0, sizeof cal);
+    cal.kind = CL_FN;
+    cal.decl = fn->ast ? (HirId)fn->ast->id : SIR_NONE;
+    cal.def = fn;
+    memset(&t, 0, sizeof t);
+    t.kind = TM_CALL;
+    t.org = bld_origin(b, at);
+    t.u.call.callee = cal;
+    t.u.call.args = a;
+    t.u.call.nargs = nargs;
+    t.u.call.dest = dst;
+    t.u.call.target = target;
+    bld_term(b, t);
+}
+
+static bool for_iter(Bld *b, const HirStmt *s) {
+    const HirExpr *iter = s->e;
+    GenCtx *g = (b && b->cx) ? b->cx->gen : NULL;
+    TyCtx *tc = (b && b->cx) ? b->cx->tc : NULL;
+    const Env *env;
+    ReqId iter_rid, into_rid;
+    const Type *src_ty, *it_ty = NULL, *item_ty = NULL, *opt_ty = NULL;
+    const Type *next_param_ty = NULL, *tag_ty;
+    const Sat *sat_into = NULL, *sat_iter = NULL;
+    const HirDef *into_fn = NULL, *next_fn = NULL;
+    BldScope *sc;
+    SirLocal src_loc, it_loc, ref_loc, opt_loc, tag_loc, binder = SIR_NONE;
+    SirBlock header, check, body, exit;
+    SirOperand op;
+    SirLoan loan;
+    SirLoanInfo li;
+    SirRvalue rv;
+    SirCase *cs;
+    SirPlace pay_place;
+    SirProj pr;
+    uint32_t some_idx;
+    bool next_mut = true, next_ref = true;
+
+    if (!b || !b->body || !iter || !iter->ty || !g || !tc)
+        return false;
+    src_ty = ty_prune(iter->ty);
+    if (!src_ty)
+        return false;
+    item_ty = (s->def && s->def->ty) ? ty_prune(s->def->ty) : NULL;
+    iter_rid = req_known(g, PR_ITERATOR);
+    into_rid = req_known(g, PR_INTO_ITER);
+    if (!iter_rid)
+        return false;
+    env = gen_env(g);
+
+    if (for_resolve_req(g, env, iter_rid, src_ty, item_ty,
+                        &sat_iter, &item_ty, &next_fn, "next")) {
+        it_ty = src_ty;
+    } else if (into_rid &&
+               for_resolve_req(g, env, into_rid, src_ty, NULL,
+                               &sat_into, &it_ty, &into_fn, "into_iter")) {
+        if (!for_resolve_req(g, env, iter_rid, it_ty, item_ty,
+                             &sat_iter, &item_ty, &next_fn, "next"))
+            return false;
+    } else {
+        return false;
+    }
+    (void)sat_into;
+    (void)sat_iter;
+    opt_ty = for_fn_ret_ty(tc, next_fn, it_ty);
+    if (!opt_ty)
+        return false;
+    if (next_fn->ty && next_fn->ty->kind == TY_FN && next_fn->ty->n >= 1)
+        next_param_ty = ty_prune(next_fn->ty->kids[0]);
+    if (next_param_ty) {
+        if (next_param_ty->kind == TY_MUT) { next_ref = true; next_mut = true; }
+        else if (next_param_ty->kind == TY_REF) { next_ref = true; next_mut = false; }
+        else { next_ref = false; next_mut = false; }
+    }
+    tag_ty = for_prim(b, P_U8);
+    if (!tag_ty)
+        return false;
+    some_idx = for_some_variant(opt_ty);
+
+    bld_scope_push(b, BS_LOOP, SIR_NONE);
+    sc = bld_scope_top(b);
+    header = bld_new_block(b);
+    check = bld_new_block(b);
+    body = bld_new_block(b);
+    exit = bld_new_block(b);
+    if (sc) {
+        sc->brk = exit;
+        sc->cont = header;
+    }
+    for_mark_header(b, header);
+
+    it_loc = bld_temp(b, (SirTy)it_ty, iter);
+    if (next_ref)
+        ref_loc = bld_temp(b, next_param_ty ? (SirTy)next_param_ty
+                                            : (SirTy)ty_mut(tc, region_elided(tc), it_ty),
+                           iter);
+    else
+        ref_loc = SIR_NONE;
+    opt_loc = bld_temp(b, (SirTy)opt_ty, iter);
+    tag_loc = bld_temp(b, (SirTy)tag_ty, iter);
+    if (s->def) {
+        binder = bld_local_of(b, s->def);
+        bld_local_live(b, binder);
+    }
+    if (into_fn) {
+        SirPlace sp;
+
+        src_loc = bld_temp(b, (SirTy)src_ty, iter);
+        sp = for_local_place(b, src_loc);
+        bld_expr(b, iter, &sp);
+        memset(&op, 0, sizeof op);
+        op.kind = SO_MOVE;
+        op.place = sp;
+        op.ty = (SirTy)src_ty;
+        for_iter_call(b, into_fn, &op, 1, for_local_place(b, it_loc), header, iter);
+    } else {
+        SirPlace ip = for_local_place(b, it_loc);
+
+        bld_expr(b, iter, &ip);
+        bld_goto(b, header);
+    }
+
+    /* Header: call next(^it_loc) -> opt_loc. */
+    bld_set_cur(b, header);
+    if (next_ref) {
+        SirTy rty = next_param_ty ? (SirTy)next_param_ty
+                                  : (SirTy)ty_mut(tc, region_elided(tc), it_ty);
+        uint8_t bk = next_mut ? (uint8_t)SB_MUT : (uint8_t)SB_SHARED;
+
+        memset(&li, 0, sizeof li);
+        li.kind = bk;
+        li.flavor = (uint8_t)LV_RECV;
+        li.place = for_local_place(b, it_loc);
+        li.org = bld_origin(b, iter);
+        loan = sir_new_loan(b->body, li);
+        memset(&rv, 0, sizeof rv);
+        rv.kind = RV_REF;
+        rv.sub = bk;
+        rv.ty = rty;
+        rv.place = for_local_place(b, it_loc);
+        rv.loan = loan;
+        for_emit_assign_place(b, for_local_place(b, ref_loc), &rv, iter);
+        memset(&op, 0, sizeof op);
+        op.kind = SO_COPY;
+        op.place = for_local_place(b, ref_loc);
+        op.ty = rty;
+    } else {
+        memset(&op, 0, sizeof op);
+        op.kind = SO_MOVE;
+        op.place = for_local_place(b, it_loc);
+        op.ty = (SirTy)it_ty;
+    }
+    for_iter_call(b, next_fn, &op, 1, for_local_place(b, opt_loc), check, iter);
+
+    /* Check: switch on Option discriminant. */
+    bld_set_cur(b, check);
+    memset(&rv, 0, sizeof rv);
+    rv.kind = RV_DISCR;
+    rv.ty = (SirTy)tag_ty;
+    rv.place = for_local_place(b, opt_loc);
+    for_emit_assign_place(b, for_local_place(b, tag_loc), &rv, iter);
+    cs = arena_alloc(b->a, sizeof *cs);
+    cs[0].value = (uint64_t)some_idx;
+    cs[0].target = body;
+    bld_switch(b, for_copy_operand(b, tag_loc, (SirTy)tag_ty), cs, 1, exit,
+               (uint8_t)SW_FOR_ITER,
+               (iter && iter->ast) ? (HirId)iter->ast->id : SIR_NONE,
+               (iter && iter->ast) ? (HirId)iter->ast->id : SIR_NONE,
+               (s && s->ast) ? (HirId)s->ast->id : SIR_NONE);
+
+    /* Body: bind Option.Some payload, run user body, loop back to header. */
+    bld_set_cur(b, body);
+    if (binder != SIR_NONE) {
+        SirTy bty = item_ty ? (SirTy)item_ty : (SirTy)s->def->ty;
+
+        memset(&pr, 0, sizeof pr);
+        pr.kind = PJ_DOWNCAST;
+        pr.idx = some_idx;
+        pr.ty = (SirTy)opt_ty;
+        pay_place = sir_place_proj(b->body, for_local_place(b, opt_loc), pr);
+        memset(&op, 0, sizeof op);
+        op.kind = SO_COPY;
+        op.place = pay_place;
+        op.ty = bty;
+        for_emit_use(b, binder, bty, op, iter);
+    }
+    bld_block(b, s->then, NULL);
+    bld_goto(b, header);
+
+    bld_set_cur(b, exit);
+    bld_scope_pop(b);
+    return true;
+}
+
 static void for_elem(Bld *b, const HirStmt *s) {
     const HirExpr *iter = s->e;
     const TyView *tv = b->tv;
@@ -420,11 +735,7 @@ static void for_elem(Bld *b, const HirStmt *s) {
                     ? tv->kind(tv->cx, tv->arg(tv->cx, it_ty, 0))
                     : it_kind;
     if (!for_elem_kind(base_kind)) {
-        /* User Iterator/IntoIter protocol: HIR keeps the raw `for` statement
-           (no desugared `into_iter`/`next` calls), and the builder's TyView
-           exposes no satisfaction-to-operation binding.  Lowering needs the
-           protocol desugaring from M3/M4 (operation defs and `Option`
-           matching) so this loop cannot be built correctly here yet. */
+        (void)for_iter(b, s);
         return;
     }
 

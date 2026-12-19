@@ -12,6 +12,7 @@ extern void intrin_alloc_unbox(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_longjmp_emit(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_get_unchecked(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_get_unchecked_mut(Emit *e, const SirCall *c, const char *dst);
+extern void intrin_mem_raw_ptr(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_replace(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_swap(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_take(Emit *e, const SirCall *c, const char *dst);
@@ -35,7 +36,7 @@ static const IntrinDef intrin_all_defs[] = {
     { "prelude/builtins.sc", "gc.zeroed", intrin_rt_forward, false },
     { "prelude/builtins.sc", "gc.try_new", intrin_rt_forward, false },
     { "prelude/builtins.sc", "gc.from_box", intrin_rt_forward, false },
-    { "prelude/builtins.sc", "raw_ptr", intrin_rt_forward, false },
+    { "prelude/builtins.sc", "raw_ptr", intrin_mem_raw_ptr, false },
     { "prelude/builtins.sc", "drop", intrin_rt_forward, false },
     { "prelude/builtins.sc", "swap", intrin_mem_swap, false },
     { "prelude/builtins.sc", "replace", intrin_mem_replace, false },

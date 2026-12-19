@@ -5,23 +5,10 @@
 #include "sema/sema.h"
 
 static int width_of(Sema *s, const HirTy *underlying, int *bits, bool *sgn) {
-    const char *n;
-
     *bits = 32;
     *sgn = true;
-    if (!underlying || !underlying->def)
-        return 0;
-    n = intern_str(s->in, underlying->def->name, NULL);
-    if (strcmp(n, "i8") == 0) *bits = 8;
-    else if (strcmp(n, "i16") == 0) *bits = 16;
-    else if (strcmp(n, "i32") == 0) *bits = 32;
-    else if (strcmp(n, "i64") == 0) *bits = 64;
-    else if (strcmp(n, "u8") == 0) { *bits = 8; *sgn = false; }
-    else if (strcmp(n, "u16") == 0) { *bits = 16; *sgn = false; }
-    else if (strcmp(n, "u32") == 0) { *bits = 32; *sgn = false; }
-    else if (strcmp(n, "u64") == 0) { *bits = 64; *sgn = false; }
-    else if (strcmp(n, "usize") == 0) { *bits = 64; *sgn = false; }
-    else if (strcmp(n, "c_int") == 0) { *bits = 32; }
+    if (underlying)
+        (void)ct_int_prim(s, underlying, bits, sgn);
     return 0;
 }
 

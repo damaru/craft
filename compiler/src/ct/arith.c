@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "sema/sema.h"
+#include "sema/tcfg.h"
 
 /* An integer CtVal keeps its value in `as.i` and its type in `bits`/`sgn`.  A
  * value of an UNSIGNED type with the top bit set is stored as a negative
@@ -186,45 +187,122 @@ int ct_arith_un(CtCtx *cx, uint32_t op, const CtVal *a, Pos at, CtVal **out) {
     }
 }
 
+/* The bit width and signedness of a built-in integer type name, taking the
+ * target config for target-sized C/pointer types when available. */
+bool ct_int_name(Sema *s, const char *n, int *bits, bool *sgn) {
+    TargetCfg host;
+    const TargetCfg *t = NULL;
+
+    if (!n)
+        return false;
+    if (s && s->opts.tcfg)
+        t = s->opts.tcfg;
+    else {
+        tcfg_host(&host);
+        t = &host;
+    }
+    if (strcmp(n, "i8") == 0) { *bits = 8; *sgn = true; return true; }
+    if (strcmp(n, "i16") == 0) { *bits = 16; *sgn = true; return true; }
+    if (strcmp(n, "i32") == 0) { *bits = 32; *sgn = true; return true; }
+    if (strcmp(n, "i64") == 0) { *bits = 64; *sgn = true; return true; }
+    if (strcmp(n, "u8") == 0) { *bits = 8; *sgn = false; return true; }
+    if (strcmp(n, "u16") == 0) { *bits = 16; *sgn = false; return true; }
+    if (strcmp(n, "u32") == 0) { *bits = 32; *sgn = false; return true; }
+    if (strcmp(n, "u64") == 0) { *bits = 64; *sgn = false; return true; }
+    if (strcmp(n, "isize") == 0) {
+        *bits = (int)(t->usize_bits ? t->usize_bits : 64u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "usize") == 0 || strcmp(n, "c_size_t") == 0) {
+        *bits = (int)(t->usize_bits ? t->usize_bits : 64u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_char") == 0) {
+        *bits = (int)(t->prim[12].size ? t->prim[12].size * 8u : 8u);
+        *sgn = t->c_char_signed;
+        return true;
+    }
+    if (strcmp(n, "c_schar") == 0) {
+        *bits = (int)(t->prim[12].size ? t->prim[12].size * 8u : 8u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "c_uchar") == 0) {
+        *bits = (int)(t->prim[12].size ? t->prim[12].size * 8u : 8u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_short") == 0) {
+        *bits = (int)(t->prim[13].size ? t->prim[13].size * 8u : 16u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "c_ushort") == 0) {
+        *bits = (int)(t->prim[13].size ? t->prim[13].size * 8u : 16u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_int") == 0) {
+        *bits = (int)(t->prim[14].size ? t->prim[14].size * 8u : 32u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "c_uint") == 0) {
+        *bits = (int)(t->prim[14].size ? t->prim[14].size * 8u : 32u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_long") == 0) {
+        *bits = (int)(t->prim[15].size ? t->prim[15].size * 8u : 64u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "c_ulong") == 0) {
+        *bits = (int)(t->prim[15].size ? t->prim[15].size * 8u : 64u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_longlong") == 0) {
+        *bits = (int)(t->prim[16].size ? t->prim[16].size * 8u : 64u);
+        *sgn = true;
+        return true;
+    }
+    if (strcmp(n, "c_ulonglong") == 0) {
+        *bits = (int)(t->prim[16].size ? t->prim[16].size * 8u : 64u);
+        *sgn = false;
+        return true;
+    }
+    if (strcmp(n, "c_ssize") == 0 || strcmp(n, "c_ssize_t") == 0) {
+        *bits = (int)(t->prim[17].size ? t->prim[17].size * 8u : 64u);
+        *sgn = true;
+        return true;
+    }
+    return false;
+}
+
+bool ct_int_prim(Sema *s, const HirTy *t, int *bits, bool *sgn) {
+    const HirDef *d = t && t->kind == HT_NAME ? t->def : NULL;
+
+    while (d && d->kind == DK_ALIAS && d->as.alias.head)
+        d = d->as.alias.head;
+    if (!d || d->kind != DK_PRIM)
+        return false;
+    return ct_int_name(s, intern_str(s->in, d->name, NULL), bits, sgn);
+}
+
 /* The source type of a plain-enum-to-integer cast (§4.8, Q200): the
  * discriminant is read at the width and signedness of the enum's underlying
  * type, and an enum without `: T` has an `int` discriminant (32-bit signed),
- * the type a C enum constant has.  Names, not elaborated Types: a variant's
- * enum declaration is what the CV_ENUM carries, and its underlying HirTy may
- * not have been elaborated at the CT stage (`enum_disc.c`'s width_of reads
- * the same way). */
-static const struct { const char *name; int bits; bool sgn; } enum_src[] = {
-    { "i8", 8, true }, { "i16", 16, true }, { "i32", 32, true },
-    { "i64", 64, true },
-    { "u8", 8, false }, { "u16", 16, false }, { "u32", 32, false },
-    { "u64", 64, false },
-    { "isize", 64, true }, { "usize", 64, false },
-    { "c_char", 8, true }, { "c_schar", 8, true }, { "c_uchar", 8, false },
-    { "c_short", 16, true }, { "c_ushort", 16, false },
-    { "c_int", 32, true }, { "c_uint", 32, false },
-    { "c_long", 64, true }, { "c_ulong", 64, false },
-    { "c_longlong", 64, true }, { "c_ulonglong", 64, false },
-    { "c_ssize", 64, true },
-};
-
+ * the type a C enum constant has. */
 static void enum_source(const CtCtx *cx, const HirDef *en, int *bits, bool *sgn) {
     const HirTy *u = en && en->kind == DK_ENUM ? en->as.en.underlying : NULL;
-    const HirDef *d = u ? u->def : NULL;
-    const char *n;
 
     *bits = 32;
     *sgn = true;
-    while (d && d->kind == DK_ALIAS && d->as.alias.head)
-        d = d->as.alias.head;
-    n = d ? intern_str(cx->sema->in, d->name, NULL) : NULL;
-    if (!n)
-        return;
-    for (size_t i = 0; i < sizeof enum_src / sizeof enum_src[0]; i++)
-        if (strcmp(n, enum_src[i].name) == 0) {
-            *bits = enum_src[i].bits;
-            *sgn = enum_src[i].sgn;
-            return;
-        }
+    if (u)
+        (void)ct_int_prim(cx->sema, u, bits, sgn);
 }
 
 /* A conversion reinterprets the source VALUE in the target type: a signed

@@ -304,11 +304,27 @@ bool emit_call_indirect(Emit *e, const SirTerm *t) {
     ft = lv_operand_ty(fnval);
     if (ft && e->mono)
         ft = mono_ty(e->mono, ft);
-    if (ft && (ft->kind == TY_REF || ft->kind == TY_MUT ||
-               ft->kind == TY_OWN || ft->kind == TY_GC) &&
+    if (ft && (ft->kind == TY_REF || ft->kind == TY_MUT) &&
+        ft->elem && ft->elem->kind == TY_FN) {
+        fe = emitx_operand(e, fnval);
+        sb_init(&call);
+        sb_printf(&call, "((%s).fn)((%s).env", fe ? fe : "0", fe ? fe : "0");
+        if (lv_term_call_nargs(t) > 0) {
+            sb_puts(&call, ", ");
+            append_args(e, t, NULL, false, &call);
+        }
+        sb_putc(&call, ')');
+        text = e->a ? arena_strndup(e->a, sb_str(&call), call.n) : NULL;
+        sb_free(&call);
+        if (!text)
+            return false;
+        emit_call_result(e, t, text);
+        return true;
+    }
+    if (ft && (ft->kind == TY_OWN || ft->kind == TY_GC) &&
         ft->elem && ft->elem->kind == TY_FN) {
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: closure call is lowered by the closure emitter */\n");
+                  "/* E600-slice: owned/gc closure call not lowered yet */\n");
         return false;
     }
     fe = emitx_operand(e, fnval);
@@ -360,6 +376,7 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     extern void intrin_mem_volatile_write(Emit *, const SirCall *, const char *);
     extern void intrin_mem_get_unchecked(Emit *, const SirCall *, const char *);
     extern void intrin_mem_get_unchecked_mut(Emit *, const SirCall *, const char *);
+    extern void intrin_mem_raw_ptr(Emit *, const SirCall *, const char *);
     extern void intrin_setjmp_emit(Emit *, const SirCall *, const char *);
     extern void intrin_longjmp_emit(Emit *, const SirCall *, const char *);
     extern void intrin_asm_emit(Emit *, const SirCall *, const char *);
@@ -393,6 +410,7 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     case IN_VOLATILE_WRITE:  intrin_mem_volatile_write(e, t, dst); return true;
     case IN_GET_UNCHECKED:   intrin_mem_get_unchecked(e, t, dst); return true;
     case IN_GET_UNCHECKED_MUT: intrin_mem_get_unchecked_mut(e, t, dst); return true;
+    case IN_RAW_PTR:         intrin_mem_raw_ptr(e, t, dst); return true;
     case IN_SETJMP:          intrin_setjmp_emit(e, t, dst); return true;
     case IN_LONGJMP:         intrin_longjmp_emit(e, t, dst); return true;
     case IN_ASM:             intrin_asm_emit(e, t, dst); return true;

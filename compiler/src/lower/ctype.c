@@ -385,12 +385,34 @@ static char *closure_typedef(Cw *w, const Type *fn) {
     char *name = s_cat2(w, "sc_closure_", type_suffix(w, fn));
 
     if (cw_once_shared(w, name)) {
-        const char *field = ctype_of_decl(w, fn, "fn");
+        Decl r = decl_of(w, fn->elem ? fn->elem : ty_prim(cw_tyctx(w), P_VOID));
+        Buf p, q;
+        Decl f;
+        uint32_t i;
 
-        if (field == NULL)
+        if (r.base == NULL)
             return NULL;
+        b_init(&p, w);
+        b_puts(&p, "void *");
+        for (i = 0; i < fn->n; i++) {
+            const char *s = ctype_of(w, fn->kids[i]);
+
+            b_puts(&p, ", ");
+            b_puts(&p, s ? s : "void");
+        }
+        if (fn->aux & FN_VARIADIC)
+            b_puts(&p, ", ...");
+        b_init(&q, w);
+        b_puts(&q, ")(");
+        b_puts(&q, b_done(&p));
+        b_putc(&q, ')');
+        if (r.post && r.post[0])
+            b_puts(&q, r.post);
+        f.base = r.base;
+        f.pre = s_cat2(w, r.pre ? r.pre : "", "(*");
+        f.post = b_done(&q);
         cw_printf(w, CW_TYPES, "typedef struct { %s; void *env; } %s;\n",
-                  field, name);
+                  assemble(w, f, "fn"), name);
     }
     return name;
 }

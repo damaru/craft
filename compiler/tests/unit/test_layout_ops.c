@@ -73,11 +73,14 @@ static void prim_and_pointer(TyFix *f, const LayoutTypeOps *ops) {
     own_fn = ty_own(f->tc, fn);
     CHECK_EQ_INT(ops->kind(cx, fn), LK_FNPTR);
     CHECK_EQ_INT(ops->kind(cx, own_fn), LK_CLOSURE);
+    CHECK(ops->closure_owned != NULL && ops->closure_owned(cx, own_fn));
     /* A non-escaping closure is the two-pointer struct of language.md §9.5. */
     ref_fn = ty_ref(f->tc, region_elided(f->tc), fn);
     mut_fn = ty_mut(f->tc, region_elided(f->tc), fn);
     CHECK_EQ_INT(ops->kind(cx, ref_fn), LK_CLOSURE);
     CHECK_EQ_INT(ops->kind(cx, mut_fn), LK_CLOSURE);
+    CHECK(ops->closure_owned != NULL && !ops->closure_owned(cx, ref_fn));
+    CHECK(ops->closure_owned != NULL && !ops->closure_owned(cx, mut_fn));
     CHECK(ops->elem(cx, ref_fn) == fn);
 }
 

@@ -67,7 +67,9 @@
 #include <string.h>
 
 #include "sirbuild.h"
+#include "check/check.h"
 #include "sema/hir_core.h"
+#include "sema/tyops.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
 #include "intrin.h"
@@ -264,12 +266,30 @@ static void add_targ(CallState *cs, SirTy t) {
 }
 
 static SirTy hir_type_arg(const HirExpr *a) {
-    if (!a || a->kind != HX_TYPE)
+    if (!a)
         return NULL;
-    if (a->ty)
-        return a->ty;
-    if (a->tyarg && a->tyarg->ty)
-        return a->tyarg->ty;
+    if (a->kind == HX_TYPE) {
+        if (a->ty)
+            return a->ty;
+        if (a->tyarg && a->tyarg->ty)
+            return a->tyarg->ty;
+        return NULL;
+    }
+    if ((a->kind == HX_DEF || a->kind == HX_QUAL) && a->def && a->ty) {
+        switch (a->def->kind) {
+        case DK_PRIM:
+        case DK_STRUCT:
+        case DK_ENUM:
+        case DK_UNION:
+        case DK_ALIAS:
+        case DK_TPARAM:
+        case DK_FOREIGN_TYPE:
+        case DK_CTOR:
+            return a->ty;
+        default:
+            break;
+        }
+    }
     return NULL;
 }
 
@@ -728,6 +748,83 @@ static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
     finish_call(cs, cal, dest, call, (rc->flags & RQ_NEGATE) != 0);
 }
 
+static bool find_param_owner(const Type *t, Decl *out) {
+    uint32_t i;
+
+    t = t ? ty_prune(t) : NULL;
+    if (!t)
+        return false;
+    if (t->kind == TY_PARAM) {
+        if (out)
+            *out = t->decl;
+        return true;
+    }
+    if (t->elem && find_param_owner(t->elem, out))
+        return true;
+    for (i = 0; i < t->n; i++)
+        if (t->kids && find_param_owner(t->kids[i], out))
+            return true;
+    return false;
+}
+
+static void infer_call_targs(CallState *cs, const HirDef *def) {
+    Bld *b = cs->b;
+    TyCtx *tc = (b && b->cx) ? b->cx->tc : NULL;
+    Arena *a = call_arena(b);
+    uint32_t i, pi = 0, nparams = 0, nt = 0;
+    Subst sb;
+    Decl owner = NULL;
+    bool have_owner = false;
+
+    if (!tc || !a || !def || cs->targs.n > 0)
+        return;
+    for (i = 0; i < def->as.fn.params.n; i++) {
+        const HirDef *p = def->as.fn.params.v[i];
+
+        if (p && p->kind == DK_TPARAM)
+            nt++;
+        else if (p && p->kind == DK_PARAM)
+            nparams++;
+    }
+    if (!nt) {
+        for (i = 0; i < def->as.fn.gen.params.n; i++)
+            if (def->as.fn.gen.params.v[i] &&
+                def->as.fn.gen.params.v[i]->kind == DK_TPARAM)
+                nt++;
+    }
+    if (!nt || !nparams)
+        return;
+    subst_init(&sb, a);
+    for (i = 0; i < def->as.fn.params.n && pi < cs->args.n; i++) {
+        const HirDef *p = def->as.fn.params.v[i];
+        const Type *pty, *aty;
+
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        pty = p->ty ? p->ty : (p->as.local.ty ? p->as.local.ty->ty : NULL);
+        aty = cs->args.v[pi].ty;
+        pi++;
+        if (!pty || !aty)
+            continue;
+        if (!have_owner)
+            have_owner = find_param_owner(pty, &owner);
+        if (have_owner)
+            (void)ty_match(tc, pty, aty, owner, &sb);
+    }
+    if (!have_owner)
+        return;
+    for (i = 0; i < nt; i++) {
+        const TyArg *ta = subst_get(&sb, owner, i);
+
+        if (ta && ta->k == TA_TYPE && ta->ty)
+            add_targ(cs, ta->ty);
+        else {
+            cs->targs.n = 0;
+            return;
+        }
+    }
+}
+
 static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
     Bld *b = cs->b;
     const HirExpr *callee = call->a;
@@ -814,7 +911,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             SirOperand op;
 
             if (extra && i >= start && i < start + extra) {
-                if (arg && arg->kind == HX_TYPE)
+                if (arg)
                     add_targ(cs, hir_type_arg(arg));
                 continue;
             }
@@ -832,6 +929,8 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         if (iid < IN_COUNT) {
             cal = intrinsic_callee(cs, iid);
         } else {
+            if (cs->targs.n == 0)
+                infer_call_targs(cs, def);
             cal = fn_callee(def);
             set_targs(cs, &cal);
         }

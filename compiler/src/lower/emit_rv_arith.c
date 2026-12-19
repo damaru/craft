@@ -144,9 +144,13 @@ bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     case BIN_NE: {
         static const char *const cop[] = { "<", "<=", ">", ">=", "==", "!=" };
         const char *ct = ctype_or(e, rt, "bool");
+        const char *cl = (t0 && (t0->kind == TY_REF || t0->kind == TY_MUT))
+                             ? em_fmt(e, "(*(%s))", l) : l;
+        const char *cr = (t1 && (t1->kind == TY_REF || t1->kind == TY_MUT))
+                             ? em_fmt(e, "(*(%s))", r) : r;
 
-        expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, l,
-                      cop[op - BIN_LT], r);
+        expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, cl,
+                      cop[op - BIN_LT], cr);
         break;
     }
     case BIN_LAND:

@@ -1,6 +1,7 @@
 /* M6c2 i12: memory and volatile intrinsic emitters. */
 
 #include "lower/emit_int.h"
+#include "lower/mono.h"
 
 #include <stdio.h>
 
@@ -255,4 +256,74 @@ void intrin_mem_get_unchecked_mut(Emit *e, const SirCall *c,
     /* Same address arithmetic as the shared form; mutability is in the
        result type, not in the emitted expression. */
     intrin_mem_get_unchecked(e, c, dst);
+}
+
+void intrin_mem_raw_ptr(Emit *e, const SirCall *c, const char *dst) {
+    const SirOperand *arg;
+    const char *ap;
+    const Type *vt, *pt, *elem;
+    const char *ct;
+    bool is_ptr_wrap = false;
+
+    if (!e || !e->cw || !c || !dst || lv_call_nargs(c) < 1) {
+        mem_fail(e);
+        return;
+    }
+    arg = lv_call_arg(c, 0);
+    vt = arg ? ty_prune(lv_operand_ty(arg)) : NULL;
+    if (!vt && arg && lv_operand_place(arg))
+        vt = ty_prune(emitx_place_type(e, lv_operand_place(arg)));
+    if (vt && e->mono)
+        vt = ty_prune(mono_ty(e->mono, vt));
+    ap = arg ? emit_operand_text(e, arg) : NULL;
+    if (!ap || !vt) {
+        mem_fail(e);
+        return;
+    }
+    if (vt->kind == TY_REF || vt->kind == TY_MUT) {
+        is_ptr_wrap = true;
+        pt = ty_prune(vt->elem);
+    } else {
+        pt = vt;
+    }
+    if (!pt) {
+        mem_fail(e);
+        return;
+    }
+    if (pt->kind == TY_ARRAY) {
+        elem = pt->elem;
+        ct = elem ? ctype_of(e->cw, elem) : NULL;
+        if (!ct) {
+            mem_fail(e);
+            return;
+        }
+        /* For a C array (value or pointer-to-array), decay to element pointer. */
+        em_printf(e, "%s = (%s *)((void *)%s%s);", dst, ct,
+                  is_ptr_wrap ? "" : "&", ap);
+        return;
+    }
+    if (pt->kind == TY_SLICE || pt->kind == TY_SLICE_MUT) {
+        elem = pt->elem;
+        ct = elem ? ctype_of(e->cw, elem) : NULL;
+        if (!ct) {
+            mem_fail(e);
+            return;
+        }
+        em_printf(e, "%s = (%s *)(%s%sptr);", dst, ct, ap,
+                  is_ptr_wrap ? "->" : ".");
+        return;
+    }
+    if (pt->kind == TY_STR) {
+        cw_include(e->cw, "stdint.h", true);
+        em_printf(e, "%s = (uint8_t *)(%s%sptr);", dst, ap,
+                  is_ptr_wrap ? "->" : ".");
+        return;
+    }
+    /* Fallback: place of T yields &T cast to pointer type. */
+    ct = ctype_of(e->cw, pt);
+    if (!ct) {
+        mem_fail(e);
+        return;
+    }
+    em_printf(e, "%s = (%s *)(%s%s);", dst, ct, is_ptr_wrap ? "" : "&", ap);
 }

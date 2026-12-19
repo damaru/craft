@@ -11,6 +11,7 @@
  * ========================================================================== */
 
 #include "lower/emit_int.h"
+#include "lower/closure.h"
 #include "lower/mono.h"
 
 #include <stdarg.h>
@@ -19,6 +20,7 @@
 
 #include "check/check.h"
 #include "sema/generics.h"
+#include "sema/reqs.h"
 
 /* ---- unit context ---- */
 
@@ -159,10 +161,71 @@ void emit_drop(Emit *e, Type *t, const char *place) {
             break;
         }
     }
-    /* The drop glue bodies are supplied by M6c2's glue emitter.  Until that
-       layer is present the statement has no C run-time effect; keeping the
-       place off the emitted text also keeps an otherwise unused local from
-       warning. */
+    /* Resolve user Drop(T) satisfaction (Q77 / §9.8) and call its bound
+       function with a mutable borrow of the place. */
+    if (e->gen && ty && ty->kind == TY_ADT) {
+        ReqId rid = req_known(e->gen, PR_DROP);
+
+        if (rid) {
+            const Env *env = e->fn ? env_of(e->gen, e->fn) : gen_env(e->gen);
+            Resolution res;
+
+            if (!env)
+                env = gen_env(e->gen);
+            res = req_resolve(e->gen, env, rid, &ty, 1, RM_STRICT);
+            if (res.kind == RES_FOUND && res.sat) {
+                const Sat *sat = res.sat;
+                const Req *req = req_get(e->gen, rid);
+                const HirDef *bound = NULL;
+                int opi = req && req->nops ? 0 : -1;
+                uint32_t i;
+
+                for (i = 0; i < sat->nbinds; i++) {
+                    if (opi < 0 || (int)sat->binds[i].op == opi) {
+                        bound = (const HirDef *)sat->binds[i].fn;
+                        break;
+                    }
+                }
+                if (bound) {
+                    const char *cname = NULL;
+
+                    if (e->mono && lv_fn_needs_mono(bound)) {
+                        const Type *sta[16];
+                        uint32_t nsta = 0;
+
+                        for (i = 0; i < sat->gen.nparams && nsta < 16; i++) {
+                            const TyArg *ta;
+
+                            if (sat->gen.params[i].kind != GP_TYPE)
+                                continue;
+                            ta = subst_get(&res.sb, sat->def, i);
+                            if (!ta && sat->gen.owner && sat->gen.owner != sat->def)
+                                ta = subst_get(&res.sb, sat->gen.owner, i);
+                            if (ta && ta->k == TA_TYPE && ta->ty)
+                                sta[nsta++] = ta->ty;
+                            else {
+                                nsta = 0;
+                                break;
+                            }
+                        }
+                        {
+                            const Inst *in = mono_request(e->mono, bound, sta, nsta, NULL, 0);
+
+                            cname = in ? name_inst(e, in) : name_def(e, bound);
+                        }
+                    } else {
+                        cname = name_def(e, bound);
+                    }
+                    if (cname && cname[0]) {
+                        sumry_note_call(e, cname);
+                        cw_printf(e->cw, CW_FUNCS, "%s(&(%s));\n", cname, place);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    /* The remaining drop glue bodies are supplied by M6c2's glue emitter. */
     cw_printf(e->cw, CW_FUNCS, "(void)0; /* drop */\n");
 }
 
@@ -230,11 +293,163 @@ static bool emit_rv_box(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     return true;
 }
 
+static const char *closure_parent_cname(Emit *e) {
+    if (!e)
+        return "fn";
+    if (e->inst) {
+        const char *n = name_inst(e, e->inst);
+
+        if (n && n[0])
+            return n;
+    }
+    if (e->fn) {
+        const char *n = name_def(e, e->fn);
+
+        if (n && n[0])
+            return n;
+    }
+    return "fn";
+}
+
+const char *emit_closure_cname(Emit *e, const char *parent_cname, uint32_t ci) {
+    return em_fmt(e, "sc_cl_%s_c%u",
+                  (parent_cname && parent_cname[0]) ? parent_cname : "fn", ci);
+}
+
+const char *emit_closure_env_name(Emit *e, const char *parent_cname, uint32_t ci) {
+    return em_fmt(e, "sc_clenv_%s_c%u",
+                  (parent_cname && parent_cname[0]) ? parent_cname : "fn", ci);
+}
+
+uint32_t emit_closure_upvar_count(const SirBody *cb) {
+    uint32_t i, n = 0;
+
+    if (!cb || !cb->locals)
+        return 0;
+    for (i = 0; i < cb->nlocals; i++)
+        if (cb->locals[i].flags & LF_UPVAR)
+            n++;
+    return n;
+}
+
+bool emit_closure_needs_env_param(const SirBody *parent, uint32_t ci,
+                                  const SirBody *cb) {
+    uint32_t bi, si;
+
+    if (emit_closure_upvar_count(cb) > 0)
+        return true;
+    if (!parent || !parent->blocks)
+        return false;
+    for (bi = 0; bi < parent->nblocks; bi++) {
+        for (si = 0; si < parent->blocks[bi].nstmt; si++) {
+            const SirStmt *st = &parent->blocks[bi].stmt[si];
+            const Type *t;
+
+            if (st->kind != ST_ASSIGN || st->u.assign.rv.kind != RV_CLOSURE ||
+                st->u.assign.rv.closure != ci)
+                continue;
+            t = st->u.assign.rv.ty ? ty_prune(st->u.assign.rv.ty) : NULL;
+            if (t && (t->kind == TY_REF || t->kind == TY_MUT ||
+                      t->kind == TY_OWN || t->kind == TY_GC))
+                return true;
+        }
+    }
+    return false;
+}
+
+const char *emit_closure_ensure_env(Emit *e, const SirBody *cb,
+                                    const char *parent_cname, uint32_t ci) {
+    const char *ename;
+    uint32_t i, k = 0;
+
+    if (!e || !e->cw || !cb)
+        return NULL;
+    if (emit_closure_upvar_count(cb) == 0)
+        return NULL;
+    ename = emit_closure_env_name(e, parent_cname, ci);
+    if (!ename)
+        return NULL;
+    if (cw_once_shared(e->cw, ename)) {
+        Sb sb;
+
+        sb_init(&sb);
+        sb_printf(&sb, "typedef struct %s {\n", ename);
+        for (i = 0; i < cb->nlocals; i++) {
+            char fname[32];
+            const Type *ut;
+            const char *decl;
+
+            if (!(cb->locals[i].flags & LF_UPVAR))
+                continue;
+            ut = em_ty(e, cb->locals[i].ty);
+            snprintf(fname, sizeof fname, "f%u", k++);
+            decl = ut ? em_type_decl(e, ut, fname) : NULL;
+            if (decl)
+                sb_printf(&sb, "    %s;\n", decl);
+        }
+        if (k == 0)
+            sb_puts(&sb, "    uint8_t _empty;\n");
+        sb_printf(&sb, "} %s;\n", ename);
+        cw_printf(e->cw, CW_TYPES, "%s", sb_str(&sb));
+        sb_free(&sb);
+    }
+    return ename;
+}
+
 bool emit_rv_closure(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
-    (void)e;
-    (void)dst;
-    (void)rv;
-    /* Closure creation and call lowering belong to M6c2 (i24). */
+    const char *dname, *pcn, *cname;
+    const Type *ty;
+    uint32_t ci, i;
+    const SirBody *cb;
+
+    if (!e || !e->cw || !e->body || !dst || !rv)
+        return false;
+    ci = rv->closure;
+    if (ci >= e->body->nclosures || !e->body->closures ||
+        !e->body->closures[ci])
+        return false;
+    cb = e->body->closures[ci];
+    dname = emit_place_text(e, dst);
+    ty = em_ty(e, lv_rvalue_ty(rv));
+    pcn = closure_parent_cname(e);
+    cname = emit_closure_cname(e, pcn, ci);
+    if (!dname || !cname)
+        return false;
+    if (ty && ty->kind == TY_FN) {
+        em_printf(e, "%s = %s;", dname, cname);
+        return true;
+    }
+    if (ty && (ty->kind == TY_REF || ty->kind == TY_MUT) &&
+        ty->elem && ty->elem->kind == TY_FN) {
+        const char *cty = em_type_name(e, ty);
+        const char *ename = emit_closure_ensure_env(e, cb, pcn, ci);
+        char env_arg[64];
+
+        if (!cty)
+            return false;
+        if (ename && rv->n > 0) {
+            Sb sb;
+
+            sb_init(&sb);
+            sb_printf(&sb, "sc_clenv_%u = ((%s){ ", ci, ename);
+            for (i = 0; i < rv->n; i++) {
+                const char *op = emit_operand_text(e, &rv->ops[i]);
+
+                if (i)
+                    sb_puts(&sb, ", ");
+                sb_printf(&sb, ".f%u = %s", i, op ? op : "0");
+            }
+            sb_puts(&sb, " });");
+            em_printf(e, "%s", sb_str(&sb));
+            sb_free(&sb);
+            snprintf(env_arg, sizeof env_arg, "&sc_clenv_%u", ci);
+        } else {
+            snprintf(env_arg, sizeof env_arg, "(void *)0");
+        }
+        em_printf(e, "%s = ((%s){ .fn = %s, .env = %s });",
+                  dname, cty, cname, env_arg);
+        return true;
+    }
     return false;
 }
 
