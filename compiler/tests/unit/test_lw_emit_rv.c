@@ -11,20 +11,6 @@
 #include "sir/sir.h"
 #include "tyfix.h"
 
-/* ---- stubs for the sibling c34/c35 modules absent in a unit build ---- */
-
-RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *pt) {
-    (void)e;
-    (void)fn;
-    (void)pt;
-    return RSQ_NONE;
-}
-const char *emit_fn_attrs(Emit *e, const struct HirDef *fn) {
-    (void)e;
-    (void)fn;
-    return "";
-}
-
 static char *render(Cw *w) {
     char *buf = NULL;
     size_t len = 0;
@@ -374,9 +360,9 @@ int main(void) {
     CHECK(strstr(out, "sc_H4castGP3i32P2i8E(tmp_1, sc_H4file,") != NULL);
     CHECK(strstr(out, "((uint32_t)(tmp_1))") != NULL);
     CHECK(strstr(out, "sc_H3f2iGP3i32P3f64E(tmp_7, sc_H4file,") != NULL);
-    CHECK(strstr(out, "((int32_t *)(tmp_5))") != NULL);
-    CHECK(strstr(out, "tmp_10 = ((int32_t *)(&(tmp_1)));") != NULL);
-    CHECK(strstr(out, "tmp_10 = ((int32_t *)(tmp_11));") != NULL);
+    CHECK(strstr(out, "((const int32_t *)(tmp_5))") != NULL);
+    CHECK(strstr(out, "tmp_10 = ((const int32_t *)(&(tmp_1)));") != NULL);
+    CHECK(strstr(out, "tmp_10 = ((const int32_t *)(tmp_11));") != NULL);
     CHECK(strstr(out, "{ .x = ((int32_t)1), .y = ((int32_t)2) }") != NULL);
     CHECK(strstr(out, ".tag = (uint8_t)0, .payload = { .Some = ((int32_t)7) }") != NULL);
     CHECK(strstr(out, "{ .a = { ((int32_t)1), ((int32_t)2) } }") != NULL);

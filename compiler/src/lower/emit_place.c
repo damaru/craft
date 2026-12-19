@@ -292,7 +292,7 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
             if (b.ptr)
                 pb_resolve(&b);
             if (src && src->kind == TY_REF && em_interior_mut(e, src->elem)) {
-                const char *ct = ctype_of(e->cw, src->elem);
+                const char *ct = em_type_name(e, src->elem);
 
                 if (ct)
                     b.s = em_fmt(e, "((%s *)(%s))", ct, b.s);

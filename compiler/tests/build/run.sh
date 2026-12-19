@@ -148,5 +148,21 @@ else
     fi
 fi
 
+# --- case directories with their own driver ---------------------------
+# A tests/build/NAME/ directory may carry a run.sh of its own (fp_relax, the
+# staleness skeleton).  It is run here with the same safec binary and must
+# exit 0; its output is kept for the failure line.
+for drv in "$HERE"/*/run.sh; do
+    [ -f "$drv" ] || continue
+    dname=$(basename "$(dirname "$drv")")
+    sc_run "$TMP/drv.out" "$TMP/drv.err" sh "$drv"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        ok
+    else
+        bad "dir $dname" "exit $rc: $(tr '\n' ' ' <"$TMP/drv.out") $(tr '\n' ' ' <"$TMP/drv.err")"
+    fi
+done
+
 printf 'build: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

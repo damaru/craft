@@ -11,20 +11,6 @@
 #include "sir/intrin.h"
 #include "tyfix.h"
 
-/* ---- stubs for the sibling c34/c35 modules absent in a unit build ---- */
-
-RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *pt) {
-    (void)e;
-    (void)fn;
-    (void)pt;
-    return RSQ_NONE;
-}
-const char *emit_fn_attrs(Emit *e, const struct HirDef *fn) {
-    (void)e;
-    (void)fn;
-    return "";
-}
-
 static char *render(Cw *w) {
     char *buf = NULL;
     size_t len = 0;

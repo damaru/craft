@@ -177,7 +177,7 @@ static bool emit_rv_discr(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         return false;
     rt = em_ty(e, lv_rvalue_ty(rv));
     sty = emit_place_type(e, p);
-    ct = rt ? ctype_of(e->cw, rt) : NULL;
+    ct = rt ? em_type_name(e, rt) : NULL;
     pex = emit_place_text(e, p);
     dname = emit_place_text(e, dst);
     if (!ct || !pex || !dname)
@@ -203,7 +203,7 @@ static bool emit_rv_box(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     if (!rt || rt->kind != TY_OWN || !rt->elem)
         return false;
     pointee = rt->elem;
-    ct = ctype_of(e->cw, rt);
+    ct = em_type_name(e, rt);
     if (!ct)
         return false;
     dname = emit_place_text(e, dst);

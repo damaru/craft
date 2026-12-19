@@ -33,7 +33,7 @@ const char *emit_enum_tag_ctype(Emit *e, const Type *enum_ty) {
     uint32_t nv;
 
     if (under) {
-        const char *ct = ctype_of(e->cw, under);
+        const char *ct = em_type_name(e, under);
 
         if (ct)
             return ct;
@@ -106,7 +106,7 @@ bool emit_rv_aggr(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     rt = em_ty(e, lv_rvalue_ty(rv));
     if (!rt)
         return false;
-    ct = ctype_of(e->cw, rt);
+    ct = em_type_name(e, rt);
     if (!ct)
         return false;
     n = lv_rvalue_nops(rv);

@@ -16,7 +16,7 @@ static const char *ctype_or(Emit *e, const Type *t, const char *fallback) {
 
     if (!t)
         return fallback;
-    ct = ctype_of(e->cw, t);
+    ct = em_type_name(e, t);
     return ct ? ct : fallback;
 }
 

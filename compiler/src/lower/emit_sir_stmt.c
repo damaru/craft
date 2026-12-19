@@ -42,7 +42,8 @@ const char *emitx_local(Emit *e, uint32_t id) {
     if (!e || !e->body || id == SIR_NONE)
         return "0";
     ld = lv_body_local(e->body, id);
-    n = name_local(e, ld, id);
+    (void)ld;
+    n = emit_local_cname(e, id);
     if (n && *n)
         return n;
     if (id == 0)
@@ -62,17 +63,7 @@ const char *emitx_block(Emit *e, SirBlock b) {
 }
 
 const char *emitx_type(Emit *e, const Type *t) {
-    if (!e || !t)
-        return NULL;
-    if (e->mono)
-        t = mono_ty(e->mono, t);
-    if (!t)
-        return NULL;
-    if (t->kind == TY_VEC || t->kind == TY_MASK)
-        return emit_vec_type(e, t);
-    if (e->cw)
-        return ctype_of(e->cw, t);
-    return NULL;
+    return em_type_name(e, t);
 }
 
 static const TyHost *host_of(Emit *e) {
@@ -440,7 +431,7 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
             }
         }
         if (t && t->kind == TY_PRIM && t->prim == P_BOOL) {
-            (void)ctype_of(w, t);
+            (void)em_type_name(e, t);
             return bits ? "true" : "false";
         }
         if (t && t->kind == TY_PRIM) {
@@ -467,7 +458,7 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
     }
     case CV_BOOL:
         if (w && t)
-            (void)ctype_of(w, t);
+            (void)em_type_name(e, t);
         return k->as.b ? "true" : "false";
     case CV_CHAR:
         return w ? cint_lit(w, IK_CHAR, k->as.ch, false) : "0";

@@ -21,10 +21,18 @@
 /* ---- local names ---- */
 
 const char *emit_local_cname(Emit *e, uint32_t idx) {
-    const SirLocalDecl *d = e->body ? lv_body_local(e->body, idx) : NULL;
+    const SirLocalDecl *d;
 
+    if (!e)
+        return "";
+    d = e->body ? lv_body_local(e->body, idx) : NULL;
     if (!d)
         return em_fmt(e, "l_%u", idx);
+    if (e->local_name && idx < e->nlocal_name) {
+        if (!e->local_name[idx])
+            e->local_name[idx] = name_local(e, d, idx);
+        return e->local_name[idx] ? e->local_name[idx] : "";
+    }
     return name_local(e, d, idx);
 }
 
@@ -72,6 +80,19 @@ static void scan_operand(Emit *e, const SirOperand *o) {
         return;
     if (lv_operand_kind(o) == SO_COPY || lv_operand_kind(o) == SO_MOVE)
         scan_place(e, lv_operand_place(o), false);
+}
+
+/* A Held literal lowers to an empty record assignment only to carry no
+   storage; a local of that type would otherwise trip -Wunused-but-set. */
+static bool is_held_adt(Emit *e, const Type *t) {
+    const TyCtx *tc;
+    const TyHost *h;
+
+    if (!e || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    tc = e->tctx ? e->tctx : (e->tc ? e->tc : NULL);
+    h = tc ? tyctx_host(tc) : NULL;
+    return h && h->flags && (h->flags(h->self, t->decl, NULL) & ADF_HELD) != 0;
 }
 
 static void scan_rv(Emit *e, const SirRvalue *rv) {
@@ -247,7 +268,7 @@ static const char *ret_spelling(Emit *e, const SirBody *b) {
 
     if (!ret || em_is_void(ret))
         return "void";
-    ct = ctype_of(e->cw, ret);
+    ct = em_type_name(e, ret);
     return ct ? ct : "void";
 }
 
@@ -260,12 +281,12 @@ static const char *param_decl(Emit *e, const HirDef *fn, uint32_t idx,
 
     *hoist = false;
     if (pt && q == RSQ_RESTRICT && pt->kind == TY_MUT && pt->elem) {
-        decl = ctype_of_decl(e->cw, pt->elem, em_fmt(e, "*restrict %s", name));
+        decl = em_type_decl(e, pt->elem, em_fmt(e, "*restrict %s", name));
         if (decl)
             return decl;
     }
     if (pt && q == RSQ_CONST_RESTRICT && pt->kind == TY_REF && pt->elem) {
-        decl = ctype_of_decl(e->cw, pt->elem, em_fmt(e, "const *restrict %s", name));
+        decl = em_type_decl(e, pt->elem, em_fmt(e, "const *restrict %s", name));
         if (decl)
             return decl;
     }
@@ -274,7 +295,7 @@ static const char *param_decl(Emit *e, const HirDef *fn, uint32_t idx,
         pt->elem) {
         *hoist = true;
     }
-    decl = ctype_of_decl(e->cw, pt, name);
+    decl = em_type_decl(e, pt, name);
     if (decl)
         return decl;
     return em_fmt(e, "void *%s", name);
@@ -338,7 +359,7 @@ void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b,
 
 static bool slice_like_hoist(Emit *e, uint32_t idx, const Type *pt) {
     const char *hname = e->hoist_name[idx];
-    const char *elem_ct = pt && pt->elem ? ctype_of(e->cw, pt->elem) : NULL;
+    const char *elem_ct = pt && pt->elem ? em_type_name(e, pt->elem) : NULL;
     const char *name = emit_local_cname(e, idx);
 
     if (!hname || !pt)
@@ -363,12 +384,18 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
     e->body = b;
     e->fn = fn;
     emit_fn_analyze(e, b);
+    nlocals = lv_body_nlocals(b);
+    nargs = lv_body_nargs(b);
+    e->nlocal_name = nlocals;
+    e->local_name = nlocals ? arena_alloc(e->a ? e->a : cw_arena(e->cw),
+                                          (size_t)nlocals * sizeof *e->local_name)
+                            : NULL;
+    if (e->local_name)
+        memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
     sig = fn_signature(e, fn, b, cname, is_static);
     cw_printf(e->cw, CW_FUNCS, "%s\n{\n", sig);
     e->indent = 1;
     e->ntmp = 0;
-    nlocals = lv_body_nlocals(b);
-    nargs = lv_body_nargs(b);
     for (i = 0; i < nlocals; i++) {
         const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));
         const char *name, *decl;
@@ -378,7 +405,7 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
         if (!t || em_is_void(t))
             continue;
         name = emit_local_cname(e, i);
-        decl = ctype_of_decl(e->cw, t, name);
+        decl = em_type_decl(e, t, name);
         if (!decl)
             continue;
         em_printf(e, "%s%s = {0};", e->fn_volatile ? "volatile " : "", decl);
@@ -396,7 +423,7 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
 
         if (!t || em_is_void(t))
             continue;
-        if (emit_fn_local_used(e, i))
+        if (emit_fn_local_used(e, i) && !is_held_adt(e, t))
             continue;
         em_printf(e, "(void)%s;", emit_local_cname(e, i));
     }
@@ -417,6 +444,8 @@ void emit_fn_end(Emit *e) {
     e->nhoist = 0;
     e->param_hoist = NULL;
     e->hoist_name = NULL;
+    e->local_name = NULL;
+    e->nlocal_name = 0;
     e->fn_volatile = false;
     e->org = NULL;
 }

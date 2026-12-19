@@ -27,7 +27,7 @@ bool emit_rv_unop(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     switch (op) {
     case UN_NEG:
         if (em_is_float(t0) || em_is_float(rt)) {
-            const char *ct = ctype_of(e->cw, rt ? rt : t0);
+            const char *ct = em_type_name(e, rt ? rt : t0);
 
             expr = em_fmt(e, "(-(%s))", x);
             if (ct)
@@ -40,14 +40,14 @@ bool emit_rv_unop(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
             if (ik != IK_COUNT) {
                 expr = chelp_neg(e->cw, ik, x);
             } else {
-                const char *ct = rt ? ctype_of(e->cw, rt) : NULL;
+                const char *ct = rt ? em_type_name(e, rt) : NULL;
 
                 expr = em_fmt(e, "((%s)(-(%s)))", ct ? ct : "int", x);
             }
         }
         break;
     case UN_NOT: {
-        const char *ct = rt ? ctype_of(e->cw, rt) : NULL;
+        const char *ct = rt ? em_type_name(e, rt) : NULL;
 
         expr = em_fmt(e, "((%s)(!(%s)))", ct ? ct : "bool", x);
         break;
@@ -60,7 +60,7 @@ bool emit_rv_unop(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         if (ik != IK_COUNT) {
             expr = chelp_not(e->cw, ik, x);
         } else {
-            const char *ct = rt ? ctype_of(e->cw, rt) : NULL;
+            const char *ct = rt ? em_type_name(e, rt) : NULL;
 
             expr = em_fmt(e, "((%s)(~(%s)))", ct ? ct : "int", x);
         }
