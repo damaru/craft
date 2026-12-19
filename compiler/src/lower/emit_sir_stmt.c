@@ -602,11 +602,17 @@ bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     if (!e || !rv)
         return false;
     k = lv_rvalue_kind(rv);
+    if (k == RV_BINARY || k == RV_UNARY) {
+        const Type *rt = lv_rvalue_ty(rv);
+
+        if (rt && e->mono)
+            rt = mono_ty(e->mono, rt);
+        if (rt && (rt->kind == TY_VEC || rt->kind == TY_MASK))
+            return emit_vec_op(e, dst, rv);
+        return k == RV_BINARY ? emit_rv_arith(e, dst, rv)
+                              : emit_rv_unop(e, dst, rv);
+    }
     switch (k) {
-    case RV_BINARY:
-        return emit_rv_arith(e, dst, rv);
-    case RV_UNARY:
-        return emit_rv_unop(e, dst, rv);
     case RV_CAST:
         return emit_rv_cast(e, dst, rv);
     case RV_REF:
