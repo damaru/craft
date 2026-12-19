@@ -71,7 +71,7 @@ else
 fi
 
 if [ -f "$TMP/build/closure.c" ]; then
-    if grep -q 'typedef struct { int32_t (\*fn)(int32_t); void \*env; }' \
+    if grep -q 'typedef struct { int32_t (\*fn)(void \*, int32_t); void \*env; }' \
         "$TMP/build/closure.c"; then
         pass "ref closure is emitted as the two-pointer { fn_ptr, env_ptr } struct"
     else

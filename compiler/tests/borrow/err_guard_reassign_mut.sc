@@ -1,7 +1,8 @@
 // q: Q155 Q124
 // While the exclusive borrow derived from `^g` is live, the guard `g` cannot
 // be reassigned: the write is E001.
-// expect: E001 line 24 col 5
+// expect: E001 line 25 col 5
+// expect: E001 line 25 col 5
 pragma(no_copy)
 struct Guard(T: type) { inner: T }
 
