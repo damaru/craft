@@ -19,4 +19,11 @@ typedef enum {
 RestrictQual restrict_param(Emit *e, const struct HirDef *fn, const Type *param_ty);
 bool ty_is_freeze(Emit *e, const Type *t);
 
+/* Q201 slice prologue text: "T *restrict p<idx> = <param>.ptr;" for a
+   hoisted parameter, NULL when the parameter takes no hoist. */
+const char *restrict_qual(RestrictQual q);
+const char *restrict_prologue_decl(Emit *e, const struct HirDef *fn,
+                                   const Type *param_ty, const char *param_cname,
+                                   uint32_t idx);
+
 #endif

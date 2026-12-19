@@ -1,0 +1,407 @@
+#include "lower/emit_int.h"
+#include "lower/mono.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "base/codes.h"
+#include "base/intern.h"
+#include "base/strbuf.h"
+#include "lower/cconst.h"
+#include "sema/hir.h"
+#include "syntax/ast.h"
+
+/* c27: call lowering.  Direct SafeC calls (generic instances through
+   mono_request), indirect function pointers, foreign calls with variadics
+   and their C prototypes, pub imports as extern prototypes, and intrinsic
+   calls for the core rows this stage owns.  Summary notes are fed here and
+   in reqcall.c. */
+
+static const char *sym_text(Emit *e, Sym s) {
+    const TyCtx *tc = NULL;
+    const char *t;
+
+    if (!s)
+        return "";
+    if (e) {
+        if (e->tctx)
+            tc = e->tctx;
+        else if (e->sema_tc && e->sema_tc->tctx)
+            tc = e->sema_tc->tctx;
+        else if (e->cw)
+            tc = cw_tyctx(e->cw);
+    }
+    t = tc ? tyctx_sym_str(tc, s) : intern_str_any(s);
+    return t ? t : "";
+}
+
+static bool foreign_def(const HirDef *d) {
+    if (!d)
+        return false;
+    if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
+        return true;
+    if ((d->flags & DF_CINCLUDE) != 0)
+        return true;
+    if ((d->flags & DF_FOREIGN) != 0)
+        return true;
+    if (d->kind == DK_FN && !lv_fn_body(d) && (d->flags & DF_UNSAFE))
+        return true;
+    return false;
+}
+
+static const char *foreign_cname(Emit *e, const HirDef *def) {
+    const char *n = lv_def_cname(def);
+
+    if (n && *n)
+        return n;
+    n = sym_text(e, def ? def->name : 0);
+    return n;
+}
+
+static bool sig_variadic(const HirDef *def) {
+    const Type *ft;
+
+    if (!def)
+        return false;
+    if (def->ast && def->ast->kind == NK_FN &&
+        (def->ast->flags & NF_VARIADIC) != 0)
+        return true;
+    ft = lv_def_type(def);
+    return ft && ft->kind == TY_FN && (ft->aux & FN_VARIADIC) != 0;
+}
+
+static bool emit_proto(Emit *e, const HirDef *def, const char *name,
+                       const char *storage, bool from_type) {
+    Cw *w = e ? e->cw : NULL;
+    Sb sb;
+    const Type *ft = NULL, *rt = NULL;
+    const HirDef *const *ps = NULL;
+    const Type *const *tys = NULL;
+    const char *rs;
+    uint32_t i, np = 0;
+    bool variadic;
+    char key[256];
+
+    (void)from_type;
+    if (!w || !def || !name || !*name)
+        return false;
+    snprintf(key, sizeof key, "proto:%s", name);
+    if (!cw_once_shared(w, key))
+        return true;
+    variadic = sig_variadic(def);
+    ft = lv_def_type(def);
+    if (ft && ft->kind == TY_FN) {
+        rt = ft->elem;
+        tys = ft->kids;
+        np = ft->n;
+    } else {
+        rt = lv_fn_result(def);
+        ps = lv_fn_params(def, &np);
+    }
+    sb_init(&sb);
+    rs = emitx_type(e, rt);
+    sb_printf(&sb, "%s%s %s(", storage ? storage : "", rs ? rs : "void", name);
+    for (i = 0; i < np; i++) {
+        const Type *pt = tys ? tys[i] : (ps ? lv_def_type(ps[i]) : NULL);
+        const char *ps_str = emitx_type(e, pt);
+
+        if (i)
+            sb_puts(&sb, ", ");
+        sb_puts(&sb, ps_str ? ps_str : "void");
+    }
+    if (variadic)
+        sb_puts(&sb, np ? ", ..." : "...");
+    else if (np == 0)
+        sb_puts(&sb, "void");
+    sb_puts(&sb, ");\n");
+    cw_printf(w, CW_FOREIGN, "%s", sb_str(&sb));
+    sb_free(&sb);
+    return true;
+}
+
+bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def) {
+    const char *name;
+    (void)t;
+    if (!e || !def)
+        return false;
+    name = foreign_cname(e, def);
+    if (!name || !*name)
+        return false;
+    if (def->flags & DF_CINCLUDE)
+        return true;
+    if (emit_is_c99_name(e, name))
+        return true;
+    if (def->unit && def->unit->provided && !lv_unit_has_runtime_defs(def->unit))
+        return true;
+    if (lv_fn_body(def) != NULL)
+        return true;
+    return emit_proto(e, def, name, "extern ", false);
+}
+
+bool emit_pub_import_proto(Emit *e, const HirDef *def) {
+    const char *name;
+
+    if (!e || !def)
+        return false;
+    if (def->unit == e->hu || !(def->flags & DF_PUB) || lv_fn_needs_mono(def))
+        return false;
+    if (foreign_def(def))
+        return false;
+    name = name_def(e, def);
+    if (!name || !*name)
+        return false;
+    return emit_proto(e, def, name, "extern ", false);
+}
+
+static void append_args(Emit *e, const SirTerm *t, Sb *out) {
+    uint32_t i, n = lv_term_call_nargs(t);
+
+    for (i = 0; i < n; i++) {
+        const SirOperand *a = lv_term_call_arg(t, i);
+        const char *s;
+
+        if (i)
+            sb_puts(out, ", ");
+        s = emitx_operand(e, a);
+        sb_puts(out, s ? s : "0");
+    }
+}
+
+static void emit_call_result(Emit *e, const SirTerm *t, const char *expr) {
+    const SirPlace *dst = lv_term_call_dest(t);
+    const struct SirSig *sig = lv_call_sig(t);
+    const Type *rt = sig ? sig->ret : NULL;
+    bool is_void = false;
+
+    if (e->mono && rt)
+        rt = mono_ty(e->mono, rt);
+    if (rt && rt->kind == TY_PRIM && rt->prim == P_VOID)
+        is_void = true;
+    if (!is_void && emitx_place_present(dst)) {
+        const char *dp = emitx_place(e, dst);
+
+        cw_printf(e->cw, CW_FUNCS, "%s = %s;\n", dp ? dp : "0", expr);
+    } else {
+        cw_printf(e->cw, CW_FUNCS, "(void)(%s);\n", expr);
+    }
+}
+
+static bool call_direct_common(Emit *e, const SirTerm *t, const char *name,
+                               bool note_foreign) {
+    Sb call;
+    char *text;
+    bool ok;
+
+    if (!e || !e->cw || !t || !name)
+        return false;
+    sb_init(&call);
+    sb_puts(&call, name);
+    sb_putc(&call, '(');
+    append_args(e, t, &call);
+    sb_putc(&call, ')');
+    text = e->a ? arena_strndup(e->a, sb_str(&call), call.n)
+                : NULL;
+    if (!text) {
+        sb_free(&call);
+        return false;
+    }
+    sb_free(&call);
+    emit_call_result(e, t, text);
+    if (note_foreign)
+        sumry_note_foreign(e, name);
+    else
+        sumry_note_call(e, name);
+    ok = true;
+    return ok;
+}
+
+bool emit_call_direct(Emit *e, const SirTerm *t) {
+    const SirCallee *cal = lv_call_callee(t);
+    const HirDef *def = lv_callee_def(cal);
+    const char *name;
+
+    if (!e || !e->cw || !t || !def)
+        return false;
+    if (foreign_def(def))
+        return emit_call_foreign(e, t);
+    if (def->kind == DK_REQ_OP) {
+        const char *res = e->mono ? mono_reqcall(e->mono, e, (const SirCall *)t)
+                                  : NULL;
+
+        if (!res)
+            return false;
+        if (res[0] == '\0')
+            return true;                /* mono_reqcall already emitted it */
+        emit_call_result(e, t, res);
+        return true;
+    }
+    if (e->mono && (lv_fn_needs_mono(def) || lv_call_ntargs(t) > 0)) {
+        uint32_t n = lv_call_ntargs(t), i;
+        const Type **ta = NULL;
+        const Inst *in;
+
+        if (n) {
+            ta = e->a ? arena_alloc(e->a, n * sizeof *ta) : NULL;
+            if (!ta)
+                return false;
+            for (i = 0; i < n; i++)
+                ta[i] = lv_call_targ(t, i);
+        }
+        in = mono_request(e->mono, def, ta, n, NULL, 0);
+        name = in ? name_inst(e, in) : name_def(e, def);
+    } else {
+        name = name_def(e, def);
+    }
+    if (!name || !*name)
+        return false;
+    if (def->unit != e->hu && (def->flags & DF_PUB))
+        (void)emit_pub_import_proto(e, def);
+    return call_direct_common(e, t, name, false);
+}
+
+bool emit_call_indirect(Emit *e, const SirTerm *t) {
+    const SirOperand *fnval = lv_call_fnval(t);
+    const char *fe;
+    Sb call;
+    char *text;
+    const Type *ft;
+
+    if (!e || !e->cw || !t || !fnval)
+        return false;
+    ft = lv_operand_ty(fnval);
+    if (ft && e->mono)
+        ft = mono_ty(e->mono, ft);
+    if (ft && (ft->kind == TY_REF || ft->kind == TY_MUT ||
+               ft->kind == TY_OWN || ft->kind == TY_GC) &&
+        ft->elem && ft->elem->kind == TY_FN) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: closure call is lowered by the closure emitter */\n");
+        return false;
+    }
+    fe = emitx_operand(e, fnval);
+    sb_init(&call);
+    sb_putc(&call, '(');
+    sb_puts(&call, fe ? fe : "0");
+    sb_putc(&call, ')');
+    sb_putc(&call, '(');
+    append_args(e, t, &call);
+    sb_putc(&call, ')');
+    text = e->a ? arena_strndup(e->a, sb_str(&call), call.n) : NULL;
+    sb_free(&call);
+    if (!text)
+        return false;
+    emit_call_result(e, t, text);
+    return true;
+}
+
+bool emit_call_foreign(Emit *e, const SirTerm *t) {
+    const SirCallee *cal = lv_call_callee(t);
+    const HirDef *def = lv_callee_def(cal);
+    const char *name;
+
+    if (!e || !e->cw || !t || !def)
+        return false;
+    name = foreign_cname(e, def);
+    if (!name || !*name)
+        return false;
+    if (!emit_foreign_proto(e, t, def))
+        return false;
+    return call_direct_common(e, t, name, true);
+}
+
+bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
+    uint16_t id;
+
+    if (!e || !e->cw || !t)
+        return false;
+    id = lv_call_intrinsic(t);
+    switch (id) {
+    case IN_UNREACHABLE:
+        emitx_trap_unreachable(e, lv_origin_pos(lv_term_origin(t)));
+        return true;
+    case IN_TRAP:
+        if (lv_term_call_nargs(t) > 0)
+            emitx_trap_explicit(e, lv_origin_pos(lv_term_origin(t)),
+                                lv_term_call_arg(t, 0));
+        else
+            emitx_trap_unreachable(e, lv_origin_pos(lv_term_origin(t)));
+        return true;
+    case IN_FREE: {
+        const char *ex = lv_term_call_nargs(t) > 0
+                             ? emitx_operand(e, lv_term_call_arg(t, 0)) : "0";
+
+        cw_include(e->cw, "stdlib.h", true);
+        cw_printf(e->cw, CW_FUNCS, "free((void *)%s);\n", ex ? ex : "0");
+        return true;
+    }
+    case IN_DROP: {
+        if (lv_term_call_nargs(t) > 0) {
+            const SirOperand *a = lv_term_call_arg(t, 0);
+            const Type *ty = lv_operand_ty(a);
+            const char *ex;
+
+            if (!ty && lv_operand_place(a))
+                ty = emitx_place_type(e, lv_operand_place(a));
+            ex = emitx_operand(e, a);
+            if (ty && emitx_place_present(lv_operand_place(a))) {
+                emit_drop(e, (Type *)ty, ex ? ex : "0");
+                return true;
+            }
+        }
+        return true;
+    }
+    default:
+        cw_printf(e->cw, CW_FUNCS,
+                  "/* E600-slice: SIR intrinsic %u not lowered here */\n",
+                  (unsigned)id);
+        return false;
+    }
+}
+
+bool emit_term_call(Emit *e, const SirTerm *t) {
+    const SirCallee *cal;
+    uint8_t kind;
+    bool diverging;
+    bool ok;
+    SirBlock target;
+
+    if (!e || !e->cw || !t)
+        return false;
+    cw_line(e->cw, CW_FUNCS, lv_origin_pos(lv_term_origin(t)));
+    cal = lv_term_call_callee(t);
+    kind = lv_callee_kind(cal);
+    if (kind == CL_FN) {
+        const HirDef *def = lv_callee_def(cal);
+
+        if (def && foreign_def(def))
+            ok = emit_call_foreign(e, t);
+        else
+            ok = emit_call_direct(e, t);
+    } else if (kind == CL_INDIRECT) {
+        ok = emit_call_indirect(e, t);
+    } else if (kind == CL_INTRINSIC) {
+        ok = emit_call_intrinsic(e, t);
+    } else {
+        ok = false;
+    }
+    if (!ok)
+        return false;
+    target = lv_term_call_target(t);
+    diverging = target == SIR_NONE || lv_callee_diverges(cal);
+    if (!diverging && target != SIR_NONE) {
+        const char *lbl = emitx_block(e, target);
+
+        cw_printf(e->cw, CW_FUNCS, "goto %s;\n", lbl ? lbl : "sc_bb0");
+    } else if (diverging) {
+        uint16_t iid = kind == CL_INTRINSIC ? lv_call_intrinsic(t) : 0;
+
+        if (kind == CL_INTRINSIC &&
+            (iid == IN_TRAP || iid == IN_UNREACHABLE || iid == IN_LONGJMP))
+            return true;
+        emitx_trap_unreachable(e, lv_origin_pos(lv_term_origin(t)));
+    }
+    return true;
+}
+
+/* A local helper used by emit_call_direct for the requirement call result
+   expression: emit it as an assignment to dest when one is present. */

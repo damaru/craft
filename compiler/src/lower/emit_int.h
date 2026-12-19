@@ -1,15 +1,18 @@
 #ifndef SC_LOWER_EMIT_INT_H
 #define SC_LOWER_EMIT_INT_H
 
-/* Internal convention shared by the M6c1 SIR emitters (c10..c40).
-   The public entry points live in lower/emit.h; this private header defines
-   the unit-level Emit state and the small helper API the modules share. */
+/* Private state shared by the M6c1 SIR emitters (c10..c40).  The public
+   per-kind entry points stay in lower/emit.h and lower/restrict.h; this
+   header defines the one Emit layout and the helpers the per-kind files
+   share.  It is included only by the lower emitter sources. */
 
 #include "base.h"
 #include "base/arena.h"
 #include "base/diag.h"
 #include "base/intern.h"
 #include "base/srcmap.h"
+#include "driver/ccdrv.h"
+#include "driver/sumry.h"
 #include "lower/cconst.h"
 #include "lower/chelp.h"
 #include "lower/cint.h"
@@ -17,46 +20,91 @@
 #include "lower/ctype.h"
 #include "lower/cwriter.h"
 #include "lower/emit.h"
+#include "lower/intrin.h"
 #include "lower/layout.h"
 #include "lower/lower.h"
 #include "lower/mangle.h"
 #include "lower/names.h"
 #include "lower/restrict.h"
 #include "lower/view.h"
+#include "sema/tc.h"
 #include "sema/tcfg.h"
 #include "sema/types.h"
 #include "sir/intrin.h"
+#include "sir/sir.h"
+#include "sir/tyview.h"
 
-/* One unit's emitter state.  `cw` is the writer receiving output; a relaxed
-   unit (Q203) has a second writer in `strict_cw` (also `cw_strict`), which
-   the unit emitter swaps in for that pass.  The c10 type/name helpers use the
-   field names first listed below; the c17..c35 per-kind emitters use the
-   aliases documented under "aliases".
+struct GenCtx;
+
+typedef struct EmitNote {
+    const char *kind;
+    const char *symbol;
+    const char *name;
+    const char *value;
+} EmitNote;
+
+/* One unit's emitter state.  `cw` is the active writer: normally `cw_main`,
+   or `strict_cw` while emitting a relaxed unit's generic instances (Q203).
+   `o`/`opts` carry the lower options, `tc` is the TyCtx used by the c10/c17
+   helpers, and `tc`'s richer sibling is `tctx` (TyCtx) while `sema_tc` is the
+   type-checker query handle; the c26..c35 files use `sema_tc`/`tctx`.
    `org` is the origin of the statement or terminator whose expression is
-   being rendered: the statement emitters (c28) and terminator emitters
-   (c26) set it before calling a rvalue or call emitter, so a run-time check
-   can report the source position of its site.
-   The per-function arrays (local_used, label_used, param_hoist) are filled
-   by emit_fn_analyze/emit_fn_begin and are valid until emit_fn_end. */
+   being rendered.  Local/parameter analysis arrays are filled by
+   emit_fn_analyze/emit_fn_begin and valid until emit_fn_end. */
 struct Emit {
-    /* c10 naming/type helpers */
-    Cw *cw;                      /* current writer */
-    Cw *strict_cw;               /* Q203 strict writer, NULL when strict */
-    TyCtx *tc;                   /* type context for host queries */
-    const SirUnit *unit;         /* unit being emitted */
-    const SirBody *body;         /* body being emitted */
-    const struct HirDef *fn;     /* definition of that body, or NULL */
-    const struct Inst *inst;     /* current instance, or NULL */
-    struct Mono *mono;           /* monomorphiser: em_ty applies substitution */
-    Arena *arena;                /* string arena */
-    Mangler *mg;                 /* mangler for item names */
-    NameSet *hdr;                /* header-declared names for escaping */
-    const LayoutModel *model;    /* target layout model */
-    const TargetCfg *cfg;        /* target configuration */
-    const struct LowerOpts *opts;
+    /* writers and contexts */
+    Cw *cw;
+    Cw *cw_main;
+    Cw *strict_cw;
+    Cw *cw_strict;               /* alias for strict_cw used by c17 */
+    TyCtx *tc;                   /* c10/c17 TyCtx */
+    TyCtx *tctx;                 /* c26 TyCtx */
+    Tc *sema_tc;                 /* c26 type-checker handle */
+    Sema *sema;                  /* in-process Sema, when present */
+    const LowerOpts *o;          /* options */
+    const LowerOpts *opts;
+    Diags *d;
 
-    /* names.c scratch for the current body: locals whose SafeC names collide
-       get a deterministic index suffix after the first binding. */
+    /* unit/body/instance */
+    const SirUnit *u;
+    const SirUnit *unit;
+    const HirUnit *hu;
+    const SirBody *body;
+    const struct HirDef *fn;
+    const struct Inst *inst;
+    const TyView *tv;
+    struct Mono *mono;
+    struct GenCtx *gen;
+    Mangler *mg;
+    NameSet *hdr;
+    const LayoutModel *model;
+    const TargetCfg *cfg;
+    const CcInfo *cc;
+    Summary *sum;
+    const CExport *exports;
+    size_t nexports;
+
+    /* arenas and statements */
+    Arena *a;
+    Arena *arena;
+    const SirOrigin *org;
+    SirBlock cur_block;
+    bool have_block;
+    bool line_directives;
+    bool test_mode;
+    bool bounds_checks;
+    bool restrict_off;           /* --restrict=off (Q201) */
+    const char *display_path;
+    bool failed;
+    int errors;
+    uint32_t ntmp;               /* c17 per-function temporary counter */
+    uint32_t ntemp;              /* c26 per-unit temporary counter */
+    EmitNote *notes;
+    size_t nnotes, capnotes;
+    unsigned indent;
+    bool fn_volatile;            /* the function calls setjmp: locals volatile */
+
+    /* names.c scratch for the current body */
     const void *name_body;
     struct {
         Sym sym;
@@ -64,25 +112,14 @@ struct Emit {
     } *name_loc;
     uint32_t nname_loc, capname_loc;
 
-    Arena *a;                    /* string arena; the writer's arena when set */
-    Cw *cw_main;                 /* the unit's own writer */
-    Cw *cw_strict;               /* Q203 strict writer, NULL when strict */
-    const LowerOpts *o;          /* options, target configuration */
-    Diags *d;                    /* diagnostics (E410 and friends) */
-    const SirUnit *u;            /* unit being emitted */
-    const TyView *tv;            /* body's TyView, or NULL */
-    const SirOrigin *org;        /* origin of the site being emitted */
-    unsigned indent;             /* indentation level of em_printf (4 spaces each) */
-    uint32_t ntmp;               /* per-function temporary counter */
     /* per-function analysis (c17) */
-    uint8_t *local_used;         /* 1 when the local is read somewhere */
+    uint8_t *local_used;
     uint32_t nlocal_used;
-    uint8_t *label_used;         /* 1 when a terminator targets the block */
+    uint8_t *label_used;
     uint32_t nlabel_used;
-    uint8_t *param_hoist;        /* 1 when restrict.h hoisted a slice pointer */
-    const char **hoist_name;     /* the hoisted pointer's C name */
+    uint8_t *param_hoist;
+    const char **hoist_name;
     uint32_t nhoist;
-    bool fn_volatile;            /* the function calls setjmp: locals volatile */
 };
 
 static inline Cw *emit_get_cw(Emit *e) { return e ? e->cw : NULL; }
@@ -96,26 +133,26 @@ static inline Arena *emit_get_arena(Emit *e) {
 
 /* ---- unit type spelling (c17/c19 helper) ---- */
 
-const Type *em_ty(const Emit *e, const Type *t);        /* mono_ty when mono set */
+const Type *em_ty(const Emit *e, const Type *t);
 
 /* ---- low-level output and shared text helpers (emit_operand.c) ---- */
 
-void em_printf(Emit *e, const char *fmt, ...);           /* one indented line in CW_FUNCS */
-char *em_fmt(Emit *e, const char *fmt, ...);             /* arena-owned formatted string */
-const char *em_file(Emit *e);                            /* C expr for the site's file name */
-void em_line_col(Emit *e, unsigned *line, unsigned *col);/* site line and column */
+void em_printf(Emit *e, const char *fmt, ...);
+char *em_fmt(Emit *e, const char *fmt, ...);
+const char *em_file(Emit *e);
+void em_line_col(Emit *e, unsigned *line, unsigned *col);
 
 /* Type classification helpers. */
-IntKind em_int_kind(const Type *t);     /* IK_COUNT when t is not an integer/char kind */
-bool em_is_int(const Type *t);          /* integer or char (uint32_t) */
+IntKind em_int_kind(const Type *t);
+bool em_is_int(const Type *t);
 bool em_is_bool(const Type *t);
 bool em_is_float(const Type *t);
 bool em_is_f32(const Type *t);
-bool em_is_ptr(const Type *t);          /* ptr/ref/mut/own/gc */
+bool em_is_ptr(const Type *t);
 bool em_is_void(const Type *t);
-bool em_is_aggregate(const Type *t);    /* needs the braced zero initialiser? (informational) */
+bool em_is_aggregate(const Type *t);
 bool em_interior_mut(Emit *e, const Type *t);
-bool em_is_plain_enum(Emit *e, const Type *t);   /* enum without payload storage */
+bool em_is_plain_enum(Emit *e, const Type *t);
 Type *em_enum_underlying(Emit *e, const Type *enum_ty);
 
 /* ---- places (emit_place.c) ---- */
@@ -124,7 +161,7 @@ const char *emit_place_text(Emit *e, const SirPlace *p);
 const Type *emit_place_type(Emit *e, const SirPlace *p);
 const char *emit_field_cname(Emit *e, const Type *adt, uint32_t idx);
 const char *emit_variant_cname(Emit *e, const Type *en, uint32_t idx);
-const char *emit_slice_ptr(Emit *e, const SirPlace *p);   /* pointer part of a slice place */
+const char *emit_slice_ptr(Emit *e, const SirPlace *p);
 
 /* ---- operands and constants (emit_operand.c) ---- */
 
@@ -138,17 +175,57 @@ void emit_fn_analyze(Emit *e, const SirBody *b);
 bool emit_fn_local_used(const Emit *e, uint32_t idx);
 bool emit_fn_label_used(const Emit *e, SirBlock blk);
 const char *emit_local_cname(Emit *e, uint32_t idx);
-
-/* Prototype / definition.  CNAME is the C identifier (NULL falls back to
-   name_def(fn)); IS_STATIC gives internal linkage for instances and private
-   items. */
 void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b, const char *cname, bool is_static);
 void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn, const char *cname, bool is_static);
 void emit_fn_end(Emit *e);
-
-/* ---- enum payload helpers shared with the aggregate emitter ---- */
-
 const char *emit_enum_tag_ctype(Emit *e, const Type *enum_ty);
 uint32_t emit_enum_variant_index(Emit *e, const Type *enum_ty, uint64_t disc);
+
+/* ---- shared helpers (emit_sir_stmt.c / emit_term.c / emit_call.c / emit_hdrs.c) ---- */
+
+Sema *emitx_sema(Emit *e);
+const char *emitx_type(Emit *e, const Type *t);
+const char *emitx_operand(Emit *e, const SirOperand *o);
+const char *emitx_place(Emit *e, const SirPlace *p);
+const Type *emitx_place_type(Emit *e, const SirPlace *p);
+bool emitx_place_present(const SirPlace *p);
+const char *emitx_local(Emit *e, uint32_t id);
+const char *emitx_block(Emit *e, SirBlock b);
+const char *emitx_lit_i64(Emit *e, int64_t v, const Type *ty);
+void emitx_trap_unreachable(Emit *e, Pos pos);
+void emitx_trap_explicit(Emit *e, Pos pos, const SirOperand *msg);
+void emitx_note(Emit *e, const char *kind, const char *symbol,
+                const char *name, const char *value);
+void emitx_error(Emit *e, unsigned code, Pos at, const char *fmt, ...);
+
+/* ---- headers and configuration checks (emit_hdrs.c) ---- */
+
+bool emit_headers(Emit *e);
+bool emit_is_c99_name(Emit *e, const char *name);
+void emit_config_layout_checks(Emit *e);
+bool emit_term_call_impl(Emit *e, const SirTerm *t);
+bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def);
+bool emit_pub_import_proto(Emit *e, const HirDef *def);
+
+/* ---- summary notes (sumry_note.c) ---- */
+
+void sumry_note_start(Emit *e, const char *cname);
+void sumry_note_call(Emit *e, const char *callee);
+void sumry_note_cap(Emit *e, Cap c);
+void sumry_note_foreign(Emit *e, const char *cname);
+
+/* ---- statements and dispatch (emit_sir_stmt.c) ---- */
+
+bool emit_sir_stmt(Emit *e, const SirStmt *s);
+bool emit_sir_block(Emit *e, SirBlock b);
+bool emit_sir_term(Emit *e, const SirTerm *t);
+bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+
+/* ---- restrict prologue (restrict.c) ---- */
+
+const char *restrict_qual(RestrictQual q);
+const char *restrict_prologue_decl(Emit *e, const struct HirDef *fn,
+                                   const Type *param_ty, const char *param_cname,
+                                   uint32_t idx);
 
 #endif
