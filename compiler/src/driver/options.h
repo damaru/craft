@@ -47,6 +47,15 @@ typedef struct {
     const char **ld_flags; size_t nld_flags;
     bool link, no_link;
     bool report; const char *report_file;
+    /* M7 */
+    const char *require;         /* --require=proved|tested|assumed */
+    uint64_t test_seed;          /* --test-seed=N */
+    bool test_seed_set;
+    uint64_t test_max_len;       /* --test-max-len=M */
+    const char *proof_report;    /* --proof-report=text|json */
+    const char *emit_core;       /* --emit-core[=FILE] */
+    bool emit_core_set;
+    bool judge, dump_core;
 } Options;
 
 typedef bool (*OptFn)(Options *o, const char *arg, FILE *err);   /* false: usage error, message on err */

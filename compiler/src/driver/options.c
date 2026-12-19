@@ -249,6 +249,52 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->fuel, "--fuel", err);
 }
 
+static bool opt_require(Options *o, const char *arg, FILE *err) {
+    if (!arg || (strcmp(arg, "proved") != 0 && strcmp(arg, "tested") != 0 &&
+                 strcmp(arg, "assumed") != 0)) {
+        fprintf(err, "safec: error: --require needs proved, tested, or assumed\n");
+        return false;
+    }
+    o->require = arg;
+    return true;
+}
+
+static bool opt_test_seed(Options *o, const char *arg, FILE *err) {
+    if (!opt_u64(arg, &o->test_seed, "--test-seed", err))
+        return false;
+    o->test_seed_set = true;
+    return true;
+}
+
+static bool opt_test_max_len(Options *o, const char *arg, FILE *err) {
+    return opt_u64(arg, &o->test_max_len, "--test-max-len", err);
+}
+
+static bool opt_proof_report(Options *o, const char *arg, FILE *err) {
+    if (!arg || (strcmp(arg, "text") != 0 && strcmp(arg, "json") != 0)) {
+        fprintf(err, "safec: error: --proof-report needs text or json\n");
+        return false;
+    }
+    o->proof_report = arg;
+    return true;
+}
+
+static bool opt_emit_core(Options *o, const char *arg, FILE *err) {
+    (void)err;
+    o->emit_core_set = true;
+    if (arg)
+        o->emit_core = arg;
+    return true;
+}
+
+static bool opt_judge(Options *o, const char *arg, FILE *err) {
+    return opt_set_bool(o, arg, err, offsetof(Options, judge));
+}
+
+static bool opt_dump_core(Options *o, const char *arg, FILE *err) {
+    return opt_set_bool(o, arg, err, offsetof(Options, dump_core));
+}
+
 static bool opt_ct_eval_depth(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->ct_eval_depth, "--ct-eval-depth", err);
 }
@@ -461,6 +507,14 @@ static const OptRow opt_table[] = {
     { "-v", false, opt_verbose, "print the generated C path" },
     { "--verbose", false, opt_verbose, "print the generated C path" },
     { "--demangle", false, opt_demangle, "demangle names on stdin or arguments" },
+    /* M7 */
+    { "--require", true, opt_require, "proof gate level: proved|tested|assumed" },
+    { "--test-seed", true, opt_test_seed, "base seed for `by test` generator" },
+    { "--test-max-len", true, opt_test_max_len, "max slice/str length for `by test` generator" },
+    { "--proof-report", true, opt_proof_report, "proof report format: text|json" },
+    { "--emit-core", false, opt_emit_core, "emit core proof file (--emit-core[=FILE])" },
+    { "--judge", false, opt_judge, "run standalone judge verifier on emitted core" },
+    { "--dump-core", false, opt_dump_core, "dump Core IR for proofs/laws to stdout" },
     { NULL, false, NULL, NULL },
 };
 
