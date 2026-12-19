@@ -11,7 +11,7 @@
    restore the surrounding Tc state. */
 
 static bool body_kind(DefKind k) {
-    return k == DK_FN || k == DK_METHOD;
+    return k == DK_FN || k == DK_METHOD || k == DK_TEST;
 }
 
 static void bind_params(Tc *tc, HirDef *fn) {

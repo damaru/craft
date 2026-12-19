@@ -277,10 +277,15 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         return blk;
     }
     case NK_TEST:
-        d = hdef_new(s, DK_TEST, 0, node_pos(n), sc->unit);
+        d = hdef_new(s, DK_TEST, (n->a && n->a->kind == NK_STRING) ? n->a->name : 0,
+                     node_pos(n), sc->unit);
         d->ast = n;
         if (n->a && n->a->kind != NK_STRING)
             sema_diag(s, SEV_ERROR, 212, node_pos(n), 0, "a test name must be a string literal");
+        if (s->opts.test_mode && n->b) {
+            HirScope *tsc = scope_new(s, sc, 2);
+            d->as.fn.body = hir_block(s, tsc, n->b);
+        }
         return d;
     case NK_REQUIREMENT:
         d = hdef_new(s, DK_REQ, n->name, node_pos(n), sc->unit);

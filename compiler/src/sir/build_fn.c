@@ -67,7 +67,7 @@
 static bool fn_buildable(const HirDef *fn) {
     if (!fn)
         return false;
-    if (fn->kind != DK_FN && fn->kind != DK_METHOD)
+    if (fn->kind != DK_FN && fn->kind != DK_METHOD && fn->kind != DK_TEST)
         return false;
     return fn->as.fn.body != NULL;
 }
@@ -352,6 +352,8 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     body->entry = bld_new_block(&bld);
     bld_set_cur(&bld, body->entry);
     ret_ty = sig ? sig->ret : (fn->as.fn.ret ? fn->as.fn.ret->ty : NULL);
+    if (!ret_ty && cx->tc)
+        ret_ty = ty_prim(cx->tc, P_VOID);
     {
         SirLocal zero = sir_new_local(body, ret_ty, 0, (uint16_t)LF_RET, fn->pos);
 

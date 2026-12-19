@@ -9,6 +9,7 @@
 #include "caps/caps.h"
 #include "check/check.h"
 #include "conc/conc.h"
+#include "dyn/dyn.h"
 #include "cmds.h"
 #include "ct/ct.h"
 #include "ct/embed.h"
@@ -101,6 +102,7 @@ static int unit_pipe_check_sir(Session *s, Sema *sema, HirUnit *u,
     typeck_plugin.install(sema);
     generics_plugin.install(sema);
     conc_plugin.install(sema);
+    dyn_plugin.install(sema);
     g = gen_ctx(sema);
     cx = arena_alloc(sema->arena, sizeof *cx);
     memset(cx, 0, sizeof *cx);
@@ -689,6 +691,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
         target_free(&tcfg);
         return 2;
     }
+    u->test_mode = o->test_mode;
     if (unit_rel && *unit_rel && u && u->mod)
         u->mod->rel = arena_strndup(sema->arena, unit_rel, strlen(unit_rel));
     rc = apply_injects_local(sema, o, u);

@@ -177,6 +177,7 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
     memset(u, 0, sizeof *u);
     u->file = f;
     u->ast = file;
+    u->test_mode = s->opts.test_mode;
     {
         struct Module *m = arena_alloc(s->arena, sizeof *m);
         char *real = fs_realpath(path);

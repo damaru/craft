@@ -479,7 +479,7 @@ void tc_item_test(Tc *tc, HirDef *it) {
     if (!tc || !it)
         return;
     if (!it->ty)
-        it->ty = ty_prim(tc->tctx, P_VOID);
+        it->ty = ty_fn(tc->tctx, NULL, 0, ty_prim(tc->tctx, P_VOID), 0);
 }
 
 static bool fn_kind(DefKind k) {

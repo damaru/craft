@@ -127,6 +127,8 @@ static bool def_external(const Emit *e, const HirDef *d) {
         return false;
     if (lv_def_flags(d) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN))
         return true;
+    if (e && e->test_mode && lv_def_is_test(d))
+        return true;
     return is_main_def(e, d);
 }
 

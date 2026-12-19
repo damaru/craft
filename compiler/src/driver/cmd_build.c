@@ -9,6 +9,7 @@
 
 #include "base/arena.h"
 #include "conc/conc.h"
+#include "dyn/dyn.h"
 #include "ct/ct.h"
 #include "ct/value.h"
 #include "diag.h"
@@ -95,6 +96,7 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);
         conc_plugin.install(sema);
+        dyn_plugin.install(sema);
         g = gen_ctx(sema);
         if (g)
             (void)gen_prepare_unit(g, genh_unit_handle(u));

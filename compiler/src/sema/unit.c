@@ -112,8 +112,11 @@ static void check_one(Tc *tc, HirDef *d) {
         return;
 
     if (d->kind == DK_TEST) {
-        if (d->unit && d->unit->test_mode)
+        if (d->unit && d->unit->test_mode) {
             tc_item_test(tc, d);
+            if (d->as.fn.body)
+                tc_check_fn_body(tc, d);
+        }
         return;
     }
 

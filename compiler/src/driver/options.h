@@ -51,6 +51,10 @@ typedef struct {
     bool check_target;
     const char *emit_lib;        /* --emit-lib=static|shared */
     const char *emit_header;     /* --emit-header=PATH */
+    /* M10 */
+    const char *test_filter;     /* --filter=SUBSTR */
+    bool test_list;              /* --list */
+    bool test_no_isolate;        /* --no-isolate */
     /* M7 */
     const char *require;         /* --require=proved|tested|assumed */
     uint64_t test_seed;          /* --test-seed=N */

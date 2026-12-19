@@ -143,6 +143,9 @@ M6_STR(os_binding, os_binding)
 M6_STR(math_binding, math_binding)
 M6_BOOL(check_target, check_target)
 M6_STR(emit_header, emit_header)
+M6_STR(test_filter, test_filter)
+M6_BOOL(test_list, test_list)
+M6_BOOL(test_no_isolate, test_no_isolate)
 
 static bool opt_emit_lib(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "static") != 0 && strcmp(arg, "shared") != 0)) {
@@ -500,6 +503,9 @@ static const OptRow opt_table[] = {
     { "--check-target", false, opt_check_target, "verify unit capabilities against the target configuration" },
     { "--emit-lib", true, opt_emit_lib, "emit a static or shared library (static|shared)" },
     { "--emit-header", true, opt_emit_header, "emit a C99/C++ FFI header for exported C symbols" },
+    { "--filter", true, opt_test_filter, "run only tests whose name contains SUBSTR" },
+    { "--list", false, opt_test_list, "list tests without running them" },
+    { "--no-isolate", false, opt_test_no_isolate, "run tests in-process without fork isolation" },
     { "--emit", true, opt_emit_name, "select the code emitter" },
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
     { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },
