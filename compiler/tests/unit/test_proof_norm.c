@@ -130,7 +130,7 @@ static void test_count_down_zero_induction(void) {
 
     mode_run_proof(&pcx, o);
     CHECK(o->st == ST_PROVED);
-    CHECK(o->level == GL_PROVED);
+    CHECK(o->level == GL_PROVED_STRICT);
     CHECK(o->main_only == 1);
 
     proof_cx_free(&pcx);
