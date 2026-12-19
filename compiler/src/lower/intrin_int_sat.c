@@ -82,6 +82,7 @@ void intrin_int_saturating_mul(Emit *e, const SirCall *c, const char *dst) {
 
 void intrin_int_saturating_div(Emit *e, const SirCall *c, const char *dst) {
     const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    unsigned line = 1, col = 1;
     SG(e,c,dst);
     t = int_ty(e,c); ct = cty(e,t);
     if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
@@ -89,9 +90,11 @@ void intrin_int_saturating_div(Emit *e, const SirCall *c, const char *dst) {
     b = emit_operand_text(e, lv_call_arg(c,1));
     sg = ty_is_signed(t);
     n = e->ntmp++;
+    cw_include(e->cw, "safec_trap.h", false);
+    em_line_col(e, &line, &col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
-    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, 1u, 1u, 1);", n, em_file(e));
+    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, %uu, %uu, SC_TRAP_DIV_ZERO);", n, em_file(e), line, col);
     if (sg)
         em_printf(e, "else if (sc_b%u == (%s)-1 && sc_a%u == (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)))) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,ct,n,ct,ct,dst,ct,ct);
     em_printf(e, "else %s = sc_a%u / sc_b%u;", dst,n,n);
@@ -99,16 +102,22 @@ void intrin_int_saturating_div(Emit *e, const SirCall *c, const char *dst) {
 }
 
 void intrin_int_saturating_rem(Emit *e, const SirCall *c, const char *dst) {
-    const Type *t; const char *ct; const char *a,*b; uint32_t n;
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
+    unsigned line = 1, col = 1;
     SG(e,c,dst);
     t = int_ty(e,c); ct = cty(e,t);
     if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
     a = emit_operand_text(e, lv_call_arg(c,0));
     b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
     n = e->ntmp++;
+    cw_include(e->cw, "safec_trap.h", false);
+    em_line_col(e, &line, &col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
-    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, 1u, 1u, 1);", n, em_file(e));
+    em_printf(e, "if (sc_b%u == 0) sc_trap(%s, %uu, %uu, SC_TRAP_REM_ZERO);", n, em_file(e), line, col);
+    if (sg)
+        em_printf(e, "else if (sc_b%u == (%s)-1 && sc_a%u == (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)))) %s = 0;", n,ct,n,ct,ct,dst);
     em_printf(e, "else %s = sc_a%u %% sc_b%u;", dst,n,n);
     em_printf(e, "}");
 }
@@ -132,17 +141,33 @@ void intrin_int_saturating_neg(Emit *e, const SirCall *c, const char *dst) {
 }
 
 void intrin_int_saturating_shl(Emit *e, const SirCall *c, const char *dst) {
-    const Type *t; const char *ct; const char *a,*b; uint32_t n;
+    const Type *t; const char *ct; const char *a,*b; uint32_t n; bool sg;
     SG(e,c,dst);
     t = int_ty(e,c); ct = cty(e,t);
     if (!ct || lv_call_nargs(c) < 2) { sfail(e); return; }
     a = emit_operand_text(e, lv_call_arg(c,0));
     b = emit_operand_text(e, lv_call_arg(c,1));
+    sg = ty_is_signed(t);
     n = e->ntmp++;
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s; unsigned sc_n%u = (unsigned)%s;", ct,n,a,n,b);
-    em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) %s = (sc_a%u < 0) ? (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1))) : (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,ct,dst,n,ct,ct,ct,ct);
-    em_printf(e, "else %s = sc_a%u << sc_n%u;", dst,n,n);
+    /* n >= bits */
+    em_printf(e, "if (sc_n%u >= (unsigned)(sizeof(%s)*8)) {", n,ct);
+    if (sg)
+        em_printf(e, "  if (sc_a%u == 0) %s = 0; else if (sc_a%u < 0) %s = (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1))); else %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,dst,n,dst,ct,ct,dst,ct,ct);
+    else
+        em_printf(e, "  if (sc_a%u == 0) %s = 0; else %s = ~(%s)0;", n,dst,dst,ct);
+    em_printf(e, "} else {");
+    if (sg) {
+        em_printf(e, "  unsigned sc_shifted%u = (unsigned)(sizeof(%s)*8) - sc_n%u;", n,ct,n);
+        em_printf(e, "  if (sc_a%u >= 0 && (sc_a%u >> sc_shifted%u) != 0) %s = (%s)(((unsigned long long)1 << (sizeof(%s)*8-1)) - 1);", n,n,n,dst,ct,ct);
+        em_printf(e, "  else if (sc_a%u < 0 && (sc_a%u >> sc_shifted%u) != -1) %s = (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)));", n,n,n,dst,ct,ct);
+        em_printf(e, "  else %s = sc_a%u << sc_n%u;", dst,n,n);
+    } else {
+        em_printf(e, "  if ((sc_a%u >> ((unsigned)(sizeof(%s)*8) - sc_n%u)) != 0) %s = ~(%s)0;", n,ct,n,dst,ct);
+        em_printf(e, "  else %s = sc_a%u << sc_n%u;", dst,n,n);
+    }
+    em_printf(e, "}");
     em_printf(e, "}");
 }
 
