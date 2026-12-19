@@ -176,8 +176,8 @@ static void test_ctype_basics(void) {
     CHECK_EQ_STR(n, "sc_H5tupleGP3i32P3strE");
     out = render(w);
     has(out, "typedef struct sc_H5tupleGP3i32P3strE {");
-    has(out, "int32_t _0;");
-    has(out, "sc_str _1;");
+    has(out, "int32_t f0;");
+    has(out, "sc_str f1;");
     free(out);
 
     CHECK_EQ_STR(cty_name(w, f.point), "sc_U1tU2scT5Point");
@@ -290,8 +290,8 @@ static void test_ctype_agg(void) {
     has(out, "struct sc_U1tU2scT5Shape {");
     has(out, "uint16_t tag;");
     has(out, "union {");
-    has(out, "} u;");
-    has(out, "} Circle;");
+    has(out, "} payload;");
+    has(out, "int32_t Circle;");
     has(out, "};");
     free(out);
 

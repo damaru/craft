@@ -714,7 +714,8 @@ void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     expr = s_fmt(w, "sizeof(%s)", cn);
     what = s_fmt(w, "%s size", cn);
     cw_layout_chk(w, LC_SIZE, expr, l.size, what);
-    expr = s_fmt(w, "_Alignof(%s)", cn);
+    cw_include(w, "safec_base.h", true);
+    expr = s_fmt(w, "SC_ALIGNOF(%s)", cn);
     what = s_fmt(w, "%s align", cn);
     cw_layout_chk(w, LC_ALIGN, expr, l.align, what);
 

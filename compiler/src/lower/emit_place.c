@@ -77,7 +77,7 @@ const char *emit_field_cname(Emit *e, const Type *adt, uint32_t idx) {
     const char *nm;
 
     if (adt && adt->kind == TY_TUPLE)
-        return em_fmt(e, "_%u", idx);
+        return em_fmt(e, "f%u", idx);
     if (!adt || adt->kind != TY_ADT)
         return em_fmt(e, "f%u", idx);
     tc = tc_of(e);
@@ -256,6 +256,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
     PB b;
     uint32_t i, n;
     uint8_t base;
+    const Type *pend_en = NULL;
+    uint32_t pend_v = SIR_NONE;
 
     if (!e || !p)
         return "";
@@ -303,15 +305,37 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
             break;
         }
         case PJ_FIELD: {
-            const char *nm = emit_field_cname(e, src, lv_proj_index(pr));
+            if (pend_v != SIR_NONE && pend_en) {
+                const TyHost *h = host_of(e);
+                uint32_t nf = (h && h->variant_nfields)
+                                  ? h->variant_nfields(h->self, pend_en, pend_v) : 0;
+                const Type *ft = variant_payload(e, pend_en, pend_v);
+                const Type *fld = (h && h->variant_field)
+                                      ? h->variant_field(h->self, pend_en, pend_v,
+                                                         lv_proj_index(pr))
+                                      : NULL;
 
-            if (b.ptr) {
-                b.s = em_fmt(e, "(%s)->%s", b.s, nm);
-                b.ptr = false;
-            } else {
-                b.s = em_fmt(e, "(%s).%s", b.s, nm);
+                if (nf <= 1) {
+                    b.cur = fld ? em_ty(e, fld) : ft;
+                    pend_v = SIR_NONE;
+                    pend_en = NULL;
+                    break;
+                }
+                src = ft ? ft : src;
+                pend_v = SIR_NONE;
+                pend_en = NULL;
             }
-            b.cur = field_type(e, src, lv_proj_index(pr));
+            {
+                const char *nm = emit_field_cname(e, src, lv_proj_index(pr));
+
+                if (b.ptr) {
+                    b.s = em_fmt(e, "(%s)->%s", b.s, nm);
+                    b.ptr = false;
+                } else {
+                    b.s = em_fmt(e, "(%s).%s", b.s, nm);
+                }
+                b.cur = field_type(e, src, lv_proj_index(pr));
+            }
             break;
         }
         case PJ_DOWNCAST: {
@@ -324,6 +348,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
                 b.s = em_fmt(e, "(%s).payload.%s", b.s, vn);
             }
             b.cur = variant_payload(e, src, lv_proj_index(pr));
+            pend_en = src;
+            pend_v = lv_proj_index(pr);
             break;
         }
         case PJ_INDEX: {

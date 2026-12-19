@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "base/strbuf.h"
+#include "ct/ct.h"
+#include "sema/sema.h"
 #include "lower/cconst.h"
 #include "lower/cint.h"
 #include "lower/ctype.h"
@@ -680,6 +682,7 @@ const char *const_static_decl(Emit *e, const HirDef *d) {
     if (!e || !e->cw || !d)
         return NULL;
     w = e->cw;
+    init = NULL;
     if (d->kind != DK_CONST && d->kind != DK_VAR)
         return NULL;
     ty = d->ty ? d->ty : (d->as.cnst.ty ? d->as.cnst.ty->ty : NULL);
@@ -710,7 +713,42 @@ const char *const_static_decl(Emit *e, const HirDef *d) {
         cw_printf(w, CW_DATA, ";\n");
         return nm;
     }
-    init = v ? const_cval_init(w, v, ty) : NULL;
+    if (!v && d->as.cnst.init != NULL && d->kind == DK_VAR) {
+        HirDef tmp = *d;
+        const CtVal *tv = NULL;
+        Sema *sem = emitx_sema(e);
+
+        tmp.kind = DK_CONST;
+        if (sem && ct_eval_const(sem, &tmp, &tv) == 0 && tv)
+            v = tv;
+    }
+    if (!v && d->as.cnst.init != NULL && ty_prune(ty) &&
+        ty_prune(ty)->kind == TY_PRIM) {
+        PrimKind pk = (PrimKind)ty_prune(ty)->prim;
+
+        if (pk == P_F32 || pk == P_F64) {
+            Sema *sem = emitx_sema(e);
+            uint64_t bits = 0;
+
+            if (sem && ct_fold_float(sem, d->as.cnst.init, pk == P_F32 ? 32 : 64,
+                                     &bits) == 0) {
+                double dv = 0.0;
+
+                if (pk == P_F32) {
+                    uint32_t u = (uint32_t)bits;
+                    float f;
+
+                    memcpy(&f, &u, sizeof f);
+                    dv = (double)f;
+                } else {
+                    memcpy(&dv, &bits, sizeof dv);
+                }
+                init = const_float_lit(w, dv, pk == P_F32);
+            }
+        }
+    }
+    if (!init)
+        init = v ? const_cval_init(w, v, ty) : NULL;
     if (!init) {
         cw_printf(w, CW_DATA, "0;\n");
         return NULL;

@@ -361,6 +361,23 @@ static bool add_export(UnitExport *exps, size_t cap, size_t *n,
     return true;
 }
 
+static bool ct_only_static(Emit *e, const HirDef *d) {
+    const Type *t = lv_def_type(d);
+    const HirDef *decl;
+    const char *nm;
+    TyCtx *tc = e->tctx ? e->tctx : (e->tc ? e->tc : NULL);
+
+    if (!t || t->kind != TY_ADT)
+        return false;
+    decl = lv_ty_adt_decl(t);
+    if (decl && (lv_def_flags(decl) & DF_COMPTIME_ONLY) != 0)
+        return true;
+    nm = (tc && decl) ? lv_def_text(tc, decl) : NULL;
+    if (!nm && decl)
+        nm = intern_str_any(lv_def_name(decl));
+    return nm && (strcmp(nm, "token") == 0 || strcmp(nm, "prop") == 0);
+}
+
 static bool emit_statics(Emit *e, UnitExport *exps, size_t cap, size_t *nexp) {
     uint32_t i, n = lv_unit_nstatics(e->u);
 
@@ -368,7 +385,7 @@ static bool emit_statics(Emit *e, UnitExport *exps, size_t cap, size_t *nexp) {
         const HirDef *d = lv_unit_static(e->u, i);
         const char *nm;
 
-        if (!d)
+        if (!d || ct_only_static(e, d))
             continue;
         e->cw = e->cw_main;
         nm = const_static_decl(e, d);

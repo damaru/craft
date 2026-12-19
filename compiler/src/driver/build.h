@@ -2,6 +2,7 @@
 #define SC_DRIVER_BUILD_H
 
 #include "base.h"
+#include "base/arena.h"
 #include "base/diag.h"
 #include "driver/ccdrv.h"
 #include "driver/options.h"
@@ -39,6 +40,8 @@ const char *build_plan_rel(const BuildPlan *p, size_t i);      /* unit display/r
 const char *build_plan_name(const BuildPlan *p, size_t i);     /* unique output stem */
 int build_plan_state(const BuildPlan *p, size_t i);            /* BuildUnitState */
 bool build_plan_has_source(const BuildPlan *p, size_t i);
+bool build_plan_skip(const BuildPlan *p, size_t i);
+bool build_plan_provided(const BuildPlan *p, size_t i);
 int build_plan_why(const BuildPlan *p, size_t i);              /* StaleWhy.reason, 0 if current */
 const char *build_plan_why_what(const BuildPlan *p, size_t i);
 bool build_plan_propagated(const BuildPlan *p, size_t i);      /* stale through an import */
@@ -47,12 +50,20 @@ bool build_plan_propagated(const BuildPlan *p, size_t i);      /* stale through 
    Session and is handed to M6c1's unit_compile; the generated C is compiled
    with `cc -c` into the --out-dir layout.  A relaxed unit's FILE.c gets
    cc_fp_relaxed flags and its FILE.strict.c the strict flags (Q203). */
+struct Summary;
+typedef struct BuildSummaries {
+    Arena *a;
+    const struct Summary **v;
+    size_t n, cap;
+} BuildSummaries;
+
 typedef struct BuildRunCtx {
     const Options *opt;
     const struct TargetCfg *cfg;
     const CcInfo *cc;
     const Paths *paths;
     Diags *diags;
+    BuildSummaries *collect;
 } BuildRunCtx;
 
 typedef struct BuildArtifact {
@@ -70,6 +81,9 @@ int build_run_cc_file(const BuildRunCtx *ctx, const char *c_path,
                       const char *obj_path, int fp_mode);
 int build_run_unit(const BuildRunCtx *ctx, const char *src_path,
                    const char *unit_name, BuildArtifact *out);
+int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
+                       const char *unit_name, const char *unit_rel,
+                       BuildArtifact *out);
 int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan);
 
 #endif

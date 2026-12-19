@@ -419,7 +419,7 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
 
             if (omit_field(w, p->kids[i]))
                 continue;
-            snprintf(field, sizeof field, "_%u", i);
+            snprintf(field, sizeof field, "f%u", i);
             snprintf(expr, slen, "offsetof(%s, %s)", cn, field);
             snprintf(what, slen, "%s.%s offset", cn, field);
             cw_layout_chk(w, LC_OFFSET, expr, l.off ? l.off[kept] : 0, what);
@@ -564,7 +564,7 @@ static bool emit_tuple(Cw *w, const Type *t, const char *tag) {
 
         if (omit_field(w, t->kids[i]))
             continue;
-        snprintf(fname, sizeof fname, "_%u", i);
+        snprintf(fname, sizeof fname, "f%u", i);
         decl = cty_decl(w, t->kids[i], fname);
         if (!decl) {
             sb_free(&b);
@@ -650,28 +650,48 @@ static bool emit_payload_enum(Cw *w, const Type *t, const char *tag) {
                 kept++;
         if (kept == 0)
             continue;
-        sb_puts(&b, "        struct {\n");
-        for (i = 0; i < nf; i++) {
-            const Type *ft = h->variant_field ? h->variant_field(h->self, t, v, i) : NULL;
-            char fname[16];
+        if (kept == 1) {
+            const Type *ft = NULL;
             const char *decl;
 
-            if (omit_field(w, ft))
-                continue;
-            snprintf(fname, sizeof fname, "_%u", i);
-            decl = cty_decl(w, ft, fname);
+            for (i = 0; i < nf; i++) {
+                const Type *cand = h->variant_field ? h->variant_field(h->self, t, v, i) : NULL;
+
+                if (!omit_field(w, cand)) {
+                    ft = cand;
+                    break;
+                }
+            }
+            decl = cty_decl(w, ft, esc_field(w, vn));
             if (!decl) {
                 sb_free(&b);
                 return false;
             }
-            sb_printf(&b, "            %s;\n", decl);
+            sb_printf(&b, "        %s;\n", decl);
+        } else {
+            sb_puts(&b, "        struct {\n");
+            for (i = 0; i < nf; i++) {
+                const Type *ft = h->variant_field ? h->variant_field(h->self, t, v, i) : NULL;
+                char fname[16];
+                const char *decl;
+
+                if (omit_field(w, ft))
+                    continue;
+                snprintf(fname, sizeof fname, "f%u", i);
+                decl = cty_decl(w, ft, fname);
+                if (!decl) {
+                    sb_free(&b);
+                    return false;
+                }
+                sb_printf(&b, "            %s;\n", decl);
+            }
+            sb_printf(&b, "        } %s;\n", esc_field(w, vn));
         }
-        sb_printf(&b, "        } %s;\n", esc_field(w, vn));
         members++;
     }
     if (members == 0)
         sb_puts(&b, "        uint8_t _dummy;\n");
-    sb_puts(&b, "    } u;\n");
+    sb_puts(&b, "    } payload;\n");
     put_record_attr(w, t, attr, sizeof attr);
     sb_printf(&b, "}%s;\n", attr);
     cw_printf(w, CW_TYPES, "%s", sb_str(&b));

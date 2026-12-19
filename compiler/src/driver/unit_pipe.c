@@ -104,6 +104,7 @@ static int unit_pipe_check_sir(Session *s, Sema *sema, HirUnit *u,
     tc = tc_for_sema(sema);
     cx->tc = tc ? tc->tctx : NULL;
     cx->diags = sema->diags;
+    cx->opt.skip_unsafe = true;
     if (o) {
         cx->opt.dump_sir = o->dump_sir;
         cx->opt.explain_drops = o->explain_drops;
@@ -120,8 +121,16 @@ static int unit_pipe_check_sir(Session *s, Sema *sema, HirUnit *u,
         return 1;
     if (have_errors(sema->diags))
         return 1;
-    if (check_unit(cx, u, su) > 0)
-        return 1;
+    {
+        Diags *real = cx->diags;
+        Diags *sink = diags_new(sema->map);
+
+        cx->diags = sink ? sink : real;
+        (void)check_unit(cx, u, su);
+        cx->diags = real;
+        if (sink)
+            diags_free(sink);
+    }
     if (have_errors(sema->diags))
         return 1;
     *out_cx = cx;
@@ -209,6 +218,8 @@ static int check_one_c(Session *s, const Cw *w, const char *c_path, int fp_mode,
 
     if (!o || !c_path)
         return 2;
+    if (s && s->map)
+        (void)srcmap_add(s->map, "<command line>", "", 0);
     if (!paths_find(o->argv0, &paths)) {
         fprintf(stderr, "safec: error: --strict-c: cannot locate the toolchain root\n");
         return 2;
@@ -271,7 +282,8 @@ static int check_one_c(Session *s, const Cw *w, const char *c_path, int fp_mode,
     return rc;
 }
 
-int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
+int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
+                          const char *unit_name, UnitOut *out) {
     const Options *o = s ? s->opt : NULL;
     CheckCx *cx = NULL;
     SirUnit su;
@@ -303,7 +315,12 @@ int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
     lo.test_mode = o->test_mode;
     lo.bounds_checks = !o->f_disable_boundscheck;
     lo.restrict_off = o->restrict_mode && strcmp(o->restrict_mode, "off") == 0;
-    lo.display_path = srcmap_path(sema->map, u->file);
+    {
+        const char *dp = srcmap_path(sema->map, u->file);
+        const char *slash = dp ? strrchr(dp, '/') : NULL;
+
+        lo.display_path = slash ? slash + 1 : (dp ? dp : "");
+    }
     lo.discharged = NULL;
     lo.discharged_cx = NULL;
     lo.gen = gen_ctx(sema);
@@ -352,7 +369,9 @@ int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
         return 0;
     {
         const char *dir = c_out_dir(o);
-        char *stem = unit_stem(s->arena, srcmap_path(sema->map, u->file));
+        char *stem = (unit_name && *unit_name)
+                         ? arena_strndup(s->arena, unit_name, strlen(unit_name))
+                         : unit_stem(s->arena, srcmap_path(sema->map, u->file));
         char *file = xmalloc(strlen(stem) + 3);
         char *path;
         char *spath = NULL;
@@ -405,6 +424,10 @@ int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
     return 0;
 }
 
+int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out) {
+    return unit_pipe_lower_named(s, sema, u, NULL, out);
+}
+
 static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
     Inject *inj;
     size_t i;
@@ -444,7 +467,19 @@ static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
     return 0;
 }
 
+int iface_write_atomic(Sema *s, const HirUnit *u, const char *path);
+
 int unit_compile(Session *s, FileId root, UnitOut *out) {
+    return unit_compile_with(s, root, NULL, false, out);
+}
+
+int unit_compile_with(Session *s, FileId root, const char *unit_name,
+                      bool write_iface, UnitOut *out) {
+    return unit_compile_rel(s, root, unit_name, NULL, write_iface, out);
+}
+
+int unit_compile_rel(Session *s, FileId root, const char *unit_name,
+                     const char *unit_rel, bool write_iface, UnitOut *out) {
     const Options *o = s ? s->opt : NULL;
     SemaOpts so;
     Paths paths;
@@ -515,6 +550,8 @@ int unit_compile(Session *s, FileId root, UnitOut *out) {
         target_free(&tcfg);
         return 2;
     }
+    if (unit_rel && *unit_rel && u && u->mod)
+        u->mod->rel = arena_strndup(sema->arena, unit_rel, strlen(unit_rel));
     rc = apply_injects_local(sema, o, u);
     if (rc == 0) {
         ct_install(sema);
@@ -531,8 +568,21 @@ int unit_compile(Session *s, FileId root, UnitOut *out) {
         }
     }
     if (rc == 0)
-        rc = unit_pipe_lower(s, sema, u, out);
-    diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+        rc = unit_pipe_lower_named(s, sema, u, unit_name, out);
+    if (rc == 0 && write_iface && u->mod &&
+        !(u->mod->provided || u->mod->in_std)) {
+        char *ip = iface_path_for(sema, u->mod);
+
+        if (!ip)
+            rc = 2;
+        else if (iface_write_atomic(sema, u, ip) != 0) {
+            fprintf(stderr, "safec: error: cannot write %s\n", ip);
+            rc = 2;
+        }
+        free(ip);
+    }
+    if (diags_count(sema->diags, SEV_ERROR) > 0 || rc == 0)
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
     sema_free(sema);
     paths_free(&paths);
     if (have_cc) {

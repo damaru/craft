@@ -17,15 +17,13 @@
 #include "driver/ccerr.h"
 #include "driver/ccinv.h"
 #include "driver/paths.h"
+#include "driver/sumry.h"
+#include "driver/unit_pipe.h"
 #include "session.h"
 #include "sema/fsutil.h"
 #include "sema/hir.h"
 
-/* M6c1's unit pipeline (unit_pipe.h).  The header is not present in this
-   milestone slice, so the one entry point build_run needs is declared here;
-   the unit's output object is opaque to this file. */
-typedef struct UnitOut UnitOut;
-extern int unit_compile(Session *s, FileId root, UnitOut *out);
+
 
 char *build_out_dir(const Options *opt) {
     const char *d = NULL;
@@ -37,7 +35,7 @@ char *build_out_dir(const Options *opt) {
             d = opt->build_dir;
     }
     if (!d)
-        d = "sc-out";
+        d = "build";
     {
         size_t n = strlen(d) + 1;
         char *p = xmalloc(n);
@@ -195,6 +193,7 @@ int build_run_cc_file(const BuildRunCtx *ctx, const char *c_path,
         return 2;
     if (!d) {
         own_map = srcmap_new();
+        (void)srcmap_add(own_map, "<command line>", "", 0);
         d = diags_new(own_map);
         own_diags = true;
     }
@@ -233,8 +232,54 @@ done:
     return rc;
 }
 
+static void collect_summary(const BuildRunCtx *ctx, const Summary *src) {
+    BuildSummaries *c = ctx ? ctx->collect : NULL;
+    Summary *dst;
+
+    if (!c || !c->a || !src)
+        return;
+    if (c->n == c->cap) {
+        size_t cap = c->cap ? c->cap * 2 : 8;
+        const Summary **v = arena_alloc(c->a, cap * sizeof *v);
+
+        if (c->n)
+            memcpy(v, c->v, c->n * sizeof *v);
+        c->v = v;
+        c->cap = cap;
+    }
+    dst = summary_new(c->a);
+    if (!dst)
+        return;
+    for (uint32_t i = 0; i < summary_nfn(src); i++) {
+        const char *nm = summary_fn_name(src, i);
+        uint32_t own, ne, e;
+
+        if (!nm)
+            continue;
+        summary_fn(dst, nm);
+        own = summary_fn_own(src, i);
+        for (unsigned cap = 0; cap < (unsigned)CAP_COUNT; cap++)
+            if (own & (1u << cap))
+                summary_use(dst, (Cap)cap);
+        ne = summary_fn_nedges(src, i);
+        for (e = 0; e < ne; e++) {
+            const char *cal = summary_fn_edge(src, i, e);
+
+            if (cal)
+                summary_call(dst, cal);
+        }
+    }
+    c->v[c->n++] = dst;
+}
+
 int build_run_unit(const BuildRunCtx *ctx, const char *src_path,
                    const char *unit_name, BuildArtifact *out) {
+    return build_run_unit_rel(ctx, src_path, unit_name, NULL, out);
+}
+
+int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
+                       const char *unit_name, const char *unit_rel,
+                       BuildArtifact *out) {
     const Options *o = ctx ? ctx->opt : NULL;
     char *out_dir;
     char *c_path = NULL, *strict_c = NULL, *obj_path = NULL, *strict_obj = NULL;
@@ -275,9 +320,12 @@ int build_run_unit(const BuildRunCtx *ctx, const char *src_path,
         rc = 2;
         goto done;
     }
-    uout = xcalloc(1, 4096);
+    uout = xcalloc(1, sizeof *uout);
     fp_mode = source_fp_mode(src_path);
-    rc = unit_compile(us, root, uout);
+    rc = unit_compile_rel(us, root, name, unit_rel,
+                          !(o->emit_c || o->emit_only), uout);
+    if (rc == 0)
+        collect_summary(ctx, uout->summary);
     free(uout);
     uout = NULL;
     if (us->diags)
@@ -297,7 +345,6 @@ int build_run_unit(const BuildRunCtx *ctx, const char *src_path,
     if (rc == 0 && fp_mode != FPM_STRICT && fs_is_regular(strict_c))
         rc = build_run_cc_file(ctx, strict_c, strict_obj, FPM_STRICT);
     if (rc == 0 && !o->keep_c && !o->emit_c && !o->emit_only) {
-        remove(c_path);
         if (fs_is_regular(strict_c))
             remove(strict_c);
     }
@@ -334,8 +381,12 @@ int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
         bool need = state == BUILD_UNIT_REBUILD;
         int rc;
 
+        if (build_plan_skip(plan, i))
+            continue;
         if (state == BUILD_UNIT_UNREBUILDABLE)
             return 1;
+        if (ctx->opt && (ctx->opt->emit_c || ctx->opt->emit_only))
+            need = true;
         if (!need && state == BUILD_UNIT_CURRENT) {
             char *op = build_unit_path(ctx->opt, name, ".o");
 
@@ -352,7 +403,7 @@ int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
 
             if (!src)
                 return 2;
-            rc = build_run_unit(ctx, src, name, NULL);
+            rc = build_run_unit_rel(ctx, src, name, build_plan_rel(plan, i), NULL);
         }
         if (rc != 0)
             return rc;

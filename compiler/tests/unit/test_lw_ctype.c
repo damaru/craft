@@ -255,7 +255,7 @@ static void test_layout_checks(Cw *w, TyFix *f) {
         if (chks[i].kind == LC_SIZE)
             CHECK(strstr(chks[i].c_expr, "sizeof(sc_U1tU2scT5Point)") != NULL);
         if (chks[i].kind == LC_ALIGN)
-            CHECK(strstr(chks[i].c_expr, "_Alignof(sc_U1tU2scT5Point)") != NULL);
+            CHECK(strstr(chks[i].c_expr, "SC_ALIGNOF(sc_U1tU2scT5Point)") != NULL);
         if (chks[i].kind == LC_OFFSET)
             CHECK(strstr(chks[i].c_expr, "offsetof(sc_U1tU2scT5Point, ") != NULL);
     }

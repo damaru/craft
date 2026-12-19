@@ -253,7 +253,7 @@ static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_unio
     Sb b;
 
     b = (Sb){ 0 };
-    sb_printf(&b, "typedef %s %s {\n", is_union ? "union" : "struct", tag);
+    sb_printf(&b, "%s %s {\n", is_union ? "union" : "struct", tag);
     /* Q68 / §4.3a: C99 has no empty struct, so a struct with no fields lowers
        to a one-member uint8_t struct — one byte of padding, size and alignment
        1, which is what the layout model reports and what the emitted
@@ -277,7 +277,7 @@ static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_unio
     }
     sb_printf(&b, "}");
     put_record_attr(cx, t, &b);
-    sb_printf(&b, " %s;\n", tag);
+    sb_printf(&b, ";\n");
     cw_printf(cx->w, CW_TYPES, "%s", sb_str(&b));
     sb_free(&b);
     return true;
@@ -408,7 +408,7 @@ static bool emit_payload_enum(EmitCx *cx, const Type *t, const char *tag) {
         return false;
     cw_include(cx->w, "stdint.h", true);
     b = (Sb){ 0 };
-    sb_printf(&b, "typedef struct %s {\n    %s tag;\n    union {\n",
+    sb_printf(&b, "struct %s {\n    %s tag;\n    union {\n",
               tag, tagty);
     for (v = 0; v < nv; v++) {
         uint32_t nf = h->variant_nfields(h->self, t, v);
@@ -444,7 +444,7 @@ static bool emit_payload_enum(EmitCx *cx, const Type *t, const char *tag) {
     sb_puts(&b, "    } payload;\n");
     sb_puts(&b, "}");
     put_record_attr(cx, t, &b);
-    sb_printf(&b, " %s;\n", tag);
+    sb_printf(&b, ";\n");
     cw_printf(cx->w, CW_TYPES, "%s", sb_str(&b));
     sb_free(&b);
     return true;
@@ -526,6 +526,8 @@ void emit_prelude_adt(Cw *w, const Type *t, const char *tag) {
     EmitCx cx;
     const HirDef *d;
     const HirUnit *u;
+    const TyHost *h;
+    uint32_t flags;
     Sb key;
 
     if (!w || !t || !tag || t->kind != TY_ADT || t->n != 0 || t->nct != 0)
@@ -553,6 +555,12 @@ void emit_prelude_adt(Cw *w, const Type *t, const char *tag) {
     cx.tctx = cw_tyctx(w);
     cx.arena = cw_arena(w);
     cx.model = cw_model(w);
+    h = cx.tctx ? tyctx_host(cx.tctx) : NULL;
+    flags = (h && h->flags) ? h->flags(h->self, t->decl, NULL) : 0;
+    if ((flags & (ADF_STRUCT | ADF_UNION)) ||
+        ((flags & ADF_ENUM) && !bare_enum(&cx, t)))
+        cw_printf(w, CW_TYPES_FWD, "typedef %s %s %s;\n",
+                  (flags & ADF_UNION) ? "union" : "struct", tag, tag);
     if (!emit_one_def(&cx, t)) {
         cw_printf(w, CW_TYPES,
                   "/* E600-slice: cannot lower prelude type %s */\n", tag);

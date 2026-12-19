@@ -1,4 +1,5 @@
 #include "lower/emit_int.h"
+#include "lower/emit_foreign.h"
 #include "lower/mono.h"
 
 #include <stdio.h>
@@ -153,17 +154,49 @@ bool emit_pub_import_proto(Emit *e, const HirDef *def) {
     return emit_proto(e, def, name, "extern ", false);
 }
 
-static void append_args(Emit *e, const SirTerm *t, Sb *out) {
+static bool is_c_char_ptr_ty(const Type *t) {
+    if (!t || t->kind != TY_PTR)
+        return false;
+    t = t->elem;
+    if (t && t->kind == TY_CONST)
+        t = t->elem;
+    return t && t->kind == TY_PRIM && t->prim == P_C_CHAR;
+}
+
+static void append_args(Emit *e, const SirTerm *t, const HirDef *def,
+                        bool foreign, Sb *out) {
     uint32_t i, n = lv_term_call_nargs(t);
+    const Type *ft = def ? lv_def_type(def) : NULL;
+    uint32_t np = (ft && ft->kind == TY_FN) ? ft->n : 0;
+    bool variadic = ft && ft->kind == TY_FN && (ft->aux & FN_VARIADIC);
 
     for (i = 0; i < n; i++) {
         const SirOperand *a = lv_term_call_arg(t, i);
         const char *s;
+        const Type *at = a ? lv_operand_ty(a) : NULL;
 
         if (i)
             sb_puts(out, ", ");
         s = emitx_operand(e, a);
-        sb_puts(out, s ? s : "0");
+        if (!s)
+            s = "0";
+        if (foreign && at && lv_ty_kind(at) == TY_STR) {
+            bool to_c = false;
+
+            if (i < np && ft && ft->kind == TY_FN && ft->kids)
+                to_c = is_c_char_ptr_ty(ft->kids[i]);
+            else if (variadic && i >= np)
+                to_c = true;
+            if (to_c)
+                s = em_fmt(e, "(const char *)((%s).ptr)", s);
+        }
+        if (foreign && variadic && i >= np) {
+            const char *cast = emit_variadic_promotion(at);
+
+            if (cast)
+                s = em_fmt(e, "(%s)(%s)", cast, s);
+        }
+        sb_puts(out, s);
     }
 }
 
@@ -187,7 +220,7 @@ static void emit_call_result(Emit *e, const SirTerm *t, const char *expr) {
 }
 
 static bool call_direct_common(Emit *e, const SirTerm *t, const char *name,
-                               bool note_foreign) {
+                               const HirDef *def, bool note_foreign) {
     Sb call;
     char *text;
     bool ok;
@@ -197,7 +230,7 @@ static bool call_direct_common(Emit *e, const SirTerm *t, const char *name,
     sb_init(&call);
     sb_puts(&call, name);
     sb_putc(&call, '(');
-    append_args(e, t, &call);
+    append_args(e, t, def, note_foreign, &call);
     sb_putc(&call, ')');
     text = e->a ? arena_strndup(e->a, sb_str(&call), call.n)
                 : NULL;
@@ -256,7 +289,7 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
         return false;
     if (def->unit != e->hu && (def->flags & DF_PUB))
         (void)emit_pub_import_proto(e, def);
-    return call_direct_common(e, t, name, false);
+    return call_direct_common(e, t, name, def, false);
 }
 
 bool emit_call_indirect(Emit *e, const SirTerm *t) {
@@ -284,7 +317,7 @@ bool emit_call_indirect(Emit *e, const SirTerm *t) {
     sb_puts(&call, fe ? fe : "0");
     sb_putc(&call, ')');
     sb_putc(&call, '(');
-    append_args(e, t, &call);
+    append_args(e, t, NULL, false, &call);
     sb_putc(&call, ')');
     text = e->a ? arena_strndup(e->a, sb_str(&call), call.n) : NULL;
     sb_free(&call);
@@ -306,7 +339,7 @@ bool emit_call_foreign(Emit *e, const SirTerm *t) {
         return false;
     if (!emit_foreign_proto(e, t, def))
         return false;
-    return call_direct_common(e, t, name, true);
+    return call_direct_common(e, t, name, def, true);
 }
 
 bool emit_call_intrinsic(Emit *e, const SirTerm *t) {

@@ -245,6 +245,18 @@ bool emit_fn_label_used(const Emit *e, SirBlock blk) {
 
 /* ---- signature spelling ---- */
 
+bool emit_fn_is_main(Emit *e, const HirDef *fn) {
+    const char *nm;
+    TyCtx *tc = e ? (e->tctx ? e->tctx : e->tc) : NULL;
+    Sym s;
+
+    if (!fn || fn->kind != DK_FN || fn->parent)
+        return false;
+    s = fn->name;
+    nm = tc && s ? tyctx_sym_str(tc, s) : (s ? intern_str_any(s) : NULL);
+    return nm && strcmp(nm, "main") == 0;
+}
+
 static const char *fn_cname(Emit *e, const HirDef *fn, const SirBody *b,
                             const char *cname) {
     if (cname && cname[0])
@@ -329,13 +341,16 @@ static const char *param_list(Emit *e, const HirDef *fn, const SirBody *b) {
 
 static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
                                 const char *cname, bool is_static) {
-    const char *name = fn_cname(e, fn, b, cname);
+    const char *name = emit_fn_is_main(e, fn) ? "main" : fn_cname(e, fn, b, cname);
     const char *attrs = fn ? emit_fn_attrs(e, fn) : "";
     const char *attr_txt = "";
-    const char *ret = ret_spelling(e, b);
-    const char *params = param_list(e, fn, b);
+    bool entry = emit_fn_is_main(e, fn);
+    const char *ret = entry ? "int" : ret_spelling(e, b);
+    const char *params = entry ? "void" : param_list(e, fn, b);
     size_t alen;
 
+    if (fn && (fn->attrs.flags & PA_WEAK))
+        is_static = false;
     if (attrs && attrs[0]) {
         alen = strlen(attrs);
         attr_txt = (attrs[alen - 1] == ' ') ? attrs : em_fmt(e, "%s ", attrs);
@@ -396,6 +411,12 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
     cw_printf(e->cw, CW_FUNCS, "%s\n{\n", sig);
     e->indent = 1;
     e->ntmp = 0;
+    if (emit_fn_is_main(e, fn)) {
+        if (cw_once(e->cw, "sc_program_init:proto"))
+            cw_printf(e->cw, CW_PROTOS,
+                      "void sc_program_init(int argc, char **argv);\n");
+        em_printf(e, "sc_program_init(0, 0);");
+    }
     for (i = 0; i < nlocals; i++) {
         const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));
         const char *name, *decl;

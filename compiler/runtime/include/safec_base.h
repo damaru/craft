@@ -10,7 +10,11 @@
 #define SC_NORETURN
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+#define SC_ALIGNOF(T) __alignof__(T)
+#else
 #define SC_ALIGNOF(T) offsetof(struct { char c; T t; }, t)
+#endif
 
 typedef union { long double ld; void *p; void (*fp)(void); uint64_t u; double d; } sc_max_align_t;
 

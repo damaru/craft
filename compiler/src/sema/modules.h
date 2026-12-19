@@ -41,6 +41,7 @@ Module *modules_load(Sema *, const ModFind *, Pos at);
 int     modules_import(Sema *, HirUnit *, Module *, Sym alias, bool cinc, Pos at);
 bool    unit_is_compiler_provided(const HirUnit *);
 bool    unit_in_std_dir(const HirUnit *);
+bool    mod_path_is_toolchain(Sema *, const char *);
 bool    unit_imports(const HirUnit *from, const HirUnit *to);
 HirUnit *hir_item_unit(const HirDef *);
 

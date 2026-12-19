@@ -204,6 +204,8 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
         const char *name = build_plan_name(plan, i);
         char *obj, *sobj;
 
+        if (build_plan_skip(plan, i))
+            continue;
         if (!name || !*name) {
             link_diag(d, E_406, "link: unit %zu has no output name", i + 1);
             return 2;
@@ -371,6 +373,7 @@ int link_run(const BuildRunCtx *ctx, const BuildPlan *plan, const LinkSet *set,
     }
     if (!d) {
         own_map = srcmap_new();
+        (void)srcmap_add(own_map, "<command line>", "", 0);
         d = diags_new(own_map);
         own_diags = true;
     }

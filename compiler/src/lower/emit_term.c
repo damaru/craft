@@ -86,7 +86,10 @@ bool emit_term_return(Emit *e, const SirTerm *t) {
     if (!rt || (rt->kind == TY_PRIM && rt->prim == P_VOID) ||
         (e->mono && mono_ty(e->mono, rt)->kind == TY_PRIM &&
          mono_ty(e->mono, rt)->prim == P_VOID)) {
-        cw_printf(e->cw, CW_FUNCS, "return;\n");
+        if (emit_fn_is_main(e, e->fn))
+            cw_printf(e->cw, CW_FUNCS, "return 0;\n");
+        else
+            cw_printf(e->cw, CW_FUNCS, "return;\n");
     } else {
         cw_printf(e->cw, CW_FUNCS, "return %s;\n", emitx_local(e, 0));
     }
