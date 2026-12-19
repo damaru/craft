@@ -340,12 +340,12 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex) {
             return bad_bound(tc, e, "upper", ht);
     }
 
-    r = tc_param_route(tc, e, PU_INDEX, base);
-    if (r)
-        return e->ty = r;
-
     memset(&vi, 0, sizeof vi);
-    (void)classify(tc, base, &vi);
+    if (!classify(tc, base, &vi)) {
+        r = tc_param_route(tc, e, PU_INDEX, base);
+        if (r)
+            return e->ty = r;
+    }
 
     if (!tc_is_place(e->a) && base->kind != TY_SLICE &&
         base->kind != TY_SLICE_MUT && base->kind != TY_STR &&

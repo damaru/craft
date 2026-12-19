@@ -485,23 +485,34 @@ static bool elem_same(const Type *a, const Type *b) {
 }
 
 static bool adt_gc(TyCtx *tc, const Type *t) {
+    static const void *seen[64];
+    static uint32_t nseen = 0;
     uint32_t f = adt_flags(tc, t);
     const TyHost *h;
+    bool res = false;
 
     if (f & ADF_GC_CARRYING)
         return true;
+    for (uint32_t i = 0; i < nseen; i++)
+        if (seen[i] == t->decl)
+            return false;
     h = tyctx_host(tc);
-    if (!h)
+    if (!h || nseen >= 64)
         return false;
+    seen[nseen++] = t->decl;
     if (f & ADF_ENUM) {
         uint32_t nv = h->nvariants ? h->nvariants(h->self, t->decl) : 0;
 
         for (uint32_t v = 0; v < nv; v++)
-            if (variant_any(tc, h, t, v, gc_carry))
-                return true;
-        return false;
+            if (variant_any(tc, h, t, v, gc_carry)) {
+                res = true;
+                break;
+            }
+    } else {
+        res = fields_any(tc, h, t, gc_carry);
     }
-    return fields_any(tc, h, t, gc_carry);
+    nseen--;
+    return res;
 }
 
 static bool gc_carry(TyCtx *tc, const Type *t) {

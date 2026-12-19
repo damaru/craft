@@ -1,0 +1,97 @@
+// ============================================================================
+// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// This file MUST be reviewed, audited (especially `unsafe` chunk allocation,
+// alignment rounding, interior mutability on `ref(a, Arena)`, and E320/E013
+// element checks), and runtime-tested once M6 lands.
+//
+// Spec:         spec/lib/arena.md, spec/memory.md §1
+// Bindings:     libc calloc/free (via sc_rt_alloc/sc_rt_free)
+// Revisit for:  M6 runtime tests; M7 note on E513 interior mutability;
+//               spec/proposals/arena-scratch-checkpoints.md.
+//
+// REVISIT-M7-RULES:
+//   - Alignment invariant: returned pointer aligned to alignof(T);
+//     cursor <= chunk_cap at all times.
+//   - Per spec/rules.md §C.5 (E513): Arena is interior-mutable and excluded
+//     from `by proof` / `requires` / `ensures`.
+// ============================================================================
+
+extern "C" {
+    fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
+    fn sc_rt_free(p: ptr void) -> void;
+}
+
+pub struct Arena {
+    buf: ptr u8,
+    cap: usize,
+    cursor: usize,
+}
+
+pub fn Arena.new(cap: usize) -> Arena {
+    var sz: usize = cap;
+    if sz == 0 { sz = 4096; }
+    unsafe {
+        const raw: ptr void = sc_rt_alloc(sz, 1);
+        if raw == null {
+            trap("Arena.new: out of memory");
+        }
+        return Arena { buf: raw as ptr u8, cap: sz, cursor: 0 };
+    }
+}
+
+pub fn Arena.used(self: &Arena) -> usize {
+    return self.cursor;
+}
+
+pub fn Arena.capacity(self: &Arena) -> usize {
+    return self.cap;
+}
+
+pub fn Arena.reset(self: ^Arena) -> void {
+    self.cursor = 0;
+}
+
+fn align_up(pos: usize, align: usize) -> usize {
+    if align <= 1 { return pos; }
+    const rem: usize = pos % align;
+    if rem == 0 { return pos; }
+    return pos + (align - rem);
+}
+
+pub fn Arena.try_alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> Result(mut(a, T), T) where Copy(T) {
+    const al: usize = alignof(T);
+    const sz: usize = sizeof(T);
+    const begin: usize = align_up(self.cursor, al);
+    if begin > self.cap || self.cap - begin < sz {
+        return Err(val);
+    }
+    unsafe {
+        const cp: ptr usize = ((&self.cursor as ptr const usize) as ptr usize);
+        *cp = begin + sz;
+        const p: ptr T = ((self.buf + begin) as ptr void) as ptr T;
+        *p = val;
+        return Ok(^*p);
+    }
+}
+
+pub fn Arena.alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> mut(a, T) where Copy(T) {
+    match self.try_alloc(val) {
+        Ok(r) => { return r; }
+        Err(_) => { trap("Arena.alloc: out of memory"); }
+    }
+}
+
+pub fn arena_drop(self: ^Arena) -> void {
+    unsafe {
+        if self.buf != null {
+            sc_rt_free(self.buf as ptr void);
+            self.buf = null;
+        }
+    }
+    self.cap = 0;
+    self.cursor = 0;
+}
+
+satisfy Drop(Arena) {
+    const drop = arena_drop;
+}

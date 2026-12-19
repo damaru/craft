@@ -140,6 +140,14 @@ static const Type *normalize_param(GenCtx *g, const Env *e, const Type *t) {
     if (!g || !g->tc || !e || !e->gen || !e->gen->nparams || !t)
         return t;
     gen = e->gen;
+    if (t->kind == TY_PARAM && t->decl && t->decl != gen->owner) {
+        const HirDef *pd = (const HirDef *)t->decl;
+        if (pd->kind == DK_TPARAM && pd->name) {
+            for (i = 0; i < gen->nparams; i++)
+                if (gen->params[i].kind == GP_TYPE && gen->params[i].name == pd->name)
+                    return ty_param(g->tc, gen->owner, i);
+        }
+    }
     ty = arena_alloc(g->ar, (size_t)gen->nparams * sizeof *ty);
     ct = arena_alloc(g->ar, (size_t)gen->nparams * sizeof *ct);
     for (i = 0; i < gen->nparams; i++) {

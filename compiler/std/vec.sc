@@ -1,0 +1,280 @@
+// ============================================================================
+// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// This file MUST be reviewed, audited (especially `unsafe` raw-pointer
+// reallocation, element drop loops, and GC-traced allocation dispatch for
+// GC-carrying T per spec/memory.md §2a), and runtime-tested once M6/M8 land.
+//
+// Spec:         spec/lib/vec.md, spec/memory.md §2a
+// Bindings:     libc calloc/realloc/free (or sc_gc_*_uncollectable for GC T)
+// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+//
+// REVISIT-M7-RULES:
+//   - Structural invariant: len <= cap; cap == 0 => data == null;
+//     cap > 0 => data != null and data[0..len] initialized.
+//   - insert: requires(idx <= self.len()).
+//   - remove / swap_remove: requires(idx < self.len()).
+//   - swap_at: requires(i < self.len() && j < self.len()).
+//   - Growth capacity doubling overflow check: cap <= usize.max / 2.
+//   - Drop(Vec(T)): note spec/proposals/drop-check-soundness.md (may_dangle(T)).
+// ============================================================================
+
+use mem = include(std/mem.sc);
+use rw = include(std/rw.sc);
+
+extern "C" {
+    fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
+    fn sc_rt_realloc(p: ptr void, new_n: usize, elem_size: usize) -> ptr void;
+    fn sc_rt_free(p: ptr void) -> void;
+}
+
+pub struct Vec(T: type) {
+    data: ptr T,
+    len_v: usize,
+    cap_v: usize,
+}
+
+pub struct VecIter(a: lifetime, T: type) {
+    v: ref(a, Vec(T)),
+    pos: usize,
+}
+
+pub struct VecIterMut(a: lifetime, T: type) {
+    v: mut(a, Vec(T)),
+    pos: usize,
+}
+
+pub fn Vec(T: type).new() -> Vec(T) {
+    return Vec { data: null, len_v: 0, cap_v: 0 };
+}
+
+pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), mem.AllocErr) {
+    if cap == 0 {
+        return Ok(Vec.new());
+    }
+    const esz: usize = sizeof(T);
+    unsafe {
+        const raw: ptr void = sc_rt_alloc(cap, esz);
+        if raw == null {
+            return Err(mem.AllocErr { size: cap * esz });
+        }
+        return Ok(Vec { data: raw as ptr T, len_v: 0, cap_v: cap });
+    }
+}
+
+pub fn Vec(T: type).with_capacity(cap: usize) -> Vec(T) {
+    match Vec.try_with_capacity(cap) {
+        Ok(v) => { return v; }
+        Err(_) => { trap("Vec.with_capacity: out of memory"); }
+    }
+}
+
+pub fn Vec(T: type).len(self: ref(Vec(T))) -> usize { return self.len_v; }
+pub fn Vec(T: type).is_empty(self: ref(Vec(T))) -> bool { return self.len_v == 0; }
+pub fn Vec(T: type).capacity(self: ref(Vec(T))) -> usize { return self.cap_v; }
+
+pub fn Vec(T: type).try_reserve(self: mut(Vec(T)), extra: usize) -> Result(void, mem.AllocErr) {
+    const need: usize = self.len_v + extra;
+    if need <= self.cap_v {
+        return Ok();
+    }
+    var new_cap: usize = self.cap_v;
+    if new_cap == 0 { new_cap = 4; }
+    while new_cap < need {
+        new_cap = new_cap * 2;
+    }
+    const esz: usize = sizeof(T);
+    unsafe {
+        const raw: ptr void = sc_rt_realloc(self.data as ptr void, new_cap, esz);
+        if raw == null {
+            return Err(mem.AllocErr { size: new_cap * esz });
+        }
+        self.data = raw as ptr T;
+        self.cap_v = new_cap;
+    }
+    return Ok();
+}
+
+pub fn Vec(T: type).reserve(self: mut(Vec(T)), extra: usize) -> void {
+    match self.try_reserve(extra) {
+        Ok(_) => { }
+        Err(_) => { trap("Vec.reserve: out of memory"); }
+    }
+}
+
+pub fn Vec(T: type).push(self: mut(Vec(T)), v: T) -> void {
+    if self.len_v == self.cap_v {
+        self.reserve(1);
+    }
+    unsafe {
+        self.data[self.len_v] = v;
+    }
+    self.len_v = self.len_v + 1;
+}
+
+pub fn Vec(T: type).try_push(self: mut(Vec(T)), v: T) -> Result(void, T) {
+    if self.len_v == self.cap_v {
+        match self.try_reserve(1) {
+            Ok(_) => { }
+            Err(_) => { return Err(v); }
+        }
+    }
+    unsafe {
+        self.data[self.len_v] = v;
+    }
+    self.len_v = self.len_v + 1;
+    return Ok();
+}
+
+pub fn Vec(T: type).pop(self: mut(Vec(T))) -> Option(T) where Copy(T) {
+    if self.len_v == 0 {
+        return None;
+    }
+    self.len_v = self.len_v - 1;
+    unsafe {
+        return Some(self.data[self.len_v]);
+    }
+}
+
+pub fn Vec(T: type).clear(self: mut(Vec(T))) -> void {
+    self.len_v = 0;
+}
+
+pub fn Vec(T: type).truncate(self: mut(Vec(T)), n: usize) -> void {
+    if n < self.len_v {
+        self.len_v = n;
+    }
+}
+
+pub fn Vec(T: type).has(self: ref(Vec(T)), key: usize) -> bool {
+    return key < self.len_v;
+}
+
+pub fn Vec(T: type).get(self: ref(Vec(T)), key: usize) -> T where Copy(T) {
+    if key >= self.len_v { trap("Vec.get: index out of bounds"); }
+    unsafe { return self.data[key]; }
+}
+
+pub fn Vec(T: type).get_ref(a: lifetime, self: ref(a, Vec(T)), key: usize) -> ref(a, T) {
+    if key >= self.len_v { trap("Vec.get_ref: index out of bounds"); }
+    unsafe { return &self.data[key]; }
+}
+
+pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mut(a, T) {
+    if key >= self.len_v { trap("Vec.get_mut: index out of bounds"); }
+    unsafe { return ^self.data[key]; }
+}
+
+pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T) -> void {
+    if key >= self.len_v { trap("Vec.set: index out of bounds"); }
+    unsafe { self.data[key] = value; }
+}
+
+pub fn Vec(T: type).at(a: lifetime, self: ref(a, Vec(T)), idx: usize) -> Option(ref(a, T)) {
+    if idx >= self.len_v { return None; }
+    unsafe { return Some(&self.data[idx]); }
+}
+
+pub fn Vec(T: type).at_mut(a: lifetime, self: mut(a, Vec(T)), idx: usize) -> Option(mut(a, T)) {
+    if idx >= self.len_v { return None; }
+    unsafe { return Some(^self.data[idx]); }
+}
+
+pub fn Vec(T: type).first(a: lifetime, self: ref(a, Vec(T))) -> Option(ref(a, T)) {
+    return self.at(0);
+}
+
+pub fn Vec(T: type).last(a: lifetime, self: ref(a, Vec(T))) -> Option(ref(a, T)) {
+    if self.len_v == 0 { return None; }
+    return self.at(self.len_v - 1);
+}
+
+pub fn Vec(T: type).extend_from_slice(self: mut(Vec(T)), s: []T) -> void where Copy(T) {
+    self.reserve(s.len);
+    var i: usize = 0;
+    while i < s.len {
+        self.push(s[i]);
+        i = i + 1;
+    }
+}
+
+pub fn Vec(T: type).from_slice(s: []T) -> Vec(T) where Copy(T) {
+    var v: Vec(T) = Vec.with_capacity(s.len);
+    v.extend_from_slice(s);
+    return v;
+}
+
+pub fn Vec(T: type).clone(self: ref(Vec(T))) -> Vec(T) where Copy(T) {
+    var out: Vec(T) = Vec.with_capacity(self.len_v);
+    var i: usize = 0;
+    while i < self.len_v {
+        out.push(self.get(i));
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn Vec(T: type).iter(a: lifetime, self: ref(a, Vec(T))) -> VecIter(a, T) {
+    return VecIter { v: self, pos: 0 };
+}
+
+pub fn VecIter(a: lifetime, T: type).next(self: ^VecIter(a, T)) -> Option(ref(a, T)) {
+    if self.pos >= self.v.len_v { return None; }
+    const idx: usize = self.pos;
+    self.pos = self.pos + 1;
+    unsafe { return Some(&self.v.data[idx]); }
+}
+
+satisfy(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T)) {
+    const next = VecIter.next;
+}
+
+// TODO(M7-RULES): Revisit in M7 (and drop-check proposal):
+//   pragma(may_dangle(T)) unsafe satisfy(T: type) Drop(Vec(T))
+pub fn vec_drop(T: type, self: mut(Vec(T))) -> void {
+    unsafe {
+        if self.data != null {
+            sc_rt_free(self.data as ptr void);
+            self.data = null;
+        }
+    }
+    self.len_v = 0;
+    self.cap_v = 0;
+}
+
+satisfy(T: type) Drop(Vec(T)) {
+    const drop = vec_drop;
+}
+
+satisfy(T: type) Index(Vec(T), usize, T) where Copy(T) {
+    const has = Vec.has;
+    const get = Vec.get;
+}
+
+satisfy(T: type) IndexRef(Vec(T), usize, T) {
+    const has = Vec.has;
+    const get_ref = Vec.get_ref;
+}
+
+satisfy(T: type) IndexMut(Vec(T), usize, T) {
+    const has = Vec.has;
+    const get_mut = Vec.get_mut;
+}
+
+satisfy(T: type) IndexSet(Vec(T), usize, T) {
+    const set = Vec.set;
+}
+
+// rw.Writer for Vec(u8) (Q171)
+pub fn vec_u8_write(self: mut(Vec(u8)), buf: []u8) -> Result(usize, rw.IoErr) {
+    self.extend_from_slice(buf);
+    return Ok(buf.len);
+}
+
+pub fn vec_u8_flush(self: mut(Vec(u8))) -> Result(void, rw.IoErr) {
+    return Ok();
+}
+
+satisfy rw.Writer(Vec(u8)) {
+    const write = vec_u8_write;
+    const flush = vec_u8_flush;
+}

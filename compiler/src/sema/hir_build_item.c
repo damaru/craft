@@ -183,7 +183,8 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
             !(sc->unit && sc->unit->provided))
             sema_diag(s, SEV_ERROR, 116, node_pos(n), 0,
                       "a bodiless declaration is an intrinsic and is only allowed in a compiler-provided unit");
-        d = declare(s, sc, d);
+        if (d->kind != DK_METHOD)
+            d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
         return d;
     case NK_STRUCT:
@@ -199,7 +200,8 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         return d;
     case NK_ENUM:
         d = build_enum(s, sc, n);
-        d = declare(s, sc, d);
+        if (d->kind != DK_METHOD)
+            d = declare(s, sc, d);
         apply_item_pragmas(s, d, n);
         return d;
     case NK_TYPE_ALIAS: {

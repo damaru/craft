@@ -22,7 +22,12 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
         return;
     }
     switch (item->kind) {
-    case NK_FN: name = item->name; kind = (item->flags & NF_CT) ? DK_CTFN : DK_FN; break;
+    case NK_FN:
+        if (item->a)
+            return; /* methods belong to their receiver type, not the flat unit scope */
+        name = item->name;
+        kind = (item->flags & NF_CT) ? DK_CTFN : DK_FN;
+        break;
     case NK_STRUCT: name = item->name; kind = DK_STRUCT; break;
     case NK_UNION: name = item->name; kind = DK_UNION; break;
     case NK_ENUM: name = item->name; kind = DK_ENUM; break;

@@ -391,15 +391,18 @@ const Type *index_check(Tc *tc, HirExpr *e, const Expect *ex,
             return e->ty = r;
     }
 
+    if (builtin_base(tc, base, &ib)) {
+        if (!int_like(key) && !key_integer(tc, ty_prune(key)))
+            return bad_key(tc, e, key);
+        return builtin_index(tc, e, &ib, cx, assign_target);
+    }
+
     r = tc_param_route(tc, e, PU_INDEX, base);
     if (r)
         return e->ty = r;
 
     if (!int_like(key) && !key_integer(tc, ty_prune(key)))
         return bad_key(tc, e, key);
-
-    if (builtin_base(tc, base, &ib))
-        return builtin_index(tc, e, &ib, cx, assign_target);
 
     if (base->kind == TY_VAR) {
         /* Still an inference variable: leave the element open. */

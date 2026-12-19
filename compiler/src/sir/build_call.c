@@ -748,11 +748,45 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             lower_vec_call(cs, call, callee, mid, dest);
             return;
         }
+        if (callee->name && !callee->def &&
+            strcmp(intern_str_any(callee->name), "from_bytes") == 0 &&
+            nlist == 1) {
+            SirOperand op = eval_arg(cs, call->list.v[0], true);
+            if (!cs->dead && dest.id != SIR_NONE) {
+                SirOperand *ops = (SirOperand *)arena_alloc(call_arena(b), sizeof *ops);
+                SirStmt st;
+                ops[0] = op;
+                memset(&st, 0, sizeof st);
+                st.kind = ST_ASSIGN;
+                st.org = bld_origin(b, call);
+                st.u.assign.dst = dest;
+                st.u.assign.rv.kind = RV_USE;
+                st.u.assign.rv.ty = call->ty;
+                st.u.assign.rv.n = 1;
+                st.u.assign.rv.ops = ops;
+                bld_emit(b, st);
+            }
+            return;
+        }
     }
-    if ((callee->kind == HX_DEF || callee->kind == HX_QUAL) && callee->def &&
-        def_is_fn_like(callee->def)) {
+    if ((callee->kind == HX_DEF || callee->kind == HX_QUAL || callee->kind == HX_MEMBER) &&
+        callee->def && def_is_fn_like(callee->def)) {
         def = callee->def;
         direct = true;
+    } else if ((callee->kind == HX_MEMBER || callee->kind == HX_QUAL) && callee->name) {
+        const HirDef *rq = (callee->def && callee->def->kind == DK_REQ) ? callee->def
+                         : (callee->a && callee->a->def && callee->a->def->kind == DK_REQ) ? callee->a->def
+                         : NULL;
+        if (rq) {
+            for (uint32_t j = 0; j < rq->as.req.ops.n; j++) {
+                const HirDef *opd = rq->as.req.ops.v[j];
+                if (opd && opd->name == callee->name) {
+                    def = opd;
+                    direct = true;
+                    break;
+                }
+            }
+        }
     }
     if (direct) {
         IntrinId iid = def_intrin(def);
@@ -801,6 +835,46 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             cal = fn_callee(def);
             set_targs(cs, &cal);
         }
+        finish_call(cs, cal, dest, call, false);
+        return;
+    }
+
+    /* Abstract requirement-op call: either `Req.op(args...)` (HX_QUAL/HX_MEMBER
+     * whose def was not attached or is DK_REQ) or `x.op(args...)` on a TY_PARAM
+     * receiver (HX_MEMBER with !callee->def).  Lower as CL_FN (same as
+     * lower_reqcall) instead of falling through to CL_INDIRECT with SIR_NONE. */
+    if (!direct && (callee->kind == HX_MEMBER || callee->kind == HX_QUAL) && !callee->def) {
+        if (callee->kind == HX_MEMBER && callee->a &&
+            callee->a->kind != HX_TYPE &&
+            !(callee->a->def && (callee->a->def->kind == DK_REQ || callee->a->def->kind == DK_MODULE))) {
+            SirOperand recv = eval_arg(cs, callee->a, allow_act);
+            if (cs->dead)
+                return;
+            if (recv.kind == SO_MOVE && recv.ty && recv.ty->kind == TY_MUT)
+                recv.flags |= SOF_REBORROW;
+            vec_push(&cs->args, recv);
+        }
+        for (i = 0; i < nlist; i++) {
+            const HirExpr *arg = call->list.v[i];
+            SirOperand op;
+
+            if (!arg)
+                continue;
+            if (arg->kind == HX_TYPE) {
+                add_targ(cs, hir_type_arg(arg));
+                continue;
+            }
+            op = eval_arg(cs, arg, allow_act);
+            if (cs->dead)
+                return;
+            if (op.kind == SO_MOVE && op.ty && op.ty->kind == TY_MUT)
+                op.flags |= SOF_REBORROW;
+            vec_push(&cs->args, op);
+        }
+        memset(&cal, 0, sizeof cal);
+        cal.kind = CL_FN;
+        cal.decl = SIR_NONE;
+        set_targs(cs, &cal);
         finish_call(cs, cal, dest, call, false);
         return;
     }
