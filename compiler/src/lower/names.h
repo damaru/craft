@@ -1,0 +1,27 @@
+#ifndef SC_LOWER_NAMES_H
+#define SC_LOWER_NAMES_H
+
+/* M6c1 item, instance and local naming through the mangler and cnames (D6). */
+
+#include "base.h"
+#include "base/arena.h"
+#include "lower/cnames.h"
+#include "lower/mangle.h"
+#include "sema/types.h"
+
+typedef struct Emit Emit;
+struct HirDef;
+struct Inst;
+struct SirLocalDecl;
+
+const char *name_escape(Arena *a, const char *id, const NameSet *hdr);
+const char *name_exact(const struct HirDef *d);
+const char *name_def(Emit *e, const struct HirDef *d);
+const char *name_inst(Emit *e, const struct Inst *in);
+const char *name_local(Emit *e, const struct SirLocalDecl *local, uint32_t idx);
+const char *name_block_label(Emit *e, uint32_t block);
+const char *name_field(Emit *e, const struct HirDef *field);
+const char *name_type_component(Emit *e, const Type *t);
+const char *name_helper(Emit *e, const char *op, const Type *const *targs, uint32_t n);
+
+#endif
