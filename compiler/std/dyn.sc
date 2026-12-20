@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — reviewed against spec/lib/dyn.md and runtime-tested
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // (compiler/tests/stdlib/ok_std_dyn.sh).  Dyn is a Copy 16-byte tagged handle
 // over the libsafec sc_dyn ABI; GC-backed containers need --gc-binding.
 //

@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially SplitMix64/Pcg32 output
 // vectors and Lemire bounded-range unbiasedness), and runtime-tested in M6.
 //

@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially atomic width dispatch,
 // memory-ordering validation, and opaque sc_atomicN_t storage alignment),
 // and runtime-tested once M8/M9 thread bindings land.

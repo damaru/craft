@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — reviewed against spec/lib/json.md and exercised by
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // compiler/tests/stdlib/ok_std_json.sh (runtime parse/print over the
 // libsafec sc_json_* routines; json.lit remains the compile-time validator).
 //

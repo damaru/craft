@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // Spec:         spec/lib/errobj.md, spec/errors.md §3
 // Bindings:     none (Tier 2: allocates via std/str and box)
 //

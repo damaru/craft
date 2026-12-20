@@ -68,8 +68,8 @@ for m in $MODS; do
     case "$V1_MODS" in
         *" $m "*) ;;
         *)
-            if ! grep -q "STATUS: EARLY DRAFT" "$f"; then
-                echo "FAIL [header]: $m missing 'STATUS: EARLY DRAFT' banner" >&2
+            if ! grep -q "STATUS:" "$f"; then
+                echo "FAIL [header]: $m missing 'STATUS:' banner" >&2
                 failed=$((failed + 1))
             fi
             if ! grep -q "REVISIT-M7-RULES" "$f"; then

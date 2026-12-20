@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — reviewed against spec/lib/num.md and runtime-tested (see
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // compiler/tests/stdlib/ok_std_num_p2.sh).  Integer parsing and the two
 // float-to-integer conversions lower through compiler intrinsics (intrin_num.c)
 // narrowed to T at emission; parse_f64/parse_f32 are portable decimal parsers.

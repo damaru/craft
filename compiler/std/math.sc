@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — reviewed against spec/lib/math.md and runtime-tested
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // (compiler/tests/stdlib/ok_std_math.sh, ok_std_math_p2.sh).  Transcendentals use the selected
 // math binding (default bundled CORE-MATH); exact operations use exact/*.c.
 //

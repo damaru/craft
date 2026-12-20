@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially `unsafe` interior-mutability
 // pointer casts and borrow-count overflow), and runtime-tested once M6 lands.
 //

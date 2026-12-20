@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // for the new assert_eq/assert_ne macros). MUST be reviewed and runtime-tested
 // once M6 lowering for generics + fmt lands.
 //

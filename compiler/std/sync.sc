@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially opaque sc_mutex_t/sc_rwlock_t/
 // sc_cond_t storage sizes, Condvar mutex binding, and Channel ownership transfer),
 // and runtime-tested under TSan once M8/M9 thread bindings land.

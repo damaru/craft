@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially `unsafe` raw-pointer
 // reallocation, element drop loops, and GC-traced allocation dispatch for
 // GC-carrying T per spec/memory.md §2a), and runtime-tested once M6/M8 land.

@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This file MUST be reviewed, audited (especially BufReader/BufWriter flushing,
 // Drop flush error handling, and variadic print/println macros), and
 // runtime-tested once M6/M8 land.

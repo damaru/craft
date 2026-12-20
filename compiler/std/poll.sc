@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` and stdlib poll test.
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // Spec:         spec/proposals/concurrency-io-readiness-and-deadlines.md
 //               spec/lib/poll.md
 // Bindings:     sc_poll_wait (`runtime/include/safec_poll.h`)

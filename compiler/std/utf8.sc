@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — reviewed against spec/lib/utf8.md and runtime-tested
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // (compiler/tests/stdlib/ok_std_utf8.sh), including maximal-subpart
 // replacement, overlong/surrogate/out-of-range/truncated validation errors.
 //

@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` and the stdlib hash runtime
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // vectors (FNV-1a, SipHash-2-4/1-3, SHA-256, ct_eq, reset).
 //
 // Spec:         spec/lib/hash.md

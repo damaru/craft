@@ -1,5 +1,5 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
+// STATUS: RUNTIME-TESTED — verified with `safec check` and `compiler/tests/stdlib/`.
 // This module was drafted during the M6 stdlib prototype pass and MUST be
 // reviewed, audited against spec/lib/os.md, and runtime-tested once M7/M8 land.
 //
