@@ -108,8 +108,8 @@ sc_dyn sc_dyn_str_copy(const char *s, size_t len) {
     char *cp;
     sc_dyn d;
 
-    if (len > UINT32_MAX)
-        scd_trap_msg("string exceeds 2^32-1 bytes");
+    if (len >= UINT32_MAX)
+        scd_trap_msg("string exceeds 2^32-2 bytes");
     cp = (char *)sc_gc_alloc(len + 1u);
     if (len > 0 && s)
         memcpy(cp, s, len);
@@ -134,19 +134,30 @@ sc_dyn sc_dyn_fn_new(sc_dyn_fn_ptr fn, void *env, const char *name) {
     return d;
 }
 
-sc_dyn sc_dyn_fn_new_raw(sc_dyn_fn_ptr fn) {
-    return sc_dyn_fn_new(fn, NULL, NULL);
+typedef struct sc_dyn_raw_fn_env {
+    sc_dyn_raw_fn_ptr fn;
+} sc_dyn_raw_fn_env;
+
+static sc_dyn sc_dyn_raw_fn_tramp(const sc_dyn *args, size_t nargs, void *envp) {
+    sc_dyn_raw_fn_env *re = (sc_dyn_raw_fn_env *)envp;
+    sc_dyn_slice_like sl;
+
+    sl.ptr = args;
+    sl.len = nargs;
+    return re->fn(sl);
+}
+
+sc_dyn sc_dyn_fn_new_raw(sc_dyn_raw_fn_ptr fn) {
+    sc_dyn_raw_fn_env *re = (sc_dyn_raw_fn_env *)sc_gc_alloc(sizeof *re);
+
+    re->fn = fn;
+    return sc_dyn_fn_new(sc_dyn_raw_fn_tramp, re, NULL);
 }
 
 typedef struct sc_dyn_closure_env {
     void *fn;
     void *env;
 } sc_dyn_closure_env;
-
-typedef struct sc_dyn_slice_like {
-    const sc_dyn *ptr;
-    size_t len;
-} sc_dyn_slice_like;
 
 static sc_dyn sc_dyn_closure_tramp(const sc_dyn *args, size_t nargs, void *envp) {
     sc_dyn_closure_env *ce = (sc_dyn_closure_env *)envp;
@@ -312,6 +323,12 @@ int sc_dyn_try_f64(sc_dyn d, double *out) {
 
 int sc_dyn_try_str(sc_dyn d, const char **out_ptr, size_t *out_len) {
     if (d.tag != SC_DYN_STR) return 0;
+    if (d.aux == UINT32_MAX) {
+        const sc_dyn_str_spill *sp = (const sc_dyn_str_spill *)d.v.p;
+        if (out_ptr) *out_ptr = sp && sp->ptr ? sp->ptr : "";
+        if (out_len) *out_len = sp ? sp->len : 0;
+        return 1;
+    }
     if (out_ptr) *out_ptr = d.v.s ? d.v.s : "";
     if (out_len) *out_len = (size_t)d.aux;
     return 1;

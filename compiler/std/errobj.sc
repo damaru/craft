@@ -75,6 +75,9 @@ pub fn ErrObj.from_errno(code: c_int) -> own(ErrObj) {
     const loc: meta.Location = meta.Location { file: "", line: 0, col: 0 };
     unsafe {
         const p: ptr const u8 = strerror(code) as ptr const u8;
+        if p == null {
+            return ErrObj.new_at(code as i64, "unknown error", loc);
+        }
         const cs: text.CStr(static) = text.CStr.from_ptr(p as ptr const c_char);
         const s: str(static) = cs.as_str();
         return ErrObj.new_at(code as i64, s, loc);
@@ -98,7 +101,8 @@ pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj))
         None => { return None; }
         Some(c) => {
             unsafe {
-                const p: ptr ErrObj = c as ptr ErrObj;
+                const pp: ptr const ptr ErrObj = c as ptr const ptr ErrObj;
+                const p: ptr ErrObj = *pp;
                 return Some(p as ref(a, ErrObj));
             }
         }

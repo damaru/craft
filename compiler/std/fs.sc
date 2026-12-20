@@ -446,6 +446,7 @@ pub fn canonicalize(p: str) -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_fs_realpath(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
     }
     var out: text.String = text.String.with_capacity(n);
     var i: usize = 0;

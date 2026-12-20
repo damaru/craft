@@ -50,8 +50,15 @@ sc_dyn sc_dyn_str_static(const char *s, size_t len);
 sc_dyn sc_dyn_str_copy(const char *s, size_t len);
 sc_dyn sc_dyn_list_new(void);
 sc_dyn sc_dyn_map_new(void);
+typedef struct sc_dyn_slice_like {
+    const sc_dyn *ptr;
+    size_t len;
+} sc_dyn_slice_like;
+
+typedef sc_dyn (*sc_dyn_raw_fn_ptr)(sc_dyn_slice_like args);
+
 sc_dyn sc_dyn_fn_new(sc_dyn_fn_ptr fn, void *env, const char *name);
-sc_dyn sc_dyn_fn_new_raw(sc_dyn_fn_ptr fn);
+sc_dyn sc_dyn_fn_new_raw(sc_dyn_raw_fn_ptr fn);
 /* SafeC gc closure box { fn, drop, env } passed by value (same SysV layout). */
 typedef struct sc_dyn_closure_box {
     void *fn;

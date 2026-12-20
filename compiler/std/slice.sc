@@ -101,7 +101,7 @@ pub fn ChunksMut(a: lifetime, T: type).next(self: ^ChunksMut(a, T)) -> Option(sl
     if take_n > self.len { take_n = self.len; }
     unsafe {
         const bp: ptr u8 = self.ptr as ptr u8;
-        var b: []u8 = sc_slice_from_raw_u8(bp as ptr const u8, take_n * sizeof(T));
+        var b: []u8 = sc_slice_from_raw_u8(bp as ptr const u8, take_n);
         const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
         var chunk: slice_mut(a, T) = *sp;
         self.ptr = self.ptr + take_n;

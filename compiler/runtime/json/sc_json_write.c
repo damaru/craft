@@ -235,9 +235,12 @@ static int w_value(JsonW *w, sc_dyn v) {
         }
         w_json_float(w, v.v.f);
         return 1;
-    case SC_DYN_STR:
-        w_json_string(w, v.v.s ? v.v.s : "", (size_t)v.aux);
+    case SC_DYN_STR: {
+        size_t slen = 0;
+        const char *sp = sc_dyn_as_str(v, &slen);
+        w_json_string(w, sp, slen);
         return 1;
+    }
     case SC_DYN_LIST: {
         const sc_dyn_list_t *l = sc_dyn_as_list(v);
         size_t i, n = sc_dyn_list_len(l);

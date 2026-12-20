@@ -87,11 +87,49 @@ pub fn fence(ord: Ordering) -> void {
     }
 }
 
+fn ord_load_code(o: Ordering) -> c_int {
+    match o {
+        Ordering.Release => { trap("Atomic.load: Release ordering is invalid for load"); }
+        Ordering.AcqRel  => { trap("Atomic.load: AcqRel ordering is invalid for load"); }
+        _ => { return ord_code(o); }
+    }
+}
+
+fn ord_store_code(o: Ordering) -> c_int {
+    match o {
+        Ordering.Acquire => { trap("Atomic.store: Acquire ordering is invalid for store"); }
+        Ordering.AcqRel  => { trap("Atomic.store: AcqRel ordering is invalid for store"); }
+        _ => { return ord_code(o); }
+    }
+}
+
+fn ord_cas_fail_code(ok: Ordering, fail: Ordering) -> c_int {
+    match fail {
+        Ordering.Release => { trap("Atomic.cas: Release ordering is invalid for failure"); }
+        Ordering.AcqRel  => { trap("Atomic.cas: AcqRel ordering is invalid for failure"); }
+        _ => { }
+    }
+    const oc: c_int = ord_code(ok);
+    const fc: c_int = ord_code(fail);
+    if fc > oc {
+        trap("Atomic.cas: failure ordering cannot be stronger than success ordering");
+    }
+    return fc;
+}
+
+fn check_atomic_size(sz: usize) -> void {
+    if sz != 1 && sz != 2 && sz != 4 && sz != 8 {
+        trap("Atomic: unsupported type size (must be 1, 2, 4, or 8 bytes)");
+    }
+}
+
+pragma(no_copy)
 pub struct Atomic(T: type) where Copy(T) {
     val: u64,
 }
 
 pub fn Atomic(T: type).new(v: T) -> Atomic(T) {
+    check_atomic_size(sizeof(T));
     var a: Atomic(T) = Atomic { val: 0 };
     unsafe {
         const p: ptr T = ((&a.val as ptr const u64) as ptr void) as ptr T;
@@ -110,41 +148,45 @@ pub fn Atomic(T: type).is_lock_free() -> bool {
 }
 
 pub fn Atomic(T: type).load(self: ref(Atomic(T)), ord: Ordering) -> T {
+    check_atomic_size(sizeof(T));
+    const oc: c_int = ord_load_code(ord);
     if sizeof(T) == 1 {
         unsafe {
-            const raw: u8 = sc_atomic8_load((&self.val as ptr const u64) as ptr const void, ord_code(ord));
+            const raw: u8 = sc_atomic8_load((&self.val as ptr const u64) as ptr const void, oc);
             const p: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
             return *p;
         }
     }
     if sizeof(T) == 2 {
         unsafe {
-            const raw: u16 = sc_atomic16_load((&self.val as ptr const u64) as ptr const void, ord_code(ord));
+            const raw: u16 = sc_atomic16_load((&self.val as ptr const u64) as ptr const void, oc);
             const p: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
             return *p;
         }
     }
     if sizeof(T) == 4 {
         unsafe {
-            const raw: u32 = sc_atomic32_load((&self.val as ptr const u64) as ptr const void, ord_code(ord));
+            const raw: u32 = sc_atomic32_load((&self.val as ptr const u64) as ptr const void, oc);
             const p: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
             return *p;
         }
     }
     unsafe {
-        const raw: u64 = sc_atomic64_load((&self.val as ptr const u64) as ptr const void, ord_code(ord));
+        const raw: u64 = sc_atomic64_load((&self.val as ptr const u64) as ptr const void, oc);
         const p: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
         return *p;
     }
 }
 
 pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void {
+    check_atomic_size(sizeof(T));
+    const oc: c_int = ord_store_code(ord);
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
             const p: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *p = v;
-            sc_atomic8_store(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            sc_atomic8_store(((&self.val as ptr const u64) as ptr void), raw, oc);
         }
         return;
     }
@@ -153,7 +195,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
         unsafe {
             const p: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *p = v;
-            sc_atomic16_store(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            sc_atomic16_store(((&self.val as ptr const u64) as ptr void), raw, oc);
         }
         return;
     }
@@ -162,7 +204,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
         unsafe {
             const p: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *p = v;
-            sc_atomic32_store(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            sc_atomic32_store(((&self.val as ptr const u64) as ptr void), raw, oc);
         }
         return;
     }
@@ -170,11 +212,12 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
     unsafe {
         const p: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *p = v;
-        sc_atomic64_store(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        sc_atomic64_store(((&self.val as ptr const u64) as ptr void), raw, oc);
     }
 }
 
 pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
+    check_atomic_size(sizeof(T));
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -216,6 +259,8 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
 }
 
 pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T) {
+    check_atomic_size(sizeof(T));
+    const _fc: c_int = ord_cas_fail_code(ok_ord, fail_ord);
     if sizeof(T) == 1 {
         var exp_raw: u8 = 0;
         var des_raw: u8 = 0;

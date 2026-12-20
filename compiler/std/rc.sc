@@ -86,6 +86,9 @@ pub fn Rc(T: type).ptr_eq(self: &Rc(T), other: &Rc(T)) -> bool {
 pub fn Rc(T: type).clone(self: &Rc(T)) -> Rc(T) {
     unsafe {
         const bp: ptr RcBox(T) = self.box_ptr;
+        if (*bp).strong == usize.max_value() {
+            trap("Rc.clone: strong count overflow");
+        }
         (*bp).strong = (*bp).strong + 1;
         return Rc { box_ptr: bp };
     }
@@ -94,6 +97,9 @@ pub fn Rc(T: type).clone(self: &Rc(T)) -> Rc(T) {
 pub fn Rc(T: type).downgrade(self: &Rc(T)) -> Weak(T) {
     unsafe {
         const bp: ptr RcBox(T) = self.box_ptr;
+        if (*bp).weak == usize.max_value() {
+            trap("Rc.downgrade: weak count overflow");
+        }
         (*bp).weak = (*bp).weak + 1;
         return Weak { box_ptr: bp };
     }
@@ -132,6 +138,9 @@ pub fn Weak(T: type).clone(self: &Weak(T)) -> Weak(T) {
     if self.box_ptr == null { return Weak.empty(); }
     unsafe {
         const bp: ptr RcBox(T) = self.box_ptr;
+        if (*bp).weak == usize.max_value() {
+            trap("Weak.clone: weak count overflow");
+        }
         (*bp).weak = (*bp).weak + 1;
         return Weak { box_ptr: bp };
     }
@@ -142,6 +151,9 @@ pub fn Weak(T: type).upgrade(self: &Weak(T)) -> Option(Rc(T)) {
     unsafe {
         const bp: ptr RcBox(T) = self.box_ptr;
         if (*bp).strong == 0 { return None; }
+        if (*bp).strong == usize.max_value() {
+            trap("Weak.upgrade: strong count overflow");
+        }
         (*bp).strong = (*bp).strong + 1;
         return Some(Rc { box_ptr: bp });
     }
@@ -197,14 +209,20 @@ pub fn Arc(T: type).ptr_eq(self: &Arc(T), other: &Arc(T)) -> bool {
 
 pub fn Arc(T: type).clone(self: &Arc(T)) -> Arc(T) {
     unsafe {
-        const _ = (*self.box_ptr).strong.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        const prev: usize = (*self.box_ptr).strong.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        if prev >= (usize.max_value() / 2) {
+            trap("Arc.clone: strong count overflow");
+        }
         return Arc { box_ptr: self.box_ptr };
     }
 }
 
 pub fn Arc(T: type).downgrade(self: &Arc(T)) -> ArcWeak(T) {
     unsafe {
-        const _ = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        const prev: usize = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        if prev >= (usize.max_value() / 2) {
+            trap("Arc.downgrade: weak count overflow");
+        }
         return ArcWeak { box_ptr: self.box_ptr };
     }
 }
@@ -243,7 +261,10 @@ pub fn ArcWeak(T: type).strong_count(self: &ArcWeak(T)) -> usize {
 pub fn ArcWeak(T: type).clone(self: &ArcWeak(T)) -> ArcWeak(T) {
     if self.box_ptr == null { return ArcWeak.empty(); }
     unsafe {
-        const _ = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        const prev: usize = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
+        if prev >= (usize.max_value() / 2) {
+            trap("ArcWeak.clone: weak count overflow");
+        }
         return ArcWeak { box_ptr: self.box_ptr };
     }
 }
@@ -253,6 +274,9 @@ pub fn ArcWeak(T: type).upgrade(self: &ArcWeak(T)) -> Option(Arc(T)) {
     unsafe {
         var cur: usize = (*self.box_ptr).strong.load(atomic.Ordering.Relaxed);
         while cur > 0 {
+            if cur >= (usize.max_value() / 2) {
+                trap("ArcWeak.upgrade: strong count overflow");
+            }
             match (*self.box_ptr).strong.cas(cur, cur + 1, atomic.Ordering.Acquire, atomic.Ordering.Relaxed) {
                 Ok(_) => { return Some(Arc { box_ptr: self.box_ptr }); }
                 Err(actual) => { cur = actual; }

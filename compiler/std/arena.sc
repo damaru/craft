@@ -53,17 +53,22 @@ pub fn Arena.reset(self: ^Arena) -> void {
     self.cursor = 0;
 }
 
-fn align_up(pos: usize, align: usize) -> usize {
-    if align <= 1 { return pos; }
+fn align_up(pos: usize, align: usize) -> Option(usize) {
+    if align <= 1 { return Some(pos); }
     const rem: usize = pos % align;
-    if rem == 0 { return pos; }
-    return pos + (align - rem);
+    if rem == 0 { return Some(pos); }
+    const add: usize = align - rem;
+    if pos > usize.max_value() - add { return None; }
+    return Some(pos + add);
 }
 
 pub fn Arena.try_alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> Result(mut(a, T), T) where Copy(T) {
     const al: usize = alignof(T);
     const sz: usize = sizeof(T);
-    const begin: usize = align_up(self.cursor, al);
+    const begin: usize = match align_up(self.cursor, al) {
+        Some(v) => v,
+        None => { return Err(val); }
+    };
     if begin > self.cap || self.cap - begin < sz {
         return Err(val);
     }
@@ -94,17 +99,23 @@ pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize
     }
     const al: usize = alignof(T);
     const sz: usize = sizeof(T);
+    if sz > 0 && n > usize.max_value() / sz {
+        return None;
+    }
     const total: usize = n * sz;
-    const begin: usize = align_up(self.cursor, al);
+    const begin: usize = match align_up(self.cursor, al) {
+        Some(v) => v,
+        None => { return None; }
+    };
     if begin > self.cap || self.cap - begin < total {
         return None;
     }
     unsafe {
-        unsafe { memset((self.buf + begin) as ptr void, 0, total); }
+        memset((self.buf + begin) as ptr void, 0, total);
         const cp: ptr usize = ((&self.cursor as ptr const usize) as ptr usize);
         *cp = begin + total;
         const p: ptr u8 = self.buf + begin;
-        var b2: []u8 = sc_slice_from_raw_u8(p as ptr const u8, total);
+        var b2: []u8 = sc_slice_from_raw_u8(p as ptr const u8, n);
         const sp2: ptr slice_mut(a, T) = (&b2) as ptr slice_mut(a, T);
         var s2: slice_mut(a, T) = *sp2;
         return Some(s2);
@@ -152,7 +163,10 @@ pub fn Scratch(a: lifetime).used(self: &Scratch(a)) -> usize {
 pub fn Scratch(a: lifetime).try_alloc(T: type, b: lifetime, self: ref(b, Scratch(a)), val: T) -> Result(mut(b, T), T) where Copy(T) {
     const al: usize = alignof(T);
     const sz: usize = sizeof(T);
-    const begin: usize = align_up(self.arena.cursor, al);
+    const begin: usize = match align_up(self.arena.cursor, al) {
+        Some(v) => v,
+        None => { return Err(val); }
+    };
     if begin > self.arena.cap || self.arena.cap - begin < sz {
         return Err(val);
     }

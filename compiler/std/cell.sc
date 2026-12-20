@@ -82,6 +82,9 @@ pub fn RefCell(T: type).try_borrow(a: lifetime, self: ref(a, RefCell(T))) -> Res
     if self.state < 0 {
         return Err(BorrowErr.ExclusiveLive);
     }
+    if self.state == isize.max_value() {
+        trap("RefCell.try_borrow: borrow count overflow");
+    }
     unsafe {
         const sp: ptr isize = ((&self.state as ptr const isize) as ptr isize);
         *sp = *sp + 1;

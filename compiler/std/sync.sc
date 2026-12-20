@@ -21,16 +21,16 @@ use error = include(std/error.sc);
 
 extern "C" {
     fn sc_mutex_lock(m: ptr void) -> c_int;
-    fn sc_mutex_lock_nc(m: ptr void) -> void;
+    fn sc_mutex_lock_nc(m: ptr void) -> c_int;
     fn sc_mutex_trylock(m: ptr void) -> c_int;
     fn sc_mutex_unlock(m: ptr void) -> void;
     fn sc_mutex_destroy(m: ptr void) -> void;
 
     fn sc_rwlock_read(l: ptr void) -> c_int;
-    fn sc_rwlock_read_nc(l: ptr void) -> void;
+    fn sc_rwlock_read_nc(l: ptr void) -> c_int;
     fn sc_rwlock_try_read(l: ptr void) -> c_int;
     fn sc_rwlock_write(l: ptr void) -> c_int;
-    fn sc_rwlock_write_nc(l: ptr void) -> void;
+    fn sc_rwlock_write_nc(l: ptr void) -> c_int;
     fn sc_rwlock_try_write(l: ptr void) -> c_int;
     fn sc_rwlock_read_unlock(l: ptr void) -> void;
     fn sc_rwlock_write_unlock(l: ptr void) -> void;
@@ -43,6 +43,8 @@ extern "C" {
     fn sc_cond_destroy(c: ptr void) -> void;
 
     fn sc_chan_new(out: ptr ptr void, elem_size: usize, elem_align: usize, cap: usize) -> c_int;
+    fn sc_rt_alloc(n: usize, esz: usize) -> ptr void;
+    fn sc_rt_free(p: ptr void) -> void;
     fn sc_chan_send(ch: ptr void, src: ptr const void) -> c_int;
     fn sc_chan_recv(ch: ptr void, dst: ptr void) -> c_int;
     fn sc_chan_try_recv(ch: ptr void, dst: ptr void) -> c_int;
@@ -101,7 +103,7 @@ pub fn Mutex(T: type).lock(a: lifetime, self: ref(a, Mutex(T))) -> Result(MutexG
 }
 
 pub fn Mutex(T: type).lock_nc(a: lifetime, self: ref(a, Mutex(T))) -> MutexGuard(a, T) {
-    unsafe { sc_mutex_lock_nc((&self.lock_buf as ptr const [12]u64) as ptr void); }
+    unsafe { const _ = sc_mutex_lock_nc((&self.lock_buf as ptr const [12]u64) as ptr void); }
     return MutexGuard { m: self };
 }
 
@@ -181,7 +183,7 @@ pub fn RwLock(T: type).read(a: lifetime, self: ref(a, RwLock(T))) -> Result(Read
 }
 
 pub fn RwLock(T: type).read_nc(a: lifetime, self: ref(a, RwLock(T))) -> ReadGuard(a, T) {
-    unsafe { sc_rwlock_read_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
+    unsafe { const _ = sc_rwlock_read_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
     return ReadGuard { l: self };
 }
 
@@ -204,7 +206,7 @@ pub fn RwLock(T: type).write(a: lifetime, self: ref(a, RwLock(T))) -> Result(Wri
 }
 
 pub fn RwLock(T: type).write_nc(a: lifetime, self: ref(a, RwLock(T))) -> WriteGuard(a, T) {
-    unsafe { sc_rwlock_write_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
+    unsafe { const _ = sc_rwlock_write_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
     return WriteGuard { l: self };
 }
 
@@ -281,7 +283,7 @@ pub fn Condvar.wait_timeout(a: lifetime, T: type, self: ref(Condvar), g: MutexGu
         const rc: c_int = sc_cond_wait_timeout((&self.cond_buf as ptr const [16]u64) as ptr void,
                                                (&g.m.lock_buf as ptr const [12]u64) as ptr void, ms);
         if rc == 0 { return Ok((g, false)); }
-        if rc == 2 { return Ok((g, true)); }
+        if rc == 4 { return Ok((g, true)); }
         return Err(g);
     }
 }
@@ -336,7 +338,14 @@ pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize {
 pub fn Channel(T: type).send(self: ref(Channel(T)), val: T) -> Result(void, SendErr(T)) {
     unsafe {
         const rc: c_int = sc_chan_send(self.raw, (&val as ptr const T) as ptr const void);
-        if rc == 0 { return Ok(); }
+        if rc == 0 {
+            const sink: ptr T = sc_rt_alloc(1, sizeof(T)) as ptr T;
+            if sink != null {
+                *sink = val;
+                sc_rt_free(sink as ptr void);
+            }
+            return Ok();
+        }
         if rc == 1 { return Err(SendErr.Cancelled(val)); }
         return Err(SendErr.Closed(val));
     }

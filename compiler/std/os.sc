@@ -32,6 +32,7 @@ extern "C" {
     fn sc_os_pid() -> u32;
     fn sc_os_parallelism() -> usize;
     fn sc_platform_abort() diverges;
+    fn sc_platform_exit(code: c_int) diverges;
     fn sc_sig_watch(bits: u32, out_id: ptr c_int) -> c_int;
     fn sc_sig_unwatch(id: c_int) -> void;
     fn sc_sig_pending(id: c_int) -> u32;
@@ -211,6 +212,7 @@ pub fn cwd() -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_os_cwd(raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
     }
     var out: text.String = text.String.with_capacity(n);
     var i: usize = 0;
@@ -295,7 +297,7 @@ pub fn parallelism() -> usize {
 
 // TODO(M7-RULES): exit and abort diverge unconditionally (Q149).
 pub fn exit(code: i32) diverges {
-    unsafe { exit(code); }
+    unsafe { sc_platform_exit(code as c_int); }
 }
 
 pub fn abort() diverges {

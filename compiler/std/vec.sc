@@ -61,6 +61,9 @@ pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), mem.AllocErr
         return Ok(Vec.new());
     }
     const esz: usize = sizeof(T);
+    if esz > 0 && cap > usize.max_value() / esz {
+        return Err(mem.AllocErr { size: usize.max_value() });
+    }
     unsafe {
         const raw: ptr void = sc_rt_alloc(cap, esz);
         if raw == null {
@@ -82,6 +85,9 @@ pub fn Vec(T: type).is_empty(self: ref(Vec(T))) -> bool { return self.len_v == 0
 pub fn Vec(T: type).capacity(self: ref(Vec(T))) -> usize { return self.cap_v; }
 
 pub fn Vec(T: type).try_reserve(self: mut(Vec(T)), extra: usize) -> Result(void, mem.AllocErr) {
+    if extra > usize.max_value() - self.len_v {
+        return Err(mem.AllocErr { size: usize.max_value() });
+    }
     const need: usize = self.len_v + extra;
     if need <= self.cap_v {
         return Ok();
@@ -89,9 +95,16 @@ pub fn Vec(T: type).try_reserve(self: mut(Vec(T)), extra: usize) -> Result(void,
     var new_cap: usize = self.cap_v;
     if new_cap == 0 { new_cap = 4; }
     while new_cap < need {
-        new_cap = new_cap * 2;
+        if new_cap > usize.max_value() / 2 {
+            new_cap = need;
+        } else {
+            new_cap = new_cap * 2;
+        }
     }
     const esz: usize = sizeof(T);
+    if esz > 0 && new_cap > usize.max_value() / esz {
+        return Err(mem.AllocErr { size: usize.max_value() });
+    }
     unsafe {
         const raw: ptr void = sc_rt_realloc(self.data as ptr void, new_cap, esz);
         if raw == null {
