@@ -257,6 +257,93 @@ static bool call_direct_common(Emit *e, const SirTerm *t, const char *name,
     return ok;
 }
 
+static bool core_type_is_void(const Type *t) {
+    t = t ? ty_prune(t) : NULL;
+    return !t || (t->kind == TY_PRIM && t->prim == P_VOID);
+}
+
+/* Prelude core.sc intrinsic methods: Result(T, E).ok and Option(T, E).ok_or. */
+static bool emit_core_opt_res_method(Emit *e, const SirTerm *t,
+                                     const HirDef *def) {
+    const char *mname = def && def->name ? intern_str_any(def->name) : NULL;
+    const SirPlace *dst;
+    const char *dname = NULL, *dtname = NULL, *stname = NULL;
+    const Type *dty = NULL, *sty = NULL;
+    const char *a0 = NULL, *a1 = NULL;
+    uint32_t nargs;
+    bool is_ok;
+
+    if (!mname)
+        return false;
+    is_ok = (strcmp(mname, "ok") == 0);
+    if (!is_ok && strcmp(mname, "ok_or") != 0)
+        return false;
+    nargs = lv_term_call_nargs(t);
+    if (nargs < (is_ok ? 1u : 2u))
+        return false;
+    dst = lv_term_call_dest(t);
+    if (dst && emitx_place_present(dst)) {
+        dname = emitx_place(e, dst);
+        dty = emitx_place_type(e, dst);
+        if (dty && e->mono)
+            dty = mono_ty(e->mono, dty);
+        if (dty) {
+            dty = ty_prune(dty);
+            dtname = em_type_name(e, dty);
+        }
+    }
+    a0 = emitx_operand(e, lv_term_call_arg(t, 0));
+    sty = lv_operand_ty(lv_term_call_arg(t, 0));
+    if (sty && e->mono)
+        sty = mono_ty(e->mono, sty);
+    if (sty) {
+        sty = ty_prune(sty);
+        stname = em_type_name(e, sty);
+    }
+    if (!is_ok)
+        a1 = emitx_operand(e, lv_term_call_arg(t, 1));
+    if (dname && dtname && stname) {
+        const Type *t_arg = (dty && dty->kind == TY_ADT && dty->n >= 1)
+                                ? dty->kids[0] : NULL;
+        bool t_void = core_type_is_void(t_arg);
+
+        if (is_ok) {
+            if (t_void) {
+                cw_printf(e->cw, CW_FUNCS,
+                          "{ %s _r = (%s); %s = ((%s){ .tag = (uint8_t)(_r.tag == 0 ? 1 : 0) }); }\n",
+                          stname, a0 ? a0 : "0", dname, dtname);
+            } else {
+                cw_printf(e->cw, CW_FUNCS,
+                          "{ %s _r = (%s); if (_r.tag == 0) { %s = ((%s){ .tag = 1, .payload = { .Some = _r.payload.Ok } }); } "
+                          "else { %s = ((%s){ .tag = 0 }); } }\n",
+                          stname, a0 ? a0 : "0", dname, dtname, dname, dtname);
+            }
+        } else {
+            const Type *e_arg = (dty && dty->kind == TY_ADT && dty->n >= 2)
+                                    ? dty->kids[1] : NULL;
+            bool e_void = core_type_is_void(e_arg);
+
+            cw_printf(e->cw, CW_FUNCS, "{ %s _o = (%s); if (_o.tag == 1) { ",
+                      stname, a0 ? a0 : "0");
+            if (t_void)
+                cw_printf(e->cw, CW_FUNCS, "%s = ((%s){ .tag = 0 });", dname, dtname);
+            else
+                cw_printf(e->cw, CW_FUNCS, "%s = ((%s){ .tag = 0, .payload = { .Ok = _o.payload.Some } });",
+                          dname, dtname);
+            cw_printf(e->cw, CW_FUNCS, " } else { ");
+            if (e_void)
+                cw_printf(e->cw, CW_FUNCS, "%s = ((%s){ .tag = 1 });", dname, dtname);
+            else
+                cw_printf(e->cw, CW_FUNCS, "%s = ((%s){ .tag = 1, .payload = { .Err = (%s) } });",
+                          dname, dtname, a1 ? a1 : "0");
+            cw_printf(e->cw, CW_FUNCS, " } }\n");
+        }
+    }
+    if (lv_term_call_target(t) != SIR_NONE)
+        cw_printf(e->cw, CW_FUNCS, "goto %s;\n", emitx_block(e, lv_term_call_target(t)));
+    return true;
+}
+
 bool emit_call_direct(Emit *e, const SirTerm *t) {
     const SirCallee *cal = lv_call_callee(t);
     const HirDef *def = lv_callee_def(cal);
@@ -285,8 +372,11 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
     if (foreign_def(def))
         return emit_call_foreign(e, t);
     if (def->unit && def->unit->provided && def->kind == DK_METHOD &&
-        !lv_fn_body(def))
+        !lv_fn_body(def)) {
+        if (emit_core_opt_res_method(e, t, def))
+            return true;
         return intrin_int_method_emit(e, t, def);
+    }
     if (def->kind == DK_REQ_OP) {
         const char *res = e->mono ? mono_reqcall(e->mono, e, (const SirCall *)t)
                                   : NULL;
