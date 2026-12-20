@@ -222,6 +222,15 @@ void emit_drop(Emit *e, Type *t, const char *place) {
                         cname = name_def(e, bound);
                     }
                     if (cname && cname[0]) {
+                        if (lv_def_unit(bound) != e->hu && !lv_fn_needs_mono(bound)) {
+                            const char *ct = em_type_name(e, ty);
+                            char pkey[256];
+
+                            snprintf(pkey, sizeof pkey, "extdrop:%s", cname);
+                            if (ct && cw_once(e->cw, pkey))
+                                cw_printf(e->cw, CW_PROTOS, "extern void %s(%s *);\n",
+                                          cname, ct);
+                        }
                         sumry_note_call(e, cname);
                         cw_printf(e->cw, CW_FUNCS, "%s(&(%s));\n", cname, place);
                         return;
