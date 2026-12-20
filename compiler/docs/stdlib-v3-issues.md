@@ -938,3 +938,29 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   static `Dyn` methods; `std/poll` cancellation wake-up (M9); `std/io`
   standard-stream C stdio objects; `--emit=legacy` monomorphization;
   `std/derive`/`std/induct` (M7).
+
+---
+
+## Status after generic requirement-call and dynamic-literal fixes (2026-12-20)
+
+- **Requirement-operation type arguments (`std/hash.log_of`).** SIR call
+  lowering now recognises a qualified type name used as an operation type
+  argument (`Hash.hash(ByteLog, ...)`) and records it in the call's type
+  arguments instead of passing it as a fake value.  `reqcall` now infers the
+  requirement tuple from the operation's parameter patterns after
+  substituting the operation's own type parameters, with call type arguments
+  (designators such as `T.from_arg`) and finally the first-argument heuristic
+  as fallbacks.  `std/hash.log_of`, `hash_with`, `write_u64`, `write_str` and
+  direct `Hash.hash(ByteLog, ...)` now build and run; covered by the new
+  `tests/stdlib/ok_std_hash_generic`.
+- **Dynamic `list[...]` / `map{...}` literals.** `dyn_emit.c` updated from the
+  old pointer-result ABI to the current 16-byte `sc_dyn` value ABI: literal
+  results are copied into the `Dyn` destination, nested `Dyn` operands pass
+  through by value, and scalar/string elements box through the current
+  `sc_dyn_*` constructors.  Covered by `tests/stdlib/ok_std_dyn_literals`.
+- **Still open:** element drop loops in `Vec` (a `drop(ptr[i])` is E002
+  because SafeC forbids moving out of a dereference; needs a by-place drop
+  primitive or compiler-generated glue), general dynamic method/index/operator
+  lowering for operations not statically resolved on `Dyn`, `std/poll`
+  cancellation wake-up (M9), `std/io` C stdio objects, `--emit=legacy`
+  monomorphization, and `std/derive`/`std/induct` (M7).

@@ -1150,7 +1150,8 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             }
             if (!arg)
                 continue;
-            if (arg->kind == HX_TYPE) {
+            if (arg->kind == HX_TYPE ||
+                (def->kind == DK_REQ_OP && hir_type_arg(arg))) {
                 add_targ(cs, hir_type_arg(arg));
                 continue;
             }
@@ -1243,11 +1244,16 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         for (i = 0; i < nlist; i++) {
             const HirExpr *arg = call->list.v[i];
             SirOperand op;
+            SirTy ta;
 
             if (!arg)
                 continue;
-            if (arg->kind == HX_TYPE) {
-                add_targ(cs, hir_type_arg(arg));
+            /* Explicit operation type arguments arrive as HX_TYPE, or as a
+               qualified type name (`Hash.hash(ByteLog, ...)`) that the
+               parser kept as HX_QUAL; both are type arguments, not values. */
+            ta = hir_type_arg(arg);
+            if (arg->kind == HX_TYPE || ta) {
+                add_targ(cs, ta);
                 continue;
             }
             op = eval_arg(cs, arg, allow_act);

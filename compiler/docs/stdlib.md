@@ -31,7 +31,7 @@ module is exercised through other modules' fixtures.
 | 9 | `std/utf8` | `compiler/std/utf8.sc` | check + runtime | `ok_std_utf8` |
 | 10 | `std/cell` | `compiler/std/cell.sc` | check + indirect runtime | used by `std/dyn`/`std/json` |
 | 11 | `std/slice` | `compiler/std/slice.sc` | check + indirect runtime | used through `str`/`fmt`/`io` |
-| 12 | `std/hash` | `compiler/std/hash.sc` | check + runtime | `ok_std_hash_vectors`, `ok_std_core_modules`; generic `log_of` still blocked |
+| 12 | `std/hash` | `compiler/std/hash.sc` | check + runtime | `ok_std_hash_vectors`, `ok_std_hash_generic`, `ok_std_core_modules`; generic `log_of`/`hash_with`/`write_*` covered |
 | 13 | `std/num` | `compiler/std/num.sc` | check + runtime | `ok_std_num_p2` |
 | 14 | `std/rand` | `compiler/std/rand.sc` | check + runtime | `ok_std_core_modules` |
 | 15 | `std/vec` | `compiler/std/vec.sc` | check + runtime | `ok_std_vec` (value/index/iter/consuming iteration) |
@@ -54,7 +54,7 @@ module is exercised through other modules' fixtures.
 | 32 | `std/cli` | `compiler/std/cli.sc` | check + runtime | `ok_std_cli` |
 | 33 | `std/log` | `compiler/std/log.sc` | check + runtime | `ok_std_log` |
 | 34 | `std/test` | `compiler/std/test.sc` | check + runtime | `ok_std_test` |
-| 35 | `std/dyn` | `compiler/std/dyn.sc` | check + runtime | `ok_std_dyn`; includes host vtable dispatch |
+| 35 | `std/dyn` | `compiler/std/dyn.sc` | check + runtime | `ok_std_dyn`, `ok_std_dyn_literals`; includes host vtable dispatch and dynamic literals |
 | 36 | `std/json` | `compiler/std/json.sc` | check + runtime | `ok_std_json` |
 | 37 | `std/poll` | `compiler/std/poll.sc` | check + runtime | `ok_std_poll`, `ok_std_poll_poller`; `Poller` timeout/modify/deregister/readiness |
 | 38 | `std/proof` | `compiler/std/proof.sc` | check + runtime | `ok_std_proof` |

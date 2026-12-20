@@ -491,6 +491,74 @@ static uint32_t sat_mono_targs(const Resolution *res, const Type **out,
     return n;
 }
 
+/* Infer the requirement's own type arguments from the value arguments of a
+   requirement-operation call.  The explicit leading type arguments of
+   `R.op(T, ...)` bind the operation's own generic parameters, not `R`'s; the
+   requirement tuple is matched from the operation's parameter patterns with
+   the operation's own parameters substituted first (rules.md H.4). */
+static uint32_t infer_req_targs(Emit *e, Mono *m, const SirCall *c,
+                                const Req *req, const ReqOp *op,
+                                const Type **out, uint32_t cap) {
+    Arena *ar = e && e->cw ? cw_arena(e->cw) : NULL;
+    Subst opsb, reqsb;
+    uint32_t i, pj, ti = 0, nr = 0, nargs = lv_call_nargs(c);
+    const Type *sig = op ? op->sig : NULL;
+
+    if (!e || !e->tctx || !ar || !req || !op || !sig || sig->kind != TY_FN)
+        return 0;
+    if (!nargs || !req->gen.nparams)
+        return 0;
+    subst_init(&opsb, ar);
+    {
+        uint32_t own_t = 0, off;
+
+        for (i = 0; i < op->gen.nparams; i++)
+            if (op->gen.params[i].kind == GP_TYPE)
+                own_t++;
+        off = lv_call_ntargs(c) > own_t ? lv_call_ntargs(c) - own_t : 0;
+        for (i = 0; i < op->gen.nparams; i++) {
+            const GParam *gp = &op->gen.params[i];
+            TyArg v;
+
+            if (gp->kind != GP_TYPE)
+                continue;
+            if (off + ti >= lv_call_ntargs(c))
+                break;
+            memset(&v, 0, sizeof v);
+            v.k = TA_TYPE;
+            v.ty = mono_t(m, lv_call_targ(c, off + ti++));
+            subst_bind(&opsb, op->gen.owner, i, v);
+        }
+    }
+    subst_init(&reqsb, ar);
+    for (pj = 0; pj < sig->n && pj < nargs; pj++) {
+        const Type *pat = sig->kids[pj];
+        const SirOperand *arg = lv_call_arg(c, pj);
+        const Type *at = arg ? mono_t(m, lv_operand_ty(arg)) : NULL;
+
+        if (!pat || !at)
+            continue;
+        pat = ty_apply(e->tctx, pat, &opsb);
+        if (!pat)
+            continue;
+        (void)ty_match(e->tctx, pat, at, (Decl)req->def, &reqsb);
+    }
+    for (i = 0; i < req->gen.nparams; i++) {
+        const GParam *gp = &req->gen.params[i];
+        const TyArg *v;
+
+        if (gp->kind != GP_TYPE)
+            continue;
+        if (nr >= cap)
+            return 0;
+        v = subst_get(&reqsb, (Decl)req->def, i);
+        if (!v || v->k != TA_TYPE || !v->ty)
+            return 0;
+        out[nr++] = v->ty;
+    }
+    return nr;
+}
+
 static const char *emit_drop_req(Mono *m, Emit *e, const SirCall *c,
                                  const Type *const *ra, uint32_t nra) {
     const Type *target = nra ? ra[0] : NULL;
@@ -556,11 +624,25 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
         if (recvty && ty_prune(recvty)->kind == TY_DYN)
             return emit_dyn_op_call(m, e, c, opdef, ty_prune(recvty));
     }
-    nra = lv_call_ntargs(c);
-    if (nra > sizeof rtargs / sizeof rtargs[0])
-        nra = (uint32_t)(sizeof rtargs / sizeof rtargs[0]);
-    for (i = 0; i < nra; i++)
-        rtargs[i] = mono_t(m ? m : e->mono, lv_call_targ(c, i));
+    nra = 0;
+    {
+        uint32_t nr = infer_req_targs(e, m ? m : e->mono, c, req,
+                                      &req->ops[opi >= 0 ? (uint32_t)opi : 0],
+                                      rtargs,
+                                      (uint32_t)(sizeof rtargs / sizeof rtargs[0]));
+
+        if (nr)
+            nra = nr;
+    }
+    if (nra == 0 && lv_call_ntargs(c) > 0) {
+        uint32_t k, nt = lv_call_ntargs(c);
+
+        if (nt > sizeof rtargs / sizeof rtargs[0])
+            nt = (uint32_t)(sizeof rtargs / sizeof rtargs[0]);
+        for (k = 0; k < nt; k++)
+            rtargs[k] = mono_t(m ? m : e->mono, lv_call_targ(c, k));
+        nra = nt;
+    }
     if (nra == 0 && req->gen.nparams == 1 && lv_call_nargs(c) > 0) {
         const SirOperand *a0 = lv_call_arg(c, 0);
         const Type *rt = a0 ? mono_t(m ? m : e->mono, a0->ty) : NULL;

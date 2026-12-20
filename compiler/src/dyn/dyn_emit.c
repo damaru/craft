@@ -21,6 +21,17 @@ static const Type *arg_type(Emit *e, const SirOperand *arg) {
     return em_ty(e, t);
 }
 
+static bool is_dyn_type(Emit *e, const Type *t) {
+    const TyCtx *tc = e && e->cw ? cw_tyctx(e->cw) : NULL;
+    const char *nm;
+
+    t = t ? ty_prune(t) : NULL;
+    if (!t || t->kind != TY_ADT || !t->decl)
+        return false;
+    nm = tc ? tyctx_sym_str(tc, lv_def_name((const HirDef *)t->decl)) : NULL;
+    return nm && strcmp(nm, "Dyn") == 0;
+}
+
 static void emit_arg_as_dyn(Emit *e, const SirOperand *arg, uint32_t id,
                             uint32_t idx) {
     const Type *ty = arg_type(e, arg);
@@ -38,6 +49,10 @@ static void emit_arg_as_dyn(Emit *e, const SirOperand *arg, uint32_t id,
         em_printf(e, "sc_str sc_ds_%u_%u = %s;", id, idx, ex);
         em_printf(e, "sc_dyn sc_dv_%u_%u = sc_dyn_str_static((const char *)sc_ds_%u_%u.ptr, sc_ds_%u_%u.len);",
                   id, idx, id, idx, id, idx);
+    } else if (is_dyn_type(e, ty)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "sc_dyn sc_dv_%u_%u;", id, idx);
+        em_printf(e, "memcpy(&sc_dv_%u_%u, &(%s), sizeof(sc_dyn));", id, idx, ex);
     } else {
         em_printf(e, "(void)(%s);", ex);
         em_printf(e, "sc_dyn sc_dv_%u_%u = sc_dyn_null();", id, idx);
@@ -63,10 +78,12 @@ static void emit_dyn_list(Emit *e, const SirCall *c, const char *dst) {
     }
     dp = lv_term_call_dest(c);
     dt = emitx_place_present(dp) ? em_ty(e, emitx_place_type(e, dp)) : NULL;
-    if (dst && dst[0] && dt && em_is_int(dt))
-        em_printf(e, "    (%s) = (int64_t)(uintptr_t)sc_dlp_%u;", dst, id);
-    else if (dst && dst[0])
+    if (dst && dst[0] && dt && is_dyn_type(e, dt)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "    memcpy(&(%s), &sc_dl_%u, sizeof(sc_dyn));", dst, id);
+    } else if (dst && dst[0]) {
         em_printf(e, "    (void)(%s);", dst);
+    }
     em_printf(e, "}");
 }
 
@@ -102,10 +119,12 @@ static void emit_dyn_map(Emit *e, const SirCall *c, const char *dst) {
     }
     dp = lv_term_call_dest(c);
     dt = emitx_place_present(dp) ? em_ty(e, emitx_place_type(e, dp)) : NULL;
-    if (dst && dst[0] && dt && em_is_int(dt))
-        em_printf(e, "    (%s) = (int64_t)(uintptr_t)sc_dmp_%u;", dst, id);
-    else if (dst && dst[0])
+    if (dst && dst[0] && dt && is_dyn_type(e, dt)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "    memcpy(&(%s), &sc_dm_%u, sizeof(sc_dyn));", dst, id);
+    } else if (dst && dst[0]) {
         em_printf(e, "    (void)(%s);", dst);
+    }
     em_printf(e, "}");
 }
 
