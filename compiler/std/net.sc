@@ -15,6 +15,7 @@ use rw = include(std/rw.sc);
 use fmt = include(std/fmt.sc);
 use vec = include(std/vec.sc);
 use error = include(std/error.sc);
+use atomic = include(std/atomic.sc);
 
 struct SockAddr {
     family: i32,
@@ -33,6 +34,8 @@ extern "C" {
     fn sc_net_recvfrom(h: isize, buf: ptr u8, cap: usize, timeout_ms: u64, has_timeout: c_int, got: ptr usize, from: ptr SockAddr) -> c_int;
     fn sc_net_sendto(h: isize, buf: ptr u8, len: usize, to: ptr SockAddr, sent: ptr usize) -> c_int;
     fn sc_net_close(h: isize) -> c_int;
+    fn sc_net_sockname(h: isize, a: ptr SockAddr) -> c_int;
+    fn sc_net_peername(h: isize, a: ptr SockAddr) -> c_int;
     fn sc_net_resolve(host: ptr u8, host_len: usize, port: u16, out: ptr SockAddr, cap: usize, count: ptr usize) -> c_int;
 }
 
@@ -197,6 +200,31 @@ pub fn SocketAddr.v4(ip: Ipv4Addr, port: u16) -> SocketAddr {
     return SocketAddr { ip: IpAddr.V4(ip), port: port };
 }
 
+fn raw_to_socket_addr(raw: SockAddr) -> SocketAddr {
+    if raw.family == 2 {
+        var segs: [8]u16;
+        var k: usize = 0;
+        while k < 8 {
+            segs[k] = ((raw.addr[k*2] as u16) << 8) | (raw.addr[k*2+1] as u16);
+            k = k + 1;
+        }
+        return SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: raw.port };
+    }
+    return SocketAddr.v4(Ipv4Addr { a: raw.addr[0], b: raw.addr[1], c: raw.addr[2], d: raw.addr[3] }, raw.port);
+}
+
+fn sock_name(h: isize, peer: bool) -> Result(SocketAddr, rw.IoErr) {
+    var raw: SockAddr;
+    var i: usize = 0;
+    while i < 16 { raw.addr[i] = 0; i = i + 1; }
+    raw.family = 0; raw.port = 0; raw.scope_id = 0;
+    unsafe {
+        const rc: c_int = if peer { sc_net_peername(h, ^raw as ptr SockAddr) } else { sc_net_sockname(h, ^raw as ptr SockAddr) };
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(raw_to_socket_addr(raw));
+}
+
 // ---- Address constants ----
 
 pub const LOCALHOST_V4: IpAddr = IpAddr.V4(Ipv4Addr { a: 127, b: 0, c: 0, d: 1 });
@@ -209,6 +237,18 @@ pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { segs: [0,0,0,0,0,0,0,1] })
 // cancellation points for `scope timeout(...)`.
 pub struct TcpStream {
     fd: isize,
+    rd_ms: atomic.Atomic(u64),
+    wr_ms: atomic.Atomic(u64),
+    timeout_set: atomic.Atomic(u32),
+}
+
+fn new_tcp_stream(fd: isize) -> TcpStream {
+    return TcpStream {
+        fd: fd,
+        rd_ms: atomic.Atomic(u64).new(0),
+        wr_ms: atomic.Atomic(u64).new(0),
+        timeout_set: atomic.Atomic(u32).new(0),
+    };
 }
 
 pub fn TcpStream.connect(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
@@ -234,14 +274,20 @@ pub fn TcpStream.connect(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
         const rc: c_int = sc_net_connect(^sa as ptr SockAddr, 0, 0, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok(TcpStream { fd: fd });
+    return Ok(new_tcp_stream(fd));
 }
 
 pub fn TcpStream.read(self: ^TcpStream, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     const cap: usize = buf.len;
+    var ms: u64 = 0;
+    var has: c_int = 0;
+    if (self.timeout_set.load(atomic.Ordering.Relaxed) & 1) != 0 {
+        ms = self.rd_ms.load(atomic.Ordering.Relaxed);
+        has = 1;
+    }
     unsafe {
-        const rc: c_int = sc_net_recv(self.fd, raw_ptr(buf), cap, 0, 0, ^n as ptr usize);
+        const rc: c_int = sc_net_recv(self.fd, raw_ptr(buf), cap, ms, has, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -249,8 +295,14 @@ pub fn TcpStream.read(self: ^TcpStream, buf: ^[]u8) -> Result(usize, rw.IoErr) {
 
 pub fn TcpStream.write(self: ^TcpStream, data: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
+    var ms: u64 = 0;
+    var has: c_int = 0;
+    if (self.timeout_set.load(atomic.Ordering.Relaxed) & 2) != 0 {
+        ms = self.wr_ms.load(atomic.Ordering.Relaxed);
+        has = 1;
+    }
     unsafe {
-        const rc: c_int = sc_net_send(self.fd, raw_ptr(data), data.len, 0, 0, ^n as ptr usize);
+        const rc: c_int = sc_net_send(self.fd, raw_ptr(data), data.len, ms, has, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -259,6 +311,18 @@ pub fn TcpStream.write(self: ^TcpStream, data: []u8) -> Result(usize, rw.IoErr) 
 pub fn TcpStream.flush(self: ^TcpStream) -> Result(void, rw.IoErr) {
     const _ = self.fd;
     return Ok();
+}
+
+pub fn TcpStream.local_addr(self: &TcpStream) -> Result(SocketAddr, rw.IoErr) {
+    return sock_name(self.fd, false);
+}
+
+pub fn TcpStream.peer_addr(self: &TcpStream) -> Result(SocketAddr, rw.IoErr) {
+    return sock_name(self.fd, true);
+}
+
+pub fn TcpStream.handle(self: &TcpStream) -> i64 {
+    return self.fd as i64;
 }
 
 pub fn TcpStream.drop(self: ^TcpStream) -> void {
@@ -309,6 +373,14 @@ pub fn TcpListener.bind(host: str, port: u16) -> Result(TcpListener, rw.IoErr) {
     return Ok(TcpListener { fd: fd });
 }
 
+pub fn TcpListener.local_addr(self: &TcpListener) -> Result(SocketAddr, rw.IoErr) {
+    return sock_name(self.fd, false);
+}
+
+pub fn TcpListener.handle(self: &TcpListener) -> i64 {
+    return self.fd as i64;
+}
+
 pub fn TcpListener.accept(self: &TcpListener) -> Result((TcpStream, SocketAddr), rw.IoErr) {
     var cfd: isize = -1;
     var peer: SockAddr;
@@ -319,19 +391,21 @@ pub fn TcpListener.accept(self: &TcpListener) -> Result((TcpStream, SocketAddr),
         const rc: c_int = sc_net_accept(self.fd, 0, 0, ^cfd as ptr isize, ^peer as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    var sa: SocketAddr;
-    if peer.family == 2 {
-        var segs: [8]u16;
-        var k: usize = 0;
-        while k < 8 {
-            segs[k] = ((peer.addr[k*2] as u16) << 8) | (peer.addr[k*2+1] as u16);
-            k = k + 1;
-        }
-        sa = SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: peer.port };
-    } else {
-        sa = SocketAddr.v4(Ipv4Addr { a: peer.addr[0], b: peer.addr[1], c: peer.addr[2], d: peer.addr[3] }, peer.port);
+    return Ok((new_tcp_stream(cfd), raw_to_socket_addr(peer)));
+}
+
+pub fn TcpListener.accept_timeout(self: &TcpListener, timeout_ms: u64) -> Result(Option((TcpStream, SocketAddr)), rw.IoErr) {
+    var cfd: isize = -1;
+    var peer: SockAddr;
+    var i: usize = 0;
+    while i < 16 { peer.addr[i] = 0; i = i + 1; }
+    peer.family = 0; peer.port = 0; peer.scope_id = 0;
+    unsafe {
+        const rc: c_int = sc_net_accept(self.fd, timeout_ms, 1, ^cfd as ptr isize, ^peer as ptr SockAddr);
+        if rc == -10 { return Ok(Option.None); }
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok((TcpStream { fd: cfd }, sa));
+    return Ok(Option.Some((new_tcp_stream(cfd), raw_to_socket_addr(peer))));
 }
 
 pub fn TcpListener.drop(self: ^TcpListener) -> void {
@@ -424,6 +498,10 @@ pub fn UdpSocket.recv_from(self: &UdpSocket, buf: ^[]u8) -> Result((usize, Socke
         sa = SocketAddr.v4(Ipv4Addr { a: from.addr[0], b: from.addr[1], c: from.addr[2], d: from.addr[3] }, from.port);
     }
     return Ok((n, sa));
+}
+
+pub fn UdpSocket.handle(self: &UdpSocket) -> i64 {
+    return self.fd as i64;
 }
 
 pub fn UdpSocket.drop(self: ^UdpSocket) -> void {
@@ -562,12 +640,30 @@ pub fn TcpStream.shutdown(self: &TcpStream, how: Shutdown) -> Result(void, rw.Io
 }
 
 pub fn TcpStream.set_read_timeout(self: &TcpStream, timeout_ms: Option(u64)) -> Result(void, rw.IoErr) {
-    const _ = timeout_ms;
+    match timeout_ms {
+        Option.Some(v) => {
+            if v == 0 { return Err(rw.IoErr { kind: rw.IoErrKind.InvalidInput, os: 0 }); }
+            self.rd_ms.store(v, atomic.Ordering.Relaxed);
+            const _ = self.timeout_set.fetch_or(1 as u32, atomic.Ordering.SeqCst);
+        }
+        Option.None => {
+            const _ = self.timeout_set.fetch_and(4294967294 as u32, atomic.Ordering.SeqCst);
+        }
+    }
     return Ok();
 }
 
 pub fn TcpStream.set_write_timeout(self: &TcpStream, timeout_ms: Option(u64)) -> Result(void, rw.IoErr) {
-    const _ = timeout_ms;
+    match timeout_ms {
+        Option.Some(v) => {
+            if v == 0 { return Err(rw.IoErr { kind: rw.IoErrKind.InvalidInput, os: 0 }); }
+            self.wr_ms.store(v, atomic.Ordering.Relaxed);
+            const _ = self.timeout_set.fetch_or(2 as u32, atomic.Ordering.SeqCst);
+        }
+        Option.None => {
+            const _ = self.timeout_set.fetch_and(4294967293 as u32, atomic.Ordering.SeqCst);
+        }
+    }
     return Ok();
 }
 
