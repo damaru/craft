@@ -95,3 +95,50 @@ pub fn arena_drop(self: ^Arena) -> void {
 satisfy Drop(Arena) {
     const drop = arena_drop;
 }
+
+// ---- Borrow-checked Scratch checkpoints (spec/proposals/arena-scratch-checkpoints.md) ----
+
+pub struct Scratch(a: lifetime) {
+    arena: mut(a, Arena),
+    saved_cursor: usize,
+}
+
+pub fn Arena.checkpoint(a: lifetime, self: mut(a, Arena)) -> Scratch(a) {
+    const saved: usize = self.cursor;
+    return Scratch { arena: self, saved_cursor: saved };
+}
+
+pub fn Scratch(a: lifetime).used(self: &Scratch(a)) -> usize {
+    return self.arena.cursor - self.saved_cursor;
+}
+
+pub fn Scratch(a: lifetime).try_alloc(T: type, b: lifetime, self: ref(b, Scratch(a)), val: T) -> Result(mut(b, T), T) where Copy(T) {
+    const al: usize = alignof(T);
+    const sz: usize = sizeof(T);
+    const begin: usize = align_up(self.arena.cursor, al);
+    if begin > self.arena.cap || self.arena.cap - begin < sz {
+        return Err(val);
+    }
+    unsafe {
+        const cp: ptr usize = ((&self.arena.cursor as ptr const usize) as ptr usize);
+        *cp = begin + sz;
+        const p: ptr T = ((self.arena.buf + begin) as ptr void) as ptr T;
+        *p = val;
+        return Ok(^*p);
+    }
+}
+
+pub fn Scratch(a: lifetime).alloc(T: type, b: lifetime, self: ref(b, Scratch(a)), val: T) -> mut(b, T) where Copy(T) {
+    match self.try_alloc(val) {
+        Ok(r) => { return r; }
+        Err(_) => { trap("Scratch.alloc: out of memory"); }
+    }
+}
+
+pub fn scratch_drop(a: lifetime, self: ^Scratch(a)) -> void {
+    self.arena.cursor = self.saved_cursor;
+}
+
+satisfy (a: lifetime) Drop(Scratch(a)) {
+    const drop = scratch_drop;
+}

@@ -286,7 +286,11 @@ pub fn CString.as_bytes(a: lifetime, self: ref(a, CString)) -> slice(a, u8) {
     return all[0..all.len - 1];
 }
 
-pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> Result(str(a), utf8.Utf8Err) {
+pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> str(a) {
+    return str.from_bytes(self.as_bytes());
+}
+
+pub fn CString.as_utf8(a: lifetime, self: ref(a, CString)) -> Result(str(a), utf8.Utf8Err) {
     return utf8.validate(self.as_bytes());
 }
 
@@ -337,7 +341,15 @@ pub fn CStr(a: lifetime).as_bytes(self: CStr(a)) -> slice(a, u8) {
     return self.bytes[0..self.bytes.len - 1];
 }
 
-pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), utf8.Utf8Err) {
+pub fn CStr(a: lifetime).as_bytes_with_nul(self: CStr(a)) -> slice(a, u8) {
+    return self.bytes;
+}
+
+pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a) {
+    return str.from_bytes(self.as_bytes());
+}
+
+pub fn CStr(a: lifetime).as_utf8(self: CStr(a)) -> Result(str(a), utf8.Utf8Err) {
     return utf8.validate(self.as_bytes());
 }
 
