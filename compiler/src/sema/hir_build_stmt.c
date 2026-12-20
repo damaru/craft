@@ -147,6 +147,8 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
     case NK_LET:
         st = mk(s, HS_LET, n);
         st->pat = hir_pat(s, sc, n->a);
+        if ((n->flags & NF_USING) && st->pat && st->pat->kind == HP_BIND && st->pat->def)
+            st->pat->def->flags |= DF_USING;
         st->ty = n->b ? hir_type(s, sc, n->b) : NULL;
         record_local_ty(st->pat, st->ty);
         {

@@ -206,6 +206,8 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
             uint32_t total;
             p_take(p);
             caps = p_params(p);
+            for (uint32_t ci = 0; ci < caps.n; ci++)
+                ((Node *)caps.v[ci])->flags |= NF_USING;
             total = n->list.n + caps.n;
             if (caps.n > 0) {
                 const Node **v = arena_alloc(ast_arena(p->ast), total * sizeof *v);

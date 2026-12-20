@@ -7,6 +7,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/sema.h"
 #include "sema/sugar.h"
 
 /* M3c C14 builtin_ty.c: the plain-enum associated function E.from_int is
@@ -398,6 +399,65 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
             e->ty = rt;
             return rt;
         }
+    }
+
+    /* Scoped capabilities (spec/proposals/scoped-capabilities.md): if the callee
+       has trailing `using (...)` parameters omitted at the call site, forward
+       matching capabilities from the innermost active `provide` or `using` scope.
+       Run before generic call dispatch so lifetime-parameterized `using` functions
+       (e.g. `fn f(a: lifetime) using (c: dyn_ref(a, R))`) also receive forwarding. */
+    if (item && def && def->as.fn.params.n > 0) {
+        const Type *sig_ft = fn_part(ct);
+        uint32_t n_explicit = 0;
+        uint32_t n_val_params = 0;
+
+        for (uint32_t pi = 0; pi < def->as.fn.params.n; pi++) {
+            HirDef *pd = def->as.fn.params.v[pi];
+            if (!pd || pd->kind != DK_PARAM)
+                continue;
+            if (!(pd->flags & DF_USING))
+                n_explicit = n_val_params + 1;
+            n_val_params++;
+        }
+        if (sig_ft && n_explicit < n_val_params && n_val_params == sig_ft->n &&
+            e->list.n == n_explicit) {
+            HirExpr **nv = arena_alloc(tc->sema->arena, sig_ft->n * sizeof *nv);
+            bool all_found = true;
+
+            if (n_explicit > 0)
+                memcpy(nv, e->list.v, n_explicit * sizeof *nv);
+            for (uint32_t pi = n_explicit; pi < sig_ft->n; pi++) {
+                HirDef *cap = tc_scope_find_cap(tc, sig_ft->kids[pi]);
+                if (!cap) {
+                    char ts[192];
+                    ty_str_buf(tc->tctx, sig_ft->kids[pi], ts, sizeof ts);
+                    (void)tc_err(tc, e->pos, E_300,
+                                 "missing capability of type '%s' required by '%s'",
+                                 ts, intern_str(tc->names, def->name, NULL));
+                    all_found = false;
+                    bad = true;
+                    break;
+                }
+                {
+                    HirExpr *syn = arena_alloc(tc->sema->arena, sizeof *syn);
+                    memset(syn, 0, sizeof *syn);
+                    syn->kind = HX_LOCAL;
+                    syn->pos = e->pos;
+                    syn->def = cap;
+                    syn->name = cap->name;
+                    nv[pi] = syn;
+                }
+            }
+            if (all_found) {
+                e->list.v = nv;
+                e->list.n = sig_ft->n;
+            }
+        }
+    }
+
+    if (bad) {
+        e->ty = ty_err(tc->tctx);
+        return e->ty;
     }
 
     if (item && (gen || has_scheme(ct) || (def->flags2 & F2_NEEDS_GENERALISE))) {

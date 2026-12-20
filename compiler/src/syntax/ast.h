@@ -182,7 +182,8 @@ enum {
     NF_HAS_CAPTURES = 1u << 18, NF_FILE_PRAGMA = 1u << 19, NF_SUGAR = 1u << 20,
     NF_BARE = 1u << 21,     NF_OVERFLOW = 1u << 22,  NF_RAW = 1u << 23,
     NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for M2 */
-    NF_OUT = 1u << 27 /* NK_GPARAM: `out` output type parameter of a requirement (ISS-681) */
+    NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a requirement (ISS-681) */
+    NF_USING = 1u << 28 /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
 };
 
 struct Node {

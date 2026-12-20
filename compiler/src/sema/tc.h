@@ -117,6 +117,7 @@ void tc_scope_push(Tc *tc);
 void tc_scope_pop(Tc *tc);
 void tc_scope_bind(Tc *tc, HirDef *local);
 HirDef *tc_scope_find(const Tc *tc, Sym name);
+HirDef *tc_scope_find_cap(const Tc *tc, const Type *want);
 
 /* Report an error and return TY_ERR; after the first error the caller keeps
    propagating TY_ERR, which unifies with everything and suppresses notes. */

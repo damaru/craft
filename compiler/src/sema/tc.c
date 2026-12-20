@@ -145,6 +145,38 @@ HirDef *tc_scope_find(const Tc *tc, Sym name) {
     return NULL;
 }
 
+HirDef *tc_scope_find_cap(const Tc *tc, const Type *want) {
+    want = ty_prune(want);
+    if (!want)
+        return NULL;
+    for (const TcScope *s = tc->scope; s; s = s->parent) {
+        for (size_t i = s->locals.n; i-- > 0;) {
+            HirDef *d = s->locals.v[i];
+            const Type *dt;
+
+            if (!d || !(d->flags & DF_USING) || !d->ty)
+                continue;
+            dt = ty_prune(d->ty);
+            if (dt == want || (dt->shape && want->shape && dt->shape == want->shape))
+                return d;
+            /* Allow dyn_mut(R) in scope to satisfy dyn_ref(R) requirement. */
+            if (want->kind == TY_DYN && dt->kind == TY_DYN &&
+                want->aux == 0 && dt->aux == 1 && want->n == dt->n) {
+                bool same = true;
+                for (uint32_t k = 0; k < want->n; k++) {
+                    if (ty_prune(want->kids[k]) != ty_prune(dt->kids[k])) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same)
+                    return d;
+            }
+        }
+    }
+    return NULL;
+}
+
 /* ---- diagnostics ---- */
 
 /* A warning carries no error count: the program is still accepted, but the

@@ -116,6 +116,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
+                pd->flags |= (p->flags & NF_USING) ? DF_USING : 0;
                 /* Refinement names (`expr`, `type`, ...) are prelude
                  * compile-time-only types; `ct_rest_cat` reads the written
                  * name for the category. */

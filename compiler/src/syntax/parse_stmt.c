@@ -1,7 +1,72 @@
 #include "parser_state.h"
 
+#include <stdio.h>
+#include <string.h>
+
 #include "ast_priv.h"
 #include "codes.h"
+
+/* Look ahead past `provide (...)` to see if `{` immediately follows `)`. */
+static bool is_provide_block(Parser *p) {
+    const Token *t = p_peek(p);
+    const char *w;
+    size_t k = 2;
+    int depth = 1;
+
+    if (t->kind != TK_IDENT || p_peekn(p, 1)->kind != TK_PUNCT || p_peekn(p, 1)->id != P_LPAREN)
+        return false;
+    w = intern_str(p->ast->in, t->sym, NULL);
+    if (!w || strcmp(w, "provide") != 0)
+        return false;
+    while (depth > 0) {
+        const Token *tk = p_peekn(p, k++);
+        if (tk->kind == TK_EOF)
+            return false;
+        if (tk->kind == TK_PUNCT && tk->id == P_LPAREN)
+            depth++;
+        else if (tk->kind == TK_PUNCT && tk->id == P_RPAREN)
+            depth--;
+    }
+    return p_peekn(p, k)->kind == TK_PUNCT && p_peekn(p, k)->id == P_LBRACE;
+}
+
+static const Node *p_provide_block(Parser *p) {
+    const Token *at = p_take(p); /* `provide` */
+    NodeBuf lets = { 0 };
+    const Node *blk;
+    Node *out;
+
+    p_expect(p, P_LPAREN);
+    while (!p_at(p, P_RPAREN) && p_peek(p)->kind != TK_EOF) {
+        const Token *et = p_peek(p);
+        const Node *expr = p_expr(p);
+        Node *pat = p_node(p, NK_PAT_BIND, et);
+        Node *let = p_node(p, NK_LET, et);
+        char namebuf[32];
+        int nlen = snprintf(namebuf, sizeof namebuf, "__cap_%u", (unsigned)let->id);
+
+        pat->name = intern(p->ast->in, namebuf, nlen > 0 ? (size_t)nlen : 0);
+        p_end(p, pat);
+        let->aux = LET_CONST;
+        let->flags |= NF_USING;
+        let->a = pat;
+        let->c = expr;
+        p_end(p, let);
+        p_buf_push(p, &lets, let);
+        if (!p_accept(p, P_COMMA))
+            break;
+    }
+    p_expect(p, P_RPAREN);
+    blk = p_block(p);
+    out = p_node(p, NK_BLOCK, at);
+    if (blk && blk->kind == NK_BLOCK) {
+        for (uint32_t i = 0; i < blk->list.n; i++)
+            p_buf_push(p, &lets, blk->list.v[i]);
+        out->a = blk->a;
+    }
+    out->list = p_freeze(p, &lets);
+    return p_end(p, out);
+}
 
 static int assign_aux(const Token *t) {
     if (t->kind != TK_PUNCT)
@@ -103,6 +168,12 @@ const Node *p_stmt(Parser *p) {
         p_expect(p, P_SEMI);
         p_leave(p);
         return p_end(p, n);
+    }
+    if (is_provide_block(p)) {
+        const Node *pb = p_provide_block(p);
+
+        p_leave(p);
+        return pb;
     }
     if (t->kind == TK_IDENT && t->sym == ast_words(p->ast)->select &&
         p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) {
