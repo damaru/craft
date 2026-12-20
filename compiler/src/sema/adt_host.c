@@ -109,7 +109,7 @@ static uint32_t host_flags(void *self, const void *decl, const void *from_unit) 
     default:
         break;
     }
-    if (pragmas & PR_NO_COPY)
+    if (pragmas & (PR_NO_COPY | PR_MUST_CONSUME))
         flags |= ADF_NO_COPY;
     if ((pragmas & PR_NON_EXHAUSTIVE) && from_unit && from_unit != (const void *)d->unit)
         flags |= ADF_NONEXH_OUTSIDE;

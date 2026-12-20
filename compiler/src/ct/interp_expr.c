@@ -781,6 +781,13 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         *out = ctv_bool(cx, e->lit.u.b);
         return 0;
     case HX_FLOAT:
+        if (cx->unit && cx->unit->comptime_float) {
+            CtVal *v = ctv_new(cx, CV_FLOAT);
+            v->bits = 64;
+            v->as.f = strtod(e->lit.u.f.text ? e->lit.u.f.text : "0", NULL);
+            *out = v;
+            return 0;
+        }
         sema_diag(cx->sema, SEV_ERROR, 603, e->pos, 0, "a float in compile-time code");
         cx->trapping = true;
         return 1;
@@ -972,6 +979,13 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             *out = ctv_bool(cx, !a->as.b);
             return 0;
         }
+        if (e->op == UN_NEG && a && a->k == CV_FLOAT) {
+            CtVal *fv = ctv_new(cx, CV_FLOAT);
+            fv->bits = a->bits;
+            fv->as.f = -a->as.f;
+            *out = fv;
+            return 0;
+        }
         return ct_arith_un(cx, e->op, a, e->pos, &r) ? 1 : (*out = r, 0);
     }
     case HX_BINARY: {
@@ -1016,6 +1030,24 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         if (!b) {
             *out = NULL;
             return 0;
+        }
+        if (a->k == CV_FLOAT && b->k == CV_FLOAT) {
+            if (e->op == BIN_ADD || e->op == BIN_SUB || e->op == BIN_MUL || e->op == BIN_DIV) {
+                CtVal *fv = ctv_new(cx, CV_FLOAT);
+                fv->bits = a->bits ? a->bits : 64;
+                if (e->op == BIN_ADD) fv->as.f = a->as.f + b->as.f;
+                else if (e->op == BIN_SUB) fv->as.f = a->as.f - b->as.f;
+                else if (e->op == BIN_MUL) fv->as.f = a->as.f * b->as.f;
+                else fv->as.f = a->as.f / b->as.f;
+                *out = fv;
+                return 0;
+            }
+            if (e->op == BIN_LT) { *out = ctv_bool(cx, a->as.f < b->as.f); return 0; }
+            if (e->op == BIN_LE) { *out = ctv_bool(cx, a->as.f <= b->as.f); return 0; }
+            if (e->op == BIN_GT) { *out = ctv_bool(cx, a->as.f > b->as.f); return 0; }
+            if (e->op == BIN_GE) { *out = ctv_bool(cx, a->as.f >= b->as.f); return 0; }
+            if (e->op == BIN_EQ) { *out = ctv_bool(cx, a->as.f == b->as.f); return 0; }
+            if (e->op == BIN_NE) { *out = ctv_bool(cx, a->as.f != b->as.f); return 0; }
         }
         if (a->k == CV_BOOL && b->k == CV_BOOL) {
             if (e->op == BIN_LAND)

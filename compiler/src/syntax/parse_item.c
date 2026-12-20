@@ -194,6 +194,25 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         p_take(p);
         n->flags |= NF_DIVERGES;
     }
+    /* Scoped capabilities `using (cap: T, ...)` (spec/proposals/scoped-capabilities.md). */
+    if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
+        p_peekn(p, 1)->id == P_LPAREN) {
+        const char *uw = intern_str(p->ast->in, p_peek(p)->sym, NULL);
+        if (uw && strcmp(uw, "using") == 0) {
+            NodeList caps;
+            uint32_t total;
+            p_take(p);
+            caps = p_params(p);
+            total = n->list.n + caps.n;
+            if (caps.n > 0) {
+                const Node **v = arena_alloc(ast_arena(p->ast), total * sizeof *v);
+                if (n->list.n)
+                    memcpy(v, n->list.v, n->list.n * sizeof *v);
+                memcpy(v + n->list.n, caps.v, caps.n * sizeof *v);
+                n->list = (NodeList){ v, total };
+            }
+        }
+    }
     if ((n->flags & NF_CT) && p_at_word(p, w->where))
         p_fail(p, E_114, p_peek(p), "a compile-time function has no 'where' clause");
     n->d = p_where(p);

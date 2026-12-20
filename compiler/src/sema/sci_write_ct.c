@@ -291,6 +291,15 @@ static SexpNode *val_sexp(SciCtx *cx, const CtVal *v) {
         k[1] = ct_atom(cx, nbuf);
         return ct_tag(cx, "int", k, 2);
     }
+    case CV_FLOAT: {
+        SexpNode *k[2];
+        char nbuf[64];
+
+        k[0] = ct_atom(cx, v->bits == 32 ? "f32" : "f64");
+        snprintf(nbuf, sizeof nbuf, "%.17g", v->as.f);
+        k[1] = ct_atom(cx, nbuf);
+        return ct_tag(cx, "float", k, 2);
+    }
     case CV_BOOL:
         return ct_atom(cx, v->as.b ? "true" : "false");
     case CV_CHAR: {

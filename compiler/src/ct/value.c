@@ -9,6 +9,7 @@ const char *ctv_kind_name(CtKind k) {
     switch (k) {
     case CV_VOID: return "void";
     case CV_INT: return "int";
+    case CV_FLOAT: return "float";
     case CV_BOOL: return "bool";
     case CV_CHAR: return "char";
     case CV_STR: return "str";
@@ -81,6 +82,7 @@ bool ctv_eq(const CtVal *a, const CtVal *b) {
     switch (a->k) {
     case CV_VOID: return true;
     case CV_INT: return a->bits == b->bits && a->sgn == b->sgn && a->as.i == b->as.i;
+    case CV_FLOAT: return a->bits == b->bits && a->as.f == b->as.f;
     case CV_BOOL: return a->as.b == b->as.b;
     case CV_CHAR: return a->as.ch == b->as.ch;
     case CV_STR:
@@ -118,6 +120,9 @@ void ctv_print(Sb *out, const CtVal *v) {
     switch (v->k) {
     case CV_INT:
         sb_printf(out, "%lld", (long long)v->as.i);
+        break;
+    case CV_FLOAT:
+        sb_printf(out, "%.17g", v->as.f);
         break;
     case CV_BOOL:
         sb_puts(out, v->as.b ? "true" : "false");

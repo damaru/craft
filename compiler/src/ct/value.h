@@ -6,9 +6,9 @@
 #include "syntax/ast.h"
 #include "sema/hir.h"
 
-typedef enum CtKind { CV_VOID, CV_INT, CV_BOOL, CV_CHAR, CV_STR, CV_BYTES, CV_ARRAY, CV_TUPLE,
+typedef enum CtKind { CV_VOID, CV_INT, CV_FLOAT, CV_BOOL, CV_CHAR, CV_STR, CV_BYTES, CV_ARRAY, CV_TUPLE,
                       CV_STRUCT, CV_ENUM, CV_SLICE, CV_TYPE, CV_TOKEN, CV_PROP } CtKind;
-struct CtVal { CtKind k; int8_t bits; bool sgn; union { int64_t i; uint64_t u; bool b; uint32_t ch;
+struct CtVal { CtKind k; int8_t bits; bool sgn; union { int64_t i; uint64_t u; double f; bool b; uint32_t ch;
     struct { const char *p; size_t n; } s;
     struct { const struct CtVal *v; size_t n; } arr;
     struct { const HirDef *def; const struct CtVal *v; size_t n; uint32_t variant; } agg;

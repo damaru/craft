@@ -207,6 +207,7 @@ static void read_pragmas(const SexpNode *rec, uint32_t *flags, uint64_t *align) 
         if (atom_is(k, "packed")) *flags |= PR_PACKED;
         else if (atom_is(k, "non-exhaustive")) *flags |= PR_NON_EXHAUSTIVE;
         else if (atom_is(k, "no-copy")) *flags |= PR_NO_COPY;
+        else if (atom_is(k, "must-consume")) *flags |= PR_MUST_CONSUME;
         else if (atom_is(k, "comptime-type-args")) *flags |= PR_COMPTIME_TYPE_ARGS;
         else if (atom_is(k, "dynamic")) *flags |= PR_DYNAMIC;
         else if (k->kind == SEXP_LIST && atom_is(k->kids, "align") &&

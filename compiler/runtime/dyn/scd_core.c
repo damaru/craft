@@ -79,12 +79,26 @@ sc_dyn sc_dyn_float_text(const char *s, size_t len) {
     return sc_dyn_from_float(v);
 }
 
+typedef struct sc_dyn_str_spill {
+    size_t len;
+    const char *ptr;
+} sc_dyn_str_spill;
+
 sc_dyn sc_dyn_str_static(const char *s, size_t len) {
     sc_dyn d;
-    if (len > UINT32_MAX)
-        scd_trap_msg("static string exceeds 2^32-1 bytes");
     memset(&d, 0, sizeof d);
     d.tag = SC_DYN_STR;
+    if (len >= UINT32_MAX) {
+        /* Q196: spill strings >= 2^32-1 bytes to GC-managed DynStr header. */
+        sc_dyn_str_spill *sp = (sc_dyn_str_spill *)sc_gc_alloc(sizeof *sp);
+        if (!sp)
+            scd_trap_msg("out of memory");
+        sp->len = len;
+        sp->ptr = s ? s : "";
+        d.aux = UINT32_MAX;
+        d.v.p = sp;
+        return d;
+    }
     d.aux = (uint32_t)len;
     d.v.s = s ? s : "";
     return d;
@@ -171,6 +185,12 @@ double sc_dyn_to_f64(sc_dyn d) {
 const char *sc_dyn_as_str(sc_dyn d, size_t *out_len) {
     if (d.tag != SC_DYN_STR)
         scd_trap_tag("Str", d.tag);
+    if (d.aux == UINT32_MAX && d.v.p) {
+        const sc_dyn_str_spill *sp = (const sc_dyn_str_spill *)d.v.p;
+        if (out_len)
+            *out_len = sp->len;
+        return sp->ptr ? sp->ptr : "";
+    }
     if (out_len)
         *out_len = (size_t)d.aux;
     return d.v.s ? d.v.s : "";

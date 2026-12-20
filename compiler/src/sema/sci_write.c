@@ -187,6 +187,8 @@ static SexpNode *pragmas_rec(W *w, uint32_t p, uint64_t align) {
         sn_push(&b, atom(w, "non-exhaustive"));
     if (p & PR_NO_COPY)
         sn_push(&b, atom(w, "no-copy"));
+    if (p & PR_MUST_CONSUME)
+        sn_push(&b, atom(w, "must-consume"));
     if (p & PR_COMPTIME_TYPE_ARGS)
         sn_push(&b, atom(w, "comptime-type-args"));
     if (p & PR_DYNAMIC)

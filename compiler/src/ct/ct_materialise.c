@@ -205,6 +205,21 @@ int ct_materialise(Sema *s, const CtVal *v, HirScope *scope, Expansion *out) {
     switch (v->k) {
     case CV_INT:
         return mat_int(s, tctx, v, at, out);
+    case CV_FLOAT: {
+        HirExpr *e = lit_new(s, HX_FLOAT, at, ty_prim(tctx, v->bits == 32 ? P_F32 : P_F64));
+        char buf[64];
+        int n = snprintf(buf, sizeof buf, "%.17g", v->as.f);
+
+        if (n > 0 && !strchr(buf, '.') && !strchr(buf, 'e') && !strchr(buf, 'E')
+            && (size_t)n + 2 < sizeof buf) {
+            buf[n++] = '.';
+            buf[n++] = '0';
+            buf[n] = '\0';
+        }
+        e->lit.u.f.text = arena_strndup(s->arena, buf, (size_t)(n > 0 ? n : 0));
+        out->out_expr = e;
+        return MAT_OK;
+    }
     case CV_BOOL: {
         HirExpr *e = lit_new(s, HX_BOOL, at, ty_prim(tctx, P_BOOL));
 

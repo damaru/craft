@@ -19,6 +19,7 @@ typedef struct PragmaRow {
 static const PragmaRow rows[] = {
     { "dynamic",     P_FILE,    0, 1 },
     { "fp",          P_FILE,    0, 2 },
+    { "comptime_float", P_FILE, 0, 3 },
     { "no_restrict", P_FN,      PA_NO_RESTRICT, 0 },
     { "target_features", P_FN,  0, 0 },              /* features list, handled by name */
     { "inline",      P_FN,      PA_INLINE, 0 },
@@ -34,6 +35,7 @@ static const PragmaRow rows[] = {
     { "align",       P_AGG,     PR_ALIGN, 0 },
     { "non_exhaustive", P_AGG,  PR_NON_EXHAUSTIVE, 0 },
     { "no_copy",     P_AGG,     PR_NO_COPY, 0 },
+    { "must_consume", P_AGG,    PR_MUST_CONSUME, 0 },
     { "may_dangle",  P_SAT,     0, 0 },
     { "comptime_type_args", P_AGG, PR_COMPTIME_TYPE_ARGS, 0 },
     { "weak",        P_FN_VALUE, PA_WEAK, 0 },
@@ -147,6 +149,14 @@ int pragma_file(Sema *s, HirUnit *u, const Node *p) {
         if (!file_pragma_once(s, u, p, name, PF_DYNAMIC))
             return 1;
         u->dynamic = true;
+        return 0;
+    }
+    if (row->file_effect == 3) {
+        if (pragma_args(p).n) {
+            bad_args(s, name, p);
+            return 1;
+        }
+        u->comptime_float = true;
         return 0;
     }
     if (row->file_effect == 2) {

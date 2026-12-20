@@ -23,6 +23,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "codes.h"
+#include "sema/hir.h"
+#include "sema/types.h"
+
 #include "own_int.h"
 
 bool elab_plan_add(ElabPlan *p, SirBlock pred, SirBlock succ, SirLocal local) {
@@ -160,6 +164,17 @@ int elab_run(CheckCx *cx, SirBody *b, OwnInfo *own) {
             SirPt pt = bd->first == SIR_NONE ? SIR_NONE : bd->first + j;
             bool keep = true;
 
+            if (s.kind == ST_STORAGE_DEAD && s.u.local < b->nlocals
+                && st[s.u.local] == OS_OWNED
+                && !(b->locals[s.u.local].flags & LF_RET)) {
+                const Type *rt = ty_prune(b->locals[s.u.local].ty);
+                if (rt && rt->kind == TY_ADT && rt->decl &&
+                    (((const HirDef *)rt->decl)->as.agg.pragmas & PR_MUST_CONSUME)) {
+                    diag_add(cx->diags, SEV_ERROR, E_002, s.org.pos,
+                             "value of `must_consume` type must be explicitly consumed before scope exit");
+                    rc++;
+                }
+            }
             if (s.kind == ST_DROP) {
                 SirLocal root = own_place_root_local(b, &s.u.drop.place);
 
@@ -207,7 +222,7 @@ int elab_run(CheckCx *cx, SirBody *b, OwnInfo *own) {
         }
     }
 
-    rc = elab_apply(cx, b, own, &oc, &plan);
+    rc += elab_apply(cx, b, own, &oc, &plan);
 
     free(initsite);
     free(init);

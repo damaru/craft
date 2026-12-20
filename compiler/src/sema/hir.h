@@ -36,7 +36,7 @@ enum {  /* HirDef.flags */
     DF_MUTABLE = 512, DF_COMPTIME_ONLY = 1024, DF_REST = 2048, DF_EXPORT_C = 4096, DF_HIDDEN = 8192,
     DF_OUT = 16384 /* DK_TPARAM of a requirement: `out` output parameter (ISS-681) */
 };
-enum { PR_PACKED = 1, PR_ALIGN = 2, PR_NON_EXHAUSTIVE = 4, PR_NO_COPY = 8, PR_COMPTIME_TYPE_ARGS = 16, PR_DYNAMIC = 32 };
+enum { PR_PACKED = 1, PR_ALIGN = 2, PR_NON_EXHAUSTIVE = 4, PR_NO_COPY = 8, PR_COMPTIME_TYPE_ARGS = 16, PR_DYNAMIC = 32, PR_MUST_CONSUME = 64 };
 
 typedef enum DefState { DS_DECLARED, DS_SIG_RESOLVING, DS_SIG_DONE, DS_BODY_RESOLVING,
                         DS_BODY_DONE, DS_EVALUATING, DS_VALUE_DONE, DS_TYPE_RESOLVING, DS_TYPE_DONE, DS_ERROR } DefState;
@@ -148,7 +148,7 @@ struct HirUnit {
     struct CincXlate *cinx; uint32_t ncinx;                    /* translated C headers of this unit (M2g g01) */
     struct LayoutChk *layouts; uint32_t nlayouts;               /* Q146 */
     struct ImportRec *imports; uint32_t nimports;
-    bool dynamic, test_mode;               /* NF_DYNAMIC on NK_FILE; --test-mode */
+    bool dynamic, comptime_float, test_mode; /* NF_DYNAMIC on NK_FILE; pragma(comptime_float); --test-mode */
     int fp_mode;                           /* FPM_* from pragma(fp(...)) (Q203) */
     bool failed;
 };
