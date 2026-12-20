@@ -341,7 +341,22 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
             (void)tc_require_zeroable(tc, t, st->pos, "a binding without an initializer");
         }
     } else if (st->init) {
-        t = check_expr(tc, st->init, NULL);
+        const Type *def = NULL;
+
+        if (tc->dyn && tc->dyn->omitted)
+            def = tc->dyn->omitted(tc->dyn->self, tc,
+                                   st->pat ? st->pat->def : NULL);
+        if (def) {
+            Expect want;
+            want.ty = def;
+            want.cx = CX_VALUE;
+            (void)check_expr(tc, st->init, &want);
+            if (!has_err(st->init->ty))
+                (void)tc_coerce(tc, st->init, def);
+            t = def;
+        } else {
+            t = check_expr(tc, st->init, NULL);
+        }
         if (is_void(t))
             t = tc_err(tc, st->pos, E_319,
                        "a binding cannot have type 'void'");
@@ -466,6 +481,15 @@ static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
     if (st->e) {
         const Type *c = ty_prune(check_expr(tc, st->e, NULL));
 
+        if (c && !has_err(c) && !ty_is_prim(c, P_BOOL) &&
+            tc->dyn && tc->dyn->truthy) {
+            HirExpr *nc = tc->dyn->truthy(tc->dyn->self, tc, st->e);
+
+            if (nc) {
+                st->e = nc;
+                c = ty_prune(nc->ty);
+            }
+        }
         if (c && !has_err(c) && !ty_is_prim(c, P_BOOL))
             /* Positioned on the condition, which has already returned from
                check_expr and so carries its own expansion stamp (ISS-148). */

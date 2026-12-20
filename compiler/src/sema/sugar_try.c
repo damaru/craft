@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "dyn/dyn.h"
 #include "sema/tc_chain.h"
 
 #include <stdio.h>
@@ -162,6 +163,7 @@ static void mark_read_use(Tc *tc, HirExpr *e) {
     case HX_DEREF:
     case HK_DEREF_BI:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
     case HK_FIELD_TUPLE:
         place = true;
         break;

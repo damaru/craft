@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "dyn/dyn.h"
 
 #include <string.h>
 
@@ -49,7 +50,7 @@ static bool is_place(const HirExpr *e) {
         return false;
     switch (e->kind) {
     case HX_LOCAL: case HX_QUAL: case HX_DEF: case HX_MEMBER: case HX_INDEX:
-    case HX_DEREF: case HK_INDEX_BI: case HK_DEREF_BI: case HK_FIELD_TUPLE:
+    case HX_DEREF: case HK_INDEX_BI: case HK_DYN_INDEX: case HK_DEREF_BI: case HK_FIELD_TUPLE:
         return true;
     default:
         return false;
@@ -141,7 +142,7 @@ static bool same_place(const HirExpr *a, const HirExpr *b) {
         return a->name == b->name && same_place(a->a, b->a);
     case HK_FIELD_TUPLE:
         return a->other == b->other && same_place(a->a, b->a);
-    case HX_INDEX: case HK_INDEX_BI:
+    case HX_INDEX: case HK_INDEX_BI: case HK_DYN_INDEX:
         return same_place(a->a, b->a) && same_index(a->b, b->b);
     case HX_DEREF: case HK_DEREF_BI:
         return same_place(a->a, b->a);

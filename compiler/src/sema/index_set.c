@@ -9,6 +9,7 @@
 #include "sema/sugar.h"
 #include "sema/traits.h"
 #include "syntax/ast.h"
+#include "dyn/dyn.h"
 
 /* M3d D07: `x[k] = e` and `x[k] op= e` (language.md §7.1, §6.7).
 
@@ -124,6 +125,7 @@ static bool place_write(Tc *tc, const HirExpr *e, Pos at) {
         return base_write(tc, e->a, at);
     case HX_INDEX:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
         /* Same rule as assign.c: a write into an element needs a writable
            base, so follow the base rather than trusting the index node. */
         return base_write(tc, e->a, at);

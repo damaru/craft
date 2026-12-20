@@ -142,6 +142,14 @@ const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex) {
         e->ty = cond;
         return cond;
     }
+    if (!ty_is_prim(cond, P_BOOL) && tc->dyn && tc->dyn->truthy) {
+        HirExpr *nc = tc->dyn->truthy(tc->dyn->self, tc, e->a);
+
+        if (nc) {
+            e->a = nc;
+            cond = ty_prune(nc->ty);
+        }
+    }
     if (!ty_is_prim(cond, P_BOOL)) {
         e->ty = ty_err(tc->tctx);
         /* Positioned on the condition, which has already returned from

@@ -102,6 +102,7 @@ typedef struct DynHooks {
     const Type *(*field)(void *self, struct Tc *, struct HirExpr *e, const Type *base, Sym name);
     bool        (*coerce)(void *self, struct Tc *, struct HirExpr **e, const Type *have, const Type *want);  /* Dyn <-> T at an expected-type site */
     const Type *(*omitted)(void *self, struct Tc *, const struct HirDef *d);  /* rule 1: type of an omitted annotation in a dynamic unit (Dyn); NULL = static rule */
+    struct HirExpr *(*truthy)(void *self, struct Tc *, struct HirExpr *cond);  /* rule 3: Dyn condition -> dyn_truthy */
 } DynHooks;
 void tc_set_dyn_hooks(struct Tc *tc, const DynHooks *h);
 

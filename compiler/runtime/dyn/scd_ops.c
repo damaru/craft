@@ -221,3 +221,240 @@ sc_dyn sc_dyn_neg(sc_dyn a) {
     scd_trap_tag("Int or Float", a.tag);
     return sc_dyn_null();
 }
+
+
+/* ---- Dynamic-file lowering helpers (spec/dyn.md §3 rule 3) ---- */
+
+static int dyn_name_is(const char *name, size_t n, const char *lit) {
+    size_t m = strlen(lit);
+    return name != NULL && n == m && memcmp(name, lit, n) == 0;
+}
+
+static sc_dyn dyn_list_or_trap(sc_dyn d) {
+    if (d.tag != SC_DYN_LIST)
+        scd_trap_tag("List", d.tag);
+    return d;
+}
+
+static sc_dyn dyn_map_or_trap(sc_dyn d) {
+    if (d.tag != SC_DYN_MAP)
+        scd_trap_tag("Map", d.tag);
+    return d;
+}
+
+sc_dyn sc_dyn_index_get(sc_dyn d, sc_dyn key) {
+    if (d.tag == SC_DYN_LIST) {
+        int64_t k = 0;
+        if (!sc_dyn_try_int(key, &k))
+            scd_trap_msg("dyn index: list key must be Int");
+        if (k < 0)
+            scd_trap_msg("dyn index: list index out of range");
+        return sc_dyn_list_get((const sc_dyn_list_t *)d.v.p, (size_t)k);
+    }
+    if (d.tag == SC_DYN_MAP) {
+        size_t n = 0;
+        const char *ks;
+        if (key.tag != SC_DYN_STR)
+            scd_trap_tag("Str key", key.tag);
+        ks = sc_dyn_as_str(key, &n);
+        return sc_dyn_map_get((const sc_dyn_map_t *)d.v.p, ks, n);
+    }
+    scd_trap_msg("dyn index: tag is not List or Map");
+    return sc_dyn_null();
+}
+
+void sc_dyn_index_set(sc_dyn d, sc_dyn key, sc_dyn val) {
+    if (d.tag == SC_DYN_LIST) {
+        int64_t k = 0;
+        if (!sc_dyn_try_int(key, &k))
+            scd_trap_msg("dyn index: list key must be Int");
+        if (k < 0)
+            scd_trap_msg("dyn index: list index out of range");
+        sc_dyn_list_set((sc_dyn_list_t *)d.v.p, (size_t)k, val);
+        return;
+    }
+    if (d.tag == SC_DYN_MAP) {
+        if (key.tag != SC_DYN_STR)
+            scd_trap_tag("Str key", key.tag);
+        sc_dyn_map_set((sc_dyn_map_t *)d.v.p, key, val);
+        return;
+    }
+    scd_trap_msg("dyn index: tag is not List or Map");
+}
+
+static sc_dyn dyn_deep_copy_rec(sc_dyn d, unsigned depth) {
+    if (depth > 1024u)
+        scd_trap_msg("dyn.deep_copy: cyclic structure");
+    if (d.tag == SC_DYN_LIST) {
+        const sc_dyn_list_t *old = (const sc_dyn_list_t *)d.v.p;
+        sc_dyn out = sc_dyn_list_new();
+        sc_dyn_list_t *np = (sc_dyn_list_t *)out.v.p;
+        size_t i, n = sc_dyn_list_len(old);
+        for (i = 0; i < n; i++)
+            sc_dyn_list_push(np, dyn_deep_copy_rec(sc_dyn_list_get(old, i), depth + 1u));
+        return out;
+    }
+    if (d.tag == SC_DYN_MAP) {
+        const sc_dyn_map_t *old = (const sc_dyn_map_t *)d.v.p;
+        sc_dyn out = sc_dyn_map_new();
+        sc_dyn_map_t *np = (sc_dyn_map_t *)out.v.p;
+        size_t i, n = sc_dyn_map_len(old);
+        for (i = 0; i < n; i++) {
+            const char *kp = NULL;
+            size_t kn = 0;
+            sc_dyn v;
+            memset(&v, 0, sizeof v);
+            sc_dyn_map_entry_at(old, i, &kp, &kn, &v);
+            sc_dyn_map_set_str(np, kp, kn, dyn_deep_copy_rec(v, depth + 1u));
+        }
+        return out;
+    }
+    return d;
+}
+
+/* SafeC HostVtable on the SafeC side:
+ *   { Dyn (*invoke)(ptr void, str, []Dyn); void (*finalize)(ptr void); }
+ * str and []Dyn are two-word structs by value; the layouts below match the
+ * generated SafeC C ABI (sc_str and slice<Dyn>). */
+typedef struct sc_dyn_host_str {
+    const uint8_t *ptr;
+    size_t len;
+} sc_dyn_host_str;
+
+typedef struct sc_dyn_host_slice {
+    sc_dyn *ptr;
+    size_t len;
+} sc_dyn_host_slice;
+
+typedef struct sc_dyn_host_vtable {
+    sc_dyn (*invoke)(void *, sc_dyn_host_str, sc_dyn_host_slice);
+    void (*finalize)(void *);
+} sc_dyn_host_vtable;
+
+static size_t dyn_len(sc_dyn d) {
+    if (d.tag == SC_DYN_LIST)
+        return sc_dyn_list_len((const sc_dyn_list_t *)d.v.p);
+    if (d.tag == SC_DYN_MAP)
+        return sc_dyn_map_len((const sc_dyn_map_t *)d.v.p);
+    if (d.tag == SC_DYN_STR) {
+        size_t n = 0;
+        (void)sc_dyn_as_str(d, &n);
+        return n;
+    }
+    scd_trap_msg("dyn.len: tag is not List, Map or Str");
+    return 0;
+}
+
+sc_dyn sc_dyn_invoke(sc_dyn d, const char *name, size_t name_len,
+                     const sc_dyn *args, size_t nargs) {
+    if (d.tag == SC_DYN_HOST) {
+        const void *vtp = NULL;
+        void *p = sc_dyn_host_parts(d, &vtp);
+        const sc_dyn_host_vtable *vt = (const sc_dyn_host_vtable *)vtp;
+        sc_dyn_host_str nm;
+        sc_dyn_host_slice sl;
+        if (!vt)
+            scd_trap_msg("dyn.invoke: host object has no vtable");
+        nm.ptr = (const uint8_t *)name;
+        nm.len = name_len;
+        sl.ptr = (sc_dyn *)args;
+        sl.len = nargs;
+        return vt->invoke(p, nm, sl);
+    }
+    if (dyn_name_is(name, name_len, "len"))
+        return sc_dyn_from_int((int64_t)dyn_len(d));
+    if (dyn_name_is(name, name_len, "keys")) {
+        sc_dyn md = dyn_map_or_trap(d);
+        return sc_dyn_map_keys((const sc_dyn_map_t *)md.v.p);
+    }
+    if (dyn_name_is(name, name_len, "push")) {
+        sc_dyn ld = dyn_list_or_trap(d);
+        if (nargs != 1)
+            scd_trap_msg("dyn.invoke: push expects 1 argument");
+        sc_dyn_list_push((sc_dyn_list_t *)ld.v.p, args[0]);
+        return sc_dyn_null();
+    }
+    if (dyn_name_is(name, name_len, "pop")) {
+        sc_dyn ld = dyn_list_or_trap(d);
+        if (sc_dyn_list_len((const sc_dyn_list_t *)ld.v.p) == 0)
+            return sc_dyn_null();
+        return sc_dyn_list_pop((sc_dyn_list_t *)ld.v.p);
+    }
+    if (dyn_name_is(name, name_len, "insert_at")) {
+        sc_dyn ld = dyn_list_or_trap(d);
+        int64_t k = 0;
+        if (nargs != 2)
+            scd_trap_msg("dyn.invoke: insert_at expects 2 arguments");
+        if (!sc_dyn_try_int(args[0], &k))
+            scd_trap_msg("dyn.invoke: insert_at index must be Int");
+        if (k < 0)
+            scd_trap_msg("dyn.invoke: negative list index");
+        sc_dyn_list_insert_at((sc_dyn_list_t *)ld.v.p, (size_t)k, args[1]);
+        return sc_dyn_null();
+    }
+    if (dyn_name_is(name, name_len, "remove")) {
+        if (nargs != 1)
+            scd_trap_msg("dyn.invoke: remove expects 1 argument");
+        if (d.tag == SC_DYN_LIST) {
+            int64_t k = 0;
+            const sc_dyn_list_t *l = (const sc_dyn_list_t *)d.v.p;
+            if (!sc_dyn_try_int(args[0], &k) || k < 0 ||
+                (size_t)k >= sc_dyn_list_len(l))
+                return sc_dyn_null();
+            return sc_dyn_list_remove((sc_dyn_list_t *)d.v.p, (size_t)k);
+        }
+        if (d.tag == SC_DYN_MAP) {
+            size_t kn = 0;
+            const char *ks;
+            sc_dyn out;
+            if (args[0].tag != SC_DYN_STR)
+                return sc_dyn_null();
+            ks = sc_dyn_as_str(args[0], &kn);
+            memset(&out, 0, sizeof out);
+            if (sc_dyn_map_remove((sc_dyn_map_t *)d.v.p, ks, kn, &out))
+                return out;
+            return sc_dyn_null();
+        }
+        scd_trap_msg("dyn.remove: tag is not List or Map");
+        return sc_dyn_null();
+    }
+    if (dyn_name_is(name, name_len, "at")) {
+        if (nargs != 1)
+            scd_trap_msg("dyn.invoke: at expects 1 argument");
+        if (d.tag == SC_DYN_LIST) {
+            int64_t k = 0;
+            sc_dyn out;
+            const sc_dyn_list_t *l = (const sc_dyn_list_t *)d.v.p;
+            if (!sc_dyn_try_int(args[0], &k) || k < 0)
+                return sc_dyn_null();
+            memset(&out, 0, sizeof out);
+            if (sc_dyn_list_at(l, (size_t)k, &out))
+                return out;
+            return sc_dyn_null();
+        }
+        if (d.tag == SC_DYN_MAP) {
+            size_t kn = 0;
+            const char *ks;
+            sc_dyn out;
+            if (args[0].tag != SC_DYN_STR)
+                return sc_dyn_null();
+            ks = sc_dyn_as_str(args[0], &kn);
+            memset(&out, 0, sizeof out);
+            if (sc_dyn_map_at((const sc_dyn_map_t *)d.v.p, ks, kn, &out))
+                return out;
+            return sc_dyn_null();
+        }
+        return sc_dyn_null();
+    }
+    if (dyn_name_is(name, name_len, "deep_copy"))
+        return dyn_deep_copy_rec(d, 0);
+    scd_trap_msg("dyn.invoke: no method");
+    return sc_dyn_null();
+}
+
+sc_dyn sc_dyn_get_prop(sc_dyn d, const char *name, size_t name_len) {
+    if (dyn_name_is(name, name_len, "len"))
+        return sc_dyn_from_int((int64_t)dyn_len(d));
+    scd_trap_msg("dyn.get_prop: no property");
+    return sc_dyn_null();
+}

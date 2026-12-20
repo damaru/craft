@@ -71,6 +71,13 @@ sc_dyn sc_dyn_host_new_vt(void *ptr, const void *vt);
 void   *sc_dyn_host_parts(sc_dyn d, const void **out_vt);
 sc_dyn sc_dyn_call(sc_dyn d, const sc_dyn *args, size_t nargs);
 
+/* Dynamic-file helpers (spec/dyn.md §3 rule 3) */
+sc_dyn sc_dyn_index_get(sc_dyn d, sc_dyn key);
+void   sc_dyn_index_set(sc_dyn d, sc_dyn key, sc_dyn val);
+sc_dyn sc_dyn_invoke(sc_dyn d, const char *name, size_t name_len,
+                     const sc_dyn *args, size_t nargs);
+sc_dyn sc_dyn_get_prop(sc_dyn d, const char *name, size_t name_len);
+
 /* Inspection & extraction (as_* trap on mismatch; try_* return 1/0) */
 int           sc_dyn_truthy(sc_dyn d);
 int           sc_dyn_as_bool(sc_dyn d);

@@ -64,9 +64,32 @@ IN("vec_method",        IN_VEC_METHOD,        0)
 IN("vec_load_unchecked",  IN_VEC_LOAD_UNCHECKED,  IF_UNSAFE)
 IN("vec_store_unchecked", IN_VEC_STORE_UNCHECKED, IF_UNSAFE)
 
-/* Dynamic dialect constructors (spec/dyn.md §3, Q101; lowered by M10) */
+/* Dynamic dialect constructors and operations (spec/dyn.md §3, Q101) */
 IN("dyn_list",          IN_DYN_LIST,          IF_ALLOCS)
 IN("dyn_map",           IN_DYN_MAP,           IF_ALLOCS)
+IN("dyn.op.add",           IN_DYN_ADD,           0)
+IN("dyn.op.sub",           IN_DYN_SUB,           0)
+IN("dyn.op.mul",           IN_DYN_MUL,           0)
+IN("dyn.op.div",           IN_DYN_DIV,           0)
+IN("dyn.op.rem",           IN_DYN_REM,           0)
+IN("dyn.op.eq",            IN_DYN_EQ,            0)
+IN("dyn.op.ne",            IN_DYN_NE,            0)
+IN("dyn.op.lt",            IN_DYN_LT,            0)
+IN("dyn.op.le",            IN_DYN_LE,            0)
+IN("dyn.op.gt",            IN_DYN_GT,            0)
+IN("dyn.op.ge",            IN_DYN_GE,            0)
+IN("dyn.op.land",          IN_DYN_LAND,          0)
+IN("dyn.op.lor",           IN_DYN_LOR,           0)
+IN("dyn.op.neg",           IN_DYN_NEG,           0)
+IN("dyn.op.not",           IN_DYN_NOT,           0)
+IN("dyn.op.truthy",        IN_DYN_TRUTHY,        0)
+IN("dyn.op.index_get",     IN_DYN_INDEX_GET,     IF_ALLOCS)
+IN("dyn.op.index_set",     IN_DYN_INDEX_SET,     IF_ALLOCS)
+IN("dyn.op.call",          IN_DYN_CALL,          IF_ALLOCS)
+IN("dyn.op.method",        IN_DYN_METHOD,        IF_ALLOCS)
+IN("dyn.op.prop",          IN_DYN_PROP,          IF_ALLOCS)
+IN("dyn.op.box",           IN_DYN_BOX,           IF_ALLOCS)
+IN("dyn.op.unbox",         IN_DYN_UNBOX,         0)
 
 /* std/num intrinsic declarations (spec/lib/num.md 6.2, 6.4, 9).  The
    destination type parameter T is narrowed by intrin_num.c. */

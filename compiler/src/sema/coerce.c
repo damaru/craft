@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "sema/tc.h"
+#include "dyn/dyn.h"
 #include "sema/tc_chain.h"
 
 #include "base/codes.h"
@@ -40,6 +41,7 @@ static bool is_place(const HirExpr *e) {
     case HX_INDEX:
     case HX_DEREF:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
     case HK_DEREF_BI:
     case HK_FIELD_TUPLE:
         return true;

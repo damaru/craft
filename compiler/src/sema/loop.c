@@ -34,11 +34,24 @@ static const Type *void_ty(Tc *tc) {
     return tc->tctx ? ty_prim(tc->tctx, P_VOID) : NULL;
 }
 
-static void cond_check(Tc *tc, HirExpr *e, const char *what) {
-    const Type *t = ty_prune(check_expr(tc, e, NULL));
+static void cond_check(Tc *tc, HirExpr **ep, const char *what) {
+    HirExpr *e = ep ? *ep : NULL;
+    const Type *t;
 
+    if (!e)
+        return;
+    t = ty_prune(check_expr(tc, e, NULL));
     if (!t || has_err(t))
         return;
+    if (!ty_is_prim(t, P_BOOL) && tc->dyn && tc->dyn->truthy) {
+        HirExpr *nc = tc->dyn->truthy(tc->dyn->self, tc, e);
+
+        if (nc) {
+            *ep = nc;
+            e = nc;
+            t = ty_prune(nc->ty);
+        }
+    }
     if (!ty_is_prim(t, P_BOOL))
         /* Positioned on the condition, which has already returned from
            check_expr and so carries its own expansion stamp (ISS-148). */
@@ -235,7 +248,7 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
     if (!st->e) {
         (void)tc_err(tc, st->pos, E_399, "while without a condition");
     } else {
-        cond_check(tc, st->e, "while");
+        cond_check(tc, &st->e, "while");
     }
 
     check_body(tc, st->then);
@@ -263,7 +276,7 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
         if (st->init)
             (void)check_stmt(tc, (HirStmt *)(void *)st->init, NULL);
         if (st->e)
-            cond_check(tc, st->e, "for");
+            cond_check(tc, &st->e, "for");
         if (st->step)
             (void)check_stmt(tc, st->step, NULL);
     }

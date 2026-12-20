@@ -4,6 +4,7 @@
 #include "sema/hir_core.h"
 #include "sema/sugar.h"
 #include "syntax/ast.h"
+#include "dyn/dyn.h"
 
 /* M3b B25: `p = e` and `p op= e` for non-index places (language.md §7.1,
    §7.4, §7.2).  The target is typed in exclusive-place context, the value
@@ -208,6 +209,7 @@ static int own_place_mutability(const HirExpr *e) {
         return projection_mutability(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
     case HK_FIELD_TUPLE:
         return projection_mutability(e->a);
 
@@ -308,6 +310,7 @@ static bool place_ok(Tc *tc, const HirExpr *e, Pos at) {
         return base_ok(tc, e->a, at);
     case HX_INDEX:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
         /* An index place is writable only when its base is: recurse through
            the same predicate instead of assuming every nested index is a
            mutable place (which accepted writes through a shared base). */

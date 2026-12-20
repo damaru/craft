@@ -1,4 +1,5 @@
 #include "sema/tc.h"
+#include "dyn/dyn.h"
 
 #include <string.h>
 
@@ -133,6 +134,7 @@ bool tc_is_place(const HirExpr *e) {
     case HX_DEREF:
     case HK_DEREF_BI:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
     case HK_FIELD_TUPLE:
         return true;
     case HX_UNARY:
@@ -167,6 +169,7 @@ bool tc_place_mutable(const HirExpr *e) {
         return !is_method_value(e) && !base_shared(e) && tc_place_mutable(e->a);
     case HX_INDEX:
     case HK_INDEX_BI:
+    case HK_DYN_INDEX:
         /* A raw-pointer index `p[i]` is the place `*(p + i)`: its mutability
            is the pointee's, exactly as for `*p`, not the binding's (ISS-216). */
         {

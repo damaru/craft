@@ -186,6 +186,15 @@ static void scan_callee(HdrScan *hs, const SirCallee *cal) {
             break;
         case IN_DYN_LIST:
         case IN_DYN_MAP:
+        case IN_DYN_ADD: case IN_DYN_SUB: case IN_DYN_MUL:
+        case IN_DYN_DIV: case IN_DYN_REM:
+        case IN_DYN_EQ: case IN_DYN_NE: case IN_DYN_LT:
+        case IN_DYN_LE: case IN_DYN_GT: case IN_DYN_GE:
+        case IN_DYN_LAND: case IN_DYN_LOR:
+        case IN_DYN_NEG: case IN_DYN_NOT: case IN_DYN_TRUTHY:
+        case IN_DYN_INDEX_GET: case IN_DYN_INDEX_SET:
+        case IN_DYN_CALL: case IN_DYN_METHOD: case IN_DYN_PROP:
+        case IN_DYN_BOX: case IN_DYN_UNBOX:
             hs->dyn = true;
             break;
         default:

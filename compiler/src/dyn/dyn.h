@@ -8,7 +8,16 @@
 
 enum {
     HK_DYN_LIST = HK_EXT_BASE + 16,
-    HK_DYN_MAP  = HK_EXT_BASE + 17
+    HK_DYN_MAP  = HK_EXT_BASE + 17,
+    HK_DYN_BIN  = HK_EXT_BASE + 18,
+    HK_DYN_UN   = HK_EXT_BASE + 19,
+    HK_DYN_CALL = HK_EXT_BASE + 20,
+    HK_DYN_METHOD = HK_EXT_BASE + 21,
+    HK_DYN_INDEX = HK_EXT_BASE + 22,
+    HK_DYN_PROP = HK_EXT_BASE + 23,
+    HK_DYN_BOX  = HK_EXT_BASE + 24,
+    HK_DYN_UNBOX = HK_EXT_BASE + 25,
+    HK_DYN_TRUTHY = HK_EXT_BASE + 26
 };
 
 struct SemaPlugin;

@@ -30,10 +30,13 @@
 #include <string.h>
 
 #include "syntax/ast.h"
+#include "check/check.h"
+#include "sir/intrin.h"
 #include "sema/hir_core.h"
 #include "intern.h"
 
 #include "sirbuild.h"
+#include "dyn/dyn.h"
 
 /* A lowered-target plan: the spine of the place from its root up, with the
    place-forming call (if any) deferred until after the right-hand side. */
@@ -436,6 +439,55 @@ static SirRvalue binary_rv(SirTy ty, uint32_t binop, SirOperand lhs,
     return rv;
 }
 
+static SirPlace bld_dyn_intrin(Bld *b, const HirExpr *at, IntrinId id,
+                              SirOperand *args, uint32_t nargs, SirTy ty) {
+    SirBlock next = bld_new_block(b);
+    SirTerm tm;
+    SirLocal tmp;
+    SirPlace dest;
+    SirOperand *acopy = NULL;
+
+    if (nargs > 0 && args) {
+        acopy = (SirOperand *)arena_alloc(b->a, (size_t)nargs * sizeof *acopy);
+        memcpy(acopy, args, (size_t)nargs * sizeof *acopy);
+    }
+    tmp = bld_temp(b, ty ? ty : ty_prim(b->cx->tc, P_VOID), at);
+    dest = sir_place_local(b->body, tmp);
+    memset(&tm, 0, sizeof tm);
+    tm.kind = TM_CALL;
+    tm.org = bld_origin(b, at);
+    tm.u.call.callee.kind = CL_INTRINSIC;
+    tm.u.call.callee.intrinsic = (uint16_t)id;
+    tm.u.call.args = acopy;
+    tm.u.call.nargs = nargs;
+    tm.u.call.dest = dest;
+    tm.u.call.target = next;
+    bld_term(b, tm);
+    bld_set_cur(b, next);
+    return dest;
+}
+
+static SirOperand dyn_copy_operand(SirPlace p, SirTy ty) {
+    SirOperand op;
+
+    memset(&op, 0, sizeof op);
+    op.kind = SO_COPY;
+    op.place = p;
+    op.ty = ty;
+    return op;
+}
+
+static IntrinId dyn_assign_intrin(uint32_t op) {
+    switch (op) {
+    case AS_ADD: return IN_DYN_ADD;
+    case AS_SUB: return IN_DYN_SUB;
+    case AS_MUL: return IN_DYN_MUL;
+    case AS_DIV: return IN_DYN_DIV;
+    case AS_REM: return IN_DYN_REM;
+    default: return IN_COUNT;
+    }
+}
+
 /* ---- entry point ---- */
 
 void bld_assign(Bld *b, const HirStmt *st) {
@@ -455,6 +507,40 @@ void bld_assign(Bld *b, const HirStmt *st) {
     target = st->e;
     rhs = st->init;
     compound = st->op != AS_SET;
+    if (target->kind == (uint32_t)HK_DYN_INDEX && target->a && target->b) {
+        SirOperand base_op = bld_operand(b, target->a);
+        SirOperand key_op = bld_operand(b, target->b);
+        SirOperand rhs_op = bld_operand(b, rhs);
+        SirOperand args[3];
+
+        args[0] = base_op;
+        args[1] = key_op;
+        if (!compound) {
+            args[2] = rhs_op;
+            (void)bld_dyn_intrin(b, target, IN_DYN_INDEX_SET, args, 3, NULL);
+            return;
+        }
+        {
+            IntrinId opid = dyn_assign_intrin(st->op);
+            SirTy dty = target->ty;
+            SirOperand getargs[2];
+            SirOperand binargs[2];
+            SirPlace oldp, newp;
+
+            if (opid == IN_COUNT)
+                return;
+            getargs[0] = base_op;
+            getargs[1] = key_op;
+            oldp = bld_dyn_intrin(b, target, IN_DYN_INDEX_GET,
+                                  getargs, 2, dty);
+            binargs[0] = dyn_copy_operand(oldp, dty);
+            binargs[1] = rhs_op;
+            newp = bld_dyn_intrin(b, target, opid, binargs, 2, dty);
+            args[2] = dyn_copy_operand(newp, dty);
+            (void)bld_dyn_intrin(b, target, IN_DYN_INDEX_SET, args, 3, NULL);
+            return;
+        }
+    }
     if (compound) {
         binop = assign_binop(st->op);
         if (!binop)
