@@ -117,3 +117,7 @@ int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeou
         return SC_SELECT_TIMEOUT;
     sc_trap_deadlock("select");
 }
+
+int sc_select_biased(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+    return sc_select(arms, n, timeout_ms, has_timeout, has_default);
+}

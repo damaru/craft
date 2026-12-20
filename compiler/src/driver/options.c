@@ -306,6 +306,10 @@ static bool opt_judge(Options *o, const char *arg, FILE *err) {
     return opt_set_bool(o, arg, err, offsetof(Options, judge));
 }
 
+static bool opt_proof_cache(Options *o, const char *arg, FILE *err) {
+    return opt_set_str(o, arg, err, offsetof(Options, proof_cache));
+}
+
 static bool opt_dump_core(Options *o, const char *arg, FILE *err) {
     return opt_set_bool(o, arg, err, offsetof(Options, dump_core));
 }
@@ -536,6 +540,7 @@ static const OptRow opt_table[] = {
     { "--proof-report", true, opt_proof_report, "proof report format: text|json" },
     { "--emit-core", false, opt_emit_core, "emit core proof file (--emit-core[=FILE])" },
     { "--judge", false, opt_judge, "run standalone judge verifier on emitted core" },
+    { "--proof-cache", true, opt_proof_cache, "directory for content-addressed proof/test cache" },
     { "--dump-core", false, opt_dump_core, "dump Core IR for proofs/laws to stdout" },
     { NULL, false, NULL, NULL },
 };

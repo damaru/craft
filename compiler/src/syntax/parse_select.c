@@ -1,5 +1,6 @@
 #include "parser_state.h"
 
+#include <string.h>
 #include "ast_priv.h"
 #include "codes.h"
 
@@ -46,6 +47,14 @@ const Node *p_select(Parser *p) {
     NodeBuf arms = { 0 };
     bool closed = false;
 
+    /* Optional contextual `biased` modifier: `select biased { ... }` */
+    if (p_peek(p)->kind == TK_IDENT) {
+        const char *w = intern_str(p->ast->in, p_peek(p)->sym, NULL);
+        if (w && strcmp(w, "biased") == 0) {
+            p_take(p);
+            n->aux = 1;
+        }
+    }
     p_expect(p, P_LBRACE);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         Recover r;

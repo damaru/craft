@@ -91,3 +91,18 @@ void iface_config_hash(const TargetCfg *t, const CfgKV *extra, uint32_t n, char 
     sha256_final(&c, d);
     sha256_hex(d, out);
 }
+
+/* Per-item content hash (spec/proposals/per-item-sci-hashes.md). */
+void sci_item_hash(const char *kind, const char *name, const char *sig, char out[65]) {
+    Sha256 c;
+    uint8_t d[32];
+
+    sha256_init(&c);
+    if (kind) sha256_update(&c, kind, strlen(kind));
+    sha256_update(&c, ":", 1);
+    if (name) sha256_update(&c, name, strlen(name));
+    sha256_update(&c, ":", 1);
+    if (sig) sha256_update(&c, sig, strlen(sig));
+    sha256_final(&c, d);
+    sha256_hex(d, out);
+}

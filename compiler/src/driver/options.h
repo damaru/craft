@@ -63,6 +63,7 @@ typedef struct {
     const char *proof_report;    /* --proof-report=text|json */
     const char *emit_core;       /* --emit-core[=FILE] */
     bool emit_core_set;
+    const char *proof_cache;     /* --proof-cache=DIR */
     bool judge, dump_core;
 } Options;
 

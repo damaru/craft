@@ -9,5 +9,6 @@ int cmd_build(Session *s);
 int cmd_link(Session *s);
 int cmd_test(Session *s);
 int cmd_demangle(Session *s);
+int cmd_api(Session *s);
 
 #endif

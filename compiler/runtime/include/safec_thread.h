@@ -139,6 +139,7 @@ void sc_chan_close(sc_chan_t *c);
 void sc_chan_free(sc_chan_t *c);
 
 int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default);
+int sc_select_biased(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default);
 
 int sc_task_cancelled(void);
 int64_t sc_task_budget_ms(void);

@@ -131,14 +131,18 @@ static int chan_try_send(sc_chan_t *c, const void *elem) {
     return rc;
 }
 
-int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+static int select_impl(sc_select_arm *arms, size_t n, uint64_t timeout_ms,
+                       int has_timeout, int has_default, int biased) {
+    static unsigned g_rr = 0;
     uint64_t deadline = has_timeout ? sc_p_now_ms() + timeout_ms : 0;
-    size_t i;
+    size_t start = (!biased && n > 0) ? ((size_t)(__sync_fetch_and_add(&g_rr, 1u)) % n) : 0;
+    size_t k;
 
     for (;;) {
         if (sc_task_cancelled())
             return SC_SELECT_CANCELLED;
-        for (i = 0; i < n; i++) {
+        for (k = 0; k < n; k++) {
+            size_t i = (start + k) % n;
             int r = SC_BUSY;
             if (arms[i].kind == SC_ARM_RECV)
                 r = sc_chan_try_recv(arms[i].chan, arms[i].buf);
@@ -155,4 +159,12 @@ int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeou
             return SC_SELECT_TIMEOUT;
         (void)sc_sleep_ms(1);
     }
+}
+
+int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+    return select_impl(arms, n, timeout_ms, has_timeout, has_default, 0);
+}
+
+int sc_select_biased(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+    return select_impl(arms, n, timeout_ms, has_timeout, has_default, 1);
 }

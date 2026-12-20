@@ -141,9 +141,10 @@ void sc_chan_free(sc_chan_t *c) {
 
 static atomic_uint g_select_rr = 0;
 
-int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+static int c11_select_impl(sc_select_arm *arms, size_t n, uint64_t timeout_ms,
+                           int has_timeout, int has_default, int biased) {
     uint64_t deadline = has_timeout ? (sc_c11_now_ns() + timeout_ms * UINT64_C(1000000)) : 0;
-    size_t start = n ? (atomic_fetch_add_explicit(&g_select_rr, 1u, memory_order_relaxed) % n) : 0;
+    size_t start = (!biased && n) ? (atomic_fetch_add_explicit(&g_select_rr, 1u, memory_order_relaxed) % n) : 0;
 
     for (;;) {
         size_t k;
@@ -173,4 +174,12 @@ int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeou
             return SC_SELECT_TIMEOUT;
         (void)sc_sleep_ms(1);
     }
+}
+
+int sc_select(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+    return c11_select_impl(arms, n, timeout_ms, has_timeout, has_default, 0);
+}
+
+int sc_select_biased(sc_select_arm *arms, size_t n, uint64_t timeout_ms, int has_timeout, int has_default) {
+    return c11_select_impl(arms, n, timeout_ms, has_timeout, has_default, 1);
 }

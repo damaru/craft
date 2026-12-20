@@ -1,5 +1,6 @@
 #include "parser_state.h"
 
+#include <string.h>
 #include "ast_priv.h"
 #include "codes.h"
 
@@ -96,8 +97,11 @@ const Node *p_primary(Parser *p) {
             p_leave(p);
             return dm;
         }
-        if (t->sym == ast_words(p->ast)->select && p_peekn(p, 1)->kind == TK_PUNCT &&
-            p_peekn(p, 1)->id == P_LBRACE) {
+        if (t->sym == ast_words(p->ast)->select &&
+            ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) ||
+             (p_peekn(p, 1)->kind == TK_IDENT &&
+              strcmp(intern_str(p->ast->in, p_peekn(p, 1)->sym, NULL), "biased") == 0 &&
+              p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_LBRACE))) {
             const Node *sel = p_select(p);
 
             p_leave(p);
