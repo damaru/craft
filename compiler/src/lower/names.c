@@ -175,8 +175,9 @@ static const char *mangle_def(Emit *e, const struct HirDef *d, const Inst *in) {
     if (!nm || !nm[0])
         nm = "anon";
     if (d->kind == DK_METHOD) {
-        if (d->parent && d->parent->name)
-            mg_comp(m, MK_TYPE, sym_text(e ? e->tc : NULL, d->parent->name));
+        const struct HirDef *recv = d->parent ? d->parent : d->as.fn.self_ty;
+        if (recv && recv->name)
+            mg_comp(m, MK_TYPE, sym_text(e ? e->tc : NULL, recv->name));
         mg_comp(m, MK_METHOD, nm);
     } else if (d->kind == DK_STRUCT || d->kind == DK_UNION || d->kind == DK_ENUM ||
                d->kind == DK_ALIAS) {

@@ -1,6 +1,7 @@
 // Parameter-dependent `when` inside a `comptime fn` evaluates at call time (ISS-651).
 // mode: run
 // exit: 0
+// q: Q3 Q20 Q21
 
 comptime fn pick(n: i32) -> i32 {
     when (n > 0) {

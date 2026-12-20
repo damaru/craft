@@ -1,4 +1,5 @@
 // exit: 0
+// q: Q18 Q60 Q61 Q72 Q194
 // Owned and GC heap closures with by-value captures (M6 closure lowering).
 
 struct S { a: i32 }

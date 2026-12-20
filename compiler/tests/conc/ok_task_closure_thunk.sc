@@ -1,6 +1,7 @@
 // M9c: closure-capture thunk generation for `start` (plain fn and closure).
 // mode: run
 // exit: 0
+// q: Q62 Q132 Q144 Q150 Q182 Q197
 
 fn worker() -> i32 {
     return 7;

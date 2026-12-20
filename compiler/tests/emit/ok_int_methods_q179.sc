@@ -1,4 +1,4 @@
-// q: Q179
+// q: Q179 Q183 Q193
 // exit: 0
 // End-to-end runtime test for Q179 integer methods (ISS-652, ISS-704 MD-4).
 

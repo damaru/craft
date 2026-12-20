@@ -1120,11 +1120,24 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
 
         if (ct_eval_expr_ct(cx, e->a, &a) || ct_eval_expr_ct(cx, e->b, &i))
             return 1;
-        if (!a || !i || (a->k != CV_ARRAY && a->k != CV_TUPLE && a->k != CV_SLICE)) {
+        if (!a || !i) {
             ct_trap(cx, 601, e->pos, "index on a non-array in compile-time code");
             return 1;
         }
         k = i->as.i;
+        if (a->k == CV_STR || a->k == CV_BYTES) {
+            if (k < 0 || (size_t)k >= a->as.s.n) {
+                ct_trap(cx, 601, e->pos, "index %lld out of bounds (len %llu)", (long long)k,
+                        (unsigned long long)a->as.s.n);
+                return 1;
+            }
+            *out = ctv_int(cx, (unsigned char)a->as.s.p[k], 8, false);
+            return 0;
+        }
+        if (a->k != CV_ARRAY && a->k != CV_TUPLE && a->k != CV_SLICE) {
+            ct_trap(cx, 601, e->pos, "index on a non-array in compile-time code");
+            return 1;
+        }
         if (k < 0 || (size_t)k >= a->as.arr.n) {
             ct_trap(cx, 601, e->pos, "index %lld out of bounds (len %llu)", (long long)k,
                     (unsigned long long)a->as.arr.n);

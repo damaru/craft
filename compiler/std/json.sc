@@ -350,3 +350,159 @@ pub fn stringify(v: dyn.Dyn) -> text.String {
     const _ = write_json(v, ^out);
     return out;
 }
+
+// ---- Compile-time JSON literal validator & constructor (spec/lib/json.md §6.3, Q141) ----
+
+comptime fn ct_ws(c: u8) -> bool {
+    return c == 32 || c == 9 || c == 10 || c == 13;
+}
+
+comptime fn ct_skip_ws(s: str, pos: usize) -> usize {
+    var p: usize = pos;
+    while p < s.len && ct_ws(s[p]) {
+        p = p + 1;
+    }
+    return p;
+}
+
+comptime fn ct_parse_str(s: str, pos: usize) -> usize {
+    if pos >= s.len || s[pos] != 34 {
+        error("json.lit: expected '\"'");
+    }
+    var p: usize = pos + 1;
+    while p < s.len {
+        const ch: u8 = s[p];
+        p = p + 1;
+        if ch == 34 {
+            return p;
+        }
+        if ch == 92 {
+            if p >= s.len {
+                error("json.lit: unterminated escape in string");
+            }
+            const esc: u8 = s[p];
+            p = p + 1;
+            if esc != 34 && esc != 92 && esc != 47 && esc != 110
+                && esc != 114 && esc != 116 && esc != 98 && esc != 102
+                && esc != 117 {
+                error("json.lit: invalid escape sequence in string");
+            }
+        }
+    }
+    error("json.lit: unterminated string literal");
+    return p;
+}
+
+comptime fn ct_parse_num(s: str, pos: usize) -> usize {
+    var p: usize = pos;
+    if p < s.len && s[p] == 45 {
+        p = p + 1;
+    }
+    const dstart: usize = p;
+    while p < s.len && s[p] >= 48 && s[p] <= 57 {
+        p = p + 1;
+    }
+    if p == dstart {
+        error("json.lit: invalid number");
+    }
+    if p < s.len && s[p] == 46 {
+        p = p + 1;
+        const fstart: usize = p;
+        while p < s.len && s[p] >= 48 && s[p] <= 57 {
+            p = p + 1;
+        }
+        if p == fstart {
+            error("json.lit: invalid fractional number");
+        }
+    }
+    if p < s.len && (s[p] == 101 || s[p] == 69) {
+        p = p + 1;
+        if p < s.len && (s[p] == 43 || s[p] == 45) {
+            p = p + 1;
+        }
+        const estart: usize = p;
+        while p < s.len && s[p] >= 48 && s[p] <= 57 {
+            p = p + 1;
+        }
+        if p == estart {
+            error("json.lit: invalid exponent");
+        }
+    }
+    return p;
+}
+
+comptime fn ct_parse_val(s: str, pos: usize, depth: usize) -> usize {
+    if depth > MAX_DEPTH {
+        error("json.lit: maximum nesting depth exceeded");
+    }
+    var p: usize = ct_skip_ws(s, pos);
+    if p >= s.len {
+        error("json.lit: unexpected end of JSON input");
+    }
+    const ch: u8 = s[p];
+    if ch == 34 {
+        return ct_parse_str(s, p);
+    }
+    if ch == 123 {
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 125 {
+            return p + 1;
+        }
+        while true {
+            p = ct_skip_ws(s, p);
+            p = ct_parse_str(s, p);
+            p = ct_skip_ws(s, p);
+            if p >= s.len || s[p] != 58 {
+                error("json.lit: expected ':' after object key");
+            }
+            p = ct_parse_val(s, p + 1, depth + 1);
+            p = ct_skip_ws(s, p);
+            if p < s.len && s[p] == 44 {
+                p = p + 1;
+            } else if p < s.len && s[p] == 125 {
+                return p + 1;
+            } else {
+                error("json.lit: expected ',' or '}' in object");
+            }
+        }
+    }
+    if ch == 91 {
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 93 {
+            return p + 1;
+        }
+        while true {
+            p = ct_parse_val(s, p, depth + 1);
+            p = ct_skip_ws(s, p);
+            if p < s.len && s[p] == 44 {
+                p = p + 1;
+            } else if p < s.len && s[p] == 93 {
+                return p + 1;
+            } else {
+                error("json.lit: expected ',' or ']' in array");
+            }
+        }
+    }
+    if ch == 116 && p + 4 <= s.len && s[p + 1] == 114 && s[p + 2] == 117 && s[p + 3] == 101 {
+        return p + 4;
+    }
+    if ch == 102 && p + 5 <= s.len && s[p + 1] == 97 && s[p + 2] == 108 && s[p + 3] == 115 && s[p + 4] == 101 {
+        return p + 5;
+    }
+    if ch == 110 && p + 4 <= s.len && s[p + 1] == 117 && s[p + 2] == 108 && s[p + 3] == 108 {
+        return p + 4;
+    }
+    if ch == 45 || (ch >= 48 && ch <= 57) {
+        return ct_parse_num(s, p);
+    }
+    error("json.lit: unexpected character in JSON");
+    return p;
+}
+
+pub comptime fn lit(src: str) -> str(static) {
+    const end: usize = ct_skip_ws(src, ct_parse_val(src, 0, 0));
+    if end != src.len {
+        error("json.lit: trailing tokens after JSON value");
+    }
+    return src;
+}
