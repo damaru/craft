@@ -16,5 +16,5 @@
   (cexport main fn "main")
 )
 (@sats
-  (sat "Drop" ("Box(T)") (may-dangle 1) (bind box_drop drop) unsafe)
+  (sat "Drop" (args "Box(T)") (may-dangle 1) (bind box_drop drop) unsafe)
 )

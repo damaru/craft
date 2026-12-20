@@ -9,6 +9,9 @@
 #include "lower/mono_int.h"
 #include "lower/names_int.h"
 #include "sema/generics.h"
+#include "sema/prelude.h"
+#include "sema/scope.h"
+#include "syntax/ast.h"
 
 /* M6c1 names (D6, Q70). */
 
@@ -155,11 +158,39 @@ static void mg_inst_args(Mangler *m, Emit *e, const struct HirDef *def, const In
     mg_gen_end(m);
 }
 
+/* Receiver type of a method.  A canonical declaration imported from another
+   unit may carry neither `parent` nor an elaborated `self_ty`; derive the
+   head from the declaration's type head and its own unit scope so the C
+   name includes the receiver component in every unit. */
+const struct HirDef *name_method_recv(Emit *e, const struct HirDef *d) {
+    const struct HirDef *recv;
+
+    if (!d || d->kind != DK_METHOD)
+        return NULL;
+    recv = d->parent ? d->parent : d->as.fn.self_ty;
+    if (recv && recv->name)
+        return recv;
+    if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
+        d->ast->a->kind == NK_TYPE_HEAD) {
+        Sym tn = d->ast->a->name;
+
+        recv = (d->unit && d->unit->scope)
+                   ? scope_member(d->unit->scope, tn)
+                   : NULL;
+        if (!recv && e && e->sema)
+            recv = prelude_prim(e->sema, tn);
+        if (recv)
+            return recv;
+    }
+    return NULL;
+}
+
 /* The receiver type component of a method's C name.  Interface stubs and
    satisfaction bindings can reach lowering without `parent`/`self_ty` filled
    (the .sci reader keeps the type head in the method AST/parameters), so
-   recover the head name from the AST type head or the first parameter's
-   pointee; both spell the same base type name the defining unit used. */
+   recover the head name from the resolved declaration, the AST type head or
+   the first parameter's pointee; all spell the same base type name the
+   defining unit used. */
 static const char *method_recv_text(Emit *e, const struct HirDef *d) {
     const struct HirDef *recv;
     const char *t;
@@ -167,7 +198,7 @@ static const char *method_recv_text(Emit *e, const struct HirDef *d) {
 
     if (!d)
         return NULL;
-    recv = d->parent ? d->parent : d->as.fn.self_ty;
+    recv = name_method_recv(e, d);
     if (recv && recv->name) {
         t = sym_text(tc, recv->name);
         if (t && *t)

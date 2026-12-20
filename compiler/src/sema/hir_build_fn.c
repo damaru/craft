@@ -83,6 +83,9 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
        the first method's T (`Vec(T).push` used `new`'s T), so one generic
        type's methods could not share a head parameter name. */
     d->as.fn.gen = build_generics(s, fn_scope, (n->a && n->a->kind == NK_TYPE_HEAD) ? n->a->a : NULL);
+    for (uint32_t gi = 0; gi < d->as.fn.gen.params.n; gi++)
+        if (d->as.fn.gen.params.v[gi])
+            d->as.fn.gen.params.v[gi]->parent = d;
 
     if (nparams) {
         d->as.fn.params.v = arena_alloc(s->arena, nparams * sizeof *d->as.fn.params.v);
@@ -101,6 +104,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                     k = DK_LPARAM;
                 pd = hdef_new(s, k, p->name, node_pos(p), sc->unit);
                 pd->ast = p;
+                pd->parent = d;
                 /* ISS-675 #4: every compile-time parameter of a function's
                    own list used to become a DK_TPARAM.  A `const n: usize`
                    was then a type named n, so `[n]i32` rejected the length

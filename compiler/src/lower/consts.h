@@ -18,6 +18,10 @@ typedef struct Emit Emit;
    spelled.  The whole declaration is appended to CW_DATA. */
 const char *const_static_decl(Emit *e, const HirDef *d);
 
+/* Extern declaration for a public top-level const/var referenced from
+   another unit (no-op in its declaring unit or for private/foreign data). */
+void emit_global_ref(Emit *e, const HirDef *d);
+
 /* C initialiser text for a CtVal at type ty. */
 const char *const_cval_init(Cw *w, const CtVal *v, const Type *ty);
 

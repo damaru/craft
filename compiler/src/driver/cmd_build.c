@@ -608,7 +608,7 @@ int cmd_build(Session *s) {
 
         memset(&set, 0, sizeof set);
         if (collect.n)
-            (void)link_set_compute(collect.v, collect.n, "main", &tcfg, &set);
+            (void)link_set_compute_objects(collect.v, collect.n, "main", &tcfg, &set);
         if (!oname) {
             defname = unit_name(o->files[0]);
             oname = defname;

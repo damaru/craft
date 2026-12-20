@@ -96,8 +96,9 @@ static const char *thread_file_name(const char *name) {
     return slash ? slash + 1 : name;
 }
 
-bool link_set_compute(const Summary *const *units, size_t n, const char *entry,
-                      const TargetCfg *c, LinkSet *out) {
+static bool link_set_compute_impl(const Summary *const *units, size_t n,
+                                  const char *entry, const TargetCfg *c,
+                                  bool all_objects, LinkSet *out) {
     Rec *recs;
     bool *seen;
     uint32_t *queue;
@@ -133,10 +134,19 @@ bool link_set_compute(const Summary *const *units, size_t n, const char *entry,
     seen = xcalloc(total, sizeof *seen);
     queue = xmalloc(total * sizeof *queue);
 
-    for (i = 0; i < nr; i++) {
-        if (recs[i].name && strcmp(recs[i].name, entry_name) == 0 && !seen[i]) {
-            seen[i] = true;
-            queue[tail++] = (uint32_t)i;
+    if (all_objects) {
+        /* Every compiled unit is one C object on the link line, so every
+           function it contains (even one unreachable from the entry) keeps
+           its undefined binding references.  Include the direct capability
+           uses of all functions so those archives are on the line too. */
+        for (i = 0; i < nr; i++)
+            own |= summary_fn_own(recs[i].s, recs[i].fn);
+    } else {
+        for (i = 0; i < nr; i++) {
+            if (recs[i].name && strcmp(recs[i].name, entry_name) == 0 && !seen[i]) {
+                seen[i] = true;
+                queue[tail++] = (uint32_t)i;
+            }
         }
     }
 
@@ -216,4 +226,15 @@ bool link_set_compute(const Summary *const *units, size_t n, const char *entry,
     free(seen);
     free(recs);
     return true;
+}
+
+bool link_set_compute(const Summary *const *units, size_t n, const char *entry,
+                      const TargetCfg *c, LinkSet *out) {
+    return link_set_compute_impl(units, n, entry, c, false, out);
+}
+
+bool link_set_compute_objects(const Summary *const *units, size_t n,
+                              const char *entry, const TargetCfg *c,
+                              LinkSet *out) {
+    return link_set_compute_impl(units, n, entry, c, true, out);
 }

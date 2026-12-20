@@ -233,6 +233,7 @@ bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def);
 void intrin_int_method_wrap(Emit *e, const SirCall *c, const char *dst);
 bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def);
 bool emit_pub_import_proto(Emit *e, const HirDef *def);
+bool emit_import_proto(Emit *e, const HirDef *def);
 
 /* Flush queued trait-object thunk definitions (lower/vtable.c). */
 void emit_dyn_flush(Emit *e);

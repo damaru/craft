@@ -140,19 +140,27 @@ bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def) {
     return emit_proto(e, def, name, "extern ", false);
 }
 
-bool emit_pub_import_proto(Emit *e, const HirDef *def) {
+bool emit_import_proto(Emit *e, const HirDef *def) {
     const char *name;
 
-    if (!e || !def)
+    if (!e || !def || !e->hu)
         return false;
-    if (def->unit == e->hu || !(def->flags & DF_PUB) || lv_fn_needs_mono(def))
+    if (def->unit == e->hu || lv_fn_needs_mono(def))
         return false;
     if (foreign_def(def))
         return false;
+    if (!def->ty && e->sema_tc)
+        (void)sema_sig_of(e->sema_tc, (HirDef *)def);
     name = name_def(e, def);
     if (!name || !*name)
         return false;
     return emit_proto(e, def, name, "extern ", false);
+}
+
+bool emit_pub_import_proto(Emit *e, const HirDef *def) {
+    if (!e || !def || !(def->flags & DF_PUB))
+        return false;
+    return emit_import_proto(e, def);
 }
 
 static bool is_c_char_ptr_ty(const Type *t) {
@@ -310,8 +318,8 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
     }
     if (!name || !*name)
         return false;
-    if (def->unit != e->hu && (def->flags & DF_PUB))
-        (void)emit_pub_import_proto(e, def);
+    if (def->unit != e->hu)
+        (void)emit_import_proto(e, def);
     return call_direct_common(e, t, name, def, false);
 }
 

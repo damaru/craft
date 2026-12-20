@@ -16,6 +16,7 @@
  * evaluation order and moves, so SO_MOVE and SO_COPY both name the place. */
 
 #include "lower/emit_int.h"
+#include "lower/consts.h"
 
 #include <inttypes.h>
 #include <string.h>
@@ -256,31 +257,6 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
     }
 }
 
-/* A public constant or static imported from another unit needs its extern
-   declaration in this translation unit; the SIR emitter otherwise printed the
-   bare mangled name (which the defining unit emits as a static). */
-static void pub_global_extern(Emit *e, const HirDef *d) {
-    const char *nm, *decl;
-    char key[512];
-
-    if (!e || !e->cw || !d || !d->unit || d->unit == e->hu)
-        return;
-    if (!(d->flags & DF_PUB))
-        return;
-    if (d->kind != DK_CONST && d->kind != DK_VAR)
-        return;
-    nm = name_def(e, d);
-    if (!nm || !*nm)
-        return;
-    snprintf(key, sizeof key, "extern-global:%s", nm);
-    if (!cw_once(e->cw, key))
-        return;
-    decl = ctype_of_decl(e->cw, d->ty, nm);
-    if (!decl)
-        return;
-    cw_printf(e->cw, CW_FOREIGN, "extern %s%s;\n",
-              d->kind == DK_CONST ? "const " : "", decl);
-}
 
 const char *emit_place_text(Emit *e, const SirPlace *p) {
     PB b;
@@ -306,10 +282,10 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
         raw_c_arr = d &&
                     (lv_def_kind(d) == DK_VAR || lv_def_kind(d) == DK_CONST) &&
                     (lv_def_flags(d) & DF_FOREIGN) != 0;
+        if (d)
+            emit_global_ref(e, d);
         b.s = (char *)(d ? name_def(e, d)
                          : em_fmt(e, "g_%u", lv_place_id(p)));
-        if (d)
-            pub_global_extern(e, d);
         b.cur = global_type(e, lv_place_id(p));
     } else {
         return em_fmt(e, "sc_invalid_place");

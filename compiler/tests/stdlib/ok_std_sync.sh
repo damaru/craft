@@ -1,32 +1,33 @@
 #!/bin/sh
-# Runtime test for std/sync.  As of this wave the module still hits compiler
-# lowering gaps (E600-slice / E406); the probe attempts a real build and
-# records the blocker instead of masking a genuine failure.
+# Runtime test for std/sync: Mutex/guard lifecycle, Condvar, RwLock and Channel.
 set -u
 . "$(dirname "$0")/lib.sh"
 FIX="$(dirname "$0")/fixtures/ok_std_sync.sc"
 SCRATCH=$(sc_scratch ok_std_sync)
 sc_trap_rm "$SCRATCH"
-out=$("$(sc_safec)" build "$FIX" -o "$SCRATCH/prog" 2>&1)
+out=$("$(sc_safec)" build --sci-dir "$SCRATCH/sci" --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
-    case "$out" in
-        *E600-slice*|*E406*|*"cannot lower"*)
-            first=$(printf '%s\n' "$out" | grep -m1 -E 'E600-slice|E406' | head -n 1)
-            [ -n "$first" ] || first="compiler lowering"
-            printf 'SKIP ok_std_sync: %.120s\n' "$first"
-            exit 0
-            ;;
-        *)
-            printf 'FAIL ok_std_sync: build failed:\n%s\n' "$out" >&2
-            exit 1
-            ;;
-    esac
+    printf 'FAIL ok_std_sync: build failed:\n%s\n' "$out" >&2
+    exit 1
 fi
-"$SCRATCH/prog"
+"$SCRATCH/prog" >"$SCRATCH/run.out" 2>"$SCRATCH/run.err"
 prc=$?
 if [ "$prc" -ne 0 ]; then
     printf 'FAIL ok_std_sync: program exited %s\n' "$prc" >&2
+    cat "$SCRATCH/run.out" "$SCRATCH/run.err" >&2
+    exit 1
+fi
+want=$(printf '%s' 'sync ok 2 5 7')
+got=$(cat "$SCRATCH/run.out")
+if [ "$got" != "$want" ]; then
+    printf 'FAIL ok_std_sync: stdout [%s], wanted [%s]\n' "$got" "$want" >&2
+    cat "$SCRATCH/run.err" >&2
+    exit 1
+fi
+if [ -s "$SCRATCH/run.err" ]; then
+    printf 'FAIL ok_std_sync: unexpected stderr:\n' >&2
+    cat "$SCRATCH/run.err" >&2
     exit 1
 fi
 printf 'PASS ok_std_sync\n'

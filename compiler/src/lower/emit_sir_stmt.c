@@ -13,6 +13,7 @@
 #include "driver/sumry.h"
 #include "lower/cconst.h"
 #include "lower/emit_int.h"
+#include "lower/consts.h"
 #include "lower/mono.h"
 #include "lower/chelp.h"
 #include "syntax/ast.h"
@@ -185,8 +186,11 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
     } else if (p->base == PB_GLOBAL) {
         if (e->body->nglobals && p->id < e->body->nglobals &&
             e->body->globals[p->id].decl) {
-            const char *n = name_def(e, e->body->globals[p->id].decl);
+            const HirDef *gd = e->body->globals[p->id].decl;
+            const char *n;
 
+            emit_global_ref(e, gd);
+            n = name_def(e, gd);
             sb_puts(&b, n && *n ? n : sym_text(e, e->body->globals[p->id].name));
             cur = e->body->globals[p->id].ty;
         } else {

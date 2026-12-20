@@ -95,6 +95,7 @@ typedef struct BldScope {
 } BldScope;
 typedef struct Bld {
     Arena *a; struct CheckCx *cx; SirBody *body; const TyView *tv; Diags *diags;
+    const struct HirDef *fn;                                /* function whose body is being built */
     SirBlock cur;                                           /* SIR_NONE after a terminator: following code is unreachable */
     VEC(BldScope) scopes;
     Map *locals;                                            /* const HirDef * (DK_LOCAL/DK_PARAM) -> SirLocal */

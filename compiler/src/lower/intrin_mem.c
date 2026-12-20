@@ -13,45 +13,56 @@ static void mem_fail(Emit *e) {
 }
 
 static const Type *mut_elem_ty(Emit *e, const SirCall *c) {
-    (void)e;
     const Type *t = NULL;
 
-    if (lv_call_ntargs(c) > 0)
-        t = lv_call_targ(c, 0);
-    if (!t && lv_call_nargs(c) > 0) {
+    /* Prefer the operand's own type: for a generic body it is the abstract
+       parameter that the current instance substitutes, while a recorded call
+       type argument can be a declaration-context type. */
+    if (lv_call_nargs(c) > 0) {
         const SirOperand *a = lv_call_arg(c, 0);
         const Type *at = a ? ty_prune(lv_operand_ty(a)) : NULL;
 
+        if (!at && a && lv_operand_place(a))
+            at = ty_prune(emitx_place_type(e, lv_operand_place(a)));
         if (at && (at->kind == TY_MUT || at->kind == TY_REF))
             t = at->elem;
         else
             t = at;
     }
-    return t ? ty_prune(t) : NULL;
+    if (!t && lv_call_ntargs(c) > 0)
+        t = lv_call_targ(c, 0);
+    t = t ? ty_prune(t) : NULL;
+    if (t && e && e->mono)
+        t = ty_prune(mono_ty(e->mono, t));
+    return t;
 }
 
 static const Type *volatile_elem_ty(Emit *e, const SirCall *c) {
-    (void)e;
     const Type *t = NULL;
 
-    if (lv_call_ntargs(c) > 0)
-        t = lv_call_targ(c, 0);
-    if (!t && lv_call_nargs(c) > 0) {
+    if (lv_call_nargs(c) > 0) {
         const SirOperand *a = lv_call_arg(c, 0);
         const Type *at = a ? ty_prune(lv_operand_ty(a)) : NULL;
 
+        if (!at && a && lv_operand_place(a))
+            at = ty_prune(emitx_place_type(e, lv_operand_place(a)));
         if (at && at->kind == TY_PTR)
             t = at->elem;
         else
             t = at;
     }
+    if (!t && lv_call_ntargs(c) > 0)
+        t = lv_call_targ(c, 0);
     if (t && t->kind == TY_CONST)
         t = t->elem;
-    return t ? ty_prune(t) : NULL;
+    t = t ? ty_prune(t) : NULL;
+    if (t && e && e->mono)
+        t = ty_prune(mono_ty(e->mono, t));
+    return t;
 }
 
 static const char *mem_decl(Emit *e, const Type *t, const char *name) {
-    return t ? ctype_of_decl(e->cw, t, name) : NULL;
+    return t ? em_type_decl(e, t, name) : NULL;
 }
 
 void intrin_mem_swap(Emit *e, const SirCall *c, const char *dst) {

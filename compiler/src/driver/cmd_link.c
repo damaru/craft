@@ -456,7 +456,7 @@ int cmd_link(Session *s) {
         }
     }
 
-    (void)link_set_compute((const Summary *const *)sums, nsums, "main", &tcfg, &set);
+    (void)link_set_compute_objects((const Summary *const *)sums, nsums, "main", &tcfg, &set);
 
     {
         BuildPlan *check_tmp = NULL;

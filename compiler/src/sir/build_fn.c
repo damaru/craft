@@ -343,6 +343,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     bld.a = ar;
     bld.cx = cx;
     bld.body = body;
+    bld.fn = fn;
     bld.tv = tv;
     bld.diags = cx->diags;
     bld.cur = SIR_NONE;

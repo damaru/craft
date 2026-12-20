@@ -96,6 +96,7 @@ static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
             HirDef *gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
                                   gp->name, node_pos(gp), sc->unit);
 
+            gd->parent = d;
             if (gp->a)
                 gd->as.local.ty = hir_type(s, members, gp->a);
             scope_declare(members, gd);
@@ -136,6 +137,7 @@ static HirDef *build_enum(Sema *s, HirScope *sc, const Node *n) {
             HirDef *gd = hdef_new(s, gp->aux == GP_CONST ? DK_CPARAM : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
                                   gp->name, node_pos(gp), sc->unit);
 
+            gd->parent = d;
             if (gp->a)
                 gd->as.local.ty = hir_type(s, members, gp->a);
             scope_declare(members, gd);
@@ -229,6 +231,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
                                   : gp->aux == GP_LIFETIME ? DK_LPARAM : DK_TPARAM,
                               gp->name, node_pos(gp), sc->unit);
                 gd->ast = gp;
+                gd->parent = d;
                 if (gp->a)
                     gd->as.local.ty = hir_type(s, targs, gp->a);
                 scope_declare(targs, gd);

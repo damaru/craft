@@ -79,7 +79,7 @@ satisfy error.Error(RecvErr) {
 // ---- Mutex(T) ----
 
 pub struct Mutex(T: type) {
-    lock_buf: [8]u64,
+    lock_buf: [12]u64,
     value: T,
 }
 
@@ -88,26 +88,26 @@ pub struct MutexGuard(a: lifetime, T: type) {
 }
 
 pub fn Mutex(T: type).new(val: T) -> Mutex(T) {
-    var b: [8]u64;
+    var b: [12]u64;
     return Mutex { lock_buf: b, value: val };
 }
 
 pub fn Mutex(T: type).lock(a: lifetime, self: ref(a, Mutex(T))) -> Result(MutexGuard(a, T), Cancelled) {
     unsafe {
-        const rc: c_int = sc_mutex_lock((&self.lock_buf as ptr const [8]u64) as ptr void);
+        const rc: c_int = sc_mutex_lock((&self.lock_buf as ptr const [12]u64) as ptr void);
         if rc != 0 { return Err(Cancelled {}); }
     }
     return Ok(MutexGuard { m: self });
 }
 
 pub fn Mutex(T: type).lock_nc(a: lifetime, self: ref(a, Mutex(T))) -> MutexGuard(a, T) {
-    unsafe { sc_mutex_lock_nc((&self.lock_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_mutex_lock_nc((&self.lock_buf as ptr const [12]u64) as ptr void); }
     return MutexGuard { m: self };
 }
 
 pub fn Mutex(T: type).try_lock(a: lifetime, self: ref(a, Mutex(T))) -> Option(MutexGuard(a, T)) {
     unsafe {
-        if sc_mutex_trylock((&self.lock_buf as ptr const [8]u64) as ptr void) == 0 {
+        if sc_mutex_trylock((&self.lock_buf as ptr const [12]u64) as ptr void) == 0 {
             return Some(MutexGuard { m: self });
         }
     }
@@ -119,13 +119,13 @@ pub fn Mutex(T: type).inner_mut(a: lifetime, self: mut(a, Mutex(T))) -> mut(a, T
 }
 
 pub fn mutex_drop(T: type, self: ^Mutex(T)) -> void {
-    unsafe { sc_mutex_destroy((&self.lock_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_mutex_destroy((&self.lock_buf as ptr const [12]u64) as ptr void); }
 }
 
 satisfy(T: type) Drop(Mutex(T)) { const drop = mutex_drop; }
 
 pub fn mutex_guard_drop(a: lifetime, T: type, self: ^MutexGuard(a, T)) -> void {
-    unsafe { sc_mutex_unlock((&self.m.lock_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_mutex_unlock((&self.m.lock_buf as ptr const [12]u64) as ptr void); }
 }
 
 satisfy(a: lifetime, T: type) Drop(MutexGuard(a, T)) { const drop = mutex_guard_drop; }
@@ -154,7 +154,7 @@ unsafe satisfy(T: type) Sync(Mutex(T)) where Send(T) {}
 // ---- RwLock(T) ----
 
 pub struct RwLock(T: type) {
-    lock_buf: [10]u64,
+    lock_buf: [24]u64,
     value: T,
 }
 
@@ -167,13 +167,13 @@ pub struct WriteGuard(a: lifetime, T: type) {
 }
 
 pub fn RwLock(T: type).new(val: T) -> RwLock(T) {
-    var b: [10]u64;
+    var b: [24]u64;
     return RwLock { lock_buf: b, value: val };
 }
 
 pub fn RwLock(T: type).read(a: lifetime, self: ref(a, RwLock(T))) -> Result(ReadGuard(a, T), Cancelled) {
     unsafe {
-        if sc_rwlock_read((&self.lock_buf as ptr const [10]u64) as ptr void) != 0 {
+        if sc_rwlock_read((&self.lock_buf as ptr const [24]u64) as ptr void) != 0 {
             return Err(Cancelled {});
         }
     }
@@ -181,13 +181,13 @@ pub fn RwLock(T: type).read(a: lifetime, self: ref(a, RwLock(T))) -> Result(Read
 }
 
 pub fn RwLock(T: type).read_nc(a: lifetime, self: ref(a, RwLock(T))) -> ReadGuard(a, T) {
-    unsafe { sc_rwlock_read_nc((&self.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_read_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
     return ReadGuard { l: self };
 }
 
 pub fn RwLock(T: type).try_read(a: lifetime, self: ref(a, RwLock(T))) -> Option(ReadGuard(a, T)) {
     unsafe {
-        if sc_rwlock_try_read((&self.lock_buf as ptr const [10]u64) as ptr void) == 0 {
+        if sc_rwlock_try_read((&self.lock_buf as ptr const [24]u64) as ptr void) == 0 {
             return Some(ReadGuard { l: self });
         }
     }
@@ -196,7 +196,7 @@ pub fn RwLock(T: type).try_read(a: lifetime, self: ref(a, RwLock(T))) -> Option(
 
 pub fn RwLock(T: type).write(a: lifetime, self: ref(a, RwLock(T))) -> Result(WriteGuard(a, T), Cancelled) {
     unsafe {
-        if sc_rwlock_write((&self.lock_buf as ptr const [10]u64) as ptr void) != 0 {
+        if sc_rwlock_write((&self.lock_buf as ptr const [24]u64) as ptr void) != 0 {
             return Err(Cancelled {});
         }
     }
@@ -204,13 +204,13 @@ pub fn RwLock(T: type).write(a: lifetime, self: ref(a, RwLock(T))) -> Result(Wri
 }
 
 pub fn RwLock(T: type).write_nc(a: lifetime, self: ref(a, RwLock(T))) -> WriteGuard(a, T) {
-    unsafe { sc_rwlock_write_nc((&self.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_write_nc((&self.lock_buf as ptr const [24]u64) as ptr void); }
     return WriteGuard { l: self };
 }
 
 pub fn RwLock(T: type).try_write(a: lifetime, self: ref(a, RwLock(T))) -> Option(WriteGuard(a, T)) {
     unsafe {
-        if sc_rwlock_try_write((&self.lock_buf as ptr const [10]u64) as ptr void) == 0 {
+        if sc_rwlock_try_write((&self.lock_buf as ptr const [24]u64) as ptr void) == 0 {
             return Some(WriteGuard { l: self });
         }
     }
@@ -218,17 +218,17 @@ pub fn RwLock(T: type).try_write(a: lifetime, self: ref(a, RwLock(T))) -> Option
 }
 
 pub fn rwlock_drop(T: type, self: ^RwLock(T)) -> void {
-    unsafe { sc_rwlock_destroy((&self.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_destroy((&self.lock_buf as ptr const [24]u64) as ptr void); }
 }
 
 satisfy(T: type) Drop(RwLock(T)) { const drop = rwlock_drop; }
 
 pub fn read_guard_drop(a: lifetime, T: type, self: ^ReadGuard(a, T)) -> void {
-    unsafe { sc_rwlock_read_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_read_unlock((&self.l.lock_buf as ptr const [24]u64) as ptr void); }
 }
 
 pub fn write_guard_drop(a: lifetime, T: type, self: ^WriteGuard(a, T)) -> void {
-    unsafe { sc_rwlock_write_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_write_unlock((&self.l.lock_buf as ptr const [24]u64) as ptr void); }
 }
 
 satisfy(a: lifetime, T: type) Drop(ReadGuard(a, T)) { const drop = read_guard_drop; }
@@ -259,18 +259,18 @@ unsafe satisfy(T: type) Sync(RwLock(T)) where Send(T), Sync(T) {}
 // ---- Condvar ----
 
 pub struct Condvar {
-    cond_buf: [8]u64,
+    cond_buf: [16]u64,
 }
 
 pub fn Condvar.new() -> Condvar {
-    var b: [8]u64;
+    var b: [16]u64;
     return Condvar { cond_buf: b };
 }
 
 pub fn Condvar.wait(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T)) -> Result(MutexGuard(a, T), MutexGuard(a, T)) {
     unsafe {
-        const rc: c_int = sc_cond_wait((&self.cond_buf as ptr const [8]u64) as ptr void,
-                                       (&g.m.lock_buf as ptr const [8]u64) as ptr void);
+        const rc: c_int = sc_cond_wait((&self.cond_buf as ptr const [16]u64) as ptr void,
+                                       (&g.m.lock_buf as ptr const [12]u64) as ptr void);
         if rc == 0 { return Ok(g); }
         return Err(g);
     }
@@ -278,8 +278,8 @@ pub fn Condvar.wait(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T
 
 pub fn Condvar.wait_timeout(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T), ms: u64) -> Result((MutexGuard(a, T), bool), MutexGuard(a, T)) {
     unsafe {
-        const rc: c_int = sc_cond_wait_timeout((&self.cond_buf as ptr const [8]u64) as ptr void,
-                                               (&g.m.lock_buf as ptr const [8]u64) as ptr void, ms);
+        const rc: c_int = sc_cond_wait_timeout((&self.cond_buf as ptr const [16]u64) as ptr void,
+                                               (&g.m.lock_buf as ptr const [12]u64) as ptr void, ms);
         if rc == 0 { return Ok((g, false)); }
         if rc == 2 { return Ok((g, true)); }
         return Err(g);
@@ -297,15 +297,15 @@ pub fn Condvar.wait_while(a: lifetime, T: type, self: ref(Condvar), g: MutexGuar
 }
 
 pub fn Condvar.notify_one(self: ref(Condvar)) -> void {
-    unsafe { sc_cond_notify_one((&self.cond_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_cond_notify_one((&self.cond_buf as ptr const [16]u64) as ptr void); }
 }
 
 pub fn Condvar.notify_all(self: ref(Condvar)) -> void {
-    unsafe { sc_cond_notify_all((&self.cond_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_cond_notify_all((&self.cond_buf as ptr const [16]u64) as ptr void); }
 }
 
 pub fn condvar_drop(self: ^Condvar) -> void {
-    unsafe { sc_cond_destroy((&self.cond_buf as ptr const [8]u64) as ptr void); }
+    unsafe { sc_cond_destroy((&self.cond_buf as ptr const [16]u64) as ptr void); }
 }
 
 satisfy Drop(Condvar) { const drop = condvar_drop; }

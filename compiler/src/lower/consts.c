@@ -227,6 +227,38 @@ bool const_type_interior(Cw *w, const Type *t) {
     return im_walk(w, t, path, 0);
 }
 
+/* Emit the extern declaration a cross-unit reference to a public top-level
+   const/var needs.  Definitions live once in the declaring unit (with
+   external linkage for pub items); references in other units spell the
+   storage qualifier the same way const_static_decl does. */
+void emit_global_ref(Emit *e, const HirDef *d) {
+    Cw *w;
+    const Type *ty;
+    const char *tn, *nm;
+    char key[300];
+    bool is_const;
+
+    if (!e || !e->cw || !d || !e->hu || d->unit == e->hu)
+        return;
+    if (d->kind != DK_CONST && d->kind != DK_VAR)
+        return;
+    if (!(d->flags & DF_PUB) || (d->flags & DF_FOREIGN))
+        return;
+    w = e->cw;
+    ty = d->ty ? d->ty : (d->as.cnst.ty ? d->as.cnst.ty->ty : NULL);
+    if (!ty)
+        return;
+    tn = cty_name(w, ty);
+    nm = name_def(e, d);
+    if (!tn || !nm || !*nm)
+        return;
+    snprintf(key, sizeof key, "extg:%s", nm);
+    if (!cw_once_shared(w, key))
+        return;
+    is_const = (d->kind == DK_CONST) && !const_type_interior(w, ty);
+    cw_printf(w, CW_FOREIGN, "extern %s%s %s;\n", is_const ? "const " : "", tn, nm);
+}
+
 /* ---- CtVal initialisers ---- */
 
 static const Type *written_underlying(Cw *w, const Type *t) {

@@ -206,6 +206,7 @@ static SexpNode *sat_rec(const GenCtx *g, Sema *s, Arena *a, const Sat *sat, con
 
     if (sat->nargs) {
         nodes_init(&ar, a);
+        nodes_push(&ar, sexp_make_atom(a, "args"));
         for (i = 0; i < sat->nargs; i++) {
             (void)arg_spell(g, sat->args[i], buf, sizeof buf);
             nodes_push(&ar, str_node(a, buf));

@@ -1,6 +1,8 @@
 #include "lower/emit_int.h"
 #include "lower/mono.h"
 #include "lower/vtable.h"
+#include "sema/tc.h"
+#include "sema/tyops.h"
 #include "sema/reqs.h"
 
 #include <stdarg.h>
@@ -305,6 +307,88 @@ static void ensure_bound_typed(Emit *e, const HirDef *fn) {
         (void)tc_item_type(e->sema, (HirDef *)fn);
 }
 
+static bool type_uses_pd(const Type *t, const HirDef *pd) {
+    uint32_t i;
+
+    if (!t || !pd)
+        return false;
+    if (t->kind == TY_PARAM && (const HirDef *)t->decl == pd)
+        return true;
+    if (t->elem && type_uses_pd(t->elem, pd))
+        return true;
+    for (i = 0; t->kids && i < t->n; i++)
+        if (type_uses_pd(t->kids[i], pd))
+            return true;
+    return false;
+}
+
+/* Infer the bound function's own type arguments from the call's value
+   arguments (a requirement operation with its own `H: type`, such as
+   `Hash.hash(H, &T, ^H)`, binds a generic bound function `string_hash(H)`). */
+static uint32_t infer_bound_fn_targs(Emit *e, Mono *m, const SirCall *c,
+                                     const HirDef *fn, const Type **out,
+                                     uint32_t cap) {
+    Tc *ttc = e ? e->sema_tc : NULL;
+    GenCtx *g = e ? e->gen : NULL;
+    Arena *ar = e && e->cw ? cw_arena(e->cw) : NULL;
+    const Type *ft;
+    const HirDef *tp[32];
+    uint32_t ntp = 0, i, nargs = lv_call_nargs(c);
+
+    if (!e || !m || !c || !fn || !e->tctx || nargs == 0 || !ar)
+        return 0;
+    if (!ttc && g)
+        ttc = g->tcx;
+    for (i = 0; i < fn->as.fn.gen.params.n && ntp < 32; i++) {
+        const HirDef *p = fn->as.fn.gen.params.v[i];
+
+        if (p && p->kind == DK_TPARAM)
+            tp[ntp++] = p;
+    }
+    for (i = 0; i < fn->as.fn.params.n && ntp < 32; i++) {
+        const HirDef *p = fn->as.fn.params.v[i];
+
+        if (p && p->kind == DK_TPARAM)
+            tp[ntp++] = p;
+    }
+    if (!ntp || ntp > cap)
+        return 0;
+    ft = lv_def_type(fn);
+    if ((!ft || ft->kind != TY_FN) && ttc)
+        ft = sema_sig_of(ttc, (HirDef *)fn);
+    if (!ft || ft->kind != TY_FN || ft->n < nargs)
+        return 0;
+    for (i = 0; i < ntp; i++) {
+        const HirDef *pd = tp[i];
+        uint32_t pj;
+        bool found = false;
+
+        for (pj = 0; pj < ft->n && pj < nargs; pj++) {
+            const Type *pat = ft->kids[pj];
+            const SirOperand *a = lv_call_arg(c, pj);
+            const Type *at = a ? mono_t(m, lv_operand_ty(a)) : NULL;
+            Subst sb;
+
+            if (!pat || !at || !type_uses_pd(pat, pd))
+                continue;
+            subst_init(&sb, ar);
+            if (ty_match(e->tctx, pat, at, (Decl)pd, &sb)) {
+                uint32_t idx = ttc ? ty_param_index(ttc, pd, DK_TPARAM) : 0;
+                const TyArg *v = subst_get(&sb, (Decl)pd, idx);
+
+                if (v && v->k == TA_TYPE && v->ty) {
+                    out[i] = v->ty;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found)
+            return 0;
+    }
+    return ntp;
+}
+
 static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
                                            const HirDef *fn,
                                            const Type *const *sat_ta,
@@ -336,6 +420,17 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
                     ta[k] = mono_t(m, lv_call_targ(c, k));
                 use_ta = ta;
                 use_nt = nt;
+            } else {
+                const Type *inferred[16];
+                uint32_t ni = infer_bound_fn_targs(e, m, c, fn, inferred, 16);
+
+                if (ni && a) {
+                    ta = arena_alloc(a, ni * sizeof *ta);
+                    for (k = 0; k < ni; k++)
+                        ta[k] = inferred[k];
+                    use_ta = ta;
+                    use_nt = ni;
+                }
             }
         }
         {
@@ -350,6 +445,8 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
     }
     if (!name || !*name)
         return NULL;
+    if (!lv_fn_needs_mono(fn))
+        (void)emit_import_proto(e, fn);
     sb_init(&sb);
     sb_puts(&sb, name);
     sb_putc(&sb, '(');

@@ -100,12 +100,12 @@ pub struct BufReader(R: type) where rw.Reader(R) {
     filled: usize,
 }
 
-pub fn BufReader(R: type).new(r: R) -> BufReader(R) {
+pub fn BufReader(R: type).new(r: R) -> BufReader(R) where rw.Reader(R) {
     var b: [4096]u8;
     return BufReader { inner: r, buf: b, pos: 0, filled: 0 };
 }
 
-pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize, rw.IoErr) {
+pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize, rw.IoErr) where rw.Reader(R) {
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
@@ -138,12 +138,12 @@ pub struct BufWriter(W: type) where rw.Writer(W) {
     len_v: usize,
 }
 
-pub fn BufWriter(W: type).new(w: W) -> BufWriter(W) {
+pub fn BufWriter(W: type).new(w: W) -> BufWriter(W) where rw.Writer(W) {
     var b: [4096]u8;
     return BufWriter { inner: w, buf: b, len_v: 0 };
 }
 
-pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) {
+pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) where rw.Writer(W) {
     var off: usize = 0;
     while off < self.len_v {
         match rw.Writer.write(^(*self).inner, self.buf[off..self.len_v]) {
@@ -155,7 +155,7 @@ pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) {
     return rw.Writer.flush(^(*self).inner);
 }
 
-pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize, rw.IoErr) {
+pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize, rw.IoErr) where rw.Writer(W) {
     if src.len > 4096 - self.len_v {
         match self.flush() { Err(e) => { return Err(e); } Ok(_) => { } }
     }

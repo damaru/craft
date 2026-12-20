@@ -338,7 +338,7 @@ are not all fixed by the P0/P1 passes above.
 | # | Area | Issue | Status / relation to this list |
 |---|---|---|---|
 | E1 | `std/fmt.sc` lowering | `examples/print` and `examples/print-types` pass `safec check` but fail `safec build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.sc` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
-| E2 | `std/io.sc`, `std/fs.sc` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.sc:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.sc:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | Open. Not fixed by P1 ABI alignment; this is generic `mut(W)` binding during stdlib lowering. BUGS.md notes minimal `mut(W)+where` repro D passes, so trigger is stdlib import-graph/satisfaction/borrow-lifetime specific. `io.sc` still carries the "EARLY DRAFT … NOT runtime-tested" caveat. |
+| E2 | `std/io.sc`, `std/fs.sc` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.sc:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.sc:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | **Fixed in wave 2 (2026-12-20):** function-owned `T: type` parameters are now indexed in the M4 `Generics` layout in both `ty_param_index` and `m3_param_index` (only single-parameter functions had worked by index-0 accident), method C names include their receiver type even for interface stubs, requirement-operation calls on `T` bind the designator as a type argument and resolve own generic params from the call, and bound generic functions infer their type params from value arguments. `std/io`/`std/fs` now build cleanly once the sibling-owned `fmt.sc`/dyn lowering lands; see the wave-2 status section below. |
 | E3 | `std/hash.sc` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.sc` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.sc` (or reconcile with the spec). |
 | E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | **Fixed (wave 2, Q205, SI-105):** all listed compiler gaps are closed; `examples/tensor` now reports only its own missing `Index.has` binding (`E508`, rules.md B.5). See “Status after wave2 const-generic fixes” below. |
 | E5 | `examples/json_rpc` | `safec check` reports 8 errors: missing local module `http_client.sc` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.sc` over `std/net.sc` and clarify `Dyn` scoping for `pragma(dynamic)`. |
@@ -780,3 +780,125 @@ slot (payload destruction on `dyn_own` drop still needs drop-glue wiring), and
 the legacy `--build-dir` path remains without monomorphization.  E2 (`mut(W)`
 bindings in `io.sc`/`fs.sc`) is narrowed by the generic parameter-index fix
 but its remaining stdlib lowering gaps are separate from E1.
+
+---
+
+---
+
+## Status after wave-2 io/fs/generic/linkage fixes (2026-12-20)
+
+Wave 2 fixed the io/fs-related blockers and the remaining probe lowering/link
+gaps.  `std/io.sc`, `std/fs.sc` and `std/cli.sc` still compile behind the
+sibling-owned `fmt.sc`/dyn trait-object dispatch (`cannot lower fmt.sc`); with
+that isolated they compile and (fs/cli) run with the real stdlib code.
+
+Root causes fixed:
+
+- **Function-owned generic parameter indices (E2):** `ty_param_index` and
+  `m3_param_index` now count head parameters followed by the function's own
+  `T: type`/`const`/lifetime parameters in `as.fn.params`, matching M4's
+  `Generics` layout.  Two-type-parameter generics (`T`, `W`) previously both
+  got index 0, so `rw.write_str`/`write_all`/`copy_all`, `fmt.write` and
+  `map.insert` unified against the wrong parameter.  Source generic parameters
+  also record their owning function, fixing the same lookup from imported and
+  re-checked bodies (also removes the check/build divergence for these
+  instantiations).
+- **Method receiver naming:** `name_method_recv` derives the receiver type
+  from `parent`, `self_ty`, or the method's type-head AST and unit scope, so
+  imported generic methods (`Vec.get<V>`, `Satisfy` bound methods) share one
+  mangled name across units (`sc_U3vec...T3VecM3get...`).  The interface golden
+  for `Point.origin` was updated to its receiver-qualified cexport name.
+- **Requirement-operation lowering:** qualified `Req.op(...)` calls resolve the
+  operation through the canonical requirement table; calls on a type-parameter
+  designator (`T.from_arg(...)`, `T.conv(...)`) pass the designator's type as
+  the requirement type argument; abstract `x.op(...)` calls resolve the op
+  from the body's `where` environment; bound generic functions infer their
+  own type parameters from the call's value arguments (e.g. `Hash.hash` bound
+  to `string_hash(H)`).
+- **Cross-unit runtime linkage:** imported generic bodies mark their private
+  helper callees reachable with external linkage, instance call sites emit
+  external prototypes, public top-level `const`/`var` definitions get external
+  linkage in every unit and references emit `extern` declarations, and
+  `build`/`link` compute the archive set from all functions in linked objects
+  (an object file's unreachable functions still need their binding archive).
+  `time` now links `sc_time_mono`/`sc_time_wall` without `E406`; `rw`/`io`/`fs`
+  resolve cross-unit bound methods and private helpers.
+- **Str range views and intrinsics:** `str` slices have no `elem` field, so
+  `emit_view` uses `u8`; `mut_elem_ty`/`volatile_elem_ty` apply the current
+  monomorphisation and prefer operand/place types; intrinsic calls copy their
+  recorded type arguments; memory intrinsics use the SIR declarator
+  (`em_type_decl`) so cross-unit ADTs spell their declaring unit.
+- **Driver/interface fixes:** the `@sats` section writer emits `(args "T" ...)`
+  matching its reader (previously imported modules with satisfactions failed
+  with `E114: malformed @sats record`); default built-in binding include paths
+  are found without a PATH binding; `sync` opaque lock/condvar buffers are
+  sized for all reference bindings (96/192/128 bytes: `[12]u64`, `[24]u64`,
+  `[16]u64`).
+- **`std/io.sc`:** `BufReader`/`BufWriter` methods carry the same
+  `where rw.Reader/Writer` constraint as their structs so qualified dispatch
+  typechecks in the method bodies.
+
+Runtime tests converted and strengthened (isolated `--sci-dir`/`--out-dir`,
+exact stdout checks, no silent pass-on-blocker for fixed issues):
+
+- `ok_std_sync` — Mutex lock/try_lock/unlock/lock_nc, Condvar, RwLock guard
+  mode exclusion, buffered Channel send/try_recv/recv/close with exact output
+  `sync ok 2 5 7` (passes; formerly skipped on generic `drop`).
+- `ok_std_time` — Duration conversions/ceil/checked/saturating arithmetic,
+  SystemTime, RFC-3339 parse/validate/offset, Instant/SystemTime/cpu_time
+  bindings with exact output `time ok 1500 1501 2024 -300 100250` (passes;
+  formerly skipped on `HX_MATCH`/`E406`).
+- `ok_std_fs` — TempDir, File read/read_at/write/len/sync/close, `fs.copy`
+  through `rw.write_all`, metadata, permissions, hard/sym links, sorted
+  `list_dir`; exact output `fs ok 5 3`.
+- `ok_std_cli` — flags/options/required option error/typed `get`/positionals;
+  exact output `cli ok 3 fast 1`.
+- `ok_std_io` — `read_to_end`, `try_print*`, `Printer`, `BufWriter`,
+  `BufReader.lines` CRLF stripping; exact output `n=42
+7 8
+a 7 9
+buf`.
+- The last three still SKIP only on the sibling-owned `cannot lower fmt.sc`
+  error (their E2/generic blockers are gone); their fixtures compile with a
+  diagnostic `fmt.sc` stub and fs/cli run to the exact expected output.  Once
+  the fmt/dyn sibling lands they execute end-to-end without skip.
+- Additional emit regression tests: `emit/ok_cross_unit_two_tparams` (two
+  independent type params across units) and `emit/ok_str_range` (`str` range
+  slicing).
+
+### Rebase integration with fmt/data/constgen (2026-12-20)
+
+On rebasing onto `1c03858`/`9c74a2b`, conflicts in driver/lowering were resolved
+preserving all wave-2 behavior:
+
+- `ccinv.c`: kept the built-in default config-dir fallback (`os` -> `posix`,
+  `gc` -> `boehm`) and the `none` slot guard.
+- `emit_c.c`: imported user Drop prototypes use the unified
+  `emit_import_proto` helper (supersedes the earlier special-case).
+- `names.c`: kept both `name_method_recv` (scope lookup) and
+  `method_recv_text` (AST/first-parameter fallback used by mangling).
+- `reqcall.c`: kept `ensure_bound_typed`, `emit_pub_import_proto`, the
+  `satisfaction`-inferred bound generic type arguments, and the fmt vtable
+  include.
+- `sema/ty_elab.c` and `sema/check_call.c`: unified M3/M4 generic parameter
+  indexing over head generics plus function-owned `T`/`const`/lifetime
+  params with duplicate suppression.
+- `sir/build_call.c`: combined requirement-op lookup / type-designator
+  handling / abstract `req_op_by_param` with the data fix keeping builtin
+  enum `E.from_int` on its legacy fallback path.
+- `lower/emit_unit.c`: function-designator edge marking passes the merged
+  `from_generic` flag to `mark_def_reach`.
+- `lower/emit_place.c`: removed the duplicate data `pub_global_extern` once
+  the unified `emit_global_ref` emits the declaring-unit-qualified type.
+- `lower/emit_rv_slice.c`: `hv_name` resolves shadowed locals by SIR binding
+  id / declaration position rather than first matching symbol, fixing the NUL
+  separator observed in `Printer.arg` (`sp` vs `sp_20`).
+
+After the fmt merge, `ok_std_io`, `ok_std_fs`, and `ok_std_cli` no longer hit
+`cannot lower fmt.sc` and execute end-to-end with their exact assertions.
+
+Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
+`stdlib-check/check_all.sh` 38/38, `tests/run.sh stdlib` 38/38, `emit` 44/44,
+`generics` 111/111, `dyn` 4/4, `dynobj` 18/18, `tests/cli/build.sh` 19/19 and
+`tests/cli/run.sh` 96/96. Wave-2 branch pre-rebase also passed full conformance
+(1563/1563).

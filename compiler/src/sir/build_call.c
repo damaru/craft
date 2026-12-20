@@ -68,8 +68,10 @@
 
 #include "sirbuild.h"
 #include "check/check.h"
+#include "sema/gen_hir.h"
 #include "sema/hir_core.h"
 #include "sema/reqs.h"
+#include "sema/tc.h"
 #include "sema/tyops.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
@@ -297,6 +299,66 @@ static SirTy hir_type_arg(const HirExpr *a) {
             break;
         }
     }
+    return NULL;
+}
+
+/* A type designator in receiver position: `T.method(...)` on a type
+   parameter or type name, as opposed to a value receiver.  Mirrors
+   gen_hooks.c's hk_is_type_expr for the name forms the HIR keeps on an
+   HX_MEMBER base. */
+static bool is_type_designator(const HirExpr *a) {
+    if (!a)
+        return false;
+    if (a->kind == HX_TYPE)
+        return true;
+    if ((a->kind == HX_DEF || a->kind == HX_QUAL) && a->def) {
+        switch (a->def->kind) {
+        case DK_PRIM:
+        case DK_CTOR:
+        case DK_STRUCT:
+        case DK_ENUM:
+        case DK_UNION:
+        case DK_ALIAS:
+        case DK_FOREIGN_TYPE:
+        case DK_TPARAM:
+            return true;
+        default:
+            return false;
+        }
+    }
+    return false;
+}
+
+/* The type a receiver designator names.  A type parameter used as a method
+   receiver in a generic body carries TY_ERR in its expression slot (it is
+   not a value), so rebuild the TY_PARAM from its declaration and the M3
+   parameter index; other type names use the declaration's elaborated type. */
+static SirTy designator_type(Bld *b, const HirExpr *a) {
+    Tc *tc;
+    const HirDef *d;
+
+    if (!b || !a)
+        return NULL;
+    if (a->kind == HX_TYPE) {
+        if (a->ty && a->ty->kind != TY_ERR)
+            return (SirTy)a->ty;
+        if (a->tyarg && a->tyarg->ty && a->tyarg->ty->kind != TY_ERR)
+            return (SirTy)a->tyarg->ty;
+        return NULL;
+    }
+    d = a->def;
+    if (!d)
+        return NULL;
+    if (d->kind == DK_TPARAM) {
+        if (a->ty && a->ty->kind == TY_PARAM)
+            return (SirTy)a->ty;
+        tc = (b->cx && b->cx->sema) ? tc_for_sema(b->cx->sema) : NULL;
+        if (!tc || !b->cx->tc)
+            return NULL;
+        return (SirTy)ty_param(b->cx->tc, d, ty_param_index(tc, d, DK_TPARAM));
+    }
+    if (d->ty && d->ty->kind != TY_ERR)
+        return (SirTy)d->ty;
     return NULL;
 }
 
@@ -720,6 +782,54 @@ static const Node *req_op_ast(const HirDef *req, Sym op) {
     return NULL;
 }
 
+/* The operation declaration `op` of requirement `req`, from the source
+   requirement's own operation list or from the collected requirement table
+   (interface stubs and source requirements share names through the canonical
+   definition). */
+static const HirDef *req_op_lookup(CallState *cs, const HirDef *req, Sym op) {
+    GenCtx *g = (cs && cs->b && cs->b->cx) ? cs->b->cx->gen : NULL;
+    const HirDef *rdef = genh_canon_def(req);
+    const Req *r = NULL;
+    ReqId rid;
+    uint32_t i, n;
+
+    if (!rdef || rdef->kind != DK_REQ)
+        return NULL;
+    for (i = 0; i < rdef->as.req.ops.n; i++) {
+        const HirDef *od = rdef->as.req.ops.v[i];
+
+        if (od && od->name == op)
+            return od;
+    }
+    if (!g)
+        return NULL;
+    rid = req_by_decl(g, rdef);
+    r = rid ? req_get(g, rid) : NULL;
+    if (!r) {
+        n = req_count(g);
+        for (rid = 1; rid <= n; rid++) {
+            const Req *cand = req_get(g, rid);
+            const HirDef *cd;
+
+            if (!cand || !cand->def)
+                continue;
+            cd = genh_canon_def((const HirDef *)cand->def);
+            if (cd == rdef || (req->ast && cd->ast == req->ast) ||
+                (rdef->name && cand->name == rdef->name &&
+                 cand->unit == rdef->unit)) {
+                r = cand;
+                break;
+            }
+        }
+    }
+    if (!r)
+        return NULL;
+    for (i = 0; i < r->nops; i++)
+        if (r->ops[i].name == op && r->ops[i].def)
+            return (const HirDef *)r->ops[i].def;
+    return NULL;
+}
+
 static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
     const HirCore *c = hir_core(call);
     const HirCoreReqCall *rc;
@@ -731,30 +841,9 @@ static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
     if (!c || c->kind != HK_REQCALL)
         return;
     rc = &c->u.reqcall;
-    req = (const HirDef *)rc->req;
-    if (req && req->kind == DK_REQ) {
-        for (i = 0; i < req->as.req.ops.n; i++) {
-            const HirDef *od = req->as.req.ops.v[i];
-
-            if (od && od->name == rc->op) {
-                opdef = od;
-                break;
-            }
-        }
-        if (!opdef && cs->b && cs->b->cx && cs->b->cx->gen) {
-            ReqId rid = req_by_decl(cs->b->cx->gen, req);
-            const Req *r = rid ? req_get(cs->b->cx->gen, rid) : NULL;
-
-            if (r) {
-                for (i = 0; i < r->nops; i++) {
-                    if (r->ops[i].name == rc->op && r->ops[i].def) {
-                        opdef = (const HirDef *)r->ops[i].def;
-                        break;
-                    }
-                }
-            }
-        }
-    }
+    req = genh_canon_def((const HirDef *)rc->req);
+    if (req && req->kind == DK_REQ)
+        opdef = req_op_lookup(cs, req, rc->op);
     for (i = 0; i < rc->tyargs.n; i++) {
         const HirTy *ht = rc->tyargs.v[i];
 
@@ -865,6 +954,54 @@ static void infer_call_targs(CallState *cs, const HirDef *def) {
             return;
         }
     }
+}
+
+/* Resolve an abstract method call `x.m(...)` where x has type parameter
+   type: the operation comes from a requirement fact in the enclosing body's
+   environment (`where R(T)`), whose first argument is that parameter. */
+static const HirDef *req_op_by_param(CallState *cs, const Type *recvty, Sym name) {
+    Bld *b = cs ? cs->b : NULL;
+    GenCtx *g = (b && b->cx) ? b->cx->gen : NULL;
+    const Env *env;
+    const Type *want;
+    uint32_t i, k;
+
+    if (!g || !name || !recvty)
+        return NULL;
+    want = ty_prune(recvty);
+    while (want && (want->kind == TY_REF || want->kind == TY_MUT ||
+                    want->kind == TY_OWN || want->kind == TY_GC ||
+                    want->kind == TY_SLICE || want->kind == TY_SLICE_MUT))
+        want = ty_prune(want->elem);
+    if (!want || want->kind != TY_PARAM)
+        return NULL;
+    if (b->fn && b->cx && b->cx->sema)
+        env = gen_body_env(g, genh_decl(b->fn));
+    else
+        env = gen_env(g);
+    if (!env)
+        return NULL;
+    for (i = 0; i < env->nfacts; i++) {
+        const Pred *f = &env->facts[i];
+        const Req *r = f ? req_get(g, f->req) : NULL;
+        int oi;
+        const Type *a0;
+
+        if (!r || f->nargs < 1 || !f->args || !f->args[0])
+            continue;
+        oi = req_op_index(r, name);
+        if (oi < 0 || (uint32_t)oi >= r->nops || !r->ops[oi].def)
+            continue;
+        a0 = ty_prune(f->args[0]);
+        if (a0 == want ||
+            (a0 && a0->kind == TY_PARAM && a0->decl == want->decl &&
+             a0->idx == want->idx)) {
+            for (k = 0; k < r->nops; k++)
+                if ((int)k == oi)
+                    return (const HirDef *)r->ops[k].def;
+        }
+    }
+    return NULL;
 }
 
 static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
@@ -981,10 +1118,16 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                 start = 1;
         }
         if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
-            callee->a && callee->a->kind != HX_TYPE &&
-            !(callee->a->def && (callee->a->def->kind == DK_REQ ||
-                                 callee->a->def->kind == DK_MODULE ||
-                                 callee->a->def->kind == DK_TPARAM))) {
+            callee->a && is_type_designator(callee->a)) {
+            /* `T.op(...)` on a type parameter: the designator supplies the
+               requirement's type argument, not a value receiver. */
+            if (cs->targs.n == 0)
+                add_targ(cs, designator_type(b, callee->a));
+        } else if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
+                   callee->a &&
+                   !(callee->a->def && (callee->a->def->kind == DK_REQ ||
+                                        callee->a->def->kind == DK_MODULE ||
+                                        callee->a->def->kind == DK_TPARAM))) {
             SirOperand recv = eval_arg(cs, callee->a, allow_act);
             if (cs->dead)
                 return;
@@ -1016,19 +1159,19 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                 return;
             vec_push(&cs->args, op);
         }
+        if (cs->targs.n == 0 && call->tyargs.n > 0) {
+            uint32_t ti;
+
+            for (ti = 0; ti < call->tyargs.n; ti++) {
+                const HirTy *ht = call->tyargs.v[ti];
+
+                if (ht && ht->ty)
+                    add_targ(cs, ht->ty);
+            }
+        }
         if (iid < IN_COUNT) {
             cal = intrinsic_callee(cs, iid);
         } else {
-            if (cs->targs.n == 0 && call->tyargs.n > 0) {
-                uint32_t ti;
-
-                for (ti = 0; ti < call->tyargs.n; ti++) {
-                    const HirTy *ht = call->tyargs.v[ti];
-
-                    if (ht && ht->ty)
-                        add_targ(cs, ht->ty);
-                }
-            }
             if (cs->cargs.n == 0 && call->nctargs > 0) {
                 uint32_t ci;
 
@@ -1074,9 +1217,22 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
            ordinary indirect call of the member value. */
         if (!direct && !callee->def && req_like &&
             (callee->kind == HX_MEMBER || callee->kind == HX_QUAL)) {
-        if (callee->kind == HX_MEMBER && callee->a &&
-            callee->a->kind != HX_TYPE &&
-            !(callee->a->def && (callee->a->def->kind == DK_REQ || callee->a->def->kind == DK_MODULE || callee->a->def->kind == DK_TPARAM))) {
+            const HirDef *opdef = NULL;
+
+            if (callee->kind == HX_MEMBER && callee->a && callee->a->def &&
+                callee->a->def->kind == DK_REQ && callee->name)
+                opdef = req_op_lookup(cs, callee->a->def, callee->name);
+            else if (callee->kind == HX_QUAL && callee->def &&
+                     callee->def->kind == DK_REQ_OP)
+                opdef = callee->def;
+            if (callee->kind == HX_MEMBER && callee->a &&
+                is_type_designator(callee->a)) {
+                if (cs->targs.n == 0)
+                    add_targ(cs, designator_type(b, callee->a));
+            } else if (callee->kind == HX_MEMBER && callee->a &&
+                       !(callee->a->def && (callee->a->def->kind == DK_REQ ||
+                                            callee->a->def->kind == DK_MODULE ||
+                                            callee->a->def->kind == DK_TPARAM))) {
             SirOperand recv = eval_arg(cs, callee->a, allow_act);
             if (cs->dead)
                 return;
@@ -1101,9 +1257,16 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                 op.flags |= SOF_REBORROW;
             vec_push(&cs->args, op);
         }
+        if (!opdef && callee->kind == HX_MEMBER && callee->name &&
+            cs->args.n > 0 && !is_type_designator(callee->a))
+            opdef = req_op_by_param(cs, cs->args.v[0].ty, callee->name);
         memset(&cal, 0, sizeof cal);
-        cal.kind = CL_FN;
-        cal.decl = SIR_NONE;
+        if (opdef)
+            cal = fn_callee(opdef);
+        else {
+            cal.kind = CL_FN;
+            cal.decl = SIR_NONE;
+        }
         set_targs(cs, &cal);
         finish_call(cs, cal, dest, call, false);
         return;

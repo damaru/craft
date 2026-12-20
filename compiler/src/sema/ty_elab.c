@@ -107,6 +107,56 @@ static bool idx_in_fn_params(const HirDef *d, const HirDef *p, DefKind want,
     return false;
 }
 
+/* Index of a function/method generic parameter in the M4 `Generics` layout:
+   the head parameters M2 keeps in `as.fn.gen.params` first, then the
+   function's own `T: type` / `const` / lifetime parameters from
+   `as.fn.params`, counting only parameters of the same kind (type and const
+   arguments occupy separate arrays in an instantiation). */
+static bool idx_in_fn_generics(const HirDef *d, const HirDef *p,
+                               DefKind want, uint32_t *out) {
+    uint32_t i, k = 0;
+
+    if (!d || !p)
+        return false;
+    if (d->kind != DK_FN && d->kind != DK_CTFN && d->kind != DK_METHOD &&
+        d->kind != DK_FOREIGN_FN)
+        return false;
+    for (i = 0; i < d->as.fn.gen.params.n; i++) {
+        const HirDef *v = d->as.fn.gen.params.v[i];
+
+        if (!v)
+            continue;
+        if (v == p) {
+            *out = k;
+            return true;
+        }
+        if (v->kind == want)
+            k++;
+    }
+    for (i = 0; i < d->as.fn.params.n; i++) {
+        const HirDef *v = d->as.fn.params.v[i];
+        uint32_t j;
+        bool dup = false;
+
+        if (!v)
+            continue;
+        for (j = 0; j < d->as.fn.gen.params.n; j++)
+            if (d->as.fn.gen.params.v[j] == v) {
+                dup = true;
+                break;
+            }
+        if (dup)
+            continue;
+        if (v == p) {
+            *out = k;
+            return true;
+        }
+        if (v->kind == want)
+            k++;
+    }
+    return false;
+}
+
 /* A parameter definition carries no back-pointer to its owner in M2's HIR, so
    the owner is found by searching the current unit's generic lists. */
 uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
@@ -127,6 +177,9 @@ uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
         for (int l = 0; l < 2; l++)
             for (uint32_t i = 0; i < lists[l]->n; i++) {
                 if (idx_in_fn_params(lists[l]->v[i], p, want, &out))
+                    return out;
+                if ((want == DK_TPARAM || want == DK_CPARAM) &&
+                    idx_in_fn_generics(lists[l]->v[i], p, want, &out))
                     return out;
                 if (idx_in(gens_of(lists[l]->v[i]), p, want, &out))
                     return out;

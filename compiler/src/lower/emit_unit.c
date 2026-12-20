@@ -35,6 +35,7 @@ typedef struct UnitBody {
     const HirDef *def;
     bool root;
     bool reach;
+    bool need_external;   /* reached from a generic body: instances live in other units */
 } UnitBody;
 
 typedef struct UnitExport {
@@ -237,18 +238,26 @@ static Cw *make_writer(Emit *e, bool relaxed) {
 }
 
 static void mark_def_reach(const HirDef *def, UnitBody *ents, uint32_t n,
-                           bool *changed) {
+                           bool *changed, bool from_generic) {
     uint32_t i;
 
     if (!def)
         return;
     for (i = 0; i < n; i++) {
-        if (ents[i].def != def || ents[i].reach)
+        if (ents[i].def != def)
             continue;
         if (body_generic(ents[i].def, ents[i].body))
             continue;
-        ents[i].reach = true;
-        *changed = true;
+        if (ents[i].reach && (!from_generic || ents[i].need_external))
+            continue;
+        if (from_generic && !ents[i].need_external) {
+            ents[i].need_external = true;
+            *changed = true;
+        }
+        if (!ents[i].reach) {
+            ents[i].reach = true;
+            *changed = true;
+        }
         break;
     }
 }
@@ -257,8 +266,8 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
                             uint32_t from, bool *changed) {
     uint32_t blk, nb = lv_body_nblocks(b), ns, si;
     ReqId drop_rid = (e && e->gen) ? req_known(e->gen, PR_DROP) : 0;
+    bool from_generic = from < n && ents[from].need_external;
 
-    (void)from;
     for (blk = 0; blk < nb; blk++) {
         const SirTerm *t = lv_block_term(b, blk);
         const SirCallee *cal;
@@ -268,7 +277,7 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
             cal = lv_term_call_callee(t);
             if (cal && lv_callee_kind(cal) == CL_FN) {
                 def = lv_callee_def(cal);
-                mark_def_reach(def, ents, n, changed);
+                mark_def_reach(def, ents, n, changed, from_generic);
             }
         }
         ns = lv_block_nstmt(b, blk);
@@ -290,7 +299,7 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
                 if (op && lv_operand_kind(op) == SO_CONST &&
                     lv_operand_const(op) == NULL && hx &&
                     (hx->kind == HX_DEF || hx->kind == HX_QUAL) && hx->def) {
-                    mark_def_reach(hx->def, ents, n, changed);
+                    mark_def_reach(hx->def, ents, n, changed, from_generic);
                 }
             }
             if (!drop_rid || !st || lv_stmt_kind(st) != ST_DROP)
@@ -307,7 +316,7 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
 
                 if (res.kind == RES_FOUND && res.sat && res.sat->nbinds > 0)
                     mark_def_reach((const HirDef *)res.sat->binds[0].fn,
-                                   ents, n, changed);
+                                   ents, n, changed, from_generic);
             }
         }
     }
@@ -326,7 +335,7 @@ static void scan_init_fns(const HirExpr *ex, UnitBody *ents, uint32_t n,
     }
     if ((lv_expr_kind(ex) == HX_DEF || lv_expr_kind(ex) == HX_QUAL) &&
         lv_expr_def(ex)) {
-        mark_def_reach(lv_expr_def(ex), ents, n, changed);
+        mark_def_reach(lv_expr_def(ex), ents, n, changed, false);
         return;
     }
     scan_init_fns(lv_expr_a(ex), ents, n, changed);
@@ -343,8 +352,18 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
     for (i = 0; i < n; i++) {
         UnitBody *u = &ents[i];
 
-        if (!u->body || !u->def || body_generic(u->def, u->body))
+        if (!u->body || !u->def)
             continue;
+        if (body_generic(u->def, u->body)) {
+            /* Generic bodies are instantiated in the calling unit, but the
+               private helpers they call still belong to this unit and must
+               be emitted (with external linkage) here. */
+            if (lv_def_flags(u->def) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN)) {
+                u->reach = true;
+                u->need_external = true;
+            }
+            continue;
+        }
         if (lv_def_is_test(u->def))
             u->root = e->test_mode;
         else if (is_main_def(e, u->def))
@@ -360,7 +379,7 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
             if (!sat)
                 break;
             for (uint32_t bi = 0; bi < sat->nbinds; bi++)
-                mark_def_reach((const HirDef *)sat->binds[bi].fn, ents, n, &changed);
+                mark_def_reach((const HirDef *)sat->binds[bi].fn, ents, n, &changed, false);
         }
     }
     if (e && e->hu) {
@@ -881,7 +900,7 @@ static bool emit_roots_phase(Emit *e, UnitBody *ents, uint32_t n,
         if (e->mono)
             mono_set_current(e->mono, NULL);
         cname = name_def(e, u->def);
-        is_static = !def_external(e, u->def);
+        is_static = !def_external(e, u->def) && !u->need_external;
         emit_fn_proto(e, u->def, u->body, cname, is_static);
         if (!emit_body(e, u->def, u->body, cname, is_static))
             return false;
@@ -1000,11 +1019,10 @@ bool emit_unit_run(Emit *e, LowerOut *out) {
     if (relaxed && !e->strict_cw)
         e->strict_cw = make_writer(e, false);
     e->cw_strict = e->strict_cw;
+    /* Public globals have external linkage in every unit, not only between
+       the two files of a relaxed unit: other units reference them. */
+    cw_set_pub_external(e->cw_main, true);
     if (e->strict_cw) {
-        /* The two files of a relaxed unit are compiled separately; public
-           globals of the unit must have external linkage so an instance in
-           the strict file can reach them. */
-        cw_set_pub_external(e->cw_main, true);
         cw_set_pub_external(e->strict_cw, true);
         cw_set_fp_contract(e->cw_main, relaxed);
         cw_set_fp_contract(e->strict_cw, false);

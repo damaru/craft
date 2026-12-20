@@ -89,14 +89,18 @@ static void add_binding_include(ArgVec *a, const TargetCfg *cfg,
             slot = (pa && (kind != BIND_NONE || !cfg)) ? "posix" : "single";
             free(pa);
         }
-    } else if (!cfg || kind == BIND_NONE) {
+    } else if (!cfg || kind == BIND_NONE || (slot && strcmp(slot, "none") == 0)) {
         return;
     } else if (!slot || !*slot) {
-        if (strcmp(area, "os") != 0)
+        /* A built-in binding selected without a PATH: include the reference
+           binding's configuration directory (target_caps.c and link_run.c use
+           the same defaults). */
+        if (strcmp(area, "os") == 0)
+            slot = "posix";
+        else if (strcmp(area, "gc") == 0)
+            slot = "boehm";
+        else
             return;
-        slot = "posix";
-    } else if (strcmp(slot, "none") == 0) {
-        return;
     }
     if (strchr(slot, '/')) {
         if (fs_is_regular(slot)) {

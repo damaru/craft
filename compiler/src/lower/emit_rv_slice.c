@@ -64,20 +64,35 @@ static const char *hv_name(Emit *e, const HirExpr *hx) {
         return NULL;
     if (e->body && d) {
         uint32_t n = lv_body_nlocals(e->body), i;
+        HirId bid = d->ast ? (HirId)d->ast->id : SIR_NONE;
+        Pos dp = lv_def_pos(d);
 
+        /* Resolve by declaration identity/position first: two source locals
+           with the same spelling (e.g. `var sp` in both branches) have
+           distinct SIR locals and C names (`sp`, `sp_20`). */
         for (i = 0; i < n; i++) {
-            if (lv_body_local_name(e->body, i) == s)
+            const SirLocalDecl *ld = lv_body_local(e->body, i);
+
+            if (ld && bid != SIR_NONE && bid != 0 && ld->bind == bid)
                 return emit_local_cname(e, i);
         }
-        if (e->body->globals) {
-            uint32_t g;
+        for (i = 0; i < n; i++) {
+            Pos lp = lv_body_local_pos(e->body, i);
 
-            for (g = 0; g < e->body->nglobals; g++)
-                if (e->body->globals[g].decl == d)
-                    return name_def(e, d);
+            if (lp.file == dp.file && lp.off == dp.off &&
+                lv_body_local_name(e->body, i) == s)
+                return emit_local_cname(e, i);
         }
-        if (lv_def_kind(d) == DK_VAR || lv_def_kind(d) == DK_CONST)
+        if (lv_def_kind(d) == DK_VAR || lv_def_kind(d) == DK_CONST) {
+            if (e->body->globals) {
+                uint32_t g;
+
+                for (g = 0; g < e->body->nglobals; g++)
+                    if (e->body->globals[g].decl == d)
+                        return name_def(e, d);
+            }
             return name_def(e, d);
+        }
     }
     {
         TyCtx *tc = tc_of(e);
@@ -270,7 +285,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         TyCtx *tc = tc_of(e);
 
         len = em_fmt(e, "(%s).len", base);
-        elem = tc ? ty_prim(tc, P_U8) : NULL;
+        elem = tc ? em_ty(e, ty_prim(tc, P_U8)) : NULL;
     } else {
         return false;
     }

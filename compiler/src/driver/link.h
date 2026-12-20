@@ -10,6 +10,9 @@
 /* link.h */
 typedef struct LinkSet { bool gc, thread, os, math; char *thread_name, *os_name; bool fell_back; } LinkSet;
 bool link_set_compute(const Summary *const *units, size_t n, const char *entry, const TargetCfg *c, LinkSet *out);
+/* The same set for an object-granular link: every function in a linked unit
+   object contributes its direct binding uses, reachable or not. */
+bool link_set_compute_objects(const Summary *const *units, size_t n, const char *entry, const TargetCfg *c, LinkSet *out);
 char *link_init_source(const LinkSet *s);                          /* the C text of sc_program_init */
 typedef struct LinkCtx { const BuildPlan *plan; const TargetCfg *cfg; const LinkSet *set; Diags *d; } LinkCtx;
 typedef struct { const char *name; int (*run)(LinkCtx *c); } LinkCheck;      /* 0 ok */

@@ -112,47 +112,45 @@ static const ConstTerm *fresh_const_term(GenCtx *g, Decl callee, uint32_t idx, P
     return cterm_var(g->tc);
 }
 
-/* The M3 per-kind index of a parameter declaration: its position among the
-   parameters of the same kind in the callee's head generic list followed by
-   the inline TPARAM/CPARAM/LPARAM entries of `as.fn.params` (the same one
-   index space ty_elab.c's ty_param_index and collect_gen.c use). */
-static uint32_t m3_param_index(const HirDef *callee, const HirDef *def, DefKind kind) {
-    uint32_t i, k = 0;
+/* The M3 per-kind index of a parameter declaration.  It mirrors
+   `ty_param_index`: the head parameters in `as.fn.gen.params` first, then a
+   function's or method's own `T: type` / `const` / lifetime parameters in
+   `as.fn.params`, counting only parameters of the same kind. */
+static uint32_t m3_param_index(const HirDef *hd, const HirDef *def, DefKind kind) {
+    const HirDefs *hp = hd ? genh_gparams(hd) : NULL;
+    uint32_t i, j, k = 0;
 
-    if (!callee || !def)
+    if (!def)
         return 0;
-    switch (callee->kind) {
-    case DK_FN:
-    case DK_CTFN:
-    case DK_METHOD:
-    case DK_FOREIGN_FN: {
-        const HirDefs *lists[2] = { &callee->as.fn.gen.params,
-                                    &callee->as.fn.params };
-        int l;
-
-        for (l = 0; l < 2; l++)
-            for (i = 0; i < lists[l]->n; i++) {
-                if (lists[l]->v[i] == def)
-                    return k;
-                if (lists[l]->v[i] && lists[l]->v[i]->kind == kind)
-                    k++;
-            }
-        return 0;
-    }
-    default: {
-        const HirDefs *hp = genh_gparams(callee);
-
-        if (!hp)
-            return 0;
+    if (hp) {
         for (i = 0; i < hp->n; i++) {
             if (hp->v[i] == def)
                 return k;
             if (hp->v[i] && hp->v[i]->kind == kind)
                 k++;
         }
-        return 0;
     }
+    if (hd && fn_kind(hd->kind)) {
+        for (i = 0; i < hd->as.fn.params.n; i++) {
+            const HirDef *v = hd->as.fn.params.v[i];
+            bool dup = false;
+
+            if (!v)
+                continue;
+            for (j = 0; hp && j < hp->n; j++)
+                if (hp->v[j] == v) {
+                    dup = true;
+                    break;
+                }
+            if (dup)
+                continue;
+            if (v == def)
+                return k;
+            if (v->kind == kind)
+                k++;
+        }
     }
+    return 0;
 }
 
 /* The parameter declarations of `gen->params` in order: the head list M2 built
