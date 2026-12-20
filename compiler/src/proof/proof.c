@@ -7,6 +7,87 @@
 #include "facts_judge.h"
 #include "from_hir.h"
 #include "modes.h"
+#include "proof_cache.h"
+
+static uint64_t hash_u64(uint64_t h, uint64_t v) {
+    h ^= v;
+    h *= UINT64_C(1099511628211);
+    return h;
+}
+
+static uint64_t hash_str(uint64_t h, const char *s) {
+    if (!s)
+        return hash_u64(h, 0);
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= UINT64_C(1099511628211);
+    }
+    return hash_u64(h, 0xFFu);
+}
+
+#define HASH_MEMO_SZ 1024u
+
+typedef struct HashMemo {
+    CId key[HASH_MEMO_SZ];
+    uint64_t val[HASH_MEMO_SZ];
+    uint32_t visits;
+} HashMemo;
+
+static uint64_t hash_core_node(const ProofCx *pcx, HashMemo *m, CId id, unsigned depth) {
+    const CNode *nd;
+    uint32_t k, slot;
+    uint64_t h;
+
+    if (!id || depth > 64 || m->visits > 65536u)
+        return UINT64_C(0x9e3779b97f4a7c15);
+    slot = id & (HASH_MEMO_SZ - 1u);
+    if (m->key[slot] == id)
+        return m->val[slot];
+    m->visits++;
+    m->key[slot] = id;
+    m->val[slot] = UINT64_C(0x517cc1b727220a95);
+    nd = core_get(pcx->core, id);
+    if (!nd)
+        return m->val[slot];
+    h = UINT64_C(14695981039346656037);
+    h = hash_u64(h, (uint64_t)nd->k);
+    h = hash_u64(h, (uint64_t)nd->op);
+    h = hash_u64(h, nd->lit);
+    if (nd->name && pcx->in)
+        h = hash_str(h, intern_str(pcx->in, nd->name, NULL));
+    if (nd->ty && nd->ty != id)
+        h = hash_u64(h, hash_core_node(pcx, m, nd->ty, depth + 1));
+    h = hash_u64(h, nd->n);
+    for (k = 0; k < nd->n; k++)
+        h = hash_u64(h, hash_core_node(pcx, m, nd->kid[k], depth + 1));
+    m->key[slot] = id;
+    m->val[slot] = h;
+    return h;
+}
+
+static uint64_t obl_cache_key(const ProofCx *pcx, const Obl *o) {
+    char sig[48];
+    HashMemo memo;
+    uint64_t h = UINT64_C(14695981039346656037);
+    uint32_t j;
+
+    memset(&memo, 0, sizeof memo);
+    h = hash_u64(h, pcx->tgt.ptr_bits);
+    h = hash_u64(h, pcx->opt ? pcx->opt->max_len : PROOF_DEFAULT_MAX_LEN);
+    h = hash_str(h, o->domain);
+    h = hash_u64(h, o->np);
+    for (j = 0; j < o->np; j++)
+        h = hash_u64(h, hash_core_node(pcx, &memo, o->ptys ? o->ptys[j] : 0, 0));
+    h = hash_u64(h, hash_core_node(pcx, &memo, o->prop, 0));
+    h = hash_u64(h, hash_core_node(pcx, &memo, o->proof, 0));
+    for (j = 0; j < pcx->nfns; j++) {
+        h = hash_u64(h, hash_core_node(pcx, &memo, pcx->fns[j]->ret, 0));
+        h = hash_u64(h, hash_core_node(pcx, &memo, pcx->fns[j]->body, 0));
+    }
+    snprintf(sig, sizeof sig, "%016llx", (unsigned long long)h);
+    return proof_cache_key(o->qname, sig, mode_name(o->mode),
+                           pcx->opt ? pcx->opt->seed : PROOF_DEFAULT_SEED);
+}
 
 static int cmp_u32(const void *a, const void *b) {
     uint32_t x = *(const uint32_t *)a;
@@ -17,11 +98,13 @@ static int cmp_u32(const void *a, const void *b) {
 ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const struct SirUnit *sir) {
     ProofResult *res;
     uint32_t i;
+    const char *cdir;
 
     if (!pcx)
         return NULL;
     pcx->unit = unit;
     pcx->sir = sir;
+    cdir = (pcx->opt && pcx->opt->cache_dir && pcx->opt->cache_dir[0]) ? pcx->opt->cache_dir : NULL;
 
     collect_laws(pcx, unit);
     collect_contracts(pcx, unit);
@@ -30,9 +113,25 @@ ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const stru
 
     for (i = 0; i < pcx->nobls; i++) {
         Obl *o = &pcx->obls[i];
+        bool cacheable = cdir && (o->mode == MD_PROOF || o->mode == MD_TEST);
+        uint64_t ckey = 0;
+        int cached_ok = 0;
+
+        if (cacheable) {
+            ckey = obl_cache_key(pcx, o);
+            if (proof_cache_lookup(cdir, ckey, &cached_ok) && cached_ok == 1) {
+                o->st = (o->mode == MD_PROOF) ? ST_PROVED : ST_TESTED;
+                o->level = obl_level(o);
+                continue;
+            }
+        }
         if ((unsigned)o->mode < (unsigned)MD_COUNT && mode_ops[o->mode].run)
             mode_ops[o->mode].run(pcx, o);
         o->level = obl_level(o);
+        if (cacheable && o->deps.n == 0 &&
+            ((o->mode == MD_PROOF && o->st == ST_PROVED) ||
+             (o->mode == MD_TEST && o->st == ST_TESTED)))
+            (void)proof_cache_store(cdir, ckey, 1);
     }
 
     res = (ProofResult *)arena_alloc(pcx->ar, sizeof *res);

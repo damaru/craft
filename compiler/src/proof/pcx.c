@@ -42,6 +42,7 @@ void proof_opts_from(ProofOpts *o, const void *driver_opts) {
     o->core_path = opt->emit_core;
     o->judge = opt->judge;
     o->dump_core = opt->dump_core;
+    o->cache_dir = opt->proof_cache;
 }
 
 void proof_target_from(ProofTarget *pt, const struct TargetCfg *tcfg) {

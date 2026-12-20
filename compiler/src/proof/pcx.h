@@ -39,6 +39,7 @@ typedef struct ProofOpts {
     bool nobounds; /* --f-disable-boundscheck */
     const char *core_path;
     const char *judge_path;
+    const char *cache_dir; /* --proof-cache=DIR */
 } ProofOpts;
 
 typedef struct Fuel {

@@ -310,6 +310,23 @@ expect_rc "-I file shadows std/... (bare)" 0 "$SAFEC" check \
     --sci-dir "$TMP/stdimp/shadow/sci" -I "$TMP/stdimp/shadow" \
     "$TMP/stdimp/shadow/viainc.sc"
 
+# --- proof cache (--proof-cache) ---------------------------------------
+
+mkdir -p "$TMP/pcache/dir"
+cat >"$TMP/pcache/law.sc" <<'SC'
+fn id_u8(x: u8) -> u8 { return x; }
+law id_u8_refl(x: u8) -> eq(u8, id_u8(x), x) by proof;
+theorem add_zero_id(x: u8) -> eq(u8, x + 0, x) by test(all());
+fn main() -> i32 { return id_u8(0) as i32; }
+SC
+expect_rc "proof-cache cold run" 0 "$SAFEC" check \
+    --require=tested --proof-cache="$TMP/pcache/dir" "$TMP/pcache/law.sc"
+if ls "$TMP/pcache/dir"/*.pfc >/dev/null 2>&1; then ok; else
+    bad "proof-cache wrote .pfc entries" "no .pfc files in $TMP/pcache/dir"
+fi
+expect_rc "proof-cache warm run (hit)" 0 "$SAFEC" check \
+    --require=tested --proof-cache="$TMP/pcache/dir" "$TMP/pcache/law.sc"
+
 # --- summary -----------------------------------------------------------
 
 printf 'cli: %d passed, %d failed\n' "$pass" "$fail"
