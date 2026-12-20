@@ -29,7 +29,7 @@ static const HirDef *find_dyn_def(const HirUnit *u, Sym s) {
     return NULL;
 }
 
-static const Type *find_dyn_type(Tc *tc) {
+static const HirDef *find_dyn_decl(Tc *tc) {
     uint32_t i;
     Sym s;
     const HirDef *d = NULL;
@@ -44,6 +44,12 @@ static const Type *find_dyn_type(Tc *tc) {
         if (m)
             d = find_dyn_def(m->unit, s);
     }
+    return d;
+}
+
+static const Type *find_dyn_type(Tc *tc) {
+    const HirDef *d = find_dyn_decl(tc);
+
     if (d)
         return ty_adt(tc->tctx, d, NULL, 0, NULL, 0, NULL, 0);
     return ty_prim(tc->tctx, P_I64);
@@ -51,9 +57,13 @@ static const Type *find_dyn_type(Tc *tc) {
 
 static bool is_dyn_type(Tc *tc, const Type *t) {
     const Type *p = ty_prune(t);
-    const Type *dt = find_dyn_type(tc);
+    const HirDef *d = find_dyn_decl(tc);
+    const Type *dt;
 
-    if (!p || !dt)
+    if (!p || !d)
+        return false;
+    dt = find_dyn_type(tc);
+    if (!dt)
         return false;
     if (p == dt)
         return true;

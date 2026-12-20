@@ -81,6 +81,8 @@ static void emit_dyn_list(Emit *e, const SirCall *c, const char *dst) {
     if (dst && dst[0] && dt && is_dyn_type(e, dt)) {
         cw_include(e->cw, "string.h", true);
         em_printf(e, "    memcpy(&(%s), &sc_dl_%u, sizeof(sc_dyn));", dst, id);
+    } else if (dst && dst[0] && dt && em_is_int(dt)) {
+        em_printf(e, "    (%s) = (int64_t)(uintptr_t)sc_dlp_%u;", dst, id);
     } else if (dst && dst[0]) {
         em_printf(e, "    (void)(%s);", dst);
     }
@@ -122,6 +124,8 @@ static void emit_dyn_map(Emit *e, const SirCall *c, const char *dst) {
     if (dst && dst[0] && dt && is_dyn_type(e, dt)) {
         cw_include(e->cw, "string.h", true);
         em_printf(e, "    memcpy(&(%s), &sc_dm_%u, sizeof(sc_dyn));", dst, id);
+    } else if (dst && dst[0] && dt && em_is_int(dt)) {
+        em_printf(e, "    (%s) = (int64_t)(uintptr_t)sc_dmp_%u;", dst, id);
     } else if (dst && dst[0]) {
         em_printf(e, "    (void)(%s);", dst);
     }
