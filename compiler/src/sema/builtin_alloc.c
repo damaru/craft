@@ -139,6 +139,11 @@ const Type *builtin_alloc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
         v = ty_prune(check_val(tc, call, 0));
         if (!v || has_err(v))
             return ty_err(tt);
+        if (v->kind == TY_GC) {
+            call->ty = ty_err(tt);
+            return tc_err(tc, call->pos, E_012,
+                          "cannot 'free' a gc value");
+        }
         if (v->kind != TY_OWN)
             return fail(tc, call, name, "an own(T) pointer");
         return ty_prim(tt, P_VOID);

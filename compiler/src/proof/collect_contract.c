@@ -5,8 +5,28 @@
 #include <string.h>
 
 #include "from_hir.h"
+#include "codes.h"
 #include "ssa_mut.h"
 #include "syntax/ast.h"
+
+/* True if Core node `id` contains a CK_OLD node. */
+static bool has_old(Core *c, CId id) {
+    const CNode *nd;
+    uint32_t i;
+
+    if (!id)
+        return false;
+    nd = core_get(c, id);
+    if (!nd)
+        return false;
+    if (nd->k == CK_OLD)
+        return true;
+    for (i = 0; i < nd->n; i++) {
+        if (has_old(c, nd->kid[i]))
+            return true;
+    }
+    return false;
+}
 
 /* Strip CK_OLD wrappers to their inner expression (entry-state snapshot). */
 static CId strip_old(Core *c, CId id) {
@@ -123,8 +143,13 @@ void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
             const Node *cn = fn_ast->list2.v[j];
             if (!cn || cn->kind != NK_CONTRACT || cn->aux != CT_REQUIRES)
                 continue;
-            if (nreqs < 16)
-                req_buf[nreqs++] = proof_ast_expr(pcx, cn->a, FM_CONTRACT, &env);
+            if (nreqs < 16) {
+                CId rc = proof_ast_expr(pcx, cn->a, FM_CONTRACT, &env);
+                if (has_old(pcx->core, rc) && pcx->dg)
+                    diag_add(pcx->dg, SEV_ERROR, E_510, node_pos(cn),
+                             "old(...) is only allowed in ensures clauses");
+                req_buf[nreqs++] = rc;
+            }
         }
         if (nreqs > 0) {
             FnReq *fr = proof_cx_add_fn_req(pcx, d->name);
