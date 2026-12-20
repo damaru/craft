@@ -236,7 +236,7 @@ pub fn Command.stderr(self: ^Command, cfg: Stdio) -> void {
     self.err_mode = cfg;
 }
 
-// TODO(CB-014): spec/lib/process.md names this `Command.spawn`, but `spawn`
+// Named `Command.launch` per SI-104 (`spawn` is a reserved keyword).
 // is currently a reserved keyword (E113). Rename back once lexer/spec aligns.
 pub fn Command.launch(self: &Command) -> Result(Child, rw.IoErr) {
     var h: isize = -1;

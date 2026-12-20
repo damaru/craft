@@ -248,6 +248,17 @@ static const char *build_binop(Emit *e, const SirCall *c, uint32_t bo) {
     case BIN_LE: op = "<="; break;
     default: return NULL;
     }
+    if (!l || !r)
+        return NULL;
+    if (at && at->kind == TY_STR && bo == BIN_EQ) {
+        cw_include(e->cw, "string.h", true);
+        if (cw_once(e->cw, "sc_str_eq_h"))
+            cw_printf(e->cw, CW_HELPERS,
+                      "static inline bool sc_str_eq_h(sc_str a, sc_str b) {\n"
+                      "    return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, a.len) == 0);\n"
+                      "}\n");
+        return fmt_arena(e, "sc_str_eq_h(%s, %s)", l, r);
+    }
     if (at && at->kind == TY_PRIM) {
         IntKind ik = int_kind_of(at);
 
@@ -427,6 +438,19 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
         nra = (uint32_t)(sizeof rtargs / sizeof rtargs[0]);
     for (i = 0; i < nra; i++)
         rtargs[i] = mono_t(m ? m : e->mono, lv_call_targ(c, i));
+    if (nra == 0 && req->gen.nparams == 1 && lv_call_nargs(c) > 0) {
+        const SirOperand *a0 = lv_call_arg(c, 0);
+        const Type *rt = a0 ? mono_t(m ? m : e->mono, a0->ty) : NULL;
+
+        if (rt && (rt->kind == TY_REF || rt->kind == TY_MUT ||
+                   rt->kind == TY_OWN || rt->kind == TY_GC) &&
+            rt->elem)
+            rt = rt->elem;
+        if (rt) {
+            rtargs[0] = rt;
+            nra = 1;
+        }
+    }
     if (nra == 0 && req->gen.nparams) {
         /* fall back to the requirement parameters' pattern? Without type
            arguments the call cannot be resolved; leave a comment. */

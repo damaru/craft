@@ -91,7 +91,7 @@ pub struct HostObj {
 
 // ---- Constructors ----
 
-// TODO(CB-016): spec/lib/dyn.md names this `Dyn.null`, but `null` is a
+// Named `Dyn.nil` per SI-104 (`null` is a reserved keyword).
 // reserved keyword (E113). Rename back once lexer/spec aligns.
 pub fn Dyn.nil() -> Dyn {
     return Dyn { tag: TAG_NULL, payload: 0 };

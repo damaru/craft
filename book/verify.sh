@@ -82,11 +82,7 @@ for ex in all_examples:
             errors.append(f"{rel}: {msg}")
 
 # 4. Parse-check with safec --parse-only if binary is available
-# Known M4b parser limitation: comparison expressions inside `holds(...)` hypothesis parameter types.
-known_m4b_parse_xfail = {
-    "book/examples/ch-10/hypothesis.sc",
-    "book/examples/ch-10.1/05_absurd_and_hypotheses.sc",
-}
+known_m4b_parse_xfail = set()
 
 if safec.exists() and os.access(safec, os.X_OK):
     passed = 0

@@ -183,7 +183,7 @@ pub fn trace(target: str, msg: str) -> void { emit_default(Level.Trace, target, 
 pub fn debug(target: str, msg: str) -> void { emit_default(Level.Debug, target, msg); }
 pub fn info(target: str, msg: str) -> void  { emit_default(Level.Info, target, msg); }
 pub fn warn(target: str, msg: str) -> void  { emit_default(Level.Warn, target, msg); }
-// TODO(CB-015): spec/lib/log.md names this `log.error`, but `error` is a
+// Named `log.err` per SI-104 (`error` is a prelude name).
 // prelude name (E209). Rename back once module-qualified prelude shadowing
 // is permitted.
 pub fn err(target: str, msg: str) -> void   { emit_default(Level.Error, target, msg); }

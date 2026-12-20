@@ -227,6 +227,13 @@ int cmd_compile(Session *s) {
     so.json = o->json;
     so.incdirs = o->incdirs;
     so.nincdirs = (uint32_t)o->nincdirs;
+    so.cc = o->cc;
+    so.cflags = o->cc_flags;
+    so.ncflags = (uint32_t)o->ncc_flags;
+    so.defs = o->defs;
+    so.ndefs = (uint32_t)o->ndefs;
+    so.undefs = o->undefs;
+    so.nundefs = (uint32_t)o->nundefs;
     so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
     so.fuel = o->fuel;

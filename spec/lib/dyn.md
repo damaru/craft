@@ -104,7 +104,7 @@ All methods have receiver `self: Dyn` (by value; `Dyn` is `Copy`) unless a borro
 ### 6.1 Construction
 
 ```
-pub fn Dyn.null() -> Dyn;
+pub fn Dyn.nil() -> Dyn;   // named `nil` (not `null`, which is a reserved keyword per grammar.md)
 pub fn Dyn.from(T: type, x: T) -> Dyn where IntoDyn(T);
 pub fn Dyn.str_copy(s: str) -> Dyn;
 pub fn Dyn.float_text(text: str) -> Dyn;              // a Float from JSON number text, as json.parse converts it; used by json.lit (Q196)
@@ -115,7 +115,7 @@ pub fn Dyn.from_closure(f: gc(([]Dyn) -> Dyn)) -> Dyn;                 // (new) 
 pub unsafe fn Dyn.host(p: ptr(void), vt: ptr const HostVtable) -> Dyn; // (new) wraps a host object, §6.7
 ```
 
-`Dyn.from` is one generic function (no overloading, Q84); it performs no allocation for `bool`, `i64`, `f64`, `str(static)`. `str_copy` copies the bytes into a `DynStr` (allocates O(len)), because `Dyn` has no lifetime (`dyn.md` §2.3, Q56). Zero value: `Dyn.null()` equals the all-zero `Dyn`.
+`Dyn.from` is one generic function (no overloading, Q84); it performs no allocation for `bool`, `i64`, `f64`, `str(static)`. `str_copy` copies the bytes into a `DynStr` (allocates O(len)), because `Dyn` has no lifetime (`dyn.md` §2.3, Q56). Zero value: `Dyn.nil()` equals the all-zero `Dyn`.
 
 ### 6.2 Inspection and extraction
 

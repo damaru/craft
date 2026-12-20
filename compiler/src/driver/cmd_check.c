@@ -172,6 +172,13 @@ int cmd_check(Session *s) {
     so.json = s->opt->json;
     so.incdirs = s->opt->incdirs;
     so.nincdirs = (uint32_t)s->opt->nincdirs;
+    so.cc = s->opt->cc;
+    so.cflags = s->opt->cc_flags;
+    so.ncflags = (uint32_t)s->opt->ncc_flags;
+    so.defs = s->opt->defs;
+    so.ndefs = (uint32_t)s->opt->ndefs;
+    so.undefs = s->opt->undefs;
+    so.nundefs = (uint32_t)s->opt->nundefs;
     so.std_dir = (s->opt->std_dir && s->opt->std_dir[0]) ? s->opt->std_dir
                                                          : paths.std_dir;
     so.out_dir = s->opt->sci_dir;

@@ -21,7 +21,7 @@ Seeding from the operating system is split in two (see §Seeding): this module d
 use rand = include(std/rand.sc);
 ```
 
-Names are qualified: `rand.SplitMix64`, `rand.Pcg32`, `rand.Rng`, `rand.below_u64`, `rand.shuffle`, ...
+Names are qualified: `rand.SplitMix64`, `rand.Pcg32`, `rand.Rng`, `rand.below_u64`, `rand.shuffle_slice`, ...
 
 ## Types
 
@@ -99,7 +99,7 @@ pub fn next_f32(R: type, r: ^R) -> f32 where Rng(R)
 pub fn below_u64(R: type, r: ^R, n: u64) -> u64 where Rng(R) requires(n > 0)
 pub fn range_i64(R: type, r: ^R, lo: i64, hi: i64) -> i64 where Rng(R) requires(lo < hi)
 pub fn fill_bytes(R: type, r: ^R, buf: ^[]u8) where Rng(R)
-pub fn shuffle(R: type, T: type, r: ^R, s: ^[]T) where Rng(R)
+pub fn shuffle_slice(R: type, T: type, r: ^R, s: ^[]T) where Rng(R)
 pub fn choose(R: type, T: type, a: lifetime, r: ^R, s: slice(a, T)) -> Option(ref(a, T)) where Rng(R)
 ```
 
@@ -108,7 +108,7 @@ pub fn choose(R: type, T: type, a: lifetime, r: ^R, s: slice(a, T)) -> Option(re
 - `below_u64(n)`: an unbiased uniform integer in `[0, n)` by Lemire's multiply-and-reject method: `t = (0 - n) % n` (modulo 2^64: the rejection threshold `2^64 mod n`); loop: `x = next_u64(); (hi, lo) = the 128-bit product x * n; if lo >= t { return hi }` repeat. The 128-bit product is computed from 32-bit limbs (no `__int128`), so the result is identical on every target. Expected `< 2` draws; **traps** when `n == 0`.
 - `range_i64(lo, hi)`: `lo + (below_u64(hi - lo) as i64)` where `hi - lo` is computed in `u64` modulo 2^64 (correct for the full `i64` range); half-open, **traps** when `lo >= hi`.
 - `fill_bytes(buf)`: successive `next_u64()` words written as 8 little-endian bytes each; a last partial word contributes its low bytes. An empty `buf` draws nothing.
-- `shuffle(s)`: the Fisher-Yates shuffle from the end: for `i` from `s.len - 1` down to 1, `j = below_u64(i + 1) as usize` and `swap_at(s, i, j)` (via `std/slice`). Uniform over all permutations if the generator is. A slice of fewer than 2 elements draws nothing. No `Copy` is needed; move-only elements are permuted by swaps.
+- `shuffle_slice(s)` (named `shuffle_slice` because `shuffle` is reserved by Q204 for a future SIMD primitive): the Fisher-Yates shuffle from the end: for `i` from `s.len - 1` down to 1, `j = below_u64(i + 1) as usize` and `swap_at(s, i, j)` (via `std/slice`). Uniform over all permutations if the generator is. A slice of fewer than 2 elements draws nothing. No `Copy` is needed; move-only elements are permuted by swaps.
 - `choose(s)`: `None` for an empty `s`, else `Some(&s[below_u64(s.len)])` (one draw). Shared view of the element, lifetime `a`.
 
 Complexity: O(1) expected for scalar draws, O(n) for `fill_bytes` and `shuffle`.
@@ -146,7 +146,7 @@ fn main() -> i32 {
     var g = rand.SplitMix64.new(42);                  // reproducible
     const die = rand.below_u64(^g, 6) + 1;            // 1..6
     var deck: [5]u8 = [1, 2, 3, 4, 5];
-    rand.shuffle(^g, ^deck[..]);
+    rand.shuffle_slice(^g, ^deck[..]);
     const pick = rand.choose(^g, deck[..]);           // Option(ref(u8))
 
     var ent = os.OsEntropy{};                         // OS seeding (binding-backed)

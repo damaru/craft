@@ -586,6 +586,9 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
     r = hit_result(g, env, &hits[0], param);
     if (r) {
         autoborrow_param_recv(g, tc, e, &hits[0]);
+        if (e && e->kind == HX_CALL && e->a && !e->a->def &&
+            hits[0].op && hits[0].op->def)
+            e->a->def = (HirDef *)hits[0].op->def;
         return r;
     }
     gen_e512(g, e ? e->pos : (Pos){ 0, 0 }, env, recv, what);

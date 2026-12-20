@@ -2412,3 +2412,20 @@ Reading implemented:
   the M5 suites. `make -C compiler qcheck` and
   `make -C compiler qcheck STRICT=1 DUE=M5` both exit 0 (rows: 205 total,
   126 covered, 0 waived, 79 untested).
+
+
+## SI-104. Stdlib names conflicting with reserved keywords / prelude names (ISS-742, ISS-744, ISS-745, ISS-746)
+
+Status: decided 2026-12-20
+
+Spec: `spec/language.md` (Q204 reserved `shuffle`, prelude `error`), `spec/grammar.md` (reserved keywords `spawn`, `null`), `spec/lib/rand.md`, `spec/lib/process.md`, `spec/lib/log.md`, `spec/lib/dyn.md`.
+
+Reading implemented:
+
+The language grammar and prelude reservations take precedence over draft stdlib names so that `E113` and `E209` remain uniform everywhere:
+- `std/rand`: `shuffle_slice` (replaces `shuffle`, which is reserved by Q204 for a future SIMD primitive).
+- `std/process`: `Command.launch` (replaces `Command.spawn`, which conflicts with reserved keyword `spawn`).
+- `std/log`: `log.err` (replaces `log.error`, which conflicts with prelude name `error`).
+- `std/dyn`: `Dyn.nil` (replaces `Dyn.null`, which conflicts with reserved keyword `null`).
+
+All four `spec/lib/*.md` specs and `compiler/std/*.sc` modules are aligned to these names.

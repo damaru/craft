@@ -45,7 +45,10 @@ bool emit_term_switch(Emit *e, const SirTerm *t) {
     n = lv_term_switch_ncase(t);
     otherwise = lv_term_switch_otherwise(t);
     pos = lv_origin_pos(lv_term_origin(t));
-    cw_printf(e->cw, CW_FUNCS, "switch (%s) {\n", de ? de : "0");
+    if (dt && lv_ty_kind(dt) == TY_PRIM && lv_ty_prim(dt) == P_BOOL)
+        cw_printf(e->cw, CW_FUNCS, "switch ((int)(%s)) {\n", de ? de : "0");
+    else
+        cw_printf(e->cw, CW_FUNCS, "switch (%s) {\n", de ? de : "0");
     for (i = 0; i < n; i++) {
         const SirCase *c = lv_term_switch_case(t, i);
         const char *lit;

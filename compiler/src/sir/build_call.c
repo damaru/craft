@@ -69,6 +69,7 @@
 #include "sirbuild.h"
 #include "check/check.h"
 #include "sema/hir_core.h"
+#include "sema/reqs.h"
 #include "sema/tyops.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
@@ -712,6 +713,19 @@ static void lower_reqcall(CallState *cs, const HirExpr *call, SirPlace dest) {
                 break;
             }
         }
+        if (!opdef && cs->b && cs->b->cx && cs->b->cx->gen) {
+            ReqId rid = req_by_decl(cs->b->cx->gen, req);
+            const Req *r = rid ? req_get(cs->b->cx->gen, rid) : NULL;
+
+            if (r) {
+                for (i = 0; i < r->nops; i++) {
+                    if (r->ops[i].name == rc->op && r->ops[i].def) {
+                        opdef = (const HirDef *)r->ops[i].def;
+                        break;
+                    }
+                }
+            }
+        }
     }
     for (i = 0; i < rc->tyargs.n; i++) {
         const HirTy *ht = rc->tyargs.v[i];
@@ -905,6 +919,17 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
 
             if (first && first->kind != HX_TYPE)
                 start = 1;
+        }
+        if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
+            callee->a && callee->a->kind != HX_TYPE &&
+            !(callee->a->def && (callee->a->def->kind == DK_REQ ||
+                                 callee->a->def->kind == DK_MODULE))) {
+            SirOperand recv = eval_arg(cs, callee->a, allow_act);
+            if (cs->dead)
+                return;
+            if (recv.kind == SO_MOVE && recv.ty && recv.ty->kind == TY_MUT)
+                recv.flags |= SOF_REBORROW;
+            vec_push(&cs->args, recv);
         }
         for (i = 0; i < nlist; i++) {
             const HirExpr *arg = call->list.v[i];

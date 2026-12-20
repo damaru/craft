@@ -100,11 +100,17 @@ Use the `c_*` type whenever the C source names the C type, so the widths match;
 `i32` is only for C `int`.
 
 Integer literals are range-checked against the C99 minimum widths, not the
-host widths (`E313`): a literal in a `c_uint` context tops out at 65535,
-and literals above i32 max are rejected even with an `as` cast. Write large
-constants as a typed `u64`/`c_ulonglong` local with no cast suffix, or
-compose them from 16-bit chunks. Enum members are not in scope
-unqualified: write `E.A` in values and in `match` patterns alike (`E200`).
+host widths (`E313`): a literal in a `c_uint` context tops out at 65535.
+Enum members are not in scope unqualified: write `E.A` in values and in
+`match` patterns alike (`E200`).
+
+**Octal literals (silent difference from C):** Per spec §5 / Q35, a
+leading-zero integer literal in SafeC is **decimal**, not octal — octal uses
+the `0o` prefix. Copying a C octal literal verbatim silently changes its value
+(for example, C `053` is octal 43, whereas SafeC `053` is decimal 53). Always
+rewrite C octal literals as `0oNN` (e.g. `053` → `0o53`, `024` → `0o24`) or as
+their explicit decimal values, and record any non-obvious rewrite in a
+`// c-note:`.
 
 ## Declarations and statements
 

@@ -222,7 +222,7 @@ pub fn fill_bytes(R: type, r: ^R, buf: ^[]u8) -> void where Rng(R) {
     }
 }
 
-// TODO(SI-Q204): spec/lib/rand.md names this `shuffle`, which conflicts with
+// Named `shuffle_slice` per SI-104 (`shuffle` is reserved by Q204).
 // Q204's reserved primitive name `shuffle` (E209). Named `shuffle_slice` until resolved.
 pub fn shuffle_slice(R: type, T: type, r: ^R, s: ^[]T) -> void where Rng(R) {
     if s.len <= 1 { return; }

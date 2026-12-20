@@ -509,6 +509,11 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         }
     }
     cw_printf(w, CW_FUNCS, ";\n");
+    if ((lv_def_flags(d) & DF_MUTABLE) && cx->fn != NULL &&
+        !block_reads(lv_fn_body(cx->fn), d, false)) {
+        ind(cx);
+        cw_printf(w, CW_FUNCS, "(void)%s;\n", nm);
+    }
     if (arr_copy) {
         ind(cx);
         cw_printf(w, CW_FUNCS, "%s(%s, ", arr_box, nm);

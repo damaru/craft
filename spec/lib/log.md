@@ -94,7 +94,7 @@ pub fn format_json(r: ref(Record(_)), out: ^String);
 pub fn target(name: str(static)) -> Target;
 pub fn emit(level: Level, target: str, msg: str, fields: []Field(_)) -> void;
 pub fn emit_at(level: Level, target: str, msg: str, fields: []Field(_), at: Location) -> void;   // Location from std/meta (Q153)
-pub comptime fn error(msg: expr) -> stmt;   pub comptime fn warn(msg: expr) -> stmt;   pub comptime fn info(msg: expr) -> stmt;      // (new, Q153, Q167) front-ends, see below
+pub comptime fn err(msg: expr) -> stmt;     pub comptime fn warn(msg: expr) -> stmt;   pub comptime fn info(msg: expr) -> stmt;      // (new, Q153, Q167) `err` (not `error`, which is a prelude name)
 pub comptime fn debug(msg: expr) -> stmt;   pub comptime fn trace(msg: expr) -> stmt;
 pub comptime fn error_kv(msg: expr, fields: expr) -> stmt;          // likewise warn_kv, info_kv, debug_kv, trace_kv; `fields` is a []Field(_)
 pub fn Target.error(self: Target, msg: str) -> void;        // likewise warn, info, debug, trace

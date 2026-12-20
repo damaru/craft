@@ -41,6 +41,10 @@ const Node *p_type_arg(Parser *p) {
         return dyn_bound(p);
     if (p_peek(p)->kind == TK_IDENT && operator_next(p_peekn(p, 1)))
         return p_expr(p);
+    if (p_peek(p)->kind == TK_IDENT &&
+        p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_DOT &&
+        p_peekn(p, 2)->kind == TK_IDENT && operator_next(p_peekn(p, 3)))
+        return p_expr(p);
     if (p_type_start(p_peek(p)))
         return p_type(p);
 

@@ -83,7 +83,7 @@ pub fn Command.stderr(self: ^Command, s: Stdio);
 ### 6.2 Running
 
 ```
-pub fn Command.spawn(self: &Command) -> Child or IoErr;
+pub fn Command.launch(self: &Command) -> Child or IoErr;   // named `launch` (not `spawn`, which is a reserved keyword per grammar.md)
 pub fn Command.status(self: &Command) -> ExitStatus or IoErr;
 pub fn Command.output(self: &Command) -> Output or IoErr;
 ```
@@ -193,7 +193,7 @@ fn filter(input: []u8) -> Vec(u8) or IoErr {
     var c = process.Command.new("sort");
     c.stdin(process.Stdio.Piped);
     c.stdout(process.Stdio.Piped);
-    var child = c.spawn()?;
+    var child = c.launch()?;
     defer { child.kill_and_wait(); }                    // ties the child to this function, even when cancelled
     var sin = take(^child.stdin) or else { return Err(IoErr { kind: IoErrKind.Other, os: 0 }); };
     var sout = take(^child.stdout) or else { return Err(IoErr { kind: IoErrKind.Other, os: 0 }); };

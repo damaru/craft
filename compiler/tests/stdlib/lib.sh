@@ -97,10 +97,14 @@ std_case() {
     fi
     sc_tmp=$(sc_scratch "stdlib-$sc_name") || return 2
     sc_rc=0
+    sc_dir_flag=--build-dir
+    if [ "${STD_USE_OUT_DIR:-0}" = 1 ]; then
+        sc_dir_flag=--out-dir
+    fi
     # No -I: include(std/...) resolves against the toolchain std directory.
     # shellcheck disable=SC2086
     sc_cmd "$SC_TIMEOUT" "$sc_bin" build --sci-dir "$sc_tmp/sci" \
-        --build-dir "$sc_tmp/build" $sc_flags "$sc_fixture" -o "$sc_tmp/prog" \
+        "$sc_dir_flag" "$sc_tmp/build" $sc_flags "$sc_fixture" -o "$sc_tmp/prog" \
         >"$sc_tmp/build.out" 2>"$sc_tmp/build.err" || sc_rc=$?
     if [ "$sc_rc" -ne 0 ]; then
         printf 'FAIL %s: safec build exited %s: %s\n' "$sc_name" "$sc_rc" \

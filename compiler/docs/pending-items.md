@@ -1,19 +1,20 @@
 # SafeC Pending Items & Gap Register
 
-Date: 2026-12-19
-Baseline: `master` after Wave 1 (`ea2ecff`) + Wave 2 (`923b0aa`, `cccead7`, `aa10320`, `580c97e`) merges
+Date: 2026-12-20
+Baseline: `master` after Wave 1 (`ea2ecff`) + Wave 2 (`923b0aa`, `cccead7`, `aa10320`, `580c97e`) + Wave 3 merges
 Sources:
-- Issue tracker (`/home/damaru/.dhee/projects/safec-f78078e8af26/issues/index.json`: 66 open at start of Wave 1; **32+ fixed in Waves 1–2**, remaining carries/spec proposals listed below)
+- Issue tracker (`/home/damaru/.dhee/projects/safec-f78078e8af26/issues/index.json`: 66 open at start of Wave 1; **51 resolved across Waves 1–3**, remaining 15 low-priority carries/follow-ups listed below)
 - Normative specs (`spec/*.md`) and proposals (`spec/proposals/*.md`)
-- Live test matrix (`check_prelude.sh`, `make build rt-archives judge hdrcheck test-unit test-rt test-cli test-intrin qcheck`, `tests/build/run.sh`, `tests/run.sh -j 8`)
+- Live test matrix (`check_prelude.sh`, `book/verify.sh`, `make build rt-archives judge hdrcheck test-unit test-rt test-cli test-intrin qcheck`, `tests/build/run.sh`, `tests/run.sh -j 8`)
 
 ---
 
-## 1. Current Baseline (Post-Wave 1 & Wave 2)
+## 1. Current Baseline (Post-Wave 3)
 
 | Suite | Status | Notes |
 |---|---|---|
 | `check_prelude.sh` | **PASS** | Generated files fresh, `--parse-only` clean |
+| `book/verify.sh` | **PASS** | **41/41 examples pass, 0 xfail** (`holds(...)` param parsing fixed) |
 | `test-unit` | **PASS** | All C unit tests (ASan+UBSan+LSan clean) |
 | `test-rt` | **PASS** | Core, OS (POSIX/stdc), math, GC, thread (single/POSIX), dyn, json, testrun |
 | `test-cli` | **PASS** | 93 CLI + 18 build checks |
@@ -21,15 +22,16 @@ Sources:
 | `hdrcheck` | **PASS** | All compiler & runtime headers standalone |
 | `tests/scripts/test_codes_covered.sh` | **PASS** | 35/35 codes covered, **0 waived, 0 missing** |
 | `tests/build/run.sh` | **PASS** | **23/23** end-to-end build/link/lib/FFI/conc/dyn/test cases |
-| `tests/run.sh emit` | **PASS** | **33/33 (0 xfail)** — `ok_reqdispatch.sc` fixed! |
+| `tests/run.sh emit` | **PASS** | **36/36 (0 xfail)** — plus 18/18 GCC & Clang `-std=c99 -Wall -Wextra -pedantic -Werror -O2` audit (`ISS-590`) |
+| `tests/run.sh stdlib` | **PASS** | **9/9** — `ok_std_user_error_where` now builds & runs end-to-end (`ISS-703`) |
 | `tests/run.sh proof` / `conc` / `dyn` | **PASS** | 12/0, 6/0, 1/0 |
 | `tests/judge/{indep,diff_int}.sh` | **PASS** | 1,133 LOC standalone C99 judge; 12/12 3-way intops |
-| `tests/run.sh -j 8` (full conformance) | **1509 pass, 0 fail, 0 xfail** | `stdlib-check/ok_import_all` passed individually (10s) after `-j 8` contention timeout |
+| `tests/run.sh -j 8` (full conformance) | **1514 pass, 0 fail, 0 xfail** | Clean single-pass `-j 8` run |
 | `qcheck` | **166 / 205 Q-rows** | 39 untested (up from 138/205); 16/123 §15.2 codes lack `err_` tests (down from 24/123) |
 
 ---
 
-## 2. Completed in Waves 1 & 2
+## 2. Completed in Waves 1, 2 & 3
 
 - **Wave 1 (`8f803ef`, `10807f6`, `e106170`, `197e47c`, `a1ad55f`, `ea2ecff`):**
   - All 10 baseline conformance failures fixed (`dropck/ok_dropck_sci_dump`, `sci/ok_iface_private_alias`, `sci/ok_iface_all_decls`, 5 `generics/ok_*`, `methods/ok_str_result`, `scripts/test_exit_codes`).
@@ -48,13 +50,23 @@ Sources:
   - `ISS-714` (`const` char-cast array), `ISS-717` (`const` float agg/cast), `ISS-718` (`const` fn-ptr table CT check), `ISS-720` (symmetric `n + p`), `ISS-722` (label-before-`var`, nested `if` tail, `[0]T` dead branch).
   - `ISS-727` (spurious `E303` on `c_char` lit match), `ISS-730` (local `struct`/`union`/`enum`), `ISS-731` (`typeof(if ...)`), `ISS-735` (ptr-to-array double index), `ISS-736` (iterative parens/ptr chains to 10k+), `ISS-739` (O(N log N) AVL interval set for 50k+ match arms), `ISS-740` (O(1) hash-indexed scopes + geometric growth for 100k+ file-scope vars).
   - `M7-003` (`while` `decreases(e)` extraction), `ISS-655` (`NULL ((void*)0)` Q67), `ISS-729` (14 C99 decls + `<limits.h>` probe), closed all 3 `test_codes_covered.sh` waivers (`E203`, `E402`, `E613`), and raised `qcheck` to **166 / 205 Q-rows**.
+- **Wave 3 (one-at-a-time fixes on `master`):**
+  - Verified already resolved: `ISS-135` (0 xfails remain), `ISS-153` (`cmd_target_cfg` loads `--target`), `ISS-154` (`build_plan.c` transitive staleness + `test_drv_plan.c`).
+  - `ISS-726` (documented leading-zero decimal literal rule vs C octal in `ext-tests/TRANSLATION.md`).
+  - `ISS-725` (silenced `-Wunused-variable` on locals referenced only in `typeof(x)` in `lower/emit_stmt.c` + `emit/ok_sizeof_typeof_unused.sc`).
+  - `ISS-723` (parameter shadowing enclosing struct/enum/union/alias/req now reports `E201` in `sema/hir_build_fn.c` + `resolve/err_param_shadow_struct.sc`).
+  - `ISS-703` (`ok_std_user_error_where.sc` now builds and runs end-to-end via M6 monomorphiser: fixed `op_lookup.c` `DK_REQ_OP` attachment, `sir/build_call.c` receiver + `GenCtx` `DK_REQ_OP` lookup, `lower/reqcall.c` 1-arg receiver type inference, `lower/emit_unit.c` lifetime-only `body_generic` & satisfaction reachability, `sir/build_match.c` `RV_DISCR` `i32` scratch type, and `driver/lchk_coh.c` `(req ...)(args ...)` coherence key).
+  - `ISS-668` (`parse_targ.c` parses `a.b <op> c` expressions in `holds(...)` parameter types; `book/verify.sh` now 41/41, 0 xfail).
+  - `ISS-742`, `ISS-744`, `ISS-745`, `ISS-746` (resolved spec-vs-spec name collisions in `SI-104` and aligned `spec/lib/{rand,process,log,dyn}.md` + `compiler/std/*.sc` to `shuffle_slice`, `Command.launch`, `log.err`, `Dyn.nil`).
+  - `ISS-665` (wired `--cc`/`--cflag`/`-D`/`-U` into `SemaOpts` across all 6 driver commands + `cinclude/ok_define_flag/`), `ISS-666` (verified `meta.embed` runtime & unqualified `cinclude` typedefs working), `ISS-670` (runtime `str == literal` lowering via inline `sc_str_eq_h` + `emit/ok_str_eq_rt.sc`).
+  - `ISS-590` (fixed Clang `-Wswitch-bool` in `lower/emit_term.c`; 9 sample emitted-C files pass both GCC and Clang `-std=c99 -Wall -Wextra -pedantic -Werror -O2`).
 
 ---
 
 ## 3. Remaining Open Gaps (Historical Register Below)
 
 ### 3.1 Remaining Codegen / Runtime Depth Follow-ups
-- **M6 (`emit`):** `c70` GCC+Clang `-O2 -Werror` emitted-C audit (`ISS-590`); SIR `consts.c:const_static_decl` for non-scalar-`CtVal` consts like `const TBL: [2](() -> i32)`; owned/gc closure lowering (`own`/`gc`).
+- **M6 (`emit`):** SIR `consts.c:const_static_decl` for non-scalar-`CtVal` consts like `const TBL: [2](() -> i32)`; owned/gc closure lowering (`own`/`gc`); Q179 integer method table (`TABLE=live`, ~960 `intrin_tab.c` entries + `TY_PRIM` method lookup, `ISS-652`/`ISS-704` MD-4).
 - **M7 (`proof`):** Unblock `// BLOCKED` entries in `compiler/prelude/laws.sc` (`M2-satgen` + integer laws); `M7-002` full `DK_LAW` prop type-checking.
 - **M8 (`bindings`):** Optional `ISS-758` (C11 `<threads.h>` binding & upstream CORE-MATH transcendentals).
 - **M9 (`conc`):** Closure-capture thunk generation for `start`/`spawn` task bodies, `sc_select_arm` channel-arm dispatch, and `E318` constant atomic-ordering validation.

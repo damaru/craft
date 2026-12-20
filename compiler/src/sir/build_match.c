@@ -26,7 +26,9 @@
  * catch-all arm ends its unmatched path in TM_TRAP unreachable; the type
  * checker has already proved exhaustiveness, so that path is unreachable. */
 
+#include "check/check.h"
 #include "sirbuild.h"
+#include "sema/types.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
 #include "base/codes.h"
@@ -589,6 +591,10 @@ static SirTy mb_pick_scratch_ty(const Bld *b, const HirExpr *e) {
                 return d->as.en.underlying->ty;
         }
     }
+    /* If no scalar local/underlying type was found, use i32 so RV_DISCR
+       always gets an integer scalar rather than a tagged-union struct. */
+    if (b->cx && b->cx->tc)
+        return (SirTy)ty_prim(b->cx->tc, P_I32);
     /* Last resort: the scrutinee or first pattern type. */
     if (e->a && e->a->ty)
         return e->a->ty;
@@ -1178,6 +1184,8 @@ void bld_match(Bld *b, const struct HirExpr *e, SirPlace *dst) {
 
     if (need_scratch) {
         m.scratch_ty = mb_pick_scratch_ty(b, e);
+        if (!m.scratch_ty && b->cx && b->cx->tc)
+            m.scratch_ty = (SirTy)ty_prim(b->cx->tc, P_I32);
         if (!m.scratch_ty)
             m.scratch_ty = m.scrut_ty;
         m.scratch = bld_temp(b, m.scratch_ty, e);

@@ -133,9 +133,9 @@ static bool def_external(const Emit *e, const HirDef *d) {
 }
 
 static bool body_generic(const HirDef *d, const SirBody *b) {
+    if (d)
+        return lv_fn_needs_mono(d);
     if (b && (lv_body_flags(b) & BODY_GENERIC))
-        return true;
-    if (d && lv_fn_needs_mono(d))
         return true;
     return false;
 }
@@ -313,6 +313,16 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
         else if (lv_def_flags(u->def) & (DF_PUB | DF_EXPORT_C | DF_HIDDEN))
             u->root = true;
         u->reach = u->root;
+    }
+    if (e && e->gen) {
+        for (SatId sid = 1; ; sid++) {
+            const Sat *sat = sat_get(e->gen, sid);
+
+            if (!sat)
+                break;
+            for (uint32_t bi = 0; bi < sat->nbinds; bi++)
+                mark_def_reach((const HirDef *)sat->binds[bi].fn, ents, n, &changed);
+        }
     }
     while (changed) {
         changed = false;

@@ -66,7 +66,7 @@ static void collect_sats(const SexpNode *n, Arena *a, const char *unit,
 
         sb_init(&sb);
         sexp_write(&sb, c);
-        if (c->next && c->kind != SEXP_LIST) {
+        if (c->next && (c->kind != SEXP_LIST || sexp_is_atom(sexp_head(c), "req"))) {
             sb_putc(&sb, ' ');
             sexp_write(&sb, c->next);
         }

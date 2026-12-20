@@ -120,6 +120,33 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                  * compile-time-only types; `ct_rest_cat` reads the written
                  * name for the category. */
                 pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
+                /* ISS-723: a parameter that shadows an enclosing declaration
+                   (e.g. a struct of the same name) must diagnose E201 rather
+                   than letting type lookups in the body hit the parameter and
+                   fail with E308 ("not a type"). */
+                if (p->name && !(d->flags & DF_FOREIGN) &&
+                    !(sc->unit && sc->unit->provided)) {
+                    HirDef *same = scope_member(fn_scope, p->name);
+                    HirDef *outer = NULL;
+
+                    for (HirScope *q = fn_scope->parent; q && !outer; q = q->parent)
+                        outer = scope_member(q, p->name);
+                    if (same && same->hyg == pd->hyg &&
+                        same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
+                        sema_diag(s, SEV_ERROR, 201, node_pos(p), 0,
+                                  "'%s' is already declared here",
+                                  intern_str(s->in, p->name, NULL));
+                    } else if (outer && outer->hyg == pd->hyg &&
+                               (outer->kind == DK_STRUCT ||
+                                outer->kind == DK_ENUM ||
+                                outer->kind == DK_UNION ||
+                                outer->kind == DK_ALIAS ||
+                                outer->kind == DK_REQ)) {
+                        sema_diag(s, SEV_ERROR, 201, node_pos(p), 0,
+                                  "'%s' shadows an enclosing declaration",
+                                  intern_str(s->in, p->name, NULL));
+                    }
+                }
             }
             scope_declare(fn_scope, pd);
             d->as.fn.params.v[d->as.fn.params.n++] = pd;
