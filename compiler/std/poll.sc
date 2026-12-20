@@ -3,7 +3,8 @@
 // Spec:         spec/proposals/concurrency-io-readiness-and-deadlines.md
 //               spec/lib/poll.md
 // Bindings:     sc_poll_wait (`runtime/include/safec_poll.h`)
-// Revisit for:  cancellation wake-up integration with task wake object (M9).
+// Cancellation: posix sc_poll_wait uses the task wake object (M9); cancellation
+// returns -SC_E_CANCELLED (-18), mapped to PollErrKind.Cancelled.
 //
 // REVISIT-M7-RULES: none (OS readiness wait; no contracts/proofs).
 // ============================================================================
@@ -145,6 +146,9 @@ pub fn Poller.wait(self: ^Poller, out: ^[]PollEvent, timeout_ms: Option(u64)) ->
     while ci < self.count {
         self.fds[ci].revents = local_fds[ci].revents;
         ci = ci + 1;
+    }
+    if rc == -18 {
+        return Err(PollErr { kind: PollErrKind.Cancelled, os: rc });
     }
     if rc < 0 {
         return Err(PollErr { kind: PollErrKind.Other, os: rc });

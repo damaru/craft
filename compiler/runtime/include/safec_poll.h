@@ -18,7 +18,9 @@ typedef struct sc_poll_fd {
 } sc_poll_fd;
 
 /* Returns the number of descriptors with events, 0 on timeout, or < 0.
-   timeout_ms == UINT64_MAX means no deadline. */
+   timeout_ms == UINT64_MAX means no deadline. Cancellation returns
+   -SC_E_CANCELLED (-18) when the thread binding provides a wake object or
+   cancellation slices. */
 int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms);
 
 #endif

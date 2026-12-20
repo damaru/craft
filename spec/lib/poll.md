@@ -23,14 +23,14 @@ The flat `wait(fds, timeout_ms)` surface predates `Poller` and is preserved:
 it maps one `PollFd` array directly to `sc_poll_wait` and returns the count of
 ready descriptors (`0` on timeout, `< 0` on error).
 
-**Cancellation.** `Poller.wait` is specified by the proposal as a cancellation
-point: a task blocked in it wakes with `Cancelled` when its scope deadline or
-cancel fires. The native `sc_poll_wait` helper does not yet carry a task wake
-object; it honours only the timeout. This limitation is documented here and in
-`std/poll.sc`. The error type has a `Cancelled` variant so a future wake-object
-integration can report it without changing the public signature. Until then a
-scope cancellation is observed at the next `checkpoint()`/return after the
-bounded wait completes; pass a finite timeout in timed scopes.
+**Cancellation.** `Poller.wait` is a cancellation point: a task blocked in it
+wakes with `Cancelled` when its scope deadline or cancel fires. On the POSIX
+binding, `sc_poll_wait` waits on the descriptors plus the task wake object and
+registers the cancel hook, returning `-SC_E_CANCELLED` (`-18`) when woken by
+cancellation; `Poller.wait` maps that status to `PollErrKind.Cancelled`. The
+`stdc` profile falls back to `poll_interval_ms` slices checking
+`sc_task_cancelled()` between them (the same fallback used when no wake object
+can be allocated). The flat `wait` surface returns the negative status directly.
 
 ## Import
 
@@ -113,7 +113,9 @@ in `runtime/include/safec_poll.h` and implemented natively in
 `runtime/safec_poll.c` over POSIX `poll(2)` (or an equivalent platform wait).
 `SC_POLL_*` bits match `POLL_*`. `timeout_ms == UINT64_MAX` maps to an infinite
 wait; otherwise the value is clamped to `INT_MAX`. `nfds == 0` is a portable
-sleep.
+sleep. On the POSIX archive the call goes through the task wake object
+(`sc_wake_poll`) with the timeout capped by `sc_task_budget_ms()`; it returns
+`-SC_E_CANCELLED` on cancellation and `-SC_E_TIMEDOUT` is mapped to `0`.
 
 ## Example
 

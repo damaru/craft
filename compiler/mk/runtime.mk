@@ -65,8 +65,8 @@ $(call sc_rt_archive,trap,$(RT_TRAP_SRC),)
 $(call sc_rt_archive,platform,$(RT_PLATFORM_SRC),)
 $(call sc_rt_archive,mem,$(RT_MEM_SRC),$(RT_MEM_FLAGS))
 $(call sc_rt_archive,thread_single,$(RT_THREAD_SINGLE_SRC),-Iruntime/thread/single)
-$(call sc_rt_archive,os_posix,$(RT_OS_POSIX_SRC),-D_DEFAULT_SOURCE -Iruntime/os/posix -Iruntime/thread/single)
-$(call sc_rt_archive,os_stdc,$(RT_OS_STDC_SRC),-Iruntime/os/stdc -Iruntime/thread/single)
+$(call sc_rt_archive,os_posix,$(RT_OS_POSIX_SRC),-D_DEFAULT_SOURCE -DSC_POLL_WAKE=1 -Iruntime/os/posix -Iruntime/thread/single)
+$(call sc_rt_archive,os_stdc,$(RT_OS_STDC_SRC),-DSC_POLL_FALLBACK=1 -Iruntime/os/stdc -Iruntime/thread/single)
 
 ifneq ($(strip $(RT_TRAP_SRC)),)
 ALL_TARGETS += $(RT_B)/libsc_trap.a

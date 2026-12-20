@@ -117,11 +117,10 @@ static int wake_poll_core(struct sc_wake *w, struct pollfd *fds, size_t n,
         has_slice = has_deadline;
         if (has_deadline) {
             now = wake_now_ms();
-            if (now >= deadline_ms) {
-                result = -SC_E_TIMEDOUT;
-                break;
-            }
-            slice = deadline_ms - now;
+            if (now >= deadline_ms)
+                slice = 0;             /* poll once at the deadline */
+            else
+                slice = deadline_ms - now;
         } else {
             slice = 0;
         }

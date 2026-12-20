@@ -243,10 +243,10 @@ or a negative error. `timeout_ms` is milliseconds; `UINT64_MAX` means no
 deadline. The native implementation maps the entries to the platform wait
 (`poll(2)` on POSIX) and is linked into `libsafec.a`; it is not gated by a
 capability macro in this version, so a hosted target may use `std/poll` without
-an extra target option. The full `sc_poll_t` wake-object backend described in
-`spec/proposals/concurrency-io-readiness-and-deadlines.md` is the follow-up
-that makes `Poller.wait` wake on task cancellation; until then `Poller.wait`
-honours its timeout only (`spec/lib/poll.md`).
+an extra target option. On POSIX it uses the task wake object (`sc_wake_poll`)
+and cancel hook so `Poller.wait` wakes on task cancellation, returning
+`-SC_E_CANCELLED`; the `stdc` profile polls in `poll_interval_ms` slices
+checking `sc_task_cancelled()` (`spec/lib/poll.md`).
 
 
 ## 4. GC binding (`spec/language.md` §11.4, Q148, Q158)

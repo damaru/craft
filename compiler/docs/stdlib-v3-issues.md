@@ -962,9 +962,15 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   key only for built-in array/slice/str/pointer indexing; a user type with
   `satisfy Index(T, K, V)` takes a key of type `K` (so `Dyn[idx]` for
   `Index(Dyn, Dyn, Dyn)` checks and lowers). Covered by `ok_std_dyn_literals`.
+- **`std/poll` cancellation wake-up.** `sc_poll_wait` now uses the task wake
+  object (`sc_wake_poll`) with the cancel hook on the POSIX archive (and
+  `poll_interval_ms` cancellation slices on the `stdc` profile), returning
+  `-SC_E_CANCELLED`; `std/poll.Poller.wait` maps that to
+  `PollErrKind.Cancelled`. Added `tests/runtime/test_posix_poll.c` covering
+  timeout, readiness, and wake cancellation.
 - **Still open:** element drop loops in `Vec` (a `drop(ptr[i])` is E002
   because SafeC forbids moving out of a dereference; needs a by-place drop
   primitive or compiler-generated glue), general dynamic method/operator
-  lowering and dynamic integer-key boxing, `std/poll`
-  cancellation wake-up (M9), `std/io` C stdio objects, `--emit=legacy`
-  monomorphization, and `std/derive`/`std/induct` (M7).
+  lowering and dynamic integer-key boxing, `std/io` C stdio objects,
+  `--emit=legacy` monomorphization, `Task.join` result lowering and opaque
+  `Task` handle storage, and `std/derive`/`std/induct` (M7).
