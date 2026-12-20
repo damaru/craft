@@ -41,19 +41,39 @@ cat >"$TMP/expect" <<'EOF'
 84
 EOF
 
+cat >"$TMP/print.sc" <<'EOF'
+extern "C" {
+    fn print_i32(x: i32);
+}
+
+comptime fn print(x: token) -> stmt {
+    return quote {
+        unsafe { print_i32($x); }
+    };
+}
+
+fn main() -> i32 {
+    const a: i32 = 42;
+    print(a);
+    print(7);
+    print(a * 2);
+    return 0;
+}
+EOF
+
 cc -std=c11 -c "$TMP/host.c" -o "$TMP/host.o"
 
 # Without --ld-flag the foreign function is undefined: the build must fail and
 # must say so, rather than producing a binary that cannot link.
 if "$SAFEC" build --emit=legacy --build-dir "$TMP/need" \
-    "$REPO/spec/examples/print.sc" -o "$TMP/need/print" 2>"$TMP/err" >/dev/null; then
+    "$TMP/print.sc" -o "$TMP/need/print" 2>"$TMP/err" >/dev/null; then
     bad "build without --ld-flag should fail (print_i32 is undefined)"
 else
     pass "build without --ld-flag fails"
 fi
 
 if "$SAFEC" build --emit=legacy --build-dir "$TMP/b" \
-    --ld-flag "$TMP/host.o" "$REPO/spec/examples/print.sc" -o "$TMP/print" \
+    --ld-flag "$TMP/host.o" "$TMP/print.sc" -o "$TMP/print" \
     >"$TMP/out" 2>"$TMP/builderr"; then
     pass "build exits 0"
 else

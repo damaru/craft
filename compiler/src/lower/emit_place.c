@@ -237,6 +237,12 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
     if (src && src->kind == TY_PTR)
         len_expr = NULL;                  /* raw pointer: unsized, no check */
     if (key == SIR_NONE || !e->body || key >= lv_body_nlocals(e->body)) {
+        if (src && src->kind == TY_ARRAY && src->len) {
+            uint64_t k = 0;
+
+            if (lv_ty_len_val(src, &k) && (uint64_t)idx < k)
+                return em_fmt(e, "((size_t)%" PRIu32 "u)", idx);
+        }
         if (len_expr && bounds_on(e)) {
             const char *fn = chelp_index(e->cw, IK_USIZE);
             unsigned line = 1, col = 1;

@@ -14,7 +14,7 @@ mkdir -p "$TMP/sci"
 
 rc=0
 sc_cmd "$SC_TIMEOUT" "$SAFEC" --check --sci-dir "$TMP/sci" \
-    -I "$SC_ROOT/tests/generics/map_stubs" "$REPO/spec/examples/map.sc" \
+    "$REPO/examples/map/map.sc" \
     >"$TMP/out" 2>"$TMP/err" || rc=$?
 if [ "$rc" -ne 0 ] || [ -s "$TMP/err" ]; then
     printf 'ok_map_check: safec --check map.sc exited %s\n' "$rc" >&2
