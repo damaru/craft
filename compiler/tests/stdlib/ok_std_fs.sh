@@ -1,7 +1,5 @@
 #!/bin/sh
-# Runtime test for std/fs: TempDir, File I/O, copy through rw.write_all,
-# metadata, permissions, links and list_dir.  The only external blocker still
-# allowed to SKIP is the sibling-owned fmt.sc lowering gap.
+# Runtime test for std/fs: builds in isolated sci/out dirs and asserts the exact result.
 set -u
 . "$(dirname "$0")/lib.sh"
 FIX="$(dirname "$0")/fixtures/ok_std_fs.sc"
@@ -10,16 +8,8 @@ sc_trap_rm "$SCRATCH"
 out=$("$(sc_safec)" build --sci-dir "$SCRATCH/sci" --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
-    case "$out" in
-        *"cannot lower fmt.sc"*)
-            printf 'SKIP ok_std_fs: sibling-owned fmt.sc lowering blocker\n'
-            exit 0
-            ;;
-        *)
-            printf 'FAIL ok_std_fs: build failed:\n%s\n' "$out" >&2
-            exit 1
-            ;;
-    esac
+    printf 'FAIL ok_std_fs: build failed:\n%s\n' "$out" >&2
+    exit 1
 fi
 "$SCRATCH/prog" >"$SCRATCH/run.out" 2>"$SCRATCH/run.err"
 prc=$?

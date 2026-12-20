@@ -43,5 +43,6 @@ const char *cty_vtable_name(Cw *w, const Type *t);
 const char *cty_dyn_vtable_var(Cw *w, const Type *t, const Type *payload);
 const char *cty_dyn_thunk_name(Cw *w, const Type *t, const Type *payload,
                                uint32_t opi);
+const char *cty_dyn_drop_thunk_name(Cw *w, const Type *t, const Type *payload);
 
 #endif

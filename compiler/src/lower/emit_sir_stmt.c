@@ -499,14 +499,8 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
         if (t && t->kind == TY_STR)
             (void)em_type_name(e, t);
         lit = cstr_bytes(w, p ? p : (const uint8_t *)"", n);
-        {
-            char tmp[128];
-            int m = snprintf(tmp, sizeof tmp,
-                             "((sc_str){ (const uint8_t *)%s, (size_t)%zu })",
-                             lit, n);
-
-            buf = dup_arena(e, tmp, m > 0 ? (size_t)m : 0);
-        }
+        buf = em_fmt(e, "((sc_str){ (const uint8_t *)%s, (size_t)%zu })",
+                     lit, n);
         return buf ? buf : "0";
     }
     case CV_ENUM:
@@ -515,12 +509,9 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
         return "0";
     default: {
         const char *ts = emitx_type(e, t);
-        char tmp[256];
 
-        if (ts && ts[0]) {
-            snprintf(tmp, sizeof tmp, "((%s){0})", ts);
-            return dup_arena(e, tmp, strlen(tmp));
-        }
+        if (ts && ts[0])
+            return em_fmt(e, "((%s){0})", ts);
         return "0";
     }
     }

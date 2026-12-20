@@ -66,5 +66,30 @@ fn main() -> i32 {
         }
     }
     unsafe { io.printf("iter sum=%d count=%d\n", sum, count); }
+
+    // Consuming iteration: Vec.into_iter transfers the buffer to VecIntoIter,
+    // so the Vec's own drop must not free it; breaking drops the iterator.
+    var cv: vec.Vec(i32) = vec.Vec(i32).new();
+    var k: i32 = 0;
+    while k < 5 {
+        cv.push(k);
+        k = k + 1;
+    }
+    var csum: i32 = 0;
+    for x in cv {
+        csum = csum + x;
+    }
+    unsafe { io.printf("consume sum=%d\n", csum); }
+
+    var bv: vec.Vec(i32) = vec.Vec(i32).new();
+    bv.push(3);
+    bv.push(4);
+    bv.push(5);
+    var bsum: i32 = 0;
+    for x in bv {
+        bsum = bsum + x;
+        if x == 4 { break; }
+    }
+    unsafe { io.printf("consume break=%d\n", bsum); }
     return 0;
 }

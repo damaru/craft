@@ -1136,6 +1136,17 @@ const char *cty_dyn_thunk_name(Cw *w, const Type *t, const Type *payload,
                  (unsigned)opi);
 }
 
+/* Drop thunk of one (requirement, payload) vtable (generics.md §5). */
+const char *cty_dyn_drop_thunk_name(Cw *w, const Type *t, const Type *payload) {
+    const char *base, *pc;
+
+    if (!w || !t)
+        return NULL;
+    base = cty_dyn_req_base(w, t);
+    pc = payload ? cty_type_code(w, payload) : "void";
+    return s_fmt(w, "sc_dynth_%s_%s_drop", base, pc ? pc : "void");
+}
+
 /* ---- new declarator machinery ---- */
 
 static Decl cty_decl_of(Cw *w, const Type *t, bool complete);

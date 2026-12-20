@@ -140,6 +140,82 @@ void emit_printf(Emit *e, const char *fmt, ...) {
     cw_printf(e->cw, CW_FUNCS, "%s%s\n", pad, buf);
 }
 
+/* Emit a call to the user Drop(T) satisfaction bound function for `ty` on
+   the C place `place` (an address for the mutable receiver).  Returns true
+   when a satisfaction was found and the call emitted. */
+static bool emit_drop_sat(Emit *e, const Type *ty, const char *place) {
+    ReqId rid;
+
+    if (!e || !e->gen || !ty || !place)
+        return false;
+    rid = req_known(e->gen, PR_DROP);
+    if (!rid)
+        return false;
+    {
+        const Env *env = e->fn ? env_of(e->gen, e->fn) : gen_env(e->gen);
+        Resolution res;
+        const Sat *sat;
+        const Req *req;
+        const HirDef *bound = NULL;
+        int opi;
+        uint32_t i;
+
+        if (!env)
+            env = gen_env(e->gen);
+        res = req_resolve(e->gen, env, rid, &ty, 1, RM_STRICT);
+        if (res.kind != RES_FOUND || !res.sat)
+            return false;
+        sat = res.sat;
+        req = req_get(e->gen, rid);
+        opi = req && req->nops ? 0 : -1;
+        for (i = 0; i < sat->nbinds; i++) {
+            if (opi < 0 || (int)sat->binds[i].op == opi) {
+                bound = (const HirDef *)sat->binds[i].fn;
+                break;
+            }
+        }
+        if (!bound)
+            return false;
+        {
+            const char *cname = NULL;
+
+            if (e->mono && lv_fn_needs_mono(bound)) {
+                const Type *sta[16];
+                uint32_t nsta = 0;
+
+                for (i = 0; i < sat->gen.nparams && nsta < 16; i++) {
+                    const TyArg *ta;
+
+                    if (sat->gen.params[i].kind != GP_TYPE)
+                        continue;
+                    ta = subst_get(&res.sb, sat->def, i);
+                    if (!ta && sat->gen.owner && sat->gen.owner != sat->def)
+                        ta = subst_get(&res.sb, sat->gen.owner, i);
+                    if (ta && ta->k == TA_TYPE && ta->ty)
+                        sta[nsta++] = ta->ty;
+                    else {
+                        nsta = 0;
+                        break;
+                    }
+                }
+                {
+                    const Inst *in = mono_request(e->mono, bound, sta, nsta, NULL, 0);
+
+                    cname = in ? name_inst(e, in) : name_def(e, bound);
+                }
+            } else {
+                cname = name_def(e, bound);
+            }
+            if (!cname || !cname[0])
+                return false;
+            (void)emit_import_proto(e, bound);
+            sumry_note_call(e, cname);
+            cw_printf(e->cw, CW_FUNCS, "%s(&(%s));\n", cname, place);
+            return true;
+        }
+    }
+}
+
 void emit_drop(Emit *e, Type *t, const char *place) {
     const Type *ty = t;
 
@@ -166,70 +242,31 @@ void emit_drop(Emit *e, Type *t, const char *place) {
                   place, place, place, place);
         return;
     }
+    if (ty && ty->kind == TY_DYN && (uint8_t)(ty->aux & 3u) == (uint8_t)DYN_OWN) {
+        em_printf(e,
+                  "if ((%s).vt && (%s).vt->drop) { (%s).vt->drop((%s).data); }",
+                  place, place, place, place);
+        return;
+    }
+    if (ty && ty->kind == TY_OWN && ty->elem) {
+        /* `own(T)` releases the pointee (its user Drop, if any) and then the
+           heap shell allocated by box/box_zeroed. */
+        const Type *elem = ty->elem;
+        char *pointee = em_fmt(e, "(*%s)", place);
+
+        if (e->mono)
+            elem = mono_ty(e->mono, elem);
+        if (elem && elem->kind == TY_ADT)
+            (void)emit_drop_sat(e, elem, pointee);
+        cw_include(e->cw, "stdlib.h", true);
+        em_printf(e, "free((void *)(%s));", place);
+        return;
+    }
     /* Resolve user Drop(T) satisfaction (Q77 / §9.8) and call its bound
        function with a mutable borrow of the place. */
-    if (e->gen && ty && ty->kind == TY_ADT) {
-        ReqId rid = req_known(e->gen, PR_DROP);
-
-        if (rid) {
-            const Env *env = e->fn ? env_of(e->gen, e->fn) : gen_env(e->gen);
-            Resolution res;
-
-            if (!env)
-                env = gen_env(e->gen);
-            res = req_resolve(e->gen, env, rid, &ty, 1, RM_STRICT);
-            if (res.kind == RES_FOUND && res.sat) {
-                const Sat *sat = res.sat;
-                const Req *req = req_get(e->gen, rid);
-                const HirDef *bound = NULL;
-                int opi = req && req->nops ? 0 : -1;
-                uint32_t i;
-
-                for (i = 0; i < sat->nbinds; i++) {
-                    if (opi < 0 || (int)sat->binds[i].op == opi) {
-                        bound = (const HirDef *)sat->binds[i].fn;
-                        break;
-                    }
-                }
-                if (bound) {
-                    const char *cname = NULL;
-
-                    if (e->mono && lv_fn_needs_mono(bound)) {
-                        const Type *sta[16];
-                        uint32_t nsta = 0;
-
-                        for (i = 0; i < sat->gen.nparams && nsta < 16; i++) {
-                            const TyArg *ta;
-
-                            if (sat->gen.params[i].kind != GP_TYPE)
-                                continue;
-                            ta = subst_get(&res.sb, sat->def, i);
-                            if (!ta && sat->gen.owner && sat->gen.owner != sat->def)
-                                ta = subst_get(&res.sb, sat->gen.owner, i);
-                            if (ta && ta->k == TA_TYPE && ta->ty)
-                                sta[nsta++] = ta->ty;
-                            else {
-                                nsta = 0;
-                                break;
-                            }
-                        }
-                        {
-                            const Inst *in = mono_request(e->mono, bound, sta, nsta, NULL, 0);
-
-                            cname = in ? name_inst(e, in) : name_def(e, bound);
-                        }
-                    } else {
-                        cname = name_def(e, bound);
-                    }
-                    if (cname && cname[0]) {
-                        (void)emit_import_proto(e, bound);
-                        sumry_note_call(e, cname);
-                        cw_printf(e->cw, CW_FUNCS, "%s(&(%s));\n", cname, place);
-                        return;
-                    }
-                }
-            }
-        }
+    if (ty && ty->kind == TY_ADT) {
+        if (emit_drop_sat(e, ty, place))
+            return;
     }
     /* The remaining drop glue bodies are supplied by M6c2's glue emitter. */
     cw_printf(e->cw, CW_FUNCS, "(void)0; /* drop */\n");

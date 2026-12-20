@@ -615,17 +615,6 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         }
     }
 
-    /* M10: a dynamic hook may own this receiver before any static rule runs. */
-    if (tc->dyn && tc->dyn->method) {
-        const Type *d = tc->dyn->method(tc->dyn->self, tc, e, rt, callee->name);
-
-        if (d) {
-            type_args(tc, e);
-            callee->ty = ty_err(tc->tctx);
-            return e->ty = d;
-        }
-    }
-
     /* Requirement 42: an abstract receiver resolves through the param route,
        which reports PU_METHOD and yields the adopted type (or NULL to fall
        through to the ordinary lookup). */
@@ -668,6 +657,18 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
         if (!pt || pt->kind == TY_VAR || pt->kind == TY_PARAM)
             return NULL;
+        /* M10: a dynamic method call on a Dyn receiver with no static Dyn
+           method falls back to runtime dispatch (dyn.md §3 rule 3). */
+        if (tc->dyn && tc->dyn->method) {
+            const Type *d = tc->dyn->method(tc->dyn->self, tc, e, rt,
+                                            callee->name);
+
+            if (d) {
+                type_args(tc, e);
+                callee->ty = ty_err(tc->tctx);
+                return e->ty = d;
+            }
+        }
         if (raw_ptr_of(rt)) {
             /* ISS-216 (language.md §7.2): a raw pointer does not
                auto-dereference for a method call, and the diagnostic names

@@ -1,61 +1,84 @@
 # SafeC Standard Library Status (`compiler/std/`)
 
-Tracks the implementation and verification status of all **38** modules defined in `spec/stdlib.md` and `spec/lib/`.
+Tracks the implementation and verification status of the runtime units in
+`compiler/std/` and their relationship to `spec/stdlib.md` / `spec/lib/`.
 
-> [!WARNING]
-> All `checked-draft` modules below were authored during the M6 stdlib prototype pass and verified with **`safec check` only** (parse, resolve, typecheck, trait/coherence check, SIR lowering, and M5 borrowck). They are **NOT yet runtime-tested** and carry a `STATUS: EARLY DRAFT` header plus `REVISIT-M7-RULES` / `// TODO(M7-RULES):` annotations for the M7 rules/proofs pass and M8/M9/M10 runtime verification.
+> [!NOTE]
+> The 38 runtime units below are all directly `safec check`-clean and pass the
+> `tests/stdlib/` script suite (isolated `--sci-dir` / `--out-dir` builds,
+> hard assertions). The `STATUS: EARLY DRAFT` / `REVISIT-M7-RULES` headers are
+> retained pending the M7 rules/proofs pass. `std/induct` and `std/derive`
+> from `spec/stdlib.md` §5 are compile-time/proof modules and are still absent
+> (blocked on M7).
 
-## Module Status Matrix (38 Total: 36 Green, 2 Blocked on M7)
+## Module Status Matrix (38 runtime units)
 
-| # | Module | File | Tier | Status | Notes / Known Issues |
-|---|---|---|---|---|---|
-| 1 | `std/error` | `compiler/std/error.sc` | T1 | `shipped-v1` | Green (`safec check` + runtime tests) |
-| 2 | `std/encoding` | `compiler/std/encoding.sc` | T1 | `shipped-v1` | Green (`safec check` + 4 runtime tests; CB-008 fixed) |
-| 3 | `std/meta` | `compiler/std/meta.sc` | T1 | `shipped-v1` | Compiler-provided; green via importer + runtime tests |
-| 4 | `std/target` | `compiler/std/target.sc` | T1 | `shipped-v1` | Compiler-provided; green via importer |
-| 5 | `std/assert` | `compiler/std/assert.sc` | T1 | `checked-draft` | Updated with `assert_eq`/`assert_ne`; green (`safec check` + 4 runtime tests) |
-| 6 | `std/mem` | `compiler/std/mem.sc` | T1 | `checked-draft` | Green |
-| 7 | `std/rw` | `compiler/std/rw.sc` | T1 | `checked-draft` | Green |
-| 8 | `std/fmt` | `compiler/std/fmt.sc` | T1 | `checked-draft` | Manual 2-ptr fat pointer workaround for `dyn_mut` (CB-004); green |
-| 9 | `std/utf8` | `compiler/std/utf8.sc` | T1 | `checked-draft` | Green |
-| 10 | `std/cell` | `compiler/std/cell.sc` | T1 | `checked-draft` | Green |
-| 11 | `std/slice` | `compiler/std/slice.sc` | T1 | `checked-draft` | Green |
-| 12 | `std/hash` | `compiler/std/hash.sc` | T1 | `checked-draft` | `where Eq(T)` on `Hash` restored (CB-011 fixed); green |
-| 13 | `std/num` | `compiler/std/num.sc` | T1 | `checked-draft` | Green |
-| 14 | `std/rand` | `compiler/std/rand.sc` | T1 | `checked-draft` | `shuffle` named `shuffle_slice` pending Q204 conflict (CB-010); green |
-| 15 | `std/vec` | `compiler/std/vec.sc` | T2 | `checked-draft` | Green |
-| 16 | `std/str` | `compiler/std/str.sc` | T2 | `checked-draft` | Green |
-| 17 | `std/map` | `compiler/std/map.sc` | T2 | `checked-draft` | Green |
-| 18 | `std/arena` | `compiler/std/arena.sc` | T2 | `checked-draft` | Green |
-| 19 | `std/errobj` | `compiler/std/errobj.sc` | T2 | `checked-draft` | Green |
-| 20 | `std/path` | `compiler/std/path.sc` | T2 | `checked-draft` | Green |
-| 21 | `std/atomic` | `compiler/std/atomic.sc` | T2 | `checked-draft` | Green |
-| 22 | `std/rc` | `compiler/std/rc.sc` | T2 | `checked-draft` | Green |
-| 23 | `std/sync` | `compiler/std/sync.sc` | T3 | `checked-draft` | Binding-backed (`sc_mutex_*`, `sc_condvar_*`, `sc_rwlock_*`); green |
-| 24 | `std/setjmp` | `compiler/std/setjmp.sc` | T1 | `checked-draft` | Compiler-provided; green via importer |
-| 25 | `std/math` | `compiler/std/math.sc` | T1/T3 | `checked-draft` | Binding-backed (`sc_math_*`); green |
-| 26 | `std/time` | `compiler/std/time.sc` | T1/T3 | `checked-draft` | Binding-backed (`sc_time_*`); green |
-| 27 | `std/io` | `compiler/std/io.sc` | T3 | `checked-draft` | Binding-backed (`sc_stdio_*`, `sc_fs_*`), CB-013 workaround; green |
-| 28 | `std/os` | `compiler/std/os.sc` | T3 | `checked-draft` | Binding-backed (`sc_os_*`, `sc_env_*`, `sc_sig_*`); green |
-| 29 | `std/fs` | `compiler/std/fs.sc` | T3 | `checked-draft` | Binding-backed (`sc_fs_*`); green |
-| 30 | `std/process` | `compiler/std/process.sc` | T3 | `checked-draft` | `Command.spawn` named `Command.launch` pending CB-014; green |
-| 31 | `std/net` | `compiler/std/net.sc` | T3 | `checked-draft` | Binding-backed (`sc_net_*`); green |
-| 32 | `std/cli` | `compiler/std/cli.sc` | T2/T3 | `checked-draft` | Pure `Cmd.parse` + binding-backed `parse_or_exit`; green |
-| 33 | `std/log` | `compiler/std/log.sc` | T2/T3 | `checked-draft` | `log.error` named `log.err` pending CB-015; green |
-| 34 | `std/test` | `compiler/std/test.sc` | T3 | `checked-draft` | Recoverable test harness; green |
-| 35 | `std/dyn` | `compiler/std/dyn.sc` | T4 | `checked-draft` | `Dyn.null` named `Dyn.nil` pending CB-016; green |
-| 36 | `std/json` | `compiler/std/json.sc` | T4 | `checked-draft` | Recursive-descent parser + serializer; green |
-| 37 | `std/induct` | *(not yet created)* | T1 | `blocked-M7` | Blocked on M7 proof engine (`theorem` / `by proof`) |
-| 38 | `std/derive` | *(not yet created)* | T1 | `blocked-M7` | Blocked on M7 generated Q178 proofs + multi-item `-> decl` quote macros |
+Tiers and binding-backed status are defined by `spec/stdlib.md`; there is no
+Tier 3 (Q171). "check + runtime" means a direct `tests/stdlib` fixture builds
+and executes the module's public surface; "check + indirect runtime" means the
+module is exercised through other modules' fixtures.
+
+| # | Module | File | Status | Notes / Runtime coverage |
+|---|---|---|---|---|
+| 1 | `std/error` | `compiler/std/error.sc` | check + runtime | `ok_std_error`, `ok_std_user_error` |
+| 2 | `std/encoding` | `compiler/std/encoding.sc` | check + runtime | `ok_std_encoding_{hex,base64,percent,int}` |
+| 3 | `std/meta` | `compiler/std/meta.sc` | check + runtime | `ok_std_meta`, `ok_std_meta_macro`; compiler-provided types |
+| 4 | `std/target` | `compiler/std/target.sc` | check + runtime | `ok_std_target`; compiler-provided |
+| 5 | `std/assert` | `compiler/std/assert.sc` | check + runtime | `ok_std_assert*` |
+| 6 | `std/mem` | `compiler/std/mem.sc` | check + runtime | `ok_std_mem` |
+| 7 | `std/rw` | `compiler/std/rw.sc` | check + indirect runtime | exercised through `io`, `fmt`, `fs`, `process` |
+| 8 | `std/fmt` | `compiler/std/fmt.sc` | check + runtime | `ok_std_fmt`; SIR lowering + trait objects |
+| 9 | `std/utf8` | `compiler/std/utf8.sc` | check + runtime | `ok_std_utf8` |
+| 10 | `std/cell` | `compiler/std/cell.sc` | check + indirect runtime | used by `std/dyn`/`std/json` |
+| 11 | `std/slice` | `compiler/std/slice.sc` | check + indirect runtime | used through `str`/`fmt`/`io` |
+| 12 | `std/hash` | `compiler/std/hash.sc` | check + runtime | `ok_std_hash_vectors`, `ok_std_core_modules`; generic `log_of` still blocked |
+| 13 | `std/num` | `compiler/std/num.sc` | check + runtime | `ok_std_num_p2` |
+| 14 | `std/rand` | `compiler/std/rand.sc` | check + runtime | `ok_std_core_modules` |
+| 15 | `std/vec` | `compiler/std/vec.sc` | check + runtime | `ok_std_vec` (value/index/iter/consuming iteration) |
+| 16 | `std/str` | `compiler/std/str.sc` | check + indirect runtime | exercised through `fmt`, `json`, `io` |
+| 17 | `std/map` | `compiler/std/map.sc` | check + indirect runtime | exercised through `cli`/`log`/containers |
+| 18 | `std/arena` | `compiler/std/arena.sc` | check + runtime | `ok_std_arena` |
+| 19 | `std/errobj` | `compiler/std/errobj.sc` | check + runtime | `ok_std_errobj` |
+| 20 | `std/path` | `compiler/std/path.sc` | check + runtime | `ok_std_path` |
+| 21 | `std/atomic` | `compiler/std/atomic.sc` | check + indirect runtime | used by `sync`/`rc` |
+| 22 | `std/rc` | `compiler/std/rc.sc` | check (`safec check`) | no direct runtime fixture yet |
+| 23 | `std/sync` | `compiler/std/sync.sc` | check + runtime | `ok_std_sync`; binding-backed (`sc_mutex_*`, `sc_cond_*`, `sc_rwlock_*`, `sc_chan_*`) |
+| 24 | `std/setjmp` | `compiler/std/setjmp.sc` | check (`safec check`) | compiler-provided intrinsic; needs target `c_setjmp` |
+| 25 | `std/math` | `compiler/std/math.sc` | check + runtime | `ok_std_math`, `ok_std_math_p2`; binding-backed (`sc_math_*`) |
+| 26 | `std/time` | `compiler/std/time.sc` | check + runtime | `ok_std_time`; binding-backed (`sc_time_*`, `c_time`) |
+| 27 | `std/io` | `compiler/std/io.sc` | check + runtime | `ok_std_io`; binding-backed (`sc_stdio_*`/`sc_fs_*`) |
+| 28 | `std/os` | `compiler/std/os.sc` | check + runtime | `ok_std_os`; binding-backed (`sc_os_*`, `sc_env_*`, `sc_sig_*`) |
+| 29 | `std/fs` | `compiler/std/fs.sc` | check + runtime | `ok_std_fs`; binding-backed (`sc_fs_*`) |
+| 30 | `std/process` | `compiler/std/process.sc` | check + runtime | `ok_std_process`; binding-backed (`sc_proc_*`) |
+| 31 | `std/net` | `compiler/std/net.sc` | check + runtime | `ok_std_net` (address surface); binding-backed (`sc_net_*`) |
+| 32 | `std/cli` | `compiler/std/cli.sc` | check + runtime | `ok_std_cli` |
+| 33 | `std/log` | `compiler/std/log.sc` | check + runtime | `ok_std_log` |
+| 34 | `std/test` | `compiler/std/test.sc` | check + runtime | `ok_std_test` |
+| 35 | `std/dyn` | `compiler/std/dyn.sc` | check + runtime | `ok_std_dyn`; includes host vtable dispatch |
+| 36 | `std/json` | `compiler/std/json.sc` | check + runtime | `ok_std_json` |
+| 37 | `std/poll` | `compiler/std/poll.sc` | check + runtime | `ok_std_poll`, `ok_std_poll_poller`; `Poller` timeout/modify/deregister/readiness |
+| 38 | `std/proof` | `compiler/std/proof.sc` | check + runtime | `ok_std_proof` |
+
+### Not yet present (spec catalogue, compile-time/proof modules)
+
+| Module | Status | Reason |
+|---|---|---|
+| `std/induct` | blocked-M7 | proof engine (`theorem` / `by proof`) |
+| `std/derive` | blocked-M7 | generated Q178 proofs + multi-item `-> decl` quote macros |
 
 ## Verification Commands
 
-- Check all 36 modules + early-draft/M7-RULES banners:
+- Direct `safec check` of all 38 units + header conventions:
   ```sh
   sh compiler/tests/stdlib-check/check_all.sh
   ```
-- Multi-module cross-import smoke test (all 36 green modules imported together):
+- Multi-module cross-import smoke test (all 38 units):
   ```sh
   compiler/build/safec check compiler/tests/stdlib-check/ok_import_all.sc
   ```
-- Compiler bugs & workarounds discovered during this pass: see `compiler/docs/stdlib-v2-compiler-bugs.md`.
+- Runtime script suite (isolated sci/out dirs, exact stdout/exit checks):
+  ```sh
+  sh compiler/tests/run.sh -j 4 stdlib
+  ```
+
+Known remaining gaps are tracked in `compiler/docs/stdlib-v3-issues.md`.

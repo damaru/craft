@@ -230,8 +230,30 @@ pub fn VecIter(a: lifetime, T: type).next(self: ^VecIter(a, T)) -> Option(ref(a,
     self.pos = self.pos + 1;
     unsafe { return Some(&self.v.data[idx]); }
 }
-pub fn Vec(T: type).into_iter(self: Vec(T)) -> VecIntoIter(T) {
-    return VecIntoIter { data: self.data, len_v: self.len_v, cap_v: self.cap_v, pos: 0 };
+pub fn Vec(T: type).into_iter(var self: Vec(T)) -> VecIntoIter(T) {
+    const data: ptr T = self.data;
+    const len_v: usize = self.len_v;
+    const cap_v: usize = self.cap_v;
+    self.data = null;
+    self.len_v = 0;
+    self.cap_v = 0;
+    return VecIntoIter { data: data, len_v: len_v, cap_v: cap_v, pos: 0 };
+}
+
+pub fn vec_into_iter_drop(T: type, self: mut(VecIntoIter(T))) -> void {
+    unsafe {
+        if self.data != null {
+            sc_rt_free(self.data as ptr void);
+            self.data = null;
+        }
+    }
+    self.len_v = 0;
+    self.cap_v = 0;
+    self.pos = 0;
+}
+
+satisfy(T: type) Drop(VecIntoIter(T)) {
+    const drop = vec_into_iter_drop;
 }
 
 pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) where Copy(T) {

@@ -1,27 +1,15 @@
 #!/bin/sh
-# Runtime test for std/log P2 API surface.  Built in out-dir mode; when a known
-# compiler lowering blocker is hit the probe records it and skips instead of
-# masking it as a failure.
+# Runtime test for std/log: builds in isolated sci/out dirs and asserts the exact result.
 set -u
 . "$(dirname "$0")/lib.sh"
 FIX="$(dirname "$0")/fixtures/ok_std_log.sc"
 SCRATCH=$(sc_scratch ok_std_log)
 sc_trap_rm "$SCRATCH"
-out=$("$(sc_safec)" build --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
+out=$("$(sc_safec)" build --sci-dir "$SCRATCH/sci" --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
-    case "$out" in
-        *E600-slice*|*E406*|*"cannot lower"*|*"is not lowered yet"*|*std/map.sc*E300*)
-            first=$(printf '%s\n' "$out" | grep -m1 -E 'E600-slice|E406|E300|not lowered|cannot lower' | head -n 1)
-            [ -n "$first" ] || first="compiler lowering"
-            printf 'SKIP ok_std_log: %.120s\n' "$first"
-            exit 0
-            ;;
-        *)
-            printf 'FAIL ok_std_log: build failed:\n%s\n' "$out" >&2
-            exit 1
-            ;;
-    esac
+    printf 'FAIL ok_std_log: build failed:\n%s\n' "$out" >&2
+    exit 1
 fi
 "$SCRATCH/prog" >"$SCRATCH/run.out" 2>"$SCRATCH/run.err"
 prc=$?

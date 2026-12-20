@@ -244,6 +244,76 @@ static uint32_t sat_targs(const Resolution *res, const Sat *sat,
     return n;
 }
 
+/* Drop thunk of a trait-object vtable: run the payload's Drop satisfaction
+   if it has one, then free the boxed payload allocation (generics.md §5). */
+static bool emit_drop_thunk(Emit *e, const Type *dyn, const Type *payload) {
+    GenCtx *g = emit_gen(e);
+    const char *tname, *pct;
+    char *key;
+    const char *dname = NULL;
+    ReqId drid;
+    Sb body;
+
+    if (!e || !e->cw || !g || !dyn || !payload)
+        return false;
+    tname = cty_dyn_drop_thunk_name(e->cw, dyn, payload);
+    pct = em_type_name(e, payload);
+    if (!tname || !pct)
+        return vfail(e, "E600-slice: cannot name trait-object drop thunk");
+    key = em_fmt(e, "dynth:%s", tname);
+    if (!cw_once(e->cw, key))
+        return true;
+    drid = req_known(g, PR_DROP);
+    if (drid) {
+        const Env *env = e->fn ? env_of(g, e->fn) : gen_env(g);
+        Resolution dres;
+
+        if (!env)
+            env = gen_env(g);
+        dres = req_resolve(g, env, drid, &payload, 1, RM_STRICT);
+        if (dres.kind == RES_FOUND && dres.sat) {
+            const Sat *dsat = dres.sat;
+            const Req *dreq = req_get(g, drid);
+            const HirDef *bound = NULL;
+            int opi = dreq && dreq->nops ? 0 : -1;
+            uint32_t i;
+
+            for (i = 0; i < dsat->nbinds; i++) {
+                if (opi < 0 || (int)dsat->binds[i].op == opi) {
+                    bound = canon((const HirDef *)dsat->binds[i].fn);
+                    break;
+                }
+            }
+            if (bound) {
+                ensure_typed(e, bound);
+                if (e->mono && lv_fn_needs_mono(bound)) {
+                    const Type *sta[16];
+                    uint32_t nsta = sat_targs(&dres, dsat, sta, 16);
+                    const Inst *in = mono_request(e->mono, bound, sta, nsta,
+                                                  NULL, 0);
+
+                    dname = in ? name_inst(e, in) : name_def(e, bound);
+                } else {
+                    if (bound->unit != e->hu && (bound->flags & DF_PUB))
+                        (void)emit_pub_import_proto(e, bound);
+                    dname = name_def(e, bound);
+                }
+            }
+        }
+    }
+    cw_printf(e->cw, CW_PROTOS, "static void %s(void *self);\n", tname);
+    sb_init(&body);
+    sb_printf(&body, "static void %s(void *self)\n{\n", tname);
+    sb_puts(&body, "    if (self == 0) return;\n");
+    if (dname && *dname)
+        sb_printf(&body, "    %s((%s *)self);\n", dname, pct);
+    cw_include(e->cw, "stdlib.h", true);
+    sb_puts(&body, "    free(self);\n}\n");
+    (void)dyn_queue(e, e->cw, sb_str(&body));
+    sb_free(&body);
+    return true;
+}
+
 static bool emit_thunk(Emit *e, const Type *dyn, const Type *payload,
                        const Req *req, const Resolution *res, const Sat *sat,
                        uint32_t opi) {
@@ -343,6 +413,8 @@ static bool ensure_vtable(Emit *e, const Type *dyn, const Type *payload,
     for (i = 0; i < req->nops; i++)
         if (!emit_thunk(e, dyn, payload, req, &res, sat, i))
             return false;
+    if (!emit_drop_thunk(e, dyn, payload))
+        return false;
     var = cty_dyn_vtable_var(e->cw, dyn, payload);
     vt = cty_vtable_name(e->cw, dyn);
     if (!var || !vt)
@@ -358,8 +430,11 @@ static bool ensure_vtable(Emit *e, const Type *dyn, const Type *payload,
 
             sb_printf(&b, " %s,", tn ? tn : "0");
         }
-        if (req->nops == 0)
-            sb_puts(&b, " 0");
+        {
+            const char *dtn = cty_dyn_drop_thunk_name(e->cw, dyn, payload);
+
+            sb_printf(&b, " %s", dtn ? dtn : "0");
+        }
         sb_puts(&b, " };\n");
         cw_printf(e->cw, CW_DATA, "%s", sb_str(&b));
         sb_free(&b);

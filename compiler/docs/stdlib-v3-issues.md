@@ -902,3 +902,39 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
 `generics` 111/111, `dyn` 4/4, `dynobj` 18/18, `tests/cli/build.sh` 19/19 and
 `tests/cli/run.sh` 96/96. Wave-2 branch pre-rebase also passed full conformance
 (1563/1563).
+
+---
+
+## Status after wave-3 cleanup (2026-12-20)
+
+- **Runtime probes are hard assertions.** `tests/stdlib/ok_std_{cli,errobj,fs,io,json,log,net,process,test}.sh`
+  now build in isolated `--sci-dir` / `--out-dir` directories and fail on any
+  build error (no `SKIP` branches).  This also avoids stale ignored
+  `compiler/std/*.sci` artifacts and the root `build/` directory.  `tests/run.sh stdlib`
+  is **38/38**.
+- **`VecIntoIter` ownership fixed.** `Vec.into_iter` now moves the fields out
+  of its by-value `self` (nulling them before the Vec's own drop runs), and
+  `VecIntoIter(T)` satisfies `Drop` (frees the buffer).  `ok_std_vec` covers
+  both exhausted and `break`-dropped consuming iteration (`consume sum`, `consume break`).
+  Element drop loops for non-`Copy`/Drop elements remain unimplemented in
+  `vec_drop`/`vec_into_iter_drop`.
+- **`own(T)` and `dyn_own` drop glue.** `emit_drop` now releases `own(T)`
+  (payload `Drop` + `free`) and `dyn_own(R)` (vtable `drop` slot).  Trait-object
+  vtables now carry a drop thunk (`lower/vtable.c`) that runs the payload's
+  `Drop` satisfaction, if any, and frees the boxed allocation.  New runtime
+  test `tests/emit/ok_dyn_own_drop.sc` checks scope drop and consuming
+  `self: own(T)` operation behavior.
+- **Dynamic `Dyn` method resolution.** A dynamic file's `d.m(args)` now
+  resolves a real static `Dyn` method first (e.g. `as_i64`, `as_str`, `get`)
+  and only falls back to the dynamic hook when no such method exists.
+  `examples/json_rpc/json_rpc.sc` now passes `safec check` and builds.
+- **Long string literal overflow fixed.** `const_expr` in
+  `lower/emit_sir_stmt.c` copied `snprintf`'s would-be length out of a
+  fixed 128-byte stack buffer; it now uses arena formatting.  The default
+  aggregate literal branch uses the same safe helper.
+- **Still open:** `std/hash.log_of` generic `Hash.hash` requirement call still
+  fails SIR lowering (`hash_with` and `write_u64` now build); element drop
+  loops; dynamic method/index/operator *lowering* for receivers that are not
+  static `Dyn` methods; `std/poll` cancellation wake-up (M9); `std/io`
+  standard-stream C stdio objects; `--emit=legacy` monomorphization;
+  `std/derive`/`std/induct` (M7).
