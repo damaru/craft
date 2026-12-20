@@ -20,13 +20,13 @@ use text = include(std/str.sc);
 use vec = include(std/vec.sc);
 
 extern "C" {
-    fn sc_stdio_read(fd: c_int, dst: ptr u8, len: usize, out_n: ptr usize) -> c_int;
-    fn sc_stdio_write(fd: c_int, src: ptr const u8, len: usize, out_n: ptr usize) -> c_int;
-    fn sc_stdio_flush(fd: c_int) -> c_int;
-    fn sc_fs_open(path: ptr const u8, path_len: usize, flags: c_int, out_fd: ptr c_int) -> c_int;
-    fn sc_fs_close(fd: c_int) -> c_int;
-    fn sc_fs_read(fd: c_int, dst: ptr u8, len: usize, out_n: ptr usize) -> c_int;
-    fn sc_fs_write(fd: c_int, src: ptr const u8, len: usize, out_n: ptr usize) -> c_int;
+    fn sc_stdio_lock() -> void;
+    fn sc_stdio_unlock() -> void;
+    fn sc_fs_open(p: ptr const u8, n: usize, flags: u32, mode: u32, out_h: ptr isize) -> c_int;
+    fn sc_fs_close(h: isize) -> c_int;
+    fn sc_fs_read(h: isize, buf: ptr u8, n: usize, got: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_write(h: isize, buf: ptr const u8, n: usize, sent: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_sync(h: isize, data_only: c_int) -> c_int;
 }
 
 // ---- Standard streams ----
@@ -43,7 +43,7 @@ pub fn Stdin.read(self: ^Stdin, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     const ncap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_stdio_read(self.fd, raw_ptr(buf), ncap, ^n as ptr usize);
+        const rc: c_int = sc_fs_read(self.fd as isize, raw_ptr(buf), ncap, ^n as ptr usize, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -54,17 +54,16 @@ satisfy rw.Reader(Stdin) { const read = Stdin.read; }
 pub fn Stdout.write(self: ^Stdout, buf: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_stdio_write(self.fd, raw_ptr(buf), buf.len, ^n as ptr usize);
+        const rc: c_int = sc_fs_write(self.fd as isize, raw_ptr(buf), buf.len, ^n as ptr usize, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
 }
 
 pub fn Stdout.flush(self: ^Stdout) -> Result(void, rw.IoErr) {
-    unsafe {
-        const rc: c_int = sc_stdio_flush(self.fd);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-    }
+    /* Writes go straight to the descriptor through sc_fs_write, so there is
+       no user-space buffer to flush. */
+    const _ = self;
     return Ok();
 }
 
@@ -76,17 +75,14 @@ satisfy rw.Writer(Stdout) {
 pub fn Stderr.write(self: ^Stderr, buf: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_stdio_write(self.fd, raw_ptr(buf), buf.len, ^n as ptr usize);
+        const rc: c_int = sc_fs_write(self.fd as isize, raw_ptr(buf), buf.len, ^n as ptr usize, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
 }
 
 pub fn Stderr.flush(self: ^Stderr) -> Result(void, rw.IoErr) {
-    unsafe {
-        const rc: c_int = sc_stdio_flush(self.fd);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-    }
+    const _ = self;
     return Ok();
 }
 
@@ -183,9 +179,9 @@ satisfy(W: type) rw.Writer(BufWriter(W)) where rw.Writer(W) {
 // ---- Convenience file helpers ----
 
 pub fn read_file_bytes(path: str) -> Result(vec.Vec(u8), rw.IoErr) {
-    var fd: c_int = -1;
+    var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 0, ^fd as ptr c_int);
+        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 1, 0, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     var out: vec.Vec(u8) = vec.Vec.new();
@@ -193,7 +189,7 @@ pub fn read_file_bytes(path: str) -> Result(vec.Vec(u8), rw.IoErr) {
     while true {
         var n: usize = 0;
         unsafe {
-            const rc: c_int = sc_fs_read(fd, raw_ptr(chunk), 4096, ^n as ptr usize);
+            const rc: c_int = sc_fs_read(fd, raw_ptr(chunk), 4096, ^n as ptr usize, 0);
             if rc != 0 {
                 const _ = sc_fs_close(fd);
                 return Err(rw.IoErr.from_status(rc, 0));
@@ -214,9 +210,9 @@ pub fn read_file(path: str) -> Result(text.String, rw.IoErr) {
 }
 
 pub fn write_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
-    var fd: c_int = -1;
+    var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 1, ^fd as ptr c_int);
+        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 26, 420, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     var off: usize = 0;
@@ -224,7 +220,7 @@ pub fn write_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
         var n: usize = 0;
         const sub: []u8 = data[off..data.len];
         unsafe {
-            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize);
+            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize, 0);
             if rc != 0 {
                 const _ = sc_fs_close(fd);
                 return Err(rw.IoErr.from_status(rc, 0));
@@ -237,9 +233,9 @@ pub fn write_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
 }
 
 pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
-    var fd: c_int = -1;
+    var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 2, ^fd as ptr c_int);
+        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 22, 420, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     var off: usize = 0;
@@ -247,7 +243,7 @@ pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
         var n: usize = 0;
         const sub: []u8 = data[off..data.len];
         unsafe {
-            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize);
+            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize, 0);
             if rc != 0 {
                 const _ = sc_fs_close(fd);
                 return Err(rw.IoErr.from_status(rc, 0));

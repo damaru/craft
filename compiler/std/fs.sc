@@ -15,24 +15,21 @@ use text = include(std/str.sc);
 use path = include(std/path.sc);
 
 extern "C" {
-    fn sc_fs_open(p: ptr u8, len: usize, flags: u32, mode: u32, out_fd: ptr isize) -> c_int;
-    fn sc_fs_close(fd: isize) -> c_int;
-    fn sc_fs_read(fd: isize, buf: ptr u8, cap: usize, out_n: ptr usize) -> c_int;
-    fn sc_fs_write(fd: isize, buf: ptr u8, len: usize, out_n: ptr usize) -> c_int;
-    fn sc_fs_flush(fd: isize) -> c_int;
-    fn sc_fs_seek(fd: isize, whence: c_int, offset: i64, out_pos: ptr u64) -> c_int;
-    fn sc_fs_stat(p: ptr u8, len: usize, follow: c_int,
-                  out_len: ptr u64, out_kind: ptr u32, out_mode: ptr u32,
-                  out_mtime: ptr i64) -> c_int;
-    fn sc_fs_mkdir(p: ptr u8, len: usize, mode: u32) -> c_int;
-    fn sc_fs_remove_file(p: ptr u8, len: usize) -> c_int;
-    fn sc_fs_remove_dir(p: ptr u8, len: usize) -> c_int;
-    fn sc_fs_rename(a: ptr u8, alen: usize, b: ptr u8, blen: usize) -> c_int;
-    fn sc_fs_canonicalize(p: ptr u8, len: usize, buf: ptr u8, cap: usize, out_len: ptr usize) -> c_int;
-    fn sc_fs_dir_open(p: ptr u8, len: usize, out_h: ptr ptr void) -> c_int;
-    fn sc_fs_dir_next(h: ptr void, buf: ptr u8, cap: usize, out_len: ptr usize,
-                      out_kind: ptr u32, out_done: ptr c_int) -> c_int;
-    fn sc_fs_dir_close(h: ptr void) -> void;
+    fn sc_fs_open(p: ptr const u8, n: usize, flags: u32, mode: u32, out_h: ptr isize) -> c_int;
+    fn sc_fs_close(h: isize) -> c_int;
+    fn sc_fs_read(h: isize, buf: ptr u8, n: usize, got: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_write(h: isize, buf: ptr const u8, n: usize, sent: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_sync(h: isize, data_only: c_int) -> c_int;
+    fn sc_fs_seek(h: isize, whence: c_int, off: i64, pos: ptr u64) -> c_int;
+    fn sc_fs_stat(p: ptr const u8, n: usize, follow: c_int, out: ptr ScStat) -> c_int;
+    fn sc_fs_mkdir(p: ptr const u8, n: usize, mode: u32) -> c_int;
+    fn sc_fs_remove_file(p: ptr const u8, n: usize) -> c_int;
+    fn sc_fs_remove_dir(p: ptr const u8, n: usize) -> c_int;
+    fn sc_fs_rename(a: ptr const u8, alen: usize, b: ptr const u8, blen: usize) -> c_int;
+    fn sc_fs_realpath(p: ptr const u8, n: usize, buf: ptr u8, cap: usize, out_len: ptr usize) -> c_int;
+    fn sc_fs_dir_open(p: ptr const u8, n: usize, d: ptr u64) -> c_int;
+    fn sc_fs_dir_next(d: ptr u64, e: ptr ScDirent, done: ptr c_int) -> c_int;
+    fn sc_fs_dir_close(d: ptr u64) -> void;
 }
 
 pub struct OpenOpts {
@@ -92,9 +89,9 @@ pub enum FileKind {
 }
 
 fn kind_from_u32(k: u32) -> FileKind {
-    if k == 1 { return FileKind.File; }
-    if k == 2 { return FileKind.Dir; }
-    if k == 3 { return FileKind.Symlink; }
+    if k == 0 { return FileKind.File; }
+    if k == 1 { return FileKind.Dir; }
+    if k == 2 { return FileKind.Symlink; }
     return FileKind.Other;
 }
 
@@ -107,6 +104,27 @@ pub struct Metadata {
     pub kind: FileKind,
     pub perm: Permissions,
     pub modified_ns: i64,
+}
+
+struct ScStat {
+    len: u64,
+    kind: c_int,
+    mode: u32,
+    mtime_s: i64,
+    atime_s: i64,
+    ctime_s: i64,
+    mtime_ns: u32,
+    atime_ns: u32,
+    ctime_ns: u32,
+    has_m: c_int,
+    has_a: c_int,
+    has_c: c_int,
+}
+
+struct ScDirent {
+    name: [1024]u8,
+    nlen: usize,
+    kind: c_int,
 }
 
 // ---- File ----
@@ -138,7 +156,7 @@ pub fn File.read(self: ^File, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     const cap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_fs_read(self.h, raw_ptr(buf), cap, ^n as ptr usize);
+        const rc: c_int = sc_fs_read(self.h, raw_ptr(buf), cap, ^n as ptr usize, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -147,7 +165,7 @@ pub fn File.read(self: ^File, buf: ^[]u8) -> Result(usize, rw.IoErr) {
 pub fn File.write(self: ^File, data: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_fs_write(self.h, raw_ptr(data), data.len, ^n as ptr usize);
+        const rc: c_int = sc_fs_write(self.h, raw_ptr(data), data.len, ^n as ptr usize, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -155,7 +173,7 @@ pub fn File.write(self: ^File, data: []u8) -> Result(usize, rw.IoErr) {
 
 pub fn File.flush(self: ^File) -> Result(void, rw.IoErr) {
     unsafe {
-        const rc: c_int = sc_fs_flush(self.h);
+        const rc: c_int = sc_fs_sync(self.h, 0);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok();
@@ -207,38 +225,39 @@ pub struct DirEntry {
 
 // TODO(M7-RULES): Resource invariant: non-null handle d closed exactly once in Drop.
 pub struct ReadDir {
-    d: ptr void,
+    d: [8]u64,
+    has_d: bool,
     base: text.String,
 }
 
 pub fn read_dir(p: str) -> Result(ReadDir, rw.IoErr) {
-    var h: ptr void;
+    var d: [8]u64;
+    var i: usize = 0;
+    while i < 8 { d[i] = 0; i = i + 1; }
     unsafe {
-        h = 0 as ptr void;
-        const rc: c_int = sc_fs_dir_open(raw_ptr(p), p.len, ^h as ptr ptr void);
+        const rc: c_int = sc_fs_dir_open(raw_ptr(p), p.len, ^d[0] as ptr u64);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok(ReadDir { d: h, base: text.String.from_str(p) });
+    return Ok(ReadDir { d: d, has_d: true, base: text.String.from_str(p) });
 }
 
 pub fn ReadDir.next(self: ^ReadDir) -> Result(Option(DirEntry), rw.IoErr) {
     unsafe {
-        if self.d == (0 as ptr void) { return Ok(None); }
+        if !self.has_d { return Ok(None); }
     }
-    var buf: [1024]u8;
-    var n: usize = 0;
-    var k: u32 = 0;
+    var ent: ScDirent;
     var done: c_int = 0;
     unsafe {
-        const rc: c_int = sc_fs_dir_next(self.d, raw_ptr(buf), 1024,
-                                         ^n as ptr usize, ^k as ptr u32, ^done as ptr c_int);
+        const rc: c_int = sc_fs_dir_next(^self.d[0] as ptr u64, ^ent as ptr ScDirent, ^done as ptr c_int);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     if done != 0 { return Ok(None); }
+    var n: usize = ent.nlen;
+    var k: u32 = ent.kind as u32;
     var nm: text.String = text.String.with_capacity(n);
     var i: usize = 0;
     while i < n {
-        nm.push_byte(buf[i]);
+        nm.push_byte(ent.name[i]);
         i = i + 1;
     }
     const fp: text.String = path.join(self.base.as_str(), nm.as_str());
@@ -247,9 +266,9 @@ pub fn ReadDir.next(self: ^ReadDir) -> Result(Option(DirEntry), rw.IoErr) {
 
 pub fn ReadDir.drop(self: ^ReadDir) -> void {
     unsafe {
-        if self.d != (0 as ptr void) {
-            sc_fs_dir_close(self.d);
-            self.d = 0 as ptr void;
+        if self.has_d {
+            sc_fs_dir_close(^self.d[0] as ptr u64);
+            self.has_d = false;
         }
     }
 }
@@ -268,12 +287,15 @@ fn stat_impl(p: str, follow: c_int) -> Result(Metadata, rw.IoErr) {
     var fkind: u32 = 0;
     var fmode: u32 = 0;
     var fmtime: i64 = 0;
+    var st: ScStat;
     unsafe {
-        const rc: c_int = sc_fs_stat(raw_ptr(p), p.len, follow,
-                                     ^flen as ptr u64, ^fkind as ptr u32,
-                                     ^fmode as ptr u32, ^fmtime as ptr i64);
+        const rc: c_int = sc_fs_stat(raw_ptr(p), p.len, follow, ^st as ptr ScStat);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
+    flen = st.len;
+    fkind = st.kind as u32;
+    fmode = st.mode;
+    fmtime = st.mtime_s * 1000000000 + (st.mtime_ns as i64);
     return Ok(Metadata {
         len: flen,
         kind: kind_from_u32(fkind),
@@ -328,7 +350,7 @@ pub fn canonicalize(p: str) -> Result(text.String, rw.IoErr) {
     var buf: [4096]u8;
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_fs_canonicalize(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^n as ptr usize);
+        const rc: c_int = sc_fs_realpath(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     var out: text.String = text.String.with_capacity(n);

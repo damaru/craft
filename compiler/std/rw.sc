@@ -75,16 +75,18 @@ pub fn IoErr.from_errno(e: c_int) -> IoErr {
 
 // Binding status codes (spec/bindings.md §3.2)
 pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr {
-    if status == 1 { return IoErr { kind: IoErrKind.Cancelled, os: raw as i32 }; }
-    if status == 2 { return IoErr { kind: IoErrKind.TimedOut, os: raw as i32 }; }
-    if status == 3 { return IoErr { kind: IoErrKind.NotFound, os: raw as i32 }; }
-    if status == 4 { return IoErr { kind: IoErrKind.PermissionDenied, os: raw as i32 }; }
-    if status == 5 { return IoErr { kind: IoErrKind.AlreadyExists, os: raw as i32 }; }
-    if status == 6 { return IoErr { kind: IoErrKind.WouldBlock, os: raw as i32 }; }
-    if status == 7 { return IoErr { kind: IoErrKind.BrokenPipe, os: raw as i32 }; }
-    if status == 8 { return IoErr { kind: IoErrKind.InvalidInput, os: raw as i32 }; }
-    if status == 9 { return IoErr { kind: IoErrKind.OutOfSpace, os: raw as i32 }; }
-    return IoErr.from_errno(raw);
+    var s: c_int = status;
+    if s < 0 { s = -s; }
+    if s == 1 { return IoErr { kind: IoErrKind.NotFound, os: raw as i32 }; }
+    if s == 2 { return IoErr { kind: IoErrKind.PermissionDenied, os: raw as i32 }; }
+    if s == 3 { return IoErr { kind: IoErrKind.AlreadyExists, os: raw as i32 }; }
+    if s == 7 { return IoErr { kind: IoErrKind.InvalidInput, os: raw as i32 }; }
+    if s == 8 { return IoErr { kind: IoErrKind.Interrupted, os: raw as i32 }; }
+    if s == 9 { return IoErr { kind: IoErrKind.WouldBlock, os: raw as i32 }; }
+    if s == 10 { return IoErr { kind: IoErrKind.TimedOut, os: raw as i32 }; }
+    if s == 11 { return IoErr { kind: IoErrKind.BrokenPipe, os: raw as i32 }; }
+    if s == 18 { return IoErr { kind: IoErrKind.Cancelled, os: raw as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: raw as i32 };
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach contract:

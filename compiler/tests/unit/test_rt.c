@@ -19,6 +19,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* Native stdlib ABI helpers (runtime/safec_rt.c). */
+void *sc_rt_alloc(size_t n, size_t elem_size);
+void *sc_rt_realloc(void *p, size_t new_n, size_t elem_size);
+void sc_rt_free(void *p);
+typedef struct { uint8_t *ptr; size_t len; } sc_slice_u8_test;
+sc_slice_u8_test sc_slice_from_raw_u8(const uint8_t *p, size_t len);
+
 /* Runs fn in a child with its stderr captured, and checks that the child died
    on SIGABRT having printed the expected trap text.  abort() must not take the
    test process down with it. */
@@ -256,12 +263,42 @@ static void test_platform(void)
     CHECK_EQ_INT(sc_errno_get(), 0);
 }
 
+/* The allocation/slice wrappers std/vec, std/arena, std/rc and std/str were
+   written against (P1 ABI): count*elem_size allocation, resize preserving the
+   old prefix, zero-count handling, and the ptr+len slice layout. */
+static void test_stdlib_rt(void)
+{
+    uint8_t arr[4] = { 1, 2, 3, 4 };
+    uint8_t *p = (uint8_t *)sc_rt_alloc(4, 4);
+    uint8_t *q;
+    void *z;
+    sc_slice_u8_test s;
+    size_t i;
+
+    CHECK(p != NULL);
+    for (i = 0; i < 16; i++)
+        p[i] = (uint8_t)(i + 1);
+    q = (uint8_t *)sc_rt_realloc(p, 6, 4);
+    CHECK(q != NULL);
+    for (i = 0; i < 16; i++)
+        CHECK_EQ_INT(q[i], (uint8_t)(i + 1));
+    sc_rt_free(q);
+    CHECK(sc_rt_realloc(NULL, 0, 4) == NULL);
+    z = sc_rt_realloc(NULL, 2, 8);
+    CHECK(z != NULL);
+    sc_rt_free(z);
+    s = sc_slice_from_raw_u8(arr, 3);
+    CHECK(s.ptr == arr);
+    CHECK_EQ_U64(s.len, 3);
+}
+
 int main(void)
 {
     test_alloc();
     test_str();
     test_index();
     test_platform();
+    test_stdlib_rt();
 
     g_p = sc_alloc(8);
     CHECK(g_p != NULL);

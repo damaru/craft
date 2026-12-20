@@ -20,9 +20,10 @@ use fmt = include(std/fmt.sc);
 use num = include(std/num.sc);
 
 extern "C" {
-    fn sc_time_monotonic_ns(out_ns: ptr u64) -> c_int;
-    fn sc_time_wall_ns(out_secs: ptr i64, out_nanos: ptr u32) -> c_int;
-    fn sc_time_cpu_ns() -> u64;
+    fn sc_time_mono(secs: ptr u64, nanos: ptr u32) -> c_int;
+    fn sc_time_wall(secs: ptr i64, nanos: ptr u32, res_ns: ptr u32) -> c_int;
+    fn sc_time_local_offset(unix_secs: i64, offset_min: ptr c_int) -> c_int;
+    fn clock() -> c_long;
 }
 
 pub struct TimeErr {
@@ -146,9 +147,10 @@ pub struct Instant {
 }
 
 pub fn Instant.now() -> Instant {
-    var ns: u64 = 0;
-    unsafe { const _ = sc_time_monotonic_ns(^ns as ptr u64); }
-    return Instant { ns: ns };
+    var secs: u64 = 0;
+    var nanos: u32 = 0;
+    unsafe { const _ = sc_time_mono(^secs as ptr u64, ^nanos as ptr u32); }
+    return Instant { ns: secs * 1000000000 + (nanos as u64) };
 }
 
 pub fn Instant.duration_since(self: &Instant, earlier: &Instant) -> Duration {
@@ -169,10 +171,15 @@ pub struct SystemTime {
 pub fn SystemTime.now() -> SystemTime {
     var secs: i64 = 0;
     var nanos: u32 = 0;
-    unsafe { const _ = sc_time_wall_ns(^secs as ptr i64, ^nanos as ptr u32); }
+    var res_ns: u32 = 0;
+    unsafe { const _ = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32); }
     return SystemTime { secs: secs, nanos: nanos };
 }
 
 pub fn cpu_time() -> Duration {
-    unsafe { return Duration.from_nanos(sc_time_cpu_ns()); }
+    const CLOCKS_PER_SEC: c_long = 1000000;
+    unsafe {
+        const c: c_long = clock();
+        return Duration.from_nanos((c as u64) * 1000000000 / (CLOCKS_PER_SEC as u64));
+    }
 }

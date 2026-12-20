@@ -22,7 +22,7 @@ use error = include(std/error.sc);
 extern "C" {
     fn sc_mutex_lock(m: ptr void) -> c_int;
     fn sc_mutex_lock_nc(m: ptr void) -> void;
-    fn sc_mutex_try_lock(m: ptr void) -> c_int;
+    fn sc_mutex_trylock(m: ptr void) -> c_int;
     fn sc_mutex_unlock(m: ptr void) -> void;
     fn sc_mutex_destroy(m: ptr void) -> void;
 
@@ -32,7 +32,8 @@ extern "C" {
     fn sc_rwlock_write(l: ptr void) -> c_int;
     fn sc_rwlock_write_nc(l: ptr void) -> void;
     fn sc_rwlock_try_write(l: ptr void) -> c_int;
-    fn sc_rwlock_unlock(l: ptr void) -> void;
+    fn sc_rwlock_read_unlock(l: ptr void) -> void;
+    fn sc_rwlock_write_unlock(l: ptr void) -> void;
     fn sc_rwlock_destroy(l: ptr void) -> void;
 
     fn sc_cond_wait(c: ptr void, m: ptr void) -> c_int;
@@ -41,7 +42,7 @@ extern "C" {
     fn sc_cond_notify_all(c: ptr void) -> void;
     fn sc_cond_destroy(c: ptr void) -> void;
 
-    fn sc_chan_new(elem_size: usize, cap: usize) -> ptr void;
+    fn sc_chan_new(out: ptr ptr void, elem_size: usize, elem_align: usize, cap: usize) -> c_int;
     fn sc_chan_send(ch: ptr void, src: ptr const void) -> c_int;
     fn sc_chan_recv(ch: ptr void, dst: ptr void) -> c_int;
     fn sc_chan_try_recv(ch: ptr void, dst: ptr void) -> c_int;
@@ -106,7 +107,7 @@ pub fn Mutex(T: type).lock_nc(a: lifetime, self: ref(a, Mutex(T))) -> MutexGuard
 
 pub fn Mutex(T: type).try_lock(a: lifetime, self: ref(a, Mutex(T))) -> Option(MutexGuard(a, T)) {
     unsafe {
-        if sc_mutex_try_lock((&self.lock_buf as ptr const [8]u64) as ptr void) == 0 {
+        if sc_mutex_trylock((&self.lock_buf as ptr const [8]u64) as ptr void) == 0 {
             return Some(MutexGuard { m: self });
         }
     }
@@ -219,11 +220,11 @@ pub fn rwlock_drop(T: type, self: ^RwLock(T)) -> void {
 satisfy(T: type) Drop(RwLock(T)) { const drop = rwlock_drop; }
 
 pub fn read_guard_drop(a: lifetime, T: type, self: ^ReadGuard(a, T)) -> void {
-    unsafe { sc_rwlock_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_read_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
 }
 
 pub fn write_guard_drop(a: lifetime, T: type, self: ^WriteGuard(a, T)) -> void {
-    unsafe { sc_rwlock_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
+    unsafe { sc_rwlock_write_unlock((&self.l.lock_buf as ptr const [10]u64) as ptr void); }
 }
 
 satisfy(a: lifetime, T: type) Drop(ReadGuard(a, T)) { const drop = read_guard_drop; }
@@ -305,11 +306,13 @@ pub struct Channel(T: type) {
 }
 
 pub fn Channel(T: type).new(cap: usize) -> Channel(T) where Send(T) {
+    var raw: ptr void = null;
+    var rc: c_int;
     unsafe {
-        const ch: ptr void = sc_chan_new(sizeof(T), cap);
-        if ch == null { trap("Channel.new: out of memory"); }
-        return Channel { raw: ch, cap_v: cap };
+        rc = sc_chan_new(^raw as ptr ptr void, sizeof(T), alignof(T), cap);
+        if rc != 0 || raw == null { trap("Channel.new: out of memory"); }
     }
+    return Channel { raw: raw, cap_v: cap };
 }
 
 pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize {

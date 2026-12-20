@@ -16,19 +16,24 @@ use fmt = include(std/fmt.sc);
 use vec = include(std/vec.sc);
 use error = include(std/error.sc);
 
+struct SockAddr {
+    family: i32,
+    addr: [16]u8,
+    port: u16,
+    scope_id: u32,
+}
+
 extern "C" {
-    fn sc_net_tcp_listen(host: ptr u8, host_len: usize, port: u16, out_fd: ptr isize) -> c_int;
-    fn sc_net_tcp_accept(fd: isize, out_client: ptr isize, out_ip4: ptr u32, out_port: ptr u16) -> c_int;
-    fn sc_net_tcp_connect(host: ptr u8, host_len: usize, port: u16, out_fd: ptr isize) -> c_int;
-    fn sc_net_read(fd: isize, buf: ptr u8, cap: usize, out_n: ptr usize) -> c_int;
-    fn sc_net_write(fd: isize, buf: ptr u8, len: usize, out_n: ptr usize) -> c_int;
-    fn sc_net_close(fd: isize) -> void;
-    fn sc_net_udp_bind(host: ptr u8, host_len: usize, port: u16, out_fd: ptr isize) -> c_int;
-    fn sc_net_udp_send_to(fd: isize, buf: ptr u8, len: usize, ip4: u32, port: u16, out_n: ptr usize) -> c_int;
-    fn sc_net_udp_recv_from(fd: isize, buf: ptr u8, cap: usize, out_n: ptr usize,
-                            out_ip4: ptr u32, out_port: ptr u16) -> c_int;
-    fn sc_net_resolve(host: ptr u8, host_len: usize, port: u16,
-                      out_ip4s: ptr u32, cap: usize, out_n: ptr usize) -> c_int;
+    fn sc_net_listen(a: ptr SockAddr, backlog: u32, out_h: ptr isize, bound: ptr SockAddr) -> c_int;
+    fn sc_net_accept(h: isize, timeout_ms: u64, has_timeout: c_int, out_h: ptr isize, peer: ptr SockAddr) -> c_int;
+    fn sc_net_connect(a: ptr SockAddr, timeout_ms: u64, has_timeout: c_int, out_h: ptr isize) -> c_int;
+    fn sc_net_recv(h: isize, buf: ptr u8, cap: usize, timeout_ms: u64, has_timeout: c_int, got: ptr usize) -> c_int;
+    fn sc_net_send(h: isize, buf: ptr u8, len: usize, timeout_ms: u64, has_timeout: c_int, sent: ptr usize) -> c_int;
+    fn sc_net_udp_bind(a: ptr SockAddr, out_h: ptr isize, bound: ptr SockAddr) -> c_int;
+    fn sc_net_recvfrom(h: isize, buf: ptr u8, cap: usize, timeout_ms: u64, has_timeout: c_int, got: ptr usize, from: ptr SockAddr) -> c_int;
+    fn sc_net_sendto(h: isize, buf: ptr u8, len: usize, to: ptr SockAddr, sent: ptr usize) -> c_int;
+    fn sc_net_close(h: isize) -> c_int;
+    fn sc_net_resolve(host: ptr u8, host_len: usize, port: u16, out: ptr SockAddr, cap: usize, count: ptr usize) -> c_int;
 }
 
 // ---- Pure address types ----
@@ -171,9 +176,23 @@ pub struct TcpStream {
 }
 
 pub fn TcpStream.connect(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
+    var sa: SockAddr;
+    var i: usize = 0;
+    while i < 16 { sa.addr[i] = 0; i = i + 1; }
+    sa.family = 0; sa.port = 0; sa.scope_id = 0;
+    if host.len == 0 {
+        sa.family = 1;
+        sa.port = port;
+    } else {
+        var count: usize = 0;
+        unsafe {
+            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
+            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        }
+    }
     var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_net_tcp_connect(raw_ptr(host), host.len, port, ^fd as ptr isize);
+        const rc: c_int = sc_net_connect(^sa as ptr SockAddr, 0, 0, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(TcpStream { fd: fd });
@@ -183,7 +202,7 @@ pub fn TcpStream.read(self: ^TcpStream, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     const cap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_net_read(self.fd, raw_ptr(buf), cap, ^n as ptr usize);
+        const rc: c_int = sc_net_recv(self.fd, raw_ptr(buf), cap, 0, 0, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -192,7 +211,7 @@ pub fn TcpStream.read(self: ^TcpStream, buf: ^[]u8) -> Result(usize, rw.IoErr) {
 pub fn TcpStream.write(self: ^TcpStream, data: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_net_write(self.fd, raw_ptr(data), data.len, ^n as ptr usize);
+        const rc: c_int = sc_net_send(self.fd, raw_ptr(data), data.len, 0, 0, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -222,9 +241,27 @@ pub struct TcpListener {
 }
 
 pub fn TcpListener.bind(host: str, port: u16) -> Result(TcpListener, rw.IoErr) {
+    var sa: SockAddr;
+    var i: usize = 0;
+    while i < 16 { sa.addr[i] = 0; i = i + 1; }
+    sa.family = 0; sa.port = 0; sa.scope_id = 0;
+    if host.len == 0 {
+        sa.family = 1;
+        sa.port = port;
+    } else {
+        var count: usize = 0;
+        unsafe {
+            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
+            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        }
+    }
     var fd: isize = -1;
+    var bound: SockAddr;
+    var j: usize = 0;
+    while j < 16 { bound.addr[j] = 0; j = j + 1; }
+    bound.family = 0; bound.port = 0; bound.scope_id = 0;
     unsafe {
-        const rc: c_int = sc_net_tcp_listen(raw_ptr(host), host.len, port, ^fd as ptr isize);
+        const rc: c_int = sc_net_listen(^sa as ptr SockAddr, 128, ^fd as ptr isize, ^bound as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(TcpListener { fd: fd });
@@ -232,14 +269,27 @@ pub fn TcpListener.bind(host: str, port: u16) -> Result(TcpListener, rw.IoErr) {
 
 pub fn TcpListener.accept(self: &TcpListener) -> Result((TcpStream, SocketAddr), rw.IoErr) {
     var cfd: isize = -1;
-    var ip4: u32 = 0;
-    var port: u16 = 0;
+    var peer: SockAddr;
+    var i: usize = 0;
+    while i < 16 { peer.addr[i] = 0; i = i + 1; }
+    peer.family = 0; peer.port = 0; peer.scope_id = 0;
     unsafe {
-        const rc: c_int = sc_net_tcp_accept(self.fd, ^cfd as ptr isize,
-                                            ^ip4 as ptr u32, ^port as ptr u16);
+        const rc: c_int = sc_net_accept(self.fd, 0, 0, ^cfd as ptr isize, ^peer as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok((TcpStream { fd: cfd }, SocketAddr.v4(Ipv4Addr.from_u32(ip4), port)));
+    var sa: SocketAddr;
+    if peer.family == 2 {
+        var segs: [8]u16;
+        var k: usize = 0;
+        while k < 8 {
+            segs[k] = ((peer.addr[k*2] as u16) << 8) | (peer.addr[k*2+1] as u16);
+            k = k + 1;
+        }
+        sa = SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: peer.port };
+    } else {
+        sa = SocketAddr.v4(Ipv4Addr { a: peer.addr[0], b: peer.addr[1], c: peer.addr[2], d: peer.addr[3] }, peer.port);
+    }
+    return Ok((TcpStream { fd: cfd }, sa));
 }
 
 pub fn TcpListener.drop(self: ^TcpListener) -> void {
@@ -256,19 +306,42 @@ pub struct UdpSocket {
 }
 
 pub fn UdpSocket.bind(host: str, port: u16) -> Result(UdpSocket, rw.IoErr) {
+    var sa: SockAddr;
+    var i: usize = 0;
+    while i < 16 { sa.addr[i] = 0; i = i + 1; }
+    sa.family = 0; sa.port = 0; sa.scope_id = 0;
+    if host.len == 0 {
+        sa.family = 1;
+        sa.port = port;
+    } else {
+        var count: usize = 0;
+        unsafe {
+            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
+            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        }
+    }
     var fd: isize = -1;
+    var bound: SockAddr;
+    var j: usize = 0;
+    while j < 16 { bound.addr[j] = 0; j = j + 1; }
+    bound.family = 0; bound.port = 0; bound.scope_id = 0;
     unsafe {
-        const rc: c_int = sc_net_udp_bind(raw_ptr(host), host.len, port, ^fd as ptr isize);
+        const rc: c_int = sc_net_udp_bind(^sa as ptr SockAddr, ^fd as ptr isize, ^bound as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(UdpSocket { fd: fd });
 }
 
 pub fn UdpSocket.send_to(self: &UdpSocket, data: []u8, dst: Ipv4Addr, port: u16) -> Result(usize, rw.IoErr) {
+    var sa: SockAddr;
+    var i: usize = 0;
+    while i < 16 { sa.addr[i] = 0; i = i + 1; }
+    sa.family = 1;
+    sa.addr[0] = dst.a; sa.addr[1] = dst.b; sa.addr[2] = dst.c; sa.addr[3] = dst.d;
+    sa.port = port; sa.scope_id = 0;
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_net_udp_send_to(self.fd, raw_ptr(data), data.len,
-                                             dst.to_u32(), port, ^n as ptr usize);
+        const rc: c_int = sc_net_sendto(self.fd, raw_ptr(data), data.len, ^sa as ptr SockAddr, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -276,15 +349,28 @@ pub fn UdpSocket.send_to(self: &UdpSocket, data: []u8, dst: Ipv4Addr, port: u16)
 
 pub fn UdpSocket.recv_from(self: &UdpSocket, buf: ^[]u8) -> Result((usize, SocketAddr), rw.IoErr) {
     var n: usize = 0;
-    var ip4: u32 = 0;
-    var port: u16 = 0;
+    var from: SockAddr;
+    var i: usize = 0;
+    while i < 16 { from.addr[i] = 0; i = i + 1; }
+    from.family = 0; from.port = 0; from.scope_id = 0;
     const cap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_net_udp_recv_from(self.fd, raw_ptr(buf), cap,
-                                               ^n as ptr usize, ^ip4 as ptr u32, ^port as ptr u16);
+        const rc: c_int = sc_net_recvfrom(self.fd, raw_ptr(buf), cap, 0, 0, ^n as ptr usize, ^from as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok((n, SocketAddr.v4(Ipv4Addr.from_u32(ip4), port)));
+    var sa: SocketAddr;
+    if from.family == 2 {
+        var segs: [8]u16;
+        var k: usize = 0;
+        while k < 8 {
+            segs[k] = ((from.addr[k*2] as u16) << 8) | (from.addr[k*2+1] as u16);
+            k = k + 1;
+        }
+        sa = SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: from.port };
+    } else {
+        sa = SocketAddr.v4(Ipv4Addr { a: from.addr[0], b: from.addr[1], c: from.addr[2], d: from.addr[3] }, from.port);
+    }
+    return Ok((n, sa));
 }
 
 pub fn UdpSocket.drop(self: ^UdpSocket) -> void {
@@ -297,18 +383,35 @@ pub fn UdpSocket.drop(self: ^UdpSocket) -> void {
 satisfy Drop(UdpSocket) { const drop = UdpSocket.drop; }
 
 pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), rw.IoErr) {
-    var ips: [16]u32;
+    var addrs: [16]SockAddr;
     var count: usize = 0;
+    var i: usize = 0;
+    while i < 16 {
+        var j: usize = 0;
+        while j < 16 { addrs[i].addr[j] = 0; j = j + 1; }
+        addrs[i].family = 0; addrs[i].port = 0; addrs[i].scope_id = 0;
+        i = i + 1;
+    }
     unsafe {
-        const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port,
-                                         raw_ptr(ips), 16, ^count as ptr usize);
+        const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^addrs[0] as ptr SockAddr, 16, ^count as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     var out: vec.Vec(SocketAddr) = vec.Vec.with_capacity(count);
-    var i: usize = 0;
-    while i < count {
-        out.push(SocketAddr.v4(Ipv4Addr.from_u32(ips[i]), port));
-        i = i + 1;
+    var k: usize = 0;
+    while k < count {
+        const sa: SockAddr = addrs[k];
+        if sa.family == 2 {
+            var segs: [8]u16;
+            var t: usize = 0;
+            while t < 8 {
+                segs[t] = ((sa.addr[t*2] as u16) << 8) | (sa.addr[t*2+1] as u16);
+                t = t + 1;
+            }
+            out.push(SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: sa.port });
+        } else {
+            out.push(SocketAddr.v4(Ipv4Addr { a: sa.addr[0], b: sa.addr[1], c: sa.addr[2], d: sa.addr[3] }, sa.port));
+        }
+        k = k + 1;
     }
     return Ok(out);
 }

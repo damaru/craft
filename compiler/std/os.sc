@@ -18,24 +18,21 @@ use rand = include(std/rand.sc);
 
 extern "C" {
     fn sc_os_argc() -> usize;
-    fn sc_os_argv(i: usize, out_ptr: ptr ptr u8, out_len: ptr usize) -> c_int;
-    fn sc_env_get(name: ptr u8, name_len: usize, out_ptr: ptr ptr u8, out_len: ptr usize) -> c_int;
-    fn sc_env_count() -> usize;
-    fn sc_env_entry(i: usize, k_ptr: ptr ptr u8, k_len: ptr usize,
-                    v_ptr: ptr ptr u8, v_len: ptr usize) -> c_int;
-    fn sc_env_set(name: ptr u8, name_len: usize, val: ptr u8, val_len: usize) -> c_int;
-    fn sc_env_unset(name: ptr u8, name_len: usize) -> c_int;
-    fn sc_os_cwd(buf: ptr u8, cap: usize, out_len: ptr usize) -> c_int;
-    fn sc_os_chdir(path: ptr u8, path_len: usize) -> c_int;
+    fn sc_os_argv(i: usize, out_len: ptr usize) -> ptr u8;
+    fn sc_env_get(name: ptr const u8, name_len: usize, out_ptr: ptr ptr u8, out_len: ptr usize) -> c_int;
+    fn sc_env_each(cb: (ptr void, ptr const u8, usize, ptr const u8, usize) -> c_int, ctx: ptr void) -> c_int;
+    fn sc_env_set(name: ptr const u8, name_len: usize, val: ptr const u8, val_len: usize) -> c_int;
+    fn sc_env_remove(name: ptr const u8, name_len: usize) -> c_int;
+    fn sc_os_cwd(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
+    fn sc_os_chdir(path: ptr const u8, path_len: usize) -> c_int;
     fn sc_os_pid() -> u32;
     fn sc_os_parallelism() -> usize;
-    fn sc_os_exit(code: i32) diverges;
-    fn sc_os_abort() diverges;
-    fn sc_sig_watch(bits: u32, out_id: ptr usize) -> c_int;
-    fn sc_sig_unwatch(id: usize) -> void;
-    fn sc_sig_pending(id: usize) -> u32;
-    fn sc_sig_take(id: usize, out_sig: ptr i32) -> c_int;
-    fn sc_sig_wait(id: usize, timeout_ms: i64, out_sig: ptr i32) -> c_int;
+    fn sc_platform_abort() diverges;
+    fn sc_sig_watch(bits: u32, out_id: ptr c_int) -> c_int;
+    fn sc_sig_unwatch(id: c_int) -> void;
+    fn sc_sig_pending(id: c_int) -> u32;
+    fn sc_sig_take(id: c_int) -> c_int;
+    fn sc_sig_wait(id: c_int, timeout_ms: u64, has_timeout: c_int) -> c_int;
     fn sc_sig_ignore(sig: i32) -> c_int;
     fn sc_sig_default(sig: i32) -> c_int;
     fn sc_sig_raise(sig: i32) -> c_int;
@@ -65,10 +62,7 @@ pub fn Args.get(self: Args, i: usize) -> Option(str(static)) {
     var p: ptr u8;
     var n: usize = 0;
     unsafe {
-        p = 0 as ptr u8;
-        if sc_os_argv(i, ^p as ptr ptr u8, ^n as ptr usize) != 0 {
-            return None;
-        }
+        p = sc_os_argv(i, ^n as ptr usize);
         if p == (0 as ptr u8) { return None; }
         const sl: slice(static, u8) = sc_slice_from_raw_u8(p as ptr const u8, n);
         return Some(str.from_bytes(sl));
@@ -118,29 +112,73 @@ pub struct EnvVars {
     n: usize,
 }
 
+struct EnvCountCtx {
+    count: usize,
+}
+
+struct EnvEntryCtx {
+    target: usize,
+    index: usize,
+    kp: ptr u8,
+    kn: usize,
+    vp: ptr u8,
+    vn: usize,
+    found: c_int,
+}
+
+fn env_count_cb(ctxp: ptr void, k: ptr const u8, kn: usize, v: ptr const u8, vn: usize) -> c_int {
+    unsafe {
+        var c: ptr EnvCountCtx = ctxp as ptr EnvCountCtx;
+        (*c).count = (*c).count + 1;
+    }
+    return 0;
+}
+
 pub fn env_vars() -> EnvVars {
-    var count: usize = 0;
-    unsafe { count = sc_env_count(); }
-    return EnvVars { pos: 0, n: count };
+    var ctx: EnvCountCtx;
+    unsafe {
+        ctx.count = 0;
+        const cb: (ptr void, ptr const u8, usize, ptr const u8, usize) -> c_int = env_count_cb;
+        const _ = sc_env_each(cb, ^ctx as ptr void);
+    }
+    return EnvVars { pos: 0, n: ctx.count };
+}
+
+fn env_entry_cb(ctxp: ptr void, k: ptr const u8, kn: usize, v: ptr const u8, vn: usize) -> c_int {
+    unsafe {
+        var c: ptr EnvEntryCtx = ctxp as ptr EnvEntryCtx;
+        if (*c).index == (*c).target {
+            (*c).kp = k as ptr u8;
+            (*c).kn = kn;
+            (*c).vp = v as ptr u8;
+            (*c).vn = vn;
+            (*c).found = 1;
+            return 1;
+        }
+        (*c).index = (*c).index + 1;
+    }
+    return 0;
 }
 
 pub fn EnvVars.next(self: ^EnvVars) -> Option((str(static), str(static))) {
     if self.pos >= self.n { return None; }
-    const idx: usize = self.pos;
-    self.pos = self.pos + 1;
-    var kp: ptr u8;
-    var kn: usize = 0;
-    var vp: ptr u8;
-    var vn: usize = 0;
+    var ctx: EnvEntryCtx;
     unsafe {
-        kp = 0 as ptr u8;
-        vp = 0 as ptr u8;
-        if sc_env_entry(idx, ^kp as ptr ptr u8, ^kn as ptr usize,
-                        ^vp as ptr ptr u8, ^vn as ptr usize) != 0 {
-            return None;
-        }
-        const ks: slice(static, u8) = sc_slice_from_raw_u8(kp as ptr const u8, kn);
-        const vs: slice(static, u8) = sc_slice_from_raw_u8(vp as ptr const u8, vn);
+        ctx.target = self.pos;
+        ctx.index = 0;
+        ctx.kp = 0 as ptr u8;
+        ctx.kn = 0;
+        ctx.vp = 0 as ptr u8;
+        ctx.vn = 0;
+        ctx.found = 0;
+        const cb: (ptr void, ptr const u8, usize, ptr const u8, usize) -> c_int = env_entry_cb;
+        const _ = sc_env_each(cb, ^ctx as ptr void);
+    }
+    if ctx.found == 0 { return None; }
+    self.pos = self.pos + 1;
+    unsafe {
+        const ks: slice(static, u8) = sc_slice_from_raw_u8(ctx.kp as ptr const u8, ctx.kn);
+        const vs: slice(static, u8) = sc_slice_from_raw_u8(ctx.vp as ptr const u8, ctx.vn);
         return Some((str.from_bytes(ks), str.from_bytes(vs)));
     }
 }
@@ -155,7 +193,7 @@ pub unsafe fn c_setenv(name: str, value: str) -> Result(void, rw.IoErr) {
 
 pub unsafe fn c_unsetenv(name: str) -> Result(void, rw.IoErr) {
     unsafe {
-        const rc: c_int = sc_env_unset(raw_ptr(name), name.len);
+        const rc: c_int = sc_env_remove(raw_ptr(name), name.len);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok();
@@ -197,11 +235,11 @@ pub fn parallelism() -> usize {
 
 // TODO(M7-RULES): exit and abort diverge unconditionally (Q149).
 pub fn exit(code: i32) diverges {
-    unsafe { sc_os_exit(code); }
+    unsafe { exit(code); }
 }
 
 pub fn abort() diverges {
-    unsafe { sc_os_abort(); }
+    unsafe { sc_platform_abort(); }
 }
 
 // ---- Signals ----
@@ -220,28 +258,28 @@ pub enum Signal {
 
 fn sig_code(s: Signal) -> i32 {
     match s {
-        Signal.Interrupt    => { return 1; }
-        Signal.Terminate    => { return 2; }
-        Signal.Hangup       => { return 3; }
-        Signal.Quit         => { return 4; }
-        Signal.User1        => { return 5; }
-        Signal.User2        => { return 6; }
-        Signal.Alarm        => { return 7; }
-        Signal.WindowChange => { return 8; }
-        Signal.Pipe         => { return 9; }
+        Signal.Interrupt    => { return 0; }
+        Signal.Terminate    => { return 1; }
+        Signal.Hangup       => { return 2; }
+        Signal.Quit         => { return 3; }
+        Signal.User1        => { return 4; }
+        Signal.User2        => { return 5; }
+        Signal.Alarm        => { return 6; }
+        Signal.WindowChange => { return 7; }
+        Signal.Pipe         => { return 8; }
     }
 }
 
 fn sig_from_code(c: i32) -> Option(Signal) {
-    if c == 1 { return Some(Signal.Interrupt); }
-    if c == 2 { return Some(Signal.Terminate); }
-    if c == 3 { return Some(Signal.Hangup); }
-    if c == 4 { return Some(Signal.Quit); }
-    if c == 5 { return Some(Signal.User1); }
-    if c == 6 { return Some(Signal.User2); }
-    if c == 7 { return Some(Signal.Alarm); }
-    if c == 8 { return Some(Signal.WindowChange); }
-    if c == 9 { return Some(Signal.Pipe); }
+    if c == 0 { return Some(Signal.Interrupt); }
+    if c == 1 { return Some(Signal.Terminate); }
+    if c == 2 { return Some(Signal.Hangup); }
+    if c == 3 { return Some(Signal.Quit); }
+    if c == 4 { return Some(Signal.User1); }
+    if c == 5 { return Some(Signal.User2); }
+    if c == 6 { return Some(Signal.Alarm); }
+    if c == 7 { return Some(Signal.WindowChange); }
+    if c == 8 { return Some(Signal.Pipe); }
     return None;
 }
 
@@ -271,16 +309,17 @@ pub fn SignalSet.is_empty(self: SignalSet) -> bool {
 
 pub struct Signals {
     set: SignalSet,
-    id: usize,
+    id: c_int,
+    active: bool,
 }
 
 pub fn Signals.watch(set: SignalSet) -> Result(Signals, rw.IoErr) {
-    var id: usize = 0;
+    var id: c_int = 0;
     unsafe {
-        const rc: c_int = sc_sig_watch(set.bits, ^id as ptr usize);
+        const rc: c_int = sc_sig_watch(set.bits, ^id as ptr c_int);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    return Ok(Signals { set: set, id: id });
+    return Ok(Signals { set: set, id: id, active: true });
 }
 
 pub fn Signals.pending(self: &Signals) -> SignalSet {
@@ -288,39 +327,39 @@ pub fn Signals.pending(self: &Signals) -> SignalSet {
 }
 
 pub fn Signals.take(self: &Signals) -> Option(Signal) {
-    var code: i32 = 0;
     unsafe {
-        if sc_sig_take(self.id, ^code as ptr i32) != 0 { return None; }
+        const code: c_int = sc_sig_take(self.id);
+        if code < 0 { return None; }
+        return sig_from_code(code as i32);
     }
-    return sig_from_code(code);
 }
 
 pub fn Signals.wait(self: ^Signals) -> Result(Signal, rw.IoErr) {
-    var code: i32 = 0;
     unsafe {
-        const rc: c_int = sc_sig_wait(self.id, -1, ^code as ptr i32);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-    }
-    match sig_from_code(code) {
-        Some(s) => { return Ok(s); }
-        None => { return Err(rw.IoErr.from_status(1, 0)); }
+        const rc: c_int = sc_sig_wait(self.id, 0, 0);
+        if rc >= 0 {
+            match sig_from_code(rc as i32) {
+                Some(s) => { return Ok(s); }
+                None => { return Err(rw.IoErr.from_status(1, 0)); }
+            }
+        }
+        return Err(rw.IoErr.from_status(rc, 0));
     }
 }
 
 pub fn Signals.wait_timeout(self: ^Signals, timeout_ms: u64) -> Result(Option(Signal), rw.IoErr) {
-    var code: i32 = 0;
     unsafe {
-        const rc: c_int = sc_sig_wait(self.id, timeout_ms as i64, ^code as ptr i32);
-        if rc == 0 { return Ok(sig_from_code(code)); }
-        if rc == 11 { return Ok(None); }
+        const rc: c_int = sc_sig_wait(self.id, timeout_ms, 1);
+        if rc >= 0 { return Ok(sig_from_code(rc as i32)); }
+        if rc == -10 { return Ok(None); }
         return Err(rw.IoErr.from_status(rc, 0));
     }
 }
 
 pub fn Signals.drop(self: ^Signals) -> void {
-    if self.id != 0 {
+    if self.active {
         unsafe { sc_sig_unwatch(self.id); }
-        self.id = 0;
+        self.active = false;
     }
 }
 

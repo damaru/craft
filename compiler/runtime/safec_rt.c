@@ -263,3 +263,74 @@ void sc_free(void *p)
     hd->h.next = NULL;
     q_push(hd);
 }
+
+/* -------------------------------------------------------------------------- */
+/* SafeC stdlib allocation wrappers (sc_rt_alloc / sc_rt_realloc / sc_rt_free)  */
+/* and raw-pointer-to-slice helper (sc_slice_from_raw_u8).                     */
+/*                                                                             */
+/* The std modules (vec/arena/rc/str) were written against these names; the     */
+/* runtime only provides sc_alloc / sc_free.  These wrappers adapt the ABI      */
+/* without changing the public SafeC API: sc_rt_alloc multiplies count and      */
+/* element size, sc_rt_realloc allocates a new block, copies the smaller of the */
+/* old and new sizes, and releases the old block, and sc_rt_free delegates.     */
+/* sc_alloc aborts on exhaustion, so the wrappers cannot report failure as a    */
+/* null return; the SafeC-side null checks stay as defensive dead code.         */
+/* -------------------------------------------------------------------------- */
+
+void *sc_rt_alloc(size_t n, size_t elem_size)
+{
+    size_t total;
+    if (elem_size != 0 && n > SIZE_MAX / elem_size)
+        return NULL;
+    total = n * elem_size;
+    return sc_alloc(total);
+}
+
+void *sc_rt_realloc(void *p, size_t new_n, size_t elem_size)
+{
+    size_t new_total;
+    size_t old_total = 0;
+    void *q;
+    if (elem_size != 0 && new_n > SIZE_MAX / elem_size)
+        return NULL;
+    new_total = new_n * elem_size;
+    if (p == NULL) {
+        if (new_total == 0)
+            return NULL;
+        return sc_alloc(new_total);
+    }
+    if (new_total == 0) {
+        sc_free(p);
+        return NULL;
+    }
+    /* Old byte count lives in the allocation header written by sc_alloc. */
+    {
+        ScHdr *hd = (ScHdr *)p - 1;
+        old_total = hd->h.size;
+    }
+    q = sc_alloc(new_total);
+    if (old_total < new_total)
+        memcpy(q, p, old_total);
+    else
+        memcpy(q, p, new_total);
+    sc_free(p);
+    return q;
+}
+
+void sc_rt_free(void *p)
+{
+    sc_free(p);
+}
+
+/* Layout must match the compiler-generated `sc_slice_u8` typedef:
+   `struct { uint8_t *ptr; size_t len; }`.  The runtime has no generated
+   type definitions, so we redefine the identical layout here. */
+typedef struct { uint8_t *ptr; size_t len; } sc_slice_u8;
+
+sc_slice_u8 sc_slice_from_raw_u8(const uint8_t *p, size_t len)
+{
+    sc_slice_u8 r;
+    r.ptr = (uint8_t *)p;
+    r.len = len;
+    return r;
+}
