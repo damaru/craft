@@ -27,7 +27,7 @@
   (cexport add fn "sc_U18ok_iface_all_declsU2scF3add" pub)
   (cexport ident fn "sc_U18ok_iface_all_declsU2scF5ident" pub)
   (cexport many fn "sc_U18ok_iface_all_declsU2scF4many" pub)
-  (cexport origin method "sc_U18ok_iface_all_declsU2scM6origin" pub)
+  (cexport origin method "sc_U18ok_iface_all_declsU2scT5PointM6origin" pub)
   (cexport raw fn "sc_U18ok_iface_all_declsU2scF3raw" pub)
 )
 (@inline

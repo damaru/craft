@@ -88,5 +88,7 @@ char *iface_path_for(const Sema *s, const Module *m);   /* build_order.c */
 int   sci_write_ct_records(SciCtx *, const HirUnit *, Sb *);   /* sci_write_ct.c */
 void sci_source_hash(const void *p, size_t n, char out[65]);
 void sci_iface_hash(const void *p, size_t n, char out[65]);
+void sci_item_hash(const char *kind, const char *name, const char *sig, char out[65]);
+void sci_export_abi_hash(const void *p, size_t n, char out[65]);
 
 #endif

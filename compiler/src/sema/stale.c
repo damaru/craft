@@ -171,6 +171,21 @@ static bool source_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) 
     return false;
 }
 
+/* Exported ABI hash of an imported `.sci` file; false when unreadable. */
+static bool hash_iface_file(const char *path, char out[65]) {
+    size_t n = 0;
+    char *buf;
+
+    if (!path)
+        return false;
+    buf = fs_read_all(path, &n);
+    if (!buf)
+        return false;
+    sci_export_abi_hash(buf, n, out);
+    free(buf);
+    return true;
+}
+
 static bool imports_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
     uint32_t i;
 
@@ -181,7 +196,7 @@ static bool imports_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w)
         char *p = iface_path(m, im);
         bool bad = false;
 
-        if (!p || !im->sci_hash[0] || !hash_file(p, h) || strcmp(h, im->sci_hash) != 0)
+        if (!p || !im->sci_hash[0] || !hash_iface_file(p, h) || strcmp(h, im->sci_hash) != 0)
             bad = true;
         free(p);
         if (bad) {

@@ -15,6 +15,7 @@
  * without a trailing newline gets one so records stay separated. */
 
 #include "interface.h"
+#include "sexp.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +104,71 @@ void sci_item_hash(const char *kind, const char *name, const char *sig, char out
     if (name) sha256_update(&c, name, strlen(name));
     sha256_update(&c, ":", 1);
     if (sig) sha256_update(&c, sig, strlen(sig));
+    sha256_final(&c, d);
+    sha256_hex(d, out);
+}
+
+/* Exported ABI hash of a `.sci` document (spec/proposals/per-item-sci-hashes.md).
+ * Skips `@unit` (source-hash) and `@imports` (unit-internal provenance) and
+ * hashes each `@decls` item via `sci_item_hash` plus remaining ABI sections so
+ * comment/private edits in an imported unit do not cascade rebuilds to importers.
+ * Falls back to whole-file `sci_iface_hash` for non-framed / synthetic `.sci`. */
+void sci_export_abi_hash(const void *p, size_t n, char out[65]) {
+    const char *text = (const char *)p;
+    SexpDoc *doc;
+    Sha256 c;
+    uint8_t d[32];
+    bool has_abi = false;
+
+    if (!text || !n) {
+        sci_iface_hash(p, n, out);
+        return;
+    }
+    doc = sexp_doc_new();
+    if (!sexp_read(doc, NULL, 0, text, n) || sexp_section_count(doc) == 0) {
+        sexp_doc_free(doc);
+        sci_iface_hash(p, n, out);
+        return;
+    }
+    sha256_init(&c);
+    for (size_t i = 0; i < sexp_section_count(doc); i++) {
+        const SexpSection *sec = sexp_section_at(doc, i);
+
+        if (!sec || !sec->name)
+            continue;
+        if (strcmp(sec->name, "unit") == 0)
+            continue;
+        has_abi = true;
+        sha256_update(&c, sec->name, strlen(sec->name));
+        sha256_update(&c, "\n", 1);
+        if (strcmp(sec->name, "decls") == 0 && sec->form) {
+            SexpNode *item = sexp_next(sexp_head(sec->form));
+
+            for (; item; item = sexp_next(item)) {
+                SexpNode *knode = sexp_child(item, 0);
+                SexpNode *nnode = sexp_child(item, 1);
+                const char *kind = sexp_atom_text(knode, NULL);
+                const char *name = sexp_atom_text(nnode, NULL);
+                char ih[65];
+                Sb sb;
+
+                sb_init(&sb);
+                sexp_write_canonical(&sb, item);
+                sci_item_hash(kind ? kind : "", name ? name : "", sb_str(&sb), ih);
+                sha256_update(&c, ih, 64);
+                sha256_update(&c, "\n", 1);
+                sb_free(&sb);
+            }
+        } else if (sec->raw && sec->rawlen) {
+            sha256_update(&c, sec->raw, sec->rawlen);
+            sha256_update(&c, "\n", 1);
+        }
+    }
+    sexp_doc_free(doc);
+    if (!has_abi) {
+        sci_iface_hash(p, n, out);
+        return;
+    }
     sha256_final(&c, d);
     sha256_hex(d, out);
 }

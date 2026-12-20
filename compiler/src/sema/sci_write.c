@@ -981,7 +981,7 @@ static void import_sci_hash(W *w, const Module *m, char out[65]) {
         return;
     buf = fs_read_all(p, &n);
     if (buf) {
-        fs_sha256_hex(buf, n, out);
+        sci_export_abi_hash(buf, n, out);
         free(buf);
     }
     free(p);
