@@ -431,9 +431,6 @@ const Type *index_check(Tc *tc, HirExpr *e, const Expect *ex,
     if (r)
         return e->ty = r;
 
-    if (!int_like(key) && !key_integer(tc, ty_prune(key)))
-        return bad_key(tc, e, key);
-
     if (base->kind == TY_VAR) {
         /* Still an inference variable: leave the element open. */
         return e->ty = ty_var(tc->tctx, VK_GENERAL, e->pos, false);

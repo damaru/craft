@@ -958,9 +958,13 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   results are copied into the `Dyn` destination, nested `Dyn` operands pass
   through by value, and scalar/string elements box through the current
   `sc_dyn_*` constructors.  Covered by `tests/stdlib/ok_std_dyn_literals`.
+- **Non-integer user `Index` keys.** `sema/index.c` now requires an integer
+  key only for built-in array/slice/str/pointer indexing; a user type with
+  `satisfy Index(T, K, V)` takes a key of type `K` (so `Dyn[idx]` for
+  `Index(Dyn, Dyn, Dyn)` checks and lowers). Covered by `ok_std_dyn_literals`.
 - **Still open:** element drop loops in `Vec` (a `drop(ptr[i])` is E002
   because SafeC forbids moving out of a dereference; needs a by-place drop
-  primitive or compiler-generated glue), general dynamic method/index/operator
-  lowering for operations not statically resolved on `Dyn`, `std/poll`
+  primitive or compiler-generated glue), general dynamic method/operator
+  lowering and dynamic integer-key boxing, `std/poll`
   cancellation wake-up (M9), `std/io` C stdio objects, `--emit=legacy`
   monomorphization, and `std/derive`/`std/induct` (M7).

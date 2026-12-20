@@ -16,5 +16,14 @@ fn main() -> i32 {
     if name.as_str() != "ok" { return 3; }
     const empty = map{};
     if Dyn.len(empty) != 0 { return 4; }
+
+    // Static Dyn satisfies Index(Dyn, Dyn, Dyn) with a non-integer key.
+    const idx: Dyn = Dyn.from_i64(0);
+    if xs[idx].as_i64() != 1 { return 5; }
+    var ys: Dyn = Dyn.list();
+    ys.push(Dyn.from_i64(4));
+    ys[idx] = Dyn.from_i64(9);
+    if ys[idx].as_i64() != 9 { return 6; }
+    if m[Dyn.str_copy("vals")][idx].as_i64() != 1 { return 7; }
     return 0;
 }

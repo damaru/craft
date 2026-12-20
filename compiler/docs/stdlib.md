@@ -54,7 +54,7 @@ module is exercised through other modules' fixtures.
 | 32 | `std/cli` | `compiler/std/cli.sc` | check + runtime | `ok_std_cli` |
 | 33 | `std/log` | `compiler/std/log.sc` | check + runtime | `ok_std_log` |
 | 34 | `std/test` | `compiler/std/test.sc` | check + runtime | `ok_std_test` |
-| 35 | `std/dyn` | `compiler/std/dyn.sc` | check + runtime | `ok_std_dyn`, `ok_std_dyn_literals`; includes host vtable dispatch and dynamic literals |
+| 35 | `std/dyn` | `compiler/std/dyn.sc` | check + runtime | `ok_std_dyn`, `ok_std_dyn_literals`; includes host vtable dispatch, dynamic literals and `Dyn` indexing |
 | 36 | `std/json` | `compiler/std/json.sc` | check + runtime | `ok_std_json` |
 | 37 | `std/poll` | `compiler/std/poll.sc` | check + runtime | `ok_std_poll`, `ok_std_poll_poller`; `Poller` timeout/modify/deregister/readiness |
 | 38 | `std/proof` | `compiler/std/proof.sc` | check + runtime | `ok_std_proof` |
