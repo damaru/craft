@@ -1,5 +1,6 @@
 #include "meta_types.h"
 
+#include <ctype.h>
 #include <string.h>
 
 #include "base/intern.h"
@@ -347,6 +348,36 @@ static int bi_kind_of(CtCtx *cx, const CtCall *call, CtVal *out) {
 
 /* ---- type_name ---- */
 
+/* ISS-670 item 3: a string view's lifetime is not part of its identity for a
+ * dispatching macro, so `str(static)`, `str(_)` and `str(a)` all print as
+ * `str`.  Only a `str(` whose single argument is a lifetime name (an
+ * identifier or `_`) is rewritten; `str` inside other constructors is
+ * rewritten the same way (`ref(_, str)`), a name merely ending in `str`
+ * (`mystr(a)`) is left alone. */
+static size_t normalize_str_views(char *s, size_t n) {
+    size_t r = 0, w = 0;
+
+    while (r < n) {
+        bool boundary = r == 0 || !(isalnum((unsigned char)s[r - 1]) || s[r - 1] == '_');
+
+        if (boundary && r + 4 <= n && memcmp(s + r, "str(", 4) == 0) {
+            size_t k = r + 4;
+
+            while (k < n && (isalnum((unsigned char)s[k]) || s[k] == '_'))
+                k++;
+            if (k > r + 4 && k < n && s[k] == ')') {
+                memcpy(s + w, "str", 3);
+                w += 3;
+                r = k + 1;
+                continue;
+            }
+        }
+        s[w++] = s[r++];
+    }
+    s[w] = '\0';
+    return w;
+}
+
 static int bi_type_name(CtCtx *cx, const CtCall *call, CtVal *out) {
     const CtVal *v;
     const HirTy *ht;
@@ -383,6 +414,7 @@ static int bi_type_name(CtCtx *cx, const CtCall *call, CtVal *out) {
             return 1;
     buf = arena_alloc(cx->sema->arena, n + 1);
     ty_str_buf(tc->tctx, t, buf, n + 1);
+    n = normalize_str_views(buf, n);
     *out = *mk_str_val(cx, buf, n);
     return 0;
 }

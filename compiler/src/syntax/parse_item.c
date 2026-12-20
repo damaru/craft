@@ -114,8 +114,11 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         n->flags |= NF_PUB;
     if (ct)
         n->flags |= NF_CT;
-    else if (p_accept(p, P_AT))
+    else if (p_accept(p, P_AT)) {
         n->flags |= NF_CT;
+        (void)ast_diag(p->ast, SEV_WARNING, 0, n,
+                       "'fn @name' is deprecated; use 'comptime fn name' or 'macro name'");
+    }
     if (p_accept_kw(p, KW_UNSAFE))
         n->flags |= NF_UNSAFE;
     if ((n->flags & NF_CT) && ((n->flags & NF_UNSAFE) || p->item_unsafe))

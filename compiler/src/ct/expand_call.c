@@ -1055,10 +1055,16 @@ static int expand_main(Sema *s, Expansion *x) {
 
         if (mat == 0) {
             rc = 0;
-        } else if (x->speculative) {
+        } else if (x->speculative &&
+                   !(ct_declared_cat(s, x->fn) > 0 &&
+                     (v->k == CV_STRUCT || v->k == CV_TUPLE))) {
             /* A `const` initialiser: the value is compile-time-only (a slice,
                an enum, a struct), so the compile-time evaluator owns the
-               whole initialiser.  Leave the call unexpanded (rc 2). */
+               whole initialiser.  Leave the call unexpanded (rc 2).
+               ISS-657: when the callee is declared to return a token category
+               (e.g. `-> expr`) and actually returned a struct/tuple via
+               `meta.eval`, report E605 at the binding instead of deferring to
+               an E200 on field access. */
             rc = 2;
         } else {
             sema_diag(s, SEV_ERROR, 605, at, 0,

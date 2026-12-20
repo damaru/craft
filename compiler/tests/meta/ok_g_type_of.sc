@@ -23,7 +23,7 @@ comptime fn is_i32(e: expr) -> bool {
 
 m.static_assert(name_of(boom()) == "i32", "a call is typed, not evaluated");
 m.static_assert(name_of(1 + 2) == "i32", "literal arithmetic");
-m.static_assert(name_of("hi") == "str(_)", "str region elided");
+m.static_assert(name_of("hi") == "str", "str views print as str");
 m.static_assert(name_of(&G) == "ref(_, i32)", "shared borrow region elided");
 m.static_assert(name_of(^G) == "mut(_, i32)", "exclusive borrow region elided");
 m.static_assert(name_of(A[..]) == "[]i32", "slice");

@@ -1112,6 +1112,7 @@ Foreign functions (§13.3) are declared in these forms.
 - `realloc`, intrusive data structures, and access to hardware-mapped memory via `volatile_read(p)` and `volatile_write(p, v)` (§13.1).
 - Reinterpreting memory through a pointer cast. Reading an object through a type that does not match the object is undefined behaviour, as in C.
 - Reading, writing, or borrowing a top-level `var` global (§6.4). A data race on it is undefined behaviour.
+- Mutating through a `gc` value: `*g = v` and `^g` on a `gc(T)` are the only route to GC mutation and are `unsafe` (§11.4, ISS-654).
 - Unchecked element access with `get_unchecked(s, i)` and `get_unchecked_mut(s, i)` (§4.3, §13.1). An index out of range is undefined.
 
 ### 12.4 Operations never allowed

@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "scope.h"
+#include "modules.h"
 #include "resolve.h"
 #include "ct/expand_call.h"
 #include "ct/rest.h"
@@ -1109,6 +1110,71 @@ Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
         if (!tag)
             continue;
         stub[i++] = make_stub(&e, rec, tag);
+    }
+
+    /* ISS-666 item 2: expose defining-unit import aliases (`DK_MODULE`) in
+       `exp->defscope` so imported `comptime fn` bodies rebuilt by `fill_ctfn`
+       can resolve qualified calls like `m.type_name(...)`. */
+    if (mod->unit && mod->unit->scope) {
+        for (uint32_t k = 0; k < mod->unit->scope->n; k++) {
+            HirDef *md = mod->unit->scope->v[k];
+
+            if (md && md->kind == DK_MODULE && md->name &&
+                !scope_lookup(exp->defscope, md->name, 0, UINT32_MAX))
+                scope_declare(exp->defscope, md);
+        }
+    } else {
+        const SexpSection *isec = sexp_section_find(sc->doc, SCI_SECTION_IMPORTS);
+
+        if (isec && isec->form && isec->form->kids) {
+            for (const SexpNode *ir = isec->form->kids->next; ir; ir = ir->next) {
+                const SexpNode *w = sexp_child(ir, 1);
+                const SexpNode *form = sexp_child(ir, 2);
+                const SexpNode *al = value_of(ir, "alias");
+                const char *aname = al ? atom_of(al) : NULL;
+                const char *written = w ? sexp_str_data(w, NULL) : NULL;
+                bool quoted = form && atom_is(form, "quoted");
+                ModSearch ms;
+                ModFind mf;
+                Sym asym;
+                Module *im;
+                HirDef *md;
+                char dirbuf[512];
+                const char *from_dir = NULL;
+
+                if (!written || !aname || strcmp(aname, "none") == 0)
+                    continue;
+                asym = intern(s->in, aname, strlen(aname));
+                if (scope_lookup(exp->defscope, asym, 0, UINT32_MAX))
+                    continue;
+                if (mod->real) {
+                    const char *sl = strrchr(mod->real, '/');
+                    if (sl && (size_t)(sl - mod->real) < sizeof dirbuf) {
+                        size_t dlen = (size_t)(sl - mod->real);
+                        memcpy(dirbuf, mod->real, dlen);
+                        dirbuf[dlen] = '\0';
+                        from_dir = dirbuf;
+                    }
+                }
+                memset(&ms, 0, sizeof ms);
+                if (modules_search(s, from_dir, written, quoted ? 1 : 0, &ms) != 0)
+                    continue;
+                memset(&mf, 0, sizeof mf);
+                mf.path = ms.path;
+                mf.real = ms.real;
+                mf.root = ms.root;
+                mf.rel = ms.rel;
+                im = modules_load(s, &mf, (Pos){ 0, 0 });
+                if (!im)
+                    continue;
+                if (modules_import(s, e.unit, im, asym, false, (Pos){ 0, 0 }) != 0)
+                    continue;
+                md = hdef_new(s, DK_MODULE, asym, (Pos){ 0, 0 }, e.unit);
+                md->as.mod.mod = im;
+                md->as.mod.exp = im->exp;
+                scope_declare(exp->defscope, md);
+            }
+        }
     }
 
     i = 0;
