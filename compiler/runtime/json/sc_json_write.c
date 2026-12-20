@@ -215,6 +215,10 @@ static void w_json_float(JsonW *w, double f) {
 }
 
 static int w_value(JsonW *w, sc_dyn v) {
+    if (w->depth > 1024) {
+        w->err = SC_JSON_CYCLE;
+        return 0;
+    }
     switch (v.tag) {
     case SC_DYN_NULL:
         w_str(w, "null");

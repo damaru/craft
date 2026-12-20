@@ -240,116 +240,6 @@ pub fn write_into(d: dyn.Dyn, out: mut text.String) -> Result(void, JsonErr) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // (blank spacing retained so json.lit diagnostics keep their conformance line 498.)
 // ---- Compile-time JSON literal validator & constructor (spec/lib/json.md §6.3, Q141) ----
 
@@ -387,6 +277,25 @@ comptime fn ct_parse_str(s: str, pos: usize) -> usize {
                 && esc != 117 {
                 error("json.lit: invalid escape sequence in string");
             }
+            if esc == 117 {
+                var hi: usize = 0;
+                while hi < 4 {
+                    if p >= s.len {
+                        error("json.lit: truncated \\uXXXX escape in string");
+                    }
+                    const hc: u8 = s[p];
+                    const is_hex: bool = (hc >= 48 && hc <= 57)
+                                      || (hc >= 65 && hc <= 70)
+                                      || (hc >= 97 && hc <= 102);
+                    if !is_hex {
+                        error("json.lit: invalid hex digit in \\uXXXX escape");
+                    }
+                    p = p + 1;
+                    hi = hi + 1;
+                }
+            }
+        } else if ch < 32 {
+            error("json.lit: unescaped control character in string");
         }
     }
     error("json.lit: unterminated string literal");
@@ -404,6 +313,9 @@ comptime fn ct_parse_num(s: str, pos: usize) -> usize {
     }
     if p == dstart {
         error("json.lit: invalid number");
+    }
+    if p - dstart > 1 && s[dstart] == 48 {
+        error("json.lit: leading zero not allowed in JSON number");
     }
     if p < s.len && s[p] == 46 {
         p = p + 1;

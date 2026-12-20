@@ -198,7 +198,10 @@ pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mu
 
 pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T) -> void {
     if key >= self.len_v { trap("Vec.set: index out of bounds"); }
-    unsafe { self.data[key] = value; }
+    unsafe {
+        drop(self.data[key]);
+        self.data[key] = value;
+    }
 }
 
 pub fn Vec(T: type).at(a: lifetime, self: ref(a, Vec(T)), idx: usize) -> Option(ref(a, T)) {

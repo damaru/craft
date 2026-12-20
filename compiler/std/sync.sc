@@ -378,6 +378,14 @@ pub fn Channel(T: type).close(self: ref(Channel(T))) -> void {
 pub fn channel_drop(T: type, self: ^Channel(T)) -> void {
     unsafe {
         if self.raw != null {
+            const slot: ptr void = sc_rt_alloc(1, sizeof(T));
+            if slot != null {
+                const p: ptr T = slot as ptr T;
+                while sc_chan_try_recv(self.raw, slot) == 0 {
+                    drop(*p);
+                }
+                sc_rt_free(slot);
+            }
             sc_chan_free(self.raw);
             self.raw = null;
         }

@@ -395,10 +395,12 @@ pub fn Filter.parse(spec: str) -> Result(Filter, LogErr) {
                 while pfx < eq && is_ws(spec[pfx]) { pfx = pfx + 1; }
                 var pe: usize = eq;
                 while pe > pfx && is_ws(spec[pe - 1]) { pe = pe - 1; }
+                if pfx >= pe { return Err(LogErr.Syntax(a)); }
                 var la: usize = eq + 1;
                 while la < b && is_ws(spec[la]) { la = la + 1; }
                 var lb: usize = b;
                 while lb > la && is_ws(spec[lb - 1]) { lb = lb - 1; }
+                if la >= lb { return Err(LogErr.Syntax(eq)); }
                 const lv_s: str = spec[la..lb];
                 if str_eq_ci(lv_s, "off") {
                     f.rule(spec[pfx..pe], None);
@@ -477,17 +479,31 @@ pub fn WriterSink(W: type).new(w: W, fmt: LineFormat) -> WriterSink(W) where rw.
     return WriterSink { w: w, fmt: fmt };
 }
 pub fn WriterSink(W: type).write(a: lifetime, self: ref(WriterSink(W)), r: ref(Record(a))) -> bool where rw.Writer(W) {
-    const _ = self;
-    const _ = r;
-    return true;
+    var out: text.String = text.String.new();
+    match self.fmt {
+        LineFormat.Text => { format_text(r, ^out); }
+        LineFormat.Json => { format_json(r, ^out); }
+    }
+    unsafe {
+        const wp: ptr W = (&self.w as ptr const W) as ptr W;
+        match rw.write_all(wp as mut(W), out.as_bytes()) {
+            Ok(_) => { return true; }
+            Err(_) => { return false; }
+        }
+    }
 }
 pub fn WriterSink(W: type).flush(self: ref(WriterSink(W))) -> bool where rw.Writer(W) {
-    const _ = self;
-    return true;
+    unsafe {
+        const wp: ptr W = (&self.w as ptr const W) as ptr W;
+        match rw.Writer.flush(wp as mut(W)) {
+            Ok(_) => { return true; }
+            Err(_) => { return false; }
+        }
+    }
 }
-pub fn WriterSink(W: type).into_inner(self: ^WriterSink(W)) -> W where rw.Writer(W) {
-    const _ = self;
-    trap("WriterSink.into_inner: unavailable");
+pub fn WriterSink(W: type).into_inner(self: WriterSink(W)) -> W where rw.Writer(W) {
+    const WriterSink { w, fmt: _ } = self;
+    return w;
 }
 satisfy(W: type) Sink(WriterSink(W)) where rw.Writer(W) {
     const write = WriterSink(W).write;
@@ -519,6 +535,16 @@ pub fn Logger.emit(a: lifetime, self: &Logger, level: Level, at: meta.Location, 
     const _ = self.sink.write(&rec);
 }
 
+extern "C" {
+    fn sc_atomic32_load(p: ptr const void, ord: c_int) -> u32;
+    fn sc_atomic32_store(p: ptr void, v: u32, ord: c_int) -> void;
+    fn sc_atomic64_load(p: ptr const void, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_add(p: ptr void, v: u64, ord: c_int) -> u64;
+}
+
+var MAX_RANK: u32 = 3;
+var DROPPED_COUNT: u64 = 0;
+
 // Direct sink use for the process-default facade.
 fn emit_to_stderr(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a), file: Option(str(static)), line: u32) -> void {
     var sink: StderrSink = StderrSink.new(LineFormat.Text);
@@ -532,11 +558,10 @@ fn emit_to_stderr(a: lifetime, level: Level, target: str(a), msg: str(a), fields
         line: line,
     };
     const ok: bool = sink.write(&rec);
-    if !ok { unsafe { DROPPED_COUNT = DROPPED_COUNT + 1; } }
+    if !ok {
+        unsafe { const _ = sc_atomic64_fetch_add((&DROPPED_COUNT as ptr const u64) as ptr void, 1, 0); }
+    }
 }
-
-var MAX_RANK: u8 = 3;
-var DROPPED_COUNT: u64 = 0;
 
 pub fn emit(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a)) -> void {
     if !enabled(level, target) { return; }
@@ -550,7 +575,10 @@ pub fn emit_at(a: lifetime, level: Level, target: str(a), msg: str(a), fields: [
 
 pub fn enabled(level: Level, target: str) -> bool {
     const _ = target;
-    unsafe { return level_rank(level) >= MAX_RANK; }
+    unsafe {
+        const mr: u32 = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const void, 0);
+        return (level_rank(level) as u32) >= mr;
+    }
 }
 
 pub fn init(logger: Logger) -> Result(void, Logger) {
@@ -559,15 +587,16 @@ pub fn init(logger: Logger) -> Result(void, Logger) {
 }
 
 pub fn set_max_level(l: Option(Level)) -> void {
-    match l {
-        None => { unsafe { MAX_RANK = 255; } }
-        Some(v) => { unsafe { MAX_RANK = level_rank(v); } }
-    }
+    const v: u32 = match l {
+        None => 255,
+        Some(lv) => level_rank(lv) as u32,
+    };
+    unsafe { sc_atomic32_store((&MAX_RANK as ptr const u32) as ptr void, v, 0); }
 }
 
 pub fn max_level() -> Option(Level) {
-    var r: u8 = 255;
-    unsafe { r = MAX_RANK; }
+    var r: u32 = 255;
+    unsafe { r = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const void, 0); }
     if r == 0 { return Some(Level.Trace); }
     if r == 1 { return Some(Level.Debug); }
     if r == 2 { return Some(Level.Info); }
@@ -577,22 +606,24 @@ pub fn max_level() -> Option(Level) {
 }
 
 pub fn flush() -> bool { return true; }
-pub fn dropped() -> u64 { unsafe { return DROPPED_COUNT; } }
+pub fn dropped() -> u64 {
+    unsafe { return sc_atomic64_load((&DROPPED_COUNT as ptr const u64) as ptr const void, 0); }
+}
 
 pub fn Target.error_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
-    emit_at(Level.Error, self.name, msg, fields, meta.Location { file: "", line: 0, col: 0 });
+    emit(Level.Error, self.name, msg, fields);
 }
 pub fn Target.warn_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
-    emit_at(Level.Warn, self.name, msg, fields, meta.Location { file: "", line: 0, col: 0 });
+    emit(Level.Warn, self.name, msg, fields);
 }
 pub fn Target.info_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
-    emit_at(Level.Info, self.name, msg, fields, meta.Location { file: "", line: 0, col: 0 });
+    emit(Level.Info, self.name, msg, fields);
 }
 pub fn Target.debug_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
-    emit_at(Level.Debug, self.name, msg, fields, meta.Location { file: "", line: 0, col: 0 });
+    emit(Level.Debug, self.name, msg, fields);
 }
 pub fn Target.trace_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
-    emit_at(Level.Trace, self.name, msg, fields, meta.Location { file: "", line: 0, col: 0 });
+    emit(Level.Trace, self.name, msg, fields);
 }
 
 // Convenience free functions on the process-default logger (kept from the draft).

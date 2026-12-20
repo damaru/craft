@@ -13,6 +13,9 @@ use math = include(std/math.sc);
 use hash = include(std/hash.sc);
 use mem = include(std/mem.sc);
 use fmt = include(std/fmt.sc);
+use cli = include(std/cli.sc);
+use process = include(std/process.sc);
+use vec = include(std/vec.sc);
 
 fn test_arena_slice() -> i32 {
     var a = arena.Arena.new(4096);
@@ -200,6 +203,93 @@ fn test_fs_time_path_str_math_hash_log() -> i32 {
     return 0;
 }
 
+struct DropProbe {
+    hits: ptr i32,
+}
+
+fn drop_probe(self: ^DropProbe) -> void {
+    unsafe { *self.hits = *self.hits + 1; }
+}
+
+satisfy Drop(DropProbe) { const drop = drop_probe; }
+
+fn test_wave4() -> i32 {
+    // 1. Rc payload Drop
+    var rc_drops: i32 = 0;
+    {
+        const r1 = rc.Rc.new(DropProbe { hits: ^rc_drops as ptr i32 });
+        const r2 = r1.clone();
+        if rc_drops != 0 { return 70; }
+        drop(r1);
+        if rc_drops != 0 { return 71; }
+        drop(r2);
+    }
+    if rc_drops != 1 { return 72; }
+
+    // 2. Vec.set drops overwritten element
+    var vec_drops: i32 = 0;
+    {
+        var v: vec.Vec(DropProbe) = vec.Vec.new();
+        v.push(DropProbe { hits: ^vec_drops as ptr i32 });
+        v.set(0, DropProbe { hits: ^vec_drops as ptr i32 });
+        if vec_drops != 1 { return 73; }
+    }
+    if vec_drops != 2 { return 74; }
+
+    // 3. cli: short flag, --opt=val, default_value, help_text short char
+    var cmd = cli.Cmd.new("demo", "demo tool");
+    cmd.flag("verbose", 118, "be verbose"); // 'v'
+    cmd.opt("num", 110, false, "number");   // 'n'
+    cmd.add(cli.option("mode", "run mode").short('m').default_value("fast"));
+    var argv: [3]str = ["-v", "--num=42", "pos1"];
+    match cmd.parse(argv[0..3]) {
+        Err(_) => { return 75; }
+        Ok(m) => {
+            if !m.has_flag("verbose") { return 76; }
+            match m.get_opt("num") {
+                Some(nv) => { if nv != "42" { return 77; } }
+                None => { return 78; }
+            }
+            match m.get_opt("mode") {
+                Some(mv) => { if mv != "fast" { return 79; } }
+                None => { return 80; }
+            }
+        }
+    }
+
+    // 4. process.Command.output pipes stdout and passes env
+    var pcmd = process.Command.new("/bin/sh");
+    pcmd.arg("-c");
+    pcmd.arg("printf '%s' \"$SC_TEST_VAR\"");
+    pcmd.env("SC_TEST_VAR", "hello_env");
+    match pcmd.output() {
+        Err(_) => { return 81; }
+        Ok(out) => {
+            if !out.status.success() { return 82; }
+            const s = text.String.from_vec(out.stdout);
+            if s.as_str() != "hello_env" { return 83; }
+        }
+    }
+
+    // 5. log.WriterSink writes formatted output to String
+    var sink = log.WriterSink.new(text.String.new(), log.LineFormat.Text);
+    var empty_f: [1]log.Field(static) = [log.Field { key: "", val: log.Value.Bool(false) }];
+    const rec = log.Record {
+        time: time.SystemTime { secs: 2, nanos: 0 },
+        level: log.Level.Warn,
+        target: "t",
+        msg: "ok",
+        fields: empty_f[0..0],
+        file: None,
+        line: 0,
+    };
+    if !sink.write(&rec) { return 84; }
+    const written = sink.into_inner();
+    if written.len() == 0 { return 85; }
+
+    return 0;
+}
+
 fn main() -> i32 {
     var rc0: i32 = test_arena_slice();
     if rc0 != 0 { return rc0; }
@@ -210,6 +300,8 @@ fn main() -> i32 {
     rc0 = test_rc_cell_atomic();
     if rc0 != 0 { return rc0; }
     rc0 = test_fs_time_path_str_math_hash_log();
+    if rc0 != 0 { return rc0; }
+    rc0 = test_wave4();
     if rc0 != 0 { return rc0; }
     return 0;
 }

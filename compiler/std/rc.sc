@@ -110,6 +110,8 @@ pub fn rc_drop(T: type, self: ^Rc(T)) -> void {
         if self.box_ptr == null { return; }
         (*self.box_ptr).strong = (*self.box_ptr).strong - 1;
         if (*self.box_ptr).strong == 0 {
+            const vp: ptr T = (&(*self.box_ptr).value as ptr const T) as ptr T;
+            drop(*vp);
             (*self.box_ptr).weak = (*self.box_ptr).weak - 1;
             if (*self.box_ptr).weak == 0 {
                 sc_rt_free(self.box_ptr as ptr void);
@@ -233,6 +235,8 @@ pub fn arc_drop(T: type, self: ^Arc(T)) -> void {
         const prev: usize = (*self.box_ptr).strong.fetch_sub(1 as usize, atomic.Ordering.Release);
         if prev == 1 {
             atomic.fence(atomic.Ordering.Acquire);
+            const vp: ptr T = (&(*self.box_ptr).value as ptr const T) as ptr T;
+            drop(*vp);
             const wprev: usize = (*self.box_ptr).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
             if wprev == 1 {
                 atomic.fence(atomic.Ordering.Acquire);

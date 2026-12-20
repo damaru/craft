@@ -10,6 +10,7 @@
 //   - ExitStatus.success() iff code == 0 && signal == 0 (by proof).
 // ============================================================================
 
+use os = include(std/os.sc);
 use rw = include(std/rw.sc);
 use text = include(std/str.sc);
 use vec = include(std/vec.sc);
@@ -381,39 +382,121 @@ pub fn Command.stderr(self: ^Command, cfg: Stdio) -> void {
     self.err_mode = cfg;
 }
 
-// Named `Command.launch` per SI-104 (`spawn` is a reserved keyword).
-// is currently a reserved keyword (E113). Rename back once lexer/spec aligns.
-pub fn Command.launch(self: &Command) -> Result(Child, rw.IoErr) {
+fn env_key_of(entry: str) -> str {
+    var i: usize = 0;
+    while i < entry.len {
+        if entry[i] == 61 { return entry[0..i]; }
+        i = i + 1;
+    }
+    return entry;
+}
+
+fn env_set_kv(list: ^vec.Vec(text.String), key: str, val: str) -> void {
+    var kv: text.String = text.String.with_capacity(key.len + 1 + val.len);
+    kv.push_str(key);
+    kv.push_byte(61);
+    kv.push_str(val);
+    var i: usize = 0;
+    const n: usize = list.len();
+    while i < n {
+        if env_key_of(list.get_ref(i).as_str()) == key {
+            list.set(i, kv);
+            return;
+        }
+        i = i + 1;
+    }
+    list.push(kv);
+}
+
+fn env_remove_key(list: ^vec.Vec(text.String), key: str) -> void {
+    var out: vec.Vec(text.String) = vec.Vec.new();
+    var i: usize = 0;
+    const n: usize = list.len();
+    while i < n {
+        const s: str = list.get_ref(i).as_str();
+        if env_key_of(s) != key {
+            out.push(text.String.from_str(s));
+        }
+        i = i + 1;
+    }
+    *list = out;
+}
+
+fn launch_with_stdio(self: &Command, in_m: Stdio, out_m: Stdio, err_m: Stdio) -> Result(Child, rw.IoErr) {
     var spec: ScProcSpec;
     const prog: str = self.program.as_str();
     spec.prog.p = raw_ptr(prog);
     spec.prog.n = prog.len;
-    var argv: [64]ScBytes;
-    var argc: usize = 0;
-    var i: usize = 0;
+
     const n_args: usize = self.args_v.len();
-    while i < n_args && i < 64 {
+    var argv_v: vec.Vec(ScBytes) = vec.Vec.with_capacity(n_args);
+    var i: usize = 0;
+    while i < n_args {
         const sref = self.args_v.get_ref(i);
         const astr: str = sref.as_str();
-        argv[i].p = raw_ptr(astr);
-        argv[i].n = astr.len;
-        argc = argc + 1;
+        argv_v.push(ScBytes { p: raw_ptr(astr), n: astr.len });
         i = i + 1;
     }
-    if argc > 0 {
-        spec.argv = ^argv[0] as ptr ScBytes;
+    if n_args > 0 {
+        spec.argv = argv_v.get_mut(0) as ptr ScBytes;
     } else {
         spec.argv = ^spec as ptr ScBytes;
     }
-    spec.argc = argc;
-    spec.env = ^spec as ptr ScBytes;
-    spec.envc = 0;
-    spec.dir.p = raw_ptr(prog);
-    spec.dir.n = 0;
-    spec.has_dir = 0;
-    spec.stdio[0] = stdio_code(self.in_mode);
-    spec.stdio[1] = stdio_code(self.out_mode);
-    spec.stdio[2] = stdio_code(self.err_mode);
+    spec.argc = n_args;
+
+    var env_strs: vec.Vec(text.String) = vec.Vec.new();
+    if !self.clear_env {
+        var eit: os.EnvVars = os.env_vars();
+        while true {
+            match eit.next() {
+                None => { break; }
+                Some(pair) => {
+                    env_set_kv(^env_strs, pair.0, pair.1);
+                }
+            }
+        }
+    }
+    var ei: usize = 0;
+    const n_env_ops: usize = self.env_v.len();
+    while ei < n_env_ops {
+        const op = self.env_v.get_ref(ei);
+        match &op.val {
+            Some(v) => { env_set_kv(^env_strs, op.key.as_str(), v.as_str()); }
+            None => { env_remove_key(^env_strs, op.key.as_str()); }
+        }
+        ei = ei + 1;
+    }
+    const n_env: usize = env_strs.len();
+    var env_bytes: vec.Vec(ScBytes) = vec.Vec.with_capacity(n_env);
+    var ek: usize = 0;
+    while ek < n_env {
+        const estr: str = env_strs.get_ref(ek).as_str();
+        env_bytes.push(ScBytes { p: raw_ptr(estr), n: estr.len });
+        ek = ek + 1;
+    }
+    if n_env > 0 {
+        spec.env = env_bytes.get_mut(0) as ptr ScBytes;
+    } else {
+        spec.env = ^spec as ptr ScBytes;
+    }
+    spec.envc = n_env;
+
+    match &self.cwd_v {
+        Some(d) => {
+            const dstr: str = d.as_str();
+            spec.dir.p = raw_ptr(dstr);
+            spec.dir.n = dstr.len;
+            spec.has_dir = 1;
+        }
+        None => {
+            spec.dir.p = raw_ptr(prog);
+            spec.dir.n = 0;
+            spec.has_dir = 0;
+        }
+    }
+    spec.stdio[0] = stdio_code(in_m);
+    spec.stdio[1] = stdio_code(out_m);
+    spec.stdio[2] = stdio_code(err_m);
 
     var child_buf: [8]u64;
     var j: usize = 0;
@@ -435,6 +518,11 @@ pub fn Command.launch(self: &Command) -> Result(Child, rw.IoErr) {
     return Ok(child);
 }
 
+// Named `Command.launch` per SI-104 (`spawn` is a reserved keyword).
+pub fn Command.launch(self: &Command) -> Result(Child, rw.IoErr) {
+    return launch_with_stdio(self, self.in_mode, self.out_mode, self.err_mode);
+}
+
 pub fn Command.status(self: &Command) -> Result(ExitStatus, rw.IoErr) {
     match self.launch() {
         Err(e) => { return Err(e); }
@@ -446,7 +534,7 @@ pub fn Command.status(self: &Command) -> Result(ExitStatus, rw.IoErr) {
 }
 
 pub fn Command.output(self: &Command) -> Result(Output, rw.IoErr) {
-    const child = self.launch() or else (e) { return Err(e); };
+    const child = launch_with_stdio(self, self.in_mode, Stdio.Pipe, Stdio.Pipe) or else (e) { return Err(e); };
     return child.wait_output();
 }
 

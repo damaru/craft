@@ -266,6 +266,32 @@ fn find_opt(self: &Cmd, name: str) -> bool {
     return false;
 }
 
+fn find_flag_short(self: &Cmd, ch: u8) -> Option(text.String) {
+    const n: usize = self.flags.len();
+    var i: usize = 0;
+    while i < n {
+        const f: &FlagDef = self.flags.get_ref(i);
+        if f.short != 0 && f.short == ch {
+            return Some(text.String.from_str(f.name.as_str()));
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn find_opt_short(self: &Cmd, ch: u8) -> Option(text.String) {
+    const n: usize = self.opts.len();
+    var i: usize = 0;
+    while i < n {
+        const o: &OptDef = self.opts.get_ref(i);
+        if o.short != 0 && o.short == ch {
+            return Some(text.String.from_str(o.name.as_str()));
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
 // TODO(M7-RULES): decreases(args.len - i) on main parse loop.
 pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
     var m: Matches = Matches {
@@ -280,26 +306,77 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
         if !rest_pos && str_eq(a, "--") {
             rest_pos = true;
             i = i + 1;
-        } else if !rest_pos && (str_eq(a, "--help") || str_eq(a, "-h")) {
+        } else if !rest_pos && self.help_flag && (str_eq(a, "--help") || str_eq(a, "-h")) {
             return Err(CliErr { kind: CliErrKind.HelpRequested, detail: text.String.from_str(a) });
         } else if !rest_pos && a.len > 2 && a[0] == 45 && a[1] == 45 {
-            const key: str = a[2..a.len];
-            if find_flag(self, key) {
-                const _ = m.flags.insert(text.String.from_str(key), true);
-                i = i + 1;
-            } else if find_opt(self, key) {
-                if i + 1 >= args.len {
-                    return Err(CliErr { kind: CliErrKind.MissingValue, detail: text.String.from_str(key) });
+            const raw_key: str = a[2..a.len];
+            var eq: usize = 0;
+            while eq < raw_key.len && raw_key[eq] != 61 { eq = eq + 1; }
+            if eq < raw_key.len {
+                const key: str = raw_key[0..eq];
+                const val: str = raw_key[eq + 1..raw_key.len];
+                if find_opt(self, key) {
+                    const _ = m.opts.insert(text.String.from_str(key), text.String.from_str(val));
+                    i = i + 1;
+                } else {
+                    return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(key) });
                 }
-                const _ = m.opts.insert(text.String.from_str(key), text.String.from_str(args[i + 1]));
+            } else if find_flag(self, raw_key) {
+                const _ = m.flags.insert(text.String.from_str(raw_key), true);
+                i = i + 1;
+            } else if find_opt(self, raw_key) {
+                if i + 1 >= args.len {
+                    return Err(CliErr { kind: CliErrKind.MissingValue, detail: text.String.from_str(raw_key) });
+                }
+                const _ = m.opts.insert(text.String.from_str(raw_key), text.String.from_str(args[i + 1]));
                 i = i + 2;
             } else {
-                return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(key) });
+                return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(raw_key) });
+            }
+        } else if !rest_pos && a.len == 2 && a[0] == 45 && a[1] != 45 {
+            const ch: u8 = a[1];
+            match find_flag_short(self, ch) {
+                Some(fname) => {
+                    const _ = m.flags.insert(fname, true);
+                    i = i + 1;
+                }
+                None => {
+                    match find_opt_short(self, ch) {
+                        Some(oname) => {
+                            if i + 1 >= args.len {
+                                return Err(CliErr { kind: CliErrKind.MissingValue, detail: oname });
+                            }
+                            const _ = m.opts.insert(oname, text.String.from_str(args[i + 1]));
+                            i = i + 2;
+                        }
+                        None => {
+                            return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(a) });
+                        }
+                    }
+                }
             }
         } else {
             m.pos.push(text.String.from_str(a));
             i = i + 1;
         }
+    }
+    // Apply default values from Arg definitions before required check.
+    const an: usize = self.args.len();
+    var ai: usize = 0;
+    while ai < an {
+        const ar: &Arg = self.args.get_ref(ai);
+        if ar.kind == ArgKind.Option {
+            match ar.default_v {
+                Some(dv) => {
+                    const k: text.String = text.String.from_str(ar.name);
+                    if !m.opts.contains_key(&k) {
+                        const _ = m.opts.insert(k, text.String.from_str(dv));
+                    }
+                }
+                None => { }
+            }
+        }
+        ai = ai + 1;
     }
     const on: usize = self.opts.len();
     var j: usize = 0;
@@ -340,6 +417,11 @@ pub fn Cmd.parse_or_exit(self: &Cmd) -> Matches {
     match self.parse(args_arr[0..count]) {
         Ok(m) => { return m; }
         Err(e) => {
+            if e.kind == CliErrKind.HelpRequested || e.kind == CliErrKind.Help {
+                const ht: text.String = self.help_text();
+                io.print(ht.as_str());
+                os.exit(0);
+            }
             var err_out: io.Stderr = io.stderr();
             const _ = rw.write_str(^err_out, e.message());
             const _ = rw.write_str(^err_out, "\n");

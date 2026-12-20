@@ -299,6 +299,10 @@ pub fn report(name: str, outcome: Outcome, ctx: &TestCtx) -> void {
     while i < n {
         const f: &Failure = ctx.failures.get_ref(i);
         const _ = rw.write_str(^out, "  # ");
+        if f.at.file.len > 0 {
+            const _ = rw.write_str(^out, f.at.file);
+            const _ = rw.write_str(^out, ": ");
+        }
         const _ = rw.write_str(^out, f.msg.as_str());
         const _ = rw.write_str(^out, "\n");
         i = i + 1;
@@ -319,7 +323,8 @@ pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32 {
             const oc: Outcome = ctx.outcome();
             report(tc.name, oc, &ctx);
             match oc {
-                Outcome.Failed => { failed = failed + 1; }
+                Outcome.Failed  => { failed = failed + 1; }
+                Outcome.Crashed => { failed = failed + 1; }
                 _ => { }
             }
         }

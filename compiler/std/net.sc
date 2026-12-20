@@ -225,6 +225,9 @@ pub fn TcpStream.connect(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
             const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
             if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
         }
+        if count == 0 {
+            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
+        }
     }
     var fd: isize = -1;
     unsafe {
@@ -289,6 +292,9 @@ pub fn TcpListener.bind(host: str, port: u16) -> Result(TcpListener, rw.IoErr) {
         unsafe {
             const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
             if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        }
+        if count == 0 {
+            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
         }
     }
     var fd: isize = -1;
@@ -362,6 +368,9 @@ pub fn UdpSocket.bind(host: str, port: u16) -> Result(UdpSocket, rw.IoErr) {
         unsafe {
             const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
             if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        }
+        if count == 0 {
+            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
         }
     }
     var fd: isize = -1;
