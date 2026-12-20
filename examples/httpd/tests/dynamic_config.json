@@ -1,0 +1,6 @@
+{
+  "routes": [
+    { "method": "GET", "path": "/dyn/info", "handler": "info" },
+    { "method": "POST", "path": "/dyn/echo", "handler": "echo" }
+  ]
+}
