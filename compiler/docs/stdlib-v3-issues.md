@@ -978,3 +978,22 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   integer-key boxing, `std/io` C stdio objects, `--emit=legacy`
   monomorphization, `Task.join` result lowering and opaque `Task` handle
   storage, and `std/derive`/`std/induct` (M7).
+
+
+## Status after Vec drops and C stdio streams (2026-12-20)
+
+- **C stdio standard streams (`std/io`).** The prelude C99 table now exposes
+  `fread`, `fwrite`, `fputc`, `feof` and `ferror` (`compiler/prelude/c99.sc`).
+  `io.Stdin`/`Stdout`/`Stderr` are zero-sized markers; `Stdin.read`,
+  `Stdout.write`/`flush` and `Stderr.write`/`flush` call the C `stdin`,
+  `stdout` and `stderr` objects through `cinclude("stdio.h")` (errors map via
+  `sc_errno_get` / `IoErr.from_errno`).  This makes `print*`, `Printer`, `fmt`
+  and `log` use C stdio buffering and locking as `spec/lib/io.md` §9 requires.
+  Covered by `tests/stdlib/ok_std_io_streams` (stdin read, stdout write/flush,
+  stderr).
+- **Still open:** `std/io` whole-file helpers (`read_file`/`write_file`/
+  `append_file`) still use `sc_fs_*` instead of C `fopen`/`fread`/`fwrite`/
+  `fclose`; general dynamic method/index/operator lowering and dynamic
+  integer-key boxing; `--emit=legacy` monomorphization; `Task.join` result
+  lowering and opaque `Task` handle storage; and `std/derive`/`std/induct`
+  (M7).

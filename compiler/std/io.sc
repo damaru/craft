@@ -18,10 +18,12 @@ use rw = include(std/rw.sc);
 use fmt = include(std/fmt.sc);
 use text = include(std/str.sc);
 use vec = include(std/vec.sc);
+use cstdio = cinclude("stdio.h");
 
 extern "C" {
     fn sc_stdio_lock() -> void;
     fn sc_stdio_unlock() -> void;
+    fn sc_errno_get() -> c_int;
     fn sc_fs_open(p: ptr const u8, n: usize, flags: u32, mode: u32, out_h: ptr isize) -> c_int;
     fn sc_fs_close(h: isize) -> c_int;
     fn sc_fs_read(h: isize, buf: ptr u8, n: usize, got: ptr usize, cancellable: c_int) -> c_int;
@@ -30,21 +32,28 @@ extern "C" {
 }
 
 // ---- Standard streams ----
+// C99 stdin/stdout/stderr objects (spec/lib/io.md §9); the handles are
+// zero-sized markers and share the C stream state.
 
-pub struct Stdin  { fd: c_int }
-pub struct Stdout { fd: c_int }
-pub struct Stderr { fd: c_int }
+pub struct Stdin  { }
+pub struct Stdout { }
+pub struct Stderr { }
 
-pub fn stdin() -> Stdin   { return Stdin { fd: 0 }; }
-pub fn stdout() -> Stdout { return Stdout { fd: 1 }; }
-pub fn stderr() -> Stderr { return Stderr { fd: 2 }; }
+pub fn stdin() -> Stdin   { return Stdin { }; }
+pub fn stdout() -> Stdout { return Stdout { }; }
+pub fn stderr() -> Stderr { return Stderr { }; }
 
 pub fn Stdin.read(self: ^Stdin, buf: ^[]u8) -> Result(usize, rw.IoErr) {
-    var n: usize = 0;
+    const _ = self;
     const ncap: usize = buf.len;
+    var n: usize = 0;
+    var bad: c_int = 0;
     unsafe {
-        const rc: c_int = sc_fs_read(self.fd as isize, raw_ptr(buf), ncap, ^n as ptr usize, 0);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        n = cstdio.fread(raw_ptr(buf) as ptr void, 1, ncap, cstdio.stdin);
+        if n < ncap { bad = cstdio.ferror(cstdio.stdin); }
+    }
+    if bad != 0 {
+        unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
     }
     return Ok(n);
 }
@@ -52,18 +61,26 @@ pub fn Stdin.read(self: ^Stdin, buf: ^[]u8) -> Result(usize, rw.IoErr) {
 satisfy rw.Reader(Stdin) { const read = Stdin.read; }
 
 pub fn Stdout.write(self: ^Stdout, buf: []u8) -> Result(usize, rw.IoErr) {
+    const _ = self;
     var n: usize = 0;
+    var bad: c_int = 0;
     unsafe {
-        const rc: c_int = sc_fs_write(self.fd as isize, raw_ptr(buf), buf.len, ^n as ptr usize, 0);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        n = cstdio.fwrite(raw_ptr(buf) as ptr const void, 1, buf.len, cstdio.stdout);
+        if n < buf.len { bad = cstdio.ferror(cstdio.stdout); }
+    }
+    if bad != 0 {
+        unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
     }
     return Ok(n);
 }
 
 pub fn Stdout.flush(self: ^Stdout) -> Result(void, rw.IoErr) {
-    /* Writes go straight to the descriptor through sc_fs_write, so there is
-       no user-space buffer to flush. */
     const _ = self;
+    var rc: c_int = 0;
+    unsafe { rc = cstdio.fflush(cstdio.stdout); }
+    if rc != 0 {
+        unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
+    }
     return Ok();
 }
 
@@ -73,16 +90,26 @@ satisfy rw.Writer(Stdout) {
 }
 
 pub fn Stderr.write(self: ^Stderr, buf: []u8) -> Result(usize, rw.IoErr) {
+    const _ = self;
     var n: usize = 0;
+    var bad: c_int = 0;
     unsafe {
-        const rc: c_int = sc_fs_write(self.fd as isize, raw_ptr(buf), buf.len, ^n as ptr usize, 0);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        n = cstdio.fwrite(raw_ptr(buf) as ptr const void, 1, buf.len, cstdio.stderr);
+        if n < buf.len { bad = cstdio.ferror(cstdio.stderr); }
+    }
+    if bad != 0 {
+        unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
     }
     return Ok(n);
 }
 
 pub fn Stderr.flush(self: ^Stderr) -> Result(void, rw.IoErr) {
     const _ = self;
+    var rc: c_int = 0;
+    unsafe { rc = cstdio.fflush(cstdio.stderr); }
+    if rc != 0 {
+        unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
+    }
     return Ok();
 }
 

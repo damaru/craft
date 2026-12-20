@@ -46,7 +46,7 @@ module is exercised through other modules' fixtures.
 | 24 | `std/setjmp` | `compiler/std/setjmp.sc` | check (`safec check`) | compiler-provided intrinsic; needs target `c_setjmp` |
 | 25 | `std/math` | `compiler/std/math.sc` | check + runtime | `ok_std_math`, `ok_std_math_p2`; binding-backed (`sc_math_*`) |
 | 26 | `std/time` | `compiler/std/time.sc` | check + runtime | `ok_std_time`; binding-backed (`sc_time_*`, `c_time`) |
-| 27 | `std/io` | `compiler/std/io.sc` | check + runtime | `ok_std_io`; binding-backed (`sc_stdio_*`/`sc_fs_*`) |
+| 27 | `std/io` | `compiler/std/io.sc` | check + runtime | `ok_std_io`, `ok_std_io_streams`; standard streams use C stdio (`cinclude`), files `sc_fs_*`, print lock `sc_stdio_*` |
 | 28 | `std/os` | `compiler/std/os.sc` | check + runtime | `ok_std_os`; binding-backed (`sc_os_*`, `sc_env_*`, `sc_sig_*`) |
 | 29 | `std/fs` | `compiler/std/fs.sc` | check + runtime | `ok_std_fs`; binding-backed (`sc_fs_*`) |
 | 30 | `std/process` | `compiler/std/process.sc` | check + runtime | `ok_std_process`; binding-backed (`sc_proc_*`) |

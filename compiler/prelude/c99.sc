@@ -47,6 +47,11 @@ unsafe fn fgetc(f: ptr FILE) -> c_int;                                        //
 unsafe fn fopen(path: ptr const c_char, mode: ptr const c_char) -> ptr FILE;  // header: <stdio.h>
 unsafe fn fclose(f: ptr FILE) -> c_int;                                       // header: <stdio.h>
 unsafe fn fflush(f: ptr FILE) -> c_int;                                       // header: <stdio.h>
+unsafe fn fread(p: ptr void, size: usize, n: usize, f: ptr FILE) -> usize;   // header: <stdio.h>
+unsafe fn fwrite(p: ptr const void, size: usize, n: usize, f: ptr FILE) -> usize; // header: <stdio.h>
+unsafe fn fputc(c: c_int, f: ptr FILE) -> c_int;                              // header: <stdio.h>
+unsafe fn feof(f: ptr FILE) -> c_int;                                         // header: <stdio.h>
+unsafe fn ferror(f: ptr FILE) -> c_int;                                       // header: <stdio.h>
 
 // ---- <stdlib.h> ----
 
