@@ -144,6 +144,10 @@ pub fn MutexGuard(a: lifetime, T: type).deref_mut(b: lifetime, g: mut(b, MutexGu
 satisfy(a: lifetime, T: type) Deref(MutexGuard(a, T), T) { const deref = MutexGuard.deref; }
 satisfy(a: lifetime, T: type) DerefMut(MutexGuard(a, T), T) { const deref_mut = MutexGuard.deref_mut; }
 
+pub fn MutexGuard(a: lifetime, T: type).unlock(g: MutexGuard(a, T)) -> void {
+    drop(g);
+}
+
 unsafe satisfy(T: type) Send(Mutex(T)) where Send(T) {}
 unsafe satisfy(T: type) Sync(Mutex(T)) where Send(T) {}
 
@@ -279,6 +283,16 @@ pub fn Condvar.wait_timeout(a: lifetime, T: type, self: ref(Condvar), g: MutexGu
         if rc == 0 { return Ok((g, false)); }
         if rc == 2 { return Ok((g, true)); }
         return Err(g);
+    }
+}
+
+pub fn Condvar.wait_while(a: lifetime, T: type, self: ref(Condvar), g: MutexGuard(a, T), pred: (ref(T)) -> bool) -> Result(MutexGuard(a, T), MutexGuard(a, T)) {
+    if !pred(&*g) {
+        return Ok(g);
+    }
+    match self.wait(g) {
+        Ok(g2) => { return self.wait_while(g2, pred); }
+        Err(g2) => { return Err(g2); }
     }
 }
 

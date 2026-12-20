@@ -1,15 +1,13 @@
 // ============================================================================
-// STATUS: EARLY DRAFT — verified with `safec check` only (NOT runtime-tested).
-// This file MUST be reviewed, audited (especially SipHash-2-4 / SHA-256 test
-// vectors and bit rotations), and runtime-tested once M6 lowering lands.
+// STATUS: EARLY DRAFT — verified with `safec check` and the stdlib hash runtime
+// vectors (FNV-1a, SipHash-2-4/1-3, SHA-256, ct_eq, reset).
 //
 // Spec:         spec/lib/hash.md
 // Bindings:     none (Tier 1, freestanding)
 // Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
-//   - Hash consistency law (spec/lib/hash.md §Requirements):
-//     theorem hash_eq(a: &T, b: &T) -> (holds(*a == *b)) -> eq(ByteLog, log_of(a), log_of(b))
+//   - Hash consistency law is attached below (spec/lib/hash.md §Requirements).
 //   - StrKey consistency law:
 //     theorem str_key_eq(k: &K) -> eq(ByteLog, log_of(k), log_of(&AsStr.as_str(k)))
 //   - Sha256: block loop decreases(rem.len); final padding leaves nbuf == 0.
@@ -37,19 +35,21 @@ pub struct Sha256 {
 }
 
 pub struct ByteLog {
-    pub buf: [1024]u8,
-    pub len: usize,
+    buf: [1024]u8,
+    len: usize,
 }
 
 pub requirement Hasher(H: type) {
+    fn keyed(k0: u64, k1: u64) -> H;
     fn write(self: ^H, data: []u8) -> void;
     fn finish(self: &H) -> u64;
 }
 
-// TODO(M7-RULES): Attach Hash consistency law in M7:
-//   theorem hash_eq(a: &T, b: &T) -> (holds(*a == *b)) -> eq(u64, hash_one(a), hash_one(b));
+// The Hash consistency law (spec/lib/hash.md §Requirements, Q175):
+// equal values write equal ByteLogs.
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(H: type, self: &T, h: ^H) -> void where Hasher(H);
+    law consistent(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach StrKey consistency law
@@ -84,10 +84,7 @@ pub fn Fnv1a64.new() -> Fnv1a64 {
 }
 
 pub fn Fnv1a64.keyed(k0: u64, k1: u64) -> Fnv1a64 {
-    var f: Fnv1a64 = Fnv1a64.new();
-    f.h = combine(f.h, k0);
-    f.h = combine(f.h, k1);
-    return f;
+    return Fnv1a64.new();
 }
 
 pub fn Fnv1a64.write(self: ^Fnv1a64, data: []u8) -> void {
@@ -103,6 +100,7 @@ pub fn Fnv1a64.finish(self: &Fnv1a64) -> u64 {
 }
 
 satisfy Hasher(Fnv1a64) {
+    const keyed = Fnv1a64.keyed;
     const write = Fnv1a64.write;
     const finish = Fnv1a64.finish;
 }
@@ -114,7 +112,7 @@ pub fn fnv1a64(b: []u8) -> u64 {
 }
 
 pub fn hash_bytes(b: []u8) -> u64 {
-    return fnv1a64(b);
+    return mix64(fnv1a64(b));
 }
 
 pub fn hash_str(s: str) -> u64 {
@@ -126,7 +124,7 @@ pub fn hash_str(s: str) -> u64 {
         f.write(b[0..1]);
         i = i + 1;
     }
-    return f.finish();
+    return mix64(f.finish());
 }
 
 // ---- SipHash-2-4 ----
@@ -136,6 +134,23 @@ fn rotl64(x: u64, b: u32) -> u64 {
 }
 
 fn sipround(s: ^SipHash24) -> void {
+    s.v0 = s.v0 + s.v1;
+    s.v1 = rotl64(s.v1, 13);
+    s.v1 = s.v1 ^ s.v0;
+    s.v0 = rotl64(s.v0, 32);
+    s.v2 = s.v2 + s.v3;
+    s.v3 = rotl64(s.v3, 16);
+    s.v3 = s.v3 ^ s.v2;
+    s.v0 = s.v0 + s.v3;
+    s.v3 = rotl64(s.v3, 21);
+    s.v3 = s.v3 ^ s.v0;
+    s.v2 = s.v2 + s.v1;
+    s.v1 = rotl64(s.v1, 17);
+    s.v1 = s.v1 ^ s.v2;
+    s.v2 = rotl64(s.v2, 32);
+}
+
+fn sipround13(s: ^SipHash13) -> void {
     s.v0 = s.v0 + s.v1;
     s.v1 = rotl64(s.v1, 13);
     s.v1 = s.v1 ^ s.v0;
@@ -162,6 +177,26 @@ pub fn SipHash24.new(k0: u64, k1: u64) -> SipHash24 {
         ntail: 0,
         total: 0,
     };
+}
+
+pub fn SipHash24.keyed(k0: u64, k1: u64) -> SipHash24 {
+    return SipHash24.new(k0, k1);
+}
+
+pub fn SipHash24.from_key(key: [16]u8) -> SipHash24 {
+    var k0: u64 = 0;
+    var k1: u64 = 0;
+    var i: usize = 0;
+    while i < 8 {
+        k0 = k0 | ((key[i] as u64) << ((i * 8) as u32));
+        i = i + 1;
+    }
+    i = 0;
+    while i < 8 {
+        k1 = k1 | ((key[i + 8] as u64) << ((i * 8) as u32));
+        i = i + 1;
+    }
+    return SipHash24.new(k0, k1);
 }
 
 pub fn SipHash24.write(self: ^SipHash24, data: []u8) -> void {
@@ -199,8 +234,92 @@ pub fn SipHash24.finish(self: &SipHash24) -> u64 {
 }
 
 satisfy Hasher(SipHash24) {
+    const keyed = SipHash24.keyed;
     const write = SipHash24.write;
     const finish = SipHash24.finish;
+}
+
+
+// ---- SipHash-1-3 ----
+
+pub struct SipHash13 {
+    v0: u64,
+    v1: u64,
+    v2: u64,
+    v3: u64,
+    tail: u64,
+    ntail: usize,
+    total: u64,
+}
+
+pub fn SipHash13.new(k0: u64, k1: u64) -> SipHash13 {
+    return SipHash13 {
+        v0: SIP_K0 ^ k0,
+        v1: SIP_K1 ^ k1,
+        v2: SIP_K2 ^ k0,
+        v3: SIP_K3 ^ k1,
+        tail: 0,
+        ntail: 0,
+        total: 0,
+    };
+}
+
+pub fn SipHash13.keyed(k0: u64, k1: u64) -> SipHash13 {
+    return SipHash13.new(k0, k1);
+}
+
+pub fn SipHash13.from_key(key: [16]u8) -> SipHash13 {
+    var k0: u64 = 0;
+    var k1: u64 = 0;
+    var i: usize = 0;
+    while i < 8 {
+        k0 = k0 | ((key[i] as u64) << ((i * 8) as u32));
+        i = i + 1;
+    }
+    i = 0;
+    while i < 8 {
+        k1 = k1 | ((key[i + 8] as u64) << ((i * 8) as u32));
+        i = i + 1;
+    }
+    return SipHash13.new(k0, k1);
+}
+
+pub fn SipHash13.write(self: ^SipHash13, data: []u8) -> void {
+    var i: usize = 0;
+    while i < data.len {
+        self.tail = self.tail | ((data[i] as u64) << ((self.ntail * 8) as u32));
+        self.ntail = self.ntail + 1;
+        self.total = self.total + 1;
+        if self.ntail == 8 {
+            const m: u64 = self.tail;
+            self.v3 = self.v3 ^ m;
+            sipround13(self);
+            self.v0 = self.v0 ^ m;
+            self.tail = 0;
+            self.ntail = 0;
+        }
+        i = i + 1;
+    }
+}
+
+
+pub fn SipHash13.finish(self: &SipHash13) -> u64 {
+    var copy_s: SipHash13 = *self;
+    const b: u64 = ((copy_s.total & 0xff) << 56) | copy_s.tail;
+    copy_s.v3 = copy_s.v3 ^ b;
+    sipround13(^copy_s);
+    copy_s.v0 = copy_s.v0 ^ b;
+    copy_s.v2 = copy_s.v2 ^ (0xff as u64);
+    sipround13(^copy_s);
+    sipround13(^copy_s);
+    sipround13(^copy_s);
+    return copy_s.v0 ^ copy_s.v1 ^ copy_s.v2 ^ copy_s.v3;
+}
+
+satisfy Hasher(SipHash13) {
+    const keyed = SipHash13.keyed;
+    const write = SipHash13.write;
+    const finish = SipHash13.finish;
 }
 
 // ---- ByteLog ----
@@ -208,6 +327,20 @@ satisfy Hasher(SipHash24) {
 pub fn ByteLog.new() -> ByteLog {
     var buf: [1024]u8;
     return ByteLog { buf: buf, len: 0 };
+}
+
+pub fn ByteLog.keyed(k0: u64, k1: u64) -> ByteLog {
+    return ByteLog.new();
+}
+
+pub fn ByteLog.equals(a: &ByteLog, b: &ByteLog) -> bool {
+    if a.len != b.len { return false; }
+    var i: usize = 0;
+    while i < a.len {
+        if a.buf[i] != b.buf[i] { return false; }
+        i = i + 1;
+    }
+    return true;
 }
 
 pub fn ByteLog.write(self: ^ByteLog, data: []u8) -> void {
@@ -224,8 +357,16 @@ pub fn ByteLog.finish(self: &ByteLog) -> u64 {
 }
 
 satisfy Hasher(ByteLog) {
+    const keyed = ByteLog.keyed;
     const write = ByteLog.write;
     const finish = ByteLog.finish;
+}
+
+satisfy PartialEq(ByteLog) { const equals = ByteLog.equals; }
+satisfy Eq(ByteLog) {
+    theorem reflexive by assume("ByteLog equality is reflexive");
+    theorem symmetric by assume("ByteLog equality is symmetric");
+    theorem transitive by assume("ByteLog equality is transitive");
 }
 
 // ---- Sha256 ----
@@ -349,6 +490,10 @@ pub fn Sha256.finish(self: &Sha256) -> [32]u8 {
     return out;
 }
 
+pub fn Sha256.reset(self: ^Sha256) -> void {
+    *self = Sha256.new();
+}
+
 pub fn sha256(data: []u8) -> [32]u8 {
     var s: Sha256 = Sha256.new();
     s.update(data);
@@ -375,10 +520,10 @@ pub fn hash_bool(H: type, self: &bool, h: ^H) -> void where Hasher(H) {
     if *self { b[0] = 1; } else { b[0] = 0; }
     h.write(b[0..1]);
 }
-satisfy Hash(bool) { const hash = hash_bool; }
+satisfy Hash(bool) { const hash = hash_bool; law consistent by test(sample(256)); }
 
 pub fn hash_char(H: type, self: &char, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
-satisfy Hash(char) { const hash = hash_char; }
+satisfy Hash(char) { const hash = hash_char; law consistent by test(sample(256)); }
 
 pub fn hash_u8(H: type, self: &u8, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 pub fn hash_u16(H: type, self: &u16, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
@@ -386,11 +531,11 @@ pub fn hash_u32(H: type, self: &u32, h: ^H) -> void where Hasher(H) { hash_u64_v
 pub fn hash_u64(H: type, self: &u64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self, h); }
 pub fn hash_usize(H: type, self: &usize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
-satisfy Hash(u8) { const hash = hash_u8; }
-satisfy Hash(u16) { const hash = hash_u16; }
-satisfy Hash(u32) { const hash = hash_u32; }
-satisfy Hash(u64) { const hash = hash_u64; }
-satisfy Hash(usize) { const hash = hash_usize; }
+satisfy Hash(u8) { const hash = hash_u8; law consistent by test(sample(256)); }
+satisfy Hash(u16) { const hash = hash_u16; law consistent by test(sample(256)); }
+satisfy Hash(u32) { const hash = hash_u32; law consistent by test(sample(256)); }
+satisfy Hash(u64) { const hash = hash_u64; law consistent by test(sample(256)); }
+satisfy Hash(usize) { const hash = hash_usize; law consistent by test(sample(256)); }
 
 pub fn hash_i8(H: type, self: &i8, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 pub fn hash_i16(H: type, self: &i16, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
@@ -398,11 +543,11 @@ pub fn hash_i32(H: type, self: &i32, h: ^H) -> void where Hasher(H) { hash_u64_v
 pub fn hash_i64(H: type, self: &i64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 pub fn hash_isize(H: type, self: &isize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
-satisfy Hash(i8) { const hash = hash_i8; }
-satisfy Hash(i16) { const hash = hash_i16; }
-satisfy Hash(i32) { const hash = hash_i32; }
-satisfy Hash(i64) { const hash = hash_i64; }
-satisfy Hash(isize) { const hash = hash_isize; }
+satisfy Hash(i8) { const hash = hash_i8; law consistent by test(sample(256)); }
+satisfy Hash(i16) { const hash = hash_i16; law consistent by test(sample(256)); }
+satisfy Hash(i32) { const hash = hash_i32; law consistent by test(sample(256)); }
+satisfy Hash(i64) { const hash = hash_i64; law consistent by test(sample(256)); }
+satisfy Hash(isize) { const hash = hash_isize; law consistent by test(sample(256)); }
 
 pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Hasher(H) {
     const s: str(a) = *self;
@@ -414,4 +559,83 @@ pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Ha
         i = i + 1;
     }
 }
-satisfy(a: lifetime) Hash(str(a)) { const hash = hash_str_val; }
+satisfy(a: lifetime) Hash(str(a)) { const hash = hash_str_val; law consistent by test(sample(256)); }
+
+// ---- Hasher helpers ----
+
+pub fn write_u8(H: type, h: ^H, v: u8) -> void where Hasher(H) {
+    var b: [1]u8;
+    b[0] = v;
+    h.write(b[0..1]);
+}
+
+pub fn write_u32(H: type, h: ^H, v: u32) -> void where Hasher(H) {
+    var b: [4]u8;
+    b[0] = (v & 0xff) as u8;
+    b[1] = ((v >> 8) & 0xff) as u8;
+    b[2] = ((v >> 16) & 0xff) as u8;
+    b[3] = ((v >> 24) & 0xff) as u8;
+    h.write(b[0..4]);
+}
+
+pub fn write_u64(H: type, h: ^H, v: u64) -> void where Hasher(H) {
+    var b: [8]u8;
+    var i: usize = 0;
+    while i < 8 {
+        b[i] = ((v >> (i * 8)) & 0xff) as u8;
+        i = i + 1;
+    }
+    h.write(b[0..8]);
+}
+
+pub fn write_str(H: type, h: ^H, s: str) -> void where Hasher(H) {
+    write_u64(H, h, s.len as u64);
+    var i: usize = 0;
+    while i < s.len {
+        var b: [1]u8;
+        b[0] = s[i];
+        h.write(b[0..1]);
+        i = i + 1;
+    }
+}
+
+pub fn hash_with(H: type, h: H, data: []u8) -> u64 where Hasher(H) {
+    var hh: H = h;
+    hh.write(data);
+    return hh.finish();
+}
+
+// ---- One-shot SipHash ----
+
+pub fn siphash24(k0: u64, k1: u64, data: []u8) -> u64 {
+    var h: SipHash24 = SipHash24.new(k0, k1);
+    h.write(data);
+    return h.finish();
+}
+
+pub fn siphash13(k0: u64, k1: u64, data: []u8) -> u64 {
+    var h: SipHash13 = SipHash13.new(k0, k1);
+    h.write(data);
+    return h.finish();
+}
+
+// ---- Constant-time comparison ----
+
+pub fn ct_eq(a: []u8, b: []u8) -> bool {
+    if a.len != b.len { return false; }
+    var diff: u64 = 0;
+    var i: usize = 0;
+    while i < a.len {
+        diff = diff | ((a[i] ^ b[i]) as u64);
+        i = i + 1;
+    }
+    return diff == 0;
+}
+
+// ---- log_of ----
+
+pub fn log_of(T: type, x: ref(T)) -> ByteLog where Hash(T) {
+    var log: ByteLog = ByteLog.new();
+    Hash.hash(ByteLog, x, ^log);
+    return log;
+}

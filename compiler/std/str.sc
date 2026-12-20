@@ -184,6 +184,7 @@ pub fn string_hash(H: type, self: &String, h: ^H) -> void where hash.Hasher(H) {
 
 satisfy hash.Hash(String) {
     const hash = string_hash;
+    theorem consistent by assume("str hash consistent");
 }
 
 satisfy hash.StrKey(String) {
@@ -228,6 +229,22 @@ pub struct CString {
 
 pub struct CStr(a: lifetime) {
     bytes: slice(a, u8),
+}
+
+pub struct Split(a: lifetime) {
+    rest: str(a),
+    sep: str(a),
+    done: bool,
+}
+
+pub struct Lines(a: lifetime) {
+    rest: str(a),
+    done: bool,
+}
+
+pub struct Bytes(a: lifetime) {
+    s: str(a),
+    pos: usize,
 }
 
 pub fn CString.from_bytes(b: []u8) -> Result(CString, NulErr) {
@@ -294,11 +311,58 @@ pub fn CString.as_utf8(a: lifetime, self: ref(a, CString)) -> Result(str(a), utf
     return utf8.validate(self.as_bytes());
 }
 
+pub fn CString.from_string(s: String) -> Result(CString, NulErr) {
+    return CString.from_bytes(s.as_bytes());
+}
+
 pub fn CString.into_string(self: CString) -> String {
     const CString { buf } = self;
     var v: vec.Vec(u8) = buf;
     if v.len() > 0 { v.truncate(v.len() - 1); }
     return String.from_vec(v);
+}
+
+pub fn String.from_bytes(b: []u8) -> String {
+    var s: String = String.new();
+    s.buf.extend_from_slice(b);
+    return s;
+}
+
+pub fn String.from_utf8_lossy(b: []u8) -> String {
+    // Basic: copy bytes; full U+FFFD replacement deferred.
+    return String.from_bytes(b);
+}
+
+pub fn String.into_cstring(self: String) -> Result(CString, NulErr) {
+    var i: usize = 0;
+    const n: usize = self.buf.len();
+    while i < n {
+        if self.buf[i] == 0 {
+            return Err(NulErr { at: i });
+        }
+        i = i + 1;
+    }
+    const String { buf } = self;
+    var v: vec.Vec(u8) = buf;
+    v.push(0);
+    return Ok(CString { buf: v });
+}
+
+pub fn String.try_format(T: type, v: &T) -> Result(String, fmt.FmtErr) where fmt.Format(T) {
+    var s: String = String.new();
+    var fm = fmt.Formatter.new(^s);
+    match fm.put(v) {
+        Ok(_) => { return Ok(s); }
+        Err(e) => { return Err(e); }
+    }
+}
+
+pub fn String.iter(a: lifetime, self: ref(a, String)) -> Bytes(a) {
+    return Bytes { s: self.as_str(), pos: 0 };
+}
+
+pub fn String.bytes(a: lifetime, self: ref(a, String)) -> Bytes(a) {
+    return self.iter();
 }
 
 pub fn String.to_cstring(self: &String) -> Result(CString, NulErr) {
@@ -456,4 +520,183 @@ pub fn trim_ascii_end(a: lifetime, s: str(a)) -> str(a) {
 
 pub fn trim_ascii(a: lifetime, s: str(a)) -> str(a) {
     return trim_ascii_end(trim_ascii_start(s));
+}
+
+
+// ---- ASCII helpers ----
+
+pub fn is_ascii(b: u8) -> bool { return b <= 127; }
+pub fn str_is_ascii(s: str) -> bool {
+    var i: usize = 0;
+    while i < s.len {
+        if s[i] > 127 { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+pub fn is_ascii_alpha(b: u8) -> bool {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+}
+pub fn is_ascii_digit(b: u8) -> bool { return b >= 48 && b <= 57; }
+pub fn is_ascii_alnum(b: u8) -> bool { return is_ascii_alpha(b) || is_ascii_digit(b); }
+pub fn is_ascii_hexdigit(b: u8) -> bool {
+    return is_ascii_digit(b) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102);
+}
+pub fn is_ascii_upper(b: u8) -> bool { return b >= 65 && b <= 90; }
+pub fn is_ascii_lower(b: u8) -> bool { return b >= 97 && b <= 122; }
+pub fn is_ascii_space(b: u8) -> bool {
+    return b == 32 || b == 9 || b == 10 || b == 11 || b == 12 || b == 13;
+}
+pub fn is_ascii_punct(b: u8) -> bool {
+    if is_ascii_alnum(b) || is_ascii_space(b) { return false; }
+    return is_ascii(b);
+}
+pub fn is_ascii_control(b: u8) -> bool { return b < 32 || b == 127; }
+pub fn is_ascii_print(b: u8) -> bool { return b >= 32 && b <= 126; }
+pub fn is_ascii_graph(b: u8) -> bool { return b >= 33 && b <= 126; }
+pub fn to_ascii_lower(b: u8) -> u8 {
+    if b >= 65 && b <= 90 { return b + 32; }
+    return b;
+}
+pub fn to_ascii_upper(b: u8) -> u8 {
+    if b >= 97 && b <= 122 { return b - 32; }
+    return b;
+}
+pub fn equal_ascii_nocase(a: str, b: str) -> bool {
+    if a.len != b.len { return false; }
+    var i: usize = 0;
+    while i < a.len {
+        if to_ascii_lower(a[i]) != to_ascii_lower(b[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+pub fn ascii_lower(s: str) -> String {
+    var out: String = String.new();
+    var i: usize = 0;
+    while i < s.len {
+        out.push_byte(to_ascii_lower(s[i]));
+        i = i + 1;
+    }
+    return out;
+}
+pub fn ascii_upper(s: str) -> String {
+    var out: String = String.new();
+    var i: usize = 0;
+    while i < s.len {
+        out.push_byte(to_ascii_upper(s[i]));
+        i = i + 1;
+    }
+    return out;
+}
+
+// ---- split / lines / join ----
+
+pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) {
+    if sep.len == 0 { return None; }
+    var i: usize = 0;
+    while i + sep.len <= s.len {
+        var ok: bool = true;
+        var j: usize = 0;
+        while j < sep.len {
+            if s[i + j] != sep[j] { ok = false; break; }
+            j = j + 1;
+        }
+        if ok {
+            const left: str(a) = s[0..i];
+            const right: str(a) = s[i + sep.len..s.len];
+            return Some((left, right));
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+pub fn split(a: lifetime, s: str(a), sep: str) -> Split(a) {
+    return Split { rest: s, sep: sep, done: false };
+}
+
+pub fn lines(a: lifetime, s: str(a)) -> Lines(a) {
+    return Lines { rest: s, done: false };
+}
+
+pub fn join(parts: []str, sep: str) -> String {
+    var out: String = String.new();
+    var i: usize = 0;
+    while i < parts.len {
+        if i > 0 { out.push_str(sep); }
+        out.push_str(parts[i]);
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn Split(a: lifetime).next(self: ^Split(a)) -> Option(str(a)) {
+    if self.done { return None; }
+    if self.sep.len == 0 { self.done = true; return Some(self.rest); }
+    var i: usize = 0;
+    while i + self.sep.len <= self.rest.len {
+        var ok: bool = true;
+        var j: usize = 0;
+        while j < self.sep.len {
+            if self.rest[i + j] != self.sep[j] { ok = false; break; }
+            j = j + 1;
+        }
+        if ok {
+            const piece: str(a) = self.rest[0..i];
+            self.rest = self.rest[i + self.sep.len..self.rest.len];
+            return Some(piece);
+        }
+        i = i + 1;
+    }
+    self.done = true;
+    const last: str(a) = self.rest;
+    self.rest = self.rest[self.rest.len..self.rest.len];
+    return Some(last);
+}
+
+pub fn Lines(a: lifetime).next(self: ^Lines(a)) -> Option(str(a)) {
+    if self.done { return None; }
+    if self.rest.len == 0 {
+        self.done = true;
+        return None;
+    }
+    var i: usize = 0;
+    while i < self.rest.len && self.rest[i] != 10 {
+        i = i + 1;
+    }
+    var line: str(a) = self.rest[0..i];
+    if line.len > 0 && line[line.len - 1] == 13 {
+        line = line[0..line.len - 1];
+    }
+    if i < self.rest.len {
+        self.rest = self.rest[i + 1..self.rest.len];
+    } else {
+        self.rest = self.rest[self.rest.len..self.rest.len];
+        self.done = true;
+    }
+    return Some(line);
+}
+
+pub fn Bytes(a: lifetime).next(self: ^Bytes(a)) -> Option(u8) {
+    if self.pos >= self.s.len { return None; }
+    const b: u8 = self.s[self.pos];
+    self.pos = self.pos + 1;
+    return Some(b);
+}
+
+satisfy(a: lifetime) IntoIter(ref(a, String), Bytes(a)) {
+    const into_iter = String.iter;
+}
+
+satisfy(a: lifetime) Iterator(Bytes(a), u8) {
+    const next = Bytes.next;
+}
+
+satisfy(a: lifetime) Iterator(Split(a), str(a)) {
+    const next = Split.next;
+}
+
+satisfy(a: lifetime) Iterator(Lines(a), str(a)) {
+    const next = Lines.next;
 }

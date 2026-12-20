@@ -24,6 +24,8 @@
 #include "sema/generics.h"
 #include "sema/reqs.h"
 #include "sema/types.h"
+#include "sema/tc.h"
+#include "sema/gen_hir.h"
 #include "ct/value.h"
 #include "syntax/ast.h"
 
@@ -490,22 +492,127 @@ static uint32_t for_some_variant(const Type *opt_ty) {
     return 1;
 }
 
-static const Type *for_fn_ret_ty(TyCtx *tc, const HirDef *fn, const Type *it_ty) {
-    const Type *rt = NULL;
+/* Match a generic bound function's type pattern against a concrete argument
+   type, binding its TY_PARAM indices into TARGS.  Lifetimes are ignored and
+   every type parameter must be bound. */
+static bool for_match_ty(const Type *pat, const Type *ty,
+                         const Type **targs, uint32_t nt) {
+    uint32_t i;
 
-    if (fn->ty && fn->ty->kind == TY_FN)
-        rt = fn->ty->elem;
-    else if (fn->as.fn.ret && fn->as.fn.ret->ty)
-        rt = fn->as.fn.ret->ty;
-    if (rt && rt->kind == TY_ADT && rt->n == 1 && rt->kids &&
-        rt->kids[0] && rt->kids[0]->kind == TY_PARAM && it_ty) {
-        /* generic next: substitute item type later if needed */
-        (void)tc;
+    pat = pat ? ty_prune(pat) : NULL;
+    ty = ty ? ty_prune(ty) : NULL;
+    if (!pat || !ty)
+        return false;
+    if (pat == ty)
+        return true;
+    if (pat->kind == TY_PARAM) {
+        if (pat->idx >= nt)
+            return false;
+        if (targs[pat->idx])
+            return targs[pat->idx]->shape == ty->shape;
+        targs[pat->idx] = ty;
+        return true;
     }
-    return rt;
+    if (pat->kind != ty->kind)
+        return false;
+    switch (pat->kind) {
+    case TY_ERR:
+    case TY_VAR:
+        return false;
+    case TY_PRIM:
+        return pat->prim == ty->prim;
+    case TY_STR:
+        return true;
+    case TY_PTR: case TY_CONST: case TY_OWN: case TY_GC: case TY_REF:
+    case TY_MUT: case TY_SLICE: case TY_SLICE_MUT: case TY_ARRAY: case TY_VEC:
+        return for_match_ty(pat->elem, ty->elem, targs, nt);
+    case TY_MASK:
+        return true;
+    case TY_TUPLE:
+        if (pat->n != ty->n)
+            return false;
+        for (i = 0; i < pat->n; i++)
+            if (!for_match_ty(pat->kids[i], ty->kids[i], targs, nt))
+                return false;
+        return true;
+    case TY_FN:
+        if (pat->aux != ty->aux || pat->n != ty->n)
+            return false;
+        for (i = 0; i < pat->n; i++)
+            if (!for_match_ty(pat->kids[i], ty->kids[i], targs, nt))
+                return false;
+        return for_match_ty(pat->elem, ty->elem, targs, nt);
+    case TY_ADT:
+    case TY_DYN:
+        if (pat->decl != ty->decl || pat->n != ty->n ||
+            (pat->kind == TY_DYN && pat->aux != ty->aux))
+            return false;
+        for (i = 0; i < pat->n; i++)
+            if (!for_match_ty(pat->kids[i], ty->kids[i], targs, nt))
+                return false;
+        return true;
+    default:
+        return false;
+    }
 }
 
-static void for_iter_call(Bld *b, const HirDef *fn, const SirOperand *args,
+static uint32_t for_type_arity(GenCtx *g, const HirDef *fn) {
+    const HirDef *cd = fn ? genh_canon_def(fn) : NULL;
+    const Generics *gen = g ? gen_of(g, genh_decl(cd ? cd : fn)) : NULL;
+    uint32_t i, nt = 0;
+
+    if (gen)
+        for (i = 0; i < gen->nparams; i++)
+            if (gen->params[i].kind == GP_TYPE)
+                nt++;
+    return nt;
+}
+
+static const Type **for_fn_targs(Bld *b, GenCtx *g, const HirDef *fn,
+                                 const Type *pat, const Type *argty,
+                                 uint32_t *out_n) {
+    uint32_t i, nt = for_type_arity(g, fn);
+    const Type **ta;
+
+    *out_n = 0;
+    if (!nt)
+        return NULL;
+    ta = arena_alloc(b->a, (size_t)nt * sizeof *ta);
+    if (!ta)
+        return NULL;
+    for (i = 0; i < nt; i++)
+        ta[i] = NULL;
+    if (!for_match_ty(pat, argty, ta, nt))
+        return NULL;
+    for (i = 0; i < nt; i++)
+        if (!ta[i])
+            return NULL;
+    *out_n = nt;
+    return ta;
+}
+
+static const Type *for_fn_sig(Tc *tc, const HirDef *fn) {
+    const HirDef *cd = genh_canon_def(fn);
+
+    return sema_sig_of(tc, (HirDef *)(cd ? cd : fn));
+}
+
+static const Type *for_subst_ret(TyCtx *tc, const Type *ret,
+                                 const Type **targs, uint32_t ntargs) {
+    TySubst sub;
+
+    if (!ret)
+        return NULL;
+    if (!ntargs || !targs)
+        return ret;
+    memset(&sub, 0, sizeof sub);
+    sub.types = targs;
+    sub.ntypes = ntargs;
+    return ty_subst(tc, ret, &sub);
+}
+
+static void for_iter_call(Bld *b, const HirDef *fn, const Type *const *targs,
+                          uint32_t ntargs, const SirOperand *args,
                           uint32_t nargs, SirPlace dst, SirBlock target,
                           const HirExpr *at) {
     SirOperand *a = NULL;
@@ -520,6 +627,15 @@ static void for_iter_call(Bld *b, const HirDef *fn, const SirOperand *args,
     cal.kind = CL_FN;
     cal.decl = fn->ast ? (HirId)fn->ast->id : SIR_NONE;
     cal.def = fn;
+    if (ntargs) {
+        uint32_t i;
+        SirTy *ta = arena_alloc(b->a, (size_t)ntargs * sizeof *ta);
+
+        for (i = 0; i < ntargs; i++)
+            ta[i] = targs[i];
+        cal.ntargs = ntargs;
+        cal.targs = ta;
+    }
     memset(&t, 0, sizeof t);
     t.kind = TM_CALL;
     t.org = bld_origin(b, at);
@@ -535,12 +651,15 @@ static bool for_iter(Bld *b, const HirStmt *s) {
     const HirExpr *iter = s->e;
     GenCtx *g = (b && b->cx) ? b->cx->gen : NULL;
     TyCtx *tc = (b && b->cx) ? b->cx->tc : NULL;
+    Tc *ttc = (b && b->cx && b->cx->sema) ? tc_for_sema(b->cx->sema) : NULL;
     const Env *env;
     ReqId iter_rid, into_rid;
     const Type *src_ty, *it_ty = NULL, *item_ty = NULL, *opt_ty = NULL;
-    const Type *next_param_ty = NULL, *tag_ty;
+    const Type *view_ty = NULL, *tag_ty;
+    const Type **into_targs = NULL, **next_targs = NULL;
     const Sat *sat_into = NULL, *sat_iter = NULL;
     const HirDef *into_fn = NULL, *next_fn = NULL;
+    uint32_t into_ntargs = 0, next_ntargs = 0;
     BldScope *sc;
     SirLocal src_loc, it_loc, ref_loc, opt_loc, tag_loc, binder = SIR_NONE;
     SirBlock header, check, body, exit;
@@ -554,7 +673,7 @@ static bool for_iter(Bld *b, const HirStmt *s) {
     uint32_t some_idx;
     bool next_mut = true, next_ref = true;
 
-    if (!b || !b->body || !iter || !iter->ty || !g || !tc)
+    if (!b || !b->body || !iter || !iter->ty || !g || !tc || !ttc)
         return false;
     src_ty = ty_prune(iter->ty);
     if (!src_ty)
@@ -580,15 +699,39 @@ static bool for_iter(Bld *b, const HirStmt *s) {
     }
     (void)sat_into;
     (void)sat_iter;
-    opt_ty = for_fn_ret_ty(tc, next_fn, it_ty);
-    if (!opt_ty)
-        return false;
-    if (next_fn->ty && next_fn->ty->kind == TY_FN && next_fn->ty->n >= 1)
-        next_param_ty = ty_prune(next_fn->ty->kids[0]);
-    if (next_param_ty) {
-        if (next_param_ty->kind == TY_MUT) { next_ref = true; next_mut = true; }
-        else if (next_param_ty->kind == TY_REF) { next_ref = true; next_mut = false; }
-        else { next_ref = false; next_mut = false; }
+    {
+        const Type *nsig = for_fn_sig(ttc, next_fn);
+        const Type *nparam;
+
+        if (!nsig || nsig->kind != TY_FN || nsig->n < 1)
+            return false;
+        nparam = ty_prune(nsig->kids[0]);
+        if (nparam) {
+            if (nparam->kind == TY_MUT) { next_ref = true; next_mut = true; }
+            else if (nparam->kind == TY_REF) { next_ref = true; next_mut = false; }
+            else { next_ref = false; next_mut = false; }
+        }
+        if (next_ref)
+            view_ty = next_mut ? ty_mut(tc, region_elided(tc), it_ty)
+                               : ty_ref(tc, region_elided(tc), it_ty);
+        else
+            view_ty = it_ty;
+        next_targs = for_fn_targs(b, g, next_fn, nparam, view_ty, &next_ntargs);
+        if (for_type_arity(g, next_fn) && !next_targs)
+            return false;
+        opt_ty = for_subst_ret(tc, nsig->elem, next_targs, next_ntargs);
+        if (!opt_ty)
+            return false;
+    }
+    if (into_fn) {
+        const Type *isig = for_fn_sig(ttc, into_fn);
+
+        if (!isig || isig->kind != TY_FN || isig->n < 1)
+            return false;
+        into_targs = for_fn_targs(b, g, into_fn, isig->kids[0], src_ty,
+                                  &into_ntargs);
+        if (for_type_arity(g, into_fn) && !into_targs)
+            return false;
     }
     tag_ty = for_prim(b, P_U8);
     if (!tag_ty)
@@ -609,9 +752,7 @@ static bool for_iter(Bld *b, const HirStmt *s) {
 
     it_loc = bld_temp(b, (SirTy)it_ty, iter);
     if (next_ref)
-        ref_loc = bld_temp(b, next_param_ty ? (SirTy)next_param_ty
-                                            : (SirTy)ty_mut(tc, region_elided(tc), it_ty),
-                           iter);
+        ref_loc = bld_temp(b, (SirTy)view_ty, iter);
     else
         ref_loc = SIR_NONE;
     opt_loc = bld_temp(b, (SirTy)opt_ty, iter);
@@ -630,7 +771,8 @@ static bool for_iter(Bld *b, const HirStmt *s) {
         op.kind = SO_MOVE;
         op.place = sp;
         op.ty = (SirTy)src_ty;
-        for_iter_call(b, into_fn, &op, 1, for_local_place(b, it_loc), header, iter);
+        for_iter_call(b, into_fn, into_targs, into_ntargs, &op, 1,
+                      for_local_place(b, it_loc), header, iter);
     } else {
         SirPlace ip = for_local_place(b, it_loc);
 
@@ -641,8 +783,7 @@ static bool for_iter(Bld *b, const HirStmt *s) {
     /* Header: call next(^it_loc) -> opt_loc. */
     bld_set_cur(b, header);
     if (next_ref) {
-        SirTy rty = next_param_ty ? (SirTy)next_param_ty
-                                  : (SirTy)ty_mut(tc, region_elided(tc), it_ty);
+        SirTy rty = (SirTy)view_ty;
         uint8_t bk = next_mut ? (uint8_t)SB_MUT : (uint8_t)SB_SHARED;
 
         memset(&li, 0, sizeof li);
@@ -668,7 +809,8 @@ static bool for_iter(Bld *b, const HirStmt *s) {
         op.place = for_local_place(b, it_loc);
         op.ty = (SirTy)it_ty;
     }
-    for_iter_call(b, next_fn, &op, 1, for_local_place(b, opt_loc), check, iter);
+    for_iter_call(b, next_fn, next_targs, next_ntargs, &op, 1,
+                  for_local_place(b, opt_loc), check, iter);
 
     /* Check: switch on Option discriminant. */
     bld_set_cur(b, check);

@@ -408,6 +408,44 @@ static bool is_lifetime_arg(const HirExpr *a) {
            a->def->kind == DK_LPARAM;
 }
 
+/* Record the solved type arguments of a generic call on its HIR node.  The
+   SIR builder's own inference only sees value arguments, so a call whose
+   parameter is supplied by a type-application receiver (`Vec(i32).new()`)
+   or whose type appears only in the result (`Bag(i32)` from `Bag.new()`)
+   would otherwise reach lowering with no type arguments and monomorphise
+   against an error type.  The HirTy nodes carry the substituted Type in
+   `.ty`; hir_zonk rewrites them after inference solves any variables. */
+static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
+                              const Generics *gen, const Subst *sb, Pos at) {
+    HirTy **v;
+    uint32_t i, n = 0, k = 0;
+
+    if (!tc || !tc->sema || !e || !g || !gen || !sb)
+        return;
+    for (i = 0; i < gen->nparams; i++)
+        if (gen->params[i].kind == GP_TYPE)
+            n++;
+    if (!n)
+        return;
+    v = arena_alloc(tc->sema->arena, (size_t)n * sizeof *v);
+    if (!v)
+        return;
+    for (i = 0; i < gen->nparams; i++) {
+        const TyArg *a;
+        HirTy *ht;
+
+        if (gen->params[i].kind != GP_TYPE)
+            continue;
+        a = subst_get(sb, gen->owner, i);
+        ht = hty_new(tc->sema, HT_NAME, at);
+        if (!ht)
+            return;
+        ht->ty = (a && a->k == TA_TYPE && a->ty) ? a->ty : ty_err(tc->tctx);
+        v[k++] = ht;
+    }
+    e->tyargs.v = v;
+    e->tyargs.n = n;
+}
 static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *head_ty) {
     HirDef *def = e->a ? e->a->def : NULL;
     const Generics *gen;
@@ -591,6 +629,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
         if (gcall_close(g, env, &c, e->pos))
             return e->ty = ty_err(tc->tctx);
     }
+    record_call_targs(tc, e, g, gen, &c.sb, e->pos);
     return e->ty = inst->elem;
 }
 

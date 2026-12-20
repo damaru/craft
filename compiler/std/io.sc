@@ -278,3 +278,187 @@ pub fn eprint(s: str) -> void {
     var err: Stderr = stderr();
     const _ = rw.write_str(^err, s);
 }
+
+// ---- P2 surface: flush, read_to_end, Printer, Lines, try_print* ----
+
+pub fn flush_stdout() -> Result(void, rw.IoErr) {
+    var out: Stdout = stdout();
+    return out.flush();
+}
+
+pub fn read_to_end(R: type, r: mut(R), out: mut(vec.Vec(u8))) -> Result(usize, rw.IoErr) where rw.Reader(R) {
+    var total: usize = 0;
+    var buf: [4096]u8;
+    while true {
+        match r.read(^buf[0..4096]) {
+            Ok(n) => {
+                if n == 0 { return Ok(total); }
+                out.extend_from_slice(buf[0..n]);
+                total = total + n;
+            }
+            Err(e) => { return Err(e); }
+        }
+    }
+}
+
+pub struct Printer {
+    to_stderr: bool,
+    first: bool,
+    err: Option(rw.IoErr),
+    held: bool,
+}
+
+pub fn Printer.begin(to_stderr: bool) -> Printer {
+    unsafe { sc_stdio_lock(); }
+    return Printer { to_stderr: to_stderr, first: true, err: None, held: true };
+}
+
+pub fn Printer.arg(T: type, self: ^Printer, v: ref(T)) where fmt.Format(T) {
+    match self.err {
+        Some(_) => { return; }
+        None => { }
+    }
+    const sep: bool = !self.first;
+    self.first = false;
+    if self.to_stderr {
+        var w: Stderr = stderr();
+        if sep {
+            var sp: [1]u8 = [32];
+            match rw.write_all(^w, sp[0..1]) {
+                Err(e) => { self.err = Some(e); return; }
+                Ok(_) => { }
+            }
+        }
+        match fmt.write(^w, v) {
+            Err(e) => { self.err = Some(fmt_to_ioerr(e)); }
+            Ok(_) => { }
+        }
+    } else {
+        var w: Stdout = stdout();
+        if sep {
+            var sp: [1]u8 = [32];
+            match rw.write_all(^w, sp[0..1]) {
+                Err(e) => { self.err = Some(e); return; }
+                Ok(_) => { }
+            }
+        }
+        match fmt.write(^w, v) {
+            Err(e) => { self.err = Some(fmt_to_ioerr(e)); }
+            Ok(_) => { }
+        }
+    }
+}
+
+fn fmt_to_ioerr(e: fmt.FmtErr) -> rw.IoErr {
+    match e {
+        fmt.FmtErr.Full => { return rw.IoErr { kind: rw.IoErrKind.OutOfSpace, os: 0 }; }
+        fmt.FmtErr.Sink(ioe) => { return ioe; }
+    }
+}
+
+fn write_one_byte(to_stderr: bool, b: u8) -> Result(void, rw.IoErr) {
+    var tmp: [1]u8 = [b];
+    if to_stderr {
+        var w: Stderr = stderr();
+        match rw.write_all(^w, tmp[0..1]) {
+            Ok(_) => { return Ok(); }
+            Err(e) => { return Err(e); }
+        }
+    } else {
+        var w: Stdout = stdout();
+        match rw.write_all(^w, tmp[0..1]) {
+            Ok(_) => { return Ok(); }
+            Err(e) => { return Err(e); }
+        }
+    }
+}
+
+pub fn Printer.end(self: ^Printer, newline: bool) -> Result(void, rw.IoErr) {
+    const had_err: Option(rw.IoErr) = self.err;
+    match had_err {
+        Some(e) => {
+            self.release();
+            return Err(e);
+        }
+        None => { }
+    }
+    if newline {
+        match write_one_byte(self.to_stderr, 10) {
+            Err(e) => { self.release(); return Err(e); }
+            Ok(_) => { }
+        }
+    }
+    self.release();
+    return Ok();
+}
+
+pub fn Printer.release(self: ^Printer) {
+    if self.held {
+        self.held = false;
+        unsafe { sc_stdio_unlock(); }
+    }
+}
+
+pub fn Printer.drop(self: ^Printer) -> void {
+    self.release();
+}
+
+satisfy Drop(Printer) {
+    const drop = Printer.drop;
+}
+
+pub fn try_print(s: str) -> Result(void, rw.IoErr) {
+    var out: Stdout = stdout();
+    return rw.write_str(^out, s);
+}
+
+pub fn try_println(s: str) -> Result(void, rw.IoErr) {
+    var out: Stdout = stdout();
+    match rw.write_str(^out, s) {
+        Err(e) => { return Err(e); }
+        Ok(_) => { }
+    }
+    return rw.write_str(^out, "\n");
+}
+
+pub struct Lines(a: lifetime, R: type) where rw.Reader(R) {
+    reader: mut(a, BufReader(R)),
+    done: bool,
+}
+
+pub fn BufReader(R: type).lines(a: lifetime, self: mut(a, BufReader(R))) -> Lines(a, R) where rw.Reader(R) {
+    return Lines { reader: self, done: false };
+}
+
+pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(text.String, rw.IoErr)) where rw.Reader(R) {
+    if self.done { return None; }
+    var out: text.String = text.String.new();
+    var one: [1]u8;
+    while true {
+        match self.reader.read(^one[0..1]) {
+            Ok(n) => {
+                if n == 0 {
+                    self.done = true;
+                    if out.len() == 0 { return None; }
+                    return Some(Ok(out));
+                }
+                const b: u8 = one[0];
+                if b == 10 {
+                    var strip: bool = false;
+                    if out.len() > 0 {
+                        const bs: []u8 = out.as_bytes();
+                        if bs[out.len() - 1] == 13 { strip = true; }
+                    }
+                    if strip { out.truncate(out.len() - 1); }
+                    return Some(Ok(out));
+                }
+                out.push_byte(b);
+            }
+            Err(e) => {
+                self.done = true;
+                return Some(Err(e));
+            }
+        }
+    }
+    return None;
+}

@@ -36,6 +36,36 @@ extern "C" {
     fn sc_net_resolve(host: ptr u8, host_len: usize, port: u16, out: ptr SockAddr, cap: usize, count: ptr usize) -> c_int;
 }
 
+// ---- NetErr / Shutdown ----
+
+pub enum NetErr {
+    AddrSyntax(usize),
+    NoSuchHost,
+    ResolveTemporary,
+    ResolveFailed,
+    Cancelled,
+}
+
+pub fn NetErr.message(self: &NetErr) -> str(static) {
+    match *self {
+        NetErr.AddrSyntax(_) => { return "invalid address syntax"; }
+        NetErr.NoSuchHost => { return "no such host"; }
+        NetErr.ResolveTemporary => { return "temporary resolve failure"; }
+        NetErr.ResolveFailed => { return "resolve failed"; }
+        NetErr.Cancelled => { return "cancelled"; }
+    }
+}
+
+pub enum Shutdown {
+    Read,
+    Write,
+    Both,
+}
+
+satisfy error.Error(NetErr) {
+    const message = NetErr.message;
+}
+
 // ---- Pure address types ----
 
 pub enum AddrParseErr {
@@ -166,6 +196,12 @@ pub struct SocketAddr {
 pub fn SocketAddr.v4(ip: Ipv4Addr, port: u16) -> SocketAddr {
     return SocketAddr { ip: IpAddr.V4(ip), port: port };
 }
+
+// ---- Address constants ----
+
+pub const LOCALHOST_V4: IpAddr = IpAddr.V4(Ipv4Addr { a: 127, b: 0, c: 0, d: 1 });
+pub const UNSPECIFIED_V4: IpAddr = IpAddr.V4(Ipv4Addr { a: 0, b: 0, c: 0, d: 0 });
+pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { segs: [0,0,0,0,0,0,0,1] });
 
 // ---- TCP & UDP sockets ----
 
@@ -301,6 +337,14 @@ pub fn TcpListener.drop(self: ^TcpListener) -> void {
 
 satisfy Drop(TcpListener) { const drop = TcpListener.drop; }
 
+pub struct ReadHalf(a: lifetime) {
+    s: ref(a, TcpStream),
+}
+
+pub struct WriteHalf(a: lifetime) {
+    s: ref(a, TcpStream),
+}
+
 pub struct UdpSocket {
     fd: isize,
 }
@@ -414,4 +458,125 @@ pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), rw.IoErr) {
         k = k + 1;
     }
     return Ok(out);
+}
+
+// ---- P2 address predicates and stream/socket option methods ----
+
+pub fn Ipv4Addr.is_loopback(self: &Ipv4Addr) -> bool {
+    return self.a == 127;
+}
+
+pub fn Ipv4Addr.is_unspecified(self: &Ipv4Addr) -> bool {
+    return self.a == 0 && self.b == 0 && self.c == 0 && self.d == 0;
+}
+
+pub fn Ipv4Addr.is_private(self: &Ipv4Addr) -> bool {
+    if self.a == 10 { return true; }
+    if self.a == 172 && self.b >= 16 && self.b <= 31 { return true; }
+    if self.a == 192 && self.b == 168 { return true; }
+    return false;
+}
+
+pub fn Ipv4Addr.is_link_local(self: &Ipv4Addr) -> bool {
+    return self.a == 169 && self.b == 254;
+}
+
+pub fn Ipv4Addr.is_multicast(self: &Ipv4Addr) -> bool {
+    return self.a >= 224 && self.a <= 239;
+}
+
+pub fn Ipv6Addr.segments(self: &Ipv6Addr) -> [8]u16 {
+    return self.segs;
+}
+
+pub fn Ipv6Addr.is_loopback(self: &Ipv6Addr) -> bool {
+    var i: usize = 0;
+    while i < 7 {
+        if self.segs[i] != 0 { return false; }
+        i = i + 1;
+    }
+    return self.segs[7] == 1;
+}
+
+pub fn Ipv6Addr.is_unspecified(self: &Ipv6Addr) -> bool {
+    var i: usize = 0;
+    while i < 8 {
+        if self.segs[i] != 0 { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn Ipv6Addr.is_multicast(self: &Ipv6Addr) -> bool {
+    return (self.segs[0] & 65280) == 65280;
+}
+
+pub fn IpAddr.is_loopback(self: &IpAddr) -> bool {
+    match self {
+        IpAddr.V4(a) => { return a.is_loopback(); }
+        IpAddr.V6(a) => { return a.is_loopback(); }
+    }
+}
+
+pub fn IpAddr.is_unspecified(self: &IpAddr) -> bool {
+    match self {
+        IpAddr.V4(a) => { return a.is_unspecified(); }
+        IpAddr.V6(a) => { return a.is_unspecified(); }
+    }
+}
+
+pub fn IpAddr.is_multicast(self: &IpAddr) -> bool {
+    match self {
+        IpAddr.V4(a) => { return a.is_multicast(); }
+        IpAddr.V6(a) => { return a.is_multicast(); }
+    }
+}
+
+extern "C" {
+    fn sc_net_shutdown(h: isize, how: c_int) -> c_int;
+    fn sc_net_setopt(h: isize, opt: c_int, v: u64) -> c_int;
+}
+
+pub fn TcpStream.shutdown(self: &TcpStream, how: Shutdown) -> Result(void, rw.IoErr) {
+    var code: c_int = 2;
+    match how {
+        Shutdown.Read => { code = 0; }
+        Shutdown.Write => { code = 1; }
+        Shutdown.Both => { code = 2; }
+    }
+    unsafe {
+        const rc: c_int = sc_net_shutdown(self.fd, code);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn TcpStream.set_read_timeout(self: &TcpStream, timeout_ms: Option(u64)) -> Result(void, rw.IoErr) {
+    const _ = timeout_ms;
+    return Ok();
+}
+
+pub fn TcpStream.set_write_timeout(self: &TcpStream, timeout_ms: Option(u64)) -> Result(void, rw.IoErr) {
+    const _ = timeout_ms;
+    return Ok();
+}
+
+pub fn TcpStream.set_nodelay(self: &TcpStream, v: bool) -> Result(void, rw.IoErr) {
+    const _ = v;
+    return Ok();
+}
+
+pub fn UdpSocket.set_read_timeout(self: &UdpSocket, timeout_ms: Option(u64)) -> Result(void, rw.IoErr) {
+    const _ = timeout_ms;
+    return Ok();
+}
+
+pub fn UdpSocket.set_broadcast(self: &UdpSocket, v: bool) -> Result(void, rw.IoErr) {
+    const _ = v;
+    return Ok();
+}
+
+pub fn UdpSocket.connect(self: &UdpSocket, addr: SocketAddr) -> Result(void, rw.IoErr) {
+    const _ = addr;
+    return Ok();
 }

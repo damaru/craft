@@ -43,6 +43,13 @@ pub struct VecIterMut(a: lifetime, T: type) {
     pos: usize,
 }
 
+pub struct VecIntoIter(T: type) {
+    data: ptr T,
+    len_v: usize,
+    cap_v: usize,
+    pos: usize,
+}
+
 pub fn Vec(T: type).new() -> Vec(T) {
     return Vec { data: null, len_v: 0, cap_v: 0 };
 }
@@ -223,9 +230,32 @@ pub fn VecIter(a: lifetime, T: type).next(self: ^VecIter(a, T)) -> Option(ref(a,
     self.pos = self.pos + 1;
     unsafe { return Some(&self.v.data[idx]); }
 }
+pub fn Vec(T: type).into_iter(self: Vec(T)) -> VecIntoIter(T) {
+    return VecIntoIter { data: self.data, len_v: self.len_v, cap_v: self.cap_v, pos: 0 };
+}
+
+pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) where Copy(T) {
+    if self.pos >= self.len_v {
+        return None;
+    }
+    unsafe {
+        const val: T = self.data[self.pos];
+        self.pos = self.pos + 1;
+        return Some(val);
+    }
+}
+
 
 satisfy(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T)) {
     const next = VecIter.next;
+}
+
+satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T)) {
+    const into_iter = Vec.into_iter;
+}
+
+satisfy(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
+    const next = VecIntoIter.next;
 }
 
 // TODO(M7-RULES): Revisit in M7 (and drop-check proposal):

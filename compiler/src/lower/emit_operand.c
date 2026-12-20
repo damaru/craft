@@ -513,6 +513,19 @@ bool emit_rv_use(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         if (emit_rv_slice(e, dst, rv))
             return true;
     }
+    {
+        const Type *rt = em_ty(e, lv_rvalue_ty(rv));
+        const Type *ot = em_ty(e, (const Type *)lv_operand_ty(op));
+
+        if (rt && ot && rt->kind == TY_STR && ot->kind == TY_SLICE) {
+            const char *x = emit_operand_text(e, op);
+            const char *ct = em_type_name(e, rt);
+
+            em_printf(e, "%s = ((%s){ (const char *)((%s).ptr), (%s).len });",
+                      emit_place_text(e, dst), ct ? ct : "sc_str", x, x);
+            return true;
+        }
+    }
     em_printf(e, "%s = %s;", emit_place_text(e, dst), emit_operand_text(e, op));
     return true;
 }

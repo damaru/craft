@@ -18,6 +18,7 @@ use fmt = include(std/fmt.sc);
 use os = include(std/os.sc);
 use io = include(std/io.sc);
 use error = include(std/error.sc);
+use num = include(std/num.sc);
 
 pub enum CliErrKind {
     UnknownFlag,
@@ -25,6 +26,15 @@ pub enum CliErrKind {
     UnexpectedArg,
     MissingRequired,
     HelpRequested,
+    Help,
+    Version,
+    UnknownArg,
+    UnexpectedValue,
+    InvalidValue,
+    Duplicate,
+    UnexpectedPositional,
+    UnknownSubcommand,
+    MissingSubcommand,
 }
 
 pub struct CliErr {
@@ -39,11 +49,103 @@ pub fn CliErr.message(self: &CliErr) -> str(static) {
         CliErrKind.UnexpectedArg   => { return "unexpected positional argument"; }
         CliErrKind.MissingRequired => { return "missing required option"; }
         CliErrKind.HelpRequested   => { return "help requested"; }
+        CliErrKind.Help            => { return "help requested"; }
+        CliErrKind.Version         => { return "version requested"; }
+        CliErrKind.UnknownArg      => { return "unknown argument"; }
+        CliErrKind.UnexpectedValue => { return "unexpected option value"; }
+        CliErrKind.InvalidValue    => { return "invalid value"; }
+        CliErrKind.Duplicate       => { return "duplicate argument"; }
+        CliErrKind.UnexpectedPositional => { return "unexpected positional argument"; }
+        CliErrKind.UnknownSubcommand => { return "unknown subcommand"; }
+        CliErrKind.MissingSubcommand => { return "missing subcommand"; }
+    }
+}
+
+pub fn CliErr.exit_code(self: &CliErr) -> i32 {
+    match self.kind {
+        CliErrKind.Help => { return 0; }
+        CliErrKind.Version => { return 0; }
+        CliErrKind.HelpRequested => { return 0; }
+        default => { return 2; }
     }
 }
 
 satisfy error.Error(CliErr) {
     const message = CliErr.message;
+}
+
+pub enum ArgKind { Flag, Option, Positional }
+pub struct ArgParseErr { pub msg: str(static) }
+pub fn ArgParseErr.message(self: &ArgParseErr) -> str(static) { return self.msg; }
+satisfy error.Error(ArgParseErr) { const message = ArgParseErr.message; }
+
+pub requirement FromArg(T: type) {
+    fn from_arg(s: str) -> Result(T, ArgParseErr);
+}
+
+pub fn u32_from_arg(s: str) -> Result(u32, ArgParseErr) {
+    match num.parse_u32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
+}
+satisfy FromArg(u32) { const from_arg = u32_from_arg; }
+pub fn u64_from_arg(s: str) -> Result(u64, ArgParseErr) {
+    match num.parse_u64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
+}
+satisfy FromArg(u64) { const from_arg = u64_from_arg; }
+pub fn i32_from_arg(s: str) -> Result(i32, ArgParseErr) {
+    match num.parse_i32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
+}
+satisfy FromArg(i32) { const from_arg = i32_from_arg; }
+pub fn i64_from_arg(s: str) -> Result(i64, ArgParseErr) {
+    match num.parse_i64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
+}
+satisfy FromArg(i64) { const from_arg = i64_from_arg; }
+pub fn usize_from_arg(s: str) -> Result(usize, ArgParseErr) {
+    match num.parse_usize(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
+}
+satisfy FromArg(usize) { const from_arg = usize_from_arg; }
+pub fn bool_from_arg(s: str) -> Result(bool, ArgParseErr) {
+    if s.len == 4 && s[0] == 116 && s[1] == 114 && s[2] == 117 && s[3] == 101 { return Ok(true); }
+    if s.len == 5 && s[0] == 102 && s[1] == 97 && s[2] == 108 && s[3] == 115 && s[4] == 101 { return Ok(false); }
+    return Err(ArgParseErr { msg: "not a boolean" });
+}
+satisfy FromArg(bool) { const from_arg = bool_from_arg; }
+pub fn string_from_arg(s: str) -> Result(text.String, ArgParseErr) { return Ok(text.String.from_str(s)); }
+satisfy FromArg(text.String) { const from_arg = string_from_arg; }
+
+pub struct Arg {
+    name: str(static),
+    help: str(static),
+    kind: ArgKind,
+    short_c: Option(char),
+    required_v: bool,
+    repeated_v: bool,
+    default_v: Option(str(static)),
+    value_v: str(static),
+}
+
+pub fn flag(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Flag, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
+}
+pub fn option(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Option, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
+}
+pub fn positional(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Positional, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
+}
+pub fn Arg.short(self: Arg, c: char) -> Arg {
+    var r: Arg = self; r.short_c = Some(c); return r;
+}
+pub fn Arg.required(self: Arg) -> Arg {
+    var r: Arg = self; r.required_v = true; return r;
+}
+pub fn Arg.repeated(self: Arg) -> Arg {
+    var r: Arg = self; r.repeated_v = true; return r;
+}
+pub fn Arg.default_value(self: Arg, v: str(static)) -> Arg {
+    var r: Arg = self; r.default_v = Some(v); return r;
+}
+pub fn Arg.value_name(self: Arg, v: str(static)) -> Arg {
+    var r: Arg = self; r.value_v = v; return r;
 }
 
 pub struct FlagDef {
@@ -96,6 +198,11 @@ pub struct Cmd {
     pub about: text.String,
     flags: vec.Vec(FlagDef),
     opts: vec.Vec(OptDef),
+    args: vec.Vec(Arg),
+    subs: vec.Vec(Cmd),
+    version_v: Option(str(static)),
+    help_flag: bool,
+    sub_optional: bool,
 }
 
 pub fn Cmd.new(name: str, about: str) -> Cmd {
@@ -104,6 +211,11 @@ pub fn Cmd.new(name: str, about: str) -> Cmd {
         about: text.String.from_str(about),
         flags: vec.Vec.new(),
         opts: vec.Vec.new(),
+        args: vec.Vec.new(),
+        subs: vec.Vec.new(),
+        version_v: None,
+        help_flag: true,
+        sub_optional: false,
     };
 }
 
@@ -237,4 +349,174 @@ pub fn Cmd.parse_or_exit(self: &Cmd) -> Matches {
             }
         }
     }
+}
+
+// ---- Spec-shaped command description and result helpers (P2) ----
+
+pub fn Cmd.add(self: ^Cmd, a: Arg) {
+    match a.kind {
+        ArgKind.Flag => {
+            var sh: u8 = 0;
+            match a.short_c { Some(c) => { sh = c as u8; } None => { } }
+            const fd: FlagDef = FlagDef {
+                name: text.String.from_str(a.name),
+                short: sh,
+                help: text.String.from_str(a.help),
+            };
+            self.flags.push(fd);
+        }
+        ArgKind.Option => {
+            var sh: u8 = 0;
+            match a.short_c { Some(c) => { sh = c as u8; } None => { } }
+            const od: OptDef = OptDef {
+                name: text.String.from_str(a.name),
+                short: sh,
+                required: a.required_v,
+                help: text.String.from_str(a.help),
+            };
+            self.opts.push(od);
+        }
+        ArgKind.Positional => { }
+    }
+    self.args.push(a);
+}
+
+pub fn Cmd.version(self: ^Cmd, v: str(static)) {
+    self.version_v = Some(v);
+}
+
+pub fn Cmd.no_help(self: ^Cmd) {
+    self.help_flag = false;
+}
+
+pub fn Cmd.subcommand(self: ^Cmd, sub: Cmd) {
+    self.subs.push(sub);
+}
+
+pub fn Cmd.subcommand_optional(self: ^Cmd) {
+    self.sub_optional = true;
+}
+
+pub fn Cmd.usage(self: &Cmd) -> text.String {
+    var out: text.String = text.String.new();
+    out.push_str("Usage: ");
+    out.push_str(self.name.as_str());
+    out.push_str(" [OPTIONS]");
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar: &Arg = self.args.get_ref(i);
+        if ar.kind == ArgKind.Positional {
+            out.push_byte(32);
+            if ar.required_v { out.push_str(ar.name); }
+            else { out.push_byte(91); out.push_str(ar.name); out.push_byte(93); }
+            if ar.repeated_v { out.push_str("..."); }
+        }
+        i = i + 1;
+    }
+    if self.subs.len() > 0 {
+        out.push_str(" [COMMAND]");
+    }
+    return out;
+}
+
+pub fn Cmd.help_text(self: &Cmd) -> text.String {
+    var out: text.String = text.String.new();
+    out.push_str(self.name.as_str());
+    match self.version_v {
+        Some(v) => { out.push_byte(32); out.push_str(v); }
+        None => { }
+    }
+    out.push_byte(10);
+    if self.about.len() > 0 {
+        out.push_str(self.about.as_str());
+        out.push_byte(10);
+    }
+    out.push_byte(10);
+    out.push_str(self.usage().as_str());
+    out.push_byte(10);
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar: &Arg = self.args.get_ref(i);
+        out.push_str("  ");
+        match ar.short_c { Some(_) => { out.push_str("-x, "); } None => { } }
+        if ar.kind == ArgKind.Positional {
+            out.push_str(ar.name);
+        } else {
+            out.push_str("--");
+            out.push_str(ar.name);
+            if ar.kind == ArgKind.Option {
+                out.push_byte(32);
+                out.push_str(ar.value_v);
+            }
+        }
+        out.push_byte(32);
+        out.push_str(ar.help);
+        if ar.required_v { out.push_str(" [required]"); }
+        match ar.default_v {
+            Some(d) => { out.push_str(" [default: "); out.push_str(d); out.push_byte(93); }
+            None => { }
+        }
+        out.push_byte(10);
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn Matches.flag(self: &Matches, name: str) -> bool {
+    return self.has_flag(name);
+}
+
+pub fn Matches.count(self: &Matches, name: str) -> usize {
+    if self.has_flag(name) { return 1; }
+    const k: text.String = text.String.from_str(name);
+    if self.opts.contains_key(&k) { return 1; }
+    return 0;
+}
+
+pub fn Matches.value(a: lifetime, self: ref(a, Matches), name: str) -> Option(str(a)) {
+    return self.get_opt(name);
+}
+
+pub fn Matches.values(a: lifetime, self: ref(a, Matches), name: str) -> vec.Vec(str(a)) {
+    var out: vec.Vec(str(a)) = vec.Vec.new();
+    match self.get_opt(name) {
+        Some(v) => { out.push(v); }
+        None => { }
+    }
+    return out;
+}
+
+pub fn Matches.get(T: type, a: lifetime, self: ref(a, Matches), name: str) -> Result(Option(T), CliErr) where FromArg(T) {
+    match self.value(name) {
+        None => { return Ok(None); }
+        Some(s) => {
+            match T.from_arg(s) {
+                Ok(v) => { return Ok(Some(v)); }
+                Err(_) => {
+                    return Err(CliErr {
+                        kind: CliErrKind.InvalidValue,
+                        detail: text.String.from_str(name),
+                    });
+                }
+            }
+        }
+    }
+}
+
+pub fn Matches.subcommand(b: lifetime, self: ref(b, Matches)) -> Option((str(static), ref(b, Matches))) {
+    const _ = self;
+    return None;
+}
+
+pub fn Cmd.parse_args(self: &Cmd, args: os.Args) -> Result(Matches, CliErr) {
+    const raw: vec.Vec(str(static)) = args.to_vec();
+    var arr: [64]str(static);
+    var count: usize = 0;
+    var i: usize = 1;
+    while i < raw.len() && count < 64 {
+        arr[count] = *raw.get_ref(i);
+        count = count + 1;
+        i = i + 1;
+    }
+    return self.parse(arr[0..count]);
 }

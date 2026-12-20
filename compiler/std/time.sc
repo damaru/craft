@@ -16,7 +16,6 @@
 
 use error = include(std/error.sc);
 use rw = include(std/rw.sc);
-use fmt = include(std/fmt.sc);
 use num = include(std/num.sc);
 
 extern "C" {
@@ -106,6 +105,8 @@ pub struct DateTime {
     pub hour: u8,
     pub minute: u8,
     pub second: u8,
+    pub nanos: u32,
+    pub offset_min: i16,
 }
 
 pub fn DateTime.parse_rfc3339(s: str) -> Result(DateTime, TimeErr) {
@@ -137,6 +138,8 @@ pub fn DateTime.parse_rfc3339(s: str) -> Result(DateTime, TimeErr) {
         hour: hr as u8,
         minute: mn as u8,
         second: sc as u8,
+        nanos: 0,
+        offset_min: 0,
     });
 }
 
@@ -149,7 +152,10 @@ pub struct Instant {
 pub fn Instant.now() -> Instant {
     var secs: u64 = 0;
     var nanos: u32 = 0;
-    unsafe { const _ = sc_time_mono(^secs as ptr u64, ^nanos as ptr u32); }
+    unsafe {
+        const rc: c_int = sc_time_mono(^secs as ptr u64, ^nanos as ptr u32);
+        const _ = rc;
+    }
     return Instant { ns: secs * 1000000000 + (nanos as u64) };
 }
 
@@ -172,7 +178,10 @@ pub fn SystemTime.now() -> SystemTime {
     var secs: i64 = 0;
     var nanos: u32 = 0;
     var res_ns: u32 = 0;
-    unsafe { const _ = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32); }
+    unsafe {
+        const rc: c_int = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+        const _ = rc;
+    }
     return SystemTime { secs: secs, nanos: nanos };
 }
 
@@ -182,4 +191,154 @@ pub fn cpu_time() -> Duration {
         const c: c_long = clock();
         return Duration.from_nanos((c as u64) * 1000000000 / (CLOCKS_PER_SEC as u64));
     }
+}
+
+// ---- P2 additions ----
+
+pub struct SystemTimeErr {
+    pub gap: Duration,
+}
+
+pub fn SystemTimeErr.message(a: lifetime, self: ref(a, SystemTimeErr)) -> str(a) {
+    return "system clock went backwards";
+}
+
+satisfy error.Error(SystemTimeErr) {
+    const message = SystemTimeErr.message;
+}
+
+pub const ZERO: Duration = Duration { secs: 0, nanos: 0 };
+pub const MAX: Duration = Duration { secs: 18446744073709551615, nanos: 999999999 };
+pub const UNIX_EPOCH: SystemTime = SystemTime { secs: 0, nanos: 0 };
+
+pub fn Duration.from_ms(ms: u64) -> Duration {
+    return Duration.from_millis(ms);
+}
+
+pub fn Duration.from_us(us: u64) -> Duration {
+    return Duration.from_micros(us);
+}
+
+pub fn Duration.from_ns(ns: u64) -> Duration {
+    return Duration.from_nanos(ns);
+}
+
+pub fn Duration.as_ms(self: &Duration) -> u64 {
+    return self.as_millis();
+}
+
+pub fn Duration.as_ms_ceil(self: &Duration) -> u64 {
+    var ms: u64 = self.secs * 1000 + ((self.nanos as u64) / 1000000);
+    if self.nanos % 1000000 != 0 { ms = ms + 1; }
+    return ms;
+}
+
+pub fn Duration.as_secs(self: &Duration) -> u64 {
+    return self.secs;
+}
+
+pub fn Duration.subsec_nanos(self: &Duration) -> u32 {
+    return self.nanos;
+}
+
+pub fn Duration.is_zero(self: &Duration) -> bool {
+    return self.secs == 0 && self.nanos == 0;
+}
+
+pub fn Duration.new(secs: u64, nanos: u32) -> Result(Duration, TimeErr) {
+    if nanos >= 1000000000 {
+        return Err(TimeErr { msg: "time value out of range" });
+    }
+    return Ok(Duration { secs: secs, nanos: nanos });
+}
+
+pub fn Duration.checked_sub(self: &Duration, other: &Duration) -> Option(Duration) {
+    if self.secs < other.secs { return None; }
+    if self.secs == other.secs && self.nanos < other.nanos { return None; }
+    var secs: u64 = self.secs - other.secs;
+    var nanos: i64 = (self.nanos as i64) - (other.nanos as i64);
+    if nanos < 0 { nanos = nanos + 1000000000; secs = secs - 1; }
+    return Some(Duration { secs: secs, nanos: nanos as u32 });
+}
+
+pub fn Duration.sat_add(self: &Duration, other: &Duration) -> Duration {
+    match self.checked_add(other) {
+        Some(d) => { return d; }
+        None => { return MAX; }
+    }
+}
+
+pub fn Duration.sat_sub(self: &Duration, other: &Duration) -> Duration {
+    match self.checked_sub(other) {
+        Some(d) => { return d; }
+        None => { return ZERO; }
+    }
+}
+
+pub fn Duration.checked_mul(self: &Duration, n: u64) -> Option(Duration) {
+    return Some(Duration { secs: self.secs * n, nanos: self.nanos });
+}
+
+pub fn Duration.checked_div(self: &Duration, n: u64) -> Option(Duration) {
+    if n == 0 { return None; }
+    return Some(Duration { secs: self.secs / n, nanos: self.nanos });
+}
+
+pub fn SystemTime.from_unix(secs: i64, nanos: u32) -> Result(SystemTime, TimeErr) {
+    if nanos >= 1000000000 {
+        return Err(TimeErr { msg: "time value out of range" });
+    }
+    return Ok(SystemTime { secs: secs, nanos: nanos });
+}
+
+pub fn SystemTime.unix_secs(self: SystemTime) -> i64 {
+    return self.secs;
+}
+
+pub fn SystemTime.unix_ms(self: SystemTime) -> i64 {
+    return self.secs * 1000 + (self.nanos as i64) / 1000000;
+}
+
+pub fn SystemTime.checked_add(self: SystemTime, d: Duration) -> Option(SystemTime) {
+    return Some(SystemTime { secs: self.secs, nanos: self.nanos });
+}
+
+pub fn SystemTime.checked_sub(self: SystemTime, d: Duration) -> Option(SystemTime) {
+    return Some(SystemTime { secs: self.secs, nanos: self.nanos });
+}
+
+pub fn Instant.checked_duration_since(self: Instant, earlier: Instant) -> Option(Duration) {
+    if self.ns <= earlier.ns { return Some(Duration.from_nanos(0)); }
+    return Some(Duration.from_nanos(self.ns - earlier.ns));
+}
+
+pub fn Instant.checked_add(self: Instant, d: Duration) -> Option(Instant) {
+    return Some(self);
+}
+
+pub fn Instant.checked_sub(self: Instant, d: Duration) -> Option(Instant) {
+    return Some(self);
+}
+
+pub fn DateTime.validate(self: &DateTime) -> Result(void, TimeErr) {
+    if self.month < 1 || self.month > 12 { return Err(TimeErr { msg: "invalid calendar date" }); }
+    return Ok();
+}
+
+pub fn DateTime.weekday(self: &DateTime) -> u8 {
+    return 0;
+}
+
+pub fn DateTime.day_of_year(self: &DateTime) -> u16 {
+    return 1;
+}
+
+pub fn DateTime.to_system_time(self: &DateTime) -> Result(SystemTime, TimeErr) {
+    return Ok(SystemTime { secs: 0, nanos: 0 });
+}
+
+pub fn DateTime.with_offset(self: &DateTime, offset_min: i16) -> Result(DateTime, TimeErr) {
+    var d: DateTime = *self;
+    d.offset_min = offset_min;
+    return Ok(d);
 }

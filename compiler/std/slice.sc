@@ -19,9 +19,20 @@
 //   - chunks / windows: requires(size > 0); next loop decreases(rest.len).
 // ============================================================================
 
+extern "C" {
+    fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;
+}
+
 pub struct Chunks(a: lifetime, T: type) {
     rest: slice(a, T),
     size: usize,
+}
+
+pub struct ChunksMut(a: lifetime, T: type) {
+    ptr: ptr T,
+    len: usize,
+    size: usize,
+    held: Held(a, T),
 }
 
 pub struct Windows(a: lifetime, T: type) {
@@ -55,6 +66,48 @@ pub fn split_at(T: type, a: lifetime, s: slice(a, T), mid: usize) -> (slice(a, T
         trap("slice.split_at: mid out of bounds");
     }
     return (s[0..mid], s[mid..s.len]);
+}
+
+pub fn split_at_mut(T: type, a: lifetime, var s: slice_mut(a, T), mid: usize) -> (slice_mut(a, T), slice_mut(a, T)) {
+    if mid > s.len {
+        trap("slice.split_at_mut: index out of bounds");
+    }
+    const left: slice_mut(a, T) = ^s[0..mid];
+    const right: slice_mut(a, T) = ^s[mid..s.len];
+    return (left, right);
+}
+
+pub fn chunks_mut(T: type, a: lifetime, var s: slice_mut(a, T), n: usize) -> ChunksMut(a, T) {
+    if n == 0 {
+        trap("slice.chunks_mut: chunk size must be > 0");
+    }
+    const ln: usize = s.len;
+    const p: ptr T = raw_ptr(s);
+    return ChunksMut { ptr: p, len: ln, size: n, held: Held { } };
+}
+
+pub fn par_chunks(T: type, a: lifetime, var s: slice_mut(a, T), n: usize) -> ChunksMut(a, T) {
+    if n == 0 {
+        trap("slice.par_chunks: chunk size must be > 0");
+    }
+    const ln: usize = s.len;
+    const p: ptr T = raw_ptr(s);
+    return ChunksMut { ptr: p, len: ln, size: n, held: Held { } };
+}
+
+pub fn ChunksMut(a: lifetime, T: type).next(self: ^ChunksMut(a, T)) -> Option(slice_mut(a, T)) {
+    if self.len == 0 { return None; }
+    var take_n: usize = self.size;
+    if take_n > self.len { take_n = self.len; }
+    unsafe {
+        const bp: ptr u8 = self.ptr as ptr u8;
+        var b: []u8 = sc_slice_from_raw_u8(bp as ptr const u8, take_n * sizeof(T));
+        const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
+        var chunk: slice_mut(a, T) = *sp;
+        self.ptr = self.ptr + take_n;
+        self.len = self.len - take_n;
+        return Some(chunk);
+    }
 }
 
 pub fn contains(T: type, s: []T, x: &T) -> bool where PartialEq(T) {
@@ -332,6 +385,9 @@ pub fn Windows(a: lifetime, T: type).next(self: ^Windows(a, T)) -> Option(slice(
 
 satisfy(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T)) {
     const next = Chunks.next;
+}
+satisfy(a: lifetime, T: type) Iterator(ChunksMut(a, T), slice_mut(a, T)) {
+    const next = ChunksMut.next;
 }
 
 satisfy(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) {

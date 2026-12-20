@@ -13,6 +13,8 @@
 use rw = include(std/rw.sc);
 use text = include(std/str.sc);
 use path = include(std/path.sc);
+use os = include(std/os.sc);
+use vec = include(std/vec.sc);
 
 extern "C" {
     fn sc_fs_open(p: ptr const u8, n: usize, flags: u32, mode: u32, out_h: ptr isize) -> c_int;
@@ -30,6 +32,16 @@ extern "C" {
     fn sc_fs_dir_open(p: ptr const u8, n: usize, d: ptr u64) -> c_int;
     fn sc_fs_dir_next(d: ptr u64, e: ptr ScDirent, done: ptr c_int) -> c_int;
     fn sc_fs_dir_close(d: ptr u64) -> void;
+    fn sc_fs_pread(h: isize, buf: ptr u8, n: usize, off: u64, got: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_pwrite(h: isize, buf: ptr const u8, n: usize, off: u64, sent: ptr usize, cancellable: c_int) -> c_int;
+    fn sc_fs_truncate(h: isize, n: u64) -> c_int;
+    fn sc_fs_dup(h: isize, out_h: ptr isize) -> c_int;
+    fn sc_fs_fstat(h: isize, out: ptr ScStat) -> c_int;
+    fn sc_fs_remove_tree(p: ptr const u8, n: usize) -> c_int;
+    fn sc_fs_link(target: ptr const u8, target_n: usize, link: ptr const u8, link_n: usize) -> c_int;
+    fn sc_fs_symlink(target: ptr const u8, target_n: usize, link: ptr const u8, link_n: usize) -> c_int;
+    fn sc_fs_readlink(p: ptr const u8, n: usize, buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
+    fn sc_fs_chmod(p: ptr const u8, n: usize, mode: u32) -> c_int;
 }
 
 pub struct OpenOpts {
@@ -62,6 +74,56 @@ pub fn OpenOpts.create_write() -> OpenOpts {
     o.create = true;
     o.truncate = true;
     return o;
+}
+
+pub struct OpenOptions {
+    pub read: bool,
+    pub write: bool,
+    pub append: bool,
+    pub truncate: bool,
+    pub create: bool,
+    pub create_new: bool,
+    pub mode: u32,
+}
+
+pub fn OpenOptions.new() -> OpenOptions {
+    return OpenOptions {
+        read: false, write: false, append: false,
+        truncate: false, create: false, create_new: false,
+        mode: 420,
+    };
+}
+
+pub fn OpenOptions.read_only() -> OpenOptions {
+    var o: OpenOptions = OpenOptions.new();
+    o.read = true;
+    return o;
+}
+
+pub fn OpenOptions.create_write() -> OpenOptions {
+    var o: OpenOptions = OpenOptions.new();
+    o.write = true;
+    o.create = true;
+    o.truncate = true;
+    return o;
+}
+
+fn oo_flags(o: OpenOptions) -> u32 {
+    var f: u32 = 0;
+    if o.read { f = f | 1; }
+    if o.write { f = f | 2; }
+    if o.append { f = f | 4; }
+    if o.truncate { f = f | 8; }
+    if o.create { f = f | 16; }
+    if o.create_new { f = f | 32; }
+    return f;
+}
+
+fn oo_valid(o: OpenOptions) -> bool {
+    if !o.read && !o.write && !o.append { return false; }
+    if (o.truncate || o.create || o.create_new) && !(o.write || o.append) { return false; }
+    if o.truncate && o.append { return false; }
+    return true;
 }
 
 fn opts_flags(o: OpenOpts) -> u32 {
@@ -97,6 +159,15 @@ fn kind_from_u32(k: u32) -> FileKind {
 
 pub struct Permissions {
     pub mode: u32,
+}
+
+pub fn Permissions.readonly(self: Permissions) -> bool {
+    return (self.mode & 146) == 0;
+}
+
+pub fn Permissions.set_readonly(self: ^Permissions, v: bool) {
+    if v { self.mode = self.mode & 438; }
+    else { self.mode = self.mode | 384; }
 }
 
 pub struct Metadata {
@@ -135,21 +206,29 @@ pub struct File {
     h: isize,
 }
 
-pub fn File.open_with(p: str, opts: OpenOpts) -> Result(File, rw.IoErr) {
+pub fn File.open_with(p: str, opts: OpenOptions) -> Result(File, rw.IoErr) {
+    if !oo_valid(opts) { return Err(rw.IoErr.from_status(-7, 0)); }
     var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(p), p.len, opts_flags(opts), opts.mode, ^fd as ptr isize);
+        const rc: c_int = sc_fs_open(raw_ptr(p), p.len, oo_flags(opts), opts.mode, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(File { h: fd });
 }
 
 pub fn File.open(p: str) -> Result(File, rw.IoErr) {
-    return File.open_with(p, OpenOpts.read_only());
+    return File.open_with(p, OpenOptions.read_only());
 }
 
 pub fn File.create(p: str) -> Result(File, rw.IoErr) {
-    return File.open_with(p, OpenOpts.create_write());
+    return File.open_with(p, OpenOptions.create_write());
+}
+
+pub fn File.create_new(p: str) -> Result(File, rw.IoErr) {
+    var o: OpenOptions = OpenOptions.new();
+    o.write = true;
+    o.create_new = true;
+    return File.open_with(p, o);
 }
 
 pub fn File.read(self: ^File, buf: ^[]u8) -> Result(usize, rw.IoErr) {
@@ -220,6 +299,7 @@ satisfy rw.Writer(File) {
 pub struct DirEntry {
     pub name: text.String,
     pub full_path: text.String,
+    pub path: path.PathBuf,
     pub kind: FileKind,
 }
 
@@ -261,7 +341,8 @@ pub fn ReadDir.next(self: ^ReadDir) -> Result(Option(DirEntry), rw.IoErr) {
         i = i + 1;
     }
     const fp: text.String = path.join(self.base.as_str(), nm.as_str());
-    return Ok(Some(DirEntry { name: nm, full_path: fp, kind: kind_from_u32(k) }));
+    const dp: path.PathBuf = path.PathBuf.from_str(fp.as_str());
+    return Ok(Some(DirEntry { name: nm, full_path: fp, path: dp, kind: kind_from_u32(k) }));
 }
 
 pub fn ReadDir.drop(self: ^ReadDir) -> void {
@@ -306,6 +387,19 @@ fn stat_impl(p: str, follow: c_int) -> Result(Metadata, rw.IoErr) {
 
 pub fn stat(p: str) -> Result(Metadata, rw.IoErr) { return stat_impl(p, 1); }
 pub fn lstat(p: str) -> Result(Metadata, rw.IoErr) { return stat_impl(p, 0); }
+
+pub fn metadata(p: str) -> Result(Metadata, rw.IoErr) { return stat_impl(p, 1); }
+pub fn symlink_metadata(p: str) -> Result(Metadata, rw.IoErr) { return stat_impl(p, 0); }
+
+pub fn try_exists(p: str) -> Result(bool, rw.IoErr) {
+    match stat(p) {
+        Ok(_) => { return Ok(true); }
+        Err(e) => {
+            if e.kind == rw.IoErrKind.NotFound { return Ok(false); }
+            return Err(e);
+        }
+    }
+}
 
 pub fn exists(p: str) -> bool {
     match stat(p) {
@@ -389,4 +483,305 @@ pub fn copy(from: str, to: str) -> Result(u64, rw.IoErr) {
         total = total + (n as u64);
     }
     return Ok(total);
+}
+
+// ---- Extended File methods (P2) ----
+
+pub fn File.read_at(self: &File, buf: ^[]u8, offset: u64) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    const cap: usize = buf.len;
+    unsafe {
+        const rc: c_int = sc_fs_pread(self.h, raw_ptr(buf), cap, offset, ^n as ptr usize, 0);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn File.write_at(self: &File, data: []u8, offset: u64) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_fs_pwrite(self.h, raw_ptr(data), data.len, offset, ^n as ptr usize, 0);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn File.len(self: &File) -> Result(u64, rw.IoErr) {
+    var st: ScStat;
+    unsafe {
+        const rc: c_int = sc_fs_fstat(self.h, ^st as ptr ScStat);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(st.len);
+}
+
+pub fn File.set_len(self: ^File, n: u64) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_truncate(self.h, n);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn File.sync_all(self: &File) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_sync(self.h, 0);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn File.sync_data(self: &File) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_sync(self.h, 1);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn File.try_clone(self: &File) -> Result(File, rw.IoErr) {
+    var h: isize = -1;
+    unsafe {
+        const rc: c_int = sc_fs_dup(self.h, ^h as ptr isize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(File { h: h });
+}
+
+pub fn File.close(self: ^File) -> Result(void, rw.IoErr) {
+    if self.h < 0 { return Ok(); }
+    var rc: c_int = 0;
+    unsafe { rc = sc_fs_close(self.h); }
+    self.h = -1;
+    if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    return Ok();
+}
+
+pub fn File.metadata(self: &File) -> Result(Metadata, rw.IoErr) {
+    var st: ScStat;
+    unsafe {
+        const rc: c_int = sc_fs_fstat(self.h, ^st as ptr ScStat);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(Metadata {
+        len: st.len,
+        kind: kind_from_u32(st.kind as u32),
+        perm: Permissions { mode: st.mode },
+        modified_ns: st.mtime_s * 1000000000 + (st.mtime_ns as i64),
+    });
+}
+
+// ---- Directory and link operations (P2) ----
+
+fn mkdir_mode(p: str, mode: u32) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_mkdir(raw_ptr(p), p.len, mode);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn mkdir_all(p: str) -> Result(void, rw.IoErr) {
+    if p.len == 0 { return mkdir(p); }
+    const pp = path.Path.new(p);
+    match pp.parent() {
+        Some(par) => {
+            if par.as_str().len > 0 {
+                match mkdir_all(par.as_str()) {
+                    Err(e) => {
+                        if e.kind != rw.IoErrKind.AlreadyExists { return Err(e); }
+                    }
+                    Ok(_) => { }
+                }
+            }
+        }
+        None => { }
+    }
+    match mkdir(p) {
+        Ok(_) => { return Ok(); }
+        Err(e) => {
+            if e.kind == rw.IoErrKind.AlreadyExists {
+                match metadata(p) {
+                    Ok(m) => {
+                        if m.kind == FileKind.Dir { return Ok(); }
+                        return Err(e);
+                    }
+                    Err(_) => { return Err(e); }
+                }
+            }
+            return Err(e);
+        }
+    }
+}
+
+pub fn remove_dir_all(p: str) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_remove_tree(raw_ptr(p), p.len);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn set_permissions(p: str, perm: Permissions) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_chmod(raw_ptr(p), p.len, perm.mode);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn hard_link(original: str, link: str) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_link(raw_ptr(original), original.len, raw_ptr(link), link.len);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn symlink(target: str, link: str) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_fs_symlink(raw_ptr(target), target.len, raw_ptr(link), link.len);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn read_link(p: str) -> Result(text.String, rw.IoErr) {
+    var need: usize = 0;
+    var buf: [4096]u8;
+    unsafe {
+        const rc: c_int = sc_fs_readlink(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^need as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if need > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+    }
+    var out: text.String = text.String.with_capacity(need);
+    var i: usize = 0;
+    while i < need {
+        out.push_byte(buf[i]);
+        i = i + 1;
+    }
+    return Ok(out);
+}
+
+fn str_lt(a: str, b: str) -> bool {
+    var i: usize = 0;
+    while i < a.len && i < b.len {
+        if a[i] != b[i] { return a[i] < b[i]; }
+        i = i + 1;
+    }
+    return a.len < b.len;
+}
+
+fn dir_entry_clone(e: &DirEntry) -> DirEntry {
+    return DirEntry {
+        name: text.String.from_str(e.name.as_str()),
+        full_path: text.String.from_str(e.full_path.as_str()),
+        path: path.PathBuf.from_str(e.path.as_str()),
+        kind: e.kind,
+    };
+}
+
+pub fn list_dir(p: str) -> Result(vec.Vec(DirEntry), rw.IoErr) {
+    const rd0: ReadDir = read_dir(p) or else (e) { return Err(e); };
+    var rd: ReadDir = rd0;
+    var out: vec.Vec(DirEntry) = vec.Vec.new();
+    var done: bool = false;
+    while !done {
+        const nxt: Option(DirEntry) = rd.next() or else (e) { return Err(e); };
+        match nxt {
+            None => { done = true; }
+            Some(ent) => { out.push(ent); }
+        }
+    }
+    var i: usize = 1;
+    while i < out.len() {
+        var j: usize = i;
+        while j > 0 {
+            const bj: DirEntry = dir_entry_clone(out.get_ref(j));
+            const aj: DirEntry = dir_entry_clone(out.get_ref(j - 1));
+            if !str_lt(bj.name.as_str(), aj.name.as_str()) { break; }
+            out.set(j, aj);
+            out.set(j - 1, bj);
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+    return Ok(out);
+}
+
+
+fn append_u32_str(out: ^text.String, v_in: u32) {
+    var tmp: [16]u8;
+    var n: usize = 0;
+    var v: u32 = v_in;
+    if v == 0 { out.push_byte(48); return; }
+    while v > 0 {
+        tmp[n] = 48 + (v % 10) as u8;
+        v = v / 10;
+        n = n + 1;
+    }
+    while n > 0 {
+        n = n - 1;
+        out.push_byte(tmp[n]);
+    }
+}
+
+// ---- Temporary directories (P2) ----
+
+pub struct TempDir {
+    dir: path.PathBuf,
+    armed: bool,
+}
+
+pub fn TempDir.create(prefix: str) -> Result(TempDir, rw.IoErr) {
+    var i: usize = 0;
+    while i < prefix.len {
+        if prefix[i] == 47 || prefix[i] == 92 {
+            return Err(rw.IoErr.from_status(-7, 0));
+        }
+        i = i + 1;
+    }
+    const base_tmp: text.String = os.temp_dir();
+    const pid: u32 = os.pid();
+    var k: u32 = 0;
+    while k < 10000 {
+        var cand: text.String = text.String.new();
+        cand.push_str(base_tmp.as_str());
+        cand.push_byte(47);
+        cand.push_str(prefix);
+        cand.push_str("-");
+        append_u32_str(^cand, pid);
+        cand.push_str("-");
+        append_u32_str(^cand, k);
+        match mkdir_mode(cand.as_str(), 448) {
+            Ok(_) => {
+                return Ok(TempDir { dir: path.PathBuf.from_str(cand.as_str()), armed: true });
+            }
+            Err(e) => {
+                if e.kind != rw.IoErrKind.AlreadyExists { return Err(e); }
+            }
+        }
+        k = k + 1;
+    }
+    return Err(rw.IoErr.from_status(-3, 0));
+}
+
+pub fn TempDir.path(a: lifetime, self: ref(a, TempDir)) -> str(a) {
+    return self.dir.as_str();
+}
+
+pub fn TempDir.into_path(self: ^TempDir) -> path.PathBuf {
+    self.armed = false;
+    return path.PathBuf.from_str(self.dir.as_str());
+}
+
+pub fn TempDir.drop(self: ^TempDir) -> void {
+    if self.armed {
+        self.armed = false;
+        const _ = remove_dir_all(self.dir.as_str());
+    }
+}
+
+satisfy Drop(TempDir) {
+    const drop = TempDir.drop;
 }

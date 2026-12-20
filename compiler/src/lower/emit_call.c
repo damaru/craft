@@ -279,8 +279,14 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
             ta = e->a ? arena_alloc(e->a, n * sizeof *ta) : NULL;
             if (!ta)
                 return false;
-            for (i = 0; i < n; i++)
-                ta[i] = lv_call_targ(t, i);
+            for (i = 0; i < n; i++) {
+                const Type *ta_i = lv_call_targ(t, i);
+
+                /* Inside a generic body an inner call's type argument may be
+                   one of the enclosing definition's parameters; substitute
+                   the current instance before interning the inner one. */
+                ta[i] = e->mono ? mono_ty(e->mono, ta_i) : ta_i;
+            }
         }
         in = mono_request(e->mono, def, ta, n, NULL, 0);
         name = in ? name_inst(e, in) : name_def(e, def);

@@ -19,6 +19,8 @@
 extern "C" {
     fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
     fn sc_rt_free(p: ptr void) -> void;
+    fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;
+    fn memset(p: ptr void, v: i32, n: usize) -> ptr void;
 }
 
 pub struct Arena {
@@ -78,6 +80,41 @@ pub fn Arena.alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> mut(a, 
     match self.try_alloc(val) {
         Ok(r) => { return r; }
         Err(_) => { trap("Arena.alloc: out of memory"); }
+    }
+}
+
+pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> Option(slice_mut(a, T)) where Zeroable(T) {
+    if n == 0 {
+        unsafe {
+            var b: []u8 = sc_slice_from_raw_u8(0 as ptr const u8, 0);
+            const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
+            var s: slice_mut(a, T) = *sp;
+            return Some(s);
+        }
+    }
+    const al: usize = alignof(T);
+    const sz: usize = sizeof(T);
+    const total: usize = n * sz;
+    const begin: usize = align_up(self.cursor, al);
+    if begin > self.cap || self.cap - begin < total {
+        return None;
+    }
+    unsafe {
+        unsafe { memset((self.buf + begin) as ptr void, 0, total); }
+        const cp: ptr usize = ((&self.cursor as ptr const usize) as ptr usize);
+        *cp = begin + total;
+        const p: ptr u8 = self.buf + begin;
+        var b2: []u8 = sc_slice_from_raw_u8(p as ptr const u8, total);
+        const sp2: ptr slice_mut(a, T) = (&b2) as ptr slice_mut(a, T);
+        var s2: slice_mut(a, T) = *sp2;
+        return Some(s2);
+    }
+}
+
+pub fn Arena.alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> slice_mut(a, T) where Zeroable(T) {
+    match self.try_alloc_slice(n) {
+        Some(s) => { return s; }
+        None => { trap("Arena.alloc_slice: out of memory"); }
     }
 }
 

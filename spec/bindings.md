@@ -223,8 +223,31 @@ A function or type of a module whose capability is absent is **not declared** (`
 | Entropy | `int sc_os_entropy(uint8_t *buf, size_t n)` (fills all `n` bytes or fails; `HAS_ENTROPY`) |
 | Stream lock | `void sc_stdio_lock(void)`, `void sc_stdio_unlock(void)` (§3.5) |
 | Signals | `int sc_sig_watch(unsigned set, int *id)`; `void sc_sig_unwatch(int id)`; `unsigned sc_sig_pending(int id)`; `int sc_sig_take(int id)` (variant index or -1); `int sc_sig_wait(int id, uint64_t timeout_ms, int has_timeout)` (cancellable; returns variant index, `SC_E_TIMEDOUT`, or `SC_E_CANCELLED`); `int sc_sig_ignore(int sig)`, `sc_sig_default(int sig)`, `sc_sig_raise(int sig)`; `int sc_sig_raw_install(int sig, void (*h)(int), void **prev)`; `int sc_sig_raw_restore(int sig, void *prev)` |
+| Polling | `int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms)` (`safec_poll.h`, §3.8): the native readiness helper used by `std/poll`; `sc_poll_fd` is `{ int64_t handle; uint32_t events; uint32_t revents; }` with the `SC_POLL_IN/OUT/ERR/HUP` bits; `timeout_ms == UINT64_MAX` means no deadline |
 
 The functions of the other families are listed in `spec/lib/fs.md` §9, `spec/lib/process.md` §9, `spec/lib/net.md` §9 and `spec/lib/time.md` §9.
+
+### 3.8 Polling (`safec_poll.h`)
+`std/poll` wraps the OS readiness multiplexer. The binding header is
+`safec_poll.h` (form of §1.1; no platform headers), declaring `SC_POLL_IN`
+(1), `SC_POLL_OUT` (2), `SC_POLL_ERR` (4), `SC_POLL_HUP` (8) and the type
+`sc_poll_fd` (`int64_t handle; uint32_t events; uint32_t revents;`).
+The single operation is:
+
+```
+int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms);
+```
+
+It returns the number of descriptors with a non-zero `revents`, `0` on timeout,
+or a negative error. `timeout_ms` is milliseconds; `UINT64_MAX` means no
+deadline. The native implementation maps the entries to the platform wait
+(`poll(2)` on POSIX) and is linked into `libsafec.a`; it is not gated by a
+capability macro in this version, so a hosted target may use `std/poll` without
+an extra target option. The full `sc_poll_t` wake-object backend described in
+`spec/proposals/concurrency-io-readiness-and-deadlines.md` is the follow-up
+that makes `Poller.wait` wake on task cancellation; until then `Poller.wait`
+honours its timeout only (`spec/lib/poll.md`).
+
 
 ## 4. GC binding (`spec/language.md` §11.4, Q148, Q158)
 

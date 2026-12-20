@@ -40,7 +40,11 @@ int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms)
             p[i].events |= POLLHUP;
         p[i].revents = 0;
     }
-    timeout = timeout_ms > (uint64_t)INT_MAX ? INT_MAX : (int)timeout_ms;
+    if (timeout_ms == (uint64_t)-1) {
+        timeout = -1;
+    } else {
+        timeout = timeout_ms > (uint64_t)INT_MAX ? INT_MAX : (int)timeout_ms;
+    }
     rc = poll(p, (nfds_t)nfds, timeout);
     if (rc >= 0) {
         for (i = 0; i < nfds; i++) {

@@ -5,6 +5,7 @@
 #include "check/check.h"
 #include "lower/mono_int.h"
 #include "sema/iface_inline.h"
+#include "sema/gen_hir.h"
 
 /* M6c1 type substitution, const argument keys and imported generic bodies. */
 
@@ -51,6 +52,12 @@ SirBody *mono_body(Mono *m, const Inst *in) {
         return NULL;
     e->body_state = 1;
     def = e->def ? e->def : (const HirDef *)in->def;
+    if (def) {
+        const HirDef *cdef = genh_canon_def(def);
+
+        if (cdef)
+            def = cdef;
+    }
     if (!def || (def->kind != DK_FN && def->kind != DK_METHOD)) {
         e->body_state = 3;
         return NULL;
@@ -69,6 +76,17 @@ SirBody *mono_body(Mono *m, const Inst *in) {
     if (!m->chk || !m->chk->s) {
         e->body_state = 3;
         return NULL;
+    }
+    /* An imported unit's generic body is checked in its own unit, not in the
+       Sema lowering this unit; its HIR arrives fresh and untyped.  Type it on
+       first instantiation so sir_build_body sees the checked tree. */
+    if (body && def->state != DS_BODY_DONE &&
+        def->state != DS_BODY_RESOLVING && def->state != DS_VALUE_DONE &&
+        def->state != DS_ERROR) {
+        GenCtx *g = m->gen ? m->gen : (m->chk ? m->chk->gen : NULL);
+
+        if (g)
+            (void)gen_check_body(g, genh_decl(def));
     }
     e->body = sir_build_body(m->chk, def);
     e->body_state = e->body ? 2 : 3;

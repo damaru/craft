@@ -17,6 +17,8 @@ typedef struct sc_poll_fd {
     uint32_t revents;
 } sc_poll_fd;
 
+/* Returns the number of descriptors with events, 0 on timeout, or < 0.
+   timeout_ms == UINT64_MAX means no deadline. */
 int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms);
 
 #endif

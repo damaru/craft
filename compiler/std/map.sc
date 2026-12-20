@@ -205,3 +205,142 @@ pub fn Set(K: type).remove(self: ^Set(K), key: &K) -> bool {
 pub fn Set(K: type).clear(self: ^Set(K)) -> void {
     self.inner.clear();
 }
+
+// ---- Iterators ----
+
+pub struct MapIter(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
+    m: ref(a, Map(K, V)),
+    idx: usize,
+    cap: usize,
+}
+
+pub struct MapKeys(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
+    m: ref(a, Map(K, V)),
+    idx: usize,
+    cap: usize,
+}
+
+pub struct MapValues(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
+    m: ref(a, Map(K, V)),
+    idx: usize,
+    cap: usize,
+}
+
+pub struct SetIter(a: lifetime, K: type) where hash.Hash(K), Eq(K) {
+    m: ref(a, Set(K)),
+    idx: usize,
+    cap: usize,
+}
+
+pub fn Map(K: type, V: type).iter(a: lifetime, self: ref(a, Map(K, V))) -> MapIter(a, K, V) where hash.Hash(K), Eq(K) {
+    return MapIter { m: self, idx: 0, cap: self.slots.len() };
+}
+
+pub fn Map(K: type, V: type).keys(a: lifetime, self: ref(a, Map(K, V))) -> MapKeys(a, K, V) where hash.Hash(K), Eq(K) {
+    return MapKeys { m: self, idx: 0, cap: self.slots.len() };
+}
+
+pub fn Map(K: type, V: type).values(a: lifetime, self: ref(a, Map(K, V))) -> MapValues(a, K, V) where hash.Hash(K), Eq(K) {
+    return MapValues { m: self, idx: 0, cap: self.slots.len() };
+}
+
+pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K) where hash.Hash(K), Eq(K) {
+    return SetIter { m: self, idx: 0, cap: self.inner.slots.len() };
+}
+
+pub fn MapIter(a: lifetime, K: type, V: type).next(self: ^MapIter(a, K, V)) -> Option((ref(a, K), ref(a, V))) {
+    while self.idx < self.cap {
+        const i: usize = self.idx;
+        self.idx = self.idx + 1;
+        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        if ent.state == SlotState.Occupied {
+            return Some((&ent.key, &ent.val));
+        }
+    }
+    return None;
+}
+
+pub fn MapKeys(a: lifetime, K: type, V: type).next(self: ^MapKeys(a, K, V)) -> Option(ref(a, K)) {
+    while self.idx < self.cap {
+        const i: usize = self.idx;
+        self.idx = self.idx + 1;
+        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        if ent.state == SlotState.Occupied {
+            return Some(&ent.key);
+        }
+    }
+    return None;
+}
+
+pub fn MapValues(a: lifetime, K: type, V: type).next(self: ^MapValues(a, K, V)) -> Option(ref(a, V)) {
+    while self.idx < self.cap {
+        const i: usize = self.idx;
+        self.idx = self.idx + 1;
+        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        if ent.state == SlotState.Occupied {
+            return Some(&ent.val);
+        }
+    }
+    return None;
+}
+
+pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a, K)) {
+    while self.idx < self.cap {
+        const i: usize = self.idx;
+        self.idx = self.idx + 1;
+        const ent: ref(a, Entry(K, u8)) = self.m.inner.slots.get_ref(i);
+        if ent.state == SlotState.Occupied {
+            return Some(&ent.key);
+        }
+    }
+    return None;
+}
+
+satisfy(a: lifetime, K: type, V: type) IntoIter(ref(a, Map(K, V)), MapIter(a, K, V)) where hash.Hash(K), Eq(K) {
+    const into_iter = Map.iter;
+}
+
+satisfy(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V))) where hash.Hash(K), Eq(K) {
+    const next = MapIter.next;
+}
+
+satisfy(a: lifetime, K: type, V: type) Iterator(MapKeys(a, K, V), ref(a, K)) where hash.Hash(K), Eq(K) {
+    const next = MapKeys.next;
+}
+
+satisfy(a: lifetime, K: type, V: type) Iterator(MapValues(a, K, V), ref(a, V)) where hash.Hash(K), Eq(K) {
+    const next = MapValues.next;
+}
+
+satisfy(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K)) where hash.Hash(K), Eq(K) {
+    const into_iter = Set.iter;
+}
+
+satisfy(a: lifetime, K: type) Iterator(SetIter(a, K), ref(a, K)) where hash.Hash(K), Eq(K) {
+    const next = SetIter.next;
+}
+
+
+pub fn MapKeys(a: lifetime, K: type, V: type).into_iter(self: MapKeys(a, K, V)) -> MapKeys(a, K, V) {
+    return self;
+}
+
+pub fn MapValues(a: lifetime, K: type, V: type).into_iter(self: MapValues(a, K, V)) -> MapValues(a, K, V) {
+    return self;
+}
+
+pub fn SetIter(a: lifetime, K: type).into_iter(self: SetIter(a, K)) -> SetIter(a, K) {
+    return self;
+}
+
+satisfy(a: lifetime, K: type, V: type) IntoIter(MapKeys(a, K, V), MapKeys(a, K, V)) {
+    const into_iter = MapKeys.into_iter;
+}
+
+satisfy(a: lifetime, K: type, V: type) IntoIter(MapValues(a, K, V), MapValues(a, K, V)) {
+    const into_iter = MapValues.into_iter;
+}
+
+satisfy(a: lifetime, K: type) IntoIter(SetIter(a, K), SetIter(a, K)) {
+    const into_iter = SetIter.into_iter;
+}

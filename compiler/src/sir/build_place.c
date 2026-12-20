@@ -40,11 +40,10 @@
  *     sentinel as `[*]`, the opposite of the constant-index meaning, so a
  *     constant-index place dumps as `[*]` until the header and dumper are
  *     reconciled.
- *   - `PJ_INDEX` cannot carry a raw-pointer offset in a way that both keeps
- *     `p[k]` out of the constant-index disjointness rule and lets M6 emit
- *     `p + k`.  Raw-pointer indexing is therefore lowered to the loan place
- *     `*p` (spec/borrow-checker.md §10.4, "loan rules are those of *p") and
- *     the key is evaluated only for its side effects.
+ *   - `PJ_INDEX` is reserved for array/slice bases: raw-pointer indexing
+ *     `p[k]` is lowered as a temporary `p + k` pointer (a `RV_BINARY` add)
+ *     followed by `PJ_DEREF`, so the loan/unsafe rules are those of `*p`
+ *     (spec/borrow-checker.md §10.4) and the emitted C keeps the offset.
  *   - M3's `HX_INDEX` node does not record which requirement operation the
  *     place context selected; where a read was typed in shared-place context
  *     with `IndexRef` the node's type is the resulting `ref`, and the builder
@@ -637,12 +636,44 @@ static SirPlace place_index_builtin(Bld *b, const HirExpr *e,
 
     if (k == STK_PTR) {
         /* Raw-pointer indexing is `*(p + k)` (spec/language.md §7.2), whose
-         * loan rules are those of `*p` (§10.4).  The SIR projection cannot
-         * carry the offset; evaluate the key for order and side effects and
-         * project the dereference. */
-        if (key && !const_index_value(b, key, &ck))
-            (void)key_local(b, key);
-        p = append_proj(b, p, PJ_DEREF, 0, SIR_NONE, cur);
+         * loan rules are those of `*p` (§10.4).  Evaluate the offset into a
+         * temporary pointer, then project the dereference: the loan/unsafe
+         * analyses still see a pointer dereference, and the emitted place
+         * carries no index projection (which PJ_INDEX reserves for
+         * array/slice bases). */
+        SirOperand lhs, rhs, *ops;
+        SirRvalue rv;
+        SirStmt st;
+        SirLocal t;
+        SirPlace tp;
+
+        if (!key)
+            return place_absent(b);
+        memset(&lhs, 0, sizeof lhs);
+        lhs.kind = SO_COPY;
+        lhs.place = p;
+        lhs.ty = cur;
+        rhs = bld_operand(b, key);
+        t = bld_temp(b, cur, e);
+        tp = sir_place_local(b->body, t);
+        ops = (SirOperand *)arena_alloc(b->a, 2 * sizeof *ops);
+        if (!ops)
+            return place_absent(b);
+        ops[0] = lhs;
+        ops[1] = rhs;
+        memset(&rv, 0, sizeof rv);
+        rv.kind = RV_BINARY;
+        rv.sub = (uint8_t)BIN_ADD;
+        rv.ty = cur;
+        rv.n = 2;
+        rv.ops = ops;
+        memset(&st, 0, sizeof st);
+        st.kind = ST_ASSIGN;
+        st.org = bld_origin(b, e);
+        st.u.assign.dst = tp;
+        st.u.assign.rv = rv;
+        bld_emit(b, st);
+        p = append_proj(b, tp, PJ_DEREF, 0, SIR_NONE, cur);
         if (out_ty)
             *out_ty = e->ty ? e->ty : peel_pointee(cur);
         return p;

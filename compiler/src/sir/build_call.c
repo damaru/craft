@@ -962,6 +962,16 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         if (iid < IN_COUNT) {
             cal = intrinsic_callee(cs, iid);
         } else {
+            if (cs->targs.n == 0 && call->tyargs.n > 0) {
+                uint32_t ti;
+
+                for (ti = 0; ti < call->tyargs.n; ti++) {
+                    const HirTy *ht = call->tyargs.v[ti];
+
+                    if (ht && ht->ty)
+                        add_targ(cs, ht->ty);
+                }
+            }
             if (cs->targs.n == 0)
                 infer_call_targs(cs, def);
             cal = fn_callee(def);

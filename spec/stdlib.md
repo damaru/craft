@@ -71,6 +71,7 @@ Every module below is Tier 2 (it allocates; Q171). **Binding-backed** items (nam
 | `std/os` | [os](lib/os.md) | Candidate | `<stdlib.h>` (`getenv`/`exit`), `<signal.h>` | `args`, `env`, `cwd`, `exit`, signal handling, `OsEntropy`; the OS binding contract (`SC_HAS_*` capabilities) shared by `std/fs`, `std/process`, `std/net`, `std/time` is `spec/bindings.md` §3 (Q176) |
 | `std/process` | [process](lib/process.md) | Candidate | `<stdlib.h>` (`system`) | `Command`, child process spawn, stdio pipes, wait/kill (binding-backed: `sc_proc_*`) |
 | `std/net` | [net](lib/net.md) | Candidate | POSIX sockets | `IpAddr` and address parsing; binding-backed: `TcpListener`, `TcpStream`, `UdpSocket`, `resolve` (cancellation-aware in `scope`) |
+| `std/poll` | [poll](lib/poll.md) | Candidate | `poll(2)`/`WSAPoll`/`epoll`/`kqueue` | Readiness multiplexing: `Poller`, `PollEvent`, `PollFd`, `Interest`, `PollErr`; binding-backed: `sc_poll_wait` (`spec/bindings.md` §3.8), with `Poller.wait` timeout/deadline support and the preserved flat `wait` |
 | `std/cli` | [cli](lib/cli.md) | Candidate | POSIX `getopt` | Command-line flag, option, and subcommand parser; binding-backed: `parse_or_exit` |
 | `std/log` | [log](lib/log.md) | Candidate | — | Levelled, structured logging sink; binding-backed: the stderr default sink |
 

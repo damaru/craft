@@ -25,6 +25,10 @@ extern "C" {
     fn sc_env_remove(name: ptr const u8, name_len: usize) -> c_int;
     fn sc_os_cwd(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
     fn sc_os_chdir(path: ptr const u8, path_len: usize) -> c_int;
+    fn sc_os_exe_path(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
+    fn sc_os_temp_dir(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
+    fn sc_os_home_dir(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
+    fn sc_os_hostname(buf: ptr u8, cap: usize, need: ptr usize) -> c_int;
     fn sc_os_pid() -> u32;
     fn sc_os_parallelism() -> usize;
     fn sc_platform_abort() diverges;
@@ -225,6 +229,62 @@ pub fn chdir(path: str) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
+pub fn set_cwd(path: str) -> Result(void, rw.IoErr) {
+    return chdir(path);
+}
+
+fn bytes_to_string(buf: ^[4096]u8, n: usize) -> text.String {
+    var out: text.String = text.String.with_capacity(n);
+    var i: usize = 0;
+    while i < n {
+        out.push_byte(buf[i]);
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn exe_path() -> Result(text.String, rw.IoErr) {
+    var buf: [4096]u8;
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_os_exe_path(raw_ptr(buf), 4096, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+    }
+    return Ok(bytes_to_string(^buf, n));
+}
+
+pub fn temp_dir() -> text.String {
+    var buf: [4096]u8;
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_os_temp_dir(raw_ptr(buf), 4096, ^n as ptr usize);
+        if rc != 0 || n > 4096 { return text.String.from_str("/tmp"); }
+    }
+    return bytes_to_string(^buf, n);
+}
+
+pub fn home_dir() -> Option(text.String) {
+    var buf: [4096]u8;
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_os_home_dir(raw_ptr(buf), 4096, ^n as ptr usize);
+        if rc != 0 || n > 4096 { return None; }
+    }
+    return Some(bytes_to_string(^buf, n));
+}
+
+pub fn hostname() -> Result(text.String, rw.IoErr) {
+    var buf: [4096]u8;
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_os_hostname(raw_ptr(buf), 4096, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+    }
+    return Ok(bytes_to_string(^buf, n));
+}
+
 pub fn pid() -> u32 {
     unsafe { return sc_os_pid(); }
 }
@@ -285,6 +345,11 @@ fn sig_from_code(c: i32) -> Option(Signal) {
 
 pub struct SignalSet {
     bits: u32,
+}
+
+pub struct RawPrev {
+    pub disp: ptr void,
+    pub sig: Signal,
 }
 
 // TODO(M7-RULES): SignalSet.empty().is_empty() == true;

@@ -160,6 +160,7 @@ satisfy rw.Reader(ChildStderr) { const read = ChildStderr.read; }
 pub struct Child {
     child_buf: [8]u64,
     has_child: bool,
+    id_v: u32,
     pub stdin: Option(ChildStdin),
     pub stdout: Option(ChildStdout),
     pub stderr: Option(ChildStderr),
@@ -190,9 +191,102 @@ pub fn Child.try_wait(self: ^Child) -> Result(Option(ExitStatus), rw.IoErr) {
     return Ok(Some(ExitStatus { code: code, signal: sig }));
 }
 
-pub fn Child.kill(self: ^Child) -> Result(void, rw.IoErr) {
+pub fn Child.id(self: &Child) -> u32 {
+    return self.id_v;
+}
+
+pub fn Child.wait_timeout(self: ^Child, timeout_ms: u64) -> Result(Option(ExitStatus), rw.IoErr) {
+    var code: i32 = 0;
+    var sig: i32 = 0;
+    unsafe {
+        const rc: c_int = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, timeout_ms, 1, 1, ^code as ptr i32, ^sig as ptr i32);
+        if rc == -10 { return Ok(None); }
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    self.has_child = false;
+    return Ok(Some(ExitStatus { code: code, signal: sig }));
+}
+
+pub fn Child.terminate(self: ^Child) -> Result(void, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_proc_kill((&self.child_buf as ptr const [8]u64) as ptr void, 0);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
+}
+
+pub fn Child.kill_and_wait(self: ^Child) -> ExitStatus {
+    unsafe {
+        const _ = sc_proc_kill((&self.child_buf as ptr const [8]u64) as ptr void, 1);
+    }
+    var code: i32 = 0;
+    var sig: i32 = 0;
+    unsafe {
+        const _ = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, 0, 0, 0, ^code as ptr i32, ^sig as ptr i32);
+    }
+    self.has_child = false;
+    return ExitStatus { code: code, signal: sig };
+}
+
+pub fn Child.wait_output(self: Child) -> Result(Output, rw.IoErr) {
+    var child: Child = self;
+    // close stdin
+    const sin_opt: Option(ChildStdin) = take(^child.stdin);
+    match sin_opt {
+        Some(ss) => { drop(ss); }
+        None => { }
+    }
+    // read stdout
+    var out: vec.Vec(u8) = vec.Vec.new();
+    const sout_opt: Option(ChildStdout) = take(^child.stdout);
+    match sout_opt {
+        Some(ss) => {
+            var ssv = ss;
+            var buf: [4096]u8;
+            while true {
+                var n: usize = 0;
+                const cap: usize = 4096;
+                unsafe {
+                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 0);
+                    if rc != 0 { break; }
+                }
+                if n == 0 { break; }
+                var i: usize = 0;
+                while i < n { out.push(buf[i]); i = i + 1; }
+            }
+            drop(ssv);
+        }
+        None => { }
+    }
+    // read stderr
+    var errv: vec.Vec(u8) = vec.Vec.new();
+    const serr_opt: Option(ChildStderr) = take(^child.stderr);
+    match serr_opt {
+        Some(ss) => {
+            var ssv = ss;
+            var buf: [4096]u8;
+            while true {
+                var n: usize = 0;
+                const cap: usize = 4096;
+                unsafe {
+                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 0);
+                    if rc != 0 { break; }
+                }
+                if n == 0 { break; }
+                var i: usize = 0;
+                while i < n { errv.push(buf[i]); i = i + 1; }
+            }
+            drop(ssv);
+        }
+        None => { }
+    }
+    const st: ExitStatus = child.wait() or else (e) { return Err(e); };
+    return Ok(Output { status: st, stdout: out, stderr: errv });
+}
+
+pub fn Child.kill(self: ^Child) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_proc_kill((&self.child_buf as ptr const [8]u64) as ptr void, 1);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok();
@@ -211,9 +305,16 @@ satisfy Drop(Child) {
 
 // ---- Command builder ----
 
+pub struct EnvOp {
+    key: text.String,
+    val: Option(text.String),
+}
+
 pub struct Command {
     program: text.String,
     args_v: vec.Vec(text.String),
+    env_v: vec.Vec(EnvOp),
+    clear_env: bool,
     cwd_v: Option(text.String),
     in_mode: Stdio,
     out_mode: Stdio,
@@ -224,6 +325,8 @@ pub fn Command.new(program: str) -> Command {
     return Command {
         program: text.String.from_str(program),
         args_v: vec.Vec.new(),
+        env_v: vec.Vec.new(),
+        clear_env: false,
         cwd_v: None,
         in_mode: Stdio.Inherit,
         out_mode: Stdio.Inherit,
@@ -233,6 +336,26 @@ pub fn Command.new(program: str) -> Command {
 
 pub fn Command.arg(self: ^Command, a: str) -> void {
     self.args_v.push(text.String.from_str(a));
+}
+
+pub fn Command.args(self: ^Command, a: []str) -> void {
+    var i: usize = 0;
+    while i < a.len {
+        self.args_v.push(text.String.from_str(a[i]));
+        i = i + 1;
+    }
+}
+
+pub fn Command.env(self: ^Command, key: str, val: str) -> void {
+    self.env_v.push(EnvOp { key: text.String.from_str(key), val: Some(text.String.from_str(val)) });
+}
+
+pub fn Command.env_remove(self: ^Command, key: str) -> void {
+    self.env_v.push(EnvOp { key: text.String.from_str(key), val: None });
+}
+
+pub fn Command.env_clear(self: ^Command) -> void {
+    self.clear_env = true;
 }
 
 pub fn Command.cwd(self: ^Command, dir: str) -> void {
@@ -301,7 +424,7 @@ pub fn Command.launch(self: &Command) -> Result(Child, rw.IoErr) {
     if pipes[1] >= 0 { cout = Some(ChildStdout { fd: pipes[1] }); }
     var cerr: Option(ChildStderr) = None;
     if pipes[2] >= 0 { cerr = Some(ChildStderr { fd: pipes[2] }); }
-    var child: Child = Child { child_buf: child_buf, has_child: true, stdin: cin, stdout: cout, stderr: cerr };
+    var child: Child = Child { child_buf: child_buf, has_child: true, id_v: pid, stdin: cin, stdout: cout, stderr: cerr };
     return Ok(child);
 }
 
@@ -313,4 +436,31 @@ pub fn Command.status(self: &Command) -> Result(ExitStatus, rw.IoErr) {
             return child.wait();
         }
     }
+}
+
+pub fn Command.output(self: &Command) -> Result(Output, rw.IoErr) {
+    const child = self.launch() or else (e) { return Err(e); };
+    return child.wait_output();
+}
+
+extern "C" {
+    fn system(cmd: ptr u8) -> c_int;
+    fn sc_proc_system(cmd: ptr const u8, n: usize, raw: ptr i32) -> c_int;
+}
+
+pub fn has_shell() -> bool {
+    unsafe {
+        const p: ptr u8 = 0 as ptr u8;
+        return system(p) != 0;
+    }
+}
+
+pub fn shell(cmd: str) -> Result(ExitStatus, rw.IoErr) {
+    var raw: i32 = 0;
+    unsafe {
+        const rc: c_int = sc_proc_system(raw_ptr(cmd) as ptr const u8, cmd.len, ^raw as ptr i32);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    if raw >= 0 { return Ok(ExitStatus { code: raw, signal: 0 }); }
+    return Ok(ExitStatus { code: 0, signal: -raw });
 }

@@ -173,6 +173,96 @@ pub fn expect_none(T: type, ctx: ^TestCtx, o: Option(T)) -> bool {
     }
 }
 
+// ---- Spec-named check/require/fail/skip helpers (P2) ----
+
+pub fn check_at(cond: bool, msg: str, at: meta.Location) -> bool {
+    const _ = at;
+    if !cond {
+        return false;
+    }
+    return true;
+}
+
+pub fn check_eq_at(T: type, got: &T, want: &T, at: meta.Location) -> bool where PartialEq(T) {
+    const _ = at;
+    if !(got == want) { return false; }
+    return true;
+}
+
+pub fn expect_near(got: f64, want: f64, eps: f64) -> bool {
+    if got != got || want != want { return false; }
+    var d: f64 = got - want;
+    if d < 0.0 { d = 0.0 - d; }
+    return d <= eps;
+}
+
+pub fn fail(msg: str) -> void {
+    trap(msg);
+}
+
+pub fn skip(reason: str) -> void {
+    const _ = reason;
+}
+
+pub fn require(cond: bool, msg: str) -> void {
+    if !cond { trap(msg); }
+}
+
+pub fn require_eq(T: type, got: &T, want: &T) -> void where PartialEq(T) {
+    if !(got == want) { trap("require_eq failed"); }
+}
+
+pub fn require_ne(T: type, got: &T, want: &T) -> void where PartialEq(T) {
+    if got == want { trap("require_ne failed"); }
+}
+
+pub fn require_str_eq(got: str, want: str) -> void {
+    if got.len != want.len { trap("require_str_eq failed"); }
+    var i: usize = 0;
+    while i < got.len {
+        if got[i] != want[i] { trap("require_str_eq failed"); }
+        i = i + 1;
+    }
+}
+
+pub fn require_bytes_eq(got: []u8, want: []u8) -> void {
+    if got.len != want.len { trap("require_bytes_eq failed"); }
+    var i: usize = 0;
+    while i < got.len {
+        if got[i] != want[i] { trap("require_bytes_eq failed"); }
+        i = i + 1;
+    }
+}
+
+pub fn require_near(got: f64, want: f64, eps: f64) -> void {
+    if !expect_near(got, want, eps) { trap("require_near failed"); }
+}
+
+pub fn require_some(T: type, o: Option(T)) -> T {
+    match o {
+        Some(v) => { return v; }
+        None => { trap("require_some failed"); }
+    }
+}
+
+pub fn require_ok(T: type, E: type, r: Result(T, E)) -> T {
+    match r {
+        Ok(v) => { return v; }
+        Err(_) => { trap("require_ok failed"); }
+    }
+}
+
+pub fn require_err(T: type, E: type, r: Result(T, E)) -> E {
+    match r {
+        Ok(_) => { trap("require_err failed"); }
+        Err(e) => { return e; }
+    }
+}
+
+pub fn seed() -> u64 {
+    return DEFAULT_SEED;
+}
+
 // ---- Reporting ----
 
 pub struct TestCase {
