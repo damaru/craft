@@ -13,5 +13,5 @@ Reference: `spec/concurrency.md`, `spec/borrow-checker.md` §10.4
 | **M9d** | Full `single` thread binding (`sc_scope_*`, `sc_task_*`, `sc_mutex_*`, `sc_rwlock_*`, `sc_cond_*`, `sc_chan_*`, `sc_select`, `sc_atomic{8,16,32,64}_*`, deadlock traps) + POSIX thread binding (`libsc_thread_posix.a`) | `runtime/thread/single/{single_scope.c,single_sync.c,single_chan.c,atomic_ops.c}`, `mk/z_rt_single.mk`, `tests/runtime/test_thread_single.c` | `make test-rt-thread-single` & `make test-rt-thread-posix` PASS (ASan+UBSan+LSan) |
 
 ### Conformance & E2E Tests
-- `compiler/tests/conc/` (6/6 PASS): `ok_scope_basic.sc`, `ok_select_basic.sc`, `err_start_outside_scope.sc` (`E399`), `err_select_no_default_or_cancelled.sc` (`E316`), `err_select_dup_timeout.sc` (`E316`), `err_scope_result_err_mismatch.sc` (`E317`).
-- `compiler/tests/build/m9_conc_e2e/run.sh` (PASS): end-to-end `scope` + `select` compiled under `--strict-c`, linked, and executed.
+- `compiler/tests/conc/` (8/8 PASS): `ok_scope_basic.sc`, `ok_select_basic.sc`, `ok_task_closure_thunk.sc` (strict C99 closure/fn-ptr task thunks), `err_atomic_ordering.sc` (`E318` constant atomic-ordering validation), `err_start_outside_scope.sc` (`E399`), `err_select_no_default_or_cancelled.sc` (`E316`), `err_select_dup_timeout.sc` (`E316`), `err_scope_result_err_mismatch.sc` (`E317`).
+- `compiler/tests/build/m9_conc_e2e/run.sh` (PASS): end-to-end `scope` + `select` (with `sc_select_arm` channel-arm dispatch) compiled under `--strict-c`, linked, and executed.

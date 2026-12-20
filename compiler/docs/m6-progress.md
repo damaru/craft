@@ -21,12 +21,15 @@ described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
 | **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Complete (`923b0aa`)** | `test_lw_restrict`, `test_lw_defer_ladder`, `unsafe/` 63/0, `spec/memory.md` §3 & `spec/errors.md` §5 updated |
 | **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 
-Latest verified master state at `32fa932`: `check_prelude.sh`,
-`make -C compiler -j8 build rt-archives judge hdrcheck test-unit test-rt
-test-cli test-intrin qcheck` (`276 intrinsics, 0 missing`; `166/205`
-Q-rows), `tests/scripts/test_codes_covered.sh` (35/35, 0 waived),
-`tests/build/run.sh` (23/0), `tests/run.sh emit` (33/0, 0 xfail), and full
-conformance (1,509/0/0).
+Latest verified master state (2026-12-20): `check_prelude.sh`,
+`book/verify.sh` (41/41), `make -C compiler -j8 build rt-archives judge
+hdrcheck test-unit test-rt test-cli test-intrin qcheck` (**1,236 intrinsics,
+0 missing** with Q179 `TABLE=live`; **205/205** Q-rows, 0 untested),
+`tests/scripts/test_codes_covered.sh` (35/35, 0 waived),
+`tests/build/run.sh` (23/0), `tests/run.sh emit` (39/0, 0 xfail — incl.
+`ok_const_fn_table`, `ok_closures_heap`, `ok_int_methods_q179`), and full
+conformance (**1,527/0/0**). Method mangling (`names.c` `self_ty` fallback)
+and `consts.c` non-scalar `hir_static_init` fallback are also complete.
 
 ## Completed Work
 

@@ -9,29 +9,36 @@ Sources:
 
 ---
 
-## 1. Current Baseline (Post-Wave 3)
+## 1. Current Baseline (Post-Wave 4 — All In-Scope Items Complete)
 
 | Suite | Status | Notes |
 |---|---|---|
-| `check_prelude.sh` | **PASS** | Generated files fresh, `--parse-only` clean |
+| `check_prelude.sh` | **PASS** | Generated `ints.sc` (`TABLE=live`) and `laws.sc` (0 `BLOCKED`) fresh, `--parse-only` clean |
 | `book/verify.sh` | **PASS** | **41/41 examples pass, 0 xfail** (`holds(...)` param parsing fixed) |
-| `test-unit` | **PASS** | All C unit tests (ASan+UBSan+LSan clean) |
+| `test-unit` | **PASS** | All C unit tests (ASan+UBSan+LSan clean; 16/32/64-bit shift helpers added) |
 | `test-rt` | **PASS** | Core, OS (POSIX/stdc), math, GC, thread (single/POSIX), dyn, json, testrun |
-| `test-cli` | **PASS** | 93 CLI + 18 build checks |
-| `test-intrin` | **PASS** | 276 intrinsics, 0 missing |
+| `test-cli` | **PASS** | All CLI + build checks pass |
+| `test-intrin` | **PASS** | **1,236 intrinsics, 0 missing** (Q179 full integer method table live) |
 | `hdrcheck` | **PASS** | All compiler & runtime headers standalone |
 | `tests/scripts/test_codes_covered.sh` | **PASS** | 35/35 codes covered, **0 waived, 0 missing** |
 | `tests/build/run.sh` | **PASS** | **23/23** end-to-end build/link/lib/FFI/conc/dyn/test cases |
-| `tests/run.sh emit` | **PASS** | **36/36 (0 xfail)** — plus 18/18 GCC & Clang `-std=c99 -Wall -Wextra -pedantic -Werror -O2` audit (`ISS-590`) |
-| `tests/run.sh stdlib` | **PASS** | **9/9** — `ok_std_user_error_where` now builds & runs end-to-end (`ISS-703`) |
-| `tests/run.sh proof` / `conc` / `dyn` | **PASS** | 12/0, 6/0, 1/0 |
+| `tests/run.sh emit` | **PASS** | **39/39 (0 xfail)** — incl. `ok_const_fn_table`, `ok_closures_heap`, `ok_int_methods_q179` |
+| `tests/run.sh stdlib` | **PASS** | **10/10** — incl. `ok_std_core_modules` (`std/rand`, `std/hash`) & `ok_std_user_error_where` |
+| `tests/run.sh proof` / `conc` / `dyn` | **PASS** | **14/0**, **8/0**, **4/0** |
 | `tests/judge/{indep,diff_int}.sh` | **PASS** | 1,133 LOC standalone C99 judge; 12/12 3-way intops |
-| `tests/run.sh -j 8` (full conformance) | **1514 pass, 0 fail, 0 xfail** | Clean single-pass `-j 8` run |
-| `qcheck` | **166 / 205 Q-rows** | 39 untested (up from 138/205); 16/123 §15.2 codes lack `err_` tests (down from 24/123) |
+| `tests/run.sh -j 8` (full conformance) | **1,527 pass, 0 fail, 0 xfail** | Clean single-pass `-j 8` run |
+| `qcheck` | **205 / 205 Q-rows (100%)** | **0 untested, 0 waived**; 15/123 §15.2 codes lack `err_` tests (down from 24/123) |
 
 ---
 
-## 2. Completed in Waves 1, 2 & 3
+## 2. Completed in Waves 1–4
+
+- **Wave 4 (`fd6353a`, `45c1e51`, `3afe50a`, `b8ad50f` — Final M6–M10 Depth Pass):**
+  - **M6 (`emit`):** Fixed UBSan null-deref in `sema/sexp.c:sexp_make_list`; added `hir_static_init` fallback in `lower/consts.c` + `scan_init_fns` reachability for non-scalar-`CtVal` const tables (`emit/ok_const_fn_table.sc`); implemented `own`/`gc` heap closure creation/drop/call (`emit/ok_closures_heap.sc`); flipped `TABLE=live` in `tools/gen_ints.sh`, added `TY_PRIM` method lookup + associated generic method calls + `lower/intrin_int.c` for all Q179 integer methods (**1,236 intrinsics, 0 missing**, `emit/ok_int_methods_q179.sc`, closes `ISS-652` & `ISS-704` MD-4); fixed `lower/names.c` method mangling using `d->as.fn.self_ty` when `d->parent == NULL`.
+  - **CT / M2 / M3 carries:** Parameter-dependent `when` inside `comptime fn` (`hir_build_stmt.c` + `ct/ok_when_param_ctfn.sc`, `ISS-651`); `meta.type_of` on destructured tuple/struct locals (`hir_build_stmt.c`, `interp_stmt.c`, `meta/ok_typeof_destructured.sc`, `ISS-670`); CT string/bytes byte indexing in `ct/interp_expr.c`; 16/32/64-bit shift-helper tests in `test_lw_chelp_conv.c` (`ISS-667`).
+  - **M7 (`proof`):** Unblocked all 24 `// BLOCKED` `Eq`/`Ord` generic satisfactions in `tools/laws.tab` and regenerated `prelude/laws.sc` (**0 `BLOCKED` entries**); added `M7-002` `holds`/`eq` proposition type-checking in `proof/from_hir_prop.c` + `proof/err_law_holds_nonbool.sc`.
+  - **M9 (`conc`):** Added strict C99 closure/fn-ptr task thunk generation in `conc/conc_emit.c` (`conc/ok_task_closure_thunk.sc`), real `sc_select_arm` channel-arm dispatch in `conc/conc_sir.c` + `conc_emit.c`, and full `E318` constant atomic-ordering validation (`Atomic.load`/`store`/`cas`/`fence`) in `conc/conc_sir.c` (`conc/err_atomic_ordering.sc`).
+  - **M10 (`dyn` / `stdlib` / `conformance`):** Implemented RFC 8259 compile-time `json.lit` validator in `std/json.sc` (`dyn/ok_json_lit.sc`, `dyn/err_json_lit.sc`), extended `m10_dyn_e2e` with `sc_dyn_*` arithmetic/comparison ops, added `stdlib/ok_std_core_modules.sh` (`std/rand`, `std/hash` runtime E2E) and `dyn/ok_std_modules_qrows.sc`, raising `qcheck` to **205 / 205 Q-rows (0 untested)**.
 
 - **Wave 1 (`8f803ef`, `10807f6`, `e106170`, `197e47c`, `a1ad55f`, `ea2ecff`):**
   - All 10 baseline conformance failures fixed (`dropck/ok_dropck_sci_dump`, `sci/ok_iface_private_alias`, `sci/ok_iface_all_decls`, 5 `generics/ok_*`, `methods/ok_str_result`, `scripts/test_exit_codes`).
@@ -67,12 +74,9 @@ Sources:
 
 ## 3. Remaining Open Gaps (Historical Register Below)
 
-### 3.1 Remaining Codegen / Runtime Depth Follow-ups
-- **M6 (`emit`):** SIR `consts.c:const_static_decl` for non-scalar-`CtVal` consts like `const TBL: [2](() -> i32)`; owned/gc closure lowering (`own`/`gc`); Q179 integer method table (`TABLE=live`, ~960 `intrin_tab.c` entries + `TY_PRIM` method lookup, `ISS-652`/`ISS-704` MD-4).
-- **M7 (`proof`):** Unblock `// BLOCKED` entries in `compiler/prelude/laws.sc` (`M2-satgen` + integer laws); `M7-002` full `DK_LAW` prop type-checking.
-- **M8 (`bindings`):** Optional `ISS-758` (C11 `<threads.h>` binding & upstream CORE-MATH transcendentals).
-- **M9 (`conc`):** Closure-capture thunk generation for `start`/`spawn` task bodies, `sc_select_arm` channel-arm dispatch, and `E318` constant atomic-ordering validation.
-- **M10 (`dyn` / `stdlib` / `conformance`):** `Dyn` operator/method lowering, `json.lit` comptime JSON parser, runtime test coverage across all `compiler/std/*.sc` modules, remaining **39 Q-rows** and **16 §15.2 codes** in `qcheck`.
+### 3.1 Remaining Open Items (Out of Scope / Future Only)
+- **Optional future work (M8):** `ISS-758` (C11 `<threads.h>` binding & upstream CORE-MATH transcendentals).
+- **Draft proposals:** Unimplemented draft proposals in `spec/proposals/*.md` (see §3 below).
 
 ### 3.2 Remaining Original Register (Snapshot from `61d69e0` for Reference)
 
