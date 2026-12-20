@@ -1,50 +1,50 @@
-fn read decl=21983 at=9:215 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+fn read decl=22056 at=9:215 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
-  global g0 C : i32 const decl=21975 at=9:178
-  global g1 D : i32 const decl=21979 at=9:196
+  global g0 C : i32 const decl=22048 at=9:178
+  global g1 D : i32 const decl=22052 at=9:196
   block B0 first=P0
-    P0: storage-live _0 @9:215#21983
-    P1: assign _0 = binary op=1 copy g0, copy g1 @9:247#21988
-    P2: storage-dead _0 @9:215#21983/e3
-    P3: return @9:247#21988
+    P0: storage-live _0 @9:215#22056
+    P1: assign _0 = binary op=1 copy g0, copy g1 @9:247#22061
+    P2: storage-dead _0 @9:215#22056/e3
+    P3: return @9:247#22061
 end
-fn borrow decl=21991 at=9:255 entry=B0 locals=3 args=0 blocks=1 points=10 flags=-
+fn borrow decl=22064 at=9:255 entry=B0 locals=3 args=0 blocks=1 points=10 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 r : ref(_, i32) flags=copy
   local _2 - : ref(_, i32) flags=temp,copy
-  global g0 C : i32 const decl=21975 at=9:178
-  global g1 D : i32 const decl=21979 at=9:196
-  loan l0 shared flavor=user place=g0 reserve=P3 activate=P3 @9:300#22000
+  global g0 C : i32 const decl=22048 at=9:178
+  global g1 D : i32 const decl=22052 at=9:196
+  loan l0 shared flavor=user place=g0 reserve=P3 activate=P3 @9:300#22073
   block B0 first=P0
-    P0: storage-live _0 @9:255#21991
-    P1: storage-live _1 @9:286#21996
-    P2: storage-live _2 @9:300#22000
-    P3: assign _2 = ref shared g0 loan=l0 @9:300#22000
-    P4: assign _1 = use copy _2 @9:300#22000
-    P5: storage-dead _2 @9:300#22000
-    P6: assign _0 = binary op=1 copy _1.*, copy g1 @9:318#22005
-    P7: storage-dead _1 @9:286#21996/e3
-    P8: storage-dead _0 @9:255#21991/e3
-    P9: return @9:318#22005
+    P0: storage-live _0 @9:255#22064
+    P1: storage-live _1 @9:286#22069
+    P2: storage-live _2 @9:300#22073
+    P3: assign _2 = ref shared g0 loan=l0 @9:300#22073
+    P4: assign _1 = use copy _2 @9:300#22073
+    P5: storage-dead _2 @9:300#22073
+    P6: assign _0 = binary op=1 copy _1.*, copy g1 @9:318#22078
+    P7: storage-dead _1 @9:286#22069/e3
+    P8: storage-dead _0 @9:255#22064/e3
+    P9: return @9:318#22078
 end
-fn main decl=22008 at=9:326 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
+fn main decl=22081 at=9:326 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 - : i32 flags=temp,copy
   local _2 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:326#22008
-    P1: storage-live _1 @9:360#22013
-    P2: call fn decl=21983 args=() dest=_1 target=B1 activate=() @9:360#22013
+    P0: storage-live _0 @9:326#22081
+    P1: storage-live _1 @9:360#22086
+    P2: call fn decl=22056 args=() dest=_1 target=B1 activate=() @9:360#22086
   block B1 first=P3
-    P3: storage-live _2 @9:371#22016
-    P4: call fn decl=21991 args=() dest=_2 target=B2 activate=() @9:371#22016
+    P3: storage-live _2 @9:371#22089
+    P4: call fn decl=22064 args=() dest=_2 target=B2 activate=() @9:371#22089
   block B2 first=P5
-    P5: assign _0 = binary op=1 copy _1, copy _2 @9:363#22014
-    P6: storage-dead _2 @9:371#22016/e3
-    P7: storage-dead _1 @9:360#22013/e3
-    P8: storage-dead _0 @9:326#22008/e3
-    P9: return @9:363#22014
+    P5: assign _0 = binary op=1 copy _1, copy _2 @9:363#22087
+    P6: storage-dead _2 @9:371#22089/e3
+    P7: storage-dead _1 @9:360#22086/e3
+    P8: storage-dead _0 @9:326#22081/e3
+    P9: return @9:363#22087
 end

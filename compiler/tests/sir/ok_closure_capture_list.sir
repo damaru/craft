@@ -1,30 +1,30 @@
-fn main decl=21979 at=9:181 entry=B0 locals=5 args=0 blocks=2 points=16 flags=-
+fn main decl=22052 at=9:181 entry=B0 locals=5 args=0 blocks=2 points=16 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 n : i32 flags=var,copy
   local _2 s : S flags=copy
   local _3 f : ref(_, (i32) -> i32) flags=copy
   local _4 - : ref(_, i32) flags=temp,copy
-  loan l0 shared flavor=capture place=_1 reserve=P7 activate=P7 @9:282#22006
+  loan l0 shared flavor=capture place=_1 reserve=P7 activate=P7 @9:282#22079
   closure c0 -
   block B0 first=P0
-    P0: storage-live _0 @9:181#21979
-    P1: storage-live _1 @9:208#21984
-    P2: assign _1 = use const 4 @9:217#21987
-    P3: storage-live _2 @9:230#21990
-    P4: assign _2 = agg struct S (const 2) @9:239#21994
-    P5: storage-live _3 @9:259#21999
-    P6: storage-live _4 @9:282#22006
-    P7: assign _4 = ref shared _1 loan=l0 @9:282#22006
-    P8: assign _3 = closure c0 (copy _4, copy _2) @9:282#22006
-    P9: storage-dead _4 @9:282#22006
-    P10: call indirect copy _3 args=(const 1) dest=_0 target=B1 activate=() @9:338#22022
+    P0: storage-live _0 @9:181#22052
+    P1: storage-live _1 @9:208#22057
+    P2: assign _1 = use const 4 @9:217#22060
+    P3: storage-live _2 @9:230#22063
+    P4: assign _2 = agg struct S (const 2) @9:239#22067
+    P5: storage-live _3 @9:259#22072
+    P6: storage-live _4 @9:282#22079
+    P7: assign _4 = ref shared _1 loan=l0 @9:282#22079
+    P8: assign _3 = closure c0 (copy _4, copy _2) @9:282#22079
+    P9: storage-dead _4 @9:282#22079
+    P10: call indirect copy _3 args=(const 1) dest=_0 target=B1 activate=() @9:338#22095
   block B1 first=P11
-    P11: storage-dead _3 @9:259#21999/e3
-    P12: storage-dead _2 @9:230#21990/e3
-    P13: storage-dead _1 @9:208#21984/e3
-    P14: storage-dead _0 @9:181#21979/e3
-    P15: return @9:338#22022
+    P11: storage-dead _3 @9:259#22072/e3
+    P12: storage-dead _2 @9:230#22063/e3
+    P13: storage-dead _1 @9:208#22057/e3
+    P14: storage-dead _0 @9:181#22052/e3
+    P15: return @9:338#22095
 end
 fn - decl=4294967295 at=9:282 entry=B0 locals=5 args=1 blocks=1 points=13 flags=closure
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
@@ -34,17 +34,17 @@ fn - decl=4294967295 at=9:282 entry=B0 locals=5 args=1 blocks=1 points=13 flags=
   local _3 s : S flags=copy,upvar
   local _4 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:282#22006
+    P0: storage-live _0 @9:282#22079
     P1: storage-live _1 @9:283#0
     P2: storage-live _2 @9:208#4294967295
     P3: storage-live _3 @9:230#4294967295
-    P4: storage-live _4 @9:315#22015
-    P5: assign _4 = binary op=1 copy _1, copy _2.* @9:315#22015
-    P6: assign _0 = binary op=1 copy _4, copy _3.0 @9:319#22017
-    P7: storage-dead _4 @9:315#22015
+    P4: storage-live _4 @9:315#22088
+    P5: assign _4 = binary op=1 copy _1, copy _2.* @9:315#22088
+    P6: assign _0 = binary op=1 copy _4, copy _3.0 @9:319#22090
+    P7: storage-dead _4 @9:315#22088
     P8: storage-dead _3 @9:230#4294967295
     P9: storage-dead _2 @9:208#4294967295
     P10: storage-dead _1 @9:283#0
-    P11: storage-dead _0 @9:282#22006
-    P12: return @9:282#22006
+    P11: storage-dead _0 @9:282#22079
+    P12: return @9:282#22079
 end

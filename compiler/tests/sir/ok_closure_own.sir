@@ -1,21 +1,21 @@
-fn main decl=21979 at=9:172 entry=B0 locals=3 args=0 blocks=2 points=10 flags=-
+fn main decl=22052 at=9:172 entry=B0 locals=3 args=0 blocks=2 points=10 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 s : S flags=copy
   local _2 f : own((i32) -> i32) flags=owner,needs-drop
   closure c0 -
   block B0 first=P0
-    P0: storage-live _0 @9:172#21979
-    P1: storage-live _1 @9:201#21984
-    P2: assign _1 = agg struct S (const 1) @9:210#21988
-    P3: storage-live _2 @9:230#21993
-    P4: assign _2 = closure c0 (copy _1) @9:253#22000
-    P5: call indirect move _2 args=(const 3) dest=_0 target=B1 activate=() @9:301#22013
+    P0: storage-live _0 @9:172#22052
+    P1: storage-live _1 @9:201#22057
+    P2: assign _1 = agg struct S (const 1) @9:210#22061
+    P3: storage-live _2 @9:230#22066
+    P4: assign _2 = closure c0 (copy _1) @9:253#22073
+    P5: call indirect move _2 args=(const 3) dest=_0 target=B1 activate=() @9:301#22086
   block B1 first=P6
-    P6: storage-dead _2 @9:230#21993/e3
-    P7: storage-dead _1 @9:201#21984/e3
-    P8: storage-dead _0 @9:172#21979/e3
-    P9: return @9:301#22013
+    P6: storage-dead _2 @9:230#22066/e3
+    P7: storage-dead _1 @9:201#22057/e3
+    P8: storage-dead _0 @9:172#22052/e3
+    P9: return @9:301#22086
 end
 fn - decl=4294967295 at=9:253 entry=B0 locals=3 args=1 blocks=1 points=8 flags=closure
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
@@ -23,12 +23,12 @@ fn - decl=4294967295 at=9:253 entry=B0 locals=3 args=1 blocks=1 points=8 flags=c
   local _1 x : i32 flags=arg,copy
   local _2 s : S flags=copy,upvar
   block B0 first=P0
-    P0: storage-live _0 @9:253#22000
+    P0: storage-live _0 @9:253#22073
     P1: storage-live _1 @9:254#0
     P2: storage-live _2 @9:201#4294967295
-    P3: assign _0 = binary op=1 copy _2.0, copy _1 @9:284#22009
+    P3: assign _0 = binary op=1 copy _2.0, copy _1 @9:284#22082
     P4: storage-dead _2 @9:201#4294967295
     P5: storage-dead _1 @9:254#0
-    P6: storage-dead _0 @9:253#22000
-    P7: return @9:253#22000
+    P6: storage-dead _0 @9:253#22073
+    P7: return @9:253#22073
 end
