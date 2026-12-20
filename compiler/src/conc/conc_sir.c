@@ -5,6 +5,8 @@
 #include "check/check.h"
 #include "codes.h"
 #include "ct/value.h"
+#include "driver/session.h"
+#include "sema/sema.h"
 #include "sir/intrin.h"
 #include "sir/sirbuild.h"
 #include "syntax/ast.h"
@@ -158,7 +160,8 @@ static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
     SirLocal sel_idx;
     SirCase *cases;
     SirBlock join, otherwise;
-    SirOperand args[3];
+    SirOperand *args;
+    uint32_t nargs = 3;
     uint64_t has_timeout = 0, has_default = 0;
     SirOperand timeout_op;
     uint32_t i;
@@ -168,6 +171,7 @@ static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
 
     timeout_op = u64_const_op(b, 0, e);
     cases = (SirCase *)arena_alloc(b->a, cs->narms * sizeof *cases);
+    args = (SirOperand *)arena_alloc(b->a, (3 + 2 * cs->narms) * sizeof *args);
     for (i = 0; i < cs->narms; i++) {
         switch ((SelectOp)cs->arms[i].op_kind) {
         case SEL_DEFAULT:
@@ -183,9 +187,15 @@ static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
             if (cs->arms[i].op)
                 timeout_op = bld_operand(b, cs->arms[i].op);
             break;
-        default:
-            cases[i].value = (int64_t)i;
+        default: {
+            uint64_t arm_kind = ((SelectOp)cs->arms[i].op_kind == SEL_RECV) ? 1 : 2;
+            cases[i].value = (int64_t)((nargs - 3) / 2);
+            args[nargs++] = u64_const_op(b, arm_kind, e);
+            args[nargs++] = cs->arms[i].op
+                                ? bld_operand(b, cs->arms[i].op)
+                                : u64_const_op(b, 0, e);
             break;
+        }
         }
         cases[i].target = bld_new_block(b);
     }
@@ -194,7 +204,7 @@ static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
     args[1] = u64_const_op(b, has_timeout, e);
     args[2] = u64_const_op(b, has_default, e);
     sel_idx = bld_temp(b, ty_prim(b->cx->tc, P_I32), e);
-    emit_intrin_call(b, IN_SELECT, args, 3, sir_place_local(b->body, sel_idx), e);
+    emit_intrin_call(b, IN_SELECT, args, nargs, sir_place_local(b->body, sel_idx), e);
 
     join = bld_new_block(b);
     otherwise = join;
@@ -212,20 +222,150 @@ static void bld_conc_select(Bld *b, const HirExpr *e, SirPlace *dst) {
     bld_set_cur(b, join);
 }
 
+/* Resolve a SIR operand to a compile-time integer/enum discriminant if possible. */
+static bool resolve_const_ord(const SirBody *body, const SirOperand *op, int64_t *out) {
+    uint32_t bi, si;
+    SirLocal target;
+    bool found = false;
+    int64_t val = 0;
+
+    if (!op)
+        return false;
+    if (op->kind == SO_CONST && op->k && op->k->k == CV_INT) {
+        *out = op->k->as.i;
+        return true;
+    }
+    if ((op->kind != SO_COPY && op->kind != SO_MOVE) || op->place.base != PB_LOCAL
+        || op->place.nproj != 0)
+        return false;
+    target = op->place.id;
+    if (target < body->nlocals && (body->locals[target].flags & LF_ARG))
+        return false;
+    for (bi = 0; bi < body->nblocks; bi++) {
+        const SirBlockData *bd = &body->blocks[bi];
+        for (si = 0; si < bd->nstmt; si++) {
+            const SirStmt *st = &bd->stmt[si];
+            if (st->kind != ST_ASSIGN || st->u.assign.dst.base != PB_LOCAL
+                || st->u.assign.dst.id != target || st->u.assign.dst.nproj != 0)
+                continue;
+            if (found)
+                return false;
+            if (st->u.assign.rv.kind == RV_USE && st->u.assign.rv.n > 0) {
+                const SirOperand *src = &st->u.assign.rv.ops[0];
+                if (src->kind == SO_CONST && src->k && src->k->k == CV_INT) {
+                    val = src->k->as.i;
+                    found = true;
+                } else {
+                    return false;
+                }
+            } else if (st->u.assign.rv.kind == RV_AGG && st->u.assign.rv.sub == SAG_VARIANT) {
+                if (st->u.assign.rv.n > 0 && st->u.assign.rv.ops[0].kind == SO_CONST
+                    && st->u.assign.rv.ops[0].k && st->u.assign.rv.ops[0].k->k == CV_INT) {
+                    val = st->u.assign.rv.ops[0].k->as.i;
+                    found = true;
+                } else {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+    }
+    if (found)
+        *out = val;
+    return found;
+}
+
+static void emit_e318(CheckCx *cx, Pos pos, const char *msg) {
+    if (cx && cx->diags)
+        diag_add(cx->diags, SEV_ERROR, E_318, pos, "%s", msg);
+}
+
+static const char *adt_name_of(const Interner *in, const Type *t) {
+    if (!in || !t)
+        return NULL;
+    t = ty_prune(t);
+    while (t && (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_PTR))
+        t = ty_prune(t->elem);
+    if (t && t->kind == TY_ADT && t->decl)
+        return intern_str(in, ((const HirDef *)t->decl)->name, NULL);
+    return NULL;
+}
+
 /* M9b SIR pass (CP_AFTER_ELAB): validate C11 atomic memory ordering rules
- * (E318; spec/concurrency.md §5.3, Q125, Q162). */
+ * (E318; spec/concurrency.md §5.3, Q125, Q162).
+ * Ordering codes: 0=Relaxed, 1=Acquire, 2=Release, 3=AcqRel, 4=SeqCst. */
 static int conc_ordering_pass(CheckCx *cx, SirBody *body) {
     uint32_t bi;
     int errs = 0;
+    const Interner *in;
 
     if (!cx || !body)
         return 0;
+    in = (cx->sema && cx->sema->in) ? cx->sema->in : (cx->s ? cx->s->in : NULL);
+    if (!in)
+        return 0;
     for (bi = 0; bi < body->nblocks; bi++) {
         const SirTerm *tm = &body->blocks[bi].term;
+        const char *fn;
+        const char *owner = NULL;
+        int64_t ord = 0, fail_ord = 0;
+
         if (tm->kind != TM_CALL || tm->u.call.callee.kind != CL_FN || !tm->u.call.callee.def)
             continue;
-        /* Reserved for Atomic.load/store/cas constant ordering checks once
-         * std/atomic.sc Ordering enum variants are lowered to constants. */
+        fn = intern_str(in, tm->u.call.callee.def->name, NULL);
+        if (!fn)
+            continue;
+        if (tm->u.call.nargs >= 1) {
+            const SirOperand *a0 = &tm->u.call.args[0];
+            const Type *a0_ty = a0->ty;
+            if (!a0_ty && a0->place.base == PB_LOCAL && a0->place.id < body->nlocals)
+                a0_ty = body->locals[a0->place.id].ty;
+            owner = adt_name_of(in, a0_ty);
+        }
+
+        if (owner && strcmp(owner, "Atomic") == 0) {
+            if (strcmp(fn, "load") == 0 && tm->u.call.nargs >= 2) {
+                if (!resolve_const_ord(body, &tm->u.call.args[1], &ord)) {
+                    emit_e318(cx, tm->org.pos, "Atomic.load ordering must be a compile-time constant");
+                    errs++;
+                } else if (ord == 2 || ord == 3) {
+                    emit_e318(cx, tm->org.pos, "Atomic.load forbids Release and AcqRel memory ordering");
+                    errs++;
+                }
+            } else if (strcmp(fn, "store") == 0 && tm->u.call.nargs >= 3) {
+                if (!resolve_const_ord(body, &tm->u.call.args[2], &ord)) {
+                    emit_e318(cx, tm->org.pos, "Atomic.store ordering must be a compile-time constant");
+                    errs++;
+                } else if (ord == 1 || ord == 3) {
+                    emit_e318(cx, tm->org.pos, "Atomic.store forbids Acquire and AcqRel memory ordering");
+                    errs++;
+                }
+            } else if ((strcmp(fn, "cas") == 0 || strcmp(fn, "compare_exchange") == 0)
+                       && tm->u.call.nargs >= 5) {
+                bool ok_c = resolve_const_ord(body, &tm->u.call.args[3], &ord);
+                bool fail_c = resolve_const_ord(body, &tm->u.call.args[4], &fail_ord);
+                if (!ok_c || !fail_c) {
+                    emit_e318(cx, tm->org.pos, "Atomic.cas memory orderings must be compile-time constants");
+                    errs++;
+                } else if (fail_ord == 2 || fail_ord == 3) {
+                    emit_e318(cx, tm->org.pos, "Atomic.cas failure ordering forbids Release and AcqRel");
+                    errs++;
+                } else if (fail_ord > ord) {
+                    emit_e318(cx, tm->org.pos, "Atomic.cas failure ordering cannot be stronger than success ordering");
+                    errs++;
+                }
+            }
+        } else if (strcmp(fn, "fence") == 0 && tm->u.call.nargs >= 1
+                   && owner && strcmp(owner, "Ordering") == 0) {
+            if (!resolve_const_ord(body, &tm->u.call.args[0], &ord)) {
+                emit_e318(cx, tm->org.pos, "atomic fence ordering must be a compile-time constant");
+                errs++;
+            } else if (ord == 0) {
+                emit_e318(cx, tm->org.pos, "atomic fence forbids Relaxed memory ordering");
+                errs++;
+            }
+        }
     }
     return errs;
 }

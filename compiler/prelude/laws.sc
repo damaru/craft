@@ -407,164 +407,158 @@ satisfy Ord(str) {
 }
 
 // []T, that is slice(_, T)
-// BLOCKED(M2-satgen): a satisfaction's own compile-time parameters are not in
-// scope for its argument list today (E200: HirDef.as.sat.gen, .ops and .laws
-// are never built, which is M2g's HIR payloads).  The canonical text of each
-// generic satisfaction follows, commented, and unblocking is the removal of the
-// blocked flag in tools/laws.tab once M2g lands.
-//
-// satisfy (T: type) Eq([]T) where PartialEq(T) {
-    // BLOCKED: theorem reflexive by assume("§4.3: element-wise == on a slice is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3: element-wise == on a slice is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3: element-wise == on a slice is transitive");
-// }
+satisfy (T: type) Eq([]T) where PartialEq(T) {
+    theorem reflexive by assume("§4.3: element-wise == on a slice is reflexive");
+    theorem symmetric by assume("§4.3: element-wise == on a slice is symmetric");
+    theorem transitive by assume("§4.3: element-wise == on a slice is transitive");
+}
 
-// satisfy (T: type) Ord([]T) where PartialEq(T), PartialOrd(T) {
-    // BLOCKED: theorem irreflexive by assume("§4.3: the content order of a slice is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3: the content order of a slice is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3: the first differing index, then the length");
-    // BLOCKED: theorem lt_equals by assume("§4.3, Q140: the first unequal index decides both orders");
-// }
+satisfy (T: type) Ord([]T) where PartialEq(T), PartialOrd(T) {
+    theorem irreflexive by assume("§4.3: the content order of a slice is irreflexive");
+    theorem transitive by assume("§4.3: the content order of a slice is transitive");
+    theorem le_total by assume("§4.3: the first differing index, then the length");
+    theorem lt_equals by assume("§4.3, Q140: the first unequal index decides both orders");
+}
 
 // [N]T, that is array(T, N)
-// satisfy (const n: u64, T: type) Eq([n]T) where PartialEq(T) {
-    // BLOCKED: theorem reflexive by assume("§4.3: element-wise == on an array is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3: element-wise == on an array is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3: element-wise == on an array is transitive");
-// }
+satisfy (const n: u64, T: type) Eq([n]T) where PartialEq(T) {
+    theorem reflexive by assume("§4.3: element-wise == on an array is reflexive");
+    theorem symmetric by assume("§4.3: element-wise == on an array is symmetric");
+    theorem transitive by assume("§4.3: element-wise == on an array is transitive");
+}
 
-// satisfy (const n: u64, T: type) Ord([n]T) where PartialEq(T), PartialOrd(T) {
-    // BLOCKED: theorem irreflexive by assume("§4.3: the content order of an array is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3: the content order of an array is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3: equal lengths, so the first differing index decides");
-    // BLOCKED: theorem lt_equals by assume("§4.3, Q140: the first unequal index decides both orders");
-// }
+satisfy (const n: u64, T: type) Ord([n]T) where PartialEq(T), PartialOrd(T) {
+    theorem irreflexive by assume("§4.3: the content order of an array is irreflexive");
+    theorem transitive by assume("§4.3: the content order of an array is transitive");
+    theorem le_total by assume("§4.3: equal lengths, so the first differing index decides");
+    theorem lt_equals by assume("§4.3, Q140: the first unequal index decides both orders");
+}
 
 // the 2-tuple
-// satisfy (A: type, B: type) Eq((A, B)) where PartialEq(A), PartialEq(B) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type) Eq((A, B)) where PartialEq(A), PartialEq(B) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type) Ord((A, B)) where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type) Ord((A, B)) where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 3-tuple
-// satisfy (A: type, B: type, C: type) Eq((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type) Eq((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type) Ord((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type) Ord((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 4-tuple
-// satisfy (A: type, B: type, C: type, D: type) Eq((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type, D: type) Eq((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type, D: type) Ord((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type, D: type) Ord((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 5-tuple
-// satisfy (A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 6-tuple
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 7-tuple
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // the 8-tuple
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H) {
-    // BLOCKED: theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H) {
+    theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
+    theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
+    theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
+}
 
-// satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H) {
-    // BLOCKED: theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3d: the first differing element decides the order");
-    // BLOCKED: theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
-// }
+satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H) {
+    theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
+    theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
+    theorem le_total by assume("§4.3d: the first differing element decides the order");
+    theorem lt_equals by assume("§4.3d, Q140: the first unequal element decides both orders");
+}
 
 // Option(T): variant declaration order first (None < Some), then the payload
-// satisfy (T: type) Eq(Option(T)) where PartialEq(T) {
-    // BLOCKED: theorem reflexive by assume("§4.3c: structural == on Option is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3c: structural == on Option is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3c: structural == on Option is transitive");
-// }
+satisfy (T: type) Eq(Option(T)) where PartialEq(T) {
+    theorem reflexive by assume("§4.3c: structural == on Option is reflexive");
+    theorem symmetric by assume("§4.3c: structural == on Option is symmetric");
+    theorem transitive by assume("§4.3c: structural == on Option is transitive");
+}
 
-// satisfy (T: type) Ord(Option(T)) where PartialEq(T), PartialOrd(T) {
-    // BLOCKED: theorem irreflexive by assume("§4.3c: None < Some and the payload order is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3c: None < Some and the payload order is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3c: variant order then payload makes the order total");
-    // BLOCKED: theorem lt_equals by assume("§4.3c, Q140: variant order then payload decides both orders");
-// }
+satisfy (T: type) Ord(Option(T)) where PartialEq(T), PartialOrd(T) {
+    theorem irreflexive by assume("§4.3c: None < Some and the payload order is irreflexive");
+    theorem transitive by assume("§4.3c: None < Some and the payload order is transitive");
+    theorem le_total by assume("§4.3c: variant order then payload makes the order total");
+    theorem lt_equals by assume("§4.3c, Q140: variant order then payload decides both orders");
+}
 
 // Result(T, E): variant declaration order first (Ok < Err), then the payload
-// satisfy (T: type, E: type) Eq(Result(T, E)) where PartialEq(T), PartialEq(E) {
-    // BLOCKED: theorem reflexive by assume("§4.3c: structural == on Result is reflexive");
-    // BLOCKED: theorem symmetric by assume("§4.3c: structural == on Result is symmetric");
-    // BLOCKED: theorem transitive by assume("§4.3c: structural == on Result is transitive");
-// }
+satisfy (T: type, E: type) Eq(Result(T, E)) where PartialEq(T), PartialEq(E) {
+    theorem reflexive by assume("§4.3c: structural == on Result is reflexive");
+    theorem symmetric by assume("§4.3c: structural == on Result is symmetric");
+    theorem transitive by assume("§4.3c: structural == on Result is transitive");
+}
 
-// satisfy (T: type, E: type) Ord(Result(T, E)) where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E) {
-    // BLOCKED: theorem irreflexive by assume("§4.3c: Ok < Err and the payload order is irreflexive");
-    // BLOCKED: theorem transitive by assume("§4.3c: Ok < Err and the payload order is transitive");
-    // BLOCKED: theorem le_total by assume("§4.3c: variant order then payload makes the order total");
-    // BLOCKED: theorem lt_equals by assume("§4.3c, Q140: variant order then payload decides both orders");
-// }
+satisfy (T: type, E: type) Ord(Result(T, E)) where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E) {
+    theorem irreflexive by assume("§4.3c: Ok < Err and the payload order is irreflexive");
+    theorem transitive by assume("§4.3c: Ok < Err and the payload order is transitive");
+    theorem le_total by assume("§4.3c: variant order then payload makes the order total");
+    theorem lt_equals by assume("§4.3c, Q140: variant order then payload decides both orders");
+}
 
 // ---- the B.9 entries on primitive arithmetic (rules.md B.9, decision R5-11) ----
 //
@@ -575,177 +569,177 @@ satisfy Ord(str) {
 // §7.1), so a law -(-x) == x has no value at MIN.  M7 reviews this set (rules.md
 // B.9) before adding one.
 // i8
-// BLOCKED: theorem add_zero_i8(x: i8) -> eq(i8, x + 0, x) by test(all());
-// BLOCKED: theorem add_zero_right_i8(x: i8) -> eq(i8, 0 + x, x) by test(all());
-// BLOCKED: theorem add_comm_i8(a: i8, b: i8) -> eq(i8, a + b, b + a) by test(all());
-// BLOCKED: theorem mul_one_i8(x: i8) -> eq(i8, x * 1, x) by test(all());
-// BLOCKED: theorem mul_one_right_i8(x: i8) -> eq(i8, 1 * x, x) by test(all());
-// BLOCKED: theorem mul_comm_i8(a: i8, b: i8) -> eq(i8, a * b, b * a) by test(all());
+theorem add_zero_i8(x: i8) -> eq(i8, x + 0, x) by test(all());
+theorem add_zero_right_i8(x: i8) -> eq(i8, 0 + x, x) by test(all());
+theorem add_comm_i8(a: i8, b: i8) -> eq(i8, a + b, b + a) by test(all());
+theorem mul_one_i8(x: i8) -> eq(i8, x * 1, x) by test(all());
+theorem mul_one_right_i8(x: i8) -> eq(i8, 1 * x, x) by test(all());
+theorem mul_comm_i8(a: i8, b: i8) -> eq(i8, a * b, b * a) by test(all());
 
 // i16
-// BLOCKED: theorem add_zero_i16(x: i16) -> eq(i16, x + 0, x) by test(all());
-// BLOCKED: theorem add_zero_right_i16(x: i16) -> eq(i16, 0 + x, x) by test(all());
-// BLOCKED: theorem add_comm_i16(a: i16, b: i16) -> eq(i16, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_i16(x: i16) -> eq(i16, x * 1, x) by test(all());
-// BLOCKED: theorem mul_one_right_i16(x: i16) -> eq(i16, 1 * x, x) by test(all());
-// BLOCKED: theorem mul_comm_i16(a: i16, b: i16) -> eq(i16, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_i16(x: i16) -> eq(i16, x + 0, x) by test(all());
+theorem add_zero_right_i16(x: i16) -> eq(i16, 0 + x, x) by test(all());
+theorem add_comm_i16(a: i16, b: i16) -> eq(i16, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_i16(x: i16) -> eq(i16, x * 1, x) by test(all());
+theorem mul_one_right_i16(x: i16) -> eq(i16, 1 * x, x) by test(all());
+theorem mul_comm_i16(a: i16, b: i16) -> eq(i16, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // i32
-// BLOCKED: theorem add_zero_i32(x: i32) -> eq(i32, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_i32(x: i32) -> eq(i32, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_i32(a: i32, b: i32) -> eq(i32, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_i32(x: i32) -> eq(i32, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_i32(x: i32) -> eq(i32, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_i32(a: i32, b: i32) -> eq(i32, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_i32(x: i32) -> eq(i32, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_i32(x: i32) -> eq(i32, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_i32(a: i32, b: i32) -> eq(i32, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_i32(x: i32) -> eq(i32, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_i32(x: i32) -> eq(i32, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_i32(a: i32, b: i32) -> eq(i32, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // i64
-// BLOCKED: theorem add_zero_i64(x: i64) -> eq(i64, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_i64(x: i64) -> eq(i64, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_i64(a: i64, b: i64) -> eq(i64, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_i64(x: i64) -> eq(i64, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_i64(x: i64) -> eq(i64, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_i64(a: i64, b: i64) -> eq(i64, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_i64(x: i64) -> eq(i64, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_i64(x: i64) -> eq(i64, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_i64(a: i64, b: i64) -> eq(i64, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_i64(x: i64) -> eq(i64, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_i64(x: i64) -> eq(i64, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_i64(a: i64, b: i64) -> eq(i64, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // isize
-// BLOCKED: theorem add_zero_isize(x: isize) -> eq(isize, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_isize(x: isize) -> eq(isize, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_isize(a: isize, b: isize) -> eq(isize, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_isize(x: isize) -> eq(isize, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_isize(x: isize) -> eq(isize, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_isize(a: isize, b: isize) -> eq(isize, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_isize(x: isize) -> eq(isize, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_isize(x: isize) -> eq(isize, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_isize(a: isize, b: isize) -> eq(isize, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_isize(x: isize) -> eq(isize, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_isize(x: isize) -> eq(isize, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_isize(a: isize, b: isize) -> eq(isize, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // u8
-// BLOCKED: theorem add_zero_u8(x: u8) -> eq(u8, x + 0, x) by test(all());
-// BLOCKED: theorem add_zero_right_u8(x: u8) -> eq(u8, 0 + x, x) by test(all());
-// BLOCKED: theorem add_comm_u8(a: u8, b: u8) -> eq(u8, a + b, b + a) by test(all());
-// BLOCKED: theorem mul_one_u8(x: u8) -> eq(u8, x * 1, x) by test(all());
-// BLOCKED: theorem mul_one_right_u8(x: u8) -> eq(u8, 1 * x, x) by test(all());
-// BLOCKED: theorem mul_comm_u8(a: u8, b: u8) -> eq(u8, a * b, b * a) by test(all());
+theorem add_zero_u8(x: u8) -> eq(u8, x + 0, x) by test(all());
+theorem add_zero_right_u8(x: u8) -> eq(u8, 0 + x, x) by test(all());
+theorem add_comm_u8(a: u8, b: u8) -> eq(u8, a + b, b + a) by test(all());
+theorem mul_one_u8(x: u8) -> eq(u8, x * 1, x) by test(all());
+theorem mul_one_right_u8(x: u8) -> eq(u8, 1 * x, x) by test(all());
+theorem mul_comm_u8(a: u8, b: u8) -> eq(u8, a * b, b * a) by test(all());
 
 // u16
-// BLOCKED: theorem add_zero_u16(x: u16) -> eq(u16, x + 0, x) by test(all());
-// BLOCKED: theorem add_zero_right_u16(x: u16) -> eq(u16, 0 + x, x) by test(all());
-// BLOCKED: theorem add_comm_u16(a: u16, b: u16) -> eq(u16, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_u16(x: u16) -> eq(u16, x * 1, x) by test(all());
-// BLOCKED: theorem mul_one_right_u16(x: u16) -> eq(u16, 1 * x, x) by test(all());
-// BLOCKED: theorem mul_comm_u16(a: u16, b: u16) -> eq(u16, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_u16(x: u16) -> eq(u16, x + 0, x) by test(all());
+theorem add_zero_right_u16(x: u16) -> eq(u16, 0 + x, x) by test(all());
+theorem add_comm_u16(a: u16, b: u16) -> eq(u16, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_u16(x: u16) -> eq(u16, x * 1, x) by test(all());
+theorem mul_one_right_u16(x: u16) -> eq(u16, 1 * x, x) by test(all());
+theorem mul_comm_u16(a: u16, b: u16) -> eq(u16, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // u32
-// BLOCKED: theorem add_zero_u32(x: u32) -> eq(u32, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_u32(x: u32) -> eq(u32, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_u32(a: u32, b: u32) -> eq(u32, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_u32(x: u32) -> eq(u32, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_u32(x: u32) -> eq(u32, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_u32(a: u32, b: u32) -> eq(u32, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_u32(x: u32) -> eq(u32, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_u32(x: u32) -> eq(u32, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_u32(a: u32, b: u32) -> eq(u32, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_u32(x: u32) -> eq(u32, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_u32(x: u32) -> eq(u32, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_u32(a: u32, b: u32) -> eq(u32, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // u64
-// BLOCKED: theorem add_zero_u64(x: u64) -> eq(u64, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_u64(x: u64) -> eq(u64, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_u64(a: u64, b: u64) -> eq(u64, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_u64(x: u64) -> eq(u64, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_u64(x: u64) -> eq(u64, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_u64(a: u64, b: u64) -> eq(u64, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_u64(x: u64) -> eq(u64, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_u64(x: u64) -> eq(u64, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_u64(a: u64, b: u64) -> eq(u64, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_u64(x: u64) -> eq(u64, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_u64(x: u64) -> eq(u64, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_u64(a: u64, b: u64) -> eq(u64, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // usize
-// BLOCKED: theorem add_zero_usize(x: usize) -> eq(usize, x + 0, x) by assume("§4.1: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_usize(x: usize) -> eq(usize, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_usize(a: usize, b: usize) -> eq(usize, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_usize(x: usize) -> eq(usize, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_usize(x: usize) -> eq(usize, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_usize(a: usize, b: usize) -> eq(usize, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
+theorem add_zero_usize(x: usize) -> eq(usize, x + 0, x) by assume("§4.1: wrap-around addition of 0");
+theorem add_zero_right_usize(x: usize) -> eq(usize, 0 + x, x) by assume("§4.1: wrap-around addition of 0 on the left");
+theorem add_comm_usize(a: usize, b: usize) -> eq(usize, a + b, b + a) by assume("§4.1: wrap-around addition is commutative");
+theorem mul_one_usize(x: usize) -> eq(usize, x * 1, x) by assume("§4.1: wrap-around multiplication by 1");
+theorem mul_one_right_usize(x: usize) -> eq(usize, 1 * x, x) by assume("§4.1: wrap-around multiplication by 1 on the left");
+theorem mul_comm_usize(a: usize, b: usize) -> eq(usize, a * b, b * a) by assume("§4.1: wrap-around multiplication is commutative");
 
 // c_char
-// BLOCKED: theorem add_zero_c_char(x: c_char) -> eq(c_char, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_char(x: c_char) -> eq(c_char, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_char(a: c_char, b: c_char) -> eq(c_char, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_char(x: c_char) -> eq(c_char, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_char(x: c_char) -> eq(c_char, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_char(a: c_char, b: c_char) -> eq(c_char, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_char(x: c_char) -> eq(c_char, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_char(x: c_char) -> eq(c_char, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_char(a: c_char, b: c_char) -> eq(c_char, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_char(x: c_char) -> eq(c_char, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_char(x: c_char) -> eq(c_char, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_char(a: c_char, b: c_char) -> eq(c_char, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_schar
-// BLOCKED: theorem add_zero_c_schar(x: c_schar) -> eq(c_schar, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_schar(x: c_schar) -> eq(c_schar, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_schar(a: c_schar, b: c_schar) -> eq(c_schar, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_schar(x: c_schar) -> eq(c_schar, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_schar(x: c_schar) -> eq(c_schar, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_schar(a: c_schar, b: c_schar) -> eq(c_schar, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_schar(x: c_schar) -> eq(c_schar, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_schar(x: c_schar) -> eq(c_schar, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_schar(a: c_schar, b: c_schar) -> eq(c_schar, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_schar(x: c_schar) -> eq(c_schar, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_schar(x: c_schar) -> eq(c_schar, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_schar(a: c_schar, b: c_schar) -> eq(c_schar, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_uchar
-// BLOCKED: theorem add_zero_c_uchar(x: c_uchar) -> eq(c_uchar, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_uchar(x: c_uchar) -> eq(c_uchar, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_uchar(a: c_uchar, b: c_uchar) -> eq(c_uchar, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_uchar(x: c_uchar) -> eq(c_uchar, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_uchar(x: c_uchar) -> eq(c_uchar, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_uchar(a: c_uchar, b: c_uchar) -> eq(c_uchar, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_uchar(x: c_uchar) -> eq(c_uchar, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_uchar(x: c_uchar) -> eq(c_uchar, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_uchar(a: c_uchar, b: c_uchar) -> eq(c_uchar, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_uchar(x: c_uchar) -> eq(c_uchar, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_uchar(x: c_uchar) -> eq(c_uchar, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_uchar(a: c_uchar, b: c_uchar) -> eq(c_uchar, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_short
-// BLOCKED: theorem add_zero_c_short(x: c_short) -> eq(c_short, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_short(x: c_short) -> eq(c_short, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_short(a: c_short, b: c_short) -> eq(c_short, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_short(x: c_short) -> eq(c_short, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_short(x: c_short) -> eq(c_short, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_short(a: c_short, b: c_short) -> eq(c_short, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_short(x: c_short) -> eq(c_short, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_short(x: c_short) -> eq(c_short, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_short(a: c_short, b: c_short) -> eq(c_short, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_short(x: c_short) -> eq(c_short, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_short(x: c_short) -> eq(c_short, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_short(a: c_short, b: c_short) -> eq(c_short, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_ushort
-// BLOCKED: theorem add_zero_c_ushort(x: c_ushort) -> eq(c_ushort, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_ushort(x: c_ushort) -> eq(c_ushort, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_ushort(a: c_ushort, b: c_ushort) -> eq(c_ushort, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_ushort(x: c_ushort) -> eq(c_ushort, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_ushort(x: c_ushort) -> eq(c_ushort, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_ushort(a: c_ushort, b: c_ushort) -> eq(c_ushort, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_ushort(x: c_ushort) -> eq(c_ushort, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_ushort(x: c_ushort) -> eq(c_ushort, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_ushort(a: c_ushort, b: c_ushort) -> eq(c_ushort, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_ushort(x: c_ushort) -> eq(c_ushort, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_ushort(x: c_ushort) -> eq(c_ushort, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_ushort(a: c_ushort, b: c_ushort) -> eq(c_ushort, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_int
-// BLOCKED: theorem add_zero_c_int(x: c_int) -> eq(c_int, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_int(x: c_int) -> eq(c_int, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_int(a: c_int, b: c_int) -> eq(c_int, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_int(x: c_int) -> eq(c_int, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_int(x: c_int) -> eq(c_int, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_int(a: c_int, b: c_int) -> eq(c_int, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_int(x: c_int) -> eq(c_int, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_int(x: c_int) -> eq(c_int, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_int(a: c_int, b: c_int) -> eq(c_int, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_int(x: c_int) -> eq(c_int, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_int(x: c_int) -> eq(c_int, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_int(a: c_int, b: c_int) -> eq(c_int, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_uint
-// BLOCKED: theorem add_zero_c_uint(x: c_uint) -> eq(c_uint, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_uint(x: c_uint) -> eq(c_uint, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_uint(a: c_uint, b: c_uint) -> eq(c_uint, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_uint(x: c_uint) -> eq(c_uint, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_uint(x: c_uint) -> eq(c_uint, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_uint(a: c_uint, b: c_uint) -> eq(c_uint, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_uint(x: c_uint) -> eq(c_uint, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_uint(x: c_uint) -> eq(c_uint, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_uint(a: c_uint, b: c_uint) -> eq(c_uint, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_uint(x: c_uint) -> eq(c_uint, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_uint(x: c_uint) -> eq(c_uint, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_uint(a: c_uint, b: c_uint) -> eq(c_uint, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_long
-// BLOCKED: theorem add_zero_c_long(x: c_long) -> eq(c_long, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_long(x: c_long) -> eq(c_long, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_long(a: c_long, b: c_long) -> eq(c_long, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_long(x: c_long) -> eq(c_long, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_long(x: c_long) -> eq(c_long, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_long(a: c_long, b: c_long) -> eq(c_long, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_long(x: c_long) -> eq(c_long, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_long(x: c_long) -> eq(c_long, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_long(a: c_long, b: c_long) -> eq(c_long, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_long(x: c_long) -> eq(c_long, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_long(x: c_long) -> eq(c_long, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_long(a: c_long, b: c_long) -> eq(c_long, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_ulong
-// BLOCKED: theorem add_zero_c_ulong(x: c_ulong) -> eq(c_ulong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_ulong(x: c_ulong) -> eq(c_ulong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_ulong(a: c_ulong, b: c_ulong) -> eq(c_ulong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_ulong(x: c_ulong) -> eq(c_ulong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_ulong(x: c_ulong) -> eq(c_ulong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_ulong(a: c_ulong, b: c_ulong) -> eq(c_ulong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_ulong(x: c_ulong) -> eq(c_ulong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_ulong(x: c_ulong) -> eq(c_ulong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_ulong(a: c_ulong, b: c_ulong) -> eq(c_ulong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_ulong(x: c_ulong) -> eq(c_ulong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_ulong(x: c_ulong) -> eq(c_ulong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_ulong(a: c_ulong, b: c_ulong) -> eq(c_ulong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_longlong
-// BLOCKED: theorem add_zero_c_longlong(x: c_longlong) -> eq(c_longlong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_longlong(x: c_longlong) -> eq(c_longlong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_longlong(a: c_longlong, b: c_longlong) -> eq(c_longlong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_longlong(x: c_longlong) -> eq(c_longlong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_longlong(x: c_longlong) -> eq(c_longlong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_longlong(a: c_longlong, b: c_longlong) -> eq(c_longlong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_longlong(x: c_longlong) -> eq(c_longlong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_longlong(x: c_longlong) -> eq(c_longlong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_longlong(a: c_longlong, b: c_longlong) -> eq(c_longlong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_longlong(x: c_longlong) -> eq(c_longlong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_longlong(x: c_longlong) -> eq(c_longlong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_longlong(a: c_longlong, b: c_longlong) -> eq(c_longlong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_ulonglong
-// BLOCKED: theorem add_zero_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_ulonglong(a: c_ulonglong, b: c_ulonglong) -> eq(c_ulonglong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_ulonglong(a: c_ulonglong, b: c_ulonglong) -> eq(c_ulonglong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_ulonglong(a: c_ulonglong, b: c_ulonglong) -> eq(c_ulonglong, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_ulonglong(x: c_ulonglong) -> eq(c_ulonglong, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_ulonglong(a: c_ulonglong, b: c_ulonglong) -> eq(c_ulonglong, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
 
 // c_ssize
-// BLOCKED: theorem add_zero_c_ssize(x: c_ssize) -> eq(c_ssize, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
-// BLOCKED: theorem add_zero_right_c_ssize(x: c_ssize) -> eq(c_ssize, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
-// BLOCKED: theorem add_comm_c_ssize(a: c_ssize, b: c_ssize) -> eq(c_ssize, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
-// BLOCKED: theorem mul_one_c_ssize(x: c_ssize) -> eq(c_ssize, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
-// BLOCKED: theorem mul_one_right_c_ssize(x: c_ssize) -> eq(c_ssize, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
-// BLOCKED: theorem mul_comm_c_ssize(a: c_ssize, b: c_ssize) -> eq(c_ssize, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");
+theorem add_zero_c_ssize(x: c_ssize) -> eq(c_ssize, x + 0, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0");
+theorem add_zero_right_c_ssize(x: c_ssize) -> eq(c_ssize, 0 + x, x) by assume("§4.1 and §13.2 at the target width: wrap-around addition of 0 on the left");
+theorem add_comm_c_ssize(a: c_ssize, b: c_ssize) -> eq(c_ssize, a + b, b + a) by assume("§4.1 and §13.2 at the target width: wrap-around addition is commutative");
+theorem mul_one_c_ssize(x: c_ssize) -> eq(c_ssize, x * 1, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1");
+theorem mul_one_right_c_ssize(x: c_ssize) -> eq(c_ssize, 1 * x, x) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication by 1 on the left");
+theorem mul_comm_c_ssize(a: c_ssize, b: c_ssize) -> eq(c_ssize, a * b, b * a) by assume("§4.1 and §13.2 at the target width: wrap-around multiplication is commutative");

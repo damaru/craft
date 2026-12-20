@@ -350,121 +350,121 @@ satlaw	Ord(str)	le_total	-	-	assume("§4.4: bytewise <= on a str is the memcmp o
 satlaw	Ord(str)	lt_equals	-	-	assume("§4.4, Q140: bytewise equals is neither less")
 
 # []T, that is slice(_, T)
-satdecl	Eq	-	(T: type) Eq([]T)	where PartialEq(T)	-	blocked
+satdecl	Eq	-	(T: type) Eq([]T)	where PartialEq(T)	-	-
 satlaw	Eq([]T)	reflexive	-	-	assume("§4.3: element-wise == on a slice is reflexive")
 satlaw	Eq([]T)	symmetric	-	-	assume("§4.3: element-wise == on a slice is symmetric")
 satlaw	Eq([]T)	transitive	-	-	assume("§4.3: element-wise == on a slice is transitive")
-satdecl	Ord	-	(T: type) Ord([]T)	where PartialEq(T), PartialOrd(T)	-	blocked
+satdecl	Ord	-	(T: type) Ord([]T)	where PartialEq(T), PartialOrd(T)	-	-
 satlaw	Ord([]T)	irreflexive	-	-	assume("§4.3: the content order of a slice is irreflexive")
 satlaw	Ord([]T)	transitive	-	-	assume("§4.3: the content order of a slice is transitive")
 satlaw	Ord([]T)	le_total	-	-	assume("§4.3: the first differing index, then the length")
 satlaw	Ord([]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")
 
 # [N]T, that is array(T, N)
-satdecl	Eq	-	(const n: u64, T: type) Eq([n]T)	where PartialEq(T)	-	blocked
+satdecl	Eq	-	(const n: u64, T: type) Eq([n]T)	where PartialEq(T)	-	-
 satlaw	Eq([n]T)	reflexive	-	-	assume("§4.3: element-wise == on an array is reflexive")
 satlaw	Eq([n]T)	symmetric	-	-	assume("§4.3: element-wise == on an array is symmetric")
 satlaw	Eq([n]T)	transitive	-	-	assume("§4.3: element-wise == on an array is transitive")
-satdecl	Ord	-	(const n: u64, T: type) Ord([n]T)	where PartialEq(T), PartialOrd(T)	-	blocked
+satdecl	Ord	-	(const n: u64, T: type) Ord([n]T)	where PartialEq(T), PartialOrd(T)	-	-
 satlaw	Ord([n]T)	irreflexive	-	-	assume("§4.3: the content order of an array is irreflexive")
 satlaw	Ord([n]T)	transitive	-	-	assume("§4.3: the content order of an array is transitive")
 satlaw	Ord([n]T)	le_total	-	-	assume("§4.3: equal lengths, so the first differing index decides")
 satlaw	Ord([n]T)	lt_equals	-	-	assume("§4.3, Q140: the first unequal index decides both orders")
 
 # the 2-tuple
-satdecl	Eq	-	(A: type, B: type) Eq((A, B))	where PartialEq(A), PartialEq(B)	-	blocked
+satdecl	Eq	-	(A: type, B: type) Eq((A, B))	where PartialEq(A), PartialEq(B)	-	-
 satlaw	Eq((A, B))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type) Ord((A, B))	where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B)	-	blocked
+satdecl	Ord	-	(A: type, B: type) Ord((A, B))	where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B)	-	-
 satlaw	Ord((A, B))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 3-tuple
-satdecl	Eq	-	(A: type, B: type, C: type) Eq((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type) Eq((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C)	-	-
 satlaw	Eq((A, B, C))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type) Ord((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type) Ord((A, B, C))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C)	-	-
 satlaw	Ord((A, B, C))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 4-tuple
-satdecl	Eq	-	(A: type, B: type, C: type, D: type) Eq((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type, D: type) Eq((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D)	-	-
 satlaw	Eq((A, B, C, D))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C, D))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C, D))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type, D: type) Ord((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type, D: type) Ord((A, B, C, D))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D)	-	-
 satlaw	Ord((A, B, C, D))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C, D))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C, D))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C, D))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 5-tuple
-satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E)	-	-
 satlaw	Eq((A, B, C, D, E))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C, D, E))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C, D, E))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E)	-	-
 satlaw	Ord((A, B, C, D, E))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C, D, E))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C, D, E))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C, D, E))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 6-tuple
-satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F)	-	-
 satlaw	Eq((A, B, C, D, E, F))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C, D, E, F))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F)	-	-
 satlaw	Ord((A, B, C, D, E, F))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C, D, E, F))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C, D, E, F))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C, D, E, F))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 7-tuple
-satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G)	-	-
 satlaw	Eq((A, B, C, D, E, F, G))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C, D, E, F, G))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G)	-	-
 satlaw	Ord((A, B, C, D, E, F, G))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C, D, E, F, G))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C, D, E, F, G))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C, D, E, F, G))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # the 8-tuple
-satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H)	-	blocked
+satdecl	Eq	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H)	-	-
 satlaw	Eq((A, B, C, D, E, F, G, H))	reflexive	-	-	assume("§4.3d: element-wise == on a tuple is reflexive")
 satlaw	Eq((A, B, C, D, E, F, G, H))	symmetric	-	-	assume("§4.3d: element-wise == on a tuple is symmetric")
 satlaw	Eq((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: element-wise == on a tuple is transitive")
-satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H)	-	blocked
+satdecl	Ord	-	(A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H))	where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H)	-	-
 satlaw	Ord((A, B, C, D, E, F, G, H))	irreflexive	-	-	assume("§4.3d: the content order of a tuple is irreflexive")
 satlaw	Ord((A, B, C, D, E, F, G, H))	transitive	-	-	assume("§4.3d: the content order of a tuple is transitive")
 satlaw	Ord((A, B, C, D, E, F, G, H))	le_total	-	-	assume("§4.3d: the first differing element decides the order")
 satlaw	Ord((A, B, C, D, E, F, G, H))	lt_equals	-	-	assume("§4.3d, Q140: the first unequal element decides both orders")
 
 # Option(T): variant declaration order first (None < Some), then the payload
-satdecl	Eq	-	(T: type) Eq(Option(T))	where PartialEq(T)	-	blocked
+satdecl	Eq	-	(T: type) Eq(Option(T))	where PartialEq(T)	-	-
 satlaw	Eq(Option(T))	reflexive	-	-	assume("§4.3c: structural == on Option is reflexive")
 satlaw	Eq(Option(T))	symmetric	-	-	assume("§4.3c: structural == on Option is symmetric")
 satlaw	Eq(Option(T))	transitive	-	-	assume("§4.3c: structural == on Option is transitive")
-satdecl	Ord	-	(T: type) Ord(Option(T))	where PartialEq(T), PartialOrd(T)	-	blocked
+satdecl	Ord	-	(T: type) Ord(Option(T))	where PartialEq(T), PartialOrd(T)	-	-
 satlaw	Ord(Option(T))	irreflexive	-	-	assume("§4.3c: None < Some and the payload order is irreflexive")
 satlaw	Ord(Option(T))	transitive	-	-	assume("§4.3c: None < Some and the payload order is transitive")
 satlaw	Ord(Option(T))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")
 satlaw	Ord(Option(T))	lt_equals	-	-	assume("§4.3c, Q140: variant order then payload decides both orders")
 
 # Result(T, E): variant declaration order first (Ok < Err), then the payload
-satdecl	Eq	-	(T: type, E: type) Eq(Result(T, E))	where PartialEq(T), PartialEq(E)	-	blocked
+satdecl	Eq	-	(T: type, E: type) Eq(Result(T, E))	where PartialEq(T), PartialEq(E)	-	-
 satlaw	Eq(Result(T, E))	reflexive	-	-	assume("§4.3c: structural == on Result is reflexive")
 satlaw	Eq(Result(T, E))	symmetric	-	-	assume("§4.3c: structural == on Result is symmetric")
 satlaw	Eq(Result(T, E))	transitive	-	-	assume("§4.3c: structural == on Result is transitive")
-satdecl	Ord	-	(T: type, E: type) Ord(Result(T, E))	where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E)	-	blocked
+satdecl	Ord	-	(T: type, E: type) Ord(Result(T, E))	where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E)	-	-
 satlaw	Ord(Result(T, E))	irreflexive	-	-	assume("§4.3c: Ok < Err and the payload order is irreflexive")
 satlaw	Ord(Result(T, E))	transitive	-	-	assume("§4.3c: Ok < Err and the payload order is transitive")
 satlaw	Ord(Result(T, E))	le_total	-	-	assume("§4.3c: variant order then payload makes the order total")

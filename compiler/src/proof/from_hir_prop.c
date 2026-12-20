@@ -353,10 +353,35 @@ CId tr_prop_node(ProofCx *pcx, const Node *n, TrEnv *env) {
             kids[0] = proof_ast_ty(pcx, n->list.v[0], FM_PROOF, owner);
             kids[1] = proof_ast_expr(pcx, n->list.v[1], FM_PROOF, env);
             kids[2] = proof_ast_expr(pcx, n->list.v[2], FM_PROOF, env);
+            if (pcx->unit && !pcx->unit->provided && kids[0]) {
+                CId bty = core_ty_prim(c, CTY_BOOL);
+                const CNode *tn = core_get(c, kids[0]);
+                const CNode *ln = kids[1] ? core_get(c, kids[1]) : NULL;
+                const CNode *rn = kids[2] ? core_get(c, kids[2]) : NULL;
+                if (tn && tn->k == CK_TYPE) {
+                    if (ln && ln->ty == bty && kids[0] != bty)
+                        diag_add(pcx->dg, SEV_ERROR, E_300, pos,
+                                 "eq(...) left operand type does not match declared type");
+                    if (rn && rn->ty == bty && kids[0] != bty)
+                        diag_add(pcx->dg, SEV_ERROR, E_300, pos,
+                                 "eq(...) right operand type does not match declared type");
+                    if (kids[0] == bty && ((ln && ln->ty && ln->ty != bty)
+                                           || (rn && rn->ty && rn->ty != bty)))
+                        diag_add(pcx->dg, SEV_ERROR, E_300, pos,
+                                 "eq(bool, ...) operands must have type bool");
+                }
+            }
             return core_mk(c, CK_EQ, prop_ty, OP_NONE, 0, 0, kids, 3, pos);
         }
         if (strcmp(nm, "holds") == 0 && n->list.n == 1) {
             CId b = proof_ast_expr(pcx, n->list.v[0], FM_PROOF, env);
+            if (pcx->unit && !pcx->unit->provided && b) {
+                CId bty = core_ty_prim(c, CTY_BOOL);
+                const CNode *bn = core_get(c, b);
+                if (bn && bn->ty && bn->ty != bty && bn->ty != prop_ty)
+                    diag_add(pcx->dg, SEV_ERROR, E_300, pos,
+                             "holds(...) requires a bool expression");
+            }
             return core_mk(c, CK_HOLDS, prop_ty, OP_NONE, 0, 0, &b, 1, pos);
         }
     }
