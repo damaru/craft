@@ -162,15 +162,18 @@ pub struct OptDef {
 }
 
 pub struct Matches {
-    flags: map.Map(text.String, bool),
+    flags: map.Map(text.String, usize),
     opts: map.Map(text.String, text.String),
+    opt_vals: map.Map(text.String, vec.Vec(text.String)),
     pos: vec.Vec(text.String),
+    sub_name: Option(text.String),
+    sub_matches: Option(own(Matches)),
 }
 
 pub fn Matches.has_flag(self: &Matches, name: str) -> bool {
     const k: text.String = text.String.from_str(name);
     match self.flags.get(&k) {
-        Some(v) => { return *v; }
+        Some(v) => { return *v > 0; }
         None => { return false; }
     }
 }
@@ -292,12 +295,37 @@ fn find_opt_short(self: &Cmd, ch: u8) -> Option(text.String) {
     return None;
 }
 
+fn record_flag(m: ^Matches, name: text.String) -> void {
+    const prev: usize = match m.flags.get(&name) {
+        Some(c) => *c,
+        None => 0,
+    };
+    const _ = m.flags.insert(name, prev + 1);
+}
+
+fn record_opt(m: ^Matches, name: text.String, val: text.String) -> void {
+    const name2: text.String = text.String.from_str(name.as_str());
+    const val2: text.String = text.String.from_str(val.as_str());
+    const _ = m.opts.insert(name, val);
+    match m.opt_vals.get_mut(&name2) {
+        Some(vs) => { vs.push(val2); }
+        None => {
+            var vs: vec.Vec(text.String) = vec.Vec.new();
+            vs.push(val2);
+            const _ = m.opt_vals.insert(name2, vs);
+        }
+    }
+}
+
 // TODO(M7-RULES): decreases(args.len - i) on main parse loop.
 pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
     var m: Matches = Matches {
         flags: map.Map.new(),
         opts: map.Map.new(),
+        opt_vals: map.Map.new(),
         pos: vec.Vec.new(),
+        sub_name: None,
+        sub_matches: None,
     };
     var i: usize = 0;
     var rest_pos: bool = false;
@@ -308,6 +336,11 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
             i = i + 1;
         } else if !rest_pos && self.help_flag && (str_eq(a, "--help") || str_eq(a, "-h")) {
             return Err(CliErr { kind: CliErrKind.HelpRequested, detail: text.String.from_str(a) });
+        } else if !rest_pos && (str_eq(a, "--version") || str_eq(a, "-V")) {
+            match self.version_v {
+                Some(v) => { return Err(CliErr { kind: CliErrKind.Version, detail: text.String.from_str(v) }); }
+                None => { return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(a) }); }
+            }
         } else if !rest_pos && a.len > 2 && a[0] == 45 && a[1] == 45 {
             const raw_key: str = a[2..a.len];
             var eq: usize = 0;
@@ -316,19 +349,19 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
                 const key: str = raw_key[0..eq];
                 const val: str = raw_key[eq + 1..raw_key.len];
                 if find_opt(self, key) {
-                    const _ = m.opts.insert(text.String.from_str(key), text.String.from_str(val));
+                    record_opt(^m, text.String.from_str(key), text.String.from_str(val));
                     i = i + 1;
                 } else {
                     return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(key) });
                 }
             } else if find_flag(self, raw_key) {
-                const _ = m.flags.insert(text.String.from_str(raw_key), true);
+                record_flag(^m, text.String.from_str(raw_key));
                 i = i + 1;
             } else if find_opt(self, raw_key) {
                 if i + 1 >= args.len {
                     return Err(CliErr { kind: CliErrKind.MissingValue, detail: text.String.from_str(raw_key) });
                 }
-                const _ = m.opts.insert(text.String.from_str(raw_key), text.String.from_str(args[i + 1]));
+                record_opt(^m, text.String.from_str(raw_key), text.String.from_str(args[i + 1]));
                 i = i + 2;
             } else {
                 return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(raw_key) });
@@ -337,7 +370,7 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
             const ch: u8 = a[1];
             match find_flag_short(self, ch) {
                 Some(fname) => {
-                    const _ = m.flags.insert(fname, true);
+                    record_flag(^m, fname);
                     i = i + 1;
                 }
                 None => {
@@ -346,7 +379,7 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
                             if i + 1 >= args.len {
                                 return Err(CliErr { kind: CliErrKind.MissingValue, detail: oname });
                             }
-                            const _ = m.opts.insert(oname, text.String.from_str(args[i + 1]));
+                            record_opt(^m, oname, text.String.from_str(args[i + 1]));
                             i = i + 2;
                         }
                         None => {
@@ -356,6 +389,29 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
                 }
             }
         } else {
+            // Check subcommand match if subcommands are registered and no positionals yet.
+            var matched_sub: bool = false;
+            if !rest_pos && self.subs.len() > 0 && m.pos.len() == 0 {
+                var si: usize = 0;
+                const sn: usize = self.subs.len();
+                while si < sn {
+                    const sub: &Cmd = self.subs.get_ref(si);
+                    if str_eq(sub.name.as_str(), a) {
+                        const sub_res = sub.parse(args[i + 1..args.len]);
+                        match sub_res {
+                            Err(e) => { return Err(e); }
+                            Ok(sm) => {
+                                m.sub_name = Some(text.String.from_str(sub.name.as_str()));
+                                m.sub_matches = Some(box(sm));
+                                matched_sub = true;
+                            }
+                        }
+                        break;
+                    }
+                    si = si + 1;
+                }
+            }
+            if matched_sub { break; }
             m.pos.push(text.String.from_str(a));
             i = i + 1;
         }
@@ -370,7 +426,7 @@ pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
                 Some(dv) => {
                     const k: text.String = text.String.from_str(ar.name);
                     if !m.opts.contains_key(&k) {
-                        const _ = m.opts.insert(k, text.String.from_str(dv));
+                        record_opt(^m, k, text.String.from_str(dv));
                     }
                 }
                 None => { }
@@ -420,6 +476,10 @@ pub fn Cmd.parse_or_exit(self: &Cmd) -> Matches {
             if e.kind == CliErrKind.HelpRequested || e.kind == CliErrKind.Help {
                 const ht: text.String = self.help_text();
                 io.print(ht.as_str());
+                os.exit(0);
+            }
+            if e.kind == CliErrKind.Version {
+                io.println(e.detail.as_str());
                 os.exit(0);
             }
             var err_out: io.Stderr = io.stderr();
@@ -556,10 +616,15 @@ pub fn Matches.flag(self: &Matches, name: str) -> bool {
 }
 
 pub fn Matches.count(self: &Matches, name: str) -> usize {
-    if self.has_flag(name) { return 1; }
     const k: text.String = text.String.from_str(name);
-    if self.opts.contains_key(&k) { return 1; }
-    return 0;
+    match self.flags.get(&k) {
+        Some(c) => { return *c; }
+        None => { }
+    }
+    match self.opt_vals.get(&k) {
+        Some(vs) => { return vs.len(); }
+        None => { return 0; }
+    }
 }
 
 pub fn Matches.value(a: lifetime, self: ref(a, Matches), name: str) -> Option(str(a)) {
@@ -568,8 +633,16 @@ pub fn Matches.value(a: lifetime, self: ref(a, Matches), name: str) -> Option(st
 
 pub fn Matches.values(a: lifetime, self: ref(a, Matches), name: str) -> vec.Vec(str(a)) {
     var out: vec.Vec(str(a)) = vec.Vec.new();
-    match self.get_opt(name) {
-        Some(v) => { out.push(v); }
+    const k: text.String = text.String.from_str(name);
+    match self.opt_vals.get(&k) {
+        Some(vs) => {
+            var i: usize = 0;
+            const n: usize = vs.len();
+            while i < n {
+                out.push(vs.get_ref(i).as_str());
+                i = i + 1;
+            }
+        }
         None => { }
     }
     return out;
@@ -592,9 +665,22 @@ pub fn Matches.get(T: type, a: lifetime, self: ref(a, Matches), name: str) -> Re
     }
 }
 
-pub fn Matches.subcommand(b: lifetime, self: ref(b, Matches)) -> Option((str(static), ref(b, Matches))) {
-    const _ = self;
-    return None;
+pub fn Matches.subcommand(b: lifetime, self: ref(b, Matches)) -> Option((str(b), ref(b, Matches))) {
+    match &self.sub_name {
+        None => { return None; }
+        Some(sn) => {
+            match &self.sub_matches {
+                None => { return None; }
+                Some(sm) => {
+                    unsafe {
+                        const pp: ptr const ptr Matches = sm as ptr const ptr Matches;
+                        const p: ptr Matches = *pp;
+                        return Some((sn.as_str(), p as ref(b, Matches)));
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub fn Cmd.parse_args(self: &Cmd, args: os.Args) -> Result(Matches, CliErr) {

@@ -16,6 +16,7 @@ use fmt = include(std/fmt.sc);
 use cli = include(std/cli.sc);
 use process = include(std/process.sc);
 use vec = include(std/vec.sc);
+use net = include(std/net.sc);
 
 fn test_arena_slice() -> i32 {
     var a = arena.Arena.new(4096);
@@ -290,6 +291,78 @@ fn test_wave4() -> i32 {
     return 0;
 }
 
+fn test_wave5() -> i32 {
+    // 1. hash.ct_eq via sc_ct_eq barrier + ByteLog.bytes()
+    var a: [4]u8 = [1, 2, 3, 4];
+    var b: [4]u8 = [1, 2, 3, 4];
+    var c: [4]u8 = [1, 2, 3, 5];
+    if !hash.ct_eq(a[0..4], b[0..4]) { return 90; }
+    if hash.ct_eq(a[0..4], c[0..4]) { return 91; }
+    var bl = hash.ByteLog.new();
+    bl.write(a[0..4]);
+    if bl.bytes().len != 4 || bl.bytes()[3] != 4 { return 92; }
+
+    // 2. cli: repeated flag count, repeated option values, --version, subcommands
+    var root = cli.Cmd.new("app", "demo app");
+    root.version("1.2.3");
+    root.flag("verbose", 118, "verbose");
+    root.opt("tag", 116, false, "tag");
+    var sub = cli.Cmd.new("build", "build project");
+    sub.flag("release", 114, "release mode");
+    root.subcommand(sub);
+
+    var r_argv: [6]str = ["-v", "-v", "-t", "a", "--tag=b", "build"];
+    match root.parse(r_argv[0..6]) {
+        Err(_) => { return 93; }
+        Ok(m) => {
+            if m.count("verbose") != 2 { return 94; }
+            const vals = m.values("tag");
+            if vals.len() != 2 { return 95; }
+            if *vals.get_ref(0) != "a" || *vals.get_ref(1) != "b" { return 96; }
+            match m.subcommand() {
+                None => { return 97; }
+                Some(pair) => {
+                    if pair.0 != "build" { return 98; }
+                }
+            }
+        }
+    }
+    var v_argv: [1]str = ["--version"];
+    match root.parse(v_argv[0..1]) {
+        Ok(_) => { return 99; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.Version { return 100; }
+            if e.detail.as_str() != "1.2.3" { return 101; }
+        }
+    }
+
+    // 3. net: TcpStream.split ReadHalf / WriteHalf on loopback
+    match net.TcpListener.bind("127.0.0.1", 0) {
+        Err(_) => { return 102; }
+        Ok(lst) => {
+            const addr = lst.local_addr() or else (_) { return 103; };
+            var cli_s = net.TcpStream.connect("127.0.0.1", addr.port) or else (_) { return 104; };
+            const acc = lst.accept() or else (_) { return 105; };
+            var srv_s = acc.0;
+            const halves = cli_s.split();
+            var rh = halves.0;
+            var wh = halves.1;
+            var msg: [2]u8 = [79, 75]; // "OK"
+            const wn = wh.write(msg[0..2]) or else (_) { return 106; };
+            if wn != 2 { return 107; }
+            var rbuf: [4]u8;
+            const rn = srv_s.read(^rbuf[0..4]) or else (_) { return 108; };
+            if rn != 2 || rbuf[0] != 79 || rbuf[1] != 75 { return 109; }
+            const _ = srv_s.write(rbuf[0..2]) or else (_) { return 110; };
+            var rbuf2: [4]u8;
+            const rn2 = rh.read(^rbuf2[0..4]) or else (_) { return 111; };
+            if rn2 != 2 || rbuf2[0] != 79 || rbuf2[1] != 75 { return 112; }
+        }
+    }
+
+    return 0;
+}
+
 fn main() -> i32 {
     var rc0: i32 = test_arena_slice();
     if rc0 != 0 { return rc0; }
@@ -302,6 +375,8 @@ fn main() -> i32 {
     rc0 = test_fs_time_path_str_math_hash_log();
     if rc0 != 0 { return rc0; }
     rc0 = test_wave4();
+    if rc0 != 0 { return rc0; }
+    rc0 = test_wave5();
     if rc0 != 0 { return rc0; }
     return 0;
 }

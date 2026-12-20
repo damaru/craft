@@ -15,4 +15,4 @@ pub struct JmpBuf;
 
 // Compiler intrinsics lowered inline to C99 setjmp(buf->b) / longjmp(buf->b, val).
 pub unsafe fn setjmp(buf: ^JmpBuf) -> c_int;
-pub unsafe fn longjmp(buf: ^JmpBuf, val: c_int) diverges;
+pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges;

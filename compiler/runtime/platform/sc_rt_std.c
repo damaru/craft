@@ -92,3 +92,14 @@ ScStdSliceU8 sc_slice_from_raw_u8(const uint8_t *p, size_t len)
     r.len = len;
     return r;
 }
+
+/* Constant-time byte-slice equality barrier (spec/lib/hash.md Q172). */
+int sc_ct_eq(const uint8_t *a, const uint8_t *b, size_t n)
+{
+    volatile uint8_t diff = 0;
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        diff = (uint8_t)(diff | (uint8_t)(a[i] ^ b[i]));
+    return diff == 0 ? 1 : 0;
+}

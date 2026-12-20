@@ -259,8 +259,10 @@ pub fn require_err(T: type, E: type, r: Result(T, E)) -> E {
     }
 }
 
+var CURRENT_SEED: u64 = 6556893787928215774;
+
 pub fn seed() -> u64 {
-    return DEFAULT_SEED;
+    unsafe { return CURRENT_SEED; }
 }
 
 // ---- Reporting ----
@@ -309,7 +311,64 @@ pub fn report(name: str, outcome: Outcome, ctx: &TestCtx) -> void {
     }
 }
 
+fn push_usize(out: ^text.String, v: usize) -> void {
+    var digits: [20]u8;
+    var n: usize = 0;
+    var x: usize = v;
+    if x == 0 { out.push_byte(48); return; }
+    while x > 0 {
+        digits[n] = ((x % 10) + 48) as u8;
+        n = n + 1;
+        x = x / 10;
+    }
+    while n > 0 {
+        n = n - 1;
+        out.push_byte(digits[n]);
+    }
+}
+
+pub fn report_tap(idx: usize, name: str, outcome: Outcome, ctx: &TestCtx) -> void {
+    var line: text.String = text.String.new();
+    match outcome {
+        Outcome.Passed  => { line.push_str("ok "); }
+        Outcome.Failed  => { line.push_str("not ok "); }
+        Outcome.Skipped => { line.push_str("ok "); }
+        Outcome.Crashed => { line.push_str("not ok "); }
+        Outcome.NotRun  => { line.push_str("not ok "); }
+    }
+    push_usize(^line, idx);
+    line.push_str(" - ");
+    line.push_str(name);
+    if outcome == Outcome.Skipped {
+        line.push_str(" # SKIP ");
+        line.push_str(ctx.skip_reason.as_str());
+    } else if outcome == Outcome.Crashed {
+        line.push_str(" # CRASHED");
+    }
+    io.println(line.as_str());
+    const n: usize = ctx.failures.len();
+    var i: usize = 0;
+    while i < n {
+        const f: &Failure = ctx.failures.get_ref(i);
+        var fline: text.String = text.String.from_str("  # ");
+        if f.at.file.len > 0 {
+            fline.push_str(f.at.file);
+            fline.push_str(": ");
+        }
+        fline.push_str(f.msg.as_str());
+        io.println(fline.as_str());
+        i = i + 1;
+    }
+}
+
 pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32 {
+    unsafe { CURRENT_SEED = opts.seed; }
+    if !opts.list_only {
+        io.println("TAP version 13");
+        var plan: text.String = text.String.from_str("1..");
+        push_usize(^plan, cases.len);
+        io.println(plan.as_str());
+    }
     var failed: usize = 0;
     var i: usize = 0;
     while i < cases.len {
@@ -321,7 +380,7 @@ pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32 {
             const f: (^TestCtx) -> void = tc.run;
             f(^ctx);
             const oc: Outcome = ctx.outcome();
-            report(tc.name, oc, &ctx);
+            report_tap(i + 1, tc.name, oc, &ctx);
             match oc {
                 Outcome.Failed  => { failed = failed + 1; }
                 Outcome.Crashed => { failed = failed + 1; }

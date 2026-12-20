@@ -355,6 +355,10 @@ pub fn ByteLog.write(self: ^ByteLog, data: []u8) -> void {
     }
 }
 
+pub fn ByteLog.bytes(a: lifetime, self: ref(a, ByteLog)) -> slice(a, u8) {
+    return self.buf[0..self.len];
+}
+
 pub fn ByteLog.finish(self: &ByteLog) -> u64 {
     return hash_bytes(self.buf[0..self.len]);
 }
@@ -443,6 +447,10 @@ pub fn Sha256.new() -> Sha256 {
 }
 
 pub fn Sha256.update(self: ^Sha256, data: []u8) -> void {
+    const max_bytes: u64 = 2305843009213693951; // 2^61 - 1
+    if (data.len as u64) > max_bytes - self.total {
+        trap("Sha256.update: input exceeds 2^61 - 1 bytes");
+    }
     var i: usize = 0;
     while i < data.len {
         self.buf[self.nbuf] = data[i];
@@ -657,17 +665,18 @@ pub fn siphash13(k0: u64, k1: u64, data: []u8) -> u64 {
     return h.finish();
 }
 
+extern "C" {
+    fn sc_ct_eq(a: ptr const u8, b: ptr const u8, n: usize) -> c_int;
+}
+
 // ---- Constant-time comparison ----
 
 pub fn ct_eq(a: []u8, b: []u8) -> bool {
     if a.len != b.len { return false; }
-    var diff: u64 = 0;
-    var i: usize = 0;
-    while i < a.len {
-        diff = diff | ((a[i] ^ b[i]) as u64);
-        i = i + 1;
+    if a.len == 0 { return true; }
+    unsafe {
+        return sc_ct_eq(raw_ptr(a) as ptr const u8, raw_ptr(b) as ptr const u8, a.len) != 0;
     }
-    return diff == 0;
 }
 
 // ---- log_of ----

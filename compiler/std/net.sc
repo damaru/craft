@@ -425,6 +425,52 @@ pub struct WriteHalf(a: lifetime) {
     s: ref(a, TcpStream),
 }
 
+pub fn TcpStream.split(a: lifetime, self: ref(a, TcpStream)) -> (ReadHalf(a), WriteHalf(a)) {
+    return (ReadHalf { s: self }, WriteHalf { s: self });
+}
+
+pub fn ReadHalf(a: lifetime).read(self: ^ReadHalf(a), buf: ^[]u8) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    const cap: usize = buf.len;
+    var ms: u64 = 0;
+    var has: c_int = 0;
+    if (self.s.timeout_set.load(atomic.Ordering.Relaxed) & 1) != 0 {
+        ms = self.s.rd_ms.load(atomic.Ordering.Relaxed);
+        has = 1;
+    }
+    unsafe {
+        const rc: c_int = sc_net_recv(self.s.fd, raw_ptr(buf), cap, ms, has, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn WriteHalf(a: lifetime).write(self: ^WriteHalf(a), data: []u8) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    var ms: u64 = 0;
+    var has: c_int = 0;
+    if (self.s.timeout_set.load(atomic.Ordering.Relaxed) & 2) != 0 {
+        ms = self.s.wr_ms.load(atomic.Ordering.Relaxed);
+        has = 1;
+    }
+    unsafe {
+        const rc: c_int = sc_net_send(self.s.fd, raw_ptr(data), data.len, ms, has, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn WriteHalf(a: lifetime).flush(self: ^WriteHalf(a)) -> Result(void, rw.IoErr) {
+    const _ = self.s.fd;
+    return Ok();
+}
+
+satisfy(a: lifetime) rw.Reader(ReadHalf(a)) { const read = ReadHalf.read; }
+satisfy(a: lifetime) rw.Writer(WriteHalf(a)) {
+    const write = WriteHalf.write;
+    const flush = WriteHalf.flush;
+}
+
 pub struct UdpSocket {
     fd: isize,
 }
