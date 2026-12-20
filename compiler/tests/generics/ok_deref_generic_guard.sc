@@ -1,3 +1,4 @@
+// mode: run
 // q: Q155
 // M4b B25: `Deref(Guard(T), T)` and `DerefMut(Guard(T), T)` as generic
 // satisfactions, and `*g` on a generic guard type.

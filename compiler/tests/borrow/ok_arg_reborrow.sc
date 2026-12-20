@@ -1,3 +1,5 @@
+// mode: run
+// exit: 5
 // q: Q77 Q81 Q122
 // Implicit reborrow of an exclusive view at a call (Q77): passing `m` of
 // type `mut(i32)` directly to a `mut(i32)` parameter reborrows it for the

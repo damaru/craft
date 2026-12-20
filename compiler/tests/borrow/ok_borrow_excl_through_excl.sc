@@ -1,3 +1,4 @@
+// mode: run
 // q: Q122
 // The same field borrow is legitimate when the path is exclusive: through a
 // `var` own(T) (deep const has not frozen it) and through a `mut` reborrow.

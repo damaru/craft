@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q155 Q81
 // `*g = *g + 1` on a DerefMut guard: the place is formed after the right-hand
 // side is evaluated (plan Open question 6), so the derived exclusive borrow

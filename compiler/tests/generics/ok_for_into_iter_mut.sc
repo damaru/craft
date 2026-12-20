@@ -1,3 +1,4 @@
+// mode: run
 // q: Q185
 // M4b B23: `for x in ^v` through `IntoIter(mut(Vec(T)), It(T))` with a local
 // `Vec`-shaped generic type: the iterator is built from the exclusive borrow.

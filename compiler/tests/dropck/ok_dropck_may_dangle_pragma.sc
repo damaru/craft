@@ -1,3 +1,4 @@
+// mode: run
 // q: Q192 Q207
 // `pragma(may_dangle(T))` on an `unsafe satisfy` of `Drop` is accepted; the
 // drop body uses `unsafe`, so only the explicit pragma makes T may_dangle.

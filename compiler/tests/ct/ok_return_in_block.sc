@@ -1,3 +1,4 @@
+// mode: run
 // A `return` inside a block expression ends the CALL (CT-H7).  The block
 // expression path used to turn it into the block's own value and clear
 // `cx->returned`, so the rest of the body kept running and its tail won:

@@ -1,3 +1,4 @@
+// mode: run
 // Statement position: a `comptime fn` whose declared result type is the refinement
 // `stmt` yields a token of the statement category.  `Stmt` and `Stmts` are
 // distinct categories of one class, so they fit each other (and a block), but

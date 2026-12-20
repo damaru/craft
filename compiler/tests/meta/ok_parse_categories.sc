@@ -1,3 +1,4 @@
+// mode: run
 // ISS-218: meta.parse accepts exactly the five categories Expr, Type, Stmt,
 // Item and Pattern, and each returns a token with that category.
 use m = include("../../std/meta.sc");

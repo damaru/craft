@@ -1,3 +1,4 @@
+// mode: run
 // q: Q122 Q83
 // Writing through an owner is safe code, not an unsafe operation: §12.3's list
 // of operations allowed in `unsafe` names raw pointers and never `own`, and

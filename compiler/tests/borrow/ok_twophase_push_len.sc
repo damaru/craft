@@ -1,3 +1,4 @@
+// mode: run
 // q: Q77 Q81 Q122
 // Two-phase receiver borrow (Q81): the `self: mut(V)` receiver of `v.push`
 // is reserved when formed and checked as shared while the argument `v.len()`

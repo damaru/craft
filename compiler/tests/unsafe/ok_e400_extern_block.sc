@@ -1,3 +1,4 @@
+// mode: run
 // q: Q65
 // R6-14 (spec §13.3): an `extern "C"` block declares foreign functions; each
 // is unsafe to call and is called from an `unsafe` block.

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q192 Q207
 // A type parameter in no `where` constraint whose bound `drop` body has no
 // `unsafe` block is automatically may_dangle.

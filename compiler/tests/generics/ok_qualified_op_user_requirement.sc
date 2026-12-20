@@ -1,3 +1,4 @@
+// mode: run
 // q: Q93
 // The qualified requirement operation form `Talk.speak(x)` works (generics.md
 // §4, Q93).  ISS-674 fixed the earlier E308 rejection of the requirement path

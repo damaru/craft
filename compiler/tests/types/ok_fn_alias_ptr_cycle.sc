@@ -1,3 +1,4 @@
+// mode: run
 // q: Q190
 // A function-type alias in a pointer-mediated mutually recursive struct cycle
 // is finite and must not report a false E300 self-containment error.

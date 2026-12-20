@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // ISS-683: a return type that mentions a constrained type implies its `where`
 // bounds: `-> Cell(T)` puts `Copy(T)` in scope, so the body can write

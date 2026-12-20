@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41
 // Port of prototype q41/ok_q41_nested.sc: recursive release through value
 // structs and own fields of several nesting levels.

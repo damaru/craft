@@ -1,3 +1,5 @@
+// mode: run
+// exit: 32
 // ISS-145: a `comptime fn` used before its declaration.  Items are order-independent
 // everywhere else, so the natural reading order must work too.
 // q: Q152

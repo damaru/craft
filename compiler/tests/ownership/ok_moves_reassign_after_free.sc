@@ -1,3 +1,4 @@
+// mode: run
 // q: Q43
 // Port of prototype moves/ok_reassign_after_free: after free the owner is
 // reassigned, and the new allocation is used and freed.

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 13
 // M4b B22 / ISS-675 #1: constructing a generic struct value.  The head's
 // parameters are instantiated: from the expected type (`Box { v: 3 }`
 // checked against `Box(i32)`), from explicit head arguments

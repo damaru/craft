@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q94 Q136 Q200
 // A plain enum with an underlying type and explicit discriminants compares
 // the same way: equal discriminants iff the same variant (Q200, generics.md

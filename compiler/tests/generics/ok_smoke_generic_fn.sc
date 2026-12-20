@@ -1,3 +1,4 @@
+// mode: run
 // M4b B02: the stage's smoke test. One generic function
 // `max(T: type, a: T, b: T) -> T where Ord(T)` (spec/lib/math.md:91, the
 // prelude's `Ord` satisfaction for i32 is in prelude/laws.sc) called with

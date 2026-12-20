@@ -1,3 +1,4 @@
+// mode: run
 // q: Q80 Q81 Q122
 // The compiler-formed exclusive borrow of the base for `a[i] = e` is
 // two-phase; the right-hand side `a.len` is evaluated before the store (Q81),

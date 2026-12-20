@@ -1,3 +1,4 @@
+// mode: run
 // kind_of over a struct, a plain enum, a tagged enum, a primitive and a slice.
 use m = include("../../std/meta.sc");
 

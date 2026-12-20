@@ -1,3 +1,4 @@
+// mode: run
 // An identifier reports Cat.Ident and fits *every* category.  This is the trap
 // the split between category and fits exists to prevent: a macro that writes
 // `category(e) == Cat.Expr` rejects `helper`, while `fits(e, Cat.Expr)` accepts

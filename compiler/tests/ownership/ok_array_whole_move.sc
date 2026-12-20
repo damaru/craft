@@ -1,3 +1,5 @@
+// mode: run
+// exit: 3
 // q: Q42
 // Q42: moving the whole array of owners is allowed; only a part move out of
 // an element is rejected.

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q41 Q82 Q124
 // Port of prototype matchb/ok_arms.sc: every arm branches from the state
 // before the match, so assigning a local in each arm and freeing the owner

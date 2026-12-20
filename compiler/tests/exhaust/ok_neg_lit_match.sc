@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q121
 // Negative literal match arms must retain their sign and must not collide
 // with their positive counterparts to produce spurious E303 warnings.

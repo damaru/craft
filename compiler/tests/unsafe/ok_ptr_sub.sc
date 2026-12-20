@@ -1,3 +1,5 @@
+// mode: run
+// exit: 3
 // q: Q34
 // Pointer subtraction `p - q` on matching raw pointers yields `isize` inside `unsafe`.
 fn diff(p: ptr i32, q: ptr i32) -> isize {

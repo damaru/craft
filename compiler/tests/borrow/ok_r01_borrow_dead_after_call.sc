@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q37 Q41 Q124
 // Port of prototype review6/ok_r01_borrow_dead_after_call.sc: the shared
 // borrow argument is dead after the call, so the owner can be freed later.

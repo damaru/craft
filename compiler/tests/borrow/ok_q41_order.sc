@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41
 // Port of prototype q41/ok_q41_order.sc: own fields are released in reverse
 // declaration order (checked at runtime by the M6 emission; the borrow

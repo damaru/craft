@@ -1,3 +1,4 @@
+// mode: run
 // q: Q82
 // Labelled break and continue with an owner: the exit joins Freed and Owned
 // and inserts a drop on the Owned exit edge.

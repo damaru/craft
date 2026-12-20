@@ -1,3 +1,4 @@
+// mode: run
 // A name in a `comptime fn` body resolves in that body's block, not in the caller
 // scope the expansion builds the call site in (Q152).  `type_of(x)` therefore
 // types the body's own parameter `x`; the token it receives carries the body

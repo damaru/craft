@@ -1,3 +1,5 @@
+// mode: run
+// exit: 6
 // q: Q84 Q123
 // A shared capture makes a stack closure of type `ref((i32) -> i32)`: the
 // written list uses `&n` and the body only reads `n`.

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q94
 // f64 and f32 satisfy PartialEq and PartialOrd (never Eq or Ord): `<`, `<=`
 // and `==` work (prelude/floats.sc, generics.md §4).

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q63 Q111
 // spec/language.md §3.1 gives align(N) the meaning "alignment at least N"
 // and packed "no padding between fields": the two are independent, so

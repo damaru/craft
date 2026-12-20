@@ -1,3 +1,4 @@
+// mode: run
 // q: Q81 Q82 Q122 Q124
 // Labelled `break` and `continue` with a shared loan of an outer local that
 // is used after the labelled loop: the loan is dead on the exit edge and no

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q83
 // ISS-172: a bare `null` as a call argument takes the parameter's pointer
 // type (§4.2: null has type ptr(T)); it used to leave the HX_NULL untyped and

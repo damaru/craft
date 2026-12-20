@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q84 Q123
 // A GC environment makes a heap closure of type `gc((i32) -> i32)`; the
 // written list uses the value form `s`, which a gc closure accepts.

@@ -1,3 +1,4 @@
+// mode: run
 // ISS-684: under the new rule an uncalled private inferred fn with an
 // unsolved signature hole is generalised instead of reporting E311 at its
 // definition (the hole becomes a type parameter; E311 surfaces at a call site

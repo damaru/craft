@@ -1,3 +1,5 @@
+// mode: run
+// exit: 16
 // q: Q84
 // Implicit capture: no written list, so each literal's kind comes from the
 // capture analysis, and the declared type must therefore be the matching

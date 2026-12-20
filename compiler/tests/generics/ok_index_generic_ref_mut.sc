@@ -1,3 +1,4 @@
+// mode: run
 // q: Q106
 // M4b B24: a generic user type satisfies `IndexRef` and `IndexMut`.
 struct Slot(T: type) { a: T }

@@ -1,3 +1,4 @@
+// mode: run
 // must_consume linear type explicitly consumed before scope exit succeeds.
 
 pragma(must_consume)

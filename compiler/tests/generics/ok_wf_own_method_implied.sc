@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // Implied bounds hold inside the type's own methods: `Cell(T)`'s `where
 // Copy(T)` is available in the method, which needs no restated constraint.

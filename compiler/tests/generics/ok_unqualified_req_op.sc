@@ -1,3 +1,4 @@
+// mode: run
 // q: Q93
 // M4b B31 CB-5 / ISS-678: a requirement operation is reachable unqualified
 // inside a body constrained by `where Talk(T)` when no other name in scope

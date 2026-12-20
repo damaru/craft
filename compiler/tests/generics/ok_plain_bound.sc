@@ -1,3 +1,5 @@
+// mode: run
+// exit: 6
 // q: Q136
 // ISS-682: Plain(T) is a compiler-provided structural requirement for the
 // inert value types: primitives, and arrays, tuples, structs and enums of

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q43 Q41
 // Port of prototype q41/ok_q43_reassign_drop.sc: assigning a live owner
 // drops the old value first; the new value is then released once.

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q199
 // `-> typeof(a + b)` over i32 operands: `typeof` of the addition resolves to
 // the operator's result type and the body's `a + b` has that same type.

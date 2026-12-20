@@ -1,3 +1,4 @@
+// mode: run
 // Item position: a `comptime fn` whose declared result type is the refinement `decl`
 // yields a token of the item category, and Item/Items fit each other (the
 // compiler's rule, not equality).

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q94 Q140
 // char has PartialEq, PartialOrd, Eq and Ord (prelude/ints.sc, laws.sc).
 fn main() -> i32 {

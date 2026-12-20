@@ -1,3 +1,5 @@
+// mode: run
+// exit: 6
 // q: Q94 Q140
 // M4b ISS-674: the prelude satisfies Add..Rem for every primitive numeric
 // type, so `where Add(T)` is satisfiable at a concrete integer type and the

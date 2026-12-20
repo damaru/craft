@@ -1,3 +1,5 @@
+// mode: run
+// exit: 13
 // q: Q84 Q123
 // Calling through a closure value of each kind: the callee type comes from
 // the closure value, not from a named function.

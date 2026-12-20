@@ -1,3 +1,4 @@
+// mode: run
 // q: Q106
 // M4b B24: a generic user type satisfies the `Index` and `IndexSet`
 // requirements with a generic satisfaction (spec/generics.md §4).

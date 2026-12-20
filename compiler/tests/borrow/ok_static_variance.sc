@@ -1,3 +1,4 @@
+// mode: run
 // q: Q76
 // §10.6: a `static` borrow is accepted where a shorter lifetime is expected,
 // for `ref` and for a single-lifetime aggregate whose parameter is covariant.

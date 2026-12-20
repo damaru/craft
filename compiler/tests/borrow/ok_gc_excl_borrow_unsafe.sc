@@ -1,3 +1,4 @@
+// mode: run
 // q: Q122
 // ISS-210: inside `unsafe`, the direct exclusive forms of gc-managed data are
 // the unchecked route §11.4 names, so the same constructs that are E001 in safe

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q155 Q122
 // Deref/Must guards (Q155): `&g` and `^g` on a guard derive a shared or
 // exclusive borrow of its target through the Deref/DerefMut calls; the

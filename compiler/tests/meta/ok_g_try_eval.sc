@@ -1,3 +1,4 @@
+// mode: run
 // ISS-147: a compile-time trap is recoverable.  `try_eval` evaluates its
 // argument, returns Option.None instead of aborting on a trap, and leaves the
 // inner diagnostic's text in `last_error()`.  The attempt leaves no state

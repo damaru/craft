@@ -1,3 +1,4 @@
+// mode: run
 // q: Q83
 // ISS-170: an integer or float literal cast operand is typed by its default
 // (§5: without a type from context an integer literal is i32, a float literal

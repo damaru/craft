@@ -1,3 +1,4 @@
+// mode: run
 use m = include("../../std/meta.sc");
 
 struct Secret {

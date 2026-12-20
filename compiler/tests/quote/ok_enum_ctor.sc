@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q126 Q200
 // Enum construction in compile-time code (ISS-144 item 4).
 //

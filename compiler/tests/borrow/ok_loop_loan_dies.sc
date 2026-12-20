@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q81 Q122 Q124
 // A loan created in a loop body whose last use precedes the write and the
 // back-edge does not conflict (non-lexical liveness); the write is accepted.

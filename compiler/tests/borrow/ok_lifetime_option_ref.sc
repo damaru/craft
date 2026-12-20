@@ -1,3 +1,4 @@
+// mode: run
 // q: Q76
 // §10.6: a result type holding a borrow inside an aggregate follows the same
 // elision rule, so `Option(ref(i32))` takes the lifetime of its single borrow

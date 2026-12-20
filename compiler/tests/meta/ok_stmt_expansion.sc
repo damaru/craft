@@ -1,3 +1,4 @@
+// mode: run
 // A `comptime fn` whose result is a token refinement expands where the call stands,
 // and a call written as a STATEMENT is the case every `require_expr`-style
 // helper needs.  An empty token (what a holding `assert` returns) must expand

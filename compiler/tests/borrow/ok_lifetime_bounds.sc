@@ -1,3 +1,4 @@
+// mode: run
 // q: Q76
 // §10.6 / Q76: a declared outlives bound `b: lifetime + a` is an assumption
 // inside the body, and well-formedness of `ref(a, S(a, b))` gives the

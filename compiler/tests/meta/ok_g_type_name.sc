@@ -1,3 +1,4 @@
+// mode: run
 // type_name: the diagnostic spelling, without the declaring unit.
 use m = include("../../std/meta.sc");
 

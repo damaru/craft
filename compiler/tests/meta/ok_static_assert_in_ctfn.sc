@@ -1,3 +1,4 @@
+// mode: run
 // q: Q147
 // `static_assert` inside a `comptime fn` body reads the body's own parameter: the
 // condition's syntax is written in the body, so it resolves in the body's

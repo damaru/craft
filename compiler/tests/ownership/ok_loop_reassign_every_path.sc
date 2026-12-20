@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q82 Q43
 // Reassigning the owner on every path back keeps the loop header Owned.
 fn f(n: i32) -> i32 {

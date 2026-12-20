@@ -1,3 +1,5 @@
+// mode: run
+// exit: 6
 // q: Q136
 // ISS-682: a generic union's type parameter is `Plain`, checked at the
 // definition; the union is instantiable at every `Plain` type and the

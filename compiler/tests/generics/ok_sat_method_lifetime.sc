@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q93 Q128 Q140
 // p12 / ISS-692: a requirement operation with a lifetime parameter and a
 // method bound by a `satisfy` is found when M4's table-backed SatHost is

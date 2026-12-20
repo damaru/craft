@@ -1,3 +1,4 @@
+// mode: run
 // q: Q190
 // Deeply nested acyclic by-value structs must not report false E300 cycles.
 struct S0 { x: S1 }

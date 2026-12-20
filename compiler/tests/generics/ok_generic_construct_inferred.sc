@@ -1,3 +1,5 @@
+// mode: run
+// exit: 3
 // M4b B22 / ISS-675 #1: a bare generic struct literal in an unchecked
 // position gets a fresh instantiation, solved by the field values.
 struct Box(T: type) { v: T }

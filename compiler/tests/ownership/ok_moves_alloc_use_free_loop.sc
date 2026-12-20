@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41
 // Port of prototype moves/ok_alloc_use_free_loop: each iteration declares a
 // fresh owner, uses it and frees it.

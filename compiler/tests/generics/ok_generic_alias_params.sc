@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // M4b B22 / ISS-675 #4: a generic type alias's own parameters are in scope
 // in its target type.

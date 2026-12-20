@@ -1,3 +1,5 @@
+// mode: run
+// exit: 197
 // q: Q106
 // str takes an integer key of any integer type and yields u8 (Index and
 // IndexRef, language §4.4).

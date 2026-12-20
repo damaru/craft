@@ -1,3 +1,5 @@
+// mode: run
+// exit: 5
 // q: Q123
 // A capture-free closure literal is passed where a plain function type is
 // expected; the literal coerces to `(i32) -> i32` and is called as `g`.

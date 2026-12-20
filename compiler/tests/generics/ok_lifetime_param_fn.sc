@@ -1,3 +1,4 @@
+// mode: run
 // q: Q76
 // M4b B22 / ISS-675 #4: a function declares a lifetime parameter `a` and
 // ties a borrow parameter and its result to it; the call elides it.

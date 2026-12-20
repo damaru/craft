@@ -1,3 +1,5 @@
+// mode: run
+// exit: 6
 // q: Q179
 // Integer(T) holds for the integer types of language §13.2: i32, the c_*
 // types and usize satisfy it (generics.md §4, Q179).

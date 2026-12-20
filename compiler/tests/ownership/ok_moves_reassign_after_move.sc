@@ -1,3 +1,4 @@
+// mode: run
 // q: Q43
 // Port of prototype moves/ok_reassign_after_move: the moved source is usable
 // again once it is reassigned.

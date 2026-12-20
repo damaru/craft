@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // ISS-683: a constrained type's `where` bounds are implied in any function
 // whose parameter or return types mention it, just as in the type's own

@@ -1,3 +1,4 @@
+// mode: run
 // A token that is an expression reports Cat.Expr and fits Cat.Expr.  The
 // category is the token's own; cat_name spells it for a diagnostic.
 use m = include("../../std/meta.sc");

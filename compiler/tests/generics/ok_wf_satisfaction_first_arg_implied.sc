@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // Implied bounds hold in a satisfaction whose first argument is `S(params)`:
 // the `where Copy(T)` of `Cell(T)` is available inside the satisfaction.

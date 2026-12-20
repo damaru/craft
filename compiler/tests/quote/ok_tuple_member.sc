@@ -1,3 +1,5 @@
+// mode: run
+// exit: 40
 // q: Q44
 // A tuple read by field inside a `comptime fn` body.  The HIR keeps `t.1` as
 // HX_MEMBER with no name and the field number in .op, so the evaluator must

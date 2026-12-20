@@ -1,3 +1,4 @@
+// mode: run
 // q: Q85 Q185
 // M4b B23: `for x in v` over a generic `Vec`-shaped type goes through the
 // generic `IntoIter(Vec(T), It(T))` and `Iterator(It(T), T)` satisfactions.

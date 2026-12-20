@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q119
 // ISS-718: a file-scope const table of named function pointers is valid.
 fn f() -> i32 { return 1; }

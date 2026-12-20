@@ -1,3 +1,5 @@
+// mode: run
+// exit: 10
 // q: Q106
 // Arrays take an integer key of any integer type (language §4.3, §7.1):
 // `a[i]` reads a copy, `&a[i]` borrows, `^a[i]` borrows exclusively,

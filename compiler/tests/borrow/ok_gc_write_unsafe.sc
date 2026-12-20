@@ -1,3 +1,4 @@
+// mode: run
 // q: Q122
 // The route §11.4 names for direct mutation of GC-managed data: `unsafe`.
 // A `mut(gc(T))` is an exclusive borrow of the *handle*, not of the pointee,

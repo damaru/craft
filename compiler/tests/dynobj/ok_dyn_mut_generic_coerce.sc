@@ -1,3 +1,4 @@
+// mode: run
 // q: Q135 Q154
 // `dyn_mut(a, R)` and `dyn_ref(a, R)` elaborate in struct fields and
 // signatures, and a generic `mut(a, W) where R(W)` coerces to `dyn_mut(a, R)`.

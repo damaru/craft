@@ -1,3 +1,4 @@
+// mode: run
 // M4b B22: a method declared on a generic type, called on a concrete
 // `Box(i32)` parameter (spec/generics.md §1).
 struct Box(T: type) { v: T }

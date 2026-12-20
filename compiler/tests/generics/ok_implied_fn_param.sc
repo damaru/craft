@@ -1,3 +1,4 @@
+// mode: run
 // q: Q156
 // A local requirement stands in for std/hash's Hash, which Q156 places in
 // std/hash rather than the prelude.

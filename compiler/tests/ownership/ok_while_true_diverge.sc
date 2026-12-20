@@ -1,3 +1,4 @@
+// mode: run
 // q: Q149 Q133
 // Q149: `while true` with no targeting break has no exit edge; a function
 // whose only path returns from inside the loop has no reachable fall-through.

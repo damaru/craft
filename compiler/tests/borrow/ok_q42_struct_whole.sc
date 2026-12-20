@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q42
 // Port of prototype q41/ok_q42_struct_whole.sc: a value struct with an own
 // field moves as a whole to a by-value parameter and is released once.

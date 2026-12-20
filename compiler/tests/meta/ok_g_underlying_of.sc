@@ -1,3 +1,4 @@
+// mode: run
 // underlying_of: the underlying type of an enum declared `enum E: T`; the
 // result is a type and needs a `const U: type` binding inside a `comptime fn` to be
 // consumed by another query.

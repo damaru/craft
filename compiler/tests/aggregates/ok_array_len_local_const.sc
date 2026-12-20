@@ -1,3 +1,4 @@
+// mode: run
 // q: Q164
 /* A function-local `const` is a compile-time name exactly as an item-level
    one is: `N` in `[N]T` is "a constant" in the term language (language.md

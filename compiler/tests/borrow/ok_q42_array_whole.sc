@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q42
 // Port of prototype q41/ok_q42_array_whole.sc: an array of own(T) moves as a
 // whole and the moved-to owner is released at scope end.

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q55
 // Spec §11.4: gc(T) with a drop-free payload is accepted, as are shared borrows
 // and reads of the handle.

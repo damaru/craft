@@ -1,3 +1,4 @@
+// mode: run
 // The tail of a block is evaluated in that block's own frame.  Once a block's
 // statement list had run, ct_eval_block_ct restored cx->block, so the tail
 // resolved its names in the ENCLOSING scope and lost everything the body had

@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q37 Q41 Q124
 // Port of prototype review6/ok_r01_shared_twice.sc: two shared borrows of
 // the same owner in one call are accepted, and the owner is freed after.

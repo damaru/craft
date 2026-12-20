@@ -1,3 +1,4 @@
+// mode: run
 // A recovered failure does not stop the macro: the trap the attempt met comes
 // back as Option.None, its text is available as data in `last_error()`, and
 // evaluation continues in the caller's state.  What the attempt bound is

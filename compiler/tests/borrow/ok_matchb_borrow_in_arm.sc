@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41 Q122 Q124
 // Port of prototype matchb/ok_borrow_in_arm.sc: a borrow formed inside one
 // arm is dead before the arm ends, so freeing the owner after the match is

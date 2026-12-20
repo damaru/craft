@@ -1,3 +1,5 @@
+// mode: run
+// exit: 7
 // M4b B22: a generic function with its type argument omitted and inferred
 // from a value argument (spec/generics.md §1, spec/type-inference.md §2).
 fn id(T: type, x: T) -> T {

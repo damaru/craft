@@ -1,3 +1,4 @@
+// mode: run
 // spec/lib/meta.md §5.9 names `sizeof(meta.type_of(x))` as an intended use of
 // type_of and "a parameter-bound value" as a valid argument.  Inside a `comptime fn`
 // a parameter has the HirTy it was declared with but no resolved Type -- a

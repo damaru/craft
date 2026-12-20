@@ -1,3 +1,4 @@
+// mode: run
 // q: Q205
 // Q205/§10.6: a tensor view struct holds `Held(a, T)` instead of a
 // `slice_mut` field to record its exclusive right for `a` (the borrow

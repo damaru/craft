@@ -1,3 +1,4 @@
+// mode: run
 // q: Q205
 // Q205/§10.6: `Held(a, T)` has no data and no drop, so a view struct whose
 // only special field is `Held(a, T)` needs no destructor and can be consumed

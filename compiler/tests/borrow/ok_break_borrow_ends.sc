@@ -1,3 +1,5 @@
+// mode: run
+// exit: 5
 // q: Q81 Q122 Q124 Q6
 // A borrow created in a loop body ends at its last use before the `break`;
 // after the loop the outer local can be written again without conflict.

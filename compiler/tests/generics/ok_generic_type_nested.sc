@@ -1,3 +1,4 @@
+// mode: run
 // M4b B22: nested generic type arguments, `Box(Box(i32))`.
 struct Box(T: type) { v: T }
 

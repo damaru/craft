@@ -1,3 +1,5 @@
+// mode: run
+// exit: 2
 // q: Q94 Q191
 // bool satisfies PartialEq/Eq only: `==` works (language §7.1, decision R3-5).
 fn main() -> i32 {

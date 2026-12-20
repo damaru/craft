@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q106
 // A shared slice takes an integer key of any integer type: `s[i]` (Index) and
 // `&s[i]` (IndexRef) only; it has no IndexMut or IndexSet.

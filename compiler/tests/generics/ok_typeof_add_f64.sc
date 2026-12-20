@@ -1,3 +1,4 @@
+// mode: run
 // q: Q199
 // `-> typeof(a + b)` over f64 operands: `typeof` of the addition resolves to
 // f64 and the body's `a + b` has that same type.  Deviation: the plan's

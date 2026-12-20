@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q41 Q82 Q124
 // A `return` runs the drops of live owners in every exited scope, inner
 // before outer; the shared loan used in the return expression is dead by

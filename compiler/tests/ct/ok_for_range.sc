@@ -1,3 +1,4 @@
+// mode: run
 // `for` in compile-time code: a range loop and an array loop (CT-H8).
 //
 // The range path read a "range value" that no code produced and that stored

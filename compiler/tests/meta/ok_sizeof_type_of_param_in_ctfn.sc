@@ -1,3 +1,4 @@
+// mode: run
 // `sizeof` of a type computed inside a `comptime fn` body: the body's parameter is
 // what `type_of` types, both through a `const U: type` binding and directly.
 // The direct form used to work only because size_operand_value rebound the

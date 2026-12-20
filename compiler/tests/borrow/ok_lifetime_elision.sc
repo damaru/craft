@@ -1,3 +1,5 @@
+// mode: run
+// exit: 10
 // q: Q76 Q7
 // §10.6 / Q76: elision gives one borrow parameter's result its lifetime, and
 // a method receiver `self: ref(T)` / `self: mut(T)` supplies the result

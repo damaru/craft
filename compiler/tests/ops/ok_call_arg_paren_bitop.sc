@@ -1,3 +1,5 @@
+// mode: run
+// exit: 10
 // q: Q109
 // Call arguments with leading parenthesised expressions followed by &, ^, or |
 // and bare literal operands with ^ / | must parse as value expressions, not types.

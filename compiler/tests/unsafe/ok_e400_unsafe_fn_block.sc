@@ -1,3 +1,4 @@
+// mode: run
 // q: Q23 Q58
 // R6-08 (spec §12.2): inside `unsafe { }` the arithmetic in an `unsafe fn`
 // body is accepted, and calling the function itself needs an `unsafe` block.

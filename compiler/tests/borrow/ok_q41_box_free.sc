@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41
 // Port of prototype q41/ok_q41_box_free.sc: freeing an own(Box) releases its
 // owned field recursively before the Box.

@@ -1,3 +1,4 @@
+// mode: run
 // q: Q71 Q140
 // Calling a requirement method on a TY_PARAM struct field auto-borrows the
 // receiver according to the operation's `self` mode (`ref`/`mut`) instead of

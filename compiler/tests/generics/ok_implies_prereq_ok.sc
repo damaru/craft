@@ -1,3 +1,4 @@
+// mode: run
 // q: Q94
 // A constraint that implies a prerequisite needs no repetition: `Ord(K)`
 // implies `Eq(K)` implies `PartialEq(K)`, so `==` on an abstract `K`

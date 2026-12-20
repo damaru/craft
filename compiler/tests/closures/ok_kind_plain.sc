@@ -1,3 +1,5 @@
+// mode: run
+// exit: 4
 // q: Q123
 // A capture-free literal is a plain function value `(i32) -> i32`; it can be
 // named through that type and called.

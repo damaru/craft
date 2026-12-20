@@ -1,3 +1,4 @@
+// mode: run
 // q: Q192 Q207
 // The bound drop may be a method of the type; the compiler finds its body.
 struct Box(T: type) { val: T }

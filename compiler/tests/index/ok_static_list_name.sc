@@ -1,3 +1,5 @@
+// mode: run
+// exit: 1
 // q: Q101
 // `list` is an ordinary name outside a dynamic file.
 fn main() -> i32 {

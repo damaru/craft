@@ -1,3 +1,5 @@
+// mode: run
+// exit: 254
 // q: Q83
 // Widening casts of integer literals type the literal at the target integer
 // type when it fits (instead of defaulting to i32 first).

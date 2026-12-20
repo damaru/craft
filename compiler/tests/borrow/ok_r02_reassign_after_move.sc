@@ -1,3 +1,4 @@
+// mode: run
 // q: Q41 Q124
 // Port of prototype review6/ok_r02_reassign_after_move.sc: after a move a
 // `var` owner is reassigned and freed again without conflict.

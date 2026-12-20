@@ -1,3 +1,4 @@
+// mode: run
 // q: Q37 Q41 Q124
 // Port of prototype review6/ok_r01_mut_then_free_after_call.sc: the
 // exclusive borrow argument ends with the call, so freeing the owner after

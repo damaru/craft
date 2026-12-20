@@ -1,3 +1,5 @@
+// mode: run
+// exit: 36
 // A compile-time aggregate literal inside a quote: the evaluator builds the
 // array, tuple and struct values and ct_materialise turns them back into HIR.
 // q: Q44 Q108 Q168

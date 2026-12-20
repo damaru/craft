@@ -1,3 +1,5 @@
+// mode: run
+// exit: 5
 // q: Q152
 comptime fn decls(name: token) -> token {
     return quote {

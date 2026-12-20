@@ -1,3 +1,4 @@
+// mode: run
 // Variant patterns in compile-time code (HP_VARIANT).  The variant hook
 // compared the pattern's def -- a DK_VARIANT -- with the value's `agg.def`,
 // which is the parent ENUM declaration, so the two could never be equal and

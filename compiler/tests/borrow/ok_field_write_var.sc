@@ -1,3 +1,5 @@
+// mode: run
+// exit: 10
 // q: Q83
 // §9.1: a parameter is immutable unless it is marked `var`, and a `var`
 // parameter is a local binding the body may mutate.  A field of a `var`
