@@ -568,3 +568,12 @@ Verification:
   `idx=10,20,30`, `setidx=25 ref=25`.
 - `make -C compiler`, `hdrcheck`, `check_all` 38/38, `stdlib` 32/32,
   `emit` 41/41, and `generics` 107/107 pass.
+
+### Directory-input robustness fix (2026-12-20)
+
+`safec build <directory>` previously opened the directory with `fopen`, read a
+huge/undefined `ftell` size, and aborted in `xmalloc` under ASan.
+`fs_read_all` (`compiler/src/sema/fsutil.c`) now requires a regular file via
+`fstat` and bounds-checks the measured length before allocating, so a directory
+argument produces the normal `safec: error: cannot read <path>` diagnostic and
+exit 2.  `compiler/tests/cli/build.sh` covers this regression.

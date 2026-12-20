@@ -14,17 +14,25 @@
 
 char *fs_read_all(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
+    struct stat st;
     long n;
     char *buf;
 
     if (!f)
         return NULL;
+    /* A directory (or other non-regular file) can be opened with fopen and
+       may report a huge/negative ftell position; reject it before sizing the
+       buffer. */
+    if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode)) {
+        fclose(f);
+        return NULL;
+    }
     if (fseek(f, 0, SEEK_END) != 0) {
         fclose(f);
         return NULL;
     }
     n = ftell(f);
-    if (n < 0) {
+    if (n < 0 || (unsigned long long)n > (unsigned long long)SIZE_MAX - 1) {
         fclose(f);
         return NULL;
     }

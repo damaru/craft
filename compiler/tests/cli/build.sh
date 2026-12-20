@@ -241,5 +241,17 @@ if [ "$rc" = 2 ] && grep -q -- '--out-dir' "$TMP/odirx.err" \
     bad "--out-dir conflict" "exit $rc, wanted 2 naming both options: $(tr '\n' ' ' <"$TMP/odirx.err")"
 fi
 
+# --- 10: a directory argument is rejected cleanly ----------------------
+# fopen succeeds on a directory and ftell can report a huge value; the reader
+# must reject non-regular files with the normal "cannot read" diagnostic and
+# exit 2 instead of aborting on an impossible allocation.
+mkdir -p "$TMP/dirinput"
+"$SAFEC" build "$TMP/dirinput" >"$TMP/dir.out" 2>"$TMP/dir.err"
+rc=$?
+if [ "$rc" = 2 ] && grep -q 'cannot read' "$TMP/dir.err" \
+        && ! grep -q 'AddressSanitizer' "$TMP/dir.err"; then ok; else
+    bad "directory input" "exit $rc, wanted 2 with clean cannot-read diagnostic: $(tr '\n' ' ' <"$TMP/dir.err")"
+fi
+
 printf 'build: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]
