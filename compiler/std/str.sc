@@ -329,8 +329,16 @@ pub fn String.from_bytes(b: []u8) -> String {
 }
 
 pub fn String.from_utf8_lossy(b: []u8) -> String {
-    // Basic: copy bytes; full U+FFFD replacement deferred.
-    return String.from_bytes(b);
+    var out: String = String.with_capacity(b.len);
+    const raw: str = str.from_bytes(b);
+    var it = utf8.chars(raw);
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => { out.push_char(c); }
+        }
+    }
+    return out;
 }
 
 pub fn String.into_cstring(self: String) -> Result(CString, NulErr) {
@@ -548,8 +556,7 @@ pub fn is_ascii_space(b: u8) -> bool {
     return b == 32 || b == 9 || b == 10 || b == 11 || b == 12 || b == 13;
 }
 pub fn is_ascii_punct(b: u8) -> bool {
-    if is_ascii_alnum(b) || is_ascii_space(b) { return false; }
-    return is_ascii(b);
+    return is_ascii_graph(b) && !is_ascii_alnum(b);
 }
 pub fn is_ascii_control(b: u8) -> bool { return b < 32 || b == 127; }
 pub fn is_ascii_print(b: u8) -> bool { return b >= 32 && b <= 126; }
@@ -612,7 +619,7 @@ pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) 
     return None;
 }
 
-pub fn split(a: lifetime, s: str(a), sep: str) -> Split(a) {
+pub fn split(a: lifetime, s: str(a), sep: str(a)) -> Split(a) {
     return Split { rest: s, sep: sep, done: false };
 }
 

@@ -529,25 +529,36 @@ pub fn PathBuf.pop(self: ^PathBuf) -> bool {
 pub fn PathBuf.set_file_name(self: ^PathBuf, name: str) {
     const ok: bool = self.pop();
     if !ok { self.push(name); return; }
-    if self.s.len() > 0 { self.s.push_byte(SEP); }
+    if self.s.len() > 0 {
+        const cur: str = self.s.as_str();
+        if !comp_sep(cur[cur.len - 1]) {
+            self.s.push_byte(SEP);
+        }
+    }
     self.s.push_str(name);
 }
 
 pub fn PathBuf.set_extension(self: ^PathBuf, ext: str) -> bool {
     const cur: str = self.s.as_str();
-    const b: str = basename(cur);
-    if b.len == 0 || (b.len == 1 && comp_sep(b[0])) { return false; }
+    var end: usize = cur.len;
+    while end > 0 && comp_sep(cur[end - 1]) { end = end - 1; }
+    if end == 0 { return false; }
+    const trimmed: str = cur[0..end];
+    const b: str = basename(trimmed);
+    if b.len == 0 || (b.len == 1 && (comp_sep(b[0]) || b[0] == 46)) { return false; }
+    if b.len == 2 && b[0] == 46 && b[1] == 46 { return false; }
     var i: usize = b.len;
     while i > 0 {
         i = i - 1;
         if b[i] == 46 {
             if i == 0 { break; }
-            const keep: usize = cur.len - b.len + i;
+            const keep: usize = end - b.len + i;
             self.s.truncate(keep);
             if ext.len > 0 { self.s.push_byte(46); self.s.push_str(ext); }
             return true;
         }
     }
+    self.s.truncate(end);
     if ext.len > 0 { self.s.push_byte(46); self.s.push_str(ext); }
     return true;
 }

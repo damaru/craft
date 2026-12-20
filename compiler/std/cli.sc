@@ -438,7 +438,14 @@ pub fn Cmd.help_text(self: &Cmd) -> text.String {
     while i < self.args.len() {
         const ar: &Arg = self.args.get_ref(i);
         out.push_str("  ");
-        match ar.short_c { Some(_) => { out.push_str("-x, "); } None => { } }
+        match ar.short_c {
+            Some(c) => {
+                out.push_byte(45);
+                out.push_char(c);
+                out.push_str(", ");
+            }
+            None => { }
+        }
         if ar.kind == ArgKind.Positional {
             out.push_str(ar.name);
         } else {

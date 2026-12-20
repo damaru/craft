@@ -82,6 +82,13 @@ pub fn Poller.new() -> Result(Poller, PollErr) {
 }
 
 pub fn Poller.register(self: ^Poller, fd: PollFd, token: u64, interest: Interest) -> Result(void, PollErr) {
+    var i: usize = 0;
+    while i < self.count {
+        if self.fds[i].handle == fd.handle {
+            return Err(PollErr { kind: PollErrKind.Other, os: 0 });
+        }
+        i = i + 1;
+    }
     if self.count >= 256 {
         return Err(PollErr { kind: PollErrKind.NoSpace, os: 0 });
     }
@@ -129,7 +136,9 @@ pub fn Poller.deregister(self: ^Poller, fd: PollFd) -> Result(void, PollErr) {
 pub fn Poller.wait(self: ^Poller, out: ^[]PollEvent, timeout_ms: Option(u64)) -> Result(usize, PollErr) {
     var ms: u64 = 0;
     match timeout_ms {
-        Option.Some(v) => { ms = v; }
+        Option.Some(v) => {
+            ms = if v == 18446744073709551615 { 18446744073709551614 } else { v };
+        }
         Option.None => { ms = 18446744073709551615; }
     }
     var local_fds: [256]PollFd;

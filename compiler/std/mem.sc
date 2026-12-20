@@ -36,8 +36,8 @@ satisfy error.Error(AllocErr) {
 //   loop decreases(n - i)
 pub fn copy(T: type, dst: ^[]T, src: []T) -> void where Copy(T) {
     const n: usize = src.len;
-    if dst.len < n {
-        trap("mem.copy: destination slice shorter than source");
+    if dst.len != n {
+        trap("mem.copy: destination and source slice lengths differ");
     }
     var i: usize = 0;
     while i < n {

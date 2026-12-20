@@ -344,8 +344,11 @@ pub fn ByteLog.equals(a: &ByteLog, b: &ByteLog) -> bool {
 }
 
 pub fn ByteLog.write(self: ^ByteLog, data: []u8) -> void {
+    if data.len > 1024 - self.len {
+        trap("ByteLog.write: capacity (1024 bytes) exceeded");
+    }
     var i: usize = 0;
-    while i < data.len && self.len < 1024 {
+    while i < data.len {
         self.buf[self.len] = data[i];
         self.len = self.len + 1;
         i = i + 1;
@@ -353,7 +356,7 @@ pub fn ByteLog.write(self: ^ByteLog, data: []u8) -> void {
 }
 
 pub fn ByteLog.finish(self: &ByteLog) -> u64 {
-    return fnv1a64(self.buf[0..self.len]);
+    return hash_bytes(self.buf[0..self.len]);
 }
 
 satisfy Hasher(ByteLog) {
@@ -522,12 +525,32 @@ pub fn hash_bool(H: type, self: &bool, h: ^H) -> void where Hasher(H) {
 }
 satisfy Hash(bool) { const hash = hash_bool; law consistent by test(sample(256)); }
 
-pub fn hash_char(H: type, self: &char, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+fn hash_u16_val(H: type, v: u16, h: ^H) -> void where Hasher(H) {
+    var b: [2]u8;
+    b[0] = (v & 0xff) as u8;
+    b[1] = ((v >> 8) & 0xff) as u8;
+    h.write(b[0..2]);
+}
+
+fn hash_u32_val(H: type, v: u32, h: ^H) -> void where Hasher(H) {
+    var b: [4]u8;
+    b[0] = (v & 0xff) as u8;
+    b[1] = ((v >> 8) & 0xff) as u8;
+    b[2] = ((v >> 16) & 0xff) as u8;
+    b[3] = ((v >> 24) & 0xff) as u8;
+    h.write(b[0..4]);
+}
+
+pub fn hash_char(H: type, self: &char, h: ^H) -> void where Hasher(H) { hash_u32_val(*self as u32, h); }
 satisfy Hash(char) { const hash = hash_char; law consistent by test(sample(256)); }
 
-pub fn hash_u8(H: type, self: &u8, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
-pub fn hash_u16(H: type, self: &u16, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
-pub fn hash_u32(H: type, self: &u32, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_u8(H: type, self: &u8, h: ^H) -> void where Hasher(H) {
+    var b: [1]u8;
+    b[0] = *self;
+    h.write(b[0..1]);
+}
+pub fn hash_u16(H: type, self: &u16, h: ^H) -> void where Hasher(H) { hash_u16_val(*self, h); }
+pub fn hash_u32(H: type, self: &u32, h: ^H) -> void where Hasher(H) { hash_u32_val(*self, h); }
 pub fn hash_u64(H: type, self: &u64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self, h); }
 pub fn hash_usize(H: type, self: &usize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
@@ -537,9 +560,13 @@ satisfy Hash(u32) { const hash = hash_u32; law consistent by test(sample(256)); 
 satisfy Hash(u64) { const hash = hash_u64; law consistent by test(sample(256)); }
 satisfy Hash(usize) { const hash = hash_usize; law consistent by test(sample(256)); }
 
-pub fn hash_i8(H: type, self: &i8, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
-pub fn hash_i16(H: type, self: &i16, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
-pub fn hash_i32(H: type, self: &i32, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_i8(H: type, self: &i8, h: ^H) -> void where Hasher(H) {
+    var b: [1]u8;
+    b[0] = *self as u8;
+    h.write(b[0..1]);
+}
+pub fn hash_i16(H: type, self: &i16, h: ^H) -> void where Hasher(H) { hash_u16_val(*self as u16, h); }
+pub fn hash_i32(H: type, self: &i32, h: ^H) -> void where Hasher(H) { hash_u32_val(*self as u32, h); }
 pub fn hash_i64(H: type, self: &i64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 pub fn hash_isize(H: type, self: &isize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
@@ -551,6 +578,17 @@ satisfy Hash(isize) { const hash = hash_isize; law consistent by test(sample(256
 
 pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Hasher(H) {
     const s: str(a) = *self;
+    const len_u: u64 = s.len as u64;
+    var lb: [8]u8;
+    lb[0] = (len_u & 0xff) as u8;
+    lb[1] = ((len_u >> 8) & 0xff) as u8;
+    lb[2] = ((len_u >> 16) & 0xff) as u8;
+    lb[3] = ((len_u >> 24) & 0xff) as u8;
+    lb[4] = ((len_u >> 32) & 0xff) as u8;
+    lb[5] = ((len_u >> 40) & 0xff) as u8;
+    lb[6] = ((len_u >> 48) & 0xff) as u8;
+    lb[7] = ((len_u >> 56) & 0xff) as u8;
+    h.write(lb[0..8]);
     var i: usize = 0;
     var b: [1]u8;
     while i < s.len {

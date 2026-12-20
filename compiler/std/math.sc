@@ -43,7 +43,7 @@ pub const INFINITY_F32: f32 = 1.0 / 0.0;
 pub const NEG_INFINITY_F32: f32 = -1.0 / 0.0;
 pub const NAN_F32: f32 = 0.0 / 0.0;
 pub const F32_MAX: f32 = 3.4028235e38;
-pub const F32_MIN_POSITIVE: f32 = 1.1754944e-38;
+pub const F32_MIN_POSITIVE: f32 = 1.17549435e-38;
 pub const F32_MIN_SUBNORMAL: f32 = 1e-45;
 pub const F32_EPSILON: f32 = 1.1920929e-7;
 
@@ -152,7 +152,7 @@ pub fn is_normal(x: f64) -> bool {
 }
 pub fn is_normalf(x: f32) -> bool {
     if is_nanf(x) || is_inff(x) || x == 0.0 { return false; }
-    return fabsf(x) >= 1.1754944e-38;
+    return fabsf(x) >= 1.17549435e-38;
 }
 pub fn is_sign_negative(x: f64) -> bool {
     var b: F64Bits;
@@ -175,7 +175,7 @@ pub fn classifyf(x: f32) -> FloatClass {
     if is_nanf(x) { return FloatClass.Nan; }
     if is_inff(x) { return FloatClass.Infinite; }
     if x == 0.0 { return FloatClass.Zero; }
-    if fabsf(x) < 1.1754944e-38 { return FloatClass.Subnormal; }
+    if fabsf(x) < 1.17549435e-38 { return FloatClass.Subnormal; }
     return FloatClass.Normal;
 }
 pub fn to_bits(x: f64) -> u64 {
@@ -324,7 +324,7 @@ pub fn sqrtf(x: f32) -> f32 { unsafe { return sc_math_sqrtf(x); } }
 pub fn cbrtf(x: f32) -> f32 { unsafe { return sc_math_cbrtf(x); } }
 pub fn hypotf(x: f32, y: f32) -> f32 { unsafe { return sc_math_hypotf(x, y); } }
 pub fn powf(x: f32, y: f32) -> f32 { unsafe { return sc_math_powf(x, y); } }
-pub fn powif(x: f32, n: i32) -> f32 { return powf(x, n as f32); }
+pub fn powif(x: f32, n: i32) -> f32 { return pow(x as f64, n as f64) as f32; }
 pub fn expf(x: f32) -> f32 { unsafe { return sc_math_expf(x); } }
 pub fn exp2f(x: f32) -> f32 { unsafe { return sc_math_exp2f(x); } }
 pub fn expm1f(x: f32) -> f32 { unsafe { return sc_math_expm1f(x); } }

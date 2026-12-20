@@ -395,7 +395,29 @@ pub fn fmt_bool(a: lifetime, self: &bool, f: ^Formatter(a)) -> Result(void, FmtE
 satisfy Format(bool) { const format = fmt_bool; }
 
 pub fn fmt_char(a: lifetime, self: &char, f: ^Formatter(a)) -> Result(void, FmtErr) {
-    return f.write_char(*self);
+    const cp: u32 = *self as u32;
+    var b: [4]u8;
+    var n: usize = 0;
+    if cp < 128 {
+        b[0] = cp as u8;
+        n = 1;
+    } else if cp < 2048 {
+        b[0] = (192 | (cp >> 6)) as u8;
+        b[1] = (128 | (cp & 63)) as u8;
+        n = 2;
+    } else if cp < 65536 {
+        b[0] = (224 | (cp >> 12)) as u8;
+        b[1] = (128 | ((cp >> 6) & 63)) as u8;
+        b[2] = (128 | (cp & 63)) as u8;
+        n = 3;
+    } else {
+        b[0] = (240 | (cp >> 18)) as u8;
+        b[1] = (128 | ((cp >> 12) & 63)) as u8;
+        b[2] = (128 | ((cp >> 6) & 63)) as u8;
+        b[3] = (128 | (cp & 63)) as u8;
+        n = 4;
+    }
+    return f.pad(str.from_bytes(b[0..n]));
 }
 satisfy Format(char) { const format = fmt_char; }
 
@@ -436,20 +458,44 @@ pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr
     var neg: bool = false;
     var mag: f64 = v;
     if mag < 0.0 { neg = true; mag = -mag; }
-    const whole: u64 = mag as u64;
-    const frac_f: f64 = (mag - (whole as f64)) * 1000000.0;
-    const frac: u64 = frac_f as u64;
-    match fmt_u64_inner(whole, neg, f) { Ok(_) => { } Err(e) => { return Err(e); } }
-    match f.write_str(".") { Ok(_) => { } Err(e) => { return Err(e); } }
-    var fbuf: [6]u8;
-    var rem: u64 = frac;
-    var i: usize = 6;
-    while i > 0 {
-        i = i - 1;
-        fbuf[i] = 48 + ((rem % 10) as u8);
-        rem = rem / 10;
+    if mag >= 18446744073709551616.0 {
+        return f.pad(if neg { "-overflow" } else { "overflow" });
     }
-    return f.write_bytes(fbuf[0..6]);
+    const whole: u64 = mag as u64;
+    const frac_f: f64 = (mag - (whole as f64)) * 1000000.0 + 0.5;
+    var frac: u64 = frac_f as u64;
+    var w: u64 = whole;
+    if frac >= 1000000 {
+        frac = frac - 1000000;
+        w = w + 1;
+    }
+    var buf: [32]u8;
+    var pos: usize = 32;
+    var rem: u64 = frac;
+    var fi: usize = 0;
+    while fi < 6 {
+        pos = pos - 1;
+        buf[pos] = 48 + ((rem % 10) as u8);
+        rem = rem / 10;
+        fi = fi + 1;
+    }
+    pos = pos - 1;
+    buf[pos] = 46;
+    if w == 0 {
+        pos = pos - 1;
+        buf[pos] = 48;
+    } else {
+        while w > 0 {
+            pos = pos - 1;
+            buf[pos] = 48 + ((w % 10) as u8);
+            w = w / 10;
+        }
+    }
+    if neg {
+        pos = pos - 1;
+        buf[pos] = 45;
+    }
+    return f.pad(str.from_bytes(buf[pos..32]));
 }
 satisfy Format(f64) { const format = fmt_f64; }
 
