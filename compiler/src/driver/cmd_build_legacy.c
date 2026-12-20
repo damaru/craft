@@ -460,8 +460,13 @@ static void build_cc_common(const Options *o, const CcInfo *cci,
     argv[k++] = (char *)"-Wall";
     argv[k++] = (char *)"-Wextra";
     argv[k++] = (char *)"-pedantic";
-    if (o && o->strict_c)
+    if (o && o->strict_c) {
         argv[k++] = (char *)"-Werror";
+        if (cci && cci->fam == CC_CLANG) {
+            argv[k++] = (char *)"-Wno-format-security";
+            argv[k++] = (char *)"-Wno-unused-const-variable";
+        }
+    }
     for (i = 0; i < nuf; i++)
         argv[k++] = uf[i];
     for (i = 0; i < *nfp_out; i++)

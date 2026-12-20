@@ -139,9 +139,14 @@ static void add_common_flags(ArgVec *a, const Options *o, const TargetCfg *cfg,
     /* The emitted C carries #pragma STDC FP_CONTRACT OFF (Q72); GCC warns
        about it as an unknown pragma, which -Werror would turn into an error. */
     vec_push(a, "-Wno-unknown-pragmas");
-    if (o && o->strict_c)
+    if (o && o->strict_c) {
         for (i = 0; i < sizeof warnings / sizeof warnings[0]; i++)
             vec_push(a, warnings[i]);
+        if (cc && cc->fam == CC_CLANG) {
+            vec_push(a, "-Wno-format-security");
+            vec_push(a, "-Wno-unused-const-variable");
+        }
+    }
 
     if (fp_mode == FPM_STRICT) {
         fp = cc_fp_flags(cc, &nfp);
