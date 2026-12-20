@@ -10,30 +10,56 @@
 #include "strbuf.h"
 #include "syntax/ast.h"
 
+/* The Dyn struct lives in std/dyn.sc, which is an imported module, so it is
+   not necessarily among sema->units (the main unit's own items).  Scan the
+   main units first, then every imported module. */
+static const HirDef *find_dyn_def(const HirUnit *u, Sym s) {
+    uint32_t j;
+
+    if (!u)
+        return NULL;
+    for (j = 0; j < u->items.n; j++) {
+        const HirDef *d = u->items.v[j];
+        if (d && d->name == s && d->kind == DK_STRUCT)
+            return d;
+    }
+    return NULL;
+}
+
 static const Type *find_dyn_type(Tc *tc) {
-    uint32_t i, j;
+    uint32_t i;
     Sym s;
+    const HirDef *d = NULL;
 
     if (!tc || !tc->sema || !tc->names)
         return NULL;
     s = intern(tc->names, "Dyn", 3);
-    for (i = 0; i < tc->sema->nunits; i++) {
-        const HirUnit *u = tc->sema->units[i];
-        if (!u)
-            continue;
-        for (j = 0; j < u->items.n; j++) {
-            const HirDef *d = u->items.v[j];
-            if (d && d->name == s && d->kind == DK_STRUCT)
-                return ty_adt(tc->tctx, d, NULL, 0, NULL, 0, NULL, 0);
-        }
+    for (i = 0; i < tc->sema->nunits && !d; i++)
+        d = find_dyn_def(tc->sema->units[i], s);
+    for (i = 0; i < tc->sema->nmods && !d; i++) {
+        struct Module *m = tc->sema->mods[i];
+        if (m)
+            d = find_dyn_def(m->unit, s);
     }
+    if (d)
+        return ty_adt(tc->tctx, d, NULL, 0, NULL, 0, NULL, 0);
     return ty_prim(tc->tctx, P_I64);
 }
 
 static bool is_dyn_type(Tc *tc, const Type *t) {
     const Type *p = ty_prune(t);
     const Type *dt = find_dyn_type(tc);
-    return p && dt && p == dt;
+
+    if (!p || !dt)
+        return false;
+    if (p == dt)
+        return true;
+    /* A Dyn that passed through an annotation, a function result or an
+       `or else` unwrap can be interned as a node distinct from the canonical
+       one find_dyn_type synthesises; what matters is that both denote the same
+       Dyn struct declaration (Dyn takes no type arguments). */
+    return p->kind == TY_ADT && dt->kind == TY_ADT &&
+           p->decl == dt->decl && p->n == dt->n;
 }
 
 static const Type *check_dyn_list(Tc *tc, HirExpr *e, const Expect *ex) {
