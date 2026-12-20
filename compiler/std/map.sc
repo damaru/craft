@@ -26,8 +26,8 @@ enum SlotState {
 
 struct Entry(K: type, V: type) {
     state: SlotState,
-    key: K,
-    val: V,
+    key: Option(K),
+    val: Option(V),
 }
 
 pub struct Map(K: type, V: type) where hash.Hash(K), Eq(K) {
@@ -67,8 +67,16 @@ pub fn Map(K: type, V: type).get(a: lifetime, self: ref(a, Map(K, V)), key: &K) 
         match ent.state {
             SlotState.Empty => { return None; }
             SlotState.Occupied => {
-                if PartialEq.equals(&ent.key, key) {
-                    return Some(&ent.val);
+                match &ent.key {
+                    Some(ek) => {
+                        if PartialEq.equals(ek, key) {
+                            match &ent.val {
+                                Some(ev) => { return Some(ev); }
+                                None => { return None; }
+                            }
+                        }
+                    }
+                    None => { }
                 }
             }
             SlotState.Deleted => { }
@@ -90,8 +98,16 @@ pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: 
         match ent.state {
             SlotState.Empty => { return None; }
             SlotState.Occupied => {
-                if PartialEq.equals(&ent.key, key) {
-                    return Some(^ent.val);
+                match &ent.key {
+                    Some(ek) => {
+                        if PartialEq.equals(ek, key) {
+                            match ^ent.val {
+                                Some(ev) => { return Some(ev); }
+                                None => { return None; }
+                            }
+                        }
+                    }
+                    None => { }
                 }
             }
             SlotState.Deleted => { }
@@ -114,42 +130,110 @@ pub fn Map(K: type, V: type).clear(self: ^Map(K, V)) -> void {
     self.count = 0;
 }
 
-pub fn Map(K: type, V: type).insert(self: ^Map(K, V), key: K, val: V) -> Option(V) {
-    const cap: usize = self.slots.len();
-    if cap > 0 {
-        const h: u64 = hash_key(&key, self.k0, self.k1);
-        var idx: usize = (h as usize) % cap;
-        var probed: usize = 0;
-        while probed < cap {
-            const ent: ^Entry(K, V) = self.slots.get_mut(idx);
-            match ent.state {
-                SlotState.Empty => {
-                    ent.state = SlotState.Occupied;
-                    ent.key = key;
-                    ent.val = val;
-                    self.count = self.count + 1;
-                    return None;
-                }
-                SlotState.Occupied => {
-                    if PartialEq.equals(&ent.key, &key) {
-                        return Some(replace(^ent.val, val));
+fn map_rehash(K: type, V: type, self: ^Map(K, V), new_cap: usize) -> void where hash.Hash(K), Eq(K) {
+    var next_slots: vec.Vec(Entry(K, V)) = vec.Vec.with_capacity(new_cap);
+    var i: usize = 0;
+    while i < new_cap {
+        next_slots.push(Entry { state: SlotState.Empty, key: None, val: None });
+        i = i + 1;
+    }
+    const old_cap: usize = self.slots.len();
+    var old_slots: vec.Vec(Entry(K, V)) = replace(^self.slots, next_slots);
+    self.count = 0;
+    var j: usize = 0;
+    while j < old_cap {
+        const ent: ^Entry(K, V) = old_slots.get_mut(j);
+        if ent.state == SlotState.Occupied {
+            const k_opt: Option(K) = take(^ent.key);
+            const v_opt: Option(V) = take(^ent.val);
+            match k_opt {
+                Some(k) => {
+                    match v_opt {
+                        Some(v) => {
+                            const h: u64 = hash_key(&k, self.k0, self.k1);
+                            var idx: usize = (h as usize) % new_cap;
+                            while true {
+                                const dst: ^Entry(K, V) = self.slots.get_mut(idx);
+                                if dst.state == SlotState.Empty {
+                                    dst.state = SlotState.Occupied;
+                                    dst.key = Some(k);
+                                    dst.val = Some(v);
+                                    self.count = self.count + 1;
+                                    break;
+                                }
+                                idx = (idx + 1) % new_cap;
+                            }
+                        }
+                        None => { }
                     }
                 }
-                SlotState.Deleted => {
-                    ent.state = SlotState.Occupied;
-                    ent.key = key;
-                    ent.val = val;
-                    self.count = self.count + 1;
-                    return None;
+                None => { }
+            }
+        }
+        j = j + 1;
+    }
+}
+
+pub fn Map(K: type, V: type).insert(self: ^Map(K, V), key: K, val: V) -> Option(V) {
+    var cap: usize = self.slots.len();
+    if cap == 0 || (self.count + 1) * 4 >= cap * 3 {
+        const next_cap: usize = if cap == 0 { 8 } else { cap * 2 };
+        map_rehash(^(*self), next_cap);
+        cap = self.slots.len();
+    }
+    const h: u64 = hash_key(&key, self.k0, self.k1);
+    var idx: usize = (h as usize) % cap;
+    var probed: usize = 0;
+    var first_del: Option(usize) = None;
+    while probed < cap {
+        const ent: ^Entry(K, V) = self.slots.get_mut(idx);
+        match ent.state {
+            SlotState.Empty => {
+                const target_idx: usize = match first_del {
+                    Some(di) => di,
+                    None => idx,
+                };
+                const dst: ^Entry(K, V) = self.slots.get_mut(target_idx);
+                dst.state = SlotState.Occupied;
+                dst.key = Some(key);
+                dst.val = Some(val);
+                self.count = self.count + 1;
+                return None;
+            }
+            SlotState.Occupied => {
+                var same: bool = false;
+                match &ent.key {
+                    Some(ek) => { same = PartialEq.equals(ek, &key); }
+                    None => { }
+                }
+                if same {
+                    return replace(^ent.val, Some(val));
                 }
             }
-            idx = (idx + 1) % cap;
-            probed = probed + 1;
+            SlotState.Deleted => {
+                match first_del {
+                    None => { first_del = Some(idx); }
+                    Some(_) => { }
+                }
+            }
+        }
+        idx = (idx + 1) % cap;
+        probed = probed + 1;
+    }
+    match first_del {
+        Some(di) => {
+            const dst: ^Entry(K, V) = self.slots.get_mut(di);
+            dst.state = SlotState.Occupied;
+            dst.key = Some(key);
+            dst.val = Some(val);
+            self.count = self.count + 1;
+            return None;
+        }
+        None => {
+            map_rehash(^(*self), cap * 2);
+            return self.insert(key, val);
         }
     }
-    self.slots.push(Entry { state: SlotState.Occupied, key: key, val: val });
-    self.count = self.count + 1;
-    return None;
 }
 
 pub fn Map(K: type, V: type).remove(self: ^Map(K, V), key: &K) -> bool {
@@ -163,8 +247,15 @@ pub fn Map(K: type, V: type).remove(self: ^Map(K, V), key: &K) -> bool {
         match ent.state {
             SlotState.Empty => { return false; }
             SlotState.Occupied => {
-                if PartialEq.equals(&ent.key, key) {
+                var same: bool = false;
+                match &ent.key {
+                    Some(ek) => { same = PartialEq.equals(ek, key); }
+                    None => { }
+                }
+                if same {
                     ent.state = SlotState.Deleted;
+                    const _ = take(^ent.key);
+                    const _ = take(^ent.val);
                     self.count = self.count - 1;
                     return true;
                 }
@@ -248,13 +339,25 @@ pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K) whe
     return SetIter { m: self, idx: 0, cap: self.inner.slots.len() };
 }
 
+fn entry_kv(a: lifetime, K: type, V: type, ent: ref(a, Entry(K, V))) -> Option((ref(a, K), ref(a, V))) {
+    match &ent.key {
+        Some(ek) => {
+            match &ent.val {
+                Some(ev) => { return Some((ek, ev)); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
 pub fn MapIter(a: lifetime, K: type, V: type).next(self: ^MapIter(a, K, V)) -> Option((ref(a, K), ref(a, V))) {
     while self.idx < self.cap {
         const i: usize = self.idx;
         self.idx = self.idx + 1;
         const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
-            return Some((&ent.key, &ent.val));
+            return entry_kv(ent);
         }
     }
     return None;
@@ -266,7 +369,10 @@ pub fn MapKeys(a: lifetime, K: type, V: type).next(self: ^MapKeys(a, K, V)) -> O
         self.idx = self.idx + 1;
         const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
-            return Some(&ent.key);
+            match &ent.key {
+                Some(ek) => { return Some(ek); }
+                None => { }
+            }
         }
     }
     return None;
@@ -278,7 +384,10 @@ pub fn MapValues(a: lifetime, K: type, V: type).next(self: ^MapValues(a, K, V)) 
         self.idx = self.idx + 1;
         const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
-            return Some(&ent.val);
+            match &ent.val {
+                Some(ev) => { return Some(ev); }
+                None => { }
+            }
         }
     }
     return None;
@@ -290,7 +399,10 @@ pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a,
         self.idx = self.idx + 1;
         const ent: ref(a, Entry(K, u8)) = self.m.inner.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
-            return Some(&ent.key);
+            match &ent.key {
+                Some(ek) => { return Some(ek); }
+                None => { }
+            }
         }
     }
     return None;

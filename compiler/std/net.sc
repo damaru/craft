@@ -535,6 +535,7 @@ pub fn IpAddr.is_multicast(self: &IpAddr) -> bool {
 extern "C" {
     fn sc_net_shutdown(h: isize, how: c_int) -> c_int;
     fn sc_net_setopt(h: isize, opt: c_int, v: u64) -> c_int;
+    fn sc_net_connect_udp(h: isize, a: ptr const SockAddr) -> c_int;
 }
 
 pub fn TcpStream.shutdown(self: &TcpStream, how: Shutdown) -> Result(void, rw.IoErr) {
@@ -562,7 +563,11 @@ pub fn TcpStream.set_write_timeout(self: &TcpStream, timeout_ms: Option(u64)) ->
 }
 
 pub fn TcpStream.set_nodelay(self: &TcpStream, v: bool) -> Result(void, rw.IoErr) {
-    const _ = v;
+    const flag: u64 = if v { 1 } else { 0 };
+    unsafe {
+        const rc: c_int = sc_net_setopt(self.fd, 1, flag);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
     return Ok();
 }
 
@@ -572,11 +577,40 @@ pub fn UdpSocket.set_read_timeout(self: &UdpSocket, timeout_ms: Option(u64)) -> 
 }
 
 pub fn UdpSocket.set_broadcast(self: &UdpSocket, v: bool) -> Result(void, rw.IoErr) {
-    const _ = v;
+    const flag: u64 = if v { 1 } else { 0 };
+    unsafe {
+        const rc: c_int = sc_net_setopt(self.fd, 2, flag);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
     return Ok();
 }
 
 pub fn UdpSocket.connect(self: &UdpSocket, addr: SocketAddr) -> Result(void, rw.IoErr) {
-    const _ = addr;
+    var raw: SockAddr;
+    raw.port = addr.port;
+    raw.scope_id = 0;
+    match addr.ip {
+        IpAddr.V4(v4) => {
+            raw.family = 4;
+            raw.addr[0] = v4.a;
+            raw.addr[1] = v4.b;
+            raw.addr[2] = v4.c;
+            raw.addr[3] = v4.d;
+        }
+        IpAddr.V6(v6) => {
+            raw.family = 6;
+            var i: usize = 0;
+            while i < 8 {
+                const seg: u16 = v6.segs[i];
+                raw.addr[i * 2] = (seg >> 8) as u8;
+                raw.addr[i * 2 + 1] = (seg & 255) as u8;
+                i = i + 1;
+            }
+        }
+    }
+    unsafe {
+        const rc: c_int = sc_net_connect_udp(self.fd, &raw as ptr const SockAddr);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
     return Ok();
 }

@@ -77,7 +77,10 @@ pub fn Duration.checked_add(self: &Duration, other: &Duration) -> Option(Duratio
         ns = ns - NANOS_PER_SEC;
         carry = 1;
     }
-    return Some(Duration { secs: self.secs + other.secs + carry, nanos: ns as u32 });
+    if other.secs > u64.max_value() - carry { return None; }
+    const rhs: u64 = other.secs + carry;
+    if self.secs > u64.max_value() - rhs { return None; }
+    return Some(Duration { secs: self.secs + rhs, nanos: ns as u32 });
 }
 
 pub fn dur_eq(a: &Duration, b: &Duration) -> bool {
@@ -276,12 +279,43 @@ pub fn Duration.sat_sub(self: &Duration, other: &Duration) -> Duration {
 }
 
 pub fn Duration.checked_mul(self: &Duration, n: u64) -> Option(Duration) {
-    return Some(Duration { secs: self.secs * n, nanos: self.nanos });
+    if n == 0 { return Some(ZERO); }
+    if self.secs > u64.max_value() / n { return None; }
+    const base_secs: u64 = self.secs * n;
+    // Split n = q * 1e9 + r so (nanos * r) never overflows u64 (nanos < 1e9, r < 1e9).
+    const q: u64 = n / NANOS_PER_SEC;
+    const r: u64 = n % NANOS_PER_SEC;
+    const ns_q_secs: u64 = (self.nanos as u64) * q;
+    const ns_r: u64 = (self.nanos as u64) * r;
+    const carry: u64 = ns_r / NANOS_PER_SEC;
+    const rem_ns: u32 = (ns_r % NANOS_PER_SEC) as u32;
+    if ns_q_secs > u64.max_value() - carry { return None; }
+    const add_secs: u64 = ns_q_secs + carry;
+    if base_secs > u64.max_value() - add_secs { return None; }
+    return Some(Duration { secs: base_secs + add_secs, nanos: rem_ns });
 }
 
 pub fn Duration.checked_div(self: &Duration, n: u64) -> Option(Duration) {
     if n == 0 { return None; }
-    return Some(Duration { secs: self.secs / n, nanos: self.nanos });
+    const q_secs: u64 = self.secs / n;
+    const r_secs: u64 = self.secs % n;
+    // Compute (r_secs * 1e9 + self.nanos) / n without u64 overflow:
+    // if r_secs <= u64.max / 1e9, direct; otherwise scale by (1e9 / n) + remainder.
+    var ns: u64 = 0;
+    if r_secs <= u64.max_value() / NANOS_PER_SEC {
+        const hi: u64 = r_secs * NANOS_PER_SEC;
+        if hi <= u64.max_value() - (self.nanos as u64) {
+            ns = (hi + (self.nanos as u64)) / n;
+        } else {
+            ns = hi / n + (self.nanos as u64) / n;
+        }
+    } else {
+        // r_secs < n and r_secs > 1.84e10, so n > 1.84e10 > 1e9.
+        const step: u64 = n / NANOS_PER_SEC;
+        ns = r_secs / step;
+        if ns >= NANOS_PER_SEC { ns = NANOS_PER_SEC - 1; }
+    }
+    return Some(Duration { secs: q_secs, nanos: ns as u32 });
 }
 
 pub fn SystemTime.from_unix(secs: i64, nanos: u32) -> Result(SystemTime, TimeErr) {
@@ -300,44 +334,123 @@ pub fn SystemTime.unix_ms(self: SystemTime) -> i64 {
 }
 
 pub fn SystemTime.checked_add(self: SystemTime, d: Duration) -> Option(SystemTime) {
-    return Some(SystemTime { secs: self.secs, nanos: self.nanos });
+    var ns: u64 = (self.nanos as u64) + (d.nanos as u64);
+    var carry: u64 = 0;
+    if ns >= NANOS_PER_SEC {
+        ns = ns - NANOS_PER_SEC;
+        carry = 1;
+    }
+    if d.secs > (i64.max_value() as u64) - carry { return None; }
+    const add_s: i64 = (d.secs + carry) as i64;
+    if self.secs > i64.max_value() - add_s { return None; }
+    return Some(SystemTime { secs: self.secs + add_s, nanos: ns as u32 });
 }
 
 pub fn SystemTime.checked_sub(self: SystemTime, d: Duration) -> Option(SystemTime) {
-    return Some(SystemTime { secs: self.secs, nanos: self.nanos });
+    var ns: i64 = (self.nanos as i64) - (d.nanos as i64);
+    var borrow: u64 = 0;
+    if ns < 0 {
+        ns = ns + (NANOS_PER_SEC as i64);
+        borrow = 1;
+    }
+    if d.secs > (i64.max_value() as u64) - borrow { return None; }
+    const sub_s: i64 = (d.secs + borrow) as i64;
+    if self.secs < i64.min_value() + sub_s { return None; }
+    return Some(SystemTime { secs: self.secs - sub_s, nanos: ns as u32 });
 }
 
 pub fn Instant.checked_duration_since(self: Instant, earlier: Instant) -> Option(Duration) {
-    if self.ns <= earlier.ns { return Some(Duration.from_nanos(0)); }
+    if self.ns < earlier.ns { return None; }
     return Some(Duration.from_nanos(self.ns - earlier.ns));
 }
 
 pub fn Instant.checked_add(self: Instant, d: Duration) -> Option(Instant) {
-    return Some(self);
+    if d.secs > u64.max_value() / NANOS_PER_SEC { return None; }
+    const s_ns: u64 = d.secs * NANOS_PER_SEC;
+    if s_ns > u64.max_value() - (d.nanos as u64) { return None; }
+    const add_ns: u64 = s_ns + (d.nanos as u64);
+    if self.ns > u64.max_value() - add_ns { return None; }
+    return Some(Instant { ns: self.ns + add_ns });
 }
 
 pub fn Instant.checked_sub(self: Instant, d: Duration) -> Option(Instant) {
-    return Some(self);
+    if d.secs > u64.max_value() / NANOS_PER_SEC { return None; }
+    const s_ns: u64 = d.secs * NANOS_PER_SEC;
+    if s_ns > u64.max_value() - (d.nanos as u64) { return None; }
+    const sub_ns: u64 = s_ns + (d.nanos as u64);
+    if self.ns < sub_ns { return None; }
+    return Some(Instant { ns: self.ns - sub_ns });
+}
+
+fn is_leap_year(y: i32) -> bool {
+    return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+}
+
+fn days_in_month(y: i32, m: u8) -> u8 {
+    if m == 2 { return if is_leap_year(y) { 29 } else { 28 }; }
+    if m == 4 || m == 6 || m == 9 || m == 11 { return 30; }
+    return 31;
+}
+
+fn days_from_civil(y0: i32, m: u8, d: u8) -> i64 {
+    var y: i64 = y0 as i64;
+    if m <= 2 { y = y - 1; }
+    const era: i64 = if y >= 0 { y / 400 } else { (y - 399) / 400 };
+    const yoe: i64 = y - era * 400;
+    const mp: i64 = if m > 2 { (m as i64) - 3 } else { (m as i64) + 9 };
+    const doy: i64 = (153 * mp + 2) / 5 + (d as i64) - 1;
+    const doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
 }
 
 pub fn DateTime.validate(self: &DateTime) -> Result(void, TimeErr) {
     if self.month < 1 || self.month > 12 { return Err(TimeErr { msg: "invalid calendar date" }); }
+    const dim: u8 = days_in_month(self.year, self.month);
+    if self.day < 1 || self.day > dim { return Err(TimeErr { msg: "invalid calendar date" }); }
+    if self.hour > 23 || self.minute > 59 || self.second > 60 {
+        return Err(TimeErr { msg: "invalid calendar time" });
+    }
+    if self.nanos >= 1000000000 { return Err(TimeErr { msg: "invalid nanoseconds" }); }
+    if self.offset_min < -1439 || self.offset_min > 1439 {
+        return Err(TimeErr { msg: "invalid timezone offset" });
+    }
     return Ok();
 }
 
 pub fn DateTime.weekday(self: &DateTime) -> u8 {
-    return 0;
+    // 1970-01-01 was Thursday (4); Sunday = 0 .. Saturday = 6.
+    const days: i64 = days_from_civil(self.year, self.month, self.day);
+    var w: i64 = (days + 4) % 7;
+    if w < 0 { w = w + 7; }
+    return w as u8;
 }
 
 pub fn DateTime.day_of_year(self: &DateTime) -> u16 {
-    return 1;
+    var doy: u16 = 0;
+    var m: u8 = 1;
+    while m < self.month {
+        doy = doy + (days_in_month(self.year, m) as u16);
+        m = m + 1;
+    }
+    return doy + (self.day as u16);
 }
 
 pub fn DateTime.to_system_time(self: &DateTime) -> Result(SystemTime, TimeErr) {
-    return Ok(SystemTime { secs: 0, nanos: 0 });
+    match self.validate() {
+        Err(e) => { return Err(e); }
+        Ok(_) => { }
+    }
+    const days: i64 = days_from_civil(self.year, self.month, self.day);
+    const local_secs: i64 = days * 86400 + (self.hour as i64) * 3600
+                          + (self.minute as i64) * 60 + (self.second as i64);
+    const utc_secs: i64 = local_secs - (self.offset_min as i64) * 60;
+    return Ok(SystemTime { secs: utc_secs, nanos: self.nanos });
 }
 
 pub fn DateTime.with_offset(self: &DateTime, offset_min: i16) -> Result(DateTime, TimeErr) {
+    if offset_min < -1439 || offset_min > 1439 {
+        return Err(TimeErr { msg: "invalid timezone offset" });
+    }
     var d: DateTime = *self;
     d.offset_min = offset_min;
     return Ok(d);

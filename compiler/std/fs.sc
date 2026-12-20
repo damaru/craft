@@ -166,8 +166,8 @@ pub fn Permissions.readonly(self: Permissions) -> bool {
 }
 
 pub fn Permissions.set_readonly(self: ^Permissions, v: bool) {
-    if v { self.mode = self.mode & 438; }
-    else { self.mode = self.mode | 384; }
+    if v { self.mode = self.mode & (~(146 as u32)); }
+    else { self.mode = self.mode | 128; }
 }
 
 pub struct Metadata {
@@ -262,7 +262,13 @@ pub fn File.seek(self: ^File, pos: SeekFrom) -> Result(u64, rw.IoErr) {
     var whence: c_int = 0;
     var off: i64 = 0;
     match pos {
-        SeekFrom.Start(u)   => { whence = 0; off = u as i64; }
+        SeekFrom.Start(u)   => {
+            if u > 9223372036854775807 {
+                return Err(rw.IoErr { kind: rw.IoErrKind.InvalidInput, os: 0 });
+            }
+            whence = 0;
+            off = u as i64;
+        }
         SeekFrom.Current(i) => { whence = 1; off = i; }
         SeekFrom.End(i)     => { whence = 2; off = i; }
     }

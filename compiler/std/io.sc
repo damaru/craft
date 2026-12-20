@@ -133,6 +133,7 @@ pub fn BufReader(R: type).new(r: R) -> BufReader(R) where rw.Reader(R) {
 }
 
 pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize, rw.IoErr) where rw.Reader(R) {
+    if dst.len == 0 { return Ok(0); }
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
@@ -174,12 +175,48 @@ pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) w
     var off: usize = 0;
     while off < self.len_v {
         match rw.Writer.write(^(*self).inner, self.buf[off..self.len_v]) {
-            Err(e) => { return Err(e); }
-            Ok(n) => { off = off + n; }
+            Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
+                if off > 0 {
+                    const rem: usize = self.len_v - off;
+                    var i: usize = 0;
+                    while i < rem {
+                        self.buf[i] = self.buf[off + i];
+                        i = i + 1;
+                    }
+                    self.len_v = rem;
+                }
+                return Err(e);
+            }
+            Ok(n) => {
+                if n == 0 {
+                    if off > 0 {
+                        const rem: usize = self.len_v - off;
+                        var i: usize = 0;
+                        while i < rem {
+                            self.buf[i] = self.buf[off + i];
+                            i = i + 1;
+                        }
+                        self.len_v = rem;
+                    }
+                    return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+                }
+                off = off + n;
+            }
         }
     }
     self.len_v = 0;
     return rw.Writer.flush(^(*self).inner);
+}
+
+pub fn buf_writer_drop(W: type, self: ^BufWriter(W)) -> void where rw.Writer(W) {
+    if self.len_v > 0 {
+        const _ = self.flush();
+    }
+}
+
+satisfy(W: type) Drop(BufWriter(W)) where rw.Writer(W) {
+    const drop = buf_writer_drop;
 }
 
 pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize, rw.IoErr) where rw.Writer(W) {
@@ -253,9 +290,16 @@ pub fn write_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
                 return Err(rw.IoErr.from_status(rc, 0));
             }
         }
+        if n == 0 {
+            unsafe { const _ = sc_fs_close(fd); }
+            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+        }
         off = off + n;
     }
-    unsafe { const _ = sc_fs_close(fd); }
+    unsafe {
+        const crc: c_int = sc_fs_close(fd);
+        if crc != 0 { return Err(rw.IoErr.from_status(crc, 0)); }
+    }
     return Ok();
 }
 
@@ -276,9 +320,16 @@ pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
                 return Err(rw.IoErr.from_status(rc, 0));
             }
         }
+        if n == 0 {
+            unsafe { const _ = sc_fs_close(fd); }
+            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+        }
         off = off + n;
     }
-    unsafe { const _ = sc_fs_close(fd); }
+    unsafe {
+        const crc: c_int = sc_fs_close(fd);
+        if crc != 0 { return Err(rw.IoErr.from_status(crc, 0)); }
+    }
     return Ok();
 }
 
@@ -286,24 +337,32 @@ pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
 
 pub fn println(s: str) -> void {
     var out: Stdout = stdout();
+    unsafe { sc_stdio_lock(); }
     const _ = rw.write_str(^out, s);
     const _ = rw.write_str(^out, "\n");
+    unsafe { sc_stdio_unlock(); }
 }
 
 pub fn eprintln(s: str) -> void {
     var err: Stderr = stderr();
+    unsafe { sc_stdio_lock(); }
     const _ = rw.write_str(^err, s);
     const _ = rw.write_str(^err, "\n");
+    unsafe { sc_stdio_unlock(); }
 }
 
 pub fn print(s: str) -> void {
     var out: Stdout = stdout();
+    unsafe { sc_stdio_lock(); }
     const _ = rw.write_str(^out, s);
+    unsafe { sc_stdio_unlock(); }
 }
 
 pub fn eprint(s: str) -> void {
     var err: Stderr = stderr();
+    unsafe { sc_stdio_lock(); }
     const _ = rw.write_str(^err, s);
+    unsafe { sc_stdio_unlock(); }
 }
 
 // ---- P2 surface: flush, read_to_end, Printer, Lines, try_print* ----
@@ -323,7 +382,10 @@ pub fn read_to_end(R: type, r: mut(R), out: mut(vec.Vec(u8))) -> Result(usize, r
                 out.extend_from_slice(buf[0..n]);
                 total = total + n;
             }
-            Err(e) => { return Err(e); }
+            Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
+                return Err(e);
+            }
         }
     }
 }
@@ -482,6 +544,7 @@ pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(tex
                 out.push_byte(b);
             }
             Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
                 self.done = true;
                 return Some(Err(e));
             }

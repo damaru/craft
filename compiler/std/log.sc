@@ -197,7 +197,14 @@ fn append_escaped(out: ^text.String, s: str, json: bool) {
         } else if b == 9 {
             if json { out.push_str("\\t"); } else { out.push_byte(9); }
         } else if b < 32 {
-            out.push_byte(63);
+            if json {
+                const hex: str = "0123456789abcdef";
+                out.push_str("\\u00");
+                out.push_byte(hex[(b >> 4) as usize]);
+                out.push_byte(hex[(b & 15) as usize]);
+            } else {
+                out.push_byte(63);
+            }
         } else {
             out.push_byte(b);
         }
@@ -205,11 +212,20 @@ fn append_escaped(out: ^text.String, s: str, json: bool) {
     }
 }
 
+fn append_nanos9(out: ^text.String, nanos: u32) {
+    var d: u32 = 100000000;
+    var v: u32 = nanos;
+    while d > 0 {
+        out.push_byte(((v / d) % 10 + 48) as u8);
+        d = d / 10;
+    }
+}
+
 fn append_field(a: lifetime, out: ^text.String, f: &Field(a), json: bool) {
     if json {
         out.push_byte(34);
         append_escaped(out, f.key, true);
-        out.push_str("\\\":");
+        out.push_str("\":");
     } else {
         out.push_str(f.key);
         out.push_byte(61);
@@ -234,7 +250,7 @@ fn append_field(a: lifetime, out: ^text.String, f: &Field(a), json: bool) {
 pub fn format_text(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     append_i64(out, r.time.secs);
     out.push_byte(46);
-    append_u64(out, r.time.nanos as u64);
+    append_nanos9(out, r.time.nanos);
     out.push_byte(32);
     out.push_str(r.level.as_str());
     out.push_byte(32);
@@ -265,7 +281,7 @@ pub fn format_json(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     out.push_str("{\"ts\":\"");
     append_i64(out, r.time.secs);
     out.push_byte(46);
-    append_u64(out, r.time.nanos as u64);
+    append_nanos9(out, r.time.nanos);
     out.push_str("\",\"level\":\"");
     out.push_str(r.level.name());
     out.push_str("\",\"target\":\"");
@@ -276,9 +292,6 @@ pub fn format_json(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     var i: usize = 0;
     while i < r.fields.len {
         if i > 0 { out.push_byte(44); }
-        out.push_byte(34);
-        append_escaped(out, r.fields[i].key, true);
-        out.push_str("\":");
         append_field(out, &r.fields[i], true);
         i = i + 1;
     }
@@ -293,7 +306,7 @@ pub fn format_json(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
         }
         None => { }
     }
-    out.push_str("}\\n");
+    out.push_str("}\n");
 }
 
 // ---- Filter ----

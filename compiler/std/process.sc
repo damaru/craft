@@ -81,7 +81,7 @@ pub struct ChildStdin {
 pub fn ChildStdin.write(self: ^ChildStdin, data: []u8) -> Result(usize, rw.IoErr) {
     var n: usize = 0;
     unsafe {
-        const rc: c_int = sc_fs_write(self.fd, raw_ptr(data), data.len, ^n as ptr usize, 0);
+        const rc: c_int = sc_fs_write(self.fd, raw_ptr(data), data.len, ^n as ptr usize, 1);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -113,7 +113,7 @@ pub fn ChildStdout.read(self: ^ChildStdout, buf: ^[]u8) -> Result(usize, rw.IoEr
     var n: usize = 0;
     const cap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_fs_read(self.fd, raw_ptr(buf), cap, ^n as ptr usize, 0);
+        const rc: c_int = sc_fs_read(self.fd, raw_ptr(buf), cap, ^n as ptr usize, 1);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -137,7 +137,7 @@ pub fn ChildStderr.read(self: ^ChildStderr, buf: ^[]u8) -> Result(usize, rw.IoEr
     var n: usize = 0;
     const cap: usize = buf.len;
     unsafe {
-        const rc: c_int = sc_fs_read(self.fd, raw_ptr(buf), cap, ^n as ptr usize, 0);
+        const rc: c_int = sc_fs_read(self.fd, raw_ptr(buf), cap, ^n as ptr usize, 1);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
@@ -166,29 +166,36 @@ pub struct Child {
     pub stderr: Option(ChildStderr),
 }
 
+fn make_exit_status(raw: i32, signaled: i32) -> ExitStatus {
+    if signaled != 0 {
+        return ExitStatus { code: 0, signal: raw };
+    }
+    return ExitStatus { code: raw, signal: 0 };
+}
+
 pub fn Child.wait(self: ^Child) -> Result(ExitStatus, rw.IoErr) {
-    var code: i32 = 0;
-    var sig: i32 = 0;
+    var raw: i32 = 0;
+    var signaled: i32 = 0;
     unsafe {
-        const rc: c_int = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, 0, 0, 1, ^code as ptr i32, ^sig as ptr i32);
+        const rc: c_int = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, 0, 0, 1, ^raw as ptr i32, ^signaled as ptr i32);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     self.has_child = false;
-    return Ok(ExitStatus { code: code, signal: sig });
+    return Ok(make_exit_status(raw, signaled));
 }
 
 pub fn Child.try_wait(self: ^Child) -> Result(Option(ExitStatus), rw.IoErr) {
     var done: c_int = 0;
-    var code: i32 = 0;
-    var sig: i32 = 0;
+    var raw: i32 = 0;
+    var signaled: i32 = 0;
     unsafe {
         const rc: c_int = sc_proc_try_wait((&self.child_buf as ptr const [8]u64) as ptr void, ^done as ptr c_int,
-                                           ^code as ptr i32, ^sig as ptr i32);
+                                           ^raw as ptr i32, ^signaled as ptr i32);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     if done == 0 { return Ok(None); }
     self.has_child = false;
-    return Ok(Some(ExitStatus { code: code, signal: sig }));
+    return Ok(Some(make_exit_status(raw, signaled)));
 }
 
 pub fn Child.id(self: &Child) -> u32 {
@@ -196,15 +203,15 @@ pub fn Child.id(self: &Child) -> u32 {
 }
 
 pub fn Child.wait_timeout(self: ^Child, timeout_ms: u64) -> Result(Option(ExitStatus), rw.IoErr) {
-    var code: i32 = 0;
-    var sig: i32 = 0;
+    var raw: i32 = 0;
+    var signaled: i32 = 0;
     unsafe {
-        const rc: c_int = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, timeout_ms, 1, 1, ^code as ptr i32, ^sig as ptr i32);
+        const rc: c_int = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, timeout_ms, 1, 1, ^raw as ptr i32, ^signaled as ptr i32);
         if rc == -10 { return Ok(None); }
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     self.has_child = false;
-    return Ok(Some(ExitStatus { code: code, signal: sig }));
+    return Ok(Some(make_exit_status(raw, signaled)));
 }
 
 pub fn Child.terminate(self: ^Child) -> Result(void, rw.IoErr) {
@@ -219,13 +226,13 @@ pub fn Child.kill_and_wait(self: ^Child) -> ExitStatus {
     unsafe {
         const _ = sc_proc_kill((&self.child_buf as ptr const [8]u64) as ptr void, 1);
     }
-    var code: i32 = 0;
-    var sig: i32 = 0;
+    var raw: i32 = 0;
+    var signaled: i32 = 0;
     unsafe {
-        const _ = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, 0, 0, 0, ^code as ptr i32, ^sig as ptr i32);
+        const _ = sc_proc_wait((&self.child_buf as ptr const [8]u64) as ptr void, 0, 0, 0, ^raw as ptr i32, ^signaled as ptr i32);
     }
     self.has_child = false;
-    return ExitStatus { code: code, signal: sig };
+    return make_exit_status(raw, signaled);
 }
 
 pub fn Child.wait_output(self: Child) -> Result(Output, rw.IoErr) {
@@ -247,7 +254,7 @@ pub fn Child.wait_output(self: Child) -> Result(Output, rw.IoErr) {
                 var n: usize = 0;
                 const cap: usize = 4096;
                 unsafe {
-                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 0);
+                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 1);
                     if rc != 0 { break; }
                 }
                 if n == 0 { break; }
@@ -269,7 +276,7 @@ pub fn Child.wait_output(self: Child) -> Result(Output, rw.IoErr) {
                 var n: usize = 0;
                 const cap: usize = 4096;
                 unsafe {
-                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 0);
+                    const rc: c_int = sc_fs_read(ssv.fd, ^buf[0] as ptr u8, cap, ^n as ptr usize, 1);
                     if rc != 0 { break; }
                 }
                 if n == 0 { break; }
