@@ -20,8 +20,8 @@ const Node *p_splice(Parser *p) {
     return n;
 }
 
-const Node *p_toktree(Parser *p) {
-    const Token *t = p_expect(p, P_LBRACE);
+const Node *p_toktree_delim(Parser *p, Punct open_p) {
+    const Token *t = p_expect(p, open_p);
     uint32_t close = p->close ? p->close[p->i - 1] : UINT32_MAX;
     Node *n;
 
@@ -40,6 +40,10 @@ const Node *p_toktree(Parser *p) {
         p->i = close + 1;
     }
     return n;
+}
+
+const Node *p_toktree(Parser *p) {
+    return p_toktree_delim(p, P_LBRACE);
 }
 
 const Node *p_quote(Parser *p) {

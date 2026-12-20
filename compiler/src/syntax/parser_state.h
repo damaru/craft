@@ -81,7 +81,8 @@ bool p_import_ahead(Parser *p);
 /* -- parse_ct.c -- */
 const Node *p_when(Parser *p, ParseCat cat);       /* at `when`; expression position requires else (E114) */
 const Node *p_quote(Parser *p);                    /* at `quote` */
-const Node *p_toktree(Parser *p);                  /* at `{`: balanced token tree, E104; consumes the braces */
+const Node *p_toktree(Parser *p);
+const Node *p_toktree_delim(Parser *p, Punct open_p);                  /* at `{`: balanced token tree, E104; consumes the braces */
 const Node *p_splice(Parser *p);                   /* at TK_SPLICE: E103 unless p->splices */
 
 /* -- parse_type.c, parse_targ.c -- */

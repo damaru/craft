@@ -99,6 +99,27 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
+        if (t->kind == TK_PUNCT && t->id == P_BANG &&
+            (e->kind == NK_IDENT || e->kind == NK_PATH || e->kind == NK_DOT)) {
+            const Token *t2 = p_peekn(p, 1);
+            if (t2->kind == TK_PUNCT &&
+                (t2->id == P_LPAREN || t2->id == P_LBRACE || t2->id == P_LBRACK)) {
+                Node *q, *call;
+                const Node **arg;
+
+                p_take(p);
+                q = p_node(p, NK_QUOTE, t);
+                q->a = p_toktree_delim(p, (Punct)t2->id);
+                (void)p_end(p, q);
+                call = p_node(p, NK_CALL, t);
+                call->a = e;
+                arg = arena_alloc(ast_arena(p->ast), sizeof *arg);
+                arg[0] = q;
+                call->list = (NodeList){ arg, 1 };
+                e = p_end(p, call);
+                continue;
+            }
+        }
         if (t->kind == TK_PUNCT && t->id == P_QUESTION) {
             Node *n;
 

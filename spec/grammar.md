@@ -358,6 +358,7 @@ prefix_level   = ( "-" | "!" | "~" | "&" | "^" | "*" ) prefix_level
                | postfix_level ;                                   (* level 2, Q134 *)
 postfix_level  = primary { postfix_op } ;                          (* level 1 *)
 postfix_op     = "(" [ arg_list ] ")"            (* call *)
+               | "!" ( "(" { token } ")" | "{" { token } "}" | "[" { token } "]" )  (* token-tree macro call sugar: desugars to callee(quote { ... }) with balanced delimiters and $ splices, ISS-659 *)
                | "[" expr "]"                    (* index *)
                | "[" range "]"                   (* range index a[lo..hi], a shared slice, §4.3, Q106, Q134 *)
                | "." ident                       (* field or method *)
