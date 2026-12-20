@@ -5,7 +5,7 @@
 // switch is written return match ... since a bare match is not a tail
 // expression; the C label "foo" sits before a case, here before a match
 var x: i32 = 0;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     match x { 0 => { } default => { } }
     match x {
         0 => {
@@ -34,4 +34,4 @@ foo:
         1 => { 1 }
         default => { 1 }
     };
-}
+} }

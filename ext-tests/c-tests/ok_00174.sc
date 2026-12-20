@@ -26,7 +26,7 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
     fn sin(x: f64) -> f64;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: f32 = 12.34 + 56.78;
     var two: i32 = 2;
     var r1: c_int = printf("%f\n", a as f64);
@@ -55,4 +55,4 @@ fn main() -> i32 {
     var r15: c_int = printf("%f\n", a as f64);
     var r16: c_int = printf("%f\n", sin(two as f64));
     return 0;
-}
+} }

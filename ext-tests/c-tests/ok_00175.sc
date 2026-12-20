@@ -23,16 +23,16 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn charfunc(a: c_char) -> void {
+fn charfunc(a: c_char) -> void { unsafe {
     var r: c_int = printf("char: %c\n", a as i32);
-}
-fn intfunc(a: i32) -> void {
+} }
+fn intfunc(a: i32) -> void { unsafe {
     var r: c_int = printf("int: %d\n", a);
-}
-fn floatfunc(a: f32) -> void {
+} }
+fn floatfunc(a: f32) -> void { unsafe {
     var r: c_int = printf("float: %f\n", a as f64);
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     charfunc('a' as c_char);
     charfunc(98);
     var f99: f32 = 99.0;
@@ -57,4 +57,4 @@ fn main() -> i32 {
     var g: f32 = n97 as f32;
     var r3: c_int = printf("%f %f\n", f as f64, g as f64);
     return 0;
-}
+} }

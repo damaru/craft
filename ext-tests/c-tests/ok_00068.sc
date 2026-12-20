@@ -3,6 +3,6 @@
 // review: ok
 // c-note: #elif 1 keeps int x = 0
 var x: i32 = 0;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     return x;
-}
+} }

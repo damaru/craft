@@ -4,6 +4,6 @@
 // c-note: neither FOO nor BAR is defined, so the third branch (int c) is
 // the one kept
 var c: i32 = 0;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     return c;
-}
+} }

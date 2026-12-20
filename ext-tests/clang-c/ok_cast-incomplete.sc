@@ -22,7 +22,7 @@ var a: Ys = Ys { dummy: 1 };
 
 var b: Zu = Zu { dummy: 2 };
 
-fn foo() -> void {
+fn foo() -> void { unsafe {
     var v1: Xe = Xe.xa;
     var v2: Ys = Ys { dummy: 0 };
     var v3: Zu = Zu { dummy: 0 };
@@ -35,7 +35,7 @@ fn foo() -> void {
     var v4: Zu = Zu { dummy: 1 };
     var sink: i32 = (v1 as i32) + v2.dummy + v3.dummy + v4.dummy;
     sink = sink;
-}
+} }
 
 fn main() -> i32 {
     foo();

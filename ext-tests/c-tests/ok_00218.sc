@@ -23,7 +23,7 @@ union tree_node { common: tree_common }
 fn blah() -> i32 {
     return 0;
 }
-fn convert_like_real(convs: ptr tree_node) -> i32 {
+fn convert_like_real(convs: ptr tree_node) -> i32 { unsafe {
     match (*convs).common.code {
         152 => {
             return blah();
@@ -32,7 +32,7 @@ fn convert_like_real(convs: ptr tree_node) -> i32 {
     }
     var r1: c_int = printf("unsigned enum bit-fields broken\n");
     return 0;
-}
+} }
 fn main() -> i32 {
     var convs: tree_node = tree_node { };
     var code: c_uchar = cplus_tree_code.AMBIG_CONV as c_uchar;

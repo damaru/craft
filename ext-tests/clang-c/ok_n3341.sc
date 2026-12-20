@@ -35,7 +35,7 @@ union U3341 {
     f: f32,
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     var r: R3341 = R3341 { dummy: 0 };
     var s: S3341 = S3341 { inner: Anon3341 { dummy: 0 } };
@@ -46,4 +46,4 @@ fn main() -> i32 {
     if (t.dummy != 0) { bad += 1; }
     if (u.dummy != 0) { bad += 1; }
     return bad;
-}
+} }

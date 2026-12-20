@@ -84,7 +84,7 @@ fn struct_test3006() -> i32 {
     return bad;
 }
 
-fn union_test3006() -> i32 {
+fn union_test3006() -> i32 { unsafe {
     var bad: i32 = 0;
     var normal_union_int: U13006 = U13006 { a: 12 };
     var normal_union_double: U13006 = U13006 { b: 2.4 };
@@ -97,7 +97,7 @@ fn union_test3006() -> i32 {
     if (underspecified_union_redef.a != 65) { bad += 1; }
     if (underspecified_empty_union.a != 0) { bad += 1; }
     return bad;
-}
+} }
 
 fn enum_test3006() -> i32 {
     var bad: i32 = 0;

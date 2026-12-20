@@ -26,7 +26,7 @@ extern "C" {
     fn sprintf(s: ptr c_char, fmt: ptr const c_char, ...) -> c_int;
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var Buf: [100]c_char = [0, ..];
     var Count: i32 = 1;
     for (Count = 1; Count <= 20; Count += 1) {
@@ -34,4 +34,4 @@ fn main() -> i32 {
         var r2: c_int = printf("%s", raw_ptr(Buf) as ptr const c_char);
     }
     return 0;
-}
+} }

@@ -36,7 +36,7 @@ fn ok_a_scanf(desc: i32, wide: i32) -> i32 {
     return 0;
 }
 
-fn foo() -> i32 {
+fn foo() -> i32 { unsafe {
     var bad: i32 = 0;
     var sp: i32 = 1;
     var fp: i32 = 2;
@@ -49,7 +49,7 @@ fn foo() -> i32 {
     io.printf("%afoo", 1.0);
     if (ip + fp + sp != 6) { bad += 1; }
     return bad;
-}
+} }
 
 fn main() -> i32 {
     return foo();

@@ -96,7 +96,7 @@ fn ok_fn() -> i32 {
     return m - 3;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     io.puts("sysmacro");
     if (is_reserved(0) != 1) {
@@ -156,4 +156,4 @@ fn main() -> i32 {
         bad += 1;
     }
     return bad;
-}
+} }

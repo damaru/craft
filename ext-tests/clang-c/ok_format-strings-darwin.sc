@@ -34,7 +34,7 @@ fn ok_dscanf(desc: i32) -> i32 {
     return 0;
 }
 
-fn testfn() -> void {
+fn testfn() -> void { unsafe {
     var justRight: i32 = 1;
     var tooLong: c_long = 2;
     io.printf("%D", justRight);
@@ -43,9 +43,9 @@ fn testfn() -> void {
     io.printf("%U", tooLong);
     io.printf("%O", justRight);
     io.printf("%O", tooLong);
-}
+} }
 
-fn testPrintf(x: c_short, y: c_long) -> void {
+fn testPrintf(x: c_short, y: c_long) -> void { unsafe {
     io.printf("%hD", x);
     io.printf("%lD", y);
     io.printf("%hU", x);
@@ -56,7 +56,7 @@ fn testPrintf(x: c_short, y: c_long) -> void {
     io.printf("% '0.5lD", y);
     io.printf("%#0.5lO", y);
     io.printf("%'0.5lU", y);
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

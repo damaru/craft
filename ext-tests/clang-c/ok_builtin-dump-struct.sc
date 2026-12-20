@@ -36,7 +36,7 @@ struct A { dummy: i32 }
 
 union B { dummy: i32 }
 
-fn valid_uses() -> void {
+fn valid_uses() -> void { unsafe {
     var a: A = A { dummy: 0 };
     var b: B = B { dummy: 0 };
     dump_struct(0, goodglobalfunc);
@@ -48,7 +48,7 @@ fn valid_uses() -> void {
     dump_struct(0, printer3);
     dump_struct(0, printer4);
     a.dummy = b.dummy;
-}
+} }
 
 fn main() -> i32 {
     valid_uses();

@@ -16,15 +16,15 @@ extern "C" {
     fn fprintf(f: ptr FILE, fmt: ptr const c_char, ...) -> c_int;
 }
 var stdout: ptr FILE;
-fn fred(p: i32) -> i32 {
+fn fred(p: i32) -> i32 { unsafe {
     var r: c_int = printf("yo %d\n", p);
     return 42;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var f: ptr ((i32) -> i32) = (&fred) as ptr ((i32) -> i32);
     var s: str = "%d\n";
     var fprintfptr: ptr ((ptr FILE, ptr const c_char, i32) -> c_int) = (&fprintf) as ptr ((ptr FILE, ptr const c_char, i32) -> c_int);
     var v: i32 = (*f)(24);
     var r: c_int = (*fprintfptr)(stdout, raw_ptr(s) as ptr const c_char, v);
     return 0;
-}
+} }

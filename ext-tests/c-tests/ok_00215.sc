@@ -1,4 +1,5 @@
 // source: refs/c-testsuite/tests/single-exec/00215.c
+// flags: --lint unreachable_code=allow
 // tags: portable c99
 // review: ok
 // run: begin
@@ -23,7 +24,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn kb_wait_1() -> void {
+fn kb_wait_1() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -36,8 +37,8 @@ fn kb_wait_1() -> void {
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn kb_wait_2() -> void {
+} }
+fn kb_wait_2() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -50,8 +51,8 @@ fn kb_wait_2() -> void {
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn kb_wait_2_1() -> void {
+} }
+fn kb_wait_2_1() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -64,8 +65,8 @@ fn kb_wait_2_1() -> void {
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn kb_wait_2_2() -> void {
+} }
+fn kb_wait_2_2() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -78,8 +79,8 @@ label:
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn kb_wait_3() -> void {
+} }
+fn kb_wait_3() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -94,8 +95,8 @@ label:
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn kb_wait_4() -> void {
+} }
+fn kb_wait_4() -> void { unsafe {
     var timeout: c_ulong = 2;
     while (true) {
         if (true) {
@@ -116,8 +117,8 @@ fn kb_wait_4() -> void {
         timeout -= 1;
         if (timeout == 0) { break; }
     }
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var r14: c_int = printf("begin\n");
     kb_wait_1();
     kb_wait_2();
@@ -127,4 +128,4 @@ fn main() -> i32 {
     kb_wait_4();
     var r15: c_int = printf("end\n");
     return 0;
-}
+} }

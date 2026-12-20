@@ -20,10 +20,10 @@ union t4_u { a: i32, b: [5]c_char }
 struct t4_s { c: i32 }
 struct t4 { u: t4_u, s: t4_s, d: i32 }
 struct p313 { a: i32 }
-fn valid3(arg: t4) -> i32 {
+fn valid3(arg: t4) -> i32 { unsafe {
     var v: i32 = arg.u.a + arg.s.c + arg.d;
     return v;
-}
+} }
 fn valid4(arg: i32) -> i32 {
     var local_t_a: i32 = 0;
     var local_t_b: i32 = 7;

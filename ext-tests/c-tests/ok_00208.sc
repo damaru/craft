@@ -11,19 +11,19 @@ extern "C" {
 }
 struct wchar { data: ptr c_char, mem: [1]c_char }
 struct wint { data: ptr c_char, mem: [1]i32 }
-fn f1char() -> i32 {
+fn f1char() -> i32 { unsafe {
     var s: [9]c_char = [110, 111, 110, 111, 110, 111, ..];
     var data: str = "bugs";
     var q: wchar = wchar { data: raw_ptr(data) as ptr c_char };
     return (s[0] == 0) as i32;
-}
-fn f1int() -> i32 {
+} }
+fn f1int() -> i32 { unsafe {
     var s: [9]c_char = [110, 111, 110, 111, 110, 111, ..];
     var data: str = "bugs";
     var q: wint = wint { data: raw_ptr(data) as ptr c_char };
     return (s[0] == 0) as i32;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var s: [9]c_char = [110, 111, 110, 111, 110, 111, ..];
     var data: str = "bugs";
     var q: wchar = wchar { data: raw_ptr(data) as ptr c_char, mem: [99, ..] };
@@ -31,4 +31,4 @@ fn main() -> i32 {
         var r: c_int = printf("bla\n");
     }
     return (s[0] == 0) as i32;
-}
+} }

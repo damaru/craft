@@ -165,7 +165,7 @@ fn f6(a: i32, b: i32) -> i32 {
     return a + b;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     var sv: S1 = S1 { i: 1, j: 2, k: 0, l: 0, m: 3, n: 4, o: 5, p: 6, q: 7, r: 8 };
     var s2v: S2 = S2 { a: 1 };
@@ -192,4 +192,4 @@ fn main() -> i32 {
     f4();
     f5(0, 0, 0);
     return bad;
-}
+} }

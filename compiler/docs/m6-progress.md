@@ -281,22 +281,29 @@ make -C compiler test-rt
 make -C compiler test-intrin
 ```
 
-Known current expected emit results on master `5e32f28`: c50-c54, c55,
-c56, c57 (`ok_names`/`ok_foreign`/`ok_main_forms`), c59, c60, c61
-(`ok_vec_ops`), c62, c63, c64, plus M6c2 (`ok_vec_methods`, `ok_mem_ops`,
-`ok_box_free`) all **PASS** (27/0); only `ok_reqdispatch` (c58, `ISS-582`)
-remains xfail. Parallel M7/M8/M9/M10 have their own status in
-`compiler/docs/m{7,8,9,10}-progress.md`.
+Known current expected emit results on `master` (post-Wave 3): all M6c1/M6c2
+fixtures plus Wave 1–3 regression fixtures **PASS** (`tests/emit`: **36/36,
+0 xfail**; `tests/stdlib`: **9/9** incl. `ok_std_user_error_where` generic
+`where Error(T)` build & run; `tests/build/run.sh`: **23/23**; GCC & Clang
+`-std=c99 -Wall -Wextra -pedantic -Werror -O2` audit: **18/18**). Parallel
+M7/M8/M9/M10 have their own status in `compiler/docs/m{7,8,9,10}-progress.md`.
 
 ## Open issue map
 
-- **M6c1**: `ISS-582` (`ok_reqdispatch` xfail — SIR protocol-for + generic
-  sat targs); `ISS-590` (c70 GCC/Clang `-O2` review); `ISS-747` (view.h
-  include cleanup). `ISS-575..581`, `583..589` closed.
+- **M6c1**: **Complete** (`ISS-582` `ok_reqdispatch` fixed; `ISS-590` c70
+  GCC/Clang `-O2 -Werror` audit fixed & verified; `ISS-747` `view.h` include
+  cleanup done; `ISS-575..589` closed).
 - **M6c2**: **Complete** (`fe57167`; `ISS-592..619`, `ISS-748` resolved).
 - **M6d2**: **Complete** (`5e32f28`; `--force`, `@fnsum` in `.sci`,
   two-unit/restrict build test).
 - **M6e**: **Complete** (`5e32f28`; full matrix verified).
-- **Tier-3**: `ISS-708..710`; ext-tests/CB: `ISS-711..746`.
-- **Parallel milestones**: `ISS-750` (M7 remaining), `ISS-751/752` (M8),
-  `ISS-753` (M9), `ISS-754`, `ISS-756/757` (M10; `ISS-755` closed).
+- **Tier-3 & Wave 1–3 fixes**: `ISS-708..710` (restrict, setjmp auto-volatile,
+  defer cleanup ladders) **closed**; `ISS-128`, `ISS-177`, `ISS-653` (stack
+  closures), `ISS-655`, `ISS-665`, `ISS-666`, `ISS-668`, `ISS-670`, `ISS-703`,
+  `ISS-711..746` (incl. `ISS-715` `ext-tests` `c-tests`+`clang-c` unsafe
+  migration) **closed**.
+- **Remaining M6 follow-ups**: SIR `consts.c:const_static_decl` for
+  non-scalar-`CtVal` consts; `own`/`gc` heap closure lowering; Q179 integer
+  method table (`TABLE=live` in `gen_ints.sh` + `intrin_tab.c`).
+- **Parallel milestones**: see `compiler/docs/m{7,8,9,10}-progress.md` and
+  `compiler/docs/pending-items.md`.

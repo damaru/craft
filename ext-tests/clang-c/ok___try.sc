@@ -35,7 +35,7 @@ fn FilterExceptionInformation(info: EXCEPTION_INFO) -> DWORD {
     return 0;
 }
 
-fn NotFilterExpression() -> str {
+fn NotFilterExpression() -> str(static) {
     return "not a filter";
 }
 

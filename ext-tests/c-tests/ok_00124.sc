@@ -8,14 +8,14 @@
 fn f2(c: i32, b: i32) -> i32 {
     return c - b;
 }
-fn f1(a: i32, b: i32) -> ptr ((i32, i32) -> i32) {
+fn f1(a: i32, b: i32) -> ptr ((i32, i32) -> i32) { unsafe {
     if (a != b) {
         return (&f2) as ptr ((i32, i32) -> i32);
     }
     return null;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var p: ptr ((i32, i32) -> ptr ((i32, i32) -> i32)) = null;
     p = (&f1) as ptr ((i32, i32) -> ptr ((i32, i32) -> i32));
     return (*(*p)(0, 2))(2, 2);
-}
+} }

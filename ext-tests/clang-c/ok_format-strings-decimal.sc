@@ -32,7 +32,7 @@ fn ok_decimal_scanf(desc: i32) -> i32 {
     return 0;
 }
 
-fn t1(f: f32, d: f64) -> void {
+fn t1(f: f32, d: f64) -> void { unsafe {
     io.printf("%Hf", f);
     io.printf("%He", f);
     io.printf("%Hg", f);
@@ -57,20 +57,20 @@ fn t1(f: f32, d: f64) -> void {
     io.printf("%DDE", d);
     io.printf("%DDG", d);
     io.printf("%DDA", d);
-}
+} }
 
-fn t2(i: i32) -> void {
+fn t2(i: i32) -> void { unsafe {
     io.printf("%Df", i);
     io.printf("%Hf", i);
     io.printf("%DDf", i);
-}
+} }
 
-fn t3(f: f32) -> void {
+fn t3(f: f32) -> void { unsafe {
     io.printf("%Hd", f);
     io.printf("%Dd", f);
     io.printf("%DDd", f);
     io.printf("%Hs", "str");
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

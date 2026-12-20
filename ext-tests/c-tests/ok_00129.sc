@@ -11,7 +11,7 @@ struct S2_00129 { s: i32 }
 struct S1_00129 { s: i32, s1: S2_00129 }
 struct S_00129 { s: S1_00129 }
 var s2: S_00129 = S_00129 { s: S1_00129 { s: 0, s1: S2_00129 { s: 0 } } };
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     goto s;
     var s: S_00129 = S_00129 { s: S1_00129 { s: 0, s1: S2_00129 { s: 0 } } };
     {
@@ -24,4 +24,4 @@ s:
         return 0;
     }
     return 1;
-}
+} }

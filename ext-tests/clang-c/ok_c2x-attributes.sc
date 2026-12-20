@@ -188,7 +188,7 @@ fn test_asm() -> i32 {
     return 0;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     var sv: S1 = S1 { i: 1, j: 2, k: 0, l: 0, m: 3, n: 4, o: 5, p: 6, q: 7, r: 8 };
     var uv: U = U { i: 3 };
@@ -217,4 +217,4 @@ fn main() -> i32 {
     f14();
     unevaluated_string();
     return bad;
-}
+} }

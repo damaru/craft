@@ -12,11 +12,11 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (sizeof(c_short) == 2 && sizeof(i32) == 4 && sizeof(c_long) == 8 && sizeof(c_longlong) == 8 && sizeof(ptr void) == 8) {
         var r1: c_int = printf("Ok\n");
     } else {
         var r2: c_int = printf("KO __LP64__\n");
     }
     return 0;
-}
+} }

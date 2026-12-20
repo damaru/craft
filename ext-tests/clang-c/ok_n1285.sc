@@ -41,15 +41,15 @@ fn g() -> U {
 fn sink(v: i32) -> i32 {
     return v;
 }
-fn func_return() -> i32 {
+fn func_return() -> i32 { unsafe {
     var p: i32 = f().a0;
     p = f().a0;
     p = g().a0;
     var s: i32 = sink(f().a0);
     p = s;
     return f().a0;
-}
-fn ternary() -> i32 {
+} }
+fn ternary() -> i32 { unsafe {
     var lit: X = X { a0: 0, a1: 0, a2: 0, a3: 0, a4: 0 };
     var p: i32 = lit.a0;
     var ulit: U = U { a0: 0 };
@@ -64,7 +64,7 @@ fn ternary() -> i32 {
     var s2: i32 = sink(lit.a0);
     q = s2;
     return lit.a0;
-}
+} }
 fn comma_fn() -> i32 {
     var x: X = X { a0: 3, a1: 0, a2: 0, a3: 0, a4: 0 };
     var p: i32 = x.a0;

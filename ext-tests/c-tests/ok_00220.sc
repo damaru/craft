@@ -11,7 +11,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var s: [21]c_uint = [0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x24, 0x24, 0x4F60, 0x597D, 0xA2, 0xA2, 0x4E16, 0x754C, 0x20AC, 0x20AC, 0x77, 0x6F, 0x72, 0x6C, 0x64, ..];
     var p: ptr c_uint = raw_ptr(s);
     while (*p != 0) {
@@ -20,4 +20,4 @@ fn main() -> i32 {
     }
     var r2: c_int = printf("\n");
     return 0;
-}
+} }

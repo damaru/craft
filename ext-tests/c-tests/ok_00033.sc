@@ -2,11 +2,11 @@
 // tags: portable c89
 // review: ok
 var g: i32 = 0;
-fn effect() -> i32 {
+fn effect() -> i32 { unsafe {
     g = 1;
     return 1;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var x: i32 = 0;
     g = 0;
     x = 0;
@@ -32,4 +32,4 @@ fn main() -> i32 {
         return 8;
     }
     return 0;
-}
+} }

@@ -18,10 +18,10 @@ union u {
     pad: c_uint,
 }
 
-fn f(v: u) -> void {
+fn f(v: u) -> void { unsafe {
     var sink: i32 = v.i;
     sink = sink;
-}
+} }
 
 fn test_cast(x: i32) -> void {
     f(u { i: x });

@@ -25,7 +25,7 @@ var test7a_v: () -> i32 = blk_0;
 fn bar_sink(v: i32) -> i32 { return v; }
 var test5g: i32 = 0;
 fn blk_test5() -> void { unsafe { test5g = 1; } }
-fn blk_test6() -> str { return "test6"; }
+fn blk_test6() -> str(static) { return "test6"; }
 fn blk_test7() -> i32 { return 0; }
 fn blk_less() -> i32 { return 0; }
 fn foo_sink(f: () -> i32) -> void { }
@@ -55,7 +55,7 @@ fn test4(argc: i32) -> i32 {
     return e;
 }
 fn test5() -> i32 { blk_test5(); unsafe { return test5g; } }
-fn test6() -> str { return blk_test6(); }
+fn test6() -> str(static) { return blk_test6(); }
 fn test7() -> i32 { return blk_test7(); }
 fn test10(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } default => { } } return e; }
 fn test11(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } default => { } } var j: i32 = i; while (j < 100) { j += 1; e += 1; } return e; }
@@ -70,9 +70,9 @@ fn test19() -> i32 { var x: i32 = 0; x += 1; return x; }
 fn test20() -> i32 { var vla0: i32 = 4341; return vla0; }
 fn test21() -> i32 { var av: i32 = 1; return av; }
 fn test22() -> i32 { var x: i32 = 0; return x; }
-fn blk_func() -> str { return "func"; }
-fn blk_function() -> str { return "function"; }
-fn blk_pretty() -> str { return "pretty"; }
+fn blk_func() -> str(static) { return "func"; }
+fn blk_function() -> str(static) { return "function"; }
+fn blk_pretty() -> str(static) { return "pretty"; }
 fn main() -> i32 {
     if (test1() != 0) { return 1; }
     if (test2() != 1) { return 2; }

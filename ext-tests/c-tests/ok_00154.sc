@@ -13,7 +13,7 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
 struct fred { boris: i32, natasha: i32 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bloggs: fred = fred { boris: 12, natasha: 34 };
     var r1: c_int = printf("%d\n", bloggs.boris);
     var r2: c_int = printf("%d\n", bloggs.natasha);
@@ -23,4 +23,4 @@ fn main() -> i32 {
     var r5: c_int = printf("%d\n", jones[1].boris);
     var r6: c_int = printf("%d\n", jones[1].natasha);
     return 0;
-}
+} }

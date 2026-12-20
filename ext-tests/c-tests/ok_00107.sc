@@ -3,6 +3,6 @@
 // review: ok
 type myint = i32;
 var x: myint = 1;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     return x - 1;
-}
+} }

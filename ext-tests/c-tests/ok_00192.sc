@@ -15,7 +15,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var Count: i32 = 0;
     while (true) {
         Count += 1;
@@ -23,4 +23,4 @@ fn main() -> i32 {
         if (Count >= 10) { break; }
     }
     return 0;
-}
+} }

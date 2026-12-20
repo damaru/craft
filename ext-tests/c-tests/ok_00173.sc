@@ -13,7 +13,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var x: i32 = 'a' as i32;
     var y: c_char = x as c_char;
     var a: [6]c_char = [104, 101, 108, 108, 111, 0];
@@ -37,4 +37,4 @@ fn main() -> i32 {
     *dest = 0;
     var r3: c_int = printf("copied string is %s\n", raw_ptr(destarray) as ptr const c_char);
     return 0;
-}
+} }

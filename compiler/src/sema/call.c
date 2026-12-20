@@ -354,6 +354,19 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
                       "a type is not a value and cannot be called");
     }
 
+    /* ISS-665: prelude `error(...)` is compile-time-only; calling it in
+       run-time code is E608. */
+    if (item && def && def->unit && def->unit->provided &&
+        (!tc->fn || tc->fn->kind != DK_CTFN) &&
+        strcmp(intern_str(tc->names, def->name, NULL), "error") == 0) {
+        for (uint32_t i = 0; i < e->list.n; i++)
+            (void)check_expr(tc, e->list.v[i], NULL);
+        e->a->ty = ty_err(tc->tctx);
+        e->ty = ty_err(tc->tctx);
+        return tc_err(tc, e->pos, E_608,
+                      "'error' is compile-time-only and cannot be called in run-time code");
+    }
+
     /* M3c C11: a prelude builtin has its own argument table and typing rule,
        keyed by the declaration name; builtin.c owns the check. */
     if (item && def && def->unit && def->unit->provided &&

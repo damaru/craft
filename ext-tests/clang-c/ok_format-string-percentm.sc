@@ -7,9 +7,9 @@
 // C library's.
 use io = cinclude("stdio.h");
 
-fn percentm() -> void {
+fn percentm() -> void { unsafe {
     io.printf("%m");
-}
+} }
 
 // upstream is -fsyntax-only and has no main.
 fn main() -> i32 {

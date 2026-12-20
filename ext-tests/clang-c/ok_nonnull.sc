@@ -1,4 +1,5 @@
 // source: refs/rust/src/llvm-project/clang/test/Sema/nonnull.c
+// flags: --lint unreachable_code=allow
 // tags: sema
 // review: fixed ISS-173 pv is only read, so it became an item-level const
 // c-note: upstream -verify battery for the nonnull/returns_nonnull

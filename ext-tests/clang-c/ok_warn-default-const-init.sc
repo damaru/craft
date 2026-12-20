@@ -120,11 +120,11 @@ fn y() -> i32 {
     return w2.j + w3.j + has_const_member(5);
 }
 
-fn z() -> i32 {
+fn z() -> i32 { unsafe {
     var z1: Z1 = Z1 { i: 0 };
     var z2: Z2 = Z2 { i: 0 };
     return z1.i + z2.i + has_const_member(6) + has_const_member(7);
-}
+} }
 
 fn test_fams() -> i32 {
     var one: RealFAM = RealFAM { n: 0, lane: 0 };

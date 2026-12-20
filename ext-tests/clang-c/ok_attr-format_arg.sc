@@ -16,11 +16,11 @@ fn f(s: str) -> str {
     return s;
 }
 
-fn h(msg1: str, msg2: str) -> str {
+fn h(a: lifetime, msg1: str(a), msg2: str(a)) -> str(a) {
     return msg1;
 }
 
-fn g(s: str) -> void {
+fn g(s: str) -> void { unsafe {
     io.printf("%d", 123);
     io.printf("%d %d", 123, 456);
 
@@ -31,7 +31,7 @@ fn g(s: str) -> void {
     io.printf(h("%d", ""), 123);
     io.printf(h("", "%d"), 123);
     io.printf(h("%d", "%d"), 123);
-}
+} }
 
 fn main() -> i32 {
     g("");

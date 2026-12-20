@@ -86,7 +86,7 @@ const N: i32 = 4;
 var A: [N]i32 = [0, ..];
 var B: [N]i32 = [0, ..];
 var C: [N]i32 = [0, ..];
-fn PrintAll() -> void {
+fn PrintAll() -> void { unsafe {
     var i: i32 = 0;
     var r0: c_int = printf("A: ");
     for (i = 0; i < N; i += 1) {
@@ -105,8 +105,8 @@ fn PrintAll() -> void {
     var r8: c_int = printf("\n");
     var r9: c_int = printf("------------------------------------------\n");
     return;
-}
-fn Move(var source: ptr i32, var dest: ptr i32) -> i32 {
+} }
+fn Move(var source: ptr i32, var dest: ptr i32) -> i32 { unsafe {
     var i: i32 = 0;
     var j: i32 = 0;
     while (i < N && *(source + i) == 0) {
@@ -121,7 +121,7 @@ fn Move(var source: ptr i32, var dest: ptr i32) -> i32 {
     *z = 0;
     PrintAll();
     return *(dest + (j - 1));
-}
+} }
 fn Hanoi(n: i32, source: ptr i32, dest: ptr i32, spare: ptr i32) -> void {
     if (n == 1) {
         Move(source, dest);
@@ -132,7 +132,7 @@ fn Hanoi(n: i32, source: ptr i32, dest: ptr i32, spare: ptr i32) -> void {
     Hanoi(n - 1, spare, dest, source);
     return;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var i: i32 = 0;
     for (i = 0; i < N; i += 1) {
         A[i] = i + 1;
@@ -149,4 +149,4 @@ fn main() -> i32 {
     var r3: c_int = printf("\n\nSubsequent states:\n\n");
     Hanoi(N, raw_ptr(A), raw_ptr(B), raw_ptr(C));
     return 0;
-}
+} }

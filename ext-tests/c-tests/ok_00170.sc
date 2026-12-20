@@ -23,13 +23,13 @@ extern "C" {
 fn it_real_fn() -> efoo {
     return efoo.TWO;
 }
-fn should_compile(var s: ptr S2) -> void {
+fn should_compile(var s: ptr S2) -> void { unsafe {
     (*s).f2 = it_real_fn;
-}
-fn deref_uintptr(p: ptr c_uint) -> c_uint {
+} }
+fn deref_uintptr(p: ptr c_uint) -> c_uint { unsafe {
     return *p;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var frod: i32 = fred.a as i32;
     var epos: Epositive = Epositive.epos_two;
     var r1: c_int = printf("%d %d %d %d %d %d %d %d\n", fred.a as i32, fred.b as i32, fred.c as i32, fred.d as i32, fred.e as i32, fred.f as i32, fred.g as i32, fred.h as i32);
@@ -39,4 +39,4 @@ fn main() -> i32 {
     var r3: c_int = printf("%d\n", frod);
     var r4: c_int = printf("enum to int: %u\n", deref_uintptr((&epos) as ptr c_uint));
     return 0;
-}
+} }

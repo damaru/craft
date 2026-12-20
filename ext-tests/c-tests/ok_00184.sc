@@ -10,10 +10,10 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: c_char = 0;
     var b: c_short = 0;
     var r1: c_int = printf("%d %d\n", sizeof(c_char) as i32, sizeof(c_char) as i32);
     var r2: c_int = printf("%d %d\n", sizeof(c_short) as i32, sizeof(c_short) as i32);
     return 0;
-}
+} }

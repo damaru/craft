@@ -18,14 +18,14 @@ struct bitfields {
     a: i32, b: i32, c: i32, d: c_uint,
 }
 
-fn bitfield_promotion() -> void {
+fn bitfield_promotion() -> void { unsafe {
     var bf: bitfields = bitfields { a: 0, b: 0, c: 0, d: 0 };
     io.printf("%ld", bf.a);
     io.printf("%lu", bf.b);
     io.printf("%ld", bf.c);
     io.printf("%lu", bf.d);
     if (bf.a + bf.b + bf.c != 0) { }
-}
+} }
 
 fn main() -> i32 {
     bitfield_promotion();

@@ -18,7 +18,7 @@
 // No ptr, no str ==, no c_char cast, no c_uint literal cast is used.
 // Item-level str globals fail (initializer element is not constant), so
 // FMT lives as a local str in main instead of a file-scope var.
-fn fmt_str() -> str { return "%hd %hu %d %u %hhd %hhu %c"; }
+fn fmt_str() -> str(static) { return "%hd %hu %d %u %hhd %hhu %c"; }
 
 fn confused(kind: i32) -> i32 {
     if (kind == 10) { return 2; }

@@ -9,10 +9,10 @@
 // impl on ptr i32, so it steps the pointer into y and stores through it;
 // the #ifdef INVALID branch (wrongc, wrongvm and foovm's body) is dropped
 fn foo(x: ptr i32) -> void { }
-fn fooc(x: ptr i32) -> void {
+fn fooc(x: ptr i32) -> void { unsafe {
     var y: ptr i32 = x + 3;
     *y = 42;
-}
+} }
 fn foos(x: ptr i32) -> void { }
 fn foov(x: ptr i32) -> void { }
 fn foor(x: ptr i32) -> void { }

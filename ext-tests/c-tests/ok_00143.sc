@@ -8,7 +8,7 @@
 // the entered cases, after the whole body for case 0); *to++ = *from++ is
 // the assignment plus two pointer steps; count is 39 so only the arm 7 ever
 // runs, but every arm is written as in C
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var count: i32 = 0;
     var n: i32 = 0;
     var from: ptr c_short = null;
@@ -356,4 +356,4 @@ fn main() -> i32 {
         }
     }
     return 0;
-}
+} }

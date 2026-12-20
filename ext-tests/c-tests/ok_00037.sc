@@ -3,7 +3,7 @@
 // review: ok
 // c-note: &x[1] - &x[0] has no SafeC pointer-difference operator, so the
 // distance is computed by walking the pointer one step
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var x: [2]i32 = [0, 0];
     var p: ptr i32 = null;
     x[1] = 7;
@@ -14,4 +14,4 @@ fn main() -> i32 {
     q = q + 1;
     if (q != p) { return 1; }
     return 0;
-}
+} }

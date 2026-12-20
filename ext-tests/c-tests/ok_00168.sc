@@ -21,10 +21,10 @@ fn factorial(i: i32) -> i32 {
         return i * factorial(i - 1);
     }
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var count: i32 = 0;
     for (count = 1; count <= 10; count += 1) {
         var r: c_int = printf("%d\n", factorial(count));
     }
     return 0;
-}
+} }

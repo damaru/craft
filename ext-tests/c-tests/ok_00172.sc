@@ -10,7 +10,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: i32 = 0;
     var b: i32 = 0;
     var d: ptr i32 = null;
@@ -27,4 +27,4 @@ fn main() -> i32 {
     var r5: c_int = printf("%d\n", (d == e) as i32);
     var r6: c_int = printf("%d\n", (d != e) as i32);
     return 0;
-}
+} }

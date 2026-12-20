@@ -53,7 +53,7 @@ const ic100: i32 = 100;
 fn dr004() -> i32 { return 0; }
 fn dr009_f(x: i32) -> i32 { return x; }
 fn dr013(a: i32) -> i32 { return a; }
-fn dr046(dr046_t: i32) -> i32 { return dr046_t; }
+fn dr046(dr046_p: i32) -> i32 { return dr046_p; }
 fn dr047_1(p: i32) -> i32 { return p; }
 fn dr064_1(i: i32, pi: i32) -> i32 { return 0; }
 fn dr064_2(i: i32, pi: i32) -> i32 { return 0; }

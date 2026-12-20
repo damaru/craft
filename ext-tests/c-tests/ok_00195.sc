@@ -11,10 +11,10 @@ var point_array: [100]point;
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var my_point: i32 = 10;
     point_array[my_point].x = 12.34;
     point_array[my_point].y = 56.78;
     var r: c_int = printf("%f, %f\n", point_array[my_point].x, point_array[my_point].y);
     return 0;
-}
+} }

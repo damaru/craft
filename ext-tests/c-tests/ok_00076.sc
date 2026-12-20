@@ -1,4 +1,5 @@
 // source: refs/c-testsuite/tests/single-exec/00076.c
+// flags: --lint unreachable_code=allow
 // tags: portable c89
 // review: ok
 fn main() -> i32 {

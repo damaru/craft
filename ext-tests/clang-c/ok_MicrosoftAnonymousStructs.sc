@@ -44,7 +44,7 @@ struct nested4 {
     n5: nested5,
 }
 
-fn foo() -> c_long {
+fn foo() -> c_long { unsafe {
     var v: test_s = test_s {
         c: 1,
         n1: nested2 { b: 2, n1: nested1 { a: 3 } },
@@ -56,7 +56,7 @@ fn foo() -> c_long {
     var f: c_long = v.n3.f;
     var g: c_long = v.n3.n2.g;
     return a + b + f + g + (c as c_long);
-}
+} }
 
 fn main() -> i32 {
     // Upstream is -fsyntax-only; the sum depends on union aliasing, so only the

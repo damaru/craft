@@ -111,7 +111,7 @@ var global_explicit_desig_init_struct_type_pos: CBBufTyPos = CBBufTyPos { count:
 union IncompleteUnionTy { field: i32 }
 type IncompleteUnion_ty = IncompleteUnionTy;
 
-fn consume_union_IncompleteUnionTy(v: IncompleteUnionTy) -> i32 { return v.field; }
+fn consume_union_IncompleteUnionTy(v: IncompleteUnionTy) -> i32 { unsafe { return v.field; } }
 
 struct CBBufUnionTyPos {
     count: i32,

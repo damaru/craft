@@ -3,7 +3,7 @@
 // review: ok
 struct S { a: i32, b: i32 }
 var s: S = S { a: 1, b: 2 };
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (s.a != 1) {
         return 1;
     }
@@ -11,4 +11,4 @@ fn main() -> i32 {
         return 2;
     }
     return 0;
-}
+} }

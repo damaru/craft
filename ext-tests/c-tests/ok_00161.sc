@@ -17,7 +17,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: i32 = 1;
     var p: i32 = 0;
     var t: i32 = 0;
@@ -29,4 +29,4 @@ fn main() -> i32 {
         if (!(a < 100)) { break; }
     }
     return 0;
-}
+} }

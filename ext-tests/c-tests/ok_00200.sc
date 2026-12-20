@@ -17,13 +17,13 @@ extern "C" {
 }
 var debug: i32 = 0;
 var nfailed: i32 = 0;
-fn check(s: str, arg1: i32, shift: i32) -> void {
+fn check(s: str, arg1: i32, shift: i32) -> void { unsafe {
     var failed: i32 = (arg1 != shift) as i32;
     if (debug != 0 || failed != 0) {
         var r: c_int = printf("%s %d %d\n", s, arg1, shift);
     }
     nfailed += failed;
-}
+} }
 fn ptype_short(m: c_short) -> i32 {
     var sign: i32 = if (m < 0 || -m < 0) { -1 } else { 1 };
     return sign * (sizeof(c_int) as i32);
@@ -56,7 +56,7 @@ fn ptype_ulonglong(m: c_ulonglong) -> i32 {
     var sign: i32 = if (m < 0 || (0 - m) < 0) { -1 } else { 1 };
     return sign * (sizeof(c_ulonglong) as i32);
 }
-fn main(argc: i32, argv: slice(_, ptr u8)) -> i32 {
+fn main(argc: i32, argv: slice(_, ptr u8)) -> i32 { unsafe {
     debug = (argc > 1) as i32;
     var cs: c_short = 1;
     var cus: c_ushort = 1;
@@ -212,4 +212,4 @@ fn main(argc: i32, argv: slice(_, ptr u8)) -> i32 {
     check("(unsigned long long)(-1)", ptype_ulonglong(v15), ptype_ulonglong(v15 << cull));
     var r: c_int = printf("%d test(s) failed\n", nfailed);
     return (nfailed != 0) as i32;
-}
+} }

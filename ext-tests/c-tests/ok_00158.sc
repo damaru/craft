@@ -12,7 +12,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var count: i32 = 0;
     for (count = 0; count < 4; count += 1) {
         var r1: c_int = printf("%d\n", count);
@@ -29,4 +29,4 @@ fn main() -> i32 {
         }
     }
     return 0;
-}
+} }

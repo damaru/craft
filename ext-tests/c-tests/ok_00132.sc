@@ -19,7 +19,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("Hello world\n");
     for (var count: i32 = -5; count <= 5; count += 1) {
         var r: c_int = printf("Count = %d\n", count);
@@ -28,4 +28,4 @@ fn main() -> i32 {
     var r4: c_int = printf("Character 'A' is '%c'\n", 65);
     var r5: c_int = printf("Character 'a' is '%c'\n", 'a' as i32);
     return 0;
-}
+} }

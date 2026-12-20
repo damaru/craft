@@ -12,10 +12,10 @@ struct s { a: i32, inner: s_inner }
 union t_union { b: i32 }
 struct t { a: i32, u: t_union }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var s1: s = s { a: 1, inner: s_inner { b: 2 } };
     var t1: t = t { a: 3, u: t_union { b: 4 } };
     if (s1.a != 1 || s1.inner.b != 2) { return 1; }
     if (t1.a != 3 || t1.u.b != 4) { return 2; }
     return 0;
-}
+} }

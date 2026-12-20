@@ -229,7 +229,7 @@ fn get_arguable() -> Arguable {
     return Arguable { c0: 0, x: 0, c1: 0 };
 }
 
-fn g0() -> void {
+fn g0() -> void { unsafe {
     var ok: OkS = OkS { c: 0, x: 0 };
     f1(ok.x);
     f2(ok.c);
@@ -266,7 +266,7 @@ fn g0() -> void {
     f1(pa.x);
     to_void(pa.c1 as i32);
     to_intptr(pa.c1 as isize);
-}
+} }
 
 fn g1(s1: S1) -> i32 {
     return s1.i;
@@ -308,13 +308,13 @@ fn typedef2(s: TypedefStructArguable) -> i32 {
     return s.x;
 }
 
-fn typedef3(s: TypedefUnionArguable) -> i32 {
+fn typedef3(s: TypedefUnionArguable) -> i32 { unsafe {
     return s.x;
-}
+} }
 
-fn anonymousInnerUnion(s: S6) -> i32 {
+fn anonymousInnerUnion(s: S6) -> i32 { unsafe {
     return s.inner.x;
-}
+} }
 
 fn g8() -> void {
     unsafe { f1(s6.a); }

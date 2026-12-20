@@ -25,7 +25,7 @@ extern "C" {
     fn toupper(c: c_int) -> c_int;
 }
 
-fn test_ctype(x: c_int) -> c_int {
+fn test_ctype(x: c_int) -> c_int { unsafe {
     var r: c_int = 0;
     r += isalnum(x);
     r += isalpha(x);
@@ -42,9 +42,9 @@ fn test_ctype(x: c_int) -> c_int {
     r += tolower(x);
     r += toupper(x);
     return r;
-}
+} }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (isalnum(65) == 0) { return 1; }
     if (isalpha(65) == 0) { return 2; }
     if (isdigit(48) == 0) { return 3; }
@@ -61,4 +61,4 @@ fn main() -> i32 {
     if (toupper(97) != 65) { return 14; }
     if (test_ctype(65) == 0) { return 15; }
     return 0;
-}
+} }

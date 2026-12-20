@@ -1,10 +1,10 @@
 // source: refs/c-testsuite/tests/single-exec/00013.c
 // tags: portable c89
 // review: ok
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var x: i32 = 0;
     var p: ptr i32 = null;
     x = 0;
     p = (&x) as ptr i32;
     return *p;
-}
+} }

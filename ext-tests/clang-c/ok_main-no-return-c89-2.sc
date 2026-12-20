@@ -8,9 +8,9 @@
 // cannot prove dead.
 use stdlib = cinclude("stdlib.h");
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (1 == 1) {
         stdlib.exit(1);
     }
     return 0;
-}
+} }

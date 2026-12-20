@@ -6,18 +6,18 @@
 use io = cinclude("stdio.h");
 fn nothing() -> void { }
 fn blk_void() -> void { }
-fn blk_closure() -> void { io.printf("\nClosure\n"); }
+fn blk_closure() -> void { unsafe { io.printf("\nClosure\n"); } }
 fn takeblock(t: () -> void) -> void { t(); }
 fn blk_I(b: () -> void) -> void { b(); }
 fn takeintint(c: (i32) -> i32) -> i32 { return c(4); }
 fn blk_c4(x: i32) -> i32 { return x; }
-fn blk_cap() -> void { io.printf("%d\n", 4); }
+fn blk_cap() -> void { unsafe { io.printf("%d\n", 4); } }
 fn blk_char(x: i32) -> i32 { return x; }
 fn blk_capassign(xv: i32) -> i32 { var xv2: i32 = xv; xv2 = 4; return xv2; }
 fn blk_test2_body(yv: i32) -> i32 { var y2: i32 = yv; y2 = 8; return y2; }
 fn myfunc3_sink(x: i32) -> i32 { return x; }
 fn blk_myfunc(abcd: i32) -> i32 { var av: i32 = 0; av = myfunc3_sink(av); return 1; }
-fn blk_gx() -> void { io.printf("global x is %d\n", 10); }
+fn blk_gx() -> void { unsafe { io.printf("global x is %d\n", 10); } }
 var noop: () -> void = blk_void;
 const global_x: i32 = 10;
 var global_block: () -> void = blk_gx;

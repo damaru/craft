@@ -29,7 +29,7 @@ fn foo9() -> void { }
 fn fooa() -> void { }
 fn food() -> void { }
 fn foob() -> i32 { return 0; }
-fn fooc(a: i32) -> void { }
+fn fooc(arg_a: i32) -> void { }
 fn fooe() -> void { }
 fn foof() -> void { }
 fn foo10() -> void { }

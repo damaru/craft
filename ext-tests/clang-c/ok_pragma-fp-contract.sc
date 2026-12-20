@@ -41,7 +41,7 @@ fn fp_recip_no_fast(a: f32, b: f32) -> f32 {
     return a - b;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     f1();
     f2();
@@ -54,4 +54,4 @@ fn main() -> i32 {
     if (fp_recip_fail(5.0, 2.0) != 5.0) { bad += 1; }
     if (fp_recip_no_fast(5.0, 2.0) != 3.0) { bad += 1; }
     return bad;
-}
+} }

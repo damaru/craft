@@ -22,7 +22,7 @@ union nonamed_2 { dummy: i32 }
 struct nonamed_3 { dummy: i32 }
 union nonamed_4 { dummy: i32 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     var a: emp_1 = emp_1 { dummy: 1 };
     if (a.dummy != 1) { bad += 1; }
@@ -33,4 +33,4 @@ fn main() -> i32 {
     var d: emp_4 = emp_4 { dummy: 4 };
     if (d.dummy != 4) { bad += 1; }
     return bad;
-}
+} }

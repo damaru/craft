@@ -18,7 +18,7 @@ const MAX_DIGITS: i32 = 32;
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn topline(d: i32, var p: ptr c_char) -> void {
+fn topline(d: i32, var p: ptr c_char) -> void { unsafe {
     *p = ' ' as c_char;
     p = p + 1;
     match (d) {
@@ -33,8 +33,8 @@ fn topline(d: i32, var p: ptr c_char) -> void {
     }
     *p = ' ' as c_char;
     p = p + 1;
-}
-fn midline(d: i32, var p: ptr c_char) -> void {
+} }
+fn midline(d: i32, var p: ptr c_char) -> void { unsafe {
     match (d) {
         0 | 4 | 5 | 6 | 8 | 9 => {
             *p = '|' as c_char;
@@ -65,8 +65,8 @@ fn midline(d: i32, var p: ptr c_char) -> void {
             p = p + 1;
         }
     }
-}
-fn botline(d: i32, var p: ptr c_char) -> void {
+} }
+fn botline(d: i32, var p: ptr c_char) -> void { unsafe {
     match (d) {
         0 | 2 | 6 | 8 => {
             *p = '|' as c_char;
@@ -97,8 +97,8 @@ fn botline(d: i32, var p: ptr c_char) -> void {
             p = p + 1;
         }
     }
-}
-fn print_led(var x: c_ulong, var buf: ptr c_char) -> void {
+} }
+fn print_led(var x: c_ulong, var buf: ptr c_char) -> void { unsafe {
     var i: i32 = 0;
     var n: i32 = 0;
     var d: [32]i32 = [0, ..];
@@ -134,10 +134,10 @@ fn print_led(var x: c_ulong, var buf: ptr c_char) -> void {
     *buf = '\n' as c_char;
     buf = buf + 1;
     *buf = '\0' as c_char;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var buf: [160]c_char = [0, ..];
     print_led(1234567, raw_ptr(buf));
     var r: c_int = printf("%s\n", raw_ptr(buf) as ptr const c_char);
     return 0;
-}
+} }

@@ -167,7 +167,7 @@ fn t7() -> i32 {
     return a1v;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     var sv: S = S { a: 1, b: 2, u: U_inner { smth: 4 } };
     var inner: U_inner = U_inner { c: 5 };
@@ -193,4 +193,4 @@ fn main() -> i32 {
     if (t7() != 0) { bad += 1; }
     if (a1 + a2 + b1 + b2 != 0) { bad += 1; }
     return bad;
-}
+} }

@@ -20,7 +20,7 @@ struct S3532 { i: i32 }
 
 union U3532 { i: i32 }
 
-fn good_test3532() -> i32 {
+fn good_test3532() -> i32 { unsafe {
     var bad: i32 = 0;
     var s: S3532 = S3532 { i: 0 };
     var s_ptr: i32 = 0;
@@ -35,9 +35,9 @@ fn good_test3532() -> i32 {
     if (u.i != 10) { bad += 1; }
     if (u_ptr != 10) { bad += 1; }
     return bad;
-}
+} }
 
-fn bad_test3532() -> i32 {
+fn bad_test3532() -> i32 { unsafe {
     var bad: i32 = 0;
     var s_ptr: i32 = 0;
     var u_ptr: i32 = 0;
@@ -54,7 +54,7 @@ fn bad_test3532() -> i32 {
     if (s.i != 0) { bad += 1; }
     if (u.i != 0) { bad += 1; }
     return bad;
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

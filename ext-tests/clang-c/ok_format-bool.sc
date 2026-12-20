@@ -19,7 +19,7 @@ use io = cinclude("stdio.h");
 
 const b: i32 = 0;
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     io.printf("%d", b);
     io.printf("%hd", b);
     io.printf("%hhd", b);
@@ -33,4 +33,4 @@ fn main() -> i32 {
     io.printf("%ld", b);
     io.printf("%lld", b);
     return 0;
-}
+} }

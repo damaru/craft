@@ -33,7 +33,7 @@ extern "C" {
 }
 fn wid(v: i32) -> c_int { var w: c_int = v as c_int; return w; }
 fn nar(v: c_int) -> i32 { return v as i32; }
-fn tst(x: c_int) -> i32 {
+fn tst(x: c_int) -> i32 { unsafe {
     var r: i32 = 0;
     var v0: c_int = isalnum(x);
     var v1: c_int = isalpha(x);
@@ -64,5 +64,5 @@ fn tst(x: c_int) -> i32 {
     r += nar(v12);
     r += nar(v13);
     return r;
-}
+} }
 fn main() -> i32 { return tst(wid(65)) - 54698; }

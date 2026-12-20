@@ -1,4 +1,5 @@
 // source: refs/c-testsuite/tests/single-exec/00214.c
+// flags: --lint unreachable_code=allow
 // tags: portable c89
 // review: ok
 // run: okay
@@ -14,7 +15,7 @@ extern "C" {
 }
 var brkStart: usize = 0;
 var brkEnd: usize = 0;
-fn extendBrk(size: usize, align: usize) -> ptr void {
+fn extendBrk(size: usize, align: usize) -> ptr void { unsafe {
     var mask: usize = align - 1;
     var ret: ptr void = null;
     if (brkStart == 0) {
@@ -24,15 +25,15 @@ fn extendBrk(size: usize, align: usize) -> ptr void {
     ret = brkEnd as ptr void;
     brkEnd += size;
     return ret;
-}
-fn get_args(a: i32, b: i32) -> void {
+} }
+fn get_args(a: i32, b: i32) -> void { unsafe {
     if (a != 1) {
         var r2: c_int = printf("wrong2\n");
     } else {
         var r3: c_int = printf("okay\n");
     }
-}
-fn bla() -> void {
+} }
+fn bla() -> void { unsafe {
     var ret: i32 = 42;
     if (false) {
         if (ret != 0) {
@@ -41,7 +42,7 @@ fn bla() -> void {
         var x: i32 = (ret != 0) as i32;
     }
     get_args((ret != 0) as i32, sizeof(i32) as i32);
-}
+} }
 fn chk(addr: c_ulong, limit: c_ulong, size: c_ulong) -> bool {
     var ret: bool = false;
     if (false) {
@@ -49,7 +50,7 @@ fn chk(addr: c_ulong, limit: c_ulong, size: c_ulong) -> bool {
     }
     return ret;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var res: ptr void = null;
     brkStart = 1024;
     brkEnd = 1024;
@@ -61,4 +62,4 @@ fn main() -> i32 {
     }
     bla();
     return 0;
-}
+} }

@@ -27,15 +27,15 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn fred() -> i32 {
+fn fred() -> i32 { unsafe {
     var r: c_int = printf("fred\n");
     return 0;
-}
-fn joe() -> i32 {
+} }
+fn joe() -> i32 { unsafe {
     var r: c_int = printf("joe\n");
     return 1;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("%d\n", ((fred() != 0) && (joe() != 0)) as i32);
     var r2: c_int = printf("%d\n", ((fred() != 0) || (joe() != 0)) as i32);
     var r3: c_int = printf("%d\n", ((joe() != 0) && (fred() != 0)) as i32);
@@ -45,4 +45,4 @@ fn main() -> i32 {
     var r7: c_int = printf("%d\n", ((joe() != 0) && ((0 + fred()) != 0)) as i32);
     var r8: c_int = printf("%d\n", ((joe() != 0) || ((1 + fred()) != 0)) as i32);
     return 0;
-}
+} }

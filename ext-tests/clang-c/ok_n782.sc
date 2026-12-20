@@ -22,13 +22,13 @@ union U {
     f: f32,
 }
 
-fn test782() -> i32 {
+fn test782() -> i32 { unsafe {
     var a: i32 = 1;
     var b: i32 = 2;
     var s: S = S { x: a, y: b };
     var u: U = U { x: a };
     return s.x - a + (s.y - b) + (u.x - a);
-}
+} }
 
 fn main() -> i32 {
     var r: i32 = test782();

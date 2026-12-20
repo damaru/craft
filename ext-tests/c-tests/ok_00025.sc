@@ -4,6 +4,6 @@
 extern "C" {
     fn strlen(s: ptr const c_char) -> usize;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     return strlen("hello") as i32 - 5;
-}
+} }

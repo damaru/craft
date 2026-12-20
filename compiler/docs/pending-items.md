@@ -58,8 +58,10 @@ Sources:
   - `ISS-703` (`ok_std_user_error_where.sc` now builds and runs end-to-end via M6 monomorphiser: fixed `op_lookup.c` `DK_REQ_OP` attachment, `sir/build_call.c` receiver + `GenCtx` `DK_REQ_OP` lookup, `lower/reqcall.c` 1-arg receiver type inference, `lower/emit_unit.c` lifetime-only `body_generic` & satisfaction reachability, `sir/build_match.c` `RV_DISCR` `i32` scratch type, and `driver/lchk_coh.c` `(req ...)(args ...)` coherence key).
   - `ISS-668` (`parse_targ.c` parses `a.b <op> c` expressions in `holds(...)` parameter types; `book/verify.sh` now 41/41, 0 xfail).
   - `ISS-742`, `ISS-744`, `ISS-745`, `ISS-746` (resolved spec-vs-spec name collisions in `SI-104` and aligned `spec/lib/{rand,process,log,dyn}.md` + `compiler/std/*.sc` to `shuffle_slice`, `Command.launch`, `log.err`, `Dyn.nil`).
-  - `ISS-665` (wired `--cc`/`--cflag`/`-D`/`-U` into `SemaOpts` across all 6 driver commands + `cinclude/ok_define_flag/`), `ISS-666` (verified `meta.embed` runtime & unqualified `cinclude` typedefs working), `ISS-670` (runtime `str == literal` lowering via inline `sc_str_eq_h` + `emit/ok_str_eq_rt.sc`).
+  - `ISS-665` (wired `--cc`/`--cflag`/`-D`/`-U` into `SemaOpts` across all 6 driver commands + `cinclude/ok_define_flag/`; diagnosed runtime `error()` as `E608` + `ct/err_runtime_error_call.sc`), `ISS-666` (verified `meta.embed` runtime & unqualified `cinclude` typedefs working), `ISS-670` (runtime `str == literal` lowering via inline `sc_str_eq_h` + `emit/ok_str_eq_rt.sc`).
   - `ISS-590` (fixed Clang `-Wswitch-bool` in `lower/emit_term.c`; 9 sample emitted-C files pass both GCC and Clang `-std=c99 -Wall -Wextra -pedantic -Werror -O2`).
+  - `ISS-715` (migrated `ext-tests/c-tests` and `ext-tests/clang-c` to M5 `unsafe` gates & lifetime rules: `c-tests` 218 pass / 2 skip / 0 fail, `clang-c` 1424 pass / 0 fail).
+  - Verified M3/M4 carries already resolved or documented as spec choices: `ISS-650` (EB-6 `ADF_HAS_DROP`), `ISS-657` (item 2), `ISS-671` (`check_body`, `ADF_HAS_DROP`, `gen_free`, imported `ReqOp` sigs), `ISS-701` (`SI-048`/`SI-068`), `ISS-702` (`SI-040`..`SI-042`).
 
 ---
 

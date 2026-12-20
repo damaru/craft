@@ -10,7 +10,7 @@ use io = cinclude("stdio.h");
 fn _Block_byref_release(src: ptr void) -> void {
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var X: i32 = 1234;
     var message: str = "HELLO";
 
@@ -22,4 +22,4 @@ fn main() -> i32 {
     X -= 1;
 
     return X;
-}
+} }

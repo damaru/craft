@@ -1,4 +1,5 @@
 // source: refs/rust/src/llvm-project/clang/test/Sema/labeled-break-continue.c
+// flags: --lint unreachable_code=allow
 // tags: sema c23 c2y
 // review: ok
 // c-note: upstream is -verify for C23 named loops: valid break/continue of an

@@ -11,11 +11,11 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("Hello\n");
     var r2: c_int = printf("Hello\n");
     var r3: c_int = printf("Hello\n");
     var r4: c_int = printf("Hello\n");
     var r5: c_int = printf("Hello\n");
     return 0;
-}
+} }

@@ -13,7 +13,7 @@ const ACPI_TYPE_INVALID: i32 = 0x1E;
 const NUM_NS_TYPES: i32 = ACPI_TYPE_INVALID + 1;
 const n: i32 = 0xE;
 var array: [NUM_NS_TYPES]i32 = [0, ..];
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("n+1 = %d\n", n + 1);
     return 0;
-}
+} }

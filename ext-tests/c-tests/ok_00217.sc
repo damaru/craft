@@ -12,7 +12,7 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
 var t: [10]c_char = [48, 49, 50, 51, 52, 53, 54, 55, 56, 0];
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var data: ptr c_char = raw_ptr(t);
     var r: c_ulonglong = 4;
     var a: c_uint = 5;
@@ -22,4 +22,4 @@ fn main() -> i32 {
     *pu = v;
     var r1: c_int = printf("data = \"%s\"\n", data as ptr const c_char);
     return 0;
-}
+} }

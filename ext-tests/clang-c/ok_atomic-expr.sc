@@ -141,7 +141,7 @@ fn func_15() -> i32 {
 struct SA { val: i32 }
 union UA { ival: i32, fval: f32 }
 
-fn func_16() -> i32 {
+fn func_16() -> i32 { unsafe {
     var x: SA = SA { val: 0 };
     x.val = 12;
     var y: UA = UA { ival: 0 };
@@ -155,9 +155,9 @@ fn func_16() -> i32 {
     if (yval != 12) { return 2; }
     if (zval != 12) { return 3; }
     return 0;
-}
+} }
 
-fn func_17() -> i32 {
+fn func_17() -> i32 { unsafe {
     var i: i32 = 0;
     var f: f32 = 0.0;
     var non_atomic_s: S17 = S17 { a: 1 };
@@ -181,7 +181,7 @@ fn func_17() -> i32 {
     if (acip + acip2 + acip3 + acip4 + acip5 + aip2 != 0) { return 3; }
     if (f != 0.0) { return 4; }
     return i;
-}
+} }
 
 const ai: i32 = 0;
 var af: f32 = 0.0;

@@ -19,7 +19,7 @@ extern "C" {
 enum fred { a, b, c }
 enum h { e, f, g }
 enum m { i, j, k }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("a=%d\n", fred.a as i32);
     var r2: c_int = printf("b=%d\n", fred.b as i32);
     var r3: c_int = printf("c=%d\n", fred.c as i32);
@@ -31,4 +31,4 @@ fn main() -> i32 {
     var r8: c_int = printf("j=%d\n", m.j as i32);
     var r9: c_int = printf("k=%d\n", m.k as i32);
     return 0;
-}
+} }

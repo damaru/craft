@@ -13,7 +13,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: c_char = 0;
     var b: i32 = 0;
     var c: f64 = 0.0;
@@ -22,4 +22,4 @@ fn main() -> i32 {
     var r3: c_int = printf("%d\n", sizeof(f64) as i32);
     var r4: c_int = printf("%d\n", sizeof(i32) as i32);
     return 0;
-}
+} }

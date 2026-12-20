@@ -15,11 +15,11 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var Count: i32 = 0;
     for (Count = 0; Count < 10; Count += 1) {
         var v: i32 = if (Count < 5) { Count * Count } else { Count * 3 };
         var r: c_int = printf("%d\n", v);
     }
     return 0;
-}
+} }

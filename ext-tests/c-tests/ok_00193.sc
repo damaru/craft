@@ -12,7 +12,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn fred(x: i32) -> void {
+fn fred(x: i32) -> void { unsafe {
     match (x) {
         1 => {
             var r1: c_int = printf("1\n");
@@ -28,7 +28,7 @@ fn fred(x: i32) -> void {
         default => { }
     }
     var r4: c_int = printf("out\n");
-}
+} }
 fn main() -> i32 {
     fred(1);
     fred(2);

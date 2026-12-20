@@ -9,7 +9,7 @@ extern "C" {
 }
 var N: i32 = 0;
 var t: [64]i32 = [0, ..];
-fn chk(x: i32, y: i32) -> i32 {
+fn chk(x: i32, y: i32) -> i32 { unsafe {
     var i: i32 = 0;
     var r: i32 = 0;
     r = 0;
@@ -24,8 +24,8 @@ fn chk(x: i32, y: i32) -> i32 {
         i += 1;
     }
     return r;
-}
-fn go(n: i32, var x: i32, var y: i32) -> i32 {
+} }
+fn go(n: i32, var x: i32, var y: i32) -> i32 { unsafe {
     if (n == 8) {
         N += 1;
         return 0;
@@ -43,9 +43,9 @@ fn go(n: i32, var x: i32, var y: i32) -> i32 {
         y += 1;
     }
     return 0;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     go(0, 0, 0);
     if (N != 92) { return 1; }
     return 0;
-}
+} }

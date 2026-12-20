@@ -2,7 +2,7 @@
 // tags: portable c89
 // review: ok
 // c-note: the C label "start" is a SafeC reserved word, renamed to "begin"
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
 begin:
     goto next;
     return 1;
@@ -12,4 +12,4 @@ next:
 foo:
     goto success;
     return 1;
-}
+} }

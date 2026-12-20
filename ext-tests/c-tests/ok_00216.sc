@@ -113,11 +113,11 @@ var guv3: UV = UV { anon: AnonAB { b: 8, a: 7 } };
 var phdr: pkthdr = pkthdr { daddr: in6_addr { u: In6AddrU { u6_addr8: [6, 5, 4, 3, ..] } }, saddr: in6_addr { u: In6AddrU { u6_addr8: [9, 8, 7, 6, ..] } } };
 var global: i32 = 0;
 var seaI: i32 = 0;
-fn inc_global() -> void {
+fn inc_global() -> void { unsafe {
     global += 1;
-}
+} }
 var global_wrap: [2]Wrap = [ Wrap { func: (&inc_global) as ptr void }, Wrap { func: (&inc_global) as ptr void } ];
-fn print_(name: str, var p: ptr const u8, var size: usize) -> void {
+fn print_(name: str, var p: ptr const u8, var size: usize) -> void { unsafe {
     var r1: c_int = printf("%s:", name);
     while (size != 0) {
         size -= 1;
@@ -125,8 +125,8 @@ fn print_(name: str, var p: ptr const u8, var size: usize) -> void {
         p = p + 1;
     }
     var r3: c_int = printf("\n");
-}
-fn foo(w: ptr W, phdr_: ptr pkthdr) -> void {
+} }
+fn foo(w: ptr W, phdr_: ptr pkthdr) -> void { unsafe {
     var ls: S = S { a: 1, b: 2, c: [3, 4] };
     var ls2: S = S { a: 1, b: 2, c: [3, 4] };
     var lt: T = T { s: [104, 101, 108, 108, 111, ..], a: 42 };
@@ -164,8 +164,8 @@ fn foo(w: ptr W, phdr_: ptr pkthdr) -> void {
     print_("lv3", (&lv3) as ptr const u8, sizeof(V));
     print_("lt2", (&lt2) as ptr const u8, sizeof(T));
     print_("flow", (&flow) as ptr const u8, sizeof(flowi6));
-}
-fn test_compound_with_relocs() -> void {
+} }
+fn test_compound_with_relocs() -> void { unsafe {
     var local_wrap: [2]Wrap = [ Wrap { func: (&inc_global) as ptr void }, Wrap { func: (&inc_global) as ptr void } ];
     var p: ptr (() -> void) = null;
     p = global_wrap[0].func as ptr (() -> void);
@@ -176,34 +176,34 @@ fn test_compound_with_relocs() -> void {
     (*p)();
     p = local_wrap[1].func as ptr (() -> void);
     (*p)();
-}
-fn sys_ni() -> void {
+} }
+fn sys_ni() -> void { unsafe {
     var r1: c_int = printf("ni\n");
-}
-fn sys_one() -> void {
+} }
+fn sys_one() -> void { unsafe {
     var r2: c_int = printf("one\n");
-}
-fn sys_two() -> void {
+} }
+fn sys_two() -> void { unsafe {
     var r3: c_int = printf("two\n");
-}
-fn sys_three() -> void {
+} }
+fn sys_three() -> void { unsafe {
     var r4: c_int = printf("three\n");
-}
+} }
 type fptr = (() -> void);
 var table: [3]fptr = [sys_one, sys_two, sys_three];
-fn test_multi_relocs() -> void {
+fn test_multi_relocs() -> void { unsafe {
     for (var i: usize = 0; i < 3; i += 1) {
         table[i]();
     }
-}
-fn test_correct_filling(x: ptr SEA) -> void {
+} }
+fn test_correct_filling(x: ptr SEA) -> void { unsafe {
     if ((*x).i != 0 || (*x).j != 5 || (*x).k != 0 || (*x).l != 0) {
         var r5: c_int = printf("sea_fill%d: wrong\n", seaI);
     } else {
         var r6: c_int = printf("sea_fill%d: okay\n", seaI);
     }
     seaI += 1;
-}
+} }
 fn test_zero_init() -> i32 {
     var b: SEB = SEB { a: SEA { j: 5 } };
     var c: SEC = SEC { a: SEA { j: 5 } };
@@ -213,7 +213,7 @@ fn test_zero_init() -> i32 {
     test_correct_filling((&d.a) as ptr SEA);
     return 0;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     print_("ce", (&ce) as ptr const u8, sizeof(contains_empty));
     print_("gs", (&gs) as ptr const u8, sizeof(S));
     print_("gs2", (&gs2) as ptr const u8, sizeof(S));
@@ -239,4 +239,4 @@ fn main() -> i32 {
     test_multi_relocs();
     test_zero_init();
     return 0;
-}
+} }

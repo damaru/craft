@@ -15,21 +15,21 @@ struct blockStruct {
     b: i32,
 }
 
-fn my_block(inval: i32) -> i32 {
+fn my_block(inval: i32) -> i32 { unsafe {
     io.printf("Inputs: %d.\n", inval);
     // The block captures argc when it is created, where argc is still 1.
     const captured_argc: i32 = 1;
     return captured_argc * inval;
-}
+} }
 
 fn blockTaker(myBlock: (i32) -> i32, other_input: i32) -> i32 {
     return 5 * myBlock(other_input);
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var argc: i32 = 1;
     var blockptr: (i32) -> i32 = my_block;
     argc = 10;
     io.printf("I got: %d.\n", blockTaker(blockptr, 6));
     return 0;
-}
+} }

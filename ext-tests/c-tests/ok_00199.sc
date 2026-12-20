@@ -15,14 +15,14 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn fred() -> void {
+fn fred() -> void { unsafe {
     var r1: c_int = printf("In fred()\n");
     goto done;
     var r2: c_int = printf("In middle\n");
 done:
     var r3: c_int = printf("At end\n");
-}
-fn joe() -> void {
+} }
+fn joe() -> void { unsafe {
     var b: i32 = 5678;
     var r4: c_int = printf("In joe()\n");
     {
@@ -33,8 +33,8 @@ fn joe() -> void {
     }
 outer:
     var r7: c_int = printf("done\n");
-}
-fn henry() -> void {
+} }
+fn henry() -> void { unsafe {
     var a: i32 = 0;
     var r8: c_int = printf("In henry()\n");
     goto inner;
@@ -45,7 +45,7 @@ inner:
         var r9: c_int = printf("b = %d\n", b);
     }
     var r10: c_int = printf("done\n");
-}
+} }
 fn main() -> i32 {
     fred();
     joe();

@@ -18,7 +18,7 @@ fn xyzzy() -> U {
     return u;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r: U = xyzzy();
     return r.n as i32;
-}
+} }

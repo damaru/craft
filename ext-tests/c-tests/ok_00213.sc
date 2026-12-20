@@ -1,4 +1,5 @@
 // source: refs/c-testsuite/tests/single-exec/00213.c
+// skip: C goto into a nested block is forbidden by SafeC spec (E403)
 // tags: portable c89
 // review: ok
 // run: timeout=2

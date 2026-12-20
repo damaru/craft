@@ -11,8 +11,8 @@ const FRED: i32 = 12;
 fn BLOGGS(x: i32) -> i32 {
     return 12 * x;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("%d\n", FRED);
     var r2: c_int = printf("%d, %d, %d\n", BLOGGS(1), BLOGGS(2), BLOGGS(3));
     return 0;
-}
+} }

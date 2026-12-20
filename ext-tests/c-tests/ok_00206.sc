@@ -13,11 +13,11 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("abort = %s\n", "111");
     var r2: c_int = printf("abort = %s\n", "222");
     var r3: c_int = printf("abort = %s\n", "333");
     var r4: c_int = printf("abort = %s\n", "222");
     var r5: c_int = printf("abort = %s\n", "111");
     return 0;
-}
+} }

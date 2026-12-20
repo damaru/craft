@@ -5,7 +5,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var r: c_int = printf("hello world\n");
     return 0;
-}
+} }

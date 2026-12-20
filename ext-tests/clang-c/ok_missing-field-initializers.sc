@@ -29,7 +29,7 @@ struct noNamedImplicit { pad0: i32, a: i32, pad1: i32, b: i32, pad2: i32 }
 
 struct S { f0: i32, v0: i32, v1: i32 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var foo0: Foo = Foo { a: 1, b: 0 };
     var foo1: Foo = Foo { a: 1, b: 0 };
     var foo2: Foo = Foo { a: 0, b: 1 };
@@ -74,4 +74,4 @@ fn main() -> i32 {
     if (s_val.v0 != 1) { bad += 1; }
     if (s_val.v1 != 2) { bad += 1; }
     return bad;
-}
+} }

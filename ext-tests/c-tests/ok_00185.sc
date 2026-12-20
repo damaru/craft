@@ -26,7 +26,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var Count: i32 = 0;
     var Array: [10]i32 = [12, 34, 56, 78, 90, 123, 456, 789, 8642, 9753];
     for (Count = 0; Count < 10; Count += 1) {
@@ -37,4 +37,4 @@ fn main() -> i32 {
         var r2: c_int = printf("%d: %d\n", Count, Array2[Count]);
     }
     return 0;
-}
+} }

@@ -5,9 +5,9 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn fred() -> void {
+fn fred() -> void { unsafe {
     var r: c_int = printf("yo\n");
-}
+} }
 fn main() -> i32 {
     fred();
     return 0;

@@ -6,7 +6,7 @@
 // spells out every row (nested .. padding is not accepted); a pointer to
 // an array is written ptr ([4]c_char) with parentheses; p[1][3] has no
 // Index impl on ptr, so it is the dereferenced step (*(p + 1))[3]
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var arr: [2][4]c_char = [[0, 0, 0, 0], [0, 0, 0, 0]];
     var p: ptr ([4]c_char) = null;
     var q: ptr c_char = null;
@@ -20,4 +20,4 @@ fn main() -> i32 {
     if ((*q) as i32 != 2) { return 1; }
     if (v[0] != 2) { return 1; }
     return 0;
-}
+} }

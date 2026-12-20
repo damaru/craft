@@ -1,4 +1,5 @@
 // source: refs/rust/src/llvm-project/clang/test/Sema/break-continue-cond.c
+// flags: --lint unreachable_code=allow
 // tags: sema c99
 // review: fixed E401 migration: 1 access wrapped in the statement form `unsafe { ... }`; var global `arr` kept mutable
 // c-note: upstream is -verify over c90/c99/c2y/c++20: break/continue inside

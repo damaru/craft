@@ -22,11 +22,11 @@ fn foo() -> void {
 fn actual_function() -> i32 {
     return 42;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var function_pointer: ptr void = (&actual_function) as ptr void;
     var a: i32 = (*(((function_pointer) as ptr (() -> i32))))();
     var r1: c_int = printf("%i\n", a);
     var b: i32 = (*(((function_pointer) as ptr (() -> i32))))();
     var r2: c_int = printf("%i\n", b);
     return 0;
-}
+} }

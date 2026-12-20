@@ -163,7 +163,7 @@ fn dr496() -> i32 {
     return bad;
 }
 
-fn dr499() -> i32 {
+fn dr499() -> i32 { unsafe {
     var bad: i32 = 0;
     var u: dr499_U = dr499_U { word: 0 };
     u.inner.b1 = 0;
@@ -178,7 +178,7 @@ fn dr499() -> i32 {
     if (offs[3] != 3) { bad += 1; }
     if (offs[4] != 0) { bad += 1; }
     return bad;
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

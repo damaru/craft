@@ -15,20 +15,20 @@ extern "C" {
 fn myfunc(x: i32) -> i32 {
     return x * x;
 }
-fn vfunc(a: i32) -> void {
+fn vfunc(a: i32) -> void { unsafe {
     var r: c_int = printf("a=%d\n", a);
-}
-fn qfunc() -> void {
+} }
+fn qfunc() -> void { unsafe {
     var r: c_int = printf("qfunc()\n");
-}
-fn zfunc() -> void {
+} }
+fn zfunc() -> void { unsafe {
     var fp: ptr (() -> void) = null;
     (*fp)();
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("%d\n", myfunc(3));
     var r2: c_int = printf("%d\n", myfunc(4));
     vfunc(1234);
     qfunc();
     return 0;
-}
+} }

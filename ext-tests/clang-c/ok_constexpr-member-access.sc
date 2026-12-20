@@ -25,7 +25,7 @@ fn comptime_if(pred: i32, on_true: i32, on_false: i32) -> i32 {
     return on_false;
 }
 
-fn gh178349() -> i32 {
+fn gh178349() -> i32 { unsafe {
     var v1: S2 = S2 { a: 0, b: 1, c: 1, d: 99, e: E.E_B as i32, f: S1 { a: 3 }, g: 1.0, h: -1 };
     var v2: U = U { a: 5 };
     var v3: i32 = v1.f.a;
@@ -43,7 +43,7 @@ fn gh178349() -> i32 {
     if (v4 != 6) { bad += 1; }
     if (v1.b != 1) { bad += 1; }
     return bad;
-}
+} }
 
 fn main() -> i32 {
     if (gh178349() != 0) { return 1; }

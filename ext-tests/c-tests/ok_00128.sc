@@ -14,7 +14,7 @@ var h: c_longlong = 0;
 var i: c_ulonglong = 0;
 var j: c_short = 0;
 var k: c_ushort = 0;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
 
     a = b as i32;
     a = c as i32;
@@ -138,4 +138,4 @@ fn main() -> i32 {
     k = i as c_ushort;
 
     return 0;
-}
+} }

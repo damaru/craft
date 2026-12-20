@@ -9,16 +9,16 @@ fn blk_x_void() -> void { }
 fn blk_x_int() -> i32 { return 1; }
 fn blk_y_int() -> i32 { return 1; }
 fn blk_y_void() -> void { }
-fn blk_z_str() -> str { return ""; }
-fn blk_z_null() -> str { return ""; }
+fn blk_z_str() -> str(static) { return ""; }
+fn blk_z_null() -> str(static) { return ""; }
 fn blk_a_f() -> f32 { return 1.0; }
 fn blk_a_d() -> f64 { return 2.0; }
 fn blk_a_i() -> i32 { return 1; }
-fn blk_b_str() -> str { return ""; }
+fn blk_b_str() -> str(static) { return ""; }
 fn blk_b_int() -> i32 { return 2; }
 fn blk_funk_ret(p: i32) -> i32 { return 0; }
 fn blk_xx(sv: i32) -> i32 { return 1; }
-fn blk_nest_str(sv: i32) -> void { io.printf("%s\n", "x"); }
+fn blk_nest_str(sv: i32) -> void { unsafe { io.printf("%s\n", "x"); } }
 fn blk_nest(sv: i32) -> i32 { blk_nest_str(sv); return 1; }
 fn blk_i0() -> i32 { var iv: i32 = 0; return iv; }
 fn blk_i1v() -> i32 { var iv: i32 = 1; return iv; }

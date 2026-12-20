@@ -82,106 +82,106 @@ var hfa32: Hfa32 = Hfa32 { a: 32.1, b: 32.2 };
 var hfa33: Hfa33 = Hfa33 { a: 33.1, b: 33.2, c: 33.3 };
 var hfa34: Hfa34 = Hfa34 { a: 34.1, b: 34.2, c: 34.3, d: 34.4 };
 
-fn fa_s1(a: S1) -> void {
+fn fa_s1(a: S1) -> void { unsafe {
     var r: c_int = printf("%.1s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s2(a: S2) -> void {
+} }
+fn fa_s2(a: S2) -> void { unsafe {
     var r: c_int = printf("%.2s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s3(a: S3) -> void {
+} }
+fn fa_s3(a: S3) -> void { unsafe {
     var r: c_int = printf("%.3s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s4(a: S4) -> void {
+} }
+fn fa_s4(a: S4) -> void { unsafe {
     var r: c_int = printf("%.4s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s5(a: S5) -> void {
+} }
+fn fa_s5(a: S5) -> void { unsafe {
     var r: c_int = printf("%.5s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s6(a: S6) -> void {
+} }
+fn fa_s6(a: S6) -> void { unsafe {
     var r: c_int = printf("%.6s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s7(a: S7) -> void {
+} }
+fn fa_s7(a: S7) -> void { unsafe {
     var r: c_int = printf("%.7s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s8(a: S8) -> void {
+} }
+fn fa_s8(a: S8) -> void { unsafe {
     var r: c_int = printf("%.8s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s9(a: S9) -> void {
+} }
+fn fa_s9(a: S9) -> void { unsafe {
     var r: c_int = printf("%.9s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s10(a: S10) -> void {
+} }
+fn fa_s10(a: S10) -> void { unsafe {
     var r: c_int = printf("%.10s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s11(a: S11) -> void {
+} }
+fn fa_s11(a: S11) -> void { unsafe {
     var r: c_int = printf("%.11s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s12(a: S12) -> void {
+} }
+fn fa_s12(a: S12) -> void { unsafe {
     var r: c_int = printf("%.12s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s13(a: S13) -> void {
+} }
+fn fa_s13(a: S13) -> void { unsafe {
     var r: c_int = printf("%.13s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s14(a: S14) -> void {
+} }
+fn fa_s14(a: S14) -> void { unsafe {
     var r: c_int = printf("%.14s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s15(a: S15) -> void {
+} }
+fn fa_s15(a: S15) -> void { unsafe {
     var r: c_int = printf("%.15s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s16(a: S16) -> void {
+} }
+fn fa_s16(a: S16) -> void { unsafe {
     var r: c_int = printf("%.16s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_s17(a: S17) -> void {
+} }
+fn fa_s17(a: S17) -> void { unsafe {
     var r: c_int = printf("%.17s\n", raw_ptr(a.x) as ptr const c_char);
-}
-fn fa_hfa11(a: Hfa11) -> void {
+} }
+fn fa_hfa11(a: Hfa11) -> void { unsafe {
     var r: c_int = printf("%.1f\n", a.a);
-}
-fn fa_hfa12(a: Hfa12) -> void {
+} }
+fn fa_hfa12(a: Hfa12) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f\n", a.a, a.a);
-}
-fn fa_hfa13(a: Hfa13) -> void {
+} }
+fn fa_hfa13(a: Hfa13) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f %.1f\n", a.a, a.b, a.c);
-}
-fn fa_hfa14(a: Hfa14) -> void {
+} }
+fn fa_hfa14(a: Hfa14) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f %.1f %.1f\n", a.a, a.b, a.c, a.d);
-}
-fn fa_hfa21(a: Hfa21) -> void {
+} }
+fn fa_hfa21(a: Hfa21) -> void { unsafe {
     var r: c_int = printf("%.1f\n", a.a);
-}
-fn fa_hfa22(a: Hfa22) -> void {
+} }
+fn fa_hfa22(a: Hfa22) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f\n", a.a, a.a);
-}
-fn fa_hfa23(a: Hfa23) -> void {
+} }
+fn fa_hfa23(a: Hfa23) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f %.1f\n", a.a, a.b, a.c);
-}
-fn fa_hfa24(a: Hfa24) -> void {
+} }
+fn fa_hfa24(a: Hfa24) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f %.1f %.1f\n", a.a, a.b, a.c, a.d);
-}
-fn fa_hfa31(a: Hfa31) -> void {
+} }
+fn fa_hfa31(a: Hfa31) -> void { unsafe {
     var r: c_int = printf("%.1Lf\n", a.a);
-}
-fn fa_hfa32(a: Hfa32) -> void {
+} }
+fn fa_hfa32(a: Hfa32) -> void { unsafe {
     var r: c_int = printf("%.1Lf %.1Lf\n", a.a, a.a);
-}
-fn fa_hfa33(a: Hfa33) -> void {
+} }
+fn fa_hfa33(a: Hfa33) -> void { unsafe {
     var r: c_int = printf("%.1Lf %.1Lf %.1Lf\n", a.a, a.b, a.c);
-}
-fn fa_hfa34(a: Hfa34) -> void {
+} }
+fn fa_hfa34(a: Hfa34) -> void { unsafe {
     var r: c_int = printf("%.1Lf %.1Lf %.1Lf %.1Lf\n", a.a, a.b, a.c, a.d);
-}
-fn fa1(a: S8, b: S9, c: S10, d: S11, e: S12, f: S13) -> void {
+} }
+fn fa1(a: S8, b: S9, c: S10, d: S11, e: S12, f: S13) -> void { unsafe {
     var r: c_int = printf("%.3s %.3s %.3s %.3s %.3s %.3s\n", raw_ptr(a.x) as ptr const c_char, raw_ptr(b.x) as ptr const c_char, raw_ptr(c.x) as ptr const c_char, raw_ptr(d.x) as ptr const c_char, raw_ptr(e.x) as ptr const c_char, raw_ptr(f.x) as ptr const c_char);
-}
-fn fa2(a: S9, b: S10, c: S11, d: S12, e: S13, f: S14) -> void {
+} }
+fn fa2(a: S9, b: S10, c: S11, d: S12, e: S13, f: S14) -> void { unsafe {
     var r: c_int = printf("%.3s %.3s %.3s %.3s %.3s %.3s\n", raw_ptr(a.x) as ptr const c_char, raw_ptr(b.x) as ptr const c_char, raw_ptr(c.x) as ptr const c_char, raw_ptr(d.x) as ptr const c_char, raw_ptr(e.x) as ptr const c_char, raw_ptr(f.x) as ptr const c_char);
-}
-fn fa3(a: Hfa14, b: Hfa23, c: Hfa32) -> void {
+} }
+fn fa3(a: Hfa14, b: Hfa23, c: Hfa32) -> void { unsafe {
     var r: c_int = printf("%.1f %.1f %.1f %.1f %.1Lf %.1Lf\n", a.a, a.d, b.a, b.c, c.a, c.b);
-}
-fn fa4(a: S1, b: Hfa14, c: S2, d: Hfa24, e: S3, f: Hfa34) -> void {
+} }
+fn fa4(a: S1, b: Hfa14, c: S2, d: Hfa24, e: S3, f: Hfa34) -> void { unsafe {
     var r: c_int = printf("%.1s %.1f %.1f %.2s %.1f %.1f %.3s %.1Lf %.1Lf\n", raw_ptr(a.x) as ptr const c_char, b.a, b.d, raw_ptr(c.x) as ptr const c_char, d.a, d.d, raw_ptr(e.x) as ptr const c_char, f.a, f.d);
-}
-fn arg() -> void {
+} }
+fn arg() -> void { unsafe {
     var r: c_int = printf("Arguments:\n");
     fa_s1(s1);
     fa_s2(s2);
@@ -216,95 +216,95 @@ fn arg() -> void {
     fa2(s9, s10, s11, s12, s13, s14);
     fa3(hfa14, hfa23, hfa32);
     fa4(s1, hfa14, s2, hfa24, s3, hfa34);
-}
-fn fr_s1() -> S1 {
+} }
+fn fr_s1() -> S1 { unsafe {
     return s1;
-}
-fn fr_s2() -> S2 {
+} }
+fn fr_s2() -> S2 { unsafe {
     return s2;
-}
-fn fr_s3() -> S3 {
+} }
+fn fr_s3() -> S3 { unsafe {
     return s3;
-}
-fn fr_s4() -> S4 {
+} }
+fn fr_s4() -> S4 { unsafe {
     return s4;
-}
-fn fr_s5() -> S5 {
+} }
+fn fr_s5() -> S5 { unsafe {
     return s5;
-}
-fn fr_s6() -> S6 {
+} }
+fn fr_s6() -> S6 { unsafe {
     return s6;
-}
-fn fr_s7() -> S7 {
+} }
+fn fr_s7() -> S7 { unsafe {
     return s7;
-}
-fn fr_s8() -> S8 {
+} }
+fn fr_s8() -> S8 { unsafe {
     return s8;
-}
-fn fr_s9() -> S9 {
+} }
+fn fr_s9() -> S9 { unsafe {
     return s9;
-}
-fn fr_s10() -> S10 {
+} }
+fn fr_s10() -> S10 { unsafe {
     return s10;
-}
-fn fr_s11() -> S11 {
+} }
+fn fr_s11() -> S11 { unsafe {
     return s11;
-}
-fn fr_s12() -> S12 {
+} }
+fn fr_s12() -> S12 { unsafe {
     return s12;
-}
-fn fr_s13() -> S13 {
+} }
+fn fr_s13() -> S13 { unsafe {
     return s13;
-}
-fn fr_s14() -> S14 {
+} }
+fn fr_s14() -> S14 { unsafe {
     return s14;
-}
-fn fr_s15() -> S15 {
+} }
+fn fr_s15() -> S15 { unsafe {
     return s15;
-}
-fn fr_s16() -> S16 {
+} }
+fn fr_s16() -> S16 { unsafe {
     return s16;
-}
-fn fr_s17() -> S17 {
+} }
+fn fr_s17() -> S17 { unsafe {
     return s17;
-}
-fn fr_hfa11() -> Hfa11 {
+} }
+fn fr_hfa11() -> Hfa11 { unsafe {
     return hfa11;
-}
-fn fr_hfa12() -> Hfa12 {
+} }
+fn fr_hfa12() -> Hfa12 { unsafe {
     return hfa12;
-}
-fn fr_hfa13() -> Hfa13 {
+} }
+fn fr_hfa13() -> Hfa13 { unsafe {
     return hfa13;
-}
-fn fr_hfa14() -> Hfa14 {
+} }
+fn fr_hfa14() -> Hfa14 { unsafe {
     return hfa14;
-}
-fn fr_hfa21() -> Hfa21 {
+} }
+fn fr_hfa21() -> Hfa21 { unsafe {
     return hfa21;
-}
-fn fr_hfa22() -> Hfa22 {
+} }
+fn fr_hfa22() -> Hfa22 { unsafe {
     return hfa22;
-}
-fn fr_hfa23() -> Hfa23 {
+} }
+fn fr_hfa23() -> Hfa23 { unsafe {
     return hfa23;
-}
-fn fr_hfa24() -> Hfa24 {
+} }
+fn fr_hfa24() -> Hfa24 { unsafe {
     return hfa24;
-}
-fn fr_hfa31() -> Hfa31 {
+} }
+fn fr_hfa31() -> Hfa31 { unsafe {
     return hfa31;
-}
-fn fr_hfa32() -> Hfa32 {
+} }
+fn fr_hfa32() -> Hfa32 { unsafe {
     return hfa32;
-}
-fn fr_hfa33() -> Hfa33 {
+} }
+fn fr_hfa33() -> Hfa33 { unsafe {
     return hfa33;
-}
-fn fr_hfa34() -> Hfa34 {
+} }
+fn fr_hfa34() -> Hfa34 { unsafe {
     return hfa34;
-}
-fn ret() -> void {
+} }
+fn ret() -> void { unsafe {
     var t1: S1 = fr_s1();
     var t2: S2 = fr_s2();
     var t3: S3 = fr_s3();
@@ -352,8 +352,8 @@ fn ret() -> void {
     var rr32: c_int = printf("%.1Lf %.1Lf\n", fr_hfa32().a, fr_hfa32().b);
     var rr33: c_int = printf("%.1Lf %.1Lf\n", fr_hfa33().a, fr_hfa33().c);
     var rr34: c_int = printf("%.1Lf %.1Lf\n", fr_hfa34().a, fr_hfa34().d);
-}
-fn match_str(var s: ptr (ptr const c_char), f: str) -> i32 {
+} }
+fn match_str(var s: ptr (ptr const c_char), f: str) -> i32 { unsafe {
     var fp: ptr const c_char = raw_ptr(f) as ptr const c_char;
     var p: ptr const c_char = *s;
     while (*fp != 0 && *fp == *p) {
@@ -365,8 +365,8 @@ fn match_str(var s: ptr (ptr const c_char), f: str) -> i32 {
         return 1;
     }
     return 0;
-}
-fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void, a5: ptr void, a6: ptr void) -> void {
+} }
+fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void, a5: ptr void, a6: ptr void) -> void { unsafe {
     var ps: [6]ptr void = [a1, a2, a3, a4, a5, a6];
     var i: i32 = 0;
     var s: ptr const c_char = raw_ptr(format) as ptr const c_char;
@@ -433,8 +433,8 @@ fn myprintf(format: str, a1: ptr void, a2: ptr void, a3: ptr void, a4: ptr void,
         s = s + 1;
     }
     var r10: c_int = putchar(10);
-}
-fn stdarg() -> void {
+} }
+fn stdarg() -> void { unsafe {
     var dn: ptr void = null;
     var r: c_int = printf("stdarg:\n");
     myprintf("%9s %9s %9s %9s %9s %9s", (&s9) as ptr void, (&s9) as ptr void, (&s9) as ptr void, (&s9) as ptr void, (&s9) as ptr void, (&s9) as ptr void);
@@ -472,11 +472,11 @@ fn stdarg() -> void {
     myprintf("%hfa14 %hfa12 %hfa12 %hfa12 %hfa12", (&hfa14) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, dn);
     myprintf("%hfa13 %hfa12 %hfa12 %hfa12 %hfa12", (&hfa13) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, (&hfa12) as ptr void, dn);
     myprintf("%hfa14 %hfa12 %hfa11 %hfa11 %hfa11 %hfa11", (&hfa14) as ptr void, (&hfa12) as ptr void, (&hfa11) as ptr void, (&hfa11) as ptr void, (&hfa11) as ptr void, (&hfa11) as ptr void);
-}
-fn pll(x: c_ulonglong) -> void {
+} }
+fn pll(x: c_ulonglong) -> void { unsafe {
     var r: c_int = printf("%llx\n", x);
-}
-fn movi() -> void {
+} }
+fn movi() -> void { unsafe {
     var r: c_int = printf("MOVI:\n");
     pll(0);
     pll(0xabcd);
@@ -515,7 +515,7 @@ fn movi() -> void {
     pll(0xffffef0123456789);
     pll(0xabcdef012345ffff);
     pll(0xabcdef0123456789);
-}
+} }
 fn addip0(x: u32) -> u32 {
     return x + 0;
 }

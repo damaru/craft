@@ -105,7 +105,7 @@ struct PackedChars {
     h: c_char,
     i: c_char
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
 
     // Recorded (sizeof, __alignof) pairs from the upstream x86_64 (non-Windows,
@@ -158,4 +158,4 @@ fn main() -> i32 {
     var nsv: i32 = s.b + ps.d + (pc.a as i32) + (u.c as i32);
     if (nsv != 0) { bad += 1; }
     return bad;
-}
+} }

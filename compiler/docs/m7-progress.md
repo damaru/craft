@@ -72,3 +72,5 @@ M7a–M7e are **Complete** on `master`:
 - Core IR, evaluator, symbolic normaliser, bidirectional checker, C.4 termination, and standalone C99 `judge` (1,133 LOC, zero `src/` includes).
 - Contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut`), C.3a `facts_flow` + `(dcert ...)`, `requires` elision in `unit_pipe.c`, `@laws` `.sci` section, and link checks (`lchk_proofdeps`, `lchk_gate`, `lchk_prelude`).
 - All spec proposals #12–#16 integrated and verified.
+
+- Wave 2–3 updates: `M7-003` (`while` `decreases(e)` extraction) fixed; `ISS-668` (`holds(a.b <op> c)` in theorem hypothesis parameters) fixed (`book/verify.sh`: 41/41, 0 xfail).

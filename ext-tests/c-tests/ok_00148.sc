@@ -4,7 +4,7 @@
 // c-note: the designated struct initialisers are listed in index order
 struct S { a: i32, b: i32 }
 var arr: [2]S = [S { a: 1, b: 2 }, S { a: 3, b: 4 }];
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (arr[0].a != 1) {
         return 1;
     }
@@ -18,4 +18,4 @@ fn main() -> i32 {
         return 4;
     }
     return 0;
-}
+} }

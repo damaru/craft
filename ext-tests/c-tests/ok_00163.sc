@@ -14,7 +14,7 @@ extern "C" {
 }
 struct ziggy { a: i32, b: i32, c: i32 }
 var bolshevic: ziggy = ziggy { a: 0, b: 0, c: 0 };
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: i32 = 0;
     var b: ptr i32 = null;
     var c: i32 = 0;
@@ -34,4 +34,4 @@ fn main() -> i32 {
     b = (&bolshevic.b) as ptr i32;
     var r8: c_int = printf("bolshevic.b = %d\n", *b);
     return 0;
-}
+} }

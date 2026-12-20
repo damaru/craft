@@ -19,13 +19,13 @@ extern "C" {
     fn _setjmp(x: i32, y: i32) -> i32;
 }
 
-fn use_jmp() -> i32 {
+fn use_jmp() -> i32 { unsafe {
     return setjmp(0);
-}
+} }
 
-fn use_mingw() -> i32 {
+fn use_mingw() -> i32 { unsafe {
     return _setjmp(0, 0);
-}
+} }
 
 fn main() -> i32 {
     return 0;

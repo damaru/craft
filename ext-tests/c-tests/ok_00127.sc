@@ -4,7 +4,7 @@
 // c-note: the constant conditions 0 and 1 are written as comparisons
 // because a SafeC if takes a bool
 var c: i32 = 0;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     if (0 != 0) {
         return 1;
     } else if (0 != 0) {
@@ -20,4 +20,4 @@ fn main() -> i32 {
         }
     }
     return 1;
-}
+} }

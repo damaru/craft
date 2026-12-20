@@ -25,21 +25,21 @@ var e2: ptr const E = null;
 var s: ptr S = null;
 var s1: ptr const S = null;
 var s2: ptr const S = null;
-fn f1(fp: fptr1, i: i32) -> i32 {
+fn f1(fp: fptr1, i: i32) -> i32 { unsafe {
     return (*fp)(i);
-}
-fn f2(fp: fptr2, i: i32) -> i32 {
+} }
+fn f2(fp: fptr2, i: i32) -> i32 { unsafe {
     return (*fp)(i);
-}
-fn f3(fp: fptr3, i: i32) -> i32 {
+} }
+fn f3(fp: fptr3, i: i32) -> i32 { unsafe {
     return (*fp)(i);
+} }
+fn f4(fp: fptr4, i: i32) -> i32 {
+    return fp[i as usize](i);
 }
-fn f4(fp: ptr ((i32) -> i32), i: i32) -> i32 {
-    return (*(fp + i))(i);
-}
-fn f5(fp: fptr5, i: fptr1) -> i32 {
+fn f5(fp: fptr5, i: fptr1) -> i32 { unsafe {
     return (*fp)(i);
-}
+} }
 fn f8(fp: [4]i32, i: i32) -> i32 {
     return 0;
 }

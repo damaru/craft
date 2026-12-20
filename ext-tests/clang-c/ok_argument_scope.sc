@@ -9,8 +9,8 @@
 // instead of stored. main is added for the run-mode area.
 struct foo { x: i32 }
 
-fn blah(foo: i32) -> i32 {
-    return foo;
+fn blah(foo_p: i32) -> i32 {
+    return foo_p;
 }
 
 fn main() -> i32 {

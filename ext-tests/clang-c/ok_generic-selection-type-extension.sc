@@ -28,7 +28,7 @@ fn sel_int() -> i32 {
     return v;
 }
 
-fn sel_tag() -> i32 {
+fn sel_tag() -> i32 { unsafe {
     var s: S = S { i: 0 };
     var u: U = U { i: 0 };
     var v: i32 = s.i + u.i;
@@ -38,7 +38,7 @@ fn sel_tag() -> i32 {
     }
     var e: i32 = E.A as i32;
     return v + e;
-}
+} }
 
 fn sel_arr() -> i32 {
     var a: Arr12 = [0, ..];

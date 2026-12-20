@@ -40,7 +40,7 @@ fn foo(i: i32) -> i32 {
     return i;
 }
 type int_type1 = i32;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var i: i32 = 0;
     var l: c_long = 2;
     var titi: StructB = StructB { a: 0 };
@@ -75,4 +75,4 @@ fn main() -> i32 {
     i = 3;
     var r14: c_int = printf("%d\n", i);
     return 0;
-}
+} }

@@ -26,7 +26,7 @@ fn foo_supervisor_twice() -> void { }
 fn foo6() -> void { }
 fn foo7() -> void { }
 fn foo3() -> i32 { return 0; }
-fn foo5(a: i32) -> void { }
+fn foo5(arg_a: i32) -> void { }
 fn foo15() -> void { }
 fn foo0() -> void { }
 fn foo2() -> void { }

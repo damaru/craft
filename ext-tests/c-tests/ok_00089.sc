@@ -6,13 +6,13 @@ fn zero() -> i32 {
 }
 struct S { zerofunc: () -> i32 }
 var s: S = S { zerofunc: zero };
-fn anon() -> ptr S {
+fn anon() -> ptr S { unsafe {
     return (&s) as ptr S;
-}
+} }
 type fty = () -> ptr S;
 fn go() -> fty {
     return anon;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     return (*go()()).zerofunc();
-}
+} }

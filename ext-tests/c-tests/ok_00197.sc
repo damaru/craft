@@ -19,11 +19,11 @@ var henry_fred: i32 = 4567;
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn henry() -> void {
+fn henry() -> void { unsafe {
     var r: c_int = printf("%d\n", henry_fred);
     henry_fred += 1;
-}
-fn main() -> i32 {
+} }
+fn main() -> i32 { unsafe {
     var r1: c_int = printf("%d\n", fred);
     henry();
     henry();
@@ -35,4 +35,4 @@ fn main() -> i32 {
     var r3: c_int = printf("%d\n", fred);
     var r4: c_int = printf("%d\n", joe);
     return 0;
-}
+} }

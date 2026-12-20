@@ -6,7 +6,8 @@
 // () -> i32 cannot hold null (E311)
 var fptr: ptr (() -> i32) = null;
 fn foo() -> i32 { return 0; }
-fn main() -> i32 {
-    if (fptr == null) { return 0; }
+fn main() -> i32 { unsafe {
+    const nil: ptr (() -> i32) = null;
+    if (fptr == nil) { return 0; }
     return 1;
-}
+} }

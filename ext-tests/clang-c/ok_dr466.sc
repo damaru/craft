@@ -1,4 +1,5 @@
 // source: refs/rust/src/llvm-project/clang/test/C/drs/dr466.c
+// flags: --lint unreachable_code=allow
 // tags: dr c89 c99 c11 c17 c2x
 // review: ok
 // c-note: upstream is FileCheck on the AST: `for(int i=0;;){ long i=1;

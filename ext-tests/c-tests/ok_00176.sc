@@ -9,12 +9,12 @@ extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
 var array: [16]i32 = [0, ..];
-fn swap_idx(a: i32, b: i32) -> void {
+fn swap_idx(a: i32, b: i32) -> void { unsafe {
     var tmp: i32 = array[a];
     array[a] = array[b];
     array[b] = tmp;
-}
-fn partition(left: i32, right: i32) -> i32 {
+} }
+fn partition(left: i32, right: i32) -> i32 { unsafe {
     var pivotIndex: i32 = left;
     var pivotValue: i32 = array[pivotIndex];
     var index: i32 = left;
@@ -28,7 +28,7 @@ fn partition(left: i32, right: i32) -> i32 {
     }
     swap_idx(right, index);
     return index;
-}
+} }
 fn quicksort(left: i32, right: i32) -> void {
     if (left >= right) {
         return;
@@ -37,7 +37,7 @@ fn quicksort(left: i32, right: i32) -> void {
     quicksort(left, index - 1);
     quicksort(index + 1, right);
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var i: i32 = 0;
     array[0] = 62;
     array[1] = 83;
@@ -65,4 +65,4 @@ fn main() -> i32 {
     }
     var r4: c_int = printf("\n");
     return 0;
-}
+} }

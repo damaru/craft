@@ -38,7 +38,7 @@ extern "C" {
     fn memcpy(d: ptr void, s: ptr const void, n: usize) -> ptr void;
     fn memcmp(a: ptr const c_char, b: ptr const c_char, n: usize) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var a: [10]c_char = [0, ..];
     strcpy(raw_ptr(a), "hello");
     var r1: c_int = printf("%s\n", raw_ptr(a) as ptr const c_char);
@@ -65,4 +65,4 @@ fn main() -> i32 {
     var r18: c_int = printf("%d\n", (memcmp(raw_ptr(a) as ptr const c_char, "grgr", 4) == 0) as i32);
     var r19: c_int = printf("%d\n", (memcmp(raw_ptr(a) as ptr const c_char, "zebra", 4) < 0) as i32);
     return 0;
-}
+} }

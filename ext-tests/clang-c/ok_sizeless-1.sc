@@ -68,7 +68,7 @@ fn generic_pick(v: i32) -> i32 {
     }
 }
 
-fn func(sel: i32) -> i32 {
+fn func(sel: i32) -> i32 { unsafe {
     var local_int8: i32 = 8;
     var typedef_int8: i32 = 8;
     var local_int16: i32 = 16;
@@ -139,7 +139,7 @@ fn func(sel: i32) -> i32 {
     if (cl != 8) { bad += 1; }
     if (sel != 0) { bad += sel; }
     return bad;
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

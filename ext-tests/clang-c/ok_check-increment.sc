@@ -13,12 +13,12 @@ type pint = ptr i32;
 fn main() -> i32 {
     var a: [5]i32 = [0, ..];
     var p: pint = raw_ptr(a);
-    p = p + 1;
-    // a raw-pointer read is gated on `unsafe` (ISS-173); read into a local.
+    // raw-pointer arithmetic and deref are gated on `unsafe` (ISS-173/ISS-715).
     var v: i32 = 0;
     unsafe {
+        p = p + 1;
         v = *p;
+        io.printf("%d\n", v);
     }
-    io.printf("%d\n", v);
     return 0;
 }

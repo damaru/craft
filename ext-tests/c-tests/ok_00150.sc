@@ -7,9 +7,9 @@
 struct S1 { a: i32, b: i32 }
 struct S2 { s1: S1, ps1: ptr S1, arr: [2]i32 }
 var gs1: S1 = S1 { a: 1, b: 2 };
-var tmp: S2 = S2 { s1: S1 { b: 2, a: 1 }, ps1: (&gs1) as ptr S1, arr: [1, 2] };
-var s: ptr S2 = (&tmp) as ptr S2;
-fn main() -> i32 {
+var tmp: S2 = unsafe { S2 { s1: S1 { b: 2, a: 1 }, ps1: (&gs1) as ptr S1, arr: [1, 2] } };
+var s: ptr S2 = unsafe { (&tmp) as ptr S2 };
+fn main() -> i32 { unsafe {
     var ps1: ptr S1 = (*s).ps1;
     if ((*s).s1.a != 1) {
         return 1;
@@ -30,4 +30,4 @@ fn main() -> i32 {
         return 6;
     }
     return 0;
-}
+} }

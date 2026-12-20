@@ -8,7 +8,7 @@
 extern "C" {
     fn printf(fmt: ptr const c_char, ...) -> c_int;
 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var res: c_longlong = 0;
     if (res < -2147483648) {
         var r1: c_int = printf("Error: 0 < -2147483648\n");
@@ -22,4 +22,4 @@ fn main() -> i32 {
         }
     }
     return 0;
-}
+} }

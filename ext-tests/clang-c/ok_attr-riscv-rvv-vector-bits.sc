@@ -70,7 +70,7 @@ const sizeof_int8_var: i32 = 32;
 const sizeof_int8_ptr: i32 = 8;
 const alignof_int8: i32 = 8;
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var bad: i32 = 0;
     if (VLEN != 256) { bad += 1; }
     if (VSIZE != 32) { bad += 1; }
@@ -137,4 +137,4 @@ fn main() -> i32 {
     if (global_int8 != 0) { bad += 1; }
     if (global_bool1 != 0) { bad += 1; }
     return bad;
-}
+} }

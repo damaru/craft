@@ -29,7 +29,7 @@
 enum foo_enum { ea, eb, ec }
 enum fee_enum { er, es, et }
 
-fn acceptable() -> str { return "Use something else"; }
+fn acceptable() -> str(static) { return "Use something else"; }
 
 fn ua_class(kind: i32) -> i32 {
     if (kind == 0) { return 0; }

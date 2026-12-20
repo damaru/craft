@@ -5,7 +5,7 @@
 // reads as 0 here, so the else branches run; (int) q casts the pointer to
 // i32; an integer literal cannot be cast directly (E314 on ?0), so the
 // C long literal 0l is a typed c_long var zl
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var i: i32 = 0;
     var zl: c_long = 0;
     var q: ptr i32 = null;
@@ -19,4 +19,4 @@ fn main() -> i32 {
     q = if (i != 0) { q } else { null };
     q = if (i != 0) { null } else { q };
     return q as i32;
-}
+} }

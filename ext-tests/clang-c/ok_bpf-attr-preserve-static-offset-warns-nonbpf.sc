@@ -7,10 +7,10 @@
 // an ok_ test must check clean. main added (C has none).
 struct foo { a: i32 }
 union quux { a: i32 }
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var f: foo = foo { a: 1 };
     var q: quux = quux { a: 2 };
     var s: i32 = f.a + q.a;
     if (s != 3) { return 1; }
     return 0;
-}
+} }

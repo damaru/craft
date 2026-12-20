@@ -37,7 +37,7 @@ fn ok_scanf(desc: i32, want: i32) -> i32 {
     return 1;
 }
 
-fn t1() -> void {
+fn t1() -> void { unsafe {
     var i: i32 = 1;
     var i8v: i32 = 1;
     var u8v: c_uint = 1;
@@ -75,7 +75,7 @@ fn t1() -> void {
     io.printf("%wf32d", 1.0);
     io.printf("%wf32u", 1.0);
     io.printf("%w18446744073709551616d", i32v);
-}
+} }
 
 fn main() -> i32 {
     var bad: i32 = 0;

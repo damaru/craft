@@ -25,7 +25,7 @@ fn fmt_deficit(fmt: i32, nargs: i32) -> i32 {
     return 0;
 }
 
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var patatino: i32 = 42;
     if (patatino == -999) {
         io.printf("%i %i", patatino);
@@ -33,4 +33,4 @@ fn main() -> i32 {
     if (fmt_deficit(1, 1) != 1) { return 1; }
     if (fmt_deficit(1, 2) != 0) { return 2; }
     return 0;
-}
+} }

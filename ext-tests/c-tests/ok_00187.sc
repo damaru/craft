@@ -46,7 +46,7 @@ extern "C" {
     fn fgets(s: ptr c_char, n: c_int, f: ptr FILE) -> ptr c_char;
 }
 const EOF: c_int = -1;
-fn main() -> i32 {
+fn main() -> i32 { unsafe {
     var f: ptr FILE = fopen("fred.txt", "w");
     var r1: usize = fwrite("hello\nhello\n", 1, 12, f);
     var r2: c_int = fclose(f);
@@ -92,4 +92,4 @@ fn main() -> i32 {
     }
     var r12: c_int = fclose(f);
     return 0;
-}
+} }
