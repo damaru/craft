@@ -346,8 +346,22 @@ static const char *zero_const(Emit *e, const Type *ty) {
 }
 
 const char *emit_const_text(Emit *e, const CtVal *k, const Type *ty) {
-    if (!k)
+    if (!k) {
+        const HirExpr *hx = e && e->org ? lv_origin_expr(e->org) : NULL;
+
+        if (hx && (hx->kind == HX_DEF || hx->kind == HX_QUAL) && hx->def) {
+            const HirDef *d = hx->def;
+
+            if (d->kind == DK_FN || d->kind == DK_METHOD ||
+                d->kind == DK_FOREIGN_FN) {
+                const char *n = name_def(e, d);
+
+                if (n && *n)
+                    return n;
+            }
+        }
         return zero_const(e, ty);
+    }
     switch (k->k) {
     case CV_INT: {
         if (em_is_float(ty)) {

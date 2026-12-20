@@ -793,7 +793,9 @@ const char *const_static_decl(Emit *e, const HirDef *d) {
     nm = name_def(e, d);
     if (!nm || !nm[0])
         return NULL;
-    is_pub_ext = (d->flags & DF_PUB) && cw_pub_external(w);
+    /* A public constant/variable is an external symbol: another unit may
+       reference it and emits its own extern declaration at the use site. */
+    is_pub_ext = (d->flags & DF_PUB) != 0;
     interior = const_type_interior(w, ty);
     is_const = (d->kind == DK_CONST) && !interior;
     cw_line(w, CW_DATA, d->pos);

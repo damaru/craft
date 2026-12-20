@@ -90,6 +90,8 @@ static bool emit_proto(Emit *e, const HirDef *def, const char *name,
         return true;
     variadic = sig_variadic(def);
     ft = lv_def_type(def);
+    if (!ft && e && e->sema_tc)
+        ft = sema_sig_of(e->sema_tc, (HirDef *)def);
     if (ft && ft->kind == TY_FN) {
         rt = ft->elem;
         tys = ft->kids;
@@ -405,6 +407,10 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     extern void intrin_vec_method_emit(Emit *, const SirCall *, const char *);
     extern void intrin_vec_load_unchecked_emit(Emit *, const SirCall *, const char *);
     extern void intrin_vec_store_unchecked_emit(Emit *, const SirCall *, const char *);
+    extern void intrin_num_parse_int(Emit *, const SirCall *, const char *);
+    extern void intrin_num_parse_int_radix(Emit *, const SirCall *, const char *);
+    extern void intrin_num_try_f2i(Emit *, const SirCall *, const char *);
+    extern void intrin_num_sat_f2i(Emit *, const SirCall *, const char *);
     const char *dst = emitx_place_present(lv_term_call_dest(t))
                     ? emitx_place(e, lv_term_call_dest(t)) : NULL;
 
@@ -439,6 +445,10 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     case IN_VEC_METHOD:      intrin_vec_method_emit(e, t, dst); return true;
     case IN_VEC_LOAD_UNCHECKED: intrin_vec_load_unchecked_emit(e, t, dst); return true;
     case IN_VEC_STORE_UNCHECKED: intrin_vec_store_unchecked_emit(e, t, dst); return true;
+    case IN_NUM_PARSE_INT:       intrin_num_parse_int(e, t, dst); return true;
+    case IN_NUM_PARSE_INT_RADIX: intrin_num_parse_int_radix(e, t, dst); return true;
+    case IN_NUM_TRY_F2I:         intrin_num_try_f2i(e, t, dst); return true;
+    case IN_NUM_SAT_F2I:         intrin_num_sat_f2i(e, t, dst); return true;
     case IN_FREE: {
         intrin_alloc_free(e, t, dst);
         return true;

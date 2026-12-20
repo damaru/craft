@@ -236,6 +236,9 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
 
         add_archive(in, paths, "thread", tn);
     }
+    /* libsc_json.a uses libsc_dyn.a (and via it the GC archive), so it
+       precedes both on the link line. */
+    add_archive(in, paths, "json", NULL);
     add_archive(in, paths, "dyn", NULL);
     if (set && set->gc) {
         const char *g = cfg ? cfg->binding_path[0] : NULL;

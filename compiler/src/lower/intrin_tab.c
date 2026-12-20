@@ -18,6 +18,10 @@ extern void intrin_mem_swap(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_take(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_volatile_read(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_mem_volatile_write(Emit *e, const SirCall *c, const char *dst);
+extern void intrin_num_parse_int(Emit *e, const SirCall *c, const char *dst);
+extern void intrin_num_parse_int_radix(Emit *e, const SirCall *c, const char *dst);
+extern void intrin_num_try_f2i(Emit *e, const SirCall *c, const char *dst);
+extern void intrin_num_sat_f2i(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_setjmp_emit(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_trap_trap(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_trap_unreachable(Emit *e, const SirCall *c, const char *dst);
@@ -303,6 +307,10 @@ static const IntrinDef intrin_all_defs[] = {
     { "prelude/reqs.sc", "iter_mut_next", intrin_rt_forward, false },
     { "std/setjmp.sc", "setjmp", intrin_setjmp_emit, false },
     { "std/setjmp.sc", "longjmp", intrin_longjmp_emit, false },
+    { "std/num.sc", "parse_int", intrin_num_parse_int, false },
+    { "std/num.sc", "parse_int_radix", intrin_num_parse_int_radix, false },
+    { "std/num.sc", "try_float_to_int", intrin_num_try_f2i, false },
+    { "std/num.sc", "sat_float_to_int", intrin_num_sat_f2i, false },
     { NULL, NULL, NULL, false }
 };
 

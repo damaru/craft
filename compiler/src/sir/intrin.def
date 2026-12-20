@@ -67,3 +67,10 @@ IN("vec_store_unchecked", IN_VEC_STORE_UNCHECKED, IF_UNSAFE)
 /* Dynamic dialect constructors (spec/dyn.md §3, Q101; lowered by M10) */
 IN("dyn_list",          IN_DYN_LIST,          IF_ALLOCS)
 IN("dyn_map",           IN_DYN_MAP,           IF_ALLOCS)
+
+/* std/num intrinsic declarations (spec/lib/num.md 6.2, 6.4, 9).  The
+   destination type parameter T is narrowed by intrin_num.c. */
+IN("parse_int",          IN_NUM_PARSE_INT,     0)
+IN("parse_int_radix",    IN_NUM_PARSE_INT_RADIX, 0)
+IN("try_float_to_int",   IN_NUM_TRY_F2I,       0)
+IN("sat_float_to_int",   IN_NUM_SAT_F2I,       0)

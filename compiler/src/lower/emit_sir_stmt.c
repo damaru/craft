@@ -203,6 +203,8 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
 
         if (!pr)
             break;
+        while (cur && cur->kind == TY_CONST)
+            cur = cur->elem;
         switch (k) {
         case PJ_FIELD: {
             if (pending != SIR_NONE && cur && h) {
@@ -229,6 +231,8 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
                 cur = vt;
                 break;
             }
+            if (cur && cur->kind == TY_ADT && e->cw)
+                cty_define(e->cw, cur);
             if (cur && cur->kind == TY_TUPLE) {
                 sb_printf(&b, ".f%u", (unsigned)idx);
                 cur = cur->kids && idx < cur->n ? cur->kids[idx] : NULL;
@@ -388,8 +392,22 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
 
     if (e && e->mono && t)
         t = mono_ty(e->mono, t);
-    if (!k)
+    if (!k) {
+        const HirExpr *hx = e && e->org ? lv_origin_expr(e->org) : NULL;
+
+        if (hx && (hx->kind == HX_DEF || hx->kind == HX_QUAL) && hx->def) {
+            const HirDef *d = hx->def;
+
+            if (d->kind == DK_FN || d->kind == DK_METHOD ||
+                d->kind == DK_FOREIGN_FN) {
+                const char *n = name_def(e, d);
+
+                if (n && *n)
+                    return n;
+            }
+        }
         return "0";
+    }
     switch (k->k) {
     case CV_VOID:
         return "(void)0";
@@ -402,10 +420,14 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
             const char *lit;
 
             if (t->prim == P_F32) {
-                uint32_t u = (uint32_t)bits;
+                double d;
                 float f;
 
-                memcpy(&f, &u, sizeof f);
+                /* SIR carries every float literal as binary64 bits; narrow
+                   once to f32 before formatting (a literal in f32 context is
+                   still stored in its binary64 source value). */
+                memcpy(&d, &bits, sizeof d);
+                f = (float)d;
                 if (isfinite((double)f))
                     lit = cfloat_lit(w, (double)f, true);
                 else {

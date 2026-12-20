@@ -76,6 +76,8 @@ const char *emit_field_cname(Emit *e, const Type *adt, uint32_t idx) {
     Sym s;
     const char *nm;
 
+    while (adt && adt->kind == TY_CONST)
+        adt = adt->elem;
     if (adt && adt->kind == TY_TUPLE)
         return em_fmt(e, "f%u", idx);
     if (!adt || adt->kind != TY_ADT)
@@ -109,6 +111,8 @@ const char *emit_variant_cname(Emit *e, const Type *en, uint32_t idx) {
 static const Type *field_type(Emit *e, const Type *t, uint32_t idx) {
     const TyHost *h;
 
+    while (t && t->kind == TY_CONST)
+        t = t->elem;
     if (!t)
         return NULL;
     if (t->kind == TY_TUPLE)
@@ -252,6 +256,32 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
     }
 }
 
+/* A public constant or static imported from another unit needs its extern
+   declaration in this translation unit; the SIR emitter otherwise printed the
+   bare mangled name (which the defining unit emits as a static). */
+static void pub_global_extern(Emit *e, const HirDef *d) {
+    const char *nm, *decl;
+    char key[512];
+
+    if (!e || !e->cw || !d || !d->unit || d->unit == e->hu)
+        return;
+    if (!(d->flags & DF_PUB))
+        return;
+    if (d->kind != DK_CONST && d->kind != DK_VAR)
+        return;
+    nm = name_def(e, d);
+    if (!nm || !*nm)
+        return;
+    snprintf(key, sizeof key, "extern-global:%s", nm);
+    if (!cw_once(e->cw, key))
+        return;
+    decl = ctype_of_decl(e->cw, d->ty, nm);
+    if (!decl)
+        return;
+    cw_printf(e->cw, CW_FOREIGN, "extern %s%s;\n",
+              d->kind == DK_CONST ? "const " : "", decl);
+}
+
 const char *emit_place_text(Emit *e, const SirPlace *p) {
     PB b;
     uint32_t i, n;
@@ -278,6 +308,8 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
                     (lv_def_flags(d) & DF_FOREIGN) != 0;
         b.s = (char *)(d ? name_def(e, d)
                          : em_fmt(e, "g_%u", lv_place_id(p)));
+        if (d)
+            pub_global_extern(e, d);
         b.cur = global_type(e, lv_place_id(p));
     } else {
         return em_fmt(e, "sc_invalid_place");
@@ -333,7 +365,14 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
                 pend_en = NULL;
             }
             {
-                const char *nm = emit_field_cname(e, src, lv_proj_index(pr));
+                const char *nm;
+                const Type *adt = src;
+
+                while (adt && adt->kind == TY_CONST)
+                    adt = adt->elem;
+                if (adt && adt->kind == TY_ADT && e->cw)
+                    cty_define(e->cw, adt);
+                nm = emit_field_cname(e, src, lv_proj_index(pr));
 
                 if (b.ptr) {
                     b.s = em_fmt(e, "(%s)->%s", b.s, nm);

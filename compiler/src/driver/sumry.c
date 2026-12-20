@@ -37,6 +37,7 @@ static const LeafPrefix leaf_prefixes[] = {
     { "sc_time_", CAP_TIME },
     { "sc_gc_", CAP_GC },
     { "sc_dyn_", CAP_GC },
+    { "sc_json_", CAP_GC },
     { "sc_math_", CAP_MATH },
     { "sc_thread_", CAP_THREAD },
     { "sc_task_", CAP_THREAD },

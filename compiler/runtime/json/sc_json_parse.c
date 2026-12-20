@@ -422,12 +422,12 @@ static int parse_value(JsonP *p, sc_dyn *out) {
         return 1;
     }
     if (c == 't') {
-        if (!match_kw(p, "1")) return 0;
+        if (!match_kw(p, "true")) return 0;
         *out = sc_dyn_bool(1);
         return 1;
     }
     if (c == 'f') {
-        if (!match_kw(p, "0")) return 0;
+        if (!match_kw(p, "false")) return 0;
         *out = sc_dyn_bool(0);
         return 1;
     }
@@ -445,6 +445,9 @@ static int parse_value(JsonP *p, sc_dyn *out) {
         return parse_object(p, out);
     if (c == '-' || (c >= '0' && c <= '9'))
         return parse_number(p, out);
+    if ((c == '+' || c == '.') && p->pos + 1u < p->len &&
+        p->buf[p->pos + 1u] >= '0' && p->buf[p->pos + 1u] <= '9')
+        return fail_here(p, SC_JSON_BAD_NUMBER);
     return fail_here(p, SC_JSON_UNEXPECTED_CHAR);
 }
 

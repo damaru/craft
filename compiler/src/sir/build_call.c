@@ -917,12 +917,36 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                          : (callee->a && callee->a->def && callee->a->def->kind == DK_REQ) ? callee->a->def
                          : NULL;
         if (rq) {
-            for (uint32_t j = 0; j < rq->as.req.ops.n; j++) {
+            uint32_t j;
+
+            for (j = 0; j < rq->as.req.ops.n; j++) {
                 const HirDef *opd = rq->as.req.ops.v[j];
+
                 if (opd && opd->name == callee->name) {
                     def = opd;
                     direct = true;
                     break;
+                }
+            }
+            /* A prelude or interface requirement stub has no parsed
+               operation list on its HirDef; the collected Req is the
+               authority and names the operation declaration for lowering. */
+            if (!def && b && b->cx && b->cx->gen) {
+                GenCtx *g = b->cx->gen;
+                ReqId rid = req_by_decl(g, rq);
+                const Req *r;
+
+                if (!rid)
+                    rid = gen_collect_req(g, rq);
+                r = rid ? req_get(g, rid) : NULL;
+                if (r) {
+                    for (j = 0; j < r->nops; j++) {
+                        if (r->ops[j].name == callee->name && r->ops[j].def) {
+                            def = (const HirDef *)r->ops[j].def;
+                            direct = true;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -959,7 +983,8 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
             callee->a && callee->a->kind != HX_TYPE &&
             !(callee->a->def && (callee->a->def->kind == DK_REQ ||
-                                 callee->a->def->kind == DK_MODULE))) {
+                                 callee->a->def->kind == DK_MODULE ||
+                                 callee->a->def->kind == DK_TPARAM))) {
             SirOperand recv = eval_arg(cs, callee->a, allow_act);
             if (cs->dead)
                 return;
@@ -1023,10 +1048,35 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
      * whose def was not attached or is DK_REQ) or `x.op(args...)` on a TY_PARAM
      * receiver (HX_MEMBER with !callee->def).  Lower as CL_FN (same as
      * lower_reqcall) instead of falling through to CL_INDIRECT with SIR_NONE. */
-    if (!direct && (callee->kind == HX_MEMBER || callee->kind == HX_QUAL) && !callee->def) {
+    {
+        bool req_like = false;
+
+        if (callee->kind == HX_QUAL)
+            req_like = true;
+        else if (callee->kind == HX_MEMBER && callee->a) {
+            const HirDef *ad = callee->a->def;
+            const Type *rt = callee->a->ty ? ty_prune(callee->a->ty) : NULL;
+
+            /* `E.from_int(x)` is the builtin plain-enum associated call:
+               it has no procedure declaration and is not an indirect call
+               through a member value; leave it on the pre-existing generic
+               call path (the legacy emitter lowers the builtin) instead of
+               misbuilding it as an indirect call with an absent callee. */
+            if (ad && (ad->kind == DK_TPARAM || ad->kind == DK_REQ ||
+                       ad->kind == DK_ENUM))
+                req_like = true;
+            else if (rt && rt->kind == TY_PARAM)
+                req_like = true;
+        }
+        /* Only a requirement operation reached through a type parameter or
+           requirement name is this abstract form; a method/value call such as
+           `(*p).callback(args)` on a struct field with no attached def is an
+           ordinary indirect call of the member value. */
+        if (!direct && !callee->def && req_like &&
+            (callee->kind == HX_MEMBER || callee->kind == HX_QUAL)) {
         if (callee->kind == HX_MEMBER && callee->a &&
             callee->a->kind != HX_TYPE &&
-            !(callee->a->def && (callee->a->def->kind == DK_REQ || callee->a->def->kind == DK_MODULE))) {
+            !(callee->a->def && (callee->a->def->kind == DK_REQ || callee->a->def->kind == DK_MODULE || callee->a->def->kind == DK_TPARAM))) {
             SirOperand recv = eval_arg(cs, callee->a, allow_act);
             if (cs->dead)
                 return;
@@ -1057,6 +1107,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         set_targs(cs, &cal);
         finish_call(cs, cal, dest, call, false);
         return;
+    }
     }
 
     /* Indirect call: the callee expression is evaluated first (Q81). */

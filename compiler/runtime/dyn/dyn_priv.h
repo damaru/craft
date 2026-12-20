@@ -42,6 +42,7 @@ struct sc_dyn_host {
     void *ptr;
     const char *type_name;
     void (*finalizer)(void *);
+    const void *vt;
 };
 
 typedef struct ScVmEntry {

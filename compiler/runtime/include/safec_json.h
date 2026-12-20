@@ -47,5 +47,6 @@ int sc_json_parse(const uint8_t *buf, size_t len, const sc_json_parse_opts *opts
                   sc_dyn *out, sc_json_err *err);
 int sc_json_write(sc_dyn val, const sc_json_write_opts *opts,
                   char **out_buf, size_t *out_len, sc_json_err *err);
+void sc_json_free(void *p);
 
 #endif

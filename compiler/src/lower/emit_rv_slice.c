@@ -274,8 +274,16 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     } else {
         return false;
     }
-    if (!elem)
+    /* A `str` view has no element type node to resolve: its bytes are always
+       `uint8_t` and the pointer is spelled from rt below.  Requiring
+       `bt->elem` here rejected every str range view, so the opaque constant
+       from the SIR builder was emitted as `{0}`. */
+    if (bt->kind == TY_STR) {
+        if (rt->kind != TY_STR)
+            return false;
+    } else if (!elem) {
         return false;
+    }
     if (lv_expr_view_hi(hx)) {
         hi = hv_expr(e, lv_expr_view_hi(hx));
         if (!hi)
@@ -294,7 +302,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
               t0, fn, lo, hi, len, em_file(e), line, col);
     em_printf(e, "size_t sc_t%u = (size_t)(%s);", t1, hi);
     {
-        const char *ect = em_type_name(e, elem);
+        const char *ect = elem ? em_type_name(e, elem) : NULL;
         const char *pbase;
 
         if (rt->kind == TY_STR) {

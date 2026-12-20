@@ -9,6 +9,7 @@ typedef struct JsonW {
     char *buf;
     size_t len;
     size_t cap;
+    int pretty;
     uint32_t indent;
     uint32_t depth;
     const void **stack;
@@ -219,7 +220,7 @@ static int w_value(JsonW *w, sc_dyn v) {
         w_str(w, "null");
         return 1;
     case SC_DYN_BOOL:
-        w_str(w, v.aux ? "1" : "0");
+        w_str(w, v.aux ? "true" : "false");
         return 1;
     case SC_DYN_INT: {
         char buf[32];
@@ -250,11 +251,11 @@ static int w_value(JsonW *w, sc_dyn v) {
         w->depth++;
         for (i = 0; i < n; i++) {
             if (i > 0) w_ch(w, ',');
-            if (w->indent) { w_ch(w, '\n'); w_indent(w, w->depth); }
+            if (w->pretty) { w_ch(w, '\n'); w_indent(w, w->depth); }
             if (!w_value(w, sc_dyn_list_get(l, i))) { w->nstack--; return 0; }
         }
         w->depth--;
-        if (w->indent) { w_ch(w, '\n'); w_indent(w, w->depth); }
+        if (w->pretty) { w_ch(w, '\n'); w_indent(w, w->depth); }
         w_ch(w, ']');
         w->nstack--;
         return 1;
@@ -276,13 +277,13 @@ static int w_value(JsonW *w, sc_dyn v) {
             sc_dyn mv;
             sc_dyn_map_entry_at(m, i, &k, &klen, &mv);
             if (i > 0) w_ch(w, ',');
-            if (w->indent) { w_ch(w, '\n'); w_indent(w, w->depth); }
+            if (w->pretty) { w_ch(w, '\n'); w_indent(w, w->depth); }
             w_json_string(w, k, klen);
-            w_str(w, w->indent ? ": " : ":");
+            w_str(w, w->pretty ? ": " : ":");
             if (!w_value(w, mv)) { w->nstack--; return 0; }
         }
         w->depth--;
-        if (w->indent) { w_ch(w, '\n'); w_indent(w, w->depth); }
+        if (w->pretty) { w_ch(w, '\n'); w_indent(w, w->depth); }
         w_ch(w, '}');
         w->nstack--;
         return 1;
@@ -299,15 +300,19 @@ int sc_json_write(sc_dyn val, const sc_json_write_opts *opts,
     int ok;
 
     memset(&w, 0, sizeof w);
+    w.pretty = opts != NULL;
     w.indent = opts ? opts->indent : 0u;
     ok = w_value(&w, val);
     free(w.stack);
     if (!ok) {
-        free(w.buf);
         if (err) {
             memset(err, 0, sizeof *err);
             err->kind = w.err;
         }
+        /* Return any prefix already written so write_into can append it. */
+        if (out_buf) *out_buf = w.buf;
+        else free(w.buf);
+        if (out_len) *out_len = w.len;
         return 0;
     }
     if (!w.buf) {
@@ -322,4 +327,8 @@ int sc_json_write(sc_dyn val, const sc_json_write_opts *opts,
         err->kind = SC_JSON_OK;
     }
     return 1;
+}
+
+void sc_json_free(void *p) {
+    free(p);
 }

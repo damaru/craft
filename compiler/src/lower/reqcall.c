@@ -317,6 +317,11 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
     if (!fn)
         return NULL;
     ensure_bound_typed(e, fn);
+    /* A bound function imported from another unit needs its prototype in
+       this translation unit before the direct call the requirement lowers
+       to (the ordinary call path emits the same public-import prototype). */
+    if (e)
+        (void)emit_pub_import_proto(e, fn);
     if (m && lv_fn_needs_mono(fn)) {
         const Type *const *use_ta = sat_ta;
         uint32_t use_nt = sat_nt;

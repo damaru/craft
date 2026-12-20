@@ -57,7 +57,7 @@ Cap capmap_leaf(const char *cname) {
         return CAP_NET;
     if (has_prefix(cname, "sc_time_"))
         return CAP_TIME;
-    if (has_prefix(cname, "sc_gc_"))
+    if (has_prefix(cname, "sc_gc_") || has_prefix(cname, "sc_dyn_") || has_prefix(cname, "sc_json_"))
         return CAP_GC;
     if (has_prefix(cname, "sc_math_"))
         return CAP_MATH;

@@ -104,10 +104,18 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
         /* ISS-179: a C function cannot return an array, so an array-typed
            result is returned as its box struct (emit_expr.c). */
         if (lv_fn_result(fn) != NULL &&
-            lv_ty_kind(lv_fn_result(fn)) == TY_ARRAY)
+            lv_ty_kind(lv_fn_result(fn)) == TY_ARRAY) {
             ret = emit_array_box(cx, lv_fn_result(fn));
-        else
+        } else if (lv_fn_result(fn) != NULL &&
+                   lv_ty_kind(lv_fn_result(fn)) == TY_TUPLE) {
+            /* A tuple result uses its named typedef: every occurrence of the
+               anonymous `struct { ... }` spelling is a distinct C type, so the
+               prototype and definition would conflict (and C cannot return a
+               tuple literal into a differently spelled struct). */
+            ret = ctype_tuple_typedef(w, lv_fn_result(fn));
+        } else {
             ret = lv_fn_result(fn) ? ctype_of(w, lv_fn_result(fn)) : "void";
+        }
         name = emit_name(cx, fn);
         if (ret == NULL)
             return fail(cx, "cannot spell the result type of function '%s'",
@@ -146,6 +154,17 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
                                 (unsigned)i + 1, def_text(cx, fn));
                 sb_printf(b, "%s%s %s", sb_len(b) && nparams_done ? ", " : "",
                           bx, emit_name(cx, ps[i]));
+                nparams_done = true;
+                continue;
+            }
+            if (lv_ty_kind(pt) == TY_TUPLE) {
+                const char *tn = ctype_tuple_typedef(w, pt);
+
+                if (tn == NULL)
+                    return fail(cx, "cannot spell parameter %u of function '%s'",
+                                (unsigned)i + 1, def_text(cx, fn));
+                sb_printf(b, "%s%s %s", nparams_done ? ", " : "", tn,
+                          emit_name(cx, ps[i]));
                 nparams_done = true;
                 continue;
             }

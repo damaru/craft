@@ -134,6 +134,39 @@ sc_dyn sc_dyn_fn_new(sc_dyn_fn_ptr fn, void *env, const char *name) {
     return d;
 }
 
+sc_dyn sc_dyn_fn_new_raw(sc_dyn_fn_ptr fn) {
+    return sc_dyn_fn_new(fn, NULL, NULL);
+}
+
+typedef struct sc_dyn_closure_env {
+    void *fn;
+    void *env;
+} sc_dyn_closure_env;
+
+typedef struct sc_dyn_slice_like {
+    const sc_dyn *ptr;
+    size_t len;
+} sc_dyn_slice_like;
+
+static sc_dyn sc_dyn_closure_tramp(const sc_dyn *args, size_t nargs, void *envp) {
+    sc_dyn_closure_env *ce = (sc_dyn_closure_env *)envp;
+    sc_dyn_slice_like sl;
+    sc_dyn (*fn)(void *, sc_dyn_slice_like);
+
+    sl.ptr = args;
+    sl.len = nargs;
+    memcpy(&fn, &ce->fn, sizeof fn);
+    return fn(ce->env, sl);
+}
+
+sc_dyn sc_dyn_fn_new_closure(sc_dyn_closure_box c) {
+    sc_dyn_closure_env *ce = (sc_dyn_closure_env *)sc_gc_alloc(sizeof *ce);
+
+    ce->fn = c.fn;
+    ce->env = c.env;
+    return sc_dyn_fn_new(sc_dyn_closure_tramp, ce, "closure");
+}
+
 sc_dyn sc_dyn_host_new(void *ptr, const char *type_name, void (*finalizer)(void *)) {
     sc_dyn_host_t *h = (sc_dyn_host_t *)sc_gc_alloc(sizeof *h);
     sc_dyn d;
@@ -141,10 +174,45 @@ sc_dyn sc_dyn_host_new(void *ptr, const char *type_name, void (*finalizer)(void 
     h->ptr = ptr;
     h->type_name = type_name;
     h->finalizer = finalizer;
+    h->vt = NULL;
     memset(&d, 0, sizeof d);
     d.tag = SC_DYN_HOST;
     d.v.p = h;
     return d;
+}
+
+sc_dyn sc_dyn_host_new_vt(void *ptr, const void *vt) {
+    sc_dyn_host_t *h = (sc_dyn_host_t *)sc_gc_alloc(sizeof *h);
+    sc_dyn d;
+
+    h->ptr = ptr;
+    h->type_name = NULL;
+    h->finalizer = NULL;
+    h->vt = vt;
+    memset(&d, 0, sizeof d);
+    d.tag = SC_DYN_HOST;
+    d.v.p = h;
+    return d;
+}
+
+void *sc_dyn_host_parts(sc_dyn d, const void **out_vt) {
+    sc_dyn_host_t *h;
+    if (d.tag != SC_DYN_HOST)
+        scd_trap_tag("Host", d.tag);
+    h = (sc_dyn_host_t *)d.v.p;
+    if (out_vt)
+        *out_vt = h ? h->vt : NULL;
+    return h ? h->ptr : NULL;
+}
+
+sc_dyn sc_dyn_call(sc_dyn d, const sc_dyn *args, size_t nargs) {
+    sc_dyn_fn_t *f;
+    if (d.tag != SC_DYN_FN)
+        scd_trap_tag("Fn", d.tag);
+    f = (sc_dyn_fn_t *)d.v.p;
+    if (!f || !f->fn)
+        scd_trap_msg("invalid Dyn function");
+    return f->fn(args, nargs, f->env);
 }
 
 int sc_dyn_truthy(sc_dyn d) {

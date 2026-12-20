@@ -51,7 +51,18 @@ sc_dyn sc_dyn_str_copy(const char *s, size_t len);
 sc_dyn sc_dyn_list_new(void);
 sc_dyn sc_dyn_map_new(void);
 sc_dyn sc_dyn_fn_new(sc_dyn_fn_ptr fn, void *env, const char *name);
+sc_dyn sc_dyn_fn_new_raw(sc_dyn_fn_ptr fn);
+/* SafeC gc closure box { fn, drop, env } passed by value (same SysV layout). */
+typedef struct sc_dyn_closure_box {
+    void *fn;
+    void (*drop)(void *);
+    void *env;
+} sc_dyn_closure_box;
+sc_dyn sc_dyn_fn_new_closure(sc_dyn_closure_box c);
 sc_dyn sc_dyn_host_new(void *ptr, const char *type_name, void (*finalizer)(void *));
+sc_dyn sc_dyn_host_new_vt(void *ptr, const void *vt);
+void   *sc_dyn_host_parts(sc_dyn d, const void **out_vt);
+sc_dyn sc_dyn_call(sc_dyn d, const sc_dyn *args, size_t nargs);
 
 /* Inspection & extraction (as_* trap on mismatch; try_* return 1/0) */
 int           sc_dyn_truthy(sc_dyn d);

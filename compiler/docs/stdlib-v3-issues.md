@@ -506,6 +506,86 @@ harness counts them as passed).  Current observed skips:
 These probes must be switched from skip-on-blocker to hard failures once the
 underlying lowering/linkage issues are fixed.
 
+### Wave-2 data: math, num, utf8, dyn, json (2026-12-20)
+
+- **`std/math.sc`** — full P2 surface: `FloatClass`, `classify`/`classifyf`,
+  `to_bits`/`from_bits` (`f32` twins), `copysign`, `fmin`/`fmax`/`fmod`/`fma`,
+  `frexp`/`ldexp`/`modf`, `exp2`/`expm1`/`log1p`, hyperbolic and inverse
+  functions, `powi`, `sin_cos`, `to_radians`/`to_degrees`, `round_even`,
+  `is_normal`, `is_sign_negative`, `fclamp`, and all `f`-suffix twins plus
+  `sumf`/`sum_orderedf`/`dotf`/`norm2f`; constants per spec (`FRAC_PI_2`,
+  `LN_2`, `F64_*`, `F32_*`; legacy `LN2`/`SQRT2` kept).
+  Runtime test: `tests/stdlib/ok_std_math_p2.sh` (execute, out-dir; exact
+  stdout over 16 lines, all APIs exercised).
+- **`std/num.sc`** — spec types `ParseErrKind` (non-exhaustive), `ParseErr`,
+  `parse_int`/`parse_int_radix`, `try_float_to_int`/`sat_float_to_int`
+  (declared as intrinsics in the toolchain unit and lowered by
+  `src/lower/intrin_num.c` to concrete `T`), concrete wrappers
+  (`parse_i32`/`i64`/`u32`/`u64`/`usize`), and portable `parse_f64`/`parse_f32`.
+  Runtime test: `tests/stdlib/ok_std_num_p2.sh` (execute, out-dir; exact
+  stdout with boundary/overflow/underflow/radix/float-conversion/parse errors).
+- **`std/utf8.sc`** — error offsets at the start of the ill-formed sequence,
+  spec example messages, non-exhaustive `Utf8ErrKind`, and Unicode maximal-
+  subpart replacement in `Utf8Chars.next`.  Runtime test:
+  `tests/stdlib/ok_std_utf8.sh` (execute, out-dir; maximal subparts, overlong,
+  surrogate, out-of-range, truncated, encode/decode/validate/boundaries).
+- **`std/dyn.sc`** — spec surface `DynTag`, `DynFn`, `DynIter`, `HostObj`,
+  `DynStr`, `HostVtable`, non-exhaustive `DynErrKind` + `DynErr` Error message,
+  `IntoDyn`/`FromDyn` satisfactions (bool, i64, u64, f64, static str), `Dyn.from`,
+  tag predicates/extractors (`as_*`/`try_as_*`/`to_f64`), container methods
+  (`len`, `push`, `pop`, `insert_at`, `remove`, `keys`, `at`, `has`, `get`,
+  `set`, `deep_copy`), `iter`/`DynIter.next`, `call`/`invoke`,
+  `Dyn.from_fn`/`from_closure` and host vtable dispatch, indexing/iteration/
+  `PartialEq` satisfactions, and the
+  `dyn_*` arithmetic/equality/truthiness helpers.  Runtime test:
+  `tests/stdlib/ok_std_dyn.sh` (execute, out-dir; exact stdout including host
+  callback, GC closure and dynamic function call).  Runtime additions:
+  `sc_dyn_call`, `sc_dyn_fn_new_raw`, `sc_dyn_fn_new_closure`,
+  `sc_dyn_host_new_vt`, `sc_dyn_host_parts`; capability
+  leaf mapping `sc_dyn_` -> GC.
+- **`std/json.sc`** — spec types `JsonErrKind`/`JsonErr`/`IntOverflow`/
+  `ParseOpts`, `default_opts`, `parse`, `parse_str`, `parse_with`,
+  `parse_str_with`, `stringify`, `stringify_pretty`, `try_stringify`,
+  `write_into`, over the C99 runtime `sc_json_parse`/`sc_json_write` (fixes:
+  boolean keywords/output, pretty mode when indent is 0, partial prefix
+  returned for `write_into`, `+1`/`.5` classified `BadNumber`, `sc_json_free`).
+  `libsc_json.a` is linked before `libsc_dyn.a`, and `sc_json_`/`sc_dyn_`
+  capabilities map to GC so `--gc-binding` selection works.
+  Test: `tests/stdlib/ok_std_json.sh` is committed with the full fixture
+  (including pretty/compact/error/options/cycle/not-serializable/write_into
+  expectations).  After rebasing onto the wave-2 fmt/trait-object lowering
+  commit, `fmt.sc` lowers normally, so the script executes end-to-end with no
+  skip and passes with the rest of the stdlib suite (`stdlib` 38/38).
+
+Supporting compiler/runtime fixes landed with this slice (all SIR/out-dir):
+- `emit_rv_slice.c`: `TY_STR` range views (use `str` byte slices).
+- `emit_sir_stmt.c`/`sir/build_call.c`: f32 literal emission from binary64
+  bits; function designator opaque values; requirement-op resolution through
+  the GenCtx (`req_by_decl`/`gen_collect_req`); no receiver injection for
+  `T.op(...)`; indirect calls through function-pointer struct fields.
+- `emit_unit.c`/`emit_place.c`/`emit_operand.c`: public constant external
+  linkage + extern declaration for imported public constants; function-value
+  reachability; field names through `const` pointees; complete aggregate
+  definitions for pointer roots/field access; prototype signature elaboration
+  for imported satisfaction bound functions.
+- `consts.c` public constants external linkage; pointer aggregate definitions
+  forced through `cty_define` at field access; legacy HIR tuple results/params
+  use the named tuple typedef (`emit_item.c`); `caps/capmap.c`/`driver/sumry.c`
+  sc_dyn_/sc_json_ -> GC;
+  `driver/link_run.c` libsc_json.a; `lower/intrin_num.c` num intrinsics.
+
+Verification for this slice: `make -C compiler` (clean build), `safec build`
+out-dir fixtures above, `make -C compiler test-rt-json`/`test-rt-dyn`,
+`tests/stdlib-check/check_all.sh`, and `tests/run.sh -j 4 stdlib`.
+Also fixed on rebase integration: plain-enum `E.from_int` builtin calls stay
+on the pre-existing template path in `sir/build_call.c` rather than being
+misrouted as indirect calls by the requirement-call restriction (which had
+broken `emit/ok_enum_repr` with an invalid switch discriminator).
+
+Remaining blockers after rebase: other module probes may still hit independent
+SIR/legacy gaps; legacy `--build-dir` HIR fallback still cannot lower generic
+functions (use `--out-dir`).
+
 ### Remaining open items after wave 1
 
 - **E1 `std/fmt.sc` lowering** is now the widest blocker: `fmt.sc` still fails

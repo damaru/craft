@@ -277,6 +277,22 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
             const SirPlace *p;
             const Type *ty;
 
+            /* A function designator taken as a value is an opaque constant;
+               its defining body is still referenced (function pointer stored
+               in a struct field, argument or local) and must be emitted. */
+            if (st && lv_stmt_kind(st) == ST_ASSIGN) {
+                const SirRvalue *rv = lv_stmt_rvalue(st);
+                const SirOperand *op = rv && lv_rvalue_kind(rv) == RV_USE
+                                           ? lv_rvalue_op(rv, 0) : NULL;
+                const HirExpr *hx = e && e->hu ? lv_origin_expr(lv_stmt_origin(st))
+                                               : NULL;
+
+                if (op && lv_operand_kind(op) == SO_CONST &&
+                    lv_operand_const(op) == NULL && hx &&
+                    (hx->kind == HX_DEF || hx->kind == HX_QUAL) && hx->def) {
+                    mark_def_reach(hx->def, ents, n, changed);
+                }
+            }
             if (!drop_rid || !st || lv_stmt_kind(st) != ST_DROP)
                 continue;
             p = lv_stmt_drop_place(st);
