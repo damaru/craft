@@ -29,7 +29,7 @@ typedef enum TyKind {
 typedef enum RegionKind { RG_STATIC, RG_ELIDED, RG_NAMED, RG_INFER } RegionKind;
 typedef struct Region { RegionKind k; Sym name; uint32_t idx; } Region;   /* interned: pointer equality */
 
-typedef enum ConstKind { CONST_VAL, CONST_PARAM, CONST_NEUTRAL } ConstKind;   /* not CtKind/CT_*: M2's ct/value.h owns CtKind, M7 uses PT_* */
+typedef enum ConstKind { CONST_VAL, CONST_PARAM, CONST_NEUTRAL, CONST_VAR } ConstKind;   /* not CtKind/CT_*: M2's ct/value.h owns CtKind, M7 uses PT_* */
 typedef struct ConstTerm {            /* array length and const arguments; interned */
     ConstKind k; uint64_t val;        /* CONST_VAL */
     const void *decl; uint32_t idx;   /* CONST_PARAM: the const parameter */
@@ -117,6 +117,18 @@ const Region *region_named(TyCtx *tc, Sym name, uint32_t idx);
 const ConstTerm *cterm_val(TyCtx *tc, uint64_t v);
 const ConstTerm *cterm_param(TyCtx *tc, const void *decl, uint32_t idx);
 const ConstTerm *cterm_neutral(TyCtx *tc, uint64_t nf_hash);
+/* A fresh const inference variable and its binding (Q205).  Variables are
+   uninterned, identified by pointer; cterm_prune follows bindings and
+   cterm_bind records one. */
+const ConstTerm *cterm_var(TyCtx *tc);
+const ConstTerm *cterm_prune(const TyCtx *tc, const ConstTerm *t);
+bool cterm_bind(TyCtx *tc, const ConstTerm *var, const ConstTerm *to);
+/* Substitute const parameters through the normal form: a composite neutral
+   term (Q205 arithmetic) is rebuilt from the substituted operands. */
+typedef const ConstTerm *(*CtLookup)(void *ctx, const void *decl, uint32_t idx);
+const ConstTerm *cterm_subst(TyCtx *tc, const ConstTerm *t, CtLookup fn, void *ctx);
+const ConstTerm *cterm_subst_idx(TyCtx *tc, const ConstTerm *t,
+                                 const ConstTerm *const *consts, uint32_t n);
 typedef enum CtOp { CTO_ADD, CTO_SUB, CTO_MUL, CTO_DIV, CTO_REM } CtOp;
 /* Q205: fold two values, else the polynomial normal form (+ - *) or an opaque neutral node (/ %);
    returns NULL and sets *err (E300) on overflow or division by zero of two values. cterm_arith.c */

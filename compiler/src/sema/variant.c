@@ -236,6 +236,37 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex) {
             slots[nfields++] = t;
     }
 
+    /* Q205 unit handling: `Ok(())` writes the empty unit value for a `void`
+       payload, equivalent to the canonical `Ok()`.  When all raw payload
+       positions are supplied, a void slot may carry `()` and is dropped from
+       the compact argument list. */
+    if (args.n == ntotal && nfields < ntotal) {
+        HirExpr **out = arena_alloc(tyctx_arena(tc->tctx),
+                                    (args.n ? args.n : 1) * sizeof *out);
+        uint32_t m = 0, k;
+
+        for (k = 0; k < ntotal; k++) {
+            const Type *pt = payload_ty(tc, inst, v->as.variant.payload.v[k]);
+            HirExpr *el = args.v[k];
+
+            if (pt && void_ty(pt)) {
+                if (el && el->kind == HX_TUPLE && el->list.n == 0) {
+                    (void)check_expr(tc, el, NULL);
+                    continue;
+                }
+                type_args(tc, args);
+                e->ty = ty_err(tc->tctx);
+                return tc_err(tc, el ? el->pos : e->pos, E_319,
+                              "variant '%s' has a 'void' payload; it takes no value for it",
+                              vn);
+            }
+            if (m < args.n)
+                out[m++] = el;
+        }
+        args.v = out;
+        args.n = m;
+    }
+
     emit_variant(tc, e, en, v, variant_index(en, v), args, inst);
 
     if (args.n != nfields) {

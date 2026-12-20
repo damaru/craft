@@ -16,6 +16,7 @@ typedef struct Mono Mono;
 Mono *mono_new(Arena *a, const LowerOpts *o);
 const Inst *mono_request(Mono *m, const struct HirDef *def, const Type *const *targs, size_t n,
                          const ConstTerm *const *cargs, size_t nc);
+const ConstTerm *mono_cterm(Mono *m, const ConstTerm *c);   /* substitute the current instance's const args */
 const Type *mono_ty(const Mono *m, const Type *t);
 const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c);
 const Inst *mono_next(Mono *m);

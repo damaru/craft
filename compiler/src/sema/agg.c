@@ -30,7 +30,23 @@ const Type *check_tuple(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!tc || !e)
         return NULL;
     n = e->list.n;
-    if (n < 2)
+    if (n == 0) {
+        /* Q205 unit handling: `()` is the empty value, type `void` (its type
+           position already elaborates to void, the empty result type). */
+        const Type *w = want_of(ex);
+
+        if (w && w->kind != TY_ERR && w->kind != TY_VAR &&
+            !(w->kind == TY_PRIM && w->prim == P_VOID)) {
+            char ts[192];
+
+            ty_str_buf(tc->tctx, w, ts, sizeof ts);
+            return e->ty = tc_err(tc, e->pos, E_300,
+                                  "unit value '()' does not match expected type '%s'",
+                                  ts);
+        }
+        return e->ty = ty_prim(tc->tctx, P_VOID);
+    }
+    if (n == 1)
         return e->ty = tc_err(tc, e->pos, E_399,
                               "tuple literal with %u elements", n);
 

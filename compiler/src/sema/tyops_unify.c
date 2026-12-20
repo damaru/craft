@@ -225,6 +225,8 @@ static bool unify_term(Unifier *u, const ConstTerm *a, const ConstTerm *b) {
         return true;
     case CONST_PARAM:
         break;
+    case CONST_VAR:
+        return a == b;
     }
     return a->decl == b->decl && a->idx == b->idx;
 }

@@ -56,13 +56,32 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
         return item_value(tc, e, d);
     case DK_CPARAM:
         /* A `const` parameter names a compile-time value: `ty_elab` reads it
-           for an array length (`[n]i32`) or a type argument, and where the
-           length expression is typed for the verifier (or written as a
-           value) it has the declared type (ISS-675 #4). */
+           for an array length (`[n]i32`) or a type argument, and where it is
+           written as a value it takes the declared type (ISS-675 #4).
+           Q205: an integer const parameter used as a run-time value is an
+           untyped integer constant: it takes an integer context type when one
+           is expected (so `axis < R`, `x + R` and `return R` keep the context's
+           width) and otherwise the index width `usize` that array lengths and
+           const arguments already use.  `bool` and `char` parameters keep
+           their declared type. */
         if (d->as.local.ty) {
-            e->ty = ty_elab(tc, d->as.local.ty, TYOF_LOCAL);
-            if (e->ty && !has_err(e->ty))
+            const Type *decl = ty_elab(tc, d->as.local.ty, TYOF_LOCAL);
+
+            if (decl && !has_err(decl)) {
+                e->cterm = cterm_param(tc->tctx, d,
+                                       ty_param_index(tc, d, DK_CPARAM));
+                if (ty_is_int(decl)) {
+                    const Type *hint = (ex && ex->ty) ? ty_prune(ex->ty) : NULL;
+
+                    if (hint && ty_is_int(hint))
+                        e->ty = hint;
+                    else
+                        e->ty = ty_prim(tc->tctx, P_USIZE);
+                } else {
+                    e->ty = decl;
+                }
                 return e->ty;
+            }
         }
         e->ty = ty_err(tc->tctx);
         return e->ty;

@@ -271,8 +271,9 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
         return true;
     }
     if (e->mono && (lv_fn_needs_mono(def) || lv_call_ntargs(t) > 0)) {
-        uint32_t n = lv_call_ntargs(t), i;
+        uint32_t n = lv_call_ntargs(t), i, nc = lv_call_ncargs(t);
         const Type **ta = NULL;
+        const ConstTerm **ca = NULL;
         const Inst *in;
 
         if (n) {
@@ -288,7 +289,19 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
                 ta[i] = e->mono ? mono_ty(e->mono, ta_i) : ta_i;
             }
         }
-        in = mono_request(e->mono, def, ta, n, NULL, 0);
+        if (nc) {
+            ca = e->a ? arena_alloc(e->a, nc * sizeof *ca) : NULL;
+            if (!ca)
+                return false;
+            for (i = 0; i < nc; i++) {
+                const ConstTerm *c = lv_call_carg(t, i);
+
+                ca[i] = e->mono ? mono_cterm(e->mono, c) : c;
+                if (!ca[i] && e->tc)
+                    ca[i] = cterm_val(e->tc, 0);
+            }
+        }
+        in = mono_request(e->mono, def, ta, n, ca, nc);
         name = in ? name_inst(e, in) : name_def(e, def);
     } else {
         name = name_def(e, def);

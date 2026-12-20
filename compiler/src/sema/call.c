@@ -275,6 +275,55 @@ static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
     return e->ty = res;
 }
 
+/* Q205: a curried explicit-argument call `f(C1, C2)(args)` of a generic
+   function is the flat call `f(C1, C2, args)` written in two argument lists.
+   The inner list must supply exactly the callee's type/const parameters;
+   otherwise the expression stays an ordinary call of a returned function
+   value. */
+static void flatten_curried_call(Tc *tc, HirExpr *e) {
+    HirExpr *inner = e->a, *cal;
+    const HirDef *def;
+    uint32_t n = 0, i;
+    const HirDef *lists[2];
+
+    if (!inner || inner->kind != HX_CALL || !inner->a)
+        return;
+    cal = inner->a;
+    if (cal->kind != HX_DEF && cal->kind != HX_QUAL)
+        return;
+    def = cal->def;
+    if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return;
+    for (i = 0; i < def->as.fn.gen.params.n; i++) {
+        DefKind k = def->as.fn.gen.params.v[i]->kind;
+
+        if (k == DK_TPARAM || k == DK_CPARAM)
+            n++;
+    }
+    for (i = 0; i < def->as.fn.params.n; i++) {
+        DefKind k = def->as.fn.params.v[i]->kind;
+
+        if (k == DK_TPARAM || k == DK_CPARAM)
+            n++;
+    }
+    (void)lists;
+    if (!n || inner->list.n != n)
+        return;
+    {
+        HirExprs all;
+        uint32_t j = 0;
+
+        all.n = inner->list.n + e->list.n;
+        all.v = arena_alloc(tc->sema->arena, (all.n ? all.n : 1) * sizeof *all.v);
+        for (i = 0; i < inner->list.n; i++)
+            all.v[j++] = inner->list.v[i];
+        for (i = 0; i < e->list.n; i++)
+            all.v[j++] = e->list.v[i];
+        e->a = cal;
+        e->list = all;
+    }
+}
+
 const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *ct;
     const Type *ft;
@@ -291,6 +340,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_399, "call without a callee");
     }
+    flatten_curried_call(tc, e);
 
     if (from_int_call(tc, e->a))
         return check_from_int(tc, e, ex);

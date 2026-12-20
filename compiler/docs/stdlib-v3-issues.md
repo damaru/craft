@@ -340,7 +340,7 @@ are not all fixed by the P0/P1 passes above.
 | E1 | `std/fmt.sc` lowering | `examples/print` and `examples/print-types` pass `safec check` but fail `safec build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.sc` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
 | E2 | `std/io.sc`, `std/fs.sc` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.sc:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.sc:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | Open. Not fixed by P1 ABI alignment; this is generic `mut(W)` binding during stdlib lowering. BUGS.md notes minimal `mut(W)+where` repro D passes, so trigger is stdlib import-graph/satisfaction/borrow-lifetime specific. `io.sc` still carries the "EARLY DRAFT … NOT runtime-tested" caveat. |
 | E3 | `std/hash.sc` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.sc` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.sc` (or reconcile with the spec). |
-| E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | Known spec-stress gaps (Q205 / `[GAP n]` markers), not new stdlib bugs. Track with compiler const-generic work, not as a stdlib binding fix. |
+| E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | **Fixed (wave 2, Q205, SI-105):** all listed compiler gaps are closed; `examples/tensor` now reports only its own missing `Index.has` binding (`E508`, rules.md B.5). See “Status after wave2 const-generic fixes” below. |
 | E5 | `examples/json_rpc` | `safec check` reports 8 errors: missing local module `http_client.sc` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.sc` over `std/net.sc` and clarify `Dyn` scoping for `pragma(dynamic)`. |
 
 ### Suggested priority from `examples/BUGS.md`
@@ -577,3 +577,39 @@ huge/undefined `ftell` size, and aborted in `xmalloc` under ASan.
 `fstat` and bounds-checks the measured length before allocating, so a directory
 argument produces the normal `safec: error: cannot read <path>` diagnostic and
 exit 2.  `compiler/tests/cli/build.sh` covers this regression.
+
+---
+
+## Status after wave2 const-generic fixes (2026-12-20; E4 / Q205)
+
+E4's compiler-side gaps are fixed (details in `compiler/docs/spec-issues.md`
+SI-105).  `safec check examples/tensor/tensor.sc` now reports only the
+example's own incomplete `Index` satisfaction (`E508`: operation `has` not
+bound), which is a spec requirement (rules.md B.5), not a compiler gap.
+
+- **Const parameters as values and const arguments.** `fn offset_of(R: u64)`
+  is accepted as the legacy spelling of `const R: u64`; `for k in 0..R`,
+  `k == axis` and `axis < R` type an integer const parameter as an integer
+  constant at the context type (or `usize` by default).  Const-expression
+  argument evaluation is typed and function/struct/requirement-op call sites
+  now accept `R`, `R - 1`, `2 + 2` and mixed const-parameter expressions
+  (no E511/E308, no internal E399 on untyped literal children).
+- **Const-parameter arithmetic in type arguments and monomorphisation.** A
+  `ConstTerm` inference variable with binding/pruning lets head `const R`
+  parameters be inferred from a struct/method receiver (`m.split_axis_mut`),
+  and const terms are now recorded on `HirExpr`, carried on `SirCallee`, and
+  substituted (including normal-form rebuilding of `R - 1`) per instantiation,
+  so `Box(N - 1)` and const-parameter array lengths lower to distinct concrete
+  C instantiations instead of `C0E`.
+- **Unit handling.** `()` is an empty `void` value (`Result((), ())` is
+  `Result(void, void)`); `Ok(())` is accepted for a `void` payload, and
+  `return ();` is accepted in a `void` function.  `Ok(x)` with a non-unit
+  value for a `void` payload remains E319.
+- **Tests added:** `tests/generics/ok_const_param_range_run.sc`,
+  `ok_const_param_args_run.sc`, `ok_const_param_arith_run.sc`,
+  `ok_unit_ok_run.sc` (all `// q: Q205`, `Q126` for the unit case).
+- **Verification:** `make -C compiler`, `hdrcheck`, `qcheck`,
+  `tests/run.sh -j 8 ct`, `generics`, `emit`, `stdlib-check/check_all.sh`
+  (38/38) and `test-unit` pass.  Full `tests/run.sh -j 8` is 1564 passed, 1
+  failed; the single failure (`sci/ok_iface_all_decls` golden method cexport)
+  is present unchanged at the wave-2 base commit and is unrelated to E4.

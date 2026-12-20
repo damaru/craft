@@ -475,6 +475,50 @@ static const char *size_align_text(Emit *e, const Type *ty) {
     return em_fmt(e, "((size_t)sizeof(%s))", ct);
 }
 
+static const char *cparam_value_text(Emit *e, uint64_t bits, const Type *ty) {
+    CtVal c;
+
+    memset(&c, 0, sizeof c);
+    ty = ty ? ty_prune(ty) : NULL;
+    if (em_is_bool(ty)) {
+        c.k = CV_BOOL;
+        c.as.b = bits != 0;
+        return emit_const_text(e, &c, ty);
+    }
+    if (ty && ty->kind == TY_PRIM && ty->prim == P_CHAR) {
+        c.k = CV_CHAR;
+        c.as.ch = (uint32_t)bits;
+        return emit_const_text(e, &c, ty);
+    }
+    c.k = CV_INT;
+    c.bits = 64;
+    c.sgn = ty && ty->kind == TY_PRIM ? prim_is_signed((PrimKind)ty->prim) : false;
+    c.as.i = (int64_t)bits;
+    return emit_const_text(e, &c, ty);
+}
+
+/* Q205: a const parameter used as a run-time value is materialized as its
+   instantiation's argument.  Inside a generic body the term may name the
+   enclosing definition's parameter; e->inst / e->mono carry the instance. */
+static const char *cparam_text(Emit *e, const ConstTerm *ct, const Type *ty) {
+    TyCtx *tc = tc_of(e);
+    const ConstTerm *val = ct;
+
+    if (!tc || !val)
+        return zero_const(e, ty);
+    if (e->inst) {
+        uint32_t nc = 0;
+        const ConstTerm *const *ca = inst_cargs(e->inst, &nc);
+
+        if (ca && nc)
+            val = cterm_subst_idx(tc, val, ca, nc);
+    }
+    val = cterm_prune(tc, val);
+    if (val && val->k == CONST_VAL)
+        return cparam_value_text(e, val->val, ty);
+    return zero_const(e, ty);
+}
+
 const char *emit_operand_text(Emit *e, const SirOperand *o) {
     const Type *ty;
 
@@ -484,7 +528,10 @@ const char *emit_operand_text(Emit *e, const SirOperand *o) {
     switch (lv_operand_kind(o)) {
     case SO_CONST: {
         SirConst k = lv_operand_const(o);
+        const ConstTerm *ct = lv_operand_cterm(o);
 
+        if (ct)
+            return cparam_text(e, ct, ty);
         if (!k && e->org) {
             uint32_t hk = lv_expr_kind(lv_origin_expr(e->org));
 

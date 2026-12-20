@@ -82,6 +82,7 @@ typedef struct CallState {
     VEC(SirOperand) args;
     VEC(SirLoan) acts;
     VEC(SirTy) targs;
+    VEC(const ConstTerm *) cargs;
     bool dead;
 } CallState;
 
@@ -266,6 +267,11 @@ static void add_targ(CallState *cs, SirTy t) {
         vec_push(&cs->targs, t);
 }
 
+static void add_carg(CallState *cs, const ConstTerm *c) {
+    if (c)
+        vec_push(&cs->cargs, c);
+}
+
 static SirTy hir_type_arg(const HirExpr *a) {
     if (!a)
         return NULL;
@@ -298,6 +304,7 @@ static void call_state_free(CallState *cs) {
     vec_free(&cs->args);
     vec_free(&cs->acts);
     vec_free(&cs->targs);
+    vec_free(&cs->cargs);
 }
 
 static const SirOperand *copy_operands(CallState *cs) {
@@ -351,11 +358,32 @@ static const SirTy *copy_targs(CallState *cs) {
     return p;
 }
 
+static const ConstTerm *const *copy_cargs(CallState *cs) {
+    Arena *a = call_arena(cs->b);
+    size_t n = cs->cargs.n, bytes;
+    const ConstTerm **p;
+
+    if (!n)
+        return NULL;
+    if (!a || n > UINT32_MAX)
+        return NULL;
+    bytes = n * sizeof *p;
+    if (bytes / sizeof *p != n)
+        base_alloc_too_large("SIR call const arguments");
+    p = (const ConstTerm **)arena_alloc(a, bytes);
+    memcpy(p, cs->cargs.v, bytes);
+    return p;
+}
+
 static void set_targs(CallState *cs, SirCallee *cal) {
     cal->ntargs = (uint32_t)cs->targs.n;
     cal->targs = copy_targs(cs);
     if (!cal->targs)
         cal->ntargs = 0;
+    cal->ncargs = (uint32_t)cs->cargs.n;
+    cal->cargs = copy_cargs(cs);
+    if (!cal->cargs)
+        cal->ncargs = 0;
 }
 
 static SirCallee intrinsic_callee(CallState *cs, IntrinId id) {
@@ -944,8 +972,12 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             SirOperand op;
 
             if (extra && i >= start && i < start + extra) {
-                if (arg)
-                    add_targ(cs, hir_type_arg(arg));
+                const Type *ta = arg ? hir_type_arg(arg) : NULL;
+
+                if (ta)
+                    add_targ(cs, ta);
+                else if (arg && arg->cterm)
+                    add_carg(cs, arg->cterm);
                 continue;
             }
             if (!arg)
@@ -971,6 +1003,12 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                     if (ht && ht->ty)
                         add_targ(cs, ht->ty);
                 }
+            }
+            if (cs->cargs.n == 0 && call->nctargs > 0) {
+                uint32_t ci;
+
+                for (ci = 0; ci < call->nctargs; ci++)
+                    add_carg(cs, call->ctargs[ci]);
             }
             if (cs->targs.n == 0)
                 infer_call_targs(cs, def);

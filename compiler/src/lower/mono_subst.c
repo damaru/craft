@@ -71,6 +71,31 @@ void mono_prepare_def(Mono *m, const HirDef *def) {
     }
 }
 
+/* Q205: substitute the current instance's const arguments into a const term
+   (a nested generic call's const argument, or a const-parameter operand in
+   the body). */
+const ConstTerm *mono_cterm(Mono *m, const ConstTerm *c) {
+    TyCtx *tc;
+    const Inst *in;
+    const ConstTerm *const *ca;
+    uint32_t nc = 0;
+
+    if (!m || !c)
+        return c;
+    in = m->cur ? m->cur->in : NULL;
+    if (!in)
+        return c;
+    tc = m->tc;
+    if (!tc && m->gen)
+        tc = m->gen->tc;
+    if (!tc)
+        return c;
+    ca = inst_cargs(in, &nc);
+    if (!ca || !nc)
+        return cterm_prune(tc, c);
+    return cterm_subst_idx(tc, c, ca, nc);
+}
+
 SirBody *mono_body(Mono *m, const Inst *in) {
     MonoEnt *e;
     const HirDef *def;

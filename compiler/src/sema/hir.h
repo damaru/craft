@@ -17,6 +17,7 @@ typedef struct Type Type;                       /* sema/types.h, M3 (hash-consed
 typedef struct HirDef HirItem;                  /* consumer alias: an item is a HirDef with an item DefKind */
 typedef struct HirDef HirLocal;                 /* consumer alias: DK_LOCAL / DK_PARAM HirDef */
 typedef struct CtVal CtVal;                     /* ct/value.h */
+typedef struct ConstTerm ConstTerm;             /* sema/types.h */
 typedef struct HirUnit HirUnit;   typedef struct HirDef HirDef;   typedef struct HirScope HirScope;
 typedef struct HirTy HirTy;       typedef struct HirExpr HirExpr; typedef struct HirStmt HirStmt;
 typedef struct HirPat HirPat;     typedef struct HirBlock HirBlock;  typedef struct Module Module;
@@ -127,6 +128,8 @@ struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Ty
                HirArm *arms; uint32_t narms;                     /* HX_MATCH, and HS_MATCH through .e */
                HirDefs params; HirTy *ret; HirCapture *caps; uint32_t ncaps; bool caps_written;   /* HX_CLOSURE: DK_PARAM defs carry pattern and type */
                Sym *fnames;                                      /* HX_STRUCTLIT: field name of list.v[i]; NULL for positional */
+               const ConstTerm *cterm;                           /* Q205: typed const-argument expression term */
+               const ConstTerm *const *ctargs; uint32_t nctargs; /* Q205: resolved const type arguments of a generic call */
                void *ext; uint32_t flags2; };                    /* owned by the milestone that sets them */
 
 typedef enum HirStmtKind { HS_EXPR, HS_LET, HS_ASSIGN, HS_RETURN, HS_IF, HS_WHILE, HS_FOR, HS_MATCH,

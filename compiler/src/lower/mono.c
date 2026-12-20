@@ -16,6 +16,7 @@ static bool cterm_same(const ConstTerm *a, const ConstTerm *b) {
     case CONST_VAL: return a->val == b->val;
     case CONST_PARAM: return a->decl == b->decl && a->idx == b->idx;
     case CONST_NEUTRAL: return a->nf_hash == b->nf_hash;
+    case CONST_VAR: return a->val == b->val;
     }
     return false;
 }

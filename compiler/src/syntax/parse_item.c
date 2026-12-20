@@ -852,6 +852,11 @@ const Node *p_gparam(Parser *p) {
             n->list = p_freeze(p, &bounds);
         }
     } else {
+        /* A typed generic parameter written without the `const` keyword
+           (`fn offset_of(R: u64)(...)` in the tensor stress sketch) is the
+           legacy spelling of a `const` parameter; the type must still be an
+           integer, `bool` or `char` type (decl_rules.c). */
+        n->aux = GP_CONST;
         n->a = p_type(p);
     }
     return p_end(p, n);

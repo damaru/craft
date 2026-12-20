@@ -51,6 +51,15 @@ static const Type *zonk(TyCtx *tc, const Type *t) {
             kids[i] = zonk(tc, t->kids[i]);
         n.kids = kids;
     }
+    if (t->len)
+        n.len = cterm_prune(tc, t->len);
+    if (t->cargs && t->nct) {
+        const ConstTerm **cs = arena_alloc(ti->arena, (size_t)t->nct * sizeof *cs);
+
+        for (uint32_t i = 0; i < t->nct; i++)
+            cs[i] = cterm_prune(tc, t->cargs[i]);
+        n.cargs = (const ConstTerm *const *)cs;
+    }
     return tyintern_type(ti, &n);
 }
 

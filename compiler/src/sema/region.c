@@ -1,5 +1,7 @@
 #include "sema/types.h"
 
+#include <string.h>
+
 #include "map.h"
 #include "sema/tyintern.h"
 
@@ -52,4 +54,65 @@ const ConstTerm *cterm_param(TyCtx *tc, const void *decl, uint32_t idx) {
 const ConstTerm *cterm_neutral(TyCtx *tc, uint64_t nf_hash) {
     ConstTerm c = { .k = CONST_NEUTRAL, .nf_hash = nf_hash };
     return tyintern_const(tyctx_intern(tc), &c);
+}
+
+
+/* ---- const inference variables (Q205) ---- */
+
+const ConstTerm *cterm_var(TyCtx *tc) {
+    TyIntern *ti = tyctx_intern(tc);
+    ConstTerm *c = arena_alloc(ti->arena, sizeof *c);
+
+    memset(c, 0, sizeof *c);
+    c->k = CONST_VAR;
+    c->val = ti->next_cvar_id++;
+    return c;
+}
+
+const ConstTerm *cterm_prune(const TyCtx *tc, const ConstTerm *t) {
+    TyCtx *m = (TyCtx *)tc;
+    TyIntern *ti;
+    int guard = 0;
+
+    if (!t || !tc)
+        return t;
+    ti = tyctx_intern(m);
+    while (t && t->k == CONST_VAR && guard++ < 64) {
+        const ConstTerm *next = map_get(ti->cvars, t);
+
+        if (!next || next == t)
+            break;
+        t = next;
+    }
+    return t;
+}
+
+bool cterm_bind(TyCtx *tc, const ConstTerm *var, const ConstTerm *to) {
+    TyIntern *ti;
+    const ConstTerm *cur;
+
+    if (!tc || !var || var->k != CONST_VAR || !to)
+        return false;
+    ti = tyctx_intern(tc);
+    to = cterm_prune(tc, to);
+    if (to == var)
+        return true;
+    if (to && to->k == CONST_VAR) {
+        /* two variables: point one at the other */
+        map_put(ti->cvars, var, (void *)(uintptr_t)to);
+        return true;
+    }
+    cur = cterm_prune(tc, var);
+    if (cur != var) {
+        /* already bound */
+        if (cur == to)
+            return true;
+        if (cur && cur->k == CONST_VAL && to && to->k == CONST_VAL)
+            return cur->val == to->val;
+        if (cur && to && cur->k == CONST_PARAM && to->k == CONST_PARAM)
+            return cur->decl == to->decl && cur->idx == to->idx;
+        return cur == to;
+    }
+    map_put(ti->cvars, var, (void *)(uintptr_t)to);
+    return true;
 }

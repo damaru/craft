@@ -297,7 +297,8 @@ static bool bld_is_direct_operand(Bld *b, const HirExpr *e) {
     case HX_DEF:
     case HX_QUAL:
         return e->def &&
-               (e->def->kind == DK_VAR || e->def->kind == DK_CONST);
+               (e->def->kind == DK_VAR || e->def->kind == DK_CONST ||
+                e->def->kind == DK_CPARAM);
     case HX_MEMBER:
         return !(e->def && e->def->kind == DK_METHOD);
     case HX_INDEX:

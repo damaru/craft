@@ -87,15 +87,25 @@ static const Region *apply_rg(const Subst *s, const Region *r) {
     return r;
 }
 
-static const ConstTerm *apply_ct(const Subst *s, const ConstTerm *c) {
+static const ConstTerm *subst_lookup(void *ctx, const void *decl, uint32_t idx) {
+    const Subst *s = ctx;
     const TyArg *v;
 
-    if (!c || c->k != CONST_PARAM || !s)
-        return c;
-    v = subst_get(s, (Decl)c->decl, c->idx);
+    if (!s)
+        return NULL;
+    v = subst_get(s, (Decl)decl, idx);
     if (!v || v->k != TA_TERM || !v->term)
-        return c;
+        return NULL;
     return v->term;
+}
+
+static const ConstTerm *apply_ct(TyCtx *tc, const Subst *s, const ConstTerm *c) {
+    if (!c)
+        return c;
+    c = cterm_prune(tc, c);
+    if (!s)
+        return c;
+    return cterm_subst(tc, c, subst_lookup, (void *)s);
 }
 
 static const Type *const *apply_kids(TyCtx *tc, const Type *const *kids, uint32_t n, const Subst *s) {
@@ -145,13 +155,13 @@ static const ConstTerm *const *apply_cts(TyCtx *tc, const ConstTerm *const *cts,
     if (!cts || !n)
         return cts;
     for (i = 0; i < n; i++)
-        if (apply_ct(s, cts[i]) != cts[i])
+        if (apply_ct(tc, s, cts[i]) != cts[i])
             same = false;
     if (same)
         return cts;
     p = arena_alloc(tyctx_arena(tc), (size_t)n * sizeof *p);
     for (i = 0; i < n; i++)
-        p[i] = apply_ct(s, cts[i]);
+        p[i] = apply_ct(tc, s, cts[i]);
     return p;
 }
 
@@ -198,11 +208,11 @@ const Type *ty_apply(TyCtx *tc, const Type *t, const Subst *s) {
     case TY_SLICE_MUT:
         return ty_slice(tc, apply_rg(s, t->rg), ty_apply(tc, t->elem, s), true);
     case TY_ARRAY:
-        return ty_array(tc, ty_apply(tc, t->elem, s), apply_ct(s, t->len));
+        return ty_array(tc, ty_apply(tc, t->elem, s), apply_ct(tc, s, t->len));
     case TY_VEC:
-        return ty_vec(tc, ty_apply(tc, t->elem, s), apply_ct(s, t->len));
+        return ty_vec(tc, ty_apply(tc, t->elem, s), apply_ct(tc, s, t->len));
     case TY_MASK:
-        return ty_mask(tc, apply_ct(s, t->len));
+        return ty_mask(tc, apply_ct(tc, s, t->len));
     case TY_TUPLE:
         return ty_tuple(tc, apply_kids(tc, t->kids, t->n, s), t->n);
     case TY_FN:

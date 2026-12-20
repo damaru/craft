@@ -146,6 +146,10 @@ uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want);
 
 /* A length or const argument as a ConstTerm (B05); NULL when it is not one. */
 const ConstTerm *ty_const_arg(Tc *tc, const HirTy *ht);
+/* Q205: type a const-argument expression (in the expected const type when
+   given, else with no expectation) and return its const term, recording it
+   on the expression for lowering.  NULL when it is not a constant. */
+const ConstTerm *tc_const_term(Tc *tc, HirExpr *e, const Type *want);
 /* typeof(e) (Q199).  Resolves ht in place and returns the elaborated type. */
 typedef enum TypeofCx { TYOF_LOCAL, TYOF_PUB, TYOF_FIELD } TypeofCx;
 const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx);

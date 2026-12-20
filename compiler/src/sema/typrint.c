@@ -62,6 +62,9 @@ static void print_const(Sb *b, const TyCtx *tc, const ConstTerm *t) {
             sb_printf(b, "#%llx", (unsigned long long)t->nf_hash);
         break;
     }
+    case CONST_VAR:
+        sb_printf(b, "_%llu", (unsigned long long)t->val);
+        break;
     }
 }
 

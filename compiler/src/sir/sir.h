@@ -23,7 +23,7 @@ typedef struct { uint8_t base; uint32_t id; uint32_t nproj; const SirProj *proj;
 
 typedef enum { SO_COPY, SO_MOVE, SO_CONST } SirOpKind;
 enum { SOF_DESTRUCT = 1, SOF_REBORROW = 2 };       /* part move inside a consuming destructure; implicit reborrow of an exclusive view */
-typedef struct { uint8_t kind, flags; SirPlace place; SirTy ty; SirConst k; } SirOperand;
+typedef struct { uint8_t kind, flags; SirPlace place; SirTy ty; SirConst k; const struct ConstTerm *cterm; } SirOperand;
 
 typedef enum { SB_SHARED, SB_MUT, SB_MUT_2PHASE } SirBorrowKind;
 typedef enum { SCK_NUMERIC, SCK_BORROW_TO_RAW, SCK_RAW_TO_BORROW, SCK_DYN, SCK_OTHER } SirCastKind;
@@ -52,6 +52,7 @@ typedef enum { SW_IF, SW_WHILE, SW_CFOR, SW_MATCH, SW_FOR_ITER, SW_DEFER_ERR, SW
 typedef struct { int64_t value; SirBlock target; } SirCase;
 typedef enum { CL_FN, CL_INDIRECT, CL_INTRINSIC } SirCalleeKind;
 typedef struct { uint8_t kind; HirId decl; const struct HirDef *def; struct SirSig *sig; uint32_t ntargs; const SirTy *targs;
+                 uint32_t ncargs; const struct ConstTerm *const *cargs;
                  SirOperand fnval; uint16_t intrinsic; uint8_t is_unsafe, diverges; } SirCallee;   /* intrinsic: IntrinId */
 typedef struct SirTerm {
     uint8_t kind, flags; SirOrigin org;

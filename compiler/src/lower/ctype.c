@@ -833,6 +833,8 @@ static void cty_mg_args(Mangler *m, Cw *w, const Type *const *targs, uint32_t n,
                 uns = false;
             } else if (c->k == CONST_NEUTRAL) {
                 v = (int64_t)c->nf_hash;
+            } else if (c->k == CONST_VAR) {
+                v = (int64_t)c->val;
             } else {
                 v = (int64_t)c->idx;
             }

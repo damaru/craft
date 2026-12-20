@@ -382,6 +382,12 @@ const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
             char ts[192];
 
             (void)check_expr(tc, st->e, NULL);
+            if (st->e->kind == HX_TUPLE && st->e->list.n == 0 &&
+                st->e->ty && ty_is_prim(ty_prune(st->e->ty), P_VOID)) {
+                /* Q205: `return ();` returns the empty value. */
+                st->e = NULL;
+                return void_ty(tc);
+            }
             ty_str_buf(tc->tctx, ty_prune(st->e->ty), ts, sizeof ts);
             (void)tc_err(tc, st->pos, E_300,
                          "return with a value of type '%s' in a function returning 'void'",

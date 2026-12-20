@@ -57,6 +57,8 @@ static bool match_term(const ConstTerm *pat, const ConstTerm *ty, Decl owner, Su
         return pat == ty;
     case CONST_PARAM:
         break;
+    case CONST_VAR:
+        return pat == ty;
     }
     return pat->decl == ty->decl && pat->idx == ty->idx;
 }

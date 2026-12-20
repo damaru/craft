@@ -11,10 +11,12 @@ static const Region *subst_rg(const TySubst *s, const Region *r) {
     return s->rgs[r->idx] ? s->rgs[r->idx] : r;
 }
 
-static const ConstTerm *subst_ct(const TySubst *s, const ConstTerm *c) {
-    if (!c || c->k != CONST_PARAM || !s->consts || c->idx >= s->nconsts)
+static const ConstTerm *subst_ct(TyCtx *tc, const TySubst *s, const ConstTerm *c) {
+    if (!c)
         return c;
-    return s->consts[c->idx] ? s->consts[c->idx] : c;
+    if (s && s->consts && s->nconsts)
+        c = cterm_subst_idx(tc, c, s->consts, s->nconsts);
+    return c;
 }
 
 static const Type *subst_ty(TyCtx *tc, const Type *t, const TySubst *s);
@@ -54,7 +56,7 @@ static const ConstTerm **subst_cts(TyCtx *tc, const ConstTerm *const *cts, uint3
         return NULL;
     p = arena_alloc(tyctx_arena(tc), (size_t)n * sizeof *p);
     for (i = 0; i < n; i++)
-        p[i] = subst_ct(s, cts[i]);
+        p[i] = subst_ct(tc, s, cts[i]);
     return p;
 }
 
@@ -102,7 +104,7 @@ static const Type *subst_ty(TyCtx *tc, const Type *t, const TySubst *s) {
         return ty_slice(tc, subst_rg(s, t->rg), subst_ty(tc, t->elem, s), true);
 
     case TY_ARRAY:
-        return ty_array(tc, subst_ty(tc, t->elem, s), subst_ct(s, t->len));
+        return ty_array(tc, subst_ty(tc, t->elem, s), subst_ct(tc, s, t->len));
 
     case TY_TUPLE:
         return ty_tuple(tc, subst_kids(tc, t->kids, t->n, s), t->n);
@@ -123,10 +125,10 @@ static const Type *subst_ty(TyCtx *tc, const Type *t, const TySubst *s) {
                       subst_rg(s, t->rg), (uint8_t)(t->aux >> 2));
 
     case TY_VEC:
-        return ty_vec(tc, subst_ty(tc, t->elem, s), subst_ct(s, t->len));
+        return ty_vec(tc, subst_ty(tc, t->elem, s), subst_ct(tc, s, t->len));
 
     case TY_MASK:
-        return ty_mask(tc, subst_ct(s, t->len));
+        return ty_mask(tc, subst_ct(tc, s, t->len));
     }
     return t;
 }

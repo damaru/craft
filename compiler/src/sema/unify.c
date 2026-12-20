@@ -65,6 +65,46 @@ static URes bind_var(Infer *in, const Type *v, const Type *t, InferOrigin o) {
     return U_OK;
 }
 
+/* Const terms unify like variables: a CONST_VAR binds to the other term,
+   matching values and parameters compare structurally, and neutral normal
+   forms compare by their interned pointer (their normal form is already the
+   canonical representation). */
+static URes unify_const(Infer *in, const ConstTerm *a, const ConstTerm *b) {
+    a = cterm_prune(in->tc, a);
+    b = cterm_prune(in->tc, b);
+    if (a == b)
+        return U_OK;
+    if (!a || !b)
+        return U_MISMATCH;
+    if (a->k == CONST_VAR)
+        return cterm_bind(in->tc, a, b) ? U_OK : U_MISMATCH;
+    if (b->k == CONST_VAR)
+        return cterm_bind(in->tc, b, a) ? U_OK : U_MISMATCH;
+    if (a->k != b->k)
+        return U_MISMATCH;
+    switch (a->k) {
+    case CONST_VAL:
+        return a->val == b->val ? U_OK : U_MISMATCH;
+    case CONST_PARAM:
+        return a->decl == b->decl && a->idx == b->idx ? U_OK : U_MISMATCH;
+    case CONST_NEUTRAL:
+        return a == b ? U_OK : U_MISMATCH;
+    case CONST_VAR:
+        break;
+    }
+    return U_MISMATCH;
+}
+
+static URes unify_consts(Infer *in, const ConstTerm *const *a, const ConstTerm *const *b,
+                         uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        URes r = unify_const(in, a ? a[i] : NULL, b ? b[i] : NULL);
+        if (r != U_OK)
+            return r;
+    }
+    return U_OK;
+}
+
 static URes unify_kids(Infer *in, const Type *a, const Type *b, InferOrigin o) {
     for (uint32_t i = 0; i < a->n; i++) {
         URes r = unify(in, a->kids[i], b->kids[i], o);
@@ -137,18 +177,22 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
     case TY_SLICE_MUT:
         return unify_elem(in, a, b, o);    /* regions ignored */
 
-    case TY_ARRAY:
-        if (a->len != b->len)
-            return U_MISMATCH;
+    case TY_ARRAY: {
+        URes lr = unify_const(in, a->len, b->len);
+        if (lr != U_OK)
+            return lr;
         return unify_elem(in, a, b, o);
+    }
 
-    case TY_VEC:
-        if (a->len != b->len)
-            return U_MISMATCH;
+    case TY_VEC: {
+        URes lr = unify_const(in, a->len, b->len);
+        if (lr != U_OK)
+            return lr;
         return unify_elem(in, a, b, o);
+    }
 
     case TY_MASK:
-        return a->len == b->len ? U_OK : U_MISMATCH;
+        return unify_const(in, a->len, b->len);
 
     case TY_TUPLE:
         if (a->n != b->n)
@@ -174,9 +218,11 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
             return U_MISMATCH;
         if (a->n != b->n || a->nrg != b->nrg || a->nct != b->nct)
             return U_MISMATCH;
-        for (uint32_t i = 0; i < a->nct; i++)
-            if (a->cargs[i] != b->cargs[i])
-                return U_MISMATCH;
+        {
+            URes cr = unify_consts(in, a->cargs, b->cargs, a->nct);
+            if (cr != U_OK)
+                return cr;
+        }
         return unify_kids(in, a, b, o);    /* lifetime arguments ignored */
 
     case TY_DYN:

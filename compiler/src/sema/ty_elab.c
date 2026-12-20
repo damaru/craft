@@ -6,6 +6,7 @@
 #include "base/codes.h"
 #include "base/diag.h"
 #include "ct/value.h"
+#include "ct/ct.h"
 #include "syntax/ast.h"
 
 /* M3b B05: HirTy -> Type.  Every elaborated node is cached in HirTy.ty because
@@ -157,11 +158,18 @@ static const ConstTerm *cterm_expr(Tc *tc, const HirExpr *e, unsigned *err) {
         return NULL;
     case HX_DEF:
     case HX_LOCAL:
-    case HX_QUAL:
+    case HX_QUAL: {
         if (e->def && e->def->kind == DK_CPARAM)
             return cterm_param(tc->tctx, e->def, ty_param_index(tc, e->def, DK_CPARAM));
+        if (e->def && e->def->kind == DK_CONST && tc->sema) {
+            const CtVal *cv = NULL;
+
+            if (ct_eval_const(tc->sema, e->def, &cv) == 0 && cv && cv->k == CV_INT)
+                return cterm_val(tc->tctx, (uint64_t)cv->as.i);
+        }
         *err = E_300;
         return NULL;
+    }
     case HX_UNARY:
         if (e->op == UN_NEG) {
             const ConstTerm *x = cterm_expr(tc, e->a, err);
@@ -209,8 +217,45 @@ static const ConstTerm *cterm_of(Tc *tc, const HirExpr *e) {
     t = cterm_expr(tc, e, &err);
     if (!t && tc->ct && tc->ct->eval_u64 && tc->ct->eval_u64(tc->ct->self, e, &v))
         t = cterm_val(tc->tctx, v);
-    if (t && e && !((HirExpr *)(void *)e)->ty)
-        (void)check_expr(tc, (HirExpr *)(void *)e, NULL);
+    if (t && e) {
+        HirExpr *me = (HirExpr *)(void *)e;
+
+        me->cterm = t;
+        if (!me->ty)
+            (void)check_expr(tc, me, NULL);
+    }
+    return t;
+}
+
+/* Q205: evaluate a const-argument expression from value syntax.  The
+   expression is typed first (expected const type when the callee has one) so
+   every reachable node carries a type and typed arithmetic over const
+   parameters is accepted; then cterm_of folds values, parameters and
+   polynomial arithmetic to one ConstTerm. */
+const ConstTerm *tc_const_term(Tc *tc, HirExpr *e, const Type *want) {
+    const ConstTerm *t;
+
+    if (!tc || !e)
+        return NULL;
+    if (!e->ty) {
+        if (want) {
+            Expect ex;
+
+            memset(&ex, 0, sizeof ex);
+            ex.ty = want;
+            ex.cx = CX_VALUE;
+            (void)check_expr(tc, e, &ex);
+        } else {
+            (void)check_expr(tc, e, NULL);
+        }
+    } else if (want) {
+        (void)tc_coerce(tc, e, want);
+    }
+    if (!e->ty || (e->ty->flags & TF_HAS_ERR))
+        return NULL;
+    t = cterm_of(tc, e);
+    if (t)
+        e->cterm = t;
     return t;
 }
 

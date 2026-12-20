@@ -102,13 +102,14 @@ static const Type *fresh_type_var(GenCtx *g, Pos at) {
    (documented in the M4b report, not a diagnostic: the call is well-formed,
    only const inference from a value argument is not implemented yet). */
 static const ConstTerm *fresh_const_term(GenCtx *g, Decl callee, uint32_t idx, Pos at) {
-    uint64_t h;
-
+    (void)callee;
+    (void)idx;
+    (void)at;
     if (!g->tc)
         return NULL;
-    h = hash_combine(hash_u64((uint64_t)(uintptr_t)callee), hash_u64(idx));
-    h = hash_combine(h, hash_u64(((uint64_t)at.file << 32) ^ (uint64_t)at.off));
-    return cterm_neutral(g->tc, h);
+    /* A bindable const inference variable: unification against a receiver or
+       value-argument type fills it (Q205, e.g. a method head `const R`). */
+    return cterm_var(g->tc);
 }
 
 /* The M3 per-kind index of a parameter declaration: its position among the
@@ -603,6 +604,8 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
             } else if (p->kind == GP_CONST) {
                 const ConstTerm *ct = v && v->k == TA_TERM ? v->term : NULL;
 
+                if (ct)
+                    ct = cterm_prune(g->tc, ct);
                 if (!ct) {
                     known = false;
                     break;

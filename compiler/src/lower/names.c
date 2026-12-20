@@ -144,6 +144,8 @@ static void mg_inst_args(Mangler *m, Emit *e, const struct HirDef *def, const In
                 v = (int64_t)c->val;
             else if (c->k == CONST_NEUTRAL)
                 v = (int64_t)c->nf_hash;
+            else if (c->k == CONST_VAR)
+                v = (int64_t)c->val;
             else
                 v = (int64_t)c->idx;
         }

@@ -2429,3 +2429,57 @@ The language grammar and prelude reservations take precedence over draft stdlib 
 - `std/dyn`: `Dyn.nil` (replaces `Dyn.null`, which conflicts with reserved keyword `null`).
 
 All four `spec/lib/*.md` specs and `compiler/std/*.sc` modules are aligned to these names.
+
+
+## SI-105. Const-generic stress gaps (E4/Q205) and unit `()` value
+
+Status: decided 2026-12-20
+
+Spec: `spec/language.md` §4.3c, §4.3d, §8.5, §9.8, Q83, Q126, Q205;
+`spec/proposals/tensor-view-stress-test.md`; `compiler/docs/stdlib-v3-issues.md`
+E4.
+
+Reading implemented:
+
+- **Legacy syntactic forms used by the stress sketch.** A generic parameter
+  written `N: T` (where `T` is not `type`/`lifetime`) is accepted as the
+  legacy spelling of `const N: T`; the type must still be an integer, `bool`
+  or `char` type.  A curried call `f(C1, ...)(args...)` on a generic function
+  whose inner list has exactly the function's type/const parameters is the
+  flat call `f(C1, ..., args...)` (a normal call of a returned function value
+  is unchanged).
+- **Const parameter values in run-time expressions (Q205).** An integer const
+  parameter denotes an untyped integer constant available at the context's
+  integer type: a run-time expression expects `usize` by default (the width
+  used for array lengths and const arguments), and adopts an integer expected
+  type from return/coercion/binary contexts (`axis < R`, `x + R`, `return R`,
+  `0..R`).  `bool` and `char` const parameters keep their declared type.  This
+  resolves the `const R: u64` vs `usize` width mismatch in the tensor sketch.
+  A const-parameter expression is a compile-time constant for type arguments
+  and `const` parameters, through `ConstTerm` sub-language (`CONST_PARAM`,
+  polynomial/opaque `CONST_NEUTRAL`, and the new bindable `CONST_VAR`), so
+  `R`, `R - 1`, `2 + 2` and mixtures are accepted and every expression node is
+  type-checked for the HIR verifier.
+- **Const inference and propagation.** `gcall_open` binds an omitted `const`
+  parameter to a `CONST_VAR`; unification of `TY_ADT` const arguments and
+  `TY_ARRAY`/`TY_VEC`/`TY_MASK` lengths binds it (a method receiver such as
+  `TensorViewMut(a, f32, 2)` now infers `const R = 2`).  `ty_apply`/`ty_subst`
+  rebuild const expressions under substitution, and `HirExpr` carries resolved
+  const call arguments to `SirCallee`, where `mono_request` and the emitter
+  substitute them (including `Box(N - 1)` and `[N]T` array lengths) and
+  materialize const-parameter operands as their instance's value.  This also
+  fixes the previous `C0E` mangling and zero placeholder for runtime const
+  parameters.
+- **Unit value `()`.** `()` in expression position is the empty value of type
+  `void` (the existing type elaboration of `()` already gave `void`, so
+  `Result((), ())` is `Result(void, void)`); `return ();` is allowed in a
+  `void` function, and a `void` payload variant accepts `Ok(())` as the
+  canonical empty form while any other value remains E319.
+- **Tests:** `tests/generics/ok_const_param_range_run.sc`,
+  `ok_const_param_args_run.sc`, `ok_const_param_arith_run.sc`,
+  `ok_unit_ok_run.sc`.
+
+Open: `spec/language.md` §4.3d still says `()` is not a type and there is no
+unit tuple; Q205's stress example uses `()`/`Ok(())`.  The implementation
+treats `()` as the empty (`void`) value; a follow-up spec edit should state
+that alias (or rewrite the tensor example to `void`/`Ok()`).

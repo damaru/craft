@@ -183,7 +183,8 @@ static bool is_place_expr(const Bld *b, const HirExpr *e) {
     case HX_DEF:
     case HX_QUAL:
         return e->def &&
-               (e->def->kind == DK_VAR || e->def->kind == DK_CONST);
+               (e->def->kind == DK_VAR || e->def->kind == DK_CONST ||
+                e->def->kind == DK_CPARAM);
     case HX_MEMBER:
         return !is_method_value(e) && !bld_is_len_member(b, e);
     case HX_INDEX:
@@ -321,6 +322,13 @@ SirOperand bld_operand(Bld *b, const struct HirExpr *e) {
             o.k = cv;
             return o;
         }
+    }
+    if ((e->kind == HX_DEF || e->kind == HX_QUAL) && e->def &&
+        e->def->kind == DK_CPARAM) {
+        o.kind = SO_CONST;
+        o.ty = e->ty;
+        o.cterm = e->cterm;
+        return o;
     }
     if (is_borrow_expr(e)) {
         return bld_borrow(b, e);

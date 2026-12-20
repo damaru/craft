@@ -14,9 +14,11 @@ typedef struct TyIntern {
     Map *types;        /* Type records, keyed by their components */
     Map *regions;      /* Region records; holds the canonical `elided` below */
     Map *consts;       /* ConstTerm records */
+    Map *cvars;        /* CONST_VAR -> bound ConstTerm (pointer keys) */
     Region elided;     /* the single RG_ELIDED node; region_elided returns it */
     uint32_t next_type_id;
     uint32_t next_var_id;
+    uint32_t next_cvar_id;
 } TyIntern;
 
 TyIntern *tyintern_new(Arena *a);

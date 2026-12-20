@@ -120,11 +120,17 @@ static uint16_t type_flags(const Type *t) {
        flag is clear, so `[n]i32` was never substituted at a call
        (ISS-675 #4, the call instantiated `at(i32, 3, [3]i32)` against
        `[n]i32`). */
-    if (t->len && t->len->k == CONST_PARAM)
+    if (t->len && (t->len->k == CONST_PARAM || t->len->k == CONST_NEUTRAL))
         f |= TF_HAS_PARAM;
-    for (uint32_t i = 0; t->cargs && i < t->nct; i++)
-        if (t->cargs[i] && t->cargs[i]->k == CONST_PARAM)
+    if (t->len && t->len->k == CONST_VAR)
+        f |= TF_HAS_VAR;
+    for (uint32_t i = 0; t->cargs && i < t->nct; i++) {
+        if (t->cargs[i] &&
+            (t->cargs[i]->k == CONST_PARAM || t->cargs[i]->k == CONST_NEUTRAL))
             f |= TF_HAS_PARAM;
+        if (t->cargs[i] && t->cargs[i]->k == CONST_VAR)
+            f |= TF_HAS_VAR;
+    }
     return f;
 }
 
@@ -184,6 +190,7 @@ TyIntern *tyintern_new(Arena *a) {
     ti->types = map_new(ty_hash, ty_eq);
     ti->regions = map_new(region_hash, region_eq);
     ti->consts = map_new(const_hash, const_eq);
+    ti->cvars = map_new_ptr();
     ti->elided.k = RG_ELIDED;
     map_put(ti->regions, &ti->elided, &ti->elided);
     return ti;
@@ -195,6 +202,7 @@ void tyintern_free(TyIntern *ti) {
     map_free(ti->types);
     map_free(ti->regions);
     map_free(ti->consts);
+    map_free(ti->cvars);
     free(ti);
 }
 

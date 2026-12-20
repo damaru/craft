@@ -60,6 +60,34 @@ static bool is_lit(const HirExpr *e) {
     }
 }
 
+/* Q205: an expression built only from integer literals and `const`
+   parameters is a compile-time integer constant available at every width; it
+   adopts its partner's type like a literal (unlike a run-time variable). */
+static bool is_const_int_expr(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_INT:
+        return true;
+    case HX_DEF:
+    case HX_QUAL:
+        return e->def && e->def->kind == DK_CPARAM;
+    case HX_UNARY:
+        return (e->op == UN_NEG || e->op == UN_NOT || e->op == UN_BITNOT) &&
+               is_const_int_expr(e->a);
+    case HX_BINARY:
+        switch (e->op) {
+        case BIN_ADD: case BIN_SUB: case BIN_MUL: case BIN_DIV: case BIN_REM:
+        case BIN_BITAND: case BIN_BITXOR: case BIN_BITOR: case BIN_SHL: case BIN_SHR:
+            return is_const_int_expr(e->a) && is_const_int_expr(e->b);
+        default:
+            return false;
+        }
+    default:
+        return false;
+    }
+}
+
 static const char *bin_name(uint32_t op) {
     switch (op) {
     case BIN_ADD: return "+";
@@ -435,14 +463,20 @@ const Type *check_binary(Tc *tc, HirExpr *e, const Expect *ex) {
     else
         hint = ex ? ex->ty : NULL;
 
-    /* A literal adopts the other operand's type; the shift count takes no
-       expectation, because it need not match the left operand. */
-    if (is_lit(e->a) && !is_lit(e->b)) {
-        r = check_hint(tc, e->b, hint);
-        l = check_hint(tc, e->a, r);
-    } else {
-        l = check_hint(tc, e->a, hint);
-        r = check_hint(tc, e->b, is_shift(e->op) ? NULL : l);
+    /* A literal (or a constant expression over `const` parameters) adopts
+       the other operand's type; the shift count takes no expectation, because
+       it need not match the left operand. */
+    {
+        bool lf = is_lit(e->a) || is_const_int_expr(e->a);
+        bool rf = is_lit(e->b) || is_const_int_expr(e->b);
+
+        if (lf && !rf) {
+            r = check_hint(tc, e->b, hint);
+            l = check_hint(tc, e->a, r);
+        } else {
+            l = check_hint(tc, e->a, hint);
+            r = check_hint(tc, e->b, is_shift(e->op) ? NULL : l);
+        }
     }
     if (!l || !r)
         return e->ty = tc_err(tc, e->pos, E_399, "binary operand without a type");

@@ -418,33 +418,60 @@ static bool is_lifetime_arg(const HirExpr *a) {
 static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
                               const Generics *gen, const Subst *sb, Pos at) {
     HirTy **v;
-    uint32_t i, n = 0, k = 0;
+    const ConstTerm **cv;
+    uint32_t i, n = 0, k = 0, nc = 0, kc = 0;
 
     if (!tc || !tc->sema || !e || !g || !gen || !sb)
         return;
-    for (i = 0; i < gen->nparams; i++)
+    for (i = 0; i < gen->nparams; i++) {
         if (gen->params[i].kind == GP_TYPE)
             n++;
-    if (!n)
+        else if (gen->params[i].kind == GP_CONST)
+            nc++;
+    }
+    if (!n && !nc)
         return;
-    v = arena_alloc(tc->sema->arena, (size_t)n * sizeof *v);
-    if (!v)
-        return;
+    if (n) {
+        v = arena_alloc(tc->sema->arena, (size_t)n * sizeof *v);
+        if (!v)
+            return;
+    } else {
+        v = NULL;
+    }
+    if (nc) {
+        cv = arena_alloc(tc->sema->arena, (size_t)nc * sizeof *cv);
+        if (!cv)
+            return;
+    } else {
+        cv = NULL;
+    }
     for (i = 0; i < gen->nparams; i++) {
         const TyArg *a;
-        HirTy *ht;
 
-        if (gen->params[i].kind != GP_TYPE)
-            continue;
-        a = subst_get(sb, gen->owner, i);
-        ht = hty_new(tc->sema, HT_NAME, at);
-        if (!ht)
-            return;
-        ht->ty = (a && a->k == TA_TYPE && a->ty) ? a->ty : ty_err(tc->tctx);
-        v[k++] = ht;
+        if (gen->params[i].kind == GP_TYPE) {
+            HirTy *ht;
+
+            a = subst_get(sb, gen->owner, i);
+            ht = hty_new(tc->sema, HT_NAME, at);
+            if (!ht)
+                return;
+            ht->ty = (a && a->k == TA_TYPE && a->ty) ? a->ty : ty_err(tc->tctx);
+            v[k++] = ht;
+        } else if (gen->params[i].kind == GP_CONST) {
+            const ConstTerm *ct = NULL;
+
+            a = subst_get(sb, gen->owner, i);
+            if (a && a->k == TA_TERM && a->term)
+                ct = cterm_prune(tc->tctx, a->term);
+            if (!ct)
+                ct = cterm_val(tc->tctx, 0);
+            cv[kc++] = ct;
+        }
     }
     e->tyargs.v = v;
     e->tyargs.n = n;
+    e->ctargs = (const ConstTerm *const *)cv;
+    e->nctargs = nc;
 }
 static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *head_ty) {
     HirDef *def = e->a ? e->a->def : NULL;
@@ -504,6 +531,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     for (k = 0; k < extra; k++) {
         HirExpr *a = start + k < e->list.n ? e->list.v[start + k] : NULL;
         GParamKind pk = GP_TYPE;
+        const GParam *gp = NULL;
 
         /* A lifetime parameter is never passed at a call (borrow-checker.md
            §10.6): the k-th explicit argument goes to the k-th non-lifetime
@@ -511,8 +539,10 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
            a lifetime parameter in the slot of a type parameter after it. */
         while (pj < gen->nparams && gen->params[pj].kind == GP_LIFETIME)
             pj++;
-        if (pj < gen->nparams)
-            pk = gen->params[pj++].kind;
+        if (pj < gen->nparams) {
+            gp = &gen->params[pj++];
+            pk = gp->kind;
+        }
 
 
         if (!a) {
@@ -522,14 +552,11 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
             continue;
         }
         if (pk == GP_CONST) {
-            uint64_t v = 0;
+            const ConstTerm *ct = tc_const_term(tc, a, gp ? gp->cty : NULL);
 
             ex[k].k = TA_TERM;
-            /* The argument is part of the reachable tree; give it a type so
-               the verifier never sees an untyped literal. */
-            a->ty = ty_prim(tc->tctx, P_USIZE);
-            if (ct_eval_u64(tc->sema, a, &v) == 0) {
-                ex[k].term = cterm_val(tc->tctx, v);
+            if (ct) {
+                ex[k].term = ct;
             } else {
                 ex[k].term = cterm_val(tc->tctx, 0);
                 a->ty = ty_err(tc->tctx);
@@ -619,6 +646,13 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
                 (void)check_expr(tc, e->list.v[i], NULL);
         return e->ty = ty_err(tc->tctx);
     }
+    /* Inference may have bound const parameters while coercing the value
+       arguments (a receiver `TensorViewMut(f32, 2)` binds the head `const R`):
+       rebuild the instance type before checking constraints and combining
+       the result, now that `ty_apply`/`ty_zonk` see the bindings. */
+    inst = ty_apply(tc->tctx, ft, &c.sb);
+    if (inst && inst->kind == TY_FN)
+        inst = ty_zonk(tc->tctx, inst);
     {
         const Env *env = tc ? (const Env *)tc_genv(tc) : NULL;
 
@@ -630,7 +664,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
             return e->ty = ty_err(tc->tctx);
     }
     record_call_targs(tc, e, g, gen, &c.sb, e->pos);
-    return e->ty = inst->elem;
+    return e->ty = inst ? inst->elem : ty_err(tc->tctx);
 }
 
 static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
@@ -848,12 +882,8 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
                 const ConstTerm *ct = NULL;
 
                 if (a) {
-                    uint64_t cv = 0;
-
-                    a->ty = ty_prim(tc->tctx, P_USIZE);
-                    if (ct_eval_u64(tc->sema, a, &cv) == 0)
-                        ct = cterm_val(g->tc, cv);
-                    else {
+                    ct = tc_const_term(tc, a, p->cty);
+                    if (!ct) {
                         a->ty = ty_err(tc->tctx);
                         (void)tc_err(tc, a->pos, E_308,
                                      "argument %u of `%s` must be a constant",

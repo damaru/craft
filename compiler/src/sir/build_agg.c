@@ -628,6 +628,8 @@ void bld_agg(Bld *b, const HirExpr *e, SirPlace *dst) {
 
     if (!b || !e)
         return;
+    if (e->kind == HX_TUPLE && e->list.n == 0)
+        return;                         /* `()` empty value has no storage */
     switch (e->kind) {
     case HX_UNARY:
         agg_unary(b, e, dst);

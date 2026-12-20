@@ -749,6 +749,7 @@ static inline const SirPlace *lv_operand_place(const SirOperand *o) {
 }
 static inline SirTy lv_operand_ty(const SirOperand *o) { return o ? o->ty : NULL; }
 static inline SirConst lv_operand_const(const SirOperand *o) { return o ? o->k : NULL; }
+static inline const struct ConstTerm *lv_operand_cterm(const SirOperand *o) { return o ? o->cterm : NULL; }
 static inline SirConst lv_const(const SirOperand *o) { return lv_operand_const(o); }
 
 /* ---- SirCallee ---- */
@@ -764,6 +765,10 @@ static inline const struct SirSig *lv_callee_sig(const SirCallee *c) {
 static inline uint32_t lv_callee_ntargs(const SirCallee *c) { return c ? c->ntargs : 0; }
 static inline SirTy lv_callee_targ(const SirCallee *c, uint32_t i) {
     return (c && i < c->ntargs) ? c->targs[i] : NULL;
+}
+static inline uint32_t lv_callee_ncargs(const SirCallee *c) { return c ? c->ncargs : 0; }
+static inline const struct ConstTerm *lv_callee_carg(const SirCallee *c, uint32_t i) {
+    return (c && i < c->ncargs) ? c->cargs[i] : NULL;
 }
 static inline const SirOperand *lv_callee_fnval(const SirCallee *c) {
     return c ? &c->fnval : NULL;
@@ -873,8 +878,15 @@ static inline uint32_t lv_call_ntargs(const SirCall *c) {
     const SirCallee *cal = lv_term_call_callee(c);
     return cal ? cal->ntargs : 0;
 }
+static inline uint32_t lv_call_ncargs(const SirCall *c) {
+    const SirCallee *cal = lv_term_call_callee(c);
+    return cal ? cal->ncargs : 0;
+}
 static inline SirTy lv_call_targ(const SirCall *c, uint32_t i) {
     return lv_callee_targ(lv_term_call_callee(c), i);
+}
+static inline const struct ConstTerm *lv_call_carg(const SirCall *c, uint32_t i) {
+    return lv_callee_carg(lv_term_call_callee(c), i);
 }
 static inline const SirOperand *lv_call_fnval(const SirCall *c) {
     return lv_callee_fnval(lv_term_call_callee(c));

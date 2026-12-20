@@ -41,6 +41,7 @@ typedef struct OpNF {
 #define TAG_PARAM 0x2c93b7f5u
 #define TAG_POLY  0x7be4c16du
 #define TAG_OP    0x93d5a28fu
+#define TAG_VAR   0xc1a3e579u
 
 /* ---- per-TyCtx registry: nf_hash -> Poly and nf_hash -> OpNF ---- */
 
@@ -265,6 +266,8 @@ static bool term_poly(TyCtx *tc, const ConstTerm *t, Poly *out) {
         out->c = 0;
         return true;
     }
+    if (t->k == CONST_VAR)
+        return false;
     {
         const Poly *p = reg_find(tc, t->nf_hash);
 
@@ -302,6 +305,11 @@ static uint64_t hash_term(const ConstTerm *t) {
         uint64_t h = hash_u64(TAG_PARAM);
         h = hash_combine(h, hash_u64((uint64_t)(uintptr_t)t->decl));
         return hash_combine(h, hash_u64(t->idx));
+    }
+    if (t->k == CONST_VAR) {
+        uint64_t h = hash_u64(TAG_VAR);
+
+        return hash_combine(h, hash_u64(t->val));
     }
     return t->nf_hash;
 }
@@ -510,6 +518,9 @@ static void render_term(Sb *b, TyCtx *tc, const ConstTerm *t) {
         else
             sb_printf(b, "#%llx", (unsigned long long)t->nf_hash);
         break;
+    case CONST_VAR:
+        sb_printf(b, "_%llu", (unsigned long long)t->val);
+        break;
     }
 }
 
@@ -612,4 +623,112 @@ const ConstTerm *cterm_arith(TyCtx *tc, CtOp op, const ConstTerm *a, const Const
             *err = E_300;
         return NULL;
     }
+}
+
+
+/* ---- substitution through const expressions (Q205) ---- */
+
+typedef struct IdxLookup { const ConstTerm *const *cs; uint32_t n; } IdxLookup;
+
+static const ConstTerm *lookup_idx(void *ctx, const void *decl, uint32_t idx) {
+    IdxLookup *l = ctx;
+
+    (void)decl;
+    if (!l || idx >= l->n)
+        return NULL;
+    return l->cs[idx];
+}
+
+static const ConstTerm *subst_rec(TyCtx *tc, const ConstTerm *t, CtLookup fn, void *ctx,
+                                  bool *changed, int depth) {
+    const OpNF *o;
+    const Poly *p;
+
+    if (!t || depth > 64)
+        return t;
+    t = cterm_prune(tc, t);
+    if (!t)
+        return NULL;
+    if (t->k == CONST_VAL || t->k == CONST_VAR)
+        return t;
+    if (t->k == CONST_PARAM) {
+        const ConstTerm *r = fn ? fn(ctx, t->decl, t->idx) : NULL;
+
+        if (!r) {
+            /* A param whose index is outside the array is still the same
+               written parameter in a non-const position. */
+            return t;
+        }
+        r = cterm_prune(tc, r);
+        if (r != t && changed)
+            *changed = true;
+        return r;
+    }
+    o = reg_op_lookup(tc, t->nf_hash);
+    if (o) {
+        bool ca = false, cb = false;
+        const ConstTerm *a = subst_rec(tc, o->a, fn, ctx, &ca, depth + 1);
+        const ConstTerm *b = subst_rec(tc, o->b, fn, ctx, &cb, depth + 1);
+        unsigned err = 0;
+        const ConstTerm *r;
+
+        if (!ca && !cb)
+            return t;
+        r = cterm_arith(tc, o->op, a, b, &err);
+        if (changed)
+            *changed = true;
+        return err ? t : r;
+    }
+    p = reg_poly_lookup(tc, t->nf_hash);
+    if (p) {
+        bool any = false;
+        const ConstTerm *acc = cterm_val(tc, bits_of(p->c));
+
+        for (uint32_t i = 0; i < p->nm; i++) {
+            const Mono *m = &p->m[i];
+            const ConstTerm *term = cterm_val(tc, bits_of(m->coef));
+
+            for (uint32_t j = 0; j < m->np; j++) {
+                const ConstTerm *v = subst_rec(tc,
+                    cterm_param(tc, m->ps[j].decl, m->ps[j].idx), fn, ctx, &any, depth + 1);
+                unsigned err = 0;
+
+                term = cterm_arith(tc, CTO_MUL, term, v, &err);
+                if (err || !term)
+                    return t;
+            }
+            acc = cterm_arith(tc, CTO_ADD, acc, term, &(unsigned){ 0 });
+            if (!acc)
+                return t;
+        }
+        if (!any)
+            return t;
+        if (changed)
+            *changed = true;
+        return acc;
+    }
+    return t;
+}
+
+const ConstTerm *cterm_subst(TyCtx *tc, const ConstTerm *t, CtLookup fn, void *ctx) {
+    bool changed = false;
+    const ConstTerm *r;
+
+    if (!tc || !t)
+        return t;
+    r = subst_rec(tc, t, fn, ctx, &changed, 0);
+    if (!changed && r == t)
+        return t;
+    return r ? cterm_prune(tc, r) : t;
+}
+
+const ConstTerm *cterm_subst_idx(TyCtx *tc, const ConstTerm *t,
+                                 const ConstTerm *const *consts, uint32_t n) {
+    IdxLookup l;
+
+    l.cs = consts;
+    l.n = n;
+    if (!tc || !t || !consts || !n)
+        return t;
+    return cterm_subst(tc, t, lookup_idx, &l);
 }

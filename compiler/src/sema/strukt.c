@@ -298,19 +298,25 @@ static const Type *agg_inst_ty(Tc *tc, const HirDef *d, const HirGenerics *gen,
             DefKind k = p ? p->kind : DK_TPARAM;
 
             if (k == DK_CPARAM) {
-                uint64_t v = 0;
+                const ConstTerm *ct;
+                const Type *want = NULL;
 
                 if (!a) {
                     cs[nc++] = cterm_val(tc->tctx, 0);
                     continue;
                 }
-                if (ct_eval_u64(tc->sema, a, &v) != 0) {
+                if (p && p->as.local.ty)
+                    want = ty_elab(tc, p->as.local.ty, TYOF_LOCAL);
+                if (want && has_err(want))
+                    want = NULL;
+                ct = tc_const_term(tc, a, want);
+                if (!ct) {
                     a->ty = ty_err_of(tc);
                     tc_err(tc, a->pos, E_308, "argument %u of `%s` must be a constant",
                            (unsigned)(i + 1), name);
                     return ty_err_of(tc);
                 }
-                cs[nc++] = cterm_val(tc->tctx, v);
+                cs[nc++] = ct;
             } else if (k == DK_LPARAM) {
                 rs[nr++] = region_elided(tc->tctx);
             } else if (a) {
