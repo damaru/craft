@@ -1,6 +1,6 @@
 # Proposal: Clarify the C99 `restrict` Aliasing Contract for `ref` Parameters
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-708, M6, 2026-12-20)** — normative contract in `spec/memory.md` §3; verified by `test_lw_restrict.c`.
 Target phase: **M6 (`emit-build` — Tier 3, order #9)** — clarifies the C99 `restrict` aliasing/mutation contract alongside M6's C99 codegen emitter.
 Amends: `spec/memory.md` §3 (Q201); `spec/language.md` §13.3.
 

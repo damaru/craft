@@ -1,6 +1,6 @@
 # Proposal: Generalize `decreases(e)` Loop Termination Verification
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (M7, 2026-12-20)**
 Target phase: **M7 (`proofs` & `judge` — Tier 4, order #14)** — implement the 5 general C.3a inequality rules directly in M7 instead of building the 3-pattern prototype first.
 Amends: `spec/rules.md` §C.4, §C.3a, §D.3.
 

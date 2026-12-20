@@ -1,6 +1,6 @@
 # Proposal: Make `old(x)` and `mut` Contracts Useful via Runtime Checks and Functional Modeling
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (M7, 2026-12-20)**
 Target phase: **M7 (`proofs` & `judge` — Tier 4, order #15)** — add `ensures ... by runtime` (`old(x)` stack snapshots) and SSA state-passing `by proof` for pure `mut` functions in M7.
 Amends: `spec/rules.md` §B.2, §B.4, §C.5, §G.4.6; `spec/language.md` §8.5, §14.4.
 

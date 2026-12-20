@@ -1,6 +1,6 @@
 # Proposal: Proof Ergonomics, `calc` Blocks, and Linear-Arithmetic Normalization for Dependent Types
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (M7, 2026-12-20)**
 Target phase: **M7 (`proofs` & `judge` — Tier 4, order #16)** — add `cast_eq` and `std/proof.ring` / `calc` once M7's core proof checker is operational.
 Amends: `spec/rules.md` §B.2, §C.3, §G.0, §G.5.3; `spec/grammar.md`.
 

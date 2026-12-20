@@ -1,6 +1,6 @@
 # Proposal: Prevent Code-Size and CFG Blowup in Flag-Free `defer` Lowering
 
-Status: **Adopted and applied to the spec (Q79, Q86, E403), 2026-12-17** — M5 CFG enforcement and M6 shared cleanup-ladder lowering remain to be built.
+Status: **Adopted and implemented (Q79, Q86, E403, ISS-710), 2026-12-20** — M5 CFG enforcement and M6 shared cleanup-ladder lowering implemented (`test_lw_defer_ladder.c`).
 Target phase: **M5 (`sir-borrowck` — Tier 2, order #8: ban forward `goto` over `defer`) + M6 (`emit-build` — Tier 3, order #11: C99 `goto` cleanup ladders)** — banning forward `goto` over `defer` in M5 eliminates conditional `defer` path-splitting ($2^k$) up front.
 Amends: `spec/control-flow.md` §1; `spec/borrow-checker.md` §10.3, §10.12; `spec/language.md` §8.6.
 

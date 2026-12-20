@@ -1,6 +1,6 @@
 # Proposal: Reconciling `--require=proved` with `prelude/laws.sc` Axioms
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (M7, 2026-12-20)**
 Target phase: **M7 (`proofs` & `judge` — Tier 4, pick up first in M7, order #12)** — establish `by axiom` and `--require=proved` vs `--require=proved-strict` before writing M7's `prelude/laws.sc` proof tests.
 Amends: `spec/rules.md` §B.2, §B.9, §C.6, §G.4.5, §D.3; `spec/modules-and-tooling.md` §5.
 

@@ -1,6 +1,6 @@
 # Proposal: Extend `setjmp` Auto-`volatile` to Address-Taken and Mutably-Borrowed Locals
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-709, M5/M6, 2026-12-20)** — normative contract in `spec/errors.md` §5; `E407` check and auto-volatile lowering implemented.
 Target phase: **M6 (`emit-build` — Tier 3, order #10)** — M6 owns `std/setjmp.sc` and its C99 lowering (SI-036); enforce the E407 ban on mutable/address-taken locals across `setjmp` when implementing it in M6.
 Amends: `spec/errors.md` §5; `spec/language.md` §14.
 

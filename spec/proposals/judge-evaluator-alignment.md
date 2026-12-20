@@ -1,6 +1,6 @@
 # Proposal: Pin Compiler, `judge`, and C99 Semantic Alignment for Core Evaluation
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (M7, 2026-12-20)**
 Target phase: **M7 (`proofs` & `judge` — Tier 4, order #13)** — pin `(target ...)` and `(eval ...)` headers in `.core` from day 1 of M7 so the compiler normalizer, `judge`, and C99 lowering stay aligned.
 Amends: `spec/rules.md` §C.3, §D.3, §G.5; `spec/modules-and-tooling.md` §5.
 
