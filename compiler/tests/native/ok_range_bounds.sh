@@ -50,7 +50,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/bounds.sc" -o "$TMP/bounds" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/bounds.sc" -o "$TMP/bounds" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "s[f()..g()] builds"

@@ -25,7 +25,7 @@ fn main() -> i32 { return "not an int"; }
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/bad.sc" -o "$TMP/bad" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/bad.sc" -o "$TMP/bad" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then

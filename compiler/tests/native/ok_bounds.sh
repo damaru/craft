@@ -31,7 +31,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/oob-build" "$TMP/oob.sc" -o "$TMP/oob" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/oob-build" "$TMP/oob.sc" -o "$TMP/oob" \
     >"$TMP/oob-build.out" 2>"$TMP/oob-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "oob program builds"
@@ -69,7 +69,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/ok-build" "$TMP/ok.sc" -o "$TMP/ok" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/ok-build" "$TMP/ok.sc" -o "$TMP/ok" \
     >"$TMP/ok-build.out" 2>"$TMP/ok-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "in-bounds program builds"

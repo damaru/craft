@@ -54,7 +54,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
     "$TMP/wrap.sc" -o "$TMP/wrap" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "compound assignments build"
@@ -115,7 +115,7 @@ EOF
 
 for t in div shift; do
     rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build-$t" \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build-$t" \
         "$TMP/$t.sc" -o "$TMP/$t" >"$TMP/$t.out" 2>"$TMP/$t.err" || rc=$?
     if [ "$rc" -ne 0 ]; then
         bad "$t.sc did not build: $(tr '\n' ' ' <"$TMP/$t.err")"

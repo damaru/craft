@@ -47,7 +47,7 @@ check_refusal() { # check_refusal NAME SOURCE
     printf '%s\n' "$2" >"$TMP/$_name.sc"
     rc=0
     ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-        sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_$_name" \
+        sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_$_name" \
         "$_name.sc" -o "$TMP/$_name.bin" ) >"$TMP/$_name.out" 2>"$TMP/$_name.err" || rc=$?
     if [ "$rc" -eq 1 ]; then
         pass "$_name exits 1"
@@ -108,7 +108,7 @@ fn main() -> i32 { return unsafe { a[0] + a[1] + s.n }; }
 SC
 rc=0
 ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_const" \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_const" \
     const.sc -o "$TMP/const.bin" ) >"$TMP/const.out" 2>"$TMP/const.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "a file-scope aggregate of constants still builds"

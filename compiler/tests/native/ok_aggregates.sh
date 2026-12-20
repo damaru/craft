@@ -45,7 +45,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/agg.sc" -o "$TMP/agg" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/agg.sc" -o "$TMP/agg" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -ne 0 ]; then

@@ -43,7 +43,7 @@ EOF
 
 rc=0
 ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --cc "$CCBIN" --cc-flag=-Werror --keep-c \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$CCBIN" --cc-flag=-Werror --keep-c \
     --build-dir build diag.sc -o prog ) \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 

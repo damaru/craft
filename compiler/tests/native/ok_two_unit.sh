@@ -46,7 +46,7 @@ BASE = 10
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" --keep-c "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" --keep-c "$TMP/main.sc" \
     -o "$TMP/prog" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "safec build exits 0"
@@ -96,7 +96,7 @@ pub const BASE: i32 = 10;
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/bad/build" "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/bad/build" "$TMP/main.sc" \
     -o "$TMP/bad/prog" >"$TMP/bad.out" 2>"$TMP/bad.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "broken imported unit: build exits 1"

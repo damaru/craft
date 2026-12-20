@@ -80,7 +80,7 @@ wantL2=$(grep -n '^const L2: u32 = line() + 1;' "$SRC" | cut -d: -f1)
 wantL2=$((wantL2 + 1))
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" --std-dir "$SC_ROOT/std" build --keep-c \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" --std-dir "$SC_ROOT/std" build --emit=legacy --keep-c \
     --build-dir "$TMP/build" "$SRC" -o "$TMP/intr" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
@@ -170,7 +170,7 @@ const X: i32 = helper();
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_call" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_call" \
     "$TMP/call.sc" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
 if [ "$rc" -ne 0 ] &&
     grep -qF "the call to 'helper' in a file-scope initialiser is not a constant expression (C99 6.6p7)" "$TMP/call.err"; then

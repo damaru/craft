@@ -41,7 +41,7 @@ cp "$SC_ROOT/std/meta.sc" "$SC_ROOT/std/target.sc" "$STD/"
 
 # A private build directory: the conformance fixture builds the same unit
 # names (main.sc, dep.sc) in the runner's cwd concurrently with this case.
-run_ok "$SC" build --build-dir "$D/build" -I "$STD" -I "$INC" \
+run_ok "$SC" build --emit=legacy --build-dir "$D/build" -I "$STD" -I "$INC" \
     "$APP/main.sc" -o "$APP/prog"
 rc=0
 "$APP/prog" || rc=$?
@@ -59,7 +59,7 @@ printf '%s\n' "$_out" | grep -q 'embedded file changed' ||
 
 # --- the rebuild reads the new bytes ------------------------------------
 
-run_ok "$SC" build --build-dir "$D/build" -I "$STD" -I "$INC" \
+run_ok "$SC" build --emit=legacy --build-dir "$D/build" -I "$STD" -I "$INC" \
     "$APP/main.sc" -o "$APP/prog"
 rc=0
 "$APP/prog" || rc=$?

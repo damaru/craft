@@ -66,7 +66,7 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
     "$TMP/ptr.sc" -o "$TMP/ptr" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
     bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
@@ -110,7 +110,7 @@ else
 fi
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/pair-build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/pair-build" \
     "$TMP/pair.sc" -o "$TMP/pair" >"$TMP/pair.out" 2>"$TMP/pair.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "a pointer pair p - q builds inside unsafe"

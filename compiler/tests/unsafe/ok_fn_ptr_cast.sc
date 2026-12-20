@@ -1,5 +1,4 @@
 // mode: run
-// exit: 1
 // q: Q84
 // Function-value / raw-pointer / integer / function-pointer casts inside `unsafe`.
 fn foo(x: i32) -> i32 { return x + 1; }

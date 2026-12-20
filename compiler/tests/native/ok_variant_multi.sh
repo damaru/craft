@@ -25,7 +25,7 @@ fn main() -> i32 {
 }
 SC
 
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build "$SCRATCH/mv.sc" -o "$SCRATCH/mv" >"$SCRATCH/build.log" 2>&1
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy "$SCRATCH/mv.sc" -o "$SCRATCH/mv" >"$SCRATCH/build.log" 2>&1
 echo "PASS ok_variant_multi: safec build exits 0"
 sc_cmd 30 "$SCRATCH/mv" >"$SCRATCH/out" 2>&1
 echo "PASS ok_variant_multi: program exits 0"

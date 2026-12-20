@@ -28,7 +28,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then
@@ -47,7 +47,7 @@ fi
 # number, so a construct the dispatcher does not know is identifiable from the
 # generated text alone.
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/keep" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/keep" \
     "$TMP/unsup.sc" -o "$TMP/keep/unsup" >"$TMP/keep.out" 2>"$TMP/keep.err" || rc=$?
 if grep -q 'unsupported construct HX_CLOSURE (node kind ' "$TMP/keep/unsup.c" 2>/dev/null; then
     pass "the E600-slice comment names HX_CLOSURE and its kind"

@@ -27,7 +27,7 @@ fn main() -> i32 {
 }
 EOF
 
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build "$TMP/len.sc" -o "$TMP/len" >"$TMP/build.log" 2>&1 \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy "$TMP/len.sc" -o "$TMP/len" >"$TMP/build.log" 2>&1 \
     || { bad "safec build failed: $(tr '\n' ' ' <"$TMP/build.log")"; exit 1; }
 pass "safec build exits 0"
 

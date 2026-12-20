@@ -77,7 +77,7 @@ done
 # SAFEC_CFLAGS is the second source of a C flag, and it is refused too.
 rc=0
 ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" SAFEC_CFLAGS=-fassociative-math \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --cc "$TMP/cc" ok.sc ) \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$TMP/cc" ok.sc ) \
     >"$TMP/env.out" 2>"$TMP/env.err" || rc=$?
 if [ "$rc" -eq 2 ] && grep -q 'SAFEC_CFLAGS' "$TMP/env.err" && grep -q 'E409' "$TMP/env.err"; then
     pass "SAFEC_CFLAGS=-fassociative-math is refused by name"
@@ -88,7 +88,7 @@ fi
 # A flag that keeps the language's guarantees still builds and runs.
 rc=0
 ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --cc "$TMP/cc" --cc-flag=-O2 \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$TMP/cc" --cc-flag=-O2 \
     ok.sc -o prog ) >"$TMP/ok.out" 2>"$TMP/ok.err" || rc=$?
 if [ "$rc" -eq 0 ] && grep -qF -- '-O2' "$SC_CC_LOG"; then
     pass "--cc-flag=-O2 is still forwarded and builds"

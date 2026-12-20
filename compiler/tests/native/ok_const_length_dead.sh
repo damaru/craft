@@ -46,7 +46,7 @@ build_one() {
     bo=$1
     cat >"$TMP/$bo.sc"
     bo_rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/b.$bo" \
+    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
         "$TMP/$bo.sc" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
         2>"$TMP/$bo.build.err" || bo_rc=$?
     if [ "$bo_rc" -eq 0 ]; then

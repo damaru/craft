@@ -40,7 +40,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/cont-build" "$TMP/cont.sc" -o "$TMP/cont" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/cont-build" "$TMP/cont.sc" -o "$TMP/cont" \
     >"$TMP/cont.out" 2>"$TMP/cont.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "labelled continue builds"
@@ -76,7 +76,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/brk-build" "$TMP/brk.sc" -o "$TMP/brk" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/brk-build" "$TMP/brk.sc" -o "$TMP/brk" \
     >"$TMP/brk.out" 2>"$TMP/brk.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "labelled break builds"

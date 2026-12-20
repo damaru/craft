@@ -45,14 +45,14 @@ cc -std=c11 -c "$TMP/host.c" -o "$TMP/host.o"
 
 # Without --ld-flag the foreign function is undefined: the build must fail and
 # must say so, rather than producing a binary that cannot link.
-if "$SAFEC" build --build-dir "$TMP/need" \
+if "$SAFEC" build --emit=legacy --build-dir "$TMP/need" \
     "$REPO/spec/examples/print.sc" -o "$TMP/need/print" 2>"$TMP/err" >/dev/null; then
     bad "build without --ld-flag should fail (print_i32 is undefined)"
 else
     pass "build without --ld-flag fails"
 fi
 
-if "$SAFEC" build --build-dir "$TMP/b" \
+if "$SAFEC" build --emit=legacy --build-dir "$TMP/b" \
     --ld-flag "$TMP/host.o" "$REPO/spec/examples/print.sc" -o "$TMP/print" \
     >"$TMP/out" 2>"$TMP/builderr"; then
     pass "build exits 0"

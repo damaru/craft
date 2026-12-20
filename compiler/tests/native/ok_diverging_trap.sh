@@ -94,7 +94,7 @@ else
 fi
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
     "$TMP/div.sc" -o "$TMP/div" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
     bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
@@ -187,7 +187,7 @@ fi
 # A trap that does run must abort and report its own message, which is what the
 # sc_cstr conversion of the argument is for.
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/build2" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build2" \
     "$TMP/stmt.sc" -o "$TMP/stmt" >"$TMP/build2.out" 2>"$TMP/build2.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
     bad "safec build of the trap program exited $rc: $(tr '\n' ' ' <"$TMP/build2.err")"

@@ -57,7 +57,7 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
     "$TMP/sz.sc" -o "$TMP/sz" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
     bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
@@ -149,7 +149,7 @@ fn main() -> i32 {
 }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_diag" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_diag" \
     "$TMP/diag.sc" -o "$TMP/diag" >"$TMP/diag.out" 2>"$TMP/diag.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'unsupported construct HX_DURATION' "$TMP/diag.err"; then
     pass "an unsupported binary operand is named (HX_DURATION)"
@@ -170,7 +170,7 @@ fn main() -> i32 {
 }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_diag2" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_diag2" \
     "$TMP/diag2.sc" -o "$TMP/diag2" >"$TMP/diag2.out" 2>"$TMP/diag2.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'unsupported construct HX_DURATION' "$TMP/diag2.err"; then
     pass "sub_binary names the failing operand too"

@@ -68,7 +68,7 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --keep-c --build-dir "$TMP/build" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
     "$TMP/mm.sc" -o "$TMP/mm" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
     bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
@@ -169,7 +169,7 @@ const X: i32 = f(5);
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$TMP/b_call" \
+sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_call" \
     "$TMP/call.sc" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
 if [ "$rc" -ne 0 ] &&
     grep -qF "the call to 'f' in a file-scope initialiser is not a constant expression (C99 6.6p7)" "$TMP/call.err"; then

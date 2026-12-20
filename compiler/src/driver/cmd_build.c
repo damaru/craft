@@ -414,8 +414,7 @@ static int build_library(const Options *o, const BuildPlan *plan,
 int cmd_build_legacy(Session *s);
 
 static bool use_legacy_build(const Options *o) {
-    return o && o->build_dir && *o->build_dir &&
-           !(o->out_dir && *o->out_dir) && !o->strict_c;
+    return o && o->emit_name && strcmp(o->emit_name, "legacy") == 0;
 }
 
 int cmd_build(Session *s) {
@@ -559,7 +558,7 @@ int cmd_build(Session *s) {
 
     rc = build_run_plan(&ctx, plan);
     if (rc != 0)
-        goto fallback;
+        goto done;
 
     if (o->emit_header && *o->emit_header) {
         rc = emit_ffi_header(sema, u, o->emit_header);
@@ -617,7 +616,7 @@ int cmd_build(Session *s) {
         rc = link_run(&ctx, plan, &set, out);
         free(defname);
         if (rc != 0)
-            goto fallback;
+            goto done;
         if (rc == 0 && o->run) {
             char **pargv = xcalloc(o->nfiles + 1, sizeof *pargv);
             size_t m = 0, i;
@@ -646,20 +645,4 @@ done:
     paths_free(&paths);
     target_free(&tcfg);
     return rc;
-
-fallback:
-    free(out);
-    if (sumarena)
-        arena_free(sumarena);
-    if (plan)
-        build_plan_free(plan);
-    if (have_cc) {
-        free(cci.path);
-        free(cci.name);
-        free(cci.version);
-    }
-    sema_free(sema);
-    paths_free(&paths);
-    target_free(&tcfg);
-    return cmd_build_legacy(s);
 }
