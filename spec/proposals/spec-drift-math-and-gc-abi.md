@@ -1,6 +1,6 @@
 # Proposal: Resolve Spec Drift in Math Binding (`core-math`) and Fix the GC Binding C-ABI
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — `spec/stdlib.md` aligned to `core-math`, `sc_gc_abi_1`/`sc_gc_collect`/`sc_gc_heap_size` added to `safec_gc.h`.
 Target phase: **M8 (`link-bindings` — Tier 5, order #17; `stdlib.md` `core-math` doc fix can land anytime)** — lock `safec_gc.h` and `sc_gc_abi_1` before implementing M8's binding headers.
 Amends: `spec/stdlib.md` §2; `spec/bindings.md` §1.2, §4.2–§4.4; `spec/todo.md`.
 

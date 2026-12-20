@@ -1,6 +1,6 @@
 # Proposal: Align `CStr.as_str` / `CString.as_str` with SafeC's Byte-Oriented `str(a)`
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — `CStr.as_str`/`CString.as_str` return infallible `str(a)` with `as_utf8()` in `compiler/std/str.sc`.
 Target phase: **Opportunistic (`std-prototype` / M6–M8 — Tier 6, order #22)** — small stdlib API fix to apply whenever `std/str` is implemented; zero compiler impact.
 Amends: `spec/memory.md` §4, §4a; `spec/lib/str.md`.
 

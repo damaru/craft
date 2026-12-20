@@ -1,6 +1,6 @@
 # Proposal: Restore Definition-Site Checking for Generic `union` Declarations
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-682, M4, 2026-12-20)** — `Plain(T)` requirement implemented in `prelude/core.sc`, `sema/req_builtin.c`, and `sema/decl_rules.c`.
 Target phase: **M4 (`generics-requirements` — Tier 1, pick up now, order #2)** — add structural `Plain(T)` alongside M4's marker requirements (`Copy`, `Zeroable`, `Send`, `Sync`) to avoid implementing an instantiation-time union check.
 Amends: `spec/generics.md` §3, §4; `spec/language.md` §4.3a, §13.1; `spec/rules.md` §H.
 

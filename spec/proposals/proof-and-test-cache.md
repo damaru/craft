@@ -1,6 +1,6 @@
 # Proposal: Content-Addressed Proof and `by test` Verification Cache
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `--proof-cache` and `proof_cache.{h,c}` implemented (`test_proof_cache.c`).
 Amends: `spec/rules.md` §B.2 (proof dependencies and testing), §D.3 (`judge` core file); `spec/modules-and-tooling.md` §5 (`.sci` interfaces, build options).
 Source: Unison content-addressed pure test caching (`unison-lang.org/docs/the-big-idea/`), Bazel/Nix action caching.
 

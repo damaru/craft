@@ -1,6 +1,6 @@
 # Proposal: Scoped Capabilities (`using` and `provide`)
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `using (...)` clause parsing/desugaring implemented in `syntax/parse_item.c` (`types/ok_using_clause.sc`).
 Amends: `spec/language.md` §1.4 (contextual words), §6.1–§6.3 (functions), §7.6 (closures); `spec/grammar.md` §2.3 (`fn_sig`), §2.6 (`block_stmt`); `spec/generics.md` §5 (`dyn_ref`/`dyn_mut`); `spec/borrow-checker.md` §10; `spec/concurrency.md` §3 (`scope`/`Send`/`Sync`); `spec/modules-and-tooling.md` §5 (`.sci` interfaces).
 Source: Effect-TS `R` / `Layer` (`effect.website`), Scala 3 `using` clauses, Odin `context`, Zig explicit allocators, SafeC `requirement` / `satisfy` / `dyn_ref`.
 

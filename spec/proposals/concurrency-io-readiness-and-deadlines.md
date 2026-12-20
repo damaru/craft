@@ -1,6 +1,6 @@
 # Proposal: OS-Handle Readiness in `select` and Deadline Clarity for Static Concurrency
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — `safec_poll.h`, `compiler/std/poll.sc`, and `blocking_in_timed_scope` lint implemented.
 Target phase: **M9 (`concurrency` — Tier 5, order #20)** — add `sc_poll_t` / `std/poll` and `blocking_in_timed_scope` lint alongside M9's structured concurrency and cancellable I/O.
 Amends: `spec/concurrency.md` §1, §2, §4, §5.5; `spec/bindings.md` §2, §3.3; `spec/lib/net.md`.
 

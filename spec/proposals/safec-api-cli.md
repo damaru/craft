@@ -1,6 +1,6 @@
 # Proposal: `safec api` — Inspectable Unit Signatures, Capabilities, and Contracts
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `safec api` (human and `--json`) implemented in `compiler/src/driver/cmd_api.c`.
 Amends: `spec/modules-and-tooling.md` §3 (`--json`), §5 (command line, `.sci` interfaces).
 Source: Pomarlang `pomar api` (`research-docs/pomar.md` §3.1), Go `go doc`.
 

@@ -9,12 +9,16 @@ int main(void) {
     CHECK_EQ_STR(lint_name(LINT_UNREACHABLE_CODE), "unreachable_code");
     CHECK_EQ_STR(lint_name(LINT_UNUSED_SCOPE_RESULT), "unused_scope_result");
     CHECK_EQ_STR(lint_name(LINT_UNWAITED_CHILD), "unwaited_child");
-    CHECK_EQ_INT(LINT_COUNT, 4);
+    CHECK_EQ_STR(lint_name(LINT_SINGLE_THREAD_DEADLOCK), "single_thread_deadlock");
+    CHECK_EQ_STR(lint_name(LINT_BLOCKING_IN_TIMED_SCOPE), "blocking_in_timed_scope");
+    CHECK_EQ_INT(LINT_COUNT, 6);
 
     CHECK_EQ_INT(lint_default(LINT_IMPLICIT_DROP), LINT_NOTE);
     CHECK_EQ_INT(lint_default(LINT_UNREACHABLE_CODE), LINT_WARN);
     CHECK_EQ_INT(lint_default(LINT_UNUSED_SCOPE_RESULT), LINT_WARN);
     CHECK_EQ_INT(lint_default(LINT_UNWAITED_CHILD), LINT_WARN);
+    CHECK_EQ_INT(lint_default(LINT_SINGLE_THREAD_DEADLOCK), LINT_WARN);
+    CHECK_EQ_INT(lint_default(LINT_BLOCKING_IN_TIMED_SCOPE), LINT_WARN);
 
     CHECK_EQ_STR(lint_level_name(LINT_ALLOW), "allow");
     CHECK_EQ_STR(lint_level_name(LINT_NOTE), "note");

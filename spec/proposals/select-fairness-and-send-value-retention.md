@@ -1,6 +1,6 @@
 # Proposal: Fair Ready-Arm Selection and Move-Safe `send` Retention in `select`
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — fair round-robin `sc_select`, `sc_select_biased`, and `select biased { ... }` implemented (`conc/ok_select_biased.sc`).
 Target phase: **M9 (`concurrency` — Tier 5, order #19)** — implement fair `select` (+ `biased`) and place-preserving `ch.send(x)` directly when building M9's `select` lowering and runtime.
 Amends: `spec/concurrency.md` §5.5; `spec/bindings.md` §2; `spec/grammar.md`.
 

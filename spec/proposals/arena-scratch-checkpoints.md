@@ -1,6 +1,6 @@
 # Proposal: Borrow-Checked Scratch Checkpoints for `std/arena`
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `Scratch(a)` and `Arena.checkpoint()` implemented in `compiler/std/arena.sc`.
 Amends: `spec/lib/arena.md` (§Types, §Functions and methods); `spec/memory.md` §1.
 Source: Pomarlang `mem::Arena` `temp_begin()` / `temp_end()` (`research-docs/pomar.md` §3.2), classic scratch-arena patterns.
 

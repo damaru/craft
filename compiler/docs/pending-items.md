@@ -74,9 +74,8 @@ Sources:
 
 ## 3. Remaining Open Gaps (Historical Register Below)
 
-### 3.1 Remaining Open Items (Out of Scope / Future Only)
-- **Optional future work (M8):** `ISS-758` (C11 `<threads.h>` binding & upstream CORE-MATH transcendentals).
-- **Draft proposals:** Unimplemented draft proposals in `spec/proposals/*.md` (see §3 below).
+### 3.1 Remaining Open Items
+- **None.** All tracker issues (including `ISS-758`: C11 `<threads.h>` binding & standalone CORE-MATH transcendentals) and all 27 spec proposals in `spec/proposals/*.md` (0 remaining `Draft proposal` files) have been adopted and implemented.
 
 ### 3.2 Remaining Original Register (Snapshot from `61d69e0` for Reference)
 

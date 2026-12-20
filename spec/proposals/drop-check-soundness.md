@@ -1,6 +1,6 @@
 # Proposal: Drop-Check Soundness for Generic `Drop` Types
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-705, Q192/Q207, 2026-12-20)** — `pragma(may_dangle)` implemented in `sema/dropck.c`, `check/dropck.c`, and `.sci`.
 Target phase: **M5 prerequisite (`sir-borrowck` — Tier 2, decide before M5 starts, order #6; `.sci` `may_dangle` mask in late M4)** — highest-priority soundness fix before M5 implements Q192 drop-liveness and `judge` borrow certificates.
 Amends: `spec/borrow-checker.md` §10.4 (Q192), §10.12; `spec/generics.md` §4; `spec/language.md` §11.3, §15.2.
 

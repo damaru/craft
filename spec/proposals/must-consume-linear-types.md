@@ -1,6 +1,6 @@
 # Proposal: Opt-In Linear Resources via `pragma(must_consume)`
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `pragma(must_consume)` implemented in `sema/pragma.c`, `sema/adt_host.c`, `check/elab.c` (`borrow/{ok,err}_must_consume.sc`).
 Amends: `spec/language.md` §3.1 (pragmas), §10.2–§10.3 (ownership), §15.2 (diagnostics); `spec/grammar.md` §2.1 (`pragma_name`); `spec/borrow-checker.md` §10.7 (control-flow joins and drops).
 Source: Pomarlang linear `own` types (`research-docs/pomar.md` §3.3), Austral linear types, Rust "Must Move" / linear-type RFC discussions.
 

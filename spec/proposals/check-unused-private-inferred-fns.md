@@ -1,6 +1,6 @@
 # Proposal: Always Type-Check and Borrow-Check Unused Private Inferred Functions
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-684, M4, 2026-12-20)** — implemented in `compiler/src/sema/unit.c`.
 Target phase: **M4 (`generics-requirements` — Tier 1, pick up now, order #4)** — ensure Step 4 HM inference checks uncalled private inferred functions before M5 assumes all functions are typed.
 Amends: `spec/type-inference.md` §5; `spec/modules-and-tooling.md` §3.
 

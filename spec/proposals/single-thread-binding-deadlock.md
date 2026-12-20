@@ -1,6 +1,6 @@
 # Proposal: Mitigate Silent Runtime Deadlocks Under `--thread-binding=single`
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — `target.HAS_THREADS` and `single_thread_deadlock` lint implemented.
 Target phase: **M8/M9 (`link-bindings` / `concurrency` — Tier 5, order #18)** — add `target.HAS_THREADS`, `single_thread_deadlock` lint, and explicit-`single` check when implementing M8's `single` thread binding.
 Amends: `spec/bindings.md` §2.6; `spec/concurrency.md` §1, §5; `spec/modules-and-tooling.md` §3, §5.
 

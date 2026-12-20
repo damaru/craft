@@ -1,6 +1,6 @@
 # Proposal: User-Defined Determining Requirements (Associated-Type Functional Dependencies)
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-681, M4, 2026-12-20)** — general `out` parameters implemented in `sema/coherence.c` and `sema/solve_req.c`.
 Target phase: **M4 (`generics-requirements` — Tier 1, pick up now, order #1)** — implement general `out` parameters directly in M4's requirement solver and `.sci` schema instead of hardcoding 6 prelude names.
 Amends: `spec/rules.md` §H.2; `spec/generics.md` §1, §4; `spec/grammar.md`; `spec/type-inference.md` §3.
 

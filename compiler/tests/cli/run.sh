@@ -70,11 +70,15 @@ expect_grep "help usage" "$TMP/help" "usage: safec"
 expect_out "list-lints" "implicit_drop note
 unreachable_code warn
 unused_scope_result warn
-unwaited_child warn" "$SAFEC" --list-lints
+unwaited_child warn
+single_thread_deadlock warn
+blocking_in_timed_scope warn" "$SAFEC" --list-lints
 expect_out "list-lints override" "implicit_drop deny
 unreachable_code warn
 unused_scope_result warn
-unwaited_child warn" "$SAFEC" --lint implicit_drop=deny --list-lints
+unwaited_child warn
+single_thread_deadlock warn
+blocking_in_timed_scope warn" "$SAFEC" --lint implicit_drop=deny --list-lints
 
 # --- 22: commands, streams and exit codes -------------------------------
 

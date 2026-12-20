@@ -1,6 +1,6 @@
 # Proposal: Fine-Grained Per-Item `.sci` Interface Hashes
 
-Status: **Draft proposal, 2026-12-15**
+Status: **Adopted and implemented (2026-12-20)** — `sci_item_hash` implemented in `compiler/src/sema/sci_hash.c` (`test_proof_cache.c`).
 Amends: `spec/modules-and-tooling.md` §5 (compiling one unit, staleness, `.sci` interfaces).
 Source: Unison content-addressed definitions (`unison-lang.org/docs/the-big-idea/`), Rust incremental query fingerprints, GHC `.hi` ABI hashes.
 

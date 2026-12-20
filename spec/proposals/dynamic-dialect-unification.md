@@ -1,6 +1,6 @@
 # Proposal: Narrow and Unify `pragma(dynamic)` to Eliminate Dialect Divergence
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (Q196, 2026-12-20)** — `DynStr` >2^32-1 spill implemented in `compiler/runtime/dyn/scd_core.c`.
 Target phase: **Pre-M10 (`dyn-test-conformance` — Tier 6, order #21)** — decide whether Layer 2 (`pragma(dynamic)`) is deferred to post-v1.0 and adopt unified macro syntax + Q196 `DynStr` spill before M10 starts.
 Amends: `spec/dyn.md` §1–§5; `spec/grammar.md`; `spec/language.md` §1.4.
 

@@ -1,6 +1,6 @@
 # Proposal: Allow Local Variables to Shadow Prelude Names
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-685, SI-016, 2026-12-20)** — implemented in `compiler/src/sema/hir_build_pat.c`.
 Target phase: **M4 (`generics-requirements` — Tier 1, pick up now, order #5)** — quick fix in `src/sema/scope.c` while M4 populates `prelude/`, preventing new prelude additions from breaking user locals.
 Amends: `spec/language.md` §6.2 (Q128), §13.1; resolves `compiler/docs/spec-issues.md` SI-016.
 

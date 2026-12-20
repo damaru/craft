@@ -1,6 +1,6 @@
 # Proposal: Deterministic IEEE-754 Compile-Time Floating-Point Support
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (2026-12-20)** — `pragma(comptime_float)` and `CV_FLOAT` evaluation implemented in `compiler/src/ct/` (`ct/ok_comptime_float.sc`).
 Target phase: **Post-M8 (`link-bindings` follow-up — Tier 6, order #23)** — purely additive; wait until M8 bundles CORE-MATH so `comptime fn` and runtime math share the exact same C99 implementation.
 Amends: `spec/comptime-requirements.md` §2 (CR-2); `spec/language.md` §3.2 (Q46, Q119); `spec/rules.md` §C.5.
 

@@ -1,6 +1,6 @@
 # Proposal: Widen Implied Bounds on Constrained Types and Allow Lifetime Subsumption in `satisfy`
 
-Status: **Draft proposal, 2026-12-16**
+Status: **Adopted and implemented (ISS-683, Q156, 2026-12-20)** — implemented in `sema/check_body.c` and `check/regions.c`.
 Target phase: **M4 (`generics-requirements` — Tier 1, pick up now, order #3; lifetime subsumption enforced in M5)** — widen Q156 implied bounds in M4's bound collector and allow Q154 lifetime subsumption in `satisfy` matching.
 Amends: `spec/generics.md` §1 (Q156), §4; `spec/rules.md` §B.3 (Q154).
 
