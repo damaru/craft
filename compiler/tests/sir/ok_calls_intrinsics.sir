@@ -1,4 +1,4 @@
-fn builtins decl=9504 at=9:181 entry=B0 locals=10 args=0 blocks=6 points=34 flags=-
+fn builtins decl=18688 at=9:181 entry=B0 locals=10 args=0 blocks=6 points=34 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 a : i32 flags=var,copy
@@ -10,78 +10,78 @@ fn builtins decl=9504 at=9:181 entry=B0 locals=10 args=0 blocks=6 points=34 flag
   local _7 o : Option(i32) flags=var,copy
   local _8 t : Option(i32) flags=copy
   local _9 - : mut(_, Option(i32)) flags=temp,excl-view
-  loan l0 mut flavor=user place=_1 reserve=P6 activate=P6 @9:253#9521
-  loan l1 mut flavor=user place=_2 reserve=P8 activate=P8 @9:257#9523
-  loan l2 mut flavor=user place=_1 reserve=P14 activate=P14 @9:291#9533
-  loan l3 mut flavor=user place=_7 reserve=P21 activate=P21 @9:372#9558
+  loan l0 mut flavor=user place=_1 reserve=P6 activate=P6 @9:253#18705
+  loan l1 mut flavor=user place=_2 reserve=P8 activate=P8 @9:257#18707
+  loan l2 mut flavor=user place=_1 reserve=P14 activate=P14 @9:291#18717
+  loan l3 mut flavor=user place=_7 reserve=P21 activate=P21 @9:372#18742
   block B0 first=P0
-    P0: storage-live _0 @9:181#9504
-    P1: storage-live _1 @9:212#9509
-    P2: assign _1 = use const 1 @9:221#9512
-    P3: storage-live _2 @9:232#9515
-    P4: assign _2 = use const 2 @9:241#9518
-    P5: storage-live _3 @9:253#9521
-    P6: assign _3 = ref mut _1 loan=l0 @9:253#9521
-    P7: storage-live _4 @9:257#9523
-    P8: assign _4 = ref mut _2 loan=l1 @9:257#9523
-    P9: call intrin swap args=(move _3, move _4) dest=- target=B1 activate=() @9:252#9520
+    P0: storage-live _0 @9:181#18688
+    P1: storage-live _1 @9:212#18693
+    P2: assign _1 = use const 1 @9:221#18696
+    P3: storage-live _2 @9:232#18699
+    P4: assign _2 = use const 2 @9:241#18702
+    P5: storage-live _3 @9:253#18705
+    P6: assign _3 = ref mut _1 loan=l0 @9:253#18705
+    P7: storage-live _4 @9:257#18707
+    P8: assign _4 = ref mut _2 loan=l1 @9:257#18707
+    P9: call intrin swap args=(move _3, move _4) dest=- target=B1 activate=() @9:252#18704
   block B1 first=P10
-    P10: storage-dead _4 @9:257#9523
-    P11: storage-dead _3 @9:253#9521
-    P12: storage-live _5 @9:272#9528
-    P13: storage-live _6 @9:291#9533
-    P14: assign _6 = ref mut _1 loan=l2 @9:291#9533
-    P15: call intrin replace args=(move _6, const 3) dest=_5 target=B2 activate=() @9:290#9532
+    P10: storage-dead _4 @9:257#18707
+    P11: storage-dead _3 @9:253#18705
+    P12: storage-live _5 @9:272#18712
+    P13: storage-live _6 @9:291#18717
+    P14: assign _6 = ref mut _1 loan=l2 @9:291#18717
+    P15: call intrin replace args=(move _6, const 3) dest=_5 target=B2 activate=() @9:290#18716
   block B2 first=P16
-    P16: storage-dead _6 @9:291#9533
-    P17: storage-live _7 @9:307#9538
-    P18: assign _7 = agg variant Option(i32) (const 1, const 1) @9:335#9546
-    P19: storage-live _8 @9:350#9550
-    P20: storage-live _9 @9:372#9558
-    P21: assign _9 = ref mut _7 loan=l3 @9:372#9558
-    P22: call intrin take args=(move _9) dest=_8 target=B3 activate=() @9:371#9557
+    P16: storage-dead _6 @9:291#18717
+    P17: storage-live _7 @9:307#18722
+    P18: assign _7 = agg variant Option(i32) (const 1, const 1) @9:335#18730
+    P19: storage-live _8 @9:350#18734
+    P20: storage-live _9 @9:372#18742
+    P21: assign _9 = ref mut _7 loan=l3 @9:372#18742
+    P22: call intrin take args=(move _9) dest=_8 target=B3 activate=() @9:371#18741
   block B3 first=P23
-    P23: storage-dead _9 @9:372#9558
-    P24: call intrin drop args=(copy _7) dest=- target=B4 activate=() @9:385#9561
+    P23: storage-dead _9 @9:372#18742
+    P24: call intrin drop args=(copy _7) dest=- target=B4 activate=() @9:385#18745
   block B4 first=P25
-    P25: call intrin drop args=(copy _8) dest=- target=B5 activate=() @9:398#9565
+    P25: call intrin drop args=(copy _8) dest=- target=B5 activate=() @9:398#18749
   block B5 first=P26
-    P26: assign _0 = use copy _5 @9:414#9569
-    P27: storage-dead _8 @9:350#9550/e3
-    P28: storage-dead _7 @9:307#9538/e3
-    P29: storage-dead _5 @9:272#9528/e3
-    P30: storage-dead _2 @9:232#9515/e3
-    P31: storage-dead _1 @9:212#9509/e3
-    P32: storage-dead _0 @9:181#9504/e3
-    P33: return @9:414#9569
+    P26: assign _0 = use copy _5 @9:414#18753
+    P27: storage-dead _8 @9:350#18734/e3
+    P28: storage-dead _7 @9:307#18722/e3
+    P29: storage-dead _5 @9:272#18712/e3
+    P30: storage-dead _2 @9:232#18699/e3
+    P31: storage-dead _1 @9:212#18693/e3
+    P32: storage-dead _0 @9:181#18688/e3
+    P33: return @9:414#18753
 end
-fn release decl=9571 at=9:422 entry=B0 locals=2 args=0 blocks=2 points=7 flags=-
+fn release decl=18755 at=9:422 entry=B0 locals=2 args=0 blocks=2 points=7 flags=-
   sig recv=none params=() ret=void diverges=0 unsafe=0
   local _0 - : void flags=ret,copy
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:422#9571
-    P1: storage-live _1 @9:453#9576
-    P2: assign _1 = box op=5 traced=0 const 7 @9:470#9581
-    P3: call intrin free args=(move _1) dest=- target=B1 activate=() @9:483#9584
+    P0: storage-live _0 @9:422#18755
+    P1: storage-live _1 @9:453#18760
+    P2: assign _1 = box op=5 traced=0 const 7 @9:470#18765
+    P3: call intrin free args=(move _1) dest=- target=B1 activate=() @9:483#18768
   block B1 first=P4
-    P4: storage-dead _1 @9:453#9576
-    P5: storage-dead _0 @9:422#9571
-    P6: return @9:443#9571
+    P4: storage-dead _1 @9:453#18760
+    P5: storage-dead _0 @9:422#18755
+    P6: return @9:443#18755
 end
-fn main decl=9588 at=9:491 entry=B0 locals=2 args=0 blocks=3 points=8 flags=-
+fn main decl=18772 at=9:491 entry=B0 locals=2 args=0 blocks=3 points=8 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:491#9588
-    P1: storage-live _1 @9:522#9592
-    P2: call fn decl=9504 args=() dest=_1 target=B1 activate=() @9:522#9592
+    P0: storage-live _0 @9:491#18772
+    P1: storage-live _1 @9:522#18776
+    P2: call fn decl=18688 args=() dest=_1 target=B1 activate=() @9:522#18776
   block B1 first=P3
-    P3: storage-dead _1 @9:522#9592
-    P4: call fn decl=9571 args=() dest=- target=B2 activate=() @9:537#9595
+    P3: storage-dead _1 @9:522#18776
+    P4: call fn decl=18755 args=() dest=- target=B2 activate=() @9:537#18779
   block B2 first=P5
-    P5: assign _0 = use const 0 @9:552#9598
-    P6: storage-dead _0 @9:491#9588/e3
-    P7: return @9:552#9598
+    P5: assign _0 = use const 0 @9:552#18782
+    P6: storage-dead _0 @9:491#18772/e3
+    P7: return @9:552#18782
 end

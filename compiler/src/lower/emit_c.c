@@ -161,6 +161,11 @@ void emit_drop(Emit *e, Type *t, const char *place) {
             break;
         }
     }
+    if (ty && ty->kind == TY_OWN && ty->elem && ty->elem->kind == TY_FN) {
+        em_printf(e, "if ((%s).drop && (%s).env) { (%s).drop((%s).env); }",
+                  place, place, place, place);
+        return;
+    }
     /* Resolve user Drop(T) satisfaction (Q77 / §9.8) and call its bound
        function with a mutable borrow of the place. */
     if (e->gen && ty && ty->kind == TY_ADT) {
@@ -448,6 +453,53 @@ bool emit_rv_closure(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         }
         em_printf(e, "%s = ((%s){ .fn = %s, .env = %s });",
                   dname, cty, cname, env_arg);
+        return true;
+    }
+    if (ty && (ty->kind == TY_OWN || ty->kind == TY_GC) &&
+        ty->elem && ty->elem->kind == TY_FN) {
+        const char *cty = em_type_name(e, ty);
+        const char *ename = emit_closure_ensure_env(e, cb, pcn, ci);
+        char env_arg[64];
+
+        if (!cty)
+            return false;
+        if (ename && rv->n > 0) {
+            char pvar[64];
+            Sb sb;
+
+            cw_include(e->cw, "stdlib.h", true);
+            snprintf(pvar, sizeof pvar, "sc_clheap_%u", (unsigned)e->ntemp++);
+            em_printf(e, "%s *%s = (%s *)malloc(sizeof(%s));",
+                      ename, pvar, ename, ename);
+            sb_init(&sb);
+            sb_printf(&sb, "*%s = ((%s){ ", pvar, ename);
+            for (i = 0; i < rv->n; i++) {
+                const char *op = emit_operand_text(e, &rv->ops[i]);
+
+                if (i)
+                    sb_puts(&sb, ", ");
+                sb_printf(&sb, ".f%u = %s", i, op ? op : "0");
+            }
+            sb_puts(&sb, " });");
+            em_printf(e, "%s", sb_str(&sb));
+            sb_free(&sb);
+            snprintf(env_arg, sizeof env_arg, "%s", pvar);
+        } else {
+            snprintf(env_arg, sizeof env_arg, "(void *)0");
+        }
+        if (ty->kind == TY_OWN) {
+            if (ename && rv->n > 0) {
+                cw_include(e->cw, "stdlib.h", true);
+                em_printf(e, "%s = ((%s){ .fn = %s, .drop = free, .env = %s });",
+                          dname, cty, cname, env_arg);
+            } else {
+                em_printf(e, "%s = ((%s){ .fn = %s, .drop = (void (*)(void *))0, .env = %s });",
+                          dname, cty, cname, env_arg);
+            }
+        } else {
+            em_printf(e, "%s = ((%s){ .fn = %s, .env = %s });",
+                      dname, cty, cname, env_arg);
+        }
         return true;
     }
     return false;

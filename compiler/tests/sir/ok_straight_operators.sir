@@ -1,4 +1,4 @@
-fn ops decl=9504 at=9:91 entry=B0 locals=36 args=2 blocks=7 points=115 flags=-
+fn ops decl=18688 at=9:91 entry=B0 locals=36 args=2 blocks=7 points=115 flags=-
   sig recv=none params=(i32, i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 a : i32 flags=arg,copy
@@ -37,125 +37,125 @@ fn ops decl=9504 at=9:91 entry=B0 locals=36 args=2 blocks=7 points=115 flags=-
   local _34 - : i32 flags=temp,copy
   local _35 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:91#9504
-    P1: storage-live _1 @9:98#9505
-    P2: storage-live _2 @9:106#9508
-    P3: storage-live _3 @9:133#9515
-    P4: assign _3 = binary op=1 copy _1, copy _2 @9:146#9519
-    P5: storage-live _4 @9:161#9523
-    P6: assign _4 = binary op=2 copy _1, copy _2 @9:175#9527
-    P7: storage-live _5 @9:190#9531
-    P8: assign _5 = binary op=3 copy _1, copy _2 @9:204#9535
-    P9: storage-live _6 @9:219#9539
-    P10: assign _6 = binary op=4 copy _1, copy _2 @9:233#9543
-    P11: storage-live _7 @9:248#9547
-    P12: assign _7 = binary op=5 copy _1, copy _2 @9:261#9551
-    P13: storage-live _8 @9:276#9555
-    P14: assign _8 = binary op=6 copy _1, const 1 @9:289#9559
-    P15: storage-live _9 @9:305#9563
-    P16: assign _9 = binary op=7 copy _1, const 1 @9:318#9567
-    P17: storage-live _10 @9:334#9571
-    P18: assign _10 = binary op=8 copy _1, copy _2 @9:348#9575
-    P19: storage-live _11 @9:363#9579
-    P20: assign _11 = binary op=10 copy _1, copy _2 @9:376#9583
-    P21: storage-live _12 @9:391#9587
-    P22: assign _12 = binary op=9 copy _1, copy _2 @9:405#9591
-    P23: storage-live _13 @9:420#9595
-    P24: assign _13 = unary op=1 copy _1 @9:431#9598
-    P25: storage-live _14 @9:445#9602
-    P26: assign _14 = unary op=3 copy _1 @9:456#9605
-    P27: storage-live _15 @9:470#9609
-    P28: assign _15 = binary op=15 copy _1, copy _2 @9:483#9613
-    P29: storage-live _16 @9:499#9617
-    P30: assign _16 = binary op=11 copy _1, copy _2 @9:512#9621
-    P31: storage-live _17 @9:527#9625
-    P32: assign _17 = cast numeric copy _1 @9:542#9629
-    P33: storage-live _18 @9:560#9634
-    P34: assign _18 = unary op=2 copy _15 @9:575#9637
-    P35: storage-live _19 @9:590#9641
-    P36: storage-live _20 @9:608#9645
-    P37: assign _20 = binary op=1 copy _3, copy _4 @9:608#9645
-    P38: storage-live _21 @9:624#9649
-    P39: assign _21 = binary op=2 copy _5, copy _7 @9:624#9649
-    P40: assign _19 = binary op=3 copy _20, copy _21 @9:616#9647
-    P41: storage-dead _21 @9:624#9649
-    P42: storage-dead _20 @9:608#9645
-    P43: storage-live _22 @9:735#9676
-    P44: storage-live _23 @9:718#9671
-    P45: storage-live _24 @9:701#9669
-    P46: storage-live _25 @9:695#9667
-    P47: storage-live _26 @9:688#9665
-    P48: storage-live _27 @9:682#9663
-    P49: storage-live _28 @9:675#9661
-    P50: storage-live _29 @9:669#9659
-    P51: storage-live _30 @9:656#9655
-    P52: storage-live _31 @9:649#9653
-    P53: assign _31 = binary op=1 copy _19, copy _6 @9:649#9653
-    P54: storage-live _32 @9:663#9657
-    P55: assign _32 = binary op=6 copy _8, const 1 @9:663#9657
-    P56: assign _30 = binary op=1 copy _31, copy _32 @9:656#9655
-    P57: assign _29 = binary op=1 copy _30, copy _9 @9:669#9659
-    P58: assign _28 = binary op=1 copy _29, copy _10 @9:675#9661
-    P59: assign _27 = binary op=1 copy _28, copy _11 @9:682#9663
-    P60: assign _26 = binary op=1 copy _27, copy _12 @9:688#9665
-    P61: assign _25 = binary op=1 copy _26, copy _13 @9:695#9667
-    P62: assign _24 = binary op=1 copy _25, copy _14 @9:701#9669
-    P63: storage-live _33 @9:727#9673
-    P64: assign _33 = cast numeric copy _17 @9:727#9673
-    P65: assign _23 = binary op=1 copy _24, copy _33 @9:718#9671
-    P66: storage-live _34 @9:738#9677
-    P67: switch copy _16 origin=if cond=9678 whole=9678 loop=- cases=(1 -> B1) else B2 @9:741#9678
+    P0: storage-live _0 @9:91#18688
+    P1: storage-live _1 @9:98#18689
+    P2: storage-live _2 @9:106#18692
+    P3: storage-live _3 @9:133#18699
+    P4: assign _3 = binary op=1 copy _1, copy _2 @9:146#18703
+    P5: storage-live _4 @9:161#18707
+    P6: assign _4 = binary op=2 copy _1, copy _2 @9:175#18711
+    P7: storage-live _5 @9:190#18715
+    P8: assign _5 = binary op=3 copy _1, copy _2 @9:204#18719
+    P9: storage-live _6 @9:219#18723
+    P10: assign _6 = binary op=4 copy _1, copy _2 @9:233#18727
+    P11: storage-live _7 @9:248#18731
+    P12: assign _7 = binary op=5 copy _1, copy _2 @9:261#18735
+    P13: storage-live _8 @9:276#18739
+    P14: assign _8 = binary op=6 copy _1, const 1 @9:289#18743
+    P15: storage-live _9 @9:305#18747
+    P16: assign _9 = binary op=7 copy _1, const 1 @9:318#18751
+    P17: storage-live _10 @9:334#18755
+    P18: assign _10 = binary op=8 copy _1, copy _2 @9:348#18759
+    P19: storage-live _11 @9:363#18763
+    P20: assign _11 = binary op=10 copy _1, copy _2 @9:376#18767
+    P21: storage-live _12 @9:391#18771
+    P22: assign _12 = binary op=9 copy _1, copy _2 @9:405#18775
+    P23: storage-live _13 @9:420#18779
+    P24: assign _13 = unary op=1 copy _1 @9:431#18782
+    P25: storage-live _14 @9:445#18786
+    P26: assign _14 = unary op=3 copy _1 @9:456#18789
+    P27: storage-live _15 @9:470#18793
+    P28: assign _15 = binary op=15 copy _1, copy _2 @9:483#18797
+    P29: storage-live _16 @9:499#18801
+    P30: assign _16 = binary op=11 copy _1, copy _2 @9:512#18805
+    P31: storage-live _17 @9:527#18809
+    P32: assign _17 = cast numeric copy _1 @9:542#18813
+    P33: storage-live _18 @9:560#18818
+    P34: assign _18 = unary op=2 copy _15 @9:575#18821
+    P35: storage-live _19 @9:590#18825
+    P36: storage-live _20 @9:608#18829
+    P37: assign _20 = binary op=1 copy _3, copy _4 @9:608#18829
+    P38: storage-live _21 @9:624#18833
+    P39: assign _21 = binary op=2 copy _5, copy _7 @9:624#18833
+    P40: assign _19 = binary op=3 copy _20, copy _21 @9:616#18831
+    P41: storage-dead _21 @9:624#18833
+    P42: storage-dead _20 @9:608#18829
+    P43: storage-live _22 @9:735#18860
+    P44: storage-live _23 @9:718#18855
+    P45: storage-live _24 @9:701#18853
+    P46: storage-live _25 @9:695#18851
+    P47: storage-live _26 @9:688#18849
+    P48: storage-live _27 @9:682#18847
+    P49: storage-live _28 @9:675#18845
+    P50: storage-live _29 @9:669#18843
+    P51: storage-live _30 @9:656#18839
+    P52: storage-live _31 @9:649#18837
+    P53: assign _31 = binary op=1 copy _19, copy _6 @9:649#18837
+    P54: storage-live _32 @9:663#18841
+    P55: assign _32 = binary op=6 copy _8, const 1 @9:663#18841
+    P56: assign _30 = binary op=1 copy _31, copy _32 @9:656#18839
+    P57: assign _29 = binary op=1 copy _30, copy _9 @9:669#18843
+    P58: assign _28 = binary op=1 copy _29, copy _10 @9:675#18845
+    P59: assign _27 = binary op=1 copy _28, copy _11 @9:682#18847
+    P60: assign _26 = binary op=1 copy _27, copy _12 @9:688#18849
+    P61: assign _25 = binary op=1 copy _26, copy _13 @9:695#18851
+    P62: assign _24 = binary op=1 copy _25, copy _14 @9:701#18853
+    P63: storage-live _33 @9:727#18857
+    P64: assign _33 = cast numeric copy _17 @9:727#18857
+    P65: assign _23 = binary op=1 copy _24, copy _33 @9:718#18855
+    P66: storage-live _34 @9:738#18861
+    P67: switch copy _16 origin=if cond=18862 whole=18862 loop=- cases=(1 -> B1) else B2 @9:741#18862
   block B1 first=P68
-    P68: assign _34 = use const 1 @9:746#9679
+    P68: assign _34 = use const 1 @9:746#18863
     P69: goto B3 @0:0#4294967295
   block B2 first=P70
-    P70: assign _34 = use const 0 @9:757#9682
+    P70: assign _34 = use const 0 @9:757#18866
     P71: goto B3 @0:0#4294967295
   block B3 first=P72
-    P72: assign _22 = binary op=1 copy _23, copy _34 @9:735#9676
-    P73: storage-live _35 @9:765#9686
-    P74: switch copy _18 origin=if cond=9687 whole=9687 loop=- cases=(1 -> B4) else B5 @9:768#9687
+    P72: assign _22 = binary op=1 copy _23, copy _34 @9:735#18860
+    P73: storage-live _35 @9:765#18870
+    P74: switch copy _18 origin=if cond=18871 whole=18871 loop=- cases=(1 -> B4) else B5 @9:768#18871
   block B4 first=P75
-    P75: assign _35 = use const 1 @9:777#9688
+    P75: assign _35 = use const 1 @9:777#18872
     P76: goto B6 @0:0#4294967295
   block B5 first=P77
-    P77: assign _35 = use const 0 @9:788#9691
+    P77: assign _35 = use const 0 @9:788#18875
     P78: goto B6 @0:0#4294967295
   block B6 first=P79
-    P79: assign _0 = binary op=1 copy _22, copy _35 @9:762#9685
-    P80: storage-dead _35 @9:765#9686/e3
-    P81: storage-dead _34 @9:738#9677/e3
-    P82: storage-dead _33 @9:727#9673/e3
-    P83: storage-dead _32 @9:663#9657/e3
-    P84: storage-dead _31 @9:649#9653/e3
-    P85: storage-dead _30 @9:656#9655/e3
-    P86: storage-dead _29 @9:669#9659/e3
-    P87: storage-dead _28 @9:675#9661/e3
-    P88: storage-dead _27 @9:682#9663/e3
-    P89: storage-dead _26 @9:688#9665/e3
-    P90: storage-dead _25 @9:695#9667/e3
-    P91: storage-dead _24 @9:701#9669/e3
-    P92: storage-dead _23 @9:718#9671/e3
-    P93: storage-dead _22 @9:735#9676/e3
-    P94: storage-dead _19 @9:590#9641/e3
-    P95: storage-dead _18 @9:560#9634/e3
-    P96: storage-dead _17 @9:527#9625/e3
-    P97: storage-dead _16 @9:499#9617/e3
-    P98: storage-dead _15 @9:470#9609/e3
-    P99: storage-dead _14 @9:445#9602/e3
-    P100: storage-dead _13 @9:420#9595/e3
-    P101: storage-dead _12 @9:391#9587/e3
-    P102: storage-dead _11 @9:363#9579/e3
-    P103: storage-dead _10 @9:334#9571/e3
-    P104: storage-dead _9 @9:305#9563/e3
-    P105: storage-dead _8 @9:276#9555/e3
-    P106: storage-dead _7 @9:248#9547/e3
-    P107: storage-dead _6 @9:219#9539/e3
-    P108: storage-dead _5 @9:190#9531/e3
-    P109: storage-dead _4 @9:161#9523/e3
-    P110: storage-dead _3 @9:133#9515/e3
-    P111: storage-dead _2 @9:106#9508/e3
-    P112: storage-dead _1 @9:98#9505/e3
-    P113: storage-dead _0 @9:91#9504/e3
-    P114: return @9:762#9685
+    P79: assign _0 = binary op=1 copy _22, copy _35 @9:762#18869
+    P80: storage-dead _35 @9:765#18870/e3
+    P81: storage-dead _34 @9:738#18861/e3
+    P82: storage-dead _33 @9:727#18857/e3
+    P83: storage-dead _32 @9:663#18841/e3
+    P84: storage-dead _31 @9:649#18837/e3
+    P85: storage-dead _30 @9:656#18839/e3
+    P86: storage-dead _29 @9:669#18843/e3
+    P87: storage-dead _28 @9:675#18845/e3
+    P88: storage-dead _27 @9:682#18847/e3
+    P89: storage-dead _26 @9:688#18849/e3
+    P90: storage-dead _25 @9:695#18851/e3
+    P91: storage-dead _24 @9:701#18853/e3
+    P92: storage-dead _23 @9:718#18855/e3
+    P93: storage-dead _22 @9:735#18860/e3
+    P94: storage-dead _19 @9:590#18825/e3
+    P95: storage-dead _18 @9:560#18818/e3
+    P96: storage-dead _17 @9:527#18809/e3
+    P97: storage-dead _16 @9:499#18801/e3
+    P98: storage-dead _15 @9:470#18793/e3
+    P99: storage-dead _14 @9:445#18786/e3
+    P100: storage-dead _13 @9:420#18779/e3
+    P101: storage-dead _12 @9:391#18771/e3
+    P102: storage-dead _11 @9:363#18763/e3
+    P103: storage-dead _10 @9:334#18755/e3
+    P104: storage-dead _9 @9:305#18747/e3
+    P105: storage-dead _8 @9:276#18739/e3
+    P106: storage-dead _7 @9:248#18731/e3
+    P107: storage-dead _6 @9:219#18723/e3
+    P108: storage-dead _5 @9:190#18715/e3
+    P109: storage-dead _4 @9:161#18707/e3
+    P110: storage-dead _3 @9:133#18699/e3
+    P111: storage-dead _2 @9:106#18692/e3
+    P112: storage-dead _1 @9:98#18689/e3
+    P113: storage-dead _0 @9:91#18688/e3
+    P114: return @9:762#18869
 end

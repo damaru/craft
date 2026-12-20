@@ -151,9 +151,31 @@ static HirDef *inherent_on(Tc *tc, const Type *t, Sym name) {
     const HirDef *decl;
     HirUnit *u;
 
-    (void)tc;
     t = ty_prune(t);
-    if (!t || t->kind != TY_ADT || !t->decl)
+    if (!t)
+        return NULL;
+    if (t->kind == TY_PRIM && tc && tc->sema) {
+        const char *pn = prim_name(t->prim);
+        Sym psym = pn ? intern(tc->sema->in, pn, strlen(pn)) : 0;
+        const HirDef *pdef = psym ? prelude_prim(tc->sema, psym) : NULL;
+
+        if (!pdef)
+            return NULL;
+        for (uint32_t mi = 0; mi < tc->sema->nmods; mi++) {
+            Module *m = tc->sema->mods[mi];
+
+            if (!m || !m->provided || !m->unit)
+                continue;
+            for (uint32_t i = 0; i < m->unit->items.n; i++) {
+                HirDef *d = m->unit->items.v[i];
+
+                if (d && d->name == name && method_of(d, pdef))
+                    return d;
+            }
+        }
+        return NULL;
+    }
+    if (t->kind != TY_ADT || !t->decl)
         return NULL;
     decl = genh_canon_def((const HirDef *)t->decl);
     u = decl->unit;

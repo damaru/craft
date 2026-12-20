@@ -916,8 +916,16 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         }
         if (extra && def->kind == DK_METHOD && nlist > 0) {
             const HirExpr *first = call->list.v[0];
+            bool first_is_ty = first &&
+                (first->kind == HX_TYPE ||
+                 (first->def && (first->def->kind == DK_PRIM ||
+                                 first->def->kind == DK_STRUCT ||
+                                 first->def->kind == DK_ENUM ||
+                                 first->def->kind == DK_UNION ||
+                                 first->def->kind == DK_ALIAS ||
+                                 first->def->kind == DK_TPARAM)));
 
-            if (first && first->kind != HX_TYPE)
+            if (first && !first_is_ty)
                 start = 1;
         }
         if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&

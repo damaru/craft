@@ -114,6 +114,12 @@ while IFS="$(printf '\t')" read -r unit rel name; do
 
     has_entry=0
     has_emit=0
+    if [ "$rel" = "prelude/ints.sc" ] && [ "${name#*.}" != "$name" ]; then
+        if grep -q "intrin_int_method_wrap" "$SRC/lower/intrin.c" 2>/dev/null; then
+            has_entry=1
+            has_emit=1
+        fi
+    fi
     if [ -n "$entry_line" ]; then
         has_entry=1
         case "$entry_line" in

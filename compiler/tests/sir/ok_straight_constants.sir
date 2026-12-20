@@ -1,4 +1,4 @@
-fn constants decl=9504 at=9:116 entry=B0 locals=16 args=0 blocks=1 points=49 flags=-
+fn constants decl=18688 at=9:116 entry=B0 locals=16 args=0 blocks=1 points=49 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 yes : bool flags=copy
@@ -17,53 +17,53 @@ fn constants decl=9504 at=9:116 entry=B0 locals=16 args=0 blocks=1 points=49 fla
   local _14 - : f64 flags=temp,copy
   local _15 - : u64 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:116#9504
-    P1: storage-live _1 @9:150#9509
-    P2: assign _1 = use const true @9:162#9512
-    P3: storage-live _2 @9:178#9515
-    P4: assign _2 = use const false @9:189#9518
-    P5: storage-live _3 @9:206#9521
-    P6: assign _3 = use const 'A' @9:221#9524
-    P7: storage-live _4 @9:236#9527
-    P8: assign _4 = use const "hi" @9:248#9530
-    P9: storage-live _5 @9:264#9533
-    P10: assign _5 = unary op=1 const 7 @9:275#9536
-    P11: storage-live _6 @9:289#9540
-    P12: assign _6 = use const 1.5 @9:301#9543
-    P13: storage-live _7 @9:316#9546
-    P14: assign _7 = use const 18446744073709551615 @9:327#9549
-    P15: storage-live _8 @9:359#9552
-    P16: assign _8 = use const 42 @9:370#9555
-    P17: storage-live _9 @9:390#9558
-    P18: assign _9 = use copy _1 @9:390#9558
-    P19: storage-dead _9 @9:390#9558
-    P20: storage-live _10 @9:409#9561
-    P21: assign _10 = use copy _2 @9:409#9561
-    P22: storage-dead _10 @9:409#9561
-    P23: storage-live _11 @9:427#9564
-    P24: assign _11 = use copy _3 @9:427#9564
-    P25: storage-dead _11 @9:427#9564
-    P26: storage-live _12 @9:449#9567
-    P27: assign _12 = use copy _4 @9:449#9567
-    P28: storage-dead _12 @9:449#9567
-    P29: storage-live _13 @9:469#9570
-    P30: assign _13 = use copy _5 @9:469#9570
-    P31: storage-dead _13 @9:469#9570
-    P32: storage-live _14 @9:488#9573
-    P33: assign _14 = use copy _6 @9:488#9573
-    P34: storage-dead _14 @9:488#9573
-    P35: storage-live _15 @9:508#9576
-    P36: assign _15 = use copy _7 @9:508#9576
-    P37: storage-dead _15 @9:508#9576
-    P38: assign _0 = use copy _8 @9:524#9578
-    P39: storage-dead _8 @9:359#9552/e3
-    P40: storage-dead _7 @9:316#9546/e3
-    P41: storage-dead _6 @9:289#9540/e3
-    P42: storage-dead _5 @9:264#9533/e3
-    P43: storage-dead _4 @9:236#9527/e3
-    P44: storage-dead _3 @9:206#9521/e3
-    P45: storage-dead _2 @9:178#9515/e3
-    P46: storage-dead _1 @9:150#9509/e3
-    P47: storage-dead _0 @9:116#9504/e3
-    P48: return @9:524#9578
+    P0: storage-live _0 @9:116#18688
+    P1: storage-live _1 @9:150#18693
+    P2: assign _1 = use const true @9:162#18696
+    P3: storage-live _2 @9:178#18699
+    P4: assign _2 = use const false @9:189#18702
+    P5: storage-live _3 @9:206#18705
+    P6: assign _3 = use const 'A' @9:221#18708
+    P7: storage-live _4 @9:236#18711
+    P8: assign _4 = use const "hi" @9:248#18714
+    P9: storage-live _5 @9:264#18717
+    P10: assign _5 = unary op=1 const 7 @9:275#18720
+    P11: storage-live _6 @9:289#18724
+    P12: assign _6 = use const 1.5 @9:301#18727
+    P13: storage-live _7 @9:316#18730
+    P14: assign _7 = use const 18446744073709551615 @9:327#18733
+    P15: storage-live _8 @9:359#18736
+    P16: assign _8 = use const 42 @9:370#18739
+    P17: storage-live _9 @9:390#18742
+    P18: assign _9 = use copy _1 @9:390#18742
+    P19: storage-dead _9 @9:390#18742
+    P20: storage-live _10 @9:409#18745
+    P21: assign _10 = use copy _2 @9:409#18745
+    P22: storage-dead _10 @9:409#18745
+    P23: storage-live _11 @9:427#18748
+    P24: assign _11 = use copy _3 @9:427#18748
+    P25: storage-dead _11 @9:427#18748
+    P26: storage-live _12 @9:449#18751
+    P27: assign _12 = use copy _4 @9:449#18751
+    P28: storage-dead _12 @9:449#18751
+    P29: storage-live _13 @9:469#18754
+    P30: assign _13 = use copy _5 @9:469#18754
+    P31: storage-dead _13 @9:469#18754
+    P32: storage-live _14 @9:488#18757
+    P33: assign _14 = use copy _6 @9:488#18757
+    P34: storage-dead _14 @9:488#18757
+    P35: storage-live _15 @9:508#18760
+    P36: assign _15 = use copy _7 @9:508#18760
+    P37: storage-dead _15 @9:508#18760
+    P38: assign _0 = use copy _8 @9:524#18762
+    P39: storage-dead _8 @9:359#18736/e3
+    P40: storage-dead _7 @9:316#18730/e3
+    P41: storage-dead _6 @9:289#18724/e3
+    P42: storage-dead _5 @9:264#18717/e3
+    P43: storage-dead _4 @9:236#18711/e3
+    P44: storage-dead _3 @9:206#18705/e3
+    P45: storage-dead _2 @9:178#18699/e3
+    P46: storage-dead _1 @9:150#18693/e3
+    P47: storage-dead _0 @9:116#18688/e3
+    P48: return @9:524#18762
 end

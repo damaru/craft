@@ -1,4 +1,4 @@
-fn aggregates decl=9511 at=9:164 entry=B0 locals=11 args=2 blocks=1 points=32 flags=-
+fn aggregates decl=18695 at=9:164 entry=B0 locals=11 args=2 blocks=1 points=32 flags=-
   sig recv=none params=(i32, i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 a : i32 flags=arg,copy
@@ -12,36 +12,36 @@ fn aggregates decl=9511 at=9:164 entry=B0 locals=11 args=2 blocks=1 points=32 fl
   local _9 - : i32 flags=temp,copy
   local _10 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:164#9511
-    P1: storage-live _1 @9:178#9512
-    P2: storage-live _2 @9:186#9515
-    P3: storage-live _3 @9:213#9522
-    P4: assign _3 = agg struct Point (copy _1, copy _2) @9:223#9524
-    P5: storage-live _4 @9:249#9531
-    P6: assign _4 = agg tuple (i32, i32) (copy _1, copy _2) @9:253#9534
-    P7: storage-live _5 @9:271#9537
-    P8: assign _5 = agg array [3]i32 (const 1, const 2, const 3) @9:277#9541
-    P9: storage-live _6 @9:298#9544
-    P10: assign _6 = agg tuple (i32, i32) (copy _3.0, copy _4.1) @9:305#9549
-    P11: storage-live _7 @9:327#9552
-    P12: assign _7 = agg variant Result(i32, u8) (const 0, copy _5[*]) @9:359#9562
-    P13: storage-live _8 @9:383#9568
-    P14: assign _8 = use copy _7 @9:383#9568
-    P15: storage-dead _8 @9:383#9568
-    P16: storage-live _9 @9:409#9575
-    P17: storage-live _10 @9:403#9572
-    P18: assign _10 = binary op=1 copy _3.0, copy _4.1 @9:403#9572
-    P19: assign _9 = binary op=1 copy _10, copy _5[*] @9:409#9575
-    P20: assign _0 = binary op=1 copy _9, copy _6.0 @9:418#9579
-    P21: storage-dead _10 @9:403#9572/e3
-    P22: storage-dead _9 @9:409#9575/e3
-    P23: storage-dead _7 @9:327#9552/e3
-    P24: storage-dead _6 @9:298#9544/e3
-    P25: storage-dead _5 @9:271#9537/e3
-    P26: storage-dead _4 @9:249#9531/e3
-    P27: storage-dead _3 @9:213#9522/e3
-    P28: storage-dead _2 @9:186#9515/e3
-    P29: storage-dead _1 @9:178#9512/e3
-    P30: storage-dead _0 @9:164#9511/e3
-    P31: return @9:418#9579
+    P0: storage-live _0 @9:164#18695
+    P1: storage-live _1 @9:178#18696
+    P2: storage-live _2 @9:186#18699
+    P3: storage-live _3 @9:213#18706
+    P4: assign _3 = agg struct Point (copy _1, copy _2) @9:223#18708
+    P5: storage-live _4 @9:249#18715
+    P6: assign _4 = agg tuple (i32, i32) (copy _1, copy _2) @9:253#18718
+    P7: storage-live _5 @9:271#18721
+    P8: assign _5 = agg array [3]i32 (const 1, const 2, const 3) @9:277#18725
+    P9: storage-live _6 @9:298#18728
+    P10: assign _6 = agg tuple (i32, i32) (copy _3.0, copy _4.1) @9:305#18733
+    P11: storage-live _7 @9:327#18736
+    P12: assign _7 = agg variant Result(i32, u8) (const 0, copy _5[*]) @9:359#18746
+    P13: storage-live _8 @9:383#18752
+    P14: assign _8 = use copy _7 @9:383#18752
+    P15: storage-dead _8 @9:383#18752
+    P16: storage-live _9 @9:409#18759
+    P17: storage-live _10 @9:403#18756
+    P18: assign _10 = binary op=1 copy _3.0, copy _4.1 @9:403#18756
+    P19: assign _9 = binary op=1 copy _10, copy _5[*] @9:409#18759
+    P20: assign _0 = binary op=1 copy _9, copy _6.0 @9:418#18763
+    P21: storage-dead _10 @9:403#18756/e3
+    P22: storage-dead _9 @9:409#18759/e3
+    P23: storage-dead _7 @9:327#18736/e3
+    P24: storage-dead _6 @9:298#18728/e3
+    P25: storage-dead _5 @9:271#18721/e3
+    P26: storage-dead _4 @9:249#18715/e3
+    P27: storage-dead _3 @9:213#18706/e3
+    P28: storage-dead _2 @9:186#18699/e3
+    P29: storage-dead _1 @9:178#18696/e3
+    P30: storage-dead _0 @9:164#18695/e3
+    P31: return @9:418#18763
 end

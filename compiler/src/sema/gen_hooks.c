@@ -436,7 +436,23 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     first_explicit = method ? gen->nhead : 0;
     if (first_explicit > gen->nparams)
         first_explicit = gen->nparams;
-    start = method && e->list.n > 0 ? 1 : 0;
+    {
+        bool has_self = false;
+
+        if (method) {
+            for (uint32_t pi = 0; pi < def->as.fn.params.n; pi++) {
+                HirDef *pd = def->as.fn.params.v[pi];
+
+                if (pd && pd->kind == DK_PARAM) {
+                    const char *pn = pd->name ? intern_str(tc->names, pd->name, NULL) : NULL;
+
+                    has_self = (pn && strcmp(pn, "self") == 0);
+                    break;
+                }
+            }
+        }
+        start = has_self && e->list.n > 0 ? 1 : 0;
+    }
     extra = e->list.n > ft->n ? e->list.n - ft->n : 0;
 
     if (extra) {
@@ -521,7 +537,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     /* The value arguments in signature order: the receiver (for a method)
        first, then everything after the explicit leading arguments. */
     vals = arena_alloc(g->ar, (size_t)(e->list.n ? e->list.n : 1) * sizeof *vals);
-    if (method && e->list.n > 0)
+    if (start && e->list.n > 0)
         vals[nv++] = e->list.v[0];
     for (i = start + extra; i < e->list.n; i++)
         vals[nv++] = e->list.v[i];

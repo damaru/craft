@@ -310,18 +310,20 @@ SexpNode *sexp_make_string(Arena *a, const char *bytes, size_t len) {
 
 SexpNode *sexp_make_list(Arena *a, SexpNode *const *kids, size_t n) {
     SexpNode *x = arena_alloc(a, sizeof *x);
-    SexpNode **ks = n ? arena_alloc(a, n * sizeof *ks) : NULL;
+    SexpNode *head = NULL, *tail = NULL;
 
-    if (n) {
-        size_t i;
-
-        memcpy(ks, kids, n * sizeof *ks);
-        for (i = 0; i + 1 < n; i++)
-            ks[i]->next = ks[i + 1];
-        ks[n - 1]->next = NULL;
+    for (size_t i = 0; i < n; i++) {
+        if (!kids[i])
+            continue;
+        kids[i]->next = NULL;
+        if (tail)
+            tail->next = kids[i];
+        else
+            head = kids[i];
+        tail = kids[i];
     }
     x->kind = SEXP_LIST;
-    x->kids = n ? ks[0] : NULL;
+    x->kids = head;
     return x;
 }
 

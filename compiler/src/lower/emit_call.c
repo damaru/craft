@@ -256,6 +256,9 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
         return false;
     if (foreign_def(def))
         return emit_call_foreign(e, t);
+    if (def->unit && def->unit->provided && def->kind == DK_METHOD &&
+        !lv_fn_body(def))
+        return intrin_int_method_emit(e, t, def);
     if (def->kind == DK_REQ_OP) {
         const char *res = e->mono ? mono_reqcall(e->mono, e, (const SirCall *)t)
                                   : NULL;
@@ -303,7 +306,8 @@ bool emit_call_indirect(Emit *e, const SirTerm *t) {
     ft = lv_operand_ty(fnval);
     if (ft && e->mono)
         ft = mono_ty(e->mono, ft);
-    if (ft && (ft->kind == TY_REF || ft->kind == TY_MUT) &&
+    if (ft && (ft->kind == TY_REF || ft->kind == TY_MUT ||
+               ft->kind == TY_OWN || ft->kind == TY_GC) &&
         ft->elem && ft->elem->kind == TY_FN) {
         fe = emitx_operand(e, fnval);
         sb_init(&call);

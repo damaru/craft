@@ -47,7 +47,7 @@ set -eu
 #
 # The default is read here and the environment may override it, so the flip is
 # `TABLE=live sh tools/gen_ints.sh > prelude/ints.sc` without editing the file.
-TABLE=${TABLE:-blocked}
+TABLE=${TABLE:-live}
 
 # The integer types of language §13.2 and Q179: T, the unsigned type of the
 # same width U, and the signedness class.

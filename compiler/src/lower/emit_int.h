@@ -223,6 +223,8 @@ bool emit_headers(Emit *e);
 bool emit_is_c99_name(Emit *e, const char *name);
 void emit_config_layout_checks(Emit *e);
 bool emit_term_call_impl(Emit *e, const SirTerm *t);
+bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def);
+void intrin_int_method_wrap(Emit *e, const SirCall *c, const char *dst);
 bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def);
 bool emit_pub_import_proto(Emit *e, const HirDef *def);
 

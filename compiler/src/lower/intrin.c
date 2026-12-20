@@ -1,6 +1,7 @@
 /* M6c2 i10: run-time intrinsic emitter table and lookup helpers. */
 
 #include "lower/intrin.h"
+#include "lower/emit_int.h"
 
 #include <string.h>
 
@@ -34,6 +35,12 @@ const IntrinDef *intrin_find(const char *unit, const char *name) {
                 strcmp(d->name, name) == 0)
                 return d;
         }
+    }
+    if (strcmp(unit, "prelude/ints.sc") == 0 && strchr(name, '.') != NULL) {
+        static const IntrinDef int_method_def = {
+            "prelude/ints.sc", "*", intrin_int_method_wrap, false
+        };
+        return &int_method_def;
     }
     return NULL;
 }

@@ -670,6 +670,105 @@ const char *const_cval_init(Cw *w, const CtVal *v, const Type *ty) {
     return cval_init(w, v, ty, 0);
 }
 
+/* Fallback static C99 initialiser from HIR for non-scalar-CtVal constants
+   (e.g. function-pointer tables `const TBL: [2](() -> i32) = [f1, f2]`,
+   pointer arrays `[null, null]`, or address-of statics). */
+static const char *hir_static_init(Emit *e, const HirExpr *ex, const Type *ty, int depth) {
+    Cw *w;
+    uint32_t k;
+
+    if (!e || !e->cw || !ex || depth > 32)
+        return NULL;
+    w = e->cw;
+    ty = ty ? ty_prune(ty) : (lv_expr_type(ex) ? ty_prune(lv_expr_type(ex)) : NULL);
+    k = lv_expr_kind(ex);
+    if (k == HK_COERCE)
+        return hir_static_init(e, lv_expr_co_operand(ex), ty, depth + 1);
+    switch (k) {
+    case HX_NULL:
+        cw_include(w, "stddef.h", true);
+        return "NULL";
+    case HX_BOOL:
+        cw_include(w, "stdbool.h", true);
+        return lv_expr_bool(ex) ? "true" : "false";
+    case HX_INT: {
+        IntKind ik = ik_of_type(w, ty, NULL);
+        int64_t iv = lv_expr_int(ex);
+        bool neg = lv_expr_int_signed(ex) && iv < 0;
+        uint64_t mag = neg ? (uint64_t)0 - (uint64_t)iv : (uint64_t)iv;
+        return cint_lit(w, ik, mag, neg);
+    }
+    case HX_CHAR:
+        return cint_lit(w, IK_CHAR, lv_expr_char(ex), false);
+    case HX_STR: {
+        const uint8_t *sp = NULL;
+        size_t sl = 0;
+
+        sp = lv_expr_str(ex, &sl);
+        return cval_str_init(w, sp ? (const char *)sp : "", sl, ty);
+    }
+    case HX_DEF:
+    case HX_QUAL: {
+        const HirDef *def = lv_expr_def(ex);
+        if (!def)
+            return NULL;
+        if (def->kind == DK_FN || def->kind == DK_METHOD || def->kind == DK_FOREIGN_FN)
+            return name_def(e, def);
+        return NULL;
+    }
+    case HX_CAST: {
+        const char *inner = hir_static_init(e, lv_expr_a(ex), NULL, depth + 1);
+        const char *ct = ty ? cty_name(w, ty) : NULL;
+        Sb b = { 0 };
+
+        if (!inner || !ct)
+            return NULL;
+        sb_printf(&b, "((%s)(%s))", ct, inner);
+        return dup_sb(w, &b);
+    }
+    case HX_ARRAY: {
+        uint32_t n = 0;
+        const HirExpr *const *elems = lv_expr_list(ex, &n);
+        const Type *elem_ty = (ty && ty->kind == TY_ARRAY) ? ty->elem : NULL;
+        Sb b = { 0 };
+
+        if (n == 0)
+            return arena_strndup(cw_arena(w), "{ ._dummy = 0 }", 15);
+        sb_puts(&b, (ty && ty->kind == TY_ARRAY) ? "{ .a = {" : "{");
+        for (uint32_t i = 0; i < n; i++) {
+            const char *ei = hir_static_init(e, elems[i], elem_ty, depth + 1);
+            if (!ei) {
+                sb_free(&b);
+                return NULL;
+            }
+            sb_printf(&b, "%s%s", i ? ", " : " ", ei);
+        }
+        sb_puts(&b, (ty && ty->kind == TY_ARRAY) ? " } }" : " }");
+        return dup_sb(w, &b);
+    }
+    case HX_TUPLE: {
+        uint32_t n = 0;
+        const HirExpr *const *elems = lv_expr_list(ex, &n);
+        Sb b = { 0 };
+
+        sb_putc(&b, '{');
+        for (uint32_t i = 0; i < n; i++) {
+            const Type *et = (ty && ty->kind == TY_TUPLE && i < ty->n) ? ty->kids[i] : NULL;
+            const char *ei = hir_static_init(e, elems[i], et, depth + 1);
+            if (!ei) {
+                sb_free(&b);
+                return NULL;
+            }
+            sb_printf(&b, "%s%s", i ? ", " : " ", ei);
+        }
+        sb_puts(&b, " }");
+        return dup_sb(w, &b);
+    }
+    default:
+        return NULL;
+    }
+}
+
 /* ---- top-level const / var definitions ---- */
 
 const char *const_static_decl(Emit *e, const HirDef *d) {
@@ -749,6 +848,8 @@ const char *const_static_decl(Emit *e, const HirDef *d) {
     }
     if (!init)
         init = v ? const_cval_init(w, v, ty) : NULL;
+    if (!init && d->as.cnst.init != NULL)
+        init = hir_static_init(e, d->as.cnst.init, ty, 0);
     if (!init) {
         cw_printf(w, CW_DATA, "0;\n");
         return NULL;

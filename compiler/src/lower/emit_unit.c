@@ -297,6 +297,29 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
     }
 }
 
+static void scan_init_fns(const HirExpr *ex, UnitBody *ents, uint32_t n,
+                          bool *changed) {
+    uint32_t i, nl = 0;
+    const HirExpr *const *list;
+
+    if (!ex)
+        return;
+    if (lv_expr_kind(ex) == HK_COERCE) {
+        scan_init_fns(lv_expr_co_operand(ex), ents, n, changed);
+        return;
+    }
+    if ((lv_expr_kind(ex) == HX_DEF || lv_expr_kind(ex) == HX_QUAL) &&
+        lv_expr_def(ex)) {
+        mark_def_reach(lv_expr_def(ex), ents, n, changed);
+        return;
+    }
+    scan_init_fns(lv_expr_a(ex), ents, n, changed);
+    scan_init_fns(lv_expr_b(ex), ents, n, changed);
+    list = lv_expr_list(ex, &nl);
+    for (i = 0; i < nl; i++)
+        scan_init_fns(list[i], ents, n, changed);
+}
+
 static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
     uint32_t i;
     bool changed = true;
@@ -322,6 +345,18 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
                 break;
             for (uint32_t bi = 0; bi < sat->nbinds; bi++)
                 mark_def_reach((const HirDef *)sat->binds[bi].fn, ents, n, &changed);
+        }
+    }
+    if (e && e->hu) {
+        uint32_t ni = 0;
+        const HirDef *const *items = lv_unit_items(e->hu, &ni);
+
+        for (i = 0; i < ni; i++) {
+            const HirDef *d = items[i];
+
+            if (d && (d->kind == DK_CONST || d->kind == DK_VAR) &&
+                d->as.cnst.init)
+                scan_init_fns(d->as.cnst.init, ents, n, &changed);
         }
     }
     while (changed) {
