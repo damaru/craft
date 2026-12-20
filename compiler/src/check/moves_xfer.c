@@ -428,6 +428,29 @@ static void xfer_free_operand(OwnCx *oc, const SirOperand *op,
     set_state(oc, state, site, root, OS_FREED, pt);
 }
 
+/* `drop(*p)` on a raw pointer drops the pointee in place: the dereference
+   expression is lowered as a place with one PJ_DEREF over a `ptr(T)` local
+   (raw-pointer indexing materialises such a temporary), and the pointee is
+   left uninitialised.  A borrow dereference still reports E002. */
+static bool drop_place_is_raw_deref(OwnCx *oc, const SirPlace *p) {
+    const SirBody *b;
+    const SirLocalDecl *ld;
+    SirTyKind k;
+
+    if (!oc || !oc->b || !p || !p->proj || p->nproj != 1)
+        return false;
+    if (p->proj[0].kind != PJ_DEREF)
+        return false;
+    if (p->base != PB_LOCAL)
+        return false;
+    b = oc->b;
+    if (!b->locals || p->id >= b->nlocals || !b->tv || !b->tv->kind)
+        return false;
+    ld = &b->locals[p->id];
+    k = b->tv->kind(b->tv->cx, ld->ty);
+    return k == STK_PTR;
+}
+
 static void xfer_drop_operand(OwnCx *oc, const SirOperand *op,
                               const SirOrigin *org, SirPt pt,
                               OwnState *state, SirPt *site) {
@@ -445,7 +468,7 @@ static void xfer_drop_operand(OwnCx *oc, const SirOperand *op,
     copy = ty && oc->b && oc->b->tv && oc->b->tv->is_copy &&
            oc->b->tv->is_copy(oc->b->tv->cx, ty);
     if (has_proj) {
-        if (!copy)
+        if (!copy && !drop_place_is_raw_deref(oc, &op->place))
             (void)own_place_move_check(oc, &op->place, 0, org);
         return;
     }

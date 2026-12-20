@@ -2483,3 +2483,24 @@ Open: `spec/language.md` §4.3d still says `()` is not a type and there is no
 unit tuple; Q205's stress example uses `()`/`Ok(())`.  The implementation
 treats `()` as the empty (`void`) value; a follow-up spec edit should state
 that alias (or rewrite the tensor example to `void`/`Ok()`).
+
+
+## SI-106. In-place drop through a raw-pointer dereference (`drop(*p)`)
+
+Status: decided 2026-12-20
+
+Spec: `spec/language.md` §10.2, §13.1; `spec/borrow-checker.md` §10.2,
+Q36, Q37, Q75, Q137.
+
+The borrow-checker rejects moves out of a dereference with E002, but the
+library needs to drop live elements of a `Vec(T)` / `VecIntoIter(T)` in reverse
+order without moving them out (Q137).  There is no specified by-place drop
+primitive (`drop(x)` consumes an owner; `replace` needs a replacement value).
+
+Reading implemented: inside `unsafe`, `drop(*p)` where `p` is a raw `ptr(T)`
+drops the pointee in place (running `Drop(T)` and aggregate glue) and leaves
+the pointee uninitialized; it does not move the pointer.  A dereference of a
+borrow (`ref`/`mut`) still reports E002, as does any other move out of `*p`.
+This is what `vec_drop`, `vec_into_iter_drop`, `Vec.clear` and `Vec.truncate`
+use via raw-pointer indexing.  A follow-up language edit should state the
+in-place drop form explicitly.

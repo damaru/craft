@@ -3,6 +3,8 @@
 // This file MUST be reviewed, audited (especially `unsafe` raw-pointer
 // reallocation, element drop loops, and GC-traced allocation dispatch for
 // GC-carrying T per spec/memory.md §2a), and runtime-tested once M6/M8 land.
+// Element drop loops use in-place `drop(*p)` through raw-pointer indexing
+// (SI-106); drop/clear/truncate/into-iter drop elements in reverse order.
 //
 // Spec:         spec/lib/vec.md, spec/memory.md §2a
 // Bindings:     libc calloc/realloc/free (or sc_gc_*_uncollectable for GC T)
@@ -143,11 +145,21 @@ pub fn Vec(T: type).pop(self: mut(Vec(T))) -> Option(T) where Copy(T) {
 }
 
 pub fn Vec(T: type).clear(self: mut(Vec(T))) -> void {
+    var i: usize = self.len_v;
+    while i > 0 {
+        i = i - 1;
+        unsafe { drop(self.data[i]); }
+    }
     self.len_v = 0;
 }
 
 pub fn Vec(T: type).truncate(self: mut(Vec(T)), n: usize) -> void {
     if n < self.len_v {
+        var i: usize = self.len_v;
+        while i > n {
+            i = i - 1;
+            unsafe { drop(self.data[i]); }
+        }
         self.len_v = n;
     }
 }
@@ -241,6 +253,11 @@ pub fn Vec(T: type).into_iter(var self: Vec(T)) -> VecIntoIter(T) {
 }
 
 pub fn vec_into_iter_drop(T: type, self: mut(VecIntoIter(T))) -> void {
+    var i: usize = self.len_v;
+    while i > self.pos {
+        i = i - 1;
+        unsafe { drop(self.data[i]); }
+    }
     unsafe {
         if self.data != null {
             sc_rt_free(self.data as ptr void);
@@ -283,6 +300,11 @@ satisfy(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
 // TODO(M7-RULES): Revisit in M7 (and drop-check proposal):
 //   pragma(may_dangle(T)) unsafe satisfy(T: type) Drop(Vec(T))
 pub fn vec_drop(T: type, self: mut(Vec(T))) -> void {
+    var i: usize = self.len_v;
+    while i > 0 {
+        i = i - 1;
+        unsafe { drop(self.data[i]); }
+    }
     unsafe {
         if self.data != null {
             sc_rt_free(self.data as ptr void);

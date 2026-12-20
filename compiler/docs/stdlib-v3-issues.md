@@ -968,9 +968,13 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   `-SC_E_CANCELLED`; `std/poll.Poller.wait` maps that to
   `PollErrKind.Cancelled`. Added `tests/runtime/test_posix_poll.c` covering
   timeout, readiness, and wake cancellation.
-- **Still open:** element drop loops in `Vec` (a `drop(ptr[i])` is E002
-  because SafeC forbids moving out of a dereference; needs a by-place drop
-  primitive or compiler-generated glue), general dynamic method/operator
-  lowering and dynamic integer-key boxing, `std/io` C stdio objects,
-  `--emit=legacy` monomorphization, `Task.join` result lowering and opaque
-  `Task` handle storage, and `std/derive`/`std/induct` (M7).
+- **Vec element drop loops.** `drop(*p)` on a raw `ptr(T)` dereference in
+  `unsafe` now drops the pointee in place (recorded as SI-106; borrow
+  dereferences still report E002). `vec_drop`, `vec_into_iter_drop`,
+  `Vec.clear` and `Vec.truncate` drop live elements in reverse index order
+  before freeing/reducing. Covered by `tests/stdlib/ok_std_vec_drop` (exact
+  drop order across drop, clear, truncate, and `VecIntoIter` drop).
+- **Still open:** general dynamic method/operator lowering and dynamic
+  integer-key boxing, `std/io` C stdio objects, `--emit=legacy`
+  monomorphization, `Task.join` result lowering and opaque `Task` handle
+  storage, and `std/derive`/`std/induct` (M7).
