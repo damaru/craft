@@ -113,20 +113,46 @@ static const ConstTerm *fresh_const_term(GenCtx *g, Decl callee, uint32_t idx, P
 }
 
 /* The M3 per-kind index of a parameter declaration: its position among the
-   parameters of the same kind in `hg->params` (the list M3's `ty_param_index`
-   searches first), or 0 when the declaration is not in that list. */
-static uint32_t m3_param_index(const HirDefs *hp, const HirDef *def, DefKind kind) {
+   parameters of the same kind in the callee's head generic list followed by
+   the inline TPARAM/CPARAM/LPARAM entries of `as.fn.params` (the same one
+   index space ty_elab.c's ty_param_index and collect_gen.c use). */
+static uint32_t m3_param_index(const HirDef *callee, const HirDef *def, DefKind kind) {
     uint32_t i, k = 0;
 
-    if (!hp || !def)
+    if (!callee || !def)
         return 0;
-    for (i = 0; i < hp->n; i++) {
-        if (hp->v[i] == def)
-            return k;
-        if (hp->v[i] && hp->v[i]->kind == kind)
-            k++;
+    switch (callee->kind) {
+    case DK_FN:
+    case DK_CTFN:
+    case DK_METHOD:
+    case DK_FOREIGN_FN: {
+        const HirDefs *lists[2] = { &callee->as.fn.gen.params,
+                                    &callee->as.fn.params };
+        int l;
+
+        for (l = 0; l < 2; l++)
+            for (i = 0; i < lists[l]->n; i++) {
+                if (lists[l]->v[i] == def)
+                    return k;
+                if (lists[l]->v[i] && lists[l]->v[i]->kind == kind)
+                    k++;
+            }
+        return 0;
     }
-    return 0;
+    default: {
+        const HirDefs *hp = genh_gparams(callee);
+
+        if (!hp)
+            return 0;
+        for (i = 0; i < hp->n; i++) {
+            if (hp->v[i] == def)
+                return k;
+            if (hp->v[i] && hp->v[i]->kind == kind)
+                k++;
+        }
+        return 0;
+    }
+    }
 }
 
 /* The parameter declarations of `gen->params` in order: the head list M2 built
@@ -165,7 +191,6 @@ static const HirDef **gen_param_defs(GenCtx *g, Decl callee, const Generics *gen
 bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
                 const TyArg *explicit_args, uint32_t n, Pos at) {
     const HirDef *hd;
-    const HirDefs *hp;
     const HirDef **defs;
     const char *name;
     uint32_t first_explicit, own_n = 0, nexp = 0, i, ai, argno;
@@ -181,7 +206,6 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
     if (!g || !g->tc)
         return false;
     hd = genh_def(callee);
-    hp = hd ? genh_gparams(hd) : NULL;
     name = callee_name(g, callee);
 
     /* An explicit lifetime argument at a call is E308 (borrow-checker.md
@@ -264,7 +288,7 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
             /* A lifetime parameter of the callee is never passed; bind its
                named region to the elided region so a substituted signature
                carries no named lifetime of the callee. */
-            uint32_t kidx = m3_param_index(hp, pdef, DK_LPARAM);
+            uint32_t kidx = m3_param_index(hd, pdef, DK_LPARAM);
             const Region *from = region_named(g->tc, p->name, kidx);
             const Region *to = region_elided(g->tc);
 
@@ -318,7 +342,7 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
         }
         subst_bind(&c->sb, gen->owner, i, v);
         if (pdef) {
-            uint32_t kidx = m3_param_index(hp, pdef, dk);
+            uint32_t kidx = m3_param_index(hd, pdef, dk);
 
             subst_bind(&c->sb, genh_decl(pdef), kidx, v);
             if (kidx != 0)
@@ -338,7 +362,6 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
 bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
                       const Type *head_ty, Pos at) {
     const HirDef *hd;
-    const HirDefs *hp;
     const HirDef **defs;
     const Type *ht;
     uint32_t i, ti = 0, ri = 0, ci = 0;
@@ -350,7 +373,6 @@ bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
     if (!ht || ht->kind != TY_ADT)
         return true;
     hd = genh_def(callee);
-    hp = hd ? genh_gparams(hd) : NULL;
     defs = gen_param_defs(g, callee, gen);
     for (i = 0; i < gen->nhead && i < gen->nparams; i++) {
         const GParam *p = &gen->params[i];
@@ -360,7 +382,7 @@ bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
         memset(&v, 0, sizeof v);
         if (p->kind == GP_LIFETIME) {
             const Region *to = ri < ht->nrg && ht->rgs ? ht->rgs[ri] : NULL;
-            uint32_t kidx = pdef ? m3_param_index(hp, pdef, DK_LPARAM) : 0;
+            uint32_t kidx = pdef ? m3_param_index(hd, pdef, DK_LPARAM) : 0;
 
             ri++;
             if (!to)
@@ -394,7 +416,7 @@ bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
         subst_bind(sb, gen->owner, i, v);
         if (pdef) {
             DefKind dk = p->kind == GP_CONST ? DK_CPARAM : DK_TPARAM;
-            uint32_t kidx = m3_param_index(hp, pdef, dk);
+            uint32_t kidx = m3_param_index(hd, pdef, dk);
 
             subst_bind(sb, genh_decl(pdef), kidx, v);
             if (kidx != 0)

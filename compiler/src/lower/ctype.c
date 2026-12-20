@@ -876,6 +876,33 @@ static bool cty_type_is_closure(const Type *t) {
     return e && e->kind == TY_FN;
 }
 
+/* ---- trait-object C names and wrapper typedefs ---- */
+
+static const char *cty_req_text(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    Sym s = (h && h->name && t && t->decl) ? h->name(h->self, t->decl) : 0;
+    const char *nm = s ? cty_sym_text(tc, s) : NULL;
+
+    return (nm && nm[0]) ? nm : "req";
+}
+
+/* Deterministic name component for the requirement a trait object erases:
+   its defining unit path and declaration name, mangled. */
+static const char *cty_dyn_req_base(Cw *w, const Type *t) {
+    Mangler *m;
+    const char *path;
+
+    if (!w || !t)
+        return "sc_req";
+    m = mg_new(cw_arena(w));
+    path = name_unit_path_of((const struct HirDef *)t->decl, w);
+    if (path && *path)
+        mg_unit_path(m, path);
+    mg_comp(m, MK_TYPE, cty_req_text(w, t));
+    return mg_finish(m);
+}
+
 const char *cty_type_code(Cw *w, const Type *t) {
     if (!w || !t)
         return s_dup(w, "P3err");
@@ -981,10 +1008,14 @@ const char *cty_type_code(Cw *w, const Type *t) {
         return cty_helper_code(w, "mask", NULL, 0, c, 1);
     }
     case TY_DYN: {
-        const Type *a[1];
+        const char *rb = cty_dyn_req_base(w, t);
+        const char *pc = (t->kids && t->n) ? cty_type_code(w, t->kids[0]) : "none";
+        Buf b;
 
-        a[0] = t->elem;
-        return cty_helper_code(w, "dyn", a, 1, NULL, 0);
+        b_init(&b, w);
+        b_printf(&b, "H3dyn%u%u%s_%u%s", (unsigned)(t->aux & 3u),
+                 (unsigned)strlen(rb), rb, (unsigned)strlen(pc), pc);
+        return b_done(&b);
     }
     default:
         return s_dup(w, "P3err");
@@ -1028,6 +1059,81 @@ const char *cty_adt_tag(Cw *w, const Type *t) {
     if (!w || !t || t->kind != TY_ADT)
         return NULL;
     return cty_adt_name(w, t);
+}
+
+/* Vtable struct tag for a trait object's requirement.  Forward-declared on
+   first use so the object typedef can name a pointer to it before
+   lower/vtable.c defines the struct from the requirement's operations. */
+const char *cty_vtable_name(Cw *w, const Type *t) {
+    const char *base;
+    char *name, *key;
+
+    if (!w || !t || t->kind != TY_DYN)
+        return NULL;
+    base = cty_dyn_req_base(w, t);
+    name = s_fmt(w, "sc_vt_%s", base);
+    key = s_fmt(w, "ctyvtfwd:%s", base);
+    if (cw_once_shared(w, key))
+        cw_printf(w, CW_TYPES_FWD, "typedef struct %s %s;\n", name, name);
+    return name;
+}
+
+/* The C struct typedef of one trait-object mode.  All three modes have the
+   two-field layout of spec/generics.md §5: data pointer then vtable pointer
+   (dyn_ref's data is const, the other modes' is not). */
+const char *cty_dyn_name(Cw *w, const Type *t) {
+    const char *base, *vt;
+    char *ref, *mut, *own, *key;
+    DynKind k;
+
+    if (!w || !t || t->kind != TY_DYN)
+        return NULL;
+    base = cty_dyn_req_base(w, t);
+    vt = cty_vtable_name(w, t);
+    if (!vt)
+        return NULL;
+    ref = s_fmt(w, "sc_dyn_ref_%s", base);
+    mut = s_fmt(w, "sc_dyn_mut_%s", base);
+    own = s_fmt(w, "sc_dyn_own_%s", base);
+    key = s_fmt(w, "ctydynty:%s", base);
+    if (cw_once_shared(w, key)) {
+        cw_printf(w, CW_TYPES,
+                  "typedef struct %s { const void *data; const %s *vt; } %s;\n"
+                  "typedef struct %s { void *data; const %s *vt; } %s;\n"
+                  "typedef struct %s { void *data; const %s *vt; } %s;\n",
+                  ref, vt, ref, mut, vt, mut, own, vt, own);
+    }
+    k = (DynKind)(t->aux & 3u);
+    switch (k) {
+    case DYN_REF: return ref;
+    case DYN_MUT: return mut;
+    case DYN_OWN: return own;
+    }
+    return ref;
+}
+
+/* Static vtable constant for one (requirement, payload) pair. */
+const char *cty_dyn_vtable_var(Cw *w, const Type *t, const Type *payload) {
+    const char *base, *pc;
+
+    if (!w || !t)
+        return NULL;
+    base = cty_dyn_req_base(w, t);
+    pc = payload ? cty_type_code(w, payload) : "void";
+    return s_fmt(w, "sc_vtbl_%s_%s", base, pc ? pc : "void");
+}
+
+/* Call thunk of one requirement operation for one (requirement, payload). */
+const char *cty_dyn_thunk_name(Cw *w, const Type *t, const Type *payload,
+                               uint32_t opi) {
+    const char *base, *pc;
+
+    if (!w || !t)
+        return NULL;
+    base = cty_dyn_req_base(w, t);
+    pc = payload ? cty_type_code(w, payload) : "void";
+    return s_fmt(w, "sc_dynth_%s_%s_%u", base, pc ? pc : "void",
+                 (unsigned)opi);
 }
 
 /* ---- new declarator machinery ---- */
@@ -1137,6 +1243,11 @@ static Decl cty_decl_of(Cw *w, const Type *t, bool complete) {
     }
     case TY_TUPLE: {
         const char *nm = cty_agg_tuple(w, t);
+
+        return nm ? (Decl){ (char *)nm, "", "" } : none;
+    }
+    case TY_DYN: {
+        const char *nm = cty_dyn_name(w, t);
 
         return nm ? (Decl){ (char *)nm, "", "" } : none;
     }

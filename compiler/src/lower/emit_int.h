@@ -126,6 +126,12 @@ struct Emit {
     uint32_t nhoist;
     const char **local_name;     /* per-local cached C name for this body */
     uint32_t nlocal_name;
+
+    /* Trait-object thunk definitions queued while a function body is being
+       written; flushed after the body closes so they never interleave. */
+    char **dyn_pending;
+    Cw **dyn_pending_cw;
+    uint32_t ndyn_pending, capdyn_pending;
 };
 
 static inline Cw *emit_get_cw(Emit *e) { return e ? e->cw : NULL; }
@@ -227,6 +233,9 @@ bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def);
 void intrin_int_method_wrap(Emit *e, const SirCall *c, const char *dst);
 bool emit_foreign_proto(Emit *e, const SirTerm *t, const HirDef *def);
 bool emit_pub_import_proto(Emit *e, const HirDef *def);
+
+/* Flush queued trait-object thunk definitions (lower/vtable.c). */
+void emit_dyn_flush(Emit *e);
 
 /* ---- summary notes (sumry_note.c) ---- */
 

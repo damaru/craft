@@ -1,5 +1,6 @@
 #include "lower/emit_int.h"
 #include "lower/mono.h"
+#include "lower/vtable.h"
 #include "sema/reqs.h"
 
 #include <stdarg.h>
@@ -297,6 +298,13 @@ static bool is_prelude_intrinsic(const HirDef *fn) {
     return false;
 }
 
+static void ensure_bound_typed(Emit *e, const HirDef *fn) {
+    if (e && e->sema && fn && !fn->ty &&
+        (fn->kind == DK_FN || fn->kind == DK_METHOD ||
+         fn->kind == DK_FOREIGN_FN))
+        (void)tc_item_type(e->sema, (HirDef *)fn);
+}
+
 static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
                                            const HirDef *fn,
                                            const Type *const *sat_ta,
@@ -308,6 +316,7 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
 
     if (!fn)
         return NULL;
+    ensure_bound_typed(e, fn);
     if (m && lv_fn_needs_mono(fn)) {
         const Type *const *use_ta = sat_ta;
         uint32_t use_nt = sat_nt;
@@ -330,6 +339,8 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
             name = in ? name_inst(e, in) : name_def(e, fn);
         }
     } else {
+        if (e && fn->unit != e->hu && (fn->flags & DF_PUB))
+            (void)emit_pub_import_proto(e, fn);
         name = name_def(e, fn);
     }
     if (!name || !*name)
@@ -434,6 +445,14 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
                   req_sym_text(e, opdef->name));
         e->failed = true;
         return "";
+    }
+    if (lv_call_nargs(c) > 0) {
+        const SirOperand *r0 = lv_call_arg(c, 0);
+        const Type *recvty = r0 ? mono_t(m ? m : e->mono, lv_operand_ty(r0))
+                                : NULL;
+
+        if (recvty && ty_prune(recvty)->kind == TY_DYN)
+            return emit_dyn_op_call(m, e, c, opdef, ty_prune(recvty));
     }
     nra = lv_call_ntargs(c);
     if (nra > sizeof rtargs / sizeof rtargs[0])

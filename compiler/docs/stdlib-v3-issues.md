@@ -613,3 +613,90 @@ bound), which is a spec requirement (rules.md B.5), not a compiler gap.
   (38/38) and `test-unit` pass.  Full `tests/run.sh -j 8` is 1564 passed, 1
   failed; the single failure (`sci/ok_iface_all_decls` golden method cexport)
   is present unchanged at the wave-2 base commit and is unrelated to E4.
+
+---
+
+## Status after wave-2 fmt / trait-object lowering (2026-12-20)
+
+E1 (`std/fmt.sc` and `examples/print`) is fixed on the normal SIR build path.
+`examples/print` and `examples/print-types` build and run without `--target`
+(`42`, `7`, `84` and `42`, `hello`).
+
+### Compiler fixes in this wave
+
+- **Trait-object vtables and dispatch (`lower/vtable.c`, `lower/ctype.c`)** —
+  `dyn_ref`/`dyn_mut`/`dyn_own` now lower as the two-word `{data, vt}` structs
+  (per-requirement vtable struct and per-access-mode object typedefs).  For
+  each concrete `(requirement, payload)` the emitter builds the vtable
+  constant and one static call thunk per requirement operation, resolving the
+  bound function through the satisfaction (instantiating generic bound
+  functions when needed) and dispatching `d.<op>(...)`/qualified requirement
+  calls through the vtable slot.  Imported bound functions are type-elaborated
+  before prototype emission; thunk definitions are queued until the enclosing
+  function body closes so they never interleave inside a body.
+- **Trait-object reborrow (`sir/build_borrow.c`, `lower/emit_rv_ref.c`,
+  `check/conflict_rules.c`)** — a `dyn_mut` reborrow is a value copy of the
+  data/vtable pointers rather than a pointer dereference, and root places of
+  exclusive-view type (`mut`, `dyn_mut`, ...) count as mutable for the
+  exclusive-borrow rules.
+- **Method C names (`lower/names.c`)** — method mangling recovers the receiver
+  type head from the method AST or first parameter type when an interface stub
+  or satisfaction binding arrives without `parent`/`self_ty`, so method names
+  include the receiver type consistently (`...T5PointM6origin`).
+- **Inline generic parameters (`sema/ty_elab.c`, `sema/check_call.c`,
+  `sema/sig.c`)** — type/const/lifetime parameters written in a function's
+  parameter list are indexed in the same one generic index space
+  `collect_gen.c` records; signatures elaborated on demand (imported stubs)
+  elaborate with the function as the current signature owner.  Multi-parameter
+  inline generics such as `fmt.write(T, W)` now infer and substitute both
+  parameters (this was also the root of the remaining `mut(W)`/`String.format`
+  mismatch seen by `fmt`).
+- **Range-view fallback (`lower/emit_rv_slice.c`)** — `str` views now lower
+  (an element type is supplied for the otherwise element-less `str` type),
+  pointer/borrow bases are auto-dereferenced, and binary bound expressions in
+  the preserved `HK_VIEW` HIR are emitted.  This fixes `std/path` slicing and
+  `Path`/`PathBuf` views.
+- **Match discriminant scratch (`sir/build_match.c`)** — the match scratch
+  local is chosen from the scrutinee/pattern type instead of preferring any
+  `bool` local in the body.  Enum matches in functions with bool locals (e.g.
+  `fmt`'s radix selection and alignment switches) previously truncated the
+  discriminant to `bool` and took the wrong arm.
+- **Default host OS binding include (`driver/ccinv.c`)** — with no `--target`
+  preset naming a binding, the host `os` binding defaults to the `posix`
+  include directory, matching `link_set`'s default archive selection so
+  `sc_program_init.c` can find `safec_os_conf.h` for stdio programs.
+
+### Tests and verification
+
+- Added `tests/stdlib/ok_std_fmt` (fixture `ok_std_fmt.sc`): runtime formatting
+  of positive/negative/minimum integers and strings, width/fill/left/right/
+  center alignment, plus/alt/zero flags, lower/upper hex, binary and octal,
+  `format_len`, `format_to_str`, and the `str`/`io` printing path
+  (`String.format` + `io.println`, `fmt.write` to `Stdout` and `SliceWriter`).
+- Converted `ok_std_os` and `ok_std_path` from skip-on-blocker probes to hard
+  `std_case` assertions; `ok_std_path` exercises the fixed `str` views and
+  `ok_std_os` exercises host paths/search with the default target config.
+- Updated the two SIR goldens whose match scratch type changed from `bool` to
+  `i32` (`sir/ok_assign_guard`, `sir/ok_defer_err`) and the interface golden
+  whose method C export now includes the receiver type
+  (`sci/ok_iface_all_decls`).
+
+Verification: `make -C compiler`, `make -C compiler hdrcheck`,
+`tests/stdlib-check/check_all.sh` (38/38), `tests/run.sh stdlib` (33/33),
+`emit` (41/41), `generics` (107/107), targeted `dyn` (4/4), `dynobj` (17/17),
+`matchval` (15/15), `sir` (38/38), and the full conformance run (all suites
+green).  The compiled runtime fixtures `ok_dyn_methods` (returns 35),
+`ok_dyn_coerce_mut` (21), `ok_dyn_reborrow` (14), `ok_dyn_coerce_own` (12),
+`ok_dyn_coerce_ref` (6) and `ok_dyn_mut_generic_coerce` (0) also run correctly.
+
+### Still open after wave 2
+
+`std/fmt.sc` itself is no longer an `E600-slice` blocker, but other probe
+modules still hit independent SIR/legacy gaps and remain skip-on-blocker:
+`cli` (map/lowering), `errobj` (`from_error`), `fs`/`process` (`len`), `io`
+(`next`), `log`/`test` (link/legacy fallback), `net` (`raw_ptr`), `sync`
+(`drop`), `time` (legacy `HX_MATCH`).  `dyn_own` vtables carry a NULL `drop`
+slot (payload destruction on `dyn_own` drop still needs drop-glue wiring), and
+the legacy `--build-dir` path remains without monomorphization.  E2 (`mut(W)`
+bindings in `io.sc`/`fs.sc`) is narrowed by the generic parameter-index fix
+but its remaining stdlib lowering gaps are separate from E1.

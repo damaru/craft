@@ -133,6 +133,8 @@ static void classify_place(const SirBody *b, const SirPlace *p,
         if (tv_kind_of(b, cur, &k)) {
             if (kind_is_shared_view(k))
                 pi->root_shared_view = true;
+            if (kind_is_excl_view(k))
+                pi->crosses_excl = true;
             if (k == STK_GC)
                 pi->touches_gc = true;
         }

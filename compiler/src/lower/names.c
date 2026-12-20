@@ -155,6 +155,63 @@ static void mg_inst_args(Mangler *m, Emit *e, const struct HirDef *def, const In
     mg_gen_end(m);
 }
 
+/* The receiver type component of a method's C name.  Interface stubs and
+   satisfaction bindings can reach lowering without `parent`/`self_ty` filled
+   (the .sci reader keeps the type head in the method AST/parameters), so
+   recover the head name from the AST type head or the first parameter's
+   pointee; both spell the same base type name the defining unit used. */
+static const char *method_recv_text(Emit *e, const struct HirDef *d) {
+    const struct HirDef *recv;
+    const char *t;
+    TyCtx *tc = e ? e->tc : NULL;
+
+    if (!d)
+        return NULL;
+    recv = d->parent ? d->parent : d->as.fn.self_ty;
+    if (recv && recv->name) {
+        t = sym_text(tc, recv->name);
+        if (t && *t)
+            return t;
+    }
+    if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
+        d->ast->a->kind == NK_TYPE_HEAD && d->ast->a->name) {
+        t = sym_text(tc, d->ast->a->name);
+        if (t && *t)
+            return t;
+    }
+    if (d->as.fn.params.n > 0) {
+        const struct HirDef *p = d->as.fn.params.v[0];
+
+        if (p && p->kind == DK_PARAM) {
+            const Type *pt = p->ty ? p->ty
+                                   : (p->as.local.ty ? p->as.local.ty->ty : NULL);
+
+            if (pt) {
+                const TyHost *h;
+                Sym s;
+
+                pt = ty_prune(pt);
+                while (pt && pt->kind == TY_CONST)
+                    pt = ty_prune(pt->elem);
+                if (pt && (pt->kind == TY_REF || pt->kind == TY_MUT ||
+                           pt->kind == TY_OWN))
+                    pt = ty_prune(pt->elem);
+                while (pt && pt->kind == TY_CONST)
+                    pt = ty_prune(pt->elem);
+                h = tc ? tyctx_host(tc) : NULL;
+                s = (h && h->name && pt && pt->kind == TY_ADT && pt->decl)
+                        ? h->name(h->self, pt->decl) : 0;
+                if (s) {
+                    t = sym_text(tc, s);
+                    if (t && *t)
+                        return t;
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
 static const char *mangle_def(Emit *e, const struct HirDef *d, const Inst *in) {
     Arena *a = e && e->cw ? cw_arena(e->cw) : (e ? emit_get_arena(e) : NULL);
     Mangler *m;
@@ -177,9 +234,10 @@ static const char *mangle_def(Emit *e, const struct HirDef *d, const Inst *in) {
     if (!nm || !nm[0])
         nm = "anon";
     if (d->kind == DK_METHOD) {
-        const struct HirDef *recv = d->parent ? d->parent : d->as.fn.self_ty;
-        if (recv && recv->name)
-            mg_comp(m, MK_TYPE, sym_text(e ? e->tc : NULL, recv->name));
+        const char *rt = method_recv_text(e, d);
+
+        if (rt && *rt)
+            mg_comp(m, MK_TYPE, rt);
         mg_comp(m, MK_METHOD, nm);
     } else if (d->kind == DK_STRUCT || d->kind == DK_UNION || d->kind == DK_ENUM ||
                d->kind == DK_ALIAS) {

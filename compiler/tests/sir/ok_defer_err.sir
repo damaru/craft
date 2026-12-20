@@ -32,7 +32,7 @@ fn with_err_defer decl=22002 at=9:280 entry=B0 locals=14 args=1 blocks=15 points
   local _6 plain : own(i32) flags=owner,needs-drop
   local _7 v : i32 flags=copy
   local _8 - : Result(i32, u8) flags=temp,copy
-  local _9 - : bool flags=temp,copy
+  local _9 - : i32 flags=temp,copy
   local _10 v561 : i32 flags=copy
   local _11 e561 : u8 flags=copy
   local _12 - : i32 flags=temp,copy

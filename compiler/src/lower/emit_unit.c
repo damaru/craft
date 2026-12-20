@@ -721,6 +721,7 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
         return false;
     }
     emit_fn_end(e);
+    emit_dyn_flush(e);
     *e = saved;
     return !e->failed;
 }
@@ -748,6 +749,7 @@ static bool emit_body(Emit *e, const HirDef *fn, const SirBody *b,
         return false;
     }
     emit_fn_end(e);
+    emit_dyn_flush(e);
     return !e->failed;
 }
 

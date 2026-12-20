@@ -83,8 +83,12 @@ static BorrowShape borrow_shape_of(SirTyKind k, bool excl) {
     case STK_MUT:
     case STK_CLOSURE_MUT:
     case STK_HELD:
-    case STK_DYN_MUT:
         return BSH_REBORROW;
+    case STK_DYN_MUT:
+        /* A trait object is a two-word value struct, not a pointer to T:
+           reborrowing copies its data and vtable pointers (emit_rv_ref.c)
+           rather than dereferencing a pointee projection. */
+        return BSH_PLAIN;
     default:
         return BSH_PLAIN;
     }

@@ -167,6 +167,23 @@ static const char *hv_expr(Emit *e, const HirExpr *hx) {
             return b ? em_fmt(e, "(*%s)", b) : NULL;
         }
         return NULL;
+    case HX_BINARY: {
+        const char *l = hv_expr(e, lv_expr_a(hx));
+        const char *r = hv_expr(e, lv_expr_b(hx));
+        const char *op = NULL;
+
+        if (!l || !r)
+            return NULL;
+        switch (lv_expr_op(hx)) {
+        case BIN_ADD: op = "+"; break;
+        case BIN_SUB: op = "-"; break;
+        case BIN_MUL: op = "*"; break;
+        case BIN_DIV: op = "/"; break;
+        case BIN_REM: op = "%"; break;
+        default: return NULL;
+        }
+        return em_fmt(e, "((%s) %s (%s))", l, op, r);
+    }
     default:
         return NULL;
     }
@@ -225,6 +242,17 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     base = hv_expr(e, bh);
     if (!base)
         return false;
+    {
+        int derefs = 0;
+
+        while (bt && (bt->kind == TY_REF || bt->kind == TY_MUT ||
+                      bt->kind == TY_OWN || bt->kind == TY_GC)) {
+            bt = ty_prune(bt->elem);
+            derefs++;
+        }
+        while (derefs-- > 0)
+            base = em_fmt(e, "(*%s)", base);
+    }
     lo = lv_expr_view_lo(hx) ? hv_expr(e, lv_expr_view_lo(hx)) : "0";
     if (!lo)
         return false;
@@ -235,10 +263,14 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
             return false;
         len = em_fmt(e, "(size_t)%" PRIu64 "u", k);
         elem = em_ty(e, bt->elem);
-    } else if (bt->kind == TY_SLICE || bt->kind == TY_SLICE_MUT ||
-               bt->kind == TY_STR) {
+    } else if (bt->kind == TY_SLICE || bt->kind == TY_SLICE_MUT) {
         len = em_fmt(e, "(%s).len", base);
         elem = em_ty(e, bt->elem);
+    } else if (bt->kind == TY_STR) {
+        TyCtx *tc = tc_of(e);
+
+        len = em_fmt(e, "(%s).len", base);
+        elem = tc ? ty_prim(tc, P_U8) : NULL;
     } else {
         return false;
     }

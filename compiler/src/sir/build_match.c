@@ -537,45 +537,10 @@ static SirTy mb_pick_scratch_ty(const Bld *b, const HirExpr *e) {
 
     if (!b || !e)
         return NULL;
-    /* Prefer a bool type for comparison results and guards. */
-    t = mb_first_guard_ty(b, e);
-    if (mb_ty_eq_bool(b, t))
-        return t;
-    if (e->arms) {
-        for (i = 0; i < e->narms; i++) {
-            const HirArm *a = &e->arms[i];
-
-            if (a->pat && mb_pat_has_range_type(b, a->pat, &t, true))
-                return t;
-        }
-    }
-    if (b->body && b->body->locals) {
-        for (i = 0; i < b->body->nlocals; i++)
-            if (mb_ty_eq_bool(b, b->body->locals[i].ty))
-                return b->body->locals[i].ty;
-    }
-    if (mb_ty_eq_bool(b, e->ty))
-        return e->ty;
-
-    /* Otherwise use any no-drop scalar type (integer or char). */
-    if (e->arms) {
-        for (i = 0; i < e->narms; i++) {
-            const HirArm *a = &e->arms[i];
-
-            if (a->pat && mb_pat_has_range_type(b, a->pat, &t, false))
-                return t;
-        }
-    }
-    if (b->body && b->body->locals) {
-        for (i = 0; i < b->body->nlocals; i++) {
-            SirTy lt = b->body->locals[i].ty;
-
-            if (mb_is_scalar_nodrop(b, lt))
-                return lt;
-        }
-    }
-    if (mb_is_scalar_nodrop(b, e->ty))
-        return e->ty;
+    /* A scalar scrutinee (bool, integer, char) fixes the scratch type.
+       An enum scrutinee is a tagged union, not a scalar: its variant
+       discriminant must not be squeezed into a bool scratch merely because
+       the function body happens to contain a bool local or a guard. */
     if (e->a && mb_is_scalar_nodrop(b, e->a->ty))
         return e->a->ty;
     if (e->arms) {
@@ -591,11 +556,20 @@ static SirTy mb_pick_scratch_ty(const Bld *b, const HirExpr *e) {
                 return d->as.en.underlying->ty;
         }
     }
-    /* If no scalar local/underlying type was found, use i32 so RV_DISCR
-       always gets an integer scalar rather than a tagged-union struct. */
+    if (e->arms) {
+        for (i = 0; i < e->narms; i++) {
+            const HirArm *a = &e->arms[i];
+
+            if (a->pat && mb_pat_has_range_type(b, a->pat, &t, false))
+                return t;
+        }
+    }
+    if (e->ty && mb_is_scalar_nodrop(b, e->ty))
+        return e->ty;
+    /* If no scalar type was found, use i32 so RV_DISCR always gets an
+       integer scalar rather than a tagged-union struct. */
     if (b->cx && b->cx->tc)
         return (SirTy)ty_prim(b->cx->tc, P_I32);
-    /* Last resort: the scrutinee or first pattern type. */
     if (e->a && e->a->ty)
         return e->a->ty;
     if (e->arms)
@@ -604,8 +578,6 @@ static SirTy mb_pick_scratch_ty(const Bld *b, const HirExpr *e) {
                 return e->arms[i].pat->ty;
     if (e->ty)
         return e->ty;
-    if (b->body && b->body->locals && b->body->nlocals)
-        return b->body->locals[0].ty;
     return NULL;
 }
 

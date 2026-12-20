@@ -89,7 +89,13 @@ static void add_binding_include(ArgVec *a, const TargetCfg *cfg,
             slot = (pa && (kind != BIND_NONE || !cfg)) ? "posix" : "single";
             free(pa);
         }
-    } else if (!cfg || kind == BIND_NONE || !slot || !*slot || strcmp(slot, "none") == 0) {
+    } else if (!cfg || kind == BIND_NONE) {
+        return;
+    } else if (!slot || !*slot) {
+        if (strcmp(area, "os") != 0)
+            return;
+        slot = "posix";
+    } else if (strcmp(slot, "none") == 0) {
         return;
     }
     if (strchr(slot, '/')) {

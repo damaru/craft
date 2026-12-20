@@ -35,6 +35,19 @@ bool emit_rv_ref(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     pt = emit_place_type(e, p);
     ct = rt ? em_type_name(e, rt) : NULL;
     body = emit_place_text(e, p);
+    if (rt && pt && ty_prune(rt)->kind == TY_DYN &&
+        ty_prune(pt)->kind == TY_DYN) {
+        const Type *dt = ty_prune(rt);
+        const char *data;
+
+        if ((dt->aux & 3u) == (uint8_t)DYN_REF)
+            data = em_fmt(e, "(const void *)((%s).data)", body);
+        else
+            data = em_fmt(e, "(void *)((%s).data)", body);
+        expr = em_fmt(e, "(%s){ %s, (%s).vt }", ct ? ct : "void *", data, body);
+        em_printf(e, "%s = %s;", emit_place_text(e, dst), expr);
+        return true;
+    }
     if (owner_type(pt) && em_is_ptr(rt))
         expr = em_fmt(e, "((%s)(%s))", ct ? ct : "void *", body);
     else

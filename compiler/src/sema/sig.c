@@ -101,12 +101,19 @@ const Type *sema_sig_of(Tc *tc, HirDef *fn) {
     TypeofCx cx;
     bool expl;
     uint32_t n = 0, i;
+    HirDef *f0;
 
     if (!fn || !fn_kind(fn->kind))
         return fn ? fn->ty : NULL;
     if (fn->ty)
         return fn->ty;
 
+    /* A signature reached on demand (an imported stub or a call through a
+       scheme) elaborates its parameter types outside the unit pass: make
+       the function being signed the current `tc->fn` so ty_param_index
+       finds its inline type/const/lifetime parameters. */
+    f0 = tc->fn;
+    tc->fn = fn;
     expl = explicit_sig(fn);
     cx = expl ? TYOF_PUB : TYOF_LOCAL;
     pt = xcalloc(fn->as.fn.params.n ? fn->as.fn.params.n : 1, sizeof *pt);
@@ -180,7 +187,8 @@ const Type *sema_sig_of(Tc *tc, HirDef *fn) {
             td = prelude_prim(tc->sema, tn);
         if (td)
             fn->as.fn.self_ty = td;
-    }
+        }
+    tc->fn = f0;
     return fn->ty;
 }
 

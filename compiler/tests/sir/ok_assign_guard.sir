@@ -2,7 +2,7 @@ fn pick decl=21980 at=9:260 entry=B0 locals=6 args=1 blocks=10 points=33 flags=-
   sig recv=none params=(Opt) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 o : Opt flags=arg,copy
-  local _2 - : bool flags=temp,copy
+  local _2 - : i32 flags=temp,copy
   local _3 - : bool flags=temp,copy
   local _4 x : i32 flags=copy
   local _5 x : i32 flags=copy

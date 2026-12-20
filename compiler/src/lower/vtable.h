@@ -6,4 +6,6 @@
 typedef struct VTableInfo VTableInfo;
 bool emit_dyn_coerce(Emit *e, const SirPlace *dst, const SirRvalue *rv);
 const char *emit_vtable_for(Emit *e, const Type *t, const struct HirDef *req);
+const char *emit_dyn_op_call(struct Mono *m, Emit *e, const SirCall *c,
+                             const struct HirDef *opdef, const Type *dyn);
 #endif

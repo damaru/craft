@@ -8,6 +8,7 @@
  * the discriminant the written variant carries). */
 
 #include "lower/emit_int.h"
+#include "lower/vtable.h"
 
 static const char *cast_operand_text(Emit *e, const SirOperand *o, bool tag) {
     if (tag && o && (lv_operand_kind(o) == SO_COPY ||
@@ -30,9 +31,11 @@ bool emit_rv_cast(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     to = em_ty(e, lv_rvalue_ty(rv));
     from = em_ty(e, (const Type *)lv_operand_ty(o));
     sub = lv_rvalue_sub(rv);
+    if (sub == SCK_DYN)
+        return emit_dyn_coerce(e, dst, rv);
     ct = to ? em_type_name(e, to) : NULL;
-
     if (sub == SCK_NUMERIC) {
+
         bool from_payload_enum = from && from->kind == TY_ADT &&
                                  !em_is_plain_enum(e, from);
         bool to_int = em_is_int(to), from_int = em_is_int(from);
