@@ -60,8 +60,12 @@ pub struct Held(a: lifetime, T: type) { }
 // start/spawn (M9); Cancelled is the unit-like struct a cancelled operation
 // returns.  `join` consumes the handle and `cancel` does not; M5 maps both to
 // IN_TASK_JOIN/IN_TASK_CANCEL through intrin_by_name.
-pub struct Task(s: lifetime, R: type);
-pub fn Task(s: lifetime, R: type).join(self: own Task(s, R)) -> Result(R, Cancelled);
+pragma(no_copy)
+pub struct Task(s: lifetime, R: type) {
+    node: ptr void,
+    _life: Held(s, ptr void),
+}
+pub fn Task(s: lifetime, R: type).join(self: Task(s, R)) -> Result(R, Cancelled);
 pub fn Task(s: lifetime, R: type).cancel(self: ref Task(s, R));
 
 pub struct Cancelled { }

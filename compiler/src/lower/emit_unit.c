@@ -320,6 +320,16 @@ static void scan_body_edges(Emit *e, const SirBody *b, UnitBody *ents, uint32_t 
             }
         }
     }
+    {
+        uint32_t ci, nc = lv_body_nclosures(b);
+
+        for (ci = 0; ci < nc; ci++) {
+            const SirBody *cb = lv_body_closure(b, ci);
+
+            if (cb)
+                scan_body_edges(e, cb, ents, n, from, changed);
+        }
+    }
 }
 
 static void scan_init_fns(const HirExpr *ex, UnitBody *ents, uint32_t n,
@@ -650,6 +660,22 @@ static bool emit_blocks(Emit *e) {
     return true;
 }
 
+static const char *closure_ret_ct(Emit *e, const Type *rt, const char *cname) {
+    char key[300];
+    const char *tname = em_fmt(e, "sc_clret_%s", cname);
+    const char *decl;
+
+    if (!e || !e->cw || !rt || !tname)
+        return "void";
+    decl = em_type_decl(e, rt, tname);
+    if (!decl)
+        return "void";
+    snprintf(key, sizeof key, "clret:%s", cname);
+    if (cw_once(e->cw, key))
+        cw_printf(e->cw, CW_TYPES, "typedef %s;\n", decl);
+    return tname;
+}
+
 static bool emit_closure_body(Emit *e, const SirBody *parent,
                               const char *parent_cname, uint32_t ci,
                               const SirBody *cb) {
@@ -683,7 +709,7 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
         memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
 
     rt = nlocals ? em_ty(e, lv_body_local_ty(cb, 0)) : NULL;
-    ret_ct = (rt && !em_is_void(rt)) ? em_type_name(e, rt) : "void";
+    ret_ct = (rt && !em_is_void(rt)) ? closure_ret_ct(e, rt, cname) : "void";
     sb_init(&sig);
     sb_printf(&sig, "static %s %s(", ret_ct ? ret_ct : "void", cname);
     if (need_env) {

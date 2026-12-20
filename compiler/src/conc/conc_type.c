@@ -5,6 +5,7 @@
 
 #include "codes.h"
 #include "sema/sema.h"
+#include "sema/closure.h"
 #include "sema/tc.h"
 #include "sema/types.h"
 #include "strbuf.h"
@@ -24,24 +25,35 @@ static ConcScopeFrame g_scope_stk[CONC_MAX_SCOPE_DEPTH];
 static uint32_t g_scope_depth = 0;
 static uint32_t g_next_scope_id = 1;
 
+static const HirDef *find_prelude_in(const HirUnit *u, Sym s) {
+    uint32_t j;
+
+    if (!u || !u->provided)
+        return NULL;
+    for (j = 0; j < u->items.n; j++) {
+        const HirDef *d = u->items.v[j];
+        if (d && d->name == s && (d->kind == DK_STRUCT || d->kind == DK_ENUM))
+            return d;
+    }
+    return NULL;
+}
+
 static const HirDef *find_prelude_type(Tc *tc, const char *name) {
-    uint32_t i, j;
+    uint32_t i;
     Sym s;
+    const HirDef *d = NULL;
 
     if (!tc || !tc->sema || !tc->names)
         return NULL;
     s = intern(tc->names, name, strlen(name));
-    for (i = 0; i < tc->sema->nunits; i++) {
-        const HirUnit *u = tc->sema->units[i];
-        if (!u || !u->provided)
-            continue;
-        for (j = 0; j < u->items.n; j++) {
-            const HirDef *d = u->items.v[j];
-            if (d && d->name == s && (d->kind == DK_STRUCT || d->kind == DK_ENUM))
-                return d;
-        }
+    for (i = 0; i < tc->sema->nunits && !d; i++)
+        d = find_prelude_in(tc->sema->units[i], s);
+    for (i = 0; i < tc->sema->nmods && !d; i++) {
+        struct Module *m = tc->sema->mods[i];
+        if (m)
+            d = find_prelude_in(m->unit, s);
     }
-    return NULL;
+    return d;
 }
 
 static bool is_result_type(Tc *tc, const Type *t, const Type **out_ok, const Type **out_err) {
@@ -116,6 +128,73 @@ static const Type *check_conc_scope(Tc *tc, HirExpr *e, const Expect *ex) {
     return res_ty;
 }
 
+static const Type *conc_closure_fn(const Type *t) {
+    t = t ? ty_prune(t) : NULL;
+    if (!t)
+        return NULL;
+    if (t->kind == TY_FN)
+        return t;
+    if (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_OWN ||
+        t->kind == TY_GC) {
+        const Type *e = t->elem ? ty_prune(t->elem) : NULL;
+
+        if (e && e->kind == TY_FN)
+            return e;
+    }
+    return NULL;
+}
+
+static HirExpr *conc_task_closure(Tc *tc, HirExpr *orig, Pos pos,
+                                  const Type **ret_out) {
+    HirExpr *cl;
+    HirBlock *blk;
+    const Type *cty, *fnty, *rt;
+
+    if (!orig) {
+        if (ret_out)
+            *ret_out = ty_prim(tc->tctx, P_VOID);
+        return NULL;
+    }
+    cl = hexpr_new(tc->sema, HX_CLOSURE, pos);
+    blk = (HirBlock *)arena_alloc(tc->sema->arena, sizeof *blk);
+    if (!cl || !blk) {
+        if (ret_out)
+            *ret_out = ty_err(tc->tctx);
+        return NULL;
+    }
+    memset(blk, 0, sizeof *blk);
+    blk->pos = pos;
+    blk->tail = orig;
+    cl->pos = pos;
+    cl->block = blk;
+    cty = check_closure(tc, cl, NULL);
+    fnty = conc_closure_fn(cty);
+    rt = fnty && fnty->elem ? ty_prune(fnty->elem) : NULL;
+    if (!rt || rt->kind == TY_ERR)
+        rt = ty_err(tc->tctx);
+    if (cl->ncaps > 0 && rt->kind != TY_ERR) {
+        bool has_excl = false, has_ref = false;
+        uint32_t i;
+        const Type *fn_ty = ty_fn(tc->tctx, NULL, 0, rt, 0);
+
+        for (i = 0; i < cl->ncaps; i++) {
+            if (cl->caps[i].mode == HCAP_MUT)
+                has_excl = true;
+            else if (cl->caps[i].mode == HCAP_REF)
+                has_ref = true;
+        }
+        if (has_excl)
+            cl->ty = ty_mut(tc->tctx, region_elided(tc->tctx), fn_ty);
+        else if (has_ref)
+            cl->ty = ty_ref(tc->tctx, region_elided(tc->tctx), fn_ty);
+        else
+            cl->ty = ty_own(tc->tctx, fn_ty);
+    }
+    if (ret_out)
+        *ret_out = rt;
+    return cl;
+}
+
 static const Type *check_conc_task(Tc *tc, HirExpr *e, const Expect *ex) {
     ConcTask *ct;
     ConcScopeFrame *fr = NULL;
@@ -144,7 +223,19 @@ static const Type *check_conc_task(Tc *tc, HirExpr *e, const Expect *ex) {
         return e->ty;
     }
 
-    op_ty = ct->operand ? check_expr(tc, ct->operand, NULL) : ty_prim(tc->tctx, P_VOID);
+    if (ct->operand) {
+        const Type *rt = NULL;
+        HirExpr *cl = (HirExpr *)conc_task_closure(tc, ct->operand, e->pos, &rt);
+
+        if (cl) {
+            ct->operand = cl;
+            op_ty = rt;
+        } else {
+            op_ty = ty_prim(tc->tctx, P_VOID);
+        }
+    } else {
+        op_ty = ty_prim(tc->tctx, P_VOID);
+    }
     ct->ret_ty = op_ty;
     ct->scope_id = fr->scope_id;
 
@@ -171,6 +262,9 @@ static const Type *check_conc_task(Tc *tc, HirExpr *e, const Expect *ex) {
     task_decl = find_prelude_type(tc, "Task");
     if (task_decl) {
         const Type *rarg = op_ty ? op_ty : ty_prim(tc->tctx, P_VOID);
+
+        if (task_decl->kind == DK_STRUCT && !task_decl->ty)
+            (void)tc_item_struct(tc, (HirDef *)task_decl);
         task_ty = ty_adt(tc->tctx, task_decl, &rarg, 1, &fr->reg, 1, NULL, 0);
     } else {
         task_ty = op_ty ? op_ty : ty_prim(tc->tctx, P_VOID);

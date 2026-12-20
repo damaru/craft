@@ -252,6 +252,7 @@ static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_unio
     uint32_t i;
     Sb b;
 
+
     b = (Sb){ 0 };
     sb_printf(&b, "%s %s {\n", is_union ? "union" : "struct", tag);
     /* Q68 / §4.3a: C99 has no empty struct, so a struct with no fields lowers

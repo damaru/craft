@@ -868,32 +868,10 @@ const char *cty_agg_closure(Cw *w, const Type *t) {
     if (!cw_once_shared(w, name))
         return name;
     cty_agg_forward(w, t, name);
-    fn_decl = cty_decl(w, t->elem, "fn");
+    fn_decl = cty_closure_fn_decl(w, t->elem, "fn");
     if (!fn_decl)
         return NULL;
-    {
-        const Type *ft = ty_prune(t->elem);
-        Sb fnsb;
-        const char *rs;
-        uint32_t i;
-
-        sb_init(&fnsb);
-        rs = (ft && ft->kind == TY_FN && ft->elem) ? cty_name(w, ft->elem) : "void";
-        sb_printf(&fnsb, "%s (*fn)(void *", rs ? rs : "void");
-        if (ft && ft->kind == TY_FN) {
-            for (i = 0; i < ft->n; i++) {
-                const char *ps = cty_name(w, ft->kids[i]);
-
-                sb_puts(&fnsb, ", ");
-                sb_puts(&fnsb, ps ? ps : "void");
-            }
-            if (ft->aux & FN_VARIADIC)
-                sb_puts(&fnsb, ", ...");
-        }
-        sb_putc(&fnsb, ')');
-        cw_printf(w, CW_TYPES, "typedef struct %s { %s;", name, sb_str(&fnsb));
-        sb_free(&fnsb);
-    }
+    cw_printf(w, CW_TYPES, "typedef struct %s { %s;", name, fn_decl);
     if (owned)
         cw_printf(w, CW_TYPES, " void (*drop)(void *);");
     cw_printf(w, CW_TYPES, " void *env; } %s;\n", name);

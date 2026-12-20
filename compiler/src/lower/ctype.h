@@ -67,5 +67,6 @@ const char *cty_array_name(Cw *w, const Type *t);       /* wrapper typedef for T
 const char *cty_slice_name(Cw *w, const Type *t);       /* TY_SLICE / TY_SLICE_MUT */
 const char *cty_tuple_name(Cw *w, const Type *t);
 const char *cty_closure_name(Cw *w, const Type *t);     /* REF/MUT/OWN/GC of TY_FN */
+const char *cty_closure_fn_decl(Cw *w, const Type *fn, const char *name);
 
 #endif

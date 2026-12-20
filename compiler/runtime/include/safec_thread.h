@@ -56,6 +56,8 @@ void sc_scope_cancel(sc_scope_t *s);
 void sc_scope_exit(sc_scope_t *s);
 
 int sc_task_start(sc_scope_t *s, sc_task_t *t, sc_task_fn fn, void *env);
+/* Compiler-owned task handle box used by generated Task(s, R) values. */
+typedef struct sc_task_box { sc_task_t task; void *result; int done; } sc_task_box_t;
 int sc_task_join(sc_task_t *t);
 void sc_task_cancel(sc_task_t *t);
 

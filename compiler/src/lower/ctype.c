@@ -1284,6 +1284,41 @@ const char *cty_name(Cw *w, const Type *t) {
     return assemble(w, cty_decl_of(w, t, true), "");
 }
 
+const char *cty_closure_fn_decl(Cw *w, const Type *fn, const char *name) {
+    Decl r, f;
+    Buf p, q;
+    uint32_t i;
+
+    if (!w || !fn)
+        return NULL;
+    fn = ty_prune(fn);
+    if (!fn || fn->kind != TY_FN)
+        return NULL;
+    r = cty_decl_of(w, fn->elem, true);
+    if (r.base == NULL)
+        return NULL;
+    b_init(&p, w);
+    b_puts(&p, "void *");
+    for (i = 0; i < fn->n; i++) {
+        const char *s = cty_name(w, fn->kids[i]);
+
+        b_puts(&p, ", ");
+        b_puts(&p, s ? s : "void");
+    }
+    if (fn->aux & FN_VARIADIC)
+        b_puts(&p, ", ...");
+    b_init(&q, w);
+    b_puts(&q, ")(");
+    b_puts(&q, b_done(&p));
+    b_putc(&q, ')');
+    if (r.post && r.post[0])
+        b_puts(&q, r.post);
+    f.base = r.base;
+    f.pre = s_cat2(w, r.pre ? r.pre : "", "(*");
+    f.post = b_done(&q);
+    return assemble(w, f, name);
+}
+
 const char *cty_decl(Cw *w, const Type *t, const char *name) {
     return assemble(w, cty_decl_of(w, t, true), name);
 }
