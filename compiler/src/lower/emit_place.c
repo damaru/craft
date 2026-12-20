@@ -236,8 +236,19 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
 
     if (src && src->kind == TY_PTR)
         len_expr = NULL;                  /* raw pointer: unsized, no check */
-    if (key == SIR_NONE || !e->body || key >= lv_body_nlocals(e->body))
+    if (key == SIR_NONE || !e->body || key >= lv_body_nlocals(e->body)) {
+        if (len_expr && bounds_on(e)) {
+            const char *fn = chelp_index(e->cw, IK_USIZE);
+            unsigned line = 1, col = 1;
+
+            if (fn) {
+                em_line_col(e, &line, &col);
+                return em_fmt(e, "%s((size_t)%" PRIu32 "u, (size_t)(%s), %s, %uu, %uu)",
+                              fn, idx, len_expr, em_file(e), line, col);
+            }
+        }
         return em_fmt(e, "((size_t)%" PRIu32 "u)", idx);
+    }
     {
         const char *kname = emit_local_cname(e, key);
         const Type *kt = local_type(e, key);

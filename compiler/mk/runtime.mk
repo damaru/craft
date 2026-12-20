@@ -58,8 +58,8 @@ RT_TRAP_SRC := $(wildcard runtime/trap/*.c)
 RT_PLATFORM_SRC := $(wildcard runtime/platform/*.c)
 RT_MEM_SRC := $(wildcard runtime/mem/*.c)
 RT_THREAD_SINGLE_SRC := $(wildcard runtime/thread/single/*.c)
-RT_OS_POSIX_SRC := $(wildcard runtime/os/posix/*.c)
-RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c)
+RT_OS_POSIX_SRC := $(wildcard runtime/os/posix/*.c) runtime/safec_poll.c
+RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c) runtime/safec_poll.c
 
 $(call sc_rt_archive,trap,$(RT_TRAP_SRC),)
 $(call sc_rt_archive,platform,$(RT_PLATFORM_SRC),)

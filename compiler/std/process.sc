@@ -444,13 +444,13 @@ pub fn Command.output(self: &Command) -> Result(Output, rw.IoErr) {
 }
 
 extern "C" {
-    fn system(cmd: ptr u8) -> c_int;
+    fn system(cmd: ptr const c_char) -> c_int;
     fn sc_proc_system(cmd: ptr const u8, n: usize, raw: ptr i32) -> c_int;
 }
 
 pub fn has_shell() -> bool {
     unsafe {
-        const p: ptr u8 = 0 as ptr u8;
+        const p: ptr const c_char = 0 as ptr const c_char;
         return system(p) != 0;
     }
 }

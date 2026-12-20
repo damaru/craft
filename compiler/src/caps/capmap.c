@@ -47,7 +47,8 @@ Cap capmap_leaf(const char *cname) {
 
     /* SafeC binding prefixes (spec/bindings.md §1.4, §2.4). */
     if (has_prefix(cname, "sc_os_") || has_prefix(cname, "sc_env_") ||
-        has_prefix(cname, "sc_sig_") || has_prefix(cname, "sc_stdio_"))
+        has_prefix(cname, "sc_sig_") || has_prefix(cname, "sc_stdio_") ||
+        has_prefix(cname, "sc_poll_"))
         return CAP_OS;
     if (has_prefix(cname, "sc_fs_"))
         return CAP_FS;

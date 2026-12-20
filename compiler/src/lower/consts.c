@@ -634,6 +634,7 @@ static const char *cval_enum_init(Cw *w, const CtVal *v, const Type *ty, int dep
                 has_payload_storage = true;
         if (has_payload_storage) {
             Sb pb = { 0 };
+            const char *single_ei = NULL;
 
             for (i = 0; i < nf && i < 64; i++) {
                 const char *ei;
@@ -648,11 +649,17 @@ static const char *cval_enum_init(Cw *w, const CtVal *v, const Type *ty, int dep
                     sb_free(&b);
                     return NULL;
                 }
+                if (!kept)
+                    single_ei = ei;
                 sb_printf(&pb, "%s._%u = %s", kept ? ", " : " ", (unsigned)i, ei);
                 kept++;
             }
-            sb_printf(&b, "{ .tag = %s, .u = { .%s = { %s } } }", taglit,
-                      cname_escape(cw_arena(w), vname, NULL), sb_str(&pb));
+            if (kept == 1 && single_ei)
+                sb_printf(&b, "{ .tag = %s, .payload = { .%s = %s } }", taglit,
+                          cname_escape(cw_arena(w), vname, NULL), single_ei);
+            else
+                sb_printf(&b, "{ .tag = %s, .payload = { .%s = { %s } } }", taglit,
+                          cname_escape(cw_arena(w), vname, NULL), sb_str(&pb));
             sb_free(&pb);
             return dup_sb(w, &b);
         }

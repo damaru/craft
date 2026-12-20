@@ -262,8 +262,26 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
     const HirDef *def = lv_callee_def(cal);
     const char *name;
 
-    if (!e || !e->cw || !t || !def)
+    if (!e || !e->cw || !t)
         return false;
+    if (!def) {
+        /* E.from_int(x): builtin plain-enum associated call (no HirDef,
+           1 type argument naming the enum type, 1 integer argument). */
+        if (lv_call_ntargs(t) == 1 && lv_call_nargs(t) == 1) {
+            const Type *et = ty_prune(em_ty(e, lv_call_targ(t, 0)));
+            const SirPlace *dest = lv_call_dest(t);
+            const char *dst = dest ? emit_place_text(e, dest) : NULL;
+
+            if (et && et->kind == TY_ADT && lv_ty_adt_decl(et) &&
+                lv_def_kind(lv_ty_adt_decl(et)) == DK_ENUM && dst) {
+                extern void intrin_conv_from_int(Emit *, const SirCall *, const char *);
+
+                intrin_conv_from_int(e, (const SirCall *)t, dst);
+                return !e->failed;
+            }
+        }
+        return false;
+    }
     if (foreign_def(def))
         return emit_call_foreign(e, t);
     if (def->unit && def->unit->provided && def->kind == DK_METHOD &&

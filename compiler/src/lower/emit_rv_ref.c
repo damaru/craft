@@ -48,6 +48,14 @@ bool emit_rv_ref(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         em_printf(e, "%s = %s;", emit_place_text(e, dst), expr);
         return true;
     }
+    if (rt && pt) {
+        const Type *rk = ty_prune(rt), *pk = ty_prune(pt);
+        if ((rk->kind == TY_SLICE || rk->kind == TY_SLICE_MUT || rk->kind == TY_STR) &&
+            (pk->kind == TY_SLICE || pk->kind == TY_SLICE_MUT || pk->kind == TY_STR)) {
+            em_printf(e, "%s = %s;", emit_place_text(e, dst), body);
+            return true;
+        }
+    }
     if (owner_type(pt) && em_is_ptr(rt))
         expr = em_fmt(e, "((%s)(%s))", ct ? ct : "void *", body);
     else

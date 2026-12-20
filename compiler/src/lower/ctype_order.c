@@ -114,12 +114,18 @@ static bool ensure_rec(Cw *w, const Type *t, int depth) {
     case TY_OWN:
     case TY_GC:
     case TY_REF:
-    case TY_MUT: {
+    case TY_MUT:
+    case TY_PTR: {
         const Type *e = p->elem ? ty_prune(p->elem) : NULL;
 
-        if (e && e->kind == TY_FN)
+        if (e && e->kind == TY_FN && p->kind != TY_PTR)
             return cty_agg_closure(w, p) != NULL;
-        return ensure_rec(w, p->elem, depth + 1);
+        if (e && e->kind == TY_ADT) {
+            const char *etag = cty_adt_tag(w, e);
+            if (etag && order_active_has(etag))
+                return true;           /* pointer/owner back-edge: forward decl suffices */
+        }
+        return e ? ensure_rec(w, e, depth + 1) : true;
     }
     case TY_ADT: {
         tag = cty_adt_tag(w, p);

@@ -546,9 +546,16 @@ static const char *loc_file(Emit *e, Pos p, unsigned *line, unsigned *col) {
     const char *file = NULL;
     Cw *w = e ? e->cw : NULL;
 
-    if (w)
+    if (w) {
         cw_pos_loc(w, p, &file, line, col);
-    else {
+        /* A trap expanded from an imported macro carries the macro's file;
+           report the caller unit's file when the enclosing fn lives in e->hu. */
+        if (e && e->hu && e->display_path && e->fn &&
+            lv_def_unit(e->fn) == e->hu &&
+            p.file && lv_def_pos(e->fn).file && p.file != lv_def_pos(e->fn).file) {
+            file = e->display_path;
+        }
+    } else {
         file = e && e->display_path ? e->display_path : "<input>";
         if (line) *line = 1;
         if (col) *col = 1;
