@@ -70,7 +70,8 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
     k = lv_def_kind(d);
     sym = lv_def_name(d);
     for (i = 0; i < cx->nnames; i++)
-        if (cx->nsym[i] == sym && cx->nkind[i] == (unsigned char)k)
+        if (cx->nsym[i] == sym && cx->nkind[i] == (unsigned char)k &&
+            (k != DK_METHOD || cx->nrecv[i] == (const void *)d))
             return cx->nname[i];
 
     txt = def_text(cx, d);
@@ -80,8 +81,18 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
     } else if (k == DK_FN || k == DK_METHOD) {
         Mangler *m = mg_new(a);
 
-        if (cw_unit_path(w) != NULL)
+        if (k == DK_METHOD) {
+            const HirDef *recv = d->parent ? d->parent : d->as.fn.self_ty;
+            const char *rnm = recv ? lv_def_text(cx->tc ? cx->tc->tctx : NULL, recv) : NULL;
+            /* Methods use a universal (unit-independent) C name, but include
+               the receiver type so two types sharing a method spelling (e.g.
+               Arena.used / Scratch.used, AllocErr.message / BorrowErr.message)
+               do not collide on one sc_M<name> symbol. */
+            if (rnm && *rnm)
+                mg_comp(m, MK_TYPE, rnm);
+        } else if (cw_unit_path(w) != NULL) {
             mg_unit_path(m, cw_unit_path(w));
+        }
         mg_comp(m, k == DK_METHOD ? MK_METHOD : MK_FN, txt);
         nm = dup(w, mg_finish(m));
     } else if (k == DK_FOREIGN_FN ||
@@ -129,20 +140,24 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
         Sym *ns = arena_alloc(a, cap * sizeof *ns);
         unsigned char *nk = arena_alloc(a, cap * sizeof *nk);
         const char **nn = arena_alloc(a, cap * sizeof *nn);
+        const void **nr = arena_alloc(a, cap * sizeof *nr);
 
         if (cx->nnames != 0) {
             memcpy(ns, cx->nsym, cx->nnames * sizeof *ns);
             memcpy(nk, cx->nkind, cx->nnames * sizeof *nk);
             memcpy(nn, cx->nname, cx->nnames * sizeof *nn);
+            memcpy(nr, cx->nrecv, cx->nnames * sizeof *nr);
         }
         cx->nsym = ns;
         cx->nkind = nk;
         cx->nname = nn;
+        cx->nrecv = nr;
         cx->capnames = cap;
     }
     cx->nsym[cx->nnames] = sym;
     cx->nkind[cx->nnames] = (unsigned char)k;
     cx->nname[cx->nnames] = nm;
+    cx->nrecv[cx->nnames] = (k == DK_METHOD) ? (const void *)d : NULL;
     cx->nnames++;
     return nm;
 }
@@ -1234,7 +1249,31 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
        value was expected.  Nothing after it is reachable, so the comma
        expression's right operand never runs.  Only a call the checker names
        diverging takes this shape: an ordinary call is a plain C call. */
-    acc = s_fmt(w, "%s(%s)", fn, acc);
+    /* setjmp/longjmp are compiler intrinsics in old lowering: emit the C99
+       call directly with the storage cast and ensure <setjmp.h> is included,
+       mirroring intrin_setjmp_emit in the new lowering pipeline. */
+    {
+        const char *nm = cd ? lv_def_text(cx->tctx, cd) : NULL;
+        if (nm && (strcmp(nm, "setjmp") == 0 || strcmp(nm, "longjmp") == 0)) {
+            if (cw_once(w, "hdr:setjmp.h"))
+                cw_printf(w, CW_INCLUDES, "#include <setjmp.h>\n");
+            if (strcmp(nm, "setjmp") == 0) {
+                const char *a0 = (n > 0 && args) ? ex(cx, args[0]) : NULL;
+                if (n > 0 && !a0)
+                    return NULL;
+                acc = s_fmt(w, "setjmp(*(jmp_buf *)(%s))", a0 ? a0 : "0");
+            } else {
+                const char *a0 = (n > 0 && args) ? ex(cx, args[0]) : NULL;
+                const char *a1 = (n > 1 && args) ? ex(cx, args[1]) : NULL;
+                if ((n > 0 && !a0) || (n > 1 && !a1))
+                    return NULL;
+                acc = s_fmt(w, "longjmp(*(jmp_buf *)(%s), (int)(%s))",
+                            a0 ? a0 : "0", a1 ? a1 : "1");
+            }
+        } else {
+            acc = s_fmt(w, "%s(%s)", fn, acc);
+        }
+    }
     /* ISS-179: a user function that returns an array returns the box struct;
        the result expression is its array member, which C99 6.2.4p8 gives
        temporary lifetime to the end of the full expression, so indexing it,

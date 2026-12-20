@@ -15,9 +15,9 @@ void intrin_setjmp_emit(Emit *e, const SirCall *c, const char *dst) {
         cw_printf(e->cw, CW_INCLUDES, "#include <setjmp.h>\n");
     buf = emitx_operand(e, &c->u.call.args[0]);
     if (dst && dst[0])
-        em_printf(e, "%s = (int32_t)setjmp((jmp_buf *)(%s));", dst, buf ? buf : "0");
+        em_printf(e, "%s = (int32_t)setjmp(*(jmp_buf *)(%s));", dst, buf ? buf : "0");
     else
-        em_printf(e, "(void)setjmp((jmp_buf *)(%s));", buf ? buf : "0");
+        em_printf(e, "(void)setjmp(*(jmp_buf *)(%s));", buf ? buf : "0");
 }
 
 void intrin_longjmp_emit(Emit *e, const SirCall *c, const char *dst) {
@@ -31,5 +31,5 @@ void intrin_longjmp_emit(Emit *e, const SirCall *c, const char *dst) {
         cw_printf(e->cw, CW_INCLUDES, "#include <setjmp.h>\n");
     buf = emitx_operand(e, &c->u.call.args[0]);
     val = emitx_operand(e, &c->u.call.args[1]);
-    em_printf(e, "longjmp((jmp_buf *)(%s), (int)(%s));", buf ? buf : "0", val ? val : "1");
+    em_printf(e, "longjmp(*(jmp_buf *)(%s), (int)(%s));", buf ? buf : "0", val ? val : "1");
 }

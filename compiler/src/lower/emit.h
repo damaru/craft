@@ -38,6 +38,7 @@ typedef struct EmitCx {
     Sym *nsym;
     unsigned char *nkind;
     const char **nname;
+    const void **nrecv;
     uint32_t nnames, capnames;
     /* Fields used by emit_type.c (aggregate definitions and literals). */
     Arena *arena;

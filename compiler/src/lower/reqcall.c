@@ -115,7 +115,9 @@ static uint32_t req_of_op(GenCtx *g, const HirDef *opdef, int *opi) {
     *opi = -1;
     if (!g || !opdef)
         return 0;
+    opdef = genh_canon_def(opdef);
     reqd = opdef->parent && opdef->parent->kind == DK_REQ ? opdef->parent : NULL;
+    reqd = reqd ? genh_canon_def(reqd) : NULL;
     if (reqd) {
         rid = req_by_decl(g, reqd);
         if (rid) {

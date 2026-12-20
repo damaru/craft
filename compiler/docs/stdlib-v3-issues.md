@@ -254,3 +254,103 @@ These need compiler work (monomorphised generic lowering, SIR construct
 coverage, method C-name receiver qualification) before per-module runtime
 fixtures can pass; `check_all.sh` covers their compile-time surface in the
 meantime.
+
+---
+
+## Status after P1 pass (2026-12-20)
+
+Committed as `16c597b` (`fix(std): align P1 stdlib bindings to runtime ABI`).
+
+### P1 ABI drift fixed
+
+- **Allocation (`vec`, `arena`, `rc`, `str`)** — added native runtime helpers
+  in `compiler/runtime/safec_rt.c`: `sc_rt_alloc`, `sc_rt_realloc`,
+  `sc_rt_free` (checked multiplication, prefix-preserving resize) and
+  `sc_slice_from_raw_u8` (ptr+len layout). Covered by new `test_rt` cases.
+- **`std/io.sc`** — extern declarations aligned to `runtime/include/safec_os.h`
+  (`sc_stdio_lock`/`unlock`, `sc_fs_open`/`close`/`read`/`write`/`sync` with
+  `sc_handle_t`, out-parameters and `cancellable`); file helpers call the real
+  `sc_fs_*` ABI. Standard-stream writes use direct descriptor I/O; flush is a
+  no-op rather than `fsync` on stdout/stderr.
+- **`std/fs.sc`** — `sc_fs_sync`/`sc_fs_realpath`/`sc_fs_stat` (`ScStat` layout)
+  and `sc_fs_dir_*` (`ScDirent` layout, `sc_dir_t` 64-byte handle) aligned to
+  the runtime; file-kind codes fixed to runtime order (`File=0`, `Dir=1`,
+  `Symlink=2`); `Metadata.modified_ns` now converts seconds + nanoseconds.
+- **`std/os.sc`** — `sc_os_argv` pointer return, `sc_env_each` iteration and
+  `sc_env_remove`, signal signatures, `sc_platform_abort`; signal variant
+  indices fixed to `0..8` matching runtime bit positions and
+  `sc_sig_take`/`sc_sig_wait` returns; `Signals` tracks a separate `active`
+  flag so valid watch id `0` unwatches correctly.
+- **`std/time.sc`** — `Instant.now`/`SystemTime.now` use `sc_time_mono` and
+  `sc_time_wall`; `cpu_time` uses C `clock()`.
+- **`std/net.sc`** — sockaddr layout matches `sc_sockaddr` (private
+  `SockAddr`), calls `sc_net_listen`/`accept`/`connect`/`recv`/`send`/
+  `udp_bind`/`recvfrom`/`sendto`/`resolve`/`close` with timeout/handle ABI.
+- **`std/process.sc`** — private `ScProcSpec`/`ScBytes` match
+  `sc_proc_spec`; spawn/wait/try_wait/kill/detach use `sc_child_t` handles and
+  pipe I/O uses `sc_fs_read`/`write`/`close`; `Stdio` codes fixed to
+  `SC_STDIO_INHERIT=0`, `SC_STDIO_NULL=1`, `SC_STDIO_PIPED=2`; public
+  `Command.launch`/`Command.status` signatures restored.
+- **`std/sync.sc`** — `sc_mutex_trylock`, separate `sc_rwlock_read_unlock` /
+  `sc_rwlock_write_unlock`, `sc_chan_new` out-pointer + `elem_align`.
+- **`std/atomic.sc`** — per-width `sc_atomic8/16/32/64_*` dispatch for
+  load/store/swap/cas/fetch ops, per-width `is_lock_free`, `cas` returns
+  `c_int` as the runtime declares.
+- **`std/dyn.sc`** — rewritten to the real `safec_dyn.h` by-value `sc_dyn` API
+  and `safec_gc.h` `sc_gc_alloc(size)`; `Dyn` layout matches `sc_dyn`
+  (`tag:u32`, `aux:u32`, union payload).
+- **`std/rw.sc`** — `IoErr.from_status` now maps the spec's `SC_E_*` numbers
+  (1=NotFound, 2=PermissionDenied, 3=AlreadyExists, 7=InvalidInput,
+  8=Interrupted, 9=WouldBlock, 10=TimedOut, 11=BrokenPipe, 18=Cancelled) and
+  accepts the negative status the bindings return.
+
+### P1 verification
+
+- `tests/unit/test_rt.c`: added `test_stdlib_rt` covering `sc_rt_alloc`,
+  `sc_rt_realloc` (prefix preservation, zero-count handling), `sc_rt_free` and
+  `sc_slice_from_raw_u8`.
+- `sh compiler/tests/stdlib-check/check_all.sh`: **38/38** modules pass direct
+  `safec check`.
+- `sh compiler/tests/run.sh stdlib`: **15 passed, 0 failed**.
+
+### Still open after P1
+
+- Runtime *module* tests for the 29 binding/generic-heavy modules listed above
+  remain blocked on compiler lowering (`E600-slice`, generic method lowering,
+  duplicate C method names, setjmp intrinsic/header); the ABI changes are
+  verified by `safec check` plus the native `test_rt` helper tests, not yet by
+  end-to-end module execution.
+- `std/io` standard streams currently write/read descriptors through
+  `sc_fs_*` rather than the C `stdio` objects described in `spec/lib/io.md`
+  §9, because the C99 prelude table has no `fread`/`fwrite`/`fseek` entries
+  yet.
+- The full `std/poll` `Poller`/`PollEvent`/`Interest` cancellation API from the
+  proposal remains a follow-up (flat `wait` is implemented and tested).
+
+---
+
+## Bugs reported in `examples/BUGS.md` (triaged into this list)
+
+Source: `examples/BUGS.md`, found while rewriting the standalone examples toward
+100% safe SafeC. These are additional compiler/lowering and stdlib gaps; they
+are not all fixed by the P0/P1 passes above.
+
+| # | Area | Issue | Status / relation to this list |
+|---|---|---|---|
+| E1 | `std/fmt.sc` lowering | `examples/print` and `examples/print-types` pass `safec check` but fail `safec build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.sc` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
+| E2 | `std/io.sc`, `std/fs.sc` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.sc:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.sc:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | Open. Not fixed by P1 ABI alignment; this is generic `mut(W)` binding during stdlib lowering. BUGS.md notes minimal `mut(W)+where` repro D passes, so trigger is stdlib import-graph/satisfaction/borrow-lifetime specific. `io.sc` still carries the "EARLY DRAFT … NOT runtime-tested" caveat. |
+| E3 | `std/hash.sc` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.sc` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.sc` (or reconcile with the spec). |
+| E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | Known spec-stress gaps (Q205 / `[GAP n]` markers), not new stdlib bugs. Track with compiler const-generic work, not as a stdlib binding fix. |
+| E5 | `examples/json_rpc` | `safec check` reports 8 errors: missing local module `http_client.sc` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.sc` over `std/net.sc` and clarify `Dyn` scoping for `pragma(dynamic)`. |
+
+### Suggested priority from `examples/BUGS.md`
+
+1. **E2** — generic `mut(W)` inference for `rw.write_str`/`write_all`/`copy_all`,
+   and make `safec check` validate imported unit bodies the way `build` does
+   (blocks all safe I/O).
+2. **E1** — lower `std/fmt.sc` and generic `format` dispatch (blocks safe
+   integer printing).
+3. **E3** — add the `Hash` consistency law to `std/hash.sc` (M7).
+4. **E5** — ship minimal `http_client.sc`; clarify `pragma(dynamic)` / `Dyn`
+   scoping.
+5. **E4** — const-generic stress items remain expected compiler gaps (Q205).

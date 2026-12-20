@@ -8,6 +8,7 @@
 #include "base/hash.h"
 #include "driver/sumry.h"
 #include "lower/mangle.h"
+#include "base/intern.h"
 #include "sci_fnsum.h"
 #include "proof/sci_laws.h"
 #include "sema/interface.h"
@@ -198,6 +199,14 @@ static const char *mangled_cname(Arena *a, const char *rel, const HirDef *d,
     const char *out;
 
     mg_unit_path(m, rel ? rel : "");
+    if (d && d->kind == DK_METHOD) {
+        const HirDef *recv = d->parent ? d->parent : (d->as.fn.self_ty);
+        if (recv && recv->name) {
+            const char *rn = intern_str_any(recv->name);
+            if (rn && *rn)
+                mg_comp(m, MK_TYPE, rn);
+        }
+    }
     mg_comp(m, k, name);
     out = mg_finish(m);
     return arena_strndup(a, out, strlen(out));

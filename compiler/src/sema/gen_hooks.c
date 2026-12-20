@@ -420,6 +420,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
 
     if (!g || !tc || !def)
         return NULL;
+    def = (HirDef *)genh_canon_def(def);
     gen = gen_of(g, genh_decl(def));
     if (!gen || gen->nparams == 0)
         return NULL;
@@ -946,9 +947,13 @@ static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) 
        routing it through generic_call would drop the call-site plain-value
        check (Q100, CB-2).  Decide by the declaration, not by whether
        generalisation has since filled the Generics. */
-    if (genh_is_generic(def) && gen_of(g, genh_decl(def)) &&
-        gen_of(g, genh_decl(def))->nparams)
-        return generic_call(g, tc, e);
+    {
+        const HirDef *cdef = genh_canon_def(def);
+
+        if (genh_is_generic(def) && gen_of(g, genh_decl(cdef)) &&
+            gen_of(g, genh_decl(cdef))->nparams)
+            return generic_call(g, tc, e);
+    }
     return scheme_call(g, tc, e, def);
 }
 
