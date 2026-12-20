@@ -585,6 +585,22 @@ void bld_assign(Bld *b, const HirStmt *st) {
         return;
     }
 
+    if (b->cx && b->cx->tc && dyn_is_type(b->cx->tc, dst_ty)) {
+        IntrinId opid = dyn_assign_intrin(st->op);
+
+        if (opid != IN_COUNT) {
+            SirOperand args[2];
+            SirPlace newp;
+
+            args[0] = dyn_copy_operand(place, dst_ty);
+            args[1] = rhs_op;
+            newp = bld_dyn_intrin(b, target, opid, args, 2, dst_ty);
+            emit_assign_use(b, place, dst_ty,
+                            dyn_copy_operand(newp, dst_ty), target);
+            return;
+        }
+    }
+
     {
         bool copy = type_is_copy(b, dst_ty);
         bool needs_drop = type_needs_drop(b, dst_ty);

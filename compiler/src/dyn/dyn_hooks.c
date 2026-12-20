@@ -75,6 +75,29 @@ static bool is_dyn_type(Tc *tc, const Type *t) {
            p->decl == dt->decl && p->n == dt->n;
 }
 
+bool dyn_is_type(const struct TyCtx *tc, const Type *t) {
+    const TyHost *h;
+    const char *s;
+    Sym nm;
+    uint32_t f;
+
+    t = ty_prune(t);
+    if (!tc || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    h = tyctx_host(tc);
+    if (!h || !h->name)
+        return false;
+    if (h->flags) {
+        f = h->flags(h->self, t->decl, NULL);
+        if (!(f & ADF_GC_CARRYING))
+            return false;
+    }
+    nm = h->name(h->self, t->decl);
+    s = tyctx_sym_str(tc, nm);
+    return s && strcmp(s, "Dyn") == 0;
+}
+
+
 static const Type *check_dyn_list(Tc *tc, HirExpr *e, const Expect *ex) {
     uint32_t i;
     const Type *dt;

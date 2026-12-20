@@ -4,3 +4,8 @@
 # The built srg binary (regenerate with `examples/srg/build.sh`).
 # Anchored to the binary path so the examples/srg/ source directory is kept.
 /srg/srg
+
+# Built binaries and generated C for examples with build scripts.
+/srg/build/
+/dynamic/build/
+/dynamic/dynamic-demo

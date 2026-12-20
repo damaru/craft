@@ -20,6 +20,13 @@ enum {
     HK_DYN_TRUTHY = HK_EXT_BASE + 26
 };
 
+struct TyCtx;
+struct Type;
+
+/* True when T is the std/dyn.sc `Dyn` struct.  Used by lowering paths that
+   need the dynamic operator intrinsics without a `Tc`. */
+bool dyn_is_type(const struct TyCtx *tc, const struct Type *t);
+
 struct SemaPlugin;
 extern const struct SemaPlugin dyn_plugin;
 

@@ -52,6 +52,14 @@ fn main() -> i32 {
     if t != "ab" { return 11; }
     if called.as_i64() != 42 { return 12; }
 
+    var acc = 10;
+    acc += 5;
+    acc -= 3;
+    acc *= 2;
+    acc /= 4;
+    acc %= 4;
+    if acc.as_i64() != 2 { return 13; }
+
     unsafe {
         io.printf("dyn=%lld,%d,%lld,%zu,%s,%lld\n",
                   y.as_i64() as c_longlong, eq as i32,
