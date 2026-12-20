@@ -15,6 +15,7 @@
 #   --out-has TEXT  stdout must contain TEXT
 #   --err-has TEXT  stderr must contain TEXT
 #   --trap          expect a trap: exit 134 and a `trap:` stderr line
+#   --stdin TEXT    feed TEXT on stdin when running the program
 #   -- FLAGS        extra safec build flags (word-split) before the fixture
 #
 # Prints PASS NAME on success; on failure prints FAIL NAME: reason and the
@@ -41,6 +42,8 @@ std_case() {
     sc_out_has=
     sc_err_has=
     sc_trap=0
+    sc_want_stdin=
+    sc_have_stdin=0
     sc_flags=
     while [ "$#" -gt 0 ]; do
         case $1 in
@@ -76,6 +79,12 @@ std_case() {
             sc_trap=1
             sc_want_exit=134
             shift
+            ;;
+        --stdin)
+            [ "$#" -ge 2 ] || { printf 'std_case: --stdin needs a value\n' >&2; return 2; }
+            sc_want_stdin=$2
+            sc_have_stdin=1
+            shift 2
             ;;
         --)
             shift
@@ -119,8 +128,14 @@ std_case() {
     fi
 
     sc_rc=0
-    sc_cmd "${STD_RUN_TIMEOUT:-30}" "$sc_tmp/prog" \
-        >"$sc_tmp/run.out" 2>"$sc_tmp/run.err" || sc_rc=$?
+    if [ "$sc_have_stdin" = 1 ]; then
+        printf '%s' "$sc_want_stdin" > "$sc_tmp/stdin"
+        sc_cmd "${STD_RUN_TIMEOUT:-30}" "$sc_tmp/prog" <"$sc_tmp/stdin" \
+            >"$sc_tmp/run.out" 2>"$sc_tmp/run.err" || sc_rc=$?
+    else
+        sc_cmd "${STD_RUN_TIMEOUT:-30}" "$sc_tmp/prog" \
+            >"$sc_tmp/run.out" 2>"$sc_tmp/run.err" || sc_rc=$?
+    fi
 
     sc_fail=0
     sc_why=

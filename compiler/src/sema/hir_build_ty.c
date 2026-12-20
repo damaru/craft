@@ -46,6 +46,35 @@ static HirTy *hir_type_arg(Sema *s, HirScope *sc, const Node *n) {
     return t;
 }
 
+/* A compile-time-only refinement category (`type`, `expr`, `ident`, ...).
+   std/meta declares functions with some of these names (notably `ident`) in
+   the same unit that uses the prelude type as a field/parameter annotation;
+   the shared namespace resolves those to the function, but in type position
+   the prelude refinement type is the intended meaning. */
+static bool is_ct_refinement_def(const HirDef *d) {
+    return d && (d->flags & DF_COMPTIME_ONLY) &&
+           (d->kind == DK_STRUCT || d->kind == DK_UNION ||
+            d->kind == DK_ENUM || d->kind == DK_ALIAS);
+}
+
+static bool is_type_def(const HirDef *d) {
+    if (!d)
+        return false;
+    switch (d->kind) {
+    case DK_PRIM:
+    case DK_CTOR:
+    case DK_STRUCT:
+    case DK_UNION:
+    case DK_ENUM:
+    case DK_ALIAS:
+    case DK_FOREIGN_TYPE:
+    case DK_TPARAM:
+        return true;
+    default:
+        return false;
+    }
+}
+
 HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
     HirTy *t;
     Pos pos;
@@ -69,6 +98,13 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         if (resolve_path(s, sc, UINT32_MAX, n, &rp) != 0)
             return mk(s, HT_ERR, pos);
         d = rp.def;
+        if (d && !is_type_def(d) && n->list.n <= 1) {
+            Sym first = n->list.n ? n->list.v[0]->name : n->name;
+            HirDef *pre = first ? prelude_prim(s, first) : NULL;
+
+            if (is_ct_refinement_def(pre))
+                d = pre;
+        }
         if (d && d->kind == DK_STRUCT && d->as.agg.gen.params.n) {
             t = mk(s, HT_NAME, pos);
             t->def = d;

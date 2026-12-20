@@ -1,6 +1,6 @@
 #!/bin/sh
-# Verify all compiler/std/*.sc modules with `safec check` and validate
-# v2 early-draft + REVISIT-M7-RULES header conventions.
+# Verify all compiler/std/*.sc modules with `safec check` (direct check on
+# each unit) and validate the early-draft + REVISIT-M7-RULES headers.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -9,8 +9,7 @@ STD_DIR="$ROOT/compiler/std"
 
 # V1 modules that predate std-prototype-v2 (exempt from EARLY DRAFT check)
 V1_MODS=" error.sc encoding.sc meta.sc target.sc "
-# Compiler-provided units must be checked via `include(std/...)` so m->provided=true
-PROVIDED_MODS=" meta.sc target.sc setjmp.sc "
+
 
 MODS="
 error.sc
@@ -49,13 +48,14 @@ log.sc
 test.sc
 dyn.sc
 json.sc
+poll.sc
+proof.sc
 "
 
 checked=0
 failed=0
-tmp_imp="/tmp/safec_std_imp.$$.sc"
 tmp_out="/tmp/safec_std_out.$$"
-trap 'rm -f "$tmp_imp" "$tmp_out"' EXIT
+trap 'rm -f "$tmp_out"' EXIT
 
 for m in $MODS; do
     f="$STD_DIR/$m"
@@ -79,15 +79,7 @@ for m in $MODS; do
             ;;
     esac
 
-    case "$PROVIDED_MODS" in
-        *" $m "*)
-            printf 'use _u = include(std/%s);\npub fn _ok() -> void { }\n' "$m" > "$tmp_imp"
-            target="$tmp_imp"
-            ;;
-        *)
-            target="$f"
-            ;;
-    esac
+    target="$f"
 
     if ! "$SAFEC" check "$target" > "$tmp_out" 2>&1; then
         echo "FAIL [check]: $m" >&2

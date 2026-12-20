@@ -1,0 +1,256 @@
+# `compiler/std/` sweep — issues to fix (stdlib-v3)
+
+Date: 2026-12-20
+Scope: `compiler/std/*.sc` (38 units, 10,790 lines), `compiler/tests/stdlib/`,
+`compiler/tests/stdlib-check/`, and `compiler/docs/stdlib.md`.
+Method: `safec check` on every unit, `tests/run.sh stdlib`, API diff against
+`spec/lib/*.md`, and extern-vs-runtime symbol/signature comparison against
+`spec/bindings.md` and `runtime/include/*.h`.
+
+Runtime coverage today: only 10 script tests in `tests/stdlib/`, exercising 6
+modules (`error`, `encoding`, `meta`, `assert`, `rand`, `hash`). Every
+binding-backed module is `safec check`-only.
+
+---
+
+## P0 — currently broken
+
+### 1. `std/fmt.sc` fails `safec check`
+
+- `std/fmt.sc:332-333` — `E002: write of moved value self`.
+  `const res: Result(void, FmtErr) = v.format(self);` moves `self`, then
+  `self.cur_spec = saved;` uses it again. Fix the call/reborrow or the
+  borrow-checker handling of `^Formatter` passed to a requirement operation.
+
+### 2. `std/poll.sc` fails `safec check`
+
+- `std/poll.sc:21` — `E002: use of moved value fds`.
+  `sc_poll_wait(raw_ptr(fds), fds.len, ...)` moves `fds` in `raw_ptr` before
+  reading `fds.len`. Save `const n: usize = fds.len;` first.
+
+### 3. `std/poll.sc` is not implemented to its proposal
+
+- `sc_poll_wait` is declared only in `runtime/include/safec_poll.h`; there is
+  **no definition** anywhere in `runtime/` or `src/` → link failure for any
+  user that calls it.
+- `spec/proposals/concurrency-io-readiness-and-deadlines.md` specifies
+  `Poller`, `PollEvent`, `Interest`, `PollFd`, `Poller.new`, `register`,
+  `modify`, `deregister`, `wait -> Result(usize, IoErrOrCancelled)`,
+  `Option(u64)` timeout, and cancellation wake-up. Current `poll.sc` is a bare
+  `wait(^[]PollFd, timeout_ms: u64) -> i32` with no `Poller` and no cancellation.
+- The proposal says to add `spec/lib/poll.md` and a `spec/bindings.md` entry;
+  neither exists.
+- `poll.sc` has no `STATUS: EARLY DRAFT` / `REVISIT-M7-RULES` header, is absent
+  from `tests/stdlib-check/check_all.sh`, and is absent from
+  `compiler/docs/stdlib.md`.
+
+### 4. `std/meta.sc` fails direct `safec check`
+
+- `std/meta.sc:40-41` — `E308: 'ident' is not a type` for `Field.id` and
+  `Variant.id`. It only appears to pass because `check_all.sh` checks
+  `meta.sc` through `include(std/meta.sc)` (the compiler-provided path).
+  Either the compiler must accept these compile-time types here, or the check
+  script must stop masking the direct failure.
+
+---
+
+## P1 — binding ABI drift vs `spec/bindings.md` / `runtime/`
+
+Every binding-backed draft declares externs that do not match the implemented
+runtime headers. These pass `safec check` but will not link, or will call with
+the wrong ABI.
+
+| Module | Problem |
+|---|---|
+| `vec.sc`, `arena.sc`, `rc.sc` | `sc_rt_alloc`, `sc_rt_realloc`, `sc_rt_free` are declared nowhere in `runtime/` or `src/`. |
+| `io.sc` | `sc_stdio_read/write/flush` do not exist. `sc_fs_open/close/read/write` use old signatures (`c_int` fd, no `cancellable`/handle args) conflicting with `runtime/include/safec_os.h` (`sc_handle_t`, `int cancellable`, `size_t *got`). Missing `sc_stdio_lock/unlock`. |
+| `os.sc` | `sc_env_count`, `sc_env_entry`, `sc_env_unset` do not exist (runtime has `sc_env_each`, `sc_env_remove`). `sc_os_argv` prototype is wrong (runtime returns `const uint8_t *`). `sc_sig_watch/unwatch/take/wait` have mismatched pointer types/return conventions (`int *id` vs `ptr usize`, etc.). `sc_os_exit`, `sc_os_abort`, `sc_slice_from_raw_u8` do not exist. Verify `sc_os_cwd`'s `need` vs length-written semantics. |
+| `fs.sc` | `sc_fs_flush` (runtime `sc_fs_sync`), `sc_fs_canonicalize` (runtime `sc_fs_realpath`), `sc_fs_stat` layout (`sc_stat *out` vs four out params), `sc_fs_dir_*` (`sc_dir_t`/`sc_dirent` vs `ptr void`), and `sc_fs_open/close/read/write` signatures all differ; `sc_fs_read/write` lack `cancellable`. |
+| `net.sc` | `sc_net_tcp_*`, `sc_net_read/write`, `sc_net_udp_send_to/recv_from`, `sc_net_udp_bind` do not exist; runtime has `sc_net_listen/accept/connect/recv/send/udp_bind/recvfrom/sendto` with `sc_sockaddr`, `sc_handle_t`, timeout/cancellable arguments. `sc_net_close` return type differs (`void` vs `int`). |
+| `process.sc` | Old flat `sc_proc_spawn/wait/try_wait/kill` signatures vs runtime `sc_proc_spawn(const sc_proc_spec *, sc_child_t *, sc_handle_t pipes[3], uint32_t *pid)` and timeout/cancellable waits; `sc_proc_pipe_read/write/close` do not exist. |
+| `time.sc` | `sc_time_monotonic_ns`, `sc_time_wall_ns`, `sc_time_cpu_ns` do not exist; runtime exports `sc_time_mono(uint64_t *, uint32_t *)`, `sc_time_wall(int64_t *, uint32_t *, uint32_t *)` and local-offset support. |
+| `sync.sc` | `sc_mutex_try_lock` vs runtime `sc_mutex_trylock`; `sc_rwlock_unlock` vs `sc_rwlock_read_unlock`/`sc_rwlock_write_unlock`; `sc_chan_new` returns `ptr void` with `(elem_size, cap)` instead of `int` with an out pointer and `elem_align`; `sc_chan_*` signatures differ. |
+| `atomic.sc` | `sc_atomic_is_lock_free` does not exist (runtime has per-width `sc_atomicN_is_lock_free(void)`). All `Atomic(T)` operations hardcode `sc_atomic64_*` instead of 8/16/32/64 dispatch. `sc_atomic64_cas` returns `int` at runtime vs `bool`. |
+| `dyn.sc` | All `sc_dyn_list_*`, `sc_dyn_map_*`, `sc_dyn_str_*`, `sc_dyn_map_entry`, `sc_dyn_str_view`, `sc_slice_from_raw_u8` come from an old pointer-based API; `runtime/include/safec_dyn.h` uses `sc_dyn` by value and different functions. `sc_gc_alloc` is declared with 2 args but runtime has `void *sc_gc_alloc(size_t n)`. |
+| `str.sc` | `sc_slice_from_raw_u8` does not exist. |
+| `math.sc` | Used wrappers match `safec_math.h`; the module only wraps a subset of the binding surface (see P2). |
+
+---
+
+## P2 — spec surface gaps (draft modules are far from `spec/lib/*.md`)
+
+Public-API diff against `spec/lib/*.md`; these are missing or renamed public
+names, beyond the P1 binding blockers:
+
+- `log`: nearly all of the spec (`Logger`, `Record`, `Field`, `Filter`,
+  `WriterSink`, `format_text`, `format_json`, `kv_*`, `init`, `flush`,
+  `Level.name/parse`, `emit*`, `enabled`, `max_level`, `LogErr`).
+- `cli`: `Arg`, `ArgKind`, `FromArg`, `Cmd.add`, `usage`, `help_text`,
+  `version`, `subcommand`, `subcommand_optional`, `parse_args`.
+- `fs`: `list_dir`, `metadata`, `mkdir_all`, `remove_dir_all`, `symlink`,
+  `read_link`, `hard_link`, `set_permissions`, `try_exists`, `TempDir`,
+  `OpenOptions` methods, `File` methods (`close`, `len`, `sync_*`, `read_at`,
+  `write_at`, `try_clone`, ...).
+- `net`: address methods (`parse`, `to_string`, `is_loopback`, `segments`,
+  ...), `LOCALHOST_V4`/`LOCALHOST_V6`, `UNSPECIFIED_V4`, `NetErr`, `Shutdown`,
+  `ReadHalf`/`WriteHalf`, timeout and address methods on streams/sockets.
+- `path`: entire `Path`/`PathBuf`/`Component`/`Components` API is absent; only
+  free helpers exist.
+- `process`: `Child.id`, `kill_and_wait`, `terminate`, `wait_timeout`,
+  `wait_output`; `Command.args/env/env_clear/env_remove/output`; `has_shell`,
+  `shell`.
+- `time`: many `Duration` names (`new`, `from_ms`, `from_ns`, `as_ms`,
+  `checked_*`, `sat_*`, ...), `DateTime` methods (`validate`, `weekday`,
+  `day_of_year`, `write_rfc3339`, ...), `SystemTime` methods, `SystemTimeErr`,
+  `UNIX_EPOCH`, `ZERO`, `MAX`.
+- `json`: `ParseOpts`, `default_opts`, `parse_str`, `parse_with`,
+  `stringify_pretty`, `try_stringify`, `write_into`, `IntOverflow`.
+- `dyn`: `DynFn`, `DynIter`, `HostVtable`, `DynStr`, `DynTag`, `DynErrKind`,
+  `Dyn.from`, `at/call/has/keys/len/...`, arithmetic/equality helpers.
+- `str`: `split`, `split_once`, `lines`, `Lines`, `join`, ASCII helpers,
+  `Bytes`, `CString.from_string`, `String.from_bytes`, `String.from_utf8_lossy`,
+  `String.into_cstring`, `String.try_format`, `String.format`.
+- `map`: `Set(K)` and iterators (`MapIter`, `MapKeys`, `MapValues`,
+  `SetIter`, ...).
+- `math`: `FloatClass`, `classify`, `to_bits`/`from_bits`, `copysign`,
+  `fmin`/`fmax`/`fmod`/`fma`, `frexp`/`ldexp`/`modf`, `exp2`/`expm1`/`log1p`,
+  `sinh`/`cosh`/`tanh`/`asinh`/`acosh`/`atanh`, `powi`, `sin_cos`,
+  `to_radians`/`to_degrees`, `round_even`, `is_normal`, `is_sign_negative`,
+  `fclamp`.
+- `slice`: `chunks_mut`, `split_at_mut`, `par_chunks`.
+- `arena`: `alloc_slice`, `try_alloc_slice`.
+- `test`: `require*`, `fail`, `skip`, `check_at`, `check_eq_at`,
+  `expect_near`, `seed`.
+- `sync`: `Condvar.wait_while`, `MutexGuard.unlock`.
+- `errobj`: `here`, `ErrObj.new/code/cause/file/line/from_errno/from_error`.
+- `hash`: `SipHash13`, `SipHash24`, `Sha256.reset`, `ct_eq`, `hash_with`,
+  `log_of`.
+- `num`: `parse_int`, `parse_int_radix`, `sat_float_to_int`,
+  `try_float_to_int`.
+- `vec`: `VecIntoIter`.
+- `os`: `exe_path`, `home_dir`, `hostname`, `temp_dir`, `set_cwd`, `RawPrev`.
+- `io`: `flush_stdout`, `Lines`, `Printer`, `read_to_end`, `try_print`,
+  `try_println`.
+
+### Missing modules
+
+- `std/derive.sc` and `std/induct.sc` are specified in `spec/lib/` and the
+  catalogue (`spec/stdlib.md`) but do not exist. `compiler/docs/stdlib.md`
+  lists both as `blocked-M7`.
+- `spec/lib/poll.md` does not exist despite the adopted proposal requiring it.
+
+### Renamed/extra names
+
+Extra names exist (`Dyn.nil`, `Command.launch`, `log.err`,
+`rand.shuffle_slice`, plus implementation helpers such as `fmt_u32`, `vec_drop`,
+`CountWriter`, `ByteLog`, `NullSink`, `StderrSink`). The four spec-vs-language
+renames were aligned in `spec/lib/`, but `compiler/docs/stdlib.md` and
+`compiler/docs/stdlib-v2-compiler-bugs.md` still describe them as pending
+workarounds.
+
+---
+
+## P3 — tests, tooling, documentation
+
+- **Runtime coverage**: `sh compiler/tests/run.sh stdlib` is 10/10 but covers
+  only 6 modules. No runtime test exists for any binding-backed module.
+  `safec build` probes for `vec`, `time`, and `io` currently fail with
+  `E600-slice` lowering errors before linking.
+- **`compiler/tests/stdlib-check/check_all.sh`**:
+  - omits `poll.sc` and `proof.sc`;
+  - checks `meta`, `target`, `setjmp` through `include(...)`, masking the
+    direct-check `E308` failure in `meta.sc`;
+  - its `V1_MODS` exemption lets `encoding`, `error`, `meta`, `target` (and
+    `poll`, which is simply not listed) skip the `STATUS: EARLY DRAFT` /
+    `REVISIT-M7-RULES` header checks.
+- **`compiler/docs/stdlib.md` is stale**:
+  - says 38 modules / 36 green / 2 blocked, never mentions `poll` or `proof`;
+  - claims `fmt` is green while it fails `safec check`;
+  - still describes the CB-004 manual fat-pointer workaround for `fmt` and
+    lists `shuffle_slice`/`launch`/`err`/`nil` as pending CB workarounds;
+  - uses Tier 3 columns though `spec/stdlib.md` removed Tier 3.
+- **Ignored `.sci` artifacts**: generated `compiler/std/*.sci` files exist in
+  the working tree (`*.sci` is gitignored). `safec check` of the import-all
+  smoke test passes through `include` even while direct
+  `safec check compiler/std/fmt.sc` fails, so the two verification paths
+  disagree. Verify with fresh interfaces / `--force` rather than relying only
+  on the import smoke test.
+- **`ok_import_all.sc`** does not import `poll.sc` or `proof.sc`.
+
+---
+
+## Suggested fix order
+
+1. Fix the three check failures (`fmt.sc`, `poll.sc`, `meta.sc`/check script).
+2. Reconcile every extern declaration in
+   `std/{io,fs,os,process,net,time,sync,atomic,dyn,str,vec,arena,rc}.sc`
+   against `spec/bindings.md` and `runtime/include/*.h`; add the missing
+   runtime implementations (`sc_poll_wait`, allocation wrappers, etc.).
+3. Update `check_all.sh`, `ok_import_all.sc`, and `compiler/docs/stdlib.md`;
+   add per-module build/runtime tests as modules become lowerable.
+4. Fill the public API gaps module by module against `spec/lib/*.md`
+   (start with `log`, `cli`, `path`, `fs`, `net`, `time`, `json`); decide
+   whether `std/proof.sc` and `std/poll.sc` belong in the catalogue and
+   `spec/lib/`.
+
+---
+
+## Status after P0 pass (2026-12-20)
+
+### Fixed
+
+- **P0.1 `std/fmt.sc`** — `put_with` now passes `^(*self)` to `v.format`
+  (`compiler/std/fmt.sc:332`); direct `safec check` passes.
+- **P0.2/P0.3 `std/poll.sc`** — moved-slice read fixed by capturing `len`
+  before the pointer; `sc_poll_wait` implemented in
+  `compiler/runtime/safec_poll.c` and linked into native `libsafec.a` via
+  `compiler/mk/runtime.mk`; header conventions added; added to
+  `tests/stdlib-check/check_all.sh` and `ok_import_all.sc`.
+  The flat `wait` surface remains; the full `Poller`/`PollEvent`/`Interest`
+  cancellation API from the proposal is still a follow-up (the proposal's
+  `IoErrOrCancelled` type is also not specified in `spec/lib/`).
+- **P0.4 `std/meta.sc` direct check** — compiler type elaboration now lets a
+  prelude compile-time refinement type (`ident`, `expr`, ...) win over a
+  same-named non-type declaration in type position
+  (`compiler/src/sema/hir_build_ty.c`); direct `safec check std/meta.sc`
+  passes and `check_all.sh` checks every unit directly (no `include` wrapper).
+- **Zero-initialized locals** — found by the new `std/math` runtime test:
+  `var acc: [8]f64;` lowered to an uninitialized C array despite §6.1 Q29/Q52.
+  `compiler/src/lower/emit_stmt.c` now emits `= {0}` for declarations without
+  an initializer.
+- **Native math runtime** — `runtime/math/core/*.c` and
+  `runtime/math/exact/*.c` are now linked into native `libsafec.a`, so
+  `std/math` builds and runs.
+
+### Runtime tests added
+
+| Test | Module(s) |
+|---|---|
+| `ok_std_poll` | `std/poll` (timeout on ignored handle, readiness on stdin; harness gained `--stdin`) |
+| `ok_std_math` | `std/math` (exact ops, transcendentals, predicates, `sum`/`dot`) |
+| `ok_std_target` | `std/target` (constant ranges, `USIZE_BITS == PTR_BITS`, hosted stdio capability) |
+| `ok_std_proof` | `std/proof` (descriptor names, verdict tags) |
+| `ok_std_check_all` | runs direct `safec check` for all 38 `compiler/std/*.sc` |
+
+Existing runtime tests: `ok_std_error`, `ok_std_encoding_{hex,base64,percent,int}`,
+`ok_std_assert*`, `ok_std_meta*`, `ok_std_core_modules` (`rand` + `hash`),
+`ok_std_user_error`.
+
+### Still blocked on compiler lowering (runtime tests not yet possible)
+
+The remaining 29 modules fail `safec build` before execution because lowering
+still lacks generic item/method lowering and several SIR/HIR constructs:
+
+- `E600-slice` generic calls / unsupported constructs: `vec`, `str`, `map`,
+  `slice`, `cell`, `arena`, `rc`, `sync`, `hash`, `rand` (probe), `fmt`, `rw`,
+  `io`, `fs`, `os`, `path`, `net`, `process`, `cli`, `dyn`, `json`, `errobj`,
+  `log`, `test`, `time`, `num`, `utf8`.
+- `setjmp` builds but the imported intrinsic is emitted as a plain C call and
+  lacks `#include <setjmp.h>`.
+- `mem`/`arena` expose duplicate C method names (`sc_M4used`, `sc_M7message`)
+  because method mangling dropped the receiver type.
+
+These need compiler work (monomorphised generic lowering, SIR construct
+coverage, method C-name receiver qualification) before per-module runtime
+fixtures can pass; `check_all.sh` covers their compile-time surface in the
+meantime.

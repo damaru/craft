@@ -209,13 +209,21 @@ test-rt-os: $(RT_OS_BINS)
 
 LIBSC := $(B)/libsafec.a
 RT_NATIVE_SRC := runtime/safec_bounds.c runtime/safec_platform.c \
-                 runtime/safec_rt.c runtime/safec_str.c
-RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC))
-RT_NATIVE_CFLAGS := $(filter-out $(SAN),$(CFLAGS))
+                 runtime/safec_poll.c runtime/safec_rt.c runtime/safec_str.c
+RT_NATIVE_MATH_SRC := $(sort $(wildcard runtime/math/core/*.c) \
+                              $(wildcard runtime/math/exact/*.c))
+RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC)) \
+                 $(patsubst runtime/%.c,$(B)/rt-native-math/%.o,$(RT_NATIVE_MATH_SRC))
+RT_NATIVE_CFLAGS := $(filter-out $(SAN),$(CFLAGS)) -Iruntime/include
+RT_NATIVE_MATH_CFLAGS := $(RT_NATIVE_CFLAGS) -ffp-contract=off -fno-builtin
 
 $(B)/rt-native/%.o: runtime/%.c
 	@mkdir -p $(@D)
 	$(CC) $(RT_NATIVE_CFLAGS) -c $< -o $@
+
+$(B)/rt-native-math/%.o: runtime/%.c
+	@mkdir -p $(@D)
+	$(CC) $(RT_NATIVE_MATH_CFLAGS) -c $< -o $@
 
 $(LIBSC): $(RT_NATIVE_OBJ)
 	@mkdir -p $(@D)

@@ -1,4 +1,4 @@
-// Multi-module cross-import smoke test: imports all 36 passing stdlib modules
+// Multi-module cross-import smoke test: imports all 38 stdlib modules
 // together to verify there are no cross-module coherence (E506) or symbol-name
 // collisions.
 
@@ -38,6 +38,8 @@ use m_log     = include(std/log.sc);
 use m_test    = include(std/test.sc);
 use m_dyn     = include(std/dyn.sc);
 use m_json    = include(std/json.sc);
+use m_poll    = include(std/poll.sc);
+use m_proof   = include(std/proof.sc);
 
 pub fn smoke() -> u64 {
     const d: m_time.Duration = m_time.Duration.from_millis(10);
@@ -47,5 +49,7 @@ pub fn smoke() -> u64 {
     const _ = m_math.PI;
     const _ = ip.a;
     const _ = v.is_i64();
+    const _ = m_poll.POLL_IN;
+    const _ = m_proof.ring_name();
     return d.as_millis();
 }

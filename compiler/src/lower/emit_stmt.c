@@ -508,6 +508,11 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
             return false;
         }
     }
+    /* §6.1 Q29/Q52: a declaration without an initializer is zero-initialized.
+       The C declaration must carry the initializer too, or the local holds
+       garbage (and uninitialized array locals read indeterminate values). */
+    if (!init && !arr_copy)
+        cw_printf(w, CW_FUNCS, " = {0}");
     cw_printf(w, CW_FUNCS, ";\n");
     if ((lv_def_flags(d) & DF_MUTABLE) && cx->fn != NULL &&
         !block_reads(lv_fn_body(cx->fn), d, false)) {

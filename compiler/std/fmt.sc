@@ -329,7 +329,7 @@ pub fn Formatter(a: lifetime).put(T: type, self: ^Formatter(a), v: &T) -> Result
 pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec: FmtSpec) -> Result(void, FmtErr) where Format(T) {
     const saved: FmtSpec = self.cur_spec;
     self.cur_spec = spec;
-    const res: Result(void, FmtErr) = v.format(self);
+    const res: Result(void, FmtErr) = v.format(^(*self));
     self.cur_spec = saved;
     return res;
 }
