@@ -87,6 +87,9 @@ const Inst *mono_request(Mono *m, const struct HirDef *def_in, const Type *const
     def = genh_canon_def(def_in);
     if (!def)
         def = def_in;
+    /* Ensure imported generic method receiver types and signature facts are
+       available before the instance gets named/mangled. */
+    mono_prepare_def(m, def);
 
     /* The M4 instantiation table is authoritative when a GenCtx is present;
        its erased type arguments are the key M6 emits. */

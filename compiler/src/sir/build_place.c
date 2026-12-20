@@ -444,29 +444,6 @@ static bool is_index_place(const HirExpr *e) {
     return is_place_hir(e);
 }
 
-static bool req_satisfied(Bld *b, PreludeReq which, SirTy t, SirTy k,
-                          SirTy vcand, Pos at) {
-    CheckCx *cx = b ? b->cx : NULL;
-    GenCtx *g;
-    ReqId rid;
-    const Type *args[3];
-    Resolution res;
-
-    if (!cx || !cx->gen || !cx->tc)
-        return false;
-    g = cx->gen;
-    rid = req_known(g, which);
-    if (!rid)
-        return false;
-    args[0] = (const Type *)t;
-    args[1] = (const Type *)k;
-    args[2] = (const Type *)vcand;
-    if (!args[2])
-        args[2] = ty_var(cx->tc, VK_GENERAL, at, false);
-    res = req_resolve(g, gen_env(g), rid, args, 3, RM_QUERY);
-    return res.kind == RES_FOUND || res.kind == RES_ASSUMED ||
-           res.kind == RES_BUILTIN;
-}
 
 static HirTy *tyarg_node(Sema *s, SirTy t, Pos at) {
     HirTy *h = hty_new(s, HT_NAME, at);
@@ -536,26 +513,29 @@ static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,
     which = PR_INDEX;
     opname = "get";
     excl = false;
-    if (access == BA_EXCL) {
+    if (ek == STK_REF && b && b->tv && b->tv->arg) {
+        /* The index result is ref(_, V): sema selected IndexRef (for a
+           shared place or a rewritten `&x[k]`), so the requirement argument
+           is V, not the reference type. */
+        which = PR_INDEX_REF;
+        opname = "get_ref";
+        vt = b->tv->arg(b->tv->cx, e->ty, 0);
+    } else if (ek == STK_MUT && b && b->tv && b->tv->arg) {
         which = PR_INDEX_MUT;
         opname = "get_mut";
         excl = true;
-        vt = (b && b->tv && b->tv->arg && ek == STK_MUT) ? b->tv->arg(b->tv->cx, e->ty, 0) : e->ty;
+        vt = b->tv->arg(b->tv->cx, e->ty, 0);
+    } else if (access == BA_EXCL) {
+        which = PR_INDEX_MUT;
+        opname = "get_mut";
+        excl = true;
+        vt = e->ty;
     } else if (access == BA_SHARED) {
-        SirTy cand = (b && b->tv && b->tv->arg && ek == STK_REF)
-            ? b->tv->arg(b->tv->cx, e->ty, 0) : e->ty;
-
-        if (req_satisfied(b, PR_INDEX_REF, obj, kt, cand, at)) {
-            which = PR_INDEX_REF;
-            opname = "get_ref";
-            vt = cand;
-        } else {
-            /* §7.1 fallback: Index with a Copy element is copied into a temp
-             * and the read takes the place of the copy. */
-            which = PR_INDEX;
-            opname = "get";
-            vt = e->ty;
-        }
+        /* §7.1 fallback: Index with a Copy element is copied into a temp
+           and the read takes the place of the copy. */
+        which = PR_INDEX;
+        opname = "get";
+        vt = e->ty;
     } else {
         which = PR_INDEX;
         opname = "get";

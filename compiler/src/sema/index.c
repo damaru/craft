@@ -273,14 +273,17 @@ static const Region *base_region(Tc *tc, const Type *t) {
 
 /* Ask the satisfaction host for one of the four indexing requirements.  The
    element type V is a fresh variable the host may bind; without a full host
-   (the level-0 one answers NOMATCH) this reports no match. */
+   (the level-0 one answers NOMATCH) this reports no match.  out_k receives
+   the matched key type from the satisfaction tuple. */
 static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
-                      const Type **out_v) {
+                      const Type **out_v, const Type **out_k) {
     const Type *args[3];
     const Type *const *out = NULL;
     const void *sat = NULL;
     SatResult r;
 
+    if (out_k)
+        *out_k = NULL;
     if (!req || !tc->sat || !tc->sat->query)
         return false;
     args[0] = T;
@@ -290,7 +293,22 @@ static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
     if (r != SAT_MATCH)
         return false;
     *out_v = ty_prune(out && out[2] ? out[2] : args[2]);
+    if (out_k && out && out[1])
+        *out_k = ty_prune(out[1]);
     return true;
+}
+
+/* An unresolved integer literal key (a VK_INT variable, e.g. `v[1]`) is
+   accepted against the satisfaction's key type, which the host reports in
+   the matched tuple.  Commit the literal's type to the matched key type so
+   later HIR/SIR lowering constructs `Index(T, K, V)` with K = usize rather
+   than the defaulted literal type i32. */
+static void bind_index_key(HirExpr *e, const Type *key, const Type *matched) {
+    if (!e || !e->b || !key || key->kind != TY_VAR || !matched)
+        return;
+    matched = ty_prune(matched);
+    if (matched && matched->kind != TY_VAR && matched->kind != TY_ERR)
+        e->b->ty = matched;
 }
 
 static const Type *no_index(Tc *tc, HirExpr *e, const Type *T, const Type *key,
@@ -308,7 +326,7 @@ static const Type *no_index(Tc *tc, HirExpr *e, const Type *T, const Type *key,
 static const Type *user_index(Tc *tc, HirExpr *e, const Type *base,
                               const Type *key, PlaceCx cx,
                               bool assign_target) {
-    const Type *T = ty_prune(base), *V = NULL;
+    const Type *T = ty_prune(base), *V = NULL, *mk = NULL;
     const Region *rg = base_region(tc, base);
     bool ro = false;
 
@@ -328,29 +346,41 @@ static const Type *user_index(Tc *tc, HirExpr *e, const Type *base,
     }
 
     if (assign_target) {
-        if (sat_index(tc, tc->wk ? tc->wk->req_index_set : NULL, T, key, &V))
+        if (sat_index(tc, tc->wk ? tc->wk->req_index_set : NULL, T, key, &V, &mk)) {
+            bind_index_key(e, key, mk);
             return e->ty = V;
-        if (sat_index(tc, tc->wk ? tc->wk->req_index_mut : NULL, T, key, &V))
+        }
+        if (sat_index(tc, tc->wk ? tc->wk->req_index_mut : NULL, T, key, &V, &mk)) {
+            bind_index_key(e, key, mk);
             return e->ty = V;
+        }
         return no_index(tc, e, T, key, "IndexSet");
     }
     if (cx == CX_EXCL) {
-        if (sat_index(tc, tc->wk ? tc->wk->req_index_mut : NULL, T, key, &V))
+        if (sat_index(tc, tc->wk ? tc->wk->req_index_mut : NULL, T, key, &V, &mk)) {
+            bind_index_key(e, key, mk);
             return e->ty = ty_mut(tc->tctx, rg, V);
+        }
         return no_index(tc, e, T, key, "IndexMut");
     }
     if (cx == CX_SHARED) {
-        if (sat_index(tc, tc->wk ? tc->wk->req_index_ref : NULL, T, key, &V))
+        if (sat_index(tc, tc->wk ? tc->wk->req_index_ref : NULL, T, key, &V, &mk)) {
+            bind_index_key(e, key, mk);
             return e->ty = ty_ref(tc->tctx, rg, V);
+        }
         /* Reads may fall back to Index when the element is Copy; a write
            never does, and assign_target returned above. */
-        if (sat_index(tc, tc->wk ? tc->wk->req_index : NULL, T, key, &V) &&
-            V && ty_is_copy(tc->tctx, V))
+        if (sat_index(tc, tc->wk ? tc->wk->req_index : NULL, T, key, &V, &mk) &&
+            V && ty_is_copy(tc->tctx, V)) {
+            bind_index_key(e, key, mk);
             return e->ty = V;
+        }
         return no_index(tc, e, T, key, "IndexRef");
     }
-    if (sat_index(tc, tc->wk ? tc->wk->req_index : NULL, T, key, &V))
+    if (sat_index(tc, tc->wk ? tc->wk->req_index : NULL, T, key, &V, &mk)) {
+        bind_index_key(e, key, mk);
         return e->ty = V;
+    }
     return no_index(tc, e, T, key, "Index");
 }
 

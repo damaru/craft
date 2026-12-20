@@ -24,6 +24,7 @@ const Inst *mono_next(Mono *m);
 const Type *mono_subst_ty(const Mono *m, const Type *t);      /* mono_ty with const Mono* */
 const char *mono_inst_name(Mono *m, const Inst *in);          /* cached C name of an instance */
 SirBody *mono_body(Mono *m, const Inst *in);                  /* SIR body, imported @inline bodies rebuilt */
+void mono_prepare_def(Mono *m, const struct HirDef *def);     /* attach/check imported generic body before naming */
 const Inst *mono_current(const Mono *m);                      /* instance currently being emitted */
 void mono_set_current(Mono *m, const Inst *in);
 void mono_set_tyctx(Mono *m, TyCtx *tc);                      /* test/session seam */

@@ -11,6 +11,16 @@ fn main() -> i32 {
     v.push(30);
     unsafe { io.printf("len3=%zu\n", v.len()); }
     unsafe { io.printf("get=%d,%d,%d\n", v.get(0), v.get(1), v.get(2)); }
+    // Index operator (literal and usize variable keys) through Vec's
+    // satisfy Index(Vec(T), usize, T) implementation.
+    const x0: i32 = v[0];
+    const x2: i32 = v[2];
+    var ik: usize = 1;
+    const xk: i32 = v[ik];
+    unsafe { io.printf("idx=%d,%d,%d\n", x0, xk, x2); }
+    v[1] = 25;
+    const r1: &i32 = &v[1];
+    unsafe { io.printf("setidx=%d ref=%d\n", v[1], *r1); }
     v.set(1, 99);
     unsafe { io.printf("set=%d\n", v.get(1)); }
     match v.pop() {

@@ -533,3 +533,38 @@ underlying lowering/linkage issues are fixed.
   fixed.  Issue doc and tests should avoid relying on the legacy path.
 - **Issue-list/status documents:** `compiler/docs/stdlib.md` is still stale;
   `spec/lib/derive.md`/`induct.md` modules remain absent (blocked-M7).
+
+---
+
+## Vec index operator (`v[i]`) fix (2026-12-20)
+
+The remaining `examples/repros/r04_index_access` failure (`v[i]` breaks the
+program while other Vec methods work) had two root causes:
+
+- **Receiver component missing from the first naming of a requirement-bound
+  method.**  `Index.get` dispatches to Vec's satisfaction-bound `Vec.get`, but
+  that imported method's `self_ty` (receiver type `Vec`) is attached only when
+  its generic body is first checked.  `mono_reqcall` named the instance before
+  that check, producing `...scM3get...` while body emission later produced
+  `...scT3VecM3get...`.  `mono_request` now calls `mono_prepare_def` (split out
+  of `mono_body`) to attach/typecheck an imported generic body before any
+  instance name is computed.
+- **Unresolved literal index key stayed `i32`.**  `v[1]` passes sema through
+  the satisfaction query (the host matches the key against `usize`), but the
+  literal's integer variable was not committed to the matched key type, so SIR
+  built `Index(Vec(i32), i32, i32)` instead of `(Vec(i32), usize, i32)`.
+  `sema/index.c` now captures the matched key type from the satisfaction tuple
+  and binds unresolved key variables to it.  Shared/`&v[i]` lowering in
+  `sir/build_place.c` also selects `IndexRef`/`IndexMut` from the result type
+  (`ref`/`mut`) rather than re-querying the imported satisfaction.
+
+Verification:
+
+- `examples/repros/r04_index_access/main.sc` builds and exits `20` (reads
+  `v[1] == 20`); value, assignment (`v[1] = 25`) and shared read (`&v[1]`) all
+  build and run.
+- `ok_std_vec` now exercises literal and `usize` variable index reads, index
+  assignment, and shared-place read through `&v[1]`, with exact output:
+  `idx=10,20,30`, `setidx=25 ref=25`.
+- `make -C compiler`, `hdrcheck`, `check_all` 38/38, `stdlib` 32/32,
+  `emit` 41/41, and `generics` 107/107 pass.

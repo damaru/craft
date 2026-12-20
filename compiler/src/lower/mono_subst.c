@@ -36,10 +36,44 @@ const Type *mono_ty(const Mono *m, const Type *t) {
     return mono_subst_ty(m, t);
 }
 
+/* Attach and typecheck an imported/canonical generic body before the
+   definition is used for instance naming or SIR body building.  An imported
+   method's receiver type (self_ty) is populated only by this check; naming
+   an instance before it would omit the receiver component from the C symbol
+   while later body emission includes it. */
+void mono_prepare_def(Mono *m, const HirDef *def) {
+    HirBlock *body;
+    GenCtx *g;
+
+    if (!m || !def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return;
+    /* A generic imported from an interface carries its body only after the
+       @inline reader attaches it to the stub. */
+    body = def->as.fn.body;
+    if (!body && m->chk && m->chk->sema && def->unit && def->unit->mod) {
+        body = iface_inline_body(m->chk->sema, def->unit->mod, def->name);
+        if (body) {
+            HirDef *mut = (HirDef *)def;
+
+            mut->as.fn.body = body;
+        }
+    }
+    if (!body || !m->chk || !m->chk->s)
+        return;
+    /* An imported unit's generic body is checked in its own unit, not in the
+       Sema lowering this unit; its HIR arrives fresh and untyped.  Type it on
+       first instantiation so naming and sir_build_body see the checked tree. */
+    if (def->state != DS_BODY_DONE && def->state != DS_BODY_RESOLVING &&
+        def->state != DS_VALUE_DONE && def->state != DS_ERROR) {
+        g = m->gen ? m->gen : (m->chk ? m->chk->gen : NULL);
+        if (g)
+            (void)gen_check_body(g, genh_decl(def));
+    }
+}
+
 SirBody *mono_body(Mono *m, const Inst *in) {
     MonoEnt *e;
     const HirDef *def;
-    HirBlock *body;
 
     if (!m || !in)
         return NULL;
@@ -62,31 +96,10 @@ SirBody *mono_body(Mono *m, const Inst *in) {
         e->body_state = 3;
         return NULL;
     }
-    /* A generic imported from an interface carries its body only after the
-       @inline reader attaches it to the stub. */
-    body = def->as.fn.body;
-    if (!body && m->chk && m->chk->sema && def->unit && def->unit->mod) {
-        body = iface_inline_body(m->chk->sema, def->unit->mod, def->name);
-        if (body) {
-            HirDef *mut = (HirDef *)def;
-
-            mut->as.fn.body = body;
-        }
-    }
+    mono_prepare_def(m, def);
     if (!m->chk || !m->chk->s) {
         e->body_state = 3;
         return NULL;
-    }
-    /* An imported unit's generic body is checked in its own unit, not in the
-       Sema lowering this unit; its HIR arrives fresh and untyped.  Type it on
-       first instantiation so sir_build_body sees the checked tree. */
-    if (body && def->state != DS_BODY_DONE &&
-        def->state != DS_BODY_RESOLVING && def->state != DS_VALUE_DONE &&
-        def->state != DS_ERROR) {
-        GenCtx *g = m->gen ? m->gen : (m->chk ? m->chk->gen : NULL);
-
-        if (g)
-            (void)gen_check_body(g, genh_decl(def));
     }
     e->body = sir_build_body(m->chk, def);
     e->body_state = e->body ? 2 : 3;
