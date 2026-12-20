@@ -107,7 +107,7 @@ fn read_local decl=22093 at=9:875 entry=B0 locals=7 args=0 blocks=3 points=22 fl
     P4: storage-live _3 @9:957#22113
     P5: storage-live _4 @9:957#22112
     P6: assign _4 = ref shared _1 loan=l0 @9:957#22112
-    P7: call fn decl=288 targs=(Box, i32, ref(_, i32)) args=(copy _4, const 0) dest=_3 target=B1 activate=() @9:957#22113
+    P7: call fn decl=318 targs=(Box, i32, i32) args=(copy _4, const 0) dest=_3 target=B1 activate=() @9:957#22113
   block B1 first=P8
     P8: assign _2 = use copy _3 @9:957#22113
     P9: storage-dead _4 @9:957#22112

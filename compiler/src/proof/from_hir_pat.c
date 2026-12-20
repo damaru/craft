@@ -28,7 +28,7 @@ CId tr_pat(ProofCx *pcx, const HirPat *p, TrEnv *env) {
     }
 
     case HP_VARIANT: {
-        CId stack_k[16];
+        CId stack_k[16] = { 0 };
         CId *kids = p->n > 16 ? (CId *)xmalloc(p->n * sizeof *kids) : stack_k;
         uint64_t disc = 0;
         Sym vnm = 0;
@@ -47,7 +47,7 @@ CId tr_pat(ProofCx *pcx, const HirPat *p, TrEnv *env) {
     }
 
     case HP_TUPLE: {
-        CId stack_k[16];
+        CId stack_k[16] = { 0 };
         CId *kids = p->n > 16 ? (CId *)xmalloc(p->n * sizeof *kids) : stack_k;
         CId res;
         for (i = 0; i < p->n; i++)
