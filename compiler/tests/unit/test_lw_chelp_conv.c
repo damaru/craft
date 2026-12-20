@@ -174,17 +174,43 @@ static void test_shift(void) {
     ur = chelp_shift(w, IK_U8, IK_U8, false);
     ssl = chelp_shift(w, IK_I8, IK_I8, true);
     ssr = chelp_shift(w, IK_I8, IK_I8, false);
-    CHECK(sl && sr && ul && ur && ssl && ssr);
-    if (!(sl && sr && ul && ur && ssl && ssr)) {
-        arena_free(a);
-        return;
-    }
-    src = render(w);
+    {
+        const char *s16l = chelp_shift(w, IK_I16, IK_U16, true);
+        const char *s16r = chelp_shift(w, IK_I16, IK_U16, false);
+        const char *u16l = chelp_shift(w, IK_U16, IK_U16, true);
+        const char *s32l = chelp_shift(w, IK_I32, IK_U32, true);
+        const char *s32r = chelp_shift(w, IK_I32, IK_U32, false);
+        const char *u32r = chelp_shift(w, IK_U32, IK_U32, false);
+        const char *s64l = chelp_shift(w, IK_I64, IK_U64, true);
+        const char *s64r = chelp_shift(w, IK_I64, IK_U64, false);
+        const char *u64l = chelp_shift(w, IK_U64, IK_U64, true);
+        const char *u64r = chelp_shift(w, IK_U64, IK_U64, false);
+        CHECK(s16l && s16r && u16l && s32l && s32r && u32r && s64l && s64r && u64l && u64r);
+        if (!(sl && sr && ul && ur && ssl && ssr
+              && s16l && s16r && u16l && s32l && s32r && u32r
+              && s64l && s64r && u64l && u64r)) {
+            arena_free(a);
+            return;
+        }
+        src = render(w);
 
-    cct_puts(&b, "#include <safec_trap.h>\n");
-    cct_puts(&b, src);
-    cct_puts(&b, prelude_c);
-    cct_puts(&b, "int main(void)\n{\n");
+        cct_puts(&b, "#include <safec_trap.h>\n");
+        cct_puts(&b, src);
+        cct_puts(&b, prelude_c);
+        cct_puts(&b, "int main(void)\n{\n");
+        add(&b,
+            "    TU_CALL(%s((int16_t)-1, (uint16_t)15, \"t\", 1u, 1u), (int16_t)INT16_MIN);\n"
+            "    TU_CALL(%s((int16_t)-16, (uint16_t)2, \"t\", 1u, 1u), (int16_t)-4);\n"
+            "    TU_TRAP(SC_TRAP_SHIFT, %s((uint16_t)1, (uint16_t)16, \"t\", 1u, 1u));\n"
+            "    TU_CALL(%s((int32_t)1, (uint32_t)31, \"t\", 1u, 1u), INT32_MIN);\n"
+            "    TU_CALL(%s((int32_t)-8, (uint32_t)2, \"t\", 1u, 1u), (int32_t)-2);\n"
+            "    TU_TRAP(SC_TRAP_SHIFT, %s((uint32_t)1, (uint32_t)32, \"t\", 1u, 1u));\n"
+            "    TU_CALL(%s((int64_t)1, (uint64_t)63, \"t\", 1u, 1u), INT64_MIN);\n"
+            "    TU_CALL(%s((int64_t)-64, (uint64_t)3, \"t\", 1u, 1u), (int64_t)-8);\n"
+            "    TU_CALL(%s((uint64_t)1, (uint64_t)63, \"t\", 1u, 1u), UINT64_C(1) << 63);\n"
+            "    TU_TRAP(SC_TRAP_SHIFT, %s((uint64_t)1, (uint64_t)64, \"t\", 1u, 1u));\n",
+            s16l, s16r, u16l, s32l, s32r, u32r, s64l, s64r, u64l, u64r);
+    }
     add(&b, "    { volatile int v, n;\n"
             "      for (v = -128; v <= 127; v++)\n"
             "        for (n = 0; n < 8; n++) {\n"

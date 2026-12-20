@@ -54,10 +54,29 @@ int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
 static void record_declared_ty(HirPat *p, HirTy *ty) {
     if (!p || !ty)
         return;
-    if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
-        p->def->as.local.ty = ty;
-    for (uint32_t i = 0; i < p->n; i++)
-        record_declared_ty(p->kids[i], ty);
+    if (p->kind == HP_BIND) {
+        if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
+            p->def->as.local.ty = ty;
+        return;
+    }
+    if (p->kind == HP_TUPLE && ty->kind == HT_TUPLE) {
+        for (uint32_t i = 0; i < p->n && i < ty->args.n; i++)
+            record_declared_ty(p->kids[i], ty->args.v[i]);
+        return;
+    }
+    if (p->kind == HP_STRUCT && ty->kind == HT_NAME && ty->def
+        && ty->def->kind == DK_STRUCT && p->fnames) {
+        for (uint32_t i = 0; i < p->n; i++) {
+            for (uint32_t f = 0; f < ty->def->as.agg.fields.n; f++) {
+                HirDef *fd = ty->def->as.agg.fields.v[f];
+
+                if (fd && fd->name == p->fnames[i]) {
+                    record_declared_ty(p->kids[i], fd->as.field.ty);
+                    break;
+                }
+            }
+        }
+    }
 }
 
 /* Bind the loop variable of a `for` to V.  `for i in e` has no pattern: the

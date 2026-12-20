@@ -34,6 +34,25 @@ static void stmts_push(HirStmts *out, uint32_t *cap, HirStmt *st) {
     out->v[out->n++] = st;
 }
 
+static bool when_cond_uses_param(const HirScope *sc, const Node *n) {
+    if (!n)
+        return false;
+    if (n->kind == NK_IDENT) {
+        HirDef *d = scope_lookup(sc, n->name, 0, UINT32_MAX);
+
+        return d && (d->kind == DK_PARAM || d->kind == DK_LOCAL);
+    }
+    if (n->kind == NK_PATH && n->list.n == 1 && n->list.v[0])
+        return when_cond_uses_param(sc, n->list.v[0]);
+    if (when_cond_uses_param(sc, n->a) || when_cond_uses_param(sc, n->b)
+        || when_cond_uses_param(sc, n->c))
+        return true;
+    for (uint32_t i = 0; i < n->list.n; i++)
+        if (when_cond_uses_param(sc, n->list.v[i]))
+            return true;
+    return false;
+}
+
 HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
     HirBlock *b;
     HirScope *inner = scope_new(s, sc, 3);
@@ -49,7 +68,8 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
         for (uint32_t i = 0; i < n->list.n; i++) {
             HirStmt *st;
 
-            if (n->list.v[i] && n->list.v[i]->kind == NK_WHEN) {
+            if (n->list.v[i] && n->list.v[i]->kind == NK_WHEN
+                && !(ct_expand_ctfn_active() && when_cond_uses_param(inner, n->list.v[i]->a))) {
                 const Node *seq = ct_when_branch(s, sc->unit, inner, UINT32_MAX, n->list.v[i]);
 
                 if (seq && seq->kind == NK_BLOCK)
@@ -91,14 +111,31 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
  * keeps no `as.local.ty` (st->ty is NULL): its type is not known until
  * inference, so `type_of` still reports the checker's E399. */
 static void record_local_ty(HirPat *p, HirTy *ty) {
-    /* Only a simple binder: for a destructuring pattern `st->ty` is the
-       type of the whole pattern, not of each field binder it introduces,
-       so recording it on those would give `type_of(field)` the tuple type.
-       A destructured binder keeps E399 until the typer has its field type. */
-    if (!p || !ty || p->kind != HP_BIND)
+    if (!p || !ty)
         return;
-    if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
-        p->def->as.local.ty = ty;
+    if (p->kind == HP_BIND) {
+        if (p->def && p->def->kind == DK_LOCAL && !p->def->as.local.ty)
+            p->def->as.local.ty = ty;
+        return;
+    }
+    if (p->kind == HP_TUPLE && ty->kind == HT_TUPLE) {
+        for (uint32_t i = 0; i < p->n && i < ty->args.n; i++)
+            record_local_ty(p->kids[i], ty->args.v[i]);
+        return;
+    }
+    if (p->kind == HP_STRUCT && ty->kind == HT_NAME && ty->def
+        && ty->def->kind == DK_STRUCT && p->fnames) {
+        for (uint32_t i = 0; i < p->n; i++) {
+            for (uint32_t f = 0; f < ty->def->as.agg.fields.n; f++) {
+                HirDef *fd = ty->def->as.agg.fields.v[f];
+
+                if (fd && fd->name == p->fnames[i]) {
+                    record_local_ty(p->kids[i], fd->as.field.ty);
+                    break;
+                }
+            }
+        }
+    }
 }
 
 HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
@@ -286,6 +323,32 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->def = hir_item(s, sc, n);
         return st;
     case NK_WHEN:
+        if (ct_expand_ctfn_active()) {
+            st = mk(s, HS_IF, n);
+            st->e = hir_expr(s, sc, UINT32_MAX, n->a);
+            st->then = hir_block(s, sc, n->b);
+            if (!n->c) {
+                st->els = NULL;
+            } else if (n->c->kind == NK_BLOCK) {
+                st->els = hir_block(s, sc, n->c);
+            } else {
+                HirBlock *b = arena_alloc(s->arena, sizeof *b);
+                HirStmt *cs = hir_stmt(s, sc, n->c);
+
+                b->scope = scope_new(s, sc, 3);
+                b->pos = node_pos(n->c);
+                b->stmts.v = cs ? arena_alloc(s->arena, sizeof *b->stmts.v) : NULL;
+                if (cs) {
+                    b->stmts.v[0] = cs;
+                    b->stmts.n = 1;
+                } else {
+                    b->stmts.n = 0;
+                }
+                b->tail = NULL;
+                st->els = b;
+            }
+            return st;
+        }
         st = mk(s, HS_WHEN_CT, n);
         return st;
     default:
