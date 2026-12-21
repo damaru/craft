@@ -5,6 +5,7 @@
 #include "arena.h"
 #include "intern.h"
 #include "srcmap.h"
+#include "sema/tcfg.h"
 
 typedef enum PrimKind {
     P_I8, P_I16, P_I32, P_I64, P_U8, P_U16, P_U32, P_U64, P_ISIZE, P_USIZE,
@@ -179,7 +180,9 @@ bool ty_is_closure(const Type *t);       /* REF/MUT/OWN/GC whose pointee is TY_F
 
 unsigned prim_bits_min(PrimKind p);      /* C99 minimum width for usize/isize/c_* (Q83, §4.1) */
 bool prim_is_signed(PrimKind p);
-bool prim_fits(PrimKind p, bool neg, uint64_t mag);   /* literal range check, C99 minimum ranges */
+bool prim_fits(PrimKind p, bool neg, uint64_t mag);   /* C99 minimum literal range check */
+bool prim_fits_tcfg(PrimKind p, bool neg, uint64_t mag, const TargetCfg *cfg);
+/* literal range check against the target's width when a target is known */
 bool prim_by_name(const char *s, size_t n, PrimKind *out);
 const char *prim_name(PrimKind p);
 

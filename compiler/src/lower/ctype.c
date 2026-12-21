@@ -8,6 +8,8 @@
 #include "lower/cint.h"
 #include "lower/enum_c.h"
 #include "lower/mangle.h"
+#include "sema/hir.h"
+#include "sema/modules.h"
 #include "sema/tcfg.h"
 #include "sema/typer.h"
 
@@ -309,6 +311,36 @@ static char *tuple_base(Cw *w, const Type *t) {
 void emit_adt_instance(Cw *w, const Type *t, const char *tag);
 void emit_prelude_adt(Cw *w, const Type *t, const char *tag);
 
+/* Q74: a hand-written `extern "C" { type NAME; }` declares an opaque C
+   struct tag with no typedef.  It is emitted as `struct NAME;` and spelled
+   `struct NAME`; cinclude declarations (DF_CINCLUDE) keep their C typedef
+   name, and the compiler-provided C99 table (FILE) keeps the name its
+   header declares. */
+static bool hand_opaque(Cw *w, const Type *t) {
+    const HirDef *d = t ? (const HirDef *)t->decl : NULL;
+
+    if (!w || !d || d->kind != DK_FOREIGN_TYPE)
+        return false;
+    if (d->flags & DF_CINCLUDE)
+        return false;
+    if (d->unit && unit_is_compiler_provided(d->unit))
+        return false;
+    return true;
+}
+
+static char *opaque_name(Cw *w, const Type *t, const char *nm) {
+    if (hand_opaque(w, t)) {
+        char key[512];
+        char *spelled = s_fmt(w, "struct %s", nm);
+
+        snprintf(key, sizeof key, "cty:opaque:%s", nm);
+        if (cw_once_shared(w, key))
+            cw_printf(w, CW_TYPES_FWD, "struct %s;\n", nm);
+        return spelled;
+    }
+    return s_dup(w, nm);
+}
+
 static char *adt_name(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
     const TyHost *h;
@@ -328,7 +360,7 @@ static char *adt_name(Cw *w, const Type *t) {
     if (nm == NULL || nm[0] == 0)
         return NULL;
     if (h->flags && (h->flags(h->self, t->decl, NULL) & ADF_OPAQUE))
-        return s_dup(w, nm);       /* a foreign type keeps the C name; the header declares it */
+        return opaque_name(w, t, nm);   /* Q74: hand-written opaque is struct NAME */
     m = mg_new(cw_arena(w));
     if (cw_unit_path(w) != NULL)
         mg_unit_path(m, cw_unit_path(w));
@@ -1042,7 +1074,7 @@ static char *cty_adt_name(Cw *w, const Type *t) {
     if (!nm || !nm[0])
         return NULL;
     if (h->flags && (h->flags(h->self, t->decl, NULL) & ADF_OPAQUE))
-        return s_dup(w, nm);
+        return opaque_name(w, t, nm);
     if (cw_hir_units(w))
         path = name_unit_path_of((const struct HirDef *)t->decl, w);
     else

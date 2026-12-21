@@ -12,6 +12,7 @@
 
 #include "lower/emit_int.h"
 #include "lower/closure.h"
+#include "lower/enum_c.h"
 #include "lower/mono.h"
 
 #include <stdarg.h>
@@ -140,6 +141,48 @@ void emit_printf(Emit *e, const char *fmt, ...) {
     cw_printf(e->cw, CW_FUNCS, "%s%s\n", pad, buf);
 }
 
+/* Format one line of drop glue into the active section: CW_FUNCS in a
+   function body, or CW_DATA while a drop helper definition is being built
+   (definitions sit after the prototypes and before the function bodies). */
+static void drop_printf(Emit *e, const char *fmt, ...) {
+    va_list ap, ap2;
+    CwSec sec;
+    int n;
+    char *buf;
+    Arena *a;
+    size_t k, i;
+    char pad[64];
+
+    if (!e || !e->cw || !fmt)
+        return;
+    sec = e->drop_in_helper ? CW_DATA : CW_FUNCS;
+    va_start(ap, fmt);
+    va_copy(ap2, ap);
+    n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        va_end(ap2);
+        return;
+    }
+    a = e->a ? e->a : cw_arena(e->cw);
+    buf = a ? arena_alloc(a, (size_t)n + 1) : NULL;
+    if (!buf) {
+        va_end(ap2);
+        return;
+    }
+    vsnprintf(buf, (size_t)n + 1, fmt, ap2);
+    va_end(ap2);
+    if (e->org && sec == CW_FUNCS)
+        cw_line(e->cw, sec, lv_origin_pos(e->org));
+    k = e->indent ? (size_t)e->indent * 4u : 0u;
+    if (k >= sizeof pad)
+        k = sizeof pad - 1;
+    for (i = 0; i < k; i++)
+        pad[i] = ' ';
+    pad[k] = 0;
+    cw_printf(e->cw, sec, "%s%s\n", pad, buf);
+}
+
 /* Emit a call to the user Drop(T) satisfaction bound function for `ty` on
    the C place `place` (an address for the mutable receiver).  Returns true
    when a satisfaction was found and the call emitted. */
@@ -210,19 +253,265 @@ static bool emit_drop_sat(Emit *e, const Type *ty, const char *place) {
                 return false;
             (void)emit_import_proto(e, bound);
             sumry_note_call(e, cname);
-            cw_printf(e->cw, CW_FUNCS, "%s(&(%s));\n", cname, place);
+            drop_printf(e, "%s(&(%s));", cname, place);
             return true;
         }
     }
 }
 
-void emit_drop(Emit *e, Type *t, const char *place) {
+/* Host metadata for the active type context, used by the drop glue. */
+static const TyHost *drop_host(Emit *e) {
+    const TyCtx *tc = NULL;
+
+    if (!e)
+        return NULL;
+    tc = e->tctx ? e->tctx : (e->cw ? cw_tyctx(e->cw) : NULL);
+    return tc ? tyctx_host(tc) : NULL;
+}
+
+static const char *drop_sym(Emit *e, Sym s) {
+    const TyCtx *tc = e ? (e->tctx ? e->tctx : (e->cw ? cw_tyctx(e->cw) : NULL)) : NULL;
+
+    if (!s)
+        return "";
+    if (tc) {
+        const char *p = tyctx_sym_str(tc, s);
+
+        if (p && p[0])
+            return p;
+    }
+    return intern_str_any(s);
+}
+
+/* §10.3/Q75: does a value of this type need a drop (its own Drop or an
+   owned/deeply droppable part)?  Mirrors the sema predicate over the HIR
+   host so the glue emits nothing for a plain struct or scalar. */
+static bool drop_needs(Emit *e, const Type *t, unsigned depth) {
+    const TyHost *h;
+    uint32_t flags, i, n, nv;
+
+    t = t ? ty_prune(t) : NULL;
+    if (!t || depth > 64)
+        return false;
+    switch (t->kind) {
+    case TY_OWN:
+        return true;
+    case TY_DYN:
+        return (uint8_t)(t->aux & 3u) == (uint8_t)DYN_OWN;
+    case TY_PARAM:
+        return true;
+    case TY_ARRAY:
+        return drop_needs(e, t->elem, depth + 1);
+    case TY_TUPLE:
+        for (i = 0; i < t->n; i++)
+            if (drop_needs(e, t->kids[i], depth + 1))
+                return true;
+        return false;
+    case TY_ADT:
+        h = drop_host(e);
+        if (!h || !h->flags)
+            return false;
+        flags = h->flags(h->self, t->decl, NULL);
+        if (flags & ADF_HAS_DROP)
+            return true;
+        if (flags & (ADF_HELD | ADF_OPAQUE))
+            return false;
+        if (flags & ADF_ENUM) {
+            nv = h->nvariants ? h->nvariants(h->self, t->decl) : 0;
+            for (i = 0; i < nv; i++) {
+                n = h->variant_nfields ? h->variant_nfields(h->self, t, i) : 0;
+                for (uint32_t k = 0; k < n; k++) {
+                    const Type *ft = h->variant_field
+                        ? h->variant_field(h->self, t, i, k) : NULL;
+
+                    if (drop_needs(e, ft, depth + 1))
+                        return true;
+                }
+            }
+            return false;
+        }
+        if (!(flags & (ADF_STRUCT | ADF_UNION)) || !h->nfields || !h->field)
+            return false;
+        n = h->nfields(h->self, t);
+        for (i = 0; i < n; i++)
+            if (drop_needs(e, h->field(h->self, t, i), depth + 1))
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
+/* A numeric tag literal for a payload-enum variant, matching emit_variant.c
+   and the representation chosen by emit_payload_enum. */
+static const char *drop_tag_lit(Emit *e, const TyHost *h, const Type *ty,
+                                uint32_t v, uint32_t nv) {
+    uint64_t disc = v;
+    const Type *under;
+
+    if (h->variant_disc)
+        (void)h->variant_disc(h->self, ty->decl, v, &disc);
+    under = enum_underlying_ty(e->tctx ? e->tctx : cw_tyctx(e->cw), h, ty);
+    if (under) {
+        const char *lit = enum_disc_lit(e->cw, under, disc);
+
+        if (lit)
+            return lit;
+    }
+    return em_fmt(e, "((%s)%lluu)",
+                  nv <= 256 ? "uint8_t" : (nv <= 65536 ? "uint16_t" : "uint32_t"),
+                  (unsigned long long)disc);
+}
+
+static void drop_inner(Emit *e, Type *t, const char *place);
+
+/* The body of one ADT drop helper on place "(*sc_p)": own Drop first, then
+   fields in reverse declaration order (the active variant's payload for a
+   tagged union).  Recursive aggregate types call the helper again instead of
+   expanding forever. */
+static void drop_adt_body(Emit *e, const Type *ty, const char *place) {
+    const TyHost *h = drop_host(e);
+    uint32_t flags = (h && h->flags) ? h->flags(h->self, ty->decl, NULL) : 0;
+
+    (void)emit_drop_sat(e, ty, place);
+    if (h && (flags & ADF_STRUCT) && !(flags & ADF_HELD) &&
+        h->nfields && h->field && h->field_name) {
+        uint32_t n = h->nfields(h->self, ty), i;
+
+        for (i = n; i > 0; i--) {
+            const Type *ft = h->field(h->self, ty, i - 1);
+            const char *nm = drop_sym(e, h->field_name(h->self, ty->decl, i - 1));
+            const char *fn;
+
+            if (!ft || !nm || !nm[0] || !drop_needs(e, ft, 0))
+                continue;
+            fn = cname_escape(e->a ? e->a : cw_arena(e->cw), nm, NULL);
+            drop_inner(e, (Type *)ft, em_fmt(e, "(%s).%s", place, fn));
+        }
+    } else if (h && (flags & ADF_ENUM) && !(flags & ADF_HELD) &&
+               h->variant_nfields && h->variant_field && h->variant_name) {
+        uint32_t nv = h->nvariants ? h->nvariants(h->self, ty->decl) : 0;
+        bool first = true;
+        uint32_t v;
+
+        for (v = 0; v < nv; v++) {
+            uint32_t nf = h->variant_nfields(h->self, ty, v);
+            const char *vn, *lit;
+            bool vdrop = false;
+            uint32_t k;
+
+            for (k = 0; k < nf; k++) {
+                const Type *ft = h->variant_field(h->self, ty, v, k);
+
+                if (drop_needs(e, ft, 0))
+                    vdrop = true;
+            }
+            if (!vdrop)
+                continue;
+            vn = drop_sym(e, h->variant_name(h->self, ty->decl, v));
+            lit = drop_tag_lit(e, h, ty, v, nv);
+            if (!vn || !vn[0] || !lit)
+                continue;
+            {
+                const char *esc = cname_escape(e->a ? e->a : cw_arena(e->cw),
+                                               vn, NULL);
+
+                drop_printf(e, "%s ((%s).tag == %s) {", first ? "if" : "else if",
+                            place, lit);
+                for (k = nf; k > 0; k--) {
+                    const Type *ft = h->variant_field(h->self, ty, v, k - 1);
+                    char *pp;
+
+                    if (!drop_needs(e, ft, 0))
+                        continue;
+                    pp = nf == 1
+                        ? em_fmt(e, "(%s).payload.%s", place, esc)
+                        : em_fmt(e, "(%s).payload.%s.f%u", place, esc, k - 1);
+                    drop_inner(e, (Type *)ft, pp);
+                }
+                drop_printf(e, "}");
+                first = false;
+            }
+        }
+    }
+}
+
+typedef struct DropHelper {
+    Cw *cw;                      /* writer that owns prototype and definition */
+    const Type *ty;              /* monomorphised ADT type */
+    char *name;                  /* C helper name */
+    char *ctype;                 /* C spelling of the pointed-to type */
+    int state;                   /* 0 queued, 1 building, 2 done */
+    struct DropHelper *next;
+} DropHelper;
+
+/* Register (once per writer and type) a static helper taking a pointer to
+   the ADT value, and emit its prototype.  The definition is built when the
+   outermost emit_drop finishes, so a recursive field only names the call. */
+static const char *drop_helper(Emit *e, const Type *ty) {
+    const char *tag = em_type_name(e, ty);
+    char *name;
+    DropHelper *h;
+
+    if (!tag || !tag[0])
+        return NULL;
+    name = em_fmt(e, "sc_dropg_%s", tag);
+    for (h = e->drop_helpers; h; h = h->next)
+        if (h->cw == e->cw && strcmp(h->name, name) == 0)
+            return h->name;
+    h = arena_alloc(e->a ? e->a : cw_arena(e->cw), sizeof *h);
+    h->cw = e->cw;
+    h->ty = ty;
+    h->name = name;
+    h->ctype = em_fmt(e, "%s", tag);
+    h->state = 0;
+    h->next = e->drop_helpers;
+    e->drop_helpers = h;
+    cw_printf(e->cw, CW_PROTOS, "static void %s(%s *sc_p);\n",
+              h->name, h->ctype);
+    return h->name;
+}
+
+static void drop_build_helper(Emit *e, DropHelper *h) {
+    bool saved_helper = e->drop_in_helper;
+    unsigned saved_indent = e->indent;
+    const SirOrigin *saved_org = e->org;
+
+    h->state = 1;
+    e->drop_in_helper = true;
+    e->indent = 1;
+    e->org = NULL;
+    cw_printf(e->cw, CW_DATA, "static void %s(%s *sc_p)\n{\n",
+              h->name, h->ctype);
+    drop_adt_body(e, h->ty, "(*sc_p)");
+    cw_printf(e->cw, CW_DATA, "}\n");
+    h->state = 2;
+    e->drop_in_helper = saved_helper;
+    e->indent = saved_indent;
+    e->org = saved_org;
+}
+
+static void drop_drain(Emit *e) {
+    for (;;) {
+        DropHelper *h;
+
+        for (h = e->drop_helpers; h; h = h->next)
+            if (h->state == 0)
+                break;
+        if (!h)
+            break;
+        drop_build_helper(e, h);
+    }
+}
+
+static void drop_inner(Emit *e, Type *t, const char *place) {
     const Type *ty = t;
 
     if (!e || !e->cw || !t || !place || !place[0])
         return;
     if (e->mono)
         ty = mono_ty(e->mono, ty);
+    ty = ty ? ty_prune(ty) : NULL;
     if (ty) {
         switch (ty->kind) {
         case TY_PRIM:
@@ -238,38 +527,80 @@ void emit_drop(Emit *e, Type *t, const char *place) {
         }
     }
     if (ty && ty->kind == TY_OWN && ty->elem && ty->elem->kind == TY_FN) {
-        em_printf(e, "if ((%s).drop && (%s).env) { (%s).drop((%s).env); }",
-                  place, place, place, place);
+        drop_printf(e, "if ((%s).drop && (%s).env) { (%s).drop((%s).env); }",
+                    place, place, place, place);
         return;
     }
     if (ty && ty->kind == TY_DYN && (uint8_t)(ty->aux & 3u) == (uint8_t)DYN_OWN) {
-        em_printf(e,
-                  "if ((%s).vt && (%s).vt->drop) { (%s).vt->drop((%s).data); }",
-                  place, place, place, place);
+        drop_printf(e,
+                    "if ((%s).vt && (%s).vt->drop) { (%s).vt->drop((%s).data); }",
+                    place, place, place, place);
         return;
     }
     if (ty && ty->kind == TY_OWN && ty->elem) {
-        /* `own(T)` releases the pointee (its user Drop, if any) and then the
-           heap shell allocated by box/box_zeroed. */
+        /* `own(T)` releases the pointee (its user Drop, if any, and then its
+           fields), then the heap shell allocated by box/box_zeroed. */
         const Type *elem = ty->elem;
         char *pointee = em_fmt(e, "(*%s)", place);
 
         if (e->mono)
             elem = mono_ty(e->mono, elem);
-        if (elem && elem->kind == TY_ADT)
-            (void)emit_drop_sat(e, elem, pointee);
+        if (elem && drop_needs(e, elem, 0))
+            drop_inner(e, (Type *)elem, pointee);
         cw_include(e->cw, "stdlib.h", true);
-        em_printf(e, "free((void *)(%s));", place);
+        drop_printf(e, "free((void *)(%s));", place);
         return;
     }
-    /* Resolve user Drop(T) satisfaction (Q77 / §9.8) and call its bound
-       function with a mutable borrow of the place. */
-    if (ty && ty->kind == TY_ADT) {
-        if (emit_drop_sat(e, ty, place))
+    if (ty && ty->kind == TY_ARRAY && ty->elem && drop_needs(e, ty->elem, 0)) {
+        uint64_t n = (ty->len && ty->len->k == CONST_VAL) ? ty->len->val : 0;
+
+        if (n > 0) {
+            uint32_t id = e->ntmp++;
+
+            /* Arrays lower to a wrapper struct with member `a[N]` (§4.3). */
+            drop_printf(e, "{ uint64_t sc_di%u = %lluu;", id,
+                        (unsigned long long)n);
+            drop_printf(e, "while (sc_di%u > 0) { sc_di%u--;", id, id);
+            drop_inner(e, (Type *)ty->elem,
+                       em_fmt(e, "(%s).a[sc_di%u]", place, id));
+            drop_printf(e, "} }");
+            return;
+        }
+    }
+    if (ty && ty->kind == TY_TUPLE) {
+        bool any = false;
+        uint32_t i;
+
+        for (i = ty->n; i > 0; i--) {
+            const Type *ft = ty->kids ? ty->kids[i - 1] : NULL;
+
+            if (!drop_needs(e, ft, 0))
+                continue;
+            drop_inner(e, (Type *)ft, em_fmt(e, "(%s).f%u", place, i - 1));
+            any = true;
+        }
+        if (any)
             return;
     }
+    if (ty && ty->kind == TY_ADT) {
+        const char *hn;
+
+        if (!drop_needs(e, ty, 0))
+            goto fallback;
+        hn = drop_helper(e, ty);
+        if (!hn)
+            goto fallback;
+        drop_printf(e, "%s(&(%s));", hn, place);
+        return;
+    }
+fallback:
     /* The remaining drop glue bodies are supplied by M6c2's glue emitter. */
-    cw_printf(e->cw, CW_FUNCS, "(void)0; /* drop */\n");
+    drop_printf(e, "(void)0; /* drop */");
+}
+
+void emit_drop(Emit *e, Type *t, const char *place) {
+    drop_inner(e, t, place);
+    drop_drain(e);
 }
 
 /* ---- rvalue fallbacks ---- */

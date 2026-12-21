@@ -3,6 +3,7 @@
 
 #include "base/codes.h"
 #include "dyn_check.h"
+#include "sema/sema.h"
 #include "sema/traits.h"
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
@@ -53,7 +54,8 @@ static bool enum_discs_fit(Tc *tc, const Type *enum_ty, PrimKind pk) {
             continue;
         neg = (sgn || inferred) && (int64_t)bits < 0;
         mag = neg ? (uint64_t)0 - bits : bits;
-        if (!prim_fits(pk, neg, mag))
+        if (!prim_fits_tcfg(pk, neg, mag,
+                            tc->sema ? tc->sema->opts.tcfg : NULL))
             return false;
     }
     return true;
@@ -149,7 +151,8 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
            explicit wrapping conversions stay unchanged. */
         to = ty_elab(tc, e->tyarg, TYOF_LOCAL);
         if (to && to->kind == TY_PRIM && ty_is_int(to) &&
-            prim_fits((PrimKind)to->prim, lit_neg, lit_mag)) {
+            prim_fits_tcfg((PrimKind)to->prim, lit_neg, lit_mag,
+                           tc->sema ? tc->sema->opts.tcfg : NULL)) {
             Expect lit_ex = { to, CX_VALUE };
 
             from = check_expr(tc, e->a, &lit_ex);

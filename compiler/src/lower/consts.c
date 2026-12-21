@@ -116,7 +116,11 @@ static const char *bytes_static(Cw *w, const uint8_t *p, size_t n, bool nul) {
             sb_puts(&b, ", ");
         sb_printf(&b, "0x%02x", (unsigned)c);
     }
-    cw_printf(w, CW_DATA, "static const uint8_t %s[%zu] = { %s };\n",
+    /* The byte array precedes every declaration that references it.  The const
+       initialiser is written into CW_DATA while the const declaration itself
+       is open, so a helper emitted into CW_DATA would split that declaration;
+       CW_HELPERS is written before CW_DATA and keeps the helper intact. */
+    cw_printf(w, CW_HELPERS, "static const uint8_t %s[%zu] = { %s };\n",
               name, len ? len : 1, sb_str(&b)[0] ? sb_str(&b) : "0");
     sb_free(&b);
     out = arena_strndup(cw_arena(w), name, strlen(name));
@@ -409,7 +413,11 @@ static const char *cval_seq_init(Cw *w, const CtVal *v, const Type *ty, int dept
                 sb_free(&b);
                 return NULL;
             }
-            cw_printf(w, CW_DATA, "static const %s = { %s };\n", decl, n ? sb_str(&list) : "0");
+            /* Same lazy helper-array rule as bytes_static: emit into the
+               earlier section so it cannot split a declaration being
+               written to CW_DATA. */
+            cw_printf(w, CW_HELPERS, "static const %s = { %s };\n",
+                      decl, n ? sb_str(&list) : "0");
         }
         sb_free(&list);
         name = cty_name(w, elem);

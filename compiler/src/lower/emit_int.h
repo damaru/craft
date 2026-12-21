@@ -107,6 +107,8 @@ struct Emit {
     size_t nnotes, capnotes;
     unsigned indent;
     bool fn_volatile;            /* the function calls setjmp: locals volatile */
+    bool drop_in_helper;         /* writing a drop-glue helper body into CW_DATA */
+    void *drop_helpers;          /* emit_c.c lazy drop-glue helper list */
 
     /* names.c scratch for the current body */
     const void *name_body;

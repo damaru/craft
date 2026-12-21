@@ -2,6 +2,7 @@
 
 #include "base/codes.h"
 #include "ct/ct.h"
+#include "sema/sema.h"
 #include "syntax/ast.h"
 
 /* M3b B13: literal typing.  Integer and float literals become constrained
@@ -26,6 +27,7 @@ static bool float_lit_type(const Type *t) {
 static const Type *lit_int(Tc *tc, HirExpr *e, const Expect *ex, uint64_t mag, bool neg) {
     const Type *et = concrete(ex);
     const Type *t = NULL;
+    const TargetCfg *cfg = (tc && tc->sema) ? tc->sema->opts.tcfg : NULL;
 
     if (e->lit.u.i.overflow) {
         /* SY-H1: the lexer saturates such a literal to UINT64_MAX, so `mag`
@@ -43,7 +45,7 @@ static const Type *lit_int(Tc *tc, HirExpr *e, const Expect *ex, uint64_t mag, b
             t = infer_fresh(tc->infer, VK_INT, e->pos, false);
         } else {
             t = ty_prim(tc->tctx, P_I32);
-            if (!prim_fits(t->prim, neg, mag)) {
+            if (!prim_fits_tcfg(t->prim, neg, mag, cfg)) {
                 e->ty = ty_err(tc->tctx);
                 return tc_err(tc, e->pos, E_313,
                               "integer literal %s%llu is out of range for type 'i32'",
@@ -60,8 +62,10 @@ static const Type *lit_int(Tc *tc, HirExpr *e, const Expect *ex, uint64_t mag, b
         o.mag = mag;
         o.neg = neg;
         o.node = e;
+        o.cfg = cfg;
         infer_defer(tc->infer, &o);
-    } else if (t->kind == TY_PRIM && ty_is_int(t) && !prim_fits(t->prim, neg, mag)) {
+    } else if (t->kind == TY_PRIM && ty_is_int(t) &&
+               !prim_fits_tcfg(t->prim, neg, mag, cfg)) {
         char ts[64];
 
         ty_str_buf(tc->tctx, t, ts, sizeof ts);
