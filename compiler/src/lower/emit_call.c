@@ -209,6 +209,33 @@ static void append_args(Emit *e, const SirTerm *t, const HirDef *def,
     }
 }
 
+/* A projected place moved as a call argument leaves its old storage
+   logically uninitialised.  Clearing it after the by-value copy keeps a
+   later scope-end drop from releasing the moved owner a second time. */
+static void emit_moved_args_clear(Emit *e, const SirTerm *t) {
+    uint32_t i, n = lv_term_call_nargs(t);
+
+    for (i = 0; i < n; i++) {
+        const SirOperand *a = lv_term_call_arg(t, i);
+        const SirPlace *p;
+
+        if (!a || lv_operand_kind(a) != SO_MOVE)
+            continue;
+        p = lv_operand_place(a);
+        if (!p || !emitx_place_present(p) || lv_place_nproj(p) == 0)
+            continue;
+        {
+            const char *ex = emitx_place(e, p);
+
+            if (!ex || !ex[0])
+                continue;
+            cw_include(e->cw, "string.h", true);
+            cw_printf(e->cw, CW_FUNCS,
+                      "memset((void *)&(%s), 0, sizeof(%s));\n", ex, ex);
+        }
+    }
+}
+
 static void emit_call_result(Emit *e, const SirTerm *t, const char *expr) {
     const SirPlace *dst = lv_term_call_dest(t);
     const struct SirSig *sig = lv_call_sig(t);
@@ -249,6 +276,7 @@ static bool call_direct_common(Emit *e, const SirTerm *t, const char *name,
     }
     sb_free(&call);
     emit_call_result(e, t, text);
+    emit_moved_args_clear(e, t);
     if (note_foreign)
         sumry_note_foreign(e, name);
     else
@@ -459,6 +487,7 @@ bool emit_call_indirect(Emit *e, const SirTerm *t) {
         if (!text)
             return false;
         emit_call_result(e, t, text);
+        emit_moved_args_clear(e, t);
         return true;
     }
     if (ft && (ft->kind == TY_OWN || ft->kind == TY_GC) &&
@@ -480,6 +509,7 @@ bool emit_call_indirect(Emit *e, const SirTerm *t) {
     if (!text)
         return false;
     emit_call_result(e, t, text);
+    emit_moved_args_clear(e, t);
     return true;
 }
 
