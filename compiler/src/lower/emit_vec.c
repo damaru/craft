@@ -13,10 +13,14 @@
 /* c33: lane-wise SIR vector/mask operations (Q202, Requirement 43).  In
    portable mode both operands and results are the struct types of
    ctype_vec.c and the operation is an element loop.  In vector_size mode
-   arithmetic, bitwise and unary vector operations use native operators;
-   division/remainder and shifts stay in the checked per-lane form (their
-   trap semantics must match portable), and a comparison reads the native
-   comparison vector lane by lane to fill the byte-lane mask. */
+   float add/sub/mul/div, bitwise operations and float/integer unary
+   operations use native vector operators (float division has no trap
+   semantics); integer division/remainder and shifts stay in the checked
+   per-lane form (their trap semantics must match portable).  A comparison
+   emits one native vector comparison and converts its signed-lane result to
+   the portable byte mask with __builtin_convertvector where the lane count
+   allows a byte vector, else a simple extraction loop.  Every lane keeps its
+   own IEEE operation order; nothing reassociates. */
 
 static const Type *mono_t(Emit *e, const Type *t) {
     if (e && e->mono && t)
@@ -173,6 +177,48 @@ static const char *int_bin_expr(Emit *e, uint32_t op, IntKind ik, IntKind ck,
     return NULL;
 }
 
+/* The signed-byte vector used to extract a native comparison result into a
+   portable byte mask.  One typedef per lane count, shared like vec types. */
+static const char *mask_vec_type(Emit *e, uint32_t n) {
+    Cw *w = e->cw;
+    const char *name = fmt_a(e, "sc_vmask_%u", (unsigned)n);
+
+    if (!name || n < 2 || n > 64)
+        return NULL;
+    if (cw_once_shared(w, name))
+        cw_printf(w, CW_TYPES,
+                  "typedef signed char %s __attribute__((vector_size(%u)));\n",
+                  name, (unsigned)n);
+    return name;
+}
+
+static const char *cmp_vec_emit(Emit *e, const char *d, const char *l,
+                                const char *r, const char *opstr, uint32_t n) {
+    Cw *w = e->cw;
+    unsigned id = (unsigned)e->ntemp++;
+    const char *mv = mask_vec_type(e, n);
+    const char *vc, *vm;
+
+    if (!mv)
+        return NULL;
+    cw_include(w, "string.h", true);
+    cw_include(w, "stddef.h", true);
+    vc = fmt_a(e, "sc_vc%u", id);
+    vm = fmt_a(e, "sc_vm%u", id);
+    if (!vc || !vm)
+        return NULL;
+    cw_printf(w, CW_FUNCS,
+              "{\n    __typeof__(((%s) %s (%s))) %s = ((%s) %s (%s));\n",
+              l, opstr, r, vc, l, opstr, r);
+    cw_printf(w, CW_FUNCS,
+              "    %s %s = __builtin_convertvector(%s, %s);\n",
+              mv, vm, vc, mv);
+    cw_printf(w, CW_FUNCS,
+              "    memcpy(&(%s), &%s, %u);\n}\n",
+              d, vm, (unsigned)n);
+    return mv;
+}
+
 static bool emit_loop_vec(Emit *e, const SirPlace *dst, const SirRvalue *rv,
                           const Type *vty, uint32_t n, bool vec_mode,
                           bool is_cmp, const Type *res_ty) {
@@ -201,6 +247,14 @@ static bool emit_loop_vec(Emit *e, const SirPlace *dst, const SirRvalue *rv,
         if (vec_mode) {
             l = emitx_operand(e, a);
             r = emitx_operand(e, b);
+            if (n == 1) {
+                cw_printf(w, CW_FUNCS,
+                          "(%s).lane[0] = (uint8_t)(((%s) %s (%s)) ? 0xFF : 0);\n",
+                          d, l ? l : "0", opstr, r ? r : "0");
+                return true;
+            }
+            if (cmp_vec_emit(e, d, l ? l : "0", r ? r : "0", opstr, n))
+                return true;
         } else {
             l = lane_text(e, a, iv, vec_mode, false);
             r = lane_text(e, b, iv, vec_mode, false);
@@ -417,14 +471,22 @@ bool emit_vec_op(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     }
     if (!a || !b)
         return false;
-    if (vec_mode && (rv->sub == BIN_ADD || rv->sub == BIN_SUB ||
-                     rv->sub == BIN_MUL || rv->sub == BIN_BITAND ||
-                     rv->sub == BIN_BITXOR || rv->sub == BIN_BITOR)) {
+    if (vec_mode) {
         const Type *at = mono_t(e, lv_operand_ty(a));
         const Type *bt = mono_t(e, lv_operand_ty(b));
+        const Type *lane = rty->elem;
+        bool is_float = lane && lane->kind == TY_PRIM &&
+                        (lane->prim == P_F32 || lane->prim == P_F64);
+        bool native_arith = is_float &&
+                            (rv->sub == BIN_ADD || rv->sub == BIN_SUB ||
+                             rv->sub == BIN_MUL || rv->sub == BIN_DIV);
+        bool native_bits = rv->sub == BIN_BITAND ||
+                           rv->sub == BIN_BITXOR || rv->sub == BIN_BITOR;
         const char *opstr = bin_op_str(rv->sub);
 
-        if (at && bt && at->kind == TY_VEC && bt->kind == TY_VEC && opstr) {
+        if (native_bits || native_arith) {
+            if (!(at && bt && at->kind == TY_VEC && bt->kind == TY_VEC && opstr))
+                return false;
             const char *d = emitx_place(e, dst);
             const char *l = emitx_operand(e, a);
             const char *r = emitx_operand(e, b);

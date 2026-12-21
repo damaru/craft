@@ -95,6 +95,7 @@ int main(void) {
     CHECK_EQ_INT(arm.ptr_bits, 32);
     CHECK_EQ_INT(arm.usize_bits, 32);
     CHECK(!arm.hosted);
+    CHECK_EQ_INT(arm.simd, SIMD_PORTABLE);
     for (i = 0; i < sizeof aapcs / sizeof aapcs[0]; i++) {
         CHECK_EQ_INT(arm.prim[aapcs[i].idx].size, aapcs[i].size);
         CHECK_EQ_INT(arm.prim[aapcs[i].idx].align, aapcs[i].align);
@@ -114,6 +115,7 @@ int main(void) {
     CHECK_EQ_STR(a64.binding_path[3], "core-math");
     CHECK_EQ_INT(a64.prim[4].size, 8);    /* ptr */
     CHECK_EQ_INT(a64.prim[4].align, 8);
+    CHECK_EQ_INT(a64.simd, SIMD_VECTOR_SIZE);
     target_free(&a64);
 
     load_preset("linux-x86_64", &x64);
@@ -131,6 +133,7 @@ int main(void) {
     CHECK_EQ_INT(x64.prim[4].align, 8);
     CHECK_EQ_INT(x64.prim[15].size, 8);   /* c_long */
     CHECK_EQ_INT(x64.prim[3].size, 8);    /* i64 */
+    CHECK_EQ_INT(x64.simd, SIMD_VECTOR_SIZE);
     target_free(&x64);
 
     /* One bad line in the middle: the diagnostic must name the origin and

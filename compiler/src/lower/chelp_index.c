@@ -91,3 +91,42 @@ const char *chelp_index(Cw *w, IntKind idx) {
               c->is_signed ? "sc_val_s((int64_t)i)" : "sc_val_u((uint64_t)i)");
     return fn;
 }
+
+/* Checked vector slice range: one check covers all K lanes of a vector at
+   index i.  The comparison is written so the addition cannot overflow:
+   first i <= n, then n - i >= k.  A negative signed index is rejected by its
+   mathematical value before the unsigned range test, like chelp_index. */
+const char *chelp_vec_index(Cw *w, IntKind idx) {
+    const CInt *c = ci(w, idx);
+    const char *pn = ik_name(idx);
+    Mangler *m;
+    const char *fn;
+
+    if (!c || !pn)
+        return NULL;
+    m = mg_new(cw_arena(w));
+    mg_helper(m, "vecindex");
+    mg_gen_begin(m);
+    mg_arg_prim(m, pn);
+    mg_gen_end(m);
+    fn = mg_finish(m);
+    if (!cw_once(w, fn))
+        return fn;
+
+    cw_include(w, "safec_trap.h", true);
+    cw_printf(w, CW_HELPERS,
+              "static inline size_t %s(%s i, size_t n, size_t k, const char *file, unsigned line, unsigned col)\n"
+              "{\n",
+              fn, c->ctype);
+    if (c->is_signed)
+        cw_printf(w, CW_HELPERS,
+                  "    if (i < 0)\n"
+                  "        sc_trap_bounds(file, line, col, sc_val_s((int64_t)i), (uint64_t)n);\n");
+    cw_printf(w, CW_HELPERS,
+              "    if ((uint64_t)i > (uint64_t)n || (uint64_t)n - (uint64_t)i < (uint64_t)k)\n"
+              "        sc_trap_bounds(file, line, col, %s, (uint64_t)n);\n"
+              "    return (size_t)i;\n"
+              "}\n\n",
+              c->is_signed ? "sc_val_s((int64_t)i)" : "sc_val_u((uint64_t)i)");
+    return fn;
+}

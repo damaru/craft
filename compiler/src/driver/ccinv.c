@@ -151,6 +151,11 @@ static void add_common_flags(ArgVec *a, const Options *o, const TargetCfg *cfg,
             vec_push(a, "-Wno-unused-const-variable");
         }
     }
+    /* vector_size vectors wider than the base ABI are a documented extension;
+       the psABI note is not a defect in the generated C. */
+    if (cfg && cfg->simd == SIMD_VECTOR_SIZE &&
+        cc && (cc->fam == CC_GCC || cc->fam == CC_CLANG))
+        vec_push(a, "-Wno-psabi");
 
     if (fp_mode == FPM_STRICT) {
         fp = cc_fp_flags(cc, &nfp);
