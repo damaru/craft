@@ -127,6 +127,15 @@ void sir_set_term(SirBody *b, SirBlock blk, SirTerm t) {
     b->blocks[blk].term = t;
 }
 
+void sir_add_region(SirBody *b, SirRegion r) {
+    if (!b || b->nregions == UINT32_MAX)
+        return;
+    b->regions = (SirRegion *)sir_arr_grow(b->arena, b->regions, b->nregions,
+                                           (size_t)b->nregions + 1, sizeof *b->regions,
+                                           "SIR regions");
+    b->regions[b->nregions++] = r;
+}
+
 SirLoan sir_new_loan(SirBody *b, SirLoanInfo li) {
     uint32_t id;
 

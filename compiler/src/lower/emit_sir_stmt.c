@@ -180,8 +180,13 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
     sb_init(&b);
     if (p->base == PB_LOCAL) {
         const char *n = emitx_local(e, p->id);
+        const char *sub = lv_place_nproj(p) == 0
+                              ? emit_inline_expr(e, p->id) : NULL;
 
-        sb_puts(&b, n ? n : "0");
+        if (sub)
+            sb_printf(&b, "(%s)", sub);
+        else
+            sb_puts(&b, n ? n : "0");
         cur = lv_body_local_ty(e->body, p->id);
     } else if (p->base == PB_GLOBAL) {
         if (e->body->nglobals && p->id < e->body->nglobals &&
@@ -262,7 +267,10 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
                 snprintf(kbuf, sizeof kbuf, "%" PRIu64, (uint64_t)idx);
                 key = kbuf;
             } else {
-                key = emitx_local(e, lv_proj_key(pr));
+                const char *ksub = emit_inline_expr(e, lv_proj_key(pr));
+
+                key = ksub ? em_fmt(e, "(%s)", ksub)
+                           : emitx_local(e, lv_proj_key(pr));
             }
             if (cur && cur->kind == TY_ARRAY) {
                 sb_puts(&b, ".a[");

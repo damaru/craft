@@ -70,6 +70,21 @@ typedef struct { uint32_t nstmt; SirStmt *stmt; SirTerm term; SirPt first; uint8
 typedef struct { SirTy ty; Sym name; uint16_t flags; Pos pos; HirId bind; uint8_t scope_kind; } SirLocalDecl;
 typedef struct { uint8_t kind, flavor, two_phase; SirPlace place; SirPt reserve, activate; SirOrigin org; } SirLoanInfo;  /* reserve/activate set by loanflow_compute after the final sir_number */
 typedef struct { const struct HirDef *decl; Sym name; SirTy ty; uint8_t is_var; Pos pos; } SirGlobal;   /* PB_GLOBAL id indexes SirBody.globals */
+/* Structured region provenance recorded by the HIR -> SIR builder.  The
+   emitter uses it to recover structured C (if/else, while/for) directly
+   instead of reconstructing joins from the CFG; blocks not covered stay on
+   the flat goto/switch emitter. */
+typedef enum { SREG_IF = 1, SREG_LOOP = 2 } SirStructKind;
+typedef struct {
+    uint8_t kind;                /* SirStructKind */
+    uint8_t has_else;            /* SREG_IF: source had an else branch */
+    uint8_t origin;              /* SwitchOrigin of the condition tests */
+    SirBlock head;               /* SREG_IF: condition entry; SREG_LOOP: header */
+    SirBlock thenb;              /* SREG_IF: then; SREG_LOOP: body */
+    SirBlock elseb;              /* SREG_IF: else or SIR_NONE; SREG_LOOP: cont/step */
+    SirBlock join;               /* SREG_IF: join; SREG_LOOP: SIR_NONE */
+    SirBlock exit;               /* SREG_LOOP: exit; SREG_IF: SIR_NONE */
+} SirRegion;
 typedef struct SirBody {
     Sym name; HirId decl; Pos pos; uint32_t flags;           /* BODY_UNSAFE_FN, BODY_DIVERGES, BODY_GENERIC, BODY_CLOSURE */
     uint32_t nlocals, nargs; SirLocalDecl *locals;           /* _0 = return slot, 1..nargs = arguments */
@@ -79,6 +94,7 @@ typedef struct SirBody {
     uint32_t nglobals; SirGlobal *globals;
     uint32_t nclosures; struct SirBody **closures;
     uint32_t ndefers; const struct SirDeferInfo *defers;    /* site, block, exit edge kinds, for diagnostics */
+    uint32_t nregions; SirRegion *regions;    /* structured provenance; allocation arena-owned */
     Arena *arena;
 } SirBody;
 /* local flags */  enum { LF_ARG = 1, LF_RET = 2, LF_VAR = 4, LF_TEMP = 8, LF_OWNER = 16, LF_NEEDS_DROP = 32,
@@ -100,6 +116,7 @@ SirBlock sir_new_block(SirBody*);
 void     sir_push_stmt(SirBody*, SirBlock, SirStmt);
 void     sir_set_term(SirBody*, SirBlock, SirTerm);
 SirLoan  sir_new_loan(SirBody*, SirLoanInfo);
+void     sir_add_region(SirBody*, SirRegion);
 void     sir_classify_locals(SirBody*);                 /* sets LF_* from the TyView */
 uint32_t sir_number(SirBody*);                          /* assigns first/npoints; returns npoints */
 uint32_t sir_succs(const SirBody*, SirBlock, SirBlock out[]);          /* cfg.c; out has room for ncase+1 */

@@ -391,7 +391,7 @@ static bool emit_core_opt_res_method(Emit *e, const SirTerm *t,
             cw_printf(e->cw, CW_FUNCS, " } }\n");
         }
     }
-    if (lv_term_call_target(t) != SIR_NONE)
+    if (!e->suppress_call_goto && lv_term_call_target(t) != SIR_NONE)
         cw_printf(e->cw, CW_FUNCS, "goto %s;\n", emitx_block(e, lv_term_call_target(t)));
     return true;
 }
@@ -654,16 +654,20 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     }
 }
 
-bool emit_term_call(Emit *e, const SirTerm *t) {
+static bool emit_term_call_common(Emit *e, const SirTerm *t, bool with_goto) {
     const SirCallee *cal;
     uint8_t kind;
     bool diverging;
     bool ok;
     SirBlock target;
+    bool saved_goto;
 
     if (!e || !e->cw || !t)
         return false;
     cw_line(e->cw, CW_FUNCS, lv_origin_pos(lv_term_origin(t)));
+    saved_goto = e->suppress_call_goto;
+    if (!with_goto)
+        e->suppress_call_goto = true;
     cal = lv_term_call_callee(t);
     kind = lv_callee_kind(cal);
     if (kind == CL_FN) {
@@ -680,11 +684,12 @@ bool emit_term_call(Emit *e, const SirTerm *t) {
     } else {
         ok = false;
     }
+    e->suppress_call_goto = saved_goto;
     if (!ok)
         return false;
     target = lv_term_call_target(t);
     diverging = target == SIR_NONE || lv_callee_diverges(cal);
-    if (!diverging && target != SIR_NONE) {
+    if (with_goto && !diverging && target != SIR_NONE) {
         const char *lbl = emitx_block(e, target);
 
         cw_printf(e->cw, CW_FUNCS, "goto %s;\n", lbl ? lbl : "sc_bb0");
@@ -697,6 +702,14 @@ bool emit_term_call(Emit *e, const SirTerm *t) {
         emitx_trap_unreachable(e, lv_origin_pos(lv_term_origin(t)));
     }
     return true;
+}
+
+bool emit_term_call(Emit *e, const SirTerm *t) {
+    return emit_term_call_common(e, t, true);
+}
+
+bool emit_term_call_nogoto(Emit *e, const SirTerm *t) {
+    return emit_term_call_common(e, t, false);
 }
 
 /* A local helper used by emit_call_direct for the requirement call result

@@ -208,6 +208,19 @@ static void for_range(Bld *b, const HirStmt *s) {
         sc->cont = cont;
     }
     for_mark_header(b, header);
+    {
+        SirRegion reg;
+
+        memset(&reg, 0, sizeof reg);
+        reg.kind = (uint8_t)SREG_LOOP;
+        reg.origin = (uint8_t)SW_FOR_ITER;
+        reg.head = header;
+        reg.thenb = body;
+        reg.elseb = cont;
+        reg.join = SIR_NONE;
+        reg.exit = exit;
+        sir_add_region(b->body, reg);
+    }
 
     /* The binder (or a hidden counter when the pattern binds no name) is the
        induction variable; it lives in the loop scope. */
@@ -899,6 +912,19 @@ static void for_elem(Bld *b, const HirStmt *s) {
         sc->cont = cont;
     }
     for_mark_header(b, header);
+    {
+        SirRegion reg;
+
+        memset(&reg, 0, sizeof reg);
+        reg.kind = (uint8_t)SREG_LOOP;
+        reg.origin = (uint8_t)SW_FOR_ITER;
+        reg.head = header;
+        reg.thenb = body;
+        reg.elseb = cont;
+        reg.join = SIR_NONE;
+        reg.exit = exit;
+        sir_add_region(b->body, reg);
+    }
     elem_copy = for_elem_is_copy(b, base_ty, base_kind);
 
     if (s->def) {

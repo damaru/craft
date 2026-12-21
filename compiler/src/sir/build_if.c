@@ -191,6 +191,22 @@ void bld_if(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     ic.origin = (uint8_t)SW_IF;
     ic.loop = SIR_NONE;
 
+    {
+        SirRegion reg;
+        SirBlock cond_entry = b->cur;
+
+        memset(&reg, 0, sizeof reg);
+        reg.kind = (uint8_t)SREG_IF;
+        reg.has_else = else_e ? 1 : 0;
+        reg.origin = (uint8_t)SW_IF;
+        reg.head = cond_entry;
+        reg.thenb = thenblk;
+        reg.elseb = elseblk;
+        reg.join = joinblk;
+        reg.exit = SIR_NONE;
+        sir_add_region(b->body, reg);
+    }
+
     /* Condition evaluation and the branch terminators.  This consumes the
      * current block: after it, cur is SIR_NONE (or the switch's block was
      * terminated).  The true edge is the then block; the false edge is the

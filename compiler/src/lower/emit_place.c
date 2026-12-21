@@ -257,9 +257,12 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
     }
     {
         const char *kname = emit_local_cname(e, key);
+        const char *ksub = emit_inline_expr(e, key);
         const Type *kt = local_type(e, key);
         IntKind ik = em_int_kind(kt);
 
+        if (ksub)
+            kname = em_fmt(e, "(%s)", ksub);
         if (len_expr && bounds_on(e) && ik != IK_COUNT) {
             const char *fn = chelp_index(e->cw, ik);
             unsigned line = 1, col = 1;
@@ -289,7 +292,11 @@ const char *emit_place_text(Emit *e, const SirPlace *p) {
     b.ptr = false;
     base = lv_place_base(p);
     if (base == PB_LOCAL) {
-        b.s = (char *)emit_local_cname(e, lv_place_id(p));
+        const char *sub = lv_place_nproj(p) == 0
+                              ? emit_inline_expr(e, lv_place_id(p)) : NULL;
+
+        b.s = sub ? em_fmt(e, "(%s)", sub)
+                  : (char *)emit_local_cname(e, lv_place_id(p));
         b.cur = local_type(e, lv_place_id(p));
     } else if (base == PB_GLOBAL) {
         const HirDef *d = (e->body && e->body->globals &&
