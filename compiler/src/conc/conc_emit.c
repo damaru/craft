@@ -254,10 +254,16 @@ static void emit_checkpoint(Emit *e, const SirCall *c, const char *dst) {
     dt = emitx_place_present(lv_term_call_dest(c))
              ? emitx_place_type(e, lv_term_call_dest(c))
              : NULL;
-    if (dst && dst[0] && dt && em_is_int(dt))
+    if (dst && dst[0] && dt && em_is_int(dt)) {
         em_printf(e, "(%s) = sc_checkpoint();", dst);
-    else
+    } else if (dst && dst[0] && dt && !em_is_void(dt)) {
+        uint32_t id = e->ntmp++;
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "{ int sc_chk_%u = sc_checkpoint(); memset(&(%s), 0, sizeof(%s)); (%s).tag = (uint8_t)(sc_chk_%u == SC_CANCELLED ? 1u : 0u); }",
+                  id, dst, dst, dst, id);
+    } else {
         em_printf(e, "(void)sc_checkpoint();");
+    }
 }
 
 static void emit_sleep(Emit *e, const SirCall *c, const char *dst) {
@@ -276,10 +282,16 @@ static void emit_sleep(Emit *e, const SirCall *c, const char *dst) {
     dt = emitx_place_present(lv_term_call_dest(c))
              ? emitx_place_type(e, lv_term_call_dest(c))
              : NULL;
-    if (dst && dst[0] && dt && em_is_int(dt))
+    if (dst && dst[0] && dt && em_is_int(dt)) {
         em_printf(e, "(%s) = sc_sleep_ms((uint64_t)(%s));", dst, ms);
-    else
+    } else if (dst && dst[0] && dt && !em_is_void(dt)) {
+        uint32_t id = e->ntmp++;
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "{ int sc_slp_%u = sc_sleep_ms((uint64_t)(%s)); memset(&(%s), 0, sizeof(%s)); (%s).tag = (uint8_t)(sc_slp_%u == SC_CANCELLED ? 1u : 0u); }",
+                  id, ms, dst, dst, dst, id);
+    } else {
         em_printf(e, "(void)sc_sleep_ms((uint64_t)(%s));", ms);
+    }
 }
 
 static void emit_select(Emit *e, const SirCall *c, const char *dst) {

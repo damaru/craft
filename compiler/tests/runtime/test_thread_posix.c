@@ -67,6 +67,34 @@ int main(void) {
     sc_chan_close(ch);
     sc_chan_free(ch);
 
+    /* A scope timeout bounds the scope body task itself (spec/concurrency.md
+       §2, §4; spec/bindings.md §2.4). */
+    {
+        sc_scope_t body_sc = SC_SCOPE_INIT;
+
+        sc_scope_enter(&body_sc, 50);
+        assert(sc_sleep_ms(5000) == SC_CANCELLED);
+        assert(sc_task_cancelled() == 1);
+        assert(sc_task_budget_ms() == 0);
+        sc_scope_exit(&body_sc);
+        assert(sc_task_cancelled() == 0);
+        assert(sc_task_budget_ms() == -1);
+    }
+
+    /* A nested scope's deadline cancels its own body and tasks, not the
+       enclosing scope body. */
+    {
+        sc_scope_t outer = SC_SCOPE_INIT;
+        sc_scope_t inner = SC_SCOPE_INIT;
+
+        sc_scope_enter(&outer, 0);
+        sc_scope_enter(&inner, 20);
+        assert(sc_sleep_ms(5000) == SC_CANCELLED);
+        sc_scope_exit(&inner);
+        assert(sc_task_cancelled() == 0);
+        sc_scope_exit(&outer);
+    }
+
     puts("PASS test_thread_posix");
     return 0;
 }
