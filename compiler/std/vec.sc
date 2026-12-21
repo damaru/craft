@@ -335,6 +335,11 @@ satisfy(T: type) Drop(Vec(T)) {
     const drop = vec_drop;
 }
 
+// `Vec(T)` owns its buffer through a raw pointer; the thread-safety claim is
+// trusted, not structural (spec/concurrency.md §3, spec/lib/vec.md §3).
+unsafe satisfy(T: type) Send(Vec(T)) where Send(T) {}
+unsafe satisfy(T: type) Sync(Vec(T)) where Sync(T) {}
+
 satisfy(T: type) Index(Vec(T), usize, T) where Copy(T) {
     const has = Vec.has;
     const get = Vec.get;

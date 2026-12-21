@@ -3,9 +3,51 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <stdarg.h>
+#include <stdio.h>
+
 #include "codes.h"
+#include "diag.h"
 #include "driver/options.h"
+#include "driver/paths.h"
+#include "sema/fsutil.h"
 #include "sema/tcfg.h"
+
+void proof_prelude_hash(const char *argv0, char out[65]) {
+    Paths paths;
+    char *file = NULL;
+    char *text = NULL;
+    size_t len = 0;
+
+    if (!out)
+        return;
+    memset(out, '0', 64);
+    out[64] = '\0';
+    if (!paths_find(argv0, &paths))
+        return;
+    if (paths.prelude_dir)
+        file = fs_join(paths.prelude_dir, "laws.sc");
+    if (file)
+        text = fs_read_all(file, &len);
+    if (text) {
+        fs_sha256_hex(text, len, out);
+        free(text);
+    }
+    free(file);
+    paths_free(&paths);
+}
+
+void proof_diag(ProofCx *pcx, unsigned code, Pos at, const char *fmt, ...) {
+    char buf[1024];
+    va_list ap;
+
+    if (!pcx || !pcx->dg || pcx->quiet)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    diag_add(pcx->dg, SEV_ERROR, code, at, "%s", buf);
+}
 
 void proof_opts_default(ProofOpts *o) {
     if (!o)
@@ -43,6 +85,7 @@ void proof_opts_from(ProofOpts *o, const void *driver_opts) {
     o->judge = opt->judge;
     o->dump_core = opt->dump_core;
     o->cache_dir = opt->proof_cache;
+    proof_prelude_hash(opt->argv0, o->prelude_sha256);
 }
 
 void proof_target_from(ProofTarget *pt, const struct TargetCfg *tcfg) {

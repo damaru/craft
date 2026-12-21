@@ -40,6 +40,7 @@ typedef struct ProofOpts {
     const char *core_path;
     const char *judge_path;
     const char *cache_dir; /* --proof-cache=DIR */
+    char prelude_sha256[65]; /* prelude/laws.sc digest, recorded per unit */
 } ProofOpts;
 
 typedef struct Fuel {
@@ -116,12 +117,15 @@ struct ProofCx {
     uint32_t ndischarged;
     uint32_t cap_discharged;
     VarId next_var;
+    bool quiet;      /* eager function collection: suppress policy diagnostics */
 };
 
 #define PROOF_DEFAULT_SEED    UINT64_C(0x5AFEC0DE5AFEC0DE)
 #define PROOF_DEFAULT_MAX_LEN 16u
 #define PROOF_DEFAULT_FUEL    UINT64_C(2000000)
 
+void proof_prelude_hash(const char *argv0, char out[65]);
+void proof_diag(ProofCx *pcx, unsigned code, Pos at, const char *fmt, ...);
 void proof_opts_default(ProofOpts *o);
 void proof_opts_from(ProofOpts *o, const void *driver_opts);
 void proof_target_from(ProofTarget *pt, const struct TargetCfg *tcfg);

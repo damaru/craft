@@ -124,8 +124,7 @@ CId tr_stmt(ProofCx *pcx, const HirStmt *s, FromMode m, TrEnv *env) {
 
     case HS_UNSAFE:
         if (pcx && pcx->dg) {
-            diag_add(pcx->dg, SEV_ERROR, m == FM_CONTRACT ? E_513 : E_503, s->pos,
-                     "`unsafe` block is not admissible in proofs or contracts (rules.md C.5)");
+            proof_diag(pcx, m == FM_CONTRACT ? E_513 : E_503, s->pos, "`unsafe` block is not admissible in proofs or contracts (rules.md C.5)");
         }
         return 0;
 

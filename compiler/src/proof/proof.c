@@ -152,6 +152,10 @@ ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const stru
     res->tgt = pcx->tgt;
     memset(res->prelude_sha256, '0', 64);
     res->prelude_sha256[64] = '\0';
+    if (pcx->opt && pcx->opt->prelude_sha256[0]) {
+        memcpy(res->prelude_sha256, pcx->opt->prelude_sha256, 64);
+        res->prelude_sha256[64] = '\0';
+    }
     return res;
 }
 
