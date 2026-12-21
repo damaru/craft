@@ -1,9 +1,6 @@
 # std/slice: generic algorithms over slices
 
-Date: 2026-12-05
-Status: Candidate (proposal; this file is the only specification)
 Tier: 1 (freestanding)
-Anchor: none (the slice types themselves are anchored in `spec/language.md` §4.3; operator requirements in `spec/generics.md` §4)
 Depends on: none
 Replaces: `<stdlib.h>` `qsort`, `bsearch`; the search and reorder parts of `<string.h>` that are not byte copies (`memcpy`, `memset`, `memmove` belong to `std/mem`)
 
@@ -34,11 +31,11 @@ pub struct Windows(a: lifetime, T: type) { rest: slice(a, T), size: usize }
 ```
 
 - Both are iterators over shared sub-slices (`slice(a, T)`) of the slice they were made from; fields are private.
-- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, not marked `pragma(no_copy)`); copying an iterator forks it. **Iterators are `Copy` (B18, L-utf8-2):** `for c in it { ... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => { ... } None => { ... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` advances `it` in place (Q185: the prelude's forwarding `Iterator(mut(a, I), T)` satisfaction, `language.md` §8.5; `it` must be a `var`), so a loop can stop and resume. Iterators stay `Copy` and are not marked `pragma(no_copy)` (Q184), and no iterator type declares its own `mut`-forwarding satisfaction (E506 by overlap). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
+- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, not marked `pragma(no_copy)`); copying an iterator forks it. **Iterators are `Copy` (L-utf8-2):** `for c in it {... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => {... } None => {... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` advances `it` in place (the prelude's forwarding `Iterator(mut(a, I), T)` satisfaction, `language.md` §8.5; `it` must be a `var`), so a loop can stop and resume. Iterators stay `Copy` and are not marked `pragma(no_copy)`, and no iterator type declares its own `mut`-forwarding satisfaction (E506 by overlap). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
 - `Send` when `T: Sync`, `Sync` when `T: Sync` (structural, `spec/concurrency.md` §3). Covariant in `a` and `T` (`spec/generics.md` §2).
-- C layout: a plain struct holding the slice struct (`{ T *ptr; size_t len; }`) and a `size_t`, emitted per instantiation (Q71).
+- C layout: a plain struct holding the slice struct (`{ T *ptr; size_t len; }`) and a `size_t`, emitted per instantiation.
 
-There is no `Ordering` type: comparisons are expressed by the boolean `lt`/`le` of `PartialOrd`/`Ord` or by a boolean comparator (Q94).
+There is no `Ordering` type: comparisons are expressed by the boolean `lt`/`le` of `PartialOrd`/`Ord` or by a boolean comparator.
 
 ## Requirements
 
@@ -56,7 +53,7 @@ so `for c in slice.chunks(xs[..], 4) { ... }` works (`spec/language.md` §8.5). 
 ## Conventions used below
 
 - **Elements are never copied.** Reordering functions exchange elements with the semantics of the prelude `swap`, so `T` needs no `Copy` and a move-only `T` (an `own(U)`, a `String`) is sorted correctly; no element is duplicated or dropped.
-- **Comparisons through operators.** `where Ord(T)` bodies use `<`, `<=`, `>`, `>=`, `==` which bind to `lt`, `le` and `equals` (`spec/generics.md` §4). The operators borrow their operands (Q140), so the functions never move an element into a comparison (L-slice-1).
+- **Comparisons through operators.** `where Ord(T)` bodies use `<`, `<=`, `>`, `>=`, `==` which bind to `lt`, `le` and `equals` (`spec/generics.md` §4). The operators borrow their operands, so the functions never move an element into a comparison.
 - **Floats.** `f32` and `f64` satisfy only `PartialEq` and `PartialOrd`, so `sort`, `lower_bound`, `binary_search`, `is_sorted` reject them with E505. Use the `_by` forms with `f64.total_lt` (`spec/generics.md` §4).
 - **Comparators** have type `&((&T, &T) -> bool)` (a shared closure, `spec/language.md` §4.6, §9.5). `less(x, y)` must be a strict weak order: irreflexive, transitive, and with transitive incomparability. A comparator that is not one is not undefined behaviour: the algorithms still terminate, never read or write out of range, and leave a permutation of the input, but the order of the result is then unspecified.
 - **Predicates** have type `&((&T) -> bool)`.
@@ -86,11 +83,11 @@ pub fn split_at_mut(T: type, a: lifetime, s: slice_mut(a, T), mid: usize) -> (sl
 The two results cover `s[..mid]` and `s[mid..]`. For `split_at_mut` the two views are disjoint, which is why it is a library function (two overlapping `^s[..]` borrows are E001). Traps if `mid > s.len`. O(1).
 
 ```
-pub fn chunks_mut(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T)      // (Q205)
-pub fn par_chunks(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T)      // (Q205)
+pub fn chunks_mut(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T) //
+pub fn par_chunks(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T) //
 ```
 
-`chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does. Promoted from L-slice-5.
+`chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does. Promoted from.
 
 ### Searching
 
@@ -129,7 +126,7 @@ pub fn is_sorted(T: type, s: []T) -> bool where Ord(T)
 pub fn is_sorted_by(T: type, s: []T, less: &((&T, &T) -> bool)) -> bool
 ```
 
-`a == b` on slices is the prelude's element-wise `PartialEq` (Q140, `spec/generics.md` §4); `elems_equal` is the same test as a named function (for use as a function value or in a generic body that wants no operator), and is true when the lengths are equal and every pair is equal (length check first, then in index order, stopping at the first difference). `is_sorted` is true when no `s[i + 1] < s[i]`; `is_sorted_by` when no `less(s[i + 1], s[i])` (true for fewer than two elements). O(n).
+`a == b` on slices is the prelude's element-wise `PartialEq` (`spec/generics.md` §4); `elems_equal` is the same test as a named function (for use as a function value or in a generic body that wants no operator), and is true when the lengths are equal and every pair is equal (length check first, then in index order, stopping at the first difference). `is_sorted` is true when no `s[i + 1] < s[i]`; `is_sorted_by` when no `less(s[i + 1], s[i])` (true for fewer than two elements). O(n).
 
 ### Reordering
 
@@ -157,7 +154,7 @@ Postcondition (all four): `s` is a permutation of its input, and `is_sorted(s)` 
 - Comparisons are made through borrows of elements in the slice; the comparator never sees a moved-out or half-built element. A comparator that traps ends the program (`spec/language.md` §14.4); nothing is left to clean up because no owner is ever outside the slice while `less` runs.
 - Sorting an empty or one-element slice does nothing and never calls the comparator.
 
-The sortedness postcondition cannot be written as an `ensures` clause: `old(x)` needs a `Copy` `mut` parameter and a `slice_mut` is not `Copy` (`spec/rules.md` B.4). It is stated here and checked by the module's own tests; L-slice-4.
+The sortedness postcondition cannot be written as an `ensures` clause: `old(x)` needs a `Copy` `mut` parameter and a `slice_mut` is not `Copy` (`spec/rules.md` B.4). It is stated here and checked by the module's own tests;.
 
 ### Splitting into pieces
 
@@ -187,7 +184,7 @@ No `unsafe satisfy`.
 
 ## C lowering and platform
 
-- Every instantiation is a `static` C function in each unit that uses it (`spec/generics.md` §1, Q71). There is no call to `qsort` or `bsearch`: those take an untyped `void *` comparator, are unstable, and their complexity is not specified by C99.
+- Every instantiation is a `static` C function in each unit that uses it (`spec/generics.md` §1). There is no call to `qsort` or `bsearch`: those take an untyped `void *` comparator, are unstable, and their complexity is not specified by C99.
 - Bounds: all indexing in the implementation is either checked or in range by construction; `--f-disable-boundscheck` removes only the checked ones (`spec/language.md` §4.3), and the algorithms stay correct for valid input.
 - Freestanding: only C99 language features and no library functions; recursion depth is `O(log n)`.
 - Not cancellation points (no blocking).
@@ -212,12 +209,3 @@ fn main() -> i32 {
     return (pos + ins) as i32;
 }
 ```
-
-## Open questions
-
-- **L-slice-1** **Resolved (Q140):** `PartialEq.equals`, `PartialOrd.lt` and `le` take `ref(T)` operands and the operators lower as `equals(&a, &b)`, `lt(&a, &b)` (`spec/generics.md` §4, `language.md` §7.1), so a comparison never consumes a move-only `T`.
-- **L-slice-2.** **Resolved (group C):** shared comparators only in v1; literal-passing is settled in `language.md` §7.6. Comparator and predicate kind: `&((&T, &T) -> bool)` is a shared closure, so a comparator cannot count calls or cache. Options: also offer `^((..) -> bool)` variants (`sort_by_mut`), or accept only `&`. Also open: how a closure literal is supplied (a `const` function literal and `&lt`, as in the example, versus passing the literal directly). Recommendation: shared only in v1; settle literal-passing in `spec/language.md` §7.6.
-- **L-slice-3.** **Resolved (group C):** order of equal elements unspecified; the stable forms are the portable choice. Normative algorithm for `sort`. Leaving the order of equal elements unspecified-but-deterministic allows better algorithms later but lets programs depend on it by accident. Recommendation: keep unspecified, and state that the stable forms are the only portable choice.
-- **L-slice-4.** **Resolved (group C):** postconditions as per-type laws in the module's test file. Postconditions for in-place algorithms. `ensures` cannot express "sorted permutation" for `slice_mut` (no `old` on non-`Copy` parameters). Options: allow `old` on `slice_mut` views as a read-only snapshot in proofs only; or provide laws over arrays (`law sort_sorted(xs: [N]i32)`, `by test`). Recommendation: per-type laws in the module's test file.
-- **L-slice-5.** Deferred: `sort_by_key`, `chunks_mut`, `split_first`, `retain`/`dedup` (need `Vec`), `select_nth`, `concat`/`join` (need allocation, belong in `std/vec`), generic `min_elem`/`max_elem`. **Resolved (Q179):** the integer helpers have their home (the prelude integer methods and `std/num`); the numeric slice helpers (`sum`, `min_elem`/`max_elem` over integers) need a numeric requirement with operations (group C item C26), and the rest of the list stays deferred (group C3).
-- **L-slice-6.** **Resolved (group C):** iterators yield `slice(a, T)` values. Whether `chunks` / `windows` should yield `ref`-typed items or plain `[]T` values: `slice(a, T)` is `Copy`, so plain values are used here; confirm that `for c in it` binds `c: slice(a, T)` without a further borrow.

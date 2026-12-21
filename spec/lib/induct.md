@@ -1,11 +1,8 @@
 # std/induct: library proof patterns and induction principles
 
-Date: 2026-12-05
-Status: Specified-anchor (the module and its role are fixed by `spec/rules.md` §I and §G.3; the concrete signatures below are **(new)** where marked)
 Tier: compile-time (`spec/stdlib.md` §5; Step 7 proof checking only, zero run-time cost)
-Anchor: `spec/rules.md` §I.1 to §I.5 (library rule patterns), §G.3 (Q-P3, option C), §C.2 (`rewrite_at`, `sym`, `trans`, `cong` named as library lemmas; `and_intro`, `and_elim_l`, `and_elim_r`, Q178), §C.4 (structural termination check)
 Depends on: none (the prelude proof language: `prop`, `eq`, `holds`, `refl`, `rewrite`, `absurd`, `exists`, `forall`)
-Replaces: none (there is no C99 counterpart; the nearest ancestor is the induction principles of Bend's `LAWS.bend`, `spec/rules.md` Annex S)
+Replaces: none (there is no C99 counterpart)
 
 ## 1. Purpose and scope
 
@@ -13,7 +10,7 @@ Replaces: none (there is no C99 counterpart; the nearest ancestor is the inducti
 
 It does not: add proof terms or rules to the checker (the core stays `refl`, `rewrite`, `absurd`, application, `lemma(args)`, `match`/`if` refinement, `todo`; `rules.md` §C.2); prove arithmetic identities (`rules.md` §G.2, §B.9: those are prelude entries); define tactics or automation; contain any run-time code.
 
-Decided anchor facts restated here: induction principles are library functions, each proved by recursive proof defs under the structural check of C.4 (`rules.md` §G.3, option C); a pattern that relies on a prelude law lists it in its own assumption set (`rules.md` §I.4); patterns are specialised only by applying them, never by re-proving (`rules.md` §I.5).
+induction principles are library functions, each proved by recursive proof defs under the structural check of C.4 (`rules.md` §G.3); a pattern that relies on a prelude law lists it in its own assumption set (`rules.md` §I.4); patterns are specialised only by applying them, never by re-proving (`rules.md` §I.5).
 
 ## 2. Import
 
@@ -21,13 +18,13 @@ Decided anchor facts restated here: induction principles are library functions, 
 use induct = include(std/induct.sc);
 ```
 
-`include(std/induct.sc)` imports the unit's `pub` laws and proof defs with their statuses, without copying text and without re-checking them in the importing unit (`rules.md` §I.2, `language.md` §2.1). The search order is that of `language.md` §3.3 (Q2). The file name `std/induct.sc` is **(new)**: `rules.md` §I.2 left the path "to be decided with the module rules"; this follows the `std/<name>.sc` convention of `spec/lib/README.md`. After `use induct = ...` the qualified names `induct.sym`, `induct.induct_u32`, and so on are in scope; with the unqualified form `include(std/induct.sc);` the names `sym`, `trans`, `cong` are brought in and may clash (E203).
+`include(std/induct.sc)` imports the unit's `pub` laws and proof defs with their statuses, without copying text and without re-checking them in the importing unit (`rules.md` §I.2, `language.md` §2.1). The search order is that of `language.md` §3.3. The file name `std/induct.sc` follows the `std/<name>.sc` convention of `spec/lib/README.md`. After `use induct =...` the qualified names `induct.sym`, `induct.induct_u32`, and so on are in scope; with the unqualified form `include(std/induct.sc);` the names `sym`, `trans`, `cong` are brought in and may clash (E203).
 
 A proof def is not a runtime function: its name may be shared with its law only, never with a runtime function in the same scope (`language.md` §3.1, E210).
 
 ## 3. Types
 
-None. The module declares no type. Motives have the function type `(T) -> prop` of `language.md` §4.6 with `prop` as result (`rules.md` §B.1, §F.2 #6, G.3 option B). A motive is a compile-time value: a function literal `(x) => P(x)` inside a proof, or a `comptime fn` that returns `prop`. It is checked, never run, and never lowered (`rules.md` §C.1).
+None. The module declares no type. Motives have the function type `(T) -> prop` of `language.md` §4.6 with `prop` as result (`rules.md` §B.1, §G.3). A motive is a compile-time value: a function literal `(x) => P(x)` inside a proof, or a `comptime fn` that returns `prop`. It is checked, never run, and never lowered (`rules.md` §C.1).
 
 ## 4. Requirements
 
@@ -37,7 +34,7 @@ None declared and none satisfied. The unit relies on the prelude requirements on
 
 All items are `pub`. Each is shown as its law line; the proof def has the same name and the same signature (`rules.md` §C.1) and is given in the bullet after it. Hypothesis parameters follow value parameters and may mention only value parameters listed before them (`rules.md` §B.2). Compile-time parameters (`T: type`) come first (`grammar.md` §2.3). All laws are discharged `by proof`.
 
-**Notation (new).** The step hypotheses of the induction principles are universally quantified propositions. They are written with the proposition constructor `forall(x: T, P(x))`, the dual of `exists(x: T, P(x))` (`rules.md` §B.1, §G.4.7): `step(v)` instantiates the quantifier at the value `v` and yields `P(v)`, and a proof of an implication is applied as in `rules.md` §C.2 (`p(h1, h2)` is `p(h1)(h2)`). `forall` has core introduction and elimination rules (`rules.md` §C.2, Q151, L-induct-1), so the laws here are plain `proved`.
+**Notation.** The step hypotheses of the induction principles are universally quantified propositions. They are written with the proposition constructor `forall(x: T, P(x))`, the dual of `exists(x: T, P(x))` (`rules.md` §B.1, §G.4.7): `step(v)` instantiates the quantifier at the value `v` and yields `P(v)`, and a proof of an implication is applied as in `rules.md` §C.2 (`p(h1, h2)` is `p(h1)(h2)`). `forall` has core introduction and elimination rules (`rules.md` §C.2), so the laws here are plain `proved`.
 
 ### 5.1 Equality lemmas
 
@@ -55,7 +52,7 @@ pub law rewrite_at(T: type, motive: (T) -> prop, a: T, b: T, h: eq(T, a, b), p: 
 
 Effects: none at run time. Errors: an application whose `h`, `p` or motive does not have the stated type is E500 at the call, naming the law (`rules.md` §D.2, §C.6).
 
-**Conjunction lemmas (new, Q178).** The proofs that `std/derive` generates for `Eq` (`derive.md` §5.2) glue the field laws with `&&` over `holds`, and nothing in `rules.md` stated them, so they are library lemmas, proved from the core (no prelude entry, plain `proved`):
+**Conjunction lemmas.** The proofs that `std/derive` generates for `Eq` (`derive.md` §5.2) glue the field laws with `&&` over `holds`, and nothing in `rules.md` stated them, so they are library lemmas, proved from the core (no prelude entry, plain `proved`):
 
 ```
 pub law and_intro(a: bool, b: bool, ha: holds(a), hb: holds(b)) -> holds(a && b) by proof;
@@ -69,7 +66,7 @@ pub law and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
 
 ### 5.2 Induction over unsigned integers
 
-One principle per unsigned width: `induct_u8`, `induct_u16`, `induct_u32`, `induct_u64`, `induct_usize`. (A single `T`-generic form would need a requirement for "unsigned integer type" that the prelude does not declare; `usize` has the target width, `language.md` Q69.) Shown for `u32`:
+One principle per unsigned width: `induct_u8`, `induct_u16`, `induct_u32`, `induct_u64`, `induct_usize`. (A single `T`-generic form would need a requirement for "unsigned integer type" that the prelude does not declare; `usize` has the target width, `language.md`.) Shown for `u32`:
 
 ```
 pub law induct_u32(motive: (u32) -> prop, n: u32,
@@ -86,7 +83,7 @@ comptime fn induct_u32(motive: (u32) -> prop, n: u32, base: motive(0),
 ```
 
 - Meaning: if `motive(0)` holds and, for every nonzero `k`, `motive(k - 1)` implies `motive(k)`, then `motive(n)` holds for every `n`.
-- **Why the predecessor form (new).** The textbook step `motive(k) -> motive(k + 1)` is not used. On a wrapping type it would force the user to prove the wrap case `motive(MAX) -> motive(0)`, and its own proof would need `n - 1 + 1 == n`, an arithmetic identity that the core does not prove (`rules.md` §B.9, §G.2) and so a prelude entry in every user's assumption set. The predecessor form needs neither: in the `default` arm the fact (`n == 0`, false) makes `n != 0` reduce to `true`, so `refl()` proves `holds(n != 0)` (`rules.md` §C.3, case refinement), and `n - 1` is *smaller* by the first row of `rules.md` §C.4. The assumption set of every principle in this module is empty: each is `proved`.
+- **Why the predecessor form.** The textbook step `motive(k) -> motive(k + 1)` is not used. On a wrapping type it would force the user to prove the wrap case `motive(MAX) -> motive(0)`, and its own proof would need `n - 1 + 1 == n`, an arithmetic identity that the core does not prove (`rules.md` §B.9, §G.2) and so a prelude entry in every user's assumption set. The predecessor form needs neither: in the `default` arm the fact (`n == 0`, false) makes `n != 0` reduce to `true`, so `refl()` proves `holds(n != 0)` (`rules.md` §C.3, case refinement), and `n - 1` is *smaller* by the first row of `rules.md` §C.4. The assumption set of every principle in this module is empty: each is `proved`.
 - Termination: the recursive call passes `motive` unchanged and `n - 1` under the fact (`n == 0`, false) with `n` unsigned; hypothesis arguments are not compared (`rules.md` §C.4).
 - `step(n)(refl(), ih)`: the first proof argument proves `holds(n != 0)`, the second is the induction hypothesis, the recursive call, of type `motive(n - 1)`.
 
@@ -110,7 +107,7 @@ comptime fn induct_slice(T: type, motive: ([]T) -> prop, s: []T, base: ..., step
 
 ### 5.4 Tagged unions
 
-Tagged unions (`language.md` §4.3b) have no single generic principle: its shape depends on the variants of the type. The prelude unions have these case-analysis principles (**new**); they have no induction hypothesis because `Option` and `Result` are not recursive:
+Tagged unions (`language.md` §4.3b) have no single generic principle: its shape depends on the variants of the type. The prelude unions have these case-analysis principles (); they have no induction hypothesis because `Option` and `Result` are not recursive:
 
 ```
 pub law cases_option(T: type, motive: (Option(T)) -> prop, o: Option(T),
@@ -121,7 +118,7 @@ pub law cases_result(T: type, E: type, motive: (Result(T, E)) -> prop, r: Result
                      h_err: forall(e: E, motive(Err(e)))) -> motive(r) by proof;
 ```
 
-Proofs: `match o { None => { return h_none; } Some(x) => { return h_some(x); } }` and the two-arm `match r` likewise. For a user tagged union that is recursive (the payload is a shared borrow of the same type, since `own`, `gc` and `ptr` are outside proofs, `rules.md` §C.5), the user writes the recursive proof def directly: a payload variable `v` bound in an arm `match x { Tag(v) => ... }` is strictly smaller than `x` (`rules.md` §C.4, F.2 #9), which is the induction hypothesis. A generated per-type principle is deferred, see L-induct-3.
+Proofs: `match o { None => { return h_none; } Some(x) => { return h_some(x); } }` and the two-arm `match r` likewise. For a user tagged union that is recursive (the payload is a shared borrow of the same type, since `own`, `gc` and `ptr` are outside proofs, `rules.md` §C.5), the user writes the recursive proof def directly: a payload variable `v` bound in an arm `match x { Tag(v) =>... }` is strictly smaller than `x` (`rules.md` §C.4), which is the induction hypothesis. A generated per-type principle is deferred.
 
 ## 6. Errors
 
@@ -180,12 +177,3 @@ comptime fn zero_chain(f: (u32) -> u32, n: u32, h0: eq(u32, f(0), 0),
 ```
 
 For a function defined by recursion on `n` (such as `count_down`, `rules.md` §C.4), the direct recursive proof def is shorter, because its `default` arm carries the fact that unfolds the call; a motive-based step cannot unfold `count_down(k)`, since hypotheses are not facts (`rules.md` §B.2, last bullet). The principles are for statements about abstract functions and predicates.
-
-## 10. Open questions
-
-- **L-induct-1: type of the step hypotheses.** **Resolved (Q151):** `forall(x: T, P(x))` is a core dependent function type with introduction `(x) => q` and elimination `p(v)` (`rules.md` §B.1, §C.2), written as the quantifier primary of `grammar.md` §2.9; laws that use it are plain `proved`, and the signatures in §5.2 to §5.4 are normative.
-- **L-induct-2: shape of the unsigned principle.** **Resolved (group C):** keep the predecessor form; add `induct_u32_succ` only on demand. Chosen: predecessor form with `holds(k != 0)` (§5.2), no prelude law. Alternative: textbook `motive(k) -> motive(k + 1)`, which needs the prelude entry `n - 1 + 1 == n` per width (assumed, domain over 2^20) and a wrap-case obligation for users. Recommendation: keep the predecessor form, and add `induct_u32_succ` only if users ask.
-- **L-induct-3: tagged-union principles.** **Deferred (group C):** generated principles for user enums; users write the recursive proof def. Only `Option` and `Result` are provided. A generated principle for any user enum needs reflection (`std/meta` `variants_of`) and identifier synthesis (`meta.ident`, `meta.concat`, available since Q168, so the blocker is gone; the open point is whether to provide generated principles at all). Recommendation: defer; users write the recursive proof def over the payload (§5.4).
-- **L-induct-4: differences from the anchor.** **Resolved (Q151):** `rules.md` §G.3 is illustrative and now reads `induct_u32(motive, n, base, step) -> motive(n)`, which is this file's order (value parameters `motive, n` before the hypotheses `base, step`, §B.2).
-- **L-induct-5: further patterns of §I.1.** **Deferred (group C):** added on demand, each as a law with a `comptime fn` proof. Case analysis on a `match`, the reflexive-symmetric closure of `eq`, signed and `char` induction, strong (course-of-values) induction and `cong2`. Recommendation: add on demand, each as a law with a `comptime fn` proof, no change to the core.
-- **L-induct-6: function-valued law parameters.** **Resolved (Q151):** `rules.md` §C.5 states that a law may take capture-free function values (or `comptime fn` functions returning `prop`) as parameters, first-order only, abstract ones neutral; such laws are discharged `by proof`, `by assume` or `by check`, and `by test` is an error.

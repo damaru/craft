@@ -1,15 +1,12 @@
 # std/io: standard streams, whole-file helpers, `BufReader`/`BufWriter`
 
-- **Date:** 2026-12-05
-- **Status:** Specified-anchor for `read_file`, `write_file`, `println`, `eprintln` (variadic macros since Q167); buffering is a candidate addition, marked **(new)**. `Reader`, `Writer`, `IoErr`, `IoErrKind` and `SliceReader` moved to the Tier 1 `std/rw` (Q171).
-- **Tier:** 2 (it allocates: `BufReader` and `BufWriter` own a `Vec(u8)`, `read_file` returns one; Q171). The standard streams, `read_file`, `write_file`, `append_file` and `print*` are binding-backed: the OS family `sc_os_*` (the stdio lock) and the target capability `c_stdio` (`spec/bindings.md` §1.4). Importing the module is never E214; using one of those items without them is (Q171, Q172).
-- **Anchor:** `spec/modules-and-tooling.md` §2 (`std/io` row); `spec/stdlib.md` §4; `spec/errors.md` §2, §3; `spec/concurrency.md` §4 (cancellable I/O, blocking foreign calls); `spec/language.md` §13.3, §14.4; `spec/examples/json_rpc.sc`.
+- **Tier:** 2 (it allocates: `BufReader` and `BufWriter` own a `Vec(u8)`, `read_file` returns one). The standard streams, `read_file`, `write_file`, `append_file` and `print*` are binding-backed: the OS family `sc_os_*` (the stdio lock) and the target capability `c_stdio` (`spec/bindings.md` §1.4). Importing the module is never E214; using one of those items without them is.
 - **Depends on:** `std/rw` (`Reader`, `Writer`, `IoErr`), `std/vec` (`Vec(u8)`), `std/str` (`String`), `std/fmt` (`Format`, `FmtErr`: `print*` format straight into the C stream, §4). `std/fs` (`File`), `std/net`, `std/process` implement `Reader`/`Writer` for their types and depend on `std/rw`, not on this module.
 - **Replaces:** `<stdio.h>`: `stdin`/`stdout`/`stderr`, `fread`/`fwrite`/`fgets`/`fflush`, `puts`/`fputs`, whole-file `fopen`/`fread`/`fclose` idioms.
 
 ## 1. Purpose and scope
 
-Byte streams. `println` and `eprintln` for text, `read_file` and `write_file` for whole files, the standard streams, and buffered adapters over any `Reader` or `Writer`. The requirements themselves, `IoErr` and the in-memory reader and writer are the Tier 1 module `std/rw` (Q171). Formatting itself (`snprintf` replacement) belongs to `std/fmt`; every `Writer` is a legal destination for it (§4).
+Byte streams. `println` and `eprintln` for text, `read_file` and `write_file` for whole files, the standard streams, and buffered adapters over any `Reader` or `Writer`. The requirements themselves, `IoErr` and the in-memory reader and writer are the Tier 1 module `std/rw`. Formatting itself (`snprintf` replacement) belongs to `std/fmt`; every `Writer` is a legal destination for it (§4).
 
 Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`), sockets (`std/net`), processes (`std/process`), terminal control, `printf`-style formatting, text decoding (`std/utf8`), asynchronous I/O. Text is bytes: nothing here checks UTF-8 (`language.md` §4.4).
 
@@ -20,7 +17,7 @@ use io = include(std/io.sc);        // io.println, io.read_file, io.Reader, ...
 include(std/io.sc);                  // println, read_file, BufReader, BufWriter, ...
 ```
 
-After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the satisfactions of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.sc` too (Q171).
+After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the satisfactions of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.sc` too.
 
 ## 3. Types
 
@@ -33,12 +30,12 @@ pub struct BufWriter(W: type) { /* private: inner: Option(W), buf: Vec(u8) */ }
 pub struct Lines(a: lifetime, R: type) { /* private: reader: mut(a, BufReader(R)), done: bool */ }
 ```
 
-`IoErr` is the type named by the anchor (`Result(Vec(u8), IoErr)`); it and `IoErrKind` are declared in `std/rw` (`rw.md` §Types, Q171), which also holds the status-code mapping of `spec/bindings.md` §3.2 as pure data (`IoErr.from_status`).
+`IoErr` is the type named by the anchor (`Result(Vec(u8), IoErr)`); it and `IoErrKind` are declared in `std/rw` (`rw.md` §Types), which also holds the status-code mapping of `spec/bindings.md` §3.2 as pure data (`IoErr.from_status`).
 
 | Property | `Stdin`/`Stdout`/`Stderr` | `BufReader(R)` | `BufWriter(W)` |
 |---|---|---|---|
 | `Copy` / `Zeroable` | yes / yes | no / no | no / no |
-| `Drop` | no | yes, always an owner: it owns `buf: Vec(u8)` (Q137), so it drops `buf` and the inner reader, like `BufWriter` | yes: flushes best effort, then drops the inner writer |
+| `Drop` | no | yes, always an owner: it owns `buf: Vec(u8)`, so it drops `buf` and the inner reader, like `BufWriter` | yes: flushes best effort, then drops the inner writer |
 | `Send` / `Sync` | yes / yes (the platform stream layer serialises calls, §9) | `Send` when `R` is; never `Sync` | `Send` when `W` is; never `Sync` |
 | GC-carrying | no | when `R` is | when `W` is |
 | Variance | none | invariant in `R` | invariant in `W` |
@@ -47,7 +44,7 @@ pub struct Lines(a: lifetime, R: type) { /* private: reader: mut(a, BufReader(R)
 
 ## 4. Satisfactions and formatting
 
-The requirements `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Requirements, Q171). Satisfactions written by this module (the unit of the type's head, `rules.md` H.3 place 2):
+The requirements `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Requirements). Satisfactions written by this module (the unit of the type's head, `rules.md` H.3 place 2):
 
 ```
 satisfy Reader(Stdin)                  { const read = Stdin.read; }
@@ -59,32 +56,32 @@ satisfy(W: type) Writer(BufWriter(W)) where Writer(W)  { const write = BufWriter
 
 `Writer(Vec(u8))` is written by `std/vec` and `Writer(String)` by `std/str`; `Error(IoErr)` by `std/rw`. `std/fs` writes `Reader(File)`/`Writer(File)`, `std/net` and `std/process` their own: each lies in the unit that declares the type (place 2).
 
-**Formatting (Q171).** There is no formatting adapter: `std/fmt` formats into any `W` with `Writer(W)` (`fmt.write(^w, &v)`), so `Stdout`, `Stderr`, `BufWriter(W)`, `File`, `String`, `Vec(u8)` and `SliceWriter` are destinations directly, and `FmtErr.Sink(IoErr)` carries the writer's error unchanged. `FmtSink`, `IoSink` and `io.write_fmt` of earlier drafts no longer exist.
+**Formatting.** There is no formatting adapter: `std/fmt` formats into any `W` with `Writer(W)` (`fmt.write(^w, &v)`), so `Stdout`, `Stderr`, `BufWriter(W)`, `File`, `String`, `Vec(u8)` and `SliceWriter` are destinations directly, and `FmtErr.Sink(IoErr)` carries the writer's error unchanged. `FmtSink`, `IoSink` and `io.write_fmt` no longer exist.
 
 ## 5. Semantics shared by all operations
 
 - **Errors.** Fallible operations return `Result(T, IoErr)`; they never trap for an I/O condition. They trap only on allocation failure (operations that grow a `Vec`/`String`), on a violated `requires`, and on misuse that the type system cannot exclude (stated per operation).
-- **Cancellation.** The C99 lowering of every operation here calls a blocking C library function, which does not observe the cancellation flag (`concurrency.md` §4, "blocking foreign calls are not cancellable"). **No operation of this module is a cancellation point** in the portable lowering: it does not return `Cancelled` and a `scope timeout(d)` waits for it at the barrier. `IoErrKind.Cancelled` exists for `Reader`/`Writer` implementations that are cancellable (`std/net` sockets, `std/process` pipes, user types): generic code that propagates `IoErr` with `?` then propagates cancellation unchanged. `Stdin.read` goes through C stdio and is **not** a cancellation point, and the standard streams, `print*` and the whole-file helpers are not either; the normative list of cancellation points of the OS binding is `spec/bindings.md` §3.4 (Q175), and a raw `io.stdin_raw()` read through the OS binding is open question C24 (`OPEN-QUESTIONS.md`).
+- **Cancellation.** The C99 lowering of every operation here calls a blocking C library function, which does not observe the cancellation flag (`concurrency.md` §4, "blocking foreign calls are not cancellable"). **No operation of this module is a cancellation point** in the portable lowering: it does not return `Cancelled` and a `scope timeout(d)` waits for it at the barrier. `IoErrKind.Cancelled` exists for `Reader`/`Writer` implementations that are cancellable (`std/net` sockets, `std/process` pipes, user types): generic code that propagates `IoErr` with `?` then propagates cancellation unchanged. `Stdin.read` goes through C stdio and is **not** a cancellation point, and the standard streams, `print*` and the whole-file helpers are not either; the normative list of cancellation points of the OS binding is `spec/bindings.md` §3.4, and a raw `io.stdin_raw()` read through the OS binding is not part of this specification.
 - **Interruption.** `EINTR` is retried internally by the helper functions of §6.3 and `read_file`/`write_file`; the primitive `read`/`write` of the types may return `Interrupted`.
 - **Allocation.** Stated per operation; an allocating operation traps on failure like `box` (`language.md` §11.2).
 - **No hidden global state** other than the C stream objects behind `Stdin`/`Stdout`/`Stderr`.
 
 ## 6. Functions and methods
 
-### 6.1 Text output (anchor; variadic since Q167)
+### 6.1 Text output (anchor; variadic since)
 
-`print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1, Q167): they take any number of arguments of any types that satisfy `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
+`print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1): they take any number of arguments of any types that satisfy `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
 
 ```
-pub comptime fn print(args: ...expr) -> stmt;          // (new) args to standard output, separated by ' '
+pub comptime fn print(args: ...expr) -> stmt;          // args to standard output, separated by ' '
 pub comptime fn println(args: ...expr) -> stmt;        // same, then '\n'
-pub comptime fn eprint(args: ...expr) -> stmt;         // (new) to standard error
+pub comptime fn eprint(args: ...expr) -> stmt;         // to standard error
 pub comptime fn eprintln(args: ...expr) -> stmt;       // same, then '\n'
-pub comptime fn try_print(args: ...expr) -> expr;      // (new) as print; the expression has type Result(void, IoErr)
-pub comptime fn try_println(args: ...expr) -> expr;    // (new) as println; Result(void, IoErr)
-pub fn flush_stdout() -> Result(void, IoErr);  // (new)
+pub comptime fn try_print(args: ...expr) -> expr;      // as print; the expression has type Result(void, IoErr)
+pub comptime fn try_println(args: ...expr) -> expr;    // as println; Result(void, IoErr)
+pub fn flush_stdout() -> Result(void, IoErr);  //
 
-// Expansion support, public because expansions name it; not meant to be called directly (new):
+// Expansion support, public because expansions name it; not meant to be called directly:
 pub struct Printer { /* private: stream, first: bool, err: Option(IoErr); holds the stdio lock */ }
 pub fn Printer.begin(to_stderr: bool) -> Printer;
 pub fn Printer.arg(T: type, self: mut(Printer), v: ref(T)) where fmt.Format(T);
@@ -112,10 +109,10 @@ io.println();                   // just "\n"
 }
 ```
 
-`print` passes `false` to `end`; `eprint`/`eprintln` pass `true` to `begin`; `try_print`/`try_println` expand to the same block as an expression whose tail is `p.end(...)` instead of the `or else` statement. The names `p` and `Printer` written by the expansion are hygienic (Q152): an argument that mentions a caller variable named `p` refers to the caller's `p`. Each argument is spliced with its call-site safety context (Q58), so `io.println(*q)` with a raw pointer `q` still needs `unsafe` at the call.
+`print` passes `false` to `end`; `eprint`/`eprintln` pass `true` to `begin`; `try_print`/`try_println` expand to the same block as an expression whose tail is `p.end(...)` instead of the `or else` statement. The names `p` and `Printer` written by the expansion are hygienic: an argument that mentions a caller variable named `p` refers to the caller's `p`. Each argument is spliced with its call-site safety context, so `io.println(*q)` with a raw pointer `q` still needs `unsafe` at the call.
 
 **Semantics.**
-- **Arguments** are evaluated left to right, each just before it is written; each is borrowed (`&(ai)`), never moved, so `io.println(name)` leaves a `String` `name` usable. A non-place argument (`io.println(make_string())`) is a temporary that lives until the end of its `p.arg(...)` statement (Q140).
+- **Arguments** are evaluated left to right, each just before it is written; each is borrowed (`&(ai)`), never moved, so `io.println(name)` leaves a `String` `name` usable. A non-place argument (`io.println(make_string())`) is a temporary that lives until the end of its `p.arg(...)` statement.
 - **Formatting** is each argument's `fmt.Format` satisfaction with the default `FmtSpec` (`Display`), following the rendering rules of `spec/lib/fmt.md` (§Rendering rules of the provided satisfactions): `str` and `String` as their bytes, without quotes; integers in decimal; `bool` as `true`/`false`; `char` as its UTF-8 encoding. An argument whose type has no `Format` satisfaction is E505 at that argument (the diagnostic names its position in the call). For another layout (hex, width, precision), format into a buffer first with `fmt.format_to_str` and an `FmtSpec`, and pass the resulting `str`.
 - **Separator and end:** one space between consecutive arguments, nothing before the first; `println`/`eprintln` then write `'\n'`. With no arguments, `print` writes nothing and `println` writes `'\n'`.
 - **Errors:** `print`, `println`, `eprint` and `eprintln` ignore write failures (anchor: they return `void`). After the first failure the remaining arguments are still evaluated but not written. `try_print`/`try_println` return that first failure as `Err(IoErr)`.
@@ -124,14 +121,14 @@ io.println();                   // just "\n"
 
 Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; text need not be UTF-8.
 
-**Flushing at exit (Q148).** Nothing in SafeC flushes `stdout` at the end of the program: no SafeC global is dropped (Q143) and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
+**Flushing at exit.** Nothing in SafeC flushes `stdout` at the end of the program: no SafeC global is dropped and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
 
 ### 6.2 Whole files (anchor)
 
 ```
 pub fn read_file(path: str) -> Result(Vec(u8), IoErr);
 pub fn write_file(path: str, data: []u8) -> Result(void, IoErr);
-pub fn append_file(path: str, data: []u8) -> Result(void, IoErr);       // (new)
+pub fn append_file(path: str, data: []u8) -> Result(void, IoErr);       //
 ```
 
 - `read_file` opens `path` for reading in binary mode, reads to end of file, closes it, and returns the bytes. It allocates O(file size) (growing geometrically when the size is unknown); traps on allocation failure; returns `Err` for open/read failures (`NotFound`, `PermissionDenied`, `IsDirectory`, ...). The file is closed on every path.
@@ -139,14 +136,14 @@ pub fn append_file(path: str, data: []u8) -> Result(void, IoErr);       // (new)
 - `path` is a `str` holding the platform's path bytes, with no NUL (`InvalidInput` otherwise); `std/path` and `std/fs` offer typed paths. A `str` is not NUL-terminated, so a copy is made for the C call (`CString.from_str`, `std/str`).
 - Neither is a cancellation point (§5). Binary mode, no newline translation.
 
-### 6.3 `read_to_end` (**new**)
+### 6.3 `read_to_end` ()
 
 ```
 pub fn read_to_end(R: type, r: mut(R), out: mut(Vec(u8))) -> Result(usize, IoErr) where Reader(R);
 ```
 
 - `read_to_end` appends everything until end of stream to `out` and returns the count appended; O(n), allocates (geometric growth, traps on failure). It is as cancellable as the `Reader` it calls.
-- The allocation-free helpers `read_exact`, `write_all`, `write_str` and `copy_all` are in `std/rw` (`rw.md` §Functions and methods, Q171).
+- The allocation-free helpers `read_exact`, `write_all`, `write_str` and `copy_all` are in `std/rw` (`rw.md` §Functions and methods).
 
 ### 6.4 Standard streams
 
@@ -159,9 +156,9 @@ pub fn Stderr.write(self: mut(Stderr), buf: []u8) -> Result(usize, IoErr);
 pub fn Stderr.flush(self: mut(Stderr)) -> Result(void, IoErr);
 ```
 
-(**new**) Handles are zero-sized markers; any number may exist, and they share the C stream state. `Stdin.read` blocks until at least one byte, end of file, or an error; it is not a cancellation point in the portable lowering (§5). `Stdout.write` uses the buffered C stream (the number written is `buf.len` on success); `Stderr.write` is unbuffered.
+() Handles are zero-sized markers; any number may exist, and they share the C stream state. `Stdin.read` blocks until at least one byte, end of file, or an error; it is not a cancellation point in the portable lowering (§5). `Stdout.write` uses the buffered C stream (the number written is `buf.len` on success); `Stderr.write` is unbuffered.
 
-### 6.5 `BufReader`, `BufWriter` (**new**)
+### 6.5 `BufReader`, `BufWriter` ()
 
 ```
 pub fn BufReader(R: type).new(inner: R) -> BufReader(R) where Reader(R);             // default capacity 8192 bytes
@@ -184,12 +181,12 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 
 - `BufReader.fill_buf` returns the buffered bytes, reading from the inner reader only when the buffer is empty (an empty slice means end of stream). The slice borrows the `BufReader`; `consume(n)` marks `n` bytes used and needs `^self`, so it is E001 while the slice is live. `read` copies from the buffer, and when the buffer is empty and `buf` is at least as large as the buffer capacity it reads directly into `buf`.
 - `read_until` appends bytes up to and including `delim` (or to end of stream) to `out` and returns the number appended (0 at end of stream). `read_line` is `read_until(10, ...)` (byte value of `\n`); line text is bytes, not validated (`String.from_bytes` in `std/str` makes a `String`). A line longer than memory traps on allocation failure.
-- `lines` (L-io-7) returns a `Lines(a, R)` that borrows the `BufReader` for `a` and satisfies the prelude `Iterator(Lines(a, R), Result(String, IoErr))`: each step reads one line, the line terminator is `\n`, a trailing `\r` is stripped (so `\r\n` is accepted), and the terminator is not part of the `String`. It allocates one `String` per line (a line longer than memory traps on allocation failure); a final line without a terminator is yielded; invalid UTF-8 is an `Err` of kind `InvalidData`; a read error is yielded once as `Err` and ends the iteration. `lines` is the `String` counterpart of `read_line`.
+- `lines` returns a `Lines(a, R)` that borrows the `BufReader` for `a` and satisfies the prelude `Iterator(Lines(a, R), Result(String, IoErr))`: each step reads one line, the line terminator is `\n`, a trailing `\r` is stripped (so `\r\n` is accepted), and the terminator is not part of the `String`. It allocates one `String` per line (a line longer than memory traps on allocation failure); a final line without a terminator is yielded; invalid UTF-8 is an `Err` of kind `InvalidData`; a read error is yielded once as `Err` and ends the iteration. `lines` is the `String` counterpart of `read_line`.
 - `BufWriter.write` appends to the buffer and flushes to the inner writer when the buffer would overflow; a `buf` at least as large as the capacity is written through. `flush` writes the buffer then flushes the inner writer. Drop flushes ignoring errors (use `into_inner` or `flush` to observe them).
 - `into_inner` of a `BufReader` returns the inner reader and **discards** buffered unread bytes; of a `BufWriter` flushes first and returns `Err` if that fails, in which case the inner writer is dropped.
 - Allocation: the buffer is one `Vec(u8)` allocated by the constructor (trap on failure); no per-call allocation except `read_until`/`read_line` growing `out`. Complexity O(n) over bytes moved.
 
-### 6.6 Errors from the platform (moved to `std/rw`, Q171)
+### 6.6 Errors from the platform
 
 `IoErr.message`, `IoErr.from_errno` and the status-code mapping `IoErr.from_status` are in `rw.md` §Functions and methods. The hosted modules build `IoErr` from the binding's portable status codes with `from_status` (`spec/bindings.md` §3.2).
 
@@ -208,8 +205,8 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 ## 9. C lowering and platform
 
 - Standard streams are the C99 `stdin`, `stdout`, `stderr` objects (`<stdio.h>`, capability `c_stdio`); `println` lowers to `sc_stdio_lock`, one `fmt` write per argument through a private `Writer` over the C stream (`fwrite` of the formatted bytes, `fputc(' ')` between arguments), `fputc('\n')` and `sc_stdio_unlock`; whole files use `fopen(path, "rb"/"wb"/"ab")`, `fread`, `fwrite`, `fclose`. The C99 library does not make stream calls thread-safe; a thread binding (`concurrency.md` §1) over POSIX or C11 does (POSIX `flockfile` semantics), and `single` has no concurrency. Programs that print from several tasks rely on that.
-- `errno` after a failing call is mapped by `IoErr.from_errno`; `errno` is read through the libsafec shim `sc_errno_get`/`sc_errno_set` and the safe `errno()` of `std/error` (Q161, `error.md`).
-- Freestanding targets (Q171, Q172): importing the module is allowed. `read_file`, `write_file`, `append_file`, the stream handles and `print*` are binding-backed (OS family, capability `c_stdio`), so a use without them is E214 at the use (`spec/bindings.md` §1.4, §1.5). `BufReader` and `BufWriter` need only an allocator and a `Reader` or `Writer` and work everywhere.
+- `errno` after a failing call is mapped by `IoErr.from_errno`; `errno` is read through the libsafec shim `sc_errno_get`/`sc_errno_set` and the safe `errno()` of `std/error` (`error.md`).
+- Freestanding targets: importing the module is allowed. `read_file`, `write_file`, `append_file`, the stream handles and `print*` are binding-backed (OS family, capability `c_stdio`), so a use without them is E214 at the use (`spec/bindings.md` §1.4, §1.5). `BufReader` and `BufWriter` need only an allocator and a `Reader` or `Writer` and work everywhere.
 
 ## 10. Examples
 
@@ -243,13 +240,3 @@ fn count_lines(data: []u8) -> usize {
     return n;
 }
 ```
-
-## 11. Open questions
-
-1. **L-io-1: `FmtSink` bridge.** **Resolved (Q171):** `FmtSink` and `IoSink` are dropped; `Writer` moved to the Tier 1 `std/rw` and `std/fmt` formats into any `W` with `Writer(W)` (§4, `fmt.md`).
-2. **L-io-2: `IoErr` shape.** The anchor names the type only. A `kind` plus errno (this file) versus a plain enum of kinds versus an `ErrObj`-style owned error with message. Recommended: the plain struct (zero allocation, `Copy`, fits freestanding-style code). **Resolved (Q173):** one `Copy` struct `{ kind: IoErrKind, os: i32 }` in `std/rw`, the single `?` path across io, fs, os, process and net; `IoErrKind` is `pragma(non_exhaustive)` and append-only (`rw.md`).
-3. **L-io-3: cancellation of blocking I/O.** `concurrency.md` §4 lets "libsafec I/O functions that are documented as cancellable" return `Cancelled`, but names none, and a portable C99 lowering cannot interrupt `fread`. Options: none cancellable (this file); `Stdin.read` and pipe reads cancellable through a binding that polls the descriptor and the cancel flag; every `Reader`/`Writer` call checks the flag before blocking (does not help a read already blocked). **Resolved (Q175):** none of this module's operations is a cancellation point; the cancellation points are defined by `spec/bindings.md` §3.4 and each library function states whether it is one; stdin through C stdio is not, and a raw pollable `io.stdin_raw()` is C24.
-4. **L-io-4: tier of `Reader`/`Writer`.** **Resolved (Q171):** the requirements, `IoErr`/`IoErrKind`, `SliceReader` and `SliceWriter` are the new Tier 1 `std/rw`; `std/io` is Tier 2 (`BufReader`/`BufWriter` allocate) and its standard streams, whole-file helpers and `print*` are binding-backed items, not a tier.
-5. **L-io-5: `println` failure.** **Resolved (Q167):** `print`/`println` keep the anchor's ignore-failure behaviour; the variadic `try_print`/`try_println` return the first `IoErr`.
-6. **L-io-6: `read_file(path: str)` versus `Path`.** Without overloading, `std/path`/`std/fs` need their own names (`fs.read(path: Path)`). No change here. **Resolved (Q174):** fs, io and process take `str` paths in v1; a later `AsPath` requirement is open question C23.
-7. **L-io-7: text input.** **Resolved (group C):** `BufReader(R).lines()` is added (§6.5): an iterator of `Result(String, IoErr)`, terminator `\n`, a trailing `\r` stripped, one `String` allocated per line. `read_line` still yields bytes into a `Vec(u8)`.

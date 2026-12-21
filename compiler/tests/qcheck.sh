@@ -5,7 +5,7 @@
 #   QINDEX=1 sh qcheck.sh     print "Qn: tests..." for covered rows
 #   STRICT=1 DUE=Mk sh ...    fail on a row due at or before Mk with no test
 #
-# The row universe is the Annex A table of spec/language.md.  Coverage comes
+# The row universe is tests/qrows.universe (the historical Q-row ids).  Coverage comes
 # from "// q: Qn ..." headers in test areas; the due map and n/a waivers come
 # from tests/qrows.d/*.txt, global waivers from tests/qrows.txt.
 
@@ -14,6 +14,7 @@ set -u
 LIB=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$LIB/../.." && pwd)
 SPEC=$REPO/spec/language.md
+ROWS=$LIB/qrows.universe
 DUE_DIR=$LIB/qrows.d
 GLOBAL=$LIB/qrows.txt
 STRICT=${STRICT:-0}
@@ -23,14 +24,13 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/safec-qcheck.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 
 [ -f "$SPEC" ] || { echo "qcheck: missing $SPEC" >&2; exit 2; }
+[ -f "$ROWS" ] || { echo "qcheck: missing $ROWS" >&2; exit 2; }
 
 # --- universe -----------------------------------------------------------
 
-sed -n '/^## Annex A/,/^## Annex B/p' "$SPEC" |
-    grep -oE '^\| *Q(-P)?[0-9]+' |
-    sed 's/^| *//' | sort -u >"$WORK/universe"
+sort -u "$ROWS" >"$WORK/universe"
 total=$(wc -l <"$WORK/universe" | tr -d ' ')
-[ "$total" -gt 0 ] || { echo "qcheck: no Annex A rows found" >&2; exit 2; }
+[ "$total" -gt 0 ] || { echo "qcheck: no rows found in $ROWS" >&2; exit 2; }
 
 # --- coverage from test headers ----------------------------------------
 

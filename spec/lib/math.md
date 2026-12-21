@@ -1,9 +1,6 @@
 # std/math: floating-point functions, constants and ordering helpers
 
-Date: 2026-12-05
-Status: Candidate (proposal; this file is the only specification)
-Tier: 1 (freestanding; the transcendental functions use the math binding, by default the bundled CORE-MATH (Q187), see C lowering and `spec/bindings.md` §5, Q172)
-Anchor: none (float semantics are anchored in `spec/language.md` §4.1 (Q72), §4.8, §7.1 and `spec/generics.md` §4 (Q94, Q136))
+Tier: 1 (freestanding; the transcendental functions use the math binding, by default the bundled CORE-MATH, see C lowering and `spec/bindings.md` §5)
 Depends on: none
 Replaces: `<math.h>`, `<float.h>`, `<fenv.h>` (as unused: no environment access), the `errno` reporting of `<math.h>`
 
@@ -13,7 +10,7 @@ Replaces: `<math.h>`, `<float.h>`, `<fenv.h>` (as unused: no environment access)
 
 The module also provides the generic ordered `min`, `max` and `clamp`, and float classification and bit access.
 
-Not here (Q179): integer arithmetic with overflow control, `abs_diff`, `isqrt`, `gcd`, bit counting and the limits `min_value()`/`max_value()` (prelude integer methods, `spec/language.md` §13.1, specified in `std/num` 6.1), number parsing, and the float-to-integer conversions `try_float_to_int` and `sat_float_to_int` (all `std/num`, `num.md`; the former `try_to_i32` family of this module moved there). Also not here: big numbers, complex numbers, random numbers (`std/rand`), `printf`-style output of floats (`std/fmt`), the float environment (`fenv`: deliberately absent, `spec/language.md` §4.1), the prelude float methods `f64.max`, `f64.min`, `f64.total_lt` and their `f32` forms (prelude, `spec/generics.md` §4; they remain the method forms and this module does not redeclare them).
+Not here: integer arithmetic with overflow control, `abs_diff`, `isqrt`, `gcd`, bit counting and the limits `min_value()`/`max_value()` (prelude integer methods, `spec/language.md` §13.1, specified in `std/num` 6.1), number parsing, and the float-to-integer conversions `try_float_to_int` and `sat_float_to_int` (all `std/num`, `num.md`; the former `try_to_i32` family of this module moved there). Also not here: big numbers, complex numbers, random numbers (`std/rand`), `printf`-style output of floats (`std/fmt`), the float environment (`fenv`: deliberately absent, `spec/language.md` §4.1), the prelude float methods `f64.max`, `f64.min`, `f64.total_lt` and their `f32` forms (prelude, `spec/generics.md` §4; they remain the method forms and this module does not redeclare them).
 
 ## Import
 
@@ -33,14 +30,14 @@ A plain enum: `Copy`, `Zeroable` (zero is `Nan`), `Send`, `Sync`, not an owner; 
 
 ## Constants
 
-All are `pub const` float constant expressions folded at compile time with the semantics of `spec/language.md` §3.2 (Q119); they are not available to `comptime fn` code, `when`, array lengths or propositions (E603).
+All are `pub const` float constant expressions folded at compile time with the semantics of `spec/language.md` §3.2; they are not available to `comptime fn` code, `when`, array lengths or propositions (E603).
 
 | Name | Type | Value |
 |---|---|---|
 | `PI`, `TAU`, `E` | `f64` | 3.141592653589793, 2π, 2.718281828459045 |
 | `FRAC_PI_2`, `FRAC_PI_4`, `FRAC_1_PI` | `f64` | π/2, π/4, 1/π |
 | `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` | `f64` | √2, ln 2, ln 10, log₂e, log₁₀e (correctly rounded to `f64`) |
-| `INFINITY`, `NEG_INFINITY`, `NAN` | `f64` | `1.0 / 0.0`, `-1.0 / 0.0`, `0.0 / 0.0` (`NAN` is the positive canonical quiet NaN, Q161; the sign and payload of a NaN produced at run time are unspecified, §4.1) |
+| `INFINITY`, `NEG_INFINITY`, `NAN` | `f64` | `1.0 / 0.0`, `-1.0 / 0.0`, `0.0 / 0.0` (`NAN` is the positive canonical quiet NaN; the sign and payload of a NaN produced at run time are unspecified, §4.1) |
 | `F64_MAX`, `F64_MIN_POSITIVE`, `F64_MIN_SUBNORMAL`, `F64_EPSILON` | `f64` | 1.7976931348623157e308, 2.2250738585072014e-308, 5e-324, 2.220446049250313e-16 (2⁻⁵²) |
 | `PI_F32`, `TAU_F32`, `E_F32` | `f32` | the `f32` roundings of the above |
 | `INFINITY_F32`, `NEG_INFINITY_F32`, `NAN_F32` | `f32` | likewise |
@@ -50,7 +47,7 @@ All are `pub const` float constant expressions folded at compile time with the s
 
 ## Requirements
 
-None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4, Q94), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` requirement over `f32`/`f64` is deferred (L-math-1).
+None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` requirement over `f32`/`f64` is deferred.
 
 ## Functions
 
@@ -82,7 +79,7 @@ pub fn fmax(x: f64, y: f64) -> f64
 pub fn fclamp(x: f64, lo: f64, hi: f64) -> f64 requires(lo <= hi)
 ```
 
-All exact. `abs(x)` clears the sign bit (so `abs(-0.0)` is `+0.0` and NaN stays NaN). `copysign` returns the magnitude of `x` with the sign bit of `y`. `signum` returns `1.0` or `-1.0` by the sign bit (so `signum(-0.0)` is `-1.0`), and NaN for NaN. `fmin` and `fmax` follow IEEE 754-2019 `minimumNumber`/`maximumNumber` (`spec/generics.md` §4, Q136, Q183): a NaN operand is ignored, NaN is returned only when both are NaN; `fmax(-0.0, +0.0)` is `+0.0` and `fmin(-0.0, +0.0)` is `-0.0` in either argument order (the prelude `f64.max` and `f64.min` agree, Q183; L-math-3). `fclamp(x, lo, hi)` is `fmin(fmax(x, lo), hi)`; a NaN `x` gives NaN; **traps** when `lo <= hi` is false, which includes a NaN bound (a run-time `requires` check unless the judgment of `spec/rules.md` C.3a discharges it).
+All exact. `abs(x)` clears the sign bit (so `abs(-0.0)` is `+0.0` and NaN stays NaN). `copysign` returns the magnitude of `x` with the sign bit of `y`. `signum` returns `1.0` or `-1.0` by the sign bit (so `signum(-0.0)` is `-1.0`), and NaN for NaN. `fmin` and `fmax` follow IEEE 754-2019 `minimumNumber`/`maximumNumber` (`spec/generics.md` §4): a NaN operand is ignored, NaN is returned only when both are NaN; `fmax(-0.0, +0.0)` is `+0.0` and `fmin(-0.0, +0.0)` is `-0.0` in either argument order (the prelude `f64.max` and `f64.min` agree). `fclamp(x, lo, hi)` is `fmin(fmax(x, lo), hi)`; a NaN `x` gives NaN; **traps** when `lo <= hi` is false, which includes a NaN bound (a run-time `requires` check unless the judgment of `spec/rules.md` C.3a discharges it).
 
 ### Generic ordered helpers
 
@@ -170,9 +167,9 @@ Angles are in radians. `sin`, `cos`, `tan` of an infinity or NaN are NaN. `asin`
 
 ### Conversion to integers
 
-Moved to `std/num` (Q179, L-math-4): `num.try_float_to_int(T, x)` is the checked form of `x as T` (it replaces `try_to_i32`, `try_to_i64`, `try_to_u32`, `try_to_u64`) and `num.sat_float_to_int(T, x)` the saturating one (`num.md` 6.4).
+Moved to `std/num`: `num.try_float_to_int(T, x)` is the checked form of `x as T` (it replaces `try_to_i32`, `try_to_i64`, `try_to_u32`, `try_to_u64`) and `num.sat_float_to_int(T, x)` the saturating one (`num.md` 6.4).
 
-### Reductions (Q203)
+### Reductions
 
 ```
 pub fn sum(s: slice(f64)) -> f64
@@ -181,13 +178,13 @@ pub fn dot(a: slice(f64), b: slice(f64)) -> f64
 pub fn norm2(s: slice(f64)) -> f64
 ```
 
-The order of evaluation is part of the specification (`spec/language.md` §4.1, Q203). `sum`, `dot` and `norm2` keep 8 accumulators, element `i` going to accumulator `i % 8`, and combine them by a fixed balanced tree `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; `norm2` is the square root of that sum of squares. The result is bit-identical on every target and vectorisable under the strict floating-point rules. `sum_ordered` is the left fold. `dot` traps when the lengths differ. The `f32` forms compute in `f32`.
+The order of evaluation is part of the specification (`spec/language.md` §4.1). `sum`, `dot` and `norm2` keep 8 accumulators, element `i` going to accumulator `i % 8`, and combine them by a fixed balanced tree `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; `norm2` is the square root of that sum of squares. The result is bit-identical on every target and vectorisable under the strict floating-point rules. `sum_ordered` is the left fold. `dot` traps when the lengths differ. The `f32` forms compute in `f32`.
 
 ## Accuracy and reproducibility
 
 - **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees` and the constants.
-- **Accuracy of the transcendental functions (Q172)**: `cbrt`, `hypot`, `pow`, `exp*`, `log*`, and all trigonometric and hyperbolic functions return a value within a few units in the last place of the exact result. With the default **`core-math` math binding** (`--math-binding=core-math`, `spec/bindings.md` §5, Q187) the results are those of the bundled CORE-MATH C99 code, which are correctly rounded (in `f32` as well as `f64`) and identical on every target, so they are reproducible; with `--math-binding=system` they are the platform libm's, may differ between targets and library versions, and are outside the cross-target reproducibility of design rule 5. The binding is part of the configuration hash and the build report names it (L-math-2).
-- **Caveats (Q172).** (1) Reproducibility of the CORE-MATH results relies on the float policy of `spec/language.md` §4.1 (Q72): `FP_CONTRACT OFF`, `FLT_EVAL_METHOD == 0` and the driver flags of `spec/modules-and-tooling.md` §5, which are already pinned; a build that cannot meet them is not reproducible and says so in the report. (2) Laws never depend on reproducibility: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions the value of a transcendental function. (3) The exact operations (`sqrt`, `fabs`/`abs`, `floor`, `ceil`, `trunc`, `fmin`/`fmax`, `copysign`, classification, `fma`, `round_even`) are the same under both bindings; only the transcendental group differs. (4) Math is never E214: the `core-math` binding is plain C99 inside libsafec and needs no target capability.
+- **Accuracy of the transcendental functions**: `cbrt`, `hypot`, `pow`, `exp*`, `log*`, and all trigonometric and hyperbolic functions return a value within a few units in the last place of the exact result. With the default **`core-math` math binding** (`--math-binding=core-math`, `spec/bindings.md` §5) the results are those of the bundled CORE-MATH C99 code, which are correctly rounded (in `f32` as well as `f64`) and identical on every target, so they are reproducible; with `--math-binding=system` they are the platform libm's, may differ between targets and library versions, and are outside the cross-target reproducibility of design rule 5. The binding is part of the configuration hash and the build report names it.
+- **Caveats.** (1) Reproducibility of the CORE-MATH results relies on the float policy of `spec/language.md` §4.1: `FP_CONTRACT OFF`, `FLT_EVAL_METHOD == 0` and the driver flags of `spec/modules-and-tooling.md` §5, which are already pinned; a build that cannot meet them is not reproducible and says so in the report. (2) Laws never depend on reproducibility: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions the value of a transcendental function. (3) The exact operations (`sqrt`, `fabs`/`abs`, `floor`, `ceil`, `trunc`, `fmin`/`fmax`, `copysign`, classification, `fma`, `round_even`) are the same under both bindings; only the transcendental group differs. (4) Math is never E214: the `core-math` binding is plain C99 inside libsafec and needs no target capability.
 - Evaluation is as `spec/language.md` §4.1: each call is one IEEE operation in its operand type, with `FP_CONTRACT` off and `FLT_EVAL_METHOD` 0; the `f32` functions compute in `f32`, not in `f64` followed by a rounding.
 
 ## Errors
@@ -201,7 +198,7 @@ All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `unio
 ## C lowering and platform
 
 - Exact operations: portable C99 in libsafec (`sc_math_*`) built from integer bit manipulation and `<float.h>`-free algorithms where C99 does not guarantee the property (`fma` and `round_even` are not taken from a library that may implement them inexactly; `floor`/`ceil`/`trunc` have exact C library implementations that may be used when the build asserts it).
-- Transcendental functions and `cbrt`, `hypot`, `pow` (Q172): lowered to calls of the `sc_math_*` functions (`sc_math_sin`, `sc_math_sinf`, ...) of the **math binding** selected by `--math-binding=core-math|system` (default `core-math`; `spec/bindings.md` §5, Q187). `core-math` is libsafec's bundled, plain C99 CORE-MATH code (one function per object file, so only the used ones are linked); under `system` each `sc_math_*` is a thin forwarder to the platform's `<math.h>` function of the same name (`sin`, `sinf`, ...), so the generated code is the same under both. The compiler builds with `errno` ignored; whether the C library also sets `errno` is not observable from SafeC. `math_errhandling` and `FENV_ACCESS` are not used.
+- Transcendental functions and `cbrt`, `hypot`, `pow`: lowered to calls of the `sc_math_*` functions (`sc_math_sin`, `sc_math_sinf`,...) of the **math binding** selected by `--math-binding=core-math|system` (default `core-math`; `spec/bindings.md` §5). `core-math` is libsafec's bundled, plain C99 CORE-MATH code (one function per object file, so only the used ones are linked); under `system` each `sc_math_*` is a thin forwarder to the platform's `<math.h>` function of the same name (`sin`, `sinf`,...), so the generated code is the same under both. The compiler builds with `errno` ignored; whether the C library also sets `errno` is not observable from SafeC. `math_errhandling` and `FENV_ACCESS` are not used.
 - Freestanding targets: with the default `core-math` binding every function works and needs no libm. With `--math-binding=system` on a toolchain without a libm, each transcendental function reports a link error (E406, an undefined `sin`).
 - Constants lower to C `double`/`float` constants written as exact hexadecimal float literals (C99 `0x1.921fb54442d18p+1`), so the C compiler's decimal parsing cannot change them.
 
@@ -229,12 +226,3 @@ fn main() -> i32 {
     return n + (percent(0.42) as i32) + (if ok { 1 } else { 0 }) + (m as i32);
 }
 ```
-
-## Open questions
-
-- **L-math-1.** `f32`/`f64` naming. The `f`-suffix twins duplicate every signature. Alternative: a `Float(T)` requirement satisfied by `f32` and `f64` in this module (a user requirement may be satisfied for primitives in its own unit, `spec/language.md` §9.9) with generic `sqrt(T: type, x: T) -> T where Float(T)`. That costs a large requirement and a dispatch layer per function. Recommendation: suffix twins in v1; revisit with `std/num`. **Resolved (Q179):** the `f`-suffix twins stay in v1; a generic numeric requirement is group C item C26.
-- **L-math-2.** Cross-target reproducibility of transcendental functions. Binding to the target libm is portable but not bit-reproducible (design rule 5 and the `sample(n)` reproducibility story of `spec/rules.md` B.2 speak for it). Options: (a) libm only; (b) libsafec ships a portable implementation (fdlibm-derived under Q172, CORE-MATH since Q187), used by default and replaceable by libm with a flag. Recommendation: (b), so `std/math` is genuinely Tier 1 and deterministic. **Resolved (Q172):** (b): the default is the bundled CORE-MATH (`--math-binding=core-math`, Q187; it was fdlibm under Q172), `--math-binding=system` selects the platform libm, the choice is recorded in the configuration hash, and math is never E214 (`spec/bindings.md` §5).
-- **L-math-3.** Signed-zero ties for `fmin`/`fmax`: this module defines them; the prelude `f64.max`/`f64.min` (`spec/generics.md` §4) leave them unspecified. Recommendation: make the prelude agree (`max(-0.0, +0.0) = +0.0`). **Resolved (Q183):** the prelude `f32`/`f64` `max`/`min` follow IEEE 754-2019 `maximumNumber`/`minimumNumber`, so they agree with `fmax`/`fmin` (NaN ignored, `-0 < +0`).
-- **L-math-4.** `f32 -> f64` mixed forms and float-to-integer saturating conversions. **Resolved (Q179):** `std/num` has `try_float_to_int` and `sat_float_to_int` (`num.md` 6.4), which replace this module's `try_to_*`; there are no mixed `f32`/`f64` forms (widen with `as f64`).
-- **L-math-5.** Home of integer helpers. **Resolved (Q179):** the prelude integer methods (`language.md` §13.1, semantics in `num.md` 6.1) and the new Tier 1 `std/num`.
-- **L-math-6.** **Resolved (Q161):** `1.0 / 0.0` folds to `+inf` and `0.0 / 0.0` to NaN in a float constant expression (`spec/language.md` §4.1, Q119), so the constants stay folded constants; they lower to `INFINITY`, `-INFINITY` and `NAN` of `<math.h>`, and a folded `NAN` is the positive canonical quiet NaN.

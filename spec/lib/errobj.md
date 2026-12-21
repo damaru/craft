@@ -1,10 +1,7 @@
 # std/errobj: the owned `ErrObj` error object
 
-Date: 2026-12-05
-Status: Specified-anchor for `ErrObj` (`errors.md` §3); constructors and accessors beyond the anchor are (new)
-Tier: 2 (needs `String` and the allocator; split from `std/error`, Q169)
-Anchor: `spec/errors.md` §3 (normative), §2.2 (`ErrFrom`, `?`); `spec/language.md` Q126, Q129, Q138, Q153, Q169; `spec/memory.md` §4a
-Depends on: `std/error` (`Error`), `std/str` (`String`), `std/meta` (`Location`, Q153)
+Tier: 2 (needs `String` and the allocator; split from `std/error`)
+Depends on: `std/error` (`Error`), `std/str` (`String`), `std/meta` (`Location`)
 Replaces: ad-hoc heap-allocated error records with an owned message and a cause pointer
 
 ## Purpose and scope
@@ -25,7 +22,7 @@ Not in scope: the `Error` requirement and `Errno`/`errno` (`std/error`); excepti
 use errobj = include(std/errobj.sc);
 ```
 
-After the import: `errobj.ErrObj`, `errobj.here`. The alias `errobj` does not collide with the compile-time function `error(...)` (`language.md` §3.1, E210), unlike `error` for `std/error` (`error.md` L-error-6). `include(std/errobj.sc);` brings `ErrObj` and `here` in unqualified.
+After the import: `errobj.ErrObj`, `errobj.here`. The alias `errobj` does not collide with the compile-time function `error(...)` (`language.md` §3.1, E210), unlike `error` for `std/error` (`error.md`). `include(std/errobj.sc);` brings `ErrObj` and `here` in unqualified.
 
 ## Types
 
@@ -33,12 +30,12 @@ After the import: `errobj.ErrObj`, `errobj.here`. The alias `errobj` does not co
 pub struct ErrObj {
     code: i64,
     msg: String,                     // owned copy of the message (std/str, memory.md §4a)
-    at: Location,                    // source span: std/meta's Location { file, line, col }, filled by new_at or errobj.here (Q153)
+ at: Location, // source span: std/meta's Location { file, line, col }, filled by new_at or errobj.here
     cause: Option(own(ErrObj)),
 }
 ```
 
-- `ErrObj` (anchor, Q126): a plain struct, not GC-backed and not GC-carrying (`language.md` §11.4), so it may hold owners. Fields are private (no `pub`), so it is built only through the functions below.
+- `ErrObj` (anchor): a plain struct, not GC-backed and not GC-carrying (`language.md` §11.4), so it may hold owners. Fields are private (no `pub`), so it is built only through the functions below.
   - Owner: not `Copy`, not `Zeroable`. It needs a drop through `msg`: dropping it drops its fields in reverse order, the cause chain first, then `msg` (`memory.md` §4a; anchor: "drops the message and the cause chain in reverse field order"). Drop of a long chain recurses once per link.
   - `Send` and `Sync` structurally: `i64`, `String`, `Location` (`str(static)` and two `u32`), `Option(own(ErrObj))` are all `Send`/`Sync` (`concurrency.md` §3). Not GC-carrying.
   - It is recursive only through `own(ErrObj)` (a pointer), so its size is fixed.
@@ -48,14 +45,14 @@ pub struct ErrObj {
 The module declares no requirement. Satisfactions, all legal under `rules.md` H.3:
 
 - `Error(ErrObj)` (anchor; place 2, the head type is declared here): `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime.
-- `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)` (Q138, Q169): legal here because peeling `own` reaches the head type `ErrObj`, declared in this unit (place 2). Its `from_err` stores `ErrObj.from_error(&f)`. A user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s).
+- `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)`: legal here because peeling `own` reaches the head type `ErrObj`, declared in this unit (place 2). Its `from_err` stores `ErrObj.from_error(&f)`. A user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s).
 - There is no `ErrFrom(own(ErrObj), X)` other than this generic one, so no overlap arises (`rules.md` H.2 ignores `where`, and H.3 places any such satisfaction in this unit anyway).
-- **Identity `?` needs no `ErrFrom` (Q126, Q169).** On `Result(_, own(ErrObj))` in a function returning `Result(_, own(ErrObj))`, `?` does not convert: Q126 converts only when `F` differs from `E`, and that check is a type comparison made before any satisfaction lookup (`errors.md` §2.2, `language.md` Q126). The generic satisfaction above, which would have `F = own(ErrObj)` require `Error(own(ErrObj))`, is never consulted for the identity case.
-- **How the library's errors reach an application error (the plumbing).** (1) `ErrFrom(E, F)` is legal only in the unit of the target error `E` or of the head of the first argument, which for a library `F` into a user `E` is always the user's unit (`errors.md` §2.3 shows it). (2) For an application whose `E` is `own(ErrObj)`, the generic satisfaction above stores `from_error(&e)` of any `Error` value; the explicit form is `ErrObj.from_error(&e)` (new), which stores the `message` of any `Error` value (loses the structured value; the `code` is 0), and `ErrObj.from_errno` for C errors. (3) The binding-backed I/O modules (`std/fs`, `std/os`, `std/process`, `std/net`) share `IoErr` so `?` between them needs no conversion; `NetErr` is converted to `IoErr` with `NetErr.to_io`. (4) `Result(T, F)` with `where Error(F)` generic code needs only `message` (`std/error`).
+- **Identity `?` needs no `ErrFrom`.** On `Result(_, own(ErrObj))` in a function returning `Result(_, own(ErrObj))`, `?` does not convert: converts only when `F` differs from `E`, and that check is a type comparison made before any satisfaction lookup (`errors.md` §2.2, `language.md`). The generic satisfaction above, which would have `F = own(ErrObj)` require `Error(own(ErrObj))`, is never consulted for the identity case.
+- **How the library's errors reach an application error (the plumbing).** (1) `ErrFrom(E, F)` is legal only in the unit of the target error `E` or of the head of the first argument, which for a library `F` into a user `E` is always the user's unit (`errors.md` §2.3 shows it). (2) For an application whose `E` is `own(ErrObj)`, the generic satisfaction above stores `from_error(&e)` of any `Error` value; the explicit form is `ErrObj.from_error(&e)`, which stores the `message` of any `Error` value (loses the structured value; the `code` is 0), and `ErrObj.from_errno` for C errors. (3) The binding-backed I/O modules (`std/fs`, `std/os`, `std/process`, `std/net`) share `IoErr` so `?` between them needs no conversion; `NetErr` is converted to `IoErr` with `NetErr.to_io`. (4) `Result(T, F)` with `where Error(F)` generic code needs only `message` (`std/error`).
 
 ## Functions and methods
 
-### As anchored (`errors.md` §3, Q126)
+### As anchored (`errors.md` §3)
 
 ```
 pub fn ErrObj.new(a: lifetime, code: i64, msg: str(a)) -> own(ErrObj);
@@ -63,15 +60,15 @@ pub fn ErrObj.with_cause(self: own(ErrObj), c: own(ErrObj)) -> own(ErrObj);
 pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a);
 ```
 
-- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. A plain function cannot see its caller (no `track_caller` in v1, `language.md` §3.5, Q153), so `new` records an empty span (`file` is `""`, `line` and `col` 0); use `new_at`, or the `comptime fn` front-end `errobj.here(code, msg)`, which expands to `ErrObj.new_at(code, msg, Location { file: file(), line: line(), col: meta.column() })` at the call site (L-errobj-1). Two allocations (message, object), O(len(msg)).
-- `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") If `self` already has a cause, `c` is appended at the end of the existing chain, so no cause is lost (group C, L-errobj-2). O(1) without an existing cause, otherwise O(depth of the chain).
+- `new(code, msg)`: copies `msg` into a `String` (`String.from_str`) and allocates the object with `box` (`language.md` §11.2); allocation failure traps. A plain function cannot see its caller (no `track_caller` in v1, `language.md` §3.5), so `new` records an empty span (`file` is `""`, `line` and `col` 0); use `new_at`, or the `comptime fn` front-end `errobj.here(code, msg)`, which expands to `ErrObj.new_at(code, msg, Location { file: file(), line: line(), col: meta.column() })` at the call site. Two allocations (message, object), O(len(msg)).
+- `with_cause(c)`: consumes `self` and `c`, links `c` as the cause, and returns the same object. (new, anchor says only "chains a cause") If `self` already has a cause, `c` is appended at the end of the existing chain, so no cause is lost. O(1) without an existing cause, otherwise O(depth of the chain).
 - `message`: the `Error` operation for `ErrObj`; O(1), no allocation.
 
-### (new) Construction and accessors
+### Construction and accessors
 
 ```
 pub fn ErrObj.new_at(a: lifetime, code: i64, msg: str(a), at: Location) -> own(ErrObj);
-pub comptime fn here(code: expr, msg: expr) -> expr;   // front-end: new_at with the position of the call (Q153)
+pub comptime fn here(code: expr, msg: expr) -> expr; // front-end: new_at with the position of the call
 pub fn ErrObj.from_error(T: type, e: &T) -> own(ErrObj) where Error(T);
 pub fn ErrObj.from_errno(code: c_int) -> own(ErrObj);
 pub fn ErrObj.code(self: &ErrObj) -> i64;
@@ -80,8 +77,8 @@ pub fn ErrObj.line(self: &ErrObj) -> u32;
 pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj));
 ```
 
-- `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here, Q153). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without a satisfaction of `ErrFrom`.
-- `here(code, msg)` (Q153, renamed from `error.here`, Q169): an `comptime fn` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location { ... })` with the position of the outermost run-time call of the expansion.
+- `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without a satisfaction of `ErrFrom`.
+- `here(code, msg)` (renamed from `error.here`): an `comptime fn` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location {... })` with the position of the outermost run-time call of the expansion.
 - `from_errno(code)`: `code` as `i64`, and `msg` a copy of the platform's text for that `errno` value (C `strerror`; `"Unknown error N"` forms are platform text). Allocates. `std/error`'s `Errno.message` is the allocation-free short form.
 - `code`, `file`, `line`: field reads (`file` and `line` read `at.file` and `at.line`). `cause`: a shared borrow of the next link, `None` at the end. O(1).
 
@@ -137,9 +134,3 @@ fn report(e: &errobj.ErrObj) {
     }
 }
 ```
-
-## Open questions
-
-- **L-errobj-1** (was L-error-2) `ErrObj.new` records "source span, from `file()` and `line()`" (`errors.md` §3). **Resolved (Q153, Q169):** a plain function cannot see its caller, so `ErrObj.new_at(code, msg, at: Location)` takes the span explicitly and the `comptime fn` front-end `errobj.here(code, msg)` (was `error.here`) fills it from `file()`, `line()` and `meta.column()` at the call site; `Location` is declared once in `std/meta`; `line()` is `u32`; `errors.md` §3 is updated.
-- **L-errobj-2** (was L-error-3) **Resolved (group C):** `with_cause` on an object that already has a cause appends at the end of the chain (option b), lossless. `with_cause` on an object that already has a cause: (a) replace and drop the old cause (this file); (b) append at the end of the chain (O(depth), lossless). The anchor says only "chains a cause". Recommend (b).
-- **L-errobj-3** (was part of L-error-4) Conversions into `own(ErrObj)`: `?` needs `ErrFrom(own(ErrObj), F)`. **Resolved (Q138, Q169):** the head type is found by peeling `own`, so `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)` has head `ErrObj` and is legal in `std/errobj` (place 2); a user `ErrFrom(own(ErrObj), X)` is E507 in a user unit. The identity conversion needs none (a type comparison before satisfaction lookup, Q126, Q169).

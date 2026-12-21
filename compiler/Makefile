@@ -98,6 +98,9 @@ test-conf: $(B)/safec libsafec
 qcheck:
 	sh tests/qcheck.sh
 
+spec-check:
+	sh $(SAFEC_REPO)/spec/check.sh
+
 qindex:
 	QINDEX=1 sh tests/qcheck.sh
 
@@ -119,7 +122,7 @@ test-rt:
 clean:
 	rm -rf $(B)
 
-.PHONY: all clean test-unit test-conf test-cli qcheck qindex test test-rt
+.PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt
 
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(SAFEC_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)

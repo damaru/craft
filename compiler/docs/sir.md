@@ -14,7 +14,7 @@ Normative sources for what SIR has to preserve:
   checker's rules).
 - `spec/memory.md` §1, §2a, §2b (owners, borrows, GC, arenas).
 - `spec/language.md` §4.2, §6.4, §6.7, §7.1, §7.2, §7.5, §7.6, §8.2,
-  §8.4-§8.9, §9.3, §9.5, §9.8, §10-§12, §14.4, §15.2, and Annex A.
+  §8.4-§8.9, §9.3, §9.5, §9.8, §10-§12, §14.4, §15.2.
 - `spec/control-flow.md` §1-§3 (scopes, exits, loops, `defer`).
 - `spec/concurrency.md` §3 (scopes, tasks, Send/Sync).
 - `spec/rules.md` §C.3a, §D.1, §D.3 (facts for M7, core obligations).

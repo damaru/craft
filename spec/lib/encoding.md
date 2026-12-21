@@ -1,9 +1,6 @@
 # std/encoding: hex, Base64, percent-encoding and fixed-width integer bytes
 
-Date: 2026-12-05
-Status: Candidate (proposal; this file is the only specification)
 Tier: 1 (freestanding)
-Anchor: none (byte and slice rules: `spec/language.md` §4.1, §4.3, §4.4)
 Depends on: `std/error` (the `Error` requirement)
 Replaces: no C99 facility; the `htons`/`ntohl` family of POSIX `<arpa/inet.h>` for byte order
 
@@ -25,7 +22,7 @@ Not here: JSON string escaping (`std/json`), UTF-8 (`std/utf8`), Base32, Ascii85
 use enc = include(std/encoding.sc);
 ```
 
-Everything is qualified: `enc.hex_encode(...)`, `enc.EncodingErr`. There are no sub-modules, so the names carry the encoding as a prefix (`hex_`, `base64_`, `percent_`, and the type and direction for integers); L-encoding-1.
+Everything is qualified: `enc.hex_encode(...)`, `enc.EncodingErr`. There are no sub-modules, so the names carry the encoding as a prefix (`hex_`, `base64_`, `percent_`, and the type and direction for integers);.
 
 ## Types
 
@@ -61,7 +58,7 @@ None declared. `satisfy Error(EncodingErr)` is provided (`message` returns `"des
 
 Common rules for the encoders and decoders (`hex_`, `base64_`, `percent_`):
 - **Destination.** `dst: ^[]u8` is an exclusive view; it may be longer than needed. On `Ok(n)`, bytes `dst[0..n]` hold the result and bytes from `n` on are untouched. On `Err(_)` **no byte of `dst` has been modified**: the functions validate the input and the capacity before writing (a second pass), so a failed call leaves no partial output. Source and destination cannot alias (a shared and an exclusive borrow of one place are E001).
-- **Output is bytes, or a `str` for the `*_str` forms.** Encoders write ASCII bytes. The result is valid UTF-8. `hex_encode`, `base64_encode` and `percent_encode` return the count written and the caller may view `dst[0..n]` as text with `str.from_bytes` (the safe, unchecked view; always valid for ASCII, B18); `hex_encode_str`, `base64_encode_str` and `percent_encode_str` (L-encoding-4) encode into `dst: slice_mut(a, u8)` and return the `str(a)` over the written prefix directly (as `fmt.format_to_str` does), with the same capacity and no-partial-output rules. Decoders take `str` (text), which is a byte view and need not be UTF-8 (`spec/language.md` §4.4); they read it as bytes.
+- **Output is bytes, or a `str` for the `*_str` forms.** Encoders write ASCII bytes. The result is valid UTF-8. `hex_encode`, `base64_encode` and `percent_encode` return the count written and the caller may view `dst[0..n]` as text with `str.from_bytes` (the safe, unchecked view; always valid for ASCII); `hex_encode_str`, `base64_encode_str` and `percent_encode_str` encode into `dst: slice_mut(a, u8)` and return the `str(a)` over the written prefix directly (as `fmt.format_to_str` does), with the same capacity and no-partial-output rules. Decoders take `str` (text), which is a byte view and need not be UTF-8 (`spec/language.md` §4.4); they read it as bytes.
 - **Complexity.** Time O(n) in the input, a constant number of passes; no allocation; no recursion; stack O(1). Not cancellation points.
 - **Errors, not traps.** Malformed input and a short destination are results. The only traps are the ones of every operation: an out-of-range index in the module itself, which does not occur for valid arguments.
 
@@ -73,7 +70,7 @@ pub fn hex_decoded_len(n: usize) -> usize
 pub fn hex_encode(src: []u8, dst: ^[]u8, upper: bool) -> Result(usize, EncodingErr)
 pub fn hex_decode(src: str, dst: ^[]u8) -> Result(usize, EncodingErr)
 pub fn hex_digit(c: u8) -> Option(u8)
-pub fn hex_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr)   // (new, L-encoding-4)
+pub fn hex_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `hex_encode_str` is `hex_encode` into `dst` that returns, instead of the count, a `str(a)` over the written prefix `dst[0..n]`, like `fmt.format_to_str`. The result borrows `dst` for `a`; the same errors and the same no-partial-output rule as `hex_encode`.
@@ -93,7 +90,7 @@ pub fn base64_encoded_len(n: usize, cfg: Base64Cfg) -> Option(usize)
 pub fn base64_decoded_max_len(n: usize) -> usize
 pub fn base64_encode(src: []u8, dst: ^[]u8, cfg: Base64Cfg) -> Result(usize, EncodingErr)
 pub fn base64_decode(src: str, dst: ^[]u8, cfg: Base64Cfg) -> Result(usize, EncodingErr)
-pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr)   // (new, L-encoding-4)
+pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `base64_encode_str` is `base64_encode` into `dst` returning a `str(a)` over the written prefix (see `hex_encode_str`).
@@ -114,7 +111,7 @@ pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Bas
 pub fn percent_encoded_len(src: []u8, set: PercentSet) -> Option(usize)
 pub fn percent_encode(src: []u8, dst: ^[]u8, set: PercentSet) -> Result(usize, EncodingErr)
 pub fn percent_decode(src: str, dst: ^[]u8, plus_as_space: bool) -> Result(usize, EncodingErr)
-pub fn percent_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr)   // (new, L-encoding-4)
+pub fn percent_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `percent_encode_str` is `percent_encode` into `dst` returning a `str(a)` over the written prefix (see `hex_encode_str`).
@@ -159,7 +156,7 @@ pub fn bswap64(v: u64) -> u64
 
 - `*_to_le` / `*_to_be` give the bytes of `v`, least significant first (`le`) or most significant first (`be`); `*_from_*` is the inverse; the pair is the identity on every value (`u32_from_le(u32_to_le(v)) == v`) on every target, whatever its endianness.
 - `get_*` reads at byte offset `off`: `None` when `off + width > src.len` (computed without overflow, so a huge `off` is `None`, not a wrap); the slice need not be aligned. `put_*` writes at `off`: `Err(OutOfSpace)` in the same condition, and then `dst` is unmodified.
-- `bswapN` reverses the byte order of the integer value; it is the prelude method `swap_bytes` (`language.md` §13.1, Q179) under a fixed-width name (`bswap32(x)` is `x.swap_bytes()`), kept for the `get_*`/`put_*` family. Together with `std/target.ENDIAN` it gives host-to-network conversions; the `to_*`/`from_*` pairs are usually preferable because they do not depend on the host order.
+- `bswapN` reverses the byte order of the integer value; it is the prelude method `swap_bytes` (`language.md` §13.1) under a fixed-width name (`bswap32(x)` is `x.swap_bytes()`), kept for the `get_*`/`put_*` family. Together with `std/target.ENDIAN` it gives host-to-network conversions; the `to_*`/`from_*` pairs are usually preferable because they do not depend on the host order.
 - **Signed integers and floats** use the unsigned forms through `as` (a two's-complement reinterpretation, `spec/language.md` §4.8: `put_u32_le(dst, 0, (x as u32))`, `(get_u32_le(src, 0) or 0) as i32`) and `std/math`'s `to_bits`/`from_bits`.
 - All O(1), allocation-free; none traps.
 
@@ -202,12 +199,3 @@ fn main() -> i32 {
     return (n + m + k) as i32 + (tag as i32 & 1);
 }
 ```
-
-## Open questions
-
-- **L-encoding-1.** **Resolved (group C):** prefixed function names (`hex_encode`, `base64_encode`). Naming. SafeC has no overloading and no sub-modules, so the encoding is a prefix (`hex_encode`, `base64_encode`, `percent_encode`). Alternative: empty marker structs as namespaces (`Hex.encode`), which needs a decision on empty structs (compare L-rand-7). Recommendation: prefixed functions.
-- **L-encoding-2.** **Resolved (group C):** allocating helpers live in `std/str` and `std/vec` (Tier 2), built on the `*_len` functions. Allocating conveniences. A `String` or `Vec(u8)` result needs `std/str`/`std/vec` (Tier 2); this module offers only the `*_len` functions. Recommendation: Tier 2 helpers such as `String.from_hex_bytes(b: []u8) -> String` and `Vec(u8).from_base64(s: str) -> Result(Vec(u8), EncodingErr)` in `std/str` and `std/vec`, implemented with `*_len`, `alloc` and the functions here.
-- **L-encoding-3.** **Resolved (group C):** the Base64 decoder is strict only in v1; callers strip whitespace first. Strictness. The Base64 decoder rejects whitespace, non-canonical trailing bits and padding that disagrees with `cfg`; real-world input (MIME, PEM, some URL-safe producers) often has line breaks or optional padding. Options: provide a lenient decoder variant (`base64_decode_lenient`, skipping ASCII whitespace and accepting either padding); or keep strict. Recommendation: strict only in v1; a wrapper can strip whitespace before calling.
-- **L-encoding-4.** **Resolved (group C):** `hex_encode_str`, `base64_encode_str` and `percent_encode_str` are added: they encode into `dst: slice_mut(a, u8)` and return a `str(a)` over the written prefix, like `fmt.format_to_str`. The byte forms stay; from `[]u8` input to `str` input use `str.from_bytes` (no check) or `utf8.validate` (checks UTF-8).
-- **L-encoding-5.** **Resolved (Q161):** both assumptions are confirmed: `r or else (e) { ... }` on a `Result(void, E)` is legal as a statement (a `void` handler block needs no tail, `spec/language.md` §8.2), and a `pub const` may be a struct literal of constant fields (`spec/language.md` §6.4; lowered to a C static with a designated initializer). The original assumptions were: that `Result(void, E)` with `or else (e) { return 2; }` is usable as a statement on `void` (`spec/errors.md` §2.3 shows `or else` for `T`-valued expressions only; `put_*` returns `Result(void, E)`), and that a constant `Base64Cfg` struct literal is allowed in a `pub const` initialiser (`spec/language.md` §6.4 allows constant expressions and aggregates of floats; confirm struct literals of `bool` fields).
-- **L-encoding-6.** **Deferred (group C):** varint, byte cursors, Base32 and streaming encoders; revisit when `Reader`/`Writer` users need them. Deferred: variable-length integers (LEB128/varint), 128-bit integers, a byte cursor (`ByteReader`/`ByteWriter`) over a slice, Base32, and streaming encoders. Recommendation: add the cursor and varint when `std/io` fixes `Reader`/`Writer`.

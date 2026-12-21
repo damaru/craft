@@ -1,9 +1,6 @@
 # std/rand: deterministic pseudo-random generators and entropy seeding
 
-Date: 2026-12-05
-Status: Candidate (proposal; this file is the only specification)
-Tier: 1 (generators, distributions and the entropy interface); the OS entropy source is `std/os`'s `OsEntropy`, a binding-backed item of a Tier 2 module (Q171)
-Anchor: none (the `sample(n)` generator of `spec/rules.md` B.2, Q92 is normative for the checker; this module's `SplitMix64` is defined to produce the same stream)
+Tier: 1 (generators, distributions and the entropy interface); the OS entropy source is `std/os`'s `OsEntropy`, a binding-backed item of a Tier 2 module
 Depends on: `std/hash` (`mix64`, `fnv1a64`), `std/slice` (`swap_at`), `std/error` (the `Error` requirement)
 Replaces: `<stdlib.h>` `rand`, `srand`, `RAND_MAX`
 
@@ -11,7 +8,7 @@ Replaces: `<stdlib.h>` `rand`, `srand`, `RAND_MAX`
 
 `std/rand` provides reproducible pseudo-random number generators and the operations built on them (bounded integers, floats in `[0, 1)`, booleans, bytes, shuffling, choosing). Every generator is a plain value: there is **no global state**, no hidden seeding, no locale and no `errno`, so, unlike `rand()`/`srand()`, programs are reproducible, thread-safe by construction and testable. The same seed gives the same sequence on every target and every version of the module (the algorithms below are normative).
 
-Seeding from the operating system is split in two (see §Seeding): this module defines the *interface* `EntropySource` and the functions that turn entropy into a generator, which need nothing but bytes; the *source* that reads the OS (`getrandom`, `arc4random`, `BCryptGenRandom`, `/dev/urandom`) is `std/os`'s `OsEntropy` (a binding-backed item, Q171). A freestanding target supplies its own `EntropySource` (a hardware RNG register, a boot seed, a test vector).
+Seeding from the operating system is split in two (see §Seeding): this module defines the *interface* `EntropySource` and the functions that turn entropy into a generator, which need nothing but bytes; the *source* that reads the OS (`getrandom`, `arc4random`, `BCryptGenRandom`, `/dev/urandom`) is `std/os`'s `OsEntropy` (a binding-backed item). A freestanding target supplies its own `EntropySource` (a hardware RNG register, a boot seed, a test vector).
 
 **Not cryptographically secure.** `SplitMix64` and `Pcg32` are statistical generators: their state can be recovered from a few outputs. Never derive keys, tokens, nonces or session identifiers from them. Use an `EntropySource` directly (or a future `std/crypto`). Not provided: CSPRNGs, distributions other than uniform (normal, exponential, ...), `rand_r`, random-number thread-local state.
 
@@ -31,7 +28,7 @@ pragma(no_copy) pub struct Pcg32      { state: u64, stream: u64 }
 pub enum   EntropyErr { Unavailable, Failed }
 ```
 
-- **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. Both are declared `pragma(no_copy)` (Q184, `language.md` §3.1, §9.8): **not `Copy`**, so a generator is move-only and `var b = a;` moves the stream instead of duplicating it. They are not owners and have no `Drop` (the pragma implies none), are `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, and plain C structs (`uint64_t` fields). `split` is the fork: it derives an independent generator from the stream; there is no way to replay a stream from a copy, so a test that wants a replay creates the generator again from the same seed (`new(seed)`, `for_name`). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` stores the `stream` and every step computes the odd increment `(stream << 1) | 1`, so every state, including a zeroed one, is valid (L-rand-4).
+- **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. Both are declared `pragma(no_copy)` (`language.md` §3.1, §9.8): **not `Copy`**, so a generator is move-only and `var b = a;` moves the stream instead of duplicating it. They are not owners and have no `Drop` (the pragma implies none), are `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, and plain C structs (`uint64_t` fields). `split` is the fork: it derives an independent generator from the stream; there is no way to replay a stream from a copy, so a test that wants a replay creates the generator again from the same seed (`new(seed)`, `for_name`). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` stores the `stream` and every step computes the odd increment `(stream << 1) | 1`, so every state, including a zeroed one, is valid.
 - **`EntropyErr`**: `Unavailable` (no source on this system or the interface is not yet ready) and `Failed` (the source reported an error). A plain enum: `Copy`, `Zeroable` (zero is `Unavailable`), `Send`, `Sync`; satisfies `Error` (`message` returns `"entropy source unavailable"` or `"entropy source failed"`, `str(static)`).
 
 ## Requirements
@@ -50,7 +47,7 @@ pub requirement EntropySource(E: type) {
 - **`Rng(R)`**: `next_u32` and `next_u64` advance the generator and return the next 32 or 64 uniformly distributed bits. Their relationship is fixed by the generator, not by the requirement. Object-safe (`R` only as receiver), so `dyn_mut(a, Rng)` can be passed where code must not be generic over the generator. No laws: randomness quality is not a proposition of the proof language (and floats and tests of distributions are outside `by proof`, `spec/rules.md` C.5).
 - **`EntropySource(E)`**: `fill` overwrites **every** byte of `buf` with fresh unpredictable bytes or returns an error, in which case the content of `buf` is unspecified. It may block (a hosted source may wait for the pool); a blocking source documents that it is a cancellation point (`spec/concurrency.md` §4).
 
-Satisfactions provided here: `Rng(SplitMix64)` and `Rng(Pcg32)`. `std/os` provides `EntropySource(OsEntropy)` (L-rand-1).
+Satisfactions provided here: `Rng(SplitMix64)` and `Rng(Pcg32)`. `std/os` provides `EntropySource(OsEntropy)`.
 
 ## Generators
 
@@ -67,7 +64,7 @@ pub fn SplitMix64.split(self: ^SplitMix64) -> SplitMix64
 
 State `s` is a `u64`, all arithmetic modulo 2^64.
 - `new(seed)`: `s = seed` (any value is valid, including 0).
-- `next_u64`: `s = s + 0x9E3779B97F4A7C15; z = s; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) * 0x94D049BB133111EB; return z ^ (z >> 31)`. This is exactly `next()` of the checker's generator in `spec/rules.md` B.2 (Q92), and the finalizer is `std/hash`'s `mix64`, so `next_u64() == mix64(s_after_add)`.
+- `next_u64`: `s = s + 0x9E3779B97F4A7C15; z = s; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) * 0x94D049BB133111EB; return z ^ (z >> 31)`. This is exactly `next()` of the checker's generator in `spec/rules.md` B.2, and the finalizer is `std/hash`'s `mix64`, so `next_u64() == mix64(s_after_add)`.
 - `next_u32`: the high 32 bits of `next_u64` (`(next_u64() >> 32) as u32`).
 - `for_name(seed, name)`: the stream of one test obligation: `new(seed ^ fnv1a64(bytes of name))`, with `fnv1a64` the 64-bit FNV-1a of `std/hash` (the derivation `spec/rules.md` B.2 specifies for `by test(sample(n))`; `seed` is the build seed `0x5AFEC0DE5AFEC0DE` unless `--test-seed` gives another). A tool that reruns tests (`spec/rules.md` B.2) can use this module.
 - `split()`: a new, independent generator `SplitMix64.new(self.next_u64())`. The two streams do not overlap in practice and each stays reproducible.
@@ -108,7 +105,7 @@ pub fn choose(R: type, T: type, a: lifetime, r: ^R, s: slice(a, T)) -> Option(re
 - `below_u64(n)`: an unbiased uniform integer in `[0, n)` by Lemire's multiply-and-reject method: `t = (0 - n) % n` (modulo 2^64: the rejection threshold `2^64 mod n`); loop: `x = next_u64(); (hi, lo) = the 128-bit product x * n; if lo >= t { return hi }` repeat. The 128-bit product is computed from 32-bit limbs (no `__int128`), so the result is identical on every target. Expected `< 2` draws; **traps** when `n == 0`.
 - `range_i64(lo, hi)`: `lo + (below_u64(hi - lo) as i64)` where `hi - lo` is computed in `u64` modulo 2^64 (correct for the full `i64` range); half-open, **traps** when `lo >= hi`.
 - `fill_bytes(buf)`: successive `next_u64()` words written as 8 little-endian bytes each; a last partial word contributes its low bytes. An empty `buf` draws nothing.
-- `shuffle_slice(s)` (named `shuffle_slice` because `shuffle` is reserved by Q204 for a future SIMD primitive): the Fisher-Yates shuffle from the end: for `i` from `s.len - 1` down to 1, `j = below_u64(i + 1) as usize` and `swap_at(s, i, j)` (via `std/slice`). Uniform over all permutations if the generator is. A slice of fewer than 2 elements draws nothing. No `Copy` is needed; move-only elements are permuted by swaps.
+- `shuffle_slice(s)` (named `shuffle_slice` because `shuffle` is reserved by for a future SIMD primitive): the Fisher-Yates shuffle from the end: for `i` from `s.len - 1` down to 1, `j = below_u64(i + 1) as usize` and `swap_at(s, i, j)` (via `std/slice`). Uniform over all permutations if the generator is. A slice of fewer than 2 elements draws nothing. No `Copy` is needed; move-only elements are permuted by swaps.
 - `choose(s)`: `None` for an empty `s`, else `Some(&s[below_u64(s.len)])` (one draw). Shared view of the element, lifetime `a`.
 
 Complexity: O(1) expected for scalar draws, O(n) for `fill_bytes` and `shuffle`.
@@ -155,13 +152,3 @@ fn main() -> i32 {
     return (die as i32) + (if coin { 1 } else { 0 });
 }
 ```
-
-## Open questions
-
-- **L-rand-1.** Placement and coordination of OS entropy. `spec/lib/fs.md` says `fs.temp_dir.create` takes a random suffix from "OS entropy, `std/rand`"; this module says `std/os`'s `OsEntropy` supplies it. Options: (a) `OsEntropy` in `std/os` (this file); (b) a separate file `std/rand_os`; (c) put it in `std/rand` guarded by `std/target` conditions, which breaks "Tier 1 = no OS". Recommendation: (a); `std/os` must declare `OsEntropy` and `std/fs` must use `os.OsEntropy` with `rand.seed_u64`. Resolved in consistency pass: `os.md` §6.7 declares `OsEntropy` (capability `target.HAS_ENTROPY`, binding function `sc_os_entropy`) and `fs.md` `TempDir.create` names it.
-- **L-rand-2.** Whether the generators should be `Copy`. Structural `Copy` makes `var b = a;` clone a stream silently. There is no way to opt a plain struct out of `Copy` (`spec/language.md` §9.8). Options: accept and document; or make the state private behind an `own` handle (allocation, not Tier 1); or add a language-level `!Copy` marker. Recommendation: accept and document; `split()` is the supported fork. **Resolved (Q184):** the generators are `pragma(no_copy)` (the language-level marker), so they are move-only, and `split()` is the fork.
-- **L-rand-3.** **Resolved (group C):** two algorithms (SplitMix64, PCG32) in v1. Algorithm set. Provided: SplitMix64 (needed by `rules.md` B.2) and PCG32. Candidates: xoshiro256**, ChaCha20 (a CSPRNG, would need `std/crypto`), a `Rng` adapter for `dyn_mut`. Recommendation: keep the two for v1.
-- **L-rand-4.** **Resolved (group C):** store `stream` and compute `inc = (stream << 1) | 1` at each step. `Pcg32` stores `{ state, stream }` and computes `inc = (stream << 1) | 1` at each step, so every state (including a zeroed value) is valid and the former zero-increment hazard does not exist; the stream in `new` is unchanged.
-- **L-rand-5.** **Resolved (group C):** the conformance suite verifies the vectors against an independent implementation before approval. The conformance vectors for `SplitMix64` and `Pcg32` are taken from the public reference implementations; the conformance suite must verify them against an independent implementation before this file is approved.
-- **L-rand-6.** **Resolved (group C):** no generic `range(T)`; other widths are casts (C26). `range_i64` and `below_u64` cover `u64`/`i64`; other widths are `as` casts of those results. A generic `range(T)` needs an integer-width requirement not in the prelude (compare L-math-5). Recommendation: leave to the caller.
-- **L-rand-7.** **Resolved (Q161):** `T{}` is the field-less struct literal of the unit struct `struct T {}`, with a one-byte C lowering (`spec/language.md` §4.3a, Q146). The assumption was: syntax `os.OsEntropy{}` for a field-less struct literal is assumed to be valid (`spec/grammar.md` allows `struct_decl` with an empty `field_list`, and `postfix "{" [ field_init_list ] "}"`); confirm that an empty struct is allowed and has a defined C layout (C99 has no empty struct; `[0]T` rules of `spec/language.md` §4.3 suggest a one-byte placeholder).

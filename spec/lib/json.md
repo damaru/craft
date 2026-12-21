@@ -1,9 +1,6 @@
 # std/json: JSON parsing and printing over `Dyn`
 
-- **Date:** 2026-12-05
-- **Status:** Specified-anchor. Anchor governs; additions marked **(new)**.
 - **Tier:** 2 (allocated, GC binding required: results are `Dyn`).
-- **Anchor:** `spec/modules-and-tooling.md` §2 (`std/json` row); `spec/dyn.md` §2 (`Dyn`), §5 (`json.lit` takes a compile-time constant string, expands to `Dyn.map()`/`Dyn.list()` calls, Q141); `spec/errors.md` §2.3 (`json.parse(raw[..])?`); `spec/examples/json_rpc.sc`; `spec/language.md` §3.5 (tokens), §4.4, §11.4.
 - **Depends on:** `std/dyn`, `std/str` (`String`), `std/utf8` (validation), `std/error` (`Error`), `std/vec`.
 - **Replaces:** third-party C JSON libraries (cJSON, jansson) for the common case.
 
@@ -18,7 +15,7 @@ use json = include(std/json.sc);        // json.parse, json.stringify, json.lit(
 include(std/json.sc);                    // parse, stringify, JsonErr, ...
 ```
 
-A plain include puts the unqualified names `parse` and `stringify` in scope; most programs use the `use json = ...` form of `spec/examples/json_rpc.sc`.
+A plain include puts the unqualified names `parse` and `stringify` in scope; most programs use the `use json = ...` form of `examples/json_rpc/json_rpc.sc`.
 
 ## 3. Types
 
@@ -29,8 +26,8 @@ pub enum JsonErrKind {
     NotSerializable, Cycle                                                   // print errors (try_stringify)
 }
 pub struct JsonErr { kind: JsonErrKind, offset: usize, line: u32, col: u32 }  // fields pub
-pub enum IntOverflow { Float, Error }                                         // (new) integer literal outside i64
-pub struct ParseOpts { max_depth: u32, int_overflow: IntOverflow }            // (new) fields pub
+pub enum IntOverflow { Float, Error }                                         // integer literal outside i64
+pub struct ParseOpts { max_depth: u32, int_overflow: IntOverflow }            // fields pub
 ```
 
 | Property | `JsonErrKind`, `JsonErr`, `IntOverflow`, `ParseOpts` |
@@ -71,9 +68,9 @@ Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §
 
 ```
 pub fn parse(text: []u8) -> Result(Dyn, JsonErr);                                  // anchor
-pub fn parse_str(s: str) -> Result(Dyn, JsonErr);                                  // (new) same, over a str
-pub fn parse_with(text: []u8, opts: ParseOpts) -> Result(Dyn, JsonErr);            // (new)
-pub fn default_opts() -> ParseOpts;                                                // (new) { max_depth: 128, int_overflow: Float }
+pub fn parse_str(s: str) -> Result(Dyn, JsonErr);                                  // same, over a str
+pub fn parse_with(text: []u8, opts: ParseOpts) -> Result(Dyn, JsonErr);            //
+pub fn default_opts() -> ParseOpts;                                                // { max_depth: 128, int_overflow: Float }
 ```
 
 - Grammar: RFC 8259. Whitespace is space, `\t`, `\n`, `\r`. The input holds exactly one value with optional surrounding whitespace; anything else after it is `TrailingData`. An empty input (or only whitespace) is `UnexpectedEof`.
@@ -82,39 +79,39 @@ pub fn default_opts() -> ParseOpts;                                             
 - A leading byte-order mark is not skipped: it is `UnexpectedChar` at offset 0.
 - Nesting deeper than `max_depth` is `TooDeep` (the parser is recursive; the bound limits stack use to O(`max_depth`)). `max_depth == 0` is treated as 1.
 - `parse` borrows `text` only for the call; the result does not alias it (strings are copied into the GC heap). Allocation: O(size of the input) in the GC heap; failure aborts like `gc.new` (`language.md` §11.4). Time: O(n). Never traps on malformed input (errors are values); traps only on allocation failure.
-- `parse_str(s)` is `parse(s's bytes)`. Calls such as `json.parse(raw[..])` take a `Vec(u8)` through its slice (`AsSlice`, `language.md` §4.3, Q139; `std/vec` L-vec-4).
+- `parse_str(s)` is `parse(s's bytes)`. Calls such as `json.parse(raw[..])` take a `Vec(u8)` through its slice (`AsSlice`, `language.md` §4.3; `std/vec`).
 
 ### 6.2 Printing
 
 ```
 pub fn stringify(d: Dyn) -> String;                                                // anchor: compact
-pub fn stringify_pretty(d: Dyn, indent: u32) -> String;                            // (new)
-pub fn try_stringify(d: Dyn) -> Result(String, JsonErr);                           // (new)
-pub fn write_into(d: Dyn, out: mut(String)) -> Result(void, JsonErr);              // (new) appends to out
+pub fn stringify_pretty(d: Dyn, indent: u32) -> String;                            //
+pub fn try_stringify(d: Dyn) -> Result(String, JsonErr);                           //
+pub fn write_into(d: Dyn, out: mut(String)) -> Result(void, JsonErr);              // appends to out
 ```
 
 - `stringify` is `try_stringify` that traps on error: `NotSerializable` (a `Fn` or `Host` value, or a non-finite `Float`, anywhere in the value) and `Cycle` (a list or map that contains itself on the current path) trap with a message naming the kind. Use `try_stringify` for data of unknown origin. `write_into` leaves `out` with the text produced before the error.
 - Compact form: no whitespace, `,` and `:` as separators. `stringify_pretty` writes a newline and `indent` spaces per nesting level, `": "` after keys, no trailing newline; an empty list or map prints as `[]` / `{}`.
 - Numbers: `Int` in decimal; `Float` with the digits of `std/fmt` (the shortest decimal string that parses back to the same `f64`, closest to the exact value, ties to the even digit; `fmt.md` Floats), with `.0` appended when it would otherwise look like an integer (so the tag round-trips). The result does not depend on the C locale. **Where the JSON spelling differs from `std/fmt`:** (1) a non-finite `Float` (`NaN`, `inf`, `-inf`) has no JSON form and is `NotSerializable`, where `fmt` prints `NaN`, `inf`, `-inf`; (2) fixed notation holds for `1e-6 <= |x| < 1e21` (the JavaScript range) and the exponent form (`1e21`, `1.5e-7`, `e` lowercase, no `+`, no leading zeros) is used outside it, where `fmt` switches at `1e-5` and `1e16`; (3) `-0.0` prints `-0.0` and parses back as `Float`, while the literal `-0` parses as `Int(0)`; (4) strings use the JSON escapes below, not the `Debug` escapes of `fmt`.
 - Strings: `"` and `\` escaped; U+0008, U+000C, `\n`, `\r`, `\t` as `\b \f \n \r \t`; other bytes below 0x20 as `\u00XX`; `/` is not escaped; non-ASCII bytes are written as is. A `Str` whose bytes are not valid UTF-8 is written with each invalid sequence replaced by `\ufffd` (the rule of `utf8.chars`, `spec/memory.md` §4), so the output is always valid JSON text.
-- Object members are written in the `DynMap` order (insertion order, Q175), so `stringify(parse(t))` is stable for the same `t`. Cycle detection keeps the set of lists/maps on the current path: O(depth) extra space.
+- Object members are written in the `DynMap` order (insertion order), so `stringify(parse(t))` is stable for the same `t`. Cycle detection keeps the set of lists/maps on the current path: O(depth) extra space.
 - Allocation: the result `String` grows geometrically (`std/str`); traps on allocation failure. Time O(size of the value).
-- The returned `String` is an owner (`std/str`); callers pass `s.as_bytes()` to `io.write_file` (`spec/examples/json_rpc.sc`).
+- The returned `String` is an owner (`std/str`); callers pass `s.as_bytes()` to `io.write_file` (`examples/json_rpc/json_rpc.sc`).
 
 ### 6.3 Compile-time literal `json.lit`
 
 ```
-pub comptime fn lit(text: str) -> expr;        // the declaration form is `comptime fn name(params) -> R { ... }`, grammar.md §2.3; called as `json.lit(...)` (Q141)
+pub comptime fn lit(text: str) -> expr; // the declaration form is `comptime fn name(params) -> R {... }`, grammar.md §2.3; called as `json.lit(...)`
 ```
 
-`lit` takes a compile-time constant string (`eval`, `language.md` §3.5), most conveniently a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `language.md` §5), and parses the JSON text itself (`spec/dyn.md` §5), so it works in static files that have no `list`/`map` literals. An argument that is not a compile-time `str` is an error at the call. A later quote-argument form, `json.lit(quote { ... })`, is deferred (`language.md` Annex B). It expands, at the call site, to a block expression that builds the value with `Dyn.map()`, `Dyn.list()`, `Dyn.from(...)` and `Dyn.str_copy(...)` calls, in source order:
+`lit` takes a compile-time constant string (`eval`, `language.md` §3.5), most conveniently a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `language.md` §5), and parses the JSON text itself (`spec/dyn.md` §5), so it works in static files that have no `list`/`map` literals. An argument that is not a compile-time `str` is an error at the call. It expands, at the call site, to a block expression that builds the value with `Dyn.map()`, `Dyn.list()`, `Dyn.from(...)` and `Dyn.str_copy(...)` calls, in source order:
 
 - an object becomes `Dyn.map()` followed by one `set` per member; an array `Dyn.list()` followed by one `push` per element;
-- `null` is `Dyn.null()`, `true`/`false` and numbers use `Dyn.from(...)` (an integer literal that fits `i64` is `Int`, otherwise `Float`; the literal grammar is §6.1's). Compile-time code has no floats (`language.md` Q46), so a number that is not an `i64` integer is not converted by `lit`: the expansion passes its source text to the run-time constructor `Dyn.float_text(text)`, which converts it as `json.parse` does (Q196). `lit` is an ordinary `comptime fn` with a body written in SafeC, not an intrinsic, strings use `Dyn.str_copy` (a literal is not `str(static)` here because the expansion is one expression);
+- `null` is `Dyn.null()`, `true`/`false` and numbers use `Dyn.from(...)` (an integer literal that fits `i64` is `Int`, otherwise `Float`; the literal grammar is §6.1's). Compile-time code has no floats (`language.md`), so a number that is not an `i64` integer is not converted by `lit`: the expansion passes its source text to the run-time constructor `Dyn.float_text(text)`, which converts it as `json.parse` does. `lit` is an ordinary `comptime fn` with a body written in SafeC, not an intrinsic, strings use `Dyn.str_copy` (a literal is not `str(static)` here because the expansion is one expression);
 - the literal must be valid JSON (§6.1's grammar, no comments, no trailing commas); an error stops compilation at the offending token with E601 (`language.md` §15.2, "another compile-time call failed"), naming the position. Fuel and depth: E600 if the literal exhausts the compile-time fuel budget.
-- The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json.lit(r#"{ "n": 0 }"#); d["n"] = Dyn.from(n);` (build then assign; run-time interpolation into the literal is deferred, `language.md` Annex B).
+- The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json.lit(r#"{ "n": 0 }"#); d["n"] = Dyn.from(n);`.
 
-### 6.4 Typed values: `derive_dyn` plus `parse`/`stringify` (Q177)
+### 6.4 Typed values: `derive_dyn` plus `parse`/`stringify`
 
 There is no `derive_json` and no typed `parse_as`/`stringify_as`: a struct or enum meets JSON by deriving its `Dyn` conversion in its own unit (`derive.md` §5.5) and composing it with this module, two lines each way:
 
@@ -168,15 +165,6 @@ fn roundtrip(src: str) -> text.String {
 }
 
 fn limits() -> Dyn {
-    return json.lit(r#"{ "max": 10, "tags": ["a", "b"], "on": true }"#);   // raw string, no escapes (Q141)
+ return json.lit(r#"{ "max": 10, "tags": ["a", "b"], "on": true }"#); // raw string, no escapes
 }
 ```
-
-## 11. Open questions
-
-1. **L-json-1: call syntax of `comptime fn json`.** **Resolved (Q141):** the macro is `json.lit(...)` (no collision with the qualifier `json`), a `comptime fn` taking a compile-time constant string, written as a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`); JSON errors are reported at the exact position, anything else is an error at the call; the quote-argument form and run-time interpolation are deferred to Annex B.
-2. **L-json-2: failure mode of `stringify`.** **Resolved (group C):** `stringify` traps, `try_stringify` returns the error. The anchor gives `stringify(d: Dyn) -> String` (total). Dyn values containing `Fn`, `Host`, non-finite floats or cycles cannot be printed. Options: trap (this file, plus `try_stringify`); print `null` for non-serialisable leaves (silent data loss, JavaScript-like); make `stringify` return `Result` (changes the anchor).
-3. **L-json-3: large integers and float precision.** **Resolved (group C):** `ParseOpts.int_overflow: IntOverflow { Float, Error }`, default `Float` (nearest `f64`); `Error` gives `BadNumber`. Integers outside `i64` become `Float` and lose precision (as in JavaScript). Option: add `BigInt` text preservation (rejected: no `Dyn` variant); or error `BadNumber` for out-of-range integers (stricter, loses valid inputs). Recommended: as specified.
-4. **L-json-4: duplicate keys.** **Resolved (group C):** last value wins at the first position; `reject_duplicates` is not added in v1. RFC 8259 leaves behaviour open. Chosen: last value wins at the first position. Option: `ParseOpts.reject_duplicates`.
-5. **L-json-5: map order.** Depends on L-dyn-1 and Q17. Without a decision on insertion order, `stringify` output order is unspecified and a round trip may reorder members. **Resolved (Q175):** `DynMap` is in insertion order, so `parse` keeps the member order of the text, `stringify` writes it back in that order, and a round trip does not reorder members (a duplicate key keeps its first position).
-6. **L-json-6: `ParseOpts` growth.** **Resolved (group C):** only `max_depth` and `int_overflow` in v1; `max_bytes` is added later through the same `parse_with`. Only `max_depth` exists; limits on input size or string length (resource exhaustion by large inputs) are not specified. Recommended: add `max_bytes` later with the same `parse_with`.

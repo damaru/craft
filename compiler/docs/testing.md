@@ -5,8 +5,8 @@ compiler is laid out, invoked, judged and traced back to the spec. Tasks a03
 through a09 implement the runner from these rules; every rule here is stated
 precisely so the scripts can be built without re-deciding anything. Spec
 references are by file and section (`spec/modules-and-tooling.md` §3,
-`spec/language.md` §14.4, §15.2); the decision-log rows referenced as `Qn`
-live in `spec/language.md` Annex A.
+`spec/language.md` §14.4, §15.2); the Q-row identifiers referenced as `Qn`
+live in `tests/qrows.universe` for test traceability.
 
 ## 1. Overview
 
@@ -210,7 +210,7 @@ syntax:
 // files: data.txt in/b.txt                 copied from the test directory into the run directory first
 // bindings: single posix                   run once per value with --thread-binding=VALUE; each run is a result line
 // timeout: 60                              per-test limit in seconds (default TIMEOUT)
-// q: Q12 Q40                               Annex A rows this test covers
+// q: Q12 Q40                               Q-row ids this test covers
 ```
 
 Semantics, precisely:
@@ -248,8 +248,7 @@ Semantics, precisely:
   produces its own result line. A run's line is named `area/name@VALUE`, so
   the sorted-output rule of §4 still holds.
 - `// timeout:` overrides `TIMEOUT` for this test, in seconds.
-- `// q:` lists one or more Annex A decision-log rows (`Q12 Q40`) this test
-  covers (§14).
+- `// q:` lists one or more Q-row ids (`Q12 Q40`) this test covers (§14).
 
 `// trap:`, `// exit:` and `// run:` apply in run-like modes — modes that
 build and then execute the program (today: `run`; any mode added later that
@@ -458,10 +457,10 @@ rows (referenced by at least one `// q:` in a test area), waived rows
 every untested row with the milestone it is due in, and, informationally,
 the count of `E` codes in the `spec/language.md` §15.2 table with no `err_*`
 test. It exits non-zero on unknown rows (an id referenced by a test that is
-not a row of `spec/language.md` Annex A). With `STRICT=1 DUE=Mk`, it also
+not a row of `tests/qrows.universe`). With `STRICT=1 DUE=Mk`, it also
 exits non-zero on any row due at or before `Mk` with no covering test.
 
-**`make qindex`** prints `Qn: tests...`, mapping each Annex A row to the
+**`make qindex`** prints `Qn: tests...`, mapping each Q-row id to the
 tests that carry its `// q:` tag.
 
 ## 15. How to add an area

@@ -53,6 +53,14 @@ if [ -n "$refs" ]; then
     exit 1
 fi
 
+if ! sh "$REPO/spec/check.sh" >"$ROOT/.ci-spec-check.log" 2>&1; then
+    printf 'FAIL spec-check\n'
+    cat "$ROOT/.ci-spec-check.log"
+    rm -f "$ROOT/.ci-spec-check.log"
+    exit 1
+fi
+rm -f "$ROOT/.ci-spec-check.log"
+
 compilers="gcc clang"
 if [ -n "$ONLY" ]; then
     compilers=$ONLY

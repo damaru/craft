@@ -1,12 +1,8 @@
 # std/poll: readiness multiplexing with a cancellable `Poller`
 
-Date: 2026-12-20
-Status: Candidate (proposal; this file is the module specification)
 Tier: 2 (binding-backed: `sc_poll_wait`, `spec/bindings.md` §3.8). Importing the
 module is never E214; using a binding-backed operation requires the OS binding
 (`HAS_NET`/hosted), like the other `sc_*` families.
-Anchor: `spec/proposals/concurrency-io-readiness-and-deadlines.md` (adopted);
-`spec/concurrency.md` §4 (cancellable operations).
 Depends on: none at the SafeC level (the module deliberately keeps its error
 type local so it can be imported by freestanding code for the flat `wait`).
 Replaces: `poll(2)`/`WSAPoll`/`epoll`/`kqueue` loops in user code.

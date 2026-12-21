@@ -1,17 +1,14 @@
 # std/cli: command-line flag, option and subcommand parser
 
-Date: 2026-12-05
-Status: Candidate (the module file is the full proposal until approved)
-Tier: 2 (the parser allocates: `Cmd`, `Matches`, `FromArg`, `Cmd.parse`; Q171, L-cli-1). `parse_or_exit` is **binding-backed** (OS family `sc_os_*`: arguments, exit, standard streams); importing the module is never E214, so a freestanding target imports it for the parser, and a use of `parse_or_exit` without the OS binding is E214 at the call
-Anchor: `spec/language.md` §2.3 (entry point and `argv`) is normative for where the arguments come from; `spec/errors.md` §2 for the error model
-Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/error` (`Error`), `std/num` (`parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32`, Q179), `std/os` (`Args`, `exit`), `std/io` (`println`, `eprintln`), `std/time` (`Duration`, for `FromArg(Duration)`)
+Tier: 2 (the parser allocates: `Cmd`, `Matches`, `FromArg`, `Cmd.parse`). `parse_or_exit` is **binding-backed** (OS family `sc_os_*`: arguments, exit, standard streams); importing the module is never E214, so a freestanding target imports it for the parser, and a use of `parse_or_exit` without the OS binding is E214 at the call
+Depends on: `std/str` (`String`), `std/vec` (`Vec`), `std/error` (`Error`), `std/num` (`parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32`), `std/os` (`Args`, `exit`), `std/io` (`println`, `eprintln`), `std/time` (`Duration`, for `FromArg(Duration)`)
 Replaces: POSIX `<unistd.h>`/`<getopt.h>` (`getopt`, `getopt_long`, `optarg`, `optind`)
 
 ## 2. Purpose and scope
 
 `std/cli` turns a list of argument strings into typed, named values, generates the usage and help text, and reports errors in one fixed format. A program describes its interface once, as a `Cmd` value built at run time, and reads the result from a `Matches`. There is no global state (`getopt`'s `optarg`/`optind`/`opterr` globals are exactly what the module replaces), no hidden allocation outside the documented ones, and no format-string interface.
 
-Not in scope: shell completion generation, man-page generation, interactive prompts, configuration files, environment-variable fallback (L-cli-3), locale or message translation, text wrapping of help (L-cli-5), derive-style generation from a struct (L-cli-2, needs `std/derive`).
+Not in scope: shell completion generation, man-page generation, interactive prompts, configuration files, environment-variable fallback, locale or message translation, text wrapping of help, derive-style generation from a struct (needs `std/derive`).
 
 ## 3. Import
 
@@ -54,10 +51,10 @@ pub requirement FromArg(T: type) {
 
 The requirement has no laws; every satisfaction must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Satisfactions provided in this unit, which declares the requirement (orphan rule, `spec/rules.md` H.3):
 
-- Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`. The digits are read by `std/num` (Q179): a decimal word is `num.parse_int(T, s)`; for a prefixed word `cli` strips the sign and the prefix and calls `num.parse_int_radix(u64, digits, 16 | 8 | 2)`, then applies the sign with `T.checked_from` (the prefix is `cli`'s, not `std/num`'s, which parses none). A `ParseErr` of kind `Overflow` or `Underflow` is `"integer out of range"`, any other `"not an integer"`.
-- `f32`, `f64`: `num.parse_f64` and `num.parse_f32` (Q179): decimal or exponent forms with an optional sign, plus `inf`, `infinity` and `nan` (any case); correctly rounded and locale-free; `Err("not a number")` for any `ParseErr`.
+- Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`. The digits are read by `std/num`: a decimal word is `num.parse_int(T, s)`; for a prefixed word `cli` strips the sign and the prefix and calls `num.parse_int_radix(u64, digits, 16 | 8 | 2)`, then applies the sign with `T.checked_from` (the prefix is `cli`'s, not `std/num`'s, which parses none). A `ParseErr` of kind `Overflow` or `Underflow` is `"integer out of range"`, any other `"not an integer"`.
+- `f32`, `f64`: `num.parse_f64` and `num.parse_f32`: decimal or exponent forms with an optional sign, plus `inf`, `infinity` and `nan` (any case); correctly rounded and locale-free; `Err("not a number")` for any `ParseErr`.
 - `bool`: `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, any ASCII case; else `Err("not a boolean")`.
-- `char`: exactly one UTF-8 scalar value; `String`: copies the bytes (no validation); `Duration` (`std/time`): `Duration.parse` (`"250ms"`, `"1h30m"`), so `--timeout 5s` works; a bare integer is **not** accepted (units are mandatory, L-cli-4). The value is a `time.Duration`; it is passed to any library timeout (`timeout_ms: u64`, the library-wide convention, `lib/README.md`) as `d.as_ms_ceil()` (`time.md` §2).
+- `char`: exactly one UTF-8 scalar value; `String`: copies the bytes (no validation); `Duration` (`std/time`): `Duration.parse` (`"250ms"`, `"1h30m"`), so `--timeout 5s` works; a bare integer is **not** accepted (units are mandatory). The value is a `time.Duration`; it is passed to any library timeout (`timeout_ms: u64`, the library-wide convention, `lib/README.md`) as `d.as_ms_ceil()` (`time.md` §2).
 - User types may satisfy `FromArg` in their own unit.
 
 ## 6. Functions and methods
@@ -109,7 +106,7 @@ pub fn Cmd.parse_or_exit(a: lifetime, self: &Cmd, argv: []str(a)) -> Matches(a);
 8. After all words: every `required` argument that is absent is `MissingRequired` (naming it); defaults fill absent options and positionals. A `Help` or `Version` request found at a level is returned immediately when seen, before required checks of that level.
 
 - `parse` returns `Err(CliErr)` for every failure and never traps on input; on success the `Matches` borrows from `argv`.
-- `parse_or_exit` is for `main`: on `Help` or `Version` it prints the text to standard output and calls `os.exit(0)`; on any other error it prints `text` to standard error and calls `os.exit(2)`; on success it returns. `os.exit` is declared `diverges` (`std/os` §6.4, Q149), so the arms that call it need no `unreachable()` after the call. It does **not** run `defer` blocks or drops of its callers (`os.exit`), so call it at the top of `main`.
+- `parse_or_exit` is for `main`: on `Help` or `Version` it prints the text to standard output and calls `os.exit(0)`; on any other error it prints `text` to standard error and calls `os.exit(2)`; on success it returns. `os.exit` is declared `diverges` (`std/os` §6.4), so the arms that call it need no `unreachable()` after the call. It does **not** run `defer` blocks or drops of its callers (`os.exit`), so call it at the top of `main`.
 - `CliErr.exit_code(self: &CliErr) -> i32` is `0` for `Help`/`Version`, else `2`; the message is the `Error` satisfaction's `message` (`e.message()`), the same text.
 
 ### 6.3 Reading results
@@ -124,7 +121,7 @@ pub fn Matches(a: lifetime).positional(self: &Matches(a), i: usize) -> Option(st
 pub fn Matches(a: lifetime).subcommand(b: lifetime, self: ref(b, Matches(a))) -> Option((str(static), ref(b, Matches(a))));
 ```
 
-- `flag` is true when the flag appeared at least once; `count` is its occurrences (or the number of values of an option, `0` when absent). A `name` that the command never declared **traps** (`trap("cli: unknown argument name")`), like an out-of-range index: it is a programming error, not an input error (L-cli-6). `flag` on an option name, or `value` on a flag, traps the same way.
+- `flag` is true when the flag appeared at least once; `count` is its occurrences (or the number of values of an option, `0` when absent). A `name` that the command never declared **traps** (`trap("cli: unknown argument name")`), like an out-of-range index: it is a programming error, not an input error. `flag` on an option name, or `value` on a flag, traps the same way.
 - `value` is the first value of an option, or the default, or the positional's text; `None` if absent and without default. The `str(a)` borrows the original argument words (`--out=x.txt` gives the substring after `=`), no copy. `values` collects every value (repeated options, the repeated positional) into a new `Vec`, O(n).
 - `get(T, name)` is `value(name)` then `FromArg.from_arg`; absent gives `Ok(None)`; a failed conversion is `Err(CliErr { kind: InvalidValue, arg: name, text: "error: invalid value 'x' for '--port': not an integer" })`, so `?` inside a function returning `Result(U, CliErr)` works. `get(String, ...)` copies.
 - `positional(i)` is the `i`-th positional word (declaration order; for the repeated last one, its `i`-th word). `subcommand` returns the selected subcommand's name and its own `Matches`, `None` when none was given; the borrow `b` is that of the parent.
@@ -139,7 +136,7 @@ No `unsafe` surface and no `unsafe satisfy`. Invariants: every `str(a)` stored i
 
 ## 9. C lowering and platform
 
-Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global state, no locale dependence (ASCII case folding only). `Cmd.parse` works wherever an allocator exists. `parse_args` and `parse_or_exit` additionally need `std/os` (`HAS_ARGS`, `exit`) and `std/io` (standard streams) and are binding-backed (Q171): with no OS binding a use is E214 at the call (with a binding that lacks `HAS_ARGS`, `parse_args` is not declared, E200), and the program passes its own `argv` array to `parse`. A program whose `main(argc, argv)` takes the raw vector (`spec/language.md` §2.3) builds the `[]str` from the `slice(_, ptr u8)` itself (`unsafe`, `CStr.from_ptr`), or uses `os.args()`.
+Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global state, no locale dependence (ASCII case folding only). `Cmd.parse` works wherever an allocator exists. `parse_args` and `parse_or_exit` additionally need `std/os` (`HAS_ARGS`, `exit`) and `std/io` (standard streams) and are binding-backed: with no OS binding a use is E214 at the call (with a binding that lacks `HAS_ARGS`, `parse_args` is not declared, E200), and the program passes its own `argv` array to `parse`. A program whose `main(argc, argv)` takes the raw vector (`spec/language.md` §2.3) builds the `[]str` from the `slice(_, ptr u8)` itself (`unsafe`, `CStr.from_ptr`), or uses `os.args()`.
 
 ## 10. Examples
 
@@ -172,14 +169,3 @@ fn main() -> i32 {
     return 0;
 }
 ```
-
-## 11. Open questions
-
-- **L-cli-1** Tier and split. **Resolved (Q171):** one file, Tier 2; `parse_or_exit` is a binding-backed item (E214 at the call when the OS binding is not selected), the parser is usable everywhere.
-- **L-cli-2** **Deferred (group C):** derive-style interface; needs field attributes. Derive-style interface (a struct with field attributes generating `Cmd` and a typed result) belongs to `std/derive` (`comptime fn` over `std/meta` reflection); it needs field attributes, which the grammar lacks. Deferred.
-- **L-cli-3** **Deferred (group C):** no environment-variable fallback in v1. Environment-variable fallback (`.env_var("PORT")`): would read `os.env_get` (which returns `str(static)` from the environment snapshot, Q174, so values would still borrow, though not from `argv`). Deferred; programs read the environment and pass the value as the default.
-- **L-cli-4** `FromArg(Duration)` requires units. Alternative: also accept a bare integer as milliseconds, matching `u64`-millisecond literals; rejected because `--timeout 5` would silently mean 5 ms. **Resolved (Q173):** units stay mandatory; the parsed `Duration` is bridged to a `timeout_ms: u64` parameter by `as_ms_ceil()` (rounds up, saturates), and `0` means poll, never "forever" (`std/time` §Timeout convention).
-- **L-cli-5** **Deferred (group C):** no help wrapping; v1 is width-independent. Help wrapping at terminal width: needs terminal queries (`isatty`, `ioctl`); deferred, v1 is width-independent.
-- **L-cli-6** **Resolved (group C):** an unknown name in `Matches.flag` and the like traps. Unknown name in `Matches.flag` etc.: trap (this file) vs return `false`/`None`. Trap catches typos at the first run; `None` hides them. Recommended: trap.
-- **L-cli-7** **Deferred (group C):** the `ErrFrom(AppErr, CliErr)` boilerplate stays user-written; a derive may write it later. `ErrFrom(AppErr, CliErr)` boilerplate; a derive could generate it. Not a cli decision.
-- **L-cli-8** **Resolved (Q149):** `parse_or_exit` returns on success, so it is not `diverges`; the error arms call `os.exit`, which is, and no dead `unreachable()` is needed.

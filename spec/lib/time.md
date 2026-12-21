@@ -1,24 +1,21 @@
 # std/time: durations, monotonic and wall-clock time, RFC-3339
 
-Date: 2026-12-05
-Status: Candidate (the module file is the full proposal until approved)
-Tier: 1 (no allocator; Q171). The pure parts (`Duration`, `DateTime`, calendar arithmetic, formatting into a `Writer` and parsing) need no OS and no allocation. The clocks are **binding-backed** items: `Instant.now` and `SystemTime.now` (OS family `sc_time_*`, §9), and `cpu_time` (target capability `c_time`, `spec/bindings.md` §1.4). Importing the module is never E214; using one of them without its binding or capability is (Q171, Q172, L-time-6).
-Anchor: `spec/language.md` §5 (duration literals, Q112) and `spec/concurrency.md` §2, §4 (`scope timeout`, `sleep`, `select timeout` take `u64` milliseconds) are normative for how a duration is written and passed; this file must agree with them
+Tier: 1 (no allocator). The pure parts (`Duration`, `DateTime`, calendar arithmetic, formatting into a `Writer` and parsing) need no OS and no allocation. The clocks are **binding-backed** items: `Instant.now` and `SystemTime.now` (OS family `sc_time_*`, §9), and `cpu_time` (target capability `c_time`, `spec/bindings.md` §1.4). Importing the module is never E214; using one of them without its binding or capability is.
 Depends on: `std/rw` (`Writer`, `IoErr`), `std/error`, `std/target`, `std/hash` (`Hash`), `std/fmt` (`Format`); the OS binding contract is `spec/bindings.md` §3
 Replaces: `<time.h>` (`time`, `clock`, `difftime`, `gmtime`, `localtime`, `strftime`, `mktime`), POSIX `clock_gettime`
 
 ## 2. Purpose and scope
 
-`std/time` provides `Duration` (a span), `Instant` (a monotonic point), `SystemTime` (a wall-clock point), `DateTime` (a calendar date and time with a fixed UTC offset), and RFC-3339 formatting and parsing. It does **not** provide `sleep` (prelude, `sleep(d: u64)`, `spec/concurrency.md` §2), time zone databases, locale formatting, `strftime` patterns, leap-second handling, or timers/tickers (a loop of `sleep` and `Instant` suffices; a `Ticker` is L-time-5).
+`std/time` provides `Duration` (a span), `Instant` (a monotonic point), `SystemTime` (a wall-clock point), `DateTime` (a calendar date and time with a fixed UTC offset), and RFC-3339 formatting and parsing. It does **not** provide `sleep` (prelude, `sleep(d: u64)`, `spec/concurrency.md` §2), time zone databases, locale formatting, `strftime` patterns, leap-second handling, or timers/tickers (a loop of `sleep` and `Instant` suffices; a `Ticker` is).
 
-**Consistency with duration literals.** A duration literal such as `250ms` or `5s` has type `u64` and means milliseconds (`spec/language.md` §5, Q112), and the prelude and `std/sync` take timeouts as `u64` milliseconds. `Duration` is a distinct, finer type; the two meet at four named conversions and nowhere implicitly (§6.1):
+**Consistency with duration literals.** A duration literal such as `250ms` or `5s` has type `u64` and means milliseconds (`spec/language.md` §5), and the prelude and `std/sync` take timeouts as `u64` milliseconds. `Duration` is a distinct, finer type; the two meet at four named conversions and nowhere implicitly (§6.1):
 
 ```
 const d = Duration.from_ms(1500ms);           // literal u64 -> Duration, exact for every literal value
 sleep(d.as_ms_ceil())?;                       // Duration -> u64 ms for sleep / scope timeout / select timeout
 ```
 
-**Timeout convention (library-wide; fixed in the consistency pass, `lib/README.md` Conventions).** A library function that bounds a wait takes `timeout_ms: u64` (milliseconds, a parameter named `timeout_ms`; an optional timeout is `Option(u64)` with the same name; `0` means "poll once" for a `_timeout` wait and is `InvalidInput` for a persistent setting). **Three rules (Q173):** (1) a timeout of `0` means poll and never means infinite; (2) no value, `u64::MAX` included, means "forever": waiting without a limit is a separate operation (`recv`/`recv_timeout`, `wait`/`wait_timeout`, `accept`/`accept_timeout`), and an optional setting expresses "none" as `None`; (3) the bridge from a `Duration` is `as_ms_ceil()`, which rounds up and **saturates**, so a very long `Duration` becomes a very long but finite timeout (about 584 million years) and never wraps to a short one. Every module that has timeout parameters refers here. The language-level forms (`sleep`, `scope timeout(d)`, `select ... timeout(d)`, duration literals) are `u64` milliseconds (`language.md` §5, Q112), so one number works everywhere and a literal (`2s`) can be passed directly. `Duration` is never a parameter type of another module's timeout. The only `Duration` consumer outside this module is `std/cli`'s `FromArg(Duration)`, whose result the program converts at the call. Conversions, all named and explicit (E300 if mixed up):
+**Timeout convention (library-wide; `lib/README.md` Conventions).** A library function that bounds a wait takes `timeout_ms: u64` (milliseconds, a parameter named `timeout_ms`; an optional timeout is `Option(u64)` with the same name; `0` means "poll once" for a `_timeout` wait and is `InvalidInput` for a persistent setting). **Three rules:** (1) a timeout of `0` means poll and never means infinite; (2) no value, `u64::MAX` included, means "forever": waiting without a limit is a separate operation (`recv`/`recv_timeout`, `wait`/`wait_timeout`, `accept`/`accept_timeout`), and an optional setting expresses "none" as `None`; (3) the bridge from a `Duration` is `as_ms_ceil()`, which rounds up and **saturates**, so a very long `Duration` becomes a very long but finite timeout (about 584 million years) and never wraps to a short one. Every module that has timeout parameters refers here. The language-level forms (`sleep`, `scope timeout(d)`, `select... timeout(d)`, duration literals) are `u64` milliseconds (`language.md` §5), so one number works everywhere and a literal (`2s`) can be passed directly. `Duration` is never a parameter type of another module's timeout. The only `Duration` consumer outside this module is `std/cli`'s `FromArg(Duration)`, whose result the program converts at the call. Conversions, all named and explicit (E300 if mixed up):
 
 | From | To | Operation | Notes |
 |---|---|---|---|
@@ -35,7 +32,7 @@ Users of the convention: `sleep`, `scope timeout`, `select timeout` (language); 
 use time = include(std/time.sc);
 ```
 
-`time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (`spec/bindings.md` §3: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200. `Instant.now` and `SystemTime.now` are binding-backed (family `sc_time_*`): with no OS binding selected, a use is E214 at the call (Q171).
+`time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (`spec/bindings.md` §3: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200. `Instant.now` and `SystemTime.now` are binding-backed (family `sc_time_*`): with no OS binding selected, a use is E214 at the call.
 
 ## 4. Types
 
@@ -60,11 +57,11 @@ pub const UNIX_EPOCH: SystemTime = SystemTime { secs: 0, nanos: 0 };
 
 ## 5. Requirements
 
-None declared. Satisfactions provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `Duration`, `Instant`, `SystemTime`; `Hash` for `Duration` and `SystemTime`; `Format` (`std/fmt`) for `Duration` (shortest exact form, `1h2m3.5s`), `DateTime` (RFC-3339, nanoseconds trimmed), and `SystemTime` (RFC-3339 UTC); `Error` for `TimeErr` and `SystemTimeErr`; `ErrFrom` is not provided. Operators `+`/`-` are **not** satisfied (`Add(Duration)` would have to wrap or trap on overflow; the named `checked_*` and `sat_*` operations make the choice visible, L-time-2).
+None declared. Satisfactions provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `Duration`, `Instant`, `SystemTime`; `Hash` for `Duration` and `SystemTime`; `Format` (`std/fmt`) for `Duration` (shortest exact form, `1h2m3.5s`), `DateTime` (RFC-3339, nanoseconds trimmed), and `SystemTime` (RFC-3339 UTC); `Error` for `TimeErr` and `SystemTimeErr`; `ErrFrom` is not provided. Operators `+`/`-` are **not** satisfied (`Add(Duration)` would have to wrap or trap on overflow; the named `checked_*` and `sat_*` operations make the choice visible).
 
 ## 6. Functions and methods
 
-All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates (Q171): the formatting operations write into a caller-supplied `Writer`; a `String` is obtained with `String.format(&d)` (the `Format` satisfactions of §7) or by writing into a `String`, which satisfies `Writer`.
+All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates: the formatting operations write into a caller-supplied `Writer`; a `String` is obtained with `String.format(&d)` (the `Format` satisfactions of §7) or by writing into a `String`, which satisfies `Writer`.
 
 ### 6.1 `Duration`
 
@@ -112,7 +109,7 @@ pub fn wall_resolution() -> Duration;
 pub fn cpu_time() -> Option(Duration);
 ```
 
-- `Instant.now` reads the platform's monotonic clock that does not jump with administrator changes of the wall clock (`CLOCK_MONOTONIC` on Linux, `mach_absolute_time` on macOS, `QueryPerformanceCounter` on Windows; whether the suspended time counts is platform-defined, L-time-4). It needs the binding capability `HAS_CLOCK_MONO`: C99 has no monotonic clock (`clock()` is processor time, `time()` is wall time with whole-second granularity), so on a target without it `Instant` is not declared (E200), by design, so that a duration measurement never silently uses a wall clock that can run backwards.
+- `Instant.now` reads the platform's monotonic clock that does not jump with administrator changes of the wall clock (`CLOCK_MONOTONIC` on Linux, `mach_absolute_time` on macOS, `QueryPerformanceCounter` on Windows; whether the suspended time counts is platform-defined). It needs the binding capability `HAS_CLOCK_MONO`: C99 has no monotonic clock (`clock()` is processor time, `time()` is wall time with whole-second granularity), so on a target without it `Instant` is not declared (E200), by design, so that a duration measurement never silently uses a wall clock that can run backwards.
 - `duration_since(earlier)` is `ZERO` if `earlier` is later than `self` (monotonic clocks should not go backwards, but a platform bug must not trap); `checked_duration_since` returns `None` instead. `elapsed` is `Instant.now().duration_since(self)`. `checked_add`/`checked_sub` are `None` on overflow of the underlying `Duration`.
 - `SystemTime.now` reads the wall clock (`clock_gettime(CLOCK_REALTIME)`, `GetSystemTimePreciseAsFileTime`). With only C99, `HAS_CLOCK_WALL` is still true through the **core C99 fallback** `time(NULL)`, with whole-second granularity (`nanos == 0`) and an implementation-defined epoch that the binding must translate to 1970 (C99 7.23.1p3 does not fix it); `wall_resolution()` reports `from_secs(1)` in that case and the clock's real resolution otherwise. If `time()` returns `(time_t)-1` the binding reports `UNIX_EPOCH` (and `wall_resolution` is `MAX`), never a trap.
 - `cpu_time` is the processor time used by the program (`clock()` divided by `CLOCKS_PER_SEC`, C99 7.23.2.1), `None` when `clock()` returns `(clock_t)-1`. It is the one operation that lowers to core C99 on every hosted target.
@@ -132,7 +129,7 @@ pub fn SystemTime.local_offset_min(self: SystemTime) -> Option(i16);
 
 - `from_unix` fails with `OutOfRange` when `nanos >= 10^9`. `unix_secs` truncates towards negative infinity; `unix_ms` floors and saturates.
 - `duration_since` returns `Err(SystemTimeErr { gap })` when `earlier > self` (the wall clock went backwards), with `gap = earlier - self`; callers decide. The two instants are compared exactly.
-- `to_utc` is pure arithmetic (days-from-civil, no OS), with `offset_min == 0`; `OutOfRange` outside years -9999..9999. `local_offset_min` is the local zone's offset **at that instant** in minutes east of UTC, from the OS time zone (`localtime_r`/`localtime_s` in the binding, never the non-thread-safe C99 `localtime`); `None` when unknown. It needs `HAS_LOCAL_TZ`. **`TZ` (Q174):** libc `localtime`/`tzset` read the `TZ` variable from the C environment, not from the `std/os` snapshot. The two agree unless the program changed the C environment through the `unsafe` escape hatch `os.c_setenv`/`os.c_unsetenv` (`os.md`), which the snapshot does not see; a program that sets `TZ` that way must expect `local_offset_min` to follow the C environment.
+- `to_utc` is pure arithmetic (days-from-civil, no OS), with `offset_min == 0`; `OutOfRange` outside years -9999..9999. `local_offset_min` is the local zone's offset **at that instant** in minutes east of UTC, from the OS time zone (`localtime_r`/`localtime_s` in the binding, never the non-thread-safe C99 `localtime`); `None` when unknown. It needs `HAS_LOCAL_TZ`. **`TZ`:** libc `localtime`/`tzset` read the `TZ` variable from the C environment, not from the `std/os` snapshot. The two agree unless the program changed the C environment through the `unsafe` escape hatch `os.c_setenv`/`os.c_unsetenv` (`os.md`), which the snapshot does not see; a program that sets `TZ` that way must expect `local_offset_min` to follow the C environment.
 
 ### 6.4 `DateTime`
 
@@ -157,7 +154,7 @@ pub fn SystemTime.write_rfc3339(W: type, self: SystemTime, w: ^W, digits: u8) ->
 ```
 
 - `write_rfc3339` writes `YYYY-MM-DDTHH:MM:SS[.f...]Z` or `...+HH:MM`: `Z` when `offset_min == 0`; `digits` is the number of fractional digits, `0..=9` (a larger value is clamped to 9), truncated not rounded; the `T` is upper case. The receiver must be valid: an invalid `DateTime` traps (`requires` on `validate`), since the output would be malformed. `SystemTime.write_rfc3339` is `to_utc` then the above and traps only if `to_utc` fails (a time outside years -9999..9999). Allocates nothing; a writer failure is returned as the writer's `IoErr`; O(1).
-- `parse_rfc3339` accepts exactly the RFC 3339 `date-time` grammar: date `YYYY-MM-DD`, `T` or `t` (a space is **not** accepted), time `HH:MM:SS`, optional fraction of 1 or more digits (digits beyond nine are truncated, not rounded), and `Z`/`z` or `±HH:MM`. A seconds value of `60` (leap second) is accepted and normalised to `59` with the fraction kept (L-time-3). Errors: `Syntax(pos)` with the byte offset of the first violation; `InvalidDate` for an impossible date or an offset beyond ±23:59. parsing the text that `write_rfc3339(d, 9)` writes gives back `d` for every valid `d` (fields equal).
+- `parse_rfc3339` accepts exactly the RFC 3339 `date-time` grammar: date `YYYY-MM-DD`, `T` or `t` (a space is **not** accepted), time `HH:MM:SS`, optional fraction of 1 or more digits (digits beyond nine are truncated, not rounded), and `Z`/`z` or `±HH:MM`. A seconds value of `60` (leap second) is accepted and normalised to `59` with the fraction kept. Errors: `Syntax(pos)` with the byte offset of the first violation; `InvalidDate` for an impossible date or an offset beyond ±23:59. parsing the text that `write_rfc3339(d, 9)` writes gives back `d` for every valid `d` (fields equal).
 
 ## 7. Errors
 
@@ -174,7 +171,7 @@ No `unsafe` in the public API; no `unsafe satisfy` (every type is a plain struct
 | Operation | Lowering |
 |---|---|
 | `Duration`, `DateTime`, calendar arithmetic, formatting, parsing | pure C99, no library; 64-bit arithmetic only through `uint64_t`/`int64_t` (`<stdint.h>`) |
-| `cpu_time` | C99 `clock()` (`<time.h>`); target capability `c_time` (no stub; E214 at the use when the target file says false, Q172) |
+| `cpu_time` | C99 `clock()` (`<time.h>`); target capability `c_time` (no stub; E214 at the use when the target file says false) |
 | `SystemTime.now` without a platform clock | C99 `time()` with the epoch translation of §6.2; this is the core-C99 fallback |
 | `Instant.now`, `SystemTime.now` with a platform clock, `local_offset_min` | the `sc_time_*` functions of the OS binding (`spec/bindings.md` §3) |
 
@@ -211,14 +208,3 @@ fn wait_a_bit() -> void or Cancelled {
     return Ok();
 }
 ```
-
-## 11. Open questions
-
-- **L-time-1** `Duration` as a struct vs `type Duration = u64` (milliseconds, identical to literals). Struct chosen: nanosecond precision is needed for `Instant`/`SystemTime` arithmetic, and a distinct type stops `u64` byte counts and millisecond counts from being mixed. Cost: one explicit conversion (`from_ms`, `as_ms_ceil`) at calls to `sleep`/`scope timeout`. Alternative: make `sleep`/`select timeout` generic over a `ToMillis` requirement satisfied by `u64` and `Duration` (needs a prelude change; not recommended before v1). **Resolved (Q173):** `timeout_ms: u64` stays; the struct is kept and `Duration.as_ms_ceil()` (rounds up, saturates) is the documented bridge (§2 Timeout convention).
-- **L-time-2** **Resolved (group C):** keep the named `checked_*`/`sat_*` functions, no operators. Operators on `Duration` (`+`, `-`, `*`): omitted because wrapping would be wrong and trapping is not what the language's integer model says (wrap). Option: satisfy `Add`/`Sub` with saturating semantics. Recommended: keep the named functions.
-- **L-time-3** **Resolved (group C):** normalise leap second `:60` to `:59`. Leap seconds: `parse_rfc3339` normalises `:60` to `:59` (documented loss); alternative is to reject. Recommended: normalise (RFC 3339 requires accepting it).
-- **L-time-4** **Resolved (group C):** suspend time is not guaranteed either way. Whether `Instant` counts system suspend (`CLOCK_BOOTTIME`) or not (`CLOCK_MONOTONIC`). Recommended: not guaranteed either way; add `Instant.now_boot()` later if needed.
-- **L-time-5** **Deferred (group C):** `Ticker`. `Ticker`/`Timer` helper (periodic deadlines without drift) belongs here or in `std/sync`; deferred.
-- **L-time-6** Tier. **Resolved (Q171):** `std/time` is Tier 1 with no file split; `Instant.now` and `SystemTime.now` are binding-backed items (E214 at the use when the OS binding is not selected), `cpu_time` needs the target capability `c_time`, and the allocating `to_rfc3339`/`to_string` became `write_rfc3339`/`Duration.write` over a `Writer`.
-- **L-time-7** **Resolved (group C):** no time zone database. Time zone database (`America/New_York`): out of scope; `local_offset_min` is the only zone access. A `std/tz` or `ext/` package is the route.
-- **L-time-8** `Format(Duration)`/`Format(DateTime)` text is fixed here but the `Format` requirement is owned by `std/fmt`. Resolved in consistency pass against `fmt.md`: `Format.fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`; the satisfactions are written here (place 2: the head types are declared in this unit), `std/fmt` provides none for these types; `Duration.write`/`DateTime.write_rfc3339` write into any `Writer` and `String.format` gives a `String` (Q171). `std/time` therefore depends on `std/fmt` and `std/hash`.

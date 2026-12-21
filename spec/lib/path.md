@@ -1,9 +1,6 @@
 # std/path: lexical file-path manipulation
 
-Date: 2026-12-05
-Status: Candidate (the module file is the full proposal until approved)
-Tier: 2 (Q171, L-path-1): the module is pure string manipulation and needs no OS; only the choice of the native separator reads `std/target`. No item is binding-backed: the filesystem-touching operations (`canonicalize`, `exists`) are `std/fs`'s (`fs.md`), not this module's
-Anchor: none
+Tier: 2: the module is pure string manipulation and needs no OS; only the choice of the native separator reads `std/target`. No item is binding-backed: the filesystem-touching operations (`canonicalize`, `exists`) are `std/fs`'s (`fs.md`), not this module's
 Depends on: `std/str` (`String`), `std/target` (`OS`), `std/hash` (`Hash`)
 Replaces: POSIX `<libgen.h>` (`dirname`, `basename`), the string handling people write around `<stdio.h>` file names
 
@@ -13,7 +10,7 @@ Replaces: POSIX `<libgen.h>` (`dirname`, `basename`), the string handling people
 
 A path is a `str`: a sequence of bytes, not required to be UTF-8 (`spec/language.md` §4.4), like every name that crosses the OS boundary. `std/fs`, `std/io.read_file` and `std/process` take paths as `str`; this module makes them from components (`PathBuf.as_str`).
 
-Not in scope: globbing, URL paths, `~` expansion (`os.home_dir`), relative-path computation between two paths (L-path-4), Windows device namespaces beyond the prefixes of §6.1.
+Not in scope: globbing, URL paths, `~` expansion (`os.home_dir`), relative-path computation between two paths, Windows device namespaces beyond the prefixes of §6.1.
 
 ## 3. Import
 
@@ -143,7 +140,7 @@ No `unsafe` surface and no `unsafe satisfy`. Invariants: a `Path(a)` is a sub-vi
 
 ## 9. C lowering and platform
 
-Pure C99: `Path` and `Components` lower to C structs over `str`; no library call, no `<string.h>` dependency beyond what `str` already uses, no OS binding, no `PATH_MAX`. Works on freestanding targets provided `std/str`'s allocator exists for the owning operations; `Path` alone needs none. The native separator and prefix rules come from `std/target.OS` at compile time (`when`, `spec/language.md` §3.4), so only the code for the target is emitted. There is no run-time flavour switch (L-path-2).
+Pure C99: `Path` and `Components` lower to C structs over `str`; no library call, no `<string.h>` dependency beyond what `str` already uses, no OS binding, no `PATH_MAX`. Works on freestanding targets provided `std/str`'s allocator exists for the owning operations; `Path` alone needs none. The native separator and prefix rules come from `std/target.OS` at compile time (`when`, `spec/language.md` §3.4), so only the code for the target is emitted. There is no run-time flavour switch.
 
 ## 10. Examples
 
@@ -171,13 +168,3 @@ fn demo() -> void {
     const n = path.normalize("a/./b//../c/");              // "a/c"
 }
 ```
-
-## 11. Open questions
-
-- **L-path-1** Tier. **Resolved (Q171):** Tier 2 as recommended; filesystem-touching items (`canonicalize`, `exists`) are `std/fs`'s, and `std/path` has no binding-backed item. Original question: `std/path` has no OS dependency except the one-bit `OS` constant, so the catalogue's Tier 3 placement is arbitrary. Options: Tier 1 for `Path`/`Components` (allocation-free) and Tier 2 for `PathBuf`/`join`/`normalize`; or the whole module Tier 2. **Recommended: Tier 2**, listed beside `std/str`, so freestanding-with-allocator programs (loaders, embedded file systems) can use it, and `std/cli`/`std/log` do not need a hosted dependency for it.
-- **L-path-2** **Resolved (group C):** one native flavour in v1; `path.posix`/`path.windows` later. Flavour: one native flavour per build (this file) vs `Flavor { Posix, Windows }` as a parameter or type (`WinPath`), which allows testing Windows rules on Linux and handling foreign paths (archives, URLs). Recommended: add `path.posix` and `path.windows` sub-APIs later; v1 native only.
-- **L-path-3** `Path.new` accepts NUL and invalid Windows bytes. Alternative: a checked `Path.try_new -> Path or PathErr`. Recommended: keep total; the OS boundary checks. **Resolved (Q174):** kept total; path parameters stay `str` in v1 (a later `AsPath`, open question C23), and the OS boundary (`std/fs`, the binding) rejects a NUL or invalid bytes.
-- **L-path-4** **Deferred (group C):** `relative_to`. `relative_to(base)` computing `../..` sequences (a lexical `diff_paths`): deferred; needs a decision about symlinks and `..`.
-- **L-path-5** **Resolved (group C):** keep `dirname`/`basename` beside `parent`/`file_name`. Names `dirname`/`basename` (catalogue, POSIX semantics, always return text) coexist with `parent`/`file_name` (Option-returning); recommended to keep both, documented as such, since their results differ on `"a"`, `"/"` and `""`.
-- **L-path-6** **Resolved (group C):** no case folding; left to the caller. `Path` equality is component-wise; many file systems are case-insensitive. Recommended: leave case folding to the caller; no `eq_ignore_case` in v1.
-- **L-path-7** **Resolved (group C):** `target.Os` is enough; no addition. The native flavour is read from `std/target`: `target.OS == target.Os.Windows` (`target.md` §3); no addition needed.

@@ -86,7 +86,7 @@ Diagnostics are read from our own NDJSON, whose key order is fixed, so a
 small awk reader is reliable.
 
 **D4. The Q-row index is derived.** Tests carry `// q: Qn` headers;
-`make qindex` prints the mapping. Per-milestone due and `n/a` lines live in
+`make qindex` prints the mapping; the row universe is `tests/qrows.universe`. Per-milestone due and `n/a` lines live in
 `tests/qrows.d/<milestone>.txt`, so parallel work does not share one file.
 
 **D5. Diagnostic channel and exit codes.** Human form on stderr, NDJSON on
