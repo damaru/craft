@@ -253,3 +253,24 @@ binding selection and linked set, prelude file SHA-256 hashes, `restrict` and
 (for example an uncontrolled floating-point compiler or a thread-binding
 fallback).  `report.c` is the single writer; it is intended for build logs and
 diagnosing staleness without relying on timestamps or absolute paths.
+
+### SIMD lowering defaults and code generation
+
+The `linux-x86_64` and `linux-aarch64` presets default to
+`--simd=vector_size`; `arm32-none` and the host fallback stay `portable`, and
+`--simd=portable` selects the portable struct lowering explicitly.  Under
+`vector_size`, `vec(T, N)` is the GCC/Clang vector type and `mask(N)` keeps the
+portable byte-lane representation.  Float vector `+ - * /`, bitwise operations
+and unary `-` lower to native vector operators (integer division/remainder
+and shifts stay checked per lane because they can trap); comparisons emit one
+native comparison and convert the result to byte mask lanes with
+`__builtin_convertvector`; `fma` uses a `target("fma")` helper only when the
+target feature list includes `fma`, otherwise it keeps the documented
+per-lane multiply-then-add order; `reduce_add` is a fixed balanced tree and
+`reduce_add_ordered` the left fold.  Checked vector `load`/`store` perform one
+range check for the whole vector and move the lanes with `memcpy`, so no
+pointer-alignment or aliasing assumption is made beyond the slice's element
+alignment (the compiler lowers the fixed-size copy to one vector load/store).
+Unchecked `load_unchecked`/`store_unchecked` are the unsafe counterparts.  The
+strict floating-point contract is unchanged: `-ffp-contract=off` and per-lane
+operation order are preserved (no reassociation).

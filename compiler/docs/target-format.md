@@ -54,3 +54,10 @@ The configuration hash is M2's `iface_config_hash`: key-sorted `key=value`
 text. M6 contributes only the C-compiler identity (`cc_canon.c`:
 `family=`, `macro=` and `version=`, with the compiler path deliberately
 excluded), plus the per-unit `fp=` and `restrict=` keys (Q201, Q203).
+
+`linux-x86_64` and `linux-aarch64` select `simd = vector_size`; the
+`arm32-none` preset keeps the portable default and `--simd=portable` (or a
+target file that omits `simd`) forces the C99 struct lowering for a C compiler
+without the vector extension.  A `vector_size` target is a target extension:
+it is listed in the build report and rejected with E410 by a C compiler family
+other than GCC/Clang.

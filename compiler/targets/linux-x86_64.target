@@ -19,3 +19,7 @@ c_time = 1
 c_mem = 1
 entropy = 0
 poll_interval_ms = 10
+
+# GCC/Clang vector_size lowering is the default on these hosted LP64 targets;
+# --simd=portable or a target file without the key keeps the C99 struct fallback.
+simd = vector_size

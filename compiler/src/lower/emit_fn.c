@@ -519,8 +519,10 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
     for (i = 1; i <= nargs; i++) {
         const Type *pt = em_ty(e, (const Type *)lv_body_local_ty(b, i));
 
-        if (e->param_hoist && i < e->nhoist && e->param_hoist[i])
-            (void)slice_like_hoist(e, i, pt);
+        if (e->param_hoist && i < e->nhoist && e->param_hoist[i]) {
+            if (slice_like_hoist(e, i, pt) && e->hoist_name[i])
+                em_printf(e, "(void)%s;", e->hoist_name[i]);
+        }
     }
     /* Unused locals and parameters: `(void)x;` quietens -Wunused-variable,
        -Wunused-parameter and -Wunused-but-set-variable. */

@@ -244,8 +244,12 @@ static void agg_unary(Bld *b, const HirExpr *e, SirPlace *dst) {
 }
 
 static bool agg_is_logic(const HirExpr *e) {
-    return e && e->kind == HX_BINARY &&
-           (e->op == BIN_LAND || e->op == BIN_LOR);
+    /* `mask` overloads && and || as lane-wise bitwise operators (Q202);
+       only a bool-valued expression is short-circuit control flow. */
+    if (!e || e->kind != HX_BINARY ||
+        (e->op != BIN_LAND && e->op != BIN_LOR))
+        return false;
+    return !(e->ty && ty_prune(e->ty)->kind == TY_MASK);
 }
 
 /* Lower a short-circuit expression into DEST.  WHOLE is the HirId of the
