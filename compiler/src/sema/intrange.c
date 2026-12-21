@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "sema/tcfg.h"
 #include "sema/types.h"
 
 typedef struct PrimInfo {
@@ -13,10 +14,12 @@ typedef struct PrimInfo {
     bool integer;                     /* participates in integer-literal range checks */
 } PrimInfo;
 
-/* Fixed-width types have exact ranges; usize/isize and the c_* types use the
-   C99 minimum ranges (C99 5.2.4.2.1, 7.18.3), so a literal accepted for them
-   is accepted on every target.  c_char follows a signed plain char here; its
-   target signedness belongs to the target layout model. */
+/* Fixed-width types have exact ranges.  The table carries the C99 minimum
+   ranges (C99 5.2.4.2.1, 7.18.3) for usize/isize and the c_* types, used by
+   prim_fits when no target layout is known (unit tests, early constant
+   evaluation); prim_fits_tcfg checks the target's actual width and range
+   (Q66, Q69).  c_char follows a signed plain char here; its target
+   signedness belongs to the target layout model. */
 static const PrimInfo prims[P_COUNT] = {
     [P_I8]      = { "i8",         8,  true,  true,  false, true },
     [P_I16]     = { "i16",        16, true,  true,  false, true },
@@ -88,6 +91,56 @@ bool prim_fits(PrimKind p, bool neg, uint64_t mag) {
         lim = (1ULL << (pi->bits - 1)) - 1;   /* C99 minimum: +-(2^(n-1)-1) */
         max = lim;
     }
+    return mag <= (neg ? lim : max);
+}
+
+/* Target width in bits for a target-dependent primitive.  The fixed-width
+   types keep their exact widths; usize/isize and the c_* types take the
+   width of the C type named by the target layout model (Q66, Q69). */
+static unsigned prim_bits_tcfg(PrimKind p, const TargetCfg *cfg) {
+    int idx = -1;
+
+    if (!cfg)
+        return prims[p].bits;
+    switch (p) {
+    case P_USIZE: idx = 10; break;
+    case P_ISIZE: idx = 11; break;
+    case P_C_CHAR: idx = 12; break;
+    case P_C_SHORT: idx = 13; break;
+    case P_C_INT: case P_C_UINT: idx = 14; break;
+    case P_C_LONG: case P_C_ULONG: idx = 15; break;
+    case P_C_LLONG: case P_C_ULLONG: idx = 16; break;
+    case P_C_SSIZE: idx = 17; break;
+    default:
+        return prims[p].bits;
+    }
+    if (idx < 0 || idx >= 24 || cfg->prim[idx].size == 0)
+        return prims[p].bits;
+    return cfg->prim[idx].size * 8u;
+}
+
+bool prim_fits_tcfg(PrimKind p, bool neg, uint64_t mag, const TargetCfg *cfg) {
+    const PrimInfo *pi;
+    unsigned bits;
+    uint64_t lim, max;
+
+    if ((unsigned)p >= (unsigned)P_COUNT)
+        return false;
+    pi = &prims[p];
+    if (!pi->integer)
+        return false;
+    if (!cfg || pi->exact)
+        return prim_fits(p, neg, mag);
+    if (neg && mag == 0)
+        neg = false;
+    bits = prim_bits_tcfg(p, cfg);
+    if (bits == 0)
+        return false;
+    if (!pi->is_signed)
+        return !neg && mag <= umax(bits);
+    /* The target type's actual two's-complement range. */
+    lim = bits >= 64 ? (1ULL << 63) : (1ULL << (bits - 1));
+    max = lim - 1;
     return mag <= (neg ? lim : max);
 }
 

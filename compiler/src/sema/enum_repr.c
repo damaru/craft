@@ -183,7 +183,8 @@ void enum_check_decl(Tc *tc, HirItem *it) {
         if (!v->as.variant.has_disc)
             continue;
         if (valid_under) {
-            if (!prim_fits(pk, vals[i].neg, vals[i].mag))
+            if (!prim_fits_tcfg(pk, vals[i].neg, vals[i].mag,
+                                tc->sema ? tc->sema->opts.tcfg : NULL))
                 (void)tc_err(tc, v->pos, E_328,
                              "enum discriminant for '%s' does not fit the "
                              "underlying type", tyctx_sym_str(tc->tctx, v->name));

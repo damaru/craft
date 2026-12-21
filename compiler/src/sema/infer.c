@@ -124,7 +124,7 @@ static void check_range(Infer *in, const Oblig *o) {
 
     if (!t || t->kind != TY_PRIM || !ty_is_int(t))
         return;
-    if (prim_fits(t->prim, o->neg, o->mag))
+    if (prim_fits_tcfg(t->prim, o->neg, o->mag, o->cfg))
         return;
     ty_str_buf(in->tc, t, ts, sizeof ts);
     if (in->d)

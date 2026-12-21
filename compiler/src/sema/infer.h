@@ -20,6 +20,7 @@ typedef struct Oblig {
     Sym name;                         /* field or method name */
     const void *req;                  /* OB_REQ: requirement decl */
     uint64_t mag; bool neg;           /* OB_INT_RANGE */
+    const TargetCfg *cfg;             /* OB_INT_RANGE: target widths for usize/c_* */
     void *node;                       /* HirExpr* to patch on solve */
     /* Safety context of the tokens that created the obligation (Q58, §12.2).
        An obligation is solved after the walk that queued it, long after the
