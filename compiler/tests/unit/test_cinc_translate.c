@@ -152,7 +152,6 @@ static void test_basic(Sema *s, const SemaOpts *so) {
     CincResult cr;
     CIncUntrSet us;
     HirDef *d;
-    const CIncUntr *u;
 
     if (translate(s, so, "basic.h", &cr, &us) != 0) {
         CHECK(0 && "basic.h did not translate");
@@ -173,15 +172,15 @@ static void test_basic(Sema *s, const SemaOpts *so) {
     d = def_named(s, &cr.defs, "cstr_t");
     CHECK(d && d->kind == DK_ALIAS && is_ptr_const_to(s, d->as.alias.target, "c_char"));
 
-    /* A C function pointer has no SafeC type: untranslated, never approximated. */
-    CHECK(def_named(s, &cr.defs, "binop_fn") == NULL);
-    u = untr_named(s, &us, "binop_fn");
-    CHECK(u != NULL);
-    if (u) {
-        CHECK(strcmp(u->kind, "decl") == 0);
-        CHECK(strcmp(u->hdr, "basic.h") == 0);
-        CHECK(u->why && strstr(u->why, "untranslated") != NULL);
-    }
+    /* A C function pointer maps to the SafeC function-pointer type. */
+    d = def_named(s, &cr.defs, "binop_fn");
+    CHECK(d && d->kind == DK_ALIAS && d->as.alias.target &&
+          d->as.alias.target->kind == HT_FN &&
+          d->as.alias.target->args.n == 2 &&
+          is_prim(s, d->as.alias.target->args.v[0], "f64") &&
+          is_prim(s, d->as.alias.target->args.v[1], "f64") &&
+          is_prim(s, d->as.alias.target->inner, "f64"));
+    CHECK(untr_named(s, &us, "binop_fn") == NULL);
 
     /* `typedef struct Pair Pair;` with the tag incomplete: opaque. */
     d = def_named(s, &cr.defs, "Pair");
@@ -445,7 +444,6 @@ static void test_funcs(Sema *s, const SemaOpts *so) {
     CincResult cr;
     CIncUntrSet us;
     HirDef *d;
-    const CIncUntr *u;
 
     if (translate(s, so, "funcs.h", &cr, &us) != 0) {
         CHECK(0 && "funcs.h did not translate");
@@ -476,10 +474,15 @@ static void test_funcs(Sema *s, const SemaOpts *so) {
     d = def_named(s, &cr.defs, "twice");
     CHECK(d && d->kind == DK_FOREIGN_FN);           /* static inline: body skipped */
 
-    CHECK(def_named(s, &cr.defs, "apply") == NULL);
-    u = untr_named(s, &us, "apply");
-    CHECK(u && u->hdr && strcmp(u->hdr, "funcs.h") == 0 &&
-          u->why && strstr(u->why, "function") != NULL);
+    d = def_named(s, &cr.defs, "apply");
+    CHECK(d && d->kind == DK_FOREIGN_FN && d->as.fn.params.n == 3 &&
+          d->as.fn.params.v[0]->as.local.ty &&
+          d->as.fn.params.v[0]->as.local.ty->kind == HT_FN &&
+          d->as.fn.params.v[0]->as.local.ty->args.n == 2 &&
+          is_prim(s, d->as.fn.params.v[0]->as.local.ty->args.v[0], "c_int") &&
+          is_prim(s, d->as.fn.params.v[0]->as.local.ty->args.v[1], "c_int") &&
+          is_prim(s, d->as.fn.params.v[0]->as.local.ty->inner, "c_int"));
+    CHECK(untr_named(s, &us, "apply") == NULL);
 
     /* Q86: a declaration whose name is a prelude name does not enter scope. */
     CHECK(def_named(s, &cr.defs, "free") == NULL);
@@ -504,15 +507,12 @@ static void test_preproc(Sema *s, const SemaOpts *so) {
     CHECK(def_named(s, &cr.defs, "cinc_extra") == NULL);
     CHECK(def_named(s, &cr.defs, "cinc_high") == NULL);
     CHECK(def_const_is(s, def_named(s, &cr.defs, "CINC_DEFINED_BY_H"), "c_int", 7));
-    /* included from basic.h: its declarations are translated, and the one
-       refusal in it names basic.h, not preproc.h */
+    /* included from basic.h: its declarations are translated, including the
+       function-pointer typedef. */
     CHECK(def_named(s, &cr.defs, "my_int") != NULL);
     CHECK(def_named(s, &cr.defs, "add") != NULL);
-    {
-        const CIncUntr *bu = untr_named(s, &us, "binop_fn");
-
-        CHECK(bu && bu->hdr && strcmp(bu->hdr, "basic.h") == 0);
-    }
+    CHECK(def_named(s, &cr.defs, "binop_fn") != NULL);
+    CHECK(untr_named(s, &us, "binop_fn") == NULL);
     cinc_untr_free(&us);
 
     on.defs = defs_on;
@@ -526,6 +526,69 @@ static void test_preproc(Sema *s, const SemaOpts *so) {
     CHECK(def_named(s, &cr.defs, "cinc_plain") == NULL);
     d = def_named(s, &cr.defs, "cinc_extra");
     CHECK(d && d->kind == DK_FOREIGN_FN);
+    cinc_untr_free(&us);
+}
+
+static void test_cb(Sema *s, const SemaOpts *so) {
+    CincResult cr;
+    CIncUntrSet us;
+    HirDef *d, *tag;
+    const HirDef *f;
+
+    if (translate(s, so, "cinc_cb.h", &cr, &us) != 0) {
+        CHECK(0 && "cinc_cb.h did not translate");
+        return;
+    }
+    /* function-pointer typedef, including a variadic callback */
+    d = def_named(s, &cr.defs, "cinc_event_cb");
+    CHECK(d && d->kind == DK_ALIAS && d->as.alias.target &&
+          d->as.alias.target->kind == HT_FN &&
+          d->as.alias.target->args.n == 2 &&
+          is_prim(s, d->as.alias.target->inner, "c_int"));
+    CHECK(d && d->cname && strcmp(d->cname, "cinc_event_cb") == 0);
+    d = def_named(s, &cr.defs, "cinc_log_cb");
+    CHECK(d && d->kind == DK_ALIAS && d->as.alias.target &&
+          d->as.alias.target->kind == HT_FN &&
+          d->as.alias.target->variadic);
+    /* typedef of an anonymous union keeps the typedef's exact C name */
+    d = def_named(s, &cr.defs, "cinc_frame_union");
+    CHECK(d && d->kind == DK_UNION && d->as.agg.fields.n == 2);
+    CHECK(d && d->cname && strcmp(d->cname, "cinc_frame_union") == 0);
+    CHECK(d && (d->as.agg.fields.v[0]->flags & DF_PUB) != 0);
+    /* a named C struct keeps its C tag spelling in generated C */
+    d = def_named(s, &cr.defs, "struct_cinc_callbacks");
+    CHECK(d && d->kind == DK_STRUCT && d->as.agg.fields.n == 2);
+    CHECK(d && d->cname && strcmp(d->cname, "struct cinc_callbacks") == 0);
+    tag = def_named(s, &cr.defs, "struct_cinc_settings");
+    CHECK(tag && tag->kind == DK_STRUCT &&
+          tag->cname && strcmp(tag->cname, "struct cinc_settings") == 0);
+    /* nested anonymous union field maps to a synthesized, public union */
+    d = def_named(s, &cr.defs, "cinc_anon_holder");
+    CHECK(d && d->kind == DK_STRUCT && d->as.agg.fields.n == 2);
+    if (d && d->as.agg.fields.n == 2) {
+        f = d->as.agg.fields.v[0];
+        CHECK(f->as.field.ty && f->as.field.ty->kind == HT_NAME &&
+              f->as.field.ty->def && f->as.field.ty->def->kind == DK_UNION &&
+              f->as.field.ty->def->as.agg.fields.n == 2);
+    }
+    /* the forwarding function-like macro becomes a foreign function with the
+       macro's parameters and the forwarded result */
+    d = def_named(s, &cr.defs, "cinc_take");
+    CHECK(d && d->kind == DK_FOREIGN_FN && d->as.fn.params.n == 2);
+    CHECK(d && d->as.fn.cname && strcmp(d->as.fn.cname, "cinc_take") == 0);
+    if (d && d->as.fn.params.n == 2) {
+        CHECK(d->as.fn.params.v[0]->as.local.ty &&
+              d->as.fn.params.v[0]->as.local.ty->kind == HT_NAME &&
+              d->as.fn.params.v[0]->as.local.ty->def &&
+              strcmp(symname(s, d->as.fn.params.v[0]->as.local.ty->def->name),
+                     "cinc_event_cb") == 0);
+        CHECK(is_prim(s, d->as.fn.params.v[1]->as.local.ty, "c_int"));
+        CHECK(is_prim(s, d->as.fn.ret, "c_int"));
+    }
+    d = def_named(s, &cr.defs, "cinc_setting_default");
+    CHECK(d && d->kind == DK_FOREIGN_FN && d->as.fn.params.n == 1);
+    CHECK(untr_named(s, &us, "cinc_take") == NULL);
+    CHECK(untr_named(s, &us, "cinc_setting_default") == NULL);
     cinc_untr_free(&us);
 }
 
@@ -606,6 +669,7 @@ int main(void) {
     test_macros(s, &so);
     test_funcs(s, &so);
     test_preproc(s, &so);
+    test_cb(s, &so);
     test_cinc_rec(s, &so);
 
     sema_free(s);

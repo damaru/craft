@@ -8,6 +8,7 @@
 #include "lower/ctype_int.h"
 #include "lower/names.h"
 #include "sema/enum_under.h"
+#include "sema/hir.h"
 #include "sema/typer.h"
 
 /* M6c1 aggregate and helper type definitions (D5, Q68, Q200, Q205). */
@@ -37,6 +38,12 @@ static const char *sym_of(Cw *w, Sym s) {
 static const char *esc_field(Cw *w, const char *id) {
     return cname_escape(cw_arena(w), id && id[0] ? id : "_", NULL);
 }
+static bool is_cinc_type(const Type *t) {
+    const HirDef *d = t ? (const HirDef *)(const void *)t->decl : NULL;
+
+    return d && (d->flags & DF_CINCLUDE) != 0;
+}
+
 static bool is_void_ty(const Type *t) {
     const Type *p = t ? ty_prune(t) : NULL;
 
@@ -460,7 +467,10 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
             if (omit_field(w, ft) || !raw[0])
                 continue;
             {
-                const char *fn = esc_field(w, raw);
+                /* A cinclude'd C struct keeps its exact member names, even
+                   when C reserves one (e.g. `rand`). */
+                const char *fn = (adt_flags(w, p) & ADF_CINCLUDE)
+                                     ? raw : esc_field(w, raw);
 
                 snprintf(expr, slen, "offsetof(%s, %s)", cn, fn);
                 snprintf(what, slen, "%s.%s offset", cn, fn);
@@ -492,6 +502,8 @@ void cty_agg_forward(Cw *w, const Type *t, const char *tag) {
 
     if (!w || !t || !tag || t->kind != TY_ADT)
         return;
+    if (is_cinc_type(t))
+        return;                         /* the cinclude'd header declares it */
     f = adt_flags(w, t);
     if (f & ADF_OPAQUE)
         return;
@@ -763,6 +775,8 @@ bool cty_agg_body(Cw *w, const Type *t, const char *tag) {
 
     if (!w || !t || !tag)
         return false;
+    if (t->kind == TY_ADT && is_cinc_type(t))
+        return true;                    /* the cinclude'd header declares it */
     snprintf(key, sizeof key, "cty:def:%s", tag);
     if (!cw_once_shared(w, key))
         return true;

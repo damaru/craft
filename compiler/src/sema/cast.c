@@ -156,6 +156,17 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         } else {
             from = check_expr(tc, e->a, NULL);
         }
+    } else if (e->a && e->a->kind == HX_NULL) {
+        /* `null as ptr(T)` / `null as (A) -> R`: an explicit null cast names
+           the pointer or function-pointer type for the null constant. */
+        to = ty_elab(tc, e->tyarg, TYOF_LOCAL);
+        if (to && (to->kind == TY_PTR || to->kind == TY_FN)) {
+            Expect null_ex = { to, CX_VALUE };
+
+            from = check_expr(tc, e->a, &null_ex);
+        } else {
+            from = check_expr(tc, e->a, NULL);
+        }
     } else {
         from = check_expr(tc, e->a, NULL);
         to = ty_elab(tc, e->tyarg, TYOF_LOCAL);

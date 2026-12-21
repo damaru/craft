@@ -480,6 +480,210 @@ static HirDef *float_const(Sema *s, Sym name, const CTok *t, uint32_t n, Pos at,
     return d;
 }
 
+/* ------------------------------------------- function-like forwarding macros */
+
+/* A function-like macro that forwards to a declared foreign function with
+   fixed version/configuration arguments is exposed as a foreign function with
+   the macro's own parameter list and the forwarded function's parameter and
+   result types (the constants the macro inserts stay in the C expansion).
+   Anything else is refused, keeping Q67's rule that a function-like macro has
+   no general SafeC translation. */
+
+static HirDef *find_foreign_fn(HirDefs *out, Sym name) {
+    for (uint32_t i = 0; out && i < out->n; i++)
+        if (out->v[i] && out->v[i]->kind == DK_FOREIGN_FN && out->v[i]->name == name)
+            return out->v[i];
+    return NULL;
+}
+
+static bool tok_text_eq(const CTok *t, const char *s) {
+    size_t n = strlen(s);
+
+    return t && t->kind == CTK_IDENT && t->n == n && memcmp(t->p, s, n) == 0;
+}
+
+static int param_index_of(const CMacro *m, const CTok *t) {
+    for (uint32_t i = 0; i < m->nparams; i++) {
+        if (!m->params || !m->params[i])
+            continue;
+        if (tok_text_eq(t, m->params[i]))
+            return (int)i;
+    }
+    return -1;
+}
+
+static bool has_param_token(const CMacro *m, const CTok *t, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++)
+        if (param_index_of(m, &t[i]) >= 0)
+            return true;
+    return false;
+}
+
+/* Removes redundant outer parentheses from a token slice, returning the
+   possibly advanced pointer and updating *n. */
+static const CTok *slice_strip_parens(const CTok *t, uint32_t *n) {
+    while (*n >= 2 && ctok_is(&t[0], "(") && ctok_is(&t[*n - 1], ")")) {
+        int depth = 0;
+        bool wraps = true;
+
+        for (uint32_t i = 0; i < *n; i++) {
+            if (ctok_is(&t[i], "("))
+                depth++;
+            else if (ctok_is(&t[i], ")")) {
+                depth--;
+                if (depth == 0 && i != *n - 1) {
+                    wraps = false;
+                    break;
+                }
+            }
+        }
+        if (!wraps)
+            break;
+        t++;
+        *n -= 2;
+    }
+    return t;
+}
+
+static HirDef *forward_macro(Sema *s, const CMacro *m, Arena *ar, HirDefs *out, Pos at) {
+    uint32_t nt = 0;
+    const CTok *t, *a;
+    uint32_t n, i, close = UINT32_MAX;
+    Sym callee;
+    HirDef *uf;
+    uint32_t *arg_start = NULL, *arg_len = NULL;
+    uint32_t nargs = 0, capargs = 0;
+    int *arg_param = NULL, *param_use = NULL;
+    uint32_t nup;
+    HirDef *fn;
+    int depth = 0;
+
+    if (!m->body || !*m->body)
+        return NULL;
+    for (uint32_t p = 0; p < m->nparams; p++)
+        if (!m->params || !m->params[p] || strcmp(m->params[p], "...") == 0)
+            return NULL;
+    t = clex_run(ar, m->body, strlen(m->body), "macro", &nt);
+    n = nt;
+    t = slice_strip_parens(t, &n);
+    if (n < 3 || t[0].kind != CTK_IDENT || !ctok_is(&t[1], "("))
+        return NULL;
+    callee = intern(s->in, t[0].p, t[0].n);
+    if (!callee)
+        return NULL;
+    uf = find_foreign_fn(out, callee);
+    if (!uf || !uf->as.fn.ret)
+        return NULL;
+    if (uf->ast && (uf->ast->flags & NF_VARIADIC))
+        return NULL;
+    /* The body must be exactly one call `callee(...)`. */
+    for (i = 1; i < n; i++) {
+        if (ctok_is(&t[i], "("))
+            depth++;
+        else if (ctok_is(&t[i], ")")) {
+            depth--;
+            if (depth == 0) {
+                close = i;
+                break;
+            }
+        }
+    }
+    if (close != n - 1)
+        return NULL;
+    /* Split the call arguments at top-level commas. */
+    if (close > 2) {
+        uint32_t start = 2;
+
+        depth = 0;
+        for (i = 2; i <= close; i++) {
+            bool sep = i == close || (depth == 0 && ctok_is(&t[i], ","));
+
+            if (i < close && ctok_is(&t[i], "("))
+                depth++;
+            else if (i < close && ctok_is(&t[i], ")"))
+                depth--;
+            if (!sep)
+                continue;
+            if (nargs == capargs) {
+                capargs = capargs ? capargs * 2 : 8;
+                arg_start = xrealloc(arg_start, capargs * sizeof *arg_start);
+                arg_len = xrealloc(arg_len, capargs * sizeof *arg_len);
+            }
+            arg_start[nargs] = start;
+            arg_len[nargs] = i - start;
+            nargs++;
+            start = i + 1;
+        }
+    }
+    nup = uf->as.fn.params.n;
+    if (nargs != nup) {
+        free(arg_start);
+        free(arg_len);
+        return NULL;
+    }
+    arg_param = xcalloc(nargs ? nargs : 1, sizeof *arg_param);
+    param_use = xcalloc(m->nparams ? m->nparams : 1, sizeof *param_use);
+    for (i = 0; i < nargs; i++)
+        arg_param[i] = -1;
+    for (i = 0; i < m->nparams; i++)
+        param_use[i] = -1;
+    for (i = 0; i < nargs; i++) {
+        uint32_t al = arg_len[i];
+        int pi;
+
+        a = slice_strip_parens(&t[arg_start[i]], &al);
+        pi = al == 1 && a[0].kind == CTK_IDENT ? param_index_of(m, &a[0]) : -1;
+        if (pi >= 0) {
+            if (param_use[pi] != -1) {      /* one parameter used twice */
+                free(arg_start); free(arg_len);
+                free(arg_param); free(param_use);
+                return NULL;
+            }
+            arg_param[i] = pi;
+            param_use[pi] = (int)i;
+            continue;
+        }
+        /* A non-parameter argument is a constant the macro inserts (a
+           version number or similar); it must not mention a parameter. */
+        if (has_param_token(m, &t[arg_start[i]], arg_len[i])) {
+            free(arg_start); free(arg_len);
+            free(arg_param); free(param_use);
+            return NULL;
+        }
+    }
+    for (i = 0; i < m->nparams; i++) {
+        if (param_use[i] < 0) {
+            free(arg_start); free(arg_len);
+            free(arg_param); free(param_use);
+            return NULL;
+        }
+    }
+    fn = hdef_new(s, DK_FOREIGN_FN, m->name, at, NULL);
+    fn->flags |= DF_FOREIGN | DF_CINCLUDE | DF_UNSAFE;
+    fn->as.fn.cname = arena_strndup(s->arena, m->text, m->text_len);
+    fn->as.fn.ret = uf->as.fn.ret;
+    if (m->nparams) {
+        fn->as.fn.params.v = arena_alloc(s->arena, m->nparams * sizeof *fn->as.fn.params.v);
+        fn->as.fn.params.n = m->nparams;
+        for (i = 0; i < m->nparams; i++) {
+            uint32_t k = (uint32_t)param_use[i];
+            const HirDef *up = uf->as.fn.params.v[k];
+            HirDef *pd = hdef_new(s, DK_PARAM,
+                                   intern(s->in, m->params[i], strlen(m->params[i])),
+                                   at, NULL);
+
+            pd->parent = fn;
+            pd->as.local.ty = up ? up->as.local.ty : NULL;
+            fn->as.fn.params.v[i] = pd;
+        }
+    }
+    free(arg_start);
+    free(arg_len);
+    free(arg_param);
+    free(param_use);
+    return fn;
+}
+
 /* ---------------------------------------------------------------- entry */
 
 int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena *ar,
@@ -499,8 +703,26 @@ int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena 
         const char *why = NULL;
 
         if (m->function_like) {
-            cinc_untr_add(s, untr, m->name, "macro", hdr,
-                          "a function-like macro is not translated (Q67)", 0);
+            HirDef *fm = forward_macro(s, m, ar, out, at);
+
+            if (!fm) {
+                cinc_untr_add(s, untr, m->name, "macro", hdr,
+                              "a function-like macro is not translated (Q67)", 0);
+                continue;
+            }
+            if (find_foreign_fn(out, fm->name)) {
+                cinc_untr_add(s, untr, m->name, "macro", hdr,
+                              "a function-like macro is not translated (Q67)", 0);
+                continue;
+            }
+            {
+                HirDef **nv = arena_alloc(s->arena, (out->n + 1) * sizeof *nv);
+
+                if (out->n)
+                    memcpy(nv, out->v, out->n * sizeof *nv);
+                nv[out->n++] = fm;
+                out->v = nv;
+            }
             continue;
         }
         if (!m->expanded) {

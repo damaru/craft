@@ -175,6 +175,158 @@ static void cdefs_push(Sema *s, HirDefs *ds, HirDef *d) {
     ds->v = v;
 }
 
+/* ---- canonical declarations shared by a unit's cinclude headers ---- */
+
+/* Two headers of one unit repeat the common system typedefs, functions and
+   macros they both include.  They are one C declaration, so the translated
+   HirDefs must be one SafeC declaration too: the first is kept and every
+   later identical copy is rewritten to point at it. */
+struct CincCanon {
+    struct { Sym name; HirDef *def; } *v;
+    uint32_t n, cap;
+};
+
+typedef struct DefRemap { HirDef *from; HirDef *to; } DefRemap;
+
+static HirDef *canon_find(CincCanon *c, Sym name) {
+    for (uint32_t i = 0; c && i < c->n; i++)
+        if (c->v[i].name == name)
+            return c->v[i].def;
+    return NULL;
+}
+
+static void canon_add(Sema *s, CincCanon *c, Sym name, HirDef *d) {
+    if (!c || !s)
+        return;
+    if (c->n == c->cap) {
+        uint32_t cap = c->cap ? c->cap * 2 : 64;
+        void *nv = arena_alloc(s->arena, cap * sizeof *c->v);
+
+        if (c->n)
+            memcpy(nv, c->v, c->n * sizeof *c->v);
+        c->v = nv;
+        c->cap = cap;
+    }
+    c->v[c->n].name = name;
+    c->v[c->n].def = d;
+    c->n++;
+}
+
+static HirDef *remap_lookup(const DefRemap *r, uint32_t nr, HirDef *d) {
+    for (uint32_t i = 0; i < nr; i++)
+        if (r[i].from == d)
+            return r[i].to;
+    return d;
+}
+
+static void rewrite_hty(HirTy *t, const DefRemap *r, uint32_t nr) {
+    if (!t)
+        return;
+    if (t->kind == HT_NAME && t->def)
+        t->def = remap_lookup(r, nr, t->def);
+    for (uint32_t i = 0; i < t->args.n; i++)
+        rewrite_hty(t->args.v[i], r, nr);
+    rewrite_hty(t->inner, r, nr);
+    rewrite_hty(t->inner2, r, nr);
+}
+
+static void rewrite_def_refs(HirDef *d, const DefRemap *r, uint32_t nr) {
+    if (!d)
+        return;
+    switch (d->kind) {
+    case DK_ALIAS:
+        rewrite_hty(d->as.alias.target, r, nr);
+        if (d->as.alias.head)
+            d->as.alias.head = remap_lookup(r, nr, d->as.alias.head);
+        break;
+    case DK_STRUCT:
+    case DK_UNION:
+        for (uint32_t i = 0; i < d->as.agg.fields.n; i++) {
+            HirDef *f = d->as.agg.fields.v[i];
+
+            if (f)
+                rewrite_hty(f->as.field.ty, r, nr);
+        }
+        break;
+    case DK_FOREIGN_FN:
+        rewrite_hty(d->as.fn.ret, r, nr);
+        for (uint32_t i = 0; i < d->as.fn.params.n; i++) {
+            HirDef *p = d->as.fn.params.v[i];
+
+            if (p)
+                rewrite_hty(p->as.local.ty, r, nr);
+        }
+        break;
+    case DK_CONST:
+    case DK_VAR:
+        rewrite_hty(d->as.cnst.ty, r, nr);
+        break;
+    case DK_FIELD:
+        rewrite_hty(d->as.field.ty, r, nr);
+        break;
+    default:
+        break;
+    }
+}
+
+static void canon_xlate(Sema *s, HirUnit *u, CincXlate *x) {
+    uint32_t total, nr = 0;
+    DefRemap *rm;
+    CincCanon *canon;
+
+    if (!s || !u || !x)
+        return;
+    total = x->defs.n + x->skipped.n;
+    if (!total)
+        return;
+    if (!u->cinc_canon)
+        u->cinc_canon = arena_alloc(s->arena, sizeof *u->cinc_canon);
+    canon = u->cinc_canon;
+    rm = xcalloc(total, sizeof *rm);
+    for (uint32_t pass = 0; pass < 2; pass++) {
+        HirDefs *ds = pass == 0 ? &x->defs : &x->skipped;
+
+        for (uint32_t i = 0; i < ds->n; i++) {
+            HirDef *d = ds->v[i];
+            HirDef *cd;
+
+            if (!d || !d->name)
+                continue;
+            cd = canon_find(canon, d->name);
+            if (cd) {
+                if (cd != d && cinc_same_decl(s, cd, d)) {
+                    rm[nr].from = d;
+                    rm[nr].to = cd;
+                    nr++;
+                }
+            } else {
+                canon_add(s, canon, d->name, d);
+            }
+        }
+    }
+    if (!nr) {
+        free(rm);
+        return;
+    }
+    /* Rewrite every declaration this header keeps so its types point at the
+       canonical copies, then replace the duplicate list entries. */
+    for (uint32_t pass = 0; pass < 2; pass++) {
+        HirDefs *ds = pass == 0 ? &x->defs : &x->skipped;
+
+        for (uint32_t i = 0; i < ds->n; i++) {
+            HirDef *d = ds->v[i];
+
+            if (!d)
+                continue;
+            if (remap_lookup(rm, nr, d) == d)
+                rewrite_def_refs(d, rm, nr);
+            else
+                ds->v[i] = remap_lookup(rm, nr, d);
+        }
+    }
+    free(rm);
+}
+
 /* Translate `header` once for this unit and keep the partition the resolver
    needs: the declarations an unqualified `cinclude` brings into scope, the
    prelude-name skips (Q86) a qualified `use c = cinclude(...)` reaches, and
@@ -223,6 +375,7 @@ static CincXlate *cinc_xlate(Sema *s, HirUnit *u, const char *header, bool quote
         }
         cinc_untr_free(&untr);
         free(real);
+        canon_xlate(s, u, x);
     } else {
         Module *m = cinclude_module(s, header);
 

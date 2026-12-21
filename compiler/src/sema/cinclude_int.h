@@ -64,6 +64,9 @@ struct CtVal *cinc_int_cval(Sema *s, int64_t v, int bits, bool sgn);
    E402 at `at` and lands there too.  Returns 0. */
 int cmap_decls(Sema *s, const TargetCfg *cfg, CUnit *u, const char *hdr,
                HirDefs *out, CIncUntrSet *untr, Pos at);
+/* True when two cinclude-translated declarations of one SafeC name describe
+   the same C declaration (the multi-header duplicate case). */
+bool cinc_same_decl(Sema *s, const HirDef *a, const HirDef *b);
 
 /* ---- cmacro.c (f10) ---- */
 

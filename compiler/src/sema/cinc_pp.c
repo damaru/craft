@@ -384,6 +384,59 @@ static const char *base_line(const char *base, const char *name, size_t nlen) {
     return NULL;
 }
 
+/* The parameter names of a function-like macro, from the `(...)` that follows
+   its name in a -dM line.  Each name (or `...`) is a malloced string; the
+   array is malloced and freed with the macro set. */
+static char **parse_param_names(const char *p, uint32_t *out_n) {
+    char **v = NULL;
+    uint32_t n = 0, cap = 0;
+
+    *out_n = 0;
+    if (!p || *p != '(')
+        return NULL;
+    p++;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (*p == ')')
+        return NULL;
+    for (;;) {
+        const char *b;
+        size_t len;
+        char *name;
+
+        while (*p == ' ' || *p == '\t')
+            p++;
+        b = p;
+        if (*p == '.' && p[1] == '.' && p[2] == '.') {
+            p += 3;
+        } else {
+            while ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') ||
+                   (*p >= '0' && *p <= '9') || *p == '_')
+                p++;
+        }
+        len = (size_t)(p - b);
+        if (len == 0)
+            break;
+        if (n == cap) {
+            cap = cap ? cap * 2 : 8;
+            v = xrealloc(v, cap * sizeof *v);
+        }
+        name = xmalloc(len + 1);
+        memcpy(name, b, len);
+        name[len] = 0;
+        v[n++] = name;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == ',') {
+            p++;
+            continue;
+        }
+        break;
+    }
+    *out_n = n;
+    return v;
+}
+
 void cinc_macros(const char *dump, const char *base_dump, Interner *in, CMacroSet *out) {
     const char *p = dump;
     uint32_t cap = 0;
@@ -440,6 +493,17 @@ void cinc_macros(const char *dump, const char *base_dump, Interner *in, CMacroSe
                     ((char *)m->body)[line_len(body)] = 0;
                     m->function_like = fn;
                     m->nparams = fn ? np : 0;
+                    if (fn) {
+                        uint32_t pn = 0;
+                        uint32_t want = 0;
+
+                        m->params = parse_param_names(name + nlen, &want);
+                        for (uint32_t q = 0; q < want; q++)
+                            if (strcmp(m->params[q], "...") != 0)
+                                pn++;
+                        m->nparams = want;
+                        (void)pn;
+                    }
                 }
             }
         }
@@ -456,6 +520,11 @@ void cinc_macros_free(CMacroSet *set) {
         free((char *)set->v[i].text);
         free((char *)set->v[i].body);
         free((char *)set->v[i].expanded);
+        if (set->v[i].params) {
+            for (uint32_t k = 0; k < set->v[i].nparams; k++)
+                free(set->v[i].params[k]);
+            free(set->v[i].params);
+        }
     }
     free(set->v);
     memset(set, 0, sizeof *set);

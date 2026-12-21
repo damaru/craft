@@ -233,6 +233,13 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     if (e->kind == HX_NULL && ty_prune(want)->kind == TY_PTR)
         return wrap(tc, e, CO_NULL, want);
 
+    /* A null pointer constant (`null`, `null as ptr T`, or `0`) is accepted
+       where a function pointer is expected (C99 6.3.2.3p3). */
+    if (ty_prune(want)->kind == TY_FN &&
+        (e->kind == HX_NULL ||
+         (e->kind == HX_CAST && e->a && e->a->kind == HX_NULL)))
+        return wrap(tc, e, CO_NULL, want);
+
     if (is_fn_literal(e) && ty_prune(want)->kind == TY_FN &&
         ty_prune(have)->kind != TY_FN)
         return wrap(tc, e, CO_FN_LIT, want);

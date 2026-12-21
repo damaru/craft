@@ -158,6 +158,8 @@ static HirTy *const_ty(Sema *s, HirTy *inner) {
 
 static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env,
                           int depth);
+static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapEnv *env,
+                           int depth);
 
 /* A typedef's mapping: the <stdint.h> name first (Q69, §13.2), then a
    declaration the caller made for the typedef (§13.3 Q74 keeps the name).
@@ -224,8 +226,15 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
         return r;
     }
     case CTY_FUNC:
-        return unmappable("a C function type has no SafeC type; declare an unsafe fn instead");
+        return map_fn_type(s, cfg, t, env, depth);
     case CTY_PTR: {
+        CType *fn_target = t->of ? ctype_resolve(t->of) : NULL;
+
+        /* A C pointer to a function is SafeC's function-pointer type
+           `(params) -> result` (§4.6, §13.3), not `ptr(fn)`. */
+        if (fn_target && fn_target->kind == CTY_FUNC)
+            return map_fn_type(s, cfg, fn_target, env, depth);
+        {
         CMapRes inner = cmap_depth(s, cfg, t->of, env, depth + 1);
         HirTy *pt;
         bool cst = t->of && t->of->q.c_const;
@@ -269,6 +278,7 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
 
             r.vec = inner.vec;
             return r;
+        }
         }
     }
     case CTY_ARRAY: {
@@ -345,6 +355,46 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
         return map_typedef(s, cfg, t, env, depth);
     }
     return unmappable("a C type this reader does not model");
+}
+
+/* A C function type or pointer to one becomes the SafeC function-pointer type
+   `(params) -> result` (§4.6, §13.3).  A C function with no prototype or a
+   variadic one has no SafeC function type yet (SafeC function types take
+   fixed parameters only), so the translation refuses it rather than
+   approximating the signature. */
+static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapEnv *env,
+                           int depth) {
+    CType *r = fn ? ctype_resolve(fn) : NULL;
+    CMapRes rr;
+    HirTy *ht;
+
+    if (!r || r->kind != CTY_FUNC)
+        return unmappable("a C function type that did not parse");
+    if (!r->has_proto)
+        return unmappable("a prototype-less C function pointer has no SafeC type");
+    if (depth > 64)
+        return unmappable("a type that nests too deeply");
+    rr = cmap_depth(s, cfg, r->of, env, depth + 1);
+    if (rr.kind != CMAP_TYPE)
+        return rr.kind == CMAP_UNTRANSLATABLE ? rr
+                                               : unmappable("a function result type that does not map");
+    ht = hty_new(s, HT_FN, (Pos){ 0, 0 });
+    ht->variadic = r->variadic;
+    ht->inner = rr.ty;
+    if (r->nparams) {
+        ht->args.v = arena_alloc(s->arena, r->nparams * sizeof *ht->args.v);
+        ht->args.n = r->nparams;
+        for (uint32_t i = 0; i < r->nparams; i++) {
+            CMapRes pr = cmap_depth(s, cfg, r->params[i].ty, env, depth + 1);
+
+            if (pr.kind != CMAP_TYPE)
+                return pr.kind == CMAP_UNTRANSLATABLE
+                           ? pr
+                           : unmappable("a function parameter type that does not map");
+            ht->args.v[i] = pr.ty;
+        }
+    }
+    return res(CMAP_TYPE, ht, NULL);
 }
 
 CMapRes cmap_ctype(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env) {

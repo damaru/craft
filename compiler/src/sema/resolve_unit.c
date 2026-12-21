@@ -44,12 +44,24 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
                 predeclare(s, u, m);
             else if (m->kind == NK_FOREIGN_TYPE) {
                 HirDef *d = hdef_new(s, DK_FOREIGN_TYPE, m->name, node_pos(m), u);
+                HirDef *clash;
 
                 d->ast = m;
                 d->flags |= DF_FOREIGN;
-                if (scope_declare(u->scope, d))
-                    sema_diag(s, SEV_ERROR, 201, node_pos(m), 0, "'%s' is already declared",
-                              intern_str(s->in, m->name, NULL));
+                clash = scope_declare(u->scope, d);
+                if (clash && clash != d) {
+                    /* Q65 source 1: a cinclude'd header's declaration of the
+                       name is the one used; the hand-written opaque `type
+                       NAME;` then refers to it rather than clashing (E201). */
+                    bool cinc_type = (clash->flags & DF_CINCLUDE) != 0 &&
+                        (clash->kind == DK_FOREIGN_TYPE || clash->kind == DK_ALIAS ||
+                         clash->kind == DK_STRUCT || clash->kind == DK_UNION);
+
+                    if (!cinc_type)
+                        sema_diag(s, SEV_ERROR, 201, node_pos(m), 0,
+                                  "'%s' is already declared",
+                                  intern_str(s->in, m->name, NULL));
+                }
             }
         }
         return;

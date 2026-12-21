@@ -431,7 +431,11 @@ static inline bool lv_def_is_cinclude(const HirDef *d) {
     return d && (d->flags & DF_CINCLUDE) != 0;
 }
 static inline const char *lv_def_cname(const HirDef *d) {
-    return (d && d->kind == DK_FOREIGN_FN) ? d->as.fn.cname : NULL;
+    if (!d)
+        return NULL;
+    if (d->kind == DK_FOREIGN_FN)
+        return d->as.fn.cname;
+    return d->cname;
 }
 
 static inline uint32_t lv_unit_nstatics(const SirUnit *u) {

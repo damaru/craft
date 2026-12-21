@@ -743,7 +743,8 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
 
         for (uint32_t i = 0; i < ht->args.n; i++)
             params[i] = elab(tc, ht->args.v[i], cx);
-        r = ty_fn(tc->tctx, params, ht->args.n, elab(tc, ht->inner, cx), 0);
+        r = ty_fn(tc->tctx, params, ht->args.n, elab(tc, ht->inner, cx),
+                  ht->variadic ? FN_VARIADIC : 0);
         break;
     }
     case HT_RESULT: {

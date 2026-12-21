@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "lower/view.h"
+#include "sema/hir.h"
 #include "sema/typer.h"       /* TyHost: field, variant and pragma metadata */
 #include "syntax/ast.h"       /* UN_NEG for a signed literal */
 
@@ -54,6 +55,8 @@ static Aggs collect_aggs(EmitCx *cx, const HirUnit *u) {
 
         if (!is_agg_item(lv_def_kind(items[i])))
             continue;
+        if (lv_def_flags(items[i]) & DF_CINCLUDE)
+            continue;                   /* the header declares its aggregates */
         t = lv_def_type(items[i]);
         if (lv_ty_kind(t) != TY_ADT || lv_ty_adt_decl(t) == NULL)
             continue;

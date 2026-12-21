@@ -8,6 +8,7 @@
 #include "lower/cint.h"
 #include "lower/enum_c.h"
 #include "lower/mangle.h"
+#include "sema/hir.h"
 #include "sema/tcfg.h"
 #include "sema/typer.h"
 
@@ -309,13 +310,24 @@ static char *tuple_base(Cw *w, const Type *t) {
 void emit_adt_instance(Cw *w, const Type *t, const char *tag);
 void emit_prelude_adt(Cw *w, const Type *t, const char *tag);
 
+static const char *cinc_exact_cname(const Type *t) {
+    const HirDef *d = t ? (const HirDef *)(const void *)t->decl : NULL;
+
+    if (d && (d->flags & DF_CINCLUDE) != 0 && d->cname && d->cname[0])
+        return d->cname;
+    return NULL;
+}
+
 static char *adt_name(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
     const TyHost *h;
     const char *nm;
     Mangler *m;
     Sym s;
+    const char *exact = cinc_exact_cname(t);
 
+    if (exact)
+        return s_dup(w, exact);
     if (tc == NULL)
         return NULL;
     h = tyctx_host(tc);
@@ -1031,6 +1043,12 @@ static char *cty_adt_name(Cw *w, const Type *t) {
 
     if (!w || !t || t->kind != TY_ADT)
         return NULL;
+    {
+        const char *exact = cinc_exact_cname(t);
+
+        if (exact)
+            return s_dup(w, exact);
+    }
     tc = cw_tyctx(w);
     h = tc ? tyctx_host(tc) : NULL;
     if (!h || !h->name)

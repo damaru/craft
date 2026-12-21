@@ -381,6 +381,7 @@ typedef struct CMacro {
     const char *body;                  /* the -dM replacement list, as written */
     bool function_like;
     uint32_t nparams;
+    char **params;                     /* function-like parameter names, malloced */
     const char *expanded;              /* the fully expanded body, from cinc_probe */
 } CMacro;
 
