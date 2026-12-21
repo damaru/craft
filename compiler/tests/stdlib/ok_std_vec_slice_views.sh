@@ -2,7 +2,7 @@
 # Runtime regression for Vec slice views and AsSlice/AsSliceMut.
 set -u
 . "$(dirname "$0")/lib.sh"
-std_case ok_std_vec_slice_views \
+STD_USE_OUT_DIR=1 std_case ok_std_vec_slice_views \
     "$(dirname "$0")/fixtures/ok_std_vec_slice_views.sc" \
     --exit 0 --out "as=4:10:40
 r=2:20:30
