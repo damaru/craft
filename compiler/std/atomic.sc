@@ -24,48 +24,53 @@ pub enum Ordering {
 }
 
 extern "C" {
-    fn sc_atomic8_load(p: ptr const void, ord: c_int) -> u8;
-    fn sc_atomic8_store(p: ptr void, v: u8, ord: c_int) -> void;
-    fn sc_atomic8_swap(p: ptr void, v: u8, ord: c_int) -> u8;
-    fn sc_atomic8_cas(p: ptr void, exp: ptr u8, des: u8, ok_ord: c_int, fail_ord: c_int) -> c_int;
-    fn sc_atomic8_fetch_add(p: ptr void, d: u8, ord: c_int) -> u8;
-    fn sc_atomic8_fetch_sub(p: ptr void, d: u8, ord: c_int) -> u8;
-    fn sc_atomic8_fetch_and(p: ptr void, m: u8, ord: c_int) -> u8;
-    fn sc_atomic8_fetch_or(p: ptr void, m: u8, ord: c_int) -> u8;
-    fn sc_atomic8_fetch_xor(p: ptr void, m: u8, ord: c_int) -> u8;
+    type sc_atomic8_t;
+    type sc_atomic16_t;
+    type sc_atomic32_t;
+    type sc_atomic64_t;
+
+    fn sc_atomic8_load(p: ptr const sc_atomic8_t, ord: c_int) -> u8;
+    fn sc_atomic8_store(p: ptr sc_atomic8_t, v: u8, ord: c_int) -> void;
+    fn sc_atomic8_swap(p: ptr sc_atomic8_t, v: u8, ord: c_int) -> u8;
+    fn sc_atomic8_cas(p: ptr sc_atomic8_t, exp: ptr u8, des: u8, ok_ord: c_int, fail_ord: c_int) -> c_int;
+    fn sc_atomic8_fetch_add(p: ptr sc_atomic8_t, d: u8, ord: c_int) -> u8;
+    fn sc_atomic8_fetch_sub(p: ptr sc_atomic8_t, d: u8, ord: c_int) -> u8;
+    fn sc_atomic8_fetch_and(p: ptr sc_atomic8_t, m: u8, ord: c_int) -> u8;
+    fn sc_atomic8_fetch_or(p: ptr sc_atomic8_t, m: u8, ord: c_int) -> u8;
+    fn sc_atomic8_fetch_xor(p: ptr sc_atomic8_t, m: u8, ord: c_int) -> u8;
     fn sc_atomic8_is_lock_free() -> c_int;
 
-    fn sc_atomic16_load(p: ptr const void, ord: c_int) -> u16;
-    fn sc_atomic16_store(p: ptr void, v: u16, ord: c_int) -> void;
-    fn sc_atomic16_swap(p: ptr void, v: u16, ord: c_int) -> u16;
-    fn sc_atomic16_cas(p: ptr void, exp: ptr u16, des: u16, ok_ord: c_int, fail_ord: c_int) -> c_int;
-    fn sc_atomic16_fetch_add(p: ptr void, d: u16, ord: c_int) -> u16;
-    fn sc_atomic16_fetch_sub(p: ptr void, d: u16, ord: c_int) -> u16;
-    fn sc_atomic16_fetch_and(p: ptr void, m: u16, ord: c_int) -> u16;
-    fn sc_atomic16_fetch_or(p: ptr void, m: u16, ord: c_int) -> u16;
-    fn sc_atomic16_fetch_xor(p: ptr void, m: u16, ord: c_int) -> u16;
+    fn sc_atomic16_load(p: ptr const sc_atomic16_t, ord: c_int) -> u16;
+    fn sc_atomic16_store(p: ptr sc_atomic16_t, v: u16, ord: c_int) -> void;
+    fn sc_atomic16_swap(p: ptr sc_atomic16_t, v: u16, ord: c_int) -> u16;
+    fn sc_atomic16_cas(p: ptr sc_atomic16_t, exp: ptr u16, des: u16, ok_ord: c_int, fail_ord: c_int) -> c_int;
+    fn sc_atomic16_fetch_add(p: ptr sc_atomic16_t, d: u16, ord: c_int) -> u16;
+    fn sc_atomic16_fetch_sub(p: ptr sc_atomic16_t, d: u16, ord: c_int) -> u16;
+    fn sc_atomic16_fetch_and(p: ptr sc_atomic16_t, m: u16, ord: c_int) -> u16;
+    fn sc_atomic16_fetch_or(p: ptr sc_atomic16_t, m: u16, ord: c_int) -> u16;
+    fn sc_atomic16_fetch_xor(p: ptr sc_atomic16_t, m: u16, ord: c_int) -> u16;
     fn sc_atomic16_is_lock_free() -> c_int;
 
-    fn sc_atomic32_load(p: ptr const void, ord: c_int) -> u32;
-    fn sc_atomic32_store(p: ptr void, v: u32, ord: c_int) -> void;
-    fn sc_atomic32_swap(p: ptr void, v: u32, ord: c_int) -> u32;
-    fn sc_atomic32_cas(p: ptr void, exp: ptr u32, des: u32, ok_ord: c_int, fail_ord: c_int) -> c_int;
-    fn sc_atomic32_fetch_add(p: ptr void, d: u32, ord: c_int) -> u32;
-    fn sc_atomic32_fetch_sub(p: ptr void, d: u32, ord: c_int) -> u32;
-    fn sc_atomic32_fetch_and(p: ptr void, m: u32, ord: c_int) -> u32;
-    fn sc_atomic32_fetch_or(p: ptr void, m: u32, ord: c_int) -> u32;
-    fn sc_atomic32_fetch_xor(p: ptr void, m: u32, ord: c_int) -> u32;
+    fn sc_atomic32_load(p: ptr const sc_atomic32_t, ord: c_int) -> u32;
+    fn sc_atomic32_store(p: ptr sc_atomic32_t, v: u32, ord: c_int) -> void;
+    fn sc_atomic32_swap(p: ptr sc_atomic32_t, v: u32, ord: c_int) -> u32;
+    fn sc_atomic32_cas(p: ptr sc_atomic32_t, exp: ptr u32, des: u32, ok_ord: c_int, fail_ord: c_int) -> c_int;
+    fn sc_atomic32_fetch_add(p: ptr sc_atomic32_t, d: u32, ord: c_int) -> u32;
+    fn sc_atomic32_fetch_sub(p: ptr sc_atomic32_t, d: u32, ord: c_int) -> u32;
+    fn sc_atomic32_fetch_and(p: ptr sc_atomic32_t, m: u32, ord: c_int) -> u32;
+    fn sc_atomic32_fetch_or(p: ptr sc_atomic32_t, m: u32, ord: c_int) -> u32;
+    fn sc_atomic32_fetch_xor(p: ptr sc_atomic32_t, m: u32, ord: c_int) -> u32;
     fn sc_atomic32_is_lock_free() -> c_int;
 
-    fn sc_atomic64_load(p: ptr const void, ord: c_int) -> u64;
-    fn sc_atomic64_store(p: ptr void, v: u64, ord: c_int) -> void;
-    fn sc_atomic64_swap(p: ptr void, v: u64, ord: c_int) -> u64;
-    fn sc_atomic64_cas(p: ptr void, exp: ptr u64, des: u64, ok_ord: c_int, fail_ord: c_int) -> c_int;
-    fn sc_atomic64_fetch_add(p: ptr void, d: u64, ord: c_int) -> u64;
-    fn sc_atomic64_fetch_sub(p: ptr void, d: u64, ord: c_int) -> u64;
-    fn sc_atomic64_fetch_and(p: ptr void, m: u64, ord: c_int) -> u64;
-    fn sc_atomic64_fetch_or(p: ptr void, m: u64, ord: c_int) -> u64;
-    fn sc_atomic64_fetch_xor(p: ptr void, m: u64, ord: c_int) -> u64;
+    fn sc_atomic64_load(p: ptr const sc_atomic64_t, ord: c_int) -> u64;
+    fn sc_atomic64_store(p: ptr sc_atomic64_t, v: u64, ord: c_int) -> void;
+    fn sc_atomic64_swap(p: ptr sc_atomic64_t, v: u64, ord: c_int) -> u64;
+    fn sc_atomic64_cas(p: ptr sc_atomic64_t, exp: ptr u64, des: u64, ok_ord: c_int, fail_ord: c_int) -> c_int;
+    fn sc_atomic64_fetch_add(p: ptr sc_atomic64_t, d: u64, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_sub(p: ptr sc_atomic64_t, d: u64, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_and(p: ptr sc_atomic64_t, m: u64, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_or(p: ptr sc_atomic64_t, m: u64, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_xor(p: ptr sc_atomic64_t, m: u64, ord: c_int) -> u64;
     fn sc_atomic64_is_lock_free() -> c_int;
 
     fn sc_atomic_fence(ord: c_int) -> void;
@@ -152,27 +157,27 @@ pub fn Atomic(T: type).load(self: ref(Atomic(T)), ord: Ordering) -> T {
     const oc: c_int = ord_load_code(ord);
     if sizeof(T) == 1 {
         unsafe {
-            const raw: u8 = sc_atomic8_load((&self.val as ptr const u64) as ptr const void, oc);
+            const raw: u8 = sc_atomic8_load((&self.val as ptr const u64) as ptr const sc_atomic8_t, oc);
             const p: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
             return *p;
         }
     }
     if sizeof(T) == 2 {
         unsafe {
-            const raw: u16 = sc_atomic16_load((&self.val as ptr const u64) as ptr const void, oc);
+            const raw: u16 = sc_atomic16_load((&self.val as ptr const u64) as ptr const sc_atomic16_t, oc);
             const p: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
             return *p;
         }
     }
     if sizeof(T) == 4 {
         unsafe {
-            const raw: u32 = sc_atomic32_load((&self.val as ptr const u64) as ptr const void, oc);
+            const raw: u32 = sc_atomic32_load((&self.val as ptr const u64) as ptr const sc_atomic32_t, oc);
             const p: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
             return *p;
         }
     }
     unsafe {
-        const raw: u64 = sc_atomic64_load((&self.val as ptr const u64) as ptr const void, oc);
+        const raw: u64 = sc_atomic64_load((&self.val as ptr const u64) as ptr const sc_atomic64_t, oc);
         const p: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
         return *p;
     }
@@ -186,7 +191,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
         unsafe {
             const p: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *p = v;
-            sc_atomic8_store(((&self.val as ptr const u64) as ptr void), raw, oc);
+            sc_atomic8_store(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, oc);
         }
         return;
     }
@@ -195,7 +200,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
         unsafe {
             const p: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *p = v;
-            sc_atomic16_store(((&self.val as ptr const u64) as ptr void), raw, oc);
+            sc_atomic16_store(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, oc);
         }
         return;
     }
@@ -204,7 +209,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
         unsafe {
             const p: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *p = v;
-            sc_atomic32_store(((&self.val as ptr const u64) as ptr void), raw, oc);
+            sc_atomic32_store(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, oc);
         }
         return;
     }
@@ -212,7 +217,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
     unsafe {
         const p: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *p = v;
-        sc_atomic64_store(((&self.val as ptr const u64) as ptr void), raw, oc);
+        sc_atomic64_store(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, oc);
     }
 }
 
@@ -223,7 +228,7 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
         unsafe {
             const p: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *p = v;
-            const prev: u8 = sc_atomic8_swap(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_swap(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -233,7 +238,7 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
         unsafe {
             const p: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *p = v;
-            const prev: u16 = sc_atomic16_swap(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_swap(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -243,7 +248,7 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
         unsafe {
             const p: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *p = v;
-            const prev: u32 = sc_atomic32_swap(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_swap(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -252,7 +257,7 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
     unsafe {
         const p: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *p = v;
-        const prev: u64 = sc_atomic64_swap(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_swap(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
@@ -269,7 +274,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u8) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic8_cas(((&self.val as ptr const u64) as ptr void), ^exp_raw as ptr u8, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic8_cas(((&self.val as ptr const u64) as ptr sc_atomic8_t), ^exp_raw as ptr u8, des_raw, ord_code(ok_ord), ord_code(fail_ord));
             const out_p: ptr const T = ((&exp_raw as ptr const u8) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -283,7 +288,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u16) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic16_cas(((&self.val as ptr const u64) as ptr void), ^exp_raw as ptr u16, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic16_cas(((&self.val as ptr const u64) as ptr sc_atomic16_t), ^exp_raw as ptr u16, des_raw, ord_code(ok_ord), ord_code(fail_ord));
             const out_p: ptr const T = ((&exp_raw as ptr const u16) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -297,7 +302,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u32) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic32_cas(((&self.val as ptr const u64) as ptr void), ^exp_raw as ptr u32, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic32_cas(((&self.val as ptr const u64) as ptr sc_atomic32_t), ^exp_raw as ptr u32, des_raw, ord_code(ok_ord), ord_code(fail_ord));
             const out_p: ptr const T = ((&exp_raw as ptr const u32) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -310,7 +315,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
         const dp: ptr T = ((&des_raw as ptr const u64) as ptr void) as ptr T;
         *ep = expected;
         *dp = desired;
-        const ok: c_int = sc_atomic64_cas(((&self.val as ptr const u64) as ptr void), ^exp_raw as ptr u64, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+        const ok: c_int = sc_atomic64_cas(((&self.val as ptr const u64) as ptr sc_atomic64_t), ^exp_raw as ptr u64, des_raw, ord_code(ok_ord), ord_code(fail_ord));
         const out_p: ptr const T = ((&exp_raw as ptr const u64) as ptr const void) as ptr const T;
         if ok != 0 { return Ok(*out_p); }
         return Err(*out_p);
@@ -323,7 +328,7 @@ pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u8 = sc_atomic8_fetch_add(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_fetch_add(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -333,7 +338,7 @@ pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u16 = sc_atomic16_fetch_add(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_fetch_add(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -343,7 +348,7 @@ pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u32 = sc_atomic32_fetch_add(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_fetch_add(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -352,7 +357,7 @@ pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) 
     unsafe {
         const dp: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *dp = delta;
-        const prev: u64 = sc_atomic64_fetch_add(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_fetch_add(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
@@ -364,7 +369,7 @@ pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u8 = sc_atomic8_fetch_sub(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_fetch_sub(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -374,7 +379,7 @@ pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u16 = sc_atomic16_fetch_sub(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_fetch_sub(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -384,7 +389,7 @@ pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) 
         unsafe {
             const dp: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *dp = delta;
-            const prev: u32 = sc_atomic32_fetch_sub(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_fetch_sub(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -393,7 +398,7 @@ pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) 
     unsafe {
         const dp: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *dp = delta;
-        const prev: u64 = sc_atomic64_fetch_sub(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_fetch_sub(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
@@ -405,7 +410,7 @@ pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u8 = sc_atomic8_fetch_and(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_fetch_and(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -415,7 +420,7 @@ pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u16 = sc_atomic16_fetch_and(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_fetch_and(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -425,7 +430,7 @@ pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u32 = sc_atomic32_fetch_and(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_fetch_and(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -434,7 +439,7 @@ pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -
     unsafe {
         const dp: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *dp = mask;
-        const prev: u64 = sc_atomic64_fetch_and(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_fetch_and(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
@@ -446,7 +451,7 @@ pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) ->
         unsafe {
             const dp: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u8 = sc_atomic8_fetch_or(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_fetch_or(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -456,7 +461,7 @@ pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) ->
         unsafe {
             const dp: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u16 = sc_atomic16_fetch_or(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_fetch_or(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -466,7 +471,7 @@ pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) ->
         unsafe {
             const dp: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u32 = sc_atomic32_fetch_or(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_fetch_or(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -475,7 +480,7 @@ pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) ->
     unsafe {
         const dp: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *dp = mask;
-        const prev: u64 = sc_atomic64_fetch_or(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_fetch_or(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
@@ -487,7 +492,7 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u8) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u8 = sc_atomic8_fetch_xor(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u8 = sc_atomic8_fetch_xor(((&self.val as ptr const u64) as ptr sc_atomic8_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -497,7 +502,7 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u16) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u16 = sc_atomic16_fetch_xor(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u16 = sc_atomic16_fetch_xor(((&self.val as ptr const u64) as ptr sc_atomic16_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u16) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -507,7 +512,7 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
         unsafe {
             const dp: ptr T = ((&raw as ptr const u32) as ptr void) as ptr T;
             *dp = mask;
-            const prev: u32 = sc_atomic32_fetch_xor(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+            const prev: u32 = sc_atomic32_fetch_xor(((&self.val as ptr const u64) as ptr sc_atomic32_t), raw, ord_code(ord));
             const rp: ptr const T = ((&prev as ptr const u32) as ptr const void) as ptr const T;
             return *rp;
         }
@@ -516,7 +521,7 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
     unsafe {
         const dp: ptr T = ((&raw as ptr const u64) as ptr void) as ptr T;
         *dp = mask;
-        const prev: u64 = sc_atomic64_fetch_xor(((&self.val as ptr const u64) as ptr void), raw, ord_code(ord));
+        const prev: u64 = sc_atomic64_fetch_xor(((&self.val as ptr const u64) as ptr sc_atomic64_t), raw, ord_code(ord));
         const rp: ptr const T = ((&prev as ptr const u64) as ptr const void) as ptr const T;
         return *rp;
     }
