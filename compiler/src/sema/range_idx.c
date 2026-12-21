@@ -4,6 +4,7 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/scope.h"
 #include "sema/sema.h"
 #include "sema/sugar.h"
 #include "sema/traits.h"
@@ -187,9 +188,141 @@ static bool classify(Tc *tc, const Type *t, ViewInfo *vi) {
 
 static const Region *base_region(Tc *tc, const Type *t) {
     t = ty_prune(t);
-    if (t && (t->kind == TY_REF || t->kind == TY_MUT) && t->rg)
+    if (t && t->rg &&
+        (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_SLICE ||
+         t->kind == TY_SLICE_MUT || t->kind == TY_STR))
         return t->rg;
     return region_elided(tc->tctx);
+}
+
+static const Type *mk_view(Tc *tc, HirExpr *e, bool inclusive, bool excl,
+                           const Type *ty);
+
+static HirTy *view_tyarg(Tc *tc, const Type *t, Pos at) {
+    HirTy *h = hty_new(tc->sema, HT_NAME, at);
+
+    h->ty = t;
+    return h;
+}
+
+/* Rewrite a range index on a library type through its AsSlice/AsSliceMut
+ * satisfaction:
+ *
+ *     { const vv = AsSlice.as_slice(&v); vv[lo..hi] }
+ *
+ * The synthetic binding keeps the receiver loan (on the whole place `v`)
+ * alive for the body and gives the range-view lowering a slice local as its
+ * base, which the built-in slice range rule already handles. */
+static const Type *rewrite_user_view(Tc *tc, HirExpr *e, const Type *base_ty,
+                                     const Type *res, const Region *rg,
+                                     bool mutable, bool inclusive,
+                                     const void *req, const char *opname) {
+    Sema *s = tc->sema;
+    Pos at = e->pos;
+    const Type *elem = res ? ty_prune(res)->elem : NULL;
+    bool is_str = res && ty_prune(res)->kind == TY_STR;
+    bool excl = mutable && !is_str;
+    HirExpr *borr, *call, *rd, *inner, *be;
+    HirExpr **av;
+    HirTys tyargs;
+    HirExprs args;
+    Sym op;
+    char buf[40];
+    HirDef *tmpdef;
+    HirPat *pat;
+    HirStmt *let;
+    HirBlock *blk;
+    HirScope *sc;
+
+    if (!req || !opname || (!is_str && !elem))
+        return NULL;
+    borr = hir_mk_borrow(s, at, excl, e->a, !tc_is_place(e->a), BO_INDEX);
+    if (!borr)
+        return NULL;
+    borr->pos = at;
+    borr->ast = e->a ? e->a->ast : NULL;
+    borr->ty = excl ? ty_mut(tc->tctx, rg, base_ty)
+                    : ty_ref(tc->tctx, rg, base_ty);
+
+    av = arena_alloc(s->arena, sizeof *av);
+    av[0] = borr;
+    args.v = av;
+    args.n = 1;
+
+    if (is_str) {
+        tyargs.v = arena_alloc(s->arena, sizeof *tyargs.v);
+        tyargs.v[0] = view_tyarg(tc, base_ty, at);
+        tyargs.n = 1;
+    } else {
+        tyargs.v = arena_alloc(s->arena, 2 * sizeof *tyargs.v);
+        tyargs.v[0] = view_tyarg(tc, base_ty, at);
+        tyargs.v[1] = view_tyarg(tc, elem, at);
+        tyargs.n = 2;
+    }
+
+    op = intern(tc->names, opname, strlen(opname));
+    call = hir_mk_reqcall(s, at, req, op, tyargs, args, 0);
+    if (!call)
+        return NULL;
+    call->pos = at;
+    call->ast = e->ast;
+    call->hyg = e->hyg;
+    call->ty = res;
+
+    snprintf(buf, sizeof buf, "asv%u", (unsigned)at.off);
+    tmpdef = hdef_new(s, DK_LOCAL, intern(tc->names, buf, strlen(buf)),
+                      at, tc->unit);
+    tmpdef->ty = res;
+    tmpdef->flags |= DF_GENERATED;
+    tmpdef->parent = tc->fn;
+    tmpdef->hyg = tc->fn ? tc->fn->hyg : 0;
+
+    rd = hir_mk_local_fresh(s, at, tmpdef, res);
+    inner = hexpr_new(s, HX_SLICEOP, at);
+    inner->a = rd;
+    inner->b = e->b;
+    inner->c = e->c;
+    inner->ast = e->ast;
+    inner->hyg = e->hyg;
+    inner->pos = at;
+    (void)mk_view(tc, inner, inclusive, excl, res);
+
+    pat = arena_alloc(s->arena, sizeof *pat);
+    memset(pat, 0, sizeof *pat);
+    pat->kind = HP_BIND;
+    pat->pos = at;
+    pat->ty = res;
+    pat->def = tmpdef;
+
+    let = arena_alloc(s->arena, sizeof *let);
+    memset(let, 0, sizeof *let);
+    let->kind = HS_LET;
+    let->pos = at;
+    let->pat = pat;
+    let->def = tmpdef;
+    let->init = call;
+
+    sc = scope_new(s, NULL, 3);
+    sc->unit = tc->unit;
+    scope_declare(sc, tmpdef);
+
+    blk = arena_alloc(s->arena, sizeof *blk);
+    memset(blk, 0, sizeof *blk);
+    blk->scope = sc;
+    blk->stmts.v = arena_alloc(s->arena, sizeof *blk->stmts.v);
+    blk->stmts.v[0] = let;
+    blk->stmts.n = 1;
+    blk->tail = inner;
+    blk->pos = at;
+
+    be = hexpr_new(s, HX_BLOCK, at);
+    be->block = blk;
+    be->ty = res;
+    be->ast = e->ast;
+    be->pos = at;
+    be->hyg = e->hyg;
+    *e = *be;
+    return res;
 }
 
 static HirCore *core_new(Tc *tc, HirExpr *e, uint32_t kind) {
@@ -263,15 +396,26 @@ static const Type *view_stop(Tc *tc, HirExpr *e, const Type *T, SatResult r,
 }
 
 static const Type *user_view(Tc *tc, HirExpr *e, const Type *T,
-                             const Region *rg, bool mut) {
+                             const Region *rg, bool mut,
+                             const void **out_req, const char **out_op) {
     const Type *elem = NULL;
     SatResult r, ra;
 
+    if (out_req)
+        *out_req = NULL;
+    if (out_op)
+        *out_op = NULL;
     if (mut) {
-        r = query2(tc, tc->wk ? tc->wk->req_as_slice_mut : NULL, T, e->pos,
-                   &elem);
-        if (r == SAT_MATCH)
+        const void *req = tc->wk ? tc->wk->req_as_slice_mut : NULL;
+
+        r = query2(tc, req, T, e->pos, &elem);
+        if (r == SAT_MATCH) {
+            if (out_req)
+                *out_req = req;
+            if (out_op)
+                *out_op = "as_slice_mut";
             return ty_slice(tc->tctx, rg, elem, true);
+        }
         return view_stop(tc, e, T, r, "AsSliceMut");
     }
     r = query2(tc, tc->wk ? tc->wk->req_as_slice : NULL, T, e->pos, &elem);
@@ -288,11 +432,20 @@ static const Type *user_view(Tc *tc, HirExpr *e, const Type *T,
                           "range-index view of '%s' is satisfied twice: the "
                           "type satisfies both AsSlice and AsStr", ts);
         }
+        if (out_req)
+            *out_req = tc->wk ? tc->wk->req_as_slice : NULL;
+        if (out_op)
+            *out_op = "as_slice";
         return ty_slice(tc->tctx, rg, elem, false);
     }
     ra = query1(tc, tc->wk ? tc->wk->req_as_str : NULL, T);
-    if (ra == SAT_MATCH)
+    if (ra == SAT_MATCH) {
+        if (out_req)
+            *out_req = tc->wk ? tc->wk->req_as_str : NULL;
+        if (out_op)
+            *out_op = "as_str";
         return ty_str(tc->tctx, rg);
+    }
     if (ra == SAT_STUCK || ra == SAT_WHERE_FAILED)
         return view_stop(tc, e, T, ra, "AsStr");
     return view_stop(tc, e, T, SAT_NOMATCH, "AsSlice or AsStr");
@@ -410,11 +563,21 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex) {
     case VK_STR:
         r = ty_str(tc->tctx, rg);
         break;
-    case VK_USER:
-        r = user_view(tc, e, vi.elem, rg, mutable);
+    case VK_USER: {
+        const void *vreq = NULL;
+        const char *vop = NULL;
+
+        r = user_view(tc, e, vi.elem, rg, mutable, &vreq, &vop);
         if (!r)
             return e->ty ? e->ty : set_err(tc, e, NULL);
-        break;
+        if (!rewrite_user_view(tc, e, vi.elem, r, rg, mutable, inclusive,
+                               vreq, vop)) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_399,
+                          "range-index view of a library type cannot be rewritten");
+        }
+        return r;
+    }
     default:
         e->ty = ty_err(tc->tctx);
         return tc_err(tc, e->pos, E_399, "range index base kind %u", (unsigned)vi.kind);

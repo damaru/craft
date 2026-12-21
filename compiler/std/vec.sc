@@ -27,6 +27,7 @@ extern "C" {
     fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
     fn sc_rt_realloc(p: ptr void, new_n: usize, elem_size: usize) -> ptr void;
     fn sc_rt_free(p: ptr void) -> void;
+    fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;
 }
 
 pub struct Vec(T: type) {
@@ -204,6 +205,24 @@ pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T) -> void {
     }
 }
 
+pub fn Vec(T: type).as_slice(a: lifetime, self: ref(a, Vec(T))) -> slice(a, T) {
+    unsafe {
+        const p: ptr const u8 = self.data as ptr const u8;
+        var b: []u8 = sc_slice_from_raw_u8(p, self.len_v);
+        const sp: ptr slice(a, T) = (&b) as ptr slice(a, T);
+        return *sp;
+    }
+}
+
+pub fn Vec(T: type).as_slice_mut(a: lifetime, self: mut(a, Vec(T))) -> slice_mut(a, T) {
+    unsafe {
+        const p: ptr const u8 = self.data as ptr const u8;
+        var b: []u8 = sc_slice_from_raw_u8(p, self.len_v);
+        const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
+        return *sp;
+    }
+}
+
 pub fn Vec(T: type).at(a: lifetime, self: ref(a, Vec(T)), idx: usize) -> Option(ref(a, T)) {
     if idx >= self.len_v { return None; }
     unsafe { return Some(&self.data[idx]); }
@@ -357,6 +376,14 @@ satisfy(T: type) IndexMut(Vec(T), usize, T) {
 
 satisfy(T: type) IndexSet(Vec(T), usize, T) {
     const set = Vec.set;
+}
+
+satisfy(T: type) AsSlice(Vec(T), T) {
+    const as_slice = Vec.as_slice;
+}
+
+satisfy(T: type) AsSliceMut(Vec(T), T) {
+    const as_slice_mut = Vec.as_slice_mut;
 }
 
 // rw.Writer for Vec(u8) (Q171)
