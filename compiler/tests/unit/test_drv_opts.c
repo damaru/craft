@@ -278,6 +278,58 @@ static void check_cc_options_values(void) {
         unsetenv("SAFEC_CFLAGS");
     }
 
+    /* --release defaults the C compile to -O2; an explicit -O wins because
+       it follows on the command line. */
+    {
+        Options o = { 0 };
+        TargetCfg t;
+        SrcMap *m = test_map();
+        Diags *d = diags_new(m);
+        const char *a[] = { "--release" };
+        char **v = NULL;
+        size_t n = 0;
+
+        CHECK_EQ_INT(parse(&o, 1, a), 0);
+        tcfg_host(&t);
+        CHECK(cc_options(&t, &o, &v, &n, d));
+        CHECK_EQ_INT(n, 1);
+        if (v && n == 1)
+            CHECK_EQ_STR(v[0], "-O2");
+        for (i = 0; i < n; i++)
+            free(v[i]);
+        free(v);
+        target_free(&t);
+        diags_free(d);
+        srcmap_free(m);
+        options_free(&o);
+    }
+    {
+        Options o = { 0 };
+        TargetCfg t;
+        SrcMap *m = test_map();
+        Diags *d = diags_new(m);
+        const char *a[] = { "--release", "--cc-flag=-O3", "--cc-flag=-g" };
+        char **v = NULL;
+        size_t n = 0;
+
+        CHECK_EQ_INT(parse(&o, 3, a), 0);
+        tcfg_host(&t);
+        CHECK(cc_options(&t, &o, &v, &n, d));
+        CHECK_EQ_INT(n, 3);
+        if (v && n == 3) {
+            CHECK_EQ_STR(v[0], "-O2");
+            CHECK_EQ_STR(v[1], "-O3");
+            CHECK_EQ_STR(v[2], "-g");
+        }
+        for (i = 0; i < n; i++)
+            free(v[i]);
+        free(v);
+        target_free(&t);
+        diags_free(d);
+        srcmap_free(m);
+        options_free(&o);
+    }
+
     /* All three sources in order: --cc-flag, SAFEC_CFLAGS, target cflags. */
     {
         Options o = { 0 };

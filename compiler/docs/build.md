@@ -68,7 +68,7 @@ when given, otherwise the last planned unit name, otherwise `a.out`.
 | `--target NAME\|FILE` | Select a target preset in the toolchain's `targets/` directory, or a target description file when the value contains `/`.  The default is the host preset. |
 | `--ptr-bits 32\|64` | Override the pointer width (and the matching `usize`/`isize` width). |
 | `--target-key K=V` | Override one target key; repeatable. |
-| `--release` | Disable debug assertions (`DEBUG` in the target configuration). |
+| `--release` | Disable debug assertions (`DEBUG` in the target configuration) and compile the emitted C with `-O2` by default (an explicit `--cc-flag=-O...` still wins). |
 | `--freestanding` | Set `HOSTED` false; no hosted platform archive is linked and the program must provide the platform hooks. |
 | `--test-mode` | Compile in test mode; recorded in the configuration hash. |
 | `--no-rebuild` | Refuse stale interfaces with E404 instead of rebuilding them. |

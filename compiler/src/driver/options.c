@@ -513,7 +513,7 @@ static const OptRow opt_table[] = {
     { "--emit", true, opt_emit_name, "select the code emitter" },
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
     { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },
-    { "--release", false, opt_release, "disable debug assertions" },
+    { "--release", false, opt_release, "optimize emitted C (-O2) and disable debug assertions" },
     { "--freestanding", false, opt_freestanding, "target has no hosted C library (HOSTED is false)" },
     { "--restrict", true, opt_restrict, "restrict=on|off" },
     { "--simd", true, opt_simd, "simd=portable|vector_size" },
