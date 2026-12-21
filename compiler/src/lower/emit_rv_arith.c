@@ -34,27 +34,13 @@ static const char *int_kind_text(Emit *e, const Type *rt, const Type *t0,
     return NULL;
 }
 
-bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
-    const SirOperand *o0, *o1;
-    const Type *rt, *t0, *t1;
-    const char *l, *r, *expr = NULL;
-    const char *dname;
-    uint8_t op;
+const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
+                            const Type *t1, uint8_t op, const char *l,
+                            const char *r, bool bare_bool) {
+    const char *expr = NULL;
 
-    if (!e || !dst || !rv)
-        return false;
-    o0 = lv_rvalue_op(rv, 0);
-    o1 = lv_rvalue_op(rv, 1);
-    if (!o0 || !o1)
-        return false;
-    rt = em_ty(e, lv_rvalue_ty(rv));
-    t0 = em_ty(e, (const Type *)lv_operand_ty(o0));
-    t1 = em_ty(e, (const Type *)lv_operand_ty(o1));
-    l = emit_operand_text(e, o0);
-    r = emit_operand_text(e, o1);
-    op = lv_rvalue_sub(rv);
-    dname = emit_place_text(e, dst);
-
+    if (!e || !l || !r)
+        return NULL;
     switch (op) {
     case BIN_ADD:
     case BIN_SUB:
@@ -149,21 +135,54 @@ bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         const char *cr = (t1 && (t1->kind == TY_REF || t1->kind == TY_MUT))
                              ? em_fmt(e, "(*(%s))", r) : r;
 
-        expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, cl,
-                      cop[op - BIN_LT], cr);
+        if (bare_bool)
+            expr = em_fmt(e, "((%s) %s (%s))", cl, cop[op - BIN_LT], cr);
+        else
+            expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, cl,
+                          cop[op - BIN_LT], cr);
         break;
     }
     case BIN_LAND:
     case BIN_LOR: {
         const char *ct = ctype_or(e, rt, "bool");
 
-        expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, l,
-                      op == BIN_LAND ? "&&" : "||", r);
+        if (bare_bool)
+            expr = em_fmt(e, "((%s) %s (%s))", l,
+                          op == BIN_LAND ? "&&" : "||", r);
+        else
+            expr = em_fmt(e, "((%s)((%s) %s (%s)))", ct, l,
+                          op == BIN_LAND ? "&&" : "||", r);
         break;
     }
     default:
-        return false;
+        return NULL;
     }
+    return expr;
+}
+
+bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
+    const SirOperand *o0, *o1;
+    const Type *rt, *t0, *t1;
+    const char *l, *r, *expr;
+    const char *dname;
+    uint8_t op;
+
+    if (!e || !dst || !rv)
+        return false;
+    o0 = lv_rvalue_op(rv, 0);
+    o1 = lv_rvalue_op(rv, 1);
+    if (!o0 || !o1)
+        return false;
+    rt = em_ty(e, lv_rvalue_ty(rv));
+    t0 = em_ty(e, (const Type *)lv_operand_ty(o0));
+    t1 = em_ty(e, (const Type *)lv_operand_ty(o1));
+    l = emit_operand_text(e, o0);
+    r = emit_operand_text(e, o1);
+    op = lv_rvalue_sub(rv);
+    dname = emit_place_text(e, dst);
+    expr = emit_binop_expr(e, rt, t0, t1, op, l, r, false);
+    if (!expr)
+        return false;
     em_printf(e, "%s = %s;", dname, expr);
     return true;
 }

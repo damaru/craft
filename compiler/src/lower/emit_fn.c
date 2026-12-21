@@ -433,6 +433,7 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
     if (e->local_name)
         memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
     sig = fn_signature(e, fn, b, cname, is_static);
+    (void)emit_struct_prepare(e, b);
     cw_printf(e->cw, CW_FUNCS, "%s\n{\n", sig);
     e->indent = 1;
     e->ntmp = 0;
@@ -459,18 +460,23 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
     for (i = 0; i < nlocals; i++) {
         const Type *t = em_ty(e, (const Type *)lv_body_local_ty(b, i));
         const char *name, *decl;
+        const char *vol;
 
         if (i >= 1 && i <= nargs)
             continue;                     /* parameters are declared above */
         if (!t || em_is_void(t))
             continue;
+        if (emit_struct_local_skipped(e, i))
+            continue;
         name = emit_local_cname(e, i);
         decl = em_type_decl(e, t, name);
         if (!decl)
             continue;
-        em_printf(e, "%s%s = {0};",
-                  (e->fn_volatile && !is_jmpbuf_ty(e, t)) ? "volatile " : "",
-                  decl);
+        vol = (e->fn_volatile && !is_jmpbuf_ty(e, t)) ? "volatile " : "";
+        if (emit_struct_local_nozero(e, i) && !e->fn_volatile)
+            em_printf(e, "%s%s;", vol, decl);
+        else
+            em_printf(e, "%s%s = {0};", vol, decl);
     }
     /* Declare C99 storage for concurrency scopes and tasks at function scope
        so pointers remain valid across CFG blocks and never follow a label. */
@@ -523,6 +529,8 @@ void emit_fn_begin(Emit *e, const SirBody *b, const HirDef *fn,
 
         if (!t || em_is_void(t))
             continue;
+        if (emit_struct_local_skipped(e, i))
+            continue;
         if (emit_fn_local_used(e, i) && !is_held_adt(e, t))
             continue;
         em_printf(e, "(void)%s;", emit_local_cname(e, i));
@@ -534,6 +542,7 @@ void emit_fn_end(Emit *e) {
         return;
     if (e->cw)
         cw_printf(e->cw, CW_FUNCS, "}\n\n");
+    emit_struct_clear(e);
     e->indent = 0;
     e->body = NULL;
     e->fn = NULL;

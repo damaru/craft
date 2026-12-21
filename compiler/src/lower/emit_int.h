@@ -134,6 +134,14 @@ struct Emit {
     char **dyn_pending;
     Cw **dyn_pending_cw;
     uint32_t ndyn_pending, capdyn_pending;
+
+    /* Structured-CFG emission state for the current body (emit_struct.c). */
+    void *stree;
+    uint8_t *local_skip;         /* 1 = declaration suppressed, 2 = no zero init */
+    uint32_t nlocal_skip;
+    const char **inl_expr;       /* per-local inlined expression text */
+    uint32_t ninl_expr;
+    bool suppress_call_goto;     /* structured emitter owns call continuation */
 };
 
 static inline Cw *emit_get_cw(Emit *e) { return e ? e->cw : NULL; }
@@ -252,6 +260,20 @@ void sumry_note_foreign(Emit *e, const char *cname);
 bool emit_sir_stmt(Emit *e, const SirStmt *s);
 bool emit_sir_block(Emit *e, SirBlock b);
 bool emit_sir_term(Emit *e, const SirTerm *t);
+
+/* ---- structured CFG emission and expression helpers (emit_struct.c) ---- */
+bool emit_struct_prepare(Emit *e, const SirBody *b);
+bool emit_struct_emit(Emit *e);
+void emit_struct_clear(Emit *e);
+bool emit_struct_local_skipped(const Emit *e, uint32_t id);
+bool emit_struct_local_nozero(const Emit *e, uint32_t id);
+const char *emit_inline_expr(const Emit *e, uint32_t id);
+const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
+                            const Type *t1, uint8_t op, const char *l,
+                            const char *r, bool bare_bool);
+const char *emit_unop_expr(Emit *e, const Type *rt, const Type *t0,
+                           uint8_t op, const char *x, bool bare_bool);
+bool emit_term_call_nogoto(Emit *e, const SirTerm *t);
 bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv);
 
 /* c41: the whole-unit SIR emitter (emit_unit.c).  Returns false when a

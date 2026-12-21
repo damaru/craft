@@ -49,6 +49,12 @@ const char *chelp_wrap(Cw *w, IntKind k, char op, const char *l, const char *r) 
     (void)w;
     if (!c)
         return fmt(w, "((uint64_t)((uint64_t)(%s) %c (uint64_t)(%s)))", l, op, r);
+    /* An unsigned C type of at least int rank already wraps modulo its own
+       width and is never promoted, so the wide dance is redundant.  Types
+       narrower than int (u8/u16/c short) still promote and keep the wide
+       intermediate.  Signed types keep it because signed overflow is UB. */
+    if (!c->is_signed && c->bits >= 32)
+        return fmt(w, "((%s) %c (%s))", l, op, r);
     return fmt(w, "((%s)((%s)(%s) %c (%s)(%s)))", c->ctype, c->wide, l, op, c->wide, r);
 }
 
@@ -58,6 +64,8 @@ const char *chelp_neg(Cw *w, IntKind k, const char *x) {
     (void)w;
     if (!c)
         return fmt(w, "((uint64_t)((uint64_t)0 - (uint64_t)(%s)))", x);
+    if (!c->is_signed && c->bits >= 32)
+        return fmt(w, "((%s)0 - (%s))", c->ctype, x);
     return fmt(w, "((%s)((%s)0 - (%s)(%s)))", c->ctype, c->wide, c->wide, x);
 }
 
@@ -67,5 +75,7 @@ const char *chelp_not(Cw *w, IntKind k, const char *x) {
     (void)w;
     if (!c)
         return fmt(w, "((uint64_t)(~(uint64_t)(%s)))", x);
+    if (!c->is_signed && c->bits >= 32)
+        return fmt(w, "(~(%s))", x);
     return fmt(w, "((%s)(~(%s)(%s)))", c->ctype, c->wide, x);
 }

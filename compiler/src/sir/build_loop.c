@@ -1,3 +1,5 @@
+#include <string.h>
+
 /*
  * Loop lowering for the HIR -> SIR builder:
  *   `while`, the C-style `for`, loop labels, loop-header marking.
@@ -179,6 +181,19 @@ static void build_while(Bld *b, const struct HirStmt *s,
 
     bld_goto(b, head);
     bld_set_cur(b, head);
+    {
+        SirRegion reg;
+
+        memset(&reg, 0, sizeof reg);
+        reg.kind = (uint8_t)SREG_LOOP;
+        reg.origin = (uint8_t)SW_WHILE;
+        reg.head = head;
+        reg.thenb = body;
+        reg.elseb = head;
+        reg.join = SIR_NONE;
+        reg.exit = exit;
+        sir_add_region(b->body, reg);
+    }
     if (!always) {
         LoopCond lc;
 
@@ -233,6 +248,19 @@ static void build_cfor(Bld *b, const struct HirStmt *s,
 
     bld_goto(b, head);
     bld_set_cur(b, head);
+    {
+        SirRegion reg;
+
+        memset(&reg, 0, sizeof reg);
+        reg.kind = (uint8_t)SREG_LOOP;
+        reg.origin = (uint8_t)SW_CFOR;
+        reg.head = head;
+        reg.thenb = body;
+        reg.elseb = cont;
+        reg.join = SIR_NONE;
+        reg.exit = exit;
+        sir_add_region(b->body, reg);
+    }
     if (!always) {
         LoopCond lc;
 

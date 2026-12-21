@@ -499,6 +499,9 @@ static bool ladder_stmt_eq(const SirStmt *a, const SirStmt *b) {
 static bool emit_blocks(Emit *e) {
     const SirBody *b = e->body;
     uint32_t nb, blk, i, j, nc = 0, nl = 0, next_lbl = 1;
+
+    if (e->stree)
+        return emit_struct_emit(e);
     LadderCand *cands = NULL;
     LadderLbl *lbls = NULL;
     uint32_t *cand_for_blk = NULL;
@@ -698,6 +701,9 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
 
     e->fn = NULL;
     e->body = cb;
+    e->nhoist = 0;
+    e->param_hoist = NULL;
+    e->hoist_name = NULL;
     emit_fn_analyze(e, cb);
     nlocals = lv_body_nlocals(cb);
     nargs = lv_body_nargs(cb);
@@ -707,6 +713,7 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
                             : NULL;
     if (e->local_name)
         memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
+    (void)emit_struct_prepare(e, cb);
 
     rt = nlocals ? em_ty(e, lv_body_local_ty(cb, 0)) : NULL;
     ret_ct = (rt && !em_is_void(rt)) ? closure_ret_ct(e, rt, cname) : "void";
@@ -758,12 +765,16 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
             continue;
         if (!t || em_is_void(t))
             continue;
+        if (emit_struct_local_skipped(e, i))
+            continue;
         name = emit_local_cname(e, i);
         decl = em_type_decl(e, t, name);
         if (!decl)
             continue;
         if ((cb->locals[i].flags & LF_UPVAR) && ename)
             em_printf(e, "%s = sc_env->f%u;", decl, k++);
+        else if (emit_struct_local_nozero(e, i))
+            em_printf(e, "%s;", decl);
         else
             em_printf(e, "%s = {0};", decl);
     }
@@ -771,6 +782,8 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
         const Type *t = em_ty(e, lv_body_local_ty(cb, i));
 
         if (!t || em_is_void(t))
+            continue;
+        if (emit_struct_local_skipped(e, i))
             continue;
         if ((cb->locals[i].flags & LF_UPVAR) || emit_fn_local_used(e, i))
             continue;
