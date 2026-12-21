@@ -17,7 +17,8 @@ typedef uint32_t SirLocal, SirBlock, SirPt, SirLoan, HirId;   /* HirId = M1 Node
 typedef struct { Pos pos; HirId hir; const struct HirExpr *hexpr; uint32_t defer; uint8_t edge; } SirOrigin;  /* hexpr: the node itself (synthetic M3 nodes share a NodeId); defer: copy id or SIR_NONE */
 
 typedef enum { PJ_FIELD, PJ_INDEX, PJ_DEREF, PJ_DOWNCAST } ProjKind;
-typedef struct { uint8_t kind; uint32_t idx; SirLocal key; SirTy ty; } SirProj;     /* idx: field/variant; key: index local */
+enum { PJF_UNCHECKED = 1 };                       /* PJ_INDEX proven in bounds by the bounds pass */
+typedef struct { uint8_t kind; uint8_t flags; uint32_t idx; SirLocal key; SirTy ty; } SirProj;     /* idx: field/variant; key: index local */
 typedef enum { PB_LOCAL, PB_GLOBAL } PlaceBase;
 typedef struct { uint8_t base; uint32_t id; uint32_t nproj; const SirProj *proj; } SirPlace;
 

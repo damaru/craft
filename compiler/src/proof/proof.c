@@ -1,4 +1,5 @@
 #include "proof.h"
+#include "sir/bounds.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,6 +96,22 @@ static int cmp_u32(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+static void count_bounds(const SirBody *b, Arena *a, uint32_t *elided,
+                         uint32_t *guards) {
+    SirBoundsPlan *plan;
+    uint32_t i;
+
+    if (!b)
+        return;
+    for (i = 0; i < b->nclosures; i++)
+        count_bounds(b->closures ? b->closures[i] : NULL, a, elided, guards);
+    plan = sir_bounds_analyze((SirBody *)(uintptr_t)b, a, false);
+    if (!plan)
+        return;
+    *elided += plan->elided;
+    *guards += plan->nguards;
+}
+
 ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const struct SirUnit *sir) {
     ProofResult *res;
     uint32_t i;
@@ -147,6 +164,17 @@ ProofResult *proof_run_unit(ProofCx *pcx, const struct HirUnit *unit, const stru
     res->discharged = pcx->discharged;
     res->ndischarged = pcx->ndischarged;
     res->nobounds = pcx->opt ? pcx->opt->nobounds : false;
+    if (!res->nobounds && sir && sir->bodies) {
+        Arena *ba = arena_new();
+        uint32_t bi;
+
+        if (ba) {
+            for (bi = 0; bi < sir->nbodies; bi++)
+                count_bounds(sir->bodies[bi], ba, &res->bounds_elided,
+                             &res->bounds_guards);
+            arena_free(ba);
+        }
+    }
     res->seed = pcx->opt ? pcx->opt->seed : PROOF_DEFAULT_SEED;
     res->max_len = pcx->opt ? pcx->opt->max_len : PROOF_DEFAULT_MAX_LEN;
     res->tgt = pcx->tgt;

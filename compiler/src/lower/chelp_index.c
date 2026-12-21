@@ -81,11 +81,15 @@ const char *chelp_index(Cw *w, IntKind idx) {
               fn, c->ctype);
     if (c->is_signed)
         cw_printf(w, CW_HELPERS,
-                  "    if (i < 0)\n"
-                  "        sc_trap_bounds(file, line, col, sc_val_s((int64_t)i), (uint64_t)n);\n");
+                  "    if (SC_UNLIKELY(i < 0)) {\n"
+                  "        sc_trap_bounds(file, line, col, sc_val_s((int64_t)i), (uint64_t)n);\n"
+                  "        SC_UNREACHABLE();\n"
+                  "    }\n");
     cw_printf(w, CW_HELPERS,
-              "    if ((uint64_t)i >= (uint64_t)n)\n"
+              "    if (SC_UNLIKELY((uint64_t)i >= (uint64_t)n)) {\n"
               "        sc_trap_bounds(file, line, col, %s, (uint64_t)n);\n"
+              "        SC_UNREACHABLE();\n"
+              "    }\n"
               "    return (size_t)i;\n"
               "}\n\n",
               c->is_signed ? "sc_val_s((int64_t)i)" : "sc_val_u((uint64_t)i)");

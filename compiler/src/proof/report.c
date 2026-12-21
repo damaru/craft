@@ -22,6 +22,9 @@ void report_text(const ProofCx *pcx, const ProofResult *res, FILE *out) {
     if (res->nobounds) {
         fputs("bounds checks disabled\n", out);
         fputs("statuses hold only for runs without out-of-range indexes\n", out);
+    } else {
+        fprintf(out, "bounds checks: %u elided, %u guards hoisted (semantics still checked)\n",
+                res->bounds_elided, res->bounds_guards);
     }
     fprintf(out, "prelude: %u entries, %u assumed, %u tested over all() (sha256 %s)\n",
             res->prelude_entries, res->prelude_assumed, res->prelude_tested,
@@ -68,6 +71,9 @@ void report_json(const ProofCx *pcx, const ProofResult *res, FILE *out) {
 
     if (!res || !out)
         return;
+    if (!res->nobounds)
+        fprintf(out, "{\"bounds_elided\":%u,\"bounds_guards\":%u,\"bounds_semantics\":\"checked\"}\n",
+                res->bounds_elided, res->bounds_guards);
     for (i = 0; i < res->nobls; i++) {
         const Obl *o = &res->obls[i];
         fprintf(out, "{\"law\":\"%s\",\"mode\":\"%s\",\"status\":\"%s\",\"main_only\":%s",

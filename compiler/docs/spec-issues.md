@@ -2504,3 +2504,27 @@ borrow (`ref`/`mut`) still reports E002, as does any other move out of `*p`.
 This is what `vec_drop`, `vec_into_iter_drop`, `Vec.clear` and `Vec.truncate`
 use via raw-pointer indexing.  A follow-up language edit should state the
 in-place drop form explicitly.
+
+
+## SI-107. Bounds-check elimination, hoisting and guard report positions
+
+Status: decided 2026-12-21
+
+Spec: `spec/language.md` §4.3, §15.3.
+
+The emitter runs a conservative bounds proof at the SIR/emitter boundary for
+straight-line unsigned induction loops (`for i in 0..n`, `while i < n` with
+the counter starting at 0, one preheader and one latch).  It proves `s[i]`
+when the bound equals `s.len` (or is a constant no larger than a fixed array
+length), and hoists a guard for an arbitrary unsigned bound (`count > len`) or
+a stable base (`base > len || count > len - base`, with `base` tested before
+the subtraction).  A projection whose check is eliminated is marked
+`PJF_UNCHECKED` in SIR; the checked form stays the default.
+
+A hoisted guard is emitted in the loop preheader, skipped when the bound is
+zero so an unexecuted loop cannot trap, and reports the loop condition's
+source position with the first out-of-range index.  Signed counters, negative
+checks, loops with calls/drops/trapping arithmetic or mutable slice headers,
+and non-straight-line bodies keep their per-access checks.  The obligation
+report records the number of eliminated checks and hoisted guards and states
+that bounds semantics remain checked.

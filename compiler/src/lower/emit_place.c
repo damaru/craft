@@ -233,6 +233,7 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
                               const char *len_expr) {
     uint32_t idx = lv_proj_index(pr);
     SirLocal key = lv_proj_key(pr);
+    bool unchecked = lv_proj_unchecked(pr);
 
     if (src && src->kind == TY_PTR)
         len_expr = NULL;                  /* raw pointer: unsized, no check */
@@ -243,7 +244,7 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
             if (lv_ty_len_val(src, &k) && (uint64_t)idx < k)
                 return em_fmt(e, "((size_t)%" PRIu32 "u)", idx);
         }
-        if (len_expr && bounds_on(e)) {
+        if (len_expr && bounds_on(e) && !unchecked) {
             const char *fn = chelp_index(e->cw, IK_USIZE);
             unsigned line = 1, col = 1;
 
@@ -260,7 +261,7 @@ static const char *index_expr(Emit *e, const SirProj *pr, const Type *src,
         const Type *kt = local_type(e, key);
         IntKind ik = em_int_kind(kt);
 
-        if (len_expr && bounds_on(e) && ik != IK_COUNT) {
+        if (len_expr && bounds_on(e) && !unchecked && ik != IK_COUNT) {
             const char *fn = chelp_index(e->cw, ik);
             unsigned line = 1, col = 1;
 

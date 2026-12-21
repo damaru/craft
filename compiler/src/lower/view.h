@@ -741,6 +741,8 @@ static inline uint8_t lv_proj_kind(const SirProj *pr) { return pr ? pr->kind : (
 static inline uint32_t lv_proj_index(const SirProj *pr) { return pr ? pr->idx : 0; }
 static inline SirLocal lv_proj_key(const SirProj *pr) { return pr ? pr->key : SIR_NONE; }
 static inline SirTy lv_proj_ty(const SirProj *pr) { return pr ? pr->ty : NULL; }
+static inline uint8_t lv_proj_flags(const SirProj *pr) { return pr ? pr->flags : 0; }
+static inline bool lv_proj_unchecked(const SirProj *pr) { return pr && (pr->flags & PJF_UNCHECKED) != 0; }
 
 /* ---- SirOperand / constants ---- */
 

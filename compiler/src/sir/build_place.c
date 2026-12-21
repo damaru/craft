@@ -80,6 +80,7 @@ static SirPlace append_proj(Bld *b, SirPlace p, uint8_t kind, uint32_t idx,
                             SirLocal key, SirTy ty) {
     SirProj pr;
 
+    memset(&pr, 0, sizeof pr);
     pr.kind = kind;
     pr.idx = idx;
     pr.key = key;
