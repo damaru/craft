@@ -40,14 +40,14 @@ static inline sc_val sc_val_s(int64_t v)
     return r;
 }
 
-SC_NORETURN void sc_trap(const char *file, unsigned line, unsigned col, int kind);
-SC_NORETURN void sc_trap_bounds(const char *file, unsigned line, unsigned col, sc_val idx, uint64_t len);
-SC_NORETURN void sc_trap_op(const char *file, unsigned line, unsigned col, int kind, const char *what,
+SC_COLD_NORETURN void sc_trap(const char *file, unsigned line, unsigned col, int kind);
+SC_COLD_NORETURN void sc_trap_bounds(const char *file, unsigned line, unsigned col, sc_val idx, uint64_t len);
+SC_COLD_NORETURN void sc_trap_op(const char *file, unsigned line, unsigned col, int kind, const char *what,
                             int nvals, sc_val a, sc_val b);
-SC_NORETURN void sc_trap_explicit(const char *file, unsigned line, unsigned col, const uint8_t *msg, size_t len);
-SC_NORETURN void sc_trap_startup(const char *binding, const char *reason);
-SC_NORETURN void sc_trap_stub(const char *family, const char *fn);
-SC_NORETURN void sc_trap_deadlock(const char *what);
+SC_COLD_NORETURN void sc_trap_explicit(const char *file, unsigned line, unsigned col, const uint8_t *msg, size_t len);
+SC_COLD_NORETURN void sc_trap_startup(const char *binding, const char *reason);
+SC_COLD_NORETURN void sc_trap_stub(const char *family, const char *fn);
+SC_COLD_NORETURN void sc_trap_deadlock(const char *what);
 
 #define sc_trap_unreachable(f, l, c) sc_trap((f), (l), (c), SC_TRAP_UNREACHABLE)
 

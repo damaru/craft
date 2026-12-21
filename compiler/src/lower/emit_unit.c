@@ -13,6 +13,7 @@
 
 #include "lower/emit_int.h"
 #include "lower/closure.h"
+#include "sir/bounds.h"
 #include "lower/mono.h"
 
 #include <stdio.h>
@@ -505,12 +506,17 @@ static bool emit_blocks(Emit *e) {
     LadderCand *cands = NULL;
     LadderLbl *lbls = NULL;
     uint32_t *cand_for_blk = NULL;
+    const struct SirBoundsPlan *saved_bounds = e->bounds;
     Arena *a;
 
     if (!b)
         return false;
     nb = lv_body_nblocks(b);
     a = e->a ? e->a : cw_arena(e->cw);
+    if (e->bounds_checks)
+        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, a, true);
+    else
+        e->bounds = NULL;
     if (nb > 0 && a) {
         cands = xcalloc(nb, sizeof *cands);
         lbls = xcalloc(nb, sizeof *lbls);
@@ -640,18 +646,21 @@ static bool emit_blocks(Emit *e) {
                 free(cands);
                 free(lbls);
                 free(cand_for_blk);
+                e->bounds = saved_bounds;
                 return false;
             }
         }
         if (redir_id == 0) {
             const SirTerm *t = lv_block_term(b, blk);
 
+            emit_bounds_guards(e, blk);
             if (t) {
                 e->org = lv_term_origin(t);
                 if (!emit_sir_term(e, t)) {
                     free(cands);
                     free(lbls);
                     free(cand_for_blk);
+                    e->bounds = saved_bounds;
                     return false;
                 }
             }
@@ -660,6 +669,7 @@ static bool emit_blocks(Emit *e) {
     free(cands);
     free(lbls);
     free(cand_for_blk);
+    e->bounds = saved_bounds;
     return true;
 }
 

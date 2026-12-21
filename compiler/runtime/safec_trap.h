@@ -54,17 +54,26 @@ static inline sc_val sc_val_s(int64_t v)
 
 #if defined(__GNUC__) || defined(__clang__)
 #define SC_NORETURN __attribute__((noreturn))
+#define SC_COLD_NORETURN __attribute__((noreturn, cold))
+#define SC_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#define SC_UNREACHABLE() __builtin_unreachable()
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #define SC_NORETURN _Noreturn
+#define SC_COLD_NORETURN _Noreturn
+#define SC_UNLIKELY(x) (x)
+#define SC_UNREACHABLE() ((void)0)
 #else
 #define SC_NORETURN
+#define SC_COLD_NORETURN
+#define SC_UNLIKELY(x) (x)
+#define SC_UNREACHABLE() ((void)0)
 #endif
 
 /* The three trap hooks the emitted helpers call.  Each reports and aborts. */
-SC_NORETURN void sc_trap(const char *file, unsigned line, unsigned col, int kind);
-SC_NORETURN void sc_trap_op(const char *file, unsigned line, unsigned col, int kind,
+SC_COLD_NORETURN void sc_trap(const char *file, unsigned line, unsigned col, int kind);
+SC_COLD_NORETURN void sc_trap_op(const char *file, unsigned line, unsigned col, int kind,
                             const char *what, int nvals, sc_val a, sc_val b);
-SC_NORETURN void sc_trap_bounds(const char *file, unsigned line, unsigned col,
+SC_COLD_NORETURN void sc_trap_bounds(const char *file, unsigned line, unsigned col,
                                 sc_val idx, uint64_t len);
 
 /* Runtime entry points (safec_rt.c). */

@@ -6,8 +6,14 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define SC_NORETURN __attribute__((noreturn))
+#define SC_COLD_NORETURN __attribute__((noreturn, cold))
+#define SC_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#define SC_UNREACHABLE() __builtin_unreachable()
 #else
 #define SC_NORETURN
+#define SC_COLD_NORETURN
+#define SC_UNLIKELY(x) (x)
+#define SC_UNREACHABLE() ((void)0)
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)

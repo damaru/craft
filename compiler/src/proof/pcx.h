@@ -88,6 +88,8 @@ typedef struct ProofResult {
     uint32_t prelude_entries;
     uint32_t prelude_assumed;
     uint32_t prelude_tested;
+    uint32_t bounds_elided;
+    uint32_t bounds_guards;
 } ProofResult;
 
 struct ProofCx {

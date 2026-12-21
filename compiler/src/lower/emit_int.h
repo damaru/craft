@@ -36,6 +36,7 @@
 
 struct GenCtx;
 struct CheckCx;
+struct SirBoundsPlan;
 
 typedef struct EmitNote {
     const char *kind;
@@ -92,6 +93,7 @@ struct Emit {
     Arena *a;
     Arena *arena;
     const SirOrigin *org;
+    const struct SirBoundsPlan *bounds;
     SirBlock cur_block;
     bool have_block;
     bool line_directives;
@@ -275,6 +277,7 @@ const char *emit_unop_expr(Emit *e, const Type *rt, const Type *t0,
                            uint8_t op, const char *x, bool bare_bool);
 bool emit_term_call_nogoto(Emit *e, const SirTerm *t);
 bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv);
+void emit_bounds_guards(Emit *e, SirBlock blk);
 
 /* c41: the whole-unit SIR emitter (emit_unit.c).  Returns false when a
    construct could not be lowered; the reason is recorded in the diagnostics
