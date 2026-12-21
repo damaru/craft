@@ -16,9 +16,15 @@ struct sc_ctl {
     void (*slot_dtor)(void *);
     struct sc_ctl *parent;
     struct sc_scope_impl *scope;
+    struct sc_scope_impl *deadline_scope;
+    struct sc_scope_impl *child_scopes;
 };
 
 extern struct sc_ctl sc_single_main;
 extern struct sc_ctl *sc_cur;
+
+uint64_t sc_s_now_ms(void);
+int sc_s_task_cancelled(void);
+int64_t sc_s_task_budget_ms(void);
 
 #endif

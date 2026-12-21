@@ -108,6 +108,10 @@ int main(void) {
     CHECK_EQ_INT(a64.ptr_bits, 64);
     CHECK_EQ_INT(a64.usize_bits, 64);
     CHECK(a64.hosted);
+    CHECK_EQ_STR(a64.binding_path[0], "boehm");
+    CHECK_EQ_STR(a64.binding_path[1], "posix");
+    CHECK_EQ_STR(a64.binding_path[2], "posix");
+    CHECK_EQ_STR(a64.binding_path[3], "core-math");
     CHECK_EQ_INT(a64.prim[4].size, 8);    /* ptr */
     CHECK_EQ_INT(a64.prim[4].align, 8);
     target_free(&a64);
@@ -119,6 +123,10 @@ int main(void) {
     CHECK_EQ_INT(x64.ptr_bits, 64);
     CHECK_EQ_INT(x64.usize_bits, 64);
     CHECK(x64.hosted);
+    CHECK_EQ_STR(x64.binding_path[0], "boehm");
+    CHECK_EQ_STR(x64.binding_path[1], "posix");
+    CHECK_EQ_STR(x64.binding_path[2], "posix");
+    CHECK_EQ_STR(x64.binding_path[3], "core-math");
     CHECK_EQ_INT(x64.prim[4].size, 8);
     CHECK_EQ_INT(x64.prim[4].align, 8);
     CHECK_EQ_INT(x64.prim[15].size, 8);   /* c_long */

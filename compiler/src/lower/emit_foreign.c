@@ -67,6 +67,23 @@ static bool foreign_decl(const HirDef *d) {
     return (lv_def_flags(d) & (DF_FOREIGN | DF_UNSAFE)) != 0;
 }
 
+static bool thread_binding_name(const char *name) {
+    if (!name)
+        return false;
+    return strncmp(name, "sc_scope_", 9) == 0 ||
+           strncmp(name, "sc_task_", 8) == 0 ||
+           strncmp(name, "sc_thread_", 10) == 0 ||
+           strcmp(name, "sc_checkpoint") == 0 ||
+           strcmp(name, "sc_sleep_ms") == 0 ||
+           strncmp(name, "sc_mutex_", 9) == 0 ||
+           strncmp(name, "sc_rwlock_", 10) == 0 ||
+           strncmp(name, "sc_cond_", 8) == 0 ||
+           strncmp(name, "sc_atomic", 9) == 0 ||
+           strncmp(name, "sc_chan_", 8) == 0 ||
+           strcmp(name, "sc_select") == 0 ||
+           strcmp(name, "sc_select_biased") == 0;
+}
+
 static bool emit_proto(EmitCx *cx, const HirDef *d) {
     Cw *w = cx->w;
     const Type *ft, *rt;
@@ -123,6 +140,8 @@ static bool emit_proto(EmitCx *cx, const HirDef *d) {
         set_err(cx, "E600-slice: foreign declaration has no C name");
         return false;
     }
+    if (thread_binding_name(name))
+        cw_include(cx->w, "safec_thread.h", false);
     ret = rt ? ctype_of(w, rt) : "void";
     if (!ret) {
         set_err(cx, "E600-slice: cannot spell the result type of foreign declaration '%s'", name);

@@ -255,6 +255,15 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
             on = "posix";
         add_archive(in, paths, "os", base_name(on));
     }
+    /* OS-binding objects call the cancellation hooks of the thread binding;
+       repeat its archive after the OS archive so those references resolve
+       when the thread archive was not yet pulled by a program unit. */
+    if (set && set->thread) {
+        const char *tn = set->thread_name && *set->thread_name
+                             ? base_name(set->thread_name) : "single";
+
+        add_archive(in, paths, "thread", tn);
+    }
     if (set && set->math)
         add_math_archives(in, paths, cfg);
 

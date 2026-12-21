@@ -70,6 +70,28 @@ static bool sig_variadic(const HirDef *def) {
     return ft && ft->kind == TY_FN && (ft->aux & FN_VARIADIC) != 0;
 }
 
+/* Thread-binding runtime functions are declared by safec_thread.h, whose
+   prototypes use the opaque storage types of spec/bindings.md §2.2.  A unit
+   that calls them (including a monomorphised std/sync or std/atomic generic)
+   includes that header so the typed opaque declarations resolve to the same C
+   types as the runtime ABI. */
+static bool thread_binding_name(const char *name) {
+    if (!name)
+        return false;
+    return strncmp(name, "sc_scope_", 9) == 0 ||
+           strncmp(name, "sc_task_", 8) == 0 ||
+           strncmp(name, "sc_thread_", 10) == 0 ||
+           strcmp(name, "sc_checkpoint") == 0 ||
+           strcmp(name, "sc_sleep_ms") == 0 ||
+           strncmp(name, "sc_mutex_", 9) == 0 ||
+           strncmp(name, "sc_rwlock_", 10) == 0 ||
+           strncmp(name, "sc_cond_", 8) == 0 ||
+           strncmp(name, "sc_atomic", 9) == 0 ||
+           strncmp(name, "sc_chan_", 8) == 0 ||
+           strcmp(name, "sc_select") == 0 ||
+           strcmp(name, "sc_select_biased") == 0;
+}
+
 static bool emit_proto(Emit *e, const HirDef *def, const char *name,
                        const char *storage, bool from_type) {
     Cw *w = e ? e->cw : NULL;
@@ -85,6 +107,8 @@ static bool emit_proto(Emit *e, const HirDef *def, const char *name,
     (void)from_type;
     if (!w || !def || !name || !*name)
         return false;
+    if (thread_binding_name(name))
+        cw_include(w, "safec_thread.h", false);
     snprintf(key, sizeof key, "proto:%s", name);
     if (!cw_once_shared(w, key))
         return true;

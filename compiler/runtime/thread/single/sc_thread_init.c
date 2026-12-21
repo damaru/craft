@@ -15,5 +15,7 @@ void sc_thread_init(void)
     sc_single_main.slot_dtor = NULL;
     sc_single_main.parent = NULL;
     sc_single_main.scope = NULL;
+    sc_single_main.deadline_scope = NULL;
+    sc_single_main.child_scopes = NULL;
     sc_cur = &sc_single_main;
 }

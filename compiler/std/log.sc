@@ -536,10 +536,13 @@ pub fn Logger.emit(a: lifetime, self: &Logger, level: Level, at: meta.Location, 
 }
 
 extern "C" {
-    fn sc_atomic32_load(p: ptr const void, ord: c_int) -> u32;
-    fn sc_atomic32_store(p: ptr void, v: u32, ord: c_int) -> void;
-    fn sc_atomic64_load(p: ptr const void, ord: c_int) -> u64;
-    fn sc_atomic64_fetch_add(p: ptr void, v: u64, ord: c_int) -> u64;
+    type sc_atomic32_t;
+    type sc_atomic64_t;
+
+    fn sc_atomic32_load(p: ptr const sc_atomic32_t, ord: c_int) -> u32;
+    fn sc_atomic32_store(p: ptr sc_atomic32_t, v: u32, ord: c_int) -> void;
+    fn sc_atomic64_load(p: ptr const sc_atomic64_t, ord: c_int) -> u64;
+    fn sc_atomic64_fetch_add(p: ptr sc_atomic64_t, v: u64, ord: c_int) -> u64;
 }
 
 var MAX_RANK: u32 = 3;
@@ -559,7 +562,7 @@ fn emit_to_stderr(a: lifetime, level: Level, target: str(a), msg: str(a), fields
     };
     const ok: bool = sink.write(&rec);
     if !ok {
-        unsafe { const _ = sc_atomic64_fetch_add((&DROPPED_COUNT as ptr const u64) as ptr void, 1, 0); }
+        unsafe { const _ = sc_atomic64_fetch_add((&DROPPED_COUNT as ptr const u64) as ptr sc_atomic64_t, 1, 0); }
     }
 }
 
@@ -576,7 +579,7 @@ pub fn emit_at(a: lifetime, level: Level, target: str(a), msg: str(a), fields: [
 pub fn enabled(level: Level, target: str) -> bool {
     const _ = target;
     unsafe {
-        const mr: u32 = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const void, 0);
+        const mr: u32 = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const sc_atomic32_t, 0);
         return (level_rank(level) as u32) >= mr;
     }
 }
@@ -591,12 +594,12 @@ pub fn set_max_level(l: Option(Level)) -> void {
         None => 255,
         Some(lv) => level_rank(lv) as u32,
     };
-    unsafe { sc_atomic32_store((&MAX_RANK as ptr const u32) as ptr void, v, 0); }
+    unsafe { sc_atomic32_store((&MAX_RANK as ptr const u32) as ptr sc_atomic32_t, v, 0); }
 }
 
 pub fn max_level() -> Option(Level) {
     var r: u32 = 255;
-    unsafe { r = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const void, 0); }
+    unsafe { r = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const sc_atomic32_t, 0); }
     if r == 0 { return Some(Level.Trace); }
     if r == 1 { return Some(Level.Debug); }
     if r == 2 { return Some(Level.Info); }
@@ -607,7 +610,7 @@ pub fn max_level() -> Option(Level) {
 
 pub fn flush() -> bool { return true; }
 pub fn dropped() -> u64 {
-    unsafe { return sc_atomic64_load((&DROPPED_COUNT as ptr const u64) as ptr const void, 0); }
+    unsafe { return sc_atomic64_load((&DROPPED_COUNT as ptr const u64) as ptr const sc_atomic64_t, 0); }
 }
 
 pub fn Target.error_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {

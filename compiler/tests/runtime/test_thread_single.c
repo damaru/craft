@@ -43,6 +43,20 @@ int main(void) {
     sc_chan_close(ch);
     sc_chan_free(ch);
 
+    /* Scope body deadline and nested scope isolation (spec/concurrency.md §2). */
+    {
+        sc_scope_t outer = SC_SCOPE_INIT;
+        sc_scope_t inner = SC_SCOPE_INIT;
+
+        sc_scope_enter(&outer, 0);
+        sc_scope_enter(&inner, 20);
+        assert(sc_sleep_ms(5000) == SC_CANCELLED);
+        assert(sc_task_cancelled() == 1);
+        sc_scope_exit(&inner);
+        assert(sc_task_cancelled() == 0);
+        sc_scope_exit(&outer);
+    }
+
     puts("PASS test_thread_single");
     return 0;
 }

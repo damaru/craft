@@ -8,7 +8,10 @@
 #include "safec_thread.h"
 #include "safec_trap.h"
 
-typedef struct sc_p_tcb {
+typedef struct sc_p_scope sc_p_scope;
+typedef struct sc_p_tcb sc_p_tcb;
+
+struct sc_p_tcb {
     pthread_mutex_t mu;
     pthread_cond_t cv;
     int cancelled;
@@ -19,7 +22,14 @@ typedef struct sc_p_tcb {
     void *cancel_arg;
     void *slot;
     void (*slot_dtor)(void *);
-} sc_p_tcb;
+    /* Scope body tasks are pushed on the thread's task stack; the enclosing
+       scope and its deadline are inherited by nested scopes and children. */
+    sc_p_scope *scope;
+    sc_p_scope *deadline_scope;
+    sc_p_tcb *parent_body;
+    sc_p_scope *child_scopes;
+    int is_body;
+};
 
 typedef struct sc_p_task {
     pthread_t th;
@@ -31,14 +41,17 @@ typedef struct sc_p_task {
     struct sc_p_task *next;
 } sc_p_task;
 
-typedef struct sc_p_scope {
+struct sc_p_scope {
     pthread_mutex_t mu;
     int inited;
     int cancelled;
     int has_deadline;
     uint64_t deadline_ms;
     sc_p_task *head;
-} sc_p_scope;
+    sc_p_tcb *body;
+    sc_p_tcb *owner;
+    sc_p_scope *next_child;
+};
 
 typedef struct sc_p_mutex {
     pthread_mutex_t mu;

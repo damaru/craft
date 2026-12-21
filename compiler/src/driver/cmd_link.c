@@ -538,6 +538,9 @@ int cmd_link(Session *s) {
     }
     if (set.os && set.os_name)
         add_archive_if_present(&in, &owned, &paths, "os", set.os_name);
+    if (set.thread)
+        add_archive_if_present(&in, &owned, &paths, "thread",
+                               set.thread_name ? set.thread_name : "single");
     if (set.math)
         add_archive_if_present(&in, &owned, &paths, "math", "core-math");
     add_archive_if_present(&in, &owned, &paths, "trap", NULL);

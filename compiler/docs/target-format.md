@@ -40,8 +40,8 @@ drift apart.
 
 | Preset | Machine |
 |---|---|
-| `linux-x86_64` | LP64, glibc, posix bindings |
-| `linux-aarch64` | LP64 (AAPCS64), glibc, posix bindings |
+| `linux-x86_64` | LP64, glibc, `gc = boehm`, `thread = posix`, `os = posix`, `math = core-math` |
+| `linux-aarch64` | LP64 (AAPCS64), glibc, `gc = boehm`, `thread = posix`, `os = posix`, `math = core-math` |
 | `arm32-none` | AAPCS32, freestanding, `gc = none`, `thread = single` |
 
 `arm32-none` sets 32-bit `ptr`/`usize`/`isize`/`fnptr`/`c_long`, 16-bit

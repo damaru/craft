@@ -1,4 +1,4 @@
-# linux-aarch64: LP64, glibc, AAPCS64 sizes.
+# linux-aarch64: LP64 (AAPCS64), glibc, boehm GC, posix thread/OS, core-math.
 arch = aarch64
 os = linux
 endian = little
@@ -7,10 +7,10 @@ usize_bits = 64
 hosted = 1
 debug = 0
 
-gc_binding = posix
+gc_binding = boehm
 thread_binding = posix
 os_binding = posix
-math = posix
+math = core-math
 
 c_setjmp = 1
 c_stdio = 1

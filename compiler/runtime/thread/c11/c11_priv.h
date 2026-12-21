@@ -11,8 +11,9 @@
 #include "safec_thread.h"
 
 typedef struct sc_c11_task sc_c11_task_t;
+typedef struct sc_c11_scope sc_c11_scope_t;
 
-typedef struct sc_c11_scope {
+struct sc_c11_scope {
     mtx_t mu;
     cnd_t cv;
     int inited;
@@ -20,7 +21,10 @@ typedef struct sc_c11_scope {
     int cancelled;
     uint64_t deadline_ns;
     sc_c11_task_t *head;
-} sc_c11_scope_t;
+    sc_c11_task_t *body;
+    sc_c11_task_t *owner;
+    sc_c11_scope_t *next_child;
+};
 
 struct sc_c11_task {
     thrd_t thr;
@@ -29,6 +33,9 @@ struct sc_c11_task {
     atomic_int cancelled;
     uint64_t deadline_ns;
     sc_c11_scope_t *scope;
+    sc_c11_scope_t *deadline_scope;
+    sc_c11_task_t *parent;
+    sc_c11_scope_t *child_scopes;
     sc_task_fn fn;
     void *env;
     sc_c11_task_t *next;
@@ -36,6 +43,7 @@ struct sc_c11_task {
     void *cancel_arg;
     void *slot;
     void (*slot_dtor)(void *);
+    int is_body;
 };
 
 typedef struct sc_c11_mutex {
