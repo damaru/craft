@@ -21,6 +21,9 @@
   (cexport Int alias "__safec_ct_5b00a8e2a8bf7017_Int" hidden)
   (cexport Count alias "__safec_ct_beceeb306b690abf_Count" hidden)
 )
+(@laws
+  (prelude-sha256 "00372d74fba766fc99b2311e3df059bac0cd15aba9370421eebdd96827b47047")
+)
 (@inline
   (fn "ok_iface_private_alias.sc" make_int (body (block (stmts (return (local (local v)))) (tail _))))
   (fn "ok_iface_private_alias.sc" add (body (block (stmts (return (binary 1 (local (local a)) (local (local b))))) (tail _))))

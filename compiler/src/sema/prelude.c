@@ -208,6 +208,35 @@ static char *find_prelude_dir(Sema *s) {
     }
 }
 
+bool prelude_sha256(Sema *s, char out[65]) {
+    char *dir, *file, *text;
+    size_t len = 0;
+    bool ok = false;
+
+    if (!out)
+        return false;
+    memset(out, '0', 64);
+    out[64] = 0;
+    if (!s)
+        return false;
+    dir = find_prelude_dir(s);
+    file = fs_join(dir, "laws.sc");
+    free(dir);
+    if (!fs_is_regular(file)) {
+        free(file);
+        return false;
+    }
+    text = fs_read_all(file, &len);
+    free(file);
+    if (!text)
+        return false;
+    fs_sha256_hex(text, len, out);
+    free(text);
+    ok = true;
+    return ok;
+}
+
+
 /* §4.3c: the four prelude variants are in scope unqualified everywhere, in
    expressions and patterns.  They stay members of Option/Result as well, so
    both spellings resolve to the same declaration.  A lazy DK_NONE stub from

@@ -15,6 +15,9 @@
 (@cexports
   (cexport main fn "main")
 )
+(@laws
+  (prelude-sha256 "00372d74fba766fc99b2311e3df059bac0cd15aba9370421eebdd96827b47047")
+)
 (@sats
   (sat "Drop" (args "Box(T)") (may-dangle 1) (bind box_drop drop) unsafe)
 )

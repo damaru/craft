@@ -14,3 +14,6 @@
   (cexport P struct "sc_U18ok_iface_prefix_tyU2scT1P" pub)
   (cexport first fn "sc_U18ok_iface_prefix_tyU2scF5first" pub)
 )
+(@laws
+  (prelude-sha256 "00372d74fba766fc99b2311e3df059bac0cd15aba9370421eebdd96827b47047")
+)

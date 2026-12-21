@@ -412,7 +412,7 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     {
         char prelude_hash[65];
 
-        proof_prelude_hash(o->argv0, prelude_hash);
+        (void)prelude_sha256(sema, prelude_hash);
         if (unit_wants_proof(o, u)) {
             ProofOpts po;
             ProofTarget pt;

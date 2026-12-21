@@ -26,3 +26,6 @@
   (cexport LIMIT const "__safec_ct_ecee511d13385209_LIMIT" hidden)
   (cexport BIG const "__safec_ct_5c7a001496b685c8_BIG" hidden)
 )
+(@laws
+  (prelude-sha256 "00372d74fba766fc99b2311e3df059bac0cd15aba9370421eebdd96827b47047")
+)

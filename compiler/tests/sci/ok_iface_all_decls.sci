@@ -30,6 +30,9 @@
   (cexport origin method "sc_U18ok_iface_all_declsU2scT5PointM6origin" pub)
   (cexport raw fn "sc_U18ok_iface_all_declsU2scF3raw" pub)
 )
+(@laws
+  (prelude-sha256 "00372d74fba766fc99b2311e3df059bac0cd15aba9370421eebdd96827b47047")
+)
 (@inline
   (fn "ok_iface_all_decls.sc" add (body (block (stmts (return (binary 1 (local (local a)) (local (local b))))) (tail _))))
   (fn "ok_iface_all_decls.sc" ident (body (block (stmts (return (local (local x)))) (tail _))))

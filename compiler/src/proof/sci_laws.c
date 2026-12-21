@@ -4,6 +4,7 @@
 
 #include "sema/interface.h"
 #include "sema/sci_doc.h"
+#include "sema/prelude.h"
 #include "sema/sci_sections.h"
 
 #define LAWS_MAX 64
@@ -223,12 +224,23 @@ void sci_laws_write(const SciLawsData *data, Arena *a, Sb *out) {
 
 static int laws_write_cb(Sema *s, const HirUnit *u, Sb *out) {
     LawsSlot *sl = slot_find(s, u, false);
+    SciLawsData fallback;
     Arena *a;
 
-    if (!sl)
-        return 0;
     a = arena_new();
-    sci_laws_write(&sl->data, a, out);
+    if (!sl) {
+        char hash[65];
+
+        /* Interface rebuilds (e.g. build_order's ensure_current) run without
+           the proof pass, but @laws still records the prelude/laws.sc hash so
+           every unit of a program can be checked against the same prelude. */
+        (void)prelude_sha256(s, hash);
+        memset(&fallback, 0, sizeof fallback);
+        fallback.prelude_sha256 = hash;
+        sci_laws_write(&fallback, a, out);
+    } else {
+        sci_laws_write(&sl->data, a, out);
+    }
     arena_free(a);
     return 0;
 }
