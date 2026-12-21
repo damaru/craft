@@ -754,11 +754,20 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
             continue;
         {
             char what[256];
+            const Type *ft = field_ty(tc, adt, i);
+            const Type *pr = ft ? ty_prune(ft) : NULL;
 
             snprintf(what, sizeof what, "field '%s' of '%s'",
                      tyctx_sym_str(tc->tctx, f->name),
                      tyctx_sym_str(tc->tctx, decl->name));
-            (void)tc_require_zeroable(tc, field_ty(tc, adt, i), e->pos, what);
+            /* A cinclude'd C struct may carry callback function pointers;
+               an omitted (zero) callback means a null C function pointer. */
+            if ((decl->flags & DF_CINCLUDE) != 0 && pr &&
+                (pr->kind == TY_FN ||
+                 ((pr->kind == TY_CONST || pr->kind == TY_ARRAY) && pr->elem &&
+                  ty_prune(pr->elem)->kind == TY_FN)))
+                continue;
+            (void)tc_require_zeroable(tc, ft, e->pos, what);
         }
     }
 

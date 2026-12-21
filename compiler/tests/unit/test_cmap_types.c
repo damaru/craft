@@ -570,10 +570,11 @@ static void test_untranslatable(Sema *s) {
     CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
     CHECK(r.why != NULL && strstr(r.why, "__int128") != NULL);
 
-    /* A C function type has no SafeC type; a SafeC unsafe fn is declared
-       instead. */
+    /* A C function pointer maps to the SafeC function-pointer type. */
     r = map(&c, s, "fp", NULL);
-    CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
+    CHECK_EQ_INT(r.kind, CMAP_TYPE);
+    CHECK(r.ty && r.ty->kind == HT_FN && r.ty->args.n == 0 && !r.ty->variadic);
+    CHECK(r.ty && is_prim(s, r.ty->inner, "c_int"));
 
     /* A `long double *` is not a pointer: the pointee has no type at all. */
     r = map(&c, s, "ldp", NULL);

@@ -170,6 +170,7 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         return t;
     case NK_TY_FN:
         t = mk(s, HT_FN, pos);
+        t->variadic = (n->flags & NF_VARIADIC) != 0;
         t->inner = hir_type(s, sc, n->a);
         if (n->list.n) {
             t->args.v = arena_alloc(s->arena, n->list.n * sizeof *t->args.v);

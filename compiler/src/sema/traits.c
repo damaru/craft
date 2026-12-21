@@ -148,6 +148,20 @@ static bool enum_disc_used(const TyHost *h, const Type *t, uint32_t nv) {
     return false;
 }
 
+/* A field of a cinclude'd C struct may be a C function-pointer callback: an
+   all-zero (null) callback table is a valid C value, so such fields are
+   Zeroable even though a SafeC function value is not (Q52). */
+static bool cinc_field_zeroable(TyCtx *tc, const Type *ft) {
+    ft = ty_prune(ft);
+    if (!ft)
+        return false;
+    if (ft->kind == TY_FN)
+        return true;
+    if (ft->kind == TY_CONST || ft->kind == TY_ARRAY)
+        return cinc_field_zeroable(tc, ft->elem);
+    return ty_zeroable(tc, ft);
+}
+
 static bool adt_zeroable(TyCtx *tc, const Type *t) {
     uint32_t f = adt_flags(tc, t);
     const TyHost *h;
@@ -159,6 +173,14 @@ static bool adt_zeroable(TyCtx *tc, const Type *t) {
     h = tyctx_host(tc);
     if (!h)
         return false;
+    if (!(f & ADF_ENUM) && (f & ADF_CINCLUDE)) {
+        uint32_t n = h->nfields ? h->nfields(h->self, t) : 0;
+
+        for (uint32_t i = 0; i < n; i++)
+            if (!cinc_field_zeroable(tc, h->field(h->self, t, i)))
+                return false;
+        return true;
+    }
     if (!(f & ADF_ENUM))
         return fields_all(tc, h, t, ty_zeroable);
     {
@@ -348,6 +370,20 @@ static const Type *adt_blame(TyCtx *tc, const Type *t) {
 
             if (b)
                 return b;
+        }
+        return t;
+    }
+    if ((f & ADF_CINCLUDE) && !(f & ADF_ENUM)) {
+        uint32_t n = h->nfields ? h->nfields(h->self, t) : 0;
+
+        for (uint32_t i = 0; i < n; i++) {
+            const Type *ft = h->field(h->self, t, i);
+
+            if (!cinc_field_zeroable(tc, ft)) {
+                const Type *b = zero_blame(tc, ft);
+
+                return b ? b : ft;
+            }
         }
         return t;
     }

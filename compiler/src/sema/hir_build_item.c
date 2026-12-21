@@ -36,6 +36,13 @@ static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
         return clash;
     }
     if (clash) {
+        /* Q65 source 1: `extern "C" { type NAME; }` yields to a cinclude'd
+           header declaration of NAME; the header supplies its definition. */
+        if (d->kind == DK_FOREIGN_TYPE && d->ast && d->ast->kind == NK_FOREIGN_TYPE &&
+            (clash->flags & DF_CINCLUDE) != 0 &&
+            (clash->kind == DK_FOREIGN_TYPE || clash->kind == DK_ALIAS ||
+             clash->kind == DK_STRUCT || clash->kind == DK_UNION))
+            return clash;
         if (clash->kind == DK_NONE || (clash->ast && clash->ast == d->ast)) {
             uint32_t i;
 

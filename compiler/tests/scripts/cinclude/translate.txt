@@ -4,13 +4,13 @@ decl kind=func name=count c="int count(int *, int)" map=type safec="(ptr(c_int),
 decl kind=func name=greet c="const char *greet(const char *)" map=type safec="(ptr(const c_char)) -> ptr(const c_char)" file=basic.h line=22
 decl kind=func name=scale c="double scale(double, float)" map=type safec="(f64, f32) -> f64" file=basic.h line=21
 decl kind=typedef name=Pair c="typedef struct Pair Pair" map=type safec="Pair" layout=none layout_why="an incomplete aggregate" file=basic.h line=18
-decl kind=typedef name=binop_fn c="typedef double (*binop_fn)(double, double)" map=untranslatable why="a C function type has no SafeC type; declare an unsafe fn instead" layout=size=8,align=8,complete=yes file=basic.h line=16
+decl kind=typedef name=binop_fn c="typedef double (*binop_fn)(double, double)" map=type safec="binop_fn" layout=size=8,align=8,complete=yes file=basic.h line=16
 decl kind=typedef name=cstr_t c="typedef const char *cstr_t" map=type safec="cstr_t" layout=size=8,align=8,complete=yes file=basic.h line=15
 decl kind=typedef name=int4 c="typedef int int4[4]" map=type safec="int4" layout=size=16,align=4,complete=yes file=basic.h line=14
 decl kind=typedef name=my_int c="typedef int my_int" map=type safec="my_int" layout=size=4,align=4,complete=yes file=basic.h line=11
 decl kind=typedef name=my_int_alias c="typedef my_int my_int_alias" map=type safec="my_int_alias" layout=size=4,align=4,complete=yes file=basic.h line=13
 decl kind=typedef name=my_ulong c="typedef unsigned long my_ulong" map=type safec="my_ulong" layout=size=8,align=8,complete=yes file=basic.h line=12
-untranslated kind=decl name=binop_fn why="a typedef of an untranslated C type" hdr=basic.h
+xlate kind=alias name=binop_fn safec="(f64, f64) -> f64"
 xlate kind=alias name=cstr_t safec="ptr(const c_char)"
 xlate kind=alias name=int4 safec="[4]c_int"
 xlate kind=alias name=my_int safec="c_int"
@@ -23,7 +23,7 @@ xlate kind=fn name=scale safec="(v: f64, s: f32) -> f64" cname=scale
 xlate kind=type name=Pair safec="Pair"
 xlate kind=type name=struct_Pair safec="struct_Pair"
 --- stderr
-cinctool: basic.h: decls=11 shown=11 var=0 func=4 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=10 opaque=0 untranslatable=1 layout_ok=6 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=11 xlate_shown=11 prelude_skips=0 untranslated=2 truncated=no
+cinctool: basic.h: decls=11 shown=11 var=0 func=4 typedef=7 tag=0 enumconst=0 static_assert=0 mapped=11 opaque=0 untranslatable=0 layout_ok=6 layout_none=1 skips=0 skips_shown=0 macros=0 ice=0 macro_skipped=0 xlate=12 xlate_shown=12 prelude_skips=0 untranslated=1 truncated=no
 === tags.h
 decl kind=enum name=Color c="enum Color" map=type safec="enum_Color" layout=size=4,align=4,complete=yes underlying=c_int file=tags.h line=31
 decl kind=enumconst name=COLOR_GREEN c="enum constant" map=ice value=3 file=tags.h line=29

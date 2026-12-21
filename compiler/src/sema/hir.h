@@ -19,6 +19,7 @@ typedef struct HirDef HirLocal;                 /* consumer alias: DK_LOCAL / DK
 typedef struct CtVal CtVal;                     /* ct/value.h */
 typedef struct ConstTerm ConstTerm;             /* sema/types.h */
 typedef struct HirUnit HirUnit;   typedef struct HirDef HirDef;   typedef struct HirScope HirScope;
+typedef struct CincCanon CincCanon;
 typedef struct HirTy HirTy;       typedef struct HirExpr HirExpr; typedef struct HirStmt HirStmt;
 typedef struct HirPat HirPat;     typedef struct HirBlock HirBlock;  typedef struct Module Module;
 
@@ -63,6 +64,7 @@ struct HirDef {
     HirUnit *unit; HirDef *parent;                         /* parent: enclosing type for variant/field/method, fn for param/local */
     const Node *ast;                                /* NULL for builtins and interface stubs */
     const Type *ty;                                            /* M3 */
+    const char *cname;                              /* exact C spelling of a foreign type, when it differs from name */
     uint32_t slot;                                     /* DK_LOCAL/DK_PARAM: frame slot */
     union {
         struct { HirGenerics gen; HirDefs fields; HirScope *members; uint32_t pragmas; uint64_t align; } agg;   /* struct, union */
@@ -92,7 +94,7 @@ typedef enum HirTyKind {
     HT_HOLE, HT_VALUE,      /* HT_VALUE: a const-expression argument (also `R - 1` over const params, Q205) */
     HT_TYPEOF               /* typeof(e) (Q199): operand in `expr`; M3 replaces the node in place by the resolved type */
 } HirTyKind;
-struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF operand */; const Node *ast; const Type *ty; };
+struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF operand */; const Node *ast; const Type *ty; bool variadic; /* HT_FN: a variadic function type */ };
 
 typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Requirement 37) */
     HX_ERR, HX_INT, HX_FLOAT, HX_STR, HX_CHAR, HX_BOOL, HX_NULL, HX_DURATION,
@@ -150,6 +152,7 @@ struct HirUnit {
     struct EmbedRec *embeds; uint32_t nembeds;
     struct CincRec *cincs; uint32_t ncincs;                    /* cinclude records in source order (Q65) */
     struct CincXlate *cinx; uint32_t ncinx;                    /* translated C headers of this unit (M2g g01) */
+    CincCanon *cinc_canon;                    /* canonical declarations shared by this unit's cinclude headers */
     struct LayoutChk *layouts; uint32_t nlayouts;               /* Q146 */
     struct ImportRec *imports; uint32_t nimports;
     bool dynamic, comptime_float, test_mode; /* NF_DYNAMIC on NK_FILE; pragma(comptime_float); --test-mode */

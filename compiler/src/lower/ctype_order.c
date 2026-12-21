@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "lower/ctype_int.h"
+#include "sema/hir.h"
 #include "sema/typer.h"
 
 /* M6c1 type ordering (D5): forward tags first, then definitions in by-value
@@ -128,9 +129,18 @@ static bool ensure_rec(Cw *w, const Type *t, int depth) {
         return e ? ensure_rec(w, e, depth + 1) : true;
     }
     case TY_ADT: {
+        const HirDef *d = (const HirDef *)(const void *)p->decl;
+
         tag = cty_adt_tag(w, p);
         if (!tag)
             return false;
+        if (d && (d->flags & DF_CINCLUDE) != 0) {
+            snprintf(key, sizeof key, "cty:active:%s", tag);
+            if (!cw_once_shared(w, key))
+                return true;
+            cty_layout_checks(w, p, tag);
+            return true;               /* the header supplies the definition */
+        }
         if (order_active_has(tag)) {
             cw_printf(w, CW_TYPES,
                       "/* E600-slice: recursive aggregate definition %s is not representable in C */\n",
@@ -190,8 +200,10 @@ bool cty_order_roots(Cw *w, const Type *const *roots, size_t n) {
             continue;
         }
         if (t->kind == TY_ADT) {
+            const HirDef *d = (const HirDef *)(const void *)t->decl;
+
             tag = cty_adt_tag(w, t);
-            if (tag)
+            if (tag && !(d && (d->flags & DF_CINCLUDE) != 0))
                 cty_agg_forward(w, t, tag);
         }
     }

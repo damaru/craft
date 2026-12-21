@@ -66,6 +66,8 @@ const char *name_exact(const struct HirDef *d) {
         return "";
     if (lv_def_has_fn_payload(d) && d->as.fn.cname && d->as.fn.cname[0])
         return d->as.fn.cname;
+    if (d->cname && d->cname[0])
+        return d->cname;
     t = intern_str_any(d->name);
     return t ? t : "";
 }
@@ -82,6 +84,8 @@ static bool exact_def(const struct HirDef *d) {
     if (d->flags & DF_EXPORT_C)
         return true;
     if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
+        return true;
+    if ((d->flags & DF_CINCLUDE) != 0 && d->cname && d->cname[0])
         return true;
     if ((d->kind == DK_VAR || d->kind == DK_CONST) && (d->flags & DF_FOREIGN))
         return true;
@@ -392,6 +396,8 @@ const char *name_field(Emit *e, const struct HirDef *field) {
 
     if (!raw || !raw[0])
         return "_";
+    if (field && field->parent && (field->parent->flags & DF_CINCLUDE) != 0)
+        return a ? arena_strndup(a, raw, strlen(raw)) : raw;
     if (!a) {
         static char buf[256];
 

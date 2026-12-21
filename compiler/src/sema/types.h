@@ -73,6 +73,7 @@ typedef struct TyCtx TyCtx;
 /* what the typer must know about declarations; filled by M3b adt_host.c, faked in unit tests */
 enum { ADF_STRUCT = 1, ADF_ENUM = 2, ADF_UNION = 4, ADF_NO_COPY = 8, ADF_HAS_DROP = 16,
        ADF_OPAQUE = 32, ADF_INTRINSIC_ZEROABLE = 64, ADF_NONEXH_OUTSIDE = 128,
+       ADF_CINCLUDE = 1024,
        ADF_GC_CARRYING = 256 /* Dyn, DynList, DynMap of the toolchain's std/dyn (Requirement 48) */,
        ADF_HELD = 512 /* prelude Held(a, T): no data, not Copy, no drop (Q205) */ };
 typedef struct TyHost {

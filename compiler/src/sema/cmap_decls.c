@@ -205,7 +205,7 @@ static HirDef *dec_decl_for(void *ctx, CType *t) {
     if (!c || !t)
         return NULL;
     if ((t->kind == CTY_STRUCT || t->kind == CTY_UNION || t->kind == CTY_ENUM) &&
-        t->tag && t->tag->name) {
+        t->tag) {
         TagEnt *e = tag_find(c, t->tag);
 
         if (e && e->state != ST_UNTRANS)
@@ -225,12 +225,49 @@ static HirDef *dec_decl_for(void *ctx, CType *t) {
 /* The SafeC name of a tag: struct_X, union_X, enum_X. */
 static Sym tag_safe_sym(DecCtx *c, CTag *tag) {
     char buf[512];
-    const char *base = intern_str(c->s->in, tag->name, NULL);
-    const char *kw = tag->kind == CTY_STRUCT ? "struct_"
-                     : tag->kind == CTY_UNION ? "union_" : "enum_";
+    const char *base = tag->name ? intern_str(c->s->in, tag->name, NULL) : NULL;
 
-    snprintf(buf, sizeof buf, "%s%s", kw, base ? base : "");
+    if (!base) {
+        const char *kw = tag->kind == CTY_STRUCT ? "cinc_anon_struct_"
+                         : tag->kind == CTY_UNION ? "cinc_anon_union_"
+                         : "cinc_anon_enum_";
+
+        snprintf(buf, sizeof buf, "%s%u", kw, (unsigned)tag->id);
+        return intern(c->s->in, buf, strlen(buf));
+    }
+    {
+        const char *kw = tag->kind == CTY_STRUCT ? "struct_"
+                         : tag->kind == CTY_UNION ? "union_" : "enum_";
+
+        snprintf(buf, sizeof buf, "%s%s", kw, base);
+    }
     return intern(c->s->in, buf, strlen(buf));
+}
+
+/* The exact C spelling of a cinclude'd tag: `struct X`, `union X` or
+   `enum X`.  The SafeC name is struct_X etc.; the C output uses the tag. */
+static const char *tag_c_name(DecCtx *c, CTag *tag) {
+    const char *base;
+    const char *kw;
+    size_t bl, kl;
+    char *out;
+
+    if (!tag->name) {
+        const char *syn = intern_str(c->s->in, tag_safe_sym(c, tag), NULL);
+
+        return arena_strndup(c->s->arena, syn ? syn : "", syn ? strlen(syn) : 0);
+    }
+    base = intern_str(c->s->in, tag->name, NULL);
+    kw = tag->kind == CTY_STRUCT ? "struct "
+         : tag->kind == CTY_UNION ? "union " : "enum ";
+    bl = base ? strlen(base) : 0;
+    kl = strlen(kw);
+    out = arena_alloc(c->s->arena, kl + bl + 1);
+    memcpy(out, kw, kl);
+    if (bl)
+        memcpy(out + kl, base, bl);
+    out[kl + bl] = 0;
+    return out;
 }
 
 static const char *enum_prim_name(DecCtx *c, CTag *tag) {
@@ -284,7 +321,7 @@ static int type_state(DecCtx *c, CType *t, const char **why) {
         return ST_OPAQUE;
     }
     if (r->kind == CTY_STRUCT || r->kind == CTY_UNION) {
-        if (r->tag && r->tag->name) {
+        if (r->tag) {
             TagEnt *te = tag_find(c, r->tag);
 
             if (!te) {
@@ -395,6 +432,7 @@ static void fill_aggregate(DecCtx *c, HirDef *d, CTag *tag) {
             continue;                     /* cannot happen: the state pass checked */
         f = hdef_new(s, DK_FIELD, m->name, c->at, NULL);
         f->parent = d;
+        f->flags |= DF_PUB;
         f->as.field.ty = ft;
         scope_declare(members, f);
         d->as.agg.fields.v[d->as.agg.fields.n++] = f;
@@ -615,8 +653,39 @@ static bool same_signature(DecCtx *c, const HirDef *a, const HirDef *b) {
                 return va->as.i == vb->as.i && va->bits == vb->bits;
         }
         return true;
+    case DK_STRUCT:
+    case DK_UNION:
+        if (a->as.agg.fields.n != b->as.agg.fields.n)
+            return false;
+        for (uint32_t i = 0; i < a->as.agg.fields.n; i++) {
+            const HirDef *fa = a->as.agg.fields.v[i];
+            const HirDef *fb = b->as.agg.fields.v[i];
+
+            if (!fa || !fb || fa->name != fb->name ||
+                !same_ty(c->s, fa->as.field.ty, fb->as.field.ty))
+                return false;
+        }
+        return true;
+    case DK_FOREIGN_TYPE:
+        return true;
     default:
         return true;
+    }
+}
+
+bool cinc_same_decl(Sema *s, const HirDef *a, const HirDef *b) {
+    if (!s || !a || !b)
+        return false;
+    if (a == b)
+        return true;
+    if (a->name != b->name || a->kind != b->kind)
+        return false;
+    {
+        DecCtx c;
+
+        memset(&c, 0, sizeof c);
+        c.s = s;
+        return same_signature(&c, a, b);
     }
 }
 
@@ -817,18 +886,34 @@ static void prepass(DecCtx *c) {
     for (uint32_t i = 0; i < c->u->ntags; i++) {
         CTag *tag = c->u->tags[i];
 
-        if (!tag || !tag->name)
+        if (!tag)
             continue;
+        if (!tag->name) {
+            /* An unnamed struct/union tag (a field's inline anonymous union,
+               or the tag behind a typedef of an anonymous union) still needs
+               a declaration for its members to map.  Its synthesized SafeC
+               name is internal; it is not added to the unit's item list. */
+            if (tag->kind == CTY_ENUM || !tag->complete)
+                continue;
+            c->tags[n].tag = tag;
+            c->tags[n].state = ST_NEW;
+            c->tags[n].def = new_foreign(c, DK_FOREIGN_TYPE, tag_safe_sym(c, tag));
+            c->tags[n].def->cname = tag_c_name(c, tag);
+            n++;
+            continue;
+        }
         c->tags[n].tag = tag;
         c->tags[n].state = ST_NEW;
         if (tag->kind == CTY_ENUM) {
             HirDef *d = new_foreign(c, DK_ALIAS, tag_safe_sym(c, tag));
 
+            d->cname = tag_c_name(c, tag);
             alias_to(d, cinc_prim_ty(s, enum_prim_name(c, tag)));
             c->tags[n].def = d;
             c->tags[n].state = ST_OK;
         } else {
             c->tags[n].def = new_foreign(c, DK_FOREIGN_TYPE, tag_safe_sym(c, tag));
+            c->tags[n].def->cname = tag_c_name(c, tag);
         }
         n++;
     }
@@ -862,6 +947,8 @@ static void prepass(DecCtx *c) {
             e->state = ST_OK;
         } else {
             e->def = new_foreign(c, DK_FOREIGN_TYPE, d->name);
+            e->def->cname = arena_strndup(s->arena, nm ? nm : "",
+                                          nm ? strlen(nm) : 0);
         }
     }
 }
@@ -892,7 +979,7 @@ int cmap_decls(Sema *s, const TargetCfg *cfg, CUnit *u, const char *hdr,
         case CD_TAG: {
             TagEnt *e = d->tag ? tag_find(&c, d->tag) : NULL;
 
-            if (!e || e->emitted)
+            if (!e || e->emitted || !d->tag->name)
                 break;
             e->emitted = true;
             if (e->state == ST_NEW)
@@ -969,7 +1056,7 @@ int cmap_decls(Sema *s, const TargetCfg *cfg, CUnit *u, const char *hdr,
     for (uint32_t i = 0; i < c.ntags; i++) {
         TagEnt *e = &c.tags[i];
 
-        if (e->emitted || !e->def)
+        if (e->emitted || !e->def || !e->tag->name)
             continue;
         e->emitted = true;
         if (e->state == ST_NEW)
