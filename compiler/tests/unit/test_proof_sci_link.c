@@ -144,9 +144,63 @@ static void test_lchk_proofdeps_and_gate(void) {
     remove(p2);
 }
 
+static void test_lchk_prelude_hash(void) {
+    char p1[128], p2[128];
+    const char *paths[2];
+    BuildPlan *plan;
+    SrcMap *sm;
+    Diags *d;
+    LinkCtx lc;
+    unsigned pid = (unsigned)getpid();
+
+    snprintf(p1, sizeof p1, "/tmp/sc_pre_u1_%u.sci", pid);
+    snprintf(p2, sizeof p2, "/tmp/sc_pre_u2_%u.sci", pid);
+    paths[0] = p1;
+    paths[1] = p2;
+
+    /* Both units record the same prelude/laws.sc digest. */
+    write_file_str(p1,
+        "(sci 1)\n"
+        "(@laws (prelude-sha256 \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"))\n");
+    write_file_str(p2,
+        "(sci 1)\n"
+        "(@laws (prelude-sha256 \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"))\n");
+    plan = build_plan_from_ifaces(paths, 2);
+    assert(plan != NULL);
+    sm = srcmap_new();
+    d = diags_new(sm);
+    memset(&lc, 0, sizeof lc);
+    lc.plan = plan;
+    lc.d = d;
+    assert(lchk_prelude(&lc) == 0);
+    assert(diags_count(d, SEV_ERROR) == 0);
+    diags_free(d);
+    srcmap_free(sm);
+    build_plan_free(plan);
+
+    /* One unit with no @laws prelude hash cannot mix with a hashed unit. */
+    write_file_str(p2, "(sci 1)\n(@unit (unit \"u2.sc\"))\n");
+    plan = build_plan_from_ifaces(paths, 2);
+    assert(plan != NULL);
+    sm = srcmap_new();
+    d = diags_new(sm);
+    memset(&lc, 0, sizeof lc);
+    lc.plan = plan;
+    lc.d = d;
+    assert(lchk_prelude(&lc) == 1);
+    assert(diags_count(d, SEV_ERROR) == 1);
+    diags_free(d);
+    srcmap_free(sm);
+    build_plan_free(plan);
+
+    remove(p1);
+    remove(p2);
+}
+
 int main(void) {
     test_sci_laws_roundtrip();
     test_lchk_proofdeps_and_gate();
+    test_lchk_prelude_hash();
     printf("test_proof_sci_link: PASS\n");
     return 0;
 }

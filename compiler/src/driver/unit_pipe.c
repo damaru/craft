@@ -311,18 +311,20 @@ static const char *sci_law_status_str(Status st) {
 }
 
 static void unit_record_sci_laws(Sema *sema, HirUnit *u, const Options *o,
-                                 const ProofResult *pr) {
+                                 const ProofResult *pr, const char *prelude_hash) {
     SciLawsData d;
     uint32_t i, j;
 
-    if (!sema || !u || !pr)
+    if (!sema || !u)
         return;
     memset(&d, 0, sizeof d);
-    if (pr->prelude_sha256[0])
+    if (prelude_hash && prelude_hash[0])
+        d.prelude_sha256 = prelude_hash;
+    else if (pr && pr->prelude_sha256[0])
         d.prelude_sha256 = pr->prelude_sha256;
     if (o && o->require && o->require[0])
         d.gate = o->require;
-    if (pr->nobls > 0 && pr->obls) {
+    if (pr && pr->nobls > 0 && pr->obls) {
         d.laws = arena_alloc(sema->arena, pr->nobls * sizeof *d.laws);
         d.nlaws = pr->nobls;
         for (i = 0; i < pr->nobls; i++) {
@@ -354,6 +356,11 @@ static void unit_record_sci_laws(Sema *sema, HirUnit *u, const Options *o,
 static bool unit_wants_proof(const Options *o, const HirUnit *u) {
     uint32_t i;
 
+    /* Toolchain library units are not part of the user's proved program:
+       C.5 policy and --require gates apply to the units of the program under
+       proof, not to unrelated stdlib declarations. */
+    if (u && (u->provided || (u->mod && u->mod->in_std)))
+        return false;
     if (o && (o->require || o->judge || o->proof_report || o->emit_core_set ||
               o->dump_core))
         return true;
@@ -402,27 +409,37 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     if (have_errors(sema->diags))
         return 1;
 
-    if (unit_wants_proof(o, u)) {
-        ProofOpts po;
-        ProofTarget pt;
+    {
+        char prelude_hash[65];
 
-        proof_opts_from(&po, o);
-        proof_target_from(&pt, sema->opts.tcfg);
-        proof_cx_init(&pcx, sema->arena, sema->in, sema->diags, &po, pt);
-        pcx.sema = sema;
-        have_pcx = true;
-        pr = proof_run_unit(&pcx, u, &su);
-        if (pr)
-            unit_record_sci_laws(sema, u, o, pr);
-        if (have_errors(sema->diags)) {
-            proof_cx_free(&pcx);
-            return 1;
-        }
-        if (pr && o->require && gate_exit(pr, po.require) != 0) {
-            diag_add(sema->diags, SEV_ERROR, E_514, (Pos){0, 0},
-                     "proof obligations do not meet --require=%s", o->require);
-            proof_cx_free(&pcx);
-            return 1;
+        proof_prelude_hash(o->argv0, prelude_hash);
+        if (unit_wants_proof(o, u)) {
+            ProofOpts po;
+            ProofTarget pt;
+
+            proof_opts_from(&po, o);
+            proof_target_from(&pt, sema->opts.tcfg);
+            proof_cx_init(&pcx, sema->arena, sema->in, sema->diags, &po, pt);
+            pcx.sema = sema;
+            have_pcx = true;
+            pr = proof_run_unit(&pcx, u, &su);
+            if (pr)
+                unit_record_sci_laws(sema, u, o, pr, prelude_hash);
+            if (have_errors(sema->diags)) {
+                proof_cx_free(&pcx);
+                return 1;
+            }
+            if (pr && o->require && gate_exit(pr, po.require) != 0) {
+                diag_add(sema->diags, SEV_ERROR, E_514, (Pos){0, 0},
+                         "proof obligations do not meet --require=%s", o->require);
+                proof_cx_free(&pcx);
+                return 1;
+            }
+        } else {
+            /* Every unit records the prelude/laws hash, even when it states no
+               law or contract of its own: the link check requires all units
+               of a program to agree on it. */
+            unit_record_sci_laws(sema, u, o, NULL, prelude_hash);
         }
     }
 

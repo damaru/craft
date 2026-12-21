@@ -11,14 +11,25 @@ void collect_laws(ProofCx *pcx, const HirUnit *unit) {
         return;
 
     /* Pass 1: translate admissible pure functions in the unit into Core CFn
-     * so laws can unfold/evaluate them. */
-    for (i = 0; i < unit->items.n; i++) {
-        const HirDef *d = unit->items.v[i];
-        if (!d || (d->kind != DK_FN && d->kind != DK_METHOD))
-            continue;
-        if (d->flags & (DF_UNSAFE | DF_FOREIGN | DF_DIVERGES | DF_COMPTIME_ONLY))
-            continue;
-        (void)tr_fn(pcx, d, FM_TEST);
+     * so laws can unfold/evaluate them.  Policy diagnostics here are silent:
+     * a unit can contain ordinary safe functions that C.5 would not admit
+     * (foreign calls, raw pointers, generic type parameters) without using
+     * them in any law or contract.  A function that a law or contract
+     * actually names is checked at that use site, where E503/E513 points at
+     * the offending expression. */
+    {
+        bool saved_quiet = pcx->quiet;
+
+        pcx->quiet = true;
+        for (i = 0; i < unit->items.n; i++) {
+            const HirDef *d = unit->items.v[i];
+            if (!d || (d->kind != DK_FN && d->kind != DK_METHOD))
+                continue;
+            if (d->flags & (DF_UNSAFE | DF_FOREIGN | DF_DIVERGES | DF_COMPTIME_ONLY))
+                continue;
+            (void)tr_fn(pcx, d, FM_TEST);
+        }
+        pcx->quiet = saved_quiet;
     }
 
     /* Pass 2: collect DK_LAW items into Obl records. */
