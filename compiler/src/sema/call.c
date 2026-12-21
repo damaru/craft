@@ -28,6 +28,22 @@ static bool fn_kind(DefKind k) {
     return k == DK_FN || k == DK_METHOD || k == DK_FOREIGN_FN;
 }
 
+/* A declaration that lives in the prelude library itself, not merely in
+   another compiler-provided unit such as std.  Builtins are keyed by name, so a
+   method or function of a std unit that happens to share a builtin name
+   (std/os's Signals.take with prelude take) must not be routed through the
+   builtin table. */
+static bool prelude_decl(const HirDef *def) {
+    const Module *m;
+
+    if (!def || !def->unit)
+        return false;
+    m = def->unit->mod;
+    if (!m || !m->provided)
+        return false;
+    return m->root && strcmp(m->root, "prelude") == 0;
+}
+
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
 }
@@ -407,7 +423,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* ISS-665: prelude `error(...)` is compile-time-only; calling it in
        run-time code is E608. */
-    if (item && def && def->unit && def->unit->provided &&
+    if (item && def && prelude_decl(def) &&
         (!tc->fn || tc->fn->kind != DK_CTFN) &&
         strcmp(intern_str(tc->names, def->name, NULL), "error") == 0) {
         for (uint32_t i = 0; i < e->list.n; i++)
@@ -420,7 +436,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* M3c C11: a prelude builtin has its own argument table and typing rule,
        keyed by the declaration name; builtin.c owns the check. */
-    if (item && def && def->unit && def->unit->provided &&
+    if (item && def && prelude_decl(def) &&
         builtin_lookup(def->name)) {
         e->a->ty = sema_sig_of(tc, def);
         return check_builtin_call(tc, e, ex);

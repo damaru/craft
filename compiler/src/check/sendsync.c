@@ -539,6 +539,8 @@ typedef struct TySs {
     TyCtx *tc;
     GenCtx *g;
     const TyHost *host;
+    const Type *stack[64];   /* coinductive guard across explicit `where` checks */
+    uint32_t depth;
 } TySs;
 
 static const char *ss_sym_text(const CheckCx *cx, GenCtx *g, Sym s) {
@@ -784,6 +786,9 @@ static uint8_t tyv_ss_dyn_bounds(void *cx, SirTy t) {
     return (uint8_t)((ty->aux >> 2) & 3u);
 }
 
+static bool ss_ts_eval(TySs *c, const Type *t, bool want_sync,
+                       const char **reason);
+
 /* Direct explicit `unsafe satisfy Send`/`Sync` lookup: the same candidate
  * match M4's req_resolve performs after req_builtin, without recursing
  * through the hook this file installs.  A bare type parameter also reads
@@ -819,11 +824,36 @@ static bool ss_explicit_direct(TySs *c, SirTy t, bool want_sync) {
     for (i = 0; i < cands.n; i++) {
         const Sat *s = sat_get(g, cands.ids[i]);
         Subst sb;
+        bool ok = true;
+        uint32_t w;
 
         if (!s || !s->nargs || !s->args || !s->args[0])
             continue;
         subst_init(&sb, g->ar);
-        if (ty_match(g->tc, s->args[0], ty, s->def, &sb))
+        if (!ty_match(g->tc, s->args[0], ty, s->def, &sb))
+            continue;
+        /* An explicit blanket satisfaction `Send(Vec(T)) where Send(T)`
+           carries its condition in `where`: match the outer shape only when
+           every Send/Sync prerequisite also holds for the instantiated
+           argument, so `Vec(ptr(T))` is not made Send by the generic line. */
+        for (w = 0; w < s->gen.nwhere && ok; w++) {
+            const Pred *p = &s->gen.where[w];
+            PreludeReq pk = req_prelude_of(g, p->req);
+            uint32_t j;
+
+            if (pk != PR_SEND && pk != PR_SYNC)
+                continue;
+            for (j = 0; j < p->nargs; j++) {
+                const Type *a = p->args[j]
+                    ? ty_apply(g->tc, p->args[j], &sb) : NULL;
+
+                if (!a || !ss_ts_eval(c, a, pk == PR_SYNC, NULL)) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if (ok)
             return true;
     }
     return false;
@@ -831,6 +861,55 @@ static bool ss_explicit_direct(TySs *c, SirTy t, bool want_sync) {
 
 static bool tyv_ss_explicit(void *cx, SirTy t, bool want_sync) {
     return ss_explicit_direct(cx, t, want_sync);
+}
+
+static bool ss_ts_eval(TySs *base, const Type *t, bool want_sync,
+                       const char **reason) {
+    SsOps ops;
+    SsEv ev;
+    const Type *nt;
+    uint32_t i;
+    bool ok;
+
+    if (reason)
+        *reason = NULL;
+    if (!base || !t) {
+        if (reason)
+            *reason = R_UNKNOWN;
+        return false;
+    }
+    nt = ty_ss_norm(t);
+    for (i = 0; i < base->depth; i++)
+        if (base->stack[i] == nt)
+            return true;               /* recursive type structure */
+    if (nt && base->depth < (uint32_t)(sizeof base->stack / sizeof base->stack[0]))
+        base->stack[base->depth++] = nt;
+    memset(&ops, 0, sizeof ops);
+    memset(&ev, 0, sizeof ev);
+    ops.cx = base;
+    ops.kind = tyv_ss_kind;
+    ops.nargs = tyv_ss_nargs;
+    ops.arg = tyv_ss_arg;
+    ops.nfields = tyv_ss_nfields;
+    ops.field = tyv_ss_field;
+    ops.nvariants = tyv_ss_nvariants;
+    ops.nvfields = tyv_ss_nvfields;
+    ops.vfield = tyv_ss_vfield;
+    ops.gc_carrying = tyv_ss_gc;
+    ops.head_name = tyv_ss_head;
+    ops.dyn_bounds = tyv_ss_dyn_bounds;
+    ops.explicit_sat = tyv_ss_explicit;
+    ev.op = &ops;
+    ev.reason = reason;
+    ok = ss_eval(&ev, (SirTy)t, want_sync);
+    if (nt && base->depth > 0)
+        base->depth--;
+    if (!ok) {
+        if (reason && !*reason)
+            *reason = R_UNKNOWN;
+        return false;
+    }
+    return true;
 }
 
 static CheckCx *ss_gen_cx(CheckCx *cx, GenCtx **gout, TyCtx **tc_out) {
@@ -857,8 +936,6 @@ static bool ss_type_eval(CheckCx *cx, const Type *t, bool want_sync,
     GenCtx *g = NULL;
     TyCtx *tc = NULL;
     TySs c;
-    SsOps ops;
-    SsEv ev;
 
     if (reason)
         *reason = NULL;
@@ -869,33 +946,11 @@ static bool ss_type_eval(CheckCx *cx, const Type *t, bool want_sync,
         return false;
     }
     memset(&c, 0, sizeof c);
-    memset(&ops, 0, sizeof ops);
-    memset(&ev, 0, sizeof ev);
     c.ccx = cx;
     c.tc = tc;
     c.g = g;
     c.host = tyctx_host(tc);
-    ops.cx = &c;
-    ops.kind = tyv_ss_kind;
-    ops.nargs = tyv_ss_nargs;
-    ops.arg = tyv_ss_arg;
-    ops.nfields = tyv_ss_nfields;
-    ops.field = tyv_ss_field;
-    ops.nvariants = tyv_ss_nvariants;
-    ops.nvfields = tyv_ss_nvfields;
-    ops.vfield = tyv_ss_vfield;
-    ops.gc_carrying = tyv_ss_gc;
-    ops.head_name = tyv_ss_head;
-    ops.dyn_bounds = tyv_ss_dyn_bounds;
-    ops.explicit_sat = tyv_ss_explicit;
-    ev.op = &ops;
-    ev.reason = reason;
-    if (!ss_eval(&ev, (SirTy)t, want_sync)) {
-        if (reason && !*reason)
-            *reason = R_UNKNOWN;
-        return false;
-    }
-    return true;
+    return ss_ts_eval(&c, t, want_sync, reason);
 }
 
 /* Ask M4's req_resolve as well (the where-environment and explicit table
