@@ -3,11 +3,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #include "sema/interface.h"
 #include "sema/sci_doc.h"
 #include "sema/sci_sections.h"
 
+#include "base/diag.h"
+#include "sema/fsutil.h"
+#include "base/codes.h"
 /* Per-Sema/per-unit @fnsum records attached by the emitter or a driver step.
    The entries live in a fixed static table (no heap per entry) and every
    record, name and callee is allocated in the Sema arena, so nothing leaks
@@ -276,4 +280,59 @@ int sci_fnsum_register(void) {
         return k->write == fnsum_write && k->read == fnsum_read ? 0 : -1;
     return iface_register_kind(SCI_SECTION_FNSUM, fnsum_write,
                                fnsum_read) == 0 ? 0 : -1;
+}
+
+bool summary_from_iface(Sema *sema, Arena *a, const char *path,
+                        Summary **out, Diags *d) {
+    Summary *sum = summary_new(a);
+    char *text;
+    size_t len = 0;
+    SexpDoc *doc;
+    SexpNode *root;
+    const SexpSection *sec;
+
+    (void)sema;
+    if (!a || !out || !d)
+        return false;
+    *out = sum;
+    if (!sum)
+        return false;
+    if (!path || !fs_is_regular(path))
+        return true;
+    text = fs_read_all(path, &len);
+    if (!text)
+        return true;
+    doc = sexp_doc_new();
+    root = sexp_read(doc, d, 0, text, len);
+    if (!root) {
+        sexp_doc_free(doc);
+        free(text);
+        return false;
+    }
+    sec = sexp_section_find(doc, "fnsum");
+    if (sec && sec->form) {
+        SciFnsumRec *recs = NULL;
+        size_t nr = 0, i;
+
+        if (!sci_fnsum_parse(sec->form, a, &recs, &nr)) {
+            diag_add(d, SEV_ERROR, E_406, (Pos){ 0, 0 },
+                     "malformed @fnsum section in '%s'", path);
+            sexp_doc_free(doc);
+            free(text);
+            return false;
+        }
+        for (i = 0; i < nr; i++) {
+            uint32_t c;
+
+            summary_fn(sum, recs[i].cname);
+            for (c = 0; c < (uint32_t)CAP_COUNT; c++)
+                if (recs[i].bits & (1u << c))
+                    summary_use(sum, (Cap)c);
+            for (c = 0; c < recs[i].ncallees; c++)
+                summary_call(sum, recs[i].callees[c]);
+        }
+    }
+    sexp_doc_free(doc);
+    free(text);
+    return true;
 }

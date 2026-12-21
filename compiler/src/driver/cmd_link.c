@@ -123,61 +123,6 @@ static bool ends_with(const char *s, const char *suf) {
     return a >= b && strcmp(s + a - b, suf) == 0;
 }
 
-/* Parse the `@fnsum` section of one interface file into S.  A missing
-   interface or a unit with no summary yields an empty summary; malformed
-   section data is a link error. */
-static bool summary_from_iface(Sema *sema, Arena *a, const char *path,
-                               Summary **out, Diags *d) {
-    Summary *sum = summary_new(a);
-    char *text;
-    size_t len = 0;
-    SexpDoc *doc;
-    SexpNode *root;
-    const SexpSection *sec;
-
-    (void)sema;
-    *out = sum;
-    if (!sum)
-        return false;
-    if (!path || !fs_is_regular(path))
-        return true;
-    text = fs_read_all(path, &len);
-    if (!text)
-        return true;
-    doc = sexp_doc_new();
-    root = sexp_read(doc, d, 0, text, len);
-    if (!root) {
-        sexp_doc_free(doc);
-        free(text);
-        return false;
-    }
-    sec = sexp_section_find(doc, "fnsum");
-    if (sec && sec->form) {
-        SciFnsumRec *recs = NULL;
-        size_t nr = 0, i;
-
-        if (!sci_fnsum_parse(sec->form, a, &recs, &nr)) {
-            diag_add(d, SEV_ERROR, E_406, (Pos){ 0, 0 },
-                     "malformed @fnsum section in '%s'", path);
-            sexp_doc_free(doc);
-            free(text);
-            return false;
-        }
-        for (i = 0; i < nr; i++) {
-            uint32_t c;
-
-            summary_fn(sum, recs[i].cname);
-            for (c = 0; c < (uint32_t)CAP_COUNT; c++)
-                if (recs[i].bits & (1u << c))
-                    summary_use(sum, (Cap)c);
-            for (c = 0; c < recs[i].ncallees; c++)
-                summary_call(sum, recs[i].callees[c]);
-        }
-    }
-    sexp_doc_free(doc);
-    free(text);
-    return true;
-}
 
 static int compile_c_to_obj(Sema *sema, const Options *o, const TargetCfg *cfg,
                             const CcInfo *cci, const Paths *paths,

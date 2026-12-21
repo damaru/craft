@@ -2,6 +2,8 @@
 #define SC_DRIVER_SCI_FNSUM_H
 
 #include "base.h"
+#include "base/diag.h"
+#include "driver/sumry.h"
 #include "arena.h"
 #include "sema/hir.h"
 #include "sema/sema.h"
@@ -36,5 +38,11 @@ void sci_fnsum_write(const SciFnsumRec *recs, size_t n, Arena *a, Sb *out);
 
 /* Register the @fnsum section with M2's registry. Idempotent. */
 int sci_fnsum_register(void);
+
+/* Parse the `@fnsum` section of one interface file into OUT.  A missing
+   file or a unit with no summary yields an empty summary; malformed data is
+   returned as false with a diagnostic in D. */
+bool summary_from_iface(Sema *sema, Arena *a, const char *path,
+                        Summary **out, Diags *d);
 
 #endif

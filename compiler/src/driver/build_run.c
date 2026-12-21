@@ -21,6 +21,8 @@
 #include "driver/unit_pipe.h"
 #include "session.h"
 #include "sema/fsutil.h"
+#include "base/strbuf.h"
+#include "driver/sci_fnsum.h"
 #include "sema/hir.h"
 
 
@@ -277,6 +279,72 @@ int build_run_unit(const BuildRunCtx *ctx, const char *src_path,
     return build_run_unit_rel(ctx, src_path, unit_name, NULL, out);
 }
 
+static int summary_sidecar_write(const BuildRunCtx *ctx, const char *name,
+                                 const Summary *sum) {
+    char *path = build_unit_path(ctx ? ctx->opt : NULL, name, ".fnsum");
+    Arena *a = arena_new();
+    Sb b;
+    FILE *f;
+    int rc = 0;
+    size_t i, n = sum ? summary_nfn(sum) : 0;
+
+    sb_init(&b);
+    sb_puts(&b, "(sci 3)\n");
+    if (n > 0) {
+        SciFnsumRec *recs = arena_alloc(a, n * sizeof *recs);
+
+        memset(recs, 0, n * sizeof *recs);
+        for (i = 0; i < n; i++) {
+            const char *nm = summary_fn_name(sum, (uint32_t)i);
+            uint32_t ne = summary_fn_nedges(sum, (uint32_t)i), e;
+
+            recs[i].cname = nm ? nm : "";
+            recs[i].bits = summary_fn_own(sum, (uint32_t)i);
+            recs[i].ncallees = ne;
+            if (ne) {
+                const char **cs = arena_alloc(a, ne * sizeof *cs);
+
+                for (e = 0; e < ne; e++)
+                    cs[e] = summary_fn_edge(sum, (uint32_t)i, e);
+                recs[i].callees = cs;
+            }
+        }
+        sci_fnsum_write(recs, n, a, &b);
+    }
+    f = fopen(path, "wb");
+    if (!f) {
+        rc = 1;
+    } else {
+        if (sb_len(&b) && fwrite(sb_str(&b), 1, sb_len(&b), f) != sb_len(&b))
+            rc = 1;
+        if (fclose(f) != 0)
+            rc = 1;
+    }
+    sb_free(&b);
+    arena_free(a);
+    free(path);
+    return rc;
+}
+
+static bool summary_sidecar_read(const BuildRunCtx *ctx, const char *name,
+                                 Summary **out) {
+    char *path = build_unit_path(ctx ? ctx->opt : NULL, name, ".fnsum");
+    bool ok = false;
+
+    if (ctx && ctx->collect && ctx->collect->a && fs_is_regular(path)) {
+        SrcMap *sm = srcmap_new();
+        Diags *d;
+
+        (void)srcmap_add(sm, "<summary>", "", 0);
+        d = diags_new(sm);
+        ok = summary_from_iface(NULL, ctx->collect->a, path, out, d);
+        diags_free(d);
+        srcmap_free(sm);
+    }
+    free(path);
+    return ok;
+}
+
 int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
                        const char *unit_name, const char *unit_rel,
                        BuildArtifact *out) {
@@ -324,8 +392,11 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
     fp_mode = source_fp_mode(src_path);
     rc = unit_compile_rel(us, root, name, unit_rel,
                           !(o->emit_c || o->emit_only), uout);
-    if (rc == 0)
+    if (rc == 0) {
         collect_summary(ctx, uout->summary);
+        if (summary_sidecar_write(ctx, name, uout->summary) != 0)
+            rc = 2;
+    }
     free(uout);
     uout = NULL;
     if (us->diags)
@@ -393,6 +464,15 @@ int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
             if (!fs_is_regular(op))
                 need = true;
             free(op);
+        }
+        if (!need && state == BUILD_UNIT_CURRENT &&
+            ctx->collect && ctx->collect->a) {
+            Summary *sum = NULL;
+
+            if (summary_sidecar_read(ctx, name, &sum) && sum)
+                collect_summary(ctx, sum);
+            else
+                need = true;
         }
         if (!need)
             continue;
