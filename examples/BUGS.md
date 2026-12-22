@@ -16,7 +16,7 @@ All runnable examples now build and run cleanly on the SIR backend:
 | example | safe? | check | build & run | notes |
 |---|---|---|---|---|
 | `cat/cat.sc` | ✅ 100% safe | ✅ pass | ✅ pass | `fs.File` drop prototype + `rw.copy_all` fixed |
-| `print/print.sc` | ✅ 100% safe | ✅ pass | ✅ pass | prints `42`, `7`, `84` |
+| `print/print.sc` | ✅ 100% safe | ✅ pass | ✅ pass | comptime `Tokens`/`block!` type specialization writing via `io.Stdout` and `rw.Writer`; all integer widths, floats, bool, char and strings |
 | `print-types/print-types.sc` | ✅ 100% safe | ✅ pass | ✅ pass | prints `42`, `hello` |
 | `json_rpc/json_rpc.sc` | ✅ 100% safe | ✅ pass | ✅ pass | build with `--gc-binding=boehm`; tested end-to-end against HTTP JSON-RPC server |
 | `srg/main.sc` | ⚠️ `cinclude` + `unsafe` | ✅ pass | ✅ pass | `-w`, single-`*` glob, `free()`, `realloc` OOM checks fixed |
