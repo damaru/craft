@@ -1,0 +1,184 @@
+// pidigits using fixed base-10^9 limb arrays (safe Craft).
+use io = cinclude("stdio.h");
+use libc = cinclude("stdlib.h");
+
+const BASE: u64 = 1000000000;
+const MAXL: usize = 12000;
+
+struct Big {
+    len: usize,
+    d: [MAXL]u32,
+}
+
+fn big_set_small(a: ^Big, x: u32) -> void {
+    a.len = 0;
+    if x != 0 {
+        a.d[0] = x;
+        a.len = 1;
+    }
+}
+
+fn big_copy(dst: ^Big, src: &Big) -> void {
+    dst.len = src.len;
+    var i: usize = 0;
+    while i < src.len {
+        dst.d[i] = src.d[i];
+        i = i + 1;
+    }
+}
+
+fn big_mul_small(out: ^Big, a: &Big, m: u32) -> void {
+    out.len = 0;
+    if m == 0 || a.len == 0 {
+        return;
+    }
+    var carry: u64 = 0;
+    var i: usize = 0;
+    while i < a.len {
+        const cur: u64 = (a.d[i] as u64) * (m as u64) + carry;
+        out.d[out.len] = (cur % BASE) as u32;
+        out.len = out.len + 1;
+        carry = cur / BASE;
+        i = i + 1;
+    }
+    while carry != 0 {
+        out.d[out.len] = (carry % BASE) as u32;
+        out.len = out.len + 1;
+        carry = carry / BASE;
+    }
+}
+
+fn big_add(out: ^Big, a: &Big, b: &Big) -> void {
+    out.len = 0;
+    var n: usize = a.len;
+    if b.len > n { n = b.len; }
+    var carry: u64 = 0;
+    var i: usize = 0;
+    while i < n {
+        var s: u64 = carry;
+        if i < a.len { s = s + (a.d[i] as u64); }
+        if i < b.len { s = s + (b.d[i] as u64); }
+        if s >= BASE {
+            s = s - BASE;
+            carry = 1;
+        } else {
+            carry = 0;
+        }
+        out.d[out.len] = s as u32;
+        out.len = out.len + 1;
+        i = i + 1;
+    }
+    if carry != 0 {
+        out.d[out.len] = 1;
+        out.len = out.len + 1;
+    }
+}
+
+fn big_sub(out: ^Big, a: &Big, b: &Big) -> void {
+    out.len = a.len;
+    var borrow: i64 = 0;
+    var i: usize = 0;
+    while i < a.len {
+        var x: i64 = (a.d[i] as i64) - borrow;
+        if i < b.len { x = x - (b.d[i] as i64); }
+        if x < 0 {
+            x = x + (BASE as i64);
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        out.d[i] = x as u32;
+        i = i + 1;
+    }
+    while out.len > 0 && out.d[out.len - 1] == 0 {
+        out.len = out.len - 1;
+    }
+}
+
+fn big_cmp(a: &Big, b: &Big) -> i32 {
+    if a.len < b.len { return -1; }
+    if a.len > b.len { return 1; }
+    var i: usize = a.len;
+    while i > 0 {
+        i = i - 1;
+        if a.d[i] < b.d[i] { return -1; }
+        if a.d[i] > b.d[i] { return 1; }
+    }
+    return 0;
+}
+
+fn big_div_digit(a: &Big, d: &Big, tmp: ^Big) -> u32 {
+    var q: i32 = 9;
+    while q >= 0 {
+        big_mul_small(tmp, d, q as u32);
+        if big_cmp(a, &*tmp) >= 0 {
+            return q as u32;
+        }
+        q = q - 1;
+    }
+    return 0;
+}
+
+fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
+    var n: i32 = 1000;
+    if argc > 1 {
+        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
+    }
+    var k: i32 = 1;
+    var i: i32 = 0;
+
+    var n1: Big;
+    var n2: Big;
+    var d: Big;
+    var u: Big;
+    var v: Big;
+    var w: Big;
+    var t1: Big;
+    var t2: Big;
+    var tmp: Big;
+
+    big_set_small(^n1, 4);
+    big_set_small(^n2, 3);
+    big_set_small(^d, 1);
+
+    while true {
+        const q1: u32 = big_div_digit(&n1, &d, ^tmp);
+        const q2: u32 = big_div_digit(&n2, &d, ^tmp);
+
+        if q1 == q2 {
+            const _ = io.putchar((48 + (q1 as i32)) as c_int);
+            i = i + 1;
+            if i % 10 == 0 {
+                unsafe { io.printf("\t:%d\n", i); }
+            }
+            if i == n {
+                break;
+            }
+
+            big_mul_small(^t1, &d, 10 * q1);
+            big_mul_small(^u, &n1, 10);
+            big_sub(^t2, &u, &t1);
+            big_copy(^n1, &t2);
+
+            big_mul_small(^u, &n2, 10);
+            big_sub(^t2, &u, &t1);
+            big_copy(^n2, &t2);
+        } else {
+            const k2: i32 = k * 2;
+            big_mul_small(^u, &n1, (k2 - 1) as u32);
+            big_add(^v, &n2, &n2);
+            big_mul_small(^w, &n1, (k - 1) as u32);
+            big_add(^n1, &u, &v);
+            big_mul_small(^u, &n2, (k + 2) as u32);
+            big_add(^n2, &w, &u);
+            big_mul_small(^t1, &d, (k2 + 1) as u32);
+            big_copy(^d, &t1);
+            k = k + 1;
+        }
+    }
+
+    if i % 10 != 0 {
+        unsafe { io.printf("%*s\t:%d\n", 10 - (n % 10), "", n); }
+    }
+    return 0;
+}

@@ -1,0 +1,76 @@
+// binary-trees port of the C version by Kevin Carson.
+// Nodes live in a reusable Vec arena; 0 is the null index.
+use io = cinclude("stdio.h");
+use libc = cinclude("stdlib.h");
+use vec = include(std/vec.craft);
+
+struct Node { left: u32, right: u32 }
+
+fn make_tree(depth: i32, pool: ^vec.Vec(Node)) -> u32 {
+    var left: u32 = 0;
+    var right: u32 = 0;
+    if depth > 0 {
+        left = make_tree(depth - 1, pool);
+        right = make_tree(depth - 1, pool);
+    }
+    pool.push(Node { left: left, right: right });
+    return (pool.len() - 1) as u32;
+}
+
+fn item_check(root: u32, pool: ^vec.Vec(Node)) -> i64 {
+    const node: Node = pool[root as usize];
+    if node.left == 0 {
+        return 1;
+    }
+    return 1 + item_check(node.left, pool) + item_check(node.right, pool);
+}
+
+fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
+    var n: i32 = 10;
+    if argc > 1 {
+        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
+    }
+    const min_depth: i32 = 4;
+    var max_depth: i32 = n;
+    if min_depth + 2 > n {
+        max_depth = min_depth + 2;
+    }
+    const stretch_depth: i32 = max_depth + 1;
+
+    var pool: vec.Vec(Node) = vec.Vec.with_capacity(1 << 16);
+    pool.push(Node { left: 0, right: 0 });
+
+    const stretch_root: u32 = make_tree(stretch_depth, ^pool);
+    unsafe {
+        io.printf("stretch tree of depth %d\t check: %ld\n",
+                  stretch_depth, item_check(stretch_root, ^pool));
+    }
+    pool.truncate(1);
+
+    const long_root: u32 = make_tree(max_depth, ^pool);
+    const mark: usize = pool.len();
+
+    var depth: i32 = min_depth;
+    while depth <= max_depth {
+        const iterations: i64 = (1 as i64) << ((max_depth - depth + min_depth) as u32);
+        var check: i64 = 0;
+        var i: i64 = 1;
+        while i <= iterations {
+            const root: u32 = make_tree(depth, ^pool);
+            check = check + item_check(root, ^pool);
+            pool.truncate(mark);
+            i = i + 1;
+        }
+        unsafe {
+            io.printf("%ld\t trees of depth %d\t check: %ld\n",
+                      iterations, depth, check);
+        }
+        depth = depth + 2;
+    }
+
+    unsafe {
+        io.printf("long lived tree of depth %d\t check: %ld\n",
+                  max_depth, item_check(long_root, ^pool));
+    }
+    return 0;
+}

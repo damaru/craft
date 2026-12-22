@@ -1,0 +1,92 @@
+// reverse-complement port of the simple C version by Bob W.
+use io = cinclude("stdio.h");
+use sio = include(std/io.craft);
+use vec = include(std/vec.craft);
+
+
+fn main() -> c_int {
+    var inp: sio.Stdin = sio.stdin();
+    var input: vec.Vec(u8) = vec.Vec.new();
+    match sio.read_to_end(^inp, ^input) {
+        Ok(_) => { }
+        Err(_) => { return 1; }
+    }
+
+    var comp: [256]u8;
+    var ci: usize = 0;
+    while ci < 256 {
+        comp[ci] = ci as u8;
+        ci = ci + 1;
+    }
+    comp[65] = 84; comp[97] = 84;   // A/a -> T
+    comp[66] = 86; comp[98] = 86;   // B/b -> V
+    comp[67] = 71; comp[99] = 71;   // C/c -> G
+    comp[68] = 72; comp[100] = 72;  // D/d -> H
+    comp[71] = 67; comp[103] = 67;  // G/g -> C
+    comp[72] = 68; comp[104] = 68;  // H/h -> D
+    comp[75] = 77; comp[107] = 77;  // K/k -> M
+    comp[77] = 75; comp[109] = 75;  // M/m -> K
+    comp[78] = 78; comp[110] = 78;  // N/n -> N
+    comp[82] = 89; comp[114] = 89;  // R/r -> Y
+    comp[83] = 83; comp[115] = 83;  // S/s -> S
+    comp[84] = 65; comp[116] = 65;  // T/t -> A
+    comp[85] = 65; comp[117] = 65;  // U/u -> A
+    comp[86] = 66; comp[118] = 66;  // V/v -> B
+    comp[87] = 87; comp[119] = 87;  // W/w -> W
+    comp[89] = 82; comp[121] = 82;  // Y/y -> R
+
+    var out: vec.Vec(u8) = vec.Vec.with_capacity(input.len() + 1024);
+    var i: usize = 0;
+    while i < input.len() {
+        if input[i] != 62 { // '>'
+            i = i + 1;
+            continue;
+        }
+
+        // Copy the header line verbatim.
+        while i < input.len() && input[i] != 10 {
+            out.push(input[i]);
+            i = i + 1;
+        }
+        if i < input.len() {
+            out.push(input[i]);
+            i = i + 1;
+        }
+
+        const seq_start: usize = i;
+        var j: usize = i;
+        while j < input.len() {
+            if input[j] == 62 && (j == seq_start || input[j - 1] == 10) {
+                break;
+            }
+            j = j + 1;
+        }
+
+        var col: usize = 0;
+        var k: usize = j;
+        while k > seq_start {
+            k = k - 1;
+            const c: u8 = input[k];
+            if c == 10 || c == 13 { continue; }
+            out.push(comp[c as usize]);
+            col = col + 1;
+            if col == 60 {
+                out.push(10);
+                col = 0;
+            }
+        }
+        if col != 0 {
+            out.push(10);
+        }
+        i = j;
+    }
+
+    if out.len() > 0 {
+        const sl: []u8 = out.as_slice();
+        unsafe {
+            const p: ptr const u8 = raw_ptr(sl);
+            const _ = io.fwrite(p as ptr void, 1, out.len(), io.stdout);
+        }
+    }
+    return 0;
+}

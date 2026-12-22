@@ -1,0 +1,83 @@
+// spectral-norm port of the simple C version by Sebastien Loisel.
+use io = cinclude("stdio.h");
+use libc = cinclude("stdlib.h");
+use math = cinclude("math.h");
+use vec = include(std/vec.craft);
+
+fn make_vec(n: usize, value: f64) -> vec.Vec(f64) {
+    var v: vec.Vec(f64) = vec.Vec.with_capacity(n);
+    var i: usize = 0;
+    while i < n {
+        v.push(value);
+        i = i + 1;
+    }
+    return v;
+}
+
+fn eval_A(i: i32, j: i32) -> f64 {
+    const s: i64 = (i + j) as i64;
+    const denom: i64 = s * (s + 1) / 2 + (i as i64) + 1;
+    return 1.0 / (denom as f64);
+}
+
+fn eval_A_times_u(n: i32, u: &vec.Vec(f64), au: ^vec.Vec(f64)) -> void {
+    var i: i32 = 0;
+    while i < n {
+        var sum: f64 = 0.0;
+        var j: i32 = 0;
+        for x in u.as_slice() {
+            sum = sum + eval_A(i, j) * x;
+            j = j + 1;
+        }
+        au[i as usize] = sum;
+        i = i + 1;
+    }
+}
+
+fn eval_At_times_u(n: i32, u: &vec.Vec(f64), au: ^vec.Vec(f64)) -> void {
+    var i: i32 = 0;
+    while i < n {
+        var sum: f64 = 0.0;
+        var j: i32 = 0;
+        for x in u.as_slice() {
+            sum = sum + eval_A(j, i) * x;
+            j = j + 1;
+        }
+        au[i as usize] = sum;
+        i = i + 1;
+    }
+}
+
+fn eval_AtA_times_u(n: i32, u: &vec.Vec(f64), out: ^vec.Vec(f64), tmp: ^vec.Vec(f64)) -> void {
+    eval_A_times_u(n, u, tmp);
+    eval_At_times_u(n, &*tmp, out);
+}
+
+fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
+    var n: i32 = 100;
+    if argc > 1 {
+        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
+    }
+    const nu: usize = n as usize;
+    var u: vec.Vec(f64) = make_vec(nu, 1.0);
+    var v: vec.Vec(f64) = make_vec(nu, 0.0);
+    var tmp: vec.Vec(f64) = make_vec(nu, 0.0);
+
+    var iter: i32 = 0;
+    while iter < 10 {
+        eval_AtA_times_u(n, &u, ^v, ^tmp);
+        eval_AtA_times_u(n, &v, ^u, ^tmp);
+        iter = iter + 1;
+    }
+
+    var vBv: f64 = 0.0;
+    var vv: f64 = 0.0;
+    var i: usize = 0;
+    while i < nu {
+        vBv = vBv + u[i] * v[i];
+        vv = vv + v[i] * v[i];
+        i = i + 1;
+    }
+    unsafe { io.printf("%.9f\n", math.sqrt(vBv / vv)); }
+    return 0;
+}

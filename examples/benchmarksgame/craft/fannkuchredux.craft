@@ -1,0 +1,89 @@
+// fannkuch-redux port of the C version by Joseph Piche.
+use io = cinclude("stdio.h");
+use libc = cinclude("stdlib.h");
+
+fn imax(a: i32, b: i32) -> i32 {
+    if a > b { return a; }
+    return b;
+}
+
+fn fannkuchredux(n: i32) -> i32 {
+    var perm: [16]i32;
+    var perm1: [16]i32;
+    var count: [16]i32;
+    var maxFlipsCount: i32 = 0;
+    var permCount: i32 = 0;
+    var checksum: i32 = 0;
+
+    var i: i32 = 0;
+    while i < n {
+        perm1[i] = i;
+        i = i + 1;
+    }
+    var r: i32 = n;
+
+    while true {
+        while r != 1 {
+            count[r - 1] = r;
+            r = r - 1;
+        }
+
+        i = 0;
+        while i < n {
+            perm[i] = perm1[i];
+            i = i + 1;
+        }
+        var flipsCount: i32 = 0;
+        var k: i32 = 0;
+        while true {
+            k = perm[0];
+            if k == 0 { break; }
+            const k2: i32 = (k + 1) >> 1;
+            i = 0;
+            while i < k2 {
+                const temp: i32 = perm[i];
+                perm[i] = perm[k - i];
+                perm[k - i] = temp;
+                i = i + 1;
+            }
+            flipsCount = flipsCount + 1;
+        }
+
+        maxFlipsCount = imax(maxFlipsCount, flipsCount);
+        if permCount % 2 == 0 {
+            checksum = checksum + flipsCount;
+        } else {
+            checksum = checksum - flipsCount;
+        }
+
+        while true {
+            if r == n {
+                unsafe { io.printf("%d\n", checksum); }
+                return maxFlipsCount;
+            }
+            const perm0: i32 = perm1[0];
+            i = 0;
+            while i < r {
+                const j: i32 = i + 1;
+                perm1[i] = perm1[j];
+                i = j;
+            }
+            perm1[r] = perm0;
+            count[r] = count[r] - 1;
+            if count[r] > 0 { break; }
+            r = r + 1;
+        }
+        permCount = permCount + 1;
+    }
+    return 0;
+}
+
+fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
+    var n: i32 = 7;
+    if argc > 1 {
+        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
+    }
+    const result: i32 = fannkuchredux(n);
+    unsafe { io.printf("Pfannkuchen(%d) = %d\n", n, result); }
+    return 0;
+}

@@ -1,0 +1,110 @@
+// fasta port of the C version by Paul Hsieh / Drake Diedrich.
+use io = cinclude("stdio.h");
+use libc = cinclude("stdlib.h");
+use vec = include(std/vec.craft);
+
+const IM: u32 = 139968;
+const IA: u32 = 3877;
+const IC: u32 = 29573;
+const LINE_LEN: i32 = 60;
+
+struct Rng { seed: u32 }
+
+fn fasta_rand(r: ^Rng, max: f64) -> f64 {
+    r.seed = (r.seed * IA + IC) % IM;
+    return max * (r.seed as f64) / (IM as f64);
+}
+
+fn flush_out(buf: ^vec.Vec(u8)) -> void {
+    if buf.len() > 0 {
+        const sl: []u8 = buf.as_slice();
+        unsafe {
+            const p: ptr const u8 = raw_ptr(sl);
+            const _ = io.fwrite(p as ptr void, 1, buf.len(), io.stdout);
+        }
+        buf.clear();
+    }
+}
+
+fn emit(buf: ^vec.Vec(u8), c: u8) -> void {
+    buf.push(c);
+    if buf.len() >= 65536 {
+        flush_out(buf);
+    }
+}
+
+fn emit_str(buf: ^vec.Vec(u8), s: str) -> void {
+    var i: usize = 0;
+    while i < s.len {
+        emit(buf, s[i]);
+        i = i + 1;
+    }
+}
+
+fn repeat_fasta(buf: ^vec.Vec(u8), seq: str, n: i32) -> void {
+    const len: i32 = seq.len as i32;
+    var i: i32 = 0;
+    while i < n {
+        emit(buf, seq[i % len]);
+        if i % LINE_LEN == LINE_LEN - 1 {
+            emit(buf, 10);
+        }
+        i = i + 1;
+    }
+    if i % LINE_LEN != 0 {
+        emit(buf, 10);
+    }
+}
+
+fn random_fasta(buf: ^vec.Vec(u8), r: ^Rng, symb: str, probability: []f64, n: i32) -> void {
+    const len: i32 = symb.len as i32;
+    var i: i32 = 0;
+    while i < n {
+        var v: f64 = fasta_rand(r, 1.0);
+        var j: i32 = 0;
+        while j < len - 1 {
+            v = v - probability[j as usize];
+            if v < 0.0 { break; }
+            j = j + 1;
+        }
+        emit(buf, symb[j as usize]);
+        if i % LINE_LEN == LINE_LEN - 1 {
+            emit(buf, 10);
+        }
+        i = i + 1;
+    }
+    if i % LINE_LEN != 0 {
+        emit(buf, 10);
+    }
+}
+
+fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
+    var n: i32 = 1000;
+    if argc > 1 {
+        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
+    }
+    const alu: str =
+        "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA";
+    const iub: str = "acgtBDHKMNRSVWY";
+    var iub_p: [15]f64 = [
+        0.27, 0.12, 0.12, 0.27,
+        0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02
+    ];
+    const homosapiens: str = "acgt";
+    var homosapiens_p: [4]f64 = [
+        0.3029549426680, 0.1979883004921, 0.1975473066391, 0.3015094502008
+    ];
+    var rng: Rng = Rng { seed: 42 };
+    var out: vec.Vec(u8) = vec.Vec.with_capacity(65536);
+
+    emit_str(^out, ">ONE Homo sapiens alu\n");
+    repeat_fasta(^out, alu, n * 2);
+
+    emit_str(^out, ">TWO IUB ambiguity codes\n");
+    random_fasta(^out, ^rng, iub, iub_p[0..15], n * 3);
+
+    emit_str(^out, ">THREE Homo sapiens frequency\n");
+    random_fasta(^out, ^rng, homosapiens, homosapiens_p[0..4], n * 5);
+    flush_out(^out);
+    return 0;
+}

@@ -1,0 +1,197 @@
+// k-nucleotide port of the portable C version in ../c/knucleotide.c.
+use io = cinclude("stdio.h");
+use sio = include(std/io.craft);
+use vec = include(std/vec.craft);
+
+struct Entry { code: i32, count: i32 }
+
+
+fn main() -> c_int {
+    var inp: sio.Stdin = sio.stdin();
+    var input: vec.Vec(u8) = vec.Vec.new();
+    match sio.read_to_end(^inp, ^input) {
+        Ok(_) => { }
+        Err(_) => { return 1; }
+    }
+
+    var lut: [256]i32;
+    var zi: i32 = 0;
+    while zi < 256 {
+        lut[zi as usize] = -1;
+        zi = zi + 1;
+    }
+    lut[65] = 0; lut[97] = 0;
+    lut[67] = 1; lut[99] = 1;
+    lut[71] = 2; lut[103] = 2;
+    lut[84] = 3; lut[116] = 3;
+
+    var seq: vec.Vec(u8) = vec.Vec.new();
+    var in_three: bool = false;
+    var at_line_start: bool = true;
+    var in_header: bool = false;
+    var hdr_pos: usize = 0;
+    var hdr_ok: bool = false;
+    for b in input {
+        if at_line_start {
+            at_line_start = false;
+            if b == 62 { // '>'
+                in_header = true;
+                hdr_pos = 1;
+                hdr_ok = true;
+                continue;
+            }
+            in_header = false;
+        }
+        if in_header {
+            if b == 10 {
+                in_three = hdr_ok && hdr_pos >= 6;
+                in_header = false;
+                at_line_start = true;
+                continue;
+            }
+            if hdr_ok {
+                if hdr_pos < 6 {
+                    var want: u8 = 0;
+                    if hdr_pos == 1 { want = 84; }
+                    else if hdr_pos == 2 { want = 72; }
+                    else if hdr_pos == 3 { want = 82; }
+                    else if hdr_pos == 4 { want = 69; }
+                    else if hdr_pos == 5 { want = 69; }
+                    if b != want { hdr_ok = false; }
+                    hdr_pos = hdr_pos + 1;
+                } else if hdr_pos == 6 {
+                    if b != 32 && b != 13 { hdr_ok = false; }
+                    hdr_pos = hdr_pos + 1;
+                }
+            }
+            continue;
+        }
+        if b == 10 {
+            at_line_start = true;
+            continue;
+        }
+        if in_three {
+            var c: u8 = b;
+            if c == 13 || c == 32 || c == 9 { continue; }
+            if c >= 97 && c <= 122 { c = c - 32; }
+            seq.push(c);
+        }
+    }
+
+    const bases: str = "ACGT";
+    var k: i32 = 1;
+    while k <= 2 {
+        const nkeys: i32 = 1 << (2 * k);
+        var counts: [16]i32;
+        var z: i32 = 0;
+        while z < 16 {
+            counts[z as usize] = 0;
+            z = z + 1;
+        }
+        var total: i64 = 0;
+        var i: usize = 0;
+        if k == 1 {
+            while i < seq.len() {
+                const b: i32 = lut[seq[i] as usize];
+                if b >= 0 {
+                    counts[b as usize] = counts[b as usize] + 1;
+                    total = total + 1;
+                }
+                i = i + 1;
+            }
+        } else {
+            while i + 1 < seq.len() {
+                const b0: i32 = lut[seq[i] as usize];
+                const b1: i32 = lut[seq[i + 1] as usize];
+                if b0 >= 0 && b1 >= 0 {
+                    const code: usize = ((b0 as usize) << 2) | (b1 as usize);
+                    counts[code] = counts[code] + 1;
+                    total = total + 1;
+                }
+                i = i + 1;
+            }
+        }
+
+        var entries: [16]Entry;
+        var ne: i32 = 0;
+        var code_i: i32 = 0;
+        while code_i < nkeys {
+            if counts[code_i as usize] > 0 {
+                entries[ne as usize] = Entry { code: code_i, count: counts[code_i as usize] };
+                ne = ne + 1;
+            }
+            code_i = code_i + 1;
+        }
+
+        var a: i32 = 1;
+        while a < ne {
+            const key: Entry = entries[a as usize];
+            var b: i32 = a - 1;
+            while b >= 0 {
+                const prev: Entry = entries[b as usize];
+                if prev.count < key.count || (prev.count == key.count && prev.code > key.code) {
+                    entries[(b + 1) as usize] = prev;
+                    b = b - 1;
+                } else {
+                    break;
+                }
+            }
+            entries[(b + 1) as usize] = key;
+            a = a + 1;
+        }
+
+        var e: i32 = 0;
+        while e < ne {
+            var shift: i32 = (k - 1) * 2;
+            while shift >= 0 {
+                const bc: usize = ((entries[e as usize].code >> shift) & 3) as usize;
+                const _ = io.putchar(bases[bc] as c_int);
+                shift = shift - 2;
+            }
+            const pct: f64 = (entries[e as usize].count as f64) * 100.0 / (total as f64);
+            unsafe { io.printf(" %.3f\n", pct); }
+            e = e + 1;
+        }
+        const _ = io.putchar(10);
+        k = k + 1;
+    }
+
+    var q3: i64 = 0;
+    var q4: i64 = 0;
+    var q6: i64 = 0;
+    var q12: i64 = 0;
+    var q18: i64 = 0;
+    var qi: usize = 0;
+    while qi + 2 < seq.len() {
+        if seq[qi] == 71 && seq[qi + 1] == 71 && seq[qi + 2] == 84 {
+            q3 = q3 + 1;
+            if qi + 3 < seq.len() && seq[qi + 3] == 65 {
+                q4 = q4 + 1;
+                if qi + 5 < seq.len() && seq[qi + 4] == 84 && seq[qi + 5] == 84 {
+                    q6 = q6 + 1;
+                    if qi + 11 < seq.len() &&
+                       seq[qi + 6] == 84 && seq[qi + 7] == 84 &&
+                       seq[qi + 8] == 65 && seq[qi + 9] == 65 &&
+                       seq[qi + 10] == 84 && seq[qi + 11] == 84 {
+                        q12 = q12 + 1;
+                        if qi + 17 < seq.len() &&
+                           seq[qi + 12] == 84 && seq[qi + 13] == 65 &&
+                           seq[qi + 14] == 84 && seq[qi + 15] == 65 &&
+                           seq[qi + 16] == 71 && seq[qi + 17] == 84 {
+                            q18 = q18 + 1;
+                        }
+                    }
+                }
+            }
+        }
+        qi = qi + 1;
+    }
+    unsafe {
+        io.printf("%ld\tGGT\n", q3);
+        io.printf("%ld\tGGTA\n", q4);
+        io.printf("%ld\tGGTATT\n", q6);
+        io.printf("%ld\tGGTATTTTAATT\n", q12);
+        io.printf("%ld\tGGTATTTTAATTTATAGT\n", q18);
+    }
+    return 0;
+}
