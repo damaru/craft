@@ -2,7 +2,7 @@
    compiler/docs/sir.md "Builder rules").
 
    HIR keeps the built-in `for x in e` forms as HS_FOR with the AST node
-   NK_FOR_IN; the iterable stays in st->e and the binder in st->def.  The
+   NK_FOR_IN; the iterable stays in st->e and the binder in st->def. The
    built-in forms are the ranges `lo..hi`/`lo..=hi` and iteration over an
    array, slice, slice_mut or str (directly, or through a `ref`/`mut` borrow).
    Iteration over a user Iterator/IntoIter type is not a built-in form and is
@@ -10,8 +10,8 @@
    checker resolves without a satisfaction (sugar_for.c).
 
    Both forms lower to a header test with a SW_FOR_ITER switch, a body block,
-   a continue/increment block and an exit block.  The loop header is marked
-   BF_LOOP_HEADER.  The binder belongs to the loop scope, so a break leaves
+   a continue/increment block and an exit block. The loop header is marked
+   BF_LOOP_HEADER. The binder belongs to the loop scope, so a break leaves
    only the body scopes and reaches the exit block, where the common loop
    scope cleanup (storage dead and any iterable-bound temporaries) runs. */
 
@@ -30,7 +30,7 @@
 #include "syntax/ast.h"
 
 /* Primitive types the builder introduces for an index, a length and a
-   boolean condition.  The body's TyView is an adapter over the same TyCtx;
+   boolean condition. The body's TyView is an adapter over the same TyCtx;
    the types are used opaquely as SirTy from here on. */
 static const Type *for_prim(Bld *b, PrimKind p) {
     if (!b || !b->cx || !b->cx->tc)
@@ -68,8 +68,8 @@ static SirOperand for_const_operand(const struct CtVal *v, SirTy ty) {
 }
 
 /* A positive small integer constant for the hidden increment or initial
-   index.  The value is 0 or 1, so it fits every integer kind; the sign and
-   C99 minimum width describe the SIR constant to the dumps and M6. */
+   index. The value is 0 or 1, so it fits every integer kind; the sign and
+   C99 minimum width describe the SIR constant to the dumps and lower. */
 static const struct CtVal *for_int_const(Bld *b, uint64_t value, SirTy ty) {
     struct CtVal *v = arena_alloc(b->a, sizeof *v);
     int bits = 64;
@@ -142,8 +142,8 @@ static void for_emit_len(Bld *b, SirLocal dst, SirTy len_ty, SirPlace base,
     for_emit_assign_place(b, for_local_place(b, dst), &rv, at);
 }
 
-/* Emit a bool test `cond` terminator.  The true edge is the single case 1;
-   `otherwise` is the false edge.  A for-in test is synthesized, so the
+/* Emit a bool test `cond` terminator. The true edge is the single case 1;
+   `otherwise` is the false edge. A for-in test is synthesized, so the
    iterable expression names the tested source and the loop node names the
    loop for condition provenance. */
 static void for_emit_test(Bld *b, SirLocal cond, SirTy bool_ty, SirBlock taken,
@@ -251,7 +251,7 @@ static void for_range(Bld *b, const HirStmt *s) {
     bld_block(b, s->then, NULL);
     bld_goto(b, cont);
 
-    /* Continue / step.  Exclusive ranges increment and retest.  An inclusive
+    /* Continue / step. Exclusive ranges increment and retest. An inclusive
        range checks equality with hi first so the increment never runs at the
        maximum value of the integer type. */
     bld_set_cur(b, cont);
@@ -506,7 +506,7 @@ static uint32_t for_some_variant(const Type *opt_ty) {
 }
 
 /* Match a generic bound function's type pattern against a concrete argument
-   type, binding its TY_PARAM indices into TARGS.  Lifetimes are ignored and
+   type, binding its TY_PARAM indices into TARGS. Lifetimes are ignored and
    every type parameter must be bound. */
 static bool for_match_ty(const Type *pat, const Type *ty,
                          const Type **targs, uint32_t nt) {

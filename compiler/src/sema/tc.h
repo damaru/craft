@@ -27,8 +27,8 @@ typedef const Type *(*CheckStmtFn)(struct Tc *tc, HirStmt *st, const Expect *ex)
 typedef const Type *(*LetPatFn)(struct Tc *tc, HirStmt *st, const Expect *ex);
 
 /* Row kinds of the cross-stage dispatch tables: the expression and statement
-   kinds, plus the named slots below them.  Slots are ordinary rows so M3c and
-   M3d fill them from tc_rows_c[]/tc_rows_d[] without a weak symbol. */
+   kinds, plus the named slots below them. Slots are ordinary rows so typeck and
+   typeck fill them from tc_rows_c[]/tc_rows_d[] without a weak symbol. */
 enum {
     TC_SLOT_LET_PAT = 0x10000,       /* C08: destructuring const/var */
     TC_SLOT_DEREF_ADJUST = 0x10001   /* D03: deref through Deref/DerefMut */
@@ -46,19 +46,19 @@ typedef struct TcRow {
     } fn;
 } TcRow;
 
-/* Terminated by a row with fn.expr == NULL.  stub_c.c / stub_d.c define these
-   empty; M3c's reg_c.c and M3d's reg_d.c replace them. */
+/* Terminated by a row with fn.expr == NULL. stub_c.c / stub_d.c define these
+   empty; the type checker's reg_c.c and the type checker's reg_d.c replace them. */
 extern const TcRow tc_rows_c[];
 extern const TcRow tc_rows_d[];
 
-/* A local scope of a body.  Definitions are DK_LOCAL/DK_PARAM HirDefs whose
+/* A local scope of a body. Definitions are DK_LOCAL/DK_PARAM HirDefs whose
    `ty` field holds the type; the vector is arena-independent. */
 typedef struct TcScope {
     struct TcScope *parent;
     VEC(HirDef *) locals;
 } TcScope;
 
-/* The typer context of one unit.  TyCtx is the type arena; Infer is current
+/* The typer context of one unit. TyCtx is the type arena; Infer is current
    for one body and NULL between bodies. */
 struct Tc {
     Sema *sema;
@@ -78,7 +78,7 @@ struct Tc {
     HirUnit *unit;
     HirDef *fn;
     const Expect *expect;
-    void *genv;                       /* M4's generic environment, see typer.h */
+    void *genv;                       /* the generics stage's generic environment, see typer.h */
     int errors;
     bool no_effect;                   /* typeof operand: record no use, loan or temporary */
     bool in_unsafe;
@@ -91,19 +91,19 @@ struct Tc {
     bool defer_agg_draining;
 };
 
-/* Lifecycle.  Names and Diags live in Sema; they are passed in so this header
+/* Lifecycle. Names and Diags live in Sema; they are passed in so this header
    does not depend on the Sema definition. */
 Tc *tc_new(Sema *sema, TyCtx *tctx, Interner *names, Diags *diags);
 void tc_free(Tc *tc);
 
 /* The Tc that belongs to one Sema context, created on first use and cached in
-   the Sema.  Both the SemaHooks.item_type hook (B09 item_ty.c, which defines
+   the Sema. Both the SemaHooks.item_type hook (item_ty.c, which defines
    this) and the body checker must go through it, so a declaration's type and
    its body's types are solved by the same Infer. */
 struct Tc *tc_for_sema(Sema *sema);
 void tc_release_sema(Sema *sema);
 
-/* Process-wide registries (typer.h owns the setters).  Each lookup returns
+/* Process-wide registries (typer.h owns the setters). Each lookup returns
    NULL when no checker is registered for that kind. */
 ExtCheck tc_ext_find(uint32_t kind);
 ExtCheck tc_other_find(uint32_t ast_kind);
@@ -128,65 +128,64 @@ void tc_warn(Tc *tc, Pos at, unsigned code, const char *fmt, ...);
 bool tc_require_zeroable(Tc *tc, const Type *t, Pos at, const char *what);
 bool tc_require_plain(Tc *tc, const Type *t, Pos at, const char *what);
 
-/* Route an operand whose type is TY_PARAM, or a borrow of one, to M4's
-   TcGenHooks.param_use.  Returns NULL when no routing applies. */
+/* Route an operand whose type is TY_PARAM, or a borrow of one, to the generics stage's
+   TcGenHooks.param_use. Returns NULL when no routing applies. */
 const Type *tc_param_route(Tc *tc, HirExpr *e, ParamUse use, const Type *recv);
 
-/* Q149: an expression that never returns (a diverging call).  A value context
+/* Q149: an expression that never returns (a diverging call). A value context
    accepts it instead of unifying with `want`, because it has no result. */
 bool tc_expr_diverges(const Tc *tc, const HirExpr *e);
 
 /* Coercion site: unify with `want` and wrap in HK_COERCE when the closed
-   CO_* list allows a conversion.  Returns the resulting type. */
+   CO_* list allows a conversion. Returns the resulting type. */
 const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want);
 
-/* Index of a type/const/lifetime parameter among the parameters of its owner
-   (B05); shared by ty_elab.c and ty_ctor.c. */
+/* Index of a type/const/lifetime parameter among the parameters of its owner; shared by ty_elab.c and ty_ctor.c. */
 uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want);
 
-/* A length or const argument as a ConstTerm (B05); NULL when it is not one. */
+/* A length or const argument as a ConstTerm; NULL when it is not one. */
 const ConstTerm *ty_const_arg(Tc *tc, const HirTy *ht);
 /* Q205: type a const-argument expression (in the expected const type when
    given, else with no expectation) and return its const term, recording it
-   on the expression for lowering.  NULL when it is not a constant. */
+   on the expression for lowering. NULL when it is not a constant. */
 const ConstTerm *tc_const_term(Tc *tc, HirExpr *e, const Type *want);
-/* typeof(e) (Q199).  Resolves ht in place and returns the elaborated type. */
+/* typeof(e) (Q199). Resolves ht in place and returns the elaborated type. */
 typedef enum TypeofCx { TYOF_LOCAL, TYOF_PUB, TYOF_FIELD } TypeofCx;
 const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx);
 
-/* Builtin type constructors (B06 ty_ctor.c): the named DK_CTOR forms
+/* Builtin type constructors (ty_ctor.c): the named DK_CTOR forms
    (vec/mask/dyn_*) and the prefix and borrow sugar forms (&T, ^T, const T,
-   own T, ptr T, gc T, ref T, mut T).  Returns NULL when ht is not a
+   own T, ptr T, gc T, ref T, mut T). Returns NULL when ht is not a
    constructor. */
 const Type *ty_ctor(Tc *tc, HirTy *ht, TypeofCx cx);
 /* Whole-type E315/E319 scan run by ty_elab at the outermost level: a bare
    const(T) is only visible once its enclosing type is complete. */
 const Type *ty_ctor_check(Tc *tc, const Type *t, Pos at);
 
-/* One written HirTy to a Type (B05 ty_elab.c).  Caches the result in ht->ty;
+/* One written HirTy to a Type (ty_elab.c). Caches the result in ht->ty;
    an HT_HOLE gets a scheme variable (D6), marked scheme so infer_finish leaves
-   it for M4.  cx selects the typeof() context (TYOF_PUB for a signature that
+   it for generics. cx selects the typeof context (TYOF_PUB for a signature that
    must not carry a lifetime-bearing type). */
 const Type *ty_elab(Tc *tc, HirTy *ht, TypeofCx cx);
 
-/* Function, method and foreign signatures (B07 sig.c).  sema_sig_of caches the
-   TY_FN in fn->ty and types every parameter; sig_demand routes through M2's
-   demand(fn, NEED_SIG) first.  sig_callee additionally types an inferred
+/* Function, method and foreign signatures (sig.c). sema_sig_of caches the
+   TY_FN in fn->ty and types every parameter; sig_demand routes through the resolver's
+   demand(fn, NEED_SIG) first. sig_callee additionally types an inferred
    callee body before its first caller uses the signature (D6 order rule).
    sig_finish runs after infer_finish: E305 on an omitted or standalone-hole
    type solved to a non-plain type, and F2_NEEDS_GENERALISE when a scheme
-   variable is still free.  All are idempotent. */
+   variable is still free. All are idempotent. */
 const Type *sema_sig_of(Tc *tc, HirDef *fn);
 const Type *sig_demand(Tc *tc, HirDef *fn, Pos at);
 const Type *sig_callee(Tc *tc, HirDef *fn, Pos at);
 void sig_finish(Tc *tc, HirDef *fn);
 
-/* Enum representation (Q200, B44), lifetime use (Q205, B45). */
+/* Enum representation (Q200), lifetime use (Q205). */
 void enum_check_decl(Tc *tc, HirItem *it);
 bool enum_disc_of(Tc *tc, const Type *enum_ty, uint32_t variant, uint64_t *out);
 void lifetime_use_check(Tc *tc, HirItem *it);
 
-/* Vector and mask operations (Q202, B46). */
+/* Vector and mask operations (Q202). */
 const Type *tc_vec_binop(Tc *tc, HirExpr *e, const Type *l, const Type *r);
 const Type *tc_vec_unop(Tc *tc, HirExpr *e, const Type *x);
 typedef struct VecMethod {
@@ -195,7 +194,7 @@ typedef struct VecMethod {
 } VecMethod;
 const VecMethod *vec_method_lookup(Sym name);
 
-/* Bodies and statements (M3b B22-B27). */
+/* Bodies and statements (typeck -). */
 const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex);
 const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex);
 const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex);
@@ -207,7 +206,7 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex);
 const Type *check_break(Tc *tc, HirStmt *st, const Expect *ex);
 const Type *check_continue(Tc *tc, HirStmt *st, const Expect *ex);
 
-/* Expressions (M3b B11-B30). */
+/* Expressions (typeck -). */
 const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_lit(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex);
@@ -230,12 +229,12 @@ const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex);
 bool tc_is_type_expr(const HirExpr *e);
 const Type *tc_elab_type_expr(Tc *tc, HirExpr *e);
 
-/* ---- M3b code entry points (B09-B15) ---- */
+/* ---- typeck code entry points (-) ---- */
 
-/* B09 item_ty.c: item types, reached through M2's demand(def, NEED_TYPE); a
-   DK_TEST item is skipped unless HirUnit.test_mode.  tc_item_type has the
+/* item_ty.c: item types, reached through the resolver's demand(def, NEED_TYPE); a
+   DK_TEST item is skipped unless HirUnit.test_mode. tc_item_type has the
    SemaHooks.item_type signature and returns 0 on success; the per-kind
-   entries cache it->ty.  Signatures chosen here: the plan pins none. */
+   entries cache it->ty. Signatures chosen here: the plan pins none. */
 int tc_item_type(Sema *s, HirDef *it);
 const Type *tc_item_struct(Tc *tc, HirDef *it);
 const Type *tc_item_enum(Tc *tc, HirDef *it);
@@ -245,13 +244,13 @@ const Type *tc_item_const(Tc *tc, HirDef *it);
 const Type *tc_item_var(Tc *tc, HirDef *it);
 void tc_item_test(Tc *tc, HirDef *it);
 
-/* B10 hir_core.c: the hir_mk_* builders, hir_zonk and hir_verify_core are
+/* hir_core.c: the hir_mk_* builders, hir_zonk and hir_verify_core are
    declared in sema/hir_core.h; nothing new crosses this header. */
 
 /* A declaration with generic parameters: an aggregate/alias/enum gen list, or
    for a function/method any DK_TPARAM/DK_CPARAM/DK_LPARAM in as.fn.params
-   (M2 stores a function's own generic parameters there; only a method's head
-   parameters live in as.fn.gen.params).  Shared by item_ty.c and unit.c. */
+   (sema stores a function's own generic parameters there; only a method's head
+   parameters live in as.fn.gen.params). Shared by item_ty.c and unit.c. */
 static inline bool hir_def_is_generic(const HirDef *d) {
     uint32_t i;
 
@@ -280,17 +279,17 @@ static inline bool hir_def_is_generic(const HirDef *d) {
     }
 }
 
-/* B11 check_expr.c: check_expr is declared with the expression checkers above;
+/* check_expr.c: check_expr is declared with the expression checkers above;
    tc_register_ext, tc_register_other and tc_set_const_ctor stay in
    sema/typer.h. */
 
-/* B12 coerce.c: tc_coerce is declared above. */
+/* coerce.c: tc_coerce is declared above. */
 
-/* B13 lit.c: check_lit is declared above. */
+/* lit.c: check_lit is declared above. */
 
-/* B14 prelude_wk.c: fills *wk from M2's wk_get; a missing prelude name is an
-   internal error naming it.  Signature chosen here: the plan pins none. */
+/* prelude_wk.c: fills *wk from the resolver's wk_get; a missing prelude name is an
+   internal error naming it. Signature chosen here: the plan pins none. */
 void prelude_wk_fill(Sema *s, WellKnown *wk);
 
-/* B15 ops_un.c: check_unary is declared above. */
+/* ops_un.c: check_unary is declared above. */
 #endif

@@ -1,36 +1,36 @@
-/* The C-to-Craft type mapping of cinclude (cdecl.h, M2f f08).
+/* The C-to-type mapping of cinclude (cdecl.h, sema f08).
 
    The mapping is the table of spec/language.md §13.2 and §13.3:
 
-     i8 ... u64          C int8_t ... uint64_t (from <stdint.h>)
-     c_char ... c_ssize  exactly the C type the c_* type names
-     usize, isize        C size_t, ptrdiff_t
-     bool, void          C _Bool, void (void only as a pointee)
+     i8... u64 C int8_t... uint64_t (from <stdint.h>)
+     c_char... c_ssize exactly the C type the c_* type names
+     usize, isize C size_t, ptrdiff_t
+     bool, void C _Bool, void (void only as a pointee)
      ptr(T), ptr const T a C `T *`, `const T *`
-     [N]T                a C `T a[N]` with N >= 1
+     [N]T a C `T a[N]` with N >= 1
 
-   A C typedef name is kept as its own Craft type (§13.3 Q74), except the
-   <stdint.h>/<stddef.h>/POSIX names, which have a Craft type of their own:
-   `size_t` is `usize`, `int32_t` is `i32`, `ssize_t` is `c_ssize`.  A tagged
+   A C typedef name is kept as its own type (§13.3 Q74), except the
+   <stdint.h>/<stddef.h>/POSIX names, which have a type of their own:
+   `size_t` is `usize`, `int32_t` is `i32`, `ssize_t` is `c_ssize`. A tagged
    type becomes `struct_X`, `union_X` or `enum_X`; the declaration that name
    denotes is supplied by the caller (cdecl_ice.c's sibling, cmap_decls.c),
    which is why this file takes a CMapEnv instead of creating declarations
    itself: it maps types, it does not declare them.
 
-   A C type that has no Craft type at all is refused with a reason rather than
-   approximated.  Two kinds of refusal:
+   A C type that has no type at all is refused with a reason rather than
+   approximated. Two kinds of refusal:
 
-     CMAP_OPAQUE          the type may be used behind `ptr`/`ptr const` and
+     CMAP_OPAQUE the type may be used behind `ptr`/`ptr const` and
                           nowhere else (Q74): an incomplete aggregate, a
                           bit-field aggregate, a flexible array member, an
                           aggregate with an unmappable member.
-     CMAP_UNTRANSLATABLE  nothing in the language stands for it: `long
+     CMAP_UNTRANSLATABLE nothing in the language stands for it: `long
                           double`, `__int128`, a vector type (Q202), a C
                           function pointer, a flexible array member on its own.
 
    `vec` is set when the C type or a member of it is a vector type, because
    Q202 says a cinclude'd struct with a vector member is E402 in the caller —
-   a different outcome from "opaque".  This file reports the distinction; the
+   a different outcome from "opaque". This file reports the distinction; the
    caller decides. */
 
 #include "cdecl.h"
@@ -55,8 +55,8 @@ static const PrimName prim_names[] = {
 
 typedef struct StdName { const char *c; const char *sc; } StdName;
 
-/* The <stdint.h>, <stddef.h> and POSIX names that have a Craft type of their
-   own.  `intptr_t` and `uintptr_t` are absent on purpose: they are not
+/* The <stdint.h>, <stddef.h> and POSIX names that have a type of their
+   own. `intptr_t` and `uintptr_t` are absent on purpose: they are not
    `isize`/`usize` (those two are exactly ptrdiff_t and size_t, Q69), so this
    reader has no type for them and says so rather than picking one. */
 static const StdName std_names[] = {
@@ -98,7 +98,7 @@ HirDef *cmap_prim(Sema *s, CTyKind k) {
     return prelude_prim(s, intern(s->in, n, strlen(n)));
 }
 
-/* A HirTy naming a prelude primitive by its Craft name. */
+/* A HirTy naming a prelude primitive by its name. */
 static HirTy *prim_ty(Sema *s, const char *name) {
     HirTy *t;
     HirDef *d;
@@ -128,7 +128,7 @@ static CMapRes opaque(const char *why) { return res(CMAP_OPAQUE, NULL, why); }
 
 /* `ptr(T)` as §13.3's table writes it: an HT_NAME whose def is the builtin
    `ptr` type constructor (ty_ctor.c CT_PTR) and whose arguments are the
-   pointee.  `ptr` is not a prelude HirDef -- it is a builtin constructor, not
+   pointee. `ptr` is not a prelude HirDef -- it is a builtin constructor, not
    a primitive -- so prelude_prim(s, "ptr") is always NULL and it is made
    here. */
 static HirTy *ptr_ty(Sema *s, HirTy *inner) {
@@ -163,10 +163,10 @@ static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapE
 
 /* A typedef's mapping: the <stdint.h> name first (Q69, §13.2), then a
    declaration the caller made for the typedef (§13.3 Q74 keeps the name).
-   An aliased type that has no Craft type at all (Q202, or a type that did
+   An aliased type that has no type at all (Q202, or a type that did
    not parse) keeps its refusal before any name is handed out: a typedef
    cannot make an untranslatable type translatable, and a caller supplying a
-   declaration for the name must not hide that.  Without a declaration the
+   declaration for the name must not hide that. Without a declaration the
    name is opaque. */
 static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env,
                            int depth) {
@@ -192,7 +192,7 @@ static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEn
     }
     /* No declaration from the caller: cdecl.h's CMapEnv says the mapping
        reports CMAP_OPAQUE, because Q74 keeps the C typedef name as its own
-       Craft name and there is nothing to name yet. */
+       name and there is nothing to name yet. */
     return opaque("no declaration was made for this C typedef");
 }
 
@@ -230,7 +230,7 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     case CTY_PTR: {
         CType *fn_target = t->of ? ctype_resolve(t->of) : NULL;
 
-        /* A C pointer to a function is Craft's function-pointer type
+        /* A C pointer to a function is the language's function-pointer type
            `(params) -> result` (§4.6, §13.3), not `ptr(fn)`. */
         if (fn_target && fn_target->kind == CTY_FUNC)
             return map_fn_type(s, cfg, fn_target, env, depth);
@@ -243,7 +243,7 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
             return inner;                     /* `long double *` is not a pointer */
         if (inner.kind == CMAP_OPAQUE) {
             /* A pointer to an opaque type: `ptr(T)` where T is the tag's or
-               typedef's declaration.  Without one there is nothing to point
+               typedef's declaration. Without one there is nothing to point
                at, so the pointer stays opaque rather than becoming a
                CMAP_TYPE with no type. */
             CMapRes o = opaque(inner.why);
@@ -341,7 +341,7 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
         r.ty->def = d;
         /* A complete aggregate is transparent only when every member maps.
            The caller knows the members (it made the declaration); the check
-           that needs them is cmap_decls.c's.  What this file can say is
+           that needs them is cmap_decls.c's. What this file can say is
            whether the members size at all. */
         if (cfg && !ctype_layout(cfg, t, &(CLayout){ 0, 0 }, &why)) {
             CMapRes o = opaque(why);
@@ -357,9 +357,9 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     return unmappable("a C type this reader does not model");
 }
 
-/* A C function type or pointer to one becomes the Craft function-pointer type
-   `(params) -> result` (§4.6, §13.3).  A C function with no prototype or a
-   variadic one has no Craft function type yet (Craft function types take
+/* A C function type or pointer to one becomes the function-pointer type
+   `(params) -> result` (§4.6, §13.3). A C function with no prototype or a
+   variadic one has no function type yet (function types take
    fixed parameters only), so the translation refuses it rather than
    approximating the signature. */
 static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapEnv *env,

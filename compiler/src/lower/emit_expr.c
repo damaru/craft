@@ -114,7 +114,7 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
 
     /* Distinct defs can share a spelling only across scopes; a shadowing C
        name is harmless, but a parameter and local of the same spelling are
-       already kept apart by p_/l_.  Dedupe a genuine clash by suffix. */
+       already kept apart by p_/l_. Dedupe a genuine clash by suffix. */
     for (i = 0; i < cx->nnames; i++) {
         if (strcmp(cx->nname[i], nm) == 0) {
             unsigned n = 2;
@@ -162,13 +162,13 @@ const char *emit_name(EmitCx *cx, const HirDef *d) {
     return nm;
 }
 
-/* ISS-179: an array-typed function result or parameter is spelled with a box
-   struct, `typedef struct { T d[N]; } sc_arrw_arrN_T;`.  A C function cannot
+/* an array-typed function result or parameter is spelled with a box
+   struct, `typedef struct { T d[N]; } sc_arrw_arrN_T;`. A C function cannot
    return an array (`int32_t [16] f(void)` is a syntax error) and an array
    parameter decays to a pointer, so the box gives the array a C type that can
-   be assigned, passed and returned by value.  Its only member is the array
+   be assigned, passed and returned by value. Its only member is the array
    itself, so its size, alignment and element offsets are exactly the array's:
-   the layout model is untouched.  Raw C arrays stay the representation of
+   the layout model is untouched. Raw C arrays stay the representation of
    every array local, field, element and global, so only the boundary of a
    function converts, and only when a signature names the array type. */
 static const char *box_suffix(Cw *w, const Type *t) {
@@ -223,7 +223,7 @@ static const char *box_suffix(Cw *w, const Type *t) {
     }
 }
 
-/* The box typedef for an array type, emitted on first use.  Returns the
+/* The box typedef for an array type, emitted on first use. Returns the
    typedef name, or NULL when the array's C declaration cannot be spelled. */
 const char *emit_array_box(EmitCx *cx, const Type *t) {
     Cw *w;
@@ -244,7 +244,7 @@ const char *emit_array_box(EmitCx *cx, const Type *t) {
 }
 
 /* The two byte-copy helpers of a box, each emitted only where a use asks for
-   it.  They are emitted separately because clang's -Wunused-function warns
+   it. They are emitted separately because clang's -Wunused-function warns
    about a static inline that is never called, and the translated-test runner
    turns warnings into errors: a prototype that only boxes a parameter needs
    neither helper, a result needs only `wrap`, an assignment only `store`.
@@ -307,7 +307,7 @@ const char *emit_array_wrap(EmitCx *cx, const Type *t, const char *arr) {
     return s_fmt(cx->w, "%s(%s)", fn, arr);
 }
 
-/* ISS-179: an array-typed parameter is a box struct value, so naming the
+/* an array-typed parameter is a box struct value, so naming the
    parameter in an expression names its array member -- the raw C array the
    rest of the emitter indexes, borrows and passes. */
 static const char *var_text(EmitCx *cx, const HirDef *d) {
@@ -364,27 +364,27 @@ static bool is_float_ty(const Type *t) {
 static const char *ex(EmitCx *cx, const HirExpr *e);
 static const char *expr_kind_name(int kind);
 
-/* emit_variant.c: Q127 / ISS-207 lowers the implicit `E.from_int(n)`. */
+/* emit_variant.c: Q127 lowers the implicit `E.from_int(n)`. */
 const char *ex_from_int(EmitCx *cx, const HirExpr *e);
 
-/* ISS-205(2)/ISS-211(2): Q179 / language.md §3.2 and §6.4 make a folded
+/* Q179 / language.md §3.2 and §6.4 make a folded
    prelude intrinsic a compile-time constant expression: the interpreter
    folds its value (ct/interp_expr.c's HX_CALL case) and the value, not the
-   call, is what the CT stage holds.  Two call shapes fold there:
+   call, is what the CT stage holds. Two call shapes fold there:
 
-   - the member-call shape `T.min_value()` / `T.max_value()` of an integer
+   - the member-call shape `T.min_value` / `T.max_value` of an integer
      type, recognised by name as before;
    - a plain call of an intrinsic declaration in a compiler-provided unit,
      looked up in the interpreter's own registry (ct_intrinsic_for) by the
-     callee's unit and declared name.  That registry is the builtin table:
+     callee's unit and declared name. That registry is the builtin table:
      prelude `eval`/`error`/`file`/`line`, std/target's five target queries
-     and std/meta's `comptime fn` queries.  Of those, the ones that fold to a value
-     with a C constant spelling and are emitted here are `line()` (CV_INT at
-     the call's source line) and `file()` (CV_STR at the call's source path),
+     and std/meta's `comptime fn` queries. Of those, the ones that fold to a value
+     with a C constant spelling and are emitted here are `line` (CV_INT at
+     the call's source line) and `file` (CV_STR at the call's source path),
      plus std/target's intrinsic constants (folded as const definitions);
-     `error()` traps and does not fold, and `eval()` returns a token, so
+     `error` traps and does not fold, and `eval` returns a token, so
      neither produces a spellable constant (emit_const_scalar's switch leaves
-     them on the refused expression path).  A std/meta `comptime fn` query is
+     them on the refused expression path). A std/meta `comptime fn` query is
      expanded to a literal before lowering and never reaches here as a call.
 
    The callee must be a bodiless DK_FN in a provided unit, so an ordinary
@@ -419,13 +419,13 @@ static bool call_is_folded_intrinsic(const EmitCx *cx, const HirExpr *e) {
     return nm != NULL && ct_intrinsic_for(cd->unit, nm) != NULL;
 }
 
-/* ISS-193: a top-level `const` is a compile-time constant, and the CT stage
-   has already folded its initialiser.  Re-lowering the written expression as
+/* a top-level `const` is a compile-time constant, and the CT stage
+   has already folded its initialiser. Re-lowering the written expression as
    run-time code can produce a call to a checked-arithmetic helper (division,
    remainder, a shift, a narrowing cast all lower to a `sc_*` helper), and C99
    6.6p7 rejects a call in the initialiser of an object with static storage
-   duration.  For a scalar constant the folded value is already a C constant
-   expression, so it is written instead.  Kinds with no constant spelling
+   duration. For a scalar constant the folded value is already a C constant
+   expression, so it is written instead. Kinds with no constant spelling
    (aggregates, enum) keep the expression path below. */
 static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
     const HirExpr *const *v;
@@ -445,12 +445,12 @@ static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
     return false;
 }
 
-/* ISS-205(1)/ISS-211(1): the braced constant spelling of a `str` value.  The
+/* the braced constant spelling of a `str` value. The
    runtime's sc_str is `{ const char *ptr; size_t len; }` (runtime/craft_str.h,
    pinned to the TY_STR layout); the literal's bytes are a static array with a
    trailing NUL, so the braced form is a constant expression for every byte
    sequence, an embedded NUL included (`len` is explicit; nothing calls
-   strlen).  This is the form a static initialiser must use instead of the
+   strlen). This is the form a static initialiser must use instead of the
    `sc_str_from_c(...)` call, and the aggregate renderers (emit_struct_expr.c,
    emit_index_expr.c) ask emit_str_const_init for it at a field or element
    position. */
@@ -461,11 +461,11 @@ static const char *emit_str_braced(EmitCx *cx, const uint8_t *p, size_t n) {
     return s_fmt(w, "{ .ptr = %s, .len = %zu }", cstr_bytes(w, p, n), n);
 }
 
-/* ISS-211(1): a string literal standing where an aggregate initialiser wants
+/* a string literal standing where an aggregate initialiser wants
    a value (struct field, array/tuple element), rendered as the braced sc_str
-   constant when the enclosing aggregate is written as a brace list.  Anything
+   constant when the enclosing aggregate is written as a brace list. Anything
    that is not a literal (a runtime str expression) returns NULL so the caller
-   keeps the ordinary expression path.  Transparent coercions and the
+   keeps the ordinary expression path. Transparent coercions and the
    C-string-to-str coercion (`c"..."`) are looked through: their value is the
    literal's bytes too. */
 const char *emit_str_const_init(EmitCx *cx, const HirExpr *e) {
@@ -517,8 +517,8 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
     case CV_CHAR:
         return cint_lit(w, IK_CHAR, v->as.ch, false);
     case CV_STR:
-        /* ISS-205(1): a `str` const used to lower to `sc_str_from_c("hi")`,
-           a call, which C99 6.6p7 rejects in a static initialiser.  The
+        /* a `str` const used to lower to `sc_str_from_c("hi")`,
+           a call, which C99 6.6p7 rejects in a static initialiser. The
            braced constant form is the static-initialiser spelling. */
         return emit_str_braced(cx, (const uint8_t *)v->as.s.p, v->as.s.n);
     case CV_ENUM: {
@@ -554,18 +554,18 @@ const char *emit_const_scalar(EmitCx *cx, const HirDef *d) {
 }
 
 /* Public wrapper for the specialised emitters (emit_struct_expr.c,
-   emit_index_expr.c).  Keeping `ex` private means the dispatch stays in one
+   emit_index_expr.c). Keeping `ex` private means the dispatch stays in one
    translation unit while callers get the same rules. */
 const char *emit_text(EmitCx *cx, const HirExpr *e) {
     return ex(cx, e);
 }
 
-/* ISS-192(a): an operator whose operand failed used to return NULL, so the
+/* an operator whose operand failed used to return NULL, so the
    top-level emit_expr_sec reported the enclosing node (`unsupported construct
    HX_BINARY`) instead of the unsupported operand that is the actual cause.
    The first failure records the deepest failing node in cx->err; the
    top-level reporter only fills an empty message, so its own kind cannot
-   overwrite this one.  Exposed for emit_index_expr.c's sub_binary. */
+   overwrite this one. Exposed for emit_index_expr.c's sub_binary. */
 void emit_note_unsupported(EmitCx *cx, const HirExpr *e) {
     int kind;
     const char *name;
@@ -583,11 +583,11 @@ void emit_note_unsupported(EmitCx *cx, const HirExpr *e) {
                  "E600-slice: unsupported construct (node kind %d)", kind);
 }
 
-/* ISS-192(b): sizeof/alignof lower to the constant the layout model already
+/* sizeof/alignof lower to the constant the layout model already
    produced for the type (the same model cdecl_types.c and ct/hir_layout.c's
-   szof consult).  The model is the one the type checker used (the target's
+   szof consult). The model is the one the type checker used (the target's
    configuration), falling back to the host model when a writer carries none
-   -- the same fallback cint.c and chelp_arith.c take.  A type whose layout
+   -- the same fallback cint.c and chelp_arith.c take. A type whose layout
    the model cannot decide was already reported by the checker, so no number
    is invented here. */
 static const LayoutModel *sizeof_model(const EmitCx *cx, LayoutModel *hostm) {
@@ -696,14 +696,14 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_MUL: {
         char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
 
-        /* ISS-185: pointer arithmetic is part of the language inside
+        /* pointer arithmetic is part of the language inside
            `unsafe` (language.md §7.3), and the checker gives `p + i` / `p - i`
            on a `ptr(T)` the pointer type back (§7.1: the result has the same
-           type as its operand).  There was no arm here, so every such
-           expression fell to E600-slice HX_BINARY.  C99 6.5.6p8 defines
+           type as its operand). There was no arm here, so every such
+           expression fell to E600-slice HX_BINARY. C99 6.5.6p8 defines
            `ptr + integer` and `ptr - integer` scaled by sizeof(*ptr), which is
            exactly the required pointer arithmetic, so the bare C operator is
-           the lowering.  A pointer pair (`p - q`) never reaches the emitter:
+           the lowering. A pointer pair (`p - q`) never reaches the emitter:
            ops_bin.c rejects it with E300, and §7.3 gives the result the
            operand's pointer type, so only ptr +- integer is in the language. */
         if (lv_ty_kind(ot) == TY_PTR &&
@@ -750,7 +750,7 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
 
         /* LE-H10: a `str` is a struct, so a C `==` is a struct comparison
            (rejected by C99) rather than the byte comparison the language
-           defines; sc_str_eq is that comparison.  `!=` is its negation. */
+           defines; sc_str_eq is that comparison. `!=` is its negation. */
         if (lv_ty_kind(lv_expr_type(a)) == TY_STR) {
             cw_include(w, "craft_str.h", false);
             return s_fmt(w, "%ssc_str_eq(%s, %s)", ne ? "!" : "", l, r);
@@ -782,7 +782,7 @@ static const char *ex_cast(EmitCx *cx, const HirExpr *e) {
     tk = ik_of(to);
     /* LE-C4: a float source into an integer target is C99 6.3.1.4p1
        undefined when the truncated value is out of range or the value is
-       NaN, and language.md §4.8 requires a trap there.  chelp_f2i tests the
+       NaN, and language.md §4.8 requires a trap there. chelp_f2i tests the
        value first; a raw `((T)(x))` never did, because the integer-to-integer
        helper below only guards the non-float cases. */
     if (from == IK_COUNT && tk != IK_COUNT && is_float_ty(from_ty)) {
@@ -825,7 +825,7 @@ static bool is_c_char_ptr_ty(const Type *t) {
     return lv_ty_kind(t) == TY_PRIM && lv_ty_prim(t) == P_C_CHAR;
 }
 
-/* n24: a literal whose bytes are not all printable ASCII may contain a NUL,
+/* a literal whose bytes are not all printable ASCII may contain a NUL,
    which `sc_str_from_c`/strlen would truncate; such a literal becomes a
    file-scope byte array plus an explicit length instead. */
 static bool str_plain(const uint8_t *p, size_t n) {
@@ -837,7 +837,7 @@ static bool str_plain(const uint8_t *p, size_t n) {
     return true;
 }
 
-/* B4: the base hash is 64-bit FNV; the low `lit_hash_bits` are kept.  A test
+/* the base hash is 64-bit FNV; the low `lit_hash_bits` are kept. A test
    lowers the width to force a collision; production keeps all 64. */
 static unsigned lit_hash_bits = 64;
 
@@ -859,7 +859,7 @@ static uint64_t str_hash(const uint8_t *p, size_t n) {
     return h;
 }
 
-/* One emitted sc_slit_* name and the bytes it stands for.  Keeping the bytes
+/* One emitted sc_slit_* name and the bytes it stands for. Keeping the bytes
    lets emit_str_lit tell a genuine repeat (same bytes -> reuse the name) from
    a hash collision (different bytes, same base name -> add a suffix). */
 typedef struct ScLitRec {
@@ -912,7 +912,7 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
             break;                       /* the name is free */
         if (recs[i].n == n && memcmp(recs[i].p, p, n) == 0)
             return s_fmt(w, "sc_str_lit(%s, %zu)", name, n);   /* repeat */
-        suffix = suffix == 0 ? 2 : suffix + 1;   /* hash collision: _2, _3, ... */
+        suffix = suffix == 0 ? 2 : suffix + 1;   /* hash collision: _2, _3,... */
     }
     {
         ScLitRec *r = lit_slot(cx);
@@ -933,14 +933,14 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
     return s_fmt(w, "sc_str_lit(%s, %zu)", name, n);
 }
 
-/* ISS-191: `trap(msg)` and `unreachable()` are prelude declarations with no
+/* `trap(msg)` and `unreachable` are prelude declarations with no
    body (§13.1), so they have no C definition and no C symbol of their own:
    the mangled name `sc_F4trap` that emit_name builds named a function nobody
    defines, and every program whose tail or statement was a trap -- legal
-   since ISS-175, because §8.2 lets a diverging call end a value path --
+   since because §8.2 lets a diverging call end a value path --
    checked clean and then failed to compile.
 
-   The lowering reaches the libcraft trap routine of §14.4 directly.  A def
+   The lowering reaches the libcraft trap routine of §14.4 directly. A def
    from any other unit is an ordinary function that happens to share the
    name, so it keeps the generic path and its mangled name. */
 enum { TRAP_NONE, TRAP_MSG, TRAP_UNREACHABLE };
@@ -964,16 +964,16 @@ static int trap_builtin(EmitCx *cx, const HirDef *d) {
 }
 
 /* A result type of void: a statement position, or a `diverges` function whose
-   call stands alone.  `void` is the primitive P_VOID, not a type kind. */
+   call stands alone. `void` is the primitive P_VOID, not a type kind. */
 static bool is_void(const Type *t) {
     return lv_ty_kind(t) == TY_PRIM && lv_ty_prim(t) == P_VOID;
 }
 
-/* ISS-191: a diverging call has no result in C, but §8.2 accepts it where any
+/* a diverging call has no result in C, but §8.2 accepts it where any
    type is expected, and coerce.c stamps the call with that expected type (it
-   builds no coercion node, since there is nothing to convert).  The position
+   builds no coercion node, since there is nothing to convert). The position
    needs a value of that type, so a comma expression supplies one that is
-   never evaluated: the left operand never returns.  `0` also covers a
+   never evaluated: the left operand never returns. `0` also covers a
    pointer (C99 6.3.2.3p3) and a scalar. */
 static const char *diverge_value(EmitCx *cx, const Type *want, const char *call) {
     const char *tn;
@@ -983,7 +983,7 @@ static const char *diverge_value(EmitCx *cx, const Type *want, const char *call)
 
     switch (lv_ty_kind(want)) {
     case TY_ADT: case TY_ARRAY: case TY_TUPLE: case TY_STR:
-        /* An aggregate has no scalar zero.  ctype_of spells a type-id
+        /* An aggregate has no scalar zero. ctype_of spells a type-id
            (valid after sizeof and in a cast), so a compound literal gives
            the placeholder value in one spelling for all four kinds. */
         tn = ctype_of(cx->w, want);
@@ -996,7 +996,7 @@ static const char *diverge_value(EmitCx *cx, const Type *want, const char *call)
 }
 
 /* The `file, line, col` triple a trapped call takes, read from the call site
-   (§14.4: the report names the source position, not an empty location).  It
+   (§14.4: the report names the source position, not an empty location). It
    is emit_index_expr.c's loc_args again: `__LINE__` would name a line of the
    generated C, not of the source. */
 static const char *trap_loc(EmitCx *cx, const HirExpr *e) {
@@ -1015,10 +1015,10 @@ static const char *trap_loc(EmitCx *cx, const HirExpr *e) {
                  cstr_bytes(w, (const uint8_t *)file, strlen(file)), line, col);
 }
 
-/* The C spelling of a prelude trap call.  `unreachable()` has the kind of
-   §14.4 and no message.  `trap(msg)` passes its bytes to sc_trap_op, whose
+/* The C spelling of a prelude trap call. `unreachable` has the kind of
+   §14.4 and no message. `trap(msg)` passes its bytes to sc_trap_op, whose
    `what` is the C string the routine reports; sc_cstr is the conversion the
-   foreign boundary already uses for a `str` handed to C.  Neither form
+   foreign boundary already uses for a `str` handed to C. Neither form
    allocates. */
 static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
     Cw *w = cx->w;
@@ -1043,9 +1043,9 @@ static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
                     "sc_val_u(0), sc_val_u(0))", loc, msg);
 }
 
-/* Q127 / ISS-207: `E.from_int(n)` is the implicit plain-enum associated
+/* Q127: `E.from_int(n)` is the implicit plain-enum associated
    function, not a method dispatch; hir_core.c leaves its HX_CALL/HX_MEMBER
-   shape in place and emit_variant.c lowers it.  Recognised here with the same
+   shape in place and emit_variant.c lowers it. Recognised here with the same
    shape the typer uses (call.c's from_int_call) so a plain function-field
    member call is not claimed. */
 static bool from_int_call(const EmitCx *cx, const HirExpr *cal) {
@@ -1068,10 +1068,9 @@ static bool from_int_call(const EmitCx *cx, const HirExpr *cal) {
 }
 
 /* Q166: `str.from_bytes(b)` is the unchecked byte view over a u8 array or
-   slice.  It has no HirDef body (method.c's str_associated types it), so the
+   slice. It has no HirDef body (method.c's str_associated types it), so the
    generic call path could not name it and failed with HX_CALL unsupported.
-   Lower it to a static inline view helper that keeps the pointer and length
-   (ISS-692). */
+   Lower it to a static inline view helper that keeps the pointer and length. */
 static const char *ex_str_from_bytes(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
     const HirExpr *cal = lv_expr_a(e), *base, *arg, *const *args;
@@ -1140,12 +1139,12 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         if (ck == HX_DEF || ck == HX_QUAL)
             cd = lv_expr_def(cal);
     }
-    /* ISS-190(b): a call is not a constant expression (C99 6.6p7), and an
-       object with static storage duration may only be initialised by one.  A
+    /* a call is not a constant expression (C99 6.6p7), and an
+       object with static storage duration may only be initialised by one. A
        `var` initialiser at file scope reaches here through the same call
        renderer as a call in a function body, and emitting `static int g =
        f(1);` left the C compiler to reject the file with "initializer element
-       is not constant".  `cx->indent` is 0 exactly outside a function body
+       is not constant". `cx->indent` is 0 exactly outside a function body
        (emit_fn raises it around the block), so the refusal is made here, at
        the call, and names the rule instead of surfacing as a generic
        E600-slice from whichever aggregate happened to contain the call. */
@@ -1210,7 +1209,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
 
         if (!a)
             return NULL;
-        /* n24: keyed on the declared parameter type (or, for a foreign
+        /* keyed on the declared parameter type (or, for a foreign
            variadic tail, on the declaration itself), never on the name. */
         to_c = lv_ty_kind(lv_expr_type(args[i])) == TY_STR;
         if (to_c && i < np)
@@ -1221,7 +1220,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
             cw_include(w, "craft_str.h", false);
             a = s_fmt(w, "sc_cstr(%s)", a);
         }
-        /* B3: the default argument promotion table lives once, in
+        /* the default argument promotion table lives once, in
            emit_foreign.c, and is applied here for the variadic tail so this
            real path and every verifier agree. */
         if (foreign && lv_ty_fn_variadic(ft) && i >= np) {
@@ -1230,7 +1229,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
             if (cast)
                 a = s_fmt(w, "(%s)(%s)", cast, a);
         }
-        /* ISS-179: an array-typed parameter is passed by value as the box
+        /* an array-typed parameter is passed by value as the box
            struct, so the argument's array expression (a raw C array lvalue or
            an array compound literal) is wrapped at the call. */
         if (cd && !foreign && i < np &&
@@ -1243,11 +1242,11 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         }
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", a);
     }
-    /* ISS-191: a user function declared `diverges` and a trusted foreign
+    /* a user function declared `diverges` and a trusted foreign
        diverging declaration (§8.2, §13.4) return void in C too, so the same
        placeholder value is needed when §8.2 let such a call stand where a
-       value was expected.  Nothing after it is reachable, so the comma
-       expression's right operand never runs.  Only a call the checker names
+       value was expected. Nothing after it is reachable, so the comma
+       expression's right operand never runs. Only a call the checker names
        diverging takes this shape: an ordinary call is a plain C call. */
     /* setjmp/longjmp are compiler intrinsics in old lowering: emit the C99
        call directly with the storage cast and ensure <setjmp.h> is included,
@@ -1274,7 +1273,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
             acc = s_fmt(w, "%s(%s)", fn, acc);
         }
     }
-    /* ISS-179: a user function that returns an array returns the box struct;
+    /* a user function that returns an array returns the box struct;
        the result expression is its array member, which C99 6.2.4p8 gives
        temporary lifetime to the end of the full expression, so indexing it,
        passing it on or copying it out all see the array. */
@@ -1288,7 +1287,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
     return acc;
 }
 
-/* Is E an lvalue in the C the emitter writes, so `&(E)` is an address?  A
+/* Is E an lvalue in the C the emitter writes, so `&(E)` is an address? A
    call, a literal, an aggregate literal or an arithmetic expression is not;
    the borrow of such a value needs a temporary (HK_BORROW_CORE). */
 static bool borrow_lvalue(const HirExpr *e) {
@@ -1371,10 +1370,10 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         return cfloat_lit(w, strtod(txt, NULL), f32);
     }
     case HX_BOOL:
-        /* ISS-195: the literal spells C's `true`/`false`, and nothing on the
+        /* the literal spells C's `true`/`false`, and nothing on the
            path from a condition to the C text prints the `bool` *type*, so
-           ctype.c's include hook (ISS-157) never fired for
-           `if false { ... }` and the C compiler saw an undeclared `false`.
+           ctype.c's include hook never fired for
+           `if false {... }` and the C compiler saw an undeclared `false`.
            The header is asked for where the literal is written: a program
            that never mentions `bool` and never writes a bool literal still
            emits no <stdbool.h>. */
@@ -1419,7 +1418,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
             dk == DK_VAR)
             return var_text(cx, d);
         /* LE-C1: a path naming a variant is a variant construction, and
-           ex_variant is the only renderer that knows the numeric tag.  The
+           ex_variant is the only renderer that knows the numeric tag. The
            typer rewrites every construction to HK_VARIANT (variant.c's
            check_variant), so this arm is the fallback that keeps a missed
            rewrite from silently becoming a struct literal. */
@@ -1437,7 +1436,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         const char *x;
         uint32_t co = lv_expr_co_kind(e);
 
-        /* ISS-166: `null` reaches the emitter as a null coercion.  `0` is
+        /* `null` reaches the emitter as a null coercion. `0` is
            emitted rather than the operand: a cast operand such as
            `((int32_t)0)` is not a null pointer constant, and the whole point
            of the coercion is that the value is one. */
@@ -1457,11 +1456,11 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
     case HK_BORROW_CORE:
     case HK_DEREF_BI:
     case HK_TEMP: {
-        /* ISS-166: `&place` and `*p` arrive as HK_BORROW_CORE / HK_DEREF_BI,
+        /* `&place` and `*p` arrive as HK_BORROW_CORE / HK_DEREF_BI,
            which are shapes around a sub-expression rather than values with a
-           spelling of their own.  Without an arm here a pointer-typed
+           spelling of their own. Without an arm here a pointer-typed
            file-scope item could not be initialised from `(&i) as ptr i32`:
-           the cast is lowered, its operand was not.  A borrow of a global or
+           the cast is lowered, its operand was not. A borrow of a global or
            a function is an address constant (C99 6.6p9), so the result is a
            valid file-scope initialiser. */
         const HirExpr *base = lv_expr_a(e);
@@ -1476,7 +1475,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         /* A borrow of a pointer-wrapping place is a deref-borrow (own/gc,
            Q122) or a reborrow (mut, Q124): the C value is already `T *` (or
            the const equivalent), so emitting `&(x)` would make it `T **`.
-           ISS-210 accepts `^g` inside `unsafe`; that exposed this lowering
+           accepts `^g` inside `unsafe`; that exposed this lowering
            shape on an accepted construct. */
         {
             const Type *ot = ty_prune(lv_expr_type(base));
@@ -1485,11 +1484,11 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
                        ot->kind == TY_MUT))
                 return x;
         }
-        /* A method call on a temporary receiver (`err.Errno.current()
-           .message()`) borrows a value with no C lvalue, so `&(call())` is
-           not C.  A C99 compound literal has the temporary lifetime the
+        /* A method call on a temporary receiver (`err.Errno.current
+           .message`) borrows a value with no C lvalue, so `&(call)` is
+           not C. A C99 compound literal has the temporary lifetime the
            checker gave the receiver to the end of the statement, and its
-           address is a valid `T *` (ISS-692).  A one-element array compound
+           address is a valid `T *`. A one-element array compound
            literal is the form that accepts a struct-valued expression: a
            struct compound literal `(T){e}` initialises the first member
            instead. */
@@ -1514,18 +1513,18 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
     case HX_CALL:
         return ex_call(cx, e);
     case HX_BLOCK: {
-        /* ISS-180: `unsafe { e }` is a block expression, and the typer
-           builds it as HX_BLOCK whose body is one tail expression.  For
+        /* `unsafe { e }` is a block expression, and the typer
+           builds it as HX_BLOCK whose body is one tail expression. For
            lowering the wrapper *is* the expression: the checker has already
            decided the block's tokens are trusted (§12.1), and the emitter
            enforces no safety rule of its own, so `unsafe { (&g) as ptr i32 }`
-           at file scope is `(&g) as ptr i32`.  Without this arm a `var`
+           at file scope is `(&g) as ptr i32`. Without this arm a `var`
            global's address could be taken nowhere at file scope: the plain
            spelling is E401 (7fa4408) and the unsafe one was "global
            initialiser of 'p' is not lowerable".
 
            Only the value shape is claimed -- no statements, one tail
-           expression.  A block with statements is a statement list, not a
+           expression. A block with statements is a statement list, not a
            value, and stays unlowerable rather than being dropped. */
         const HirBlock *b = lv_expr_block(e);
         uint32_t n = 0;
@@ -1597,7 +1596,7 @@ bool emit_expr(EmitCx *cx, const HirExpr *e) {
 }
 
 /* The HirExprKind spelling, so the E600-slice comment names the construct and
-   not only its number.  Every kind that can reach the dispatcher is listed;
+   not only its number. Every kind that can reach the dispatcher is listed;
    an unlisted one still gets the number. */
 static const char *expr_kind_name(int kind) {
     switch (kind) {

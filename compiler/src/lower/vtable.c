@@ -14,9 +14,9 @@
 
    A toolchain requirement R(P) is emitted as a C vtable struct with one
    function-pointer slot per operation, in operation order, plus a drop slot
-   for dyn_own.  Each slot points at a thunk `static Ret t(void *self, ...)`
+   for dyn_own. Each slot points at a thunk `static Ret t(void *self,...)`
    that casts self back to the payload type and calls the satisfaction's
-   bound function.  The trait object itself is the two-word {data, vt} struct
+   bound function. The trait object itself is the two-word {data, vt} struct
    spelled by ctype.c. */
 
 static GenCtx *emit_gen(Emit *e) {
@@ -53,7 +53,7 @@ static void ensure_typed(Emit *e, const HirDef *d) {
         (void)tc_item_type(e->sema, (HirDef *)d);
 }
 
-/* Queue one thunk definition for the current writer.  The definition is
+/* Queue one thunk definition for the current writer. The definition is
    appended after the enclosing function body closes (emit_dyn_flush). */
 static bool dyn_queue(Emit *e, Cw *w, const char *text) {
     Arena *a = (e && e->a) ? e->a : (w ? cw_arena(w) : NULL);

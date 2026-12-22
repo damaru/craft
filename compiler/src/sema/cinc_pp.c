@@ -1,30 +1,30 @@
-/* The C preprocessor half of cinclude (cdecl.h, M2f f01).
+/* The C preprocessor half of cinclude (cdecl.h, sema f01).
 
    `cinclude` preprocesses and translates a header for the same target, with
    the same predefined macros, -D/-U and -I as the C compiler that compiles
-   the output (spec/language.md §3.3, Q67).  This file is the only place that
-   runs that compiler, and it runs it through M6's `cc_run`, so the reader
+   the output (spec/language.md §3.3, Q67). This file is the only place that
+   runs that compiler, and it runs it through the lowering stage's `cc_run`, so the reader
    never has a probe or a command line of its own.
 
    Three runs, all with one flag set:
 
-     1. declarations  `cc -E` over a generated `#include` line.  The output
+     1. declarations `cc -E` over a generated `#include` line. The output
                       keeps `# 12 "file.h"` line markers, which cdecl_lex.c
                       turns into positions.
-     2. macro dump    `cc -dM -E` of the same file, and of an empty file.  The
+     2. macro dump `cc -dM -E` of the same file, and of an empty file. The
                       difference is the macro set the header itself defines;
                       the hash of the predefined dump is the macro-set hash the
                       interface records (Requirement 33, Q158).
-    3. macro probe   one generated file with a marker token
+    3. macro probe one generated file with a marker token
                       `SC_CINC_PROBE_<i>` before `SC_STR(name)` for each
-                      object-like macro.  `SC_STR` is the two-level stringify
+                      object-like macro. `SC_STR` is the two-level stringify
                       idiom, so the result is the *fully expanded* body as a C
                       string literal, which is what Q67 decides an integer or
                       string macro on; the marker names the macro slot so a
                       missing or odd expansion cannot shift another one.
 
    Deliberately not here: deciding what a macro means (cmacro.c, f10) and what
-   the declarations are (cdecl_parse_*).  Nor a probe of the compiler's
+   the declarations are (cdecl_parse_*). Nor a probe of the compiler's
    identity: that is `cc_probe`'s, and it is already in the configuration.
    The flag spellings are GNU and Clang (`-E`, `-dM`, `-D`, `-U`, `-I`); an
    MSVC-family driver takes `/E`, `/D`, `/I`, so it reports CC_FAILED rather
@@ -127,7 +127,7 @@ static bool temp_file(const char *text, char path[64]) {
     return true;
 }
 
-/* One preprocessor run over `path`.  `dM` selects `-dM`; `out` receives the
+/* One preprocessor run over `path`. `dM` selects `-dM`; `out` receives the
    stdout, which the caller frees. */
 static CPPStatus run_pp(const CPPOpts *o, bool dM, const char *path, char **out,
                         char *errbuf, size_t errn) {
@@ -337,7 +337,7 @@ static void parse_define(const char *line, const char **name, size_t *nlen,
         }
         if (*p == ')')
             p++;
-        /* C99 6.10.3p11: `#define ZERO()` is a function-like macro with no
+        /* C99 6.10.3p11: `#define ZERO` is a function-like macro with no
            parameters; the comma count is one less than the parameter count
            only when the list is not empty. */
         if (any)
@@ -385,7 +385,7 @@ static const char *base_line(const char *base, const char *name, size_t nlen) {
 }
 
 /* The parameter names of a function-like macro, from the `(...)` that follows
-   its name in a -dM line.  Each name (or `...`) is a malloced string; the
+   its name in a -dM line. Each name (or `...`) is a malloced string; the
    array is malloced and freed with the macro set. */
 static char **parse_param_names(const char *p, uint32_t *out_n) {
     char **v = NULL;
@@ -582,9 +582,9 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
         return CPP_OK;
     /* The request buffer is grown from the actual request texts: each line
        is `SC_STR(<name>)\\n`, so the length of a name, not a per-macro
-       constant, decides how much room is needed.  Sb's append is checked for
+       constant, decides how much room is needed. Sb's append is checked for
        overflow and reallocates geometrically, so no append can write past
-       the end (ISS-208). */
+       the end. */
     sb_init(&src);
     sb_puts(&src, pre);
     {
@@ -619,11 +619,10 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
         return st;
     }
     {
-        /* Each request line is `SC_CINC_PROBE_<i> "<expansion>"`.  The
+        /* Each request line is `SC_CINC_PROBE_<i> "<expansion>"`. The
            header's own declarations also appear in `-E` output, and a macro's
            expansion may be empty or contain a comma; attributing by the
-           marker index means none of those can consume another macro's slot
-           (ISS-208). */
+           marker index means none of those can consume another macro's slot. */
         const char *p = out ? out : "";
         const char *const mark = "SC_CINC_PROBE_";
         const size_t marklen = sizeof("SC_CINC_PROBE_") - 1;

@@ -11,10 +11,10 @@
 #include "lower/cconst.h"
 #include "syntax/ast.h"
 
-/* c27: call lowering.  Direct Craft calls (generic instances through
+/* call lowering. Direct the language calls (generic instances through
    mono_request), indirect function pointers, foreign calls with variadics
    and their C prototypes, pub imports as extern prototypes, and intrinsic
-   calls for the core rows this stage owns.  Summary notes are fed here and
+   calls for the core rows this stage owns. Summary notes are fed here and
    in reqcall.c. */
 
 static const char *sym_text(Emit *e, Sym s) {
@@ -46,7 +46,7 @@ static bool foreign_def(const HirDef *d) {
         return true;
     /* A hand-written or prelude bodyless unsafe declaration names a C
        function; an imported module stub has no source AST and its unit owns
-       the Craft definition (or an intrinsic). */
+       the definition (or an intrinsic). */
     if (d->kind == DK_FN && !lv_fn_body(d) && (d->flags & DF_UNSAFE) &&
         d->ast != NULL)
         return true;
@@ -75,7 +75,7 @@ static bool sig_variadic(const HirDef *def) {
 }
 
 /* Thread-binding runtime functions are declared by craft_thread.h, whose
-   prototypes use the opaque storage types of spec/bindings.md §2.2.  A unit
+   prototypes use the opaque storage types of spec/bindings.md §2.2. A unit
    that calls them (including a monomorphised std/sync or std/atomic generic)
    includes that header so the typed opaque declarations resolve to the same C
    types as the runtime ABI. */
@@ -238,7 +238,7 @@ static void append_args(Emit *e, const SirTerm *t, const HirDef *def,
 }
 
 /* A projected place moved as a call argument leaves its old storage
-   logically uninitialised.  Clearing it after the by-value copy keeps a
+   logically uninitialised. Clearing it after the by-value copy keeps a
    later scope-end drop from releasing the moved owner a second time. */
 static void emit_moved_args_clear(Emit *e, const SirTerm *t) {
     uint32_t i, n = lv_term_call_nargs(t);

@@ -16,7 +16,7 @@ HirScope *scope_new(Sema *s, HirScope *parent, int kind) {
 }
 
 /* A law and its proof def are one entity and share one name (rules.md B.2,
-   C.1); nothing else may share a name.  The two declarations coexist in one
+   C.1); nothing else may share a name. The two declarations coexist in one
    scope, so a duplicate declaration may pair only a DK_LAW with a DK_CTFN. */
 static bool law_pair(const HirDef *a, const HirDef *b) {
     return (a->kind == DK_LAW && b->kind == DK_CTFN) ||
@@ -134,14 +134,14 @@ static bool visible(const HirDef *d, uint32_t hyg, uint32_t seq_limit) {
     if (seq_limit != UINT32_MAX && d->seq >= seq_limit)
         return false;
     /* Q152: a def is visible only to a use written in the same hygiene
-     * context.  Two expansions of one macro cannot see each other's names
+     * context. Two expansions of one macro cannot see each other's names
      * (which is what stops their binders from colliding), and ordinary source
      * cannot capture the names an expansion introduced.
      *
      * A use with no stamp is call-site source (ordinary code, or a `$x`
      * splice, whose meaning is the caller's): it must not see an expansion's
      * private names, or a splice inside a quote's own block would be captured
-     * by the block's `const` of the same spelling.  A stamped use looks at
+     * by the block's `const` of the same spelling. A stamped use looks at
      * its own binders and then at its definition site (hyg_lookup_use), and
      * this chain is the last resort for a name the definition site lacks. */
     return d->hyg == hyg;

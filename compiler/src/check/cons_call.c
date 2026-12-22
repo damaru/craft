@@ -1,4 +1,4 @@
-/* M5e e11: call-site flow constraints
+/* borrowck e11: call-site flow constraints
  * (spec/borrow-checker.md §10.6, Q76; compiler/docs/sir.md "Region
  * inference" item 4).
  *
@@ -6,12 +6,12 @@
  * (fresh lifetime and type-argument slot variables): each argument's region
  * slots flow into its parameter slots, the result slots flow into the call
  * destination, and the callee's declared/implied bounds become `RS_BOUND`
- * constraints recorded in `RegionCx.cons`.  The instantiated record is kept
- * in `RegionCx.calls`.  Signature elision diagnostics are suppressed here:
- * elision is M5c's and this pass must not emit final user diagnostics.
+ * constraints recorded in `RegionCx.cons`. The instantiated record is kept
+ * in `RegionCx.calls`. Signature elision diagnostics are suppressed here:
+ * elision is the borrow checker's and this pass must not emit final user diagnostics.
  *
  * Indirect calls (closures and function values): when the callee carries a
- * `SirSig` the same instantiation applies.  Otherwise the function type is
+ * `SirSig` the same instantiation applies. Otherwise the function type is
  * read from the callee operand through the TyView, its function slots are
  * mapped onto the callee place's closure slots (after the outer borrow slot
  * for `ref`/`mut` closures), and arguments/result flow through them.

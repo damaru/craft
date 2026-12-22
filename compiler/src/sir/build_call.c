@@ -1,36 +1,36 @@
-/* build_call.c (a24): HIR calls, intrinsic calls, two-phase activation and
+/* build_call.c: HIR calls, intrinsic calls, two-phase activation and
  * the implicit reborrow of exclusive-view arguments (spec/language.md §7.5,
  * Q81; spec/borrow-checker.md §10.2, §10.4; compiler/docs/sir.md
  * "Terminators", "Intrinsics").
  *
  * Evaluation order is the one of language.md §7.5: the callee expression
  * (for an indirect call), then the receiver and its adjustment (already
- * prepended to the argument list by M3 for method calls, or the member
+ * prepended to the argument list by typeck for method calls, or the member
  * base for a built-in vec/mask method), then the arguments left to right,
- * then the call terminator.  Non-value explicit arguments (HX_TYPE nodes)
+ * then the call terminator. Non-value explicit arguments (HX_TYPE nodes)
  * are moved to SirCallee.targs; a direct generic call's leading explicit
  * type/const arguments are skipped using the declaration's value-parameter
  * count.
  *
  * Callee forms:
- *   - direct: M2/M3 HX_DEF/HX_QUAL naming a function, method, foreign
- *     function or requirement operation -> CL_FN.  A compiler-provided (or
+ *   - direct: sema/typeck HX_DEF/HX_QUAL naming a function, method, foreign
+ *     function or requirement operation -> CL_FN. A compiler-provided (or
  *     DF_INTRINSIC) declaration whose qualified prelude/std spelling is a
  *     row of intrin.def becomes CL_INTRINSIC through intrin_by_name; the
  *     IF_UNSAFE/IF_DIVERGES flags come from intrin_flags.
  *   - indirect: any other callee expression is evaluated as a value and
  *     passed as CL_INDIRECT.fnval.
- *   - vec/mask methods: M3 leaves `vec.m(...)`/`mask.m(...)` as HX_CALL
- *     with an HX_MEMBER callee (there is no HirDef).  They become
- *     IN_VEC_METHOD with operand 0 the M3 method table index followed by
+ *   - vec/mask methods: typeck leaves `vec.m(...)`/`mask.m(...)` as HX_CALL
+ *     with an HX_MEMBER callee (there is no HirDef). They become
+ *     IN_VEC_METHOD with operand 0 the typeck method table index followed by
  *     the receiver, or IN_VEC_LOAD_UNCHECKED/IN_VEC_STORE_UNCHECKED with
- *     operands (receiver, args...).  The ids 0..15 are the order of M3's
+ *     operands (receiver, args...). The ids 0..15 are the order of the type checker's
  *     vec_ops.c method table (splat, select, load, store, load_unchecked,
  *     store_unchecked, shuffle, to_array, reduce_add, reduce_add_ordered,
- *     fma, abs, min, max, all, any); M3 does not expose a numeric id.
- *   - HK_REQCALL is a CL_FN to the requirement operation's HirDef.  Its
+ *     fma, abs, min, max, all, any); typeck does not expose a numeric id.
+ *   - HK_REQCALL is a CL_FN to the requirement operation's HirDef. Its
  *     tyargs are copied to targs, and RQ_NEGATE is applied as a single
- *     unary `!` to the destination after the call (M3's `!=` desugaring).
+ *     unary `!` to the destination after the call (the type checker's `!=` desugaring).
  *     A call carrying RQ_USER_WRITTEN forms no two-phase activation for
  *     compiler-inserted borrow arguments.
  *
@@ -41,12 +41,12 @@
  * Two-phase activation: the loans created while evaluating a call's
  * arguments that are two-phase (SB_MUT_2PHASE / two_phase) and carry a
  * call-formed flavor (LV_RECV, LV_INDEX, LV_ARG_REBORROW) are listed in the
- * call terminator's activate[] in argument order.  The loan is found from
+ * call terminator's activate[] in argument order. The loan is found from
  * the body's loan table snapshot around the argument evaluation, so a
  * nested call's already-activated loan is not re-activated.
  *
- * Implicit reborrow of an exclusive-view argument (Q77): M3 wraps a direct
- * exclusive-view argument in HK_COERCE CO_REBORROW.  build_operand lowers
+ * Implicit reborrow of an exclusive-view argument (Q77): typeck wraps a direct
+ * exclusive-view argument in HK_COERCE CO_REBORROW. build_operand lowers
  * the inner place to a move operand with SOF_REBORROW and forms no loan, so
  * this builder forms the two-phase LV_ARG_REBORROW loan on the view's
  * pointee, materialises the reborrow in a temporary with an RV_REF
@@ -56,7 +56,7 @@
  *
  * Known header gap (not redesigned here): Bld has no unsafe-region bit, so
  * the SF_UNSAFE flag of the emitted call terminator/statements is left 0;
- * build_ctrl.c emits ST_UNSAFE_BEGIN/END.  The intrinsic table accessors
+ * build_ctrl.c emits ST_UNSAFE_BEGIN/END. The intrinsic table accessors
  * intrin_flags/intrin_name/intrin_by_name live in intrin.c; this builder
  * calls them as the interface requires.
  */
@@ -205,7 +205,7 @@ static IntrinId def_intrin(const HirDef *d) {
     return id < IN_COUNT ? id : IN_COUNT;
 }
 
-/* ---- built-in vec/mask methods (M3 vec_ops.c, Q202) ---- */
+/* ---- built-in vec/mask methods (typeck vec_ops.c, Q202) ---- */
 
 static const char *const vec_method_names[] = {
     "splat", "select", "load", "store", "load_unchecked", "store_unchecked",
@@ -222,8 +222,8 @@ static int vec_method_id(const Bld *b, const HirExpr *callee) {
         return -1;
     if (callee->def && callee->def->kind == DK_FIELD)
         return -1;
-    /* A field of function type (`obj.f()`) is not a built-in method: M3
-     * leaves its callee HX_MEMBER with the function type.  A vec/mask
+    /* A field of function type (`obj.f`) is not a built-in method: typeck
+     * leaves its callee HX_MEMBER with the function type. A vec/mask
      * method callee carries the call's result type instead. */
     if (b && b->tv && b->tv->kind && callee->ty) {
         k = b->tv->kind(b->tv->cx, callee->ty);
@@ -303,7 +303,7 @@ static SirTy hir_type_arg(const HirExpr *a) {
 }
 
 /* A type designator in receiver position: `T.method(...)` on a type
-   parameter or type name, as opposed to a value receiver.  Mirrors
+   parameter or type name, as opposed to a value receiver. Mirrors
    gen_hooks.c's hk_is_type_expr for the name forms the HIR keeps on an
    HX_MEMBER base. */
 static bool is_type_designator(const HirExpr *a) {
@@ -329,9 +329,9 @@ static bool is_type_designator(const HirExpr *a) {
     return false;
 }
 
-/* The type a receiver designator names.  A type parameter used as a method
+/* The type a receiver designator names. A type parameter used as a method
    receiver in a generic body carries TY_ERR in its expression slot (it is
-   not a value), so rebuild the TY_PARAM from its declaration and the M3
+   not a value), so rebuild the TY_PARAM from its declaration and the typeck
    parameter index; other type names use the declaration's elaborated type. */
 static SirTy designator_type(Bld *b, const HirExpr *a) {
     Tc *tc;
@@ -475,7 +475,7 @@ static SirCallee fn_callee(const HirDef *d) {
 }
 
 /* Emit the call terminator and, when the call returns, continue in a fresh
- * block.  NEGATE applies the one RQ_NEGATE of `!=` to DEST. */
+ * block. NEGATE applies the one RQ_NEGATE of `!=` to DEST. */
 static void finish_call(CallState *cs, SirCallee cal, SirPlace dest,
                         const HirExpr *at, bool negate) {
     Bld *b = cs->b;
@@ -593,9 +593,9 @@ static void collect_activation(CallState *cs, uint32_t before, uint8_t flavor) {
     }
 }
 
-/* `m` is an exclusive view passed directly as an argument (Q77).  The
+/* `m` is an exclusive view passed directly as an argument (Q77). The
  * operand produced by build_operand names the source place with
- * SOF_REBORROW.  Form the reserved loan on the view's pointee, materialise
+ * SOF_REBORROW. Form the reserved loan on the view's pointee, materialise
  * the reborrow in a temporary whose RV_REF defines that loan, and return
  * the temporary as the call argument so the loan is live at the call. */
 static SirOperand eval_reborrow_arg(CallState *cs, const HirExpr *arg) {
@@ -628,7 +628,7 @@ static SirOperand eval_reborrow_arg(CallState *cs, const HirExpr *arg) {
     if (src_ty && b->tv && b->tv->kind)
         k = b->tv->kind(b->tv->cx, src_ty);
     /* `mut`/closure `mut` reborrows borrow `*p` (one PJ_DEREF), mirroring
-     * build_borrow.c.  A slice_mut/dyn_mut view is frozen through its own
+     * build_borrow.c. A slice_mut/dyn_mut view is frozen through its own
      * place so that element/pointee accesses through it overlap the loan. */
     deref = (k == STK_MUT || k == STK_CLOSURE_MUT || k == STK_HELD);
     bplace = src;
@@ -732,7 +732,7 @@ static void lower_vec_call(CallState *cs, const HirExpr *call, const HirExpr *ca
     SirOperand recv;
     uint32_t i;
 
-    /* IN_VEC_METHOD carries M3's method id in operand 0; the unchecked rows
+    /* IN_VEC_METHOD carries the type checker's method id in operand 0; the unchecked rows
      * name the operation themselves and take (receiver, args...). */
     if (id == IN_VEC_METHOD) {
         SirTy rt = callee->a && callee->a->ty ? callee->a->ty : call->ty;
@@ -765,8 +765,8 @@ static void lower_vec_call(CallState *cs, const HirExpr *call, const HirExpr *ca
 }
 
 /* The AST of requirement operation OP in REQ, when the requirement carries
- * its source AST (M2 leaves as.req.ops empty for a source requirement; M4's
- * collected operation declarations are not visible here).  The operation's
+ * its source AST (sema leaves as.req.ops empty for a source requirement; the generics stage's
+ * collected operation declarations are not visible here). The operation's
  * own NodeId is the callee `decl` the dump records. */
 static const Node *req_op_ast(const HirDef *req, Sym op) {
     uint32_t i;
@@ -1190,7 +1190,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
 
     /* Abstract requirement-op call: either `Req.op(args...)` (HX_QUAL/HX_MEMBER
      * whose def was not attached or is DK_REQ) or `x.op(args...)` on a TY_PARAM
-     * receiver (HX_MEMBER with !callee->def).  Lower as CL_FN (same as
+     * receiver (HX_MEMBER with !callee->def). Lower as CL_FN (same as
      * lower_reqcall) instead of falling through to CL_INDIRECT with SIR_NONE. */
     {
         bool req_like = false;
@@ -1249,7 +1249,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             if (!arg)
                 continue;
             /* Explicit operation type arguments arrive as HX_TYPE, or as a
-               qualified type name (`Hash.hash(ByteLog, ...)`) that the
+               qualified type name (`Hash.hash(ByteLog,...)`) that the
                parser kept as HX_QUAL; both are type arguments, not values. */
             ta = hir_type_arg(arg);
             if (arg->kind == HX_TYPE || ta) {

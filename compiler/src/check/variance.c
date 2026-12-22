@@ -1,22 +1,22 @@
-/* M5c c10: declaration variance and slot variance composition
+/* declaration variance and slot variance composition
  * (spec/borrow-checker.md §10.6, spec/generics.md §2).
  *
  * A generic struct, enum or union has one variance per declared lifetime
  * parameter and per declared type parameter, computed from its field (and
- * variant payload) types by a monotone fixed point.  The lattice is
+ * variant payload) types by a monotone fixed point. The lattice is
  *
- *     SV_BIV  <  SV_CO, SV_CONTRA  <  SV_INV
+ *     SV_BIV < SV_CO, SV_CONTRA < SV_INV
  *
- * with join(CO, CONTRA) = INV.  A parameter that never occurs is BIV; a
+ * with join(CO, CONTRA) = INV. A parameter that never occurs is BIV; a
  * parameter occurring in both co- and contravariant positions is INV.
  * Recursive declarations converge because every step only moves a parameter
  * up this lattice.
  *
  * Variance composition is the usual multiplication:
- *   CO ∘ x      = x
- *   CONTRA ∘ CO = CONTRA,  CONTRA ∘ CONTRA = CO,  CONTRA ∘ INV = INV
- *   INV ∘ x     = INV
- *   BIV ∘ x     = BIV
+ *   CO ∘ x = x
+ *   CONTRA ∘ CO = CONTRA, CONTRA ∘ CONTRA = CO, CONTRA ∘ INV = INV
+ *   INV ∘ x = INV
+ *   BIV ∘ x = BIV
  *
  * Built-in constructors follow §10.6: ref/slice/str/dyn_ref and their
  * closures are covariant in the lifetime and the pointee; mut/slice_mut/
@@ -24,8 +24,8 @@
  * Held(a, T) is treated as mut(a, T); own/gc/array/tuple are covariant;
  * ptr is invariant; function types are contravariant in parameters and
  * covariant in the result; dyn_own(R + a) is covariant in its lifetime bound
- * and invariant in erased payload arguments.  Interior-mutability type heads
- * (Mutex, Atomic, Cell, RefCell, ... and GC-carrying container heads) are
+ * and invariant in erased payload arguments. Interior-mutability type heads
+ * (Mutex, Atomic, Cell, RefCell,... and GC-carrying container heads) are
  * invariant in their type parameters regardless of their declared fields.
  *
  * Declared in check/slots.h:
@@ -40,9 +40,9 @@
  *                        SirVariance *type, uint32_t ntype);
  *
  * `variance_of_decl` writes the declaration's variance arrays (life has
- * `nlife` entries, type has `ntype`).  `variance_of_adt` takes the counts
+ * `nlife` entries, type has `ntype`). `variance_of_adt` takes the counts
  * from the ADT application (`adt->nrg`, `adt->n`) and writes up to the given
- * capacities.  Both are used by c11's `ty_slots`; c30 wires them into the
+ * capacities. Both are used by c11's `ty_slots`; wires them into the
  * TyView. */
 
 #include <stdlib.h>

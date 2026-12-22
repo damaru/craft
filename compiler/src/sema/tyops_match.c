@@ -1,14 +1,14 @@
 #include "sema/tyops.h"
 
-/* M4a A08: one-way matching for dispatch (rules.md H.4 step 2).  The pattern
+/* generics A08: one-way matching for dispatch (rules.md H.4 step 2). The pattern
    is a satisfaction's argument tuple: the parameters of `owner` are its
    variables and bind once; every other parameter is rigid and equals only
-   itself.  A rebound variable must have the same type again after `shape`.
+   itself. A rebound variable must have the same type again after `shape`.
    Lifetimes are ignored.
 
-   A TY_VAR on the right is an inference variable M3 has not solved yet: it
+   A TY_VAR on the right is an inference variable typeck has not solved yet: it
    matches anything and binds nothing, so dispatch can still find the
-   determining candidate that would improve it (Requirement 22).  Dispatch
+   determining candidate that would improve it (Requirement 22). Dispatch
    answers RES_STUCK rather than committing to such a match. */
 
 static bool match_rec(TyCtx *tc, const Type *pat, const Type *ty, Decl owner, Subst *out,
@@ -52,7 +52,7 @@ static bool match_term(const ConstTerm *pat, const ConstTerm *ty, Decl owner, Su
         return pat->val == ty->val;
     case CONST_NEUTRAL:
         /* Interned: equality is pointer equality, and a neutral pattern term
-           matches only itself.  Overlap, which does treat two neutrals as
+           matches only itself. Overlap, which does treat two neutrals as
            unifying, is coherence's rule (H.2), not dispatch's. */
         return pat == ty;
     case CONST_PARAM:

@@ -36,7 +36,7 @@ bool mod_path_is_toolchain(Sema *s, const char *real) {
     }
     if (!hit) {
         /* No --std-dir: recognise the source checkout by its shape
-           (…/compiler/std/x.craft or …/compiler/prelude/x.craft).  A test fixture
+           (…/compiler/std/x.craft or …/compiler/prelude/x.craft). A test fixture
            under tests/prelude is not a toolchain unit. */
         static const char *const marks[] = {
             "/std/", "/compiler/prelude/"
@@ -87,7 +87,7 @@ static bool search_dir(Sema *s, const char *dir, const char *name, ModSearch *ou
 }
 
 /* The `std/NAME` spelling names a unit in the toolchain std directory: the
-   prefix is not a subdirectory inside std_dir (ISS-687).  The name as
+   prefix is not a subdirectory inside std_dir. The name as
    written still reaches the file and -I roots first, so a local or -I copy
    of `std/NAME` shadows the toolchain unit. */
 static bool is_std_spelling(const char *name) {
@@ -96,11 +96,11 @@ static bool is_std_spelling(const char *name) {
 
 /* The one search-root table of §3.3 (Q2, Q157): the importing unit's own
    directory for the quoted form, then every -I directory in command-line
-   order, then the std directory.  `include` and `cinclude` share it: a header
-   this compiler cannot find through a Craft root is reported as
-   MOD_ROOT_CC (-1) and left to the C compiler (cinclude_translate).  The
+   order, then the std directory. `include` and `cinclude` share it: a header
+   this compiler cannot find through a root is reported as
+   MOD_ROOT_CC (-1) and left to the C compiler (cinclude_translate). The
    same call re-resolves a recorded root kind and relative path in stale.c,
-   so a record and its check can never disagree about the order.  In the std
+   so a record and its check can never disagree about the order. In the std
    root, `std/NAME` is joined to std_dir as NAME. */
 int modules_search(Sema *s, const char *from_dir, const char *name, int form, ModSearch *out) {
     static const char *const root_name[] = { "file", "include", "std" };
@@ -152,11 +152,11 @@ int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Po
     out->rel = ms.rel;
     out->tried = ms.tried;
     out->ntried = ms.ntried;
-    /* A toolchain unit stays compiler-provided however it was spelled.  The
+    /* A toolchain unit stays compiler-provided however it was spelled. The
        std tree imports its own files by relative path (the meta fixtures do
        `include("../../std/meta.craft")`), and classifying by the search root
        made such a unit non-provided; rebuilding it from source then failed
-       with E116 on every bodiless declaration.  The real path is the
+       with E116 on every bodiless declaration. The real path is the
        authority. */
     out->sys = ms.root_kind == MOD_ROOT_STD || mod_path_is_toolchain(s, ms.real);
     return 0;
@@ -174,7 +174,7 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
     m->root = f->root;
     m->rel = f->rel;
     m->in_std = f->sys;
-    m->provided = f->sys;                       /* only the toolchain copies are compiler-provided (R2-3) */
+    m->provided = f->sys;                       /* only the toolchain copies are compiler-provided */
     m->is_c = false;
     m->loading = true;
     if (s->nmods == s->capmods) {
@@ -212,10 +212,10 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
     return m;
 }
 
-/* Import one unit.  The interface is the only thing read here: `ensure_current`
+/* Import one unit. The interface is the only thing read here: `ensure_current`
  * rebuilds the unit (from source, through the same pipeline and cycle check)
  * when its `.crafti` is missing or stale, and `exports_from_sci` turns the file
- * into the stubs the importer resolves against.  Return codes follow
+ * into the stubs the importer resolves against. Return codes follow
  * `build_order.c`: 0 ok, 1 a diagnostic was reported, 2 an input error. */
 int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at) {
     struct ImportRec *r;
@@ -229,7 +229,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
     }
 
     if (cinc) {
-        exp = m ? m->exp : NULL;                 /* a C header has no Craft interface */
+        exp = m ? m->exp : NULL;                 /* a C header has no the language interface */
     } else {
         char *ip;
         Sci *sci;
@@ -237,12 +237,12 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
 
         if (rc)
             return rc;
-        /* M4 (MD-1): source declarations are the canonical names for the
-           requirement and satisfaction tables.  An interface that is current
+        /* generics (MD-1): source declarations are the canonical names for the
+           requirement and satisfaction tables. An interface that is current
            skips the rebuild in ensure_current, but its source was parsed by
            modules_load and resolving it here gives the imported unit its
-           source items, so M4 can collect them and `genh_canon_def` can map
-           the interface stubs onto them.  A module already processed by a
+           source items, so generics can collect them and `genh_canon_def` can map
+           the interface stubs onto them. A module already processed by a
            rebuild is left alone. */
         if (m && m->unit && !m->loaded) {
             rc = unit_process(s, m->unit);
@@ -260,7 +260,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
         }
         /* A relative import can land on the toolchain's std copy; its
            interface records whether it is compiler-provided, and the
-           intrinsic stubs must keep that flag for binding (R2-3). */
+           intrinsic stubs must keep that flag for binding. */
         if (sci->provided) {
             m->provided = true;
             m->in_std = true;
@@ -273,12 +273,12 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
                 m->unit->provided = true;
         }
         exp = exports_from_sci(s, m, sci);
-        /* M4b B32: bodies read from the unit's `@inline` section were queued
+        /* bodies read from the unit's `@inline` section were queued
            by `sci_read` (it gets no Module); now that `exports_from_sci` has
            built the stubs, link them onto `as.fn.body` before the importing
            unit is resolved or checked. */
         (void)iface_inline_attach(s, m);
-        /* M4b B11: the imported unit's satisfactions enter the table with
+        /* the imported unit's satisfactions enter the table with
            `imported = true` before the importing unit's own coherence check. */
         (void)iface_sats_attach(s, m);
     }
@@ -312,7 +312,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
     return 0;
 }
 
-/* `file()` reports the unit's path relative to its search root (Q153, open
+/* `file` reports the unit's path relative to its search root (Q153, open
    question 19): the root of the file holding the outermost run-time call.
    A module found through the search table already carries that relative path
    in `m->rel`; the main file given on the command line has no search root
@@ -333,7 +333,7 @@ const char *modules_file_path(Sema *s, const Module *m) {
     return p;
 }
 
-/* The same for a source file id.  A file no module owns (a virtual file a
+/* The same for a source file id. A file no module owns (a virtual file a
    macro created) still reports a name, never an absolute path. */
 const char *modules_file_path_of(Sema *s, FileId f) {
     const char *p, *slash;

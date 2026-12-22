@@ -1,7 +1,7 @@
 #ifndef SC_LOWER_CONSTS_H
 #define SC_LOWER_CONSTS_H
 
-/* M6c1 constants: CtVal to C initialisers, static data and the top-level
+/* lower constants: CtVal to C initialisers, static data and the top-level
    const/var qualification rules (Q155, Q161). */
 
 #include "base.h"
@@ -13,9 +13,9 @@
 
 typedef struct Emit Emit;
 
-/* A top-level const or var item's C definition.  Returns the name of the
+/* A top-level const or var item's C definition. Returns the name of the
    emitted data string (arena-owned) or NULL when the initialiser cannot be
-   spelled.  The whole declaration is appended to CW_DATA. */
+   spelled. The whole declaration is appended to CW_DATA. */
 const char *const_static_decl(Emit *e, const HirDef *d);
 
 /* Extern declaration for a public top-level const/var referenced from
@@ -35,7 +35,7 @@ const char *const_bytes_static(Cw *w, const uint8_t *p, size_t n, bool nul);
 /* Q155: a type containing an interior-mutable type anywhere inside. */
 bool const_type_interior(Cw *w, const Type *t);
 
-/* Consult registered const-constructor emitters (M9) before the CtVal path. */
+/* Consult registered const-constructor emitters before the CtVal path. */
 bool const_try_registered(Emit *e, const HirExpr *init, const Type *ty);
 
 #endif

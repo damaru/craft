@@ -106,7 +106,7 @@ HirExpr *hir_mk_local_fresh(Sema *s, Pos pos, HirDef *local, const Type *ty) {
 
 /* A `break LABEL` in expression position: a block whose single statement is
    the break, typed with the arm's expected type (the loop desugaring of
-   §8.5).  No HIR expression kind exists for a bare jump. */
+   §8.5). No HIR expression kind exists for a bare jump. */
 HirExpr *hir_mk_loop_break(Sema *s, Pos pos, HirDef *label, const Type *ty) {
     HirExpr *e = hexpr_new(s, HX_BLOCK, pos);
     HirBlock *b = arena_alloc(s->arena, sizeof *b);
@@ -236,11 +236,11 @@ static void walk_core(Visit *v, HirExpr *e) {
 
 
 /* Requirement 37: after typing, every reachable expression must have a ground
-   type and no surface sugar may survive.  `HS_FOR` is exempt (documented in
-   docs/lowering.md): its iterator rewrite belongs to M5's SIR builder. */
+   type and no surface sugar may survive. `HS_FOR` is exempt (documented in
+   docs/lowering.md): its iterator rewrite belongs to the borrow checker's SIR builder. */
 
-/* Kinds M3 must not leave behind.  Two documented exceptions are deliberately
-   NOT listed (docs/lowering.md, M3d review): a primitive comparison stays
+/* Kinds typeck must not leave behind. Two documented exceptions are deliberately
+   NOT listed (docs/lowering.md, typeck review): a primitive comparison stays
    `HX_BINARY` because `cmp.c` only rewrites requirement-typed comparisons, a
    builtin reached through a member callee (`E.from_int`) keeps its call shape
    because it is not a method dispatch, and an `HX_INDEX` place is reused by the
@@ -250,7 +250,7 @@ static bool sugar_expr_kind(uint32_t k) {
 }
 
 
-/* Every free inference variable still in a type after inference.  `found`
+/* Every free inference variable still in a type after inference. `found`
    says one was seen, `other` that one of them is not a signature scheme
    variable (a bug the internal-error path still owns). */
 static void free_vars(const Type *t, bool *found, bool *other) {
@@ -275,8 +275,8 @@ static void free_vars(const Type *t, bool *found, bool *other) {
 /* A generalized scheme variable still free in an expression type is a
    signature hole or omitted type the body never solved (sig.c's
    prep_holes/mk_scheme create these, deliberately outside Infer's
-   report_vars).  It is a hole the programmer must annotate, not an internal
-   error: report E311 at the variable's origin, once per variable (ISS-204). */
+   report_vars). It is a hole the programmer must annotate, not an internal
+   error: report E311 at the variable's origin, once per variable. */
 static void report_scheme_vars(Visit *v, const Type *t, Pos at) {
     const TyVar *tv;
     Pos p;
@@ -377,7 +377,7 @@ static void walk_stmt(Visit *v, HirStmt *st) {
     walk_hty(v, st->ty);
     walk_expr(v, st->e);
     /* A C-style `for` keeps its init as a HirStmt in st->init; every other
-       statement keeps an expression there.  Walking it as an expression
+       statement keeps an expression there. Walking it as an expression
        aborted the verifier on `kind 1 has no type`. */
     if (st->kind == HS_FOR)
         // handled below, once walk_stmt is available recursively
@@ -438,7 +438,7 @@ static void walk_item(Visit *v, HirDef *d) {
         for (uint32_t i = 0; i < d->as.fn.params.n; i++)
             walk_item(v, d->as.fn.params.v[i]);
         walk_hty(v, d->as.fn.ret);
-        break;                      /* CT body: typed by the CT evaluator, not M3 */
+        break;                      /* CT body: typed by the CT evaluator, not typeck */
     case DK_METHOD:
     case DK_FOREIGN_FN:
         for (uint32_t i = 0; i < d->as.fn.params.n; i++)

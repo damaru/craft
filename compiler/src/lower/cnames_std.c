@@ -3,7 +3,7 @@
 /* Names declared by the headers the generated translation unit can include:
    stdint.h, stdbool.h, stddef.h, stdlib.h, math.h, string.h, stdio.h, ctype.h,
    errno.h, time.h, locale.h, signal.h, inttypes.h, limits.h, float.h,
-   complex.h, fenv.h, wchar.h and wctype.h.  Sorted with strcmp and NUL
+   complex.h, fenv.h, wchar.h and wctype.h. Sorted with strcmp and NUL
    terminated; cnames.c walks it linearly. */
 const char *const cnames_std_always[] = {
     "BUFSIZ",

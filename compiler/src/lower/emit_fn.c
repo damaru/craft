@@ -1,18 +1,18 @@
-/* M6c1 c17: function prototypes, parameters, locals, frame and the
+/* function prototypes, parameters, locals, frame and the
  * per-function analysis.
  *
  * D1: one C function per SIR body; every local is declared at the top and
  * zero-initialised, so -Wmaybe-uninitialized never fires, and a local that is
  * never read gets a `(void)x;` cast so -Wunused-variable, -Wunused-parameter
- * and -Wunused-but-set-variable stay quiet.  A function that calls setjmp
+ * and -Wunused-but-set-variable stay quiet. A function that calls setjmp
  * makes every local volatile (requirement 39, Q172).
  *
  * Q201: restrict_param decides the `restrict`/`const` qualifiers of a
  * parameter, and RSQ_HOIST keeps a slice parameter's struct while a prologue
- * line hoists its pointer (`T *restrict p_N_r = p_N.ptr;`).  The place
+ * line hoists its pointer (`T *restrict p_N_r = p_N.ptr;`). The place
  * emitter reads the hoisted name for element access.
  *
- * Attribute text comes from emit_fn_attrs (c35). */
+ * Attribute text comes from emit_fn_attrs. */
 
 #include "lower/emit_int.h"
 #include "lower/closure.h"

@@ -1,4 +1,4 @@
-/* Closure literals: capture lowering and child bodies (M5d d10;
+/* Closure literals: capture lowering and child bodies (borrowck;
  * spec/language.md §7.6, §9.5, Q84, Q107, Q123; spec/borrow-checker.md
  * §10.6; compiler/docs/sir.md "Closures").
  *
@@ -26,31 +26,31 @@
  *
  * Child body layout:
  *
- *   _0            return slot (LF_RET), typed by the closure result
- *   _1 .. _nargs  closure value parameters (LF_ARG), in declaration order
- *   upvars        one local per capture, in `RV_CLOSURE` operand order,
+ *   _0 return slot (LF_RET), typed by the closure result
+ *   _1.. _nargs closure value parameters (LF_ARG), in declaration order
+ *   upvars one local per capture, in `RV_CLOSURE` operand order,
  *                 flagged LF_UPVAR and typed by its capture mode:
- *                   HCAP_REF  -> ref(_, V)   (and the body derefs it)
- *                   HCAP_MUT  -> mut(_, V)   (and the body derefs it)
+ *                   HCAP_REF -> ref(_, V) (and the body derefs it)
+ *                   HCAP_MUT -> mut(_, V) (and the body derefs it)
  *                   HCAP_COPY -> V
  *                   HCAP_MOVE -> V
- *   rest          locals and temporaries created while lowering the body
+ *   rest locals and temporaries created while lowering the body
  *
  * V is the type of the captured outer variable as the body's HIR sees it.
  * The upvar locals are created through the arena of the child body and
  * never registered as owners: the environment owns a by-value capture (the
  * closure value's drop, or the defining frame for a stack closure's
- * environment), not a single invocation of the body.  They are live for the
+ * environment), not a single invocation of the body. They are live for the
  * whole body and get their STORAGE_LIVE/STORAGE_DEAD from the BS_FN scope.
  *
  * References in the child body: the body's HIR names the outer variable
  * with its declared type V, while the upvar local for a borrow capture has
- * the capture type ref(_, V) / mut(_, V).  Before lowering the body this
+ * the capture type ref(_, V) / mut(_, V). Before lowering the body this
  * file copies the body's HIR and wraps every reference to such an upvar in
  * a built-in dereference node (`HK_DEREF_BI`, type V), so the child SIR
  * reaches the variable through the captured borrow (`*upvar`): a write in a
  * shared closure stays a write through `ref` and is E003, and a `mut`
- * upvar keeps its exclusive view semantics.  Nested closure literals are
+ * upvar keeps its exclusive view semantics. Nested closure literals are
  * left untouched in the copied tree; each nested literal transforms its own
  * body when it is lowered, and the capture analysis of the nested literal
  * already sees the original defs.
@@ -63,8 +63,8 @@
  * a rewritten HIR).
  *
  * The child body's signature is built here from the closure's function
- * type (parameters, result, recv none).  Region slots are not filled in:
- * M5c's slot computation owns them and takes the signature of a named
+ * type (parameters, result, recv none). Region slots are not filled in:
+ * the borrow checker's slot computation owns them and takes the signature of a named
  * declaration, which a closure literal is not. */
 
 #include <stdint.h>
@@ -91,7 +91,7 @@ typedef struct ClUpvar {
 } ClUpvar;
 
 /* A frame is pushed on the C stack while one closure child body is being
- * lowered; nested closure literals push their own frames above it.  Capture
+ * lowered; nested closure literals push their own frames above it. Capture
  * lowering for a nested literal looks the captured variable up here to know
  * whether it is a by-value upvar or a borrow upvar of the current body. */
 typedef struct ClFrame {
@@ -467,7 +467,7 @@ static HirBlock *xf_block(ClXform *x, const HirBlock *blk) {
 
 /* ---- capture places and operands in the enclosing body ---------------- */
 
-/* The place of the captured variable in the current body.  When the variable
+/* The place of the captured variable in the current body. When the variable
  * is an upvar of the current body (a nested closure capturing it), the
  * current body reaches it through its own upvar local; a borrow upvar is
  * reached through one `PJ_DEREF`, matching the transform of the body's HIR. */
@@ -616,7 +616,7 @@ static void bcl_setup_child(Bld *b, SirBody *child, Bld *cb) {
 }
 
 /* Build the child body: locals, upvars, transformed body, exit sequence
- * and classification/numbering.  Returns the upvar table in *ups_out and
+ * and classification/numbering. Returns the upvar table in *ups_out and
  * the number of upvars so the caller can keep it alive for nested captures
  * while the child body is lowered. */
 static void bcl_build_child(Bld *b, const HirExpr *e, SirBody *child,
@@ -649,7 +649,7 @@ static void bcl_build_child(Bld *b, const HirExpr *e, SirBody *child,
     }
     bld_scope_push(&cb, BS_FN, SIR_NONE);
 
-    /* Value parameters `_1 .. _nargs`, in declaration order. */
+    /* Value parameters `_1.. _nargs`, in declaration order. */
     for (i = 0; i < e->params.n; i++) {
         const HirDef *p = e->params.v[i];
         SirTy pty;
@@ -678,7 +678,7 @@ static void bcl_build_child(Bld *b, const HirExpr *e, SirBody *child,
     }
     child->nargs = nargs;
 
-    /* Upvar locals, one per capture in RV_CLOSURE operand order.  They are
+    /* Upvar locals, one per capture in RV_CLOSURE operand order. They are
      * live for the whole body but are not registered as owners: the
      * environment owns a by-value capture, not one call of the body. */
     if (ncaps) {

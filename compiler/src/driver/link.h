@@ -16,9 +16,9 @@ bool link_set_compute_objects(const Summary *const *units, size_t n, const char 
 char *link_init_source(const LinkSet *s);                          /* the C text of sc_program_init */
 typedef struct LinkCtx { const BuildPlan *plan; const TargetCfg *cfg; const LinkSet *set; Diags *d; } LinkCtx;
 typedef struct { const char *name; int (*run)(LinkCtx *c); } LinkCheck;      /* 0 ok */
-extern const LinkCheck link_checks[];                              /* cnames, prelude (M6); coherence (M8h); proofdeps, gate (M7e) */
+extern const LinkCheck link_checks[];                              /* cnames, prelude; coherence; proofdeps, gate */
 
-/* The program checks.  Each returns 0 when the check passes, 1 after
+/* The program checks. Each returns 0 when the check passes, 1 after
    reporting a failed check (E406) and 2 for an unreadable or malformed
    interface. */
 int lchk_cnames(LinkCtx *c);
@@ -33,7 +33,7 @@ int link_checks_run(const LinkCtx *c);
 /* Link the program of PLAN: run the program checks, generate and compile
    sc_program_init, assemble the program objects before the libcraft
    archives (thread, GC, OS, math, trap, platform, mem), and invoke the C
-   compiler as the linker.  OUT_PATH defaults to --out, then "a.out".
+   compiler as the linker. OUT_PATH defaults to --out, then "a.out".
    Returns 0 on success, 1 when a program check fails (no executable is
    written), and 2 on an input, C compiler or linker failure. */
 int link_run(const BuildRunCtx *ctx, const BuildPlan *plan, const LinkSet *set,

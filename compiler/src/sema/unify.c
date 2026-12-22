@@ -2,10 +2,10 @@
 
 #include "base/codes.h"
 
-/* M3a A10: Robinson unification over TY_VAR cells.  Regions are not part of
+/* typeck A10: Robinson unification over TY_VAR cells. Regions are not part of
    unification (Requirement 4): a fast path compares the region-erased `shape`
    pointers, and the structural walk below compares only type arguments, const
-   arguments and the function flags.  A binding is kept in TyVar.bound, so the
+   arguments and the function flags. A binding is kept in TyVar.bound, so the
    walk never allocates a new Type. */
 
 typedef enum URes { U_OK, U_MISMATCH, U_REPORTED } URes;
@@ -13,7 +13,7 @@ typedef enum URes { U_OK, U_MISMATCH, U_REPORTED } URes;
 static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o);
 
 /* Bind the variable v to the pruned type t, checking the kind restriction of
-   VK_INT/VK_FLOAT and the occurs check.  The more general of two variables is
+   VK_INT/VK_FLOAT and the occurs check. The more general of two variables is
    always the one bound, so a later concrete type still has to satisfy a
    literal variable's kind. */
 static URes bind_var(Infer *in, const Type *v, const Type *t, InferOrigin o) {
@@ -129,11 +129,11 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
     /* TY_ERR absorbs: a type that already failed keeps an expression quiet.
        Binding a variable to it propagates the suppression.
 
-       ST-C3: the fast path must not bypass the occurs check.  `b` can contain
+       ST-C3: the fast path must not bypass the occurs check. `b` can contain
        the very variable it is bound to (`?0` against `(?0, err)`), and the
        resulting cyclic Type graph makes every later walk of it - ty_zonk,
        ty_occurs, ty_prune chains, is_held - recurse without bound, so the
-       compiler never returns.  A cycle is not an acceptable cost of keeping a
+       compiler never returns. A cycle is not an acceptable cost of keeping a
        failed expression quiet, and E312 here would only repeat a diagnostic
        that already fired, so the variable is bound to the error type instead:
        the suppression still propagates and nothing can recurse into itself. */
@@ -211,7 +211,7 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o) {
 
     case TY_ADT:
         /* Two HirDefs describing the same declaration (same source node and
-           name) are the same type.  M2's predeclare/declare pass can hand out
+           name) are the same type. the resolver's predeclare/declare pass can hand out
            a second def for one item; enum_ty already treats those as one, and
            without the same rule here `Shape` fails to unify with `Shape`. */
         if (a->decl != b->decl)

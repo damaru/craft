@@ -5,7 +5,7 @@
 
 #include "base/codes.h"
 
-/* C05: an or-pattern matches when one alternative matches.  Every
+/* C05: an or-pattern matches when one alternative matches. Every
    alternative must bind the same names with the same types and binding
    modes; the binders are taken from the first alternative and collected
    into the caller's list once (control-flow.md §2). */
@@ -25,7 +25,7 @@ static const PatBind *find_bind(const PatBinds *bs, Sym name) {
     return NULL;
 }
 
-/* The type of a binding is unified across alternatives.  When no inference
+/* The type of a binding is unified across alternatives. When no inference
    frame is active the shapes are compared directly. */
 static void unify_bind(Tc *tc, const PatBind *a, const PatBind *b) {
     char what[160];

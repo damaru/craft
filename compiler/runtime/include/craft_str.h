@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/* The fat string.  Its layout must match what layout_type emits for TY_STR:
+/* The fat string. Its layout must match what layout_type emits for TY_STR:
    { pointer, usize }, i.e. layout_pair(LP_PTR, LP_USIZE). */
 typedef struct sc_str {
     const char *ptr;
@@ -17,7 +17,7 @@ typedef struct sc_str {
 /* Wraps a NUL-terminated C string; computes the length at the FFI boundary. */
 sc_str sc_str_from_c(const char *s);
 
-/* Returns the pointer.  In a debug build (NDEBUG unset) it requires a
+/* Returns the pointer. In a debug build (NDEBUG unset) it requires a
    NUL-terminated buffer so an unterminated slice is caught, not over-read. */
 const char *sc_cstr(sc_str s);
 

@@ -9,9 +9,9 @@
 #include "sema/scope.h"
 
 /* Signatures of run-time functions, methods and foreign declarations (D6,
-   requirements 12 and 13).  Omitted parameter and return types, and holes in
+   requirements 12 and 13). Omitted parameter and return types, and holes in
    a private signature, become scheme variables; the body solves them and
-   sig_finish reports E305 or leaves them for M4's generalisation. */
+   sig_finish reports E305 or leaves them for the generics stage's generalisation. */
 
 static bool fn_kind(DefKind k) {
     return k == DK_FN || k == DK_METHOD || k == DK_FOREIGN_FN;

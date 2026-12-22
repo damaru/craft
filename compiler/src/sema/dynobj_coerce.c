@@ -5,7 +5,7 @@
 #include "sema/tc.h"
 #include "sema/traits.h"
 
-/* M4c C06: coercion to a trait object (generics.md §5, Q135, Q154;
+/* generics C06: coercion to a trait object (generics.md §5, Q135, Q154;
    Requirement 25).
 
    The outcomes, in the order checked:
@@ -20,16 +20,16 @@
        (dyn_object_safe);
      - DCO_NO_SAT: `R(payload)` has no satisfaction (dyn_vtable is NULL);
      - DCO_BOUND: the source type does not satisfy a `Send`/`Sync` bound
-       written in the object type.  The structural answer is asked through
-       `req_builtin`, i.e. M5's `GenHooks.send_sync`, and the satisfaction
+       written in the object type. The structural answer is asked through
+       `req_builtin`, i.e. the borrow checker's `GenHooks.send_sync`, and the satisfaction
        table (`unsafe satisfy Send/Sync`), exactly as for a `where` predicate;
      - DCO_OK.
 
    A `dyn_own(R + a)` coercion with a named lifetime bound records one
    `DynOutlives { expr, payload, bound = a, at }` obligation for the enclosing
    definition (g->curenv's owner, the definition whose body is being checked);
-   M5 reads it with `gen_dyn_obligations` and checks that every lifetime in
-   the payload outlives `a` (Requirement 25).  No region is checked here. */
+   borrowck reads it with `gen_dyn_obligations` and checks that every lifetime in
+   the payload outlives `a` (Requirement 25). No region is checked here. */
 
 /* ---- the per-definition obligation table ---- */
 
@@ -125,7 +125,7 @@ static bool dyn_bound_ok(GenCtx *g, const Env *e, PreludeReq k, const Type *src)
 }
 
 /* The definition whose coercion this is: the generic body's environment
-   when one is installed, else M3's current function (MC-2: a non-generic
+   when one is installed, else the type checker's current function (MC-2: a non-generic
    body's obligation used to land under the NULL declaration). */
 static Decl enclosing_decl(GenCtx *g) {
     if (!g)
@@ -193,7 +193,7 @@ DynCoerceRes dyn_coerce(GenCtx *g, const Env *e, const Type *src, const Type *dy
     if (!payload)
         return DCO_MODE;
     /* MC-3: a written payload `R(P)` names the payload, so the source's
-       payload Q must be the same type (SI-050).  Regions are ignored as
+       payload Q must be the same type. Regions are ignored as
        everywhere in H4's type comparisons (shape). */
     if (dyn_ty->n > 1)
         return DCO_MODE;

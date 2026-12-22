@@ -6,7 +6,7 @@
 #include "sema/types.h"
 #include "sema/hir.h"
 
-/* Core HIR kinds emitted by the typer, in the reserved range of M2's hir.h.
+/* Core HIR kinds emitted by the typer, in the reserved range of the resolver's hir.h.
    They live in HirExpr.kind; the payload is an HirCore in HirExpr.ext. */
 enum {
     HK_COERCE = HK_M3_BASE + 1,      /* co_kind, operand */
@@ -21,16 +21,16 @@ enum {
     HK_CLOSURE_CORE                  /* closure with its capture set */
 };
 
-/* HirExpr.flags2 bits owned by M3; F2_NEEDS_GENERALISE and F2_SIG_FINISHED are on a function HirDef. */
+/* HirExpr.flags2 bits owned by typeck; F2_NEEDS_GENERALISE and F2_SIG_FINISHED are on a function HirDef. */
 enum { F2_USE_COPY = 1, F2_USE_MOVE = 2, F2_NEEDS_UNSAFE = 4, F2_NEEDS_GENERALISE = 8,
        F2_SIG_FINISHED = 16,
-       /* On an HX_BLOCK built from an `unsafe { ... }` (ST-M5): the block's own
+       /* On an HX_BLOCK built from an `unsafe {... }` (ST-borrowck): the block's own
           tokens are trusted, so the checker walks it with the safety context
-          set (spec/language.md §12.1, Q58).  It belongs to the block, not to
+          set (spec/language.md §12.1, Q58). It belongs to the block, not to
           whatever the surrounding walk happened to be doing. */
        F2_UNSAFE_BLOCK = 32,
        /* A private function whose Generics were synthesized from omitted
-          parameter/return types (scheme.c).  It stays on the scheme call
+          parameter/return types (scheme.c). It stays on the scheme call
           path for Q100's plain-value check, while its now-filled HIR
           Generics make lowering monomorphise it like declared generics. */
        F2_INFERRED_SCHEME = 64 };
@@ -40,7 +40,7 @@ typedef enum UseMode { UM_NONE, UM_COPY, UM_MOVE } UseMode;
 
 /* The closed coercion list of tc_coerce (D9). */
 /* CO_DYN: a borrow or owned value coerced into a trait object (`&x` -> dyn_ref,
-   `^x` -> dyn_mut, own(T) -> dyn_own; spec/generics.md §5), M4d MD-2. */
+   `^x` -> dyn_mut, own(T) -> dyn_own; spec/generics.md §5), generics MD-2. */
 typedef enum CoKind { CO_NONE, CO_ADD_CONST, CO_FN_LIT, CO_REBORROW, CO_NULL, CO_STR_FROM_C,
                       CO_DYN } CoKind;
 

@@ -3,8 +3,8 @@
 
 #include "sema/sema.h"
 
-/* M3's sema plugin: installs the TyCtx, Tc, re-entrant item_type/expr_width
-   hooks and the typed-HIR dump printer (task B28). */
+/* the type checker's sema plugin: installs the TyCtx, Tc, re-entrant item_type/expr_width
+   hooks and the typed-HIR dump printer (task). */
 extern const SemaPlugin typeck_plugin;
 
 #endif

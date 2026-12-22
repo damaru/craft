@@ -16,7 +16,7 @@ static char *dupstr(const char *s) {
     return p;
 }
 
-/* Locate `#define NAME ...` in a -dM dump; returns the value span or NULL. */
+/* Locate `#define NAME...` in a -dM dump; returns the value span or NULL. */
 static const char *macro_val(const char *out, const char *name, size_t *len) {
     size_t nl = strlen(name);
     const char *p = out;
@@ -154,10 +154,10 @@ static void identify(CcInfo *out, const char *dump) {
     }
 }
 
-/* Release what cc_probe allocated for `out`.  A failed probe returns false
+/* Release what cc_probe allocated for `out`. A failed probe returns false
    and nothing else ever owns these strings: the caller reads "false" as "no
    usable C compiler", so the three strings set up before the compiler ran
-   leaked on every failed probe (D-M1). */
+   leaked on every failed probe (D-parser). */
 static void info_release(CcInfo *out) {
     free(out->path);
     free(out->name);

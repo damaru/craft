@@ -150,7 +150,7 @@ static bool enum_disc_used(const TyHost *h, const Type *t, uint32_t nv) {
 
 /* A field of a cinclude'd C struct may be a C function-pointer callback: an
    all-zero (null) callback table is a valid C value, so such fields are
-   Zeroable even though a Craft function value is not (Q52). */
+   Zeroable even though a function value is not (Q52). */
 static bool cinc_field_zeroable(TyCtx *tc, const Type *ft) {
     ft = ty_prune(ft);
     if (!ft)
@@ -420,9 +420,9 @@ static const Type *zero_blame(TyCtx *tc, const Type *t) {
     }
 }
 
-/* Plain(T) (ISS-682): the structural marker of the inert value types an
+/* Plain(T): the structural marker of the inert value types an
    untagged union may hold - no borrow, no lifetime, no GC handle, no `Drop`
-   (hence Copy).  Every leaf is a primitive, a raw pointer or a function
+   (hence Copy). Every leaf is a primitive, a raw pointer or a function
    pointer; arrays, tuples, const and vec types inherit it from their
    elements, and an ADT is plain when it is Copy, needs no drop, is not
    GC-carrying and all its fields (variant payloads) are plain. */

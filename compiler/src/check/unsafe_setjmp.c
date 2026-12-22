@@ -1,8 +1,8 @@
-/* M5d d15: `setjmp` positions and the owner/`defer` rule (spec/errors.md §5,
+/* `setjmp` positions and the owner/`defer` rule (spec/errors.md §5,
  * spec/language.md §15.2 E407; compiler/docs/sir.md "Unsafe boundary").
  *
  * The SIR keeps the HIR expression pointer of every statement/terminator in
- * SirOrigin.hexpr.  A setjmp call is a TM_CALL of IN_SETJMP; its result is
+ * SirOrigin.hexpr. A setjmp call is a TM_CALL of IN_SETJMP; its result is
  * written to a local, and the C99 7.13.1.1 positions are exactly the value
  * uses that can flow from that local to a condition:
  *
@@ -16,7 +16,7 @@
  *
  * Any other read of the result (an assignment value, an argument, a cast, a
  * binding pattern, a range test, arithmetic, `&&`/`||` context, a return)
- * is E407.  A match on setjmp is also rejected when a guard switch on a
+ * is E407. A match on setjmp is also rejected when a guard switch on a
  * different temporary names the same scrutinee, which is how build_match
  * lowers an arm guard.
  *
@@ -24,7 +24,7 @@
  * region markers inside its block, the markers must be a single region with
  * no nested marker and no extra statement (an argument-evaluation temporary
  * is allowed), and the region must end in the call's continuation block
- * before any other statement.  A block with a declaration or another
+ * before any other statement. A block with a declaration or another
  * expression beside setjmp is therefore E407.
  *
  * A function that calls setjmp anywhere may not declare an owner local
@@ -153,7 +153,7 @@ static bool sj_switch_whole(const SirTerm *t) {
            t->u.sw.cond == t->u.sw.cond_whole;
 }
 
-/* Does ORIGIN name PRODUCER?  A transparent `unsafe { expr }` block is the
+/* Does ORIGIN name PRODUCER? A transparent `unsafe { expr }` block is the
  * expression expr, so its HIR block origin matches the tail's node. */
 static bool sj_origin_is(const HirExpr *origin, const HirExpr *producer) {
     if (!origin || !producer)
@@ -184,7 +184,7 @@ static bool sj_origin_same(const HirExpr *a, const HirExpr *b) {
 }
 
 /* Is there a match switch on a different temporary whose origin names the
- * same scrutinee?  build_match lowers a guarded arm that way. */
+ * same scrutinee? build_match lowers a guarded arm that way. */
 static bool sj_match_guard_switch(const SirBody *b, const SirTerm *self,
                                   const HirExpr *scrut, SirLocal l) {
     uint32_t i;
@@ -206,7 +206,7 @@ static bool sj_match_guard_switch(const SirBody *b, const SirTerm *self,
     return false;
 }
 
-/* A direct condition/scrutinee switch on L.  ALLOW_MATCH is true only at
+/* A direct condition/scrutinee switch on L. ALLOW_MATCH is true only at
  * the top level (a match on setjmp itself, not on a comparison result). */
 static bool sj_switch_ok(const SirBody *b, const SirTerm *t, SirLocal l,
                          const HirExpr *producer, bool allow_match) {
@@ -238,9 +238,9 @@ static bool sj_switch_ok(const SirBody *b, const SirTerm *t, SirLocal l,
 
 /* Validate that the value of L is used only in a C99 7.13.1.1 position.
  * PRODUCER is the HIR expression that produced L (the call, comparison or
- * `!` node).  ALLOW_DEAD permits L to have no uses (only for the call's own
- * expression-statement position).  ALLOW_MATCH permits a direct match
- * switch (only at the top level).  DEPTH bounds nested `!`. */
+ * `!` node). ALLOW_DEAD permits L to have no uses (only for the call's own
+ * expression-statement position). ALLOW_MATCH permits a direct match
+ * switch (only at the top level). DEPTH bounds nested `!`. */
 static bool sj_value_ok(const SirBody *b, SirLocal l, const HirExpr *producer,
                         bool allow_dead, bool allow_match, int depth) {
     uint32_t bi;

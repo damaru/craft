@@ -21,10 +21,10 @@ int main(int argc, char **argv) {
 
     rc = options_parse(&o, argc, argv, stderr);
     if (rc) {
-        /* options_parse() fills o before it can fail: every --inject-diag,
-           -I, -D, --cc-flag, ... already pushed into an array, and the
-           message about the bad option is the last thing it prints.  Leaving
-           without freeing leaked those arrays on every usage error (D-M6). */
+        /* options_parse fills o before it can fail: every --inject-diag,
+           -I, -D, --cc-flag,... already pushed into an array, and the
+           message about the bad option is the last thing it prints. Leaving
+           without freeing leaked those arrays on every usage error (D-lower). */
         options_free(&o);
         return rc;
     }
@@ -45,18 +45,18 @@ int main(int argc, char **argv) {
     }
 
     /* `-o OUT` means "produce a program", and only `build` produces one.
-       Defaulting to `compile` in that case wrote the .sci and exited 0 with
-       no binary, which reads as a silent failure.  Without `-o` the default
+       Defaulting to `compile` in that case wrote the.sci and exited 0 with
+       no binary, which reads as a silent failure. Without `-o` the default
        stays `compile` (resolve, then write the interface).
       `--dump-cinclude`, `--dump-hir`, `--dump-reqs`, `--dump-insts`,
       `--dump-sir`, `--explain-drops` (`--dump-drops`), `--dump-facts` and
       `--stats` are `check`'s options only (cmd_check.c); under the default
       `compile` they were accepted and silently ignored, so
-      `craft --dump-consts x.craft` exited 0 and printed nothing (d20).  A
+      `craft --dump-consts x.craft` exited 0 and printed nothing. A
       command-line that asks for one of them and names no command means
       `check` (`--dump-cinclude` is also printed by an explicit `compile`,
-      like `--dump-sci`).  `--dump-reqs`/`--dump-insts` are M4's generics
-      stage dumps and `--dump-sir`/`--explain-drops`/`--dump-facts` are M5's
+      like `--dump-sci`). `--dump-reqs`/`--dump-insts` are the generics stage's generics
+      stage dumps and `--dump-sir`/`--explain-drops`/`--dump-facts` are the borrow checker's
       checker dumps (`// dump: reqs|insts|sir|drops|facts` in the runner). */
     cmd = cmd_find(o.cmd ? o.cmd
                          : ((o.check || o.stats || o.dump_consts ||

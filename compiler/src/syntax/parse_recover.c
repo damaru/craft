@@ -15,7 +15,7 @@ void p_rec_push(Parser *p, Recover *r, SyncSet s, uint32_t close) {
     p->rec = r;
 }
 
-/* Also restores the state p_fail's longjmp skipped (SY-H7).  On the normal
+/* Also restores the state p_fail's longjmp skipped (SY-H7). On the normal
    path the values are already the saved ones, so this is a no-op there. */
 void p_rec_pop(Parser *p, Recover *r) {
     if (p->rec != r)

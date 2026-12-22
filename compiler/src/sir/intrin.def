@@ -1,15 +1,15 @@
 /* Intrinsic table for SIR (X-macro: IN(name, id, flags)).
  *
  * Included by src/sir/intrin.h (to build IntrinId) and by the intrinsic
- * implementation and passes that need the name or flag table.  Every row
- * here is part of the M5 interface: SIR kinds are closed, so later
+ * implementation and passes that need the name or flag table. Every row
+ * here is part of the borrowck interface: SIR kinds are closed, so later
  * milestones add rows here rather than new statement or terminator kinds.
  *
- * name  : the prelude/std spelling (intrin_by_name accepts it); the builtin
- *         names (`free`, `box`, `gc.new`, ...) are the prelude names of
+ * name: the prelude/std spelling (intrin_by_name accepts it); the builtin
+ *         names (`free`, `box`, `gc.new`,...) are the prelude names of
  *         language.md §13.1, and `Task.join`/`Task.cancel`/`sleep`/
- *         `checkpoint` are the prelude declarations M9 resolves to.
- * flags : IF_* bits from IntrinFlag (0 = none, shown as () in the interface
+ *         `checkpoint` are the prelude declarations conc resolves to.
+ * flags: IF_* bits from IntrinFlag (0 = none, shown as in the interface
  *         table).
  *
  * This file has no include guard: it is included several times with
@@ -45,7 +45,7 @@ IN("volatile_write",    IN_VOLATILE_WRITE,    IF_UNSAFE)
 IN("get_unchecked",     IN_GET_UNCHECKED,     IF_UNSAFE)
 IN("get_unchecked_mut", IN_GET_UNCHECKED_MUT, IF_UNSAFE)
 
-/* Structured concurrency (concurrency.md §3; lowered by M9) */
+/* Structured concurrency (concurrency.md §3; lowered by conc) */
 IN("scope_enter",       IN_SCOPE_ENTER,       IF_SCOPE_ENTER)
 IN("scope_barrier",     IN_SCOPE_BARRIER,     IF_SCOPE_ARG | IF_BARRIER | IF_MAY_BLOCK)
 IN("scope_take_err",    IN_SCOPE_TAKE_ERR,    IF_SCOPE_ARG)
@@ -56,10 +56,10 @@ IN("checkpoint",        IN_CHECKPOINT,        IF_MAY_BLOCK)
 IN("sleep",             IN_SLEEP,             IF_MAY_BLOCK)
 IN("select",            IN_SELECT,            IF_SCOPE_ARG | IF_MAY_BLOCK)
 
-/* Inline assembly (M6's asm statement; operands are uses) */
+/* Inline assembly (the lowering stage's asm statement; operands are uses) */
 IN("asm",               IN_ASM,               IF_UNSAFE)
 
-/* Built-in vec/mask methods (M3's built-in method calls, Q202) */
+/* Built-in vec/mask methods (the type checker's built-in method calls, Q202) */
 IN("vec_method",        IN_VEC_METHOD,        0)
 IN("vec_load_unchecked",  IN_VEC_LOAD_UNCHECKED,  IF_UNSAFE)
 IN("vec_store_unchecked", IN_VEC_STORE_UNCHECKED, IF_UNSAFE)
@@ -91,7 +91,7 @@ IN("dyn.op.prop",          IN_DYN_PROP,          IF_ALLOCS)
 IN("dyn.op.box",           IN_DYN_BOX,           IF_ALLOCS)
 IN("dyn.op.unbox",         IN_DYN_UNBOX,         0)
 
-/* std/num intrinsic declarations (spec/lib/num.md 6.2, 6.4, 9).  The
+/* std/num intrinsic declarations (spec/lib/num.md 6.2, 6.4, 9). The
    destination type parameter T is narrowed by intrin_num.c. */
 IN("parse_int",          IN_NUM_PARSE_INT,     0)
 IN("parse_int_radix",    IN_NUM_PARSE_INT_RADIX, 0)

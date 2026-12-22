@@ -24,7 +24,7 @@ void cw_share_with(Cw *w, Cw *owner);                        /* share owner's ke
 void cw_include(Cw *w, const char *hdr, bool angle);         /* dedupe, keep first order */
 void cw_line(Cw *w, CwSec s, Pos p);                         /* #line N "file" when it changes */
 /* The path and 1-based line/column of p, for the file/line/col arguments a
-   runtime bounds check reports.  file is never NULL. */
+   runtime bounds check reports. file is never NULL. */
 void cw_pos_loc(const Cw *w, Pos p, const char **file, unsigned *line, unsigned *col);
 unsigned cw_layout_chk(Cw *w, LchkKind k, const char *c_expr, uint64_t expect, const char *what);  /* returns N */
 const LayoutChk *cw_checks(const Cw *w, size_t *n);
@@ -36,7 +36,7 @@ const LayoutModel *cw_model(const Cw *w);
 void cw_write(Cw *w, FILE *out);                             /* sections in CwSec order, FP_CONTRACT pragma first */
 /* A multi-unit build writes one shared header: every unit's includes, then
    its forward declarations, then its type definitions with layout checks,
-   then its prototypes.  The phases stay separate so one unit's forward
+   then its prototypes. The phases stay separate so one unit's forward
    declarations precede another unit's definitions. */
 /* skip is a header name not to repeat; the shared header must not include
    itself when each unit's include list is copied into it. */
@@ -53,12 +53,12 @@ const char *cw_unit_path(const Cw *w);
 void cw_set_emit_err(Cw *w, const char *msg);
 const char *cw_emit_err(const Cw *w);
 /* Multi-unit emission gives a pub const/var external linkage so another
-   unit's reference reaches the one definition.  Off for single-unit builds,
+   unit's reference reaches the one definition. Off for single-unit builds,
    whose output stays byte-identical. */
 void cw_set_pub_external(Cw *w, bool on);
 bool cw_pub_external(const Cw *w);
 /* In a multi-unit build every type definition, layout check and prototype
-   lives once in the shared header, so a unit's own .c omits those sections
+   lives once in the shared header, so a unit's own.c omits those sections
    and includes the header instead. */
 void cw_set_shared_types(Cw *w, bool on);
 /* True when the writer belongs to a real unit emission (EmitCx over HIR), so

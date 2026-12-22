@@ -5,7 +5,7 @@
 #include "sema/sema.h"
 #include "sema/tcfg.h"
 
-/* An integer CtVal keeps its value in `as.i` and its type in `bits`/`sgn`.  A
+/* An integer CtVal keeps its value in `as.i` and its type in `bits`/`sgn`. A
  * value of an UNSIGNED type with the top bit set is stored as a negative
  * int64_t (0xFFFF... is -1), so the stored C type says nothing about how the
  * language value must be read: every operation below picks the signed or the
@@ -13,10 +13,10 @@
  *
  * Before CT-C1 this file did the arithmetic in int64_t unconditionally, which
  * (a) applied the signed division to unsigned operands, so
- * `((1 as u64) << 63) / u64.max_value()` reached the signed INT64_MIN / -1 --
- * undefined, and a SIGFPE on x86-64 -- and gave 0 for `u64.max_value() / 2`,
+ * `((1 as u64) << 63) / u64.max_value` reached the signed INT64_MIN / -1 --
+ * undefined, and a SIGFPE on x86-64 -- and gave 0 for `u64.max_value / 2`,
  * and (b) applied the signed `<` to two unsigned values, so
- * `u64.max_value() < 0` was true.  The fix is one reading of the operands per
+ * `u64.max_value < 0` was true. The fix is one reading of the operands per
  * operation, chosen by `sgn`; nothing else in the file changed shape. */
 
 static uint64_t mask_for(int bits) {
@@ -25,7 +25,7 @@ static uint64_t mask_for(int bits) {
     return ((uint64_t)1 << bits) - 1;
 }
 
-/* The effective width.  A CtVal with `bits` outside 1..64 (a range marker, a
+/* The effective width. A CtVal with `bits` outside 1..64 (a range marker, a
  * half-built value) is treated as 64 bits, so `1 << (bits - 1)` can never be
  * evaluated with a negative or 64-or-more count. */
 static unsigned width(int bits) { return bits >= 1 && bits <= 64 ? (unsigned)bits : 64u; }
@@ -47,7 +47,7 @@ static int64_t as_signed(uint64_t p, unsigned bits) {
 }
 
 /* V as an int64_t: sign-extended when V's type is signed, zero-extended when
- * it is unsigned.  This is the value the language means, and it is what
+ * it is unsigned. This is the value the language means, and it is what
  * conversions, promotions and comparisons start from. */
 static int64_t sval(const CtVal *v) {
     unsigned bits = width(v->bits);
@@ -56,7 +56,7 @@ static int64_t sval(const CtVal *v) {
 }
 
 /* V's bit pattern read at width W: a narrower operand keeps its own reading
- * (sign for signed, zero for unsigned) and is then masked to W.  A well-typed
+ * (sign for signed, zero for unsigned) and is then masked to W. A well-typed
  * operation has two operands of the same width, so this changes nothing there;
  * it keeps a mixed pair -- a `u64` constant against a literal still typed
  * `i32`, say -- on the wider operand's reading instead of aliasing raw slots. */
@@ -309,13 +309,13 @@ static void enum_source(const CtCtx *cx, const HirDef *en, int *bits, bool *sgn)
  * source sign-extends (so `-1 as u64` is 2^64-1), an unsigned source
  * zero-extends, and the result is masked to the target width.
  *
- * ISS-662: a CV_ENUM (a plain enum variant) converts to its discriminant
- * (Q200), not to 0.  Before this, every non-integer value fell through to the
+ * a CV_ENUM (a plain enum variant) converts to its discriminant
+ * (Q200), not to 0. Before this, every non-integer value fell through to the
  * zero below, so `E.B as u32` gave 0 in compile-time code while the run-time
  * cast gave the discriminant, and `meta.token_kind(t) as u32` gave 0 for
- * every token.  The discriminant is the written `= e` (Q200) when there is
+ * every token. The discriminant is the written `= e` (Q200) when there is
  * one and the declaration index otherwise; the variant's own `has_disc` is
- * preferred so a sparse enum (`A = 5`) casts to 5.  Reading it at the
+ * preferred so a sparse enum (`A = 5`) casts to 5. Reading it at the
  * underlying type's width and signedness gives the same value the emitted C
  * conversion `(T)(x)` produces: `enum E: i32 { A = -1 }` read as signed
  * sign-extends to the target, `enum E: u8 { A = 200 }` is already 200.

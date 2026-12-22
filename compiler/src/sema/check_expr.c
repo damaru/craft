@@ -11,9 +11,9 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* M3b B11: the expression dispatcher.  M3b's own construct kinds are rows of
-   the table below; the remaining M3c/M3d construct kinds are left to the
-   tc_rows_c[]/tc_rows_d[] tables, whose unfilled default is E399.  Kinds at
+/* the expression dispatcher. the type checker's own construct kinds are rows of
+   the table below; the remaining typeck/typeck construct kinds are left to the
+   tc_rows_c[]/tc_rows_d[] tables, whose unfilled default is E399. Kinds at
    or above HK_EXT_BASE and HX_OTHER nodes go to the registries in typer.h. */
 
 typedef struct ExprRow {
@@ -94,7 +94,7 @@ static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex) {
 
 /* A quote expression has the category the expected type names when that type
    is a token or one of its refinements; otherwise it is an unrefined
-   `token`.  The quote's own template is parsed by the compile-time expander,
+   `token`. The quote's own template is parsed by the compile-time expander,
    not here. */
 static bool quote_result_type(Tc *tc, const Type *t) {
     static const char *const names[] = {
@@ -168,7 +168,7 @@ static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex) {
 }
 
 /* Rule 1 of dyn.md §3: in a dynamic unit an omitted local annotation has type
-   Dyn.  An annotated local is typed by its own checker. */
+   Dyn. An annotated local is typed by its own checker. */
 static void dyn_omitted_local(Tc *tc, HirExpr *e) {
     HirDef *d = e->def;
 
@@ -178,7 +178,7 @@ static void dyn_omitted_local(Tc *tc, HirExpr *e) {
         d->ty = tc->dyn->omitted(tc->dyn->self, tc, d);
 }
 
-/* HX_SLICEOP is the range-index node (AST NK_RANGE_INDEX).  A synthesized
+/* HX_SLICEOP is the range-index node (AST NK_RANGE_INDEX). A synthesized
    slice-op that still carries a plain index (NK_INDEX) goes to D06's
    check_index, so a[i] and a[i..j] share one HIR kind when a later stage
    builds it; a real range node is D08's check_range_index. */
@@ -195,12 +195,12 @@ static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!e->block)
         return e->ty = tc_err(tc, e->pos, E_399,
                               "block expression has no block");
-    /* An `unsafe { ... }` block is typed with the safety context its own
+    /* An `unsafe {... }` block is typed with the safety context its own
        tokens carry (Q58, §12.2), and the context stops at the closing brace.
        The statement form is HS_UNSAFE, which sets it in check_stmt; a
-       statement or tail `unsafe { ... }` arrives here as an HX_BLOCK instead
+       statement or tail `unsafe {... }` arrives here as an HX_BLOCK instead
        (parse_stmt builds NK_EXPR_STMT/NK_UNSAFE, and hir_build_expr lowers
-       that to a block), so this is the site that must restore it (ST-M5). */
+       that to a block), so this is the site that must restore it (ST-borrowck). */
     u0 = tc->in_unsafe;
     if (e->flags2 & (uint32_t)F2_UNSAFE_BLOCK)
         tc->in_unsafe = true;
@@ -234,18 +234,18 @@ static bool is_place_read(const HirExpr *e) {
     }
 }
 
-/* ISS-200: the one enforcement point for `F2_NEEDS_UNSAFE`.
+/* the one enforcement point for `F2_NEEDS_UNSAFE`.
    §12.4 forbids an unsafe operation outside an `unsafe` block; the producers
    (pointer arithmetic, the unsafe casts, an ordered pointer comparison, the
    unchecked/volatile builtins, a raw-pointer deref or field access) record
    the operation by setting the flag on the node they type, and this gate is
-   the only place that turns the flag into E400.  A gate at each construct was
-   ISS-173's mistake: the flag existed and two operations had no gate at all.
+   the only place that turns the flag into E400. A gate at each construct was
+   's mistake: the flag existed and two operations had no gate at all.
    The check runs after the row function returns, so every expression node is
    seen once, with the safety context of the walk that typed it (the context
    is saved and restored around `unsafe` blocks and resets per body).
    typeof's operand is not evaluated (`no_effect`), so it is exempt exactly as
-   a `var` global's name is in path_expr.c.  A node whose type is already an
+   a `var` global's name is in path_expr.c. A node whose type is already an
    error has been reported (by the deferred field obligation of strukt.c, or
    by another rule), so it is not reported a second time. */
 static bool needs_unsafe_gate(Tc *tc, const HirExpr *e) {
@@ -261,7 +261,7 @@ static bool needs_unsafe_gate(Tc *tc, const HirExpr *e) {
     return true;
 }
 
-/* D7: a by-value place read carries the use mode M5 observes.  A type that is
+/* D7: a by-value place read carries the use mode borrowck observes. A type that is
    still an unbound variable cannot decide Copy; it is filled in by a later
    read of the same node after inference. */
 static void record_use(Tc *tc, HirExpr *e, const Expect *ex) {
@@ -332,13 +332,13 @@ const Type *check_expr(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (!t)
         t = e->ty ? e->ty : check_empty(tc, e, ex);
-    /* Invariant: a checked expression always carries a type.  A checker that
+    /* Invariant: a checked expression always carries a type. A checker that
        only returned a type (or returned NULL after reporting) would otherwise
        leave the node untyped, and hir_verify_core turns that into an abort
        rather than a diagnostic (HX_BLOCK and HX_INDEX did exactly that). */
     if (!e->ty)
         e->ty = t ? t : (tc->tctx ? ty_err(tc->tctx) : NULL);
-    /* ISS-200: the flag is the operation's record and this is the gate.  The
+    /* the flag is the operation's record and this is the gate. The
        error type makes the enclosing expression propagate silently, exactly
        as an inline gate did, so one unsafe operation gives one E400. */
     if (needs_unsafe_gate(tc, e)) {

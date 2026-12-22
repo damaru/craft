@@ -6,8 +6,8 @@
 #include "sema/types.h"
 
 /* The hash-consing tables behind a TyCtx, shared by types.c, region.c and
-   tyvar.c.  Keys are structural probes; the interning function returns the
-   canonical node (allocated in the arena) or the probe's match.  The maps are
+   tyvar.c. Keys are structural probes; the interning function returns the
+   canonical node (allocated in the arena) or the probe's match. The maps are
    created by tyintern_new and keyed by the component hash/eq in types.c. */
 typedef struct TyIntern {
     Arena *arena;

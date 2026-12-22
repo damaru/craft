@@ -3,8 +3,8 @@
 #include "sema/enum_under.h"
 #include "sema/types.h"
 
-/* M3b B39: the LayoutTypeOps adapter over Type and TyHost.  The lowerer owns
-   the layout rules; this file only answers structural questions.  Anything the
+/* the LayoutTypeOps adapter over Type and TyHost. The lowerer owns
+   the layout rules; this file only answers structural questions. Anything the
    type layer cannot decide (a type parameter, a vector/mask, a failed type, a
    non-constant length) is answered as NULL/0/false rather than guessed. */
 
@@ -77,7 +77,7 @@ static PrimKind lop_prim(void *cx, const void *ty) {
     if (t->kind == TY_PRIM)
         return (PrimKind)t->prim;
     /* Q200: layout_type asks `prim` for an enum's declared underlying type
-       (`enum E: T`); P_VOID is "no : T", so the by-count tag rule applies. */
+       (`enum E: T`); P_VOID is "no: T", so the by-count tag rule applies. */
     if (t->kind == TY_ADT)
         return enum_under_prim_type(tyctx_host(cx), t);
     return P_VOID;
@@ -210,10 +210,10 @@ static bool lop_closure_owned(void *cx, const void *ty) {
 }
 
 /* The entry points never vary; the context does, and every entry point gets it
-   as `cx`.  One mutable table with a shared `cx` made the adapter a
+   as `cx`. One mutable table with a shared `cx` made the adapter a
    last-caller-wins singleton: a second TyCtx rebound the table the first one
    was holding, so a layout question asked for the first context was answered
-   through the second one's host.  Hand out a copy per context, in that
+   through the second one's host. Hand out a copy per context, in that
    context's arena, so a caller may keep the pointer for its lifetime. */
 static const LayoutTypeOps ops_kind = {
     .cx = NULL,

@@ -9,10 +9,10 @@
 #include "base/strbuf.h"
 #include "lower/cconst.h"
 
-/* c35: item attributes and target features (Requirement 44, Q204).  The
+/* item attributes and target features (Requirement 44, Q204). The
    text returned by emit_fn_attrs is the C declaration-specifier fragment
    (for example "inline __attribute__((noinline))") placed before the return
-   type by emit_fn.c.  `inline` is C99 and is lowered for every family; the
+   type by emit_fn.c. `inline` is C99 and is lowered for every family; the
    GCC/Clang `__attribute__` forms are rejected with E410 elsewhere, except
    `cold` and `hot`, which are hints dropped with a build-report note. */
 

@@ -1,20 +1,20 @@
 #ifndef SC_CHECK_FACTS_H
 #define SC_CHECK_FACTS_H
 
-/* M5 body facts: the M7 event interface (M5a a03; spec/borrow-checker.md
- * §10.12, C.3a).  `facts_build` (d19) scans the final SIR after the loan
+/* borrowck body facts: the proof event interface (borrowck; spec/borrow-checker.md
+ * §10.12, C.3a). `facts_build` scans the final SIR after the loan
  * flow exists; `facts_state.c` (e21) attaches `State[P]` and the live loan
- * set `L[P]`.  Events are keyed by `SirPt`, sorted, with a CSR index.
+ * set `L[P]`. Events are keyed by `SirPt`, sorted, with a CSR index.
  *
  * A two-phase loan's `FEV_MUT_LOAN` event is at its activation point (the
  * call terminator); `FEV_RAW_EXPOSE` comes from a borrow-to-raw cast;
  * `FEV_ASSIGN` carries the root of the assigned place; `FEV_UNSAFE_ENTER`/
- * `FEV_UNSAFE_EXIT` mark unsafe regions.  `FEV_MUT_LOAN` includes closure
+ * `FEV_UNSAFE_EXIT` mark unsafe regions. `FEV_MUT_LOAN` includes closure
  * captures and `IN_TASK_START` captures.
  *
  * Storage: `OwnState` and loan bitsets are kept per block entry, and
  * `facts_state`/`facts_loan_live` replay from the block entry to the point
- * instead of storing per-point bitsets.  `facts_loop_invalidated` returns,
+ * instead of storing per-point bitsets. `facts_loop_invalidated` returns,
  * for a loop header block, the roots assigned or Mut-loaned anywhere in the
  * loop (C.3a loop-entry invalidation). */
 

@@ -1,6 +1,6 @@
-/* The program-check table (spec/modules-and-tooling.md section 5).  M6 owns
-   the cnames and prelude rows; the coherence row is M8h's and the proofdeps
-   and gate rows are M7e's, filled in their own files.  A later milestone adds
+/* The program-check table (spec/modules-and-tooling.md section 5). lower owns
+   the cnames and prelude rows; the coherence row is the linker's and the proofdeps
+   and gate rows are the proof stage's, filled in their own files. A other stages adds
    its row to this table only. */
 
 #include "link.h"

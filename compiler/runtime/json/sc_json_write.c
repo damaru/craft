@@ -137,7 +137,7 @@ static void w_json_string(JsonW *w, const char *s, size_t n) {
  * - -0.0 -> "-0.0"
  * - shortest decimal that round-trips back to exact f64
  * - fixed notation for 1e-6 <= |x| < 1e21, lowercase e without + or leading 0s outside
- * - .0 appended to integral values */
+ * -.0 appended to integral values */
 static void w_json_float(JsonW *w, double f) {
     uint64_t u;
     double ax;

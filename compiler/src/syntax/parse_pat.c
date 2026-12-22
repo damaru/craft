@@ -164,9 +164,9 @@ const Node *p_binder(Parser *p) {
 }
 
 /* One alternative of an or_pattern: a binder, or a range `lo..hi` / `lo..=hi`
- * over binders or literals.  The range is part of the alternative, so every
+ * over binders or literals. The range is part of the alternative, so every
  * branch of `1..=5 | 10..=20` may be a range; before, only the first could
- * and the second `..=` was left in the stream (SY-M5). */
+ * and the second `..=` was left in the stream (SY-borrowck). */
 static const Node *p_alt(Parser *p) {
     const Node *first = p_binder(p);
 

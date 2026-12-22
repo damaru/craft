@@ -13,27 +13,27 @@
 #include "sema/sugar.h"
 #include "sema/traits.h"
 
-/* M3d D11: `or` and `or else` (spec/errors.md §2.3, Q126, Q161).
+/* typeck D11: `or` and `or else` (spec/errors.md §2.3, Q126, Q161).
  *
  * Both forms rewrite in place to the plan's match (Requirement 35):
  *
- *     e or fallback        => match e { Some(v) => v, None => fallback }
- *                             match e { Ok(v) => v,   Err(_) => fallback }
- *     e or else (p) { ... } => match e { Ok(v) => v, Err(p) => { ... } }
- *     e or else { ... }     => match e { Some(v) => v, None => { ... } }
+ *     e or fallback => match e { Some(v) => v, None => fallback }
+ *                             match e { Ok(v) => v, Err(_) => fallback }
+ *     e or else (p) {... } => match e { Ok(v) => v, Err(p) => {... } }
+ *     e or else {... } => match e { Some(v) => v, None => {... } }
  *
  * The handler's `return`, `break` and `continue` leave the enclosing function
- * or loop because the block is an arm body, not a closure.  A `void` payload
+ * or loop because the block is an arm body, not a closure. A `void` payload
  * block needs no tail (Q161): the success arm reads no value and the arm body
  * is an empty block of type `void`.
  *
  * The fallback and the handler are ordinary expressions: no trap is invented
- * for `None` or `Err`.  The spec's `expr or fallback` section defines a
+ * for `None` or `Err`. The spec's `expr or fallback` section defines a
  * short-circuit fallback, and the plan's Requirement 35 repeats it, so the
  * fallback is evaluated only on the failure path and the result is `T`.
  *
  * The checker types the operand once and then types the two arms itself,
- * following match.c's scoping and join rules.  It does not call check_match,
+ * following match.c's scoping and join rules. It does not call check_match,
  * which would type the operand a second time (and could duplicate diagnostics
  * from an operand that had already been rewritten by its own checker).
  */
@@ -169,8 +169,8 @@ static HirExpr *empty_void_block(Tc *tc, Pos at) {
     return e;
 }
 
-/* The scrutinee is read by value.  The match uses CX_EXCL, which suppresses
-   check_expr's own use-mode recording, so the copy/move M5 needs is recorded
+/* The scrutinee is read by value. The match uses CX_EXCL, which suppresses
+   check_expr's own use-mode recording, so the copy/move borrowck needs is recorded
    here (the same rule D10's `?` uses). */
 static void mark_read_use(Tc *tc, HirExpr *e) {
     const Type *t = e ? ty_prune(e->ty) : NULL;
@@ -299,7 +299,7 @@ static const Type *join(Tc *tc, const Type *a, const Type *b, Pos at) {
     return tc_err(tc, at, E_300, "'or' arms have different types");
 }
 
-/* Type the two arms, binding each pattern's binders for its body.  This is
+/* Type the two arms, binding each pattern's binders for its body. This is
  * match.c's arm loop without exhaustiveness, which a Some/None or Ok/Err
  * match cannot fail. */
 static const Type *type_arms(Tc *tc, HirExpr *m, const Expect *ex) {
@@ -424,7 +424,7 @@ static const Type *check_or_expr(Tc *tc, HirExpr *e, const Expect *ex,
                       is_else ? "or else" : "or", os);
     }
 
-    /* Option: None = 0, Some = 1.  Result: Ok = 0, Err = 1. */
+    /* Option: None = 0, Some = 1. Result: Ok = 0, Err = 1. */
     sidx = (k == OR_OPTION) ? 1 : 0;
     eidx = (k == OR_OPTION) ? 0 : 1;
     t = variant_payload(tc, op, sidx);

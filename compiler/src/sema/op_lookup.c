@@ -12,10 +12,10 @@ const Type *req_binop_rewrite(Tc *tc, HirExpr *e, const void *req,
 
 extern bool tc_is_place(const HirExpr *e);
 
-/* M4b B09: the `param_use` hook M3's TcGenHooks exposes for an operand of
+/* the `param_use` hook the type checker's TcGenHooks exposes for an operand of
    abstract type (Requirement 21, language §9.8, rules.md H.5, generics.md §4).
 
-   M3's sugar routes `==`/`<`/`+ - * / %`, indexing, `for` and `Deref` on a
+   the type checker's sugar routes `==`/`<`/`+ - * / %`, indexing, `for` and `Deref` on a
    TY_PARAM operand (or a borrow/slice of one) here with `tc_param_route`; the
    hook answers with the result type of the operation the constraints in scope
    provide, or reports E512 through `gen_e512` and returns TY_ERR.
@@ -23,7 +23,7 @@ extern bool tc_is_place(const HirExpr *e);
    The environment is the body's `Env` (`where` + prerequisite closure + the
    implied bounds of the type whose method or satisfaction is being checked).
    `tc_genv(tc)` is the checker's own pointer and is preferred; `g->curenv`
-   is the fallback for a caller that set the GenCtx side only (ISS-650 EB-2:
+   is the fallback for a caller that set the GenCtx side only (EB-2:
    the two can diverge, so one of them is chosen, not both mixed).
 
    The lookup is the static dispatch rule of rules.md H.4 reduced to
@@ -31,15 +31,14 @@ extern bool tc_is_place(const HirExpr *e);
    operand's parameter when `args[0]` is that parameter (region-erased);
    among those facts an operation of `R` whose name matches is the answer.
    Unqualified names must be unambiguous; two constraints that both declare
-   the spelling is E512 that asks for the qualified form `R.op` (plan decision
-   10).  A qualified call `R.op(...)` names its requirement.  The operators
+   the spelling is E512 that asks for the qualified form `R.op`. A qualified call `R.op(...)` names its requirement. The operators
    bind only to the requirements of generics.md §4: `+ - * / %` to
    Add..Rem, `== !=` to PartialEq, `< <= > >=` to PartialOrd; unary and
    bitwise operators have no requirement (decision 11) and are E512.
 
    The result type is the operation's signature substituted with the fact's
    arguments (the requirement's parameters are keyed by (req->def, index), as
-   M4's ty_apply expects).  Without a collected signature (B05 has not run in
+   the generics stage's ty_apply expects). Without a collected signature (has not run in
    a unit-test fixture) the known families fall back to their declared shape:
    Add..Rem -> the parameter; PartialEq/PartialOrd -> bool; Index* -> the
    third argument; Deref/DerefMut -> the second argument (peeled of its
@@ -59,7 +58,7 @@ static bool same_type(const Type *a, const Type *b) {
 }
 
 /* The abstract parameter behind an operand, peeling borrows and slices the
-   way M3's tc_param_route routes them. */
+   way the type checker's tc_param_route routes them. */
 static const Type *recv_param(const Type *t) {
     t = ty_prune(t);
     while (t) {
@@ -82,9 +81,9 @@ static const Env *body_env(GenCtx *g, Tc *tc) {
 
     if (!e)
         e = g ? g->curenv : NULL;
-    /* M3's unit check types a free generic function's body itself (its
+    /* the type checker's unit check types a free generic function's body itself (its
        item-generic test looks only at head generics), without the
-       check_body wrapper that sets tc_genv.  Derive the body's Env from the
+       check_body wrapper that sets tc_genv. Derive the body's Env from the
        function being typed so the hooks see its where clauses there too. */
     if (!e && g && tc && tc->fn)
         e = gen_body_env(g, genh_decl(tc->fn));
@@ -131,9 +130,9 @@ static ReqId known_req(const GenCtx *g, PreludeReq k) {
     return 0;
 }
 
-/* The environment's facts key a parameter in M4's (owner, position) form,
-   while an operand's elaborated type carries M3's (parameter declaration,
-   per-kind index) key.  Normalise the operand the way check_wf.c's
+/* The environment's facts key a parameter in the generics stage's (owner, position) form,
+   while an operand's elaborated type carries the type checker's (parameter declaration,
+   per-kind index) key. Normalise the operand the way check_wf.c's
    normalize_arg does: replace each TY_PARAM by index with the owner-keyed
    parameter of the body's Generics. */
 static const Type *normalize_param(GenCtx *g, const Env *e, const Type *t) {
@@ -206,7 +205,7 @@ void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *wha
 }
 
 /* Ambiguity between two requirements that declare the same operation name:
-   E512 asking for the qualified form (plan decision 10). */
+   E512 asking for the qualified form. */
 static void e512_ambiguous(GenCtx *g, Pos at, const Env *e, const Type *recv,
                            Sym opname) {
     char tb[192], names[256];
@@ -304,13 +303,13 @@ static const Type *op_shape(const GenCtx *g, const OpHit *h, const Type *param) 
     }
 }
 
-/* M4b ISS-674: an operation's result is rebuilt in M4's (owner, position) key
-   from the fact's arguments, while M3's elaborated signature and body types
-   key a parameter by (parameter declaration, per-kind index).  Coercing the
+/* an operation's result is rebuilt in the generics stage's (owner, position) key
+   from the fact's arguments, while the type checker's elaborated signature and body types
+   key a parameter by (parameter declaration, per-kind index). Coercing the
    result to the signature's type (the `return` of a generic body) then sees
-   two distinct TY_PARAMs with the same spelling: E300 'T' with 'T'.  Rewrite
-   every M4-keyed parameter of the body's Generics back into M3's keying so
-   the result is the very type M3's `ty_elab` produced for the signature. */
+   two distinct TY_PARAMs with the same spelling: E300 'T' with 'T'. Rewrite
+   every generics-keyed parameter of the body's Generics back into the type checker's keying so
+   the result is the very type the type checker's `ty_elab` produced for the signature. */
 static const HirDef *body_param_def(GenCtx *g, Decl owner, const Generics *gen, uint32_t i) {
     const HirDef *hd = genh_def(owner);
     const HirDefs *hp;
@@ -392,13 +391,13 @@ static const Type *hit_result(GenCtx *g, const Env *e, const OpHit *h,
 }
 
 /* Collect every constraint on `param` that declares an operation called
-   `name`, restricted to `want_req` when nonzero.  A zero `name` matches any
+   `name`, restricted to `want_req` when nonzero. A zero `name` matches any
    operation of the requirement (the fact itself is the witness: a `for`
    loop, an index expression or a dereference names no operation), and the
    hit then carries no operation so `hit_result` answers from the fact's
-   declared shape.  Refusing a zero name here made every no-name lookup
+   declared shape. Refusing a zero name here made every no-name lookup
    return nothing, so a `for` over a constrained parameter was always E512
-   even with `Iterator(I, T)` in scope (ISS-675 #2).  Returns the number of
+   even with `Iterator(I, T)` in scope (#2). Returns the number of
    hits (capped at `max` collected in `out`); *nfound counts all hits. */
 static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym name,
                              ReqId want_req, OpHit *out, uint32_t max, uint32_t *nfound) {
@@ -463,9 +462,9 @@ static bool hit_in_req(GenCtx *g, const Env *e, const Type *param, ReqId want_re
 
 /* ---- qualified requirement operation `R.op(...)` ---- */
 
-/* Recognises the call shape M2 leaves for `R.op(args)`: HX_CALL whose callee
+/* Recognises the call shape sema leaves for `R.op(args)`: HX_CALL whose callee
    is a member of a requirement declaration (`HX_MEMBER` with a `DK_REQ`
-   base), or an `HX_QUAL` whose definition is a requirement operation.  M2's
+   base), or an `HX_QUAL` whose definition is a requirement operation. the resolver's
    resolver does not yet resolve requirement members, so the base stays a
    declaration reference. */
 static bool qualified_op(GenCtx *g, HirExpr *e, ReqId *rid, Sym *opname) {
@@ -808,7 +807,7 @@ const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, const Ty
     param = recv_param(recv);
     if (!param) {
         /* tc_param_route only calls us for TY_PARAM or a borrow of one; if
-           the operand has already become concrete, let M3's own rules run. */
+           the operand has already become concrete, let the type checker's own rules run. */
         return NULL;
     }
     if (recv && has_err(recv))

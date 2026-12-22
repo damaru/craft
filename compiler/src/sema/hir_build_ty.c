@@ -11,7 +11,7 @@
 static HirTy *mk(Sema *s, HirTyKind k, Pos pos) { return hty_new(s, k, pos); }
 
 /* Type arguments may be constant expressions (`vec(f32, 8)`, `Buf(N * 2)`)
-   or dyn bounds.  Only a type node goes through hir_type; anything else is
+   or dyn bounds. Only a type node goes through hir_type; anything else is
    kept as HT_VALUE so ty_elab can form its ConstTerm. */
 static bool is_type_node(const Node *n) {
     if (!n)
@@ -46,7 +46,7 @@ static HirTy *hir_type_arg(Sema *s, HirScope *sc, const Node *n) {
     return t;
 }
 
-/* A compile-time-only refinement category (`type`, `expr`, `ident`, ...).
+/* A compile-time-only refinement category (`type`, `expr`, `ident`,...).
    std/meta declares functions with some of these names (notably `ident`) in
    the same unit that uses the prelude type as a field/parameter annotation;
    the shared namespace resolves those to the function, but in type position
@@ -134,9 +134,9 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         t = mk(s, n->aux == TYPFX_CONST ? HT_CONST : HT_NAME, pos);
         t->inner = hir_type(s, sc, n->a);
         /* Keep the prefix node: `aux` distinguishes `&`, `^`, `? `and a word,
-           and for a word n->name carries own/ptr/gc/ref/mut.  Without this the
-           operator is unrecoverable from HIR and M3's ty_ctor (B06) cannot
-           build the type (M3a B05 reported E399 for `&T`, `^T`, `own T`, ...). */
+           and for a word n->name carries own/ptr/gc/ref/mut. Without this the
+           operator is unrecoverable from HIR and the type checker's ty_ctor cannot
+           build the type (typeck reported E399 for `&T`, `^T`, `own T`,...). */
         t->ast = n;
         if (n->aux == TYPFX_WORD) {
             t->args.v = arena_alloc(s->arena, sizeof *t->args.v);
@@ -192,7 +192,7 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         t->expr = hir_expr(s, sc, UINT32_MAX, n->a);
         return t;
     case NK_DYN_BOUND: {
-        /* A trait-object bound list `R + Send + Sync + a` (M4c C08).  Kept as
+        /* A trait-object bound list `R + Send + Sync + a` (generics C08). Kept as
            an HT_TUPLE of the bound paths/lifetimes; ty_ctor_dyn.c reads it.
            (NK_DYN_BOUND was already in is_type_node but had no case here, so
            every bound list arrived as HT_ERR.) */

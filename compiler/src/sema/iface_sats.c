@@ -1,7 +1,7 @@
-/* M4b B11: the `@sats` interface section (Requirement 27).
+/* the `@sats` interface section (Requirement 27).
 
-   One registration with M2's section registry (`iface_register_kind`,
-   decisions R3-6/R4-3) gives the writer and the reader below.  The records
+   One registration with the resolver's section registry (`iface_register_kind`,
+   decisions /) gives the writer and the reader below. The records
    are the satisfactions of the unit being written, in satisfaction-table
    order, one canonical one-line record each:
 
@@ -10,10 +10,10 @@
             (clause eq requires proof) unsafe)
      )
 
-   Only the parts that exist are written: `(args ...)` when the tuple is
+   Only the parts that exist are written: `(args...)` when the tuple is
    non-empty, one `(bind FN OP)` per bound operation, one `(law NAME MODE)`
    per law, one `(clause OP requires|ensures MODE)` per contract, and the
-   trailing atom `unsafe` when the satisfaction is `unsafe`.  A unit with no
+   trailing atom `unsafe` when the satisfaction is `unsafe`. A unit with no
    satisfactions writes nothing at all, so every existing `.crafti` keeps its
    exact bytes.
 
@@ -26,21 +26,21 @@
    (a staleness probe) cannot leak into the next import.
 
    Coherence order: imported satisfactions are added with `sattab_add`, not
-   `coh_add`.  `coh_add` is the per-unit check of Requirement 8 and includes
+   `coh_add`. `coh_add` is the per-unit check of Requirement 8 and includes
    placement (E507/E506) and the compiler-provided-name rule for a source
    `satisfy`; re-running those diagnostics when another unit imports an
-   already-checked satisfaction would report it twice.  The ordering H.2
+   already-checked satisfaction would report it twice. The ordering H.2
    needs is positional, not part of `coh_add`: imports attach before the
    importing unit's own satisfactions are collected and checked, so the
-   unit's `coh_add` sees every imported entry, and B18's link check
+   unit's `coh_add` sees every imported entry, and 's link check
    (`coh_check_all`) covers imported against imported.
 
-   TODO(B18): `Sat.binds`, `Sat.laws` and `Sat.clauses` name declarations by
+   TODO: `Sat.binds`, `Sat.laws` and `Sat.clauses` name declarations by
    spelling here; attaching them needs the declaration lookup of the collect
    pass (`collect_sat.c`), and a non-parameter, non-primitive argument type
    (an ADT such as `Point` or `Vec(i32)`) needs the name resolution that pass
-   provides.  Such a record is parsed and kept queued; `iface_sats_attach`
-   skips it (never invents a type) until B18 finishes the construction. */
+   provides. Such a record is parsed and kept queued; `iface_sats_attach`
+   skips it (never invents a type) until finishes the construction. */
 
 #include "sema/iface_sats.h"
 
@@ -302,7 +302,7 @@ static bool is_list_tagged(const SexpNode *n, const char *tag) {
     return n && n->kind == SEXP_LIST && sexp_is_atom(sexp_head(n), tag);
 }
 
-/* Parse one `(sat ...)` record into the arena of `s`; NULL when malformed. */
+/* Parse one `(sat...)` record into the arena of `s`; NULL when malformed. */
 static SatsRec *parse_rec(Sema *s, const SexpNode *node) {
     SatsRec *r = arena_alloc(s->arena, sizeof *r);
     const SexpNode *k;
@@ -469,9 +469,9 @@ static ReqId req_lookup(GenCtx *g, Sema *s, const char *name) {
     return 0;
 }
 
-/* Rebuild one argument type from its written spelling.  Only what the record
+/* Rebuild one argument type from its written spelling. Only what the record
    carries unambiguously is rebuilt: a requirement parameter and a primitive.
-   TODO(B18): resolve a named ADT through the module's exports (the collect
+   TODO: resolve a named ADT through the module's exports (the collect
    pass that knows the declaration class), and compound spellings with it. */
 static const Type *rebuild_arg(GenCtx *g, Sema *s, const Req *req, const char *sp) {
     PrimKind pk;
@@ -530,7 +530,7 @@ uint32_t iface_sats_attach(Sema *s, Module *m) {
                     break;
             }
             if (i != r->narg)
-                continue;                        /* TODO(B18): see rebuild_arg */
+                continue;                        /* TODO: see rebuild_arg */
         }
         memset(&sat, 0, sizeof sat);
         sat.req = id;
@@ -542,7 +542,7 @@ uint32_t iface_sats_attach(Sema *s, Module *m) {
         sat.imported = true;
         /* sattab_add, not coh_add: the file header records the coherence
            ordering this relies on (imports first, the unit's own coh_add
-           after, and B18's coh_check_all for imported-against-imported). */
+           after, and 's coh_check_all for imported-against-imported). */
         sat.id = sattab_add(g, &sat);
         r->done = true;
         added++;

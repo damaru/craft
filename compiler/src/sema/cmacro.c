@@ -1,26 +1,26 @@
-/* Object-like macro translation by Q67 (cdecl.h, M2f f10).
+/* Object-like macro translation by Q67 (cdecl.h, sema f10).
 
    spec/language.md §3.3, Q67: after the header is preprocessed, each
    object-like macro the header defines is translated by the form of its full
    expansion:
 
-     an integer constant expression (C99 6.6)   `const NAME: T = v;`
-     a single string literal                    `const NAME: str(static) = "...";`
-     a floating constant or float constant      `const NAME: T = v;` (T f32/f64)
+     an integer constant expression (C99 6.6) `const NAME: T = v;`
+     a single string literal `const NAME: str(static) = "...";`
+     a floating constant or float constant `const NAME: T = v;` (T f32/f64)
      expression of floating constants
-     anything else (a function-like macro, a    not translated: recorded in the
-     run-time value, a type, `long double`)     untranslated list with the reason
+     anything else (a function-like macro, a not translated: recorded in the
+     run-time value, a type, `long double`) untranslated list with the reason
 
    The integer value and its C type come from the reader: cdecl_ice.c evaluates
    the expression with the target's C semantics, and the type is read from the
    literal's suffix and magnitude (C99 6.4.4.1), a cast in the expression, or
-   the value's signedness and the target's widths.  A translated integer macro
+   the value's signedness and the target's widths. A translated integer macro
    is a compile-time constant: it carries its CtVal directly.
 
    A float macro becomes a float constant *expression* (an HX_FLOAT / HX_BINARY
    / HX_UNARY tree over the expansion's literals) and no folded value: Q119
    folds it with ct_fold_float when the constant is used, so the one folding
-   rule is the one in fold_float.c.  (Q46: a float never enters the
+   rule is the one in fold_float.c. (Q46: a float never enters the
    interpreter.)
 
    Deliberately not here: the header's declaration translation (cmap_decls.c),
@@ -122,7 +122,7 @@ static const char *literal_prim(const TargetCfg *cfg, const CTok *t) {
 }
 
 /* A cast to a C integer type inside the expression: `(unsigned int)`,
-   `(uint32_t)`, `(long long)`.  The first one names the expression's type;
+   `(uint32_t)`, `(long long)`. The first one names the expression's type;
    a cast to anything else (a pointer, a float) does not. */
 static const char *cast_prim(const TargetCfg *cfg, const CTok *t, uint32_t n) {
     for (uint32_t i = 0; i + 2 < n; i++) {
@@ -487,7 +487,7 @@ static HirDef *float_const(Sema *s, Sym name, const CTok *t, uint32_t n, Pos at,
    the macro's own parameter list and the forwarded function's parameter and
    result types (the constants the macro inserts stay in the C expansion).
    Anything else is refused, keeping Q67's rule that a function-like macro has
-   no general Craft translation. */
+   no general the language translation. */
 
 static HirDef *find_foreign_fn(HirDefs *out, Sym name) {
     for (uint32_t i = 0; out && i < out->n; i++)

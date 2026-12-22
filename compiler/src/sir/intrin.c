@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* The intrinsic table (M5 interface, intrin.h/intrin.def).  Every row of
+/* The intrinsic table (borrowck interface, intrin.h/intrin.def). Every row of
    intrin.def is reachable by its prelude/std spelling; `intrin_name` and
    `intrin_flags` are indexed by `IntrinId`. */
 

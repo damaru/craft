@@ -41,7 +41,7 @@ static int bi_column(CtCtx *cx, const CtCall *call, CtVal *out) {
 
 /* A parsed node's own span can be narrower than its text (a binary expression
  * starts at its operator), so take the edge of every node in the subtree for
- * the node's file.  A node whose child comes from another file is rendered
+ * the node's file. A node whose child comes from another file is rendered
  * only for this file's part. */
 typedef struct Bounds { FileId file; uint32_t lo, hi; } Bounds;
 

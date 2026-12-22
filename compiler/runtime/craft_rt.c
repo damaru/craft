@@ -10,31 +10,31 @@
 #include <unistd.h>
 
 /* Every allocation carries a header that is a multiple of max_align_t, so the
-   payload after it has the alignment malloc promised.  LIVE blocks sit in a
+   payload after it has the alignment malloc promised. LIVE blocks sit in a
    singly linked list; sc_free unlinks before it releases, so a second free of
    the same block is not on the list and traps.
 
-   B1 (slice-carry-b): a double free used to be detectable only while the block
-   was off the live list.  If malloc handed the same address back to a new
-   allocation, the stale pointer looked live again.  Freed blocks now go into a
+   a double free used to be detectable only while the block
+   was off the live list. If malloc handed the same address back to a new
+   allocation, the stale pointer looked live again. Freed blocks now go into a
    bounded quarantine ring (SC_QCAP) instead of straight back to malloc, and
-   each block carries a monotonically increasing generation.  sc_free refuses a
+   each block carries a monotonically increasing generation. sc_free refuses a
    pointer whose header is still in the ring, and sc_alloc only ever hands out
    an address the ring is not holding, so a stale free traps while a genuine
    new allocation at the same address (after the ring has evicted the old
-   block) frees normally.  The cost is bounded: at most SC_QCAP freed blocks are
+   block) frees normally. The cost is bounded: at most SC_QCAP freed blocks are
    retained at a time; the payload is poisoned on free so a use-after-free
    reads deterministic bytes.
 
-   B2 (slice-carry-b): poison alone left a use-after-free looking like a live
-   value.  Blocks of at least SC_MMAP_MIN bytes now come from a page-granular
+   poison alone left a use-after-free looking like a live
+   value. Blocks of at least SC_MMAP_MIN bytes now come from a page-granular
    mmap region -- [header page][payload pages][guard page] -- and sc_free
    mprotects the payload PROT_NONE, so any read or write after free faults
-   immediately instead of reading poison.  The trade-offs are page granularity
+   immediately instead of reading poison. The trade-offs are page granularity
    (a large block rounds up to whole pages and carries two extra pages of
    overhead) and the fact that only large blocks get this treatment: small
    blocks keep the malloc backing that `own(T)` normally uses and remain
-   poison-only.  The whole region is munmap'd when the quarantine ring evicts
+   poison-only. The whole region is munmap'd when the quarantine ring evicts
    the block, so a faulting block is eventually returned to the OS. */
 
 typedef union ScHdr {
@@ -206,7 +206,7 @@ void *sc_alloc(size_t n)
             report("craft_rt.c", 0, 0, "guard page protection failed");
         /* The header sits at the end of the first page, immediately before the
            payload, so (ScHdr *)p - 1 finds it for a payload at base + pg just
-           as it does for a malloc block.  The header page stays readable when
+           as it does for a malloc block. The header page stays readable when
            the payload is protected, so the quarantine can still inspect it. */
         hd = (ScHdr *)(void *)(base + pg - sizeof *hd);
         pay = base + pg;
@@ -265,16 +265,16 @@ void sc_free(void *p)
 }
 
 /* -------------------------------------------------------------------------- */
-/* Craft stdlib allocation wrappers (sc_rt_alloc / sc_rt_realloc / sc_rt_free)  */
+/* stdlib allocation wrappers (sc_rt_alloc / sc_rt_realloc / sc_rt_free)  */
 /* and raw-pointer-to-slice helper (sc_slice_from_raw_u8).                     */
 /*                                                                             */
 /* The std modules (vec/arena/rc/str) were written against these names; the     */
-/* runtime only provides sc_alloc / sc_free.  These wrappers adapt the ABI      */
-/* without changing the public Craft API: sc_rt_alloc multiplies count and      */
+/* runtime only provides sc_alloc / sc_free. These wrappers adapt the ABI      */
+/* without changing the public the language API: sc_rt_alloc multiplies count and      */
 /* element size, sc_rt_realloc allocates a new block, copies the smaller of the */
 /* old and new sizes, and releases the old block, and sc_rt_free delegates.     */
 /* sc_alloc aborts on exhaustion, so the wrappers cannot report failure as a    */
-/* null return; the Craft-side null checks stay as defensive dead code.         */
+/* null return; the-side null checks stay as defensive dead code.         */
 /* -------------------------------------------------------------------------- */
 
 void *sc_rt_alloc(size_t n, size_t elem_size)
@@ -323,7 +323,7 @@ void sc_rt_free(void *p)
 }
 
 /* Layout must match the compiler-generated `sc_slice_u8` typedef:
-   `struct { uint8_t *ptr; size_t len; }`.  The runtime has no generated
+   `struct { uint8_t *ptr; size_t len; }`. The runtime has no generated
    type definitions, so we redefine the identical layout here. */
 typedef struct { uint8_t *ptr; size_t len; } sc_slice_u8;
 

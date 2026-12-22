@@ -1,14 +1,14 @@
-/* M5c c16: universal regions, bound closure, implied bounds and end markers
+/* universal regions, bound closure, implied bounds and end markers
  * (spec/borrow-checker.md §10.6; compiler/docs/sir.md "Region inference"
  * design items 1-2; Q76).
  *
  * Universal variables are the named lifetime parameters of the body
  * signature: `sig->nlife` (declared lifetime parameters plus the fresh ones
- * created by elision), mapped to variables 1..nlife.  Element
- * `npoints + i` is `end(i)` for lifetime index i.  The closure of the
+ * created by elision), mapped to variables 1..nlife. Element
+ * `npoints + i` is `end(i)` for lifetime index i. The closure of the
  * signature bounds (`bound` and `implied`, both `longer: shorter`) gives each
  * universal variable all body points, its own end marker and the end markers
- * of the lifetimes it outlives.  `static` (variable 0) contains every point
+ * of the lifetimes it outlives. `static` (variable 0) contains every point
  * and every end marker.
  *
  * The closure is recomputed on demand for `univ_declared_outlives` and

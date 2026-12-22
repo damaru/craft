@@ -6,13 +6,13 @@
 #include "lower/cwriter.h"
 #include "sema/types.h"
 
-/* The one place a Craft Type becomes a C spelling.  Every emitter uses this
+/* The one place a Type becomes a C spelling. Every emitter uses this
    file, so a layout change lands in one place.
 
    Context: a Cw carries the TyCtx used for ADT names and layout checks, and
-   the canonical unit path used by the mangler.  Bind them once per unit with
+   the canonical unit path used by the mangler. Bind them once per unit with
    ctype_bind (a Cw without a TyCtx can still spell primitives, pointers,
-   str and arrays; TY_ADT returns NULL).  TY_VEC/TY_MASK are deferred: the
+   str and arrays; TY_ADT returns NULL). TY_VEC/TY_MASK are deferred: the
    target's SIMD_VECTOR_SIZE is not reachable through Cw, so ctype_of returns
    NULL for them and the caller reports the internal E600-slice form.
 
@@ -20,13 +20,13 @@
    an abstract declarator): "int32_t", "int32_t *", "int32_t [4]",
    "int32_t (*)(int32_t, double)".
    ctype_of_decl returns a declaration spelling with the name inserted:
-   "int32_t a[4]", "int32_t (*f)(int32_t, double)", "struct { ... } t".
+   "int32_t a[4]", "int32_t (*f)(int32_t, double)", "struct {... } t".
 
    Aggregate contract (n10a extends this): TY_ADT spells as the mangled tag
-   name.  The definition the aggregate emitter writes must be
-   `typedef struct <mangled> { ... } <mangled>;` (union likewise), so both
-   plain use and offsetof(<mangled>, f) are valid.  ctype does not emit the
-   body itself.  TY_TUPLE is an anonymous `struct { T0 f0; ... }` here. */
+   name. The definition the aggregate emitter writes must be
+   `typedef struct <mangled> {... } <mangled>;` (union likewise), so both
+   plain use and offsetof(<mangled>, f) are valid. ctype does not emit the
+   body itself. TY_TUPLE is an anonymous `struct { T0 f0;... }` here. */
 
 void ctype_bind(Cw *w, TyCtx *tc, const char *unit_canon);
 
@@ -39,24 +39,24 @@ const char *ctype_of_decl(Cw *w, const Type *t, const char *name);
 const char *ctype_adt_tag(Cw *w, const Type *t);
 
 /* n10a: a named typedef for a tuple, emitted once into CW_TYPES as
-   `typedef struct { T0 f0; ... } <name>;` and returned.  Use this wherever a
+   `typedef struct { T0 f0;... } <name>;` and returned. Use this wherever a
    tuple cannot be written inline - a function parameter or result, a struct
-   field, or an array element.  Returns NULL for a non-tuple or an element
+   field, or an array element. Returns NULL for a non-tuple or an element
    that cannot be spelled. */
 const char *ctype_tuple_typedef(Cw *w, const Type *t);
 
 /* Registers cw_layout_chk entries comparing the C compiler's view of
    cname_for_checks against the LayoutModel: LC_SIZE and LC_ALIGN always, and
-   LC_OFFSET per field for a struct, union or tuple.  cname_for_checks is a C
+   LC_OFFSET per field for a struct, union or tuple. cname_for_checks is a C
    expression naming the object or type (for an ADT, the mangled tag name).
    Nothing is registered when the type has no layout (vec/mask, dyn, param). */
 void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks);
 
-/* ---- M6c1 SIR type layer (cty_*): D5 ----
-   The native slice above keeps ctype_of/ctype_of_decl unchanged; the SIR
+/* ---- lower SIR type layer (cty_*): D5 ----
+   the HIR emitter above keeps ctype_of/ctype_of_decl unchanged; the SIR
    emitter uses the cty_* spellings: arrays are named struct wrappers, tuples
    have _0/_1 members, payload enums carry `tag` and `union u`, and [0]T and
-   empty structs are one-byte structs.  Helper type names are H-mangled. */
+   empty structs are one-byte structs. Helper type names are H-mangled. */
 
 const char *cty_name(Cw *w, const Type *t);              /* type-id spelling; emits definitions once */
 const char *cty_decl(Cw *w, const Type *t, const char *name);

@@ -1,4 +1,4 @@
-/* M6c2 i12: memory and volatile intrinsic emitters. */
+/* lower i12: memory and volatile intrinsic emitters. */
 
 #include "lower/emit_int.h"
 #include "lower/mono.h"

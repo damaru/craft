@@ -9,7 +9,7 @@
 #include "token_int.h"
 
 /* token_kind returns the TokenKind enum variant (std/meta.craft), the way
- * category returns Cat (meta_cat.c put_cat).  CtTokKind (token_int.h) is
+ * category returns Cat (meta_cat.c put_cat). CtTokKind (token_int.h) is
  * already in TokenKind declaration order -- Ident, Literal, Keyword,
  * Punct, Group, Expr, Stmt, Decl, Type, Pattern, Block -- and ct_tok_kind
  * applies the §5.8 leaf-wins rule, so the variant index is the CtTokKind

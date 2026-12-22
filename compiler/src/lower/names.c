@@ -13,7 +13,7 @@
 #include "sema/scope.h"
 #include "syntax/ast.h"
 
-/* M6c1 names (D6, Q70). */
+/* lower names (D6, Q70). */
 
 static const char *sym_text(const TyCtx *tc, Sym s) {
     if (!s)
@@ -162,7 +162,7 @@ static void mg_inst_args(Mangler *m, Emit *e, const struct HirDef *def, const In
     mg_gen_end(m);
 }
 
-/* Receiver type of a method.  A canonical declaration imported from another
+/* Receiver type of a method. A canonical declaration imported from another
    unit may carry neither `parent` nor an elaborated `self_ty`; derive the
    head from the declaration's type head and its own unit scope so the C
    name includes the receiver component in every unit. */
@@ -189,9 +189,9 @@ const struct HirDef *name_method_recv(Emit *e, const struct HirDef *d) {
     return NULL;
 }
 
-/* The receiver type component of a method's C name.  Interface stubs and
+/* The receiver type component of a method's C name. Interface stubs and
    satisfaction bindings can reach lowering without `parent`/`self_ty` filled
-   (the .sci reader keeps the type head in the method AST/parameters), so
+   (the.sci reader keeps the type head in the method AST/parameters), so
    recover the head name from the resolved declaration, the AST type head or
    the first parameter's pointee; all spell the same base type name the
    defining unit used. */
@@ -351,8 +351,8 @@ const char *name_local(Emit *e, const SirLocalDecl *local, uint32_t idx) {
     } else {
         base = cname_escape(a, raw, e->hdr);
     }
-    /* A shadowed Craft local cannot repeat a C name when all locals live at
-       the top of the function (D1).  The first keeps its name; later ones get
+    /* A shadowed local cannot repeat a C name when all locals live at
+       the top of the function (D1). The first keeps its name; later ones get
        a deterministic index suffix. */
     for (i = 0; s && i < e->nname_loc; i++)
         if (e->name_loc[i].sym == s) {

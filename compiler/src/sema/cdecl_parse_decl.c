@@ -1,15 +1,15 @@
 /* Specifiers, declarators and typedefs for the C declaration reader
-   (cdecl.h, M2f f03).
+   (cdecl.h, sema f03).
 
    This is the part of the reader a header exercises most: `unsigned long`,
-   `struct X *`, `int (*)(void *, size_t)`, `typedef ... ln_t;` and the GNU
+   `struct X *`, `int (*)(void *, size_t)`, `typedef... ln_t;` and the GNU
    spellings (`__attribute__`, `__extension__`, `__signed__`, `__ASMNAME`)
    that glibc writes instead of the C99 forms.
 
    Deliberately not here: struct, union and enum bodies (cdecl_parse_agg.c),
    attributes and error recovery (cdecl_parse_skip.c), the value of an
    integer constant expression (cdecl_ice.c), and size or alignment
-   (cdecl_types.c).  An array bound this file cannot evaluate keeps its
+   (cdecl_types.c). An array bound this file cannot evaluate keeps its
    tokens and is marked len_unknown instead of becoming a guess. */
 
 #include "cdecl.h"
@@ -134,7 +134,7 @@ CType *ctype_qual(CParse *p, CType *t, CQual q) {
     /* The qualifiers go on a copy of this node, never on a resolved alias:
        `const __sigset_t *` must keep the typedef's name (and its identity as
        the anonymous struct the typedef named), as the unqualified `fd_set`
-       does.  ctype_resolve and the layout both ignore a typedef node's
+       does. ctype_resolve and the layout both ignore a typedef node's
        qualifiers, which never change a size. */
     c = arena_alloc(p->ar, sizeof *c);
     *c = *t;
@@ -218,7 +218,7 @@ static bool in_list(const char *const *v, const CTok *t) {
 }
 
 /* True for a name that denotes a type: a keyword, a typedef, or the GNU
-   spellings around them.  Attributes are skipped, not types. */
+   spellings around them. Attributes are skipped, not types. */
 bool cparse_is_type_start(CParse *p) {
     const CTok *t = cparse_peek(p, 0);
 
@@ -263,7 +263,7 @@ static bool quals(CParse *p, CQual *q) {
         }
         if (cparse_accept(p, "_Atomic")) {
             /* `_Atomic` as a qualifier; `_Atomic(T)` is handled as a
-               specifier.  Atomicity has no Craft type, so it is dropped. */
+               specifier. Atomicity has no type, so it is dropped. */
             if (!cparse_at(p, "("))
                 any = true;
             continue;
@@ -272,7 +272,7 @@ static bool quals(CParse *p, CQual *q) {
     }
 }
 
-/* The type a specifier keyword sequence denotes.  `unsigned long long int`
+/* The type a specifier keyword sequence denotes. `unsigned long long int`
    and `long unsigned` are the same type; a sequence that names two different
    basic types is CSK_UNKNOWN_TYPE, not a guess. */
 static CType *make_basic(CParse *p, SpecCnt *c) {
@@ -359,8 +359,8 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
         if (ctok_is(t, "__extension__") || ctok_is(t, "__extension")) {
             /* The GNU `__extension__` prefix is a no-op spelled like
                whitespace: glibc writes `__extension__ long long int __a;` as
-               a struct member.  Skipped without counting as a specifier, so
-               a bare `__extension__ ;` is still not a declaration. */
+               a struct member. Skipped without counting as a specifier, so
+               a bare `__extension__;` is still not a declaration. */
             cparse_advance(p);
             continue;
         }
@@ -431,7 +431,7 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
         }
         if (ctok_is(t, "typeof") || ctok_is(t, "__typeof") ||
             ctok_is(t, "__typeof__") || ctok_is(t, "__typeof_unqual__")) {
-            /* The type of an expression or a type-name.  A header uses it
+            /* The type of an expression or a type-name. A header uses it
                for `typeof(x) y`; this reader does not model it and records
                the declaration as unknown rather than guessing. */
             cparse_advance(p);
@@ -545,9 +545,9 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
                !c.nfloat && !c.ndouble && !c.nsigned && !c.nunsigned && !c.nbool &&
                !c.nint128) {
         /* Only storage classes, qualifiers or attributes were read, so there
-           is no type specifier at all.  C11 removed implicit int: an unknown
+           is no type specifier at all. C11 removed implicit int: an unknown
            identifier here is a name the reader does not know as a type, not
-           an `int` declarator.  Record it by name (F9) and let the caller
+           an `int` declarator. Record it by name (F9) and let the caller
            recover; guessing `int` here is how `typedef notatype foo;` became
            the confident declaration `typedef int notatype`. */
         const CTok *t = cparse_peek(p, 0);
@@ -606,7 +606,7 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
     cparse_expect(p, "(");
     if (cparse_accept(p, ")")) {
         /* C99 6.7.5.3p14: an empty parameter list in a declarator is not a
-           prototype; the parameters are unspecified.  The reader treats it
+           prototype; the parameters are unspecified. The reader treats it
            like the K&R identifier-list form: no prototype, variadic. */
         fn->has_proto = false;
         fn->variadic = true;
@@ -615,7 +615,7 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
         return fn;
     }
     if (!cparse_is_type_start(p) && !cparse_at(p, "...")) {
-        /* A K&R identifier list (`int f(a, b)`) or the GNU `()` form.  The
+        /* A K&R identifier list (`int f(a, b)`) or the GNU `` form. The
            parameters have no types here; the declaration is a prototype of
            unspecified arguments, which the mapping treats as `...`. */
         uint32_t depth = 1;
@@ -664,7 +664,7 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
             if (!cparse_declarator(p, b, &dr, true))
                 *ok = false;
             /* C99 6.7.5.3p7: "A declaration of a parameter as 'array of
-               type' shall be adjusted to 'qualified pointer to type'."  So
+               type' shall be adjusted to 'qualified pointer to type'." So
                `double __loadavg[]` in a parameter is `double *`, not a
                flexible array member with no size (Q68), and `int x[4]` or
                `int x[*]` is likewise a pointer. */
@@ -717,7 +717,7 @@ static CType *fn_suffix(CParse *p, CType *ret, bool *ok) {
 }
 
 /* One array dimension, parsed but not yet wrapped: the leftmost suffix of a
-   declarator is the outermost array type (C99 6.7.5.2), so suffixes() applies
+   declarator is the outermost array type (C99 6.7.5.2), so suffixes applies
    the dimensions in reverse once every suffix is known. */
 typedef struct CDim {
     uint64_t nelem;
@@ -1081,7 +1081,7 @@ CDecl *cparse_extern(CParse *p) {
         return NULL;
     }
     if (cparse_at(p, "extern") && ctok_is(cparse_peek(p, 1), "\"C\"")) {
-        /* `extern "C" { ... }` is C++; a header that writes it is skipped as
+        /* `extern "C" {... }` is C++; a header that writes it is skipped as
            a whole rather than mis-read. */
         cskip_add(p->u, CSK_RECOVERED, 0, "an extern \"C\" block is not C", cpos(p));
         to_semicolon(p);
@@ -1093,7 +1093,7 @@ CDecl *cparse_extern(CParse *p) {
         return NULL;
     }
     if (cparse_at(p, ";")) {
-        /* `struct S;`, `struct S { ... };`, `enum E { ... };` */
+        /* `struct S;`, `struct S {... };`, `enum E {... };` */
         CPos pos = cpos(p);
 
         cparse_advance(p);
@@ -1165,7 +1165,7 @@ CDecl *cparse_extern(CParse *p) {
             if (ctype_is_error(dr.ty)) {
                 /* An unparseable type does not become a declared typedef: a
                    confident `typedef <error> name` would then map as a type
-                   and poison every declaration that names it.  The alias
+                   and poison every declaration that names it. The alias
                    stays in the typedef table so those later declarations are
                    still read as this refused type, and the refusal is one
                    skip named after the typedef. */
@@ -1219,7 +1219,7 @@ void cparse_run(CParse *p) {
         (void)cparse_extern(p);
         if (p->i == before) {
             /* Nothing consumed: the cursor is on a token no production
-               starts.  Record it and move on, so the loop always ends. */
+               starts. Record it and move on, so the loop always ends. */
             const CTok *t = cparse_peek(p, 0);
 
             cskip_add(p->u, CSK_RECOVERED, cparse_sym(p, t),

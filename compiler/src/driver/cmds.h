@@ -13,7 +13,7 @@ int cmd_pipeline(Session *s);                       /* load files, run the Stage
 /* The target configuration a command hands to `SemaOpts.tcfg`, built here and
    nowhere else: `tcfg_text` is hashed into every interface (SW_CFG), so a
    command that builds its own config and forgets a field judges the same
-   source against a different hash.  Returns 0, or 2 after printing the
+   source against a different hash. Returns 0, or 2 after printing the
    diagnostic for an option it cannot honour. */
 int cmd_target_cfg(const Options *o, TargetCfg *tcfg);
 /* Validate the C-compiler flags the language refuses (E409) from every

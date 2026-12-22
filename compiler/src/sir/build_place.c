@@ -1,9 +1,9 @@
-/* HIR places -> SIR places (M5a a21; spec/borrow-checker.md §10.1,
+/* HIR places -> SIR places (borrowck; spec/borrow-checker.md §10.1,
  * spec/language.md §7.1, §7.2, §7.5; compiler/docs/sir.md "Places").
  *
  * `bld_place` turns one typed HIR place expression into a rooted SIR access
  * path in the requested §7.1 access context (value, shared place, exclusive
- * place).  The rules implemented here:
+ * place). The rules implemented here:
  *
  *   - a local binding roots at its SIR local (`bld_local_of`), a top-level
  *     `var`/`const` at a body-global slot (`SirBody.globals`);
@@ -11,32 +11,32 @@
  *     and `gc` by appending explicit `PJ_DEREF` projections first
  *     (spec/language.md §7.2); an explicit `*p` is one `PJ_DEREF` of its
  *     pointer place (a non-place pointer operand is materialised into a temp);
- *   - a built-in index (`HK_INDEX_BI`) becomes `PJ_INDEX`.  A compile-time
+ *   - a built-in index (`HK_INDEX_BI`) becomes `PJ_INDEX`. A compile-time
  *     constant key K uses the constant-index representation of `place.c`
- *     (kind `PJ_INDEX`, `key == SIR_NONE`, `idx == K`; ISS-706), so
- *     `place_overlaps` can keep `a[K1]` and `a[K2]` disjoint.  A run-time key
+ *     (kind `PJ_INDEX`, `key == SIR_NONE`, `idx == K`), so
+ *     `place_overlaps` can keep `a[K1]` and `a[K2]` disjoint. A run-time key
  *     is held in a local (`key`), evaluated after the base in source order
  *     (spec/language.md §7.5); `place_overlaps` treats it as `[*]`.
- *   - a leftover user `HX_INDEX` (M3 leaves the requirement-index node in the
+ *   - a leftover user `HX_INDEX` (typeck leaves the requirement-index node in the
  *     HIR; see docs/lowering.md) is lowered by access context: shared place
  *     uses `IndexRef.get_ref(&x, k)` (or the `Index.get` copy fallback),
  *     exclusive place `IndexMut.get_mut(^x, k)`, value `Index.get(&x, k)`.
  *     The call is built as a synthetic `HK_REQCALL` and handed to `bld_expr`;
  *     the result lives in a temp local and that temp's place is returned.
- *   - a non-place base (a call result, an aggregate literal, ...) is
+ *   - a non-place base (a call result, an aggregate literal,...) is
  *     materialised into a temp local and the projections are taken from it;
  *     an `HK_TEMP` owner temporary is materialised the same way.
  *
  * Access contexts of §7.1 otherwise do not change the shape of a built-in
- * place: M3 has already rejected the invalid combinations (writes through
- * `ref`, `^` of a `const` place, ...).  The context propagates inward through
+ * place: typeck has already rejected the invalid combinations (writes through
+ * `ref`, `^` of a `const` place,...). The context propagates inward through
  * fields, indexing and dereference, as §7.1 requires.
  *
  * Known header gaps (reported, not redesigned here):
  *   - `SirProj` has no constant-index discriminator and no field name for the
- *     source type; `place.c` (a12) established `PJ_INDEX` with
+ *     source type; `place.c` established `PJ_INDEX` with
  *     `key == SIR_NONE` and `idx = K` for a constant index, and `ty` = the
- *     source type before the projection.  `dump.c` currently prints that
+ *     source type before the projection. `dump.c` currently prints that
  *     sentinel as `[*]`, the opposite of the constant-index meaning, so a
  *     constant-index place dumps as `[*]` until the header and dumper are
  *     reconciled.
@@ -44,13 +44,13 @@
  *     `p[k]` is lowered as a temporary `p + k` pointer (a `RV_BINARY` add)
  *     followed by `PJ_DEREF`, so the loan/unsafe rules are those of `*p`
  *     (spec/borrow-checker.md §10.4) and the emitted C keeps the offset.
- *   - M3's `HX_INDEX` node does not record which requirement operation the
+ *   - the type checker's `HX_INDEX` node does not record which requirement operation the
  *     place context selected; where a read was typed in shared-place context
  *     with `IndexRef` the node's type is the resulting `ref`, and the builder
- *     resolves `IndexRef` through M4's requirement table again.  A user index
+ *     resolves `IndexRef` through the generics stage's requirement table again. A user index
  *     whose element type is itself a borrow can make that inferred result
- *     ambiguous; rewriting user indexing to `HK_REQCALL` in M3 would remove
- *     the ambiguity.  The synthetic call shares the source position and AST
+ *     ambiguous; rewriting user indexing to `HK_REQCALL` in typeck would remove
+ *     the ambiguity. The synthetic call shares the source position and AST
  *     node, so its `SirOrigin.hir` is right, but `SirOrigin.hexpr` points at
  *     the synthetic node rather than the original `HX_INDEX`. */
 
@@ -89,7 +89,7 @@ static SirPlace append_proj(Bld *b, SirPlace p, uint8_t kind, uint32_t idx,
 }
 
 /* The kind of a type, through the body's TyView when it is wired, with a
- * small M3 fallback for builder unit tests that have no adapter yet. */
+ * small typeck fallback for builder unit tests that have no adapter yet. */
 static SirTyKind sir_kind_of(Bld *b, SirTy t) {
     const Type *ty = (const Type *)t;
 
@@ -148,7 +148,7 @@ static SirTy peel_pointee(SirTy t) {
 }
 
 /* Append `PJ_DEREF` for every automatic-dereference wrapper of CUR, updating
- * CUR to the pointee type.  Every projection records the source type in
+ * CUR to the pointee type. Every projection records the source type in
  * `SirProj.ty` (the place.c convention needed by place_through_deref). */
 static bool peel_auto_deref(Bld *b, SirPlace *p, SirTy *cur) {
     uint32_t guard = 0;
@@ -230,7 +230,7 @@ static SirLocal key_local(Bld *b, const HirExpr *key) {
     }
 }
 
-/* ---- constant-index keys (ISS-706) ---- */
+/* ---- constant-index keys ---- */
 
 /* The syntactic constant form index.c hands to the compile-time evaluator. */
 static bool key_const_form(const HirExpr *e) {
@@ -291,7 +291,7 @@ static bool const_key_fallback(const HirExpr *e, uint32_t *out) {
     }
 }
 
-/* A compile-time non-negative integer key K of a built-in index.  Uses M2's
+/* A compile-time non-negative integer key K of a built-in index. Uses the resolver's
  * compile-time evaluator when a checks context is present, matching the
  * constant-evaluation rule of spec/language.md §4.3; a negative, non-integer
  * or non-constant expression is a run-time key. */
@@ -383,7 +383,7 @@ static bool tuple_field_index(const HirExpr *e, uint32_t *out) {
             *out = e->op;
         return true;
     }
-    /* A tuple field that still carries its NK_TUPLE_FIELD index in .op. */
+    /* A tuple field that still carries its NK_TUPLE_FIELD index in.op. */
     if (e->kind == HX_MEMBER) {
         c = hir_core(e);
         if (c && c->kind == HK_FIELD_TUPLE) {
@@ -457,7 +457,7 @@ static HirTy *tyarg_node(Sema *s, SirTy t, Pos at) {
 }
 
 /* Build `get(&x, k)`, `get_ref(&x, k)` or `get_mut(^x, k)` for a left-over
- * M3 `HX_INDEX` of a type with a requirement satisfaction, execute it into a
+ * typeck `HX_INDEX` of a type with a requirement satisfaction, execute it into a
  * temp local and return that temp's place (typed by E->TY, the view the
  * context asked for). */
 static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,
@@ -617,7 +617,7 @@ static SirPlace place_index_builtin(Bld *b, const HirExpr *e,
 
     if (k == STK_PTR) {
         /* Raw-pointer indexing is `*(p + k)` (spec/language.md §7.2), whose
-         * loan rules are those of `*p` (§10.4).  Evaluate the offset into a
+         * loan rules are those of `*p` (§10.4). Evaluate the offset into a
          * temporary pointer, then project the dereference: the loan/unsafe
          * analyses still see a pointer dereference, and the emitted place
          * carries no index projection (which PJ_INDEX reserves for
@@ -663,7 +663,7 @@ static SirPlace place_index_builtin(Bld *b, const HirExpr *e,
     if (!key)
         return place_absent(b);
     if (const_index_value(b, key, &ck)) {
-        /* Constant index K (ISS-706): key == SIR_NONE, idx == K. */
+        /* Constant index K: key == SIR_NONE, idx == K. */
         p = append_proj(b, p, PJ_INDEX, ck, SIR_NONE, cur);
     } else {
         SirLocal kl = key_local(b, key);
@@ -854,7 +854,7 @@ static SirPlace bld_place_typed(Bld *b, const HirExpr *e, BldAccess access,
         if ((!d || d->kind == DK_FIELD) && e->kind == HX_QUAL &&
             e->a && e->name)
             return place_member(b, e, access, out_ty);
-        /* Non-place item name (a function, type, ...): not a place. */
+        /* Non-place item name (a function, type,...): not a place. */
         return place_absent(b);
     case HX_MEMBER:
         if (e->def && e->def->kind == DK_METHOD)

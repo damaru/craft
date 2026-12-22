@@ -4,10 +4,10 @@
 #include "sema/tcfg.h"
 
 /* Integer conversions of spec/language.md §4.8: the value modulo 2^n of the
-   target width, read in the target's signedness.  A plain C cast is exact when
+   target width, read in the target's signedness. A plain C cast is exact when
    the target is unsigned (C99 makes such a conversion modular), when both types
    are signed and the target is at least as wide, or when an unsigned source
-   fits the signed target.  Everything else is implementation-defined in C99 and
+   fits the signed target. Everything else is implementation-defined in C99 and
    goes through one helper per (from, to) pair. */
 
 static const CInt *ci(Cw *w, IntKind k) {
@@ -68,7 +68,7 @@ static IntKind unsigned_kind(IntKind k) {
     case IK_ISIZE: return IK_USIZE;
     /* LH-H2: a *signed* c_char is the same width as c_uchar and is not the
        language `char` (that is IK_CHAR, emitted by emit_char with the Unicode
-       check).  Without this arm the unsigned kind is IK_COUNT, emit_narrow
+       check). Without this arm the unsigned kind is IK_COUNT, emit_narrow
        returns before writing the body and chelp_cast_int still hands back the
        name, so the emitted C called a function that was never defined. */
     case IK_C_CHAR: return IK_C_UCHAR;

@@ -11,11 +11,10 @@
 #include "lower/ctype.h"
 #include "lower/view.h"
 
-/* emit_expr.c: records the deepest failing operand of an operator in cx->err
-   (ISS-192(a)), so the diagnostic names it rather than the enclosing node. */
+/* emit_expr.c: records the deepest failing operand of an operator in cx->err, so the diagnostic names it rather than the enclosing node. */
 void emit_note_unsupported(EmitCx *cx, const HirExpr *e);
 
-/* ISS-211(1): emit_expr.c's braced constant spelling of a `str` literal, for
+/* emit_expr.c's braced constant spelling of a `str` literal, for
    a brace initialiser's element position (declared here as the other
    cross-file emitter helpers are, leaving emit.h unchanged). */
 const char *emit_str_const_init(EmitCx *cx, const HirExpr *e);
@@ -25,10 +24,10 @@ const char *emit_str_const_init(EmitCx *cx, const HirExpr *e);
    construct this file does not claim; the caller then reports E600-slice
    rather than emitting wrong C.
 
-   `sub` renders the operands that appear inside a literal or an index.  It
+   `sub` renders the operands that appear inside a literal or an index. It
    covers the scalar forms and the aggregate forms this file owns, and it
    mirrors emit_expr.c's helpers for the checked arithmetic so a nested
-   expression is still a checked one.  It deliberately does not claim calls,
+   expression is still a checked one. It deliberately does not claim calls,
    matches, blocks or user Index/IndexSet dispatch: those remain expression
    positions for the dispatcher, not for a literal body. */
 
@@ -161,9 +160,9 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
     case BIN_MUL: {
         char c = op == BIN_ADD ? '+' : op == BIN_SUB ? '-' : '*';
 
-        /* ISS-185: same pointer-arithmetic arm as emit_expr.c's ex_binary, so
+        /* same pointer-arithmetic arm as emit_expr.c's ex_binary, so
            `p + i` inside an array literal or an index key (both rendered by
-           this file's `sub`) lowers the same way.  C99 6.5.6p8 scales by
+           this file's `sub`) lowers the same way. C99 6.5.6p8 scales by
            sizeof(*p). */
         if (lv_ty_kind(ot) == TY_PTR &&
             (op == BIN_ADD || op == BIN_SUB))
@@ -209,7 +208,7 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
 
         /* LE-H10: a `str` is a struct, so a C `==` is a struct comparison
            (rejected by C99) rather than the byte comparison the language
-           defines; sc_str_eq is that comparison.  `!=` is its negation. */
+           defines; sc_str_eq is that comparison. `!=` is its negation. */
         if (lv_ty_kind(lv_expr_type(a)) == TY_STR) {
             cw_include(w, "craft_str.h", false);
             return s_fmt(w, "%ssc_str_eq(%s, %s)", ne ? "!" : "", l, r);
@@ -239,7 +238,7 @@ static const char *sub_cast(EmitCx *cx, const HirExpr *e) {
     from = ik_of(from_ty);
     tk = ik_of(to);
     /* LE-C4: same rule as emit_expr.c's ex_cast -- this emitter was a copy
-       and had the same hole.  A float source into an integer target must
+       and had the same hole. A float source into an integer target must
        trap (language.md §4.8) instead of reaching C99 6.3.1.4p1's undefined
        conversion. */
     if (from == IK_COUNT && tk != IK_COUNT && is_float_ty(from_ty)) {
@@ -282,7 +281,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         return cfloat_lit(w, strtod(txt, NULL), f32);
     }
     case HX_BOOL:
-        cw_include(w, "stdbool.h", true);   /* ISS-195, as in emit_expr.c */
+        cw_include(w, "stdbool.h", true);   /* as in emit_expr.c */
         return lv_expr_bool(e) ? "true" : "false";
     case HX_CHAR:
         return cint_lit(w, IK_CHAR, lv_expr_char(e), false);
@@ -302,8 +301,8 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         DefKind dk;
 
         if (!d) {
-            /* ISS-178: a field access has no def of its own, so `s.a` is
-               HX_QUAL with a null def (or HX_MEMBER).  Without this the base
+            /* a field access has no def of its own, so `s.a` is
+               HX_QUAL with a null def (or HX_MEMBER). Without this the base
                of `s.a[i]` did not render and the whole index fell to
                E600-slice HK_INDEX_BI even though `(s).a` is ordinary C. */
             if (k == HX_QUAL || k == HX_MEMBER)
@@ -315,7 +314,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
             dk == DK_FOREIGN_FN || dk == DK_CONST || dk == DK_VAR) {
             const char *nm = emit_name(cx, d);
 
-            /* ISS-179: an array-typed parameter is a box struct; the raw C
+            /* an array-typed parameter is a box struct; the raw C
                array its operators index is the box's `d` member. */
             if (nm != NULL && dk == DK_PARAM &&
                 lv_ty_kind(lv_def_type(d)) == TY_ARRAY)
@@ -335,8 +334,8 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         const char *x;
         uint32_t co = lv_expr_co_kind(e);
 
-        /* ISS-165: `null` (and the integer-zero spelling the typer accepts for
-           a pointer) reaches the emitter as a CO_NULL coercion.  Emitting `0`
+        /* `null` (and the integer-zero spelling the typer accepts for
+           a pointer) reaches the emitter as a CO_NULL coercion. Emitting `0`
            rather than the operand keeps it a null pointer constant: a cast
            operand such as `((int32_t)0)` would no longer be one. */
         if (co == CO_NULL)
@@ -355,9 +354,9 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     case HK_BORROW_CORE:
     case HK_DEREF_BI:
     case HK_TEMP: {
-        /* ISS-165: the node kinds the typer builds for `&place`, `*p` and a
+        /* the node kinds the typer builds for `&place`, `*p` and a
            temporary have no spelling of their own, they name the shape around
-           a sub-expression.  A pointer-valued array element is exactly
+           a sub-expression. A pointer-valued array element is exactly
            `(&i) as ptr i32`, i.e. a cast over HK_BORROW_CORE, so without these
            arms the element was not lowerable. */
         const char *x = sub(cx, lv_expr_a(e));
@@ -371,7 +370,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         /* A borrow of a pointer-wrapping place is a deref-borrow (own/gc,
            Q122) or a reborrow (mut, Q124): the C value is already `T *` (or
            the const equivalent), so emitting `&(x)` would make it `T **`.
-           ISS-210 accepts `^g` inside `unsafe`; that exposed this lowering
+           accepts `^g` inside `unsafe`; that exposed this lowering
            shape on an accepted construct. */
         {
             const Type *ot = ty_prune(lv_expr_type(lv_expr_a(e)));
@@ -389,17 +388,17 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     case HX_CAST:
         return sub_cast(cx, e);
     case HX_CALL:
-        /* ISS-190(b): a call is legal C as an element of a *local* brace
+        /* a call is legal C as an element of a *local* brace
            initialiser (`int a[2] = { f(1), f(2) };`), but `sub` had no arm for
            it, so the element did not render and the declaration fell to
-           E600-slice even though nothing about it was unsupported.  The call
+           E600-slice even though nothing about it was unsupported. The call
            renderer is the general dispatcher's ex_call; at file scope it
            refuses with the constant-expression rule on its own, because the
-           same arm is reached from a global initialiser (ISS-190(b)). */
+           same arm is reached from a global initialiser. */
         return emit_text(cx, e);
     case HX_SIZEOF:
     case HX_ALIGNOF:
-        /* ISS-192(b): sizeof/alignof lower to a layout constant; `sub` has no
+        /* sizeof/alignof lower to a layout constant; `sub` has no
            layout machinery of its own but the general dispatcher does. */
         return emit_text(cx, e);
     case HX_ARRAY:
@@ -407,10 +406,10 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     case HX_INDEX:
         return ex_index(cx, e);
     case HX_STRUCTLIT:
-        /* An array or tuple literal may hold struct values: `[P { .. },
-           P { .. }]`.  Without this arm an element failed to render and the
+        /* An array or tuple literal may hold struct values: `[P {.. },
+           P {.. }]`. Without this arm an element failed to render and the
            declaration dropped to E600-slice after emitting half an initialiser
-           (`= { ;`).  A struct literal is the compound literal ex_struct
+           (`= {;`). A struct literal is the compound literal ex_struct
            already builds for every other expression position. */
         return ex_struct(cx, e);
     default:
@@ -420,11 +419,11 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
     }
 }
 
-/* ISS-168: an element of a brace initialiser is itself in initialiser
+/* an element of a brace initialiser is itself in initialiser
    position only when it is an aggregate literal; `static_init` changes the
    spelling of a literal, so it must not reach a literal that sits inside an
    ordinary expression (a call argument, a cast operand, an arithmetic
-   operand) -- `f({ .x = 1 })` is not C, while `f(((sc_T1P){ .x = 1 }))` is.
+   operand) -- `f({.x = 1 })` is not C, while `f(((sc_T1P){.x = 1 }))` is.
    The flag is cleared for such an element and restored afterwards, so a
    nested literal still sees the position it really is in. */
 static bool agg_lit_kind(uint32_t k) {
@@ -435,7 +434,7 @@ static const char *sub_init(EmitCx *cx, const HirExpr *e) {
     bool saved = cx->static_init;
     const char *s, *lit;
 
-    /* ISS-211(1): an array or tuple element of a brace initialiser that is a
+    /* an array or tuple element of a brace initialiser that is a
        string literal must be the braced sc_str constant, not the
        `sc_str_from_c(...)` call a static initialiser rejects (C99 6.6p7). */
     if (saved && (lit = emit_str_const_init(cx, e)) != NULL)
@@ -473,13 +472,13 @@ static const char *array_lit(EmitCx *cx, const HirExpr *e) {
         acc = s_fmt(w, "%s%s%s", acc, i ? ", " : "", s);
     }
     /* C zero-fills the elements the literal did not write, which is exactly
-       the NF_ZERO_FILL tail.  A local declaration already writes the brace
+       the NF_ZERO_FILL tail. A local declaration already writes the brace
        form (emit_agg_init); static_init makes a nested literal do the same,
        because C99 6.7.9p2 initialises an array element of array type from a
-       brace-enclosed list, not from an array expression (ISS-168, the same
-       shape ISS-164 fixed at file scope). */
+       brace-enclosed list, not from an array expression (the same
+       shape fixed at file scope). */
     if (cx->static_init)
-        return s_fmt(w, "{ %s }", acc);   /* ISS-164, ISS-168: initialiser */
+        return s_fmt(w, "{ %s }", acc);   /* initialiser */
     return s_fmt(w, "((%s){ %s })", ct, acc);
 }
 
@@ -496,9 +495,9 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
     v = lv_expr_list(e, &n);
     if (nel == 0 || n != nel)
         return NULL;
-    /* C compares struct types by name: two anonymous `struct { ... }`
+    /* C compares struct types by name: two anonymous `struct {... }`
        spellings are distinct types even with identical members, so a tuple
-       literal could not initialise a tuple local spelled from tuple_base().
+       literal could not initialise a tuple local spelled from tuple_base.
        ctype.c's tuple typedef gives both one name and hence one type. */
     tn = ctype_tuple_typedef(w, t);
     if (!tn)
@@ -511,7 +510,7 @@ static const char *tuple_lit(EmitCx *cx, const HirExpr *e) {
         acc = s_fmt(w, "%s%s.f%u = %s", acc, i ? ", " : "", i, s);
     }
     if (cx->static_init)
-        return s_fmt(w, "{ %s }", acc);   /* ISS-164, ISS-168: initialiser */
+        return s_fmt(w, "{ %s }", acc);   /* initialiser */
     return s_fmt(w, "((%s){ %s })", tn, acc);
 }
 
@@ -553,7 +552,7 @@ static bool simple_place(const HirExpr *e) {
 
 /* Slice and str indexing use the shared runtime check, not the generated
    per-kind chelp_index helper, so the source position is reported and the
-   check is the same one a slice range uses.  A signed index is converted to
+   check is the same one a slice range uses. A signed index is converted to
    size_t by the call, which maps a negative value above len; the check then
    traps exactly as it does for an index past the end. */
 static const char *checked_index(EmitCx *cx, const HirExpr *e,
@@ -591,9 +590,9 @@ static const char *index_read(EmitCx *cx, const HirExpr *e) {
         call = checked_index(cx, e, s_fmt(w, "(%s).len", b));
         return call ? s_fmt(w, "(%s).ptr[%s]", b, call) : NULL;
     case TY_PTR: {
-        /* ISS-216: raw-pointer indexing `p[i]` is the built-in `*(p + i)`;
+        /* raw-pointer indexing `p[i]` is the built-in `*(p + i)`;
            C's subscript scales by the pointee size exactly as §7.3 requires,
-           and there is no bounds check.  The base and key each occur once. */
+           and there is no bounds check. The base and key each occur once. */
         const char *k = sub(cx, key);
 
         return k ? s_fmt(w, "((%s)[%s])", b, k) : NULL;
@@ -604,7 +603,7 @@ static const char *index_read(EmitCx *cx, const HirExpr *e) {
 }
 
 /* A range bound is spelled in the check, the pointer offset and the length,
-   so it must not carry an effect that would run three times.  A place or a
+   so it must not carry an effect that would run three times. A place or a
    literal (or a negated literal) is safe; anything else falls through to the
    E600-slice path rather than silently evaluating it more than once. */
 static bool simple_bound(const HirExpr *e) {
@@ -627,7 +626,7 @@ static bool simple_bound(const HirExpr *e) {
 
 /* Walks E for range views whose bounds have an effect and emits one size_t
    temporary per bound, lower bound first, as statements before the current
-   statement.  C leaves the evaluation order of call arguments unspecified, so
+   statement. C leaves the evaluation order of call arguments unspecified, so
    passing two effectful bounds to the make-helper would let the upper bound
    run first; hoisting at statement level is the only ISO-C way to keep
    source order and single evaluation. */
@@ -703,13 +702,13 @@ bool emit_hoist_bounds(EmitCx *cx, const HirExpr *e) {
     return hoist_walk(cx, e);
 }
 
-/* HK_VIEW: `base[lo..hi]` and `base[lo..=hi]`.  The check runs before the
+/* HK_VIEW: `base[lo..hi]` and `base[lo..=hi]`. The check runs before the
    pointer is formed, so an inverted or out-of-range range traps at its own
    source position; `..hi` starts at 0, `lo..` ends at the base length, and
    `..=hi` makes the upper bound exclusive with hi + 1.
 
-   A bound that is not a place or a literal may have an effect (`s[f()..g()]`),
-   and the check, the pointer and the length all name it.  Such bounds are
+   A bound that is not a place or a literal may have an effect (`s[f..g]`),
+   and the check, the pointer and the length all name it. Such bounds are
    passed to <slice type>_new / sc_str_new, whose parameters are evaluated once
    at the call, so each bound expression runs exactly once without needing a
    statement expression (a GNU extension) or statement-level temporaries. */
@@ -816,12 +815,12 @@ const char *ex_index(EmitCx *cx, const HirExpr *e) {
 
 /* ---- declaration initialisers ---- */
 
-/* ISS-168: the brace form a local declaration needs is the form ISS-164 gave
-   a file-scope initialiser, one level down.  `var a: [2][2]i32 = [[1, 2],
+/* the brace form a local declaration needs is the form gave
+   a file-scope initialiser, one level down. `var a: [2][2]i32 = [[1, 2],
    [3, 4]]` wrote the brace list the declaration requires but rendered each
    element as an array expression -- a compound literal -- so gcc said "array
    initialized from non-constant array expression" and the unit did not
-   compile.  Setting static_init here makes every nested literal a brace list
+   compile. Setting static_init here makes every nested literal a brace list
    too; sub_init restores expression spelling below an ordinary operand, so
    the flag never leaks into a call argument or a cast operand.
 

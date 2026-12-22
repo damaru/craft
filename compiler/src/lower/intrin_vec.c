@@ -9,7 +9,7 @@
 #include "lower/chelp.h"
 #include "sema/tcfg.h"
 
-/* M6c2 i31: SIMD vector/mask method & unchecked load/store emitters (Q202).
+/* lower i31: SIMD vector/mask method & unchecked load/store emitters (Q202).
    Method IDs match sir/build_call.c vec_method_names[]:
      0:splat, 1:select, 2:load, 3:store, 4:load_unchecked, 5:store_unchecked,
      6:shuffle, 7:to_array, 8:reduce_add, 9:reduce_add_ordered, 10:fma,
@@ -18,10 +18,10 @@
    In vector_size mode a checked load/store emits one vec-range bounds check
    for the whole vector and moves the vector with memcpy (no pointer-alignment
    or aliasing assumption; the compiler turns the fixed-size copy into one
-   vector load/store).  The portable mode keeps the element loop after the
-   same one-per-vector check.  Float fma uses a target("fma") helper only when
+   vector load/store). The portable mode keeps the element loop after the
+   same one-per-vector check. Float fma uses a target("fma") helper only when
    the target's feature list guarantees fma; otherwise the portable lane order
-   (a * b then + c, no contraction) is kept.  reduce_add uses a balanced tree
+   (a * b then + c, no contraction) is kept. reduce_add uses a balanced tree
    and reduce_add_ordered the left fold, so both lowerings agree. */
 
 enum {
@@ -87,7 +87,7 @@ static bool lane_is_float(const Type *rty) {
 }
 
 /* Emit the target("fma") vector helper once per vector type and return its
-   name.  The target feature list is the promise that the instruction is
+   name. The target feature list is the promise that the instruction is
    available; GCC/Clang vectorize the lane loop to one or more native FMA
    instructions (or an exact scalar fmaf/fma call at -O0). */
 static const char *vec_fma_helper(Emit *e, const Type *rty) {

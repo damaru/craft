@@ -31,7 +31,7 @@ static bool generics_ahead(Parser *p) {
            ((t3->kind == TK_KW && t3->id == KW_TYPE) || lifetime_word(p, t3));
 }
 
-/* The comma list inside a parameter group, without the parentheses.  It is
+/* The comma list inside a parameter group, without the parentheses. It is
  * shared with parse_tokens' PC_PARAMS, where the tokens of a splice arrive as
  * a bare list (Q152), so the two readings cannot drift apart. */
 NodeList p_param_list(Parser *p) {
@@ -124,7 +124,7 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
     if ((n->flags & NF_CT) && ((n->flags & NF_UNSAFE) || p->item_unsafe))
         p_fail(p, E_114, t, "a compile-time function cannot be 'unsafe'");
     /* `fn $name(...)` in a quote: keep the splice node so substitution can
-     * give the item its name.  NK_FN.e is otherwise unused. */
+     * give the item its name. NK_FN.e is otherwise unused. */
     if (p_peek(p)->kind == TK_SPLICE) {
         n->e = p_splice(p);
     } else {
@@ -197,7 +197,7 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         p_take(p);
         n->flags |= NF_DIVERGES;
     }
-    /* Scoped capabilities `using (cap: T, ...)` (spec/proposals/scoped-capabilities.md). */
+    /* Scoped capabilities `using (cap: T,...)` (spec/proposals/scoped-capabilities.md). */
     if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
         p_peekn(p, 1)->id == P_LPAREN) {
         const char *uw = intern_str(p->ast->in, p_peek(p)->sym, NULL);
@@ -232,7 +232,7 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         /* A bodiless method declaration is an intrinsic declaration in a
            compiler-provided unit (language §6.7 and §13.1's own example
            `fn u32.checked_add(self: u32, b: u32) -> Option(u32);`, rules.md
-           B.9), and E114 elsewhere.  M4p's prelude/ints.craft and
+           B.9), and E114 elsewhere. the generics stage's prelude/ints.craft and
            prelude/floats.craft declare the Q179 method tables this way. */
         if (n->a && !p->opts->compiler_unit)
             p_fail(p, E_114, p_peek(p), "a method declaration needs a body");
@@ -463,7 +463,7 @@ static bool builtin_type_word(Parser *p, const Node *n) {
 }
 
 /* `macro name(params) -> R { block }`: a checked synonym of `comptime fn`
-   (§3.1).  The result may not be `prop` (E112, naming `theorem`) and the
+   (§3.1). The result may not be `prop` (E112, naming `theorem`) and the
    declaration may not be body-less (E116, naming the canonical form). */
 static const Node *p_macro(Parser *p, bool pub) {
     const Token *t = p_take(p);
@@ -497,11 +497,11 @@ static const Node *p_macro(Parser *p, bool pub) {
     return p_end(p, n);
 }
 
-/* `theorem name(params) -> P [by mode] (; | block)` (§2.4, §9.9).  The node
+/* `theorem name(params) -> P [by mode] (| block)` (§2.4, §9.9). The node
    returned carries the canonical pair: an NK_LAW, and with a body the NK_FN
    proof def `comptime fn name(...) -> P { body }` (unit-local: `vis` applies
-   to the law only).  A body implies `by proof`; a body with any other mode
-   is E515.  No body and no mode is an open theorem. */
+   to the law only). A body implies `by proof`; a body with any other mode
+   is E515. No body and no mode is an open theorem. */
 static const Node *p_theorem(Parser *p, bool pub) {
     const Token *t = p_take(p);
     const Words *w = ast_words(p->ast);
@@ -606,7 +606,7 @@ const Node *p_item_body(Parser *p, bool pub) {
         const Node *fn = p_fn(p, pub, true);
 
         /* The span starts at `comptime`, so the source slice an interface
-           carries for a comptime fn ("comptime fn name(...) ...") reparses
+           carries for a comptime fn ("comptime fn name(...)...") reparses
            as a compile-time function. */
         ((Node *)fn)->span.lo = cttok->lo;
         return fn;
@@ -723,8 +723,8 @@ const Node *p_item(Parser *p) {
 
     /* `pub` and `unsafe` may follow the item pragmas, so they are accepted
        again here before the item form is chosen: `pragma(cold) pub extern
-       "C" fn ...` used to reach the extern-block branch and be rejected as
-       "an extern block cannot be pub" (SY-M9). */
+       "C" fn...` used to reach the extern-block branch and be rejected as
+       "an extern block cannot be pub" (SY-conc). */
     if (!pub)
         pub = p_accept_kw(p, KW_PUB);
     if (!unsafe)
@@ -863,7 +863,7 @@ const Node *p_gparam(Parser *p) {
 }
 
 /* One constraint of a where clause: `T: R` (kept as R(T) with NF_SUGAR) or
- * `R(args)`.  Shared with parse_tokens' PC_CONSTRAINTS (Q152). */
+ * `R(args)`. Shared with parse_tokens' PC_CONSTRAINTS (Q152). */
 const Node *p_constraint(Parser *p) {
     const Token *ct = p_peek(p);
     Node *c;
@@ -928,7 +928,7 @@ const Node *p_generics(Parser *p) {
 }
 
 /* `out` is a contextual word (a plain identifier) in a requirement's
-   parameter list only (ISS-681, grammar.md): `requirement R(T: type, out U: type)`. */
+   parameter list only (grammar.md): `requirement R(T: type, out U: type)`. */
 static bool req_out_word(Parser *p) {
     const Token *t = p_peek(p);
 

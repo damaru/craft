@@ -1,5 +1,5 @@
-/* Ownership diagnostics for the M5 borrow checker
- * (spec/borrow-checker.md §10.2, §10.3, §10.7; Q79, Q82, Q124, SI-066;
+/* Ownership diagnostics for the borrowck borrow checker
+ * (spec/borrow-checker.md §10.2, §10.3, §10.7; Q79, Q82, Q124;
  * compiler/docs/sir.md "Diagnostic classification").
  *
  * Every E002/E012 message of the ownership pass is built here:
@@ -10,9 +10,9 @@
  *     copy and is reported once at the defer body's source position;
  *   - identical diagnostics at one source position are deduplicated, so the
  *     copies of one `defer` body produce one diagnostic;
- *   - a use after a join-edge static drop (SI-066) carries a note naming the
+ *   - a use after a join-edge static drop carries a note naming the
  *     branch that kept the value owned and the inserted drop, and suggests
- *     holding the value in an `Option` and using `take()`;
+ *     holding the value in an `Option` and using `take`;
  *   - a use after a by-value destructure names the destructure that consumed
  *     the value and its unbound owner parts (Q124).
  *
@@ -262,7 +262,7 @@ static Pos join_origin_pos(const SirBody *b, SirBlock blk) {
 }
 
 /* Replays PRED from its block-entry state with diagnostics off to obtain its
- * exit state for LOCAL.  Used only when an E002 has to tell whether the
+ * exit state for LOCAL. Used only when an E002 has to tell whether the
  * value entered the current block as a join-edge drop. */
 static bool pred_exit_state(OwnCx *oc, SirBlock pred, SirLocal local,
                             OwnState *out) {
@@ -320,7 +320,7 @@ static bool pred_exit_state(OwnCx *oc, SirBlock pred, SirLocal local,
     return true;
 }
 
-/* SI-066: true when the Moved state of LOCAL at the entry of BLK comes from
+/* true when the Moved state of LOCAL at the entry of BLK comes from
  * a join with a predecessor on which LOCAL is still Owned (the edge that
  * receives an inserted static drop). */
 static bool find_join_drop(OwnCx *oc, SirLocal local, SirBlock blk,

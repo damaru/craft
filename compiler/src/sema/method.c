@@ -18,28 +18,28 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* M3d D05: method calls (language.md §6.5-§6.7, Q128, Q155, Q166, Q175).
+/* typeck D05: method calls (language.md §6.5-§6.7, Q128, Q155, Q166, Q175).
 
    `x.m(a...)` is sugar for the qualified call `T.m(adj(x), a...)`: this file
    finds `m` on the receiver's type, applies D04's §6.7 receiver adjustment
    (`recv_adjust`) and rewrites the HX_CALL node to the qualified call, which
-   `check_call` then types like any other function call.  A call written
+   `check_call` then types like any other function call. A call written
    qualified (`T.m(x)`) is the same call with the receiver written out; it is
    rewritten to the unqualified call and gets no receiver adjustment.
 
    Lookup order: the receiver's own methods through the Q155 auto-deref chain
    (built-in wrappers and at most one user `Deref` step), then methods bound by
    a `satisfy` item of a requirement (queried through `tc_sat_query`), then the
-   built-in `str` associated functions.  vec/mask receivers use the B46 table
+   built-in `str` associated functions. vec/mask receivers use the table
    (`vec_method_lookup`) and have no HirDef, so they are typed directly here.
    A field with the same name wins (Q128); §6.7 already forbids such a name at
    the declaration, so this is a defensive check.
 
-   An M5-owned receiver cell (E001/E002) is not an M3 error: the node gets
-   F2_M5_RECV and a type that keeps the tree well formed, and M5 reports it. */
+   An borrowck-owned receiver cell (E001/E002) is not an typeck error: the node gets
+   F2_M5_RECV and a type that keeps the tree well formed, and borrowck reports it. */
 
-/* A marker for a receiver whose §6.7 cell M5 diagnoses.  F2 bits are M3's;
-   bit 5 is free and M5 can claim it. */
+/* A marker for a receiver whose §6.7 cell borrowck diagnoses. F2 bits are the type checker's;
+   bit 5 is free and borrowck can claim it. */
 enum { F2_M5_RECV = 1u << 5 };
 
 static bool has_err(const Type *t) {
@@ -90,9 +90,9 @@ static const Type *peel(const Type *t) {
     }
 }
 
-/* The raw pointer a receiver goes through, or NULL (ISS-216): the built-in
+/* The raw pointer a receiver goes through, or NULL: the built-in
    borrow/owner steps are still peeled, but a `ptr(T)` is returned as it is
-   so the failure path can name the explicit `(*p).m()` fix. */
+   so the failure path can name the explicit `(*p).m` fix. */
 static const Type *raw_ptr_of(const Type *t) {
     for (;;) {
         t = ty_prune(t);
@@ -129,11 +129,11 @@ static bool field_present(Tc *tc, const Type *t, Sym name) {
     return false;
 }
 
-/* One built-in auto-deref step of Q155.  Arrays are viewed as shared slices;
+/* One built-in auto-deref step of Q155. Arrays are viewed as shared slices;
    method lookup only needs the element type's methods, so the slice's own
-   type is used for the rest of the chain.  A raw `ptr(T)` is not a step
-   (ISS-216, language.md §7.2): `p.m()` on a raw pointer is E200 with the
-   `(*p).m()` suggestion. */
+   type is used for the rest of the chain. A raw `ptr(T)` is not a step
+   (language.md §7.2): `p.m` on a raw pointer is E200 with the
+   `(*p).m` suggestion. */
 static const Type *builtin_step(Tc *tc, const Type *t) {
     t = ty_prune(t);
     if (!t)
@@ -194,7 +194,7 @@ static HirDef *inherent_on(Tc *tc, const Type *t, Sym name) {
     return NULL;
 }
 
-/* The bound operation of a satisfaction.  Source `satisfy` items keep their
+/* The bound operation of a satisfaction. Source `satisfy` items keep their
    `const op = f;` members in the AST (D13's host does not build sat.ops yet),
    so when the host has no op record the member's path is resolved directly. */
 static HirDef *bound_op(Tc *tc, const HirDef *sat, Sym name) {
@@ -233,7 +233,7 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
        in a stub unit whose module still points at the source), then every
        loaded module: a satisfaction is a program-wide fact, and the type
        that owns one may live in a third unit such as std/error's
-       Error(Cancelled) for a prelude type (ISS-692). */
+       Error(Cancelled) for a prelude type. */
     if (tc->unit)
         units[nu++] = tc->unit;
     decl = (t && t->kind == TY_ADT) ? (const HirDef *)t->decl : NULL;
@@ -275,11 +275,11 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
                 continue;
             /* The level-0 host answers with the `satisfy` item itself
                (`hit == s`) and keeps its bindings in the AST; the table-backed
-               M4 host answers with a `Sat *` and binds the operation there.
+               generics host answers with a `Sat *` and binds the operation there.
                `hit != s` was treated as "another satisfaction matched", so as
-               soon as M4's host was installed (any generic item, or a
+               soon as the generics stage's host was installed (any generic item, or a
                requirement operation with a lifetime parameter) every method
-               bound by a `satisfy` was E200 (ISS-692). */
+               bound by a `satisfy` was E200. */
             op = (HirDef *)tc_sat_op(tc, hit, name);
             if (!op && hit == (const void *)s)
                 op = bound_op(tc, s, name);
@@ -400,11 +400,11 @@ static HirExpr *deref_to(Tc *tc, HirExpr *recv, const Type *to) {
     return recv;
 }
 
-/* ---- receiver table and the M5 cells ---- */
+/* ---- receiver table and the borrowck cells ---- */
 
-/* A cell whose diagnostic belongs to M5 is recorded on the node and typed as
-   the call would type it, so M5 can report it later without an M3 error.
-   recv_adjust reports the M5-owned cell through its m5 out-parameter. */
+/* A cell whose diagnostic belongs to borrowck is recorded on the node and typed as
+   the call would type it, so borrowck can report it later without an typeck error.
+   recv_adjust reports the borrowck-owned cell through its m5 out-parameter. */
 static const Type *adjust_receiver(Tc *tc, HirExpr *recv, const Type *rt,
                                    SelfMode mode, const Expect *ex) {
     bool m5 = false;
@@ -428,7 +428,7 @@ static const Type *vec_call(Tc *tc, HirExpr *e, Sym name, const Type *rt) {
     return e->ty = r ? r : ty_err(tc->tctx);
 }
 
-/* `str.from_bytes(b)`: the unchecked byte view (Q166, B18).  M3 has no
+/* `str.from_bytes(b)`: the unchecked byte view (Q166). typeck has no
    prelude declaration for it, so the one built-in associated function is
    recognised by name. */
 static const Type *str_associated(Tc *tc, HirExpr *e, HirDef *head, Sym name) {
@@ -496,7 +496,7 @@ static const Type *type_of_head(Tc *tc, HirDef *d) {
 }
 
 /* Prepend the adjusted receiver to the argument list, making the callee the
-   qualified function item.  This is the sugar elimination of §6.7. */
+   qualified function item. This is the sugar elimination of §6.7. */
 static void rewrite(Tc *tc, HirExpr *e, HirDef *def, HirExpr *recv) {
     HirExpr *callee = e->a;
     HirExprs list;
@@ -541,7 +541,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* A qualified call `T.m(x)` or a type-application receiver
        `T(args).m(x)` (spec/language.md §6.7, spec/examples/map.craft): resolve
-       on the type, no receiver adjustment.  The parser reads `T(args)` as a
+       on the type, no receiver adjustment. The parser reads `T(args)` as a
        call of the type head, so the base is an HX_CALL type expression. */
     if (tc_is_type_expr(base) &&
         (!(callee->kind == HX_QUAL && callee->def &&
@@ -639,7 +639,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         return e->ty;
     }
 
-    /* M4d MD-2: a method call on a trait-object receiver is an operation of
+    /* generics MD-2: a method call on a trait-object receiver is an operation of
        its requirement, dispatched through the vtable (generics.md §5). */
     {
         const Type *dt = ty_prune(rt);
@@ -695,7 +695,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
         if (!pt || pt->kind == TY_VAR || pt->kind == TY_PARAM)
             return NULL;
-        /* M10: a dynamic method call on a Dyn receiver with no static Dyn
+        /* a dynamic method call on a Dyn receiver with no static Dyn
            method falls back to runtime dispatch (dyn.md §3 rule 3). */
         if (tc->dyn && tc->dyn->method) {
             const Type *d = tc->dyn->method(tc->dyn->self, tc, e, rt,
@@ -708,7 +708,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
             }
         }
         if (raw_ptr_of(rt)) {
-            /* ISS-216 (language.md §7.2): a raw pointer does not
+            /* (language.md §7.2): a raw pointer does not
                auto-dereference for a method call, and the diagnostic names
                the explicit form (AC-11.z). */
             ty_str_buf(tc->tctx, raw_ptr_of(rt), tn, sizeof tn);

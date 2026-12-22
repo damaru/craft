@@ -94,7 +94,7 @@ M2_BOOL(dump_expanded, dump_expanded)
 M2_BOOL(dump_sci, dump_sci)
 M2_BOOL(dump_craft_c, dump_craft_c)
 M2_BOOL(dump_cinclude, dump_cinclude)
-M2_BOOL(check, check)   /* `craft --check FILE` == `craft check FILE` (plan R38) */
+M2_BOOL(check, check)   /* `craft --check FILE` == `craft check FILE` */
 M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
 M2_STR(prelude, prelude)
@@ -113,14 +113,14 @@ static bool opt_target_key(Options *o, const char *arg, FILE *err) {
 M2_STR(stop_after, stop_after)
 M2_STR(dump_hir, dump_hir)
 
-/* M4: the generics stage's two golden dumps (B03). */
+/* the generics stage's two golden dumps. */
 #define M4_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
     return opt_set_bool(o, a, e, offsetof(Options, field)); }
 
 M4_BOOL(dump_reqs, dump_reqs)
 M4_BOOL(dump_insts, dump_insts)
 
-/* M5: the checker's three golden dumps (a41).  --dump-drops is an alias for
+/* the checker's three golden dumps. --dump-drops is an alias for
    --explain-drops and sets the same field. */
 #define M5_BOOL(name, field) static bool opt_##name(Options *o, const char *a, FILE *e) { \
     return opt_set_bool(o, a, e, offsetof(Options, field)); }
@@ -240,7 +240,7 @@ static bool opt_undef(Options *o, const char *arg, FILE *err) {
 /* A byte count or a step budget is a quantity, not a signed number: `-1`
    used to parse as UINT64_MAX through strtoull and silently mean "no limit"
    (unlimited fuel, no embed limit), and an out-of-range value saturated the
-   same way.  Both are refused as a usage error, like the other bad values of
+   same way. Both are refused as a usage error, like the other bad values of
    these options. */
 static bool opt_u64(const char *arg, uint64_t *out, const char *what, FILE *err) {
     char *end = NULL;
@@ -335,14 +335,14 @@ static bool opt_embed_max(Options *o, const char *arg, FILE *err) {
     return opt_u64(arg, &o->embed_max, "--embed-max", err);
 }
 
-/* ---- ISS-203: --sci-dir is resolved once, at parse time ---- */
+/* ----: --sci-dir is resolved once, at parse time ---- */
 
 /* Lexically normalise P relative to BASE (or from the filesystem root when
    BASE is NULL): collapse repeated slashes, `.` and `..`, and return a
-   freshly allocated absolute path.  `escaped` (may be NULL) is set when a
-   relative P climbs above BASE.  There is no filesystem access: the
+   freshly allocated absolute path. `escaped` (may be NULL) is set when a
+   relative P climbs above BASE. There is no filesystem access: the
    directory may not exist yet, and --sci-dir is a placement policy rather
-   than a lookup.  A path resolved once here is independent of any later
+   than a lookup. A path resolved once here is independent of any later
    working-directory view of a path, and the interface writer joins module
    paths onto a stable absolute base. */
 static char *resolve_path(const char *base, const char *p, bool *escaped) {
@@ -414,11 +414,11 @@ static char *resolve_path(const char *base, const char *p, bool *escaped) {
     return out;
 }
 
-/* --sci-dir writes every interface below one directory.  A relative value
+/* --sci-dir writes every interface below one directory. A relative value
    is anchored to the working directory once, at parse time, so the joins
    in iface_path_for cannot be reinterpreted later; a relative value whose
    `..` components climb above that directory is refused on the existing
-   usage-error path (exit 2) instead of escaping the tree it named.  An
+   usage-error path (exit 2) instead of escaping the tree it named. An
    absolute value is normalised (`.`/`..` collapsed) but otherwise left as
    the caller wrote it. */
 static bool opt_sci_dir(Options *o, const char *arg, FILE *err) {
@@ -533,7 +533,7 @@ static const OptRow opt_table[] = {
     { "-v", false, opt_verbose, "print the generated C path" },
     { "--verbose", false, opt_verbose, "print the generated C path" },
     { "--demangle", false, opt_demangle, "demangle names on stdin or arguments" },
-    /* M7 */
+    /* proof */
     { "--require", true, opt_require, "proof gate level: proved|tested|assumed" },
     { "--test-seed", true, opt_test_seed, "base seed for `by test` generator" },
     { "--test-max-len", true, opt_test_max_len, "max slice/str length for `by test` generator" },
@@ -556,11 +556,11 @@ static const OptRow *row_named(const OptRow *table, const char *a, size_t n) {
 
 int options_parse(Options *o, int argc, char **argv, FILE *err) {
     memset(o, 0, sizeof *o);
-    /* paths_find() looks for the toolchain root beside the running binary
+    /* paths_find looks for the toolchain root beside the running binary
        when it has the path the user invoked; without it the search falls back
        to /proc/self/exe and then to the working directory, which is why
        `build` (the only command that passed NULL) could not find the tree it
-       was started from on a host without /proc (D-M2). */
+       was started from on a host without /proc (D-sema). */
     o->argv0 = argc > 0 ? argv[0] : NULL;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -604,14 +604,14 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
             push(&o->files, &o->nfiles, a);
         }
     }
-    /* ISS-169: --out-dir was parsed into Options.out_dir and read by no
+    /* --out-dir was parsed into Options.out_dir and read by no
        command at all, so `build --emit-only --emit-c --out-dir DIR` wrote
        ./build/FILE.c and never created DIR (the spelling is documented, so a
-       silent no-op is worse than either honouring it or refusing it).  It is
+       silent no-op is worse than either honouring it or refusing it). It is
        now the directory the emitted C goes to, which is the same directory
        --build-dir names: `build` writes FILE.c there and, in a multi-unit
        build, the objects and the shared header beside it, so one run has one
-       output directory and not two.  Naming both with different values is
+       output directory and not two. Naming both with different values is
        ambiguous rather than "last one wins" and is a usage error (exit 2),
        which is what the silent ignore used to hide. */
     if (o->out_dir != NULL && o->out_dir[0] != 0) {

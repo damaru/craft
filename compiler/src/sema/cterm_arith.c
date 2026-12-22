@@ -8,10 +8,10 @@
 #include "map.h"
 #include "strbuf.h"
 
-/* Polynomial normal forms over const parameters.  A monomial is an integer
+/* Polynomial normal forms over const parameters. A monomial is an integer
    coefficient times a multiset of parameters held in sorted order; a
    polynomial is a sorted list of monomials with distinct parameter multisets
-   plus a constant term.  Only the hash of a normal form is stored in the
+   plus a constant term. Only the hash of a normal form is stored in the
    interned ConstTerm, so the structures below are kept in a per-TyCtx side
    table for later folding of nested expressions. */
 
@@ -31,7 +31,7 @@ typedef struct Poly {
 
 /* A06: an opaque neutral node (`/` or `%`, or a `+ - *` whose operands have
    no recorded polynomial) keeps its operands so the written normal form can
-   be rendered.  A27 continues to store polynomials for folding. */
+   be rendered. A27 continues to store polynomials for folding. */
 typedef struct OpNF {
     CtOp op;
     const ConstTerm *a, *b;
@@ -48,7 +48,7 @@ typedef struct OpNF {
 /* The registry has one row per TyCtx that has ever folded a neutral node and
    grows to fit: a process may type-check more than one compilation, and the
    old fixed eight rows silently replaced row 0 on the ninth, discarding that
-   context's normal forms (its neutrals then rendered as `#hash`).  Rows are
+   context's normal forms (its neutrals then rendered as `#hash`). Rows are
    never recycled, so a live TyCtx's row is never shared with another one. */
 
 typedef struct Reg { TyCtx *tc; Map *poly; Map *ops; } Reg;

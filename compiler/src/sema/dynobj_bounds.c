@@ -1,17 +1,17 @@
 #include "sema/dynobj.h"
 
-/* M4c C04: the bounds of a trait object type (`R + Send + Sync + a`,
+/* generics C04: the bounds of a trait object type (`R + Send + Sync + a`,
    generics.md §5, Q135, Q154; Requirement 24).
 
    `bound_reqs` are the requirements written after the principal requirement
    in the source (Send, Sync; the principal requirement R is not in the list);
-   `rg` is the lifetime bound written as `+ a` (NULL when none).  The answer
-   sets M3's DB_SEND / DB_SYNC bits (types.h: TY_DYN's aux bits above the
+   `rg` is the lifetime bound written as `+ a` (NULL when none). The answer
+   sets the type checker's DB_SEND / DB_SYNC bits (types.h: TY_DYN's aux bits above the
    DynKind; dynobj.h defines no bit of its own) and carries `rg` in `outlives`.
 
    Variance is not stored here: a `dyn_own(R + a)` is covariant in `a` and may
-   not outlive `a` (borrow-checker.md §10.6); M5's region solver reads the
-   `DynOutlives` obligation dyn_coerce records for each coercion.  The bits of
+   not outlive `a` (borrow-checker.md §10.6); the borrow checker's region solver reads the
+   `DynOutlives` obligation dyn_coerce records for each coercion. The bits of
    `dyn_parse_bounds` are only the thread bounds written in the type: nothing
    is inferred from the payload, because the payload is erased. */
 

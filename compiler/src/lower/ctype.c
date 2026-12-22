@@ -178,9 +178,9 @@ static char *prim_ctype(Cw *w, PrimKind p) {
     case P_BOOL:
         /* spec/language.md §4.1 spells `bool` as C's `bool` from
            <stdbool.h>, and §6.4 lists that header among the ones the
-           generated code includes when it needs them.  The header is in the
+           generated code includes when it needs them. The header is in the
            freestanding C99 set (C99 4p6, Q172), so this keeps the promise the
-           spec makes on both hosted and freestanding targets.  The
+           spec makes on both hosted and freestanding targets. The
            alternative -- spelling the type `_Bool` with 0/1 literals -- would
            have to spell the primitive differently from the binding the
            language documents, so the header is the narrow fix. */
@@ -223,7 +223,7 @@ static Decl ptr_apply(Cw *w, Decl d) {
     } else {
         /* Everything to the left of the name is a prefix of it, so a new
            pointer level goes immediately before the name — appended, not
-           prepended.  That is invisible while `pre` is a run of `*`, and it is
+           prepended. That is invisible while `pre` is a run of `*`, and it is
            what keeps a qualifier attached to the level it belongs to:
            ptr(const(ptr(T))) is `T * const *`, not `T ** const`. */
         r.pre = s_cat2(w, d.pre ? d.pre : "", "*");
@@ -237,7 +237,7 @@ static Decl array_of(Cw *w, Decl d, uint64_t n) {
 
     /* Q68 / §4.3: `[0]T` has no elements but is not zero-sized — C99 has no
        zero-length array either, and the layout model gives it the size and
-       alignment of one `uint8_t` (1, 1) whatever T is.  The element type
+       alignment of one `uint8_t` (1, 1) whatever T is. The element type
        therefore takes no part in the declaration; indexing a `[0]T` is E50x
        upstream, so nothing can reach the dropped element. */
     if (n == 0)
@@ -307,12 +307,12 @@ static char *tuple_base(Cw *w, const Type *t) {
 
 /* emit_type.c: an instantiated generic aggregate (`Option(E)`) is a distinct
    C type per type-argument list, so its tag carries the arguments and the
-   definition is emitted on first use (ISS-207 from_int). */
+   definition is emitted on first use (from_int). */
 void emit_adt_instance(Cw *w, const Type *t, const char *tag);
 void emit_prelude_adt(Cw *w, const Type *t, const char *tag);
 
 /* Q74: a hand-written `extern "C" { type NAME; }` declares an opaque C
-   struct tag with no typedef.  It is emitted as `struct NAME;` and spelled
+   struct tag with no typedef. It is emitted as `struct NAME;` and spelled
    `struct NAME`; cinclude declarations (DF_CINCLUDE) keep their C typedef
    name, and the compiler-provided C99 table (FILE) keeps the name its
    header declares. */
@@ -418,12 +418,12 @@ const char *ctype_adt_tag(Cw *w, const Type *t) {
 }
 
 /* A constructor applied to a function type is a closure type, never a pointer
-   to a function pointer (language.md §7.6 Q123).  A borrow of one -- the
+   to a function pointer (language.md §7.6 Q123). A borrow of one -- the
    non-escaping stack closure `ref((A) -> R)` / `mut((A) -> R)` -- is the
    two-pointer C struct `{ fn_ptr, env_ptr }` of §9.5, so it is spelled as one
    named typedef rather than `R (**)(A)`: every use (a field, a parameter, an
    array element) then has the same layout, and that layout is the two words
-   layout_type models as LK_CLOSURE.  The owned `own`/`gc` forms are three
+   layout_type models as LK_CLOSURE. The owned `own`/`gc` forms are three
    words per §9.5 and are not spelled here yet. */
 static char *closure_typedef(Cw *w, const Type *fn) {
     char *name = s_cat2(w, "sc_closure_", type_suffix(w, fn));
@@ -545,13 +545,13 @@ static Decl decl_of(Cw *w, const Type *t) {
         d = decl_of(w, t->elem);
         if (d.base == NULL)
             return none;
-        /* LH-H8: `const` qualifies the object the declarator names.  When the
+        /* LH-H8: `const` qualifies the object the declarator names. When the
            element's declarator already carries a pointer (`pre`), that object
            is the pointer, so the qualifier belongs after its `*`:
            ptr(const(ptr(T))) is `T * const *`, not `const T **` — the latter
            is a pointer to pointer to const T, a different type that C would
-           accept silently.  With no `*` to attach to, the base specifier is
-           the named object: ptr(const(T)) is `const T *`.  (const(T) is E315
+           accept silently. With no `*` to attach to, the base specifier is
+           the named object: ptr(const(T)) is `const T *`. (const(T) is E315
            anywhere else, so these two are the only shapes that reach here;
            the paren form `(*` covers a const function-pointer element.) */
         star = (d.pre != NULL) ? strchr(d.pre, '*') : NULL;
@@ -723,8 +723,8 @@ static unsigned adt_flags(Cw *w, const Type *t) {
 }
 /* A payloadless enum without `: T` is emitted as a real C `enum`, whose
    width is the C implementation's int width, while layout_enum models the
-   tag by variant count.  The two cannot agree in portable C, so no size/align
-   check is registered for that form.  With `: T` (Q200, ISS-207) the enum is
+   tag by variant count. The two cannot agree in portable C, so no size/align
+   check is registered for that form. With `: T` (Q200) the enum is
    `typedef T' E;` and its layout is T's, so it is checked like any other
    aggregate; a payload enum is a struct and is checked. */
 static bool bare_enum(Cw *w, const Type *t) {
@@ -819,9 +819,9 @@ void ctype_bind(Cw *w, TyCtx *tc, const char *unit_canon) {
 }
 
 /* ==========================================================================
- * M6c1 SIR type layer (cty_*): D5, Q68, Q200, Q205.
+ * lower SIR type layer (cty_*): D5, Q68, Q200, Q205.
  *
- * The spellings here are separate from the native slice's ctype_of: arrays
+ * The spellings here are separate from the HIR emitter's ctype_of: arrays
  * are named struct wrappers, tuples use _0/_1 members, payload enums carry
  * `tag` and `union u`, ref(T) is const-qualified, and helper type names are
  * built through the mangler's H component.
@@ -949,7 +949,7 @@ static const char *cty_dyn_req_base(Cw *w, const Type *t) {
 /* A type argument code for an ADT: always a valid C identifier, including
  * hand-written opaque `extern "C"` types whose C spelling is `struct NAME`
  * (with a space) and therefore cannot appear inside a mangled helper name
- * (`[N]ptr VkImage`, `Result(ptr VkImage, E)`, ...). */
+ * (`[N]ptr VkImage`, `Result(ptr VkImage, E)`,...). */
 static bool cty_ident_ok(const char *s) {
     if (!s || !*s)
         return false;
@@ -975,8 +975,8 @@ static const char *cty_adt_code(Cw *w, const Type *t) {
     exact = cinc_exact_cname(t);
     /* `struct NAME` / `union NAME` / `enum NAME` (from a cinclude'd tag
        without a typedef) is a valid C type spelling but not an identifier,
-       so it cannot be embedded in a mangled helper name.  Fall through to
-       the Craft name for those. */
+       so it cannot be embedded in a mangled helper name. Fall through to
+       the name for those. */
     if (exact && cty_ident_ok(exact))
         return s_dup(w, exact);
     if (!h || !h->name)
@@ -1160,7 +1160,7 @@ const char *cty_adt_tag(Cw *w, const Type *t) {
     return cty_adt_name(w, t);
 }
 
-/* Vtable struct tag for a trait object's requirement.  Forward-declared on
+/* Vtable struct tag for a trait object's requirement. Forward-declared on
    first use so the object typedef can name a pointer to it before
    lower/vtable.c defines the struct from the requirement's operations. */
 const char *cty_vtable_name(Cw *w, const Type *t) {
@@ -1177,7 +1177,7 @@ const char *cty_vtable_name(Cw *w, const Type *t) {
     return name;
 }
 
-/* The C struct typedef of one trait-object mode.  All three modes have the
+/* The C struct typedef of one trait-object mode. All three modes have the
    two-field layout of spec/generics.md §5: data pointer then vtable pointer
    (dyn_ref's data is const, the other modes' is not). */
 const char *cty_dyn_name(Cw *w, const Type *t) {

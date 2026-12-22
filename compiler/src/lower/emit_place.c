@@ -1,6 +1,6 @@
-/* M6c1 c19: SIR places to C lvalues.
+/* SIR places to C lvalues.
  *
- * A place is a root (local or global) followed by projections.  The C
+ * A place is a root (local or global) followed by projections. The C
  * spelling follows the layout contract of requirement 6 / D5:
  *   - struct and union fields by name (escaped through names.c);
  *   - tuple members `_0`, `_1`;
@@ -49,7 +49,7 @@ static const Type *global_type(Emit *e, uint32_t idx) {
     return em_ty(e, e->body->globals[idx].ty);
 }
 
-/* The pointee of a pointer-like type, peeling `const`.  NULL when T is not
+/* The pointee of a pointer-like type, peeling `const`. NULL when T is not
    one. */
 static const Type *pointee(const Type *t) {
     if (!t)

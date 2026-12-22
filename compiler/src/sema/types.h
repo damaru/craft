@@ -20,8 +20,8 @@ typedef enum TyKind {
     TY_OWN, TY_GC, TY_REF, TY_MUT,    /* closures are these applied to TY_FN (Q123) */
     TY_SLICE, TY_SLICE_MUT, TY_ARRAY, TY_TUPLE, TY_FN,
     TY_ADT,                           /* struct, enum or union declaration plus arguments */
-    TY_DYN,                           /* dyn_ref / dyn_mut / dyn_own: built by M4 */
-    TY_PARAM,                         /* type parameter: built by M4 */
+    TY_DYN,                           /* dyn_ref / dyn_mut / dyn_own: built by generics */
+    TY_PARAM,                         /* type parameter: built by generics */
     TY_VEC, TY_MASK,                  /* vec(T, N) (elem = T, len = N), mask(N) (len = N); Q202 */
     TY_VAR,                           /* inference variable, never shared structurally */
     TY_COUNT
@@ -30,7 +30,7 @@ typedef enum TyKind {
 typedef enum RegionKind { RG_STATIC, RG_ELIDED, RG_NAMED, RG_INFER } RegionKind;
 typedef struct Region { RegionKind k; Sym name; uint32_t idx; } Region;   /* interned: pointer equality */
 
-typedef enum ConstKind { CONST_VAL, CONST_PARAM, CONST_NEUTRAL, CONST_VAR } ConstKind;   /* not CtKind/CT_*: M2's ct/value.h owns CtKind, M7 uses PT_* */
+typedef enum ConstKind { CONST_VAL, CONST_PARAM, CONST_NEUTRAL, CONST_VAR } ConstKind;   /* not CtKind/CT_*: the resolver's ct/value.h owns CtKind, proof uses PT_* */
 typedef struct ConstTerm {            /* array length and const arguments; interned */
     ConstKind k; uint64_t val;        /* CONST_VAL */
     const void *decl; uint32_t idx;   /* CONST_PARAM: the const parameter */
@@ -43,7 +43,7 @@ typedef struct TyVar { uint32_t id; VarKind vk; const struct Type *bound; Pos or
 enum { TF_HAS_VAR = 1, TF_HAS_PARAM = 2, TF_HAS_ERR = 4, TF_HAS_REGION = 8 /* a non-elided region occurs */ };
 enum { FN_VARIADIC = 1 };
 typedef enum DynKind { DYN_REF, DYN_MUT, DYN_OWN } DynKind;
-enum { DB_SEND = 1, DB_SYNC = 2 };    /* TY_DYN bound bits, stored in aux above the DynKind (aux = k | bits << 2); a `R + a` lifetime bound is TY_DYN.rg (M4 request R4) */
+enum { DB_SEND = 1, DB_SYNC = 2 };    /* TY_DYN bound bits, stored in aux above the DynKind (aux = k | bits << 2); a `R + a` lifetime bound is TY_DYN.rg (generics request R4) */
 
 typedef struct Type Type;
 struct Type {
@@ -70,7 +70,7 @@ struct Type {
 
 typedef struct TyCtx TyCtx;
 
-/* what the typer must know about declarations; filled by M3b adt_host.c, faked in unit tests */
+/* what the typer must know about declarations; filled by typeck adt_host.c, faked in unit tests */
 enum { ADF_STRUCT = 1, ADF_ENUM = 2, ADF_UNION = 4, ADF_NO_COPY = 8, ADF_HAS_DROP = 16,
        ADF_OPAQUE = 32, ADF_INTRINSIC_ZEROABLE = 64, ADF_NONEXH_OUTSIDE = 128,
        ADF_CINCLUDE = 1024,
@@ -89,7 +89,7 @@ typedef struct TyHost {
     const Type *(*variant_field)(void *self, const Type *adt, uint32_t v, uint32_t i);
     const Type *(*enum_underlying)(void *self, const void *decl);                  /* `: T` or NULL (Q200) */
     bool     (*variant_disc)(void *self, const void *decl, uint32_t v, uint64_t *bits); /* discriminant bits; false without `: T`/`= e` */
-    /* Layout (M3b B39): declaration pragmas and pragma(align) value.  The
+    /* Layout: declaration pragmas and pragma(align) value. The
        PR_PACKED/PR_ALIGN bits share their values with LP_PACKED/LP_ALIGN. */
     uint32_t (*pragmas)(void *self, const void *decl);
     uint64_t (*align)(void *self, const void *decl);
@@ -105,7 +105,7 @@ const TyHost *tyctx_host(const TyCtx *tc);
 const char *tyctx_sym_str(const TyCtx *tc, Sym s);   /* interned spelling; "" for 0 */
 const char *tyctx_param_name(const TyCtx *tc, const void *decl, uint32_t idx);   /* or "#idx" */
 
-/* M4 request R3: one Copy/Zeroable implementation. traits.c asks the oracle for a TY_PARAM leaf
+/* generics request R3: one Copy/Zeroable implementation. traits.c asks the oracle for a TY_PARAM leaf
    (answer from the where-environment of the current generic body); without an oracle a param is
    neither Copy nor Zeroable. */
 typedef enum ParamQ { PQ_COPY, PQ_ZEROABLE, PQ_NEEDS_DROP, PQ_PLAIN } ParamQ;
@@ -119,7 +119,7 @@ const Region *region_named(TyCtx *tc, Sym name, uint32_t idx);
 const ConstTerm *cterm_val(TyCtx *tc, uint64_t v);
 const ConstTerm *cterm_param(TyCtx *tc, const void *decl, uint32_t idx);
 const ConstTerm *cterm_neutral(TyCtx *tc, uint64_t nf_hash);
-/* A fresh const inference variable and its binding (Q205).  Variables are
+/* A fresh const inference variable and its binding (Q205). Variables are
    uninterned, identified by pointer; cterm_prune follows bindings and
    cterm_bind records one. */
 const ConstTerm *cterm_var(TyCtx *tc);
@@ -155,9 +155,9 @@ const Type *ty_fn(TyCtx *tc, const Type *const *params, uint32_t n, const Type *
 const Type *ty_adt(TyCtx *tc, const void *decl, const Type *const *args, uint32_t n,
                    const Region *const *rgs, uint32_t nrg,
                    const ConstTerm *const *cargs, uint32_t nct);
-const Type *ty_param(TyCtx *tc, const void *decl, uint32_t idx);                 /* M4 */
+const Type *ty_param(TyCtx *tc, const void *decl, uint32_t idx);                 /* generics */
 const Type *ty_dyn(TyCtx *tc, DynKind k, const void *req, const Type *const *args, uint32_t n,
-                   const Region *r, uint8_t bounds);                             /* M4 */
+                   const Region *r, uint8_t bounds);                             /* generics */
 const Type *ty_var(TyCtx *tc, VarKind vk, Pos origin, bool scheme);              /* fresh each call */
 const Type *ty_vec(TyCtx *tc, const Type *lane, const ConstTerm *n);             /* Q202; validity (E330) is checked by ty_ctor.c */
 const Type *ty_mask(TyCtx *tc, const ConstTerm *n);
@@ -169,7 +169,7 @@ bool ty_occurs(const Type *var, const Type *t);
 typedef struct TySubst { const Type *const *types; uint32_t ntypes;
                          const Region *const *rgs; uint32_t nrgs;
                          const ConstTerm *const *consts; uint32_t nconsts; } TySubst;
-const Type *ty_subst(TyCtx *tc, const Type *t, const TySubst *s);   /* TY_PARAM by idx; used by M3 for Option(T) and by M4 */
+const Type *ty_subst(TyCtx *tc, const Type *t, const TySubst *s);   /* TY_PARAM by idx; used by typeck for Option(T) and by generics */
 
 bool ty_is_prim(const Type *t, PrimKind p);
 bool ty_is_int(const Type *t);        /* fixed-width, usize, isize, c_* (not bool, char) */

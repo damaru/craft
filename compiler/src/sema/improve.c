@@ -1,24 +1,24 @@
 #include "sema/reqs.h"
 
-/* M4a A15 / ISS-681: functional-dependency improvement (Requirement 22, rules.md H.2).
+/* generics A15: functional-dependency improvement (Requirement 22, rules.md H.2).
 
    A requirement declares output parameters with `out` (`requirement Iterator(I:
-   type, out T: type)`).  Once the input (non-`out`) tuple is concrete, the
+   type, out T: type)`). Once the input (non-`out`) tuple is concrete, the
    `out` arguments are those of the unique satisfaction: `for x in it` needs no
    annotation of the item type, and a user requirement like `Graph(G, out Node,
-   out Edge)` improves both outputs from G.  Any requirement may declare `out`
+   out Edge)` improves both outputs from G. Any requirement may declare `out`
    parameters; there is no hardcoded list of names.
 
    The recursion through the candidate's `where` clause is essential, not a
-   refinement.  The prelude's forwarding satisfaction
+   refinement. The prelude's forwarding satisfaction
 
        satisfy(a: lifetime, I: type, T: type) Iterator(mut(a, I), T) where Iterator(I, T)
 
    matches `mut(a, Vec(X))` and leaves `T` bound only to the caller's unknown
    argument; the item type comes from `Iterator(X, T)` one step down the chain
    (Q185: `for x in ^v` goes `IntoIter(mut(a, Vec(T)), _)`, then `Iterator`, then
-   the `Vec`'s own satisfaction).  A non-recursive improvement passes the simple
-   `Iterator(I, ?T)` case and leaves the Q185 case unresolved.  Depth-limited so
+   the `Vec`'s own satisfaction). A non-recursive improvement passes the simple
+   `Iterator(I, ?T)` case and leaves the Q185 case unresolved. Depth-limited so
    a malformed chain cannot loop.
 
    The answer is `true` only when an unknown argument actually became concrete:
@@ -88,7 +88,7 @@ static bool improve_rec(GenCtx *g, const Env *e, ReqId r, const Type *const *arg
         return false;                     /* none or several: no improvement */
 
     /* A parameter of the candidate that the match left unbound stands for the
-       argument we are trying to learn.  Give it a fresh inference variable so
+       argument we are trying to learn. Give it a fresh inference variable so
        that the recursive step treats it as unknown (a rigid parameter of
        another owner would only ever match itself) and so that the substituted
        `where` arguments below are concrete-or-variable throughout. */

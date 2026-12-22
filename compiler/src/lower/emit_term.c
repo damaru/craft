@@ -6,7 +6,7 @@
 #include "base/codes.h"
 #include "lower/cconst.h"
 
-/* c26: SIR terminators other than calls (c27): goto, branch/switch with
+/* SIR terminators other than calls: goto, branch/switch with
    typed case values (the discriminants of Q200), return, trap and the
    diverging path. */
 

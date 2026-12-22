@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* c29: per-function summary notes.  The Summary itself is owned by the
+/* per-function summary notes. The Summary itself is owned by the
    driver (driver/sumry.h); this file only feeds it as the emitter walks a
    body: the function being emitted, its direct leaf capabilities and the C
    names it calls. */

@@ -1,14 +1,14 @@
-/* Send/Sync rule engine (M5d d16; spec/concurrency.md §3; Q57;
+/* Send/Sync rule engine (borrowck; spec/concurrency.md §3; Q57;
  * spec/generics.md §5; compiler/docs/sir.md "Globals, GC and Send/Sync").
  *
  * The structural table lives in `tab/sendsync.def`: one row per line of the
- * concurrency §3 table.  The engine walks a type through a small callback
+ * concurrency §3 table. The engine walks a type through a small callback
  * view (`SsOps`), so the same rules answer for the checker's `TyView` (SIR
- * and hand-built unit tests) and for M4's real `Type *` values (the
+ * and hand-built unit tests) and for the generics stage's real `Type *` values (the
  * `GenHooks.send_sync` callback and `sendsync_is_send`/`sendsync_is_sync`).
  *
  * Order of the answer:
- *   1. an explicit `unsafe satisfy Send`/`Sync` (M4's satisfaction table;
+ *   1. an explicit `unsafe satisfy Send`/`Sync` (the generics stage's satisfaction table;
  *      for TyView the `sat` callback, which for the real view goes through
  *      `req_resolve`);
  *   2. a GC-carrying type (including `Dyn` and `gc((A) -> R)`): never
@@ -16,12 +16,12 @@
  *   3. the structural row of the outer constructor.
  *
  * ADTs derive `Send`/`Sync` when every field of every variant is
- * `Send`/`Sync` (`own`, arrays, tuples, structs, enums).  The library types
+ * `Send`/`Sync` (`own`, arrays, tuples, structs, enums). The library types
  * with their own rows (`Cell`, `RefCell`, `Rc`, `Ref`, `RefMut`,
  * `MutexGuard`, `ReadGuard`, `WriteGuard`, `Task`, `JmpBuf`) are classified
  * by their head name before the field rule; a component with a no/no row
  * (`ptr`, `gc`, `Rc`, guards, `JmpBuf`) is the structural opt-out that makes
- * an enclosing ADT neither `Send` nor `Sync`.  Recursive ADTs are
+ * an enclosing ADT neither `Send` nor `Sync`. Recursive ADTs are
  * coinductive: a type already on the walk stack is assumed to satisfy the
  * question, so `struct Node { next: own(Node) }` is `Send`/`Sync` when its
  * other fields are.
@@ -29,11 +29,11 @@
  * A closure type carries no capture information (`TyView` and `Type` only
  * hold the function signature); `sendsync_run` checks every task capture
  * operand explicitly, so the type-level answer for a non-GC closure is yes
- * here.  A `gc` closure is GC-carrying and therefore no.
+ * here. A `gc` closure is GC-carrying and therefore no.
  *
- * `check_register_gen_hooks` installs the structural answer as M4's
- * `GenHooks.send_sync` callback.  The callback never re-enters
- * `req_resolve`: it answers structurally, and M4's dispatch consults the
+ * `check_register_gen_hooks` installs the structural answer as the generics stage's
+ * `GenHooks.send_sync` callback. The callback never re-enters
+ * `req_resolve`: it answers structurally, and the generics stage's dispatch consults the
  * explicit satisfaction table itself when the structural answer is no (the
  * engine also consults `sattab_candidates` directly, so nested explicit
  * satisfactions are honoured without recursion). */
@@ -346,7 +346,7 @@ typedef struct TvSs {
     const TyView *tv;
 } TvSs;
 
-/* Standard C temporary stream capture for the print callback.  Only the
+/* Standard C temporary stream capture for the print callback. Only the
  * TyView adapter uses it (the real type path formats through TyHost and
  * ty_fmt), and only for ADT head names and the rare diagnostic string. */
 static size_t ss_capture_print(const TyView *tv, SirTy t, char *buf,
@@ -532,7 +532,7 @@ bool ss_tv_is_sync(const TyView *tv, SirTy t, const char **reason) {
     return ss_tv_eval(tv, t, true, reason);
 }
 
-/* ---- real Type adapter (M4 GenHooks and sendsync_is_send/sync) ---- */
+/* ---- real Type adapter (generics GenHooks and sendsync_is_send/sync) ---- */
 
 typedef struct TySs {
     CheckCx *ccx;
@@ -790,8 +790,8 @@ static bool ss_ts_eval(TySs *c, const Type *t, bool want_sync,
                        const char **reason);
 
 /* Direct explicit `unsafe satisfy Send`/`Sync` lookup: the same candidate
- * match M4's req_resolve performs after req_builtin, without recursing
- * through the hook this file installs.  A bare type parameter also reads
+ * match the generics stage's req_resolve performs after req_builtin, without recursing
+ * through the hook this file installs. A bare type parameter also reads
  * the body environment (an assumed `where Send(T)`). */
 static bool ss_explicit_direct(TySs *c, SirTy t, bool want_sync) {
     GenCtx *g = c ? c->g : NULL;
@@ -953,7 +953,7 @@ static bool ss_type_eval(CheckCx *cx, const Type *t, bool want_sync,
     return ss_ts_eval(&c, t, want_sync, reason);
 }
 
-/* Ask M4's req_resolve as well (the where-environment and explicit table
+/* Ask the generics stage's req_resolve as well (the where-environment and explicit table
  * path); used from the exported predicates. */
 static bool ss_req_resolve_holds(CheckCx *cx, const Type *t, bool want_sync) {
     GenCtx *g = NULL;
@@ -995,7 +995,7 @@ bool sendsync_is_sync(CheckCx *cx, const Type *t, const char **reason) {
     return false;
 }
 
-/* ---- M4 GenHooks registration ---- */
+/* ---- generics GenHooks registration ---- */
 
 static bool ss_gen_hook(void *ud, const Type *t, uint32_t prelude_req) {
     CheckCx *cx = ud;

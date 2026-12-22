@@ -7,15 +7,15 @@
 
 #include "base/codes.h"
 
-/* M4b B16: scheme generalisation of private functions with omitted types
+/* scheme generalisation of private functions with omitted types
    (Requirement 17, type-inference.md §5, Q99, Q100).
 
-   M3 already types such a function monomorphically: an omitted parameter or
+   typeck already types such a function monomorphically: an omitted parameter or
    return type, and a hole `_` in a written signature, is a TY_VAR marked
    `scheme` (sig.c: mk_scheme), the body solves what it can, `sig_finish`
    reports E305 for an omitted type the body solved to a non-plain-value
    constructor and sets F2_NEEDS_GENERALISE while a scheme variable is still
-   free.  M3 does not generalise: it leaves the free scheme variables alone and
+   free. typeck does not generalise: it leaves the free scheme variables alone and
    routes every call of the function to TcGenHooks.call (call.c: has_scheme(ct)
    or F2_NEEDS_GENERALISE).
 
@@ -25,17 +25,17 @@
        a `Generics` -- one leading `T: type` parameter each -- together with the
        predicates the body implied as its `where`; each variable is bound to
        its new TY_PARAM so a following ty_zonk rewrites the signature and the
-       body.  The body of a generalised private function is then the body of an
+       body. The body of a generalised private function is then the body of an
        ordinary generic function: checked once, under its `where`.
      - `scheme_of_fn` collects the free scheme variables from the signature of
        one private function, reads the `Req` obligations of its typed body into
        inferred predicates, generalises the function once and records the
-       result with gen_def.  It never reports a diagnostic.
-     - `scheme_check_fn` is the definition-time entry for B18's driver: it
+       result with gen_def. It never reports a diagnostic.
+     - `scheme_check_fn` is the definition-time entry for 's driver: it
        generalises, and reports E311 for the two conditions type-inference.md
        §5 makes definition errors:
          * a `HasField`/`HasMethod` left stuck on an unconstrained scheme
-           variable (`x.f`, `x.m()`), which no `where` predicate can express --
+           variable (`x.f`, `x.m`), which no `where` predicate can express --
            the error asks for the parameter's type;
          * a recursive function that still has an unconstrained type once its
            recursive call sites were unified with its own signature (a
@@ -47,20 +47,20 @@
        satisfaction exists (Q99: the body is checked once at its definition; a
        call checks only those predicates).
 
-   What becomes an inferred `where`.  The requirement calls of the typed body
-   (`HK_REQCALL`, which M3 builds for `==`/`<`, indexing, `?`, `Deref` and the
+   What becomes an inferred `where`. The requirement calls of the typed body
+   (`HK_REQCALL`, which typeck builds for `==`/`<`, indexing, `?`, `Deref` and the
    method calls a requirement provides) whose type arguments still mention a
    scheme variable: after the body check these are exactly the `Req`
-   obligations on unconstrained variables that Q99 speaks of.  The `OB_REQ`
-   obligations M3 may defer instead are B08's solver (solve_req.c), whose
+   obligations on unconstrained variables that Q99 speaks of. The `OB_REQ`
+   obligations typeck may defer instead are 's solver (solve_req.c), whose
    `solve_req_defer` records the same `Pred`s; its `scheme_generalise` is the
    same entry as this file's (the unmerged m4b-solve branch carries a second
    definition -- only one survives the merge).
 
-   The plain-value-type restriction of Q100 stays M3's: `sig_finish` reports
+   The plain-value-type restriction of Q100 stays the type checker's: `sig_finish` reports
    E305 for an omitted type the body solved to a non-plain-value constructor,
    and the call hook (gen_hooks.c) asks `tc_require_plain` for the instantiated
-   type of an omitted parameter or return type.  Nothing here emits E305, and
+   type of an omitted parameter or return type. Nothing here emits E305, and
    no diagnostic code outside E311/E505 is used. */
 
 /* ---- small type predicates ---- */
@@ -179,7 +179,7 @@ static void ty_vars_add(GenCtx *g, SVars *sv, const Type *t) {
 }
 
 /* The free scheme variables of a private function's elaborated signature,
-   in parameter declaration order then the return type.  Reading the
+   in parameter declaration order then the return type. Reading the
    elaborated Type (not every syntactic `_`) leaves lifetime elision holes
    out: `slice(_, T)` elides a region, not a scheme type variable. */
 static void sig_vars(GenCtx *g, const HirDef *fn, SVars *sv) {
@@ -267,7 +267,7 @@ static void pred_add(SScan *s, ReqId req, const Type *const *args, uint32_t narg
 }
 
 /* A requirement call of the typed body whose requirement arguments still
-   mention a scheme variable: `R(T)` becomes an inferred predicate.  The tuple
+   mention a scheme variable: `R(T)` becomes an inferred predicate. The tuple
    is the call's type arguments (`tyargs`), which is the requirement's
    parameter list, not the operation's own value arguments. */
 static void scan_reqcall(SScan *s, HirExpr *e, const HirCore *c) {
@@ -298,7 +298,7 @@ static void scan_reqcall(SScan *s, HirExpr *e, const HirCore *c) {
 }
 
 /* A field or method access whose receiver is a still-unconstrained scheme
-   variable and whose own type is still a fresh variable: M3 deferred a
+   variable and whose own type is still a fresh variable: typeck deferred a
    `HasField`/`HasMethod` obligation (`strukt.c`, `method.c`) that no `where`
    can express (type-inference.md §5, §6.2). */
 static void scan_member(SScan *s, HirExpr *e) {
@@ -425,7 +425,7 @@ static void scan_fn(GenCtx *g, const HirDef *fn, SScan *s) {
         scan_block(s, fn->as.fn.body);
 }
 
-/* ---- the generalisation constructor (Requirement 17, B08's entry) ---- */
+/* ---- the generalisation constructor (Requirement 17, 's entry) ---- */
 
 static Sym default_param_name(GenCtx *g, uint32_t i) {
     char buf[24];
@@ -460,7 +460,7 @@ Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
         }
         gen->params = ps;
     }
-    /* Bind each scheme variable to its parameter.  ty_zonk then rewrites every
+    /* Bind each scheme variable to its parameter. ty_zonk then rewrites every
        type that mentions the variable (the signature, the body and the
        predicates). */
     for (i = 0; i < nvars; i++) {
@@ -491,7 +491,7 @@ Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
         gen->where = ws;
     }
     /* Make the synthesized generic parameters visible to the HIR/lowering
-       side as well as to the sema Generics table.  Lowering decides
+       side as well as to the sema Generics table. Lowering decides
        `lv_fn_needs_mono` from `as.fn.gen.params`; without this an inferred
        private function was emitted as one C template with TY_PARAM types
        mapped to void/pointer placeholders instead of per instantiation. */
@@ -560,12 +560,12 @@ Generics *scheme_of_fn(GenCtx *g, Tc *tc, HirDef *fn) {
     if (!inferred_private(fn))
         return NULL;
     /* gen_collect_unit registers a `Generics` for every declaration, so a
-       private inferred function already has one -- with no parameters.  Only
+       private inferred function already has one -- with no parameters. Only
        a generalised function (or one with a written `where` clause) has
        anything in it; taking the empty collected entry as "already done"
        returned a scheme with nparams == 0, and every call then unified with
        the function's own scheme variables monomorphically, so a second call
-       at another type was E300 (ISS-675 #5). */
+       at another type was E300 (#5). */
     old = gen_of(g, genh_decl(fn));
     if (old && (old->nparams || old->nwhere))
         return (Generics *)(void *)old;
@@ -599,8 +599,8 @@ uint32_t scheme_check_fn(GenCtx *g, Tc *tc, HirDef *fn) {
     if (!tc || !g->tc || !inferred_private(fn))
         return 0;
 
-    /* A field or method access M3 left stuck on an unconstrained scheme
-       variable is E311 at the definition (type-inference.md §5).  M3's own
+    /* A field or method access typeck left stuck on an unconstrained scheme
+       variable is E311 at the definition (type-inference.md §5). the type checker's own
        stuck-obligation report (infer.c: report_stuck) has already said so for
        the common path (`signature.ty` failed the body); this catches an access
        no obligation was raised for, and only when the body did not fail. */
@@ -667,8 +667,8 @@ uint32_t scheme_check_preds(GenCtx *g, Tc *tc, const Generics *gen, const Subst 
             if (has_open_var(args[k]))
                 open = true;
         }
-        /* Still a variable: the predicate cannot be answered yet.  Queue it
-           as an OB_REQ obligation (B08, solve_req.c) so the fixed point
+        /* Still a variable: the predicate cannot be answered yet. Queue it
+           as an OB_REQ obligation (solve_req.c) so the fixed point
            re-solves it once inference has bound the variable. */
         if (open) {
             if (tc->infer) {

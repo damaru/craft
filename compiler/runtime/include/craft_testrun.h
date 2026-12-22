@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Craft M10d `craft test` runner runtime (spec/lib/test.md §6.4-§6.5, Q158). */
+/* the language dyn `craft test` runner runtime (spec/lib/test.md §6.4-§6.5, Q158). */
 
 typedef struct sc_test_case {
     const char *name;

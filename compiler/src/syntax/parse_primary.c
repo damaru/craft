@@ -13,7 +13,7 @@ static const Node *lit_node(Parser *p, NodeKind k) {
         n->name = t->sym;
         n->val = t->val;
         /* SY-H1: the lexer saturates an integer literal that exceeds u64 and
-           marks the token TF_BIGINT (lex_num.c).  The node's value is that
+           marks the token TF_BIGINT (lex_num.c). The node's value is that
            saturated UINT64_MAX, so without this flag the literal could not be
            told apart from `18446744073709551615` and was silently accepted as
            the maximum value; NF_OVERFLOW is what hir_build_expr.c copies into
@@ -80,7 +80,7 @@ const Node *p_primary(Parser *p) {
 
         /* `list` and `map` are contextual words only in a dynamic file
            (§3.1, Q101); anywhere else they are ordinary names, so
-           `list[0]` is an index and `map{...}` is not a literal.  The test
+           `list[0]` is an index and `map{...}` is not a literal. The test
            was `t->sym == list`, so a static file could not use either name
            (SY-H2). */
         if (p->dynamic && t->sym == ast_words(p->ast)->list &&

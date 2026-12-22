@@ -3,9 +3,9 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* M3b B15: prefix `-`, `!` and `~` (Q104, language.md §7.1).  Their operand
-   type fixes the result type; only `!` changes it (`bool`).  A negative
-   literal is typed by check_lit (B13), which owns the sign and the range
+/* prefix `-`, `!` and `~` (Q104, language.md §7.1). Their operand
+   type fixes the result type; only `!` changes it (`bool`). A negative
+   literal is typed by check_lit, which owns the sign and the range
    obligation, so this file never re-implements that rule. */
 
 static bool has_err(const Type *t) {
@@ -39,12 +39,12 @@ const Type *check_unary(Tc *tc, HirExpr *e, const Expect *ex) {
 
     if (!e)
         return NULL;
-    /* `-<literal>`: B13 folds the sign into the literal's range obligation. */
+    /* `-<literal>`: folds the sign into the literal's range obligation. */
     r = check_lit(tc, e, ex);
     if (r)
         return r;
 
-    /* `&`, `^` and `*` belong to B18's borrow.c; HX_BORROW/HX_DEREF reach the
+    /* `&`, `^` and `*` belong to 's borrow.c; HX_BORROW/HX_DEREF reach the
        same checkers through check_expr's own rows. */
     if (e->op == UN_ADDR || e->op == UN_MUTADDR)
         return check_borrow(tc, e, ex);

@@ -6,36 +6,36 @@
 #include "hash.h"
 #include "map.h"
 
-/* M4a A20: the SatHost M3's typer queries (typer.h, Requirement 20).
+/* generics A20: the SatHost the type checker's typer queries (typer.h, Requirement 20).
 
-   M3 owns the desugaring of `==`, `<`, indexing, `for` and `Deref` and asks
-   whether a requirement holds; M4 answers from this table.  The four SatResult
-   values are M3's, not ours:
+   typeck owns the desugaring of `==`, `<`, indexing, `for` and `Deref` and asks
+   whether a requirement holds; generics answers from this table. The four SatResult
+   values are the type checker's, not ours:
 
-     SAT_MATCH          found (or assumed, or a compiler answer) - and
+     SAT_MATCH found (or assumed, or a compiler answer) - and
                         `out_args` carries the satisfaction's arguments, which
-                        M3 uses to learn the item type of a `for`;
-     SAT_NOMATCH        nothing matched;
-     SAT_WHERE_FAILED   a candidate matched and its `where` failed.  M3 turns
+                        typeck uses to learn the item type of a `for`;
+     SAT_NOMATCH nothing matched;
+     SAT_WHERE_FAILED a candidate matched and its `where` failed. typeck turns
                         this into E505 *except* for the "satisfies Iterator"
                         query of §8.5 (Q185), where it falls through to
                         IntoIter - so the host must report it, not hide it;
-     SAT_STUCK          an argument still holds an inference variable.
+     SAT_STUCK an argument still holds an inference variable.
 
    `op` returns the function a satisfaction binds to an operation of the
-   requirement (Requirement 26: the vtable and M6's monomorphisation read the
-   same list).  `self` is NULL: the GenCtx is recovered from the TyCtx the
+   requirement (Requirement 26: the vtable and the lowering stage's monomorphisation read the
+   same list). `self` is NULL: the GenCtx is recovered from the TyCtx the
    caller passes, so a context can be installed without a shared mutable host
-   record (see sat_host_install).  Every recovery is NULL-checked: a TyCtx
+   record (see sat_host_install). Every recovery is NULL-checked: a TyCtx
    that was never installed (or was forgotten when its GenCtx was freed)
    answers "nothing" instead of dereferencing a null GenCtx.
 
    A satisfaction that claims to satisfy a requirement but does not bind one
    of its declared operations is a *declaration* error: B.5 makes the bindings
-   complete, and M4b's check_sat (plan row B13) rejects the missing one with
-   E508.  M4a has no declaration checker yet, so until M4b lands, `op` returns
+   complete, and the generics stage's check_sat rejects the missing one with
+   E508. generics has no declaration checker yet, so until generics lands, `op` returns
    NULL for such an operation - the same answer as for an operation the
-   requirement does not declare - and M3 reports the missing implementation at
+   requirement does not declare - and typeck reports the missing implementation at
    the call site. */
 
 static Map *host_map;                   /* TyCtx* -> GenCtx*, grown by sat_host_install */
@@ -46,7 +46,7 @@ static GenCtx *host_ctx(TyCtx *tc) {
     if (!host_map || !tc)
         return NULL;
     g = map_get(host_map, tc);
-    /* A stale entry (its arena freed) is impossible: gen_free forgets it.  The
+    /* A stale entry (its arena freed) is impossible: gen_free forgets it. The
        TyCtx check is belt and braces. */
     if (!g || g->tc != tc)
         return NULL;
@@ -80,9 +80,9 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
         if (out_args) {
             /* Requirement 22: a determining requirement improves the rest of
                the tuple from the unique satisfaction, so `for x in it` needs no
-               annotation of the item type.  Otherwise Requirement 20's
+               annotation of the item type. Otherwise Requirement 20's
                `out_args` is the matched satisfaction's argument tuple after
-               substitution, which fills a hole the caller passed (M3's index
+               substitution, which fills a hole the caller passed (the type checker's index
                desugar queries `Index*` with a fresh variable for the element
                type and reads it back from here; the host contract,
                typer.h, says out_args "may bind variables"). */

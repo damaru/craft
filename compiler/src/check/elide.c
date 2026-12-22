@@ -1,5 +1,5 @@
-/* M5c c13: lifetime elision of a callable signature (spec/borrow-checker.md
- * §10.6, Q76, Q154, SI-047).
+/* lifetime elision of a callable signature (spec/borrow-checker.md
+ * §10.6, Q76, Q154).
  *
  * `sig_elide` builds the `SirSig` of a function, method, foreign function or
  * requirement operation:
@@ -22,10 +22,10 @@
  *     `a`), when present in the typed HIR;
  *   - the receiver kind and the `diverges`/`unsafe` flags.
  *
- * Requirement operations use the same rules (Q154/SI-047): their `ReqOp`
- * record from the M4 requirement table provides the signature, the receiver
- * mode, and the operation's declared lifetime parameters.  `sig_elide` is
- * the only elision pass in M5; E010 is reported here.
+ * Requirement operations use the same rules (Q154): their `ReqOp`
+ * record from the generics requirement table provides the signature, the receiver
+ * mode, and the operation's declared lifetime parameters. `sig_elide` is
+ * the only elision pass in borrowck; E010 is reported here.
  *
  * The result and its arrays live in the session arena (`CheckCx.s` or
  * `CheckCx.sema`); when neither is present (a hand-built test context) they
@@ -151,7 +151,7 @@ static uint32_t lt_find_name(const LifeTab *lt, Sym name) {
     return UINT32_MAX;
 }
 
-/* Index of a named region in the lifetime table.  A source lifetime is
+/* Index of a named region in the lifetime table. A source lifetime is
  * matched by name; the region index is only a fallback for a region whose
  * name could not be matched (or a synthetic harness region with no name). */
 static uint32_t lt_for_region(LifeTab *lt, const Region *r) {
@@ -1035,7 +1035,7 @@ SirSig *sig_elide(CheckCx *cx, const struct HirDef *fn_or_op, Diags *diags) {
     }
 
     if (failed) {
-        /* One E010 is reported for the signature.  No usable signature exists. */
+        /* One E010 is reported for the signature. No usable signature exists. */
         bv_free(&bounds);
         bv_free(&implied);
         free(all_lifes.v);

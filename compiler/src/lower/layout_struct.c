@@ -22,7 +22,7 @@ static bool round_up(uint64_t v, uint64_t a, uint64_t *out) {
 }
 
 /* C struct rule: fields in order, each at the next multiple of its alignment
-   (unless packed), the size rounded up to the struct alignment.  trailing
+   (unless packed), the size rounded up to the struct alignment. trailing
    padding and the one-byte empty struct of Q68 are part of that rule. */
 bool layout_struct(const LayoutModel *m, const SzAl *items, size_t n,
                    LayoutAttr at, Arena *a, Layout *out) {
@@ -106,7 +106,7 @@ bool layout_array(const SzAl *elem, uint64_t n, SzAl *out) {
     if (!round_up(size, elem->align, &size))
         return false;
     /* SzAl holds uint32_t: refuse a size the model cannot represent instead
-       of narrowing the 64-bit product into it (3.4f).  layout_vec has always
+       of narrowing the 64-bit product into it (3.4f). layout_vec has always
        done this through mul_u32. */
     if (size > UINT32_MAX)
         return false;

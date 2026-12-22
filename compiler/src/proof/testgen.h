@@ -9,7 +9,7 @@
 
 /* Deterministic property-test generator (spec/rules.md §B.2, Q92):
  * SplitMix64 stream seeded with build_seed ^ fnv1a64(qname), boundary inputs
- * first, ascending enumeration for all() (capped at 2^20). */
+ * first, ascending enumeration for all (capped at 2^20). */
 
 typedef struct Rng {
     uint64_t s;

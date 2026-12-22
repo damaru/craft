@@ -7,25 +7,25 @@
 #include "syntax/ast.h"
 #include "sema/sugar.h"
 
-/* M3d D02: the one auto-deref resolution order of Q155 (language.md §7.2).
+/* typeck D02: the one auto-deref resolution order of Q155 (language.md §7.2).
 
   An operand is first taken at its own type; if that is a built-in wrapper
   (ref/mut/own/gc, or an array seen as a slice) the wrapper is stripped, and
   at an ADT that satisfies the prelude `Deref(T, U)` the single user step to
-  `U` is taken, after which the built-in steps of `U` follow.  The user step
+  `U` is taken, after which the built-in steps of `U` follow. The user step
   is taken at most once per lookup, so `Deref` never chains; callers that
-  want a second level write `*`.  `AutoDeref` reports the resolved type and
+  want a second level write `*`. `AutoDeref` reports the resolved type and
   the steps from the operand type to it, and `user` records that the one
   permitted Deref step was used.
 
-  A raw `ptr(T)` is not a built-in step (ISS-216, language.md §7.2): field
+  A raw `ptr(T)` is not a built-in step (language.md §7.2): field
   access and method calls through a raw pointer require an explicit `*`
-  (`(*p).f`, `(*p).m()`), and raw indexing `p[i]` is the built-in rule of
+  (`(*p).f`, `(*p).m`), and raw indexing `p[i]` is the built-in rule of
   index.c.
 
   The recorded steps distinguish them: an array-to-slice view is ADJ_VIEW, a
   built-in wrapper deref is ADJ_DEREF, and the requirement call is
-  ADJ_USER_DEREF.  `user` still records that the one permitted Deref step was
+  ADJ_USER_DEREF. `user` still records that the one permitted Deref step was
   used. */
 
 static bool has_err(const Type *t) {
@@ -36,8 +36,8 @@ static bool is_method_value(const HirExpr *e) {
     return e && e->def && e->def->kind == DK_METHOD;
 }
 
-/* One built-in step of t, recording the kind of transition.  Returns ADJ_NONE
-   and leaves *out untouched when t is not a built-in wrapper.  An array is
+/* One built-in step of t, recording the kind of transition. Returns ADJ_NONE
+   and leaves *out untouched when t is not a built-in wrapper. An array is
    viewed as a shared slice, or as a mutable slice in an exclusive context. */
 static AdjStep builtin_step(Tc *tc, const Type *t, PlaceCx cx,
                             const Type **out) {
@@ -115,7 +115,7 @@ AutoDeref autoderef(Tc *tc, const Type *t, PlaceCx cx, Pos at) {
     return r;
 }
 
-/* ---- Place queries shared with the M3d checkers ---- */
+/* ---- Place queries shared with the typeck checkers ---- */
 
 /* A place is a binding, a variable, a const's storage, a field, an element or
    a dereference of a place; a temporary (HK_TEMP) is not a place. */
@@ -155,7 +155,7 @@ static bool base_shared(const HirExpr *e) {
 
 /* Whether an exclusive borrow or write may be formed on the place: its root
    binding is `var`, or it is reached through an exclusive-capable pointer
-   (`mut`, `own`, `gc`, a raw pointer to a non-const type).  A projection that
+   (`mut`, `own`, `gc`, a raw pointer to a non-const type). A projection that
    auto-derefs a `ref` is not exclusive. */
 bool tc_place_mutable(const HirExpr *e) {
     if (!e)
@@ -171,7 +171,7 @@ bool tc_place_mutable(const HirExpr *e) {
     case HK_INDEX_BI:
     case HK_DYN_INDEX:
         /* A raw-pointer index `p[i]` is the place `*(p + i)`: its mutability
-           is the pointee's, exactly as for `*p`, not the binding's (ISS-216). */
+           is the pointee's, exactly as for `*p`, not the binding's. */
         {
             const Type *t = e->a ? ty_prune(e->a->ty) : NULL;
 

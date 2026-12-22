@@ -10,7 +10,7 @@
 typedef struct {
     const char *c;      /* C spelling of the result type */
     const char *u;      /* C spelling of its unsigned equivalent */
-    const char *prim;   /* Craft primitive name for the mangled component */
+    const char *prim;   /* primitive name for the mangled component */
 } DivTy;
 
 static const DivTy types[IK_COUNT] = {

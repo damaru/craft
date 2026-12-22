@@ -3,9 +3,9 @@
 #include "tyview.h"
 
 /* Body, local, block, statement, terminator and loan constructors for SIR
- * (compiler/docs/sir.md).  SirBody and SirBlockData expose only counts and
+ * (compiler/docs/sir.md). SirBody and SirBlockData expose only counts and
  * pointers, so the capacity of every growable SIR vector is kept in an
- * arena-owned header immediately before the element array.  Growth copies
+ * arena-owned header immediately before the element array. Growth copies
  * the old elements and leaves the unused tail zeroed; arena memory is never
  * freed individually. */
 
@@ -33,7 +33,7 @@ static size_t sir_arr_cap(const void *data) {
 }
 
 /* Returns DATA or a larger arena-owned copy with room for NEED elements.
- * OLDDATA is NULL only when OLDN is 0.  The byte count is checked for
+ * OLDDATA is NULL only when OLDN is 0. The byte count is checked for
  * overflow by base_cap_grow and by the header addition below. */
 static void *sir_arr_grow(Arena *a, void *olddata, uint32_t oldn, size_t need, size_t esz,
                           const char *what) {
@@ -97,7 +97,7 @@ SirBlock sir_new_block(SirBody *b) {
                                              "SIR block");
     id = b->nblocks++;
     bd = &b->blocks[id];
-    /* A block is terminated only by sir_set_term.  0xFF is outside the
+    /* A block is terminated only by sir_set_term. 0xFF is outside the
      * closed SirTermKind range so a verifier can reject an unset terminator
      * instead of reading it as TM_GOTO 0. */
     bd->term.kind = 0xFF;

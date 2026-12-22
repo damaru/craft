@@ -7,33 +7,33 @@
 #include "sema/interface.h"
 #include "syntax/ast.h"
 
-/* M4b B04: the `Generics` of every item, and the shared collection helpers.
+/* the `Generics` of every item, and the shared collection helpers.
 
-   For a declaration whose generics M2 built (struct, union, enum, function,
-   method, foreign function) the parameters are M2's `HirDef`s -- the very
+   For a declaration whose generics sema built (struct, union, enum, function,
+   method, foreign function) the parameters are the resolver's `HirDef`s -- the very
    declarations the item's elaborated signature types mention, so the
    `CollectPK` table maps them back to `(item decl, index)` for
-   `collect_rekey`.  A source `type` alias has no built `HirGenerics`
+   `collect_rekey`. A source `type` alias has no built `HirGenerics`
    (hir_build_item.c never calls build_generics for NK_TYPE_ALIAS), so its
-   parameters are synthesized from the AST here.  Requirements and
+   parameters are synthesized from the AST here. Requirements and
    satisfactions get their `Generics` from collect_req.c / collect_sat.c, which
    use `collect_ast_generics` and record them with `gen_def`.
 
-   `where` clauses of source items are also AST-only (M2 builds no
-   `HirConstraint` for a source unit; exports.c fills them when a .sci is
-   read).  Each `R(A1..An)` becomes a `Pred` whose `req` is the ReqId of `R`
+   `where` clauses of source items are also AST-only (sema builds no
+   `HirConstraint` for a source unit; exports.c fills them when a.sci is
+   read). Each `R(A1..An)` becomes a `Pred` whose `req` is the ReqId of `R`
    (`gen_collect_req` collects the requirement on demand, including one that
    lives in a prelude unit).
 
-   A method's `Generics` is its type head's parameters (`nhead` of them, M2's
+   A method's `Generics` is its type head's parameters (`nhead` of them, the resolver's
    `as.fn.gen.params`) followed by the method's own `T: type` / `const` /
    lifetime parameters (`as.fn.params` entries of kind TPARAM/CPARAM/LPARAM);
-   M4's one index space over `Generics.params` is what the PK entries use.
+   the generics stage's one index space over `Generics.params` is what the PK entries use.
 
    Requirement 35: an `HT_TYPEOF` in a generic item's signature is resolved
    once here, with the item's `Env` installed (`tc_set_genv` + `gen_set_env`),
-   through `ty_elab`, which routes `HT_TYPEOF` to M3's `tc_resolve_typeof`.
-   The walk stops at a node M3 has already elaborated (`ht->ty` set by typeck):
+   through `ty_elab`, which routes `HT_TYPEOF` to the type checker's `tc_resolve_typeof`.
+   The walk stops at a node typeck has already elaborated (`ht->ty` set by typeck):
    re-resolving a cached type would not be "once". */
 
 Tc *collect_tc(GenCtx *g) {
@@ -72,7 +72,7 @@ bool collect_is_lifetime_param(Sema *s, const Node *param) {
     return w && strcmp(w, "lifetime") == 0;
 }
 
-/* ---- rekeying M3's parameter keys to M4's ---- */
+/* ---- rekeying the type checker's parameter keys to the generics stage's ---- */
 
 static const ConstTerm *rekey_cterm(GenCtx *g, const ConstTerm *c, const CollectPK *pk, uint32_t npk) {
     uint32_t i;
@@ -310,7 +310,7 @@ void collect_ast_where(GenCtx *g, Sema *s, HirScope *sc, const Node *where,
         if (resolve_path(s, sc, UINT32_MAX, c->a, &rp) != 0 || !rp.def)
             continue;
         if (rp.def->kind != DK_REQ)
-            continue;                  /* B12's declaration rules report this */
+            continue;                  /* 's declaration rules report this */
         id = gen_collect_req(g, genh_decl(rp.def));
         if (!id)
             continue;
@@ -695,7 +695,7 @@ static void gen_collect_item(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d)
 
 /* A declaration of an imported unit lives in the module's Exports, not in
    its `items`: the source parsed for an interface-loaded module is never
-   processed.  Collect its `Generics` (hence its `where`) so gen_of() answers
+   processed. Collect its `Generics` (hence its `where`) so gen_of answers
    for an imported generic struct or function too (SW-1 cases d and e). */
 static void gen_collect_exported(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d) {
     if (!d || gen_of(g, genh_decl(d)))
@@ -743,7 +743,7 @@ void gen_collect_unit(GenCtx *g, Unit u) {
     }
     /* The hidden list holds private generated items too; the item loop above
        covers the declarations `gen_of` is asked about (Type.decl of a field
-       or a call is one of `items`).  The module's exported stubs come after:
+       or a call is one of `items`). The module's exported stubs come after:
        an imported declaration is not in this unit's `items`. */
     if (hu->mod && hu->mod->exp) {
         const Exports *exp = hu->mod->exp;

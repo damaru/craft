@@ -1,6 +1,6 @@
 #include "sema/dynobj.h"
 
-/* M4c C02: object safety of a requirement used in a trait object
+/* generics C02: object safety of a requirement used in a trait object
    (generics.md §5, Q135, Q154; Requirement 24).
 
    A requirement `R(T)` is object safe iff, in every operation:
@@ -18,8 +18,8 @@
    The requirement's own lifetime and const parameters are not T's: lifetime
    parameters are exempt, and a const parameter is rejected as an own
    parameter of the requirement (a trait object cannot carry a const
-   argument).  `bad_op` is the index of the first failing operation (0 for a
-   failure of the requirement as a whole).  The caller reports E505; this
+   argument). `bad_op` is the index of the first failing operation (0 for a
+   failure of the requirement as a whole). The caller reports E505; this
    function only classifies. */
 
 static bool mentions_param(const Type *t, Decl owner, uint32_t idx, int depth) {
@@ -99,7 +99,7 @@ bool dyn_object_safe(GenCtx *g, ReqId r, uint32_t *bad_op, ObjWhy *why) {
     }
     if (nconst) {
         /* A const parameter of the requirement is an own `const` parameter
-           the erased object cannot supply.  It is a failure of the
+           the erased object cannot supply. It is a failure of the
            requirement itself, not of an operation (MC-5 names it so). */
         if (why)
             *why = OBJ_REQ_CONST_PARAM;

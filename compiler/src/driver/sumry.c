@@ -2,9 +2,9 @@
 
 #include <string.h>
 
-/* Summary implementation (sumry.h).  A summary records, for each function of
+/* Summary implementation (sumry.h). A summary records, for each function of
    one unit, the capabilities the function uses directly and the C names it
-   calls.  Everything is owned by the arena passed to summary_new(). */
+   calls. Everything is owned by the arena passed to summary_new. */
 
 typedef struct SumFn {
     const char *name;

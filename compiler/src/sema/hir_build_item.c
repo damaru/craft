@@ -202,7 +202,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         d = declare(s, sc, d);
         /* Aggregate pragmas set PR_* on the declaration: adt_host derives
            ADF_NO_COPY / ADF_NONEXH_OUTSIDE from them and the layout layer
-           reads PR_PACKED / PR_ALIGN.  They used to be applied only to
+           reads PR_PACKED / PR_ALIGN. They used to be applied only to
            functions and const/var items, so a locally declared aggregate
            silently ignored pragma(packed) and pragma(no_copy). */
         apply_item_pragmas(s, d, n);
@@ -214,8 +214,8 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         apply_item_pragmas(s, d, n);
         return d;
     case NK_TYPE_ALIAS: {
-        /* ISS-675 #4: the alias's own compile-time parameters are declared in
-           a child scope before the target type is built.  They were never
+        /* #4: the alias's own compile-time parameters are declared in
+           a child scope before the target type is built. They were never
            built at all, so `type P2(A: type, B: type) = Option(A)` resolved
            `A` in the enclosing scope and reported E200. */
         HirScope *targs = scope_new(s, sc, 3);
@@ -355,7 +355,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
             const Node *pth = n->c;
 
             /* a single-segment requirement name is often a prelude item
-               (Hash, Send, ...); resolve those without a failed resolve_path
+               (Hash, Send,...); resolve those without a failed resolve_path
                diagnostic, which imported units would otherwise emit */
             if (pth->kind == NK_PATH && pth->name && !pth->list.n) {
                 HirDef *pd = scope_member(sc, pth->name);
@@ -406,7 +406,7 @@ static void push(Sema *s, HirDefs *ds, uint32_t *cap, HirDef *d) {
 
 /* An item-level call expands where it stands when its callee is a `comptime fn`:
  * a registered intrinsic (`meta.static_assert(...);`) or an ordinary macro
- * returning a `decl` quote.  Returns 1 when expanded (DST receives the
+ * returning a `decl` quote. Returns 1 when expanded (DST receives the
  * items), 0 when the callee is not a compile-time function, -1 after a
  * diagnostic. */
 static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,

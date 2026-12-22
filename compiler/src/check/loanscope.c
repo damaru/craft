@@ -1,4 +1,4 @@
-/* M5c c21: loans in scope (spec/borrow-checker.md §10.4, §10.5,
+/* loans in scope (spec/borrow-checker.md §10.4, §10.5,
  * §10.12 phase 4; compiler/docs/sir.md "Region inference" item 7).
  *
  * `loanflow_compute` does two things, both from the final numbering:
@@ -6,7 +6,7 @@
  *   1. It fills `SirLoanInfo.reserve` and `SirLoanInfo.activate`: a loan is
  *      reserved at the `RV_REF` statement that creates it; a two-phase loan
  *      is activated at the `TM_CALL` terminator that lists it in
- *      `activate[]`.  A loan active where it is formed has both points at its
+ *      `activate[]`. A loan active where it is formed has both points at its
  *      creation point.
  *   2. It runs a forward dataflow over loan bitsets (`LoanFlow`):
  *
@@ -23,8 +23,8 @@
  *
  *   `in_scope_entry[b]` / `active_entry[b]` are the states at block entry,
  *   already filtered to the block's first point (the state before that point
- *   executes).  Every block has a terminator point, so this is the standard
- *   block-entry state.  The state after a terminator activation is
+ *   executes). Every block has a terminator point, so this is the standard
+ *   block-entry state. The state after a terminator activation is
  *   propagated to successors and filtered there.
  *
  * `loan_in_scope` replays only the queried loan from the block entry to the
@@ -96,7 +96,7 @@ static bool place_is_deref_prefix(const SirPlace *lp, const SirPlace *dst) {
 
 /* ---- region value helper ---- */
 
-/* True when PT is in the region LV.  With no region table (or an unknown
+/* True when PT is in the region LV. With no region table (or an unknown
  * loan variable) the loan is treated as live at every point. */
 static bool region_has(const RegionCx *rcx, RVar lv, SirPt pt) {
     const Bits *b;
@@ -244,7 +244,7 @@ static void compute_loan_points(SirBody *b) {
     }
 }
 
-/* Build the loan -> destination slot-0 variable table.  Caller frees the
+/* Build the loan -> destination slot-0 variable table. Caller frees the
  * returned array (one RVar per loan). */
 static RVar *build_lvar(const RegionCx *rcx) {
     const SirBody *b = rcx ? rcx->body : NULL;

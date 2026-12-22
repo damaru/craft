@@ -9,10 +9,10 @@
  *   - a place expression (a local, a global const/var, a field, an index, a
  *     dereference or a tuple field) is read with SO_COPY when TyView says the
  *     type is Copy and with SO_MOVE otherwise;
- *   - a borrow expression is delegated to build_borrow.c (a23), which emits
+ *   - a borrow expression is delegated to build_borrow.c, which emits
  *     its REF and returns the operand of the resulting view.
  *
- * An implicit reborrow coercion (M3's HK_COERCE with CO_REBORROW, Q77) is a
+ * An implicit reborrow coercion (the type checker's HK_COERCE with CO_REBORROW, Q77) is a
  * property of the operand, not a value: the place is read with SO_MOVE and
  * SOF_REBORROW, and no temporary sits in between so the loan and the access
  * still name the caller's place.
@@ -37,13 +37,13 @@
 #include "ct/ct.h"
 #include "ct/value.h"
 
-/* A constant operand's literal value.  SirConst is M2's CtVal tree; the
+/* A constant operand's literal value. SirConst is the resolver's CtVal tree; the
  * builder owns the nodes it produces and keeps them in the body arena.
  * CtVal has no float kind (Q119 stores float constants as IEEE bits), so a
  * float literal is encoded as a 64-bit bit pattern in CV_INT with bits = 64
  * and sgn = false: the type in the operand says it is a float, and the
- * pattern is the f64 rounding of the literal (M6 narrows to f32 when the
- * type says so).  Integer magnitudes are stored the same way, unsigned at 64
+ * pattern is the f64 rounding of the literal (lower narrows to f32 when the
+ * type says so). Integer magnitudes are stored the same way, unsigned at 64
  * bits, which prints correctly for every written integer value; negation is
  * an RV_UNARY of the positive literal. */
 _Static_assert(sizeof(double) == sizeof(uint64_t),
@@ -66,7 +66,7 @@ static int64_t u64_to_i64(uint64_t u) {
     return i;
 }
 
-/* The IEEE-754 binary64 bit pattern of the source text.  The front end has
+/* The IEEE-754 binary64 bit pattern of the source text. The front end has
  * already validated the literal; a malformed text (which cannot reach the
  * builder on a successful check) folds to zero rather than guessing. */
 static uint64_t float_bits(const HirExpr *e) {
@@ -172,8 +172,8 @@ static bool is_method_value(const HirExpr *e) {
     return e->def && e->def->kind == DK_METHOD;
 }
 
-/* Whether E denotes a place: the forms M3 types in place context (see
- * tc_is_place and the borrow checker's place walk).  HK_TEMP is an owner
+/* Whether E denotes a place: the forms typeck types in place context (see
+ * tc_is_place and the borrow checker's place walk). HK_TEMP is an owner
  * temporary wrapper over a value, not a place; a method designator is a
  * value, not a field place. */
 static bool is_place_expr(const Bld *b, const HirExpr *e) {
@@ -204,8 +204,8 @@ static bool is_borrow_expr(const HirExpr *e) {
     return e->kind == HX_BORROW || e->kind == HK_BORROW_CORE;
 }
 
-/* M3 wraps a direct call argument or receiver that is an exclusive view in
- * HK_COERCE CO_REBORROW (Q77).  The coercion shortens the view's lifetime
+/* typeck wraps a direct call argument or receiver that is an exclusive view in
+ * HK_COERCE CO_REBORROW (Q77). The coercion shortens the view's lifetime
  * and is represented by SOF_REBORROW on the operand. */
 static const HirExpr *reborrow_operand(const HirExpr *e) {
     const HirCore *c;
@@ -231,7 +231,7 @@ static bool tv_is_copy(const Bld *b, SirTy ty) {
 
 /* Copy vs move is decided by the type's Copy property (Q77 list, no_copy,
  * where Copy(T)); the HIR use-mode flag is a hint from the typer and the
- * fallback when no TyView is available.  Only Copy places may be read with
+ * fallback when no TyView is available. Only Copy places may be read with
  * SO_COPY; every other place is consumed with SO_MOVE. */
 static bool read_is_copy(const Bld *b, const HirExpr *e, SirTy ty) {
     if (ty && b && b->tv && b->tv->is_copy)
@@ -342,7 +342,7 @@ SirOperand bld_operand(Bld *b, const struct HirExpr *e) {
     return materialise(b, e);
 }
 
-/* Emit `dst = use op` with the origin of E.  The operand array lives in the
+/* Emit `dst = use op` with the origin of E. The operand array lives in the
  * body arena: a SirStmt outlives the builder call that created it. */
 static void emit_use(Bld *b, const HirExpr *e, SirPlace dst, SirOperand op) {
     SirStmt st;

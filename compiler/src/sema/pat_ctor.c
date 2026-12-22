@@ -20,7 +20,7 @@
  *
  * Interval keys are already biased by pat_bias (intrange.c): unsigned
  * domains are [0, 2**bits - 1] and signed ones are the same width window
- * around 2**63.  `char` is a Unicode scalar, so its domain skips the
+ * around 2**63. `char` is a Unicode scalar, so its domain skips the
  * surrogate range.
  *
  * Or-patterns are expanded by the caller before the matrix is built, so a head
@@ -92,7 +92,7 @@ static uint32_t seg_intervals(const uint64_t *cuts, uint32_t ncuts, const Seg *s
     return k;
 }
 
-/* Partition the given segments at every observed range edge.  The result is
+/* Partition the given segments at every observed range edge. The result is
    the full universe of elementary intervals, including gaps no pattern
    covers, which is what witness construction needs. */
 static void split_intervals(TyCtx *tc, const Seg *segs, uint32_t nseg,
@@ -162,7 +162,7 @@ static const Type **dup_elem(Arena *a, const Type *t) {
 }
 
 /* A struct, tuple or borrow: one constructor whose fields (or pointee) are the
-   specialization columns.  Returns false when the type has no such shape. */
+   specialization columns. Returns false when the type has no such shape. */
 static bool single_ctor(TyCtx *tc, const Type *t, PatCtor *c) {
     const TyHost *h = tyctx_host(tc);
     Arena *a = tyctx_arena(tc);
@@ -226,7 +226,7 @@ static void variant_ctors(TyCtx *tc, const Type *t, uint32_t nv, PatCtorSet *set
 /* One leading borrow is peeled from a column type, exactly as pat_check peels
    it from a pattern position (see peel_borrow in pat_check.c): no pattern
    form matches a borrow itself, `&s`/`^s` are transparent, so the matrix must
-   split the value type.  Without this a `ref(T)` column offered one pointee
+   split the value type. Without this a `ref(T)` column offered one pointee
    column while the pattern it heads was written against `T` (a struct pattern
    with N fields, a variant arm, or an integer literal), so the arm matched no
    constructor and a valid exhaustive match was reported as non-exhaustive
@@ -316,7 +316,7 @@ PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut, const DPat *const *heads
 /* ------------------------------------------------------------------ */
 /* specialisation and the default matrix                               */
 
-/* Whether a head pattern matches constructor `c`.  Wildcards match every
+/* Whether a head pattern matches constructor `c`. Wildcards match every
    constructor; a range matches an elementary interval when they overlap.
    Opaque and or-patterns are never head constructors of a split column. */
 bool pat_ctor_match(const DPat *p, const PatCtor *c) {
@@ -346,7 +346,7 @@ static DPat *wild(Arena *a, const Type *ty) {
 }
 
 /* Specialise one row by `c`: on a match, `*sub` is the row's sub-patterns (one
-   fresh wildcard per field for a wildcard row) and true is returned.  On a
+   fresh wildcard per field for a wildcard row) and true is returned. On a
    mismatch the row is dropped and false is returned. */
 bool pat_ctor_specialize(Arena *a, const DPat *row, const PatCtor *c,
                          DPat ***sub, uint32_t *nsub) {

@@ -6,14 +6,14 @@
 #include "intern.h"
 #include "srcmap.h"
 
-typedef struct Node Node;  typedef struct Ast Ast;   /* syntax/ast.h (M1) */
+typedef struct Node Node;  typedef struct Ast Ast;   /* syntax/ast.h */
 typedef struct Sema Sema;                       /* sema/sema.h */
 typedef struct EmbedRec EmbedRec;
 typedef struct CincRec CincRec;
 typedef struct CincXlate CincXlate;
 typedef struct LayoutChk LayoutChk;
 typedef struct ImportRec ImportRec;
-typedef struct Type Type;                       /* sema/types.h, M3 (hash-consed, const Type*); NULL until then */
+typedef struct Type Type;                       /* sema/types.h, typeck (hash-consed, const Type*); NULL until then */
 typedef struct HirDef HirItem;                  /* consumer alias: an item is a HirDef with an item DefKind */
 typedef struct HirDef HirLocal;                 /* consumer alias: DK_LOCAL / DK_PARAM HirDef */
 typedef struct CtVal CtVal;                     /* ct/value.h */
@@ -27,7 +27,7 @@ typedef enum DefKind {
     DK_NONE, DK_PRIM, DK_CTOR,                  /* builtin primitive types, builtin type constructors (ref mut own gc ptr slice slice_mut str dyn_*) */
     DK_STRUCT, DK_ENUM, DK_UNION, DK_ALIAS, DK_VARIANT, DK_FIELD,
     DK_FN, DK_CTFN, DK_METHOD, DK_FOREIGN_FN, DK_FOREIGN_TYPE,
-    DK_CONST, DK_VAR, DK_REQ, DK_REQ_OP, DK_SATISFY, DK_LAW, DK_TEST,   /* DK_REQ.. recorded opaquely until M4/M7 */
+    DK_CONST, DK_VAR, DK_REQ, DK_REQ_OP, DK_SATISFY, DK_LAW, DK_TEST,   /* DK_REQ.. recorded opaquely until generics/proof */
     DK_MODULE,                                  /* qualifier from use n = include/cinclude */
     DK_LOCAL, DK_PARAM, DK_TPARAM, DK_CPARAM, DK_LPARAM, DK_LABEL
 } DefKind;
@@ -36,7 +36,7 @@ enum {  /* HirDef.flags */
     DF_PUB = 1, DF_UNSAFE = 2, DF_DIVERGES = 4, DF_INTRINSIC = 8, DF_PRELUDE = 16,
     DF_FOREIGN = 32, DF_CINCLUDE = 64, DF_HYGIENIC = 128, DF_GENERATED = 256,
     DF_MUTABLE = 512, DF_COMPTIME_ONLY = 1024, DF_REST = 2048, DF_EXPORT_C = 4096, DF_HIDDEN = 8192,
-    DF_OUT = 16384, /* DK_TPARAM of a requirement: `out` output parameter (ISS-681) */
+    DF_OUT = 16384, /* DK_TPARAM of a requirement: `out` output parameter */
     DF_USING = 32768 /* DK_PARAM / DK_LOCAL: scoped capability (`using` / `provide`) */
 };
 enum { PR_PACKED = 1, PR_ALIGN = 2, PR_NON_EXHAUSTIVE = 4, PR_NO_COPY = 8, PR_COMPTIME_TYPE_ARGS = 16, PR_DYNAMIC = 32, PR_MUST_CONSUME = 64 };
@@ -51,7 +51,7 @@ typedef struct { HirStmt **v; uint32_t n; } HirStmts;
 
 typedef struct { HirDefs params; /* DK_TPARAM/CPARAM/LPARAM */ struct HirConstraint { HirDef *req; HirTys args; Pos pos; } *where; uint32_t nwhere; } HirGenerics;
 
-/* Q201/Q203 item pragma attributes, recorded for M5 and M6. */
+/* Q201/Q203 item pragma attributes, recorded for borrowck and lower. */
 typedef struct HirAttrs { uint32_t flags; Sym section; Sym *features; uint32_t nfeatures; } HirAttrs;
 enum { PA_INLINE = 1, PA_NOINLINE = 2, PA_COLD = 4, PA_HOT = 8, PA_NAKED = 16, PA_INTERRUPT = 32,
        PA_NO_RESTRICT = 64, PA_WEAK = 128, PA_USED = 256 };
@@ -59,11 +59,11 @@ enum { FPM_STRICT = 0, FPM_CONTRACT = 1, FPM_REASSOC = 2 };
 
 struct HirDef {
     DefKind kind; uint32_t flags; DefState state;
-    bool item_body_checked;                  /* M4: item_type invoked check_item once */
+    bool item_body_checked;                  /* item_type invoked check_item once */
     Sym name; Pos pos; uint32_t hyg; uint32_t seq;     /* seq: declaration order in its scope */
     HirUnit *unit; HirDef *parent;                         /* parent: enclosing type for variant/field/method, fn for param/local */
     const Node *ast;                                /* NULL for builtins and interface stubs */
-    const Type *ty;                                            /* M3 */
+    const Type *ty;                                            /* typeck */
     const char *cname;                              /* exact C spelling of a foreign type, when it differs from name */
     uint32_t slot;                                     /* DK_LOCAL/DK_PARAM: frame slot */
     union {
@@ -79,20 +79,20 @@ struct HirDef {
         struct { HirTy *ty; } local;
         struct { HirGenerics gen; HirDef *req; HirTys args; HirDefs ops; HirDefs laws; uint32_t may_dangle; } sat;     /* DK_SATISFY: requirement, argument tuple, bound ops, law lines; may_dangle: explicit pragma bitmask */
         struct { HirGenerics gen; HirTys prereqs; HirDefs ops; HirDefs laws; } req;               /* DK_REQ; ops are DK_REQ_OP defs */
-        struct { HirGenerics gen; const Node *prop; Sym mode; } law;                               /* DK_LAW: proposition kept as AST for M7 */
+        struct { HirGenerics gen; const Node *prop; Sym mode; } law;                               /* DK_LAW: proposition kept as AST for proof */
     } as;
-    void *ext; uint32_t flags2;                    /* owned by the milestone that sets them (M3 for core data) */
+    void *ext; uint32_t flags2;                    /* owned by the milestone that sets them (typeck for core data) */
     HirAttrs attrs;                                /* item pragmas (Q201) */
 };
 
 typedef enum HirTyKind {
     HT_ERR, HT_NAME,        /* def + args: prim, struct/enum/alias/ctor application (ref(a, T), &T and ^T are ctor ref/mut) */
-    HT_ARRAY,               /* [N]T : len + elem */
+    HT_ARRAY,               /* [N]T: len + elem */
     HT_SLICE, HT_TUPLE, HT_FN, HT_RESULT /* T or E */, HT_CONST /* const T */,
     HT_PARAM,               /* def is DK_TPARAM */
     HT_LIFE,                /* def is DK_LPARAM, or NULL for static */
     HT_HOLE, HT_VALUE,      /* HT_VALUE: a const-expression argument (also `R - 1` over const params, Q205) */
-    HT_TYPEOF               /* typeof(e) (Q199): operand in `expr`; M3 replaces the node in place by the resolved type */
+    HT_TYPEOF               /* typeof(e) (Q199): operand in `expr`; typeck replaces the node in place by the resolved type */
 } HirTyKind;
 struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF operand */; const Node *ast; const Type *ty; bool variadic; /* HT_FN: a variadic function type */ };
 
@@ -100,7 +100,7 @@ typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Re
     HX_ERR, HX_INT, HX_FLOAT, HX_STR, HX_CHAR, HX_BOOL, HX_NULL, HX_DURATION,
     HX_LOCAL, HX_DEF,       /* resolved name of a local, or of an item/variant/foreign name */
     HX_QUAL,                /* resolved m.item or Type.member; def + via_alias */
-    HX_MEMBER,              /* value.name, field or method decided by M3 */
+    HX_MEMBER,              /* value.name, field or method decided by typeck */
     HX_TYPE,                /* a type used as a value or argument (neutral term elaborated as type) */
     HX_UNARY, HX_BINARY, HX_CAST, HX_INDEX, HX_SLICEOP, HX_CALL, HX_CLOSURE,
     HX_ARRAY, HX_STRUCTLIT, HX_TUPLE, HX_BORROW, HX_DEREF, HX_OR, HX_ORELSE, HX_TRY,
@@ -108,11 +108,11 @@ typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Re
     HX_QUOTE,               /* only inside comptime fn bodies: token tree + cached templates */
     HX_CTVAL,               /* compile-time value produced by expansion or eval */
     HX_CTBYTES,             /* computed str / [N]u8 materialised as a static array (Q168) */
-    HX_OTHER                /* forms resolved by name only; AstKind kept in .other */
-} HirExprKind;              /* M3 core kinds start at HK_M3_BASE 0x100, extension kinds at HK_EXT_BASE 0x200 */
+    HX_OTHER                /* forms resolved by name only; AstKind kept in.other */
+} HirExprKind;              /* typeck core kinds start at HK_M3_BASE 0x100, extension kinds at HK_EXT_BASE 0x200 */
 enum { HK_M3_BASE = 0x100, HK_EXT_BASE = 0x200 };
 
-typedef struct HirLit {                         /* decoded by hir_build_expr.c from M1's lit_* helpers */
+typedef struct HirLit {                         /* decoded by hir_build_expr.c from the parser's lit_* helpers */
     union { struct { uint64_t mag; uint8_t base; bool overflow; } i;     /* HX_INT: magnitude; sign is a unary minus node */
             struct { const char *text; } f;                              /* HX_FLOAT: source text, folded by ct_fold_float */
             struct { const uint8_t *p; size_t n; } s;                    /* HX_STR: decoded bytes, no NUL */
@@ -121,13 +121,13 @@ typedef struct HirLit {                         /* decoded by hir_build_expr.c f
 } HirLit;
 typedef struct HirArm { HirPat *pat; HirExpr *guard; HirExpr *body; HirScope *scope; Pos pos; } HirArm;   /* match arm */
 typedef struct HirCapture { HirDef *var; int mode; Pos pos; } HirCapture;  /* mode: HCAP_COPY HCAP_MOVE HCAP_REF HCAP_MUT (§7.6 use [...]) */
-enum { HCAP_DEFAULT, HCAP_COPY, HCAP_MOVE, HCAP_REF, HCAP_MUT };   /* HCAP_*: CAP_* is M1's CaptureKind */
+enum { HCAP_DEFAULT, HCAP_COPY, HCAP_MOVE, HCAP_REF, HCAP_MUT };   /* HCAP_*: CAP_* is the parser's CaptureKind */
 
 struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Type *ty;
                HirDef *def; HirDef *via_alias; Sym name; uint32_t op; HirExpr *a, *b, *c; HirExprs list;
                HirTy *tyarg; HirTys tyargs; HirBlock *block; const CtVal *cval; uint32_t other;
                HirLit lit;                                       /* literal kinds */
-               HirArm *arms; uint32_t narms;                     /* HX_MATCH, and HS_MATCH through .e */
+               HirArm *arms; uint32_t narms;                     /* HX_MATCH, and HS_MATCH through.e */
                HirDefs params; HirTy *ret; HirCapture *caps; uint32_t ncaps; bool caps_written;   /* HX_CLOSURE: DK_PARAM defs carry pattern and type */
                Sym *fnames;                                      /* HX_STRUCTLIT: field name of list.v[i]; NULL for positional */
                const ConstTerm *cterm;                           /* Q205: typed const-argument expression term */
@@ -151,7 +151,7 @@ struct HirUnit {
     uint32_t pragmas; bool provided;     /* compiler-provided unit */
     struct EmbedRec *embeds; uint32_t nembeds;
     struct CincRec *cincs; uint32_t ncincs;                    /* cinclude records in source order (Q65) */
-    struct CincXlate *cinx; uint32_t ncinx;                    /* translated C headers of this unit (M2g g01) */
+    struct CincXlate *cinx; uint32_t ncinx;                    /* translated C headers of this unit */
     CincCanon *cinc_canon;                    /* canonical declarations shared by this unit's cinclude headers */
     struct LayoutChk *layouts; uint32_t nlayouts;               /* Q146 */
     struct ImportRec *imports; uint32_t nimports;
@@ -168,7 +168,7 @@ const char *hty_str(Sema *, const HirTy *, char *buf, size_t n);   /* diagnostic
 HirDef  *hty_head(const HirTy *);                                      /* head def after alias expansion */
 void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable text, golden tests */
 
-/* Small constructors/helpers added by M2a a25 for M2 and later stages. */
+/* Small constructors/helpers added by sema for sema and later stages. */
 /* HirScope is opaque elsewhere; its layout lives here so scope.c and resolve can share it. */
 struct HirScope { HirScope *parent; int kind; Arena *arena; HirDef **v; uint32_t n, cap;
                   uint32_t *idx; uint32_t idx_cap;  /* lazy hash index when n >= 16 */
@@ -184,7 +184,7 @@ struct Module {
     const char *rel;                            /* path relative to the root */
     HirUnit *unit;
     struct Exports *exp;
-    struct CincXlate *cinx;                     /* the cinclude translation a qualifier names (M2g) */
+    struct CincXlate *cinx;                     /* the cinclude translation a qualifier names */
     bool is_c, provided, in_std, loading, loaded;
     bool rebuilt;               /* interface rewritten by ensure_current in this session */
 };
@@ -194,17 +194,17 @@ HirCapture *hir_capture_new(Sema *, HirDef *, int mode, Pos);
 const char *hir_field_name(Sema *, Sym);
 
 
-/* The canonical declaration of an imported name.  `exports_from_sci` builds
-   stub declarations in a separate stub unit; M4's requirement, satisfaction
+/* The canonical declaration of an imported name. `exports_from_sci` builds
+   stub declarations in a separate stub unit; the generics stage's requirement, satisfaction
    and type tables are keyed by the source declarations of the imported unit
    (RS-1 `req_by_decl` identity), and the source unit is resolved whenever its
-   interface is imported (modules_import).  This maps a stub declaration to
+   interface is imported (modules_import). This maps a stub declaration to
    the source item with the same name and kind when the source unit has one,
    so a type or requirement resolved through the interface and one collected
    from source are the same `Decl`. */
 /* True when two unit handles denote the same source module: a stub unit
    built by `exports_from_sci` and the module's source unit both carry the
-   same `mod` pointer.  Visibility and definition-site checks treat them as
+   same `mod` pointer. Visibility and definition-site checks treat them as
    one unit. */
 static inline bool hir_unit_same(const HirUnit *a, const HirUnit *b) {
     return a == b || (a && b && a->mod && a->mod == b->mod);

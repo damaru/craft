@@ -10,14 +10,14 @@
 #include "lower/cconst.h"
 #include "sema/tcfg.h"
 
-/* c32: C types for vec(T, N) and mask(N) (Requirement 43, Q202).
+/* C types for vec(T, N) and mask(N) (Requirement 43, Q202).
 
    Portable lowering: vec is `typedef struct { T lane[N]; } v;`, mask is
-   `typedef struct { uint8_t lane[N]; } m;`.  vector_size lowering: vec is
+   `typedef struct { uint8_t lane[N]; } m;`. vector_size lowering: vec is
    the GCC/Clang `__attribute__((vector_size(N * sizeof(T))))` type; mask
    keeps the portable byte representation so a mask stored or passed has one
    representation in both modes, and emit_vec.c converts comparison results
-   to the byte lanes.  One typedef per instance, identical in every unit. */
+   to the byte lanes. One typedef per instance, identical in every unit. */
 
 static const LayoutPrim prim_lp[P_COUNT] = {
     [P_I8] = LP_I8, [P_I16] = LP_I16, [P_I32] = LP_I32, [P_I64] = LP_I64,

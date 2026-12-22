@@ -47,7 +47,7 @@ typedef struct Recover {
     unsigned depth;
     uint8_t nostruct, guard, allow_assign, no_or_type, in_req, item_unsafe, in_extern;
 } Recover;
-/* Use: p_rec_push(p, &r, s, cl); if (setjmp(r.jb) == 0) { ...; p_rec_pop(p, &r); } else { n = p_recover(p, &r); }
+/* Use: p_rec_push(p, &r, s, cl); if (setjmp(r.jb) == 0) {...; p_rec_pop(p, &r); } else { n = p_recover(p, &r); }
    (two statements; setjmp only as the whole `if` condition compared with 0, C11 7.13.1.1).
    Rule: state changed inside the region lives in Parser or the arena; a local changed after setjmp
    and read after the jump must be volatile. */
@@ -113,7 +113,7 @@ const Node *p_select(Parser *p);                   /* at `select` followed by `{
 
 /* -- parse_pat.c -- */
 const Node *p_pattern(Parser *p);                  /* or_pattern */
-const Node *p_binder(Parser *p);                   /* ident | _ | (binder, ...) | path { f, .. } (grammar.md 2.6) */
+const Node *p_binder(Parser *p);                   /* ident | _ | (binder,...) | path { f,.. } (grammar.md 2.6) */
 
 /* -- parse_block.c, parse_stmt.c, parse_if.c, parse_loop.c -- */
 const Node *p_block(Parser *p);                    /* `{ stmts [tail] }` */
@@ -128,7 +128,7 @@ const Node *p_decreases(Parser *p);                /* optional; NULL if absent *
 const Node *p_file(Parser *p);
 const Node *p_item(Parser *p);                     /* { item_pragma } item_body */
 const Node *p_item_body(Parser *p, bool pub);
-const Node *p_generics(Parser *p);                 /* `( generic_param, ... )` */
+const Node *p_generics(Parser *p);                 /* `( generic_param,...)` */
 const Node *p_req_generics(Parser *p);             /* requirement params: may prefix `out` on a type param */
 const Node *p_gparam(Parser *p);
 const Node *p_where(Parser *p);                    /* NULL if no `where` */

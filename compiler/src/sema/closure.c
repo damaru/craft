@@ -5,10 +5,10 @@
 #include "sema/closure.h"
 #include "sema/sema.h"
 
-/* M3c C10: closure literals (§4.6, §7.6, §9.5, Q84, Q123).
+/* typeck C10: closure literals (§4.6, §7.6, §9.5, Q84, Q123).
    The parameter and result types come from the expected closure or function
    type when there is one, else from the written parameter and result types,
-   else from the body.  The body is typed in place with the enclosing Infer:
+   else from the body. The body is typed in place with the enclosing Infer:
    a closure is a nested expression, not a separate body, so a fresh Infer
    would strand the inference variables of the context it is checked against.
    The closure kind comes from the expected type when the context names one
@@ -16,12 +16,12 @@
    The capture analysis itself is C09's capture.c; if it is not linked yet the
    implicit-list path reports the gap instead of reimplementing it. */
 
-/* C09 owns capture_analyze and capture_free (capture.c).  These references
+/* C09 owns capture_analyze and capture_free (capture.c). These references
    used to be weak so that the C10 worktree could build without capture.c.
    That left `capture_analyze` an undefined weak symbol in craft: because
    libcomp.a is a static archive and the only reference was weak, the linker
    never pulled capture.o in, so implicit capture analysis silently never
-   ran and every E018/E300 capture diagnostic was dead code.  A strong
+   ran and every E018/E300 capture diagnostic was dead code. A strong
    reference forces the object to be linked. */
 
 static bool has_err(const Type *t) {
@@ -91,9 +91,9 @@ static ClosureKind combine(bool ref, bool mut, bool move) {
     return CLK_PLAIN;
 }
 
-/* C10 kind selection (R2-7): no capture is a plain function value; a shared
+/* C10 kind selection: no capture is a plain function value; a shared
    capture is a stack closure; a write or `^` capture needs exclusive access;
-   a by-value capture of a non-Copy value is an owned environment.  C09's
+   a by-value capture of a non-Copy value is an owned environment. C09's
    analysis already turns Copy values into CM_COPY, so a CM_MOVE is by
    definition the non-Copy case. */
 ClosureKind capture_kind(const CaptureSet *cs) {
@@ -142,7 +142,7 @@ static ClosureKind written_kind(const HirCapture *caps, uint32_t n) {
     return combine(ref, mut, move);
 }
 
-/* Copy C09's analysis onto the node so M5 reads the capture set with modes
+/* Copy C09's analysis onto the node so borrowck reads the capture set with modes
    (§7.6, Requirement 28). */
 static void record_caps(Tc *tc, HirExpr *e, const CaptureSet *cs) {
     if (!tc->sema || !tc->sema->arena || cs->v.n == 0)
@@ -219,7 +219,7 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
            reported as the ambiguity it is (E311, type-inference.md 6.3).
            A bare ty_var is invisible to Infer's report_vars, which left the
            unconstrained variable in the closure type and made
-           hir_verify_core abort on it (ISS-206). */
+           hir_verify_core abort on it. */
         else if (tc->infer)
             pt = infer_fresh(tc->infer, VK_GENERAL, p ? p->pos : e->pos,
                              false);
@@ -291,7 +291,7 @@ const Type *check_closure(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!ret)
         ret = void_ty(tc);
 
-    /* Capture analysis is C09's.  Without it an implicit list cannot be
+    /* Capture analysis is C09's. Without it an implicit list cannot be
        known; that gap is reported instead of being guessed. */
     cs = capture_analyze(tc, e);
     have_cs = true;

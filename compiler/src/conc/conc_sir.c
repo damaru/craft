@@ -97,8 +97,8 @@ static void bld_conc_scope(Bld *b, const HirExpr *e, SirPlace *dst) {
         g_sir_tok_depth++;
     }
 
-    /* Register HK_CONC_BARRIER via bld_scope_pre_exit so M5 runs the barrier
-     * before defers and local drops on every exit edge (M9 Req 16). */
+    /* Register HK_CONC_BARRIER via bld_scope_pre_exit so borrowck runs the barrier
+     * before defers and local drops on every exit edge (conc Req 16). */
     bld_scope_push(b, BS_BLOCK, SIR_NONE);
     cb = (ConcBarrier *)arena_alloc(b->a, sizeof *cb);
     cb->token_local = tok;
@@ -292,7 +292,7 @@ static const char *adt_name_of(const Interner *in, const Type *t) {
     return NULL;
 }
 
-/* M9b SIR pass (CP_AFTER_ELAB): validate C11 atomic memory ordering rules
+/* conc SIR pass (CP_AFTER_ELAB): validate C11 atomic memory ordering rules
  * (E318; spec/concurrency.md §5.3, Q125, Q162).
  * Ordering codes: 0=Relaxed, 1=Acquire, 2=Release, 3=AcqRel, 4=SeqCst. */
 static int conc_ordering_pass(CheckCx *cx, SirBody *body) {

@@ -11,10 +11,10 @@ void collect_laws(ProofCx *pcx, const HirUnit *unit) {
         return;
 
     /* Pass 1: translate admissible pure functions in the unit into Core CFn
-     * so laws can unfold/evaluate them.  Policy diagnostics here are silent:
+     * so laws can unfold/evaluate them. Policy diagnostics here are silent:
      * a unit can contain ordinary safe functions that C.5 would not admit
      * (foreign calls, raw pointers, generic type parameters) without using
-     * them in any law or contract.  A function that a law or contract
+     * them in any law or contract. A function that a law or contract
      * actually names is checked at that use site, where E503/E513 points at
      * the offending expression. */
     {

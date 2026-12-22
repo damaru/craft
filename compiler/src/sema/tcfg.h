@@ -13,7 +13,7 @@ enum { SIMD_PORTABLE = 0, SIMD_VECTOR_SIZE = 1 };
 typedef struct TargetCfg { int arch, os, endian; uint32_t ptr_bits, usize_bits; bool hosted, debug, test_mode;
     int gc_binding, thread_binding, os_binding, math_binding; bool c_setjmp, c_stdio, c_stdlib, c_time, c_mem;
     int entropy; uint32_t poll_interval_ms; bool has[32]; struct { uint32_t size, align; } prim[24];
-    /* added to M2's struct TargetCfg by M6 task a02 */
+    /* added to the resolver's struct TargetCfg by lower task  */
     char *name;                                        /* preset name or file path */
     char *binding_path[4];                             /* PATH bindings (gc, thread, os, math) */
     bool c_char_signed; bool has_c_ssize; uint32_t max_align;

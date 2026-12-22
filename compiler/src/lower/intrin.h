@@ -1,7 +1,7 @@
 #ifndef SC_LOWER_INTRIN_H
 #define SC_LOWER_INTRIN_H
 
-/* M6c1/M6c2 run-time intrinsic emitter table. */
+/* lower/lower run-time intrinsic emitter table. */
 
 #include "base.h"
 #include "sir/intrin.h"

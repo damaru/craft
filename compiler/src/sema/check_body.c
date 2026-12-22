@@ -4,17 +4,17 @@
 #include "sema/collect.h"
 #include "sema/gen_hir.h"
 
-/* M4b B15: the bodies of generic definitions (Requirement 14, Requirement 16,
+/* the bodies of generic definitions (Requirement 14, Requirement 16,
    generics.md §1, language.md §9.8, Q156).
 
    A generic function or method is checked **once** at its definition, with its
    type and `const` parameters abstract: the body may use only the operations
-   its `where` constraints provide (through M3's `param_use` hook, B09), and an
-   instantiation never reports a type or borrow error of the body.  There is
+   its `where` constraints provide (through the type checker's `param_use` hook), and an
+   instantiation never reports a type or borrow error of the body. There is
    therefore nothing to do per instantiation: this file never walks the
    instantiation table.
 
-   What a body needs from M4 is its assumption environment, and that is what
+   What a body needs from generics is its assumption environment, and that is what
    `gen_body_env` builds:
 
      - the definition's own `where` predicates and their prerequisite closure
@@ -23,28 +23,28 @@
       for a method of `S`, the `where` clause of `S(head parameters)`
       substituted with the method's leading `nhead` parameters; for a
       satisfaction whose first argument is `S(params)`, the `where` of that
-      first argument (`env_add_implied`); and - ISS-683 - every type
+      first argument (`env_add_implied`); and - - every type
       constructor application `S(args...)` in a function's or method's
       parameter or return types, recursively through type arguments and the
       constructors that wrap them (`env_add_implied_type`), so a generic
       function that merely accepts `&Map(K, i32)` gets `Hash(K)` and `Eq(K)`
       without restating them.
 
-   `gen_check_body` installs that environment (`tc_set_genv` for M3, whose
+   `gen_check_body` installs that environment (`tc_set_genv` for typeck, whose
    SatHost and ParamOracle read it through `tc_genv`, and `gen_set_env` for
-   M4's own callbacks), calls M3's `tc_check_fn_body` and then drains the
+   the generics stage's own callbacks), calls the type checker's `tc_check_fn_body` and then drains the
    well-formedness queue (`wf_drain`), so every type the body wrote was checked
-   with this environment.  For a satisfaction the bound functions are checked
-   in the satisfaction's environment; a body M3 already typed (a non-generic
+   with this environment. For a satisfaction the bound functions are checked
+   in the satisfaction's environment; a body typeck already typed (a non-generic
    bound function) is skipped by `tc_check_fn_body`'s own state guard.
 
-   The generic parameters are keyed in two ways across the seam: M4's
+   The generic parameters are keyed in two ways across the seam: the generics stage's
    collected records (the `Env` facts) name a parameter `(Generics owner,
-   position in Generics.params)` (collect.h's rekeying), while M3's elaborated
-   body types name it `(parameter declaration, index among its kind)`.  This
-   file builds the environment in M4's keying, as `env_new` and
+   position in Generics.params)` (collect.h's rekeying), while the type checker's elaborated
+   body types name it `(parameter declaration, index among its kind)`. This
+   file builds the environment in the generics stage's keying, as `env_new` and
    `env_add_implied` expect; a consumer that compares a body type against an
-   environment fact normalises (check_wf.c's `normalize_arg`, B09's hook). */
+   environment fact normalises (check_wf.c's `normalize_arg`, 's hook). */
 
 /* ---- the environment of one definition ---- */
 
@@ -70,7 +70,7 @@ static const Sat *sat_for_decl(GenCtx *g, Decl d) {
 }
 
 /* The type head of a method: sig.c and exports.c fill `as.fn.self_ty`; a
-   method whose head M2 did not record falls back to its parent declaration
+   method whose head sema did not record falls back to its parent declaration
    when that parent is a type. */
 static const HirDef *method_head(const HirDef *hd) {
     if (!hd || hd->kind != DK_METHOD)
@@ -83,9 +83,9 @@ static const HirDef *method_head(const HirDef *hd) {
     return NULL;
 }
 
-/* The implied bound of a method of `S`: the application `S(T0, ..., Tn)` whose
+/* The implied bound of a method of `S`: the application `S(T0,..., Tn)` whose
    arguments are the method's leading `nhead` parameters, in the method's own
-   M4 keying, so that env_add_implied substitutes S's `where` with them. */
+   generics keying, so that env_add_implied substitutes S's `where` with them. */
 static void add_method_implied(GenCtx *g, Env *e, const HirDef *hd,
                                const Generics *gen) {
     const HirDef *head = method_head(hd);
@@ -128,10 +128,10 @@ static void add_method_implied(GenCtx *g, Env *e, const HirDef *hd,
     env_add_implied(g, e, app);
 }
 
-/* The CollectPK mapping a declaration's parameter declarations (M3's key) to
-   (declaration, index in its M4 `Generics`): the HirGenerics parameters
+/* The CollectPK mapping a declaration's parameter declarations (the type checker's key) to
+   (declaration, index in its generics `Generics`): the HirGenerics parameters
    first, then the type/const/lifetime parameters written in the function's
-   own parameter list.  Built the same way collect_gen.c builds the
+   own parameter list. Built the same way collect_gen.c builds the
    `Generics` (check_sat.c's fn_pk is the same table). */
 static uint32_t fn_pk(GenCtx *g, const HirDef *fd, const CollectPK **out) {
     const HirGenerics *hg = genh_gen(fd);
@@ -178,11 +178,11 @@ static uint32_t fn_pk(GenCtx *g, const HirDef *fd, const CollectPK **out) {
     return k;
 }
 
-/* Q156 (ISS-683): the implied bounds a function's or method's signature
+/* Q156: the implied bounds a function's or method's signature
    contributes: every type constructor application `S(args...)` in its
    parameter or return types, walked recursively through type arguments and
    the wrapping constructors (`ref(a, S(T))`, `[]S(T)`, tuples, function
-   types, `dyn_ref`).  The walked types are rekeyed into the declaration's M4
+   types, `dyn_ref`). The walked types are rekeyed into the declaration's generics
    keying (owner = the declaration, position in its `Generics`) so the
    implied facts compare with the elaborated body types' normalized
    parameters (check_wf.c's normalize_arg, op_lookup.c's normalize_param). */
@@ -267,10 +267,10 @@ static uint32_t errors_now(GenCtx *g, Tc *tc) {
     return tc ? (uint32_t)tc->errors : 0;
 }
 
-/* One body, with `e` installed in both places M3 and M4 read the environment
+/* One body, with `e` installed in both places typeck and generics read the environment
    from, followed by the queued well-formedness checks of the types it wrote.
    `fn` is a DK_FN or DK_METHOD; tc_check_fn_body skips a body that is already
-   done (the non-generic bound functions of a satisfaction, which M3's unit
+   done (the non-generic bound functions of a satisfaction, which the type checker's unit
    check typed). */
 static uint32_t check_one(GenCtx *g, Tc *tc, HirDef *fn, const Env *e) {
     uint32_t before, errs = 0, after;
@@ -306,8 +306,8 @@ uint32_t gen_check_body(GenCtx *g, Decl d) {
     tc = g->tcx;
     if (!tc)
         return 0;                      /* no checker state: the unit test library */
-    /* Only definitions with generics have a body M3 left for M4; everything
-       else was typed by sema_check_unit.  An instantiation is not a
+    /* Only definitions with generics have a body typeck left for generics; everything
+       else was typed by sema_check_unit. An instantiation is not a
        declaration and is never passed here. */
     gen = gen_of(g, d);
     if (!gen || gen->nparams == 0)

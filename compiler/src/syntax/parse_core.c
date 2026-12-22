@@ -332,8 +332,8 @@ static void free_parser(Parser *p) {
 
 /* `pragma(dynamic)` is a file pragma (§3.1, Q101): the parser has to know it
  * before it parses the first item, because it decides whether `list[` and
- * `map{` are literals.  The pragma only reaches HirUnit.dynamic in sema, so
- * the parser reads the leading token run itself.  `pragma` is contextual, so
+ * `map{` are literals. The pragma only reaches HirUnit.dynamic in sema, so
+ * the parser reads the leading token run itself. `pragma` is contextual, so
  * the test is on the identifier text; a `pragma(...)` with other arguments or
  * a non-pragma first item ends the scan. */
 static bool file_pragma_dynamic(Parser *p) {
@@ -405,7 +405,7 @@ const Node *parse_file(Ast *ast, FileId f, const ParseOpts *o) {
     p_rec_pop(&p, &top);
     free_parser(&p);
     arena_free(p.tmp);
-    /* The contract in parser.h: NULL after reporting every syntax error.  A
+    /* The contract in parser.h: NULL after reporting every syntax error. A
        partially recovered tree carries NK_ERROR nodes, and a caller that
        walks it reports cascading nonsense about code that was never parsed
        (SY-C2: `import util;` produced E114 and then E200 "unresolved name
@@ -421,7 +421,7 @@ const Node *parse_buffer(Ast *ast, const char *path, const char *text, size_t le
     return parse_file(ast, f, o);
 }
 
-/* One element of a Q152 list position.  The categories that name a whole
+/* One element of a Q152 list position. The categories that name a whole
  * list (PC_PARAMS, PC_CONSTRAINTS, PC_ARMS) are handled by their own arms in
  * parse_cat because each element there consumes more than one token and some
  * carry their own separator. */
@@ -456,7 +456,7 @@ static const Node *seq_node(Parser *p, const Token *start, NodeList list) {
 }
 
 /* A comma-separated list of list_elem readings: `a, b, c`, with an optional
- * trailing comma.  The list may be empty. */
+ * trailing comma. The list may be empty. */
 static const Node *parse_list(Parser *p, ParseCat cat) {
     const Token *t = p_peek(p);
     NodeBuf elems = { 0 };
@@ -486,7 +486,7 @@ static const Node *parse_cat(Parser *p, ParseCat cat) {
     case PC_STMT: {
         /* A statement reading takes the whole token run: a quote body that
            holds several statements (`-> stmt` at statement position) used to
-           yield the first one and drop the rest without a word.  One statement
+           yield the first one and drop the rest without a word. One statement
            stays that statement; several become an NK_SEQ, which is what the
            statement position builds (ct/expand_call.c build_stmts). */
         const Token *t = p_peek(p);

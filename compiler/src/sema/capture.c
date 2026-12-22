@@ -7,12 +7,12 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* M3c C09: free-variable analysis of a typed closure body (§7.6, Q84).
+/* typeck C09: free-variable analysis of a typed closure body (§7.6, Q84).
    Every reference to a DK_LOCAL/DK_PARAM that is not the closure's own
-   parameter and is not declared inside its body is a capture.  The mode is
+   parameter and is not declared inside its body is a capture. The mode is
    what the body's use needs: an exclusive write/`^` borrow is CM_EXCLUSIVE,
    a by-value use of a non-Copy value is CM_MOVE, and a read is CM_COPY for a
-   Copy type or CM_SHARED otherwise.  A nested closure is analysed as a whole
+   Copy type or CM_SHARED otherwise. A nested closure is analysed as a whole
    and its captures are merged, so an outer variable caught by the inner one
    is a capture of the outer closure too. */
 
@@ -59,7 +59,7 @@ static Capture *find_cap(CaptureSet *cs, HirDef *d) {
     return NULL;
 }
 
-/* Records a use of a place that lives outside the closure.  Values declared
+/* Records a use of a place that lives outside the closure. Values declared
    inside the body, or the closure's own parameters, are not captures. */
 static void add_capture(CapWalk *w, HirDef *d, CaptureMode mode, Pos pos) {
     Capture *c;
@@ -275,7 +275,7 @@ static const char *sym_str(const Tc *tc, Sym s) {
 }
 
 /* An explicit `use [...]` entry must name a variable the body uses and must
-   agree with the use's mode.  Kind-vs-entry checks (E014/E018) are C10. */
+   agree with the use's mode. Kind-vs-entry checks (E014/E018) are C10. */
 static void check_list(CapWalk *w, HirExpr *lit) {
     for (uint32_t i = 0; i < lit->ncaps; i++) {
         HirCapture *hc = &lit->caps[i];

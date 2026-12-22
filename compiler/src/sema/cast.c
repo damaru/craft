@@ -8,10 +8,10 @@
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
 
-/* M3b B17: `e as T` (language.md §4.8).  cast_class owns the table; this file
+/* `e as T` (language.md §4.8). cast_class owns the table; this file
    turns its answer into a type, rejects the unlisted rows with E314, records
    F2_NEEDS_UNSAFE for the rows §4.8 and §12.3 put behind `unsafe` (read by
-   check_expr's one gate, ISS-200), and checks that an enum-to-integer cast
+   check_expr's one gate), and checks that an enum-to-integer cast
    can hold every discriminant (Q200). */
 
 static const Type *cast_err(Tc *tc, HirExpr *e, const char *fmt,
@@ -40,8 +40,8 @@ static bool enum_discs_fit(Tc *tc, const Type *enum_ty, PrimKind pk) {
     under = en->as.en.underlying ? ty_prune(en->as.en.underlying->ty) : NULL;
     if (under && under->kind == TY_PRIM)
         sgn = prim_is_signed((PrimKind)under->prim);
-    /* Q200 / ISS-207: without `: T` the discriminant's own sign is the
-       enum's.  The emission of such an enum already reads a pattern whose
+    /* Q200: without `: T` the discriminant's own sign is the
+       enum's. The emission of such an enum already reads a pattern whose
        sign bit is set as a written negative constant (`A = -1`), so a cast
        to a signed target must see it as negative here too instead of
        treating every pattern as an unsigned magnitude. */
@@ -61,14 +61,14 @@ static bool enum_discs_fit(Tc *tc, const Type *enum_ty, PrimKind pk) {
     return true;
 }
 
-/* ISS-170: a cast operand that is still an unconstrained literal variable
+/* a cast operand that is still an unconstrained literal variable
    (`1 as i32`, `0 as u64`, `1.5 as f32`) has no type for cast_class to read,
-   so every literal cast was E314 `cannot cast '?0'`.  The cast's target is
+   so every literal cast was E314 `cannot cast '?0'`. The cast's target is
    not the operand's expected type: `as` converts the operand's own value,
    and spec/language.md §5 fixes that type without context ("Without a type
    from context, an integer literal is i32", a float literal is f64) and
    keeps the range rule for it ("After inference (including the default
-   i32), the literal's value must be representable in its type").  So bind
+   i32), the literal's value must be representable in its type"). So bind
    the literal variable to its default here, before the cast is classified;
    the deferred INT_RANGE obligation still checks the value against that
    type, so `0xFFFF_FFFF as i32` stays E313 while `0 as u64` is i32 as u64.
@@ -90,7 +90,7 @@ static const Type *default_lit_operand(Tc *tc, const Type *from, Pos at) {
     return ty_prune(from);
 }
 
-/* Bind every still-free inference variable in `t` to the error type.  The
+/* Bind every still-free inference variable in `t` to the error type. The
    cast already carries its own diagnostic (E300/E311) for a target hole, so
    leaving the variable free would make infer_finish's report_vars add a
    second E311 at the hole for the same mistake. */
@@ -145,7 +145,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         /* Widening cast of an integer literal (e.g. 0xffffffff as c_ulong,
            9223372036854775807 as c_longlong): when the target integer type
            can represent the literal value directly, type the literal at that
-           target rather than defaulting it to i32 first.  Narrowing or
+           target rather than defaulting it to i32 first. Narrowing or
            same-type out-of-range casts (e.g. 0xFFFF_FFFF as i32) and sign
            changes (e.g. -1 as u32) keep the default i32 rule so E313 and
            explicit wrapping conversions stay unchanged. */
@@ -196,7 +196,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* A hole in the cast's target (`x as ptr _`) is filled from the expected
        type, as a hole in a binding annotation is, and the cast node keeps
-       the unified type so the enclosing coercion resolves it.  With nothing
+       the unified type so the enclosing coercion resolves it. With nothing
        to fill it the target would stay non-ground and hir_verify_core would
        abort the compiler (`1 as ptr _`); report E311 instead. */
     if (to->flags & TF_HAS_VAR) {
@@ -221,7 +221,7 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
         }
     }
 
-    /* M4d MD-2: an explicit trait-object coercion `&x as dyn_ref(a, R)` /
+    /* generics MD-2: an explicit trait-object coercion `&x as dyn_ref(a, R)` /
        `^x as dyn_mut(a, R)` / value as `dyn_own(R)` (generics.md §5). */
     if (to->kind == TY_DYN) {
         unsigned rc = tc_dyn_cast(tc, e, from, to);
@@ -245,9 +245,9 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     /* §4.8, §12.3: the conversions cast_class classes as CAST_UNSAFE require
        `unsafe`, except the address-to-pointer cast (`&x as ptr T`, `^x as
        ptr T`), which the language uses as the ordinary way to take a raw
-       pointer to a place and which stays safe (ISS-180).  The unsafe rows
+       pointer to a place and which stays safe. The unsafe rows
        record the operation; check_expr's one gate reports E400 outside
-       `unsafe` (ISS-200). */
+       `unsafe`. */
     if (cls == CAST_UNSAFE &&
         !(to->kind == TY_PTR &&
           (from->kind == TY_REF || from->kind == TY_MUT)))

@@ -3,7 +3,7 @@
 #include "sema/tyintern.h"
 
 /* TY_VAR nodes are deliberately not hash-consed: two calls to ty_var produce two
-   distinct variables even when their fields match.  The Type record lives in the
+   distinct variables even when their fields match. The Type record lives in the
    arena and mutates through TyVar.bound, so it must never be shared. */
 const Type *ty_var(TyCtx *tc, VarKind vk, Pos origin, bool scheme) {
     TyIntern *ti = tyctx_intern(tc);

@@ -1,4 +1,4 @@
-/* M5c c11: canonical region-slot sequence of a type
+/* canonical region-slot sequence of a type
  * (spec/borrow-checker.md §10.6; plan Interface `TyView.slots`).
  *
  * `ty_slots` enumerates every region occurrence of a type in canonical
@@ -17,7 +17,7 @@
  *     (`mut` makes the whole pointee invariant);
  *   - tuple: elements in order;
  *   - ADT: lifetime arguments in order, then type arguments; their per-slot
- *     variance comes from the declaration variance (c10), with `Held(a, T)`
+ *     variance comes from the declaration variance, with `Held(a, T)`
  *     treated like `mut(a, T)` (covariant in `a`, invariant in `T`) and
  *     interior-mutability heads invariant in their type parameters;
  *   - dyn_ref/dyn_mut/dyn_own: the lifetime argument first (covariant, also

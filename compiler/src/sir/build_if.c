@@ -1,13 +1,13 @@
 /*
- * `if` / `else` lowering for the HIR -> SIR builder (M5a a26).
+ * `if` / `else` lowering for the HIR -> SIR builder.
  *
- * Implements `bld_if` (sirbuild.h).  The entry receives a typed `HX_IF`
+ * Implements `bld_if` (sirbuild.h). The entry receives a typed `HX_IF`
  * node (spec/language.md §8.2, §8.3; compiler/docs/sir.md "Terminators"
  * and "Builder rules"):
  *
- *   e->a  the condition (bool)
- *   e->b  the then branch: an HX_BLOCK, or a nested HX_IF in an `else if`
- *   e->c  the else branch: an HX_BLOCK, a nested HX_IF, or NULL for an
+ *   e->a the condition (bool)
+ *   e->b the then branch: an HX_BLOCK, or a nested HX_IF in an `else if`
+ *   e->c the else branch: an HX_BLOCK, a nested HX_IF, or NULL for an
  *         `if` without `else` (statement form)
  *
  * `dst` is the place that receives the value of an expression-form `if`
@@ -22,9 +22,9 @@
  *     condition has no false edge; a literal `false` edge is omitted);
  *   - `a && b` and `a || b` lower to one `TM_SWITCH` per tested operand with
  *     short-circuit edges: the left operand jumps to a join block (or to
- *     the short-circuit target) and the right operand is tested there.  Each
+ *     the short-circuit target) and the right operand is tested there. Each
  *     switch carries `cond` = the tested operand's HIR id and `cond_whole` =
- *     the outermost written condition, so M7 still sees `a && b` as a whole
+ *     the outermost written condition, so proof still sees `a && b` as a whole
  *     (SIR `SirTerm.u.sw`, docs/sir.md "TM_SWITCH details");
  *   - any other condition is one `TM_SWITCH` on the bool operand with case
  *     `1` -> true edge and `otherwise` -> false edge;
@@ -34,7 +34,7 @@
  *
  * Blocks allocated for one `if` (in order): the then block, the else block
  * when there is an else branch, and the join block; short-circuit join
- * blocks created while lowering the condition follow them.  Each branch
+ * blocks created while lowering the condition follow them. Each branch
  * that falls through is terminated by a `TM_GOTO` to the join block; the
  * join block becomes the current block on return, so statements after the
  * `if` are appended there even when both branches diverge (the join is then
@@ -44,11 +44,11 @@
  * an `if` is not a loop condition.
  *
  * Interface notes (reported with this task): `sirbuild.h` fixes `bld_if` as
- * taking an `HirExpr` (HX_IF).  A statement-position `if` in the typed HIR
+ * taking an `HirExpr` (HX_IF). A statement-position `if` in the typed HIR
  * is `HS_IF` (condition in `e`, branches as `HirBlock *`), so the statement
  * dispatcher (build_expr.c) must present it as an HX_IF-shaped node (or
  * route it here through the same lowering); this file lowers whatever
- * HX_IF it is handed, statement or expression position.  `sir_verify`
+ * HX_IF it is handed, statement or expression position. `sir_verify`
  * requires every switch `otherwise` target to be a real block, so the "no
  * false edge" rule for a literal condition is expressed as a `TM_GOTO`
  * rather than a `TM_SWITCH` with an absent edge.
@@ -69,15 +69,15 @@ typedef struct IfCond {
 } IfCond;
 
 static HirId if_hir(const struct HirExpr *e) {
-    /* HirId is the M1 NodeId of the node's AST.  Synthetic M3 nodes have no
-     * AST of their own; 0 is the M1 "none" NodeId (build_loop.c does the
+    /* HirId is the parser NodeId of the node's AST. Synthetic typeck nodes have no
+     * AST of their own; 0 is the parser "none" NodeId (build_loop.c does the
      * same for while/for conditions). */
     return (e && e->ast) ? (HirId)e->ast->id : 0;
 }
 
 /* bld_switch has no HirExpr argument, but the terminator origin still names
- * the tested condition node so M7 can read SirOrigin.hexpr for synthetic
- * nodes.  Install it on the block just terminated by bld_switch. */
+ * the tested condition node so proof can read SirOrigin.hexpr for synthetic
+ * nodes. Install it on the block just terminated by bld_switch. */
 static void if_set_switch_origin(Bld *b, SirBlock blk, const struct HirExpr *e) {
     if (!b || !b->body || blk == SIR_NONE || blk >= b->body->nblocks || !e)
         return;
@@ -89,8 +89,8 @@ static void if_set_switch_origin(Bld *b, SirBlock blk, const struct HirExpr *e) 
 /* Lowers the condition tests in `e` into branches to on_true / on_false.
  * `&&` and `||` become one SWITCH per tested operand with short-circuit
  * edges; each SWITCH carries its own operand as `cond` and the outermost
- * written condition as `cond_whole`.  A literal bool condition is a direct
- * GOTO (no switch, no untaken edge).  Condition temporaries are created in
+ * written condition as `cond_whole`. A literal bool condition is a direct
+ * GOTO (no switch, no untaken edge). Condition temporaries are created in
  * a BS_COND_TEMP scope and dropped before the branch runs. */
 static void lower_condition(IfCond *lc, const struct HirExpr *e,
                             SirBlock on_true, SirBlock on_false) {
@@ -141,7 +141,7 @@ static void lower_condition(IfCond *lc, const struct HirExpr *e,
     }
 }
 
-/* Lowers one branch into the current block.  A block branch opens its own
+/* Lowers one branch into the current block. A block branch opens its own
  * scope through bld_block; a nested HX_IF is an `else if` in expression
  * form and is lowered recursively (it installs its own join block as the
  * current block); any other expression is the branch value. */
@@ -207,13 +207,13 @@ void bld_if(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         sir_add_region(b->body, reg);
     }
 
-    /* Condition evaluation and the branch terminators.  This consumes the
+    /* Condition evaluation and the branch terminators. This consumes the
      * current block: after it, cur is SIR_NONE (or the switch's block was
-     * terminated).  The true edge is the then block; the false edge is the
+     * terminated). The true edge is the then block; the false edge is the
      * else block, or the join block for an `if` without `else`. */
     lower_condition(&ic, cond, thenblk, on_false);
 
-    /* Then branch.  It is lowered even when the condition is a literal
+    /* Then branch. It is lowered even when the condition is a literal
      * `false`: the block is then unreachable, still terminated, and the
      * unreachable-code pass (diverge_run) reports the dead branch. */
     bld_set_cur(b, thenblk);
@@ -230,6 +230,6 @@ void bld_if(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     }
 
     /* Both branches join here; an expression-form `if` has written `dst` on
-     * whichever branch ran.  The join block is current on return. */
+     * whichever branch ran. The join block is current on return. */
     bld_set_cur(b, joinblk);
 }

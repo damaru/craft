@@ -1,6 +1,6 @@
 /* Program check 1 (spec/rules.md §H.2/H.3, spec/modules-and-tooling.md §5):
-   cross-unit requirement satisfaction coherence check.  Inspects every unit's
-   .sci interface for `(satisfy ...)` records and reports E406 naming both
+   cross-unit requirement satisfaction coherence check. Inspects every unit's
+   .sci interface for `(satisfy...)` records and reports E406 naming both
    units when two distinct units satisfy the same (requirement, head) pair. */
 
 #include "link.h"
@@ -59,7 +59,7 @@ static void collect_sats(const SexpNode *n, Arena *a, const char *unit,
     if (!n || n->kind != SEXP_LIST)
         return;
     if (sexp_is_atom(sexp_head(n), "satisfy") && n->kids->next) {
-        /* Canonical key: "(req arg1 ...)" from the first two children after "satisfy"
+        /* Canonical key: "(req arg1...)" from the first two children after "satisfy"
            or the full head list when formatted as (satisfy (Req Type...)). */
         Sb sb;
         const SexpNode *c = n->kids->next;

@@ -41,8 +41,8 @@
 #include "sema/typeck.h"
 #include "sir/sir.h"
 
-/* The lowering entry point is defined by M6c1's lower_api.c.  When that file
-   and the c40 dispatch file are present in the source tree the reference is
+/* The lowering entry point is defined by the lowering stage's lower_api.c. When that file
+   and the dispatch file are present in the source tree the reference is
    an ordinary strong one, so the linker pulls the archive member in; while
    this driver slice is built alone (before those code-2 files land) a weak
    reference keeps the build linkable and the check-only path still runs. */

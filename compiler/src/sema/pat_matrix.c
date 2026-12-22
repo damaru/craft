@@ -6,14 +6,14 @@
 /* Usefulness, exhaustiveness and witness construction over a pattern matrix.
  *
  * The matrix has one column per scrutinee component and one row per unguarded
- * arm.  Rows are specialized and defaulted exactly as in Maranget's algorithm:
+ * arm. Rows are specialized and defaulted exactly as in Maranget's algorithm:
  * the constructors of a column come from pat_ctor_split, guarded arms never
  * enter the matrix, a default arm is an all-wildcard row, and an or-pattern is
  * expanded into one row per alternative as soon as it reaches a column head.
  *
- * Witnesses are built from the same recursion.  A missing constructor is
+ * Witnesses are built from the same recursion. A missing constructor is
  * reported with its sub-witnesses; an unrepresentable value (float, string,
- * opaque declaration, type variable) is reported as `default`.  The witness
+ * opaque declaration, type variable) is reported as `default`. The witness
  * list is bounded so a pathological pattern cannot produce unbounded text. */
 
 typedef struct PMat {

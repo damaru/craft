@@ -1,41 +1,41 @@
 /* Labels and `goto` lowering for the HIR -> SIR builder (spec/language.md
  * §8.6, §8.8, Q86, Q79; spec/borrow-checker.md §10.3; compiler/docs/sir.md
- * "Statements", "Terminators"; compiler/docs/spec-issues.md SI-065).
+ * "Statements", "Terminators"; compiler/docs/spec-issues.md).
  *
- * `bld_goto_stmt` is the one entry point for HS_GOTO and HS_LABEL.  The
+ * `bld_goto_stmt` is the one entry point for HS_GOTO and HS_LABEL. The
  * dispatcher (build_expr.c) calls it for every HS_LABEL even when the
  * fall-through path is already terminated, because a forward `goto` can make
- * a label in unreachable code reachable.  A label chain that wraps a loop is
+ * a label in unreachable code reachable. A label chain that wraps a loop is
  * delegated to `bld_loop` (build_loop.c), which installs the labels on its
  * BS_LOOP scopes for `break`/`continue`; this file still defines the label
  * targets for `goto`, so a `goto` to a loop label enters the loop.
  *
  * Label identity follows build_loop.c: a label's HirId is the NodeId of its
- * NK_LABEL node (the DK_LABEL HirDef carries no `ast` pointer in M2, so it
- * is stamped from the statement node here as build_loop.c does).  The
+ * NK_LABEL node (the DK_LABEL HirDef carries no `ast` pointer in sema, so it
+ * is stamped from the statement node here as build_loop.c does). The
  * builder's label table (`Bld.labels`) is keyed by the label's interned name
- * (`Sym`), because a `goto` names its target by symbol and M3 leaves
+ * (`Sym`), because a `goto` names its target by symbol and typeck leaves
  * `HirStmt.def` NULL for `goto`; one reserved key holds this file's serial
- * counter.  A label record stores the target block, the scope depth of the
+ * counter. A label record stores the target block, the scope depth of the
  * block holding the label (the number of open builder scopes at the label),
  * the owner and defer counts of that block at the label, and a scope
  * identity serial (stamped into the unused `BldScope.brk` of a non-loop
  * scope) so a jump from a sibling block is rejected.
  *
- * E403 rules enforced here (the `goto` outside `unsafe` rule is M3's, in
+ * E403 rules enforced here (the `goto` outside `unsafe` rule is the type checker's, in
  * sema/stmt.c):
  *
  *   - the target label must be in the same block or an enclosing one;
  *   - a jump may not enter the scope of an owned declaration or a `defer`:
  *     a forward jump over an owner declaration of the label's block is
  *     E403, and so is a forward jump over a `defer` statement of the label's
- *     block (SI-065, Q86, Q79); skipping a `defer` of a block the jump
+ *     block (Q86, Q79); skipping a `defer` of a block the jump
  *     leaves is allowed because leaving runs that block's executed defers;
  *   - a backward jump over an owner declaration or a `defer` statement of
  *     the block that holds the label is E403.
  *
- * Exit sequences.  A backward jump calls `bld_exit` for the scopes left (the
- * same path `break` uses).  A forward jump does not know the label's depth
+ * Exit sequences. A backward jump calls `bld_exit` for the scopes left (the
+ * same path `break` uses). A forward jump does not know the label's depth
  * yet, so at the `goto` it emits a GOTO to a trampoline block and snapshots
  * the open scopes (pre-exit calls, defers, owners, temps and tagged locals).
  * When the label is reached, the scopes above the label's block are left in
@@ -44,7 +44,7 @@
  * registration order as fresh copies, drops of owners and temps interleaved
  * in reverse declaration order, then ST_STORAGE_DEAD), each statement
  * carrying the BX_GOTO exit edge; the trampoline then jumps to the label
- * block.  If the label is never reached the trampoline keeps a placeholder
+ * block. If the label is never reached the trampoline keeps a placeholder
  * unreachable trap, so the SIR stays structurally valid.
  *
  * Known header gaps worked around here (reported with this task):
@@ -56,7 +56,7 @@
  *     drop/retire order and reads the scope-depth tag stored by
  *     build_scope.c in the high bits of `SirLocalDecl.flags` (bits 10..15)
  *     and the retired bit (bit 7) of `SirLocalDecl.scope_kind`.
- *   - M3 does not resolve a `goto` target or reject an undefined label; an
+ *   - typeck does not resolve a `goto` target or reject an undefined label; an
  *     unresolved forward label leaves the placeholder trap and produces no
  *     diagnostic (a later sema pass should resolve goto labels, as
  *     `break`/`continue` labels already are). */
@@ -78,7 +78,7 @@ enum { GT_TAG_SHIFT = 10, GT_TAG_MASK = 0x3F00, GT_RETIRED = 0x80 };
 
 /* A lexically skipped (unreachable) statement that still matters to the
  * E403 rules: a `defer` statement or an owned declaration of the block that
- * holds a label.  Unreachable code is not lowered by the dispatcher, so its
+ * holds a label. Unreachable code is not lowered by the dispatcher, so its
  * owner/defer registration is not visible in the builder's scope tables;
  * these notes restore the lexical order between a `goto` and a label. */
 typedef struct GotoLex {
@@ -231,7 +231,7 @@ static bool gt_lex_between(Bld *b, uint32_t lo, uint32_t hi, uint32_t depth,
 }
 
 /* Scope identity of SC, stamped lazily into BldScope.brk (unused for
- * non-loop scopes).  Loop scopes keep brk as their break target. */
+ * non-loop scopes). Loop scopes keep brk as their break target. */
 static uint32_t gt_scope_mark(Bld *b, BldScope *sc) {
     if (!sc || sc->kind == (uint8_t)BS_LOOP)
         return SIR_NONE;
@@ -320,7 +320,7 @@ static const struct HirStmt *gt_label_inner(const struct HirStmt *s) {
     return b->stmts.v[0];
 }
 
-/* Stamp the NK_LABEL node on M2's DK_LABEL HirDef (which carries no `ast`)
+/* Stamp the NK_LABEL node on the resolver's DK_LABEL HirDef (which carries no `ast`)
  * and return the label's HirId, exactly as build_loop.c's label_hir does. */
 static HirId gt_label_hir(const struct HirStmt *s) {
     if (!s || s->kind != HS_LABEL)
@@ -833,7 +833,7 @@ static void gt_label_stmt(Bld *b, const HirStmt *s) {
         bld_stmt(b, t);
 }
 
-/* True when an HS_LET statement binds a needs-drop owner.  Used for the
+/* True when an HS_LET statement binds a needs-drop owner. Used for the
  * lexical E403 notes of skipped (unreachable) code. */
 static bool gt_let_declares_owner(const Bld *b, const HirStmt *s) {
     const HirPat *pat;

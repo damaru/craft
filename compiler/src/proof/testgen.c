@@ -207,7 +207,7 @@ static Val *nth_dom_val(ProofCx *pcx, CId ty, uint64_t idx) {
     if (core_ty_is_int(c, ty, &bits, &sgn)) {
         if (!sgn)
             return val_int(ar, idx, bits, false);
-        /* Ascending signed order: MIN .. MAX */
+        /* Ascending signed order: MIN.. MAX */
         {
             int64_t smin = -(INT64_C(1) << (bits - 1));
             return val_int(ar, (uint64_t)(smin + (int64_t)idx), bits, true);

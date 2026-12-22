@@ -16,9 +16,9 @@ void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
-    /* A recoverable attempt (std/meta `try_eval`, ISS-147): the trap becomes
-       data instead of a diagnostic.  The attempt unwinds to ct_catch_end, which
-       puts cx->trapping back.  Fuel and depth exhaustion do not come here --
+    /* A recoverable attempt (std/meta `try_eval`): the trap becomes
+       data instead of a diagnostic. The attempt unwinds to ct_catch_end, which
+       puts cx->trapping back. Fuel and depth exhaustion do not come here --
        they report E600 directly -- so they can never be recovered. */
     if (cx->ncatches > 0 && code != 600) {
         struct CtCatch *k = &cx->catches[cx->ncatches - 1];
@@ -40,7 +40,7 @@ void ct_trap(CtCtx *cx, unsigned code, Pos at, const char *fmt, ...) {
     }
 }
 
-/* ---- recovery (ISS-147) ---- */
+/* ---- recovery ---- */
 
 bool ct_catch_begin(CtCtx *cx) {
     struct CtCatch *k;
@@ -94,7 +94,7 @@ int ct_catch_end(CtCtx *cx, int rc) {
     cx->seq = k->seq;
 
     /* A diagnostic the compiler raised during the attempt is not ours to
-       swallow: E600 (fuel or depth), a type error, a category mismatch.  Leave
+       swallow: E600 (fuel or depth), a type error, a category mismatch. Leave
        cx->trapping set so the unwind continues and the compile fails. */
     if (nerr > k->nerr0) {
         cx->trapping = true;

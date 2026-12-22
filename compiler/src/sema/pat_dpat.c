@@ -1,4 +1,4 @@
-/* Typed pattern lowering and report (M3c C06).
+/* Typed pattern lowering and report (typeck C06).
  *
  * pat_to_dpat lowers a checked HirPat into the DPat the exhaustiveness engine
  * speaks (pat_ctor.c/pat_matrix.c), and pat_report turns a PatResult into the
@@ -91,10 +91,10 @@ static bool variant_index(Tc *tc, const Type *scrut, const HirPat *p,
 }
 
 /* An HP_STRUCT row as the matrix sees it: one sub-pattern per *declared*
-   field, in declaration order.  The written order is the pattern's, not the
+   field, in declaration order. The written order is the pattern's, not the
    type's -- `S { b, a }` is legal and `..` omits fields entirely -- so copying
    p->kids in written order built a row whose columns did not line up with the
-   constructor's field types.  The matrix then matched no constructor for such
+   constructor's field types. The matrix then matched no constructor for such
    an arm and reported a valid exhaustive match as non-exhaustive with every
    arm unreachable (and, with two different field types, named the wrong
    field's domain in the witness).
@@ -167,7 +167,7 @@ DPat *pat_to_dpat(Tc *tc, Arena *a, const HirPat *p) {
             const Type *t = p->ty ? ty_prune(p->ty) : NULL;
 
             /* An integer or char scrutinee: P_I8..P_CSIZE are the integer
-               kinds and P_CHAR is the character kind.  The old test was
+               kinds and P_CHAR is the character kind. The old test was
                `prim > P_VOID && prim < P_BOOL`, which can never hold
                (P_VOID is the last kind before P_COUNT and every integer is
                below P_F32), so every integer literal lowered to DP_OPAQUE

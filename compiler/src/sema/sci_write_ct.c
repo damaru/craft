@@ -1,13 +1,13 @@
-/* Compile-time records of the `.crafti` interface (M2c c04).
+/* Compile-time records of the `.crafti` interface.
  *
  * Everything in this file feeds `@decls`: the `ctfn` records that carry a
  * `comptime fn` body as padded source text, the ct closure (the `const` and `comptime fn`
  * items that a `pub comptime fn` can reach), constant values, and the hidden exports
- * of private items named freely by the quotes of a `pub comptime fn` (R2-2).
+ * of private items named freely by the quotes of a `pub comptime fn`.
  *
  * The module has no header of its own: `sci_write_ct_records` is the single
  * entry point a section writer calls, and the smaller record builders are
- * exported for tests and for a future reader.  Layout is deterministic:
+ * exported for tests and for a future reader. Layout is deterministic:
  * closure records follow declaration order, then hidden exports follow
  * declaration order.
  */
@@ -223,7 +223,7 @@ static SexpNode *ret_sexp(SciCtx *cx, const HirDef *d) {
     return sci_ty_to_sexp(cx, d ? d->as.fn.ret : NULL);
 }
 
-/* (ctfn [pub] NAME (params T...) (ret T) (body ...)) */
+/* (ctfn [pub] NAME (params T...) (ret T) (body...)) */
 SexpNode *sci_ctfn_record(SciCtx *cx, const HirDef *d) {
     SexpNode *kids[5];
     size_t n = 0;
@@ -257,12 +257,12 @@ static SexpNode *agg_type_sexp(SciCtx *cx, const HirDef *d) {
     return sci_ty_to_sexp(cx, &t);
 }
 
-/* The width and signedness a value carries, in the interface's spelling.  A
+/* The width and signedness a value carries, in the interface's spelling. A
  * `CtVal` records only `bits` and `sgn`, so the truthful name is `iN`/`uN`: a
  * 64-bit value used to be written `isize`/`usize`, which claims something the
  * value does not know (it may come from an `i64`, and `isize` is 32 bits on a
  * 32-bit target), so a reader could change the width or the signedness of a
- * value above 2^31.  `untyped` keeps meaning "no width yet". */
+ * value above 2^31. `untyped` keeps meaning "no width yet". */
 static void int_type_name(char *buf, size_t n, int bits, bool sgn) {
     if (bits == 0)
         snprintf(buf, n, "untyped");
@@ -416,7 +416,7 @@ SexpNode *sci_const_record(SciCtx *cx, HirDef *d) {
     return sexp_make_list(cx->a, kids, n);
 }
 
-/* ---- hidden exports (R2-2) ---- */
+/* ---- hidden exports ---- */
 
 static SexpNode *fn_sig(SciCtx *cx, const HirDef *d) {
     SexpNode *kids[2];
@@ -447,7 +447,7 @@ static SexpNode *def_sig(SciCtx *cx, const HirDef *d) {
     }
 }
 
-/* A name a Craft identifier cannot spell: two underscores, then a stable
+/* A name a identifier cannot spell: two underscores, then a stable
  * hash of the unit and the item, then the original spelling for debugging. */
 static SexpNode *hidden_cname(SciCtx *cx, const HirDef *d) {
     const char *rel = sci_module_rel(d && d->unit ? d->unit->mod : NULL);
@@ -680,18 +680,18 @@ static void scan_item(Scan *sc, HirDef *d) {
     defs_free(&skip);
 }
 
-/* ---- private types a written signature names (ISS-130) ---- */
+/* ---- private types a written signature names ---- */
 
 /* `(hidden NAME KIND)` deliberately carries no signature, so a private alias
  * that a *written* signature mentions would reach a consumer with no target:
  * the importer would hold an alias HirTy whose `as.alias.target` is NULL and
- * every use of it is E300 "alias 'X' has no target type".  The quote scan
+ * every use of it is E300 "alias 'X' has no target type". The quote scan
  * above only sees names spelled in a quote's token tree, so an alias named by
  * a return type (`pub fn make_int(v: i32) -> Int`) is invisible to it.
  *
  * A private alias therefore also gets a `(hidden-export NAME alias (sig T)
- * (cname ...))` record, which the reader fills as the target (exports.c
- * fill_hidden_export).  The walk is recursive because one alias may be
+ * (cname...))` record, which the reader fills as the target (exports.c
+ * fill_hidden_export). The walk is recursive because one alias may be
  * spelled through another: `type A = i32; type B = A;`.
  */
 static void ty_private_aliases(Scan *sc, HirTy *t) {
@@ -756,7 +756,7 @@ static void run_scan(Sema *s, const HirUnit *u, HirDefs *closure, HirDefs *hidde
         scan_item(&sc, sc.seen.v[i]);
 
     /* Every signature the interface writes may name a private alias: the
-     * public items below and the hidden exports collected above.  `sc.hid`
+     * public items below and the hidden exports collected above. `sc.hid`
      * grows as aliases are found, so the index continues over the tail. */
     for (uint32_t i = 0; i < sc.u->items.n; i++) {
         HirDef *d = sc.u->items.v[i];
@@ -817,7 +817,7 @@ int sci_ct_hidden_exports(Sema *s, const HirUnit *u, HirDefs *out) {
 
 /* Append every compile-time record of `@decls`: a ctfn record per reached
  * comptime fn, a const record with its value per reached private const, then the
- * hidden exports.  Public const records belong to the general declaration
+ * hidden exports. Public const records belong to the general declaration
  * writer, which uses sci_const_record for their value. */
 int sci_write_ct_records(SciCtx *cx, const HirUnit *u, Sb *out) {
     HirDefs seen = { 0 }, hid = { 0 };

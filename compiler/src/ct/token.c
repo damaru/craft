@@ -198,7 +198,7 @@ static void kid_pick(const Node *c, const char *slot, void *ud) {
 }
 
 /* A syntax argument whose token run was not kept (a parsed expression) still
- * has its AST children; §5.8's "immediate sub-nodes in source order".  A
+ * has its AST children; §5.8's "immediate sub-nodes in source order". A
  * quote carries its token run, so it uses the token path even for one token. */
 static bool ast_body(const CtVal *v) {
     const Node *n = v->as.tok.node;

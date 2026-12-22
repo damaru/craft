@@ -13,9 +13,9 @@
  * spec/language.md Q190 gives the rule and the code: "a struct that contains
  * itself by value, directly or through other structs, enums, tuples or
  * arrays" is a compile error, and until §15.2 allocates a dedicated code it
- * uses E300.  An indirection breaks the cycle, because the field then stores a
+ * uses E300. An indirection breaks the cycle, because the field then stores a
  * pointer rather than the value: `ref`, `mut`, `own`, `gc`, `ptr`, the slices,
- * `str` and function types (a C function pointer).  Arrays do not break it at
+ * `str` and function types (a C function pointer). Arrays do not break it at
  * any length - `[0]S` is not a recursive *size* problem (its layout is one
  * byte) but the type walkers still expand the element, `is_held` and
  * `adt_flags` recurse through `fields_all`, and `struct S { x: [0]S }` overflows
@@ -25,15 +25,15 @@
  * walkers (`is_held` in adt_host.c, `adt_flags`/`adt_copy` in traits.c, the
  * layout computation) have no visited set, so a cyclic declaration that is
  * merely reported would still crash while the bodies of the same unit are
- * checked.  The offending field of the declaration is therefore typed as
+ * checked. The offending field of the declaration is therefore typed as
  * `ty_err` - the same marker the rest of the checker uses for "this failed
  * quietly" - which makes the type graph finite again and lets every later walk
- * terminate.  The diagnostic is that one E300, not a stack trace.
+ * terminate. The diagnostic is that one E300, not a stack trace.
  *
  * Generic instantiations are covered because the walk substitutes the ADT's
  * arguments into the declaration's field types: `struct W(T: type) { t: T }`
  * is finite on its own, and `struct S { w: W(S) }` is caught by expanding
- * W(S) to S.  A field that is only a type parameter is a leaf.
+ * W(S) to S. A field that is only a type parameter is a leaf.
  *
  * The DFS is iterative with a heap-allocated stack and a memoized set of
  * verified-acyclic `Type` pointers, so deeply nested acyclic structs neither
@@ -42,7 +42,7 @@
  *
  * This pass must run after the declarations of a unit are elaborated and
  * before any function body: a body that so much as copies a value of the
- * cyclic type reaches `is_held` first.  sema_check_unit demands every item
+ * cyclic type reaches `is_held` first. sema_check_unit demands every item
  * type, calls this, and only then checks bodies. */
 
 typedef struct CycFrame {
@@ -66,7 +66,7 @@ typedef struct Cyc {
 } Cyc;
 
 /* The arguments of the instance `adt` substituted into a raw field type, the
-   same substitution adt_host.c's `field()` performs. */
+   same substitution adt_host.c's `field` performs. */
 static const Type *inst_field(Tc *tc, const Type *adt, const Type *raw) {
     TySubst s;
 
@@ -182,7 +182,7 @@ static bool visit(Cyc *c, const Type *t) {
     }
     /* TY_PRIM, TY_STR, TY_PTR, TY_CONST, TY_OWN, TY_GC, TY_REF, TY_MUT,
        TY_SLICE, TY_SLICE_MUT, TY_FN, TY_DYN, TY_MASK: a pointer, a borrow
-       or no data, so the cycle is broken.  TY_PARAM: a leaf here (an
+       or no data, so the cycle is broken. TY_PARAM: a leaf here (an
        instantiation is expanded where the argument is substituted).
        TY_ERR/TY_VAR: already failed or still open; nothing to follow. */
     return false;
@@ -280,7 +280,7 @@ static void check_decl(Cyc *c, HirDef *d) {
 }
 
 /* Runs over a unit's declarations and reports every by-value cycle once, at
-   the field that opens it.  Returns the number of diagnostics added. */
+   the field that opens it. Returns the number of diagnostics added. */
 int ty_cycle_check_unit(Tc *tc, HirUnit *u) {
     Cyc c;
     size_t before;

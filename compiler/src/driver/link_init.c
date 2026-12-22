@@ -1,4 +1,4 @@
-/* The C text of `sc_program_init` (spec/language.md §2.4, Q148).  The link
+/* The C text of `sc_program_init` (spec/language.md §2.4, Q148). The link
    step compiles it with the program's units: it includes only the headers of
    the linked bindings, calls their initialisers in the fixed order GC,
    thread, OS, casts unused parameters to void, and reads each binding's ABI

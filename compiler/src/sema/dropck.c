@@ -14,14 +14,14 @@
      - P is a type parameter that appears in no `where` constraint of the
        satisfaction and the bound `drop` body contains no `unsafe` block.
 
-   The interface writer runs before M4's satisfaction collection
+   The interface writer runs before the generics stage's satisfaction collection
    (`ensure_current` writes a rebuilt unit right after `unit_process`), so
    both the pragma and the automatic classification are read from the AST
    here: the bound `drop` function is looked up in the unit's own top-level
-   AST (a simple name or `Type.drop` method).  When the body cannot be found
+   AST (a simple name or `Type.drop` method). When the body cannot be found
    in this unit (an imported function, an unusual binding expression) the
    parameter is not automatically may_dangle; the explicit pragma is always
-   available.  A body marked `unsafe fn` is treated as unsafe too. */
+   available. A body marked `unsafe fn` is treated as unsafe too. */
 
 static bool sym_is(Sema *s, Sym sym, const char *word) {
     const char *p;
@@ -130,7 +130,7 @@ static Sym dot_base_name(const Node *base) {
 
 /* Find the AST of the function bound to Drop's `drop` operation in the same
    unit: `const drop = f;` names a top-level fn, `const drop = C(T).drop;` or
-   `C.drop` names the method `drop` of type C.  NULL when the binding is not
+   `C.drop` names the method `drop` of type C. NULL when the binding is not
    one of these or the function is not in this unit. */
 static const Node *find_drop_fn(Sema *s, const HirDef *satdef) {
     const Node *n = satdef ? satdef->ast : NULL;

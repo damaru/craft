@@ -1,9 +1,9 @@
 #ifndef SC_CHECK_FACTS_INT_H
 #define SC_CHECK_FACTS_INT_H
 
-/* Private shared state of the M5 body facts (`facts.c` events/CSR,
+/* Private shared state of the borrowck body facts (`facts.c` events/CSR,
  * `facts_state.c` block-entry ownership and loan replay,
- * spec/borrow-checker.md §10.12 phase 6).  `facts.h` is the public M7
+ * spec/borrow-checker.md §10.12 phase 6). `facts.h` is the public proof
  * interface; nothing outside the facts implementation includes this header. */
 
 #include "base.h"
@@ -31,7 +31,7 @@ struct BodyFacts {
 
 /* Attach the block-entry ownership table, the block-entry in-scope loan
  * bitsets, the optional solved-region filter and the loop-invalidation root
- * sets to F.  All allocations come from AR (the body arena). */
+ * sets to F. All allocations come from AR (the body arena). */
 void facts_state_attach(struct BodyFacts *f, Arena *ar, const OwnInfo *own,
                         const LoanFlow *lf);
 

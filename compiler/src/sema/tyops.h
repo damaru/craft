@@ -1,9 +1,9 @@
 #ifndef SC_SEMA_TYOPS_H
 #define SC_SEMA_TYOPS_H
 
-/* M4a A01: the type-level operations of the requirement tables.  Nothing here
+/* generics A01: the type-level operations of the requirement tables. Nothing here
    reads HIR or the checker state: a declaration is an opaque `const void *`
-   (M2's HirItem *, as in Type.decl) and a unit likewise (M2's HirUnit *), so
+   (the resolver's HirItem *, as in Type.decl) and a unit likewise (the resolver's HirUnit *), so
    the whole file set is testable with the fakes of tests/unit/gfix.h. */
 
 #include "arena.h"
@@ -35,7 +35,7 @@ Unifier *unif_new(Arena *ar);
 bool unif_args(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a, const Type *const *b, uint32_t n);
 /* The same walk, but a CONST_NEUTRAL term is assumed equal to a term of another
    kind: the answer to "could these two overlap", not to "are they equal"
-   (rules.md H.2, G.5.3).  unif_args stays strict. */
+   (rules.md H.2, G.5.3). unif_args stays strict. */
 bool unif_args_possible(Unifier *u, TyCtx *tc, Decl oa, Decl ob, const Type *const *a, const Type *const *b, uint32_t n);
 const Type *unif_apply(Unifier *u, TyCtx *tc, const Type *t);           /* t under the current bindings */
 bool unif_neutral_seen(const Unifier *u);                               /* a CONST_NEUTRAL pair was assumed to unify */
@@ -44,14 +44,14 @@ bool unif_neutral_seen(const Unifier *u);                               /* a CON
 bool ty_match(TyCtx *tc, const Type *pat, const Type *ty, Decl owner, Subst *out);
 
 /* B.5 for a generic bound function: unify fn_sig against op_sig with the parameters of `fn_owner` flexible and all
-   others rigid; regions ignored (the lifetime half is M5's). true = the signatures agree; out binds fn_owner's params. */
+   others rigid; regions ignored (the lifetime half is the borrow checker's). true = the signatures agree; out binds fn_owner's params. */
 bool sig_bind_generic(TyCtx *tc, const Type *op_sig, const Type *fn_sig, Decl fn_owner, Subst *out);
 
-/* ---- internal: shared between tyops_unify.c, sigbind.c and dispatch (M4b) ---- */
+/* ---- internal: shared between tyops_unify.c, sigbind.c and dispatch ---- */
 
 /* Writes the bindings of `owner`'s variables into out as Subst entries with
    the substitution already applied, so a caller never sees another variable.
-   Used by sig_bind_generic and, from M4b, by dispatch's full-tuple match. */
+   Used by sig_bind_generic and, from generics, by dispatch's full-tuple match. */
 bool unif_bindings(Unifier *u, TyCtx *tc, Decl owner, Subst *out);
 /* True when the unifier bound nothing at all (a pure comparison). */
 bool unif_empty(const Unifier *u);

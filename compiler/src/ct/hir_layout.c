@@ -12,9 +12,9 @@
 #include "sema/tc.h"
 #include "syntax/ast.h"
 
-/* M2e e09: M6's layout_type needs a structural view of the HIR.  This file is
-   that view.  It answers only what that layer asks; every size and alignment
-   stays in M6's layout_model/layout_type.  A type it cannot classify is
+/* sema e09: the lowering stage's layout_type needs a structural view of the HIR. This file is
+   that view. It answers only what that layer asks; every size and alignment
+   stays in the lowering stage's layout_model/layout_type. A type it cannot classify is
    LK_OPAQUE, never a guess. */
 
 static const char *symstr(Sema *s, Sym x) {
@@ -44,7 +44,7 @@ static HirTy *dupt(Sema *s, const HirTy *t) {
     return n;
 }
 
-/* Replace type parameters by their arguments.  The declaration keeps a field
+/* Replace type parameters by their arguments. The declaration keeps a field
    or payload type in terms of its parameters; layout needs the instance. */
 static const HirTy *subst(Sema *s, const HirTy *t, const HirDefs *ps,
                           const HirTys *as, int d) {
@@ -135,7 +135,7 @@ static const HirTy *word_arg(const HirTy *t) {
     return a;
 }
 
-/* The element/pointee of a constructor or a slice/array.  `ref(a, T)` and
+/* The element/pointee of a constructor or a slice/array. `ref(a, T)` and
    `mut(a, T)` carry the lifetime first. */
 static const HirTy *arg_type(const HirTy *t) {
     if (t->args.n == 2 && is_life(t->args.v[0]))
@@ -162,10 +162,10 @@ static LayoutKind ctor_kind(void *cx, const HirTy *t, const char *n) {
         /* A constructor applied to a function type is a closure type, never a
            pointer to a function pointer (language.md §7.6 Q123): a borrow of
            one is the non-escaping stack closure, the two-word
-           `{ fn_ptr, env_ptr }` C struct of §9.5.  This is the answer sema's
+           `{ fn_ptr, env_ptr }` C struct of §9.5. This is the answer sema's
            layout_ops.c gives for the elaborated Type; the two views must not
            drift, because one folds `sizeof` at compile time and the other
-           decides what the emitted C actually lays out.  A borrow of a slice
+           decides what the emitted C actually lays out. A borrow of a slice
            keeps the slice representation (the typer collapses `ref([]T)` to
            the slice). */
         e = arg_type(t);
@@ -238,7 +238,7 @@ static PrimKind lop_prim(void *cx, const void *ty) {
     if (!t || t->kind != HT_NAME || !t->def)
         return P_VOID;
     /* Q200: layout_type asks `prim` for an enum's declared underlying type
-       (`enum E: T`); P_VOID is "no : T", so the by-count tag rule applies. */
+       (`enum E: T`); P_VOID is "no: T", so the by-count tag rule applies. */
     if (t->def->kind == DK_ENUM) {
         const HirTy *u = t->def->as.en.underlying
             ? deref(s, t->def->as.en.underlying) : NULL;
@@ -481,7 +481,7 @@ const LayoutTypeOps *hir_layout_ops(Sema *s) {
     return &g_ops;
 }
 
-/* An abstract type is a type parameter at a place the layout must know.  A
+/* An abstract type is a type parameter at a place the layout must know. A
    pointer, slice, str or fnptr is concrete regardless of its pointee; an
    aggregate is abstract when a laid-out member is. */
 static bool abstract_ty(Sema *s, const HirTy *ty, int d) {
@@ -567,7 +567,7 @@ static void add_chk(Sema *, HirUnit *, LchkKind, uint64_t, const char *);
 
 /* A type value reduced by `sizeof`/`alignof` -- `sizeof(type_of(x))` -- is a
  * resolved Type with no HIR shape (meta_typeof.c, meta_types.c hty_ty), so the
- * HirTy view above has nothing to classify.  Lay it out through the type
+ * HirTy view above has nothing to classify. Lay it out through the type
  * layer's own ops, exactly as check_sizeof does, and keep its E609/E601
  * wording identical. */
 static int szof_resolved(Sema *s, HirUnit *u, Pos at, const Type *t,
@@ -650,8 +650,8 @@ static int szof(Sema *s, HirUnit *u, Pos at, const HirTy *ty, uint64_t *out,
     if (!s || !ty || !out)
         return 1;
     /* A meta query (`type_of`, `underlying_of`) hands back a resolved Type
-       with no HirTy shape; lay that out through the type layer.  So does a
-       `typeof` the type elaborator has already resolved (ISS-167: the spec's
+       with no HirTy shape; lay that out through the type layer. So does a
+       `typeof` the type elaborator has already resolved (: the spec's
        `const N: usize = sizeof(typeof(x));` spelling, which otherwise failed
        here with E601 even at item level). */
     if ((ty->kind == HT_TYPEOF || ty->kind == HT_NAME) && !ty->def && ty->ty)

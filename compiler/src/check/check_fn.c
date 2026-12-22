@@ -1,4 +1,4 @@
-/* M5 checker driver (M5a a40; compiler/docs/sir.md "Position in the
+/* borrowck checker driver (borrowck; compiler/docs/sir.md "Position in the
  * pipeline", spec/borrow-checker.md §10).
  *
  * One function body is one `check_fn` call: build the SIR (`sir_build_fn`),
@@ -6,23 +6,23 @@
  *
  *   verify
  *   diverge_run
- *   moves_run              -> OwnInfo
- *   elab_run               static drops at joins; renumbers
+ *   moves_run -> OwnInfo
+ *   elab_run static drops at joins; renumbers
  *   verify
  *   registered passes at CP_AFTER_ELAB
- *   regions_run            -> RegionCx, LoanFlow
+ *   regions_run -> RegionCx, LoanFlow
  *   conflict_run
  *   registered passes at CP_AFTER_CONFLICT
  *   unsafe_run
  *   sendsync_run
  *   gcroots_run
  *   registered passes at CP_AFTER_UNSAFE
- *   facts_build            -> BodyFacts
+ *   facts_build -> BodyFacts
  *   dump_sir / explain_drops / facts_dump
  *
  * The pass table is fixed and registered passes are appended explicitly with
  * `check_register_pass` (decision D9: registration, not weak symbols; none
- * are registered by M5).  The checker's own pass entry points live in their
+ * are registered by borrowck). The checker's own pass entry points live in their
  * own files; until a later stage lands, the `stub_*.c` files define them as
  * no-ops returning 0.
  *
@@ -35,15 +35,15 @@
  * later passes (a body can report E001 and E002 together).
  *
  * `sir_build_body` lowers one body without the borrow passes (build, verify,
- * moves, elab) with diagnostics suppressed, for M6's imported generic
+ * moves, elab) with diagnostics suppressed, for the lowering stage's imported generic
  * bodies.
  *
  * `borrowck_plugin` is the `SemaPlugin` installed by cmd_check.c at session
  * init: it creates the session's `CheckCx` state and calls
- * `check_register_gen_hooks` (the M4 Send/Sync hook).  `stage_check` is the
+ * `check_register_gen_hooks` (the generics Send/Sync hook). `stage_check` is the
  * `borrowck` row of the driver's Stage table and the entry cmd_check uses
  * after the generics stage: it attaches the session and the dump options to
- * the installed `CheckCx` and runs `check_unit`.  In the parse-only stage
+ * the installed `CheckCx` and runs `check_unit`. In the parse-only stage
  * pipeline (no Sema/plugin installed) it is a no-op. */
 
 #include <stdlib.h>
@@ -65,7 +65,7 @@ static size_t err_count(const CheckCx *cx) {
     return cx && cx->diags ? diags_count(cx->diags, SEV_ERROR) : 0;
 }
 
-/* The spelling of SEMA's symbol S.  Names on HIR declarations live in the
+/* The spelling of SEMA's symbol S. Names on HIR declarations live in the
  * Sema interner; fall back to the process-wide lookup for bodies built by a
  * test harness. */
 static const char *sym_name(const CheckCx *cx, Sym s) {
@@ -100,7 +100,7 @@ static void internal_build_error(CheckCx *cx, const struct HirDef *fn) {
              sym_name(cx, fn ? fn->name : 0));
 }
 
-/* ---- registered passes (explicit registration, R2-9) ---- */
+/* ---- registered passes (explicit registration) ---- */
 
 typedef struct RegPass {
     char *name;
@@ -214,7 +214,7 @@ static void own_free(OwnInfo *own) {
 /* ---- the fixed pass order of one body ---- */
 
 /* Verify, run the passes in the design order, build the facts and run the
- * dumps for BODY and its closure children.  Returns the error count; sets
+ * dumps for BODY and its closure children. Returns the error count; sets
  * *FATAL when the SIR is structurally invalid (build/elaboration break the
  * SIR invariant) so the caller must not expose the body. */
 static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
@@ -277,7 +277,7 @@ static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
 
     errs += run_registered(cx, b, CP_AFTER_UNSAFE);
 
-    /* Facts for M7: built when the caller asks for them or when the
+    /* Facts for proof: built when the caller asks for them or when the
      * `--dump-facts` golden needs them. */
     if (out_facts || cx->opt.dump_facts) {
         size_t fb = err_count(cx);
@@ -318,9 +318,9 @@ static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
     return errs;
 }
 
-/* Build one body and check it.  On success *OUT_BODY is the SIR (also when
+/* Build one body and check it. On success *OUT_BODY is the SIR (also when
  * later passes reported borrow/ownership errors); on a build/verify failure
- * or a structurally fatal pass failure it stays NULL.  *OUT_FACTS is filled
+ * or a structurally fatal pass failure it stays NULL. *OUT_FACTS is filled
  * when the caller asks for facts. */
 static int build_and_check(CheckCx *cx, const struct HirDef *fn,
                            SirBody **out_body, BodyFacts **out_facts) {
@@ -504,7 +504,7 @@ int check_unit(CheckCx *cx, const struct HirUnit *u, SirUnit *out) {
 }
 
 /* Lower one body without the borrow passes (build, verify, moves, elab;
- * diagnostics suppressed) for M6's imported generic bodies.  The passes run
+ * diagnostics suppressed) for the lowering stage's imported generic bodies. The passes run
  * recursively over closure children so every child body is elaborated too. */
 static bool body_build_only(CheckCx *cx, SirBody *b) {
     OwnInfo own;
@@ -556,7 +556,7 @@ SirBody *sir_build_body(CheckCx *cx, const struct HirDef *fn) {
 /* ---- the borrowck SemaPlugin and Stage row ---- */
 
 /* Process-lifetime table of the CheckCx records created by the plugin, keyed
- * by Sema.  The record itself lives in the Sema arena; the table only holds
+ * by Sema. The record itself lives in the Sema arena; the table only holds
  * pointers and is reachable for the life of the process (no fixed limit). */
 typedef struct CxEntry {
     Sema *sema;
@@ -635,8 +635,8 @@ const SirUnit *check_last_sir(void) {
     return g_has_last_sir ? &g_last_sir : NULL;
 }
 
-/* The `borrowck` Stage row: run M5's checker on the session's unit after the
- * generics stage.  In the parse-only stage pipeline no Sema has installed
+/* The `borrowck` Stage row: run the borrow checker's checker on the session's unit after the
+ * generics stage. In the parse-only stage pipeline no Sema has installed
  * `borrowck_plugin`, so there is no CheckCx and the row is a no-op. */
 int stage_check(Session *s, FileId root) {
     CheckCx *cx;

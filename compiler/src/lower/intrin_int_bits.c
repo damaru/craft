@@ -1,4 +1,4 @@
-/* M6c2 i17: bit integer intrinsic emitters. */
+/* lower i17: bit integer intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

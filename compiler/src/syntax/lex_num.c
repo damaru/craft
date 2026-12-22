@@ -71,7 +71,7 @@ size_t lex_number(LexCtx *c, size_t i) {
                 j++;
             }
             /* A base prefix needs a digit, not only separators: `0x_` used to
-               be accepted as the value 0 (SY-M2). */
+               be accepted as the value 0 (SY-sema). */
             if (ndigits == 0)
                 lex_err(c, E_100, start, "numeric literal needs at least one digit");
         }
@@ -126,7 +126,7 @@ size_t lex_number(LexCtx *c, size_t i) {
 
             /* The suffix must end the token: `10sec` is the number 10 followed
                by an identifier, not the duration `10s` and the identifier `ec`
-               (SY-M1).  Without the boundary test the memcmp matched a prefix
+               (SY-parser). Without the boundary test the memcmp matched a prefix
                of any longer word and the parser reported the wreckage. */
             if (j + ul <= len && memcmp(t + j, units[u].s, ul) == 0 &&
                 !(j + ul < len && ident_cont((unsigned char)t[j + ul]))) {

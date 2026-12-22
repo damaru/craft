@@ -121,9 +121,9 @@ bool cc_options(const TargetCfg *c, const Options *o, char ***argv, size_t *n, D
     *argv = NULL;
     *n = 0;
 
-    /* A release build defaults to -O2.  It is prepended so an explicit
+    /* A release build defaults to -O2. It is prepended so an explicit
        --cc-flag / CRAFT_CFLAGS / target cflags -O... still wins (the C
-       compilers use the last -O option).  Strict FP flags are added by the
+       compilers use the last -O option). Strict FP flags are added by the
        caller and remain in force. */
     if (o && o->release)
         push(&v, &nv, &cap, "-O2");

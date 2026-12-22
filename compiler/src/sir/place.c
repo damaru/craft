@@ -6,17 +6,17 @@
    list on every append, so a SirPlace value is immutable and may be shared
    freely.
 
-   Constant-index places (ISS-706): a PJ_INDEX projection denotes the
+   Constant-index places: a PJ_INDEX projection denotes the
    constant index K when key == SIR_NONE and idx holds K; a run-time index
-   carries its index local in key (idx is ignored).  Overlap treats a
+   carries its index local in key (idx is ignored). Overlap treats a
    run-time index as [*]: it agrees with every constant index and with any
    other run-time index, while two constant indices agree only when their
-   values are equal.  SirProj has no separate discriminator for this, so
+   values are equal. SirProj has no separate discriminator for this, so
    key == SIR_NONE is the sentinel (see the header gap noted in the review
    report).
 
    SirProj.ty is taken to be the type of the place *before* the projection is
-   applied (the source type).  That is the only convention under which
+   applied (the source type). That is the only convention under which
    place_through_deref can classify the dereferenced pointer from a place
    alone; the field is not documented in sir.h or docs/sir.md yet. */
 
@@ -35,9 +35,9 @@ static bool proj_is_const_index(const SirProj *pr) {
     return pr->kind == PJ_INDEX && pr->key == SIR_NONE;
 }
 
-/* The pointer types whose dereference is not an owned box.  own(T) and
+/* The pointer types whose dereference is not an owned box. own(T) and
    dyn_own(R + a) own their payload; every other dereferenceable view/pointer
-   is non-owner (gc is Copy and has no ownership).  Held(a, T) is treated as
+   is non-owner (gc is Copy and has no ownership). Held(a, T) is treated as
    mut(a, T) (Q205). */
 static bool is_non_owner_pointer(const TyView *tv, SirTy t) {
     if (!tv || !tv->kind || !t)

@@ -61,8 +61,8 @@ static void def_header(const Sema *s, const HirUnit *u, const HirDef *d,
     }
 }
 
-/* The C99 table's declarations are what a whitelisted header exposes.  One
-   whose C type cannot be spelled is not emitted into Craft; the omission is
+/* The C99 table's declarations are what a whitelisted header exposes. One
+   whose C type cannot be spelled is not emitted into the language; the omission is
    recorded in the generated C rather than failing the build (requirement 5d,
    "skipped with a note recorded in the emitted C"). */
 static void note_omissions(EmitCx *cx, const char *header) {
@@ -139,11 +139,10 @@ bool emit_cinclude(EmitCx *cx, const HirUnit *u) {
             return false;
         }
         /* Q65: the output #includes every cinclude'd header, in the same
-           form and order the source wrote it.  The header supplies the C
+           form and order the source wrote it. The header supplies the C
            declarations of the names it declares, and a header found through
            -I or beside the unit is no less emittable than a C99 table
-           header; the build passes the -I directories to the C compiler
-           (ISS-664). */
+           header; the build passes the -I directories to the C compiler. */
         cw_include(cx->w, r->name, !r->quoted);
     }
     /* note_omissions walks the C99 table's declarations by their `// header:`

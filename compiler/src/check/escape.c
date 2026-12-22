@@ -1,35 +1,35 @@
-/* M5e e17: universal-region and escape checks
+/* borrowck e17: universal-region and escape checks
  * (spec/borrow-checker.md §10.5-§10.6, §10.12; compiler/docs/sir.md
  * "Region inference" item 6, "Diagnostic classification"; plan Design items
  * 16, 18, 20, Open questions 1-2).
  *
  * After the region solve, the universal check runs over the solved values:
  *
- *   E010  for every universal lifetime `U` (1..nuniv), a flow that requires
+ *   E010 for every universal lifetime `U` (1..nuniv), a flow that requires
  *         `U` to outlive `static` (a constraint `U: static`), or an end
  *         marker `end(V)` in region(`U`) that the declared/implied bounds do
  *         not justify (`univ_justified`) means a value would need `U: V`;
  *         the diagnostic names the lifetimes, suggests the bound (or names
  *         `static`), and for end markers prints the constraint chain through
- *         `region_explain`.  A direct `U: static` flow is reported once and
+ *         `region_explain`. A direct `U: static` flow is reported once and
  *         suppresses the end-marker diagnostics for `U`, whose inflated value
  *         (`static` propagated into `U`) would otherwise name unrelated
  *         lifetimes;
  *
- *   E014  a loan with flavor `LV_CAPTURE` whose region reaches a universal
+ *   E014 a loan with flavor `LV_CAPTURE` whose region reaches a universal
  *         end marker (a stack closure outlives its captured borrow), or a
  *         capture loan that is an operand of an `own`/`gc` closure;
  *
- *   E001  a local borrow whose first universal-reaching flow is a store
+ *   E001 a local borrow whose first universal-reaching flow is a store
  *         through a `mut` parameter (a `mut`-parameter place assignment);
  *
- *   E017  a loan of a body-local place whose region reaches a universal end
+ *   E017 a loan of a body-local place whose region reaches a universal end
  *         marker (the borrow reaches the result or another outliving place),
  *         or a loan still in scope at the `ST_STORAGE_DEAD` of its
  *         non-dropping local source.
  *
  * A loan of an `LF_TEMP` temporary is left to `temps_run` (e18), which
- * reports the temporary-scope escape as E010 with a binding note.  Loans
+ * reports the temporary-scope escape as E010 with a binding note. Loans
  * through a borrowed view (`ref`/`mut`/slice/`gc`/`ptr`) point at external
  * storage and are not local-source escapes. */
 
@@ -217,7 +217,7 @@ static RVar slot0_var(const RegionCx *rcx, SirLocal local) {
 }
 
 /* The loan's region variable and the destination local of its creating
- * RV_REF.  Returns SIR_NONE when the loan has no single destination local. */
+ * RV_REF. Returns SIR_NONE when the loan has no single destination local. */
 static RVar loan_region_var(const RegionCx *rcx, SirLoan loan,
                             SirLocal *tmp_out) {
     const SirBody *b = rcx ? rcx->body : NULL;
@@ -423,15 +423,15 @@ int escape_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
 
     /* 1a. Flow of a named lifetime into `static`: covariance into a
      * destination slot whose region is `static` constrains U: static, which
-     * no universal lifetime satisfies.  `static` is variable 0; its solved
+     * no universal lifetime satisfies. `static` is variable 0; its solved
      * value contains every element, so propagating it into U (the solver)
-     * would also make U contain every other lifetime's end marker.  Report
+     * would also make U contain every other lifetime's end marker. Report
      * the flow directly and skip the end-marker pass for U.
      *
      * A flow can go through a body-local variable first (for example an
      * aggregate temporary whose type has an elided lifetime); walk the
      * constraint graph back from that variable to the universal lifetime(s)
-     * whose value reaches it.  A flow with no universal ancestor comes from a
+     * whose value reaches it. A flow with no universal ancestor comes from a
      * local loan and is diagnosed as E017 by the loan pass below. */
     if (rcx->nuniv) {
         uint8_t *static_flow = (uint8_t *)xcalloc(rcx->nuniv + 1u, 1);

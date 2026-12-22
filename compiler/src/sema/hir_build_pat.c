@@ -65,7 +65,7 @@ static bool same_branch(const Branch *a, const Branch *b) {
 /* A binder is compared only with defs of its own hygiene context (Q152): a
  * name the quote writes itself is private to the expansion, so it neither
  * clashes with nor shadows the caller's name of the same spelling (and the
- * caller cannot name it back).  Within one expansion the usual rules apply. */
+ * caller cannot name it back). Within one expansion the usual rules apply. */
 static HirDef *member_hg(HirScope *sc, Sym name, uint32_t hyg) {
     if (!sc)
         return NULL;
@@ -83,7 +83,7 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     HirDef *d;
     uint32_t hyg = hyg_of(s, n);
     /* b09: in a match arm an identifier pattern is a variant or a const
-       when one is in scope, and only otherwise a binder.  #4.3c makes
+       when one is in scope, and only otherwise a binder. #4.3c makes
        `None`/`Some`/`Ok`/`Err` real prelude names, so they must not be
        taken as binders; a `let`/`for` binder is always a binder. */
     if (value) {
@@ -121,14 +121,14 @@ static HirPat *bind_pat(Sema *s, HirScope *sc, const Node *n, OrBinds *ob,
     same = member_hg(sc, n->name, hyg);
     for (HirScope *q = sc->parent; q && !outer; q = q->parent)
         outer = member_hg(q, n->name, hyg);
-    /* ISS-685 (SI-016, proposal prelude-shadowing-for-locals): a binder may
+    /* (proposal prelude-shadowing-for-locals): a binder may
        shadow a prelude name -- the prelude is an outer ambient scope, so a
        local/parameter/match/for binder wins by ordinary scope lookup and
-       new prelude additions cannot break user locals.  Only a hit in the
+       new prelude additions cannot break user locals. Only a hit in the
        unit's own scopes (locals, parameters, qualifiers, unit items,
-       unqualified imports) is E201 above.  Primitive scalar type names
+       unqualified imports) is E201 above. Primitive scalar type names
        stay unshadowable (proposal §2.1/§5): they are DK_PRIM defs, so a
-       binder spelled i32/u8/bool/... is still E201.  `str` is DK_PRIM too
+       binder spelled i32/u8/bool/... is still E201. `str` is DK_PRIM too
        but is a view type, not a scalar, so it may be shadowed like any
        other prelude name; a `str` type use still resolves through the
        type path, which does not consult value scopes. */

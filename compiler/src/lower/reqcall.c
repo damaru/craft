@@ -15,10 +15,10 @@
 #include "lower/chelp.h"
 #include "syntax/ast.h"
 
-/* c31: requirement dispatch at monomorphisation (D14, Requirement 37).
+/* requirement dispatch at monomorphisation (D14, Requirement 37).
 
    mono_reqcall returns the C call expression for a requirement-operation
-   call, or NULL when the call is not a requirement operation.  An empty
+   call, or NULL when the call is not a requirement operation. An empty
    string means the lowering emitted its statement itself (Drop glue). */
 
 static const char *fmt_arena(Emit *e, const char *fmt, ...) {
@@ -492,8 +492,8 @@ static uint32_t sat_mono_targs(const Resolution *res, const Type **out,
 }
 
 /* Infer the requirement's own type arguments from the value arguments of a
-   requirement-operation call.  The explicit leading type arguments of
-   `R.op(T, ...)` bind the operation's own generic parameters, not `R`'s; the
+   requirement-operation call. The explicit leading type arguments of
+   `R.op(T,...)` bind the operation's own generic parameters, not `R`'s; the
    requirement tuple is matched from the operation's parameter patterns with
    the operation's own parameters substituted first (rules.md H.4). */
 static uint32_t infer_req_targs(Emit *e, Mono *m, const SirCall *c,
@@ -742,7 +742,7 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
         return "";
     }
     /* RES_ASSUMED / RES_NONE / RES_WHERE_FAILED: an internal error at this
-       point (M4 already checked the generic body). */
+       point (generics already checked the generic body). */
     cw_printf(e->cw, CW_FUNCS,
               "/* E600-slice: requirement resolution failed for '%s.%s' (kind %d) */\n",
               req_sym_text(e, req->name), opname, (int)res.kind);

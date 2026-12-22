@@ -13,18 +13,18 @@
 #include "sema/sugar.h"
 #include "sema/traits.h"
 
-/* M3d D10: postfix `?` (spec/errors.md §2.2, Q126, Q169).
+/* typeck D10: postfix `?` (spec/errors.md §2.2, Q126, Q169).
  *
  * `e?` is rewritten in place to the match of the plan's typed HIR:
  *
  *     match e {
- *         Ok(v)  => v,
+ *         Ok(v) => v,
  *         Err(x) => return Err(convert(x)),
  *     }
  *
- * and the analogous `Some(v) => v, None => return None` for Option.  The
+ * and the analogous `Some(v) => v, None => return None` for Option. The
  * result type of the function is compared with the operand first (Q169): the
- * identity case builds no requirement call at all.  Otherwise the error is
+ * identity case builds no requirement call at all. Otherwise the error is
  * converted through the prelude `ErrFrom` requirement (spelled `ErrFrom` in
  * the specification), and a missing satisfaction is E505 at the `?`.
  *
@@ -148,9 +148,9 @@ static HirDef *mk_local(Tc *tc, const char *prefix, Pos at, const Type *ty) {
     return d;
 }
 
-/* The scrutinee is read by value.  check_match's place context is CX_EXCL,
+/* The scrutinee is read by value. check_match's place context is CX_EXCL,
    which suppresses check_expr's own use-mode recording, so `?` records it
-   here: M5 needs to know whether the propagated value was copied or moved. */
+   here: borrowck needs to know whether the propagated value was copied or moved. */
 static void mark_read_use(Tc *tc, HirExpr *e) {
     const Type *t = e ? ty_prune(e->ty) : NULL;
     bool place;
@@ -251,8 +251,8 @@ static HirExpr *empty_void_block(Tc *tc, Pos at) {
     return e;
 }
 
-/* `{ return val; }` as the early-exit arm body.  This is the explicit early
-   exit M5 sees (Q140 drops run on it like any return). */
+/* `{ return val; }` as the early-exit arm body. This is the explicit early
+   exit borrowck sees (Q140 drops run on it like any return). */
 static HirExpr *return_block(Tc *tc, Pos at, HirExpr *val) {
     HirStmt *st = arena_alloc(tc->sema->arena, sizeof *st);
     HirBlock *b = arena_alloc(tc->sema->arena, sizeof *b);
@@ -279,10 +279,10 @@ static HirTy *tyarg_of(Tc *tc, const Type *t, Pos at) {
     return h;
 }
 
-/* `ErrFrom(E, F).from_err(f)`, typed E.  The satisfaction is asked of the
+/* `ErrFrom(E, F).from_err(f)`, typed E. The satisfaction is asked of the
    host first; until D13 installs the level-0 host, this local scan of the
    loaded units supplies the same exact-type answer so the conversion can be
-   exercised end to end.  A miss is E505 at the `?`. */
+   exercised end to end. A miss is E505 at the `?`. */
 static bool errfrom_sat(Tc *tc, const Type *e, const Type *f, Pos at) {
     const void *req = req_of(tc);
     const Type *args[2];
@@ -439,7 +439,7 @@ const Type *check_try(Tc *tc, HirExpr *e, const Expect *ex) {
                     "", "");
 
 
-    /* Option: None = 0, Some = 1.  Result: Ok = 0, Err = 1. */
+    /* Option: None = 0, Some = 1. Result: Ok = 0, Err = 1. */
     sidx = (rk == TRY_OPTION) ? 1 : 0;
     eidx = (rk == TRY_OPTION) ? 0 : 1;
 

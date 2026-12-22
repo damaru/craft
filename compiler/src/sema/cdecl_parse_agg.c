@@ -1,5 +1,5 @@
 /* struct, union and enum bodies for the C declaration reader
-   (cdecl.h, M2f f04).
+   (cdecl.h, sema f04).
 
    What this file records is what the mapping in cmap_types.c needs to decide
    between a transparent foreign aggregate and an opaque one (Q74), and what
@@ -13,8 +13,8 @@
        written `[MAX]` sees it and an enumerator becomes a `const` later.
 
    Deliberately not here: the compatible integer type of an enum
-   (cdecl_types.c), the Craft translation of any of it (cmap_decls.c), and
-   any diagnostic.  A member whose type did not parse keeps a CTY_ERROR type
+   (cdecl_types.c), the translation of any of it (cmap_decls.c), and
+   any diagnostic. A member whose type did not parse keeps a CTY_ERROR type
    and is recorded as skipped; the tag stays complete, so the aggregate is
    opaque for the reason "a member did not parse" rather than silently wrong. */
 
@@ -72,7 +72,7 @@ CTag *cparse_tag(CParse *p, CTyKind kind, Sym name, CPos pos) {
 
 /* ------------------------------------------------------------- struct, union */
 
-/* `: 8` after a member declarator: a bit-field.  The width is an integer
+/* `: 8` after a member declarator: a bit-field. The width is an integer
    constant expression; a width this reader cannot evaluate leaves has_bits
    set with width 0, which is enough to make the aggregate opaque. */
 static void bit_width(CParse *p, CTag *tag, CMember *m) {
@@ -125,7 +125,7 @@ static void struct_body(CParse *p, CTag *tag) {
             continue;
         }
         if (cparse_at(p, ";")) {
-            /* `struct { ... };` inside a body: an anonymous member (C11), or
+            /* `struct {... };` inside a body: an anonymous member (C11), or
                an unnamed bit-field padding. */
             CMember *m = member_add(p, tag);
 
@@ -144,7 +144,7 @@ static void struct_body(CParse *p, CTag *tag) {
             memset(&dr, 0, sizeof dr);
             dr.ty = base;
             if (cparse_at(p, ":")) {
-                /* an unnamed bit-field: `unsigned : 3;` */
+                /* an unnamed bit-field: `unsigned: 3;` */
                 m->ty = base;
                 m->pos = cpos(p);
                 cparse_advance(p);

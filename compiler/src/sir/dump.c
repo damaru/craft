@@ -1,13 +1,13 @@
 /* SIR dump (`--dump-sir`); format in docs/sir.md, "Dump formats".
  *
  * The output is deterministic: only ids, decimal numbers, positions, type
- * text through TyView.print and interned names are written.  Everything is
+ * text through TyView.print and interned names are written. Everything is
  * assembled in an Sb and written once, so a dump does not interleave with
  * another stream and leaves no partial line on a write failure.
  *
  * The numeric trap-kind encoding is not carried by a shared header yet; the
  * table below is the mnemonic order of docs/sir.md (`unreachable`, `explicit`,
- * `bounds`, `divzero`, `shift`, `cast`, `requires`, `key`, ...).  The defer
+ * `bounds`, `divzero`, `shift`, `cast`, `requires`, `key`,...). The defer
  * record is only forward-declared in sir.h; its three fields are those of
  * sir.h's comment (site, block, exit edge kinds as a BX_* bitmask).
  */
@@ -275,7 +275,7 @@ static void put_const(Dump *d, const SirConst cv) {
 
 /* A float constant is stored in the SIR constant tree as the IEEE-754
  * binary64 bit pattern of the literal (CtVal has no float kind, see
- * build_operand.c): the operand type says it is a float.  Print the shortest
+ * build_operand.c): the operand type says it is a float. Print the shortest
  * decimal that reads back to the same double, as docs/sir.md specifies. */
 static void put_float_const(Dump *d, const SirConst cv) {
     Sb *b = d->sb;
@@ -540,7 +540,7 @@ static const char *switch_origin_word(uint8_t k) {
     }
 }
 
-/* The intrinsic table names the dump prints.  The table lives in
+/* The intrinsic table names the dump prints. The table lives in
    intrin.def; keeping the lookup here means sir_dump links without the
    intrinsic support object and prints exactly intrin_name's spelling. */
 static const char *intrin_dump_name(uint16_t id) {

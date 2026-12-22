@@ -5,12 +5,12 @@
 #include "sema/sema.h"
 #include "syntax/ast.h"
 
-/* M3b B13: literal typing.  Integer and float literals become constrained
+/* literal typing. Integer and float literals become constrained
    inference variables and their range is checked after defaulting (E313);
-   every other literal has a fixed type.  The sign of a negative literal is a
+   every other literal has a fixed type. The sign of a negative literal is a
    unary minus node in HIR, so check_lit also recognises `-<literal>` and
-   folds it into the range obligation.  Float literals are validated through
-   M2's ct_fold_float (Q119, R2-8); no value is stored. */
+   folds it into the range obligation. Float literals are validated through
+   the resolver's ct_fold_float (Q119); no value is stored. */
 
 static const Type *concrete(const Expect *ex) {
     return ex && ex->ty ? ty_prune(ex->ty) : NULL;
@@ -106,12 +106,12 @@ static const Type *lit_float(Tc *tc, HirExpr *e, const Expect *ex) {
 static const Type *lit_null(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *t = concrete(ex);
 
-    /* §4.2: null has type ptr(T) for any T.  A function pointer is a plain C
+    /* §4.2: null has type ptr(T) for any T. A function pointer is a plain C
        pointer of a function type (§4.6: "A function pointer is a plain C
        function pointer of a function type, with no environment"), so an
        expected function type is a null pointer of that type as well;
-       ISS-171: `var f: (i32) -> i32 = null;` was E311 even though the
-       annotation named the type.  Closure types are structs (§4.6, Q123)
+       `var f: (i32) -> i32 = null;` was E311 even though the
+       annotation named the type. Closure types are structs (§4.6, Q123)
        and every other expected type still leaves null with no pointer type
        to infer: E311. */
     if (t && (t->kind == TY_PTR || t->kind == TY_FN)) {

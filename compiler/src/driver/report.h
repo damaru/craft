@@ -11,7 +11,7 @@
 struct HirUnit;
 struct Sema;
 
-/* Inputs of the build report (`--report`, `--report=FILE`).  The writer itself
+/* Inputs of the build report (`--report`, `--report=FILE`). The writer itself
    lives in report.c; this structure is the only interface it needs. */
 typedef struct ReportCtx {
     const Options *opt;
@@ -25,12 +25,12 @@ typedef struct ReportCtx {
     struct Sema *sema;                /* for interned names, may be NULL */
 } ReportCtx;
 
-/* Write the build report to OUT.  Deterministic: the same inputs produce the
-   same bytes.  Returns 0, or 2 for a missing argument. */
+/* Write the build report to OUT. Deterministic: the same inputs produce the
+   same bytes. Returns 0, or 2 for a missing argument. */
 int report_write(const ReportCtx *ctx, FILE *out);
 
 /* Honour opt->report and opt->report_file: write to the named file, else to
-   stdout, and do nothing when neither was asked for.  Returns 0, or 2 when
+   stdout, and do nothing when neither was asked for. Returns 0, or 2 when
    the report cannot be written or would corrupt a --json stream. */
 int report_emit(const ReportCtx *ctx);
 

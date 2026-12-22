@@ -47,7 +47,7 @@ const Node *p_select(Parser *p) {
     NodeBuf arms = { 0 };
     bool closed = false;
 
-    /* Optional contextual `biased` modifier: `select biased { ... }` */
+    /* Optional contextual `biased` modifier: `select biased {... }` */
     if (p_peek(p)->kind == TK_IDENT) {
         const char *w = intern_str(p->ast->in, p_peek(p)->sym, NULL);
         if (w && strcmp(w, "biased") == 0) {

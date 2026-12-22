@@ -1,4 +1,4 @@
-/* Send/Sync obligations at `IN_TASK_START` (M5d d17; spec/concurrency.md §3;
+/* Send/Sync obligations at `IN_TASK_START` (borrowck; spec/concurrency.md §3;
  * Q57; compiler/docs/sir.md "Globals, GC and Send/Sync").
  *
  * `sendsync_run` walks every basic block of one SIR body and checks each
@@ -8,7 +8,7 @@
  *
  *   - the child value moved into the task must be `Send`;
  *   - every captured value must be `Send`;
- *   - every captured borrow must have a `Send` type.  A borrow capture is an
+ *   - every captured borrow must have a `Send` type. A borrow capture is an
  *     explicit `REF` temporary: a shared capture has type `ref(_, T)`, which
  *     is `Send` only when `T: Sync`; an exclusive capture has type
  *     `mut(_, T)`, which is `Send` only when `T: Send`;

@@ -2,18 +2,18 @@
 
    `sci_stale` compares what an interface recorded at the time it was written
    with what the current source tree, the current configuration and the
-   current filesystem say.  The first rule that fires names the reason; no
+   current filesystem say. The first rule that fires names the reason; no
    rebuild decision is made here (that is `build_order.c: ensure_current`).
 
    Rules and their reason:
-     SW_VERSION  the `(sci N)` version is unknown or not this compiler's
-     SW_MISSING  there is no interface to trust
-     SW_SRC      the unit's source hash changed
-     SW_IMPORT   an imported interface's hash changed or is gone
-     SW_CFG      the configuration hash (target + cc + fp + test) changed
-     SW_EMBED    an embedded file moved root, path or content, or is gone
-     SW_INCLUDE  a source `include` re-resolves to another root or file
-     SW_CINC     a `cinclude` re-resolves to another file, its header hash
+     SW_VERSION the `(sci N)` version is unknown or not this compiler's
+     SW_MISSING there is no interface to trust
+     SW_SRC the unit's source hash changed
+     SW_IMPORT an imported interface's hash changed or is gone
+     SW_CFG the configuration hash (target + cc + fp + test) changed
+     SW_EMBED an embedded file moved root, path or content, or is gone
+     SW_INCLUDE a source `include` re-resolves to another root or file
+     SW_CINC a `cinclude` re-resolves to another file, its header hash
                  changed, or its macro set was computed with another cc config
 */
 
@@ -86,7 +86,7 @@ static bool hash_file(const char *path, char out[65]) {
     return true;
 }
 
-/* The imported interface path recorded by the reader.  When it is absent,
+/* The imported interface path recorded by the reader. When it is absent,
    derive it beside the imported source, which is the conventional layout. */
 static char *iface_path(const Module *m, const SciImport *im) {
     const char *base, *rel;
@@ -107,7 +107,7 @@ static char *iface_path(const Module *m, const SciImport *im) {
         char *q = xmalloc(n + 2);
 
         memcpy(q, p, n);
-        q[n] = 'i';                                  /* .sc -> .sci */
+        q[n] = 'i';                                  /* .sc ->.sci */
         q[n + 1] = 0;
         free(p);
         return q;
@@ -117,9 +117,9 @@ static char *iface_path(const Module *m, const SciImport *im) {
 
 /* Re-run the one search-root table of §3.3 (Q2, Q157) — `modules_search` in
    `modules.c`, the same call the loader used when the unit was found — from
-   the unit's own directory.  The returned path is arena-owned; `kind`
+   the unit's own directory. The returned path is arena-owned; `kind`
    receives the root index (MOD_ROOT_*) and `rel` the path relative to that
-   root.  NULL when the file no longer resolves. */
+   root. NULL when the file no longer resolves. */
 static const char *search_path(Sema *s, const Module *m, const char *name,
                                bool quoted, int *kind) {
     const char *src = src_path(m);
@@ -215,7 +215,7 @@ static const CcInfo *cc_info_of(const Sema *s) {
 }
 
 /* The current extra hash inputs: the C compiler identity, its floating-point
- * flags at the unit's mode and the test-mode flag.  `sci_write.c` calls this
+ * flags at the unit's mode and the test-mode flag. `sci_write.c` calls this
  * with the unit's mode so the writer and the staleness rule hash the same
  * three keys. */
 uint32_t sci_config_extras(Sema *s, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp) {
@@ -238,10 +238,10 @@ uint32_t sci_config_extras(Sema *s, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp) {
 
 /* The floating-point mode is a file pragma (`pragma(fp(NAME))`), and
  * `pragma_file` records it on `unit->fp_mode` only while the unit is
- * processed.  `sci_stale` runs *before* that (`ensure_current` reads the
+ * processed. `sci_stale` runs *before* that (`ensure_current` reads the
  * interface first), so `unit->fp_mode` is still the default there and hashing
  * it made every unit with an `fp` pragma permanently stale (SW_CFG for ever,
- * E404 under --no-rebuild).  The parsed file is available to this check, and
+ * E404 under --no-rebuild). The parsed file is available to this check, and
  * the pragma is the whole input, so the mode is read from it directly — the
  * same value `pragma_file` sets later. */
 static int fp_mode_of_unit(Sema *s, const HirUnit *u) {
@@ -363,7 +363,7 @@ static bool embeds_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) 
 
 /* A source `include` is re-resolved through the current roots and hashed
    (`spec/modules-and-tooling.md` §5: the re-resolution of `include` is the
-   one rule defined there).  The interface of the included unit records the
+   one rule defined there). The interface of the included unit records the
    hash of its source, so the file the search order selects now must still
    have that content: a removed file, a root that moved to another directory,
    or an edited source all make the including unit stale (SW_INCLUDE), and
@@ -444,12 +444,12 @@ static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
             why_set(s, w, SW_CINC, "cinclude");
             return true;
         }
-        /* A header outside every Craft search root is one only the C compiler
-         * resolves (`cinc_rec` writes it as root `cc`).  This compiler never
+        /* A header outside every the language search root is one only the C compiler
+         * resolves (`cinc_rec` writes it as root `cc`). This compiler never
          * opens it, so there is no hash to re-check; its identity reaches the
          * interface through the configuration hash's `cc` key, and the
          * declarations the include contributes come from the prelude table,
-         * not from the header.  Requiring a Craft-path hit here made every
+         * not from the header. Requiring a-path hit here made every
          * unit with a system `cinclude` stale for ever. */
         if (r->root_kind < 0)
             continue;
@@ -465,7 +465,7 @@ static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
                               cur_macros[0];
             }
             /* The predefined-macro set under the cinclude flags is part of
-               the record (Q158).  When it cannot be recomputed (the C
+               the record (Q158). When it cannot be recomputed (the C
                compiler is unavailable) the configuration hash's `cc` key is
                the remaining authority, not a reason to fail here. */
             if (have_macros && strcmp(cur_macros, r->macros) != 0)

@@ -1,10 +1,10 @@
-/* M5c c14: signature cache and call-site instantiation
+/* signature cache and call-site instantiation
  * (spec/borrow-checker.md §10.6; Q76; compiler/docs/sir.md "Region
  * inference" design item 4).
  *
  * `sig_of(CheckCx*, HirId decl)` returns the elided `SirSig` of a callable
- * declaration, cached in `CheckCx.sigs`.  The declaration is looked up by its
- * M1 AST NodeId through the HIR units and member scopes; a failed lookup or
+ * declaration, cached in `CheckCx.sigs`. The declaration is looked up by its
+ * parser AST NodeId through the HIR units and member scopes; a failed lookup or
  * an elision failure is cached as a negative entry so one E010 is emitted
  * per declaration.
  *
@@ -13,7 +13,7 @@
  *   - every lifetime parameter of the signature (`nlife`, declared and
  *     elided alike), in signature order;
  *   - every region slot of every concrete type argument (`SirCallee.targs`),
- *     in argument and canonical slot order.  A type argument whose type has
+ *     in argument and canonical slot order. A type argument whose type has
  *     no slots expands `SG_TPARAM` to no slots; a referenced type parameter
  *     with no supplied type argument gets one fallback variable.
  * It then maps each parameter and result slot through `SG_STATIC`,
@@ -298,8 +298,8 @@ static void slots_emit(const SigSlots *sl, const CallInst *ci, RVar *out,
 
 /* A requirement operation lowered as a direct call carries the AST NodeId of
  * its operation declaration; source units keep requirement operations in the
- * M4 Req table (HirDef.as.req.ops is filled only for imported interfaces), so
- * that NodeId is not found by the unit-scope lookup `sig_of` performs.  Find
+ * generics Req table (HirDef.as.req.ops is filled only for imported interfaces), so
+ * that NodeId is not found by the unit-scope lookup `sig_of` performs. Find
  * the operation's HIR definition through the requirement table instead. */
 static const struct HirDef *req_op_def_of_decl(CheckCx *cx, HirId decl) {
     GenCtx *g = cx ? cx->gen : NULL;
@@ -384,7 +384,7 @@ bool sig_instantiate(CheckCx *cx, RegionCx *rcx, const SirCallee *cal,
     ci.targs = cal->targs;
     ci.ntargs = cal->ntargs;
 
-    /* Type-argument slot tables.  A referenced type parameter with no
+    /* Type-argument slot tables. A referenced type parameter with no
        supplied type argument gets one fallback slot variable. */
     ntarg = cal->ntargs;
     {

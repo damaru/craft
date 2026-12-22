@@ -7,7 +7,7 @@
 #include "sema/sema.h"
 #include "syntax/ast.h"
 
-/* M3b B44: enum underlying types and discriminants (Q200, Requirement 51). */
+/* enum underlying types and discriminants (Q200, Requirement 51). */
 
 static bool under_ok(const Type *t) {
     if (!t || t->kind != TY_PRIM)
@@ -55,12 +55,12 @@ static bool eval_value(CtCtx *cx, const HirExpr *e, uint64_t *bits,
     return true;
 }
 
-/* Fills tag/disc/has_disc for every variant.  Compile-time evaluation runs
+/* Fills tag/disc/has_disc for every variant. Compile-time evaluation runs
    against a throwaway diagnostic list so the caller alone reports E327.
    `vals`, when given, receives each discriminant's written sign and
    magnitude: the bit pattern in `disc` cannot tell a negative value from a
    large unsigned one, so the E328 fit test needs the sign carried
-   separately.  For an implicit variant (previous + 1) the sign follows the
+   separately. For an implicit variant (previous + 1) the sign follows the
    previous value, changing only when the increment reaches zero. */
 static void fill_discs(Tc *tc, HirDef *en, DiscVal *vals) {
     Sema *s = tc->sema;

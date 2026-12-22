@@ -1,17 +1,17 @@
-/* M6's contribution to M2's configuration hash: the C-compiler identity
- * text, plus the driver-owned `restrict` and per-unit `fp` keys.  The
- * hash itself is iface_config_hash (M2, one implementation); this file
+/* the lowering stage's contribution to the resolver's configuration hash: the C-compiler identity
+ * text, plus the driver-owned `restrict` and per-unit `fp` keys. The
+ * hash itself is iface_config_hash (sema, one implementation); this file
  * only provides deterministic `key=value` text for its extra inputs.
  *
- * The text is key-sorted.  target_cc_canon covers the `cc` value: the
+ * The text is key-sorted. target_cc_canon covers the `cc` value: the
  * compiler family, its version and the SHA-256 of its predefined-macro
- * set.  The compiler path is deliberately absent, so moving a toolchain
- * does not invalidate interfaces.  cc_canon_restrict and cc_canon_fp
- * render the remaining M6 keys; cc_canon_extra writes both in sorted
+ * set. The compiler path is deliberately absent, so moving a toolchain
+ * does not invalidate interfaces. cc_canon_restrict and cc_canon_fp
+ * render the remaining lower keys; cc_canon_extra writes both in sorted
  * order for a caller that builds one hash-input block.
  *
  * target_cc_canon's prototype is frozen in target.h; the two extra
- * renderers are not declared in a header yet (a14 may not edit headers),
+ * renderers are not declared in a header yet ( may not edit headers),
  * so consumers must declare them when they are wired into cmd_compile. */
 
 #include "base.h"

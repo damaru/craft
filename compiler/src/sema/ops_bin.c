@@ -6,12 +6,12 @@
 #include "sema/sugar.h"
 #include "syntax/ast.h"
 
-/* M3b B16: infix `+ - * / %`, `& | ^`, `<< >>`, comparisons and `&&`/`||`
-   (language.md §7.1, Requirement 20).  Both operands of one type: literals
-   adopt the other operand's type, but nothing else converts.  The result of
+/* infix `+ - * / %`, `& | ^`, `<< >>`, comparisons and `&&`/`||`
+   (language.md §7.1, Requirement 20). Both operands of one type: literals
+   adopt the other operand's type, but nothing else converts. The result of
    an arithmetic, bitwise or shift operator is its operand type; a comparison
-   and `&&`/`||` give `bool`.  Pointer arithmetic on `ptr(T)` keeps the pointer
-   type and is flagged for M5's unsafe check.  A literal zero divisor and
+   and `&&`/`||` give `bool`. Pointer arithmetic on `ptr(T)` keeps the pointer
+   type and is flagged for the borrow checker's unsafe check. A literal zero divisor and
    `MIN / -1` with literal operands are E300 at compile time. */
 
 static bool has_err(const Type *t) {
@@ -129,10 +129,10 @@ static bool is_logic(uint32_t op) {
     return op == BIN_LAND || op == BIN_LOR;
 }
 
-/* ISS-212: the kind of a still-untyped literal variable (1 int, 2 float), and
-   of a concrete numeric primitive.  A binary operator that requires one type
+/* the kind of a still-untyped literal variable (1 int, 2 float), and
+   of a concrete numeric primitive. A binary operator that requires one type
    for both operands cannot unify an integer literal with a float literal: no
-   type is both, and §4.8 has no implicit conversion between the two.  Do not
+   type is both, and §4.8 has no implicit conversion between the two. Do not
    let tc_unify report that as an E300 between '+' and two anonymous `?0`/`?1`
    variables; the literal is the thing whose type cannot be inferred, so that
    is the position E311 names (type-inference.md §6 rule 3's "annotate it"). */
@@ -159,7 +159,7 @@ static int num_prim_kind(const Type *t) {
 }
 
 /* Report the mixed-kind literal conflict at the literal operand, if this
-   binary has one.  Returns true when E311 was reported. */
+   binary has one. Returns true when E311 was reported. */
 static bool mixed_lit_operand(Tc *tc, HirExpr *e, const Type *l,
                               const Type *r) {
     int lk = lit_var_kind(l), rk = lit_var_kind(r);
@@ -212,7 +212,7 @@ static const Type *mismatched(Tc *tc, HirExpr *e, const Type *l, const Type *r) 
                           bin_name(e->op), ls, rs);
 }
 
-/* The one-type rule.  With an Infer, unification reports E300 and binds a
+/* The one-type rule. With an Infer, unification reports E300 and binds a
    literal variable to its partner; without one, compare shapes. */
 static bool same_type(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
     const Type *lt = ty_prune(l), *rt = ty_prune(r);
@@ -393,7 +393,7 @@ static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
         /* A free scheme variable of a private inferred function has no
            numeric type yet: the operator becomes the requirement call
            `Add.add(&a, &b)` (or Sub..Rem) so scheme.c infers `Add(T)` as a
-           `where` constraint (type-inference.md §5, ISS-675 #5).  A concrete
+           `where` constraint (type-inference.md §5 #5). A concrete
            operand that is not numeric is still E300. */
         const Type *pr = ty_prune(res);
 

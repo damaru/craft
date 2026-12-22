@@ -1,4 +1,4 @@
-/* M5c c20: liveness constraints into region values (spec/borrow-checker.md
+/* liveness constraints into region values (spec/borrow-checker.md
  * §10.5; compiler/docs/sir.md "Region inference" item 3).
  *
  * For every point P of the final numbering:
@@ -6,12 +6,12 @@
  *     of X (`RegionsCx.val[slot_var]`);
  *   - for every local X that is drop-live before P and not use-live, P is
  *     added only to the slot regions whose `TyView.drop_slots` mask bit is 1
- *     (SI-067: lifetime parameters of types with a `Drop` satisfaction,
+ *     (: lifetime parameters of types with a `Drop` satisfaction,
  *     recursively, with `may_dangle`; leaf borrows use no lifetime on drop).
  *
- * Slot variables follow the allocation layout of `regions_alloc` (c18):
+ * Slot variables follow the allocation layout of `regions_alloc`:
  * static maps to variable 0, a named lifetime slot to its universal
- * variable (1 + id), and an elided slot to `local_var0[local] + slot`.  The
+ * variable (1 + id), and an elided slot to `local_var0[local] + slot`. The
  * function only mutates `RegionCx.val` and never allocates region
  * variables. */
 

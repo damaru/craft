@@ -214,7 +214,7 @@ void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
                 }
             }
 
-            /* Extract closure parameter (result binder `r`) and body from ensures((r) => ...). */
+            /* Extract closure parameter (result binder `r`) and body from ensures((r) =>...). */
             cl = cn->a;
             if (cl && cl->kind == NK_CLOSURE) {
                 if (cl->list.n > 0 && cl->list.v[0])
@@ -224,7 +224,7 @@ void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
                 body_ast = cl;
             }
 
-            /* Build call expression f(p0, ..., pn-1). */
+            /* Build call expression f(p0,..., pn-1). */
             if (np > 0) {
                 arg_vars = (CId *)xmalloc(np * sizeof *arg_vars);
                 for (k = 0; k < np; k++)

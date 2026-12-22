@@ -31,27 +31,27 @@
 #define SC_OS_FKIND_SYMLINK 2
 #define SC_OS_FKIND_OTHER 3
 
-/* ---- errno mapping and path conversion (s10) ---- */
+/* ---- errno mapping and path conversion ---- */
 
 /* Map a POSIX errno value to a negative -SC_E_* status. */
 int sc_errmap(int err);
 
-/* Copy (p, n) into a NUL-terminated path.  On POSIX the bytes pass through
-   unchanged; an interior NUL is -SC_E_INVAL.  When n < stack_cap the copy
+/* Copy (p, n) into a NUL-terminated path. On POSIX the bytes pass through
+   unchanged; an interior NUL is -SC_E_INVAL. When n < stack_cap the copy
    lands in stack and *out == stack; otherwise *out is heap-allocated and the
-   caller frees it (after checking *out != stack).  Returns SC_OK,
+   caller frees it (after checking *out != stack). Returns SC_OK,
    -SC_E_INVAL or -SC_E_NOMEM. */
 #define SC_PATHZ_STACK 4096
 int sc_pathz(const uint8_t *p, size_t n, char *stack, size_t stack_cap,
              char **out);
 
-/* ---- startup arguments (s12) ---- */
+/* ---- startup arguments ---- */
 
 /* sc_os_init stores argc/argv verbatim; they live for the whole program. */
 extern int sc_os_int_argc;
 extern char **sc_os_int_argv;
 
-/* ---- environment snapshot (s12 envsnap.c, read by s13) ---- */
+/* ---- environment snapshot ( envsnap.c, read by) ---- */
 
 struct sc_env_entry {
     const uint8_t *name;
@@ -61,31 +61,31 @@ struct sc_env_entry {
 };
 
 /* Copy the process environment once into immutable binding-owned storage.
-   Called once by sc_os_init.  Entries without '=' are omitted; the storage
-   is never freed or modified.  Allocation failure is fatal to startup. */
+   Called once by sc_os_init. Entries without '=' are omitted; the storage
+   is never freed or modified. Allocation failure is fatal to startup. */
 void sc_env_snapshot_init(void);
 
 /* Return the snapshot array (NULL when empty) and store its entry count in
    *count when count is non-NULL. */
 const struct sc_env_entry *sc_env_snapshot(size_t *count);
 
-/* ---- wake object (s11 wake.c and wake_wait.c) ---- */
+/* ---- wake object ( wake.c and wake_wait.c) ---- */
 
-/* One wake object per task, kept in sc_task_slot().  It is either an eventfd
-   (wfd == -1) or a self-pipe (fd read end, wfd write end).  The object is
+/* One wake object per task, kept in sc_task_slot. It is either an eventfd
+   (wfd == -1) or a self-pipe (fd read end, wfd write end). The object is
    level-triggered and sticky: it is reset at the start of the next operation. */
 struct sc_wake {
     int fd;
     int wfd;
 };
 
-/* Get or create the calling task's wake object from the task slot.  Returns
+/* Get or create the calling task's wake object from the task slot. Returns
    NULL when no object can be created (for example descriptor exhaustion); the
    caller falls back to polling in SC_OS_POLL_INTERVAL_MS slices. */
 struct sc_wake *sc_wake_get(void);
 
 /* Cancel hook callback (void * argument is struct sc_wake *): make the wake
-   object readable.  Safe to call from a cancellation hook. */
+   object readable. Safe to call from a cancellation hook. */
 void sc_wake_signal(void *arg);
 
 /* Clear the sticky wake state before a new operation. */
@@ -95,20 +95,20 @@ void sc_wake_reset(struct sc_wake *w);
 void sc_wake_destroy(void *arg);
 
 /* Wait for readiness on one descriptor as a cancellation point (bindings.md
-   section 3.4).  With cancellable != 0 it checks sc_task_cancelled() at entry
+   section 3.4). With cancellable != 0 it checks sc_task_cancelled at entry
    without touching the OS, resets the wake object, registers sc_wake_signal
-   with sc_task_on_cancel, caps the timeout by sc_task_budget_ms(), polls fd
-   and the wake object, then unregisters the hook.  Returns SC_OK (with
-   *revents filled), -SC_E_TIMEDOUT, or -SC_E_CANCELLED.  When w is NULL it
-   polls in SC_OS_POLL_INTERVAL_MS slices, checking sc_task_cancelled()
+   with sc_task_on_cancel, caps the timeout by sc_task_budget_ms, polls fd
+   and the wake object, then unregisters the hook. Returns SC_OK (with
+   *revents filled), -SC_E_TIMEDOUT, or -SC_E_CANCELLED. When w is NULL it
+   polls in SC_OS_POLL_INTERVAL_MS slices, checking sc_task_cancelled
    between slices when cancellable != 0. */
 int sc_wake_wait(struct sc_wake *w, int fd, short events,
                  uint64_t timeout_ms, int has_timeout, int cancellable,
                  short *revents);
 
-/* General form of sc_wake_wait over n pollfd entries.  fds[i].events is the
-   input, fds[i].revents the output.  On SC_OK the index of the first ready
-   entry is stored in *ready when ready is non-NULL.  Timeout, budget and
+/* General form of sc_wake_wait over n pollfd entries. fds[i].events is the
+   input, fds[i].revents the output. On SC_OK the index of the first ready
+   entry is stored in *ready when ready is non-NULL. Timeout, budget and
    cancellation rules match sc_wake_wait. */
 int sc_wake_poll(struct sc_wake *w, struct pollfd *fds, size_t n,
                  uint64_t timeout_ms, int has_timeout, int cancellable,
@@ -116,9 +116,9 @@ int sc_wake_poll(struct sc_wake *w, struct pollfd *fds, size_t n,
 
 /* ---- opaque storage layouts: directories and children ---- */
 
-/* sc_dir_t (SC_DIR_SIZE bytes) holds directory iteration state (s22). */
+/* sc_dir_t (SC_DIR_SIZE bytes) holds directory iteration state. */
 struct sc_dir_impl {
-    void *dir; /* DIR * from opendir(), NULL when unused */
+    void *dir; /* DIR * from opendir, NULL when unused */
     int fd;    /* optional raw directory descriptor, -1 when none */
     int eof;
     int err;
@@ -126,7 +126,7 @@ struct sc_dir_impl {
 #define SC_DIR_IMPL(d) ((struct sc_dir_impl *)(void *)(d)->bytes)
 typedef char sc_dir_impl_fits[sizeof(struct sc_dir_impl) <= SC_DIR_SIZE ? 1 : -1];
 
-/* sc_child_t (SC_CHILD_SIZE bytes) holds a child process (s24, s25). */
+/* sc_child_t (SC_CHILD_SIZE bytes) holds a child process. */
 struct sc_child_impl {
     long pid; /* pid_t */
     int pidfd;
@@ -138,20 +138,20 @@ struct sc_child_impl {
 #define SC_CHILD_IMPL(c) ((struct sc_child_impl *)(void *)(c)->bytes)
 typedef char sc_child_impl_fits[sizeof(struct sc_child_impl) <= SC_CHILD_SIZE ? 1 : -1];
 
-/* ---- detached child reaping (s24 sc_proc_reap.c) ---- */
+/* ---- detached child reaping ( sc_proc_reap.c) ---- */
 
-/* Reap finished detached children with waitpid(pid, WNOHANG).  Called at the
+/* Reap finished detached children with waitpid(pid, WNOHANG). Called at the
    start of every sc_proc_* entry point and by sc_proc_spawn. */
 void sc_proc_reap(void);
 
 /* Record a pid in the binding-owned detached table (sc_proc_detach). */
 void sc_proc_track(long pid);
 
-/* ---- signal table (s17 sigtab.c, used by s17 and s18) ---- */
+/* ---- signal table ( sigtab.c, used by and) ---- */
 
 /* Signal bits follow std/os Signal variant order:
    0 Interrupt, 1 Terminate, 2 Hangup, 3 Quit, 4 User1, 5 User2, 6 Alarm,
-   7 WindowChange, 8 Pipe.  A set is a bitmask over these variant indices. */
+   7 WindowChange, 8 Pipe. A set is a bitmask over these variant indices. */
 #define SC_SIG_VARIANTS 9
 #define SC_SIG_MAX 32
 
@@ -159,16 +159,16 @@ void sc_proc_track(long pid);
    variant is out of range or unavailable on this target. */
 int sc_sig_num(int sig);
 
-/* Create a watch for a non-empty set of available variants.  Returns SC_OK
+/* Create a watch for a non-empty set of available variants. Returns SC_OK
    and stores the table id (>= 0) in *id; -SC_E_INVAL for an empty set or an
    out-of-range bit; -SC_E_UNSUPPORTED for an unavailable signal; -SC_E_EXISTS
    when any named signal is already watched; -SC_E_NOMEM when the table is
-   full.  Installs the library handler and remembers the previous
+   full. Installs the library handler and remembers the previous
    dispositions; on error nothing is installed. */
 int sc_sig_tab_add(unsigned set, int *id);
 
 /* Destroy a watch: restore the previous dispositions exactly once and clear
-   the slot.  Out-of-range or unused ids are ignored. */
+   the slot. Out-of-range or unused ids are ignored. */
 void sc_sig_tab_remove(int id);
 
 /* Nonzero when id names a live watch (range-checked and used). */
@@ -181,7 +181,7 @@ unsigned sc_sig_tab_pending(int id);
 int sc_sig_tab_take(int id);
 
 /* Self-pipe read descriptor used to wake a waiter when a watched signal is
-   delivered, or -1 when none exists.  Drain after waking. */
+   delivered, or -1 when none exists. Drain after waking. */
 int sc_sig_tab_wait_fd(void);
 void sc_sig_tab_drain(void);
 

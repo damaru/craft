@@ -20,7 +20,7 @@
 #include "sema/enum_under.h"
 #include "sema/typer.h"
 
-/* M6c1 constants: CtVal initialisers, statics, Q155/Q161. */
+/* lower constants: CtVal initialisers, statics, Q155/Q161. */
 
 #define CONST_INIT_MAX 16
 static ConstInitFn const_inits[CONST_INIT_MAX];
@@ -116,7 +116,7 @@ static const char *bytes_static(Cw *w, const uint8_t *p, size_t n, bool nul) {
             sb_puts(&b, ", ");
         sb_printf(&b, "0x%02x", (unsigned)c);
     }
-    /* The byte array precedes every declaration that references it.  The const
+    /* The byte array precedes every declaration that references it. The const
        initialiser is written into CW_DATA while the const declaration itself
        is open, so a helper emitted into CW_DATA would split that declaration;
        CW_HELPERS is written before CW_DATA and keeps the helper intact. */
@@ -232,7 +232,7 @@ bool const_type_interior(Cw *w, const Type *t) {
 }
 
 /* Emit the extern declaration a cross-unit reference to a public top-level
-   const/var needs.  Definitions live once in the declaring unit (with
+   const/var needs. Definitions live once in the declaring unit (with
    external linkage for pub items); references in other units spell the
    storage qualifier the same way const_static_decl does. */
 void emit_global_ref(Emit *e, const HirDef *d) {
@@ -727,7 +727,7 @@ const char *const_cval_init(Cw *w, const CtVal *v, const Type *ty) {
 }
 
 /* Fallback static C99 initialiser from HIR for non-scalar-CtVal constants
-   (e.g. function-pointer tables `const TBL: [2](() -> i32) = [f1, f2]`,
+   (e.g. function-pointer tables `const TBL: [2]( -> i32) = [f1, f2]`,
    pointer arrays `[null, null]`, or address-of statics). */
 static const char *hir_static_init(Emit *e, const HirExpr *ex, const Type *ty, int depth) {
     Cw *w;

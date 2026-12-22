@@ -1,10 +1,10 @@
 #ifndef SC_DRIVER_UNIT_PIPE_H
 #define SC_DRIVER_UNIT_PIPE_H
 
-/* M6's unit pipeline: steps 5 to 8 of spec/language.md §2.2 after the
+/* the lowering stage's unit pipeline: steps 5 to 8 of spec/language.md §2.2 after the
  * resolve, ct and typeck stages: borrow check and unsafe check, the
  * registered UP_AFTER_CHECKS hooks, lowering into memory, the registered
- * UP_AFTER_LOWER hooks, then the C write.  Later milestones register their
+ * UP_AFTER_LOWER hooks, then the C write. other stages register their
  * steps through unit_pipe_hook; they never edit unit_pipe.c. */
 
 #include "base.h"
@@ -22,7 +22,7 @@ typedef enum { UP_AFTER_CHECKS, UP_AFTER_LOWER } UnitPipePoint;
 typedef int (*UnitPipeFn)(Session *s, const SirUnit *u, const LowerOut *lo);
 
 /* The in-memory result of one unit: the C paths written and the lowered
-   writers, summary and external-name list.  The caller owns the struct; the
+   writers, summary and external-name list. The caller owns the struct; the
    strings live in the session arena. */
 typedef struct UnitOut {
     char *c_path;
@@ -44,7 +44,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
                      const char *unit_rel, bool write_iface, UnitOut *out);
 
 /* Run the check and lowering stages on an already loaded unit and write the
-   C outputs when an output directory or --emit-c asked for them.  Used by
+   C outputs when an output directory or --emit-c asked for them. Used by
    both `craft compile` (which keeps its Sema for the interface and dumps)
    and unit_compile (the per-unit build entry). */
 int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out);

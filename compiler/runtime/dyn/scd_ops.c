@@ -312,10 +312,10 @@ static sc_dyn dyn_deep_copy_rec(sc_dyn d, unsigned depth) {
     return d;
 }
 
-/* Craft HostVtable on the Craft side:
+/* the language HostVtable on the side:
  *   { Dyn (*invoke)(ptr void, str, []Dyn); void (*finalize)(ptr void); }
  * str and []Dyn are two-word structs by value; the layouts below match the
- * generated Craft C ABI (sc_str and slice<Dyn>). */
+ * generated the language C ABI (sc_str and slice<Dyn>). */
 typedef struct sc_dyn_host_str {
     const uint8_t *ptr;
     size_t len;

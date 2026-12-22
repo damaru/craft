@@ -155,7 +155,7 @@ void sc_rwlock_destroy(sc_rwlock_t *l) {
     }
 }
 
-/* Condvar bound to its first mutex (M8 Req 21). */
+/* Condvar bound to its first mutex (link Req 21). */
 void sc_p_cond_ensure(sc_p_cond *pc, sc_mutex_t *m) {
     if (!__atomic_load_n(&pc->inited, __ATOMIC_ACQUIRE)) {
         pthread_mutex_lock(&sc_p_init_mu);

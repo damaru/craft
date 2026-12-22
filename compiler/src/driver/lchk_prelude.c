@@ -1,8 +1,8 @@
 /* Program check 4 (spec/modules-and-tooling.md section 5, spec/rules.md
    B.9): every unit of the program was compiled against the same
-   prelude/laws.craft hash.  The hash is recorded in the unit's interface: M7's
+   prelude/laws.craft hash. The hash is recorded in the unit's interface: the proof stage's
    @laws record carries the unit's prelude hash, and a future writer may also
-   place it in @config as a configuration key.  This check compares the
+   place it in @config as a configuration key. This check compares the
    recorded values across the units and reports E406 naming both units when
    they disagree. */
 
@@ -133,8 +133,8 @@ static bool record_names_prelude(const char *h) {
                  strcmp(h, "laws-sha256") == 0 || strcmp(h, "laws_sha256") == 0);
 }
 
-/* Walk a section form for a record naming the prelude hash.  Both
-   `(prelude "HEX" ...)` (with optional `(sha256 "HEX")` nesting) and
+/* Walk a section form for a record naming the prelude hash. Both
+   `(prelude "HEX"...)` (with optional `(sha256 "HEX")` nesting) and
    `(kv "prelude" "HEX")` configuration records are accepted. */
 static bool walk_hash(const SexpNode *n, char out[65]) {
     const SexpNode *k;

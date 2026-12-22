@@ -1,10 +1,10 @@
-/* M5e e18: borrow of a temporary past its scope
+/* borrowck e18: borrow of a temporary past its scope
  * (spec/language.md §7.5, Q140; spec/borrow-checker.md §10.5; compiler/docs/
  * sir.md "Ownership dataflow" temporaries; plan Design item 4).
  *
- * A temporary owner is an `LF_TEMP` local.  Its storage ends at the
+ * A temporary owner is an `LF_TEMP` local. Its storage ends at the
  * `ST_STORAGE_DEAD` of the temporary's scope (the enclosing statement, a
- * condition, or a match/for statement).  A loan borrowing such a temporary
+ * condition, or a match/for statement). A loan borrowing such a temporary
  * that is still in scope at that `StorageDead` escapes the temporary's
  * lifetime: E010, with a note suggesting a binding for the owner (Q140:
  * there is no `let` extension).

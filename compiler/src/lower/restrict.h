@@ -1,7 +1,7 @@
 #ifndef SC_LOWER_RESTRICT_H
 #define SC_LOWER_RESTRICT_H
 
-/* M6c1 Q201 parameter qualifiers and freeze analysis. */
+/* lower Q201 parameter qualifiers and freeze analysis. */
 
 #include "base.h"
 #include "sema/types.h"

@@ -44,7 +44,7 @@ uint64_t sc_c11_now_ns(void) {
 static void scope_cancel_impl(sc_c11_scope_t *sc);
 static void tcb_cancel_impl(sc_c11_task_t *t);
 
-/* Cancel one task and every scope opened inside it.  The caller holds
+/* Cancel one task and every scope opened inside it. The caller holds
    g_cancel_mu. */
 static void tcb_cancel_impl(sc_c11_task_t *t) {
     void (*hook)(void *) = NULL;

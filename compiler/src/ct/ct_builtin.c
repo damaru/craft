@@ -19,9 +19,9 @@ static int bi_error(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 1;
 }
 
-/* Q153: file(), line(), meta.column() denote the outermost call in run-time
+/* Q153: file, line, meta.column denote the outermost call in run-time
  * code of the expansion that produced them, or their own position when no
- * expansion produced them.  Inside a `comptime fn` body the frame records the
+ * expansion produced them. Inside a `comptime fn` body the frame records the
  * macro call node (its origin chain reaches the user's call); a call in
  * expanded run-time code carries its own origin on the AST node. */
 Pos ct_call_site_pos(CtCtx *cx, const CtCall *call) {

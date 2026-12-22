@@ -75,7 +75,7 @@ static bool elab_local_needs_drop(const SirBody *b, SirLocal local) {
     return (d->flags & (LF_OWNER | LF_NEEDS_DROP)) != 0;
 }
 
-/* A drop statement is real only when its root local is Owned here (I1).  A
+/* A drop statement is real only when its root local is Owned here (I1). A
  * global-rooted overwrite drop (a `var` global assignment) is kept: globals
  * are never tracked in the local lattice. */
 static bool elab_drop_keep(const SirBody *b, const SirStmt *s, SirLocal root,

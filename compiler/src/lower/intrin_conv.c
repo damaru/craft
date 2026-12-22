@@ -1,4 +1,4 @@
-/* M6c2 i19: conversion intrinsic emitters. */
+/* lower i19: conversion intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

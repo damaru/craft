@@ -35,7 +35,7 @@ bool cty_order_ensure(Cw *w, const Type *t);
 bool cty_order_roots(Cw *w, const Type *const *roots, size_t n);
 
 /* Trait objects (generics.md §5): one C object typedef per (requirement,
-   access mode) and one vtable struct typedef per requirement.  The vtable
+   access mode) and one vtable struct typedef per requirement. The vtable
    struct is forward-declared before the object typedefs, and defined by
    lower/vtable.c once the requirement's operations are known. */
 const char *cty_dyn_name(Cw *w, const Type *t);

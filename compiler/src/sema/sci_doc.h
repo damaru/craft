@@ -1,16 +1,16 @@
 #ifndef SC_SEMA_SCI_DOC_H
 #define SC_SEMA_SCI_DOC_H
 
-/* Layout of a parsed `.crafti` interface (M2c c05).
+/* Layout of a parsed `.crafti` interface.
  *
  * `interface.h` keeps `Sci` opaque; this header is the internal contract
  * shared by the reader (`sci_read.c`), the staleness rules (`stale.c`) and,
- * later, `exports.c`.  All pointers live in the owning `Sema` arena and in
+ * later, `exports.c`. All pointers live in the owning `Sema` arena and in
  * the interface document's own arena, which the reader makes part of it.
  *
  * A section the linked milestones do not know is not interpreted: its exact
  * bytes stay in `Sci.doc` (`sexp_section_at`/`raw`), so a writer can emit it
- * unchanged (Requirement 13).  Known non-M2 sections are dispatched through
+ * unchanged (Requirement 13). Known non-sema sections are dispatched through
  * the registry below. */
 
 #include "base.h"
@@ -19,8 +19,8 @@
 #include "sci_sections.h"
 #include "sexp.h"
 
-/* The interface format version this compiler understands.  A `(sci N)` line
-   with any other N makes the interface stale (Q189, R2-4). */
+/* The interface format version this compiler understands. A `(sci N)` line
+   with any other N makes the interface stale (Q189). */
 #define SC_SCI_VERSION ((uint32_t)SCI_VERSION)
 
 /* Why `sci_stale` found an interface stale (Requirement 12), in test order.
@@ -44,7 +44,7 @@ struct Sci {
     bool version_known;
     uint32_t version;
     const char *unit_rel;           /* the unit's display path */
-    bool provided;                  /* a compiler-provided unit (R2-3) */
+    bool provided;                  /* a compiler-provided unit */
     char source_hash[65];           /* recorded hash of the unit's source */
     char config_hash[65];           /* recorded configuration hash */
     CfgKV *cfgkv; uint32_t ncfgkv;  /* recorded extra configuration keys */
@@ -53,7 +53,7 @@ struct Sci {
     CincRec *cincs; uint32_t ncincs;
 };
 
-/* A registered additional section (decision R4-3).  `name` is stored without
+/* A registered additional section (decision). `name` is stored without
    the leading `@`; the registry accepts either spelling on registration. */
 typedef struct IfaceKind {
     const char *name;
@@ -61,10 +61,10 @@ typedef struct IfaceKind {
     IfaceReadFn read;
 } IfaceKind;
 
-/* Whole-document rewrite (M2c item 3b): regenerate the sections this
+/* Whole-document rewrite (sema item 3b): regenerate the sections this
    compiler owns for `u`, then copy every other section of `prev` verbatim
    from its recorded raw text, so a rewrite never drops what a later
-   milestone wrote.  `prev` may be NULL (plain write). */
+   milestone wrote. `prev` may be NULL (plain write). */
 int               sci_write_doc(Sema *, const HirUnit *, const Sci *prev, FILE *);
 
 size_t            iface_kind_count(void);

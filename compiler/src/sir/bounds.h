@@ -27,7 +27,7 @@ typedef struct SirBoundsPlan {
     uint32_t elided;         /* checked index projections proven in bounds */
 } SirBoundsPlan;
 
-/* Analyze B for simple unsigned induction loops.  When MARK is true, the
+/* Analyze B for simple unsigned induction loops. When MARK is true, the
    proven PJ_INDEX projections are marked PJF_UNCHECKED in B; the returned
    plan is allocated from A. */
 SirBoundsPlan *sir_bounds_analyze(SirBody *b, Arena *a, bool mark);

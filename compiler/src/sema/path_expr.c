@@ -2,10 +2,10 @@
 
 #include "base/codes.h"
 
-/* M3b B30: paths as values.  A local or parameter yields its declared type;
+/* paths as values. A local or parameter yields its declared type;
    an item is typed through its own item checker (a constant or global through
    tc_item_const/tc_item_var, a function through its signature); a variant
-   name is a unit-variant construction.  A type, module or other non-value
+   name is a unit-variant construction. A type, module or other non-value
    declaration used as a value is E308. */
 
 static bool has_err(const Type *t) {
@@ -57,12 +57,12 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
     case DK_CPARAM:
         /* A `const` parameter names a compile-time value: `ty_elab` reads it
            for an array length (`[n]i32`) or a type argument, and where it is
-           written as a value it takes the declared type (ISS-675 #4).
+           written as a value it takes the declared type (#4).
            Q205: an integer const parameter used as a run-time value is an
            untyped integer constant: it takes an integer context type when one
            is expected (so `axis < R`, `x + R` and `return R` keep the context's
            width) and otherwise the index width `usize` that array lengths and
-           const arguments already use.  `bool` and `char` parameters keep
+           const arguments already use. `bool` and `char` parameters keep
            their declared type. */
         if (d->as.local.ty) {
             const Type *decl = ty_elab(tc, d->as.local.ty, TYOF_LOCAL);
@@ -89,10 +89,10 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
         (void)tc_item_var(tc, d);
         /* §6.4: reading, writing or borrowing a top-level `var` global is an
            `unsafe` operation (§12.3); outside an `unsafe` block it is E401
-           (§12.4).  This is the one site every route takes: a plain read is
+           (§12.4). This is the one site every route takes: a plain read is
            check_path itself, an assignment target is typed by check_assign
            through check_expr before place_ok runs, and `&G`/`^G` is typed by
-           check_borrow through check_expr as well.  A `DK_VAR` is an item; a
+           check_borrow through check_expr as well. A `DK_VAR` is an item; a
            mutable local is DK_LOCAL and a `var` parameter is DK_PARAM, so no
            test for the global's storage is needed here. */
         /* `typeof(e)`/`meta.type_of(e)` type their operand without evaluating

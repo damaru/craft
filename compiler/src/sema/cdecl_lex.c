@@ -1,15 +1,15 @@
-/* The C lexer behind `cinclude` (cdecl.h, M2f f02).
+/* The C lexer behind `cinclude` (cdecl.h, sema f02).
 
    The input is the preprocessed declaration text of cinc_pp.c: comments are
    gone, macros are expanded, and the positions come from `# 12 "file.h"` line
-   markers.  Nothing here can fail; a byte the lexer does not know becomes a
+   markers. Nothing here can fail; a byte the lexer does not know becomes a
    CTK_BAD token and the parser records it as skipped (cdecl_parse_skip.c).
 
   Deliberately not here: trigraphs (a C99 implementation must translate them
   before tokenising, and the compiler we ask for the text has already done
   it) and universal character names beyond passing `\u` through as its
-  bytes.  Neither can change the shape of a declaration this reader has to
-  understand.  The C99 digraph spellings (6.4.6p2) are the preprocessor's
+  bytes. Neither can change the shape of a declaration this reader has to
+  understand. The C99 digraph spellings (6.4.6p2) are the preprocessor's
   output and are kept by `cc -E`, so they are translated here to the
   punctuators they stand for. */
 
@@ -76,7 +76,7 @@ static void advance(CLexer *l) {
 
 /* ---- line markers ---- */
 
-/* `#` [ws] digits [ws] string [flags] atract the start of a line.  Returns true
+/* `#` [ws] digits [ws] string [flags] atract the start of a line. Returns true
    when the line was a marker, and sets file/line for the following line. */
 static bool line_marker(CLexer *l) {
     size_t j = l->i;
@@ -113,18 +113,18 @@ static bool line_marker(CLexer *l) {
         l->file = name;
     l->line = (uint32_t)num;
     l->col = 1;
-    /* The marker applies to the next line, whose newline advance() counts. */
+    /* The marker applies to the next line, whose newline advance counts. */
     if (l->i < l->len)
         advance(l);
     l->line = (uint32_t)num;
     return true;
 }
 
-/* `#` [ws] `pragma` ... to the end of the line.  gcc keeps pragmas in its
+/* `#` [ws] `pragma`... to the end of the line. gcc keeps pragmas in its
    preprocessed output (`#pragma GCC diagnostic push` in <stdint.h>), and a
    pragma is a preprocessing directive, not a declaration: dropping the line
    like a line marker keeps the parser from reading its words as a broken
-   declaration.  Returns false, leaving the cursor untouched, when the line
+   declaration. Returns false, leaving the cursor untouched, when the line
    is not a pragma. */
 static bool pragma_line(CLexer *l) {
     size_t j = l->i + 1;
@@ -238,7 +238,7 @@ static void number(CLexer *l) {
     }
 }
 
-/* A string or character literal; `q` is the quote.  Decodes the escapes into
+/* A string or character literal; `q` is the quote. Decodes the escapes into
    arena memory so a string macro is a byte string, not source text. */
 static void quoted(CLexer *l, int q) {
     size_t b = l->i;
@@ -338,7 +338,7 @@ static const char *const puncts[] = {
     NULL
 };
 
-/* C99 6.4.6p2: the alternative punctuator spellings.  `cc -E` keeps them, so
+/* C99 6.4.6p2: the alternative punctuator spellings. `cc -E` keeps them, so
    a header written with them reaches this lexer as-is; each is one token with
    the primary spelling, which is what the parser matches. */
 static const struct { const char *from, *to; } digraphs[] = {

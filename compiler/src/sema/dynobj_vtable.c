@@ -4,29 +4,29 @@
 #include "sema/dynobj.h"
 #include "sema/traits.h"
 
-/* M4c C05: the vtable of one (requirement, payload type) pair
+/* generics C05: the vtable of one (requirement, payload type) pair
    (generics.md §5, Q135, Q154; Requirement 24).
 
    The vtable is the constant table a trait object of `R` built over a payload
    of type T carries: one entry per operation of R, in operation order, with
    the bound function the satisfaction `R(T)` names (Sat.binds) and the
-   operation's receiver mode.  It carries no type identity (Q154): the payload
+   operation's receiver mode. It carries no type identity (Q154): the payload
    appears only in the resolved `Sat`, and `has_drop` records whether the
    payload has a `Drop` satisfaction, which is the extra `drop` entry of a
    `dyn_own(R)` object (spec §5).
 
-   MC-4 (SI-049): a requirement answered by the compiler (`RES_BUILTIN`, the
+   MC-4: a requirement answered by the compiler (`RES_BUILTIN`, the
    operation-free markers Copy/Zeroable/Integer/Plain/Send/Sync) or assumed
    in the body's environment (`RES_ASSUMED`, an abstract payload) has no
-   satisfaction record, but §5 does not exclude it from a trait object.  It
+   satisfaction record, but §5 does not exclude it from a trait object. It
    yields a vtable with no `Sat` and no bound functions; an assumed
    requirement over an abstract payload keeps one entry per operation with
-   `fn == NULL`, which M6 instantiates from the concrete satisfaction.  NULL
+   `fn == NULL`, which lower instantiates from the concrete satisfaction. NULL
    when R(T) has no satisfaction at all. */
 
 /* An assumed requirement has no satisfaction record in the table: the
    honest case is an abstract payload (a type parameter of the body's
-   environment), whose concrete vtable M6 builds at instantiation. */
+   environment), whose concrete vtable lower builds at instantiation. */
 static bool payload_is_param(const Type *payload) {
     return ty_prune(payload) && ty_prune(payload)->kind == TY_PARAM;
 }
@@ -65,7 +65,7 @@ Vtable *dyn_vtable(GenCtx *g, const Env *e, ReqId r, const Type *payload) {
     } else if (res.kind == RES_ASSUMED &&
                (req->nops == 0 || payload_is_param(payload))) {
         /* an assumed requirement in the environment: an abstract payload,
-           bound functions resolved per instantiation by M6 */
+           bound functions resolved per instantiation by lower */
     } else {
         return NULL;
     }

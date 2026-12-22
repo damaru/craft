@@ -7,7 +7,7 @@
 #include "sema/iface_inline.h"
 #include "sema/gen_hir.h"
 
-/* M6c1 type substitution, const argument keys and imported generic bodies. */
+/* lower type substitution, const argument keys and imported generic bodies. */
 
 const Type *mono_subst_ty(const Mono *m, const Type *t) {
     TyCtx *tc;
@@ -37,7 +37,7 @@ const Type *mono_ty(const Mono *m, const Type *t) {
 }
 
 /* Attach and typecheck an imported/canonical generic body before the
-   definition is used for instance naming or SIR body building.  An imported
+   definition is used for instance naming or SIR body building. An imported
    method's receiver type (self_ty) is populated only by this check; naming
    an instance before it would omit the receiver component from the C symbol
    while later body emission includes it. */
@@ -61,7 +61,7 @@ void mono_prepare_def(Mono *m, const HirDef *def) {
     if (!body || !m->chk || !m->chk->s)
         return;
     /* An imported unit's generic body is checked in its own unit, not in the
-       Sema lowering this unit; its HIR arrives fresh and untyped.  Type it on
+       Sema lowering this unit; its HIR arrives fresh and untyped. Type it on
        first instantiation so naming and sir_build_body see the checked tree. */
     if (def->state != DS_BODY_DONE && def->state != DS_BODY_RESOLVING &&
         def->state != DS_VALUE_DONE && def->state != DS_ERROR) {

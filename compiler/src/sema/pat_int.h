@@ -6,7 +6,7 @@
 #include "sema/tc.h"
 #include "sema/types.h"
 
-/* Internal interface of the pattern engine (pat_ctor.c, pat_matrix.c).  The
+/* Internal interface of the pattern engine (pat_ctor.c, pat_matrix.c). The
    public entry point is pat_analyze in pat.h; pat_ctor.c owns constructor
    splitting, pat_matrix.c owns usefulness, exhaustiveness and witnesses. */
 
@@ -32,7 +32,7 @@ typedef struct PatCtorSet {
     bool covers;                  /* the constructors exhaust the type */
 } PatCtorSet;
 
-/* Constructor splitting (pat_ctor.c).  `heads` are the first-column patterns
+/* Constructor splitting (pat_ctor.c). `heads` are the first-column patterns
    of the matrix; or-patterns must already be expanded by the caller. */
 PatCtorSet pat_ctor_split(TyCtx *tc, const Type *scrut,
                           const DPat *const *heads, uint32_t nheads);
@@ -41,7 +41,7 @@ bool pat_ctor_specialize(Arena *a, const DPat *row, const PatCtor *c,
                          DPat ***sub, uint32_t *nsub);
 bool pat_ctor_is_default(const DPat *p);
 
-/* A missing pattern (a witness).  Ranges keep the biased interval used by
+/* A missing pattern (a witness). Ranges keep the biased interval used by
    DPat; `ty` is the scrutinee type of the constructor or range. */
 typedef struct PatWitness PatWitness;
 struct PatWitness {
@@ -65,7 +65,7 @@ bool pat_matrix_exhaustive(TyCtx *tc, const DArm *arms, uint32_t narms,
    (used for unreachable-arm reports). */
 bool pat_matrix_arm_useful(TyCtx *tc, const DArm *arms, uint32_t narms,
                            const Type *scrut, uint32_t idx);
-/* Witnesses for missing values; bounded to PAT_WITNESS_MAX entries.  The list
+/* Witnesses for missing values; bounded to PAT_WITNESS_MAX entries. The list
    and the trees are arena allocated. */
 enum { PAT_WITNESS_MAX = 16 };
 uint32_t pat_matrix_witness(TyCtx *tc, const DArm *arms, uint32_t narms,
@@ -76,10 +76,10 @@ uint32_t pat_matrix_missing(TyCtx *tc, const DArm *arms, uint32_t narms,
                             const Type *scrut, const char ***out);
 const char *pat_witness_str(TyCtx *tc, const PatWitness *w);
 
-/* ---- M3c pattern checking (C02-C08) ----
+/* ---- typeck pattern checking (C02-C08) ----
    pat_check peels the binding mode from the scrutinee type (Q124) and calls
    the per-kind checker; every checker sets p->ty and appends its binders to
-   cx->binds in source order.  The binder list is caller owned. */
+   cx->binds in source order. The binder list is caller owned. */
 
 /* How a binder takes its value: directly, or through the ref/mut scrutinee
    the pattern is matched against (control-flow.md §2, Q124). */

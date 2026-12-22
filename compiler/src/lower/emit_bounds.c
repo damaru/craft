@@ -1,7 +1,7 @@
 /* Emitters for the bounds-check guards produced by sir_bounds_analyze.
 
    Guards run once in the loop preheader, after the loop's setup statements
-   and before the goto to the header.  Each guard tests the unsigned bound
+   and before the goto to the header. Each guard tests the unsigned bound
    against the slice length (or the base+extent against it) with the base
    comparison first so the subtraction cannot wrap, traps at the loop
    condition's source position when the check fails, and marks the trap path

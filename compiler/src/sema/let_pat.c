@@ -5,10 +5,10 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* M3c C08: destructuring const/var.  Reached from check_let when the declared
-   binder is not a simple name.  The initializer is typed like the simple path
+/* typeck C08: destructuring const/var. Reached from check_let when the declared
+   binder is not a simple name. The initializer is typed like the simple path
    (annotation drives an expected type, otherwise it infers), then pat_check
-   checks the pattern against that type and collects its binders.  A refutable
+   checks the pattern against that type and collects its binders. A refutable
    pattern has no else form here, so it is E300; every binder is still bound so
    later statements do not cascade into unknown-name errors. */
 
@@ -29,7 +29,7 @@ static bool mutable_stmt(const HirStmt *st) {
     return st->ast && st->ast->kind == NK_LET && st->ast->aux == LET_VAR;
 }
 
-/* Types the initializer or, without one, the annotated binder type.  Mirrors
+/* Types the initializer or, without one, the annotated binder type. Mirrors
    check_let's simple-binder path so the initializer's use mode and coerced
    type are recorded the same way. */
 static const Type *init_ty(Tc *tc, HirStmt *st) {

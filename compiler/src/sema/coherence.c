@@ -2,17 +2,17 @@
 
 #include "sema/reqs.h"
 
-/* M4a A17: coherence (rules.md H.2, language Q95/Q97/Q139, Requirement 8).
+/* generics A17: coherence (rules.md H.2, language Q95/Q97/Q139, Requirement 8).
 
    Two satisfactions of one requirement *overlap* when their argument tuples
    unify after the parameters of each are renamed apart; `where` clauses are
    ignored and so is every lifetime (a lifetime never distinguishes two
-   satisfactions).  Renaming apart is free because a parameter is keyed by
-   `(decl, index)` (Key decision 2): the two satisfactions have different
+   satisfactions). Renaming apart is free because a parameter is keyed by
+   `(decl, index)`: the two satisfactions have different
    owners, so `unif_args` treats both sets as variables and nothing can be
-   captured.  For a determining requirement (`Iterator`, `IntoIter`, `Deref`,
+   captured. For a determining requirement (`Iterator`, `IntoIter`, `Deref`,
    `DerefMut`, `AsSlice`, `AsSliceMut`, or any user requirement with `out`
-   parameters, ISS-681) only the input arguments - the leading `req_nin()`
+   parameters) only the input arguments - the leading `req_nin`
    parameters - are compared, whatever the `out` arguments are: two
    satisfactions whose input tuples unify overlap even when their `out` types
    differ.
@@ -23,7 +23,7 @@
    A value argument can make the answer *possible* rather than certain: a
    CONST_NEUTRAL term has no known normal form, so `R([n+1]i32)` and
    `R([3]i32)` are not equal (the strict unifier is right) but they overlap
-   when `n = 2`.  H.2 wants that possible overlap reported rather than assumed
+   when `n = 2`. H.2 wants that possible overlap reported rather than assumed
    away, so `sat_overlap_ex` has three answers and `coh_add`/`coh_check_all`
    report the possible one as E506 with "may overlap" (G.5.2/G.5.3).
 
@@ -32,7 +32,7 @@
    satisfactions already in the table - the bucket of the new satisfaction's
    first argument plus the headless bucket, or, when the new first argument has
    no head at all, every bucket of the requirement in insertion order, which is
-   the order M4b loads interfaces (imports before the unit's own). */
+   the order generics loads interfaces (imports before the unit's own). */
 
 /* Which PreludeReq pair is "the range-index view satisfied twice" (Q139). */
 static bool is_view_pair(PreludeReq a, PreludeReq b) {
@@ -40,7 +40,7 @@ static bool is_view_pair(PreludeReq a, PreludeReq b) {
 }
 
 /* Is this satisfaction's first argument in the WILD bucket (no head even after
-   stripping wrappers)?  Then coherence must look at every bucket. */
+   stripping wrappers)? Then coherence must look at every bucket. */
 static bool first_is_wild(GenCtx *g, const Sat *s) {
     const Type *t = s->nargs ? s->args[0] : NULL;
     uint32_t flags = 0;
@@ -84,9 +84,9 @@ static const Type **unified(GenCtx *g, Unifier *u, const Sat *a, uint32_t n) {
     return out;
 }
 
-/* Compare the leading `n` positions.  True when the two can overlap; `possible`
+/* Compare the leading `n` positions. True when the two can overlap; `possible`
    records that the overlap rests on a CONST_NEUTRAL term rather than on
-   equality (H.2, G.5.2/G.5.3).  The strict unifier stays the answer for
+   equality (H.2, G.5.2/G.5.3). The strict unifier stays the answer for
    equality: a neutral term and a closed one are not equal, but they may be for
    some normal form of the neutral term, so the same walk is repeated in its
    soft mode. */
@@ -198,7 +198,7 @@ uint32_t coh_add(GenCtx *g, const Sat *s) {
         return 0;
     req = req_get(g, s->req);
     if (!req) {
-        /* An unregistered requirement cannot be placed or made coherent; M4b
+        /* An unregistered requirement cannot be placed or made coherent; generics
            reports it when the unit is collected. */
         sattab_add(g, s);
         return 0;
@@ -210,7 +210,7 @@ uint32_t coh_add(GenCtx *g, const Sat *s) {
     k = req_prelude_of(g, s->req);
     /* Copy, Zeroable, Integer and a plain enum's PartialEq/Eq are the
        compiler's own answers; a user satisfaction would overlap them
-       (Requirement 10, decision R3-2). */
+       (Requirement 10, decision). */
     if (k != PR__COUNT && req_builtin_domain(g, k, s->nargs ? s->args[0] : NULL))
         return diag_provided(g, s,
                              "the compiler provides this answer for every type it "

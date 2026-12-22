@@ -1,4 +1,4 @@
-/* M6c2 i13: trap, unreachable and sizeof/alignof intrinsic emitters. */
+/* lower i13: trap, unreachable and sizeof/alignof intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

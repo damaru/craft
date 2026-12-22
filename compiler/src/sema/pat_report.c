@@ -9,7 +9,7 @@
 /* The report layer over the A12 pattern engine.
  *
  * pat_matrix.c decides usefulness, exhaustiveness and witnesses over a
- * pattern matrix.  This file supplies the policy around it:
+ * pattern matrix. This file supplies the policy around it:
  *
  *   - coverage is taken over unguarded arms only (the engine drops guarded
  *     rows); a default keyword arm and a top-level wildcard are one
@@ -18,7 +18,7 @@
  *     candidate arm;
  *   - a default/`_` arm that cannot match anything left by the earlier
  *     unguarded arms is E303 (default_redundant);
- *   - every other unreachable arm is recorded in `unreachable` for the M5
+ *   - every other unreachable arm is recorded in `unreachable` for the borrowck
  *     unreachable_code lint;
  *   - a foreign enum declared `pragma(non_exhaustive)` needs a catch-all
  *     even when all of its current variants are listed (E322).
@@ -43,7 +43,7 @@ static const Type *scrut_peel(const Type *t) {
 }
 
 /* A pattern that matches every value of the scrutinee, including a wildcard
-   hidden in an or-pattern.  Only such arms carry the E303 warning. */
+   hidden in an or-pattern. Only such arms carry the E303 warning. */
 static bool catch_all(const DPat *p) {
     if (!p || p->k == DP_WILD)
         return true;
@@ -78,7 +78,7 @@ static bool foreign_nonexh(TyCtx *tc, const Type *scrut, const void *cur_unit) {
 /* ---- O(N log N) fast path for flat integer/char matches ----
  *
  * Maranget's matrix checks each arm against a fresh matrix of all earlier
- * arms, allocating O(N^2) interval cuts in the permanent type arena.  On a
+ * arms, allocating O(N^2) interval cuts in the permanent type arena. On a
  * flat literal/range switch of 100k arms that blows up to gigabytes of RSS.
  * For flat integer/char matches (wildcards, ranges, and flat or-patterns),
  * maintain the covered biased intervals in a temporary AVL tree and sweep

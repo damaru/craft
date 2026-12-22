@@ -9,17 +9,17 @@
 #include "sema/types.h"
 #include "syntax/ast.h"
 
-/* ISS-211(1): emit_expr.c's braced constant spelling of a `str` literal, used
+/* emit_expr.c's braced constant spelling of a `str` literal, used
    at a field position of a brace initialiser so a `str` inside an aggregate
    is a constant expression instead of a `sc_str_from_c` call (declared here
    as the other cross-file emitter helpers are, leaving emit.h unchanged). */
 const char *emit_str_const_init(EmitCx *cx, const HirExpr *e);
 
 /* n1b: struct and union literals and struct-field access in expression
-   position.  This is the only renderer for a struct literal (LE-C2: the
+   position. This is the only renderer for a struct literal (LE-C2: the
    separate text builder in emit_type.c that put_expr used to be is gone), so
    a field value is rendered by the same expression dispatcher as any other
-   value.  Atom syntax follows its compound-literal convention: a plain decimal
+   value. Atom syntax follows its compound-literal convention: a plain decimal
    integer, the source float text, and `(-x)` for a negation. */
 
 static const TyHost *host_of(const EmitCx *cx) {
@@ -85,7 +85,7 @@ static const char *def_name(EmitCx *cx, const HirExpr *e) {
         k == DK_CONST || k == DK_VAR) {
         const char *nm = emit_name(cx, d);
 
-        /* ISS-179: an array-typed parameter is a box struct; its array is the
+        /* an array-typed parameter is a box struct; its array is the
            box's `d` member. */
         if (nm != NULL && k == DK_PARAM &&
             lv_ty_kind(lv_def_type(d)) == TY_ARRAY)
@@ -110,7 +110,7 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
         return s ? arena_strndup(cx->arena, s, strlen(s)) : NULL;
     }
     case HX_BOOL:
-        cw_include(cx->w, "stdbool.h", true);   /* ISS-195, as in emit_expr.c */
+        cw_include(cx->w, "stdbool.h", true);   /* as in emit_expr.c */
         return lv_expr_bool(e) ? "true" : "false";
     case HX_CHAR:
         return fmt(cx, "%u", (unsigned)lv_expr_char(e));
@@ -147,21 +147,21 @@ static const char *render(EmitCx *cx, const HirExpr *e) {
     }
 }
 
-/* ISS-168: the value of a designated field in a brace initialiser is itself
-   in initialiser position only when it is an aggregate literal.  Any other
+/* the value of a designated field in a brace initialiser is itself
+   in initialiser position only when it is an aggregate literal. Any other
    field value is an ordinary expression, so a literal inside it (a call
    argument, a cast operand) keeps its compound-literal spelling -- a bare
-   brace list there is not C.  Same rule as emit_index_expr.c's sub_init.
+   brace list there is not C. Same rule as emit_index_expr.c's sub_init.
 
-   ISS-190(a): the decision is made from the value's own kind, not inherited
-   from the enclosing `static_init`.  A member designator `.a = ...` is an
+   the decision is made from the value's own kind, not inherited
+   from the enclosing `static_init`. A member designator `.a =...` is an
    initialiser element whether the literal around it is a file-scope brace
-   initialiser (`= { ... }`) or a compound literal (`((T){ ... })`), and C99
+   initialiser (`= {... }`) or a compound literal (`((T){... })`), and C99
    6.7.9p2 initialises a member of array type only from a brace-enclosed list.
    With the flag inherited from the outer context, `S { a: [1, 2], n: 3 }` at
    block scope produced `.a = ((int32_t [2]){ 1, 2 })` and gcc rejected it;
    forcing the flag here for an aggregate literal (and clearing it for
-   anything else) is the rule ISS-168 applied one level down.  A transparent
+   anything else) is the rule applied one level down. A transparent
    coercion is looked through, because `render` renders its operand directly. */
 static bool agg_lit_kind(const HirExpr *e) {
     uint32_t k = e ? lv_expr_kind(e) : HX_ERR;
@@ -181,8 +181,8 @@ static const char *render_init(EmitCx *cx, const HirExpr *e) {
     bool saved = cx->static_init;
     const char *s, *lit;
 
-    /* ISS-211(1): the value of a designated field is a brace-initialiser
-       element when the enclosing literal is written as a brace list.  A
+    /* the value of a designated field is a brace-initialiser
+       element when the enclosing literal is written as a brace list. A
        string literal there must be the braced sc_str constant -- C99 6.6p7
        rejects the `sc_str_from_c(...)` call in a static initialiser. */
     if (saved && (lit = emit_str_const_init(cx, e)) != NULL)
@@ -205,7 +205,7 @@ static bool field_index(const EmitCx *cx, const TyHost *h, const void *decl,
     return false;
 }
 
-/* A literal is a compound literal in declaration-field order.  A struct names
+/* A literal is a compound literal in declaration-field order. A struct names
    every field so an omitted one is explicitly zeroed; a union names only the
    supplied ones, because a later designated member would overwrite the active
    one. */
@@ -233,11 +233,11 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
     nf = h->nfields(h->self, t);
     if (nf == 0) {
         /* Q68: a field-less struct lowers to a one-member `uint8_t` struct,
-           so its literal is one initialiser for that member.  `{ 0 }` names no
+           so its literal is one initialiser for that member. `{ 0 }` names no
            field, which keeps the placeholder out of the generated expression;
            the alternative was E600-slice on a type the spec calls legal. */
         if (cx->static_init)
-            return "{ 0 }";                 /* ISS-164: file-scope initialiser */
+            return "{ 0 }";                 /* file-scope initialiser */
         return fmt(cx, "((%s){ 0 })", tag);
     }
     vals = lv_expr_list(e, &nv);
@@ -253,11 +253,11 @@ static const char *lit(EmitCx *cx, const HirExpr *e) {
 
     uni = (flags & ADF_UNION) != 0;
     sb_init(&b);
-    /* ISS-164: a file-scope initialiser must be a constant expression, so at
+    /* a file-scope initialiser must be a constant expression, so at
        static storage duration the literal is written as the brace initialiser
-       the declaration already accepts (`= { .x = 7 }`) instead of a compound
-       literal (`= ((T){ .x = 7 })`, which is not an initializer element
-       constant).  Nested literals see the same flag through `render`. */
+       the declaration already accepts (`= {.x = 7 }`) instead of a compound
+       literal (`= ((T){.x = 7 })`, which is not an initializer element
+       constant). Nested literals see the same flag through `render`. */
     if (cx->static_init)
         sb_puts(&b, "{");
     else

@@ -1,13 +1,13 @@
 /* ==========================================================================
- * M6c1 c40: the SIR emitter's per-unit context (Emit) and the entry points
+ * the SIR emitter's per-unit context (Emit) and the entry points
  * shared by the per-kind emitters.
  *
  * The c26-c35 files already own the closed-kind statement, terminator and
- * rvalue switches (emit_sir_stmt.c, emit_term.c, emit_call.c).  This file
+ * rvalue switches (emit_sir_stmt.c, emit_term.c, emit_call.c). This file
  * provides their missing targets and the public helpers a driver or a later
  * intrinsic emitter calls: emit_printf, emit_rv_other/emit_rv_closure and the
- * drop statement.  emit_type_name lives beside the cty_* type layer in
- * ctype.c (c12); it is declared here in emit.h/lower.h and defined once.
+ * drop statement. emit_type_name lives beside the cty_* type layer in
+ * ctype.c; it is declared here in emit.h/lower.h and defined once.
  * ========================================================================== */
 
 #include "lower/emit_int.h"
@@ -90,7 +90,7 @@ void emit_unit_ctx_init(Emit *e, const LowerOpts *o, const SirUnit *u,
 void emit_unit_ctx_done(Emit *e) {
     if (!e)
         return;
-    /* Every allocation belongs to the caller's arena.  Clear the pointers to
+    /* Every allocation belongs to the caller's arena. Clear the pointers to
        the writers' active state so a caller cannot mistake the context for a
        live one after the lower_unit call returns. */
     e->cw = NULL;
@@ -184,7 +184,7 @@ static void drop_printf(Emit *e, const char *fmt, ...) {
 }
 
 /* Emit a call to the user Drop(T) satisfaction bound function for `ty` on
-   the C place `place` (an address for the mutable receiver).  Returns true
+   the C place `place` (an address for the mutable receiver). Returns true
    when a satisfaction was found and the call emitted. */
 static bool emit_drop_sat(Emit *e, const Type *ty, const char *place) {
     ReqId rid;
@@ -284,7 +284,7 @@ static const char *drop_sym(Emit *e, Sym s) {
 }
 
 /* §10.3/Q75: does a value of this type need a drop (its own Drop or an
-   owned/deeply droppable part)?  Mirrors the sema predicate over the HIR
+   owned/deeply droppable part)? Mirrors the sema predicate over the HIR
    host so the glue emits nothing for a plain struct or scalar. */
 static bool drop_needs(Emit *e, const Type *t, unsigned depth) {
     const TyHost *h;
@@ -367,7 +367,7 @@ static void drop_inner(Emit *e, Type *t, const char *place);
 
 /* The body of one ADT drop helper on place "(*sc_p)": own Drop first, then
    fields in reverse declaration order (the active variant's payload for a
-   tagged union).  Recursive aggregate types call the helper again instead of
+   tagged union). Recursive aggregate types call the helper again instead of
    expanding forever. */
 static void drop_adt_body(Emit *e, const Type *ty, const char *place) {
     const TyHost *h = drop_host(e);
@@ -446,7 +446,7 @@ typedef struct DropHelper {
 } DropHelper;
 
 /* Register (once per writer and type) a static helper taking a pointer to
-   the ADT value, and emit its prototype.  The definition is built when the
+   the ADT value, and emit its prototype. The definition is built when the
    outermost emit_drop finishes, so a recursive field only names the call. */
 static const char *drop_helper(Emit *e, const Type *ty) {
     const char *tag = em_type_name(e, ty);
@@ -594,7 +594,7 @@ static void drop_inner(Emit *e, Type *t, const char *place) {
         return;
     }
 fallback:
-    /* The remaining drop glue bodies are supplied by M6c2's glue emitter. */
+    /* The remaining drop glue bodies are supplied by the lowering stage's glue emitter. */
     drop_printf(e, "(void)0; /* drop */");
 }
 

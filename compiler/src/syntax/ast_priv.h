@@ -3,7 +3,7 @@
 
 #include "ast.h"
 
-/* Private AST constructors.  Included only by the syntax library, because
+/* Private AST constructors. Included only by the syntax library, because
  * Node is writable only there. */
 
 struct Ast {

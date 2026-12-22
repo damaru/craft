@@ -43,10 +43,10 @@ bool lv_def_is_generic(const HirDef *d) {
 }
 
 /* A unit that carries run-time definitions: a function or method with a
-   body, or a global with an initial value.  The compiler-provided prelude
+   body, or a global with an initial value. The compiler-provided prelude
    and interface units (std/meta, std/target) have none; the toolchain's
    real units (std/error, std/encoding) do, and a build must compile and
-   link them like user units (ISS-692). */
+   link them like user units. */
 bool lv_unit_has_runtime_defs(const HirUnit *u) {
     uint32_t n = 0, i;
     const HirDef *const *v = lv_unit_items(u, &n);
@@ -133,7 +133,7 @@ bool lv_ty_len_val(const Type *t, uint64_t *out) {
     return true;
 }
 
-/* A typed-HIR node must carry the type the checker gave it.  If it does not,
+/* A typed-HIR node must carry the type the checker gave it. If it does not,
    the view returns this sentinel rather than NULL so the emitter can keep
    walking and report the construct; the sentinel is read-only and shared. */
 static const Type lv_err_ty = { .kind = TY_ERR, .flags = TF_HAS_ERR, .shape = &lv_err_ty };

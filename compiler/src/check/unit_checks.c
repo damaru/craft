@@ -1,19 +1,19 @@
-/* M5e e22: unit-level checks
+/* borrowck e22: unit-level checks
  * (spec/borrow-checker.md §10.9, §10.6; spec/concurrency.md §3;
  * spec/generics.md §4; compiler/docs/sir.md "Globals, GC and Send/Sync").
  *
- * `unit_checks` runs after M4's generics stage and before/alongside the
- * per-body checker (check.h's `check_unit`).  It checks:
+ * `unit_checks` runs after the generics stage's generics stage and before/alongside the
+ * per-body checker (check.h's `check_unit`). It checks:
  *
- *   E304  every non-foreign top-level `const` has a `Sync` type: a top-level
+ *   E304 every non-foreign top-level `const` has a `Sync` type: a top-level
  *         constant is visible to every task, so safe shared state requires
  *         `Sync` (concurrency.md §3, borrow-checker.md §10.9);
  *
- *   E300  the lifetime half of Q154 for every satisfaction of the unit:
+ *   E300 the lifetime half of Q154 for every satisfaction of the unit:
  *         each recorded `(substituted operation signature, bound function)`
  *         pair (`sat_pairs`) is elided by `sig_elide` on both sides and the
  *         bound function must be a lifetime subtype of the operation
- *         (spec/generics.md §4, amended by ISS-683).  `sig_alpha_equal` is
+ *         (spec/generics.md §4, amended by). `sig_alpha_equal` is
  *         the exact-renaming fast path; otherwise the helper below searches
  *         for a mapping of the bound function's lifetimes onto the
  *         operation's lifetimes / `static` satisfying the variance
@@ -145,10 +145,10 @@ static uint32_t uc_popcount_allowed(const UcMap *m, uint32_t v) {
     return n;
 }
 
-/* Apply one slot-pair constraint.  For a parameter (IS_RESULT false) the
+/* Apply one slot-pair constraint. For a parameter (IS_RESULT false) the
  * operation's region must outlive the bound function's instantiated region;
  * for the result (IS_RESULT true) the bound function's region must outlive
- * the operation's.  Static is the longest region. */
+ * the operation's. Static is the longest region. */
 static bool uc_slot_pair(UcMap *m, const SigSlot *f, const SigSlot *o,
                          bool is_result) {
     if (f->kind == (uint8_t)SG_TPARAM || o->kind == (uint8_t)SG_TPARAM) {
@@ -287,7 +287,7 @@ static bool uc_sig_subtype(const SirSig *fn, const SirSig *op) {
     if (!fn || !op)
         return false;
     /* The receiver mode is carried by the first parameter's constructor in
-     * the type shape M4 already compared; a free function whose first
+     * the type shape generics already compared; a free function whose first
      * parameter is named `self` binds an operation's receiver (its `recv`
      * is 0 while the operation's is 2/3/4), so it is not compared here. */
     if (fn->diverges != op->diverges || fn->is_unsafe != op->is_unsafe ||
@@ -407,7 +407,7 @@ done:
     return ok;
 }
 
-/* ---- satisfaction signatures over M4's recorded pairs (E300) ---- */
+/* ---- satisfaction signatures over the generics stage's recorded pairs (E300) ---- */
 
 static int uc_check_sat_sigs(CheckCx *cx, const HirUnit *u) {
     GenCtx *g;
@@ -454,7 +454,7 @@ static int uc_check_sat_sigs(CheckCx *cx, const HirUnit *u) {
             if (!opdef || !fdef)
                 continue;
 
-            /* Elide the substituted signatures the pair records.  Keep the
+            /* Elide the substituted signatures the pair records. Keep the
              * declaration records for receiver mode, declared lifetimes and
              * bounds; `src_from_op` prefers the overridden `ty`. */
             opcopy = *opdef;

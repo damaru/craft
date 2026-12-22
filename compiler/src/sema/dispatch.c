@@ -4,22 +4,22 @@
 #include "sema/reqs.h"
 #include "sema/gen_hir.h"
 
-/* M4a A18: dispatch (rules.md H.4, language Q185, Requirement 12).
+/* generics A18: dispatch (rules.md H.4, language Q185, Requirement 12).
 
    H.4 has four steps: substitute the call's arguments, find the satisfaction
    whose tuple one-way matches them, check that candidate's `where` clause
-   recursively, and (M6) call the operation it names.  This file is steps 2 and
+   recursively, and call the operation it names. This file is steps 2 and
    3, plus the two answers that are not satisfactions at all:
 
     - the environment, for a *leaf* predicate whose every argument is a bare
       type parameter: inside `fn f(T: type) where PartialEq(T)` the only ground
       for `PartialEq(T)` is the assumption (Requirement 13, language §9.8,
-      Q99).  A blanket `satisfy(U: type) R(U)` must not be taken as the answer
-      for `R(T)`, because that is exactly the wrong answer.  A tuple that
+      Q99). A blanket `satisfy(U: type) R(U)` must not be taken as the answer
+      for `R(T)`, because that is exactly the wrong answer. A tuple that
       merely *mentions* a parameter (`Iterator(Vec(T), _)`, `Deref(Cell(T), _)`)
       is a table question like any other (H.4 step 2 has no environment step):
       the satisfaction matches, its `where` clause is checked recursively, and
-      the environment answers only a leaf that recursion reaches.  The
+      the environment answers only a leaf that recursion reaches. The
       environment is also the fallback when no candidate matches, so a `where`
       fact the table cannot hold still answers;
     - the compiler's own answers (req_builtin), for Copy, Zeroable, Integer,
@@ -27,7 +27,7 @@
 
    There is no fallback among satisfactions and no specialisation: the first
    matching candidate is the answer, and if its `where` clause fails that is
-   RES_WHERE_FAILED, not a second attempt.  The one exception is RM_QUERY
+   RES_WHERE_FAILED, not a second attempt. The one exception is RM_QUERY
    (§8.5, Q185), the "satisfies `Iterator`" test of the iterator `for`, where a
    failed `where` clause means "not satisfied" and lets the loop fall through
    to `IntoIter`.
@@ -67,15 +67,15 @@ static bool same_args(const Type *const *a, uint32_t na, const Type *const *b, u
     return true;
 }
 
-/* Is one of the first `ndet` arguments unknown?  `ndet` 0 means every argument
+/* Is one of the first `ndet` arguments unknown? `ndet` 0 means every argument
    (a requirement that does not determine its first argument cannot answer while
    any of them is open).
 
-   `bare` asks whether the deciding argument itself is an unsolved variable.  A
+   `bare` asks whether the deciding argument itself is an unsolved variable. A
    variable *inside* a constructor (`Option(_)`, `Index(Box, i32, _)`) is not a
    bare unknown: the head is known and one-way matching (H.4 step 2) can still
    find the candidate the satisfaction table holds, while `ty_match` treats the
-   hole as a wildcard that binds nothing.  `index.c` queries `Index*` with a
+   hole as a wildcard that binds nothing. `index.c` queries `Index*` with a
    fresh variable for the element type and reads the type back from
    out_args; a satisfaction that matches the known positions settles it. */
 static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
@@ -101,14 +101,14 @@ static bool bare_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
         const Type *t = ty_prune(args[0]);
 
         /* The first argument selects the bucket (H.2): while it is an unsolved
-           variable nothing is decided.  A later argument that is a variable is
+           variable nothing is decided. A later argument that is a variable is
            a hole the matched satisfaction fills in (Requirement 20's out_args;
-           M3's index desugar queries `Index*` that way). */
+           the type checker's index desugar queries `Index*` that way). */
         return !t || t->kind == TY_VAR;
     }
 }
 
-/* A leaf: every argument is a bare type parameter.  Only the environment can
+/* A leaf: every argument is a bare type parameter. Only the environment can
    answer it (language §9.8, Q99); a table entry that would match it is a
    blanket satisfaction and must not decide a body's assumption. */
 static bool param_leaf(const Type *const *args, uint32_t n) {
@@ -125,14 +125,14 @@ static bool param_leaf(const Type *const *args, uint32_t n) {
     return true;
 }
 
-/* The environment's facts key a parameter in M4's owner form
+/* The environment's facts key a parameter in the generics stage's owner form
    `(gen->owner, position)`, while an operand the typer hands dispatch
-   carries M3's parameter-declaration key `(param decl, index)`.  The two
-   spell the same parameter under different owners, and M3's index is not the
-   owner's position (it counts within the declaration's own list).  The
+   carries the type checker's parameter-declaration key `(param decl, index)`. The two
+   spell the same parameter under different owners, and the type checker's index is not the
+   owner's position (it counts within the declaration's own list). The
    fallback matches the parameter by name against the body's Generics and
    rewrites the argument through `ty_apply`; `check_call.c`'s env_holds
-   carries the index-keyed form for gcall.  Needed for an abstract key with
+   carries the index-keyed form for gcall. Needed for an abstract key with
    `where Integer(K)` (`a[k]`, prelude/index.craft). */
 static void bind_param_names(GenCtx *g, const Env *e, const Type *t, Subst *sb) {
     uint32_t i;
@@ -212,7 +212,7 @@ static bool any_param(const Type *const *args, uint32_t n) {
     return false;
 }
 
-/* The `where` predicates being resolved, outermost first.  A frame without a
+/* The `where` predicates being resolved, outermost first. A frame without a
    predicate is the request the caller asked about (the top of the chain), which
    the diagnostic names separately. */
 static Pred *chain_copy(DState *st, uint32_t n, uint32_t *out_n) {
@@ -233,7 +233,7 @@ static Pred *chain_copy(DState *st, uint32_t n, uint32_t *out_n) {
 static void resolve_in(DState *st, ReqId r, const Type *const *args, uint32_t n,
                        const Pred *via, Resolution *out);
 
-/* The matched candidate's `where` clause, recursively (H.4 step 3).  Returns
+/* The matched candidate's `where` clause, recursively (H.4 step 3). Returns
    true when every predicate holds; `out` describes the failure otherwise. */
 static bool check_where(DState *st, const Sat *s, const Subst *sb, Resolution *out) {
     uint32_t i, j;
@@ -257,7 +257,7 @@ static bool check_where(DState *st, const Sat *s, const Subst *sb, Resolution *o
 
         /* resolve_in records its own frame, so the path holds exactly the
            predicates whose resolution is in progress (the ancestors of this
-           request).  The chain of a failure is the outermost-first list of
+           request). The chain of a failure is the outermost-first list of
            them, this predicate last. */
         resolve_in(st, np.req, np.args, np.nargs, &np, &inner);
 
@@ -272,7 +272,7 @@ static bool check_where(DState *st, const Sat *s, const Subst *sb, Resolution *o
             out->nchain = inner.nchain;
         } else {
             /* This predicate failed on its own (nothing matched): the chain is
-               the ancestors plus it.  Its frame was already popped. */
+               the ancestors plus it. Its frame was already popped. */
             uint32_t n0 = 0;
             Pred *anc = chain_copy(st, st->depth, &n0);
 
@@ -287,7 +287,7 @@ static bool check_where(DState *st, const Sat *s, const Subst *sb, Resolution *o
             /* §8.5/Q185: the query asks whether Iterator holds; a candidate
                whose `where` clause fails - because a predicate has no
                satisfaction or because one of its own failed - counts as no, and
-               the loop tries IntoIter.  Only this one query works this way. */
+               the loop tries IntoIter. Only this one query works this way. */
             out->kind = RES_NONE;
             return false;
         }
@@ -318,17 +318,17 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
     subst_init(&match, g->ar);
 
     /* An unsolved inference variable in a position that decides the answer
-       means nothing is decided yet (Requirement 20).  A determining requirement
+       means nothing is decided yet (Requirement 20). A determining requirement
        decides its answer from the first argument alone, so a variable in the
        rest does not stop it: that is exactly the case improvement fills in
        (Requirement 22, `for x in it` with no annotation of the item type). */
     {
         const Req *req = req_get(g, r);
 
-        /* ISS-681: a requirement with `out` parameters decides its answer from
+        /* a requirement with `out` parameters decides its answer from
            the input tuple alone, so a variable in an `out` position does not
            stop it: that is exactly the case improvement fills in (Requirement
-           22).  `ndet` is the number of leading input parameters; 0 means
+           22). `ndet` is the number of leading input parameters; 0 means
            every argument must be known. */
         if (req && req_nout(req) > 0)
             ndet = req_nin(req);
@@ -384,7 +384,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
         /* H.4 step 2 has no environment step, but a `where` fact is not a
            satisfaction and can only be in the environment: a tuple that
            mentions a parameter (`Iterator(Vec(T), _)` inside a body) falls
-           back to the assumption when the table has no candidate.  This is
+           back to the assumption when the table has no candidate. This is
            the last resort, not a short circuit: a satisfaction whose tuple
            one-way matches is the answer (H.4 step 2) and its `where` clause is
            what has to hold (step 3). */
@@ -392,7 +392,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
             out->kind = RES_ASSUMED;
             return;
         }
-        /* No candidate matched.  A variable inside a deciding argument may
+        /* No candidate matched. A variable inside a deciding argument may
            still resolve to a type that matches; a concrete head with none is
            NONE (the table holds no satisfaction for it). */
         out->kind = any_unknown(args, n, ndet) ? RES_STUCK : RES_NONE;

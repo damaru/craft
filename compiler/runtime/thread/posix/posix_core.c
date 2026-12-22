@@ -69,7 +69,7 @@ void sc_p_tcb_destroy(sc_p_tcb *t) {
 static void scope_cancel_impl(sc_p_scope *ps);
 static void tcb_cancel_impl(sc_p_tcb *t);
 
-/* Cancel one task and every scope opened inside it.  The caller holds
+/* Cancel one task and every scope opened inside it. The caller holds
    g_cancel_mu. */
 static void tcb_cancel_impl(sc_p_tcb *t) {
     void (*hook)(void *) = NULL;
@@ -274,7 +274,7 @@ int sc_sleep_ms(uint64_t ms) {
     return rc;
 }
 
-/* Scope and Task execution with weak GC thread registration hooks (M8 Req 14/21). */
+/* Scope and Task execution with weak GC thread registration hooks (link Req 14/21). */
 __extension__ __attribute__((weak)) extern void sc_gc_thread_register(void);
 __extension__ __attribute__((weak)) extern void sc_gc_thread_unregister(void);
 
@@ -367,7 +367,7 @@ void sc_scope_exit(sc_scope_t *s) {
 
     if (!ps || !ps->inited)
         return;
-    /* Join every started child before releasing its storage.  Cancellation
+    /* Join every started child before releasing its storage. Cancellation
        may run concurrently; it only reads the list under g_cancel_mu and
        never frees a task. */
     for (;;) {

@@ -14,7 +14,7 @@
 #include "syntax/ast.h"
 
 /* The Dyn struct lives in std/dyn.craft, which is an imported module, so it is
-   not necessarily among sema->units (the main unit's own items).  Scan the
+   not necessarily among sema->units (the main unit's own items). Scan the
    main units first, then every imported module. */
 static const HirDef *find_dyn_def(const HirUnit *u, Sym s) {
     uint32_t j;

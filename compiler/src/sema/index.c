@@ -9,22 +9,22 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* M3d D06: `x[k]` in value, shared-place and exclusive-place context
+/* typeck D06: `x[k]` in value, shared-place and exclusive-place context
    (language.md §4.3, §7.1, Q106, Q139).
 
   A built-in array, slice, str or raw-pointer index is typed here and
   rewritten to HK_INDEX_BI with its key; a constant out-of-range array key is
-  E300.  Raw-pointer indexing (ISS-216, language.md §7.2) is the built-in
+  E300. Raw-pointer indexing (language.md §7.2) is the built-in
   form `p[i]` = `*(p + i)`: it requires `unsafe` (E400 outside one), has no
   bounds check, rejects `ptr(void)` and function-pointer pointees (E300), and
-  a `ptr(const(T))` base is read-only (E003 on write).  Any other base type is
+  a `ptr(const(T))` base is read-only (E003 on write). Any other base type is
   resolved through the prelude requirements Index, IndexRef, IndexMut and
   IndexSet with the satisfaction host; the host answers NOMATCH for the
   level-0 requirements until D13 installs the full table, so that path only
   types and leaves the node in place.
 
   An array or slice base behind a shared borrow, and str, are read-only: an
-  exclusive-place index or an assignment target through one is E003.  The
+  exclusive-place index or an assignment target through one is E003. The
   assignment-target flag selects IndexSet (and stops the copy fallback) but
   changes nothing for the built-in forms, where exclusive context already
   names the element place. */
@@ -73,7 +73,7 @@ static const Type *bad_key(Tc *tc, HirExpr *e, const Type *k) {
 
 /* Only forms that cannot diagnose when evaluated are handed to the CT hook: a
    literal, its negation, or an arithmetic expression over them and over
-   `const` items.  A run-time value fails the syntactic test and is never
+   `const` items. A run-time value fails the syntactic test and is never
    evaluated (ct_eval_u64 reports E511 for it). */
 static bool const_form(const HirExpr *e) {
     if (!e)
@@ -271,9 +271,9 @@ static const Region *base_region(Tc *tc, const Type *t) {
     return region_elided(tc->tctx);
 }
 
-/* Ask the satisfaction host for one of the four indexing requirements.  The
+/* Ask the satisfaction host for one of the four indexing requirements. The
    element type V is a fresh variable the host may bind; without a full host
-   (the level-0 one answers NOMATCH) this reports no match.  out_k receives
+   (the level-0 one answers NOMATCH) this reports no match. out_k receives
    the matched key type from the satisfaction tuple. */
 static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
                       const Type **out_v, const Type **out_k) {
@@ -300,7 +300,7 @@ static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
 
 /* An unresolved integer literal key (a VK_INT variable, e.g. `v[1]`) is
    accepted against the satisfaction's key type, which the host reports in
-   the matched tuple.  Commit the literal's type to the matched key type so
+   the matched tuple. Commit the literal's type to the matched key type so
    later HIR/SIR lowering constructs `Index(T, K, V)` with K = usize rather
    than the defaulted literal type i32. */
 static void bind_index_key(HirExpr *e, const Type *key, const Type *matched) {

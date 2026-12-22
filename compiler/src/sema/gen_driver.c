@@ -8,49 +8,49 @@
 
 #include "strbuf.h"
 
-/* M4b B18: the generics stage driver.
+/* the generics stage driver.
 
-   Ordering.  gen_prepare_unit (the collection half) runs before M3's
-   sema_check_unit, because M3's typing pass needs M4's TcGenHooks, the
-   requirement/satisfaction tables and M4's SatHost as soon as a body calls a
+   Ordering. gen_prepare_unit (the collection half) runs before the type checker's
+   sema_check_unit, because the type checker's typing pass needs the generics stage's TcGenHooks, the
+   requirement/satisfaction tables and the generics stage's SatHost as soon as a body calls a
    generic: a call's `where` predicates resolve through gcall_close against
    the tables, and a generic body's `satisfy`/operator queries go through the
-   SatHost.  The rest runs in gen_check_unit after typeck:
+   SatHost. The rest runs in gen_check_unit after typeck:
 
-     gen_prepare_unit  -> gen_collect_unit, req_collect_unit, sat_collect_unit
+     gen_prepare_unit -> gen_collect_unit, req_collect_unit, sat_collect_unit
                           (+ coh_add), then gen_hooks_install
-     gen_check_unit    -> sat_host_install (if not already in), then
-     decl_rules_unit   -> definition-time declaration rules (E321, B.3, B.5)
-     sat_check_unit    -> satisfaction checks (E505, E508, E300)
-     wf_check_unit     -> declaration-level well-formedness (Q156)
-     wf_drain          -> anything queued while collecting
+     gen_check_unit -> sat_host_install (if not already in), then
+     decl_rules_unit -> definition-time declaration rules (E321, B.3, B.5)
+     sat_check_unit -> satisfaction checks (E505, E508, E300)
+     wf_check_unit -> declaration-level well-formedness (Q156)
+     wf_drain -> anything queued while collecting
      gen_check_bodies_unit -> generic bodies (and satisfaction bound bodies)
 
    The first prepare sweeps every module's unit (prelude and imported units
    loaded from source) so the tables answer for an imported requirement or
-   satisfaction.  That is one pass per loaded source unit, marked in
+   satisfaction. That is one pass per loaded source unit, marked in
    GenCtx.prepared_units so a second prepare for another unit (cmd_build checks
    each user module) skips it; collect_* elaborate their signatures on demand
-   with ty_elab, so the sweep can touch a unit before M3's item pass.
+   with ty_elab, so the sweep can touch a unit before the type checker's item pass.
 
-   Host installation is a deliberate lazy switch (CB-4).  gen_prepare_unit
-   installs M4's TcGenHooks after collecting the unit's tables.  The
-   table-backed SatHost (and the ParamOracle) replaces M3's sat_simple host
+   Host installation is a deliberate lazy switch (CB-4). gen_prepare_unit
+   installs the generics stage's TcGenHooks after collecting the unit's tables. The
+   table-backed SatHost (and the ParamOracle) replaces the type checker's sat_simple host
    at the first generic item's declaration during typeck: hooks_check_item
    calls gen_hooks_install (true once prepare has collected) and
-   sat_host_install, so that item's body is checked under M4's host.  A unit
+   sat_host_install, so that item's body is checked under the generics stage's host. A unit
    with no generic item never reaches check_item; its non-generic bodies
-   keep M3's sat_simple host, and gen_check_unit installs the table-backed
-   host after typeck for the sat_check pass.  This split is kept on purpose:
+   keep the type checker's sat_simple host, and gen_check_unit installs the table-backed
+   host after typeck for the sat_check pass. This split is kept on purpose:
    installing the table-backed host before typeck changes how the legacy
    `satisfy` fixtures resolve methods and indexing (methods/ok_satisfy,
-   desugar/ok_user_indexset and friends), which still expect M3's host for a
+   desugar/ok_user_indexset and friends), which still expect the type checker's host for a
    non-generic body.
 
-   Generic calls are checked where they occur by B14's gcall_open/gcall_close.
+   Generic calls are checked where they occur by 's gcall_open/gcall_close.
 
    The two golden dumps (`--dump-reqs`, `--dump-insts`) write one sorted
-   record per line.  Types are printed with M3's ty_fmt spelling. */
+   record per line. Types are printed with the type checker's ty_fmt spelling. */
 
 static const char *sym_text(const GenCtx *g, Sym s) {
     if (!s)
@@ -398,8 +398,8 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     /* Source units other than the one being compiled (the prelude and
        imported units loaded from source) carry their own declarations and
        satisfactions; collect them first so the tables answer for an imported
-       requirement or satisfaction.  Imported .sci satisfactions are already
-       in the table from iface_sats_attach.  prepare_one marks each unit, so
+       requirement or satisfaction. Imported.sci satisfactions are already
+       in the table from iface_sats_attach. prepare_one marks each unit, so
        checking another module later does not collect it twice. */
     if (s) {
         for (i = 0; i < s->nmods; i++) {

@@ -14,51 +14,51 @@
 static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
                               const Generics *gen, const Subst *sb, Pos at);
 
-/* M4b B17: the TcGenHooks M4 installs in M3's typer (typer.h, Requirement 12,
-   Requirement 13, Requirement 17, decision R2-9: registration, not weak
+/* the TcGenHooks generics installs in the type checker's typer (typer.h, Requirement 12,
+   Requirement 13, Requirement 17, decision registration, not weak
    symbols).
 
    `gen_hooks_install` fills the four callbacks and hands the table to
-   `tc_set_gen_hooks`.  The table lives in the GenCtx arena: `tc_set_gen_hooks`
+   `tc_set_gen_hooks`. The table lives in the GenCtx arena: `tc_set_gen_hooks`
    stores the pointer, not a copy, so it must outlive the session.
 
-     check_item  collects and checks a generic item.  Today it answers "not
-                 handled": M3 then skips the generic body exactly as with its
-                 default hook, and B18's gen_driver (with B15's check_body.c)
-                 is what checks generic items.  The hook stays here as the
+     check_item collects and checks a generic item. Today it answers "not
+                 handled": typeck then skips the generic body exactly as with its
+                 default hook, and 's gen_driver (with 's check_body.c)
+                 is what checks generic items. The hook stays here as the
                  seam that file fills.
-     call        a call whose callee is a generic function, or a private
-                 function the body did not fully determine (M3's call.c:
+     call a call whose callee is a generic function, or a private
+                 function the body did not fully determine (the type checker's call.c:
                  `generic_fn` or `has_scheme(ct)` or F2_NEEDS_GENERALISE).
-                 A private inferred function is generalised by scheme.c (B16)
+                 A private inferred function is generalised by scheme.c
                  on its first call and instantiated here with fresh variables;
                  its inferred `where` predicates are checked with E505
                  (scheme_check_preds) and its omitted parameter/return types
-                 are checked against the plain-value restriction with M3's
-                 E305 (tc_require_plain, Q100).  A recursive inferred function
+                 are checked against the plain-value restriction with the type checker's
+                 E305 (tc_require_plain, Q100). A recursive inferred function
                  is monomorphic: the call unifies with the function's own
-                 scheme variables.  A call of a declared generic function
-                 needs B14's gcall_open/gcall_close: until check_call.c lands
-                 the branch reports M3's internal E399.
-     param_use   op_lookup.c (B09): the operation a requirement of the body's
-                 Env provides for a TY_PARAM operand.  See the fallback
+                 scheme variables. A call of a declared generic function
+                 needs 's gcall_open/gcall_close: until check_call.c lands
+                 the branch reports the type checker's internal E399.
+     param_use op_lookup.c: the operation a requirement of the body's
+                 Env provides for a TY_PARAM operand. See the fallback
                  definition at the bottom of this file.
-     ctor_dyn    dynobj_ctor.c (D08, M4c): NULL until that file lands, so a
+     ctor_dyn dynobj_ctor.c (D08, generics): NULL until that file lands, so a
                  dyn_* constructor keeps ty_ctor.c's internal E399.
 
-   When the hooks go in.  M4's SatHost (sat_host.c) answers `satisfy` from the
+   When the hooks go in. the generics stage's SatHost (sat_host.c) answers `satisfy` from the
    requirement tables, which are empty until the generics stage collects the
-   unit.  Installing the host before that turns every `satisfy` of the existing
-   suite into an E505 (the M3-era `sat_simple` host answers from the HIR
-   directly).  `gen_install` (gen_stage.c) calls this at session init, before
-   any collection: the tables are empty then, so this returns false and M3's
-   sat_simple host stays.  B18's driver calls it again after it has collected
+   unit. Installing the host before that turns every `satisfy` of the existing
+   suite into an E505 (the typeck-era `sat_simple` host answers from the HIR
+   directly). `gen_install` (gen_stage.c) calls this at session init, before
+   any collection: the tables are empty then, so this returns false and the type checker's
+   sat_simple host stays. 's driver calls it again after it has collected
    the unit's requirements and satisfactions; req_count/sattab_count are then
    non-zero, the hooks and the host go in together, and every later call
-   installs the same table (idempotent).  `gen_stage.c` installs the SatHost
+   installs the same table (idempotent). `gen_stage.c` installs the SatHost
    itself, right after this returns true. */
 
-/* M4c C08: the strong dyn_* type-constructor hook (dynobj_ctor.c).  It is
+/* generics C08: the strong dyn_* type-constructor hook (dynobj_ctor.c). It is
    declared here, not in dynobj.h (the interface of generics.md §5's data),
    because only this table needs its address. */
 extern const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t);
@@ -74,7 +74,7 @@ static bool has_err(const Type *t) {
 }
 
 /* A type that still holds an unbound variable: a predicate on it, or an
-   instantiation by it, cannot be decided yet.  TF_HAS_VAR is structural and
+   instantiation by it, cannot be decided yet. TF_HAS_VAR is structural and
    stays set after its variable is bound, so look inside. */
 static bool open_type(const Type *t) {
     uint32_t i;
@@ -108,19 +108,19 @@ static bool open_type(const Type *t) {
 static bool hooks_check_item(void *self, Tc *tc, HirDef *it) {
     GenCtx *g = self;
 
-    /* M3 calls this from tc_item_type once a generic item's signature is
-       elaborated.  The item's body is checked here, once, in its Env (B15's
-       gen_check_body): M3's unit pass skips a generic body, and its verify
+    /* typeck calls this from tc_item_type once a generic item's signature is
+       elaborated. The item's body is checked here, once, in its Env ('s
+       gen_check_body): the type checker's unit pass skips a generic body, and its verify
        pass needs every reachable expression typed before we return. */
     (void)tc;
     if (!g || !it)
         return false;
     /* The table-backed SatHost goes in at the first generic item's
-       declaration during M3's item sweep (gen_hooks_install is true once
-       gen_prepare_unit has collected the unit).  This is the deliberate lazy
+       declaration during the type checker's item sweep (gen_hooks_install is true once
+       gen_prepare_unit has collected the unit). This is the deliberate lazy
        switch documented in gen_driver.c (CB-4): a unit with a generic item
-       types its non-generic bodies under M4's host, a unit without one keeps
-       M3's sat_simple host until gen_check_unit. */
+       types its non-generic bodies under the generics stage's host, a unit without one keeps
+       the type checker's sat_simple host until gen_check_unit. */
     if (gen_hooks_install(g))
         (void)sat_host_install(g);
     (void)gen_check_body(g, genh_decl(it));
@@ -129,7 +129,7 @@ static bool hooks_check_item(void *self, Tc *tc, HirDef *it) {
 
 /* ---- the argument list of a scheme instantiation ---- */
 
-/* Unify every argument with the instantiated parameter type.  Mirrors
+/* Unify every argument with the instantiated parameter type. Mirrors
    call.c's check_args (arity is E300; a type in argument position is E308);
    `bad` reports a failure so the call's own type stays TY_ERR. */
 static bool coerce_args(Tc *tc, HirExpr *e, const Type *ft) {
@@ -166,7 +166,7 @@ static bool coerce_args(Tc *tc, HirExpr *e, const Type *ft) {
 }
 
 /* Q100: an omitted parameter or return type -- and a standalone hole `_` --
-   is inferred only to a plain value type.  The check is M3's E305
+   is inferred only to a plain value type. The check is the type checker's E305
    (tc_require_plain); a hole inside a written constructor (`x: ref(_)`) is
    unrestricted. */
 static uint32_t plain_slots(Tc *tc, HirExpr *e, const HirDef *def, const Type *inst) {
@@ -196,7 +196,7 @@ static uint32_t plain_slots(Tc *tc, HirExpr *e, const HirDef *def, const Type *i
     return errs;
 }
 
-/* M6 monomorphises each concrete instantiation of an inferred function, so
+/* lower monomorphises each concrete instantiation of an inferred function, so
    record it once its type arguments are zonked and concrete. */
 static void intern_inst(GenCtx *g, Tc *tc, const HirDef *def, const Generics *gen,
                         const Subst *sb, Pos at) {
@@ -270,7 +270,7 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
     if (coerce_args(tc, e, inst))
         return e->ty = ty_err(tc->tctx);
     /* Q100: every call of the scheme checks the plain-value rule, not only
-       the call that happened to generalise it (CB-2).  A non-plain slot is
+       the call that happened to generalise it (CB-2). A non-plain slot is
        already the error; the predicates would only restate it. */
     if (plain_slots(tc, e, def, inst))
         return e->ty = ty_err(tc->tctx);
@@ -283,7 +283,7 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
 
 /* ---- call of a declared generic function ---- */
 
-/* A declaration that names a type rather than a value (M3's check_call.c and
+/* A declaration that names a type rather than a value (the type checker's check_call.c and
    builtin.c use the same test). */
 static bool hk_type_kind(DefKind k) {
     switch (k) {
@@ -319,7 +319,7 @@ static bool hk_is_type_expr(const HirExpr *a) {
            hk_type_kind(a->def->kind);
 }
 
-/* The HirTy of a type in expression form, for ty_elab.  A call-shaped type
+/* The HirTy of a type in expression form, for ty_elab. A call-shaped type
    application `Vec(P)` becomes `HT_NAME Vec [P]`. */
 static HirTy *hk_hty_of_expr(Tc *tc, const HirExpr *a, int depth) {
     HirTy *ht;
@@ -400,8 +400,8 @@ static const Type *hk_elab_type_arg(Tc *tc, HirExpr *a) {
 }
 
 /* An explicit lifetime argument written at a call: a name that resolves to a
-   lifetime parameter (`a` of `fn f(a: lifetime, ...)`), or a lifetime type
-   argument.  The call passes it as TA_REGION so gcall_open reports E308
+   lifetime parameter (`a` of `fn f(a: lifetime,...)`), or a lifetime type
+   argument. The call passes it as TA_REGION so gcall_open reports E308
    (borrow-checker.md §10.6: lifetimes are inferred, never passed). */
 static bool is_lifetime_arg(const HirExpr *a) {
     if (!a)
@@ -412,12 +412,12 @@ static bool is_lifetime_arg(const HirExpr *a) {
            a->def->kind == DK_LPARAM;
 }
 
-/* Record the solved type arguments of a generic call on its HIR node.  The
+/* Record the solved type arguments of a generic call on its HIR node. The
    SIR builder's own inference only sees value arguments, so a call whose
-   parameter is supplied by a type-application receiver (`Vec(i32).new()`)
-   or whose type appears only in the result (`Bag(i32)` from `Bag.new()`)
+   parameter is supplied by a type-application receiver (`Vec(i32).new`)
+   or whose type appears only in the result (`Bag(i32)` from `Bag.new`)
    would otherwise reach lowering with no type arguments and monomorphise
-   against an error type.  The HirTy nodes carry the substituted Type in
+   against an error type. The HirTy nodes carry the substituted Type in
    `.ty`; hir_zonk rewrites them after inference solves any variables. */
 static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
                               const Generics *gen, const Subst *sb, Pos at) {
@@ -500,7 +500,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     /* Q109: explicit type/const arguments are the leading arguments, and the
        compiler decides between all explicit and none by the argument count:
        a call with `ft->n` arguments infers every parameter, and any extra
-       leading arguments are explicit.  A method's rewritten argument list
+       leading arguments are explicit. A method's rewritten argument list
        starts with its receiver, which is not one of those leading arguments. */
     method = (def->kind == DK_METHOD);
     first_explicit = method ? gen->nhead : 0;
@@ -539,7 +539,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
 
         /* A lifetime parameter is never passed at a call (borrow-checker.md
            §10.6): the k-th explicit argument goes to the k-th non-lifetime
-           parameter.  Indexing gen->params[first_explicit + k] directly put
+           parameter. Indexing gen->params[first_explicit + k] directly put
            a lifetime parameter in the slot of a type parameter after it. */
         while (pj < gen->nparams && gen->params[pj].kind == GP_LIFETIME)
             pj++;
@@ -585,7 +585,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
                 ok = false;
         } else {
             /* A value written where a type argument belongs (`id(true, 3)`):
-               the kind mismatch is E308, not a silent TY_ERR (ISS-675 #4). */
+               the kind mismatch is E308, not a silent TY_ERR (#4). */
             ex[k].k = TA_TYPE;
             ex[k].ty = ty_err(tc->tctx);
             a->ty = ex[k].ty;
@@ -599,7 +599,7 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
     if (!gcall_open(g, &c, genh_decl(def), gen, ex, extra, e->pos))
         ok = false;
     /* MD-1: a type-application receiver supplies the method's head
-       parameters (`Vec(usize).new()` binds T = usize). */
+       parameters (`Vec(usize).new` binds T = usize). */
     if (ok && head_ty &&
         !gcall_apply_head(g, &c.sb, genh_decl(def), gen, head_ty, e->pos))
         ok = false;
@@ -676,11 +676,11 @@ static const Type *generic_call(GenCtx *g, Tc *tc, HirExpr *e) {
 }
 
 /* MD-1: a method call through a type-application receiver
-   (`Vec(usize).new()`, `Map(K, V).new()`).  method.c has rewritten the call to
+   (`Vec(usize).new`, `Map(K, V).new`). method.c has rewritten the call to
    the qualified method; the applied head type binds the method's head
    parameters, while the method's own parameters are inferred by generic_call.
-   NULL hands the call back to M3's ordinary path when the method is not
-   generic (or M4's hooks are not installed). */
+   NULL hands the call back to the type checker's ordinary path when the method is not
+   generic (or the generics stage's hooks are not installed). */
 static const Type *hooks_type_app_call(void *self, Tc *tc, HirExpr *e,
                                        const Type *head_ty, const Expect *ex) {
     GenCtx *g = self;
@@ -704,7 +704,7 @@ static const Type *hooks_type_app_call(void *self, Tc *tc, HirExpr *e,
 }
 
 /* MD-1: a method referenced as a value through a type application
-   (`const has = Map(K, V).has;` in a satisfaction).  The head parameters are
+   (`const has = Map(K, V).has;` in a satisfaction). The head parameters are
    substituted from the applied type; a method with own parameters keeps them
    abstract in the signature (the bound-function check unifies them). */
 static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
@@ -736,9 +736,9 @@ static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
     return e->ty = inst ? inst : ty_err(tc->tctx);
 }
 
-/* ---- M4d D05: qualified requirement operation call `R.op(args...)` ---- */
+/* ---- generics D05: qualified requirement operation call `R.op(args...)` ---- */
 
-/* A fresh variable for an inferred type parameter of the operation (M3's
+/* A fresh variable for an inferred type parameter of the operation (the type checker's
    check_call.c has the same helper for generic functions). */
 static const Type *rop_fresh_var(GenCtx *g, Pos at) {
     Infer *in = g->tcx ? g->tcx->infer : NULL;
@@ -749,11 +749,11 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
 }
 
 /* The requirement-operation call form of spec/examples/map.craft:
-   `Hash.hash(SipHash13, &k, ^h)` and `Hash.hash(H, &x.id, h)`.  M3's
+   `Hash.hash(SipHash13, &k, ^h)` and `Hash.hash(H, &x.id, h)`. the type checker's
    check_qual_op routes `R.op(...)` here only when the first argument is an
    abstract parameter (the body's constraints answer it); a call whose first
    value argument is concrete or a borrow of a parameter has no receiver
-   route, so M4 answers it from the tables:
+   route, so generics answers it from the tables:
 
      - the operation's own type/const parameters are the leading explicit
        arguments (all or none, Q109); with none they are fresh variables the
@@ -767,8 +767,8 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
        call naming the requirement and arguments;
      - the operation's own `where` (Q175), substituted, is checked the same
        way (`Hasher(H)`).
-   The result is the substituted operation result type.  Contracts
-   (`requires`/`ensures`) are not checked (M7). */
+   The result is the substituted operation result type. Contracts
+   (`requires`/`ensures`) are not checked. */
 static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     GenCtx *g = self;
     HirExpr *callee;
@@ -800,7 +800,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     if (!base || base->kind != DK_REQ)
         return NULL;
     /* The requirement may come from an included unit, in which case the
-       declaration here is the .sci stub and gen_collect_req collects it from
+       declaration here is the.sci stub and gen_collect_req collects it from
        the interface's record on demand (the same path a `where` predicate
        takes). */
     rid = gen_collect_req(g, base);
@@ -920,7 +920,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
         if (has_err(argty[i]))
             ok = false;
     }
-    /* M4d MD-2: `R.op(d, ...)` whose receiver is a trait object of R is a
+    /* generics MD-2: `R.op(d,...)` whose receiver is a trait object of R is a
        virtual dispatch through the object's vtable (generics.md §5), not a
        resolution of `R(dyn_ref(...))` (which is not a satisfaction). */
     if (ok && nval >= 1 && argty[0] && ty_prune(argty[0])->kind == TY_DYN) {
@@ -1014,11 +1014,11 @@ static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) 
     def = e->a->def;
     if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
         return NULL;
-    /* A declared generic function goes through gcall_open/gcall_close.  A
+    /* A declared generic function goes through gcall_open/gcall_close. A
        private function with omitted types is generalised into a scheme on
        its first call, and every later call must still take the scheme path:
        routing it through generic_call would drop the call-site plain-value
-       check (Q100, CB-2).  Decide by the declaration, not by whether
+       check (Q100, CB-2). Decide by the declaration, not by whether
        generalisation has since filled the Generics. */
     {
         const HirDef *cdef = genh_canon_def(def);
@@ -1043,9 +1043,9 @@ bool gen_hooks_install(GenCtx *g) {
     tc = g->tcx;
     if (!tc)
         return false;
-    /* Not collected yet: M4's SatHost would answer `satisfy` from empty
-       tables (see the note at the top).  gen_install's session-init call stops
-       here; B18's driver calls again once the tables exist. */
+    /* Not collected yet: the generics stage's SatHost would answer `satisfy` from empty
+       tables (see the note at the top). gen_install's session-init call stops
+       here; 's driver calls again once the tables exist. */
     if (req_count(g) == 0 && sattab_count(g) == 0 && inst_count(g) == 0)
         return false;
     h = arena_alloc(g->ar, sizeof *h);
@@ -1053,9 +1053,9 @@ bool gen_hooks_install(GenCtx *g) {
     h->self = g;
     h->check_item = hooks_check_item;
     h->call = hooks_call;
-    h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, M4c) */
-    h->param_use = gen_param_use;     /* op_lookup.c (B09); see the fallback below */
-    h->req_op = req_op_call;          /* M4d D05: qualified requirement operation call */
+    h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, generics) */
+    h->param_use = gen_param_use;     /* op_lookup.c; see the fallback below */
+    h->req_op = req_op_call;          /* generics D05: qualified requirement operation call */
     h->type_app_call = hooks_type_app_call;    /* MD-1: Type(args).method(...) */
     h->type_app_value = hooks_type_app_value;  /* MD-1: Type(args).method as a value */
     tc_set_gen_hooks(tc, h);

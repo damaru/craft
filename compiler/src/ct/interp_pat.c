@@ -31,8 +31,8 @@ static const char *mismatch_msg(const HirPat *p) {
 
 /* Pattern matching is tri-state: 1 matched, 0 does not match, -1 failed with a
  * diagnostic already recorded (a trap, exhausted fuel, a pattern shape the
- * interpreter cannot read).  HP_OR needs the difference: a plain mismatch means
- * "try the next alternative", a failure must stop the match.  Before CT (the
+ * interpreter cannot read). HP_OR needs the difference: a plain mismatch means
+ * "try the next alternative", a failure must stop the match. Before CT (the
  * HP_OR row of the CT review) a mismatch reported a trap and the OR cleared
  * `cx->trapping` after every failed alternative, so an E600 fuel exhaustion or
  * any other trap raised inside the first alternative was reset and the
@@ -71,9 +71,9 @@ static int pat_match(CtCtx *cx, const HirPat *p, const CtVal *v) {
         /* HP_VARIANT's def is the DK_VARIANT item (lower/view.h), while a
          * CV_ENUM value carries its parent ENUM declaration and the variant's
          * declaration index (interp_expr.c's eval_name_value and
-         * eval_variant_ctor).  Comparing the two defs directly -- a DK_ENUM
+         * eval_variant_ctor). Comparing the two defs directly -- a DK_ENUM
          * against a DK_VARIANT -- could never hold, so every variant pattern
-         * mismatched.  Compare the parent and the variant index instead. */
+         * mismatched. Compare the parent and the variant index instead. */
         if (!v || v->k != CV_ENUM)
             return 0;
         if (!p->def || p->def->kind != DK_VARIANT || !p->def->parent) {
@@ -92,7 +92,7 @@ static int pat_match(CtCtx *cx, const HirPat *p, const CtVal *v) {
         return 1;
     }
     case HP_OR:
-        /* Nothing here touches cx->trapping.  A plain mismatch does not set it
+        /* Nothing here touches cx->trapping. A plain mismatch does not set it
          * (pat_match returns 0 and reports nothing), so no alternative has to
          * clear it, and a flag raised by a real failure inside an alternative
          * survives the whole match. */

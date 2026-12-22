@@ -10,21 +10,21 @@
 #include "ct/hyg_stamp.h"
 #include "ct/ct.h"
 
-/* M3b B20: struct literals and field access.  A struct literal's head names a
+/* struct literals and field access. A struct literal's head names a
    struct, union or alias of one; each written field is checked against the
-   declared field type and an omitted field must be Zeroable (E301).  Outside
+   declared field type and an omitted field must be Zeroable (E301). Outside
    the declaring unit every field of a literal or accessed field must be `pub`
-   (E204).  Field access looks through borrows and owners, needs `unsafe` for a
+   (E204). Field access looks through borrows and owners, needs `unsafe` for a
    raw pointer, and defers to a HasField obligation while the base type is an
-   inference variable.  M10's DynHooks.field and M4's parameter routing win
+   inference variable. the dynamic/test stage's DynHooks.field and the generics stage's parameter routing win
    over the static lookup. */
 
-/* ISS-675 #1: a struct literal of a generic type.  The head of `Box { v: 3 }`
+/* #1: a struct literal of a generic type. The head of `Box { v: 3 }`
    names the declaration, whose declared type is `Box(T)`; comparing that
    against the expected `Box(i32)` by coercion turned every generic literal
    into E300, and a bare head in an unchecked position never got a concrete
-   type at all.  The literal's head is now instantiated: explicit type or
-   constant arguments written as `Box(i32) { ... }` are used when present,
+   type at all. The literal's head is now instantiated: explicit type or
+   constant arguments written as `Box(i32) {... }` are used when present,
    and otherwise each parameter becomes a fresh inference variable, so the
    literal's type unifies with the expected type and the fields are checked
    against the instantiation's field types (as enum_ty does for variants). */
@@ -86,11 +86,11 @@ static const Type *field_ty(Tc *tc, const Type *adt, uint32_t i) {
     return f ? f->ty : NULL;
 }
 
-/* Fields are private to the defining unit by default (§4.3a).  A field
+/* Fields are private to the defining unit by default (§4.3a). A field
  * access written inside a `quote` is the defining unit's own code (Q152): the
  * expansion carries the quote's hygiene stamp, and the stamp names the unit
  * the quote was written in, so a macro of `std/str` may build its own private
- * fields wherever it is expanded.  AT is the AST node of the access, NULL for
+ * fields wherever it is expanded. AT is the AST node of the access, NULL for
  * a check with no written position (then the caller's unit decides). */
 static bool field_visible(Tc *tc, const HirDef *f, const Node *at) {
     HirUnit *site;
@@ -125,8 +125,8 @@ static void report_no_field(Tc *tc, Pos at, Sym name, const Type *base) {
            tyctx_sym_str(tc->tctx, name));
 }
 
-/* ISS-216 (language.md §7.2, AC-11.z): a raw pointer does not auto-dereference
-   for field access.  The diagnostic names the explicit form rather than
+/* (language.md §7.2, AC-11.z): a raw pointer does not auto-dereference
+   for field access. The diagnostic names the explicit form rather than
    reporting a missing field on the pointer type. */
 static void report_ptr_field(Tc *tc, Pos at, Sym name, const Type *ptr) {
     char ts[192];
@@ -138,8 +138,8 @@ static void report_ptr_field(Tc *tc, Pos at, Sym name, const Type *ptr) {
            tyctx_sym_str(tc->tctx, name), ts, tyctx_sym_str(tc->tctx, name));
 }
 
-/* Peel the borrow and owner wrappers that field access looks through.  A raw
-   pointer is not peeled (ISS-216): `p.f` on `p: ptr(T)` is E200 naming
+/* Peel the borrow and owner wrappers that field access looks through. A raw
+   pointer is not peeled: `p.f` on `p: ptr(T)` is E200 naming
    `(*p).f`. */
 static const Type *peel(const Type *t) {
     for (;;) {
@@ -159,7 +159,7 @@ static const Type *peel(const Type *t) {
     }
 }
 
-/* The declaration a literal head names.  M1 writes a plain head as a name and
+/* The declaration a literal head names. parser writes a plain head as a name and
    an applied one as a call `Box(i32)`, whose callee is the head and whose
    arguments are the explicit type/constant arguments. */
 static HirDef *head_decl(const HirExpr *head) {
@@ -243,12 +243,12 @@ static void type_call_head(Tc *tc, HirExpr *head, const Type *adt) {
             head->list.v[i]->ty = ty_err_of(tc);
 }
 
-/* The instantiated type of a generic struct/union literal.  Explicit head
+/* The instantiated type of a generic struct/union literal. Explicit head
    arguments are taken positionally (one per parameter, by kind); an omitted
    parameter is a fresh inference variable (or an elided region / neutral
-   constant term).  The result is unified with the expected type, so
+   constant term). The result is unified with the expected type, so
    `const b: Box(i32) = Box { v: 3 }` types the literal as `Box(i32)` and
-   checks `v` against `i32` (ISS-675 #1). */
+   checks `v` against `i32` (#1). */
 static const Type *agg_inst_ty(Tc *tc, const HirDef *d, const HirGenerics *gen,
                                HirExpr *head, Pos at, const Expect *ex) {
     const Type *want = (ex && ex->ty) ? ty_prune(ex->ty) : NULL;
@@ -265,7 +265,7 @@ static const Type *agg_inst_ty(Tc *tc, const HirDef *d, const HirGenerics *gen,
     if (explicit_head)
         na = head->list.n;
     /* The expected type already names the declaration and the head wrote no
-       arguments of its own: take it as it is.  Creating fresh variables here
+       arguments of its own: take it as it is. Creating fresh variables here
        would register them with inference and leave them unbound. */
     if (!na && want && want->kind == TY_ADT && want->decl == (const void *)d)
         return want;
@@ -412,7 +412,7 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     if (base->kind == TY_PARAM)
         return OBR_STUCK;   /* an inferred parameter cannot name a field (E311) */
     if (base->kind == TY_PTR) {
-        /* ISS-216: a raw pointer does not auto-dereference for a field. */
+        /* a raw pointer does not auto-dereference for a field. */
         if (e) {
             report_ptr_field(tc, o->at, o->name, base);
             e->ty = ty_err_of(tc);
@@ -473,7 +473,7 @@ static const Type *defer_field(Tc *tc, HirExpr *e, const Type *base) {
     return e->ty = want;
 }
 
-/* A tuple field `t.N`; B19 owns tuple values, this is the shared access rule. */
+/* A tuple field `t.N`; owns tuple values, this is the shared access rule. */
 static const Type *tuple_field(Tc *tc, HirExpr *e, const Type *base) {
     const Type *t = ty_prune(base);
     HirCore *c;
@@ -485,8 +485,8 @@ static const Type *tuple_field(Tc *tc, HirExpr *e, const Type *base) {
                       e->op, t->n);
     }
     /* Core elimination: the tuple-field sugar becomes HK_FIELD_TUPLE, so later
-       stages never see NK order or a .0/.1 spelling.  hir_core.h has no builder
-       for this kind yet (ISS-132), so the node is built here directly. */
+       stages never see NK order or a.0/.1 spelling. hir_core.h has no builder
+       for this kind yet, so the node is built here directly. */
     c = arena_alloc(tyctx_arena(tc->tctx), sizeof *c);
     memset(c, 0, sizeof *c);
     c->kind = HK_FIELD_TUPLE;
@@ -516,7 +516,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     /* MD-1: a method referenced as a value through a type application or a
-       type expression (`Map(K, V).has`, `str.from_bytes`).  The head type
+       type expression (`Map(K, V).has`, `str.from_bytes`). The head type
        supplies the method's head parameters; the result is the method's
        function type, like a bare `Type.name` value. */
     if (tc_is_type_expr(e->a)) {
@@ -603,7 +603,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     if (t->kind == TY_ERR || has_err(t))
         return set_err(tc, e, ty_err_of(tc));
     if (t->kind == TY_PTR) {
-        /* ISS-216 (language.md §7.2, AC-11.z): a raw pointer does not
+        /* (language.md §7.2, AC-11.z): a raw pointer does not
            auto-dereference for field access; the message names `(*p).f`. */
         report_ptr_field(tc, e->pos, e->name, t);
         return set_err(tc, e, ty_err_of(tc));
@@ -622,7 +622,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
 
         /* Returning NULL here left the node untyped, and `check_expr` then
            reported the construct itself as unimplemented ("expression kind
-           10"): that is how ISS-146 stayed hidden.  A field whose type was
+           10"): that is how stayed hidden. A field whose type was
            never elaborated must say so. */
         if (!ft) {
             char ts[192];

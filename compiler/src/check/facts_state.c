@@ -1,5 +1,5 @@
-/* M5e e21: body-facts state and loan replay
- * (spec/borrow-checker.md §10.12 phase 6, SI-097; compiler/docs/sir.md
+/* borrowck e21: body-facts state and loan replay
+ * (spec/borrow-checker.md §10.12 phase 6; compiler/docs/sir.md
  * "--dump-facts").
  *
  * `facts_build` (facts.c) scans the events and calls `facts_state_attach`:
@@ -17,7 +17,7 @@
  *     edges (C.3a loop-entry invalidation).
  *
  * `facts_state`, `facts_loan_live` and `facts_loop_invalidated` are the
- * public queries.  Both replays start from the block entry and walk the
+ * public queries. Both replays start from the block entry and walk the
  * block's statements to the queried point, so no per-point state or loan
  * bitsets are stored.
  *

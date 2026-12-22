@@ -10,16 +10,16 @@
 #include "lower/chelp.h"
 #include "syntax/ast.h"
 
-/* c33: lane-wise SIR vector/mask operations (Q202, Requirement 43).  In
+/* lane-wise SIR vector/mask operations (Q202, Requirement 43). In
    portable mode both operands and results are the struct types of
-   ctype_vec.c and the operation is an element loop.  In vector_size mode
+   ctype_vec.c and the operation is an element loop. In vector_size mode
    float add/sub/mul/div, bitwise operations and float/integer unary
    operations use native vector operators (float division has no trap
    semantics); integer division/remainder and shifts stay in the checked
-   per-lane form (their trap semantics must match portable).  A comparison
+   per-lane form (their trap semantics must match portable). A comparison
    emits one native vector comparison and converts its signed-lane result to
    the portable byte mask with __builtin_convertvector where the lane count
-   allows a byte vector, else a simple extraction loop.  Every lane keeps its
+   allows a byte vector, else a simple extraction loop. Every lane keeps its
    own IEEE operation order; nothing reassociates. */
 
 static const Type *mono_t(Emit *e, const Type *t) {
@@ -178,7 +178,7 @@ static const char *int_bin_expr(Emit *e, uint32_t op, IntKind ik, IntKind ck,
 }
 
 /* The signed-byte vector used to extract a native comparison result into a
-   portable byte mask.  One typedef per lane count, shared like vec types. */
+   portable byte mask. One typedef per lane count, shared like vec types. */
 static const char *mask_vec_type(Emit *e, uint32_t n) {
     Cw *w = e->cw;
     const char *name = fmt_a(e, "sc_vmask_%u", (unsigned)n);

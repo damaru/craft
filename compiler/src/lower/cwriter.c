@@ -310,7 +310,7 @@ void cw_line(Cw *w, CwSec s, Pos p) {
     b->map_valid = true;
 }
 
-/* The file path and 1-based line/column a runtime check reports for p.  Falls
+/* The file path and 1-based line/column a runtime check reports for p. Falls
    back to the display path when the writer has no source map (the unit-test
    path), so the emitted literal is never NULL. */
 void cw_pos_loc(const Cw *w, Pos p, const char **file, unsigned *line,

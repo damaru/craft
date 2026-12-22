@@ -41,7 +41,7 @@ const char *cint_lit(Cw *w, IntKind k, uint64_t mag, bool neg) {
     if (ci->is_signed) {
         /* A signed minimum is written as (-MAX - 1): the magnitude 2^(n-1)
            alone is out of range for every signed C type, and the subtraction
-           is exact and well defined.  The cast around the whole value keeps
+           is exact and well defined. The cast around the whole value keeps
            the expression at the declared C type. */
         if (is_min_mag(ci, mag))
             snprintf(b, sizeof b, "((%s)(-%" PRIu64 " - 1))", ci->ctype, mag - 1);

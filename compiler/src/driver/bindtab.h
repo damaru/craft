@@ -3,7 +3,7 @@
 
 #include "base.h"
 
-/* M8 binding descriptor table (spec/bindings.md §1.6, §2.4, §4, §5). */
+/* link binding descriptor table (spec/bindings.md §1.6, §2.4, §4, §5). */
 
 typedef enum BindKind {
     BK_GC = 0,

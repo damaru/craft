@@ -8,10 +8,10 @@ const HygEntry *hyg_get(const Sema *s, HygId id) {
     return &s->hyg[id - 1];
 }
 
-/* The entry registered for an AST origin.  A quote instantiation creates the
+/* The entry registered for an AST origin. A quote instantiation creates the
  * origin and its hygiene entry together (expand_call.c), so the two counters
  * no longer have to agree by coincidence: this is the map from one to the
- * other.  Origin 0 is ordinary source and never carries a stamp. */
+ * other. Origin 0 is ordinary source and never carries a stamp. */
 HygId hyg_of_origin(const Sema *s, OriginId org) {
     if (!org)
         return 0;
@@ -23,13 +23,13 @@ HygId hyg_of_origin(const Sema *s, OriginId org) {
 
 /* Q152: the stamp of a node, 0 for ordinary source.
  *
- * A node carries an origin when it was written inside a `quote { ... }`
+ * A node carries an origin when it was written inside a `quote {... }`
  * template (`ast_splice_subst` stamps the clone with the expansion's origin)
  * or when it is a repeated `$x` (stamped with the same origin but keeping the
- * caller's span).  Only a node whose own span lies inside the origin's quote
+ * caller's span). Only a node whose own span lies inside the origin's quote
  * span was written at the definition site; a spliced node keeps the position
  * where its tokens were written, so it stays outside and keeps the caller's
- * meaning.  That distinction used to be made by comparing against the call
+ * meaning. That distinction used to be made by comparing against the call
  * position, which silently disabled hygiene for a macro defined above its
  * call in the same file. */
 HygId hyg_of(Sema *s, const Node *n) {

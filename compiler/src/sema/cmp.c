@@ -13,27 +13,27 @@
 
 #include "syntax/ast.h"
 
-/* M3d D09: comparisons (language.md §4.8, §7.1; Q140; decision R3-5).
+/* typeck D09: comparisons (language.md §4.8, §7.1; Q140; decision).
 
    Primitive comparisons stay inline: equality on integers, floats, `bool`,
    `char`, `ptr(T)`, capture-free function pointers and plain enums, and
    ordering on integers, floats, `char` and `ptr(T)` (pointer ordering is
-   flagged for M5's unsafe check).  `bool` has no ordering (R3-5): `<` and
+   flagged for the borrow checker's unsafe check). `bool` has no ordering: `<` and
    friends are E505 even though the Q140 rewrite would otherwise build a
    `PartialOrd` call, because no `PartialOrd(bool)` exists.
 
    Everything else is the borrowed-operand requirement call of Q140:
    `a == b` is `PartialEq.equals(&a, &b)`, `!=` negates it, `a < b` is
    `PartialOrd.lt(&a, &b)`, `<=` is `le`, and `>`/`>=` swap the argument
-   order and set RQ_SWAP.  Both operands are evaluated first, left to right,
+   order and set RQ_SWAP. Both operands are evaluated first, left to right,
    then borrowed; a non-place operand becomes an HK_TEMP of statement scope
    (Q140(3), §7.5) and a `ref`/`mut` operand compares through to its pointee
-   (Q140(2)).  The result type is always `bool`.
+   (Q140(2)). The result type is always `bool`.
 
-   Satisfaction checking is not D09's: the level-0 host (D13) and M4's tables
+   Satisfaction checking is not D09's: the level-0 host (D13) and the generics stage's tables
    answer it, so when a real host is installed an unsatisfied concrete type is
    E505 here, while the builtin host (which knows only Copy/Zeroable/Integer)
-   leaves the call for M4/M6 to resolve.  This keeps the D09 worktree, whose
+   leaves the call for generics/lower to resolve. This keeps the D09 worktree, whose
    host is the builtin one, able to lower user `satisfy` items. */
 
 static bool has_err(const Type *t) {
@@ -207,7 +207,7 @@ static HirExpr *mk_deref(Tc *tc, HirExpr *operand, const Type *pointee,
     return e;
 }
 
-/* One borrowed argument of type `ref(_, pointee)`.  A `ref` value is already
+/* One borrowed argument of type `ref(_, pointee)`. A `ref` value is already
    that borrow; a `mut` is reborrowed shared through its pointee (deref, then
    borrow); a place is borrowed directly; anything else becomes a temporary
    first (Q140(3)). */
@@ -259,9 +259,9 @@ static const void *req_for(Tc *tc, bool eq) {
     return d;
 }
 
-/* A definitive "no satisfaction" is E505 when a real host is installed.  The
+/* A definitive "no satisfaction" is E505 when a real host is installed. The
    builtin host answers only Copy/Zeroable/Integer, so its NOMATCH here would
-   be a false negative and the call is left to M4/M6. */
+   be a false negative and the call is left to generics/lower. */
 static bool sat_missing(Tc *tc, const void *req, const Type *t) {
     const Type *args[1];
     const Type *const *out = NULL;
@@ -355,14 +355,14 @@ static const Type *req_compare(Tc *tc, HirExpr *e, const Type *t) {
         args.v[1] = b;
     }
 
-    /* Requirement 46: a comparison the user wrote is marked so M5 can decide
+    /* Requirement 46: a comparison the user wrote is marked so borrowck can decide
        the two-phase loan for an overloaded operator. */
     call = hir_mk_reqcall(tc->sema, pos, req, sym(tc, opname),
                           one_tyarg(tc, t, pos), args, flags | RQ_USER_WRITTEN);
     call->ty = ty_prim(tc->tctx, P_BOOL);
 
     /* `!=` is `equals(&a, &b)` carrying RQ_NEGATE: the flag records the source
-       operator and is the single negation M5 applies.  No enclosing `!`, so
+       operator and is the single negation borrowck applies. No enclosing `!`, so
        the negation cannot be applied twice. */
     if (e->op == BIN_NE)
         hir_core_mut(call)->u.reqcall.flags |= RQ_NEGATE;
@@ -409,7 +409,7 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
         same = lc->shape == rc->shape;
     if (!same) {
         /* tc_unify has already reported the mismatch at this position; a
-           second diagnostic for the same operands is noise.  Only report here
+           second diagnostic for the same operands is noise. Only report here
            when there is no Infer (a type-level context), where nothing else
            has said anything. */
         if (tc->infer)
@@ -435,7 +435,7 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
 }
 
 /* The prelude requirement declaration of one arithmetic operator requirement
-   (Add, Sub, Mul, Div, Rem).  WellKnown covers comparisons, indexing, Deref
+   (Add, Sub, Mul, Div, Rem). WellKnown covers comparisons, indexing, Deref
    and the iterators; the arithmetic ones are looked up by name, the same
    table genh_prelude_decl reads. */
 static const void *req_named(Tc *tc, const char *name) {

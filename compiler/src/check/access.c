@@ -1,19 +1,19 @@
-/* M5e e14: place accesses of one SIR point
+/* borrowck e14: place accesses of one SIR point
  * (spec/borrow-checker.md §10.4, §10.12 phase 4; spec/language.md §7.5,
  * §10.12; compiler/docs/sir.md "Region inference" item 8).
  *
  * The pass lists the place accesses of every statement and terminator in
  * evaluation order, with the loan formation kind of a borrow and the loan
- * an activation belongs to.  It does not check anything: `conflict.c` checks
+ * an activation belongs to. It does not check anything: `conflict.c` checks
  * the list against the live loans and `conflict_rules.c` applies the static
- * place rules.  The access vocabulary is the six action rows of the conflict
+ * place rules. The access vocabulary is the six action rows of the conflict
  * matrix plus the two two-phase actions (reserved formation and activation).
  *
  * A loan is formed at the `RV_REF` statement that defines it; its kind comes
- * from `SirRvalue.sub` (`SB_SHARED`, `SB_MUT`, `SB_MUT_2PHASE`).  An immediate
+ * from `SirRvalue.sub` (`SB_SHARED`, `SB_MUT`, `SB_MUT_2PHASE`). An immediate
  * loan is active as soon as it is in scope; a two-phase loan stays reserved
  * until the call terminator that lists it in `activate[]`, where the
- * activation is checked as an exclusive borrow of the loan's place.  The
+ * activation is checked as an exclusive borrow of the loan's place. The
  * state-transfer helpers mirror `loanscope.c` (creation, activation and the
  * kill of a loan on an assignment to a deref-bearing prefix) so that the
  * conflict pass can replay a block point by point from the block-entry

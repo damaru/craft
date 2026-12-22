@@ -116,7 +116,7 @@ bool sci_laws_parse(const SexpNode *section, Arena *a, SciLawsData *out) {
     if (section->kind != SEXP_LIST || !sexp_is_atom(sexp_head(section), SCI_LAWS_TAG))
         return false;
 
-    /* Count (law ...) entries first. */
+    /* Count (law...) entries first. */
     for (k = section->kids ? section->kids->next : NULL; k; k = k->next) {
         if (k->kind == SEXP_LIST && sexp_is_atom(sexp_head(k), "law"))
             nlaws++;

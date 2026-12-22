@@ -2,11 +2,11 @@
 
 #include "sema/reqs.h"
 
-/* M4a A16: the assumption environment of one definition (Requirement 14,
+/* generics A16: the assumption environment of one definition (Requirement 14,
    language §9.8, Q156).
 
    A generic body may use an operation of an abstract type only when the
-   requirement that declares it is in the environment.  The environment is the
+   requirement that declares it is in the environment. The environment is the
    definition's own `where` predicates, their prerequisite closure
    (`Hash(K)` implies `Eq(K)` implies `PartialEq(K)`), and - added by the
    caller, because only the caller knows which definition this is - the implied
@@ -16,7 +16,7 @@
 
    Facts are compared region-erased: `H.2` ignores lifetimes and so does every
    other rule about requirements, so `ref(a, T): PartialEq` and
-   `ref(b, T): PartialEq` are the same fact.  `ty_erase` gives exactly that
+   `ref(b, T): PartialEq` are the same fact. `ty_erase` gives exactly that
    (`Type.shape`), and Key decision 1 makes it pointer equality. */
 
 static bool pred_same(const Pred *a, const Pred *b) {
@@ -66,7 +66,7 @@ void env_add(GenCtx *g, Env *e, const Pred *p) {
     env_push(g, e, p);
     /* The prerequisite closure of this one predicate, substituted with the
        same arguments (Requirement 14, rules.md B.3: `where` is a premise
-       chain).  req_closure already deduplicates within its own answer. */
+       chain). req_closure already deduplicates within its own answer. */
     n = req_closure(g, p->req, p->args, p->nargs, &closure);
     for (i = 0; i < n; i++)
         env_push(g, e, &closure[i]);
@@ -148,10 +148,10 @@ static void add_implied_app(GenCtx *g, Env *e, const Type *adt_app) {
     }
 }
 
-/* Q156 (ISS-683): every type constructor application `S(args...)` anywhere
+/* Q156: every type constructor application `S(args...)` anywhere
    in a type expression contributes S's `where` clause as an implied bound,
    recursively through the type arguments (`Option(Map(K, V))` implies
-   `Hash(K)` and `Eq(K)`).  Also through the type constructors that wrap an
+   `Hash(K)` and `Eq(K)`). Also through the type constructors that wrap an
    element (`ref(a, S(T))`, `[]S(T)`, tuples, function types, `dyn_ref`). */
 static void add_implied_rec(GenCtx *g, Env *e, const Type *t, int depth) {
     uint32_t i;

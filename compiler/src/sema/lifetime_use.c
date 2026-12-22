@@ -5,7 +5,7 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* M3b B45: lifetime parameter use (Q205, Requirement 53). */
+/* lifetime parameter use (Q205, Requirement 53). */
 
 static bool life_is(const Region *r, Sym name) {
     return r && r->k == RG_NAMED && r->name == name;
@@ -90,7 +90,7 @@ static const HirDefs *gen_params(const HirDef *it) {
    the prelude marker `Held(a, T)` itself, which has no data and exists only
    to name an unused lifetime, and an intrinsic type declaration (`struct
    Task(s, R);`, Q157) whose representation and satisfactions belong to the
-   compiler, so the source has no field list to inspect.  Without this the
+   compiler, so the source has no field list to inspect. Without this the
    diagnostic fired on the prelude while elaborating any `Held(a, T)` field
    (E332 at core.craft:54) and on any mention of `Task`. */
 static bool fields_opaque(const Tc *tc, const HirItem *it) {

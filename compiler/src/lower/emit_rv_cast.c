@@ -1,4 +1,4 @@
-/* M6c1 c22: RV_CAST (`as`, spec 4.8).
+/* RV_CAST (`as`, spec 4.8).
  *
  * Integer/char conversions follow the exactness table of chelp_cast_int; a
  * float-to-integer conversion traps on NaN and out-of-range values through

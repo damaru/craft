@@ -163,7 +163,7 @@ static const Node *p_prefix_level(Parser *p) {
         if (t->id == P_ANDAND) {
             /* `&&` is one token (logical AND) and the type grammar has no
                `&&T`: prefix_type = prefix_op prefix_type with `&` as one
-               prefix_op.  The arm used to build the same node as `&T`, so a
+               prefix_op. The arm used to build the same node as `&T`, so a
                doubled borrow marker was silently reduced to one and sema
                never saw what the source said (SY-H4). */
             p_fail(p, E_114, t, "'&&' is not a type prefix; write '& &T'");
@@ -291,7 +291,7 @@ static const Node *p_prefix_level(Parser *p) {
         return wrap_prefixes(p, pfx, npfx, p_end(p, n));
     }
     /* A refinement category (§3.2, §3.5): `type`, `expr`, `ident`, `stmt`,
-       `decl`, `pattern`, `block`.  They are written like type names and
+       `decl`, `pattern`, `block`. They are written like type names and
        resolve in the prelude; a run-time use is E608. */
     if (t->kind == TK_KW && t->id == KW_TYPE) {
         NodeBuf segs = { 0 };
@@ -320,7 +320,7 @@ static const Node *p_prefix_level(Parser *p) {
  * Every prefix form may be the left operand, which the two copies of this
  * tail (one after a path, one after a parenthesised group) did not allow:
  * `[]u8 or Err`, `&T or Err` and `own T or Err` left the `or` in the stream
- * (SY-H5).  Non-associative: the right operand is again a prefix_type, so a
+ * (SY-H5). Non-associative: the right operand is again a prefix_type, so a
  * second `or` is a chain error. */
 const Node *p_type(Parser *p) {
     const Node *lhs = p_prefix_level(p);

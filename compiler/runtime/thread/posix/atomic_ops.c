@@ -1,7 +1,7 @@
 #include "craft_thread.h"
 
 /* Width-parameterized C11 atomic operations instantiated with -DSC_W=8|16|32|64
- * by M6's sc_rt_archive rule. */
+ * by the lowering stage's sc_rt_archive rule. */
 
 static int map_ord(int ord) {
     switch (ord) {

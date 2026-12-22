@@ -7,10 +7,10 @@
 #include "strbuf.h"
 #include "token_int.h"
 
-/* meta.eval(t: token) -> expr (ISS-218).
+/* meta.eval(t: token) -> expr.
  *
  * The token must be an expression (PC_EXPR) or a bare token run (category 0,
- * parsed here as PC_EXPR with splices off).  The expression is built at the
+ * parsed here as PC_EXPR with splices off). The expression is built at the
  * *definition site* of the enclosing `comptime fn` -- its defining unit's
  * item scope, never the call site and never the macro's own local frame
  * (L-meta-12) -- and interpreted in the enclosing CtCtx, so fuel and frame
@@ -19,7 +19,7 @@
  * A caller-supplied token (one bound from a macro argument, with no
  * definition site of its own) is refused with E605 (L-meta-13): resolving
  * call-site syntax at the definition site would let a same-spelled macro item
- * capture the caller's name.  meta.parse and a macro's own quotes set a
+ * capture the caller's name. meta.parse and a macro's own quotes set a
  * definition site, so parsed and quoted syntax is accepted. */
 static int bi_eval(CtCtx *cx, const CtCall *call, CtVal *out) {
     Sema *s = cx ? cx->sema : NULL;

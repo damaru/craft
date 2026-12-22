@@ -9,15 +9,15 @@
 #include "sema/sema.h"
 #include "syntax/ast.h"
 
-/* M3b B18: `&x`, `^x` and `*p` (language.md §7.2, Q122, Q155).
+/* `&x`, `^x` and `*p` (language.md §7.2, Q122, Q155).
 
    A borrow result is fixed by the place type alone: `own(T)`/`gc(T)` are
    deref-borrowed to the pointee, `mut(a, T)` is reborrowed, `ref(a, T)` makes
    `&p` the copy `p` and `^p` E003, a type satisfying `Deref` goes through the
    deref_adjust slot, and every other place is borrowed as `ref(_, T)` or
-   `mut(_, T)`.  A non-place operand becomes an owner temporary (Q140) and the
-   borrow is then formed on that temporary place.  Every HK_BORROW_CORE built
-   here carries BO_USER; later milestones build the other origins. */
+   `mut(_, T)`. A non-place operand becomes an owner temporary (Q140) and the
+   borrow is then formed on that temporary place. Every HK_BORROW_CORE built
+   here carries BO_USER; other stages build the other origins. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -61,7 +61,7 @@ static bool is_place(const HirExpr *e) {
    shared view: `p.f` and `p[i]` on `p: ref(...)` read through the shared
    borrow, so an exclusive borrow of them would write through a `ref(T)`
    (spec/borrow-checker.md §10.4, "Writing through a ref(T) borrow is error
-   E003").  The walk stops being exclusive at such a base. */
+   E003"). The walk stops being exclusive at such a base. */
 static bool base_shared(const HirExpr *e) {
     const Type *t = (e && e->a) ? ty_prune(e->a->ty) : NULL;
 
@@ -70,7 +70,7 @@ static bool base_shared(const HirExpr *e) {
 
 /* Whether an exclusive borrow may be formed on the place: its root binding is
    `var`, or it is a temporary, or it is reached through an exclusive-capable
-   pointer (`mut`, `own`, `gc`, a non-const raw pointer).  A `ref` operand is
+   pointer (`mut`, `own`, `gc`, a non-const raw pointer). A `ref` operand is
    rejected before this check by check_borrow, and a projection that
    auto-derefs a `ref` is rejected here. */
 static bool place_mutable(const HirExpr *e) {
@@ -84,7 +84,7 @@ static bool place_mutable(const HirExpr *e) {
 
         /* An exclusive view (`mut(a, T)`) is itself a mutable place: a
            method parameter `self: mut(S)` or a `mut` binding can assign its
-           fields and borrow them exclusively (§6.7, §10.4).  A binding is a
+           fields and borrow them exclusively (§6.7, §10.4). A binding is a
            `var` or its type carries the exclusive right; `ref`, `own` and
            `gc` do not become mutable by name alone. */
         if (t && t->kind == TY_MUT)
@@ -96,7 +96,7 @@ static bool place_mutable(const HirExpr *e) {
     case HX_INDEX:
     case HK_INDEX_BI:
     case HK_DYN_INDEX: {
-        /* `p[i]` on a raw pointer is the place `*(p + i)` (ISS-216): its
+        /* `p[i]` on a raw pointer is the place `*(p + i)`: its
            mutability is the pointee's, as for `*p`, whatever holds `p`. */
         const Type *t = e->a ? ty_prune(e->a->ty) : NULL;
 
@@ -154,7 +154,7 @@ static const Type *bad(Tc *tc, HirExpr *e, unsigned code, const char *msg,
 
 /* Whether an exclusive access reaches gc-managed data through `e`: the place
    itself is a gc(T) handle, or a deref, field, index or tuple projection whose
-   base is one.  Walking the base types, not just the place root, catches
+   base is one. Walking the base types, not just the place root, catches
    `^*g`, `^g.x`, `^g[0]` and `^(h).x` with `h: var gc(T)` alike. */
 static bool place_gc(const HirExpr *e) {
     const Type *bt;
@@ -194,15 +194,14 @@ static bool place_gc(const HirExpr *e) {
     }
 }
 
-/* ISS-210: the one decision point for §10.4/§11.4's rule that safe code may
+/* the one decision point for §10.4/§11.4's rule that safe code may
    form only shared borrows of gc-managed data -- forming an exclusive borrow
    of it in safe code is E001, and inside `unsafe` the access is the unchecked
-   route the spec names.  Both `^g` (the handle itself) and `^*g` / `^g.x` /
+   route the spec names. Both `^g` (the handle itself) and `^*g` / `^g.x` /
    `^g[0]` / `^g[..]` (the pointee through a handle) are the same rule, so they
-   reach this one gate instead of each construct re-deciding it (the ISS-173
-   mistake).  Returns true when the access is gc-managed and therefore handled
+   reach this one gate instead of each construct re-deciding it (the mistake). Returns true when the access is gc-managed and therefore handled
    here: allowed inside `unsafe`, or already reported as E001 (e->ty is the
-   error type) in safe code.  Returns false for every other place, which keeps
+   error type) in safe code. Returns false for every other place, which keeps
    the ordinary E003 immutability rule for a genuinely immutable non-gc place. */
 bool tc_excl_gc_gate(Tc *tc, HirExpr *e, const HirExpr *place, const Type *t) {
     const Type *pt = t ? ty_prune(t) : NULL;
@@ -270,7 +269,7 @@ static const Type *deref_adjust(Tc *tc, HirExpr *e, const Expect *ex) {
     return row->fn.expr(tc, e, ex);
 }
 
-/* Q155: whether the type satisfies the prelude `Deref(T, U)`.  The level-0
+/* Q155: whether the type satisfies the prelude `Deref(T, U)`. The level-0
    host answers NOMATCH, so ordinary ADT values keep the Q122 default row. */
 static bool is_deref_type(Tc *tc, Pos pos, const Type *t) {
     const Type *args[2];
@@ -353,7 +352,7 @@ const Type *check_borrow(Tc *tc, HirExpr *e, const Expect *ex) {
         place = e->a;
     }
 
-    /* M4d MD-2: reborrow of a trait-object place (generics.md §5).  `&d` on a
+    /* generics MD-2: reborrow of a trait-object place (generics.md §5). `&d` on a
        dyn_ref, dyn_mut or dyn_own place yields dyn_ref(b, R); `^d` on a
        dyn_mut place or a `var` dyn_own place yields dyn_mut(b, R); `^d` on a
        dyn_ref place is E003. */
@@ -435,10 +434,10 @@ const Type *check_deref(Tc *tc, HirExpr *e, const Expect *ex) {
         return mk_deref(tc, e, e->a, kind, t->elem);
     case TY_PTR:
         /* §12.3: dereferencing a raw pointer, reading or writing through it,
-           is an `unsafe` operation.  The flag records the operation; the one
-           gate in check_expr reports it outside `unsafe` (ISS-200), so the
+           is an `unsafe` operation. The flag records the operation; the one
+           gate in check_expr reports it outside `unsafe`, so the
            read, the write that assign.c's place_ok used to reject, and any
-           other route through this node all share one enforcement point.  A
+           other route through this node all share one enforcement point. A
            field write `p.x = e` has no deref node and stays with place_ok /
            base_ok in assign.c. */
         e->flags2 |= (uint32_t)F2_NEEDS_UNSAFE;

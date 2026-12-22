@@ -118,7 +118,7 @@ static void copy_model(LayoutModel *d, const LayoutModel *s) {
 }
 
 /* The CInt structs and their min/max text are static storage: the accessor has
-   no arena and callers hold the pointer.  The table is rebuilt when the model
+   no arena and callers hold the pointer. The table is rebuilt when the model
    changes (the compiler uses one target model per process). */
 const CInt *cint_get(const LayoutModel *m, IntKind k) {
     if (!m || (unsigned)k >= (unsigned)IK_COUNT)

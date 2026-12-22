@@ -1,13 +1,13 @@
 #ifndef SC_CHECK_UNIV_H
 #define SC_CHECK_UNIV_H
 
-/* Universal regions of a body (M5c c16; spec/borrow-checker.md §10.6;
+/* Universal regions of a body (borrowck; spec/borrow-checker.md §10.6;
  * compiler/docs/sir.md "Region inference").
  *
  * Variable 0 is `static` and contains every point of the body and every
- * universal end marker.  Variables 1 .. nuniv are the named lifetime
+ * universal end marker. Variables 1.. nuniv are the named lifetime
  * parameters of the body (`SirBody.sig->nlife`; declared lifetime
- * parameters and the fresh elided ones, in signature order).  Element
+ * parameters and the fresh elided ones, in signature order). Element
  * `npoints + i` is the end marker `end(i)` of lifetime index `i` (variable
  * `i + 1`).
  *
@@ -24,9 +24,9 @@
 /* Number of universal lifetime variables of SIG (0 when SIG is NULL). */
 uint32_t univ_count(const struct SirSig *sig);
 
-/* Fill the universal region values of RCX.  RCX->body, RCX->val, RCX->nvars,
+/* Fill the universal region values of RCX. RCX->body, RCX->val, RCX->nvars,
  * RCX->nuniv and RCX->nelem must already be allocated; `val[u]` is zeroed for
- * every u.  Does not allocate region variables. */
+ * every u. Does not allocate region variables. */
 void univ_init(RegionCx *rcx);
 
 /* Element index of the end marker of universal variable U, or SIR_NONE if U

@@ -43,7 +43,7 @@ static const PragmaRow rows[] = {
     { NULL, 0, 0, 0 }
 };
 
-/* pragma(NAME) sets .name; pragma(NAME(args)) is parsed as a call, so the
+/* pragma(NAME) sets.name; pragma(NAME(args)) is parsed as a call, so the
  * name and its arguments are recovered from the callee. */
 static Sym pragma_name(const Node *p) {
     if (p->name)
@@ -98,7 +98,7 @@ static void bad_args(Sema *s, Sym name, const Node *p) {
 
 /* HirUnit.pragmas records the file pragmas a unit has already applied so a
    repeated one is E207: §3.1, "A pragma written twice for one target is an
-   error", and the target of a file pragma is the file.  PR_DYNAMIC is the
+   error", and the target of a file pragma is the file. PR_DYNAMIC is the
    file-pragma bit the interface writer already knows; `fp` has no PR_* of its
    own in hir.h, so it keeps its bit here rather than in that enum. */
 enum { PF_DYNAMIC = PR_DYNAMIC, PF_FP = 1u << 8 };
@@ -191,7 +191,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
     Sym name;
 
     /* SM-H7a: `pragma_name` used to run before this guard, so a NULL pragma
-       node was dereferenced before it was checked.  The only caller passes an
+       node was dereferenced before it was checked. The only caller passes an
        AST pragma node, so the guard is defensive, but it has to come first. */
     if (!p || p->kind != NK_PRAGMA)
         return 0;
@@ -217,7 +217,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         return 1;
     }
     /* SM-H7c: the attribute, section and target_features paths below use `d`
-       with no NULL guard.  Reaching them with no def is not possible today
+       with no NULL guard. Reaching them with no def is not possible today
        (the only caller has one), but the checks above do not need one, so stop
        here instead of dereferencing nothing. */
     if (!d)
@@ -234,7 +234,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         }
     }
     if (row->place == P_SAT) {
-        /* ISS-705 (Q192/Q207): pragma(may_dangle(P, ...)) applies only to an
+        /* (Q192/Q207): pragma(may_dangle(P,...)) applies only to an
            `unsafe satisfy` of `Drop` and names type parameters of that
            satisfaction that appear in no `where` constraint of it. */
         const Node *sn = d->ast;
@@ -341,13 +341,13 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
             return 1;
         }
         *prag |= row->attr;
-        /* Only align(N) writes the alignment.  This ran for every aggregate
+        /* Only align(N) writes the alignment. This ran for every aggregate
            pragma with `align` left 0, so `pragma(align(16)) pragma(packed)`
            reset the alignment to 0 (align 1 reported) and silently discarded
-           the written pragma.  spec/language.md §3.1 gives align(N) the
+           the written pragma. spec/language.md §3.1 gives align(N) the
            meaning "alignment at least N" and packed "no padding between
            fields": the two are independent, and the spec never lets packed
-           cancel an explicit alignment.  The pair also has to lower to the
+           cancel an explicit alignment. The pair also has to lower to the
            target's `packed, aligned(N)` attribute (lower/emit_type.c), which
            keeps N, so the layout model and the emitted C stay in step. */
         if (alignp && row->attr == PR_ALIGN)
@@ -375,7 +375,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         /* §3.1: "A pragma written twice for one target is an error" (E207).
            `section` has attr 0 in the table, so the duplicate check of the
            row->attr branch never saw it and the second one silently replaced
-           the first.  A set section is this pragma's only marker. */
+           the first. A set section is this pragma's only marker. */
         if (d->attrs.section) {
             sema_diag(s, SEV_ERROR, 207, node_pos(p), 0, "duplicate pragma '%s'",
                       intern_str(s->in, name, NULL));
@@ -411,12 +411,12 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
                 bad_args(s, name, p);
                 return 1;
             }
-            /* Fill the new block at its own indices.  The loop used to index
+            /* Fill the new block at its own indices. The loop used to index
                with d->attrs.nfeatures, which a previous pragma had already
                advanced, so a second pragma wrote past the end of the block it
                had just allocated: ASan reports a heap-buffer-overflow at the
                store below for a large argument list, and the arena's rounding
-               hides it for a small one.  nfeatures is published once, after
+               hides it for a small one. nfeatures is published once, after
                the loop, so a rejected argument list also leaves no
                half-filled array behind. */
             feat[i] = intern(s->in, f, strlen(f));

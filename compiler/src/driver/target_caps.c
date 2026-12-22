@@ -1,4 +1,4 @@
-/* Target capabilities and std/target constants.  Reference bindings carry
+/* Target capabilities and std/target constants. Reference bindings carry
  * fixed tables; a PATH binding is read from its header through the C
  * preprocessor (`cc -dM -E`). */
 
@@ -96,7 +96,7 @@ static char *dirname_of(const char *path) {
     n = (size_t)(slash - path);
     /* "/craft_os.h" is in the root directory, not in "": the empty string
        became the include argument "-I", which the C compiler then reads as
-       "the next word is my directory" and the probe could not run (D-M7). */
+       "the next word is my directory" and the probe could not run (D-proof). */
     if (n == 0)
         return xdup("/");
     d = xmalloc(n + 1);
@@ -132,10 +132,10 @@ static const char *macro_val(const char *out, const char *name, size_t *len) {
     return NULL;
 }
 
-/* A capability macro's value.  The dump is the C compiler's own text, so a
+/* A capability macro's value. The dump is the C compiler's own text, so a
    value may be written the way C writes it: `0x1` is one, `1L` and `1U` are
-   one, `0` is off.  Parsing base 10 made `0x1` stop at the `x` and read as
-   zero, i.e. a capability the header switched on was reported off (D-M7). */
+   one, `0` is off. Parsing base 10 made `0x1` stop at the `x` and read as
+   zero, i.e. a capability the header switched on was reported off (D-proof). */
 static bool macro_on(const char *out, const char *name) {
     size_t len;
     const char *s = macro_val(out, name, &len);

@@ -1,10 +1,10 @@
 #ifndef SC_CHECK_UNSAFE_SETJMP_H
 #define SC_CHECK_UNSAFE_SETJMP_H
 
-/* `setjmp` boundary check (M5d d15; spec/errors.md §5, spec/language.md
+/* `setjmp` boundary check (borrowck; spec/errors.md §5, spec/language.md
  * §15.2 E407, compiler/docs/sir.md "Unsafe boundary").
  *
- * `unsafe_setjmp_check` is called from `unsafe_run` (d14) and reports E407:
+ * `unsafe_setjmp_check` is called from `unsafe_run` and reports E407:
  *
  *   - a `setjmp` call (`IN_SETJMP`) outside the C99 7.13.1.1 positions:
  *     the whole controlling expression of `if`, `match` or `while` (alone,
@@ -20,7 +20,7 @@
  * The check works on the SIR of one body: the call's result local is traced
  * through the only value uses C99 allows (a comparison against a constant,
  * `!`, and a direct condition/scrutinee switch), and the enclosing `unsafe`
- * block markers are scanned for nested or extra content.  The owner/defer
+ * block markers are scanned for nested or extra content. The owner/defer
  * rule fires once per offending local or defer site in a body that contains
  * a `setjmp` call.
  *

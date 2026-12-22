@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-/* M6c2 i28: inline assembly intrinsic emitter (IN_ASM). */
+/* lower i28: inline assembly intrinsic emitter (IN_ASM). */
 void intrin_asm_emit(Emit *e, const SirCall *c, const char *dst) {
     (void)dst;
     if (!e || !e->cw || !c)

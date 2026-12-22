@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* %a is the exact hexadecimal form: a binary64 value always round-trips
-   through it with strtod.  An f32 value is an exact float promoted to double,
+   through it with strtod. An f32 value is an exact float promoted to double,
    so the same digits plus an f suffix round back to the same float.
    The specials use the <math.h> macros of spec 4.1 Q161; both parse back in
    strtod (INFINITY, -INFINITY, NAN). */

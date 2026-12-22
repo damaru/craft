@@ -5,11 +5,11 @@
 
 #include "base/codes.h"
 
-/* M3b B26: `if` in expression position (§8.1, §8.2, Q83/Q161).
-   The condition is `bool` (E300).  Both branches are checked with the
-   expected type, then unified.  There is no bottom type (Q149), so a branch
+/* `if` in expression position (§8.1, §8.2, Q83/Q161).
+   The condition is `bool` (E300). Both branches are checked with the
+   expected type, then unified. There is no bottom type (Q149), so a branch
    that cannot fall through is recognised syntactically and imposes no
-   equality obligation on the other branch.  An `if` without `else` is a
+   equality obligation on the other branch. An `if` without `else` is a
    statement: it produces `void` and needs no value context. */
 
 static bool has_err(const Type *t) {
@@ -23,7 +23,7 @@ static const Type *void_ty(Tc *tc) {
 static bool block_diverges(Tc *tc, const HirBlock *b);
 static bool expr_diverges(Tc *tc, const HirExpr *e);
 
-/* Whether a call never returns.  tc_expr_diverges is the shared answer
+/* Whether a call never returns. tc_expr_diverges is the shared answer
    (§8.2: `trap`, `unreachable`, `longjmp` and a `diverges` function); a local
    copy here used to read only e->def and to insist on DK_FN, so it missed a
    builtin whose definition sits on the callee (e->a->def) and reported a
@@ -105,7 +105,7 @@ static bool expr_diverges(Tc *tc, const HirExpr *e) {
 }
 
 /* Branch values are ordinary values; pass the expected type down so a literal
-   takes it, then join the two results.  A branch that cannot fall through is
+   takes it, then join the two results. A branch that cannot fall through is
    dropped from the join (Q149: no bottom type, no equality obligation). */
 static const Type *join(Tc *tc, const Type *a, const Type *b, Pos at) {
     if (!a)
@@ -153,12 +153,12 @@ const Type *check_if(Tc *tc, HirExpr *e, const Expect *ex) {
     if (!ty_is_prim(cond, P_BOOL)) {
         e->ty = ty_err(tc->tctx);
         /* Positioned on the condition, which has already returned from
-           check_expr and so carries its own expansion stamp (ISS-148). */
+           check_expr and so carries its own expansion stamp. */
         return tc_err_child(tc, e->a->hyg, e->a->pos, E_300,
                             "if condition must be bool");
     }
 
-    /* No `else`: statement form.  It has no value, so a value context is an
+    /* No `else`: statement form. It has no value, so a value context is an
        error; statement contexts pass no expectation. */
     if (!e->c) {
         Expect stx = { NULL, CX_VALUE };

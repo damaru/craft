@@ -20,17 +20,17 @@
  *     The separators belong to the position, so the run is split at its
  *     top-level commas; arms, parameters, constraints and field initialisers
  *     are parsed inside the one-element form that has their grammar
- *     (`match 0 { E }`, `fn f(E)() {}`, `fn f() where E {}`, `S { E }`),
+ *     (`match 0 { E }`, `fn f(E) {}`, `fn f where E {}`, `S { E }`),
  *     because the parser has no entry point for those list categories alone;
  *   - a juxtaposed sequence (the items of a `decl` quote, the statements of a
  *     block), which has no separator: the run is parsed once in the sequence
  *     category and the grammar itself decides where one element ends.
  *
- * Every fragment is position-padded (ISS-141).  A value that kept no token
+ * Every fragment is position-padded. A value that kept no token
  * run is re-lexed from its node's span through ct_lex_span (interp_call.c),
  * which registers the fragment under the original path at the original line
  * and column; a wrapped parse passes the body's tokens through unchanged and
- * gives the wrapper its own file.  A diagnostic raised on an element therefore
+ * gives the wrapper its own file. A diagnostic raised on an element therefore
  * names the file, line and column the element was written at. */
 
 typedef struct NodeVec {
@@ -64,7 +64,7 @@ static ParseCat elem_cat(CtSeqPos pos) {
 }
 
 /* The list category of POS, for a diagnostic: it names the position the
- * element had to fit ("argument list", "match arm list", ...). */
+ * element had to fit ("argument list", "match arm list",...). */
 static ParseCat pos_cat(CtSeqPos pos) {
     switch (pos) {
     case CTSEQ_ARGS: return PC_ARGS;
@@ -86,7 +86,7 @@ static bool required_drop(CtSeqPos pos) {
     return pos == CTSEQ_PARAMS || pos == CTSEQ_CONSTRAINTS || pos == CTSEQ_TYPE_ARGS;
 }
 
-/* Push a clone of N with ORG as its origin.  A re-parsed element is fresh
+/* Push a clone of N with ORG as its origin. A re-parsed element is fresh
    syntax with no expansion origin and gets 0; a node that was already parsed
    keeps its own (push_node_as). */
 static void push_node_org(Sema *s, NodeVec *v, const Node *n, OriginId org) {
@@ -108,7 +108,7 @@ static void push_node(Sema *s, NodeVec *v, const Node *n) {
 
 /* A clone that keeps the node's own origin: a node that was already parsed
  * belongs to the syntax it came from, so its hygiene must not be reset the way
- * a re-parsed element's is (CM-H3).  Cloning it twice -- once with n->org and
+ * a re-parsed element's is (CM-H3). Cloning it twice -- once with n->org and
  * then again with 0 inside push_node -- threw the origin away, which is the
  * opposite of what the comment promises: the element lost its expansion stamp,
  * so hygiene (hyg_of) saw caller source and a diagnostic raised inside it had
@@ -121,7 +121,7 @@ static void push_node_as(Sema *s, NodeVec *v, const Node *n) {
 
 /* A value that carries a parsed node but no token run is already syntax: when
  * that node is a whole list of POS, its elements are the splice's elements and
- * they keep the spans (and origins) they were parsed with.  A single element
+ * they keep the spans (and origins) they were parsed with. A single element
  * that is not a list is re-lexed from its span instead, so the position's
  * grammar -- not the category the node was parsed in -- decides. */
 static bool node_list_of(CtSeqPos pos, const Node *n, NodeList *out) {
@@ -172,7 +172,7 @@ static NodeList freeze(Sema *s, NodeVec *v) {
     return r;
 }
 
-/* E605 for a splice in a list position.  The diagnostic lands at the splice
+/* E605 for a splice in a list position. The diagnostic lands at the splice
  * and names it and the element: an element that is wrong for its position is
  * a fact about the splice, not a later "construct not implemented" or "match
  * has no arms" from the grammar the splice should have produced. */
@@ -193,9 +193,9 @@ static void splice_error(Sema *s, Pos at, ParseCat cat, int elem, Sym name) {
         sema_diag(s, SEV_ERROR, 605, at, 0, "quote body does not parse as %s", what);
 }
 
-/* The token run of a token value.  A value that kept no token run is re-lexed
+/* The token run of a token value. A value that kept no token run is re-lexed
  * from its node's span by ct_lex_span, which pads the fragment with the
- * original line and column (ISS-141): the tokens keep the position of the
+ * original line and column: the tokens keep the position of the
  * source the value was written in. */
 static bool val_toks(Sema *s, const CtVal *v, TokSlice *ts) {
     if (!v || v->k != CV_TOKEN)
@@ -262,7 +262,7 @@ static bool tokbuf_has_fixed_elem(const CtVal *v) {
     return false;
 }
 
-/* Splice a Tokens sequence element by element.  A quote element carrying its
+/* Splice a Tokens sequence element by element. A quote element carrying its
  * own captured environment is instantiated here in the target grammar, so its
  * macro-origin and caller-origin sub-nodes keep their own stamps; an element
  * that already carries a node in the right category is inserted directly. */
@@ -344,7 +344,7 @@ static TokSlice run_concat(Sema *s, const TokSlice *runs, uint32_t nr) {
     return (TokSlice){ v, w };
 }
 
-/* Lex a synthetic wrapper (`fn f(`, `match 0 { `, ...).  The wrapper gets its
+/* Lex a synthetic wrapper (`fn f(`, `match 0 { `,...). The wrapper gets its
  * own file: the body's tokens are passed through unchanged, so the body keeps
  * its real position while a diagnostic that lands on the wrapper itself still
  * has a source location. */
@@ -360,7 +360,7 @@ static TokVec lex_text(Sema *s, const char *text) {
 
 /* A successful parse must also consume its last token: parse_tokens does not
  * check that it reached the end, so `1 2` would otherwise parse as the
- * expression `1` and swallow the second element.  This is the boundary test
+ * expression `1` and swallow the second element. This is the boundary test
  * the grammar itself makes, and a run with tokens left over is simply not that
  * list. */
 static const Node *parse_run_checked(Sema *s, const Token *t, uint32_t n, ParseCat cat) {
@@ -384,7 +384,7 @@ static void wrap_text(CtSeqPos pos, const char **pre, const char **post) {
 
 /* The wrapper's own tokens: PRE and POST are lexed as one string, so both
  * parts live in one file and a parse that reaches the closing token can be
- * checked against it.  NP is the number of PRE's tokens. */
+ * checked against it. NP is the number of PRE's tokens. */
 static Token *wrap_tokens(Sema *s, const char *pre, const char *post, uint32_t *np,
                           uint32_t *nall) {
     Sb b = { 0 };
@@ -410,7 +410,7 @@ static Token *wrap_tokens(Sema *s, const char *pre, const char *post, uint32_t *
     return v;
 }
 
-/* Parse one element with the surrounding tokens its grammar needs.  T/N is the
+/* Parse one element with the surrounding tokens its grammar needs. T/N is the
  * element's own run; the nodes that come back are built from those tokens, so
  * their spans are the element's own. */
 static const Node *parse_wrapped(Sema *s, CtSeqPos pos, const Token *t, uint32_t n) {
@@ -502,7 +502,7 @@ static const Node *parse_elem(Sema *s, CtSeqPos pos, const Token *t, uint32_t n)
 }
 
 /* Parse T/N as the contents of the list at POS; the grammar finds the elements
- * and their boundaries.  Silent: false means "this run is not that list". */
+ * and their boundaries. Silent: false means "this run is not that list". */
 static bool list_of_run(Sema *s, CtSeqPos pos, const Token *t, uint32_t n, NodeList *out) {
     const Node *root;
 
@@ -561,11 +561,11 @@ static bool list_of_run(Sema *s, CtSeqPos pos, const Token *t, uint32_t n, NodeL
 /* Parse the elements of one splice into OUT, in the grammar of POS.
  *
  * Option B: the position decides, not a category stamped on the value by the
- * quote (or by the argument) it came from.  Two readings are tried, both a
+ * quote (or by the argument) it came from. Two readings are tried, both a
  * re-parse in POS's grammar:
  *
- *  1. the elements' tokens as one run.  This is what makes a splice of a token
- *     tree's children work: `fn`, `added`, `(`, ... of a quote's items are one
+ *  1. the elements' tokens as one run. This is what makes a splice of a token
+ *     tree's children work: `fn`, `added`, `(`,... of a quote's items are one
  *     item, not six elements, because the grammar says so.
  *  2. failing that, each element on its own, which is what a rest parameter's
  *     arguments need: `1` and `2` are two arguments, and `1 2` is no list.
@@ -579,8 +579,8 @@ static bool splice_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at
     TokSlice whole;
     NodeList l;
     NodeVec tmp = { 0 };
-    /* A token value produced by meta.parse (ISS-218) carries a hygiene origin
-       whose span is the whole synthetic text.  Its elements are re-parsed from
+    /* A token value produced by meta.parse carries a hygiene origin
+       whose span is the whole synthetic text. Its elements are re-parsed from
        that text here, so the fresh nodes must be stamped with the same origin:
        without it their org is 0, hyg_of sees caller source, and a declaration
        parsed into an item list becomes visible to the caller. */
@@ -636,7 +636,7 @@ static const Node *parse_form(Sema *s, const char *text, ParseCat cat) {
     return ct_quote_try_toks(s, tv.v, tv.n - 1, cat);
 }
 
-/* An empty comma list is legal only where its empty form parses.  The three
+/* An empty comma list is legal only where its empty form parses. The three
  * groups that require an element are handled by `drop` before this. */
 static bool empty_form_ok(Sema *s, CtSeqPos pos, Pos at) {
     const Node *root;
@@ -681,7 +681,7 @@ done:
 /* ---- the token-run entry points -------------------------------------- */
 
 /* These take the tokens of one list position of a quote template, with a
- * top-level `$name` standing for the elements of its binding.  They are the
+ * top-level `$name` standing for the elements of its binding. They are the
  * same re-parse as ct_seq_expand above -- one algorithm, two sources of
  * tokens -- and are what the unit tests of this file exercise. */
 
@@ -814,7 +814,7 @@ static void tb_stmt_sep(TokBuf *b) {
     tb_push(b, tk);
 }
 
-/* Juxtaposed sequences (items of a `decl` quote, statements of a block).  The
+/* Juxtaposed sequences (items of a `decl` quote, statements of a block). The
  * splices are expanded into the token run and the run is parsed once, so the
  * grammar decides where one element ends -- the same reading ct_seq_expand
  * makes of a splice's own elements. */

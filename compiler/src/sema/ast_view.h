@@ -4,7 +4,7 @@
 #include "base.h"
 #include "syntax/ast.h"
 
-/* One named accessor per AST slot M2 reads, over M1's ast.h. */
+/* One named accessor per AST slot sema reads, over the parser's ast.h. */
 bool node_is_item(const Node *n);
 
 static inline const Node *node_a(const Node *n) { return n->a; }

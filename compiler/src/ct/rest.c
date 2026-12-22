@@ -14,7 +14,7 @@ static const char *one_name(Sema *s, const Node *ty) {
     return intern_str(s->in, ty->name, NULL);
 }
 
-/* A written refinement name (§5.8) to its ParseCat.  `token` is the
+/* A written refinement name (§5.8) to its ParseCat. `token` is the
    unrefined form; the rest are categories. */
 int ct_cat_from_name(const char *n) {
     if (!n)
@@ -68,7 +68,7 @@ int ct_rest_cat(Sema *s, const HirDef *param) {
     return cat_from_type(s, param->ty);
 }
 
-/* The written type is the authoritative category.  A parameter that came
+/* The written type is the authoritative category. A parameter that came
  * through an interface has no AST, but its declared type is still one of the
  * prelude refinement names (now real, compile-time-only types), so the name
  * survives and decides the category. */
@@ -104,7 +104,7 @@ void ct_rest_check(Sema *s, HirDef *fn) {
 
         if (!ct_rest_is(p))
             continue;
-        /* M1's parser already reports E117 for every rest parameter outside
+        /* the parser's parser already reports E117 for every rest parameter outside
          * `comptime fn`, including requirement operations and closures; only the
          * non-last position inside `comptime fn` is still unreported. */
         if (fn->kind != DK_CTFN)

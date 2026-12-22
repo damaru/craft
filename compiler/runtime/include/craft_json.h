@@ -6,7 +6,7 @@
 
 #include "craft_dyn.h"
 
-/* Craft M10a RFC 8259 JSON parser & writer (spec/lib/json.md §5-§6). */
+/* the language dyn RFC 8259 JSON parser & writer (spec/lib/json.md §5-§6). */
 
 typedef enum sc_json_err_kind {
     SC_JSON_OK = 0,

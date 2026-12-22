@@ -1,6 +1,6 @@
-/* M5d d12: checker meaning of the `intrin.def` flags (spec/concurrency.md
+/* checker meaning of the `intrin.def` flags (spec/concurrency.md
  * §3, spec/borrow-checker.md §10.6/§10.11, compiler/docs/sir.md
- * "Intrinsics").  See intrin_rules.h for the operand convention this file
+ * "Intrinsics"). See intrin_rules.h for the operand convention this file
  * fixes for the region, liveness, Send/Sync and fact passes. */
 
 #include <string.h>

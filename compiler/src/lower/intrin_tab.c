@@ -1,7 +1,7 @@
 #include "lower/emit_int.h"
 #include "lower/intrin.h"
 
-/* M6c2 i40: master run-time intrinsic emitter group table. */
+/* lower i40: master run-time intrinsic emitter group table. */
 
 extern void intrin_alloc_box(Emit *e, const SirCall *c, const char *dst);
 extern void intrin_alloc_box_zeroed(Emit *e, const SirCall *c, const char *dst);

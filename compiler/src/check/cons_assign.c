@@ -1,4 +1,4 @@
-/* M5e e10: outlives constraints for rvalues
+/* borrowck e10: outlives constraints for rvalues
  * (spec/borrow-checker.md §10.4, §10.6; compiler/docs/sir.md "Region
  * inference" item 4).
  *
@@ -13,7 +13,7 @@
  *     type's canonical parameter slots);
  *   - `RV_CAST`: slot flow adapted to the cast kind (dyn coercion, raw
  *     pointer conversions); `dyn_own(R + a)` payload obligations are added
- *     from M4's table in `cons_ret.c`;
+ *     from the generics stage's table in `cons_ret.c`;
  *   - `RV_BOX`: the boxed value flows into the box's pointee slots;
  *   - `RV_CLOSURE`: closure capture constraints (`cons_ret.c`).
  *
@@ -55,7 +55,7 @@ static void cons_use(ConsCtx *cc, const SirRvalue *rv, const SirPlace *dst,
 /* True when RV_REF's borrowed place is a reborrow of a mut-like view
  * (including Held): either `*m` with `m` mut-like, or a slice_mut/dyn_mut
  * view borrowed through its own place (the implicit Q77 reborrow and the
- * plain slice reborrow).  Fills *A_VAR with the region variable of the
+ * plain slice reborrow). Fills *A_VAR with the region variable of the
  * source view's lifetime slot 0. */
 static bool reborrow_source_var(ConsCtx *cc, const SirPlace *p, RVar *a_var) {
     const TyView *tv = cc->body->tv;
@@ -165,8 +165,8 @@ static void cons_cast(ConsCtx *cc, const SirRvalue *rv, const SirPlace *dst,
     switch (rv->sub) {
     case (uint8_t)SCK_DYN:
         if (tv_kind_is(tv, rv->ty, STK_DYN_OWN)) {
-            /* dyn_own(R + a): the payload obligations arrive from M4's table
-             * (`cons_dyn_obligations`).  The cast's own lifetime bound is
+            /* dyn_own(R + a): the payload obligations arrive from the generics stage's table
+             * (`cons_dyn_obligations`). The cast's own lifetime bound is
              * covariant in `a` (§10.6), so its slot flows into the
              * destination's slot like any other region occurrence. */
             SirOperand cast_ty;

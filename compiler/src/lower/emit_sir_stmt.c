@@ -1,5 +1,5 @@
 /* ==========================================================================
- * M6c1 SIR statement emission (c28) and shared SIR text helpers.
+ * lower SIR statement emission and shared SIR text helpers.
  * ========================================================================== */
 
 #include <inttypes.h>

@@ -14,13 +14,13 @@
 #include "base/diag_int.h"
 #include "sema/sema.h"
 
-/* ---- meta.parse (ISS-218) -------------------------------------------------
+/* ---- meta.parse -------------------------------------------------
  *
  * A parsed fragment is lexed and parsed by the same lexer and parser as
  * source text, in a synthetic virtual file, with splices off (a `$` is E103,
  * reported as E614) and `compiler_unit` off (a bodiless declaration is not an
- * intrinsic).  Failure is E614 at the call site, naming the generated line,
- * column and the parser's reason.  Success is a CV_TOKEN carrying the parsed
+ * intrinsic). Failure is E614 at the call site, naming the generated line,
+ * column and the parser's reason. Success is a CV_TOKEN carrying the parsed
  * node, the category, a fresh hygiene origin and the call position.
  *
  * Hygiene: every parse call gets its own OriginId and HygEntry, whose quote
@@ -29,7 +29,7 @@
  * Every parsed node lies inside that span, so `hyg_of` returns this call's
  * stamp: names declared in parsed text are private to the expansion, binders
  * and uses in the same parse match, and free names resolve at the definition
- * site.  meta.ident remains the way to make a caller-visible name.
+ * site. meta.ident remains the way to make a caller-visible name.
  */
 
 static uint32_t parse_site_serial(Sema *s, Pos at) {
@@ -66,7 +66,7 @@ static int parse_charge_nodes(CtCtx *cx, const Node *n, Pos at) {
 }
 
 /* The first error the scratch parser recorded, as a generated line/column and
- * its reason.  The scratch Diags holds lexer and parser messages; they are
+ * its reason. The scratch Diags holds lexer and parser messages; they are
  * discarded and folded into one E614 at the call site. */
 static int parse_fail(CtCtx *cx, Diags *td, Pos at) {
     const Diag *first = NULL;
@@ -139,7 +139,7 @@ int ct_parse_text(CtCtx *cx, const char *text, size_t len, int pcat, Pos at, CtV
     }
 
     /* A fresh origin per call: the quote span is the whole generated text,
-       the call span is the meta.parse call site.  The hygiene entry's
+       the call span is the meta.parse call site. The hygiene entry's
        definition site is the enclosing `comptime fn`'s defining unit, so
        parsed names are private and free names resolve where the macro was
        written (never at the macro's caller). */
@@ -178,9 +178,9 @@ int ct_parse_text(CtCtx *cx, const char *text, size_t len, int pcat, Pos at, CtV
     return 0;
 }
 
-/* The older public entry (ct.h).  Nothing in the compiler calls it; the
+/* The older public entry (ct.h). Nothing in the compiler calls it; the
  * intrinsic entry is ct_parse_text above, which has the CtCtx the fuel
- * accounting and hygiene need.  This keeps the declaration honest. */
+ * accounting and hygiene need. This keeps the declaration honest. */
 int ct_splice_source(Sema *s, const char *text, int cat, Pos at, CtVal *out) {
     CtCtx tmp;
 
@@ -202,7 +202,7 @@ Sym ct_gensym(Sema *s, const char *hint) {
     return intern(s->in, buf, strlen(buf));
 }
 
-/* The HIR of SYNTAX with no `comptime fn` expanded on the way (see ct_int.h).  The
+/* The HIR of SYNTAX with no `comptime fn` expanded on the way (see ct_int.h). The
  * flag is global to the build pass, so the previous value is restored. */
 HirExpr *ct_hir_expr_unexpanded(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
     bool prev = ct_expand_ctfn_active();

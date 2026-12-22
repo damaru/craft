@@ -1,22 +1,22 @@
 /* Place rules for the ownership dataflow (spec/borrow-checker.md §10.1,
- * §10.2; Q36, Q37, Q42, Q78, SI-066; compiler/docs/sir.md "Ownership
+ * §10.2; Q36, Q37, Q42, Q78; compiler/docs/sir.md "Ownership
  * dataflow").
  *
- * Whole-local moves are tracked in the Owned/Moved lattice.  There are no
+ * Whole-local moves are tracked in the Owned/Moved lattice. There are no
  * partial-move states, so moving out of a field, an element, a dereference
  * or a place reached through a borrow is E002, except for the part moves of
- * a consuming destructure (`SOF_DESTRUCT`).  The exception is bounded:
+ * a consuming destructure (`SOF_DESTRUCT`). The exception is bounded:
  *
  *   - the part must be reached through fields/variant downcasts, never an
  *     index or a dereference (Q42, Q37);
- *   - no aggregate along the path may itself satisfy Drop (SI-066: a Drop
+ *   - no aggregate along the path may itself satisfy Drop (: a Drop
  *     type may not be destructured by value);
  *   - the part move does not change the root's state; the closing
  *     ST_CONSUME moves the whole source (and checks its type for Drop).
  *
  * `own_place_type` walks a place over the TyView so the rules see the type
  * of fields, elements, dereferences and variant payloads without touching
- * M3 type layouts. */
+ * typeck type layouts. */
 
 #include <string.h>
 
@@ -195,7 +195,7 @@ static bool kind_is_borrow(const SirBody *b, SirTy t) {
            k == STK_DYN_MUT || k == STK_HELD;
 }
 
-/* True when the place path has an index or deref projection.  BORROWED is
+/* True when the place path has an index or deref projection. BORROWED is
  * set when the first forbidden projection is a dereference through a borrow
  * (ref/mut/dyn_ref/dyn_mut/Held, Q37) rather than an owner pointer (Q42). */
 static bool path_forbidden_part(const SirBody *b, const SirPlace *p,

@@ -18,7 +18,7 @@ static bool round_up(uint64_t v, uint64_t a, uint64_t *out) {
 }
 
 /* Q50: a discriminant fits u8 for up to 256 variants, u16 up to 65536,
-   u32 above that; there is no tag wider than u32.  The tag alignment is the
+   u32 above that; there is no tag wider than u32. The tag alignment is the
    model's alignment of that unsigned type (unsigned shares the signed
    entry of the model). */
 static bool tag_by_count(const LayoutModel *m, size_t n, SzAl *out) {
@@ -38,9 +38,9 @@ static bool tag_by_count(const LayoutModel *m, size_t n, SzAl *out) {
 }
 
 /* Q50/Q200: the tag (by count or the caller's underlying type), then the
-   union of the variant payloads, laid out by the C struct rule.  A payload
+   union of the variant payloads, laid out by the C struct rule. A payload
    member is one variant's payload struct; all of them start at the same
-   offset because they overlap in the union.  Zero-sized payloads (void,
+   offset because they overlap in the union. Zero-sized payloads (void,
    Q126) add no union member, so a payloadless enum is just its tag.
    out->off is the field-offset array of that struct: off[0] the tag (0)
    and, when a payload member exists, off[1] its offset. */

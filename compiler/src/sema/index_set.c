@@ -11,24 +11,24 @@
 #include "syntax/ast.h"
 #include "dyn/dyn.h"
 
-/* M3d D07: `x[k] = e` and `x[k] op= e` (language.md §7.1, §6.7).
+/* typeck D07: `x[k] = e` and `x[k] op= e` (language.md §7.1, §6.7).
 
    The target is typed by D06's index_check with the assignment-target flag, so
    a built-in array element and a user IndexSet/IndexMut element are told
-   apart there.  This file owns what index_check does not: the writability of
+   apart there. This file owns what index_check does not: the writability of
    the place, the coercion of the value, the compound operator over the
    element type, and the write rewrite of §7.1:
 
-       x[k] = e        set(^x, k, e)          when T satisfies IndexSet
-                       *get_mut(^x, k) = e    otherwise
-       x[k] op= e      get_mut(^x, k) as the place, when T has IndexMut
+       x[k] = e set(^x, k, e) when T satisfies IndexSet
+                       *get_mut(^x, k) = e otherwise
+       x[k] op= e get_mut(^x, k) as the place, when T has IndexMut
                        { const kk = k; set(^x, kk, get(&x, kk) op e) }
                        when T has Index + IndexSet and the key must be
                        bound; a Copy literal or plain name is re-readable,
                        so it keeps the cheaper compound-place form
 
    A built-in element (`HK_INDEX_BI`) is already the place the value is
-   written to, so it keeps the statement shape.  A user target is rewritten
+   written to, so it keeps the statement shape. A user target is rewritten
    to the requirement form when the level-0 SatHost finds the satisfaction;
    when it cannot decide (a `TY_PARAM`, an inference variable, or a missing
    host) the node is left in place and only typed, as D06 does for reads. */
@@ -61,9 +61,9 @@ static const Type *err_shared(Tc *tc, Pos at, const Type *t) {
 
 /* §11.4, the rule assign.c's base_ok applies to a plain place: a `gc(T)`
    handle is `Copy` and shared, checked mutation goes through a cell, and a
-   direct write is the `unsafe` route.  An index or member write through a
+   direct write is the `unsafe` route. An index or member write through a
    handle is the same write, so it is the same E400 outside `unsafe`
-   (§12.4).  ISS-191. */
+   (§12.4).. */
 static const Type *err_gc_unsafe(Tc *tc, Pos at, const Type *t) {
     char ts[192];
 
@@ -153,7 +153,7 @@ static bool base_write(Tc *tc, const HirExpr *base, Pos at) {
             (void)err_const_ptr(tc, at);
             return false;
         }
-        /* A write through `p[i]` (ISS-216) lands in the pointee, not in the
+        /* A write through `p[i]` lands in the pointee, not in the
            binding that holds the pointer, so it does not require `var p`;
            what it requires is `unsafe` (§12.3), reported here only if the
            index rule of index.c did not already do so. */
@@ -390,7 +390,7 @@ static HirExpr *set_call(Tc *tc, HirExpr *base, const Type *T, const Type *K,
 }
 
 /* A user index target: rewrite to the form of §7.1 when the host resolves the
-   index type.  Nested targets and a `TY_PARAM` base are left in place. */
+   index type. Nested targets and a `TY_PARAM` base are left in place. */
 static void rewrite_user(Tc *tc, HirStmt *st, const Type *V) {
     HirExpr *idx = st->e;
     const Type *T, *K;
@@ -498,8 +498,7 @@ static const Type *compound_op(Tc *tc, HirStmt *st, const Type *lt) {
     bin.op = op;
     bin.a = &lhs;
     bin.b = st->init;
-    /* check_expr so the operation's F2_NEEDS_UNSAFE reaches the one gate
-       (ISS-200), exactly as a standalone binary expression does. */
+    /* check_expr so the operation's F2_NEEDS_UNSAFE reaches the one gate, exactly as a standalone binary expression does. */
     return check_expr(tc, &bin, NULL);
 }
 
@@ -510,7 +509,7 @@ static bool key_copy(Tc *tc, const Type *K) {
 }
 
 /* A Copy key that is a literal or a plain `const`/`var` name is safe to read
-   twice: no side effect and no work beyond the read.  Every other key (a
+   twice: no side effect and no work beyond the read. Every other key (a
    call, arithmetic, a field or index read) is bound once as `kk`, and a
    non-Copy key is always bound. */
 static bool key_reusable(Tc *tc, const HirExpr *k, const Type *K) {
@@ -553,7 +552,7 @@ static HirExpr *key_read(Tc *tc, HirDef *d, Pos at) {
     return e;
 }
 
-/* `{ const kk = k; set(^x, kk, get(&x, kk) op e) }`.  The statement is
+/* `{ const kk = k; set(^x, kk, get(&x, kk) op e) }`. The statement is
    replaced by a block so the key expression occurs exactly once. */
 static void desugar_set_compound(Tc *tc, HirStmt *st, const Type *T,
                                  const Type *K, const Type *V) {

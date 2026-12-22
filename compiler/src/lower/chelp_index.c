@@ -5,9 +5,9 @@
 
 /* A checked index has mathematical-value semantics, so a negative signed
    index must be rejected even when its bit pattern would compare below the
-   bound after an unsigned conversion.  The negative test runs on the signed
+   bound after an unsigned conversion. The negative test runs on the signed
    type itself (well defined); only then is the value converted to uint64_t
-   for the length comparison.  Unsigned kinds skip the negative test. */
+   for the length comparison. Unsigned kinds skip the negative test. */
 
 static const CInt *ci(Cw *w, IntKind k) {
     const LayoutModel *m = cw_model(w);
@@ -97,8 +97,8 @@ const char *chelp_index(Cw *w, IntKind idx) {
 }
 
 /* Checked vector slice range: one check covers all K lanes of a vector at
-   index i.  The comparison is written so the addition cannot overflow:
-   first i <= n, then n - i >= k.  A negative signed index is rejected by its
+   index i. The comparison is written so the addition cannot overflow:
+   first i <= n, then n - i >= k. A negative signed index is rejected by its
    mathematical value before the unsigned range test, like chelp_index. */
 const char *chelp_vec_index(Cw *w, IntKind idx) {
     const CInt *c = ci(w, idx);

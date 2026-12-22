@@ -2,8 +2,8 @@
 
 #include "lower/ctype.h"
 
-/* n12: `if`/`else`, `while`, both `for` shapes, `break`/`continue` with
-   labels, and labelled statements.  Everything here is a statement: a value
+/* `if`/`else`, `while`, both `for` shapes, `break`/`continue` with
+   labels, and labelled statements. Everything here is a statement: a value
    block goes through emit_block_value, so the assignment happens exactly
    once per branch. */
 
@@ -37,7 +37,7 @@ static bool emit_if_chain(EmitCx *cx, const HirExpr *e, const char *target,
                           bool lead);
 
 /* `else if` is a one-statement block holding HS_IF (hir_build_stmt.c wraps
-   the nested statement), so it must not be emitted as an extra `{ ... }`. */
+   the nested statement), so it must not be emitted as an extra `{... }`. */
 static const HirStmt *else_if(const HirBlock *b) {
     const HirStmt *const *v;
     uint32_t n;
@@ -86,7 +86,7 @@ static bool emit_if_stmt(EmitCx *cx, const HirStmt *s) {
 }
 
 /* HX_IF in expression form: branch b/c are HX_BLOCK (or a nested HX_IF in an
-   `else if`).  A non-block branch is still accepted as `target = expr;` or an
+   `else if`). A non-block branch is still accepted as `target = expr;` or an
    expression statement, which keeps an unusual form diagnosed rather than
    dropped. */
 static bool emit_if_expr_branch(EmitCx *cx, const HirExpr *b,
@@ -181,7 +181,7 @@ bool emit_if(EmitCx *cx, const HirExpr *e, const char *target) {
 /* ---- loops ---- */
 
 /* Emits a loop body and, for a labelled loop, the `goto` target of a labelled
-   `continue`.  The target sits at the end of the body: reaching it falls off
+   `continue`. The target sits at the end of the body: reaching it falls off
    the body, so a `while` re-tests and a `for` runs its step and condition.
    That is exactly the C meaning of `continue`, and it works from any nesting
    depth because the label leaves the inner loops. */
@@ -213,7 +213,7 @@ static bool emit_while(EmitCx *cx, const HirStmt *s, const char *cont) {
 }
 
 /* A C-style `for (init; cond; step)`: the init is emitted before the loop and
-   the step stays in the C for-clause.  A `continue` therefore runs the step,
+   the step stays in the C for-clause. A `continue` therefore runs the step,
    which is the whole reason the step cannot be appended to the body. */
 static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
     const HirStmt *init = lv_for_init(s);
@@ -228,7 +228,7 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
     if (cond)
         ok = emit_expr(cx, cond) && ok;
     else {
-        /* ISS-195: `for (;;)` is spelled with a `true` condition, so the same
+        /* `for ` is spelled with a `true` condition, so the same
            header the bool literal asks for is needed here. */
         cw_include(cx->w, "stdbool.h", true);
         cw_printf(cx->w, CW_FUNCS, "true");
@@ -241,11 +241,11 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
 }
 
 /* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
-   a/b and the binder def in .def.  Map it to a half-open C loop
+   a/b and the binder def in.def. Map it to a half-open C loop
    `for (T x = lo; x < hi; x++)`, or the inclusive form when the source wrote
    `..=` (lv_expr_range_inclusive reads NF_INCL off the retained AST node).
 
-   LE-H6: two things forced this shape.  Each bound is now hoisted into a
+   LE-H6: two things forced this shape. Each bound is now hoisted into a
    local before the loop, so it is evaluated once, in source order, and a
    mutation or a call inside `hi` cannot change the trip count of a loop that
    is already running (the language evaluates a for-in's iterable once; see
@@ -254,19 +254,19 @@ static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
    The inclusive form used to be `for (T x = lo; x <= hi; x++)`, where the
    step overflows at `T::MAX` -- signed overflow is undefined, so the C
    compiler may assume it never happens and drop the exit, and the wrapped
-   value keeps `x <= hi` true for a plain build as well.  An inclusive loop
+   value keeps `x <= hi` true for a plain build as well. An inclusive loop
    therefore keeps the state update in the C for's third clause, where both
    `continue` and a labelled `goto l_cont` reach it, and stops updating `x`
    once it holds the last value:
 
-       bool t_2 = (lo <= hi);            -- the range is not empty
-       for (T x = lo; ; t_2 = (x < hi), x += t_2 ? 1 : 0) {
-           if (!t_2) break;              -- an empty range runs no body
+       bool t_2 = (lo <= hi); -- the range is not empty
+       for (T x = lo;; t_2 = (x < hi), x += t_2 ? 1: 0) {
+           if (!t_2) break; -- an empty range runs no body
            <body>
        }
 
    `x += 1` only runs while `x < hi <= T::MAX`, so no step ever overflows, for
-   a signed, an unsigned and a `c_char` element alike.  The step has to live
+   a signed, an unsigned and a `c_char` element alike. The step has to live
    in the third clause rather than at the end of the body: C's `continue`
    jumps to the third clause, so a break at the end of the body would be
    skipped by `continue` and the loop would never advance. */
@@ -367,9 +367,9 @@ static bool emit_loop(EmitCx *cx, const HirStmt *s, const char *cont) {
 /* ---- jumps and labels ---- */
 
 /* A labelled break becomes `goto l_<name>;`; that label is placed after the
-   loop by HS_LABEL, so it leaves any nesting depth.  A labelled continue
+   loop by HS_LABEL, so it leaves any nesting depth. A labelled continue
    becomes `goto l_<name>_cont;`, the label block_stmt_cont puts at the end of
-   that loop's body.  An unlabelled jump keeps the C keyword. */
+   that loop's body. An unlabelled jump keeps the C keyword. */
 static bool emit_jump(EmitCx *cx, const HirStmt *s) {
     const HirDef *lab = lv_stmt_def(s);
     bool is_break = lv_stmt_kind(s) == HS_BREAK;
@@ -387,7 +387,7 @@ static bool emit_jump(EmitCx *cx, const HirStmt *s) {
     return true;
 }
 
-/* `outer: <stmt>` -- emit the labelled statement, then the break label.  A
+/* `outer: <stmt>` -- emit the labelled statement, then the break label. A
    labelled loop also gets its continue label inside the body, so a labelled
    `continue` has a real target. */
 static bool emit_label(EmitCx *cx, const HirStmt *s) {

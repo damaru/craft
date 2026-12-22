@@ -9,7 +9,7 @@
 
 /* Bidirectional C.2 proof-term checker (spec/rules.md §C.2):
  * checks refl, rewrite, absurd, plam, papp, lemma, ih, consth, match/if
- * case refinement, and todo(). */
+ * case refinement, and todo. */
 
 typedef struct ProofGoal {
     Sym law_name;

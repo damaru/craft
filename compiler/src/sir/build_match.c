@@ -1,28 +1,28 @@
 /* HIR `match` lowering (spec/language.md §8.4, spec/control-flow.md §2,
  * compiler/docs/sir.md "Terminators", "Statements", "Dump formats").
  *
- * A match evaluates its scrutinee once into a place.  The scrutinee's
+ * A match evaluates its scrutinee once into a place. The scrutinee's
  * temporaries live for the whole match statement (spec/language.md §7.5, Q140), so the
  * builder opens a BS_MATCH_TEMP scope around scrutinee evaluation and closes
  * it at the merge block after all arms.
  *
- * Arm patterns are lowered into a decision chain of basic blocks.  A pattern
+ * Arm patterns are lowered into a decision chain of basic blocks. A pattern
  * test receives a success block and a failure block; literal tests use a
  * one-case TM_SWITCH on the scrutinee place, range tests compare the place
  * against the two inclusive bounds, variant tests read RV_DISCR into a
  * scratch temporary and switch on it, and tuple/struct/variant payloads are
- * tested recursively through their place projections.  OR-patterns try each
+ * tested recursively through their place projections. OR-patterns try each
  * alternative in turn, with the last failure leaving the arm.
  *
  * Pattern bindings, unbound drops, guard borrows and CONSUME are owned by
- * build_pat.c.  The builder calls bld_pat_bind for the arm's chosen access
- * mode.  A guarded arm first binds shared borrows for the guard, tests the
+ * build_pat.c. The builder calls bld_pat_bind for the arm's chosen access
+ * mode. A guarded arm first binds shared borrows for the guard, tests the
  * guard, and only after it succeeds performs the actual move/borrow binding
  * and destructuring (spec/control-flow.md §2, Q124).
  *
  * The builder has no primitive for a conditional branch: a test whose
  * result is not a literal-switch case assigns its boolean comparison to a
- * match-scope scratch local and switches on that local.  A match with no
+ * match-scope scratch local and switches on that local. A match with no
  * catch-all arm ends its unmatched path in TM_TRAP unreachable; the type
  * checker has already proved exhaustiveness, so that path is unreachable. */
 
@@ -332,10 +332,10 @@ static bool mb_pat_has_range_type(const Bld *b, const HirPat *p, SirTy *out, boo
  * A by-value match guard sees its by-value bindings only as shared borrows
  * of the scrutinee parts, and the scrutinee itself is not moved either: a
  * guard may not move, free or drop a binding or the scrutinee (E002), and
- * may not form `^` on them (E001).  The builder lowers the guard bindings
+ * may not form `^` on them (E001). The builder lowers the guard bindings
  * with BA_SHARED (RV_REF SB_SHARED into the binding local) and then the
  * guard expression; the SIR of the guard is scanned once before the arm body
- * is lowered, while the binding locals are still the guard views.  (The
+ * is lowered, while the binding locals are still the guard views. (The
  * checker's ownership pass sees the guard views as borrow-valued locals, so
  * the rule is enforced here, where the guard region is known exactly.) */
 
@@ -651,7 +651,7 @@ static void mb_cleanup_locals(MB *m, uint32_t first, uint32_t last,
 
 static void mb_sync_locals(MB *m, const HirExpr *at) {
     /* Any scope operation synchronises the locals created by the previous
-     * builder call (build_scope.c).  A temporary empty BS_BLOCK pushes and
+     * builder call (build_scope.c). A temporary empty BS_BLOCK pushes and
      * immediately pops, leaving the lexical stack unchanged. */
     (void)at;
     if (!m || !m->b || m->b->cur == SIR_NONE)
@@ -1115,7 +1115,7 @@ void bld_match(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     bld_scope_push(b, BS_MATCH_TEMP, SIR_NONE);
     m.match_depth = b->scopes.n;
 
-    /* Evaluate the scrutinee once.  A place expression is used directly; any
+    /* Evaluate the scrutinee once. A place expression is used directly; any
      * other expression materialises in a match-scope temporary. */
     if (e->a) {
         if (mb_is_place_expr(e->a)) {

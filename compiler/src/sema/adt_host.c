@@ -6,7 +6,7 @@
 #include "sema/modules.h"
 #include "syntax/ast.h"
 
-/* Declaration answers over the resolved HIR.  The raw field and payload types
+/* Declaration answers over the resolved HIR. The raw field and payload types
    are the `Type` nodes that ty_elab/item_ty store on the declaration; this
    host only substitutes the ADT's arguments and filters void payloads. */
 
@@ -301,10 +301,10 @@ static uint64_t host_align(void *self, const void *decl) {
 
 
 /* The declared name of the parameter TY_PARAM/CONST_PARAM `idx` belongs to.
-   M3 keys a parameter by its own declaration (decl is DK_TPARAM/CPARAM/LPARAM
-   and idx is unused); M4 keys it by (owner declaration, position in the
+   typeck keys a parameter by its own declaration (decl is DK_TPARAM/CPARAM/LPARAM
+   and idx is unused); generics keys it by (owner declaration, position in the
    owner's Generics.params), so `decl` is the owner and `idx` selects the
-   parameter.  The owner's parameters live in M2's HIR where it builds them
+   parameter. The owner's parameters live in the resolver's HIR where it builds them
    (aggregates, enum, alias, functions/methods) and otherwise in the source
    AST (requirements, requirement operations, satisfactions and source
    aliases), which is the same layout collect_gen.c / collect_req.c /
@@ -424,11 +424,11 @@ static Sym host_param_name(void *self, const void *decl, uint32_t idx) {
 }
 
 /* The entry points are one table; what varies per context is `self`, which
-   carries the TyCtx used for name spelling and substitution.  A single
+   carries the TyCtx used for name spelling and substitution. A single
    process-wide self made the host a last-caller-wins singleton: building a
    second compilation rebound the first one's host to the new TyCtx, so a
    query on the first context spelled names through the second context's
-   interner.  Each context gets its own self and its own copy of the table,
+   interner. Each context gets its own self and its own copy of the table,
    allocated in that context's arena and valid for its lifetime. */
 static const TyHost host_kind = {
     .self = NULL,

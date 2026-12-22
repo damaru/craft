@@ -18,10 +18,10 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 #include "sema/typeck.h"
-#include "sema/gen_hir.h"   /* M4: generics_plugin, stage_generics_unit (B03) */
-#include "check/check.h"    /* M5: borrowck_plugin (a41) */
-#include "conc/conc.h"      /* M9: conc_plugin */
-#include "dyn/dyn.h"        /* M10: dyn_plugin */
+#include "sema/gen_hir.h"   /* generics_plugin, stage_generics_unit */
+#include "check/check.h"    /* borrowck_plugin */
+#include "conc/conc.h"      /* conc_plugin */
+#include "dyn/dyn.h"        /* dyn_plugin */
 #include "sema/prelude.h"
 #include "ct/ct.h"
 #include "ct/value.h"
@@ -55,7 +55,7 @@ static const char *cinc_root_name(int kind) {
 
 /* `--dump-cinclude`: one line per cinclude record in source order, the same
    fields the `.crafti` `@cincs` section records (never an absolute path, never
-   the header bytes).  The record is filled by the resolver; nothing is
+   the header bytes). The record is filled by the resolver; nothing is
    re-derived here, so the dump shows what staleness and the emitter read. */
 static void dump_cinclude(const HirUnit *u) {
     if (!u)
@@ -71,10 +71,10 @@ static void dump_cinclude(const HirUnit *u) {
 }
 /* The checks the emitter writes as `sc_layout_chk_N` typedefs: what a
  * `compile` produces for every aggregate of the unit (size, align, and each
- * field offset).  That is the set to print here.  `u->layouts` holds the Q146
+ * field offset). That is the set to print here. `u->layouts` holds the Q146
  * compile-time sizeof/alignof records instead; hir_layout.c appends to it and
  * no later stage calls those queries yet, so it stays empty for an ordinary
- * program.  Running emit_type_defs fills the same writer a compile uses,
+ * program. Running emit_type_defs fills the same writer a compile uses,
  * without writing C to stdout. */
 static void dump_layout_checks(Sema *sema, const HirUnit *u, const TargetCfg *tcfg) {
     Tc *tc = tc_for_sema(sema);
@@ -130,12 +130,12 @@ int cmd_check(Session *s) {
         fputs("craft: error: check: no input file\n", stderr);
         return 2;
     }
-    /* `--json` makes stdout one NDJSON stream (D-M4).  The plain-text dumps
+    /* `--json` makes stdout one NDJSON stream (D-generics). The plain-text dumps
      * below write to stdout as well, so combining them with `--json` would
      * interleave prose into that stream and break every reader of it --
-     * exactly what `--dump-layout-checks` did in an earlier batch.  A dump
+     * exactly what `--dump-layout-checks` did in an earlier batch. A dump
      * flag therefore either produces JSON or is refused here; none of them
-     * has a JSON form yet, so all four are refused.  `--dump-hir FILE` is
+     * has a JSON form yet, so all four are refused. `--dump-hir FILE` is
      * fine: the text goes to the file, not to stdout. */
     if (s->opt->json) {
         const char *bad = NULL;
@@ -193,8 +193,7 @@ int cmd_check(Session *s) {
     so.embed_max = s->opt->embed_max;
     /* `check` must see the same configuration as `compile`: the config is
        hashed into every interface, and a field set in one command but not
-       the other judges the same source against a different hash (ISS-130
-       item 6). */
+       the other judges the same source against a different hash (item 6). */
     if (cmd_target_cfg(s->opt, &tcfg) != 0) {
         paths_free(&paths);
         return 2;
@@ -215,7 +214,7 @@ int cmd_check(Session *s) {
     if (!u) {
         /* With --json the diagnostic stream is stdout as NDJSON, on every
            path: writing it to stderr here split the stream across two
-           handles (D-M4).  The plain "cannot read" line stays on stderr,
+           handles (D-generics). The plain "cannot read" line stays on stderr,
            which carries no JSON. */
         diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
         fprintf(stderr, "craft: error: cannot read %s\n", s->opt->files[0]);
@@ -276,13 +275,13 @@ int cmd_check(Session *s) {
     }
     if (rc == 0 && typeck_stage(s->opt->stop_after)) {
         typeck_plugin.install(sema);
-        generics_plugin.install(sema);   /* M4 (B03): before the bodies are typed */
-        borrowck_plugin.install(sema);   /* M5 (a41): CheckCx state and the Send/Sync hook */
-        conc_plugin.install(sema);       /* M9: structured concurrency typing & SIR builders */
-        dyn_plugin.install(sema);        /* M10: pragma(dynamic) hooks & list/map literals */
-        /* M4b B18: collect the requirements/satisfactions and install M4's
-           TcGenHooks before M3 types bodies: a call to a generic resolves its
-           `where` clauses against the tables.  The table-backed SatHost goes
+        generics_plugin.install(sema);   /* before the bodies are typed */
+        borrowck_plugin.install(sema);   /* CheckCx state and the Send/Sync hook */
+        conc_plugin.install(sema);       /* structured concurrency typing & SIR builders */
+        dyn_plugin.install(sema);        /* pragma(dynamic) hooks & list/map literals */
+        /* collect the requirements/satisfactions and install the generics stage's
+           TcGenHooks before typeck types bodies: a call to a generic resolves its
+           `where` clauses against the tables. The table-backed SatHost goes
            in lazily at the first generic item during typeck (or in
            gen_check_unit for a unit with none); see gen_driver.c's ordering
            note. */
@@ -295,12 +294,12 @@ int cmd_check(Session *s) {
         (void)sema_check_unit(sema, u);
         if (diags_count(sema->diags, SEV_ERROR) > 0)
             rc = 1;
-        /* M4's generics stage, after M3's typeck (M4b B03).  The two golden
+        /* the generics stage's generics stage, after the type checker's typeck. The two golden
            dumps are written to stdout after a clean unit. */
         if (rc == 0 && stage_generics_unit(sema, u, s->opt->dump_reqs,
                                            s->opt->dump_insts) > 0)
             rc = 1;
-        /* M5's borrowck stage runs after the generics stage.  The Stage row
+        /* the borrow checker's borrowck stage runs after the generics stage. The Stage row
            in pipeline.c covers the parse-only pipeline; the check command
            drives its stages directly, so it calls the same entry point. */
         if (rc == 0 && stage_check(s, u->file) > 0)

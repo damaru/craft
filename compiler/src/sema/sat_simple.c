@@ -5,16 +5,16 @@
 #include "sema/hir.h"
 #include "sema/tc.h"
 
-/* M3d D13: the level-0 satisfaction host.  It answers a query from the
+/* typeck D13: the level-0 satisfaction host. It answers a query from the
    non-generic `satisfy` items of the unit under check and chains to the
-   builtin Copy/Zeroable/Integer host for the prelude requirements.  M4
+   builtin Copy/Zeroable/Integer host for the prelude requirements. generics
    replaces this host with the real satisfaction tables through
    tc_set_sat_host; nothing here is generic, so an item argument that still
    carries a type parameter is simply not matched.
 
    A query carries the requirement declaration and the argument tuple: for
    `Deref` the first argument is the receiver and the rest are the output
-   types the caller wants read back (autoderef passes a fresh variable).  A
+   types the caller wants read back (autoderef passes a fresh variable). A
    satisfy item matches when its requirement is the same declaration and its
    argument list has the same length with every given argument equal to the
    item's argument; a given variable matches anything and is reported through
@@ -36,7 +36,7 @@ static const SatHost simple_host = {
 };
 
 /* The host is per Tc: the unit under check is reached through it, and a
-   static host cannot bind one.  Both records live in the type arena. */
+   static host cannot bind one. Both records live in the type arena. */
 const SatHost *sat_simple_host(Tc *tc) {
     SatSimple *s;
     SatHost *h;
@@ -66,10 +66,10 @@ static bool has_flag(const Type *t, uint16_t f) {
 
 /* One item argument against one given argument: a given variable is an
    output position and matches anything; anything else must be the same type
-   after regions are erased.  `TF_HAS_VAR` is a structural flag that stays set
+   after regions are erased. `TF_HAS_VAR` is a structural flag that stays set
    on every type built from a variable, even after the variable is bound, so
    it cannot decide this test: only a variable itself (after pruning) is an
-   output position.  A compound argument that merely *mentions* a variable is
+   output position. A compound argument that merely *mentions* a variable is
    an ordinary argument and must match by shape. */
 static bool arg_matches(Tc *tc, const HirTy *ht, const Type *given,
                         const Type **out) {
@@ -161,7 +161,7 @@ static SatResult simple_query(void *self, TyCtx *tctx, const void *req,
             *out_args = args;
         return SAT_MATCH;               /* error suppression */
     }
-    /* Only a variable itself is undecided.  `TF_HAS_VAR` is structural and
+    /* Only a variable itself is undecided. `TF_HAS_VAR` is structural and
        stays set on every type built from a variable, so a type such as
        `Option(?0)` that has since been resolved would otherwise read as
        "not yet known" forever. */

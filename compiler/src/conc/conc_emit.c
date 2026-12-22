@@ -8,7 +8,7 @@
 #include "lower/intrin.h"
 #include "sir/intrin.h"
 
-/* M9c: C99 emitters for structured concurrency SIR intrinsics
+/* C99 emitters for structured concurrency SIR intrinsics
  * (IN_SCOPE_ENTER, IN_SCOPE_BARRIER, IN_SCOPE_TAKE_ERR, IN_TASK_START,
  * IN_TASK_JOIN, IN_TASK_CANCEL, IN_CHECKPOINT, IN_SLEEP, IN_SELECT).
  *

@@ -1,10 +1,10 @@
-/* M5e e19: shared borrow-conflict diagnostic text
+/* borrowck e19: shared borrow-conflict diagnostic text
  * (spec/borrow-checker.md §10.4 "Diagnostics"; compiler/docs/sir.md
  * "Diagnostic classification"; plan Design "Diagnostic classification" and
  * e19).
  *
  * The conflict pass (and the growth refinement, e20) calls
- * `diag_borrow_conflict` for one matrix conflict.  The diagnostic names the
+ * `diag_borrow_conflict` for one matrix conflict. The diagnostic names the
  * accessed place and its root, the conflicting loan (kind, place, root),
  * gives the loan's creation line, its next use (or the last point at which
  * its region is still live), the CFG block path from the loan's creation to

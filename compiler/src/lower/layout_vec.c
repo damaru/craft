@@ -11,7 +11,7 @@ static bool mul_u32(uint32_t n, uint32_t k, uint32_t *out) {
     return true;
 }
 
-/* Q202: vec(T, N) has size N * sizeof(T) in both modes.  The alignment is
+/* Q202: vec(T, N) has size N * sizeof(T) in both modes. The alignment is
    alignof(T) for the portable struct lowering and the compiler's vector
    alignment (`vector_size`) otherwise. */
 bool layout_vec(const SzAl *lane, uint32_t n, bool vector_size,

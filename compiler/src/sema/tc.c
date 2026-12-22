@@ -11,17 +11,17 @@
 
 /* Error suppression is the TF_HAS_ERR flag on TY_ERR: unify.c accepts any type
    containing it and every checker returns TY_ERR unchanged, so one failure in an
-   expression does not produce a second diagnostic further out.  tc_err only
+   expression does not produce a second diagnostic further out. tc_err only
    counts and reports. */
 #define TC_FMT_BUF 512
 
-/* ---- TcGenHooks defaults: M3 installs none, M4 replaces the table ---- */
+/* ---- TcGenHooks defaults: typeck installs none, generics replaces the table ---- */
 
 static bool gen_check_item(void *self, Tc *tc, HirItem *it) {
     (void)self;
     (void)tc;
     (void)it;
-    return false;   /* generic items are skipped until M4 */
+    return false;   /* generic items are skipped until generics */
 }
 
 static const Type *gen_call(void *self, Tc *tc, HirExpr *call, const Expect *ex) {
@@ -77,7 +77,7 @@ static const TcGenHooks gen_default = {
     gen_type_app_call_default, gen_type_app_value_default
 };
 
-/* B46: the vec/mask method table lives behind a Sym-only lookup, so it needs
+/* the vec/mask method table lives behind a Sym-only lookup, so it needs
    the unit's interner to turn its fixed method names into symbols. */
 Interner *tc_vec_interner;
 
@@ -230,10 +230,10 @@ const Type *tc_err_child(Tc *tc, uint32_t hyg, Pos at, unsigned code,
     return t;
 }
 
-/* ISS-148: `infer_unify` reports E300 through diag_add, so a mismatch on
-   spliced code arrived without the expansion chain tc_err attaches.  The
+/* `infer_unify` reports E300 through diag_add, so a mismatch on
+   spliced code arrived without the expansion chain tc_err attaches. The
    Infer holds only TyCtx and Diags, never the Tc that owns it; this wrapper
-   sees both.  Attach the chain only to a diagnostic the unify itself added
+   sees both. Attach the chain only to a diagnostic the unify itself added
    (diag_last moved), so a mismatch already reported deeper is not given a
    second, duplicated chain, and the notes ride the same cur_hyg the
    check_expr / tc_coerce frames publish. */
@@ -314,7 +314,7 @@ void tc_set_gen_hooks(Tc *tc, const TcGenHooks *h) {
     tc->gen = h ? h : &gen_default;
 }
 
-/* typer.h declares this seam for M4 (M4 request R1).  M4a installs the
+/* typer.h declares this seam for generics (generics request R1). generics installs the
    requirement-table host here with sat_host_install; sat_simple_host stays the
    level-0 answer until then. */
 void tc_set_sat_host(Tc *tc, const SatHost *h) {
@@ -335,7 +335,7 @@ void *tc_genv(const Tc *tc) {
 
 /* ---- dispatch-table fallbacks ---- */
 
-/* An unimplemented kind (M3c/M3d row not landed yet) must leave its reachable
+/* An unimplemented kind (typeck/typeck row not landed yet) must leave its reachable
    sub-expressions typed: hir_verify_core aborts on the first untyped node, so
    an unimplemented feature would crash instead of reporting. */
 static void poison_expr(Tc *tc, HirExpr *e) {
@@ -417,7 +417,7 @@ const TcRow *tc_slot(Tc *tc, uint32_t slot) {
     return slot == TC_SLOT_LET_PAT ? &row_unimpl_let : &row_unimpl_slot;
 }
 
-/* ---- extension registries (M9, M10) ---- */
+/* ---- extension registries ---- */
 
 typedef struct TcReg { uint32_t key; ExtCheck fn; } TcReg;
 
@@ -464,7 +464,7 @@ ExtCheck tc_other_find(uint32_t ast_kind) {
     return reg_find(other_reg, other_n, ast_kind);
 }
 
-/* ---- constant-constructor predicate (Q143, M9) ---- */
+/* ---- constant-constructor predicate (Q143, conc) ---- */
 
 static bool (*const_ctor)(const HirDef *callee);
 

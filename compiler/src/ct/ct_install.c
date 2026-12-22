@@ -29,7 +29,7 @@ static int hook_expand(Sema *s, Expansion *x) {
     return ct_expand_call(s, x);
 }
 
-/* M2d installs the constant and length hooks; e20 adds expansion (the
+/* sema installs the constant and length hooks; e20 adds expansion (the
  * expression-position call site drives it). */
 void ct_install(Sema *s) {
     SemaHooks h;

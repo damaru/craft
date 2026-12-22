@@ -71,7 +71,7 @@ static void ns_put(NameSet *s, const char *id) {
     s->n++;
 }
 
-/* Rehash into a table twice as wide.  The old slots must be read from the
+/* Rehash into a table twice as wide. The old slots must be read from the
    array that held them: the fresh array is zeroed, so probing it instead
    (as this used to) dropped every name already interned. */
 static void ns_grow(NameSet *s) {

@@ -12,7 +12,7 @@
 #include "driver/unit_pipe.h"
 #include "sema/fsutil.h"
 
-/* M10d `craft test` CLI driver (spec/lib/test.md §6.4-§6.5).
+/* dyn `craft test` CLI driver (spec/lib/test.md §6.4-§6.5).
  * Compiles the unit in --test-mode, generates a TAP 13 harness using
  * runtime/include/craft_testrun.h (libsc_testrun.a), links it against the
  * core runtime archives, and runs the test binary. */

@@ -7,33 +7,32 @@
 #include "syntax/ast.h"
 #include "sema/dropck.h"
 
-/* M4b B06: `Sat` from `satisfy` items, and coherence.
+/* `Sat` from `satisfy` items, and coherence.
 
-   M2 reads a source `satisfy` as far as its own parameters, its requirement
+   sema reads a source `satisfy` as far as its own parameters, its requirement
    declaration and its argument list (`as.sat.gen`, `as.sat.req`,
    `as.sat.args`; the argument list is built with the parameters in scope so
-   `satisfy(T: type) Has(Vec(T))` resolves `T`).  `as.sat.ops` is filled by
+   `satisfy(T: type) Has(Vec(T))` resolves `T`). `as.sat.ops` is filled by
    the `.crafti` reader, which does not even build `satisfy` records --
-   imported satisfactions come from B11's `@sats` section.  For the unit
+   imported satisfactions come from 's `@sats` section. For the unit
    being compiled the AST (`NK_SATISFY`) is authoritative:
 
-     a    NK_GENERICS       the satisfaction's own parameters;
-     b    NK_WHERE          its `where` clauses;
-     c    NK_PATH           the requirement (resolved by M2 into as.sat.req);
-     list types             the argument tuple;
-     list2 members          NK_CONST (a binding `const op = expr;`),
+     a NK_GENERICS the satisfaction's own parameters;
+     b NK_WHERE its `where` clauses;
+     c NK_PATH the requirement (resolved by sema into as.sat.req);
+     list types the argument tuple;
+     list2 members NK_CONST (a binding `const op = expr;`),
                             NK_SAT_LAW (a law line with its `by MODE`),
                             NK_SAT_CONTRACT (`requires`/`ensures by MODE`).
 
    `Sat.gen.params` are noted in the satisfaction's declaration (synthesized
    parameter defs, one `CollectPK` per parameter with `owner` = the
    satisfaction), and the argument tuple and `where` are elaborated with that
-   key.  A binding's `fn` is the declaration its right-hand side names
+   key. A binding's `fn` is the declaration its right-hand side names
    (`resolve_path`/`resolve_member`); an anonymous or computed right-hand side
-   keeps `fn == NULL` and the original node stays in `SatBind.expr` for B13
-   (which reports what it cannot check).  `SatBind.op` is the operation's index
+   keeps `fn == NULL` and the original node stays in `SatBind.expr` for (which reports what it cannot check). `SatBind.op` is the operation's index
    in the requirement (`req_op_index`), `UINT32_MAX` when no operation has that
-   name (B13's E508).  A law line's `law` index is its requirement law's index
+   name ('s E508). A law line's `law` index is its requirement law's index
    in `Req.laws` (`UINT32_MAX` for an extra line); its mode is the `by` word of
    its discharge, mapped like `genh_law_mode_of` (undischarged = `LM_TEST`).
 
@@ -41,12 +40,12 @@
    in the grammar; `SatClause.op` takes the index of the requirement's unique
    operation that carries that clause (the normal shape: `Index.get` has
    `requires`), and `UINT32_MAX` when the requirement has none or several, so
-   B13's contract-line rule (E508) sees the line and decides.
+   's contract-line rule (E508) sees the line and decides.
 
    Finally `coh_add` runs for every satisfaction of the unit, after all are
    collected, in source order: placement (E507) then overlap (E506) then the
-   table.  A unit's own satisfactions must see each other, which is why the
-   pass is two-phase; imported satisfactions are loaded before this by B11. */
+   table. A unit's own satisfactions must see each other, which is why the
+   pass is two-phase; imported satisfactions are loaded before this by. */
 
 static LawMode mode_of_discharge(GenCtx *g, const Node *dis) {
     const char *w = NULL;

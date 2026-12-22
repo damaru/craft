@@ -2,8 +2,8 @@
  * "Statements", "Terminators", "Exit sequences"; spec/borrow-checker.md
  * §10.1): block allocation and the current-block cursor, statement and
  * terminator emission, the GOTO and SWITCH terminators, origins, the
- * local table, and scope and loop lookup.  `bld_goto` is the GOTO
- * terminator primitive; the M5d `goto` statement builder is
+ * local table, and scope and loop lookup. `bld_goto` is the GOTO
+ * terminator primitive; the borrowck `goto` statement builder is
  * `bld_goto_stmt` (build_goto.c).
  *
  * Arena ownership: every value stored in the body (statements, terminators
@@ -15,12 +15,12 @@
  *
  *   - The "current defer copy" of an origin is the `label` field of the
  *     innermost open BS_DEFER_COPY scope (build_defer.c pushes that scope
- *     with the copy id as its label).  With no such scope open, an origin's
+ *     with the copy id as its label). With no such scope open, an origin's
  *     defer field is SIR_NONE.
  *   - `bld_goto` and `bld_switch` give the terminator an origin with no
  *     position, `hexpr == NULL`, the current defer copy and `edge == 0`;
  *     `bld_switch` sets `origin.hir` to `cond_whole` (or `cond` when
- *     `cond_whole` is SIR_NONE).  A builder that has the source expression
+ *     `cond_whole` is SIR_NONE). A builder that has the source expression
  *     constructs its own `SirTerm` (with `bld_origin`) and calls `bld_term`.
  *   - `bld_local_of` copies the type from the def (`def->ty`, falling back
  *     to `def->as.local.ty->ty`), sets `bind` to the def's AST node id
@@ -150,7 +150,7 @@ SirOrigin bld_origin(Bld *b, const struct HirExpr *e) {
     o.edge = b ? b->exit_edge : 0;
     if (e) {
         o.pos = e->pos;
-        /* Synthetic M3 nodes have no AST node and therefore id 0; `hexpr`
+        /* Synthetic typeck nodes have no AST node and therefore id 0; `hexpr`
          * keeps the node itself because several may share that id. */
         o.hir = e->ast ? e->ast->id : 0;
         o.hexpr = e;
@@ -176,7 +176,7 @@ SirLocal bld_local_of(Bld *b, const struct HirDef *def) {
         SirLocal had = (SirLocal)((uintptr_t)slot - 1u);
 
         /* A `defer` body is lowered afresh on every exit edge; its local
-         * definitions map to the same SirLocal.  When a previous copy has
+         * definitions map to the same SirLocal. When a previous copy has
          * retired the local, make it available again for this copy so the
          * next scope sync emits its StorageLive at the declaration site
          * (build_scope.c: BS_RETIRED = 0x80 in scope_kind, depth tag in

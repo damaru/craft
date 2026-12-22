@@ -2,7 +2,7 @@
 #define SC_CHECK_CONFLICT_INT_H
 
 /* Private interface between the conflict pass (conflict.c, e15) and its
- * special rules (conflict_rules.c, e16).  The public entry point remains
+ * special rules (conflict_rules.c, e16). The public entry point remains
  * `conflict_run` in check.h. */
 
 #include <stddef.h>
@@ -45,7 +45,7 @@ typedef struct ConflictCtx {
     size_t nseen, capseen;
 } ConflictCtx;
 
-/* Emit a deduplicated diagnostic.  Returns true when it was emitted. */
+/* Emit a deduplicated diagnostic. Returns true when it was emitted. */
 bool conflict_emit(ConflictCtx *ctx, unsigned code, Pos at, uint32_t cls,
                    SirLoan loan, const char *fmt, ...);
 /* Static-rule convenience wrapper (loan = SIR_NONE). */
@@ -59,10 +59,10 @@ void conflict_place_name(const SirBody *b, const SirPlace *p, char *buf,
 /* Find the source position of a point; false when the point is absent. */
 bool conflict_point_pos(const SirBody *b, SirPt pt, Pos *out);
 
-/* Static place rules of conflict_rules.c.  Returns true when the access was
+/* Static place rules of conflict_rules.c. Returns true when the access was
  * rejected by a rule (so the matrix check is suppressed for it). */
 bool conflict_rules_access(ConflictCtx *ctx, const Access *a);
-/* Call-terminator rules (`self: mut` through a shared receiver, ...). */
+/* Call-terminator rules (`self: mut` through a shared receiver,...). */
 void conflict_rules_call(ConflictCtx *ctx, const SirTerm *t, bool in_unsafe);
 
 #endif /* SC_CHECK_CONFLICT_INT_H */

@@ -1,7 +1,7 @@
 #ifndef SC_CHECK_DIAG_BORROW_H
 #define SC_CHECK_DIAG_BORROW_H
 
-/* Shared borrow-conflict diagnostic text (M5e e19; spec/borrow-checker.md
+/* Shared borrow-conflict diagnostic text (borrowck e19; spec/borrow-checker.md
  * §10.4 "Diagnostics"; compiler/docs/sir.md "Diagnostic classification").
  *
  * `diag_borrow_conflict` emits one E001 (or, for a growth call with an

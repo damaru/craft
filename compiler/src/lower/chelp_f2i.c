@@ -6,10 +6,10 @@
 
 #include "sema/tcfg.h"
 /* Float to integer (spec 4.8, Q34): truncate toward zero, trap on NaN or on a
-   value whose truncation is outside the target range.  The bounds are
+   value whose truncation is outside the target range. The bounds are
    exclusive doubles, so the bound itself is representable and a value equal to
    it is caught; for a 64-bit signed target the lower bound is inclusive because
-   MIN - 1 is not representable as a double.  `from_f32` only selects the
+   MIN - 1 is not representable as a double. `from_f32` only selects the
    parameter type: every comparison runs in double, where a float value is
    exact. */
 

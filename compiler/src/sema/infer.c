@@ -61,7 +61,7 @@ void infer_defer(Infer *in, const Oblig *o) {
 }
 
 /* INT_RANGE and PLAIN_VALUE are finished by infer_finish, not by the fixed
-   point.  Any other kind without a handler stays stuck. */
+   point. Any other kind without a handler stays stuck. */
 static bool run_one(Infer *in, Oblig *o) {
     InferHandler *h;
 

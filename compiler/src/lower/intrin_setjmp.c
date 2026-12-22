@@ -1,7 +1,7 @@
 #include "lower/emit_int.h"
 #include "lower/intrin.h"
 
-/* M6c2 i30: setjmp / longjmp intrinsic emitters (Q148, E407).
+/* lower i30: setjmp / longjmp intrinsic emitters (Q148, E407).
  * Sets e->fn_volatile = true so locals of functions calling setjmp stay
  * volatile-qualified across non-local returns. */
 

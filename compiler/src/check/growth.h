@@ -1,12 +1,12 @@
 #ifndef SC_CHECK_GROWTH_H
 #define SC_CHECK_GROWTH_H
 
-/* Growth/reallocation call recognition (M5e e20; spec/language.md §11.6,
+/* Growth/reallocation call recognition (borrowck e20; spec/language.md §11.6,
  * spec/borrow-checker.md §10.4 "Diagnostic classification";
  * compiler/docs/sir.md "Conflicts"; plan Open question 5).
  *
  * `tab/growth.def` lists the qualified `unit.Type.method` names of the
- * `std/vec` and `std/map` methods that may reallocate.  A conflict between
+ * `std/vec` and `std/map` methods that may reallocate. A conflict between
  * such a call and a live element borrow is E015 instead of E001. */
 
 #include <stddef.h>

@@ -5,21 +5,21 @@
  * One pass over a block's statements and terminator applies the lattice
  * updates of `OwnInfo`:
  *
- *   SO_MOVE of a whole local       Owned -> Moved (move site recorded)
- *   ST_FREE / explicit drop        Owned -> Freed (E012 for a non-own type)
- *   ST_ASSIGN to a whole local     -> Owned (reinitialisation, Q43)
- *   ST_CONSUME                     Owned -> Moved (end of a destructure)
+ *   SO_MOVE of a whole local Owned -> Moved (move site recorded)
+ *   ST_FREE / explicit drop Owned -> Freed (E012 for a non-own type)
+ *   ST_ASSIGN to a whole local -> Owned (reinitialisation, Q43)
+ *   ST_CONSUME Owned -> Moved (end of a destructure)
  *   ST_DROP (scope/temp/overwrite/inserted/unbound)
  *                                  no state change; elaboration decides
- *   IN_FREE / IN_DROP calls        as ST_FREE / explicit drop on their
+ *   IN_FREE / IN_DROP calls as ST_FREE / explicit drop on their
  *                                  argument (the builder lowers the builtins
  *                                  as intrinsic calls)
  *
  * Every read, borrow, move, free, drop, consume or projected write of a
  * Moved/Freed local is E002, naming the move/release site; duplicate E002
- * diagnostics for one (local, move site) pair are suppressed.  Partial
+ * diagnostics for one (local, move site) pair are suppressed. Partial
  * moves, Drop-type destructuring and free type errors are delegated to
- * moves_place.c.  During the fixed-point iterations `oc->report` is false:
+ * moves_place.c. During the fixed-point iterations `oc->report` is false:
  * states are updated but no diagnostics are emitted or counted. */
 
 #include <stdio.h>
@@ -134,7 +134,7 @@ bool own_point_origin(const SirBody *b, SirPt pt, Pos *pos, HirId *hir) {
 }
 
 /* Same absence test as sir/dump.c: a zeroed or SIR_NONE place with no type
- * is an omitted operand (a trap message, a discarded call result, ...). */
+ * is an omitted operand (a trap message, a discarded call result,...). */
 static bool operand_absent(const SirOperand *op) {
     if (!op)
         return true;
@@ -431,7 +431,7 @@ static void xfer_free_operand(OwnCx *oc, const SirOperand *op,
 /* `drop(*p)` on a raw pointer drops the pointee in place: the dereference
    expression is lowered as a place with one PJ_DEREF over a `ptr(T)` local
    (raw-pointer indexing materialises such a temporary), and the pointee is
-   left uninitialised.  A borrow dereference still reports E002. */
+   left uninitialised. A borrow dereference still reports E002. */
 static bool drop_place_is_raw_deref(OwnCx *oc, const SirPlace *p) {
     const SirBody *b;
     const SirLocalDecl *ld;

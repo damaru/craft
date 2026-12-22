@@ -1,10 +1,10 @@
-/* M6c1 c18: SIR operands, constants, copy and move, and the small shared
+/* SIR operands, constants, copy and move, and the small shared
  * text helpers the other emitters use.
  *
  * SIR has already linearised evaluation order, so an operand is a C
  * expression: SO_COPY and SO_MOVE name the place (the move is SIR's
  * ownership bookkeeping, not a C difference), SO_CONST is the literal
- * spelling.  Float constants arrive as an IEEE-754 binary64 bit pattern in a
+ * spelling. Float constants arrive as an IEEE-754 binary64 bit pattern in a
  * CV_INT (see sir/build_operand.c); non-finite values spell the SC_INF_/
  * SC_NAN_ macros of craft_base.h and never need <math.h> (requirement 9). */
 
@@ -533,7 +533,7 @@ static const char *cparam_value_text(Emit *e, uint64_t bits, const Type *ty) {
 }
 
 /* Q205: a const parameter used as a run-time value is materialized as its
-   instantiation's argument.  Inside a generic body the term may name the
+   instantiation's argument. Inside a generic body the term may name the
    enclosing definition's parameter; e->inst / e->mono carry the instance. */
 static const char *cparam_text(Emit *e, const ConstTerm *ct, const Type *ty) {
     TyCtx *tc = tc_of(e);
@@ -588,7 +588,7 @@ bool emit_rv_use(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
 
     if (!dst || !op)
         return false;
-    /* A range view has no SIR rvalue kind (M5 header gap): the builder
+    /* A range view has no SIR rvalue kind (borrowck header gap): the builder
        leaves an opaque constant and the HK_VIEW node in the origin. */
     if (lv_operand_kind(op) == SO_CONST && lv_operand_const(op) == NULL &&
         e->org && lv_expr_kind(lv_origin_expr(e->org)) == HK_VIEW) {

@@ -4,7 +4,7 @@
 #include "base.h"
 #include "sir.h"
 
-/* M2's sema/hir.h consumer alias; repeated here so this header stands alone. */
+/* the resolver's sema/hir.h consumer alias; repeated here so this header stands alone. */
 typedef struct HirDef HirItem;
 
 typedef enum { STK_INT, STK_FLOAT, STK_BOOL, STK_CHAR, STK_VOID, STK_PLAIN_ENUM, STK_ENUM, STK_STRUCT, STK_UNION,
@@ -31,13 +31,13 @@ typedef struct TyView {
     bool (*has_drop_sat)(void *cx, SirTy t);           /* direct Drop satisfaction of this head */
     bool (*gc_carrying)(void *cx, SirTy t);
     bool (*interior_mut)(void *cx, SirTy t);          /* closed list of §7.2 */
-    bool (*sat)(void *cx, SirTy t, SirReq r);          /* satisfaction incl. where-env (M4 req_resolve / req_builtin); Send/Sync: explicit `unsafe satisfy` only */
-    uint32_t (*slots)(void *cx, SirTy t, SirSlot *out, uint32_t cap);        /* canonical order; M5c */
-    uint32_t (*drop_slots)(void *cx, SirTy t, uint8_t *mask, uint32_t cap);  /* 1 = drop-live slot; M5c */
+    bool (*sat)(void *cx, SirTy t, SirReq r);          /* satisfaction incl. where-env (generics req_resolve / req_builtin); Send/Sync: explicit `unsafe satisfy` only */
+    uint32_t (*slots)(void *cx, SirTy t, SirSlot *out, uint32_t cap);        /* canonical order; borrowck */
+    uint32_t (*drop_slots)(void *cx, SirTy t, uint8_t *mask, uint32_t cap);  /* 1 = drop-live slot; borrowck */
     void (*print)(void *cx, SirTy t, FILE *out);
 } TyView;
 struct CheckCx;   /* check/check.h */
 
-const TyView *tyview_real(struct CheckCx *cx, const HirItem *fn);   /* a15; slots, drop_slots wired by c30 */
+const TyView *tyview_real(struct CheckCx *cx, const HirItem *fn);   /* ; slots, drop_slots wired by  */
 
 #endif /* SC_SIR_TYVIEW_H */

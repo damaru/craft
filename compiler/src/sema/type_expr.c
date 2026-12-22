@@ -8,8 +8,8 @@
    The parser reads a type application `Vec(usize)` as a call of the type head
    and an associated function or method on it as `Vec(usize).new` (a member of
    that call): spec/language.md §6.7 gives `Type.name` and §1 gives methods on
-   generic types.  The M3 expression builder has no distinct node for it, so
-   the checker recognises the shape here.  A type expression is:
+   generic types. The typeck expression builder has no distinct node for it, so
+   the checker recognises the shape here. A type expression is:
      - `HX_TYPE` (a type argument node),
      - a name that resolves to a type declaration (struct, enum, union, alias,
        primitive, type constructor or type parameter),

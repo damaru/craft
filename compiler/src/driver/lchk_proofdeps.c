@@ -1,5 +1,5 @@
 /* Program check 3 (spec/modules-and-tooling.md section 5, spec/rules.md §B.9):
-   cross-unit proof dependency check over @laws .sci sections.  Verifies that
+   cross-unit proof dependency check over @laws.sci sections. Verifies that
    no law depends on a failed law in another unit, and that a law claiming
    unconditional `proved` does not depend on an `assumed`/`tested` law. */
 

@@ -7,25 +7,25 @@
 #include "sema/collect.h"
 #include "sema/gen_hir.h"
 
-/* M4c C08: the strong `ty_ctor_dyn` hook (generics.md §5, Q135, Q154;
+/* generics C08: the strong `ty_ctor_dyn` hook (generics.md §5, Q135, Q154;
    Requirements 24 and 15).
 
    Elaborates the three trait-object constructors from HIR to `ty_dyn`:
 
-     dyn_ref(a, R)              dyn_mut(a, R)
-     dyn_own(R)                 dyn_own(R + Send + Sync + a)
+     dyn_ref(a, R) dyn_mut(a, R)
+     dyn_own(R) dyn_own(R + Send + Sync + a)
 
    `a` is a lifetime (`_` elides it, `static` is the static lifetime); `R` is a
    requirement, optionally applied to its payload type `R(P)` (`P` is written
    only when the payload is named; the type still records it in `ty_dyn`'s
-   arguments).  `dyn_own(R)` without a lifetime bound has the `static` region:
+   arguments). `dyn_own(R)` without a lifetime bound has the `static` region:
    a `dyn_own` payload holds no borrow unless a lifetime bound is written.
 
    Error codes: E300 for a malformed constructor application (wrong argument
    count, an argument that is not a lifetime, a second lifetime bound, an
    unknown `+` bound), E308 for a lifetime written where a type is needed, and
    E505 when `R` is not a requirement or is not object safe (dyn_object_safe's
-   ObjWhy names the offending operation).  A written payload type is checked
+   ObjWhy names the offending operation). A written payload type is checked
    with `wf_note(..., WF_DYN)` and drained by `wf_drain` (Requirement 15,
    Q156), so the payload's `where` clause is the payload's own requirement,
    not the erased type's. */
@@ -78,7 +78,7 @@ static bool is_life_ht(const HirTy *a) {
 
 /* One written argument of a dyn constructor: `R`, or the bound list
    `R + Send + Sync + a` (an HT_TUPLE of paths and lifetimes, built by
-   hir_build_ty.c from NK_DYN_BOUND).  Returns false after reporting. */
+   hir_build_ty.c from NK_DYN_BOUND). Returns false after reporting. */
 static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool allow_list) {
     uint32_t i;
 
@@ -280,7 +280,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
         if (nargs < DYN_MAX_ARGS)
             args[nargs++] = pt;
         /* Requirement 15 / Q156: the payload is a written type and is well
-           formed; the note is drained by wf_drain (WF_DYN).  check_wf.c's
+           formed; the note is drained by wf_drain (WF_DYN). check_wf.c's
            walk_type does not re-walk a TY_DYN's payload, so it is reported
            once. */
         wf_note(g, gen_env(g), pt, t->pos, WF_DYN);

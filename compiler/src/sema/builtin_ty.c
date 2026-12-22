@@ -8,22 +8,22 @@
 #include "sema/hir_core.h"
 #include "sema/sema.h"
 
-/* M3c C14: the type-level builtins.  `sizeof` and `alignof` are language
+/* typeck C14: the type-level builtins. `sizeof` and `alignof` are language
    forms (§7.1), reached through the HX_SIZEOF/HX_ALIGNOF rows in stub_c.c;
    the plain-enum associated function E.from_int (§4.3b, Q127) is recognised
    by check_call and typed here because every plain enum carries it
    implicitly, without a declaration to resolve.
 
-   Both forms have type usize.  There is no constant value to record: the M3
-   type layer only types the expression, and the compile-time evaluator (M2/M4
-   for a top-level const, M6 for an array length) owns the value.  The layout
+   Both forms have type usize. There is no constant value to record: the typeck
+   type layer only types the expression, and the compile-time evaluator (sema/generics
+   for a top-level const, lower for an array length) owns the value. The layout
    model is nevertheless consulted so a type whose size cannot be decided is
    not silently accepted as a compile-time-only type.
 
    gc.* is not handled here: `gc` is a builtin type constructor, and Q166
    associated-function resolution (a type name in value position, then the
-   member of the constructor) does not exist in M3.  A call `gc.new(x)` stops
-   at the resolver with E200 before any builtin rule is reached; see the M3c
+   member of the constructor) does not exist in typeck. A call `gc.new(x)` stops
+   at the resolver with E200 before any builtin rule is reached; see the typeck
    C14 report. */
 
 #define CT_DEPTH_MAX 32
@@ -33,7 +33,7 @@ static bool has_err(const Type *t) {
 }
 
 /* A compile-time-only type (§3.2): `type`, `token`, `prop`, or an aggregate
-   holding one at any depth.  Only `token` is a declaration in the current
+   holding one at any depth. Only `token` is a declaration in the current
    prelude; DF_COMPTIME_ONLY lets a later producer mark other names. */
 /* True for the compiler-provided std/meta declaration of a name, never for a
  * user declaration that happens to have the same spelling. */
@@ -114,9 +114,9 @@ static bool ct_only(Tc *tc, const Type *t, uint32_t depth) {
     }
 }
 
-/* Size and alignment through LayoutTypeOps (B39) and the target's layout
-   model.  The value is not stored on the HIR; this only tells the caller
-   whether M3 can decide the type's layout at all. */
+/* Size and alignment through LayoutTypeOps and the target's layout
+   model. The value is not stored on the HIR; this only tells the caller
+   whether typeck can decide the type's layout at all. */
 static bool layout_of(Tc *tc, const Type *t, uint64_t *size, uint64_t *align) {
     const LayoutTypeOps *ops;
     LayoutModel m;
@@ -224,8 +224,8 @@ static bool int_value_type(const Type *t) {
 }
 
 /* `E.from_int(n)`: the enum type is the base of the callee; the argument is
-   any integer.  The result is Option(E), so no TY_ENUM constructor is
-   needed.  The discriminant match itself (enum_disc_of) is lowering's job. */
+   any integer. The result is Option(E), so no TY_ENUM constructor is
+   needed. The discriminant match itself (enum_disc_of) is lowering's job. */
 const Type *check_from_int(Tc *tc, HirExpr *call, const Expect *ex) {
     HirExpr *mem = call ? call->a : NULL;
     HirExpr *base = mem ? mem->a : NULL;
@@ -326,7 +326,7 @@ const Type *check_from_int(Tc *tc, HirExpr *call, const Expect *ex) {
 
 /* No BuiltinRule currently routes here: the type-level forms are language
    constructs, not prelude calls, and Q166's gc.* associated functions cannot
-   be written until the constructor-member resolution exists.  The entry is
+   be written until the constructor-member resolution exists. The entry is
    kept so the group contract in closure.h is complete; anything routed here
    reports E399 rather than inventing a type. */
 const Type *builtin_ty(Tc *tc, const BuiltinRule *rule, HirExpr *call,

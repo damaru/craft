@@ -12,7 +12,7 @@
  * that know the type of the position: a declaration, a `return`, a body tail.
  * Not declared in ct_int.h: it is the interpreter's own entry point. */
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
-/* ct_consts.c: the declared width of a float const (ISS-184).  A float
+/* ct_consts.c: the declared width of a float const. A float
    constant is folded by Q119, never by the interpreter, so reaching it here
    is the E603 the spec asks for. */
 int ct_const_float_bits(Sema *, const HirDef *);
@@ -102,16 +102,16 @@ static void quote_capture_binds(CtCtx *cx, CtVal *v) {
     v->as.tok.nbinds = m;
 }
 
-/* ISS-167: a function-local `const` is a `DK_LOCAL` binding whose
+/* a function-local `const` is a `DK_LOCAL` binding whose
  * initialiser lives on the enclosing `const` statement, not on the def (a
- * local has no `as.cnst`).  An array length is "a constant" in the term
+ * local has no `as.cnst`). An array length is "a constant" in the term
  * language of `[N]T` (language.md §4.3), and §4.3's `typeof` bullet names
  * `const N: usize = sizeof(typeof(x));` as the spelling for an extent, so a
  * length that names such a binding must fold exactly as an item-level
- * `const` does (eval_const_def above).  The checker registers the
+ * `const` does (eval_const_def above). The checker registers the
  * initialiser when it binds the local (sema/stmt.c,
  * bind_simple); the evaluator folds it on demand, once, and caches the
- * value.  A binding that is `var` is never registered: its value is not a
+ * value. A binding that is `var` is never registered: its value is not a
  * compile-time constant. */
 typedef struct LocalConst {
     const HirExpr *init;
@@ -121,7 +121,7 @@ typedef struct LocalConst {
     bool failed;                     /* its initialiser already reported */
 } LocalConst;
 
-/* Called with a local's def and its `const` statement.  Idempotent, and
+/* Called with a local's def and its `const` statement. Idempotent, and
  * harmless for anything that is not an immutable local with an initialiser. */
 void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
                              const HirTy *ty) {
@@ -138,8 +138,8 @@ void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
 
 /* The value of a registered local `const`: 0 with *out set, 1 when the def
  * is not one, 2 when it is one but its initialiser could not be folded and
- * has already reported the reason (ISS-213: the caller must not add a second
- * E511 naming the local on top of the culprit's own diagnostic).  Evaluating
+ * has already reported the reason (: the caller must not add a second
+ * E511 naming the local on top of the culprit's own diagnostic). Evaluating
  * its initialiser needs the owning unit for layout checks (`sizeof` records
  * one), and an array length is elaborated outside any compile-time context,
  * so the unit is lent to the context for the call. */
@@ -182,7 +182,7 @@ static int eval_local_const(CtCtx *cx, HirDef *d, const CtVal **out) {
     return 0;
 }
 
-/* ISS-213: the checker's array-length elaboration asks whether a named local
+/* the checker's array-length elaboration asks whether a named local
    const already failed to fold, so a second use of the binding does not add a
    misleading E300 after its initialiser's own diagnostic. */
 bool ct_local_const_failed(const HirDef *d) {
@@ -240,7 +240,7 @@ static int eval_const_def(CtCtx *cx, HirDef *d, const CtVal **out) {
 
 /* A type name used as a compile-time value: CV_TYPE carries the HirTy the
    expansion machinery already knows how to interpret (§5.1-§5.2 receive
-   `T: type` arguments this way).  A plain enum variant is a CV_ENUM over its
+   `T: type` arguments this way). A plain enum variant is a CV_ENUM over its
    parent declaration, so `when kind_of(T) == TypeKind.Struct` compares. */
 static bool type_def_kind(DefKind k) {
     return k == DK_PRIM || k == DK_CTOR || k == DK_STRUCT || k == DK_ENUM ||
@@ -283,7 +283,7 @@ static bool eval_name_value(CtCtx *cx, const HirExpr *e, const CtVal **out) {
 }
 
 /* The member of a compile-time struct value (the Field/Variant/Param results
- * of meta_types.c).  The declaration's field order is the value's order. */
+ * of meta_types.c). The declaration's field order is the value's order. */
 static const CtVal *struct_member(const CtVal *a, Sym name) {
     const HirDef *d = a ? a->as.agg.def : NULL;
 
@@ -323,9 +323,8 @@ static const CtVal *zero_of(CtCtx *cx, const Type *t) {
 /* A payload variant constructed in compile-time code: `Shape.Circle(3)`.
  * The value is the CV_ENUM shape ct_materialise and the pattern matcher
  * (interp_pat.c, HP_VARIANT) already read: the parent enum declaration, the
- * variant index and the payload values in declaration order.  Before this
- * the call fell through to "call has no compile-time value" (ISS-144
- * item 4). */
+ * variant index and the payload values in declaration order. Before this
+ * the call fell through to "call has no compile-time value" (* item 4). */
 static int eval_variant_ctor(CtCtx *cx, const HirDef *var,
                              const CtVal *const *args, uint32_t n, Pos at,
                              const CtVal **out) {
@@ -356,18 +355,18 @@ static int eval_variant_ctor(CtCtx *cx, const HirDef *var,
     return 0;
 }
 
-/* A compile-time aggregate literal: [a, b, ..] (HX_ARRAY), (a, b) (HX_TUPLE)
- * and P { x: 1 } (HX_STRUCTLIT).  Without these a `comptime fn` body cannot build an
- * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator (ISS-144).
+/* A compile-time aggregate literal: [a, b,..] (HX_ARRAY), (a, b) (HX_TUPLE)
+ * and P { x: 1 } (HX_STRUCTLIT). Without these a `comptime fn` body cannot build an
+ * aggregate, so `quote { [1, 2, 3] }` is opaque to the evaluator.
  * Every loop charges a step per element (and per field): the element
  * evaluation charges its own steps, but the loop's own work is real too, so
  * without this a very long literal costs time without moving the budget. */
 static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     if (e->kind == HX_STRUCTLIT) {
-        /* ISS-181: the type head of a struct literal is `e->a`, the name
+        /* the type head of a struct literal is `e->a`, the name
            expression the typer resolves; `e->def` is not set on HX_STRUCTLIT
            until check_structlit runs, which is after the CT stage has
-           evaluated an item-level const initialiser.  Read the declaration
+           evaluated an item-level const initialiser. Read the declaration
            from the type head (following an alias to its head, as the typer
            does) so the literal has its declaration in time. */
         const HirDef *d = e->def;
@@ -386,7 +385,7 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
         n = d->as.agg.fields.n;
         f = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *f);
         {
-            /* ISS-181: only an *omitted* field needs a zero value (Q52 gives
+            /* only an *omitted* field needs a zero value (Q52 gives
                one to primitives and str); a field the literal writes may be
                any compile-time value, including a nested struct or array.
                Deciding zero_of for every field regardless made a nested
@@ -433,7 +432,7 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
                     continue;
                 if (ct_step(cx, e->pos))
                     return 1;
-                /* The field's M3 type (`HirDef.ty`) is filled by the type
+                /* The field's typeck type (`HirDef.ty`) is filled by the type
                    checker, which has not run yet at the CT stage; elaborate
                    the declared HirTy on demand so a zero value is decided on
                    the resolved type rather than on a missing one. */
@@ -491,7 +490,7 @@ static int eval_aggregate(CtCtx *cx, const HirExpr *e, const CtVal **out) {
     }
 }
 
-/* The declared type of a `const U: type = ...` is the compile-time `type`
+/* The declared type of a `const U: type =...` is the compile-time `type`
  * name: a DK_STRUCT built by prelude_prim and marked DF_COMPTIME_ONLY. */
 static bool hty_ct_type(CtCtx *cx, const HirTy *t) {
     const HirDef *d = t && t->kind == HT_NAME ? t->def : NULL;
@@ -504,15 +503,15 @@ static bool hty_ct_type(CtCtx *cx, const HirTy *t) {
 /* The type a `sizeof`/`alignof` operand names when the operand is a compile-
  * time VALUE rather than a type name:
  *
- *   const U: type = i32;  ... sizeof(U)          -- the const's CV_TYPE
- *   sizeof(meta.type_of(x))                      -- a `comptime fn` type query
+ *   const U: type = i32;... sizeof(U) -- the const's CV_TYPE
+ *   sizeof(meta.type_of(x)) -- a `comptime fn` type query
  *
  * A type query is written in a type position, so its syntax is re-read in the
  * expression category and evaluated unexpanded: the call stays a call and the
  * interpreter runs the intrinsic, instead of the expansion driver deciding it
- * sits in an expression position and rejecting its type result.  `sizeof(T)`
+ * sits in an expression position and rejecting its type result. `sizeof(T)`
  * of an abstract parameter is neither a const nor a call, so it keeps the
- * E609 the layout model reports.  Returns 1 on a failure already reported. */
+ * E609 the layout model reports. Returns 1 on a failure already reported. */
 static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
     const HirTy *ht = e->tyarg;
     const CtVal *v = NULL;
@@ -556,7 +555,7 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
            names (a parameter `x` of `type_of(x)`) resolve in that body's
            block, not in the caller scope the expansion builds in -- the same
            definition-site rule every other build of body syntax follows
-           (ct_syntax_scope, Q152).  No rebinding of cx->scope is needed. */
+           (ct_syntax_scope, Q152). No rebinding of cx->scope is needed. */
         he = ct_hir_expr_unexpanded(cx->sema, ct_syntax_scope(cx), cx->seq, en);
         if (!he || he->kind == HX_ERR)
             return 0;
@@ -569,9 +568,9 @@ static int size_operand_value(CtCtx *cx, const HirExpr *e, const HirTy **out) {
 }
 
 /* The primitive type an expected HirTy names: `u8`...`i64`, `isize`, `usize`,
- * and an alias whose head is one of them.  A `bool`, `char`, float, aggregate
+ * and an alias whose head is one of them. A `bool`, `char`, float, aggregate
  * or absent expectation is not an integer type, so a literal keeps its default
- * reading.  The names are the ones the prelude declares as DK_PRIM
+ * reading. The names are the ones the prelude declares as DK_PRIM
  * (prelude_prim); this is the interpreter's only need for them outside HX_CAST
  * and the min_value/max_value fold below, which use the same table. */
 static bool prim_of_hirty(CtCtx *cx, const HirTy *t, int *bits, bool *sgn) {
@@ -580,15 +579,15 @@ static bool prim_of_hirty(CtCtx *cx, const HirTy *t, int *bits, bool *sgn) {
 
 /* Type equality for a compile-time `==` on two values of type `type`
  * (spec/language.md §4.8): the same type constructor -- for a primitive or a
- * declared type, the same name -- with equal arguments.  The interpreter has
+ * declared type, the same name -- with equal arguments. The interpreter has
  * the written form (resolved names, term arguments), which is the rule's
  * "two neutral types are equal only when their written forms are identical";
  * a term this cannot read (a computed array length, a hole, a type still
  * being elaborated) is *not comparable*, and §4.8 says that is E501, not a
- * mismatch (rules.md G.5.4).  Returns 1 equal, 0 different, -1 not
+ * mismatch (rules.md G.5.4). Returns 1 equal, 0 different, -1 not
  * comparable.
  *
- * CT-M3: HX_BINARY had no CV_TYPE case at all, so `t == i32` fell through to
+ * CT-typeck: HX_BINARY had no CV_TYPE case at all, so `t == i32` fell through to
  * ct_arith_bin and reported E601 "arithmetic on a non-integer". */
 static int len_same(const HirExpr *a, const HirExpr *b) {
     if (a == b)
@@ -652,12 +651,12 @@ int ct_eval_expr_want(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVa
     return eval_expr(cx, e, want, out);
 }
 
-/* `match` in compile-time code (ISS-661): evaluate the scrutinee once, then
+/* `match` in compile-time code: evaluate the scrutinee once, then
  * take the first arm whose pattern matches (ct_bind_pat binds the pattern's
  * binders; a failed attempt's bindings are released) and whose guard holds,
- * and evaluate that arm's body.  A block-bodied arm has no tail to read, so
+ * and evaluate that arm's body. A block-bodied arm has no tail to read, so
  * its value is the body's return if it returned, else void -- which is what a
- * statement match discards anyway.  No matching arm is E601. */
+ * statement match discards anyway. No matching arm is E601. */
 static int eval_match(CtCtx *cx, const HirExpr *e, const HirTy *want,
                       const CtVal **out) {
     const CtVal *scrut = NULL;
@@ -679,13 +678,13 @@ static int eval_match(CtCtx *cx, const HirExpr *e, const HirTy *want,
 
         /* Probe the pattern under a catch: ct_bind_pat traps on a plain
          * mismatch (it is the `let` binder, where a mismatch IS an error),
-         * but a match must fall through to the next arm.  The catch turns
+         * but a match must fall through to the next arm. The catch turns
          * that trap into data -- no diagnostic is recorded -- but ct_catch_end
          * also rolls the binding stack back to the catch mark, which would
          * undo a SUCCESSFUL probe's pattern bindings (a guard or body that
-         * reads the bound name then has no value).  So: on success, re-bind
+         * reads the bound name then has no value). So: on success, re-bind
          * the pattern for real; on failure, the rollback has already left
-         * nothing behind and the next arm is tried.  A diagnostic the catch
+         * nothing behind and the next arm is tried. A diagnostic the catch
          * cannot absorb (fuel, depth) still aborts. */
         if (arm->pat) {
             int mrc;
@@ -809,17 +808,17 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
          * `const D: i64 = 2147483647 + 1` both literals are i64 and the sum is
          * 2147483648, where a hardcoded i32 gave -2147483648, and
          * `const B: u8 = 200 + 100` is read in u8, so the sum wraps to 44 the
-         * way the checker's own arithmetic does.  Neither the value nor a
+         * way the checker's own arithmetic does. Neither the value nor a
          * range complaint is invented here: see the two comments below. */
         int bits = 32;
         bool sgn = true;
         uint64_t mag = e->lit.u.i.mag;
 
         if (!prim_of_hirty(cx, want, &bits, &sgn)) {
-            /* No expectation.  The smallest type that holds the magnitude:
+            /* No expectation. The smallest type that holds the magnitude:
              * i32 for an ordinary literal (so untyped compile-time code keeps
              * the reading it had), i64 when it does not fit i32, u64 above
-             * INT64_MAX.  A literal with no expectation that the checker would
+             * INT64_MAX. A literal with no expectation that the checker would
              * reject as out of range for i32 (`E313`) therefore still has its
              * written value here; the checker reports it where it matters. */
             if (mag > (uint64_t)INT32_MAX) {
@@ -828,11 +827,11 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             }
         }
         /* The value is the one written, read as the expected type: a literal
-         * that does not FIT that type is not wrapped here.  Truncating it would
-         * hide the checker's literal range rule -- `comptime fn v() -> u8 { return 300; }`
-         * used as `const C: u8 = v();` silently became 44 instead of the
+         * that does not FIT that type is not wrapped here. Truncating it would
+         * hide the checker's literal range rule -- `comptime fn v -> u8 { return 300; }`
+         * used as `const C: u8 = v;` silently became 44 instead of the
          * E313 the written program earns (the folded literal is materialised
-         * at the call and checked against the declared type).  Arithmetic reads
+         * at the call and checked against the declared type). Arithmetic reads
          * the value through the type's width, so an over-large literal still
          * takes part in the wrapping arithmetic of its type. */
         *out = ctv_int(cx, (int64_t)mag, bits, sgn);
@@ -872,7 +871,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         return 0;
     case HX_QUOTE: {
         /* A quote is a token value until the expansion driver parses it in
-           the category of the position (or of the declared result type).  It
+           the category of the position (or of the declared result type). It
            carries its token run so meta.children/text_of can walk it, and the
            body scope it was written in: that scope is the definition site the
            expansion's literal names resolve in (Q152). */
@@ -917,8 +916,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         }
         if (e->def && e->def->kind == DK_CONST)
             return eval_const_def(cx, e->def, out);
-        /* A function-local `const` (ISS-167): a registered DK_LOCAL folds
-         * exactly as the item-level case above.  ISS-213: when its
+        /* A function-local `const`: a registered DK_LOCAL folds
+         * exactly as the item-level case above.: when its
          * initialiser could not be folded, the culprit's own diagnostic has
          * been reported (E511 on `x`, or the cycle's E606); reporting one
          * here naming the local too would only be a cascade. */
@@ -981,7 +980,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
                 }
             }
         }
-        /* `Shape.Circle(3)`: a payload variant built as a value.  Its
+        /* `Shape.Circle(3)`: a payload variant built as a value. Its
          * arguments are payload values, not a callable's, so ct_call_args
          * does not apply (a variant is not a function). */
         if (cd && cd->kind == DK_VARIANT) {
@@ -1122,7 +1121,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         /* `&&` and `||` short-circuit: the right operand is not evaluated when
          * the left one already decides the result, so the guard
          * `n != 0 && 10 / n > 1` does not divide by zero when n is 0 (and a
-         * `falseA || sideEffect()` does not run the right side either).  The
+         * `falseA || sideEffect` does not run the right side either). The
          * value is the bool the deciding operand implies, which is what the
          * fully evaluated form would have produced. */
         if (e->op == BIN_LAND || e->op == BIN_LOR) {
@@ -1232,10 +1231,10 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             }
         }
         /* `t.1` on a tuple value: the HIR keeps a tuple field as HX_MEMBER
-         * with no name and the field number in .op (hir_build_expr's
-         * NK_TUPLE_FIELD).  Without this a compile-time tuple could be
+         * with no name and the field number in.op (hir_build_expr's
+         * NK_TUPLE_FIELD). Without this a compile-time tuple could be
          * indexed but not read by field, though both name the same
-         * element (ISS-144 item 3). */
+         * element (item 3). */
         if (a && a->k == CV_TUPLE && !e->name) {
             if (e->op >= a->as.arr.n) {
                 ct_trap(cx, 601, e->pos,
@@ -1291,13 +1290,13 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         return 0;
     }
     case HX_SLICEOP: {
-        /* `base[lo..hi]`: a sub-slice sharing the base's elements.  An
+        /* `base[lo..hi]`: a sub-slice sharing the base's elements. An
          * omitted low bound is 0 and an omitted high bound is the base
          * length (`..` starts at 0, `lo..` ends at the length, and `..=hi`
          * makes the upper bound exclusive with hi + 1 -- the same reading
-         * emit_index_expr.c's view gives).  The result is a CV_SLICE over
+         * emit_index_expr.c's view gives). The result is a CV_SLICE over
          * the base's element array, so the CT `for` walks it like any
-         * other slice (ISS-661). */
+         * other slice. */
         const CtVal *a = NULL, *lov = NULL, *hiv = NULL;
         CtVal *r;
         int64_t lo = 0, hi;
@@ -1376,10 +1375,10 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         }
         if (cx->returned) {
             /* A `return` written inside the block ends the CALL with that
-             * value (CT-H7).  Giving the block that value and clearing the
+             * value (CT-H7). Giving the block that value and clearing the
              * flag made the return a plain expression result: the rest of the
              * enclosing body kept running and its tail won, so
-             * `var x: i32 = { return 1; }; return 2;` yielded 2.  The flag
+             * `var x: i32 = { return 1; }; return 2;` yielded 2. The flag
              * stays set so every enclosing block stops too, and cx->ret is the
              * value the call returns; the block's own bindings are released as
              * usual (values live in the arena, not in the binding stack). */
@@ -1431,16 +1430,16 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             /* An item-level const initialiser keeps HX_SIZEOF in the HIR and
                the typer elaborates `tyarg` afterwards; giving it the reduced
                type keeps `sizeof(type_of(x))` from reporting E308 on the
-               call's own name.  A `comptime fn` body is interpreted more than once
+               call's own name. A `comptime fn` body is interpreted more than once
                (`s(i32)` and `s(u64)` share its nodes), so it must not be
                rewritten for one binding: nframes == 0 is the item-level
                constant being evaluated once, in place. */
             ((HirExpr *)(void *)e)->tyarg = (HirTy *)ty;
-        /* ISS-192: an item-level `const N: usize = sizeof(typeof(x));` is
-           evaluated here before the typer has resolved `typeof(x)`.  The
+        /* an item-level `const N: usize = sizeof(typeof(x));` is
+           evaluated here before the typer has resolved `typeof(x)`. The
            operand elaborates independently of the enclosing const, so resolve
            it now (cached on the node for the typer that follows) rather than
-           failing with E601.  A `comptime fn` body is evaluated more than once with
+           failing with E601. A `comptime fn` body is evaluated more than once with
            different bindings, so only nframes == 0 rewrites the node. */
         if (ty && ty->kind == HT_TYPEOF && !ty->ty && cx->nframes == 0) {
             Tc *tc = tc_for_sema(cx->sema);
@@ -1460,7 +1459,7 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         return eval_match(cx, e, want, out);
     case HX_ERR:
         /* The build already diagnosed this node -- an unresolved name, a
-           rejected operand -- and replaced it with HX_ERR.  Evaluating it
+           rejected operand -- and replaced it with HX_ERR. Evaluating it
            would add a second, internal diagnostic (formerly
            `E601: expression kind 0 is not supported...`) for syntax that has
            already been reported once; the compile is failing anyway. */

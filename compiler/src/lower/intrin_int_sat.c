@@ -1,4 +1,4 @@
-/* M6c2 i15: saturating integer intrinsic emitters. */
+/* lower i15: saturating integer intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

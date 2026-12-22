@@ -1,32 +1,32 @@
-/* cinclude_translate: the C header translator (cinclude.h, M2f f11).
+/* cinclude_translate: the C header translator (cinclude.h, sema f11).
 
-   One call runs the configured C preprocessor (cinc_pp.c, through M6's
+   One call runs the configured C preprocessor (cinc_pp.c, through the lowering stage's
    cc_run), parses the declarations (cdecl_*), maps them to foreign HirDefs
    (cmap_decls.c), translates the object-like macros by Q67 (cmacro.c), and
    returns what the resolver and the emitter need:
 
-     defs              the translated declarations and macro constants
-     skipped_prelude   the ones whose name is a prelude name (Q86): an
+     defs the translated declarations and macro constants
+     skipped_prelude the ones whose name is a prelude name (Q86): an
                        unqualified cinclude does not bring them into scope
-     untranslated      every name that could not be translated, with the
+     untranslated every name that could not be translated, with the
                        header it came from (Q67: naming a macro the translator
                        refused is an error naming the macro and its header)
-     macro_hash        SHA-256 of the predefined macro set under the cinclude
+     macro_hash SHA-256 of the predefined macro set under the cinclude
                        flags (Q158)
-     cc_id             the C compiler identity from M6's cc_probe, rendered by
-                       target_cc_canon (Requirement 33, decision R2-9)
+     cc_id the C compiler identity from the lowering stage's cc_probe, rendered by
+                       target_cc_canon (Requirement 33, decision)
 
-   The prelude-name skip list is the one hir_build_item.c's declare() applies
+   The prelude-name skip list is the one hir_build_item.c's declare applies
    to a hand-written foreign declaration: a name reserved for a future
    primitive (prelude_reserved), a prelude primitive (prelude_prim), or a name
-   the loaded prelude declares in its scope (C `free`).  Such a name is not an
-   error here: it is placed in skipped_prelude, and M2g decides what an
+   the loaded prelude declares in its scope (C `free`). Such a name is not an
+   error here: it is placed in skipped_prelude, and sema decides what an
    unqualified import makes visible.
 
    cinclude.c does not decide precedence against another declaration of the
    same name, report E209, or record the header in the unit; those belong to
-   the resolver (M2g g01).  cinclude_fill_rec is the one piece of the CincRec
-   that needs the filesystem search order, and it is offered here for g01. */
+   the resolver. cinclude_fill_rec is the one piece of the CincRec
+   that needs the filesystem search order, and it is offered here for. */
 
 #include "cinclude.h"
 
@@ -96,9 +96,9 @@ static void publish_untr(Sema *s, const CIncUntrSet *set, CincResult *out) {
 /* ------------------------------------------------------ prelude-name skip */
 
 /* The names an unqualified import may not bring into scope: the check
-   hir_build_item.c's declare() makes for a hand-written foreign declaration
-   (E209), plus the names the loaded prelude scope declares.  Exported for
-   the resolver (M2g g01), which applies the same partition to the rows of
+   hir_build_item.c's declare makes for a hand-written foreign declaration
+   (E209), plus the names the loaded prelude scope declares. Exported for
+   the resolver, which applies the same partition to the rows of
    the compiler-provided C99 table. */
 bool cinclude_prelude_name(Sema *s, Sym name) {
     ReservedClass r;
@@ -207,7 +207,7 @@ int cinclude_translate_full(Sema *s, const char *real, const char *name, bool qu
         memset(&local_untr, 0, sizeof local_untr);
         us = &local_untr;
     }
-    /* The prelude-name skip list needs the prelude scope.  prelude_load is
+    /* The prelude-name skip list needs the prelude scope. prelude_load is
        idempotent (a second call finds the loaded modules and re-declares
        nothing new), so call it unconditionally: the driver has already done
        so, but a tool or a unit test may have touched a prelude primitive
@@ -308,9 +308,9 @@ int cinclude_translate(Sema *s, const char *real, const char *name, bool quoted,
     }
 }
 
-/* The macro-set hash of a header the C99 table answers (M2g g01, Q158): no
+/* The macro-set hash of a header the C99 table answers (sema, Q158): no
    translation runs, but the interface still records the predefined-macro
-   state the include depends on.  A preprocessor that cannot run leaves the
+   state the include depends on. A preprocessor that cannot run leaves the
    hash empty and raises no diagnostic — the table path does not need a C
    compiler. */
 int cinclude_macro_hash(Sema *s, const SemaOpts *o, char out[65], const char **cc_id) {

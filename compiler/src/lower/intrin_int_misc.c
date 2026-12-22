@@ -1,4 +1,4 @@
-/* M6c2 i18: misc integer intrinsic emitters. */
+/* lower i18: misc integer intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

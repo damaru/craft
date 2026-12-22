@@ -1,23 +1,23 @@
 #ifndef SC_SEMA_GEN_HIR_H
 #define SC_SEMA_GEN_HIR_H
 
-/* M4b B01: the bridge between M4's requirement core and the merged M2/M3 HIR.
+/* the bridge between the generics stage's requirement core and the merged sema/typeck HIR.
 
    tyops.h names a declaration `Decl` and a unit `Unit`, both `const void *`,
-   so that the M4a library (reqs_reg.c, sattab.c, orphan.c, coherence.c,
+   so that the generics library (reqs_reg.c, sattab.c, orphan.c, coherence.c,
    dispatch.c, env.c, req_builtin.c, sat_host.c) never touches HIR and the
-   unit tests can fake it with tests/unit/gfix.h.  In the compiler the two
-   handles are M2's `HirDef *` (the `HirItem` alias) and `HirUnit *` -- the
-   same values `Type.decl` and M3's `SatHost` carry.  This header is the one
-   place that names that mapping, and the one place M4 reads M2's HIR
+   unit tests can fake it with tests/unit/gfix.h. In the compiler the two
+   handles are the resolver's `HirDef *` (the `HirItem` alias) and `HirUnit *` -- the
+   same values `Type.decl` and the type checker's `SatHost` carry. This header is the one
+   place that names that mapping, and the one place generics reads the resolver's HIR
    payloads directly: `HirGenerics`, `HirConstraint`, `as.req`, `as.sat`,
-   `as.law`.  Everything here is `static inline`; nothing links against it.
+   `as.law`. Everything here is `static inline`; nothing links against it.
 
-   What the merged M2g HIR gives (src/sema/hir.h):
+   What the merged sema HIR gives (src/sema/hir.h):
      - `HirGenerics { params (DK_TPARAM/DK_CPARAM/DK_LPARAM), where, nwhere }` on
        aggregate, function (incl. method, foreign fn), requirement, satisfaction
-       and law items.  A method's `as.fn.gen` is built from its type head's
-       generics (hir_build_fn.c: build_generics(n->a->a)), which is what M4's
+       and law items. A method's `as.fn.gen` is built from its type head's
+       generics (hir_build_fn.c: build_generics(n->a->a)), which is what the generics stage's
        `Generics.nhead` counts; the method's OWN `T: type` parameters arrive as
        DK_TPARAM entries in `as.fn.params`, not in `as.fn.gen.params`;
      - `struct HirConstraint { req, args (HirTys), pos }`: `T: R` is already
@@ -25,16 +25,16 @@
      - `as.req { gen, prereqs, ops, laws }`, `as.sat { gen, req, args, ops, laws }`,
        `as.law { gen, prop, mode }`.
 
-   One M2 asymmetry M4b's collect pass must know about: for a unit read from
-   source, M2 fills `as.sat.gen`, `as.sat.req`, `as.sat.args` and
+   One sema asymmetry the generics stage's collect pass must know about: for a unit read from
+   source, sema fills `as.sat.gen`, `as.sat.req`, `as.sat.args` and
    `as.law.prop` / `as.law.mode` (hir_build_item.c); `as.req.gen/ops/laws`,
-   `as.sat.ops/laws` and `as.law.gen` are filled by the .sci reader
+   `as.sat.ops/laws` and `as.law.gen` are filled by the.sci reader
    (exports.c: fill_req/fill_law) when a declaration is imported, and stay
    empty for the unit being compiled.
    `genh_has_ast` says which case a declaration is: a source declaration has
-   `HirDef.ast` (M1's `Node`: NK_REQUIREMENT, NK_SATISFY, NK_LAW, NK_CONST,
+   `HirDef.ast` (the parser's `Node`: NK_REQUIREMENT, NK_SATISFY, NK_LAW, NK_CONST,
    NK_SAT_LAW, NK_SAT_CONTRACT) and collect_* reads that; an imported one has
-   no AST and carries the payloads instead.  A DK_REQ_OP has no payload of its
+   no AST and carries the payloads instead. A DK_REQ_OP has no payload of its
    own in hir.h (only a name and its parent requirement); its signature is the
    NK_FN node in the requirement's AST, or absent when imported. */
 
@@ -58,7 +58,7 @@ static inline Decl genh_decl(const HirDef *d) { return d; }
 static inline Unit genh_unit_handle(const HirUnit *u) { return u; }
 static inline Unit genh_decl_unit(const HirDef *d) { return d ? (Unit)d->unit : NULL; }
 
-/* The DefClass of a declaration.  DK_REQ_OP is DC_OTHER: hir.h gives it no
+/* The DefClass of a declaration. DK_REQ_OP is DC_OTHER: hir.h gives it no
    `as.fn` payload, so nothing may read one. */
 static inline DefClass genh_def_class(const HirDef *d) {
     if (!d) return DC_OTHER;
@@ -73,7 +73,7 @@ static inline DefClass genh_def_class(const HirDef *d) {
 }
 
 /* True for a declaration of the unit being compiled (it has an AST); false for
-   a declaration built from a .sci record, whose payloads are filled instead. */
+   a declaration built from a.sci record, whose payloads are filled instead. */
 static inline bool genh_has_ast(const HirDef *d) { return d && d->ast != NULL; }
 
 /* ---- generics and constraints ---- */
@@ -106,7 +106,7 @@ static inline bool genh_is_generic(const HirDef *d) {
     return hir_def_is_generic(d);
 }
 
-/* The `where` constraints of a declaration and how many.  `n` may be NULL.
+/* The `where` constraints of a declaration and how many. `n` may be NULL.
    Each is already a requirement applied to its arguments: `R(args...)`. */
 static inline const struct HirConstraint *genh_where(const HirDef *d, uint32_t *n) {
     const HirGenerics *g = genh_gen(d);
@@ -154,7 +154,7 @@ static inline const HirDefs *genh_sat_laws(const HirDef *d) {
     return genh_is_sat(d) ? &d->as.sat.laws : NULL;
 }
 
-/* A law item: the proposition as AST (M7 checks it), and its `by MODE` word as
+/* A law item: the proposition as AST (proof checks it), and its `by MODE` word as
    a Sym ("proof", "test", "assume", "check"; 0 when undischarged). */
 static inline const Node *genh_law_prop(const HirDef *d) {
     return genh_is_law(d) ? d->as.law.prop : NULL;
@@ -163,7 +163,7 @@ static inline Sym genh_law_mode(const HirDef *d) {
     return genh_is_law(d) ? d->as.law.mode : 0;
 }
 
-/* The merged parser's mode words to M4's LawMode.  An absent or unknown word
+/* The merged parser's mode words to the generics stage's LawMode. An absent or unknown word
    is LM_TEST: an undischarged law line is checked by testing (generics.md §4). */
 static inline LawMode genh_law_mode_of(const Interner *in, Sym mode) {
     const char *w = mode && in ? intern_str(in, mode, NULL) : NULL;
@@ -175,12 +175,12 @@ static inline LawMode genh_law_mode_of(const Interner *in, Sym mode) {
     return LM_TEST;
 }
 
-/* ---- the prelude and the unit graph (reconciled with M2g) ---- */
+/* ---- the prelude and the unit graph (reconciled with sema) ---- */
 
 /* The declaration of prelude requirement `k` in the prelude scope -- the table
-   M2's wk_get(Sema*, WkId) reads.  Unlike wk_get this never creates a DK_NONE
+   the resolver's wk_get(Sema*, WkId) reads. Unlike wk_get this never creates a DK_NONE
    stub: NULL means the prelude does not declare it, which is what
-   req_bind_known's GenHost.wk contract asks for.  It covers all 27 PreludeReq
+   req_bind_known's GenHost.wk contract asks for. It covers all 27 PreludeReq
    names, including the nine that have no WkId (Add Sub Mul Div Rem IndexRef
    IndexSet AsSliceMut AsStr). */
 static inline HirDef *genh_prelude_decl(Sema *s, PreludeReq k) {
@@ -196,9 +196,9 @@ static inline HirDef *genh_prelude_decl(Sema *s, PreludeReq k) {
     return d && d->kind != DK_NONE ? d : NULL;
 }
 
-/* Transitive imports.  M2's modules.h:unit_imports(from, to) is the direct
+/* Transitive imports. the resolver's modules.h:unit_imports(from, to) is the direct
    edge only; H.3 and the per-unit coherence argument ask for the closure, so
-   M4 walks the import graph here.  `depth` bounds a malformed cyclic graph. */
+   generics walks the import graph here. `depth` bounds a malformed cyclic graph. */
 static inline bool genh_unit_imports_walk(const HirUnit *from, const HirUnit *to, int depth) {
     uint32_t i;
 
@@ -221,14 +221,14 @@ static inline bool genh_unit_imports(const HirUnit *from, const HirUnit *to) {
 
 /* ---- the stage entry of a session (gen_stage.c) ---- */
 
-/* The `generics` SemaPlugin (gen_stage.c).  Installed by cmd_check.c after
+/* The `generics` SemaPlugin (gen_stage.c). Installed by cmd_check.c after
    typeck_plugin; its install creates the session's GenCtx and registers the
    TcGenHooks, the SatHost and the ParamOracle. */
 extern const SemaPlugin generics_plugin;
 
 /* Check one already-typed unit through the generics stage: gen_check_unit,
-   then -- when asked -- the reqs and insts dumps to stdout.  Returns the
-   error count (0 continues).  cmd_check.c calls this right after
+   then -- when asked -- the reqs and insts dumps to stdout. Returns the
+   error count (0 continues). cmd_check.c calls this right after
    sema_check_unit. */
 int stage_generics_unit(Sema *s, HirUnit *u, bool dump_reqs, bool dump_insts);
 

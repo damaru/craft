@@ -5,13 +5,13 @@
 #include "hash.h"
 #include "map.h"
 
-/* M4a A13: the requirement registry, the prelude binding and gen_new.
+/* generics A13: the requirement registry, the prelude binding and gen_new.
 
-   The prelude names have exactly one source: M2's `wk_get`, reached through
-   `GenHost.wk`.  req_bind_known asks that callback for every PreludeReq and
+   The prelude names have exactly one source: the resolver's `wk_get`, reached through
+   `GenHost.wk`. req_bind_known asks that callback for every PreludeReq and
    binds the record whose declaration the callback returns; nothing here holds
    a second name table, and `req_known_name` exists only to spell a PreludeReq
-   in a diagnostic.  A requirement that no `wk` entry names stays unbound and
+   in a diagnostic. A requirement that no `wk` entry names stays unbound and
    gets no flags, so a prelude requirement is recognised because the prelude
    declared it, not because its spelling matched. */
 
@@ -45,9 +45,9 @@ static uint32_t flags_for(PreludeReq k) {
     case PR_DEREF_MUT:
         /* H.2/Q155: satisfiable only in the type's own unit, with the declared
            type itself as the first argument (user smart pointers included),
-           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere.  That the
+           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere. That the
            second parameter is `out` (determining) is the prelude's own
-           declaration now (ISS-681), not a flag set here. */
+           declaration now, not a flag set here. */
         return RQ_UNIT_ONLY;
     case PR_COPY:
     case PR_ZEROABLE:
@@ -154,8 +154,8 @@ ReqId req_known(const GenCtx *g, PreludeReq k) {
     return g->reqs->known[k];
 }
 
-/* Bind one registered requirement to the PreludeReq whose declaration M2's
-   wk_get returns.  A record already bound keeps its first binding. */
+/* Bind one registered requirement to the PreludeReq whose declaration the resolver's
+   wk_get returns. A record already bound keeps its first binding. */
 bool req_bind_known(GenCtx *g, ReqId id) {
     const Req *r = req_get(g, id);
     bool bound = false;
@@ -181,7 +181,7 @@ bool req_bind_known(GenCtx *g, ReqId id) {
     return bound;
 }
 
-/* ISS-681: the `out` shape of a requirement.  Inputs come first and `out`
+/* the `out` shape of a requirement. Inputs come first and `out`
    parameters last; a requirement with no `out` parameter is not determining. */
 uint32_t req_nout(const Req *r) {
     uint32_t i, n, nout = 0;
@@ -264,7 +264,7 @@ static bool acc_has(const PredAcc *a, const Pred *p) {
 }
 
 /* Substitutes `args` into `r`'s prerequisites and adds each, with its own
-   closure.  Depth-limited as well as deduplicated: the declaration rule
+   closure. Depth-limited as well as deduplicated: the declaration rule
    forbids a prerequisite cycle (Q94), so the limit only guards against a
    malformed table. */
 static void closure_walk(GenCtx *g, PredAcc *acc, ReqId r, const Type *const *args,
@@ -322,7 +322,7 @@ static bool hooks_send_sync_permissive(void *ud, const Type *t, uint32_t prelude
     (void)ud;
     (void)t;
     (void)prelude_req;
-    return true;                        /* M5 installs the structural table */
+    return true;                        /* borrowck installs the structural table */
 }
 
 void gen_free(GenCtx *g) {

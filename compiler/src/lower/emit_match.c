@@ -7,21 +7,21 @@
 #include "lower/enum_c.h"
 #include "sema/adt_host.h"
 
-/* n13: `match` over integers, bools, chars and enums.  Lowering is a block
+/* `match` over integers, bools, chars and enums. Lowering is a block
    with one scrutinee temporary and a goto-label chain per arm:
 
        T sc_mN = <scrutinee>;
        if (!(<pattern>)) goto l_mN_0;
        <bindings>
-       if (!(<guard>))   goto l_mN_0;      // falls through to the next arm
+       if (!(<guard>)) goto l_mN_0; // falls through to the next arm
        <body>; goto l_mN_merge;
-       l_mN_0: ;
+       l_mN_0:;
        ...
-       l_mN_merge: ;
+       l_mN_merge:;
 
-   The default/wildcard arm is the last resort and is never tested.  In value
+   The default/wildcard arm is the last resort and is never tested. In value
    position each body goes through emit_block_value into target, and a missing
-   final arm becomes sc_trap(... UNREACHABLE ...) because the checker proved
+   final arm becomes sc_trap(... UNREACHABLE...) because the checker proved
    exhaustiveness. */
 
 static void ind(EmitCx *cx) {
@@ -63,7 +63,7 @@ static bool enum_has_payload(const TyHost *h, const Type *ty, uint32_t nv) {
 }
 
 /* A payloadless enum is a C enum: its variants are members spelled
-   <type>_<variant>.  A payload enum is a struct with a `tag` field and a
+   <type>_<variant>. A payload enum is a struct with a `tag` field and a
    `payload` union whose members carry the variant names. */
 static bool emit_variant_test(EmitCx *cx, const HirPat *p, const char *tmp,
                               const Type *sty) {
@@ -106,7 +106,7 @@ static bool emit_variant_test(EmitCx *cx, const HirPat *p, const char *tmp,
 
         if (!tn)
             return false;
-        /* Q200 / ISS-207: a `: T` plain enum is a typedef of T' and carries
+        /* Q200: a `: T` plain enum is a typedef of T' and carries
            no C enum members, so the variant test compares against the
            literal value cast to T'. */
         if (under != NULL) {
@@ -134,7 +134,7 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
             return false;
         /* LE-H10: `str` is a two-word struct, so `((a) == (b))` is a C struct
            comparison — not pointer equality and not even valid C99 — while the
-           language compares the bytes.  The runtime helper does that. */
+           language compares the bytes. The runtime helper does that. */
         if (lv_ty_kind(sty) == TY_STR) {
             cw_include(cx->w, "craft_str.h", false);
             cw_printf(cx->w, CW_FUNCS, "sc_str_eq((%s), (", tmp);
@@ -161,7 +161,7 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
         return emit_variant_test(cx, p, tmp, sty);
     case HP_OR: {
         /* An or-pattern is a disjunction of tests over the same scrutinee
-           temporary, so a C `||` chain is the whole of it.  pat_supported
+           temporary, so a C `||` chain is the whole of it. pat_supported
            admits only alternatives that bind nothing (see pat_binds): the
            chain says *that* an alternative matched, not which one, so a
            binder could only be filled from the wrong alternative. */
@@ -187,7 +187,7 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
     }
 }
 
-/* Bind one declaration.  member is NULL for the whole scrutinee and the
+/* Bind one declaration. member is NULL for the whole scrutinee and the
    variant payload member name for an enum binding. */
 static bool emit_bind(EmitCx *cx, const HirPat *p, const char *tmp,
                       const char *member) {
@@ -238,7 +238,7 @@ static bool emit_pat_binds(EmitCx *cx, const HirPat *p, const char *tmp) {
             return false;
         vn = lv_def_text(cx->tc->tctx, vdef);
         /* A one-field payload member is the value itself; a multi-field
-           payload is a tuple struct, so each binder names .f<i>. */
+           payload is a tuple struct, so each binder names.f<i>. */
         for (uint32_t i = 0; i < lv_pat_n(p); i++) {
             const HirPat *kid = lv_pat_kid(p, i);
             const char *member = vn;
@@ -258,11 +258,11 @@ static bool emit_pat_binds(EmitCx *cx, const HirPat *p, const char *tmp) {
     }
 }
 
-/* Does any alternative of this pattern bind a name?  An or-pattern whose
+/* Does any alternative of this pattern bind a name? An or-pattern whose
    alternatives bind cannot be lowered as a `||` chain: the checker unifies
    the binders across alternatives (sema/pat_or.c), but the chain only yields
    a boolean, so there is no way to tell which alternative's payload the
-   binder should name.  Such an arm stays on the E600-slice path instead of
+   binder should name. Such an arm stays on the E600-slice path instead of
    silently binding the first alternative's slot. */
 static bool pat_binds(const HirPat *p) {
     if (!p)
@@ -297,7 +297,7 @@ static bool pat_supported(const HirPat *p) {
     case HP_OR:
         /* Two or more alternatives, each one a supported test that binds
            nothing: `1 | 2`, `1..=5 | 10..=20`, and a payloadless variant
-           set all lower to a `||` chain (emit_pat_test).  A wildcard or a
+           set all lower to a `||` chain (emit_pat_test). A wildcard or a
            binding alternative is left to the checker (it is irrefutable or
            duplicates an arm) and is not claimed here. */
         if (lv_pat_n(p) < 2)
@@ -357,7 +357,7 @@ static bool arm_body(EmitCx *cx, const HirExpr *b, const char *target) {
 }
 
 /* The HirPatKind spelling, so a diagnostic names the construct instead of a
-   bare number.  An unlisted kind still gets the number. */
+   bare number. An unlisted kind still gets the number. */
 static const char *pat_kind_name(uint32_t k) {
     switch (k) {
     case HP_WILD: return "wildcard";
@@ -383,7 +383,7 @@ static void match_unsupported(EmitCx *cx, const HirExpr *e, int kind,
     cw_printf(cx->w, CW_FUNCS, ";\n");
 }
 
-/* An arm pattern the emitter does not claim.  The reason is written into
+/* An arm pattern the emitter does not claim. The reason is written into
    the C as an E600-slice comment and into cx->err: on a failure the driver
    deletes the partial C, so a message pointing only at that file would point
    at nothing, and passing the pattern kind to emit_unsupported (which
@@ -442,10 +442,10 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
         }
         if (is_default(arms[i].pat))
             have_default = true;
-        /* ISS-196: the scrutinee temporary is read only by a pattern test
+        /* the scrutinee temporary is read only by a pattern test
            (every non-default pattern) or by a binding arm's declaration
-           (`emit_bind` copies the temporary into the binder).  A match whose
-           arms are all plain wildcards -- the common `match x { _ => ... }`
+           (`emit_bind` copies the temporary into the binder). A match whose
+           arms are all plain wildcards -- the common `match x { _ =>... }`
            -- never names it, and gcc/clang -Werror=unused-variable rejected
            the emitted C. */
         if (!is_default(arms[i].pat) ||
@@ -474,7 +474,7 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
     } else {
         /* Nobody reads the temporary, but the scrutinee's own effects must
            still happen: `(void)(...)` evaluates it and silences
-           -Wunused-value.  A `_` arm beside others still reads the temporary
+           -Wunused-value. A `_` arm beside others still reads the temporary
            through the tested arm, and a `_` arm with a guard keeps working
            because the guard is emitted below. */
         ind(cx);
@@ -486,7 +486,7 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
     for (i = 0; i < n; i++) {
         const HirArm *a = &arms[i];
         const char *next = s_fmt(cx->w, "l_m%u_%u", id, i);
-        /* Only a failed test or guard jumps to the next-arm label.  A
+        /* Only a failed test or guard jumps to the next-arm label. A
            trailing `_` arm has neither, and an emitted label nothing jumps
            to is an unused label: -Wall says so and a -Werror C compile (the
            runner's compile mode) then fails a correct program. */

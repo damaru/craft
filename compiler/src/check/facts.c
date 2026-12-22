@@ -1,20 +1,20 @@
-/* M5 body facts for M7 (spec/borrow-checker.md §10.12 phase 6,
+/* borrowck body facts for proof (spec/borrow-checker.md §10.12 phase 6,
  * spec/rules.md §C.3a, compiler/docs/sir.md "--dump-facts").
  *
  * `facts_build` scans the final, numbered SIR of one body and records the
  * events the ordinary-code `requires` judgment reads:
  *
- *   FEV_MUT_LOAN     every `Mut` loan creation, with the root of its place.
+ *   FEV_MUT_LOAN every `Mut` loan creation, with the root of its place.
  *                    A two-phase loan counts as created at its activation
  *                    point (the `TM_CALL` terminator listing it in
  *                    `activate[]`), so the call's own `requires` is judged
- *                    before the loan invalidates facts.  Loans formed for
+ *                    before the loan invalidates facts. Loans formed for
  *                    closure captures and `IN_TASK_START` captures are
  *                    ordinary `RV_REF` statements and are included.
- *   FEV_RAW_EXPOSE   a borrow-to-raw conversion (`RV_CAST SCK_BORROW_TO_RAW`
+ *   FEV_RAW_EXPOSE a borrow-to-raw conversion (`RV_CAST SCK_BORROW_TO_RAW`
  *                    and the `raw_ptr` intrinsic), with the root of the
  *                    borrowed place.
- *   FEV_ASSIGN       every assignment, with the root of its destination: an
+ *   FEV_ASSIGN every assignment, with the root of its destination: an
  *                    `ST_ASSIGN` or the destination place of a `TM_CALL`.
  *   FEV_UNSAFE_ENTER / FEV_UNSAFE_EXIT
  *                    the `ST_UNSAFE_BEGIN` / `ST_UNSAFE_END` markers.
@@ -27,7 +27,7 @@
  * (`facts_state_attach`): the ownership dataflow's block-entry `OwnState`
  * table (`OwnInfo`), the loan-flow block-entry in-scope bitsets (`LoanFlow`)
  * and, when present, the solved region table for the per-point loan-region
- * filter.  `facts_state`, `facts_loan_live` and `facts_loop_invalidated`
+ * filter. `facts_state`, `facts_loan_live` and `facts_loop_invalidated`
  * (in `facts_state.c`) replay from the block entry to the queried point and
  * return the loop-header invalidation roots; no per-point table is stored.
  *

@@ -8,11 +8,11 @@
 #include "inject.h"
 #include "stage_parse.h"
 
-/* M4's `generics` stage (B03, gen_stage.c) and M5's `borrowck` stage
-   (a40, check_fn.c).  This table drives M1's parse-only modes; the check
-   pipeline is cmd_check.c, which installs M3's typeck_plugin, M4's
-   generics_plugin and M5's borrowck_plugin and calls stage_generics_unit
-   right after sema_check_unit.  The rows keep the stage order the M4/M5
+/* the generics stage's `generics` stage (gen_stage.c) and the borrow checker's `borrowck` stage
+   (check_fn.c). This table drives the parser's parse-only modes; the check
+   pipeline is cmd_check.c, which installs the type checker's typeck_plugin, the generics stage's
+   generics_plugin and the borrow checker's borrowck_plugin and calls stage_generics_unit
+   right after sema_check_unit. The rows keep the stage order the generics/borrowck
    plans name (generics after typeck, borrowck after generics) in the one
    table docs/architecture.md points to. */
 int stage_generics_pipeline(Session *s, FileId root);

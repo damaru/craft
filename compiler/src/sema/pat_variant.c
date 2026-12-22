@@ -5,12 +5,12 @@
 
 #include "base/codes.h"
 
-/* M3c C03: variant patterns (language.md §4.3b, §4.3c).
+/* typeck C03: variant patterns (language.md §4.3b, §4.3c).
    pat_check has already peeled the scrutinee's binding mode (Q124), so
    cx->scrut is the enum type and cx->mode is the mode binders take.
    An HP_VARIANT with no fields is a unit variant; HP_BIND is a plain binder
-   and never reaches this checker.  A payload erased as `void` takes no value,
-   so `Ok()` and `Ok(_)` both match a `void` payload, and a binding there is
+   and never reaches this checker. A payload erased as `void` takes no value,
+   so `Ok` and `Ok(_)` both match a `void` payload, and a binding there is
    the same E319 as giving a value to a `void` payload at construction. */
 
 static bool has_err(const Type *t) {

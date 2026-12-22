@@ -14,13 +14,13 @@
 #include "syntax/tok.h"
 #include "token_int.h"
 
-/* spec/lib/meta.md §5.1 and §5.2.  `T: type` arguments arrive as CV_TYPE
+/* spec/lib/meta.md §5.1 and §5.2. `T: type` arguments arrive as CV_TYPE
  * (expand_call binds a DK_TPARAM to the syntax of the argument, and
  * interp_expr turns a type name in expression position into the same shape).
  * The value kinds are documented in meta_types.h; this file only builds
  * them. */
 
-/* TypeKind variant order (§3).  MK_ avoids the lexer's TK_* names. */
+/* TypeKind variant order (§3). MK_ avoids the lexer's TK_* names. */
 enum {
     MK_BOOL, MK_INT, MK_FLOAT, MK_CHAR, MK_STR, MK_ARRAY, MK_SLICE, MK_TUPLE,
     MK_PTR, MK_OWN, MK_GC, MK_REF, MK_MUT, MK_FN, MK_DYNREF, MK_DYNMUT,
@@ -57,7 +57,7 @@ static const HirDef *bare_generic(const HirTy *ht) {
 }
 
 /* The std/meta declaration of NAME, for the result structure's `def` (member
- * access) and for TypeKind/ParamKind values.  NULL when the front end could
+ * access) and for TypeKind/ParamKind values. NULL when the front end could
  * not declare it (see the header comment of std/meta.craft). */
 static bool is_meta_unit(const char *rel) {
     const char *p;
@@ -104,9 +104,9 @@ static const char *sym_text(Sema *s, Sym sym) {
 }
 
 /* spec/lib/meta.md §5.2: a structure query sees the unit as it stands when it
- * runs.  For a query written directly in a body that is the query's own call
+ * runs. For a query written directly in a body that is the query's own call
  * site; inside a `comptime fn` it is the outermost run-time call that ran the macro,
- * so a macro defined above a type may still reflect on that type.  A type
+ * so a macro defined above a type may still reflect on that type. A type
  * declared below that point resolves now (the whole unit is indexed before
  * bodies are checked) but is "not yet declared" there, so the query is E607. */
 static bool declared_later(CtCtx *cx, const CtCall *call, const HirDef *d) {
@@ -198,7 +198,7 @@ static int need_type(CtCtx *cx, const CtCall *call, size_t idx, const char *who,
     return 0;
 }
 
-/* Elaborate the syntax of the argument in the unit that made the call.  An
+/* Elaborate the syntax of the argument in the unit that made the call. An
  * abstract parameter is left as TY_PARAM: kind_of is total, the structure
  * queries below decide what to do with it. */
 static int elaborate(CtCtx *cx, const CtVal *v, Tc **tcp, const Type **typ) {
@@ -348,9 +348,9 @@ static int bi_kind_of(CtCtx *cx, const CtCall *call, CtVal *out) {
 
 /* ---- type_name ---- */
 
-/* ISS-670 item 3: a string view's lifetime is not part of its identity for a
+/* item 3: a string view's lifetime is not part of its identity for a
  * dispatching macro, so `str(static)`, `str(_)` and `str(a)` all print as
- * `str`.  Only a `str(` whose single argument is a lifetime name (an
+ * `str`. Only a `str(` whose single argument is a lifetime name (an
  * identifier or `_`) is rewritten; `str` inside other constructors is
  * rewritten the same way (`ref(_, str)`), a name merely ending in `str`
  * (`mystr(a)`) is left alone. */
@@ -755,9 +755,9 @@ static int bi_uses_param(CtCtx *cx, const CtCall *call, CtVal *out) {
 }
 
 /* offset_of(T, field): the byte offset of a declared field in the struct's
- * layout under the target model (spec/lib/meta.md §5.1).  `hir_offset_of`
+ * layout under the target model (spec/lib/meta.md §5.1). `hir_offset_of`
  * (ct/hir_layout.c) is the one implementation and records the Q146 layout
- * check on the unit that asked.  The field argument is an `ident`
+ * check on the unit that asked. The field argument is an `ident`
  * refinement, so it arrives as the argument's syntax token. */
 static int field_name_of(const CtVal *v, Sym *out) {
     uint32_t n;

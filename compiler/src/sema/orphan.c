@@ -1,9 +1,9 @@
 #include "sema/reqs.h"
 
-/* M4a A11: where a satisfaction may be written (rules.md H.3, Q95, Q138).
+/* generics A11: where a satisfaction may be written (rules.md H.3, Q95, Q138).
 
    Place 1 is the unit that declares the requirement, place 2 the unit that
-   declares the head type of the first argument.  The head is found by peeling
+   declares the head type of the first argument. The head is found by peeling
    the transparent wrappers of Q138 from the outside, one at a time, and taking
    the first declared `struct` or `enum` reached (rules.md H.3): reaching a
    builtin (`ptr`, a tuple, a function or closure, `dyn_*`), `str`, a primitive
@@ -11,14 +11,14 @@
 
    Note on unions: rules.md H.3 and Q138 both say "the first declared `struct`
    or `enum` constructor", so a `union` is not a head here, although
-   Requirement 6 of the M4 plan lists unions.  The spec wins (report).
+   Requirement 6 of the generics plan lists unions. The spec wins (report).
 
    `Drop`, `Deref`, `DerefMut`, `Send` and `Sync` (`RQ_UNIT_ONLY`) do not move
    with the head: they are written only in the unit that declares the type,
    and the first argument must be the declared type itself, never a wrapper,
    so `satisfy Drop(ref(a, Vec(T)))` is BAD everywhere.
 
-   All `prelude/` units count as one unit (decision R3-3). */
+   All `prelude/` units count as one unit (decision). */
 
 static bool host_flags(const GenCtx *g, Decl d, uint32_t *out) {
     const TyHost *h = tyctx_host(g->tc);

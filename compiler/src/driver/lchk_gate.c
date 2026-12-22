@@ -1,5 +1,5 @@
 /* Program check 5 (spec/modules-and-tooling.md section 5, spec/rules.md §G.4.5):
-   program-wide proof gate check over @laws .sci sections.  Enforces the
+   program-wide proof gate check over @laws.sci sections. Enforces the
    strictest required gate level across all linked units (`assumed` < `tested`
    < `proved` < `proved-strict`), reporting E406 on any law below the gate. */
 

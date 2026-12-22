@@ -1,20 +1,20 @@
 /* Unsafe-operation classes (spec/language.md §12.3, §12.4; Q202/Q204,
- * Requirement 33; compiler/docs/sir.md "Unsafe boundary"; M5d d01).
+ * Requirement 33; compiler/docs/sir.md "Unsafe boundary"; borrowck).
  *
  * Format:
  *
  *   UNSAFE_OP(enum_id, code, title, detail)
  *
- * enum_id : UO_* enumerator the includer declares before including this file
- * code    : the diagnostic code token from base/codes.h (E_400 or E_401)
- * title   : short operation-class name (for notes/tests)
- * detail  : the clause used in the diagnostic (`<detail> requires `unsafe``)
+ * enum_id: UO_* enumerator the includer declares before including this file
+ * code: the diagnostic code token from base/codes.h (E_400 or E_401)
+ * title: short operation-class name (for notes/tests)
+ * detail: the clause used in the diagnostic (`<detail> requires `unsafe``)
  *
  * Every operation class of §12.3 is present, plus the two Requirement 33
  * additions (`vec_unchecked`, `call_target_features`), the ordered
  * raw-pointer comparison and the untagged-union field read (the latter two
  * are unsafe operations in language.md §7.3 / generics.md §3 and are
- * checked here on SIR).  Rows are in a stable order.
+ * checked here on SIR). Rows are in a stable order.
  *
  * No include guard: this file is included more than once with different
  * definitions of UNSAFE_OP (the X-macro convention of sir/intrin.def). */

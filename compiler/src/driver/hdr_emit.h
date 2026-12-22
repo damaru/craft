@@ -6,7 +6,7 @@
 #include "base.h"
 
 /* Deterministic C99/C++ FFI header generator for `craft build --emit-lib`
- * (spec/language.md §14.4, M8 Req 32). */
+ * (spec/language.md §14.4, link Req 32). */
 
 typedef struct HdrFnProto {
     const char *ret_c;

@@ -78,7 +78,7 @@ typedef struct ProofResult {
     uint32_t nfns;
     DCert *dcerts;
     uint32_t ndcerts;
-    uint32_t *discharged; /* sorted HirId call ids (M7e C.3a) */
+    uint32_t *discharged; /* sorted HirId call ids (proof C.3a) */
     uint32_t ndischarged;
     bool nobounds;
     uint64_t seed;

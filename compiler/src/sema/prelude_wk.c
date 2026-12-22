@@ -7,8 +7,8 @@
 #include "sema/scope.h"
 #include "sema/sema.h"
 
-/* M2's wk_get creates a DK_NONE placeholder for a name the prelude does not
-   declare.  Every WellKnown field must point at a real declaration, so a
+/* the resolver's wk_get creates a DK_NONE placeholder for a name the prelude does not
+   declare. Every WellKnown field must point at a real declaration, so a
    placeholder is an internal error that names the prelude gap instead of a
    silent zero that the typer would misread later. */
 static HirDef *wk_decl(Sema *s, WkId id, const char *name) {
@@ -34,7 +34,7 @@ static HirDef *variant_decl(Sema *s, const void *en, const char *name) {
     return v && v->kind == DK_VARIANT ? v : NULL;
 }
 
-/* Requirements that have no WkId (M3's WellKnown names more than M2's table);
+/* Requirements that have no WkId (the type checker's WellKnown names more than the resolver's table);
    they are plain prelude names. */
 static HirDef *pre_decl(Sema *s, const char *name) {
     HirDef *d = scope_member(prelude_scope(s), intern(s->in, name, strlen(name)));

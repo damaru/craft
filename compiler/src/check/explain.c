@@ -9,8 +9,8 @@
  * `<kind>` is the drop-kind word (`scope`, `temp`, `overwrite`, `explicit`,
  * `inserted`, `unbound`); `<place>` is the SIR place spelling (`_<i>` or
  * `g<k>` with projections); `<origin>` is the full origin suffix including
- * any defer-copy id and exit-edge number.  Bodies with no drops print
- * nothing, and there is no header or footer.  The output is assembled in an
+ * any defer-copy id and exit-edge number. Bodies with no drops print
+ * nothing, and there is no header or footer. The output is assembled in an
  * `Sb` and written once, so it is deterministic and never interleaves with
  * another stream. */
 

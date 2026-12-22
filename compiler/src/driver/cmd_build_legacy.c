@@ -45,7 +45,7 @@ static char *dup_str(const char *s) {
 
 /* One unit of a multi-unit build: its HIR, the name it is known by (and
    emits as) in the build directory, the writer that emitted it, and the C and
-   object paths compile_units() fills in. */
+   object paths compile_units fills in. */
 typedef struct BUnit {
     const HirUnit *u;
     const char *name;
@@ -72,10 +72,10 @@ static char *unit_name(const char *path) {
 
 /* A unit's name is a file name in the build directory ("<name>.c",
    "<name>.o"), and the shared header keys each unit's type and prototype
-   sections under it too, so two units must never share one.  The basename
+   sections under it too, so two units must never share one. The basename
    alone does not: `a/util.craft` and `b/util.craft` both wanted `util`, so the
    second unit overwrote the first unit's C and the link then reported an
-   unrelated duplicate/undefined symbol (D-M3).  A clash is settled by the
+   unrelated duplicate/undefined symbol (D-typeck). A clash is settled by the
    parent directory's name, and a numeric suffix after that. */
 static bool name_taken(const BUnit *jobs, uint32_t n, const char *name) {
     for (uint32_t i = 0; i < n; i++)
@@ -140,7 +140,7 @@ static char *unique_unit_name(const BUnit *jobs, uint32_t n, const char *path,
 }
 
 /* A user unit is anything the user wrote, plus a toolchain std unit that
-   carries run-time definitions.  The main unit is passed separately, and the
+   carries run-time definitions. The main unit is passed separately, and the
    compiler-provided interface-only units are not linked. */
 static bool user_unit(const HirUnit *u, const HirUnit *main) {
     if (!u || u == main)
@@ -175,8 +175,8 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);
         g = gen_ctx(sema);
-        /* B18: collect requirements/satisfactions and install M4's TcGenHooks
-           before M3 types bodies (a call to a generic resolves its `where`
+        /* collect requirements/satisfactions and install the generics stage's TcGenHooks
+           before typeck types bodies (a call to a generic resolves its `where`
            clauses against the tables); the rest of the generics stage runs
            after typeck, as in cmd_check.c. */
         if (g)
@@ -188,7 +188,7 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
             rc = 1;
     }
     /* Every user unit reachable from the main unit is emitted, so its HIR
-       must be typed too.  Importing only reads the interface; the module's
+       must be typed too. Importing only reads the interface; the module's
        own unit has been processed by ensure_current but not checked. */
     if (rc == 0) {
         GenCtx *g = gen_ctx(sema);
@@ -212,9 +212,9 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
     return rc;
 }
 
-/* Emits one unit to <dir>/<name>.c.  `header` is the shared header a
+/* Emits one unit to <dir>/<name>.c. `header` is the shared header a
    multi-unit build includes; it is NULL for a single-unit build, whose output
-   stays byte-identical.  The writer is returned so the caller can copy its
+   stays byte-identical. The writer is returned so the caller can copy its
    type and prototype sections into that header. */
 static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
                        const char *name, const char *header, bool multi,
@@ -318,11 +318,11 @@ static char *rt_lib_env(void) {
     return NULL;
 }
 
-/* The archive built by mk/runtime.mk, wherever this tree keeps it.  An
+/* The archive built by mk/runtime.mk, wherever this tree keeps it. An
    explicit --rt-lib names the directory that holds it and wins over both the
    environment and every guess derived from the toolchain root: the option was
    parsed and then ignored, so a tree whose archive lives elsewhere could not
-   be built at all (D-M2). */
+   be built at all (D-sema). */
 static char *rt_archive(const Paths *p, const char *rt_lib) {
     char *path;
 
@@ -427,7 +427,7 @@ static char *obj_path(const char *cpath) {
     size_t n = strlen(cpath);
     char *p = dup_str(cpath);
 
-    p[n - 1] = 'o';             /* .c -> .o */
+    p[n - 1] = 'o';             /* .c ->.o */
     return p;
 }
 
@@ -496,7 +496,7 @@ static int compile_units(const Options *o, const TargetCfg *tcfg,
         argv[k++] = (char *)cc;
         build_cc_common(o, cci, uf, nuf, argv, &k, &nf);
         /* Q65/Q67: the C compiler must find a cinclude'd header with the
-           same -I directories the Craft search used (ISS-664). */
+           same -I directories the search used. */
         for (i = 0; i < (size_t)o->nincdirs; i++) {
             argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];
@@ -649,7 +649,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     bool have_cci = false;
     char **uf = NULL;
     size_t nuf = 0;
-    /* Zeroed: `opath` is only assigned by compile_units(), which the
+    /* Zeroed: `opath` is only assigned by compile_units, which the
        --emit-c/--emit-only paths skip, and `done:` frees cpath/opath for
        every unit, so an uninitialised slot frees a stack pointer (D-C1). */
     BUnit jobs[64] = { 0 };
@@ -670,7 +670,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
         if (n == 64) {
             /* The unit table is a fixed 64: say so instead of dropping the
                remaining units, which used to fail much later as an undefined
-               symbol in the link (D-M3). */
+               symbol in the link (D-typeck). */
             fprintf(stderr, "craft: error: build: more than 64 units, which is "
                             "the most a build supports\n");
             rc = 2;
@@ -762,7 +762,7 @@ static const char *build_unit_label(Sema *sema, const HirUnit *u) {
     return "?";
 }
 
-/* Write the build report when --report or --report=FILE was given.  The
+/* Write the build report when --report or --report=FILE was given. The
    compiler is probed here so the report names its family, version and macro
    hash even when no explicit --cc was supplied. */
 static int emit_build_report(Session *s, Sema *sema, HirUnit *main_u,
@@ -902,7 +902,7 @@ int cmd_build_legacy(Session *s) {
     /* --embed-allow and --embed-max are the sandbox and the per-file limit
        for `embed`; the option parser accepted them and `build` did not pass
        them on, so a build compiled the same source the way a check with no
-       options would (D-M2). */
+       options would (D-sema). */
     so.embed_allow = o->embed_allow;
     so.nembed_allow = (uint32_t)o->nembed_allow;
     so.embed_max = o->embed_max;
@@ -1031,7 +1031,7 @@ int cmd_build_legacy(Session *s) {
         argv[k++] = (char *)cc;
         build_cc_common(o, &cci, uf, nuf, argv, &k, &nf);
         /* Q65/Q67: the C compiler needs the same -I directories cinclude
-           searched (ISS-664). */
+           searched. */
         for (i = 0; i < (size_t)o->nincdirs; i++) {
             argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];

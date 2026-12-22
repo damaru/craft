@@ -12,15 +12,15 @@
 #include "sema/reqs.h"
 #include "sema/tc.h"
 
-/* M4d MD-2: trait-object coercion, dispatch, reborrow and cast in M3's
+/* generics MD-2: trait-object coercion, dispatch, reborrow and cast in the type checker's
    checker (spec/generics.md §5, Q54, Q135, Q154; Requirements 24 and 25).
 
-   The type-level decisions live in M4c's dynobj_* library; this file is the
+   The type-level decisions live in the generics stage's dynobj_* library; this file is the
    bridge to the Tc in hand: it finds the session's GenCtx and the body's Env,
    maps a DynCoerceRes outcome to the spec's error code (E300 for a shared
    borrow to dyn_mut and every other mismatch, E505 for an unsatisfied or
    object-unsafe requirement and a failed Send/Sync bound), and rewrites a
-   trait-object method call into an HK_REQCALL node with RQ_DYN so M5 sees the
+   trait-object method call into an HK_REQCALL node with RQ_DYN so borrowck sees the
    operation, the receiver and the mode of the dispatch.
 
    The `dyn_can_call` answer is E003 when a `self: mut(T)` operation is called
@@ -33,7 +33,7 @@ static GenCtx *dyn_gen(Tc *tc) {
     return gen_ctx(tc->sema);
 }
 
-/* The assumption environment of the definition being checked: M4's body
+/* The assumption environment of the definition being checked: the generics stage's body
    environment when one is installed, else the environment gen_body_env builds
    for the enclosing function (a non-generic body still needs its implied
    bounds for an abstract payload). */
@@ -91,7 +91,7 @@ static const char *self_mode_name(SelfMode m) {
     }
 }
 
-/* A M3 place test local to this file: dyn_check.c cannot include sugar.h
+/* A typeck place test local to this file: dyn_check.c cannot include sugar.h
    together with reqs.h (the two declare different `SelfMode` enums), so the
    receiver mutability rule of auto-deref.c is repeated here. */
 static bool dyn_is_place(const HirExpr *e) {
@@ -281,7 +281,7 @@ static unsigned report_not_object_safe(Tc *tc, HirExpr *e, GenCtx *g, const Type
     return E_505;
 }
 
-/* Map one dyn_coerce outcome to the spec's diagnostic.  `src` is the source
+/* Map one dyn_coerce outcome to the spec's diagnostic. `src` is the source
    borrow/own type and `want` the trait object. */
 static unsigned coerce_fail(Tc *tc, HirExpr *e, GenCtx *g, const Type *src,
                             const Type *want, DynCoerceRes r) {
@@ -420,7 +420,7 @@ const Type *tc_dyn_reborrow_type(Tc *tc, const Type *dyn_ty, bool exclusive) {
 }
 
 /* Build the HK_REQCALL replacement of `e` (spec/generics.md §5: dispatch is
-   named in the trait object's type; M6 reads RQ_DYN and the vtable). */
+   named in the trait object's type; lower reads RQ_DYN and the vtable). */
 static void rewrite_reqcall(Tc *tc, HirExpr *e, const void *req, Sym opname,
                             HirExpr **args, uint32_t nargs, const Type *ret) {
     HirExpr *call;

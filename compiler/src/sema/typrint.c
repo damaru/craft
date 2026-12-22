@@ -4,9 +4,9 @@
 
 #include "strbuf.h"
 
-/* M3a A06: the canonical constructor form used by diagnostics (Requirement 5).
+/* typeck A06: the canonical constructor form used by diagnostics (Requirement 5).
    `[]T` is the canonical spelling of a shared slice and `^[]T` of an exclusive
-   one; `[N]T` is an array.  A neutral const term is printed from the normal
+   one; `[N]T` is an array. A neutral const term is printed from the normal
    form kept by cterm_arith.c. */
 
 static int64_t const_val(uint64_t v) {

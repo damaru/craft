@@ -1,14 +1,14 @@
 /* Scope stack, temporaries, owners, defers and exit sequences for the
  * HIR -> SIR builder.
  *
- * One builder state `Bld` (sirbuild.h) walks one typed HIR body.  Scopes are
+ * One builder state `Bld` (sirbuild.h) walks one typed HIR body. Scopes are
  * pushed and popped in lexical order; every exit edge (break, continue,
  * labelled jumps, return, ?, goto and fall-through) runs the exit sequence
  * of each scope it leaves, innermost first (spec/control-flow.md §1,
  * spec/borrow-checker.md §10.3, compiler/docs/sir.md "Statements"):
  *
  *   1. pre_exit calls registered with bld_scope_pre_exit, in registration
- *      order (M9 scope barrier);
+ *      order (conc scope barrier);
  *   2. defer bodies in reverse registration order, each lowered as a fresh
  *      copy on that edge with its own copy id (Q79);
  *   3. local drops in reverse declaration order, owners and temporaries
@@ -20,11 +20,11 @@
  * is open, otherwise in the current top scope.
  *
  * StorageLive/StorageDead bookkeeping: a local is marked live when the
- * builder first sees it in the current scope.  The mark lives in the high
+ * builder first sees it in the current scope. The mark lives in the high
  * six bits of SirLocalDecl.flags (LF_* uses bits 0..9) and holds the 1-based
- * scope depth; the retired marker is bit 7 of SirLocalDecl.scope_kind.  All
+ * scope depth; the retired marker is bit 7 of SirLocalDecl.scope_kind. All
  * markers are removed when the body's scope stack unwinds, so the flags in
- * the finished SirBody contain only LF_* bits.  `scope_sync` attributes
+ * the finished SirBody contain only LF_* bits. `scope_sync` attributes
  * locals created through build_core's bld_local_of to the current scope,
  * since there is no dedicated local-created hook in sirbuild.h. */
 
@@ -36,15 +36,15 @@
 #include "syntax/ast.h"
 
 /* Bits 10..15 of SirLocalDecl.flags: 1-based scope depth of the owning
- * scope (0 = not yet attributed).  LF_* occupies bits 0..9. */
+ * scope (0 = not yet attributed). LF_* occupies bits 0..9. */
 #define BS_TAG_SHIFT 10
 #define BS_TAG_MASK  ((uint16_t)0x3Fu << BS_TAG_SHIFT)
 #define BS_MAX_DEPTH 63u
 
-/* sir.h's SirLocalDecl.scope_kind holds the BldScopeKind.  While we build we
+/* sir.h's SirLocalDecl.scope_kind holds the BldScopeKind. While we build we
  * borrow its high bit to remember that a local has already been retired
  * (we cleared its depth tag), so a later sweep does not re-attribute a dead
- * local of an earlier scope.  The bit is cleared when the scope stack is
+ * local of an earlier scope. The bit is cleared when the scope stack is
  * empty at the end of the body. */
 #define BS_RETIRED 0x80u
 
@@ -140,7 +140,7 @@ static bool bs_needs_drop(const Bld *b, SirLocal local) {
 }
 
 /* Attribute any local created since the previous scope operation to the
- * current scope and emit its ST_STORAGE_LIVE.  Locals that already carry a
+ * current scope and emit its ST_STORAGE_LIVE. Locals that already carry a
  * tag, or that were retired when their scope was left, are skipped. */
 static void bs_sync_locals(Bld *b) {
     uint16_t tag;
@@ -161,7 +161,7 @@ static void bs_sync_locals(Bld *b) {
     }
 }
 
-/* Retire the locals tagged for the current (top) scope.  Dead storage is
+/* Retire the locals tagged for the current (top) scope. Dead storage is
  * emitted only on a live path; on an unreachable path the bookkeeping is
  * still cleared so the marker never leaks into the finished body. */
 static void bs_retire_locals(Bld *b, uint16_t tag, uint8_t edge) {
@@ -269,7 +269,7 @@ static void bs_emit_dead_tag(Bld *b, uint16_t tag, uint8_t edge) {
 static void bs_leave_one(Bld *b, BldExitKind kind);
 
 /* Run the exit sequence of the scope at index SI on the current edge
- * without popping it or retiring its locals.  bld_exit uses this so a jump
+ * without popping it or retiring its locals. bld_exit uses this so a jump
  * (break, continue, return, goto) leaves the lexical scope stack and local
  * liveness intact for sibling blocks and the rest of the function; the
  * ordinary bld_scope_pop remains destructive. */
@@ -334,7 +334,7 @@ static void bs_emit_scope_exit(Bld *b, size_t si, BldExitKind kind) {
         bs_emit_dead_tag(b, tag, edge);
 }
 
-/* Run one scope's exit sequence and pop it.  `kind` is the edge kind that
+/* Run one scope's exit sequence and pop it. `kind` is the edge kind that
  * left the scope and is recorded in the origin of the inserted drops and
  * storage-dead statements (BX_FALL is zero, so it prints no /e suffix). */
 static void bs_leave_one(Bld *b, BldExitKind kind) {

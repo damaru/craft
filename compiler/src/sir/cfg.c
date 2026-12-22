@@ -3,7 +3,7 @@
  *
  * A block is a sequence of statements followed by exactly one terminator.
  * Every terminator has at most one outgoing edge, except a switch, which has
- * one edge per case plus its `otherwise` edge.  A `SIR_NONE` target (a
+ * one edge per case plus its `otherwise` edge. A `SIR_NONE` target (a
  * diverging call, an omitted literal-false case) is not an edge, and a
  * `TM_RETURN` or `TM_TRAP` has no successors.
  *
@@ -27,7 +27,7 @@ static void cfg_add_succ(const SirBody *b, SirBlock *out, uint32_t *n, SirBlock 
 }
 
 /* Collects the outgoing edges of T in terminator order (switch cases, then
- * otherwise).  OUT may be NULL to count the edges only. */
+ * otherwise). OUT may be NULL to count the edges only. */
 static uint32_t cfg_collect_succs(const SirBody *b, const SirTerm *t, SirBlock *out) {
     uint32_t n = 0, i;
 
@@ -99,7 +99,7 @@ static void cfg_adj_free(CfgAdj *g) {
 /* Predecessor CSR -------------------------------------------------------- */
 
 /* Allocates *FIRST (nblocks + 1 offsets) and *LIST (one entry per edge) in
- * the body arena, so callers do not free them.  Predecessors of a block are
+ * the body arena, so callers do not free them. Predecessors of a block are
  * listed in ascending source-block order. */
 void sir_preds(const SirBody *b, uint32_t **first, SirBlock **list) {
     Arena *a;
@@ -143,9 +143,9 @@ void sir_preds(const SirBody *b, uint32_t **first, SirBlock **list) {
 /* Reverse postorder (reachability) ---------------------------------------- */
 
 /* Writes the blocks reachable from the entry in reverse postorder into ORDER
- * (which has room for nblocks entries) and their count into *N.  Blocks not
+ * (which has room for nblocks entries) and their count into *N. Blocks not
  * reachable from the entry are omitted; a body without a valid entry has no
- * reachable blocks.  Successors are visited in terminator order, so the
+ * reachable blocks. Successors are visited in terminator order, so the
  * result is deterministic. */
 void sir_rpo(const SirBody *b, SirBlock *order, uint32_t *n) {
     typedef struct { size_t blk, next; } Frame;
@@ -199,9 +199,9 @@ void sir_rpo(const SirBody *b, SirBlock *order, uint32_t *n) {
 
 /* Loop headers ----------------------------------------------------------- */
 
-/* Marks every target of a DFS back edge with BF_LOOP_HEADER.  The DFS starts
+/* Marks every target of a DFS back edge with BF_LOOP_HEADER. The DFS starts
  * at the entry and visits successors in terminator order; an edge to a block
- * that is still active on the DFS stack is a back edge.  Existing flags are
+ * that is still active on the DFS stack is a back edge. Existing flags are
  * kept (the builder may already have marked a source-level loop header). */
 void sir_mark_loop_headers(SirBody *b) {
     typedef struct { size_t blk, next; } Frame;
@@ -248,7 +248,7 @@ void sir_mark_loop_headers(SirBody *b) {
 
 /* Assigns each statement and each terminator a SirPt, block by block in
  * block-index order: a block's statements take its first nstmt points and
- * its terminator takes the next one.  Sets each block's `first` and the
+ * its terminator takes the next one. Sets each block's `first` and the
  * body's `npoints` and returns npoints. */
 uint32_t sir_number(SirBody *b) {
     uint32_t pt = 0, i;

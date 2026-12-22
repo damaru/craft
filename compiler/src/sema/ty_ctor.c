@@ -5,11 +5,11 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* M3b B06: builtin type constructors.  One path handles every written form:
-   the named applications M2 resolves to DK_CTOR (`vec(T, N)`, `mask(N)`, and
+/* builtin type constructors. One path handles every written form:
+   the named applications sema resolves to DK_CTOR (`vec(T, N)`, `mask(N)`, and
    the `dyn_*` hook), the TYPFX_WORD prefixes (`own T`, `ptr const T`,
    `ref(a, T)`) and the borrow/const sugar `&T`, `^T`, `const T`.
-   E308, E315, E319 and E330 belong here.  A bare `const(T)` can only be
+   E308, E315, E319 and E330 belong here. A bare `const(T)` can only be
    judged once its enclosing type is complete, so ty_ctor_check scans the
    finished type at the outermost ty_elab call. */
 
@@ -45,7 +45,7 @@ static bool ctor_lookup(const char *n, CtorId *out) {
 
 /* Prefix words keep the whole operand in `inner`; `own(T)` parses as a word
    whose operand is a one-element tuple, and `ref(a, T)` as one whose operand
-   is the lifetime and the type.  The named DK_CTOR applications keep their
+   is the lifetime and the type. The named DK_CTOR applications keep their
    arguments in `args`. */
 static HirTy *const *word_args(HirTy *ht, uint32_t *n) {
     HirTy *a = ht->args.n ? ht->args.v[0] : ht->inner;
@@ -167,8 +167,8 @@ static bool lane_ok(const Type *t) {
     }
 }
 
-/* Concrete lengths must be a power of two from 1 to 64.  A parameter or a
-   neutral normal form is left to M4, which owns the generic environment. */
+/* Concrete lengths must be a power of two from 1 to 64. A parameter or a
+   neutral normal form is left to generics, which owns the generic environment. */
 static bool len_ok(const ConstTerm *n) {
     uint64_t v;
 

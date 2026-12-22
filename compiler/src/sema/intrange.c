@@ -14,11 +14,11 @@ typedef struct PrimInfo {
     bool integer;                     /* participates in integer-literal range checks */
 } PrimInfo;
 
-/* Fixed-width types have exact ranges.  The table carries the C99 minimum
+/* Fixed-width types have exact ranges. The table carries the C99 minimum
    ranges (C99 5.2.4.2.1, 7.18.3) for usize/isize and the c_* types, used by
    prim_fits when no target layout is known (unit tests, early constant
    evaluation); prim_fits_tcfg checks the target's actual width and range
-   (Q66, Q69).  c_char follows a signed plain char here; its target
+   (Q66, Q69). c_char follows a signed plain char here; its target
    signedness belongs to the target layout model. */
 static const PrimInfo prims[P_COUNT] = {
     [P_I8]      = { "i8",         8,  true,  true,  false, true },
@@ -84,7 +84,7 @@ bool prim_fits(PrimKind p, bool neg, uint64_t mag) {
         lim = 1ULL << (pi->bits - 1);
         max = lim - 1;
     } else if (pi->sizelike) {
-        /* the sign covers the full width: -2^(n-1) .. 2^(n-1)-1 when signed */
+        /* the sign covers the full width: -2^(n-1).. 2^(n-1)-1 when signed */
         lim = pi->is_signed ? (1ULL << (pi->bits - 1)) : umax(pi->bits);
         max = pi->is_signed ? lim - 1 : lim;
     } else {
@@ -94,7 +94,7 @@ bool prim_fits(PrimKind p, bool neg, uint64_t mag) {
     return mag <= (neg ? lim : max);
 }
 
-/* Target width in bits for a target-dependent primitive.  The fixed-width
+/* Target width in bits for a target-dependent primitive. The fixed-width
    types keep their exact widths; usize/isize and the c_* types take the
    width of the C type named by the target layout model (Q66, Q69). */
 static unsigned prim_bits_tcfg(PrimKind p, const TargetCfg *cfg) {

@@ -4,26 +4,26 @@
 
 #include "sema/traits.h"
 
-/* M4a A19: the compiler-provided satisfactions (Requirement 10, rules.md
+/* generics A19: the compiler-provided satisfactions (Requirement 10, rules.md
    G.4.0, generics.md §4).
 
    Four requirements have answers the compiler gives itself, and no unit may
    write a satisfaction of them (that is E506, `req_builtin_domain` plus
    `coh_add`):
 
-     Copy, Zeroable   language §9.8/Q77/Q184, §6.1/Q52 - M3's ty_is_copy and
+     Copy, Zeroable language §9.8/Q77/Q184, §6.1/Q52 - the type checker's ty_is_copy and
                       ty_is_zeroable already own the structural rule;
-     Integer          Q179: exactly the integer and `c_*` types;
-     PartialEq, Eq    Q136: every plain enum (equal discriminants iff the same
+     Integer Q179: exactly the integer and `c_*` types;
+     PartialEq, Eq Q136: every plain enum (equal discriminants iff the same
                       variant).
 
    `Send`/`Sync` are not in that list: a user may `unsafe satisfy` them, and
-   the structural answer is M5's table, reached through `GenHooks.send_sync`
-   (permissive until M5 installs it).
+   the structural answer is the borrow checker's table, reached through `GenHooks.send_sync`
+   (permissive until borrowck installs it).
 
    An abstract leaf `T` is answered from the environment, never from structure:
    inside `fn f(T: type) where Copy(T)`, `ty_is_copy(T)` must be true, and
-   outside it false, which is what the ParamOracle below is for (M3 request R3,
+   outside it false, which is what the ParamOracle below is for (typeck request R3,
    `tyctx_set_param_oracle`). */
 
 static uint32_t adt_flags(GenCtx *g, Decl d) {
@@ -34,7 +34,7 @@ static uint32_t adt_flags(GenCtx *g, Decl d) {
     return h->flags(h->self, d, NULL);
 }
 
-/* A plain enum: `enum E { A, B }` with no payloads (Q136, language §7.1).  An
+/* A plain enum: `enum E { A, B }` with no payloads (Q136, language §7.1). An
    enum with a `: T` underlying type is still plain; a payload makes it not. */
 static bool is_plain_enum(GenCtx *g, const Type *t) {
     t = ty_prune(t);
@@ -53,8 +53,8 @@ static bool env_leaf(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
         return false;
     if (env_has(g, e, r, &t, 1))
         return true;
-    /* MD-1: the body's operand carries M3's parameter-declaration key while
-       the environment facts are keyed (gen->owner, position).  Normalize by
+    /* MD-1: the body's operand carries the type checker's parameter-declaration key while
+       the environment facts are keyed (gen->owner, position). Normalize by
        parameter name exactly as dispatch's `env_holds`/`bind_param_names`
        does, so structural Copy of an ADT over abstract parameters
        (`Copy(Entry(K, V))` with `where Copy(K), Copy(V)`) consults the
@@ -101,7 +101,7 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
     case PR_INTEGER:
         return ty_is_integer_req(t);
     case PR_PLAIN:
-        /* Plain(T) (ISS-682): no borrow, no GC handle, no `Drop` - exactly
+        /* Plain(T): no borrow, no GC handle, no `Drop` - exactly
            the types generics.md §3 admits as untagged union fields. */
         return wf_union_field_violation(g, t) == NULL;
     case PR_PARTIAL_EQ:
@@ -109,16 +109,16 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
         return is_plain_enum(g, t);
     case PR_SEND:
     case PR_SYNC:
-        /* The thread-safety table is M5's (concurrency.md §3); until it is
+        /* The thread-safety table is the borrow checker's (concurrency.md §3); until it is
            installed every concrete type answers yes. */
         if (!g->hooks.send_sync)
             return false;
         return g->hooks.send_sync(g->hooks.ud, t, (uint32_t)k);
     /* Add, Sub, Mul, Div and Rem are not compiler-provided: the prelude
        writes a `satisfy` for each language-defined numeric pair (ints.craft and
-       floats.craft).  Answering them from here bypassed those satisfactions and
+       floats.craft). Answering them from here bypassed those satisfactions and
        lost their domain (Rem is integer-only, language §7.1; CB-3), so the
-       candidate table is the one answer.  An abstract `T` was answered from
+       candidate table is the one answer. An abstract `T` was answered from
        the environment above, before this switch. */
     default:
         return false;
@@ -135,7 +135,7 @@ bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t) {
     case PR_PLAIN:
         /* The compiler is the only satisfier for every type - including a
            blanket `satisfy(T: type) Copy(T)`, which would overlap every
-           answer (Requirement 10, decision R3-2). */
+           answer (Requirement 10, decision). */
         return true;
     case PR_PARTIAL_EQ:
     case PR_EQ:
@@ -145,10 +145,10 @@ bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t) {
     }
 }
 
-/* ---- the ParamOracle (M3 request R3) ---- */
+/* ---- the ParamOracle (typeck request R3) ---- */
 
-/* M3 asks, for a TY_PARAM leaf inside ty_is_copy/ty_is_zeroable/ty_needs_drop,
-   whether the current generic body knows the answer.  The body is the one
+/* typeck asks, for a TY_PARAM leaf inside ty_is_copy/ty_is_zeroable/ty_needs_drop,
+   whether the current generic body knows the answer. The body is the one
    `gen_set_env` recorded, so the callback needs no Env argument.
 
    An unconstrained `T` is not Copy and not Zeroable, and it may own a resource,

@@ -44,7 +44,7 @@ static const char *const capture_names[] = { "", "move", "ref", "mut" };
 static const char *const selop_names[] = { "", "op", "recv", "timeout", "cancelled", "default" };
 static const char *const quant_names[] = { "", "exists", "forall" };
 static const char *const let_names[] = { "", "const", "var" };
-/* Indexed by ParseCat, which counts PC_FILE first: 0 = file, 6 = expr, ...
+/* Indexed by ParseCat, which counts PC_FILE first: 0 = file, 6 = expr,...
    (the leading empty entry this table had shifted every NK_WHEN category
    name by one, so an expression-position `when` dumped as `+block`). */
 static const char *const cat_names[] = {

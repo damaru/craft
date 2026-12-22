@@ -5,7 +5,7 @@
 
 #include "sema/sema.h"
 
-/* Private seam for the typed-HIR dump (B27-B29).  The public entry points live
+/* Private seam for the typed-HIR dump (-). The public entry points live
    in sema.h; only the typed dump printer is declared here. */
 
 /* Requirement 38: the typed core HIR dump printer, installed as

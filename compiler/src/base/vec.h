@@ -5,7 +5,7 @@
 
 #include "base.h"
 
-/* Header-only growable array.  A zero-initialised VEC(T) is empty and
+/* Header-only growable array. A zero-initialised VEC(T) is empty and
  * valid; growth doubles through base_cap_grow, which reports instead of
  * wrapping when the cap * esz byte count cannot be represented.
  *

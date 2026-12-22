@@ -1,6 +1,6 @@
 /* Program check 2 (spec/modules-and-tooling.md section 5): no two units emit
    an external definition of the same C name (spec/language.md sections 2.1
-   and 6.8).  The defined external names of a unit are its @cexports records;
+   and 6.8). The defined external names of a unit are its @cexports records;
    a duplicate is E406 naming the symbol and both units. */
 
 #include "link.h"
@@ -35,7 +35,7 @@ static void chk_diag(Diags *d, unsigned code, const char *fmt, ...) {
     diag_add(d, SEV_ERROR, code, (Pos){ 0, 0 }, "%s", buf);
 }
 
-/* Parse an interface document without a Sema or SrcMap of the caller.  The
+/* Parse an interface document without a Sema or SrcMap of the caller. The
    parser's own diagnostics are discarded because every failure is reported
    by the check with the interface path. */
 static SexpDoc *parse_iface(Arena *a, const char *path, const char *text,

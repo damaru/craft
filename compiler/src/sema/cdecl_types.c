@@ -1,9 +1,9 @@
 /* C type size, alignment and completeness for the C declaration reader
-   (cdecl.h, M2f f07).
+   (cdecl.h, sema f07).
 
    Sizes and alignments come from the one target description the build has,
    `TargetCfg` (spec/language.md §14.3, Q158): the reader never asks the C
-   compiler and never assumes LP64.  `prim[]` holds the sizes and alignments
+   compiler and never assumes LP64. `prim[]` holds the sizes and alignments
    of the primitives by the fixed index order of tcfg.h, so a target file that
    says `c_long = 4` is what this file reads.
 
@@ -12,8 +12,8 @@
      * a bit-field's allocation, a flexible array member, `long double` on a
        target that does not describe it, `__int128` and a vector type: each
        has a hat rather than a number, because C leaves it to the
-       implementation and no Craft type stands for it (§13.3 Q74, Q202).
-     * any Craft type.  This file answers "how big" and "is it complete"; what
+       implementation and no type stands for it (§13.3 Q74, Q202).
+     * any type. This file answers "how big" and "is it complete"; what
        the type becomes is cmap_types.c. */
 
 #include "cdecl.h"
@@ -33,7 +33,7 @@ CType *ctype_resolve(CType *t) {
     return t;
 }
 
-/* The prim[] index of a basic C type, or -1.  The order is fixed by
+/* The prim[] index of a basic C type, or -1. The order is fixed by
    tcfg_host's defaults (see tcfg.h). */
 static int prim_index(CTyKind k) {
     switch (k) {
@@ -198,7 +198,7 @@ bool ctype_layout(const TargetCfg *cfg, const CType *t, CLayout *out, const char
     switch (r->kind) {
     case CTY_VOID:
         /* spec/language.md §14.3: size 0, alignment 1, never given to C
-           sizeof.  It is here so that `void *` and a struct of one `void *`
+           sizeof. It is here so that `void *` and a struct of one `void *`
            still size. */
         out->size = 0;
         out->align = 1;

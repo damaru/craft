@@ -7,8 +7,8 @@
 #include "base/intern.h"
 #include "lower/ctype.h"
 
-/* c34: Q201 parameter qualifiers and the freeze analysis.  The closed list
-   of interior-mutable heads is the one of language.md §7.2 / Q155 and M5's
+/* Q201 parameter qualifiers and the freeze analysis. The closed list
+   of interior-mutable heads is the one of language.md §7.2 / Q155 and the borrow checker's
    tyview_real.c; the walk mirrors it, substituting the current instance
    first. */
 

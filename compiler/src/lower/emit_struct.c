@@ -1,9 +1,9 @@
 /* Structured C emission for reducible SIR control flow.
  *
  * The SIR builder records the source if/else and loop regions on the body
- * (SirRegion).  This pass walks those regions, folds single-use temporaries
+ * (SirRegion). This pass walks those regions, folds single-use temporaries
  * into their consumers, and emits C `if`/`else`, `while` and `for` with the
- * condition expression directly instead of `switch`/`goto` labels.  Anything
+ * condition expression directly instead of `switch`/`goto` labels. Anything
  * the pass cannot recover exactly (goto, match/select, defer ladders, drops
  * or irreducible edges) makes it decline, and the flat CFG emitter runs.
  * Trap locations are preserved by rendering every inlined expression with
@@ -770,7 +770,7 @@ static void count_all(StructCtx *sc) {
     }
 }
 
-/* Scan one place for occurrences of TMP.  MODE: 0 = read operand,
+/* Scan one place for occurrences of TMP. MODE: 0 = read operand,
  * 1 = write destination, 2 = address/place-taking (base use unsafe). */
 static void scan_place_use(StructCtx *sc, const SirPlace *p, uint32_t tmp,
                            int mode, UseInfo *ui) {
@@ -1426,7 +1426,7 @@ static bool latch_whole_increment(StructCtx *sc, SirBlock blk, uint32_t *var) {
 }
 
 /* The block's last emitted statement is `v = v + 1`; it can move to the C
-   for increment (and is marked skipped).  Returns false without changing
+   for increment (and is marked skipped). Returns false without changing
    anything when the block does not end in that shape. */
 static bool latch_trailing_increment(StructCtx *sc, SirBlock blk, uint32_t *var) {
     uint32_t i, n = lv_block_nstmt(sc->b, blk);

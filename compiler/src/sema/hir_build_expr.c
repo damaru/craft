@@ -40,11 +40,11 @@ static void build_list(Sema *s, HirScope *sc, uint32_t seq, const NodeList *nl, 
 }
 
 /* A call to a `comptime fn` whose argument I is syntax (an `expr`, `token`,
- * `ident`, ... parameter of a macro or a listed intrinsic) keeps the raw AST
+ * `ident`,... parameter of a macro or a listed intrinsic) keeps the raw AST
  * node in the argument slot: a macro argument is not a name expression, so
  * building it as one reported E200 for a field name or a spliceable word the
- * macro is supposed to read as text.  Value and type parameters build as
- * usual.  Used where expansion is suppressed (a `comptime fn` body, an array
+ * macro is supposed to read as text. Value and type parameters build as
+ * usual. Used where expansion is suppressed (a `comptime fn` body, an array
  * length) or was left for the CT evaluator. */
 /* A bare name that names nothing in scope: in a syntax argument it is text
  * (a field name, a name the macro will bind), not an expression to resolve. */
@@ -95,7 +95,7 @@ static void build_call_args(Sema *s, HirScope *sc, uint32_t seq, const HirExpr *
 }
 
 /* CB-5: an unqualified requirement operation resolved by resolve_path's
-   fallback carries the type parameter it belongs to as rp.base.  Build the
+   fallback carries the type parameter it belongs to as rp.base. Build the
    `T.op` call shape that check_qual_op routes through op_lookup's param_use
    hook (Q93, generics.md §4). */
 static HirExpr *reqop_member(Sema *s, const Node *n, const ResolvedPath *rp) {
@@ -203,7 +203,7 @@ static HirExpr *build_arms(Sema *s, HirScope *sc, uint32_t seq, const Node *n, H
 }
 
 /* The parser's CAP_* values are not the HIR's HCAP_* values: CAP_MOVE is 1,
-   which would read as HCAP_COPY.  Translate explicitly. */
+   which would read as HCAP_COPY. Translate explicitly. */
 static int capture_mode(int cap) {
     switch (cap) {
     case CAP_REF:
@@ -326,8 +326,8 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         return e;
     case NK_OR_ELSE: {
         /* The binder belongs to the handler block's scope, so declare it
-           before the block body is resolved.  The built pattern is kept for
-           check_or_else in .ext until the node is rewritten to HX_MATCH. */
+           before the block body is resolved. The built pattern is kept for
+           check_or_else in.ext until the node is rewritten to HX_MATCH. */
         HirScope *bs = scope_new(s, sc, 3);
         HirPat *binder = n->b ? hir_pat(s, bs, n->b) : NULL;
         HirExpr *blk = n->c ? mk(s, HX_BLOCK, n->c) : NULL;
@@ -359,7 +359,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         /* A field reached through the base is a place projection, not a
            qualified name: keeping it an HX_MEMBER keeps the base, so the
            assignment checker can name the binding a write goes through
-           instead of the field declaration (ISS-191). */
+           instead of the field declaration. */
         if (base && (base->kind == HX_DEF || base->kind == HX_QUAL) && base->def) {
             ResolvedPath rp;
 
@@ -394,7 +394,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e->b = hir_expr(s, sc, seq, n->b);
         return e;
     case NK_RANGE:
-        /* A for-in range keeps its HX_OTHER identity (M3 resolves it in
+        /* A for-in range keeps its HX_OTHER identity (typeck resolves it in
            sugar_for.c), but its bounds are built here so the checker can type
            them; a range node otherwise has no operands in HIR. */
         e = mk(s, HX_OTHER, n);
@@ -450,7 +450,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e->block = hir_block(s, sc, n);
         return e;
     case NK_UNSAFE: {
-        /* An `unsafe { ... }` in expression or block-tail position is a block
+        /* An `unsafe {... }` in expression or block-tail position is a block
            that happens to be trusted: the safety context belongs to the
            tokens, not to the HIR shape (Q58). Its statements live in slot b,
            where the statement form reads them too; this node has no `.list`,
@@ -460,7 +460,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
            The context has to survive into the HIR: check_block_expr reads
            F2_UNSAFE_BLOCK to set tc->in_unsafe while it walks the block.
            Without it the block was typed with the context clear and every
-           unsafe operation written inside it was rejected (ST-M5). */
+           unsafe operation written inside it was rejected (ST-borrowck). */
         HirExpr *u = n->b == NULL ? mk(s, HX_BLOCK, n)
                                   : hir_expr(s, sc, seq, n->b);
 
@@ -483,7 +483,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         return mk(s, HX_ERR, n);
     }
     case NK_TRY: {
-        /* `e?` -- the operand is n->a; typing and error propagation are M3c,
+        /* `e?` -- the operand is n->a; typing and error propagation are typeck,
            but the node must keep its identity so `?` inside a defer body can
            be rejected with E300 instead of "unregistered AST form". */
         HirExpr *e2 = mk(s, HX_TRY, n);
@@ -549,7 +549,7 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
     default: {
         /* .other is the AST kind the registries are keyed by (typer.h's
            tc_other_find). Without this line every unlowered form reported
-           "AST form 0", because .other stayed zero -- which made a real gap
+           "AST form 0", because.other stayed zero -- which made a real gap
            look like a missing registration. */
         HirExpr *eo = mk(s, HX_OTHER, n);
 

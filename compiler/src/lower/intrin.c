@@ -1,4 +1,4 @@
-/* M6c2 i10: run-time intrinsic emitter table and lookup helpers. */
+/* lower i10: run-time intrinsic emitter table and lookup helpers. */
 
 #include "lower/intrin.h"
 #include "lower/emit_int.h"

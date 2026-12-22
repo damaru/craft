@@ -7,8 +7,8 @@
 #include "sema/hir.h"
 #include "sema/typer.h"
 
-/* M6c1 type ordering (D5): forward tags first, then definitions in by-value
-   dependency order.  Pointer, borrow, owner, slice and function-pointer edges
+/* lower type ordering (D5): forward tags first, then definitions in by-value
+   dependency order. Pointer, borrow, owner, slice and function-pointer edges
    need only the forward declaration and are not dependencies. */
 
 static const TyHost *host_of(Cw *w) {

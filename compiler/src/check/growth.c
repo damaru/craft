@@ -1,4 +1,4 @@
-/* M5e e20: growth/reallocation call refinement
+/* borrowck e20: growth/reallocation call refinement
  * (spec/language.md §11.6; spec/borrow-checker.md §10.4 "Diagnostics";
  * compiler/docs/sir.md "Conflicts", "Diagnostic classification"; plan
  * Open question 5).
@@ -10,15 +10,15 @@
  *
  * Qualified names are composed from the callee's HIR declaration: the unit
  * spelling (`std/vec`, `std/map`, or the `map_stubs/std/...` spelling used by
- * the M4 test stubs), the type-head name (`Vec`), and the method name
- * (`push`).  The unit spelling keeps the last `std/<name>` path component and
+ * the generics test stubs), the type-head name (`Vec`), and the method name
+ * (`push`). The unit spelling keeps the last `std/<name>` path component and
  * drops a trailing `.craft`, so the graph's test stubs match the same rows as
  * the library units.
  *
  * A loan is an element borrow when its place projects an index (a built-in
  * array/slice element place) or when it is a receiver/argument borrow of a
  * call that returns a borrow or slice view (a container accessor such as
- * `Vec.get_ref`, `Vec.as_slice` or `Map.get`).  A plain shared borrow of the
+ * `Vec.get_ref`, `Vec.as_slice` or `Map.get`). A plain shared borrow of the
  * whole container variable (`&v`) is not an element borrow. */
 
 #include <stdio.h>

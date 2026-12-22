@@ -1,26 +1,26 @@
-/* M5e e15: the loan-conflict pass
+/* borrowck e15: the loan-conflict pass
  * (spec/borrow-checker.md §10.4, §10.7, §10.12 phase 4; compiler/docs/sir.md
  * "Region inference" item 8, "Diagnostic classification").
  *
  * `conflict_run` walks every basic block of one SIR body and checks the
  * place accesses of each statement and terminator against the loans in scope
- * at that point, using the 6x2 conflict matrix of §10.4.  A two-phase loan
+ * at that point, using the 6x2 conflict matrix of §10.4. A two-phase loan
  * is reserved where it is formed (checked as Shared) and activated at the
  * call terminator that lists it in `activate[]`; activation is checked as an
  * exclusive borrow of the loan's place against every other live loan, with
- * the loan itself excluded.  A loan's own formation never conflicts with
+ * the loan itself excluded. A loan's own formation never conflicts with
  * itself (the loan enters the in-scope state after its point).
  *
  * The live-loan state is replayed block by block from `LoanFlow`'s block
  * entry bitsets (`in_scope_entry`, `active_entry`), applying the same
- * statement transfer and region filter as `loanscope.c`.  When the region
+ * statement transfer and region filter as `loanscope.c`. When the region
  * pass has not populated `LoanFlow` (null or empty, as with the current
  * stub), the pass still runs the static place rules of `conflict_rules.c`
  * and reports no matrix conflicts.
  *
  * E001 diagnostics carry the root/accessed place, the conflicting loan's
  * place and creation/activation lines, and the region explanation chain
- * when `RegionCx` is populated.  E003 and the static E001 rules live in
+ * when `RegionCx` is populated. E003 and the static E001 rules live in
  * `conflict_rules.c`; E015 growth refinement and the shared E001 wording of
  * e19 are later tasks. */
 
@@ -292,7 +292,7 @@ static void cf_build_loan_vars(ConflictCtx *ctx) {
     }
 }
 
-/* True when PT is in the region LV.  With no region table (or an unknown
+/* True when PT is in the region LV. With no region table (or an unknown
  * loan variable) the loan is treated as live at every point, as in
  * loanscope.c. */
 static bool cf_region_has(const RegionCx *rcx, RVar lv, SirPt pt) {
@@ -410,7 +410,7 @@ static bool cf_loan_is_mut_effective(const SirBody *b, SirLoan l,
 }
 
 /* The 6x2 matrix of spec/borrow-checker.md §10.4 plus the two two-phase
- * actions.  A reserved loan is checked as Shared (its formation needs only
+ * actions. A reserved loan is checked as Shared (its formation needs only
  * that no live Mut loan overlaps); activation is an exclusive borrow of its
  * place against every other live loan. */
 static bool cf_matrix_conflict(uint8_t action, bool loan_mut) {
@@ -463,7 +463,7 @@ static void cf_report_conflict(ConflictCtx *ctx, const Access *a, SirLoan l,
         } else if (a->loan != SIR_NONE) {
             /* A reserved receiver borrow conflicts at its RV_REF statement,
              * before the call terminator that activates it and makes the
-             * growth call explicit.  Find that call. */
+             * growth call explicit. Find that call. */
             uint32_t bi;
 
             for (bi = 0; bi < b->nblocks && !gt; bi++) {
@@ -689,8 +689,8 @@ static uint32_t *cf_write_counts(const SirBody *b, Arena *ar) {
 
 /* Definite-initialization forward dataflow: IN[B] is the intersection of
  * the OUT states of B's reachable predecessors; the entry block starts with
- * the argument/upvar locals initialized and every other local not.  A whole
- * local assignment sets its bit.  Returns the IN bitsets (arena-owned),
+ * the argument/upvar locals initialized and every other local not. A whole
+ * local assignment sets its bit. Returns the IN bitsets (arena-owned),
  * with *REACH_OUT the reachable-block mask. */
 static Bits **cf_init_in(const SirBody *b, Arena *ar, uint8_t **reach_out) {
     Bits **in, **out;
@@ -859,10 +859,10 @@ static void cf_note_term_write(ConflictCtx *ctx, const SirTerm *t) {
 /* ---- Q124 guard loans ----
  *
  * A by-value match guard binds a non-Copy part as an `RV_REF SB_SHARED`
- * loan of flavor LV_GUARD stored into the by-value binding local (SI-071:
+ * loan of flavor LV_GUARD stored into the by-value binding local (:
  * the local has the value type, so region inference allocates no slot
  * variable for it and `loanscope.c` treats the loan as live at every
- * point).  The guard borrow is only the read-only view the guard sees until
+ * point). The guard borrow is only the read-only view the guard sees until
  * the guard finishes or the arm body re-binds the local; the builder
  * enforces the Q124 read-only rule in the guard blocks, and here the loan's
  * live points are bounded by the use-liveness of its binding local so the
@@ -1067,7 +1067,7 @@ int conflict_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
     }
 
     /* The universal-region/escape checks (e17) and the temporary-scope
-     * check (e18) run as part of the conflict pass (plan Design pipeline). */
+     * check (e18) run as part of the conflict pass. */
     if (rcx && rcx->body == b && rcx->val && rcx->nvars > 0) {
         ctx.errs += escape_run(cx, b, rcx, lf);
         ctx.errs += temps_run(cx, b, rcx, lf);

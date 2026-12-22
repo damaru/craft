@@ -6,7 +6,7 @@
 #include "sema/resolve.h"
 #include "sema/traits.h"
 
-/* M4b B12: declaration rules (Requirement 2, rules.md B.3, B.5, Q156,
+/* declaration rules (Requirement 2, rules.md B.3, B.5, Q156,
    language.md §6.7).
 
    The checks here are the ones that are syntactic or local to one
@@ -14,11 +14,11 @@
 
      - `where` on a `struct`, `enum` or `union` admits requirement
        constraints only (a proposition constraint or a lifetime-outlives
-       constraint is E505, provisional by decision R3-2);
+       constraint is E505, provisional by decision);
      - a generic `union` takes no lifetime parameter, and every type
        parameter must occur in a `Plain(T)` constraint of its `where`; the
        untagged-union field rules of generics.md §3 are checked at the
-       declaration for every union, generic or not (ISS-682: a type
+       declaration for every union, generic or not (: a type
        parameter is `Plain` only under the declaration's own `Plain(T)`
        constraint, so a definition-site violation is E505 here instead of
        at each instantiation);
@@ -32,10 +32,10 @@
      - a type that satisfies `Deref` may not declare a method with a `self`
        receiver (E321, `deref_check_self_methods`).
 
-   For a source declaration the AST is authoritative: M2's HIR does not fill
+   For a source declaration the AST is authoritative: the resolver's HIR does not fill
    `HirGenerics.where` for source items (only the `.crafti` reader does), and a
-   `satisfy` item's own parameter list is not in scope when M2 builds its
-   arguments.  Imported declarations, which have no AST, are read from their
+   `satisfy` item's own parameter list is not in scope when sema builds its
+   arguments. Imported declarations, which have no AST, are read from their
    HIR payloads. */
 
 /* ---- small helpers ---- */
@@ -99,8 +99,8 @@ static bool is_prelude_req(GenCtx *g, const HirDef *d, PreludeReq k) {
     return false;
 }
 
-/* Resolve a constraint's head path in the declaration's unit scope.  A
-   missing name is reported by M2's resolve_path (E200), once for this path. */
+/* Resolve a constraint's head path in the declaration's unit scope. A
+   missing name is reported by the resolver's resolve_path (E200), once for this path. */
 static HirDef *resolve_head(GenCtx *g, const HirDef *owner, const Node *path) {
     Sema *s;
     HirScope *scope;
@@ -286,7 +286,7 @@ static bool constraint_is_plain(GenCtx *g, const HirDef *d, const Node *c) {
 }
 
 /* True when `t` is the parameter name itself: `T` parses as a one-segment
-   path (or a bare identifier, for the sugar `T: Plain`).  A mention nested in
+   path (or a bare identifier, for the sugar `T: Plain`). A mention nested in
    another constructor's argument (`ref(T)`, `[]T`, `Option(T)`) does not make
    `T` `Plain` (rules.md B.5, generics.md §3). */
 static bool type_node_is_param(const Node *t, Sym pname) {
@@ -368,7 +368,7 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
     if (!bad_life) {
         /* The untagged-union field rules of generics.md §3 are checked at the
            declaration, generic or not: a field mentioning a type parameter is
-           `Plain` under the syntactic `Plain(T)` constraint above (ISS-682),
+           `Plain` under the syntactic `Plain(T)` constraint above,
            so every instantiation is well-formed and no check is needed at the
            instantiation. */
         for (i = 0; i < d->as.agg.fields.n; i++) {
@@ -451,7 +451,7 @@ static bool const_type_ok(GenCtx *g, const HirDef *d, const Node *gp) {
             return true;
         return false;
     }
-    /* Requirements are not built into HIR generics by M2 for source units;
+    /* Requirements are not built into HIR generics by sema for source units;
        classify their written type from its head path. */
     if (!ty)
         return false;
@@ -533,7 +533,7 @@ static uint32_t check_generic_params(GenCtx *g, const HirDef *d, const Node *ast
         }
     }
     /* Function parameters may carry their own compile-time parameters in the
-       parameter list (`fn f(T: type, ...)`). */
+       parameter list (`fn f(T: type,...)`). */
     if (ast && ast->kind == NK_FN) {
         for (k = 0; k < ast->list.n; k++) {
             const Node *gp = ast->list.v[k];
@@ -652,7 +652,7 @@ static void rg_build_pre(RGraph *gr, uint32_t u) {
     }
 }
 
-/* The DFS path.  The graph grows during the walk (rg_build_pre adds each
+/* The DFS path. The graph grows during the walk (rg_build_pre adds each
    prerequisite head, including one declared in another unit), so the path is
    sized from the graph's own node count and grown whenever the graph has
    grown past it: it can never be shorter than the depth of the walk. */
@@ -885,10 +885,10 @@ uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *method
 }
 
 /* A private item is recorded twice in a unit: in `items`, and in `hidden`
-   (resolve_unit.c keeps the private names for the interface).  Visiting it
+   (resolve_unit.c keeps the private names for the interface). Visiting it
    in both lists reported each declaration rule twice, and `check_methods_for`
    also collected a private method from both lists, so one offending method
-   produced E321 four times (ISS-675 #3). */
+   produced E321 four times (#3). */
 static bool defs_have(const HirDefs *ds, const HirDef *d) {
     uint32_t i;
 

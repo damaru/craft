@@ -8,30 +8,30 @@
 #include "sema/infer.h"
 #include "sema/tc.h"
 
-/* M4b B14: calls of generics (Requirement 16, Requirement 18,
+/* calls of generics (Requirement 16, Requirement 18,
    type-inference.md §2, Q109).
 
-   `gcall_open` prepares one call of a generic function or method.  The call's
+   `gcall_open` prepares one call of a generic function or method. The call's
    type and `const` arguments are all explicit or all inferred (Q109):
 
      - a partial list is E309 ("some but not all of its type and constant
        arguments"), a list longer than the parameters is E300;
      - an explicit lifetime argument is E308 (borrow-checker.md §10.6: a call
-       never passes lifetimes; provisional code by decision R3-2), and an
+       never passes lifetimes; provisional code by decision), and an
        explicit argument whose kind does not match its parameter is E308;
      - an omitted `T: type` is a fresh inference variable from `infer_fresh`
        (an untracked `ty_var` when no `Infer` is active), and an omitted
        `const n` is a neutral const term the instantiation key can carry.
 
-   `gcall_open` binds both keyings of a parameter in `GCall.sb`: M4's
+   `gcall_open` binds both keyings of a parameter in `GCall.sb`: the generics stage's
    `(generics owner, position in Generics.params)` for the collected `where`
-   predicates, and M3's `(parameter declaration, index among its kind)` for the
-   signature types `ty_elab` elaborated.  A method's leading `nhead` parameters
+   predicates, and the type checker's `(parameter declaration, index among its kind)` for the
+   signature types `ty_elab` elaborated. A method's leading `nhead` parameters
    belong to its type head and come from the receiver's type, not from the
    call's explicit list; they are bound like inferred arguments so the
    receiver's unification solves them.
 
-   A method's own parameters are keyed `(param def, 0)` by M3's elaboration
+   A method's own parameters are keyed `(param def, 0)` by the type checker's elaboration
    (`ty_param_index` finds a method's own parameter only in its type head's
    generic list, which does not contain it); binding both the per-kind index
    and 0 covers either answer.
@@ -40,10 +40,10 @@
    result and checks it: concrete arguments through `req_resolve` (a failure
    is `diag_unsat`'s E505, with the generic's definition and the call site),
    abstract arguments through `env_has` (the definition's environment, with
-   the same keying fallback `check_wf.c` uses).  A predicate that still holds
-   an inference variable is deferred to B08's OB_REQ handler (solve_req.c),
+   the same keying fallback `check_wf.c` uses). A predicate that still holds
+   an inference variable is deferred to 's OB_REQ handler (solve_req.c),
    which re-solves it at the fixed point; a predicate with an error argument
-   reports nothing here.  When every argument is known the
+   reports nothing here. When every argument is known the
    instantiation is interned with `inst_intern` (erased type arguments and
    const arguments; Requirement 18).
 
@@ -51,7 +51,7 @@
    on inferred private functions (type-inference.md §2, Q100): a parameter or
    result the definition omitted, or wrote as a whole-type hole, that this
    instantiation solves to a borrow, `own`, `ptr`, `gc`, slice, `str`, trait
-   object or function type is E305 at the call.  M3's `sig_finish` reports the
+   object or function type is E305 at the call. the type checker's `sig_finish` reports the
    same rule at the definition for a variable the body already solved. */
 
 /* ---- small helpers ---- */
@@ -83,7 +83,7 @@ static bool has_var(const Type *t) {
     return t && (t->kind == TY_VAR || (t->flags & TF_HAS_VAR) != 0);
 }
 
-/* A fresh inference variable for an omitted `T: type`.  Outside a body (no
+/* A fresh inference variable for an omitted `T: type`. Outside a body (no
    Infer; unit tests) the variable is not tracked by inference, but the call
    still gets a distinct type rather than a shared placeholder. */
 static const Type *fresh_type_var(GenCtx *g, Pos at) {
@@ -94,12 +94,12 @@ static const Type *fresh_type_var(GenCtx *g, Pos at) {
     return g->tc ? ty_var(g->tc, VK_GENERAL, at, false) : NULL;
 }
 
-/* An omitted `const` parameter.  types.h has no const inference variable: a
+/* An omitted `const` parameter. types.h has no const inference variable: a
    ConstTerm is a value, a parameter or a neutral term, and the unifier binds
-   only a parameter (`tyops_unify.c`).  The placeholder is therefore a neutral
+   only a parameter (`tyops_unify.c`). The placeholder is therefore a neutral
    term whose hash names the call site and the parameter, which keeps two
    calls' instantiation keys apart; it is not unified with a caller's `[N]T`
-   (documented in the M4b report, not a diagnostic: the call is well-formed,
+   (documented in the generics report, not a diagnostic: the call is well-formed,
    only const inference from a value argument is not implemented yet). */
 static const ConstTerm *fresh_const_term(GenCtx *g, Decl callee, uint32_t idx, Pos at) {
     (void)callee;
@@ -112,7 +112,7 @@ static const ConstTerm *fresh_const_term(GenCtx *g, Decl callee, uint32_t idx, P
     return cterm_var(g->tc);
 }
 
-/* The M3 per-kind index of a parameter declaration.  It mirrors
+/* The typeck per-kind index of a parameter declaration. It mirrors
    `ty_param_index`: the head parameters in `as.fn.gen.params` first, then a
    function's or method's own `T: type` / `const` / lifetime parameters in
    `as.fn.params`, counting only parameters of the same kind. */
@@ -153,9 +153,9 @@ static uint32_t m3_param_index(const HirDef *hd, const HirDef *def, DefKind kind
     return 0;
 }
 
-/* The parameter declarations of `gen->params` in order: the head list M2 built
+/* The parameter declarations of `gen->params` in order: the head list sema built
    (hg->params) first, then a method's own TPARAM/CPARAM/LPARAM entries of
-   `as.fn.params` (collect_gen.c's layout).  NULL entries where a declaration
+   `as.fn.params` (collect_gen.c's layout). NULL entries where a declaration
    could not be recovered (an imported or synthesized list). */
 static const HirDef **gen_param_defs(GenCtx *g, Decl callee, const Generics *gen) {
     const HirDef *hd = genh_def(callee);
@@ -207,7 +207,7 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
     name = callee_name(g, callee);
 
     /* An explicit lifetime argument at a call is E308 (borrow-checker.md
-       §10.6): lifetimes are always inferred.  It consumes no parameter
+       §10.6): lifetimes are always inferred. It consumes no parameter
        position. */
     for (i = 0; i < n; i++) {
         const TyArg *a = explicit_args ? &explicit_args[i] : NULL;
@@ -355,7 +355,7 @@ bool gcall_open(GenCtx *g, GCall *c, Decl callee, const Generics *gen,
    arguments are in the type declaration's parameter order; gcall_open bound
    the head parameters to fresh variables (they belong to the type head, not
    to the call's explicit argument list), so overwrite those bindings with the
-   applied arguments, keyed both by Generics.owner and by the M3 parameter
+   applied arguments, keyed both by Generics.owner and by the typeck parameter
    declaration like every other gcall binding. */
 bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
                       const Type *head_ty, Pos at) {
@@ -426,8 +426,8 @@ bool gcall_apply_head(GenCtx *g, Subst *sb, Decl callee, const Generics *gen,
 
 /* ---- gcall_close ---- */
 
-/* The environment facts built by collect key a parameter in M4's owner form,
-   while a substituted signature carries M3's parameter-declaration key.  The
+/* The environment facts built by collect key a parameter in the generics stage's owner form,
+   while a substituted signature carries the type checker's parameter-declaration key. The
    fallback is `check_wf.c`'s normalize_arg: compare the predicate in the
    environment's own keying. */
 static const Type *normalize_arg(GenCtx *g, const Env *e, const Type *t) {
@@ -562,9 +562,9 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
             else if (a->flags & TF_HAS_PARAM)
                 any_param = true;
         }
-        /* An error in an argument was already reported.  A predicate whose
+        /* An error in an argument was already reported. A predicate whose
            argument is still an inference variable cannot be answered yet:
-           queue it as a B08 OB_REQ obligation, so the fixed point re-solves
+           queue it as a OB_REQ obligation, so the fixed point re-solves
            it once inference has bound the variable (solve_req.c). */
         if (bad_err)
             continue;
@@ -595,7 +595,7 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
         return errs;
 
     /* Requirement 18: intern the instantiation with the erased type arguments
-       and the const arguments.  An argument still holding an error or a
+       and the const arguments. An argument still holding an error or a
        variable names no instantiation yet. */
     {
         const Type **targs = NULL;

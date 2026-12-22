@@ -2,11 +2,11 @@
  * (spec/borrow-checker.md §10.7, Q82; compiler/docs/sir.md "Ownership
  * dataflow").
  *
- * `own_join` (own.h) is the 4x4 state lattice.  This file adds the
+ * `own_join` (own.h) is the 4x4 state lattice. This file adds the
  * provenance that travels beside it: a `Moved` or `Freed` block-entry state
  * remembers the point that moved or released the local, and a join of an
  * `Owned` edge with a `Moved`/`Freed` edge (or two non-Owned edges) keeps
- * the site of the first non-Owned predecessor that contributed.  The
+ * the site of the first non-Owned predecessor that contributed. The
  * helper `own_edge_inserts_drop` states the Q82 inserted-drop condition for
  * elaboration, and `own_loop_provenance` recognises a provenance site that
  * came from a back-edge to a loop header so the E002 wording can name the

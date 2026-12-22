@@ -3,11 +3,11 @@
 #include "sema/hir_core.h"
 #include "sema/sema.h"
 
-/* M3b B27: the per-body driver.  One body owns one Infer: the parameters go
+/* the per-body driver. One body owns one Infer: the parameters go
    into a fresh scope, the result type is the body's expectation, the block is
    checked, the inference state is solved and finished, sig_finish runs the E305
-   and generalisation marks, and finally the unit's types are zonked.  Nested
-   bodies (a callee typed on demand, M4's generic environments) save and
+   and generalisation marks, and finally the unit's types are zonked. Nested
+   bodies (a callee typed on demand, the generics stage's generic environments) save and
    restore the surrounding Tc state. */
 
 static bool body_kind(DefKind k) {

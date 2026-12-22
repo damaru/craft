@@ -23,7 +23,7 @@ const CtIntrinsic *ct_intrinsic(const char *unit, const char *name);
    the search root it was found through: a unit under the toolchain std
    directory is `std/<basename>` however it was spelled (`std/meta.craft`,
    `../../std/meta.craft`, or `-I <std-dir>` plus `meta.craft`), a prelude unit is
-   the "" key the builtins use.  ct_intrinsic_any matches NAME under any unit
+   the "" key the builtins use. ct_intrinsic_any matches NAME under any unit
    and is only a filter; ct_intrinsic_for is the dispatch lookup. */
 const CtIntrinsic *ct_intrinsic_any(const char *name);
 const CtIntrinsic *ct_intrinsic_for(const HirUnit *, const char *name);
@@ -37,20 +37,20 @@ int  ct_call(Sema *, const HirDef *fn, const struct CtVal *args, uint32_t n, Pos
 int  ct_splice_source(Sema *, const char *text, int cat, Pos at, struct CtVal *out);
 Sym  ct_gensym(Sema *, const char *hint);
 int  ct_fold_float(Sema *, const HirExpr *, int bits, uint64_t *ieee_bits_out);
-/* M2e e09: the layout view of the HIR.  hir_layout_ops adapts HirTy to M3's
-   LayoutTypeOps so M6's layout_type lays it out; the three queries use the
+/* sema e09: the layout view of the HIR. hir_layout_ops adapts HirTy to the type checker's
+   LayoutTypeOps so the lowering stage's layout_type lays it out; the three queries use the
    target's LayoutModel and append a Q146 layout-check record to u (when u is
-   not NULL).  Each returns 0 on success; an abstract type (a type parameter)
+   not NULL). Each returns 0 on success; an abstract type (a type parameter)
    is E609, an offset_of of a non-field is E607. */
 const LayoutTypeOps *hir_layout_ops(Sema *);
 int  hir_sizeof(Sema *, HirUnit *u, Pos at, const HirTy *, uint64_t *out);
 int  hir_alignof(Sema *, HirUnit *u, Pos at, const HirTy *, uint64_t *out);
 int  hir_offset_of(Sema *, HirUnit *u, Pos at, const HirTy *, Sym field, uint64_t *out);
-/* Expansion (M2d): evaluates a `when` condition and returns the taken branch
+/* Expansion: evaluates a `when` condition and returns the taken branch
  * node (an AST block, or a nested when), or NULL when nothing is taken. */
 const struct Node *ct_when_branch(Sema *, struct HirUnit *, struct HirScope *, uint32_t seq,
                                   const struct Node *when);
-/* M2e e16: materialise a compile-time value as checked HIR; see
+/* sema e16: materialise a compile-time value as checked HIR; see
    ct_materialise.h for the status codes. */
 int  ct_materialise(Sema *, const CtVal *, HirScope *, Expansion *);
 int  enum_discs(Sema *, struct HirDef *);

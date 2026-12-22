@@ -1,32 +1,32 @@
 #ifndef SC_SEMA_REQS_H
 #define SC_SEMA_REQS_H
 
-/* M4a A01: requirements, satisfactions, the satisfaction table, coherence,
-   dispatch and the SatHost M3's typer queries.
+/* generics A01: requirements, satisfactions, the satisfaction table, coherence,
+   dispatch and the SatHost the type checker's typer queries.
 
-   M4b B01 reconciliation against the merged M3/M2g headers:
-     - `gen_sat_host` implements M3's `SatHost` (sema/typer.h) and is installed
+   generics reconciliation against the merged typeck/sema headers:
+     - `gen_sat_host` implements the type checker's `SatHost` (sema/typer.h) and is installed
        with `tc_set_sat_host`; `sat_host_install` also registers the ParamOracle
        (`tyctx_set_param_oracle`, types.h).
-     - The records here are filled by M4b's collect_* pass from M2's HIR and
-       AST.  M2g's hir.h carries the payloads (`as.req {gen, prereqs, ops,
+     - The records here are filled by the generics stage's collect_* pass from the resolver's HIR and
+       AST. the resolver's hir.h carries the payloads (`as.req {gen, prereqs, ops,
        laws}`, `as.sat {gen, req, args, ops, laws}`, `as.law {gen, prop, mode}`)
        but fills `as.req.gen/ops/laws`, `as.sat.gen/ops/laws` and `as.law.gen`
-       only when a unit is read back from its .sci (exports.c); for the unit
-       being compiled the item's AST (`HirDef.ast`, M1's Node: NK_REQUIREMENT,
+       only when a unit is read back from its.sci (exports.c); for the unit
+       being compiled the item's AST (`HirDef.ast`, the parser's Node: NK_REQUIREMENT,
        NK_SATISFY, NK_LAW, NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT) is the
-       authoritative form.  `ReqOp.contracts`, `ReqLaw.hir` and `SatBind.expr`
+       authoritative form. `ReqOp.contracts`, `ReqLaw.hir` and `SatBind.expr`
        hold that AST / HIR pointer opaquely. */
 
 #include "sema/generics.h"
 
 typedef enum { SELF_NONE, SELF_REF, SELF_MUT, SELF_OWN, SELF_VAL } SelfMode;
-/* The `by MODE` of a law line or contract: M2 stores the word as a Sym
+/* The `by MODE` of a law line or contract: sema stores the word as a Sym
    ("proof", "test", "assume", "check"; genh_law_mode_of maps it). */
 typedef enum { LM_PROOF, LM_TEST, LM_ASSUME, LM_CHECK } LawMode;
 
 typedef struct ReqOp {
-    Sym name; Decl def; Generics gen;         /* gen.owner = def; own params and own where; elided lifetimes stay RG_ELIDED (M5 elides) */
+    Sym name; Decl def; Generics gen;         /* gen.owner = def; own params and own where; elided lifetimes stay RG_ELIDED (borrowck elides) */
     const Type *sig;                          /* TY_FN over the requirement's and the operation's own params */
     SelfMode self; bool has_requires;
     const void *contracts;                    /* opaque HIR/AST of requires/ensures (NK_CONTRACT), unchecked */
@@ -35,7 +35,7 @@ typedef struct ReqOp {
 typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; Pos at; } ReqLaw;   /* hir: the NK_LAW / NK_SAT_LAW Node */
 
 enum {
-    /* (bit 1 retired: ISS-681 - determining is no longer a prelude-name flag
+    /* (bit 1 retired: - determining is no longer a prelude-name flag
        but the `out` parameter shape of the requirement's signature.) */
     RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer Plain; plain-enum PartialEq/Eq via req_builtin */
     RQ_UNIT_ONLY     = 4,                     /* Drop Deref DerefMut Send Sync: type's own unit, declared type as first argument */
@@ -52,9 +52,9 @@ typedef struct Req {
     Pos at;
 } Req;
 
-/* The prelude requirements.  Their names are the prelude declarations of the
+/* The prelude requirements. Their names are the prelude declarations of the
    same spelling (req_known_name); gen_hir.h's genh_prelude_decl resolves one
-   in `prelude_scope`, which is the table M2's wk_get(Sema*, WkId) reads too.
+   in `prelude_scope`, which is the table the resolver's wk_get(Sema*, WkId) reads too.
    WkId (prelude.h) names only 18 of these 28, so GenHost.wk must not send
    every PreludeReq to wk_get. */
 typedef enum {
@@ -72,7 +72,7 @@ const Req *req_get(const GenCtx *g, ReqId id);
 ReqId req_by_decl(const GenCtx *g, Decl d);
 uint32_t req_count(const GenCtx *g);
 ReqId req_known(const GenCtx *g, PreludeReq k);
-const char *req_known_name(PreludeReq k);                   /* "PartialEq" ... */
+const char *req_known_name(PreludeReq k);                   /* "PartialEq"... */
 bool req_bind_known(GenCtx *g, ReqId id);                   /* binds id when GenHost.wk names its decl; sets RQ_* flags */
 int req_op_index(const Req *r, Sym name);                   /* -1 if none */
 /* Prerequisites of R(args), transitively, substituted; out is arena-allocated. */
@@ -80,7 +80,7 @@ uint32_t req_closure(GenCtx *g, ReqId r, const Type *const *args, uint32_t n, Pr
 
 typedef struct SatBind { uint32_t op; Decl fn; const void *expr; Pos at; } SatBind;
 typedef struct SatLaw { uint32_t law; LawMode mode; Pos at; } SatLaw;
-typedef struct SatClause { uint32_t op; bool ensures; LawMode mode; Pos at; } SatClause;   /* `requires/ensures by MODE;` (B.5, M7) */
+typedef struct SatClause { uint32_t op; bool ensures; LawMode mode; Pos at; } SatClause;   /* `requires/ensures by MODE;` (B.5, proof) */
 typedef struct Sat {
     SatId id; Decl def; ReqId req; Unit unit;
     Generics gen;                             /* gen.owner = def */
@@ -95,12 +95,12 @@ typedef struct Sat {
 const Sat *sat_get(const GenCtx *g, SatId id);
 
 /* (substituted operation signature, bound function) per binding, recorded by
-   check_sat for M5's Q154 check.  `fn_sig` (ISS-683) is the instantiated
-   bound-function signature with its regions: M4 compares the non-lifetime
+   check_sat for the borrow checker's Q154 check. `fn_sig` is the instantiated
+   bound-function signature with its regions: generics compares the non-lifetime
    structure (exact `shape` equality) and decides the region-kind direction
    rules it can (`static` outlives every region, nothing else outlives
    `static`); `life_deferred` marks that a named/elided region pair still
-   needs M5's variance solver.  M5 enforces lifetime subsumption from
+   needs the borrow checker's variance solver. borrowck enforces lifetime subsumption from
    `(op_sig, fn_sig)` (borrow-checker.md §10.6, rules.md B.3 Q154). */
 typedef struct SatPair {
     uint32_t op; const Type *op_sig; Decl fn; const Type *fn_sig;
@@ -127,7 +127,7 @@ SatList sattab_candidates(const GenCtx *g, ReqId r, const Type *first_arg);   /*
 SatList sattab_of_req(const GenCtx *g, ReqId r);    /* all buckets; coherence uses it only for a WILD first argument */
 void sattab_free(SatTable *t);                      /* frees the bucket map only */
 
-/* Coherence (H.2).  Two satisfactions either cannot overlap, do overlap, or
+/* Coherence (H.2). Two satisfactions either cannot overlap, do overlap, or
    *may* overlap: their tuples unify only under the assumption that a
    CONST_NEUTRAL term equals a closed one (G.5.3), so the overlap is possible
    and must be reported rather than assumed away. */
@@ -151,11 +151,11 @@ Resolution req_resolve(GenCtx *g, const Env *e, ReqId r, const Type *const *args
 bool req_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
 uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r, const Type *const *args, uint32_t n, const char *why);  /* E505 + notes */
 
-/* Functional dependencies (ISS-681, rules.md H.2): a requirement's `out`
-   parameters are determined by its input (non-`out`) tuple.  `req_nin` is the
+/* Functional dependencies (rules.md H.2): a requirement's `out`
+   parameters are determined by its input (non-`out`) tuple. `req_nin` is the
    number of leading input parameters (all parameters when nothing is `out`);
    `req_nout` the number of `out` parameters (0 when the requirement is not
-   determining).  `out` parameters are trailing: the parser, the prelude and
+   determining). `out` parameters are trailing: the parser, the prelude and
    the `.crafti` reader all keep that order, and a requirement with an `out`
    parameter anywhere but the tail is treated as having none. */
 uint32_t req_nin(const Req *r);
@@ -165,23 +165,23 @@ uint32_t req_nout(const Req *r);
    of the unique satisfaction (Requirement 22). */
 bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n, const Type ***out_args);
 
-/* Compiler-provided satisfactions beyond M3's structural Copy/Zeroable/Integer. */
+/* Compiler-provided satisfactions beyond the type checker's structural Copy/Zeroable/Integer. */
 bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t);     /* abstract leaves through env; plain-enum PartialEq/Eq; delegates to ty_is_copy etc. */
 bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t);            /* is t in what the compiler satisfies (E506 on a user satisfy) */
 /* Registers the ParamOracle with the TyCtx (tyctx_set_param_oracle), so that
    ty_is_copy/ty_is_zeroable/ty_needs_drop answer for an abstract leaf from the
-   environment `gen_set_env` recorded.  Idempotent; sat_host_install calls it. */
+   environment `gen_set_env` recorded. Idempotent; sat_host_install calls it. */
 void param_oracle_install(GenCtx *g);
 
-/* The host M3's typer queries.  gen_sat_host is a static host (no `self`): it
+/* The host the type checker's typer queries. gen_sat_host is a static host (no `self`): it
    recovers the GenCtx from the TyCtx argument, which sat_host_install maps, so
    several contexts can be installed without a shared mutable host record. */
 extern const SatHost gen_sat_host;                          /* query -> req_resolve + req_improve; op -> Sat.binds */
 /* All or nothing: installs the table host for `g->tcx` and the ParamOracle
    together, and returns false without installing either when `g->tcx` is not
-   set (a generics plugin that installed too early).  A half-wired state - the
+   set (a generics plugin that installed too early). A half-wired state - the
    oracle answering abstract leaves while every other question goes to the
-   level-0 host - is what this prevents.  Idempotent; M4b calls it from
+   level-0 host - is what this prevents. Idempotent; generics calls it from
    gen_stage after gen_hooks set g->tcx. */
 bool sat_host_install(GenCtx *g);
 void sat_host_forget(GenCtx *g);                            /* gen_free: drop the g->tc mapping */
@@ -189,7 +189,7 @@ void sat_host_forget(GenCtx *g);                            /* gen_free: drop th
 /* ---- diagnostics owned by diag_req.c (A14) ---- */
 
 /* E506 for two satisfactions of one requirement that overlap on `tuple`
-   (`n` entries; NULL and 0 when the caller has no unified tuple).  Adds one
+   (`n` entries; NULL and 0 when the caller has no unified tuple). Adds one
    note per satisfaction and returns 1. */
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
 /* E506 for two satisfactions that *may* overlap: the tuples unify only when a
@@ -198,8 +198,8 @@ uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *
 uint32_t diag_possible_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
 /* E506 for a satisfaction the compiler already answers for (`Copy`,
    `Zeroable`, `Integer`, a plain enum's `PartialEq`/`Eq`: Q77, Q179, Q136,
-   Q184, decision R3-2) or for a plain `satisfy Send`/`Sync` that must be
-   `unsafe` (concurrency.md §3).  `why` becomes the note. */
+   Q184, decision) or for a plain `satisfy Send`/`Sync` that must be
+   `unsafe` (concurrency.md §3). `why` becomes the note. */
 uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why);
 /* E506 for both `AsSlice(T, _)` and `AsStr(T, _)`: language Q139's
    "range-index view satisfied twice". */

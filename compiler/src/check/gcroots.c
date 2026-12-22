@@ -1,36 +1,36 @@
-/* GC-root and GC-safety pass (M5d d18; spec/language.md §11.4, §9.5;
+/* GC-root and GC-safety pass (borrowck; spec/language.md §11.4, §9.5;
  * spec/memory.md §1; spec/borrow-checker.md §10.11; Q55; Q127;
  * compiler/docs/sir.md "Globals, GC and Send/Sync", invariant I3).
  *
  * `gcroots_run` checks one final SIR body after the unsafe and Send/Sync
  * passes:
  *
- *   E013  a `gc(T)` type whose payload needs a drop (an owner inside the
+ *   E013 a `gc(T)` type whose payload needs a drop (an owner inside the
  *         collected heap: the collector runs no finalisers), anywhere in the
  *         body's local and global types; a `gc` closure literal that
  *         captures a value needing a drop; `gc.from_box(p)` with an owner
  *         payload; and an arena allocation (`Arena.alloc`/`alloc_slice`) of
  *         a GC-carrying element type (the arena buffer is not traced);
- *   E320  an arena allocation of an element type that needs a drop (`own(T)`
+ *   E320 an arena allocation of an element type that needs a drop (`own(T)`
  *         or a `Drop` type at any depth; no `reset` destructors run);
- *   E012  `free` applied to a `gc(T)` value (ST_FREE, or the `free`
+ *   E012 `free` applied to a `gc(T)` value (ST_FREE, or the `free`
  *         intrinsic with a `gc` argument);
  *   traced marking: `RV_BOX` whose pointee is GC-carrying is marked
- *         `traced = 1` (I3), so M6 picks the traced allocation.  The builder
+ *         `traced = 1` (I3), so lower picks the traced allocation. The builder
  *         already marks box allocations; the pass makes the invariant hold
  *         for hand-built and elaborated SIR too.
  *
  * Arena allocation is identified by the qualified method spelling of the
  * library API (`Arena.alloc` / `Arena.alloc_slice`, spec/memory.md §1); the
  * element type is the method's instantiated type argument, or the pointee of
- * the destination `mut(a, T)` / `slice_mut(a, T)` return type.  The element
+ * the destination `mut(a, T)` / `slice_mut(a, T)` return type. The element
  * is checked with the body's `TyView` predicates `needs_drop` and
  * `gc_carrying` (the §9.8 predicate; an abstract type parameter counts as
  * needing a drop unless `Copy`).
  *
  * SIR has no `traced` bit on ST_DROP or ST_FREE: only `SirRvalue.traced`
- * exists.  The pass enforces I3 for the allocation site; the release site's
- * traced choice for M6 is derived there from the type (`gc_carrying`). */
+ * exists. The pass enforces I3 for the allocation site; the release site's
+ * traced choice for lower is derived there from the type (`gc_carrying`). */
 
 #include <stdint.h>
 #include <string.h>

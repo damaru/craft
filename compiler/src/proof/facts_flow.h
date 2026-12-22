@@ -8,7 +8,7 @@
 #include "sir/sir.h"
 #include "check/facts.h"
 
-/* Forward C.3a dataflow over M5's SirBody + BodyFacts (spec/rules.md §C.3a).
+/* Forward C.3a dataflow over the borrow checker's SirBody + BodyFacts (spec/rules.md §C.3a).
  * Propagates branch facts, kills invalidated roots on FEV_ASSIGN / FEV_MUT_LOAN /
  * FEV_RAW_EXPOSE / loop headers, and invokes `on_call` at each TM_CALL site. */
 

@@ -4,15 +4,15 @@
 #include "base/codes.h"
 #include "sema/gen_hir.h"
 
-/* M4b B10: transparent type aliases (generics.md §3, Requirement 19).
+/* transparent type aliases (generics.md §3, Requirement 19).
 
    `type Name(P...) = T;` denotes `T` with the parameters substituted; the
    result is checked for well-formedness in the use's environment (Q156).
    The arguments are matched against the alias's parameter list by position
    and kind (E300 for a wrong count, E308 for an argument of the wrong kind);
-   lifetime arguments may be omitted (elision gives an elided region).  The
-   substitution is M3's kind-indexed `ty_subst`, because an alias target is
-   elaborated by M3's ty_elab and its parameters are the M3 parameter
+   lifetime arguments may be omitted (elision gives an elided region). The
+   substitution is the type checker's kind-indexed `ty_subst`, because an alias target is
+   elaborated by the type checker's ty_elab and its parameters are the typeck parameter
    declarations (alias targets contain no other owner's parameters). */
 
 typedef struct AParam {

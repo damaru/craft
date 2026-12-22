@@ -7,17 +7,17 @@
 
 /* ct/interp_expr.c: records a function-local `const`'s initialiser so the
    compile-time evaluator can fold it when a type names the binding, for
-   example an array length (ISS-167).  Declared here rather than in a header
+   example an array length. Declared here rather than in a header
    because the interpreter owns the registry and no other caller needs it. */
 void ct_local_const_register(Sema *s, HirDef *d, const HirExpr *init,
                              const HirTy *ty);
 
-/* M3b B22: blocks, bindings and the statement kinds whose typing needs no
-   other construct.  Assignment, loops, `if` and local items are registered by
+/* blocks, bindings and the statement kinds whose typing needs no
+   other construct. Assignment, loops, `if` and local items are registered by
    later tasks in the statement row tables; their rows report E399 until then.
    The defer body is typed at the `defer`, so a `return`, `break` or `continue`
-   that leaves it is reported here (E300, decision R3-9); `?` is found by a
-   small pre-scan because its checker belongs to M3c. */
+   that leaves it is reported here (E300, decision); `?` is found by a
+   small pre-scan because its checker belongs to typeck. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -51,18 +51,18 @@ static void scan_block(Tc *tc, HirBlock *b);
 static bool diverges(Tc *tc, const HirBlock *b);
 
 /* loop.c's answer for a loop or a label chain around one (§10.3), tri-state:
-   1 = no exit edge, 0 = has one, -1 = not a loop.  Declared here rather than
+   1 = no exit edge, 0 = has one, -1 = not a loop. Declared here rather than
    in tc.h to keep this change off the shared header. */
 int tc_loop_diverges(const HirStmt *st, const HirDef *label);
 
 /* Divergence of a value expression, used for match arms and for the
-   statement forms that carry a block.  Only the shapes a body actually
+   statement forms that carry a block. Only the shapes a body actually
    reaches are recognised; anything else may fall through.
 
-   The call arm is §8.2's "or a diverging call": `trap(msg)`, `unreachable()`
+   The call arm is §8.2's "or a diverging call": `trap(msg)`, `unreachable`
    and `longjmp` never return (§13.1, spec/errors.md §5) and neither does a
    function declared `diverges` (§6.3), which is what tc_expr_diverges
-   answers.  Divergence is NOT inferred from a body that happens to trap
+   answers. Divergence is NOT inferred from a body that happens to trap
    everywhere: §8.2 keeps such a function an ordinary one with its declared
    result type, and the `diverges` marker is the contract (its body is
    checked by E019). */
@@ -92,7 +92,7 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     if (!st)
         return false;
     /* §8.2: "every path ends in `return`, `break`, `continue`, or a diverging
-       call".  A `break` or `continue` in value position leaves the block
+       call". A `break` or `continue` in value position leaves the block
        without falling through its end, so it ends the path like a `return`. */
     if (st->kind == HS_RETURN || st->kind == HS_BREAK ||
         st->kind == HS_CONTINUE)
@@ -104,7 +104,7 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     /* A label is a wrapper, not a statement of its own (grammar.md §2.6
        `label_stmt = ident ":" stmt`): `done: return i;` at the end of a
        value-returning body ends every path in `return` just as the bare
-       `return i;` does, so §8.2 accepts the block without a tail.  Look
+       `return i;` does, so §8.2 accepts the block without a tail. Look
        through the label's one-statement block to the statement under it. */
     if (st->kind == HS_LABEL) {
         int d = tc_loop_diverges(st, NULL);   /* the label may wrap a loop */
@@ -115,17 +115,17 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
         return diverges(tc, st->then);
     /* §10.3: a `while` with the literal condition `true` (or a `for` with no
        condition) and no `break` that targets it has no exit edge, so the
-       block's end is unreachable just as for a diverging call (ISS-197). */
+       block's end is unreachable just as for a diverging call. */
     if (st->kind == HS_WHILE || st->kind == HS_FOR)
         return tc_loop_diverges(st, NULL) > 0;
-    /* `unsafe { ... }` and `{ ... }` in statement position arrive as an
+    /* `unsafe {... }` and `{... }` in statement position arrive as an
        expression statement over a block expression, not as HS_UNSAFE or
        HS_BLOCK, so a body ending `unsafe { return e; }` needs the same
-       look-through or it gets the false E300 of the label case above.  The
+       look-through or it gets the false E300 of the label case above. The
        same statement carries a bare `trap("boom");` for the call arm. */
     if (st->kind == HS_EXPR)
         return expr_diverges(tc, st->e);
-    /* `if cond { ... } else { ... }` diverges when both branches do; without an
+    /* `if cond {... } else {... }` diverges when both branches do; without an
        else the condition may fall through, so only the then-branch is no
        guarantee of divergence. */
     if (st->kind == HS_IF)
@@ -165,7 +165,7 @@ static void scan_expr(Tc *tc, HirExpr *e) {
     if (e->kind == HX_TRY) {
         (void)tc_err(tc, e->pos, E_300, "'?' cannot leave a defer body");
         /* Mark the node: the type pass must not add a second diagnostic for
-           the same `?` (it reports the M3c gap only for unmarked nodes). */
+           the same `?` (it reports the typeck gap only for unmarked nodes). */
         e->ty = ty_err(tc->tctx);
         return;
     }
@@ -236,7 +236,7 @@ const Type *check_block(Tc *tc, HirBlock *b, const Expect *ex) {
         /* §8.2: a block whose every path ends in `return`, `break`,
            `continue` or a diverging call "may stand in value position without
            a tail; it has no value and is accepted where any type is
-           expected".  It therefore imposes no constraint on the expectation:
+           expected". It therefore imposes no constraint on the expectation:
            take the expected type for the block's own node (so a diverging
            function body, branch or arm is not later rejected by a coercion
            against the `void` it would otherwise carry) instead of unifying
@@ -291,7 +291,7 @@ static void bind_simple(Tc *tc, HirStmt *st, const Type *t) {
         d->flags &= ~(uint32_t)DF_MUTABLE;
         /* A function-local `const` (the only immutable local: `let` is not a
            keyword) is a compile-time name when a type uses it, exactly as an
-           item-level const is (§4.3, §6.1; ISS-167). */
+           item-level const is (§4.3, §6.1). */
         ct_local_const_register(tc->sema, d, st->init, st->ty);
     }
     tc_scope_bind(tc, d);
@@ -310,14 +310,14 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
         bool ty_bad;
 
         t = ty_elab(tc, st->ty, TYOF_LOCAL);
-        /* ISS-213: a declared type that just failed -- an array bound whose
+        /* a declared type that just failed -- an array bound whose
            length is not a compile-time constant, say -- can leave `t` holding
            the bound's own type (the local `const N: usize = x as usize;`
-           leaves `[N]i32` as `usize`).  Typing the initialiser against that
+           leaves `[N]i32` as `usize`). Typing the initialiser against that
            would add a misleading E300 "array literal cannot initialize type
            'usize'" and a later E505 on the binding's use; the length's E511
-           at the culprit already said what is wrong.  Error-type the binding
-           (the same rule ISS-186 applied to an item const's declared type)
+           at the culprit already said what is wrong. Error-type the binding
+           (the same rule applied to an item const's declared type)
            and check the initialiser against that error type so its own
            sub-expressions are still typed, quietly. */
         ty_bad = tc->diags && diags_count(tc->diags, SEV_ERROR) > before;
@@ -399,7 +399,7 @@ const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
             (void)check_expr(tc, st->e, NULL);
             if (st->e->kind == HX_TUPLE && st->e->list.n == 0 &&
                 st->e->ty && ty_is_prim(ty_prune(st->e->ty), P_VOID)) {
-                /* Q205: `return ();` returns the empty value. */
+                /* Q205: `return;` returns the empty value. */
                 st->e = NULL;
                 return void_ty(tc);
             }
@@ -426,11 +426,11 @@ const Type *check_return(Tc *tc, HirStmt *st, const Expect *ex) {
         wexp.ty = want;
         wexp.cx = CX_VALUE;
         (void)check_expr(tc, st->e, &wexp);
-        /* ISS-191: a diverging call ends a value path (§8.2), so it is legal
-           where the result type is expected.  tc_coerce recognises it and
+        /* a diverging call ends a value path (§8.2), so it is legal
+           where the result type is expected. tc_coerce recognises it and
            stamps the call with that type without building a coercion node,
            which is the emitter's only record of the value the `return` has to
-           supply.  Skipping the coercion for a diverging operand left the
+           supply. Skipping the coercion for a diverging operand left the
            call `void`, so `return trap("x")` emitted `return <void call>;`
            and the C compiler rejected it. */
         if (!has_err(st->e->ty))
@@ -473,10 +473,10 @@ const Type *check_defer(Tc *tc, HirStmt *st, const Expect *ex) {
     }
     return void_ty(tc);
 }
-/* Statement-position `if`.  `HirStmt` for HS_IF keeps the condition in `e` and
+/* Statement-position `if`. `HirStmt` for HS_IF keeps the condition in `e` and
    the branches as blocks, which the HX_IF checker cannot consume, so the
    statement form is typed here: bool condition, both blocks checked, and the
-   statement itself yields void.  Value-position `if` stays with check_if. */
+   statement itself yields void. Value-position `if` stays with check_if. */
 static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
     if (st->e) {
         const Type *c = ty_prune(check_expr(tc, st->e, NULL));
@@ -492,7 +492,7 @@ static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
         }
         if (c && !has_err(c) && !ty_is_prim(c, P_BOOL))
             /* Positioned on the condition, which has already returned from
-               check_expr and so carries its own expansion stamp (ISS-148). */
+               check_expr and so carries its own expansion stamp. */
             (void)tc_err_child(tc, st->e->hyg, st->e->pos, E_300,
                                "if condition must be bool");
     }
@@ -566,7 +566,7 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
         return void_ty(tc);
     case HS_GOTO:
         /* §8.6: `goto` is allowed only inside an `unsafe` block; a `goto`
-           outside one is E403 (§12.4).  The block and label scope rules,
+           outside one is E403 (§12.4). The block and label scope rules,
            goto into the scope of an owner or a `defer`, and the backward and
            forward-jump rules over owners and `defer` (E403) belong to the
            SIR CFG/borrow-checker stage (§10.12); target resolution is there

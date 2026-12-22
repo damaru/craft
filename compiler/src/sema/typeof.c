@@ -2,7 +2,7 @@
 
 #include "base/codes.h"
 
-/* M3b B43: `typeof(e)` (Requirement 50 / Q199).
+/* `typeof(e)` (Requirement 50 / Q199).
  *
  * The operand is checked in no-effect mode, so no use mode, move, loan or
  * temporary is recorded (`typeof(^x)` creates no loan). The result is exact --
@@ -11,10 +11,10 @@
  * region occurs.
  *
  * Diagnostics:
- *   E323  the operand names a type
- *   E324  the result carries a region and `cx` is a `pub` signature or a field
- *   E325  the operand needs its own type (a parameter whose type is still being
- *         resolved); cycles through items are M2's demand (E325/E606) */
+ *   E323 the operand names a type
+ *   E324 the result carries a region and `cx` is a `pub` signature or a field
+ *   E325 the operand needs its own type (a parameter whose type is still being
+ *         resolved); cycles through items are the resolver's demand (E325/E606) */
 
 static bool type_def_kind(DefKind k) {
     switch (k) {

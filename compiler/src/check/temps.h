@@ -1,14 +1,14 @@
 #ifndef SC_CHECK_TEMPS_H
 #define SC_CHECK_TEMPS_H
 
-/* Temporary-scope borrow check (M5e e18; spec/language.md §7.5, Q140;
+/* Temporary-scope borrow check (borrowck e18; spec/language.md §7.5, Q140;
  * spec/borrow-checker.md §10.5; plan Design item 4).
  *
  * A non-place owner borrowed by `&e`/`^e`, a receiver adjustment or a
  * comparison operand is an `LF_TEMP` local whose storage ends at its
- * enclosing statement or condition.  A loan of such a temporary that is
+ * enclosing statement or condition. A loan of such a temporary that is
  * still live at the temporary's `ST_STORAGE_DEAD` escapes its scope: E010
- * with a note suggesting a binding for the owner.  The conflict pass also
+ * with a note suggesting a binding for the owner. The conflict pass also
  * consults `temps_loan_escapes` so a drop of the temporary at the end of its
  * statement is not reported as a plain E001 matrix conflict. */
 

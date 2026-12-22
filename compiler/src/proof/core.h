@@ -6,7 +6,7 @@
 #include "intern.h"
 #include "srcmap.h"
 
-/* Hash-consed Core IR for M7 proofs, contracts, and property testing
+/* Hash-consed Core IR for proof proofs, contracts, and property testing
  * (spec/rules.md §B, §C). Equal CId values denote alpha-equivalent nodes. */
 
 typedef uint32_t CId;   /* 0 = none / invalid */
@@ -20,7 +20,7 @@ typedef enum CTyKind {
     CTY_CHAR,
     CTY_UNIT,
     CTY_STR,
-    CTY_INT,    /* lit = bits | (sgn ? 0x100 : 0) */
+    CTY_INT,    /* lit = bits | (sgn ? 0x100: 0) */
     CTY_ARRAY,  /* lit = len, kid[0] = elem */
     CTY_SLICE,  /* kid[0] = elem */
     CTY_TUPLE,  /* kid[0..n-1] = elem types */

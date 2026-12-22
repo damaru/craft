@@ -7,11 +7,11 @@
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
 
-/* M3b B19: tuples, tuple fields (E307) and array literals (Q164, Q44), plus
-   the builtin `.len`.  An array literal takes its element type and length from
+/* tuples, tuple fields (E307) and array literals (Q164, Q44), plus
+   the builtin `.len`. An array literal takes its element type and length from
    the expected type or, without one, from its elements; a trailing `..` needs
    an expected length and a Zeroable element type (E301) and fills the rest
-   with zeros.  `.len` is `usize` for arrays, slices and str. */
+   with zeros. `.len` is `usize` for arrays, slices and str. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -31,7 +31,7 @@ const Type *check_tuple(Tc *tc, HirExpr *e, const Expect *ex) {
         return NULL;
     n = e->list.n;
     if (n == 0) {
-        /* Q205 unit handling: `()` is the empty value, type `void` (its type
+        /* Q205 unit handling: `` is the empty value, type `void` (its type
            position already elaborates to void, the empty result type). */
         const Type *w = want_of(ex);
 

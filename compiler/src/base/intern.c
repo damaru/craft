@@ -67,11 +67,11 @@ static void tab_grow(Interner *in) {
 
 /* Both halves of the table index are uint32_t (Sym and Ent.len), so a name of
    more than UINT32_MAX bytes and a symbol number past UINT32_MAX are both
-   unrepresentable.  Neither is reachable from a source file that exists, but
+   unrepresentable. Neither is reachable from a source file that exists, but
    truncating rather than reporting would be silent: (uint32_t)n stores a
    length that never compares equal again, and in->n past UINT32_MAX wraps the
    Sym to 0, which means "no symbol", so the next name reuses a live symbol and
-   name resolution answers with the wrong name.  Report both. */
+   name resolution answers with the wrong name. Report both. */
 static void intern_put(Interner *in, uint32_t h, const char *s, size_t n) {
     if (in->n > UINT32_MAX) {
         fputs("intern: symbol space exhausted (more than UINT32_MAX names)\n", stderr);

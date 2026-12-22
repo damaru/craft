@@ -6,12 +6,12 @@
 #include "sema/resolve.h"
 #include "syntax/ast.h"
 
-/* M4b B05: `Req` from requirement items.
+/* `Req` from requirement items.
 
    A requirement item of the unit being compiled has only its AST
    (`NK_REQUIREMENT`: `a` = `NK_GENERICS`, `b` = `NK_WHERE`, `list` = the
-   `NK_FN` operations and `NK_LAW` laws); M2 never builds `as.req.gen/ops/laws`
-   for source (gen_hir.h records the asymmetry).  So the record is read from
+   `NK_FN` operations and `NK_LAW` laws); sema never builds `as.req.gen/ops/laws`
+   for source (gen_hir.h records the asymmetry). So the record is read from
    the AST:
 
      - parameters: `collect_ast_generics` synthesizes the parameter `HirDef`s
@@ -21,18 +21,18 @@
        `req` is collected on demand through `gen_collect_req` (a prelude
        requirement is collected from its own unit's AST the first time any
        item names it);
-     - operations: one `ReqOp` per `NK_FN`.  Its own parameters are the
+     - operations: one `ReqOp` per `NK_FN`. Its own parameters are the
        `NK_GPARAM`s and the `a: lifetime` parameters of its parameter list
-       (M1 parses the latter as an `NK_PARAM` whose type node is the path
+       (parser parses the latter as an `NK_PARAM` whose type node is the path
        `lifetime`); they get their own `Generics` owned by a synthesized
        `DK_REQ_OP` declaration (the requirement's AST has no `HirDef` for an
-       operation).  The signature is a `TY_FN` over the value parameters and
-       the result; an elided lifetime in it stays `RG_ELIDED` (M3's
-       `ty_ctor`), which is what M5's elision expects.  `self` mode is the
-       receiver of the parameter named `self`.  A `requires`/`ensures` clause
+       operation). The signature is a `TY_FN` over the value parameters and
+       the result; an elided lifetime in it stays `RG_ELIDED` (the type checker's
+       `ty_ctor`), which is what the borrow checker's elision expects. `self` mode is the
+       receiver of the parameter named `self`. A `requires`/`ensures` clause
        is kept opaque (`ReqOp.contracts` is the operation's `NK_FN` node, whose
        `list2` holds the `NK_CONTRACT` nodes) and `has_requires` records
-       whether a `requires` clause is present (B13's contract-line rule);
+       whether a `requires` clause is present ('s contract-line rule);
      - laws: one `ReqLaw` per `NK_LAW` member, kept opaque (`hir` is the node,
        `nparams` the number of its declared parameters, `def` a synthesized
        `DK_LAW` declaration so a satisfaction's law line can name it);
@@ -41,15 +41,15 @@
 
    Requirement 35: an operation signature's `HT_TYPEOF` is resolved here,
    once, with the requirement's `Env` installed by `tc_set_genv` (and
-   `gen_set_env` for M3's ParamOracle), through M3's `ty_elab`, which routes
-   `HT_TYPEOF` to `tc_resolve_typeof`.  An operand over the requirement's
-   abstract parameters needs M4's `param_use` hook (B09/B17), so until those
-   land such an operand answers with M3's default E399 -- the resolution still
+   `gen_set_env` for the type checker's ParamOracle), through the type checker's `ty_elab`, which routes
+   `HT_TYPEOF` to `tc_resolve_typeof`. An operand over the requirement's
+   abstract parameters needs the generics stage's `param_use` hook, so until those
+   land such an operand answers with the type checker's default E399 -- the resolution still
    happens at the one place Requirement 35 names.
 
    An imported requirement (no AST, read from a `.crafti`) carries its parameters,
    prerequisites and member names in `as.req`; its operations have no
-   signatures there (M2's `requirement_rec` writes only their names), so an
+   signatures there (the resolver's `requirement_rec` writes only their names), so an
    imported operation keeps `sig == NULL`. */
 
 static void tc_push(Tc *tc, HirUnit *hu, HirDef *fn, HirUnit **u0, HirDef **f0) {
@@ -64,7 +64,7 @@ static void tc_pop(Tc *tc, HirUnit *u0, HirDef *f0) {
     tc->fn = f0;
 }
 
-/* ---- imported requirement (a .sci record, no AST) ---- */
+/* ---- imported requirement (a.sci record, no AST) ---- */
 
 static Pred *imported_prereqs(GenCtx *g, const HirDef *d, const CollectPK *pk, uint32_t npk,
                               uint32_t *nout) {
@@ -163,7 +163,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
     preds = imported_prereqs(g, d, pk, npk, &npreds);
     rr->gen.where = preds;
     rr->gen.nwhere = npreds;
-    /* the where of the .sci record too, when the prereq list was empty */
+    /* the where of the.sci record too, when the prereq list was empty */
     if (!npreds)
         collect_hir_where(g, genh_gen(d), pk, npk, &rr->gen.where, &rr->gen.nwhere);
     if (ops && ops->n) {
@@ -184,7 +184,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
             ov[i].at = od->pos;
             /* An operation signature carried by the interface: elaborate its
                parameter and result types in the requirement's scope
-               (ISS-671 item 5).  A result the interface leaves unwritten
+               (item 5). A result the interface leaves unwritten
                (`ret _`) is the operation's `void`; an operation with no
                written result type is a valid declaration. */
             for (k = 0; k < od->as.fn.params.n; k++) {
@@ -203,7 +203,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
 
                 /* ty_elab keys an HT_NAME parameter by its declaration def;
                    the requirement's substitution in `ty_apply` keys it by
-                   the requirement declaration and its parameter index.  Bind
+                   the requirement declaration and its parameter index. Bind
                    each requirement parameter def to the owner-keyed form. */
                 subst_init(&sb, g->ar);
                 av = d->as.req.gen.params.n
@@ -246,8 +246,8 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                 tc->fn = f0save;
             }
             ov[i].sig = ty_fn(g->tc, ptys, nval, ret ? ret : ty_err(g->tc), 0);
-            /* M4d D05: the operation's own type/const parameters and its own
-               `where` (Q175).  The interface carries both since req_op_rec
+            /* generics D05: the operation's own type/const parameters and its own
+               `where` (Q175). The interface carries both since req_op_rec
                writes them; an operation without them keeps an empty record. */
             {
                 const HirGenerics *og = &od->as.fn.gen;
@@ -255,7 +255,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                 CollectPK *opk = NULL;
 
                 /* The operation's own parameters: hir_fn keeps a
-                   parameter-list generic (`fn hash(H: type, ...)`) among
+                   parameter-list generic (`fn hash(H: type,...)`) among
                    as.fn.params, and the interface reader rebuilds them the
                    same way. */
                 for (j = 0; j < od->as.fn.params.n; j++) {
@@ -308,9 +308,9 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                 }
                 /* The signature types were elaborated before the operation's
                    own parameters had their CollectPK table; rekey them from
-                   M3's parameter-declaration key to M4's (owner, index) so
+                   the type checker's parameter-declaration key to the generics stage's (owner, index) so
                    `ty_apply` substitutes the operation's own type parameters
-                   (`Hash.hash(H, ...)`). */
+                   (`Hash.hash(H,...)`). */
                 if (opk && nown) {
                     uint32_t pk_i;
 
@@ -589,7 +589,7 @@ static ReqId collect_source(GenCtx *g, const HirDef *d, HirUnit *hu) {
     r.gen.params = gps;
     r.gen.nparams = ngp;
     /* Add before the prerequisites are resolved: a prerequisite chain that
-       names this requirement again finds the id and terminates (B12 reports
+       names this requirement again finds the id and terminates (reports
        the cycle). */
     id = req_add(g, &r);
     rr = (Req *)req_get(g, id);

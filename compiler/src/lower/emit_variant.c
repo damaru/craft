@@ -7,12 +7,12 @@
 #include "lower/enum_c.h"
 #include "sema/typer.h"
 
-/* n1a: enum variant construction in expression position.  The emitted shape
+/* n1a: enum variant construction in expression position. The emitted shape
    is the same one emit_type.c/layout_enum.c laid out:
 
-       payload enum:  ((Tag){ .tag = (uint8_t)<disc>,
-                              .payload = { .<Variant> = <value> } })
-       bare enum:     ((Tag)Tag_<Variant>)
+       payload enum: ((Tag){.tag = (uint8_t)<disc>,
+                              .payload = {.<Variant> = <value> } })
+       bare enum: ((Tag)Tag_<Variant>)
 
    The tag is the numeric discriminant, never the symbolic Tag_<Variant>
    spelling: a payload enum emits no such constant, so only the value that
@@ -47,11 +47,11 @@ static bool bare_enum(const TyHost *h, const Type *et, uint32_t nv) {
 
 /* LE-C2: a payload value is a value, so it is rendered by the one expression
    dispatcher every other value goes through (`emit_text`, the public wrapper
-   for ex()).  The payload position has no rules of its own; the aggregate
+   for ex). The payload position has no rules of its own; the aggregate
    text builder that used to stand here printed an HX_LOCAL by its *source
    spelling* (`.Num = y` for a local the C declares as `l_y`) and an HX_STR as
    a bare C string (`.Text = "hi"` for a `sc_str` field), neither of which is
-   the value.  A nested variant now reaches ex_variant through the same chain
+   the value. A nested variant now reaches ex_variant through the same chain
    and still gets the numeric tag. */
 static bool put_value(EmitCx *cx, Sb *b, const HirExpr *e) {
     const char *s;
@@ -143,9 +143,9 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e) {
     else
         disc = idx;
     if (bare_enum(h, et, nv)) {
-        /* Q200 / ISS-207: a `: T` enum is a typedef of T', so a variant is
+        /* Q200: a `: T` enum is a typedef of T', so a variant is
            its literal value cast to T' (generated code never needs the C
-           enum member).  Without `: T` the C enum member stays. */
+           enum member). Without `: T` the C enum member stays. */
         if (under != NULL) {
             const char *lit = enum_disc_lit(cx->w, under, disc);
 
@@ -199,9 +199,9 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e) {
     return ret_dup(cx, &b);
 }
 
-/* Q127 / ISS-207: the plain-enum associated function `E.from_int(n)` lowers
+/* Q127: the plain-enum associated function `E.from_int(n)` lowers
    to a call of a generated static inline helper, one per (enum, argument
-   type), emitted once through cw_once.  There is no runtime helper for
+   type), emitted once through cw_once. There is no runtime helper for
    Option: Option is a payload enum (prelude core.craft, None = 0, Some = 1), so
    the helper returns the same compound literal ex_variant writes for an
    Option value.
@@ -209,12 +209,12 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e) {
    The argument is any integer type, so the test compares mathematical
    values, not truncated bit patterns: a signed argument is widened to
    int64_t, an unsigned one to uint64_t, and a discriminant whose value does
-   not fit that domain is dropped (it can never match).  A `: i8` enum with
+   not fit that domain is dropped (it can never match). A `: i8` enum with
    A = -3 therefore answers None for 253 rather than matching A after a
-   narrowing cast.  The switch carries every discriminant the enum declares,
+   narrowing cast. The switch carries every discriminant the enum declares,
    so a sparse enum needs no range-plus-density assumption (Q127, Q200). */
 
-/* The C initialiser value of a variant's discriminant in its enum type.  A
+/* The C initialiser value of a variant's discriminant in its enum type. A
    `: T` enum is a typedef of T', so the literal cast to T' (enum_c.h); a
    bare C enum takes the int literal cast to the enum tag. */
 static const char *from_int_enum_value(Cw *w, const Type *under,

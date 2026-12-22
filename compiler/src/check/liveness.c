@@ -1,20 +1,20 @@
-/* M5c c19: backward use-live and drop-live liveness (spec/borrow-checker.md
+/* backward use-live and drop-live liveness (spec/borrow-checker.md
  * §10.5, §10.12 phase 3; compiler/docs/sir.md "Region inference" item 3).
  *
  * `live_compute` runs two backward dataflows over the final numbered CFG:
  *
- *   use-live   live_in = (live_out - defs) u uses
- *   drop-live  drop_in = (drop_out - defs) u drop-uses
+ *   use-live live_in = (live_out - defs) u uses
+ *   drop-live drop_in = (drop_out - defs) u drop-uses
  *
  * Definitions are whole-local `ST_ASSIGN` destinations, storage live/dead
- * markers and whole-local `ST_FREE`/`ST_CONSUME`.  Uses are operand places,
+ * markers and whole-local `ST_FREE`/`ST_CONSUME`. Uses are operand places,
  * borrowed/indexed/projected places (root and index key locals) and the
  * return slot at `TM_RETURN`; `ST_DROP` contributes only a drop-live use so
  * a leaf borrow in a dropped type is not kept live by drop-liveness.
  *
  * The fixed point is a backward worklist over the reachable CFG (a block is
  * re-queued when its entry set changes, updating its predecessors); after
- * convergence one pass records the per-point sets.  Every block always has a
+ * convergence one pass records the per-point sets. Every block always has a
  * terminator point, so a block entry set is the set before its first point.
  * Unreachable blocks stay empty. */
 
@@ -265,9 +265,9 @@ static uint32_t max_succs(const SirBody *b) {
     return m;
 }
 
-/* Backward transfer through a whole block: OUT -> entry.  Stores the entry
+/* Backward transfer through a whole block: OUT -> entry. Stores the entry
  * sets in IN_LIVE/IN_DROP and, when PT_USE/PT_DROP are non-NULL, every point
- * set.  LIVE_WORK/DROP_WORK are scratch sets of the caller. */
+ * set. LIVE_WORK/DROP_WORK are scratch sets of the caller. */
 static void transfer_block(const SirBody *b, SirBlock blk, const Back *proto,
                            const Bits *out_live, const Bits *out_drop,
                            Bits *in_live, Bits *in_drop,

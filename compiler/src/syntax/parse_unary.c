@@ -47,7 +47,7 @@ const Node *p_postfix(Parser *p) {
             /* The index is a subexpression: an assignment there is not the
                one assignment a statement may make, so it must be rejected by
                the postfix guard (E107) rather than left in the stream, where
-               it surfaced as `E114: expected ], found =` (SY-M7). */
+               it surfaced as `E114: expected ], found =` (SY-proof). */
             uint8_t saved = p->allow_assign;
 
             p->allow_assign = 0;
@@ -194,7 +194,7 @@ static const Node *prefix(Parser *p) {
     }
 }
 
-/* cast_level (grammar.md §2.8, level 3): `x as T { "as" type }`.  The prefix
+/* cast_level (grammar.md §2.8, level 3): `x as T { "as" type }`. The prefix
    operators bind tighter than `as`, so `-x as T` is `(-x) as T` and
    `&x as T` is `(&x) as T` (language.md §7.1, Q134). */
 const Node *p_unary(Parser *p) {

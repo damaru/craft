@@ -1,5 +1,5 @@
 /* Build planning: the import closure of a program, its dependency order and
-   the staleness of each unit.  Staleness itself is M2's `sci_stale`
+   the staleness of each unit. Staleness itself is the resolver's `sci_stale`
    decision (the same one `ensure_current` acts on); this file only turns
    the answer into a plan: a stale unit with source is rebuilt, --no-rebuild
    turns it into E404, and a unit with no source to rebuild under a changed
@@ -271,7 +271,7 @@ static PlanNode *resolve_import(BuildPlan *p, PlanNode *from, const char *name,
         free(sci_name);
     }
     /* The import may already be loaded as an interface-only module in a
-       hand-assembled test; report M2's E200 when nothing resolves. */
+       hand-assembled test; report the resolver's E200 when nothing resolves. */
     plan_error(p, E_200, pos, "cannot find module '%s'", name ? name : "?");
     free(dir);
     return NULL;
@@ -428,7 +428,7 @@ static void evaluate_node(BuildPlan *p, PlanNode *n) {
         }
     }
 
-    /* --force rebuilds every unit with source regardless of .sci freshness. */
+    /* --force rebuilds every unit with source regardless of.sci freshness. */
     if (p->s && p->s->opts.force && n->has_source && !n->skip &&
         n->state == BUILD_UNIT_CURRENT) {
         n->state = BUILD_UNIT_REBUILD;

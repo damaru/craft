@@ -60,12 +60,12 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
     c->list2 = subst_list(ast, n->list2, org, s);
     c->pragmas = subst_list(ast, n->pragmas, org, s);
     /* `fn $name(...)`: NK_FN.e carried the splice node; after substitution it
-       holds the bound name node, which becomes the declaration's name.  It
+       holds the bound name node, which becomes the declaration's name. It
        stays on the node so item expansion can tell a spliced name (which
        binds in the calling unit) from a literal one (hygienic). */
     if (c->kind == NK_FN && c->e && c->e->kind == NK_IDENT)
         c->name = c->e->name;
-    /* `($name) => ...`: the parameter node keeps the splice's node in `e`;
+    /* `($name) =>...`: the parameter node keeps the splice's node in `e`;
        after substitution it holds the bound name, which becomes the binder's
        name and marks the binder as caller source (Q152). */
     if (c->kind == NK_PARAM && c->e && c->e->kind == NK_IDENT)
@@ -95,7 +95,7 @@ static NodeList subst_list(Ast *ast, NodeList src, OriginId org, Sub *s) {
         return out;
     /* A list splice contributes b->list.n elements, not the one slot it
        occupies in `src`, so the destination is sized from what it will
-       receive and not from the template's element count (SY-C1).  This pass
+       receive and not from the template's element count (SY-C1). This pass
        is pure: it looks bindings up without consuming a `uses` credit, so the
        substitution below still sees the same first/rest sequence. */
     for (uint32_t i = 0; i < src.n; i++) {

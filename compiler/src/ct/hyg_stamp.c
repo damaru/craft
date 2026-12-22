@@ -101,11 +101,11 @@ HirDef *hyg_resolve_ref(Sema *s, HirScope *sc, const Node *ref, uint32_t seq_lim
     return d;
 }
 
-/* Q152: resolve one name use.  A name written inside a quote belongs to the
+/* Q152: resolve one name use. A name written inside a quote belongs to the
  * definition site: first the binders the expansion itself introduced (a
  * `const` or parameter written in the quote), then the names visible where
  * the quote was written (the `comptime fn` body and its unit), and never the
- * caller's lexical names, which is what makes the expansion hygienic.  A
+ * caller's lexical names, which is what makes the expansion hygienic. A
  * name that arrived through a splice has no stamp and resolves in the caller,
  * exactly as written. */
 HirDef *hyg_lookup_use(Sema *s, const HirScope *sc, Sym name, uint32_t hyg,
@@ -121,7 +121,7 @@ HirDef *hyg_lookup_use(Sema *s, const HirScope *sc, Sym name, uint32_t hyg,
 }
 
 /* The unit a node written inside a quote belongs to, for the access rules
- * that are stated per unit (a private field of §4.3a).  NULL for ordinary
+ * that are stated per unit (a private field of §4.3a). NULL for ordinary
  * source and for a name with no definition unit. */
 HirUnit *hyg_defsite_unit(const Sema *s, const Node *n) {
     const HygEntry *e;

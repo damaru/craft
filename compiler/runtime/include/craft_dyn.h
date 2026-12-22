@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Craft M10a Dyn 16-byte tagged union & host API (spec/dyn.md §2, §4; spec/lib/dyn.md). */
+/* the language dyn Dyn 16-byte tagged union & host API (spec/dyn.md §2, §4; spec/lib/dyn.md). */
 
 typedef enum sc_dyn_tag {
     SC_DYN_NULL = 0,
@@ -59,7 +59,7 @@ typedef sc_dyn (*sc_dyn_raw_fn_ptr)(sc_dyn_slice_like args);
 
 sc_dyn sc_dyn_fn_new(sc_dyn_fn_ptr fn, void *env, const char *name);
 sc_dyn sc_dyn_fn_new_raw(sc_dyn_raw_fn_ptr fn);
-/* Craft gc closure box { fn, drop, env } passed by value (same SysV layout). */
+/* the language gc closure box { fn, drop, env } passed by value (same SysV layout). */
 typedef struct sc_dyn_closure_box {
     void *fn;
     void (*drop)(void *);

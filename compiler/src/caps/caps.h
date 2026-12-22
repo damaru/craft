@@ -7,7 +7,7 @@
 #include "driver/sumry.h"
 #include "sema/tcfg.h"
 
-/* M8 capability sets, leaf/intrinsic classifiers, transitive SCC closure,
+/* link capability sets, leaf/intrinsic classifiers, transitive SCC closure,
  * and E214 diagnostics (spec/bindings.md §1.4, §3.6; Q171, Q172). */
 
 typedef uint32_t CapSet;

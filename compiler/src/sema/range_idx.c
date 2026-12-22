@@ -10,21 +10,21 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* ISS-210: declared in borrow.c; the exclusive-view path applies the same
-   gc/unsafe gate as `^g` and `^*g`.  (A declaration belongs in sema/sugar.h;
+/* declared in borrow.c; the exclusive-view path applies the same
+   gc/unsafe gate as `^g` and `^*g`. (A declaration belongs in sema/sugar.h;
    that header was left untouched here.) */
 bool tc_excl_gc_gate(Tc *tc, HirExpr *e, const HirExpr *place, const Type *t);
 
-/* M3d D08: range indexing `a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`
+/* typeck D08: range indexing `a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`
    and `a[..]` (language.md §4.3, §6.7, Q106, Q139).
 
    The base rule is Q139: the base is a place, or an expression whose type is
    `slice`, `slice_mut` or `str`; an array value or library container value
-   that is not a place is E306.  A shared view of an array or `slice_mut` is
+   that is not a place is E306. A shared view of an array or `slice_mut` is
    `slice`, an exclusive view is `slice_mut`; `str` is always `str` and has no
-   exclusive view (E003).  A `mut` base or an exclusive context makes the view
+   exclusive view (E003). A `mut` base or an exclusive context makes the view
    mutable, and a mutable view of a `ref` base, a shared `slice` or `str` is
-   E003.  Library types route through the prelude requirements AsSlice,
+   E003. Library types route through the prelude requirements AsSlice,
    AsSliceMut and AsStr with the satisfaction host; a type that satisfies both
    AsSlice and AsStr is E506. */
 

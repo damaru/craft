@@ -1,20 +1,20 @@
-/* M5c c17: outlives constraint solver (spec/borrow-checker.md §10.6, §10.12
+/* outlives constraint solver (spec/borrow-checker.md §10.6, §10.12
  * phase 3; compiler/docs/sir.md "Region inference" design item 5).
  *
  * `regions_solve` deduplicates `RegionCx.cons` and computes the least fixed
  * point of
  *
- *     value[longer] |= value[shorter]      for every longer: shorter
+ *     value[longer] |= value[shorter] for every longer: shorter
  *
  * where each `value[var]` is a bitset over the body points followed by the
- * universal end markers (`univ.c`).  The worklist starts with every
+ * universal end markers (`univ.c`). The worklist starts with every
  * variable; a variable is re-enqueued only when the bits of some region that
  * reaches it changed, so a cycle converges after every element has been
  * propagated at most once per strongly connected component.
  *
  * Duplicate constraints (same longer/shorter) are removed in place keeping
  * the first occurrence, so the recorded site and reason of the first cause
- * survive for diagnostics.  Out-of-range variable ids are ignored.  The
+ * survive for diagnostics. Out-of-range variable ids are ignored. The
  * function returns 0 on success (error count contract of the region pass)
  * and 1 when the body has no allocated value table. */
 
@@ -24,7 +24,7 @@
 #include "check/region.h"
 #include "sir/bits.h"
 
-/* Deduplicate CONS in place.  Returns the new constraint count. */
+/* Deduplicate CONS in place. Returns the new constraint count. */
 static uint32_t dedup_cons(RegionCx *rcx) {
     size_t i, w = 0;
 

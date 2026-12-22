@@ -1,10 +1,10 @@
-/* M5e e12: return, closure captures, scope/task regions and dyn payload
+/* borrowck e12: return, closure captures, scope/task regions and dyn payload
  * constraints (spec/borrow-checker.md §10.5-§10.6, §10.11, §10.12;
  * compiler/docs/sir.md "Region inference" item 4, "Intrinsics").
  *
  *   - `TM_RETURN`: the return slot `_0`'s region slots flow into the
  *     universal result regions described by the body signature's result
- *     slots (`SG_STATIC` -> static, `SG_LIFE i` -> universal i+1).  A type
+ *     slots (`SG_STATIC` -> static, `SG_LIFE i` -> universal i+1). A type
  *     parameter slot (`SG_TPARAM`) has no body-local region occurrence and
  *     is skipped, matching `TyView.slots`.
  *   - `RV_CLOSURE`: each borrow capture's loan region is constrained against
@@ -17,7 +17,7 @@
  *     inclusive).
  *   - `IN_TASK_START`: every borrow capture's loan region must contain the
  *     scope region of the token operand (`capture_loan: scope_region`).
- *   - `dyn_own(R + a)`: each `DynOutlives` obligation M4 recorded for the
+ *   - `dyn_own(R + a)`: each `DynOutlives` obligation generics recorded for the
  *     function (`gen_dyn_obligations`) constrains every payload-lifetime
  *     slot of the matching `SCK_DYN` cast to outlive `a` (`payload: a`). */
 
@@ -339,7 +339,7 @@ void cons_ret_term(ConsCtx *cc, SirBlock blk, const SirTerm *t, SirPt at) {
         cons_task_start(cc, blk, t, at);
 }
 
-/* ---- dyn_own(R + a) payload obligations from M4 ---- */
+/* ---- dyn_own(R + a) payload obligations from generics ---- */
 
 static RVar region_to_var(const RegionCx *rcx, const Region *r) {
     if (!r)

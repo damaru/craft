@@ -6,12 +6,12 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 
-/* M3b B21: variant construction (language.md §4.3b, Q126, Q200).
+/* variant construction (language.md §4.3b, Q126, Q200).
    `Shape.Circle(1.0)`, `Shape.Empty`, `Option.Some(x)`, `None` and the other
    unqualified prelude variants all reach the typer as a call (HX_CALL) or a
-   path (HX_DEF/HX_QUAL) whose resolved def is a DK_VARIANT.  The construction
+   path (HX_DEF/HX_QUAL) whose resolved def is a DK_VARIANT. The construction
    becomes an HK_VARIANT node carrying the enum declaration and the variant
-   index (plan §"Typed HIR").  A payload whose type is `void` after
+   index. A payload whose type is `void` after
    substitution has no value and no storage, so it consumes no argument. */
 
 static bool has_err(const Type *t) {
@@ -128,7 +128,7 @@ static uint32_t variant_index(const HirDef *en, const HirDef *v) {
 }
 
 /* No hir_mk_variant builder exists in hir_core.h; the HK_VARIANT node is
-   built here directly, as B21 allows. */
+   built here directly, as allows. */
 static void emit_variant(Tc *tc, HirExpr *e, const HirDef *en, const HirDef *v,
                          uint32_t idx, HirExprs args, const Type *ty) {
     HirCore *c = arena_alloc(tyctx_arena(tc->tctx), sizeof *c);
@@ -236,9 +236,9 @@ const Type *check_variant(Tc *tc, HirExpr *e, const Expect *ex) {
             slots[nfields++] = t;
     }
 
-    /* Q205 unit handling: `Ok(())` writes the empty unit value for a `void`
-       payload, equivalent to the canonical `Ok()`.  When all raw payload
-       positions are supplied, a void slot may carry `()` and is dropped from
+    /* Q205 unit handling: `Ok()` writes the empty unit value for a `void`
+       payload, equivalent to the canonical `Ok`. When all raw payload
+       positions are supplied, a void slot may carry `` and is dropped from
        the compact argument list. */
     if (args.n == ntotal && nfields < ntotal) {
         HirExpr **out = arena_alloc(tyctx_arena(tc->tctx),

@@ -1,7 +1,7 @@
 #ifndef SC_CT_MULTI_ITEM_H
 #define SC_CT_MULTI_ITEM_H
 
-/* Item-level expansion (e06).  A `comptime fn` called in item position may expand
+/* Item-level expansion (e06). A `comptime fn` called in item position may expand
  * to any number of items; they are built in source order in one scope. */
 
 #include "base.h"

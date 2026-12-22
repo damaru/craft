@@ -6,7 +6,7 @@
 #include "sema/sema.h"
 
 /* Room for every prelude, target and meta intrinsic (the target module alone
- * registers 32 constants).  Overflow used to fail the registration silently. */
+ * registers 32 constants). Overflow used to fail the registration silently. */
 #define CT_INTRINSIC_MAX 256u
 static CtIntrinsic table[CT_INTRINSIC_MAX];
 static uint32_t ntable;
@@ -31,13 +31,13 @@ int ct_register_intrinsic(const char *unit, const char *name, CtIntrinsicFn fn) 
 }
 
 /* The registry key of a unit, derived from where it really lives rather than
- * from the search root it was found through.  A unit under the toolchain std
+ * from the search root it was found through. A unit under the toolchain std
  * directory is `std/<basename>` (the spelling every registration uses): the
  * std tree's own fixtures reach it as `../../std/meta.craft`, a user outside the
  * tree as `-I <std-dir>` plus `include("meta.craft")`, and both must dispatch to
- * the same intrinsics.  A prelude unit is the "" key the builtins register
- * under.  NULL when the unit is not compiler-provided, in which case nothing
- * is derived and the caller falls back to the historical name-only search. */
+ * the same intrinsics. A prelude unit is the "" key the builtins register
+ * under. NULL when the unit is not compiler-provided, in which case nothing
+ * is derived and the caller falls back to the name-only search. */
 static const char *unit_key(const HirUnit *u, char *buf, size_t cap) {
     const char *real, *base, *slash, *dirstart;
     size_t bl, dl;
@@ -68,7 +68,7 @@ static const char *unit_key(const HirUnit *u, char *buf, size_t cap) {
 }
 
 /* The intrinsic NAME is registered under some unit, whatever the callee's
- * unit is.  Used only as a cheap filter before resolving a callee. */
+ * unit is. Used only as a cheap filter before resolving a callee. */
 const CtIntrinsic *ct_intrinsic_any(const char *name) {
     const CtIntrinsic *in;
 
@@ -81,7 +81,7 @@ const CtIntrinsic *ct_intrinsic_any(const char *name) {
     return ct_intrinsic("std/meta", name);
 }
 
-/* The intrinsic NAME of the unit U, keyed by U's real path (see unit_key).  A
+/* The intrinsic NAME of the unit U, keyed by U's real path (see unit_key). A
  * unit whose key derives but holds no such intrinsic still falls back to the
  * name-only search, so this is a strict generalisation of the previous
  * behaviour: a `std/meta.craft` reached as `std/meta.craft` answers exactly as

@@ -1,23 +1,23 @@
-/* Unit build order and interface currency (M2c c09).
+/* Unit build order and interface currency.
  *
  * `ensure_current` is the one place that decides whether an imported unit's
- * `.crafti` interface may be used.  It reads the interface, runs the staleness
+ * `.crafti` interface may be used. It reads the interface, runs the staleness
  * rules of `stale.c`, and, when the interface is missing or stale and source
  * is present, rebuilds the unit's dependencies first and then the unit itself
  * (Requirement 12, Q102/Q145/Q158).
  *
  * A stale or missing interface that `--no-rebuild` refuses is E404; it is
- * never used.  An import cycle discovered while rebuilding is E202 and names
- * the cycle.  A stale interface whose source cannot be found is an input
+ * never used. An import cycle discovered while rebuilding is E202 and names
+ * the cycle. A stale interface whose source cannot be found is an input
  * error: the function returns 2 so the driver can exit with that status.
  *
  * Return codes: 0 current (or rebuilt), 1 a diagnostic was reported, 2 an
  * input/I-O error the driver must surface as exit status 2.
  *
  * Seam: writing the rebuilt interface is `sci_write` here so the reader and
- * writer stay in one library.  The command-level write path (the `--sci-dir`
+ * writer stay in one library. The command-level write path (the `--sci-dir`
  * policy and the extra configuration keys `cc`/`fp-flags`/`test`) belongs to
- * M2c c22 `cmd_compile`; until it lands, the writer records the plain
+ * sema `cmd_compile`; until it lands, the writer records the plain
  * configuration hash and import hashes as `sci_write.c` currently emits. */
 
 #define _POSIX_C_SOURCE 200809L
@@ -77,7 +77,7 @@ static char *sci_ext(const char *p) {
 }
 
 /* The interface file that belongs to a module: under `--sci-dir` when one is
- * set, otherwise beside the unit's source.  A module found through the
+ * set, otherwise beside the unit's source. A module found through the
  * command line may carry an absolute `rel`; only its name is kept under
  * `--sci-dir`. */
 char *iface_path_for(const Sema *s, const Module *m) {
@@ -136,7 +136,7 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     names[n] = cycle_label(m);
 
     sb_init(&b);
-    /* Requirement 8: `a.craft -> b.craft -> a.craft`.  The frame chain may omit the
+    /* Requirement 8: `a.craft -> b.craft -> a.craft`. The frame chain may omit the
        re-entered unit, so start with `m` unless it is already first, and
        close with it unless it is already last. */
     if (n == 0 || strcmp(names[0], cycle_label(m)) != 0)
@@ -156,17 +156,17 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     free(names);
 }
 
-/* ISS-203: write an interface atomically.  A truncating fopen() exposed a
+/* write an interface atomically. A truncating fopen exposed a
    half-written `.crafti` to any reader running at the same time; concurrent
    `craft check` runs of a fixture that shared an imported unit saw an empty
-   or partial interface and reported a missing item.  The bytes now go to a
+   or partial interface and reported a missing item. The bytes now go to a
    unique temporary file in the same directory (mkstemp: a fixed
    `NAME.crafti.tmp` would itself be shared by concurrent writers and corrupt
-   their temporary) and rename() moves it over the target, which is atomic on
-   POSIX within one filesystem.  Every failure path removes the temporary
+   their temporary) and rename moves it over the target, which is atomic on
+   POSIX within one filesystem. Every failure path removes the temporary
    before returning, and an unwritable directory fails at mkstemp exactly as
-   fopen failed before.  The mode matches what fopen with the process umask
-   would have produced.  Non-static so cmd_compile.c can share it without an
+   fopen failed before. The mode matches what fopen with the process umask
+   would have produced. Non-static so cmd_compile.c can share it without an
    edit to interface.h. */
 int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
     char *dir = fs_dirname(path);
@@ -228,7 +228,7 @@ static int write_iface(Sema *s, Module *m, const char *path) {
 
 static int build_one(Sema *s, Module *m, Pos at, BFrame *up);
 
-/* Rebuild the units this module imports before the module itself.  A missing
+/* Rebuild the units this module imports before the module itself. A missing
  * dependency leaves its E200 from `modules_find` and stops the rebuild, so
  * the unit is not processed twice into duplicate diagnostics. */
 static int build_deps(Sema *s, Module *m, Pos at, BFrame *frame) {
@@ -260,7 +260,7 @@ static int build_deps(Sema *s, Module *m, Pos at, BFrame *frame) {
             text = intern_str(s->in, p->name, NULL);
             quoted = false;
         } else {
-            continue;                       /* computed path: M2d */
+            continue;                       /* computed path: sema */
         }
         if (modules_find(s, m->unit->file, text, quoted ? 1 : 0, false, at, &f) != 0)
             return 1;

@@ -27,19 +27,19 @@ typedef struct SciFnsumRec {
 bool sci_fnsum_add(Sema *s, const HirUnit *u, const SciFnsumRec *rec);
 void sci_fnsum_reset(Sema *s, const HirUnit *u);
 
-/* Parse a complete (@fnsum ...) section form; the records and strings are
+/* Parse a complete (@fnsum...) section form; the records and strings are
    allocated in A. Returns false on a malformed record. */
 bool sci_fnsum_parse(const SexpNode *section, Arena *a,
                      SciFnsumRec **out, size_t *n);
 
-/* Write a complete (@fnsum ...) section, including its newline, to OUT.
+/* Write a complete (@fnsum...) section, including its newline, to OUT.
    Nothing is written when N is zero. */
 void sci_fnsum_write(const SciFnsumRec *recs, size_t n, Arena *a, Sb *out);
 
-/* Register the @fnsum section with M2's registry. Idempotent. */
+/* Register the @fnsum section with the resolver's registry. Idempotent. */
 int sci_fnsum_register(void);
 
-/* Parse the `@fnsum` section of one interface file into OUT.  A missing
+/* Parse the `@fnsum` section of one interface file into OUT. A missing
    file or a unit with no summary yields an empty summary; malformed data is
    returned as false with a diagnostic in D. */
 bool summary_from_iface(Sema *sema, Arena *a, const char *path,

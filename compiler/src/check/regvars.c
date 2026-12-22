@@ -1,25 +1,25 @@
-/* M5c c18: region-variable allocation for one body (spec/borrow-checker.md
+/* region-variable allocation for one body (spec/borrow-checker.md
  * §10.6; compiler/docs/sir.md "Region inference" design item 1).
  *
  * Variable layout:
- *   0            static
- *   1..nuniv     universal lifetime parameters of body->sig (univ.c)
- *   next         one chunk of `local_nslots[l]` variables per local l, in
+ *   0 static
+ *   1..nuniv universal lifetime parameters of body->sig (univ.c)
+ *   next one chunk of `local_nslots[l]` variables per local l, in
  *                canonical slot order from TyView.slots (one per slot
  *                occurrence; `local_var0[l] + j` is slot j)
- *   last         one scope-region variable per IN_SCOPE_ENTER terminator
+ *   last one scope-region variable per IN_SCOPE_ENTER terminator
  *                call, in block order
  *
  * `RG_NAMED` slots (`SRK_PARAM`) map to their universal variable through
- * `regions_slot_var`; a static slot maps to 0.  The allocated per-slot
+ * `regions_slot_var`; a static slot maps to 0. The allocated per-slot
  * variable of a named/static slot is seeded with the same bits as its
  * canonical region so a caller that indexes the slot chunk directly starts
  * from the right value; `SRK_ELIDED` slots are fresh local variables.
  *
  * `IN_SCOPE_ENTER` intrinsic calls (intrin.def IF_SCOPE_ENTER) are found in
  * TM_CALL terminators; one variable is reserved for each and the block-order
- * index maps it through `regions_scope_var`.  Filling the scope variable
- * with the points of its scope is the constraint pass's job (d12/e12). */
+ * index maps it through `regions_scope_var`. Filling the scope variable
+ * with the points of its scope is the constraint pass's job (/e12). */
 
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +44,7 @@ static Arena *reg_arena(const RegionCx *rcx, CheckCx *cx) {
 
 /* ---- slot-count queries over the TyView ---- */
 
-/* The callback may either return the total count or truncate to cap.  Grow
+/* The callback may either return the total count or truncate to cap. Grow
  * CAP until the reported count fits strictly below CAP, so an exact-count
  * answer is distinguishable from a truncated one. */
 static uint32_t tv_slot_count(const TyView *tv, SirTy ty) {
@@ -105,7 +105,7 @@ static uint32_t tv_slot_get(const TyView *tv, SirTy ty, uint32_t slot,
 /* ---- capacity table for growing RegionCx.val ---- */
 
 /* RegionCx has no capacity field; keep the allocation size of val beside the
-   pointer.  Entries are matched by both RCX and the current val pointer, so
+   pointer. Entries are matched by both RCX and the current val pointer, so
    a reused stack address with a new array is treated as a fresh table. */
 typedef struct VarCap {
     const RegionCx *rcx;
@@ -269,7 +269,7 @@ void regions_alloc(RegionCx *rcx, CheckCx *cx) {
     univ_init(rcx);
 
     /* Seed the allocated variable of every named or static slot with its
-       canonical region.  Elided slots stay zeroed for liveness/constraints. */
+       canonical region. Elided slots stay zeroed for liveness/constraints. */
     for (i = 0; i < b->nlocals; i++) {
         uint32_t n = rcx->local_nslots[i], j, got;
 

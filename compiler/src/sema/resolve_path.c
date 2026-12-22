@@ -12,7 +12,7 @@
 #include "ast_view.h"
 #include "cinclude.h"
 
-/* Q166: associated functions of a builtin type constructor (`gc.new`, ...)
+/* Q166: associated functions of a builtin type constructor (`gc.new`,...)
    are methods declared in the provided prelude and found by head name. */
 HirDef *resolve_ctor_member(Sema *s, Sym ctor_name, Sym name) {
     uint32_t mi, i;
@@ -86,8 +86,8 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
 
 /* Q67: naming a C macro (or a C declaration) a `cinclude`d header carries
    but the translator refused is an error that names the name, its header
-   and the libcraft wrapper.  No diagnostic code is assigned to it (the plan
-   leaves it codeless).  Reported at the use. */
+   and the libcraft wrapper. No diagnostic code is assigned to it (the plan
+   leaves it codeless). Reported at the use. */
 static bool untr_report(Sema *s, Sym name, const char *hdr, bool macro, Pos at) {
     if (macro)
         sema_diag(s, SEV_ERROR, 0, at, 0,
@@ -111,15 +111,15 @@ static bool untr_use(Sema *s, const HirUnit *u, Sym name, Pos at) {
     return untr_report(s, name, hdr, macro, at);
 }
 
-/* ---- M4b B31 CB-5: unqualified requirement operation (Q93, generics.md §4) ----
+/* ---- generics CB-5: unqualified requirement operation (Q93, generics.md §4) ----
    A requirement's operation is not a module-scope name, so an unqualified
    `speak(x)` in a body constrained by `where Talk(T)` would be E200 before
-   typeck can route it.  When ordinary resolution has failed, a single-segment
+   typeck can route it. When ordinary resolution has failed, a single-segment
    name that names an operation of a requirement in the enclosing function's
    `where` clause, applied to one of its type parameters, resolves to a
    synthetic requirement-operation declaration whose base is that parameter;
    hir_build_expr turns that into the `T.op` call shape check_qual_op routes
-   through op_lookup.  The ordinary lookup has already run, so a plain name in
+   through op_lookup. The ordinary lookup has already run, so a plain name in
    scope still wins and the collision case keeps its E300/E512 behaviour. */
 
 static const Node *enclosing_fn_ast(const HirScope *scope) {

@@ -23,7 +23,7 @@ static HirStmt *mk(Sema *s, uint32_t kind, const Node *n) {
 
 /* A block's statement vector cannot be sized from the AST element count: a
  * `when` element expands to the statements of its taken branch, so one
- * element can become many (SH-C1).  Collect into a growable vector and copy
+ * element can become many (SH-C1). Collect into a growable vector and copy
  * the final contents into the arena once, so the arena block handed to the
  * rest of the pipeline is exactly as long as the statement list. */
 static void stmts_push(HirStmts *out, uint32_t *cap, HirStmt *st) {
@@ -97,17 +97,17 @@ HirBlock *hir_block(Sema *s, HirScope *sc, const Node *n) {
     return b;
 }
 
-/* ISS-669: a declared type on a local is visible to `meta.type_of` before
- * the type checker reaches the binding.  The typer records `st->ty` on each
+/* a declared type on a local is visible to `meta.type_of` before
+ * the type checker reaches the binding. The typer records `st->ty` on each
  * binder when it checks the declaration (let_pat.c bind_simple), but a
  * compile-time call in a run-time body is expanded while the body's HIR is
  * built (hir_expr's NK_CALL hook), which is before the typer walks the
  * statement: with `tn(t: expr) -> str(static) { return type_name(type_of(t)); }`,
  * `const a: i32 = 1; const s = tn(a);` in a run-time body gave
- * `E399: 'a' has no type yet`.  `meta.type_of`'s own fill_value_tys
+ * `E399: 'a' has no type yet`. `meta.type_of`'s own fill_value_tys
  * (ct/meta_typeof.c) elaborates `as.local.ty` on demand, so recording the
  * annotation here -- where hir_build_fn.c already records a parameter's --
- * makes an annotated local behave like a parameter.  An unannotated local
+ * makes an annotated local behave like a parameter. An unannotated local
  * keeps no `as.local.ty` (st->ty is NULL): its type is not known until
  * inference, so `type_of` still reports the checker's E399. */
 static void record_local_ty(HirPat *p, HirTy *ty) {
@@ -233,7 +233,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
     case NK_FOR_IN: {
         /* `for i in e { }` -- the binder is a local of the loop body, so it is
            declared in a scope that encloses the body before the body is built
-           (name resolution happens at build time). Its type is filled by M3
+           (name resolution happens at build time). Its type is filled by typeck
            once the iterable's element type is known. */
         HirScope *outer = scope_new(s, sc, 3);
 
@@ -288,7 +288,7 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         return st;
     case NK_LABEL: {
         /* `outer: while c { }` or `lbl: var x = 1;` -- the label names a
-           following statement.  A labeled declaration remains in the enclosing
+           following statement. A labeled declaration remains in the enclosing
            block's scope, so do not wrap it in a throwaway child scope. */
         HirBlock *b = arena_alloc(s->arena, sizeof *b);
 

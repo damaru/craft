@@ -10,22 +10,22 @@
 #include "sema/tc.h"
 #include "sema/typeck.h"
 
-/* M3b B28: the unit check driver and the typeck plugin.
+/* the unit check driver and the typeck plugin.
  *
  * The plugin creates the one TyCtx/Tc pair of a Sema through tc_for_sema and
  * installs the re-entrant item_type and expr_width hooks plus the typed-HIR
- * dump printer; item_type may run while M2 is still in pass 1.
+ * dump printer; item_type may run while sema is still in pass 1.
  *
- * sema_check_unit walks the items in declaration order.  Item types are
- * demanded through M2's demand (NEED_TYPE), so aliases, fields, signatures,
- * globals and constants are typed on demand and cycles stay M2's E606.  A
+ * sema_check_unit walks the items in declaration order. Item types are
+ * demanded through the resolver's demand (NEED_TYPE), so aliases, fields, signatures,
+ * globals and constants are typed on demand and cycles stay the resolver's E606. A
  * generic item is handed to TcGenHooks.check_item by tc_item_type and its
- * body is not checked here.  Every non-generic fn/method body then goes
+ * body is not checked here. Every non-generic fn/method body then goes
  * through tc_check_fn_body, and the unit is zonked and verified. */
 
 
 
-/* sema/ty_cycle.c: the by-value recursive-type check (ST-H3).  It has no home
+/* sema/ty_cycle.c: the by-value recursive-type check (ST-H3). It has no home
    in a header yet, so the one cross-file entry point is declared here. */
 int ty_cycle_check_unit(Tc *tc, HirUnit *u);
 
@@ -141,7 +141,7 @@ static void check_one(Tc *tc, HirDef *d) {
     if (!body_item(d) || !d->as.fn.body)
         return;
     if (item_generic(d) && !tc_genv(tc))
-        return;                       /* M4's check_item owns the body */
+        return;                       /* the generics stage's check_item owns the body */
     /* A failed item type leaves DS_ERROR, which tc_check_fn_body treats as
        "already done". The body still has to be typed so the verifier does not
        abort on untyped expressions; reset the state for that pass only. */
@@ -167,11 +167,11 @@ int sema_check_unit(Sema *s, HirUnit *u) {
 
     before = s->diags ? diags_count(s->diags, SEV_ERROR) : (size_t)tc->errors;
 
-    /* ST-H3: elaborate the declarations of the unit before any body.  The
+    /* ST-H3: elaborate the declarations of the unit before any body. The
        by-value cycle check needs the field types, and it must run before a
        body, because the first copy of a value of a cyclic type reaches
        is_held/adt_flags, which have no visited set and would overflow the
-       stack before the declaration could be reported.  The item loop below
+       stack before the declaration could be reported. The item loop below
        repeats the demand; it is cached, so this costs nothing. */
     for (uint32_t i = 0; i < u->items.n; i++) {
         HirDef *d = u->items.v[i];
@@ -184,11 +184,11 @@ int sema_check_unit(Sema *s, HirUnit *u) {
     for (uint32_t i = 0; i < u->items.n; i++)
         check_one(tc, u->items.v[i]);
 
-    /* ISS-684: generalise every private inferred fn now, even if it was never
-       called, so Step 4 runs on it (type-inference.md §5).  Called inferred
+    /* generalise every private inferred fn now, even if it was never
+       called, so Step 4 runs on it (type-inference.md §5). Called inferred
        fns are generalised at their call site; uncalled ones reach here with
        their scheme variables still free and would otherwise be reported as
-       E311 by hir_verify_core.  scheme_check_fn is a no-op for non-inferred
+       E311 by hir_verify_core. scheme_check_fn is a no-op for non-inferred
        items. */
     {
         GenCtx *g = gen_ctx(s);

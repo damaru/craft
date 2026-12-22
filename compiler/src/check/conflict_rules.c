@@ -1,4 +1,4 @@
-/* M5e e16: special place rules of the conflict pass
+/* borrowck e16: special place rules of the conflict pass
  * (spec/borrow-checker.md §10.1, §10.4, §10.9, §10.10; spec/language.md §7.2,
  * §11.4; Q155; compiler/docs/sir.md "Diagnostic classification").
  *
@@ -9,11 +9,11 @@
  *     `ref`/`dyn_ref` (or `slice`/`str`) place is E003;
  *   - a write or exclusive borrow of a place that is not mutable (`const`
  *     binding, immutable parameter, deep-`const` `own(T)`) is E001
- *     (provisional code per R3-9);
- *   - `^g` on `gc(T)` in safe code is E001 (ISS-210 covers the pointee and
+ *     (provisional code per);
+ *   - `^g` on `gc(T)` in safe code is E001 (covers the pointee and
  *     projections too; inside `unsafe` it is the unchecked route);
  *   - a borrow of a field of a `pragma(packed)` struct is E001 (provisional
- *     per R3-9; inside `unsafe` the unaligned reference is allowed);
+ *     per inside `unsafe` the unaligned reference is allowed);
  *   - a write or exclusive borrow of a `const` top-level global (static
  *     data) outside `unsafe` is E003.
  *
@@ -24,7 +24,7 @@
  *
  * A rule that rejects an access marks the access's created loan in
  * `ctx->loan_rejected`, so its later activation does not report the same
- * problem twice.  Diagnostics are deduplicated by (code, position, rule). */
+ * problem twice. Diagnostics are deduplicated by (code, position, rule). */
 
 #include <string.h>
 
@@ -168,7 +168,7 @@ static void classify_place(const SirBody *b, const SirPlace *p,
 
 /* A write/exclusive place is mutable when it passes through an exclusive
  * view (`mut`, `Held`, `slice_mut`, `dyn_mut`, mut closure), is a temporary
- * or the return slot, or its root local is declared `var`.  `own(T)` is
+ * or the return slot, or its root local is declared `var`. `own(T)` is
  * deep-`const` because it is a plain local without `var`. */
 static bool place_is_mutable(const PlaceInfo *pi) {
     if (!pi)
@@ -188,7 +188,7 @@ static bool place_is_mutable(const PlaceInfo *pi) {
     return false;
 }
 
-/* ---- packed-struct field borrows (provisional per R3-9) ---- */
+/* ---- packed-struct field borrows (provisional per) ---- */
 
 static bool agg_is_packed(const HirDef *d) {
     if (!d)
@@ -295,7 +295,7 @@ bool conflict_rules_access(ConflictCtx *ctx, const Access *a) {
     }
 
     /* 2. Write / exclusive borrow of a `const` top-level global outside
-     *    `unsafe`: E003 (static data).  `var` globals are E401 of the
+     *    `unsafe`: E003 (static data). `var` globals are E401 of the
      *    unsafe-boundary pass, not a static-data borrow error. */
     if ((is_write || is_mut) && pi.root_global && !pi.global_is_var &&
         !a->in_unsafe) {
@@ -325,7 +325,7 @@ bool conflict_rules_access(ConflictCtx *ctx, const Access *a) {
     /* 5. Write / exclusive borrow of a `const` (immutable) place: E001.
      *    SIR has no separate declaration form: initialising a whole local
      *    (`const x: T = e`) and re-binding a pattern binding on another
-     *    control-flow path are whole-local ST_ASSIGNs too.  They are not
+     *    control-flow path are whole-local ST_ASSIGNs too. They are not
      *    writes to an existing value: the definite-initialisation state
      *    covers the first definition and a pattern binder carries the
      *    binder's position as its origin, matching the local declaration. */

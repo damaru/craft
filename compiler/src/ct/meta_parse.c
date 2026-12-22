@@ -7,7 +7,7 @@
 #include "sema/sema.h"
 #include "syntax/parser.h"
 
-/* The Cat declaration order of std/meta.craft.  The five categories `parse`
+/* The Cat declaration order of std/meta.craft. The five categories `parse`
  * accepts are exactly the proposal's closed set (Expr, Type, Stmt, Item,
  * Pattern); the other five variants (Stmts, Items, Block, Ident, None) are
  * refused with E605 rather than parsed, so the category table stays the small

@@ -2,8 +2,8 @@
 
    Only simple unsigned induction loops are analyzed:
 
-       for i in 0..n        -> header `i < n`, counter starts at 0
-       while i < n          -> header `i < n`, counter starts at 0
+       for i in 0..n -> header `i < n`, counter starts at 0
+       while i < n -> header `i < n`, counter starts at 0
 
    where the loop has one preheader, one latch/back edge, a straight-line
    body whose entry block is the header's true target, and every runtime
@@ -14,9 +14,9 @@
        base <= len(s) && n <= len(s) - base.
    A guard is emitted in the preheader and skipped when n == 0 (the loop does
    not run then); the guard subtracts only after the base <= len test, so no
-   unsigned wrap is possible.  Signed counters, non-straight-line loops,
+   unsigned wrap is possible. Signed counters, non-straight-line loops,
    calls, drops, trapping arithmetic and mutable slice headers are left
-   untouched.  All proven projections are marked PJF_UNCHECKED in the SIR so
+   untouched. All proven projections are marked PJF_UNCHECKED in the SIR so
    the emitter selects the unchecked tail form; the checked form remains the
    default everywhere else. */
 

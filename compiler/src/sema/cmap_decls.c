@@ -1,26 +1,26 @@
-/* C declarations to foreign HirDefs (cdecl.h, M2f f09).
+/* C declarations to foreign HirDefs (cdecl.h, sema f09).
 
    The type mapping of §13.2/§13.3 lives in cmap_types.c; this file decides
    what a whole declaration becomes:
 
-     function          DK_FOREIGN_FN, unsafe (a call is allowed only inside
+     function DK_FOREIGN_FN, unsafe (a call is allowed only inside
                        `unsafe`, §13.3), exact C name, variadic when the C
                        prototype ends in `...`
-     struct/union tag  `struct_X` / `union_X`.  A complete aggregate whose
+     struct/union tag `struct_X` / `union_X`. A complete aggregate whose
                        members all map is a transparent foreign aggregate
                        (DK_STRUCT/DK_UNION with its fields); an incomplete one,
                        one with a bit-field or a flexible array member, or one
                        with a member of unmapped type is opaque (DK_FOREIGN_TYPE,
-                       Q74).  One with a vector member (Q202) is not translated
+                       Q74). One with a vector member (Q202) is not translated
                        at all: E402 and the untranslated list.
-     enum tag          `enum_X` as an alias of the compatible integer type
+     enum tag `enum_X` as an alias of the compatible integer type
                        (`DK_ALIAS`), its enumerators as `const`s.
-     typedef           `DK_ALIAS` of the mapped type, keeping the C typedef
+     typedef `DK_ALIAS` of the mapped type, keeping the C typedef
                        name (Q74); a typedef of an opaque type is itself opaque.
-                       The <stdint.h>/<stddef.h> names have a Craft primitive of
+                       The <stdint.h>/<stddef.h> names have a primitive of
                        their own (`size_t` is `usize`) and get no declaration.
-     enumerator        `const NAME: T = v`, T the enum's compatible integer type
-     extern variable   DK_VAR of the mapped type
+     enumerator `const NAME: T = v`, T the enum's compatible integer type
+     extern variable DK_VAR of the mapped type
 
    Every declaration is a *foreign* declaration: DF_FOREIGN | DF_CINCLUDE.
    Nothing here reports E209 (a prelude-name clash): the partition of the
@@ -222,7 +222,7 @@ static HirDef *dec_decl_for(void *ctx, CType *t) {
     return NULL;
 }
 
-/* The Craft name of a tag: struct_X, union_X, enum_X. */
+/* The name of a tag: struct_X, union_X, enum_X. */
 static Sym tag_safe_sym(DecCtx *c, CTag *tag) {
     char buf[512];
     const char *base = tag->name ? intern_str(c->s->in, tag->name, NULL) : NULL;
@@ -245,7 +245,7 @@ static Sym tag_safe_sym(DecCtx *c, CTag *tag) {
 }
 
 /* The exact C spelling of a cinclude'd tag: `struct X`, `union X` or
-   `enum X`.  The Craft name is struct_X etc.; the C output uses the tag. */
+   `enum X`. The name is struct_X etc.; the C output uses the tag. */
 static const char *tag_c_name(DecCtx *c, CTag *tag) {
     const char *base;
     const char *kw;
@@ -341,7 +341,7 @@ static int type_state(DecCtx *c, CType *t, const char **why) {
 }
 
 /* Maps one C type, then checks the aggregate/typedef state the type mapping
-   alone cannot see.  On ST_OK *out_ty is the Craft type. */
+   alone cannot see. On ST_OK *out_ty is the type. */
 static int type_map(DecCtx *c, CType *t, HirTy **out_ty, const char **why) {
     CMapRes r;
     int st;
@@ -439,7 +439,7 @@ static void fill_aggregate(DecCtx *c, HirDef *d, CTag *tag) {
     }
 }
 
-/* A complete aggregate or enum tag.  Fills the declaration's kind when the
+/* A complete aggregate or enum tag. Fills the declaration's kind when the
    aggregate is transparent; an opaque one keeps DK_FOREIGN_TYPE. */
 static int tag_resolve(DecCtx *c, TagEnt *e) {
     CTag *tag;
@@ -747,7 +747,7 @@ static HirDef *new_foreign(DecCtx *c, DefKind kind, Sym name) {
 }
 
 /* `int f(...)` in C is a declaration with no prototype: the reader marks it
-   variadic, and the Craft declaration carries `...` with no fixed parameter.
+   variadic, and the declaration carries `...` with no fixed parameter.
    Variadicness is derived from the declaration's AST node (sig.c), so the
    node is made here: an NK_FN with NF_VARIADIC and nothing else. */
 static void mark_variadic(Sema *s, HirDef *d, Sym name) {
@@ -833,7 +833,7 @@ static HirDef *translate_var(DecCtx *c, CDecl *d, const char **why) {
     return v;
 }
 
-/* The enumerator's Craft type is the compatible integer type of the enum it
+/* The enumerator's type is the compatible integer type of the enum it
    belongs to (C99 6.7.2.2); the reader records the enumerator in the tag's
    vals array, so the owning tag is found by name and position. */
 static const char *enum_const_prim(DecCtx *c, CDecl *d) {
@@ -891,7 +891,7 @@ static void prepass(DecCtx *c) {
         if (!tag->name) {
             /* An unnamed struct/union tag (a field's inline anonymous union,
                or the tag behind a typedef of an anonymous union) still needs
-               a declaration for its members to map.  Its synthesized Craft
+               a declaration for its members to map. Its synthesized the language
                name is internal; it is not added to the unit's item list. */
             if (tag->kind == CTY_ENUM || !tag->complete)
                 continue;
@@ -943,7 +943,7 @@ static void prepass(DecCtx *c) {
         e->state = ST_NEW;
         nm = intern_str(s->in, d->name, NULL);
         if (nm && cmap_stdint_name(nm)) {
-            e->def = NULL;                 /* a Craft primitive of its own */
+            e->def = NULL;                 /* a primitive of its own */
             e->state = ST_OK;
         } else {
             e->def = new_foreign(c, DK_FOREIGN_TYPE, d->name);

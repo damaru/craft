@@ -1,4 +1,4 @@
-/* M6c2 i16: wrapping integer intrinsic emitters. */
+/* lower i16: wrapping integer intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

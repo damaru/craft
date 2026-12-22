@@ -6,7 +6,7 @@
 
 /* interp_expr.c: evaluate EXPR with WANT as the type the position expects, so
  * a literal in it takes that primitive type (`const B: u8 = 200 + 100` wraps in
- * u8, `return 2147483647 + 1` from an `-> i64` body is 2147483648).  Declared
+ * u8, `return 2147483647 + 1` from an `-> i64` body is 2147483648). Declared
  * here rather than in ct_int.h: it is the interpreter's own entry point and no
  * other translation unit evaluates an expression of the body. */
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
@@ -48,7 +48,7 @@ int ct_eval_block_ct(CtCtx *cx, const HirBlock *b) {
 /* A `comptime fn` body is interpreted, never typed, so nothing else ever walks its
  * `let`/`const` declarations and the binder defs reach meta.type_of with no
  * declared type: `const y: i32 = 5; meta.type_of(y)` reported
- * `E399: 'y' has no type yet`.  The statement's built `st->ty` is the type the
+ * `E399: 'y' has no type yet`. The statement's built `st->ty` is the type the
  * typer would record on the binder (`let_pat.c` does exactly this), so record
  * it here, when the declaration runs, for every binder the pattern introduces.
  * A declaration with no annotation (`st->ty` NULL) stays untyped and is
@@ -81,11 +81,11 @@ static void record_declared_ty(HirPat *p, HirTy *ty) {
     }
 }
 
-/* Bind the loop variable of a `for` to V.  `for i in e` has no pattern: the
+/* Bind the loop variable of a `for` to V. `for i in e` has no pattern: the
  * binder is st->def, a DK_LOCAL declared in the scope enclosing the body
  * (hir_build_stmt's NK_FOR_IN), so the `if (st->pat)` guard bound nothing and
  * a body could not read its own loop variable ("E511: 'i' has no compile-time
- * value").  SLOT is the binding mark taken before the loop, so later
+ * value"). SLOT is the binding mark taken before the loop, so later
  * iterations overwrite that one entry instead of growing the binding stack. */
 static void bind_for_var(CtCtx *cx, const HirStmt *st, uint32_t slot, const CtVal *v) {
     if (st->pat) {
@@ -101,12 +101,12 @@ static void bind_for_var(CtCtx *cx, const HirStmt *st, uint32_t slot, const CtVa
 }
 
 /* `for i in lo..hi` / `for i in lo..=hi` in a compile-time body: the iterable
- * is the range node, so its bounds are read from the node's own operands.  The
+ * is the range node, so its bounds are read from the node's own operands. The
  * old path expected a CV_INT "range value" with the low bound in `as.i` and the
  * high bound in `as.u` -- the same union slot, so the second write overwrote
  * the first, and no code ever produced such a value: a range loop in a `comptime fn`
  * body failed with "expression kind 36 is not supported in compile-time code
- * yet".  Each iteration charges fuel (a 10^7-iteration loop must hit E600, not
+ * yet". Each iteration charges fuel (a 10^7-iteration loop must hit E600, not
  * hang) and a `return` in the body ends the call. */
 static int range_loop(CtCtx *cx, const HirStmt *st, uint32_t mark) {
     const CtVal *lo = NULL, *hi = NULL;
@@ -171,7 +171,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         } else if (st->ty && st->ty->kind == HT_ARRAY && st->ty->len) {
             /* An uninitialized array local in a comptime body: bind an array
                of length N with placeholder elements so element assignments
-               (`stmts[i] = ...`) have a comptime place to write. */
+               (`stmts[i] =...`) have a comptime place to write. */
             const CtVal *lv = NULL;
             CtVal *arr;
             CtVal *elems;
@@ -224,13 +224,13 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         return ct_bind_pat(cx, st->pat, v);
     case HS_ASSIGN: {
         /* The place may be a name (`x = v`, `x += v`) or an element of an
-         * array/slice/tuple place (`xs[i] = v`, ISS-661): the old code only
+         * array/slice/tuple place (`xs[i] = v`): the old code only
          * accepted the first, so `var xs: [4]u32 = [1,2,3,4]; xs[2] = 9;`
          * failed E511 although the interpreter had already bound and read
-         * `xs` correctly.  Walk the place to its root binding, keeping the
+         * `xs` correctly. Walk the place to its root binding, keeping the
          * element path; store into a deep copy of the root value (values are
          * shared arena objects, so the copy keeps the assignment local to
-         * this binding) and rebind the root.  A compound op reads the
+         * this binding) and rebind the root. A compound op reads the
          * current element first, exactly as `x += v` does for a name. */
         HirExpr *path[32];
         uint32_t npath = 0;
@@ -417,11 +417,11 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
             ct_bind_release(cx, mark);
             return 1;
         }
-        /* Arrays, slices and tuples all carry their elements in .as.arr;
+        /* Arrays, slices and tuples all carry their elements in.as.arr;
          * the old test accepted only CV_ARRAY, so a `[]token` from
-         * meta.children() (a CV_SLICE) matched nothing and the loop ran
-         * zero iterations in silence (ISS-661) while `cs.len`/`cs[i]`
-         * worked.  Accept every sequence kind the interpreter produces,
+         * meta.children (a CV_SLICE) matched nothing and the loop ran
+         * zero iterations in silence while `cs.len`/`cs[i]`
+         * worked. Accept every sequence kind the interpreter produces,
          * and say so when the iterable is none of them. */
         if (iter && (iter->k == CV_ARRAY || iter->k == CV_SLICE ||
                      iter->k == CV_TUPLE)) {
@@ -455,7 +455,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         /* A statement match is its HX_MATCH expression with the value
          * discarded (hir_build_stmt builds exactly that in st->e); the
          * interpreter's HX_MATCH case does the arm selection, so a
-         * `match` in compile-time code is no longer E601 (ISS-661). */
+         * `match` in compile-time code is no longer E601. */
         return st->e ? ct_eval_expr_ct(cx, st->e, &v) : 0;
     }
     case HS_BREAK: cx->broke = true; return 0;

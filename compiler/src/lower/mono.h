@@ -1,7 +1,7 @@
 #ifndef SC_LOWER_MONO_H
 #define SC_LOWER_MONO_H
 
-/* M6c1 monomorphiser interface (D3). */
+/* lower monomorphiser interface (D3). */
 
 #include "base.h"
 #include "base/arena.h"

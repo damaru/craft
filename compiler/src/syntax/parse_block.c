@@ -4,7 +4,7 @@
 #include "codes.h"
 
 /* CLOSE is the index of the `}` that ends the block this statement belongs to
- * (UINT32_MAX outside a block).  It used to be derived from `p->close[p->i-1]`
+ * (UINT32_MAX outside a block). It used to be derived from `p->close[p->i-1]`
  * — the partner of the previous token — which is the block's `{` for the first
  * statement but the previous statement's last token after that: a `;` or `)`
  * whose partner (or lack of one) has nothing to do with the block, so a failed

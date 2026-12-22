@@ -1,9 +1,9 @@
 #include "sema/types.h"
 
 /* Simultaneous substitution: TY_PARAM, RG_NAMED and CONST_PARAM are replaced
-   by position; a replacement is never walked again.  RG_STATIC, RG_ELIDED and
+   by position; a replacement is never walked again. RG_STATIC, RG_ELIDED and
    RG_INFER are identity, and a CONST_NEUTRAL term carries only the hash of its
-   normal form, so it cannot be rewritten here (M4's normaliser owns that). */
+   normal form, so it cannot be rewritten here (the generics stage's normaliser owns that). */
 
 static const Region *subst_rg(const TySubst *s, const Region *r) {
     if (!r || r->k != RG_NAMED || !s->rgs || r->idx >= s->nrgs)

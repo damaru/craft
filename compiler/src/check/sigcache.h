@@ -1,12 +1,12 @@
 #ifndef SC_CHECK_SIGCACHE_H
 #define SC_CHECK_SIGCACHE_H
 
-/* Call-site signature instantiation (M5c c14; spec/borrow-checker.md §10.6
+/* Call-site signature instantiation (borrowck; spec/borrow-checker.md §10.6
  * implicit lifetime arguments, Q76; compiler/docs/sir.md "Region inference"
  * design item 4).
  *
  * `sig_of` (declared in sig.h) caches `sig_elide` per HIR declaration id in
- * `CheckCx.sigs`.  `sig_instantiate` turns one cached signature plus the
+ * `CheckCx.sigs`. `sig_instantiate` turns one cached signature plus the
  * callee's concrete type arguments into a region instance: fresh variables
  * for every lifetime parameter of the signature and for the region slots of
  * every type argument, the callee's parameter/result slots mapped to those
@@ -14,9 +14,9 @@
  * declared/implied bounds mapped to the fresh lifetime variables for the
  * constraint pass.
  *
- * Fresh variables are contiguous (`var0 .. var0 + nvars - 1`) and are added
+ * Fresh variables are contiguous (`var0.. var0 + nvars - 1`) and are added
  * to `RegionCx` with `regions_new_vars`; every call receives a distinct
- * block.  The returned record is owned by the caller's arena and is intended
+ * block. The returned record is owned by the caller's arena and is intended
  * to be stored in `RegionCx.calls` for diagnostics. */
 
 #include "base.h"
@@ -40,9 +40,9 @@ struct CallInst {
 };
 typedef struct CallInst CallInst;
 
-/* Instantiate CAL's signature for one call inside RCX.  CAL->sig is used when
+/* Instantiate CAL's signature for one call inside RCX. CAL->sig is used when
  * set; otherwise the signature is looked up by CAL->decl (and finally elided
- * from CAL->def when both are present).  On success *OUT is filled, RCX's
+ * from CAL->def when both are present). On success *OUT is filled, RCX's
  * variable table has been extended by OUT->nvars and true is returned.
  * Returns false when RCX or OUT is NULL, no signature is available, or the
  * variable table cannot grow. */

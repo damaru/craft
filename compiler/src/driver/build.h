@@ -9,7 +9,7 @@
 #include "driver/paths.h"
 
 /* The build plan: the unit closure, its topological order and the staleness
-   of each unit.  The representation belongs to build_plan.c; the link checks
+   of each unit. The representation belongs to build_plan.c; the link checks
    and the build report only hold a pointer to it. */
 typedef struct BuildPlan BuildPlan;
 
@@ -22,8 +22,8 @@ typedef enum BuildUnitState {
 struct Sema;
 
 /* Compute the import closure of MAIN_PATH and its topological order
-   (dependencies before importers).  Staleness is M2's decision through
-   `sci_stale`/`StaleWhy`, propagated along the import graph.  Reports E404
+   (dependencies before importers). Staleness is the resolver's decision through
+   `sci_stale`/`StaleWhy`, propagated along the import graph. Reports E404
    for a stale unit under --no-rebuild, E406 for an unrebuildable unit whose
    configuration or dependency changed, and E200 for an unresolved import.
    Returns NULL when an error was reported or MAIN_PATH cannot be read. */
@@ -46,9 +46,9 @@ int build_plan_why(const BuildPlan *p, size_t i);              /* StaleWhy.reaso
 const char *build_plan_why_what(const BuildPlan *p, size_t i);
 bool build_plan_propagated(const BuildPlan *p, size_t i);      /* stale through an import */
 
-/* Compile one unit and run the C compiler on it.  Each unit gets its own
-   Session and is handed to M6c1's unit_compile; the generated C is compiled
-   with `cc -c` into the --out-dir layout.  A relaxed unit's FILE.c gets
+/* Compile one unit and run the C compiler on it. Each unit gets its own
+   Session and is handed to the lowering stage's unit_compile; the generated C is compiled
+   with `cc -c` into the --out-dir layout. A relaxed unit's FILE.c gets
    cc_fp_relaxed flags and its FILE.strict.c the strict flags (Q203). */
 struct Summary;
 typedef struct BuildSummaries {

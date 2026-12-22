@@ -18,13 +18,13 @@
  * leaves every permitted root, is E611 unless the directory is permitted
  * explicitly with `--embed-allow=DIR`", and §6 says "embed can read arbitrary
  * files at compile time; the sandbox (§5.4) is the only protection and is on
- * by default".  The spec names no concurrency caveat, so the check and the
+ * by default". The spec names no concurrency caveat, so the check and the
  * read must be one operation on one file.
  *
  * They used to be three path-based calls -- stat for regular-file, stat for
  * the size, fopen/read for the bytes -- so a file replaced by a symlink
  * between the first stat and the read was read from wherever the symlink
- * pointed (CT-H8, review 3.3d).  `fs_realpath` already resolves the symlinks
+ * pointed (CT-H8, review 3.3d). `fs_realpath` already resolves the symlinks
  * the *user* wrote; everything after that is resolved once and the bytes come
  * from the descriptor that was vetted:
  *
@@ -87,7 +87,7 @@ static int open_vetted(const char *real) {
 }
 
 /* Everything the descriptor holds, stopping one byte past MAX so the caller
- * can tell "exactly MAX" from "more than MAX".  The bytes come from the
+ * can tell "exactly MAX" from "more than MAX". The bytes come from the
  * descriptor, not from the length fstat reported, so the limit is enforced on
  * what is actually read: a file whose st_size is not its readable length
  * (procfs reports 0) used to pass the size check however small the limit was

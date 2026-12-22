@@ -75,11 +75,11 @@ static bool round_up(uint64_t v, uint64_t a, uint64_t *out) {
 
 /* `pragma(packed)` and `pragma(align(N))` on an aggregate change what the
    emitted C lays out: emit_type.c writes `__attribute__((packed))` and
-   `__attribute__((aligned(N)))` on the record, union or struct alike.  A
+   `__attribute__((aligned(N)))` on the record, union or struct alike. A
    struct's rule lives in layout_struct; a union's did not look at the pragmas
    at all, so `pragma(align(16))` on a union of an i32 and an f64 was modelled
    as 8/8 while the C compiler measured 16/16 and rejected the layout
-   assertion.  Apply the same attribute here: packing drops the alignment to
+   assertion. Apply the same attribute here: packing drops the alignment to
    the byte, an explicit alignment raises it, and the size rounds up to it. */
 static bool union_attr(LayoutAttr at, Layout *out) {
     uint64_t align = out->align, size;
@@ -128,7 +128,7 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
     PrimKind up = ops->prim ? ops->prim(ops->cx, ty) : P_VOID;
 
     /* Q200: an enum declared `: T` has T as its tag type (a plain enum is
-       laid out as T itself; a payload enum as `{ T tag; union u; }`).  The
+       laid out as T itself; a payload enum as `{ T tag; union u; }`). The
        adapter answers the underlying primitive through `prim`; P_VOID means
        there is no written `: T` and discriminants fit C `int`. */
     if (up != P_VOID) {
@@ -156,7 +156,7 @@ static bool layout_enum_ty(const LayoutModel *m, const LayoutTypeOps *ops,
         }
     }
     /* A plain payloadless enum without `: T` (whose discriminants fit C `int`)
-       is emitted as `typedef enum E { ... } E;`, which C lays out as `int`.
+       is emitted as `typedef enum E {... } E;`, which C lays out as `int`.
        Payload enums without `: T` keep Q50's by-count tag (`u8`/`u16`/`u32`). */
     if (ptag == NULL && !any_payload) {
         if (!sz_of(m, LP_C_INT, &tag))

@@ -1,9 +1,9 @@
-/* M6c1 c25: RV_LEN and the range-view fallback.
+/* RV_LEN and the range-view fallback.
  *
  * `.len` is the array's constant length or the `len` member of a slice/str
- * struct.  SIR has no rvalue kind for a range view (a documented header gap
- * in M5): the builder records an opaque constant and keeps the HK_VIEW HIR
- * node in the statement origin.  emit_rv_slice recognises that node and
+ * struct. SIR has no rvalue kind for a range view (a documented header gap
+ * in borrowck): the builder records an opaque constant and keeps the HK_VIEW HIR
+ * node in the statement origin. emit_rv_slice recognises that node and
  * emits a bounds-checked slice over an array or slice base: the two bounds
  * are checked against the source length (requirement 5), then the result's
  * `{ptr, len}` is built. */
@@ -296,7 +296,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         return false;
     }
     /* A `str` view has no element type node to resolve: its bytes are always
-       `uint8_t` and the pointer is spelled from rt below.  Requiring
+       `uint8_t` and the pointer is spelled from rt below. Requiring
        `bt->elem` here rejected every str range view, so the opaque constant
        from the SIR builder was emitted as `{0}`. */
     if (bt->kind == TY_STR) {

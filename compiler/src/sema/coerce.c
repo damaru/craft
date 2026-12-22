@@ -8,7 +8,7 @@
 #include "dyn_check.h"
 #include "sema/hir_core.h"
 
-/* M3b B12: expected-type coercions.  The four conversions of the closed
+/* expected-type coercions. The four conversions of the closed
    CoKind list are the only ones the language allows without `as`; everything
    else is ordinary unification, which ignores regions (Requirement 4) and so
    covers `str(static)` for `str(a)` and lifetime differences on borrows.
@@ -97,9 +97,9 @@ static bool is_c_char_ptr(const Type *t) {
     return t && t->kind == TY_PRIM && t->prim == P_C_CHAR;
 }
 
-/* n24: `ptr (const) c_char -> str` is allowed only for the result of a call to
+/* `ptr (const) c_char -> str` is allowed only for the result of a call to
    a foreign declaration (the reverse of the emitted sc_cstr argument
-   conversion, which the emitter performs on argument position).  The wrap
+   conversion, which the emitter performs on argument position). The wrap
    records the *call's* source position, so the asymmetry is visible in the
    typed HIR when a reviewer asks why a C pointer became a str without `as`. */
 static bool is_foreign_c_char_call(const HirExpr *e) {
@@ -140,7 +140,7 @@ static const Type *wrap(Tc *tc, HirExpr *e, CoKind kind, const Type *want) {
     return want;
 }
 
-/* M10's dynamic hook may replace the node pointer itself; copy a replacement
+/* the dynamic/test stage's dynamic hook may replace the node pointer itself; copy a replacement
    back into the caller's node so the in-place contract still holds. */
 static bool dyn_hook_coerce(Tc *tc, HirExpr *e, const Type *have, const Type *want,
                             const Type **out) {
@@ -171,7 +171,7 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     /* A closure literal must be typed against the expected type, not in
        isolation: the expected `(A) -> R` supplies its parameter and result
        types, and it is also what makes E016 reachable (a capturing literal
-       assigned to a plain function pointer).  Typing it with no expectation
+       assigned to a plain function pointer). Typing it with no expectation
        and coercing afterwards accepted such literals in argument position
        while the same literal in a declaration was rejected. */
     if (!e->ty && e->kind == HX_CLOSURE && is_fn_type(want)) {
@@ -183,10 +183,10 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
 
     /* `null` before it is typed: the expected type is the only thing that can
        give it the pointed-to type, so hand it to check_expr instead of
-       wrapping an untyped node.  ISS-172: the old early wrap built a CO_NULL
+       wrapping an untyped node.: the old early wrap built a CO_NULL
        whose operand was the HX_NULL still without a type, and hir_verify_core
        aborts on a reachable expression with no type (a bare `null` argument
-       was an internal error).  A `null` with no expected type still reaches
+       was an internal error). A `null` with no expected type still reaches
        lit_null without one and is E311 there. */
     if (!e->ty && e->kind == HX_NULL && !has_err(want)) {
         Expect ex;
@@ -199,12 +199,12 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     if (!e->ty)
         (void)check_expr(tc, e, NULL);
     if (want && tc_expr_diverges(tc, e)) {
-        /* ISS-191: §8.2 makes a diverging call unify with every type, and no
-           coercion node is built because there is nothing to convert.  The
+        /* §8.2 makes a diverging call unify with every type, and no
+           coercion node is built because there is nothing to convert. The
            call's own result type is void, so the emitter could not tell which
-           type this position needs; stamping the expected type is what wrap()
+           type this position needs; stamping the expected type is what wrap
            already does for every coerced node, and it is the only record of
-           the value the position is for.  Nothing reads the call's result. */
+           the value the position is for. Nothing reads the call's result. */
         e->ty = want;
         return want;
     }
@@ -218,9 +218,9 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
     if (has_err(have) || has_err(want))
         return have;
 
-    /* M4d MD-2: a borrow or owned value to a trait-object target
+    /* generics MD-2: a borrow or owned value to a trait-object target
        (spec/generics.md §5): `&x` -> dyn_ref, `^x` -> dyn_mut and an owned
-       value -> dyn_own.  A receiver that is already a trait object takes the
+       value -> dyn_own. A receiver that is already a trait object takes the
        ordinary shape/unify path below. */
     if (ty_prune(want)->kind == TY_DYN && ty_prune(have)->kind != TY_DYN) {
         unsigned rc = tc_dyn_coerce_into(tc, e, have, want);
@@ -276,7 +276,7 @@ static const Type *coerce_impl(Tc *tc, HirExpr *e, const Type *want) {
 }
 
 /* Q152: coercion is where a spliced expression's type mismatch is reported, and
-   check_expr has already restored the ambient stamp by the time we unify.  Wrap
+   check_expr has already restored the ambient stamp by the time we unify. Wrap
    the body so a diagnostic raised inside names the splice chain. */
 const Type *tc_coerce(Tc *tc, HirExpr *e, const Type *want) {
     const Type *out;

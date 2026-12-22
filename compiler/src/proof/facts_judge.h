@@ -8,13 +8,13 @@
 /* Fuel-free C.3a structural fact judgment (spec/rules.md §C.3a) extended with
  * the 5 general monotonicity / linear-inequality rules for decreases(m)
  * loop termination verification (decreases-termination-verification):
- *   1. Strict step subtraction:  a > 0 && d > 0 && d <= a => a - d < a
- *   2. Bounded step addition:    i < n && d > 0           => n - (i + d) < n - i
- *   3. Upper-bound shrink:       lo < mid && mid < hi     => mid - lo < hi - lo,
+ *   1. Strict step subtraction: a > 0 && d > 0 && d <= a => a - d < a
+ *   2. Bounded step addition: i < n && d > 0 => n - (i + d) < n - i
+ *   3. Upper-bound shrink: lo < mid && mid < hi => mid - lo < hi - lo,
  *                                                            hi - (mid + 1) < hi - lo
- *   4. Division / right-shift:   x > 0 && k > 1           => x / k < x
- *                                x > 0 && s > 0           => (x >> s) < x
- *   5. Modulo shrink:            b > 0                    => (a % b) < b */
+ *   4. Division / right-shift: x > 0 && k > 1 => x / k < x
+ *                                x > 0 && s > 0 => (x >> s) < x
+ *   5. Modulo shrink: b > 0 => (a % b) < b */
 
 typedef struct CFact {
     CId term;

@@ -1,17 +1,17 @@
-/* M4b B32: the `@inline` interface section (decisions R3-6, R4-3).
+/* the `@inline` interface section (decisions).
  *
  * The section carries the HIR bodies an importer needs to instantiate a
  * generic or unfold a C.5-admissible function (language §2.1, rules.md C.5).
- * The container is M2's: the section is registered with
+ * The container is the resolver's: the section is registered with
  * `iface_register_kind` and is written/read through the s-expression machinery
- * of `sexp.c` and `sci_ty.c`.  M2's `.crafti` writer has no body serialiser (its
+ * of `sexp.c` and `sci_ty.c`. the resolver's `.crafti` writer has no body serialiser (its
  * `@decls` `ctfn` records carry padded source text instead), so this file
- * carries the minimal HIR body codec.  It reuses `sci_ty_to_sexp` /
+ * carries the minimal HIR body codec. It reuses `sci_ty_to_sexp` /
  * `sci_ty_from_sexp` for types and const terms and writes only the HIR node
- * fields that `hir_build_*` fills.  M3-owned side data (`HirExpr.ty`,
+ * fields that `hir_build_*` fills. typeck-owned side data (`HirExpr.ty`,
  * `.ext`, `.ast`, `.hyg`, `.pos`) is not serialised: a body read back from an
  * interface is fresh, unchecked HIR for the importer to check/instantiate in
- * its own context.  `HX_ORELSE`'s binder pattern is the one `.ext` value
+ * its own context. `HX_ORELSE`'s binder pattern is the one `.ext` value
  * `hir_build_expr.c` sets and is carried explicitly.
  *
  * SECTION GRAMMAR (one canonical line per record, as sexp_write emits):
@@ -21,10 +21,10 @@
  *     (method "REL" NAME (self SELFNAME) (body BODY))
  *   )
  *
- * REL is the defining unit's display path.  BODY is:
+ * REL is the defining unit's display path. BODY is:
  *
- *   BODY  := (block (stmts STMT...) (tail EXPR|_))
- *   STMT  := (let PAT TYPE|_ EXPR|_) | (assign OP EXPR EXPR)
+ *   BODY:= (block (stmts STMT...) (tail EXPR|_))
+ *   STMT:= (let PAT TYPE|_ EXPR|_) | (assign OP EXPR EXPR)
  *          | (expr EXPR) | (return EXPR|_)
  *          | (if EXPR BODY BODY|_) | (while EXPR BODY)
  *          | (for (local NAME)|_ EXPR BODY)
@@ -33,14 +33,14 @@
  *          | (defer BODY) | (unsafe BODY) | (goto DREF|_)
  *          | (label DREF BODY) | (block F2 BODY)
  *          | (when-ct) | (other N)
- *   PAT   := wild | (bind NAME) | (lit EXPR) | (variant DREF PAT...)
+ *   PAT:= wild | (bind NAME) | (lit EXPR) | (variant DREF PAT...)
  *          | (const DREF) | (tuple PAT...) | (struct DREF (field NAME PAT)...)
  *          | (or PAT...) | (range EXPR|_ EXPR|_) | (ref PAT)
  *          | (err) | (other N)
- *   DREF  := _ | (local NAME) | (gparam NAME) | (label NAME)
+ *   DREF:= _ | (local NAME) | (gparam NAME) | (label NAME)
  *          | (ref "REL" NAME)
- *          | (mref "REL" PARENT NAME)          ; field/variant of a type
- *   EXPR  := (err) | (int MAG BASE OVF SUFFIX) | (float "TEXT" SUFFIX)
+ *          | (mref "REL" PARENT NAME); field/variant of a type
+ *   EXPR:= (err) | (int MAG BASE OVF SUFFIX) | (float "TEXT" SUFFIX)
  *          | (str "BYTES") | (char N) | (bool true|false) | (null)
  *          | (duration N) | (ctbytes (n N) (bytes "..."|_))
  *          | (ctval CVAL)
@@ -59,24 +59,24 @@
  *          | (closure F2 (params (p NAME FLAGS TYPE)...) TYPE
  *                      (body BODY|_) (caps (cap DREF MODE)...) NCAPSWRITTEN)
  *          | (quote) | (other N)
- *   CVAL  := (noval) | (void) | (cint BITS SGN VALUE) | (cbool true|false)
+ *   CVAL:= (noval) | (void) | (cint BITS SGN VALUE) | (cbool true|false)
  *          | (cchar N) | (cstr "BYTES") | (cbytes "BYTES")
  *          | (carray CVAL...) | (cslice CVAL...) | (ctuple CVAL...)
  *          | (cstruct DREF CVAL...) | (cenum DREF VARIANT CVAL...)
  *          | (ctype TYPE)
- *   TYPE  := M2's sci_ty.c type forms.
+ *   TYPE:= the resolver's sci_ty.c type forms.
  *
  * Selection (iface_inline_exported): every `pub` function/method with a body
  * that is generic (a type/const/lifetime parameter in `as.fn.gen.params` or a
- * DK_TPARAM/DK_CPARAM/DK_LPARAM in `as.fn.params`) or C.5-admissible.  A
+ * DK_TPARAM/DK_CPARAM/DK_LPARAM in `as.fn.params`) or C.5-admissible. A
  * `comptime fn` body already lives in `@decls` as a `ctfn` record and is not
- * repeated.  The C.5 test is the local structural predicate below: M7's
+ * repeated. The C.5 test is the local structural predicate below: the proof stage's
  * `c5_admissible` does not exist yet, so this is deliberately conservative
- * and has the one call site `iface_inline_exported` for M7 to replace.
+ * and has the one call site `iface_inline_exported` for proof to replace.
  *
  * Emptiness: the write callback emits nothing when no function qualifies, so
  * an interface of a unit without such bodies carries no `@inline` section and
- * existing `.crafti` files are byte-identical.  Records follow `u->items` order
+ * existing `.crafti` files are byte-identical. Records follow `u->items` order
  * (declaration order), never hash-map order.
  *
  * Read path: `sci_read` dispatches registered sections before
@@ -84,7 +84,7 @@
  * the callback validates the section and queues a copy of it on the Sema.
  * `iface_inline_attach` (or a read call that does receive a Module with
  * `exp`) materialises the bodies into HIR in the Sema arena and sets
- * `HirDef.as.fn.body` on the exported stubs; M4's import wiring calls it after
+ * `HirDef.as.fn.body` on the exported stubs; the generics stage's import wiring calls it after
  * `exports_from_sci`, before the importing unit is checked. */
 
 #include "iface_inline.h"
@@ -695,7 +695,7 @@ static SexpNode *wr_block(InlineWr *w, const HirBlock *b) {
     return iw_list(w, "block", k, 2);
 }
 
-/* ---- C.5 admissibility (provisional until M7's c5_admissible) ---- */
+/* ---- C.5 admissibility (provisional until the proof stage's c5_admissible) ---- */
 
 static bool c5_ty(const Sema *s, const HirTy *t, int depth);
 static bool c5_expr(const Sema *s, const HirExpr *e, int depth);
@@ -805,7 +805,7 @@ static bool c5_ty(const Sema *s, const HirTy *t, int depth) {
         case DK_ALIAS:
             return c5_ty(s, d->as.alias.target, depth + 1);
         default:
-            return false;                /* union, req, dyn, fn, foreign, ... */
+            return false;                /* union, req, dyn, fn, foreign,... */
         }
     }
     default:
@@ -974,7 +974,7 @@ static bool c5_stmt(const Sema *s, const HirStmt *st, int depth) {
 }
 
 /* Provisional structural C.5-admissibility of a non-generic exported
-   function: signature types and body (rules.md C.5).  M7's `c5_admissible`
+   function: signature types and body (rules.md C.5). the proof stage's `c5_admissible`
    replaces this predicate once the proof checker lands. */
 static bool c5_admissible(Sema *s, const HirDef *d) {
     uint32_t i;
@@ -1099,18 +1099,18 @@ int iface_inline_write(Sema *s, const HirUnit *u, Sb *out) {
 
 /* ---- the read path ---- */
 
-/* Records read from an imported interface.  `sci_read` dispatches a
+/* Records read from an imported interface. `sci_read` dispatches a
    registered section before `exports_from_sci` builds the stubs and passes
    Module = NULL, so the callback validates the section and queues each record
    here (the queue lives in the Sema arena, reachable through
-   Sema.iface_inline).  `iface_inline_attach` materialises a record's body in
+   Sema.iface_inline). `iface_inline_attach` materialises a record's body in
    the Sema arena and links it onto the exported stub; the queue therefore
    dies with its Sema. */
 typedef struct InlinePending {
     const char *rel;          /* the record's REL: defining unit's display path */
     Sym name;                 /* exported item name */
-    bool method;              /* (method ...) rather than (fn ...) */
-    const SexpNode *body;     /* the BODY form inside (body ...) */
+    bool method;              /* (method...) rather than (fn...) */
+    const SexpNode *body;     /* the BODY form inside (body...) */
     bool done;                /* attached (or skipped) already */
 } InlinePending;
 
@@ -1121,9 +1121,9 @@ typedef struct IfaceInlineQ {
 
 typedef struct RdLabel { Sym name; HirDef *def; } RdLabel;
 
-/* Reader context.  `names` is false while validating a section at read time
+/* Reader context. `names` is false while validating a section at read time
    (Module == NULL, no stubs yet): the codec walks and checks the whole record
-   without resolving a single name.  A second pass with `names` true, on the
+   without resolving a single name. A second pass with `names` true, on the
    stub of the exported item, materialises the HIR. */
 typedef struct Rd {
     Sema *s;
@@ -2284,7 +2284,7 @@ static HirBlock *rd_block(Rd *r, int d, const SexpNode *n) {
     return b;
 }
 
-/* Materialise the queued BODY of `d` (an exported stub of `m`).  The body is
+/* Materialise the queued BODY of `d` (an exported stub of `m`). The body is
    fresh, unchecked HIR: the importer's typer checks it in its own context.
    `cx.params` holds the generic parameters already read from `@decls`, and
    `fs` adds the function's own parameters to the lexical scope. */
@@ -2317,7 +2317,7 @@ static HirBlock *inline_body_build(Sema *s, HirDef *d, const SexpNode *body) {
     return b;
 }
 
-/* Link one queued record onto `m`'s export stub.  A record whose item is not
+/* Link one queued record onto `m`'s export stub. A record whose item is not
    an exported function/method of `m`, whose stub already has a body, or whose
    stored body does not build is skipped: a malformed stored body leaves that
    function without a body. */
@@ -2370,7 +2370,7 @@ static void inline_q_push(Sema *s, InlinePending p) {
 }
 
 /* The `IfaceReadFn`: validate every record and queue it (or attach it at once
-   when the caller already has the module's stubs).  A malformed record is
+   when the caller already has the module's stubs). A malformed record is
    reported the way `sci_read`'s other readers report a bad interface: the
    callback returns non-zero and `sci_read` returns NULL. */
 int iface_inline_read(Sema *s, Module *m, const SexpNode *section) {
@@ -2481,7 +2481,7 @@ int iface_inline_register(void) {
         return 0;
     }
     /* Already registered by an earlier call in this translation unit (the
-       plugin install ran, a test registered it too): idempotent success.  A
+       plugin install ran, a test registered it too): idempotent success. A
        different owner of the name is a rejection. */
     k = iface_kind_find("@" SCI_SECTION_INLINE);
     if (k && k->write == iface_inline_write && k->read == iface_inline_read) {

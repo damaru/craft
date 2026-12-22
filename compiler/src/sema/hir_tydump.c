@@ -9,9 +9,9 @@
 #include "sema/tc.h"
 #include "syntax/ast.h"
 
-/* M3b B29: the Typed HIR dump of Requirement 38.  One node per line group,
+/* the Typed HIR dump of Requirement 38. One node per line group,
    S-expression style, two spaces of indentation per nesting of statements and
-   arms, every expression suffixed ` : TYPE` through ty_fmt.  Extension kinds
+   arms, every expression suffixed `: TYPE` through ty_fmt. Extension kinds
    print through their registered printer and as `ext#N` otherwise. */
 
 typedef struct Dump {
@@ -20,7 +20,7 @@ typedef struct Dump {
     Sb *sb;
 } Dump;
 
-/* ---- extension printer table (M9, M10) ---- */
+/* ---- extension printer table ---- */
 
 typedef struct ExtPrinter {
     uint32_t kind;
@@ -84,8 +84,8 @@ static void put_ty(Dump *d, const Type *t) {
 static void put_etype(Dump *d, const HirExpr *e) {
     sb_puts(d->sb, " : ");
     put_ty(d, e ? e->ty : NULL);
-    /* M5 owns the unsafe requirement, but the marker has to be observable at
-       M3 or the unchecked builtins look identical to the checked ones. */
+    /* borrowck owns the unsafe requirement, but the marker has to be observable at
+       typeck or the unchecked builtins look identical to the checked ones. */
     if (e && (e->flags2 & F2_NEEDS_UNSAFE))
         sb_puts(d->sb, " +unsafe");
 }

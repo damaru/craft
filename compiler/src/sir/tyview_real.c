@@ -1,10 +1,10 @@
-/* Real TyView adapter over the M3 type layer and M4 requirements.
+/* Real TyView adapter over the typeck type layer and generics requirements.
  *
  * SIR and the checker see types only through the TyView vtable; this file is
- * the only place that maps an M3 `Type` onto the `SirTyKind` / callback
+ * the only place that maps an typeck `Type` onto the `SirTyKind` / callback
  * model of `tyview.h`.
  *
- * Mapping notes (all M3 `TyKind` values are handled):
+ * Mapping notes (all typeck `TyKind` values are handled):
  *   - primitives map by `PrimKind`: ints and C integer types to STK_INT,
  *     f32/f64 to STK_FLOAT, bool to STK_BOOL, char to STK_CHAR, void to
  *     STK_VOID;
@@ -26,9 +26,9 @@
  *     STK_BOOL for a mask);
  *   - `TY_ERR` and an unbound `TY_VAR` are STK_VOID leaves.
  *
- * `is_copy`, `needs_drop` and `sat` run under the body's M4 where-environment
- * (the Env of `fn`, built by `env_of`), installed temporarily around the M3
- * trait queries so the ParamOracle sees the same assumptions as M4.
+ * `is_copy`, `needs_drop` and `sat` run under the body's generics where-environment
+ * (the Env of `fn`, built by `env_of`), installed temporarily around the typeck
+ * trait queries so the ParamOracle sees the same assumptions as generics.
  *
  * `slots` and `drop_slots` delegate to the canonical region-slot enumeration
  * (`check/tyslots.c`) and the Drop-Check Rule slot mask (`check/dropck.c`);
@@ -385,9 +385,9 @@ static ReqId tv_req_id(GenCtx *g, PreludeReq k) {
     return r;
 }
 
-/* Does `ty` satisfy the given requirement?  Copy and Zeroable are the
+/* Does `ty` satisfy the given requirement? Copy and Zeroable are the
  * compiler-provided answers; Drop, Deref, DerefMut and Send/Sync come from
- * the requirement tables and the body's environment (M4 answers only explicit
+ * the requirement tables and the body's environment (generics answers only explicit
  * Send/Sync satisfactions; the structural Send/Sync table belongs to the
  * checker). */
 static bool tv_sat_req(TvReal *r, const Type *ty, SirReq which) {

@@ -5,7 +5,7 @@
 #include "srcmap.h"
 #include "sema/hir.h"
 
-/* One embedded file.  The bytes are never stored here: a later pass
+/* One embedded file. The bytes are never stored here: a later pass
  * re-reads the file through the sandbox and checks `sha`. */
 struct EmbedRec {
     int root_kind;              /* 0 unit dir, 1..nincdirs include roots, then --embed-allow */
@@ -28,8 +28,8 @@ typedef struct SbFile {
     const char *rel;            /* arena-owned, relative to the root */
 } SbFile;
 
-/* Resolves `path`, enforces the roots and `max`, and reads it.  Returns 0
- * and fills `out`; otherwise reports E610-E613 and returns 1.  `who` names
+/* Resolves `path`, enforces the roots and `max`, and reads it. Returns 0
+ * and fills `out`; otherwise reports E610-E613 and returns 1. `who` names
  * the intrinsic in the diagnostic ("embed" or "embed_str"). */
 int  sb_read(Sema *, const SbRoots *, const char *path, uint64_t max, Pos at,
              const char *who, SbFile *out);

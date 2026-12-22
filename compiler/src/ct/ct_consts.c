@@ -7,23 +7,23 @@
 /* interp_expr.c, the interpreter's entry point for an expression whose
  * position has a known type: a `const`'s declared type is the expectation its
  * initialiser is read with, so a literal in it takes that primitive type
- * (CT-H4).  Declared here rather than in ct_int.h on purpose: nothing outside
+ * (CT-H4). Declared here rather than in ct_int.h on purpose: nothing outside
  * the interpreter evaluates a body expression. */
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
-/* expand_call.c: the steps the current expansion tree has spent.  Compile-time
+/* expand_call.c: the steps the current expansion tree has spent. Compile-time
  * work a build-time expansion did is otherwise invisible to g_steps, and it is
  * the common case -- a `const` whose initialiser is a `comptime fn` call is folded
  * before ct_eval_const ever sees it, so the driver's evaluation spends one
- * step on the folded node.  `--stats` therefore reports both counters.
+ * step on the folded node. `--stats` therefore reports both counters.
  * Declared here rather than in ct_int.h because that header is frozen for
- * this batch (d20). */
+ * this batch. */
 uint64_t ct_expand_steps_total(void);
 
-/* ISS-184: a float constant expression (Q119, language.md §3.2) is folded by
+/* a float constant expression (Q119, language.md §3.2) is folded by
    ct_fold_float, not by the interpreter, and may initialize a top-level
-   `const`/`var` of type f32 or f64.  The declared type is read from the
+   `const`/`var` of type f32 or f64. The declared type is read from the
    written HirTy (following an alias to its head), the same way the
-   interpreter reads primitive expectations.  Returns the width in bits
+   interpreter reads primitive expectations. Returns the width in bits
    (32/64), or 0 when the declaration is not a float primitive. */
 int ct_const_float_bits(Sema *s, const HirDef *d) {
     const HirTy *t;
@@ -50,11 +50,11 @@ int ct_const_float_bits(Sema *s, const HirDef *d) {
     return 0;
 }
 
-/* Validate and fold a const whose declared type is f32/f64.  There is no
+/* Validate and fold a const whose declared type is f32/f64. There is no
    CtVal for a float (Q46: floats are outside the compile-time value subset),
    so the success leaves `cval` NULL and records DS_VALUE_DONE; the emitter
    lowers the expression itself, which keeps its C constant-expression
-   spelling.  A float reaching the interpreter is still E603: eval_const_def
+   spelling. A float reaching the interpreter is still E603: eval_const_def
    refuses a float const with no cval. */
 static int eval_float_const(Sema *s, HirDef *cnst, const CtVal **out) {
     int bits = ct_const_float_bits(s, cnst);
@@ -114,7 +114,7 @@ static bool static_const_lvalue(const HirExpr *e, bool *has_special) {
 /* Check whether a top-level `const` initializer is a valid C99 static
  * constant expression containing forms that have no CtVal representation
  * (float fields in aggregates, `null` pointers/elements, address-of static
- * items, and function pointers/tables).  Pure integer/bool/char/str/array
+ * items, and function pointers/tables). Pure integer/bool/char/str/array
  * constants leave *has_special false so they keep going through the CT
  * interpreter and produce a full CtVal. */
 static bool static_const_check(Sema *s, const HirExpr *e, bool allow_float,
@@ -217,7 +217,7 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
         *out = cnst->as.cnst.cval;
         return 0;
     }
-    /* ISS-184: a float constant expression is Q119's own folding rule, not
+    /* a float constant expression is Q119's own folding rule, not
        compile-time code; the interpreter is never asked to evaluate it. */
     if (ct_const_float_bits(s, cnst) != 0)
         return eval_float_const(s, cnst, out);

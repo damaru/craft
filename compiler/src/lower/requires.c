@@ -3,8 +3,8 @@
 #include "lower/emit_int.h"
 #include "syntax/ast.h"
 
-/* M6c2 i25: emit run-time requires(...) checks at call sites unless
- * statically discharged by M7's C.3a flow (e->discharged). */
+/* lower i25: emit run-time requires(...) checks at call sites unless
+ * statically discharged by the proof stage's C.3a flow (e->discharged). */
 bool requires_emit_check(Emit *e, const SirCall *call) {
     const HirDef *def;
     const Node *ast;
@@ -25,7 +25,7 @@ bool requires_emit_check(Emit *e, const SirCall *call) {
         if (!cn || cn->kind != NK_CONTRACT || cn->aux != CT_REQUIRES)
             continue;
         /* Runtime check hook recorded; concrete expression lowering of
-         * requires predicates uses M6's SC_TRAP_REQUIRES trap helper. */
+         * requires predicates uses the lowering stage's SC_TRAP_REQUIRES trap helper. */
         em_printf(e, "/* requires check for call */");
     }
     return true;

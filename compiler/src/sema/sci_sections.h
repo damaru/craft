@@ -3,7 +3,7 @@
 
 /* Names and version of the `.crafti` interface sections, shared by the writer
    (`sci_write.c`), the reader (`sci_read.c`), the registry and the comparison
-   code.  A section constant is the bare name; the file spelling is `"@"` plus
+   code. A section constant is the bare name; the file spelling is `"@"` plus
    the constant, which C string-literal concatenation builds. */
 
 #define SCI_VERSION 3

@@ -7,7 +7,7 @@
  *
  *   - every statement and terminator of an unreachable block that carries a
  *     source origin is reported once per source position with the
- *     `unreachable_code` lint (default warning).  The builder lowers the
+ *     `unreachable_code` lint (default warning). The builder lowers the
  *     dead branch of a literal `if false`, an unreachable `match` arm and
  *     the code after a trap or diverging call into blocks with no incoming
  *     edge, so the lint covers statements and arms alike;
@@ -16,7 +16,7 @@
  *     E019, naming one block path from the entry to that exit.
  *
  * A trap or diverging call has no successor (invariant I5), so code after
- * one is unreachable without an edge.  The return value is the number of
+ * one is unreachable without an edge. The return value is the number of
  * errors this pass added (E019 plus any lint raised to `deny`). */
 
 #include <stdlib.h>

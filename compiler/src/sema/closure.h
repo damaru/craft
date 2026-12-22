@@ -6,13 +6,13 @@
 #include "sema/tc.h"
 #include "sema/types.h"
 
-/* Internal M3c interface: closure capture analysis and kind selection
+/* Internal typeck interface: closure capture analysis and kind selection
    (C09-C10), and the builtin call table shared by the builtin checkers
-   (C11-C14).  The plan pins no separate builtin header, so its table lives
-   with the other M3c callable interfaces.  A capture set is the fact M5
+   (C11-C14). The plan pins no separate builtin header, so its table lives
+   with the other typeck callable interfaces. A capture set is the fact borrowck
    reads off HK_CLOSURE_CORE (§7.6, Requirement 28). */
 
-/* How a closure body uses an outer place (§7.6).  The values equal the
+/* How a closure body uses an outer place (§7.6). The values equal the
    HirCapture.mode constants of hir.h, so an analysed capture is recorded
    on the node without a translation. */
 typedef enum CaptureMode {
@@ -38,7 +38,7 @@ typedef enum ClosureKind { CLK_PLAIN, CLK_REF, CLK_MUT, CLK_OWN, CLK_GC } Closur
 CaptureSet capture_analyze(Tc *tc, HirExpr *lit);
 void capture_free(CaptureSet *cs);
 
-/* C10 closure.c: kind from the context or the capture set (R2-7), parameter
+/* C10 closure.c: kind from the context or the capture set, parameter
    and result types from the expected function type or the body, capture-list
    validation (E014, E018) and E016. */
 ClosureKind capture_kind(const CaptureSet *cs);

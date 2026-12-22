@@ -7,19 +7,19 @@
 #include "lower/emit_cinclude.h"
 #include "lower/emit_foreign.h"
 
-/* ISS-179: emit_expr.c's box typedef for an array-typed function result or
+/* emit_expr.c's box typedef for an array-typed function result or
    parameter (emit.h is left unchanged; the one cross-file helper is declared
    here and in emit_stmt.c). */
 const char *emit_array_box(EmitCx *cx, const Type *t);
 
-/* ISS-193: emit_expr.c's folded scalar rendering of a top-level const, used
+/* emit_expr.c's folded scalar rendering of a top-level const, used
    instead of the written expression when the value is a scalar (a checked
    helper call is not a C constant expression). */
 const char *emit_const_scalar(EmitCx *cx, const HirDef *d);
 
-/* n05: item emission.  Walks a typed unit once, emitting user prototypes
+/* item emission. Walks a typed unit once, emitting user prototypes
    (CW_PROTOS), file-scope const/var (CW_DATA) and function definitions
-   (CW_FUNCS).  Aggregate definitions belong to emit_type_defs and foreign
+   (CW_FUNCS). Aggregate definitions belong to emit_type_defs and foreign
    prototypes to emit_foreign_protos; both are called (or, for foreign
    prototypes, deliberately not) from here. */
 
@@ -72,7 +72,7 @@ static bool entry_shape_ok(const HirDef *d) {
     rt = lv_fn_result(d);
     if (lv_ty_kind(rt) != TY_PRIM)
         return false;
-    /* `fn main() -> void` is what the spec's own examples use; both spellings
+    /* `fn main -> void` is what the spec's own examples use; both spellings
        are accepted and the C entry keeps returning int (see emit_fn). */
     return lv_ty_prim(rt) == P_I32 || lv_ty_prim(rt) == P_VOID;
 }
@@ -82,7 +82,7 @@ static bool entry_returns_void(const HirDef *d) {
     return lv_ty_kind(rt) == TY_PRIM && lv_ty_prim(rt) == P_VOID;
 }
 
-/* `<ret> <name>(<params>)` with no trailing newline.  The entry for the Craft
+/* `<ret> <name>(<params>)` with no trailing newline. The entry for the
    main is spelled as the C entry point: int main(void). */
 static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
     Cw *w = cx->w;
@@ -95,13 +95,13 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
         ret = "int";
         name = "main";
     } else {
-        /* ISS-191: `fn f() diverges { ... }` writes the marker in place of
+        /* `fn f diverges {... }` writes the marker in place of
            `-> R` (§6.3), so there is no result type to spell and the C
            function returns void, exactly as for a foreign diverging
-           declaration (emit_foreign.c's emit_proto).  Without this the
+           declaration (emit_foreign.c's emit_proto). Without this the
            emitter failed with "cannot spell the result type", so a legal
            diverging function could not be built at all. */
-        /* ISS-179: a C function cannot return an array, so an array-typed
+        /* a C function cannot return an array, so an array-typed
            result is returned as its box struct (emit_expr.c). */
         if (lv_fn_result(fn) != NULL &&
             lv_ty_kind(lv_fn_result(fn)) == TY_ARRAY) {
@@ -109,7 +109,7 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
         } else if (lv_fn_result(fn) != NULL &&
                    lv_ty_kind(lv_fn_result(fn)) == TY_TUPLE) {
             /* A tuple result uses its named typedef: every occurrence of the
-               anonymous `struct { ... }` spelling is a distinct C type, so the
+               anonymous `struct {... }` spelling is a distinct C type, so the
                prototype and definition would conflict (and C cannot return a
                tuple literal into a differently spelled struct). */
             ret = ctype_tuple_typedef(w, lv_fn_result(fn));
@@ -133,16 +133,16 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
             const char *pd;
             /* A lifetime or compile-time parameter is not a C parameter:
                it has no run-time representation and lv_fn_params keeps it
-               in the written parameter list (hir_build_fn).  Writing it
-               out failed every `fn f(a: lifetime, ...)` with "cannot spell
-               parameter" (p12, ISS-692). */
+               in the written parameter list (hir_build_fn). Writing it
+               out failed every `fn f(a: lifetime,...)` with "cannot spell
+               parameter" (p12). */
             if (ps[i] == NULL || lv_def_kind(ps[i]) == DK_LPARAM ||
                 lv_def_kind(ps[i]) == DK_TPARAM ||
                 lv_def_kind(ps[i]) == DK_CPARAM)
                 continue;
             pt = lv_def_type(ps[i]);
 
-            /* ISS-179: an array parameter decays to a pointer in C, losing
+            /* an array parameter decays to a pointer in C, losing
                the by-value copy and sizeof, so it is passed as the box struct
                too; inside the body its array member is the parameter's
                value. */
@@ -183,7 +183,7 @@ static bool fn_sig(EmitCx *cx, const HirDef *fn, bool entry, Sb *b) {
 }
 
 /* A prototype lets a function be called before its definition, which the
-   Craft checker allows.  The entry point needs none. */
+   checker allows. The entry point needs none. */
 static bool emit_protos(EmitCx *cx, const HirUnit *u) {
     const HirDef *const *items;
     uint32_t n = 0, i;
@@ -196,7 +196,7 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
 
         if (!fn_with_body(d) || is_entry(cx, d))
             continue;
-        /* A generic function is emitted per instantiation, and the M6
+        /* A generic function is emitted per instantiation, and the lower
            monomorphiser is not here yet: its declaration is skipped rather
            than failing the unit, and a call to it reports the gap at the
            call (emit_expr.c). */
@@ -215,11 +215,11 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
 }
 
 /* A value of a compile-time-only type (language.md §3.2: `token`, `prop`, the
-   refinement names) has no run-time representation.  A file-scope binding of
-   one -- `const SRC: token = quote { ... };`, the argument a macro fixture
+   refinement names) has no run-time representation. A file-scope binding of
+   one -- `const SRC: token = quote {... };`, the argument a macro fixture
    passes to a `comptime fn` -- is consumed by compile-time evaluation before
    lowering, and sema rejects any run-time use of such a value (E608), so no
-   emitted C can name it.  Emitting it anyway fails on the unspellable type
+   emitted C can name it. Emitting it anyway fails on the unspellable type
    and drops the whole unit to E600-slice; skipping it leaves the C well
    formed and hands the C compiler only what a written-out program would. */
 static bool ct_only_global(const EmitCx *cx, const HirDef *d) {
@@ -291,17 +291,17 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
 
         cw_printf(w, CW_DATA, " = ");
         if (folded != NULL) {
-            /* ISS-193: the CT stage's folded scalar value is a C constant
+            /* the CT stage's folded scalar value is a C constant
                expression, where the written expression may lower to a
                checked-arithmetic helper call that C99 6.6p7 rejects in a
                static initialiser. */
             cw_printf(w, CW_DATA, "%s", folded);
             ok = true;
         } else {
-            /* ISS-164: C99 6.6p7 wants a constant expression here, so an
+            /* C99 6.6p7 wants a constant expression here, so an
                aggregate literal is written in the brace form (recursively)
                rather than as the compound literal the same literal produces
-               in an expression.  cx->static_init is what tells the aggregate
+               in an expression. cx->static_init is what tells the aggregate
                renderers which form to use; every element of the resulting
                brace list is itself in initialiser position. */
             cx->static_init = true;
@@ -316,7 +316,7 @@ static bool emit_global(EmitCx *cx, const HirDef *d) {
             cw_printf(w, CW_DATA, ";\n");
             /* A renderer that knows *why* the initialiser is not lowerable
                (ex_call refuses a call under the C99 6.6p7 constant-expression
-               rule, ISS-190(b)) has already recorded the reason; keep it
+               rule) has already recorded the reason; keep it
                instead of replacing it with the generic message. */
             memcpy(why, cx->err, sizeof why);
             cx->err[0] = 0;
@@ -349,7 +349,7 @@ static bool emit_fn(EmitCx *cx, const HirDef *d, bool entry) {
         cw_printf(w, CW_FUNCS, "%*ssc_program_init();\n", cx->indent * 2, "");
     cx->fn = d;
     ok = emit_block(cx, body);
-    /* C's entry point returns int; a Craft `fn main() -> void` falls off the
+    /* C's entry point returns int; a `fn main -> void` falls off the
        end, which in C would be an implicit `return 0` that -Werror warns
        about, so it is written out. */
     if (ok && entry && entry_returns_void(d))

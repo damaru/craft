@@ -45,7 +45,7 @@ Cap capmap_leaf(const char *cname) {
     if (!cname || !cname[0])
         return CAP_COUNT;
 
-    /* Craft binding prefixes (spec/bindings.md §1.4, §2.4). */
+    /* the language binding prefixes (spec/bindings.md §1.4, §2.4). */
     if (has_prefix(cname, "sc_os_") || has_prefix(cname, "sc_env_") ||
         has_prefix(cname, "sc_sig_") || has_prefix(cname, "sc_stdio_") ||
         has_prefix(cname, "sc_poll_"))

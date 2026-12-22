@@ -1,5 +1,5 @@
 /* Pure standalone C99 deterministic transcendental math binding
- * (libsc_math_core.a; ISS-758, spec/bindings.md §5).
+ * (libsc_math_core.a, spec/bindings.md §5).
  * Compiled with -ffp-contract=off -fno-builtin; zero libm dependency. */
 
 #include <stdint.h>

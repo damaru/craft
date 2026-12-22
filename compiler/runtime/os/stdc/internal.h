@@ -18,16 +18,16 @@
 #define SC_OS_POLL_INTERVAL_MS 10u
 #endif
 
-/* ---- startup arguments (s29) ---- */
+/* ---- startup arguments ---- */
 
 /* sc_os_init stores argc/argv verbatim; they live for the whole program. */
 extern int sc_os_int_argc;
 extern char **sc_os_int_argv;
 
-/* ---- signal table (s30) ---- */
+/* ---- signal table ---- */
 
 /* Variant indices follow std/os Signal: 0 Interrupt (SIGINT), 1 Terminate
-   (SIGTERM).  The stdc profile has HAS_SIGNALS_POSIX == 0, so the remaining
+   (SIGTERM). The stdc profile has HAS_SIGNALS_POSIX == 0, so the remaining
    variants 2..8 are unsupported (watch returns -SC_E_UNSUPPORTED). */
 #define SC_STDC_SIG_VARIANTS 9
 #define SC_STDC_SIG_MAX 16
@@ -35,7 +35,7 @@ extern char **sc_os_int_argv;
 
 typedef void (*sc_stdc_sighandler)(int);
 
-/* One live watch per slot, indexed by the public Signals id.  A signal may
+/* One live watch per slot, indexed by the public Signals id. A signal may
    be watched by at most one entry; prev/has_prev record the disposition that
    sc_sig_unwatch restores. */
 struct sc_stdc_sig_watch {
@@ -48,7 +48,7 @@ struct sc_stdc_sig_watch {
 extern struct sc_stdc_sig_watch sc_stdc_sig_watch_tab[SC_STDC_SIG_MAX];
 
 /* Pending variant bitset: bit i is set by the installed handler when variant
-   i is delivered and cleared by sc_sig_take.  Delivery is coalescing. */
+   i is delivered and cleared by sc_sig_take. Delivery is coalescing. */
 extern volatile unsigned sc_stdc_sig_pending_bits;
 
 /* Raw handler occupancy (sc_sig_raw_install/raw_restore): bit i is set while

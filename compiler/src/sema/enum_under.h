@@ -1,14 +1,14 @@
 #ifndef SC_SEMA_ENUM_UNDER_H
 #define SC_SEMA_ENUM_UNDER_H
 
-/* Q200 / ISS-207: what the layout model and the C emitter use as an enum's
+/* Q200: what the layout model and the C emitter use as an enum's
    underlying type.
 
-   An enum with `: T` has T.  Without `: T`, Q50 gives the by-count tag
+   An enum with `: T` has T. Without `: T`, Q50 gives the by-count tag
    (u8/u16/u32) and no C-ABI promise, so this returns P_VOID and the by-count
-   rule stays in charge.  The one case the by-count tag cannot express is a
+   rule stays in charge. The one case the by-count tag cannot express is a
    written discriminant outside C `int`: a C `enum` member there is not
-   conforming C99 (6.7.2.2p2) and gcc warns under -Wpedantic.  For that case
+   conforming C99 (6.7.2.2p2) and gcc warns under -Wpedantic. For that case
    both the model and the emitter switch to the smallest fixed-width C integer
    type that holds every discriminant, with the sign of the values. */
 

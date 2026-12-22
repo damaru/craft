@@ -32,10 +32,10 @@ static int hexval(int c) {
     return -1;
 }
 
-/* i points at the backslash; advances past the whole escape.  *byte is set
+/* i points at the backslash; advances past the whole escape. *byte is set
  * for `\xHH`, which names one byte and not one scalar value: a str holds
  * bytes (§4.4, Q14), so `\xff` is the byte 0xff and must not be re-encoded
- * through the UTF-8 writer as U+00FF (SY-M3). */
+ * through the UTF-8 writer as U+00FF (SY-typeck). */
 static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok, int *byte) {
     const char *t = c->text;
     size_t len = c->len, at = *i;
@@ -94,7 +94,7 @@ static int escape(LexCtx *c, size_t *i, unsigned *out, int unicode_ok, int *byte
             ndigits++;
             k++;
         }
-        /* `\u{}` (no digits) decoded to U+0000 before (SY-M2); the form names
+        /* `\u{}` (no digits) decoded to U+0000 before (SY-sema); the form names
            one scalar value, so it needs 1 to 6 hex digits. */
         if (ndigits == 0 || ndigits > 6 || k >= len || t[k] != '}' || cp > 0x10ffff ||
             (cp >= 0xd800 && cp <= 0xdfff)) {

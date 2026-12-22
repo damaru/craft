@@ -1,39 +1,39 @@
-/* HIR -> SIR entry point for one function body (M5a a34).
+/* HIR -> SIR entry point for one function body.
  *
  * `sir_build_fn` creates the `SirBody`, the signature and the fixed local
  * layout the rest of the builder relies on, then hands the typed HIR body to
  * the block builder and closes the function scope:
  *
- *   _0            return slot (LF_RET), typed by the signature
- *   _1 .. _nargs  value parameters in declaration order (LF_ARG, plus LF_VAR
+ *   _0 return slot (LF_RET), typed by the signature
+ *   _1.. _nargs value parameters in declaration order (LF_ARG, plus LF_VAR
  *                 for a `var` parameter), typed by the signature
- *   rest          named bindings and temporaries created while building
+ *   rest named bindings and temporaries created while building
  *
  * `_0` is created before the BS_FN scope is pushed so build_scope's storage
  * sync attributes it to the function scope and emits its StorageLive; the
  * parameters are created through `bld_local_of` inside the scope and
  * registered as owners (the scope's exit drops only parameters whose type
- * needs a drop, `bs_needs_drop`).  `_0` is deliberately not registered as an
+ * needs a drop, `bs_needs_drop`). `_0` is deliberately not registered as an
  * owner: a returned value is moved into the caller's slot and is never
  * dropped by the callee (spec/language.md §9.2, §8.7; the drop-elaboration
- * pass owns raw drops).  The final exit sequence (drops of parameters that
+ * pass owns raw drops). The final exit sequence (drops of parameters that
  * need one, `defer` copies and `ST_STORAGE_DEAD`) is emitted by
  * `bld_scope_pop`.
  *
- * The signature is attached as `body->sig`.  SIR stores no regions, so the
+ * The signature is attached as `body->sig`. SIR stores no regions, so the
  * named lifetime parameters and their bounds of the signature are the
  * universal lifetime declarations of the body (spec/borrow-checker.md
  * §10.6): the region pass derives them from `body->sig` (`nlife`,
- * `life_name`, `bound`, `implied`).  Elision is owned only by `sig_elide`, so
+ * `life_name`, `bound`, `implied`). Elision is owned only by `sig_elide`, so
  * this file calls it once for the body instead of duplicating the rules.
  *
  * Globals: `SirBody.globals` is a per-body table indexed by `PB_GLOBAL`
- * places.  This file prepopulates it with every top-level `const`/`var`
+ * places. This file prepopulates it with every top-level `const`/`var`
  * declaration referenced anywhere in the function body (including const
  * patterns), in deterministic first-reference order, deduplicated by the
- * `HirDef *` the place builder sees (`build_place.c`'s `global_of`).  Nested
+ * `HirDef *` the place builder sees (`build_place.c`'s `global_of`). Nested
  * closure bodies are skipped: each child
- * `SirBody` has its own globals table and is built by `bld_closure`.  The
+ * `SirBody` has its own globals table and is built by `bld_closure`. The
  * table is an ordinary arena array (`SirGlobal *`, `nglobals`); the place
  * builder may append a global it discovers later as long as it checks the
  * `decl` pointers first.
@@ -42,10 +42,10 @@
  * appends each child `SirBody *` to `body->closures` as it is built.
  *
  * `diverges` functions (spec/language.md §6.3, §8.2; spec/borrow-checker.md
- * §10.3, Q149) are marked with `BODY_DIVERGES`.  This builder does *not*
+ * §10.3, Q149) are marked with `BODY_DIVERGES`. This builder does *not*
  * diagnose E019: it builds the reachable fall-through exit like any other
  * body (a final `TM_RETURN` after the exit sequence), and `diverge_run` later
- * inspects the finished CFG for a reachable exit or a `return`.  A function
+ * inspects the finished CFG for a reachable exit or a `return`. A function
  * whose body ends in a trap or a diverging call simply has no fall-through
  * block left to terminate, and an unreachable trailing block does not count
  * as an exit.
@@ -75,9 +75,9 @@ static bool fn_buildable(const HirDef *fn) {
 /* A generic function is lowered once with abstract types
  * (spec/language.md §9.8): a type/const parameter may appear in
  * `as.fn.gen.params` (a type head's parameters) or among `as.fn.params`
- * (the function's own list; M2 keeps both there for methods).  A lifetime
+ * (the function's own list; sema keeps both there for methods). A lifetime
  * parameter is erased in C, so it alone does not make the function generic
- * (`fn filled(a: lifetime, ...)` is an ordinary function). */
+ * (`fn filled(a: lifetime,...)` is an ordinary function). */
 static bool fn_is_generic(const HirDef *fn) {
     uint32_t i;
 
@@ -127,9 +127,9 @@ static bool is_global_def(const HirDef *d) {
     return d && (d->kind == DK_CONST || d->kind == DK_VAR);
 }
 
-/* Returns the `SirBody.globals` index of D, appending it when absent.  A
- * global's type is its elaborated M3 type (`HirDef.ty`), kept opaque here and
- * read only through the TyView.  The decl pointer is recorded exactly as the
+/* Returns the `SirBody.globals` index of D, appending it when absent. A
+ * global's type is its elaborated typeck type (`HirDef.ty`), kept opaque here and
+ * read only through the TyView. The decl pointer is recorded exactly as the
  * HIR reference names it, which is the pointer `build_place.c`'s `global_of`
  * compares against, so pre-scanned entries are reused rather than repeated. */
 static uint32_t global_slot(Bld *b, const HirDef *d) {
@@ -260,7 +260,7 @@ static void scan_stmt(GlobalScan *s, const HirStmt *st) {
         return;                       /* item bodies are lowered separately */
     if (st->kind == HS_FOR) {
         /* C-style `for` keeps its init as a HirStmt in `st->init` and its
-         * step in `st->step`; a `for ... in` leaves both NULL. */
+         * step in `st->step`; a `for... in` leaves both NULL. */
         if (st->init)
             scan_stmt(s, (const HirStmt *)(const void *)st->init);
         scan_expr(s, st->e);
@@ -315,7 +315,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
         return NULL;
 
     /* Body flags: unsafe/diverging declarations come from the definition;
-     * the signature carries the same two flags for dump/callee use.  The
+     * the signature carries the same two flags for dump/callee use. The
      * closure and generic cases are decided here because they describe the
      * body as a whole (spec/language.md §6.3, §9.8). */
     if (fn->flags & DF_UNSAFE)
@@ -337,7 +337,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
             body->flags |= BODY_UNSAFE_FN;
     }
 
-    /* Builder state.  `next_defer_copy` starts at SIR_NONE: top-level
+    /* Builder state. `next_defer_copy` starts at SIR_NONE: top-level
      * statements are not inside a copied `defer` body. */
     memset(&bld, 0, sizeof bld);
     bld.a = ar;
@@ -351,10 +351,10 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     bld.locals = map_new_ptr();
     bld.labels = map_new_ptr();
 
-    /* Entry block, return slot and function scope.  `_0` exists before the
+    /* Entry block, return slot and function scope. `_0` exists before the
      * scope push: `bld_scope_push` runs build_scope's storage sync first, so
      * the push attributes the return slot to the function scope and emits
-     * its ST_STORAGE_LIVE at the entry block.  It is not registered as an
+     * its ST_STORAGE_LIVE at the entry block. It is not registered as an
      * owner (see the comment at the top). */
     body->entry = bld_new_block(&bld);
     bld_set_cur(&bld, body->entry);
@@ -371,12 +371,12 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     }
     bld_scope_push(&bld, BS_FN, SIR_NONE);
 
-    /* Value parameters `_1 .. _nargs`, in declaration order.  Type
+    /* Value parameters `_1.. _nargs`, in declaration order. Type
      * parameters and const/lifetime parameters in `as.fn.params` are not
-     * value arguments and get no local.  `bld_local_of` creates the local
+     * value arguments and get no local. `bld_local_of` creates the local
      * with the declaration site's flags/name/bind and enters it in the
      * local table; the signature's parameter type is authoritative when a
-     * signature is available (elided/omitted parameter types).  Registering
+     * signature is available (elided/omitted parameter types). Registering
      * the parameter as an owner also drives build_scope's storage sync,
      * which emits its ST_STORAGE_LIVE; the exit sequence drops only
      * parameters whose type needs a drop. */
@@ -414,7 +414,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     scan.b = &bld;
     scan_block(&scan, fn->as.fn.body);
 
-    /* Lower the body.  A non-void result block writes its tail value into
+    /* Lower the body. A non-void result block writes its tail value into
      * the return slot; a void body has no result place. */
     ret_void = sir_ty_is_void(tv, ret_ty) || body->nlocals == 0;
     memset(&ret_place, 0, sizeof ret_place);
@@ -422,7 +422,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
     bld_block(&bld, fn->as.fn.body, ret_void ? NULL : &ret_place);
 
     /* Final exit: leave every scope still open (normally just BS_FN),
-     * innermost first, emitting drops, defer copies and STORAGE_DEAD.  When
+     * innermost first, emitting drops, defer copies and STORAGE_DEAD. When
      * the body fell through, terminate with TM_RETURN; when it already ended
      * in a terminator (return, trap, diverging call) `bld_cur` is SIR_NONE
      * and no continuation is emitted (invariant I5). */
@@ -440,7 +440,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
 
     /* The scope stack is now empty: build_scope has cleared its depth tags
      * and retired marks, so the final classification sets only the LF_*
-     * flags for every local.  The initial numbering makes the raw body
+     * flags for every local. The initial numbering makes the raw body
      * verifiable (sir_verify checks `first`/`npoints`); elaboration renumbers
      * after editing the CFG. */
     sir_classify_locals(body);

@@ -4,9 +4,9 @@
 
 #include "internal.h"
 
-/* C99 has no portable sub-second sleep.  The stdc profile polls in
+/* C99 has no portable sub-second sleep. The stdc profile polls in
    poll_interval_ms slices (bindings.md section 3.4) and spends a slice in a
-   bounded clock() spin so cancellation and timeouts still advance. */
+   bounded clock spin so cancellation and timeouts still advance. */
 static uint64_t sc_stdc_now_ms(void)
 {
     clock_t c = clock();

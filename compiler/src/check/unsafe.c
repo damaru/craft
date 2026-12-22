@@ -1,10 +1,10 @@
-/* M5d d14: the unsafe-boundary pass (spec/language.md §12.2-§12.4,
+/* the unsafe-boundary pass (spec/language.md §12.2-§12.4,
  * §6.4; spec/borrow-checker.md §10.9; spec/errors.md §5; Q202/Q204,
  * Requirement 33; compiler/docs/sir.md "Unsafe boundary").
  *
  * `unsafe_run` scans the final SIR of one body and reports:
  *
- *   E400  an unsafe operation outside an `unsafe` block: a raw-pointer
+ *   E400 an unsafe operation outside an `unsafe` block: a raw-pointer
  *         dereference (also raw-pointer indexing, which lowers to one), raw
  *         pointer arithmetic, an ordered raw-pointer comparison, a cast
  *         from a raw pointer to a borrow/owner (SCK_RAW_TO_BORROW) or a
@@ -14,20 +14,20 @@
  *         `unsafe` or foreign function, or a call of a `target_features`
  *         function whose required features neither the selected target nor
  *         the caller guarantees;
- *   E401  a read, write or borrow of a top-level `var` global outside
+ *   E401 a read, write or borrow of a top-level `var` global outside
  *         `unsafe`;
- *   E407  delegated to unsafe_setjmp.c (`setjmp` positions and the
+ *   E407 delegated to unsafe_setjmp.c (`setjmp` positions and the
  *         owner/`defer` rule).
  *
  * The operation classes and their codes/messages are rows of
- * `tab/unsafe_ops.def`.  The body of an `unsafe fn` is not an unsafe region
+ * `tab/unsafe_ops.def`. The body of an `unsafe fn` is not an unsafe region
  * (§12.2): only `ST_UNSAFE_BEGIN`/`END` markers and the builder's SF_UNSAFE
- * node flags put a point inside one.  The pass walks the CFG with a
+ * node flags put a point inside one. The pass walks the CFG with a
  * two-state (outside/inside) block-entry lattice so marker-only hand-built
  * SIR behaves like builder SIR, and ORs each node's own SF_UNSAFE bit.
  *
  * `target_features(...)` is an item attribute on a function declaration
- * (Q204, HirDef.attrs).  Its call requires `unsafe` unless the target's
+ * (Q204, HirDef.attrs). Its call requires `unsafe` unless the target's
  * feature list (Sema.opts.tcfg->features) contains every named feature or
  * the caller itself declares a superset. */
 
@@ -180,7 +180,7 @@ static bool u_attrs_have(const CheckCx *cx, const HirAttrs *attrs,
     return false;
 }
 
-/* Every feature named by ATTRS is guaranteed by CFG?  On failure *MISSING is
+/* Every feature named by ATTRS is guaranteed by CFG? On failure *MISSING is
  * the first feature the target lacks. */
 static bool u_attrs_in_target(const CheckCx *cx, const HirAttrs *attrs,
                               const TargetCfg *cfg, const char **missing) {

@@ -11,7 +11,7 @@
 #endif
 
 /* Cancellable OS-handle readiness polling (proposal
-   concurrency-io-readiness-and-deadlines).  This native-slice implementation
+   concurrency-io-readiness-and-deadlines). This native-slice implementation
    maps sc_poll_fd entries onto POSIX poll(2); the full binding backends add
    the task wake object and deadline cancellation. */
 int sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms)

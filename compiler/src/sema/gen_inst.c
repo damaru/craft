@@ -5,14 +5,14 @@
 #include "hash.h"
 #include "map.h"
 
-/* M4a A12: the instantiation table (Requirement 18).
+/* generics A12: the instantiation table (Requirement 18).
 
    Interned by definition, the *erased* type arguments (the `shape` pointer, so
    two calls that differ only in a lifetime are one instantiation) and the const
    argument terms (so two calls that differ only in `const n` are two
-   instantiations).  The first request keeps its position, its first use and its
-   unit; a second returns the same entry.  M6 reads this table and emits the
-   instances; M4a emits nothing. */
+   instantiations). The first request keeps its position, its first use and its
+   unit; a second returns the same entry. lower reads this table and emits the
+   instances; generics emits nothing. */
 
 typedef struct InstKey {
     Decl def;

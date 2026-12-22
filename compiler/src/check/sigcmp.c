@@ -1,9 +1,9 @@
-/* M5c c15: alpha equality of callable signatures
+/* alpha equality of callable signatures
  * (spec/borrow-checker.md §10.6, Q154; compiler/docs/sir.md "Region
  * inference").
  *
  * `sig_alpha_equal` compares two elided signatures up to a renaming of their
- * lifetime parameters.  It is the M5 half of Q154: a satisfaction's bound
+ * lifetime parameters. It is the borrowck half of Q154: a satisfaction's bound
  * function and the requirement operation it binds must be equal after the
  * elision of both (the non-lifetime `shape` equality and the region-kind
  * direction checks are done before this comparison), and only the names of
@@ -19,13 +19,13 @@
  *     lifetime slots require a consistent one-to-one mapping between their
  *     lifetime indices;
  *   - the declared and implied outlives bounds must be the same relation
- *     under that mapping.  A bound present in one signature only, or a
+ *     under that mapping. A bound present in one signature only, or a
  *     relation that holds only by subsumption (`static` in place of a named
  *     lifetime, or an extra bound), is rejected.
  *
  * Lifetime names (`SirSig.life_name`) are not inspected: alpha equality is
- * independent of spelling.  Slots and bounds with an out-of-range index make
- * the signatures unequal.  NULL arguments are unequal. */
+ * independent of spelling. Slots and bounds with an out-of-range index make
+ * the signatures unequal. NULL arguments are unequal. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -122,7 +122,7 @@ static bool bound_has(const SigBound *v, uint32_t n, uint32_t lo, uint32_t sh) {
 }
 
 /* Every bound of one set must be in the other under the complete mapping,
- * and vice versa.  Out-of-range indices make the comparison fail. */
+ * and vice versa. Out-of-range indices make the comparison fail. */
 static bool bound_set_holds(const SigBound *a, uint32_t na,
                             const SigBound *b, uint32_t nb,
                             const AlphaMap *m) {
@@ -185,7 +185,7 @@ static bool all_bound_indices_valid(const SirSig *s) {
 }
 
 /* Assign the remaining unmapped A lifetimes that occur in bounds, trying
- * every still-unmapped B lifetime.  RDEPTH bounds the work on pathological
+ * every still-unmapped B lifetime. RDEPTH bounds the work on pathological
  * signatures; in practice at most a couple of lifetimes are not fixed by a
  * type slot. */
 static bool amap_search(const SirSig *a, const SirSig *b, AlphaMap *m,
@@ -247,7 +247,7 @@ bool sig_alpha_equal(const SirSig *a, const SirSig *b) {
     }
 
     /* Lifetimes that appear only in declared bounds (not in a type slot)
-     * still need a consistent renaming.  Search over them; a signature with
+     * still need a consistent renaming. Search over them; a signature with
      * more than a handful is treated conservatively as unequal. */
     if (m.n) {
         rem = (uint32_t *)xmalloc((size_t)m.n * sizeof *rem);

@@ -2,8 +2,8 @@
 
 #include <string.h>
 
-/* Registered sections, owned for the lifetime of the process.  A milestone
-   registers its sections once, before any sema is built (decision R4-3). */
+/* Registered sections, owned for the lifetime of the process. A milestone
+   registers its sections once, before any sema is built (decision). */
 #define IFACE_MAX_KINDS 64
 
 static IfaceKind kinds[IFACE_MAX_KINDS];

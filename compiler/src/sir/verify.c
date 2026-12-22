@@ -2,9 +2,9 @@
  * Structural verification for SIR bodies (see docs/sir.md).
  *
  * Checks the body, CFG, terminators, statements, places, operands, locals,
- * drops and loans for structural validity.  It does not check state-dependent
+ * drops and loans for structural validity. It does not check state-dependent
  * properties (ownership, liveness of loans, drops after elaboration): the
- * raw SIR produced by the builder is accepted here too.  Every problem is
+ * raw SIR produced by the builder is accepted here too. Every problem is
  * printed on ERR (when non-NULL); the return value is 0 when the body and all
  * of its closure bodies are valid, 1 otherwise.
  */

@@ -9,7 +9,7 @@
  * check_expr in no-effect mode -- no use mode, move, loan or temporary is
  * recorded, exactly as `typeof` does -- and the checked type is returned as a
  * CV_TYPE, so `const U: type = type_of(x)`, `sizeof(type_of(x))`,
- * `type_name(type_of(x))` and `static_assert(type_of(x) == i32, ...)` all
+ * `type_name(type_of(x))` and `static_assert(type_of(x) == i32,...)` all
  * accept it.
  *
  * The result is region-elided (`t->shape`, the form `typeof` prints and
@@ -18,7 +18,7 @@
  * defeat an equality.
  *
  * A type that mentions an abstract item parameter (TF_HAS_PARAM) is E609, the
- * same code `sizeof`/`alignof` use for an abstract type.  An argument that
+ * same code `sizeof`/`alignof` use for an abstract type. An argument that
  * fails to type-check reports its own diagnostic at its real position; no
  * second diagnostic is added here.
  *

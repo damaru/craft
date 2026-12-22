@@ -6,9 +6,9 @@
 #include "sema/sugar.h"
 #include "syntax/ast.h"
 
-/* M3b B23: `while`, C-style `for` and `for x in ...`, and the jumps
-   `break`/`continue` (§8.5).  Both loops are statements and produce `void`.
-   The condition is `bool` (E300).  The body is checked with one more loop
+/* `while`, C-style `for` and `for x in...`, and the jumps
+   `break`/`continue` (§8.5). Both loops are statements and produce `void`.
+   The condition is `bool` (E300). The body is checked with one more loop
    depth so a jump inside it is legal; an unlabelled jump outside every loop is
    E300.
 
@@ -54,7 +54,7 @@ static void cond_check(Tc *tc, HirExpr **ep, const char *what) {
     }
     if (!ty_is_prim(t, P_BOOL))
         /* Positioned on the condition, which has already returned from
-           check_expr and so carries its own expansion stamp (ISS-148). */
+           check_expr and so carries its own expansion stamp. */
         (void)tc_err_child(tc, e->hyg, e->pos, E_300,
                            "%s condition must be bool", what);
 }
@@ -72,23 +72,23 @@ static bool cond_true(const HirExpr *e) {
 }
 
 /* spec/borrow-checker.md §10.3: "A `while` with the literal condition `true`
-   and no `break` that targets it has no exit edge."  §6.3 relies on the same
-   fact for a `diverges` function.  §8.2's block rule ("a block whose every
+   and no `break` that targets it has no exit edge." §6.3 relies on the same
+   fact for a `diverges` function. §8.2's block rule ("a block whose every
    path ends in `return`, `break`, `continue`, or a diverging call may stand
    in value position without a tail") is about paths that reach the end of
    the block: with no exit edge, such a loop as the last statement has no
-   path that reaches the end (ISS-197).  A `for` with no condition, or the
+   path that reaches the end. A `for` with no condition, or the
    literal `true`, is the same shape (§8.5: an absent condition is `true`).
 
-   "targets it" is the difficulty.  An unlabelled `break` leaves the
+   "targets it" is the difficulty. An unlabelled `break` leaves the
    innermost enclosing loop, so inside a nested loop it binds to the inner
    one; a labelled `break L;` leaves whichever loop carries label L, even
-   from inside a nested loop.  A loop does not store its own label
+   from inside a nested loop. A loop does not store its own label
    (NK_LABEL builds an HS_LABEL wrapper whose `then` block holds the loop),
    so this resolver follows the label chain and collects every label on it.
    A `continue` does not leave the loop and is not counted.
 
-   Called for an HS_WHILE, HS_FOR or HS_LABEL statement.  Returns 1 for a
+   Called for an HS_WHILE, HS_FOR or HS_LABEL statement. Returns 1 for a
    loop with no exit edge, 0 for a loop that has one, and -1 when the label
    chain (if any) does not end in a loop, so a caller looking through a
    label for a non-loop can fall back to its own rule. */
@@ -258,7 +258,7 @@ const Type *check_while(Tc *tc, HirStmt *st, const Expect *ex) {
 /* ---- for ---- */
 
 /* `for x in e` is resolved by D12's sugar_for.c: the built-in range, array,
-   slice and str forms, then the Iterator/IntoIter query of Q185.  The
+   slice and str forms, then the Iterator/IntoIter query of Q185. The
    binder and the iterable are typed there; the body follows in check_for. */
 
 const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
@@ -270,7 +270,7 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
         (void)check_for_iter(tc, st, NULL);
     } else {
         /* The init and step are built from NK_LET/NK_ASSIGN statements and
-           stored in HirStmt.init and .step; the body follows.  An absent
+           stored in HirStmt.init and.step; the body follows. An absent
            condition is `true`. */
         tc_scope_push(tc);
         if (st->init)

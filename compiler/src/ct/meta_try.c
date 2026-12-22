@@ -8,10 +8,10 @@
 #include "sema/sema.h"
 #include "token_int.h"
 
-/* ISS-147: the smallest recoverable-failure entry point that works.
+/* the smallest recoverable-failure entry point that works.
  *
  * The evaluator does not longjmp: every checker returns a status, so a failed
- * attempt simply unwinds back here.  What is missing to make that a *recovery*
+ * attempt simply unwinds back here. What is missing to make that a *recovery*
  * is (a) the diagnostic the trap produced and (b) the latching of cx->trapping.
  * ct_catch_begin/ct_catch_end (calltrace.c) supply both: a trap met while a
  * catch is open records its message instead of reporting, and ct_catch_end
@@ -22,7 +22,7 @@
  * -1 for it and it propagates, so nothing but a genuine trap is recovered. */
 
 /* The Option value the declared result type names: variant 0 is None, 1 Some
- * (prelude/core.craft).  The payload of Some is a CtVal, so `Option.Some(t)` is
+ * (prelude/core.craft). The payload of Some is a CtVal, so `Option.Some(t)` is
  * the same representation the evaluator builds for `Option.Some(1)`. */
 static void put_option(CtCtx *cx, CtVal *out, bool some, const CtVal *payload) {
     CtVal *el = NULL;
@@ -60,7 +60,7 @@ static int bi_try_eval(CtCtx *cx, const CtCall *call, CtVal *out) {
     node = v->as.tok.node;
     /* Building the argument is ordinary resolution: a name that does not
        resolve is a diagnostic the macro author has to fix, not a trap the
-       macro can handle.  It resolves at the token's definition site (Q152), so
+       macro can handle. It resolves at the token's definition site (Q152), so
        `try_eval(x)` in a `comptime fn` body sees that body's parameters. */
     he = ct_hir_expr_unexpanded(cx->sema, ct_arg_scope(cx->sema, cx, v), cx->seq, node);
     if (!he || he->kind == HX_ERR)

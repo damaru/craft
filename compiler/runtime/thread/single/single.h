@@ -5,7 +5,7 @@
 
 struct sc_scope_impl;
 
-/* One task's control block.  The single binding runs the main task with
+/* One task's control block. The single binding runs the main task with
    sc_single_main and maintains sc_cur as the current task stack top. */
 struct sc_ctl {
     int cancelled;

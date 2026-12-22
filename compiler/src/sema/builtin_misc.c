@@ -8,19 +8,19 @@
 #include "sema/hir_core.h"
 #include "sema/prelude.h"
 
-/* M3c C13: the misc builtin group of language.md §13.1 -- swap, replace,
+/* typeck C13: the misc builtin group of language.md §13.1 -- swap, replace,
    take, raw_ptr, the volatile pair, trap/unreachable, sleep/checkpoint and
-   get_unchecked/_mut.  C11 put the table in builtin.c and a first version of
-   these rules there; this file owns the group now.  The rule is identified by
+   get_unchecked/_mut. C11 put the table in builtin.c and a first version of
+   these rules there; this file owns the group now. The rule is identified by
    the interned declaration name in `rule->name`, the same Sym the table
    matched, because the numeric rule ids belong to builtin.c.
 
-   Only typing lives here.  The unsafe builtins mark the call F2_NEEDS_UNSAFE,
+   Only typing lives here. The unsafe builtins mark the call F2_NEEDS_UNSAFE,
    the operation record check_expr's single gate turns into E400 outside an
-   `unsafe` block (ISS-200).  raw_ptr is not one of them: §13.1 calls the
+   `unsafe` block. raw_ptr is not one of them: §13.1 calls the
    call itself safe and puts `unsafe` on using the pointer, so the flag
-   belongs to the uses (deref, arithmetic, cast, field access), not here.  A
-   rule whose result the M3 layer cannot express reports E399 rather than
+   belongs to the uses (deref, arithmetic, cast, field access), not here. A
+   rule whose result the typeck layer cannot express reports E399 rather than
    inventing a type. */
 
 static bool has_err(const Type *t) {
@@ -103,7 +103,7 @@ static const Type *mk_cancelled_result(Tc *tc) {
 }
 
 /* The place an exclusive borrow argument names, or NULL when the argument is
-   not a borrow of a place (a `mut` value passed through by type).  A reborrow
+   not a borrow of a place (a `mut` value passed through by type). A reborrow
    coercion wraps the borrow, so look through HK_COERCE too. */
 static const HirExpr *borrow_place(const HirExpr *arg) {
     while (arg && arg->kind == HK_COERCE && arg->a)
@@ -116,7 +116,7 @@ static const HirExpr *borrow_place(const HirExpr *arg) {
 }
 
 /* Whether two index expressions are the same value as far as this check can
-   see.  Only equal integer literals are recognised; a computed index that
+   see. Only equal integer literals are recognised; a computed index that
    happens to be equal is not, and that is reported as a limitation. */
 static bool same_index(const HirExpr *a, const HirExpr *b) {
     if (a == b)
@@ -128,7 +128,7 @@ static bool same_index(const HirExpr *a, const HirExpr *b) {
     return false;
 }
 
-/* Structural place identity.  `swap(^a, ^a)` and `swap(^a.f, ^a.f)` match;
+/* Structural place identity. `swap(^a, ^a)` and `swap(^a.f, ^a.f)` match;
    `swap(^a, ^a.f)` does not, even though the places overlap (see report). */
 static bool same_place(const HirExpr *a, const HirExpr *b) {
     if (a == b)
@@ -201,8 +201,8 @@ static const Type *run_raw_ptr(Tc *tc, HirExpr *call, const char *nm) {
         return no_place(tc, call);
     /* §13.1: the call itself is safe; "using the pointer requires unsafe", and
        each use (deref, arithmetic, ordered comparison, cast, field access) is
-       itself an unsafe operation that carries F2_NEEDS_UNSAFE.  Marking this
-       call would make check_expr's gate reject every safe raw_ptr (ISS-200). */
+       itself an unsafe operation that carries F2_NEEDS_UNSAFE. Marking this
+       call would make check_expr's gate reject every safe raw_ptr. */
     return rt;
 }
 

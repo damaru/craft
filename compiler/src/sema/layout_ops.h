@@ -5,7 +5,7 @@
 typedef enum LayoutKind { LK_VOID, LK_PRIM, LK_PTR, LK_ARRAY, LK_STRUCT, LK_UNION, LK_ENUM,
                           LK_TUPLE, LK_SLICE, LK_STR, LK_FNPTR, LK_CLOSURE, LK_DYN,
                           LK_VEC, LK_MASK, LK_OPAQUE } LayoutKind;
-enum { LP_PACKED = 1, LP_ALIGN = 2 };   /* pragmas() bits (Q63) */
+enum { LP_PACKED = 1, LP_ALIGN = 2 };   /* pragmas bits (Q63) */
 typedef struct LayoutTypeOps {
     void *cx;
     LayoutKind (*kind)(void *cx, const void *ty);

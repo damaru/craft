@@ -1,11 +1,11 @@
-/* M6c1 c23: RV_REF (borrow and address).
+/* RV_REF (borrow and address).
  *
  * A borrow of an owned box (`own(T)` / `gc(T)`) is a deref-borrow: the
  * owner's C value is already the pointer `T *`, so the borrow is that value.
  * Every other borrow is the address of the place; a reborrow of a `mut(T)`
- * place is `&(*p)`, which C folds to `p`.  A write through a `ref` to an
+ * place is `&(*p)`, which C folds to `p`. A write through a `ref` to an
  * interior-mutable type casts the const away in emit_place.c (Q155), so the
- * borrow itself is the plain address.  Two-phase and active exclusive
+ * borrow itself is the plain address. Two-phase and active exclusive
  * borrows have the same C representation. */
 
 #include "lower/emit_int.h"

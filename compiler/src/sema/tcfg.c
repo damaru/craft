@@ -158,7 +158,7 @@ static int set_binding(int *field, char **slot, const char *val) {
         *field = (int)n;
         return 0;
     }
-    /* A name without '/' is a built-in binding (none, posix, single, ...);
+    /* A name without '/' is a built-in binding (none, posix, single,...);
        anything with a path separator is a binding header path. */
     *field = strchr(val, '/') ? BIND_PATH : BIND_BUILTIN;
     *slot = strdup(val);
@@ -243,7 +243,7 @@ int tcfg_set(TargetCfg *t, const char *key, const char *val) {
         t->ptr_bits = bits;
         /* derived widths follow the pointer width on the ABIs the compiler
            supports (ILP32 for 32, LP64 for 64); an explicit size_ key can
-           still override any of them afterwards (ISS-130 item 7) */
+           still override any of them afterwards (item 7) */
         {
             uint32_t b = bits / 8;
 

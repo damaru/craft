@@ -1,4 +1,4 @@
-/* `--dump-facts` (`facts_dump`): the M7 event list of one body, in the
+/* `--dump-facts` (`facts_dump`): the proof event list of one body, in the
  * deterministic format of compiler/docs/sir.md ("--dump-facts").
  *
  *   facts <body-name>
@@ -6,10 +6,10 @@
  *
  * Events come from the public `BodyFacts` query API (`facts_body`,
  * `facts_at`), in the sorted order `facts_at` serves them: by `SirPt`, then
- * recorded order at the same point.  `<kind>` is `mut-loan`, `raw-expose`,
+ * recorded order at the same point. `<kind>` is `mut-loan`, `raw-expose`,
  * `assign`, `unsafe-enter` or `unsafe-exit`; `root=-` when the event has no
  * local root (a global or an absent root), `loan=-` when it carries no loan,
- * `hir=-` for an absent HIR id.  The whole dump is assembled in an `Sb` and
+ * `hir=-` for an absent HIR id. The whole dump is assembled in an `Sb` and
  * written once, so it never interleaves with another stream. */
 
 #include <string.h>

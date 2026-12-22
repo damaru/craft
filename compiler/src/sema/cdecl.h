@@ -6,24 +6,24 @@
 
    A header is read in four steps, one file each:
 
-     cinc_pp.c        run the configured C compiler's preprocessor through
-                      M6's cc_run and produce (a) declaration text, (b) the
+     cinc_pp.c run the configured C compiler's preprocessor through
+                      the lowering stage's cc_run and produce (a) declaration text, (b) the
                       macro dump and its hash, (c) the fully expanded body of
                       every object-like macro the header defines.
-     cdecl_lex.c      turn the declaration text into CTok tokens, with the
+     cdecl_lex.c turn the declaration text into CTok tokens, with the
                       file and line numbers restored from `# 12 "f.h"`.
      cdecl_parse_*    build CDecl / CType / CTag trees; cdecl_ice.c evaluates
                       the integer constant expressions they hold; cdecl_types.c
                       gives size, alignment and completeness for a TargetCfg.
-     cmap_types.c     map a CType to the Craft type of §13.2/§13.3 (HirTy).
+     cmap_types.c map a CType to the type of §13.2/§13.3 (HirTy).
 
    Two rules shape the whole file set.
 
-   * This is a parser for arbitrary system headers.  It never aborts and never
+   * This is a parser for arbitrary system headers. It never aborts and never
      loops on input it does not understand: every loop consumes a token or
      records CSK_LIMIT and gives up, and every construct it cannot represent
      becomes a CSkip with a reason instead of disappearing silently.
-   * Nothing here reports a Craft diagnostic.  Refusing a construct is a
+   * Nothing here reports a diagnostic. Refusing a construct is a
      recorded status (a CSkip, or a CMapKind other than CMAP_TYPE), never an
      E4xx: the mapping is finished by the later files of this area, and what a
      refusal means for a program is decided there, not here.  */
@@ -38,7 +38,7 @@
 
 typedef enum CTokKind {
     CTK_EOF, CTK_IDENT, CTK_KEYWORD, CTK_INT, CTK_FLOAT, CTK_STRING, CTK_CHAR,
-    CTK_PUNCT,   /* punctuator; .p/.n hold its spelling */
+    CTK_PUNCT,   /* punctuator;.p/.n hold its spelling */
     CTK_LINE,    /* a `# 12 "file.h"` line marker: skipped, sets positions */
     CTK_BAD      /* a byte the C lexer does not know: the parser records it */
 } CTokKind;
@@ -58,9 +58,9 @@ typedef struct CTok {
 
 typedef struct CLexer CLexer;
 
-/* Lexes `len` bytes of preprocessed C.  Never fails: a byte it cannot use is
-   a CTK_BAD token.  `file` names the text itself, for positions before the
-   first line marker.  Tokens are arena-allocated and NUL-terminated by one
+/* Lexes `len` bytes of preprocessed C. Never fails: a byte it cannot use is
+   a CTK_BAD token. `file` names the text itself, for positions before the
+   first line marker. Tokens are arena-allocated and NUL-terminated by one
    extra CTK_EOF token, so *nout counts the real tokens only. */
 const CTok *clex_run(Arena *ar, const char *src, size_t len,
                      const char *file, uint32_t *nout);
@@ -91,7 +91,7 @@ typedef enum CTyKind {
     CTY_PTR, CTY_ARRAY, CTY_FUNC,
     /* named */
     CTY_STRUCT, CTY_UNION, CTY_ENUM,   /* .tag is set */
-    CTY_TYPEDEF,                       /* .name is the C typedef name, .of the type it denotes */
+    CTY_TYPEDEF,                       /* .name is the C typedef name,.of the type it denotes */
     /* GCC/Clang extensions */
     CTY_VECTOR,                        /* __attribute__((vector_size(N))) (Q202) */
     CTY_ERROR                          /* a declarator that did not parse */
@@ -107,7 +107,7 @@ struct CType {
     uint64_t nelem;       /* ARRAY: the element count, when it is known */
     bool flex;            /* ARRAY: `T f[]`, a flexible array member */
     bool len_unknown;     /* ARRAY: the size is not an integer constant expression */
-    const CTok *len_toks; uint32_t nlen_toks;   /* ARRAY: the `[` ... `]` tokens */
+    const CTok *len_toks; uint32_t nlen_toks;   /* ARRAY: the `[`... `]` tokens */
     CParam *params; uint32_t nparams; bool variadic, has_proto;   /* FUNC */
     CTag *tag;            /* STRUCT/UNION/ENUM */
     Sym name;             /* TYPEDEF */
@@ -150,8 +150,8 @@ enum {                                  /* CDecl.flags */
     CD_STATIC = 1, CD_EXTERN = 2, CD_INLINE = 4, CD_REGISTER = 8, CD_TLS = 16
 };
 
-/* Why a construct was dropped.  A refusal, never an error: see the top of this
-   file.  The spelling of each kind is cskip_text(). */
+/* Why a construct was dropped. A refusal, never an error: see the top of this
+   file. The spelling of each kind is cskip_text. */
 typedef enum CSkipKind {
     CSK_NONE, CSK_UNKNOWN_TYPE,   /* `_Complex`, `__float128`, a name not declared */
     CSK_ATTRIBUTE,                /* an attribute with no meaning for the mapping */
@@ -248,7 +248,7 @@ void  cparse_enum_body(CParse *p, CTag *tag);
 /* ---- cdecl_parse_skip.c ---- */
 enum { ATTR_VECTOR = 1, ATTR_MODE = 2 };      /* cparse_attributes's findings */
 /* Consumes __attribute__((...)), __declspec(...), __extension__ and
-   __asm__(...) at the cursor; returns ATTR_* bits it recognised.  A
+   __asm__(...) at the cursor; returns ATTR_* bits it recognised. A
    `mode(MODE)` attribute is reported as ATTR_MODE rather than as a skip,
    with its MODE token left in p->attr_mode for the caller to apply to the
    declared type (cparse_mode_type below). */
@@ -272,7 +272,7 @@ typedef struct CICEEnv {
     /* The value of an enumerator named in the expression. */
     bool (*enumerator)(void *ctx, const char *name, size_t n, int64_t *val, bool *uns);
     /* The size and alignment of the type named by `toks`: supplies sizeof(T),
-       _Alignof(T) and the width of a cast.  False when the environment cannot
+       _Alignof(T) and the width of a cast. False when the environment cannot
        size that type, which makes the expression "not this reader's ICE". */
     bool (*type_layout)(void *ctx, const CTok *toks, uint32_t n,
                         uint32_t *size, uint32_t *align);
@@ -298,7 +298,7 @@ void cdecl_ice_env(CICEEnv *env, CParse *p, const TargetCfg *cfg, Arena *ar);
 typedef struct CLayout { uint32_t size, align; } CLayout;
 
 /* Resolves CTY_TYPEDEF chains (and drops qualifiers, which never change a
-   size).  Returns a basic or aggregate type, or NULL for a cycle. */
+   size). Returns a basic or aggregate type, or NULL for a cycle. */
 CType *ctype_resolve(CType *t);
 
 bool ctype_complete(const CType *t);
@@ -310,15 +310,15 @@ bool ctype_layout(const TargetCfg *cfg, const CType *t, CLayout *out, const char
 /* The width in bits and signedness of an integer type; false for anything else. */
 bool ctype_int(const TargetCfg *cfg, const CType *t, uint32_t *bits, bool *sgn);
 /* The C integer type an enum maps to: `int` unless a value does not fit
-   (C99 6.7.2.2).  Fills tag->underlying on the way. */
+   (C99 6.7.2.2). Fills tag->underlying on the way. */
 CType *ctype_enum_underlying(CParse *p, const TargetCfg *cfg, CTag *tag);
 
 /* ---- cmap_types.c: §13.2/§13.3 to HirTy ---- */
 
 typedef enum CMapKind {
-    CMAP_TYPE,           /* .ty is the Craft type */
+    CMAP_TYPE,           /* .ty is the type */
     CMAP_OPAQUE,         /* only behind ptr/ptr const (Q74) */
-    CMAP_UNTRANSLATABLE  /* no Craft type at all; .why says why (Q202 for vectors) */
+    CMAP_UNTRANSLATABLE  /* no type at all;.why says why (Q202 for vectors) */
 } CMapKind;
 
 typedef struct CMapRes {
@@ -332,16 +332,16 @@ typedef struct CMapEnv {
     void *ctx;
     /* The declaration the mapping named for a tag or a typedef: a
        DK_FOREIGN_TYPE for an opaque type, a DK_STRUCT/DK_ENUM for a
-       translated one.  NULL means the caller has no declaration for it yet,
+       translated one. NULL means the caller has no declaration for it yet,
        and the mapping reports CMAP_OPAQUE. */
     HirDef *(*decl_for)(void *ctx, CType *t);
 } CMapEnv;
 
-/* The Craft primitive for a C basic type, or NULL when there is none:
+/* The primitive for a C basic type, or NULL when there is none:
    "c_int" for CTY_INT, "usize" for a size_t typedef, and so on. */
 const char *cmap_prim_name(CTyKind k);
 HirDef *cmap_prim(Sema *s, CTyKind k);
-/* The Craft name for a C typedef name of <stdint.h> and friends ("size_t" ->
+/* The name for a C typedef name of <stdint.h> and friends ("size_t" ->
    "usize", "int32_t" -> "i32"), or NULL. */
 const char *cmap_stdint_name(const char *cname);
 
@@ -350,7 +350,7 @@ CMapRes cmap_ctype(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv *env);
 /* ------------------------------------------- cinc_pp.c: the preprocessor */
 
 typedef struct CPPOpts {
-    const char *cc;                    /* the C compiler driver: M6's --cc */
+    const char *cc;                    /* the C compiler driver: the lowering stage's --cc */
     const char **incdirs; uint32_t nincdirs;    /* -I, in order */
     const char **defs; uint32_t ndefs;          /* -D NAME[=VALUE] */
     const char **undefs; uint32_t nundefs;      /* -U NAME */
@@ -368,7 +368,7 @@ typedef struct CPPResult {
 typedef enum CPPStatus { CPP_OK, CPP_CC_FAILED, CPP_TMP_FAILED } CPPStatus;
 
 /* Preprocesses `#include <header>` (or "header", searched in `dir` first) for
-   declarations, and collects the macro dumps.  The three runs use the same
+   declarations, and collects the macro dumps. The three runs use the same
    flags as the C compiler that will compile the output (Q67). */
 CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const char *dir,
                      CPPResult *out, char *errbuf, size_t errn);
@@ -393,7 +393,7 @@ void cinc_macros(const char *dump, const char *base_dump, Interner *in, CMacroSe
 void cinc_macros_free(CMacroSet *set);
 
 /* The fully expanded body of every object-like macro in `set`, in one
-   preprocessor run over a generated probe file (Q67).  A macro whose
+   preprocessor run over a generated probe file (Q67). A macro whose
    expansion the preprocessor refuses keeps expanded == NULL. */
 CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const char *dir,
                      CMacroSet *set, char *errbuf, size_t errn);

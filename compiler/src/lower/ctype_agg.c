@@ -11,7 +11,7 @@
 #include "sema/hir.h"
 #include "sema/typer.h"
 
-/* M6c1 aggregate and helper type definitions (D5, Q68, Q200, Q205). */
+/* lower aggregate and helper type definitions (D5, Q68, Q200, Q205). */
 
 static TyCtx *tc_of(Cw *w) { return w ? cw_tyctx(w) : NULL; }
 static const TyHost *host_of(Cw *w) {
@@ -310,7 +310,7 @@ static bool cty_layout(Cw *w, const Type *t, Layout *out, int depth) {
                         if (h->variant_nfields(h->self, p, v) != 0)
                             any = true;
                     if (!any)
-                        return true;       /* plain enum : T */
+                        return true;       /* plain enum: T */
                 } else {
                     return true;
                 }
@@ -390,7 +390,7 @@ static bool cty_layout(Cw *w, const Type *t, Layout *out, int depth) {
         return false;
     }
     case TY_VEC:
-        return false;                  /* c32 owns vector layouts */
+        return false;                  /*  owns vector layouts */
     default:
         return false;
     }

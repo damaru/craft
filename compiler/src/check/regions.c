@@ -1,11 +1,11 @@
-/* M5e e13: region inference driver and shared constraint helpers
+/* borrowck e13: region inference driver and shared constraint helpers
  * (spec/borrow-checker.md §10.5-§10.6, §10.12; compiler/docs/sir.md
  * "Region inference").
  *
  * `regions_run` allocates the region variables, computes liveness, walks
  * every statement and terminator emitting outlives constraints through the
  * constraint passes (`cons_assign.c`, `cons_call.c`, `cons_ret.c`), solves
- * the constraints and computes the loan flow.  It reports no diagnostics:
+ * the constraints and computes the loan flow. It reports no diagnostics:
  * the universal-region/escape checks and the conflict pass are later
  * tasks. */
 
@@ -157,7 +157,7 @@ static uint32_t slots_of(const TyView *tv, SirTy ty) {
 }
 
 /* Compute the slot offset of PLACE's type inside its root local's canonical
- * slot sequence, and its type in *PTY.  Returns false when the offset cannot
+ * slot sequence, and its type in *PTY. Returns false when the offset cannot
  * be derived through the TyView (the caller then uses fresh variables). */
 static bool place_slot_offset(const TyView *tv, const SirBody *b,
                               const SirPlace *p, uint32_t *off_out,

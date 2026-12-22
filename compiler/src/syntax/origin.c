@@ -38,7 +38,7 @@ Pos node_call_pos(const Ast *ast, const Node *n) {
         return node_pos(n);
     /* The *outermost* call site: an expansion can contain another expansion's
        output, and the note says "expanded from here" for the user's code, not
-       for the intermediate macro (SY-M10).  Without the walk the note pointed
+       for the intermediate macro (SY-dyn). Without the walk the note pointed
        at the inner call, which is itself generated text. */
     while (o->parent) {
         const Origin *up = ast_origin(ast, o->parent);
@@ -61,7 +61,7 @@ static const Node *clone(Ast *ast, const Node *n, OriginId org) {
     c->aux = n->aux;
     c->flags = n->flags;
     /* A node that already carries an origin keeps it: a template node has none
-       and takes ORG, while a spliced token from meta.parse (ISS-218) or from
+       and takes ORG, while a spliced token from meta.parse or from
        another expansion is private to the context it was written in, and must
        not become ordinary source on a repeated splice. */
     c->org = n->org ? n->org : org;

@@ -8,7 +8,7 @@
 #include "ast_view.h"
 #include "interface.h"
 
-/* Pass 0 (R2-1): every top-level item written in the source is visible to
+/* Pass 0: every top-level item written in the source is visible to
  * every signature and body, so names are reserved before any body is built. */
 static void predeclare(Sema *s, HirUnit *u, const Node *item) {
     Sym name = 0;
@@ -83,7 +83,7 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
 }
 
 /* Names the interface records as `(hidden NAME KIND)` so an importer can tell
- * E204 (known but private) from E200 (not declared).  Tests, laws and
+ * E204 (known but private) from E200 (not declared). Tests, laws and
  * satisfactions are not nameable across a unit boundary. */
 static bool hidden_nameable(DefKind k) {
     switch (k) {

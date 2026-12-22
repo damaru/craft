@@ -8,7 +8,7 @@
 #include "sema/sema.h"
 #include "sema/tcfg.h"
 
-/* Driver hook for M7 proofs/contracts (opt-in via M7 CLI flags). */
+/* Driver hook for proof proofs/contracts (opt-in via proof CLI flags). */
 
 bool proof_hook_requested(const Options *o);
 int  proof_hook_run(Session *s, Sema *sema, const HirUnit *u, const TargetCfg *tcfg);

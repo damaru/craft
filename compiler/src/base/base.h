@@ -10,10 +10,10 @@ void *xmalloc(size_t n);
 void *xcalloc(size_t k, size_t n);
 void *xrealloc(void *p, size_t n);
 
-/* Allocation arithmetic that reports instead of wrapping.  A container that
+/* Allocation arithmetic that reports instead of wrapping. A container that
  * grows must not compute an element count, a byte count or a capacity that
  * wraps around SIZE_MAX: the wrapped value is small, the allocation succeeds,
- * and the write that follows is out of bounds.  These helpers compute the same
+ * and the write that follows is out of bounds. These helpers compute the same
  * numbers with the wrap checked; a request that cannot be represented prints
  * "<what>: allocation size overflow" on stderr and aborts, like the
  * out-of-memory path of xmalloc. */

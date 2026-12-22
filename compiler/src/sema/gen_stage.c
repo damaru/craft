@@ -12,30 +12,30 @@
 #include "sema/iface_inline.h"
 #include "sema/reqs.h"
 
-/* M4b B03: the `generics` SemaPlugin, the session's GenCtx and the stage entry.
+/* the `generics` SemaPlugin, the session's GenCtx and the stage entry.
 
    The plugin creates one GenCtx per Sema at session init (cmd_check.c installs
-   it right after typeck_plugin and before sema_check_unit, so M4's TcGenHooks
-   are in place when the typer meets a generic item).  The GenHost this file
-   supplies is the one over the merged M2/M3 headers:
+   it right after typeck_plugin and before sema_check_unit, so the generics stage's TcGenHooks
+   are in place when the typer meets a generic item). The GenHost this file
+   supplies is the one over the merged sema/typeck headers:
 
-     Decl       = const HirDef *   (M2's HirItem, as Type.decl)
-     Unit       = const HirUnit *
-     decl_unit  = HirDef.unit
-     decl_class = genh_def_class   (hir.h's DefKind)
-     decl_name  = HirDef.name
+     Decl = const HirDef *   (the resolver's HirItem, as Type.decl)
+     Unit = const HirUnit *
+     decl_unit = HirDef.unit
+     decl_class = genh_def_class (hir.h's DefKind)
+     decl_name = HirDef.name
      unit_is_prelude = unit_is_compiler_provided (every prelude/ unit is
                   `provided`; prelude.c:265)
      unit_imports = the transitive closure (genh_unit_imports; modules.h's
                   unit_imports is the direct edge only)
-     wk         = genh_prelude_decl: req_known_name(k) in prelude_scope, the
+     wk = genh_prelude_decl: req_known_name(k) in prelude_scope, the
                   table wk_get reads (WkId does not name all 28 PreludeReqs)
-     unit_name  = the unit's module-relative path ("std/vec.craft", "user.craft")
+     unit_name = the unit's module-relative path ("std/vec.craft", "user.craft")
 
-   gen_hooks_install is B17's gen_hooks.c: it fills M3's TcGenHooks, installs
+   gen_hooks_install is 's gen_hooks.c: it fills the type checker's TcGenHooks, installs
    them and returns true once the GenCtx holds collected tables (it returns
    false at session init, before any collection -- see gen_install below).
-   The stage entry, its driver and the two golden dumps are B18's
+   The stage entry, its driver and the two golden dumps are 's
    gen_driver.c. */
 
 /* ---- the per-session record ---- */
@@ -47,7 +47,7 @@ typedef struct GenStage {
 } GenStage;
 
 /* Process-lifetime index Sema* -> GenStage* (the pattern sat_host.c's host_map
-   and item_ty.c's table use).  The record itself lives in the Sema's arena; an
+   and item_ty.c's table use). The record itself lives in the Sema's arena; an
    install always replaces the entry for its Sema, so a later Sema that reuses a
    freed address never sees a dangling stage. */
 static GenStage **stage_table;
@@ -141,8 +141,8 @@ static void gen_install(Sema *s) {
 
     if (!s)
         return;
-    /* M4b B11: the `@sats` section of the `.crafti` registry.  Registration is
-       once per process (idempotent here); B10's `iface_inline_register()`
+    /* the `@sats` section of the `.crafti` registry. Registration is
+       once per process (idempotent here); 's `iface_inline_register`
        belongs right before this call once `iface_inline.c` lands. */
     (void)iface_sats_register();
     tc = tc_for_sema(s);
@@ -166,16 +166,16 @@ static void gen_install(Sema *s) {
         fh.free_sema = gen_free_sema;
         sema_set_hooks(s, &fh);
     }
-    /* M4b B03/B17: at session init nothing has been collected yet, so
-       gen_hooks_install returns false and M3's sat_simple host stays in place.
-       B18's gen_prepare_unit calls gen_hooks_install again after collection;
+    /* at session init nothing has been collected yet, so
+       gen_hooks_install returns false and the type checker's sat_simple host stays in place.
+       's gen_prepare_unit calls gen_hooks_install again after collection;
        the table-backed SatHost (which registers the ParamOracle too) is
        installed lazily by the first generic item's check_item during typeck,
        or by gen_check_unit when the unit has no generic item (CB-4; see
        gen_driver.c's ordering note). */
     if (gen_hooks_install(st->g))
         (void)sat_host_install(st->g);
-    /* M4b B32: register the `@inline` interface section with M2's registry.
+    /* register the `@inline` interface section with the resolver's registry.
        Registration is idempotent, so a session installs it once and a test
        may call it too; no interface is written while gen_check_unit is a
        stub, so existing `.crafti` files stay byte-identical. */
@@ -206,8 +206,8 @@ GenCtx *gen_ctx(Sema *s) {
     return st ? st->g : NULL;
 }
 
-/* M5 replaces the permissive default `send_sync` answer from its own plugin
-   install (`gen_set_hooks(gen_ctx(sema), &hooks)`).  A NULL callback keeps the
+/* borrowck replaces the permissive default `send_sync` answer from its own plugin
+   install (`gen_set_hooks(gen_ctx(sema), &hooks)`). A NULL callback keeps the
    default gen_new installed. */
 void gen_set_hooks(GenCtx *g, const GenHooks *h) {
     if (!g || !h || !h->send_sync)
@@ -220,10 +220,10 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
 
 /* After the prelude units have been prepared (gen_check_unit prepares every
    loaded unit before checking the one in hand), every PreludeReq must name a
-   prelude declaration: the prelude is real Craft (Requirement 28), and a
+   prelude declaration: the prelude is real the language (Requirement 28), and a
    requirement missing from the prelude units or spelled differently would silently
-   leave M4's answers absent.  An internal gap, reported as E399 naming the
-   missing name.  One pass over the enum, so a missing name is one diagnostic. */
+   leave the generics stage's answers absent. An internal gap, reported as E399 naming the
+   missing name. One pass over the enum, so a missing name is one diagnostic. */
 static uint32_t prelude_reqs_bound(GenCtx *g) {
     uint32_t errs = 0;
     unsigned k;
@@ -266,11 +266,11 @@ int stage_generics_unit(Sema *s, HirUnit *u, bool dump_reqs, bool dump_insts) {
     return 0;
 }
 
-/* The `generics` row of pipeline.c's Stage table, after `parse`.  pipeline.c
-   drives M1's parse-only modes (--parse-only, --dump-ast, --dump-tokens), where
+/* The `generics` row of pipeline.c's Stage table, after `parse`. pipeline.c
+   drives the parser's parse-only modes (--parse-only, --dump-ast, --dump-tokens), where
    no unit is resolved or typed, so the row is a no-op; the real generics stage
-   is stage_generics_unit, which cmd_check.c calls after M3's typeck.  The row
-   keeps the M4 stage order (resolve, ct, check, typeck, generics, borrowck)
+   is stage_generics_unit, which cmd_check.c calls after the type checker's typeck. The row
+   keeps the generics stage order (resolve, ct, check, typeck, generics, borrowck)
    visible in the one table docs/architecture.md names. */
 int stage_generics_pipeline(Session *s, FileId root) {
     (void)s;

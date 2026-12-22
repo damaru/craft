@@ -2,15 +2,15 @@
  *
  * `sci_source_hash` and `sci_iface_hash` exist separately because they answer
  * different questions, though both digest bytes: a source is opened only to
- * be hashed, and an interface is hashed exactly as stored.  Consumers declare
- * these two prototypes themselves (interface.h is frozen for M2c):
+ * be hashed, and an interface is hashed exactly as stored. Consumers declare
+ * these two prototypes themselves (interface.h is frozen for sema):
  *
  *   void sci_source_hash(const void *p, size_t n, char out[65]);
  *   void sci_iface_hash(const void *p, size_t n, char out[65]);
  *
- * `iface_config_hash` is the one configuration hash.  Its input is
+ * `iface_config_hash` is the one configuration hash. Its input is
  * `tcfg_text` followed by every extra value, with the extras ordered by key.
- * Each value is already rendered canonical `key=value` text (M6's
+ * Each value is already rendered canonical `key=value` text (the lowering stage's
  * target_cc_canon / cc_canon_extra), so it is appended verbatim; a value
  * without a trailing newline gets one so records stay separated. */
 

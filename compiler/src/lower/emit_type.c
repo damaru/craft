@@ -10,7 +10,7 @@
 #include "sema/typer.h"       /* TyHost: field, variant and pragma metadata */
 #include "syntax/ast.h"       /* UN_NEG for a signed literal */
 
-/* n11: aggregate definitions and the aggregate expression forms.  Everything
+/* aggregate definitions and the aggregate expression forms. Everything
    here reads typed HIR through lv_*; type spelling is ctype.h's job. */
 
 static const TyHost *host_of(const EmitCx *cx) {
@@ -68,7 +68,7 @@ static Aggs collect_aggs(EmitCx *cx, const HirUnit *u) {
 }
 
 /* A dependency edge is a by-value embedded aggregate: arrays and tuples are
-   transparent, a pointer/borrow/owner/slice/fn boundary stops the walk.  An
+   transparent, a pointer/borrow/owner/slice/fn boundary stops the walk. An
    aggregate's own fields are not followed - they become that aggregate's own
    edges when it is visited. */
 static void dep_walk(EmitCx *cx, const Type *t, void (*visit)(const Type *, void *),
@@ -134,10 +134,10 @@ static void aggs_walk(EmitCx *cx, const Agg *a, const TyHost *h, uint32_t flags,
 }
 
 /* The by-value aggregates embedded in one definition (fields of a struct or
-   union, payloads of an enum variant).  A field may name an imported or
+   union, payloads of an enum variant). A field may name an imported or
    prelude ADT, which is not one of this unit's aggregates, so the unit's
    aggregate count is not a bound on the dependencies: count the visits first
-   and size the vector for them (LE-C5).  `add_dep` deduplicates, so the visit
+   and size the vector for them (LE-C5). `add_dep` deduplicates, so the visit
    count can only be larger than the number of entries stored. */
 static Aggs aggs_of(EmitCx *cx, const Agg *a) {
     const TyHost *h = host_of(cx);
@@ -261,7 +261,7 @@ static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_unio
     /* Q68 / §4.3a: C99 has no empty struct, so a struct with no fields lowers
        to a one-member uint8_t struct — one byte of padding, size and alignment
        1, which is what the layout model reports and what the emitted
-       sc_layout_chk_N asserts.  Emitting `struct tag { }` instead made the
+       sc_layout_chk_N asserts. Emitting `struct tag { }` instead made the
        generated C fail its own assertion (gcc gives the empty struct size 0). */
     if (n == 0)
         sb_puts(&b, "    uint8_t _dummy;\n");
@@ -300,12 +300,12 @@ static void put_enum_member(Sb *b, const char *tag, const char *variant) {
 }
 
 /* The discriminant is a bit pattern of the enum's underlying type, or of
-   C `int` when no `: T` is written.  A signed type prints its signed value;
+   C `int` when no `: T` is written. A signed type prints its signed value;
    without `: T` a pattern whose sign bit is set can only be a negative
    constant (`enum E { A = -1 }`), since a value above INT64_MAX is not
    representable in the C enum either way. */
-/* Q200 / ISS-207: a plain enum with `: T` is `typedef T' E;` with each
-   variant a literal cast to T'.  The optional anonymous `enum { E_A = v };`
+/* Q200: a plain enum with `: T` is `typedef T' E;` with each
+   variant a literal cast to T'. The optional anonymous `enum { E_A = v };`
    is a debugger convenience only: C99 6.7.2.2p2 restricts an enumerator to
    the range of `int`, so a discriminant outside that range is left to the
    literal path (generated code never names these constants). */
@@ -379,7 +379,7 @@ static bool emit_bare_enum(EmitCx *cx, const Type *t, const char *tag) {
 
         sb_puts(&b, "    ");
         put_enum_member(&b, tag, vn);
-        /* ISS-176: the C member must carry the declared discriminant.  The
+        /* the C member must carry the declared discriminant. The
            typed HIR has every variant's value (an implicit one is previous
            + 1), so writing it explicitly makes the C name's value the
            language value even when the source wrote `= e`, instead of
@@ -472,13 +472,13 @@ static bool emit_one_def(EmitCx *cx, const Type *t) {
     return true;              /* opaque foreign: the header declares it */
 }
 
-/* Q200 / ISS-207: a generic aggregate at an instantiation (`Option(E)`) is a
+/* Q200: a generic aggregate at an instantiation (`Option(E)`) is a
    distinct C type per type-argument list (ctype.c appends the arguments to
-   the tag).  Its definition is emitted on first use: ctype.c calls this from
+   the tag). Its definition is emitted on first use: ctype.c calls this from
    adt_name, so a type that appears only inside a function body or an
-   expression still gets its typedef in CW_TYPES.  cw_once makes the call
+   expression still gets its typedef in CW_TYPES. cw_once makes the call
    idempotent and also breaks the recursion when a field names the same
-   instantiation through a pointer (a forward typedef is written first).  The
+   instantiation through a pointer (a forward typedef is written first). The
    host substitutes the arguments for every field, payload and discriminant
    query, so the emitted body is the monomorphised one. */
 void emit_adt_instance(Cw *w, const Type *t, const char *tag) {
@@ -520,10 +520,9 @@ void emit_adt_instance(Cw *w, const Type *t, const char *tag) {
 }
 
 /* A non-generic aggregate declared in a compiler-provided unit (the prelude's
-   `Cancelled`, `Option`, `Result`, `Held`, ...) has no translation unit of
+   `Cancelled`, `Option`, `Result`, `Held`,...) has no translation unit of
    its own, so its C definition was never emitted anywhere: a build that named
-   `Cancelled` in a signature used `sc_T9Cancelled` without declaring it
-   (ISS-692).  Emit such a definition on first use in the writer, like a
+   `Cancelled` in a signature used `sc_T9Cancelled` without declaring it. Emit such a definition on first use in the writer, like a
    generic instantiation; a toolchain std unit with runtime definitions owns
    its types and is skipped here. */
 void emit_prelude_adt(Cw *w, const Type *t, const char *tag) {
@@ -593,7 +592,7 @@ bool emit_type_defs(EmitCx *cx, const HirUnit *u) {
     tp.cycle = false;
 
     /* Forward-declare every struct/union tag so a pointer field never needs
-       the definition to precede it.  A bare enum cannot be forward-declared in
+       the definition to precede it. A bare enum cannot be forward-declared in
        portable C, so it relies on the by-value order instead. */
     for (i = 0; i < aggs.n; i++) {
         const TyHost *h = host_of(cx);

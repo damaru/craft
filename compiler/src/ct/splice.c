@@ -17,7 +17,7 @@
 
 /* Fuel: this file has no CtCtx -- it is called from the expansion driver
  * (expand_call.c), which charges one step per node of the tree
- * ct_splice_instantiate returns (charge_expansion).  The work here is linear
+ * ct_splice_instantiate returns (charge_expansion). The work here is linear
  * in that tree (scan, parse, clone), so the charge covers it; adding a second
  * charge on the same nodes would double-count. */
 
@@ -28,8 +28,8 @@ typedef struct Slot {
     const Node *node;
     NodeList list;
     bool bound;                  /* node or list holds the value already */
-    /* Q167: `$xs[i]` names element I of a sequence-valued binding.  The slot
-       still holds the slice in `val`; bind_value picks the element out.  The
+    /* Q167: `$xs[i]` names element I of a sequence-valued binding. The slot
+       still holds the slice in `val`; bind_value picks the element out. The
        slot's name is synthesised ("xs[0]") so it cannot collide with the
        plain `$xs` slot for the whole sequence. */
     bool indexed;
@@ -113,7 +113,7 @@ static bool cat_ok(const CtVal *v, ParseCat want) {
     return !c || w == c;
 }
 
-/* Whether a value classified as HAVE may land in a WANT position.  The same
+/* Whether a value classified as HAVE may land in a WANT position. The same
    rules as cat_ok, for a value whose category is the one its *first* landing
    position gave it (a `token` off a quote carries no category of its own). */
 static bool cat_fits_cat(ParseCat have, ParseCat want) {
@@ -155,15 +155,15 @@ static ParseCat child_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_BLOCK: return slot == 0 ? PC_EXPR : PC_STMT;
     case NK_FILE: return slot == 0 ? PC_ITEMS : PC_ITEM;
     /* CM-H5: the type and pattern slots these seven kinds carry, which the
-     * fall-through below could only answer as "an expression".  A splice into
+     * fall-through below could only answer as "an expression". A splice into
      * one of them was therefore classified (and category-checked) as an
-     * expression: `fn f() -> $t`, `type A = $t`, `enum E: $t`, `(x) -> $t`,
-     * `forall(x: $t, ...)`, the pattern of a match arm, and an enum variant's
-     * payload list.  The slot map is AST_KINDS' (ast.h): a fn's result is
+     * expression: `fn f -> $t`, `type A = $t`, `enum E: $t`, `(x) -> $t`,
+     * `forall(x: $t,...)`, the pattern of a match arm, and an enum variant's
+     * payload list. The slot map is AST_KINDS' (ast.h): a fn's result is
      * slot 1 (its slot 0 is the method head), a type alias' type is slot 1, an
      * enum's underlying type is slot 2, a closure's result is slot 0, a
      * quantifier's domain is slot 0, an arm's pattern is slot 0 and a
-     * variant's payload is list slot 5.  (The language still refuses `$x`
+     * variant's payload is list slot 5. (The language still refuses `$x`
      * written in a type or pattern position -- the parser only builds an
      * NK_SPLICE from p_primary -- so today these entries are what a template
      * would need once it does; see the carry note in the batch report.) */
@@ -266,11 +266,11 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
     const char *name = node_text(sc->s->ast, sl->name);
 
     switch (v->k) {
-    /* Q167 (ISS-669b): a rest parameter, or any `[]token` const, is a
-       CV_SLICE.  `$xs[i]` in an element position splices the i-th element
+    /* Q167 (b): a rest parameter, or any `[]token` const, is a
+       CV_SLICE. `$xs[i]` in an element position splices the i-th element
        (scan_indexed_splice carries the index on the slot); `$xs` alone in an
        element position is not a sequence position, so it stays E604 and now
-       says how to splice one element.  The element is the same CV_TOKEN the
+       says how to splice one element. The element is the same CV_TOKEN the
        `[]token` holds, so it binds exactly as `$x` does. */
     case CV_SLICE:
     case CV_ARRAY:
@@ -392,7 +392,7 @@ static bool is_seq_val(const CtVal *v) {
 }
 
 /* List position of slot 5 of P, or -1 when the slot is not a list the
- * sequence machinery knows.  Slots 0..4 and list2 are never lists of
+ * sequence machinery knows. Slots 0..4 and list2 are never lists of
  * elements a splice may grow. */
 static int seq_pos(const Node *p, int slot, ParseCat ctx) {
     if (slot != 5)
@@ -428,7 +428,7 @@ static bool bind_list(Scan *sc, Slot *sl, int pos, const Node *n) {
     return true;
 }
 
-/* The integer index of an indexed splice `$name[I]` (Q167).  I is an integer
+/* The integer index of an indexed splice `$name[I]` (Q167). I is an integer
  * written in the quote, or a compile-time integer binding spliced there:
  * bind_idents turns a body const name into a splice (CV_INT), so `$xs[i]`
  * with `const i: usize = 1` is NK_INDEX(base=Splice xs, index=Splice i). */
@@ -477,9 +477,9 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
     }
     /* Option B: a list position re-parses the value in its own grammar, so the
      * category stamped on the value by the quote (or the argument) it came
-     * from is not consulted.  A stamp is lossy -- `1 + 2` is both an
+     * from is not consulted. A stamp is lossy -- `1 + 2` is both an
      * expression and a statement, and PC_IDENT fits every category -- while
-     * the position knows exactly which grammar it needs.  Everywhere else the
+     * the position knows exactly which grammar it needs. Everywhere else the
      * stamp still decides, and a mismatch is E604. */
     if (listpos >= 0 && (is_seq_val(sl->val) || sl->val->k == CV_TOKEN)) {
         /* The same list spliced a second time in another list position is the
@@ -488,7 +488,7 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
             return true;
         return bind_list(sc, sl, listpos, n);
     }
-    /* Every other position takes one node.  A splice that already landed in a
+    /* Every other position takes one node. A splice that already landed in a
      * list position is a *sequence* here, and the substitution would silently
      * take its first element and drop the rest; a value that landed as one
      * node is checked again against this position's category, because the
@@ -533,14 +533,14 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
     return true;
 }
 
-/* Q167 (ISS-669b): a rest parameter is "spliced with the sequence splices of
- * Q152 (`$name` in a sequence position) or element by element".  The parser
+/* Q167 (b): a rest parameter is "spliced with the sequence splices of
+ * Q152 (`$name` in a sequence position) or element by element". The parser
  * reads `$xs[0]` as an index of a splice (NK_INDEX whose base is NK_SPLICE),
  * so the whole-slice binding used to be spliced in element position and
- * failed with E604 "binds a slice value".  When the base names a sequence
+ * failed with E604 "binds a slice value". When the base names a sequence
  * value (a rest parameter's `[]token`, or any `[]token` const), the node is
  * rewritten in place to a splice of a synthesised slot for element I, which
- * bind_value turns into that element's token.  A CV_TOKEN binding
+ * bind_value turns into that element's token. A CV_TOKEN binding
  * (`xs: token`) keeps its old reading: `$xs[0]` substitutes the token and
  * leaves the index applied to it (g_foreach.craft). */
 static bool scan_indexed_splice(Scan *sc, Node *n, ParseCat ctx) {

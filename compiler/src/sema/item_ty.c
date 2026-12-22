@@ -11,8 +11,8 @@
 #include "sema/sema.h"
 #include "sema/traits.h"
 
-/* M3b B09: item types.  One TyCtx/Tc per Sema; the item_type hook and the
-   unit checker created by B28 share it through tc_for_sema.  Cycles are M2's
+/* item types. One TyCtx/Tc per Sema; the item_type hook and the
+   unit checker created by share it through tc_for_sema. Cycles are the resolver's
    demand mechanism: this file never tracks recursion itself. */
 
 typedef struct ItemSema {
@@ -243,14 +243,14 @@ const Type *tc_item_union(Tc *tc, HirDef *it) {
     return it->ty;
 }
 
-/* sema/ty_elab.c: is this type expression being elaborated right now?  See
+/* sema/ty_elab.c: is this type expression being elaborated right now? See
    the cycle guard there. */
 bool ty_elab_in_progress(const HirTy *ht);
 
 /* Every variant payload carries its own HirTy; its type is elaborated lazily
-   and cached, so this is cheap to repeat.  It must also run when the enum's
+   and cached, so this is cheap to repeat. It must also run when the enum's
    Type already exists, because a type use may have built that Type before the
-   declaration's own pass visited the payloads.  A payload already on the
+   declaration's own pass visited the payloads. A payload already on the
    elaboration path is skipped (ST-H3): an enum that names itself here has
    re-entered its own payload pass, and the payload it named is being computed
    by the frame that asked. */
@@ -313,8 +313,8 @@ const Type *tc_item_alias(Tc *tc, HirDef *it) {
     return t;
 }
 
-/* Whether M3 can type this initialiser on its own.  The CT stage handles the
-   rest (`T.max_value()`, `eval(x)`, calls into `comptime fn`, sizeof in CT positions),
+/* Whether typeck can type this initialiser on its own. The CT stage handles the
+   rest (`T.max_value`, `eval(x)`, calls into `comptime fn`, sizeof in CT positions),
    and re-checking those here would report E308/E300 against constructs the
    typer has no rule for. */
 static bool m3_typeable(const HirExpr *e) {
@@ -334,13 +334,12 @@ static bool m3_typeable(const HirExpr *e) {
         return m3_typeable(e->a);
     case HX_LOCAL: case HX_DEF: case HX_QUAL:
         return true;
-    /* ISS-181/ISS-186: an aggregate literal is typeable when every element is.
+    /* an aggregate literal is typeable when every element is.
        Leaving HX_ARRAY/HX_TUPLE/HX_STRUCTLIT out made const_ty skip
        init_check after the CT stage had stored a folded aggregate value (the
        condition is `!cval || m3_typeable(init)`), so the initialiser kept no
-       types on its nodes and lowering refused it with E600-slice HX_ARRAY
-       (ISS-186), while an untyped struct literal reached lowering with no
-       declaration (ISS-181).  The type head of a struct literal is a type
+       types on its nodes and lowering refused it with E600-slice HX_ARRAY, while an untyped struct literal reached lowering with no
+       declaration. The type head of a struct literal is a type
        name, not a value, so only its field values are checked. */
     case HX_ARRAY:
     case HX_TUPLE:
@@ -353,7 +352,7 @@ static bool m3_typeable(const HirExpr *e) {
             if (!m3_typeable(e->list.v[i]))
                 return false;
         return true;
-    /* ISS-192: sizeof/alignof are typed by check_sizeof/check_alignof, which
+    /* sizeof/alignof are typed by check_sizeof/check_alignof, which
        also elaborates the type operand; a const initialised from one must be
        typed here so its tyarg carries the resolved Type at lowering. */
     case HX_SIZEOF:
@@ -398,7 +397,7 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
 
         t = ty_elab(tc, it->as.cnst.ty,
                     (it->flags & DF_PUB) ? TYOF_PUB : TYOF_LOCAL);
-        /* ISS-186: a declared type that just failed (an array bound that
+        /* a declared type that just failed (an array bound that
            was not a compile-time constant, say) can leave `t` holding the
            bound's own type; typing the initialiser against that would add a
            second, misleading "array literal cannot initialize" error. */
@@ -410,10 +409,10 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
                         tyctx_sym_str(tc->tctx, it->name));
     if (t) {
         it->ty = t;
-        /* The initialiser is typed against the declared type whenever M3 can
+        /* The initialiser is typed against the declared type whenever typeck can
            type it: the CT stage's value alone does not prove the written
            expression has that type, so `const N: i32 = true;` must be E300 and
-           `const N: u8 = 300;` must be E313.  CT-only forms (calls, member
+           `const N: u8 = 300;` must be E313. CT-only forms (calls, member
            access on a type, sizeof) stay the CT stage's business. */
         if ((it->flags & DF_CINCLUDE) && it->as.cnst.cval) {
             /* cinclude macro constants are already range-checked against the
@@ -425,7 +424,7 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
             (!ty_bad && m3_typeable(it->as.cnst.init)))
             init_check(tc, it, t);
         /* A CT-only initialiser is left entirely to the CT stage: typing it
-           here reports E308 on `u8.max_value()` and E300 on `eval(x)`, which
+           here reports E308 on `u8.max_value` and E300 on `eval(x)`, which
            are legal compile-time forms the typer has no rule for. */
         if (!it->as.cnst.init) {
             bool provided = it->unit && it->unit->provided;
@@ -533,7 +532,7 @@ int tc_item_type(Sema *s, HirDef *it) {
     /* MD-1: a generic item referenced from an earlier body already has its
        signature (`it->ty`) filled by sema_sig_of, so the item-type pass is not
        fresh when it reaches it; the generics hook still owns checking its
-       body once.  A demand retry re-enters item_type for the same item, so
+       body once. A demand retry re-enters item_type for the same item, so
        skip the hook when this item already went through it here. */
     if (hir_def_is_generic(it) && tc->gen && tc->gen->check_item &&
         !it->item_body_checked) {

@@ -147,11 +147,11 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd = hdef_new(s, k, p->name, node_pos(p), sc->unit);
                 pd->ast = p;
                 pd->parent = d;
-                /* ISS-675 #4: every compile-time parameter of a function's
-                   own list used to become a DK_TPARAM.  A `const n: usize`
+                /* #4: every compile-time parameter of a function's
+                   own list used to become a DK_TPARAM. A `const n: usize`
                    was then a type named n, so `[n]i32` rejected the length
                    (E308), and `a: lifetime` was elaborated as a type named
-                   `lifetime` (E200).  A lifetime parameter has no type; a
+                   `lifetime` (E200). A lifetime parameter has no type; a
                    const parameter writes its value type; a type parameter
                    its optional bound. */
                 if (k != DK_LPARAM && p->a)
@@ -172,11 +172,11 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                     scope_declare(fn_scope, pd);
                     declared = true;
                 }
-                /* Refinement names (`expr`, `type`, ...) are prelude
+                /* Refinement names (`expr`, `type`,...) are prelude
                  * compile-time-only types; `ct_rest_cat` reads the written
                  * name for the category. */
                 pd->as.local.ty = p->a ? hir_type(s, fn_scope, p->a) : NULL;
-                /* ISS-723: a parameter that shadows an enclosing declaration
+                /* a parameter that shadows an enclosing declaration
                    (e.g. a struct of the same name) must diagnose E201 rather
                    than letting type lookups in the body hit the parameter and
                    fail with E308 ("not a type"). */

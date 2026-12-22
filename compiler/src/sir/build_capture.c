@@ -7,12 +7,12 @@
  * (arena-owned) whose modes are the capture modes of the closure kind, one
  * entry per upvar local of the child `SirBody`:
  *
- *   HCAP_REF   captured by shared borrow:      upvar local type ref(_, V)
- *   HCAP_MUT   captured by exclusive borrow:   upvar local type mut(_, V)
- *   HCAP_COPY  captured by value, Copy V:      upvar local type V
- *   HCAP_MOVE  captured by value, non-Copy V:  upvar local type V
+ *   HCAP_REF captured by shared borrow: upvar local type ref(_, V)
+ *   HCAP_MUT captured by exclusive borrow: upvar local type mut(_, V)
+ *   HCAP_COPY captured by value, Copy V: upvar local type V
+ *   HCAP_MOVE captured by value, non-Copy V: upvar local type V
  *
- * The modes of `HirCapture` in the sema tree are the *use* modes of M3's
+ * The modes of `HirCapture` in the sema tree are the *use* modes of the type checker's
  * analysis (shared/exclusive/copy/move, plus "default"), not the capture
  * modes of a specific closure kind; this file is the one place that applies
  * the Q84 rules to a kind:
@@ -27,10 +27,10 @@
  *
  * An explicit capture list `(params) use [...]` overrides the defaults entry
  * by entry (spec/language.md §7.6, Q107): `x` is a by-value entry, `&x` a
- * shared borrow and `^x` an exclusive borrow.  The list must agree with the
+ * shared borrow and `^x` an exclusive borrow. The list must agree with the
  * closure kind; that check and the "list names every used outer variable"
- * check are M3's (E014, E018, E300, sema/closure.c and sema/capture.c), so
- * this analysis does not report diagnostics.  For an invalid program that
+ * check are the type checker's (E014, E018, E300, sema/closure.c and sema/capture.c), so
+ * this analysis does not report diagnostics. For an invalid program that
  * still reaches the builder, an impossible entry is normalized to the
  * closest mode that keeps the SIR structurally valid (a borrow entry in an
  * own/gc closure becomes a by-value capture, `^x` in a shared closure
@@ -40,9 +40,9 @@
  * Captures of nested closure literals are merged: the inner closure's
  * resolved captures are what the outer body uses, so an inner shared borrow
  * of an outer variable is a shared use, an inner exclusive borrow an
- * exclusive use, and an inner move a move.  A variable declared in the
+ * exclusive use, and an inner move a move. A variable declared in the
  * closure body (let/for/match binder) or a parameter of the closure itself
- * is never a capture.  Globals and items are not captured.
+ * is never a capture. Globals and items are not captured.
  *
  * Order of the returned array: the written list order when a list is
  * present, otherwise first-use order in a source-order walk of the body.
@@ -138,7 +138,7 @@ static bool cap_is_local_def(const HirDef *d) {
     return d && (d->kind == DK_LOCAL || d->kind == DK_PARAM);
 }
 
-/* Requirement placed on an outer local by one use in the body.  Higher wins
+/* Requirement placed on an outer local by one use in the body. Higher wins
  * when the same variable is used several ways. */
 enum { CREQ_COPY = 0, CREQ_SHARED = 1, CREQ_MOVE = 2, CREQ_EXCLUSIVE = 3 };
 
@@ -301,7 +301,7 @@ static void cap_walk_stmt(CapWalk *w, const HirStmt *st);
 static void cap_analyze_into(Bld *b, const HirExpr *lit, Arena *ar,
                              HirCapture **out, uint32_t *n);
 
-/* Merge the captures of a nested closure literal into this walk.  The inner
+/* Merge the captures of a nested closure literal into this walk. The inner
  * closure's final modes say how the outer body uses each variable when it
  * builds the inner environment, so they map one-to-one onto requirements. */
 static void cap_walk_nested(CapWalk *w, const HirExpr *inner) {

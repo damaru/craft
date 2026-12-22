@@ -1,7 +1,7 @@
 #ifndef SC_LOWER_NAMES_H
 #define SC_LOWER_NAMES_H
 
-/* M6c1 item, instance and local naming through the mangler and cnames (D6). */
+/* lower item, instance and local naming through the mangler and cnames (D6). */
 
 #include "base.h"
 #include "base/arena.h"

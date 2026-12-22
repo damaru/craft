@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 /* Returns idx when it is a valid index into a sequence of `len` elements and
-   traps otherwise.  The location is passed through to the trap message. */
+   traps otherwise. The location is passed through to the trap message. */
 size_t sc_index_check(size_t idx, size_t len, const char *file, unsigned line,
                       unsigned col);
 

@@ -8,9 +8,9 @@
 #include "sema/traits.h"
 #include "syntax/ast.h"
 
-/* M3b B46: vector and mask typing (Q202, Requirement 52).  A vector is
+/* vector and mask typing (Q202, Requirement 52). A vector is
    vec(T, N) with the lane type in `elem` and the lane count in `len`; a mask
-   has the count only.  Operators are lane-wise, comparisons give mask(N), and
+   has the count only. Operators are lane-wise, comparisons give mask(N), and
    a shift may take a lane scalar on the right. */
 
 static bool has_err(const Type *t) {
@@ -102,7 +102,7 @@ static bool is_cmp(uint32_t op) {
     }
 }
 
-/* Arithmetic and bitwise masks over a lane type.  Division is the only
+/* Arithmetic and bitwise masks over a lane type. Division is the only
    arithmetic operator shared by integer and float lanes; `%` and the bitwise
    operators need integer lanes. */
 static bool lane_ok(uint32_t op, const Type *lane) {
@@ -435,7 +435,7 @@ static bool lane_count(const Type *t, uint64_t *out) {
 }
 
 /* One shuffle index array: an array literal whose elements are each a
-   compile-time constant below `bound`.  A non-array, a non-constant element or
+   compile-time constant below `bound`. A non-array, a non-constant element or
    an out-of-range element is E331. */
 static bool shuffle_indices(Tc *tc, HirExpr *idx, uint64_t bound, uint32_t lanes) {
     if (!idx || idx->kind != HX_ARRAY || idx->list.n != lanes)
@@ -444,7 +444,7 @@ static bool shuffle_indices(Tc *tc, HirExpr *idx, uint64_t bound, uint32_t lanes
         HirExpr *el = idx->list.v[i];
         uint64_t v;
 
-        /* Only a literal can be a constant index.  Checking the shape first
+        /* Only a literal can be a constant index. Checking the shape first
            keeps ct_eval_u64 from emitting E511 "has no compile-time value"
            for a variable index, so the caller's single E331 is the whole
            diagnostic. */

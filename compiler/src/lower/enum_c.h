@@ -1,10 +1,10 @@
 #ifndef SC_LOWER_ENUM_C_H
 #define SC_LOWER_ENUM_C_H
 
-/* Q200 / ISS-207: the C spelling of an enum discriminant.  An enum declared
+/* Q200: the C spelling of an enum discriminant. An enum declared
    `: T` lowers to `typedef T' E;` and its variants are the literal values
    cast to T' (never C `enum` members, whose type is implementation-defined
-   and restricted to `int`).  The helpers here are shared by the aggregate,
+   and restricted to `int`). The helpers here are shared by the aggregate,
    variant and match emitters so all three spell the same value. */
 
 #include <inttypes.h>
@@ -47,7 +47,7 @@ static inline IntKind enum_ik_of(const Type *t) {
     }
 }
 
-/* The signed mathematical value of a discriminant bit pattern.  A `: T`
+/* The signed mathematical value of a discriminant bit pattern. A `: T`
    signed enum carries its sign in the pattern; without `: T` a pattern whose
    sign bit is set is a written negative constant (the rule emit_bare_enum
    already used). */
@@ -76,7 +76,7 @@ static inline const char *enum_disc_lit(Cw *w, const Type *under, uint64_t bits)
 
 
 /* The C-side underlying type of an enum: its `: T`, or the fixed-width type
-   the emitter chooses for out-of-int discriminants without `: T`.  NULL
+   the emitter chooses for out-of-int discriminants without `: T`. NULL
    means the old by-count C enum representation. */
 static inline const Type *enum_underlying_ty(TyCtx *tc, const TyHost *h,
                                              const Type *t) {

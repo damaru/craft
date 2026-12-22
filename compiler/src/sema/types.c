@@ -118,7 +118,7 @@ static uint16_t type_flags(const Type *t) {
     /* A `const` parameter in an array length or a type argument is a
        parameter of the type too: ty_apply's apply_kids skips a type whose
        flag is clear, so `[n]i32` was never substituted at a call
-       (ISS-675 #4, the call instantiated `at(i32, 3, [3]i32)` against
+       (#4, the call instantiated `at(i32, 3, [3]i32)` against
        `[n]i32`). */
     if (t->len && (t->len->k == CONST_PARAM || t->len->k == CONST_NEUTRAL))
         f |= TF_HAS_PARAM;

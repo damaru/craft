@@ -10,13 +10,13 @@
 
 #include "syntax/ast.h"
 
-/* M3d D03: `&g`, `^g` and `*g` through the user `Deref`/`DerefMut`
+/* typeck D03: `&g`, `^g` and `*g` through the user `Deref`/`DerefMut`
    requirements (language.md §7.2, Q155).
 
    `&g`/`^g` are the calls `Deref.deref(&g)` and `DerefMut.deref_mut(^g)`:
    the argument is the built-in borrow of the place with the `BO_DEREF_CALL`
-   origin, and the result is `ref(_, U)` or `mut(_, U)`.  `*g` is the built-in
-   deref of that call, which is the place of type `U` the spec describes.  The
+   origin, and the result is `ref(_, U)` or `mut(_, U)`. `*g` is the built-in
+   deref of that call, which is the place of type `U` the spec describes. The
    requirement and the target `U` come from the `SatHost.query` seam when one
    is installed; the requirement definition falls back to the prelude's
    `Deref`/`DerefMut` declarations when the `WellKnown` table is not filled. */
@@ -46,7 +46,7 @@ static Sym op_of(Tc *tc, bool mut) {
 }
 
 /* The `U` of `Deref(T, U)`/`DerefMut(T, U)`: bind the second argument through
-   the host query.  A missing host or a non-match returns NULL; borrow.c only
+   the host query. A missing host or a non-match returns NULL; borrow.c only
    reaches here after its own matching query. */
 static const Type *target_of(Tc *tc, const void *req, const Type *t, Pos at) {
     const Type *args[2];

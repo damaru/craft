@@ -9,7 +9,7 @@
 #include "sema/sema.h"
 #include "sir/intrin.h"
 
-/* c30: the headers an emitted unit carries, in source order: the
+/* the headers an emitted unit carries, in source order: the
    `cinclude`d headers first (same form and order), then the C99 standard
    headers of the library names the unit uses, then the generated set
    (`<stdint.h>`, `<stddef.h>`, `craft_base.h`, plus `<stdlib.h>`,
@@ -55,8 +55,8 @@ static const char *sym_name(Emit *e, Sym s) {
     return t && *t ? t : NULL;
 }
 
-/* The header name carried by a c99.craft table entry as its trailing
-   `// header: ...` comment, or NULL. */
+/* The header name carried by a.craft table entry as its trailing
+   `// header:...` comment, or NULL. */
 static bool table_header(Emit *e, Sema *s, const HirDef *d, char *out, size_t cap) {
     const char *txt;
     size_t len = 0, i, eol;

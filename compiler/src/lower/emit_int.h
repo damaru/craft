@@ -1,10 +1,10 @@
 #ifndef SC_LOWER_EMIT_INT_H
 #define SC_LOWER_EMIT_INT_H
 
-/* Private state shared by the M6c1 SIR emitters (c10..c40).  The public
+/* Private state shared by the lower SIR emitters (..c40). The public
    per-kind entry points stay in lower/emit.h and lower/restrict.h; this
    header defines the one Emit layout and the helpers the per-kind files
-   share.  It is included only by the lower emitter sources. */
+   share. It is included only by the lower emitter sources. */
 
 #include "base.h"
 #include "base/arena.h"
@@ -45,23 +45,23 @@ typedef struct EmitNote {
     const char *value;
 } EmitNote;
 
-/* One unit's emitter state.  `cw` is the active writer: normally `cw_main`,
+/* One unit's emitter state. `cw` is the active writer: normally `cw_main`,
    or `strict_cw` while emitting a relaxed unit's generic instances (Q203).
-   `o`/`opts` carry the lower options, `tc` is the TyCtx used by the c10/c17
+   `o`/`opts` carry the lower options, `tc` is the TyCtx used by the /c17
    helpers, and `tc`'s richer sibling is `tctx` (TyCtx) while `sema_tc` is the
-   type-checker query handle; the c26..c35 files use `sema_tc`/`tctx`.
+   type-checker query handle; the..c35 files use `sema_tc`/`tctx`.
    `org` is the origin of the statement or terminator whose expression is
-   being rendered.  Local/parameter analysis arrays are filled by
+   being rendered. Local/parameter analysis arrays are filled by
    emit_fn_analyze/emit_fn_begin and valid until emit_fn_end. */
 struct Emit {
     /* writers and contexts */
     Cw *cw;
     Cw *cw_main;
     Cw *strict_cw;
-    Cw *cw_strict;               /* alias for strict_cw used by c17 */
-    TyCtx *tc;                   /* c10/c17 TyCtx */
-    TyCtx *tctx;                 /* c26 TyCtx */
-    Tc *sema_tc;                 /* c26 type-checker handle */
+    Cw *cw_strict;               /* alias for strict_cw used by  */
+    TyCtx *tc;                   /* /c17 TyCtx */
+    TyCtx *tctx;                 /*  TyCtx */
+    Tc *sema_tc;                 /*  type-checker handle */
     Sema *sema;                  /* in-process Sema, when present */
     const LowerOpts *o;          /* options */
     const LowerOpts *opts;
@@ -103,8 +103,8 @@ struct Emit {
     const char *display_path;
     bool failed;
     int errors;
-    uint32_t ntmp;               /* c17 per-function temporary counter */
-    uint32_t ntemp;              /* c26 per-unit temporary counter */
+    uint32_t ntmp;               /*  per-function temporary counter */
+    uint32_t ntemp;              /*  per-unit temporary counter */
     EmitNote *notes;
     size_t nnotes, capnotes;
     unsigned indent;
@@ -120,7 +120,7 @@ struct Emit {
     } *name_loc;
     uint32_t nname_loc, capname_loc;
 
-    /* per-function analysis (c17) */
+    /* per-function analysis */
     uint8_t *local_used;
     uint32_t nlocal_used;
     uint8_t *label_used;
@@ -155,17 +155,17 @@ static inline Arena *emit_get_arena(Emit *e) {
     return e->cw ? cw_arena(e->cw) : NULL;
 }
 
-/* ---- unit context lifecycle (emit_c.c, c40) ---- */
+/* ---- unit context lifecycle (emit_c.c) ---- */
 
 /* Fills `e` for one unit: options and writers, the TyCtx, the monomorphiser
-   and the summary.  `cw` is the main writer and `strict_cw` the second writer
+   and the summary. `cw` is the main writer and `strict_cw` the second writer
    for a relaxed unit's generic instances (NULL for a strict unit, Q203). */
 void emit_unit_ctx_init(Emit *e, const LowerOpts *o, const SirUnit *u,
                         Arena *a, Cw *cw, Cw *strict_cw, Diags *d,
                         const LayoutModel *model);
 void emit_unit_ctx_done(Emit *e);
 
-/* ---- unit type spelling (c17/c19 helper) ---- */
+/* ---- unit type spelling (/c19 helper) ---- */
 
 const Type *em_ty(const Emit *e, const Type *t);
 const char *em_type_name(Emit *e, const Type *t);
@@ -279,7 +279,7 @@ bool emit_term_call_nogoto(Emit *e, const SirTerm *t);
 bool emit_rv_by_kind(Emit *e, const SirPlace *dst, const SirRvalue *rv);
 void emit_bounds_guards(Emit *e, SirBlock blk);
 
-/* c41: the whole-unit SIR emitter (emit_unit.c).  Returns false when a
+/* the whole-unit SIR emitter (emit_unit.c). Returns false when a
    construct could not be lowered; the reason is recorded in the diagnostics
    and `e->failed`. */
 bool emit_sir_unit(Emit *e);

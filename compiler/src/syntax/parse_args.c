@@ -3,13 +3,13 @@
 #include "ast_priv.h"
 #include "codes.h"
 
-/* Is the group at the cursor the start of a type term?  For `[` the answer
+/* Is the group at the cursor the start of a type term? For `[` the answer
  * needs more than "the next token starts a type": an array type is
  * `[const_expr] type`, so `[1, 2][0]` is a literal indexed (the comma is not
  * a const expression) and `[x][0]` is a literal indexed too (no element type
- * follows the bracket chain), while `[2][3]u8` is an array of arrays.  The
+ * follows the bracket chain), while `[2][3]u8` is an array of arrays. The
  * single-token test read `[1, 2][0]` as a type and then failed with
- * `E114: expected ], found ,` (SY-H6). */
+ * `E114: expected ], found,` (SY-H6). */
 static bool type_after_close(Parser *p) {
     uint32_t j = p->i;
     uint32_t close;

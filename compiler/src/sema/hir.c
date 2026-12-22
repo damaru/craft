@@ -19,8 +19,8 @@ HirDef *hdef_new(Sema *s, DefKind kind, Sym name, Pos pos, HirUnit *unit) {
 }
 
 /* Q152: a declaration introduced by expanded code belongs to that expansion's
- * origin, so a use written elsewhere cannot see it.  A def built from ordinary
- * source has no origin and keeps stamp 0, which every lookup accepts.  Callers
+ * origin, so a use written elsewhere cannot see it. A def built from ordinary
+ * source has no origin and keeps stamp 0, which every lookup accepts. Callers
  * pass the AST node that introduced the def. */
 void hdef_hyg(Sema *s, HirDef *d, const Node *n) {
     if (d && n)
@@ -152,7 +152,7 @@ const char *hty_str(Sema *s, const HirTy *t, char *buf, size_t n) {
 }
 
 /* SH-H3: this walk follows DK_ALIAS targets with no visited set, so a cyclic
-   alias chain would hang it.  Such a chain can no longer be built - the
+   alias chain would hang it. Such a chain can no longer be built - the
    elaborator rejects a type expression that reaches itself (sema/ty_elab.c,
    "cyclic type alias", E300) - so the bound below is the second line of
    defence, for a chain that arrives from an interface or a future

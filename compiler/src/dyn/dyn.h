@@ -4,7 +4,7 @@
 #include "base.h"
 #include "sema/hir.h"
 
-/* M10c pragma(dynamic) front-end desugaring & DynHooks (spec/dyn.md §3, Q101). */
+/* dyn pragma(dynamic) front-end desugaring & DynHooks (spec/dyn.md §3, Q101). */
 
 enum {
     HK_DYN_LIST = HK_EXT_BASE + 16,
@@ -23,7 +23,7 @@ enum {
 struct TyCtx;
 struct Type;
 
-/* True when T is the std/dyn.craft `Dyn` struct.  Used by lowering paths that
+/* True when T is the std/dyn.craft `Dyn` struct. Used by lowering paths that
    need the dynamic operator intrinsics without a `Tc`. */
 bool dyn_is_type(const struct TyCtx *tc, const struct Type *t);
 

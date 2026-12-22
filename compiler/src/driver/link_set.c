@@ -1,5 +1,5 @@
 /* The linked set of a program: selected bindings ∩ bindings used by the
-   functions reachable from the entry point.  The reachability closure is
+   functions reachable from the entry point. The reachability closure is
    computed over the per-function summaries (`@fnsum`), with the direct
    capability bits recorded by the emitter and the stub leaf table for calls
    to foreign binding functions. */
@@ -86,7 +86,7 @@ static bool thread_archive_present(const char *name) {
 }
 
 /* A PATH binding names a directory; its archive component is the last path
-   component.  Built-in names are returned unchanged. */
+   component. Built-in names are returned unchanged. */
 static const char *thread_file_name(const char *name) {
     const char *slash;
 
@@ -137,7 +137,7 @@ static bool link_set_compute_impl(const Summary *const *units, size_t n,
     if (all_objects) {
         /* Every compiled unit is one C object on the link line, so every
            function it contains (even one unreachable from the entry) keeps
-           its undefined binding references.  Include the direct capability
+           its undefined binding references. Include the direct capability
            uses of all functions so those archives are on the line too. */
         for (i = 0; i < nr; i++)
             own |= summary_fn_own(recs[i].s, recs[i].fn);

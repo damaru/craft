@@ -1,4 +1,4 @@
-/* M6c2 i14: checked integer intrinsic emitters. */
+/* lower i14: checked integer intrinsic emitters. */
 
 #include "lower/emit_int.h"
 

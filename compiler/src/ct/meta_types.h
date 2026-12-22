@@ -7,20 +7,20 @@
  * underlying_of, params_of, uses_param.
  *
  * Value model (value.h):
- *   kind_of      CV_ENUM over the meta TypeKind declaration (variant index
+ *   kind_of CV_ENUM over the meta TypeKind declaration (variant index
  *                equals the TypeKind declaration order).
- *   type_name    CV_STR, the diagnostic spelling from ty_str_buf.
- *   fields_of    CV_SLICE of CV_STRUCT; each CV_STRUCT carries the meta.Field
+ *   type_name CV_STR, the diagnostic spelling from ty_str_buf.
+ *   fields_of CV_SLICE of CV_STRUCT; each CV_STRUCT carries the meta.Field
  *                declaration (when the front end can declare it) and the five
  *                fields name, id, ty, index, is_pub in that order.
- *   variants_of  CV_SLICE of CV_STRUCT over meta.Variant:
+ *   variants_of CV_SLICE of CV_STRUCT over meta.Variant:
  *                name, id, tag, value, payload (payload a CV_SLICE of CV_TYPE).
- *   params_of    CV_SLICE of CV_STRUCT over meta.Param: name, id, kind, plus a
+ *   params_of CV_SLICE of CV_STRUCT over meta.Param: name, id, kind, plus a
  *                hidden fourth CV_TYPE element holding an HT_PARAM HirTy whose
  *                def is the declaring parameter (uses_param reads it).
  *   underlying_of CV_TYPE carrying an HT_NAME HirTy with the resolved Type in
  *                `.ty` (the form ct_materialise and expansion both accept).
- *   uses_param   CV_BOOL.
+ *   uses_param CV_BOOL.
  *
  * Fuel (meta.md §5): every structure query is one step regardless of the
  * number of fields, variants or parameters; type_name pays one step plus one

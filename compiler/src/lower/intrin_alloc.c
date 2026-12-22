@@ -1,13 +1,13 @@
-/* M6c2 i11: allocation intrinsic emitters (box/box_zeroed/try_box/
+/* lower i11: allocation intrinsic emitters (box/box_zeroed/try_box/
    try_box_zeroed/free/unbox).
 
    Every emitter has the IntrinEmitFn signature used by the run-time
    intrinsic table (lower/intrin.h), so the i40 registration table can wire
-   them to the SIR intrinsic ids directly.  The generated code mirrors the
+   them to the SIR intrinsic ids directly. The generated code mirrors the
    box rvalue fallback in lower/emit_c.c and the free lowering in
    lower/emit_call.c: calloc(1, sizeof(*p)) gives box_zeroed/try_box_zeroed
    a zeroed allocation, box/try_box store their value into it, and the
-   trapping forms report SC_TRAP_ALLOC at the call site.  The try forms keep
+   trapping forms report SC_TRAP_ALLOC at the call site. The try forms keep
    the value in the error arm on allocation failure; unbox moves the T out
    before releasing the shell. */
 
@@ -175,7 +175,7 @@ void intrin_alloc_try_box(Emit *e, const SirCall *c, const char *dst) {
     n = e->ntmp++;
     /* The Result destination is already declared by its defining place;
        write its Ok/Err arms directly so no separate Result type spelling is
-       needed here.  Prelude Result declares Ok = 0 and Err = 1. */
+       needed here. Prelude Result declares Ok = 0 and Err = 1. */
     em_printf(e, "{");
     em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
               n);

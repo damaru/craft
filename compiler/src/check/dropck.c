@@ -1,9 +1,9 @@
-/* M5c c12: Drop-Check Rule slot mask (spec/borrow-checker.md §10.4,
- * Q192/Q207, SI-067; plan Interface `TyView.drop_slots`).
+/* Drop-Check Rule slot mask (spec/borrow-checker.md §10.4,
+ * Q192/Q207; plan Interface `TyView.drop_slots`).
  *
  * `drop_slots` returns, for a type T, a bit mask parallel to the canonical
- * slot sequence of T (`ty_slots`, c11): bit i is 1 when dropping a value of
- * type T uses the lifetime of slot i.  A drop that uses a lifetime keeps
+ * slot sequence of T (`ty_slots`): bit i is 1 when dropping a value of
+ * type T uses the lifetime of slot i. A drop that uses a lifetime keeps
  * every loan in that lifetime live at the drop point.
  *
  * The rule of §10.4 is implemented as a declaration profile (one lifetime
@@ -25,7 +25,7 @@
  *     argument of C, and for each type argument Ti of C uses all slots of
  *     Ti unless the corresponding satisfaction parameter is `may_dangle`;
  *     a may_dangle argument uses only the slots Ti itself uses on drop.
- *     The `may_dangle` bitmask is the one M4 records on the `Sat` (SI-067:
+ *     The `may_dangle` bitmask is the one generics records on the `Sat` (:
  *     bit i is parameter i of the satisfaction's generics list); when no
  *     satisfaction table is available the rule is conservative (all slots
  *     live for a drop-bearing declaration);
@@ -33,14 +33,14 @@
  *
  * `Vec(ref(a, T))` is the canonical accepted case: Vec's `Drop` satisfaction
  * has `may_dangle(T)`, `ref(a, T)` is a leaf borrow using no lifetime on
- * drop, so slot `a` is not drop-live.  A non-may_dangle destructor such as
+ * drop, so slot `a` is not drop-live. A non-may_dangle destructor such as
  * `Audit(T)` uses all slots of Ti, so `Audit(ref(a, T))` keeps `a` live.
  *
  * Declared in check/slots.h:
  *   uint32_t drop_slots(TyCtx *tc, GenCtx *g, const struct Env *env,
  *                       const Type *t, uint8_t *mask, uint32_t cap);
  * The callback returns the total slot count (same as ty_slots(t)); up to
- * `cap` bytes of `mask` are written.  `g` and `env` may be NULL for
+ * `cap` bytes of `mask` are written. `g` and `env` may be NULL for
  * non-Drop types; a Drop satisfaction with no table is treated
  * conservatively. */
 

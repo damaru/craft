@@ -5,7 +5,7 @@
 #include "base/arena.h"
 
 /* Reversible C name encoding of spec/language.md §6.8 and Q70. */
-typedef struct Mangler Mangler;                              /* M9 uses this name */
+typedef struct Mangler Mangler;                              /* conc uses this name */
 typedef enum { MK_UNIT = 'U', MK_FN = 'F', MK_TYPE = 'T', MK_METHOD = 'M', MK_HELPER = 'H' } MangleKind;
 
 Mangler *mg_new(Arena *a);

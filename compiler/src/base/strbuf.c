@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* b->n + n + 1 is the buffer size a write of n bytes at the end needs.  It is
+/* b->n + n + 1 is the buffer size a write of n bytes at the end needs. It is
    checked here because the sum itself can wrap, and a wrapped need reserves a
    small buffer for a large memcpy. */
 static size_t sb_need(const Sb *b, size_t n, const char *what) {
@@ -34,9 +34,9 @@ void sb_putc(Sb *b, char c) {
 
 /* Contract: a zero-length write copies nothing and leaves the buffer
    NUL-terminated whatever s is, because callers legitimately pass an empty
-   slice whose pointer is NULL.  memcpy(dst, NULL, 0) is still undefined (C11
+   slice whose pointer is NULL. memcpy(dst, NULL, 0) is still undefined (C11
    7.24.1p2: both pointers must be valid) and is a hard
-   -fsanitize=undefined failure, so the copy is skipped.  A NULL source with a
+   -fsanitize=undefined failure, so the copy is skipped. A NULL source with a
    non-zero length is a caller bug and is reported rather than left to fault
    inside memcpy. */
 void sb_putn(Sb *b, const char *s, size_t n) {

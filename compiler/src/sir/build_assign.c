@@ -4,24 +4,24 @@
 
    Order of evaluation (language.md §7.5/Q81):
 
-     p = e        subexpressions of p, then e, then any place-forming call
+     p = e subexpressions of p, then e, then any place-forming call
                   (get_mut / deref_mut), then the overwrite drop and store;
-     p op= e      the same place evaluation, then e, then the read-modify-
+     p op= e the same place evaluation, then e, then the read-modify-
                   write, with the place evaluated once.
 
-   A plain place is lowered with bld_place() before the right-hand side: that
-   walks the place base and its index keys in source order.  A place whose
+   A plain place is lowered with bld_place before the right-hand side: that
+   walks the place base and its index keys in source order. A place whose
    spine is a compiler-formed call (HK_REQCALL get_mut / deref_mut, produced
    by the typer's index and Deref rules) cannot be lowered until after the
-   right-hand side, because the call is a place-forming call.  Its value
+   right-hand side, because the call is a place-forming call. Its value
    operands (the index key) are still evaluated before the right-hand side,
-   into a temporary, and the call itself is issued after it.  Borrow
+   into a temporary, and the call itself is issued after it. Borrow
    arguments stay inside the call so build_call forms and activates their
    loans at the call terminator (two-phase borrows of Q81).
 
    An overwriting assignment of a needs-drop destination emits
    ST_DROP DROP_OVERWRITE before ST_ASSIGN (Q43); elaboration deletes the
-   drop when the root is not Owned at that point.  Compound assignment reads
+   drop when the root is not Owned at that point. Compound assignment reads
    the old value before the drop: for a needs-drop destination the operation
    is computed into a temporary first, then the old value is dropped and the
    temporary is stored. */
@@ -126,7 +126,7 @@ static void emit_overwrite_drop(Bld *b, SirPlace place,
 }
 
 /* Evaluate E into a fresh temporary of the current temp scope and assign the
-   value to it.  The returned local holds the value from here on. */
+   value to it. The returned local holds the value from here on. */
 static SirLocal eval_into_temp(Bld *b, const HirExpr *e) {
     SirOperand op;
     SirLocal t;
@@ -143,10 +143,10 @@ static SirLocal eval_into_temp(Bld *b, const HirExpr *e) {
 
 /* ---- synthetic local nodes for pre-evaluated call arguments ---- */
 
-/* Build an HX_LOCAL node that reads the temporary T.  A fresh HirDef is
+/* Build an HX_LOCAL node that reads the temporary T. A fresh HirDef is
    entered in the builder's local table pointing at T, so bld_local_of and
    bld_operand resolve the node to the existing temporary instead of
-   creating another local.  The nodes live in the body arena because origins
+   creating another local. The nodes live in the body arena because origins
    and bld_call may keep the argument expression. */
 static HirExpr *temp_local_expr(Bld *b, SirLocal t, const HirExpr *at) {
     HirDef *d;
@@ -218,7 +218,7 @@ static bool spine_has_place_call(const HirExpr *e) {
 }
 
 /* Shapes whose place-forming call can be deferred while every projection
-   still becomes a SIR projection.  Struct fields (HX_MEMBER) need a field
+   still becomes a SIR projection. Struct fields (HX_MEMBER) need a field
    index the typed HIR node does not carry in a form this builder can read,
    so a call under one is left to the ordinary bld_place path. */
 static bool spine_can_defer(const HirExpr *e) {
@@ -247,7 +247,7 @@ static TargetPlan *plan_new(Bld *b, uint8_t kind, const HirExpr *e) {
     return p;
 }
 
-/* Clone a requirement call with pre-evaluated argument nodes.  Borrow
+/* Clone a requirement call with pre-evaluated argument nodes. Borrow
    arguments are kept as written so build_call forms their loans and lists
    the two-phase ones in activate[] at the call terminator. */
 static const HirExpr *prepare_call(Bld *b, const HirExpr *call) {

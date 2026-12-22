@@ -7,25 +7,25 @@
 #include "sema/hir_core.h"
 #include "sema/prelude.h"
 
-/* M3c C11: the builtin call table and its dispatch.  A builtin is a bodiless
+/* typeck C11: the builtin call table and its dispatch. A builtin is a bodiless
    prelude `pub fn` (core.craft), so its call reaches the ordinary function path.
    This file recognises the prelude declaration by name and checks the call
-   itself.  The written forms are those of language.md §13.1: the type
+   itself. The written forms are those of language.md §13.1: the type
    parameter is never passed for the value forms (`box(x)`, `swap(^a, ^b)`),
    while the type forms pass one (`box_zeroed(i32)`); the type is inferred
    from the value where the form has no type argument.
 
    Only typing lives here; code generation and run-time checks are other
-   milestones.  A rule whose result the M3 layer cannot express reports E399
-   "builtin not implemented yet" instead of inventing a type.  The unsafe
+   milestones. A rule whose result the typeck layer cannot express reports E399
+   "builtin not implemented yet" instead of inventing a type. The unsafe
    builtins mark the call F2_NEEDS_UNSAFE, the operation record check_expr's
-   one gate turns into E400 outside an `unsafe` block (ISS-200).
+   one gate turns into E400 outside an `unsafe` block.
 
    C12-C14 own the per-group files; this table remains the single mapping from
    a name to its rule id and argument kinds. */
 
 /* The table cannot hold runtime Syms, and the lookup takes only a Sym, so the
-   names are interned once through the unit's interner.  tc_new publishes that
+   names are interned once through the unit's interner. tc_new publishes that
    interner as tc_vec_interner for vec_method_lookup; reuse it rather than add
    a second publication path to tc.c. */
 extern Interner *tc_vec_interner;

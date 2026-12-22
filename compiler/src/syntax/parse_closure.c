@@ -4,8 +4,8 @@
 #include "codes.h"
 
 /* After `(params) ->`, is the run an `-> R => body` closure or an `-> R`
- * function type?  A closure has a `=>` at the same bracket depth before the
- * argument ends; a type stops at `,` or `)`.  Without this test
+ * function type? A closure has a `=>` at the same bracket depth before the
+ * argument ends; a type stops at `,` or `)`. Without this test
  * `f((x: i32) -> i32 => x + 1)` was read as a type argument (SY-H6). */
 static bool arrow_then_fat_arrow(Parser *p, uint32_t j) {
     while (j < p->n) {
@@ -68,7 +68,7 @@ static NodeList closure_params(Parser *p) {
             pa = p_node(p, NK_PARAM, t);
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
-            /* `($name) => ...` inside a quote: the binder arrives through a
+            /* `($name) =>...` inside a quote: the binder arrives through a
                splice (Q152), so the name is the splice's own node, kept in
                `e` for ast_splice_subst to resolve and for the HIR builder to
                see that the binder has the caller's hygiene. */

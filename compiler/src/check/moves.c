@@ -12,7 +12,7 @@
  *     beside a `Moved`/`Freed` state;
  *   - the entry edge is joined with any edge that jumps back to the entry.
  *
- * The iterations run with diagnostics off (`OwnCx.report == false`).  Once
+ * The iterations run with diagnostics off (`OwnCx.report == false`). Once
  * the state table is stable, one final replay of every reachable block in
  * block order reports the E002/E012 diagnostics deterministically, with the
  * `(local, move site)` dedupe of moves_xfer.c.
@@ -105,7 +105,7 @@ int moves_run(CheckCx *cx, SirBody *b, OwnInfo *own) {
         has[b->entry] = 1;
     }
 
-    /* Forward fixed point in reverse postorder.  Diagnostics are off until
+    /* Forward fixed point in reverse postorder. Diagnostics are off until
        the states are stable; the final replay below reports them once. */
     oc.report = false;
     do {

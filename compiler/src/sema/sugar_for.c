@@ -6,7 +6,7 @@
 #include "sema/tc_chain.h"
 #include "syntax/ast.h"
 
-/* M3d D12: `for x in e` (language.md §8.5, Q85, Q185).
+/* typeck D12: `for x in e` (language.md §8.5, Q85, Q185).
 
    The built-in forms are tried first and need no satisfaction: a range
    (`a..b`, `a..=b`) has one integer bound type and yields that integer; an
@@ -15,10 +15,10 @@
 
    Any other operand type goes through the level-0 satisfaction host: when the
    type satisfies Iterator(I, T) it is the iterator, otherwise it must satisfy
-   IntoIter(C, I) with Iterator(I, T).  The two requirements are queried
-   with their spec arity (iterated type, item type); before M4 installs the
+   IntoIter(C, I) with Iterator(I, T). The two requirements are queried
+   with their spec arity (iterated type, item type); before generics installs the
    full tables a missing chain is E505, and the diagnostic says which step is
-   missing.  Q185's failed-`where` fall-through is a property of the query:
+   missing. Q185's failed-`where` fall-through is a property of the query:
    SAT_NOMATCH and SAT_WHERE_FAILED both continue to IntoIter.
 
    The binder type is the element type; loop.c then checks the body in the
@@ -50,7 +50,7 @@ static const void *req_of(Tc *tc, bool into) {
 
 /* Query one requirement with the operand as the first argument and a fresh
    variable for the second; the host reads the item type back through
-   out_args.  `yield` receives that second concrete argument when matched. */
+   out_args. `yield` receives that second concrete argument when matched. */
 static SatResult query_one(Tc *tc, const void *req, const Type *arg,
                            const Type *const **out_args, const void **out_sat,
                            const Type **yield) {
@@ -65,7 +65,7 @@ static SatResult query_one(Tc *tc, const void *req, const Type *arg,
     return r;
 }
 
-/* Resolve the whole Q185 chain.  `into_yield`, when given, receives the
+/* Resolve the whole Q185 chain. `into_yield`, when given, receives the
    iterator type when IntoIter matched but the Iterator(I, T) step did
    not, so the caller can name the broken link. */
 static SatResult resolve_iter(Tc *tc, const Type *ty,
@@ -213,7 +213,7 @@ static const Type *user_elem(Tc *tc, HirStmt *st, const Type *it) {
 
     if (r == SAT_STUCK) {
         /* An integer literal is already an integer, so it can never be
-           iterable; a general variable may still resolve to an iterator.  A
+           iterable; a general variable may still resolve to an iterator. A
            hole inside a constructor (`Option(_)`) is not a bare variable: the
            range head is known and no satisfaction of Iterator or IntoIter has
            it, so the loop reports E505 rather than typing its body with an
@@ -243,7 +243,7 @@ static const Type *iter_elem(Tc *tc, HirStmt *st, const Type *it) {
     if (has_err(it))
         return ty_err(tc->tctx);
 
-    /* A type parameter, or a borrow/slice of one, is M4's to resolve. */
+    /* A type parameter, or a borrow/slice of one, is the generics stage's to resolve. */
     if (it->kind == TY_PARAM || it->kind == TY_REF || it->kind == TY_MUT ||
         it->kind == TY_SLICE || it->kind == TY_SLICE_MUT) {
         routed = tc_param_route(tc, st->e, PU_FOR, it);

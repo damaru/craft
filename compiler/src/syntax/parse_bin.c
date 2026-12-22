@@ -32,13 +32,13 @@ static int binop_of(const Token *t) {
 }
 
 /* Binding power, one value per level of the table in spec/language.md §7.1,
- * counted from the loosest.  The table puts `&`, `^` and `|` on one level
+ * counted from the loosest. The table puts `&`, `^` and `|` on one level
  * *above* comparison (Q105: `x & MASK == 0` is `(x & MASK) == 0`), where C
  * puts bitwise below equality; the parser used the C order and so parsed
  * `x & MASK == 0` as `x & (MASK == 0)`, which the type checker then rejected
  * with E300 instead of checking the program the spec describes. */
 enum {
-    PREC_OR = 1,        /* level 11: `e or fallback`, `e or else ...` */
+    PREC_OR = 1,        /* level 11: `e or fallback`, `e or else...` */
     PREC_AND,           /* level 10: `&&` */
     PREC_CMP,           /* level 8: `==` `!=` `<` `<=` `>` `>=`, non-chaining */
     PREC_BIT,           /* level 7: `&` `^` `|`, one operator per chain */
@@ -85,7 +85,7 @@ static const Node *binary(Parser *p, int min) {
             Node *n;
 
             /* `or else` is level 11, the loosest level (§7.1), so it can only
-               be taken where `or` itself could be.  The branch used to run
+               be taken where `or` itself could be. The branch used to run
                before the `prec < min` test and continue unconditionally, so
                the fallback bound a subexpression: `1 + 2 or else { 0 }`
                parsed as `1 + (2 or else { 0 })` and sema then complained

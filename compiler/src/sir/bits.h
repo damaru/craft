@@ -2,11 +2,11 @@
 #define SC_SIR_BITS_H
 
 /* Fixed-size bitset over [0, n); header-only so every SIR pass and check
- * pass shares one implementation.  All operations are O(n / 64).
+ * pass shares one implementation. All operations are O(n / 64).
  *
  * bits_next(b, from) returns the smallest set bit >= from, or b->n when no
  * such bit exists, so iteration is:
- *     for (uint32_t i = bits_next(b, 0); i < b->n; i = bits_next(b, i + 1)) ...
+ *     for (uint32_t i = bits_next(b, 0); i < b->n; i = bits_next(b, i + 1))...
  */
 
 #include "base.h"

@@ -3,7 +3,7 @@
  *
  * `bld_expr`, `bld_stmt` and `bld_block` are the one place that looks at a
  * typed HIR node's kind and routes it to the builder that owns that
- * construct.  Every other builder file implements one entry point and is
+ * construct. Every other builder file implements one entry point and is
  * called only from here (except `bld_defer_copy`, called from `bld_exit`).
  *
  * Expression dispatch:
@@ -18,15 +18,15 @@
  *   - `if`, `match`, value blocks/`?`, closures and borrows go to their
  *     builders (`bld_if`, `bld_match`, `bld_ctrl`, `bld_closure`,
  *     `bld_borrow`);
- *   - M3 core kinds are lowered here: `HK_COERCE` is transparent for a
+ *   - typeck core kinds are lowered here: `HK_COERCE` is transparent for a
  *     reborrow and an `RV_CAST` for every other coercion, `HK_TEMP` forwards
  *     to its owner expression, `HK_DEREF_BI`/`HK_INDEX_BI`/`HK_FIELD_TUPLE`
  *     are places, and `HK_REQCALL`/`HK_VARIANT`/`HK_CLOSURE_CORE` go to the
  *     call/aggregate/closure builders;
  *   - a HIR extension kind (>= HK_EXT_BASE) is looked up in the table filled
  *     by `bld_register_ext`; an unregistered extension kind is an internal
- *     error (`bld_ice`, aborting with E399, like the M3 verifier);
- *   - the remaining kinds (`HX_TYPE`, `HX_ERR`, `HX_QUOTE`, sugar that M3
+ *     error (`bld_ice`, aborting with E399, like the typeck verifier);
+ *   - the remaining kinds (`HX_TYPE`, `HX_ERR`, `HX_QUOTE`, sugar that typeck
  *     must have eliminated, `HX_OTHER`) are not values; an error node is a
  *     no-op, an annotation-only `HX_TYPE` is skipped, and a kind that cannot
  *     reach a well-typed runtime body is an internal error.
@@ -42,32 +42,32 @@
  *     and `HS_LABEL` open their own scopes in the loop/match builders;
  *   - `HS_DEFER` registers its body on the enclosing scope and must not be
  *     wrapped in a temporary scope;
- *   - `HS_GOTO` and `HS_LABEL` go to the M5d goto builder (build_goto.c),
+ *   - `HS_GOTO` and `HS_LABEL` go to the borrowck goto builder (build_goto.c),
  *     which defines label targets and delegates a labelled loop to
- *     `bld_loop`.  An `HS_LABEL` is dispatched even when the fall-through
+ *     `bld_loop`. An `HS_LABEL` is dispatched even when the fall-through
  *     path is unreachable, because a forward `goto` can target it.
  *
  * An `HS_IF` statement keeps its branches as `HirBlock *` while `bld_if`
- * takes an `HX_IF` whose branches are expressions.  The dispatcher presents
+ * takes an `HX_IF` whose branches are expressions. The dispatcher presents
  * the statement as an `HX_IF` over two stack `HX_BLOCK` nodes, so the one
  * `if` lowering serves both forms.
  *
  * `bld_block` pushes one `BS_BLOCK` scope around the statement list and the
- * tail.  A tail value is written straight into `dst` (the caller's result
+ * tail. A tail value is written straight into `dst` (the caller's result
  * temporary or `_0`), then the block scope exits; because no temporary scope
  * is opened here, tail temporaries belong to the enclosing statement.
  *
  * Known interface gaps (reported with this task, not worked around by
  * editing the shared header):
  *   - `HK_VIEW` (a range-index slice/str view) has no SIR rvalue or builder
- *     and no place representation.  The dispatcher evaluates the base place
+ *     and no place representation. The dispatcher evaluates the base place
  *     and the two bounds for their side effects and records an opaque
  *     constant of the view type, preserving the `HK_VIEW` node in
- *     `SirOrigin.hexpr` for M6; a closer lowering needs a header/SIR kind.
+ *     `SirOrigin.hexpr` for lower; a closer lowering needs a header/SIR kind.
  *   - A non-place item designator (a function or method used as a value)
  *     has no SIR rvalue; it lowers to an opaque constant of the function
  *     type with the designator in the origin, like `sizeof`.
- *   - `bld_closure` (d10), `bld_goto_stmt` (d13) and the intrinsic table
+ *   - `bld_closure`, `bld_goto_stmt` and the intrinsic table
  *     accessors (intrin.c) are implemented in their own files; the
  *     dispatcher calls them as the interfaces require.
  */
@@ -91,9 +91,9 @@ typedef struct BldExtRow {
     BldExtFn fn;
 } BldExtRow;
 
-/* Insertion-ordered; lookup is by exact kind.  The table is process-wide
- * because `bld_register_ext` takes no builder/session argument and M9/M10
- * install their rows once at session init.  The storage is reachable from a
+/* Insertion-ordered; lookup is by exact kind. The table is process-wide
+ * because `bld_register_ext` takes no builder/session argument and conc/dyn
+ * install their rows once at session init. The storage is reachable from a
  * static root for the whole process, so the leak checker treats it as live. */
 static BldExtRow *bld_ext_rows;
 static size_t bld_ext_n, bld_ext_cap;
@@ -183,7 +183,7 @@ static SirPlace bld_absent_place(void) {
     return p;
 }
 
-/* A statement temporary scope.  Control-flow builders pop the scopes they
+/* A statement temporary scope. Control-flow builders pop the scopes they
  * leave (`bld_exit`), so the matching pop must check that our scope is still
  * open rather than popping an enclosing one. */
 static size_t bld_temp_begin(Bld *b) {
@@ -214,7 +214,7 @@ static void bld_call_into(Bld *b, const HirExpr *e, SirPlace *dst) {
 }
 
 /* Assign an opaque constant of E's type to *dst (or a fresh temp when the
- * value is discarded).  The HIR node stays in the statement origin for the
+ * value is discarded). The HIR node stays in the statement origin for the
  * emitter; this is the same representation build_agg.c uses for `sizeof` and
  * omitted zero fields. */
 static void bld_opaque_value(Bld *b, const HirExpr *e, SirPlace *dst) {
@@ -279,7 +279,7 @@ static bool bld_is_borrow_kind(uint32_t k) {
 }
 
 /* The predicate build_operand.c uses for a direct operand (its static
- * is_direct_operand): constant, borrow, place, or a reborrow coercion.  The
+ * is_direct_operand): constant, borrow, place, or a reborrow coercion. The
  * dispatcher must agree with it exactly, because `bld_expr_into` sends every
  * other kind back to `bld_expr`. */
 static bool bld_is_direct_operand(Bld *b, const HirExpr *e) {
@@ -348,7 +348,7 @@ static bool bld_is_place_hir(const HirExpr *e) {
     }
 }
 
-/* Evaluate a direct operand with a discarded result.  Constants have no
+/* Evaluate a direct operand with a discarded result. Constants have no
  * effect; a borrow must still form its loan/temp; a place value read is
  * materialised in a temp so a non-Copy move and its drop are recorded. */
 static void bld_discard_direct(Bld *b, const HirExpr *e) {
@@ -446,10 +446,10 @@ static bool bld_box_call(const Bld *b, const HirExpr *e, bool *zeroed) {
     return false;
 }
 
-/* ---- M3 core kinds ---- */
+/* ---- typeck core kinds ---- */
 
 /* `HK_COERCE`: a reborrow is an operand property (build_operand.c reads it);
- * every other coercion is a cast rvalue.  A synthesized HX_CAST over the
+ * every other coercion is a cast rvalue. A synthesized HX_CAST over the
  * coercion's operand reuses build_agg.c's cast lowering: the target type is
  * the coercion's type, so CO_DYN becomes SCK_DYN and the rest SCK_OTHER
  * (numeric/borrow conversions already have their own HX_CAST node). */
@@ -480,7 +480,7 @@ static void bld_coerce(Bld *b, const HirExpr *e, SirPlace *dst) {
         return;
     }
     if (!operand) {
-        /* No operand: nothing to read.  Keep total for an error node. */
+        /* No operand: nothing to read. Keep total for an error node. */
         return;
     }
     {
@@ -492,7 +492,7 @@ static void bld_coerce(Bld *b, const HirExpr *e, SirPlace *dst) {
     }
 }
 
-/* `HK_VIEW`: no SIR rvalue exists for a range-index view (header gap).  Walk
+/* `HK_VIEW`: no SIR rvalue exists for a range-index view (header gap). Walk
  * the base place and both bounds for their effects, then store an opaque
  * constant of the view type with the HK_VIEW node in the origin. */
 static void bld_view(Bld *b, const HirExpr *e, SirPlace *dst) {
@@ -527,7 +527,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     k = e->kind;
 
     /* Extension kinds are looked up before the built-in switch: the range
-     * starts at HK_EXT_BASE, above every M2/M3 kind. */
+     * starts at HK_EXT_BASE, above every sema/typeck kind. */
     if (k >= (uint32_t)HK_EXT_BASE) {
         BldExtFn fn = bld_ext_find(k);
 
@@ -617,7 +617,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     case HX_ERR:
         return;                         /* error recovery placeholder */
     case HX_UNARY:
-        /* `*p` (and the operator borrow forms M3 rewrites) are places; the
+        /* `*p` (and the operator borrow forms typeck rewrites) are places; the
          * remaining unary operators are arithmetic/logic rvalues. */
         if (e->op == (uint32_t)UN_DEREF) {
             if (dst)
@@ -664,7 +664,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         return;
     case HX_BLOCK:
     case HX_TRY:
-        /* Value blocks, `unsafe { ... }` in expression position and a
+        /* Value blocks, `unsafe {... }` in expression position and a
          * residual `?` all belong to build_ctrl.c. */
         bld_ctrl(b, NULL, e, dst);
         return;
@@ -691,7 +691,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
         return;
     case HK_TEMP: {
         /* An owner temporary wrapper: the temporary's owner expression is
-         * the value.  Borrow paths materialise the temp themselves
+         * the value. Borrow paths materialise the temp themselves
          * (build_borrow.c); as an ordinary value the owner is forwarded. */
         if (e->a)
             bld_expr(b, e->a, dst);
@@ -702,7 +702,7 @@ void bld_expr(Bld *b, const struct HirExpr *e, SirPlace *dst) {
     case HX_OR:
     case HX_ORELSE:
     case HX_SLICEOP:
-        /* M3 eliminates the sugar (`or`, `or else`, range-index) and
+        /* typeck eliminates the sugar (`or`, `or else`, range-index) and
          * comptime-only forms cannot occur in a lowered run-time body. */
         bld_ice(b, e, "expression", k);
         return;
@@ -749,7 +749,7 @@ static void bld_if_stmt(Bld *b, const HirStmt *s) {
 
 /* `let`/`const`/`var` with a simple binder: the local belongs to the
  * enclosing block scope, while the initialiser's temporaries live in a
- * statement temp scope.  A destructuring pattern first evaluates the
+ * statement temp scope. A destructuring pattern first evaluates the
  * initialiser into a result temporary and then binds the pattern in the
  * enclosing scope. */
 static void bld_let(Bld *b, const HirStmt *s) {
@@ -833,7 +833,7 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
     if (!b || !s)
         return;
     /* A label defines a jump target even when the fall-through path is
-     * already terminated: a forward `goto` can make it reachable.  The goto
+     * already terminated: a forward `goto` can make it reachable. The goto
      * builder defines the label block (and delegates a labelled loop to
      * bld_loop, which owns loop labels for break/continue). */
     if (s->kind == HS_LABEL) {
@@ -914,7 +914,7 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
         bld_temp_end(b, d);
         return;
     case HS_ITEM:
-        /* A local item (function, type, const ...) has no run-time
+        /* A local item (function, type, const...) has no run-time
          * statements here; its body is built separately. */
         return;
     case HS_WHEN_CT:

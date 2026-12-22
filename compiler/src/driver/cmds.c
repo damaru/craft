@@ -20,7 +20,7 @@ int cmd_unimplemented(Session *s) {
     return 2;
 }
 
-/* Load the selected target preset or file.  With no --target the host
+/* Load the selected target preset or file. With no --target the host
    configuration is used; a named preset resolves in the toolchain's targets
    directory and a value containing '/' is a user file (Q158). */
 static int target_cfg_load(const Options *o, TargetCfg *tcfg) {
@@ -122,10 +122,10 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
         }
         /* The pointer width decides the width of usize/isize on every ABI the
            compiler supports (the prim table is resized alongside it), so the
-           two constants cannot disagree.  tcfg_set's ptr-bits case resizes
+           two constants cannot disagree. tcfg_set's ptr-bits case resizes
            the layout entries but leaves usize_bits at the host value, so
            `--ptr-bits 32` used to report PTR_BITS 32 and USIZE_BITS 64 for a
-           32-bit usize (D-M4).  Driver-owned derivation, sema/tcfg.c keeps
+           32-bit usize (D-generics). Driver-owned derivation, sema/tcfg.c keeps
            the setters. */
         if (tcfg_set(tcfg, "usize-bits", o->ptr_bits) != 0) {
             fputs("craft: error: --ptr-bits needs 32 or 64\n", stderr);
@@ -137,7 +137,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
 }
 
 /* The C-compiler options the language must refuse (ccflags.c's bad_flag:
-   -ffast-math, -Ofast and the rest of the set - Q172).  Every command that
+   -ffast-math, -Ofast and the rest of the set - Q172). Every command that
    accepts --cc-flag goes through cc_options, which is the one place that
    knows all three sources of a C flag (--cc-flag, CRAFT_CFLAGS, the target
    file's cflags) and names the offending one in the E409 diagnostic.
@@ -157,7 +157,7 @@ int cmd_cc_flags_check(Session *s, const TargetCfg *tcfg) {
         return 0;
     /* The diagnostic is about the command line, not about a source file, but
        cc_options records it at Pos{0,0} and diags_print resolves that through
-       the session SrcMap.  No command has read a source into that map at this
+       the session SrcMap. No command has read a source into that map at this
        point (only the stage pipeline does), so the entry added here is the
        one the position resolves against. */
     (void)srcmap_add(s->map, "<command line>", "", 0);

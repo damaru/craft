@@ -29,7 +29,7 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
         return 1;
     /* The body being interpreted is FN's: `meta.type_of` types its argument
      * with the enclosing function set (tc->fn), and a `return` inside it is
-     * read with FN's declared result type.  Without this assignment cx->fn
+     * read with FN's declared result type. Without this assignment cx->fn
      * stayed NULL for every call. */
     cx->fn = fn;
     cx->returned = false;
@@ -58,8 +58,8 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
             cx->block = saved_block;
         }
         /* A `comptime fn` whose result type is a refinement (`-> decl`, `-> stmt`,
-         * `-> expr`, ...) yields a token of that category -- the rule the
-         * expansion driver applies (ct_declared_cat).  Stamping it here too lets
+         * `-> expr`,...) yields a token of that category -- the rule the
+         * expansion driver applies (ct_declared_cat). Stamping it here too lets
          * a `comptime fn` inspect a helper's result (meta.category), which the
          * driver path cannot: it parses the token immediately. */
         if (tail && tail->k == CV_TOKEN && tail->as.tok.cat <= 0) {
@@ -81,10 +81,10 @@ int ct_call_body(CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n, Po
     return rc;
 }
 
-/* e22: the argument boundary of a compile-time call.  A `token` (or token
+/* e22: the argument boundary of a compile-time call. A `token` (or token
  * refinement) parameter receives the syntax of its argument, a `T: type`
  * parameter receives the argument's HirTy, and every other parameter receives
- * the evaluated value.  The expansion driver (expand_call.c) uses the same
+ * the evaluated value. The expansion driver (expand_call.c) uses the same
  * reading of the call site, so `ct_arg_hirty` and `ct_syntax_tok` are shared. */
 
 static bool type_def(const HirDef *d) {
@@ -125,21 +125,21 @@ static void extent_cb(const Node *c, const char *slot, void *ud) {
     ast_children(c, extent_cb, ud);
 }
 
-/* Lex the source text a node covers.  A node's own span is not always its
+/* Lex the source text a node covers. A node's own span is not always its
  * extent (`7 + 8` as NK_BINARY spans only the operator and right side), so
- * widen it over the subtree's children.  Tokens are arena-owned by the Ast.
+ * widen it over the subtree's children. Tokens are arena-owned by the Ast.
  *
  * Two properties this must keep:
  *
- * 1. The span is COPIED before srcmap_add.  Adding a file may realloc the
+ * 1. The span is COPIED before srcmap_add. Adding a file may realloc the
  *    SrcMap's entry array, so a pointer taken from srcmap_text must not be
- *    passed as the text argument (ISS-141).  The text block happens to live
+ *    passed as the text argument. The text block happens to live
  *    in its own allocation today, but that is srcmap.c's business, not a
  *    contract this function may rely on.
  * 2. The fragment is position-PADDED with the original line and column, and
  *    registered under the original path, so a diagnostic raised while the
  *    re-lexed syntax is typed cites `file.craft:LINE:COL` where the user wrote
- *    it, not a synthetic `<ct-arg>:1:1`.  sci_write_ct.c does the same thing
+ *    it, not a synthetic `<ct-arg>:1:1`. sci_write_ct.c does the same thing
  *    for `comptime fn` bodies serialised into a `.crafti`.
  *
  * Shared with the sequence-splice machinery (splice_seq.c), which re-lexes a
@@ -192,7 +192,7 @@ HirScope *ct_syntax_scope(CtCtx *cx) {
 
 /* The definition site a token value carries: the block it was captured in (a
  * quote's body block, or an argument written in the interpreted body, both
- * stamped by ct_syntax_tok).  A token with no definition site came from the
+ * stamped by ct_syntax_tok). A token with no definition site came from the
  * caller -- a `token` parameter bound at the call site -- so it resolves in the
  * caller scope the expansion builds in, and `s->ct_defsite` is the floor for a
  * call made while an expansion result is being built. */
@@ -214,7 +214,7 @@ CtVal *ct_syntax_tok(CtCtx *cx, const Node *n, int cat, uint32_t hyg, Pos pos) {
     /* Syntax captured while a `comptime fn` body is interpreted was written in that
        body: record its block as the token's definition site, so an intrinsic
        that later builds the syntax (type_of, static_assert, try_eval) resolves
-       the body's names there and not in the caller scope (Q152).  The driver
+       the body's names there and not in the caller scope (Q152). The driver
        binds the call site's arguments outside any body (cx->block is NULL),
        so a caller's syntax keeps no definition site of its own. */
     v->as.tok.scope = cx->block;
@@ -242,10 +242,10 @@ static bool is_type_node(const Node *n) {
     }
 }
 
-/* The HirTy an argument denotes.  T:type arguments reach the interpreter as a
+/* The HirTy an argument denotes. T:type arguments reach the interpreter as a
  * bare name or an expression-shaped type (`Pair(i32, str(static))` was parsed
  * as a call), so a non-type node is re-parsed from its source text in the type
- * category.  This is the "received as syntax and resolved on demand" rule of
+ * category. This is the "received as syntax and resolved on demand" rule of
  * spec/lib/meta.md §5. */
 HirTy *ct_arg_hirty(Sema *s, HirScope *sc, const Node *arg) {
     const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
@@ -271,7 +271,7 @@ HirTy *ct_arg_hirty(Sema *s, HirScope *sc, const Node *arg) {
     return hir_type(s, sc, tn);
 }
 
-/* Parse an argument's syntax in CAT (E605 naming ELEM on a mismatch).  Used
+/* Parse an argument's syntax in CAT (E605 naming ELEM on a mismatch). Used
  * by rest binding so every element is checked against the declared category. */
 const Node *ct_arg_node_in(Sema *s, const Node *arg, int cat, int elem) {
     const Node *n = arg && arg->kind == NK_TYPE_ARG ? arg->a : arg;
@@ -299,10 +299,10 @@ static int wrong_arg(CtCtx *cx, Pos at, const char *want) {
 /* A `T: type` argument that is a type-valued EXPRESSION (`type_of(x)`,
  * `underlying_of(E)`, a user `comptime fn` returning a type) denotes the type value
  * it evaluates to, not the syntax of its own name: `type_name(type_of(x))`
- * must bind type_of's result.  Building the call without expanding it keeps
+ * must bind type_of's result. Building the call without expanding it keeps
  * the argument's own category (a `comptime fn` result in expression position is a
  * value here, not a macro splice), and the interpreter already evaluates a
- * `comptime fn`/intrinsic call to its CV_TYPE.  A call to anything that is not a
+ * `comptime fn`/intrinsic call to its CV_TYPE. A call to anything that is not a
  * compile-time function, or a syntax that is not a call at all, is left to
  * ct_arg_hirty. */
 int ct_type_arg_value(CtCtx *cx, HirScope *sc, const Node *arg, const CtVal **out) {
@@ -379,7 +379,7 @@ static int type_arg(CtCtx *cx, HirExpr *e, Pos call, const CtVal **out) {
             CtVal *r;
 
             /* Receiving a type argument is using the type: demand its item
-               type now.  For an array length whose own item is still being
+               type now. For an array length whose own item is still being
                elaborated this is the demand cycle of spec/language.md §2.2
                (E606); elsewhere it checks the item first, as Q118 requires. */
             if (demand(cx->sema, e->def, NEED_TYPE, e->pos) != 0)
@@ -446,7 +446,7 @@ static int tok_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) 
 
 /* The caller's syntax, exactly as written -- except that a name already bound
  * to a token value denotes that token (Q48: syntax is unevaluated only when it
- * is written out).  Nothing is *evaluated* here: `try_eval` must evaluate its
+ * is written out). Nothing is *evaluated* here: `try_eval` must evaluate its
  * argument inside its catch, and `type_of` must type it rather than run it. */
 static int raw_arg(CtCtx *cx, HirExpr *e, int cat, const CtVal **out) {
     const CtVal *v;
@@ -475,10 +475,10 @@ static int eval_arg(CtCtx *cx, HirExpr *e, const CtVal **out) {
 }
 
 /* INTRINSIC call args are the values the intrinsic body expects, except the
- * parameters a std/meta signature declares as syntax.  A `token` parameter is
+ * parameters a std/meta signature declares as syntax. A `token` parameter is
  * syntax by its written type; across an interface the written type is not
  * visible, so ct_intrinsic_syntax_arg names the remaining ones (`text_of`'s
- * argument, `type_of`'s `expr`, `try_eval`'s `expr`, ...).  Everything else is
+ * argument, `type_of`'s `expr`, `try_eval`'s `expr`,...). Everything else is
  * evaluated: `concat`'s parts are values, not syntax. */
 static int syntax_arg(CtCtx *, HirExpr *, int, Pos, const CtVal **);
 
@@ -501,7 +501,7 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
     if (cat == CT_REST_TOKEN && intrinsic)
         return tok_arg(cx, e, ct_arg_cat(e ? e->ast : NULL), call, out);
     /* A rest parameter's elements are values even when the intrinsic reads
-       syntax elsewhere (`concat(parts: ...expr)` concatenates str values). */
+       syntax elsewhere (`concat(parts:...expr)` concatenates str values). */
     if (intrinsic && fn && fn->name && !ct_rest_is(p)) {
         const char *nm = intern_str(cx->sema->in, fn->name, NULL);
 
@@ -519,17 +519,17 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
  * boundary applies (expand_call.c's token_arg_value, rules.md §B.1): an
  * argument that already has type token -- a quote, or a name bound to a token
  * value -- is passed as that value, and anything else is the argument's own
- * syntax.  A name bound to a compile-time value of *another* type is syntax
+ * syntax. A name bound to a compile-time value of *another* type is syntax
  * here, not a diagnosis: `comptime fn f(t: token)` called as `f(n)` with
  * `const n: i32` receives the identifier `n`, exactly what `f` receives when
- * the same call is expanded at build time.  The intrinsic boundary keeps the
- * stricter tok_arg() rule -- `meta.category(N)` with an i32 `N` is E308
+ * the same call is expanded at build time. The intrinsic boundary keeps the
+ * stricter tok_arg rule -- `meta.category(N)` with an i32 `N` is E308
  * (meta/err_cat_not_a_token.craft) -- because those parameters are declared
  * `token` precisely to demand a token value.
  *
- * CT-C1 rest: rest_elem() handed the HirExpr to tok_arg(), which evaluated a
+ * CT-C1 rest: rest_elem handed the HirExpr to tok_arg, which evaluated a
  * non-token binding and reported E308 where its fixed sibling (bind_args)
- * passed the identifier; make_arg() did the same for a fixed parameter in
+ * passed the identifier; make_arg did the same for a fixed parameter in
  * interpreted code, so both user-function paths now go through this. */
 static int syntax_arg(CtCtx *cx, HirExpr *e, int cat, Pos call, const CtVal **out) {
     const CtVal *v = NULL;

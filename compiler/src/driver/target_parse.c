@@ -1,4 +1,4 @@
-/* Target-description files: `key = value` lines with `#` comments.  Every
+/* Target-description files: `key = value` lines with `#` comments. Every
  * key is applied through tcfg_set, so a file and the command line cannot
  * drift apart. */
 
@@ -10,8 +10,8 @@
 #include "base/codes.h"
 
 /* The target text is itself a source file for the diagnostics: it has an
- * origin and line numbers, and diag_add addresses a SrcMap entry.  Diags
- * exposes no public accessor for that map (target.h is frozen for M6a), so
+ * origin and line numbers, and diag_add addresses a SrcMap entry. Diags
+ * exposes no public accessor for that map (target.h is frozen for lower), so
  * this one file registers the text through the map that diags_new was given. */
 #include "base/diag_int.h"
 
@@ -129,9 +129,9 @@ static const char *kind_name(KeyKind k) {
     }
 }
 
-/* Resolve a file key to the spelling tcfg_set expects.  Hyphens and
+/* Resolve a file key to the spelling tcfg_set expects. Hyphens and
  * underscores are interchangeable; layout keys are `size_<prim>` and
- * `align_<prim>`.  `buf` holds the canonical key and must outlive the call
+ * `align_<prim>`. `buf` holds the canonical key and must outlive the call
  * to tcfg_set. */
 static bool resolve_key(const char *key, size_t n, char *buf, size_t cap,
                         const char **set, KeyKind *kind) {

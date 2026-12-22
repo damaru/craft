@@ -1,11 +1,11 @@
 /*
- * Pattern bindings for the HIR -> SIR builder (M5a a29).
+ * Pattern bindings for the HIR -> SIR builder.
  *
- * Implements `bld_pat_bind` (sirbuild.h).  It lowers one typed HIR pattern
+ * Implements `bld_pat_bind` (sirbuild.h). It lowers one typed HIR pattern
  * against a scrutinee place under one binding mode:
  *
- *   BA_VALUE   by-value binding and whole-struct destructuring
- *              (spec/borrow-checker.md §10.2, Q124, ISS-706 / SI-066):
+ *   BA_VALUE by-value binding and whole-struct destructuring
+ *              (spec/borrow-checker.md §10.2, Q124):
  *              every binder becomes a fresh local initialised by a copy
  *              (Copy parts) or a part move flagged SOF_DESTRUCT (the only
  *              place a field/element part may move), every owner part the
@@ -14,22 +14,22 @@
  *              unregistered temp and that whole temp is dropped, because SIR
  *              drops are of whole places), and the source place is consumed
  *              with ST_CONSUME at the end of the destructure.
- *   BA_SHARED  shared borrow binding: each binder becomes a shared borrow
- *              (RV_REF SB_SHARED with a fresh Shared loan) of its part.  For
- *              `match &s ...` the binder type is already the `ref(_, F)` type
- *              M3 assigned to the binder; for a by-value pattern under a
+ *   BA_SHARED shared borrow binding: each binder becomes a shared borrow
+ *              (RV_REF SB_SHARED with a fresh Shared loan) of its part. For
+ *              `match &s...` the binder type is already the `ref(_, F)` type
+ *              typeck assigned to the binder; for a by-value pattern under a
  *              guard the part is read-only and, when Copy, bound by a plain
- *              copy.  A by-value `match` guard binds its by-value binders as
+ *              copy. A by-value `match` guard binds its by-value binders as
  *              shared borrows of the scrutinee parts (Q124) by calling this
  *              mode; the guard's control flow (switch to the next arm on
  *              false, moves only after success) belongs to build_match.c.
- *   BA_EXCL    exclusive borrow binding (`match ^s`): each binder becomes
+ *   BA_EXCL exclusive borrow binding (`match ^s`): each binder becomes
  *              RV_REF SB_MUT with a fresh Mut loan of its part.
  *
  * Scrutinee places: a pattern always peels one leading borrow from the
- * scrutinee type (M3 `pat_check`), so a cell whose current type is a borrow
+ * scrutinee type (typeck `pat_check`), so a cell whose current type is a borrow
  * (`ref`/`mut`/`dyn_ref`/`dyn_mut`) is dereferenced with PJ_DEREF before
- * projecting pattern fields.  This works whether build_match passes the
+ * projecting pattern fields. This works whether build_match passes the
  * borrow temp produced by evaluating `&s`/`^s` or the underlying place.
  *
  * Pattern forms: HP_BIND, HP_WILD, HP_TUPLE, HP_STRUCT (including omitted
@@ -37,12 +37,12 @@
  * the subpattern type against STK_VOID) and HP_OR (the first alternative is
  * walked; the typed HIR shares one HirDef between the alternatives).
  * Refutable leaves (HP_LIT/HP_RANGE/HP_CONST) bind nothing and, in value
- * mode, count as unbound parts for the drop pass.  HP_ERR/HP_OTHER/HP_REF
- * are no-ops (M3 types them as errors).
+ * mode, count as unbound parts for the drop pass. HP_ERR/HP_OTHER/HP_REF
+ * are no-ops (typeck types them as errors).
  *
  * Known interface gaps (reported with this task):
  *   - `TyView` has no borrow-type constructor, so a by-value binder in a
- *     guard cannot be given a fresh `ref(_, T)` type when M3 typed it by
+ *     guard cannot be given a fresh `ref(_, T)` type when typeck typed it by
  *     value; BA_SHARED falls back to a copy for Copy parts and to a
  *     LV_GUARD Shared loan otherwise.
  *   - `Bld` has no current-defer-copy or in-unsafe field; statement origins
@@ -61,7 +61,7 @@ typedef struct PatCtx {
     const TyView *tv;
 } PatCtx;
 
-/* ---- TyView helpers (SIR never reads M3 type layouts) ---- */
+/* ---- TyView helpers (SIR never reads typeck type layouts) ---- */
 
 static SirTy place_ty(const Bld *b, SirPlace p);
 
@@ -103,7 +103,7 @@ static bool is_excl_view(SirTyKind k) {
            k == STK_HELD || k == STK_CLOSURE_MUT;
 }
 
-/* Type of a place, walking its projections over the TyView.  PJ_FIELD
+/* Type of a place, walking its projections over the TyView. PJ_FIELD
  * covers struct fields, union fields and tuple elements; after a
  * PJ_DOWNCAST the next PJ_FIELD reads the variant payload (vfield). */
 static SirTy proj_ty(const TyView *tv, SirTy t, const SirProj *pr, uint32_t *variant) {
@@ -285,7 +285,7 @@ static uint32_t variant_index(const HirDef *en, const HirDef *v) {
     return SIR_NONE;
 }
 
-/* Maps every erased payload field to the index of its subpattern.  A void
+/* Maps every erased payload field to the index of its subpattern. A void
  * payload written in the total form has a STK_VOID subpattern type and is
  * skipped; a shorter pattern leaves the trailing fields unbound. */
 static uint32_t *variant_kid_map(PatCtx *c, const HirPat *pat, uint32_t nf) {

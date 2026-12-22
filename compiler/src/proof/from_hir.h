@@ -6,26 +6,26 @@
  * sema/types.h.
  *
  * Real HIR symbol mapping (compiler/src/sema/hir.h, sema/types.h):
- *   HirUnit       -> struct HirUnit (unit->defs, unit->fp_mode, unit->path)
- *   HirDef        -> struct HirDef (DK_FN, DK_CTFN, DK_METHOD, DK_LAW,
+ *   HirUnit -> struct HirUnit (unit->defs, unit->fp_mode, unit->path)
+ *   HirDef -> struct HirDef (DK_FN, DK_CTFN, DK_METHOD, DK_LAW,
  *                    DK_REQ, DK_SATISFY, DK_STRUCT, DK_ENUM, DK_UNION,
  *                    DK_CONST, DK_VAR, DK_LOCAL, DK_PARAM, DK_TPARAM)
- *   HirExpr       -> struct HirExpr (HX_INT, HX_FLOAT, HX_STR, HX_CHAR,
+ *   HirExpr -> struct HirExpr (HX_INT, HX_FLOAT, HX_STR, HX_CHAR,
  *                    HX_BOOL, HX_LOCAL, HX_DEF, HX_QUAL, HX_MEMBER, HX_UNARY,
  *                    HX_BINARY, HX_CAST, HX_INDEX, HX_SLICEOP, HX_CALL,
  *                    HX_ARRAY, HX_STRUCTLIT, HX_TUPLE, HX_BORROW, HX_DEREF,
  *                    HX_IF, HX_MATCH, HX_BLOCK, HX_SIZEOF, HX_ALIGNOF)
- *   HirStmt       -> struct HirStmt (HS_EXPR, HS_LET, HS_RETURN, HS_IF,
+ *   HirStmt -> struct HirStmt (HS_EXPR, HS_LET, HS_RETURN, HS_IF,
  *                    HS_WHILE, HS_FOR, HS_BREAK, HS_CONTINUE, HS_BLOCK,
  *                    HS_ASSIGN, HS_DEFER)
- *   HirPat        -> struct HirPat (HP_WILD, HP_BIND, HP_LIT, HP_VARIANT,
+ *   HirPat -> struct HirPat (HP_WILD, HP_BIND, HP_LIT, HP_VARIANT,
  *                    HP_TUPLE, HP_STRUCT, HP_OR)
- *   Type          -> struct Type (TY_PRIM, TY_STR, TY_PTR, TY_OWN, TY_GC,
+ *   Type -> struct Type (TY_PRIM, TY_STR, TY_PTR, TY_OWN, TY_GC,
  *                    TY_REF, TY_MUT, TY_SLICE, TY_SLICE_MUT, TY_ARRAY,
  *                    TY_TUPLE, TY_FN, TY_ADT, TY_PARAM, TY_VEC, TY_MASK)
- *   Enum disc     -> HirDef.as.en.underlying, HirDef.as.variant.disc/has_disc
- *   Law AST       -> HirDef.as.law.prop (const Node *), HirDef.as.law.mode
- *   FP pragma     -> HirUnit.fp_mode (FPM_STRICT, FPM_CONTRACT, FPM_REASSOC)
+ *   Enum disc -> HirDef.as.en.underlying, HirDef.as.variant.disc/has_disc
+ *   Law AST -> HirDef.as.law.prop (const Node *), HirDef.as.law.mode
+ *   FP pragma -> HirUnit.fp_mode (FPM_STRICT, FPM_CONTRACT, FPM_REASSOC)
  */
 
 #include "base.h"

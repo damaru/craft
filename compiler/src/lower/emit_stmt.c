@@ -7,14 +7,14 @@
 #include "lower/ctype.h"
 #include "syntax/ast.h"
 
-/* ISS-179: emit_expr.c's box typedef for an array type (emit.h is not edited;
+/* emit_expr.c's box typedef for an array type (emit.h is not edited;
    the helper is declared here and in emit_item.c). */
 const char *emit_array_box(EmitCx *cx, const Type *t);
 const char *emit_array_wrap_fn(EmitCx *cx, const Type *t);
 const char *emit_array_store_fn(EmitCx *cx, const Type *t);
 
-/* n04b: statements and blocks.  Output goes to CW_FUNCS; indentation is two
-   spaces per cx->indent level.  Control flow, match and loops are n12/n13 and
+/* n04b: statements and blocks. Output goes to CW_FUNCS; indentation is two
+   spaces per cx->indent level. Control flow, match and loops are /n13 and
    report through emit_unsupported. */
 
 static void ind(EmitCx *cx) {
@@ -64,7 +64,7 @@ static bool is_agg_lit(uint32_t k) {
 
 /* Value-position `if`/`match` (language.md §7.7, §8.4): C has no expression
    form for a block, so hoist into a temp declared here and filled by the
-   branch emitters, then let the caller use the temp's name.  Returns NULL for
+   branch emitters, then let the caller use the temp's name. Returns NULL for
    any other expression, so callers keep their existing path. */
 const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
     Cw *w = cx->w;
@@ -103,30 +103,30 @@ const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
     return keep;
 }
 
-/* ---- ISS-194: is a local const's C variable read at run time? ---- */
+/* ----: is a local const's C variable read at run time? ---- */
 
 /* A function-local `const` is also a compile-time name: a type may use it
-   (an array length, ISS-167), and the checker then folds it, so the C text
-   spells the number and nothing reads the local.  Before this scan the
+   (an array length), and the checker then folds it, so the C text
+   spells the number and nothing reads the local. Before this scan the
    emitter wrote the declaration anyway, and `-Werror=unused-variable` --
    which the translated-test runner passes to the C compiler -- rejected
    `const N: usize = 16; var b: [N]i32;`, a program `craft build` accepts.
    The question is the emitter's own: does the C it writes ever name the
-   variable?  Only a name expression (HX_LOCAL/HX_DEF) for the def is such a
+   variable? Only a name expression (HX_LOCAL/HX_DEF) for the def is such a
    read, and a type is not part of this tree, so an extent never counts.
 
    The answer is a whole-function one, because one const's initialiser can
    read another (`const M: usize = N * 2;`): drop M's declaration and its
-   initialiser goes with it, leaving l_N with no reader.  The dead set is
+   initialiser goes with it, leaving l_N with no reader. The dead set is
    therefore the least fixpoint of "not read by the body outside a const
    initialiser, and not read by the initialiser of a const that is still
-   emitted".  A const whose initialiser is not effect-free is always emitted
+   emitted". A const whose initialiser is not effect-free is always emitted
    (as a declaration, or as a discarded value), so its reads always count.
-   ISS-196 extends the discard to an aggregate-literal initialiser: it has no
+   extends the discard to an aggregate-literal initialiser: it has no
    expression form, but a C compound literal cast to void -- `(void)((T){
    ... });` -- evaluates its elements (so their effects survive) and keeps
-   nothing alive.  The set is recomputed per const statement -- a few linear
-   walks of one function body, and a function has few local consts.  A
+   nothing alive. The set is recomputed per const statement -- a few linear
+   walks of one function body, and a function has few local consts. A
    function with more than SC_MAX_LOCAL_CONSTS of them keeps every
    declaration, which is the old behaviour. */
 
@@ -138,7 +138,7 @@ typedef struct ConstDecl {
 } ConstDecl;
 
 /* True when evaluating E can do nothing but read values, so dropping a dead
-   declaration's initialiser loses nothing.  Reading a variable is pure
+   declaration's initialiser loses nothing. Reading a variable is pure
    whatever its value; a call, a borrow, an index (its bounds check traps), a
    slice, a cast (a float-to-int conversion traps) and a division, remainder
    or shift (their helpers trap) are not, and a construct this list does not
@@ -177,9 +177,9 @@ static bool no_effect(const HirExpr *e) {
     }
 }
 
-/* Does E read D's C variable?  `base` ignores the initialisers of `const`
+/* Does E read D's C variable? `base` ignores the initialisers of `const`
    declarations, whose reads belong to the fixpoint in const_is_dead rather
-   than to the body.  The walk covers every sub-expression slot the HIR has
+   than to the body. The walk covers every sub-expression slot the HIR has
    -- a/b/c, list, block and the match arms, the same traversal
    sema/capture.c uses -- and a statement kind it does not know counts as a
    read, so an unfamiliar shape keeps the declaration instead of losing it. */
@@ -300,7 +300,7 @@ static bool block_reads(const HirBlock *b, const HirDef *d, bool base) {
 }
 
 /* Collects the `const` declarations of one function body, nested blocks
-   included.  A decl that does not fit (SC_MAX_LOCAL_CONSTS) is left out, and
+   included. A decl that does not fit (SC_MAX_LOCAL_CONSTS) is left out, and
    a def the set does not name keeps its declaration, which is safe. */
 static void gather_consts_stmt(const HirStmt *st, ConstDecl *v, uint32_t *n);
 
@@ -350,7 +350,7 @@ static void gather_consts_stmt(const HirStmt *st, ConstDecl *v, uint32_t *n) {
 }
 
 /* True when the *declaration* of the local const D (in CX->fn's body) can be
-   dropped: no emitted C ever reads it.  `live` tracks that declaration;
+   dropped: no emitted C ever reads it. `live` tracks that declaration;
    `emitted` tracks the initialiser, which is written either as part of a
    live declaration or as a discarded value, so a const with an effectful
    initialiser is dead as a declaration and still counts as a reader. */
@@ -409,11 +409,11 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         hoisted_init = emit_hoist_value(cx, init);
     nm = emit_name(cx, d);
     ty = lv_def_type(d);
-    /* ISS-179: an array local stays a raw C array, but C cannot initialise an
-       array from an array expression (`int32_t b[4] = a;` and `= f();` are
-       both rejected).  Any array initialiser that is not a literal brace list
+    /* an array local stays a raw C array, but C cannot initialise an
+       array from an array expression (`int32_t b[4] = a;` and `= f;` are
+       both rejected). Any array initialiser that is not a literal brace list
        is therefore written as a declaration followed by a byte copy from the
-       source array, the same helper the returned-box path uses.  A
+       source array, the same helper the returned-box path uses. A
        non-mutable binding loses its C `const` in that one shape because the
        copy writes into the object after its declaration; the language still
        rejects writes to it. */
@@ -424,14 +424,14 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
         if (arr_box == NULL)
             return stmt_unsupported(cx, s);
     }
-    /* ISS-194/ISS-196: a function-local `const` that no emitted C reads is a
-       compile-time name only (typically an array length, ISS-167), so its C
+    /* a function-local `const` that no emitted C reads is a
+       compile-time name only (typically an array length), so its C
        variable is dead, and gcc's and clang's -Wunused-variable -- which the
        translated-test runner turns into an error -- rejected a program
-       `craft build` had already accepted.  Omit the declaration when nothing
+       `craft build` had already accepted. Omit the declaration when nothing
        is lost; otherwise keep the initialiser's effects as a discarded-value
-       statement.  An aggregate literal has no expression form, so it is
-       discarded as a compound literal: `(void)((T){ ... });`, whose element
+       statement. An aggregate literal has no expression form, so it is
+       discarded as a compound literal: `(void)((T){... });`, whose element
        expressions are still evaluated. */
     if (!(lv_def_flags(d) & DF_MUTABLE) && lv_stmt_init(s) != NULL &&
         const_is_dead(cx, d)) {
@@ -469,7 +469,7 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
     }
     if (lv_ty_kind(ty) == TY_TUPLE) {
         /* A tuple local and its literal must share one C type; two anonymous
-           `struct { ... }` spellings would not be compatible, so both use
+           `struct {... }` spellings would not be compatible, so both use
            ctype.c's named tuple typedef (see emit_index_expr.c). */
         tn = ctype_tuple_typedef(w, ty);
     } else {
@@ -531,7 +531,7 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
     return true;
 }
 
-/* The IntKind of a primitive type.  emit_expr.c and emit_index_expr.c carry
+/* The IntKind of a primitive type. emit_expr.c and emit_index_expr.c carry
    the same small table; ctype.h has no entry point for it and this batch does
    not edit headers, so the copy stays local with the others. */
 static IntKind ik_of(const Type *t) {
@@ -567,28 +567,28 @@ static IntKind ik_of(const Type *t) {
 
 /* LE-C3: the checked form of a compound assignment.
 
-   `x op= y` cannot keep the C compound operator.  language.md §4.1 makes
+   `x op= y` cannot keep the C compound operator. language.md §4.1 makes
    integer arithmetic wrap modulo 2^n (§8.5: `MIN / -1` and an out-of-range
    shift count trap instead), and the binary spelling `x = x op y` lowers to a
    chelp_* operation that produces that result through unsigned C99
-   arithmetic.  A raw `x += y` hands the C compiler a signed overflow
+   arithmetic. A raw `x += y` hands the C compiler a signed overflow
    (undefined, so it may be assumed away) and a raw `/=` or `<<=` a raw
    signed division or shift -- for the commonest arithmetic form in the
-   language, while `a = a + b` was already checked.  The compound operator is
+   language, while `a = a + b` was already checked. The compound operator is
    rewritten here to the same checked operation.
 
    The one thing compound assignment does differently is evaluate its place
    once (Q81, §7.1: "the place p and its keys are evaluated once, then e,
-   then the read-modify-write").  A naive rewrite to `x = x op y` would
-   evaluate a place such as `a[f()]` twice, so the place is passed by
+   then the read-modify-write"). A naive rewrite to `x = x op y` would
+   evaluate a place such as `a[f]` twice, so the place is passed by
    address -- `&(<place>)` is evaluated exactly once -- and a generated
    helper does the read-modify-write:
 
-       static inline void sc_H6addasg...(<T> *p, <R> b, const char *file, ...)
+       static inline void sc_H6addasg...(<T> *p, <R> b, const char *file,...)
        { *p = ((<T>)((<W>)(*p) + (<W>)(b))); }
 
    A call is an expression, so the shape also fits a C-style for step, where
-   no declaration can be emitted (see emit_step's contract).  The helper's
+   no declaration can be emitted (see emit_step's contract). The helper's
    body comes from chelp_wrap/chelp_div/chelp_shift, so the compound and
    binary spellings emit the same arithmetic.
 
@@ -708,7 +708,7 @@ static const char *assign_helper(EmitCx *cx, unsigned op, const Type *ty,
 }
 
 /* The step clause of a C-style for: its statement text without indentation or
-   the terminating semicolon, so the caller can place it in `for (...; ...)`.
+   the terminating semicolon, so the caller can place it in `for (...;...)`.
    A step that needs a hoisted temporary cannot be expressed there and fails,
    which keeps the caller on the E600-slice path rather than miscompiling. */
 bool emit_step(EmitCx *cx, const HirStmt *s) {
@@ -722,7 +722,7 @@ bool emit_step(EmitCx *cx, const HirStmt *s) {
         const HirExpr *e = lv_stmt_cond(s);
 
         /* A macro that returns `stmt` expands to a block in statement
-           position (`print(x);` -> `{ const v = ...; ... }`). Emitting it as
+           position (`print(x);` -> `{ const v =...;... }`). Emitting it as
            an expression gave `unsupported construct (node kind 30)` because
            HX_BLOCK only had expression emitters inside `if`/`match`; here the
            block's statements are the statement, so emit them directly. */
@@ -748,9 +748,9 @@ bool emit_step(EmitCx *cx, const HirStmt *s) {
         op = assign_op(lv_stmt_op(s));
         if (!op)
             return false;
-        /* ISS-179: a whole-array assignment copies the array (language.md
+        /* a whole-array assignment copies the array (language.md
            §4.3), and C cannot assign a raw C array (`l_b = l_a;` is
-           rejected).  The box's store helper copies the bytes instead; the
+           rejected). The box's store helper copies the bytes instead; the
            left operand is an array place (a local, a parameter's `d` member,
            a field or an element) which decays to the destination pointer. */
         if (lv_stmt_op(s) == AS_SET &&
@@ -784,9 +784,9 @@ static bool emit_assign(EmitCx *cx, const HirStmt *s) {
     if (!op)
         return stmt_unsupported(cx, s);
     {
-        /* `z = if c { a } else { b };`  The right-hand side is a value form
+        /* `z = if c { a } else { b };` The right-hand side is a value form
            with no C expression spelling, so it is hoisted into a temp before
-           the assignment.  Only for a side-effect-free place on the left
+           the assignment. Only for a side-effect-free place on the left
            (Q81 requires the place subexpressions to be evaluated first, and a
            local name is not evaluated at all). */
         uint32_t k = lv_expr_kind(lv_stmt_cond(s));
@@ -822,7 +822,7 @@ static bool emit_return(EmitCx *cx, const HirStmt *s) {
     bool arr = vt != NULL && lv_ty_kind(vt) == TY_ARRAY;
     const char *bx = NULL;
 
-    /* ISS-179: the function's C result type for an array is the box struct,
+    /* the function's C result type for an array is the box struct,
        so every return path hands back the box: `return <box>_wrap(<array>);`.
        C cannot return an array, and the box's wrap helper copies the array
        into the struct the C caller receives by value. */
@@ -862,7 +862,7 @@ static bool emit_return(EmitCx *cx, const HirStmt *s) {
 
 /* Hoists any effectful range bound in this statement's expressions before
    the statement itself is written, so each bound runs once and in source
-   order.  emit_hoist_bounds resets its table per call. */
+   order. emit_hoist_bounds resets its table per call. */
 static bool hoist_stmt_bounds(EmitCx *cx, const HirStmt *s) {
     if (!emit_hoist_bounds(cx, lv_stmt_init(s)))
         return false;
@@ -896,9 +896,9 @@ bool emit_stmt(EmitCx *cx, const HirStmt *s) {
             return emit_block(cx, lv_expr_block(e));
         ind(cx);
         {
-            /* ISS-179: a discarded array-returning call lowers to
-               `(f()).d;`, a member lvalue with temporary lifetime, and both C
-               compilers warn -Wunused-value for it.  An explicit cast to void
+            /* a discarded array-returning call lowers to
+               `(f).d;`, a member lvalue with temporary lifetime, and both C
+               compilers warn -Wunused-value for it. An explicit cast to void
                keeps a legal discarded call clean under -Werror. */
             bool discarded = e != NULL &&
                              lv_ty_kind(lv_expr_type(e)) == TY_ARRAY;
@@ -960,12 +960,12 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
             ok = emit_match(cx, tail, NULL) && ok;
         } else if (k == HX_BLOCK) {
             /* A block used as a block tail is a nested statement block: the
-               expansion of a `-> stmt` macro ends this way (`{ ...; unsafe {
+               expansion of a `-> stmt` macro ends this way (`{...; unsafe {
                print_i32(v); } }`), and it has no C expression spelling. */
             ok = emit_block(cx, lv_expr_block(tail)) && ok;
         } else {
-            /* ISS-191: a value tail *is* the function's result (§8.2: a
-               diverging call ends a value path, so `fn f() -> i32 {
+            /* a value tail *is* the function's result (§8.2: a
+               diverging call ends a value path, so `fn f -> i32 {
                trap("x") }` is legal), and the C statement has to carry it.
                Written as a bare expression statement the value was discarded
                (-Wunused-value) and the function fell off its non-void end.
@@ -982,7 +982,7 @@ bool emit_block(EmitCx *cx, const HirBlock *b) {
                 bool arr = tt != NULL && lv_ty_kind(tt) == TY_ARRAY;
                 const char *bx = NULL;
 
-                /* ISS-179: a value tail that is the function's array result
+                /* a value tail that is the function's array result
                    is wrapped into the box struct here, exactly as an explicit
                    `return e;` is. */
                 if (arr) {

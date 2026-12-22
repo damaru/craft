@@ -4,7 +4,7 @@
 #include "sema/infer.h"
 
 /* The single definition of Infer, shared by infer.c (the engine) and
-   unify.c (the unifier).  `tc` and `d` are read directly by both; everything
+   unify.c (the unifier). `tc` and `d` are read directly by both; everything
    the engine owns lives in `st`. */
 typedef struct InferHandler {
     ObHandler fn;

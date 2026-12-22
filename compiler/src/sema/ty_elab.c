@@ -9,7 +9,7 @@
 #include "ct/ct.h"
 #include "syntax/ast.h"
 
-/* M3b B05: HirTy -> Type.  Every elaborated node is cached in HirTy.ty because
+/* HirTy -> Type. Every elaborated node is cached in HirTy.ty because
    adt_host reads field and payload types back from the declaration nodes. */
 
 typedef struct ArgPack {
@@ -21,7 +21,7 @@ typedef struct ArgPack {
 static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx);
 bool ty_elab_in_progress(const HirTy *ht);     /* defined with the cycle guard below */
 /* ct/interp_expr.c: true when a named function-local `const` was registered
-   and its initialiser already failed to fold (ISS-213).  Declared here rather
+   and its initialiser already failed to fold. Declared here rather
    than in a header because the local-const registry lives in the interpreter
    and no other caller needs it. */
 bool ct_local_const_failed(const HirDef *d);
@@ -62,8 +62,8 @@ static bool idx_in(const HirDefs *ps, const HirDef *p, DefKind want, uint32_t *o
 }
 
 /* Parameters written in a function's own parameter list
-   (`fn f(T: type, W: type, ...)` / `const n: usize` / `a: lifetime`) live in
-   `as.fn.params` rather than in `as.fn.gen.params`.  Their indices continue
+   (`fn f(T: type, W: type,...)` / `const n: usize` / `a: lifetime`) live in
+   `as.fn.params` rather than in `as.fn.gen.params`. Their indices continue
    after the function's head parameters in `as.fn.gen.params`, counting only
    parameters of the same kind, matching collect_gen's one generic index
    space (and check/elide.c's lifetime ordering). */
@@ -107,8 +107,8 @@ static bool idx_in_fn_params(const HirDef *d, const HirDef *p, DefKind want,
     return false;
 }
 
-/* Index of a function/method generic parameter in the M4 `Generics` layout:
-   the head parameters M2 keeps in `as.fn.gen.params` first, then the
+/* Index of a function/method generic parameter in the generics `Generics` layout:
+   the head parameters sema keeps in `as.fn.gen.params` first, then the
    function's own `T: type` / `const` / lifetime parameters from
    `as.fn.params`, counting only parameters of the same kind (type and const
    arguments occupy separate arrays in an instantiation). */
@@ -157,7 +157,7 @@ static bool idx_in_fn_generics(const HirDef *d, const HirDef *p,
     return false;
 }
 
-/* A parameter definition carries no back-pointer to its owner in M2's HIR, so
+/* A parameter definition carries no back-pointer to its owner in the resolver's HIR, so
    the owner is found by searching the current unit's generic lists. */
 uint32_t ty_param_index(Tc *tc, const HirDef *p, DefKind want) {
     const HirDef *owners[2];
@@ -278,7 +278,7 @@ static const ConstTerm *cterm_of(Tc *tc, const HirExpr *e) {
     return t;
 }
 
-/* Q205: evaluate a const-argument expression from value syntax.  The
+/* Q205: evaluate a const-argument expression from value syntax. The
    expression is typed first (expected const type when the callee has one) so
    every reachable node carries a type and typed arithmetic over const
    parameters is accepted; then cterm_of folds values, parameters and
@@ -346,7 +346,7 @@ static const Type *prim_ty(Tc *tc, const char *n) {
 
 /* A lifetime argument written as a name (`a` of `S(a, T)`, `ref(a, T)`,
    `str(a)`) arrives as an HT_NAME whose def is the DK_LPARAM, and `static`
-   as an HT_LIFE with no def.  Both are lifetimes: ty_ctor's is_lifetime /
+   as an HT_LIFE with no def. Both are lifetimes: ty_ctor's is_lifetime /
    life_region accept the same two shapes for the borrow constructors, so the
    named-application path (`fill_args`) must accept them too (Q205: a struct
    field `Held(a, T)`). */
@@ -443,11 +443,11 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
     }
     /* A struct or union used anywhere must leave its field types elaborated,
        for the same reason the enum payloads below are: the ADT host reads
-       them back from the declaration's `HirTy.ty`.  A type that reaches the
+       them back from the declaration's `HirTy.ty`. A type that reaches the
        checker only as an annotation - an imported `struct R` written as a
        parameter type, with no literal in this unit - never goes through
        `tc_item_struct`, the one place that elaborates fields, so `x.n` saw a
-       NULL field type and `check_field` returned nothing (ISS-146).
+       NULL field type and `check_field` returned nothing.
        `tc_item_struct` stores `it->ty` before elaborating, so a
        self-referential field (`next: ptr Node`) terminates and re-entering
        here is free. */
@@ -473,7 +473,7 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
     }
 
     /* A use of an enum type must leave its variant payloads elaborated: the
-       ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it.  A
+       ADT host reads `HirTy.ty`, and `or`/`?` build their arms from it. A
        parameter annotated `Option(i32)` reaches this path without going
        through `tc_item_enum`, which is the only other place that elaborates
        them, so `o or 0` on such a parameter used to see a void payload.
@@ -481,7 +481,7 @@ static const Type *adt_ty(Tc *tc, HirTy *ht, const HirDef *d, TypeofCx cx) {
        ST-H3: an enum that names itself in a payload re-enters here, and
        without the guard below the payload pass repeated until the stack ran
        out - for the legal `enum Expr { Lit(i32), Add(own(Expr)) }` as much as
-       for the illegal `enum E { Nil, C(E) }`.  A payload behind an indirection
+       for the illegal `enum E { Nil, C(E) }`. A payload behind an indirection
        is legal and must elaborate, so the recursion is cut here: the enum
        being elaborated skips its own payload pass, the payload that named it
        is already on its way to a type, and the by-value case is then judged on
@@ -561,17 +561,17 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
 }
 
 /* ST-H3 / SH-H3: a type expression that reaches itself again while it is being
-   elaborated has no finite expansion.  Two shapes get here:
-     type A = B; type B = A;        (the alias pair)
-     enum E { Nil, C(E) }           (an enum payload naming the enum)
+   elaborated has no finite expansion. Two shapes get here:
+     type A = B; type B = A; (the alias pair)
+     enum E { Nil, C(E) } (an enum payload naming the enum)
    The declaration paths of a struct do not, because tc_item_struct stores the
    declaration's type before elaborating a field, so a field naming its own
-   struct is a *value* cycle and is reported by sema/ty_cycle.c instead.  Both
+   struct is a *value* cycle and is reported by sema/ty_cycle.c instead. Both
    loops used to run the elaborator until the stack was exhausted.
 
    The guard is the path of HirTy nodes currently being elaborated: the same
    node again means the expansion made no progress, which is exactly a cyclic
-   type definition.  It is a path, not a visited set, so a diamond - two fields
+   type definition. It is a path, not a visited set, so a diamond - two fields
    naming the same type - is fine, and it is popped on every return, so it
    cannot leak into a later declaration.
 
@@ -616,7 +616,7 @@ static void elab_pop_to(uint32_t depth0) {
     }
 }
 
-/* Whether `ht` is on the elaboration path right now.  The enum payload pass
+/* Whether `ht` is on the elaboration path right now. The enum payload pass
    (here and in item_ty.c) asks this before it starts on a payload: an enum
    that names itself in a payload reaches its own payload pass again, and
    re-entering a node that is already being elaborated is what the guard below
@@ -699,9 +699,9 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
                         real diagnostic is on the initialiser, not here */
                      (ht->len->def && ht->len->def->kind == DK_CONST &&
                       ht->len->def->state == DS_ERROR) ||
-                     /* ISS-213: likewise a function-local const whose fold
+                     /* likewise a function-local const whose fold
                         already failed; its culprit's diagnostic was reported
-                        the first time.  The type is error-typed so the binding
+                        the first time. The type is error-typed so the binding
                         and its initialiser stay quiet, not `usize`. */
                      lcf)) {
                     /* The length already failed to type: do not add a second,

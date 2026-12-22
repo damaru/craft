@@ -1,12 +1,12 @@
 #ifndef SC_CHECK_ACCESS_H
 #define SC_CHECK_ACCESS_H
 
-/* Place accesses of one SIR statement or terminator (M5e e14;
+/* Place accesses of one SIR statement or terminator (borrowck e14;
  * spec/borrow-checker.md §10.4, §10.12 phase 4; compiler/docs/sir.md
  * "Region inference" item 8).
  *
  * `access_stmt` and `access_term` append the ordered place accesses of one
- * point to an `AccessList`.  The order is the evaluation order of
+ * point to an `AccessList`. The order is the evaluation order of
  * spec/language.md §7.5: the subexpressions of a destination place (index
  * keys), then the rvalue operands left to right, then the store; for a call
  * the callee value, the arguments left to right, the activation of the

@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-/* Trap kinds named by the code the chelp_* emitters generate.  The numbers are
+/* Trap kinds named by the code the chelp_* emitters generate. The numbers are
    part of the emitted C, so the enumerators and their order are fixed. */
 typedef enum {
     SC_TRAP_DIV_ZERO = 1,
@@ -69,7 +69,7 @@ static inline sc_val sc_val_s(int64_t v)
 #define SC_UNREACHABLE() ((void)0)
 #endif
 
-/* The three trap hooks the emitted helpers call.  Each reports and aborts. */
+/* The three trap hooks the emitted helpers call. Each reports and aborts. */
 SC_COLD_NORETURN void sc_trap(const char *file, unsigned line, unsigned col, int kind);
 SC_COLD_NORETURN void sc_trap_op(const char *file, unsigned line, unsigned col, int kind,
                             const char *what, int nvals, sc_val a, sc_val b);

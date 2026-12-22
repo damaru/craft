@@ -8,13 +8,13 @@
 
 /* Types owned by other milestones, named here only through pointers. */
 typedef struct TyView TyView;                     /* tyview.h */
-typedef const struct Type *SirTy;                 /* sema/types.h, M3 */
-typedef const struct CtVal *SirConst;             /* ct/value.h, M2 */
+typedef const struct Type *SirTy;                 /* sema/types.h, typeck */
+typedef const struct CtVal *SirConst;             /* ct/value.h, sema */
 
-typedef uint32_t SirLocal, SirBlock, SirPt, SirLoan, HirId;   /* HirId = M1 NodeId of the HIR node's `ast` (M2 has no dense HIR id); synthetic M3 nodes use the NodeId of their nearest source ancestor */
+typedef uint32_t SirLocal, SirBlock, SirPt, SirLoan, HirId;   /* HirId = parser NodeId of the HIR node's `ast` (sema has no dense HIR id); synthetic typeck nodes use the NodeId of their nearest source ancestor */
 #define SIR_NONE 0xFFFFFFFFu
 
-typedef struct { Pos pos; HirId hir; const struct HirExpr *hexpr; uint32_t defer; uint8_t edge; } SirOrigin;  /* hexpr: the node itself (synthetic M3 nodes share a NodeId); defer: copy id or SIR_NONE */
+typedef struct { Pos pos; HirId hir; const struct HirExpr *hexpr; uint32_t defer; uint8_t edge; } SirOrigin;  /* hexpr: the node itself (synthetic typeck nodes share a NodeId); defer: copy id or SIR_NONE */
 
 typedef enum { PJ_FIELD, PJ_INDEX, PJ_DEREF, PJ_DOWNCAST } ProjKind;
 enum { PJF_UNCHECKED = 1 };                       /* PJ_INDEX proven in bounds by the bounds pass */
@@ -71,7 +71,7 @@ typedef struct { uint32_t nstmt; SirStmt *stmt; SirTerm term; SirPt first; uint8
 typedef struct { SirTy ty; Sym name; uint16_t flags; Pos pos; HirId bind; uint8_t scope_kind; } SirLocalDecl;
 typedef struct { uint8_t kind, flavor, two_phase; SirPlace place; SirPt reserve, activate; SirOrigin org; } SirLoanInfo;  /* reserve/activate set by loanflow_compute after the final sir_number */
 typedef struct { const struct HirDef *decl; Sym name; SirTy ty; uint8_t is_var; Pos pos; } SirGlobal;   /* PB_GLOBAL id indexes SirBody.globals */
-/* Structured region provenance recorded by the HIR -> SIR builder.  The
+/* Structured region provenance recorded by the HIR -> SIR builder. The
    emitter uses it to recover structured C (if/else, while/for) directly
    instead of reconstructing joins from the CFG; blocks not covered stay on
    the flat goto/switch emitter. */

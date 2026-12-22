@@ -1,16 +1,16 @@
 #ifndef SC_CHECK_OWN_INT_H
 #define SC_CHECK_OWN_INT_H
 
-/* M5 ownership dataflow internals (spec/borrow-checker.md §10.1-§10.3,
+/* borrowck ownership dataflow internals (spec/borrow-checker.md §10.1-§10.3,
  * §10.7; compiler/docs/sir.md "Ownership dataflow").
  *
- * Private to the ownership tasks b10-b18.  `moves_run` (moves.c) drives a
+ * Private to the ownership tasks b10-b18. `moves_run` (moves.c) drives a
  * forward fixed point over the reachable blocks in reverse postorder:
  * every block entry has one `OwnState` per local (`OwnInfo.entry`) and, for
  * a `Moved`/`Freed` entry state, the point that moved or released it
- * (`OwnInfo.move_site`).  `moves_xfer.c` transfers statements and
+ * (`OwnInfo.move_site`). `moves_xfer.c` transfers statements and
  * terminators, `moves_place.c` decides whole versus partial moves (Q36,
- * Q37, Q42, SI-066 destructuring), and `moves_join.c` combines states at
+ * Q37, Q42 destructuring), and `moves_join.c` combines states at
  * joins and records provenance.
  *
  * `OwnCx` carries the pass context and the scratch tables of one pass:
@@ -18,9 +18,9 @@
  * `own_xfer_block` (elaboration uses them to find the Q82 inserted-drop
  * edges with `own_edge_inserts_drop`), `reach` is the reachable block mask,
  * and `dedupe` suppresses repeated E002 diagnostics for one `(local, move
- * site)` pair.  During the fixed-point iterations `report` is false: the
+ * site)` pair. During the fixed-point iterations `report` is false: the
  * transfer functions still update states, but emit no diagnostics and count
- * no errors.  The final replay runs with `report` true and produces the
+ * no errors. The final replay runs with `report` true and produces the
  * diagnostics in block/statement order. */
 
 #include <stddef.h>
@@ -57,8 +57,8 @@ typedef struct OwnCx {
     size_t ndiag_keys, capdiag_keys;
 } OwnCx;
 
-/* Context lifetime.  Allocates out/out_site/reach for B; returns false when
- * B or OWN is NULL or the tables cannot be sized.  own_ctx_free releases the
+/* Context lifetime. Allocates out/out_site/reach for B; returns false when
+ * B or OWN is NULL or the tables cannot be sized. own_ctx_free releases the
  * heap tables (never OWN itself). */
 bool own_ctx_init(OwnCx *oc, CheckCx *cx, const SirBody *b, OwnInfo *own);
 void own_ctx_free(OwnCx *oc);
@@ -67,7 +67,7 @@ void own_ctx_free(OwnCx *oc);
 
 /* True when LOCAL is ownership-tracked: an owner (`LF_OWNER`), an exclusive
  * view (`LF_EXCL_VIEW`), or any other non-Copy, non-void local (a move-only
- * value such as a `pragma(no_copy)` struct or closure).  Copy locals are
+ * value such as a `pragma(no_copy)` struct or closure). Copy locals are
  * never tracked (their state stays OS_NONE). */
 bool own_is_tracked(const SirBody *b, SirLocal local);
 bool own_type_is_own(const SirBody *b, SirTy ty);       /* own(T) / own closure */
@@ -82,7 +82,7 @@ SirLocal own_place_root_local(const SirBody *b, const SirPlace *p);
 const char *own_state_name(OwnState st);                /* "none"/"owned"/"freed"/"moved" */
 
 /* Initial state of a block entry from function entry: tracked arguments
- * start Owned, every other tracked local starts None.  SITE is set to
+ * start Owned, every other tracked local starts None. SITE is set to
  * SIR_NONE throughout. */
 void own_state_init(const OwnCx *oc, OwnState *state, SirPt *site);
 
@@ -119,7 +119,7 @@ typedef enum OwnMoveResult {
     OWN_MOVE_REJECT          /* diagnosed E002; no state change */
 } OwnMoveResult;
 
-/* Checks a move operand of PLACE.  OP_FLAGS is the operand's SOF_* mask.
+/* Checks a move operand of PLACE. OP_FLAGS is the operand's SOF_* mask.
  * A whole-local move returns OWN_MOVE_WHOLE; a legal SOF_DESTRUCT part move
  * returns OWN_MOVE_OK; field/index/deref/borrow moves without SOF_DESTRUCT,
  * part moves through an index/deref/borrow, and moves into a type that
@@ -128,16 +128,16 @@ OwnMoveResult own_place_move_check(OwnCx *oc, const SirPlace *p, uint8_t op_flag
                                    const SirOrigin *org);
 
 /* Checks the source place of ST_CONSUME: a whole local whose type does not
- * satisfy Drop (SI-066).  Returns false after reporting E002. */
+ * satisfy Drop. Returns false after reporting E002. */
 bool own_place_consume_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org);
 
 /* Checks a free place: E012 for a non-own type, E002 for a field/index/deref
- * place.  Returns true only for a whole own local/global place. */
+ * place. Returns true only for a whole own local/global place. */
 bool own_place_free_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org);
 
 /* ---- transfer (moves_xfer.c) ---- */
 
-/* Apply one statement / terminator to STATE/SITE.  Diagnostics are emitted
+/* Apply one statement / terminator to STATE/SITE. Diagnostics are emitted
  * only when OC->report is true; state transitions happen either way. */
 void own_xfer_stmt(OwnCx *oc, const SirStmt *s, SirPt pt,
                    OwnState *state, SirPt *site);
@@ -152,7 +152,7 @@ void own_xfer_block(OwnCx *oc, SirBlock blk, const OwnState *in,
 /* ---- joins and provenance (moves_join.c) ---- */
 
 /* Joins one incoming state/site into DST_STATE/DST_SITE; returns true when
- * the state changed.  Provenance of a Moved/Freed result is the site of the
+ * the state changed. Provenance of a Moved/Freed result is the site of the
  * first non-Owned predecessor that contributed to the join. */
 bool own_join_merge(OwnState *dst_state, SirPt *dst_site,
                     OwnState in_state, SirPt in_site);
@@ -169,7 +169,7 @@ bool own_loop_provenance(const OwnCx *oc, SirLocal local, SirPt site,
 /* ---- drop elaboration (elab.c, elab_apply.c) ---- */
 
 /* One static drop inserted on the edge PRED -> SUCC into a Moved join
- * (Q82).  PRED == SIR_NONE is the implicit function-entry edge into the
+ * (Q82). PRED == SIR_NONE is the implicit function-entry edge into the
  * entry block. */
 typedef struct ElabDropReq {
     SirBlock pred;

@@ -1,7 +1,7 @@
 #ifndef SC_OS_POSIX_NET_INTERNAL_H
 #define SC_OS_POSIX_NET_INTERNAL_H
 
-/* Internal helpers shared by the POSIX socket sources.  Only static inline
+/* Internal helpers shared by the POSIX socket sources. Only static inline
    helpers live here, so each public function still has its own object file
    and no extra symbol is exported. */
 
@@ -266,7 +266,7 @@ static inline void net_deadline_init(struct net_deadline *d,
 }
 
 /* Wait for readiness on fd with cancellation, optional deadline and the task
-   budget.  A timeout of zero polls once and never blocks.  Returns SC_OK,
+   budget. A timeout of zero polls once and never blocks. Returns SC_OK,
    -SC_E_TIMEDOUT, -SC_E_CANCELLED or another mapped error. */
 static inline int net_wait_ready(struct sc_wake *w, int fd, short events,
                                  struct net_deadline *d, int cancellable,

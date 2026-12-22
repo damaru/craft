@@ -46,7 +46,7 @@ X(NK_TYPE_HEAD,  "type-head",   "generics","","","","", "params","", AUX_NONE) /
 X(NK_PARAM,      "param",       "type","","","","", "","",          AUX_NONE) /* name; NF_VAR, NF_REST (type = category) */ \
 X(NK_CONTRACT,   "contract",    "expr","","","","", "","",          AUX_CONTRACT) /* expr: expr | closure | discharge */ \
 X(NK_DISCHARGE,  "discharge",   "arg","","","","", "","",           AUX_DISCHARGE) /* name = ident of proof(x)/check(x); arg: string | domain */ \
-X(NK_DOMAIN,     "domain",      "lo","hi","","","", "","",          AUX_DOMAIN) /* test domain; NF_INCL for ..= */ \
+X(NK_DOMAIN,     "domain",      "lo","hi","","","", "","",          AUX_DOMAIN) /* test domain; NF_INCL for..= */ \
 X(NK_EXTERN,     "extern",      "","","","","", "members","",       AUX_NONE) /* name = "C" */ \
 X(NK_FOREIGN_TYPE,"foreign-type","","","","","", "","",             AUX_NONE) /* name */ \
 X(NK_REQUIREMENT,"requirement", "generics","where","","","", "members","", AUX_NONE) /* name; members: NK_FN (NF_REQ_OP), NK_LAW */ \
@@ -54,9 +54,9 @@ X(NK_LAW,        "law",         "prop","discharge","","","", "params","", AUX_NO
 X(NK_SATISFY,    "satisfy",     "generics","where","req","","", "args","members", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
 X(NK_SAT_LAW,    "sat-law",     "prop","discharge","","","", "params","", AUX_NONE) /* name */ \
 X(NK_SAT_CONTRACT,"sat-contract","discharge","","","","", "","",    AUX_CONTRACT) /* requires | ensures */ \
-X(NK_TEST,       "test",        "name","body","","","", "","",      AUX_NONE) /* name: any expression (normally NK_STRING); M2 reports E212/E213 */ \
+X(NK_TEST,       "test",        "name","body","","","", "","",      AUX_NONE) /* name: any expression (normally NK_STRING); sema reports E212/E213 */ \
 X(NK_WHEN,       "when",        "cond","then","else","","", "","",  AUX_CAT) /* then/else: NK_TOKTREE; else may be NK_WHEN */ \
-X(NK_ITEM_CALL,  "item-call",   "call","","","","", "","",          AUX_NONE) /* `postfix_level ;` at item level */ \
+X(NK_ITEM_CALL,  "item-call",   "call","","","","", "","",          AUX_NONE) /* `postfix_level;` at item level */ \
 X(NK_TOKTREE,    "toktree",     "","","","","", "","",              AUX_NONE) /* Node.toks */ \
 /* types */ \
 X(NK_PATH,       "path",        "","","","","", "segments","",      AUX_NONE) /* name = "a.b.c"; segments: NK_IDENT */ \
@@ -181,8 +181,8 @@ enum {
     NF_ERR_DEFER = 1u << 15,NF_DEFAULT = 1u << 16,   NF_EXPR_ARM = 1u << 17,
     NF_HAS_CAPTURES = 1u << 18, NF_FILE_PRAGMA = 1u << 19, NF_SUGAR = 1u << 20,
     NF_BARE = 1u << 21,     NF_OVERFLOW = 1u << 22,  NF_RAW = 1u << 23,
-    NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for M2 */
-    NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a requirement (ISS-681) */
+    NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for sema */
+    NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a requirement */
     NF_USING = 1u << 28 /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
 };
 

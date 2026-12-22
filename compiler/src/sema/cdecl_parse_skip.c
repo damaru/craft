@@ -1,23 +1,23 @@
 /* Skipping and error recovery for the C declaration reader
-   (cdecl.h, M2f f05).
+   (cdecl.h, sema f05).
 
    This file exists so that the reader can be pointed at any system header.
    Whatever it cannot represent is recorded once, with a reason, and the
    tokens are walked past; the parse then continues with the next
-   declaration.  Nothing here reports a Craft diagnostic, nothing aborts, and
+   declaration. Nothing here reports a diagnostic, nothing aborts, and
    every skip helper stops at end of input, so no caller can loop.
 
    Recorded here:
 
-     __attribute__((...)), __declspec(...), _Alignas(...)   ATTR_* findings
-     __attribute__((mode(...)))  ATTR_MODE                  the declared type
-     __extension__                                          a no-op prefix
-     asm / __asm__ (a label or a register name)             CSK_ASM
-     a function body or an initialiser                      CSK_BODY
-     _Static_assert(...)                                    CSK_STATIC_ASSERT
-     unbalanced or unexpected tokens                        CSK_RECOVERED
+     __attribute__((...)), __declspec(...), _Alignas(...) ATTR_* findings
+     __attribute__((mode(...))) ATTR_MODE the declared type
+     __extension__ a no-op prefix
+     asm / __asm__ (a label or a register name) CSK_ASM
+     a function body or an initialiser CSK_BODY
+     _Static_assert(...) CSK_STATIC_ASSERT
+     unbalanced or unexpected tokens CSK_RECOVERED
 
-   Deliberately not here: deciding what a skip means for a program.  A skip
+   Deliberately not here: deciding what a skip means for a program. A skip
    is a status the caller reads; whether it becomes an error, a warning or an
    opaque type is the caller's business (cmap_decls.c, cinclude.c). */
 
@@ -62,7 +62,7 @@ void cskip_add(CUnit *u, CSkipKind kind, Sym name, const char *reason, CPos pos)
     s->pos = pos;
 }
 
-/* Consumes one balanced `( ... )` (or `[ ... ]`) group, `open` given. */
+/* Consumes one balanced `(...)` (or `[... ]`) group, `open` given. */
 static void balanced(CParse *p, const char *open, const char *close) {
     uint32_t depth = 0;
 
@@ -83,11 +83,11 @@ static void balanced(CParse *p, const char *open, const char *close) {
 /* ------------------------------------------------------ the mode attribute */
 
 /* A GCC `mode` attribute (GCC "Type Attributes") fixes the machine mode of
-   the declared type.  glibc writes `typedef int register_t __attribute__
+   the declared type. glibc writes `typedef int register_t __attribute__
    ((__mode__ (__word__)))`; `__word__` is the pointer-sized integer, so the
-   type is `long`, not `int`.  An integer mode keeps the signedness of the
+   type is `long`, not `int`. An integer mode keeps the signedness of the
    annotated type and takes the width of the mode; a float mode names the
-   float type.  Returns the type the attribute denotes, or NULL with *why
+   float type. Returns the type the attribute denotes, or NULL with *why
    naming what could not be modelled — the caller refuses the declaration
    with that reason rather than keeping the unannotated type. */
 CType *cparse_mode_type(CParse *p, CType *base, const CTok *mode, const char **why) {

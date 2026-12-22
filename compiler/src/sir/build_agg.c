@@ -1,11 +1,11 @@
 /* Aggregates, casts, unary/binary operators, sizeof/alignof and box
-   (M5a a32; compiler/docs/sir.md "Rvalues", spec/language.md §4.3, §4.3a,
+   (borrowck; compiler/docs/sir.md "Rvalues", spec/language.md §4.3, §4.3a,
    §4.3b, §4.3d, §4.8, §7.1, §11.2, §11.4).
 
    `bld_agg` is the one entry point build_expr.c dispatches these HIR forms
-   to.  Operands are always evaluated through `bld_operand`, in source order
+   to. Operands are always evaluated through `bld_operand`, in source order
    (spec/language.md §7.5/Q81), and the resulting `SirRvalue` is stored into
-   `*dst` with one ST_ASSIGN.  When `dst == NULL` (the value is discarded) the
+   `*dst` with one ST_ASSIGN. When `dst == NULL` (the value is discarded) the
    result is materialised in a temporary of the current temp scope through
    `bld_temp`, so an owned aggregate or box is dropped by the scope exit
    sequence; a Copy result just gets a dead temporary.
@@ -13,39 +13,39 @@
    Conventions fixed here because sir.h leaves the payload layout to the
    builder (compiler/docs/sir.md "Rvalues"):
 
-     SAG_STRUCT  ops are in declared field order; a field omitted from the
+     SAG_STRUCT ops are in declared field order; a field omitted from the
                  literal (Zeroable by spec/language.md §4.3a, Q38) has an
                  opaque zero constant (`SO_CONST` with `k == NULL` and the
                  field type), not a moved operand.
-     SAG_TUPLE   ops are the elements in order.
-     SAG_ARRAY   ops are the written elements in order.  A trailing `..`
+     SAG_TUPLE ops are the elements in order.
+     SAG_ARRAY ops are the written elements in order. A trailing `..`
                  (NF_ZERO_FILL, Q164) is not expanded: `rv.n` is smaller than
-                 the array length in `rv.ty`, which M6 zero-fills.  The length
+                 the array length in `rv.ty`, which lower zero-fills. The length
                  itself is not reachable through TyView (see the header gaps
                  noted in the review report).
      SAG_VARIANT ops[0] is the variant discriminant: an `SO_CONST` CV_INT
                  carrying the variant's `HirDef.as.variant.disc` value (the
                  declaration index when `has_disc` was not filled), typed by
-                 the enum type.  ops[1..] are the non-void payload operands in
+                 the enum type. ops[1..] are the non-void payload operands in
                  declaration order.
-     RV_BOX      `sub` is IN_BOX or IN_BOX_ZEROED from intrin.h; `ops[0]` is
+     RV_BOX `sub` is IN_BOX or IN_BOX_ZEROED from intrin.h; `ops[0]` is
                  the moved value for `box(v)`, and an opaque zero constant of
-                 the pointee type for `box_zeroed(T)`.  `traced` is 1 when the
+                 the pointee type for `box_zeroed(T)`. `traced` is 1 when the
                  pointee is GC-carrying (invariant I3, spec/language.md
                  §11.4).
 
    `sizeof(T)` and `alignof(T)` in run-time position lower to an opaque
    constant of type `usize` (`SO_CONST` with `k == NULL`): the borrow checker
    only needs that it is a constant value, and no TyView query reports layout
-   (spec/language.md §7.1/Q146; see the header gap in the report).  The
-   statement origin keeps the HIR node (`SirOrigin.hexpr`), so M6 can lower
+   (spec/language.md §7.1/Q146; see the header gap in the report). The
+   statement origin keeps the HIR node (`SirOrigin.hexpr`), so lower can lower
    the run-time size/alignment from it.
 
    Value-position `&&` and `||` (outside a condition, where build_if.c owns
    the condition lowering) are lowered to short-circuit `TM_SWITCH` blocks:
    the left operand is tested and either the short result or the right
-   operand reaches the destination.  `cond` names the tested left operand and
-   `cond_whole` the whole written expression, as M7 expects (compiler/docs/
+   operand reaches the destination. `cond` names the tested left operand and
+   `cond_whole` the whole written expression, as proof expects (compiler/docs/
    sir.md "Terminators"). */
 
 #include "sirbuild.h"
@@ -177,9 +177,9 @@ static bool agg_borrow_kind(SirTyKind k) {
     return k == STK_REF || k == STK_MUT || k == STK_OWN;
 }
 
-/* Map the source/target kinds onto SirCastKind.  The four special kinds carry
-   the meaning the passes need: SCK_DYN is the M4 trait-object coercion,
-   SCK_BORROW_TO_RAW is the M7 exposure event (`&x as ptr T`, `^x as ptr T`),
+/* Map the source/target kinds onto SirCastKind. The four special kinds carry
+   the meaning the passes need: SCK_DYN is the generics trait-object coercion,
+   SCK_BORROW_TO_RAW is the proof exposure event (`&x as ptr T`, `^x as ptr T`),
    SCK_RAW_TO_BORROW is the unsafe pointer-to-borrow conversion, and every
    numeric/enum/char conversion is SCK_NUMERIC; the remaining rows (pointer to
    pointer, gc to own, function-value casts) are SCK_OTHER. */
@@ -227,7 +227,7 @@ static void agg_unary(Bld *b, const HirExpr *e, SirPlace *dst) {
     SirPlace place;
     SirRvalue rv;
 
-    /* `&`, `^` and `*` are rewritten by M3 to HK_BORROW_CORE / HK_DEREF_BI
+    /* `&`, `^` and `*` are rewritten by typeck to HK_BORROW_CORE / HK_DEREF_BI
        and never reach this builder; only `-`, `!` and `~` are RV_UNARY. */
     if (!e->a || (e->op != UN_NEG && e->op != UN_NOT && e->op != UN_BITNOT))
         return;
@@ -252,14 +252,14 @@ static bool agg_is_logic(const HirExpr *e) {
     return !(e->ty && ty_prune(e->ty)->kind == TY_MASK);
 }
 
-/* Lower a short-circuit expression into DEST.  WHOLE is the HirId of the
+/* Lower a short-circuit expression into DEST. WHOLE is the HirId of the
    outermost written condition/expression, carried by every SWITCH of the
    chain (compiler/docs/sir.md "Terminators"). */
 static void agg_logic_into(Bld *b, const HirExpr *e, SirPlace dest,
                            HirId whole);
 
 /* Evaluate one operand of a short-circuit chain to an operand that can be
-   tested.  A nested `&&`/`||` is lowered with the same WHOLE into a bool
+   tested. A nested `&&`/`||` is lowered with the same WHOLE into a bool
    temporary first so its own SWITCHes keep the outermost provenance. */
 static SirOperand agg_logic_operand(Bld *b, const HirExpr *e, HirId whole) {
     if (agg_is_logic(e)) {
@@ -295,7 +295,7 @@ static void agg_logic_into(Bld *b, const HirExpr *e, SirPlace dest,
     agg_use(b, e, dest, agg_const(e->ty, agg_bool_val(b, !is_and)), e->ty);
     bld_goto(b, b_join);
 
-    /* Right arm: evaluate the right operand into the destination.  The
+    /* Right arm: evaluate the right operand into the destination. The
        right operand's temporaries belong to this arm only: they must be
        StorageDead before the join, or the short-circuit path (which never
        created them) would reach the join with a different storage state
@@ -338,7 +338,7 @@ static void agg_binary(Bld *b, const HirExpr *e, SirPlace *dst) {
         agg_logic_into(b, e, dest, agg_hir_id(e));
         return;
     }
-    /* Operands left to right (spec/language.md §7.5/Q81).  The HIR node is
+    /* Operands left to right (spec/language.md §7.5/Q81). The HIR node is
        the shared operator enum, so its value is the SIR `sub` id. */
     ops = agg_ops(b, 2);
     ops[0] = bld_operand(b, e->a);
@@ -387,7 +387,7 @@ static void agg_array(Bld *b, const HirExpr *e, SirPlace *dst) {
 }
 
 /* The struct/union declaration a literal head names, following an alias to
-   its head.  The literal head is `Name` or the applied `Name(type args)`. */
+   its head. The literal head is `Name` or the applied `Name(type args)`. */
 static const HirDef *agg_head_decl(const HirExpr *head) {
     const HirExpr *h = head;
     const HirDef *d;
@@ -573,9 +573,9 @@ static void agg_box(Bld *b, const HirExpr *e, SirPlace *dst, bool zeroed) {
 }
 
 /* `.len` on an array, slice, slice_mut or str (spec/language.md §4.4, §4.3,
-   Q164): a built-in length rvalue, not a field projection.  M3 types the
+   Q164): a built-in length rvalue, not a field projection. typeck types the
    member as `usize` without rewriting the node, so the builder recognises the
-   same four base kinds M3's check_field does before field lookup. */
+   same four base kinds the type checker's check_field does before field lookup. */
 bool bld_is_len_member(const Bld *b, const struct HirExpr *e) {
     const HirExpr *base;
     const char *nm;
@@ -610,7 +610,7 @@ bool bld_is_len_member(const Bld *b, const struct HirExpr *e) {
            k == STK_STR;
 }
 
-/* Lower `base.len` into DST by reading the place's length.  The base is a
+/* Lower `base.len` into DST by reading the place's length. The base is a
    place (a local, field, element or global) or is materialised into a
    temporary by bld_place; no borrow or loan is formed. */
 static void agg_len(Bld *b, const HirExpr *e, SirPlace *dst) {
@@ -633,7 +633,7 @@ void bld_agg(Bld *b, const HirExpr *e, SirPlace *dst) {
     if (!b || !e)
         return;
     if (e->kind == HX_TUPLE && e->list.n == 0)
-        return;                         /* `()` empty value has no storage */
+        return;                         /* `` empty value has no storage */
     switch (e->kind) {
     case HX_UNARY:
         agg_unary(b, e, dst);

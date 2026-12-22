@@ -6,7 +6,7 @@
 #include "sema/types.h"
 #include "sir/sir.h"
 
-/* M9a/M9b structured concurrency typing & SIR lowering
+/* conc/conc structured concurrency typing & SIR lowering
  * (spec/concurrency.md §2-§6, Q112, Q125, Q126, Q142, Q162). */
 
 enum {

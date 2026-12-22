@@ -1,7 +1,7 @@
-/* match typing (M3c C07).
+/* match typing (typeck C07).
  *
  * `match` exists in two shapes: as a statement (no value) and as a value
- * whose arms must agree on a type.  Patterns are checked by C02-C05 through
+ * whose arms must agree on a type. Patterns are checked by C02-C05 through
  * PatCx; exhaustiveness and arm reachability are NOT reimplemented here --
  * the arms are lowered to DArm and handed to the existing engine
  * (pat_analyze in pat_report.c over pat_ctor.c/pat_matrix.c), which reports
@@ -159,7 +159,7 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
         cx.tc = tc;
         cx.scrut = scrut;
         /* BM_VALUE, not pat_bind_mode(scrut): pat_check owns the peel of one
-           leading borrow from the scrutinee (Q124).  Pre-setting the mode made
+           leading borrow from the scrutinee (Q124). Pre-setting the mode made
            its peel unreachable, so `match &s` kept `ref(T)` as the pattern
            type: a binder became `ref(ref(T))`, a tuple pattern was rejected
            against `ref((A, B))`, and every variant arm was typed against a
@@ -181,7 +181,7 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
                 /* keep going: the arm body still needs a type */
             } else if (!ty_is_prim(g, P_BOOL)) {
                 /* Positioned on the guard, which has already returned from
-                   check_expr and so carries its own stamp (ISS-148). */
+                   check_expr and so carries its own stamp. */
                 (void)tc_err_child(tc, arm->guard->hyg, arm->guard->pos, E_300,
                                    "match guard must be bool");
             }
@@ -196,16 +196,16 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
             arm->body->ty = bt;
         }
         /* Q149: an arm that cannot fall through (a return/break/continue, a
-           trap, a diverging call) has no value to contribute.  Joining its
+           trap, a diverging call) has no value to contribute. Joining its
            `void` or error type with the other arms' type rejected a match
            whose first arm was `{ return 7; }` with E300 "cannot unify 'void'
-           with '?0'".  It also must not become the expectation later arms are
+           with '?0'". It also must not become the expectation later arms are
            checked against, so bex is left alone. */
         diverges = expr_diverges(tc, arm->body);
         if (!diverges)
             all_diverge = false;
 
-        /* Only a VALUE match unifies the arm types.  In statement position
+        /* Only a VALUE match unifies the arm types. In statement position
            the arms are independent statements: `match n { 1 => { 1 }
            default => { true } }` must be accepted and yield void, so the
            join is skipped entirely (an arm's own errors are already
@@ -236,9 +236,9 @@ const Type *check_match(Tc *tc, HirExpr *e, const Expect *ex) {
     /* Statement position yields void: the arms are statements and their values
        are discarded (spec/language.md §8.2, §8.4), so the match has no value
        and no type to join — not even on a path where no arm produced one.
-       This used to fall through to ty_err(), which made the recorded type of
+       This used to fall through to ty_err, which made the recorded type of
        a statement `match` an *error* type: `--dump-hir` printed `: <error>`,
-       and every has_err() guard downstream treats such a node as a failed
+       and every has_err guard downstream treats such a node as a failed
        expression instead of an ordinary void one. */
     if (!res)
         res = value ? ty_err(tc->tctx) : void_ty(tc);

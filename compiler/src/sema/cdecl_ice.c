@@ -1,16 +1,16 @@
 /* C99 6.6 integer constant expressions for the C declaration reader
-   (cdecl.h, M2f f06).
+   (cdecl.h, sema f06).
 
    An array bound, a bit-field width, an enumerator value and an integer
    macro are all "a constant expression that can be evaluated during
-   translation" (C99 6.6).  This file evaluates one over the tokens of such an
+   translation" (C99 6.6). This file evaluates one over the tokens of such an
    expression, and says so when the tokens are not one.
 
    The model is deliberately narrow and stated, not guessed:
 
-     * Values are 64-bit.  A subexpression marked unsigned makes the result
+     * Values are 64-bit. A subexpression marked unsigned makes the result
        unsigned, which is the C usual arithmetic conversions for the integer
-       types this reader accepts.  A width this reader does not take into
+       types this reader accepts. A width this reader does not take into
        account (a wider signed type's overflow) stays out of the model; a
        narrowing cast is the one C99 6.3.1.3 defines, truncated to the width
        the environment gives and sign-extended or zero-extended according to
@@ -23,14 +23,14 @@
        depend on (C99 6.6p3/p4): that operand may hold anything, including
        `1/0`, and the expression still evaluates.
      * `sizeof` and `_Alignof` come from the environment, which owns the
-       layout model (cdecl_types.c).  `sizeof expr` is answered only for the
+       layout model (cdecl_types.c). `sizeof expr` is answered only for the
        forms the environment knows (a string literal, a member path, a plain
        name).
      * Comma, assignment, increment, a function call and any other form C99
        6.6 excludes are CICE_NOT_CONST, never an approximation.
 
    Deliberately not here: the C type model (this file takes no CType), any
-   diagnostic, and any notion of a value's declared type.  A caller that needs
+   diagnostic, and any notion of a value's declared type. A caller that needs
    the type of an integer constant expression reads its C type from the
    declaration it sits in. */
 
@@ -138,10 +138,10 @@ static bool type_keyword(const CTok *t) {
 }
 
 /* True when the type-name `t[0..n)` spells an unsigned integer type or
-   _Bool.  The layout callback provides only a width; C99 6.3.1.3's
+   _Bool. The layout callback provides only a width; C99 6.3.1.3's
    conversion to a signed narrow type needs the target's signedness to
    sign-extend the result, so it is read from the type-name's own tokens
-   (`unsigned`, `_Bool`, `size_t`, `uintN_t`, ...). */
+   (`unsigned`, `_Bool`, `size_t`, `uintN_t`,...). */
 static bool type_unsigned(const CTok *t, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
         if (ctok_is(&t[i], "unsigned") || ctok_is(&t[i], "_Bool") ||
@@ -162,9 +162,9 @@ static bool type_unsigned(const CTok *t, uint32_t n) {
 }
 
 /* Is the parenthesised group at the cursor a type-name (a cast) rather than a
-   parenthesised expression?  True when it starts with a type keyword, or with
+   parenthesised expression? True when it starts with a type keyword, or with
    a name the environment does not know as an enumerator and is followed by
-   `*` or `)`.  A wrong answer costs a value, never a crash: the group is then
+   `*` or `)`. A wrong answer costs a value, never a crash: the group is then
    skipped and the expression is reported not-constant. */
 static bool cast_ahead(Ice *e, uint32_t *after) {
     uint32_t depth = 0, j = e->i;
@@ -239,7 +239,7 @@ static bool primary(Ice *e, int depth) {
         return true;
     case CTK_FLOAT: {
         /* C99 6.6p6: a floating constant is allowed only as the immediate
-           operand of a cast in an integer constant expression.  The cast
+           operand of a cast in an integer constant expression. The cast
            that follows converts it to its integer type; truncation toward
            zero is part of that conversion (C99 6.3.1.4). */
         char buf[64];
@@ -362,7 +362,7 @@ static bool primary(Ice *e, int depth) {
         return false;
     }
     case CTK_STRING:
-        /* A string literal is an address, not an integer.  It is useful only
+        /* A string literal is an address, not an integer. It is useful only
            under sizeof, which the environment answers above. */
         stop(e, CICE_NOT_CONST);
         return false;
@@ -419,10 +419,10 @@ static bool cast_or_paren(Ice *e, int depth) {
             bool sgn = !type_unsigned(&e->t[inner], n);
 
             v &= mask;
-            /* C99 6.3.1.3: the value is converted to the target type.  A
+            /* C99 6.3.1.3: the value is converted to the target type. A
                narrowing signed type keeps the value's sign, so the bit
                pattern is sign-extended when its sign bit is set; an
-               unsigned type zero-extends.  The type-name's own spelling is
+               unsigned type zero-extends. The type-name's own spelling is
                what tells the two apart (the layout callback has no
                signedness). */
             if (sgn && (v & ((uint64_t)1 << (bits - 1))))
@@ -466,9 +466,9 @@ static bool unary(Ice *e, int depth) {
 
         if (cast_ahead(e, &after))
             return cast_or_paren(e, depth);
-        /* A parenthesised expression, not a cast: `(1 + 2)`.  Advancing
+        /* A parenthesised expression, not a cast: `(1 + 2)`. Advancing
            past `(` before recursing is what keeps the evaluator from
-           re-entering unary() at the same token forever (the header's
+           re-entering unary at the same token forever (the header's
            promise that it never loops). */
         e->i++;
         if (!cond(e, depth + 1))
@@ -484,7 +484,7 @@ static bool unary(Ice *e, int depth) {
 
 typedef struct Level { const char *op; int code; } Level;
 
-/* Binary levels, loosest first.  `||` and `&&` keep C's short-circuit result
+/* Binary levels, loosest first. `||` and `&&` keep C's short-circuit result
    (0 or 1), and do not evaluate the operand the result does not depend on
    (C99 6.6p3/p4). */
 static const Level levels[] = {
@@ -506,12 +506,12 @@ static int op_level(const CTok *t) {
     return -1;
 }
 
-/* Skip one unevaluated operand of the binary operator at `level`.  C99
+/* Skip one unevaluated operand of the binary operator at `level`. C99
    6.6p3 allows the unevaluated subexpression of `&&`/`||` to contain
    anything, including the `1/0` of 6.6p4, so the tokens are not evaluated
-   at all.  The scan ends where the operand ends: a closing bracket at depth
+   at all. The scan ends where the operand ends: a closing bracket at depth
    0, a comma, `?`/`:` (looser than every binary operator), or an operator
-   at `level` or looser in binary (not unary) position.  It always consumes
+   at `level` or looser in binary (not unary) position. It always consumes
    a token or stops, so it cannot loop. */
 static void skip_operand(Ice *e, int level) {
     uint32_t depth = 0;
@@ -556,7 +556,7 @@ static void skip_operand(Ice *e, int level) {
     }
 }
 
-/* Skip one conditional-expression, for the untaken branch of `?:`.  Stops at
+/* Skip one conditional-expression, for the untaken branch of `?:`. Stops at
    the `:` that belongs to the enclosing conditional, a comma, a closing
    bracket at depth 0, or the end of the tokens. */
 static void skip_conditional(Ice *e) {
@@ -691,7 +691,7 @@ CICEStatus cice_eval(const CTok *t, uint32_t n, const CICEEnv *env,
     if (!cond(&e, 0))
         return e.st == CICE_OK ? CICE_NOT_CONST : e.st;
     if (e.i < e.n) {
-        /* Trailing tokens: `a, b`, `a b`, `a = 1`.  None of them is an
+        /* Trailing tokens: `a, b`, `a b`, `a = 1`. None of them is an
            integer constant expression, but `&a` and a designated initialiser
            also land here and are not the caller's business. */
         return CICE_NOT_CONST;

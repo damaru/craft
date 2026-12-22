@@ -17,8 +17,8 @@
  * elision table.
  *
  * Diagnostics:
- *   E308  the argument is not syntax at all (an internal boundary failure)
- *   E609  the checked type mentions an abstract item parameter
+ *   E308 the argument is not syntax at all (an internal boundary failure)
+ *   E609 the checked type mentions an abstract item parameter
  *   (the typer's own diagnostic for an argument that does not check, at the
  *   argument's real position -- type_of adds nothing) */
 
@@ -42,7 +42,7 @@ static HirTy *type_value(Sema *s, Pos at, const Type *ty) {
  * `type_of`'s own argument IS typed here, and §5.9 names "a parameter-bound
  * value" as a valid argument, so resolve the declared type on demand -- the
  * same Type the typer would give it, and E609 later if that type names an
- * abstract item parameter.  Walking the built argument covers `type_of(x + 1)`
+ * abstract item parameter. Walking the built argument covers `type_of(x + 1)`
  * as well as a bare `type_of(x)`; a node whose def already has a Type is
  * untouched. */
 static void fill_value_tys(Tc *tc, HirExpr *e) {
@@ -90,7 +90,7 @@ static int bi_type_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     at = node_pos(node);
     scope = ct_arg_scope(cx->sema, cx, v);
 
-    /* Build the expression, then check it.  `hir_expr` resolves every name in
+    /* Build the expression, then check it. `hir_expr` resolves every name in
        SCOPE and reports what it cannot resolve itself; nothing is evaluated,
        so a call in the argument is typed and not run. */
     he = ct_hir_expr_unexpanded(cx->sema, scope, cx->seq, node);
@@ -143,7 +143,7 @@ static int bi_type_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     }
 
     /* Regions elided: exactly the type `typeof` prints and `type_name`
-       spells.  `shape` is the type itself when no region occurs. */
+       spells. `shape` is the type itself when no region occurs. */
     t = t->shape ? t->shape : t;
 
     out->k = CV_TYPE;

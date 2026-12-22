@@ -8,7 +8,7 @@
 #include "sema/sema.h"
 #include "sema/sexp.h"
 
-/* Records of the M6 C-side interface sections @layout and @cexports, kept
+/* Records of the lower C-side interface sections @layout and @cexports, kept
    in an arena for writers, readers and the build/link passes. */
 
 typedef struct SciLayoutRec {
@@ -20,8 +20,8 @@ typedef struct SciLayoutRec {
 } SciLayoutRec;
 
 typedef struct SciCExportRec {
-    const char *name;       /* Craft item name */
-    const char *kind;       /* fn, method, const, var, struct, ... */
+    const char *name;       /* the language item name */
+    const char *kind;       /* fn, method, const, var, struct,... */
     const char *cname;      /* external C name */
     bool pub;               /* public definition */
     bool hidden;            /* hidden export with generated cname */
@@ -34,7 +34,7 @@ bool sci_layout_collect(const HirUnit *u, Arena *a,
 bool sci_cexports_collect(Sema *s, const HirUnit *u, Arena *a,
                           SciCExportRec **out, size_t *n);
 
-/* Parse a complete (@layout ...) or (@cexports ...) section form. Returns
+/* Parse a complete (@layout...) or (@cexports...) section form. Returns
    false on a malformed record (missing field, wrong kind, bad number). */
 bool sci_layout_parse(const SexpNode *section, Arena *a,
                       SciLayoutRec **out, size_t *n);

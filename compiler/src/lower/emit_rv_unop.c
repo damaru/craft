@@ -1,4 +1,4 @@
-/* M6c1 c21: RV_UNARY (`-`, `!`, `~`).
+/* RV_UNARY (`-`, `!`, `~`).
  *
  * Integer negation and bitwise not wrap through chelp_neg / chelp_not so no
  * C signed overflow or int-promotion effect occurs (requirement 4); float

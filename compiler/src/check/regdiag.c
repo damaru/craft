@@ -1,17 +1,17 @@
-/* M5c c22: location-insensitive region explanation
+/* location-insensitive region explanation
  * (spec/borrow-checker.md §10.5, §10.12 phase 3; compiler/docs/sir.md
  * "Region inference" item 9).
  *
  * `region_explain` explains why element ELEM is in the value of region VAR
- * after solving.  It walks the recorded outlives constraints backwards from
+ * after solving. It walks the recorded outlives constraints backwards from
  * VAR: at each step it takes the first constraint in `RegionCx.cons` order
  * whose longer region is the current one and whose shorter region's value
  * already contains ELEM (and which has not been visited yet, so cycles end
- * cleanly).  The walk stops at a variable that carries ELEM without an
+ * cleanly). The walk stops at a variable that carries ELEM without an
  * incoming constraint (a liveness seed or a universal seed), which is the
- * "first cause".  Notes are emitted at each constraint's source point with
+ * "first cause". Notes are emitted at each constraint's source point with
  * the constraint reason, from the seed outwards, followed by a note naming
- * the seed point or lifetime.  The pass is deliberately location-
+ * the seed point or lifetime. The pass is deliberately location-
  * insensitive: it reads the final `val` table and `cons`, not solver
  * iteration state. */
 

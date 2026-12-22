@@ -11,11 +11,11 @@
 #include "token_int.h"
 
 /* e20: the one entry that turns a `comptime fn` call's result into HIR for the
-   position that asked.  The interpreter returns a CtVal; a token result is
+   position that asked. The interpreter returns a CtVal; a token result is
    parsed in the position's category (or the category the `comptime fn` declared on
    its result), a `decl` result of an item call becomes a list of items, a
    rest parameter is a compile-time slice, and every other value goes through
-   ct_materialise.  E605 is the category mismatch, E604 the unbound splice;
+   ct_materialise. E605 is the category mismatch, E604 the unbound splice;
    both are raised by quote.c/splice.c. */
 
 static bool g_in_ctfn;
@@ -23,13 +23,13 @@ static bool g_in_ctfn;
 /* CM-H1: a `comptime fn` whose quote expands to a call to itself -- directly or
  * through a mutual pair -- recurses through the *caller's* hir_expr, and each
  * level used to build a fresh CtCtx with a fresh fuel budget, so nothing
- * bounded it but the C stack.  The spec's bound is the fuel budget of
- * language.md §3.2 ("compile-time code runs under a fuel budget.  When the
+ * bounded it but the C stack. The spec's bound is the fuel budget of
+ * language.md §3.2 ("compile-time code runs under a fuel budget. When the
  * budget is used up, compilation stops with a diagnostic naming the
  * function", E600), applied here to the whole expansion *tree*: a nested
  * expansion inherits the steps its enclosing expansions already spent, and
  * the tree is also bounded by the interpreter's own call-depth limit (256,
- * ct_ctx_new).  Both diagnostics are E600, the code the interpreter already
+ * ct_ctx_new). Both diagnostics are E600, the code the interpreter already
  * uses for fuel and depth, and both name the macro. */
 #define CT_EXPAND_MAX_DEPTH 256u
 
@@ -37,7 +37,7 @@ static uint32_t g_expand_depth;   /* nesting of ct_expand_call */
 static uint64_t g_expand_steps;   /* steps charged to the current tree */
 static uint64_t g_expand_total;   /* the same, summed over finished trees */
 /* The nodes one outer expansion emitted, including duplicated splice trees
- * (E617).  The fuel budget already charges one step per node, so by default
+ * (E617). The fuel budget already charges one step per node, so by default
  * this is a wider cap (4x the fuel budget); --ct-nodes sets an explicit one,
  * which is how a build bounds output size directly. */
 static uint64_t g_expand_nodes;
@@ -48,12 +48,12 @@ static uint64_t node_budget(Sema *s) {
     return s->opts.ct_nodes ? s->opts.ct_nodes : fuel * 4;
 }
 
-/* The expansion tree's steps so far, for `--stats` (d20).  Most compile-time
+/* The expansion tree's steps so far, for `--stats`. Most compile-time
  * work happens HERE, not in ct_eval_const: a `const` whose initialiser is a
  * `comptime fn` call is folded at build time, so the driver's later evaluation of
- * that const sees a value and spends nothing.  Reporting only ct_consts'
+ * that const sees a value and spends nothing. Reporting only ct_consts'
  * counter made `--stats` say "1 compile-time step" for a 1000-iteration
- * macro loop.  Read-only: it changes no budget, only the number printed.
+ * macro loop. Read-only: it changes no budget, only the number printed.
  * Declared in ct_consts.c rather than ct.h/ct_int.h on purpose -- the header
  * is frozen for this batch and a new public name is not wanted there. */
 uint64_t ct_expand_steps_total(void) {
@@ -68,7 +68,7 @@ bool ct_expand_ctfn_active(void) {
     return g_in_ctfn;
 }
 
-/* The category rules of the whole compile-time layer.  They are exported
+/* The category rules of the whole compile-time layer. They are exported
  * through ct_int.h so that std/meta's `category`/`fits` intrinsics (meta_cat.c)
  * apply exactly the rules expansion applies: one implementation, no drift.
  * ct_cat_class groups the categories values may be exchanged within;
@@ -121,25 +121,25 @@ static const Node *arg_node(const Node *a);
 static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat);
 
 /* The token tree an expansion returns is work, and the interpreter's steps do
- * not see it.  splice.c, splice_seq.c and the item expansion of multi_item.c
+ * not see it. splice.c, splice_seq.c and the item expansion of multi_item.c
  * copy, re-parse and hygiene-stamp one node per token, so a `comptime fn` that
  * writes `$x` twice doubles the tree it was given for a constant number of
  * interpreter steps:
  *
  *     comptime fn twice(x: expr) -> expr { return quote { $x + $x }; }
- *     twice(twice(twice( ... 1 ... )))
+ *     twice(twice(twice(... 1...)))
  *
  * charges nothing per level before this, and the work grows as 2^depth: 14
  * levels take 2.2 s and 18 take 8 minutes, from a source four bytes longer,
- * under the default budget of 10^6 steps.  That is the CT-H1 hole again in a
+ * under the default budget of 10^6 steps. That is the CT-H1 hole again in a
  * different place -- not recursion unbounded in depth (p4a's 256-level limit
  * handles that) but work unbounded in the size of one expansion.
  *
  * So an expansion is charged one step per node of the token tree it produced,
  * the same rate `err_fuel_agg` uses for the elements of a long array literal
- * (ISS-144), and against the tree's budget (g_expand_steps) so nested
- * expansions stay on one budget.  The diagnostic keeps ct_step's wording so a
- * test that looks for "fuel exhausted ... (budget N)" sees the same shape. */
+ *, and against the tree's budget (g_expand_steps) so nested
+ * expansions stay on one budget. The diagnostic keeps ct_step's wording so a
+ * test that looks for "fuel exhausted... (budget N)" sees the same shape. */
 static uint64_t count_nodes(const Node *n) {
     const Node *kids[5];
     uint64_t k = 1;
@@ -210,8 +210,8 @@ int ct_expand_charge_nodes(Sema *s, uint64_t n, Sym macro, Pos at) {
 }
 
 /* An intrinsic is a bodiless `comptime fn` of a compiler-provided unit whose name
- * the compiler registered.  Expansion of such a call must run the registered
- * function rather than a (missing) body.  The registry key is derived from
+ * the compiler registered. Expansion of such a call must run the registered
+ * function rather than a (missing) body. The registry key is derived from
  * the callee unit's real path (ct_intrinsic_for), so a std unit reached
  * through `-I <std-dir>` dispatches exactly like the same unit reached as
  * `std/<file>`. */
@@ -239,7 +239,7 @@ bool ct_intrinsic_is(const Sema *s, const HirDef *fn) {
 }
 
 /* The callee of a call written `name(...)` or `mod.name(...)` when it names a
- * registered intrinsic.  Only callees whose final identifier is registered are
+ * registered intrinsic. Only callees whose final identifier is registered are
  * resolved, so an ordinary call leaves resolution to its normal path. */
 HirDef *ct_intrinsic_callee(Sema *s, HirScope *sc, const Node *callee) {
     Sym nm;
@@ -267,7 +267,7 @@ HirDef *ct_ctfn_callee(Sema *s, HirScope *sc, const Node *callee) {
     if (d || !s || !sc || !callee)
         return d;
     /* Not a registered intrinsic; an ordinary `comptime fn` returning a quote still
-       expands in statement or item position.  An unresolved callee diagnoses
+       expands in statement or item position. An unresolved callee diagnoses
        here, and sema_diag's one-per-(code, pos, text) rule keeps the caller's
        own build from reporting the same name a second time. */
     e = hir_expr(s, sc, UINT32_MAX, callee);
@@ -278,7 +278,7 @@ HirDef *ct_ctfn_callee(Sema *s, HirScope *sc, const Node *callee) {
 }
 
 /* The result category the `comptime fn` declared, if its result type is a token
-   refinement (`-> expr`, `-> stmt`, ...).  The AST keeps the written type;
+   refinement (`-> expr`, `-> stmt`,...). The AST keeps the written type;
    the built HirTy of a plain NK_PATH does not. */
 int ct_declared_cat(Sema *s, HirDef *fn) {
     int c;
@@ -302,11 +302,11 @@ static CtVal *tok_arg(CtCtx *cx, const Node *n, int cat) {
 }
 
 /* The value of an argument that is itself token syntax, or NULL when the
- * argument is syntax to capture as written.  A `token` parameter receives its
+ * argument is syntax to capture as written. A `token` parameter receives its
  * argument unevaluated (spec/language.md §3.5), with one exception decided in
  * spec/rules.md §B.1 (2026-12-04): an argument that already has type `token`
  * -- a `quote`, or a name bound to a token value -- is passed as its value,
- * not as the syntax of the name that denotes it.  Without this, `decl` of
+ * not as the syntax of the name that denotes it. Without this, `decl` of
  * `reemit(SRC)` holds the identifier `SRC`, whose `meta.children` is empty by
  * spec/lib/meta.md §5.8, and no splice can see the syntax `SRC` holds.
  *
@@ -340,9 +340,9 @@ static int token_arg_value(Sema *s, CtCtx *cx, const Expansion *x, const Node *a
     /* A call whose result is a token value -- meta.parse(...), meta.ident(...),
        a helper `comptime fn` returning a token or refinement -- is passed by
        its value, the same rule the interpreter applies (interp_call.c tok_arg
-       evaluates HX_CALL).  Without this, `meta.eval(meta.parse("2*21", ...))`
+       evaluates HX_CALL). Without this, `meta.eval(meta.parse("2*21",...))`
        at item or const level handed eval the syntax of the parse call instead
-       of the token it returns.  Built unexpanded so the call reaches the
+       of the token it returns. Built unexpanded so the call reaches the
        interpreter's intrinsic/body dispatch, not the expansion driver. */
     if (an->kind == NK_CALL && an->a) {
         HirExpr *he = ct_hir_expr_unexpanded(s, x->scope, x->seq, an);
@@ -395,7 +395,7 @@ static bool std_meta_callee(const HirDef *callee) {
 
 /* A provided unit's parameters arrive through the interface with neither the
  * written type nor a resolved HirTy, so `param_cat` cannot see that a
- * parameter is `token`/`expr`.  The registry carries no argument metadata, so
+ * parameter is `token`/`expr`. The registry carries no argument metadata, so
  * the small table below names the intrinsics whose parameters are syntax.
  * It is deliberately explicit: a name not listed is treated as a value. */
 bool ct_intrinsic_syntax_arg(const HirDef *callee, const char *fn, uint32_t i,
@@ -428,7 +428,7 @@ bool ct_intrinsic_syntax_arg(const HirDef *callee, const char *fn, uint32_t i,
 
 /* A refinement parameter whose argument the intrinsic evaluates as a value
  * (spec/lib/meta.md §5.7: to_text/to_hex/from_bytes/embed evaluate with eval;
- * concat evaluates each part).  The declaration still names `expr`; the
+ * concat evaluates each part). The declaration still names `expr`; the
  * boundary here is what the registered intrinsic's C code expects. */
 bool ct_intrinsic_value_arg(const char *fn, uint32_t i, bool rest) {
     (void)i;
@@ -477,8 +477,8 @@ bool ct_intrinsic_raw_arg(const char *fn, uint32_t i) {
     return i == 0 && fn && (strcmp(fn, "type_of") == 0 || strcmp(fn, "try_eval") == 0);
 }
 
-/* One token per syntax argument.  The call site already parsed the argument,
-   so its AST node is the token body; a refinement (`expr`, `stmt`, ...) only
+/* One token per syntax argument. The call site already parsed the argument,
+   so its AST node is the token body; a refinement (`expr`, `stmt`,...) only
    decides the category the splice machinery will check. */
 static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                      const CtVal ***out, uint32_t *nout) {
@@ -494,7 +494,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
     }
     /* One slot per argument plus the rest slice itself: `argv[fixed] = slice`
        runs even when no argument remains (nargs == fixed), which is the common
-       shape, so the vector needs `fixed + 1` slots then (CM-C1).  The empty
+       shape, so the vector needs `fixed + 1` slots then (CM-C1). The empty
        case keeps the old one-slot guarantee for a zero-parameter callee. */
     {
         size_t ncap = (size_t)nargs + (rest ? 1u : 0u);
@@ -524,7 +524,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
          * NK_GPARAM parameter that kind, whatever its GP_* aux), so this
          * branch reads its argument as a *type* and `comptime fn m(const n: i32)` called
          * as `m(3)` reports the nonsense `E605: quote body does not parse as
-         * type`.  The defect is the parameter's DefKind in sema (out of this
+         * type`. The defect is the parameter's DefKind in sema (out of this
          * batch's area: DK_CPARAM here would take the value path below and
          * bind a CV_INT, which run_ctfn and the splice scan already handle);
          * carried as a row rather than worked around here, because
@@ -599,7 +599,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                  * -- a quote, or a name bound to a token value -- is passed by
                  * value (rules.md §B.1), and otherwise the argument is its own
                  * syntax, stamped with the category it was written as rather
-                 * than the internal PC_ARGS list category.  This element used
+                 * than the internal PC_ARGS list category. This element used
                  * to be the one place that did neither: `rest(SRC)` with
                  * `const SRC: token = quote { 1 + 2 }` bound the *identifier*
                  * (meta.children -> 0) where `fixed(SRC)` bound the quote
@@ -631,7 +631,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
 int ct_eval_expr_want(CtCtx *, const HirExpr *, const HirTy *, const CtVal **);
 
 /* Evaluate the body and keep the bindings (parameters and locals/consts) for
-   the splice scan.  ct_call_body releases its frame before returning, which
+   the splice scan. ct_call_body releases its frame before returning, which
    is right for a nested call but would lose `$const` splices. */
 static int run_ctfn(Sema *s, CtCtx *cx, HirDef *fn, const CtVal *const *args, uint32_t n,
                     Pos call, const Node *call_node, const CtVal **out,
@@ -700,13 +700,13 @@ static bool is_token_tree(const Node *n) {
     return n && (n->kind == NK_QUOTE || n->kind == NK_TOKTREE);
 }
 
-/* A name written in a quote means its definition-site binding (Q152).  When
+/* A name written in a quote means its definition-site binding (Q152). When
  * that binding is a compile-time one of the enclosing `comptime fn` -- a parameter,
  * or a `const`/local the body bound before the quote -- it has no run-time
  * existence at the call site, so the expansion must carry its value: the
  * literal identifier in the template becomes a splice of that name, and the
  * ordinary splice machinery substitutes it (with the same category checks as
- * `$name`).  A name that is not bound there is left alone and resolves in the
+ * `$name`). A name that is not bound there is left alone and resolves in the
  * definition-site scope when the result is built. */
 static bool spliceable_bind(const CtSpliceBind *binds, size_t nbinds, Sym name) {
     for (size_t i = 0; i < nbinds; i++)
@@ -787,9 +787,9 @@ static const Node *instantiate_full(Sema *s, const Node *quote, const TokSlice *
     return out;
 }
 
-/* One expansion of one quote result.  The instantiated tree carries a fresh
+/* One expansion of one quote result. The instantiated tree carries a fresh
  * origin, and that origin gets a fresh hygiene entry whose definition site is
- * the scope the quote was written in (Q152).  Every node the substitution
+ * the scope the quote was written in (Q152). Every node the substitution
  * stamped with the origin and whose own span lies inside the quote is
  * therefore definition-site hygienic, while a spliced node keeps the caller's
  * span and so the caller's meaning. */
@@ -816,7 +816,7 @@ static const Node *instantiate(Sema *s, Expansion *x, const CtVal *v, int pcat,
 }
 
 /* Instantiate a token value that carries its own captured environment (a
- * quote stored in a Tokens sequence inside a loop).  Used by splice_seq.c
+ * quote stored in a Tokens sequence inside a loop). Used by splice_seq.c
  * when the sequence element is finally spliced into the target grammar. */
 const Node *ct_quote_instantiate_tok(Sema *s, const CtVal *tok, int pcat, Pos at) {
     const Node *quote;
@@ -935,9 +935,9 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
              * wrong kind for the position it stands in (Req 19.2, AC-19.2).
              * E605 stays for quote and splice categories -- a body that does
              * not parse in its declared refinement -- which is a different
-             * mistake, reported by quote.c and splice_seq.c.  The result-kind
+             * mistake, reported by quote.c and splice_seq.c. The result-kind
              * rule therefore lives here, in the expansion driver that already
-             * knows the position; a separate expand_pos.c (d19) would only
+             * knows the position; a separate expand_pos.c would only
              * duplicate this branch. */
             sema_diag(s, SEV_ERROR, 310, at, 0,
                       "compile-time function '%s' returns %s but the call is in %s position",
@@ -1030,11 +1030,11 @@ static int call_intrinsic(CtCtx *cx, const CtIntrinsic *in, HirDef *fn,
 }
 
 
-/* ISS-145: a `comptime fn` may be called before its declaration.  The pass-0
+/* a `comptime fn` may be called before its declaration. The pass-0
  * placeholder exists but its body is not built yet, so build it on demand --
  * `hir_fn` produces a def over the same AST and `declare` would copy it over
  * the placeholder, keeping the pointer stable (which is what resolution and
- * every earlier expansion already hold), so do the same copy here.  A macro
+ * every earlier expansion already hold), so do the same copy here. A macro
  * that expands into a call to itself is left alone: the guard makes the
  * second attempt report "no implementation" instead of recursing. */
 static const HirDef *g_building_body[64];
@@ -1063,7 +1063,7 @@ static bool build_ctfn_body(Sema *s, HirDef *d) {
     return true;
 }
 
-/* The scope a `comptime fn`'s quote was written in (Q152).  The interpreter records
+/* The scope a `comptime fn`'s quote was written in (Q152). The interpreter records
  * the innermost body block it was in when it met the quote, which carries the
  * parameters and any `const` bound above the quote; an imported body restored
  * from an interface keeps its block, and the unit scope is the floor. */
@@ -1100,7 +1100,7 @@ static int expand_main(Sema *s, Expansion *x) {
     cx->expand_org = x->call ? x->call->org : 0;
     /* The tree's budget (CM-H1): start where the enclosing expansions left
        off, so nested expansion is charged against the same budget instead of
-       a fresh one.  The depth bracket in ct_expand_call is the hard backstop
+       a fresh one. The depth bracket in ct_expand_call is the hard backstop
        for a recursive macro that somehow spends no step at all. */
     cx->steps = g_expand_steps;
     /* Already over budget when this expansion starts (a sibling of it in the
@@ -1136,7 +1136,7 @@ static int expand_main(Sema *s, Expansion *x) {
     /* Q152: expansion builds the quote's own tokens in the scope the quote
        was written in -- the innermost body block the interpreter was in, or
        the body's scope for a body restored from an interface -- and splices
-       the caller's values into it.  A name written inside the quote therefore
+       the caller's values into it. A name written inside the quote therefore
        resolves at the definition site, while a spliced value keeps the
        caller's meaning. */
     s->ct_defsite = defsite_scope(x, v);
@@ -1145,7 +1145,7 @@ static int expand_main(Sema *s, Expansion *x) {
     } else if (v && v->k == CV_TYPE) {
         if (want != PC_TYPE) {
             /* AC-19.2: a compile-time call that yields a type in an
-             * expression position is E310, naming the expected kind.  A type
+             * expression position is E310, naming the expected kind. A type
              * is a syntax node of the wrong kind for the position just as a
              * token result is. */
             sema_diag(s, SEV_ERROR, 310, at, 0,
@@ -1165,8 +1165,8 @@ static int expand_main(Sema *s, Expansion *x) {
                      (v->k == CV_STRUCT || v->k == CV_TUPLE))) {
             /* A `const` initialiser: the value is compile-time-only (a slice,
                an enum, a struct), so the compile-time evaluator owns the
-               whole initialiser.  Leave the call unexpanded (rc 2).
-               ISS-657: when the callee is declared to return a token category
+               whole initialiser. Leave the call unexpanded (rc 2).
+               when the callee is declared to return a token category
                (e.g. `-> expr`) and actually returned a struct/tuple via
                `meta.eval`, report E605 at the binding instead of deferring to
                an E200 on field access. */
@@ -1189,7 +1189,7 @@ static int expand_main(Sema *s, Expansion *x) {
     return rc;
 }
 
-/* The expansion driver brackets one expansion tree (CM-H1).  The depth of the
+/* The expansion driver brackets one expansion tree (CM-H1). The depth of the
    tree is the interpreter's call-depth limit (256), and the tree's fuel is
    the compile-time budget of language.md §3.2, so a macro that expands to
    itself terminates with E600 instead of the C stack: recursion is legal
@@ -1222,12 +1222,12 @@ int ct_expand_call(Sema *s, Expansion *x) {
      * counter it inherited, or the work of an earlier sibling -- and with it
      * the whole point of one budget per tree -- is dropped at every exit
      * (measured: a tree whose output doubles at each level charged O(depth)
-     * steps instead of O(size), so `--fuel 2000` ran 30 s at depth 16).  A
+     * steps instead of O(size), so `--fuel 2000` ran 30 s at depth 16). A
      * sibling top-level tree still starts fresh, which is what `root` is. */
     if (root) {
         /* Before the per-tree budget restarts, keep the work for `--stats`:
          * g_expand_steps is a budget that must start at 0 for the next tree,
-         * so the running total lives separately (d20). */
+         * so the running total lives separately. */
         g_expand_total += g_expand_steps;
         g_expand_steps = 0;
     }

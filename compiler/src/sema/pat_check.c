@@ -3,12 +3,12 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* M3c C02: pattern dispatch and the leaf forms.  pat_check peels one leading
+/* typeck C02: pattern dispatch and the leaf forms. pat_check peels one leading
    borrow from the scrutinee type (Q124, control-flow.md §2): `&s` gives
    mode BM_REF and `^s` gives BM_MUT, and every binder at that position takes
-   the borrow-applied type.  A child position receives its value type with the
+   the borrow-applied type. A child position receives its value type with the
    peeled mode inherited, so a nested aggregate under a borrow keeps binding
-   through the outer borrow.  The per-kind checkers C03-C05 receive the
+   through the outer borrow. The per-kind checkers C03-C05 receive the
    already-peeled type in cx->scrut and cx->mode.
 
    Every literal expression in a pattern is typed even on an error path: the
@@ -21,7 +21,7 @@ static const Type *fail(Tc *tc, HirPat *p, unsigned code, const char *msg) {
 }
 
 /* One leading borrow is peeled from the type at a pattern position (Q124,
-   control-flow.md §2).  M3c's bug was that the callers computed the binding
+   control-flow.md §2). the type checker's bug was that the callers computed the binding
    mode from the *unpeeled* scrutinee and passed it in pre-set, so the peel
    below (guarded by BM_VALUE) never ran and cx->scrut stayed `ref(T)`: a
    `&s` scrutinee then typed binders `ref(ref(T))`, rejected a tuple pattern
@@ -29,7 +29,7 @@ static const Type *fail(Tc *tc, HirPat *p, unsigned code, const char *msg) {
    The callers now pass BM_VALUE and this function owns the peel; the same
    one-level peel is applied to the column type the exhaustiveness engine
    splits (see peel_borrow in pat_ctor.c), so the matrix sees the shape this
-   checker typed.  A nested position inherits the peeled mode and its value
+   checker typed. A nested position inherits the peeled mode and its value
    type, so it does not peel again. */
 static const Type *peel_borrow(const Type *t) {
     t = t ? ty_prune(t) : NULL;
@@ -102,7 +102,7 @@ static bool const_int(const HirExpr *e, bool *neg, uint64_t *mag) {
     return false;
 }
 
-/* A reversed range is E300.  Only endpoints that are literal integers or
+/* A reversed range is E300. Only endpoints that are literal integers or
    chars are compared; anything else is left to C06's interval conversion. */
 static bool range_reversed(const HirPat *p) {
     bool ln, hn;

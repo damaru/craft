@@ -9,17 +9,17 @@
 #include "sema/prelude.h"
 #include "sema/traits.h"
 
-/* M3c C12: the allocation and ownership rules of language.md §13.1.  The
+/* typeck C12: the allocation and ownership rules of language.md §13.1. The
    table in builtin.c maps each name to a rule; the rule id lives there and is
    not exported, so this file dispatches on the interned name of the rule it is
-   handed rather than on a numeric id.  Every form here has been checked for
+   handed rather than on a numeric id. Every form here has been checked for
    argument kind and arity before the rule runs (E308, E300), so a type form
    arrives with its elaborated type in a->ty and a value form still needs
    check_expr.
 
-   `box`/`try_box` take any T.  `box_zeroed`/`try_box_zeroed` require T to be
-   Zeroable (§6.1, Q52), the gap C11 left.  `free`/`unbox` take own(T);
-   `unbox` moves the T out and is unsafe.  `drop` consumes a value: a type
+   `box`/`try_box` take any T. `box_zeroed`/`try_box_zeroed` require T to be
+   Zeroable (§6.1, Q52), the gap C11 left. `free`/`unbox` take own(T);
+   `unbox` moves the T out and is unsafe. `drop` consumes a value: a type
    argument is E308, a borrowed place is E300, and any other value is accepted,
    because §13.1 makes dropping a value that needs no drop a no-op move. */
 
@@ -156,7 +156,7 @@ const Type *builtin_alloc(Tc *tc, const BuiltinRule *rule, HirExpr *call,
             return fail(tc, call, name, "an own(T) pointer");
         /* §13.1, generics.md §6: unbox moves the T out of an own(T) and frees
            the shell; it is an ownership operation, not an unsafe one, so it
-           must not carry F2_NEEDS_UNSAFE (ISS-200: check_expr now enforces
+           must not carry F2_NEEDS_UNSAFE (: check_expr now enforces
            the flag). */
         return v->elem;
     }

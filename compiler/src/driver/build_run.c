@@ -1,6 +1,6 @@
 /* Running a build plan: compile each missing or stale unit through a fresh
    Session and `unit_compile`, then invoke the configured C compiler with
-   `-c`.  Outputs live in the --out-dir layout; a relaxed unit's FILE.c is
+   `-c`. Outputs live in the --out-dir layout; a relaxed unit's FILE.c is
    compiled with cc_fp_relaxed flags and its FILE.strict.c with the strict
    flags (Q203). */
 
@@ -121,7 +121,7 @@ static bool take_char(const char *s, size_t n, size_t *ip, char c) {
 }
 
 /* Read `pragma(fp(NAME));` items at the top of the file, the same mode
-   M2 records on HirUnit.fp_mode.  Unknown or malformed leading syntax leaves
+   sema records on HirUnit.fp_mode. Unknown or malformed leading syntax leaves
    the unit strict. */
 static int source_fp_mode(const char *path) {
     size_t n = 0, i = 0;

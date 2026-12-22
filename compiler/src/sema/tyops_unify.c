@@ -2,9 +2,9 @@
 
 #include "sema/tyops.h"
 
-/* M4a A07: unification of two argument tuples, ignoring lifetimes (Key
-   decision 1).  The variables are the parameters of the two owners `oa` and
-   `ob`; every other parameter is rigid.  Union-find over (decl, index) entries
+/* generics A07: unification of two argument tuples, ignoring lifetimes (Key
+   decision 1). The variables are the parameters of the two owners `oa` and
+   `ob`; every other parameter is rigid. Union-find over (decl, index) entries
    handles a parameter of one tuple that meets a parameter of the other
    (`Vec(T)` against `Vec(U)` binds T and U together); an occurs check refuses
    `T` against `Vec(T)`.
@@ -12,7 +12,7 @@
    Const terms: a parameter binds like a type parameter; CONST_VAL matches by
    value; two different CONST_NEUTRAL terms are *assumed* to unify and set
    neutral_seen, so a possible overlap is reported rather than assumed away
-   (rules.md H.2, G.5.2).  A CONST_NEUTRAL term and a closed term of another
+   (rules.md H.2, G.5.2). A CONST_NEUTRAL term and a closed term of another
    kind are *not* equal - the strict unif_args keeps answering false - but they
    may be equal for some normal form of the neutral term, so `soft` mode
    assumes them equal for the question "could these overlap" (H.2, G.5.3).
@@ -125,7 +125,7 @@ static bool bind_type_var(Unifier *u, const Type *v, const Type *t) {
     uint32_t r = uf_root(u, (Decl)v->decl, v->idx, UE_TYPE);
 
     if (u->e[r].bound)
-        return true;                       /* unify() compares the binding instead */
+        return true;                       /* unify compares the binding instead */
     if (occurs_type(u, (Decl)v->decl, v->idx, t, 0))
         return false;
     u->e[r].bound = true;
@@ -147,7 +147,7 @@ static bool bind_term_var(Unifier *u, const ConstTerm *v, const ConstTerm *t) {
     return true;
 }
 
-/* The current value of a variable, or NULL when it is still free.  A chain of
+/* The current value of a variable, or NULL when it is still free. A chain of
    variables ends either at a free variable (NULL) or at a binding. */
 static const Type *type_var_value(Unifier *u, const Type *v, int depth) {
     uint32_t r;
@@ -208,7 +208,7 @@ static bool unify_term(Unifier *u, const ConstTerm *a, const ConstTerm *b) {
     }
     if (u->soft && (a->k == CONST_NEUTRAL || b->k == CONST_NEUTRAL)) {
         /* "Could be equal": a neutral term has no known normal form, so it may
-           equal a closed one.  The conservative answer is a possible overlap
+           equal a closed one. The conservative answer is a possible overlap
            (rules.md H.2, G.5.3); the strict answer stays "not equal". */
         u->neutral_seen = true;
         return true;
@@ -269,7 +269,7 @@ static bool unify_type(Unifier *u, const Type *a, const Type *b) {
     if (is_type_var(u, b))
         return bind_type_var(u, b, a);
 
-    /* Equal ignoring lifetimes is exactly shape equality (Key decision 1). */
+    /* Equal ignoring lifetimes is exactly shape equality. */
     if (a->shape == b->shape)
         return true;
     if (a->kind != b->kind)

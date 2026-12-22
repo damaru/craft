@@ -4,7 +4,7 @@
  * drop elaboration", invariants I1 and I7).
  *
  * `elab_run` (elab.c) deletes the no-op drops and hands over the list of
- * `(pred, succ, local)` edges that need a static drop.  This file groups
+ * `(pred, succ, local)` edges that need a static drop. This file groups
  * those requests per edge, orders the drops of one edge in reverse
  * declaration order, and:
  *

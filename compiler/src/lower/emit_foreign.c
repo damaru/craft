@@ -28,13 +28,13 @@ static void cputs(Cw *w, CwSec s, const char *t) {
 /* Sources 1 and 2 are the compiler-provided units (the C99 table and the
    rest of the prelude); the checker declares them with no body and they are
    covered by an `#include`, so emitting a prototype would duplicate the
-   declaration (Q65).  A def built from any other unit is source 3. */
+   declaration (Q65). A def built from any other unit is source 3. */
 static bool from_provided_unit(const HirUnit *u) {
     /* The prelude's C99 table is covered by the `#include`s its entries
-       carry, so its own declarations emit no prototype.  A toolchain std
+       carry, so its own declarations emit no prototype. A toolchain std
        unit with run-time definitions is compiled like a user unit and its
        own `extern "C"` declarations (std/error's errno shim) need their C
-       prototypes here (ISS-692). */
+       prototypes here. */
     if (lv_unit_has_runtime_defs(u))
         return false;
     return unit_is_compiler_provided(u) || unit_in_std_dir(u);
@@ -50,7 +50,7 @@ static bool foreign_decl(const HirDef *d) {
        one C declaration, so no prototype is emitted for it (a user header's
        translated declarations sit in the unit scope just like the C99
        table's, and emitting a prototype crashed on their unbuilt signature
-       or duplicated the header's declaration; ISS-664). */
+       or duplicated the header's declaration). */
     if (lv_def_flags(d) & DF_CINCLUDE)
         return false;
     k = lv_def_kind(d);
@@ -124,7 +124,7 @@ static bool emit_proto(EmitCx *cx, const HirDef *d) {
         return true;
     }
 
-    /* A declaration no call reached is not typed yet.  Signature
+    /* A declaration no call reached is not typed yet. Signature
        elaboration is the typer's, not a new analysis (Requirement 1). */
     if (cx->sema && !lv_def_type(d)) {
         Tc *tc = tc_for_sema(cx->sema);
@@ -173,8 +173,8 @@ bool emit_foreign_protos(EmitCx *cx, const HirUnit *u) {
     if (!cx || !cx->w || !u)
         return false;
     /* The unit scope holds every top-level declaration, including the
-       members of an `extern "C" { ... }` block, which are not unit items:
-       the block itself is the item.  Declaration order is source order. */
+       members of an `extern "C" {... }` block, which are not unit items:
+       the block itself is the item. Declaration order is source order. */
     n = u->scope ? u->scope->n : 0;
     for (i = 0; i < n; i++) {
         const HirDef *d = u->scope->v[i];
@@ -384,8 +384,8 @@ bool emit_foreign_includes(EmitCx *cx, const HirUnit *u) {
 /* C's default argument promotions for the variadic part: every integer
    narrower than `int` promotes to `int`, `f32` to `double`; `char`
    (uint32_t), the fixed-width 32/64-bit integers and pointers stay as they
-   are.  This table is the single source: the real call path in emit_expr.c
-   uses it directly, so a promotion change cannot drift between paths.  NULL
+   are. This table is the single source: the real call path in emit_expr.c
+   uses it directly, so a promotion change cannot drift between paths. NULL
    means no cast. */
 const char *emit_variadic_promotion(const Type *t) {
     if (lv_ty_kind(t) != TY_PRIM)

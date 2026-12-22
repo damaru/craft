@@ -5,7 +5,7 @@
 #include "check/check.h"
 #include "lower/mono_int.h"
 
-/* M6c1 monomorphiser worklist (D3). */
+/* lower monomorphiser worklist (D3). */
 
 static bool cterm_same(const ConstTerm *a, const ConstTerm *b) {
     if (a == b)
@@ -92,8 +92,8 @@ const Inst *mono_request(Mono *m, const struct HirDef *def_in, const Type *const
        available before the instance gets named/mangled. */
     mono_prepare_def(m, def);
 
-    /* The M4 instantiation table is authoritative when a GenCtx is present;
-       its erased type arguments are the key M6 emits. */
+    /* The generics instantiation table is authoritative when a GenCtx is present;
+       its erased type arguments are the key lower emits. */
     if (m->gen && m->gen->tc && m->gen->ar) {
         inst = inst_intern(m->gen, (Decl)def, targs, (uint32_t)n,
                            cargs, (uint32_t)nc, (Pos){ 0, 0 }, def->unit);

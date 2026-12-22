@@ -1,15 +1,15 @@
-/* build_borrow.c (a23): `&e` and `^e` (spec/language.md §7.2, Q122, Q155;
+/* build_borrow.c: `&e` and `^e` (spec/language.md §7.2, Q122, Q155;
  * spec/borrow-checker.md §10.4; compiler/docs/sir.md "Rvalues").
  *
- * One M3 `HK_BORROW_CORE` node lowers to a `RV_REF` statement into a fresh
+ * One typeck `HK_BORROW_CORE` node lowers to a `RV_REF` statement into a fresh
  * result temporary, and the caller receives a copy/move operand of that
- * temporary.  The type M3 gave the node (`borrow->ty`) is the result type:
+ * temporary. The type typeck gave the node (`borrow->ty`) is the result type:
  * Q122 fixes it from the place type alone and the builder never consults an
- * expected type.  The place type decides the shape:
+ * expected type. The place type decides the shape:
  *
  *   ref / dyn_ref / closure ref
  *       `&p` is p itself (a copy of the shared borrow, Q122); no loan and no
- *       rvalue are formed.  `^p` is E003 in M3; the node is lowered as a
+ *       rvalue are formed. `^p` is E003 in typeck; the node is lowered as a
  *       plain exclusive borrow so the body stays structurally valid.
  *   own / gc / dyn_own / closure own, gc
  *       deref-borrow of the pointee: the loan is on the owner place p
@@ -17,11 +17,11 @@
  *       of the pointee.
  *   mut / Held / dyn_mut / closure mut
  *       reborrow: the borrowed place is `*p` (one `PJ_DEREF` appended), the
- *       loan is on `*p`, the result is `ref`/`mut`.  `Held(a, T)` is treated
+ *       loan is on `*p`, the result is `ref`/`mut`. `Held(a, T)` is treated
  *       as `mut(a, T)` (Q205); the `b <= a` relation is the checker's.
  *   anything else (value types, structs, arrays, slices, str, ptr, abstract
  *   `T`)
- *       plain borrow of p itself.  In a generic body the place has abstract
+ *       plain borrow of p itself. In a generic body the place has abstract
  *       type `T`, so `&p` is `ref(_, T)` whatever `T` is instantiated with.
  *
  * A non-place operand (explicit `&e`/`^e` of a non-place owner, the receiver
@@ -29,27 +29,27 @@
  * an owner temporary of the current temp scope (Q140, §7.5): the value is
  * computed first and the loan is then on that temporary.
  *
- * Loan flavor follows the M3 origin: `BO_RECV` -> `LV_RECV`, `BO_INDEX` ->
+ * Loan flavor follows the typeck origin: `BO_RECV` -> `LV_RECV`, `BO_INDEX` ->
  * `LV_INDEX`, `BO_ARG_REBORROW` -> `LV_ARG_REBORROW`, `BO_DEREF_CALL` ->
  * `LV_DEREF_CALL` (the explicit borrow argument of the `deref`/`deref_mut`
  * call that Q155 forms for a `Deref` type), and `BO_USER` ->
  * `LV_TEMP_BORROW` when the operand was a temporary and `LV_USER` otherwise.
  * `LV_CAPTURE` and `LV_TASK_CAPTURE` belong to the closure and task capture
- * builders.  No M3 borrow node produces a `LV_GUARD` loan.
+ * builders. No typeck borrow node produces a `LV_GUARD` loan.
  *
  * Two-phase borrows (§10.4, Q81): an exclusive borrow the compiler forms for
  * a call (`BO_RECV`, `BO_INDEX`, `BO_ARG_REBORROW`) is reserved where formed
  * (`SB_MUT_2PHASE`, `two_phase = 1`) and activated at the call terminator by
- * `build_call` (a24).  A written `^x` (`BO_USER`) and the explicit borrow of
- * a deref call (`BO_DEREF_CALL`) are active at once (`SB_MUT`).  Every
+ * `build_call`. A written `^x` (`BO_USER`) and the explicit borrow of
+ * a deref call (`BO_DEREF_CALL`) are active at once (`SB_MUT`). Every
  * shared borrow is `SB_SHARED`.
  *
  * After a terminator (`cur == SIR_NONE`) no loan is created: `bld_emit`
  * would drop the `RV_REF` statement and `sir_verify` rejects a loan that no
- * borrow defines.  The result operand is still well formed.
+ * borrow defines. The result operand is still well formed.
  *
- * Not handled here: the `SF_UNSAFE` bit of the emitted statement.  `Bld`
- * carries no unsafe-region state (see the header gap noted in the a23
+ * Not handled here: the `SF_UNSAFE` bit of the emitted statement. `Bld`
+ * carries no unsafe-region state (see the header gap noted in the 
  * report); `unsafe` blocks emit `ST_UNSAFE_BEGIN/END` in build_ctrl.c. */
 
 #include <string.h>
@@ -71,7 +71,7 @@ static BorrowShape borrow_shape_of(SirTyKind k, bool excl) {
     case STK_REF:
     case STK_CLOSURE_REF:
     case STK_DYN_REF:
-        /* `&p` is p itself (Q122).  `^p` is E003, already reported by M3;
+        /* `&p` is p itself (Q122). `^p` is E003, already reported by typeck;
          * lower it as a plain exclusive borrow so the SIR stays valid. */
         return excl ? BSH_PLAIN : BSH_COPY;
     case STK_OWN:
@@ -94,8 +94,8 @@ static BorrowShape borrow_shape_of(SirTyKind k, bool excl) {
     }
 }
 
-/* Mirror of M3 check_borrow's is_place: an operand is a place unless it is a
- * value produced by an expression.  HK_TEMP is a place in M3 but the builder
+/* Mirror of typeck check_borrow's is_place: an operand is a place unless it is a
+ * value produced by an expression. HK_TEMP is a place in typeck but the builder
  * materialises it as the owner temporary it stands for. */
 static bool borrow_is_place(const HirExpr *e) {
     if (!e)
@@ -157,7 +157,7 @@ static uint8_t borrow_kind_of(bool excl, bool two_phase) {
 }
 
 /* Borrow results are Copy for the shared views and non-Copy for the
- * exclusive ones (Q77).  The TyView answers; the fallback covers a missing
+ * exclusive ones (Q77). The TyView answers; the fallback covers a missing
  * adapter in a unit test. */
 static uint8_t borrow_result_op_kind(Bld *b, SirTy rt, uint8_t kind) {
     if (rt && b->tv && b->tv->is_copy)
@@ -208,8 +208,8 @@ SirOperand bld_borrow(Bld *b, const struct HirExpr *borrow) {
 
     /* A non-place owner is evaluated into a temporary first (Q140, §7.5):
      * explicit `&e`/`^e` of `e` produced by a call, a receiver adjustment on
-     * a temporary, a comparison operand.  An HK_TEMP node already wraps the
-     * owner expression M3 chose for the temporary. */
+     * a temporary, a comparison operand. An HK_TEMP node already wraps the
+     * owner expression typeck chose for the temporary. */
     if (temp || !borrow_is_place(opnd)) {
         inner = (opnd->kind == HK_TEMP && opnd->a) ? opnd->a : opnd;
         {
@@ -236,7 +236,7 @@ SirOperand bld_borrow(Bld *b, const struct HirExpr *borrow) {
         return out;
     }
 
-    /* A reborrow borrows `*p`: one PJ_DEREF on the view place.  For a
+    /* A reborrow borrows `*p`: one PJ_DEREF on the view place. For a
      * deref-borrow of an owner (BSH_DEREF) the loan is on the owner place
      * itself (§10.4). */
     bplace = place;
@@ -255,7 +255,7 @@ SirOperand bld_borrow(Bld *b, const struct HirExpr *borrow) {
     kind = borrow_kind_of(excl, two_phase);
     flavor = borrow_flavor_of(origin, materialized && origin == BO_USER);
 
-    /* Result temporary.  The operand is a copy for the shared views and a
+    /* Result temporary. The operand is a copy for the shared views and a
      * move for an exclusive view (Q77). */
     res = bld_temp(b, rt, borrow);
     out.place = sir_place_local(b->body, res);

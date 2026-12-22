@@ -6,12 +6,12 @@
 #include "syntax/ast.h"
 #include "dyn/dyn.h"
 
-/* M3b B25: `p = e` and `p op= e` for non-index places (language.md §7.1,
-   §7.4, §7.2).  The target is typed in exclusive-place context, the value
+/* `p = e` and `p op= e` for non-index places (language.md §7.1,
+   §7.4, §7.2). The target is typed in exclusive-place context, the value
    against the place type, and a compound form goes through the same binary
-   operator rule as the desugaring `p = p op e`.  A write through a shared
+   operator rule as the desugaring `p = p op e`. A write through a shared
    `ref` and a write through `ptr(const(T))` are E003 (Q120); an index target
-   is left to M3d's index rows.  Other write-through-shared cases are M5. */
+   is left to the type checker's index rows. Other write-through-shared cases are borrowck. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -53,11 +53,11 @@ static bool err_not_place(Tc *tc, Pos at) {
 }
 
 /* §9.1: a parameter is immutable unless marked `var`, and §6.1 makes a
-   `const` binding immutable.  The write may reach the binding through a
+   `const` binding immutable. The write may reach the binding through a
    field or an element projection (`s.x = 1`), and the subject of the error
    is the binding that is not mutable — naming the projected field instead
    (as resolving `s.x` to the field declaration once did) sent the reader to
-   the struct declaration (ISS-191 row 3).  Name the root binding and say
+   the struct declaration (row 3). Name the root binding and say
    what makes it immutable. */
 static bool err_immutable(Tc *tc, Pos at, const HirDef *d) {
     const char *hint, *name;
@@ -100,13 +100,13 @@ static bool err_ptr_unsafe(Tc *tc, Pos at) {
 
 /* §11.4: a `gc(T)` handle is `Copy` and handles alias at run time, so safe
    code may form only shared borrows of it, and "checked mutation of
-   GC-managed data goes through a cell ... or through `unsafe`".  A direct
+   GC-managed data goes through a cell... or through `unsafe`". A direct
    write to the pointee is therefore the unchecked route: not a binding
    question (`var g: gc(T)` changes nothing, because the binding is never
    assigned and the handle is shared), and not a deep-`const` question
    either; it is an unsafe operation outside `unsafe`, which §12.4 makes
-   E400, exactly as a write through a raw pointer is.  A cell is the checked
-   spelling.  ISS-191 row 1. */
+   E400, exactly as a write through a raw pointer is. A cell is the checked
+   spelling. row 1. */
 static bool err_gc_unsafe(Tc *tc, Pos at, const Type *t) {
     char ts[192];
 
@@ -120,10 +120,10 @@ static bool err_gc_unsafe(Tc *tc, Pos at, const Type *t) {
 
 /* A write through an `own(T)` is a write to the owned value, and §10.1 makes
    `const` on an `own(T)` binding deep: only `var p: own(T)` permits mutating
-   what `p` owns, exactly as `^p` does (§10.4 deref-borrowing).  The write is
+   what `p` owns, exactly as `^p` does (§10.4 deref-borrowing). The write is
    therefore not an immutable-*binding* error — the binding is never assigned —
    and saying so sent the reader to the wrong place (`o` cannot be made
-   mutable when it is a parameter; `var o: own(T)` can).  Name the deep-const
+   mutable when it is a parameter; `var o: own(T)` can). Name the deep-const
    rule and the type of the owned place instead, keeping E003, the code this
    tree already gives an immutable place (§15.2 has no separate code for deep
    `const`; the shared-borrow case keeps its own wording from err_shared). */
@@ -248,7 +248,7 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
             return err_const_ptr(tc, at);
         /* The write lands in the pointee, not in the binding that holds the
            pointer: `*p = e` does not require `p` itself to be mutable, so
-           this is not E003.  What it does require is `unsafe` (§12.3: writes
+           this is not E003. What it does require is `unsafe` (§12.3: writes
            through a raw pointer), E400 outside one (§12.4), exactly as a
            field access through a raw pointer does. */
         if (!tc->in_unsafe)
@@ -274,7 +274,7 @@ static bool base_ok(Tc *tc, const HirExpr *base, Pos at) {
         /* Not the `own` answer and not a binding question: a `gc(T)` handle
            is `Copy`, aliases at run time, and §11.4 makes safe mutation of
            its pointee go through a cell, with `unsafe` the only direct
-           route.  So the write is an unsafe operation outside `unsafe`
+           route. So the write is an unsafe operation outside `unsafe`
            (§12.4), whether the binding is `var` or not. */
         if (!tc->in_unsafe)
             return err_gc_unsafe(tc, at, t);
@@ -365,7 +365,7 @@ static const Type *check_compound(Tc *tc, HirStmt *st, const Type *lt) {
     bin.b = st->init;
     /* Through check_expr, not check_binary: `p += 1` is pointer arithmetic
        (§7.3), and the binary flag F2_NEEDS_UNSAFE must reach the one gate
-       that turns it into E400 (ISS-200). */
+       that turns it into E400. */
     return check_expr(tc, &bin, NULL);
 }
 

@@ -332,10 +332,10 @@ static SexpNode *write_name(SciCtx *cx, const HirTy *t) {
     return sexp_make_list(cx->a, v, k);
 }
 
-/* A prefix type (`&T`, `^T`, `own T`, `ptr const T`, `ref(a, T)`, ...) has no
+/* A prefix type (`&T`, `^T`, `own T`, `ptr const T`, `ref(a, T)`,...) has no
    `def`: the operator lives in the AST node that hir_build_ty keeps on the
-   HIR type, and ty_ctor rebuilds the type from it.  Writing such a node as
-   `(anon ...)` loses the constructor - `ptr const c_char` became an anonymous
+   HIR type, and ty_ctor rebuilds the type from it. Writing such a node as
+   `(anon...)` loses the constructor - `ptr const c_char` became an anonymous
    ADT with two arguments, `&i32` and `^i32` became the same anonymous record
    and `own u8` repeated its operand - so the interface could not round-trip.
    Record the constructor and its argument view exactly as ty_ctor takes them

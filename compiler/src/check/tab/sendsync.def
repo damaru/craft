@@ -1,36 +1,36 @@
-/* Send/Sync structural table (spec/concurrency.md §3; M5d d01).
+/* Send/Sync structural table (spec/concurrency.md §3; borrowck).
  *
  * One row per line of the concurrency.md §3 table, in table order.
  * Format:
  *
  *   SYNCSEND(row_id, table_line, send_rule, sync_rule, flags)
  *
- * row_id    : SS_* enumerator the includer declares before including this
+ * row_id: SS_* enumerator the includer declares before including this
  *             file (the structural class of the row).
  * table_line: the row's types as written in concurrency.md §3 (for
  *             diagnostics and tests).
- * send_rule : Send answer/condition:
- *               SS_R_YES        always Send
- *               SS_R_NO         never Send
- *               SS_R_ARG_SEND   Send when the relevant type argument is Send
- *               SS_R_ARG_SYNC   Send when the relevant type argument is Sync
- *               SS_R_ALL_SEND   Send when every component/part is Send
- *               SS_R_CELL_SEND  Cell(T)/RefCell(T): Send when T is Send;
+ * send_rule: Send answer/condition:
+ *               SS_R_YES always Send
+ *               SS_R_NO never Send
+ *               SS_R_ARG_SEND Send when the relevant type argument is Send
+ *               SS_R_ARG_SYNC Send when the relevant type argument is Sync
+ *               SS_R_ALL_SEND Send when every component/part is Send
+ *               SS_R_CELL_SEND Cell(T)/RefCell(T): Send when T is Send;
  *                               Rc(T): never Send
- * sync_rule : Sync answer/condition:
- *               SS_R_YES        always Sync
- *               SS_R_NO         never Sync
- *               SS_R_ARG_SEND   Sync when the relevant type argument is Send
- *               SS_R_ARG_SYNC   Sync when the relevant type argument is Sync
- *               SS_R_ALL_SYNC   Sync when every component/part is Sync
- * flags     : SS_F_NONE        no extra condition
- *             SS_F_DYN_BOUND   dyn_* members of the row require the matching
+ * sync_rule: Sync answer/condition:
+ *               SS_R_YES always Sync
+ *               SS_R_NO never Sync
+ *               SS_R_ARG_SEND Sync when the relevant type argument is Send
+ *               SS_R_ARG_SYNC Sync when the relevant type argument is Sync
+ *               SS_R_ALL_SYNC Sync when every component/part is Sync
+ * flags: SS_F_NONE no extra condition
+ *             SS_F_DYN_BOUND dyn_* members of the row require the matching
  *                              bound written in the type (`R + Send` for
  *                              dyn_own, `R + Sync` for dyn_ref/dyn_mut)
- *             SS_F_CAPTURES    closures: inspect captured values/borrows
- *             SS_F_GC_BINDING  gc/GC-carrying: a thread-aware GC binding may
+ *             SS_F_CAPTURES closures: inspect captured values/borrows
+ *             SS_F_GC_BINDING gc/GC-carrying: a thread-aware GC binding may
  *                              state otherwise; the default is no
- *             SS_F_CELLS       the cell/Rc row (Rc is never Send)
+ *             SS_F_CELLS the cell/Rc row (Rc is never Send)
  *
  * No include guard: this file is included more than once with different
  * definitions of SYNCSEND (the X-macro convention of sir/intrin.def). */

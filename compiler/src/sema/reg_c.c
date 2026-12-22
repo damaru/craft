@@ -2,17 +2,17 @@
 #include "sema/pat_int.h"
 #include "sema/tc.h"
 
-/* M3c dispatch registration.  The expression kinds routed by check_expr.c's
+/* typeck dispatch registration. The expression kinds routed by check_expr.c's
    static table (including HX_MATCH) are deliberately absent: the static table
-   wins, so a duplicate row here would be dead.  Only the kinds no static table
+   wins, so a duplicate row here would be dead. Only the kinds no static table
    covers are listed. */
 
-/* C14 builtin_ty.c.  closure.h declares the builtin group entry; the two
+/* C14 builtin_ty.c. closure.h declares the builtin group entry; the two
    language forms have no separate header. */
 const Type *check_sizeof(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_alignof(Tc *tc, HirExpr *e, const Expect *ex);
 
-/* HS_MATCH carries its match expression in st->e (hir_build_stmt.c).  The
+/* HS_MATCH carries its match expression in st->e (hir_build_stmt.c). The
    statement form yields void, so the arms are checked against a void
    expectation rather than the value expectation check_expr would pass. */
 static const Type *check_match_stmt(Tc *tc, HirStmt *st, const Expect *ex) {

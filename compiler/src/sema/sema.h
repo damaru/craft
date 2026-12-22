@@ -57,27 +57,27 @@ struct Sema {
     /* Building a `const` initialiser: a `comptime fn` call whose value is not an
        expression is left for the compile-time evaluator instead of E605. */
     bool ct_const_init;
-    /* Building an array-length expression.  A `comptime fn` call there is left in the
+    /* Building an array-length expression. A `comptime fn` call there is left in the
        HIR instead of being expanded during the build: the length is a
        compile-time evaluation that belongs to type elaboration, where the
        items it names have their HIR and a type demanded from it is either
        available or a genuine demand cycle (E606, spec/language.md §2.2). */
     bool in_array_len;
-    /* One diagnostic per (code, position, text).  The same syntax can be
+    /* One diagnostic per (code, position, text). The same syntax can be
        diagnosed on more than one path -- `meta.type_of`'s argument is built
        by the body build, again to take its type value, and again to check it,
-       so one unresolved name reached sema_diag three times.  Identity is
+       so one unresolved name reached sema_diag three times. Identity is
        exact (same code, same span, same formatted message), so a genuinely
        distinct second error is still reported. */
     struct SemaSeenDiag { unsigned code; FileId file; uint32_t off; char *msg; }
         *seen; uint32_t nseen, capseen;
-    /* M4b B32: `@inline` records read from an imported interface (the
+    /* `@inline` records read from an imported interface (the
        callback `sci_read` dispatches gets no Module), waiting for
-       `iface_inline_attach` to link them onto the export stubs.  Owned by
+       `iface_inline_attach` to link them onto the export stubs. Owned by
        `iface_inline.c`, arena-allocated, NULL until a section is read. */
     struct IfaceInlineQ *iface_inline;
-    /* M4b B11: `@sats` records read from an interface and not yet attached to
-       a module (iface_sats.c: the `SatsQueue` behind this pointer).  NULL
+    /* `@sats` records read from an interface and not yet attached to
+       a module (iface_sats.c: the `SatsQueue` behind this pointer). NULL
        until the first `@sats` section is read; `iface_sats_attach` drains it
        right after the interface load. */
     void *iface_sats;
@@ -92,7 +92,7 @@ int    sema_check_unit(Sema *, HirUnit *);
 int    demand(Sema *, HirDef *, Need, Pos at);
 void   sema_diag(Sema *, Severity, unsigned code, Pos at, uint32_t hyg, const char *fmt, ...);
 /* Attach one note per expansion frame to an already-emitted diagnostic:
-   user <- macro1 <- macro2, each at its own call site.  sema_diag calls this
+   user <- macro1 <- macro2, each at its own call site. sema_diag calls this
    for a diagnostic that carries a hygiene id; the typer calls it for a node
    inside spliced code, whose diagnostics it raises without one. */
 void   sema_note_chain(Sema *, DiagId, uint32_t hyg);

@@ -3,13 +3,13 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* Struct and union patterns (M3c C04).
+/* Struct and union patterns (typeck C04).
  *
- * The base name is resolved by M2 into p->def; it must name a struct or a
- * union.  Every written field must exist (E200), may not be repeated (E300)
- * and must be visible from the current unit (E204 when private).  A trailing
+ * The base name is resolved by sema into p->def; it must name a struct or a
+ * union. Every written field must exist (E200), may not be repeated (E300)
+ * and must be visible from the current unit (E204 when private). A trailing
  * `..` (NF_REST on the AST node) leaves the remaining fields unspecified;
- * without it every declared field has to be mentioned.  A struct has a single
+ * without it every declared field has to be mentioned. A struct has a single
  * constructor, so the pattern can only be refuted by one of its field
  * subpatterns.
  *
@@ -73,10 +73,10 @@ static const Type *field_ty(Tc *tc, const Type *base, uint32_t i) {
    pat_check.
 
    When the scrutinee is a *different* ADT (or not an ADT at all) the
-   scrutinee is returned so the caller reports the mismatch.  The old code
+   scrutinee is returned so the caller reports the mismatch. The old code
    fell back to the pattern's own declaration type here and never compared the
-   two, so `match b { A { x } => ... }` with `b: B` type-checked by name — and
-   so did `match 42 { A { x } => ... }`.  The fallback survives only for a
+   two, so `match b { A { x } =>... }` with `b: B` type-checked by name — and
+   so did `match 42 { A { x } =>... }`. The fallback survives only for a
    scrutinee that carries no shape at all: an unresolved type variable (the
    pattern pins it) or a missing/errored scrutinee (whose sub-patterns still
    need types). */
@@ -149,7 +149,7 @@ const Type *pat_check_struct(PatCx *cx, HirPat *p) {
                       ts);
     }
     /* A struct pattern names the struct it destructures; the scrutinee has to
-       be that same instantiation.  Without this the field check below ran
+       be that same instantiation. Without this the field check below ran
        against the pattern's own declaration type and a pattern for another
        struct with the same field names had nothing left to contradict it. */
     if (base->decl != pdef) {

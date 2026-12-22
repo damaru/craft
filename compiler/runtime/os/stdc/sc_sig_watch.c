@@ -31,8 +31,8 @@ static void sc_stdc_sig_handler(int signo)
     if (bit == 0)
         return;
     sc_stdc_sig_pending_bits |= bit;
-    /* C99 signal() may reset the disposition to SIG_DFL; rearm it.  Calling
-       signal() with the delivered signal is allowed in a handler. */
+    /* C99 signal may reset the disposition to SIG_DFL; rearm it. Calling
+       signal with the delivered signal is allowed in a handler. */
     (void)signal(signo, sc_stdc_sig_handler);
 }
 

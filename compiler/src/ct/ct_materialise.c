@@ -7,9 +7,9 @@
 #include "sema/tc.h"
 #include "sema/types.h"
 
-/* e16: materialise the value subset that can reach run-time code.  Every
+/* e16: materialise the value subset that can reach run-time code. Every
    node built here carries a resolved Type (never a TY_VAR), because
-   hir_verify_core aborts on a reachable expression without one.  Bytes and
+   hir_verify_core aborts on a reachable expression without one. Bytes and
    arrays of u8 become HX_CTBYTES: a static byte array that keeps embedded
    NULs, which a C string literal cannot. */
 
@@ -36,8 +36,8 @@ static HirExpr *lit_new(Sema *s, HirExprKind k, Pos at, const Type *ty) {
     return e;
 }
 
-/* Copy bytes into the Sema arena and point the literal at them.  The NUL is
-   only a terminator; .n keeps the exact length, so embedded NULs survive. */
+/* Copy bytes into the Sema arena and point the literal at them. The NUL is
+   only a terminator;.n keeps the exact length, so embedded NULs survive. */
 static void set_bytes(Sema *s, HirExpr *e, const uint8_t *src, size_t n) {
     uint8_t *p = arena_alloc(s->arena, n + 1);
 
@@ -79,7 +79,7 @@ static int mat_str(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out)
 }
 
 /* A unit enum variant is a value: materialise it as the reference to the
- * variant definition, typed as its enum.  Payload variants are refused. */
+ * variant definition, typed as its enum. Payload variants are refused. */
 static int mat_enum(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out) {
     const HirDef *en = v->as.agg.def;
     HirExpr *e;
@@ -94,8 +94,8 @@ static int mat_enum(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *out
     return MAT_OK;
 }
 
-/* CV_BYTES carries the raw bytes in .as.s; CV_ARRAY and CV_SLICE carry CV_INT
-   elements with the u8 width.  Only the u8 width is a byte array. */
+/* CV_BYTES carries the raw bytes in.as.s; CV_ARRAY and CV_SLICE carry CV_INT
+   elements with the u8 width. Only the u8 width is a byte array. */
 static int bytes_of(const CtVal *v, const uint8_t **src, size_t *n, bool *slice) {
     *slice = false;
     if (v->k == CV_BYTES) {
@@ -144,13 +144,13 @@ static int mat_bytes(Sema *s, TyCtx *tctx, const CtVal *v, Pos at, Expansion *ou
 }
 
 /* A structure query (`fields_of`, `variants_of`, `params_of`) yields a slice
- * of compile-time-only structs.  Such a slice has no run-time representation
+ * of compile-time-only structs. Such a slice has no run-time representation
  * (its elements hold `type`/`ident`), but `.len` is a plain `usize` and is the
- * only legal run-time projection.  Materialise it as an HX_CTBYTES node typed
+ * only legal run-time projection. Materialise it as an HX_CTBYTES node typed
  * as the fixed array [N]Elem: `.len` then folds to the constant length from
  * the array type (lower/emit_struct_expr.c: the TY_ARRAY case never renders
  * the base), and the compile-time interpreter reads the same length from the
- * node's byte count.  Any other run-time use stays unsupported and is refused
+ * node's byte count. Any other run-time use stays unsupported and is refused
  * at emission, because there are no element values.
  *
  * A const initialiser is speculative and keeps the call, so the CT evaluator
@@ -248,7 +248,7 @@ int ct_materialise(Sema *s, const CtVal *v, HirScope *scope, Expansion *out) {
     default:
         /* CV_TOKEN / CV_TYPE are syntax, not values; the splice path builds
            their HIR (and its ground types), so materialising them here would
-           risk an untyped reachable node.  CV_STRUCT, CV_TUPLE and CV_ENUM
+           risk an untyped reachable node. CV_STRUCT, CV_TUPLE and CV_ENUM
            are not part of the expression subset yet. */
         return MAT_REFUSED;
     }

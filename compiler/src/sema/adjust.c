@@ -9,37 +9,37 @@
 
 /* D04: the receiver adjustment of language.md §6.7 (Requirement 30).
 
-   Every row below is one cell of the §6.7 receiver table.  The row states the
+   Every row below is one cell of the §6.7 receiver table. The row states the
    adjustment the call applies to the receiver (an Adj step list) or the error
    code that rejects the cell, together with the milestone that reports it.
    `self: T` over `ref`/`mut` (E002, non-Copy only) and over `gc` (E001,
-   non-Copy only) are M5's borrow checks; `self: mut` over a shared receiver
-   (`const T`, `const own`, `ref`, `dyn_ref`) is E003 in M3.  Cells §6.7 does
+   non-Copy only) are the borrow checker's borrow checks; `self: mut` over a shared receiver
+   (`const T`, `const own`, `ref`, `dyn_ref`) is E003 in typeck. Cells §6.7 does
    not list, and the `self: own` receiver that receives nothing owned, are
    E300 and name the declared mode.
 
    Rows, in §6.7 order:
 
-     self: T      const/value, var/value        copy if Copy, else move
-                  const/own, var/own           unbox: move T out, free alloc
-                  ref, mut, dyn_ref, dyn_mut   copy *c if Copy, else E002/M5
-                  gc                           copy *c if Copy, else E001/M5
-                  dyn_own                      unbox like own
-     self: ref(T) const/value, var/value        &c
-                  ref, dyn_ref                 c (already shared)
-                  mut, dyn_mut                 reborrow as ref
-                  own, const/var own, gc, dyn_own   &*c (deref-borrow)
-     self: own(T) const/var own, dyn_own        move c
-                  every other form             E300/M3
-     self: mut(T) var/value                     ^c
-                  mut, dyn_mut                 reborrow as mut
-                  var/own, dyn_own             ^*c (deref-borrow)
-                  const/value, const/own,      E003/M3 (shared receiver)
+     self: T const/value, var/value copy if Copy, else move
+                  const/own, var/own unbox: move T out, free alloc
+                  ref, mut, dyn_ref, dyn_mut copy *c if Copy, else E002/borrowck
+                  gc copy *c if Copy, else E001/borrowck
+                  dyn_own unbox like own
+     self: ref(T) const/value, var/value &c
+                  ref, dyn_ref c (already shared)
+                  mut, dyn_mut reborrow as ref
+                  own, const/var own, gc, dyn_own &*c (deref-borrow)
+     self: own(T) const/var own, dyn_own move c
+                  every other form E300/typeck
+     self: mut(T) var/value ^c
+                  mut, dyn_mut reborrow as mut
+                  var/own, dyn_own ^*c (deref-borrow)
+                  const/value, const/own, E003/typeck (shared receiver)
                   ref, dyn_ref
-                  gc                           E001/M5
+                  gc E001/borrowck
 
    ADJ_BYVAL is the type-dependent "copy if Copy, else move" of the spec;
-   recv_adjust resolves it to ADJ_COPY or ADJ_MOVE once T is known.  The dyn
+   recv_adjust resolves it to ADJ_COPY or ADJ_MOVE once T is known. The dyn
    forms are the trait-object counterparts of ref/mut/own (sugar.h); §6.7
    names only dyn_ref under self: mut, so the remaining dyn cells follow their
    counterpart and the ambiguity is recorded in the D04 report. */
@@ -129,7 +129,7 @@ static bool place_mutable(const HirExpr *e) {
 
         /* An exclusive view (`mut(a, T)`) is itself a mutable place: a
            method parameter `self: mut(S)` or a `mut` binding can assign its
-           fields and borrow them exclusively (§6.7, §10.4).  A binding is a
+           fields and borrow them exclusively (§6.7, §10.4). A binding is a
            `var` or its type carries the exclusive right; `ref`, `own` and
            `gc` do not become mutable by name alone. */
         if (t && t->kind == TY_MUT)
@@ -280,8 +280,8 @@ static void set_use(HirExpr *e, bool copy) {
                 (copy ? (uint32_t)F2_USE_COPY : (uint32_t)F2_USE_MOVE);
 }
 
-/* A trait object has no structural pointee in M3; M4 owns its representation,
-   so the borrow steps leave a dyn_* receiver expression unchanged.  (M4d's
+/* A trait object has no structural pointee in typeck; generics owns its representation,
+   so the borrow steps leave a dyn_* receiver expression unchanged. (the generics stage's
    trait-object dispatch in dyn_check.c reborrows the object itself per
    generics.md §5 before this table runs.) */
 static const Type *as_borrow(Tc *tc, HirExpr *e, bool excl, const Type *cur) {
@@ -381,7 +381,7 @@ const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
             reject = !(pt && ty_is_copy(tc->tctx, pt));
         }
         if (reject && row->err_ms == MS_M5) {
-            /* M5 owns the check: no M3 diagnostic, but the receiver must
+            /* borrowck owns the check: no typeck diagnostic, but the receiver must
                still be typed as the call expects it so the tree is well
                formed and check_call sees a matching argument. */
             const Type *pt = pointee(cur);

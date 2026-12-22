@@ -1,4 +1,4 @@
-/* Control-flow lowering for the HIR -> SIR builder (M5a a31):
+/* Control-flow lowering for the HIR -> SIR builder:
  * `return`, `break`, `continue`, `?`, block tails and value blocks,
  * `trap`/`unreachable` terminators, and `unsafe` blocks.
  *
@@ -9,52 +9,52 @@
  * drop or `defer`), and compiler/docs/sir.md ("Statements", "Terminators",
  * "Unsafe boundary").
  *
- * `bld_ctrl` is the single entry point.  It takes exactly one of `s` (an
+ * `bld_ctrl` is the single entry point. It takes exactly one of `s` (an
  * HS_* statement) or `e` (an HX_* expression) and, for a value expression,
  * `dst` (NULL when the value is discarded):
  *
- *   HS_RETURN      evaluate into `_0` unless the result type is void, run
+ *   HS_RETURN evaluate into `_0` unless the result type is void, run
  *                  bld_exit to depth 0 with BX_RETURN, then TM_RETURN.
- *   HS_BREAK       bld_exit to just above the target loop's BS_LOOP scope
- *   HS_CONTINUE    with BX_BREAK / BX_CONTINUE; the loop builder owns and
- *                  pops the loop scope itself.  The jump is a TM_GOTO to the
+ *   HS_BREAK bld_exit to just above the target loop's BS_LOOP scope
+ *   HS_CONTINUE with BX_BREAK / BX_CONTINUE; the loop builder owns and
+ *                  pops the loop scope itself. The jump is a TM_GOTO to the
  *                  loop's brk/cont block.
- *   HS_BLOCK       delegate to bld_block (scope, statements and tail).
- *   HS_UNSAFE      ST_UNSAFE_BEGIN, the block, ST_UNSAFE_END, and SF_UNSAFE
+ *   HS_BLOCK delegate to bld_block (scope, statements and tail).
+ *   HS_UNSAFE ST_UNSAFE_BEGIN, the block, ST_UNSAFE_END, and SF_UNSAFE
  *                  on the statements and terminators inside.
- *   HX_BLOCK       value block: delegate tail/scope handling to bld_block;
- *                  an `unsafe { ... }` written in expression or tail
+ *   HX_BLOCK value block: delegate tail/scope handling to bld_block;
+ *                  an `unsafe {... }` written in expression or tail
  *                  position carries F2_UNSAFE_BLOCK and gets the same
  *                  begin/end markers and flags.
- *   HX_CALL        a call of the prelude builtins `trap(msg)` or
- *                  `unreachable()` becomes TM_TRAP with trap kind explicit
+ *   HX_CALL a call of the prelude builtins `trap(msg)` or
+ *                  `unreachable` becomes TM_TRAP with trap kind explicit
  *                  (1, with its message operand) or unreachable (0).
- *   HX_TRY         `?` is rewritten in place to HX_MATCH by M3's check_try
+ *   HX_TRY `?` is rewritten in place to HX_MATCH by the type checker's check_try
  *                  (sema/sugar_try.c), whose early-exit arm is an HX_BLOCK
  *                  containing HS_RETURN, so the ordinary paths above lower
- *                  it.  A residual HX_TRY is an error node (for example the
- *                  `?` inside a `defer` body rejected by M3); if one is ever
+ *                  it. A residual HX_TRY is an error node (for example the
+ *                  `?` inside a `defer` body rejected by typeck); if one is ever
  *                  handed to the builder it evaluates its operand and ends
  *                  the path as an unreachable trap instead of leaving an
  *                  unterminated block.
  *
  * `?`, `or`/`or else` and `break` in expression position all arrive as
- * ordinary HIR blocks/matches by the time the builder runs.  Jumps out of a
- * `defer` body were already diagnosed by M3 (stmt.c), so none is special
+ * ordinary HIR blocks/matches by the time the builder runs. Jumps out of a
+ * `defer` body were already diagnosed by typeck (stmt.c), so none is special
  * here.
  *
- * Known interface gaps of the a02 sirbuild.h, worked around without touching
+ * Known interface gaps of the sirbuild.h, worked around without touching
  * the shared header:
  *   - `SirTerm.u.trap.trap_kind` has no shared enum; the numeric values are
  *     those of dump.c/docs/sir.md: 0 = unreachable, 1 = explicit.
- *   - `Bld` has no `in_unsafe` depth.  `ctrl_unsafe_region` records the
+ *   - `Bld` has no `in_unsafe` depth. `ctrl_unsafe_region` records the
  *     statement/block ranges emitted while lowering the body and stamps
  *     SF_UNSAFE on their statements and terminators afterwards, skipping the
  *     ST_UNSAFE_BEGIN/END markers themselves.
- *   - M2's DK_LABEL HirDef carries no `ast` pointer; build_loop.c stamps the
- *     NK_LABEL node on it.  `break`/`continue` use that NodeId as the HirId,
+ *   - the resolver's DK_LABEL HirDef carries no `ast` pointer; build_loop.c stamps the
+ *     NK_LABEL node on it. `break`/`continue` use that NodeId as the HirId,
  *     and fall back to the innermost loop if it is absent.
- *   - `bld_exit` pops the scopes it runs.  A `return` unwinds to depth 0
+ *   - `bld_exit` pops the scopes it runs. A `return` unwinds to depth 0
  *     (including BS_FN, so parameter drops run before TM_RETURN); break and
  *     continue unwind to the target loop depth + 1 so the loop builder's own
  *     pop_loop_scopes still owns the BS_LOOP scope.
@@ -67,16 +67,16 @@
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
 
-/* Trap kinds printed by dump.c (`unreachable`, `explicit`, ...). */
+/* Trap kinds printed by dump.c (`unreachable`, `explicit`,...). */
 enum { CTRL_TRAP_UNREACHABLE = 0, CTRL_TRAP_EXPLICIT = 1 };
 
-/* M3's block body terminator kind before sir_set_term (body.c). */
+/* the type checker's block body terminator kind before sir_set_term (body.c). */
 #define CTRL_TERM_UNSET 0xFFu
 
 /* ---- origins ---- */
 
 /* A statement has no HirExpr of its own; bld_origin still supplies the
- * innermost defer-copy id.  Position and NodeId come from the statement,
+ * innermost defer-copy id. Position and NodeId come from the statement,
  * and hexpr stays NULL because there is no expression node. */
 static SirOrigin ctrl_stmt_origin(Bld *b, const HirStmt *s) {
     SirOrigin o = bld_origin(b, NULL);
@@ -118,7 +118,7 @@ static void ctrl_emit_trap(Bld *b, uint8_t trap_kind, SirOperand msg, SirOrigin 
     bld_term(b, t);
 }
 
-/* 1 for the prelude `trap`, 0 for `unreachable`, -1 for any other call.  The
+/* 1 for the prelude `trap`, 0 for `unreachable`, -1 for any other call. The
  * builtin is the prelude (provided-unit) function declaration of that name;
  * a local variable or user method that happens to be named `trap` is not a
  * builtin call and stays with build_call.c. */
@@ -157,7 +157,7 @@ static int ctrl_trap_kind(const HirExpr *e) {
 
 /* A diverging builtin call: its argument (if any) is evaluated left to right
  * before the trap, then TM_TRAP ends the block with no successors and no
- * drop points (Q133, Q149).  `dst` is deliberately not assigned: no path
+ * drop points (Q133, Q149). `dst` is deliberately not assigned: no path
  * continues past the trap. */
 static void ctrl_trap_call(Bld *b, const HirExpr *e, int kind) {
     SirOperand msg;
@@ -185,12 +185,12 @@ static bool ctrl_ty_void(const TyView *tv, SirTy ty) {
 
 /* `return e;` assigns the value to the return slot `_0` (a `void` result
  * has no value: an expression, if one appears in erroneous HIR, is still
- * evaluated for its side effects and discarded).  The exit sequence of every
+ * evaluated for its side effects and discarded). The exit sequence of every
  * open scope runs with edge kind BX_RETURN, including the function scope, so
- * owned parameters are dropped and `defer` bodies run before TM_RETURN.  A
+ * owned parameters are dropped and `defer` bodies run before TM_RETURN. A
  * return expression that diverges (a trap or a `diverges` call) leaves
  * `cur == SIR_NONE`; then neither the exit sequence nor TM_RETURN is emitted
- * (traps run no drops, §10.3).  The same holds when a copied `defer` body on
+ * (traps run no drops, §10.3). The same holds when a copied `defer` body on
  * this exit traps. */
 static void ctrl_return(Bld *b, const HirStmt *s) {
     SirOrigin org;
@@ -228,7 +228,7 @@ static void ctrl_return(Bld *b, const HirStmt *s) {
 /* ---- break / continue ---- */
 
 /* The target loop's HirId: the label definition stamped by build_loop.c
- * (a27), or SIR_NONE for an unlabelled jump. */
+ *, or SIR_NONE for an unlabelled jump. */
 static HirId ctrl_label_id(const HirStmt *s) {
     if (!s || !s->def)
         return SIR_NONE;
@@ -239,10 +239,10 @@ static HirId ctrl_label_id(const HirStmt *s) {
 
 /* `break`/`continue`: run the exit sequence of every scope strictly inside
  * the target loop (exit edge BX_BREAK / BX_CONTINUE) and jump to the loop's
- * brk/cont block.  The BS_LOOP scope itself is kept for the loop builder,
+ * brk/cont block. The BS_LOOP scope itself is kept for the loop builder,
  * which pops it when the loop exits; this matches bld_exit's pop semantics
- * and the loop builder's single pop after its body.  A jump whose target is
- * absent (only possible on HIR that M3 already rejected) terminates the
+ * and the loop builder's single pop after its body. A jump whose target is
+ * absent (only possible on HIR that typeck already rejected) terminates the
  * path with an unreachable trap so the CFG stays structurally valid. */
 static void ctrl_jump(Bld *b, const HirStmt *s, bool is_continue) {
     BldScope *lp;
@@ -306,7 +306,7 @@ static void ctrl_mark_block_range(SirBody *sb, uint32_t blk, uint32_t from,
 }
 
 /* Marks every statement and terminator emitted while lowering one `unsafe`
- * body.  `begin_blk`/`begin_idx` locate the ST_UNSAFE_BEGIN marker in the
+ * body. `begin_blk`/`begin_idx` locate the ST_UNSAFE_BEGIN marker in the
  * block that was current on entry; `first_new` is the block count after the
  * marker, so every block at or above it was created inside the region.
  * `end_blk`/`end_idx` locate ST_UNSAFE_END when the body fell through; a
@@ -338,7 +338,7 @@ static void ctrl_mark_unsafe(Bld *b, uint32_t begin_blk, uint32_t begin_idx,
 
 /* Lower one `unsafe` block: emit ST_UNSAFE_BEGIN, lower the block (scope,
  * statements and tail through bld_block), emit ST_UNSAFE_END when the path
- * falls through, then stamp SF_UNSAFE on everything inside.  Owner locals
+ * falls through, then stamp SF_UNSAFE on everything inside. Owner locals
  * declared in the block are dropped by the block scope as usual (§10.3). */
 static void ctrl_unsafe_region(Bld *b, const HirBlock *blk, SirPlace *dst,
                                SirOrigin org) {
@@ -378,9 +378,9 @@ static void ctrl_unsafe_region(Bld *b, const HirBlock *blk, SirPlace *dst,
 
 /* ---- fallback for a residual HX_TRY ---- */
 
-/* M3's check_try rewrites `?` in place to HX_MATCH; the only HX_TRY node
+/* the type checker's check_try rewrites `?` in place to HX_MATCH; the only HX_TRY node
  * that can survive is the error-marked one from `?` inside a `defer` body
- * (stmt.c).  If such a body is ever lowered, keep the CFG well formed by
+ * (stmt.c). If such a body is ever lowered, keep the CFG well formed by
  * evaluating the operand (for its side effects, as far as the typed tree
  * allows) and ending the path with an unreachable trap. */
 static void ctrl_residual_try(Bld *b, const HirExpr *e) {

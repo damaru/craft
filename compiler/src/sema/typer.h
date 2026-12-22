@@ -20,7 +20,7 @@ typedef struct SatHost {
 } SatHost;
 extern const SatHost sat_builtin_host;     /* builtin_sat.c: Copy, Zeroable, Integer by structure */
 
-typedef struct WellKnown {                 /* decl handles (HirItem*), filled by prelude_wk.c from M2's wk_get(Sema*, WkId) */
+typedef struct WellKnown {                 /* decl handles (HirItem*), filled by prelude_wk.c from the resolver's wk_get(Sema*, WkId) */
     const void *option, *result;
     const void *req_copy, *req_zeroable, *req_integer, *req_drop, *req_errfrom,
                *req_partial_eq, *req_partial_ord, *req_index, *req_index_ref, *req_index_mut, *req_index_set,
@@ -32,9 +32,9 @@ typedef struct WellKnown {                 /* decl handles (HirItem*), filled by
 typedef struct CtHost { void *self; bool (*eval_u64)(void *self, const void *expr, uint64_t *out); } CtHost;
 
 
-void tc_set_sat_host(struct Tc *tc, const SatHost *h);           /* M4 */
+void tc_set_sat_host(struct Tc *tc, const SatHost *h);           /* generics */
 
-/* Hooks M4 installs (decision R2-9: registration, no weak symbols). Defaults: check_item returns
+/* Hooks generics installs (decision registration, no weak symbols). Defaults: check_item returns
    false (generic items are skipped), call, ctor_dyn and param_use report the internal E399. */
 typedef enum ParamUse { PU_METHOD, PU_FIELD, PU_UNARY, PU_BINARY, PU_INDEX, PU_FOR, PU_DEREF } ParamUse;
 typedef struct TcGenHooks {
@@ -42,13 +42,13 @@ typedef struct TcGenHooks {
     bool (*check_item)(void *self, struct Tc *tc, struct HirDef *it);                 /* true when handled */
     const Type *(*call)(void *self, struct Tc *tc, struct HirExpr *call, const struct Expect *ex);
     const Type *(*ctor_dyn)(void *self, struct Tc *tc, struct HirTy *t);
-    /* M4 request R1: an operator, method call, field access, index, `for` or deref whose operand type
-       is TY_PARAM (or a borrow of one) is routed here; M4 decides E512 vs E505 and returns the type. */
+    /* generics request R1: an operator, method call, field access, index, `for` or deref whose operand type
+       is TY_PARAM (or a borrow of one) is routed here; generics decides E512 vs E505 and returns the type. */
     const Type *(*param_use)(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use, const Type *recv);
-    /* M4d D05: a call of a requirement operation written `R.op(args...)` whose receiver is not
+    /* generics D05: a call of a requirement operation written `R.op(args...)` whose receiver is not
        an abstract parameter (check_qual_op's param route did not take it), e.g.
-       `Hash.hash(SipHash13, &k, ^h)` (spec/examples/map.craft).  M4 resolves the operation's own
-       type parameters and checks the requirement through the satisfaction table.  NULL: M3's
+       `Hash.hash(SipHash13, &k, ^h)` (spec/examples/map.craft). generics resolves the operation's own
+       type parameters and checks the requirement through the satisfaction table. NULL: the type checker's
        ordinary error path. */
     const Type *(*req_op)(void *self, struct Tc *tc, struct HirExpr *call);
     /* MD-1: a method call `Type(args).m(vargs...)` through a type
@@ -64,32 +64,32 @@ typedef struct TcGenHooks {
 } TcGenHooks;
 void tc_set_gen_hooks(struct Tc *tc, const TcGenHooks *h);
 
-/* M4 request R2: check one body with a generic environment. Tc.genv is an opaque pointer to M4's
-   Env (where-clauses, parameters); NULL for non-generic bodies. M4's gen_check_item sets it and calls
+/* generics request R2: check one body with a generic environment. Tc.genv is an opaque pointer to the generics stage's
+   Env (where-clauses, parameters); NULL for non-generic bodies. the generics stage's gen_check_item sets it and calls
    tc_check_fn_body once per generic item. */
 void tc_check_fn_body(struct Tc *tc, struct HirDef *fn);
 void tc_set_genv(struct Tc *tc, void *genv);
 void *tc_genv(const struct Tc *tc);
-/* M4 request R5: SatHost.query may receive arguments with TF_HAS_PARAM; the host reads the
+/* generics request R5: SatHost.query may receive arguments with TF_HAS_PARAM; the host reads the
    where-environment through tc_genv. The level-0 hosts answer SAT_NOMATCH for such arguments. */
 
-/* Extension table for HIR kinds added by later milestones (M9 scope/start/spawn/select, M10 list
-   and map literals): kinds >= HK_EXT_BASE (0x200, defined in M2's hir.h). check_expr dispatches to
+/* Extension table for HIR kinds added by other stages (conc scope/start/spawn/select, dyn list
+   and map literals): kinds >= HK_EXT_BASE (0x200, defined in the resolver's hir.h). check_expr dispatches to
    the registered checker; an unregistered extension kind is the internal E399. */
 typedef const Type *(*ExtCheck)(struct Tc *tc, struct HirExpr *e, const struct Expect *ex);
 void tc_register_ext(uint32_t kind, ExtCheck f);
-/* HX_OTHER (M2's node for AST forms M2 does not lower itself, e.g. M9 scope/select, M10 dyn
-   literals): dispatched by the AST kind of e->ast; unregistered = E399. Used by M9 and M10. */
+/* HX_OTHER (the resolver's node for AST forms sema does not lower itself, e.g. conc scope/select, dyn dyn
+   literals): dispatched by the AST kind of e->ast; unregistered = E399. Used by conc and dyn. */
 void tc_register_other(uint32_t ast_kind, ExtCheck f);
 /* Constant-constructor predicate for top-level const initialisers (Q143, language.md §5.6);
-   M9 marks Atomic/Mutex constructors. Default: none beyond M3's own rules. */
+   conc marks Atomic/Mutex constructors. Default: none beyond the type checker's own rules. */
 void tc_set_const_ctor(struct Tc *tc, bool (*is_ctor)(const struct HirDef *callee));
-/* Typed-dump printer for extension kinds (M9, M10); unregistered kinds print as `ext#N`. */
+/* Typed-dump printer for extension kinds; unregistered kinds print as `ext#N`. */
 typedef void (*HirDumpFn)(struct Sb *out, const struct HirExpr *e);
 void hir_dump_register_ext(uint32_t kind, HirDumpFn f);
 
-/* DynHooks (M10, dynamic files): called at the seven inference points where a Dyn operand or a
-   Dyn expected type changes the rule. All NULL by default; M10c installs them with tc_set_dyn_hooks
+/* DynHooks (dyn, dynamic files): called at the seven inference points where a Dyn operand or a
+   Dyn expected type changes the rule. All NULL by default; dyn installs them with tc_set_dyn_hooks
    and never edits infer.c or the check_* files. Each returns NULL to fall back to the static rule. */
 typedef struct DynHooks {
     void *self;
@@ -106,6 +106,6 @@ typedef struct DynHooks {
 } DynHooks;
 void tc_set_dyn_hooks(struct Tc *tc, const DynHooks *h);
 
-const LayoutTypeOps *tc_layout_ops(TyCtx *tc);   /* layout_ops.c (B39): the adapter over Type and TyHost */
+const LayoutTypeOps *tc_layout_ops(TyCtx *tc);   /* layout_ops.c: the adapter over Type and TyHost */
 
 #endif

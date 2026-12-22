@@ -8,11 +8,11 @@
 #include "strbuf.h"
 #include "syntax/ast.h"
 
-/* M4b B13: the satisfaction checks of Requirement 11 (rules.md B.3, B.5,
+/* the satisfaction checks of Requirement 11 (rules.md B.3, B.5,
    Q154, Q156, Q175).
 
-   `sat_collect_unit` (B06) has already built every `Sat` of the unit and
-   handed it to `coh_add`.  This pass reads the collected record back through
+   `sat_collect_unit` has already built every `Sat` of the unit and
+   handed it to `coh_add`. This pass reads the collected record back through
    the satisfaction table and checks each satisfaction where it is written:
 
      1. arity: the argument tuple must have one entry per requirement
@@ -21,7 +21,7 @@
      2. prerequisites: each `R`'s `where` predicate, with the requirement's
         parameters substituted by the satisfaction's arguments, resolved in
         the satisfaction's environment (`req_resolve`, E505 at the
-        satisfaction).  The environment is the satisfaction's own `where`
+        satisfaction). The environment is the satisfaction's own `where`
         (with its prerequisite closure) plus - Q156 - the implied bounds of
         the type whose application is the first argument, exactly what
         `env_add_implied` gives a type's own methods;
@@ -29,32 +29,31 @@
         `const` line, and no `const` line names an operation the requirement
         does not declare (E508);
      4. each bound function against the operation signature, substituted
-        with the satisfaction's arguments.  A bound function with parameters
+        with the satisfaction's arguments. A bound function with parameters
         of its own (or a method of a generic type: its head parameters) is
         first unified against the operation signature by `sig_bind_generic`
         (its parameters flexible, the operation's own and the satisfaction's
         arguments rigid, rules.md B.5); the resulting signature is compared
         with the operation's region-erased (`Type.shape`): the non-lifetime
-        structure must match exactly (E300 at the `const` line), and - ISS-683
-        - the region-kind direction rules of Q154 are checked on the
-        elaborated regions where they are decidable without M5 (`static`
+        structure must match exactly (E300 at the `const` line), and - - the region-kind direction rules of Q154 are checked on the
+        elaborated regions where they are decidable without borrowck (`static`
         outlives every region, nothing else outlives `static`, Q154's
-        lifetime subsumption, borrow-checker.md §10.6).  A named/elided
-        region pair needs M5's variance solver: it is accepted here and
-        recorded on the pair with `life_deferred`.  The (substituted
+        lifetime subsumption, borrow-checker.md §10.6). A named/elided
+        region pair needs the borrow checker's variance solver: it is accepted here and
+        recorded on the pair with `life_deferred`. The (substituted
         operation signature, instantiated bound-function signature) pair is
-        recorded for M5's lifetime half of Q154 (`sat_pairs`).  A bound
+        recorded for the borrow checker's lifetime half of Q154 (`sat_pairs`). A bound
         expression that is not a named declaration (an anonymous closure, or
-        a name M2 could not resolve) has no HIR signature in M2's HIR and is
+        a name sema could not resolve) has no HIR signature in the resolver's HIR and is
         skipped - recorded as a carry rather than given a diagnostic the
         spec does not name;
      5. the bound function's own `where` predicates, substituted with the
         substitution (4) found, must be implied by the satisfaction's
         environment plus the operation's own `where` (Q175), E505 at the
-        `const` line (plan decision 15);
+        `const` line;
      6. every law of the requirement needs exactly one law line; a missing
         line, a second line for one law, or a line for a law the requirement
-        does not declare is E508 (decision R3-2 for the missing line);
+        does not declare is E508 (decision for the missing line);
      7. a `requires by/ensures by` contract line is legal only for a clause
         the requirement's operation has; `SatClause.op == UINT32_MAX` (from
         collect_sat: no operation or more than one carries that clause) is
@@ -62,9 +61,9 @@
      8. `unsafe satisfy` is allowed only for `Send`/`Sync` (E508 elsewhere);
      9. the bound function's body is checked once in its own `Env` (its
         `where` and, for a method of a generic type, the type's implied
-        bounds).  A non-generic body was already checked by M3's unit pass;
+        bounds). A non-generic body was already checked by the type checker's unit pass;
         `tc_check_fn_body` is idempotent, so this pass only adds the generic
-        bound functions M3 skipped.
+        bound functions typeck skipped.
 
    `unsafe satisfy` on a non-`Send`/`Sync` requirement and every other check
    use only existing diagnostic codes (E300, E505, E508). */
@@ -133,9 +132,9 @@ static bool ty_has_var(const Type *t) {
     return !u || u->kind == TY_VAR || (u->flags & TF_HAS_VAR);
 }
 
-/* The name M2's AST gives the i-th `kind` member of the satisfaction, found
+/* The name the resolver's AST gives the i-th `kind` member of the satisfaction, found
    by source position (collect_sat records `node_pos` of the member), with the
-   i-th member as the fallback when positions are absent.  `SatBind` and
+   i-th member as the fallback when positions are absent. `SatBind` and
    `SatLaw` carry no name of their own (reqs.h); this is how an unknown name
    is spelled in its E508. */
 static Sym member_name(const GenCtx *g, const Sat *s, NodeKind kind, Pos at, uint32_t nth) {
@@ -178,7 +177,7 @@ static Env *sat_env(GenCtx *g, const Sat *s) {
 }
 
 /* Requirement parameters (owner = the requirement declaration, index = its
-   position in `Req.gen.params`) to the satisfaction's arguments.  A
+   position in `Req.gen.params`) to the satisfaction's arguments. A
    value/const argument is not representable in `Sat.args`: collect_sat
    elaborates every argument as a type (`collect_ast_type`), so a constant or
    lifetime argument is reported there (E308) and never reaches this pass. */
@@ -264,8 +263,8 @@ static uint32_t check_prereqs(GenCtx *g, const Sat *s, const Req *req, const Sub
 /* ---- 3/4/5. bindings, signatures, bound function `where` ---- */
 
 /* The CollectPK that maps the bound function's parameter declarations (the
-   key M3's ty_elab used) to (the bound function declaration, index in its
-   M4 `Generics`).  Built the same way collect_gen.c builds the `Generics` of
+   key the type checker's ty_elab used) to (the bound function declaration, index in its
+   generics `Generics`). Built the same way collect_gen.c builds the `Generics` of
    a function: the `HirGenerics` parameters first, then the type/const/
    lifetime parameters written in the function's own parameter list. */
 static uint32_t fn_pk(GenCtx *g, const HirDef *fd, CollectPK **out) {
@@ -323,7 +322,7 @@ static bool pk_has_generic(const CollectPK *pk, uint32_t n) {
 }
 
 /* Count the operations of `req` that carry a `requires` (or `ensures`)
-   contract clause.  collect_sat's `SatClause.op` is UINT32_MAX both for none
+   contract clause. collect_sat's `SatClause.op` is UINT32_MAX both for none
    and for several; this distinguishes them for the E508 note. */
 static uint32_t count_contract_ops(const Req *req, bool ensures) {
     uint32_t i, k, n = 0;
@@ -351,7 +350,7 @@ static uint32_t count_contract_ops(const Req *req, bool ensures) {
 
 /* Check one bound function's `where` predicates against the satisfaction's
    environment (the satisfaction's `where`, Q156 implied bounds of the first
-   argument, and the operation's own `where`, Q175).  `out` substitutes the
+   argument, and the operation's own `where`, Q175). `out` substitutes the
    bound function's parameters with what `sig_bind_generic` bound them to. */
 static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
                                const SatBind *b, const HirDef *fd, const Generics *fgen,
@@ -404,13 +403,13 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
 }
 
 /* The bound function's body, checked once in its own Env (its `where`, and -
-   ISS-683 - the implied bounds of every type constructor in its signature
+   - the implied bounds of every type constructor in its signature
    plus, for a method of a generic type, that type's head application; the
-   same environment `gen_body_env` builds for any function).  A non-generic
-   bound function's body was already checked by M3's unit pass
-   (sema_check_unit); a generic one was skipped by M3's check_item and is
-   typed here.  tc_check_fn_body is idempotent through `fn->state`, so a body
-   is never checked twice.  B18's driver installs M4's TcGenHooks (B17)
+   same environment `gen_body_env` builds for any function). A non-generic
+   bound function's body was already checked by the type checker's unit pass
+   (sema_check_unit); a generic one was skipped by the type checker's check_item and is
+   typed here. tc_check_fn_body is idempotent through `fn->state`, so a body
+   is never checked twice. 's driver installs the generics stage's TcGenHooks
    before the satisfactions are checked, so abstract operations in the body
    are routed to op_lookup's param_use. */
 static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fgen, HirUnit *hu) {
@@ -429,7 +428,7 @@ static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fg
     if (!fd->as.fn.body)
         return 0;
     if (!fgen->nparams)
-        return 0;                      /* non-generic: M3 already checked it */
+        return 0;                      /* non-generic: typeck already checked it */
     e = gen_body_env(g, genh_decl(fd));
     if (!e)
         return 0;
@@ -446,15 +445,15 @@ static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fg
     return (uint32_t)(diags_count(g->dg, SEV_ERROR) - before);
 }
 
-/* ---- ISS-683: Q154 lifetime subsumption on the region kinds M4 has ---- */
+/* ----: Q154 lifetime subsumption on the region kinds generics has ---- */
 
 enum { V_COV, V_CONTRA, V_INV };
 typedef struct LifeCtx { bool deferred; } LifeCtx;
 
 /* `long_rg` must outlive `short_rg` (borrow-checker.md §10.6): equality of
    the interned region (both elided, or the same named parameter) or `static`
-   on the long side decides now; nothing else outlives `static`.  Any other
-   named/elided pair needs M5's solver and is deferred, not rejected. */
+   on the long side decides now; nothing else outlives `static`. Any other
+   named/elided pair needs the borrow checker's solver and is deferred, not rejected. */
 static bool life_region(LifeCtx *c, const Region *long_rg, const Region *short_rg) {
     if (long_rg == short_rg)
         return true;
@@ -484,8 +483,8 @@ static bool life_at(LifeCtx *c, const Type *f, const Type *op, int v) {
    covariant in the region and the element; mut, slice_mut covariant in the
    region and invariant in the element; own, gc, array, tuple covariant;
    ptr invariant; function types contravariant in parameters and covariant in
-   the result).  The payloads of an ADT, a `dyn` object or a `vec` have a
-   variance computed by M5 from the type's fields, so a region inside one is
+   the result). The payloads of an ADT, a `dyn` object or a `vec` have a
+   variance computed by borrowck from the type's fields, so a region inside one is
    deferred. */
 static bool life_pairs(LifeCtx *c, const Type *f, const Type *op, int v, int depth) {
     uint32_t i;
@@ -536,7 +535,7 @@ static bool life_pairs(LifeCtx *c, const Type *f, const Type *op, int v, int dep
 /* The Q154 lifetime check of one bound signature against the operation's
    substituted signature: `fn_sig` must be a lifetime subtype of `op_sig`.
    Returns false for a direction the region kinds alone disprove; sets
-   `*deferred` when any named/elided region pair is left to M5. */
+   `*deferred` when any named/elided region pair is left to borrowck. */
 static bool sig_lifetime_ok(const Type *fn_sig, const Type *op_sig, bool *deferred) {
     LifeCtx c;
 
@@ -664,7 +663,7 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
 }
 
 /* Record the (operation signature, bound function) pairs of one satisfaction
-   for M5's Q154 check (`sat_pairs`).  Replaces an earlier record for the same
+   for the borrow checker's Q154 check (`sat_pairs`). Replaces an earlier record for the same
    id, so a second check does not duplicate it. */
 static void pairs_put(GenCtx *g, SatId id, const SatPair *pairs, uint32_t n) {
     SatPairTable *t = g->satpairs;
@@ -869,7 +868,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
     }
 
     /* 8. `unsafe satisfy` only for Send/Sync, and for Drop with may_dangle
-       (ISS-705, Q207: `pragma(may_dangle(P)) unsafe satisfy (...) Drop(...)`). */
+       (Q207: `pragma(may_dangle(P)) unsafe satisfy (...) Drop(...)`). */
     prelude_of = (uint32_t)req_prelude_of(g, s->req);
     if (s->is_unsafe && !(req->flags & RQ_UNSAFE_OK) &&
         prelude_of != (uint32_t)PR_SEND && prelude_of != (uint32_t)PR_SYNC &&

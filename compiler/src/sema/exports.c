@@ -1,14 +1,14 @@
-/* Exports from an interface (M2c c08).
+/* Exports from an interface.
  *
  * `exports_from_sci` turns the `@decls` section of a parsed `.crafti` into the
  * `Exports` an importer resolves against: `HirDef` stubs with their signatures
  * read back through `sci_ty.c`, public names in `pub`, every private name in
  * `defscope` with `DF_HIDDEN` so resolution can tell E204 from E200, and the
- * compile-time closure in `ctclosure`.  Hidden exports (R2-2) are declared in
+ * compile-time closure in `ctclosure`. Hidden exports are declared in
  * the definition-site scope only: nothing names them from `pub`.
  *
  * Record kinds follow `sci_write.c` (and `sci_write_ct.c` for `ctfn`,
- * `const` values and `hidden-export`).  Two passes: the first creates a stub
+ * `const` values and `hidden-export`). Two passes: the first creates a stub
  * for every name so a later record's type can refer forward, the second
  * fills signatures and member scopes. */
 
@@ -280,8 +280,8 @@ static void read_typed_params(ExpCtx *e, HirDef *owner, HirDefs *out, const Sexp
     }
 }
 
-/* An unnamed parameter list `(params T T ...)`, as in ctfn and hidden-export
- * signatures.  A `comptime fn` also writes `(tparam NAME)`, `(rest CAT)` and
+/* An unnamed parameter list `(params T T...)`, as in ctfn and hidden-export
+ * signatures. A `comptime fn` also writes `(tparam NAME)`, `(rest CAT)` and
  * `(cat CAT)` so the kind and the syntax category survive the interface. */
 static void read_type_params(ExpCtx *e, HirDef *owner, HirDefs *out, const SexpNode *ps) {
     const SexpNode *k;
@@ -473,7 +473,7 @@ static CtVal *val_new(ExpCtx *e, CtKind k) {
 }
 
 /* `(int TYPE N)`: TYPE is the writer's spelling of the value's width and
- * signedness (`i32`, `u64`, `untyped`).  `isize`/`usize` are still read
+ * signedness (`i32`, `u64`, `untyped`). `isize`/`usize` are still read
  * because an interface written before that spelling was fixed may carry them;
  * 64 bits is what they meant. */
 static bool int_shape(const char *name, int *bits, bool *sgn) {
@@ -494,7 +494,7 @@ static bool int_shape(const char *name, int *bits, bool *sgn) {
 
 static const CtVal *val_from(ExpCtx *e, const SexpNode *n);
 
-/* The `DEF` a `(struct (name ...) ...)` / `(enum (name ...) ...)` value names.
+/* The `DEF` a `(struct (name...)...)` / `(enum (name...)...)` value names.
  * The record stores a type, so the definition comes back through the same
  * reader every other type reference uses. */
 static const HirDef *val_agg_def(ExpCtx *e, const SexpNode *n) {
@@ -640,9 +640,9 @@ static const CtVal *val_from(ExpCtx *e, const SexpNode *n) {
 }
 
 /* A compile-time constant's evaluated value: `(val V)` in a `const` record.
- * The writer has recorded it since c04, but nothing read it back, so a
+ * The writer has recorded it since, but nothing read it back, so a
  * consumer of the unit saw a constant with a type and no value — a quote that
- * named it kept the (def ...) reference instead of folding, and lowering then
+ * named it kept the (def...) reference instead of folding, and lowering then
  * emitted a C symbol the importing unit never declares. */
 static void fill_const(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *t = value_of(rec, "ty"), *init = value_of(rec, "init");
@@ -665,14 +665,14 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     uint32_t nops = 0, nlaws = 0;
 
     read_generics(e, &d->as.req.gen, rec);
-    /* ISS-681: each parameter definition's owner is the requirement, so an
+    /* each parameter definition's owner is the requirement, so an
        operation signature elaborated from the record re-keys (parameter ->
        (requirement, index)) the same way the source requirement's does. */
     for (uint32_t gi = 0; gi < d->as.req.gen.params.n; gi++)
         if (d->as.req.gen.params.v[gi])
             d->as.req.gen.params.v[gi]->parent = d;
     read_where(e, &d->as.req.gen, rec);
-    /* ISS-681: the `out` parameter mask restores each parameter's DF_OUT. */
+    /* the `out` parameter mask restores each parameter's DF_OUT. */
     {
         const SexpNode *om = value_of(rec, "out");
         uint64_t mask = 0;
@@ -759,11 +759,11 @@ static void fill_law(ExpCtx *e, HirDef *d, const SexpNode *rec) {
 }
 
 /* Rebuild a `comptime fn` from the padded source text its `(body (origin "REL" L C)
- * "TEXT")` record carries.  Parsing the text through the real Ast and SrcMap
+ * "TEXT")` record carries. Parsing the text through the real Ast and SrcMap
  * keeps the original file, line and column, so diagnostics and `#line` map
- * back to where the macro was written.  The HIR is built in the defining
+ * back to where the macro was written. The HIR is built in the defining
  * unit's scope (DEFSCOPE) so a free name of a quote resolves at the
- * definition site (R2-2), not in the importer. */
+ * definition site, not in the importer. */
 static bool fill_ctfn_body(ExpCtx *e, HirDef *d, const SexpNode *body) {
     const SexpNode *orig = body->kids ? body->kids->next : NULL;
     const SexpNode *txt = orig ? orig->next : NULL;
@@ -851,9 +851,9 @@ static bool fill_ctfn_body(ExpCtx *e, HirDef *d, const SexpNode *body) {
     return true;
 }
 
-/* `(ctfn NAME (params T...) RET (body ...))`.  The body text is authoritative:
+/* `(ctfn NAME (params T...) RET (body...))`. The body text is authoritative:
  * it carries the parameter categories (`T: type`, `token`, rest refinements)
- * that the signature record cannot spell.  The record is the fallback for an
+ * that the signature record cannot spell. The record is the fallback for an
  * interface whose body is missing or unparseable. */
 static void fill_ctfn(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const SexpNode *body = tagged(rec, "body");
@@ -881,8 +881,8 @@ static void fill_hidden_export(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     const char *cname = cn ? sexp_str_data(cn, NULL) : NULL;
     /* The `ctfn` and `const` records carry the authoritative signature: a
      * `comptime fn` body rebuilds its parameters from source, so their categories
-     * and AST nodes survive.  When one of those records was already read,
-     * `(sig ...)` is only a fallback and must not replace the parameters. */
+     * and AST nodes survive. When one of those records was already read,
+     * `(sig...)` is only a fallback and must not replace the parameters. */
     bool have_sig = (d->kind == DK_CONST || d->kind == DK_VAR)
                         ? d->as.cnst.ty != NULL
                         : d->as.fn.params.n > 0 || d->as.fn.ret != NULL || d->as.fn.body != NULL;
@@ -983,9 +983,9 @@ static void add_private(ExpCtx *e, HirDef *d, bool ct) {
 }
 
 /* The `(hidden NAME KIND)` record runs first and declares the private stub in
- * DEFSCOPE so a lookup can report E204.  Every later record about the same
- * item — `(hidden-export ...)` for its signature, `(ctfn ...)` for its body,
- * `(const ...)` for its type and value — must fill that same stub.  Creating
+ * DEFSCOPE so a lookup can report E204. Every later record about the same
+ * item — `(hidden-export...)` for its signature, `(ctfn...)` for its body,
+ * `(const...)` for its type and value — must fill that same stub. Creating
  * a second one leaves the scoped stub empty, and since `sci_resolve_name`
  * searches the hidden list and the definition-site scope, the empty stub is
  * the one a consumer's quote resolves: an imported `comptime fn` then reports E601
@@ -1112,7 +1112,7 @@ Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
         stub[i++] = make_stub(&e, rec, tag);
     }
 
-    /* ISS-666 item 2: expose defining-unit import aliases (`DK_MODULE`) in
+    /* item 2: expose defining-unit import aliases (`DK_MODULE`) in
        `exp->defscope` so imported `comptime fn` bodies rebuilt by `fill_ctfn`
        can resolve qualified calls like `m.type_name(...)`. */
     if (mod->unit && mod->unit->scope) {
@@ -1190,8 +1190,8 @@ Exports *exports_from_sci(Sema *s, Module *mod, const Sci *sc) {
 
     /* The stub unit's item list is what a method lookup walks
        (method.c:inherent_on reads decl->unit->items for a method of the
-       receiver's type).  Without this every method of an imported type was
-       E200 even though its record is in the interface (ISS-692). */
+       receiver's type). Without this every method of an imported type was
+       E200 even though its record is in the interface. */
     if (i) {
         e.unit->items.v = arena_alloc(s->arena, i * sizeof *e.unit->items.v);
         e.unit->items.n = 0;

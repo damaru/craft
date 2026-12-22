@@ -5,36 +5,36 @@
 #include "sema/gen_hir.h"
 #include "sema/traits.h"
 
-/* M4b B07: well-formedness of written types (Requirement 15, Q156,
+/* well-formedness of written types (Requirement 15, Q156,
    generics.md §1, §3).
 
-   A type expression `S(A1, ..., An)` must meet S's declaration `where`
-   clause after substituting the arguments.  Concrete arguments are answered
+   A type expression `S(A1,..., An)` must meet S's declaration `where`
+   clause after substituting the arguments. Concrete arguments are answered
    by the satisfaction table (`req_resolve`; a failure is `diag_unsat`'s
    E505); abstract arguments only by the definition's environment (`env_has`,
    Requirement 14) - the E505 carries the "restate the constraint" hint,
    because an implied bound of S holds only in S's own methods, in
-   satisfactions whose first argument is S(params), and - ISS-683 - in a
+   satisfactions whose first argument is S(params), and - - in a
    function or method whose parameter or result types mention `S(args...)`
-   (Q156).  A holder type propagates the constraint through its fields:
+   (Q156). A holder type propagates the constraint through its fields:
    `wf_check_unit` checks the fields and variant payloads of every
    declaration in the unit, and the parameter and result types of every
    declared function, method and foreign function, each with the
    declaration's own environment (a function or method whose signature
    names `S(args...)` carries `S`'s implied bounds; a method of `S` also
-   carries those of `S`'s head application).  Every written type expression
+   carries those of `S`'s head application). Every written type expression
    in a body
-   is checked too (ISS-680 SW-2): the annotation of a binding (`WF_LOCAL`),
+   is checked too (SW-2): the annotation of a binding (`WF_LOCAL`),
    the target of a cast (`WF_CAST`), an explicit type argument of a generic
    call (`WF_ARG`) and a closure's parameter or result annotation, each with
-   the body's own environment (`gen_body_env`).  A body the typer finishes
+   the body's own environment (`gen_body_env`). A body the typer finishes
    after `wf_check_unit` is walked from `wf_drain` (the drain check_body.c
-   runs after each body).  `wf_note`/`wf_drain` are also the queued form for
-   expression sites and bodies after collection (Key decision 7); a
-   trait-object payload (`WF_DYN`) is M4c's site).
+   runs after each body). `wf_note`/`wf_drain` are also the queued form for
+   expression sites and bodies after collection; a
+   trait-object payload (`WF_DYN`) is the generics stage's site).
    `wf_union_field_violation` returns the reason a type is not allowed as an
-   untagged union field (generics.md §3, and the `Plain` predicate of ISS-682);
-   B12 checks every union's fields with it at the declaration, generic or not,
+   untagged union field (generics.md §3, and the `Plain` predicate of);
+   checks every union's fields with it at the declaration, generic or not,
    so no instantiation-time union check exists (generics.md §3). */
 
 typedef struct WfEnt {
@@ -81,8 +81,8 @@ static const char *type_spelling(GenCtx *g, const Type *t, char *buf, size_t n) 
 /* ---- the substitution of an ADT application into its Generics ---- */
 
 /* Binds the application's arguments into `sb` under the parameter indices of
-   `gen` (the M4a convention of env.c: the owner is `gen->owner` and the index
-   is the position in the full parameter list).  Named region parameters are
+   `gen` (the generics convention of env.c: the owner is `gen->owner` and the index
+   is the position in the full parameter list). Named region parameters are
    also bound, so a predicate carrying a lifetime substitutes. */
 static void subst_app(GenCtx *g, Subst *sb, const Generics *gen, const Type *adt) {
     const HirDef *hd = genh_def(adt->decl);
@@ -134,8 +134,8 @@ static void subst_app(GenCtx *g, Subst *sb, const Generics *gen, const Type *adt
         }
         if (!has)
             continue;
-        /* M4a keys a TY_PARAM by its owner declaration and the position in
-           the full parameter list; M3's elaborated field and signature types
+        /* generics keys a TY_PARAM by its owner declaration and the position in
+           the full parameter list; the type checker's elaborated field and signature types
            key it by the parameter declaration and the index among its kind.
            Binding both lets a predicate built in either form substitute. */
         subst_bind(sb, gen->owner, i, v);
@@ -144,9 +144,9 @@ static void subst_app(GenCtx *g, Subst *sb, const Generics *gen, const Type *adt
     }
 }
 
-/* The environment facts built by collect_gen key a parameter in the M4a
-   owner form, while an elaborated field type carries M3's parameter-declaration
-   key.  Compare the predicate in the environment's own keying as a fallback. */
+/* The environment facts built by collect_gen key a parameter in the generics
+   owner form, while an elaborated field type carries the type checker's parameter-declaration
+   key. Compare the predicate in the environment's own keying as a fallback. */
 static const Type *normalize_arg(GenCtx *g, const Env *e, const Type *t) {
     const Generics *gen;
     const Type **ty = NULL;
@@ -404,9 +404,9 @@ static uint32_t walk_type(GenCtx *g, const Env *e, const Type *t, Pos at,
                 errs += walk_type(g, e, t->kids[i], at, where, depth + 1);
         break;
     case TY_DYN:
-        /* M4c: a trait object's written payload type argument (dyn_ref(a,
+        /* a trait object's written payload type argument (dyn_ref(a,
            Talk(Cell(String)))) was checked once at construction: dynobj_ctor.c
-           queues it with wf_note(..., WF_DYN) and wf_drain checks it.  Walking
+           queues it with wf_note(..., WF_DYN) and wf_drain checks it. Walking
            it again here would report the same E505 twice. */
         break;
     case TY_TUPLE:
@@ -447,13 +447,13 @@ uint32_t wf_check(GenCtx *g, const Env *e, const Type *t, Pos at, WfWhere where)
 /* ---- expression sites: locals, casts and explicit generic arguments ---- */
 
 /* Requirement 15 / Q156: every written type expression is checked after
-   substitution.  Members, signatures and aliases are walked by the passes
+   substitution. Members, signatures and aliases are walked by the passes
    above/below; the type expressions a body writes are the annotation of a
    binding, the target of a cast, an explicit type argument of a generic call
-   (and the annotation of a closure parameter or result).  The typed HIR keeps
+   (and the annotation of a closure parameter or result). The typed HIR keeps
    each of them as a HirTy whose `ty` the typer already elaborated, so the
-   walk reads those types with the body's environment (`gen_body_env`).  A
-   trait-object payload (`WF_DYN`) is M4c's. */
+   walk reads those types with the body's environment (`gen_body_env`). A
+   trait-object payload (`WF_DYN`) is the generics stage's. */
 
 static bool body_type_def(DefKind k) {
     switch (k) {
@@ -468,7 +468,7 @@ static bool body_type_def(DefKind k) {
 
 /* A type written in expression position: an elaborated `HX_TYPE`, a name of
    a type declaration, or an application `S(A)` that the parser built as a
-   call of a type head.  Mirrors gen_hooks.c's hk_is_type_expr. */
+   call of a type head. Mirrors gen_hooks.c's hk_is_type_expr. */
 static bool body_is_type_expr(const HirExpr *a) {
     uint32_t i;
 
@@ -490,7 +490,7 @@ static bool body_is_type_expr(const HirExpr *a) {
            body_type_def(a->def->kind);
 }
 
-/* The written type of one explicit generic argument.  `a->ty` is the type
+/* The written type of one explicit generic argument. `a->ty` is the type
    gcall_open's caller elaborated for it (gen_hooks.c); an `HX_TYPE` also
    keeps its HirTy. */
 static uint32_t body_check_arg(GenCtx *g, const Env *e, const HirExpr *a) {
@@ -707,7 +707,7 @@ static void body_walk_mark(GenCtx *g, WfQueue *q, const HirDef *d) {
 
 /* A body of the recorded unit whose expression sites have not been walked
    yet and that the typer has since finished (a generic body typed by
-   gen_check_bodies_unit after wf_check_unit).  `gen_env` is the environment
+   gen_check_bodies_unit after wf_check_unit). `gen_env` is the environment
    the body was just checked in (check_body.c installs it before its drain),
    or NULL. */
 static uint32_t body_check_pending(GenCtx *g, WfQueue *q) {
@@ -877,7 +877,7 @@ uint32_t wf_check_unit(GenCtx *g, Unit u) {
             if (d->kind != DK_STRUCT && d->kind != DK_UNION && d->kind != DK_ENUM)
                 continue;
             /* A private aggregate is in both `items` and `hidden`; its fields
-               are checked once, in the `items` pass (ISS-680 SW-3). */
+               are checked once, in the `items` pass (SW-3). */
             if (pass == 1 && in_items(hu, d))
                 continue;
             gen = gen_of(g, genh_decl(d));

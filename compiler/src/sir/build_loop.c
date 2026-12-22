@@ -6,10 +6,10 @@
  *
  * `break` and `continue` statements are lowered by build_ctrl.c; they find
  * the target loop through `bld_loop_find` and jump to the `brk`/`cont`
- * blocks installed on the BS_LOOP scope here.  Loop labels wrap the loop in
+ * blocks installed on the BS_LOOP scope here. Loop labels wrap the loop in
  * an HS_LABEL statement, so bld_loop unwraps the label chain and installs
  * the label on the loop's scope instead of lowering the wrapper as a
- * statement of its own.  A label around a non-loop statement is left to the
+ * statement of its own. A label around a non-loop statement is left to the
  * ordinary statement dispatcher (no goto target is built here; that is
  * build_goto.c's job).
  *
@@ -31,8 +31,8 @@ typedef struct LoopCond {
 } LoopCond;
 
 static HirId expr_hir(const struct HirExpr *e) {
-    /* HirId is the M1 NodeId of the node's AST.  Synthetic M3 nodes have no
-     * AST of their own; 0 is the M1 "none" NodeId. */
+    /* HirId is the parser NodeId of the node's AST. Synthetic typeck nodes have no
+     * AST of their own; 0 is the parser "none" NodeId. */
     return (e && e->ast) ? (HirId)e->ast->id : 0;
 }
 
@@ -40,7 +40,7 @@ static bool stmt_is_for_in(const struct HirStmt *s) {
     return s && s->ast && s->ast->kind == NK_FOR_IN;
 }
 
-/* HS_LABEL's body block holds the labelled statement.  A label on a loop
+/* HS_LABEL's body block holds the labelled statement. A label on a loop
  * wraps the loop's statement alone; return NULL for an empty or multi-item
  * label block so the caller falls back to ordinary statement lowering. */
 static const struct HirStmt *label_inner_stmt(const struct HirStmt *s) {
@@ -54,7 +54,7 @@ static const struct HirStmt *label_inner_stmt(const struct HirStmt *s) {
     return b->stmts.v[0];
 }
 
-/* Label identity used by BldScope.label and bld_loop_find.  M2 builds the
+/* Label identity used by BldScope.label and bld_loop_find. sema builds the
  * DK_LABEL HirDef without linking it to its NK_LABEL node; stamp the node in
  * that case so the label has a NodeId that `break`/`continue` (and later
  * `goto`) can resolve. */
@@ -83,7 +83,7 @@ static void collect_labels(const struct HirStmt *s, HirId *out, uint32_t n) {
 }
 
 /* bld_switch has no HirExpr argument, but the terminator origin still names
- * the tested condition node (M7 reads SirOrigin.hexpr for synthetic nodes).
+ * the tested condition node (proof reads SirOrigin.hexpr for synthetic nodes).
  * Install it on the block just terminated by bld_switch. */
 static void set_switch_origin(Bld *b, SirBlock blk, const struct HirExpr *e) {
     if (!b || !b->body || blk == SIR_NONE || blk >= b->body->nblocks || !e)
@@ -96,7 +96,7 @@ static void set_switch_origin(Bld *b, SirBlock blk, const struct HirExpr *e) {
 /* Lowers the condition tests in `e` into branches to ON_TRUE / ON_FALSE.
  * `&&` and `||` become one SWITCH per tested operand with short-circuit
  * edges; each SWITCH carries its own operand as `cond` and the outermost
- * written condition as `cond_whole`.  Condition temporaries live in a
+ * written condition as `cond_whole`. Condition temporaries live in a
  * BS_COND_TEMP scope and are dropped before the branch runs. */
 static void lower_condition(LoopCond *lc, const struct HirExpr *e,
                             SirBlock on_true, SirBlock on_false) {
@@ -202,7 +202,7 @@ static void build_while(Bld *b, const struct HirStmt *s,
         lc.origin = (uint8_t)SW_WHILE;
         lc.loop = loop_id;
         /* A non-true condition branches to the body on true and leaves the
-         * loop on false.  A literal `true` condition has no false edge. */
+         * loop on false. A literal `true` condition has no false edge. */
         lower_condition(&lc, s->e, body, exit);
         bld_set_cur(b, body);
     }
@@ -234,7 +234,7 @@ static void build_cfor(Bld *b, const struct HirStmt *s,
     b->body->blocks[head].flags |= BF_LOOP_HEADER;
 
     /* The C-for initialiser is in scope for the condition, body and step and
-     * is dropped when the loop exits (including through `break`).  It lives
+     * is dropped when the loop exits (including through `break`). It lives
      * in an ordinary enclosing scope below the BS_LOOP scopes, so every exit
      * (condition false, `break`, or fall-through) shares the single drop
      * sequence emitted at the loop exit block. */
@@ -319,7 +319,7 @@ void bld_loop(Bld *b, const struct HirStmt *s) {
     if (t->kind == HS_FOR && stmt_is_for_in(t)) {
         /* Built-in range/element and iterator `for` belong to build_for.c.
          * Its entry takes no label; a labelled for-in cannot pass its label
-         * through this header (see the a27 report). */
+         * through this header (see the report). */
         bld_for(b, t);
         return;
     }

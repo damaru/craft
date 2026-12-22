@@ -248,7 +248,7 @@ static int bi_from_bytes(CtCtx *cx, const CtCall *call, CtVal *out) {
 }
 
 /* E607 reasons of spec/lib/meta.md §5.7: empty, bad character, starts with a
- * digit, reserved word.  Contextual words are ordinary identifiers. */
+ * digit, reserved word. Contextual words are ordinary identifiers. */
 static const char *ident_reason(const char *p, size_t n) {
     if (n == 0)
         return "is empty";
@@ -285,7 +285,7 @@ static int bi_ident(CtCtx *cx, const CtCall *call, CtVal *out) {
     if (bill(cx, v->as.s.n, call->pos))
         return 1;
     /* A synthetic token with no source file: its spelling comes from the
-     * interned name, and its position is the call site (Q153).  Stamp 0 makes
+     * interned name, and its position is the call site (Q153). Stamp 0 makes
      * it bind in the calling unit (Q152). */
     tk = arena_alloc(cx->sema->arena, sizeof *tk);
     memset(tk, 0, sizeof *tk);

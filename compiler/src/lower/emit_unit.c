@@ -1,10 +1,10 @@
-/* M6c1 c41: unit emission assembly.
+/* unit emission assembly.
  *
  * One unit is lowered into memory: the writers of lower/cwriter.h collect the
  * sections, this file walks the unit's top-level SIR bodies from the roots
  * (public non-generic items, main, extern "C" exports and, in test mode,
  * test items), pulls in the private bodies reachable from them, and drains
- * the monomorphiser worklist.  A relaxed unit (Q203) emits its own
+ * the monomorphiser worklist. A relaxed unit (Q203) emits its own
  * non-generic definitions into the main writer and every generic instance
  * into the strict writer, so the second file is compiled with strict flags
  * while the main file's FP_CONTRACT pragma follows the unit mode.
@@ -1010,8 +1010,7 @@ static bool emit_instances_phase(Emit *e) {
             emit_fn_proto(e, def, body, cname, true);
         }
         /* Children of an instance body are not separate top-level bodies;
-           emit_blocks writes the top-level body and the closure emitter
-           (M6c2) owns child bodies. */
+           emit_blocks writes the top-level body and the closure emitter owns child bodies. */
         (void)i;
         if (!emit_body(e, def, body, cname, target != e->strict_cw))
             return false;

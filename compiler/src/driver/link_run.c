@@ -1,7 +1,7 @@
 /* Linking a program: run the program checks, generate and compile
    sc_program_init, put every program object before the libcraft archives
    (thread, GC, OS, math, trap, platform, mem), and invoke the configured C
-   compiler as the linker.  Freestanding targets omit the hosted platform
+   compiler as the linker. Freestanding targets omit the hosted platform
    archive so the program must supply sc_platform_trap and
    sc_platform_abort; a missing hook is reported by ldmsg as E406 naming it.
    Exit status: 0 on success, 1 when a program check fails, 2 on an input,
@@ -67,7 +67,7 @@ static char *dup_str(const char *s) {
 
 
 /* Output paths follow the --out-dir layout (--out-dir, then --build-dir,
-   then sc-out).  These are kept local so the link runner does not pull in
+   then sc-out). These are kept local so the link runner does not pull in
    the build runner's per-unit compilation entry point. */
 static char *link_out_dir(const Options *opt) {
     const char *d = NULL;
@@ -158,7 +158,7 @@ static char *init_basename(const BuildPlan *plan) {
     }
 }
 
-/* Add a libcraft archive when it has been built.  An absent archive is not
+/* Add a libcraft archive when it has been built. An absent archive is not
    an error here: if the program needs one of its members the linker reports
    the unresolved symbol, which ldmsg maps to E406. */
 static void add_archive(Inputs *in, const Paths *paths, const char *group,

@@ -238,12 +238,12 @@ static SexpNode *where_rec(W *w, const HirGenerics *g) {
     return sn_done(&b);
 }
 
-/* ---- source items: the AST fallback (M4b SW-1) ----
-   M2 builds the generics of aggregates/functions from source, but never
+/* ---- source items: the AST fallback (generics SW-1) ----
+   sema builds the generics of aggregates/functions from source, but never
    their `where` clauses, and for a requirement it builds neither its
    parameters, its `where`, its prerequisites nor its operations: those live
    only in the AST for the unit being compiled (gen_hir.h records the
-   asymmetry, collect_gen.c/collect_req.c read the AST).  Serialising the HIR
+   asymmetry, collect_gen.c/collect_req.c read the AST). Serialising the HIR
    fields alone therefore wrote every source requirement as
    `(requirement Q (generics) (prereq))` and dropped every source `where`.
    The helpers below read the same AST through the same resolve/elaborate
@@ -374,8 +374,8 @@ static SexpNode *constraints_prereq_rec(W *w, struct HirConstraint *cs, uint32_t
     return sn_done(&pr);
 }
 
-/* The `(generics ...)` record of a source requirement, whose parameters M2
-   does not build.  The synthetic defs are declared in `sc` so the `where`
+/* The `(generics...)` record of a source requirement, whose parameters sema
+   does not build. The synthetic defs are declared in `sc` so the `where`
    clause and operation signatures resolve `T`. */
 static SexpNode *ast_req_generics(W *w, const Node *gen, HirScope *sc, HirGenerics *out) {
     const Node **gn;
@@ -525,7 +525,7 @@ static SexpNode *alias_rec(W *w, const HirDef *d) {
     return sn_done(&b);
 }
 
-/* A function's parameter list.  A type, const or lifetime parameter written
+/* A function's parameter list. A type, const or lifetime parameter written
    in the list keeps its kind with the `(tparam NAME)`, `(cparam NAME TY)` and
    `(lparam NAME)` entries `sci_write_ct.c` already uses for a comptime fn;
    writing them as `(param NAME _)` turned them into value parameters on
@@ -599,9 +599,9 @@ static SexpNode *fn_rec(W *w, const HirDef *d, const char *tag) {
     sn_push(&b, sym(w, d->name));
     /* A method's `self_ty` is set when its signature is elaborated, which has
        not happened yet when `ensure_current` writes the interface (it runs
-       after `unit_process`, before M3).  Derive it from the type head of the
+       after `unit_process`, before typeck). Derive it from the type head of the
        declaration the way sig.c does, so an imported method still names its
-       type (ISS-692: `err.Errno.current()` was E200 across units). */
+       type (: `err.Errno.current` was E200 across units). */
     {
         const HirDef *self_ty = d->as.fn.self_ty;
 
@@ -680,10 +680,10 @@ static void named_defs(Sn *b, W *w, const char *tag, const HirDefs *ds) {
 }
 
 /* One operation of a source requirement, with its signature so an imported
-   requirement's operations can be typed (ISS-671 item 5, ISS-692).  The
+   requirement's operations can be typed (item 5). The
    signature is built from the AST the way the check builds the unit's own:
-   `sc` already declares the requirement's parameters.  The record keeps the
-   leading `(op NAME req-op ...)` shape so a reader of the old form still
+   `sc` already declares the requirement's parameters. The record keeps the
+   leading `(op NAME req-op...)` shape so a reader of the old form still
    finds the name and kind. */
 static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
     Sn b;
@@ -698,9 +698,9 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
         SexpNode *gen = generics_rec(w, &od->as.fn.gen);
         SexpNode *wh = NULL;
 
-        /* M4d D05: the operation's own `where` (Q175, e.g. `Hash.hash`'s
-           `where Hasher(H)`).  M2 leaves a function's where clause in the AST
-           (node field .d), so it is read from there with a scope that also
+        /* generics D05: the operation's own `where` (Q175, e.g. `Hash.hash`'s
+           `where Hasher(H)`). sema leaves a function's where clause in the AST
+           (node field.d), so it is read from there with a scope that also
            holds the operation's own parameters. */
         {
             HirScope *opsc = scope_new(w->s, sc, 2);
@@ -708,7 +708,7 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
             uint32_t noc, gi;
 
             /* hir_fn keeps a function's parameter-list generics (`fn
-               hash(H: type, ...)`) as generic-kind entries of as.fn.params. */
+               hash(H: type,...)`) as generic-kind entries of as.fn.params. */
             for (gi = 0; gi < od->as.fn.params.n; gi++) {
                 HirDef *gp = od->as.fn.params.v[gi];
 
@@ -729,9 +729,9 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
     return sn_done(&b);
 }
 
-/* ISS-681: the `out` parameter mask of a requirement - bit i set for the
+/* the `out` parameter mask of a requirement - bit i set for the
    parameter at position i declared `out` (the trailing output parameters of
-   `requirement R(In..., out Out...)`).  Recorded in the interface so an
+   `requirement R(In..., out Out...)`). Recorded in the interface so an
    importing unit keeps the functional dependency and coherence rule H.2. */
 static SexpNode *req_out_mask_rec(W *w, const HirGenerics *g) {
     uint64_t mask = 0;
@@ -825,9 +825,9 @@ static SexpNode *satisfy_rec(W *w, const HirDef *d) {
     }
     sn_push(&b, generics_rec(w, &d->as.sat.gen));
     {
-        /* ISS-705 (Q192/Q207): the may_dangle bitmask of a Drop satisfaction,
+        /* (Q192/Q207): the may_dangle bitmask of a Drop satisfaction,
            computed from the AST so it is written even by the pre-generics
-           interface path (ensure_current).  Absent means zero: every
+           interface path (ensure_current). Absent means zero: every
            parameter is used on drop, which is sound. */
         uint32_t md = dropck_may_dangle_mask(w->s, d);
 
@@ -863,7 +863,7 @@ static SexpNode *law_rec(W *w, const HirDef *d) {
     return sn_done(&b);
 }
 
-/* A ctfn (body, closure, hidden exports) belongs to `sci_write_ct.c` (c04). */
+/* A ctfn (body, closure, hidden exports) belongs to `sci_write_ct.c`. */
 static SexpNode *decl_rec(W *w, const HirDef *d) {
     switch (d->kind) {
     case DK_STRUCT: return agg_rec(w, d, "struct");
@@ -969,7 +969,7 @@ static SexpNode *config_rec(W *w, const HirUnit *u) {
     return sn_done(&b);
 }
 
-/* The hash of the interface an import was compiled against.  The file exists:
+/* The hash of the interface an import was compiled against. The file exists:
  * `ensure_current` built it before this unit was processed. */
 static void import_sci_hash(W *w, const Module *m, char out[65]) {
     char *p = iface_path_for(w->s, m);
@@ -987,15 +987,15 @@ static void import_sci_hash(W *w, const Module *m, char out[65]) {
     free(p);
 }
 
-/* Was the import of `ir` written `include("x")` or `include(x)`?  The two
+/* Was the import of `ir` written `include("x")` or `include(x)`? The two
  * forms search differently — a quoted path looks in the unit's own directory
  * first, a bare one starts at the `-I` roots — so `includes_stale` needs to
  * know which was used, and a record that omits the form made it re-check a
  * bare import as if it had been quoted (a file in the unit directory then
- * looked like a different resolution: a false SW_INCLUDE).  The import record
+ * looked like a different resolution: a false SW_INCLUDE). The import record
  * keeps no form, but `u->imports` is built in source order by
  * `resolve_import`, so a cursor walks the file's own import nodes in the same
- * order.  A name that does not match (a computed path, a deduplicated
+ * order. A name that does not match (a computed path, a deduplicated
  * repeat) leaves the cursor alone and falls back to `quoted`. */
 static bool import_quoted(const HirUnit *u, const ImportRec *ir, uint32_t *cursor,
                           Sym *spelled) {
@@ -1019,7 +1019,7 @@ static bool import_quoted(const HirUnit *u, const ImportRec *ir, uint32_t *curso
 /* The written name and the resolved `rel` are the same text only when the
    root is `file`; through `std` or an `-I` root the written name is what the
    re-check must use, because `rel` is relative to a root that a later run may
-   construct differently.  Trust the written name only when it names this
+   construct differently. Trust the written name only when it names this
    module (identical, or the same last component), so that a deduplicated or
    computed import never rewrites another module's spelling. */
 static const char *import_written(const W *w, const Module *m, Sym spelled) {
@@ -1052,7 +1052,7 @@ static SexpNode *import_rec(W *w, const ImportRec *ir, const HirUnit *u, uint32_
     sn_push(&b, atom(w, "import"));
     /* The first atom is the *name as written*, because `includes_stale`
        re-resolves it: a rel path is relative to whatever the root was when it
-       was written and may not resolve again.  The resolved root and rel stay
+       was written and may not resolve again. The resolved root and rel stay
        in `found` for display and for `--sci-dir`. */
     sn_push(&b, str(w, import_written(w, m, spelled)));
     sn_push(&b, atom(w, quoted ? "quoted" : "bare"));
@@ -1090,16 +1090,16 @@ static SexpNode *import_rec(W *w, const ImportRec *ir, const HirUnit *u, uint32_
     return sn_done(&b);
 }
 
-/* An embedded file (Q155/Q156).  The bytes are never stored: `rel`, `len` and
+/* An embedded file (Q155/Q156). The bytes are never stored: `rel`, `len` and
    `sha` are what a later pass re-reads and verifies.
 
    `root` is the *index* of the search root, which is exactly what
    `EmbedRec.root_kind` means and what `stale.c:embed_root` uses: 0 is the
    unit's directory, 1..nincdirs are the `-I` directories in order, then the
-   `--embed-allow` entries.  Every index above 0 used to be written as the
+   `--embed-allow` entries. Every index above 0 used to be written as the
    word `include` and read back as 1, so an embed found through the second
    `-I` (or through `--embed-allow`) was re-read from the first one and the
-   unit looked permanently stale (SW_EMBED, E404 under --no-rebuild).  The
+   unit looked permanently stale (SW_EMBED, E404 under --no-rebuild). The
    number keeps the record reversible; 0 stays spelled `file`. */
 static SexpNode *embed_rec(W *w, const EmbedRec *e) {
     Sn b;
@@ -1124,8 +1124,8 @@ static SexpNode *embed_rec(W *w, const EmbedRec *e) {
     return sn_done(&b);
 }
 
-/* A C header brought in by `cinclude` (Q65).  Source order matters on the
-   emission side, so the records are written in `u->cincs` order.  The
+/* A C header brought in by `cinclude` (Q65). Source order matters on the
+   emission side, so the records are written in `u->cincs` order. The
    record holds roots and relative paths only — never the header bytes and
    never an absolute path (Requirement 10) — plus the header's SHA-256, the
    SHA-256 of the predefined-macro state it depends on, and the C compiler
@@ -1176,7 +1176,7 @@ static SexpNode *section(W *w, const char *name, const Sn *recs) {
 
 /* @decls carries the plain declaration records and, after them, the compile-
    time records that sci_write_ct.c builds (ctfn bodies, private constants,
-   hidden exports).  sci_write_ct_records writes unindented lines, so they are
+   hidden exports). sci_write_ct_records writes unindented lines, so they are
    captured and indented here to match the section layout. */
 static int write_decls(Sb *out, W *w, const HirUnit *u, Sn *decls) {
     Sb ct;
@@ -1282,7 +1282,7 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
     rc |= write_decls(&b, &w, u, &decls);
 
     /* @embeds and @cincs record what the unit depends on outside the source
-       tree (Q155, Q65).  Both are read by the staleness rules (SW_EMBED,
+       tree (Q155, Q65). Both are read by the staleness rules (SW_EMBED,
        SW_CINC) and were previously read-only, so an interface never carried
        them and an importer could not check them. */
     if (u->nembeds) {
@@ -1302,8 +1302,8 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
         rc |= write_section(&b, section(&w, SCI_SECTION_CINCS, &cin));
     }
 
-    /* sections owned by later milestones: each registered kind appends its
-       own framed section (decision R4-3, contract in docs/interface-format.md) */
+    /* sections owned by other stages: each registered kind appends its
+       own framed section (decision contract in docs/interface-format.md) */
     for (size_t ki = 0; ki < iface_kind_count(); ki++) {
         const IfaceKind *k = iface_kind_at(ki);
         Sb t;
@@ -1333,11 +1333,11 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
     return rc;
 }
 
-/* Whole-document rewrite (M2c item 3b).  `sci_write` produces an interface for
+/* Whole-document rewrite (sema item 3b). `sci_write` produces an interface for
    a unit; this takes the previously read document as well and re-emits any
    section this compiler does not own *verbatim* from its recorded raw text, so
-   rewriting an interface never drops what a later milestone wrote into it
-   (Requirement 13).  Sections the writer does own are regenerated, never
+   rewriting an interface never drops what a other stages wrote into it
+   (Requirement 13). Sections the writer does own are regenerated, never
    copied. */
 static bool writer_owns(const char *name) {
     static const char *owned[] = {
@@ -1366,7 +1366,7 @@ int sci_write_doc(Sema *s, const HirUnit *u, const Sci *prev, FILE *out) {
         return 1;
     rc = sci_write(s, u, out);          /* owned sections, unchanged */
     if (rc == 0 && prev && prev->doc) {
-        /* Append the foreign sections after the owned ones.  Their raw text is
+        /* Append the foreign sections after the owned ones. Their raw text is
            exact, including the framing, so this is a copy and not a reprint. */
         for (size_t i = 0; i < sexp_section_count(prev->doc); i++) {
             const SexpSection *sec = sexp_section_at(prev->doc, i);

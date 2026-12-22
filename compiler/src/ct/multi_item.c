@@ -15,7 +15,7 @@
  * calling unit only when the name came from a splice (`$name`), literally
  * written names are hygienic (private to the expansion)" and "identifiers
  * that arrive through splices bind each other by name within one
- * expansion".  This file gives every expansion one fresh scope and one
+ * expansion". This file gives every expansion one fresh scope and one
  * fresh stamp: an item is declared in that scope as it is built, so a later
  * item of the same expansion sees an earlier one, while the scope itself is
  * private to the expansion. */
@@ -70,26 +70,26 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
         return ct_multi_add(s, m, seq);
     }
     /* A name that arrived through a splice binds in the calling unit (Q152);
-     * a literal name is hygienic and stays private to the expansion.  There
+     * a literal name is hygienic and stays private to the expansion. There
      * are two ways to arrive through a splice: the bound name node
      * ast_splice_subst leaves on NK_FN (`fn $name`), and a whole item brought
-     * in by a list splice (`$parts`).  Every node cloned from the template
+     * in by a list splice (`$parts`). Every node cloned from the template
      * carries this expansion's origin, so a literal item's stamp is m->hyg; an
      * item whose stamp is anything else -- 0 for plain source, or another
-     * expansion's origin -- came through a splice.  (The comparison used to be
+     * expansion's origin -- came through a splice. (The comparison used to be
      * `== 0`, which only held while the element clone threw its origin away;
      * splice_seq.c's push_node_as keeps it now, CM-H3.) */
     {
         uint32_t h = hyg_key(s, decl);
         bool spliced = (decl->kind == NK_FN && decl->e && decl->e->kind == NK_IDENT);
 
-        /* A name that arrived through a splice binds in the calling unit.  An
+        /* A name that arrived through a splice binds in the calling unit. An
          * item with no hygienic stamp of its own (h == 0: plain source, or
-         * meta.ident's token) is such a splice; so is a `fn $name`.  An item
+         * meta.ident's token) is such a splice; so is a `fn $name`. An item
          * whose nodes carry an expansion's stamp -- this quote's m->hyg, or a
-         * meta.parse call's own fresh origin (ISS-218) -- was written inside
+         * meta.parse call's own fresh origin -- was written inside
          * that hygienic context and keeps its stamp: it is private to it, and
-         * the caller cannot name it.  (The comparison used to be against
+         * the caller cannot name it. (The comparison used to be against
          * m->hyg alone, which made every parsed declaration look spliced.) */
         if (h == 0 && !(decl->kind == NK_FN && decl->e))
             spliced = true;
@@ -98,7 +98,7 @@ int ct_multi_add(Sema *s, CtMulti *m, const Node *decl) {
         if (!d)
             return 0;
         /* A spliced name is caller source: it binds in the calling unit with
-           the caller's stamp (0), so ordinary uses there see it.  A hygienic
+           the caller's stamp (0), so ordinary uses there see it. A hygienic
            name keeps its own stamp (or this expansion's) and stays private. */
         d->hyg = spliced ? 0 : (h ? h : m->hyg);
         d->seq = m->items.n + 1;

@@ -5,16 +5,16 @@
 #include "base/codes.h"
 #include "strbuf.h"
 
-/* M4a A14: the diagnostics of the requirement tables.
+/* generics A14: the diagnostics of the requirement tables.
 
    E505 has three shapes (rules.md H.4 step 3, H.7): no satisfaction, a
    candidate whose `where` clause failed (naming the failing clause and the
-   candidate), and a cycle (naming the chain).  Every form names the
+   candidate), and a cycle (naming the chain). Every form names the
    requirement and its type arguments, and the caller's `why` becomes a note so
-   M4b can say "required by the where clause of max" and "in the call at ...".
+   generics can say "required by the where clause of max" and "in the call at...".
 
    E506 names both satisfactions and the unified argument tuple; E507 names the
-   two legal places.  GenHost.unit_name spells a unit ("std/vec", "user.craft");
+   two legal places. GenHost.unit_name spells a unit ("std/vec", "user.craft");
    when it is absent the place is described by the declaration that defines it
    ("the unit that declares the requirement `Ord`"), which is what a reader
    needs and what GenHost can always supply. */

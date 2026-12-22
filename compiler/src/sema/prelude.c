@@ -75,8 +75,8 @@ HirDef *prelude_prim(Sema *s, Sym name) {
             return d;
         }
     /* Q202: contextual type constructors, never ordinary names in a scope.
-       M4c: the three trait-object constructors are contextual too; ty_ctor.c
-       routes a DK_CTOR named `dyn_*` to M4's ctor_dyn hook (dynobj_ctor.c). */
+       the three trait-object constructors are contextual too; ty_ctor.c
+       routes a DK_CTOR named `dyn_*` to the generics stage's ctor_dyn hook (dynobj_ctor.c). */
     if (strcmp(n, "vec") == 0 || strcmp(n, "mask") == 0 ||
         strcmp(n, "gc") == 0 ||
         strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0 ||
@@ -88,7 +88,7 @@ HirDef *prelude_prim(Sema *s, Sym name) {
         return d;
     }
     /* The refinement categories of §3.2/§3.5 and the compile-time `type`
-       name.  They are types only in compile-time positions and are marked
+       name. They are types only in compile-time positions and are marked
        compile-time-only so a run-time use is E608, never a lowered type. */
     {
         static const char *const refine[] = {
@@ -115,7 +115,7 @@ static const char *const units[] = {
     "cmp.craft", "index.craft", "laws.craft", "c99.craft", NULL
 };
 
-/* Directory of the running binary.  On Linux /proc/self/exe is authoritative
+/* Directory of the running binary. On Linux /proc/self/exe is authoritative
    even when argv[0] is a bare name found through PATH. */
 static bool prelude_exe_dir(char *out, size_t cap) {
 #ifdef __linux__
@@ -142,7 +142,7 @@ static bool has_core(const char *dir) {
 }
 
 /* The toolchain layouts this compiler runs in: a source checkout (compiler/),
-   an install prefix (share/craft or lib/craft) and $CRAFT_HOME.  The directory
+   an install prefix (share/craft or lib/craft) and $CRAFT_HOME. The directory
    of the running binary decides, so `craft` works from any cwd. */
 static char *find_prelude_dir(Sema *s) {
     char exe[4096];
@@ -239,8 +239,8 @@ bool prelude_sha256(Sema *s, char out[65]) {
 
 
 /* §4.3c: the four prelude variants are in scope unqualified everywhere, in
-   expressions and patterns.  They stay members of Option/Result as well, so
-   both spellings resolve to the same declaration.  A lazy DK_NONE stub from
+   expressions and patterns. They stay members of Option/Result as well, so
+   both spellings resolve to the same declaration. A lazy DK_NONE stub from
    wk_get may already own the pointer; fill it in place to keep it stable. */
 static void add_builtin_variants(Sema *s, HirDef *d) {
     static const char *const names[] = { "None", "Some", "Ok", "Err", NULL };
@@ -311,9 +311,9 @@ int prelude_load(Sema *s) {
                            its type (v.swap(i, j), u32.checked_add(a, b)) and
                            is not a prelude name, so it does not enter the
                            prelude scope (language §13.1 Q86/Q181): `Option.ok`
-                           must not make a user `fn ok()` E209, and the Q179
+                           must not make a user `fn ok` E209, and the Q179
                            table declares `checked_add` once per integer type.
-                           M4p's prelude/core.craft and prelude/ints.craft rely on
+                           the generics stage's prelude/core.craft and prelude/ints.craft rely on
                            this. */
                         if (d && d->kind == DK_METHOD)
                             continue;

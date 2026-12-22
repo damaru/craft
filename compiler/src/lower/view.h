@@ -1,10 +1,10 @@
 #ifndef SC_LOWER_VIEW_H
 #define SC_LOWER_VIEW_H
 
-/* The native slice's one read-only seam over typed HIR (Requirement 1).
+/* the HIR emitter's one read-only seam over typed HIR (Requirement 1).
    The emitter includes this header and nothing from sema/: every slot it
-   reads has an lv_* accessor here.  These are pure reads; no accessor
-   builds, rewrites or analyses anything.  See src/sema/hir_tydump.c for the
+   reads has an lv_* accessor here. These are pure reads; no accessor
+   builds, rewrites or analyses anything. See src/sema/hir_tydump.c for the
    existing consumer of the same fields. */
 
 #include "base.h"
@@ -31,7 +31,7 @@ static inline const HirDef *const *lv_h_unit_hidden(const HirUnit *u, uint32_t *
     return (const HirDef *const *)u->hidden.v;
 }
 
-/* The unit has no name of its own; it is the module's name.  0 when the
+/* The unit has no name of its own; it is the module's name. 0 when the
    unit was built without a Module (the unit-test path). */
 static inline Sym lv_h_unit_name(const HirUnit *u) {
     return (u && u->mod) ? u->mod->name : 0;
@@ -67,7 +67,7 @@ static inline const Type *lv_def_type(const HirDef *d) {
     return d ? d->ty : NULL;
 }
 
-/* A top-level const/var's initialiser, or NULL when it has none.  The checked
+/* A top-level const/var's initialiser, or NULL when it has none. The checked
    constant value lives in HirDef.as.cnst.cval; the emitter lowers the
    expression form so the C text matches what the checker saw. */
 static inline const HirExpr *lv_def_init(const HirDef *d) {
@@ -100,7 +100,7 @@ static inline bool lv_def_has_fn_payload(const HirDef *d) {
            k == DK_FOREIGN_FN;
 }
 
-/* The declared result type.  The typed HIR keeps it as an HirTy; the checked
+/* The declared result type. The typed HIR keeps it as an HirTy; the checked
    Type it elaborated to is the one the emitter spells. */
 static inline const Type *lv_fn_result(const HirDef *fn) {
     return (lv_def_has_fn_payload(fn) && fn->as.fn.ret) ? fn->as.fn.ret->ty
@@ -228,12 +228,12 @@ const HirArm *lv_expr_arms(const HirExpr *e, uint32_t *n);   /* HX_MATCH arms */
 /* The source position of an expression, so a runtime check can name the file,
    line and column of the access site. */
 static inline Pos lv_expr_pos(const HirExpr *e) { return e ? e->pos : (Pos){ 0, 0 }; }
-/* HX_BLOCK: the block a block expression carries.  The emitter needs it for
+/* HX_BLOCK: the block a block expression carries. The emitter needs it for
    if/match branches, which are block expressions in value position. */
 static inline const HirBlock *lv_expr_block(const HirExpr *e) { return e ? e->block : NULL; }
 
 /* True when a range expression was written with `..=` (NF_INCL on the AST
-   node the HIR kept).  A `..` range returns false.  Used by the for-in
+   node the HIR kept). A `..` range returns false. Used by the for-in
    emitter, which must pick `<` or `<=`; the flag lives only on the AST, so
    this accessor is the seam. */
 static inline bool lv_expr_range_inclusive(const HirExpr *e) {
@@ -249,7 +249,7 @@ static inline const Sym *lv_expr_fnames(const HirExpr *e, uint32_t *n) {
 
 const HirCore *lv_expr_core(const HirExpr *e);            /* HK_* payload, NULL for plain kinds */
 
-/* HK_VIEW: the range bounds and direction the typer recorded.  A missing
+/* HK_VIEW: the range bounds and direction the typer recorded. A missing
    bound is an open end (`..hi` or `lo..`); the emitter substitutes 0 and the
    sequence length. */
 static inline const HirExpr *lv_expr_view_lo(const HirExpr *e) {
@@ -290,8 +290,8 @@ static inline const HirExpr *lv_stmt_init(const HirStmt *st) { return st ? st->i
 static inline const HirExpr *lv_stmt_cond(const HirStmt *st) { return st ? st->e : NULL; }
 /* HS_FOR: `init` is the HIR statement of the init clause (see lv_for_init),
    `e` the condition, `then` the body and `step` the HIR statement of the
-   C-style step (`for (a; b; c)`).  A for-in loop has def != NULL and no
-   step.  The step is a statement because the AST spells it as one. */
+   C-style step (`for (a; b; c)`). A for-in loop has def != NULL and no
+   step. The step is a statement because the AST spells it as one. */
 static inline const HirStmt *lv_stmt_step(const HirStmt *st) {
     return (st && st->kind == HS_FOR) ? st->step : NULL;
 }
@@ -349,38 +349,38 @@ static inline const Sym *lv_pat_fields(const HirPat *p, uint32_t *n) {
 }
 
 /* ============================================================================
- * SIR view over merged M3/M4/M5 (M6c1 c01; D2).
+ * SIR view over merged typeck/generics/borrowck (lower; D2).
  *
  * The mapping from the merged headers to the lv_ names is:
  *
- *   SirUnit    -> lv_unit_*      bodies, statics, test items, imports,
+ *   SirUnit -> lv_unit_*      bodies, statics, test items, imports,
  *                                cinclude records and foreign declarations;
  *                                lv_unit_items/hidden/name/test_mode also
  *                                accept a SirUnit (through its HirUnit).
- *   SirBody    -> lv_body_*      local count/type, parameter count, return
+ *   SirBody -> lv_body_*      local count/type, parameter count, return
  *                                type, block count, signature, flags.
- *   SirBlock   -> lv_block_*     statement count, statement i, terminator.
- *   SirStmt    -> lv_stmt_*      kind (ST_*), flags, origin, place, rvalue,
+ *   SirBlock -> lv_block_*     statement count, statement i, terminator.
+ *   SirStmt -> lv_stmt_*      kind (ST_*), flags, origin, place, rvalue,
  *                                drop kind and target, storage local/id.
- *   SirTerm    -> lv_term_*      kind (TM_*), goto target, switch discriminant
+ *   SirTerm -> lv_term_*      kind (TM_*), goto target, switch discriminant
  *                                and cases, call, trap kind/message.
- *   SirPlace   -> lv_place_*     base (PB_*), local/global id, projections;
- *   SirProj    -> lv_place_proj_* and lv_proj_* (PJ_* kind, index, key, type).
+ *   SirPlace -> lv_place_*     base (PB_*), local/global id, projections;
+ *   SirProj -> lv_place_proj_* and lv_proj_* (PJ_* kind, index, key, type).
  *   SirOperand -> lv_operand_*   kind (SO_*), flags, place, type, constant;
  *                                lv_const is the constant of an operand.
- *   SirRvalue  -> lv_rvalue_*    kind (RV_*), sub-kind, type, operands, place,
+ *   SirRvalue -> lv_rvalue_*    kind (RV_*), sub-kind, type, operands, place,
  *                                loan, traced flag, closure index.
- *   SirCallee  -> lv_callee_*    kind (CL_*), def, signature, intrinsic id,
+ *   SirCallee -> lv_callee_*    kind (CL_*), def, signature, intrinsic id,
  *                                type arguments, function value, flags.
  *   SirTerm.u.call -> lv_call_*  callee kind/def/type arguments, arguments,
  *                                destination place, next block (target),
  *                                signature, intrinsic, flags.
- *   SirOrigin  -> lv_origin_*    Pos, HIR id, expression pointer, defer copy,
+ *   SirOrigin -> lv_origin_*    Pos, HIR id, expression pointer, defer copy,
  *                                exit edge.
  *
  * Kind enumerators are the merged SIR ones: TM_*, ST_*, SO_*, SB_*, SCK_*,
- * SAG_*, CL_*, RV_*, PJ_*, PB_*, STK_* and IN_*.  The M5 headers spell the
- * call terminator as SirTerm.u.call; SirCall aliases SirTerm so the M6c1
+ * SAG_*, CL_*, RV_*, PJ_*, PB_*, STK_* and IN_*. The borrowck headers spell the
+ * call terminator as SirTerm.u.call; SirCall aliases SirTerm so the lower
  * interfaces that name SirCall take the call terminator directly.
  * ========================================================================== */
 
@@ -540,7 +540,7 @@ static inline const char *lv_cinc_name(const CincRec *r) { return r ? r->name : 
 static inline bool lv_cinc_quoted(const CincRec *r) { return r ? r->quoted : false; }
 
 /* Generic dispatch for the lv_unit_* names shared by the HIR view (native
-   slice) and the SIR view (M6c1). */
+   slice) and the SIR view. */
 static inline const HirDef *const *lv_s_unit_items(const SirUnit *u, uint32_t *n) {
     return lv_h_unit_items(u ? u->unit : NULL, n);
 }

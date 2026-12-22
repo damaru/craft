@@ -36,7 +36,7 @@ void ct_quote_error(Sema *s, Pos at, int cat, int elem) {
                   "quote body does not parse as %s", ct_parse_cat_name(cat));
 }
 
-/* The parser reports syntax errors to the Ast it is given.  Parse into a
+/* The parser reports syntax errors to the Ast it is given. Parse into a
  * scratch Ast that shares the real arena, interner and source map, then throw
  * those diagnostics away: a quote body that does not parse is E605, not a
  * sequence of E100-range syntax errors, and a failed parse must not abort.

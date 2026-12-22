@@ -3,8 +3,8 @@
 
 #include "sema/sema.h"
 
-/* M4b B11: the `@sats` section of the `.crafti` interface (Requirement 27).
-   `iface_sats_register` installs the section's writer and reader in M2's
+/* the `@sats` section of the `.crafti` interface (Requirement 27).
+   `iface_sats_register` installs the section's writer and reader in the resolver's
    registry (`iface_register_kind`); `iface_sats_attach` turns the records a
    just-loaded interface queued into satisfaction-table entries flagged
    `imported`, so they precede the importing unit's own coherence check. */

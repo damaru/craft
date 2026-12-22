@@ -11,9 +11,9 @@ typedef struct {
     const char **inject; size_t ninject;     /* --inject-diag specs */
     bool json, help, version, list_lints;
     bool lint_set[LINT_COUNT]; LintLevel lint[LINT_COUNT];
-    /* M1 */
+    /* parser */
     bool parse_only, dump_ast, dump_tokens, compiler_unit, eager, ids, spans;
-    /* M2 */
+    /* sema */
     const char **incdirs; size_t nincdirs;
     const char *std_dir, *sci_dir, *prelude;
     const char *ptr_bits;
@@ -29,33 +29,33 @@ typedef struct {
     bool dump_layout_checks;
     bool no_rebuild, force, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
     bool dump_craft_c, dump_cinclude;
-    bool check;   /* --check: the `check` command without naming it (plan R38) */
-    /* M4 */
-    bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps (B03) */
-    /* M5 */
-    bool dump_sir, explain_drops, dump_facts;   /* --dump-sir, --explain-drops/--dump-drops, --dump-facts: the checker's dumps (a41) */
-    /* M6 */
+    bool check;   /* --check: the `check` command without naming it */
+    /* generics */
+    bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps */
+    /* borrowck */
+    bool dump_sir, explain_drops, dump_facts;   /* --dump-sir, --explain-drops/--dump-drops, --dump-facts: the checker's dumps */
+    /* lower */
     const char *target;
     const char *cc;
     const char **cc_flags; size_t ncc_flags;
     const char *gc_binding, *thread_binding, *os_binding, *math_binding;
     const char *emit_name, *simd_mode, *restrict_mode;
     bool emit_c, release, freestanding, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
-    /* n06: the craft build driver */
+    /* the craft build driver */
     bool emit_only, run, verbose;
     const char *out, *out_dir, *build_dir, *rt_lib;
     const char **ld_flags; size_t nld_flags;
     bool link, no_link;
     bool report; const char *report_file;
-    /* M8 */
+    /* link */
     bool check_target;
     const char *emit_lib;        /* --emit-lib=static|shared */
     const char *emit_header;     /* --emit-header=PATH */
-    /* M10 */
+    /* dyn */
     const char *test_filter;     /* --filter=SUBSTR */
     bool test_list;              /* --list */
     bool test_no_isolate;        /* --no-isolate */
-    /* M7 */
+    /* proof */
     const char *require;         /* --require=proved|tested|assumed */
     uint64_t test_seed;          /* --test-seed=N */
     bool test_seed_set;

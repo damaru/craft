@@ -1,11 +1,11 @@
 #ifndef SC_CHECK_CONS_H
 #define SC_CHECK_CONS_H
 
-/* Private interface of the M5 region-constraint passes (e13):
+/* Private interface of the borrowck region-constraint passes (e13):
  * `regions.c` (driver and shared helpers), `cons_assign.c` (rvalue flow
  * constraints), `cons_call.c` (call instantiation and argument/result flow)
  * and `cons_ret.c` (return, closure captures, scope/task regions and dyn
- * payload obligations).  This header is private to the checker. */
+ * payload obligations). This header is private to the checker. */
 
 #include "base.h"
 #include "check/check.h"

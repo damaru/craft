@@ -10,17 +10,17 @@
 #include "sema/sema.h"
 #include "sema/sugar.h"
 
-/* M3c C14 builtin_ty.c: the plain-enum associated function E.from_int is
+/* typeck C14 builtin_ty.c: the plain-enum associated function E.from_int is
    provided implicitly, so it has no declaration to resolve and is recognised
    from the call's shape. */
 const Type *check_from_int(Tc *tc, HirExpr *e, const Expect *ex);
 
-/* M3b B24: calls.  The callee is a function item (HX_DEF/HX_QUAL), a value of
-   function type, or a closure value (ref/mut/own/gc of a function type).  An
+/* calls. The callee is a function item (HX_DEF/HX_QUAL), a value of
+   function type, or a closure value (ref/mut/own/gc of a function type). An
    item is typed through sig_callee before its first caller (D6); a generic
    callee and a callee that still has free scheme variables go to
    TcGenHooks.call, and DynHooks.call is consulted first when installed.
-   Arguments and receivers route through tc_coerce (the convention of B12);
+   Arguments and receivers route through tc_coerce (the convention of);
    the call's own result is not coerced, assignment and initialisation do that.
    A diverging callee yields void and creates no equality obligation (Q149). */
 
@@ -29,7 +29,7 @@ static bool fn_kind(DefKind k) {
 }
 
 /* A declaration that lives in the prelude library itself, not merely in
-   another compiler-provided unit such as std.  Builtins are keyed by name, so a
+   another compiler-provided unit such as std. Builtins are keyed by name, so a
    method or function of a std unit that happens to share a builtin name
    (std/os's Signals.take with prelude take) must not be routed through the
    builtin table. */
@@ -72,7 +72,7 @@ static bool generic_fn(const HirDef *fn) {
     return false;
 }
 
-/* D6: a scheme variable that the callee's body did not solve is left for M4,
+/* D6: a scheme variable that the callee's body did not solve is left for generics,
    which means the call has to go through the generic call hook. */
 static bool has_scheme(const Type *t) {
     t = ty_prune(t);
@@ -149,7 +149,7 @@ static bool foreign_fn(const HirDef *d) {
            (d->flags & DF_UNSAFE) != 0;
 }
 
-/* n24: the C `char *` side of an FFI parameter, with or without `const`. */
+/* the C `char *` side of an FFI parameter, with or without `const`. */
 static bool is_c_char_ptr(const Type *t) {
     t = ty_prune(t);
     if (!t || t->kind != TY_PTR)
@@ -172,8 +172,8 @@ static void check_arg(Tc *tc, HirExpr *arg, const Type *want, bool foreign) {
     }
     /* A `str` passed to a foreign `ptr (const) c_char` parameter is the
        argument half of n24's boundary: the lowering emits sc_cstr there, so
-       the checker only has to admit the pair.  It is deliberately restricted
-       to a foreign declaration (no ordinary Craft parameter takes it). */
+       the checker only has to admit the pair. It is deliberately restricted
+       to a foreign declaration (no ordinary the language parameter takes it). */
     if (foreign && is_c_char_ptr(want)) {
         if (!arg->ty)
             (void)check_expr(tc, arg, NULL);
@@ -183,7 +183,7 @@ static void check_arg(Tc *tc, HirExpr *arg, const Type *want, bool foreign) {
     (void)tc_coerce(tc, arg, want);
 }
 
-/* Check the argument list against a function type.  `bad` reports an arity or
+/* Check the argument list against a function type. `bad` reports an arity or
    argument-kind failure so the call's own type stays TY_ERR. */
 static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool foreign, bool *bad) {
     uint32_t want = ft->n;
@@ -218,7 +218,7 @@ static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool foreign, bool *b
 }
 
 /* The callee shape of an implicit E.from_int: a member named from_int on a
-   path that resolves to an enum.  A payload enum also matches; check_from_int
+   path that resolves to an enum. A payload enum also matches; check_from_int
    rejects it, which is the "no such associated function" diagnostic. */
 static bool from_int_call(Tc *tc, const HirExpr *callee) {
     const HirExpr *b;
@@ -234,12 +234,12 @@ static bool from_int_call(Tc *tc, const HirExpr *callee) {
     return n && strcmp(n, "from_int") == 0;
 }
 
-/* M4b ISS-674: a qualified requirement operation `R.op(...)` (generics.md §4,
-   Q93).  M2 leaves `PartialEq.equals(&a, &b)` as HX_MEMBER whose base is the
+/* a qualified requirement operation `R.op(...)` (generics.md §4,
+   Q93). sema leaves `PartialEq.equals(&a, &b)` as HX_MEMBER whose base is the
    requirement declaration path, and `T.equals(&a, &b)` as the same shape on a
    type parameter path; neither base is a value, so the ordinary member-call
    path typed it as a path expression and reported E308 ('PartialEq' is a type
-   and cannot be used as a value).  Route the call through the generic
+   and cannot be used as a value). Route the call through the generic
    param_use hook with the abstract parameter it operates on -- the type
    parameter of a `T.op` base, or the parameter of the first argument for
    `R.op` -- so op_lookup's qualified_op resolves it through the requirements
@@ -265,7 +265,7 @@ static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
             return NULL;
         /* MD-1: an operation with its own type/const parameters writes them
            as leading explicit arguments (`Hash.hash(SipHash13, &k, ^h)`,
-           `Hash.hash(H, ...)`).  A type argument is not a receiver: leave
+           `Hash.hash(H,...)`). A type argument is not a receiver: leave
            the call to the generic requirement-operation hook. */
         if (tc_is_type_expr(e->list.v[0]))
             return NULL;
@@ -367,10 +367,10 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
             return qt;
     }
 
-    /* M4d D05: a qualified requirement operation call `R.op(args)` whose
+    /* generics D05: a qualified requirement operation call `R.op(args)` whose
        receiver is not an abstract parameter (`Hash.hash(SipHash13, &k, ^h)`,
-       spec/examples/map.craft).  M4 resolves the requirement through the
-       satisfaction table; NULL falls through to M3's ordinary rules. */
+       spec/examples/map.craft). generics resolves the requirement through the
+       satisfaction table; NULL falls through to the type checker's ordinary rules. */
     if (e->a->kind == HX_MEMBER && e->a->a && e->a->a->def &&
         e->a->a->def->kind == DK_REQ && tc->gen && tc->gen->req_op) {
         const Type *qt = tc->gen->req_op(tc->gen->self, tc, e);
@@ -379,7 +379,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
             return qt;
     }
 
-    /* M3d D05: member-call sugar.  `x.m(a)` and a qualified `T.m(x)` are
+    /* typeck D05: member-call sugar. `x.m(a)` and a qualified `T.m(x)` are
        resolved by method.c; a plain field of function type falls back to the
        ordinary callee path below (check_method_call returns NULL). */
     if (e->a->kind == HX_MEMBER) {
@@ -402,7 +402,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
         if (def && def->kind == DK_CTFN) {
             /* A `comptime fn` call that survived expansion is compile-time syntax:
                its arguments are read as syntax, not typed as values, and its
-               result is the declared return type.  The verifier still needs
+               result is the declared return type. The verifier still needs
                every reachable node typed, so the arguments get a placeholder
                (they are resolved by the compile-time evaluator). */
             for (uint32_t i = 0; i < e->list.n; i++)
@@ -421,7 +421,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
                       "a type is not a value and cannot be called");
     }
 
-    /* ISS-665: prelude `error(...)` is compile-time-only; calling it in
+    /* prelude `error(...)` is compile-time-only; calling it in
        run-time code is E608. */
     if (item && def && prelude_decl(def) &&
         (!tc->fn || tc->fn->kind != DK_CTFN) &&
@@ -434,7 +434,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
                       "'error' is compile-time-only and cannot be called in run-time code");
     }
 
-    /* M3c C11: a prelude builtin has its own argument table and typing rule,
+    /* typeck C11: a prelude builtin has its own argument table and typing rule,
        keyed by the declaration name; builtin.c owns the check. */
     if (item && def && prelude_decl(def) &&
         builtin_lookup(def->name)) {

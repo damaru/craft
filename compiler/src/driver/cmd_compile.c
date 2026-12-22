@@ -26,11 +26,11 @@
 #include "session.h"
 #include "ct/embed.h"
 
-/* build_order.c's atomic interface writer (ISS-203).  interface.h is not
+/* build_order.c's atomic interface writer. interface.h is not
    edited in this change, so the helper is declared here. */
 int iface_write_atomic(Sema *s, const HirUnit *u, const char *path);
 
-/* Write `FILE.crafti` for the processed unit.  `iface_path_for` owns the
+/* Write `FILE.crafti` for the processed unit. `iface_path_for` owns the
  * `--sci-dir`/beside-the-source policy, so the writer and `ensure_current`
  * always agree on where an interface lives. */
 static int write_interface(Sema *sema, Module *m) {
@@ -101,7 +101,7 @@ static const char *cinc_root_name(int kind) {
 
 /* `--dump-cinclude`: one line per cinclude record in source order, the same
    fields the `.crafti` `@cincs` section records (never an absolute path, never
-   the header bytes).  Mirrors cmd_check.c's dump so the bare flag (routed to
+   the header bytes). Mirrors cmd_check.c's dump so the bare flag (routed to
    `check` by main.c) and an explicit `compile --dump-cinclude` agree. */
 static void dump_cinclude(const HirUnit *u) {
     if (!u)
@@ -116,7 +116,7 @@ static void dump_cinclude(const HirUnit *u) {
     }
 }
 
-/* Write the build report when --report or --report=FILE was asked for.  The
+/* Write the build report when --report or --report=FILE was asked for. The
    report names the configuration, compiler, flags, bindings, prelude hashes,
    embedded files and extension uses of the compiled unit. */
 static int write_report(const Options *o, Sema *sema, const HirUnit *u,
@@ -184,7 +184,7 @@ int cmd_compile(Session *s) {
         fputs("craft: error: compile: no input file\n", stderr);
         return 2;
     }
-    /* M1's parse-only and dump modes still belong to the stage pipeline. */
+    /* the parser's parse-only and dump modes still belong to the stage pipeline. */
     if (o->parse_only || o->dump_ast || o->dump_tokens)
         return cmd_pipeline(s);
 
@@ -208,11 +208,11 @@ int cmd_compile(Session *s) {
     memset(&cci, 0, sizeof cci);
     if (o->cc && (have_cc = cc_probe(o->cc, &cci, s->diags)) == false) {
         /* A probe that cannot run the C compiler is a failure of the command
-           line, and cc_probe already recorded it (E410/E409).  It was dropped
+           line, and cc_probe already recorded it (E410/E409). It was dropped
            here: `--cc /bin/false` then either succeeded silently or failed
            later with an unrelated E600-slice or a stale-configuration
            verdict, because the unusable compiler left the configuration hash
-           with the "unknown" family (D-M1).  The position is Pos{0,0} and
+           with the "unknown" family (D-parser). The position is Pos{0,0} and
            diags_print resolves every position through the SrcMap, which still
            has no file, so the command line is entered first (as
            cmd_cc_flags_check does for its own E409). */
@@ -258,7 +258,7 @@ int cmd_compile(Session *s) {
     u = sema_load_main(sema, o->files[0]);
     if (!u) {
         /* As in cmd_check: --json puts diagnostics on stdout as NDJSON, and
-           only the plain reason stays on stderr (D-M4). */
+           only the plain reason stays on stderr (D-generics). */
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
         fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);

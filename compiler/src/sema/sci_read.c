@@ -1,15 +1,15 @@
-/* `.crafti` reader (M2c c05).
+/* `.crafti` reader.
  *
  * `sci_read` parses the s-expression document, records the `(sci N)` version
  * and builds the typed views declared in `sci_doc.h`: the unit identity and
  * hashes, the configuration keys, the imports, the embedded files and the
- * C includes.  `@decls` stays in the document for `exports.c`, and sections
+ * C includes. `@decls` stays in the document for `exports.c`, and sections
  * owned by other milestones go to their registered reader; a section nobody
  * knows is left untouched in the document so it can be written back verbatim.
  *
- * `iface_load` is the file front end.  An unknown or newer version is not an
+ * `iface_load` is the file front end. An unknown or newer version is not an
  * error here: the version is recorded and `sci_stale` reports SW_VERSION
- * (R2-4), so a rebuild can replace it.  A malformed document is an error and
+ *, so a rebuild can replace it. A malformed document is an error and
  * `sci_read` returns NULL after reporting E114. */
 
 #include "sci_doc.h"
@@ -59,9 +59,9 @@ static void hash_copy(char out[65], const char *s) {
     out[n] = 0;
 }
 
-/* A search root name.  `file`, `include` and `std` are the Craft roots (0, 1,
+/* A search root name. `file`, `include` and `std` are the roots (0, 1,
  * 2); `cc` (-1) says the file is one only the C compiler resolves, so this
- * compiler has no path to re-read it from.  An unknown name is also -1. */
+ * compiler has no path to re-read it from. An unknown name is also -1. */
 static int root_of(const char *s) {
     if (!s)
         return -1;
@@ -203,7 +203,7 @@ static void read_cincs(Sci *sc, Arena *a, const SexpNode *form) {
         r->rel = dup(a, field_val(found, "rel"));
         hash_copy(r->sha, field_val(k, "sha"));
         hash_copy(r->macros, field_val(k, "macros"));
-        /* the C compiler identity the translation ran under (M2g g02); an
+        /* the C compiler identity the translation ran under; an
            interface written before the field existed reads it as NULL */
         r->cc = dup(a, field_val(k, "cc"));
         i++;

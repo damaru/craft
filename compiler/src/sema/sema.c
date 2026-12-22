@@ -98,7 +98,7 @@ void sema_diag(Sema *s, Severity sev, unsigned code, Pos at, uint32_t hyg, const
     va_end(ap);
 
     /* The same syntax can reach here once per path that resolves it (see
-       Sema.seen).  Report it once; an exact repeat carries no new
+       Sema.seen). Report it once; an exact repeat carries no new
        information, and sema_note_chain would repeat the notes too. */
     for (uint32_t i = 0; i < s->nseen; i++)
         if (s->seen[i].code == code && s->seen[i].file == at.file &&
@@ -135,7 +135,7 @@ void sema_note_chain(Sema *s, DiagId id, uint32_t hyg) {
     org = e ? e->org : 0;
     /* Walk the whole expansion chain rather than only its root: a macro called
        by a macro called by the user reads user -> macro1 -> macro2, each frame
-       at its own call site.  The bound guards a malformed origin graph, it is
+       at its own call site. The bound guards a malformed origin graph, it is
        not a limit on legitimate nesting. */
     while (org != 0 && frames < 64) {
         const Origin *o = ast_origin(s->ast, org);
