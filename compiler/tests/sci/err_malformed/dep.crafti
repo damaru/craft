@@ -1,3 +1,0 @@
-(sci 2)
-(@unit
-  (unit "dep.craft" (src "not a hash")
